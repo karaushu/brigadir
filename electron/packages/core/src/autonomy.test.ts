@@ -1,0 +1,659 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+	autonomyAnswer,
+	autonomyAnswererLabel,
+	autonomyBrief,
+	autonomyLevelLabel,
+	autonomyLevelLine,
+	autonomyLevels,
+	autonomyNotice,
+	autonomyPointTable,
+	autonomyPoints,
+	autonomyTable,
+	autonomyView,
+	decisionSummary,
+	defaultAutonomySettings,
+	defaultStopList,
+	isAutonomyRef,
+	isAutonomySettings,
+	presetTable,
+	stopListEntryKey,
+	stopListSentence,
+	taskAutonomyLevel,
+	withAutonomyDefaults,
+	type AutonomyAnswerer,
+	type AutonomyLevel,
+	type AutonomyPoint,
+	type AutonomySettings,
+	type AutonomyTable,
+	type AutonomyTask,
+	type AutonomyView,
+} from './autonomy';
+import { isSessionEvent } from './event-validation';
+import { ipcTable } from './ipc-channels';
+import { mcpVerb } from './mcp-tools';
+import { t, type MessageKey } from './messages';
+import { isSessionCommand, isUserQuestion } from './session';
+import { defaultAppSettings, isAppSettings } from './settings';
+import { MAIN_TREE_ID, isAgentTask, type AgentTask } from './workspace';
+
+// The spec is the source of truth: its tables are read from docs/spec/autonomy.md, not copied here.
+const spec = readFileSync(resolve('../docs/spec/autonomy.md'), 'utf8');
+const section = (id: string) => {
+	const start = spec.indexOf(`<a id="${id}"></a>`);
+	const end = spec.indexOf('<a id="', start + 1);
+	expect(start).toBeGreaterThanOrEqual(0);
+	return spec.slice(start, end < 0 ? undefined : end);
+};
+const rows = (id: string, pattern: RegExp) =>
+	section(id)
+		.split('\n')
+		.flatMap((line) => {
+			const match = pattern.exec(line.trim());
+			return match ? [match] : [];
+		});
+const specLevels = rows(
+	'levels',
+	/^\| (\w+)\s+\| `(\w+)`\s+\| `([^`]+)`\s+\| `([^`]+)` · `([^`]+)`\s+\|$/
+).map(([, name, level, line, ukName, ukLine]) => ({
+	name: name!,
+	level: level as AutonomyLevel,
+	line: line!,
+	ukName: ukName!,
+	ukLine: ukLine!,
+}));
+const answerer: Record<string, AutonomyAnswerer> = {
+	You: 'you',
+	Brigadir: 'host',
+	Agent: 'agent',
+	Arbiter: 'arbiter',
+};
+const specPoints = rows(
+	'points',
+	/^\| \[[^\]]+\]\(#[\w-]+\)[^|]*\| `(\w+)`\s*\| (\w+)\s*\| (\w+)\s*\| (\w+)\s*\| (\w+)\s*\| (\w+) · (\w+)\s*\|$/
+).map(([, point, off, light, medium, full, first, second]) => ({
+	point: point as AutonomyPoint,
+	off: answerer[off!]!,
+	light: answerer[light!]!,
+	medium: answerer[medium!]!,
+	full: answerer[full!]!,
+	choices: [answerer[first!]!, answerer[second!]!],
+}));
+const specStopList = rows('stop-list', /^\| `([^`]+)`\s*\| `([^`]+)`\s*\|$/).map(([, en, uk]) => ({
+	en: en!,
+	uk: uk!,
+}));
+
+const settings = (patch: Partial<AutonomySettings> = {}): AutonomySettings => ({
+	level: 'off',
+	custom: null,
+	stopList: [...defaultStopList],
+	...patch,
+});
+const gui = (patch: Partial<AutonomyTask> = {}): AutonomyTask => ({
+	id: 'task-1',
+	transport: 'gui',
+	...patch,
+});
+const table = (answer: (point: AutonomyPoint) => AutonomyAnswerer) =>
+	Object.fromEntries(autonomyPoints.map((point) => [point, answer(point)])) as AutonomyTable;
+const view = (
+	level: AutonomyLevel,
+	stopList: string[] = [...defaultStopList],
+	custom?: AutonomyTable
+) => autonomyView(gui(), settings({ level, stopList, custom: custom ?? null }));
+
+describe('the spec tables are read (guard for this file)', () => {
+	it('finds five levels, eleven points and eight stop list entries', () => {
+		expect(specLevels).toHaveLength(5);
+		expect(specPoints).toHaveLength(11);
+		expect(specStopList).toHaveLength(8);
+	});
+});
+
+describe('levels (spec/autonomy#levels)', () => {
+	it('has exactly the levels of the spec, and the default is Off', () => {
+		expect([...autonomyLevels].sort()).toEqual(specLevels.map((row) => row.level).sort());
+		expect(defaultAutonomySettings.level).toBe('off');
+	});
+	it('a task reads its own level when set, else the global one', () => {
+		const global = settings({ level: 'medium' });
+		expect(taskAutonomyLevel(gui(), global)).toBe('medium');
+		expect(taskAutonomyLevel(gui({ autonomy: null }), global)).toBe('medium');
+		expect(taskAutonomyLevel(gui({ autonomy: 'full' }), global)).toBe('full');
+		expect(taskAutonomyLevel(gui({ autonomy: 'off' }), settings({ level: 'full' }))).toBe('off');
+	});
+	it('a CLI task runs at Off whatever its own or the global level', () => {
+		for (const level of autonomyLevels) {
+			expect(taskAutonomyLevel(gui({ transport: 'terminal', autonomy: level }), settings())).toBe(
+				'off'
+			);
+			expect(taskAutonomyLevel(gui({ transport: 'terminal' }), settings({ level }))).toBe('off');
+		}
+	});
+	it('a main-tree task runs at Off whatever its own or the global level', () => {
+		const main = gui({ id: MAIN_TREE_ID });
+		expect(taskAutonomyLevel(main, settings({ level: 'full' }))).toBe('off');
+		expect(taskAutonomyLevel({ ...main, autonomy: 'full' }, settings())).toBe('off');
+		expect(autonomyAnswer('pullRequest', main, settings({ level: 'full' }))).toBe('you');
+	});
+});
+
+describe('decision points (spec/autonomy#points)', () => {
+	it('has exactly the points of the spec', () => {
+		expect([...autonomyPoints].sort()).toEqual(specPoints.map((row) => row.point).sort());
+	});
+	it.each(specPoints.map((row) => [row.point, row] as const))(
+		'%s: each preset column and the Custom choices are as in the table',
+		(point, row) => {
+			const own = autonomyPointTable[point];
+			expect({ off: own.off, light: own.light, medium: own.medium, full: own.full }).toEqual({
+				off: row.off,
+				light: row.light,
+				medium: row.medium,
+				full: row.full,
+			});
+			expect([...own.choices].sort()).toEqual([...row.choices].sort());
+		}
+	);
+	it('a preset reads its column, whatever the Custom table holds', () => {
+		const custom = table(() => 'you');
+		for (const level of ['off', 'light', 'medium', 'full'] as const)
+			for (const row of specPoints) {
+				expect(autonomyTable(level, custom)[row.point]).toBe(row[level]);
+				expect(autonomyAnswer(row.point, gui(), settings({ level, custom }))).toBe(row[level]);
+			}
+	});
+	it('Custom reads settings.autonomy.custom', () => {
+		const custom = table((point) => (point === 'pullRequest' || point === 'hire' ? 'host' : 'you'));
+		custom.pullRequest = 'agent';
+		custom.planDisputes = 'arbiter';
+		const global = settings({ level: 'custom', custom });
+		expect(autonomyAnswer('pullRequest', gui(), global)).toBe('agent');
+		expect(autonomyAnswer('hire', gui(), global)).toBe('host');
+		expect(autonomyAnswer('planDisputes', gui(), global)).toBe('arbiter');
+		expect(autonomyAnswer('plan', gui(), global)).toBe('you');
+	});
+	it('a task set to Custom reads the global table (no table per task)', () => {
+		const custom = table((point) => (point === 'ci' ? 'agent' : 'you'));
+		const global = settings({ level: 'off', custom });
+		expect(autonomyAnswer('ci', gui({ autonomy: 'custom' }), global)).toBe('agent');
+		expect(autonomyAnswer('ci', gui(), global)).toBe('you');
+	});
+	it('a Custom answer a point does not offer reads as you (spec/autonomy#data)', () => {
+		// Every point gets every answerer in turn: an answer outside its choices reads as `you`.
+		for (const given of ['you', 'host', 'agent', 'arbiter'] as const) {
+			const resolved = autonomyTable(
+				'custom',
+				table(() => given)
+			);
+			for (const row of specPoints)
+				expect(resolved[row.point]).toBe(row.choices.includes(given) ? given : 'you');
+		}
+		const custom = table(() => 'you');
+		custom.plan = 'arbiter';
+		expect(autonomyAnswer('plan', gui(), settings({ level: 'custom', custom }))).toBe('you');
+	});
+	it('Custom with no table yet reads as Off (spec/autonomy#data)', () => {
+		expect(autonomyTable('custom', null)).toEqual(presetTable('off'));
+		expect(taskAutonomyLevel(gui(), settings({ level: 'custom', custom: null }))).toBe('off');
+		expect(taskAutonomyLevel(gui({ autonomy: 'custom' }), settings())).toBe('off');
+		expect(
+			taskAutonomyLevel(gui({ autonomy: 'custom' }), settings({ custom: table(() => 'you') }))
+		).toBe('custom');
+		for (const row of specPoints) {
+			expect(autonomyAnswer(row.point, gui(), settings({ level: 'custom', custom: null }))).toBe(
+				'you'
+			);
+			expect(autonomyAnswer(row.point, gui({ autonomy: 'custom' }), settings())).toBe('you');
+		}
+	});
+});
+
+describe('settings (spec/autonomy#data)', () => {
+	it('the defaults: Off, no table, the eight entries of the spec in order', () => {
+		expect(defaultAutonomySettings).toEqual({
+			level: 'off',
+			custom: null,
+			stopList: specStopList.map((row) => row.en),
+		});
+		expect(isAutonomySettings(defaultAutonomySettings)).toBe(true);
+	});
+	it('the stop list holds 0–32 entries of 1–200 characters', () => {
+		const ok = (stopList: unknown) => isAutonomySettings({ ...settings(), stopList });
+		expect(ok([])).toBe(true);
+		expect(ok(Array.from({ length: 32 }, (_, i) => `Entry ${i}`))).toBe(true);
+		expect(ok(Array.from({ length: 33 }, (_, i) => `Entry ${i}`))).toBe(false);
+		expect(ok(['x'.repeat(200)])).toBe(true);
+		expect(ok(['x'.repeat(201)])).toBe(false);
+		expect(ok(['a'])).toBe(true);
+		expect(ok([''])).toBe(false);
+		expect(ok([5])).toBe(false);
+		expect(ok('Deploy')).toBe(false);
+	});
+	it('the level is one of the five, and custom is null or a full table', () => {
+		const full = table(() => 'you');
+		expect(isAutonomySettings(settings({ level: 'custom', custom: full }))).toBe(true);
+		expect(isAutonomySettings({ ...settings(), level: 'max' })).toBe(false);
+		expect(isAutonomySettings({ ...settings(), level: null })).toBe(false);
+		const { plan: _plan, ...partial } = full;
+		expect(isAutonomySettings({ ...settings(), custom: partial })).toBe(false);
+		expect(isAutonomySettings({ ...settings(), custom: { ...full, plan: 'boss' } })).toBe(false);
+		// An answer the point does not offer is kept by the validator; the read turns it into `you`.
+		expect(isAutonomySettings({ ...settings(), custom: { ...full, plan: 'arbiter' } })).toBe(true);
+	});
+	it('a missing field reads as its default', () => {
+		expect(withAutonomyDefaults(undefined)).toEqual(defaultAutonomySettings);
+		expect(withAutonomyDefaults({})).toEqual(defaultAutonomySettings);
+		expect(withAutonomyDefaults({ level: 'full' })).toEqual({
+			...defaultAutonomySettings,
+			level: 'full',
+		});
+		const custom = table(() => 'you');
+		expect(withAutonomyDefaults({ custom })).toEqual({ ...defaultAutonomySettings, custom });
+		expect(withAutonomyDefaults({ stopList: ['Deploy'] })).toEqual({
+			level: 'off',
+			custom: null,
+			stopList: ['Deploy'],
+		});
+	});
+	it('a hand-edited Custom table keeps every row it can: a missing row or an answer the point does not offer reads as you', () => {
+		const read = withAutonomyDefaults({
+			level: 'custom',
+			custom: { plan: 'arbiter', pullRequest: 'agent', hire: 'host', ci: 'boss', extra: 'agent' },
+		});
+		expect(read.level).toBe('custom');
+		expect(read.custom).toEqual({
+			...table(() => 'you'),
+			pullRequest: 'agent',
+			hire: 'host',
+		});
+		expect(isAutonomySettings(read)).toBe(true);
+	});
+	it('an empty stop list stays empty: it is not a missing field', () => {
+		expect(withAutonomyDefaults({ stopList: [] }).stopList).toEqual([]);
+	});
+	it('a hand-edited stop list keeps its text entries on one line each, trimmed, cut at 200 characters, the first 32', () => {
+		const read = withAutonomyDefaults({
+			level: 'light',
+			stopList: [
+				'  Deploy  ',
+				'Touch\nproduction',
+				7,
+				null,
+				'   ',
+				'y'.repeat(250),
+				...Array.from({ length: 40 }, (_, i) => `Extra ${i}`),
+			],
+		});
+		expect(read.stopList[0]).toBe('Deploy');
+		expect(read.stopList[1]).not.toMatch(/[\r\n]/);
+		expect(read.stopList[1]).toContain('Touch');
+		expect(read.stopList[1]).toContain('production');
+		expect(read.stopList[2]).toBe('y'.repeat(200));
+		expect(read.stopList).toHaveLength(32);
+		expect(
+			read.stopList.every((entry) => typeof entry === 'string' && entry === entry.trim())
+		).toBe(true);
+		expect(isAutonomySettings(read)).toBe(true);
+	});
+	it('the defaults are kept also for anything that is not an autonomy object', () => {
+		for (const value of [null, 'full', 3, []])
+			expect(isAutonomySettings(withAutonomyDefaults(value))).toBe(true);
+		expect(withAutonomyDefaults({ level: 'max', custom: 'all' })).toEqual(defaultAutonomySettings);
+	});
+	it('the app settings hold autonomy with its defaults', () => {
+		expect(defaultAppSettings.autonomy).toEqual(defaultAutonomySettings);
+		expect(isAppSettings(defaultAppSettings)).toBe(true);
+		expect(
+			isAppSettings({ ...defaultAppSettings, autonomy: { ...settings(), level: 'max' } })
+		).toBe(false);
+		const { autonomy: _autonomy, ...without } = defaultAppSettings;
+		expect(isAppSettings(without)).toBe(false);
+	});
+});
+
+describe('the task field and the commands (spec/autonomy#data, spec/autonomy#change)', () => {
+	const task = (patch: Record<string, unknown> = {}) =>
+		({ id: 'a', projectId: 'p', title: 'a', status: 'done', ...patch }) as AgentTask;
+	it('task.autonomy is a level or null; absent follows the global one', () => {
+		expect(isAgentTask(task())).toBe(true);
+		expect(isAgentTask(task({ autonomy: null }))).toBe(true);
+		for (const level of autonomyLevels) expect(isAgentTask(task({ autonomy: level }))).toBe(true);
+		expect(isAgentTask(task({ autonomy: 'max' }))).toBe(false);
+		expect(isAgentTask(task({ autonomy: 2 }))).toBe(false);
+	});
+	it('the setAutonomy session command carries a level or null', () => {
+		for (const level of [...autonomyLevels, null])
+			expect(isSessionCommand({ kind: 'setAutonomy', level })).toBe(true);
+		expect(isSessionCommand({ kind: 'setAutonomy' })).toBe(false);
+		expect(isSessionCommand({ kind: 'setAutonomy', level: 'max' })).toBe(false);
+	});
+	it('setAutonomy of the bridge: a task with its own level or null, or the global level without a task', () => {
+		const validate = ipcTable.setAutonomy.validate;
+		const key = { projectId: 'p', id: 't' };
+		expect(validate(['full'])).toBe(true);
+		expect(validate(['custom'])).toBe(true);
+		expect(validate(['full', undefined])).toBe(true);
+		// The global level does not follow another.
+		expect(validate([null])).toBe(false);
+		expect(validate(['max'])).toBe(false);
+		expect(validate(['light', key])).toBe(true);
+		expect(validate([null, key])).toBe(true);
+		expect(validate(['max', key])).toBe(false);
+		expect(validate(['light', { projectId: 'p' }])).toBe(false);
+		// A main-tree task runs at Off: it has no level to change.
+		expect(validate(['full', { projectId: 'p', id: MAIN_TREE_ID }])).toBe(false);
+	});
+	it('one command changes a level: the generic session command channel refuses setAutonomy', () => {
+		const key = { projectId: 'p', id: 't' };
+		expect(ipcTable.sendCommand.validate([key, { kind: 'setAutonomy', level: 'full' }])).toBe(
+			false
+		);
+	});
+	it("the New task sheet carries the task's own level (spec/autonomy#task-level)", () => {
+		const args = (sheet: unknown) => [
+			'p',
+			'Do it',
+			'claude',
+			'gui',
+			false,
+			undefined,
+			undefined,
+			sheet,
+		];
+		expect(ipcTable.createTask.validate(args({ autonomy: 'medium' }))).toBe(true);
+		expect(ipcTable.createTask.validate(args({ autonomy: null }))).toBe(true);
+		expect(ipcTable.createTask.validate(args({}))).toBe(true);
+		expect(ipcTable.createTask.validate(args({ autonomy: 'max' }))).toBe(false);
+	});
+});
+
+describe('journal kinds (spec/autonomy#change, spec/autonomy#decisions, spec/autonomy#data)', () => {
+	it('autonomy.level: {level | null, by: person | host, scope: task | global}', () => {
+		for (const event of [
+			{ level: 'full', by: 'person', scope: 'task' },
+			{ level: null, by: 'person', scope: 'task' },
+			{ level: 'custom', by: 'person', scope: 'global' },
+			{ level: 'light', by: 'host', scope: 'task', reason: 'no-worktree' },
+		])
+			expect(isSessionEvent({ kind: 'autonomy.level', ...event })).toBe(true);
+		for (const event of [
+			{ level: 'max', by: 'person', scope: 'task' },
+			{ level: 'full', by: 'agent', scope: 'task' },
+			{ level: 'full', by: 'person', scope: 'project' },
+			{ level: 'full', by: 'person' },
+			{ level: 'light', by: 'host', scope: 'task', reason: 'tired' },
+		])
+			expect(isSessionEvent({ kind: 'autonomy.level', ...event })).toBe(false);
+	});
+	const decided = {
+		kind: 'autonomy.decided',
+		point: null,
+		by: 'agent',
+		level: 'full',
+		summary: 'Date format of the export',
+		ref: {
+			kind: 'decision',
+			topic: 'Date format of the export',
+			decision: 'ISO 8601',
+			reason: 'The importer reads it',
+		},
+	};
+	it('autonomy.decided: {point, by: host | arbiter | agent, level, summary, ref}', () => {
+		expect(isSessionEvent(decided)).toBe(true);
+		expect(
+			isSessionEvent({
+				...decided,
+				point: 'codeDisputes',
+				by: 'arbiter',
+				summary: 'fix 2 · accept 1',
+				ref: { kind: 'review', id: 'r1', findings: ['f1', 'f2', 'f3'] },
+			})
+		).toBe(true);
+		expect(
+			isSessionEvent({ ...decided, point: 'plan', by: 'host', ref: { kind: 'plan', id: 'p1' } })
+		).toBe(true);
+		for (const patch of [
+			{ point: 'nowhere' },
+			{ by: 'person' },
+			{ level: null },
+			{ level: 'max' },
+			{ summary: '' },
+			{ summary: 'two\nlines' },
+			{ ref: { kind: 'decision', topic: 'x' } },
+			{ ref: null },
+		])
+			expect(isSessionEvent({ ...decided, ...patch })).toBe(false);
+	});
+	it("a null point is the agent's own record, and only that: point null ⇔ ref decision ⇔ by agent", () => {
+		expect(isSessionEvent({ ...decided, by: 'host' })).toBe(false);
+		expect(isSessionEvent({ ...decided, by: 'arbiter' })).toBe(false);
+		expect(isSessionEvent({ ...decided, ref: { kind: 'question', id: 'q1' } })).toBe(false);
+		expect(isSessionEvent({ ...decided, point: 'questions' })).toBe(false);
+		expect(
+			isSessionEvent({
+				...decided,
+				point: 'questions',
+				by: 'agent',
+				ref: { kind: 'question', id: 'q1' },
+			})
+		).toBe(true);
+	});
+	it('nothing new is required elsewhere: older question events stay valid', () => {
+		expect(isSessionEvent({ kind: 'question.resolved', id: 'q', answer: null })).toBe(true);
+	});
+	const question = {
+		id: 'q',
+		header: 'Deploy',
+		question: 'May I deploy?',
+		options: [
+			{ label: 'Yes', description: '' },
+			{ label: 'No', description: '' },
+		],
+		allowsMultiple: false,
+		allowsFreeText: false,
+	};
+	it('a question of ask_user carries its optional stop: one line, 1–200 characters', () => {
+		expect(isUserQuestion(question)).toBe(true);
+		expect(isUserQuestion({ ...question, stop: 'Deploy' })).toBe(true);
+		expect(isUserQuestion({ ...question, stop: 'x'.repeat(200) })).toBe(true);
+		expect(isUserQuestion({ ...question, stop: 'x'.repeat(201) })).toBe(false);
+		expect(isUserQuestion({ ...question, stop: '' })).toBe(false);
+		expect(isUserQuestion({ ...question, stop: 'Deploy\nnow' })).toBe(false);
+		expect(isUserQuestion({ ...question, stop: 5 })).toBe(false);
+		expect(
+			isSessionEvent({ kind: 'question.requested', question: { ...question, stop: 'Deploy' } })
+		).toBe(true);
+	});
+});
+
+describe('refs and summaries of decisions (spec/autonomy#decisions)', () => {
+	const record = { kind: 'decision', topic: 't', decision: 'd', reason: 'r' };
+	it("the agent's own record: {kind: decision, topic ≤ 200, decision ≤ 2000, reason ≤ 1000}", () => {
+		expect(isAutonomyRef(record)).toBe(true);
+		expect(isAutonomyRef({ ...record, topic: 'x'.repeat(200) })).toBe(true);
+		expect(isAutonomyRef({ ...record, topic: 'x'.repeat(201) })).toBe(false);
+		expect(isAutonomyRef({ ...record, decision: 'x'.repeat(2000) })).toBe(true);
+		expect(isAutonomyRef({ ...record, decision: 'x'.repeat(2001) })).toBe(false);
+		expect(isAutonomyRef({ ...record, reason: 'x'.repeat(1000) })).toBe(true);
+		expect(isAutonomyRef({ ...record, reason: 'x'.repeat(1001) })).toBe(false);
+		expect(isAutonomyRef({ ...record, reason: '' })).toBe(false);
+		expect(isAutonomyRef({ kind: 'decision', topic: 't', decision: 'd' })).toBe(false);
+	});
+	it('{kind, id} for a plan, a review (with its findings), a hire, a model, a question, a worker question, a pull request, a CI run or the budget', () => {
+		for (const kind of [
+			'plan',
+			'review',
+			'hire',
+			'model',
+			'question',
+			'workerQuestion',
+			'pullRequest',
+			'run',
+			'budget',
+		])
+			expect(isAutonomyRef({ kind, id: 'x1' })).toBe(true);
+		expect(isAutonomyRef({ kind: 'review', id: 'r1', findings: ['f1', 'f2'] })).toBe(true);
+		expect(isAutonomyRef({ kind: 'review', id: 'r1', findings: 'f1' })).toBe(false);
+		expect(isAutonomyRef({ kind: 'plan' })).toBe(false);
+		expect(isAutonomyRef({ kind: 'plan', id: '' })).toBe(false);
+		expect(isAutonomyRef({ kind: 'secret', id: 'x' })).toBe(false);
+		expect(isAutonomyRef(null)).toBe(false);
+	});
+	it('the summary of a record is its topic, on one line', () => {
+		expect(decisionSummary('Date format of the export')).toBe('Date format of the export');
+		const summary = decisionSummary('  Date format\nof the\texport  ');
+		expect(summary).not.toMatch(/[\r\n]/);
+		expect(summary).toBe('Date format of the export');
+	});
+});
+
+describe('what the agent is told (spec/autonomy#change, spec/autonomy#stop-list)', () => {
+	const levelNames: Record<AutonomyLevel, string> = Object.fromEntries(
+		specLevels.map((row) => [row.level, row.name])
+	) as Record<AutonomyLevel, string>;
+	it('the brief states the level the session starts with', () => {
+		for (const level of ['off', 'light', 'medium', 'full'] as const)
+			expect(autonomyBrief(view(level))).toContain(levelNames[level]);
+		expect(
+			autonomyBrief(
+				view(
+					'custom',
+					undefined,
+					table(() => 'you')
+				)
+			)
+		).toContain('Custom');
+	});
+	it('above Off the brief lists the stop list and says the stop sentence', () => {
+		expect(stopListSentence).toBe(
+			'Before any of these actions, ask the person with ask_user and pass the entry in stop, whatever the autonomy level.'
+		);
+		for (const level of ['light', 'medium', 'full'] as const) {
+			const brief = autonomyBrief(view(level));
+			for (const entry of defaultStopList) expect(brief).toContain(entry);
+			expect(brief).toContain(stopListSentence);
+		}
+	});
+	it('at Off the brief does not list the stop list', () => {
+		const brief = autonomyBrief(view('off'));
+		expect(brief).not.toContain(stopListSentence);
+		for (const entry of defaultStopList) expect(brief).not.toContain(entry);
+	});
+	it('Custom with no table reads as Off: its brief states Off and lists no stop list (spec/autonomy#data, #stop-list)', () => {
+		const brief = autonomyBrief(view('custom'));
+		expect(brief).toContain('Off');
+		expect(brief).not.toContain(stopListSentence);
+		for (const entry of defaultStopList) expect(brief).not.toContain(entry);
+	});
+	it('an entry the person wrote in Ukrainian is sent as is', () => {
+		const brief = autonomyBrief(view('full', ['Не чіпати продакшн', 'Deploy']));
+		expect(brief).toContain('Не чіпати продакшн');
+		expect(brief).toContain('Deploy');
+	});
+	it('at Full the agent decides questions itself with record_decision and opens the pull request', () => {
+		const brief = autonomyBrief(view('full'));
+		expect(brief).toContain('record_decision');
+		expect(brief).toContain('review_before_pr');
+		expect(brief).toMatch(/[Nn]ever merge/);
+	});
+	it('at Medium the agent opens the pull request itself but asks its questions', () => {
+		const brief = autonomyBrief(view('medium'));
+		expect(brief).toContain('review_before_pr');
+		expect(brief).not.toMatch(/Do not ask the person/);
+	});
+	it('nothing changed → no notice', () => {
+		expect(autonomyNotice(view('full'), view('full'))).toBe('');
+		expect(autonomyNotice(view('off'), view('off'))).toBe('');
+	});
+	it('a change of the level puts `Autonomy is now <level>:` at the head', () => {
+		for (const [from, to] of [
+			['off', 'full'],
+			['light', 'medium'],
+			['full', 'off'],
+			['medium', 'light'],
+		] as const)
+			expect(
+				autonomyNotice(view(from), view(to)).startsWith(`Autonomy is now ${levelNames[to]}:`)
+			).toBe(true);
+	});
+	it('the notice says what changes for the agent: the pull request and the questions', () => {
+		const up = autonomyNotice(view('light'), view('full'));
+		expect(up).toContain('record_decision');
+		expect(up).toContain('review_before_pr');
+		const down = autonomyNotice(view('full'), view('light'));
+		expect(down).toContain('ask_user');
+		expect(down).toContain('propose_review');
+	});
+	it('a rise from Off lists the stop list with it', () => {
+		const notice = autonomyNotice(view('off'), view('light'));
+		for (const entry of defaultStopList) expect(notice).toContain(entry);
+		expect(notice).toContain(stopListSentence);
+	});
+	it('a change of the Custom table counts as a change of the level', () => {
+		const before = table(() => 'you'),
+			after = { ...before, pullRequest: 'agent' as const };
+		const notice = autonomyNotice(
+			view('custom', undefined, before),
+			view('custom', undefined, after)
+		);
+		expect(notice.startsWith('Autonomy is now Custom:')).toBe(true);
+		expect(notice).toContain('review_before_pr');
+	});
+	it('a change of the stop list above Off reaches the agent with the list and the sentence', () => {
+		const notice = autonomyNotice(view('light'), view('light', ['Deploy', 'Drop tables']));
+		expect(notice).not.toContain('Autonomy is now');
+		expect(notice).toContain('Drop tables');
+		expect(notice).toContain(stopListSentence);
+	});
+	it('at Off the stop list is not told, so its change is no notice', () => {
+		expect(autonomyNotice(view('off'), view('off', ['Deploy']))).toBe('');
+	});
+});
+
+describe('messages (spec/autonomy#levels, spec/autonomy#stop-list, docs/glossary ▸ Autonomy)', () => {
+	it('each level has its name and line in English and Ukrainian as the spec table says', () => {
+		for (const row of specLevels) {
+			expect(t('en', autonomyLevelLabel[row.level])).toBe(row.name);
+			expect(t('uk', autonomyLevelLabel[row.level])).toBe(row.ukName);
+			expect(t('en', autonomyLevelLine[row.level])).toBe(row.line);
+			expect(t('uk', autonomyLevelLine[row.level])).toBe(row.ukLine);
+		}
+	});
+	it('the glossary terms: Autonomy, Arbiter, Stop list, and who answers a point', () => {
+		expect(t('uk', 'Autonomy')).toBe('Автономність');
+		expect(t('uk', 'Arbiter')).toBe('Арбітр');
+		expect(t('uk', 'Stop list')).toBe('Стоп-список');
+		const who: [AutonomyAnswerer, string, string][] = [
+			['you', 'You', 'Ти'],
+			['host', 'Brigadir', 'Бригадир'],
+			['agent', 'Agent', 'Агент'],
+			['arbiter', 'Arbiter', 'Арбітр'],
+		];
+		for (const [value, en, uk] of who) {
+			expect(t('en', autonomyAnswererLabel[value])).toBe(en);
+			expect(t('uk', autonomyAnswererLabel[value])).toBe(uk);
+		}
+	});
+	it('the eight default entries read in Ukrainian exactly as the spec table', () => {
+		for (const row of specStopList) {
+			const key = stopListEntryKey(row.en);
+			expect(key).toBe(row.en);
+			expect(t('uk', key as MessageKey)).toBe(row.uk);
+		}
+		expect(stopListEntryKey('Не чіпати продакшн')).toBeNull();
+	});
+	it('record_decision has its verbs in both languages', () => {
+		const call = { server: 'brigadir', tool: 'record_decision', args: {} };
+		for (const state of ['running', 'done', 'failed'] as const) {
+			const en = mcpVerb('en', call, state),
+				uk = mcpVerb('uk', call, state);
+			expect(en).toMatch(/decision/);
+			expect(uk).not.toBe(en);
+			expect(uk).toMatch(/рішення/);
+		}
+	});
+});

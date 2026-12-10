@@ -163,6 +163,48 @@ describe('spec/search-menus-and-commands#search-tabs Search Everywhere', () => {
 		expect(toggleSetting('theme', settings)).toBeNull();
 		expect(settingLocation('keep-awake', 'uk')).toMatchObject({ tab: 'agents', section: 'Агенти' });
 	});
+	it('finds the three rows of Settings ▸ Autonomy: Level, Decision points, Stop list (spec/autonomy#settings)', () => {
+		const settings = {
+			...defaultAppSettings,
+			autonomy: { ...defaultAppSettings.autonomy, level: 'medium' as const },
+		};
+		const en = searchSettings('autonomy', settings, 'en');
+		const rows = en.filter((item) => item.id.startsWith('autonomy-'));
+		expect(rows.map((item) => item.id).sort()).toEqual([
+			'autonomy-level',
+			'autonomy-points',
+			'autonomy-stop-list',
+		]);
+		expect(rows.every((item) => item.tab === 'autonomy')).toBe(true);
+		const level = rows.find((item) => item.id === 'autonomy-level')!;
+		expect(level).toMatchObject({
+			label: 'Level',
+			path: 'Settings ▸ Autonomy ▸ Level',
+			value: 'Medium',
+		});
+		// The stop list's value is its count: the eleven defaults.
+		expect(rows.find((item) => item.id === 'autonomy-stop-list')).toMatchObject({
+			label: 'Stop list',
+			value: '11',
+		});
+		expect(searchSettings('stop list', settings, 'en').map((item) => item.id)).toContain(
+			'autonomy-stop-list'
+		);
+		expect(searchSettings('decision points', settings, 'en').map((item) => item.id)).toContain(
+			'autonomy-points'
+		);
+		// In Ukrainian, by the interface's words.
+		const uk = searchSettings('стоп', settings, 'uk').find(
+			(item) => item.id === 'autonomy-stop-list'
+		);
+		expect(uk).toMatchObject({ label: 'Стоп-список' });
+		expect(uk!.path).toContain('Автономність');
+		expect(
+			searchSettings('автономність', settings, 'uk').find((item) => item.id === 'autonomy-level')
+				?.value
+		).toBe('Середній');
+		expect(settingLocation('autonomy-points', 'uk')).toMatchObject({ tab: 'autonomy' });
+	});
 	it('finds PR by number, title, author and branch, in the panel groups', () => {
 		const now = Date.parse('2026-10-06T12:00:00Z');
 		const repos = [

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { isValidElement, type ReactElement, type ReactNode } from 'react';
 import {
 	defaultAppSettings,
+	defaultStopEntries,
 	defaultStopList,
 	presetTable,
 	t,
@@ -9,12 +10,14 @@ import {
 	type AutonomyLevel,
 	type AutonomyTable,
 	type Locale,
+	type StopEntry,
 } from '@brigadir/core';
 import { ChoiceList } from './ui/ChoiceList';
-import { Button, IconButton, Popup, Segments } from './ui/Controls';
+import { Button, IconButton, Popup, Segments, Switch } from './ui/Controls';
 import { TextInput } from './ui/Input';
 import { GaugeGlyph, Glyph } from './ui/Glyph';
-import { Popover } from './ui/Popover';
+import { Popover, PopupHeader } from './ui/Popover';
+import { PopupClose } from './ui/PopupClose';
 import { AutonomyTile } from './AutonomyTile';
 import { AutonomySettings } from './AutonomySettings';
 
@@ -75,7 +78,10 @@ vi.mock('react', async (load) => {
 		if (!(index in slots.refs)) slots.refs[index] = { current: initial };
 		return slots.refs[index];
 	};
-	return { ...react, useState, useEffect, useRef, useLayoutEffect: useEffect };
+	// A component called outside React reads a context's default and gets a fixed id.
+	const useContext = (context: { _currentValue: unknown }) => context._currentValue;
+	const useId = () => ':popup:';
+	return { ...react, useState, useEffect, useRef, useLayoutEffect: useEffect, useContext, useId };
 });
 /** The window's appearance: the global level and the Custom table (spec/autonomy#tile). */
 const workspace = vi.hoisted(() => ({
@@ -394,7 +400,7 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 			autonomy: {
 				level: 'custom',
 				custom: { ...presetTable('medium'), plan: 'host' },
-				stopList: [...defaultStopList],
+				stopList: defaultStopEntries(),
 			},
 		});
 	});
@@ -425,10 +431,18 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 		]);
 	});
 
-	describe('the stop list (spec/autonomy#stop-list)', () => {
-		/** The StopList child of the screen, rendered as its own instance. */
-		function stopList(list: string[] = [...defaultStopList], locale: Locale = 'en') {
-			const outer = screen(settingsWith({ stopList: list }), locale);
+	describe('the stop list (spec/autonomy#stop-list, spec/autonomy#stop-ask)', () => {
+		/** Entries with their `Ask` on, in the tests' shorthand. */
+		const on = (...texts: string[]): StopEntry[] => texts.map((text) => ({ text, ask: true }));
+		/** The StopList child of the screen, rendered as its own instance; a plain string is an entry with its `Ask` on. */
+		function stopList(
+			list: readonly (string | StopEntry)[] = defaultStopList,
+			locale: Locale = 'en'
+		) {
+			const entries = list.map((entry) =>
+				typeof entry === 'string' ? { text: entry, ask: true } : entry
+			);
+			const outer = screen(settingsWith({ stopList: entries }), locale);
 			const child = outer.elements.find(
 				(el) => typeof el.type === 'function' && 'list' in el.props && 'save' in el.props
 			)!;
@@ -456,6 +470,11 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 						),
 				entry: (index: number) =>
 					walk(elements.filter((el) => el.props['data-stop-entry'])[index]!.props.children),
+				rows: () => elements.filter((el) => el.props['data-stop-entry']),
+				switches: () =>
+					elements
+						.filter((el) => el.props['data-stop-entry'])
+						.map((el) => walk(el.props.children).find((c) => c.type === Switch)),
 				field: () => elements.find((el) => el.type === TextInput),
 				button: (label: string) =>
 					elements.find((el) => el.type === Button && textOf(el.props.children) === label)!,
@@ -493,10 +512,51 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 				'Видаляти branch, дані або файли поза задачею',
 				'Запускати міграції на спільній чи робочій базі',
 				'Читати, змінювати чи надсилати секрети',
-				'Публікувати будь-що поза репозиторієм',
+				'Писати чи відповідати в Slack',
+				'Коментувати чи ревʼюїти pull request та issue',
+				'Надсилати пошту чи повідомлення в інші сервіси',
+				'Публікувати будь-що інше поза репозиторієм',
 				'Деплоїти',
 				'Випускати версію',
 			]);
+		});
+		it('each row has its Ask switch at the end, showing the entry’s ask', () => {
+			const view = stopList(['Deploy', { text: 'Post or reply in Slack', ask: false }]);
+			const switches = view.switches();
+			expect(switches.every(Boolean)).toBe(true);
+			expect(switches.map((item) => item!.props.checked)).toEqual([true, false]);
+			expect(switches.map((item) => item!.props.label)).toEqual(['Ask', 'Ask']);
+			// At the end of the row: after the text and Delete.
+			for (let index = 0; index < 2; index++) {
+				const children = view.entry(index);
+				const at = (match: (el: El) => boolean) => children.findIndex(match);
+				expect(at((c) => c.type === Switch)).toBeGreaterThan(at((c) => c.type === IconButton));
+				expect(at((c) => c.type === Switch)).toBeGreaterThan(at((c) => c.type === 'button'));
+			}
+			expect(view.rows().map((row) => row.props['data-ask'])).toEqual([true, false]);
+			expect(stopList(['Deploy'], 'uk').switches()[0]!.props.label).toBe(
+				t('uk', 'Ask (stop list)')
+			);
+		});
+		it('the switch saves the entry’s ask and keeps the rest of the list', () => {
+			const view = stopList(['Deploy', 'Post or reply in Slack', 'Release a version']);
+			(view.switches()[1]!.props.onChange as (value: boolean) => void)(false);
+			expect(view.saved()).toEqual([
+				[
+					{ text: 'Deploy', ask: true },
+					{ text: 'Post or reply in Slack', ask: false },
+					{ text: 'Release a version', ask: true },
+				],
+			]);
+			const back = stopList([{ text: 'Deploy', ask: false }]);
+			(back.switches()[0]!.props.onChange as (value: boolean) => void)(true);
+			expect(back.saved()).toEqual([on('Deploy')]);
+		});
+		it('editing an entry switched off keeps its switch off', () => {
+			const view = stopList([{ text: 'Drop tables', ask: false }]);
+			view.edit(0).type('Drop any table');
+			view.press('Enter');
+			expect(view.saved()).toEqual([[{ text: 'Drop any table', ask: false }]]);
 		});
 		it('edits an entry in place: Enter saves', () => {
 			const view = stopList(['Deploy', 'Drop tables']);
@@ -505,7 +565,7 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 			view.type('Drop any table');
 			const enter = view.press('Enter');
 			expect(enter.preventDefault).toHaveBeenCalled();
-			expect(view.saved()).toEqual([['Deploy', 'Drop any table']]);
+			expect(view.saved()).toEqual([on('Deploy', 'Drop any table')]);
 			expect(view.rerender().field()).toBeUndefined();
 		});
 		it('Esc cancels the edit and keeps Settings open', () => {
@@ -530,16 +590,21 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 			const remove = view.entry(1).find((c) => c.type === IconButton)!;
 			expect(remove.props.label).toBe('Delete');
 			(remove.props.onClick as () => void)();
-			expect(view.saved()).toEqual([['Deploy', 'Release a version']]);
+			expect(view.saved()).toEqual([on('Deploy', 'Release a version')]);
 		});
-		it('`Add entry` puts an empty field at the end; Enter adds it', () => {
-			const view = stopList(['Deploy']);
+		it('`Add entry` puts an empty field at the end; Enter adds it with its switch on', () => {
+			const view = stopList([{ text: 'Deploy', ask: false }]);
 			(view.button('Add entry').props.onClick as () => void)();
 			view.rerender();
 			expect(view.field()!.props.value).toBe('');
 			view.type('Rotate keys');
 			view.press('Enter');
-			expect(view.saved()).toEqual([['Deploy', 'Rotate keys']]);
+			expect(view.saved()).toEqual([
+				[
+					{ text: 'Deploy', ask: false },
+					{ text: 'Rotate keys', ask: true },
+				],
+			]);
 		});
 		it('an empty edit is dropped', () => {
 			const added = stopList(['Deploy']);
@@ -557,23 +622,29 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 			(view.button('Add entry').props.onClick as () => void)();
 			view.rerender().type(`  ${'x'.repeat(250)}  `);
 			view.press('Enter');
-			expect(view.saved()[0]![1]).toBe('x'.repeat(200));
+			expect(view.saved()[0]![1]).toEqual({ text: 'x'.repeat(200), ask: true });
 			const lines = stopList(['Deploy']);
 			lines.edit(0).type('Deploy\nto prod');
 			lines.press('Enter');
-			expect(lines.saved()).toEqual([['Deploy to prod']]);
+			expect(lines.saved()).toEqual([on('Deploy to prod')]);
 		});
 		it('`Add entry` is disabled at 32 entries', () => {
 			const full = Array.from({ length: 32 }, (_, i) => `Entry ${i + 1}`);
 			expect(stopList(full).button('Add entry').props.disabled).toBe(true);
 			expect(stopList(full.slice(1)).button('Add entry').props.disabled).toBe(false);
 		});
-		it('`Restore defaults` is disabled while the list is the defaults, and brings the eight back', () => {
+		it('`Restore defaults` is disabled while the list is the defaults, and brings the eleven back, every switch on', () => {
 			expect(stopList().button('Restore defaults').props.disabled).toBe(true);
 			const view = stopList(['Deploy']);
 			expect(view.button('Restore defaults').props.disabled).toBe(false);
 			(view.button('Restore defaults').props.onClick as () => void)();
-			expect(view.saved()).toEqual([[...defaultStopList]]);
+			expect(view.saved()).toEqual([on(...defaultStopList)]);
+			expect(view.saved()[0]).toHaveLength(11);
+			// The defaults with a switch off are not the defaults: Restore turns it back on.
+			const off = stopList(defaultStopList.map((text, index) => ({ text, ask: index !== 5 })));
+			expect(off.button('Restore defaults').props.disabled).toBe(false);
+			(off.button('Restore defaults').props.onClick as () => void)();
+			expect(off.saved()).toEqual([defaultStopEntries()]);
 			// The defaults in another order are not the defaults.
 			expect(
 				stopList([...defaultStopList].reverse()).button('Restore defaults').props.disabled
@@ -581,14 +652,122 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 		});
 		it('keeps the level and the table when the list changes', () => {
 			const custom: AutonomyTable = { ...presetTable('off'), plan: 'host' };
-			const outer = screen(settingsWith({ level: 'custom', custom, stopList: ['Deploy'] }));
+			const outer = screen(settingsWith({ level: 'custom', custom, stopList: on('Deploy') }));
 			const child = outer.elements.find(
 				(el) => typeof el.type === 'function' && 'save' in el.props
 			)!;
-			void (child.props.save as (list: string[]) => Promise<void>)(['Deploy', 'Release']);
+			const next = [
+				{ text: 'Deploy', ask: true },
+				{ text: 'Release', ask: false },
+			];
+			void (child.props.save as (list: StopEntry[]) => Promise<void>)(next);
 			expect(outer.update).toHaveBeenCalledWith({
-				autonomy: { level: 'custom', custom, stopList: ['Deploy', 'Release'] },
+				autonomy: { level: 'custom', custom, stopList: next },
 			});
 		});
+	});
+});
+
+describe('a Popup with a header (rule 14, spec/autonomy#task-level)', () => {
+	beforeEach(() => {
+		vi.stubGlobal('document', {
+			documentElement: {},
+			addEventListener: () => {},
+			removeEventListener: () => {},
+		});
+		vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }));
+		vi.stubGlobal('HTMLInputElement', class {});
+	});
+	const options = [
+		{ value: 'settings', label: 'As in Settings · Off' },
+		{ value: 'light', label: 'Light' },
+		{ value: 'full', label: 'Full' },
+	];
+	/** The Popup open: its `open` and presence are set as a click on the trigger sets them. */
+	function popup(header?: { title: string; locale: Locale }) {
+		const onChange = vi.fn();
+		const props = {
+			label: 'Autonomy',
+			value: 'light',
+			options,
+			onChange,
+			...(header ? { header } : {}),
+		};
+		call('popup', Popup, props);
+		const slots = hooks.instances.get('popup')!;
+		// useState order: open, then usePresence's own; open them as show() does.
+		slots.state[0] = true;
+		slots.state[1] = true;
+		// The active row is the chosen value's, as show() sets it.
+		slots.state[2] = options.findIndex((option) => option.value === props.value);
+		const elements = call('popup', Popup, props);
+		const menu = elements.find((el) => el.props.inert !== undefined)!;
+		const key = (name: string, inHeader: boolean) => {
+			const event = {
+				key: name,
+				target: {
+					closest: (selector: string) => (selector === 'header' && inHeader ? {} : null),
+					hasAttribute: () => false,
+				},
+				preventDefault: vi.fn(),
+				stopPropagation: vi.fn(),
+			};
+			(menu.props.onKeyDown as (e: typeof event) => void)(event);
+			return event;
+		};
+		return { elements, menu, onChange, key, open: () => hooks.instances.get('popup')!.state[0] };
+	}
+
+	it('renders the header with its title and `Esc` (PopupHeader → PopupClose) above the options', () => {
+		const view = popup({ title: 'Autonomy', locale: 'en' });
+		const header = view.elements.find((el) => el.type === PopupHeader)!;
+		expect(header).toBeDefined();
+		expect(header.props.title).toBe('Autonomy');
+		expect(header.props.locale).toBe('en');
+		// PopupHeader draws PopupClose, the shared `Esc`.
+		const drawn = walk(PopupHeader(header.props as Parameters<typeof PopupHeader>[0]));
+		const close = drawn.find((el) => el.type === PopupClose)!;
+		expect(close).toBeDefined();
+		expect(close.props.locale).toBe('en');
+		expect(view.menu.props.role).toBe('dialog');
+		expect(view.menu.props['aria-label']).toBe('Autonomy');
+		// The options sit in a listbox of their own under the header.
+		const listbox = view.elements.find((el) => el.props.role === 'listbox')!;
+		expect(listbox.props['aria-label']).toBe('Autonomy');
+		expect(walk(listbox.props.children).filter((el) => el.props.role === 'option')).toHaveLength(3);
+		const order = view.elements.indexOf(header) < view.elements.indexOf(listbox);
+		expect(order).toBe(true);
+	});
+	it('the header’s Esc closes the list and picks nothing', () => {
+		const view = popup({ title: 'Autonomy', locale: 'en' });
+		const header = view.elements.find((el) => el.type === PopupHeader)!;
+		(header.props.close as () => void)();
+		expect(view.onChange).not.toHaveBeenCalled();
+		expect(view.open()).toBe(false);
+	});
+	it('Enter on the header’s Esc picks no option', () => {
+		const view = popup({ title: 'Autonomy', locale: 'en' });
+		const enter = view.key('Enter', true);
+		expect(view.onChange).not.toHaveBeenCalled();
+		expect(enter.preventDefault).not.toHaveBeenCalled();
+		view.key(' ', true);
+		expect(view.onChange).not.toHaveBeenCalled();
+	});
+	it('Escape from the header still closes the list, picking nothing', () => {
+		const view = popup({ title: 'Autonomy', locale: 'en' });
+		view.key('Escape', true);
+		expect(view.onChange).not.toHaveBeenCalled();
+		expect(view.open()).toBe(false);
+	});
+	it('Enter in the list picks the active option', () => {
+		const view = popup({ title: 'Autonomy', locale: 'en' });
+		view.key('Enter', false);
+		expect(view.onChange).toHaveBeenCalledTimes(1);
+		expect(view.onChange.mock.calls[0]![0]).toBe('light');
+	});
+	it('without a header the list is the listbox itself and has no Esc', () => {
+		const view = popup();
+		expect(view.elements.some((el) => el.type === PopupHeader)).toBe(false);
+		expect(view.menu.props.role).toBe('listbox');
 	});
 });

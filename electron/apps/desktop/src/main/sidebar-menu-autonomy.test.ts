@@ -11,6 +11,7 @@ vi.mock('electron', () => ({
 }));
 import { SessionStore } from '@brigadir/persistence';
 import {
+	isNativeMenuItem,
 	presetTable,
 	type AutonomyLevel,
 	type AutonomySettings,
@@ -138,6 +139,19 @@ describe('the task menu’s Autonomy (spec/autonomy#task-level, spec/sidebar#tas
 			'autonomy:medium',
 			'autonomy:full',
 		]);
+	});
+	it('the levels are radio items: one of several choices, every item that can be checked (spec/autonomy#task-level)', async () => {
+		const custom: AutonomyTable = { ...presetTable('off'), plan: 'host' };
+		const { task, open } = await setup({ global: { level: 'custom', custom } });
+		const { items } = await open(await task({ autonomy: 'full' }));
+		const levels = submenu(items).filter((item) => item !== null);
+		expect(levels).toHaveLength(6);
+		for (const item of levels) {
+			expect(item!.radio, item!.id).toBe(true);
+			expect(typeof item!.checked).toBe('boolean');
+		}
+		// A radio menu passes the menu's own validation (a device draws the same menu).
+		expect(isNativeMenuItem(autonomyItem(items))).toBe(true);
 	});
 	it('lists Custom once the table exists', async () => {
 		const custom: AutonomyTable = { ...presetTable('off'), plan: 'host' };

@@ -434,6 +434,8 @@ describe('open findings of a code review go to the arbiter (spec/autonomy#disput
 				level: 'light',
 				summary: 'arbiter · codex · fix 2',
 				ref: { kind: 'review', id, findings: ['c1', 'c2'] },
+				// spec/autonomy#decisions: the row `arbiter · <provider> · fix 2` is drawn from these in the interface language.
+				parts: { provider: 'codex', fix: 2, accept: 0 },
 			}),
 		]);
 		// The author fixes them; the reviewer checks closure once more and closes them.

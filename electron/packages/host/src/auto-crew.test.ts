@@ -195,6 +195,7 @@ async function setup(
 									level: options.autonomy!.level,
 									summary: input.summary,
 									ref: input.ref,
+									...(input.parts ? { parts: input.parts } : {}),
 									...(input.handover ? { handover: true as const } : {}),
 								});
 							},
@@ -2073,6 +2074,8 @@ describe('spec/autonomy#hiring, spec/autonomy#model: the level gives the hire an
 					by: 'host',
 					summary: 'hired by Brigadir · 2 workers',
 					ref: { kind: 'hire', id: row.id },
+					// spec/autonomy#decisions: the row is drawn from parts in the interface language.
+					parts: { count: 2 },
 				},
 			]);
 			const decided = events.find((event) => event.kind === 'autonomy.decided')!;
@@ -2116,6 +2119,7 @@ describe('spec/autonomy#hiring, spec/autonomy#model: the level gives the hire an
 				by: 'host',
 				summary: 'hired by Brigadir · 2 workers',
 				ref: { kind: 'hire', id: hire.id },
+				parts: { count: 2 },
 				handover: true,
 			},
 		]);
@@ -2185,8 +2189,10 @@ describe('spec/autonomy#hiring, spec/autonomy#model: the level gives the hire an
 				by: 'host',
 				summary: 'model GPT-6 Luna · chosen by Brigadir',
 				ref: { kind: 'model', id: (resolved as { id: string }).id },
+				parts: { name: 'GPT-6 Luna' },
 			},
 		]);
+		expect(isSessionEvent(events.find((event) => event.kind === 'autonomy.decided'))).toBe(true);
 	});
 	it('without the app attached the card shows as at Off, with or without names', async () => {
 		const { host, events, decisions } = await setup({
@@ -2233,7 +2239,13 @@ describe('spec/autonomy#hiring, spec/autonomy#model: the level gives the hire an
 		);
 		expect(resolved).toHaveLength(1);
 		expect(decisions).toMatchObject([
-			{ point: 'model', by: 'host', handover: true, ref: { kind: 'model', id: resolved[0]!.id } },
+			{
+				point: 'model',
+				by: 'host',
+				handover: true,
+				ref: { kind: 'model', id: resolved[0]!.id },
+				parts: { name: 'GPT-6 Luna' },
+			},
 		]);
 		// The card without names keeps waiting for the person.
 		expect(pendingInputs(records(events)).crewModels).toHaveLength(1);

@@ -23,11 +23,17 @@ import {
 	autonomyView,
 	decisionSummary,
 	defaultAutonomySettings,
+	defaultStopEntries,
 	defaultStopList,
+	isAutonomyParts,
 	isAutonomyRef,
 	isAutonomySettings,
+	isStopEntry,
 	presetTable,
+	readStopList,
+	sameAutonomyView,
 	stopListEntryKey,
+	stopListOffSentence,
 	stopListSentence,
 	taskAutonomyLevel,
 	withAutonomyDefaults,
@@ -38,6 +44,7 @@ import {
 	type AutonomyTable,
 	type AutonomyTask,
 	type AutonomyView,
+	type StopEntry,
 } from './autonomy';
 import { isSessionEvent } from './event-validation';
 import { ipcTable } from './ipc-channels';
@@ -99,9 +106,12 @@ const specStopList = rows('stop-list', /^\| `([^`]+)`\s*\| `([^`]+)`\s*\|$/).map
 const settings = (patch: Partial<AutonomySettings> = {}): AutonomySettings => ({
 	level: 'off',
 	custom: null,
-	stopList: [...defaultStopList],
+	stopList: defaultStopEntries(),
 	...patch,
 });
+/** A stop list in the tests' shorthand: a plain string is an entry with its `Ask` on. */
+const entries = (list: readonly (string | StopEntry)[]): StopEntry[] =>
+	list.map((entry) => (typeof entry === 'string' ? { text: entry, ask: true } : { ...entry }));
 const gui = (patch: Partial<AutonomyTask> = {}): AutonomyTask => ({
 	id: 'task-1',
 	transport: 'gui',
@@ -111,15 +121,15 @@ const table = (answer: (point: AutonomyPoint) => AutonomyAnswerer) =>
 	Object.fromEntries(autonomyPoints.map((point) => [point, answer(point)])) as AutonomyTable;
 const view = (
 	level: AutonomyLevel,
-	stopList: string[] = [...defaultStopList],
+	stopList: readonly (string | StopEntry)[] = defaultStopList,
 	custom?: AutonomyTable
-) => autonomyView(gui(), settings({ level, stopList, custom: custom ?? null }));
+) => autonomyView(gui(), settings({ level, stopList: entries(stopList), custom: custom ?? null }));
 
 describe('the spec tables are read (guard for this file)', () => {
-	it('finds five levels, eleven points and eight stop list entries', () => {
+	it('finds five levels, eleven points and eleven stop list entries', () => {
 		expect(specLevels).toHaveLength(5);
 		expect(specPoints).toHaveLength(11);
-		expect(specStopList).toHaveLength(8);
+		expect(specStopList).toHaveLength(11);
 	});
 });
 
@@ -223,25 +233,42 @@ describe('decision points (spec/autonomy#points)', () => {
 });
 
 describe('settings (spec/autonomy#data)', () => {
-	it('the defaults: Off, no table, the eight entries of the spec in order', () => {
+	it('the defaults: Off, no table, the eleven entries of the spec in order, every Ask on', () => {
 		expect(defaultAutonomySettings).toEqual({
 			level: 'off',
 			custom: null,
-			stopList: specStopList.map((row) => row.en),
+			stopList: specStopList.map((row) => ({ text: row.en, ask: true })),
 		});
+		expect(defaultStopEntries()).toEqual(defaultAutonomySettings.stopList);
+		expect([...defaultStopList]).toEqual(specStopList.map((row) => row.en));
 		expect(isAutonomySettings(defaultAutonomySettings)).toBe(true);
 	});
-	it('the stop list holds 0–32 entries of 1–200 characters', () => {
+	it('the defaults are a fresh list each time: a switch changed on one does not reach the defaults', () => {
+		const list = defaultStopEntries();
+		list[0]!.ask = false;
+		expect(defaultStopEntries()[0]!.ask).toBe(true);
+		expect(defaultAutonomySettings.stopList[0]!.ask).toBe(true);
+	});
+	it('the stop list holds 0–32 entries {text, ask}: text 1–200 characters on one line, ask a boolean', () => {
 		const ok = (stopList: unknown) => isAutonomySettings({ ...settings(), stopList });
+		const entry = (text: unknown, ask: unknown = true) => ({ text, ask });
 		expect(ok([])).toBe(true);
-		expect(ok(Array.from({ length: 32 }, (_, i) => `Entry ${i}`))).toBe(true);
-		expect(ok(Array.from({ length: 33 }, (_, i) => `Entry ${i}`))).toBe(false);
-		expect(ok(['x'.repeat(200)])).toBe(true);
-		expect(ok(['x'.repeat(201)])).toBe(false);
-		expect(ok(['a'])).toBe(true);
-		expect(ok([''])).toBe(false);
-		expect(ok([5])).toBe(false);
+		expect(ok(Array.from({ length: 32 }, (_, i) => entry(`Entry ${i}`)))).toBe(true);
+		expect(ok(Array.from({ length: 33 }, (_, i) => entry(`Entry ${i}`)))).toBe(false);
+		expect(ok([entry('x'.repeat(200))])).toBe(true);
+		expect(ok([entry('x'.repeat(201))])).toBe(false);
+		expect(ok([entry('a')])).toBe(true);
+		expect(ok([entry('a', false)])).toBe(true);
+		expect(ok([entry('')])).toBe(false);
+		expect(ok([entry('two\nlines')])).toBe(false);
+		expect(ok([entry(5)])).toBe(false);
+		expect(ok([entry('a', 'yes')])).toBe(false);
+		expect(ok([{ text: 'a' }])).toBe(false);
+		expect(ok([{ text: 'a', ask: true, extra: 1 }])).toBe(false);
+		expect(ok(['Deploy'])).toBe(false);
 		expect(ok('Deploy')).toBe(false);
+		expect(isStopEntry({ text: 'Deploy', ask: false })).toBe(true);
+		expect(isStopEntry('Deploy')).toBe(false);
 	});
 	it('the level is one of the five, and custom is null or a full table', () => {
 		const full = table(() => 'you');
@@ -263,10 +290,10 @@ describe('settings (spec/autonomy#data)', () => {
 		});
 		const custom = table(() => 'you');
 		expect(withAutonomyDefaults({ custom })).toEqual({ ...defaultAutonomySettings, custom });
-		expect(withAutonomyDefaults({ stopList: ['Deploy'] })).toEqual({
+		expect(withAutonomyDefaults({ stopList: [{ text: 'Deploy', ask: false }] })).toEqual({
 			level: 'off',
 			custom: null,
-			stopList: ['Deploy'],
+			stopList: [{ text: 'Deploy', ask: false }],
 		});
 	});
 	it('a hand-edited Custom table keeps every row it can: a missing row or an answer the point does not offer reads as you', () => {
@@ -298,16 +325,53 @@ describe('settings (spec/autonomy#data)', () => {
 				...Array.from({ length: 40 }, (_, i) => `Extra ${i}`),
 			],
 		});
-		expect(read.stopList[0]).toBe('Deploy');
-		expect(read.stopList[1]).not.toMatch(/[\r\n]/);
-		expect(read.stopList[1]).toContain('Touch');
-		expect(read.stopList[1]).toContain('production');
-		expect(read.stopList[2]).toBe('y'.repeat(200));
+		expect(read.stopList[0]).toEqual({ text: 'Deploy', ask: true });
+		expect(read.stopList[1]!.text).not.toMatch(/[\r\n]/);
+		expect(read.stopList[1]!.text).toContain('Touch');
+		expect(read.stopList[1]!.text).toContain('production');
+		expect(read.stopList[2]!.text).toBe('y'.repeat(200));
 		expect(read.stopList).toHaveLength(32);
 		expect(
-			read.stopList.every((entry) => typeof entry === 'string' && entry === entry.trim())
+			read.stopList.every(
+				(entry) => typeof entry.text === 'string' && entry.text === entry.text.trim()
+			)
 		).toBe(true);
 		expect(isAutonomySettings(read)).toBe(true);
+	});
+	it('an entry written as a plain string, or without ask, reads as ask: true (spec/autonomy#data)', () => {
+		const read = withAutonomyDefaults({
+			level: 'light',
+			stopList: [
+				'Merge a pull request',
+				{ text: 'Deploy' },
+				{ text: 'Post or reply in Slack', ask: false },
+				{ text: 'Release a version', ask: true },
+			],
+		});
+		expect(read.stopList).toEqual([
+			{ text: 'Merge a pull request', ask: true },
+			{ text: 'Deploy', ask: true },
+			{ text: 'Post or reply in Slack', ask: false },
+			{ text: 'Release a version', ask: true },
+		]);
+		expect(isAutonomySettings(read)).toBe(true);
+	});
+	it('an object entry is read as a string entry is: one line, trimmed, cut at 200 characters, its switch kept', () => {
+		const read = readStopList([
+			{ text: '  Touch\nproduction  ', ask: false },
+			{ text: 'z'.repeat(250), ask: false },
+			{ text: '   ', ask: false },
+			{ ask: false },
+			{ text: 7 },
+		]);
+		expect(read).toHaveLength(2);
+		expect(read[0]!.text).not.toMatch(/[\r\n]/);
+		expect(read[0]!.text).toMatch(/^Touch\s+production$/);
+		expect(read[0]!.ask).toBe(false);
+		expect(read[1]).toEqual({ text: 'z'.repeat(200), ask: false });
+	});
+	it('an old list of plain strings reads with every switch on', () => {
+		expect(readStopList([...defaultStopList])).toEqual(defaultStopEntries());
 	});
 	it('the defaults are kept also for anything that is not an autonomy object', () => {
 		for (const value of [null, 'full', 3, []])
@@ -388,6 +452,8 @@ describe('journal kinds (spec/autonomy#change, spec/autonomy#decisions, spec/aut
 			{ level: null, by: 'person', scope: 'task' },
 			{ level: 'custom', by: 'person', scope: 'global' },
 			{ level: 'light', by: 'host', scope: 'task', reason: 'no-worktree' },
+			// spec/autonomy#task-level: the level a task with its own level was created with.
+			{ level: 'medium', by: 'person', scope: 'task', start: true },
 		])
 			expect(isSessionEvent({ kind: 'autonomy.level', ...event })).toBe(true);
 		for (const event of [
@@ -396,8 +462,55 @@ describe('journal kinds (spec/autonomy#change, spec/autonomy#decisions, spec/aut
 			{ level: 'full', by: 'person', scope: 'project' },
 			{ level: 'full', by: 'person' },
 			{ level: 'light', by: 'host', scope: 'task', reason: 'tired' },
+			{ level: 'medium', by: 'person', scope: 'task', start: false },
+			{ level: 'medium', by: 'person', scope: 'task', start: 'yes' },
 		])
 			expect(isSessionEvent({ kind: 'autonomy.level', ...event })).toBe(false);
+	});
+	it('autonomy.decided carries the optional parts its row is drawn from: count, name, provider, fix, accept', () => {
+		const hire = {
+			kind: 'autonomy.decided',
+			point: 'hire',
+			by: 'host',
+			level: 'full',
+			summary: 'hired by Brigadir · 2 workers',
+			ref: { kind: 'hire', id: 'h1' },
+		};
+		expect(isSessionEvent(hire)).toBe(true);
+		expect(isSessionEvent({ ...hire, parts: { count: 2 } })).toBe(true);
+		expect(
+			isSessionEvent({
+				...hire,
+				point: 'codeDisputes',
+				by: 'arbiter',
+				summary: 'arbiter · codex · fix 2 · accept 1',
+				ref: { kind: 'review', id: 'r1', findings: ['f1', 'f2', 'f3'] },
+				parts: { provider: 'codex', fix: 2, accept: 1 },
+			})
+		).toBe(true);
+		expect(
+			isSessionEvent({
+				...hire,
+				point: 'model',
+				summary: 'model gpt-5 · chosen by Brigadir',
+				ref: { kind: 'model', id: 'm1' },
+				parts: { name: 'gpt-5' },
+			})
+		).toBe(true);
+		for (const parts of [
+			{},
+			{ count: -1 },
+			{ count: 1.5 },
+			{ count: '2' },
+			{ provider: 'gemini' },
+			{ name: '' },
+			{ name: 'two\nlines' },
+			{ name: 'x'.repeat(201) },
+			{ workers: 2 },
+			null,
+		])
+			expect(isSessionEvent({ ...hire, parts }), JSON.stringify(parts)).toBe(false);
+		expect(isAutonomyParts({ count: 0 })).toBe(true);
 	});
 	const decided = {
 		kind: 'autonomy.decided',
@@ -540,6 +653,9 @@ describe('what the agent is told (spec/autonomy#change, spec/autonomy#stop-list)
 	});
 	it('above Off the brief lists the stop list and says the stop sentence', () => {
 		expect(stopListSentence).toBe(
+			quoted('stop-ask', /lists the entries whose `Ask` is on .*? and says: `([^`]+)`/)
+		);
+		expect(stopListSentence).toBe(
 			'Before any of these actions, ask the person with ask_user and pass the entry in stop, whatever the autonomy level.'
 		);
 		for (const level of ['light', 'medium', 'full'] as const) {
@@ -558,6 +674,54 @@ describe('what the agent is told (spec/autonomy#change, spec/autonomy#stop-list)
 		expect(brief).toContain('Off');
 		expect(brief).not.toContain(stopListSentence);
 		for (const entry of defaultStopList) expect(brief).not.toContain(entry);
+	});
+	it('the brief lists only the entries with Ask on, then `No need to ask before:` with the entries switched off (spec/autonomy#stop-ask)', () => {
+		expect(stopListOffSentence).toBe(quoted('stop-ask', /follow under `([^`]+)`/));
+		expect(stopListOffSentence).toBe('No need to ask before:');
+		for (const level of ['light', 'medium', 'full'] as const) {
+			const brief = autonomyBrief(
+				view(level, [
+					'Merge a pull request',
+					{ text: 'Post or reply in Slack', ask: false },
+					'Publish anything else outside the repository',
+					{ text: 'Comment on or review pull requests and issues', ask: false },
+				])
+			);
+			const lines = brief.split('\n');
+			const sentence = lines.indexOf(stopListSentence),
+				off = lines.indexOf(stopListOffSentence);
+			expect(sentence).toBeGreaterThan(0);
+			expect(off).toBeGreaterThan(sentence);
+			const asked = lines.slice(0, sentence).filter((line) => line.startsWith('- '));
+			const free = lines.slice(off + 1).filter((line) => line.startsWith('- '));
+			expect(asked).toEqual([
+				'- Merge a pull request',
+				'- Publish anything else outside the repository',
+			]);
+			expect(free).toEqual([
+				'- Post or reply in Slack',
+				'- Comment on or review pull requests and issues',
+			]);
+		}
+	});
+	it('with every entry switched off the brief has no stop sentence, only the entries under `No need to ask before:`', () => {
+		const brief = autonomyBrief(
+			view(
+				'full',
+				defaultStopList.map((text) => ({ text, ask: false }))
+			)
+		);
+		expect(brief).not.toContain(stopListSentence);
+		expect(brief).toContain(stopListOffSentence);
+		for (const entry of defaultStopList) expect(brief).toContain(`- ${entry}`);
+	});
+	it('with every entry on the brief has no `No need to ask before:`', () => {
+		expect(autonomyBrief(view('full'))).not.toContain(stopListOffSentence);
+	});
+	it('at Off the entries switched off are not told either', () => {
+		const brief = autonomyBrief(view('off', [{ text: 'Post or reply in Slack', ask: false }]));
+		expect(brief).not.toContain(stopListOffSentence);
+		expect(brief).not.toContain('Post or reply in Slack');
 	});
 	it('an entry the person wrote in Ukrainian is sent as is', () => {
 		const brief = autonomyBrief(view('full', ['Не чіпати продакшн', 'Deploy']));
@@ -622,6 +786,28 @@ describe('what the agent is told (spec/autonomy#change, spec/autonomy#stop-list)
 	it('at Off the stop list is not told, so its change is no notice', () => {
 		expect(autonomyNotice(view('off'), view('off', ['Deploy']))).toBe('');
 	});
+	it('a switch change counts as a change of the list: the next prompt carries the list with both parts (spec/autonomy#stop-ask)', () => {
+		const before = view('light', ['Deploy', 'Post or reply in Slack']),
+			after = view('light', ['Deploy', { text: 'Post or reply in Slack', ask: false }]);
+		expect(sameAutonomyView(before, after)).toBe(false);
+		const notice = autonomyNotice(before, after);
+		expect(notice).not.toBe('');
+		expect(notice).not.toContain('Autonomy is now');
+		expect(notice).toContain(stopListSentence);
+		expect(notice).toContain(stopListOffSentence);
+		expect(notice.indexOf('- Post or reply in Slack')).toBeGreaterThan(
+			notice.indexOf(stopListOffSentence)
+		);
+		expect(notice.indexOf('- Deploy')).toBeLessThan(notice.indexOf(stopListSentence));
+		// Back on: a change again.
+		expect(autonomyNotice(after, before)).not.toBe('');
+		expect(autonomyNotice(after, before)).not.toContain(stopListOffSentence);
+	});
+	it('the same entries with the same switches are no change', () => {
+		const list = ['Deploy', { text: 'Post or reply in Slack', ask: false }];
+		expect(sameAutonomyView(view('light', list), view('light', list))).toBe(true);
+		expect(autonomyNotice(view('light', list), view('light', list))).toBe('');
+	});
 });
 
 describe('messages (spec/autonomy#levels, spec/autonomy#stop-list, docs/glossary ▸ Autonomy)', () => {
@@ -648,13 +834,17 @@ describe('messages (spec/autonomy#levels, spec/autonomy#stop-list, docs/glossary
 			expect(t('uk', autonomyAnswererLabel[value])).toBe(uk);
 		}
 	});
-	it('the eight default entries read in Ukrainian exactly as the spec table', () => {
+	it('the eleven default entries read in Ukrainian exactly as the spec table', () => {
 		for (const row of specStopList) {
 			const key = stopListEntryKey(row.en);
 			expect(key).toBe(row.en);
 			expect(t('uk', key as MessageKey)).toBe(row.uk);
 		}
 		expect(stopListEntryKey('Не чіпати продакшн')).toBeNull();
+	});
+	it('the Ask switch has its name in both languages', () => {
+		expect(t('en', 'Ask (stop list)')).toBe('Ask');
+		expect(t('uk', 'Ask (stop list)')).not.toBe('Ask');
 	});
 	it('record_decision has its verbs in both languages', () => {
 		const call = { server: 'brigadir', tool: 'record_decision', args: {} };

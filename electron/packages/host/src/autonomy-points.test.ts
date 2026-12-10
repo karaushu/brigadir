@@ -468,7 +468,13 @@ describe('gaps in the ticket at Full (spec/autonomy#gaps)', () => {
 		expect(h.calls.approved).toEqual([]);
 		expect(h.calls.gaps).toEqual([{ plan, text: autonomyGapsText(gaps) }]);
 		expect(h.decided()).toMatchObject([
-			{ point: 'gaps', by: 'agent', level: 'full', ref: { kind: 'review', id: 'review-1' } },
+			{
+				point: 'gaps',
+				by: 'agent',
+				level: 'full',
+				ref: { kind: 'review', id: 'review-1' },
+				parts: { count: gaps.length },
+			},
 		]);
 		expect(h.decided()[0]!.handover).toBeUndefined();
 		valid(h);
@@ -534,6 +540,8 @@ describe('gaps in the ticket at Full (spec/autonomy#gaps)', () => {
 				level: 'full',
 				summary: expect.stringContaining('2') as unknown as string,
 				ref: { kind: 'review', id: 'review-1' },
+				// spec/autonomy#decisions: `count` — the gaps sent; the row is drawn from it in the interface language.
+				parts: { count: 2 },
 			},
 		]);
 		expect(h.points.gapsSent('review-1')).toBe(true);

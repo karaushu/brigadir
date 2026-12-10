@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { SessionStore, atomicJson, readProjectFile } from '@brigadir/persistence';
 import {
+	autonomyQuestionError,
 	pendingInputs,
 	planChatPrompt,
 	planFeedbackPrompt,
@@ -200,6 +201,21 @@ it('real MCP stdio keeps a question through UI replacement, restricts role and a
 		})
 	).rejects.toThrow('not available');
 	await client.command({ kind: 'prompt', text: 'question' });
+	await new Promise((r) => setTimeout(r, 4000));
+	console.log(
+		'DBG-B',
+		JSON.stringify(
+			(await client.snapshot()).records.map((r) =>
+				r.event.kind === 'message.delta' ||
+				r.event.kind === 'autonomy.level' ||
+				r.event.kind === 'workspace.move' ||
+				r.event.kind === 'turn.completed' ||
+				r.event.kind === 'session.failed'
+					? r.event
+					: r.event.kind
+			)
+		).slice(0, 4000)
+	);
 	await event(client, 'question.requested');
 	const replacement = await connectHost(identity);
 	cleanup.push(async () => replacement.close());
@@ -1834,3 +1850,94 @@ it('lists and reads the console of the task for the agent through console_*', as
 	});
 	await expect(mcp.request('console_read', { id: 'gone' })).rejects.toThrow('No console gone');
 }, 30000);
+
+// ── spec/autonomy: the host's answers on a real host with the fixture agent ──
+
+const writeAutonomy = (store: SessionStore, autonomy: Record<string, unknown>) =>
+	atomicJson(join(store.root, 'settings.json'), { schemaVersion: 1, settings: { autonomy } });
+const autonomyPointNames = [
+	'plan',
+	'planDisputes',
+	'gaps',
+	'questions',
+	'hire',
+	'model',
+	'codeDisputes',
+	'workerQuestions',
+	'pullRequest',
+	'ci',
+	'budget',
+];
+/** The fixture matches a prompt by its whole text: a first turn takes the autonomy lines the host puts at the head of the next prompt. */
+async function firstTurn(client: HostClient) {
+	await client.command({ kind: 'prompt', text: 'hello' });
+	await event(client, 'turn.completed');
+	return (await client.snapshot()).records.at(-1)!.seq;
+}
+it('spec/autonomy#questions: at a level that gives questions to the agent, ask_user without stop is answered at once with the error, journaled by autonomy and decided by the agent', async () => {
+	// A Custom table that gives only the questions away: no pull request of the agent's, so no worktree is needed.
+	const { store, task } = await setup();
+	await writeAutonomy(store, {
+		level: 'custom',
+		custom: Object.fromEntries(
+			autonomyPointNames.map((point) => [point, point === 'questions' ? 'agent' : 'you'])
+		),
+	});
+	const { client } = await launch(store, task);
+	const after = await firstTurn(client);
+	await client.command({ kind: 'prompt', text: 'question' });
+	await event(client, 'turn.completed', after);
+	const records = (await client.snapshot()).records.filter((r) => r.seq > after);
+	const requested = records.find((r) => r.event.kind === 'question.requested');
+	expect(requested).toBeDefined();
+	const id = (requested!.event as Extract<EventRecord['event'], { kind: 'question.requested' }>)
+		.question.id;
+	expect(records.find((r) => r.event.kind === 'question.resolved')?.event).toEqual({
+		kind: 'question.resolved',
+		id,
+		answer: null,
+		by: 'autonomy',
+	});
+	expect(records.find((r) => r.event.kind === 'autonomy.decided')?.event).toMatchObject({
+		kind: 'autonomy.decided',
+		point: 'questions',
+		by: 'agent',
+		level: 'custom',
+		ref: { kind: 'question', id },
+	});
+	expect(pendingInputs((await client.snapshot()).records).questions).toEqual([]);
+	// The agent reads the error as the tool's result.
+	expect(
+		records.some(
+			(r) =>
+				r.event.kind === 'message.delta' &&
+				r.event.content.kind === 'text' &&
+				r.event.content.text.includes(autonomyQuestionError('custom'))
+		)
+	).toBe(true);
+	expect(records.some((r) => r.event.kind === 'autonomy.level')).toBe(false);
+}, 30_000);
+it('spec/autonomy#worktree: a task of a project without Git that the global level raises to Full stays in place at Light, and its question reaches the person', async () => {
+	const { store, task } = await setup();
+	await writeAutonomy(store, { level: 'full' });
+	const { client } = await launch(store, task);
+	const after = await firstTurn(client);
+	const records = (await client.snapshot()).records;
+	const lowered = records.filter((r) => r.event.kind === 'autonomy.level');
+	expect(lowered.map((r) => r.event)).toEqual([
+		{ kind: 'autonomy.level', level: 'light', by: 'host', scope: 'task', reason: 'no-worktree' },
+	]);
+	// Before the first turn: the level is lowered first.
+	const turn = records.find((r) => r.event.kind === 'turn.started');
+	expect(lowered[0]!.seq).toBeLessThan(turn!.seq);
+	expect((await store.task(task)).autonomy).toBe('light');
+	expect(records.some((r) => r.event.kind === 'workspace.move')).toBe(false);
+	// At Light the question is the person's.
+	await client.command({ kind: 'prompt', text: 'question' });
+	await event(client, 'question.requested', after);
+	const now = (await client.snapshot()).records;
+	expect(pendingInputs(now).questions).toHaveLength(1);
+	expect(now.some((r) => r.event.kind === 'question.resolved')).toBe(false);
+	expect(now.some((r) => r.event.kind === 'autonomy.decided')).toBe(false);
+	await client.command({ kind: 'cancel' });
+}, 30_000);

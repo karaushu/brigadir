@@ -422,38 +422,38 @@ describe('who answers a point of the task (spec/autonomy#points)', () => {
 		const s = await setup();
 		await writeAutonomy(s.store, { level: 'full' });
 		const { value } = await life(s);
-		expect(value.answer('plan')).toBe('host');
-		expect(value.answer('budget')).toBe('host');
-		expect(value.answer('questions')).toBe('agent');
-		expect(value.answer('gaps')).toBe('agent');
-		expect(value.answer('hire')).toBe('host');
-		expect(value.answer('model')).toBe('host');
+		expect(value.current('plan')).toBe('host');
+		expect(value.current('budget')).toBe('host');
+		expect(value.current('questions')).toBe('agent');
+		expect(value.current('gaps')).toBe('agent');
+		expect(value.current('hire')).toBe('host');
+		expect(value.current('model')).toBe('host');
 	});
 	it('at Medium the plan, gaps, questions and budget stay with the person; hire and model are Brigadir’s', async () => {
 		const s = await setup();
 		await s.store.updateTask(s.task, { autonomy: 'medium' });
 		const { value } = await life(s);
-		expect(value.answer('plan')).toBe('you');
-		expect(value.answer('gaps')).toBe('you');
-		expect(value.answer('questions')).toBe('you');
-		expect(value.answer('budget')).toBe('you');
-		expect(value.answer('hire')).toBe('host');
-		expect(value.answer('model')).toBe('host');
+		expect(value.current('plan')).toBe('you');
+		expect(value.current('gaps')).toBe('you');
+		expect(value.current('questions')).toBe('you');
+		expect(value.current('budget')).toBe('you');
+		expect(value.current('hire')).toBe('host');
+		expect(value.current('model')).toBe('host');
 	});
 	it('a task without a level of its own asks the person at every point', async () => {
 		const s = await setup();
 		await writeAutonomy(s.store, { level: 'full' });
 		const { value } = await life(s, { eligible: false });
 		for (const point of ['plan', 'questions', 'hire', 'model', 'budget'] as const)
-			expect(value.answer(point)).toBe('you');
+			expect(value.current(point)).toBe('you');
 		expect(value.needsWorktree()).toBe(false);
 	});
-	it('answerNow reads a change of the global level the watcher has not read yet', async () => {
+	it('answer reads a change of the global level the watcher has not read yet', async () => {
 		const s = await setup(),
 			{ value } = await life(s);
-		expect(value.answer('questions')).toBe('you');
+		expect(value.current('questions')).toBe('you');
 		await writeAutonomy(s.store, { level: 'full' });
-		expect(await value.answerNow('questions')).toBe('agent');
+		expect(await value.answer('questions')).toBe('agent');
 	});
 });
 
@@ -487,7 +487,7 @@ describe('a change of the level is heard (spec/autonomy#change)', () => {
 		let heard = 0;
 		value.onChange(() => heard++);
 		await writeAutonomy(s.store, { level: 'full' });
-		await value.answerNow('plan');
+		await value.answer('plan');
 		await delay(150);
 		expect(heard).toBe(0);
 	});
@@ -552,6 +552,27 @@ describe('decisions without the person and the return to the person (spec/autono
 	});
 });
 
+describe('a ref fits the journal (spec/autonomy#decisions)', () => {
+	it('a ref id longer than 200 characters is cut, so the decision and the return still journal', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full' });
+		const { value, events } = await life(s);
+		const long = 'r'.repeat(260);
+		await value.decided({
+			point: 'model',
+			by: 'host',
+			summary: 'model GPT-6 Luna · chosen by Brigadir',
+			ref: { kind: 'model', id: long },
+		});
+		await value.returned('questions', 'stop-list', { kind: 'question', id: long });
+		expect(events).toHaveLength(2);
+		for (const event of events) {
+			expect(isSessionEvent(event)).toBe(true);
+			expect((event as { ref: { id: string } }).ref.id).toBe(long.slice(0, 200));
+		}
+	});
+});
+
 describe('the worktree rule (spec/autonomy#worktree)', () => {
 	it('needsWorktree: Medium, Full, or a Custom table where the agent opens the pull request', async () => {
 		const s = await setup(),
@@ -586,7 +607,7 @@ describe('the worktree rule (spec/autonomy#worktree)', () => {
 		const { value } = await life(s);
 		expect(value.needsWorktree()).toBe(true);
 		await writeAutonomy(s.store, { level: 'custom', custom: table('you') });
-		await value.answerNow('plan');
+		await value.answer('plan');
 		expect(value.needsWorktree()).toBe(false);
 	});
 	it('a failed move leaves the task at Light as its own level, journals the host’s change with no-worktree, and is heard', async () => {

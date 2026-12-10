@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore, atomicJson } from '@brigadir/persistence';
 import {
+	autonomyGapsSentence,
+	autonomyGapsText,
 	builtinAgentTemplates,
 	resolveCrewAgent,
 	templateLookup,
@@ -1338,5 +1340,128 @@ describe('the host starts a mid-task review (spec/reviews#tripwire, spec/reviews
 		expect(
 			await h.life.requestByHost({ point: 'mid', startedBy: 'host', reason: '', hired: true })
 		).toBe(false);
+	});
+});
+
+describe('the plan review as autonomy reads it (spec/autonomy#plan, spec/autonomy#gaps)', () => {
+	const plan = (revision: number): PresentedPlan => ({
+		kind: 'approval',
+		id: `plan-${revision}`,
+		revision,
+		text: `# Client notes\n\n- step ${revision}`,
+	});
+	const present = async (s: Awaited<ReturnType<typeof setup>>, value: PresentedPlan) => {
+		s.state.plan = value;
+		await s.life.planPresented(value);
+	};
+	const gap = { text: 'No empty state for a client without orders', where: 'CRM-412 · Orders' };
+	it('planOutcome: none before a plan review; a review with gaps only passes and lists its gaps', async () => {
+		const s = await setup();
+		expect(s.life.planOutcome()).toBeNull();
+		await present(s, plan(1));
+		await s.life.idle();
+		expect(s.life.planOutcome()).toMatchObject({
+			state: 'reading',
+			approved: false,
+			planId: 'plan-1',
+		});
+		await s.life.hooks().planVerdict('Codex', 1, { gaps: [gap] });
+		await s.verdict(1, 'comments');
+		const outcome = s.life.planOutcome()!;
+		expect(outcome).toMatchObject({
+			id: s.doc().review!.id,
+			state: 'passed',
+			approved: false,
+			planId: 'plan-1',
+			byArbiter: false,
+		});
+		expect(outcome.gaps).toEqual([{ id: s.doc().review!.findings![0]!.id, ...gap }]);
+		// The person approves: the plan it read was approved, so a newer plan has no review yet.
+		await s.life.planDecided(true);
+		expect(s.life.planOutcome()!.approved).toBe(true);
+	});
+	it('planOutcome: a review the person accepted is not the arbiter’s', async () => {
+		const s = await setup();
+		await present(s, plan(1));
+		await s.life.hooks().planVerdict('Codex', 1, {
+			findings: [{ kind: 'missed', text: 'Edit and delete are missing' }],
+		});
+		await s.verdict(1, 'comments');
+		await s.emit({
+			kind: 'turn.started',
+			text: 'revise',
+			review: { id: s.doc().review!.batch!, comments: [] },
+		});
+		await present(s, plan(2));
+		const finding = s.doc().review!.findings![0]!.id;
+		await s.life
+			.hooks()
+			.planVerdict('Codex', 2, { findings: [{ replyTo: finding, text: 'Still missing' }] });
+		await s.verdict(2, 'disputed');
+		await s.life.decide('accept');
+		expect(s.life.planOutcome()).toMatchObject({ state: 'accepted', byArbiter: false });
+	});
+	it('at a level that gives the gaps to the agent, they go with the first batch of findings under the decide-yourself sentence', async () => {
+		const asked: { id: string; gaps: number }[] = [];
+		const sent = new Set<string>();
+		const s = await setup({
+			gapsToAuthor: async (review) => {
+				asked.push(review);
+				sent.add(review.id);
+				return true;
+			},
+			gapsSent: (id) => sent.has(id),
+		});
+		await present(s, plan(1));
+		await s.life.hooks().planVerdict('Codex', 1, {
+			findings: [{ kind: 'missed', text: 'Edit and delete are missing', where: 'CRM-412 · Notes' }],
+			gaps: [gap],
+		});
+		await s.verdict(1, 'comments');
+		const review = s.doc().review!;
+		expect(asked).toEqual([{ id: review.id, gaps: 1 }]);
+		expect(s.planBatches).toHaveLength(1);
+		const text = s.planBatches[0]!.text;
+		const gapId = review.findings!.find((item) => item.kind === 'gap')!.id;
+		expect(text).toContain('Codex left 1 finding in the plan review');
+		expect(text).toContain(autonomyGapsText([{ id: gapId, ...gap }]));
+		// The batch's findings are the author's findings only; the gaps ride in its text.
+		expect(s.planBatches[0]!.batch.comments.map((item) => item.id)).not.toContain(gapId);
+	});
+	it('at a level that keeps the gaps with the person, the batch carries no gaps', async () => {
+		const asked: unknown[] = [];
+		const s = await setup({
+			gapsToAuthor: async (review) => {
+				asked.push(review);
+				return false;
+			},
+			gapsSent: () => false,
+		});
+		await present(s, plan(1));
+		await s.life.hooks().planVerdict('Codex', 1, {
+			findings: [{ kind: 'missed', text: 'Edit and delete are missing' }],
+			gaps: [gap],
+		});
+		await s.verdict(1, 'comments');
+		expect(asked).toHaveLength(1);
+		expect(s.planBatches[0]!.text).not.toContain(gap.text);
+		expect(s.planBatches[0]!.text).not.toContain(autonomyGapsSentence);
+	});
+	it('a review without gaps asks nothing of the level', async () => {
+		const asked: unknown[] = [];
+		const s = await setup({
+			gapsToAuthor: async (review) => {
+				asked.push(review);
+				return true;
+			},
+			gapsSent: () => true,
+		});
+		await present(s, plan(1));
+		await s.life.hooks().planVerdict('Codex', 1, {
+			findings: [{ kind: 'missed', text: 'Edit and delete are missing' }],
+		});
+		await s.verdict(1, 'comments');
+		expect(asked).toEqual([]);
+		expect(s.planBatches[0]!.text).not.toContain(autonomyGapsSentence);
 	});
 });

@@ -10,7 +10,6 @@ import {
 	autonomyGapsSentence,
 	autonomyGapsText,
 	autonomyLevelAllowed,
-	autonomyLevelName,
 	autonomyLevels,
 	autonomyModelError,
 	autonomyNeedsWorktree,
@@ -681,7 +680,7 @@ const quoted = (id: string, pattern: RegExp) => {
 
 describe('back to the person (spec/autonomy#decisions, spec/autonomy#rows)', () => {
 	const specReasons = [
-		...quoted('decisions', /`reason` is ((?:`[a-z-]+`(?:, | or )?)+)/).matchAll(/`([a-z-]+)`/g),
+		...quoted('decisions', /`reason` one of ((?:`[a-z-]+`(?:, | or )?)+)/).matchAll(/`([a-z-]+)`/g),
 	].map((match) => match[1]);
 	it('the reasons are exactly those of the spec', () => {
 		expect(specReasons).toHaveLength(5);
@@ -690,7 +689,12 @@ describe('back to the person (spec/autonomy#decisions, spec/autonomy#rows)', () 
 		expect(isAutonomyReturnReason('tired')).toBe(false);
 		expect(isAutonomyReturnReason(undefined)).toBe(false);
 	});
-	const returned = { kind: 'autonomy.returned', point: 'plan', reason: 'no-plan-review', level: 'full' };
+	const returned = {
+		kind: 'autonomy.returned',
+		point: 'plan',
+		reason: 'no-plan-review',
+		level: 'full',
+	};
 	it('autonomy.returned: {point, reason, level, ref?}; ref names what waits, never an agent record', () => {
 		expect(isSessionEvent(returned)).toBe(true);
 		expect(isSessionEvent({ ...returned, ref: { kind: 'plan', id: 'p1' } })).toBe(true);
@@ -734,9 +738,9 @@ describe('back to the person (spec/autonomy#decisions, spec/autonomy#rows)', () 
 		).toBe(false);
 	});
 	it('question.resolved gains by: autonomy, and only that', () => {
-		expect(isSessionEvent({ kind: 'question.resolved', id: 'q', answer: null, by: 'autonomy' })).toBe(
-			true
-		);
+		expect(
+			isSessionEvent({ kind: 'question.resolved', id: 'q', answer: null, by: 'autonomy' })
+		).toBe(true);
 		expect(isSessionEvent({ kind: 'question.resolved', id: 'q', answer: null, by: 'person' })).toBe(
 			false
 		);
@@ -794,9 +798,6 @@ describe('the worktree rule (spec/autonomy#worktree)', () => {
 });
 
 describe('what the host and the agent read (spec/autonomy#questions, #model, #gaps, #budget)', () => {
-	it('the level’s English name', () => {
-		for (const row of specLevels) expect(autonomyLevelName(row.level)).toBe(row.name);
-	});
 	it('ask_user at Full answers with the error of the spec', () => {
 		const error = quoted('questions', /with the error `([^`]+)`/);
 		expect(autonomyQuestionError('full')).toBe(error);
@@ -834,10 +835,18 @@ describe('notices (spec/autonomy#worktree, spec/autonomy#budget)', () => {
 	const kind = (event: Record<string, unknown>) => noticeKind(event as SessionEvent);
 	it('the host lowering the level to Light needs the person; the person’s own change does not', () => {
 		expect(
-			kind({ kind: 'autonomy.level', level: 'light', by: 'host', scope: 'task', reason: 'no-worktree' })
+			kind({
+				kind: 'autonomy.level',
+				level: 'light',
+				by: 'host',
+				scope: 'task',
+				reason: 'no-worktree',
+			})
 		).toBe('needs-you');
 		expect(kind({ kind: 'autonomy.level', level: 'full', by: 'person', scope: 'task' })).toBeNull();
-		expect(kind({ kind: 'autonomy.level', level: 'full', by: 'person', scope: 'global' })).toBeNull();
+		expect(
+			kind({ kind: 'autonomy.level', level: 'full', by: 'person', scope: 'global' })
+		).toBeNull();
 	});
 	it('the task stopped at its budget, with a draft pull request or without one, needs the person', () => {
 		const base = { kind: 'autonomy.decided', point: 'budget', by: 'host', level: 'full' };

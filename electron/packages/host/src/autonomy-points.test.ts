@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore, atomicJson } from '@brigadir/persistence';
@@ -45,7 +46,11 @@ const settle = () => delay(30);
 
 const planRequest = (id: string): PermissionRequest => ({
 	id,
-	tool: { id: `tool-${id}`, title: 'Ready to code?', category: 'switch_mode' } as PermissionRequest['tool'],
+	tool: {
+		id: `tool-${id}`,
+		title: 'Ready to code?',
+		category: 'switch_mode',
+	} as PermissionRequest['tool'],
 	options: [
 		{ id: 'allow', name: 'Yes, and auto-accept edits', kind: 'allow_always' },
 		{ id: 'reject', name: 'No, keep planning', kind: 'reject_once' },
@@ -60,6 +65,8 @@ const outcome = (patch: Partial<PlanOutcome> = {}): PlanOutcome => ({
 	gaps: [],
 	...patch,
 });
+/** A repo's scope id, as the snapshots name it. */
+const SCOPE = 'a1b2c3d4e5f60718';
 const pr: PRRef = {
 	number: 7,
 	url: 'https://github.com/acme/app/pull/7',
@@ -70,7 +77,12 @@ const pr: PRRef = {
 };
 
 async function harness(
-	options: { level?: AutonomyLevel | null; global?: AutonomyLevel; budget?: boolean } = {}
+	options: {
+		level?: AutonomyLevel | null;
+		global?: AutonomyLevel;
+		custom?: Record<string, string>;
+		budget?: boolean;
+	} = {}
 ) {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-points-test-'));
 	cleanup.push(() => rm(root, { recursive: true, force: true }));
@@ -81,13 +93,20 @@ async function harness(
 	if (options.global)
 		await atomicJson(join(store.root, 'settings.json'), {
 			schemaVersion: 1,
-			settings: { autonomy: { level: options.global } },
+			settings: {
+				autonomy: { level: options.global, ...(options.custom ? { custom: options.custom } : {}) },
+			},
 		});
 	if (options.level !== undefined) await store.updateTask(key, { autonomy: options.level });
 	const records: EventRecord[] = [];
 	let points: AutonomyPoints | null = null;
 	const emit = async (event: SessionEvent) => {
-		records.push({ schemaVersion: 1, seq: records.length + 1, at: new Date().toISOString(), event });
+		records.push({
+			schemaVersion: 1,
+			seq: records.length + 1,
+			at: new Date().toISOString(),
+			event,
+		});
 		points?.observe(event);
 	};
 	let current: AgentTask = await store.task(key);
@@ -113,7 +132,9 @@ async function harness(
 		pending: null as { id: string } | null,
 		hold: null as TokenHold | null,
 		membersWorking: false,
-		publish: async (): Promise<{ scopeId: string; pr: PRRef }> => ({ scopeId: 'root', pr }),
+		/** Runs inside the members' look, before its answer (a raise of the budget meanwhile). */
+		duringLook: null as (() => void) | null,
+		publish: async (): Promise<{ scopeId: string; pr: PRRef }> => ({ scopeId: SCOPE, pr }),
 	};
 	const calls = {
 		approved: [] as PresentedPlan[],
@@ -123,12 +144,15 @@ async function harness(
 		crew: 0,
 		budgetDecided: [] as string[],
 		published: [] as ({ provider: string; budget: number } | null)[],
-		recorded: [] as { scopeId: string; pr: PRRef }[],
+		recorded: [] as { scopeId: string; pr: PRRef; decidedBefore: boolean }[],
 	};
 	const budget = {
 		pending: () => state.pending,
 		currentHold: () => state.hold,
-		membersWorking: async () => state.membersWorking,
+		membersWorking: async () => {
+			state.duringLook?.();
+			return state.membersWorking;
+		},
 	} as unknown as TaskBudget;
 	points = new AutonomyPoints({
 		life,
@@ -157,7 +181,7 @@ async function harness(
 			await emit({
 				kind: 'prompt.queued',
 				prompt: {
-					id: `gaps-${calls.gaps.length}`,
+					id: randomUUID(),
 					command: { kind: 'prompt', text, crew: { kind: 'review-continue' } },
 					attachments: [],
 				},
@@ -189,7 +213,16 @@ async function harness(
 			return state.publish();
 		},
 		recordPullRequest: async (scopeId, value) => {
-			calls.recorded.push({ scopeId, pr: value });
+			calls.recorded.push({
+				scopeId,
+				pr: value,
+				decidedBefore: records.some(
+					({ event }) =>
+						event.kind === 'autonomy.decided' &&
+						event.point === 'budget' &&
+						event.ref.kind === 'pullRequest'
+				),
+			});
 		},
 	});
 	const value = points;
@@ -214,11 +247,24 @@ async function harness(
 				(event): event is Extract<SessionEvent, { kind: 'autonomy.returned' }> =>
 					event.kind === 'autonomy.returned' && (point === undefined || event.point === point)
 			);
-	return { store, key, life, points: value, state, calls, records, emit, present, decided, returned };
+	return {
+		store,
+		key,
+		life,
+		points: value,
+		state,
+		calls,
+		records,
+		emit,
+		present,
+		decided,
+		returned,
+	};
 }
 type Harness = Awaited<ReturnType<typeof harness>>;
 const valid = (h: Harness) => {
-	for (const record of h.records) expect(isSessionEvent(record.event), record.event.kind).toBe(true);
+	for (const record of h.records)
+		expect(isSessionEvent(record.event), record.event.kind).toBe(true);
 };
 
 describe('plan approval at Full (spec/autonomy#plan)', () => {
@@ -292,7 +338,32 @@ describe('plan approval at Full (spec/autonomy#plan)', () => {
 			expect(h.returned(), level).toEqual([]);
 		}
 	});
-	it('a plan the person answered meanwhile (Plan further…) is the person’s', async () => {
+	it('a presentation the person answered — a message of theirs queued after it — is the person’s', async () => {
+		const h = await harness({ level: 'full' });
+		await h.present('plan-1');
+		await h.emit({
+			kind: 'prompt.queued',
+			prompt: {
+				id: randomUUID(),
+				command: { kind: 'prompt', text: 'Keep the old header.' },
+				attachments: [],
+			},
+		} as SessionEvent);
+		h.state.outcome = outcome();
+		await h.points.plan();
+		expect(h.calls.approved).toEqual([]);
+		expect(h.decided()).toEqual([]);
+	});
+	it('a presentation the person answered — a turn of theirs started after it (chat, edits) — is the person’s', async () => {
+		const h = await harness({ level: 'full' });
+		await h.present('plan-1');
+		await h.emit({ kind: 'turn.started', text: 'Why two screens?' } as SessionEvent);
+		h.state.outcome = outcome();
+		await h.points.plan();
+		expect(h.calls.approved).toEqual([]);
+		expect(h.decided()).toEqual([]);
+	});
+	it('a plan presented after the person’s Plan further… is a new presentation: approved once its review passes', async () => {
 		const h = await harness({ level: 'full' });
 		await h.present('plan-1');
 		await h.emit({ kind: 'permission.resolved', id: 'plan-1', optionId: 'reject' });
@@ -300,8 +371,19 @@ describe('plan approval at Full (spec/autonomy#plan)', () => {
 		await h.present('plan-2', 2);
 		h.state.outcome = outcome({ planId: 'plan-2' });
 		await h.points.plan();
-		expect(h.calls.approved).toEqual([]);
-		expect(h.decided()).toEqual([]);
+		expect(h.calls.approved.map((plan) => plan.id)).toEqual(['plan-2']);
+	});
+	it('the agent’s own service turns after the presentation are not the person’s answer', async () => {
+		const h = await harness({ level: 'full' });
+		await h.present('plan-1');
+		await h.emit({
+			kind: 'turn.started',
+			text: 'review batch',
+			crew: { kind: 'review-continue' },
+		} as SessionEvent);
+		h.state.outcome = outcome();
+		await h.points.plan();
+		expect(h.calls.approved).toHaveLength(1);
 	});
 	it('the global level counts: a task that follows Full gets its plan approved', async () => {
 		const h = await harness({ global: 'full' });
@@ -462,6 +544,43 @@ describe('gaps in the ticket at Full (spec/autonomy#gaps)', () => {
 			expect(h.decided(), level).toEqual([]);
 		}
 	});
+	it('a Custom table that keeps the plan with the person and gives the gaps to the agent sends the gaps, approves nothing', async () => {
+		const points = [
+			'plan',
+			'planDisputes',
+			'gaps',
+			'questions',
+			'hire',
+			'model',
+			'codeDisputes',
+			'workerQuestions',
+			'pullRequest',
+			'ci',
+			'budget',
+		];
+		const custom = Object.fromEntries(
+			points.map((point) => [point, point === 'gaps' ? 'agent' : 'you'])
+		);
+		const h = await harness({ global: 'custom', custom });
+		const plan = await h.present('plan-1');
+		h.state.outcome = outcome({ gaps });
+		await h.points.plan();
+		expect(h.calls.gaps).toEqual([{ plan, text: autonomyGapsText(gaps) }]);
+		expect(h.decided().map((event) => event.point)).toEqual(['gaps']);
+		// The plan presented again stays the person's; with no plan review nothing goes back either: it was never given away.
+		await h.emit({
+			kind: 'turn.started',
+			text: autonomyGapsText(gaps),
+			crew: { kind: 'review-continue' },
+		} as SessionEvent);
+		await h.present('plan-2', 2);
+		await h.points.plan();
+		h.state.outcome = null;
+		await h.points.plan();
+		expect(h.calls.approved).toEqual([]);
+		expect(h.calls.rejected).toEqual([]);
+		expect(h.returned()).toEqual([]);
+	});
 	it('below Full a passed review with gaps sends nothing to the author', async () => {
 		const h = await harness({ level: 'medium' });
 		await h.present('plan-1');
@@ -500,10 +619,25 @@ describe('the task budget at Full (spec/autonomy#budget)', () => {
 				ref: { kind: 'budget', id: 'budget-1' },
 			},
 		]);
+		// The decision is journaled before the card is answered.
+		const at = (kind: string) => h.records.findIndex((record) => record.event.kind === kind);
+		expect(at('autonomy.decided')).toBeLessThan(at('budget.decided'));
 		// The turn still runs: nothing is published yet.
 		await settle();
 		expect(h.calls.published).toEqual([]);
 		valid(h);
+	});
+	it('the same budget question answered again (a hand-over, a restart in between) journals its decision once', async () => {
+		const h = await harness({ level: 'full' });
+		h.state.busy = true;
+		h.state.pending = { id: 'budget-1' };
+		await h.emit(reached());
+		await until(() => (h.decided('budget').length ? true : undefined));
+		// The card is still pending as a host stopped between the journal and the answer would find it.
+		h.state.pending = { id: 'budget-1' };
+		await h.points.budgetReached('budget-1');
+		expect(h.decided('budget')).toHaveLength(1);
+		expect(h.calls.budgetDecided).toEqual(['budget-1', 'budget-1']);
 	});
 	it('below Full the budget question waits for the person', async () => {
 		for (const level of ['off', 'light', 'medium'] as const) {
@@ -525,14 +659,15 @@ describe('the task budget at Full (spec/autonomy#budget)', () => {
 		await h.emit({ kind: 'turn.completed', reason: 'end_turn' } as SessionEvent);
 		await until(() => (h.decided('budget').length === 2 ? true : undefined));
 		expect(h.calls.published).toEqual([{ provider: 'claude', budget: 400_000 }]);
-		expect(h.calls.recorded).toEqual([{ scopeId: 'root', pr }]);
+		// The decision is journaled before the pull request is recorded.
+		expect(h.calls.recorded).toEqual([{ scopeId: SCOPE, pr, decidedBefore: true }]);
 		expect(h.decided('budget')[1]).toEqual({
 			kind: 'autonomy.decided',
 			point: 'budget',
 			by: 'host',
 			level: 'full',
 			summary: 'stopped at the budget · draft pull request #7',
-			ref: { kind: 'pullRequest', id: '7' },
+			ref: { kind: 'pullRequest', id: '7', scopeId: SCOPE, url: pr.url },
 		});
 		// Held at its budget: the hold the answer set still stands.
 		expect(h.state.hold?.state).toBe('finish');
@@ -562,7 +697,7 @@ describe('the task budget at Full (spec/autonomy#budget)', () => {
 		vi.useRealTimers();
 		await until(() => (h.calls.published.length ? true : undefined));
 		await until(() => (h.decided('budget').length === 2 ? true : undefined));
-		expect(h.decided('budget')[1]!.ref).toEqual({ kind: 'pullRequest', id: '7' });
+		expect(h.decided('budget')[1]!.ref).toMatchObject({ kind: 'pullRequest', id: '7' });
 	});
 	it('a budget raised before the turns ended publishes nothing', async () => {
 		const h = await harness({ level: 'full' });
@@ -577,6 +712,46 @@ describe('the task budget at Full (spec/autonomy#budget)', () => {
 		await settle();
 		expect(h.calls.published).toEqual([]);
 		expect(h.decided('budget')).toHaveLength(1);
+		expect(h.returned()).toEqual([]);
+	});
+	it('two looks at once (a hand-over and a turn’s end) publish once', async () => {
+		const h = await harness({ level: 'full' });
+		h.state.busy = true;
+		h.state.pending = { id: 'budget-1' };
+		await h.emit(reached());
+		await until(() => (h.decided('budget').length ? true : undefined));
+		h.state.busy = false;
+		let release = () => {};
+		h.state.publish = () =>
+			new Promise((resolve) => {
+				release = () => resolve({ scopeId: SCOPE, pr });
+			});
+		await Promise.all([
+			h.points.budgetStop(),
+			h.points.budgetStop(),
+			h.points.handOver(),
+			(async () => {
+				await settle();
+				release();
+			})(),
+		]);
+		await settle();
+		expect(h.calls.published).toHaveLength(1);
+		expect(h.decided('budget').filter((event) => event.ref.kind === 'pullRequest')).toHaveLength(1);
+	});
+	it('a budget raised while the host looked at the members’ turns publishes nothing', async () => {
+		const h = await harness({ level: 'full' });
+		h.state.busy = true;
+		h.state.pending = { id: 'budget-1' };
+		await h.emit(reached());
+		await until(() => (h.decided('budget').length ? true : undefined));
+		h.state.busy = false;
+		h.state.duringLook = () => {
+			h.state.hold = null;
+		};
+		await h.points.budgetStop();
+		await settle();
+		expect(h.calls.published).toEqual([]);
 		expect(h.returned()).toEqual([]);
 	});
 	it('a commit, push or pull request that fails journals budget goes to you · no pull request', async () => {

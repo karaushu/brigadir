@@ -1,12 +1,20 @@
 import { afterEach, expect, it } from 'vitest';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { moveFate, type EventRecord, type SessionEvent } from '@brigadir/core';
+import { isSessionEvent, moveFate, type EventRecord, type SessionEvent } from '@brigadir/core';
 import { SessionStore } from '@brigadir/persistence';
 import { Snapshots, gitText, readChanges, readSnapshots } from '@brigadir/git';
 import { monorepo } from '../../git/src/monorepo.fixture';
-import { applySwitch, prepareMove, restoreProject, type MoveDocument } from './workspace-move';
+import {
+	applySwitch,
+	prepareMove,
+	readMove,
+	restoreProject,
+	saveMove,
+	type MoveDocument,
+} from './workspace-move';
+import { WorkspaceMover, type MoveWork } from './workspace-mover';
 
 const cleanup: (() => Promise<unknown>)[] = [];
 afterEach(async () => {
@@ -136,3 +144,128 @@ it('spec/crew#auto-move: the reference case — root, two submodules, an ignored
 		'skills/d0/f0.txt',
 	]);
 }, 60_000);
+
+/** spec/autonomy#worktree, spec/tasks#move-to-worktree: the move a task's level asks for is the person's move with `by: 'autonomy'`. */
+async function autonomyMover() {
+	const dir = await mkdtemp(join(tmpdir(), 'brigadir-move-autonomy-'));
+	cleanup.push(() => rm(dir, { recursive: true, force: true }));
+	await mkdir(join(dir, 'repo'));
+	const store = await SessionStore.at(join(dir, 'data')),
+		project = await store.addProject(join(dir, 'repo'));
+	const key = await store.createTask(project.id, 'Couriers list', 'claude');
+	const events: SessionEvent[] = [],
+		works: MoveWork[] = [],
+		ends: { kind: 'moved' | 'failed'; doc: MoveDocument; text: string }[] = [];
+	const mover = new WorkspaceMover(
+		{
+			store,
+			key,
+			services: { mcpEntry: resolve('apps/desktop/out/services/mcp-relay') },
+			records: () => [],
+			emit: async (event) => {
+				events.push(event);
+			},
+			hold: (work) => {
+				works.push(work);
+			},
+			unhold: () => true,
+			sessionId: () => null,
+			worktree: async () => false,
+		},
+		{
+			moved: async (doc, text) => {
+				ends.push({ kind: 'moved', doc, text });
+			},
+			failed: async (doc, text) => {
+				ends.push({ kind: 'failed', doc, text });
+			},
+		}
+	);
+	return { store, key, mover, events, works, ends };
+}
+
+it('spec/autonomy#worktree: the level’s move journals workspace.move by autonomy, never waits and has no Cancel', async () => {
+	const { store, key, mover, events, works } = await autonomyMover();
+	const doc = await mover.start({ by: 'autonomy' });
+	expect(doc).toMatchObject({ by: 'autonomy', state: 'pending' });
+	expect(doc.hireId).toBeUndefined();
+	expect(events).toEqual([
+		expect.objectContaining({
+			kind: 'workspace.move',
+			id: doc.id,
+			by: 'autonomy',
+			state: 'moving',
+		}),
+	]);
+	for (const event of events) expect(isSessionEvent(event)).toBe(true);
+	expect(works).toHaveLength(1);
+	expect(await readMove(store, key)).toMatchObject({ id: doc.id, by: 'autonomy' });
+	// The person cannot cancel it.
+	expect(await mover.cancel()).toBe(false);
+	expect((await readMove(store, key))!.state).toBe('pending');
+});
+
+it('spec/autonomy#worktree: a level’s move that fails ends as the person’s move does, with the row by autonomy', async () => {
+	const { mover, events, works, ends } = await autonomyMover();
+	const doc = await mover.start({ by: 'autonomy' });
+	const restarted = await works[0]!({
+		capture: async () => {
+			throw new Error('capture failed');
+		},
+		detach: async () => {},
+	});
+	expect(restarted).toBe(false);
+	expect(events.at(-1)).toMatchObject({
+		kind: 'workspace.move',
+		id: doc.id,
+		by: 'autonomy',
+		state: 'failed',
+		message: 'capture failed',
+	});
+	expect(isSessionEvent(events.at(-1))).toBe(true);
+	expect(ends).toEqual([
+		expect.objectContaining({ kind: 'failed', doc: expect.objectContaining({ by: 'autonomy' }) }),
+	]);
+});
+
+it('spec/autonomy#worktree: after the level’s move the agent’s next prompt starts with where the task now runs, once', async () => {
+	const { store, key, mover } = await autonomyMover();
+	const moved: MoveDocument = {
+		schemaVersion: 1,
+		id: 'move-1',
+		by: 'autonomy',
+		state: 'moved',
+		repos: ['repo'],
+		branch: 'brigadir/couriers-list',
+		base: 'main',
+		from: '/projects/repo',
+		to: '/data/worktrees/p/t',
+	};
+	await saveMove(store, key, moved);
+	const note = await mover.note();
+	expect(note).toContain('/data/worktrees/p/t');
+	expect(note).toContain('brigadir/couriers-list');
+	await mover.told();
+	expect(await mover.note()).toBeNull();
+});
+
+it('spec/autonomy#worktree: a saved move by autonomy reads back; one that also names a hire does not', async () => {
+	const { store, key } = await autonomyMover();
+	await saveMove(store, key, {
+		schemaVersion: 1,
+		id: 'move-2',
+		by: 'autonomy',
+		state: 'pending',
+		repos: [],
+	});
+	expect(await readMove(store, key)).toMatchObject({ id: 'move-2', by: 'autonomy' });
+	await saveMove(store, key, {
+		schemaVersion: 1,
+		id: 'move-3',
+		by: 'autonomy',
+		hireId: 'hire-1',
+		state: 'pending',
+		repos: [],
+	});
+	await expect(readMove(store, key)).rejects.toThrow();
+});

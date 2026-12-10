@@ -559,6 +559,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	saveSettings: 'guarded',
 	saveActionAgent: 'deny',
 	saveActionCrew: 'deny',
+	// spec/remote-access-and-mobile#phone: a level is a setting beyond notifications.
+	setAutonomy: 'deny',
 	restartApp: 'deny',
 	readSession: 'allow',
 	readSessionActivity: 'allow',

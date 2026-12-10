@@ -182,6 +182,7 @@ import {
 import { hiddenToolMessages, serveMcp, type HiddenToolSource } from './mcp';
 import { AutoCrewHost } from './auto-crew';
 import { ModuleSettings } from './modules';
+import { AutonomyLife } from './autonomy';
 import { claudeSubagentModel, compactionWindow } from './agent-settings';
 import { TaskBudget } from './task-budget';
 import { terminalColors } from './terminal-colors';
@@ -647,7 +648,25 @@ export async function startHost(config: HostConfig) {
 	};
 	await modules.load();
 	modules.start();
+	// spec/autonomy#change: the person's agent of a GUI task outside the main tree has a level; the brief states the one it starts with.
+	const autonomy = new AutonomyLife({
+		store,
+		key: config.key,
+		root: store.root,
+		task: () => task,
+		setTask: (next) => {
+			task = next;
+		},
+		eligible:
+			humanToolsAllowed(crew?.role ?? null) &&
+			task.transport !== 'terminal' &&
+			!isMainTree(config.key),
+		emit: (event) => emit(event),
+		stopping: () => stopping,
+	});
+	await autonomy.start();
 	const brief = sessionBrief(crew, task.provider, {
+		autonomy: autonomy.brief(),
 		...(task.agentRole ? { role: task.agentRole.instructions } : {}),
 		subagents: task.provider === 'claude' && Boolean(await claudeSubagentModel(store.root)),
 		commands: modules.current().commands && Boolean(project.commands?.length),
@@ -1009,6 +1028,11 @@ export async function startHost(config: HostConfig) {
 		sentScopeContext = manifest;
 		const briefBlock =
 			briefPending && brief ? [{ kind: 'text' as const, name: 'Brigadir brief', text: brief }] : [];
+		// spec/autonomy#change: after a change of the level or the stop list, the agent's next prompt says so at its head.
+		const autonomyNote = await autonomy.note().catch(() => null),
+			autonomyBlock = autonomyNote
+				? [{ kind: 'text' as const, name: 'Brigadir autonomy', text: autonomyNote.text }]
+				: [];
 		// spec/tasks#move-to-worktree: after the person's move the agent's next prompt says where the task now runs.
 		const moved = await mover.note().catch(() => null),
 			moveBlock = moved ? [{ kind: 'text' as const, name: 'Brigadir workspace', text: moved }] : [];
@@ -1029,6 +1053,7 @@ export async function startHost(config: HostConfig) {
 				[
 					...attachments.map((value) => ({ ...value.input, id: value.attachment.id })),
 					...briefBlock,
+					...autonomyBlock,
 					...moveBlock,
 					...assignmentInput,
 					...(context
@@ -1038,6 +1063,7 @@ export async function startHost(config: HostConfig) {
 				relay.resources
 			)
 			.then(async () => {
+				if (autonomyNote) await autonomy.noted(autonomyNote.view).catch(() => {});
 				if (moved) await mover.told().catch(() => {});
 				if (answered !== null)
 					await emit({
@@ -2691,6 +2717,12 @@ export async function startHost(config: HostConfig) {
 			await budget.decide(c.id, c.decision, c.budget);
 			return;
 		}
+		// spec/autonomy#change: the task's own level; a crew member runs at its crew's.
+		if (c.kind === 'setAutonomy') {
+			if (crew?.parentKey) throw new Error('A crew member runs at the level of its crew.');
+			await autonomy.setOwn(c.level);
+			return;
+		}
 		if (c.kind === 'setTokenBudget') {
 			if (!budget) throw new Error('This task has no agent');
 			await budget.setBudget(c.provider, c.budget);
@@ -3495,6 +3527,8 @@ export async function startHost(config: HostConfig) {
 		}
 		// spec/reviews#class-tool
 		if (method === 'set_task_class') return taskClass.set(params);
+		// spec/autonomy#decisions: the agent's own decision, at every level.
+		if (method === 'record_decision') return autonomy.record(params);
 		// spec/reviews#request-tool: the host decides and runs a mid-task review; the agent works on.
 		if (method === 'request_review') {
 			if (task.readOnlyAgent === true) throw new Error('This task changes no code to review.');
@@ -3814,6 +3848,7 @@ export async function startHost(config: HostConfig) {
 			await emit({ kind: 'host.stopped', reason });
 		} finally {
 			modules.close();
+			autonomy.close();
 			for (const peer of peers) peer.close();
 			await new Promise<void>((resolve) => server.close(() => resolve()));
 			// spec/architecture-and-platform#host-lifecycle: the task dir may already be gone; the locks go best effort and the host always closes.
@@ -3964,6 +3999,7 @@ export async function startHost(config: HostConfig) {
 		let replaying = previous?.kind === 'session.started';
 		sentScopeContext = '';
 		briefPending = !replaying;
+		await autonomy.sessionStarted(!replaying).catch(() => {});
 		const subagentModel = task.provider === 'claude' ? await claudeSubagentModel(store.root) : null;
 		// spec/agents-and-providers#compaction-window, spec/agents-and-providers#session-brief
 		const window = await compactionWindow(store.root);

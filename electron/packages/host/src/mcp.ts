@@ -137,6 +137,8 @@ const whenToUse: Record<string, string> = {
 		'Use it when the person asks you to send, hand over or tell something to another task. Never use your own messaging or agent tools for Brigadir tasks: they do not reach them.',
 	review_reply:
 		'Call it only for a finding of a review batch of this task, when you do not fix it as asked.',
+	record_decision:
+		'Call it when you choose something the person would otherwise be asked: a gap in the ticket, a question you were told to decide yourself, an assumption the work depends on.',
 	set_task_class:
 		'Call it once, after you read the task and the code it touches and before your first edit; call it again only when the task turns out larger or smaller.',
 	request_review:
@@ -226,6 +228,16 @@ const humanTools: Tool[] = [
 				.default([]),
 			allowsFreeText: z.boolean().default(true),
 			allowsMultiple: z.boolean().default(false),
+			stop: z
+				.string()
+				.trim()
+				.min(1)
+				.max(200)
+				.regex(/^[^\r\n]*$/)
+				.optional()
+				.describe(
+					'The stop list entry this question is about, as the brief lists it, when you ask before an action on the stop list. Such a question always reaches the person.'
+				),
 		},
 		run: async (args, call, signal) => text(await call('ask_user', args, signal)),
 	},
@@ -347,6 +359,18 @@ const humanTools: Tool[] = [
 			reason: z.string().trim().min(1).max(200),
 		},
 		run: async (args, call, signal) => text(await call('set_task_class', args, signal)),
+	},
+	// spec/autonomy#decisions: the agent records a choice the person would otherwise be asked; offered at every level, so the tool list never changes in a session.
+	{
+		name: 'record_decision',
+		description:
+			"Record a decision you made in this task that the person would otherwise be asked about. The person sees it in the chat and in the pull request's list of what was decided without them. topic: what was decided, e.g. 'Date format of the export'; decision: what you chose; reason: why. Returns recorded: true.",
+		shape: {
+			topic: z.string().trim().min(1).max(200),
+			decision: z.string().trim().min(1).max(2000),
+			reason: z.string().trim().min(1).max(1000),
+		},
+		run: async (args, call, signal) => text(await call('record_decision', args, signal)),
 	},
 	// spec/reviews#save-source: the plan's author saves the ticket or contract text, so a reviewer on any provider reads the same version.
 	{

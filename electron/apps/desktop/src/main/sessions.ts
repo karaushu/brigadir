@@ -434,7 +434,8 @@ export class Sessions {
 			command.kind !== 'addScope' &&
 			command.kind !== 'recordPullRequest' &&
 			command.kind !== 'recordDevice' &&
-			command.kind !== 'quickAsk'
+			command.kind !== 'quickAsk' &&
+			command.kind !== 'setAutonomy'
 		)
 			throw new Error('Host is not connected');
 		const store = await SessionStore.at(this.dataDir);
@@ -455,6 +456,20 @@ export class Sessions {
 					)?.event.kind === 'turn.started'
 				)
 					await writer.append({ kind: 'host.stopped', reason: 'recovered_before_refresh' });
+				// spec/autonomy#change: without a host the task's own level is a field of task.json; the agent hears it at its next prompt.
+				if (command.kind === 'setAutonomy') {
+					const current = await store.task(key);
+					if ((current.autonomy ?? null) === command.level) return;
+					await store.updateTask(key, { autonomy: command.level });
+					await writer.append({
+						kind: 'autonomy.level',
+						level: command.level,
+						by: 'person',
+						scope: 'task',
+					});
+					this.publish(key, null);
+					return;
+				}
 				if (command.kind === 'recordDevice') {
 					await writer.append({
 						kind: 'simulator.device',

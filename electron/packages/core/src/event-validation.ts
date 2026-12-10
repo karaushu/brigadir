@@ -37,6 +37,7 @@ import {
 import { isReviewPoint, isTaskReviewWho } from './task-review';
 import { isDesignNode, isDesignReviewState, isDesignVerdict } from './design-review';
 import { isTaskClass } from './task-class';
+import { isAutonomyLevel, isAutonomyPoint, isAutonomyRef, autonomySummaryLimit } from './autonomy';
 import { isSmokeStep, isSmokeStepList, smokeLimits } from './smoke';
 const starter = (v: unknown) => v === 'person' || v === 'agent' || v === 'host';
 import { isBackgroundId, isBackgroundPath } from './background';
@@ -233,6 +234,26 @@ const checks: Record<string, Check> = {
 	'permission.resolved': object({ id: text, optionId: nil(text) }, { returnMode: text }),
 	'question.requested': object({ question: isUserQuestion }),
 	'question.resolved': object({ id: text, answer: nil(isQuestionAnswer) }),
+	// spec/autonomy#change, spec/autonomy#decisions
+	'autonomy.level': object(
+		{
+			level: nil(isAutonomyLevel),
+			by: (v) => v === 'person' || v === 'host',
+			scope: (v) => v === 'task' || v === 'global',
+		},
+		{ reason: (v) => v === 'no-worktree' }
+	),
+	'autonomy.decided': object({
+		point: nil(isAutonomyPoint),
+		by: (v) => v === 'host' || v === 'arbiter' || v === 'agent',
+		level: isAutonomyLevel,
+		summary: (v) =>
+			typeof v === 'string' &&
+			v.trim().length > 0 &&
+			v.length <= autonomySummaryLimit &&
+			!/[\r\n]/.test(v),
+		ref: isAutonomyRef,
+	}),
 	'task.proposal.requested': object({ proposal: isTaskProposal }),
 	'task.proposal.resolved': object({ id: text, task: isTaskProposalResult }),
 	'turn.started': object(

@@ -133,6 +133,8 @@ export type AgentTask = {
 	prReview?: TaskPRReview;
 	crew?: CrewSpec;
 	/** spec/crew#auto: an `Auto` task — the roles it may hire from and its part budget. Its crew (`crew`) is written at the first hire. */ auto?: AutoTask;
+	/** spec/autonomy#task-level: the task's own autonomy level; null or absent — it follows the global one. */ autonomy?:
+		import('./autonomy').AutonomyLevel | null;
 	/** spec/crew#auto-budget: a hired worker went over its budget and waits for the person; its next turn clears it. */ overBudget?: boolean;
 	/** spec/reviews#reviewer-sessions: the reviewers of the task's own changes, as a crew whose root is the task's agent. */ reviewCrew?: CrewSpec;
 	crewTaskId?: string;
@@ -338,6 +340,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
 				(value.taskTree.scopeId === undefined || typeof value.taskTree.scopeId === 'string'))) &&
 		(value.crew === undefined || isCrewSpec(value.crew)) &&
 		(value.auto === undefined || isAutoTask(value.auto)) &&
+		(value.autonomy === undefined || value.autonomy === null || isAutonomyLevel(value.autonomy)) &&
 		(value.overBudget === undefined || typeof value.overBudget === 'boolean') &&
 		(value.reviewCrew === undefined || isCrewSpec(value.reviewCrew)) &&
 		(value.crewTaskId === undefined || isId(value.crewTaskId)) &&
@@ -376,6 +379,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
 	);
 }
 import { isRelaySelection, type RelaySelection } from './relay';
+import { isAutonomyLevel } from './autonomy';
 import { isAttachmentList, type PromptAttachment } from './attachments';
 
 export function isTaskTitle(value: unknown): value is string {

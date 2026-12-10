@@ -265,6 +265,7 @@ import {
 	upgradeCrewTemplateDocument,
 	type CrewLaunch,
 	type AutoTask,
+	type AutonomyLevel,
 	type ProviderCatalog,
 	editedSchedule,
 	missedRunsText,
@@ -4046,6 +4047,26 @@ void app.whenReady().then(async () => {
 		});
 		return settingsSnapshot(appliedSettings);
 	});
+	// spec/autonomy#change: a task's own level goes to its host (or task.json and its journal while none runs); the global one is a
+	// setting every task host watches. Custom needs its table; a worker, a reviewer and an arbiter have no level of their own.
+	handle('autonomy:set', async (level: AutonomyLevel | null, key?: TaskKey) => {
+		if (level === 'custom' && !appliedSettings.autonomy.custom)
+			throw new Error('Custom autonomy needs its table in Settings first.');
+		if (key) {
+			const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
+				task = await store.task(key);
+			if (task.crewTaskId) throw new Error('A crew member runs at the level of its crew.');
+			await sessions.command(key, { kind: 'setAutonomy', level });
+			return settingsSnapshot(appliedSettings);
+		}
+		if (!level) throw new Error('The global level cannot follow another.');
+		if (appliedSettings.autonomy.level === level) return settingsSnapshot(appliedSettings);
+		appliedSettings = await settings.save({
+			...appliedSettings,
+			autonomy: { ...appliedSettings.autonomy, level },
+		});
+		return settingsSnapshot(appliedSettings);
+	});
 	// spec/remote-access-and-mobile#architecture, spec/remote-access-and-mobile#pairing: remote access. The working machine's rows; managing access is refused to a device in `dispatch`.
 	handleClient('remote:status', (client) => remoteAccess.status(client));
 	handle('remote:enable', (enabled, password) => remoteAccess.setEnabled(enabled, password));
@@ -5998,6 +6019,8 @@ void app.whenReady().then(async () => {
 			chosen = await store.updateTask(chosen, role);
 		}
 		if (auto) chosen = await store.updateTask(chosen, { auto });
+		// spec/autonomy#task-level: the sheet's own level; `As in Settings` leaves the task following the global one.
+		if (sheet?.autonomy) chosen = await store.updateTask(chosen, { autonomy: sheet.autonomy });
 		return crew ? store.updateTask(chosen, { crew }) : chosen;
 	}
 	handle('task:create', (projectId, title, provider, transport, backlog, input, crew, sheet) =>

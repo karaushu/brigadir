@@ -396,7 +396,9 @@ export function autonomyNotice(told: AutonomyView, now: AutonomyView): string {
 		parts.push(
 			now.stopList.length
 				? `${levelChanged ? '' : 'The stop list changed. '}${stopListBlock(now.stopList)}`
-				: 'The stop list is now empty.'
+				: listChanged
+					? 'The stop list is now empty.'
+					: ''
 		);
-	return parts.join('\n');
+	return parts.filter(Boolean).join('\n');
 }

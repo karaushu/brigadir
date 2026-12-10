@@ -80,7 +80,8 @@ export type ArbiterDeps = {
 	level(): AutonomyLevel;
 	/** `author` — whose work is in dispute; `reviewer` — the other side's provider, null when none. */
 	resolve(author: AgentProvider | null, reviewer: AgentProvider | null): Promise<ArbiterResolution>;
-	adopt(agent: CrewSpecAgent): Promise<void>;
+	/** The node joins the crew under a name it does not have yet; the node as it joined. */
+	adopt(agent: CrewSpecAgent): Promise<CrewSpecAgent>;
 	emit(event: SessionEvent): Promise<void>;
 };
 /** spec/autonomy#arbiter-session: the arbiter's first prompt — it waits for the dispute (English, rule 12). */

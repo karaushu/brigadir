@@ -451,11 +451,7 @@ export async function startHost(config: HostConfig) {
 					(await store.task(config.key)).provider ?? null,
 					review.reviewer?.provider ?? null
 				),
-			host: async (agent) => {
-				const host = await joinArbiter(agent);
-				if (!host) throw new Error('The task has no crew host to run the arbiter.');
-				return host;
-			},
+			host: (agent) => joinArbiter(agent),
 		},
 		crew: async (start, named): Promise<CrewHost> => {
 			const current = await store.task(config.key),
@@ -579,35 +575,50 @@ export async function startHost(config: HostConfig) {
 	 * spec/autonomy#arbiter-session: the arbiter's node joins the task's crew like a reviewer's — a foreman's crew, else the review crew (an
 	 * Auto agent before its first hire carries it in its own) — and checks nothing. Returns the crew host that runs its session.
 	 */
-	async function joinArbiter(agent: CrewSpecAgent): Promise<CrewHost | null> {
+	async function joinArbiter(
+		agent: CrewSpecAgent
+	): Promise<{ host: CrewHost; agent: CrewSpecAgent }> {
 		const current = await store.task(config.key),
-			node: CrewSpecAgent = { ...agent, role: 'reviewer', zone: [], checkedBy: [], agents: [] },
-			add = (agents: readonly CrewSpecAgent[]) => [
-				...agents.filter((item) => item.id !== node.id),
+			review = current.reviewCrew ?? taskReviewSpec(current.provider ?? 'claude', []),
+			inCrew = !!(foremanTask && crewHost && current.crew),
+			agents = inCrew ? current.crew!.root.agents : review.root.agents;
+		// A crew's names are unique: a later round on the same provider is `Arbiter · Codex 2`.
+		const taken = new Set(
+				[...specAgents((inCrew ? current.crew! : review).root), ...agents].map((item) =>
+					item.name.toLowerCase()
+				)
+			),
+			base = agent.name;
+		let name = base;
+		for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+		const node: CrewSpecAgent = {
+				...agent,
+				name,
+				role: 'reviewer',
+				zone: [],
+				checkedBy: [],
+				agents: [],
+			},
+			add = (list: readonly CrewSpecAgent[]) => [
+				...list.filter((item) => item.id !== node.id),
 				node,
 			];
-		if (foremanTask && crewHost && current.crew) {
+		if (inCrew && crewHost) {
 			const spec = {
-				...current.crew,
-				root: { ...current.crew.root, agents: add(current.crew.root.agents) },
+				...current.crew!,
+				root: { ...current.crew!.root, agents: add(current.crew!.root.agents) },
 			};
 			await store.updateTask(config.key, { crew: spec });
 			crewHost.adoptSpec(spec);
-			return crewHost;
+			return { host: crewHost, agent: node };
 		}
-		const review = current.reviewCrew ?? taskReviewSpec(current.provider ?? 'claude', []),
-			spec = { ...review, root: { ...review.root, agents: add(review.root.agents) } };
+		const spec = { ...review, root: { ...review.root, agents: add(review.root.agents) } };
 		await store.updateTask(config.key, { reviewCrew: spec });
-		if (autoTask && crewHost) {
+		if (autoTask && crewHost)
 			crewHost.adoptSpec(autoSpecWithReviewers({ ...current, reviewCrew: spec }));
-			return crewHost;
-		}
-		if (crewHost) {
-			crewHost.adoptSpec(spec);
-			return crewHost;
-		}
-		crewHost = await crewHostFor(selfContext(spec));
-		return crewHost;
+		else if (crewHost) crewHost.adoptSpec(spec);
+		else crewHost = await crewHostFor(selfContext(spec));
+		return { host: crewHost, agent: node };
 	}
 	const selfContext = (spec: CrewSpec): CrewContext => ({
 		role: 'foreman',
@@ -641,9 +652,7 @@ export async function startHost(config: HostConfig) {
 				level: () => autonomy.level(),
 				resolve: (author: AgentProvider | null, reviewer: AgentProvider | null) =>
 					resolveArbiter(author, reviewer),
-				adopt: async (agent: CrewSpecAgent) => {
-					await joinArbiter(agent);
-				},
+				adopt: async (agent: CrewSpecAgent) => (await joinArbiter(agent)).agent,
 				emit: (event: SessionEvent) => emit(event),
 			},
 			// spec/crew#budget-pause: waiting hires stay waiting while the task is held at its budget.

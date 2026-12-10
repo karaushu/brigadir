@@ -114,8 +114,10 @@ export type ReviewArbiterDeps = {
 	level(): AutonomyLevel;
 	/** spec/autonomy#arbiter-who: the app resolves the arbiter of the review's dispute (the author's and the reviewers' providers are the sides). */
 	resolve(review: TaskReview): Promise<ArbiterResolution>;
-	/** The arbiter's node joins the task's crew; the crew host that runs its session. */
-	host(agent: CrewSpecAgent): Promise<Pick<CrewHost, 'openArbiter' | 'cancelArbiter'>>;
+	/** The arbiter's node joins the task's crew (under a name the crew does not have yet); the crew host that runs its session. */
+	host(
+		agent: CrewSpecAgent
+	): Promise<{ host: Pick<CrewHost, 'openArbiter' | 'cancelArbiter'>; agent: CrewSpecAgent }>;
 };
 export type TaskReviewDeps = {
 	store: SessionStore;
@@ -850,7 +852,7 @@ export class TaskReviewLife {
 				? 'then call propose_plan again with the revised split'
 				: 'then present the plan for approval again with ExitPlanMode';
 		const text = arbiter
-			? `The arbiter ruled that ${findings} of the plan review must be fixed. Revise the plan: fix each one in the plan; ${revise}. ${checks}\n\n${list.map((item) => `- id ${item.id} [${item.kind}]${item.where ? ` (${item.where})` : ''}: ${item.text}\n  The arbiter's reason: ${arbiter.get(item.id) ?? ''}`).join('\n')}`
+			? `The arbiter ruled that ${findings} must be fixed. ${n === 1 ? 'It is' : 'They are'} from the plan review. Revise the plan: fix each one in the plan; ${revise}. ${checks}\n\n${list.map((item) => `- id ${item.id} [${item.kind}]${item.where ? ` (${item.where})` : ''}: ${item.text}\n  The arbiter's reason: ${arbiter.get(item.id) ?? ''}`).join('\n')}`
 			: person
 				? `The person asks you to fix ${findings} of the plan review that ${n === 1 ? 'is' : 'are'} still open. Revise the plan: fix each one in the plan, or object to it with review_reply(commentId, reason) where commentId is the finding's id; ${again}. ${checks}\n\n${planFindingsText(list, true)}`
 				: `${names} left ${findings} in the plan review. Revise the plan once: fix each finding in the plan, or object to it with review_reply(commentId, reason) where commentId is the finding's id; ${again}. ${checks}\n\n${planFindingsText(list)}`;
@@ -864,11 +866,14 @@ export class TaskReviewLife {
 			},
 		};
 	}
+	/** spec/autonomy#disputes: the arbiter's reasons of the plan batch in flight, so a batch sent again keeps its text. */
+	private planArbiterReasons: { batch: string; reasons: ReadonlyMap<string, string> } | null = null;
 	private async deliverPlan(person: boolean, arbiter?: ReadonlyMap<string, string>) {
 		const review = this.doc.review;
 		if (!review?.plan) return;
 		const pass = review.passes + 1,
 			{ text, batch } = this.planBatch(review, pass, person, arbiter);
+		this.planArbiterReasons = arbiter ? { batch: batch.id, reasons: arbiter } : null;
 		await this.update({
 			passes: pass,
 			batch: batch.id,
@@ -906,7 +911,13 @@ export class TaskReviewLife {
 	private async redeliver() {
 		const review = this.doc.review;
 		if (!review?.plan || !review.passes) return;
-		const { text, batch } = this.planBatch(review, review.passes, review.passes > 1);
+		const held = this.planArbiterReasons;
+		const { text, batch } = this.planBatch(
+			review,
+			review.passes,
+			review.passes > 1,
+			held && held.batch === review.batch ? held.reasons : undefined
+		);
 		await this.sendPlan(text, batch, review.round);
 	}
 	private async decidePlan(review: TaskReview, decision: 'fix' | 'accept') {
@@ -1170,6 +1181,10 @@ export class TaskReviewLife {
 		if (!byArbiter) return this.finished('passed');
 		await this.update({ state: 'accepted' });
 		await this.finished('accepted', undefined, true);
+		if (review.point === 'mid' && !this.deps.busy())
+			await this.deps
+				.prompt('The arbiter accepted the open findings of the mid-task review. Continue the task.')
+				.catch(() => {});
 	}
 	private disputePoint(review: TaskReview): AutonomyPoint {
 		return review.point === 'plan' ? 'planDisputes' : 'codeDisputes';
@@ -1210,7 +1225,18 @@ export class TaskReviewLife {
 			failure: `${noArbiterPrefix} ${error instanceof Error ? error.message : String(error)}`,
 		}));
 		if ('failure' in chosen) return this.failArbiter(review, chosen.failure, 'no-arbiter');
-		const who = { name: chosen.agent.name, provider: chosen.provider },
+		const message = (error: unknown) =>
+			`The arbiter could not start: ${error instanceof Error ? error.message : String(error)}`;
+		let joined: Awaited<ReturnType<ReviewArbiterDeps['host']>>;
+		try {
+			joined = await deps.host(chosen.agent);
+		} catch (error) {
+			return this.failArbiter(review, message(error), 'arbiter-failed', {
+				name: chosen.agent.name,
+				provider: chosen.provider,
+			});
+		}
+		const who = { name: joined.agent.name, provider: chosen.provider },
 			brief = await this.deps.brief().catch(() => '');
 		await this.update({
 			arbiter: { round: review.round, state: 'reading', ...who, at: new Date().toISOString() },
@@ -1224,10 +1250,9 @@ export class TaskReviewLife {
 			provider: who.provider,
 		});
 		try {
-			const host = await deps.host(chosen.agent);
-			this.arbiterHost = host;
-			await host.openArbiter({
-				agent: chosen.agent,
+			this.arbiterHost = joined.host;
+			await joined.host.openArbiter({
+				agent: joined.agent,
 				kind: 'dispute',
 				reviewId: review.id,
 				point: review.point,
@@ -1236,12 +1261,7 @@ export class TaskReviewLife {
 		} catch (error) {
 			const current = this.doc.review;
 			if (current && arbiterReading(current))
-				await this.failArbiter(
-					current,
-					`The arbiter could not start: ${error instanceof Error ? error.message : String(error)}`,
-					'arbiter-failed',
-					who
-				);
+				await this.failArbiter(current, message(error), 'arbiter-failed', who);
 		}
 	}
 	/** spec/autonomy#arbiter-session: the arbiter's prompt — the dispute, both sides' words and the call that settles it (English, rule 12). */
@@ -1349,7 +1369,7 @@ export class TaskReviewLife {
 					n = items.length;
 				await this.update({ passes: pass, batch: batch.id });
 				await this.deliver(
-					`The arbiter ruled that ${n} ${n === 1 ? 'finding' : 'findings'} of the ${reviewPointPrompt[review.point]} must be fixed. Fix each one; objecting again is not offered. ${names} then ${names.includes(',') ? 'check' : 'checks'} only whether each finding is closed.\n\n${arbiterFindingsText(items, reasons)}`,
+					`The arbiter ruled that ${n} ${n === 1 ? 'finding' : 'findings'} must be fixed. ${n === 1 ? 'It is' : 'They are'} from the ${reviewPointPrompt[review.point]}. Fix each one; objecting again is not offered. ${names} then ${names.includes(',') ? 'check' : 'checks'} only whether each finding is closed.\n\n${arbiterFindingsText(items, reasons)}`,
 					batch,
 					Math.max(1, review.round)
 				);

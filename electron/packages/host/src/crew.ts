@@ -1671,6 +1671,14 @@ export class CrewHost {
 							}
 							const message = error instanceof Error ? error.message : String(error);
 							await this.deps.store.setStatus(this.workerKey(worker), 'failed').catch(() => {});
+							// spec/autonomy#arbiter-ruling: an arbiter that does not start hands its round to the person.
+							const arbiter = this.arbiters.find(
+								(run) => run.taskId === worker.taskId && run.state === 'open'
+							);
+							if (arbiter)
+								void this.serial(() =>
+									this.arbiterFailed(arbiter, `It could not start: ${message}`)
+								).catch(() => {});
 							await this.deps.emit({
 								kind: 'crew.worker.stopped',
 								taskId: worker.taskId,
@@ -2738,6 +2746,9 @@ export class CrewHost {
 			if (question.state === 'answered' || question.state === 'cancelled')
 				throw new Error('The question is already answered.');
 			await this.serial(async () => {
+				// The first valid answer wins: the foreman or the person may have answered while this call waited.
+				if (run.state !== 'open' || question.state === 'answered' || question.state === 'cancelled')
+					throw new Error('The question is already answered.');
 				run.state = 'ruled';
 				await this.saveArbiters();
 				await this.resolveQuestion(question.id, text, 'arbiter', 'answered');
@@ -2826,6 +2837,8 @@ export class CrewHost {
 	private async cancelArbiterRun(run: ArbiterRun) {
 		run.state = 'cancelled';
 		await this.saveArbiters();
+		// A round still waiting for a slot never starts.
+		this.waiting = this.waiting.filter((id) => id !== run.taskId);
 		const worker = this.workers.find((item) => item.taskId === run.taskId);
 		if (!worker) return;
 		const link = this.links.get(name(this.workerKey(worker)));
@@ -2882,12 +2895,12 @@ export class CrewHost {
 			? await (this.deps.self?.brief() ?? Promise.resolve('')).catch(() => '')
 			: partBrief(asker.name, await this.readPartBrief(asker));
 		try {
-			await deps.adopt(resolved.agent);
+			const agent = await deps.adopt(resolved.agent);
 			await this.serial(async () => {
 				const current = this.questions.find((item) => item.id === question.id);
 				if (current?.state !== 'escalated') return;
 				await this.openArbiterNow({
-					agent: resolved.agent,
+					agent,
 					kind: 'question',
 					questionId: question.id,
 					prompt: (id) => arbiterQuestionPrompt({ id, question, title: asker.title, part }),
@@ -4399,6 +4412,7 @@ export class CrewHost {
 			!this.waiting.length &&
 			parts.every((worker) => crewWorkerClosed(worker)) &&
 			!this.reviews.some((run) => run.state === 'reviewing') &&
+			!this.arbiters.some((run) => run.state === 'open') &&
 			!this.questions.some((item) => item.state === 'pending' || item.state === 'escalated')
 		);
 	}

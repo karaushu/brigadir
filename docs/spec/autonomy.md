@@ -267,7 +267,8 @@ A provider that cannot read now is passed over as for reviewers. The arbiter is 
 - **What it reads:** the task's prompt; per open finding its text, place and kind, the author's objection
   (`review_reply`), the reviewer's reason it is still open, and the diff of the files the finding names
   (`read_diff`, one file at a time); for a plan, the plan's revision and its diff (`read_plan`). It may read the
-  files of its tree and run commands that change no files, as a reviewer checks a doubt.
+  files of its tree and run commands that change no files, as a reviewer checks a doubt. It has no project commands, browser or
+  simulator tools.
 - **Its node** joins the task's crew as a reviewer's does (a foreman's crew, else the review crew), with an id
   `arbiter-…`, and checks nothing. Its first prompt only asks it to wait; the round's prompt follows once its tree holds
   the snapshot. `crew-arbiters.json` in the task's folder keeps each round (open ones, and the last 20 that ended), so a
@@ -445,7 +446,7 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
   `question.resolved` gains `by`; a review's finding gains `acceptedBy` and `acceptedReason`; an `ask_foreman`
   question gains `answeredBy: arbiter`. The arbiter's round journals `task-review.arbiter` `{id, point, state:
   started | ruled | failed | cancelled, arbiter, provider, rulings?, failure?}`; the review keeps its latest round as
-  `arbiter` ([Data](reviews.md#data)). A question of `ask_user` carries its optional `stop` (one line, 1–200 characters).
+  `arbiter` ([Data](reviews.md#data)). When no arbiter is resolved there is no round, only `autonomy.returned`. A question of `ask_user` carries its optional `stop` (one line, 1–200 characters).
 
 <a id="later"></a>
 

@@ -1146,7 +1146,8 @@ export function mcpTools(
 				((modules.simulator || modules.browser) &&
 					(role === null || role === 'auto' || role === 'developer'))) &&
 			(humanToolsAllowed(role) ||
-				isWorkspaceTool(tool.name) ||
+				// spec/autonomy#arbiter-session: the arbiter only reads — no project commands, browser or simulator.
+				(isWorkspaceTool(tool.name) && role !== 'arbiter') ||
 				tool.name === 'submit_design_review' ||
 				smokeTools.has(tool.name) ||
 				// spec/reviews#points: a crew developer's part is a task with reviews of its own.

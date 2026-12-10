@@ -37,6 +37,7 @@ import {
 import { isReviewPoint, isTaskReviewWho } from './task-review';
 import { isDesignNode, isDesignReviewState, isDesignVerdict } from './design-review';
 import { isTaskClass } from './task-class';
+import { isAutonomyLevel, isAutonomyPoint, isAutonomyRef, autonomySummaryLimit } from './autonomy';
 import { isSmokeStep, isSmokeStepList, smokeLimits } from './smoke';
 const starter = (v: unknown) => v === 'person' || v === 'agent' || v === 'host';
 import { isBackgroundId, isBackgroundPath } from './background';
@@ -108,6 +109,18 @@ const permission = object({
 	id: text,
 	tool,
 	options: array(object({ id: text, name: text, kind: text })),
+});
+/** spec/autonomy#decisions */
+const decidedFields: Check = object({
+	point: nil(isAutonomyPoint),
+	by: (v) => v === 'host' || v === 'arbiter' || v === 'agent',
+	level: isAutonomyLevel,
+	summary: (v) =>
+		typeof v === 'string' &&
+		v.trim().length > 0 &&
+		v.length <= autonomySummaryLimit &&
+		!/[\r\n]/.test(v),
+	ref: isAutonomyRef,
 });
 const checks: Record<string, Check> = {
 	'prompt.queued': object({ prompt: isQueuedPrompt }, { before: isAttachmentId }),
@@ -233,6 +246,21 @@ const checks: Record<string, Check> = {
 	'permission.resolved': object({ id: text, optionId: nil(text) }, { returnMode: text }),
 	'question.requested': object({ question: isUserQuestion }),
 	'question.resolved': object({ id: text, answer: nil(isQuestionAnswer) }),
+	// spec/autonomy#change, spec/autonomy#decisions
+	'autonomy.level': object(
+		{
+			level: nil(isAutonomyLevel),
+			by: (v) => v === 'person' || v === 'host',
+			scope: (v) => v === 'task' || v === 'global',
+		},
+		{ reason: (v) => v === 'no-worktree' }
+	),
+	'autonomy.decided': (v) =>
+		isRecord(v) &&
+		// spec/autonomy#decisions: a null point is the agent's own record, and only that.
+		(v.point === null) === (isRecord(v.ref) && v.ref.kind === 'decision') &&
+		(v.point !== null || v.by === 'agent') &&
+		decidedFields(v),
 	'task.proposal.requested': object({ proposal: isTaskProposal }),
 	'task.proposal.resolved': object({ id: text, task: isTaskProposalResult }),
 	'turn.started': object(

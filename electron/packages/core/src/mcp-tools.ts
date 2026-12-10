@@ -122,6 +122,8 @@ const verbs = {
 	review_before_pr: ['Asking for a review', 'Asked for a review', 'Could not ask for a review'],
 	save_source: ['Saving a source', 'Saved a source', 'Could not save the source'],
 	set_task_class: ['Setting the task class', 'Set the task class', 'Could not set the task class'],
+	// spec/autonomy#decisions
+	record_decision: ['Recording a decision', 'Recorded a decision', 'Could not record the decision'],
 	smoke_start: ['Starting the smoke run', 'Started the smoke run', 'Could not start the smoke run'],
 	smoke_report: [
 		'Filing the smoke report',
@@ -295,6 +297,7 @@ export function mcpModule(tool: string): McpModule {
 		tool === 'review_before_pr' ||
 		tool === 'review_reply' ||
 		tool === 'set_task_class' ||
+		tool === 'record_decision' ||
 		tool === 'smoke_start' ||
 		tool === 'smoke_report' ||
 		tool === 'ready_to_look' ||
@@ -806,6 +809,13 @@ export function mcpRow(
 		case 'set_task_class': {
 			detail = plain(isTaskClass(a.class) ? t(locale, taskClassLabel[a.class]) : null);
 			text = str(a.reason);
+			break;
+		}
+		// spec/autonomy#decisions: the topic, what the agent chose and why.
+		case 'record_decision': {
+			detail = plain(str(a.topic));
+			text = str(a.decision);
+			if (str(a.reason)) fields = [{ label: t(locale, 'Reason'), value: str(a.reason)! }];
 			break;
 		}
 		// spec/smoke-run#start: the flows of the run; the report's summary; the screen that can be looked at.

@@ -434,7 +434,8 @@ export class Sessions {
 			command.kind !== 'addScope' &&
 			command.kind !== 'recordPullRequest' &&
 			command.kind !== 'recordDevice' &&
-			command.kind !== 'quickAsk'
+			command.kind !== 'quickAsk' &&
+			command.kind !== 'setAutonomy'
 		)
 			throw new Error('Host is not connected');
 		const store = await SessionStore.at(this.dataDir);
@@ -444,6 +445,22 @@ export class Sessions {
 		try {
 			const writer = await store.writer(key);
 			try {
+				// spec/autonomy#change: without a host the task's own level is a field of task.json; the agent hears it at its next prompt.
+				// It needs only task.json and the journal: a task whose worktree is not prepared yet has no snapshots to open.
+				if (command.kind === 'setAutonomy') {
+					const current = await store.task(key);
+					if ((current.autonomy ?? null) === command.level) return;
+					// The journal first: a write that stops halfway leaves an entry, never a silent level.
+					await writer.append({
+						kind: 'autonomy.level',
+						level: command.level,
+						by: 'person',
+						scope: 'task',
+					});
+					await store.updateTask(key, { autonomy: command.level });
+					this.publish(key, null);
+					return;
+				}
 				const snapshots = await Snapshots.open(store, key),
 					journal = await store.journal(key);
 				if (journal.issue) throw new Error(journal.issue);

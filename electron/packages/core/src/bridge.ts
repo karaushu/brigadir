@@ -72,6 +72,8 @@ export type TaskSheet = {
 	draftId?: string;
 	/** spec/tasks#sheet-role: the id of the agent template the solo agent works as; null — no role. */
 	role?: string | null;
+	/** spec/autonomy#task-level: the sheet's `Autonomy`; null or absent — `As in Settings`. */
+	autonomy?: import('./autonomy').AutonomyLevel | null;
 };
 import type { BrowserCommand, BrowserEvent, BrowserTabInfo } from './browser';
 import type { BrowserScreenCommand, BrowserScreenEvent } from './browser-screen';
@@ -945,6 +947,12 @@ export type DesktopBridge = {
 	saveActionCrew(
 		action: import('./action-agents').CrewAction,
 		crew: import('./action-agents').ActionCrew | null
+	): Promise<SettingsSnapshot>;
+	/** spec/autonomy#change: the one way a level changes — with a task, that task's own level (null: follows the global one), from its
+	 *  context menu; without one, the global level, from the rail popover. It applies to running tasks at once. */
+	setAutonomy(
+		level: import('./autonomy').AutonomyLevel | null,
+		key?: TaskKey
 	): Promise<SettingsSnapshot>;
 	restartApp(): Promise<void>;
 	readProjectViews(): Promise<Record<string, ProjectView>>;

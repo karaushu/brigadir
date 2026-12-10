@@ -19,6 +19,17 @@ import {
 } from './auto';
 import type { CrewDismissReason } from './crew-runtime';
 import type { TaskClass, TaskClassCause } from './task-class';
+import {
+	isAutonomyLevel,
+	isStopListEntry,
+	type AutonomyDecider,
+	type AutonomyLevel,
+	type AutonomyLevelBy,
+	type AutonomyLevelReason,
+	type AutonomyLevelScope,
+	type AutonomyPoint,
+	type AutonomyRef,
+} from './autonomy';
 import type { ReadyWhere, SmokeDropReason, SmokeStep, SmokeStopCause } from './smoke';
 import {
 	isCrewPlan,
@@ -41,6 +52,8 @@ export type UserQuestion = {
 	options: { label: string; description: string }[];
 	allowsFreeText: boolean;
 	allowsMultiple: boolean;
+	/** spec/autonomy#stop-list: the stop list entry the question is about; such a question always reaches the person. */
+	stop?: string;
 };
 export type QuestionAnswer = { labels: string[]; text: string };
 export type SessionEvent =
@@ -313,6 +326,25 @@ export type SessionEvent =
 	| { kind: 'permission.resolved'; id: string; optionId: string | null; returnMode?: string }
 	| { kind: 'question.requested'; question: UserQuestion }
 	| { kind: 'question.resolved'; id: string; answer: QuestionAnswer | null }
+	/** spec/autonomy#change: the task's own level changed (`scope: task`, null — follows the global one), or the global one while the task
+	 *  follows it and runs (`scope: global`). `by: host` with `reason` — the host lowered it (spec/autonomy#worktree). */
+	| {
+			kind: 'autonomy.level';
+			level: AutonomyLevel | null;
+			by: AutonomyLevelBy;
+			scope: AutonomyLevelScope;
+			reason?: AutonomyLevelReason;
+	  }
+	/** spec/autonomy#decisions: an answer autonomy gave instead of the person; `point` null — the agent's own record (`record_decision`).
+	 *  `level` — the task's level then; `summary` — one English line by the host. */
+	| {
+			kind: 'autonomy.decided';
+			point: AutonomyPoint | null;
+			by: AutonomyDecider;
+			level: AutonomyLevel;
+			summary: string;
+			ref: AutonomyRef;
+	  }
 	/** spec/tasks#agent-created-tasks: `create_task` waits on a card; `task` is the created task, `null` — the person declined or the turn stopped. */
 	| { kind: 'task.proposal.requested'; proposal: TaskProposal }
 	| { kind: 'task.proposal.resolved'; id: string; task: TaskProposalResult }
@@ -417,6 +449,8 @@ export type SessionCommand =
 	| { kind: 'pausePromptQueue' }
 	/** spec/agents-and-providers#task-budget: the budget of this task for one provider, from `Task usage`; null — no limit. */
 	| { kind: 'setTokenBudget'; provider: import('./agent').AgentProvider; budget: number | null }
+	/** spec/autonomy#task-level: the task's own level; null — it follows the global one. Main sends it (`setAutonomy` of the bridge). */
+	| { kind: 'setAutonomy'; level: AutonomyLevel | null }
 	/** spec/agents-and-providers#budget-reached: the answer to the budget question; `budget` — the value of `Raise to …`. */
 	| {
 			kind: 'decideBudget';
@@ -574,6 +608,7 @@ export function isUserQuestion(v: unknown): v is UserQuestion {
 			(o) => isRecord(o) && text(o.label) && o.label.trim().length > 0 && text(o.description)
 		) &&
 		(v.allowsFreeText || v.options.length > 0) &&
+		(v.stop === undefined || isStopListEntry(v.stop)) &&
 		new Set(v.options.map((o) => (o as { label: string }).label)).size === v.options.length
 	);
 }
@@ -729,6 +764,8 @@ export function isSessionCommand(v: unknown): v is SessionCommand {
 			);
 		case 'decideReview':
 			return v.decision === 'fix' || v.decision === 'accept';
+		case 'setAutonomy':
+			return Object.keys(v).length === 2 && (v.level === null || isAutonomyLevel(v.level));
 		case 'setTokenBudget':
 			return (
 				(v.provider === 'claude' || v.provider === 'codex') &&

@@ -64,6 +64,13 @@
        "allowsMultiple": {
         "default": false,
         "type": "boolean"
+       },
+       "stop": {
+        "description": "The stop list entry this question is about, as the brief lists it, when you ask before an action on the stop list. Such a question always reaches the person.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^[^\\r\\n]*$"
        }
       },
       "required": [
@@ -494,6 +501,39 @@
       },
       "required": [
        "class",
+       "reason"
+      ]
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
+     "name": "record_decision",
+     "description": "Record a decision you made in this task that the person would otherwise be asked about. The person sees it in the chat and in the pull request's list of what was decided without them. topic: what was decided, e.g. 'Date format of the export'; decision: what you chose; reason: why. Returns recorded: true. Call it when you choose something the person would otherwise be asked: a gap in the ticket, a question you were told to decide yourself, an assumption the work depends on.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "topic": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       },
+       "decision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+       },
+       "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+       }
+      },
+      "required": [
+       "topic",
+       "decision",
        "reason"
       ]
      },
@@ -1646,6 +1686,13 @@
        "allowsMultiple": {
         "default": false,
         "type": "boolean"
+       },
+       "stop": {
+        "description": "The stop list entry this question is about, as the brief lists it, when you ask before an action on the stop list. Such a question always reaches the person.",
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200,
+        "pattern": "^[^\\r\\n]*$"
        }
       },
       "required": [
@@ -2046,6 +2093,39 @@
        }
       },
       "required": [
+       "reason"
+      ]
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
+     "name": "record_decision",
+     "description": "Record a decision you made in this task that the person would otherwise be asked about. The person sees it in the chat and in the pull request's list of what was decided without them. topic: what was decided, e.g. 'Date format of the export'; decision: what you chose; reason: why. Returns recorded: true. Call it when you choose something the person would otherwise be asked: a gap in the ticket, a question you were told to decide yourself, an assumption the work depends on.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "topic": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       },
+       "decision": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 2000
+       },
+       "reason": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 1000
+       }
+      },
+      "required": [
+       "topic",
+       "decision",
        "reason"
       ]
      },

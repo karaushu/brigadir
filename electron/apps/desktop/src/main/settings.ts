@@ -7,6 +7,7 @@ import {
 	defaultSlackSettings,
 	withSlackDefaults,
 	withReviewDefaults,
+	withAutonomyDefaults,
 	withModuleDefaults,
 	isRecord,
 	migrateHelperAgent,
@@ -181,6 +182,8 @@ export class Settings {
 						voice: withVoiceDefaults(value.voice),
 						// spec/settings-modules-and-onboarding#settings-keys: `reviews` from before `Smoke run limit` reads it as 10 minutes.
 						...('reviews' in value ? { reviews: withReviewDefaults(value.reviews) } : {}),
+						// spec/autonomy#data: a missing field reads as its default; a hand-edited stop list keeps what it can.
+						autonomy: withAutonomyDefaults(value.autonomy),
 					}
 				: value;
 			// spec/appearance#evolution-redesign: `suggestModel` became `helperAgent`; the choice carries over with the lowest effort.

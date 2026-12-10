@@ -493,6 +493,7 @@ export class SessionStore {
 				| 'changeBase'
 				| 'crew'
 				| 'auto'
+				| 'autonomy'
 				| 'overBudget'
 				| 'reviewCrew'
 				| 'crewTaskId'

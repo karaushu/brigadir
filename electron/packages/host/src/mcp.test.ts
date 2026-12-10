@@ -453,6 +453,8 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'review_before_pr',
 			'request_review',
 			'set_task_class',
+			// spec/autonomy#decisions: offered from the first session at every level.
+			'record_decision',
 			'save_source',
 			'review_reply',
 			'add_folder',
@@ -488,6 +490,8 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'review_before_pr',
 			'request_review',
 			'set_task_class',
+			// spec/autonomy#decisions: offered from the first session at every level.
+			'record_decision',
 			'save_source',
 			'submit_design_review',
 			// spec/smoke-run#start: the smoke run and Ready to look come with the simulator or the browser.
@@ -546,6 +550,8 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'review_before_pr',
 			'request_review',
 			'set_task_class',
+			// spec/autonomy#decisions: offered from the first session at every level.
+			'record_decision',
 			'save_source',
 			'review_reply',
 			'add_folder',

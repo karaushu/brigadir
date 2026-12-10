@@ -22,6 +22,7 @@ import { isSoundName } from './notifications';
 import { isNoticeCenterAction, isToastNotice } from './notice-center';
 import { isContextReport } from './context-state';
 import { isTaskKey, isSessionCommand } from './session';
+import { isAutonomyLevel } from './autonomy';
 import { isDesignFile } from './design-review';
 import {
 	isTaskTitle,
@@ -236,8 +237,10 @@ const isSheet = (value: unknown) =>
 				key === 'options' ||
 				key === 'attachments' ||
 				key === 'draftId' ||
-				key === 'role'
+				key === 'role' ||
+				key === 'autonomy'
 		) &&
+		(value.autonomy === undefined || value.autonomy === null || isAutonomyLevel(value.autonomy)) &&
 		(value.role === undefined || value.role === null || isId(value.role)) &&
 		(value.name === undefined || isTaskTitle(value.name)) &&
 		(value.options === undefined || isAgentChoices(value.options)) &&
@@ -4090,6 +4093,20 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && isCrewAction(a[0]) && (a[1] === null || isActionCrew(a[1])),
 	},
+	// spec/autonomy#change: a task's own level (null follows the global one), or the global level without a task.
+	setAutonomy: {
+		kind: 'invoke',
+		channel: 'autonomy:set',
+		class: 'remote',
+		arity: 2,
+		validate: (a) =>
+			a.length === 1 || (a.length === 2 && a[1] === undefined)
+				? isAutonomyLevel(a[0])
+				: a.length === 2 &&
+					(a[0] === null || isAutonomyLevel(a[0])) &&
+					isTaskKey(a[1]) &&
+					!isMainTree(a[1]),
+	},
 	// spec/remote-access-and-mobile#browser-from-device: never from a device — the connection and its resume token would not survive it.
 	restartApp: {
 		kind: 'invoke',
@@ -4133,6 +4150,7 @@ export const ipcTable = {
 			isSessionCommand(a[1]) &&
 			a[1].kind !== 'quickAsk' &&
 			a[1].kind !== 'recordDevice' &&
+			a[1].kind !== 'setAutonomy' &&
 			(!isMainTree(a[0]) || ['checkpoint', 'setScope', 'recordPullRequest'].includes(a[1].kind)),
 	},
 	onSessionEvent: { kind: 'subscribe', channel: 'session:event', class: 'remote' },

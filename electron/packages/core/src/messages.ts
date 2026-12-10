@@ -213,6 +213,38 @@ const uk = {
 	// spec/tasks#sheet-rail: the `Crew` group of the sheet — `Auto` (spec/crew#auto) first, then the crews.
 	'A CLI task runs one agent.': 'Задача в CLI — це один агент.',
 	'Crew “{name}” was deleted.': 'Бригаду «{name}» видалено.',
+	// spec/autonomy#levels: the levels, their lines and who answers a point (docs/glossary.md ▸ Autonomy).
+	Autonomy: 'Автономність',
+	'Off (autonomy)': 'Вимкнено',
+	'Light (autonomy)': 'Легкий',
+	'Medium (autonomy)': 'Середній',
+	'Full (autonomy)': 'Повний',
+	'Custom (autonomy)': 'Власний',
+	'Agents ask you at every decision.': 'Агенти питають тебе на кожному рішенні.',
+	'An arbiter settles review disputes; the rest asks you.':
+		'Суперечки ревʼю вирішує арбітр, решту питають тебе.',
+	'You approve the plan. Agents take it to the pull request.':
+		'Ти погоджуєш план. Далі агенти самі доводять до pull request.',
+	'Agents bring you a reviewed pull request.': 'Агенти приносять тобі pull request з ревʼю.',
+	'Your own choices in Settings.': 'Твій вибір у налаштуваннях.',
+	Arbiter: 'Арбітр',
+	// spec/autonomy#stop-list: the list and its default entries.
+	'Stop list': 'Стоп-список',
+	'Merge a pull request': 'Злити pull request',
+	'Push to the default branch': 'Пушити в основну branch',
+	'Delete branches, data, or files outside the task':
+		'Видаляти branch, дані або файли поза задачею',
+	'Run migrations on a shared or production database':
+		'Запускати міграції на спільній чи робочій базі',
+	'Read, change, or send secrets': 'Читати, змінювати чи надсилати секрети',
+	'Publish anything outside the repository': 'Публікувати будь-що поза репозиторієм',
+	Deploy: 'Деплоїти',
+	'Release a version': 'Випускати версію',
+	// spec/autonomy#decisions: the chat's row of `record_decision`.
+	'Recording a decision': 'Записує рішення',
+	'Recorded a decision': 'Записав рішення',
+	'Could not record the decision': 'Не вдалося записати рішення',
+	Reason: 'Причина',
 	// spec/settings-modules-and-onboarding#settings-keys: Settings ▸ Auto.
 	'Any catalog model': 'Будь-яка модель каталогу',
 	'Off: for a model outside the roles the agent asks first.':
@@ -5042,6 +5074,11 @@ export function attachmentLabel(
 const english: Partial<Record<MessageKey, string>> = {
 	'Muted (microphone)': 'Muted',
 	'End (voice)': 'End',
+	'Off (autonomy)': 'Off',
+	'Light (autonomy)': 'Light',
+	'Medium (autonomy)': 'Medium',
+	'Full (autonomy)': 'Full',
+	'Custom (autonomy)': 'Custom',
 	'you allowed it': 'with your permission',
 	'Memory is low. New devices are off.': 'Low memory. New devices cannot start.',
 	'How many simulators run at once.': 'Maximum concurrent simulators.',

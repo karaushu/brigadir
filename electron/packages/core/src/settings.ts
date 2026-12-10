@@ -36,6 +36,7 @@ import {
 	type RemoteAccessSettings,
 } from './remote-access';
 import { defaultAutoSettings, isAutoSettings, type AutoSettings } from './auto';
+import { defaultAutonomySettings, isAutonomySettings, type AutonomySettings } from './autonomy';
 import { defaultReviewSettings, isReviewSettings, type ReviewSettings } from './task-class';
 import {
 	isActionAgents,
@@ -251,6 +252,8 @@ export type AppSettings = {
 	auto: AutoSettings;
 	/** spec/settings-modules-and-onboarding#settings-keys: Settings ▸ Agents ▸ Reviews — the small task limit of the tripwire. */
 	reviews: ReviewSettings;
+	/** spec/autonomy#data: Settings ▸ Autonomy — the global level, the Custom table and the stop list. */
+	autonomy: AutonomySettings;
 };
 export type UpdateSettings = { autoDownload: boolean };
 export function isUpdateSettings(value: unknown): value is UpdateSettings {
@@ -323,6 +326,7 @@ export const defaultAppSettings: AppSettings = {
 	updates: { autoDownload: true },
 	auto: { anyModel: false, partBudget: { ...defaultAutoSettings.partBudget } },
 	reviews: { ...defaultReviewSettings, smallTask: { ...defaultReviewSettings.smallTask } },
+	autonomy: { ...defaultAutonomySettings, stopList: [...defaultAutonomySettings.stopList] },
 };
 export function isAgentDefaults(value: unknown): value is AgentDefaults {
 	return (
@@ -366,7 +370,8 @@ export function isAgentDefaults(value: unknown): value is AgentDefaults {
 export function isAppSettings(value: unknown): value is AppSettings {
 	return (
 		isRecord(value) &&
-		Object.keys(value).length === 27 &&
+		Object.keys(value).length === 28 &&
+		isAutonomySettings(value.autonomy) &&
 		isVoiceSettings(value.voice) &&
 		typeof value.planReviewOff === 'boolean' &&
 		isReviewSettings(value.reviews) &&

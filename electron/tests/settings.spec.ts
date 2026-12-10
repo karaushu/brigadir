@@ -246,6 +246,8 @@ test('settings persist theme and restart language, retain dirty edits and match 
 			auto: defaultAppSettings.auto,
 			reviews: defaultAppSettings.reviews,
 			voice: defaultAppSettings.voice,
+			// spec/autonomy#data: a file from before autonomy reads its three fields as their defaults.
+			autonomy: defaultAppSettings.autonomy,
 		});
 		app = await launch(['--brigadir-interactive']);
 		page = await app.firstWindow();

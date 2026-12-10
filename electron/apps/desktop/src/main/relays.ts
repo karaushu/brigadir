@@ -198,6 +198,8 @@ export class Relays {
 		task = await store.updateTask(task, {
 			continuesTaskId: source.id,
 			relaySelection: input.selection,
+			// spec/autonomy#task-level: Continue in a new task takes the task's own level.
+			...(source.autonomy ? { autonomy: source.autonomy } : {}),
 			...(sameAgent
 				? {
 						...(options?.length ? { launchOptions: options } : {}),

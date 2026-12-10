@@ -71,7 +71,8 @@ export type MoveDocument = {
 	/** spec/crew#auto-move: the hire that started the move; absent for the person's move (spec/tasks#move-to-worktree). */
 	hireId?: string;
 	decision?: AutoHireDecision;
-	by?: 'person';
+	/** `autonomy` — the task's level asks for a worktree (spec/autonomy#worktree); it ends as the person's move does. */
+	by?: 'person' | 'autonomy';
 	state: MoveState;
 	/** The row said `waiting` (the person's move waited for the turn). */
 	waited?: boolean;
@@ -133,7 +134,7 @@ export async function readMove(store: SessionStore, key: TaskKey): Promise<MoveD
 	}
 	if (
 		typeof doc.id !== 'string' ||
-		(doc.by === 'person'
+		(doc.by === 'person' || doc.by === 'autonomy'
 			? doc.hireId !== undefined
 			: typeof doc.hireId !== 'string' || !isAutoHireDecision(doc.decision)) ||
 		!['pending', 'moving', 'switching', 'switched', 'moved', 'failed', 'cancelled'].includes(

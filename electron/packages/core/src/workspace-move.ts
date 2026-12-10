@@ -53,9 +53,10 @@ export const workspaceMoveStates: readonly WorkspaceMoveState[] = [
 export type WorkspaceMoveEvent = {
 	kind: 'workspace.move';
 	id: string;
-	/** The hire that asked for the move; absent when the person started it (`by: 'person'`). */
+	/** The hire that asked for the move; absent when the person started it (`by: 'person'`) or the task's autonomy level did
+	 *  (`by: 'autonomy'`, spec/autonomy#worktree). */
 	hireId?: string;
-	by?: 'person';
+	by?: 'person' | 'autonomy';
 	state: WorkspaceMoveState;
 	/** The repos that move, by name: the project's name for the root, the relative path for the others. */
 	repos: string[];
@@ -84,7 +85,7 @@ export function isWorkspaceMoveFields(value: unknown): boolean {
 		isId(value.id) &&
 		(isId(value.hireId)
 			? value.by === undefined
-			: value.hireId === undefined && value.by === 'person') &&
+			: value.hireId === undefined && (value.by === 'person' || value.by === 'autonomy')) &&
 		workspaceMoveStates.includes(value.state as WorkspaceMoveState) &&
 		Array.isArray(value.repos) &&
 		value.repos.length <= 512 &&

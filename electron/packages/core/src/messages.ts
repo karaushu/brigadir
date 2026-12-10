@@ -316,6 +316,9 @@ const uk = {
 	// spec/crew#attention: notifications of an Auto task's hire card and model question.
 	'The agent wants to hire workers.': 'Агент хоче найняти воркерів.',
 	'The agent asks for another model.': 'Агент просить іншу модель.',
+	'The task could not move into a worktree and runs at Light autonomy.':
+		'Задача не змогла перейти у worktree і працює на легкому рівні автономності.',
+	'The task stopped at its budget.': 'Задача зупинилась на своєму бюджеті.',
 	'Start workers': 'Запустити воркерів',
 	'Plan approved': 'План погоджено',
 	// spec/chat-turns-plans-and-questions#hire-card, spec/chat-turns-plans-and-questions#model-card, spec/sidebar#crew-card: the Auto agent's hire, its model question and its workers.

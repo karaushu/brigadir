@@ -118,17 +118,20 @@ const permission = object({
 	options: array(object({ id: text, name: text, kind: text })),
 });
 /** spec/autonomy#decisions */
-const decidedFields: Check = object({
-	point: nil(isAutonomyPoint),
-	by: (v) => v === 'host' || v === 'arbiter' || v === 'agent',
-	level: isAutonomyLevel,
-	summary: (v) =>
-		typeof v === 'string' &&
-		v.trim().length > 0 &&
-		v.length <= autonomySummaryLimit &&
-		!/[\r\n]/.test(v),
-	ref: isAutonomyRef,
-});
+const decidedFields: Check = object(
+	{
+		point: nil(isAutonomyPoint),
+		by: (v) => v === 'host' || v === 'arbiter' || v === 'agent',
+		level: isAutonomyLevel,
+		summary: (v) =>
+			typeof v === 'string' &&
+			v.trim().length > 0 &&
+			v.length <= autonomySummaryLimit &&
+			!/[\r\n]/.test(v),
+		ref: isAutonomyRef,
+	},
+	{ handover: (v) => v === true }
+);
 const checks: Record<string, Check> = {
 	'prompt.queued': object({ prompt: isQueuedPrompt }, { before: isAttachmentId }),
 	'prompt.steered': object({ prompt: isQueuedPrompt }),
@@ -252,7 +255,10 @@ const checks: Record<string, Check> = {
 	'permission.requested': object({ request: permission }),
 	'permission.resolved': object({ id: text, optionId: nil(text) }, { returnMode: text }),
 	'question.requested': object({ question: isUserQuestion }),
-	'question.resolved': object({ id: text, answer: nil(isQuestionAnswer) }),
+	'question.resolved': object(
+		{ id: text, answer: nil(isQuestionAnswer) },
+		{ by: (v) => v === 'autonomy' }
+	),
 	// spec/autonomy#change, spec/autonomy#decisions
 	'autonomy.level': object(
 		{
@@ -267,11 +273,13 @@ const checks: Record<string, Check> = {
 		// spec/autonomy#decisions: a null point is the agent's own record, and only that.
 		(v.point === null) === (isRecord(v.ref) && v.ref.kind === 'decision') &&
 		(v.point !== null || v.by === 'agent') &&
+		// A handed-over decision answers a point that waited for the person, never the agent's own record.
+		(v.handover === undefined || v.point !== null) &&
 		decidedFields(v),
-	// spec/autonomy#rows: the back-to-you row.
+	// spec/autonomy#rows
 	'autonomy.returned': object(
-		{ point: isAutonomyPoint, level: isAutonomyLevel, reason: isAutonomyReturnReason },
-		{ ref: isAutonomyRef }
+		{ point: isAutonomyPoint, reason: isAutonomyReturnReason, level: isAutonomyLevel },
+		{ ref: (v) => isAutonomyRef(v) && isRecord(v) && v.kind !== 'decision' }
 	),
 	'task.proposal.requested': object({ proposal: isTaskProposal }),
 	'task.proposal.resolved': object({ id: text, task: isTaskProposalResult }),

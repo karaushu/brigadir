@@ -38,6 +38,10 @@ import {
 	type CrewSpecAgent,
 	type CrewWorkerRecord,
 	type EventRecord,
+	autonomyModelError,
+	type AutonomyAnswerer,
+	type AutonomyLevel,
+	type AutonomyRef,
 } from '@brigadir/core';
 import { atomicJson, readDocument } from '@brigadir/persistence';
 import {
@@ -72,14 +76,28 @@ export type AutoCrewDeps = CrewHostDeps & {
 		sessionId(): string | null;
 		mover?: WorkspaceMover;
 	};
+	/** spec/autonomy#hiring, spec/autonomy#model: who answers the hire and the model at the task's level, and the decision's journal entry. */
+	autonomy?: {
+		answer(point: 'hire' | 'model'): AutonomyAnswerer;
+		level(): AutonomyLevel;
+		decided(input: {
+			point: 'hire' | 'model';
+			by: 'host';
+			summary: string;
+			ref: AutonomyRef;
+			handover?: boolean;
+		}): Promise<void>;
+	};
 };
 type HireResult = {
 	approved: boolean;
 	parts: AutoHirePart[];
 	hired: AutoHired[];
 	moving?: true;
-	/** spec/crew#auto-tests: the host decided this hire of testers itself. */
+	/** spec/crew#auto-tests, spec/autonomy#hiring: the host decided this hire itself (testers, or the task's level). */
 	byHost?: boolean;
+	/** spec/crew#auto-tests: every part is a tester's. */
+	testers?: boolean;
 	/** The start stopped half-way: why. */
 	failed?: string;
 };
@@ -379,7 +397,7 @@ export class AutoCrewHost extends CrewHost {
 			const move = await readMove(this.deps.store, this.deps.key).catch(() => null);
 			if (move && ['pending', 'moving', 'switching', 'switched'].includes(move.state))
 				throw new Error(
-					move.by === 'person'
+					move.by
 						? 'The task is moving into a worktree.'
 						: 'The task is moving into a worktree for the previous hire.'
 				);
@@ -394,8 +412,8 @@ export class AutoCrewHost extends CrewHost {
 			typeof input.summary === 'string' ? input.summary.slice(0, autoSummaryLimit) : '';
 		const parsed = this.parseParts(input.parts);
 		// spec/crew#auto-tests: a hire of testers only has no card; mixed with other parts it would put the tests behind one.
-		const byHost = isTesterHire(parsed);
-		if (!byHost && parsed.some(isTesterPart))
+		const testers = isTesterHire(parsed);
+		if (!testers && parsed.some(isTesterPart))
 			throw new Error(
 				"Hire the tests in a hire_workers call of their own: a hire of testers only starts at once, without the person's approval. Call hire_workers again with the tester parts alone, and once more for the other parts."
 			);
@@ -406,10 +424,12 @@ export class AutoCrewHost extends CrewHost {
 				approved: false,
 				hired: [],
 				refused: refused.map((part) => ({ title: part.title, reason: part.refused!.message })),
-				note: byHost
+				note: testers
 					? 'No part can be hired. Give the tester a zone that no other part and no running worker writes, and hire again.'
 					: 'No part can be hired. Do these parts yourself.',
 			};
+		// spec/autonomy#hiring: at a level that gives the hire to Brigadir, the host decides it by its gates, as a hire of testers.
+		const byHost = testers || this.autoDeps.autonomy?.answer('hire') === 'host';
 		const hire: AutoHire = { id: randomUUID(), summary, parts };
 		await this.saveHire(hire, null, byHost);
 		if (!byHost) await this.deps.emit({ kind: 'crew.hire.requested', hire });
@@ -440,14 +460,14 @@ export class AutoCrewHost extends CrewHost {
 			return {
 				approved: false,
 				note: result.failed
-					? `The hire could not start: ${result.failed}. ${result.byHost ? testsStay : 'Do these parts yourself.'}`
+					? `The hire could not start: ${result.failed}. ${result.testers ? testsStay : 'Do these parts yourself.'}`
 					: 'The person declined the hire. Do these parts yourself.',
 			};
 		if (result.moving)
 			return {
 				approved: true,
 				moving: true,
-				note: `${result.byHost ? 'A hire of testers needs no approval' : 'The person approved the hire'}. This task runs in the project's own folder, so it moves into a worktree of its own when your turn ends: end your turn now. Your uncommitted edits move with it and are committed, the workers start from that commit, and you continue in the worktree. The result comes to you as a message.`,
+				note: `${result.testers ? 'A hire of testers needs no approval' : result.byHost ? 'Brigadir approved the hire at the task’s autonomy level' : 'The person approved the hire'}. This task runs in the project's own folder, so it moves into a worktree of its own when your turn ends: end your turn now. Your uncommitted edits move with it and are committed, the workers start from that commit, and you continue in the worktree. The result comes to you as a message.`,
 			};
 		return {
 			approved: true,
@@ -464,7 +484,7 @@ export class AutoCrewHost extends CrewHost {
 			// spec/crew#auto-tests: a tester's part that was refused or did not start is not the agent's; it is named apart from what stays with it.
 			...(stays.length
 				? {
-						[result.byHost ? 'notHired' : 'staysWithYou']: stays.map((part) => ({
+						[result.testers ? 'notHired' : 'staysWithYou']: stays.map((part) => ({
 							title: part.title,
 							reason: part.refused!.message,
 						})),
@@ -474,15 +494,15 @@ export class AutoCrewHost extends CrewHost {
 			note: [
 				...(result.failed
 					? [
-							`Not every worker could start: ${result.failed}. ${result.byHost ? testsStay : 'Do the parts under notStarted yourself.'}`,
+							`Not every worker could start: ${result.failed}. ${result.testers ? testsStay : 'Do the parts under notStarted yourself.'}`,
 						]
 					: []),
-				...(result.byHost && stays.length
+				...(result.testers && stays.length
 					? [
 							"The parts under notHired are still a tester's: give each a zone that no other part and no running worker writes and hire again. Do not write them yourself.",
 						]
 					: []),
-				result.byHost
+				result.testers
 					? 'The testers start from the commit of your edits. Go on with your own work; their reports arrive by themselves.'
 					: 'The workers start from the commit of your edits. Keep working on what stays with you; reports arrive by themselves.',
 			].join(' '),
@@ -505,10 +525,15 @@ export class AutoCrewHost extends CrewHost {
 		const doc = await this.pendingDoc(),
 			pending = this.hireWaiter?.hire ?? doc?.hire;
 		if (!pending || pending.id !== decision.id) throw new Error('The hire is no longer pending');
-		// spec/crew#auto-tests: a hire of testers is the host's to decide; it has no card to answer.
-		const byHost = doc?.hire.id === pending.id && doc.byHost;
+		// spec/crew#auto-tests, spec/autonomy#hiring: a hire the host decides has no card to answer.
+		const byHost = doc?.hire.id === pending.id && doc.byHost,
+			testers = isTesterHire(pending.parts);
 		if (byHost && (by !== 'host' || !decision.approved || decision.parts))
-			throw new Error('A hire of testers starts by itself and takes no decision');
+			throw new Error(
+				testers
+					? 'A hire of testers starts by itself and takes no decision'
+					: 'Brigadir decides this hire at the task’s autonomy level'
+			);
 		const moving = await readMove(this.deps.store, this.deps.key).catch(() => null);
 		if (
 			moving?.hireId === pending.id &&
@@ -516,10 +541,7 @@ export class AutoCrewHost extends CrewHost {
 		)
 			throw new Error('The hire is being decided');
 		// spec/tasks#move-to-worktree: the person's move runs; the host in the worktree takes the decision.
-		if (
-			moving?.by === 'person' &&
-			['pending', 'moving', 'switching', 'switched'].includes(moving.state)
-		)
+		if (moving?.by && ['pending', 'moving', 'switching', 'switched'].includes(moving.state))
 			throw new Error('The task is moving into a worktree.');
 		const edited = decision.parts ? editedHireParts(pending.parts, decision.parts) : null;
 		if (decision.parts && !edited) throw new Error('The edited parts do not match the hire');
@@ -538,7 +560,7 @@ export class AutoCrewHost extends CrewHost {
 			if (this.hireWaiter?.hire.id === pending.id) {
 				const waiter = this.hireWaiter;
 				this.hireWaiter = null;
-				waiter.resolve({ approved: true, parts, hired: [], moving: true, byHost });
+				waiter.resolve({ approved: true, parts, hired: [], moving: true, byHost, testers });
 			}
 			return;
 		}
@@ -552,15 +574,28 @@ export class AutoCrewHost extends CrewHost {
 		))
 			await this.dismiss(worker, 'discarded');
 		await this.saveHire(pending, decision, byHost);
+		// A card handed over at a new level (spec/autonomy#change) came with `crew.hire.requested`: the hire is there already.
+		const carded = this.carded(pending.id);
 		await this.deps.emit({
 			kind: 'crew.hire.resolved',
 			id: pending.id,
 			approved: decision.approved,
 			parts: edited ? parts : null,
 			hired,
-			...(byHost ? { hire: { ...pending, parts } } : {}),
+			...(byHost && !carded ? { hire: { ...pending, parts } } : {}),
 		});
-		const result: HireResult = { approved: decision.approved, parts, hired, byHost };
+		// spec/autonomy#hiring: the decided row `hired by Brigadir · N workers`.
+		if (by === 'host' && !testers)
+			await this.autoDeps.autonomy
+				?.decided({
+					point: 'hire',
+					by: 'host',
+					summary: `hired by Brigadir · ${hired.length} ${hired.length === 1 ? 'worker' : 'workers'}`,
+					ref: { kind: 'hire', id: pending.id },
+					...(carded ? { handover: true } : {}),
+				})
+				.catch(() => {});
+		const result: HireResult = { approved: decision.approved, parts, hired, byHost, testers };
 		if (this.hireWaiter?.hire.id === pending.id) {
 			const waiter = this.hireWaiter;
 			this.hireWaiter = null;
@@ -568,7 +603,7 @@ export class AutoCrewHost extends CrewHost {
 			if (!this.callEnded(waiter.from)) return;
 		}
 		await this.deps.prompt(
-			`${preface}${byHost ? 'Your hire of testers started.' : 'The person decided your hire.'} ${JSON.stringify(this.hireReply(result), null, 2)}`,
+			`${preface}${testers ? 'Your hire of testers started.' : by === 'host' ? 'Brigadir decided your hire at the task’s autonomy level.' : 'The person decided your hire.'} ${JSON.stringify(this.hireReply(result), null, 2)}`,
 			{ kind: 'hire-decision', hireId: pending.id, approved: decision.approved }
 		);
 	}
@@ -597,11 +632,11 @@ export class AutoCrewHost extends CrewHost {
 				parts: null,
 				hired: [],
 				reason: 'no-worktree',
-				...(byHost ? { hire } : {}),
+				...(byHost && !this.carded(hire.id) ? { hire } : {}),
 			});
 		}
 		await this.deps.prompt(
-			`The task could not move into a worktree: ${message}. The hire did not start and the task keeps running in the project folder, with your edits where they were. ${byHost ? testsStay : 'Do these parts yourself.'}`,
+			`The task could not move into a worktree: ${message}. The hire did not start and the task keeps running in the project folder, with your edits where they were. ${hire && isTesterHire(hire.parts) ? testsStay : 'Do these parts yourself.'}`,
 			{ kind: 'hire-decision', hireId: doc.hireId!, approved: false }
 		);
 	}
@@ -628,7 +663,8 @@ export class AutoCrewHost extends CrewHost {
 		const decision = await readMove(this.deps.store, this.deps.key)
 			.then((doc) => doc?.decision)
 			.catch(() => undefined);
-		const byHost = (await this.pendingDoc())?.byHost === true;
+		const byHost = (await this.pendingDoc())?.byHost === true,
+			testers = isTesterHire(hire.parts);
 		const notStarted = autoHireable(hire.parts)
 			.filter((part) => !hired.some((item) => item.partId === part.id))
 			.map((part) => `«${part.title}»`);
@@ -643,7 +679,7 @@ export class AutoCrewHost extends CrewHost {
 			approved: hired.length > 0,
 			parts: null,
 			hired,
-			...(byHost ? { hire } : {}),
+			...(byHost && !this.carded(hire.id) ? { hire } : {}),
 		});
 		// The agent's call still waits (a hire of testers the host was starting): it gets the result as the call's answer.
 		if (this.hireWaiter?.hire.id === hire.id) {
@@ -654,6 +690,7 @@ export class AutoCrewHost extends CrewHost {
 				parts: hire.parts,
 				hired,
 				byHost,
+				testers,
 				failed: message,
 			});
 			if (!this.callEnded(waiter.from)) return;
@@ -663,11 +700,71 @@ export class AutoCrewHost extends CrewHost {
 				hired.length
 					? `Started: ${hired.map((item) => `${item.name} (task ${item.taskId})`).join(', ')}. `
 					: ''
-			}${notStarted.length ? `Not started: ${notStarted.join(', ')}. ` : ''}${byHost ? testsStay : 'Do the other parts yourself.'}`,
+			}${notStarted.length ? `Not started: ${notStarted.join(', ')}. ` : ''}${testers ? testsStay : 'Do the other parts yourself.'}`,
 			{ kind: 'hire-decision', hireId: hire.id, approved: hired.length > 0 }
 		);
 	}
 
+	/** The hire came with a card (`crew.hire.requested`): a hand-over at a new level decided it, not the host from the start. */
+	private carded(hireId: string) {
+		return this.deps
+			.records()
+			.some(({ event }) => event.kind === 'crew.hire.requested' && event.hire.id === hireId);
+	}
+	/**
+	 * spec/autonomy#change: the level now gives the hire or the model to Brigadir — a waiting hire card is decided (by its gates, `byHost`
+	 * from now on), a waiting model card answered when the agent named its model.
+	 */
+	async handOver() {
+		const autonomy = this.autoDeps.autonomy;
+		if (!autonomy) return;
+		if (autonomy.answer('hire') === 'host' && !this.deciding) {
+			const doc = await this.pendingDoc();
+			const move = await readMove(this.deps.store, this.deps.key).catch(() => null);
+			if (
+				doc &&
+				!doc.byHost &&
+				!(
+					move?.hireId === doc.hire.id &&
+					['pending', 'moving', 'switching', 'switched'].includes(move.state)
+				)
+			) {
+				await this.saveHire(doc.hire, null, true);
+				await this.hostDecides(doc.hire);
+			}
+		}
+		if (autonomy.answer('model') === 'host')
+			for (const [id, waiter] of [...this.modelWaiters]) {
+				const request = waiter.request;
+				if (!request.model || !request.provider) continue;
+				const answer = await (
+					this.autoDeps.app('auto_model', request) ?? Promise.resolve(null)
+				).catch(() => null);
+				if (!isRecord(answer) || answer.ask === true || !isAutoModelAnswer(answer)) continue;
+				if (this.modelWaiters.get(id) !== waiter) continue;
+				const base = autoRole(this.auto, request.role) ?? this.auto.roles[0]!;
+				const role = await this.addModelRole(base, answer, request.reason);
+				this.modelWaiters.delete(id);
+				await this.deps.emit({
+					kind: 'crew.model.resolved',
+					id,
+					answer,
+					by: 'agent',
+					role: role.name,
+					...(request.part ? { part: request.part } : {}),
+				});
+				await autonomy
+					.decided({
+						point: 'model',
+						by: 'host',
+						summary: `model ${answer.model?.name ?? request.model} · chosen by Brigadir`,
+						ref: { kind: 'model', id },
+						handover: true,
+					})
+					.catch(() => {});
+				waiter.resolve(role);
+			}
+	}
 	/** Codex may end a turn with an MCP call still open; the result alone cannot wake that turn (spec/crew#plan). */
 	private callEnded(from: number) {
 		return this.deps
@@ -1091,6 +1188,11 @@ export class AutoCrewHost extends CrewHost {
 				? { effort: input.effort.trim().slice(0, 200) }
 				: {}),
 		};
+		// spec/autonomy#model: at a level that gives the model to Brigadir it is answered as with `Any catalog model`; the call names it.
+		const autonomy = this.autoDeps.autonomy,
+			byLevel = autonomy?.answer('model') === 'host';
+		if (byLevel && (!request.model || !request.provider))
+			throw new Error(autonomyModelError(autonomy!.level()));
 		// spec/crew#auto-model: with `Any catalog model` the app checks the names against the provider's catalog; no card.
 		const chosen = this.autoDeps.app('auto_model', request);
 		if (chosen) {
@@ -1106,6 +1208,15 @@ export class AutoCrewHost extends CrewHost {
 					role: role.name,
 					...(request.part ? { part: request.part } : {}),
 				});
+				if (byLevel)
+					await autonomy!
+						.decided({
+							point: 'model',
+							by: 'host',
+							summary: `model ${answer.model?.name ?? request.model} · chosen by Brigadir`,
+							ref: { kind: 'model', id: request.id },
+						})
+						.catch(() => {});
 				return { role: role.name, note: `Hire the part with role «${role.name}».` };
 			}
 		}

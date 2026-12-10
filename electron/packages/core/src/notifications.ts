@@ -108,6 +108,13 @@ export function noticeKind(event: SessionEvent): NoticeKind | null {
 		case 'crew.hire.requested':
 		case 'crew.model.requested':
 			return 'needs-you';
+		// spec/autonomy#worktree: the task could not move into a worktree and runs at Light; spec/autonomy#budget: it stopped at its budget.
+		case 'autonomy.level':
+			return event.by === 'host' ? 'needs-you' : null;
+		case 'autonomy.decided':
+			return event.point === 'budget' && event.ref.kind === 'pullRequest' ? 'needs-you' : null;
+		case 'autonomy.returned':
+			return event.point === 'budget' ? 'needs-you' : null;
 		// spec/reviews#surfaces: the review hands its open findings to the person.
 		case 'task-review.verified':
 			return event.open + event.introduced > 0 ? 'needs-you' : null;

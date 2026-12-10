@@ -342,7 +342,8 @@ export type SessionEvent =
 	/** `returnMode`: `Погодити` on a plan asked the host to bring this mode back once the agent leaves the plan (spec/chat-turns-plans-and-questions#plan-approval). */
 	| { kind: 'permission.resolved'; id: string; optionId: string | null; returnMode?: string }
 	| { kind: 'question.requested'; question: UserQuestion }
-	| { kind: 'question.resolved'; id: string; answer: QuestionAnswer | null }
+	/** `by: autonomy` — nobody asked the person: the agent decides (spec/autonomy#questions). */
+	| { kind: 'question.resolved'; id: string; answer: QuestionAnswer | null; by?: 'autonomy' }
 	/** spec/autonomy#change: the task's own level changed (`scope: task`, null — follows the global one), or the global one while the task
 	 *  follows it and runs (`scope: global`). `by: host` with `reason` — the host lowered it (spec/autonomy#worktree). */
 	| {
@@ -361,6 +362,8 @@ export type SessionEvent =
 			level: AutonomyLevel;
 			summary: string;
 			ref: AutonomyRef;
+			/** spec/autonomy#change: a decision that waited for the person, handed over by a change of the level. */
+			handover?: true;
 	  }
 	/** spec/autonomy#rows: a point the level gives away went to the person after all (`<point> goes to you · <reason>`); `level` — the
 	 *  task's level then; `ref` — what waits for them (a CI run). The task is `needs-you` while its agent is idle. */

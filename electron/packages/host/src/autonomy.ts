@@ -1,5 +1,8 @@
 import { watch, type FSWatcher } from 'node:fs';
 import {
+	autonomyAnswer,
+	autonomyNeedsWorktree,
+	autonomyTable,
 	autonomyBrief,
 	autonomyDecisionLimits,
 	autonomyNotice,
@@ -14,8 +17,12 @@ import {
 	taskAutonomyLevel,
 	type AgentTask,
 	type AutonomyAnswerer,
+	type AutonomyDecider,
 	type AutonomyLevel,
 	type AutonomyPoint,
+	type AutonomyRef,
+	type AutonomyReturnReason,
+	type AutonomyTable,
 	type AutonomySettings,
 	type AutonomyView,
 	type SessionEvent,
@@ -74,7 +81,89 @@ export class AutonomyLife {
 	private setting: Promise<void> = Promise.resolve();
 	/** A resumed session with nothing kept of what it was told, and no system prompt that carried the brief. */
 	private unknown = false;
+	/** spec/autonomy#change: who hears that the task's level or the table it reads changed (what waits moves). */
+	private listeners = new Set<() => void>();
 	constructor(private deps: AutonomyDeps) {}
+	/** spec/autonomy#change: `listener` runs after each change of the table the task reads — its own level, the global one it follows, Custom's table. */
+	onChange(listener: () => void) {
+		this.listeners.add(listener);
+		return () => this.listeners.delete(listener);
+	}
+	private table(): AutonomyTable {
+		return autonomyTable(this.level(), this.settings.custom);
+	}
+	private changed(before: AutonomyTable) {
+		const now = this.table();
+		if (
+			Object.keys(now).some(
+				(point) => now[point as AutonomyPoint] !== before[point as AutonomyPoint]
+			)
+		)
+			for (const listener of this.listeners) listener();
+	}
+	/** spec/autonomy#points: who answers `point` of this task now; a task without a level of its own (a worker, a CLI task) asks the person. */
+	answer(point: AutonomyPoint): AutonomyAnswerer {
+		return this.deps.eligible ? autonomyAnswer(point, this.deps.task(), this.settings) : 'you';
+	}
+	/** The same, after reading a change of the global level the watcher has not read yet. */
+	async answerNow(point: AutonomyPoint): Promise<AutonomyAnswerer> {
+		await this.refresh();
+		await this.setting;
+		return this.answer(point);
+	}
+	/** spec/autonomy#worktree: the task's level runs it in a worktree (Medium, Full, a Custom table where the agent opens the pull request). */
+	needsWorktree(): boolean {
+		return this.deps.eligible && autonomyNeedsWorktree(this.level(), this.settings.custom);
+	}
+	/** spec/autonomy#decisions: an answer autonomy gave instead of the person, with the level it was given at. */
+	async decided(input: {
+		point: AutonomyPoint;
+		by: AutonomyDecider;
+		summary: string;
+		ref: AutonomyRef;
+		handover?: boolean;
+	}) {
+		await this.deps.emit({
+			kind: 'autonomy.decided',
+			point: input.point,
+			by: input.by,
+			level: this.level(),
+			summary: decisionSummary(input.summary),
+			ref: input.ref,
+			...(input.handover ? { handover: true as const } : {}),
+		});
+	}
+	/** spec/autonomy#rows: a point the level gives away went to the person, and why. */
+	async returned(point: AutonomyPoint, reason: AutonomyReturnReason, ref?: AutonomyRef) {
+		await this.deps.emit({
+			kind: 'autonomy.returned',
+			point,
+			reason,
+			level: this.level(),
+			...(ref ? { ref } : {}),
+		});
+	}
+	/**
+	 * spec/autonomy#worktree: the task could not move into a worktree — it stays in place at Light, as its own level; the journal says why and
+	 * the person hears of it (`needs-you`).
+	 */
+	lowerForWorktree() {
+		const run = this.setting.then(async () => {
+			if (!this.deps.eligible || !autonomyNeedsWorktree(this.level(), this.settings.custom)) return;
+			const before = this.table();
+			await this.deps.emit({
+				kind: 'autonomy.level',
+				level: 'light',
+				by: 'host',
+				scope: 'task',
+				reason: 'no-worktree',
+			});
+			this.deps.setTask(await this.deps.store.updateTask(this.deps.key, { autonomy: 'light' }));
+			this.changed(before);
+		});
+		this.setting = run.catch(() => {});
+		return run;
+	}
 	async start() {
 		this.settings = await readAutonomySettings(this.deps.root);
 		try {
@@ -146,8 +235,10 @@ export class AutonomyLife {
 		const run = this.setting.then(async () => {
 			const current = await this.deps.store.task(this.deps.key);
 			if ((current.autonomy ?? null) === level) return;
+			const before = this.table();
 			await this.deps.emit({ kind: 'autonomy.level', level, by: 'person', scope: 'task' });
 			this.deps.setTask(await this.deps.store.updateTask(this.deps.key, { autonomy: level }));
+			this.changed(before);
 		});
 		this.setting = run.catch(() => {});
 		return run;
@@ -190,7 +281,8 @@ export class AutonomyLife {
 	}
 	/** spec/autonomy#change: a change of the global level reaches the task at once; one it follows gets the entry in its journal. */
 	private async reload() {
-		const before = this.settings;
+		const before = this.settings,
+			table = this.table();
 		this.settings = await readAutonomySettings(this.deps.root);
 		if (
 			this.deps.eligible &&
@@ -204,6 +296,7 @@ export class AutonomyLife {
 				by: 'person',
 				scope: 'global',
 			});
+		if (!this.deps.stopping()) this.changed(table);
 	}
 	private refresh() {
 		this.reading = this.reading.then(() => this.reload()).catch(() => {});

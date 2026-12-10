@@ -75,7 +75,9 @@ import {
 	planAsks,
 	planAsksBrief,
 	planChatPrompt,
+	planApproveChoice,
 	planRejectOption,
+	autonomyQuestionError,
 	splitPlanMarkdown,
 	figmaLinks,
 	type CrewPlan,
@@ -416,6 +418,9 @@ export async function startHost(config: HostConfig) {
 		},
 		part: async () => (crewWorker ? ((await readPartBrief())?.part ?? null) : null),
 		planAsks: () => planAsksBrief(planAsks(records)),
+		// spec/autonomy#gaps: at a level where the agent decides the gaps, they go to the author with the first batch.
+		gapsToAuthor: (review) => points.gapsToAuthor(review),
+		gapsSent: (reviewId) => points.gapsSent(reviewId),
 		// spec/design-review#design-source: Figma links of the task's prompt (a worker's part), its saved sources and the plans it presented.
 		// spec/reviews#smoke: with the browser or the simulator on, the reviewer reads the newest smoke report.
 		// A crew worker's part is not the integrated work: its reviewer gets no smoke paragraph (spec/reviews#smoke).
@@ -700,6 +705,11 @@ export async function startHost(config: HostConfig) {
 							mover,
 							restartCommands,
 						},
+						autonomy: {
+							answer: (point) => autonomy.answer(point),
+							level: () => autonomy.level(),
+							decided: (input) => autonomy.decided(input),
+						},
 					})
 				: new CrewHost(deps);
 		await host.start();
@@ -934,8 +944,37 @@ export async function startHost(config: HostConfig) {
 			restartCommands: (items) => restartCommands(items),
 			worktree: async () => (await store.task(config.key)).launch?.isolation === 'worktree',
 		},
-		{ moved: async () => {}, failed: async () => {} }
+		{
+			moved: async () => {},
+			// spec/autonomy#worktree: the level's move failed — the task stays in place at Light and the person hears of it.
+			failed: async (doc) => {
+				if (doc.by === 'autonomy') await autonomy.lowerForWorktree();
+			},
+		}
 	);
+	/**
+	 * spec/autonomy#worktree: a task whose level runs it in a worktree and has none moves into one before its next turn (the person's move,
+	 * started by the level). A task that cannot move — no Git repository, a role that does not move — stays in place at Light.
+	 */
+	async function autonomyMoveDue(): Promise<boolean> {
+		if (config.consoleOnly || stopping || crew?.parentKey || !autonomy.needsWorktree())
+			return false;
+		const current = await store.task(config.key);
+		if (current.launch?.isolation === 'worktree') return false;
+		const doc = await mover.read();
+		if (['pending', 'moving', 'switching', 'switched'].includes(doc?.state ?? '')) return false;
+		const root = snapshots?.current.scopes.find(
+			(scope) => scope.kind === 'root' && scope.available !== false
+		);
+		const refusal = moveRefusal(current, { moving: false, git: !!root && isGitScope(root) });
+		if (refusal === 'worktree' || refusal === moveRefusals.busy) return false;
+		if (refusal) {
+			await autonomy.lowerForWorktree();
+			return false;
+		}
+		await mover.start({ by: 'autonomy' });
+		return true;
+	}
 	/** The person's message or a service prompt while the task moves: it waits in the queue for the host in the new folder. */
 	function queueWhileMoving(c: Extract<SessionCommand, { kind: 'prompt' | 'submitReview' }>) {
 		return serialPrompt(async () => {
@@ -1044,6 +1083,43 @@ export async function startHost(config: HostConfig) {
 		: null;
 	/** Nothing new starts while the task, or a member's root, is held at its budget. */
 	const budgetBlocks = async () => (budget ? budget.blocks() : false);
+	/** spec/autonomy: the host's answers at the task's points, and the hand-over when the level changes. */
+	const points = new AutonomyPoints({
+		life: autonomy,
+		records: () => records,
+		emit: (event) => emit(event),
+		stopping: () => stopping,
+		busy: () => busy || starting,
+		planWaiting,
+		planOutcome: () => taskReview.planOutcome(),
+		reviewSettled: () => taskReview.idle(),
+		approvePlan: (plan) => approvePlanByHost(plan),
+		sendGaps: (plan, text) => sendGapsToAuthor(plan, text),
+		rejectPlan: async (plan) => {
+			const pending = permissions.get(plan.id),
+				reject = pending ? planRejectOption(pending.request) : null;
+			if (pending && reject) await pending.finish(reject.id);
+		},
+		handOverQuestions: () => handOverQuestions(),
+		handOverCrew: async () => {
+			if (crewHost instanceof AutoCrewHost) await crewHost.handOver();
+		},
+		budget,
+		decideBudget: async (id) => {
+			await budget?.decide(id, 'finish');
+		},
+		publishBudget: (hold) =>
+			budgetPullRequest({
+				store,
+				key: config.key,
+				budget: hold,
+				...(config.adapter ? { adapter: config.adapter } : {}),
+			}),
+		recordPullRequest: async (scopeId, pr) => {
+			if (samePullRequest(knownPullRequest(scopeId), pr)) return;
+			await emit({ kind: 'pull-request.changed', scopeId, pr });
+		},
+	});
 	function scheduleRateReset() {
 		clearTimeout(rateTimer);
 		if (stopping) return;
@@ -1109,6 +1185,8 @@ export async function startHost(config: HostConfig) {
 				overBudget
 			)
 				return;
+			// spec/autonomy#worktree: the move goes first; the queue waits for the host in the worktree.
+			if (await autonomyMoveDue().catch(() => false)) return;
 			const next = queue.prompts[0]!;
 			try {
 				await beginPrompt(next.command, next.id);
@@ -1956,7 +2034,11 @@ export async function startHost(config: HostConfig) {
 	}
 	const questions = new Map<
 		string,
-		{ question: UserQuestion; finish(answer: QuestionAnswer | null): Promise<void> }
+		{
+			question: UserQuestion;
+			/** `decided`: nobody asked the person — the agent decides at the task's level (spec/autonomy#questions). */
+			finish(answer: QuestionAnswer | null, decided?: { error: string }): Promise<void>;
+		}
 	>();
 	const proposals = new Map<
 		string,
@@ -2003,6 +2085,17 @@ export async function startHost(config: HostConfig) {
 				status = 'needs-you';
 			// spec/crew#auto-budget: in the worker's own journal the part waits for the person.
 			if (event.kind === 'crew.budget.exceeded' && event.taskId === config.key.id)
+				status = 'needs-you';
+			// spec/autonomy#worktree: the host lowered the level (no worktree); spec/autonomy#budget: the task stopped at its budget with its
+			// pull request, or without one. The person hears of it.
+			if (
+				!busy &&
+				((event.kind === 'autonomy.level' && event.by === 'host') ||
+					(event.kind === 'autonomy.decided' &&
+						event.point === 'budget' &&
+						event.ref.kind === 'pullRequest') ||
+					(event.kind === 'autonomy.returned' && event.point === 'budget'))
+			)
 				status = 'needs-you';
 			if (
 				event.kind === 'permission.resolved' ||
@@ -2214,6 +2307,8 @@ export async function startHost(config: HostConfig) {
 			if (!stopping) classEvent(event);
 			// spec/reviews#plan-start: a presented plan starts its review or answers one; an approval ends it.
 			if (!stopping) planEvent(event);
+			// spec/autonomy: the plan after its review, the budget question and its pull request at the task's level.
+			if (!stopping) points.observe(event);
 			if (crewWorker && event.kind === 'turn.completed' && !stopping)
 				void (async () => {
 					if (!crewHost || (await crewHost.branchReady()))
@@ -2244,7 +2339,10 @@ export async function startHost(config: HostConfig) {
 		const plan = planWaiting();
 		if (plan?.id !== id || presentedPlans.has(id)) return;
 		presentedPlans.add(id);
-		void taskReview.planPresented(plan).catch(() => {});
+		void taskReview
+			.planPresented(plan)
+			.catch(() => {})
+			.then(() => points.plan());
 	}
 	/** spec/reviews#plan-start, spec/reviews#plan-loop: a plan presented, answered or approved — the plan review hears it. */
 	function planEvent(event: SessionEvent) {
@@ -2272,12 +2370,81 @@ export async function startHost(config: HostConfig) {
 		if (event.kind === 'crew.plan.requested') {
 			waitingSplit = event.plan;
 			const plan = planWaiting();
-			if (plan) void taskReview.planPresented(plan).catch(() => {});
+			if (plan)
+				void taskReview
+					.planPresented(plan)
+					.catch(() => {})
+					.then(() => points.plan());
 		}
 		if (event.kind === 'crew.plan.resolved' && waitingSplit?.id === event.id) {
 			waitingSplit = null;
 			void taskReview.planDecided(event.approved).catch(() => {});
 		}
+	}
+	/** spec/chat-turns-plans-and-questions#plan-approval: only an approved plan asks for its mode back, and only a mode of the agent's catalog other than the plan's. */
+	async function answerPermission(
+		pending: {
+			request: PermissionRequest;
+			finish(option: string | null, returnMode?: string): Promise<void>;
+		},
+		optionId: string | null,
+		returnMode?: string
+	) {
+		const plan = sessionModes(records).at(-1),
+			allowed =
+				pending.request.options.find((o) => o.id === optionId)?.kind.startsWith('allow') === true;
+		const wanted =
+			returnMode !== undefined &&
+			isPlanApproval(pending.request) &&
+			allowed &&
+			plan !== undefined &&
+			plan !== returnMode &&
+			sessionModeName(records, returnMode) !== null
+				? returnMode
+				: undefined;
+		if (wanted && plan) modeReturn = { plan, target: wanted };
+		await pending.finish(optionId, wanted);
+	}
+	/** spec/autonomy#plan: the host approves the waiting plan with the option `Approve plan` would send, or starts the split's workers. */
+	async function approvePlanByHost(plan: NonNullable<ReturnType<typeof planWaiting>>) {
+		if (plan.kind === 'split') {
+			if (!crewHost || waitingSplit?.id !== plan.id) return false;
+			await crewHost.decidePlan({ id: plan.id, approved: true, parts: null });
+			return true;
+		}
+		const pending = permissions.get(plan.id);
+		if (!pending) return false;
+		const at =
+			records.findLast(
+				(record) =>
+					record.event.kind === 'permission.requested' && record.event.request.id === plan.id
+			)?.seq ?? Number.MAX_SAFE_INTEGER;
+		const choice = planApproveChoice(pending.request, records, at);
+		if (!choice) return false;
+		await answerPermission(pending, choice.option.id, choice.returnMode ?? undefined);
+		return true;
+	}
+	/** spec/autonomy#gaps: the gaps answer the waiting plan (its reject option, or the split's `propose_plan`) and run right after the turn. */
+	async function sendGapsToAuthor(plan: NonNullable<ReturnType<typeof planWaiting>>, text: string) {
+		if (plan.kind === 'split') return (await crewHost?.rejectPlanForReview(text)) === true;
+		return serialPrompt(async () => {
+			const pending = permissions.get(plan.id),
+				reject = pending ? planRejectOption(pending.request) : null;
+			if (!pending || !reject) return false;
+			await pending.finish(reject.id);
+			const before = queue.prompts[0]?.id;
+			await emit({
+				kind: 'prompt.queued',
+				prompt: {
+					id: randomUUID(),
+					command: { kind: 'prompt', text, crew: { kind: 'review-continue' } },
+					attachments: [],
+				},
+				...(before ? { before } : {}),
+			});
+			kickPrompts();
+			return true;
+		});
 	}
 	async function permission(
 		request: PermissionRequest,
@@ -2310,32 +2477,77 @@ export async function startHost(config: HostConfig) {
 			if (signal.aborted) abort();
 		});
 	}
+	/** spec/autonomy#questions: the summary of a question the agent decides — its header, else its first line. */
+	const questionTopic = (question: UserQuestion) =>
+		question.header.trim() || question.question.trim().split('\n')[0]!.slice(0, 200);
+	/**
+	 * spec/autonomy#questions: a question the agent decides itself — journaled as asked and resolved `by: autonomy`; the call gets the
+	 * error. `finish` — a waiting question handed over at a new level (spec/autonomy#change).
+	 */
+	async function decideQuestion(question: UserQuestion, finish?: (error: string) => Promise<void>) {
+		const error = autonomyQuestionError(autonomy.level());
+		if (finish) await finish(error);
+		else {
+			await emit({ kind: 'question.requested', question });
+			await emit({ kind: 'question.resolved', id: question.id, answer: null, by: 'autonomy' });
+		}
+		await autonomy.decided({
+			point: 'questions',
+			by: 'agent',
+			summary: questionTopic(question),
+			ref: { kind: 'question', id: question.id },
+			...(finish ? { handover: true } : {}),
+		});
+		return error;
+	}
 	async function ask(value: unknown, signal: AbortSignal): Promise<QuestionAnswer> {
 		const question = isRecord(value) ? { ...value, id: randomUUID() } : null;
 		if (!isUserQuestion(question) || !busy)
 			throw new Error('Question is invalid or no turn is active');
+		// spec/autonomy#questions, spec/autonomy#stop-list: at a level where the agent decides its questions, one without `stop` is answered at once.
+		const answerer = await autonomy.answerNow('questions');
+		if (answerer === 'agent' && !question.stop) throw new Error(await decideQuestion(question));
 		return new Promise((resolve, reject) => {
 			const abort = () => {
 				void finish(null).catch(reject);
 			};
-			const finish = async (answer: QuestionAnswer | null) => {
+			const finish = async (answer: QuestionAnswer | null, decided?: { error: string }) => {
 				if (!questions.delete(question.id)) return;
 				signal.removeEventListener('abort', abort);
 				try {
-					await emit({ kind: 'question.resolved', id: question.id, answer });
+					await emit({
+						kind: 'question.resolved',
+						id: question.id,
+						answer,
+						...(decided ? { by: 'autonomy' as const } : {}),
+					});
 					if (answer) resolve(answer);
-					else reject(new Error('No answer was provided'));
+					else reject(new Error(decided?.error ?? 'No answer was provided'));
 					if (queue.held?.length) flushHeld(true);
 				} catch (e) {
 					reject(e);
 				}
 			};
 			questions.set(question.id, { question, finish });
-			void emit({ kind: 'question.requested', question }).then(() => {
-				signal.addEventListener('abort', abort, { once: true });
-				if (signal.aborted) abort();
-			}, reject);
+			void emit({ kind: 'question.requested', question })
+				.then(async () => {
+					// spec/autonomy#rows: a stop-list question reaches the person although the level gives questions to the agent.
+					if (answerer === 'agent' && question.stop)
+						await autonomy
+							.returned('questions', 'stop-list', { kind: 'question', id: question.id })
+							.catch(() => {});
+				})
+				.then(() => {
+					signal.addEventListener('abort', abort, { once: true });
+					if (signal.aborted) abort();
+				}, reject);
 		});
+	}
+	/** spec/autonomy#change: questions without `stop` that wait for the person go to the agent when the level gives them away. */
+	async function handOverQuestions() {
+		if (autonomy.answer('questions') !== 'agent') return;
+		for (const { question, finish } of [...questions.values()])
+			if (!question.stop) await decideQuestion(question, (error) => finish(null, { error }));
 	}
 	/** spec/tasks#agent-created-tasks: `create_task` — the card waits for the person; main creates the task and answers with `resolveTaskProposal`. */
 	async function proposeTask(value: unknown, signal: AbortSignal): Promise<unknown> {
@@ -3013,22 +3225,7 @@ export async function startHost(config: HostConfig) {
 				(c.optionId !== null && !pending.request.options.some((o) => o.id === c.optionId))
 			)
 				throw new Error('Permission answer is invalid or already resolved');
-			// spec/chat-turns-plans-and-questions#plan-approval: only an approved plan asks for its mode back, and only a mode of the agent's catalog other than the plan's.
-			const plan = sessionModes(records).at(-1),
-				allowed =
-					pending.request.options.find((o) => o.id === c.optionId)?.kind.startsWith('allow') ===
-					true;
-			const wanted =
-				c.returnMode !== undefined &&
-				isPlanApproval(pending.request) &&
-				allowed &&
-				plan !== undefined &&
-				plan !== c.returnMode &&
-				sessionModeName(records, c.returnMode) !== null
-					? c.returnMode
-					: undefined;
-			if (wanted && plan) modeReturn = { plan, target: wanted };
-			await pending.finish(c.optionId, wanted);
+			await answerPermission(pending, c.optionId, c.returnMode);
 			return;
 		}
 		if (c.kind === 'checkpoint') {
@@ -3269,7 +3466,9 @@ export async function startHost(config: HostConfig) {
 					!workspaceDue &&
 					!workspaceHeld &&
 					!workspaceGate &&
-					!(await budgetBlocks())
+					!(await budgetBlocks()) &&
+					// spec/autonomy#worktree: a move the level asks for goes first; the prompt waits in the queue.
+					!(await autonomyMoveDue().catch(() => false))
 				) {
 					if (resumes) await continuePart(true);
 					try {
@@ -4043,6 +4242,7 @@ export async function startHost(config: HostConfig) {
 			await emit({ kind: 'host.stopped', reason });
 		} finally {
 			modules.close();
+			points.close();
 			autonomy.close();
 			autonomyPr?.close();
 			for (const peer of peers) peer.close();
@@ -4506,6 +4706,8 @@ export async function startHost(config: HostConfig) {
 				waitingSplit = requested.event.plan;
 		}
 		await crewWorker?.start();
+		// spec/autonomy#change: what waits and the level gives away is handed over — also a change made while no host ran.
+		if (!config.consoleOnly) points.start();
 		ready = true;
 		if (!config.consoleOnly) await ensureAgent();
 		scheduleRateReset();
@@ -4547,9 +4749,12 @@ export async function startHost(config: HostConfig) {
 }
 import { relayContext } from './relay-context';
 import { WorkspaceMover } from './workspace-mover';
+import { AutonomyPoints } from './autonomy-points';
+import { budgetPullRequest } from './budget-pull-request';
 import { AgentWorktrees, type FoundWorktree } from './agent-worktrees';
 import {
 	moveRefusal,
+	moveRefusals,
 	worktreeCard,
 	worktreeCardTitle,
 	type WorktreeJoinedEvent,

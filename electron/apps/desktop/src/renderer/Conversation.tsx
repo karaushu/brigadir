@@ -34,6 +34,7 @@ import {
 import { markdown, MarkdownBlock } from './MarkdownBlock';
 import { QuestionText } from './QuestionText';
 import {
+	providerName,
 	memoryNotices,
 	agentSlashCommands,
 	withPlatformKeys,
@@ -137,6 +138,7 @@ import { HireCard, HireSummary } from './HireCard';
 import { ModelCard } from './ModelCard';
 import { QuickAskLogRow } from './QuickAsk';
 import { ContextCompactedRow } from './ContextCompactedRow';
+import { AutonomyRow, AutonomyStartRow, type AutonomyFact } from './AutonomyRow';
 import { MemoryNotice } from './MemoryNotice';
 import { useBrigadirMemory } from './brigadir-data';
 import { SimulatorDeviceRow } from './SimulatorDeviceRow';
@@ -466,13 +468,25 @@ export function Conversation({
 		}
 		return out;
 	}, [rows, memory, task.projectId, task.id]);
-	const logRows = useMemo(
-		(): DisplayRow[] =>
-			shownStatus
-				? [...withMemory, { id: 'turn-status', kind: 'turnStatus', status: shownStatus }]
-				: withMemory,
-		[withMemory, shownStatus]
-	);
+	// spec/autonomy#task-level: a task with its own level opens with `autonomy <level>`, unless a change row tells it.
+	const ownAutonomy =
+		task.transport !== 'terminal' &&
+		!task.readOnlyAgent &&
+		task.autonomy &&
+		!records.some((r) => r.event.kind === 'autonomy.level' && r.event.scope === 'task')
+			? task.autonomy
+			: null;
+	const logRows = useMemo((): DisplayRow[] => {
+		const start: DisplayRow[] =
+			ownAutonomy && withMemory.length
+				? [{ id: 'autonomy-start', kind: 'autonomyStart', level: ownAutonomy }]
+				: [];
+		return shownStatus
+			? [...start, ...withMemory, { id: 'turn-status', kind: 'turnStatus', status: shownStatus }]
+			: start.length
+				? [...start, ...withMemory]
+				: withMemory;
+	}, [withMemory, shownStatus, ownAutonomy]);
 	const session = records.findLast((r) => r.event.kind === 'session.started')?.event;
 	// spec/composer-steering-queue-and-ghost#steering: with steering the person's message goes into the running turn, not behind it.
 	// An adopted turn (a steer the agent ran as its own turn, never queued) takes no second steer: the host queues it.
@@ -1236,6 +1250,8 @@ export function Conversation({
 	};
 	const render = useCallback(
 		function render(row: DisplayRow): React.ReactNode {
+			if (row.kind === 'autonomyStart')
+				return <AutonomyStartRow level={row.level} locale={locale} />;
 			if (row.kind === 'memory')
 				return (
 					<MemoryNotice
@@ -1564,6 +1580,19 @@ export function Conversation({
 			if (e.kind === 'task.ready') return <ReadyRow task={task} event={e} locale={locale} />;
 			// spec/chat#context-compacted
 			if (e.kind === 'context.compacted') return <ContextCompactedRow event={e} locale={locale} />;
+			// spec/autonomy#rows: every autonomy fact, the kinds of later slices included, is one service row.
+			if (e.kind.startsWith('autonomy.')) {
+				const fold = disclosure(row.id, false);
+				return (
+					<AutonomyRow
+						event={e as unknown as AutonomyFact}
+						agent={providerName(task.provider ?? 'claude')}
+						locale={locale}
+						open={fold.open}
+						onToggle={fold.onToggle}
+					/>
+				);
+			}
 			// spec/browser-and-simulator#sim-chat-row
 			if (e.kind === 'simulator.device') return <SimulatorDeviceRow event={e} locale={locale} />;
 			// spec/chat-turns-plans-and-questions#budget-card: the question while it waits, then one folded line with the answer.
@@ -2473,6 +2502,7 @@ export function conversationSearchText(row: DisplayRow): string {
 			.join(' ');
 	if (row.kind === 'turnStatus') return '';
 	if (row.kind === 'memory') return row.entry.text;
+	if (row.kind === 'autonomyStart') return '';
 	return JSON.stringify(row.record.event);
 }
 /** spec/chat-turns-plans-and-questions#turn-status-row: state word · turn time · latest running tool +N. Only the icon moves; seconds stay out of the live region. */

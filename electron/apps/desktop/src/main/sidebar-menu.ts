@@ -22,6 +22,13 @@ import {
 	type MessageKey,
 	type Locale,
 	type MenuIcon,
+	type NativeMenuItem,
+	type AutonomyLevel,
+	type AutonomySettings,
+	autonomyLevelLabel,
+	autonomyPresets,
+	autonomyTable,
+	isMainTree,
 } from '@brigadir/core';
 import type { ClientUi } from './client-ui';
 import type { Client } from './clients';
@@ -39,6 +46,11 @@ export class SidebarMenus {
 	archives?: TaskArchives;
 	/** spec/notifications-slack-notes-and-schedules#schedules: whether the schedules module is on — the task menu then offers `Repeat…`. */
 	schedules: () => boolean = () => false;
+	/** spec/autonomy#task-level: the global level the task menu's `As in Settings` names, and the one command that changes a task's level. */
+	autonomy?: {
+		settings(): Pick<AutonomySettings, 'level' | 'custom'>;
+		set(key: TaskKey, level: AutonomyLevel | null): Promise<unknown>;
+	};
 	/** The applied keymap: an item shows the key the menu bar has for its command on this platform. */
 	keymap: () => KeymapSettings = () => defaultKeymap;
 	private removing = new Set<string>();
@@ -80,6 +92,8 @@ export class SidebarMenus {
 			sublabel?: MessageKey;
 			copy?: string;
 			reveal?: string;
+			/** Already in the interface language: a submenu's items name things, like `As in Settings · Medium`. */
+			submenu?: NativeMenuItem[];
 		} | null)[],
 		icons: Readonly<Record<string, MenuIcon>>
 	) {
@@ -97,6 +111,7 @@ export class SidebarMenus {
 							...(item.sublabel ? { sublabel: t(locale, item.sublabel) } : {}),
 							...(item.copy !== undefined ? { copy: item.copy } : {}),
 							...(item.reveal !== undefined ? { reveal: item.reveal } : {}),
+							...(item.submenu ? { submenu: item.submenu } : {}),
 						}
 					: null
 			)
@@ -152,6 +167,16 @@ export class SidebarMenus {
 				: null;
 		// spec/tasks#move-to-worktree: one rule with the host; a refusal stays visible as the item's second line.
 		const moveRefused = await personMoveRefusal(store, key, stored, this.launches.isQueued(key));
+		// spec/autonomy#task-level: a GUI task outside the main tree has a level of its own; a crew member runs at its crew's, and a
+		// read-only agent (a checker's role) at Off (spec/autonomy#levels).
+		const autonomy =
+			this.autonomy &&
+			task.transport !== 'terminal' &&
+			!isMainTree(key) &&
+			!stored.crewTaskId &&
+			!stored.readOnlyAgent
+				? this.autonomyMenu(stored)
+				: null;
 		const canContinue =
 			Boolean(task.provider) &&
 			!connected &&
@@ -201,6 +226,7 @@ export class SidebarMenus {
 								...(moveRefused ? { sublabel: moveRefused } : {}),
 							},
 						]),
+				...(autonomy ? [{ id: 'autonomy', label: 'Autonomy' as const, submenu: autonomy }] : []),
 				...(connected ||
 				['working', 'needs-you', 'preparing'].includes(task.status) ||
 				this.launches.isQueued(key)
@@ -237,6 +263,11 @@ export class SidebarMenus {
 		}
 		if (action === 'open') return 'open';
 		if (action === 'move-worktree') return 'move';
+		if (action?.startsWith('autonomy:') && this.autonomy) {
+			const level = action.slice(9);
+			await this.autonomy.set(key, level === 'settings' ? null : (level as AutonomyLevel));
+			return null;
+		}
 		if (action === 'dismiss' && autoCrew) {
 			await this.sessions.command(autoCrew, { kind: 'dismissWorker', taskId: key.id });
 			return null;
@@ -270,6 +301,43 @@ export class SidebarMenus {
 			if (removed) return 'deleted';
 		}
 		return null;
+	}
+	/**
+	 * spec/autonomy#task-level: `As in Settings · <level>`, then the levels (Custom once the table exists), the task's own checked.
+	 * spec/autonomy#worktree: without a git repository a level whose pull request is the agent's is disabled with the reason.
+	 */
+	private autonomyMenu(task: AgentTask): NativeMenuItem[] {
+		const locale = this.locale(),
+			global = this.autonomy!.settings(),
+			own = task.autonomy ?? null,
+			git = task.launch ? task.launch.scopes.some((scope) => scope.name === '.') : true,
+			levels: AutonomyLevel[] = global.custom
+				? [...autonomyPresets, 'custom']
+				: [...autonomyPresets];
+		return [
+			{
+				id: 'autonomy:settings',
+				label: t(locale, 'As in Settings · {level}').replace(
+					'{level}',
+					t(
+						locale,
+						autonomyLevelLabel[global.level === 'custom' && !global.custom ? 'off' : global.level]
+					)
+				),
+				icon: 'gauge',
+				checked: own === null,
+			},
+			null,
+			...levels.map((level) => {
+				const blocked = !git && autonomyTable(level, global.custom).pullRequest === 'agent';
+				return {
+					id: `autonomy:${level}`,
+					label: t(locale, autonomyLevelLabel[level]),
+					checked: own === level,
+					...(blocked ? { enabled: false, sublabel: t(locale, 'Needs a Git repository.') } : {}),
+				};
+			}),
+		];
 	}
 	/** spec/tasks#archive: the menu of an archive row: open, restore, the diff, the title, delete. */
 	private async archivedTask(

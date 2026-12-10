@@ -168,6 +168,8 @@ export type Appearance = {
 	syntaxStyles?: boolean;
 	/** spec/tasks#archive: the card clock and the Archive window footer; absent reads as 7 days. */
 	archiveAfterDays?: import('./archive').ArchiveAfterDays;
+	/** spec/autonomy#tile: the global level and the Custom table — the rail tile's needle and the lists of levels; absent reads as Off. */
+	autonomy?: Pick<import('./autonomy').AutonomySettings, 'level' | 'custom'>;
 };
 export type DesktopBridge = {
 	readLiveAgents(): Promise<LiveAgentsSnapshot>;

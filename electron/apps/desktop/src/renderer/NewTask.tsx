@@ -53,7 +53,14 @@ import { Button, Chip, IconButton, Popup, PopupMarks, Segments, Switch } from '.
 import { PopupClose } from './ui/PopupClose';
 import { SheetBranches, type SheetSwitches } from './SheetBranches';
 import { commitFirst } from './BranchPicker';
-import { Glyph } from './ui/Glyph';
+import { Glyph, GaugeGlyph } from './ui/Glyph';
+import { autonomyTable, type AutonomyLevel } from '@brigadir/core';
+import {
+	autonomyChoices,
+	autonomyFallback,
+	autonomyGaugeShare,
+	autonomyLevelName,
+} from './autonomy-ui';
 import { OptionIcon, optionChoices } from './ui/OptionIcon';
 import { Popover } from './ui/Popover';
 import { ScheduleEditor, type ScheduleTiming } from './ui/ScheduleEditor';
@@ -82,6 +89,8 @@ function initialTiming(when: When, now = Date.now()): ScheduleTiming {
 
 /** spec/tasks#sheet-rail: a git ref in a list is mono 11.5, as in the field. */
 const refStyle = { fontFamily: 'var(--mono-family)', fontSize: 'var(--text-11-5)' };
+/** spec/autonomy#task-level: the popup's value of `As in Settings` — the task follows the global level. */
+const autonomySettingsValue = 'settings';
 export function NewTask({
 	projectId,
 	projectName,
@@ -179,6 +188,11 @@ export function NewTask({
 		[settingsIsolation, setSettingsIsolation] = useState<TaskLaunch['isolation']>('in-place');
 	// spec/tasks#sheet-rail: a named crew (a library crew or a one-off) replaces the agent's own controls.
 	const brigadir = crewTemplateId !== autoCrewId;
+	// spec/autonomy#task-level: the task's own level; null — `As in Settings`. Not remembered per project; an edit or a duplicate opens with the task's.
+	const [autonomy, setAutonomyLevel] = useState<AutonomyLevel | null>(
+		editing?.autonomy ?? duplicateSource?.autonomy ?? null
+	);
+	const globalAutonomy = useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback;
 	// spec/tasks#sheet-role: the template a solo agent works as; an edited or duplicated task opens with its own.
 	const [roleId, setRoleId] = useState<string | null>(
 		editing?.agentRole?.templateId ?? duplicateSource?.agentRole?.templateId ?? null
@@ -375,6 +389,9 @@ export function NewTask({
 		checking =
 			canRole && (role ? soloRoleChecks(role) : !!goneRole && goneRole.readOnlyAgent === true),
 		sheetTransport = checking ? 'gui' : transport;
+	// spec/autonomy#task-level: a CLI task, a relay and a checker (spec/autonomy#levels: a read-only agent runs at Off) have no level; spec/autonomy#worktree: without a git repository no Medium or Full.
+	const autonomyShown = !relay && sheetTransport === 'gui' && !checking,
+		hasGit = !!launch?.scopes.some((scope) => scope.name === '.');
 	function pickRole(id: string | null) {
 		setRoleId(id);
 		const template = roles.find((item) => item.id === id);
@@ -521,6 +538,21 @@ export function NewTask({
 				isolation:
 					value === 'gui' ? guiIsolation(launch.scopes, settingsIsolation) : settingsIsolation,
 			});
+	};
+	// spec/autonomy#worktree: a level whose pull request is the agent's runs in a worktree; the sheet switches Isolation as it does for Auto.
+	const autonomyNeedsWorktree = (level: AutonomyLevel | null) =>
+		autonomyTable(level ?? globalAutonomy.level, globalAutonomy.custom).pullRequest === 'agent';
+	const chooseAutonomy = (value: string) => {
+		const level = value === autonomySettingsValue ? null : (value as AutonomyLevel);
+		setAutonomyLevel(level);
+		if (
+			autonomyNeedsWorktree(level) &&
+			hasGit &&
+			launch &&
+			launch.isolation !== 'worktree' &&
+			!editing
+		)
+			setLaunch({ ...launch, isolation: 'worktree' });
 	};
 	async function loadDefaults() {
 		const revision = ++loadRevision.current;
@@ -682,6 +714,7 @@ export function NewTask({
 								? { crew: { auto: true as const } }
 								: {}),
 						...(choices.length ? { options: choices } : {}),
+						...(autonomyShown && autonomy ? { autonomy } : {}),
 					},
 				});
 				scheduled?.(schedule);
@@ -730,6 +763,10 @@ export function NewTask({
 				...(!editing && ids.length ? { attachments: ids, draftId: draftId.current } : {}),
 				// spec/tasks#sheet-role: a new task names its role; the edit says what it is now, unless its template is gone.
 				...(canRole && (editing ? !goneRole : chosenRole) ? { role: chosenRole } : {}),
+				// spec/autonomy#task-level: a new task names its own level; an edit sends it only when it changed.
+				...(autonomyShown && (editing ? autonomy !== (editing.autonomy ?? null) : autonomy !== null)
+					? { autonomy }
+					: {}),
 			};
 			// spec/tasks#backlog-edit: the edit sends the whole sheet — an emptied name gives the title back to the text, the list is the task's.
 			if (!editing && ids.length) adopted.current = true;
@@ -1193,6 +1230,58 @@ export function NewTask({
 												))}
 											</>
 										)}
+									</div>
+								)}
+								{/* spec/autonomy#task-level: `Autonomy` under `Crew` — `As in Settings · <level>`, then the levels. */}
+								{autonomyShown && (
+									<div className={styles.group} data-autonomy-row>
+										<div className={styles.railLabelRow} data-size="s">
+											<span className={styles.railLabel}>{t(locale, 'Autonomy')}</span>
+										</div>
+										<PopupMarks.Provider value>
+											<Popup
+												filled
+												label={t(locale, 'Autonomy')}
+												align="end"
+												value={autonomy ?? autonomySettingsValue}
+												options={[
+													{
+														value: autonomySettingsValue,
+														label: t(locale, 'As in Settings · {level}').replace(
+															'{level}',
+															autonomyLevelName(locale, globalAutonomy.level)
+														),
+														icon: (
+															<GaugeGlyph
+																size={14}
+																share={autonomyGaugeShare(
+																	globalAutonomy.level,
+																	globalAutonomy.custom
+																)}
+															/>
+														),
+													},
+													...autonomyChoices(globalAutonomy.custom).map((level) => ({
+														value: level,
+														label: autonomyLevelName(locale, level),
+														icon: (
+															<GaugeGlyph
+																size={14}
+																share={autonomyGaugeShare(level, globalAutonomy.custom)}
+															/>
+														),
+														...(!hasGit && launch && autonomyNeedsWorktree(level)
+															? {
+																	disabled: true,
+																	description: t(locale, 'Needs a Git repository.'),
+																}
+															: {}),
+													})),
+												]}
+												onChange={chooseAutonomy}
+												disabled={!launch}
+											/>
+										</PopupMarks.Provider>
 									</div>
 								)}
 								{brigadir ? null : (

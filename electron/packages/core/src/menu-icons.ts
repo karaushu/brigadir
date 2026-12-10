@@ -6,6 +6,7 @@ import { isRecord } from './workspace';
  * must be a `ui/Glyph`; the renderer's type check keeps the two together.
  */
 export const menuIconNames = [
+	'gauge',
 	'archive-box',
 	'archive-restore',
 	'board',
@@ -216,6 +217,7 @@ export const taskMenuIcons = {
 	pin: 'pin',
 	copy: 'copy-text',
 	'move-worktree': 'sidebar-worktree',
+	autonomy: 'gauge',
 	stop: 'stop',
 	dismiss: 'check-pass',
 	archive: 'archive-box',

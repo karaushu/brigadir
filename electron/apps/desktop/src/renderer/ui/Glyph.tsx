@@ -14,6 +14,7 @@ export type GlyphName =
 	| 'speaker-muted'
 	| 'mic'
 	| 'mic-muted'
+	| 'gauge'
 	| 'check-queued'
 	| 'check-skipped'
 	| 'deploy'
@@ -338,8 +339,20 @@ function Lucide({ name, size, children }: { name: GlyphName; size: number; child
 		</svg>
 	);
 }
-export function Glyph({ name, size = 12 }: { name: GlyphName; size?: number }) {
+/** `share` — the `gauge` glyph's needle, 0…1 (spec/autonomy#tile); the other glyphs take none. */
+export function Glyph({
+	name,
+	size = 12,
+	share,
+}: {
+	name: GlyphName;
+	size?: number;
+	share?: number;
+}) {
 	switch (name) {
+		// spec/autonomy#tile: the autonomy dial — a new drawing; a menu that cannot say the share shows it at Medium's.
+		case 'gauge':
+			return <GaugeGlyph size={size} share={share ?? 0.6} />;
 		// spec/sidebar#section-rail: Settings at the foot of the sections rail — Lucide `settings` (lucide-static 1.60.0).
 		case 'settings':
 			return (
@@ -5053,6 +5066,52 @@ function HelmetChat({ size }: { size: number }) {
 	);
 }
 
+const gaugePoint = (angle: number, radius: number) => {
+	const turn = (angle * Math.PI) / 180;
+	return `${(9 + radius * Math.cos(turn)).toFixed(2)} ${(10.8 - radius * Math.sin(turn)).toFixed(2)}`;
+};
+/**
+ * spec/autonomy#tile: `gauge` — an arc of 250° (from 215° down to -35°, 18 grid) with a needle at `share` of it: the share of decision
+ * points the level gives away from the person. The track is the glyph's colour at a third; the filled arc is `--accent`, and the
+ * needle and its hub the glyph's colour. Off (0) has no filled arc and the needle at the left end.
+ */
+export function GaugeGlyph({ size, share }: { size: number; share: number }) {
+	const part = Math.min(1, Math.max(0, share)),
+		start = 215,
+		sweep = 250,
+		end = start - sweep * part;
+	return (
+		<svg
+			data-glyph="gauge"
+			data-share={Math.round(part * 100)}
+			aria-hidden="true"
+			width={size}
+			height={size}
+			viewBox="0 0 18 18"
+			fill="none"
+			strokeLinecap="round">
+			<path
+				d={`M${gaugePoint(start, 6.7)}A6.7 6.7 0 1 1 ${gaugePoint(start - sweep, 6.7)}`}
+				stroke="currentColor"
+				strokeOpacity=".32"
+				strokeWidth="1.5"
+			/>
+			{part > 0 && (
+				<path
+					d={`M${gaugePoint(start, 6.7)}A6.7 6.7 0 ${sweep * part > 180 ? 1 : 0} 1 ${gaugePoint(end, 6.7)}`}
+					stroke="var(--gauge-accent, var(--accent))"
+					strokeWidth="1.8"
+				/>
+			)}
+			<path
+				d={`M9 10.8L${gaugePoint(end, 4.6)}`}
+				stroke="var(--gauge-needle, currentColor)"
+				strokeWidth="1.6"
+			/>
+			<circle cx="9" cy="10.8" r="1.5" fill="var(--gauge-needle, currentColor)" />
+		</svg>
+	);
+}
 /** spec/voice#voice-start: `mic` and `mic-muted` (16 grid, 1.3 stroke, round caps); the slash cuts the body through a mask. */
 function MicGlyph({ size, muted }: { size: number; muted: boolean }) {
 	const id = `mic-mask-${useId().replace(/:/g, '')}`;

@@ -1,0 +1,239 @@
+import { useWorkspace } from './store';
+import { useEffect, useRef, useState } from 'react';
+import {
+	autonomyAnswererLabel,
+	autonomyLevelLine,
+	autonomyPointTable,
+	autonomyPoints,
+	autonomyTable,
+	defaultStopList,
+	stopListEntryKey,
+	stopListLimits,
+	t,
+	type AppSettings,
+	type AutonomyLevel,
+	type AutonomyPoint,
+	type AutonomySettings as Autonomy,
+	type Locale,
+} from '@brigadir/core';
+import { Button, IconButton, Popup, Segments } from './ui/Controls';
+import { Glyph } from './ui/Glyph';
+import { TextInput } from './ui/Input';
+import { SettingsRow, SettingsSection } from './SettingsForm';
+import { autonomyChoices, autonomyLevelName, autonomyPointLabel } from './autonomy-ui';
+import styles from './AutonomySettings.module.css';
+
+/**
+ * spec/autonomy#settings: Settings ▸ Autonomy — `Level` (the presets as segments, `Custom` once the table exists, the level's line under
+ * them), `Decision points` (who answers each point at the chosen level; a choice off the preset's column makes the level Custom and saves
+ * the table as it stands) and `Stop list` (edited in place). A preset picked again keeps the Custom table for later.
+ */
+export function AutonomySettings({
+	settings,
+	locale,
+	busy,
+	update,
+	setLevel,
+}: {
+	settings: AppSettings;
+	locale: Locale;
+	busy: boolean;
+	update(patch: Partial<AppSettings>): Promise<void>;
+	/** spec/autonomy#change: the global level goes through the one command that changes a level. */
+	setLevel(level: AutonomyLevel): Promise<void>;
+}) {
+	const autonomy = settings.autonomy,
+		level = autonomy.level === 'custom' && !autonomy.custom ? 'off' : autonomy.level,
+		shown = autonomyTable(level, autonomy.custom);
+	// The level may have changed since this window read its settings (the rail tile, another window): a save of the table or the stop
+	// list carries the live level, so it never brings an old one back.
+	const live = useWorkspace((state) => state.appearance.autonomy);
+	const save = (patch: Partial<Autonomy>) =>
+		update({
+			autonomy: {
+				...autonomy,
+				...(live ? { level: live.level, custom: live.custom } : {}),
+				...patch,
+			},
+		});
+	const answer = (point: AutonomyPoint, value: string) => {
+		if (value === shown[point]) return;
+		void save({ level: 'custom', custom: { ...shown, [point]: value } });
+	};
+	return (
+		<>
+			<SettingsSection title={t(locale, 'Level')} disabled={busy}>
+				<div className={styles.level} data-size="s" data-settings-row={t(locale, 'Level')}>
+					<Segments
+						stretch
+						label={t(locale, 'Autonomy')}
+						value={level}
+						options={autonomyChoices(autonomy.custom).map((value) => ({
+							value,
+							label: autonomyLevelName(locale, value),
+						}))}
+						optionAttribute="autonomy-level"
+						onChange={(value) => {
+							void setLevel(value as AutonomyLevel);
+						}}
+					/>
+					<small className={styles.line}>{t(locale, autonomyLevelLine[level])}</small>
+				</div>
+			</SettingsSection>
+			<SettingsSection title={t(locale, 'Decision points')} disabled={busy}>
+				{autonomyPoints.map((point) => (
+					<SettingsRow key={point} label={t(locale, autonomyPointLabel[point])}>
+						<span className={styles.answer} data-autonomy-point={point}>
+							<Popup
+								label={t(locale, autonomyPointLabel[point])}
+								value={shown[point]}
+								options={autonomyPointTable[point].choices.map((value) => ({
+									value,
+									label: t(locale, autonomyAnswererLabel[value]),
+								}))}
+								onChange={(value) => answer(point, value)}
+							/>
+						</span>
+					</SettingsRow>
+				))}
+			</SettingsSection>
+			<StopList
+				list={autonomy.stopList}
+				locale={locale}
+				busy={busy}
+				save={(stopList) => save({ stopList })}
+			/>
+		</>
+	);
+}
+
+/**
+ * spec/autonomy#settings, spec/autonomy#stop-list: one row per entry — its text, a click on it edits in place (Enter saves, Esc cancels);
+ * `Delete` on the row's hover; `Add entry` puts an empty field at the end; `Restore defaults` brings the eight back. A default entry shows
+ * in the interface language and stays English unless the person rewrites it.
+ */
+function StopList({
+	list,
+	locale,
+	busy,
+	save,
+}: {
+	list: readonly string[];
+	locale: Locale;
+	busy: boolean;
+	save(list: string[]): Promise<void>;
+}) {
+	/** The row being edited; `list.length` — the new entry at the end. */
+	const [editing, setEditing] = useState<number | null>(null),
+		[draft, setDraft] = useState(''),
+		field = useRef<HTMLInputElement>(null),
+		/** The row the field edits now: a blur after Esc or Enter finds it closed. */
+		open = useRef<number | null>(null);
+	const shown = (entry: string) => {
+		const key = stopListEntryKey(entry);
+		return key ? t(locale, key) : entry;
+	};
+	useEffect(() => {
+		if (editing === null) return;
+		field.current?.focus();
+		field.current?.select();
+	}, [editing]);
+	const edit = (index: number) => {
+		open.current = index;
+		setEditing(index);
+		setDraft(index < list.length ? shown(list[index]!) : '');
+	};
+	const finish = (keep: boolean) => {
+		const index = open.current;
+		open.current = null;
+		setEditing(null);
+		if (index === null || !keep) return;
+		const text = draft.replace(/\s+/g, ' ').trim().slice(0, stopListLimits.chars);
+		if (!text) return;
+		if (index >= list.length) {
+			void save([...list, text]);
+			return;
+		}
+		// An unchanged default entry keeps its English text: the agent reads it as typed.
+		if (text === shown(list[index]!)) return;
+		void save(list.map((entry, at) => (at === index ? text : entry)));
+	};
+	const restored =
+		list.length === defaultStopList.length &&
+		list.every((entry, index) => entry === defaultStopList[index]);
+	return (
+		<SettingsSection
+			title={t(locale, 'Stop list')}
+			disabled={busy}
+			footnote={
+				<div className={styles.actions} data-size="s">
+					<Button
+						appearance="primary"
+						variant="ghost"
+						disabled={busy || list.length >= stopListLimits.entries || editing === list.length}
+						onClick={() => edit(list.length)}>
+						{t(locale, 'Add entry')}
+					</Button>
+					<Button
+						appearance="primary"
+						variant="ghost"
+						disabled={busy || restored}
+						onClick={() => {
+							open.current = null;
+							setEditing(null);
+							void save([...defaultStopList]);
+						}}>
+						{t(locale, 'Restore defaults')}
+					</Button>
+				</div>
+			}>
+			{[...list, ...(editing === list.length ? [''] : [])].map((entry, index) =>
+				editing === index ? (
+					<div key={`edit-${index}`} className={styles.stop} data-editing data-size="s">
+						<TextInput
+							ref={field}
+							value={draft}
+							maxLength={stopListLimits.chars}
+							aria-label={t(locale, 'Stop list')}
+							placeholder={t(locale, 'A new action')}
+							className={styles.field}
+							onChange={(event) => setDraft(event.target.value)}
+							onBlur={() => finish(true)}
+							onKeyDown={(event) => {
+								if (event.key === 'Enter') {
+									event.preventDefault();
+									finish(true);
+								} else if (event.key === 'Escape') {
+									// Esc cancels the edit only; the Settings window stays.
+									event.preventDefault();
+									event.stopPropagation();
+									finish(false);
+								}
+							}}
+						/>
+					</div>
+				) : (
+					<div key={`${index}-${entry}`} className={styles.stop} data-size="s" data-stop-entry>
+						<button
+							type="button"
+							className={styles.text}
+							title={t(locale, 'Edit')}
+							onClick={() => edit(index)}>
+							{shown(entry)}
+						</button>
+						<IconButton
+							label={t(locale, 'Delete')}
+							className={styles.delete}
+							onClick={() => {
+								open.current = null;
+								setEditing(null);
+								void save(list.filter((_, at) => at !== index));
+							}}>
+							<Glyph name="trash" size={13} />
+						</IconButton>
+					</div>
+				)
+			)}
+		</SettingsSection>
+	);
+}

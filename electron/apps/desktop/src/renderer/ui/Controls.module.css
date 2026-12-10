@@ -849,6 +849,8 @@
 .menu > [role='listbox'] > div[data-active='true'] {
 	background: var(--accent-fill);
 	color: var(--selfg);
+	/* The gauge glyph's accent arc reads on the accent fill in the row's own colour (spec/autonomy#task-level). */
+	--gauge-accent: currentColor;
 }
 .menu {
 	opacity: 1;
@@ -1403,6 +1405,16 @@ label:hover > .choice:not(:checked):not(:disabled) {
 	color: var(--amber);
 	background: var(--amber-soft);
 	font-weight: 600;
+}
+.badge[data-danger] {
+	color: var(--red);
+	background: var(--red-soft);
+	/* A stop list entry runs to 200 characters: the pill grows down instead of clipping what the person is asked to allow. */
+	height: auto;
+	min-height: 20px;
+	min-width: 0;
+	white-space: normal;
+	overflow-wrap: anywhere;
 }
 /* A tag: 16 high, mono 9 on --tint. */
 .tag {

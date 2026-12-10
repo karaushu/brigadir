@@ -1,0 +1,98 @@
+/* spec/autonomy#settings (canvas A2): `Level` — the segments across the card, the level's line under them. */
+.level {
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 8px;
+	padding: 12px;
+}
+.line {
+	font-size: var(--text-11-5);
+	line-height: 15px;
+	color: var(--fg3);
+}
+/* `Decision points`: every popup takes at least the width of the longest answer, so the column reads as one. */
+.answer {
+	display: grid;
+	min-width: 104px;
+}
+/* `Stop list`: a row of 36 — the entry's text (a button over the whole row: a click edits it) and `Delete` at the end on the row's hover. */
+.stop {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 36px;
+	padding: 6px 8px 6px 12px;
+	font-size: var(--text-13);
+	line-height: 16px;
+	transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.stop:first-child {
+	border-top-left-radius: inherit;
+	border-top-right-radius: inherit;
+}
+.stop:last-child {
+	border-bottom-left-radius: inherit;
+	border-bottom-right-radius: inherit;
+}
+.stop:not([data-editing]):hover {
+	background: var(--hover);
+}
+.stop[data-editing] {
+	padding: 4px 6px;
+}
+.text {
+	flex: 1;
+	min-width: 0;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	text-align: left;
+	overflow-wrap: anywhere;
+	cursor: text;
+}
+/* Rule 15: the text's button covers the row; `Delete` stands above it with its own hover. */
+.text::after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: inherit;
+}
+/* The row draws the hover and the press (rule 15), not the text's own button layer. */
+.text:hover,
+.text:active {
+	background: transparent;
+}
+.stop:has(> .text:active) {
+	background: var(--tint2);
+}
+.text:focus-visible {
+	outline: none;
+}
+.stop:has(> .text:focus-visible) {
+	box-shadow: var(--ring-soft-in);
+}
+.delete {
+	position: relative;
+	z-index: 1;
+	opacity: 0;
+	transition: opacity var(--motion-fast) var(--motion-ease);
+}
+.stop:hover > .delete,
+.delete:focus-visible {
+	opacity: 1;
+}
+.field {
+	flex: 1;
+	min-width: 0;
+}
+/* `Add entry` at the start, `Restore defaults` at the end, under the card. */
+.actions {
+	display: flex;
+	justify-content: space-between;
+	align-items: center;
+	padding: 2px 4px 0;
+}

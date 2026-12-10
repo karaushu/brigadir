@@ -299,9 +299,10 @@ A provider that cannot read now is passed over as for reviewers. The arbiter is 
   `arbiter-…`, and checks nothing. Its first prompt only asks it to wait; the round's prompt follows once its tree holds
   the snapshot. `crew-arbiters.json` in the task's folder keeps each round (open ones, and the last 20 that ended), so a
   restart finds the round it sent. After a restart the host makes good what the stop cut: a prompt marked sent that the
-  arbiter's session never took is sent again, a turn that ended while no host listened is counted, a round the review
-  started but the crew host never opened starts again, a question escalated just before the stop goes to the arbiter,
-  and a ruling the review kept before its effects gets them (the fix batch that never reached the author is sent).
+  arbiter's session never took, or whose turn the stop cut, is sent again, a second prompt the stop kept from going goes, a turn that ended while no host listened is counted, a round the review
+  started but the crew host never opened starts again (one the crew host saw fail is the person's), a question escalated just before the stop goes to the arbiter,
+  and a ruling the review kept before its effects gets them — its journal lines if the stop cut them, and the fix batch
+  that never reached the author.
 - **The prompt** (English, rule 12): `Settle the open findings of the <point name> of task <id> (reviewId …, arbiterId
   …). For each finding decide: fix (the finding names a real defect the change must not ship with) or accept (the
   change may ship as it is). Judge only these findings; do not raise new ones.`, the task's prompt, what to read, the
@@ -379,7 +380,8 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
   [above](#questions), a waiting budget question at Full is answered `Finish turns, then stop`. Its card folds with
   `Handed over: autonomy <level>`; the arbiter's answer to what waited journals its decision with `handover`. Findings
   or a question the arbiter could not take (no arbiter, or it failed) go to it again only after a later change of the
-  level. A lower level takes nothing back: what the arbiter or the host has started ends as
+  level or of the Custom table; a worker whose question the arbiter takes stops showing `needs-you` unless another of
+  its questions still waits for the person. A lower level takes nothing back: what the arbiter or the host has started ends as
   it started, and the next point follows the new level.
   - A hire card handed over is decided by its gates and becomes the host's (`byHost: true`); a model card is answered
     only when the agent named its provider and model, else it keeps waiting for the person.

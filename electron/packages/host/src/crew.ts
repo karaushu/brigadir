@@ -2752,9 +2752,11 @@ export class CrewHost {
 				// The first valid answer wins: the foreman or the person may have answered while this call waited.
 				if (run.state !== 'open' || question.state === 'answered' || question.state === 'cancelled')
 					throw new Error('The question is already answered.');
+				// The answer is recorded first (a restart finds the run ended by it); another answerer may have won meanwhile.
+				await this.resolveQuestion(question.id, text, 'arbiter', 'answered');
+				if (question.answeredBy !== 'arbiter') throw new Error('The question is already answered.');
 				run.state = 'ruled';
 				await this.saveArbiters();
-				await this.resolveQuestion(question.id, text, 'arbiter', 'answered');
 				// spec/autonomy#decisions: the arbiter's answer is a decision of the task.
 				await this.deps.arbiter
 					?.emit({
@@ -2922,6 +2924,21 @@ export class CrewHost {
 					...(trees ? { scopeSnapshots: trees } : {}),
 					...(handover ? { handover } : {}),
 				});
+				// spec/autonomy#change: the question the person was asked is the arbiter's now; the worker stops asking for the person unless
+				// another of its questions still waits for them.
+				const key = this.workerKey(asker);
+				if (
+					handover &&
+					!this.questions.some(
+						(item) =>
+							item.id !== question.id &&
+							item.workerTaskId === question.workerTaskId &&
+							item.state === 'escalated' &&
+							!this.arbiters.some((run) => run.questionId === item.id && run.state === 'open')
+					) &&
+					(await this.deps.store.task(key).catch(() => null))?.status === 'needs-you'
+				)
+					await this.deps.store.setStatus(key, 'working').catch(() => {});
 			});
 			return true;
 		} catch (error) {
@@ -3409,13 +3426,16 @@ export class CrewHost {
 	 * spec/autonomy#change: the escalated questions that wait for the person go to the arbiter when the level now gives them to it — a question
 	 * that already went back to the person goes again only after a change of the level.
 	 */
-	arbiterHandOver() {
+	arbiterHandOver(changed = false) {
 		return this.serial(async () => {
 			const arbiter = this.deps.arbiter;
 			if (!arbiter || (await arbiter.answer('workerQuestions').catch(() => 'you')) !== 'arbiter')
 				return;
 			const records = this.deps.records(),
-				level = records.findLast((record) => record.event.kind === 'autonomy.level')?.seq ?? -1;
+				// `changed` — who answers changed just now (a Custom table journals no level).
+				level = changed
+					? Number.MAX_SAFE_INTEGER
+					: (records.findLast((record) => record.event.kind === 'autonomy.level')?.seq ?? -1);
 			for (const question of this.questions.filter((item) => item.state === 'escalated')) {
 				if (this.questionTaken(question, level)) continue;
 				const escalated =
@@ -3425,6 +3445,13 @@ export class CrewHost {
 				void this.questionToArbiter(question, level > escalated).catch(() => {});
 			}
 		});
+	}
+	/** spec/autonomy#disputes: the newest round of the review's arbiter in this host failed (its review may not have heard it before a stop). */
+	arbiterFailedRound(reviewId: string) {
+		return (
+			this.arbiters.findLast((run) => run.kind === 'dispute' && run.reviewId === reviewId)
+				?.state === 'failed'
+		);
 	}
 	/** spec/autonomy#disputes: a round of the review's arbiter runs in this host. */
 	arbiterOpen(reviewId: string) {
@@ -3440,39 +3467,70 @@ export class CrewHost {
 		for (const run of this.arbiters.filter((item) => item.state === 'open' && item.dispatched)) {
 			const worker = this.workers.find((item) => item.taskId === run.taskId);
 			if (!worker) continue;
+			// A question answered (by the arbiter, or by someone first) before the stop: its round ended.
+			if (run.kind === 'question') {
+				const question = this.questions.find((item) => item.id === run.questionId);
+				if (!question || question.state === 'answered' || question.state === 'cancelled') {
+					run.state = question?.answeredBy === 'arbiter' ? 'ruled' : 'cancelled';
+					await this.saveArbiters();
+					void this.dropArbiter(worker);
+					continue;
+				}
+			}
 			const key = this.workerKey(worker),
 				records = (await this.journal(key).catch(() => null))?.records ?? [],
-				mark = `arbiterId ${run.id}`;
-			const started = records.findLast(
+				mark = `arbiterId ${run.id}`,
+				removed = new Set(
+					records.flatMap(({ event }) => (event.kind === 'prompt.removed' ? [event.id] : []))
+				),
+				started = records.findLast(
 					({ event }) => event.kind === 'turn.started' && event.text.includes(mark)
 				),
-				queued = records.some(
-					({ event }) =>
+				alive = async () => Boolean(await this.link(key).catch(() => null));
+			// Its prompt still waits in the arbiter's queue: a host that is gone is started again to run it.
+			if (
+				records.some(
+					({ seq, event }) =>
+						seq > (started?.seq ?? 0) &&
 						event.kind === 'prompt.queued' &&
 						event.prompt.command.kind === 'prompt' &&
-						event.prompt.command.text.includes(mark)
+						event.prompt.command.text.includes(mark) &&
+						!removed.has(event.prompt.id)
+				)
+			) {
+				if (!(await alive())) await this.spawn(key).catch(() => null);
+				continue;
+			}
+			const end =
+				started &&
+				records.find(
+					({ seq, event }) =>
+						seq > started.seq &&
+						['turn.completed', 'session.failed', 'host.stopped'].includes(event.kind)
 				);
-			if (!started && !queued) {
+			// Never taken (removed unread, or marked sent by a host that stopped before sending), or its turn cut by a stop: sent again.
+			if (!started || end?.event.kind === 'host.stopped' || (!end && !(await alive()))) {
 				run.dispatched = false;
 				await this.saveArbiters();
 				continue;
 			}
-			const last = records.findLast(
-				({ event }) =>
-					event.kind === 'turn.started' ||
-					event.kind === 'turn.completed' ||
-					event.kind === 'session.failed'
-			);
-			if (started && last && last.seq > started.seq && last.event.kind !== 'turn.started')
-				await this.arbiterTurnEnded(key, last);
+			if (!end) continue;
+			// A turn that ended while no host listened is counted now.
+			if (started.seq > (run.counted ?? 0)) {
+				await this.arbiterTurnEnded(key, end);
+				continue;
+			}
+			// Counted before the stop, its second prompt never went.
+			if (end.event.kind === 'turn.completed' && run.turns === 1) {
+				const link = await this.spawn(key).catch(() => null);
+				if (!link) await this.arbiterFailed(run, 'Its session stopped.');
+				else
+					await link.peer
+						.request('command', { kind: 'prompt', text: arbiterAgainPrompt(run, '') })
+						.catch(() => this.arbiterFailed(run, 'Its session stopped.'));
+			}
 		}
 		await this.dispatchArbiters();
-		for (const question of this.questions.filter((item) => item.state === 'escalated'))
-			if (!this.questionTaken(question, -1)) {
-				const arbiter = this.deps.arbiter;
-				if (arbiter && (await arbiter.answer('workerQuestions').catch(() => 'you')) === 'arbiter')
-					void this.questionToArbiter(question).catch(() => {});
-			}
 	}
 	private scheduleEscalation(question: CrewQuestion) {
 		const wait = Math.max(0, Date.parse(question.escalateAt) - Date.now());
@@ -3535,15 +3593,16 @@ export class CrewHost {
 	) {
 		const question = this.questions.find((item) => item.id === id);
 		if (!question || question.state === 'answered' || question.state === 'cancelled') return;
-		// spec/autonomy#worker-questions: the first valid answer wins — the foreman's or the person's ends the arbiter's round unread.
+		// The first valid answer wins: it is taken before any wait, so a second answerer finds the question answered.
+		question.state = state;
+		if (answer !== null) question.answer = answer;
+		if (by) question.answeredBy = by;
+		// spec/autonomy#worker-questions: the foreman's or the person's answer ends the arbiter's round unread.
 		if (by !== 'arbiter')
 			for (const run of this.arbiters.filter(
 				(item) => item.state === 'open' && item.kind === 'question' && item.questionId === id
 			))
 				await this.cancelArbiterRun(run);
-		question.state = state;
-		if (answer !== null) question.answer = answer;
-		if (by) question.answeredBy = by;
 		await this.saveQuestions();
 		const timer = this.escalations.get(id);
 		if (timer) clearTimeout(timer);

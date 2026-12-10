@@ -39,6 +39,7 @@ import {
 } from '@brigadir/core';
 import {
 	arbiterReading,
+	type TaskReviewArbiter,
 	noArbiterPrefix,
 	parseRulings,
 	rulingSummary,
@@ -107,7 +108,7 @@ export function ownReviewCrew(
 export const closureWaitsForCrew = (role: string | null) => role === 'foreman';
 /** What the crew host offers the task's review: its rounds on the task itself (`checkSelf`), the agent's replies and the stop. */
 export type SelfReviewHost = Pick<CrewHost, 'checkSelf' | 'replySelf' | 'stopSelf' | 'selfTrees'> &
-	Partial<Pick<CrewHost, 'dropReviewers' | 'cancelArbiter' | 'arbiterOpen'>>;
+	Partial<Pick<CrewHost, 'dropReviewers' | 'cancelArbiter' | 'arbiterOpen' | 'arbiterFailedRound'>>;
 /** spec/autonomy#disputes: what the task's review needs to hand open findings to the arbiter. */
 export type ReviewArbiterDeps = {
 	/** Who answers the point at the task's level (spec/autonomy#points). */
@@ -116,9 +117,11 @@ export type ReviewArbiterDeps = {
 	/** spec/autonomy#arbiter-who: the app resolves the arbiter of the review's dispute (the author's and the reviewers' providers are the sides). */
 	resolve(review: TaskReview): Promise<ArbiterResolution>;
 	/** The arbiter's node joins the task's crew (under a name the crew does not have yet); the crew host that runs its session. */
-	host(
-		agent: CrewSpecAgent
-	): Promise<{ host: Pick<CrewHost, 'openArbiter' | 'cancelArbiter'>; agent: CrewSpecAgent }>;
+	host(agent: CrewSpecAgent): Promise<{
+		host: Pick<CrewHost, 'openArbiter' | 'cancelArbiter' | 'arbiterOpen'> &
+			Partial<Pick<CrewHost, 'arbiterFailedRound'>>;
+		agent: CrewSpecAgent;
+	}>;
 };
 export type TaskReviewDeps = {
 	store: SessionStore;
@@ -916,7 +919,11 @@ export class TaskReviewLife {
 			},
 		};
 	}
-	private async deliverPlan(person: boolean, arbiter?: ReadonlyMap<string, string>) {
+	private async deliverPlan(
+		person: boolean,
+		arbiter?: ReadonlyMap<string, string>,
+		state?: TaskReview['state']
+	) {
 		const review = this.doc.review;
 		if (!review?.plan) return;
 		const pass = review.passes + 1;
@@ -926,6 +933,7 @@ export class TaskReviewLife {
 			await this.deps.gapsToAuthor?.({ id: review.id, gaps }).catch(() => false);
 		const { text, batch } = this.planBatch(review, pass, person, arbiter);
 		await this.update({
+			...(state ? { state } : {}),
 			passes: pass,
 			batch: batch.id,
 			plan: { ...review.plan, sentAt: this.deps.records().at(-1)?.seq ?? 0 },
@@ -1257,7 +1265,7 @@ export class TaskReviewLife {
 	}
 	/** The host that runs the arbiter's session (its node joined the task's crew). */
 	private arbiterHost: Partial<
-		Pick<CrewHost, 'openArbiter' | 'cancelArbiter' | 'arbiterOpen'>
+		Pick<CrewHost, 'openArbiter' | 'cancelArbiter' | 'arbiterOpen' | 'arbiterFailedRound'>
 	> | null = null;
 	/** The open findings of the review in dispute. */
 	private async disputed(review: TaskReview) {
@@ -1382,28 +1390,37 @@ export class TaskReviewLife {
 			await this.update({
 				arbiter: { ...arbiter, state: 'ruled', rulings, at: new Date().toISOString() },
 			});
-			await this.deps.emit({
-				kind: 'task-review.arbiter',
-				id: review.id,
-				point: review.point,
-				state: 'ruled',
-				arbiter: name,
-				provider,
-				rulings,
-			});
-			// spec/autonomy#decisions: every ruling is a decision of the task; one on findings that waited for the person is a hand-over.
-			await this.deps.emit({
-				kind: 'autonomy.decided',
-				point: this.disputePoint(review),
-				by: 'arbiter',
-				level: deps.level(),
-				summary: rulingSummary(`arbiter · ${provider}`, rulings).slice(0, 500),
-				ref: { kind: 'review', id: review.id, findings: rulings.map((item) => item.findingId) },
-				...(arbiter.handover ? { handover: true as const } : {}),
-			});
+			await this.journalRuling(review, arbiter, rulings, deps.level());
 			await this.applyRuling(rulings, code);
 			const fix = rulings.filter((item) => item.ruling === 'fix').length;
 			return { ruled: rulings.length, fix, accept: rulings.length - fix };
+		});
+	}
+	/** spec/autonomy#decisions: the ruling's journal lines; every ruling is a decision of the task, one on findings that waited for the person a hand-over. */
+	private async journalRuling(
+		review: TaskReview,
+		arbiter: TaskReviewArbiter,
+		rulings: ArbiterRuling[],
+		level: AutonomyLevel
+	) {
+		const provider = arbiter.provider ?? 'claude';
+		await this.deps.emit({
+			kind: 'task-review.arbiter',
+			id: review.id,
+			point: review.point,
+			state: 'ruled',
+			arbiter: arbiter.name ?? '',
+			provider,
+			rulings,
+		});
+		await this.deps.emit({
+			kind: 'autonomy.decided',
+			point: this.disputePoint(review),
+			by: 'arbiter',
+			level,
+			summary: rulingSummary(`arbiter · ${provider}`, rulings).slice(0, 500),
+			ref: { kind: 'review', id: review.id, findings: rulings.map((item) => item.findingId) },
+			...(arbiter.handover ? { handover: true as const } : {}),
 		});
 	}
 	/**
@@ -1443,12 +1460,14 @@ export class TaskReviewLife {
 					.catch(() => {});
 			return;
 		}
-		await this.step({ kind: 'decided', decision: 'fix' });
-		if (review.point === 'plan') return this.deliverPlan(true, reasons);
+		// The review turns `fixing` with the batch it sends, in one write: a restart finds the batch that never reached the author.
+		const fixing = reviewLoop(review.state, { kind: 'decided', decision: 'fix' })?.state;
+		if (!fixing) return;
+		if (review.point === 'plan') return this.deliverPlan(true, reasons, fixing);
 		const items = code.filter((item) => fix.includes(item.id)),
 			pass = review.passes + 1,
 			batch = findingBatch(`${review.id}/${pass}`, items);
-		await this.update({ passes: pass, batch: batch.id });
+		await this.update({ state: fixing, passes: pass, batch: batch.id });
 		await this.deliver(this.rulingText(review, items, reasons), batch, Math.max(1, review.round));
 	}
 	/** spec/autonomy#disputes: the batch the arbiter's `fix` sends (English, rule 12); objecting again is not offered. */
@@ -1467,7 +1486,7 @@ export class TaskReviewLife {
 	 * again only after a change of the level); a round a restart cut before its session got the dispute starts again; a ruling kept before
 	 * its effects gets them.
 	 */
-	handOver() {
+	handOver(changed = false) {
 		return this.serial(async () => {
 			const review = this.doc.review,
 				deps = this.deps.arbiter;
@@ -1476,6 +1495,24 @@ export class TaskReviewLife {
 				records = this.deps.records();
 			if (round?.state === 'ruled' && round.rulings) {
 				if (review.state === 'yours') {
+					// The journal lines the stop cut come first, then the effects.
+					const started =
+						records.findLast(
+							({ event }) =>
+								event.kind === 'task-review.arbiter' &&
+								event.id === review.id &&
+								event.state === 'started'
+						)?.seq ?? -1;
+					if (
+						!records.some(
+							({ seq, event }) =>
+								seq > started &&
+								event.kind === 'autonomy.decided' &&
+								event.ref?.kind === 'review' &&
+								event.ref.id === review.id
+						)
+					)
+						await this.journalRuling(review, round, round.rulings, deps.level());
 					const { code } = await this.disputed(review);
 					return this.applyRuling(round.rulings, code);
 				}
@@ -1511,6 +1548,12 @@ export class TaskReviewLife {
 			if (round?.state === 'reading') {
 				const host = this.arbiterHost ?? this.host ?? this.deps.existing();
 				if (host?.arbiterOpen?.(review.id)) return;
+				// The crew's round failed and the stop cut the word of it.
+				if (host?.arbiterFailedRound?.(review.id))
+					return this.failArbiter(review, 'Its session stopped.', 'arbiter-failed', {
+						name: round.name ?? '',
+						provider: round.provider ?? 'claude',
+					});
 				return this.dispute(review.id, {
 					again: true,
 					...(round.handover ? { handover: true } : {}),
@@ -1522,7 +1565,9 @@ export class TaskReviewLife {
 					records.findLast(
 						({ event }) => event.kind === 'task-review.verified' && event.id === review.id
 					)?.seq ?? -1,
+				// `changed` — who answers changed just now (a Custom table journals no level).
 				levelSince = (seq: number) =>
+					changed ||
 					records.some(({ seq: at, event }) => at > seq && event.kind === 'autonomy.level'),
 				handover = levelSince(verified);
 			if (!round) return this.dispute(review.id, handover ? { handover } : {});

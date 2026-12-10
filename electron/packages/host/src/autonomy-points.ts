@@ -36,7 +36,7 @@ export type AutonomyPointsDeps = {
 	handOverCrew(): Promise<void>;
 	/** spec/autonomy#disputes, spec/autonomy#worker-questions: open findings and escalated workers' questions to the arbiter; also a round a
 	 *  restart cut half-way. */
-	handOverArbiter?(): Promise<void>;
+	handOverArbiter?(changed: boolean): Promise<void>;
 	/** spec/autonomy#budget */
 	budget: TaskBudget | null;
 	decideBudget(id: string): Promise<void>;
@@ -70,7 +70,7 @@ export class AutonomyPoints {
 		return result;
 	}
 	start() {
-		this.unsubscribe = this.deps.life.onChange(() => void this.handOver().catch(() => {}));
+		this.unsubscribe = this.deps.life.onChange(() => void this.handOver(true).catch(() => {}));
 		// A level changed while no host ran (main wrote `task.json`), or the host stopped between a decision and its effect.
 		void this.handOver().catch(() => {});
 	}
@@ -81,11 +81,12 @@ export class AutonomyPoints {
 		this.timer = null;
 	}
 	/** spec/autonomy#change: what waits for the person and the new level gives away is handed over at once. */
-	async handOver() {
+	/** `changed` — who answers some point changed just now (false at the host's start). */
+	async handOver(changed = false) {
 		await this.plan(true);
 		await this.deps.handOverQuestions().catch(() => {});
 		await this.deps.handOverCrew().catch(() => {});
-		await this.deps.handOverArbiter?.().catch(() => {});
+		await this.deps.handOverArbiter?.(changed).catch(() => {});
 		const pending = this.deps.budget?.pending();
 		if (pending) await this.budgetReached(pending.id, true);
 		await this.budgetStop();

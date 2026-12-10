@@ -29,6 +29,7 @@ import {
 	type AutonomyLevelScope,
 	type AutonomyPoint,
 	type AutonomyRef,
+	type AutonomyReturnReason,
 } from './autonomy';
 import type { ReadyWhere, SmokeDropReason, SmokeStep, SmokeStopCause } from './smoke';
 import {
@@ -344,6 +345,15 @@ export type SessionEvent =
 			level: AutonomyLevel;
 			summary: string;
 			ref: AutonomyRef;
+	  }
+	/** spec/autonomy#rows: a point the level gives away went to the person after all (`<point> goes to you · <reason>`); `level` — the
+	 *  task's level then; `ref` — what waits for them (a CI run). The task is `needs-you` while its agent is idle. */
+	| {
+			kind: 'autonomy.returned';
+			point: AutonomyPoint;
+			level: AutonomyLevel;
+			reason: AutonomyReturnReason;
+			ref?: AutonomyRef;
 	  }
 	/** spec/tasks#agent-created-tasks: `create_task` waits on a card; `task` is the created task, `null` — the person declined or the turn stopped. */
 	| { kind: 'task.proposal.requested'; proposal: TaskProposal }

@@ -737,7 +737,9 @@ export function CrewEventRow({
 			// spec/reviews#plan-mode: nor is its ask for the plan a class owes; the `plan.mode` row says it.
 			marker.kind === 'plan-ask' ||
 			marker.kind === 'hire-decision' ||
-			marker.kind === 'zone-touched'
+			marker.kind === 'zone-touched' ||
+			// spec/autonomy#rows: the host's CI prompt shows as its `CI fix <n> of 2` row (autonomy.decided).
+			marker.kind === 'ci-fix'
 		)
 			return null;
 		return (

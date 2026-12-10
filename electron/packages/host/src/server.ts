@@ -10,6 +10,8 @@ import {
 	isTaskProposal,
 	isTaskAgentRequest,
 	samePullRequest,
+	autonomyLevelName,
+	type PRRef,
 	waitsForPerson,
 	statusAfterStop,
 	workspaceStoppedLimit,
@@ -183,6 +185,9 @@ import { hiddenToolMessages, serveMcp, type HiddenToolSource } from './mcp';
 import { AutoCrewHost } from './auto-crew';
 import { ModuleSettings } from './modules';
 import { AutonomyLife } from './autonomy';
+import { AutonomyPullRequests } from './autonomy-pr';
+import { reviewFindings } from './review-findings';
+import { Forge } from '@brigadir/forge';
 import { claudeSubagentModel, compactionWindow } from './agent-settings';
 import { TaskBudget } from './task-budget';
 import { terminalColors } from './terminal-colors';
@@ -293,6 +298,8 @@ export async function startHost(config: HostConfig) {
 			text,
 		};
 	};
+	/** spec/autonomy#pull-request, spec/autonomy#ci: set once the task's level is known (below); events before it need nothing of it. */
+	let autonomyPr: AutonomyPullRequests | null = null;
 	const taskReview: TaskReviewLife = new TaskReviewLife({
 		store,
 		key: config.key,
@@ -649,6 +656,11 @@ export async function startHost(config: HostConfig) {
 	await modules.load();
 	modules.start();
 	// spec/autonomy#change: the person's agent of a GUI task outside the main tree has a level; the brief states the one it starts with.
+	const autonomyEligible =
+		humanToolsAllowed(crew?.role ?? null) &&
+		task.transport !== 'terminal' &&
+		task.readOnlyAgent !== true &&
+		!isMainTree(config.key);
 	const autonomy = new AutonomyLife({
 		store,
 		key: config.key,
@@ -658,15 +670,40 @@ export async function startHost(config: HostConfig) {
 			task = next;
 		},
 		// A read-only agent (a checker, a PR review) opens no pull request and has no level.
-		eligible:
-			humanToolsAllowed(crew?.role ?? null) &&
-			task.transport !== 'terminal' &&
-			task.readOnlyAgent !== true &&
-			!isMainTree(config.key),
+		eligible: autonomyEligible,
 		emit: (event) => emit(event),
 		stopping: () => stopping,
 	});
 	await autonomy.start();
+	// spec/autonomy#pull-request, spec/autonomy#ci: the pull request the agent opens, its description's sections and its CI.
+	if (autonomyEligible)
+		autonomyPr = new AutonomyPullRequests({
+			forge: new Forge(),
+			records: () => records,
+			emit: (event) => emit(event),
+			pullRequests: () => {
+				const known: Record<string, PRRef> = {};
+				for (const { event } of records)
+					if (event.kind === 'pull-request.changed') known[event.scopeId] = event.pr;
+				return known;
+			},
+			scopes: () => snapshots?.current.scopes ?? [],
+			answer: (point) => autonomy.answer(point),
+			level: () => autonomy.level(),
+			agentName: () => (task.provider ? providerName(task.provider) : 'the agent'),
+			busy: () => busy,
+			stopping: () => stopping,
+			review: () => {
+				const doc = taskReview.document();
+				return doc.review?.point === 'pre-pr'
+					? doc.review
+					: (doc.past.findLast((review) => review.point === 'pre-pr') ?? null);
+			},
+			findings: (reviewId) => reviewFindings(store, config.key, reviewId),
+			record: (scopeId, pr) => command({ kind: 'recordPullRequest', scopeId, pr }),
+			prompt: (text, attempt) =>
+				command({ kind: 'prompt', text, crew: { kind: 'ci-fix', attempt } }),
+		});
 	const brief = sessionBrief(crew, task.provider, {
 		autonomy: autonomy.brief(),
 		...(task.agentRole ? { role: task.agentRole.instructions } : {}),
@@ -1832,6 +1869,7 @@ export async function startHost(config: HostConfig) {
 				quotaEvent = event.kind === 'rate-limit.changed' || event.kind === 'rate-limit.expired';
 			const record = await writer.append(event);
 			watchWorktreeTool(event);
+			autonomyPr?.observe(event);
 			if (event.kind === 'turn.started' && task.transport === 'terminal')
 				await terminals.markTurn(record.seq);
 			let status: typeof task.status | null = null;
@@ -1892,6 +1930,8 @@ export async function startHost(config: HostConfig) {
 					taskReview.document().review?.state === 'yours'
 				);
 			if (event.kind === 'crew.accepted' && event.conflicts.length) status = 'needs-you';
+			// spec/autonomy#decisions: a point the level gave away went to the person after all.
+			if (event.kind === 'autonomy.returned' && !busy) status = 'needs-you';
 			// spec/reviews#loop: the reviewers and the agent did not agree in two rounds; the person decides.
 			if (event.kind === 'review.finished' && event.state === 'disputed' && !busy)
 				status = 'needs-you';
@@ -2720,6 +2760,8 @@ export async function startHost(config: HostConfig) {
 			await emit({ kind: 'pull-request.changed', scopeId: c.scopeId, pr: c.pr });
 			if (!c.fromApp && c.pr.state === 'OPEN' && known?.number !== c.pr.number)
 				void reviewAgentPullRequest(c.scopeId, c.pr.number);
+			// spec/autonomy#pull-request, spec/autonomy#ci: a PR the app did not open is the agent's at a level that gives it the PR; either is watched.
+			void autonomyPr?.recorded(c.scopeId, c.pr, known, c.fromApp === true).catch(() => {});
 			return;
 		}
 		// spec/tasks#agent-worktrees: the host's own scope change (a worktree joins or leaves) is short; a command waits for it.
@@ -3577,6 +3619,12 @@ export async function startHost(config: HostConfig) {
 		// spec/reviews#start: the proposal card; the call does not wait for the person.
 		if (method === 'propose_review') {
 			if (task.readOnlyAgent === true) throw new Error('This task changes no code to review.');
+			// spec/autonomy#pull-request: at a level where the agent opens the pull request, nobody is offered the review.
+			if (autonomyEligible && (await autonomy.answer('pullRequest')) === 'agent')
+				return {
+					proposed: false,
+					reason: `This task runs at ${autonomyLevelName(autonomy.level())} autonomy: you open the pull request yourself. Call review_before_pr instead, end your turn, and open the pull request when the review passes.`,
+				};
 			return taskReview.propose(
 				isRecord(params) && typeof params.summary === 'string' ? params.summary : ''
 			);
@@ -3876,6 +3924,7 @@ export async function startHost(config: HostConfig) {
 		} finally {
 			modules.close();
 			autonomy.close();
+			autonomyPr?.close();
 			for (const peer of peers) peer.close();
 			await new Promise<void>((resolve) => server.close(() => resolve()));
 			// spec/architecture-and-platform#host-lifecycle: the task dir may already be gone; the locks go best effort and the host always closes.
@@ -4312,6 +4361,8 @@ export async function startHost(config: HostConfig) {
 		// spec/tasks#move-to-worktree: the person's move goes on here (an Auto host resumed a hire's already).
 		if (!config.consoleOnly) await mover.resume();
 		await taskReview.load();
+		// spec/autonomy#ci: an open pull request keeps its CI watch across a restart.
+		autonomyPr?.start();
 		// spec/reviews#loop: no turn runs after a restart; a review that waited for the old host's turn reads now.
 		void taskReview.turnStopped().catch(() => {});
 		// spec/reviews#classes: the class checks start once the review's record is loaded.

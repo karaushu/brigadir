@@ -238,6 +238,30 @@ export type CIRunDetail = {
 	deploy: CIDeploy | null;
 	annotation: CIAnnotation | null;
 };
+/**
+ * spec/pull-requests-and-ci#ci-failed-step: «Agent fixes it» — the run, job and step names and the annotation, in English (rule 12); the
+ * agent reads the log itself. `push: 'person'` — the person confirms the push; `'agent'` — an autonomy level gives `ci` to the agent, which
+ * pushes the fix to the pull request's branch itself (spec/autonomy#ci). `where` and `body` are the context block the person's hand-off adds.
+ */
+export function ciFixPrompt(
+	detail: CIRunDetail,
+	job: CIJob,
+	step: CIStep | null,
+	push: 'person' | 'agent' = 'person'
+): { text: string; where: string; body: string } {
+	const run = detail.run,
+		where = `${run.workflow} #${run.number} · ${job.name}`,
+		note = detail.annotation?.jobId === job.id ? detail.annotation.message : '';
+	const read = `The GitHub Actions run "${run.workflow}" #${run.number} on ${run.branch || 'its branch'} (commit ${run.sha.slice(0, 7)}) failed in job "${job.name}"${step ? ` at step ${step.number} "${step.name}"` : ''}. Read the failed log with \`gh run view ${run.id} --log-failed\`, find the cause and fix it.`;
+	return {
+		text:
+			push === 'person'
+				? `${read} Do not push: the person confirms the push.`
+				: `${read}${note ? ` GitHub's annotation: ${note}` : ''} Fix it, then commit and push to the pull request's branch.`,
+		where,
+		body: `${where}${step ? ` · ${step.name}` : ''}\n${run.link}${note ? `\nAnnotation: ${note}` : ''}`,
+	};
+}
 export type CIRunsQuery = { sha?: string; branch?: string; workflow?: string };
 /** spec/pull-requests-and-ci#ci-bell: a run someone asked to be told about; `label` names it in the notification (`#421`, the run title). */
 export type CIWatch = {

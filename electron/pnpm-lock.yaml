@@ -161,6 +161,9 @@ importers:
       '@brigadir/diff':
         specifier: workspace:*
         version: link:../diff
+      '@brigadir/forge':
+        specifier: workspace:*
+        version: link:../forge
       '@brigadir/git':
         specifier: workspace:*
         version: link:../git

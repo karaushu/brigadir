@@ -124,6 +124,25 @@ function pr(value: unknown): PRRef {
 	if (!isPRRef(ref)) throw new ForgeError('Invalid pull request');
 	return ref;
 }
+/** GitHub's limit of a pull request's description. */
+export const pullRequestBodyLimit = 65_536;
+/** The repository of a pull request's GitHub link (`https://github.com/<owner>/<name>/pull/<n>`); null for another link. */
+export function pullRequestRepository(url: string): ForgeRepository | null {
+	const match = /^(https:\/\/[^/\s]+)\/([\w.-]+)\/([\w.-]+)\/pull\/\d+\/?$/.exec(url);
+	return match
+		? {
+				name: `${match[2]}/${match[3]}`,
+				url: `${match[1]}/${match[2]}/${match[3]}`,
+				defaultBranch: '',
+			}
+		: null;
+}
+/** The GitHub Actions run of a check's link (`…/actions/runs/<id>/job/<job>`); null for a check outside Actions. */
+export function checkRunId(link: string): number | null {
+	const match = /\/actions\/runs\/(\d+)(?:[/?#]|$)/.exec(link);
+	const id = match ? Number(match[1]) : NaN;
+	return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
 export class Forge {
 	private run: GhRunner;
 	private running = 0;
@@ -496,6 +515,56 @@ export class Forge {
 			`mutation($thread:ID!){${name}(input:{threadId:$thread}){thread{id isResolved}}}`,
 			['-f', `thread=${threadId}`]
 		);
+	}
+	/** spec/autonomy#pull-request: what the host needs to rewrite its sections of a pull request's description. */
+	async pullRequestBody(
+		cwd: string,
+		repository: ForgeRepository,
+		number: number
+	): Promise<{ id: string; body: string; draft: boolean; head: string | null }> {
+		if (!Number.isSafeInteger(number) || number < 1)
+			throw new ForgeError('Invalid pull request number');
+		const value = json(
+			await this.run(cwd, [
+				'pr',
+				'view',
+				String(number),
+				'--repo',
+				repository.url,
+				'--json',
+				'id,body,isDraft,headRefOid',
+			])
+		);
+		if (
+			!isRecord(value) ||
+			typeof value.id !== 'string' ||
+			typeof value.body !== 'string' ||
+			typeof value.isDraft !== 'boolean'
+		)
+			throw new ForgeError('Invalid pull request response');
+		return {
+			id: value.id,
+			body: value.body,
+			draft: value.isDraft,
+			head: typeof value.headRefOid === 'string' ? value.headRefOid : null,
+		};
+	}
+	/** spec/autonomy#pull-request: `gh pr edit --body` — the whole description, the agent's text with the host's sections. */
+	async editPullRequestBody(
+		cwd: string,
+		repository: ForgeRepository,
+		number: number,
+		body: string
+	) {
+		if (!Number.isSafeInteger(number) || number < 1 || body.length > pullRequestBodyLimit)
+			throw new ForgeError('Invalid pull request description');
+		const result = await this.run(
+			cwd,
+			['pr', 'edit', String(number), '--repo', repository.url, '--body-file', '-'],
+			body
+		);
+		if (result.code !== 0)
+			throw new ForgeError(result.stderr.trim() || 'The pull request could not be edited');
 	}
 	/** spec/pull-requests-and-ci#merge-card: a draft PR becomes ready for review; GitHub asks its reviewers. */
 	async markReady(cwd: string, pullRequestId: string) {

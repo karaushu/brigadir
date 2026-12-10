@@ -130,6 +130,7 @@ export * from './crew-runtime';
 export * from './crew-compose';
 export * from './auto';
 export * from './autonomy';
+export * from './arbiter';
 export * from './auto-labels';
 export * from './code-intel';
 export * from './git-history';

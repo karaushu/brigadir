@@ -100,7 +100,14 @@ import { NoticeLog } from './notice-log';
 import { QuitGuard, type PendingWrite } from './quit-guard';
 import { Boards } from './boards';
 import { resolveReviewCrew, reviewCrewPrompt, reviewGuidance } from './review-crew';
-import { readTaskReview, rememberedReviewCrew, reviewerAgent, reviewerFor } from './task-review';
+import {
+	arbiterFor,
+	readTaskReview,
+	rememberedReviewCrew,
+	reviewerAgent,
+	reviewerFor,
+} from './task-review';
+import { arbiterName } from '@brigadir/core';
 import { ProjectViews } from './views';
 import { personTasks } from '@brigadir/core';
 import {
@@ -1144,6 +1151,15 @@ const sessions = new Sessions(
 				startedBy: params.auto === true ? 'host' : 'agent',
 			});
 		}
+		// spec/autonomy#arbiter-who: the host asks who settles a dispute or answers a worker's question at its level.
+		if (method === 'review_arbiter' && isRecord(params)) {
+			const provider = (value: unknown) => (value === 'claude' || value === 'codex' ? value : null);
+			const task = await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).task(key);
+			return arbiterStart(
+				provider(params.author) ?? task.provider ?? appliedSettings.agents.provider,
+				provider(params.reviewer)
+			);
+		}
 		if (method === 'simulator') {
 			if (!appliedSettings.modules.simulator) throw new Error(moduleOffMessages.simulator);
 			if (!isSimulatorAgentCommand(params)) throw new Error('Invalid simulator operation');
@@ -1338,6 +1354,44 @@ async function reviewerNow(
 		catalogs: knownCatalogs(),
 		skip: cannotRead(failed),
 	});
+}
+/**
+ * spec/autonomy#arbiter-who: the arbiter's crew node — the Reviewer template on the resolved provider, named `Arbiter · <provider>`, with
+ * launch options only when the `arbiter` setting chose a model — or why there is none.
+ */
+async function arbiterStart(author: AgentProviderId, reviewer: AgentProviderId | null) {
+	const check = await environment.check().catch(() => null);
+	const choice = arbiterFor({
+		author,
+		reviewer,
+		enabled: appliedSettings.agents.enabled,
+		actionAgents: appliedSettings.actionAgents,
+		agents: check?.agents ?? [],
+		catalogs: knownCatalogs(),
+		skip: cannotRead(),
+	});
+	if ('failure' in choice) return choice;
+	const library = await (await TemplateStore.at(process.env.BRIGADIR_DATA_DIR)).read();
+	const catalog =
+		choice.source === 'setting' && choice.model
+			? await providerCatalogs(choice.provider).catch(() => null)
+			: null;
+	const launchOptions =
+		choice.source === 'setting' && choice.model
+			? taskLaunchOptions(
+					{ provider: choice.provider, model: choice.model, effort: choice.effort },
+					catalog
+				)
+			: [];
+	const agent = reviewerAgent(choice.provider, launchOptions, library.agents);
+	return {
+		agent: {
+			...agent,
+			id: `arbiter-${Date.now().toString(36)}`,
+			name: arbiterName(choice.provider),
+		},
+		provider: choice.provider,
+	};
 }
 /**
  * spec/reviews#start: the host command of a review — the launch dialog's crew or agent, else the resolved reviewer (spec/reviews#who) with

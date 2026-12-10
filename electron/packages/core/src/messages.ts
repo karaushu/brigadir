@@ -228,6 +228,10 @@ const uk = {
 	'Agents bring you a reviewed pull request.': 'Агенти приносять тобі pull request з ревʼю.',
 	'Your own choices in Settings.': 'Твій вибір у налаштуваннях.',
 	Arbiter: 'Арбітр',
+	// spec/autonomy#rows, spec/autonomy#arbiter-who: the arbiter's round while it reads, and why a point went back to the person.
+	'arbiter reading': 'арбітр читає',
+	'cancelled by you': 'скасовано тобою',
+	'the arbiter failed': 'арбітр не впорався',
 	// spec/autonomy#stop-list: the list and its default entries.
 	'Stop list': 'Стоп-список',
 	'Merge a pull request': 'Злити pull request',
@@ -434,6 +438,7 @@ const uk = {
 	'answered by the foreman': 'відповів бригадир',
 	'waiting for the agent': 'чекає агента',
 	'answered by the agent': 'відповів агент',
+	'answered by the arbiter': 'відповів арбітр',
 	'answered by you': 'твоя відповідь',
 	approved: 'схвалено',
 	disputed: 'спір',

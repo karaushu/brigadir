@@ -101,6 +101,7 @@ const moves = new Set([
 	'task-review.answered',
 	'task-review.verified',
 	'task-review.decided',
+	'task-review.arbiter',
 	'task-review.finished',
 	'crew.review',
 	'crew.worker.created',
@@ -583,6 +584,17 @@ export function ReviewEventRow({
 							: t(locale, 'accepted')}
 					</span>
 					<small>{t(locale, 'by you')}</small>
+				</Row>
+			);
+		// spec/autonomy#rows: the arbiter's round while it reads, and the person's answer that ended it. Its ruling is the `autonomy.decided`
+		// row, a failure the back-to-you row.
+		case 'task-review.arbiter':
+			if (e.state !== 'started' && e.state !== 'cancelled') return null;
+			return (
+				<Row state={`arbiter-${e.state}`}>
+					{head(e.point)}
+					<span className={service.label}>{e.arbiter}</span>
+					<small>{t(locale, e.state === 'started' ? 'arbiter reading' : 'cancelled by you')}</small>
 				</Row>
 			);
 		case 'task-review.finished':

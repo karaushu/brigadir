@@ -5,6 +5,7 @@ import {
 	specParent,
 	specWhenToUse,
 	isTesterPart,
+	isArbiterNodeId,
 	type CrewCompose,
 	type CrewSpec,
 	type CrewSpecAgent,
@@ -180,7 +181,11 @@ export function workerContext(spec: CrewSpec, nodeId: string, tools?: WorkspaceT
 	if (agent.instructions.trim()) sections.push(agent.instructions.trim());
 	if (agent.extraInstructions.trim()) sections.push(agent.extraInstructions.trim());
 	sections.push(rolePlace(agent, parent, parent?.name ?? 'the foreman'));
-	if (agent.role === 'reviewer')
+	if (isArbiterNodeId(agent.id))
+		sections.push(
+			'When a dispute or a question arrives, settle it as its prompt says: rule for the open findings of a review, prompt_task with the questionId for a question. You judge only what you are given: you raise no new findings and change no files.'
+		);
+	else if (agent.role === 'reviewer')
 		sections.push(
 			'When a report to check arrives, call read_report and read_diff with its reviewId, then submit_review with comments or approve. You have two rounds; after that the dispute goes to your parent.'
 		);

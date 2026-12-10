@@ -44,6 +44,7 @@ import {
 	isAutonomyReturnReason,
 	autonomySummaryLimit,
 } from './autonomy';
+import { isArbiterRuling } from './arbiter';
 import { isSmokeStep, isSmokeStepList, smokeLimits } from './smoke';
 const starter = (v: unknown) => v === 'person' || v === 'agent' || v === 'host';
 import { isBackgroundId, isBackgroundPath } from './background';
@@ -316,7 +317,7 @@ const checks: Record<string, Check> = {
 	'crew.question.resolved': object({
 		id: isId,
 		answer: nil(text),
-		answeredBy: nil((v) => v === 'foreman' || v === 'human'),
+		answeredBy: nil((v) => v === 'foreman' || v === 'human' || v === 'arbiter'),
 	}),
 	'crew.review': object({
 		reviewId: isId,
@@ -387,6 +388,20 @@ const checks: Record<string, Check> = {
 		open: number,
 		introduced: number,
 	}),
+	// spec/autonomy#disputes
+	'task-review.arbiter': object(
+		{
+			id: isId,
+			point: isReviewPoint,
+			state: (v) => ['started', 'ruled', 'failed', 'cancelled'].includes(String(v)),
+			arbiter: text,
+			provider: (v) => v === 'claude' || v === 'codex',
+		},
+		{
+			rulings: (v) => Array.isArray(v) && v.length <= 200 && v.every(isArbiterRuling),
+			failure: (v) => typeof v === 'string' && v.length <= 2000,
+		}
+	),
 	'task-review.decided': object({
 		id: isId,
 		point: isReviewPoint,

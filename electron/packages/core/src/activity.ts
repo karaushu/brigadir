@@ -288,6 +288,7 @@ export function activityRows(records: EventRecord[]): ActivityRow[] {
 				'task-review.answered',
 				'task-review.verified',
 				'task-review.decided',
+				'task-review.arbiter',
 				'task-review.finished',
 				'task.class',
 				'plan.mode',

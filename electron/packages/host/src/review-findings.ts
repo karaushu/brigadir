@@ -55,13 +55,34 @@ export const openFindings = (list: readonly ReviewComment[]) =>
 		});
 		return value === 'open' || value === 'new';
 	});
-/** spec/reviews#loop: `Accept` — the open findings are recorded as accepted and their threads resolved. */
-export async function acceptFindings(store: SessionStore, key: TaskKey, ids: readonly string[]) {
+/**
+ * spec/reviews#loop: `Accept` — the open findings are recorded as accepted and their threads resolved. spec/autonomy#disputes: the arbiter's
+ * `accept` records `acceptedBy: arbiter` with its reason per finding.
+ */
+export async function acceptFindings(
+	store: SessionStore,
+	key: TaskKey,
+	ids: readonly string[],
+	arbiter?: ReadonlyMap<string, string>
+) {
 	if (!ids.length) return;
 	const doc = await readDoc(store, key),
 		list = comments(doc).map((item) =>
 			ids.includes(item.id) && item.review
-				? { ...item, review: { ...item.review, accepted: true }, resolvedVersion: item.version }
+				? {
+						...item,
+						review: {
+							...item.review,
+							accepted: true as const,
+							...(arbiter
+								? {
+										acceptedBy: 'arbiter' as const,
+										acceptedReason: (arbiter.get(item.id) ?? '').slice(0, 1000),
+									}
+								: {}),
+						},
+						resolvedVersion: item.version,
+					}
 				: item
 		);
 	await atomicJson(await file(store, key), { ...doc, comments: list });
@@ -89,6 +110,24 @@ export function findingsText(list: readonly ReviewComment[], reasons = false) {
 			})
 			.join('\n\n') +
 		'\n\nFor a comment you do not fix as asked, call review_reply with its comment id and your reason.'
+	);
+}
+/**
+ * spec/autonomy#disputes: the findings the arbiter ruled must be fixed, as the task's agent reads them — each with the arbiter's reason, and no
+ * objection offered.
+ */
+export function arbiterFindingsText(
+	list: readonly ReviewComment[],
+	reasons: ReadonlyMap<string, string>
+) {
+	return (
+		'Fix the following review comments of this task. The quoted code belongs to the specified snapshot; verify its current location before editing.\n\n' +
+		list
+			.map(
+				(comment, index) =>
+					`${index + 1}. Comment id ${comment.id} by ${comment.review?.reviewer ?? comment.author}. File ${JSON.stringify(comment.anchor.path)}, scope ${comment.anchor.scopeId}, new side, blob ${comment.anchor.blob}, lines ${comment.anchor.start}-${comment.anchor.end}.\nComment: ${comment.text}\nThe arbiter's reason: ${reasons.get(comment.id) ?? ''}\nQuoted code: ${JSON.stringify(comment.anchor.quote.join('\n'))}`
+			)
+			.join('\n\n')
 	);
 }
 

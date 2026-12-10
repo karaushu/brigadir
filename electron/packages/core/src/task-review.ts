@@ -1,4 +1,5 @@
 import type { AgentProvider } from './agent';
+import { isTaskReviewArbiter, type TaskReviewArbiter } from './arbiter';
 import { crewName, isCrewSpec, type CrewSpec, type CrewSpecAgent } from './crew';
 import type { EventRecord } from './session';
 import type { AgentProviderId } from './settings';
@@ -72,6 +73,8 @@ export type TaskReview = {
 	/** spec/reviews#plan-review: the plan a plan review reads, and its findings (a code review keeps its findings in `review.json`). */
 	plan?: TaskReviewPlan;
 	findings?: PlanFinding[];
+	/** spec/autonomy#disputes: the arbiter's latest round on the open findings, when the task's autonomy gave them away. */
+	arbiter?: TaskReviewArbiter;
 };
 export type TaskReviewDocument = {
 	schemaVersion: 2;
@@ -162,7 +165,8 @@ export function isTaskReview(value: unknown): value is TaskReview {
 		(value.findings === undefined ||
 			(Array.isArray(value.findings) &&
 				value.findings.length <= planFindingStoreLimit &&
-				value.findings.every(isPlanFinding)))
+				value.findings.every(isPlanFinding))) &&
+		(value.arbiter === undefined || isTaskReviewArbiter(value.arbiter))
 	);
 }
 export function isTaskReviewDocument(value: unknown): value is TaskReviewDocument {
@@ -694,6 +698,9 @@ export type PlanFinding = {
 	closed?: number;
 	introduced?: number;
 	accepted?: boolean;
+	/** spec/autonomy#disputes: the arbiter accepted it open, with its reason; absent — the person did. */
+	acceptedBy?: 'arbiter';
+	acceptedReason?: string;
 	/** The author's objection (`review_reply`). */
 	answer?: string;
 	/** The reviewer's reason it is still open. */
@@ -752,6 +759,8 @@ export function isPlanFinding(value: unknown): value is PlanFinding {
 		mark(value.closed) &&
 		mark(value.introduced) &&
 		(value.accepted === undefined || typeof value.accepted === 'boolean') &&
+		(value.acceptedBy === undefined || value.acceptedBy === 'arbiter') &&
+		(value.acceptedReason === undefined || text(value.acceptedReason, 1000)) &&
 		(value.answer === undefined || text(value.answer, 10_000)) &&
 		(value.reason === undefined || text(value.reason, 10_000))
 	);

@@ -7,6 +7,13 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
 	approvedSpec,
+	arbiterBranchSlug,
+	arbiterTaskTitle,
+	isArbiterNodeId,
+	reviewerStartFailure,
+	type AutonomyAnswerer,
+	type AutonomyLevel,
+	type AutonomyPoint,
 	composeCrew,
 	composedSpec,
 	isComposing,
@@ -119,6 +126,14 @@ import {
 	type CommitMessageSource,
 } from '@brigadir/git';
 import { findingBatch, findingRule, findingsText } from './review-findings';
+import {
+	arbiterAgainPrompt,
+	arbiterQuestionPrompt,
+	arbiterWaitPrompt,
+	isArbiterRun,
+	type ArbiterDeps,
+	type ArbiterRun,
+} from './arbiter';
 import { classBrief } from './task-class';
 import {
 	designGate,
@@ -194,7 +209,8 @@ export async function readCrewContext(
 		? { projectId: task.projectId, id: task.parentTaskId }
 		: crewKey;
 	return {
-		role: crewProcessRole(node.role, false),
+		// spec/autonomy#arbiter-session: the arbiter is a node of the review crew with a role of its own.
+		role: isArbiterNodeId(node.id) ? 'arbiter' : crewProcessRole(node.role, false),
 		crewKey,
 		spec,
 		node,
@@ -400,6 +416,8 @@ export type CrewHostDeps = {
 		text: string,
 		marker: Extract<SessionEvent, { kind: 'turn.started' }>['crew']
 	): Promise<boolean>;
+	/** spec/autonomy#worker-questions: the task's autonomy, the arbiter's resolution and its node in the crew; absent — no arbiter here. */
+	arbiter?: ArbiterDeps;
 };
 export type SelfReviewHooks = {
 	/** The task review the round belongs to (`task-review.json`). */
@@ -438,6 +456,10 @@ export type SelfReviewHooks = {
 	live?(): boolean;
 	/** spec/reviews#smoke: the task's newest smoke report for the reviewer; empty without the browser and the simulator. */
 	smoke?(): string;
+	/** spec/autonomy#arbiter-ruling: the arbiter's `rule`, checked and applied by the task's review; throws the host's refusal. */
+	rule?(reviewId: string, rulings: unknown): Promise<Record<string, unknown>>;
+	/** spec/autonomy#arbiter-ruling: the arbiter of the review's dispute failed or ended two turns without a ruling — the dispute is the person's. */
+	arbiterFailed?(reviewId: string, failure: string): Promise<void>;
 };
 /** spec/reviews#loop: a file of one repo — the same path in two repos of a project is two files. */
 export const scopedPath = (scopeId: string, path: string) => `${scopeId}\0${path}`;
@@ -622,6 +644,8 @@ export class CrewHost {
 	private tail: Promise<unknown> = Promise.resolve();
 	private reportSeqs = new Map<string, number>();
 	private reviews: ReviewRun[] = [];
+	/** spec/autonomy#arbiter-session: the arbiter's rounds — a review's dispute or a worker's question. */
+	private arbiters: ArbiterRun[] = [];
 	/** Worker journals and crew notes are append-only: each tool call reads only what was appended since. */
 	private journals = new JournalCache(4);
 	private notes = new JsonlCache<CrewNote>((line, count) => {
@@ -691,6 +715,13 @@ export class CrewHost {
 		try {
 			const doc = await readDocument(await this.file('crew-reviews.json'), 16 * 1024 * 1024);
 			if (Array.isArray(doc.reviews) && doc.reviews.every(isReviewRun)) this.reviews = doc.reviews;
+		} catch (error) {
+			if (!isRecord(error) || error.code !== 'ENOENT') throw error;
+		}
+		try {
+			const doc = await readDocument(await this.file('crew-arbiters.json'), 16 * 1024 * 1024);
+			if (Array.isArray(doc.arbiters) && doc.arbiters.every(isArbiterRun))
+				this.arbiters = doc.arbiters;
 		} catch (error) {
 			if (!isRecord(error) || error.code !== 'ENOENT') throw error;
 		}
@@ -775,6 +806,16 @@ export class CrewHost {
 		await atomicJson(await this.file('crew-reviews.json'), {
 			schemaVersion: 1,
 			reviews: this.reviews,
+		});
+	}
+	private async saveArbiters() {
+		// The record keeps the open rounds and the newest ended ones: a task with many disputes stays small.
+		const open = this.arbiters.filter((run) => run.state === 'open'),
+			ended = this.arbiters.filter((run) => run.state !== 'open').slice(-20);
+		this.arbiters = this.arbiters.filter((run) => open.includes(run) || ended.includes(run));
+		await atomicJson(await this.file('crew-arbiters.json'), {
+			schemaVersion: 1,
+			arbiters: this.arbiters,
 		});
 	}
 	private async saveQuestions() {
@@ -1136,7 +1177,9 @@ export class CrewHost {
 		/** spec/reviews#reviewer-sessions: a reviewer of the task's own changes reads the round's snapshot; it runs nothing. */
 		selfReviewer = false,
 		/** spec/crew#auto-hire: what a hired part adds to its record, written with the record so a crash leaves no worker without it. */
-		extra: Partial<CrewWorkerRecord> = {}
+		extra: Partial<CrewWorkerRecord> = {},
+		/** spec/autonomy#arbiter-session: the branch's suffix instead of the agent's name (`<task branch>-arbiter`). */
+		branchSlug?: string
 	): Promise<CrewWorkerRecord> {
 		const store = this.deps.store,
 			parentTask = await store.task(this.deps.key),
@@ -1154,7 +1197,7 @@ export class CrewHost {
 					: 'HEAD';
 		// Git refs are files: `parent/child` cannot exist next to `parent`, so worker branches hang off the parent's name with a dash.
 		const base =
-			`${parentLaunch?.isolation === 'worktree' ? parentLaunch.branch : suggestedBranch('', parentTask.title, parentTask.id)}-${slug(agent.name)}`.slice(
+			`${parentLaunch?.isolation === 'worktree' ? parentLaunch.branch : suggestedBranch('', parentTask.title, parentTask.id)}-${branchSlug ?? slug(agent.name)}`.slice(
 				0,
 				180
 			);
@@ -1628,6 +1671,14 @@ export class CrewHost {
 							}
 							const message = error instanceof Error ? error.message : String(error);
 							await this.deps.store.setStatus(this.workerKey(worker), 'failed').catch(() => {});
+							// spec/autonomy#arbiter-ruling: an arbiter that does not start hands its round to the person.
+							const arbiter = this.arbiters.find(
+								(run) => run.taskId === worker.taskId && run.state === 'open'
+							);
+							if (arbiter)
+								void this.serial(() =>
+									this.arbiterFailed(arbiter, `It could not start: ${message}`)
+								).catch(() => {});
 							await this.deps.emit({
 								kind: 'crew.worker.stopped',
 								taskId: worker.taskId,
@@ -1959,6 +2010,12 @@ export class CrewHost {
 		return link;
 	}
 	private async childEvent(key: TaskKey, record: EventRecord) {
+		// spec/autonomy#arbiter-ruling: an arbiter's turn that ends without a ruling, or a session that fails.
+		if (
+			['turn.completed', 'session.failed', 'host.stopped'].includes(record.event.kind) &&
+			this.arbiters.some((run) => run.taskId === key.id)
+		)
+			void this.serial(() => this.arbiterTurnEnded(key, record)).catch(() => {});
 		if (
 			record.event.kind === 'turn.completed' ||
 			record.event.kind === 'host.stopped' ||
@@ -1987,6 +2044,8 @@ export class CrewHost {
 		const worker = this.workers.find((item) => item.taskId === key.id);
 		if (!worker) throw new Error('Unknown worker');
 		const input = isRecord(params) ? params : {};
+		// spec/autonomy#arbiter-session: the arbiter reads its dispute and rules through this host; nothing else of a crew member is its.
+		if (isArbiterNodeId(worker.nodeId)) return this.arbiterTool(worker, method, input);
 		if (method === 'report') {
 			const seq = Number(input.seq);
 			if (!Number.isSafeInteger(seq)) throw new Error('Invalid report');
@@ -2413,7 +2472,10 @@ export class CrewHost {
 	 * spec/reviews#reviewer-sessions: each repo of the reviewer's worktree takes the round's result tree of the same repo of the task
 	 * (matched by its name in the project), index and files; the reviewer writes nothing, so nothing of its own is lost.
 	 */
-	private async syncReviewerTree(reviewer: CrewWorkerRecord, run: ReviewRun) {
+	private async syncReviewerTree(
+		reviewer: CrewWorkerRecord,
+		run: Pick<ReviewRun, 'scopeSnapshots'>
+	) {
 		const [own, theirs, task] = await Promise.all([
 			readSnapshots(this.deps.store, this.deps.key),
 			readSnapshots(this.deps.store, this.workerKey(reviewer)),
@@ -2501,6 +2563,7 @@ export class CrewHost {
 		return result;
 	}
 	private async dispatchNow() {
+		await this.dispatchArbiters().catch(() => {});
 		await this.reclaimChecks();
 		for (const reviewerId of new Set(
 			this.reviews.filter((run) => run.state === 'reviewing').flatMap((run) => run.reviewerNodeIds)
@@ -2546,6 +2609,333 @@ export class CrewHost {
 					await this.saveReviews();
 				});
 		}
+	}
+	// ── the arbiter (spec/autonomy#arbiter) ─────────────────────────────────────────────
+	/**
+	 * spec/autonomy#arbiter-session: a fresh arbiter session for one dispute round or one question — a worker task of this task (`readOnlyAgent`,
+	 * a worktree on `<task branch>-arbiter`, titled `settles a dispute`); its node must already be in the crew (`adoptSpec`). A dispute reads
+	 * the snapshot of the round in dispute: the task's newest review run.
+	 */
+	openArbiter(input: {
+		agent: CrewSpecAgent;
+		kind: 'dispute' | 'question';
+		reviewId?: string;
+		point?: ReviewPoint;
+		questionId?: string;
+		prompt: (id: string) => string;
+		scopeSnapshots?: ArbiterRun['scopeSnapshots'];
+	}) {
+		return this.serial(() => this.openArbiterNow(input));
+	}
+	private async openArbiterNow(input: Parameters<CrewHost['openArbiter']>[0]): Promise<ArbiterRun> {
+		const self = this.reviews.filter((run) => this.isSelf(run)).at(-1),
+			id = randomUUID();
+		const worker = await this.spawnWorkerTask(
+			input.agent,
+			arbiterTaskTitle,
+			arbiterWaitPrompt,
+			[],
+			true,
+			{},
+			arbiterBranchSlug
+		);
+		const run: ArbiterRun = {
+			id,
+			kind: input.kind,
+			...(input.reviewId ? { reviewId: input.reviewId } : {}),
+			...(input.point ? { point: input.point } : {}),
+			...(input.questionId ? { questionId: input.questionId } : {}),
+			nodeId: input.agent.id,
+			taskId: worker.taskId,
+			name: input.agent.name,
+			provider: input.agent.provider,
+			scopeSnapshots: input.scopeSnapshots ?? self?.scopeSnapshots ?? [],
+			prompt: input.prompt(id),
+			dispatched: false,
+			turns: 0,
+			state: 'open',
+			createdAt: new Date().toISOString(),
+		};
+		this.arbiters.push(run);
+		await this.saveArbiters();
+		await this.dispatchArbiters();
+		return run;
+	}
+	/** One prompt per round, once its session runs: its tree first takes the state in dispute (spec/autonomy#arbiter-session). */
+	private async dispatchArbiters() {
+		for (const run of this.arbiters.filter((item) => item.state === 'open' && !item.dispatched)) {
+			const worker = this.workers.find((item) => item.taskId === run.taskId);
+			if (!worker) continue;
+			const key = this.workerKey(worker),
+				task = await this.deps.store.task(key).catch(() => null);
+			if (!task || task.status === 'queued' || task.status === 'preparing') continue;
+			if (task.status === 'failed') {
+				await this.arbiterFailed(
+					run,
+					task.preparation?.error ?? 'Its worktree could not be prepared.'
+				);
+				continue;
+			}
+			const link = await this.spawn(key).catch(() => null);
+			if (!link) continue;
+			await this.syncReviewerTree(worker, run).catch(() => {});
+			run.dispatched = true;
+			await this.saveArbiters();
+			await link.peer.request('command', { kind: 'prompt', text: run.prompt }).catch(async () => {
+				run.dispatched = false;
+				await this.saveArbiters();
+			});
+		}
+	}
+	/** The arbiter's tools (spec/autonomy#arbiter-session): the diff and the plan of the dispute, its ruling, its answer to a question. */
+	private async arbiterTool(
+		worker: CrewWorkerRecord,
+		method: string,
+		input: Record<string, unknown>
+	) {
+		const run = this.arbiters.find(
+			(item) => item.taskId === worker.taskId && item.state === 'open'
+		);
+		if (!run)
+			throw new Error(
+				'Nothing waits for your ruling: the dispute was settled or handed to the person.'
+			);
+		if (
+			method === 'read_diff' ||
+			method === 'read_plan' ||
+			method === 'read_sources' ||
+			method === 'rule'
+		) {
+			if (run.kind !== 'dispute' || !run.reviewId)
+				throw new Error(
+					`${method} is for a dispute of a review; answer the question with prompt_task.`
+				);
+			if (method === 'read_diff') {
+				if (run.point === 'plan')
+					throw new Error('This dispute is about a plan: read it with read_plan.');
+				return this.readDiff({ ...input, taskId: this.deps.key.id }, run);
+			}
+			if (method === 'read_plan' || method === 'read_sources') {
+				if (run.point !== 'plan' || !this.deps.self)
+					throw new Error(`${method} is for a dispute about a plan; read the code with read_diff.`);
+				return method === 'read_plan'
+					? this.deps.self.planRead(Math.max(2, this.deps.self.rounds()))
+					: this.deps.self.sources(input.sourceId);
+			}
+			if (input.reviewId !== run.reviewId)
+				throw new Error(`reviewId is ${run.reviewId}: the review whose dispute you settle.`);
+			if (!this.deps.self?.rule) throw new Error('This task has no review in dispute.');
+			const answer = await this.deps.self.rule(run.reviewId, input.rulings);
+			// Marked at once: the turn that made the call may end before the record is written.
+			run.state = 'ruled';
+			await this.serial(() => this.saveArbiters());
+			return answer;
+		}
+		if (method === 'prompt_task') {
+			const question = this.questions.find((item) => item.id === run.questionId);
+			if (run.kind !== 'question' || !question)
+				throw new Error(
+					'prompt_task answers the question you were asked; settle the dispute with rule.'
+				);
+			if (input.questionId !== question.id || input.taskId !== question.workerTaskId)
+				throw new Error(
+					`Answer with taskId "${question.workerTaskId}" and questionId "${question.id}".`
+				);
+			const text = typeof input.text === 'string' ? input.text.trim() : '';
+			if (!text) throw new Error('text is required: the answer itself.');
+			if (question.state === 'answered' || question.state === 'cancelled')
+				throw new Error('The question is already answered.');
+			await this.serial(async () => {
+				// The first valid answer wins: the foreman or the person may have answered while this call waited.
+				if (run.state !== 'open' || question.state === 'answered' || question.state === 'cancelled')
+					throw new Error('The question is already answered.');
+				run.state = 'ruled';
+				await this.saveArbiters();
+				await this.resolveQuestion(question.id, text, 'arbiter', 'answered');
+				// spec/autonomy#decisions: the arbiter's answer is a decision of the task.
+				await this.deps.arbiter
+					?.emit({
+						kind: 'autonomy.decided',
+						point: 'workerQuestions',
+						by: 'arbiter',
+						level: this.deps.arbiter.level(),
+						summary: `arbiter answered ${question.agent}`.slice(0, 500),
+						ref: { kind: 'workerQuestion', id: question.id },
+					})
+					.catch(() => {});
+			});
+			return { answered: question.id };
+		}
+		throw new Error(`Tool ${method} is not available to the arbiter`);
+	}
+	/**
+	 * spec/autonomy#arbiter-ruling: a turn of the arbiter ended. Once its round is over it gives up its worktree and branch; a turn without a ruling
+	 * is prompted once more, a second one hands the round to the person, and so does a session that failed.
+	 */
+	private async arbiterTurnEnded(key: TaskKey, record: EventRecord) {
+		const worker = this.workers.find((item) => item.taskId === key.id);
+		const run = this.arbiters.findLast((item) => item.taskId === key.id);
+		if (!worker || !run) return;
+		if (run.state !== 'open') {
+			if (record.event.kind === 'turn.completed') void this.dropArbiter(worker);
+			return;
+		}
+		if (!run.dispatched) return;
+		const records = (await this.journal(key).catch(() => null))?.records ?? [];
+		if (record.event.kind !== 'turn.completed') {
+			await this.arbiterFailed(run, reviewerStartFailure(records) ?? 'Its session stopped.');
+			return;
+		}
+		const mark = `arbiterId ${run.id}`,
+			start = records.findLast(
+				(item) =>
+					item.seq < record.seq &&
+					item.event.kind === 'turn.started' &&
+					item.event.text.includes(mark)
+			);
+		// The turn of its first prompt (it waits), or a turn already counted.
+		if (!start || start.seq <= (run.counted ?? 0)) return;
+		run.counted = start.seq;
+		run.turns += 1;
+		await this.saveArbiters();
+		if (run.turns >= 2) {
+			await this.arbiterFailed(run, 'It ended two turns without a ruling.');
+			return;
+		}
+		const link = await this.link(key).catch(() => null);
+		if (!link) return this.arbiterFailed(run, 'Its session stopped.');
+		await link.peer
+			.request('command', { kind: 'prompt', text: arbiterAgainPrompt(run, '') })
+			.catch(() => this.arbiterFailed(run, 'Its session stopped.'));
+	}
+	/** spec/autonomy#points: the arbiter could not answer — the point goes to the person as at Off, with the reason. */
+	private async arbiterFailed(run: ArbiterRun, failure: string) {
+		if (run.state !== 'open') return;
+		run.state = 'failed';
+		await this.saveArbiters();
+		const worker = this.workers.find((item) => item.taskId === run.taskId);
+		if (worker) void this.dropArbiter(worker);
+		if (run.kind === 'dispute' && run.reviewId) {
+			const self = this.deps.self;
+			// Outside this host's queue: the task's review may call back into it.
+			if (self?.arbiterFailed) void self.arbiterFailed(run.reviewId, failure).catch(() => {});
+			return;
+		}
+		const question = this.questions.find((item) => item.id === run.questionId);
+		if (question && question.state === 'escalated')
+			await this.questionToPerson(question, 'arbiter-failed', failure);
+	}
+	/** spec/autonomy#disputes: the person answered first (`Fix {n}`, `Accept`, `Stop`, the plan's approval) — the arbiter's round ends unread. */
+	cancelArbiter(reviewId: string) {
+		return this.serial(async () => {
+			for (const run of this.arbiters.filter(
+				(item) => item.state === 'open' && item.kind === 'dispute' && item.reviewId === reviewId
+			))
+				await this.cancelArbiterRun(run);
+		});
+	}
+	private async cancelArbiterRun(run: ArbiterRun) {
+		run.state = 'cancelled';
+		await this.saveArbiters();
+		// A round still waiting for a slot never starts.
+		this.waiting = this.waiting.filter((id) => id !== run.taskId);
+		const worker = this.workers.find((item) => item.taskId === run.taskId);
+		if (!worker) return;
+		const link = this.links.get(name(this.workerKey(worker)));
+		if (link) await link.peer.request('command', { kind: 'cancel' }).catch(() => {});
+		void this.dropArbiter(worker);
+	}
+	/** spec/autonomy#arbiter-session: one session per round — ended when its ruling is in; its worktree and branch go as a reviewer's do. */
+	private async dropArbiter(worker: CrewWorkerRecord) {
+		if (this.dropping.has(worker.taskId) || this.stopping) return;
+		this.dropping.add(worker.taskId);
+		await this.dropReviewer(worker)
+			.catch(() => {})
+			.finally(() => this.dropping.delete(worker.taskId));
+	}
+	/**
+	 * spec/autonomy#worker-questions: an escalated question goes to the arbiter when the task's autonomy gives `workerQuestions` away; the worker
+	 * stays working. False — the person answers it, as at Off.
+	 */
+	private async questionToArbiter(question: CrewQuestion): Promise<boolean> {
+		const deps = this.deps.arbiter;
+		if (!deps || (await deps.answer('workerQuestions').catch(() => 'you')) !== 'arbiter')
+			return false;
+		const asker = this.workers.find((item) => item.taskId === question.workerTaskId);
+		if (!asker) {
+			await this.questionToPerson(question, 'no-arbiter', 'The asking worker is not in this crew.');
+			return false;
+		}
+		const [own, theirs] = await Promise.all([
+			this.deps.store.task(this.deps.key).catch(() => null),
+			this.deps.store.task(this.workerKey(asker)).catch(() => null),
+		]);
+		const resolved = await deps
+			.resolve(own?.provider ?? null, theirs?.provider ?? null)
+			.catch((error: unknown) => ({
+				failure: `No arbiter is available: ${error instanceof Error ? error.message : String(error)}`,
+			}));
+		if ('failure' in resolved) {
+			await this.questionToPerson(question, 'no-arbiter', resolved.failure);
+			return false;
+		}
+		// A reviewer of this task asks about the round it reads; any other worker about its own tree.
+		const reviewer = this.checksSelf(asker.nodeId),
+			snapshots = reviewer
+				? null
+				: await readSnapshots(this.deps.store, this.workerKey(asker)).catch(() => null),
+			trees = reviewer
+				? undefined
+				: (snapshots?.checkpoints.at(-1)?.trees ?? []).map((tree) => ({
+						scopeId: tree.scopeId,
+						base: tree.tree,
+						result: tree.tree,
+					}));
+		const part = reviewer
+			? await (this.deps.self?.brief() ?? Promise.resolve('')).catch(() => '')
+			: partBrief(asker.name, await this.readPartBrief(asker));
+		try {
+			const agent = await deps.adopt(resolved.agent);
+			await this.serial(async () => {
+				const current = this.questions.find((item) => item.id === question.id);
+				if (current?.state !== 'escalated') return;
+				await this.openArbiterNow({
+					agent,
+					kind: 'question',
+					questionId: question.id,
+					prompt: (id) => arbiterQuestionPrompt({ id, question, title: asker.title, part }),
+					...(trees ? { scopeSnapshots: trees } : {}),
+				});
+			});
+			return true;
+		} catch (error) {
+			await this.questionToPerson(
+				question,
+				'arbiter-failed',
+				error instanceof Error ? error.message : String(error)
+			);
+			return false;
+		}
+	}
+	/** spec/autonomy#rows: the worker's question is the person's after all — `needs-you`, with the reason in the journal. */
+	private async questionToPerson(
+		question: CrewQuestion,
+		reason: 'no-arbiter' | 'arbiter-failed',
+		_detail: string
+	) {
+		const deps = this.deps.arbiter;
+		await deps
+			?.emit({
+				kind: 'autonomy.returned',
+				point: 'workerQuestions',
+				level: deps.level(),
+				reason,
+				ref: { kind: 'workerQuestion', id: question.id },
+			})
+			.catch(() => {});
+		await this.deps.store
+			.setStatus({ projectId: this.deps.key.projectId, id: question.workerTaskId }, 'needs-you')
+			.catch(() => {});
 	}
 	private openRun(reviewer: CrewWorkerRecord, input: Record<string, unknown>): ReviewRun {
 		const target = this.worker(input.taskId);
@@ -2977,6 +3367,16 @@ export class CrewHost {
 					current.state = 'escalated';
 					await this.saveQuestions();
 					await this.deps.emit({ kind: 'crew.question.escalated', id: question.id });
+					// spec/autonomy#worker-questions: at a level that gives the question away the arbiter answers, outside this queue (it
+					// resolves the arbiter through the app and starts its session); the person answers when it cannot.
+					const arbiter = this.deps.arbiter;
+					if (
+						arbiter &&
+						(await arbiter.answer('workerQuestions').catch(() => 'you')) === 'arbiter'
+					) {
+						void this.questionToArbiter(current).catch(() => {});
+						return;
+					}
 					await this.deps.store
 						.setStatus(
 							{ projectId: this.deps.key.projectId, id: question.workerTaskId },
@@ -3028,11 +3428,17 @@ export class CrewHost {
 	private async resolveQuestion(
 		id: string,
 		answer: string | null,
-		by: 'foreman' | 'human' | null,
+		by: 'foreman' | 'human' | 'arbiter' | null,
 		state: 'answered' | 'cancelled'
 	) {
 		const question = this.questions.find((item) => item.id === id);
 		if (!question || question.state === 'answered' || question.state === 'cancelled') return;
+		// spec/autonomy#worker-questions: the first valid answer wins — the foreman's or the person's ends the arbiter's round unread.
+		if (by !== 'arbiter')
+			for (const run of this.arbiters.filter(
+				(item) => item.state === 'open' && item.kind === 'question' && item.questionId === id
+			))
+				await this.cancelArbiterRun(run);
 		question.state = state;
 		if (answer !== null) question.answer = answer;
 		if (by) question.answeredBy = by;
@@ -3365,7 +3771,10 @@ export class CrewHost {
 		}
 		return { lines: page.slice(start), total: lines.length, ...(start ? { omitted: start } : {}) };
 	}
-	private async workerChangesAt(worker: CrewWorkerRecord, run: ReviewRun | null) {
+	private async workerChangesAt(
+		worker: CrewWorkerRecord,
+		run: Pick<ReviewRun, 'scopeSnapshots'> | null
+	) {
 		const { key, changes, project } = await this.workerChanges(worker);
 		if (!run) return { key, changes, project };
 		const files: ChangedFile[] = [];
@@ -3376,7 +3785,10 @@ export class CrewHost {
 		}
 		return { key, changes: { ...changes, files }, project };
 	}
-	private async readDiff(input: Record<string, unknown>, run: ReviewRun | null = null) {
+	private async readDiff(
+		input: Record<string, unknown>,
+		run: Pick<ReviewRun, 'scopeSnapshots'> | null = null
+	) {
 		const worker = this.worker(input.taskId),
 			{ changes, project } = await this.workerChangesAt(worker, run);
 		const rel = (file: ChangedFile) => {
@@ -4000,6 +4412,7 @@ export class CrewHost {
 			!this.waiting.length &&
 			parts.every((worker) => crewWorkerClosed(worker)) &&
 			!this.reviews.some((run) => run.state === 'reviewing') &&
+			!this.arbiters.some((run) => run.state === 'open') &&
 			!this.questions.some((item) => item.state === 'pending' || item.state === 'escalated')
 		);
 	}
@@ -4051,7 +4464,9 @@ export class CrewHost {
 				this.checks(agent) ||
 				this.isReviewWorker(agent) ||
 				this.dropping.has(worker.taskId) ||
-				(this.deps.self?.live?.() && this.checksSelf(worker.nodeId))
+				(this.deps.self?.live?.() && this.checksSelf(worker.nodeId)) ||
+				// spec/autonomy#arbiter-session: an arbiter keeps its worktree while its round is open.
+				this.arbiters.some((run) => run.taskId === worker.taskId && run.state === 'open')
 			)
 				continue;
 			this.dropping.add(worker.taskId);
@@ -4215,6 +4630,8 @@ export class CrewWorker {
 				'read_plan',
 				'read_sources',
 				'submit_plan_review',
+				// spec/autonomy#arbiter-ruling: the arbiter's ruling, and its answer to a worker's question.
+				...(this.context.role === 'arbiter' ? ['rule', 'prompt_task'] : []),
 			].includes(tool)
 		)
 			throw new Error(`Tool ${tool} is handled elsewhere`);

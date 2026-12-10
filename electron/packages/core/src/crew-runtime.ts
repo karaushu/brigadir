@@ -127,7 +127,7 @@ export type CrewQuestion = {
 	escalateAt: string;
 	state: CrewQuestionState;
 	answer?: string;
-	answeredBy?: 'foreman' | 'human';
+	answeredBy?: 'foreman' | 'human' | 'arbiter';
 };
 export type CrewReportSummary = {
 	taskId: string;
@@ -320,7 +320,8 @@ export function isCrewQuestion(value: unknown): value is CrewQuestion {
 		(value.answer === undefined || text(value.answer, 100_000)) &&
 		(value.answeredBy === undefined ||
 			value.answeredBy === 'foreman' ||
-			value.answeredBy === 'human')
+			value.answeredBy === 'human' ||
+			value.answeredBy === 'arbiter')
 	);
 }
 export function isCrewReportSummary(value: unknown): value is CrewReportSummary {

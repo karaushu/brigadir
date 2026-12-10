@@ -36,11 +36,26 @@ import {
 	type TaskReviewTree,
 	type PlanFinding,
 } from '@brigadir/core';
+import {
+	arbiterReading,
+	noArbiterPrefix,
+	parseRulings,
+	rulingSummary,
+	type AgentProvider,
+	type ArbiterRuling,
+	type AutonomyAnswerer,
+	type AutonomyLevel,
+	type AutonomyPoint,
+	type CrewSpecAgent,
+	type ReviewComment,
+} from '@brigadir/core';
 import { readSnapshots } from '@brigadir/git';
+import type { ArbiterResolution } from './arbiter';
 import { atomicJson, readDocument, safePath, type SessionStore } from '@brigadir/persistence';
 import type { CrewHost, SelfReviewHooks } from './crew';
 import {
 	acceptFindings,
+	arbiterFindingsText,
 	findingBatch,
 	findingCounts,
 	findingsText,
@@ -91,7 +106,19 @@ export function ownReviewCrew(
 export const closureWaitsForCrew = (role: string | null) => role === 'foreman';
 /** What the crew host offers the task's review: its rounds on the task itself (`checkSelf`), the agent's replies and the stop. */
 export type SelfReviewHost = Pick<CrewHost, 'checkSelf' | 'replySelf' | 'stopSelf' | 'selfTrees'> &
-	Partial<Pick<CrewHost, 'dropReviewers'>>;
+	Partial<Pick<CrewHost, 'dropReviewers' | 'cancelArbiter'>>;
+/** spec/autonomy#disputes: what the task's review needs to hand open findings to the arbiter. */
+export type ReviewArbiterDeps = {
+	/** Who answers the point at the task's level (spec/autonomy#points). */
+	answer(point: AutonomyPoint): Promise<AutonomyAnswerer>;
+	level(): AutonomyLevel;
+	/** spec/autonomy#arbiter-who: the app resolves the arbiter of the review's dispute (the author's and the reviewers' providers are the sides). */
+	resolve(review: TaskReview): Promise<ArbiterResolution>;
+	/** The arbiter's node joins the task's crew (under a name the crew does not have yet); the crew host that runs its session. */
+	host(
+		agent: CrewSpecAgent
+	): Promise<{ host: Pick<CrewHost, 'openArbiter' | 'cancelArbiter'>; agent: CrewSpecAgent }>;
+};
 export type TaskReviewDeps = {
 	store: SessionStore;
 	key: TaskKey;
@@ -145,6 +172,8 @@ export type TaskReviewDeps = {
 	planAsks?(): string;
 	/** spec/reviews#smoke: the reviewer's smoke paragraph. */
 	smoke?(): string;
+	/** spec/autonomy#disputes: absent — the open findings always go to the person. */
+	arbiter?: ReviewArbiterDeps;
 };
 /**
  * spec/reviews#loop: the task side of its reviews — the agent's proposal, the review the person, the agent or the host started, and where it is
@@ -456,6 +485,7 @@ export class TaskReviewLife {
 		return this.serial(async () => {
 			const review = this.doc.review;
 			if (!review || !taskReviewLive(review)) return;
+			if (arbiterReading(review)) await this.cancelArbiter(review);
 			await this.host?.stopSelf();
 			if (await this.step({ kind: 'stop' })) await this.finished('stopped');
 		});
@@ -465,6 +495,8 @@ export class TaskReviewLife {
 		return this.serial(async () => {
 			const review = this.doc.review;
 			if (!review || review.state !== 'yours') throw new Error('No review waits for your call.');
+			// spec/autonomy#disputes: the person's answer stands; the arbiter's round ends unread.
+			if (arbiterReading(review)) await this.cancelArbiter(review);
 			if (review.point === 'plan') return this.decidePlan(review, decision);
 			const open = openFindings(await reviewFindings(this.deps.store, this.deps.key, review.id));
 			await this.deps.emit({
@@ -580,7 +612,9 @@ export class TaskReviewLife {
 	}
 	private async finished(
 		state: 'passed' | 'accepted' | 'stopped' | 'outdated',
-		approval?: { open: number }
+		approval?: { open: number },
+		/** spec/autonomy#disputes: the arbiter accepted findings of this review. */
+		arbiter = false
 	) {
 		const review = this.doc.review;
 		if (!review) return;
@@ -604,7 +638,9 @@ export class TaskReviewLife {
 				.prompt(
 					state === 'passed'
 						? 'The review before the pull request passed. Open the pull request now, or push to it if it is open.'
-						: 'The person accepted the open findings of the review before the pull request. Open the pull request now, or push to it if it is open.'
+						: arbiter
+							? 'The arbiter settled the open findings of the review before the pull request. Open the pull request now, or push to it if it is open.'
+							: 'The person accepted the open findings of the review before the pull request. Open the pull request now, or push to it if it is open.'
 				)
 				.catch(() => {});
 	}
@@ -650,6 +686,7 @@ export class TaskReviewLife {
 					if (!this.planAnswered(review, true)) return this.redeliver();
 					return this.planClosure();
 				}
+				if (arbiterReading(review)) await this.cancelArbiter(review);
 				if (review.state === 'yours' && (await this.step({ kind: 'revised' }))) {
 					await this.deps.emit({
 						kind: 'task-review.answered',
@@ -695,6 +732,7 @@ export class TaskReviewLife {
 				const open = authorFindings(review.findings).filter((item) =>
 					['sent', 'open', 'new'].includes(planFindingState(item))
 				);
+				if (arbiterReading(review)) await this.cancelArbiter(review);
 				await this.host?.stopSelf().catch(() => {});
 				// A batch still in the author's queue would send the author back to a plan the person approved.
 				if (review.batch) await this.deps.dropBatch(review.batch).catch(() => {});
@@ -792,7 +830,13 @@ export class TaskReviewLife {
 		if (await this.step({ kind: 'answered' })) await this.round();
 	}
 	/** The batch of one author pass: the first pass takes every finding for the author, a `Fix {n}` pass the ones still open. */
-	private planBatch(review: TaskReview, pass: number, person: boolean) {
+	private planBatch(
+		review: TaskReview,
+		pass: number,
+		person: boolean,
+		/** spec/autonomy#disputes: the arbiter's reasons for the findings it ruled must be fixed. */
+		arbiter?: ReadonlyMap<string, string>
+	) {
 		const list = pass > 1 ? openPlanFindings(review.findings) : authorFindings(review.findings),
 			ids = list.map((item) => ({ id: item.id, version: 1 })),
 			names = [...new Set(list.map((item) => item.reviewer))].join(', '),
@@ -803,9 +847,15 @@ export class TaskReviewLife {
 					? 'then call propose_plan again with the revised split, unchanged if you object to every finding'
 					: 'then present the plan for approval again with ExitPlanMode, unchanged if you object to every finding',
 			checks = `${names} then ${names.includes(',') ? 'check' : 'checks'} only whether each finding is closed.`;
-		const text = person
-			? `The person asks you to fix ${findings} of the plan review that ${n === 1 ? 'is' : 'are'} still open. Revise the plan: fix each one in the plan, or object to it with review_reply(commentId, reason) where commentId is the finding's id; ${again}. ${checks}\n\n${planFindingsText(list, true)}`
-			: `${names} left ${findings} in the plan review. Revise the plan once: fix each finding in the plan, or object to it with review_reply(commentId, reason) where commentId is the finding's id; ${again}. ${checks}\n\n${planFindingsText(list)}`;
+		const revise =
+			review.plan?.kind === 'split'
+				? 'then call propose_plan again with the revised split'
+				: 'then present the plan for approval again with ExitPlanMode';
+		const text = arbiter
+			? `The arbiter ruled that ${findings} must be fixed. ${n === 1 ? 'It is' : 'They are'} from the plan review. Revise the plan: fix each one in the plan; ${revise}. ${checks}\n\n${list.map((item) => `- id ${item.id} [${item.kind}]${item.where ? ` (${item.where})` : ''}: ${item.text}\n  The arbiter's reason: ${arbiter.get(item.id) ?? ''}`).join('\n')}`
+			: person
+				? `The person asks you to fix ${findings} of the plan review that ${n === 1 ? 'is' : 'are'} still open. Revise the plan: fix each one in the plan, or object to it with review_reply(commentId, reason) where commentId is the finding's id; ${again}. ${checks}\n\n${planFindingsText(list, true)}`
+				: `${names} left ${findings} in the plan review. Revise the plan once: fix each finding in the plan, or object to it with review_reply(commentId, reason) where commentId is the finding's id; ${again}. ${checks}\n\n${planFindingsText(list)}`;
 		return {
 			text,
 			batch: {
@@ -816,11 +866,14 @@ export class TaskReviewLife {
 			},
 		};
 	}
-	private async deliverPlan(person: boolean) {
+	/** spec/autonomy#disputes: the arbiter's reasons of the plan batch in flight, so a batch sent again keeps its text. */
+	private planArbiterReasons: { batch: string; reasons: ReadonlyMap<string, string> } | null = null;
+	private async deliverPlan(person: boolean, arbiter?: ReadonlyMap<string, string>) {
 		const review = this.doc.review;
 		if (!review?.plan) return;
 		const pass = review.passes + 1,
-			{ text, batch } = this.planBatch(review, pass, person);
+			{ text, batch } = this.planBatch(review, pass, person, arbiter);
+		this.planArbiterReasons = arbiter ? { batch: batch.id, reasons: arbiter } : null;
 		await this.update({
 			passes: pass,
 			batch: batch.id,
@@ -858,7 +911,13 @@ export class TaskReviewLife {
 	private async redeliver() {
 		const review = this.doc.review;
 		if (!review?.plan || !review.passes) return;
-		const { text, batch } = this.planBatch(review, review.passes, review.passes > 1);
+		const held = this.planArbiterReasons;
+		const { text, batch } = this.planBatch(
+			review,
+			review.passes,
+			review.passes > 1,
+			held && held.batch === review.batch ? held.reasons : undefined
+		);
 		await this.sendPlan(text, batch, review.round);
 	}
 	private async decidePlan(review: TaskReview, decision: 'fix' | 'accept') {
@@ -1008,7 +1067,8 @@ export class TaskReviewLife {
 			introduced: state === 'approved' ? 0 : introduced,
 		});
 		const next = await this.step({ kind: 'verified', open });
-		if (next?.state === 'passed') await this.finished('passed');
+		if (next?.state === 'passed') await this.passed();
+		else if (next?.state === 'yours') this.toArbiter();
 	}
 	/** What the crew host calls back on each round of the task's review. */
 	hooks(): SelfReviewHooks {
@@ -1036,6 +1096,8 @@ export class TaskReviewLife {
 			},
 			// Not through `serial`: a round opens from inside a serial step (`read`, `turnEnded`), and the crew host calls back before it returns.
 			round: (run, state) => this.onRound(run, state),
+			rule: (reviewId, rulings) => this.rule(reviewId, rulings),
+			arbiterFailed: (reviewId, failure) => this.arbiterFailed(reviewId, failure),
 		};
 	}
 	/** spec/reviews#design: a mid-task or before-PR review reads the task's design source and design reviews; a plan review has no design check. */
@@ -1101,7 +1163,283 @@ export class TaskReviewLife {
 			introduced: state === 'approved' ? 0 : counts.introduced,
 		});
 		const next = await this.step({ kind: 'verified', open });
-		if (next?.state === 'passed') await this.finished('passed');
+		if (next?.state === 'passed') await this.passed();
+		else if (next?.state === 'yours') this.toArbiter();
+	}
+	// ── the arbiter (spec/autonomy#disputes) ────────────────────────────────────
+
+	/** spec/autonomy#disputes: all closed or accepted — `passed`, or `accepted` when the arbiter accepted a finding of this review. */
+	private async passed() {
+		const review = this.doc.review;
+		if (!review) return;
+		const byArbiter =
+			review.point === 'plan'
+				? (review.findings ?? []).some((item) => item.acceptedBy === 'arbiter')
+				: (await reviewFindings(this.deps.store, this.deps.key, review.id)).some(
+						(item) => item.review?.acceptedBy === 'arbiter'
+					);
+		if (!byArbiter) return this.finished('passed');
+		await this.update({ state: 'accepted' });
+		await this.finished('accepted', undefined, true);
+		if (review.point === 'mid' && !this.deps.busy())
+			await this.deps
+				.prompt('The arbiter accepted the open findings of the mid-task review. Continue the task.')
+				.catch(() => {});
+	}
+	private disputePoint(review: TaskReview): AutonomyPoint {
+		return review.point === 'plan' ? 'planDisputes' : 'codeDisputes';
+	}
+	/** The closure check left findings open: where the task's level gives them to the arbiter, its round starts after this step. */
+	private toArbiter() {
+		const review = this.doc.review,
+			arbiter = this.deps.arbiter;
+		if (!review || review.state !== 'yours' || !arbiter) return;
+		void this.serial(async () => {
+			if ((await arbiter.answer(this.disputePoint(review)).catch(() => 'you')) !== 'arbiter')
+				return;
+			await this.dispute(review.id);
+		}).catch(() => {});
+	}
+	/** The host that runs the arbiter's session (its node joined the task's crew). */
+	private arbiterHost: Pick<CrewHost, 'openArbiter' | 'cancelArbiter'> | null = null;
+	/** The open findings of the review in dispute. */
+	private async disputed(review: TaskReview) {
+		return review.point === 'plan'
+			? { plan: openPlanFindings(review.findings), code: [] as ReviewComment[] }
+			: {
+					plan: [] as PlanFinding[],
+					code: openFindings(await reviewFindings(this.deps.store, this.deps.key, review.id)),
+				};
+	}
+	/** spec/autonomy#arbiter-session: the arbiter is resolved, its node joins the crew, and a fresh session reads the round in dispute. */
+	private async dispute(id: string) {
+		const review = this.doc.review,
+			deps = this.deps.arbiter;
+		if (!review || review.id !== id || review.state !== 'yours' || !deps) return;
+		// One round of the arbiter per closure check.
+		if (review.arbiter && review.arbiter.round === review.round) return;
+		const { plan, code } = await this.disputed(review),
+			ids = [...plan, ...code].map((item) => item.id);
+		if (!ids.length) return;
+		const chosen = await deps.resolve(review).catch((error: unknown) => ({
+			failure: `${noArbiterPrefix} ${error instanceof Error ? error.message : String(error)}`,
+		}));
+		if ('failure' in chosen) return this.failArbiter(review, chosen.failure, 'no-arbiter');
+		const message = (error: unknown) =>
+			`The arbiter could not start: ${error instanceof Error ? error.message : String(error)}`;
+		let joined: Awaited<ReturnType<ReviewArbiterDeps['host']>>;
+		try {
+			joined = await deps.host(chosen.agent);
+		} catch (error) {
+			return this.failArbiter(review, message(error), 'arbiter-failed', {
+				name: chosen.agent.name,
+				provider: chosen.provider,
+			});
+		}
+		const who = { name: joined.agent.name, provider: chosen.provider },
+			brief = await this.deps.brief().catch(() => '');
+		await this.update({
+			arbiter: { round: review.round, state: 'reading', ...who, at: new Date().toISOString() },
+		});
+		await this.deps.emit({
+			kind: 'task-review.arbiter',
+			id: review.id,
+			point: review.point,
+			state: 'started',
+			arbiter: who.name,
+			provider: who.provider,
+		});
+		try {
+			this.arbiterHost = joined.host;
+			await joined.host.openArbiter({
+				agent: joined.agent,
+				kind: 'dispute',
+				reviewId: review.id,
+				point: review.point,
+				prompt: (arbiterId) => this.arbiterPrompt(review, arbiterId, brief, plan, code),
+			});
+		} catch (error) {
+			const current = this.doc.review;
+			if (current && arbiterReading(current))
+				await this.failArbiter(current, message(error), 'arbiter-failed', who);
+		}
+	}
+	/** spec/autonomy#arbiter-session: the arbiter's prompt — the dispute, both sides' words and the call that settles it (English, rule 12). */
+	private arbiterPrompt(
+		review: TaskReview,
+		arbiterId: string,
+		brief: string,
+		plan: readonly PlanFinding[],
+		code: readonly ReviewComment[]
+	) {
+		const taskId = this.deps.key.id,
+			planDispute = review.point === 'plan';
+		const list = planDispute
+			? plan
+					.map(
+						(item) =>
+							`- id ${item.id} by ${item.reviewer} [${item.kind}]${item.where ? ` (${item.where})` : ''}: ${item.text}${item.answer ? `\n  The author's objection: ${item.answer}` : ''}${item.reason ? `\n  Why the reviewer keeps it open: ${item.reason}` : ''}`
+					)
+					.join('\n')
+			: code
+					.map((item) => {
+						const objection = item.replies?.findLast((reply) => reply.agent)?.text,
+							open = item.replies?.findLast((reply) => !reply.agent)?.text;
+						return `- id ${item.id} by ${item.review?.reviewer ?? item.author}. File ${JSON.stringify(item.anchor.path)}, scope ${item.anchor.scopeId}, lines ${item.anchor.start}-${item.anchor.end}: ${item.text}${objection ? `\n  The author's objection: ${objection}` : ''}${open ? `\n  Why the reviewer keeps it open: ${open}` : ''}`;
+					})
+					.join('\n');
+		const read = planDispute
+			? 'Read the plan with read_plan(taskId, reviewId) and the sources its author saved with read_sources(taskId, reviewId); the files of your tree are the repo as the task has it.'
+			: 'Read the changes with read_diff(taskId, reviewId); the files of your tree are the state in dispute, and you may run commands that change no files to check a claim.';
+		return `Settle the open findings of the ${reviewPointPrompt[review.point]} of task ${taskId} (reviewId ${review.id}, arbiterId ${arbiterId}). For each finding decide: fix (the finding names a real defect the change must not ship with) or accept (the change may ship as it is). Judge only these findings; do not raise new ones.${brief}\nThe reviewer's closure check left them open after the author fixed or objected to them; you are neither side. ${read}\n<findings>\n${list}\n</findings>\nAnswer with one call rule(taskId "${taskId}", reviewId "${review.id}", rulings) with one {findingId, ruling: "fix" | "accept", reason} per open finding, reason 1–1000 characters. Do not change files.`;
+	}
+	/** spec/autonomy#arbiter-ruling: `rule` — checked against the open findings; `fix` goes to the author as one batch, `accept` is recorded. */
+	private rule(reviewId: string, value: unknown) {
+		return this.serial(async () => {
+			const review = this.doc.review,
+				deps = this.deps.arbiter;
+			if (!review || review.id !== reviewId || !arbiterReading(review) || !deps)
+				throw new Error(
+					'Nothing waits for your ruling: the dispute was settled or handed to the person.'
+				);
+			const { plan, code } = await this.disputed(review);
+			const rulings: ArbiterRuling[] = parseRulings(
+					value,
+					[...plan, ...code].map((item) => item.id)
+				),
+				reasons = new Map(rulings.map((item) => [item.findingId, item.reason])),
+				fix = rulings.filter((item) => item.ruling === 'fix').map((item) => item.findingId),
+				accept = rulings.filter((item) => item.ruling === 'accept').map((item) => item.findingId),
+				arbiter = review.arbiter!,
+				name = arbiter.name ?? '',
+				provider = arbiter.provider ?? 'claude';
+			await this.update({ arbiter: { ...arbiter, state: 'ruled', at: new Date().toISOString() } });
+			await this.deps.emit({
+				kind: 'task-review.arbiter',
+				id: review.id,
+				point: review.point,
+				state: 'ruled',
+				arbiter: name,
+				provider,
+				rulings,
+			});
+			// spec/autonomy#decisions: every ruling is a decision of the task.
+			await this.deps.emit({
+				kind: 'autonomy.decided',
+				point: this.disputePoint(review),
+				by: 'arbiter',
+				level: deps.level(),
+				summary: rulingSummary(`arbiter · ${provider}`, rulings).slice(0, 500),
+				ref: { kind: 'review', id: review.id, findings: rulings.map((item) => item.findingId) },
+			});
+			if (accept.length) {
+				if (review.point === 'plan')
+					await this.update({
+						findings: (this.doc.review?.findings ?? []).map((item) =>
+							accept.includes(item.id)
+								? {
+										...item,
+										accepted: true,
+										acceptedBy: 'arbiter' as const,
+										acceptedReason: (reasons.get(item.id) ?? '').slice(0, 1000),
+									}
+								: item
+						),
+					});
+				else await acceptFindings(this.deps.store, this.deps.key, accept, reasons);
+			}
+			if (!fix.length) {
+				await this.step({ kind: 'decided', decision: 'accept' });
+				await this.finished('accepted', undefined, true);
+				if (review.point === 'mid' && !this.deps.busy())
+					await this.deps
+						.prompt(
+							'The arbiter accepted the open findings of the mid-task review. Continue the task.'
+						)
+						.catch(() => {});
+				return { ruled: rulings.length, fix: 0, accept: accept.length };
+			}
+			await this.step({ kind: 'decided', decision: 'fix' });
+			if (review.point === 'plan') await this.deliverPlan(true, reasons);
+			else {
+				const items = code.filter((item) => fix.includes(item.id)),
+					names = [...new Set(items.map((item) => item.review?.reviewer ?? ''))].join(', '),
+					pass = review.passes + 1,
+					batch = findingBatch(`${review.id}/${pass}`, items),
+					n = items.length;
+				await this.update({ passes: pass, batch: batch.id });
+				await this.deliver(
+					`The arbiter ruled that ${n} ${n === 1 ? 'finding' : 'findings'} must be fixed. ${n === 1 ? 'It is' : 'They are'} from the ${reviewPointPrompt[review.point]}. Fix each one; objecting again is not offered. ${names} then ${names.includes(',') ? 'check' : 'checks'} only whether each finding is closed.\n\n${arbiterFindingsText(items, reasons)}`,
+					batch,
+					Math.max(1, review.round)
+				);
+			}
+			return { ruled: rulings.length, fix: fix.length, accept: accept.length };
+		});
+	}
+	/** spec/autonomy#arbiter-ruling: the arbiter's session failed or ended two turns without a ruling — the dispute is the person's. */
+	private arbiterFailed(reviewId: string, failure: string) {
+		return this.serial(async () => {
+			const review = this.doc.review;
+			if (!review || review.id !== reviewId || !arbiterReading(review)) return;
+			await this.failArbiter(review, failure, 'arbiter-failed', {
+				name: review.arbiter?.name ?? '',
+				provider: review.arbiter?.provider ?? 'claude',
+			});
+		});
+	}
+	/** spec/autonomy#rows: the open findings stay with the person, as at Off, with the reason in the strip and a row. */
+	private async failArbiter(
+		review: TaskReview,
+		failure: string,
+		reason: 'no-arbiter' | 'arbiter-failed',
+		who?: { name: string; provider: AgentProvider }
+	) {
+		const text = failure.slice(0, 2000);
+		await this.update({
+			arbiter: {
+				round: review.round,
+				state: 'failed',
+				...(who ? who : {}),
+				failure: text,
+				at: new Date().toISOString(),
+			},
+		});
+		if (who)
+			await this.deps.emit({
+				kind: 'task-review.arbiter',
+				id: review.id,
+				point: review.point,
+				state: 'failed',
+				arbiter: who.name,
+				provider: who.provider,
+				failure: text,
+			});
+		await this.deps.emit({
+			kind: 'autonomy.returned',
+			point: this.disputePoint(review),
+			level: this.deps.arbiter?.level() ?? 'off',
+			reason,
+			ref: { kind: 'review', id: review.id },
+		});
+	}
+	/** spec/autonomy#disputes: the person answered while the arbiter read — its round ends unread. */
+	private async cancelArbiter(review: TaskReview) {
+		const arbiter = review.arbiter;
+		if (!arbiter) return;
+		await this.update({
+			arbiter: { ...arbiter, state: 'cancelled', at: new Date().toISOString() },
+		});
+		if (arbiter.name && arbiter.provider)
+			await this.deps.emit({
+				kind: 'task-review.arbiter',
+				id: review.id,
+				point: review.point,
+				state: 'cancelled',
+				arbiter: arbiter.name,
+				provider: arbiter.provider,
+			});
+		await (this.arbiterHost ?? this.host)?.cancelArbiter?.(review.id).catch(() => {});
 	}
 }
 /** The newest review batch of the task's own review in the journal: the turn that took it, else the queued prompt that holds it. */

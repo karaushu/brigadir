@@ -39,6 +39,7 @@ const deciderWords = {
 /** spec/autonomy#rows «Back to you»: why a point the level gives away came back to the person. */
 const reasonWords: Record<AutonomyReturnReason, MessageKey> = {
 	'no-arbiter': 'no arbiter is available',
+	'arbiter-failed': 'the arbiter failed',
 	'no-plan-review': 'no plan review',
 	'stop-list': 'the stop list',
 	'ci-failed': 'two CI fixes failed',

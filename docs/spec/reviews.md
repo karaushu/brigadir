@@ -159,7 +159,8 @@ opening the pull request itself (`gh pr create` or any other way); the person's 
 - **The end.** A review before the PR the agent started that ends `passed` or `accepted` while the agent waits prompts it
   once: `The review before the pull request passed. Open the pull request now, or push to it if it is open.` (or `The
 person accepted the open findings of the review before the pull request. Open the pull request now, or push to it if
-it is open.`). A review that ends `stopped` prompts nothing: the person stopped it.
+it is open.`, or, when the [arbiter](autonomy.md#disputes) accepted findings, `The arbiter settled the open findings of
+the review before the pull request. Open the pull request now, or push to it if it is open.`). A review that ends `stopped` prompts nothing: the person stopped it.
 
 <a id="loop"></a>
 
@@ -235,7 +236,8 @@ problem the fix brought in) is accepted.`), a `replyTo` that is not this reviewe
   `outdated`: it covers only the snapshot it read. A mid-task review stays as it ended: the agent works on after it.
 - **A mid-task review that ends** `passed` with no findings, or `accepted`, while the task's agent waits prompts it once
   with `The mid-task review passed. Continue the task.` (or `The person accepted the open findings of the mid-task
-review as they are. Continue the task.`).
+review as they are. Continue the task.`, or `The arbiter accepted the open findings of the mid-task review. Continue
+the task.`).
 
 <a id="findings"></a>
 
@@ -733,12 +735,15 @@ A Small task, or a task with no class, that grows past the limit gets a mid-task
   `startedAt`, `state` ∈ `waiting | reading | fixing | verifying | yours | passed | accepted | stopped | failed |
 outdated`, `round` (runs opened: 1 = the read, then closure checks), `passes` (author passes), `reviewers`,
   `trees` (the result tree per repo of the last run), `base?`, `batch?` (the last batch sent to the agent: the turn
-  that takes it opens the closure check, also after a restart), `failure?`, `finishedAt?`. A plan review adds `plan`
+  that takes it opens the closure check, also after a restart), `failure?`, `finishedAt?`, `arbiter?` (the
+  [arbiter's](autonomy.md#disputes) latest round: `round`, `state` ∈ `reading | ruled | failed | cancelled`, `name?`,
+  `provider?`, `failure?`, `at`). A plan review adds `plan`
   (`kind` ∈ `approval | split`; `id`, `revision`, `text` — the permission request or the crew plan presented last, its
   revision and its plan; `read` — the revision of the first read; `seen`, `seenText?` — the revision the current round
   reads; `base?`, `baseText?` — the one the previous round read, the closure check's diff base; `sentAt?` — the journal
   seq of the last batch; `queued?` — that batch waits in the author's queue; `approved?` — the plan was approved, so the next presentation is a new plan) and `findings` (`id`, `kind`, `text`, `where?`,
-  `reviewer`, `round`, and the marks `open?`, `closed?`, `introduced?`, `accepted?`, `answer?`, `reason?`). Both
+  `reviewer`, `round`, and the marks `open?`, `closed?`, `introduced?`, `accepted?`, `acceptedBy?` (`arbiter`),
+  `acceptedReason?`, `answer?`, `reason?`). Both
   are optional: earlier documents load as they are. A review that goes to `past` keeps its plan's revisions and `approved`,
   not its texts; readers take the document up to 16 MiB. A version-1 document reads as
   a `pre-pr` review started by the person; a review that was fixing takes its batch from the journal (the turn that

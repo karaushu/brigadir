@@ -27,6 +27,9 @@ export type ReviewCommentRound = {
 	closed?: number;
 	introduced?: number;
 	accepted?: boolean;
+	/** spec/autonomy#disputes: the arbiter accepted it open, with its reason; absent — the person did. */
+	acceptedBy?: 'arbiter';
+	acceptedReason?: string;
 };
 /** The thread under a reviewer's comment: the task agent's answer (`review_reply`) or a reviewer insisting in round 2. */
 export type ReviewReply = {
@@ -129,7 +132,10 @@ function isReviewCommentRound(value: unknown): value is ReviewCommentRound {
 		[value.open, value.closed, value.introduced].every(
 			(round) => round === undefined || (Number.isSafeInteger(round) && Number(round) >= 1)
 		) &&
-		(value.accepted === undefined || value.accepted === true)
+		(value.accepted === undefined || value.accepted === true) &&
+		(value.acceptedBy === undefined || value.acceptedBy === 'arbiter') &&
+		(value.acceptedReason === undefined ||
+			(typeof value.acceptedReason === 'string' && value.acceptedReason.length <= 1000))
 	);
 }
 export function isReviewReply(value: unknown): value is ReviewReply {

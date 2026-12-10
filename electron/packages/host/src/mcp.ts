@@ -206,6 +206,7 @@ const whenToUse: Record<string, string> = {
 		'Call it only for two or more independent parts that are each large enough for a session of their own; do a small task yourself.',
 	dismiss_worker: 'Call it when a worker’s part is not needed any more.',
 	request_model: 'Call it only when no role fits a part.',
+	rule: 'Call it once, when you have judged every open finding of the dispute you were asked to settle.',
 };
 /** spec/design-review#tool: where something is on a screenshot, as fractions of its width and height. */
 const designArea = z.object({
@@ -1046,6 +1047,25 @@ const crewShapes: Record<CrewToolName, { description: string; shape: z.ZodRawSha
 			effort: z.string().max(200).optional(),
 		},
 	},
+	// spec/autonomy#arbiter-ruling: the arbiter's ruling on every open finding of a review.
+	rule: {
+		description:
+			'Your ruling on the open findings of the review in dispute: one item per open finding, {findingId, ruling, reason}. ruling is fix (the finding names a real defect the change must not ship with) or accept (the change may ship as it is); reason (1–1000 characters) says why. Judge only these findings; raise nothing new.',
+		shape: {
+			taskId,
+			reviewId: z.string().min(1).max(128),
+			rulings: z
+				.array(
+					z.object({
+						findingId: z.string().min(1).max(200),
+						ruling: z.enum(['fix', 'accept']),
+						reason: z.string().min(1).max(1000),
+					})
+				)
+				.min(1)
+				.max(200),
+		},
+	},
 };
 /** The request id doubles as the idempotency key of crew calls (`post_note` after a retry), as it did through the SDK. */
 const crewTool = (name: CrewToolName): Tool => ({
@@ -1126,7 +1146,8 @@ export function mcpTools(
 				((modules.simulator || modules.browser) &&
 					(role === null || role === 'auto' || role === 'developer'))) &&
 			(humanToolsAllowed(role) ||
-				isWorkspaceTool(tool.name) ||
+				// spec/autonomy#arbiter-session: the arbiter only reads — no project commands, browser or simulator.
+				(isWorkspaceTool(tool.name) && role !== 'arbiter') ||
 				tool.name === 'submit_design_review' ||
 				smokeTools.has(tool.name) ||
 				// spec/reviews#points: a crew developer's part is a task with reviews of its own.

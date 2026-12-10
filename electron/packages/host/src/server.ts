@@ -188,6 +188,15 @@ import { AutonomyLife } from './autonomy';
 import { AutonomyPullRequests } from './autonomy-pr';
 import { reviewFindings } from './review-findings';
 import { Forge } from '@brigadir/forge';
+import type { ArbiterResolution } from './arbiter';
+import {
+	arbiterName,
+	isArbiterNodeId,
+	isCrewSpecAgent,
+	type AgentProvider,
+	type AutonomyPoint,
+	type CrewSpecAgent,
+} from '@brigadir/core';
 import { claudeSubagentModel, compactionWindow } from './agent-settings';
 import { TaskBudget } from './task-budget';
 import { terminalColors } from './terminal-colors';
@@ -433,6 +442,17 @@ export async function startHost(config: HostConfig) {
 				);
 			return [...new Set(texts.flatMap((item) => figmaLinks(item)))].slice(0, 20);
 		},
+		// spec/autonomy#disputes: the open findings go to the arbiter where the task's level gives them to it.
+		arbiter: {
+			answer: (point) => autonomy.answer(point),
+			level: () => autonomy.level(),
+			resolve: async (review) =>
+				resolveArbiter(
+					(await store.task(config.key)).provider ?? null,
+					review.reviewer?.provider ?? null
+				),
+			host: (agent) => joinArbiter(agent),
+		},
 		crew: async (start, named): Promise<CrewHost> => {
 			const current = await store.task(config.key),
 				existing = current.crew ?? current.reviewCrew,
@@ -516,6 +536,90 @@ export async function startHost(config: HostConfig) {
 			return null;
 		}
 	}
+	/**
+	 * spec/autonomy#arbiter-who: the app resolves the arbiter from Customize per action, the sign-ins and the catalogs; without a window (or an
+	 * answer), a fresh session of the reviewer's provider, else of the task's own.
+	 */
+	async function resolveArbiter(
+		author: AgentProvider | null,
+		reviewer: AgentProvider | null
+	): Promise<ArbiterResolution> {
+		if (ui) {
+			const answer = await ui.request('review_arbiter', { author, reviewer }).catch(() => null);
+			if (isRecord(answer) && typeof answer.failure === 'string')
+				return { failure: answer.failure.slice(0, 2000) };
+			if (
+				isRecord(answer) &&
+				isCrewSpecAgent(answer.agent) &&
+				isArbiterNodeId(answer.agent.id) &&
+				answer.agent.role === 'reviewer' &&
+				(answer.provider === 'claude' || answer.provider === 'codex')
+			)
+				return { agent: answer.agent, provider: answer.provider };
+		}
+		const provider = reviewer ?? author ?? 'claude';
+		const agent = resolveCrewAgent(
+			{
+				id: `arbiter-${Date.now().toString(36)}`,
+				name: arbiterName(provider),
+				template: 'reviewer',
+				provider,
+			},
+			{ lookup: templateLookup([...builtinAgentTemplates]), defaultProvider: provider },
+			[],
+			false
+		);
+		return { agent: { ...agent, role: 'reviewer', zone: [], checkedBy: [], agents: [] }, provider };
+	}
+	/**
+	 * spec/autonomy#arbiter-session: the arbiter's node joins the task's crew like a reviewer's — a foreman's crew, else the review crew (an
+	 * Auto agent before its first hire carries it in its own) — and checks nothing. Returns the crew host that runs its session.
+	 */
+	async function joinArbiter(
+		agent: CrewSpecAgent
+	): Promise<{ host: CrewHost; agent: CrewSpecAgent }> {
+		const current = await store.task(config.key),
+			review = current.reviewCrew ?? taskReviewSpec(current.provider ?? 'claude', []),
+			inCrew = !!(foremanTask && crewHost && current.crew),
+			agents = inCrew ? current.crew!.root.agents : review.root.agents;
+		// A crew's names are unique: a later round on the same provider is `Arbiter · Codex 2`.
+		const taken = new Set(
+				[...specAgents((inCrew ? current.crew! : review).root), ...agents].map((item) =>
+					item.name.toLowerCase()
+				)
+			),
+			base = agent.name;
+		let name = base;
+		for (let n = 2; taken.has(name.toLowerCase()); n++) name = `${base} ${n}`;
+		const node: CrewSpecAgent = {
+				...agent,
+				name,
+				role: 'reviewer',
+				zone: [],
+				checkedBy: [],
+				agents: [],
+			},
+			add = (list: readonly CrewSpecAgent[]) => [
+				...list.filter((item) => item.id !== node.id),
+				node,
+			];
+		if (inCrew && crewHost) {
+			const spec = {
+				...current.crew!,
+				root: { ...current.crew!.root, agents: add(current.crew!.root.agents) },
+			};
+			await store.updateTask(config.key, { crew: spec });
+			crewHost.adoptSpec(spec);
+			return { host: crewHost, agent: node };
+		}
+		const spec = { ...review, root: { ...review.root, agents: add(review.root.agents) } };
+		await store.updateTask(config.key, { reviewCrew: spec });
+		if (autoTask && crewHost)
+			crewHost.adoptSpec(autoSpecWithReviewers({ ...current, reviewCrew: spec }));
+		else if (crewHost) crewHost.adoptSpec(spec);
+		else crewHost = await crewHostFor(selfContext(spec));
+		return { host: crewHost, agent: node };
+	}
 	const selfContext = (spec: CrewSpec): CrewContext => ({
 		role: 'foreman',
 		crewKey: config.key,
@@ -542,6 +646,15 @@ export async function startHost(config: HostConfig) {
 			prompt: (text: string, marker: Extract<SessionEvent, { kind: 'turn.started' }>['crew']) =>
 				command({ kind: 'prompt', text, ...(marker ? { crew: marker } : {}) }),
 			self: taskReview.hooks(),
+			// spec/autonomy#worker-questions: a worker's question nobody answered goes to the arbiter where the level gives it to it.
+			arbiter: {
+				answer: (point: AutonomyPoint) => autonomy.answer(point),
+				level: () => autonomy.level(),
+				resolve: (author: AgentProvider | null, reviewer: AgentProvider | null) =>
+					resolveArbiter(author, reviewer),
+				adopt: async (agent: CrewSpecAgent) => (await joinArbiter(agent)).agent,
+				emit: (event: SessionEvent) => emit(event),
+			},
 			// spec/crew#budget-pause: waiting hires stay waiting while the task is held at its budget.
 			held: () => budgetBlocks(),
 			dropQuestion: (questionId: string) =>

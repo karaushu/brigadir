@@ -267,10 +267,16 @@ A provider that cannot read now is passed over as for reviewers. The arbiter is 
 - **What it reads:** the task's prompt; per open finding its text, place and kind, the author's objection
   (`review_reply`), the reviewer's reason it is still open, and the diff of the files the finding names
   (`read_diff`, one file at a time); for a plan, the plan's revision and its diff (`read_plan`). It may read the
-  files of its tree and run commands that change no files, as a reviewer checks a doubt.
-- **The prompt** (English, rule 12): `Settle the open findings of the <point name> of task <id> (reviewId …). For each
-  finding decide: fix (the finding names a real defect the change must not ship with) or accept (the change may ship
-  as it is). Judge only these findings; do not raise new ones.`
+  files of its tree and run commands that change no files, as a reviewer checks a doubt. It has no project commands, browser or
+  simulator tools.
+- **Its node** joins the task's crew as a reviewer's does (a foreman's crew, else the review crew), with an id
+  `arbiter-…`, and checks nothing. Its first prompt only asks it to wait; the round's prompt follows once its tree holds
+  the snapshot. `crew-arbiters.json` in the task's folder keeps each round (open ones, and the last 20 that ended), so a
+  restart finds the round it sent.
+- **The prompt** (English, rule 12): `Settle the open findings of the <point name> of task <id> (reviewId …, arbiterId
+  …). For each finding decide: fix (the finding names a real defect the change must not ship with) or accept (the
+  change may ship as it is). Judge only these findings; do not raise new ones.`, the task's prompt, what to read, the
+  findings with both sides' words, and the `rule` call to answer with.
 
 <a id="arbiter-ruling"></a>
 
@@ -282,8 +288,11 @@ review (`<id> is not an open finding of this review.`) and a call that leaves an
 on every open finding: <ids>.`).
 
 - For a worker's question, the arbiter answers with `prompt_task(taskId, text, questionId)` as the parent would.
-- An arbiter whose turn ends without a ruling is prompted once more; a second turn without one sends the dispute to the
-  person.
+- An arbiter whose turn ends without a ruling is prompted once more (`Your turn ended without a ruling … Without a
+  ruling the dispute goes to the person.`); a second turn without one sends the dispute to the person, and so does a
+  session that does not start or stops. The point's row says `the arbiter failed`.
+- The ruling answers the call with its counts; a call after the round ended (the person answered, or the dispute went
+  to the person) is refused: `Nothing waits for your ruling: the dispute was settled or handed to the person.`
 
 <a id="decisions"></a>
 
@@ -299,7 +308,8 @@ Every answer autonomy gives instead of the person is a decision of the task.
   parts: a pull request's ref carries its repo (`scopeId`) and link, a CI run's its repo, link, pull request, `workflow`
   and `attempt` (the fix's number of the two).
 - **Back to the person.** A point the level gives away that goes to the person after all journals `autonomy.returned`
-  `{point, level, reason, ref?}` — `reason` one of `no-arbiter`, `no-plan-review`, `stop-list`, `ci-failed` — and its row
+  `{point, level, reason, ref?}` — `reason` one of `no-arbiter`, `arbiter-failed`, `no-plan-review`, `stop-list`,
+  `ci-failed` — and its row
   says why ([Rows](#rows)). The task is `needs-you` while its agent is idle.
 - **`record_decision(topic, decision, reason)`** — a person tool of the solo, Auto and foreman agents, offered from the
   first session at every level (the tool list never changes in a session). `topic` ≤ 200, `decision` ≤ 2000, `reason`
@@ -317,13 +327,13 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
 | Point                    | Row                                                                         |
 | ------------------------ | --------------------------------------------------------------------------- |
 | Plan approval            | `plan approved by Brigadir · after the plan review`                         |
-| Open findings            | `arbiter · <provider> · fix 2 · accept 1`; expanded: each finding with its ruling and reason |
+| Open findings            | `arbiter · <provider> · fix 2 · accept 1`; expanded: each finding with its ruling and reason. Before the ruling `arbiter · <provider> · arbiter reading`, then `cancelled by you` when the person answered first |
 | Gaps, the agent's question, `record_decision` | `decided by <agent> · <topic>`; expanded: the decision and its reason |
 | Hiring, a model          | `hired by Brigadir · 2 workers`, `model <model> · chosen by Brigadir`        |
 | A worker's question      | `arbiter answered <worker>`                                                 |
 | Pull request, CI         | `pull request #<n> opened by <agent>`, `CI fix <n> of 2 · <workflow>`       |
 | Budget                   | `stopped at the budget · draft pull request #<n>`                           |
-| Back to you              | `<point> goes to you · <reason>` (`no arbiter is available`, `no plan review`, `the stop list`, `two CI fixes failed`) |
+| Back to you              | `<point> goes to you · <reason>` (`no arbiter is available`, `the arbiter failed`, `no plan review`, `the stop list`, `two CI fixes failed`) |
 
 <a id="change"></a>
 
@@ -433,8 +443,10 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 - Journal events: `autonomy.level`, `autonomy.decided`, `autonomy.returned` (rule 2: new kinds, nothing new required
   elsewhere). A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
   `pr`; the chat shows its decision row instead of the message. A CI run's ref also carries its commit (`sha`).
-  `question.resolved` gains `by`; a review's finding gains `acceptedBy`; an `ask_foreman` question gains
-  `answeredBy: arbiter`. A question of `ask_user` carries its optional `stop` (one line, 1–200 characters).
+  `question.resolved` gains `by`; a review's finding gains `acceptedBy` and `acceptedReason`; an `ask_foreman`
+  question gains `answeredBy: arbiter`. The arbiter's round journals `task-review.arbiter` `{id, point, state:
+  started | ruled | failed | cancelled, arbiter, provider, rulings?, failure?}`; the review keeps its latest round as
+  `arbiter` ([Data](reviews.md#data)). When no arbiter is resolved there is no round, only `autonomy.returned`. A question of `ask_user` carries its optional `stop` (one line, 1–200 characters).
 
 <a id="later"></a>
 

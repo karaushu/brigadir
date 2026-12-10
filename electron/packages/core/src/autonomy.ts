@@ -260,11 +260,12 @@ export type AutonomyRef =
 /** spec/autonomy#ci: the fixes the agent gets per pull request before a failure goes to the person. */
 export const autonomyCIFixes = 2;
 /**
- * spec/autonomy#rows: why a point autonomy gives away went to the person — no arbiter is available, there is no plan review, the
- * action is on the stop list, or two CI fixes failed.
+ * spec/autonomy#rows: why a point autonomy gives away went to the person — no arbiter is available, the arbiter failed, there is no
+ * plan review, the action is on the stop list, or two CI fixes failed.
  */
 export const autonomyReturnReasons = [
 	'no-arbiter',
+	'arbiter-failed',
 	'no-plan-review',
 	'stop-list',
 	'ci-failed',

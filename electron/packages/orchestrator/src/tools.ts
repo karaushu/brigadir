@@ -19,7 +19,8 @@ export type CrewToolName =
 	| 'read_notes'
 	| 'hire_workers'
 	| 'dismiss_worker'
-	| 'request_model';
+	| 'request_model'
+	| 'rule';
 export const foremanTools: readonly CrewToolName[] = [
 	'propose_plan',
 	'create_worker_task',
@@ -65,9 +66,20 @@ export const reviewerTools: readonly CrewToolName[] = [
 	'post_note',
 	'read_notes',
 ];
+/**
+ * spec/autonomy#arbiter-session: the arbiter reads the dispute through the host (the diff, the plan, the sources) and answers with `rule`, or a
+ * worker's question with `prompt_task` and its questionId. It asks nobody and posts no notes.
+ */
+export const arbiterTools: readonly CrewToolName[] = [
+	'read_diff',
+	'read_plan',
+	'read_sources',
+	'rule',
+	'prompt_task',
+];
 /** `BRIGADIR_ROLE` values: the root foreman talks to the human (`ask_user`); a lead asks its parent instead (spec/crew#subordinates); `auto` is the
- *  agent of an Auto task, which writes code and may hire (spec/crew#auto). */
-export type CrewProcessRole = 'foreman' | 'lead' | 'developer' | 'reviewer' | 'auto';
+ *  agent of an Auto task, which writes code and may hire (spec/crew#auto); `arbiter` settles a dispute (spec/autonomy#arbiter). */
+export type CrewProcessRole = 'foreman' | 'lead' | 'developer' | 'reviewer' | 'auto' | 'arbiter';
 export function crewTools(role: CrewProcessRole): readonly CrewToolName[] {
 	switch (role) {
 		case 'foreman':
@@ -80,6 +92,8 @@ export function crewTools(role: CrewProcessRole): readonly CrewToolName[] {
 			return reviewerTools;
 		case 'auto':
 			return autoTools;
+		case 'arbiter':
+			return arbiterTools;
 	}
 }
 export function crewProcessRole(role: CrewRole, isRoot: boolean): CrewProcessRole {
@@ -91,7 +105,8 @@ export function isCrewProcessRole(value: unknown): value is CrewProcessRole {
 		value === 'lead' ||
 		value === 'developer' ||
 		value === 'reviewer' ||
-		value === 'auto'
+		value === 'auto' ||
+		value === 'arbiter'
 	);
 }
 export function toolAllowed(role: CrewProcessRole, tool: string): tool is CrewToolName {

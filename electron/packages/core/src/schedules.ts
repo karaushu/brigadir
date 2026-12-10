@@ -1,3 +1,4 @@
+import { isAutonomyLevel } from './autonomy';
 import { isRecord, isId, type AgentTask } from './workspace';
 import { isLaunchInput, type TaskLaunch } from './launch';
 import { isCrewLaunch, type CrewLaunch } from './crew';
@@ -30,6 +31,8 @@ export type ScheduleBlank = {
 	launch?: TaskLaunch;
 	crew?: CrewLaunch;
 	options?: { id: string; value: string }[];
+	/** spec/autonomy#task-level: the level of every run; absent — `As in Settings`. */
+	autonomy?: import('./autonomy').AutonomyLevel;
 };
 export type ScheduleRunStatus = 'started' | 'skipped' | 'missed' | 'failed-to-start';
 export type ScheduleRunReason =
@@ -241,7 +244,8 @@ export function isScheduleBlank(value: unknown): value is ScheduleBlank {
 		(value.transport === 'gui' || value.transport === 'terminal') &&
 		(value.launch === undefined || isLaunchInput(value.launch)) &&
 		(value.crew === undefined || isCrewLaunch(value.crew)) &&
-		(value.options === undefined || isOptions(value.options))
+		(value.options === undefined || isOptions(value.options)) &&
+		(value.autonomy === undefined || isAutonomyLevel(value.autonomy))
 	);
 }
 const isRun = (value: unknown): value is ScheduleRun =>

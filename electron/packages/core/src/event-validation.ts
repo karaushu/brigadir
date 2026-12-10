@@ -110,6 +110,18 @@ const permission = object({
 	tool,
 	options: array(object({ id: text, name: text, kind: text })),
 });
+/** spec/autonomy#decisions */
+const decidedFields: Check = object({
+	point: nil(isAutonomyPoint),
+	by: (v) => v === 'host' || v === 'arbiter' || v === 'agent',
+	level: isAutonomyLevel,
+	summary: (v) =>
+		typeof v === 'string' &&
+		v.trim().length > 0 &&
+		v.length <= autonomySummaryLimit &&
+		!/[\r\n]/.test(v),
+	ref: isAutonomyRef,
+});
 const checks: Record<string, Check> = {
 	'prompt.queued': object({ prompt: isQueuedPrompt }, { before: isAttachmentId }),
 	'prompt.steered': object({ prompt: isQueuedPrompt }),
@@ -243,17 +255,12 @@ const checks: Record<string, Check> = {
 		},
 		{ reason: (v) => v === 'no-worktree' }
 	),
-	'autonomy.decided': object({
-		point: nil(isAutonomyPoint),
-		by: (v) => v === 'host' || v === 'arbiter' || v === 'agent',
-		level: isAutonomyLevel,
-		summary: (v) =>
-			typeof v === 'string' &&
-			v.trim().length > 0 &&
-			v.length <= autonomySummaryLimit &&
-			!/[\r\n]/.test(v),
-		ref: isAutonomyRef,
-	}),
+	'autonomy.decided': (v) =>
+		isRecord(v) &&
+		// spec/autonomy#decisions: a null point is the agent's own record, and only that.
+		(v.point === null) === (isRecord(v.ref) && v.ref.kind === 'decision') &&
+		(v.point !== null || v.by === 'agent') &&
+		decidedFields(v),
 	'task.proposal.requested': object({ proposal: isTaskProposal }),
 	'task.proposal.resolved': object({ id: text, task: isTaskProposalResult }),
 	'turn.started': object(

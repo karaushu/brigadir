@@ -4049,23 +4049,31 @@ void app.whenReady().then(async () => {
 	});
 	// spec/autonomy#change: a task's own level goes to its host (or task.json and its journal while none runs); the global one is a
 	// setting every task host watches. Custom needs its table; a worker, a reviewer and an arbiter have no level of their own.
-	handle('autonomy:set', async (level: AutonomyLevel | null, key?: TaskKey) => {
-		if (level === 'custom' && !appliedSettings.autonomy.custom)
-			throw new Error('Custom autonomy needs its table in Settings first.');
-		if (key) {
-			const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
-				task = await store.task(key);
-			if (task.crewTaskId) throw new Error('A crew member runs at the level of its crew.');
-			await sessions.command(key, { kind: 'setAutonomy', level });
+	// One change at a time; each reads the file first, so a stop list the person edited by hand stays.
+	let autonomyChange: Promise<unknown> = Promise.resolve();
+	handle('autonomy:set', (level: AutonomyLevel | null, key?: TaskKey) => {
+		const run = autonomyChange.then(async () => {
+			const fresh = (await settings.read()).autonomy;
+			if (level === 'custom' && !fresh.custom)
+				throw new Error('Custom autonomy needs its table in Settings first.');
+			if (key) {
+				const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
+					task = await store.task(key);
+				if (task.crewTaskId) throw new Error('A crew member runs at the level of its crew.');
+				await sessions.command(key, { kind: 'setAutonomy', level });
+				return settingsSnapshot(appliedSettings);
+			}
+			if (!level) throw new Error('The global level cannot follow another.');
+			if (fresh.level === level && appliedSettings.autonomy.level === level)
+				return settingsSnapshot(appliedSettings);
+			appliedSettings = await settings.save({
+				...appliedSettings,
+				autonomy: { ...fresh, level },
+			});
 			return settingsSnapshot(appliedSettings);
-		}
-		if (!level) throw new Error('The global level cannot follow another.');
-		if (appliedSettings.autonomy.level === level) return settingsSnapshot(appliedSettings);
-		appliedSettings = await settings.save({
-			...appliedSettings,
-			autonomy: { ...appliedSettings.autonomy, level },
 		});
-		return settingsSnapshot(appliedSettings);
+		autonomyChange = run.catch(() => {});
+		return run;
 	});
 	// spec/remote-access-and-mobile#architecture, spec/remote-access-and-mobile#pairing: remote access. The working machine's rows; managing access is refused to a device in `dispatch`.
 	handleClient('remote:status', (client) => remoteAccess.status(client));
@@ -4216,6 +4224,9 @@ void app.whenReady().then(async () => {
 					sheet.attachments
 				)
 			: undefined;
+		// spec/autonomy#task-level: the edit sheet's `Autonomy`; null — `As in Settings`.
+		if (sheet && sheet.autonomy !== undefined)
+			await sessions.command(key, { kind: 'setAutonomy', level: sheet.autonomy });
 		const task = await boards.edit(key, text, provider, transport, launch, {
 			...(sheet ? { name: sheet.name ?? null } : {}),
 			...(options ? { options } : {}),
@@ -6040,7 +6051,7 @@ void app.whenReady().then(async () => {
 		store: schedulesStore,
 		tasks: async () => (await taskDiffs.decorate(await sessions.workspace())).tasks,
 		createRun: async (schedule, due, quiet) => {
-			const { prompt, provider, transport, launch, crew, options } = schedule.task,
+			const { prompt, provider, transport, launch, crew, options, autonomy } = schedule.task,
 				title = `${schedule.name} · ${runWhen(schedule, due)}`.slice(0, 80);
 			const task = await createSheetTask(
 				schedule.projectId,
@@ -6050,7 +6061,11 @@ void app.whenReady().then(async () => {
 				false,
 				launch,
 				crew,
-				{ name: title, ...(options?.length ? { options } : {}) },
+				{
+					name: title,
+					...(options?.length ? { options } : {}),
+					...(autonomy ? { autonomy } : {}),
+				},
 				false
 			);
 			const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR);

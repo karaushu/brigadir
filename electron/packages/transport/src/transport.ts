@@ -40,7 +40,8 @@ import {
 	type SubagentState,
 } from '@brigadir/core';
 /** spec/composer#mentions: an attachment input with the id its token carries in the prompt text; inputs the host adds (brief, context) have none. */
-export type PromptInput = AttachmentInput & { id?: string };
+/** `lead`: the host's instruction that goes before the person's text (spec/autonomy#change). */
+export type PromptInput = AttachmentInput & { id?: string; lead?: true };
 import { adapterCommand, type AdapterCommand } from './adapter';
 import {
 	compactionUpdate,
@@ -1092,8 +1093,9 @@ export class AgentTransport {
 			part.kind === 'text' ? { type: 'text' as const, text: part.text } : block(byId.get(part.id)!)
 		);
 		return [
+			...attachments.filter((input) => input.lead && typeof input.id !== 'string').map(block),
 			...ordered,
-			...attachments.filter((input) => typeof input.id !== 'string').map(block),
+			...attachments.filter((input) => !input.lead && typeof input.id !== 'string').map(block),
 			...resources.map((resource) => ({ type: 'resource_link' as const, ...resource })),
 		];
 	}

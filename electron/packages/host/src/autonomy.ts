@@ -69,6 +69,9 @@ export class AutonomyLife {
 	private watcher: FSWatcher | null = null;
 	private timer: NodeJS.Timeout | null = null;
 	private reading: Promise<void> = Promise.resolve();
+	private setting: Promise<void> = Promise.resolve();
+	/** A resumed session with nothing kept of what it was told, and no system prompt that carried the brief. */
+	private unknown = false;
 	constructor(private deps: AutonomyDeps) {}
 	async start() {
 		this.settings = await readAutonomySettings(this.deps.root);
@@ -98,17 +101,29 @@ export class AutonomyLife {
 		this.briefView = this.view();
 		return autonomyBrief(this.briefView);
 	}
-	/** A session started: a fresh one read the brief; a resumed one knows what it was told before (or the brief, when nothing was kept). */
-	async sessionStarted(fresh: boolean) {
+	/**
+	 * A session started. A fresh one gets the brief (in its system prompt, or with its first prompt). A resumed one knows what it was
+	 * told before; with nothing kept, only a system prompt carried the brief — otherwise the level is unknown to it and the next prompt
+	 * states it.
+	 */
+	async sessionStarted(fresh: boolean, briefInSystemPrompt: boolean) {
 		if (!this.deps.eligible || !this.briefView) return;
-		if (fresh || !this.told) await this.keep(this.briefView);
+		this.unknown = false;
+		if (fresh || (!this.told && briefInSystemPrompt)) await this.keep(this.briefView);
+		else if (!this.told) this.unknown = true;
 	}
 	/** spec/autonomy#change: the sentences for the head of the next prompt, when the level, the Custom table or the stop list changed. */
 	async note(): Promise<{ text: string; view: AutonomyView } | null> {
-		if (!this.deps.eligible || !this.told) return null;
+		if (!this.deps.eligible || (!this.told && !this.unknown)) return null;
 		// The prompt may start before the watcher's read: read the settings now, through the same queue.
 		await this.refresh();
 		const now = this.view();
+		// A resumed session that never read its level: at Off nothing differs from a session without autonomy; above it, the brief's lines.
+		if (!this.told) {
+			if (now.level !== 'off') return { text: autonomyBrief(now), view: now };
+			await this.keep(now);
+			return null;
+		}
 		if (sameAutonomyView(this.told, now)) return null;
 		const text = autonomyNotice(this.told, now);
 		return text ? { text, view: now } : null;
@@ -118,10 +133,17 @@ export class AutonomyLife {
 		await this.keep(view);
 	}
 	/** spec/autonomy#change: the person's choice of the task's own level; null — it follows the global one again. */
-	async setOwn(level: AutonomyLevel | null) {
-		if ((this.deps.task().autonomy ?? null) === level) return;
-		this.deps.setTask(await this.deps.store.updateTask(this.deps.key, { autonomy: level }));
-		await this.deps.emit({ kind: 'autonomy.level', level, by: 'person', scope: 'task' });
+	setOwn(level: AutonomyLevel | null) {
+		// One change at a time: the check, the journal and task.json go together, the journal first so a write that stops halfway
+		// leaves an entry, never a silent level.
+		const run = this.setting.then(async () => {
+			const current = await this.deps.store.task(this.deps.key);
+			if ((current.autonomy ?? null) === level) return;
+			await this.deps.emit({ kind: 'autonomy.level', level, by: 'person', scope: 'task' });
+			this.deps.setTask(await this.deps.store.updateTask(this.deps.key, { autonomy: level }));
+		});
+		this.setting = run.catch(() => {});
+		return run;
 	}
 	/** spec/autonomy#decisions: `record_decision` — the agent's own decision, journaled with the level it was made at. */
 	async record(params: unknown) {
@@ -133,6 +155,9 @@ export class AutonomyLife {
 			throw new Error(
 				`topic (up to ${autonomyDecisionLimits.topic} characters), decision (up to ${autonomyDecisionLimits.decision}) and reason (up to ${autonomyDecisionLimits.reason}) are required.`
 			);
+		// The level of the moment: a global change the watcher has not read yet counts.
+		await this.refresh();
+		await this.setting;
 		await this.deps.emit({
 			kind: 'autonomy.decided',
 			point: null,

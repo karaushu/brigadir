@@ -27,7 +27,7 @@ review and a list of what was decided without them.
 - **A change applies to running tasks.** A change of the global level reaches every task that follows it, running ones
   included; a task with its own level keeps it. The change takes effect at once ([Changing the level](#change)).
 - **Which tasks.** A GUI task: solo, [Auto](crew.md#auto) or a named crew's foreman with its workers (a crew runs at its
-  root task's level). A CLI task runs at Off: its agent's own terminal asks. A main-tree task runs at Off: it has no
+  root task's level), whose agent writes code: a read-only agent (a checker's role, a PR review) runs at Off. A CLI task runs at Off: its agent's own terminal asks. A main-tree task runs at Off: it has no
   reviews and no pull request ([Points](reviews.md#points)). A reviewer, an arbiter and a worker have no level of their
   own.
 
@@ -265,7 +265,7 @@ on every open finding: <ids>.`).
 Every answer autonomy gives instead of the person is a decision of the task.
 
 - **The journal** gets `autonomy.decided` `{point, by: host | arbiter | agent, level, summary, ref}`: `point` is `null`
-  for a decision the agent recorded itself (`record_decision`); `level` is the task's level then; `ref` names what was
+  for a decision the agent recorded itself (`record_decision`), and only then (with `by: agent`); `level` is the task's level then; `ref` names what was
   decided — `{kind, id}` for a plan, a review (with its `findings`), a hire, a model, a question, a worker's question, a
   pull request, a CI run or the budget, and `{kind: decision, topic, decision, reason}` for the agent's own record.
   `summary` is one English line made by the host (the topic, for a record), shown in the interface language from its
@@ -306,8 +306,10 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
 - **The agent is told.** The first prompt after a change carries a sentence at its head: `Autonomy is now <level>:
   <what changes for you>` (open the pull request yourself or not; decide questions yourself or not). The session brief
   states the level the session starts with. A change of the Custom table counts as a change of the level; a rise from
-  Off lists the stop list with it. The task's folder keeps `autonomy.json` — what the agent was told last — so a change
-  made while the task's host was not running reaches the agent's next prompt too.
+  Off lists the stop list with it. A steered prompt is a next prompt too. The task's folder keeps `autonomy.json` — what
+  the agent was told last — so a change made while the task's host was not running reaches the agent's next prompt too;
+  a resumed session with nothing kept and no system prompt that carried the brief gets the brief's autonomy lines with
+  its next prompt, above Off.
 - **One command changes a level** (`setAutonomy` of the bridge): with a task, that task's own level (`null` follows the
   global one) — through its host, or into `task.json` and its journal while no host runs; without one, the global level.
   A crew member's task has no level to change.
@@ -395,7 +397,8 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 - `settings.json` holds the three `autonomy.*` fields (sorted keys, schema version, rule 10); a missing field reads as
   its default. The stop list is plain JSON the person may edit by hand; the next read takes it, keeping its text
   entries on one line each, trimmed, cut at 200 characters, the first 32.
-- A Custom answer a point does not offer (`arbiter` for `plan`) reads as `you`. Custom with no table yet reads as Off.
+- A Custom answer a point does not offer (`arbiter` for `plan`) reads as `you`, row by row in a hand-edited table.
+  Custom with no table yet runs as Off.
 - Journal events: `autonomy.level`, `autonomy.decided` (rule 2: new kinds, nothing new required elsewhere).
   `question.resolved` gains `by`; a review's finding gains `acceptedBy`; an `ask_foreman` question gains
   `answeredBy: arbiter`. A question of `ask_user` carries its optional `stop` (one line, 1–200 characters).

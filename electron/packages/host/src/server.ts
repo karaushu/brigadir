@@ -657,9 +657,11 @@ export async function startHost(config: HostConfig) {
 		setTask: (next) => {
 			task = next;
 		},
+		// A read-only agent (a checker, a PR review) opens no pull request and has no level.
 		eligible:
 			humanToolsAllowed(crew?.role ?? null) &&
 			task.transport !== 'terminal' &&
+			task.readOnlyAgent !== true &&
 			!isMainTree(config.key),
 		emit: (event) => emit(event),
 		stopping: () => stopping,
@@ -1031,7 +1033,14 @@ export async function startHost(config: HostConfig) {
 		// spec/autonomy#change: after a change of the level or the stop list, the agent's next prompt says so at its head.
 		const autonomyNote = await autonomy.note().catch(() => null),
 			autonomyBlock = autonomyNote
-				? [{ kind: 'text' as const, name: 'Brigadir autonomy', text: autonomyNote.text }]
+				? [
+						{
+							kind: 'text' as const,
+							name: 'Brigadir autonomy',
+							text: autonomyNote.text,
+							lead: true as const,
+						},
+					]
 				: [];
 		// spec/tasks#move-to-worktree: after the person's move the agent's next prompt says where the task now runs.
 		const moved = await mover.note().catch(() => null),
@@ -1160,12 +1169,30 @@ export async function startHost(config: HostConfig) {
 	async function steerPrompt(prompt: QueuedPrompt, inputs: PromptInput[]): Promise<boolean> {
 		if (!transport) return false;
 		await emit({ kind: 'prompt.steered', prompt });
-		return steerTurn(prompt.command.text, inputs, {
-			kind: 'turn.started',
-			text: prompt.command.text,
-			queuedPromptId: prompt.id,
-			...(prompt.attachments.length ? { attachments: prompt.attachments } : {}),
-		});
+		// spec/autonomy#change: a steered prompt is the next prompt too; a declined steer leaves the notice for the queued one.
+		const autonomyNote = await autonomy.note().catch(() => null);
+		const steered = await steerTurn(
+			prompt.command.text,
+			autonomyNote
+				? [
+						{
+							kind: 'text' as const,
+							name: 'Brigadir autonomy',
+							text: autonomyNote.text,
+							lead: true as const,
+						},
+						...inputs,
+					]
+				: inputs,
+			{
+				kind: 'turn.started',
+				text: prompt.command.text,
+				queuedPromptId: prompt.id,
+				...(prompt.attachments.length ? { attachments: prompt.attachments } : {}),
+			}
+		);
+		if (steered && autonomyNote) await autonomy.noted(autonomyNote.view).catch(() => {});
+		return steered;
 	}
 	/** The running turn takes `text` and `inputs` (`_session/steering`); `started` opens the turn the agent adopts instead (codex-acp). False — declined. */
 	async function steerTurn(
@@ -3999,7 +4026,6 @@ export async function startHost(config: HostConfig) {
 		let replaying = previous?.kind === 'session.started';
 		sentScopeContext = '';
 		briefPending = !replaying;
-		await autonomy.sessionStarted(!replaying).catch(() => {});
 		const subagentModel = task.provider === 'claude' ? await claudeSubagentModel(store.root) : null;
 		// spec/agents-and-providers#compaction-window, spec/agents-and-providers#session-brief
 		const window = await compactionWindow(store.root);
@@ -4146,6 +4172,9 @@ export async function startHost(config: HostConfig) {
 		// on a load too, goes as `.context` of the next prompt.
 		if (transport.briefInSystemPrompt) briefPending = false;
 		else if (transport.briefRefused) briefPending = true;
+		await autonomy
+			.sessionStarted(!replaying, transport.briefInSystemPrompt && !transport.briefRefused)
+			.catch(() => {});
 		ready = true;
 		kickPrompts();
 		// spec/agents-and-providers#sign-in-recovery: `retryTurn` closes this process on purpose; only the current transport's exit stops the host.

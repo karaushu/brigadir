@@ -172,9 +172,23 @@ export function withAutonomyDefaults(value: unknown): AutonomySettings {
 				.map((entry) => entry.slice(0, stopListLimits.chars).trimEnd())
 				.slice(0, stopListLimits.entries)
 		: [...defaultStopList];
+	// A hand-edited table keeps every row it can: an answer that is not one of the point's choices reads as `you`.
+	const custom = isRecord(value.custom)
+		? (Object.fromEntries(
+				autonomyPoints.map((point) => {
+					const answer = (value.custom as Record<string, unknown>)[point];
+					return [
+						point,
+						isAutonomyAnswerer(answer) && autonomyPointTable[point].choices.includes(answer)
+							? answer
+							: 'you',
+					];
+				})
+			) as AutonomyTable)
+		: null;
 	return {
 		level: isAutonomyLevel(value.level) ? value.level : defaultAutonomySettings.level,
-		custom: isAutonomyTable(value.custom) ? { ...value.custom } : null,
+		custom,
 		stopList,
 	};
 }
@@ -192,10 +206,12 @@ export type AutonomyTask = {
 	transport?: 'gui' | 'terminal';
 	autonomy?: AutonomyLevel | null;
 };
-/** spec/autonomy#levels: the task's own level when set, else the global one; a CLI task and a main-tree task run at Off. */
+/** spec/autonomy#levels: the task's own level when set, else the global one; a CLI task and a main-tree task run at Off, and so does
+ *  Custom before its table exists (spec/autonomy#data). */
 export function taskAutonomyLevel(task: AutonomyTask, settings: AutonomySettings): AutonomyLevel {
 	if (task.transport === 'terminal' || isMainTree(task)) return 'off';
-	return task.autonomy ?? settings.level;
+	const level = task.autonomy ?? settings.level;
+	return level === 'custom' && !settings.custom ? 'off' : level;
 }
 /** spec/autonomy#points: the one answer to «who answers point X for task Y». */
 export function autonomyAnswer(
@@ -246,7 +262,7 @@ const refId = (value: unknown) =>
 const bounded = (value: unknown, limit: number) =>
 	typeof value === 'string' && value.trim().length > 0 && value.length <= limit;
 export function isAutonomyRef(value: unknown): value is AutonomyRef {
-	if (!isRecord(value)) return false;
+	if (!isRecord(value) || typeof value.kind !== 'string') return false;
 	if (value.kind === 'decision')
 		return (
 			Object.keys(value).length === 4 &&
@@ -265,7 +281,7 @@ export function isAutonomyRef(value: unknown): value is AutonomyRef {
 			'pullRequest',
 			'run',
 			'budget',
-		].includes(String(value.kind)) &&
+		].includes(value.kind) &&
 		refId(value.id) &&
 		(value.findings === undefined ||
 			(value.kind === 'review' &&
@@ -327,7 +343,9 @@ function agentLines(table: AutonomyTable, change: boolean): string[] {
 				: '',
 		table.gaps === 'agent'
 			? 'Decide each gap in the ticket yourself: choose what the ticket most likely means, write it in the plan under "Assumptions", and record it with record_decision.'
-			: '',
+			: change
+				? 'Leave the gaps in the ticket to the person.'
+				: '',
 		table.pullRequest === 'agent'
 			? 'When your work and your checks are done, call review_before_pr and open the pull request yourself when the review passes; it opens ready for review. Never merge it.'
 			: change

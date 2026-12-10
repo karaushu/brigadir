@@ -12,7 +12,10 @@ import {
 	pendingInputs,
 	resolveCrew,
 	templateLookup,
+	autonomyModelError,
+	presetTable,
 	type AgentTask,
+	type AutonomyLevel,
 	type AutoHire,
 	type AutoTask,
 	type CrewSpecAgent,
@@ -23,7 +26,7 @@ import {
 } from '@brigadir/core';
 import { Snapshots, readChanges } from '@brigadir/git';
 import { mcpTools } from './mcp';
-import { AutoCrewHost, partUsage, uniqueName } from './auto-crew';
+import { AutoCrewHost, partUsage, uniqueName, type AutoCrewDeps } from './auto-crew';
 import { readCrewContext, sessionBrief, type CrewContext } from './crew';
 
 const run = promisify(execFile);
@@ -114,6 +117,9 @@ async function setup(
 		workspace?: boolean;
 		/** What the project folder holds before the task starts (its dirty state). */
 		before?: (repo: string) => Promise<void>;
+		/** spec/autonomy#hiring, spec/autonomy#model: the task's level as the host reads it, and whether the app is attached. */
+		autonomy?: { level: AutonomyLevel };
+		attached?: () => boolean;
 	} = {}
 ) {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-auto-'));
@@ -134,6 +140,7 @@ async function setup(
 	await options.before?.(repo);
 	const snapshots = await Snapshots.open(store, task);
 	await snapshots.capture('baseline');
+	const decisions: Parameters<NonNullable<AutoCrewDeps['autonomy']>['decided']>[0][] = [];
 	const events: SessionEvent[] = [],
 		prompts: { text: string; marker: unknown }[] = [],
 		droppedQuestions: string[] = [],
@@ -169,6 +176,31 @@ async function setup(
 				droppedQuestions.push(id);
 			},
 			app: options.app ?? (() => null),
+			...(options.attached ? { attached: options.attached } : {}),
+			...(options.autonomy
+				? {
+						autonomy: {
+							answer: (point: 'hire' | 'model') =>
+								presetTable(options.autonomy!.level === 'custom' ? 'off' : options.autonomy!.level)[
+									point
+								],
+							level: () => options.autonomy!.level,
+							decided: async (input: (typeof decisions)[number]) => {
+								decisions.push(input);
+								// As the host's AutonomyLife: the decision goes into the journal.
+								events.push({
+									kind: 'autonomy.decided',
+									point: input.point,
+									by: input.by,
+									level: options.autonomy!.level,
+									summary: input.summary,
+									ref: input.ref,
+									...(input.handover ? { handover: true as const } : {}),
+								});
+							},
+						},
+					}
+				: {}),
 			...(options.workspace
 				? {
 						workspace: {
@@ -201,6 +233,7 @@ async function setup(
 		holds,
 		droppedQuestions,
 		restarted,
+		decisions,
 	};
 }
 const until = async <T>(read: () => T | undefined, timeout = 5000): Promise<T> => {
@@ -1987,3 +2020,222 @@ describe('spec/crew#auto-move: a hire moves a task without isolation into a work
 });
 const records = (events: SessionEvent[]): EventRecord[] =>
 	events.map((event, seq) => ({ schemaVersion: 1, seq, at: new Date().toISOString(), event }));
+
+describe('spec/autonomy#hiring, spec/autonomy#model: the level gives the hire and the model to Brigadir', () => {
+	const signal = () => new AbortController().signal;
+	const readHire = async (store: SessionStore, task: AgentTask) =>
+		JSON.parse(await readFile(join(await store.taskDir(task), 'crew-hire.json'), 'utf8')) as {
+			hire: AutoHire;
+			decision: { id: string; approved: boolean } | null;
+			byHost?: boolean;
+		};
+	const modelRequested = (events: SessionEvent[]) =>
+		events.findLast(
+			(event): event is Extract<SessionEvent, { kind: 'crew.model.requested' }> =>
+				event.kind === 'crew.model.requested'
+		)?.request;
+	const luna = {
+		provider: 'codex',
+		model: { id: 'model', value: 'gpt-6-luna', name: 'GPT-6 Luna' },
+		effort: null,
+	};
+	for (const level of ['medium', 'full'] as const)
+		it(`at ${level} an ordinary hire has no card: Brigadir decides it by its gates and the journal carries the hire`, async () => {
+			const { store, task, host, events, prompts, decisions } = await setup({
+				autonomy: { level },
+			});
+			const reply = (await host.tool('hire_workers', hireInput, signal())) as {
+				approved: boolean;
+				hired: { title: string }[];
+				staysWithYou: { title: string }[];
+				note: string;
+			};
+			expect(carded(events)).toBe(false);
+			expect(pendingInputs(records(events)).crewHire).toBeNull();
+			expect(reply.approved).toBe(true);
+			// The parts as proposed: the gates refused two, the rest started.
+			expect(reply.hired.map((item) => item.title)).toEqual(['API endpoints', 'Details screen']);
+			expect(reply.staysWithYou.map((item) => item.title)).toEqual(['Client types', 'Strings']);
+			expect(reply.note).not.toContain('The person approved');
+			expect(host.spawned).toHaveLength(2);
+			expect(prompts).toEqual([]);
+			const row = resolvedHires(events)[0]!;
+			expect(row).toMatchObject({ approved: true, autonomy: true, hire: { id: row.id } });
+			expect(isSessionEvent(row)).toBe(true);
+			expect(await readHire(store, task)).toMatchObject({
+				byHost: true,
+				decision: { id: row.id, approved: true },
+			});
+			// The decided row where the card would stand.
+			expect(decisions).toEqual([
+				{
+					point: 'hire',
+					by: 'host',
+					summary: 'hired by Brigadir · 2 workers',
+					ref: { kind: 'hire', id: row.id },
+				},
+			]);
+			const decided = events.find((event) => event.kind === 'autonomy.decided')!;
+			expect(isSessionEvent(decided)).toBe(true);
+			expect(events.indexOf(decided)).toBeGreaterThan(events.indexOf(row));
+		});
+	it('at Light the card waits for the person as before', async () => {
+		const { host, events, decisions } = await setup({ autonomy: { level: 'light' } });
+		void host.tool('hire_workers', hireInput, signal()).catch(() => {});
+		await until(() => pendingHire(events));
+		expect(decisions).toEqual([]);
+		expect(host.spawned).toHaveLength(0);
+	});
+	it('a hire of testers at Full stays a hire of testers: its row carries the hire without the level’s mark', async () => {
+		const { host, events, decisions } = await setup({ autonomy: { level: 'full' } });
+		await host.tool('hire_workers', testerInput, signal());
+		const row = resolvedHires(events)[0]!;
+		expect(row.hire).toBeDefined();
+		expect(row.autonomy).toBeUndefined();
+		expect(decisions).toEqual([]);
+	});
+	it('a hire card waiting at Light is decided by its gates when the level rises, the host’s from then on, marked handover', async () => {
+		const autonomy = { level: 'light' as AutonomyLevel };
+		const { store, task, host, events, decisions } = await setup({ autonomy });
+		const call = host.tool('hire_workers', hireInput, signal());
+		const hire = await until(() => pendingHire(events));
+		autonomy.level = 'full';
+		await host.handOver();
+		const reply = (await call) as { approved: boolean; hired: unknown[] };
+		expect(reply.approved).toBe(true);
+		expect(reply.hired).toHaveLength(2);
+		const row = resolvedHires(events)[0]!;
+		// The card came with crew.hire.requested: the row does not carry the hire again.
+		expect(row).toMatchObject({ id: hire.id, approved: true });
+		expect(row.hire).toBeUndefined();
+		expect(isSessionEvent(row)).toBe(true);
+		expect((await readHire(store, task)).byHost).toBe(true);
+		expect(decisions).toEqual([
+			{
+				point: 'hire',
+				by: 'host',
+				summary: 'hired by Brigadir · 2 workers',
+				ref: { kind: 'hire', id: hire.id },
+				handover: true,
+			},
+		]);
+		expect(pendingInputs(records(events)).crewHire).toBeNull();
+	});
+	it('a lower level takes nothing back: a card left at Light stays the person’s, the person decides it', async () => {
+		const autonomy = { level: 'light' as AutonomyLevel };
+		const { host, events, decisions } = await setup({ autonomy });
+		const call = host.tool('hire_workers', hireInput, signal());
+		const hire = await until(() => pendingHire(events));
+		await host.handOver();
+		expect(resolvedHires(events)).toEqual([]);
+		await host.decideHire({ id: hire.id, approved: false, parts: null });
+		expect(await call).toMatchObject({ approved: false });
+		expect(decisions).toEqual([]);
+	});
+	it('request_model at Full without a model name or a provider is refused with the level’s sentence', async () => {
+		const { host, events } = await setup({
+			autonomy: { level: 'full' },
+			app: () => Promise.resolve(luna),
+		});
+		await expect(host.tool('request_model', { reason: 'x' }, signal())).rejects.toThrow(
+			autonomyModelError('full')
+		);
+		await expect(
+			host.tool('request_model', { reason: 'x', model: 'GPT-6 Luna' }, signal())
+		).rejects.toThrow(autonomyModelError('full'));
+		await expect(
+			host.tool('request_model', { reason: 'x', provider: 'codex' }, signal())
+		).rejects.toThrow(autonomyModelError('full'));
+		expect(events.some((event) => event.kind === 'crew.model.requested')).toBe(false);
+	});
+	it('the same at Medium names Medium', async () => {
+		const { host } = await setup({
+			autonomy: { level: 'medium' },
+			app: () => Promise.resolve(luna),
+		});
+		await expect(host.tool('request_model', { reason: 'x' }, signal())).rejects.toThrow(
+			autonomyModelError('medium')
+		);
+	});
+	it('request_model at Full with its names is answered as with Any catalog model: no card, the role added, the choice journaled', async () => {
+		const asked: unknown[] = [];
+		const { host, events, decisions } = await setup({
+			autonomy: { level: 'full' },
+			app: (method, params) => {
+				asked.push([method, params]);
+				return Promise.resolve(luna);
+			},
+		});
+		const reply = await host.tool(
+			'request_model',
+			{ reason: 'Works from screenshots.', provider: 'codex', model: 'GPT-6 Luna' },
+			signal()
+		);
+		expect(reply).toMatchObject({ role: 'Developer · GPT-6 Luna' });
+		expect(asked[0]).toEqual([
+			'auto_model',
+			expect.objectContaining({ provider: 'codex', model: 'GPT-6 Luna' }),
+		]);
+		expect(events.some((event) => event.kind === 'crew.model.requested')).toBe(false);
+		const resolved = events.find((event) => event.kind === 'crew.model.resolved')!;
+		expect(resolved).toMatchObject({ by: 'agent' });
+		expect(decisions).toEqual([
+			{
+				point: 'model',
+				by: 'host',
+				summary: 'model GPT-6 Luna · chosen by Brigadir',
+				ref: { kind: 'model', id: (resolved as { id: string }).id },
+			},
+		]);
+	});
+	it('without the app attached the card shows as at Off, with or without names', async () => {
+		const { host, events, decisions } = await setup({
+			autonomy: { level: 'full' },
+			attached: () => false,
+			app: () => null,
+		});
+		void host.tool('request_model', { reason: 'x' }, signal()).catch(() => {});
+		await until(() => modelRequested(events));
+		void host
+			.tool('request_model', { reason: 'y', provider: 'codex', model: 'GPT-6 Luna' }, signal())
+			.catch(() => {});
+		await until(() =>
+			events.filter((event) => event.kind === 'crew.model.requested').length === 2
+				? true
+				: undefined
+		);
+		expect(decisions).toEqual([]);
+	});
+	it('a model card waiting at Light is answered when the level rises, only when the agent named its provider and model', async () => {
+		const autonomy = { level: 'light' as AutonomyLevel };
+		const { host, events, decisions } = await setup({
+			autonomy,
+			app: () => Promise.resolve(autonomy.level === 'light' ? { ask: true } : luna),
+		});
+		const named = host.tool(
+			'request_model',
+			{ reason: 'Works from screenshots.', provider: 'codex', model: 'GPT-6 Luna' },
+			signal()
+		);
+		const unnamed = host.tool('request_model', { reason: 'Needs vision.' }, signal());
+		void unnamed.catch(() => {});
+		await until(() =>
+			events.filter((event) => event.kind === 'crew.model.requested').length === 2
+				? true
+				: undefined
+		);
+		autonomy.level = 'full';
+		await host.handOver();
+		expect(await named).toMatchObject({ role: 'Developer · GPT-6 Luna' });
+		const resolved = events.filter(
+			(event): event is Extract<SessionEvent, { kind: 'crew.model.resolved' }> =>
+				event.kind === 'crew.model.resolved'
+		);
+		expect(resolved).toHaveLength(1);
+		expect(decisions).toMatchObject([
+			{ point: 'model', by: 'host', handover: true, ref: { kind: 'model', id: resolved[0]!.id } },
+		]);
+		// The card without names keeps waiting for the person.
+		expect(pendingInputs(records(events)).crewModels).toHaveLength(1);
+	});
+});

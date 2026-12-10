@@ -7,8 +7,16 @@ import {
 	autonomyBrief,
 	autonomyLevelLabel,
 	autonomyLevelLine,
+	autonomyGapsSentence,
+	autonomyGapsText,
+	autonomyLevelAllowed,
 	autonomyLevels,
+	autonomyModelError,
+	autonomyNeedsWorktree,
 	autonomyNotice,
+	autonomyQuestionError,
+	autonomyReturnReasons,
+	isAutonomyReturnReason,
 	autonomyPointTable,
 	autonomyPoints,
 	autonomyTable,
@@ -38,6 +46,8 @@ import { t, type MessageKey } from './messages';
 import { isSessionCommand, isUserQuestion } from './session';
 import { defaultAppSettings, isAppSettings } from './settings';
 import { MAIN_TREE_ID, isAgentTask, type AgentTask } from './workspace';
+import { noticeKind } from './notifications';
+import type { SessionEvent } from './session';
 
 // The spec is the source of truth: its tables are read from docs/spec/autonomy.md, not copied here.
 const spec = readFileSync(resolve('../docs/spec/autonomy.md'), 'utf8');
@@ -655,5 +665,232 @@ describe('messages (spec/autonomy#levels, spec/autonomy#stop-list, docs/glossary
 			expect(uk).not.toBe(en);
 			expect(uk).toMatch(/рішення/);
 		}
+	});
+});
+
+// ── slice B: the host's answers, the return to the person, the worktree rule ──
+
+/** A spec section on one line: the spec wraps sentences inside backticks. */
+const flat = (id: string) => section(id).replace(/\s+/g, ' ');
+const quoted = (id: string, pattern: RegExp) => {
+	const match = pattern.exec(flat(id));
+	expect(match, `${pattern} in #${id}`).not.toBeNull();
+	return match![1]!;
+};
+
+describe('back to the person (spec/autonomy#decisions, spec/autonomy#rows)', () => {
+	const specReasons = [
+		...quoted('decisions', /`reason` one of ((?:`[a-z-]+`(?:, | or )?)+)/).matchAll(/`([a-z-]+)`/g),
+	].map((match) => match[1]);
+	it('the reasons are exactly those of the spec', () => {
+		expect(specReasons).toHaveLength(6);
+		expect([...autonomyReturnReasons]).toEqual(specReasons);
+		for (const reason of specReasons) expect(isAutonomyReturnReason(reason)).toBe(true);
+		expect(isAutonomyReturnReason('tired')).toBe(false);
+		expect(isAutonomyReturnReason(undefined)).toBe(false);
+	});
+	const returned = {
+		kind: 'autonomy.returned',
+		point: 'plan',
+		reason: 'no-plan-review',
+		level: 'full',
+	};
+	it('autonomy.returned: {point, reason, level, ref?}; ref names what waits, never an agent record', () => {
+		expect(isSessionEvent(returned)).toBe(true);
+		expect(isSessionEvent({ ...returned, ref: { kind: 'plan', id: 'p1' } })).toBe(true);
+		for (const reason of autonomyReturnReasons)
+			expect(isSessionEvent({ ...returned, reason })).toBe(true);
+		for (const patch of [
+			{ point: null },
+			{ point: 'nowhere' },
+			{ reason: 'tired' },
+			{ reason: undefined },
+			{ level: undefined },
+			{ level: 'max' },
+			{ ref: { kind: 'decision', topic: 't', decision: 'd', reason: 'r' } },
+			{ ref: { kind: 'plan' } },
+			{ ref: null },
+		])
+			expect(isSessionEvent({ ...returned, ...patch }), JSON.stringify(patch)).toBe(false);
+	});
+	it('autonomy.decided gains an optional handover: true, never on the agent’s own record', () => {
+		const decided = {
+			kind: 'autonomy.decided',
+			point: 'hire',
+			by: 'host',
+			level: 'full',
+			summary: 'hired by Brigadir · 2 workers',
+			ref: { kind: 'hire', id: 'h1' },
+		};
+		expect(isSessionEvent(decided)).toBe(true);
+		expect(isSessionEvent({ ...decided, handover: true })).toBe(true);
+		expect(isSessionEvent({ ...decided, handover: false })).toBe(false);
+		expect(isSessionEvent({ ...decided, handover: 'yes' })).toBe(false);
+		expect(
+			isSessionEvent({
+				...decided,
+				point: null,
+				by: 'agent',
+				summary: 't',
+				ref: { kind: 'decision', topic: 't', decision: 'd', reason: 'r' },
+				handover: true,
+			})
+		).toBe(false);
+	});
+	it('question.resolved gains by: autonomy, and only that', () => {
+		expect(
+			isSessionEvent({ kind: 'question.resolved', id: 'q', answer: null, by: 'autonomy' })
+		).toBe(true);
+		expect(isSessionEvent({ kind: 'question.resolved', id: 'q', answer: null, by: 'person' })).toBe(
+			false
+		);
+		expect(isSessionEvent({ kind: 'question.resolved', id: 'q', answer: null, by: 'agent' })).toBe(
+			false
+		);
+	});
+	it('workspace.move gains by: autonomy, like the person’s move with no hireId', () => {
+		const move = { kind: 'workspace.move', id: 'm1', state: 'moving', repos: ['repo'] };
+		expect(isSessionEvent({ ...move, by: 'person' })).toBe(true);
+		expect(isSessionEvent({ ...move, by: 'autonomy' })).toBe(true);
+		expect(isSessionEvent({ ...move, by: 'autonomy', hireId: 'h1' })).toBe(false);
+		expect(isSessionEvent({ ...move, by: 'agent' })).toBe(false);
+		expect(isSessionEvent({ ...move, hireId: 'h1' })).toBe(true);
+	});
+});
+
+describe('the worktree rule (spec/autonomy#worktree)', () => {
+	const custom = (pullRequest: AutonomyAnswerer) =>
+		table((point) => (point === 'pullRequest' ? pullRequest : 'you'));
+	it('Medium, Full, or a Custom table where pullRequest is Agent', () => {
+		expect(autonomyNeedsWorktree('off', null)).toBe(false);
+		expect(autonomyNeedsWorktree('light', null)).toBe(false);
+		expect(autonomyNeedsWorktree('medium', null)).toBe(true);
+		expect(autonomyNeedsWorktree('full', null)).toBe(true);
+		expect(autonomyNeedsWorktree('custom', custom('agent'))).toBe(true);
+		expect(autonomyNeedsWorktree('custom', custom('you'))).toBe(false);
+		// Custom with no table yet runs as Off (spec/autonomy#data).
+		expect(autonomyNeedsWorktree('custom', null)).toBe(false);
+		// A preset reads its column whatever the Custom table holds.
+		expect(autonomyNeedsWorktree('light', custom('agent'))).toBe(false);
+		expect(autonomyNeedsWorktree('medium', custom('you'))).toBe(true);
+	});
+	it('the rule is the spec table’s pullRequest column: every preset that gives the pull request to the agent needs a worktree', () => {
+		for (const row of specPoints.filter((item) => item.point === 'pullRequest'))
+			for (const level of ['off', 'light', 'medium', 'full'] as const)
+				expect(autonomyNeedsWorktree(level, null)).toBe(row[level] === 'agent');
+	});
+	it('a project without a Git repository has no Medium or Full', () => {
+		for (const level of autonomyLevels) expect(autonomyLevelAllowed(level, null, true)).toBe(true);
+		expect(autonomyLevelAllowed('off', null, false)).toBe(true);
+		expect(autonomyLevelAllowed('light', null, false)).toBe(true);
+		expect(autonomyLevelAllowed('medium', null, false)).toBe(false);
+		expect(autonomyLevelAllowed('full', null, false)).toBe(false);
+		expect(autonomyLevelAllowed('custom', custom('agent'), false)).toBe(false);
+		expect(autonomyLevelAllowed('custom', custom('you'), false)).toBe(true);
+	});
+	it('the notice of a failed move, in English and Ukrainian', () => {
+		const notice = quoted('worktree', /notice \(`([^`]+)`\)/);
+		expect(notice).toBe('The task could not move into a worktree and runs at Light autonomy.');
+		expect(t('en', notice as MessageKey)).toBe(notice);
+		expect(t('uk', notice as MessageKey)).not.toBe(notice);
+		expect(t('uk', notice as MessageKey)).toMatch(/worktree/);
+	});
+});
+
+describe('what the host and the agent read (spec/autonomy#questions, #model, #gaps, #budget)', () => {
+	it('ask_user at Full answers with the error of the spec', () => {
+		const error = quoted('questions', /with the error `([^`]+)`/);
+		expect(autonomyQuestionError('full')).toBe(error);
+	});
+	it('request_model without a model name answers with the error of the spec, naming the level', () => {
+		const error = quoted('model', /returns `([^`]+)`/);
+		expect(error).toContain('<level>');
+		expect(autonomyModelError('medium')).toBe(error.replace('<level>', 'Medium'));
+		expect(autonomyModelError('full')).toBe(error.replace('<level>', 'Full'));
+	});
+	it('the gaps go to the author under the decide-yourself sentence of the spec', () => {
+		expect(autonomyGapsSentence).toBe(quoted('gaps', /instead of to the person: `([^`]+)`/));
+		const text = autonomyGapsText([
+			{ id: 'g1', text: 'No empty state for a client without orders', where: 'CRM-412 · Orders' },
+			{ id: 'g2', text: 'No phone format for non-UA numbers' },
+		]);
+		expect(text.startsWith(autonomyGapsSentence)).toBe(true);
+		const lines = text.split('\n');
+		expect(lines.filter((line) => line.startsWith('- '))).toHaveLength(2);
+		expect(text).toContain('g1');
+		expect(text).toContain('CRM-412 · Orders');
+		expect(text).toContain('No empty state for a client without orders');
+		expect(text).toContain('g2');
+		expect(text).toContain('No phone format for non-UA numbers');
+	});
+	it('the budget notice, in English and Ukrainian', () => {
+		const notice = quoted('budget', /the `needs-you` notice `([^`]+)`/);
+		expect(notice).toBe('The task stopped at its budget.');
+		expect(t('en', notice as MessageKey)).toBe(notice);
+		expect(t('uk', notice as MessageKey)).not.toBe(notice);
+	});
+});
+
+describe('notices (spec/autonomy#worktree, spec/autonomy#budget)', () => {
+	const kind = (event: Record<string, unknown>) => noticeKind(event as SessionEvent);
+	it('the host lowering the level to Light needs the person; the person’s own change does not', () => {
+		expect(
+			kind({
+				kind: 'autonomy.level',
+				level: 'light',
+				by: 'host',
+				scope: 'task',
+				reason: 'no-worktree',
+			})
+		).toBe('needs-you');
+		expect(kind({ kind: 'autonomy.level', level: 'full', by: 'person', scope: 'task' })).toBeNull();
+		expect(
+			kind({ kind: 'autonomy.level', level: 'full', by: 'person', scope: 'global' })
+		).toBeNull();
+	});
+	it('the task stopped at its budget, with a draft pull request or without one, needs the person', () => {
+		const base = { kind: 'autonomy.decided', point: 'budget', by: 'host', level: 'full' };
+		expect(
+			kind({
+				...base,
+				summary: 'stopped at the budget · draft pull request #7',
+				ref: { kind: 'pullRequest', id: '7' },
+			})
+		).toBe('needs-you');
+		expect(
+			kind({
+				kind: 'autonomy.returned',
+				point: 'budget',
+				reason: 'no-pull-request',
+				level: 'full',
+				ref: { kind: 'budget', id: 'b1' },
+			})
+		).toBe('needs-you');
+		// The answer `Finish turns, then stop` alone: the turns still run, nothing is published yet.
+		expect(
+			kind({ ...base, summary: 'Finish turns, then stop', ref: { kind: 'budget', id: 'b1' } })
+		).toBeNull();
+	});
+	it('other decisions without the person do not call the person', () => {
+		expect(
+			kind({
+				kind: 'autonomy.decided',
+				point: 'plan',
+				by: 'host',
+				level: 'full',
+				summary: 'plan approved by Brigadir · after the plan review',
+				ref: { kind: 'plan', id: 'p1' },
+			})
+		).toBeNull();
+		expect(
+			kind({
+				kind: 'autonomy.decided',
+				point: 'hire',
+				by: 'host',
+				level: 'medium',
+				summary: 'hired by Brigadir · 2 workers',
+				ref: { kind: 'hire', id: 'h1' },
+			})
+		).toBeNull();
 	});
 });

@@ -261,7 +261,7 @@ export type AutonomyRef =
 export const autonomyCIFixes = 2;
 /**
  * spec/autonomy#rows: why a point autonomy gives away went to the person — no arbiter is available, the arbiter failed, there is no
- * plan review, the action is on the stop list, or two CI fixes failed.
+ * plan review, the action is on the stop list, two CI fixes failed, or the budget's draft pull request could not be opened.
  */
 export const autonomyReturnReasons = [
 	'no-arbiter',
@@ -269,6 +269,7 @@ export const autonomyReturnReasons = [
 	'no-plan-review',
 	'stop-list',
 	'ci-failed',
+	'no-pull-request',
 ] as const;
 export type AutonomyReturnReason = (typeof autonomyReturnReasons)[number];
 export function isAutonomyReturnReason(value: unknown): value is AutonomyReturnReason {
@@ -440,4 +441,38 @@ export function autonomyNotice(told: AutonomyView, now: AutonomyView): string {
 					: ''
 		);
 	return parts.filter(Boolean).join('\n');
+}
+
+/**
+ * spec/autonomy#worktree: a level that runs the task in a worktree and needs a Git repository — Medium, Full, or a Custom table where the
+ * agent opens the pull request. The New task sheet switches `Isolation` by it; a running task without one moves.
+ */
+export function autonomyNeedsWorktree(level: AutonomyLevel, custom: AutonomyTable | null): boolean {
+	if (level === 'medium' || level === 'full') return true;
+	return level === 'custom' && autonomyTable(level, custom).pullRequest === 'agent';
+}
+/** spec/autonomy#worktree: a project without a Git repository has no Medium or Full (`Needs a Git repository.`). */
+export function autonomyLevelAllowed(
+	level: AutonomyLevel,
+	custom: AutonomyTable | null,
+	git: boolean
+): boolean {
+	return git || !autonomyNeedsWorktree(level, custom);
+}
+/** spec/autonomy#questions: the error `ask_user` returns when the agent decides its own questions. */
+export function autonomyQuestionError(level: AutonomyLevel): string {
+	return `No answer: this task runs at ${levelName[level]} autonomy. Choose what you would recommend, record it with record_decision, and go on.`;
+}
+/** spec/autonomy#model: `request_model` without a model name while Brigadir answers it. */
+export function autonomyModelError(level: AutonomyLevel): string {
+	return `Name the provider and the model: this task runs at ${levelName[level]} autonomy and Brigadir answers without a card.`;
+}
+/** spec/autonomy#gaps: the sentence over the gaps the agent decides itself. */
+export const autonomyGapsSentence =
+	'Decide each gap yourself: choose what the ticket most likely means, write it in the plan under "Assumptions", and record it with record_decision.';
+/** spec/autonomy#gaps: the gaps of a plan review as the author reads them, under the decide-yourself sentence. */
+export function autonomyGapsText(gaps: readonly { id: string; text: string; where?: string }[]) {
+	return `${autonomyGapsSentence}\n\n${gaps
+		.map((gap) => `- gap ${gap.id}${gap.where ? ` (${gap.where})` : ''}: ${gap.text}`)
+		.join('\n')}`;
 }

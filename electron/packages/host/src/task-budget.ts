@@ -311,6 +311,14 @@ export class TaskBudget {
 			[...next.values()].flatMap((entry) => (entry.task ? [entry.task] : []))
 		);
 	}
+	/** spec/autonomy#budget: a member of the task still runs a turn (its `task.json` says `working`). */
+	async membersWorking(): Promise<boolean> {
+		return (await this.memberTasks()).some((task) => task.status === 'working');
+	}
+	/** spec/autonomy#budget: the question that waits now, if any. */
+	pending() {
+		return this.root ? this.journal.pending : null;
+	}
 	/** spec/agents-and-providers#task-tokens: the root's own figure from memory, its members' from disk. */
 	async sum(): Promise<TaskTokenSum> {
 		const own = ownTokens(this.tally);

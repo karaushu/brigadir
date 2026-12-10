@@ -590,3 +590,65 @@ it('providers keep separate share documents, and one of another schema is never 
 	expect(await writeOpeningShare(store.root, 'codex', 0.7)).toBe(false);
 	expect(await readOpeningShare(store.root, 'missing' as never)).toEqual({ state: 'missing' });
 });
+
+it('spec/autonomy#budget: the root reads the question that waits and whether a member still runs a turn', async () => {
+	const { store, task } = await setup({ claude: 400_000 });
+	const member = await store.createTask(task.projectId, 'Part', 'claude');
+	await store.updateTask(member, {
+		crewTaskId: task.id,
+		crewNodeId: 'developer',
+		parentTaskId: task.id,
+	});
+	await store.setStatus(member, 'done');
+	const records: EventRecord[] = [];
+	const budget = new TaskBudget(
+		{
+			store,
+			key: task,
+			records: () => records,
+			emit: async () => {},
+			busy: () => false,
+			cancel: async () => {},
+			stopMembers: async () => {},
+			resume: () => {},
+		},
+		await store.task(task)
+	);
+	expect(budget.pending()).toBeNull();
+	expect(await budget.membersWorking()).toBe(false);
+	await store.setStatus(member, 'working');
+	expect(await budget.membersWorking()).toBe(true);
+	const reached: EventRecord = {
+		schemaVersion: 1,
+		seq: 1,
+		at: new Date().toISOString(),
+		event: {
+			kind: 'budget.reached',
+			id: 'b1',
+			provider: 'claude',
+			tokens: 410_000,
+			budget: 400_000,
+			estimated: false,
+		},
+	};
+	records.push(reached);
+	budget.observe(reached);
+	expect(budget.pending()).toMatchObject({ id: 'b1' });
+	budget.stop();
+	// A member's host has no question of its own: the root asks.
+	const memberBudget = new TaskBudget(
+		{
+			store,
+			key: member,
+			records: () => [reached],
+			emit: async () => {},
+			busy: () => false,
+			cancel: async () => {},
+			stopMembers: async () => {},
+			resume: () => {},
+		},
+		await store.task(member)
+	);
+	expect(memberBudget.pending()).toBeNull();
+	memberBudget.stop();
+});

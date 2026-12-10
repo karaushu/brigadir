@@ -115,6 +115,8 @@ it('buffers live events until the snapshot seeds the watermark and never replays
 			},
 		})
 	);
+	// spec/autonomy#questions: a question's notice waits a moment, in case the level resolves it at once.
+	await new Promise((resolve) => setTimeout(resolve, 800));
 	await h.settle();
 	expect(h.shown.map((entry) => entry.notice.id)).toEqual(['project/task/needs-you/q1']);
 	expect(h.sounds).toEqual(['Ping']);
@@ -621,4 +623,109 @@ it('spec/notifications-slack-notes-and-schedules#notification-center: a page not
 		)
 	).toBeNull();
 	expect(logged).toEqual(['page:Order ready:stage · 2 new orders']);
+});
+
+const autonomyQuestion = (id: string): SessionEvent => ({
+	kind: 'question.requested',
+	question: {
+		id,
+		question: 'Which date format?',
+		header: 'Export',
+		options: [],
+		allowsFreeText: true,
+		allowsMultiple: false,
+	},
+});
+it('spec/autonomy#questions: a question the agent decides at its level never notifies; one that waits does', async () => {
+	const h = harness();
+	h.service.seed(key, snapshot([]));
+	h.service.observe(key, record(1, autonomyQuestion('q-decided')));
+	h.service.observe(
+		key,
+		record(2, { kind: 'question.resolved', id: 'q-decided', answer: null, by: 'autonomy' })
+	);
+	await new Promise((resolve) => setTimeout(resolve, 900));
+	await h.settle();
+	expect(h.shown).toEqual([]);
+	expect(h.sounds).toEqual([]);
+	expect(h.pushes).toEqual([]);
+	// A question that reaches the person (a stop-list question at Full, or any below it) still notifies after the moment.
+	h.service.observe(key, record(3, autonomyQuestion('q-waits')));
+	await new Promise((resolve) => setTimeout(resolve, 900));
+	await h.settle();
+	expect(h.shown.map((entry) => entry.notice.id)).toEqual(['project/task/needs-you/q-waits']);
+});
+it('spec/autonomy#worktree: a task that could not move into a worktree tells the person it runs at Light', async () => {
+	const h = harness();
+	h.service.seed(key, snapshot([]));
+	h.service.observe(
+		key,
+		record(1, {
+			kind: 'autonomy.level',
+			level: 'light',
+			by: 'host',
+			scope: 'task',
+			reason: 'no-worktree',
+		})
+	);
+	await h.settle();
+	expect(h.shown.map((entry) => entry.notice)).toMatchObject([
+		{
+			kind: 'needs-you',
+			body: expect.stringContaining(
+				'The task could not move into a worktree and runs at Light autonomy.'
+			) as unknown as string,
+		},
+	]);
+	// The person's own change of the level tells nobody.
+	h.service.observe(
+		key,
+		record(2, { kind: 'autonomy.level', level: 'full', by: 'person', scope: 'task' })
+	);
+	await h.settle();
+	expect(h.shown).toHaveLength(1);
+});
+it('spec/autonomy#budget: the task stopped at its budget, with a draft pull request or without one, tells the person once', async () => {
+	for (const event of [
+		{
+			kind: 'autonomy.decided',
+			point: 'budget',
+			by: 'host',
+			level: 'full',
+			summary: 'stopped at the budget · draft pull request #7',
+			ref: { kind: 'pullRequest', id: '7' },
+		},
+		{
+			kind: 'autonomy.returned',
+			point: 'budget',
+			reason: 'no-pull-request',
+			level: 'full',
+			ref: { kind: 'budget', id: 'b1' },
+		},
+	] as SessionEvent[]) {
+		const h = harness();
+		h.service.seed(key, snapshot([]));
+		// The answer itself is no notice: the turns still run.
+		h.service.observe(
+			key,
+			record(1, {
+				kind: 'autonomy.decided',
+				point: 'budget',
+				by: 'host',
+				level: 'full',
+				summary: 'Finish turns, then stop',
+				ref: { kind: 'budget', id: 'b1' },
+			})
+		);
+		await h.settle();
+		expect(h.shown).toEqual([]);
+		h.service.observe(key, record(2, event));
+		await h.settle();
+		expect(h.shown.map((entry) => entry.notice)).toMatchObject([
+			{
+				kind: 'needs-you',
+				body: expect.stringContaining('The task stopped at its budget.') as unknown as string,
+			},
+		]);
+	}
 });

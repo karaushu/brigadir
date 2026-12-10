@@ -107,6 +107,9 @@ export const tripwireArmed = (records: readonly EventRecord[]) => {
 	const current = taskClassOf(records);
 	return (current === null || current === 'small') && !tripwireFired(records);
 };
+/** spec/crew#auto-tests: a hire of testers the host decided itself carries its hire; a hire the level gave to Brigadir is marked `autonomy`. */
+export const isTesterHireEvent = (event: Extract<SessionEvent, { kind: 'crew.hire.resolved' }>) =>
+	!!event.hire && !event.autonomy;
 /** The newest approved hire that started a worker. A hire of testers the host decided itself is not one: it raises no class and no review counts from it (spec/crew#auto-tests). */
 export const newestHire = (records: readonly EventRecord[]) =>
 	records.findLast(
@@ -114,7 +117,7 @@ export const newestHire = (records: readonly EventRecord[]) =>
 			record.event.kind === 'crew.hire.resolved' &&
 			record.event.approved &&
 			record.event.hired.length > 0 &&
-			!record.event.hire
+			!isTesterHireEvent(record.event)
 	);
 /**
  * spec/reviews#class-raise: what a host that stopped mid-way still owes the class — the tripwire's raise after its review started, and the
@@ -169,7 +172,11 @@ export function runningHires(records: readonly EventRecord[], ordinary = false):
 	const hired = new Set<string>(),
 		dismissed = new Set<string>();
 	for (const { event } of records) {
-		if (event.kind === 'crew.hire.resolved' && event.approved && !(ordinary && event.hire))
+		if (
+			event.kind === 'crew.hire.resolved' &&
+			event.approved &&
+			!(ordinary && isTesterHireEvent(event))
+		)
 			for (const item of event.hired) hired.add(item.taskId);
 		if (event.kind === 'crew.worker.dismissed') dismissed.add(event.taskId);
 	}

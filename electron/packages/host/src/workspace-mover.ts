@@ -78,13 +78,13 @@ export class WorkspaceMover {
 		return readMove(this.deps.store, this.deps.key).catch(() => null);
 	}
 	private end(doc: MoveDocument): MoveEnd | null {
-		return doc.by === 'person' ? this.personEnd : this.hireEnd;
+		return doc.by ? this.personEnd : this.hireEnd;
 	}
 	private event(doc: MoveDocument, state: WorkspaceMoveEvent['state']): WorkspaceMoveEvent {
 		return {
 			kind: 'workspace.move',
 			id: doc.id,
-			...(doc.hireId ? { hireId: doc.hireId } : { by: 'person' as const }),
+			...(doc.hireId ? { hireId: doc.hireId } : { by: doc.by ?? ('person' as const) }),
 			state,
 			repos: doc.repos,
 		};
@@ -94,7 +94,7 @@ export class WorkspaceMover {
 	 * reads `waiting` while a turn runs.
 	 */
 	async start(
-		origin: { hireId: string; decision: AutoHireDecision } | { by: 'person' },
+		origin: { hireId: string; decision: AutoHireDecision } | { by: 'person' | 'autonomy' },
 		waiting = false
 	) {
 		const { store, key } = this.deps;
@@ -230,14 +230,15 @@ export class WorkspaceMover {
 		await this.end(current)?.moved(current, `${movePreface(current)}\n\n`);
 		await saveMove(store, key, { ...current, state: 'moved' });
 	}
-	/** spec/tasks#move-to-worktree: the sentence the agent's next prompt starts with, once, after the person's move. */
+	/** spec/tasks#move-to-worktree, spec/autonomy#worktree: the sentence the agent's next prompt starts with, once, after the person's move or
+	 *  the level's. */
 	async note(): Promise<string | null> {
 		const doc = await this.read();
-		return doc?.by === 'person' && doc.state === 'moved' && !doc.told ? movePreface(doc) : null;
+		return doc?.by && doc.state === 'moved' && !doc.told ? movePreface(doc) : null;
 	}
 	async told() {
 		const doc = await this.read();
-		if (doc?.by === 'person' && doc.state === 'moved')
+		if (doc?.by && doc.state === 'moved')
 			await saveMove(this.deps.store, this.deps.key, { ...doc, told: true });
 	}
 }

@@ -208,7 +208,8 @@ The person frees the project folder for other work: `Move to a worktree` moves a
 
 - **When.** At once when no turn runs; the host starts for a task whose host sleeps. While a turn runs the move waits for it to end: the chat row reads `Waiting for the turn to end` with `Cancel`, and the composer queues the person's messages as during any move. `Cancel` drops a waiting move (row `Move to a worktree cancelled`); once the move started it cannot be cancelled.
 - **What.** The `workspace` chat row in its states (`waiting`, `moving`, `moved` with or without paths that stayed, `failed`, `cancelled`) with the lines of what the restart stopped ([Crew](crew.md#auto-move)), the same failure rule: nothing is lost, the task stays in the project folder, the reason is shown. After a move the agent's next prompt starts with one English sentence naming the worktree's path and branch and the paths that stayed, so it works there; no turn starts for it.
-- The journal event is `workspace.move` with `by: 'person'` and no `hireId`.
+- The journal event is `workspace.move` with `by: 'person'` and no `hireId`; the move a task's [autonomy level](autonomy.md#worktree)
+  asks for is the same move with `by: 'autonomy'`, started before the task's next turn, never waiting and with no `Cancel`.
 
 <a id="agent-worktrees"></a>
 ### Worktrees the agent creates

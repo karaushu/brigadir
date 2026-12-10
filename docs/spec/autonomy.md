@@ -69,7 +69,8 @@ ends `passed`, or `accepted` by the arbiter. It sends the option `Approve plan` 
 ([Plan for approval](chat-turns-plans-and-questions.md#plan-approval)), or `Start workers` for a split.
 
 - A plan with no plan review — `Plan review` is `Off`, or no reviewer is available, or the review was stopped — waits
-  for the person: a plan nobody else read is not approved by the host.
+  for the person: a plan nobody else read is not approved by the host. The first such presentation after an approval
+  journals `plan goes to you · no plan review` ([Rows](#rows)).
 - A plan the person answered meanwhile (`Plan further…`, edits, chat) is the person's: the host approves only a
   presentation the person has not answered.
 - The folded card reads `The plan is approved by Brigadir · <mode>`.
@@ -103,6 +104,13 @@ yourself: choose what the ticket most likely means, write it in the plan under "
 record_decision.` A review that has gaps only sends them as a batch of their own, and the plan is presented again before
 the host approves it.
 
+- **How the batch of its own goes.** The waiting plan is answered with its reject option (a split: `propose_plan`
+  returns the gaps as `review`) and the gaps run as the agent's next turn, before anything queued. A plan the agent
+  presents again before that turn began is sent back once more with its reject option, so the turn ends and the gaps
+  are read before the host approves.
+- The journal gets `autonomy.decided` `{point: gaps, by: agent, ref: {kind: review, id}}` when the gaps go to the
+  author, with the findings' batch or alone.
+
 <a id="questions"></a>
 
 ### The agent's question
@@ -113,7 +121,10 @@ runs at Full autonomy. Choose what you would recommend, record it with record_de
 with the line `Decided by the agent`.
 
 - A question about an action on the [stop list](#stop-list) reaches the person at every level: the agent passes the
-  entry in `stop` ([`ask_user`](chat-turns-plans-and-questions.md#ask-user)).
+  entry in `stop` ([`ask_user`](chat-turns-plans-and-questions.md#ask-user)). At a level that gives questions to the
+  agent, such a question also journals `questions goes to you · the stop list`.
+- A question the agent decides never notifies: the app's notice for `question.requested` waits a moment and is dropped
+  when the question is already resolved.
 
 <a id="hiring"></a>
 
@@ -131,6 +142,7 @@ worktree is already in one ([Worktree](#worktree)).
 At Medium and Full, `request_model` is answered as with `Any catalog model` on ([Another model](crew.md#auto-model)):
 the names are checked against the provider's catalog and the role is added without a card. A call without a model name
 returns `Name the provider and the model: this task runs at <level> autonomy and Brigadir answers without a card.`
+A call without a provider is refused the same way. Without the app attached the card shows as at Off.
 
 <a id="worker-questions"></a>
 
@@ -205,6 +217,20 @@ When the turns have ended, Brigadir commits the task's changes (the [commit mess
 task's repos), pushes the branch and opens a draft pull request, or pushes to the task's open one, with the section
 `Stopped at the budget` and the description's two sections. The task stays [held at its budget](chat-turns-plans-and-questions.md#budget-held)
 and `needs-you`; raising the budget resumes it.
+
+- **The turns have ended** when the task's own turn and every member's turn (a member's `task.json` reads `working`)
+  are over; the host looks again at each turn's end and every 15 seconds meanwhile. A budget raised before that
+  publishes nothing.
+- **What is published:** the task's selected Git repos in its worktree — a repo the root points at is pushed first, and
+  its failed push fails the whole step. A task without its worktree publishes nothing (its branch is the project's).
+- **The section** `Stopped at the budget` names the budget reached and says that raising it in Brigadir resumes the
+  task. It is added once to the description of an open pull request; a rewrite of the description keeps it. The
+  host's `Review` and `Decided without you` sections follow as for the agent's pull request
+  ([Opening the pull request](#pull-request)).
+- **The journal** gets `autonomy.decided` `{point: budget, ref: {kind: budget, id}}` with the answer, and after the
+  push `{point: budget, ref: {kind: pullRequest, id: <n>}}`, the row `stopped at the budget · draft pull request #<n>`.
+  A commit, push or pull request that fails journals `budget goes to you · no pull request` instead. Either way the
+  person gets the `needs-you` notice `The task stopped at its budget.`
 
 <a id="stop-list"></a>
 
@@ -300,17 +326,18 @@ on every open finding: <ids>.`).
 
 Every answer autonomy gives instead of the person is a decision of the task.
 
-- **The journal** gets `autonomy.decided` `{point, by: host | arbiter | agent, level, summary, ref}`: `point` is `null`
+- **The journal** gets `autonomy.decided` `{point, by: host | arbiter | agent, level, summary, ref, handover?}`: `point` is `null`
   for a decision the agent recorded itself (`record_decision`), and only then (with `by: agent`); `level` is the task's level then; `ref` names what was
   decided — `{kind, id}` for a plan, a review (with its `findings`), a hire, a model, a question, a worker's question, a
   pull request, a CI run or the budget, and `{kind: decision, topic, decision, reason}` for the agent's own record.
   `summary` is one English line made by the host (the topic, for a record), shown in the interface language from its
   parts: a pull request's ref carries its repo (`scopeId`) and link, a CI run's its repo, link, pull request, `workflow`
-  and `attempt` (the fix's number of the two).
+  and `attempt` (the fix's number of the two). `handover: true` marks a decision that waited for the person and was
+  handed over by a change of the level ([Changing the level](#change)).
 - **Back to the person.** A point the level gives away that goes to the person after all journals `autonomy.returned`
   `{point, level, reason, ref?}` — `reason` one of `no-arbiter`, `arbiter-failed`, `no-plan-review`, `stop-list`,
-  `ci-failed` — and its row
-  says why ([Rows](#rows)). The task is `needs-you` while its agent is idle.
+  `ci-failed`, `no-pull-request`; `ref` names what waits for the person, never a decision — and its row says why
+  ([Rows](#rows)). The task is `needs-you` while its agent is idle.
 - **`record_decision(topic, decision, reason)`** — a person tool of the solo, Auto and foreman agents, offered from the
   first session at every level (the tool list never changes in a session). `topic` ≤ 200, `decision` ≤ 2000, `reason`
   ≤ 1000 characters. `whenToUse` (English): when you choose something the person would otherwise be asked — a gap in
@@ -333,7 +360,11 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
 | A worker's question      | `arbiter answered <worker>`                                                 |
 | Pull request, CI         | `pull request #<n> opened by <agent>`, `CI fix <n> of 2 · <workflow>`       |
 | Budget                   | `stopped at the budget · draft pull request #<n>`                           |
-| Back to you              | `<point> goes to you · <reason>` (`no arbiter is available`, `the arbiter failed`, `no plan review`, `the stop list`, `two CI fixes failed`) |
+| Back to you              | `<point> goes to you · <reason>` (`no arbiter is available`, `the arbiter failed`, `no plan review`, `the stop list`, `two CI fixes failed`, `no pull request`) |
+
+- **Where each row points.** The plan's `ref` is the plan request (or the split); the folded card that `ref` names
+  reads as the point says (`The plan is approved by Brigadir · <mode>`, `Answered by Brigadir`, `Decided by the agent`),
+  or `Handed over: autonomy <level>` with `handover`.
 
 <a id="change"></a>
 
@@ -342,8 +373,12 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
 - **What waits moves.** When a task's level changes, a decision that waits for the person and that the new level gives
   to someone else is handed over at once: a hire card is decided, a model card answered, open findings go to the
   arbiter, a plan at Full is approved when its review allows it, a waiting `ask_user` at Full is answered as
-  [above](#questions). Its card folds with `Handed over: autonomy <level>`. A lower level takes nothing back: what the
-  arbiter or the host has started ends as it started, and the next point follows the new level.
+  [above](#questions), a waiting budget question at Full is answered `Finish turns, then stop`. Its card folds with
+  `Handed over: autonomy <level>`. A lower level takes nothing back: what the arbiter or the host has started ends as
+  it started, and the next point follows the new level.
+  - A hire card handed over is decided by its gates and becomes the host's (`byHost: true`); a model card is answered
+    only when the agent named its provider and model, else it keeps waiting for the person.
+  - A change made while the task's host was not running is handed over when the host starts.
 - **The agent is told.** The first prompt after a change carries a sentence at its head: `Autonomy is now <level>:
   <what changes for you>` (open the pull request yourself or not; decide questions yourself or not). The session brief
   states the level the session starts with. A change of the Custom table counts as a change of the level; a rise from
@@ -370,9 +405,14 @@ the person's checkout.
 - **A running task without one** — started with `No isolation`, or raised later — is moved before its next turn by
   [Moving into a worktree](crew.md#auto-move) (steps 2–8; in place of the hire, a sentence at the head of the agent's
   next prompt says where the task now runs). A move that fails leaves the task in place at Light, journals
-  `autonomy.level` `{level: light, by: host, scope: task, reason: no-worktree}` and tells the person with a `needs-you` notice.
+  `autonomy.level` `{level: light, by: host, scope: task, reason: no-worktree}` and tells the person with a `needs-you`
+  notice (`The task could not move into a worktree and runs at Light autonomy.`). The move's row is `workspace.move`
+  with `by: 'autonomy'` ([Move to a worktree](tasks.md#move-to-worktree)).
+- The rule is one function of core (`autonomyNeedsWorktree`): Medium, Full, or a Custom table where `pullRequest` is
+  `Agent`. The sheet's `Isolation`, the move and the Git check read it.
 - A project without a git repository has no Medium or Full: those levels are disabled on its tasks with `Needs a Git
-  repository.`
+  repository.` A running task of such a project that the global level raises is treated as a failed move: it stays at
+  Light with the same journal entry and notice. So is a task that cannot move by its role.
 
 <a id="tile"></a>
 
@@ -443,10 +483,13 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 - Journal events: `autonomy.level`, `autonomy.decided`, `autonomy.returned` (rule 2: new kinds, nothing new required
   elsewhere). A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
   `pr`; the chat shows its decision row instead of the message. A CI run's ref also carries its commit (`sha`).
-  `question.resolved` gains `by`; a review's finding gains `acceptedBy` and `acceptedReason`; an `ask_foreman`
-  question gains `answeredBy: arbiter`. The arbiter's round journals `task-review.arbiter` `{id, point, state:
-  started | ruled | failed | cancelled, arbiter, provider, rulings?, failure?}`; the review keeps its latest round as
-  `arbiter` ([Data](reviews.md#data)). When no arbiter is resolved there is no round, only `autonomy.returned`. A question of `ask_user` carries its optional `stop` (one line, 1–200 characters).
+  `question.resolved` gains `by: autonomy`; `workspace.move` gains `by: autonomy`; `crew.hire.resolved` gains
+  `autonomy: true` (with `hire`: a hire the level gave to Brigadir, not one of testers); a review's finding gains
+  `acceptedBy` and `acceptedReason`; an `ask_foreman` question gains `answeredBy: arbiter`. The arbiter's round
+  journals `task-review.arbiter` `{id, point, state: started | ruled | failed | cancelled, arbiter, provider, rulings?,
+  failure?}`; the review keeps its latest round as `arbiter` ([Data](reviews.md#data)). When no arbiter is resolved
+  there is no round, only `autonomy.returned`. A question of `ask_user` carries its optional `stop` (one line, 1–200
+  characters).
 
 <a id="later"></a>
 

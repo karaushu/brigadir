@@ -2,6 +2,7 @@ import { readDesignReviewsOf, type DesignGateInput } from './design-review';
 import { createHash, randomUUID } from 'node:crypto';
 import { diffLines, unifiedDiff } from '@brigadir/diff';
 import {
+	autonomyGapsText,
 	authorFindings,
 	openPlanFindings,
 	parsePlanVerdict,
@@ -174,6 +175,22 @@ export type TaskReviewDeps = {
 	smoke?(): string;
 	/** spec/autonomy#disputes: absent — the open findings always go to the person. */
 	arbiter?: ReviewArbiterDeps;
+	/** spec/autonomy#gaps: the review's gaps go to the author with its first batch — the host journals it and says yes, by the task's level. */
+	gapsToAuthor?(review: { id: string; gaps: number }): Promise<boolean>;
+	/** spec/autonomy#gaps: this review's gaps went to the author (the journal says so). */
+	gapsSent?(reviewId: string): boolean;
+};
+/** spec/autonomy#plan: the last plan review as the host's approval of the plan reads it. */
+export type PlanOutcome = {
+	id: string;
+	state: TaskReview['state'];
+	/** The plan it read was approved: a newer plan has no review yet. */
+	approved: boolean;
+	/** The plan (permission request or split) it read last. */
+	planId: string | null;
+	/** Ended `accepted` with every accepted finding accepted by the arbiter, none by the person or an approval. */
+	byArbiter: boolean;
+	gaps: { id: string; text: string; where?: string }[];
 };
 /**
  * spec/reviews#loop: the task side of its reviews — the agent's proposal, the review the person, the agent or the host started, and where it is
@@ -214,6 +231,32 @@ export class TaskReviewLife {
 			const batch = lastReviewBatch(this.deps.records());
 			if (batch) this.doc = { ...this.doc, review: { ...review, batch } };
 		}
+	}
+	/** Settles once what the review does now has run (the start of a plan's review included). Never awaited inside the review's own work. */
+	idle(): Promise<void> {
+		return this.serial(async () => {});
+	}
+	/** spec/autonomy#plan: the last plan review — its state, whether its plan was approved, whether the arbiter accepted what it left open. */
+	planOutcome(): PlanOutcome | null {
+		const review = this.lastPlanReview();
+		if (!review) return null;
+		const findings = review.findings ?? [],
+			accepted = findings.filter((item) => item.kind !== 'gap' && item.accepted),
+			arbiter = (item: PlanFinding) => item.acceptedBy === 'arbiter';
+		return {
+			id: review.id,
+			state: review.state,
+			approved: review.plan?.approved === true,
+			planId: review.plan?.id ?? null,
+			byArbiter: review.state === 'accepted' && accepted.length > 0 && accepted.every(arbiter),
+			gaps: findings
+				.filter((item) => item.kind === 'gap')
+				.map((item) => ({
+					id: item.id,
+					text: item.text,
+					...(item.where ? { where: item.where } : {}),
+				})),
+		};
 	}
 	document(): TaskReviewDocument {
 		return this.doc;
@@ -851,11 +894,18 @@ export class TaskReviewLife {
 			review.plan?.kind === 'split'
 				? 'then call propose_plan again with the revised split'
 				: 'then present the plan for approval again with ExitPlanMode';
+		const gaps =
+			pass === 1 && !person && this.deps.gapsSent?.(review.id)
+				? (review.findings ?? []).filter((item) => item.kind === 'gap')
+				: [];
+		const gapsText = gaps.length
+			? `\n\nThe review also found gaps in the ticket. ${autonomyGapsText(gaps)}`
+			: '';
 		const text = arbiter
-			? `The arbiter ruled that ${findings} must be fixed. ${n === 1 ? 'It is' : 'They are'} from the plan review. Revise the plan: fix each one in the plan; ${revise}. ${checks}\n\n${list.map((item) => `- id ${item.id} [${item.kind}]${item.where ? ` (${item.where})` : ''}: ${item.text}\n  The arbiter's reason: ${arbiter.get(item.id) ?? ''}`).join('\n')}`
+			? `The arbiter ruled that ${findings} must be fixed. ${n === 1 ? 'It is' : 'They are'} from the plan review. Revise the plan: fix each one in the plan; ${revise}. ${checks}\n\n${list.map((item) => `- id ${item.id} [${item.kind}]${item.where ? ` (${item.where})` : ''}: ${item.text}\n  The arbiter's reason: ${arbiter.get(item.id) ?? ''}`).join('\n')}${gapsText}`
 			: person
 				? `The person asks you to fix ${findings} of the plan review that ${n === 1 ? 'is' : 'are'} still open. Revise the plan: fix each one in the plan, or object to it with review_reply(commentId, reason) where commentId is the finding's id; ${again}. ${checks}\n\n${planFindingsText(list, true)}`
-				: `${names} left ${findings} in the plan review. Revise the plan once: fix each finding in the plan, or object to it with review_reply(commentId, reason) where commentId is the finding's id; ${again}. ${checks}\n\n${planFindingsText(list)}`;
+				: `${names} left ${findings} in the plan review. Revise the plan once: fix each finding in the plan, or object to it with review_reply(commentId, reason) where commentId is the finding's id; ${again}. ${checks}\n\n${planFindingsText(list)}${gapsText}`;
 		return {
 			text,
 			batch: {
@@ -871,8 +921,12 @@ export class TaskReviewLife {
 	private async deliverPlan(person: boolean, arbiter?: ReadonlyMap<string, string>) {
 		const review = this.doc.review;
 		if (!review?.plan) return;
-		const pass = review.passes + 1,
-			{ text, batch } = this.planBatch(review, pass, person, arbiter);
+		const pass = review.passes + 1;
+		// spec/autonomy#gaps: at a level where the agent decides the gaps, they go with the first batch of findings.
+		const gaps = (review.findings ?? []).filter((item) => item.kind === 'gap').length;
+		if (pass === 1 && !person && gaps)
+			await this.deps.gapsToAuthor?.({ id: review.id, gaps }).catch(() => false);
+		const { text, batch } = this.planBatch(review, pass, person, arbiter);
 		this.planArbiterReasons = arbiter ? { batch: batch.id, reasons: arbiter } : null;
 		await this.update({
 			passes: pass,

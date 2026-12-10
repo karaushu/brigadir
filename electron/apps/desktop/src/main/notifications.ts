@@ -414,6 +414,12 @@ export class Notifications {
 			setTimeout(() => {
 				if (state.plans.has(id)) this.deliver(key, state, kind, event.kind, id, null);
 			}, planSettleMs).unref?.();
+		} else if (kind && event.kind === 'question.requested') {
+			// spec/autonomy#questions: a question the agent decides at its level is resolved at once and never reaches the person.
+			const id = event.question.id;
+			setTimeout(() => {
+				if (state.questions.has(id)) this.deliver(key, state, kind, event.kind, id, null);
+			}, planSettleMs).unref?.();
 		} else if (kind)
 			this.deliver(
 				key,
@@ -588,19 +594,26 @@ export class Notifications {
 									? t(locale, 'The agent asks for another model.')
 									: eventKind === 'task-review.verified'
 										? t(locale, 'The review left findings open; your call.')
-										: (eventKind === 'turn.completed' && kind === 'needs-you') ||
-											  eventKind === 'crew.question.escalated'
-											? t(locale, 'A worker is waiting for your answer.')
-											: kind === 'turn-ended'
-												? t(locale, 'The turn ended.')
-												: kind === 'rate-limited'
-													? [
-															t(locale, 'Subscription limit reached.'),
-															limitedReset(state.rateLimits, locale),
-														].join(' ')
-													: kind === 'scope-violation'
-														? t(locale, 'A read-only repo changed.')
-														: t(locale, 'The session failed.');
+										: eventKind === 'autonomy.level'
+											? t(
+													locale,
+													'The task could not move into a worktree and runs at Light autonomy.'
+												)
+											: eventKind === 'autonomy.decided' || eventKind === 'autonomy.returned'
+												? t(locale, 'The task stopped at its budget.')
+												: (eventKind === 'turn.completed' && kind === 'needs-you') ||
+													  eventKind === 'crew.question.escalated'
+													? t(locale, 'A worker is waiting for your answer.')
+													: kind === 'turn-ended'
+														? t(locale, 'The turn ended.')
+														: kind === 'rate-limited'
+															? [
+																	t(locale, 'Subscription limit reached.'),
+																	limitedReset(state.rateLimits, locale),
+																].join(' ')
+															: kind === 'scope-violation'
+																? t(locale, 'A read-only repo changed.')
+																: t(locale, 'The session failed.');
 	}
 	/** spec/notifications-slack-notes-and-schedules#notification-center: the live requests of every task for the center's «Needs you», newest first. */
 	pendingNotices(): PendingNotice[] {

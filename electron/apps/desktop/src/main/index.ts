@@ -78,7 +78,7 @@ import { QuickAsks } from './quick-ask';
 import { ForgeActions } from './forge';
 import { PullRequests } from './pull-requests';
 import { ContextState } from './context-state';
-import { isContextTool } from '@brigadir/core';
+import { autonomyAnswer, isContextTool } from '@brigadir/core';
 import { MainTrees } from './main-tree';
 import { RemoteWatch } from './remote-watch';
 import { watchNotes } from './notes-watch';
@@ -1087,8 +1087,21 @@ const sessions = new Sessions(
 			);
 		}
 		// spec/crew#auto-model: with `Any catalog model` the agent's model is checked against the catalog; otherwise the person is asked on a card.
+		// spec/autonomy#model: at a level that gives the model to Brigadir the answer is the same, without the setting.
 		if (method === 'auto_model' && isAutoModelRequest(params)) {
-			if (!appliedSettings.auto.anyModel || !params.model || !params.provider) return { ask: true };
+			const byLevel =
+				!appliedSettings.auto.anyModel &&
+				autonomyAnswer(
+					'model',
+					await (
+						await SessionStore.at(process.env.BRIGADIR_DATA_DIR)
+					)
+						.task(key)
+						.catch(() => ({ id: key.id })),
+					appliedSettings.autonomy
+				) === 'host';
+			if ((!appliedSettings.auto.anyModel && !byLevel) || !params.model || !params.provider)
+				return { ask: true };
 			if (!appliedSettings.agents.enabled[params.provider])
 				throw new Error(`${providerName(params.provider)} is turned off in the Brigadir settings.`);
 			return autoModelAnswer(

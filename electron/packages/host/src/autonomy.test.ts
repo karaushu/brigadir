@@ -414,3 +414,233 @@ describe('MCP tools (spec/autonomy#decisions, spec/autonomy#stop-list)', () => {
 		expect(listed.inputSchema.required ?? []).not.toContain('stop');
 	});
 });
+
+// ── slice B: who answers, the decisions and the return to the person, the worktree rule ──
+
+describe('who answers a point of the task (spec/autonomy#points)', () => {
+	it('answer reads the task’s level: Full gives the plan and the budget to Brigadir, the questions and gaps to the agent', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full' });
+		const { value } = await life(s);
+		expect(value.current('plan')).toBe('host');
+		expect(value.current('budget')).toBe('host');
+		expect(value.current('questions')).toBe('agent');
+		expect(value.current('gaps')).toBe('agent');
+		expect(value.current('hire')).toBe('host');
+		expect(value.current('model')).toBe('host');
+	});
+	it('at Medium the plan, gaps, questions and budget stay with the person; hire and model are Brigadir’s', async () => {
+		const s = await setup();
+		await s.store.updateTask(s.task, { autonomy: 'medium' });
+		const { value } = await life(s);
+		expect(value.current('plan')).toBe('you');
+		expect(value.current('gaps')).toBe('you');
+		expect(value.current('questions')).toBe('you');
+		expect(value.current('budget')).toBe('you');
+		expect(value.current('hire')).toBe('host');
+		expect(value.current('model')).toBe('host');
+	});
+	it('a task without a level of its own asks the person at every point', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full' });
+		const { value } = await life(s, { eligible: false });
+		for (const point of ['plan', 'questions', 'hire', 'model', 'budget'] as const)
+			expect(value.current(point)).toBe('you');
+		expect(value.needsWorktree()).toBe(false);
+	});
+	it('answer reads a change of the global level the watcher has not read yet', async () => {
+		const s = await setup(),
+			{ value } = await life(s);
+		expect(value.current('questions')).toBe('you');
+		await writeAutonomy(s.store, { level: 'full' });
+		expect(await value.answer('questions')).toBe('agent');
+	});
+});
+
+describe('a change of the level is heard (spec/autonomy#change)', () => {
+	it('onChange runs after the task’s own level changes the table, and not for the same level', async () => {
+		const s = await setup(),
+			{ value } = await life(s);
+		let heard = 0;
+		const off = value.onChange(() => heard++);
+		await value.setOwn('full');
+		expect(heard).toBe(1);
+		await value.setOwn('full');
+		expect(heard).toBe(1);
+		off();
+		await value.setOwn('light');
+		expect(heard).toBe(1);
+	});
+	it('onChange runs after a change of the global level the task follows', async () => {
+		const s = await setup(),
+			{ value } = await life(s);
+		let heard = 0;
+		value.onChange(() => heard++);
+		await writeAutonomy(s.store, { level: 'full' });
+		await until(() => (heard > 0 ? true : undefined));
+		expect(value.level()).toBe('full');
+	});
+	it('a task with its own level does not hear a change of the global one', async () => {
+		const s = await setup();
+		await s.store.updateTask(s.task, { autonomy: 'light' });
+		const { value } = await life(s);
+		let heard = 0;
+		value.onChange(() => heard++);
+		await writeAutonomy(s.store, { level: 'full' });
+		await value.answer('plan');
+		await delay(150);
+		expect(heard).toBe(0);
+	});
+});
+
+describe('decisions without the person and the return to the person (spec/autonomy#decisions, spec/autonomy#rows)', () => {
+	it('decided journals autonomy.decided with the level of the moment; handover only when set', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full' });
+		const { value, events } = await life(s);
+		await value.decided({
+			point: 'plan',
+			by: 'host',
+			summary: 'plan approved by Brigadir · after the plan review',
+			ref: { kind: 'plan', id: 'p1' },
+		});
+		await value.decided({
+			point: 'hire',
+			by: 'host',
+			summary: 'hired by Brigadir · 2 workers',
+			ref: { kind: 'hire', id: 'h1' },
+			handover: true,
+		});
+		expect(events).toEqual([
+			{
+				kind: 'autonomy.decided',
+				point: 'plan',
+				by: 'host',
+				level: 'full',
+				summary: 'plan approved by Brigadir · after the plan review',
+				ref: { kind: 'plan', id: 'p1' },
+			},
+			{
+				kind: 'autonomy.decided',
+				point: 'hire',
+				by: 'host',
+				level: 'full',
+				summary: 'hired by Brigadir · 2 workers',
+				ref: { kind: 'hire', id: 'h1' },
+				handover: true,
+			},
+		]);
+		for (const event of events) expect(isSessionEvent(event)).toBe(true);
+	});
+	it('returned journals autonomy.returned {point, reason, level, ref?}', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full' });
+		const { value, events } = await life(s);
+		await value.returned('plan', 'no-plan-review', { kind: 'plan', id: 'p1' });
+		await value.returned('budget', 'no-pull-request');
+		expect(events).toEqual([
+			{
+				kind: 'autonomy.returned',
+				point: 'plan',
+				reason: 'no-plan-review',
+				level: 'full',
+				ref: { kind: 'plan', id: 'p1' },
+			},
+			{ kind: 'autonomy.returned', point: 'budget', reason: 'no-pull-request', level: 'full' },
+		]);
+		for (const event of events) expect(isSessionEvent(event)).toBe(true);
+	});
+});
+
+describe('a ref fits the journal (spec/autonomy#decisions)', () => {
+	it('a ref id longer than 200 characters is cut, so the decision and the return still journal', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full' });
+		const { value, events } = await life(s);
+		const long = 'r'.repeat(260);
+		await value.decided({
+			point: 'model',
+			by: 'host',
+			summary: 'model GPT-6 Luna · chosen by Brigadir',
+			ref: { kind: 'model', id: long },
+		});
+		await value.returned('questions', 'stop-list', { kind: 'question', id: long });
+		expect(events).toHaveLength(2);
+		for (const event of events) {
+			expect(isSessionEvent(event)).toBe(true);
+			expect((event as { ref: { id: string } }).ref.id).toBe(long.slice(0, 200));
+		}
+	});
+});
+
+describe('the worktree rule (spec/autonomy#worktree)', () => {
+	it('needsWorktree: Medium, Full, or a Custom table where the agent opens the pull request', async () => {
+		const s = await setup(),
+			{ value } = await life(s);
+		expect(value.needsWorktree()).toBe(false);
+		await value.setOwn('light');
+		expect(value.needsWorktree()).toBe(false);
+		await value.setOwn('medium');
+		expect(value.needsWorktree()).toBe(true);
+		await value.setOwn('full');
+		expect(value.needsWorktree()).toBe(true);
+	});
+	it('a Custom table where pullRequest is Agent needs a worktree; one where it is You does not', async () => {
+		const table = (pullRequest: string) =>
+			Object.fromEntries(
+				[
+					'plan',
+					'planDisputes',
+					'gaps',
+					'questions',
+					'hire',
+					'model',
+					'codeDisputes',
+					'workerQuestions',
+					'pullRequest',
+					'ci',
+					'budget',
+				].map((point) => [point, point === 'pullRequest' ? pullRequest : 'you'])
+			);
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'custom', custom: table('agent') });
+		const { value } = await life(s);
+		expect(value.needsWorktree()).toBe(true);
+		await writeAutonomy(s.store, { level: 'custom', custom: table('you') });
+		await value.answer('plan');
+		expect(value.needsWorktree()).toBe(false);
+	});
+	it('a failed move leaves the task at Light as its own level, journals the host’s change with no-worktree, and is heard', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full' });
+		const { value, events, current } = await life(s);
+		let heard = 0;
+		value.onChange(() => heard++);
+		await value.lowerForWorktree();
+		expect(events).toEqual([
+			{ kind: 'autonomy.level', level: 'light', by: 'host', scope: 'task', reason: 'no-worktree' },
+		]);
+		expect(isSessionEvent(events[0])).toBe(true);
+		expect((await s.store.task(s.task)).autonomy).toBe('light');
+		expect(current().autonomy).toBe('light');
+		expect(value.level()).toBe('light');
+		expect(value.needsWorktree()).toBe(false);
+		expect(heard).toBe(1);
+		// Light needs no worktree: lowering again changes nothing.
+		await value.lowerForWorktree();
+		expect(events).toHaveLength(1);
+	});
+	it('a task at a level that needs no worktree, or without a level of its own, is not lowered', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'light' });
+		const { value, events } = await life(s);
+		await value.lowerForWorktree();
+		expect(events).toEqual([]);
+		const t = await setup();
+		await writeAutonomy(t.store, { level: 'full' });
+		const other = await life(t, { eligible: false });
+		await other.value.lowerForWorktree();
+		expect(other.events).toEqual([]);
+		expect((await t.store.task(t.task)).autonomy ?? null).toBeNull();
+	});
+});

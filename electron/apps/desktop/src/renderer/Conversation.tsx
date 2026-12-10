@@ -1591,7 +1591,9 @@ export function Conversation({
 				e.kind === 'plan.mode' ||
 				(e.kind === 'crew.review' && e.taskId === task.id)
 			)
-				return <ReviewEventRow task={task} record={row.record} locale={locale} />;
+				return arbiterRoundEnded(records, row.record) ? null : (
+					<ReviewEventRow task={task} record={row.record} locale={locale} />
+				);
 			// spec/design-review#card: the card while it is not passed, the folded row once it passed.
 			if (e.kind === 'design.reviewed') {
 				const fold = disclosure(row.id, false);
@@ -2544,6 +2546,18 @@ export function arbiterRuling(
 		: null;
 }
 /**
+ * spec/autonomy#rows: `arbiter reading` stands only before the ruling. A round's `started` fact draws nothing once a later fact of the same
+ * review's arbiter follows it — its ruling, failure, cancel, or a round started again.
+ */
+export function arbiterRoundEnded(records: readonly EventRecord[], record: EventRecord): boolean {
+	const e = record.event;
+	if (e.kind !== 'task-review.arbiter' || e.state !== 'started') return false;
+	return records.some(
+		(item) =>
+			item.seq > record.seq && item.event.kind === 'task-review.arbiter' && item.event.id === e.id
+	);
+}
+/**
  * spec/chat#find-in-view: the text a row is found by. `context` — the interface language and the task's agent, for the rows drawn from the catalog
  * (autonomy's), which match what they read, not the journal's fields; `records` gives the arbiter's ruling to its row.
  */
@@ -2589,7 +2603,11 @@ export function conversationSearchText(
 			context.records ? arbiterRuling(context.records, row.record) : null,
 			context.findingTexts
 		);
-	if (drawsNothing(row.record.event, context?.taskId)) return '';
+	if (
+		drawsNothing(row.record.event, context?.taskId) ||
+		(context?.records && arbiterRoundEnded(context.records, row.record))
+	)
+		return '';
 	return JSON.stringify(row.record.event);
 }
 /**

@@ -1,4 +1,3 @@
-import { Fragment } from 'react';
 import {
 	autonomyCIFixes,
 	gapCount,
@@ -20,6 +19,7 @@ import {
 	type TaskReviewView,
 } from '@brigadir/core';
 import { Chevron } from './ui/Controls';
+import { Tag } from './ui/Tag';
 import { Glyph, GaugeGlyph } from './ui/Glyph';
 import { autonomyGaugeShare, autonomyLevelName, autonomyPointLabel } from './autonomy-ui';
 import { useTaskReview } from './TaskReview';
@@ -93,7 +93,8 @@ function rulingWords(locale: Locale, fix: number, accept: number) {
 		.join(' · ');
 }
 /**
- * spec/autonomy#rows: a decision's row as words — who decided (`words`), the main part and the quiet words after it (`trailing`). Every
+ * spec/autonomy#rows: a decision's row as words — who decided (`words`, and a second quiet word `second`), the main part and the quiet
+ * words after it (`trailing`: at the row's end, or right after the main part when the sentence goes on, `inline`). Every
  * part comes from the catalog (rule 8); the host's English summary stands only for the agent's own words (a topic) and for a shape the
  * row does not know.
  */
@@ -102,7 +103,7 @@ export function decidedRow(
 	agent: string,
 	locale: Locale,
 	ruling?: AutonomyRuling | null
-): { words: string; main: string; trailing: string } {
+): { words: string; second?: string; main: string; trailing: string; inline?: boolean } {
 	const ref = e.ref,
 		parts = decidedParts(e);
 	if (ref.kind === 'pullRequest' && e.point === 'budget')
@@ -145,9 +146,11 @@ export function decidedRow(
 					: parts && (parts.fix !== undefined || parts.accept !== undefined)
 						? { fix: parts.fix ?? 0, accept: parts.accept ?? 0 }
 						: null;
+			// The canvas's `arbiter · Codex`: both quiet words; the counts at the end.
 			return {
 				words: t(locale, 'arbiter'),
-				main: provider ? providerName(provider) : '',
+				...(provider ? { second: providerName(provider) } : {}),
+				main: '',
 				trailing: counts ? rulingWords(locale, counts.fix, counts.accept) : e.summary,
 			};
 		}
@@ -171,7 +174,12 @@ export function decidedRow(
 			const [before = '', after = ''] = t(locale, 'model {model} · chosen by Brigadir').split(
 				'{model}'
 			);
-			return { words: before.trim(), main: parts?.name ?? e.summary, trailing: after.trim() };
+			return {
+				words: before.trim(),
+				main: parts?.name ?? e.summary,
+				trailing: after.trim(),
+				inline: true,
+			};
 		}
 		case 'workerQuestions':
 			return {
@@ -228,6 +236,7 @@ export function autonomyRowText(
 			row = decidedRow(e, agent, locale, ruling);
 		return [
 			row.words,
+			row.second,
 			row.main,
 			row.trailing,
 			...(e.ref.kind === 'decision'
@@ -274,7 +283,6 @@ export function AutonomyStartRow({ level, locale }: { level: AutonomyLevel; loca
 	);
 }
 
-/** spec/autonomy#rows: the arbiter's ruling unfolded — each finding with its ruling and the arbiter's reason. */
 /** The texts of a task's findings by id: a code review's comments and a plan review's findings, of every review it keeps. */
 export function reviewFindingTexts(view: TaskReviewView): ReadonlyMap<string, string> {
 	const texts = new Map<string, string>();
@@ -283,6 +291,10 @@ export function reviewFindingTexts(view: TaskReviewView): ReadonlyMap<string, st
 	for (const comment of view.comments) texts.set(comment.id, comment.text);
 	return texts;
 }
+/**
+ * spec/autonomy#rows: the arbiter's ruling unfolded — each finding with its ruling as the shared tag (`fix` accent, `accept` neutral),
+ * its text and the arbiter's reason under it, on a rule under the row.
+ */
 function Rulings({
 	task,
 	ruling,
@@ -294,22 +306,19 @@ function Rulings({
 }) {
 	const texts = reviewFindingTexts(useTaskReview(task));
 	return (
-		<p>
-			{ruling.rulings.map((item, index) => {
-				return (
-					<Fragment key={item.findingId}>
-						{index > 0 && '\n'}
-						<span data-ruling={item.ruling}>{t(locale, item.ruling)}</span>
-						{' · '}
-						{texts.get(item.findingId) ?? item.title ?? item.findingId}
-						{'\n'}
-						<span className={styles.reason}>
-							{t(locale, 'Reason')}: {item.reason}
+		<div className={service.answerBody}>
+			<div className={styles.rulings}>
+				{ruling.rulings.map((item) => (
+					<div key={item.findingId} className={styles.ruling} data-ruling={item.ruling}>
+						<Tag tone={item.ruling === 'fix' ? 'accent' : 'neutral'}>{t(locale, item.ruling)}</Tag>
+						<span className={styles.finding}>
+							<b>{texts.get(item.findingId) ?? item.title ?? item.findingId}</b>
+							<small>{item.reason}</small>
 						</span>
-					</Fragment>
-				);
-			})}
-		</p>
+					</div>
+				))}
+			</div>
+		</div>
 	);
 }
 
@@ -358,14 +367,26 @@ export function AutonomyRow({
 		const e = event as unknown as Decided,
 			dispute = e.point === 'planDisputes' || e.point === 'codeDisputes',
 			shown = dispute && ruling?.rulings.length ? ruling : null,
-			{ words, main, trailing } = decidedRow(e, agent, locale, shown),
-			// The canvas's plan and arbiter rows: who decided on the left, the quiet words at the end.
+			{ words, second, main, trailing, inline } = decidedRow(e, agent, locale, shown),
+			// The canvas's plan and arbiter rows: who decided on the left, the quiet words at the end — or, where the sentence goes on
+			// (`model <model> · chosen by Brigadir`), right after the main part, the empty label taking the rest of the row.
 			head = (
 				<>
 					<Gauge level={e.level} />
-					<small>{words}</small>
-					<span className={service.label}>{main}</span>
-					{trailing && <small>{trailing}</small>}
+					{words && <small>{words}</small>}
+					{second && <small>{second}</small>}
+					{inline ? (
+						<>
+							<span className={`${service.label} ${styles.inline}`}>{main}</span>
+							{trailing && <small>{trailing}</small>}
+							<span className={service.label} />
+						</>
+					) : (
+						<>
+							<span className={service.label}>{main}</span>
+							{trailing && <small>{trailing}</small>}
+						</>
+					)}
 				</>
 			);
 		if (e.ref.kind !== 'decision' && !shown)

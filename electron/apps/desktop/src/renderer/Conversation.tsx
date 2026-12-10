@@ -177,6 +177,7 @@ import {
 	ReviewEventRow,
 	ReviewProposalRow,
 	ReviewStrip,
+	reviewEventDrawn,
 	useReviewStripShown,
 	useTaskReview,
 } from './TaskReview';
@@ -513,8 +514,9 @@ export function Conversation({
 				agent: providerName(task.provider ?? 'claude'),
 				records,
 				findingTexts,
+				taskId: task.id,
 			}),
-		[locale, task.provider, records, findingTexts]
+		[locale, task.provider, records, findingTexts, task.id]
 	);
 	const session = records.findLast((r) => r.event.kind === 'session.started')?.event;
 	// spec/composer-steering-queue-and-ghost#steering: with steering the person's message goes into the running turn, not behind it.
@@ -2553,6 +2555,8 @@ export function conversationSearchText(
 		records?: readonly EventRecord[];
 		/** The findings' texts by id, for the arbiter's row (`reviewFindingTexts`). */
 		findingTexts?: ReadonlyMap<string, string>;
+		/** The task whose chat it is: the rows of its own review and report. */
+		taskId?: string;
 	}
 ): string {
 	if (row.kind === 'message')
@@ -2585,7 +2589,26 @@ export function conversationSearchText(
 			context.records ? arbiterRuling(context.records, row.record) : null,
 			context.findingTexts
 		);
+	if (drawsNothing(row.record.event, context?.taskId)) return '';
 	return JSON.stringify(row.record.event);
+}
+/**
+ * spec/chat#find-in-view: the facts the chat keeps in the journal but draws no row for — the review's machinery (`ReviewEventRow`'s rule), the
+ * task's own report, its reviewers' creation and a proposal's answer (its card says it). Find gives them no text.
+ */
+function drawsNothing(e: SessionEvent, taskId: string | undefined): boolean {
+	if (
+		e.kind === 'review.started' ||
+		e.kind === 'review.finished' ||
+		e.kind.startsWith('task-review.') ||
+		e.kind === 'task.class' ||
+		e.kind === 'plan.mode' ||
+		(e.kind === 'crew.review' && taskId !== undefined && e.taskId === taskId)
+	)
+		return !reviewEventDrawn(e, taskId ?? '');
+	if (e.kind === 'crew.report') return taskId !== undefined && e.report.taskId === taskId;
+	if (e.kind === 'crew.worker.created') return e.nodeId.startsWith('review-');
+	return e.kind === 'task.proposal.resolved';
 }
 /** spec/chat-turns-plans-and-questions#turn-status-row: state word · turn time · latest running tool +N. Only the icon moves; seconds stay out of the live region. */
 function TurnStatusRow({

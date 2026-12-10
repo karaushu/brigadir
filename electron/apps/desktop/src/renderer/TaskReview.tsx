@@ -29,6 +29,7 @@ import {
 	type PlanFindingKind,
 	type PlanFindingList,
 	type ReviewPoint,
+	type SessionEvent,
 	type TaskKey,
 	type TaskReview,
 	type TaskReviewCommentRow,
@@ -431,6 +432,37 @@ const findingTone = (state: string): TagTone =>
 					? 'quiet'
 					: 'neutral';
 /** spec/reviews#strip: the reviews' service rows in the chat — and the older rows of journals written before them. */
+/**
+ * Whether `ReviewEventRow` draws a row for `e` — one rule for the row and the chat's find (spec/chat#find-in-view: a fact with no row is
+ * not found). `taskId` — the task whose chat it is.
+ */
+export function reviewEventDrawn(e: SessionEvent, taskId: string): boolean {
+	switch (e.kind) {
+		case 'task-review.started':
+		case 'task-review.findings':
+		case 'task-review.answered':
+		case 'task-review.verified':
+		case 'task-review.decided':
+		case 'review.started':
+			return true;
+		case 'task.class':
+			return e.cause !== 'threshold';
+		case 'plan.mode':
+			return e.by === 'host';
+		case 'task-review.arbiter':
+			return e.state === 'started' || e.state === 'cancelled';
+		case 'task-review.finished':
+			return (
+				!!e.approval || e.state === 'stopped' || e.state === 'failed' || e.state === 'outdated'
+			);
+		case 'crew.review':
+			return e.taskId === taskId && e.state !== 'reviewing';
+		case 'review.finished':
+			return e.state === 'stopped' || e.state === 'outdated';
+		default:
+			return false;
+	}
+}
 export function ReviewEventRow({
 	task,
 	record,
@@ -442,6 +474,7 @@ export function ReviewEventRow({
 }) {
 	const e = record.event,
 		agent = agentName(task);
+	if (!reviewEventDrawn(e, task.id)) return null;
 	const head = (point: ReviewPoint) => (
 		<>
 			<small>{t(locale, 'review')}</small>

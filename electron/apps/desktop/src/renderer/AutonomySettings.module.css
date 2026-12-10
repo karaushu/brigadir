@@ -103,6 +103,7 @@
 }
 /* `Add entry` at the start, `Restore defaults` at the end, under the card. */
 .actions {
+	flex: 1;
 	display: flex;
 	justify-content: space-between;
 	align-items: center;

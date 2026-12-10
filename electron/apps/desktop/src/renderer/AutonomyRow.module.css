@@ -4,6 +4,42 @@
 	flex: none;
 	color: var(--amber);
 }
+/* spec/autonomy#rows: a main part the sentence goes on after (`model <model> · chosen by Brigadir`) takes only its width. */
+span.inline {
+	flex: 0 1 auto;
+}
+/* spec/autonomy#rows: the arbiter's ruling unfolded (board A3) — the findings 8 px apart on a 1-px rule under the row; each the shared tag,
+   the finding's text 12.5 / 17 in --fg at 500 and the arbiter's reason 12 in --fg2 under it. */
+.rulings {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	margin-top: 2px;
+	padding-left: 12px;
+	border-left: 1px solid var(--line);
+	white-space: normal;
+}
+.ruling {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	font-size: var(--text-12-5);
+	line-height: 17px;
+}
+.finding {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	min-width: 0;
+}
+.finding > b {
+	font-weight: 500;
+	color: var(--fg);
+}
+.finding > small {
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
 /* The reason under the agent's own decision, in the quiet colour of the row's words. */
 .reason {
 	color: var(--fg2);

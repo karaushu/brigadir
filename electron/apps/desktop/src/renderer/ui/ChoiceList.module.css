@@ -1,0 +1,70 @@
+/* spec/autonomy#tile: the list of choices of a popover (canvas A1 «Поповер відкрито»): rows of a 22 px glyph column, the name 13 / 500 over its
+   line 12 / 17 --fg2, and a 16 px tick column; radius 8, padding 7 8, 1 px apart. The whole row hovers --hover (rule 15); the keyboard
+   draws the focus ring; the chosen row's glyph and tick are in the accent. */
+.list {
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	padding: 2px 0;
+}
+.row {
+	display: grid;
+	grid-template-columns: 22px minmax(0, 1fr) 16px;
+	align-items: start;
+	column-gap: 8px;
+	width: 100%;
+	box-sizing: border-box;
+	padding: 7px 8px;
+	border: 0;
+	border-radius: 8px;
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	text-align: left;
+	cursor: default;
+	transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.list:not([data-keyboard]) .row:hover {
+	background: var(--hover);
+}
+.row:active {
+	background: var(--tint2);
+}
+.row:focus,
+.row:focus-visible {
+	outline: none;
+}
+.row:focus-visible,
+.list[data-keyboard] .row:focus {
+	background: var(--hover);
+	box-shadow: var(--ring-soft);
+}
+.icon {
+	display: flex;
+	padding-top: 1px;
+	color: var(--fg2);
+}
+.row[aria-checked='true'] .icon {
+	color: var(--accent);
+}
+.text {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.name {
+	font-size: var(--text-13);
+	line-height: 18px;
+	font-weight: 500;
+}
+.text > small {
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
+}
+.tick {
+	display: flex;
+	justify-content: center;
+	padding-top: 3px;
+	color: var(--accent);
+}

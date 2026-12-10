@@ -15,8 +15,9 @@ import {
 	browserShowCard,
 	worktreeCard,
 	worktreeCardName,
+	stopListEntryKey,
 } from '@brigadir/core';
-import { Button, Choice, Segments } from './Controls';
+import { Badge, Button, Choice, Segments } from './Controls';
 import styles from './SessionInputs.module.css';
 export function Question({
 	question,
@@ -61,6 +62,18 @@ export function Question({
 				{touch ? <Glyph name="agent-question" size={16} /> : <Glyph name="question" size={14} />}
 				<strong>{t(locale, 'Question')}</strong>
 				{question.header && <small>{question.header}</small>}
+				{/* spec/autonomy#stop-list: a question about a stop list entry says so; it reaches the person at every level. */}
+				{question.stop && (
+					<Badge danger>
+						<Glyph name="stop" size={11} />
+						{t(locale, 'Stop list · {entry}').replace(
+							'{entry}',
+							stopListEntryKey(question.stop)
+								? t(locale, stopListEntryKey(question.stop)!)
+								: question.stop
+						)}
+					</Badge>
+				)}
 				{waited && <span className={styles.waited}>{waited}</span>}
 			</header>
 			{body ? <div className={styles.text}>{body}</div> : <h3>{question.question}</h3>}

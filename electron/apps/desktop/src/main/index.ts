@@ -3162,6 +3162,10 @@ function machineAppearance(): MachineAppearance {
 		lineAuthor: appliedSettings.editor.lineAuthor,
 		syntaxStyles: appliedSettings.editor.syntaxStyles,
 		archiveAfterDays: appliedSettings.agents.archiveAfterDays,
+		autonomy: {
+			level: appliedSettings.autonomy.level,
+			custom: appliedSettings.autonomy.custom && { ...appliedSettings.autonomy.custom },
+		},
 	};
 }
 /** The system accent as RGBA hex; empty where the desktop gives none (a Linux without the portal's accent, spec/architecture-and-platform#linux-package). */
@@ -4051,7 +4055,7 @@ void app.whenReady().then(async () => {
 	// setting every task host watches. Custom needs its table; a worker, a reviewer and an arbiter have no level of their own.
 	// One change at a time; each reads the file first, so a stop list the person edited by hand stays.
 	let autonomyChange: Promise<unknown> = Promise.resolve();
-	handle('autonomy:set', (level: AutonomyLevel | null, key?: TaskKey) => {
+	const changeAutonomy = (level: AutonomyLevel | null, key?: TaskKey) => {
 		const run = autonomyChange.then(async () => {
 			const fresh = (await settings.read()).autonomy;
 			if (level === 'custom' && !fresh.custom)
@@ -4070,11 +4074,19 @@ void app.whenReady().then(async () => {
 				...appliedSettings,
 				autonomy: { ...fresh, level },
 			});
+			// spec/autonomy#tile: the rail tile of every window follows the global level.
+			publishAppearance();
 			return settingsSnapshot(appliedSettings);
 		});
 		autonomyChange = run.catch(() => {});
 		return run;
-	});
+	};
+	handle('autonomy:set', changeAutonomy);
+	// spec/autonomy#task-level: the task menu's `Autonomy` ▸ goes through the same command.
+	sidebarMenus.autonomy = {
+		settings: () => appliedSettings.autonomy,
+		set: (key, level) => changeAutonomy(level, key),
+	};
 	// spec/remote-access-and-mobile#architecture, spec/remote-access-and-mobile#pairing: remote access. The working machine's rows; managing access is refused to a device in `dispatch`.
 	handleClient('remote:status', (client) => remoteAccess.status(client));
 	handle('remote:enable', (enabled, password) => remoteAccess.setEnabled(enabled, password));

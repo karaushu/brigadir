@@ -1468,9 +1468,17 @@ export function StatusGlyph({
 		/>
 	);
 }
-export function Badge({ children, warning = false }: { children: ReactNode; warning?: boolean }) {
+export function Badge({
+	children,
+	warning = false,
+	danger = false,
+}: {
+	children: ReactNode;
+	warning?: boolean;
+	/** spec/autonomy#stop-list: red — a question about a stop list entry. */ danger?: boolean;
+}) {
 	return (
-		<span className={s.badge} data-warning={warning}>
+		<span className={s.badge} data-warning={warning} data-danger={danger || undefined}>
 			{children}
 		</span>
 	);

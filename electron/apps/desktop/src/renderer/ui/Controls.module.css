@@ -1404,6 +1404,10 @@ label:hover > .choice:not(:checked):not(:disabled) {
 	background: var(--amber-soft);
 	font-weight: 600;
 }
+.badge[data-danger] {
+	color: var(--red);
+	background: var(--red-soft);
+}
 /* A tag: 16 high, mono 9 on --tint. */
 .tag {
 	display: inline-flex;

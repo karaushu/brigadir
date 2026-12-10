@@ -301,7 +301,9 @@ export function activityRows(records: EventRecord[]): ActivityRow[] {
 				'context.compacted',
 				'simulator.device',
 				'budget.reached',
-			].includes(e.kind)
+			].includes(e.kind) ||
+			// spec/autonomy#rows: every autonomy fact is a service row of its own, at its place in the chat.
+			e.kind.startsWith('autonomy.')
 		) {
 			// spec/agents-and-providers#sign-in-recovery: an assistant message that was the failed turn's only output is the CLI's own sign-in text; it shows as the card's detail.
 			let detail: string | undefined;

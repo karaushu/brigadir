@@ -126,6 +126,7 @@ import { Intro } from './Intro';
 import { AppMenuButton } from './ui/AppMenuButton';
 import { useApplyAppearance } from './apply-appearance';
 import { VoiceTile } from './VoiceTile';
+import { AutonomyTile } from './AutonomyTile';
 import { Search, type SearchMode } from './Search';
 import { CommandEditorHost, useCommandEditor } from './ProjectCommands';
 import { ReviewLaunchHost, openReviewNotes } from './ReviewLaunch';
@@ -1408,6 +1409,8 @@ export function App() {
 									}}
 									tools={
 										<>
+											{/* spec/autonomy#tile: Autonomy, above Talk to Brigadir, in every section and layout. */}
+											<AutonomyTile locale={locale} onCustomize={() => setSettings('autonomy')} />
 											{/* spec/voice#voice-start: Talk to Brigadir, above Notifications, while the Voice module is on. */}
 											{appearance.modules.voice && <VoiceTile locale={locale} />}
 											<NotificationBell locale={locale} size="xl" placement="rail" />

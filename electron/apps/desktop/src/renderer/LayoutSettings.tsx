@@ -40,6 +40,7 @@ import {
 import { AccentPicker } from './ui/AccentPicker';
 import { SettingsOption, SettingsRow, SettingsSection } from './SettingsForm';
 import { AutoSettings } from './AutoSettings';
+import { AutonomySettings } from './AutonomySettings';
 import { ReviewSettings } from './ReviewSettings';
 import { type RemoteDialog, type RemotePart } from './RemoteSettings';
 import styles from './LayoutSettings.module.css';
@@ -50,6 +51,7 @@ const sections = [
 	'language',
 	'notifications',
 	'agents',
+	'autonomy',
 	'templates',
 	'modules',
 ] as const;
@@ -60,6 +62,7 @@ const sectionLabels = {
 	language: 'Language',
 	notifications: 'Notifications',
 	agents: 'Agents',
+	autonomy: 'Autonomy',
 	templates: 'Templates',
 	modules: 'Modules',
 } as const;
@@ -165,12 +168,16 @@ export function LayoutSettings({
 	async function update(patch: Partial<AppSettings>) {
 		await apply(patch);
 	}
-	async function apply(patch: Partial<AppSettings>): Promise<boolean> {
+	async function apply(
+		patch: Partial<AppSettings>,
+		call: (settings: AppSettings) => Promise<SettingsSnapshot> = (settings) =>
+			window.brigadir.saveSettings(settings)
+	): Promise<boolean> {
 		if (!snapshot || busy) return false;
 		setBusy(true);
 		setError('');
 		try {
-			const value = await window.brigadir.saveSettings({ ...snapshot.settings, ...patch });
+			const value = await call({ ...snapshot.settings, ...patch });
 			if (mounted.current) setSnapshot(value);
 			return true;
 		} catch {
@@ -212,7 +219,7 @@ export function LayoutSettings({
 			clearTimeout(timer);
 		};
 	}, [snapshot !== null, highlight, tab]);
-	// spec/settings-modules-and-onboarding#module-settings-popup (revises spec/remote-access-and-mobile#module-and-settings): no Remote tab — seven sections, 30 high on a 32 px step; spec/architecture-and-platform#packaging: no client-only copy either.
+	// spec/settings-modules-and-onboarding#module-settings-popup (revises spec/remote-access-and-mobile#module-and-settings): no Remote tab — eight sections, 30 high on a 32 px step; spec/architecture-and-platform#packaging: no client-only copy either.
 	const visible: readonly Tab[] = sections;
 	const tabStep = 32;
 	// The popup goes with its module: turned off (here or elsewhere) it closes.
@@ -292,19 +299,21 @@ export function LayoutSettings({
 								}}>
 								<Glyph
 									name={
-										value === 'appearance'
-											? 'settings-appearance'
-											: value === 'editor'
-												? 'settings-editor'
-												: value === 'language'
-													? 'settings-language'
-													: value === 'notifications'
-														? 'settings-notifications'
-														: value === 'templates'
-															? 'settings-templates'
-															: value === 'modules'
-																? 'settings-modules'
-																: 'settings-agents'
+										value === 'autonomy'
+											? 'gauge'
+											: value === 'appearance'
+												? 'settings-appearance'
+												: value === 'editor'
+													? 'settings-editor'
+													: value === 'language'
+														? 'settings-language'
+														: value === 'notifications'
+															? 'settings-notifications'
+															: value === 'templates'
+																? 'settings-templates'
+																: value === 'modules'
+																	? 'settings-modules'
+																	: 'settings-agents'
 									}
 									size={16}
 								/>
@@ -497,6 +506,16 @@ export function LayoutSettings({
 										/>
 									)}
 								</>
+							) : tab === 'autonomy' ? (
+								<AutonomySettings
+									settings={snapshot.settings}
+									locale={locale}
+									busy={busy}
+									update={update}
+									setLevel={async (level) => {
+										await apply({}, () => window.brigadir.setAutonomy(level));
+									}}
+								/>
 							) : tab === 'templates' ? (
 								<TemplatesSettings locale={locale} busy={busy} />
 							) : tab === 'notifications' ? (

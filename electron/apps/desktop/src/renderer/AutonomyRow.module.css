@@ -1,0 +1,10 @@
+/* spec/autonomy#rows «Back to you»: the amber sign of a point that came back to the person; the row is the shared service row. */
+.sign {
+	display: flex;
+	flex: none;
+	color: var(--amber);
+}
+/* The reason under the agent's own decision, in the quiet colour of the row's words. */
+.reason {
+	color: var(--fg2);
+}

@@ -39,6 +39,8 @@ export type ArbiterRun = {
 	/** The newest turn of the arbiter already counted. */
 	counted?: number;
 	state: 'open' | 'ruled' | 'failed' | 'cancelled';
+	/** spec/autonomy#change: the round started because the level rose while the point waited for the person. */
+	handover?: boolean;
 	createdAt: string;
 };
 const snapshot = (value: unknown) =>
@@ -65,6 +67,7 @@ export function isArbiterRun(value: unknown): value is ArbiterRun {
 		Number.isSafeInteger(value.turns) &&
 		(value.counted === undefined || Number.isSafeInteger(value.counted)) &&
 		['open', 'ruled', 'failed', 'cancelled'].includes(String(value.state)) &&
+		(value.handover === undefined || typeof value.handover === 'boolean') &&
 		typeof value.createdAt === 'string'
 	);
 }

@@ -90,6 +90,8 @@ async function setup(patch: Partial<TaskReviewDeps> = {}, withArbiter = true) {
 		checks: 0,
 		stopped: 0,
 		plan: null as PresentedPlan | null,
+		/** Runs as a batch is handed to the agent, before the fake records it (what the review kept on disk by then). */
+		onSubmit: null as (() => Promise<void>) | null,
 	};
 	/** The arbiter side: who answers the point, the arbiter the app resolves, and the session the crew host opens. */
 	const arb = {
@@ -104,6 +106,20 @@ async function setup(patch: Partial<TaskReviewDeps> = {}, withArbiter = true) {
 		/** The name the arbiter's node got in the crew. */
 		joinedName: 'Arbiter · Codex 2',
 		joinedFrom: [] as string[],
+		/** What the crew host's `arbiterOpen` answers: a round of the review runs in it. */
+		open: false,
+	};
+	// Not a fresh literal: the real crew host also offers `arbiterOpen`, which the hand-over asks after a restart.
+	const arbiterHost = {
+		openArbiter: async (input: Omit<Opened, 'text'>) => {
+			if (arb.openFails) throw new Error(arb.openFails);
+			arb.opened.push({ ...input, text: input.prompt('arb-1') });
+			return {} as never;
+		},
+		cancelArbiter: async (reviewId: string) => {
+			arb.cancelled.push(reviewId);
+		},
+		arbiterOpen: (_reviewId: string) => arb.open,
 	};
 	const arbiter: ReviewArbiterDeps = {
 		answer: async (point) => {
@@ -119,19 +135,7 @@ async function setup(patch: Partial<TaskReviewDeps> = {}, withArbiter = true) {
 		// The node joins the task's crew; the crew may rename it (`Arbiter · Codex 2` when the name is taken).
 		host: async (agent) => {
 			arb.joinedFrom.push(agent.name);
-			return {
-				host: {
-					openArbiter: async (input) => {
-						if (arb.openFails) throw new Error(arb.openFails);
-						arb.opened.push({ ...input, text: input.prompt('arb-1') });
-						return {} as never;
-					},
-					cancelArbiter: async (reviewId) => {
-						arb.cancelled.push(reviewId);
-					},
-				},
-				agent: { ...agent, name: arb.joinedName },
-			};
+			return { host: arbiterHost, agent: { ...agent, name: arb.joinedName } };
 		},
 	};
 	const host = {
@@ -146,6 +150,7 @@ async function setup(patch: Partial<TaskReviewDeps> = {}, withArbiter = true) {
 		cancelArbiter: async (reviewId: string) => {
 			arb.cancelled.push(reviewId);
 		},
+		arbiterOpen: (_reviewId: string) => arb.open,
 	};
 	const emit = async (event: SessionEvent) => {
 		// The journal takes only valid events (rule 2).
@@ -171,6 +176,7 @@ async function setup(patch: Partial<TaskReviewDeps> = {}, withArbiter = true) {
 		existing: () => host,
 		settled: () => true,
 		submitReview: async (text, batch) => {
+			await state.onSubmit?.();
 			batches.push({ text, batch });
 		},
 		resolve: async () => start(),
@@ -193,8 +199,13 @@ async function setup(patch: Partial<TaskReviewDeps> = {}, withArbiter = true) {
 		...(withArbiter ? { arbiter } : {}),
 		...patch,
 	};
-	const life = new TaskReviewLife(deps);
+	let life = new TaskReviewLife(deps);
 	await life.load();
+	/** The host stopped and started again: a fresh review life reads `task-review.json` and the journal. */
+	const restart = async () => {
+		life = new TaskReviewLife(deps);
+		await life.load();
+	};
 	const doc = () => life.document();
 	const verdict = (round: number, value: 'comments' | 'approved' | 'disputed') =>
 		life.hooks().round(
@@ -260,10 +271,34 @@ async function setup(patch: Partial<TaskReviewDeps> = {}, withArbiter = true) {
 	const events = (kind: string) =>
 		records.map((record) => record.event).filter((event) => event.kind === kind) as (SessionEvent &
 			Record<string, unknown>)[];
+	const reviewFile = async () => join(await store.taskDir(key), 'task-review.json');
+	/** What `task-review.json` holds on disk now. */
+	const onDisk = async () =>
+		JSON.parse(await readFile(await reviewFile(), 'utf8')) as ReturnType<typeof doc>;
+	/** The person changed the task's level (spec/autonomy#change). */
+	const levelChanged = () =>
+		emit({ kind: 'autonomy.level', level: 'full', by: 'person', scope: 'task' });
+	/** The agent's session took the newest batch: its turn started with the batch, as the host journals it. */
+	const taken = () => {
+		const review = doc().review!;
+		return emit({
+			kind: 'turn.started',
+			text: 'fix',
+			review: { id: review.batch!, comments: [] },
+			crew: { kind: 'review-comments', round: Math.max(1, review.round), comments: 1 },
+		});
+	};
 	return {
 		store,
 		key,
-		life,
+		get life() {
+			return life;
+		},
+		restart,
+		onDisk,
+		reviewFile,
+		levelChanged,
+		taken,
 		doc,
 		state,
 		arb,
@@ -790,5 +825,322 @@ describe('open findings of the plan review (spec/reviews#plan-loop, spec/autonom
 			expect.objectContaining({ point: 'planDisputes', reason: 'no-arbiter' }),
 		]);
 		expect(s.doc().review!.state).toBe('yours');
+	});
+});
+
+describe('a change of the level hands the open findings over (spec/autonomy#change, spec/autonomy#decisions)', () => {
+	/** The closure check left the findings open at a level that kept them with the person. */
+	const waiting = async () => {
+		const s = await setup();
+		s.arb.answerer = 'you';
+		await disputed(s);
+		await vi.waitFor(() => expect(s.arb.answers).toEqual(['codeDisputes']));
+		await s.drain();
+		expect(s.doc().review).toMatchObject({ state: 'yours' });
+		expect(s.doc().review!.arbiter).toBeUndefined();
+		return s;
+	};
+
+	it('a rise of the level after the findings went to the person starts the arbiter’s round, marked handover', async () => {
+		const s = await waiting();
+		s.arb.answerer = 'arbiter';
+		await s.levelChanged();
+		await s.life.handOver();
+		const review = s.doc().review!;
+		expect(s.arb.opened).toHaveLength(1);
+		expect(s.arb.opened[0]).toMatchObject({ kind: 'dispute', reviewId: review.id });
+		expect(review.arbiter).toMatchObject({ round: 2, state: 'reading', handover: true });
+		// spec/reviews#data: the mark is kept on disk.
+		expect((await s.onDisk()).review!.arbiter).toMatchObject({ handover: true });
+		// spec/autonomy#change: the arbiter's answer to what waited journals its decision with `handover`.
+		await s.life.hooks().rule!(review.id, [
+			{ findingId: 'c1', ruling: 'fix', reason: 'Real.' },
+			{ findingId: 'c2', ruling: 'accept', reason: 'Fine.' },
+		]);
+		expect(s.events('autonomy.decided')).toEqual([
+			expect.objectContaining({
+				point: 'codeDisputes',
+				by: 'arbiter',
+				handover: true,
+				ref: { kind: 'review', id: review.id, findings: ['c1', 'c2'] },
+			}),
+		]);
+	});
+
+	it('the round the closure check starts by itself is no hand-over', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		expect(s.doc().review!.arbiter!.handover).toBeUndefined();
+		await s.life.hooks().rule!(s.doc().review!.id, [
+			{ findingId: 'c1', ruling: 'accept', reason: 'Fine.' },
+			{ findingId: 'c2', ruling: 'accept', reason: 'Fine.' },
+		]);
+		expect(s.events('autonomy.decided')).toHaveLength(1);
+		expect(s.events('autonomy.decided')[0]!.handover).toBeUndefined();
+	});
+
+	it('a level that still keeps the findings with the person starts nothing', async () => {
+		const s = await waiting();
+		await s.levelChanged();
+		await s.life.handOver();
+		expect(s.arb.resolved).toBe(0);
+		expect(s.arb.opened).toHaveLength(0);
+		expect(s.doc().review!.arbiter).toBeUndefined();
+		expect(s.events('task-review.arbiter')).toHaveLength(0);
+	});
+
+	it('a hand-over twice starts one round', async () => {
+		const s = await waiting();
+		s.arb.answerer = 'arbiter';
+		await s.levelChanged();
+		s.arb.open = true;
+		await Promise.all([s.life.handOver(), s.life.handOver()]);
+		expect(s.arb.opened).toHaveLength(1);
+		expect(s.events('task-review.arbiter')).toHaveLength(1);
+	});
+});
+
+describe('findings the arbiter could not take go to it again only after a later change of the level (spec/autonomy#change)', () => {
+	it('no arbiter: a hand-over without a newer level starts nothing; after a change it starts again, marked handover', async () => {
+		const s = await setup();
+		// A change of the level before the round failed does not count.
+		await s.levelChanged();
+		s.arb.resolution = { failure: 'No arbiter is available: no agent is signed in.' };
+		await disputed(s);
+		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		expect(s.events('autonomy.returned')).toHaveLength(1);
+		s.arb.resolution = { agent: arbiterAgent, provider: 'codex' };
+		const resolved = s.arb.resolved;
+		await s.life.handOver();
+		expect(s.arb.resolved).toBe(resolved);
+		expect(s.arb.opened).toHaveLength(0);
+		expect(s.doc().review!.arbiter).toMatchObject({ state: 'failed' });
+		// The person raised the level again.
+		await s.levelChanged();
+		await s.life.handOver();
+		expect(s.arb.opened).toHaveLength(1);
+		const review = s.doc().review!;
+		expect(review.arbiter).toMatchObject({ round: 2, state: 'reading', handover: true });
+		await s.life.hooks().rule!(review.id, [
+			{ findingId: 'c1', ruling: 'accept', reason: 'Fine.' },
+			{ findingId: 'c2', ruling: 'accept', reason: 'Fine.' },
+		]);
+		expect(s.events('autonomy.decided')).toEqual([expect.objectContaining({ handover: true })]);
+	});
+
+	it('the arbiter failed: the same — again only after a change of the level', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		const id = s.doc().review!.id;
+		await s.life.hooks().arbiterFailed!(id, 'The arbiter ended two turns without a ruling.');
+		expect(s.events('autonomy.returned')).toEqual([
+			expect.objectContaining({ reason: 'arbiter-failed' }),
+		]);
+		await s.life.handOver();
+		expect(s.arb.opened).toHaveLength(1);
+		await s.levelChanged();
+		await s.life.handOver();
+		expect(s.arb.opened).toHaveLength(2);
+		expect(s.doc().review!.arbiter).toMatchObject({ state: 'reading' });
+	});
+
+	it('a change of the level to one that keeps the findings with the person starts nothing', async () => {
+		const s = await setup();
+		s.arb.resolution = { failure: 'No arbiter is available: no agent is signed in.' };
+		await disputed(s);
+		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		s.arb.resolution = { agent: arbiterAgent, provider: 'codex' };
+		s.arb.answerer = 'you';
+		await s.levelChanged();
+		await s.life.handOver();
+		expect(s.arb.opened).toHaveLength(0);
+		expect(s.doc().review!.arbiter).toMatchObject({ state: 'failed' });
+	});
+});
+
+describe('a lower level takes nothing back; a restart makes good what the stop cut (spec/autonomy#change, spec/autonomy#arbiter-session)', () => {
+	it('a round the review started but the crew host never opened starts again, even at a level that keeps the point with the person', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		const id = s.doc().review!.id;
+		await s.restart();
+		expect(s.doc().review!.arbiter).toMatchObject({ state: 'reading', round: 2 });
+		s.arb.answerer = 'you';
+		s.arb.open = false;
+		await s.life.handOver();
+		expect(s.arb.opened).toHaveLength(2);
+		expect(s.arb.opened[1]).toMatchObject({ kind: 'dispute', reviewId: id });
+		expect(s.doc().review).toMatchObject({
+			state: 'yours',
+			arbiter: { state: 'reading', round: 2 },
+		});
+		// The round goes on: its ruling is taken.
+		await expect(
+			s.life.hooks().rule!(id, [
+				{ findingId: 'c1', ruling: 'accept', reason: 'Fine.' },
+				{ findingId: 'c2', ruling: 'accept', reason: 'Fine.' },
+			])
+		).resolves.toMatchObject({ accept: 2 });
+	});
+
+	it('a round the crew host still runs is left as it is', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		await s.restart();
+		s.arb.answerer = 'you';
+		s.arb.open = true;
+		await s.life.handOver();
+		expect(s.arb.opened).toHaveLength(1);
+		expect(s.doc().review!.arbiter).toMatchObject({ state: 'reading' });
+		expect(s.events('task-review.arbiter')).toHaveLength(1);
+	});
+
+	it('a round started as a hand-over keeps the mark when it starts again', async () => {
+		const s = await setup();
+		s.arb.answerer = 'you';
+		await disputed(s);
+		await vi.waitFor(() => expect(s.arb.answers).toHaveLength(1));
+		await s.drain();
+		s.arb.answerer = 'arbiter';
+		await s.levelChanged();
+		await s.life.handOver();
+		await s.restart();
+		s.arb.answerer = 'you';
+		await s.life.handOver();
+		expect(s.arb.opened).toHaveLength(2);
+		expect(s.doc().review!.arbiter).toMatchObject({ state: 'reading', handover: true });
+		await s.life.hooks().rule!(s.doc().review!.id, [
+			{ findingId: 'c1', ruling: 'accept', reason: 'Fine.' },
+			{ findingId: 'c2', ruling: 'accept', reason: 'Fine.' },
+		]);
+		expect(s.events('autonomy.decided').at(-1)).toMatchObject({ handover: true });
+	});
+});
+
+describe('a ruling kept before its effects (spec/autonomy#arbiter-session, spec/reviews#data)', () => {
+	/** The arbiter's ruling reached `task-review.json`, and the host stopped before its effects. */
+	const keptRuling = async (
+		s: Setup,
+		rulings: { findingId: string; ruling: 'fix' | 'accept'; reason: string }[]
+	) => {
+		const file = await s.onDisk();
+		await atomicJson(await s.reviewFile(), {
+			...file,
+			review: {
+				...file.review!,
+				arbiter: { ...file.review!.arbiter!, state: 'ruled', rulings },
+			},
+		});
+		await s.restart();
+	};
+
+	it('`rule` keeps its rulings in task-review.json before their effects', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		const rulings = [
+			{ findingId: 'c1', ruling: 'fix' as const, reason: 'Real.' },
+			{ findingId: 'c2', ruling: 'accept' as const, reason: 'Fine.' },
+		];
+		let atDelivery: unknown;
+		s.state.onSubmit = async () => {
+			atDelivery = (await s.onDisk()).review!.arbiter;
+		};
+		await s.life.hooks().rule!(s.doc().review!.id, rulings);
+		expect(atDelivery).toMatchObject({ state: 'ruled', round: 2, rulings });
+		expect((await s.onDisk()).review!.arbiter).toMatchObject({ state: 'ruled', rulings });
+		// A restart reads the ruling back.
+		await s.restart();
+		expect(s.doc().review!.arbiter).toMatchObject({ state: 'ruled', rulings });
+	});
+
+	it('`accept` kept before its effects: the hand-over ends the review accepted by the arbiter, once', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		const id = s.doc().review!.id;
+		await keptRuling(s, [
+			{ findingId: 'c1', ruling: 'accept', reason: 'Intended.' },
+			{ findingId: 'c2', ruling: 'accept', reason: 'Cosmetic.' },
+		]);
+		s.arb.answerer = 'you';
+		await s.life.handOver();
+		expect(s.doc().review!.state).toBe('accepted');
+		const [c1, c2] = await s.readFindings();
+		expect(c1!.review).toMatchObject({
+			accepted: true,
+			acceptedBy: 'arbiter',
+			acceptedReason: 'Intended.',
+		});
+		expect(c2!.review).toMatchObject({
+			accepted: true,
+			acceptedBy: 'arbiter',
+			acceptedReason: 'Cosmetic.',
+		});
+		expect(s.events('task-review.finished')).toEqual([
+			expect.objectContaining({ id, state: 'accepted' }),
+		]);
+		// No new round of the arbiter, nothing to the author.
+		expect(s.arb.opened).toHaveLength(1);
+		expect(s.batches).toHaveLength(1);
+		await s.life.handOver();
+		expect(s.events('task-review.finished')).toHaveLength(1);
+		expect(s.batches).toHaveLength(1);
+		expect(s.doc().review!.state).toBe('accepted');
+	});
+
+	it('`fix` kept before its effects: the hand-over sends the arbiter’s batch once', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		await keptRuling(s, [
+			{ findingId: 'c1', ruling: 'fix', reason: 'The refetch is a real defect.' },
+			{ findingId: 'c2', ruling: 'accept', reason: 'Fine.' },
+		]);
+		await s.life.handOver();
+		const review = s.doc().review!;
+		expect(review.state).toBe('fixing');
+		expect(s.batches).toHaveLength(2);
+		const batch = s.batches.at(-1)!;
+		expect(batch.text).toMatch(/^The arbiter ruled that 1 finding must be fixed\. /);
+		expect(batch.text).toContain("The arbiter's reason: The refetch is a real defect.");
+		expect(batch.batch.comments.map((item) => item.id)).toEqual(['c1']);
+		expect(review.batch).toBe(batch.batch.id);
+		expect((await s.readFindings())[1]!.review).toMatchObject({ acceptedBy: 'arbiter' });
+		// The session took the batch; another hand-over sends nothing more.
+		await s.taken();
+		await s.life.handOver();
+		expect(s.batches).toHaveLength(2);
+		expect(s.events('task-review.finished')).toHaveLength(0);
+	});
+
+	it('a fix batch recorded but never handed to the author is sent after a restart, once', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		// The host stops as the batch goes out.
+		s.state.onSubmit = async () => {
+			throw new Error('host stopped');
+		};
+		await s.life.hooks().rule!(s.doc().review!.id, [
+			{ findingId: 'c1', ruling: 'fix', reason: 'Real.' },
+			{ findingId: 'c2', ruling: 'fix', reason: 'Real too.' },
+		]).catch(() => {});
+		s.state.onSubmit = null;
+		expect(s.batches).toHaveLength(1);
+		await s.restart();
+		const recorded = s.doc().review!;
+		expect(recorded).toMatchObject({ state: 'fixing', arbiter: { state: 'ruled' } });
+		await s.life.handOver();
+		expect(s.batches).toHaveLength(2);
+		expect(s.batches[1]!.batch.id).toBe(recorded.batch);
+		expect(s.batches[1]!.text).toMatch(/^The arbiter ruled that 2 findings must be fixed\. /);
+		await s.taken();
+		await s.life.handOver();
+		expect(s.batches).toHaveLength(2);
 	});
 });

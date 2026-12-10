@@ -581,7 +581,14 @@ export async function startHost(config: HostConfig) {
 	 * spec/autonomy#arbiter-session: the arbiter's node joins the task's crew like a reviewer's — a foreman's crew, else the review crew (an
 	 * Auto agent before its first hire carries it in its own) — and checks nothing. Returns the crew host that runs its session.
 	 */
-	async function joinArbiter(
+	/** Arbiters join one at a time: each reads the roster, adds its node and writes it back. */
+	let joining: Promise<unknown> = Promise.resolve();
+	function joinArbiter(agent: CrewSpecAgent): Promise<{ host: CrewHost; agent: CrewSpecAgent }> {
+		const run = joining.then(() => joinArbiterNow(agent));
+		joining = run.catch(() => {});
+		return run;
+	}
+	async function joinArbiterNow(
 		agent: CrewSpecAgent
 	): Promise<{ host: CrewHost; agent: CrewSpecAgent }> {
 		const current = await store.task(config.key),
@@ -1111,6 +1118,10 @@ export async function startHost(config: HostConfig) {
 		handOverQuestions: () => handOverQuestions(),
 		handOverCrew: async () => {
 			if (crewHost instanceof AutoCrewHost) await crewHost.handOver();
+		},
+		handOverArbiter: async (changed) => {
+			await taskReview.handOver(changed);
+			await crewHost?.arbiterHandOver(changed);
 		},
 		budget,
 		decideBudget: async (id) => {

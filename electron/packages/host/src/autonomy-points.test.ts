@@ -82,6 +82,8 @@ async function harness(
 		global?: AutonomyLevel;
 		custom?: Record<string, string>;
 		budget?: boolean;
+		/** spec/autonomy#change: the arbiter's hand-over (open findings, escalated questions); absent — none is passed. */
+		handOverArbiter?: () => Promise<void>;
 	} = {}
 ) {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-points-test-'));
@@ -199,6 +201,7 @@ async function harness(
 		handOverCrew: async () => {
 			calls.crew++;
 		},
+		...(options.handOverArbiter ? { handOverArbiter: options.handOverArbiter } : {}),
 		budget: options.budget === false ? null : budget,
 		decideBudget: async (id) => {
 			calls.budgetDecided.push(id);
@@ -869,5 +872,58 @@ describe('a change of the level hands over what waits (spec/autonomy#change)', (
 		expect(h.calls.approved).toHaveLength(1);
 		expect(h.calls.rejected).toEqual([]);
 		expect(h.decided('plan')).toHaveLength(1);
+	});
+});
+
+describe('the arbiter’s hand-over at a change of the level (spec/autonomy#change, spec/autonomy#arbiter-session)', () => {
+	it('runs at the host’s start and at each change of the level', async () => {
+		let arbiter = 0;
+		const h = await harness({
+			level: 'light',
+			handOverArbiter: async () => {
+				arbiter++;
+			},
+		});
+		h.points.start();
+		await until(() => (arbiter >= 1 ? true : undefined));
+		const before = arbiter;
+		await h.life.setOwn('full');
+		await until(() => (arbiter > before ? true : undefined));
+		const after = arbiter;
+		await h.points.handOver();
+		expect(arbiter).toBeGreaterThan(after);
+	});
+	it('one that fails stops nothing that follows it: a waiting budget question is still answered', async () => {
+		let arbiter = 0;
+		const h = await harness({
+			level: 'medium',
+			handOverArbiter: async () => {
+				arbiter++;
+				throw new Error('the crew host is gone');
+			},
+		});
+		h.state.busy = true;
+		h.state.pending = { id: 'budget-1' };
+		await h.emit({
+			kind: 'budget.reached',
+			id: 'budget-1',
+			provider: 'claude',
+			tokens: 410_000,
+			budget: 400_000,
+			estimated: false,
+		} as SessionEvent);
+		h.points.start();
+		await settle();
+		await h.life.setOwn('full');
+		await until(() => (h.decided('budget').length ? true : undefined));
+		expect(arbiter).toBeGreaterThanOrEqual(2);
+		expect(h.calls.budgetDecided).toEqual(['budget-1']);
+		expect(h.decided('budget')[0]).toMatchObject({ handover: true });
+	});
+	it('a host without it hands over the rest as before', async () => {
+		const h = await harness({ level: 'light' });
+		await expect(h.points.handOver()).resolves.toBeUndefined();
+		expect(h.calls.questions).toBe(1);
+		expect(h.calls.crew).toBe(1);
 	});
 });

@@ -737,7 +737,7 @@ outdated`, `round` (runs opened: 1 = the read, then closure checks), `passes` (a
   `trees` (the result tree per repo of the last run), `base?`, `batch?` (the last batch sent to the agent: the turn
   that takes it opens the closure check, also after a restart), `failure?`, `finishedAt?`, `arbiter?` (the
   [arbiter's](autonomy.md#disputes) latest round: `round`, `state` ∈ `reading | ruled | failed | cancelled`, `name?`,
-  `provider?`, `failure?`, `at`). A plan review adds `plan`
+  `provider?`, `failure?`, `rulings?` — kept before its effects, `handover?`, `at`). A plan review adds `plan`
   (`kind` ∈ `approval | split`; `id`, `revision`, `text` — the permission request or the crew plan presented last, its
   revision and its plan; `read` — the revision of the first read; `seen`, `seenText?` — the revision the current round
   reads; `base?`, `baseText?` — the one the previous round read, the closure check's diff base; `sentAt?` — the journal

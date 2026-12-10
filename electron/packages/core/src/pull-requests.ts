@@ -247,17 +247,19 @@ export function ciFixPrompt(
 	detail: CIRunDetail,
 	job: CIJob,
 	step: CIStep | null,
-	push: 'person' | 'agent' = 'person'
+	push: 'person' | 'agent' = 'person',
+	/** The run's repository (`owner/name`): `gh` then reads the run there, whatever the agent's folder. */
+	repo?: string
 ): { text: string; where: string; body: string } {
 	const run = detail.run,
 		where = `${run.workflow} #${run.number} · ${job.name}`,
 		note = detail.annotation?.jobId === job.id ? detail.annotation.message : '';
-	const read = `The GitHub Actions run "${run.workflow}" #${run.number} on ${run.branch || 'its branch'} (commit ${run.sha.slice(0, 7)}) failed in job "${job.name}"${step ? ` at step ${step.number} "${step.name}"` : ''}. Read the failed log with \`gh run view ${run.id} --log-failed\`, find the cause and fix it.`;
+	const read = `The GitHub Actions run "${run.workflow}" #${run.number} on ${run.branch || 'its branch'} (commit ${run.sha.slice(0, 7)}) failed in job "${job.name}"${step ? ` at step ${step.number} "${step.name}"` : ''}. Read the failed log with \`gh run view ${run.id}${repo ? ` --repo ${repo}` : ''} --log-failed\`, find the cause and fix it.`;
 	return {
 		text:
 			push === 'person'
 				? `${read} Do not push: the person confirms the push.`
-				: `${read}${note ? ` GitHub's annotation: ${note}` : ''} Fix it, then commit and push to the pull request's branch.`,
+				: `${read} The run: ${run.link}.${note ? ` GitHub's annotation: ${note}` : ''} Fix it, then commit and push to the pull request's branch.`,
 		where,
 		body: `${where}${step ? ` · ${step.name}` : ''}\n${run.link}${note ? `\nAnnotation: ${note}` : ''}`,
 	};

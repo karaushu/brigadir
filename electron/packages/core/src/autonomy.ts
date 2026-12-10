@@ -253,6 +253,7 @@ export type AutonomyRef =
 			pr?: number;
 			attempt?: number;
 			workflow?: string;
+			sha?: string;
 			url?: string;
 	  }
 	| { kind: 'decision'; topic: string; decision: string; reason: string };
@@ -294,6 +295,7 @@ const refParts: Record<string, Record<string, (value: unknown) => boolean>> = {
 		pr: (value) => Number.isSafeInteger(value) && Number(value) >= 1,
 		attempt: (value) => Number.isSafeInteger(value) && Number(value) >= 1 && Number(value) <= 100,
 		workflow: (value) => bounded(value, 200) && !/[\r\n]/.test(value as string),
+		sha: (value) => typeof value === 'string' && /^[0-9a-f]{7,64}$/.test(value),
 	},
 };
 export function isAutonomyRef(value: unknown): value is AutonomyRef {

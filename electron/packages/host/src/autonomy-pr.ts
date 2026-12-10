@@ -61,8 +61,10 @@ export type AutonomyPullRequestDeps = {
 	findings(reviewId: string): Promise<ReviewComment[]>;
 	/** The pull request the host found, through the same path as main's forge refresh (spec/reviews#agent-pr). */
 	record(scopeId: string, pr: PRRef): Promise<void>;
-	/** A prompt to the task's agent, queued behind its turn. */
-	prompt(text: string, attempt: number): Promise<void>;
+	/** The repos the task changed: only their pull requests are the agent's (spec/reviews#agent-pr). */
+	changed(): Promise<ReadonlySet<string>>;
+	/** A prompt to the task's agent, queued behind its turn; it fails when the prompt is not taken. */
+	prompt(text: string, marker: { attempt: number; pr: number }): Promise<void>;
 };
 
 const oneLine = (value: string, limit: number) => {
@@ -130,27 +132,52 @@ export function decisionsSection(records: readonly EventRecord[], agent: string)
 }
 /**
  * spec/autonomy#pull-request: the description with the host's sections — the agent's own text kept, the sections between the markers
- * replaced (or added after it). Sections that would pass GitHub's limit lose their last lines.
+ * replaced where they stand (or added after the text). A start marker without its end loses only the marker. Sections that would pass
+ * GitHub's limit lose their last lines.
  */
 export function withSections(body: string, sections: string): string {
+	let before = body,
+		after = '';
 	const start = body.indexOf(sectionsStart),
 		end = start < 0 ? -1 : body.indexOf(sectionsEnd, start);
-	const own =
-		start < 0
-			? body.trimEnd()
-			: `${body.slice(0, start).trimEnd()}${end < 0 ? '' : body.slice(end + sectionsEnd.length).replace(/^\s*\n?/, '\n\n')}`.trimEnd();
-	const room = pullRequestBodyLimit - own.length - sectionsStart.length - sectionsEnd.length - 8;
+	if (start >= 0 && end >= 0) {
+		before = body.slice(0, start);
+		after = body.slice(end + sectionsEnd.length);
+	} else if (start >= 0)
+		before = `${body.slice(0, start)}${body.slice(start + sectionsStart.length)}`;
+	before = before.trimEnd();
+	after = after.replace(/^[ \t]*\r?\n/, '');
+	const room =
+		pullRequestBodyLimit -
+		before.length -
+		after.length -
+		sectionsStart.length -
+		sectionsEnd.length -
+		8;
+	if (room < 40) return `${before}${after ? `\n\n${after}` : ''}`;
 	let text = sections;
 	if (text.length > room) {
-		const cut = text.slice(0, Math.max(0, room - 40));
+		const cut = text.slice(0, room - 40);
 		text = `${cut.slice(0, cut.lastIndexOf('\n'))}\n- …`;
 	}
-	if (room < 40) return own;
-	return `${own ? `${own}\n\n` : ''}${sectionsStart}\n${text}\n${sectionsEnd}\n`;
+	return `${before ? `${before}\n\n` : ''}${sectionsStart}\n${text}\n${sectionsEnd}\n${after}`;
 }
 
-type FailedRun = { runId: number; check: PRCheck };
 type Watched = { scopeId: string; pr: PRRef; cwd: string };
+type FailedRun = { runId: number; check: PRCheck; detail: CIRunDetail };
+/** What the journal says of one pull request's CI since the person last answered a failure (spec/autonomy#ci). */
+type CIState = {
+	/** Runs handed to the agent (with the fix they were in) or to the person. */
+	handled: Map<string, { attempt: number | null }>;
+	/** The fixes the agent had. */
+	fixes: number;
+	/** A failure waits for the person. */
+	held: boolean;
+	/** The latest fix: its number and the commit its runs failed on. */
+	last: { attempt: number; sha: string | undefined } | null;
+	/** When each fix's turn ended. */
+	ended: Map<number, number>;
+};
 
 /**
  * spec/autonomy#pull-request, spec/autonomy#ci: a task host's side of the pull request at a level that gives it to the agent — the PR the
@@ -161,20 +188,33 @@ export class AutonomyPullRequests {
 	private writing: Promise<void> = Promise.resolve();
 	private describeTimer: NodeJS.Timeout | null = null;
 	private ciTimer: NodeJS.Timeout | null = null;
+	private findTimer: NodeJS.Timeout | null = null;
 	private watchUntil = 0;
+	/** The last read found a run going or a decision waiting for a turn's end. */
+	private active = false;
 	private reading = false;
 	private closed = false;
+	/** Pull requests the agent opened as drafts that GitHub did not mark ready yet (`<scopeId>:<number>`). */
+	private readyPending = new Set<string>();
 	constructor(private deps: AutonomyPullRequestDeps) {}
 
 	/** The host started: a pull request that was open before keeps its CI watch. */
 	start() {
-		if (this.openPullRequests().length) this.watch(ciPollMs);
+		if (this.openPullRequests().length) this.watch(5_000);
 	}
 	close() {
 		this.closed = true;
-		if (this.describeTimer) clearTimeout(this.describeTimer);
-		if (this.ciTimer) clearTimeout(this.ciTimer);
-		this.describeTimer = this.ciTimer = null;
+		for (const timer of [this.describeTimer, this.ciTimer, this.findTimer])
+			if (timer) clearTimeout(timer);
+		this.describeTimer = this.ciTimer = this.findTimer = null;
+	}
+	/** spec/architecture-and-platform#host-lifecycle: the CI watch keeps the host up while a run goes or a push's runs may still come. */
+	watching() {
+		return !this.closed && this.ciTimer !== null && (this.active || Date.now() < this.watchUntil);
+	}
+	/** spec/autonomy#ci: a CI failure of an open pull request waits for the person. */
+	waitsForPerson() {
+		return this.openPullRequests().some(({ scopeId, pr }) => this.ciState(scopeId, pr.number).held);
 	}
 	/** Each journaled event of the task: the points that rewrite the description or read the checks. */
 	observe(event: SessionEvent) {
@@ -185,7 +225,13 @@ export class AutonomyPullRequests {
 		)
 			this.describe();
 		if (event.kind === 'turn.completed' || event.kind === 'session.failed') {
-			void this.findOpened().catch(() => {});
+			// The turn's end is journaled before the host is idle: look once it is.
+			if (this.findTimer) clearTimeout(this.findTimer);
+			this.findTimer = setTimeout(() => {
+				this.findTimer = null;
+				void this.findOpened().catch(() => {});
+			}, 1_000);
+			this.findTimer.unref();
 			// The turn may have pushed: the runs of the new commit take a moment to show.
 			this.watch(5_000);
 		}
@@ -193,8 +239,9 @@ export class AutonomyPullRequests {
 		if (this.personAnswered(event)) this.watch(5_000);
 	}
 	/**
-	 * spec/autonomy#pull-request: a new open pull request recorded on the task. One the app did not open is, at a level that gives the
-	 * pull request to the agent, the agent's: journaled as a decision, made ready for review if it opened as a draft, described, and watched.
+	 * spec/autonomy#pull-request: a new open pull request recorded on the task. One the app did not open, on a repo the task changed, is
+	 * at a level that gives the pull request to the agent the agent's: journaled as a decision, made ready for review if it opened as a
+	 * draft, described, and watched.
 	 */
 	async recorded(scopeId: string, pr: PRRef, known: PRRef | null, fromApp = false) {
 		if (this.closed || pr.state !== 'OPEN' || known?.number === pr.number) return;
@@ -204,15 +251,9 @@ export class AutonomyPullRequests {
 		if (fromApp) return;
 		if ((await this.deps.answer('pullRequest')) !== 'agent') return;
 		if (this.opened(scopeId, pr.number)) return;
-		const cwd = this.cwd(scopeId),
-			repository = pullRequestRepository(pr.url);
-		if (cwd && repository)
-			try {
-				const read = await this.deps.forge.pullRequestBody(cwd, repository, pr.number);
-				if (read.draft) await this.deps.forge.markReady(cwd, read.id);
-			} catch {
-				/* GitHub could not be reached: the PR stays as the agent opened it. */
-			}
+		if (!(await this.deps.changed().catch(() => new Set<string>())).has(scopeId)) return;
+		this.readyPending.add(`${scopeId}:${pr.number}`);
+		await this.makeReady(scopeId, pr);
 		await this.deps.emit({
 			kind: 'autonomy.decided',
 			point: 'pullRequest',
@@ -221,6 +262,20 @@ export class AutonomyPullRequests {
 			summary: `pull request #${pr.number} opened by ${this.deps.agentName()}`,
 			ref: { kind: 'pullRequest', id: String(pr.number), scopeId, url: pr.url },
 		});
+	}
+	/** spec/autonomy#pull-request: the agent's pull request opens ready for review; a failed try is retried with the next description write. */
+	private async makeReady(scopeId: string, pr: PRRef, read?: { id: string; draft: boolean }) {
+		const key = `${scopeId}:${pr.number}`,
+			cwd = this.cwd(scopeId),
+			repository = pullRequestRepository(pr.url);
+		if (!this.readyPending.has(key) || !cwd || !repository) return;
+		try {
+			const state = read ?? (await this.deps.forge.pullRequestBody(cwd, repository, pr.number));
+			if (state.draft) await this.deps.forge.markReady(cwd, state.id);
+			this.readyPending.delete(key);
+		} catch {
+			/* GitHub could not be reached: the next write tries again. */
+		}
 	}
 	/** spec/autonomy#pull-request: rewrite the sections of every open pull request of the task, once for a burst of changes. */
 	describe() {
@@ -249,12 +304,13 @@ export class AutonomyPullRequests {
 		const review = this.deps.review(),
 			findings = review ? await this.deps.findings(review.id).catch(() => []) : [];
 		const sections = `${reviewSection(review, findings)}\n\n${decisionsSection(this.deps.records(), this.deps.agentName())}`;
-		for (const { pr, cwd } of open) {
+		for (const { scopeId, pr, cwd } of open) {
 			const repository = pullRequestRepository(pr.url);
 			if (!repository) continue;
 			try {
 				const read = await this.deps.forge.pullRequestBody(cwd, repository, pr.number),
 					next = withSections(read.body, sections);
+				await this.makeReady(scopeId, pr, read);
 				if (next !== read.body)
 					await this.deps.forge.editPullRequestBody(cwd, repository, pr.number, next);
 			} catch {
@@ -278,17 +334,18 @@ export class AutonomyPullRequests {
 	}
 	/**
 	 * spec/autonomy#pull-request: after a turn that may have opened the pull request — the review before it ended `passed` or `accepted` —
-	 * the host looks for an open pull request of the task's branch in each repo that has none recorded, so the agent's PR is known
-	 * without the window's refresh.
+	 * the host looks for an open pull request of the task's branch in each repo the task changed that has none recorded, so the agent's
+	 * PR is known without the window's refresh.
 	 */
 	private async findOpened() {
 		if (this.closed || this.deps.stopping() || this.deps.busy()) return;
 		const review = this.deps.review();
 		if (!review || (review.state !== 'passed' && review.state !== 'accepted')) return;
 		if ((await this.deps.answer('pullRequest')) !== 'agent') return;
-		const recorded = this.deps.pullRequests();
+		const recorded = this.deps.pullRequests(),
+			changed = await this.deps.changed().catch(() => new Set<string>());
 		for (const scope of this.deps.scopes()) {
-			if (scope.available === false || !isGitScope(scope)) continue;
+			if (scope.available === false || !isGitScope(scope) || !changed.has(scope.id)) continue;
 			if (recorded[scope.id]?.state === 'OPEN') continue;
 			const branch = await gitText(scope.path, ['symbolic-ref', '--short', 'HEAD']).catch(
 					() => null
@@ -338,15 +395,30 @@ export class AutonomyPullRequests {
 			(event.kind === 'prompt.steered' && !event.prompt.command.crew)
 		);
 	}
-	/** The runs already handed to the agent or to the person, and this pull request's fixes since the person last answered. */
-	private ciState(scopeId: string, number: number) {
-		const handled = new Set<string>();
-		let fixes = new Set<number>(),
-			held = false;
-		for (const { event } of this.deps.records()) {
-			if (this.personAnswered(event) && held) {
-				held = false;
-				fixes = new Set();
+	private ciState(scopeId: string, number: number): CIState {
+		const state: CIState = {
+			handled: new Map(),
+			fixes: 0,
+			held: false,
+			last: null,
+			ended: new Map(),
+		};
+		const fixes = new Set<number>();
+		let turn: number | null = null;
+		for (const { event, at } of this.deps.records()) {
+			// The person's answer to a failure they were given: two tries again.
+			if (this.personAnswered(event) && state.held) {
+				state.held = false;
+				state.last = null;
+				state.ended.clear();
+				fixes.clear();
+			}
+			if (event.kind === 'turn.started')
+				turn =
+					event.crew?.kind === 'ci-fix' && event.crew.pr === number ? event.crew.attempt : null;
+			if ((event.kind === 'turn.completed' || event.kind === 'session.failed') && turn !== null) {
+				state.ended.set(turn, Date.parse(at));
+				turn = null;
 			}
 			const ref =
 				(event.kind === 'autonomy.decided' || event.kind === 'autonomy.returned') &&
@@ -355,110 +427,159 @@ export class AutonomyPullRequests {
 					: null;
 			if (!ref || ref.pr !== number || (ref.scopeId !== undefined && ref.scopeId !== scopeId))
 				continue;
-			handled.add(ref.id);
-			if (event.kind === 'autonomy.decided' && ref.attempt) fixes.add(ref.attempt);
-			if (event.kind === 'autonomy.returned') held = true;
+			if (event.kind === 'autonomy.returned') {
+				state.handled.set(ref.id, { attempt: null });
+				state.held = true;
+			} else if (ref.attempt) {
+				state.handled.set(ref.id, { attempt: ref.attempt });
+				fixes.add(ref.attempt);
+				state.last = { attempt: ref.attempt, sha: ref.sha };
+			}
 		}
-		return { handled, fixes: fixes.size, held };
+		state.fixes = fixes.size;
+		return state;
 	}
 	private async readChecks() {
-		if (this.closed || this.reading) return;
-		if (this.deps.stopping()) return;
+		if (this.closed || this.reading || this.deps.stopping()) return;
 		this.reading = true;
 		let again = false;
 		try {
-			if ((await this.deps.answer('ci')) !== 'agent') return;
+			if ((await this.deps.answer('ci')) !== 'agent') {
+				// The person answers CI at this level: nothing is read, and nothing keeps the host up.
+				this.watchUntil = 0;
+				return;
+			}
 			for (const watched of this.openPullRequests())
-				if (await this.readPullRequest(watched)) again = true;
+				try {
+					if (await this.readPullRequest(watched)) again = true;
+				} catch {
+					// One pull request GitHub cannot read now does not hold back the others; it is read again.
+					again = true;
+				}
 		} catch {
 			again = true;
 		} finally {
 			this.reading = false;
+			this.active = again;
 			if (!this.closed && (again || Date.now() < this.watchUntil)) this.schedule(ciPollMs);
 		}
 	}
-	/** One pull request's checks; true while a run still goes or a decision waits for the agent's turn to end. */
+	/** One pull request's checks; true while a run still goes, a decision waits for a turn's end, or a fix may still push. */
 	private async readPullRequest({ scopeId, pr, cwd }: Watched): Promise<boolean> {
 		const repository = pullRequestRepository(pr.url);
 		if (!repository) return false;
 		const state = this.ciState(scopeId, pr.number);
 		if (state.held) return false;
 		const details = await this.deps.forge.details(cwd, repository, pr.number);
-		if (details.pr.state !== 'OPEN') return false;
-		if (details.checks.some((check) => check.bucket === 'pending')) return true;
-		const failed = new Map<number, FailedRun>();
-		for (const check of details.checks) {
-			const runId = check.bucket === 'fail' ? checkRunId(check.link) : null;
-			if (runId && !state.handled.has(String(runId)) && !failed.has(runId))
-				failed.set(runId, { runId, check });
-		}
-		if (!failed.size) return false;
-		// spec/autonomy#ci: a failure found while the agent's turn runs waits for the turn's end.
-		if (this.deps.busy()) return true;
-		const runs: { runId: number; detail: CIRunDetail | null; check: PRCheck }[] = [];
-		for (const item of failed.values())
-			runs.push({
-				...item,
-				detail: await this.deps.forge.ciRun(cwd, repository, item.runId, null).catch(() => null),
-			});
-		const level = this.deps.level();
-		if (state.fixes >= autonomyCIFixes) {
-			// spec/autonomy#ci: two fixes did not make the checks pass; the failure goes to the person.
-			for (const run of runs)
-				await this.deps.emit({
-					kind: 'autonomy.returned',
-					point: 'ci',
-					level,
-					reason: 'ci-failed',
-					ref: this.runRef(scopeId, pr, run),
-				});
+		if (details.pr.state !== 'OPEN') {
+			// Merged or closed: recorded like the forge refresh records it, so nothing writes to it any more.
+			await this.deps.record(scopeId, details.pr).catch(() => {});
 			return false;
 		}
-		const attempt = state.fixes + 1,
-			texts: string[] = [];
-		for (const run of runs) {
+		if (details.checks.some((check) => check.bucket === 'pending')) return true;
+		const failing = new Map<number, PRCheck>();
+		for (const check of details.checks) {
+			const runId = check.bucket === 'fail' ? checkRunId(check.link, repository) : null;
+			if (runId && !failing.has(runId)) failing.set(runId, check);
+		}
+		if (!failing.size) return false;
+		const fresh = [...failing.keys()].filter((id) => !state.handled.has(String(id)));
+		// spec/autonomy#ci: a failure found while the agent's turn runs waits for the turn's end.
+		if (this.deps.busy()) return true;
+		if (fresh.length) {
+			const runs = await this.readRuns(cwd, repository, fresh, failing);
+			if (!runs) return true;
+			// Runs of the commit the last fix was about belong to that fix; a new commit's runs are the next one.
+			const sha = runs[0]!.detail.run.sha,
+				attempt = state.last && state.last.sha === sha ? state.last.attempt : state.fixes + 1;
+			if (attempt > autonomyCIFixes) {
+				await this.giveBack(scopeId, pr, runs);
+				return false;
+			}
+			await this.fix(scopeId, pr, repository.name, runs, attempt);
+			return false;
+		}
+		// Every failing run was handed to the agent already. Its fix ended with no new run for the pull request's head: the fix failed.
+		const stale = [...failing.keys()].filter(
+			(id) => state.handled.get(String(id))?.attempt === state.last?.attempt
+		);
+		if (!state.last || !stale.length) return false;
+		const ended = state.ended.get(state.last.attempt);
+		if (ended === undefined || Date.now() - ended < ciWatchMs) return true;
+		const runs = await this.readRuns(cwd, repository, stale, failing);
+		if (!runs) return true;
+		if (state.fixes >= autonomyCIFixes) await this.giveBack(scopeId, pr, runs);
+		else await this.fix(scopeId, pr, repository.name, runs, state.fixes + 1);
+		return false;
+	}
+	private async readRuns(
+		cwd: string,
+		repository: NonNullable<ReturnType<typeof pullRequestRepository>>,
+		ids: number[],
+		checks: Map<number, PRCheck>
+	): Promise<FailedRun[] | null> {
+		const runs: FailedRun[] = [];
+		for (const runId of ids) {
+			const detail = await this.deps.forge.ciRun(cwd, repository, runId, null).catch(() => null);
+			// A run GitHub cannot give now is read again on the next pass, before it counts.
+			if (!detail) return null;
+			runs.push({ runId, check: checks.get(runId)!, detail });
+		}
+		return runs;
+	}
+	/** spec/autonomy#ci: the fix's prompt goes first; only a prompt the host took journals its decisions, so a refused one costs no try. */
+	private async fix(scopeId: string, pr: PRRef, repo: string, runs: FailedRun[], attempt: number) {
+		await this.deps.prompt(runs.map((run) => this.fixText(pr, repo, run)).join('\n\n'), {
+			attempt,
+			pr: pr.number,
+		});
+		const level = this.deps.level();
+		for (const run of runs)
 			await this.deps.emit({
 				kind: 'autonomy.decided',
 				point: 'ci',
 				by: 'agent',
 				level,
-				summary: `CI fix ${attempt} of ${autonomyCIFixes} · ${oneLine(this.workflow(run), 200)}`,
+				summary: `CI fix ${attempt} of ${autonomyCIFixes} · ${oneLine(run.detail.run.workflow || run.check.name, 200)}`,
 				ref: { ...this.runRef(scopeId, pr, run), attempt },
 			});
-			texts.push(this.fixText(pr, run));
-		}
-		await this.deps.prompt(texts.join('\n\n'), attempt);
-		return false;
 	}
-	private workflow(run: { detail: CIRunDetail | null; check: PRCheck }) {
-		return run.detail?.run.workflow || run.check.name;
+	/** spec/autonomy#ci: two fixes did not make the checks pass; each failed run goes to the person. */
+	private async giveBack(scopeId: string, pr: PRRef, runs: FailedRun[]) {
+		const level = this.deps.level();
+		for (const run of runs)
+			await this.deps.emit({
+				kind: 'autonomy.returned',
+				point: 'ci',
+				level,
+				reason: 'ci-failed',
+				ref: this.runRef(scopeId, pr, run),
+			});
 	}
-	private runRef(
-		scopeId: string,
-		pr: PRRef,
-		run: { runId: number; detail: CIRunDetail | null; check: PRCheck }
-	) {
-		const url = run.detail?.run.link ?? run.check.link;
+	private runRef(scopeId: string, pr: PRRef, run: FailedRun) {
+		const url = run.detail.run.link || run.check.link,
+			sha = run.detail.run.sha;
 		return {
 			kind: 'run' as const,
 			id: String(run.runId),
 			scopeId,
 			pr: pr.number,
-			workflow: oneLine(this.workflow(run), 200),
+			workflow: oneLine(run.detail.run.workflow || run.check.name, 200),
+			...(/^[0-9a-f]{7,64}$/.test(sha) ? { sha } : {}),
 			...(/^https:\/\/\S+$/.test(url) && url.length <= 2000 ? { url } : {}),
 		};
 	}
-	/** spec/autonomy#ci: the text of `Agent fixes it`, with the push to the pull request's branch. */
-	private fixText(pr: PRRef, run: { runId: number; detail: CIRunDetail | null; check: PRCheck }) {
-		const detail = run.detail,
-			job = detail?.jobs.find((item) => item.state === 'fail') ?? null;
-		if (detail && job)
+	/** spec/autonomy#ci: the text of `Agent fixes it` for the pull request's repo, with the push to its branch. */
+	private fixText(pr: PRRef, repo: string, run: FailedRun) {
+		const job = run.detail.jobs.find((item) => item.state === 'fail') ?? null;
+		if (job)
 			return ciFixPrompt(
-				detail,
+				run.detail,
 				job,
 				job.steps.find((step) => step.state === 'fail') ?? null,
-				'agent'
+				'agent',
+				repo
 			).text;
-		return `The check "${run.check.name}" failed on pull request #${pr.number} (${pr.head}). Read its failed log with \`gh run view ${run.runId} --log-failed\`, find the cause and fix it. Fix it, then commit and push to the pull request's branch.`;
+		return `The GitHub Actions run "${run.detail.run.workflow}" #${run.detail.run.number} failed on pull request #${pr.number} (${pr.head}) in ${repo}. Read its failed log with \`gh run view ${run.runId} --repo ${repo} --log-failed\` (${run.detail.run.link}), find the cause and fix it. Fix it, then commit and push to the pull request's branch.`;
 	}
 }

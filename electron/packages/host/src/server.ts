@@ -701,8 +701,12 @@ export async function startHost(config: HostConfig) {
 			},
 			findings: (reviewId) => reviewFindings(store, config.key, reviewId),
 			record: (scopeId, pr) => command({ kind: 'recordPullRequest', scopeId, pr }),
-			prompt: (text, attempt) =>
-				command({ kind: 'prompt', text, crew: { kind: 'ci-fix', attempt } }),
+			changed: () =>
+				readChanges(store, config.key).then(
+					(value) => new Set(value.files.map((file) => file.scopeId))
+				),
+			prompt: (text, marker) =>
+				command({ kind: 'prompt', text, crew: { kind: 'ci-fix', ...marker } }),
 		});
 	const brief = sessionBrief(crew, task.provider, {
 		autonomy: autonomy.brief(),
@@ -1906,13 +1910,16 @@ export async function startHost(config: HostConfig) {
 			}
 			// spec/crew#attention: a foreman that ends its turn with a worker's question unanswered relayed it to the person; the crew waits for them.
 			// spec/crew#auto-hire, spec/crew#plan: so does a hire card or a split whose call ended with the turn.
-			if (event.kind === 'turn.completed')
+			if (event.kind === 'turn.completed') {
 				status = statusAfterTurn(
 					event.reason,
 					pendingInputs([...records, record]),
 					taskReview.document().review?.state === 'yours',
 					lastTurnPlanReturned([...records, record])
 				);
+				// spec/autonomy#ci: a CI failure given to the person still waits for them after a turn of the host's own.
+				if (status === 'done' && autonomyPr?.waitsForPerson()) status = 'needs-you';
+			}
 			if (event.kind === 'crew.question.escalated' && !busy) status = 'needs-you';
 			if (
 				event.kind === 'crew.question.resolved' &&
@@ -3954,6 +3961,8 @@ export async function startHost(config: HostConfig) {
 	function idleState() {
 		return {
 			background: liveBackground(records).length > 0 || liveBackgroundSubagents(records).length > 0,
+			// spec/autonomy#ci: the CI watch keeps the host while a run of its pull request goes.
+			ci: autonomyPr?.watching() ?? false,
 			terminal: task.transport === 'terminal',
 			busy,
 			starting: startingAgent !== null,

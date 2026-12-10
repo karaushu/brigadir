@@ -137,8 +137,13 @@ export function pullRequestRepository(url: string): ForgeRepository | null {
 			}
 		: null;
 }
-/** The GitHub Actions run of a check's link (`…/actions/runs/<id>/job/<job>`); null for a check outside Actions. */
-export function checkRunId(link: string): number | null {
+/**
+ * The GitHub Actions run of a check's link (`<repo>/actions/runs/<id>/job/<job>`); null for a check outside Actions — with `repository`,
+ * also for a link outside that repository.
+ */
+export function checkRunId(link: string, repository?: ForgeRepository): number | null {
+	const prefix = repository ? `${repository.url.replace(/\/$/, '')}/actions/runs/` : null;
+	if (prefix && !link.startsWith(prefix)) return null;
 	const match = /\/actions\/runs\/(\d+)(?:[/?#]|$)/.exec(link);
 	const id = match ? Number(match[1]) : NaN;
 	return Number.isSafeInteger(id) && id > 0 ? id : null;

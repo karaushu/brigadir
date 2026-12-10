@@ -135,7 +135,7 @@ describe('the catalog has Ukrainian for the slice (rule 8, spec/appearance#i18n)
 		'decided by the arbiter',
 		'arbiter',
 		'hired by Brigadir',
-		'model chosen by Brigadir',
+		'model {model} · chosen by Brigadir',
 		'arbiter answered',
 		'opened by {agent}',
 		'CI fix',
@@ -154,6 +154,14 @@ describe('the catalog has Ukrainian for the slice (rule 8, spec/appearance#i18n)
 		expect(t('uk', key)).toBeTruthy();
 		expect(t('uk', key)).not.toBe(t('en', key));
 		expect(t('uk', key)).toMatch(/[а-яєіїґʼ]/i);
+	});
+	it('the model row is one sentence with the model inside it, in both languages (spec/autonomy#rows)', () => {
+		expect(t('en', 'model {model} · chosen by Brigadir')).toBe(
+			'model {model} · chosen by Brigadir'
+		);
+		expect(t('uk', 'model {model} · chosen by Brigadir')).toBe('модель {model} · вибрав Бригадир');
+		// The old key is gone from the catalog.
+		expect(t('uk', 'model chosen by Brigadir' as MessageKey)).toBeUndefined();
 	});
 	it('every catalog key the new files use has Ukrainian text', () => {
 		// `pull request` stays English in Ukrainian (docs/glossary.md), so `pull request #{n}` reads the same in both.

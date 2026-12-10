@@ -120,12 +120,13 @@ describe('the task menu’s Autonomy (spec/autonomy#task-level, spec/sidebar#tas
 		expect(after.indexOf(null)).toBeGreaterThanOrEqual(0);
 		if (after.includes('stop')) expect(after.indexOf('stop')).toBeLessThan(after.indexOf(null));
 	});
-	it('lists `As in Settings · <level>`, a separator, then the presets', async () => {
+	it('lists `As in Settings · <level>`, then the presets, as one radio group with no separator', async () => {
 		const { task, open } = await setup({ global: { level: 'medium', custom: null } });
 		const items = submenu((await open(await task())).items);
+		// Electron makes each run of radio items between separators a group of its own and checks one in each.
+		expect(items).not.toContain(null);
 		expect(items.map((item) => item && item.label)).toEqual([
 			'As in Settings · Medium',
-			null,
 			'Off',
 			'Light',
 			'Medium',
@@ -133,7 +134,6 @@ describe('the task menu’s Autonomy (spec/autonomy#task-level, spec/sidebar#tas
 		]);
 		expect(items.map((item) => item && item.id)).toEqual([
 			'autonomy:settings',
-			null,
 			'autonomy:off',
 			'autonomy:light',
 			'autonomy:medium',
@@ -187,7 +187,6 @@ describe('the task menu’s Autonomy (spec/autonomy#task-level, spec/sidebar#tas
 		expect(autonomyItem(items)!.label).toBe('Автономність');
 		expect(submenu(items).map((item) => item && item.label)).toEqual([
 			'Як у налаштуваннях · Повний',
-			null,
 			'Вимкнено',
 			'Легкий',
 			'Середній',

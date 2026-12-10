@@ -1,10 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { gapCount, t, workerCount, type Locale, type UserQuestion } from '@brigadir/core';
+import {
+	emptyTaskReviewView,
+	gapCount,
+	t,
+	workerCount,
+	type Locale,
+	type TaskReviewView,
+	type UserQuestion,
+} from '@brigadir/core';
 import {
 	AutonomyRow,
 	AutonomyStartRow,
 	autonomyRowText,
+	reviewFindingTexts,
 	type AutonomyFact,
 	type AutonomyRuling,
 } from './AutonomyRow';
@@ -359,12 +368,11 @@ describe('rows drawn from parts in the interface language (spec/autonomy#decisio
 			ref: { kind: 'model', id: 'm1' },
 			parts: { name: 'GPT-6 Luna' },
 		});
-		const html = text(row(model));
-		expect(html).toContain('GPT-6 Luna');
 		// The spec's row names the model between `model` and `chosen by Brigadir`.
-		expect(html.indexOf('model')).toBeLessThan(html.indexOf('GPT-6 Luna'));
-		expect(html.indexOf('GPT-6 Luna')).toBeLessThan(html.indexOf('chosen by Brigadir'));
-		expect(text(row(model, 'uk'))).toContain('GPT-6 Luna');
+		expect(text(row(model))).toBe('model GPT-6 Luna · chosen by Brigadir');
+		expect(text(row(model, 'uk'))).toBe(
+			t('uk', 'model {model} · chosen by Brigadir').replace('{model}', 'GPT-6 Luna')
+		);
 		expect(text(row(model, 'uk'))).not.toContain('chosen by Brigadir');
 	});
 	it('a worker’s question: `arbiter answered <worker>`', () => {
@@ -471,7 +479,22 @@ describe('a journal written before parts (spec/autonomy#decisions)', () => {
 				summary: 'model gpt-5 · chosen by Brigadir',
 				ref: { kind: 'model', id: 'm' },
 			})
-		).toBe(`${t('uk', 'model chosen by Brigadir')} gpt-5`);
+		).toBe(t('uk', 'model {model} · chosen by Brigadir').replace('{model}', 'gpt-5'));
+		// An old model row reads as a new one with parts does, in both languages.
+		const oldModel = decided({
+				point: 'model',
+				summary: 'model gpt-5 · chosen by Brigadir',
+				ref: { kind: 'model', id: 'm' },
+			}),
+			newModel = decided({
+				point: 'model',
+				summary: 'model gpt-5 · chosen by Brigadir',
+				ref: { kind: 'model', id: 'm' },
+				parts: { name: 'gpt-5' },
+			});
+		for (const locale of ['en', 'uk'] as const)
+			expect(text(row(oldModel, locale))).toBe(text(row(newModel, locale)));
+		expect(text(row(oldModel))).toBe('model gpt-5 · chosen by Brigadir');
 		expect(
 			old({
 				point: 'workerQuestions',
@@ -539,6 +562,20 @@ describe('the arbiter’s row unfolds to its ruling (spec/autonomy#rows)', () =>
 		expect(uk).toContain(t('uk', 'accept'));
 		expect(uk).toContain(t('uk', 'Reason'));
 	});
+	it('a finding the task’s reviews no longer keep reads as the ruling’s title; without one, its id', () => {
+		const titled: AutonomyRuling = {
+			provider: 'claude',
+			rulings: [
+				{ findingId: 'f1', ruling: 'fix', reason: 'Real.', title: 'Refetches on focus' },
+				{ findingId: 'f2', ruling: 'accept', reason: 'Fine.' },
+			],
+		};
+		// No task: no review at hand, as when the review left the 20 a task keeps.
+		const open = text(row(ruled, 'en', true, titled));
+		expect(open).toContain('fix · Refetches on focus');
+		expect(open).toContain('accept · f2');
+		expect(open).not.toContain('fix · f1');
+	});
 	it('without the ruling in the journal the row does not unfold', () => {
 		expect(row(ruled)).not.toContain('<details');
 		expect(text(row(ruled))).toBe('arbiter Claude fix 1 · accept 1');
@@ -582,6 +619,12 @@ describe('find matches the rows as they read (spec/autonomy#rows, spec/chat#find
 			summary: 'pull request #12 opened by Codex',
 			ref: { kind: 'pullRequest', id: '12', scopeId: 's1' },
 		}),
+		decided({
+			point: 'model',
+			summary: 'model GPT-6 Luna · chosen by Brigadir',
+			ref: { kind: 'model', id: 'm' },
+			parts: { name: 'GPT-6 Luna' },
+		}),
 		{ kind: 'autonomy.level', level: 'full', by: 'person', scope: 'task' },
 		{ kind: 'autonomy.level', level: 'medium', by: 'person', scope: 'task', start: true },
 		{ kind: 'autonomy.returned', point: 'ci', reason: 'ci-failed', level: 'full' },
@@ -609,6 +652,48 @@ describe('find matches the rows as they read (spec/autonomy#rows, spec/chat#find
 		expect(found).toContain('Use the in-memory LRU.');
 		expect(found).toContain('The ticket names no store.');
 		expect(found).toContain(t('uk', 'decided by {agent}').replace('{agent}', 'Codex'));
+	});
+	const disputeRow = decided({
+		point: 'codeDisputes',
+		by: 'arbiter',
+		summary: 'arbiter · claude · fix 1 · accept 1',
+		ref: { kind: 'review', id: 'r', findings: ['f1', 'f2'] },
+		parts: { provider: 'claude', fix: 1, accept: 1 },
+	});
+	const titledRuling: AutonomyRuling = {
+		provider: 'claude',
+		rulings: [
+			{ findingId: 'f1', ruling: 'fix', reason: 'Real.', title: 'Refetches on focus' },
+			{ findingId: 'f2', ruling: 'accept', reason: 'Fine.' },
+		],
+	};
+	it('the arbiter’s row is found by its findings’ texts: the review’s current text, else the ruling’s title', () => {
+		const current = new Map([
+			['f1', 'Refetches on every focus of the window'],
+			['f2', 'The helper name is vague'],
+		]);
+		const withReview = autonomyRowText(disputeRow, 'Codex', 'en', titledRuling, current);
+		expect(withReview).toContain('Refetches on every focus of the window');
+		expect(withReview).toContain('The helper name is vague');
+		expect(withReview).not.toContain('Refetches on focus ');
+		const gone = autonomyRowText(disputeRow, 'Codex', 'uk', titledRuling, new Map());
+		expect(gone).toContain('Refetches on focus');
+		expect(autonomyRowText(disputeRow, 'Codex', 'uk', titledRuling)).toContain(
+			'Refetches on focus'
+		);
+	});
+	it('reviewFindingTexts collects the findings of every review the task keeps and the code review’s comments', () => {
+		const view = {
+			...emptyTaskReviewView,
+			past: [{ id: 'old', findings: [{ id: 'p1', text: 'Plan misses deletes' }] }],
+			review: { id: 'now', findings: [{ id: 'p2', text: 'A retry races' }] },
+			comments: [{ id: 'c1', text: 'Refetches on focus' }],
+		} as unknown as TaskReviewView;
+		const texts = reviewFindingTexts(view);
+		expect(texts.get('p1')).toBe('Plan misses deletes');
+		expect(texts.get('p2')).toBe('A retry races');
+		expect(texts.get('c1')).toBe('Refetches on focus');
+		expect(reviewFindingTexts(emptyTaskReviewView).size).toBe(0);
 	});
 	it('the arbiter’s row is found by its unfolded rulings', () => {
 		const found = autonomyRowText(

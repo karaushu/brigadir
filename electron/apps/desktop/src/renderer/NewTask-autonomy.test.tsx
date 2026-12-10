@@ -308,4 +308,49 @@ describe('the sheet’s Autonomy (spec/autonomy#task-level, spec/autonomy#worktr
 			expect(view.isolation()!.props.value).toBe('in-place');
 		}
 	});
+
+	it('a locked edit never switches Isolation: the host’s move covers its level at run time (spec/autonomy#worktree)', async () => {
+		for (const level of ['medium', 'full'] as const) {
+			// spec/tasks#backlog-edit: a prepared task's launch settings are locked.
+			const locked = {
+				...taskWith(level),
+				preparation: { state: 'ready', step: 'Ready' },
+			} as AgentTask;
+			const view = await sheet({ editing: locked }).settle();
+			expect(view.autonomy()!.props.value).toBe(level);
+			expect(view.isolation()!.props.value).toBe('in-place');
+			// A pick of a level that needs a worktree does not switch it either.
+			(view.autonomy()!.props.onChange as (value: string) => void)(
+				level === 'medium' ? 'full' : 'medium'
+			);
+			expect(view.render().isolation()!.props.value).toBe('in-place');
+		}
+	});
+	it('git is read from the project’s current launch settings: a duplicate whose saved scopes had git opens at Light when the project has none now', async () => {
+		const view = await sheet({ duplicateSource: taskWith('full', true), git: false }).settle();
+		expect(view.autonomy()!.props.value).toBe('light');
+		expect(view.isolation()!.props.value).toBe('in-place');
+		expect(view.options()[0]!.label).toBe('As in Settings · Off');
+		expect(
+			view
+				.options()
+				.filter((option) => option.disabled)
+				.map((option) => option.value)
+		).toEqual(['medium', 'full']);
+	});
+	it('without git now, a worktree the duplicate or edit carried falls back to No isolation', async () => {
+		const carried = (level: AutonomyLevel | null) => {
+			const task = taskWith(level, true);
+			return { ...task, launch: { ...task.launch!, isolation: 'worktree' as const } } as AgentTask;
+		};
+		for (const props of [{ duplicateSource: carried('full') }, { editing: carried(null) }]) {
+			const view = await sheet({ ...props, git: false }).settle();
+			expect(view.isolation()!.props.value).toBe('in-place');
+		}
+	});
+	it('with git now, a duplicate whose saved scopes had none is not held at Light', async () => {
+		const view = await sheet({ duplicateSource: taskWith('full', false), git: true }).settle();
+		expect(view.autonomy()!.props.value).toBe('full');
+		expect(view.options().some((option) => option.disabled)).toBe(false);
+	});
 });

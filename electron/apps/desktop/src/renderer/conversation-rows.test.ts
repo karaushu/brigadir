@@ -254,6 +254,15 @@ it('the arbiter’s row is found by the rulings it unfolds to: the round just be
 	expect(first).toContain('Breaks the import.');
 	expect(first).not.toContain('Drops the time zone.');
 	expect(first).toContain('arbiter Claude fix 1');
+	// spec/autonomy#rows: the arbiter's row is also found by its findings' texts, from the reviews at hand.
+	expect(
+		conversationSearchText(eventRow(records[1]!), {
+			locale: 'uk',
+			agent: 'Codex',
+			records,
+			findingTexts: new Map([['f1', 'The export drops the time zone']]),
+		})
+	).toContain('The export drops the time zone');
 	// A round with no ruling journaled before the decision: the row reads its parts only.
 	expect(arbiterRuling([arbiterDecided(1)], arbiterDecided(1))).toBeNull();
 });

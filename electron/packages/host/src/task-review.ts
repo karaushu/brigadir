@@ -42,6 +42,8 @@ import {
 	type TaskReviewArbiter,
 	noArbiterPrefix,
 	parseRulings,
+	rulingCounts,
+	rulingTitle,
 	rulingSummary,
 	type AgentProvider,
 	type ArbiterRuling,
@@ -1404,6 +1406,16 @@ export class TaskReviewLife {
 		level: AutonomyLevel
 	) {
 		const provider = arbiter.provider ?? 'claude';
+		// spec/autonomy#data: each ruling carries its finding's text on one line, so the row names it once the review is gone.
+		const texts = new Map<string, string>(
+			review.point === 'plan'
+				? (review.findings ?? []).map((item) => [item.id, item.text])
+				: (
+						await reviewFindings(this.deps.store, this.deps.key, review.id).catch(
+							() => [] as ReviewComment[]
+						)
+					).map((item) => [item.id, item.text])
+		);
 		await this.deps.emit({
 			kind: 'task-review.arbiter',
 			id: review.id,
@@ -1411,7 +1423,10 @@ export class TaskReviewLife {
 			state: 'ruled',
 			arbiter: arbiter.name ?? '',
 			provider,
-			rulings,
+			rulings: rulings.map((item) => {
+				const title = item.title ?? rulingTitle(texts.get(item.findingId));
+				return title ? { ...item, title } : item;
+			}),
 		});
 		await this.deps.emit({
 			kind: 'autonomy.decided',
@@ -1420,6 +1435,8 @@ export class TaskReviewLife {
 			level,
 			summary: rulingSummary(`arbiter · ${provider}`, rulings).slice(0, 500),
 			ref: { kind: 'review', id: review.id, findings: rulings.map((item) => item.findingId) },
+			// spec/autonomy#rows: the row `arbiter · <provider> · fix 2 · accept 1` is drawn from these, in the interface language.
+			parts: { provider, ...rulingCounts(rulings) },
 			...(arbiter.handover ? { handover: true as const } : {}),
 		});
 	}

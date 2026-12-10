@@ -22,6 +22,7 @@ import {
 } from '@brigadir/persistence';
 import { oneShotText } from '@brigadir/transport';
 import type { Changes } from './changes';
+import { journalStartLevel } from './sessions';
 import type { LaunchSettingsStore } from './launch-settings';
 type Draft = {
 	view: RelayDraft;
@@ -208,6 +209,8 @@ export class Relays {
 					}
 				: {}),
 		});
+		// spec/autonomy#task-level: the level the new task starts with is journaled, so its first row stays after a change.
+		await journalStartLevel(store, task);
 		if (!input.backlog) await this.saveHandoff(store, task, draft.view, input.selection);
 		await this.settings.save(source.projectId, launch);
 		if (!input.backlog) await store.setStatus(task, 'queued');

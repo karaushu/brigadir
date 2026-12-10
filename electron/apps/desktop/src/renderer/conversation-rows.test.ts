@@ -1,7 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import type { EventRecord, SessionEvent } from '@brigadir/core';
+import { t, type EventRecord, type SessionEvent } from '@brigadir/core';
+import type { DisplayRow } from './conversation-rows';
 vi.mock('./ToolTerminal', () => ({ default: () => null }));
-const { displayRows, conversationSearchText } = await import('./Conversation');
+const { displayRows, conversationSearchText, arbiterRuling } = await import('./Conversation');
 const record = (seq: number, event: SessionEvent): EventRecord => ({
 	schemaVersion: 1,
 	seq,
@@ -169,4 +170,156 @@ it('a subagent is its own block that closes a tool group; its own calls fold ins
 	expect(conversationSearchText(block)).toContain('Map files');
 	expect(conversationSearchText(block)).toContain('ls c');
 	expect(conversationSearchText(block)).toContain('Two files.');
+});
+
+// spec/chat#find-in-view: a service row drawn from the message catalog (an autonomy row) is found by the text it shows in the interface
+// language, its unfolded part included (spec/autonomy#rows).
+const eventRow = (rec: EventRecord): DisplayRow => ({
+	id: `e${rec.seq}`,
+	kind: 'event',
+	record: rec,
+});
+const ruled = (seq: number, reason: string) =>
+	record(seq, {
+		kind: 'task-review.arbiter',
+		id: 'review-1',
+		point: 'code',
+		state: 'ruled',
+		arbiter: 'arbiter-1',
+		provider: 'claude',
+		rulings: [{ findingId: 'f1', ruling: 'fix', reason }],
+	} as unknown as SessionEvent);
+const arbiterDecided = (seq: number) =>
+	record(seq, {
+		kind: 'autonomy.decided',
+		point: 'codeDisputes',
+		by: 'arbiter',
+		level: 'medium',
+		summary: 'arbiter · claude · fix 1',
+		ref: { kind: 'review', id: 'review-1', findings: ['f1'] },
+		parts: { provider: 'claude', fix: 1, accept: 0 },
+	} as SessionEvent);
+it('autonomy rows are found by what they read in the interface language, not by the journal’s fields (spec/chat#find-in-view)', () => {
+	const hire = eventRow(
+		record(1, {
+			kind: 'autonomy.decided',
+			point: 'hire',
+			by: 'host',
+			level: 'full',
+			summary: 'hired by Brigadir · 5 workers',
+			ref: { kind: 'hire', id: 'h1' },
+			parts: { count: 5 },
+		} as SessionEvent)
+	);
+	const uk = conversationSearchText(hire, { locale: 'uk', agent: 'Codex' });
+	expect(uk).toContain(t('uk', 'hired by Brigadir'));
+	expect(uk).toContain('5 воркерів');
+	expect(uk).not.toContain('workers');
+	expect(uk).not.toContain('"kind"');
+	expect(conversationSearchText(hire, { locale: 'en', agent: 'Codex' })).toBe(
+		'hired by Brigadir 5 workers'
+	);
+	const level = eventRow(
+		record(2, { kind: 'autonomy.level', level: 'full', by: 'person', scope: 'task' })
+	);
+	expect(conversationSearchText(level, { locale: 'uk', agent: 'Codex' })).toBe(
+		`${t('uk', 'autonomy')} ${t('uk', 'Full (autonomy)')} ${t('uk', 'from now on')}`
+	);
+	// The first row of a task with its own level.
+	const start: DisplayRow = { id: 'autonomy-start', kind: 'autonomyStart', level: 'medium' };
+	expect(conversationSearchText(start, { locale: 'uk', agent: 'Codex' })).toBe(
+		`${t('uk', 'autonomy')} ${t('uk', 'Medium (autonomy)')}`
+	);
+	expect(conversationSearchText(start, { locale: 'en', agent: 'Codex' })).toBe('autonomy Medium');
+});
+it('the arbiter’s row is found by the rulings it unfolds to: the round just before it, not a later one (spec/autonomy#rows)', () => {
+	const records = [
+		ruled(1, 'Breaks the import.'),
+		arbiterDecided(2),
+		ruled(3, 'Drops the time zone.'),
+		arbiterDecided(4),
+	];
+	expect(arbiterRuling(records, records[1]!)).toEqual({
+		provider: 'claude',
+		rulings: [{ findingId: 'f1', ruling: 'fix', reason: 'Breaks the import.' }],
+	});
+	expect(arbiterRuling(records, records[3]!)?.rulings[0]!.reason).toBe('Drops the time zone.');
+	// Not an arbiter's decision: no ruling.
+	expect(arbiterRuling(records, records[0]!)).toBeNull();
+	const first = conversationSearchText(eventRow(records[1]!), {
+		locale: 'en',
+		agent: 'Codex',
+		records,
+	});
+	expect(first).toContain('Breaks the import.');
+	expect(first).not.toContain('Drops the time zone.');
+	expect(first).toContain('arbiter Claude fix 1');
+	// spec/autonomy#rows: the arbiter's row is also found by its findings' texts, from the reviews at hand.
+	expect(
+		conversationSearchText(eventRow(records[1]!), {
+			locale: 'uk',
+			agent: 'Codex',
+			records,
+			findingTexts: new Map([['f1', 'The export drops the time zone']]),
+		})
+	).toContain('The export drops the time zone');
+	// A round with no ruling journaled before the decision: the row reads its parts only.
+	expect(arbiterRuling([arbiterDecided(1)], arbiterDecided(1))).toBeNull();
+});
+// spec/chat#find-in-view: a journal fact the chat draws no row for has no search text; one rule with the rows (`reviewEventDrawn`).
+it('facts the chat draws no row for have no find text: the arbiter’s ruled round and the review’s machinery', () => {
+	const find = (event: Record<string, unknown>, taskId: string | undefined = 'task-1') =>
+		conversationSearchText(eventRow(record(1, event as unknown as SessionEvent)), {
+			locale: 'en',
+			agent: 'Codex',
+			...(taskId ? { taskId } : {}),
+		});
+	const arbiter = {
+		kind: 'task-review.arbiter',
+		id: 'review-1',
+		point: 'code',
+		arbiter: 'Arbiter · Claude',
+		provider: 'claude',
+	};
+	// The ruling is shown by its decision row, not by a row of its own.
+	expect(
+		find({
+			...arbiter,
+			state: 'ruled',
+			rulings: [{ findingId: 'f1', ruling: 'fix', reason: 'Breaks the import.' }],
+		})
+	).toBe('');
+	expect(
+		conversationSearchText(
+			eventRow(
+				record(1, {
+					...arbiter,
+					state: 'ruled',
+					rulings: [{ findingId: 'f1', ruling: 'fix', reason: 'Breaks the import.' }],
+				} as unknown as SessionEvent)
+			)
+		)
+	).toBe('');
+	expect(find({ ...arbiter, state: 'failed', failure: 'Stopped.' })).toBe('');
+	for (const event of [
+		{ kind: 'task-review.finished', id: 'review-1', state: 'passed' },
+		{ kind: 'task.class', class: 'large', cause: 'threshold' },
+		{ kind: 'plan.mode', on: true, by: 'agent' },
+		{ kind: 'crew.review', taskId: 'task-1', state: 'reviewing' },
+		{ kind: 'crew.report', report: { taskId: 'task-1' } },
+		{ kind: 'crew.worker.created', nodeId: 'review-1', taskId: 'w1' },
+		{ kind: 'task.proposal.resolved', id: 'p1' },
+	])
+		expect(find(event), JSON.stringify(event)).toBe('');
+	// What the chat draws keeps its text.
+	for (const event of [
+		{ ...arbiter, state: 'started' },
+		{ ...arbiter, state: 'cancelled' },
+		{ kind: 'task-review.finished', id: 'review-1', state: 'stopped' },
+		{ kind: 'task.class', class: 'large', cause: 'person' },
+		{ kind: 'plan.mode', on: true, by: 'host' },
+		{ kind: 'crew.report', report: { taskId: 'worker-2' } },
+		{ kind: 'crew.worker.created', nodeId: 'dev-1', taskId: 'w1' },
+	])
+		expect(find(event), JSON.stringify(event)).not.toBe('');
 });

@@ -201,6 +201,7 @@ export class AutonomyPoints {
 						by: 'agent',
 						summary: `${review.gaps.length} ${review.gaps.length === 1 ? 'gap' : 'gaps'} in the ticket`,
 						ref: { kind: 'review', id: review.id },
+						parts: { count: review.gaps.length },
 						handover: handover && this.changedSince(this.presentedAt(plan, records)),
 					});
 					await this.deps.sendGaps(plan, autonomyGapsText(review.gaps));
@@ -254,6 +255,7 @@ export class AutonomyPoints {
 			by: 'agent',
 			summary: `${review.gaps} ${review.gaps === 1 ? 'gap' : 'gaps'} in the ticket`,
 			ref: { kind: 'review', id: review.id },
+			parts: { count: review.gaps },
 		});
 		return true;
 	}

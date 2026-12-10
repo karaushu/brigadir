@@ -4,6 +4,7 @@ import { open, access } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
 	isBusy,
+	isMainTree,
 	isRecord,
 	samePullRequest,
 	type ChangeView,
@@ -16,6 +17,7 @@ import {
 	type SessionCommand,
 	type SessionSnapshot,
 	type TaskKey,
+	type AgentTask,
 } from '@brigadir/core';
 import {
 	atomicJson,
@@ -36,6 +38,28 @@ import {
 import { hostNeedsReplacing } from './app-updates';
 const name = (key: TaskKey) => `${key.projectId}/${key.id}`;
 const delay = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/**
+ * spec/autonomy#task-level: a task created with a level of its own journals it (`autonomy.level` with `start`), so the chat's first row
+ * `autonomy <level>` stays when the level changes later. A new task has no host and no other writer yet. A CLI task, a checker and a
+ * main-tree task have no level (spec/autonomy#levels).
+ */
+export async function journalStartLevel(store: SessionStore, task: AgentTask) {
+	if (!task.autonomy || task.transport === 'terminal' || task.readOnlyAgent || isMainTree(task))
+		return;
+	const writer = await store.writer(task);
+	try {
+		if (writer.records.some((record) => record.event.kind === 'autonomy.level')) return;
+		await writer.append({
+			kind: 'autonomy.level',
+			level: task.autonomy,
+			by: 'person',
+			scope: 'task',
+			start: true,
+		});
+	} finally {
+		await writer.close();
+	}
+}
 export class Sessions {
 	private clients = new Map<string, HostClient>();
 	private attachments = new Map<string, Promise<HostClient | null>>();

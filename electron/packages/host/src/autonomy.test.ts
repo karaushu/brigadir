@@ -4,11 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore, atomicJson } from '@brigadir/persistence';
 import {
+	defaultStopEntries,
 	defaultStopList,
 	isSessionEvent,
+	presetTable,
+	stopListOffSentence,
 	stopListSentence,
 	type AgentTask,
 	type SessionEvent,
+	type StopEntry,
 } from '@brigadir/core';
 import type { CrewProcessRole } from '@brigadir/orchestrator';
 import { AutonomyLife } from './autonomy';
@@ -69,7 +73,7 @@ const levels = (events: SessionEvent[]) =>
 const told = async (store: SessionStore, setup: Setup) =>
 	JSON.parse(await readFile(join(await store.taskDir(setup.task), 'autonomy.json'), 'utf8')) as {
 		schemaVersion: number;
-		told: { level: string; stopList: string[] };
+		told: { level: string; stopList: StopEntry[] };
 	};
 
 describe('the session brief states the level (spec/autonomy#change)', () => {
@@ -186,6 +190,92 @@ describe('a change reaches the next prompt (spec/autonomy#change)', () => {
 		expect(note?.text).toContain(stopListSentence);
 		expect(note?.text).not.toContain('Autonomy is now');
 		expect(levels(events)).toEqual([]);
+	});
+	it('a switch of the stop list above Off is a change: the next prompt lists the entry under `No need to ask before:` (spec/autonomy#stop-ask)', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full' });
+		const { value, events } = await life(s);
+		const brief = value.brief();
+		expect(brief).not.toContain(stopListOffSentence);
+		await value.sessionStarted(true, true);
+		await writeAutonomy(s.store, {
+			level: 'full',
+			stopList: defaultStopEntries().map((entry) =>
+				entry.text === 'Post or reply in Slack' ? { ...entry, ask: false } : entry
+			),
+		});
+		const note = await value.note();
+		expect(note).not.toBeNull();
+		expect(note!.text).not.toContain('Autonomy is now');
+		expect(note!.text).toContain(stopListSentence);
+		expect(note!.text).toContain(stopListOffSentence);
+		expect(note!.text.indexOf('- Post or reply in Slack')).toBeGreaterThan(
+			note!.text.indexOf(stopListOffSentence)
+		);
+		expect(levels(events)).toEqual([]);
+		await value.noted(note!.view);
+		expect(await value.note()).toBeNull();
+		expect(
+			(await told(s.store, s)).told.stopList.find(
+				(entry) => entry.text === 'Post or reply in Slack'
+			)
+		).toEqual({ text: 'Post or reply in Slack', ask: false });
+	});
+	it('the brief lists only the entries with Ask on, then the entries switched off (spec/autonomy#stop-ask)', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, {
+			level: 'medium',
+			stopList: [
+				{ text: 'Merge a pull request', ask: true },
+				{ text: 'Post or reply in Slack', ask: false },
+			],
+		});
+		const { value } = await life(s);
+		const brief = value.brief().split('\n');
+		const sentence = brief.indexOf(stopListSentence),
+			off = brief.indexOf(stopListOffSentence);
+		expect(sentence).toBeGreaterThan(0);
+		expect(off).toBeGreaterThan(sentence);
+		expect(brief.slice(0, sentence)).toContain('- Merge a pull request');
+		expect(brief.slice(0, sentence)).not.toContain('- Post or reply in Slack');
+		expect(brief.slice(off + 1)).toEqual(['- Post or reply in Slack']);
+	});
+	it('reads an old autonomy.json whose stop list is plain strings: every switch on, so the same list is no change', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'light' });
+		await atomicJson(join(await s.store.taskDir(s.task), 'autonomy.json'), {
+			schemaVersion: 1,
+			told: { level: 'light', table: presetTable('light'), stopList: [...defaultStopList] },
+		});
+		const { value } = await life(s);
+		value.brief();
+		await value.sessionStarted(false, false);
+		expect(await value.note()).toBeNull();
+	});
+	it('an old autonomy.json of plain strings, then a switch turned off: the next prompt tells the change', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, {
+			level: 'light',
+			stopList: [
+				{ text: 'Deploy', ask: true },
+				{ text: 'Release a version', ask: false },
+			],
+		});
+		await atomicJson(join(await s.store.taskDir(s.task), 'autonomy.json'), {
+			schemaVersion: 1,
+			told: {
+				level: 'light',
+				table: presetTable('light'),
+				stopList: ['Deploy', 'Release a version'],
+			},
+		});
+		const { value } = await life(s);
+		value.brief();
+		await value.sessionStarted(false, false);
+		const note = await value.note();
+		expect(note?.text).not.toContain('Autonomy is now');
+		expect(note?.text).toContain(stopListOffSentence);
+		expect(note?.text).toContain('- Release a version');
 	});
 	it('a change of the Custom table counts as a change of the level', async () => {
 		const s = await setup();

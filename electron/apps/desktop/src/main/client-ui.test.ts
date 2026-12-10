@@ -3,8 +3,15 @@ import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 const boxes = vi.hoisted(() => [] as { window: unknown; options: Record<string, unknown> }[]);
+/** The templates the native menus were built from. */
+const templates = vi.hoisted(() => [] as Record<string, unknown>[][]);
 vi.mock('electron', () => ({
-	Menu: { buildFromTemplate: () => ({ popup: () => {} }) },
+	Menu: {
+		buildFromTemplate: (template: Record<string, unknown>[]) => {
+			templates.push(template);
+			return { popup: () => {} };
+		},
+	},
 	clipboard: { writeText: () => {} },
 	dialog: {
 		showMessageBox: async (...args: unknown[]) => {
@@ -23,6 +30,7 @@ import {
 	electronUi,
 	listFolder,
 	messageBox,
+	nativeMenu,
 	type NativeUi,
 } from './client-ui';
 import type { Client } from './clients';
@@ -265,5 +273,28 @@ describe('message boxes (spec/appearance#dialogs)', () => {
 			[undefined, true],
 		]);
 		expect(boxes[0]!.options).toMatchObject({ message: box.message, buttons: box.buttons });
+	});
+});
+
+describe('native menu items (spec/autonomy#task-level)', () => {
+	it('a checked item with `radio` is a radio item; without it, a checkbox', () => {
+		templates.length = 0;
+		void nativeMenu(
+			null,
+			[
+				{ id: 'autonomy:settings', label: 'As in Settings · Off', checked: false, radio: true },
+				{ id: 'autonomy:full', label: 'Full', checked: true, radio: true },
+				{ id: 'wrap', label: 'Wrap lines', checked: true },
+				{ id: 'plain', label: 'Plain' },
+			],
+			{ x: 0, y: 0 }
+		);
+		const [template] = templates;
+		expect(template!.map((item) => [item.type, item.checked])).toEqual([
+			['radio', false],
+			['radio', true],
+			['checkbox', true],
+			[undefined, undefined],
+		]);
 	});
 });

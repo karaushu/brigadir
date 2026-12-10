@@ -2,7 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { defaultAppSettings, defaultAutonomySettings, defaultStopList } from '@brigadir/core';
+import {
+	defaultAppSettings,
+	defaultAutonomySettings,
+	defaultStopEntries,
+	defaultStopList,
+} from '@brigadir/core';
 import { Settings } from './settings';
 
 async function withRoot(run: (root: string) => Promise<void>) {
@@ -48,8 +53,9 @@ describe("main's read of Settings ▸ Autonomy (spec/autonomy#data)", () => {
 			expect(read.autonomy).toEqual({
 				level: 'off',
 				custom: null,
-				stopList: [...defaultStopList],
+				stopList: defaultStopEntries(),
 			});
+			expect(read.autonomy.stopList).toHaveLength(11);
 			expect(read.appearance).toBe('dark');
 		}));
 	it('a missing field reads as its default, the others are kept', () =>
@@ -58,13 +64,13 @@ describe("main's read of Settings ▸ Autonomy (spec/autonomy#data)", () => {
 			expect((await new Settings(root).read()).autonomy).toEqual({
 				level: 'full',
 				custom: null,
-				stopList: [...defaultStopList],
+				stopList: defaultStopEntries(),
 			});
-			await write(root, { autonomy: { stopList: ['Deploy'] } });
+			await write(root, { autonomy: { stopList: [{ text: 'Deploy', ask: false }] } });
 			expect((await new Settings(root).read()).autonomy).toEqual({
 				level: 'off',
 				custom: null,
-				stopList: ['Deploy'],
+				stopList: [{ text: 'Deploy', ask: false }],
 			});
 		}));
 	it('a hand-edited stop list is read: one line each, trimmed, cut at 200 characters, the first 32', () =>
@@ -82,15 +88,42 @@ describe("main's read of Settings ▸ Autonomy (spec/autonomy#data)", () => {
 				},
 			});
 			const { stopList } = (await new Settings(root).read()).autonomy;
-			expect(stopList[0]).toBe('Не чіпати продакшн');
-			expect(stopList[1]).not.toMatch(/[\r\n]/);
-			expect(stopList[2]).toBe('z'.repeat(200));
+			expect(stopList[0]).toEqual({ text: 'Не чіпати продакшн', ask: true });
+			expect(stopList[1]!.text).not.toMatch(/[\r\n]/);
+			expect(stopList[2]).toEqual({ text: 'z'.repeat(200), ask: true });
 			expect(stopList).toHaveLength(32);
+		}));
+	it('a stop list of plain strings, or entries without ask, reads as ask: true (spec/autonomy#data)', () =>
+		withRoot(async (root) => {
+			await write(root, {
+				autonomy: {
+					level: 'light',
+					custom: null,
+					stopList: [
+						...defaultStopList.slice(0, 2),
+						{ text: 'Deploy' },
+						{ text: 'Post or reply in Slack', ask: false },
+					],
+				},
+			});
+			expect((await new Settings(root).read()).autonomy.stopList).toEqual([
+				{ text: defaultStopList[0], ask: true },
+				{ text: defaultStopList[1], ask: true },
+				{ text: 'Deploy', ask: true },
+				{ text: 'Post or reply in Slack', ask: false },
+			]);
 		}));
 	it('saves and reads back the level, the Custom table and the stop list (sorted keys, schema version)', () =>
 		withRoot(async (root) => {
 			const settings = new Settings(root);
-			const autonomy = { level: 'custom' as const, custom: table('you'), stopList: ['Deploy'] };
+			const autonomy = {
+				level: 'custom' as const,
+				custom: table('you'),
+				stopList: [
+					{ text: 'Deploy', ask: true },
+					{ text: 'Post or reply in Slack', ask: false },
+				],
+			};
 			autonomy.custom.pullRequest = 'agent';
 			await settings.save({ ...defaultAppSettings, autonomy } as never);
 			expect((await new Settings(root).read()).autonomy).toEqual(autonomy);
@@ -98,10 +131,19 @@ describe("main's read of Settings ▸ Autonomy (spec/autonomy#data)", () => {
 			const doc = JSON.parse(text) as { schemaVersion: number; settings: { autonomy: unknown } };
 			expect(doc.schemaVersion).toBe(1);
 			expect(Object.keys(doc.settings.autonomy as object)).toEqual(['custom', 'level', 'stopList']);
+			// rule 10: sorted keys inside each entry too.
+			expect(
+				(doc.settings.autonomy as { stopList: object[] }).stopList.map((entry) =>
+					Object.keys(entry)
+				)
+			).toEqual([
+				['ask', 'text'],
+				['ask', 'text'],
+			]);
 		}));
 	it('save refuses a stop list over 32 entries', () =>
 		withRoot(async (root) => {
-			const stopList = Array.from({ length: 33 }, (_, i) => `Entry ${i}`);
+			const stopList = Array.from({ length: 33 }, (_, i) => ({ text: `Entry ${i}`, ask: true }));
 			expect(() =>
 				new Settings(root).save({
 					...defaultAppSettings,

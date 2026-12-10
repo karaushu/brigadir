@@ -39,6 +39,7 @@ import { isDesignNode, isDesignReviewState, isDesignVerdict } from './design-rev
 import { isTaskClass } from './task-class';
 import {
 	isAutonomyLevel,
+	isAutonomyParts,
 	isAutonomyPoint,
 	isAutonomyRef,
 	isAutonomyReturnReason,
@@ -130,7 +131,7 @@ const decidedFields: Check = object(
 			!/[\r\n]/.test(v),
 		ref: isAutonomyRef,
 	},
-	{ handover: (v) => v === true }
+	{ handover: (v) => v === true, parts: isAutonomyParts }
 );
 const checks: Record<string, Check> = {
 	'prompt.queued': object({ prompt: isQueuedPrompt }, { before: isAttachmentId }),
@@ -266,7 +267,7 @@ const checks: Record<string, Check> = {
 			by: (v) => v === 'person' || v === 'host',
 			scope: (v) => v === 'task' || v === 'global',
 		},
-		{ reason: (v) => v === 'no-worktree' }
+		{ reason: (v) => v === 'no-worktree', start: (v) => v === true }
 	),
 	'autonomy.decided': (v) =>
 		isRecord(v) &&

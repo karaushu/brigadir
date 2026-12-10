@@ -5,6 +5,7 @@ import {
 	parseRulings,
 	resolveArbiter,
 	rulingSummary,
+	rulingTitle,
 } from './arbiter';
 import { autonomyReturnReasons } from './autonomy';
 import { taskActions, reviewerActions } from './action-agents';
@@ -243,6 +244,38 @@ describe('the journal (spec/autonomy#data)', () => {
 		expect(isSessionEvent(arbiter({ point: 'plan', state: 'failed', failure: 'Stopped.' }))).toBe(
 			true
 		);
+	});
+	it('a `ruled` round’s rulings carry `title`: the finding’s text on one line, up to 200 characters (spec/autonomy#data)', () => {
+		const ruled = (title: unknown) =>
+			isSessionEvent(
+				arbiter({
+					state: 'ruled',
+					rulings: [{ findingId: 'c1', ruling: 'fix', reason: 'Breaks the cache.', title }],
+				})
+			);
+		expect(ruled('Refetches on focus')).toBe(true);
+		expect(ruled('x'.repeat(200))).toBe(true);
+		expect(ruled('x'.repeat(201))).toBe(false);
+		expect(ruled('two\nlines')).toBe(false);
+		expect(ruled('')).toBe(false);
+		expect(ruled('   ')).toBe(false);
+		expect(ruled(7)).toBe(false);
+		// A journal from before `title` stays valid.
+		expect(isArbiterRuling({ findingId: 'c1', ruling: 'accept', reason: 'Style.' })).toBe(true);
+	});
+	it('rulingTitle makes the finding’s text one line of at most 200 characters, none for an empty text', () => {
+		expect(rulingTitle('  Refetches\non   focus ')).toBe('Refetches on focus');
+		expect(rulingTitle('x'.repeat(200))).toBe('x'.repeat(200));
+		const long = rulingTitle(`${'word '.repeat(80)}end`)!;
+		expect(long.length).toBeLessThanOrEqual(200);
+		expect(long).not.toMatch(/[\r\n]/);
+		expect(isArbiterRuling({ findingId: 'c1', ruling: 'fix', reason: 'r', title: long })).toBe(
+			true
+		);
+		expect(rulingTitle('')).toBeUndefined();
+		expect(rulingTitle('  \n ')).toBeUndefined();
+		expect(rulingTitle(null)).toBeUndefined();
+		expect(rulingTitle(undefined)).toBeUndefined();
 	});
 	it('`task-review.arbiter` refuses bad shapes', () => {
 		expect(isSessionEvent(arbiter({ state: 'reading' }))).toBe(false);

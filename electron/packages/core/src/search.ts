@@ -5,6 +5,7 @@ import { commandAccelerator, formatAccelerator, type KeymapSettings } from './ke
 import { commandModule, type AppModules } from './modules';
 import { agentProviders, maxConcurrentLimit, type AppSettings } from './settings';
 import { fontFamilyChoice, shownChatSize } from './typography';
+import { autonomyLevelLabel } from './autonomy';
 import { prGroups, type PRGroup, type PullRequestSummary } from './pull-requests';
 
 /** spec/search-menus-and-commands#search-tabs: the tabs of Search Everywhere, in strip order; PR and Commands follow their modules (spec/settings-modules-and-onboarding#module-off). */
@@ -558,6 +559,27 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 			const count = new Set([...Object.keys(s.actionAgents), ...Object.keys(s.actionCrews)]).size;
 			return count ? raw(String(count)) : null;
 		},
+	},
+	// spec/autonomy#settings: the three cards of Settings ▸ Autonomy — the level, the decision points, the stop list.
+	{
+		id: 'autonomy-level',
+		tab: 'autonomy',
+		section: 'Level',
+		label: key('Level'),
+		value: (s) => key(autonomyLevelLabel[s.autonomy.level]),
+	},
+	{
+		id: 'autonomy-points',
+		tab: 'autonomy',
+		section: 'Decision points',
+		label: key('Decision points'),
+	},
+	{
+		id: 'autonomy-stop-list',
+		tab: 'autonomy',
+		section: 'Stop list',
+		label: key('Stop list'),
+		value: (s) => raw(String(s.autonomy.stopList.length)),
 	},
 	{ id: 'templates', tab: 'templates', section: null, label: key('Templates') },
 	...moduleNames.map(([module, label]): SettingDefinition => ({

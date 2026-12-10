@@ -3,6 +3,7 @@ import {
 	deviceExternalUrl,
 	deviceMenuItems,
 	isMachineLocalUrl,
+	isNativeMenuItem,
 	isRemoteDialog,
 	isRemoteFolderName,
 	isRemoteFsPath,
@@ -269,5 +270,47 @@ describe('security review R2–R4, V5: the machine’s own addresses in every sp
 		expect(deviceExternalUrl('https://example.com/a')).toBe('https://example.com/a');
 		expect(deviceExternalUrl('http://8.8.8.8/')).toBe('http://8.8.8.8/');
 		expect(deviceExternalUrl('http://[2001:db8::1]/')).toBe('http://[2001:db8::1]/');
+	});
+});
+
+describe('radio items (spec/autonomy#task-level: the task menu’s Autonomy)', () => {
+	it('`radio` with `checked` passes: one of several choices, not a checkbox', () => {
+		expect(
+			isNativeMenuItem({ id: 'autonomy:full', label: 'Full', checked: true, radio: true })
+		).toBe(true);
+		expect(
+			isNativeMenuItem({ id: 'autonomy:off', label: 'Off', checked: false, radio: true })
+		).toBe(true);
+		expect(
+			isNativeMenuItem({ id: 'autonomy:off', label: 'Off', checked: false, radio: true }, true)
+		).toBe(true);
+		expect(
+			isRemoteMenu({
+				id: 1,
+				items: [
+					{
+						id: 'autonomy',
+						label: 'Autonomy',
+						icon: 'gauge',
+						submenu: [
+							{
+								id: 'autonomy:settings',
+								label: 'As in Settings · Off',
+								checked: true,
+								radio: true,
+							},
+							null,
+							{ id: 'autonomy:full', label: 'Full', checked: false, radio: true },
+						],
+					},
+				],
+				at: null,
+			})
+		).toBe(true);
+	});
+	it('`radio` needs `checked` and is a boolean', () => {
+		expect(isNativeMenuItem({ id: 'a', label: 'A', radio: true })).toBe(false);
+		expect(isNativeMenuItem({ id: 'a', label: 'A', checked: true, radio: 'yes' })).toBe(false);
+		expect(isNativeMenuItem({ id: 'a', label: 'A', checked: true, radio: false })).toBe(true);
 	});
 });

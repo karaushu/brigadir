@@ -242,6 +242,12 @@ const uk = {
 		'Запускати міграції на спільній чи робочій базі',
 	'Read, change, or send secrets': 'Читати, змінювати чи надсилати секрети',
 	'Publish anything outside the repository': 'Публікувати будь-що поза репозиторієм',
+	'Post or reply in Slack': 'Писати чи відповідати в Slack',
+	'Comment on or review pull requests and issues': 'Коментувати чи ревʼюїти pull request та issue',
+	'Send email or messages to other services': 'Надсилати пошту чи повідомлення в інші сервіси',
+	'Publish anything else outside the repository': 'Публікувати будь-що інше поза репозиторієм',
+	// spec/autonomy#stop-ask: an entry's switch.
+	'Ask (stop list)': 'Питати',
 	Deploy: 'Деплоїти',
 	'Release a version': 'Випускати версію',
 	// spec/autonomy#points: the decision points by name.
@@ -276,12 +282,19 @@ const uk = {
 	'decided by the arbiter': 'вирішив арбітр',
 	arbiter: 'арбітр',
 	'hired by Brigadir': 'найняв Бригадир',
-	'model chosen by Brigadir': 'модель вибрав Бригадир',
+	'model {model} · chosen by Brigadir': 'модель {model} · вибрав Бригадир',
 	'arbiter answered': 'відповів арбітр',
 	'pull request #{n}': 'pull request #{n}',
 	'opened by {agent}': 'відкрив {agent}',
 	'CI fix': 'виправлення CI',
 	'stopped at the budget': 'зупинено на бюджеті',
+	'after the plan review': 'після ревʼю плану',
+	'{gaps} in the ticket': '{gaps} у тикеті',
+	'fix {n}': 'виправити {n}',
+	'accept {n}': 'прийняти {n}',
+	fix: 'виправити',
+	accept: 'прийняти',
+	'draft pull request #{n}': 'чернетка pull request #{n}',
 	'goes to you': 'переходить до тебе',
 	'no arbiter is available': 'немає доступного арбітра',
 	'no plan review': 'немає ревʼю плану',
@@ -5128,6 +5141,7 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Muted (microphone)': 'Muted',
 	'End (voice)': 'End',
 	'Off (autonomy)': 'Off',
+	'Ask (stop list)': 'Ask',
 	'Light (autonomy)': 'Light',
 	'Medium (autonomy)': 'Medium',
 	'Full (autonomy)': 'Full',
@@ -6019,6 +6033,19 @@ export function pausedWorkersText(locale: Locale, count: number): string {
 			>
 		)[new Intl.PluralRules('uk').select(count)] ?? 'воркерів';
 	return `Задача і ${number} ${word} на паузі.`;
+}
+/** spec/autonomy#rows: the workers Brigadir hired — «1 воркер», «3 воркери», «5 воркерів», «1,5 воркера» (rule 9). */
+export function workerCount(locale: Locale, count: number): string {
+	const number = new Intl.NumberFormat(locale).format(count);
+	if (locale !== 'uk') return `${number} ${count === 1 ? 'worker' : 'workers'}`;
+	const word =
+		(
+			{ one: 'воркер', few: 'воркери', many: 'воркерів', other: 'воркера' } as Record<
+				string,
+				string
+			>
+		)[new Intl.PluralRules('uk').select(count)] ?? 'воркерів';
+	return `${number} ${word}`;
 }
 /** spec/chat#tool-groups: changed files past the header's chips — «ще 1 файл», «ще 3 файли», «ще 23 файли», «ще 5 файлів». */
 export function moreFileCount(locale: Locale, count: number): string {

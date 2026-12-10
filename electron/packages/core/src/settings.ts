@@ -36,7 +36,12 @@ import {
 	type RemoteAccessSettings,
 } from './remote-access';
 import { defaultAutoSettings, isAutoSettings, type AutoSettings } from './auto';
-import { defaultAutonomySettings, isAutonomySettings, type AutonomySettings } from './autonomy';
+import {
+	defaultAutonomySettings,
+	defaultStopEntries,
+	isAutonomySettings,
+	type AutonomySettings,
+} from './autonomy';
 import { defaultReviewSettings, isReviewSettings, type ReviewSettings } from './task-class';
 import {
 	isActionAgents,
@@ -326,7 +331,7 @@ export const defaultAppSettings: AppSettings = {
 	updates: { autoDownload: true },
 	auto: { anyModel: false, partBudget: { ...defaultAutoSettings.partBudget } },
 	reviews: { ...defaultReviewSettings, smallTask: { ...defaultReviewSettings.smallTask } },
-	autonomy: { ...defaultAutonomySettings, stopList: [...defaultAutonomySettings.stopList] },
+	autonomy: { ...defaultAutonomySettings, stopList: defaultStopEntries() },
 };
 export function isAgentDefaults(value: unknown): value is AgentDefaults {
 	return (

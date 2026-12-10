@@ -22,7 +22,8 @@ import {
 	type ReactNode,
 	type Ref,
 } from 'react';
-import type { AgentTask } from '@brigadir/core';
+import type { AgentTask, Locale } from '@brigadir/core';
+import { PopupHeader } from './Popover';
 import s from './Controls.module.css';
 import notice from './NoticeChip.module.css';
 
@@ -708,9 +709,12 @@ export function Popup({
 	groups,
 	menuWidth,
 	footer,
+	header,
 	onOpenChange,
 }: {
 	size?: ControlSize;
+	/** rule 14: the list's header — its name and `Esc` (`PopupHeader`, as every popover we own); the options sit under it. */
+	header?: { title: string; locale: Locale };
 	/** spec/browser-and-simulator#sim-tab: a line under the options — why some are off, with one action (the device list's `Start anyway`). */
 	footer?: PopupFooter;
 	/** The list opened or closed: a choice that lasts while it is open (spec/browser-and-simulator#sim-cap). */
@@ -764,6 +768,8 @@ export function Popup({
 	const trigger = useRef<HTMLButtonElement>(null);
 	const list = useRef<HTMLDivElement>(null);
 	const field = useRef<HTMLInputElement>(null);
+	/** With a header the options sit in their own listbox, which takes the focus (the header's `Esc` is not an option). */
+	const listbox = useRef<HTMLElement>(null);
 	const id = useId();
 	const needle = query.trim().toLocaleLowerCase();
 	const shown =
@@ -784,7 +790,7 @@ export function Popup({
 	useEffect(() => openChange.current?.(open), [open]);
 	useEffect(() => {
 		if (!open) return;
-		(search ? field.current : list.current)?.focus();
+		(search ? field.current : header ? listbox.current : list.current)?.focus();
 		const close = (event: PointerEvent) => {
 			if (!root.current?.contains(event.target as Node)) setOpen(false);
 		};
@@ -1041,16 +1047,19 @@ export function Popup({
 					tabIndex={-1}
 					{...(search
 						? {}
-						: {
-								id,
-								role: 'listbox',
-								'aria-label': label,
-								'aria-activedescendant': `${id}-${active}`,
-							})}
+						: header
+							? { role: 'dialog', 'aria-label': header.title }
+							: {
+									id,
+									role: 'listbox',
+									'aria-label': label,
+									'aria-activedescendant': `${id}-${active}`,
+								})}
 					className={s.menu}
 					data-align={edge}
 					data-side={place.side}
 					data-search={Boolean(search)}
+					data-header={header ? true : undefined}
 					style={{
 						maxHeight: place.maxHeight,
 						...(menuWidth ? { width: menuWidth } : {}),
@@ -1068,6 +1077,8 @@ export function Popup({
 							: {}),
 					}}
 					onKeyDown={(event) => {
+						// The header's `Esc` is a button of its own: only Escape is the list's there.
+						if (event.key !== 'Escape' && (event.target as HTMLElement).closest('header')) return;
 						const typing = event.target instanceof HTMLInputElement;
 						const onAction = (event.target as HTMLElement).hasAttribute('data-option-action');
 						// spec/task-window-workspace#tool-tab-look.1: → or Tab from the active row goes to its own button; ↑/↓ come back to the list.
@@ -1111,6 +1122,9 @@ export function Popup({
 								);
 						}
 					}}>
+					{header && (
+						<PopupHeader title={header.title} locale={header.locale} close={() => finish()} />
+					)}
 					{search ? (
 						<>
 							<label className={s.menuSearch}>
@@ -1145,6 +1159,16 @@ export function Popup({
 								<p className={s.menuEmpty}>{search.empty}</p>
 							)}
 						</>
+					) : header ? (
+						<section
+							ref={listbox}
+							id={id}
+							role="listbox"
+							tabIndex={-1}
+							aria-label={label}
+							aria-activedescendant={`${id}-${active}`}>
+							{optionRows}
+						</section>
 					) : (
 						optionRows
 					)}

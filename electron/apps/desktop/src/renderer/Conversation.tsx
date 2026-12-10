@@ -81,6 +81,7 @@ import {
 	type TurnStatus,
 	type ActivityRow,
 	type AgentTask,
+	type EventRecord,
 	type Locale,
 	type QuestionAnswer,
 	type SessionCommand,
@@ -138,7 +139,15 @@ import { HireCard, HireSummary } from './HireCard';
 import { ModelCard } from './ModelCard';
 import { QuickAskLogRow } from './QuickAsk';
 import { ContextCompactedRow } from './ContextCompactedRow';
-import { AutonomyRow, AutonomyStartRow, type AutonomyFact } from './AutonomyRow';
+import {
+	AutonomyRow,
+	AutonomyStartRow,
+	autonomyRowText,
+	reviewFindingTexts,
+	type AutonomyFact,
+	type AutonomyRuling,
+} from './AutonomyRow';
+import { autonomyLevelName } from './autonomy-ui';
 import { MemoryNotice } from './MemoryNotice';
 import { useBrigadirMemory } from './brigadir-data';
 import { SimulatorDeviceRow } from './SimulatorDeviceRow';
@@ -164,7 +173,14 @@ import {
 } from './TaskUsage';
 import { steeringState } from './composer-steering';
 import { leadsCrew } from './worker-row';
-import { ReviewEventRow, ReviewProposalRow, ReviewStrip, useReviewStripShown } from './TaskReview';
+import {
+	ReviewEventRow,
+	ReviewProposalRow,
+	ReviewStrip,
+	reviewEventDrawn,
+	useReviewStripShown,
+	useTaskReview,
+} from './TaskReview';
 import { ReadyRow, SmokeEventRow, SmokeStrip, useSmokeRun } from './SmokeRun';
 import { DesignReviewRow } from './DesignReview';
 import styles from './Conversation.module.css';
@@ -487,6 +503,21 @@ export function Conversation({
 				? [...start, ...withMemory]
 				: withMemory;
 	}, [withMemory, shownStatus, ownAutonomy]);
+	// spec/chat#find-in-view: rows drawn from the catalog (autonomy's) are found by what they read in the interface language; the
+	// arbiter's row also by the findings it unfolds to.
+	const review = useTaskReview(task),
+		findingTexts = useMemo(() => reviewFindingTexts(review), [review]);
+	const searchText = useCallback(
+		(row: DisplayRow) =>
+			conversationSearchText(row, {
+				locale,
+				agent: providerName(task.provider ?? 'claude'),
+				records,
+				findingTexts,
+				taskId: task.id,
+			}),
+		[locale, task.provider, records, findingTexts, task.id]
+	);
 	const session = records.findLast((r) => r.event.kind === 'session.started')?.event;
 	// spec/composer-steering-queue-and-ghost#steering: with steering the person's message goes into the running turn, not behind it.
 	// An adopted turn (a steer the agent ran as its own turn, never queued) takes no second steer: the host queues it.
@@ -1590,6 +1621,8 @@ export function Conversation({
 						locale={locale}
 						open={fold.open}
 						onToggle={fold.onToggle}
+						ruling={arbiterRuling(records, row.record)}
+						task={task}
 					/>
 				);
 			}
@@ -2062,7 +2095,7 @@ export function Conversation({
 					alignBottom
 					bottomInset={dockHeight}
 					locale={locale}
-					searchText={conversationSearchText}
+					searchText={searchText}
 					targetId={
 						focusTurn
 							? `user-${focusTurn}`
@@ -2483,27 +2516,99 @@ export function Conversation({
 	);
 }
 
-export function conversationSearchText(row: DisplayRow): string {
+/**
+ * spec/autonomy#rows: the arbiter's ruling an open-findings decision unfolds to — the `ruled` round of its review just before it (each round of
+ * a review ends in its own ruling and decision).
+ */
+export function arbiterRuling(
+	records: readonly EventRecord[],
+	record: EventRecord
+): AutonomyRuling | null {
+	const e = record.event;
+	if (
+		e.kind !== 'autonomy.decided' ||
+		(e.point !== 'planDisputes' && e.point !== 'codeDisputes') ||
+		e.ref.kind !== 'review'
+	)
+		return null;
+	const reviewId = e.ref.id;
+	const ruled = records.findLast(
+		(item) =>
+			item.seq < record.seq &&
+			item.event.kind === 'task-review.arbiter' &&
+			item.event.id === reviewId &&
+			item.event.state === 'ruled'
+	)?.event;
+	return ruled?.kind === 'task-review.arbiter' && ruled.rulings?.length
+		? { provider: ruled.provider, rulings: ruled.rulings }
+		: null;
+}
+/**
+ * spec/chat#find-in-view: the text a row is found by. `context` — the interface language and the task's agent, for the rows drawn from the catalog
+ * (autonomy's), which match what they read, not the journal's fields; `records` gives the arbiter's ruling to its row.
+ */
+export function conversationSearchText(
+	row: DisplayRow,
+	context?: {
+		locale: Locale;
+		agent: string;
+		records?: readonly EventRecord[];
+		/** The findings' texts by id, for the arbiter's row (`reviewFindingTexts`). */
+		findingTexts?: ReadonlyMap<string, string>;
+		/** The task whose chat it is: the rows of its own review and report. */
+		taskId?: string;
+	}
+): string {
 	if (row.kind === 'message')
 		return row.role === 'user' ? promptDisplayText(row.text, row.attachments ?? []) : row.text;
 	if (row.kind === 'markdown') return markdown.utils.unescapeAll(row.html.replace(/<[^>]*>/g, ''));
 	if (row.kind === 'tool') return [row.tool.title, row.tool.input, row.tool.output].join(' ');
 	if (row.kind === 'toolGroup')
-		return row.items.map((item) => conversationSearchText(item)).join(' ');
+		return row.items.map((item) => conversationSearchText(item, context)).join(' ');
 	if (row.kind === 'subagentBlock')
 		return [
 			row.row.name,
 			row.row.type,
 			row.row.prompt,
-			...row.items.map((item) => conversationSearchText(item)),
+			...row.items.map((item) => conversationSearchText(item, context)),
 			row.view.answer,
 		]
 			.filter(Boolean)
 			.join(' ');
 	if (row.kind === 'turnStatus') return '';
 	if (row.kind === 'memory') return row.entry.text;
-	if (row.kind === 'autonomyStart') return '';
+	if (row.kind === 'autonomyStart')
+		return context
+			? `${t(context.locale, 'autonomy')} ${autonomyLevelName(context.locale, row.level)}`
+			: '';
+	if (context && row.record.event.kind.startsWith('autonomy.'))
+		return autonomyRowText(
+			row.record.event as unknown as AutonomyFact,
+			context.agent,
+			context.locale,
+			context.records ? arbiterRuling(context.records, row.record) : null,
+			context.findingTexts
+		);
+	if (drawsNothing(row.record.event, context?.taskId)) return '';
 	return JSON.stringify(row.record.event);
+}
+/**
+ * spec/chat#find-in-view: the facts the chat keeps in the journal but draws no row for — the review's machinery (`ReviewEventRow`'s rule), the
+ * task's own report, its reviewers' creation and a proposal's answer (its card says it). Find gives them no text.
+ */
+function drawsNothing(e: SessionEvent, taskId: string | undefined): boolean {
+	if (
+		e.kind === 'review.started' ||
+		e.kind === 'review.finished' ||
+		e.kind.startsWith('task-review.') ||
+		e.kind === 'task.class' ||
+		e.kind === 'plan.mode' ||
+		(e.kind === 'crew.review' && taskId !== undefined && e.taskId === taskId)
+	)
+		return !reviewEventDrawn(e, taskId ?? '');
+	if (e.kind === 'crew.report') return taskId !== undefined && e.report.taskId === taskId;
+	if (e.kind === 'crew.worker.created') return e.nodeId.startsWith('review-');
+	return e.kind === 'task.proposal.resolved';
 }
 /** spec/chat-turns-plans-and-questions#turn-status-row: state word · turn time · latest running tool +N. Only the icon moves; seconds stay out of the live region. */
 function TurnStatusRow({

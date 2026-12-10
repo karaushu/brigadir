@@ -54,7 +54,7 @@ import { PopupClose } from './ui/PopupClose';
 import { SheetBranches, type SheetSwitches } from './SheetBranches';
 import { commitFirst } from './BranchPicker';
 import { Glyph, GaugeGlyph } from './ui/Glyph';
-import { autonomyTable, type AutonomyLevel } from '@brigadir/core';
+import { autonomyNeedsWorktree, type AutonomyLevel } from '@brigadir/core';
 import {
 	autonomyChoices,
 	autonomyFallback,
@@ -185,7 +185,9 @@ export function NewTask({
 		// spec/tasks#sheet-rail: the edited or duplicated task's crew left the library; one line says so until the first choice.
 		[goneCrew, setGoneCrew] = useState<string | null>(null),
 		// The isolation of Settings ▸ Agents: where a CLI task starts (an Auto task in the GUI starts in a worktree).
-		[settingsIsolation, setSettingsIsolation] = useState<TaskLaunch['isolation']>('in-place');
+		[settingsIsolation, setSettingsIsolation] = useState<TaskLaunch['isolation']>('in-place'),
+		// spec/autonomy#worktree: whether the project has a git repository now; null until its launch settings are read.
+		[projectGit, setProjectGit] = useState<boolean | null>(null);
 	// spec/tasks#sheet-rail: a named crew (a library crew or a one-off) replaces the agent's own controls.
 	const brigadir = crewTemplateId !== autoCrewId;
 	// spec/autonomy#task-level: the task's own level; null — `As in Settings`. Not remembered per project; an edit or a duplicate opens with the task's.
@@ -391,7 +393,20 @@ export function NewTask({
 		sheetTransport = checking ? 'gui' : transport;
 	// spec/autonomy#task-level: a CLI task, a relay and a checker (spec/autonomy#levels: a read-only agent runs at Off) have no level; spec/autonomy#worktree: without a git repository no Medium or Full.
 	const autonomyShown = !relay && sheetTransport === 'gui' && !checking,
-		hasGit = !!launch?.scopes.some((scope) => scope.name === '.');
+		hasGit = !!launch?.scopes.some((scope) => scope.name === '.'),
+		/** The project has no git repository now: its current scopes, not the ones an edited or duplicated task saved; the task's
+		 *  launch answers only until the project's are read. */ noGit =
+			projectGit !== null ? !projectGit : !!launch && !hasGit,
+		/** spec/tasks#backlog-edit: a prepared task's launch settings are locked; the host's move into a worktree covers its level at
+		 *  run time (spec/autonomy#worktree). */ launchFixed = !!editing && launchLocked(editing);
+	// spec/autonomy#worktree: a level whose pull request is the agent's runs in a worktree (one rule with the host, `autonomyNeedsWorktree`).
+	const levelNeedsWorktree = (level: AutonomyLevel | null) =>
+		autonomyNeedsWorktree(level ?? globalAutonomy.level, globalAutonomy.custom);
+	// spec/autonomy#worktree: `As in Settings` names the level the task gets — Custom before its table runs as Off, and without a git
+	// repository a level that needs a worktree runs at Light (its move fails).
+	const globalLevel: AutonomyLevel =
+			globalAutonomy.level === 'custom' && !globalAutonomy.custom ? 'off' : globalAutonomy.level,
+		settingsLevel: AutonomyLevel = noGit && levelNeedsWorktree(null) ? 'light' : globalLevel;
 	function pickRole(id: string | null) {
 		setRoleId(id);
 		const template = roles.find((item) => item.id === id);
@@ -539,21 +554,34 @@ export function NewTask({
 					value === 'gui' ? guiIsolation(launch.scopes, settingsIsolation) : settingsIsolation,
 			});
 	};
-	// spec/autonomy#worktree: a level whose pull request is the agent's runs in a worktree; the sheet switches Isolation as it does for Auto.
-	const autonomyNeedsWorktree = (level: AutonomyLevel | null) =>
-		autonomyTable(level ?? globalAutonomy.level, globalAutonomy.custom).pullRequest === 'agent';
+	// spec/autonomy#worktree: the sheet switches Isolation to Worktree for a level that needs one, as it does for Auto — on a pick, and when an
+	// edited or duplicated task opens with such a level.
+	const isolateForLevel = (level: AutonomyLevel | null, current: TaskLaunch) =>
+		!launchFixed && !noGit && levelNeedsWorktree(level) && current.isolation !== 'worktree'
+			? { ...current, isolation: 'worktree' as const }
+			: null;
 	const chooseAutonomy = (value: string) => {
 		const level = value === autonomySettingsValue ? null : (value as AutonomyLevel);
 		setAutonomyLevel(level);
-		if (
-			autonomyNeedsWorktree(level) &&
-			hasGit &&
-			launch &&
-			launch.isolation !== 'worktree' &&
-			!editing
-		)
-			setLaunch({ ...launch, isolation: 'worktree' });
+		const isolated = launch && isolateForLevel(level, launch);
+		if (isolated) setLaunch(isolated);
 	};
+	const levelChecked = useRef(false);
+	useEffect(() => {
+		if (!launch || levelChecked.current) return;
+		levelChecked.current = true;
+		if (!autonomyShown) return;
+		// spec/autonomy#worktree: a project without a git repository has no Medium or Full — a duplicate or an edit that carried one runs at
+		// Light, and a worktree it carried has nothing to be made from.
+		if (noGit) {
+			if (autonomy && levelNeedsWorktree(autonomy)) setAutonomyLevel('light');
+			if ((editing || duplicateSource) && !launchFixed && launch.isolation === 'worktree')
+				setLaunch({ ...launch, isolation: 'in-place' });
+			return;
+		}
+		const isolated = isolateForLevel(autonomy, launch);
+		if (isolated) setLaunch(isolated);
+	}, [launch]);
 	async function loadDefaults() {
 		const revision = ++loadRevision.current;
 		setLoading(true);
@@ -613,6 +641,7 @@ export function NewTask({
 				duplicateSource?.transport ??
 				settings.agents.transport;
 			setSettingsIsolation(defaults.isolation);
+			setProjectGit(defaults.scopes.some((scope) => scope.name === '.'));
 			setLaunch(
 				proposed?.launch ??
 					draft?.launch ??
@@ -1244,20 +1273,18 @@ export function NewTask({
 												label={t(locale, 'Autonomy')}
 												align="end"
 												value={autonomy ?? autonomySettingsValue}
+												header={{ title: t(locale, 'Autonomy'), locale }}
 												options={[
 													{
 														value: autonomySettingsValue,
 														label: t(locale, 'As in Settings · {level}').replace(
 															'{level}',
-															autonomyLevelName(locale, globalAutonomy.level)
+															autonomyLevelName(locale, settingsLevel)
 														),
 														icon: (
 															<GaugeGlyph
 																size={14}
-																share={autonomyGaugeShare(
-																	globalAutonomy.level,
-																	globalAutonomy.custom
-																)}
+																share={autonomyGaugeShare(settingsLevel, globalAutonomy.custom)}
 															/>
 														),
 													},
@@ -1270,7 +1297,7 @@ export function NewTask({
 																share={autonomyGaugeShare(level, globalAutonomy.custom)}
 															/>
 														),
-														...(!hasGit && launch && autonomyNeedsWorktree(level)
+														...(noGit && levelNeedsWorktree(level)
 															? {
 																	disabled: true,
 																	description: t(locale, 'Needs a Git repository.'),

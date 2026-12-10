@@ -3,6 +3,8 @@ import { mkdtemp, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
+	autonomyNameParts,
+	type AutonomyParts,
 	autoHireGates,
 	isTesterHire,
 	isTesterPart,
@@ -87,6 +89,7 @@ export type AutoCrewDeps = CrewHostDeps & {
 			by: 'host';
 			summary: string;
 			ref: AutonomyRef;
+			parts?: AutonomyParts;
 			handover?: boolean;
 		}): Promise<void>;
 	};
@@ -596,6 +599,7 @@ export class AutoCrewHost extends CrewHost {
 					by: 'host',
 					summary: `hired by Brigadir · ${hired.length} ${hired.length === 1 ? 'worker' : 'workers'}`,
 					ref: { kind: 'hire', id: pending.id },
+					parts: { count: hired.length },
 					...(carded ? { handover: true } : {}),
 				})
 				.catch(() => {});
@@ -772,6 +776,7 @@ export class AutoCrewHost extends CrewHost {
 						by: 'host',
 						summary: `model ${answer.model?.name ?? request.model} · chosen by Brigadir`,
 						ref: { kind: 'model', id },
+						...autonomyNameParts(answer.model?.name ?? request.model),
 						handover: true,
 					})
 					.catch(() => {});
@@ -1229,6 +1234,7 @@ export class AutoCrewHost extends CrewHost {
 							by: 'host',
 							summary: `model ${answer.model?.name ?? request.model} · chosen by Brigadir`,
 							ref: { kind: 'model', id: request.id },
+							...autonomyNameParts(answer.model?.name ?? request.model),
 						})
 						.catch(() => {});
 				return { role: role.name, note: `Hire the part with role «${role.name}».` };

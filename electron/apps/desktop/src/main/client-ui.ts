@@ -75,7 +75,12 @@ export function nativeMenu(
 				...menuIcon(item.icon),
 				enabled: item.enabled ?? true,
 				...(item.sublabel ? { sublabel: item.sublabel } : {}),
-				...(item.checked === undefined ? {} : { type: 'checkbox' as const, checked: item.checked }),
+				...(item.checked === undefined
+					? {}
+					: {
+							type: item.radio ? ('radio' as const) : ('checkbox' as const),
+							checked: item.checked,
+						}),
 				...(item.accelerator ? { accelerator: item.accelerator, registerAccelerator: false } : {}),
 			};
 			// spec/appearance#evolution-redesign: a submenu's title chooses nothing; its items answer as the top level's do.

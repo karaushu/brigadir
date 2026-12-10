@@ -422,10 +422,12 @@ describe('open findings of a code review go to the arbiter (spec/autonomy#disput
 			state: 'ruled',
 			arbiter: 'Arbiter · Codex 2',
 			rulings: [
-				{ findingId: 'c1', ruling: 'fix' },
-				{ findingId: 'c2', ruling: 'fix' },
+				// spec/autonomy#data: each ruling keeps its finding's text, so the row names it after the review is gone.
+				{ findingId: 'c1', ruling: 'fix', title: 'Finding 1' },
+				{ findingId: 'c2', ruling: 'fix', title: 'Finding 2' },
 			],
 		});
+		expect(isSessionEvent(s.events('task-review.arbiter').at(-1))).toBe(true);
 		// spec/autonomy#decisions: the ruling is a decision of the task.
 		expect(s.events('autonomy.decided')).toEqual([
 			expect.objectContaining({
@@ -434,6 +436,8 @@ describe('open findings of a code review go to the arbiter (spec/autonomy#disput
 				level: 'light',
 				summary: 'arbiter · codex · fix 2',
 				ref: { kind: 'review', id, findings: ['c1', 'c2'] },
+				// spec/autonomy#decisions: the row `arbiter · <provider> · fix 2` is drawn from these in the interface language.
+				parts: { provider: 'codex', fix: 2, accept: 0 },
 			}),
 		]);
 		// The author fixes them; the reviewer checks closure once more and closes them.
@@ -786,6 +790,11 @@ describe('open findings of the plan review (spec/reviews#plan-loop, spec/autonom
 			point: 'planDisputes',
 			by: 'arbiter',
 		});
+		// spec/autonomy#data: a plan finding's text is kept as the ruling's title too.
+		const ruled = s.events('task-review.arbiter').at(-1) as { rulings: { title?: string }[] };
+		const finding = s.doc().review!.findings!.find((item) => item.id === fid(s, 1))!;
+		expect(ruled.rulings[0]!.title).toBe(finding.text.replace(/\s+/g, ' ').trim());
+		expect(isSessionEvent(ruled)).toBe(true);
 	});
 
 	it('`accept` closes the review `accepted` with the arbiter’s mark and reason; the plan keeps waiting for approval', async () => {

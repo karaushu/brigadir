@@ -587,6 +587,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'sendBrigadirChat',
 				'sendCommand',
 				'sendNoteChat',
+				'setAutonomy',
 				'setChromeColors',
 				'setEditorDirty',
 				'setMenuIcons',

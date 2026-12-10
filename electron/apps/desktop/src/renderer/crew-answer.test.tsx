@@ -79,3 +79,24 @@ it('says the agent answered in a task without a foreman (spec/crew#ask-foreman)'
 	expect(html).toContain('answered by the agent');
 	expect(html).not.toContain('answered by the foreman');
 });
+it('says the arbiter answered a question nobody answered (spec/autonomy#worker-questions)', () => {
+	const props = {
+		question,
+		answer: 'Keep the alias until wave 2.',
+		answeredBy: 'arbiter' as const,
+		foreman: true,
+		open: false,
+		onToggle: noop,
+	};
+	const en = renderToStaticMarkup(<CrewAnswerRow {...props} locale="en" />);
+	expect(en).toContain('answered by the arbiter');
+	expect(en).not.toContain('answered by the foreman');
+	expect(en).not.toContain('answered by you');
+	expect(renderToStaticMarkup(<CrewAnswerRow {...props} locale="uk" />)).toContain(
+		'відповів арбітр'
+	);
+	// In a task without a foreman the arbiter is still named.
+	expect(renderToStaticMarkup(<CrewAnswerRow {...props} foreman={false} locale="en" />)).toContain(
+		'answered by the arbiter'
+	);
+});

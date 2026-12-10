@@ -12,7 +12,7 @@ import {
 	isAutonomyLevel,
 	isAutonomyTable,
 	isRecord,
-	isStopList,
+	readStopList,
 	sameAutonomyView,
 	taskAutonomyLevel,
 	type AgentTask,
@@ -40,11 +40,14 @@ export async function readAutonomySettings(root: string): Promise<AutonomySettin
 		return autonomyOf(null);
 	}
 }
-const isView = (value: unknown): value is AutonomyView =>
+/** What the agent was told, as `autonomy.json` keeps it; a stop list of plain strings (before the `Ask` switch) reads with every switch on. */
+const toldView = (value: unknown): AutonomyView | null =>
 	isRecord(value) &&
 	isAutonomyLevel(value.level) &&
 	isAutonomyTable(value.table) &&
-	isStopList(value.stopList);
+	Array.isArray(value.stopList)
+		? { level: value.level, table: value.table, stopList: readStopList(value.stopList) }
+		: null;
 const bounded = (value: unknown, limit: number): string | null =>
 	typeof value === 'string' && value.trim().length > 0 && value.trim().length <= limit
 		? value.trim()
@@ -171,7 +174,8 @@ export class AutonomyLife {
 			const doc = await readDocument(
 				await safePath(await this.deps.store.taskDir(this.deps.key), 'autonomy.json')
 			);
-			if (isView(doc.told)) this.told = doc.told;
+			const told = toldView(doc.told);
+			if (told) this.told = told;
 		} catch {
 			/* No notice told yet. */
 		}

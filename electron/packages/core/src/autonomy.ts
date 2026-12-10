@@ -116,11 +116,24 @@ export const defaultStopList = [
 	'Delete branches, data, or files outside the task',
 	'Run migrations on a shared or production database',
 	'Read, change, or send secrets',
-	'Publish anything outside the repository',
+	'Post or reply in Slack',
+	'Comment on or review pull requests and issues',
+	'Send email or messages to other services',
+	'Publish anything else outside the repository',
 	'Deploy',
 	'Release a version',
 ] as const satisfies readonly MessageKey[];
+/** Default entries of earlier lists, still shown in the interface language where a settings file keeps them. */
+const formerStopEntries = [
+	'Publish anything outside the repository',
+] as const satisfies readonly MessageKey[];
 export const stopListLimits = { entries: 32, chars: 200 } as const;
+/** spec/autonomy#stop-ask: an entry of the stop list — its text, and `ask`: off, the agent takes the action without asking. */
+export type StopEntry = { text: string; ask: boolean };
+/** The defaults, every switch on. */
+export const defaultStopEntries = (): StopEntry[] =>
+	defaultStopList.map((text) => ({ text, ask: true }));
+/** An entry's text (also `ask_user`'s `stop`): one line of 1–200 characters. */
 export function isStopListEntry(value: unknown): value is string {
 	return (
 		typeof value === 'string' &&
@@ -129,26 +142,55 @@ export function isStopListEntry(value: unknown): value is string {
 		!/[\r\n]/.test(value)
 	);
 }
-export function isStopList(value: unknown): value is string[] {
+export function isStopEntry(value: unknown): value is StopEntry {
 	return (
-		Array.isArray(value) && value.length <= stopListLimits.entries && value.every(isStopListEntry)
+		isRecord(value) &&
+		Object.keys(value).length === 2 &&
+		isStopListEntry(value.text) &&
+		typeof value.ask === 'boolean'
 	);
+}
+export function isStopList(value: unknown): value is StopEntry[] {
+	return Array.isArray(value) && value.length <= stopListLimits.entries && value.every(isStopEntry);
+}
+/**
+ * spec/autonomy#data: a stop list as read from a file the person may edit by hand — entries' text on one line each, trimmed, cut at 200
+ * characters, the first 32; an entry written as a plain string, or without `ask`, reads as `ask: true`.
+ */
+export function readStopList(value: unknown): StopEntry[] {
+	if (!Array.isArray(value)) return defaultStopEntries();
+	return value
+		.map((entry): StopEntry | null => {
+			const text = typeof entry === 'string' ? entry : isRecord(entry) ? entry.text : null;
+			if (typeof text !== 'string') return null;
+			const line = text
+				.replace(/\s*[\r\n]+\s*/g, ' ')
+				.trim()
+				.slice(0, stopListLimits.chars)
+				.trimEnd();
+			return line ? { text: line, ask: !(isRecord(entry) && entry.ask === false) } : null;
+		})
+		.filter((entry): entry is StopEntry => entry !== null)
+		.slice(0, stopListLimits.entries);
 }
 /** spec/autonomy#stop-list: a default entry in the interface language; the person's own entries as written. */
 export function stopListEntryKey(entry: string): MessageKey | null {
-	return (defaultStopList as readonly string[]).includes(entry) ? (entry as MessageKey) : null;
+	return (defaultStopList as readonly string[]).includes(entry) ||
+		(formerStopEntries as readonly string[]).includes(entry)
+		? (entry as MessageKey)
+		: null;
 }
 
 /** spec/autonomy#data: Settings ▸ Autonomy. */
 export type AutonomySettings = {
 	level: AutonomyLevel;
 	custom: AutonomyTable | null;
-	stopList: string[];
+	stopList: StopEntry[];
 };
 export const defaultAutonomySettings: AutonomySettings = {
 	level: 'off',
 	custom: null,
-	stopList: [...defaultStopList],
+	stopList: defaultStopEntries(),
 };
 export function isAutonomySettings(value: unknown): value is AutonomySettings {
 	return (
@@ -164,15 +206,8 @@ export function isAutonomySettings(value: unknown): value is AutonomySettings {
  * edit by hand, so the read keeps what it can of it: text entries, one line each, trimmed, at most 200 characters, the first 32.
  */
 export function withAutonomyDefaults(value: unknown): AutonomySettings {
-	if (!isRecord(value)) return { ...defaultAutonomySettings, stopList: [...defaultStopList] };
-	const stopList = Array.isArray(value.stopList)
-		? value.stopList
-				.filter((entry): entry is string => typeof entry === 'string')
-				.map((entry) => entry.replace(/\s*[\r\n]+\s*/g, ' ').trim())
-				.filter((entry) => entry.length > 0)
-				.map((entry) => entry.slice(0, stopListLimits.chars).trimEnd())
-				.slice(0, stopListLimits.entries)
-		: [...defaultStopList];
+	if (!isRecord(value)) return { ...defaultAutonomySettings, stopList: defaultStopEntries() };
+	const stopList = readStopList(value.stopList);
 	// A hand-edited table keeps every row it can: an answer that is not one of the point's choices reads as `you`.
 	const custom = isRecord(value.custom)
 		? (Object.fromEntries(
@@ -405,10 +440,20 @@ export const autonomyLevelName = (level: AutonomyLevel) => levelName[level];
 /** spec/autonomy#stop-list: the sentence of the brief and of a change. */
 export const stopListSentence =
 	'Before any of these actions, ask the person with ask_user and pass the entry in stop, whatever the autonomy level.';
-const stopListBlock = (stopList: readonly string[]) =>
-	stopList.length
-		? `Stop list:\n${stopList.map((entry) => `- ${entry}`).join('\n')}\n${stopListSentence}`
-		: '';
+/** spec/autonomy#stop-ask: the entries switched off follow under this line, so a broad entry does not take them back. */
+export const stopListOffSentence = 'No need to ask before:';
+const stopListBlock = (stopList: readonly StopEntry[]) => {
+	const lines = (entries: readonly StopEntry[]) =>
+		entries.map((entry) => `- ${entry.text}`).join('\n');
+	const asked = stopList.filter((entry) => entry.ask),
+		free = stopList.filter((entry) => !entry.ask);
+	return [
+		asked.length ? `Stop list:\n${lines(asked)}\n${stopListSentence}` : '',
+		free.length ? `${stopListOffSentence}\n${lines(free)}` : '',
+	]
+		.filter(Boolean)
+		.join('\n');
+};
 /** What a level means for the task's own agent: its questions and the pull request (spec/autonomy#change). */
 function agentLines(table: AutonomyTable, change: boolean): string[] {
 	return [
@@ -430,15 +475,21 @@ function agentLines(table: AutonomyTable, change: boolean): string[] {
 	].filter(Boolean);
 }
 /** What the agent knows of its level: the level, the table it reads and the stop list. */
-export type AutonomyView = { level: AutonomyLevel; table: AutonomyTable; stopList: string[] };
+export type AutonomyView = { level: AutonomyLevel; table: AutonomyTable; stopList: StopEntry[] };
 export function autonomyView(task: AutonomyTask, settings: AutonomySettings): AutonomyView {
 	const level = taskAutonomyLevel(task, settings);
-	return { level, table: autonomyTable(level, settings.custom), stopList: [...settings.stopList] };
+	return {
+		level,
+		table: autonomyTable(level, settings.custom),
+		stopList: settings.stopList.map((entry) => ({ ...entry })),
+	};
 }
 const sameTable = (a: AutonomyTable, b: AutonomyTable) =>
 	autonomyPoints.every((point) => a[point] === b[point]);
-const sameList = (a: readonly string[], b: readonly string[]) =>
-	a.length === b.length && a.every((entry, index) => entry === b[index]);
+/** spec/autonomy#stop-ask: a switch is a change of the list as much as an entry is. */
+const sameList = (a: readonly StopEntry[], b: readonly StopEntry[]) =>
+	a.length === b.length &&
+	a.every((entry, index) => entry.text === b[index]!.text && entry.ask === b[index]!.ask);
 export function sameAutonomyView(a: AutonomyView, b: AutonomyView): boolean {
 	return a.level === b.level && sameTable(a.table, b.table) && sameList(a.stopList, b.stopList);
 }

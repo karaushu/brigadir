@@ -16,7 +16,8 @@
 	display: grid;
 	min-width: 104px;
 }
-/* `Stop list`: a row of 36 — the entry's text (a button over the whole row: a click edits it) and `Delete` at the end on the row's hover. */
+/* `Stop list`: a row of 36 — the entry's text (a button over the whole row: a click edits it), `Delete` on the row's hover and the `Ask`
+   switch at the end. */
 .stop {
 	position: relative;
 	display: flex;
@@ -84,6 +85,17 @@
 .stop:hover > .delete,
 .delete:focus-visible {
 	opacity: 1;
+}
+/* spec/autonomy#stop-ask: an entry the agent takes without asking keeps its place; its text is quiet. */
+.stop[data-ask='false'] > .text {
+	color: var(--fg2);
+}
+/* The entry's `Ask` switch at the row's end, above the text's button with its own hover (rule 15). */
+.ask {
+	position: relative;
+	z-index: 1;
+	display: flex;
+	flex: none;
 }
 .field {
 	flex: 1;

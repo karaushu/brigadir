@@ -6,17 +6,19 @@ import {
 	autonomyPointTable,
 	autonomyPoints,
 	autonomyTable,
+	defaultStopEntries,
 	defaultStopList,
 	stopListEntryKey,
 	stopListLimits,
 	t,
+	type StopEntry,
 	type AppSettings,
 	type AutonomyLevel,
 	type AutonomyPoint,
 	type AutonomySettings as Autonomy,
 	type Locale,
 } from '@brigadir/core';
-import { Button, IconButton, Popup, Segments } from './ui/Controls';
+import { Button, IconButton, Popup, Segments, Switch } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { TextInput } from './ui/Input';
 import { SettingsRow, SettingsSection } from './SettingsForm';
@@ -109,8 +111,9 @@ export function AutonomySettings({
 
 /**
  * spec/autonomy#settings, spec/autonomy#stop-list: one row per entry — its text, a click on it edits in place (Enter saves, Esc cancels);
- * `Delete` on the row's hover; `Add entry` puts an empty field at the end; `Restore defaults` brings the eight back. A default entry shows
- * in the interface language and stays English unless the person rewrites it.
+ * `Delete` on the row's hover, then the entry's `Ask` switch at the end (spec/autonomy#stop-ask: off, the agent does it without asking; its
+ * text in --fg2). `Add entry` puts an empty field at the end, its switch on; `Restore defaults` brings the eleven back, every switch on. A
+ * default entry shows in the interface language and stays English unless the person rewrites it.
  */
 function StopList({
 	list,
@@ -118,10 +121,10 @@ function StopList({
 	busy,
 	save,
 }: {
-	list: readonly string[];
+	list: readonly StopEntry[];
 	locale: Locale;
 	busy: boolean;
-	save(list: string[]): Promise<void>;
+	save(list: StopEntry[]): Promise<void>;
 }) {
 	/** The row being edited; `list.length` — the new entry at the end. */
 	const [editing, setEditing] = useState<number | null>(null),
@@ -141,7 +144,7 @@ function StopList({
 	const edit = (index: number) => {
 		open.current = index;
 		setEditing(index);
-		setDraft(index < list.length ? shown(list[index]!) : '');
+		setDraft(index < list.length ? shown(list[index]!.text) : '');
 	};
 	const finish = (keep: boolean) => {
 		const index = open.current;
@@ -151,16 +154,16 @@ function StopList({
 		const text = draft.replace(/\s+/g, ' ').trim().slice(0, stopListLimits.chars);
 		if (!text) return;
 		if (index >= list.length) {
-			void save([...list, text]);
+			void save([...list, { text, ask: true }]);
 			return;
 		}
 		// An unchanged default entry keeps its English text: the agent reads it as typed.
-		if (text === shown(list[index]!)) return;
-		void save(list.map((entry, at) => (at === index ? text : entry)));
+		if (text === shown(list[index]!.text)) return;
+		void save(list.map((entry, at) => (at === index ? { ...entry, text } : entry)));
 	};
 	const restored =
 		list.length === defaultStopList.length &&
-		list.every((entry, index) => entry === defaultStopList[index]);
+		list.every((entry, index) => entry.text === defaultStopList[index] && entry.ask);
 	return (
 		<SettingsSection
 			title={t(locale, 'Stop list')}
@@ -181,58 +184,73 @@ function StopList({
 						onClick={() => {
 							open.current = null;
 							setEditing(null);
-							void save([...defaultStopList]);
+							void save(defaultStopEntries());
 						}}>
 						{t(locale, 'Restore defaults')}
 					</Button>
 				</div>
 			}>
-			{[...list, ...(editing === list.length ? [''] : [])].map((entry, index) =>
-				editing === index ? (
-					<div key={`edit-${index}`} className={styles.stop} data-editing data-size="s">
-						<TextInput
-							ref={field}
-							value={draft}
-							maxLength={stopListLimits.chars}
-							aria-label={t(locale, 'Stop list')}
-							placeholder={t(locale, 'A new action')}
-							className={styles.field}
-							onChange={(event) => setDraft(event.target.value)}
-							onBlur={() => finish(true)}
-							onKeyDown={(event) => {
-								if (event.key === 'Enter') {
-									event.preventDefault();
-									finish(true);
-								} else if (event.key === 'Escape') {
-									// Esc cancels the edit only; the Settings window stays.
-									event.preventDefault();
-									event.stopPropagation();
-									finish(false);
-								}
-							}}
-						/>
-					</div>
-				) : (
-					<div key={`${index}-${entry}`} className={styles.stop} data-size="s" data-stop-entry>
-						<button
-							type="button"
-							className={styles.text}
-							title={t(locale, 'Edit')}
-							onClick={() => edit(index)}>
-							{shown(entry)}
-						</button>
-						<IconButton
-							label={t(locale, 'Delete')}
-							className={styles.delete}
-							onClick={() => {
-								open.current = null;
-								setEditing(null);
-								void save(list.filter((_, at) => at !== index));
-							}}>
-							<Glyph name="trash" size={13} />
-						</IconButton>
-					</div>
-				)
+			{[...list, ...(editing === list.length ? [{ text: '', ask: true }] : [])].map(
+				(entry, index) =>
+					editing === index ? (
+						<div key={`edit-${index}`} className={styles.stop} data-editing data-size="s">
+							<TextInput
+								ref={field}
+								value={draft}
+								maxLength={stopListLimits.chars}
+								aria-label={t(locale, 'Stop list')}
+								placeholder={t(locale, 'A new action')}
+								className={styles.field}
+								onChange={(event) => setDraft(event.target.value)}
+								onBlur={() => finish(true)}
+								onKeyDown={(event) => {
+									if (event.key === 'Enter') {
+										event.preventDefault();
+										finish(true);
+									} else if (event.key === 'Escape') {
+										// Esc cancels the edit only; the Settings window stays.
+										event.preventDefault();
+										event.stopPropagation();
+										finish(false);
+									}
+								}}
+							/>
+						</div>
+					) : (
+						<div
+							key={`${index}-${entry.text}`}
+							className={styles.stop}
+							data-size="s"
+							data-stop-entry
+							data-ask={entry.ask}>
+							<button
+								type="button"
+								className={styles.text}
+								title={t(locale, 'Edit')}
+								onClick={() => edit(index)}>
+								{shown(entry.text)}
+							</button>
+							<IconButton
+								label={t(locale, 'Delete')}
+								className={styles.delete}
+								onClick={() => {
+									open.current = null;
+									setEditing(null);
+									void save(list.filter((_, at) => at !== index));
+								}}>
+								<Glyph name="trash" size={13} />
+							</IconButton>
+							<span className={styles.ask}>
+								<Switch
+									label={t(locale, 'Ask (stop list)')}
+									checked={entry.ask}
+									onChange={(ask) =>
+										void save(list.map((item, at) => (at === index ? { ...item, ask } : item)))
+									}
+								/>
+							</span>
+						</div>
+					)
 			)}
 		</SettingsSection>
 	);

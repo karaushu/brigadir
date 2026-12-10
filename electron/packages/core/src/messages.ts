@@ -242,6 +242,12 @@ const uk = {
 		'Запускати міграції на спільній чи робочій базі',
 	'Read, change, or send secrets': 'Читати, змінювати чи надсилати секрети',
 	'Publish anything outside the repository': 'Публікувати будь-що поза репозиторієм',
+	'Post or reply in Slack': 'Писати чи відповідати в Slack',
+	'Comment on or review pull requests and issues': 'Коментувати чи ревʼюїти pull request та issue',
+	'Send email or messages to other services': 'Надсилати пошту чи повідомлення в інші сервіси',
+	'Publish anything else outside the repository': 'Публікувати будь-що інше поза репозиторієм',
+	// spec/autonomy#stop-ask: an entry's switch.
+	'Ask (stop list)': 'Питати',
 	Deploy: 'Деплоїти',
 	'Release a version': 'Випускати версію',
 	// spec/autonomy#points: the decision points by name.
@@ -5135,6 +5141,7 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Muted (microphone)': 'Muted',
 	'End (voice)': 'End',
 	'Off (autonomy)': 'Off',
+	'Ask (stop list)': 'Ask',
 	'Light (autonomy)': 'Light',
 	'Medium (autonomy)': 'Medium',
 	'Full (autonomy)': 'Full',

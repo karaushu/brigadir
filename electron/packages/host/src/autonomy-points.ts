@@ -136,7 +136,7 @@ export class AutonomyPoints {
 	 */
 	plan(handover = false) {
 		return this.serial(async () => {
-			if (this.deps.life.answer('plan') !== 'host') return;
+			if (this.deps.life.current('plan') !== 'host') return;
 			await this.deps.reviewSettled().catch(() => {});
 			const plan = this.deps.planWaiting();
 			if (!plan) return;
@@ -159,7 +159,7 @@ export class AutonomyPoints {
 				return;
 			}
 			if (!(review.state === 'passed' || (review.state === 'accepted' && review.byArbiter))) return;
-			if (review.gaps.length && this.deps.life.answer('gaps') === 'agent') {
+			if (review.gaps.length && this.deps.life.current('gaps') === 'agent') {
 				const sent = records.findLast(
 					({ event }) =>
 						event.kind === 'autonomy.decided' &&
@@ -219,7 +219,7 @@ export class AutonomyPoints {
 	}
 	/** spec/autonomy#gaps: a first batch of findings carries the gaps when the agent decides them; journaled before the batch goes. */
 	async gapsToAuthor(review: { id: string; gaps: number }) {
-		if ((await this.deps.life.answerNow('gaps')) !== 'agent') return false;
+		if ((await this.deps.life.answer('gaps')) !== 'agent') return false;
 		if (this.gapsSent(review.id)) return true;
 		await this.deps.life.decided({
 			point: 'gaps',
@@ -246,7 +246,7 @@ export class AutonomyPoints {
 	/** spec/autonomy#budget: at Full the budget question is answered `Finish turns, then stop`. */
 	budgetReached(id: string, handover = false) {
 		return this.serial(async () => {
-			if ((await this.deps.life.answerNow('budget')) !== 'host') return;
+			if ((await this.deps.life.answer('budget')) !== 'host') return;
 			if (this.deps.budget?.pending()?.id !== id) return;
 			const asked =
 				this.deps

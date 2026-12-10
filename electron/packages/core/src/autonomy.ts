@@ -459,10 +459,6 @@ export function autonomyLevelAllowed(
 ): boolean {
 	return git || !autonomyNeedsWorktree(level, custom);
 }
-/** The level's English name, as the agent reads it (rule 12). */
-export function autonomyLevelName(level: AutonomyLevel): string {
-	return levelName[level];
-}
 /** spec/autonomy#questions: the error `ask_user` returns when the agent decides its own questions. */
 export function autonomyQuestionError(level: AutonomyLevel): string {
 	return `No answer: this task runs at ${levelName[level]} autonomy. Choose what you would recommend, record it with record_decision, and go on.`;

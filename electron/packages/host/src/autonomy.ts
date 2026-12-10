@@ -102,14 +102,8 @@ export class AutonomyLife {
 			for (const listener of this.listeners) listener();
 	}
 	/** spec/autonomy#points: who answers `point` of this task now; a task without a level of its own (a worker, a CLI task) asks the person. */
-	answer(point: AutonomyPoint): AutonomyAnswerer {
+	current(point: AutonomyPoint): AutonomyAnswerer {
 		return this.deps.eligible ? autonomyAnswer(point, this.deps.task(), this.settings) : 'you';
-	}
-	/** The same, after reading a change of the global level the watcher has not read yet. */
-	async answerNow(point: AutonomyPoint): Promise<AutonomyAnswerer> {
-		await this.refresh();
-		await this.setting;
-		return this.answer(point);
 	}
 	/** spec/autonomy#worktree: the task's level runs it in a worktree (Medium, Full, a Custom table where the agent opens the pull request). */
 	needsWorktree(): boolean {

@@ -706,7 +706,7 @@ export async function startHost(config: HostConfig) {
 							restartCommands,
 						},
 						autonomy: {
-							answer: (point) => autonomy.answer(point),
+							answer: (point) => autonomy.current(point),
 							level: () => autonomy.level(),
 							decided: (input) => autonomy.decided(input),
 						},
@@ -2505,7 +2505,7 @@ export async function startHost(config: HostConfig) {
 		if (!isUserQuestion(question) || !busy)
 			throw new Error('Question is invalid or no turn is active');
 		// spec/autonomy#questions, spec/autonomy#stop-list: at a level where the agent decides its questions, one without `stop` is answered at once.
-		const answerer = await autonomy.answerNow('questions');
+		const answerer = await autonomy.answer('questions');
 		if (answerer === 'agent' && !question.stop) throw new Error(await decideQuestion(question));
 		return new Promise((resolve, reject) => {
 			const abort = () => {
@@ -2545,7 +2545,7 @@ export async function startHost(config: HostConfig) {
 	}
 	/** spec/autonomy#change: questions without `stop` that wait for the person go to the agent when the level gives them away. */
 	async function handOverQuestions() {
-		if (autonomy.answer('questions') !== 'agent') return;
+		if (autonomy.current('questions') !== 'agent') return;
 		for (const { question, finish } of [...questions.values()])
 			if (!question.stop) await decideQuestion(question, (error) => finish(null, { error }));
 	}

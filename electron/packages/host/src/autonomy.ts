@@ -13,7 +13,9 @@ import {
 	sameAutonomyView,
 	taskAutonomyLevel,
 	type AgentTask,
+	type AutonomyAnswerer,
 	type AutonomyLevel,
+	type AutonomyPoint,
 	type AutonomySettings,
 	type AutonomyView,
 	type SessionEvent,
@@ -94,6 +96,11 @@ export class AutonomyLife {
 			this.deps.eligible ? this.deps.task() : { ...this.deps.task(), transport: 'terminal' },
 			this.settings
 		);
+	}
+	/** spec/autonomy#points: who answers a point for this task now; a global change the watcher has not read yet counts. */
+	async answer(point: AutonomyPoint): Promise<AutonomyAnswerer> {
+		await this.refresh();
+		return this.view().table[point];
 	}
 	/** spec/autonomy#change: the session brief states the level the session starts with. */
 	brief(): string {

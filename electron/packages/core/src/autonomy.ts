@@ -236,24 +236,43 @@ export type AutonomyDecider = 'host' | 'arbiter' | 'agent';
 /**
  * spec/autonomy#decisions: what was decided. `decision` — the agent's own record (`record_decision`); the others name the thing the
  * point decided by its id: a plan presentation, a review (with its findings), a hire, a model request, a question, a worker's
- * question, a pull request (its number as text), a CI run, a budget question.
+ * question, a pull request (its number as text), a CI run, a budget question. A pull request and a CI run carry the parts of their row
+ * (spec/autonomy#rows): the repo, the link, and for a run its pull request, the fix's number of the two and the workflow.
  */
 export type AutonomyRef =
 	| {
-			kind:
-				| 'plan'
-				| 'review'
-				| 'hire'
-				| 'model'
-				| 'question'
-				| 'workerQuestion'
-				| 'pullRequest'
-				| 'run'
-				| 'budget';
+			kind: 'plan' | 'review' | 'hire' | 'model' | 'question' | 'workerQuestion' | 'budget';
 			id: string;
 			findings?: string[];
 	  }
+	| { kind: 'pullRequest'; id: string; scopeId?: string; url?: string }
+	| {
+			kind: 'run';
+			id: string;
+			scopeId?: string;
+			pr?: number;
+			attempt?: number;
+			workflow?: string;
+			sha?: string;
+			url?: string;
+	  }
 	| { kind: 'decision'; topic: string; decision: string; reason: string };
+/** spec/autonomy#ci: the fixes the agent gets per pull request before a failure goes to the person. */
+export const autonomyCIFixes = 2;
+/**
+ * spec/autonomy#rows: why a point autonomy gives away went to the person — no arbiter is available, there is no plan review, the
+ * action is on the stop list, or two CI fixes failed.
+ */
+export const autonomyReturnReasons = [
+	'no-arbiter',
+	'no-plan-review',
+	'stop-list',
+	'ci-failed',
+] as const;
+export type AutonomyReturnReason = (typeof autonomyReturnReasons)[number];
+export function isAutonomyReturnReason(value: unknown): value is AutonomyReturnReason {
+	return autonomyReturnReasons.includes(value as AutonomyReturnReason);
+}
 /** spec/autonomy#decisions: `record_decision`'s limits. */
 export const autonomyDecisionLimits = { topic: 200, decision: 2000, reason: 1000 } as const;
 export const autonomySummaryLimit = 500;
@@ -261,6 +280,24 @@ const refId = (value: unknown) =>
 	typeof value === 'string' && value.length > 0 && value.length <= 200;
 const bounded = (value: unknown, limit: number) =>
 	typeof value === 'string' && value.trim().length > 0 && value.length <= limit;
+const refLink = (value: unknown) =>
+	typeof value === 'string' && value.length <= 2000 && /^https:\/\/[^\s]+$/.test(value);
+const refScope = (value: unknown) => typeof value === 'string' && /^[a-f0-9]{16}$/.test(value);
+/** The optional parts each kind of ref may carry, and their checks. */
+const refParts: Record<string, Record<string, (value: unknown) => boolean>> = {
+	review: {
+		findings: (value) => Array.isArray(value) && value.length <= 200 && value.every(refId),
+	},
+	pullRequest: { scopeId: refScope, url: refLink },
+	run: {
+		scopeId: refScope,
+		url: refLink,
+		pr: (value) => Number.isSafeInteger(value) && Number(value) >= 1,
+		attempt: (value) => Number.isSafeInteger(value) && Number(value) >= 1 && Number(value) <= 100,
+		workflow: (value) => bounded(value, 200) && !/[\r\n]/.test(value as string),
+		sha: (value) => typeof value === 'string' && /^[0-9a-f]{7,64}$/.test(value),
+	},
+};
 export function isAutonomyRef(value: unknown): value is AutonomyRef {
 	if (!isRecord(value) || typeof value.kind !== 'string') return false;
 	if (value.kind === 'decision')
@@ -270,6 +307,7 @@ export function isAutonomyRef(value: unknown): value is AutonomyRef {
 			bounded(value.decision, autonomyDecisionLimits.decision) &&
 			bounded(value.reason, autonomyDecisionLimits.reason)
 		);
+	const parts = refParts[value.kind] ?? {};
 	return (
 		[
 			'plan',
@@ -283,12 +321,10 @@ export function isAutonomyRef(value: unknown): value is AutonomyRef {
 			'budget',
 		].includes(value.kind) &&
 		refId(value.id) &&
-		(value.findings === undefined ||
-			(value.kind === 'review' &&
-				Array.isArray(value.findings) &&
-				value.findings.length <= 200 &&
-				value.findings.every(refId))) &&
-		Object.keys(value).every((key) => key === 'kind' || key === 'id' || key === 'findings')
+		Object.entries(value).every(
+			([key, part]) =>
+				key === 'kind' || key === 'id' || (key in parts && part !== undefined && parts[key]!(part))
+		)
 	);
 }
 /** spec/autonomy#decisions: the summary line of an agent's own record — its topic on one line. */
@@ -326,6 +362,8 @@ const levelName: Record<AutonomyLevel, string> = {
 	full: 'Full',
 	custom: 'Custom',
 };
+/** A level's name in a prompt to the agent (English, rule 12). */
+export const autonomyLevelName = (level: AutonomyLevel) => levelName[level];
 /** spec/autonomy#stop-list: the sentence of the brief and of a change. */
 export const stopListSentence =
 	'Before any of these actions, ask the person with ask_user and pass the entry in stop, whatever the autonomy level.';

@@ -117,6 +117,7 @@ import {
 	type TerminalInfo,
 	type ToolTabKind,
 	type HelperRun,
+	ciFixPrompt,
 } from '@brigadir/core';
 import {
 	useTaskState,
@@ -2193,10 +2194,7 @@ export function TaskView({
 							item.projectId === task.projectId && item.pullRequests?.[scopeId]?.number === pr
 					) ?? null)
 			: null;
-		const where = `${run.workflow} #${run.number} · ${job.name}`,
-			note = detail.annotation?.jobId === job.id ? detail.annotation.message : '';
-		const text = `The GitHub Actions run "${run.workflow}" #${run.number} on ${run.branch || 'its branch'} (commit ${run.sha.slice(0, 7)}) failed in job "${job.name}"${step ? ` at step ${step.number} "${step.name}"` : ''}. Read the failed log with \`gh run view ${run.id} --log-failed\`, find the cause and fix it. Do not push: the person confirms the push.`;
-		const body = `${where}${step ? ` · ${step.name}` : ''}\n${run.link}${note ? `\nAnnotation: ${note}` : ''}`;
+		const { text, where, body } = ciFixPrompt(detail, job, step);
 		try {
 			if (owner) {
 				await deliver(owner, text, { name: where, text: body });

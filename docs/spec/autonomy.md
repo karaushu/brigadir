@@ -150,24 +150,51 @@ At Medium and Full, the agent opens the pull request itself when its work and it
 [`review_before_pr`](reviews.md#before-pr-tool), and opens the pull request when the review passes. `propose_review`
 is not offered to the person at these levels.
 
+- **The host knows the pull request** from the forge refresh, and after each turn of the agent that ends once the review
+  before the PR passed or was accepted it looks for an open pull request of the task's branch in each repo with none
+  recorded (`gh pr list --head`), so the pull request is known without the window. A new open pull request the app did
+  not open, on a repo the task changed, journals `autonomy.decided` (`pull request #<n> opened by <agent>`).
 - **The pull request's description** gets two sections after the agent's own text, written by the host
-  (`gh pr edit --body`) when the review ends and again when a decision is added:
-  - `Review`: the reviewer, the rounds and each finding with its end (`fixed`, `accepted by the arbiter`, `accepted`).
-  - `Decided without you`: every [decision](#decisions) of the task, oldest first, one line each with who decided.
-- The pull request opens ready for review, not as a draft. Merging it is on the stop list.
+  (`gh pr edit --body`) when the review ends, when the pull request is recorded and again when a decision is added; a
+  burst of changes is one edit. The sections sit between `<!-- brigadir:autonomy -->` and `<!-- /brigadir:autonomy -->`:
+  an edit replaces only what is between the markers and keeps the rest of the description as it is; a start marker
+  without its end loses only the marker, and the sections go after the text.
+  - `Review`: the reviewer, the rounds, the review's end and each finding with its end (`fixed`, `accepted by the
+    arbiter`, `accepted`, `open`).
+  - `Decided without you`: every [decision](#decisions) of the task, oldest first, one line each with who decided
+    (`Brigadir`, `the arbiter` or the agent).
+  - The sections are written to every open pull request of the task while the level gives `pullRequest` to the agent;
+    past GitHub's 65,536 characters they lose their last lines.
+- The pull request opens ready for review, not as a draft: one the agent opened as a draft is marked ready when the host
+  records it (a try that fails is repeated with the next description write). Merging it is on the stop list.
 
 <a id="ci"></a>
 
 ### A failed CI check
 
-At Medium and Full, the task's host watches the checks of the task's open pull request with the forge refresh
-([CI](pull-requests-and-ci.md#ci)). A failed check prompts the agent once per failed run, with the text of `Agent fixes
-it` ([Failed step](pull-requests-and-ci.md#ci-failed-step)) and `Fix it, then commit and push to the pull request's
-branch.`
+At Medium and Full, the task's host watches the checks of each open pull request of the task (`gh pr checks`, as the
+forge refresh reads them, [CI](pull-requests-and-ci.md#ci)). A failed check prompts the agent once per failed run, with
+the text of `Agent fixes it` ([Failed step](pull-requests-and-ci.md#ci-failed-step)) and `Fix it, then commit and push
+to the pull request's branch.`
 
-- **Two tries per pull request.** After two fixes the checks still fail, or a third run fails: the failure goes to the
-  person as a `needs-you` notice with the run, and the agent is not prompted again until the person answers.
-- A check that fails while the agent's turn runs waits for the turn's end.
+- **When it reads.** When a pull request is recorded, after each turn of the agent, after the person answers a failure,
+  and when the host starts with a pull request open; then every 30 s while a check runs and for 10 minutes after the
+  last of these, so the runs of a push are seen. Nothing is read while the level gives `ci` to the person. The watch
+  keeps the host from its [idle stop](architecture-and-platform.md#host-lifecycle) while it reads, and a pull request
+  it finds merged or closed is recorded as such.
+- **One fix per commit.** The host prompts when every check of the pull request's head has ended. The runs that
+  failed together go in one prompt; each journals `autonomy.decided` (`CI fix <n> of 2 · <workflow>`). A run of the
+  same commit that fails later belongs to the same fix. The prompt is journaled only once the host took it, so a
+  prompt that could not be queued costs no try. A check outside the pull request's GitHub Actions has no run to read and
+  is left to the person.
+- **A fix that pushes nothing fails.** When the fix's turn ended and 10 minutes later the pull request's head still
+  shows only the runs that fix was about, the fix failed: the same runs go into the next fix, or to the person after
+  the second.
+- **Two tries per pull request.** After two fixes the checks still fail, or a third run fails: each failed run goes to
+  the person as `autonomy.returned` (`ci goes to you · two CI fixes failed`, with the run), the task is `needs-you`
+  (also after a later turn of the host's own), and the agent is not prompted again until the person answers. The person's next message to the agent is the answer;
+  the pull request then has two tries again, and a run already handed to the person is not prompted.
+- A check that fails while the agent's turn runs waits for the turn's end; the host prompt queues like any message.
 
 <a id="budget"></a>
 
@@ -269,7 +296,11 @@ Every answer autonomy gives instead of the person is a decision of the task.
   decided — `{kind, id}` for a plan, a review (with its `findings`), a hire, a model, a question, a worker's question, a
   pull request, a CI run or the budget, and `{kind: decision, topic, decision, reason}` for the agent's own record.
   `summary` is one English line made by the host (the topic, for a record), shown in the interface language from its
-  parts.
+  parts: a pull request's ref carries its repo (`scopeId`) and link, a CI run's its repo, link, pull request, `workflow`
+  and `attempt` (the fix's number of the two).
+- **Back to the person.** A point the level gives away that goes to the person after all journals `autonomy.returned`
+  `{point, level, reason, ref?}` — `reason` one of `no-arbiter`, `no-plan-review`, `stop-list`, `ci-failed` — and its row
+  says why ([Rows](#rows)). The task is `needs-you` while its agent is idle.
 - **`record_decision(topic, decision, reason)`** — a person tool of the solo, Auto and foreman agents, offered from the
   first session at every level (the tool list never changes in a session). `topic` ≤ 200, `decision` ≤ 2000, `reason`
   ≤ 1000 characters. `whenToUse` (English): when you choose something the person would otherwise be asked — a gap in
@@ -399,7 +430,9 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
   entries on one line each, trimmed, cut at 200 characters, the first 32.
 - A Custom answer a point does not offer (`arbiter` for `plan`) reads as `you`, row by row in a hand-edited table.
   Custom with no table yet runs as Off.
-- Journal events: `autonomy.level`, `autonomy.decided` (rule 2: new kinds, nothing new required elsewhere).
+- Journal events: `autonomy.level`, `autonomy.decided`, `autonomy.returned` (rule 2: new kinds, nothing new required
+  elsewhere). A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
+  `pr`; the chat shows its decision row instead of the message. A CI run's ref also carries its commit (`sha`).
   `question.resolved` gains `by`; a review's finding gains `acceptedBy`; an `ask_foreman` question gains
   `answeredBy: arbiter`. A question of `ask_user` carries its optional `stop` (one line, 1–200 characters).
 

@@ -160,7 +160,9 @@ export type CrewTurnMarker =
 	/** spec/crew#auto-hire: the person decided a hire after the agent's call was gone (its turn ended, or the host restarted). */
 	| { kind: 'hire-decision'; hireId: string; approved: boolean }
 	/** spec/crew#auto-guard: the Auto agent changed files of a zone it hired out. */
-	| { kind: 'zone-touched'; taskId: string; agent: string };
+	| { kind: 'zone-touched'; taskId: string; agent: string }
+	/** spec/autonomy#ci: the host hands failed CI runs of the task's pull request to its agent; `attempt` — the fix's number of the two, `pr` — its pull request. */
+	| { kind: 'ci-fix'; attempt: number; pr: number };
 export const crewPlanPartLimit = 64,
 	crewPlanPromptLimit = 100_000,
 	crewNoteLimit = 8 * 1024,
@@ -361,6 +363,15 @@ export function isCrewTurnMarker(value: unknown): value is CrewTurnMarker {
 			return isId(value.hireId) && typeof value.approved === 'boolean';
 		case 'zone-touched':
 			return isId(value.taskId) && isCrewName(value.agent);
+		case 'ci-fix':
+			return (
+				Object.keys(value).length === 3 &&
+				Number.isSafeInteger(value.pr) &&
+				Number(value.pr) >= 1 &&
+				Number.isSafeInteger(value.attempt) &&
+				Number(value.attempt) >= 1 &&
+				Number(value.attempt) <= 100
+			);
 		case 'part-dropped':
 			return (
 				isId(value.taskId) &&

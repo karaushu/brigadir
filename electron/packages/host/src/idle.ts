@@ -21,6 +21,8 @@ export type IdleState = {
 	status?: AgentTask['status'];
 	/** spec/chat-turns-plans-and-questions#background-commands: a background command runs; the agent may go on when it ends. */
 	background?: boolean;
+	/** spec/autonomy#ci: the autonomy CI watch reads a run that goes, or looks for the runs of a push. */
+	ci?: boolean;
 };
 /** What keeps a host alive; null when it may stop for idleness. The user's consoles and CLI agents are never stopped by this. */
 export function idleBlocker(state: IdleState): string | null {
@@ -30,6 +32,7 @@ export function idleBlocker(state: IdleState): string | null {
 	if (state.inputs) return 'input';
 	if (state.queued) return 'queue';
 	if (state.background) return 'background';
+	if (state.ci) return 'ci';
 	if (state.quota) return 'quota';
 	if (state.consoles) return 'console';
 	if (state.visible) return 'visible';

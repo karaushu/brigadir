@@ -37,7 +37,13 @@ import {
 import { isReviewPoint, isTaskReviewWho } from './task-review';
 import { isDesignNode, isDesignReviewState, isDesignVerdict } from './design-review';
 import { isTaskClass } from './task-class';
-import { isAutonomyLevel, isAutonomyPoint, isAutonomyRef, autonomySummaryLimit } from './autonomy';
+import {
+	isAutonomyLevel,
+	isAutonomyPoint,
+	isAutonomyRef,
+	isAutonomyReturnReason,
+	autonomySummaryLimit,
+} from './autonomy';
 import { isSmokeStep, isSmokeStepList, smokeLimits } from './smoke';
 const starter = (v: unknown) => v === 'person' || v === 'agent' || v === 'host';
 import { isBackgroundId, isBackgroundPath } from './background';
@@ -261,6 +267,11 @@ const checks: Record<string, Check> = {
 		(v.point === null) === (isRecord(v.ref) && v.ref.kind === 'decision') &&
 		(v.point !== null || v.by === 'agent') &&
 		decidedFields(v),
+	// spec/autonomy#rows: the back-to-you row.
+	'autonomy.returned': object(
+		{ point: isAutonomyPoint, level: isAutonomyLevel, reason: isAutonomyReturnReason },
+		{ ref: isAutonomyRef }
+	),
 	'task.proposal.requested': object({ proposal: isTaskProposal }),
 	'task.proposal.resolved': object({ id: text, task: isTaskProposalResult }),
 	'turn.started': object(

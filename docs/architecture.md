@@ -41,13 +41,13 @@ pnpm workspace `electron/pnpm-workspace.yaml`: `apps/*` and `packages/*`. Packag
 | `@brigadir/persistence` | core | data root, `jsonText`, `atomicJson`, JSONL journal (`SessionStore`), attachments, notes, schedules, templates, `process-owner` helper source | main, host, git, remote |
 | `@brigadir/diff` | core | line diff, hunks, side-by-side pairs, word spans, anchors, 3-way merge; `worker.ts` entry | main, worker, renderer (pure functions) |
 | `@brigadir/syntax` | core | `web-tree-sitter` with pinned WASM grammars, tokens and symbol paths; `worker.ts` entry | worker only |
-| `@brigadir/forge` | core | `gh` CLI: pull requests, CI runs | main |
+| `@brigadir/forge` | core | `gh` CLI: pull requests, CI runs | main, host |
 | `@brigadir/lsp` | core, `typescript-language-server` | LSP client, server pool, document mirror, Prettier pool | main |
 | `@brigadir/orchestrator` | core | crew briefs, tool sets per role, plan parsing, reports | host |
 | `@brigadir/transport` | core, `@agentclientprotocol/sdk` | ACP client, adapter launch, ACP → domain mapping (`mapper.ts`), catalog, quota/usage readers, one-shot sessions; the Codex app-server client for voice (`codex-app-server.ts`, the same `AgentEvent` contract); `./cli-hooks` | host, main |
 | `@brigadir/git` | core, persistence | git CLI, scope discovery, snapshot trees and refs, worktrees, history, merge, branch switch | host, main |
 | `@brigadir/remote` | core, persistence, `ws`, `@noble/*`, `bonjour-service` | remote-access identity, pairing (CPace), mTLS gateway, web gateway, mDNS; `./web` is Node-free for the phone bundle | main, mobile renderer (`./web`) |
-| `@brigadir/host` | core, diff, git, orchestrator, persistence, transport, `node-pty`, `@xterm/headless`, `zod` | task host server (`entry.ts`), terminals, MCP server, crew host, hook entry; `./client` is the socket client main uses | host process; main imports `./client`, `./login-shell`, `./mcp-list` only |
+| `@brigadir/host` | core, diff, forge, git, orchestrator, persistence, transport, `node-pty`, `@xterm/headless`, `zod` | task host server (`entry.ts`), terminals, MCP server, crew host, hook entry; `./client` is the socket client main uses | host process; main imports `./client`, `./login-shell`, `./mcp-list` only |
 | `@brigadir/desktop` (`apps/desktop`) | core, diff, forge, git, host, lsp, persistence, remote, transport | Electron app: main, preload, renderer, mobile renderer, services entry points, natives | — |
 
 ### Dependency graph
@@ -72,6 +72,7 @@ graph TD
   host --> orchestrator
   host --> git
   host --> diff
+  host --> forge
   host --> persistence
   remote --> persistence
   git --> persistence

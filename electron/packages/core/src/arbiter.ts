@@ -145,6 +145,10 @@ export type TaskReviewArbiter = {
 	name?: string;
 	provider?: AgentProvider;
 	failure?: string;
+	/** The ruling, kept before its effects so a restart applies them (spec/autonomy#arbiter-ruling). */
+	rulings?: ArbiterRuling[];
+	/** spec/autonomy#change: the round started because the level rose while the findings waited for the person. */
+	handover?: true;
 	at: string;
 };
 export function isTaskReviewArbiter(value: unknown): value is TaskReviewArbiter {
@@ -157,6 +161,11 @@ export function isTaskReviewArbiter(value: unknown): value is TaskReviewArbiter 
 		(value.provider === undefined || value.provider === 'claude' || value.provider === 'codex') &&
 		(value.failure === undefined ||
 			(typeof value.failure === 'string' && value.failure.length <= 2000)) &&
+		(value.rulings === undefined ||
+			(Array.isArray(value.rulings) &&
+				value.rulings.length <= 200 &&
+				value.rulings.every(isArbiterRuling))) &&
+		(value.handover === undefined || value.handover === true) &&
 		typeof value.at === 'string' &&
 		value.at.length <= 64
 	);

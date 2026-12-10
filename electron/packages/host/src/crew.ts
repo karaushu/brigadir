@@ -747,6 +747,7 @@ export class CrewHost {
 		}
 		void this.serial(async () => {
 			await this.dispatchReviews().catch(() => {});
+			await this.recoverArbiters().catch(() => {});
 			for (const worker of this.workers.filter((worker) => !crewWorkerClosed(worker))) {
 				const task = await this.deps.store
 					.task({ projectId: this.deps.key.projectId, id: worker.taskId })
@@ -2624,6 +2625,7 @@ export class CrewHost {
 		questionId?: string;
 		prompt: (id: string) => string;
 		scopeSnapshots?: ArbiterRun['scopeSnapshots'];
+		handover?: boolean;
 	}) {
 		return this.serial(() => this.openArbiterNow(input));
 	}
@@ -2651,6 +2653,7 @@ export class CrewHost {
 			provider: input.agent.provider,
 			scopeSnapshots: input.scopeSnapshots ?? self?.scopeSnapshots ?? [],
 			prompt: input.prompt(id),
+			...(input.handover ? { handover: true } : {}),
 			dispatched: false,
 			turns: 0,
 			state: 'open',
@@ -2761,6 +2764,7 @@ export class CrewHost {
 						level: this.deps.arbiter.level(),
 						summary: `arbiter answered ${question.agent}`.slice(0, 500),
 						ref: { kind: 'workerQuestion', id: question.id },
+						...(run.handover ? { handover: true as const } : {}),
 					})
 					.catch(() => {});
 			});
@@ -2857,7 +2861,18 @@ export class CrewHost {
 	 * spec/autonomy#worker-questions: an escalated question goes to the arbiter when the task's autonomy gives `workerQuestions` away; the worker
 	 * stays working. False — the person answers it, as at Off.
 	 */
-	private async questionToArbiter(question: CrewQuestion): Promise<boolean> {
+	/** Questions on their way to the arbiter (resolving it, starting its session): one way at a time. */
+	private toArbiter = new Set<string>();
+	private async questionToArbiter(question: CrewQuestion, handover = false): Promise<boolean> {
+		if (this.toArbiter.has(question.id)) return false;
+		this.toArbiter.add(question.id);
+		try {
+			return await this.questionToArbiterNow(question, handover);
+		} finally {
+			this.toArbiter.delete(question.id);
+		}
+	}
+	private async questionToArbiterNow(question: CrewQuestion, handover: boolean): Promise<boolean> {
 		const deps = this.deps.arbiter;
 		if (!deps || (await deps.answer('workerQuestions').catch(() => 'you')) !== 'arbiter')
 			return false;
@@ -2905,6 +2920,7 @@ export class CrewHost {
 					questionId: question.id,
 					prompt: (id) => arbiterQuestionPrompt({ id, question, title: asker.title, part }),
 					...(trees ? { scopeSnapshots: trees } : {}),
+					...(handover ? { handover } : {}),
 				});
 			});
 			return true;
@@ -3357,6 +3373,107 @@ export class CrewHost {
 		await this.deps.prompt(prompt, marker);
 		return question;
 	}
+	/**
+	 * spec/autonomy#worker-questions: an escalated question — at a level that gives it away the arbiter answers, outside this queue (it resolves
+	 * the arbiter through the app and starts its session); the person answers when it cannot.
+	 */
+	private async escalated(question: CrewQuestion) {
+		const arbiter = this.deps.arbiter;
+		if (arbiter && (await arbiter.answer('workerQuestions').catch(() => 'you')) === 'arbiter') {
+			void this.questionToArbiter(question).catch(() => {});
+			return;
+		}
+		await this.deps.store
+			.setStatus({ projectId: this.deps.key.projectId, id: question.workerTaskId }, 'needs-you')
+			.catch(() => {});
+	}
+	/** The arbiter has taken the question: a round of it runs or ruled, or it went back to the person since `seq`. */
+	private questionTaken(question: CrewQuestion, seq: number) {
+		return (
+			this.toArbiter.has(question.id) ||
+			this.arbiters.some(
+				(run) => run.questionId === question.id && (run.state === 'open' || run.state === 'ruled')
+			) ||
+			this.deps
+				.records()
+				.some(
+					(record) =>
+						record.seq > seq &&
+						record.event.kind === 'autonomy.returned' &&
+						record.event.ref?.kind === 'workerQuestion' &&
+						record.event.ref.id === question.id
+				)
+		);
+	}
+	/**
+	 * spec/autonomy#change: the escalated questions that wait for the person go to the arbiter when the level now gives them to it — a question
+	 * that already went back to the person goes again only after a change of the level.
+	 */
+	arbiterHandOver() {
+		return this.serial(async () => {
+			const arbiter = this.deps.arbiter;
+			if (!arbiter || (await arbiter.answer('workerQuestions').catch(() => 'you')) !== 'arbiter')
+				return;
+			const records = this.deps.records(),
+				level = records.findLast((record) => record.event.kind === 'autonomy.level')?.seq ?? -1;
+			for (const question of this.questions.filter((item) => item.state === 'escalated')) {
+				if (this.questionTaken(question, level)) continue;
+				const escalated =
+					records.findLast(
+						({ event }) => event.kind === 'crew.question.escalated' && event.id === question.id
+					)?.seq ?? -1;
+				void this.questionToArbiter(question, level > escalated).catch(() => {});
+			}
+		});
+	}
+	/** spec/autonomy#disputes: a round of the review's arbiter runs in this host. */
+	arbiterOpen(reviewId: string) {
+		return this.arbiters.some(
+			(run) => run.kind === 'dispute' && run.reviewId === reviewId && run.state === 'open'
+		);
+	}
+	/**
+	 * spec/autonomy#arbiter-session: after a restart — a prompt marked sent that the arbiter never took is sent again; a turn that ended while no
+	 * host listened is counted now; a question escalated just before the stop goes where its escalation would have sent it.
+	 */
+	private async recoverArbiters() {
+		for (const run of this.arbiters.filter((item) => item.state === 'open' && item.dispatched)) {
+			const worker = this.workers.find((item) => item.taskId === run.taskId);
+			if (!worker) continue;
+			const key = this.workerKey(worker),
+				records = (await this.journal(key).catch(() => null))?.records ?? [],
+				mark = `arbiterId ${run.id}`;
+			const started = records.findLast(
+					({ event }) => event.kind === 'turn.started' && event.text.includes(mark)
+				),
+				queued = records.some(
+					({ event }) =>
+						event.kind === 'prompt.queued' &&
+						event.prompt.command.kind === 'prompt' &&
+						event.prompt.command.text.includes(mark)
+				);
+			if (!started && !queued) {
+				run.dispatched = false;
+				await this.saveArbiters();
+				continue;
+			}
+			const last = records.findLast(
+				({ event }) =>
+					event.kind === 'turn.started' ||
+					event.kind === 'turn.completed' ||
+					event.kind === 'session.failed'
+			);
+			if (started && last && last.seq > started.seq && last.event.kind !== 'turn.started')
+				await this.arbiterTurnEnded(key, last);
+		}
+		await this.dispatchArbiters();
+		for (const question of this.questions.filter((item) => item.state === 'escalated'))
+			if (!this.questionTaken(question, -1)) {
+				const arbiter = this.deps.arbiter;
+				if (arbiter && (await arbiter.answer('workerQuestions').catch(() => 'you')) === 'arbiter')
+					void this.questionToArbiter(question).catch(() => {});
+			}
+	}
 	private scheduleEscalation(question: CrewQuestion) {
 		const wait = Math.max(0, Date.parse(question.escalateAt) - Date.now());
 		const timer = setTimeout(
@@ -3367,22 +3484,7 @@ export class CrewHost {
 					current.state = 'escalated';
 					await this.saveQuestions();
 					await this.deps.emit({ kind: 'crew.question.escalated', id: question.id });
-					// spec/autonomy#worker-questions: at a level that gives the question away the arbiter answers, outside this queue (it
-					// resolves the arbiter through the app and starts its session); the person answers when it cannot.
-					const arbiter = this.deps.arbiter;
-					if (
-						arbiter &&
-						(await arbiter.answer('workerQuestions').catch(() => 'you')) === 'arbiter'
-					) {
-						void this.questionToArbiter(current).catch(() => {});
-						return;
-					}
-					await this.deps.store
-						.setStatus(
-							{ projectId: this.deps.key.projectId, id: question.workerTaskId },
-							'needs-you'
-						)
-						.catch(() => {});
+					await this.escalated(current);
 				});
 			},
 			Math.min(wait, 2_147_483_647)

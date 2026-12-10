@@ -1112,6 +1112,10 @@ export async function startHost(config: HostConfig) {
 		handOverCrew: async () => {
 			if (crewHost instanceof AutoCrewHost) await crewHost.handOver();
 		},
+		handOverArbiter: async () => {
+			await taskReview.handOver();
+			await crewHost?.arbiterHandOver();
+		},
 		budget,
 		decideBudget: async (id) => {
 			await budget?.decide(id, 'finish');

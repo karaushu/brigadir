@@ -34,6 +34,9 @@ export type AutonomyPointsDeps = {
 	/** spec/autonomy#change: the questions and the crew's cards that wait for the person, handed over at the new level. */
 	handOverQuestions(): Promise<void>;
 	handOverCrew(): Promise<void>;
+	/** spec/autonomy#disputes, spec/autonomy#worker-questions: open findings and escalated workers' questions to the arbiter; also a round a
+	 *  restart cut half-way. */
+	handOverArbiter?(): Promise<void>;
 	/** spec/autonomy#budget */
 	budget: TaskBudget | null;
 	decideBudget(id: string): Promise<void>;
@@ -82,6 +85,7 @@ export class AutonomyPoints {
 		await this.plan(true);
 		await this.deps.handOverQuestions().catch(() => {});
 		await this.deps.handOverCrew().catch(() => {});
+		await this.deps.handOverArbiter?.().catch(() => {});
 		const pending = this.deps.budget?.pending();
 		if (pending) await this.budgetReached(pending.id, true);
 		await this.budgetStop();

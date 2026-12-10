@@ -394,8 +394,9 @@ export function NewTask({
 	// spec/autonomy#task-level: a CLI task, a relay and a checker (spec/autonomy#levels: a read-only agent runs at Off) have no level; spec/autonomy#worktree: without a git repository no Medium or Full.
 	const autonomyShown = !relay && sheetTransport === 'gui' && !checking,
 		hasGit = !!launch?.scopes.some((scope) => scope.name === '.'),
-		/** The project has no git repository now (its current scopes, not the ones an edited or duplicated task saved), or the task's
-		 *  launch has none. */ noGit = projectGit === false || (!!launch && !hasGit),
+		/** The project has no git repository now: its current scopes, not the ones an edited or duplicated task saved; the task's
+		 *  launch answers only until the project's are read. */ noGit =
+			projectGit !== null ? !projectGit : !!launch && !hasGit,
 		/** spec/tasks#backlog-edit: a prepared task's launch settings are locked; the host's move into a worktree covers its level at
 		 *  run time (spec/autonomy#worktree). */ launchFixed = !!editing && launchLocked(editing);
 	// spec/autonomy#worktree: a level whose pull request is the agent's runs in a worktree (one rule with the host, `autonomyNeedsWorktree`).

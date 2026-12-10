@@ -287,6 +287,7 @@ const uk = {
 	'no plan review': 'немає ревʼю плану',
 	'the stop list': 'стоп-список',
 	'two CI fixes failed': 'два виправлення CI не вдалися',
+	'no pull request': 'немає PR',
 	'Stop list · {entry}': 'Стоп-список · {entry}',
 	// spec/autonomy#decisions: the chat's row of `record_decision`.
 	'Recording a decision': 'Записує рішення',

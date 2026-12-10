@@ -43,6 +43,7 @@ const reasonWords: Record<AutonomyReturnReason, MessageKey> = {
 	'no-plan-review': 'no plan review',
 	'stop-list': 'the stop list',
 	'ci-failed': 'two CI fixes failed',
+	'no-pull-request': 'no pull request',
 };
 
 function Gauge({ level }: { level: AutonomyLevel | null }) {

@@ -5099,7 +5099,7 @@ export function GaugeGlyph({ size, share }: { size: number; share: number }) {
 			{part > 0 && (
 				<path
 					d={`M${gaugePoint(start, 6.7)}A6.7 6.7 0 ${sweep * part > 180 ? 1 : 0} 1 ${gaugePoint(end, 6.7)}`}
-					stroke="var(--accent)"
+					stroke="var(--gauge-accent, var(--accent))"
 					strokeWidth="1.8"
 				/>
 			)}

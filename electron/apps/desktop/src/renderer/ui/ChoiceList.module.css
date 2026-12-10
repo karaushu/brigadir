@@ -34,7 +34,7 @@
 .row:focus-visible {
 	outline: none;
 }
-.row:focus-visible,
+/* As the shared menu (ui/Popover `.items`): the ring follows the keys pressed in the list, not the focus a popover gives its chosen row. */
 .list[data-keyboard] .row:focus {
 	background: var(--hover);
 	box-shadow: var(--ring-soft);

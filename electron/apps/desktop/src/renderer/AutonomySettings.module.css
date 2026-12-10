@@ -61,6 +61,14 @@
 	inset: 0;
 	border-radius: inherit;
 }
+/* The row draws the hover and the press (rule 15), not the text's own button layer. */
+.text:hover,
+.text:active {
+	background: transparent;
+}
+.stop:has(> .text:active) {
+	background: var(--tint2);
+}
 .text:focus-visible {
 	outline: none;
 }

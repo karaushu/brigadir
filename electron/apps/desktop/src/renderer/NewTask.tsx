@@ -1279,6 +1279,7 @@ export function NewTask({
 													})),
 												]}
 												onChange={chooseAutonomy}
+												disabled={!launch}
 											/>
 										</PopupMarks.Provider>
 									</div>

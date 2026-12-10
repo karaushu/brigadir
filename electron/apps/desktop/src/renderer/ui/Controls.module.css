@@ -849,6 +849,8 @@
 .menu > [role='listbox'] > div[data-active='true'] {
 	background: var(--accent-fill);
 	color: var(--selfg);
+	/* The gauge glyph's accent arc reads on the accent fill in the row's own colour (spec/autonomy#task-level). */
+	--gauge-accent: currentColor;
 }
 .menu {
 	opacity: 1;

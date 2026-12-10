@@ -44,7 +44,9 @@ import {
 	type AutonomyAnswerer,
 	type AutonomyLevel,
 	type AutonomyRef,
+	type SessionEvent,
 } from '@brigadir/core';
+import { partBudgetBrief } from '@brigadir/orchestrator';
 import { atomicJson, readDocument } from '@brigadir/persistence';
 import {
 	commitMessageContext,
@@ -116,6 +118,25 @@ export const budgetCheckMs = 30_000;
  * spec/crew#auto-budget: working minutes are the minutes inside turns; tokens are the task counter's figure (spec/agents-and-providers#task-tokens):
  * input, cache writes and output, with the running turn's estimate — one implementation with the task budget.
  */
+/** spec/crew#auto-budget: a hired part's prompt as its worker gets it — the agent's prompt, then the part's budget. */
+export function hiredPrompt(part: Pick<AutoHirePart, 'prompt' | 'budget'>): string {
+	return `${part.prompt}\n\n${partBudgetBrief(part.budget)}`;
+}
+/**
+ * spec/crew#auto-budget: the stop a worker's next turn must report — the newest `crew.budget.exceeded` about this task in its journal with
+ * no turn started after it; null when there is none. The Auto agent journals the same event about its workers, which is not its own stop.
+ */
+export function budgetStopOf(
+	records: readonly EventRecord[],
+	taskId: string
+): Extract<SessionEvent, { kind: 'crew.budget.exceeded' }> | null {
+	for (let i = records.length - 1; i >= 0; i--) {
+		const event = records[i]!.event;
+		if (event.kind === 'turn.started') return null;
+		if (event.kind === 'crew.budget.exceeded' && event.taskId === taskId) return event;
+	}
+	return null;
+}
 export function partUsage(records: readonly EventRecord[], now = Date.now()) {
 	let minutes = 0,
 		started: number | null = null;
@@ -829,8 +850,9 @@ export class AutoCrewHost extends CrewHost {
 				started.delete(partId);
 				continue;
 			}
-			if (task.title !== part.title || task.prompt !== part.prompt)
-				await this.deps.store.updateTask(task, { title: part.title, prompt: part.prompt });
+			const prompt = hiredPrompt(part);
+			if (task.title !== part.title || task.prompt !== prompt)
+				await this.deps.store.updateTask(task, { title: part.title, prompt });
 			if (
 				worker.title !== part.title ||
 				JSON.stringify(worker.budget) !== JSON.stringify(part.budget)
@@ -894,7 +916,7 @@ export class AutoCrewHost extends CrewHost {
 				const record = await this.spawnWorkerTask(
 					node,
 					part.title,
-					part.prompt,
+					hiredPrompt(part),
 					part.scopes,
 					false,
 					{

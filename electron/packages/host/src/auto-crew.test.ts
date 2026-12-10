@@ -26,7 +26,15 @@ import {
 } from '@brigadir/core';
 import { Snapshots, readChanges } from '@brigadir/git';
 import { mcpTools } from './mcp';
-import { AutoCrewHost, partUsage, uniqueName, type AutoCrewDeps } from './auto-crew';
+import {
+	AutoCrewHost,
+	budgetStopOf,
+	hiredPrompt,
+	partUsage,
+	uniqueName,
+	type AutoCrewDeps,
+} from './auto-crew';
+import { partBudgetBrief } from '@brigadir/orchestrator';
 import { readCrewContext, sessionBrief, type CrewContext } from './crew';
 
 const run = promisify(execFile);
@@ -426,6 +434,16 @@ describe('spec/crew#auto-hire', () => {
 			[{ minutes: 50, tokens: 500_000 }, { '': head }],
 		]);
 		expect(pendingInputs(host['deps'].records()).crewHire).toBeNull();
+		// The worker's task prompt is the agent's prompt, then the part's budget as the person left it on the card.
+		const prompts = await Promise.all(
+			host.spawned.map(async (id) => (await store.task({ projectId: task.projectId, id })).prompt)
+		);
+		expect(prompts[0]).toBe(
+			`Add the endpoints.\n\n${partBudgetBrief({ minutes: 60, tokens: 600_000 })}`
+		);
+		expect(prompts[0]).toMatch(/60 minutes .*600k tokens/);
+		expect(prompts[1]?.startsWith('Build the screen.\n\n')).toBe(true);
+		expect(prompts[1]).toMatch(/50 minutes .*500k tokens/);
 	});
 	it('a declined hire leaves the agent alone: nothing committed, no crew', async () => {
 		const { repo, store, task, host, events } = await setup();
@@ -591,6 +609,49 @@ describe('spec/crew#auto-dismiss, spec/crew#auto-budget, spec/crew#auto-guard', 
 		await restarted.checkZones();
 		expect(events.filter((event) => event.kind === 'crew.zone.touched').at(-1)).toMatchObject({
 			paths: ['apps/api/more.ts'],
+		});
+	});
+	it('a hired prompt is the agent’s prompt, a blank line, then the part’s budget', () => {
+		const prompt = hiredPrompt({
+			prompt: 'Add the endpoints.',
+			budget: { minutes: 40, tokens: 400_000 },
+		});
+		expect(prompt).toBe(
+			`Add the endpoints.\n\n${partBudgetBrief({ minutes: 40, tokens: 400_000 })}`
+		);
+		expect(prompt).toContain('40 minutes');
+		expect(prompt).toContain('400k tokens');
+	});
+	it('the stop a worker’s next turn reports: the newest of its own with no turn after it', () => {
+		const at = new Date().toISOString();
+		const journal = (...events: SessionEvent[]): EventRecord[] =>
+			events.map((event, seq) => ({ schemaVersion: 1, seq, at, event }));
+		const stop = (taskId: string, minutes: number): SessionEvent => ({
+			kind: 'crew.budget.exceeded',
+			taskId,
+			name: 'Developer',
+			title: 'API endpoints',
+			budget: { minutes: 40, tokens: 400_000 },
+			used: { minutes, tokens: 12_000 },
+		});
+		const turn: SessionEvent = { kind: 'turn.started', text: 'go' };
+		expect(budgetStopOf([], 'w1')).toBeNull();
+		expect(budgetStopOf(journal(turn), 'w1')).toBeNull();
+		expect(budgetStopOf(journal(turn, stop('w1', 41)), 'w1')).toMatchObject({
+			taskId: 'w1',
+			used: { minutes: 41 },
+		});
+		// The newest stop wins.
+		expect(budgetStopOf(journal(stop('w1', 41), turn, stop('w1', 45)), 'w1')).toMatchObject({
+			used: { minutes: 45 },
+		});
+		// A turn after the stop has reported it.
+		expect(budgetStopOf(journal(turn, stop('w1', 41), turn), 'w1')).toBeNull();
+		// The Auto agent journals its workers' stops: not its own.
+		expect(budgetStopOf(journal(turn, stop('w2', 41)), 'w1')).toBeNull();
+		expect(budgetStopOf(journal(stop('w1', 41), stop('w2', 43)), 'w1')).toMatchObject({
+			taskId: 'w1',
+			used: { minutes: 41 },
 		});
 	});
 	it('counts working minutes inside turns and tokens without cache reads', () => {
@@ -942,10 +1003,17 @@ describe('review fixes', () => {
 		await restarted.decideHire({ id: hire.id, approved: true, parts: edited });
 		await until(() => (launched.includes(created!) ? true : undefined));
 		expect((await store.task(key)).status).toBe('queued');
+		// spec/crew#auto-budget: the waiting worker starts with the budget as decided on the card.
 		expect(await store.task(key)).toMatchObject({
 			title: 'API endpoints v2',
-			prompt: 'Add the endpoints, paged.',
+			prompt: hiredPrompt({
+				prompt: 'Add the endpoints, paged.',
+				budget: { minutes: 20, tokens: 200_000 },
+			}),
 		});
+		expect((await store.task(key)).prompt).toMatch(
+			/^Add the endpoints, paged\.\n\n.*20 minutes .*200k tokens/
+		);
 		expect(restarted['workers'].find((item) => item.taskId === created)).toMatchObject({
 			title: 'API endpoints v2',
 			budget: { minutes: 20, tokens: 200_000 },

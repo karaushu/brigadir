@@ -179,13 +179,14 @@ import { readTaskSources, saveTaskSource, sourcePath } from './task-sources';
 import { saveShot, submitDesignReview } from './design-review';
 import {
 	assignmentBlock,
+	budgetStopNote,
 	compactionDue,
 	humanToolsAllowed,
 	isWorkspaceTool,
 	simulatorQueued,
 } from '@brigadir/orchestrator';
 import { hiddenToolMessages, serveMcp, type HiddenToolSource } from './mcp';
-import { AutoCrewHost } from './auto-crew';
+import { AutoCrewHost, budgetStopOf } from './auto-crew';
 import { ModuleSettings } from './modules';
 import { AutonomyLife } from './autonomy';
 import { AutonomyPullRequests } from './autonomy-pr';
@@ -1249,6 +1250,8 @@ export async function startHost(config: HostConfig) {
 		let attachments: Awaited<ReturnType<Attachments['resolve']>>;
 		let relay: Awaited<ReturnType<typeof relayContext>> = { attachmentIds: [], resources: [] };
 		let pieces: CrewAssignment[] | null = null;
+		// spec/crew#auto-budget: read before this turn's `turn.started` — the turn that continues a worker stopped at its budget says so.
+		const budgetStop = budgetStopOf(records, config.key.id);
 		try {
 			if (!records.some((record) => record.event.kind === 'turn.started'))
 				relay = await relayContext(store, config.key);
@@ -1293,6 +1296,16 @@ export async function startHost(config: HostConfig) {
 						},
 					]
 				: [];
+		const budgetBlock = budgetStop
+			? [
+					{
+						kind: 'text' as const,
+						name: 'Brigadir budget',
+						text: budgetStopNote(budgetStop.budget, budgetStop.used),
+						lead: true as const,
+					},
+				]
+			: [];
 		// spec/tasks#move-to-worktree: after the person's move the agent's next prompt says where the task now runs.
 		const moved = await mover.note().catch(() => null),
 			moveBlock = moved ? [{ kind: 'text' as const, name: 'Brigadir workspace', text: moved }] : [];
@@ -1313,6 +1326,7 @@ export async function startHost(config: HostConfig) {
 				[
 					...attachments.map((value) => ({ ...value.input, id: value.attachment.id })),
 					...briefBlock,
+					...budgetBlock,
 					...autonomyBlock,
 					...moveBlock,
 					...assignmentInput,

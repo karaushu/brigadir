@@ -10,6 +10,7 @@ import {
 	type CrewSpec,
 	type CrewSpecAgent,
 	type AutoTask,
+	type AutoBudget,
 } from '@brigadir/core';
 import { crewToolsBrief } from './tools-brief';
 import type { WorkspaceTools } from './tools';
@@ -190,6 +191,18 @@ export function workerContext(spec: CrewSpec, nodeId: string, tools?: WorkspaceT
 			'When a report to check arrives, call read_report and read_diff with its reviewId, then submit_review with comments or approve. You have two rounds; after that the dispute goes to your parent.'
 		);
 	return sections.join('\n\n');
+}
+const kTokens = (tokens: number) => `${Math.round(tokens / 1000)}k`;
+/** spec/crew#auto-budget: the end of a hired part's prompt, so the worker plans around the limit the host holds it to (English, rule 12). */
+export function partBudgetBrief(budget: AutoBudget): string {
+	return `Budget of this part: ${budget.minutes} minutes of working time and ${kTokens(budget.tokens)} tokens. At the limit the host stops your turn and the person decides whether you go on, so plan the part to fit it.`;
+}
+/** spec/crew#auto-budget: the block that leads the turn continuing a worker stopped at its budget (English, rule 12). */
+export function budgetStopNote(
+	budget: AutoBudget,
+	used: { minutes: number; tokens: number }
+): string {
+	return `Your previous turn was stopped at this part's budget of ${budget.minutes} minutes and ${kTokens(budget.tokens)} tokens; the part had used ${Math.round(used.minutes)} minutes and ${kTokens(used.tokens)} tokens. The person continued the part with this message, and the budget is not checked again.`;
 }
 /**
  * spec/crew#auto-brief: the Auto agent's brief says the opposite of a foreman's: it writes the code itself and hires only for independent

@@ -13,7 +13,15 @@ import {
 	type CrewTemplate,
 	type ProviderCatalog,
 } from '@brigadir/core';
-import { autoBrief, foremanBrief, testsRule, verification, workerContext } from './brief';
+import {
+	autoBrief,
+	budgetStopNote,
+	foremanBrief,
+	partBudgetBrief,
+	testsRule,
+	verification,
+	workerContext,
+} from './brief';
 import { crewToolsBrief } from './tools-brief';
 const tester: AgentTemplate = {
 	id: 'tester',
@@ -346,4 +354,29 @@ it("tells an Auto agent that tests are a tester's part and how its roles hire th
 	// spec/crew#auto-move: a task in the project's checkout is told that a hire of testers moves it too.
 	expect(autoBrief(auto, { worktree: false })).toContain('or it is a hire of testers');
 	expect(brief).not.toContain('or it is a hire of testers');
+});
+
+it('ends a hired part with its budget in minutes and thousands of tokens and says the host stops the turn at the limit (spec/crew#auto-budget)', () => {
+	const brief = partBudgetBrief({ minutes: 40, tokens: 400_000 });
+	expect(brief).toContain('40 minutes');
+	expect(brief).toContain('400k tokens');
+	expect(brief).toMatch(/stops your turn/);
+	expect(brief).toMatch(/person decides/);
+	// Another budget gives other numbers, rounded to thousands.
+	const own = partBudgetBrief({ minutes: 15, tokens: 1_234_567 });
+	expect(own).toContain('15 minutes');
+	expect(own).toContain('1235k tokens');
+	expect(own).not.toContain('40 minutes');
+});
+
+it('tells a continued worker its budget, what it had used rounded, and that the budget is not checked again (spec/crew#auto-budget)', () => {
+	const note = budgetStopNote({ minutes: 40, tokens: 400_000 }, { minutes: 41.6, tokens: 412_499 });
+	expect(note).toContain('40 minutes');
+	expect(note).toContain('400k tokens');
+	expect(note).toContain('42 minutes');
+	expect(note).toContain('412k tokens');
+	expect(note).not.toContain('41.6');
+	expect(note).not.toContain('412499');
+	expect(note).toMatch(/person continued/);
+	expect(note).toMatch(/not checked again/);
 });

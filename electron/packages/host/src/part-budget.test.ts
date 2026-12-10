@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest';
-import { mkdtemp, mkdir, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { spawn } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -29,6 +29,9 @@ async function launch() {
 	const store = await SessionStore.at(join(root, 'data'));
 	const project = await store.addProject(join(root, 'repo'));
 	const key: TaskKey = await store.createTask(project.id, 'API', 'claude');
+	// The scripted agent records the blocks of every prompt it gets.
+	const log = join(root, 'agent.jsonl');
+	await writeFile(log, '');
 	const config = join(await store.taskDir(key), 'config.json');
 	await atomicJson(config, {
 		schemaVersion: 1,
@@ -37,7 +40,7 @@ async function launch() {
 		mcpEntry: resolve('apps/desktop/out/services/mcp-relay'),
 		adapter: {
 			command: process.execPath,
-			args: [resolve('packages/transport/fixtures/agent.mjs'), 'normal'],
+			args: [resolve('packages/transport/fixtures/agent.mjs'), 'normal', log],
 		},
 	});
 	const child = spawn(process.execPath, [resolve('apps/desktop/out/services/host.cjs'), config], {
@@ -61,7 +64,7 @@ async function launch() {
 	await until(async () =>
 		(await client.snapshot()).records.find((r) => r.event.kind === 'session.started')
 	);
-	return { store, key, client };
+	return { store, key, client, log };
 }
 const started = (records: readonly EventRecord[]) =>
 	records.flatMap((record) => (record.event.kind === 'turn.started' ? [record.event.text] : []));
@@ -137,4 +140,49 @@ it('a continuation taken while the queue is paused lifts the stop on disk; a ref
 		'The prompt queue is full'
 	);
 	expect((await store.task(key)).overBudget).toBe(true);
+}, 60_000);
+
+it('the turn that continues a stopped worker leads with the Brigadir budget block; the next turn does not', async () => {
+	const { client, log } = await launch();
+	await client.command({
+		kind: 'overBudget',
+		title: 'API',
+		budget: { minutes: 40, tokens: 400_000 },
+		used: { minutes: 41.4, tokens: 12_345 },
+	});
+	await until(async () =>
+		(await client.snapshot()).records.find((r) => r.event.kind === 'crew.budget.exceeded')
+	);
+	/** The blocks of each prompt the agent got, in order. */
+	const prompts = async () =>
+		(await readFile(log, 'utf8'))
+			.trim()
+			.split('\n')
+			.filter(Boolean)
+			.map((line) => JSON.parse(line) as { event: string; params: unknown })
+			.filter((entry) => entry.event === 'prompt-blocks')
+			.map((entry) =>
+				(entry.params as { type: string; text?: string }[]).map((item) => item.text ?? '')
+			);
+	const budgetIndex = (blocks: string[]) =>
+		blocks.findIndex((text) => text.startsWith('<attached_context name="Brigadir budget">'));
+	const idle = () => until(async () => (!(await client.status()).busy ? true : undefined));
+	const sent = (text: string) => async () =>
+		(await prompts()).find((blocks) => blocks.includes(text));
+	await client.command({ kind: 'prompt', text: 'go on' });
+	const continued = await until(sent('go on'));
+	await idle();
+	await client.command({ kind: 'prompt', text: 'later' });
+	const later = await until(sent('later'));
+	const index = budgetIndex(continued);
+	expect(index).toBeGreaterThan(-1);
+	// It leads: before the person's message.
+	expect(index).toBeLessThan(continued.findIndex((text) => text === 'go on'));
+	const note = continued[index]!;
+	expect(note).toContain('40 minutes');
+	expect(note).toContain('400k tokens');
+	expect(note).toContain('41 minutes');
+	expect(note).toContain('12k tokens');
+	expect(budgetIndex(later)).toBe(-1);
+	expect(later).toContain('later');
 }, 60_000);

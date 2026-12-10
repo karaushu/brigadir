@@ -266,3 +266,60 @@ it('the arbiter’s row is found by the rulings it unfolds to: the round just be
 	// A round with no ruling journaled before the decision: the row reads its parts only.
 	expect(arbiterRuling([arbiterDecided(1)], arbiterDecided(1))).toBeNull();
 });
+// spec/chat#find-in-view: a journal fact the chat draws no row for has no search text; one rule with the rows (`reviewEventDrawn`).
+it('facts the chat draws no row for have no find text: the arbiter’s ruled round and the review’s machinery', () => {
+	const find = (event: Record<string, unknown>, taskId: string | undefined = 'task-1') =>
+		conversationSearchText(eventRow(record(1, event as unknown as SessionEvent)), {
+			locale: 'en',
+			agent: 'Codex',
+			...(taskId ? { taskId } : {}),
+		});
+	const arbiter = {
+		kind: 'task-review.arbiter',
+		id: 'review-1',
+		point: 'code',
+		arbiter: 'Arbiter · Claude',
+		provider: 'claude',
+	};
+	// The ruling is shown by its decision row, not by a row of its own.
+	expect(
+		find({
+			...arbiter,
+			state: 'ruled',
+			rulings: [{ findingId: 'f1', ruling: 'fix', reason: 'Breaks the import.' }],
+		})
+	).toBe('');
+	expect(
+		conversationSearchText(
+			eventRow(
+				record(1, {
+					...arbiter,
+					state: 'ruled',
+					rulings: [{ findingId: 'f1', ruling: 'fix', reason: 'Breaks the import.' }],
+				} as unknown as SessionEvent)
+			)
+		)
+	).toBe('');
+	expect(find({ ...arbiter, state: 'failed', failure: 'Stopped.' })).toBe('');
+	for (const event of [
+		{ kind: 'task-review.finished', id: 'review-1', state: 'passed' },
+		{ kind: 'task.class', class: 'large', cause: 'threshold' },
+		{ kind: 'plan.mode', on: true, by: 'agent' },
+		{ kind: 'crew.review', taskId: 'task-1', state: 'reviewing' },
+		{ kind: 'crew.report', report: { taskId: 'task-1' } },
+		{ kind: 'crew.worker.created', nodeId: 'review-1', taskId: 'w1' },
+		{ kind: 'task.proposal.resolved', id: 'p1' },
+	])
+		expect(find(event), JSON.stringify(event)).toBe('');
+	// What the chat draws keeps its text.
+	for (const event of [
+		{ ...arbiter, state: 'started' },
+		{ ...arbiter, state: 'cancelled' },
+		{ kind: 'task-review.finished', id: 'review-1', state: 'stopped' },
+		{ kind: 'task.class', class: 'large', cause: 'person' },
+		{ kind: 'plan.mode', on: true, by: 'host' },
+		{ kind: 'crew.report', report: { taskId: 'worker-2' } },
+		{ kind: 'crew.worker.created', nodeId: 'dev-1', taskId: 'w1' },
+	])
+		expect(find(event), JSON.stringify(event)).not.toBe('');
+});

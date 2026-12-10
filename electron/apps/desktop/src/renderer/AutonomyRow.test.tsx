@@ -375,6 +375,27 @@ describe('rows drawn from parts in the interface language (spec/autonomy#decisio
 		);
 		expect(text(row(model, 'uk'))).not.toContain('chosen by Brigadir');
 	});
+	it('the model row keeps `· chosen by Brigadir` right after the model, the empty label taking the rest of the row', () => {
+		const model = decided({
+			point: 'model',
+			summary: 'model GPT-6 Luna · chosen by Brigadir',
+			ref: { kind: 'model', id: 'm1' },
+			parts: { name: 'GPT-6 Luna' },
+		});
+		expect(row(model)).toMatch(
+			/<small>model<\/small><span[^>]*>GPT-6 Luna<\/span><small>· chosen by Brigadir<\/small><span[^>]*><\/span><\/div>$/
+		);
+		const [before, after] = t('uk', 'model {model} · chosen by Brigadir')
+			.split('{model}')
+			.map((part) => part.trim());
+		expect(row(model, 'uk')).toMatch(
+			new RegExp(
+				`<small>${before}</small><span[^>]*>GPT-6 Luna</span><small>${after}</small><span[^>]*></span></div>$`
+			)
+		);
+		// Other rows keep their quiet words at the end, with no empty label after them.
+		expect(row(decided({}))).toMatch(/<small>after the plan review<\/small><\/div>$/);
+	});
 	it('a worker’s question: `arbiter answered <worker>`', () => {
 		const answered = decided({
 			point: 'workerQuestions',
@@ -551,16 +572,27 @@ describe('the arbiter’s row unfolds to its ruling (spec/autonomy#rows)', () =>
 		expect(text(closed)).toBe('arbiter Claude fix 1 · accept 1');
 		expect(text(closed)).not.toContain('The export drops the time zone.');
 	});
-	it('unfolds to each finding with its ruling and the arbiter’s reason', () => {
-		const open = text(row(ruled, 'en', true, ruling));
+	it('unfolds to each finding: its ruling as the shared tag, the finding, then the arbiter’s reason with no prefix (board A3)', () => {
+		const html = row(ruled, 'en', true, ruling);
+		const open = text(html);
 		expect(open).toContain('The export drops the time zone.');
 		expect(open).toContain('A naming taste, not a defect.');
-		expect(open.indexOf('fix')).toBeLessThan(open.indexOf('The export drops the time zone.'));
-		expect(open).toContain('Reason');
-		const uk = text(row(ruled, 'uk', true, ruling));
-		expect(uk).toContain(t('uk', 'fix'));
-		expect(uk).toContain(t('uk', 'accept'));
-		expect(uk).toContain(t('uk', 'Reason'));
+		expect(open).not.toContain('Reason');
+		// One block per ruling: the tag (`fix` accent, `accept` neutral), the finding's text, the reason.
+		const block = (ruling: string) =>
+			text(
+				new RegExp(`<div[^>]*data-ruling="${ruling}"[^>]*>.*?</span></div>`).exec(html)?.[0] ?? ''
+			);
+		expect(block('fix')).toBe('fix f1 The export drops the time zone.');
+		expect(block('accept')).toBe('accept f2 A naming taste, not a defect.');
+		expect(html).toMatch(/data-ruling="fix"[^>]*><span[^>]*data-tag="accent"[^>]*>fix<\/span>/);
+		expect(html).toMatch(
+			/data-ruling="accept"[^>]*><span[^>]*data-tag="neutral"[^>]*>accept<\/span>/
+		);
+		const uk = row(ruled, 'uk', true, ruling);
+		expect(uk).toMatch(new RegExp(`data-tag="accent"[^>]*>${t('uk', 'fix')}</span>`));
+		expect(uk).toMatch(new RegExp(`data-tag="neutral"[^>]*>${t('uk', 'accept')}</span>`));
+		expect(text(uk)).not.toContain(t('uk', 'Reason'));
 	});
 	it('a finding the task’s reviews no longer keep reads as the ruling’s title; without one, its id', () => {
 		const titled: AutonomyRuling = {
@@ -572,9 +604,21 @@ describe('the arbiter’s row unfolds to its ruling (spec/autonomy#rows)', () =>
 		};
 		// No task: no review at hand, as when the review left the 20 a task keeps.
 		const open = text(row(ruled, 'en', true, titled));
-		expect(open).toContain('fix · Refetches on focus');
-		expect(open).toContain('accept · f2');
-		expect(open).not.toContain('fix · f1');
+		expect(open).toContain('fix Refetches on focus Real.');
+		expect(open).toContain('accept f2 Fine.');
+		expect(open).not.toContain('fix f1');
+	});
+	it('the provider is a second quiet word after `arbiter`; the counts stay at the row’s end', () => {
+		for (const html of [row(ruled), row(ruled, 'en', false, ruling)]) {
+			expect(html).toMatch(/<small>arbiter<\/small><small>Claude<\/small>/);
+			// No main label text: both words are quiet, the counts follow.
+			expect(html).toMatch(
+				/<small>Claude<\/small><span[^>]*><\/span><small>fix 1 · accept 1<\/small>/
+			);
+		}
+		expect(row(ruled, 'uk')).toMatch(
+			new RegExp(`<small>${t('uk', 'arbiter')}</small><small>Claude</small>`)
+		);
 	});
 	it('without the ruling in the journal the row does not unfold', () => {
 		expect(row(ruled)).not.toContain('<details');

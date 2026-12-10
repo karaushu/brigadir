@@ -234,10 +234,10 @@ describe('the chat rows of autonomy (spec/autonomy#rows)', () => {
 		for (const [point, reason, name, why] of cases) {
 			// Any autonomy fact with a point and a reason, the kinds of later slices included.
 			const html = text(row({ kind: 'autonomy.returned', point, reason }));
-			expect(html).toBe(`${name} goes to you · ${why}`);
+			expect(html).toBe(`${name} goes to you ${why}`);
 		}
 		expect(text(row({ kind: 'autonomy.returned', point: 'ci', reason: 'ci-failed' }, 'uk'))).toBe(
-			`${t('uk', 'A failed CI check')} ${t('uk', 'goes to you')} · ${t('uk', 'two CI fixes failed')}`
+			`${t('uk', 'A failed CI check')} ${t('uk', 'goes to you')} ${t('uk', 'two CI fixes failed')}`
 		);
 	});
 	it('a fact with no point draws nothing', () => {

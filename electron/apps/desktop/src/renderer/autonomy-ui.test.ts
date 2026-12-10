@@ -131,13 +131,13 @@ describe('the catalog has Ukrainian for the slice (rule 8, spec/appearance#i18n)
 		'the move into a worktree failed',
 		'plan approved by Brigadir',
 		'decided by Brigadir',
-		'decided by the agent',
+		'decided by {agent}',
 		'decided by the arbiter',
 		'arbiter',
 		'hired by Brigadir',
 		'model chosen by Brigadir',
 		'arbiter answered',
-		'pull request opened by the agent',
+		'opened by {agent}',
 		'CI fix',
 		'stopped at the budget',
 		'goes to you',
@@ -156,7 +156,10 @@ describe('the catalog has Ukrainian for the slice (rule 8, spec/appearance#i18n)
 		expect(t('uk', key)).toMatch(/[а-яєіїґʼ]/i);
 	});
 	it('every catalog key the new files use has Ukrainian text', () => {
-		const english = keys.filter((key) => !/[а-яєіїґ]/i.test(t('uk', key)));
+		// `pull request` stays English in Ukrainian (docs/glossary.md), so `pull request #{n}` reads the same in both.
+		const english = keys.filter(
+			(key) => key !== 'pull request #{n}' && !/[а-яєіїґ]/i.test(t('uk', key))
+		);
 		expect(english).toEqual([]);
 	});
 	it('keeps placeholders in the Ukrainian text', () => {

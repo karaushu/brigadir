@@ -120,16 +120,21 @@ export function AutonomyRow({
 									(ref.workflow ? ` · ${ref.workflow}` : ''),
 							]
 						: [
-								e.by === 'agent'
-									? t(locale, 'decided by {agent}').replace('{agent}', agent)
-									: t(locale, (e.point && decidedWords[e.point]) || deciderWords[e.by]),
+								e.point && decidedWords[e.point]
+									? t(locale, decidedWords[e.point]!)
+									: e.by === 'agent'
+										? t(locale, 'decided by {agent}').replace('{agent}', agent)
+										: t(locale, deciderWords[e.by]),
 								e.summary,
 							],
+			// The canvas's plan and arbiter rows: who decided on the left, the summary as the quiet words at the end.
+			trailing = e.point === 'plan' || e.point === 'planDisputes' || e.point === 'codeDisputes',
 			head = (
 				<>
 					<Gauge level={e.level} />
 					<small>{words}</small>
-					<span className={service.label}>{main}</span>
+					<span className={service.label}>{trailing ? null : main}</span>
+					{trailing && <small>{main}</small>}
 				</>
 			);
 		if (e.ref.kind !== 'decision')
@@ -170,11 +175,10 @@ export function AutonomyRow({
 			<span className={styles.sign}>
 				<Glyph name="review-warning" size={13} />
 			</span>
-			<span className={service.label}>{t(locale, autonomyPointLabel[point])}</span>
-			<small>
-				{t(locale, 'goes to you')}
-				{reason && ` · ${t(locale, reason)}`}
-			</small>
+			<small>{t(locale, autonomyPointLabel[point])}</small>
+			<small>{t(locale, 'goes to you')}</small>
+			<span className={service.label} />
+			{reason && <small>{t(locale, reason)}</small>}
 		</div>
 	);
 }

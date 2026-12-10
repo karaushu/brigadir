@@ -242,7 +242,7 @@ export class TaskReviewLife {
 		if (!review) return null;
 		const findings = review.findings ?? [],
 			accepted = findings.filter((item) => item.kind !== 'gap' && item.accepted),
-			arbiter = (item: PlanFinding) => (item as { acceptedBy?: string }).acceptedBy === 'arbiter';
+			arbiter = (item: PlanFinding) => item.acceptedBy === 'arbiter';
 		return {
 			id: review.id,
 			state: review.state,

@@ -683,7 +683,7 @@ describe('back to the person (spec/autonomy#decisions, spec/autonomy#rows)', () 
 		...quoted('decisions', /`reason` one of ((?:`[a-z-]+`(?:, | or )?)+)/).matchAll(/`([a-z-]+)`/g),
 	].map((match) => match[1]);
 	it('the reasons are exactly those of the spec', () => {
-		expect(specReasons).toHaveLength(5);
+		expect(specReasons).toHaveLength(6);
 		expect([...autonomyReturnReasons]).toEqual(specReasons);
 		for (const reason of specReasons) expect(isAutonomyReturnReason(reason)).toBe(true);
 		expect(isAutonomyReturnReason('tired')).toBe(false);

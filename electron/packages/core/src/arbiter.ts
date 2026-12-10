@@ -78,8 +78,15 @@ export const arbiterTaskTitle = 'settles a dispute';
 // ── the ruling (spec/autonomy#arbiter-ruling) ─────────────────────────────────
 
 export type ArbiterVerdict = 'fix' | 'accept';
-export type ArbiterRuling = { findingId: string; ruling: ArbiterVerdict; reason: string };
+/** `title` — the finding's text on one line, kept in the journal (spec/autonomy#data) so the row names it after its review is gone. */
+export type ArbiterRuling = {
+	findingId: string;
+	ruling: ArbiterVerdict;
+	reason: string;
+	title?: string;
+};
 export const arbiterReasonLimit = 1000;
+export const arbiterTitleLimit = 200;
 export function isArbiterRuling(value: unknown): value is ArbiterRuling {
 	return (
 		isRecord(value) &&
@@ -89,8 +96,21 @@ export function isArbiterRuling(value: unknown): value is ArbiterRuling {
 		(value.ruling === 'fix' || value.ruling === 'accept') &&
 		typeof value.reason === 'string' &&
 		value.reason.trim().length > 0 &&
-		value.reason.length <= arbiterReasonLimit
+		value.reason.length <= arbiterReasonLimit &&
+		(value.title === undefined ||
+			(typeof value.title === 'string' &&
+				value.title.trim().length > 0 &&
+				value.title.length <= arbiterTitleLimit &&
+				!/[\r\n]/.test(value.title)))
 	);
+}
+/** A finding's text as a ruling's `title`: one line of at most 200 characters; none for an empty text. */
+export function rulingTitle(text: string | null | undefined): string | undefined {
+	const line = (text ?? '').replace(/\s+/g, ' ').trim();
+	if (!line) return undefined;
+	return line.length <= arbiterTitleLimit
+		? line
+		: `${line.slice(0, arbiterTitleLimit - 1).trimEnd()}…`;
 }
 /**
  * spec/autonomy#arbiter-ruling: `rule`'s `rulings`, checked against the review's open findings — one ruling per open finding, nothing else.

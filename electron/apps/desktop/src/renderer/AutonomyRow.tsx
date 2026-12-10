@@ -17,6 +17,7 @@ import {
 	type MessageKey,
 	type SessionEvent,
 	type TaskKey,
+	type TaskReviewView,
 } from '@brigadir/core';
 import { Chevron } from './ui/Controls';
 import { Glyph, GaugeGlyph } from './ui/Glyph';
@@ -165,12 +166,13 @@ export function decidedRow(
 				main: parts?.count !== undefined ? workerCount(locale, parts.count) : e.summary,
 				trailing: '',
 			};
-		case 'model':
-			return {
-				words: t(locale, 'model chosen by Brigadir'),
-				main: parts?.name ?? e.summary,
-				trailing: '',
-			};
+		case 'model': {
+			// `model <model> · chosen by Brigadir`: the model sits inside the sentence, where each language puts it.
+			const [before = '', after = ''] = t(locale, 'model {model} · chosen by Brigadir').split(
+				'{model}'
+			);
+			return { words: before.trim(), main: parts?.name ?? e.summary, trailing: after.trim() };
+		}
 		case 'workerQuestions':
 			return {
 				words: t(locale, 'arbiter answered'),
@@ -203,7 +205,9 @@ export function autonomyRowText(
 	event: AutonomyFact,
 	agent: string,
 	locale: Locale,
-	ruling?: AutonomyRuling | null
+	ruling?: AutonomyRuling | null,
+	/** The findings' current texts by id, when the review is at hand; the ruling's kept `title` otherwise. */
+	findingTexts?: ReadonlyMap<string, string>
 ): string {
 	if (event.kind === 'autonomy.level') {
 		const e = event as unknown as LevelChange;
@@ -229,7 +233,11 @@ export function autonomyRowText(
 			...(e.ref.kind === 'decision'
 				? [e.ref.decision, `${t(locale, 'Reason')}: ${e.ref.reason}`]
 				: []),
-			...(ruling?.rulings.flatMap((item) => [t(locale, item.ruling), item.reason]) ?? []),
+			...(ruling?.rulings.flatMap((item) => [
+				t(locale, item.ruling),
+				findingTexts?.get(item.findingId) ?? item.title ?? '',
+				item.reason,
+			]) ?? []),
 		]
 			.filter(Boolean)
 			.join(' ');
@@ -267,6 +275,14 @@ export function AutonomyStartRow({ level, locale }: { level: AutonomyLevel; loca
 }
 
 /** spec/autonomy#rows: the arbiter's ruling unfolded — each finding with its ruling and the arbiter's reason. */
+/** The texts of a task's findings by id: a code review's comments and a plan review's findings, of every review it keeps. */
+export function reviewFindingTexts(view: TaskReviewView): ReadonlyMap<string, string> {
+	const texts = new Map<string, string>();
+	for (const review of [...view.past, ...(view.review ? [view.review] : [])])
+		for (const finding of review.findings ?? []) texts.set(finding.id, finding.text);
+	for (const comment of view.comments) texts.set(comment.id, comment.text);
+	return texts;
+}
 function Rulings({
 	task,
 	ruling,
@@ -276,17 +292,16 @@ function Rulings({
 	ruling: AutonomyRuling;
 	locale: Locale;
 }) {
-	const view = useTaskReview(task);
+	const texts = reviewFindingTexts(useTaskReview(task));
 	return (
 		<p>
 			{ruling.rulings.map((item, index) => {
-				const finding = view.comments.find((comment) => comment.id === item.findingId);
 				return (
 					<Fragment key={item.findingId}>
 						{index > 0 && '\n'}
 						<span data-ruling={item.ruling}>{t(locale, item.ruling)}</span>
 						{' · '}
-						{finding?.text ?? item.findingId}
+						{texts.get(item.findingId) ?? item.title ?? item.findingId}
 						{'\n'}
 						<span className={styles.reason}>
 							{t(locale, 'Reason')}: {item.reason}

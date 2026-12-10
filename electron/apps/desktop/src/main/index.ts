@@ -5248,8 +5248,8 @@ void app.whenReady().then(async () => {
 		return (await ui.menu(
 			client,
 			[
+				// One radio group, no separator: Electron checks one item in each run of radio items between separators.
 				{ id: 'none', label: t(locale, 'No project'), checked: note.project === null, radio: true },
-				null,
 				...list.map((project) => ({
 					id: project.id,
 					label: project.name,
@@ -5397,7 +5397,7 @@ void app.whenReady().then(async () => {
 						checked: list.project === null,
 						radio: true,
 					},
-					null,
+					// One radio group, no separator (see the notes' project menu).
 					...projects.map((project) => ({
 						id: project.id,
 						label: project.name,

@@ -185,7 +185,9 @@ export function NewTask({
 		// spec/tasks#sheet-rail: the edited or duplicated task's crew left the library; one line says so until the first choice.
 		[goneCrew, setGoneCrew] = useState<string | null>(null),
 		// The isolation of Settings ▸ Agents: where a CLI task starts (an Auto task in the GUI starts in a worktree).
-		[settingsIsolation, setSettingsIsolation] = useState<TaskLaunch['isolation']>('in-place');
+		[settingsIsolation, setSettingsIsolation] = useState<TaskLaunch['isolation']>('in-place'),
+		// spec/autonomy#worktree: whether the project has a git repository now; null until its launch settings are read.
+		[projectGit, setProjectGit] = useState<boolean | null>(null);
 	// spec/tasks#sheet-rail: a named crew (a library crew or a one-off) replaces the agent's own controls.
 	const brigadir = crewTemplateId !== autoCrewId;
 	// spec/autonomy#task-level: the task's own level; null — `As in Settings`. Not remembered per project; an edit or a duplicate opens with the task's.
@@ -392,8 +394,10 @@ export function NewTask({
 	// spec/autonomy#task-level: a CLI task, a relay and a checker (spec/autonomy#levels: a read-only agent runs at Off) have no level; spec/autonomy#worktree: without a git repository no Medium or Full.
 	const autonomyShown = !relay && sheetTransport === 'gui' && !checking,
 		hasGit = !!launch?.scopes.some((scope) => scope.name === '.'),
-		/** The project is known to have no git repository (its scopes are read). */ noGit =
-			!!launch && !hasGit;
+		/** The project has no git repository now (its current scopes, not the ones an edited or duplicated task saved), or the task's
+		 *  launch has none. */ noGit = projectGit === false || (!!launch && !hasGit),
+		/** spec/tasks#backlog-edit: a prepared task's launch settings are locked; the host's move into a worktree covers its level at
+		 *  run time (spec/autonomy#worktree). */ launchFixed = !!editing && launchLocked(editing);
 	// spec/autonomy#worktree: a level whose pull request is the agent's runs in a worktree (one rule with the host, `autonomyNeedsWorktree`).
 	const levelNeedsWorktree = (level: AutonomyLevel | null) =>
 		autonomyNeedsWorktree(level ?? globalAutonomy.level, globalAutonomy.custom);
@@ -552,9 +556,7 @@ export function NewTask({
 	// spec/autonomy#worktree: the sheet switches Isolation to Worktree for a level that needs one, as it does for Auto — on a pick, and when an
 	// edited or duplicated task opens with such a level.
 	const isolateForLevel = (level: AutonomyLevel | null, current: TaskLaunch) =>
-		levelNeedsWorktree(level) &&
-		current.scopes.some((scope) => scope.name === '.') &&
-		current.isolation !== 'worktree'
+		!launchFixed && !noGit && levelNeedsWorktree(level) && current.isolation !== 'worktree'
 			? { ...current, isolation: 'worktree' as const }
 			: null;
 	const chooseAutonomy = (value: string) => {
@@ -568,9 +570,12 @@ export function NewTask({
 		if (!launch || levelChecked.current) return;
 		levelChecked.current = true;
 		if (!autonomyShown) return;
-		// spec/autonomy#worktree: a project without a git repository has no Medium or Full — a duplicate or an edit that carried one runs at Light.
-		if (noGit && autonomy && levelNeedsWorktree(autonomy)) {
-			setAutonomyLevel('light');
+		// spec/autonomy#worktree: a project without a git repository has no Medium or Full — a duplicate or an edit that carried one runs at
+		// Light, and a worktree it carried has nothing to be made from.
+		if (noGit) {
+			if (autonomy && levelNeedsWorktree(autonomy)) setAutonomyLevel('light');
+			if ((editing || duplicateSource) && !launchFixed && launch.isolation === 'worktree')
+				setLaunch({ ...launch, isolation: 'in-place' });
 			return;
 		}
 		const isolated = isolateForLevel(autonomy, launch);
@@ -635,6 +640,7 @@ export function NewTask({
 				duplicateSource?.transport ??
 				settings.agents.transport;
 			setSettingsIsolation(defaults.isolation);
+			setProjectGit(defaults.scopes.some((scope) => scope.name === '.'));
 			setLaunch(
 				proposed?.launch ??
 					draft?.launch ??

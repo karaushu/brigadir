@@ -305,6 +305,7 @@ export class SidebarMenus {
 	/**
 	 * spec/autonomy#task-level: `As in Settings · <level>`, then the levels (Custom once the table exists), as radio items: the task's own is chosen.
 	 * spec/autonomy#worktree: without a git repository a level whose pull request is the agent's is disabled with the reason.
+	 * One radio group, no separator: Electron makes each run of radio items between separators a group and checks one in each.
 	 */
 	private autonomyMenu(task: AgentTask): NativeMenuItem[] {
 		const locale = this.locale(),
@@ -328,7 +329,6 @@ export class SidebarMenus {
 				checked: own === null,
 				radio: true,
 			},
-			null,
 			...levels.map((level) => {
 				const blocked = !git && autonomyTable(level, global.custom).pullRequest === 'agent';
 				return {

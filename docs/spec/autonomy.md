@@ -382,8 +382,10 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
 | Back to you              | `<point> goes to you · <reason>` (`no arbiter is available`, `the arbiter failed`, `no plan review`, `the stop list`, `two CI fixes failed`, `no pull request`) |
 
 - **The arbiter's row** unfolds to the ruling its round journaled (`task-review.arbiter` `ruled`, the last one of the
-  review before the row): each finding's text, `fix` or `accept`, and the arbiter's reason.
-- **Find in the chat** matches the rows as they read, in the interface language ([Find in view](chat.md#find-in-view)).
+  review before the row): each finding's text, `fix` or `accept`, and the arbiter's reason. A finding the task's reviews
+  no longer keep reads as the ruling's `title`.
+- **Find in the chat** matches the rows as they read, in the interface language ([Find in view](chat.md#find-in-view));
+  the arbiter's row also by its findings' texts.
 - **Where each row points.** The plan's `ref` is the plan request (or the split); the folded card that `ref` names
   reads as the point says (`The plan is approved by Brigadir · <mode>`, `Answered by Brigadir`, `Decided by the agent`),
   or `Handed over: autonomy <level>` with `handover`.
@@ -428,7 +430,8 @@ the person's checkout.
 
 - **At the start.** The New task sheet switches `Isolation` to `Worktree` when the task's level is Medium, Full, or a
   Custom table where `pullRequest` is `Agent`, as it does for `Auto` ([Parameter rail](tasks.md#sheet-rail)): when the
-  level is picked, and when an edit or a duplicate opens with such a level and `No isolation`.
+  level is picked, and when an edit or a duplicate opens with such a level and `No isolation`. An edit whose launch
+  settings are locked ([Backlog edit](tasks.md#backlog-edit)) keeps its isolation: the move below covers it at run time.
 - **A running task without one** — started with `No isolation`, or raised later — is moved before its next turn by
   [Moving into a worktree](crew.md#auto-move) (steps 2–8; in place of the hire, a sentence at the head of the agent's
   next prompt says where the task now runs). A move that fails leaves the task in place at Light, journals
@@ -441,7 +444,8 @@ the person's checkout.
   repository.` A running task of such a project that the global level raises is treated as a failed move: it stays at
   Light with the same journal entry and notice. So is a task that cannot move by its role. The sheet's `As in Settings`
   names the level the task gets — Light where the global level needs a worktree — and an edit or a duplicate that
-  carried such a level opens at Light.
+  carried such a level opens at Light, with `No isolation` where its launch settings are not locked. Whether the project
+  has a git repository is read from the project now, not from the scopes the source task saved.
 
 <a id="tile"></a>
 
@@ -520,7 +524,8 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
   `autonomy: true` (with `hire`: a hire the level gave to Brigadir, not one of testers); a review's finding gains
   `acceptedBy` and `acceptedReason`; an `ask_foreman` question gains `answeredBy: arbiter`. The arbiter's round
   journals `task-review.arbiter` `{id, point, state: started | ruled | failed | cancelled, arbiter, provider, rulings?,
-  failure?}`; the review keeps its latest round as `arbiter` ([Data](reviews.md#data)). When no arbiter is resolved
+  failure?}`; with `ruled`, each ruling also carries `title`, its finding's text on one line (up to 200 characters), so
+  the row names the finding after the review leaves the 20 a task keeps; the review keeps its latest round as `arbiter` ([Data](reviews.md#data)). When no arbiter is resolved
   there is no round, only `autonomy.returned`. A question of `ask_user` carries its optional `stop` (one line, 1–200
   characters).
 

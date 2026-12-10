@@ -143,6 +143,7 @@ import {
 	AutonomyRow,
 	AutonomyStartRow,
 	autonomyRowText,
+	reviewFindingTexts,
 	type AutonomyFact,
 	type AutonomyRuling,
 } from './AutonomyRow';
@@ -172,7 +173,13 @@ import {
 } from './TaskUsage';
 import { steeringState } from './composer-steering';
 import { leadsCrew } from './worker-row';
-import { ReviewEventRow, ReviewProposalRow, ReviewStrip, useReviewStripShown } from './TaskReview';
+import {
+	ReviewEventRow,
+	ReviewProposalRow,
+	ReviewStrip,
+	useReviewStripShown,
+	useTaskReview,
+} from './TaskReview';
 import { ReadyRow, SmokeEventRow, SmokeStrip, useSmokeRun } from './SmokeRun';
 import { DesignReviewRow } from './DesignReview';
 import styles from './Conversation.module.css';
@@ -495,15 +502,19 @@ export function Conversation({
 				? [...start, ...withMemory]
 				: withMemory;
 	}, [withMemory, shownStatus, ownAutonomy]);
-	// spec/chat#find-in-view: rows drawn from the catalog (autonomy's) are found by what they read in the interface language.
+	// spec/chat#find-in-view: rows drawn from the catalog (autonomy's) are found by what they read in the interface language; the
+	// arbiter's row also by the findings it unfolds to.
+	const review = useTaskReview(task),
+		findingTexts = useMemo(() => reviewFindingTexts(review), [review]);
 	const searchText = useCallback(
 		(row: DisplayRow) =>
 			conversationSearchText(row, {
 				locale,
 				agent: providerName(task.provider ?? 'claude'),
 				records,
+				findingTexts,
 			}),
-		[locale, task.provider, records]
+		[locale, task.provider, records, findingTexts]
 	);
 	const session = records.findLast((r) => r.event.kind === 'session.started')?.event;
 	// spec/composer-steering-queue-and-ghost#steering: with steering the person's message goes into the running turn, not behind it.
@@ -2536,7 +2547,13 @@ export function arbiterRuling(
  */
 export function conversationSearchText(
 	row: DisplayRow,
-	context?: { locale: Locale; agent: string; records?: readonly EventRecord[] }
+	context?: {
+		locale: Locale;
+		agent: string;
+		records?: readonly EventRecord[];
+		/** The findings' texts by id, for the arbiter's row (`reviewFindingTexts`). */
+		findingTexts?: ReadonlyMap<string, string>;
+	}
 ): string {
 	if (row.kind === 'message')
 		return row.role === 'user' ? promptDisplayText(row.text, row.attachments ?? []) : row.text;
@@ -2565,7 +2582,8 @@ export function conversationSearchText(
 			row.record.event as unknown as AutonomyFact,
 			context.agent,
 			context.locale,
-			context.records ? arbiterRuling(context.records, row.record) : null
+			context.records ? arbiterRuling(context.records, row.record) : null,
+			context.findingTexts
 		);
 	return JSON.stringify(row.record.event);
 }

@@ -282,7 +282,7 @@ const uk = {
 	'decided by the arbiter': 'вирішив арбітр',
 	arbiter: 'арбітр',
 	'hired by Brigadir': 'найняв Бригадир',
-	'model chosen by Brigadir': 'модель вибрав Бригадир',
+	'model {model} · chosen by Brigadir': 'модель {model} · вибрав Бригадир',
 	'arbiter answered': 'відповів арбітр',
 	'pull request #{n}': 'pull request #{n}',
 	'opened by {agent}': 'відкрив {agent}',

@@ -14,6 +14,9 @@ import {
 	isMainTree,
 	isMessageKey,
 	providerName,
+	rulingCounts,
+	autonomyReturnReasonLabel,
+	autonomyPointRowLabel,
 	reviewPoints,
 	t,
 	taskReviewAt,
@@ -101,6 +104,7 @@ const moves = new Set([
 	'task-review.answered',
 	'task-review.verified',
 	'task-review.decided',
+	'task-review.arbiter',
 	'task-review.finished',
 	'crew.review',
 	'crew.worker.created',
@@ -583,6 +587,48 @@ export function ReviewEventRow({
 							: t(locale, 'accepted')}
 					</span>
 					<small>{t(locale, 'by you')}</small>
+				</Row>
+			);
+		// spec/autonomy#rows: the arbiter's round on the open findings — reading, its ruling, or why the person has them after all.
+		case 'task-review.arbiter': {
+			const who = `${t(locale, 'arbiter')} · ${providerName(e.provider)}`;
+			if (e.state === 'ruled') {
+				const counts = rulingCounts(e.rulings ?? []);
+				return (
+					<Row state="arbiter-ruled" glyph="review">
+						<span className={service.label}>{who}</span>
+						{!!counts.fix && (
+							<small>{t(locale, 'fix {n}').replace('{n}', String(counts.fix))}</small>
+						)}
+						{!!counts.accept && (
+							<small>{t(locale, 'accept {n}').replace('{n}', String(counts.accept))}</small>
+						)}
+					</Row>
+				);
+			}
+			return (
+				<Row state={`arbiter-${e.state}`} glyph={e.state === 'failed' ? 'agent-failed' : 'review'}>
+					<span className={service.label}>{who}</span>
+					<small className={e.state === 'failed' ? service.warn : undefined}>
+						{e.state === 'started'
+							? t(locale, 'arbiter reading')
+							: e.state === 'cancelled'
+								? t(locale, 'cancelled by you')
+								: t(locale, 'the arbiter failed')}
+					</small>
+				</Row>
+			);
+		}
+		case 'autonomy.returned':
+			return (
+				<Row state="to-person" glyph="agent-question">
+					<span className={service.label}>
+						{t(locale, '{point} goes to you').replace(
+							'{point}',
+							t(locale, autonomyPointRowLabel[e.point])
+						)}
+					</span>
+					<small>{t(locale, autonomyReturnReasonLabel[e.reason])}</small>
 				</Row>
 			);
 		case 'task-review.finished':

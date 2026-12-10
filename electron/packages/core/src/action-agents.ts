@@ -12,14 +12,16 @@ export const taskActions = [
 	'reviewSuggestions',
 	'planReview',
 	'taskReview',
+	'arbiter',
 	'agentFix',
 	'conflicts',
 ] as const;
 /**
  * spec/reviews#who: who reviews the plan (`planReview`) and the code mid-task and before the PR (`taskReview`). Unset is `Auto` — another
- * signed-in provider, else a fresh session of the task's own — not the Default agent.
+ * signed-in provider, else a fresh session of the task's own — not the Default agent. `arbiter` settles open findings and workers' questions at an
+ * autonomy level that gives them away (spec/autonomy#arbiter-who); unset is `Auto` too.
  */
-export const reviewerActions = ['planReview', 'taskReview'] as const;
+export const reviewerActions = ['planReview', 'taskReview', 'arbiter'] as const;
 export type ReviewerAction = (typeof reviewerActions)[number];
 export const isReviewerAction = (action: AgentAction): action is ReviewerAction =>
 	reviewerActions.includes(action as ReviewerAction);

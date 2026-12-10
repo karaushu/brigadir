@@ -127,6 +127,7 @@ export const actionNames: Record<AgentAction, MessageKey> = {
 	reviewSuggestions: 'Suggestions in review',
 	planReview: 'Plan review',
 	taskReview: 'Code reviews',
+	arbiter: 'Arbiter',
 	agentFix: 'Agent fixes it',
 	conflicts: 'Resolve conflicts',
 	prSummary: 'PR summary',

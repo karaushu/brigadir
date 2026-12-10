@@ -51,6 +51,7 @@ export const workspaceEventKinds: ReadonlySet<string> = new Set([
 	'task-review.answered',
 	'task-review.verified',
 	'task-review.decided',
+	'task-review.arbiter',
 	'task-review.finished',
 	// spec/agents-and-providers#task-tokens: the card's token count and the budget's reason on the activity line.
 	'usage.changed',

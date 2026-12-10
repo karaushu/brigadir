@@ -3,7 +3,7 @@ import { isPRRef, type PRRef } from './forge';
 import type { QueuedPrompt } from './prompt-queue';
 import { isAttachmentId, isAttachmentIds, type PromptAttachment } from './attachments';
 import { isReviewBatch, type ReviewBatch } from './review';
-import type { AgentCommand, AgentEvent, PermissionRequest } from './agent';
+import type { AgentCommand, AgentEvent, AgentProvider, PermissionRequest } from './agent';
 import { isId, isRecord } from './workspace';
 import {
 	isAutoBudget,
@@ -31,6 +31,7 @@ import {
 	type AutonomyRef,
 	type AutonomyReturnReason,
 } from './autonomy';
+import type { ArbiterRuling } from './arbiter';
 import type { ReadyWhere, SmokeDropReason, SmokeStep, SmokeStopCause } from './smoke';
 import {
 	isCrewPlan,
@@ -124,7 +125,7 @@ export type SessionEvent =
 			kind: 'crew.question.resolved';
 			id: string;
 			answer: string | null;
-			answeredBy: 'foreman' | 'human' | null;
+			answeredBy: 'foreman' | 'human' | 'arbiter' | null;
 	  }
 	| {
 			kind: 'crew.review';
@@ -183,6 +184,21 @@ export type SessionEvent =
 			closed: number;
 			open: number;
 			introduced: number;
+	  }
+	/**
+	 * spec/autonomy#disputes: the arbiter's round on a review's open findings — `started` (its session reads), `ruled` (each finding's
+	 * ruling and reason), `failed` (two turns without a ruling, or its session failed: the dispute goes to the person), `cancelled` (the
+	 * person answered first).
+	 */
+	| {
+			kind: 'task-review.arbiter';
+			id: string;
+			point: ReviewPoint;
+			state: 'started' | 'ruled' | 'failed' | 'cancelled';
+			arbiter: string;
+			provider: AgentProvider;
+			rulings?: ArbiterRuling[];
+			failure?: string;
 	  }
 	| {
 			kind: 'task-review.decided';

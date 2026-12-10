@@ -7,6 +7,7 @@ import {
 	providerName,
 	readTaskReviewDocument,
 	resolveCrewAgent,
+	resolveArbiter,
 	resolveReviewer,
 	reviewerStartFailure,
 	selectOption,
@@ -26,6 +27,7 @@ import {
 	type AgentProvider,
 	type AgentProviderId,
 	type AgentTemplate,
+	type ArbiterChoice,
 	type ProviderCatalog,
 	type CrewSpecAgent,
 	type ReviewerChoice,
@@ -91,28 +93,61 @@ export function reviewerFor(input: {
 	skip?: readonly AgentProviderId[];
 }): ReviewerChoice | { failure: string } {
 	const own = input.actionAgents[input.point === 'plan' ? 'planReview' : 'taskReview'];
+	return resolveReviewer({
+		providers: agentProviders,
+		author: input.author,
+		enabled: input.enabled,
+		ready: readiness(input.agents),
+		override: own ? { provider: own.provider, model: own.model, effort: own.effort } : null,
+		defaults: catalogDefaults(input.catalogs),
+		skip: input.skip ?? [],
+	});
+}
+/** Installed and signed in, from the environment check; a state it cannot tell counts as not known. */
+function readiness(agents: readonly AgentCheck[]) {
 	const ready: Partial<Record<AgentProviderId, boolean>> = {};
-	for (const agent of input.agents)
+	for (const agent of agents)
 		if (!agent.found || agent.signIn === 'signed-out' || agent.signIn === 'expired')
 			ready[agent.provider] = false;
 		else if (agent.signIn === 'signed-in') ready[agent.provider] = true;
+	return ready;
+}
+/** Each provider's own model and effort from its catalog. */
+function catalogDefaults(catalogs: Partial<Record<AgentProviderId, ProviderCatalog | null>>) {
 	const defaults: Partial<
 		Record<AgentProviderId, { model: string | null; effort: string | null }>
 	> = {};
 	for (const provider of agentProviders) {
-		const catalog = input.catalogs[provider];
+		const catalog = catalogs[provider];
 		if (!catalog) continue;
 		const model = selectOption(catalog.options, 'model'),
 			effort = selectOption((model && catalog.byModel?.[model.value]) || catalog.options, 'effort');
 		defaults[provider] = { model: model?.value ?? null, effort: effort?.value ?? null };
 	}
-	return resolveReviewer({
+	return defaults;
+}
+/**
+ * spec/autonomy#arbiter-who: who settles a dispute between `author` and `reviewer` now — the `arbiter` action's own agent, else a provider
+ * other than both, else one other than the author's, else a fresh session of the reviewer's; providers in `skip` are passed over.
+ */
+export function arbiterFor(input: {
+	author: AgentProviderId;
+	reviewer: AgentProviderId | null;
+	enabled: Record<AgentProviderId, boolean>;
+	actionAgents: ActionAgents;
+	agents: readonly AgentCheck[];
+	catalogs: Partial<Record<AgentProviderId, ProviderCatalog | null>>;
+	skip?: readonly AgentProviderId[];
+}): ArbiterChoice | { failure: string } {
+	const own = input.actionAgents.arbiter;
+	return resolveArbiter({
 		providers: agentProviders,
 		author: input.author,
+		reviewer: input.reviewer,
 		enabled: input.enabled,
-		ready,
+		ready: readiness(input.agents),
 		override: own ? { provider: own.provider, model: own.model, effort: own.effort } : null,
-		defaults,
+		defaults: catalogDefaults(input.catalogs),
 		skip: input.skip ?? [],
 	});
 }

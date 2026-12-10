@@ -1205,7 +1205,7 @@ export function CrewAnswerRow({
 }: {
 	question: CrewQuestion | null;
 	answer: string | null;
-	answeredBy: 'foreman' | 'human' | null;
+	answeredBy: 'foreman' | 'human' | 'arbiter' | null;
 	/** spec/crew#ask-foreman: the task leads a named crew; otherwise its agent answered. */ foreman: boolean;
 	locale: Locale;
 	open: boolean;
@@ -1218,9 +1218,11 @@ export function CrewAnswerRow({
 					locale,
 					answeredBy === 'human'
 						? 'answered by you'
-						: foreman
-							? 'answered by the foreman'
-							: 'answered by the agent'
+						: answeredBy === 'arbiter'
+							? 'answered by the arbiter'
+							: foreman
+								? 'answered by the foreman'
+								: 'answered by the agent'
 				);
 	const head = (
 		<>

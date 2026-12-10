@@ -14,9 +14,6 @@ import {
 	isMainTree,
 	isMessageKey,
 	providerName,
-	rulingCounts,
-	autonomyReturnReasonLabel,
-	autonomyPointRowLabel,
 	reviewPoints,
 	t,
 	taskReviewAt,
@@ -589,46 +586,15 @@ export function ReviewEventRow({
 					<small>{t(locale, 'by you')}</small>
 				</Row>
 			);
-		// spec/autonomy#rows: the arbiter's round on the open findings — reading, its ruling, or why the person has them after all.
-		case 'task-review.arbiter': {
-			const who = `${t(locale, 'arbiter')} · ${providerName(e.provider)}`;
-			if (e.state === 'ruled') {
-				const counts = rulingCounts(e.rulings ?? []);
-				return (
-					<Row state="arbiter-ruled" glyph="review">
-						<span className={service.label}>{who}</span>
-						{!!counts.fix && (
-							<small>{t(locale, 'fix {n}').replace('{n}', String(counts.fix))}</small>
-						)}
-						{!!counts.accept && (
-							<small>{t(locale, 'accept {n}').replace('{n}', String(counts.accept))}</small>
-						)}
-					</Row>
-				);
-			}
+		// spec/autonomy#rows: the arbiter's round while it reads, and the person's answer that ended it. Its ruling is the `autonomy.decided`
+		// row, a failure the back-to-you row.
+		case 'task-review.arbiter':
+			if (e.state !== 'started' && e.state !== 'cancelled') return null;
 			return (
-				<Row state={`arbiter-${e.state}`} glyph={e.state === 'failed' ? 'agent-failed' : 'review'}>
-					<span className={service.label}>{who}</span>
-					<small className={e.state === 'failed' ? service.warn : undefined}>
-						{e.state === 'started'
-							? t(locale, 'arbiter reading')
-							: e.state === 'cancelled'
-								? t(locale, 'cancelled by you')
-								: t(locale, 'the arbiter failed')}
-					</small>
-				</Row>
-			);
-		}
-		case 'autonomy.returned':
-			return (
-				<Row state="to-person" glyph="agent-question">
-					<span className={service.label}>
-						{t(locale, '{point} goes to you').replace(
-							'{point}',
-							t(locale, autonomyPointRowLabel[e.point])
-						)}
-					</span>
-					<small>{t(locale, autonomyReturnReasonLabel[e.reason])}</small>
+				<Row state={`arbiter-${e.state}`}>
+					{head(e.point)}
+					<span className={service.label}>{e.arbiter}</span>
+					<small>{t(locale, e.state === 'started' ? 'arbiter reading' : 'cancelled by you')}</small>
 				</Row>
 			);
 		case 'task-review.finished':

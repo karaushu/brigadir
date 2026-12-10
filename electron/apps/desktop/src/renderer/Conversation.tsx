@@ -1556,7 +1556,6 @@ export function Conversation({
 				e.kind === 'review.started' ||
 				e.kind === 'review.finished' ||
 				e.kind.startsWith('task-review.') ||
-				e.kind === 'autonomy.returned' ||
 				e.kind === 'task.class' ||
 				e.kind === 'plan.mode' ||
 				(e.kind === 'crew.review' && e.taskId === task.id)

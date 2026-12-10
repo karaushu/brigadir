@@ -1,14 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
-	autonomyPointRowLabel,
-	autonomyReturnReasonLabel,
 	isArbiterRuling,
 	isTaskReviewArbiter,
 	parseRulings,
 	resolveArbiter,
 	rulingSummary,
 } from './arbiter';
-import { autonomyPoints, autonomyReturnReasons } from './autonomy';
+import { autonomyReturnReasons } from './autonomy';
 import { taskActions, reviewerActions } from './action-agents';
 import { isSessionEvent } from './event-validation';
 import { t } from './messages';
@@ -176,35 +174,20 @@ describe('the decision row (spec/autonomy#rows, spec/autonomy#decisions)', () =>
 		// The arbiter's name `Arbiter · Codex` reads the same in the row.
 		expect(rulingSummary('Arbiter · Codex', rulings)).toBe('arbiter · codex · fix 2 · accept 1');
 	});
-	it('names every reason a point goes back to the person, in both languages (rule 8)', () => {
-		expect(autonomyReturnReasonLabel).toEqual({
-			'no-arbiter': 'no arbiter is available',
-			'arbiter-failed': 'the arbiter failed',
-			'no-plan-review': 'no plan review',
-			'stop-list': 'the stop list',
-			'ci-failed': 'two CI fixes failed',
-		});
-		expect(Object.keys(autonomyReturnReasonLabel).sort()).toEqual(
-			[...autonomyReturnReasons].sort()
-		);
-		for (const reason of autonomyReturnReasons) {
-			const uk = t('uk', autonomyReturnReasonLabel[reason]);
-			expect(uk, reason).toBeTruthy();
-			expect(uk, reason).not.toBe(autonomyReturnReasonLabel[reason]);
-		}
+	it('`the arbiter failed` is a reason a point goes back to the person (spec/autonomy#decisions)', () => {
+		expect(autonomyReturnReasons).toContain('no-arbiter');
+		expect(autonomyReturnReasons).toContain('arbiter-failed');
 	});
-	it('names every point in `<point> goes to you`, in both languages', () => {
-		expect(Object.keys(autonomyPointRowLabel).sort()).toEqual([...autonomyPoints].sort());
-		for (const point of autonomyPoints) {
-			const key = autonomyPointRowLabel[point];
-			expect(t('en', key), point).toBe(key);
-			expect(t('uk', key), point).toBeTruthy();
-			expect(t('uk', key), point).not.toBe(key);
+	it('the arbiter’s row words have Ukrainian text (rule 8)', () => {
+		for (const key of [
+			'the arbiter failed',
+			'arbiter reading',
+			'cancelled by you',
+			'answered by the arbiter',
+		] as const) {
+			expect(t('uk', key), key).toBeTruthy();
+			expect(t('uk', key), key).not.toBe(key);
 		}
-		expect(t('uk', '{point} goes to you')).toContain('{point}');
-		expect(t('uk', 'No arbiter is available: {reason}')).toContain('{reason}');
-		for (const key of ['arbiter reading', 'cancelled by you', 'answered by the arbiter'] as const)
-			expect(t('uk', key)).not.toBe(key);
 	});
 });
 

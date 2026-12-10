@@ -1,6 +1,4 @@
 import type { AgentProvider } from './agent';
-import type { AutonomyPoint, AutonomyReturnReason } from './autonomy';
-import type { MessageKey } from './messages';
 import type { AgentProviderId } from './settings';
 import { isRecord } from './workspace';
 /**
@@ -166,28 +164,3 @@ export function isTaskReviewArbiter(value: unknown): value is TaskReviewArbiter 
 /** The arbiter reads now: the strip shows it, and the person's `Fix {n}` / `Accept` cancel its round. */
 export const arbiterReading = (review: { state: string; arbiter?: TaskReviewArbiter } | null) =>
 	!!review && review.state === 'yours' && review.arbiter?.state === 'reading';
-
-// ── back to the person (spec/autonomy#rows) ───────────────────────────────────
-
-/** spec/autonomy#rows: `<point> goes to you · <reason>` — the reason in the interface language (rule 8). */
-export const autonomyReturnReasonLabel: Record<AutonomyReturnReason, MessageKey> = {
-	'no-arbiter': 'no arbiter is available',
-	'arbiter-failed': 'the arbiter failed',
-	'no-plan-review': 'no plan review',
-	'stop-list': 'the stop list',
-	'ci-failed': 'two CI fixes failed',
-};
-/** spec/autonomy#rows: the point's name in `<point> goes to you` (rule 8). */
-export const autonomyPointRowLabel: Record<AutonomyPoint, MessageKey> = {
-	plan: 'plan approval',
-	planDisputes: 'open findings',
-	gaps: 'gaps in the ticket',
-	questions: "the agent's question",
-	hire: 'hiring workers',
-	model: 'a model outside the roles',
-	codeDisputes: 'open findings',
-	workerQuestions: "a worker's question",
-	pullRequest: 'opening the pull request',
-	ci: 'a failed CI check',
-	budget: 'the task budget',
-};

@@ -290,7 +290,6 @@ export function activityRows(records: EventRecord[]): ActivityRow[] {
 				'task-review.decided',
 				'task-review.arbiter',
 				'task-review.finished',
-				'autonomy.returned',
 				'task.class',
 				'plan.mode',
 				'design.reviewed',

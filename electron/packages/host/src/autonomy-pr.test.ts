@@ -22,6 +22,20 @@ import {
 	type AutonomyForge,
 	type AutonomyPullRequestDeps,
 } from './autonomy-pr';
+import { idleBlocker, type IdleState } from './idle';
+
+const idle: IdleState = {
+	terminal: false,
+	busy: false,
+	starting: false,
+	saving: false,
+	inputs: 0,
+	queued: 0,
+	quota: false,
+	consoles: false,
+	visible: false,
+	crew: 'none',
+};
 
 const scopeA = '0123456789abcdef',
 	scopeB = 'fedcba9876543210',
@@ -57,8 +71,20 @@ function fakeForge() {
 		bodies: new Map<number, string>(),
 		drafts: new Set<number>(),
 		checks: [] as PRCheck[],
+		/** The checks of one pull request, when it differs from `checks`. */
+		checksOf: new Map<number, PRCheck[]>(),
 		workflows: new Map<number, string>(),
+		/** The commit each run is of; by default every run is of its own commit. */
+		shas: new Map<number, string>(),
+		/** Pull requests GitHub reports in another state, and ones it cannot read now. */
+		prStates: new Map<number, PRRef['state']>(),
+		unreadable: new Set<number>(),
+		/** Reads of a run's detail that fail before one succeeds. */
+		ciRunFailures: 0,
+		/** markReady calls that fail before one succeeds. */
+		readyFailures: 0,
 		details: 0,
+		detailReads: [] as number[],
 		edits: [] as { number: number; body: string }[],
 		ready: [] as string[],
 	};
@@ -69,7 +95,7 @@ function fakeForge() {
 			number: runId,
 			title: 'A change',
 			branch: 'feature',
-			sha: 'abcdef0123456789abcdef0123456789abcdef01',
+			sha: state.shas.get(runId) ?? String(runId).padStart(40, '0'),
 			actor: 'someone',
 			mine: false,
 			state: 'fail',
@@ -93,9 +119,21 @@ function fakeForge() {
 	const forge = {
 		details: async (_cwd: string, _repository: unknown, number: number) => {
 			state.details++;
-			return { pr: pullRequest(number), mergeable: 'MERGEABLE', checks: [...state.checks] };
+			state.detailReads.push(number);
+			if (state.unreadable.has(number)) throw new Error('GitHub status could not be read.');
+			return {
+				pr: pullRequest(number, state.prStates.get(number) ?? 'OPEN'),
+				mergeable: 'MERGEABLE',
+				checks: [...(state.checksOf.get(number) ?? state.checks)],
+			};
 		},
-		ciRun: async (_cwd: string, _repository: unknown, runId: number) => detail(runId),
+		ciRun: async (_cwd: string, _repository: unknown, runId: number) => {
+			if (state.ciRunFailures > 0) {
+				state.ciRunFailures--;
+				throw new Error('HTTP 502');
+			}
+			return detail(runId);
+		},
 		pullRequest: async () => null,
 		repository: async () => {
 			throw new Error('not used');
@@ -116,6 +154,10 @@ function fakeForge() {
 			state.bodies.set(number, body);
 		},
 		markReady: async (_cwd: string, id: string) => {
+			if (state.readyFailures > 0) {
+				state.readyFailures--;
+				throw new Error('HTTP 502');
+			}
 			state.ready.push(id);
 		},
 	} as unknown as AutonomyForge;
@@ -133,11 +175,14 @@ function setup(
 		answers?: Partial<Record<AutonomyPoint, AutonomyAnswerer>>;
 		prs?: Record<string, PRRef>;
 		scopes?: Scope[];
+		/** The repos the task changed; by default every repo of the setup. */
+		changed?: string[];
 	} = {}
 ) {
 	const { forge, github } = fakeForge();
 	const records: EventRecord[] = [];
-	const prompts: { text: string; attempt: number }[] = [];
+	const prompts: { text: string; attempt: number; pr: number }[] = [];
+	const scopes = options.scopes ?? [scope(scopeA, '/repo')];
 	const state = {
 		busy: false,
 		answers: { pullRequest: 'agent', ci: 'agent', ...options.answers } as Partial<
@@ -146,6 +191,9 @@ function setup(
 		prs: options.prs ?? { [scopeA]: pullRequest(12) },
 		review: null as TaskReview | null,
 		findings: [] as ReviewComment[],
+		/** Prompts the host cannot queue before one is taken. */
+		promptFailures: 0,
+		recordedPrs: [] as { scopeId: string; pr: PRRef }[],
 	};
 	let host: AutonomyPullRequests;
 	/** As the host does: the journal gets the event, then the watch observes it. */
@@ -163,7 +211,7 @@ function setup(
 		records: () => records,
 		emit: journal,
 		pullRequests: () => state.prs,
-		scopes: () => options.scopes ?? [scope(scopeA, '/repo')],
+		scopes: () => scopes,
 		answer: async (point) => state.answers[point] ?? 'you',
 		level: () => 'full',
 		agentName: () => 'Codex',
@@ -171,11 +219,20 @@ function setup(
 		stopping: () => false,
 		review: () => state.review,
 		findings: async () => state.findings,
-		record: async () => {},
+		// As the host's forge refresh: the task's pull requests hold the new state.
+		record: async (scopeId, pr) => {
+			state.recordedPrs.push({ scopeId, pr });
+			state.prs = { ...state.prs, [scopeId]: pr };
+		},
+		changed: async () => new Set(options.changed ?? scopes.map((item) => item.id)),
 		// The host's prompt starts a turn with the ci-fix marker.
-		prompt: async (text, attempt) => {
-			prompts.push({ text, attempt });
-			await journal({ kind: 'turn.started', text, crew: { kind: 'ci-fix', attempt } });
+		prompt: async (text, marker) => {
+			if (state.promptFailures > 0) {
+				state.promptFailures--;
+				throw new Error('The prompt could not be queued.');
+			}
+			prompts.push({ text, ...marker });
+			await journal({ kind: 'turn.started', text, crew: { kind: 'ci-fix', ...marker } });
 		},
 	};
 	host = new AutonomyPullRequests(deps);
@@ -252,6 +309,32 @@ describe('the pull request the agent opened (spec/autonomy#pull-request)', () =>
 		await host.recorded(scopeA, pullRequest(14, 'CLOSED'), null);
 		expect(of('autonomy.decided')).toEqual([]);
 	});
+	it('only a pull request on a repo the task changed is the agent’s', async () => {
+		const { host, github, of } = setup({
+			answers: { ci: 'you' },
+			prs: { [scopeA]: pullRequest(12), [scopeB]: pullRequest(13) },
+			scopes: [scope(scopeA, '/a'), scope(scopeB, '/b')],
+			changed: [scopeB],
+		});
+		github.drafts.add(12);
+		await host.recorded(scopeA, pullRequest(12), null);
+		expect(of('autonomy.decided')).toEqual([]);
+		expect(github.ready).toEqual([]);
+		await host.recorded(scopeB, pullRequest(13), null);
+		expect(of('autonomy.decided')).toMatchObject([
+			{ summary: 'pull request #13 opened by Codex', ref: { id: '13', scopeId: scopeB } },
+		]);
+	});
+	it('a failed try to mark the draft ready is repeated with the next description write', async () => {
+		vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] });
+		const { host, github } = setup({ answers: { ci: 'you' } });
+		github.drafts.add(12);
+		github.readyFailures = 1;
+		await host.recorded(scopeA, pullRequest(12), null);
+		expect(github.ready).toEqual([]);
+		await host.settled();
+		expect(github.ready).toEqual(['PR_12']);
+	});
 	it('one decision per pull request, even when it is recorded again', async () => {
 		const { host, of } = setup({ answers: { ci: 'you' } });
 		await host.recorded(scopeA, pullRequest(12), null);
@@ -293,6 +376,24 @@ describe("the description's sections (spec/autonomy#pull-request)", () => {
 		expect(next.indexOf('A footer the agent wrote later')).toBeGreaterThan(
 			next.indexOf(sectionsEnd)
 		);
+	});
+	it('a start marker without its end loses only the marker, and the sections go after the text', () => {
+		const body = `Agent text\n\n${sectionsStart}\nA stray line after the marker`;
+		const next = withSections(body, 'new sections');
+		expect(next.startsWith('Agent text')).toBe(true);
+		expect(next).toContain('A stray line after the marker');
+		expect(next.split(sectionsStart)).toHaveLength(2);
+		expect(next.split(sectionsEnd)).toHaveLength(2);
+		expect(next.indexOf(sectionsStart)).toBeGreaterThan(
+			next.indexOf('A stray line after the marker')
+		);
+		expect(between(next)).toContain('new sections');
+	});
+	it('the text after the end marker stays in place over edits', () => {
+		const body = `Agent text\n\n${sectionsStart}\nold\n${sectionsEnd}\n\nFooter`;
+		const once = withSections(body, 'new sections');
+		expect(withSections(once, 'new sections')).toBe(once);
+		expect(withSections(once, 'newer sections').endsWith('Footer')).toBe(true);
 	});
 	it('is idempotent: the same sections give the same description', () => {
 		const once = withSections('Agent text\n\nmore text', 'sections');
@@ -540,8 +641,11 @@ describe('a failed CI check (spec/autonomy#ci)', () => {
 		await pass();
 		expect(prompts).toHaveLength(1);
 		expect(prompts[0]!.attempt).toBe(1);
+		expect(prompts[0]!.pr).toBe(12);
 		expect(prompts[0]!.text).toContain(push);
-		expect(prompts[0]!.text).toContain('gh run view 101 --log-failed');
+		// The command names the pull request's repo, and the text links the run.
+		expect(prompts[0]!.text).toContain('gh run view 101 --repo fixture/repo --log-failed');
+		expect(prompts[0]!.text).toContain('https://github.com/fixture/repo/actions/runs/101');
 		const decided = of('autonomy.decided');
 		expect(decided).toHaveLength(1);
 		expect(decided[0]).toMatchObject({
@@ -549,7 +653,15 @@ describe('a failed CI check (spec/autonomy#ci)', () => {
 			by: 'agent',
 			level: 'full',
 			summary: 'CI fix 1 of 2 · Build',
-			ref: { kind: 'run', id: '101', scopeId: scopeA, pr: 12, attempt: 1, workflow: 'Build' },
+			ref: {
+				kind: 'run',
+				id: '101',
+				scopeId: scopeA,
+				pr: 12,
+				attempt: 1,
+				workflow: 'Build',
+				sha: String(101).padStart(40, '0'),
+			},
 		});
 		expect(isSessionEvent(decided[0])).toBe(true);
 		// Once per failed run: later reads of the same failure prompt nothing.
@@ -591,6 +703,7 @@ describe('a failed CI check (spec/autonomy#ci)', () => {
 	it('the runs that failed together go in one prompt and count as one fix', async () => {
 		const { host, github, prompts, of } = setup();
 		github.workflows.set(101, 'Build').set(202, 'Lint');
+		github.shas.set(101, 'a'.repeat(40)).set(202, 'a'.repeat(40));
 		github.checks = [failed(101, 'build'), failed(202, 'lint')];
 		host.start();
 		await pass();
@@ -658,6 +771,158 @@ describe('a failed CI check (spec/autonomy#ci)', () => {
 		expect(prompts[2]!.text).toContain('gh run view 105');
 		expect(prompts[2]!.text).not.toContain('gh run view 103');
 		expect(of('autonomy.decided').at(-1)?.summary).toBe('CI fix 1 of 2 · Build');
+	});
+	/** The fix's turn ends, as the host journals it. */
+	const turnEnds = (journal: (event: SessionEvent) => Promise<void>) =>
+		journal({ kind: 'turn.completed', reason: 'end_turn' } as SessionEvent);
+	const passFor = async (ms: number) => {
+		for (let spent = 0; spent < ms; spent += 30_000) await pass(30_000);
+	};
+
+	it('a prompt the host could not take costs no try, and the run is handed over on the next read', async () => {
+		const { host, github, prompts, of, state } = setup();
+		state.promptFailures = 1;
+		github.checks = [failed(101)];
+		host.start();
+		await pass();
+		expect(prompts).toEqual([]);
+		expect(of('autonomy.decided')).toEqual([]);
+		await pass();
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]!.attempt).toBe(1);
+		expect(of('autonomy.decided').map((event) => event.summary)).toEqual(['CI fix 1 of 2 · Build']);
+	});
+	it('a run GitHub cannot give now counts for nothing and is read again', async () => {
+		const { host, github, prompts, of } = setup();
+		github.ciRunFailures = 1;
+		github.checks = [failed(101)];
+		host.start();
+		await pass();
+		expect(prompts).toEqual([]);
+		expect(of('autonomy.decided')).toEqual([]);
+		expect(of('autonomy.returned')).toEqual([]);
+		await pass();
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]!.attempt).toBe(1);
+	});
+	it('one fix per commit: a run of the same commit that fails later belongs to the same fix', async () => {
+		const { host, github, prompts, of } = setup();
+		github.shas.set(101, 'b'.repeat(40)).set(106, 'b'.repeat(40));
+		github.checks = [failed(101)];
+		host.start();
+		await pass();
+		github.checks = [failed(101), failed(106)];
+		await pass();
+		const attempts = () =>
+			runRefs(of('autonomy.decided')).map((ref) => (ref?.kind === 'run' ? ref.attempt : null));
+		expect(attempts()).toEqual([1, 1]);
+		// The next commit's failure is the second try, not the third.
+		github.checks = [failed(107)];
+		await pass();
+		expect(attempts()).toEqual([1, 1, 2]);
+		expect(of('autonomy.returned')).toEqual([]);
+		expect(prompts.at(-1)!.attempt).toBe(2);
+	});
+	it('a fix that pushes nothing fails: 10 minutes after its turn, the same runs go into the next fix, then to the person', async () => {
+		const { host, github, prompts, of, journal } = setup();
+		github.checks = [failed(101)];
+		host.start();
+		await pass();
+		expect(prompts.map((prompt) => prompt.attempt)).toEqual([1]);
+		await turnEnds(journal);
+		// Before 10 minutes the fix may still push.
+		await passFor(8 * 60_000);
+		expect(prompts).toHaveLength(1);
+		await passFor(3 * 60_000);
+		expect(prompts.map((prompt) => prompt.attempt)).toEqual([1, 2]);
+		expect(prompts[1]!.text).toContain('gh run view 101');
+		expect(of('autonomy.decided').map((event) => event.summary)).toEqual([
+			'CI fix 1 of 2 · Build',
+			'CI fix 2 of 2 · Build',
+		]);
+		// The second fix pushes nothing either: the run goes to the person.
+		await turnEnds(journal);
+		await passFor(11 * 60_000);
+		expect(prompts).toHaveLength(2);
+		expect(of('autonomy.returned')).toMatchObject([
+			{ point: 'ci', reason: 'ci-failed', ref: { kind: 'run', id: '101', pr: 12 } },
+		]);
+	});
+	it('a run of another repository’s Actions is not this pull request’s and is left to the person', async () => {
+		const { host, github, prompts, of } = setup();
+		github.checks = [
+			{
+				name: 'upstream',
+				bucket: 'fail',
+				link: 'https://github.com/someone-else/other/actions/runs/555/job/1',
+			},
+		];
+		host.start();
+		await pass();
+		expect(prompts).toEqual([]);
+		expect(of('autonomy.decided')).toEqual([]);
+	});
+	it('a pull request found merged or closed is recorded as such and no longer read', async () => {
+		const { host, github, prompts, state } = setup();
+		github.prStates.set(12, 'MERGED');
+		github.checks = [failed(101)];
+		host.start();
+		await pass();
+		expect(state.recordedPrs).toMatchObject([
+			{ scopeId: scopeA, pr: { number: 12, state: 'MERGED' } },
+		]);
+		const reads = github.details;
+		await passFor(2 * 60_000);
+		expect(github.details).toBe(reads);
+		expect(prompts).toEqual([]);
+	});
+	it('one pull request GitHub cannot read does not stop the reads of the others', async () => {
+		const { host, github, prompts } = setup({
+			prs: { [scopeA]: pullRequest(12), [scopeB]: pullRequest(13) },
+			scopes: [scope(scopeA, '/a'), scope(scopeB, '/b')],
+		});
+		github.unreadable.add(12);
+		github.checksOf.set(13, [failed(301)]);
+		host.start();
+		await pass();
+		expect(prompts).toHaveLength(1);
+		expect(prompts[0]!.pr).toBe(13);
+		expect(github.detailReads).toContain(12);
+	});
+	it('the watch keeps the host from its idle stop while it looks for runs, and not at a level that gives ci to the person', async () => {
+		expect(idleBlocker({ ...idle, ci: true })).toBe('ci');
+		expect(idleBlocker({ ...idle, ci: false })).toBeNull();
+		const agent = setup();
+		agent.github.checks = [{ name: 'e2e', bucket: 'pending', link: runLink(102) }];
+		expect(agent.host.watching()).toBe(false);
+		agent.host.start();
+		expect(agent.host.watching()).toBe(true);
+		await pass();
+		expect(agent.host.watching()).toBe(true);
+		// The run ended green and the window after the last trigger passed: nothing keeps the host up.
+		agent.github.checks = [{ name: 'e2e', bucket: 'pass', link: runLink(102) }];
+		await passFor(12 * 60_000);
+		expect(agent.host.watching()).toBe(false);
+		const person = setup({ answers: { ci: 'you' } });
+		person.host.start();
+		await pass();
+		expect(person.host.watching()).toBe(false);
+	});
+	it('a failure handed to the person waits for them until they answer', async () => {
+		const { host, github, journal } = setup();
+		host.start();
+		github.checks = [failed(101)];
+		await pass();
+		github.checks = [failed(102)];
+		await pass();
+		expect(host.waitsForPerson()).toBe(false);
+		github.checks = [failed(103)];
+		await pass();
+		expect(host.waitsForPerson()).toBe(true);
+		await journal({ kind: 'turn.started', text: '', origin: 'agent' });
+		expect(host.waitsForPerson()).toBe(true);
+		await journal({ kind: 'turn.started', text: 'Look at the flaky test' });
+		expect(host.waitsForPerson()).toBe(false);
 	});
 	it('nothing is read while the level gives ci to the person', async () => {
 		const { host, github, prompts } = setup({ answers: { ci: 'you' } });

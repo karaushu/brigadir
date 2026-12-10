@@ -20,6 +20,7 @@ describe('refs of a pull request and a CI run (spec/autonomy#decisions)', () => 
 		pr: 12,
 		attempt: 1,
 		workflow: 'CI',
+		sha: 'abcdef0123456789abcdef0123456789abcdef01',
 		url: 'https://github.com/fixture/repo/actions/runs/101',
 	};
 	it("a pull request's ref carries its repo (scopeId) and link", () => {
@@ -27,10 +28,10 @@ describe('refs of a pull request and a CI run (spec/autonomy#decisions)', () => 
 		expect(isAutonomyRef({ kind: 'pullRequest', id: '12', scopeId })).toBe(true);
 		expect(isAutonomyRef({ kind: 'pullRequest', id: '12', url: pullRequest.url })).toBe(true);
 	});
-	it("a CI run's ref carries its repo, link, pull request, workflow and attempt (the fix's number of the two)", () => {
+	it("a CI run's ref carries its repo, link, pull request, workflow, attempt (the fix's number of the two) and commit", () => {
 		expect(isAutonomyRef(run)).toBe(true);
 		expect(isAutonomyRef({ ...run, attempt: 2 })).toBe(true);
-		for (const key of ['scopeId', 'pr', 'attempt', 'workflow', 'url'] as const) {
+		for (const key of ['scopeId', 'pr', 'attempt', 'workflow', 'sha', 'url'] as const) {
 			const { [key]: _dropped, ...rest } = run;
 			expect(isAutonomyRef(rest)).toBe(true);
 		}
@@ -38,6 +39,9 @@ describe('refs of a pull request and a CI run (spec/autonomy#decisions)', () => 
 	it('the parts are typed: a malformed part is refused', () => {
 		for (const patch of [
 			{ pr: '12' },
+			{ sha: 42 },
+			{ sha: '' },
+			{ sha: 'not a commit' },
 			{ pr: 0 },
 			{ attempt: 0 },
 			{ attempt: '1' },
@@ -55,6 +59,7 @@ describe('refs of a pull request and a CI run (spec/autonomy#decisions)', () => 
 		expect(isAutonomyRef({ ...pullRequest, pr: 12 })).toBe(false);
 		expect(isAutonomyRef({ ...pullRequest, attempt: 1 })).toBe(false);
 		expect(isAutonomyRef({ ...pullRequest, workflow: 'CI' })).toBe(false);
+		expect(isAutonomyRef({ ...pullRequest, sha: run.sha })).toBe(false);
 		// Neither is a plan's, nor findings a run's.
 		expect(isAutonomyRef({ kind: 'plan', id: 'p1', url: pullRequest.url })).toBe(false);
 		expect(isAutonomyRef({ kind: 'plan', id: 'p1', scopeId })).toBe(false);
@@ -125,16 +130,20 @@ describe('autonomy.returned (spec/autonomy#decisions, spec/autonomy#data)', () =
 });
 
 describe('the ci-fix turn marker (spec/autonomy#data)', () => {
-	it('carries its attempt', () => {
-		expect(isCrewTurnMarker({ kind: 'ci-fix', attempt: 1 })).toBe(true);
-		expect(isCrewTurnMarker({ kind: 'ci-fix', attempt: autonomyCIFixes })).toBe(true);
+	it('carries its attempt and its pull request', () => {
+		expect(isCrewTurnMarker({ kind: 'ci-fix', attempt: 1, pr: 12 })).toBe(true);
+		expect(isCrewTurnMarker({ kind: 'ci-fix', attempt: autonomyCIFixes, pr: 12 })).toBe(true);
 		for (const marker of [
 			{ kind: 'ci-fix' },
-			{ kind: 'ci-fix', attempt: 0 },
-			{ kind: 'ci-fix', attempt: -1 },
-			{ kind: 'ci-fix', attempt: 1.5 },
-			{ kind: 'ci-fix', attempt: '1' },
-			{ kind: 'ci-fix', attempt: 1, extra: true },
+			{ kind: 'ci-fix', attempt: 1 },
+			{ kind: 'ci-fix', pr: 12 },
+			{ kind: 'ci-fix', attempt: 0, pr: 12 },
+			{ kind: 'ci-fix', attempt: -1, pr: 12 },
+			{ kind: 'ci-fix', attempt: 1.5, pr: 12 },
+			{ kind: 'ci-fix', attempt: '1', pr: 12 },
+			{ kind: 'ci-fix', attempt: 1, pr: 0 },
+			{ kind: 'ci-fix', attempt: 1, pr: '12' },
+			{ kind: 'ci-fix', attempt: 1, pr: 12, extra: true },
 		])
 			expect(isCrewTurnMarker(marker)).toBe(false);
 	});
@@ -143,12 +152,12 @@ describe('the ci-fix turn marker (spec/autonomy#data)', () => {
 			isSessionEvent({
 				kind: 'turn.started',
 				text: 'Fix it',
-				crew: { kind: 'ci-fix', attempt: 1 },
+				crew: { kind: 'ci-fix', attempt: 1, pr: 12 },
 			})
 		).toBe(true);
-		expect(isSessionEvent({ kind: 'turn.started', text: 'Fix it', crew: { kind: 'ci-fix' } })).toBe(
-			false
-		);
+		expect(
+			isSessionEvent({ kind: 'turn.started', text: 'Fix it', crew: { kind: 'ci-fix', attempt: 1 } })
+		).toBe(false);
 	});
 	it('two tries per pull request', () => {
 		expect(autonomyCIFixes).toBe(2);
@@ -194,6 +203,14 @@ describe('the text of «Agent fixes it» (spec/pull-requests-and-ci#ci-failed-st
 		expect(text).toContain('Run vitest');
 		expect(text).toContain('expected 2 to be 3');
 		expect(text).toContain('gh run view 101 --log-failed');
+	});
+	it("with the run's repository the command reads the run there, and the agent's text links the run", () => {
+		const { text } = ciFixPrompt(detail, job, job.steps[1]!, 'agent', 'fixture/repo');
+		expect(text).toContain('gh run view 101 --repo fixture/repo --log-failed');
+		expect(text).toContain('https://github.com/fixture/repo/actions/runs/101');
+		expect(ciFixPrompt(detail, job, job.steps[1]!, 'person', 'fixture/repo').text).toContain(
+			'gh run view 101 --repo fixture/repo --log-failed'
+		);
 	});
 	it("at an autonomy level that gives ci to the agent, the text adds the push to the pull request's branch", () => {
 		expect(ciFixPrompt(detail, job, job.steps[1]!, 'agent').text).toContain(push);

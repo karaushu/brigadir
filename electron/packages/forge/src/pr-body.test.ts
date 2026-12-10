@@ -63,6 +63,17 @@ describe('the GitHub Actions run of a check (spec/autonomy#ci)', () => {
 		])
 			expect(checkRunId(link)).toBeNull();
 	});
+	it("with a repository, only that repository's Actions runs count", () => {
+		expect(
+			checkRunId('https://github.com/fixture/repo/actions/runs/101/job/9001', repository)
+		).toBe(101);
+		for (const link of [
+			'https://github.com/someone-else/other/actions/runs/101/job/9001',
+			'https://github.com/fixture/repo-fork/actions/runs/101/job/9001',
+			'https://buildkite.com/fixture/repo/actions/runs/101',
+		])
+			expect(checkRunId(link, repository)).toBeNull();
+	});
 });
 
 describe('reading and writing the description (spec/autonomy#pull-request)', () => {

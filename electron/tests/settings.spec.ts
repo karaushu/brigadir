@@ -143,11 +143,13 @@ test('settings persist theme and restart language, retain dirty edits and match 
 			'true'
 		);
 		await dialog.getByRole('tab', { name: 'Appearance', exact: true }).press('End');
-		// spec/settings-modules-and-onboarding#module-settings-popup: Modules is the seventh tab, last; remote access settings are the module's popup.
+		// spec/settings-modules-and-onboarding#module-settings-popup: Modules is the eighth tab, last; remote access settings are the module's popup.
 		await expect(dialog.getByRole('tab', { name: 'Modules', exact: true })).toBeFocused();
 		await dialog.getByRole('tab', { name: 'Modules', exact: true }).press('ArrowLeft');
 		await expect(dialog.getByRole('tab', { name: 'Templates', exact: true })).toBeFocused();
 		await dialog.getByRole('tab', { name: 'Templates', exact: true }).press('ArrowLeft');
+		await expect(dialog.getByRole('tab', { name: 'Autonomy', exact: true })).toBeFocused();
+		await dialog.getByRole('tab', { name: 'Autonomy', exact: true }).press('ArrowLeft');
 		await expect(dialog.getByRole('tab', { name: 'Agents', exact: true })).toBeFocused();
 		await dialog.getByRole('tab', { name: 'Agents', exact: true }).press('ArrowLeft');
 		await expect(dialog.getByRole('tab', { name: 'Notifications', exact: true })).toBeFocused();
@@ -188,11 +190,13 @@ test('settings persist theme and restart language, retain dirty edits and match 
 				)
 		).toBeLessThanOrEqual(0.001);
 		await dialog.getByRole('tab', { name: 'Appearance', exact: true }).press('End');
-		// spec/settings-modules-and-onboarding#module-settings-popup: Modules is the seventh tab, last; remote access settings are the module's popup.
+		// spec/settings-modules-and-onboarding#module-settings-popup: Modules is the eighth tab, last; remote access settings are the module's popup.
 		await expect(dialog.getByRole('tab', { name: 'Modules', exact: true })).toBeFocused();
 		await dialog.getByRole('tab', { name: 'Modules', exact: true }).press('ArrowLeft');
 		await expect(dialog.getByRole('tab', { name: 'Templates', exact: true })).toBeFocused();
 		await dialog.getByRole('tab', { name: 'Templates', exact: true }).press('ArrowLeft');
+		await expect(dialog.getByRole('tab', { name: 'Autonomy', exact: true })).toBeFocused();
+		await dialog.getByRole('tab', { name: 'Autonomy', exact: true }).press('ArrowLeft');
 		await expect(dialog.getByRole('tab', { name: 'Agents', exact: true })).toBeFocused();
 		await dialog.getByRole('tab', { name: 'Agents', exact: true }).press('ArrowLeft');
 		await expect(dialog.getByRole('tab', { name: 'Notifications', exact: true })).toBeFocused();

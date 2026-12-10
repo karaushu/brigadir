@@ -1,8 +1,9 @@
 import {
 	autonomyGapsSentence,
 	autonomyGapsText,
+	isOwnQueuedPrompt,
 	isPlanApproval,
-	planAsks,
+	promptQueue,
 	type PermissionRequest,
 	type EventRecord,
 	type PRRef,
@@ -131,20 +132,41 @@ export class AutonomyPoints {
 		);
 	}
 	/**
+	 * spec/autonomy#plan: the person answered this presentation — a message of theirs reached the agent after it, or one still waits in the
+	 * queue (the agent has not read it yet, whatever the plan it presents meanwhile).
+	 */
+	private personAnswered(plan: PresentedPlan, records: readonly EventRecord[]) {
+		const queue = promptQueue(records);
+		if ([...queue.prompts, ...(queue.held ?? [])].some(isOwnQueuedPrompt)) return true;
+		const at = this.presentedAt(plan, records);
+		return records.some(
+			({ seq, event }) =>
+				seq > at &&
+				((event.kind === 'turn.started' &&
+					!event.crew &&
+					!event.review &&
+					event.origin !== 'agent') ||
+					(event.kind === 'prompt.steered' && isOwnQueuedPrompt(event.prompt)))
+		);
+	}
+	/**
 	 * spec/autonomy#plan: at Full the host approves a plan its plan review passed, or the arbiter accepted. A plan with no plan review, or one
 	 * the person answered, waits for the person.
 	 */
 	plan(handover = false) {
 		return this.serial(async () => {
-			if (this.deps.life.current('plan') !== 'host') return;
+			// spec/autonomy#gaps: the gaps go to the author by their own row — a Custom table may give them away and keep the plan.
+			const approves = () => this.deps.life.current('plan') === 'host',
+				gapsAway = () => this.deps.life.current('gaps') === 'agent';
+			if (!approves() && !gapsAway()) return;
 			await this.deps.reviewSettled().catch(() => {});
 			const plan = this.deps.planWaiting();
 			if (!plan) return;
 			const records = this.deps.records();
-			// A plan the person answered meanwhile (Plan further…, edits, chat) is the person's.
-			if (planAsks(records).length) return;
+			if (this.personAnswered(plan, records)) return;
 			const review = this.deps.planOutcome();
 			if (!review || review.approved || ['stopped', 'failed', 'outdated'].includes(review.state)) {
+				if (!approves()) return;
 				const since = this.sinceApproval(records);
 				if (
 					!records.some(
@@ -159,7 +181,7 @@ export class AutonomyPoints {
 				return;
 			}
 			if (!(review.state === 'passed' || (review.state === 'accepted' && review.byArbiter))) return;
-			if (review.gaps.length && this.deps.life.current('gaps') === 'agent') {
+			if (review.gaps.length && gapsAway()) {
 				const sent = records.findLast(
 					({ event }) =>
 						event.kind === 'autonomy.decided' &&
@@ -206,6 +228,7 @@ export class AutonomyPoints {
 					return;
 				}
 			}
+			if (!approves()) return;
 			const at = this.presentedAt(plan, records);
 			if (!(await this.deps.approvePlan(plan))) return;
 			await this.deps.life.decided({
@@ -248,34 +271,38 @@ export class AutonomyPoints {
 		return this.serial(async () => {
 			if ((await this.deps.life.answer('budget')) !== 'host') return;
 			if (this.deps.budget?.pending()?.id !== id) return;
+			const records = this.deps.records();
 			const asked =
-				this.deps
-					.records()
-					.findLast(({ event }) => event.kind === 'budget.reached' && event.id === id)?.seq ??
+				records.findLast(({ event }) => event.kind === 'budget.reached' && event.id === id)?.seq ??
 				Number.MAX_SAFE_INTEGER;
+			// The decision is journaled before the card is answered: a host stopped in between answers the same card at its next start, once.
+			if (!this.budgetDecided(id, records))
+				await this.deps.life.decided({
+					point: 'budget',
+					by: 'host',
+					summary: 'Finish turns, then stop',
+					ref: { kind: 'budget', id },
+					handover: handover && this.changedSince(asked),
+				});
 			await this.deps.decideBudget(id);
-			await this.deps.life.decided({
-				point: 'budget',
-				by: 'host',
-				summary: 'Finish turns, then stop',
-				ref: { kind: 'budget', id },
-				handover: handover && this.changedSince(asked),
-			});
 			void this.budgetStop().catch(() => {});
 		});
+	}
+	private budgetDecided(id: string, records: readonly EventRecord[]) {
+		return records.findLast(
+			({ event }) =>
+				event.kind === 'autonomy.decided' &&
+				event.point === 'budget' &&
+				event.ref.kind === 'budget' &&
+				event.ref.id === id
+		);
 	}
 	/** The budget question the host answered whose pull request is still owed: the hold it set stands and nothing was published since. */
 	private owedBudget(): string | null {
 		const hold = this.deps.budget?.currentHold();
 		if (hold?.state !== 'finish') return null;
 		const records = this.deps.records();
-		const decided = records.findLast(
-			({ event }) =>
-				event.kind === 'autonomy.decided' &&
-				event.point === 'budget' &&
-				event.ref.kind === 'budget' &&
-				event.ref.id === hold.id
-		);
+		const decided = this.budgetDecided(hold.id, records);
 		if (!decided) return null;
 		const done = records.some(
 			({ seq, event }) =>
@@ -293,36 +320,46 @@ export class AutonomyPoints {
 	 */
 	async budgetStop() {
 		if (this.publishing || this.deps.stopping()) return;
-		const owed = this.owedBudget();
-		if (!owed) return;
-		if (this.deps.busy() || (await this.deps.budget?.membersWorking().catch(() => false))) {
-			if (this.timer) clearTimeout(this.timer);
-			this.timer = setTimeout(() => {
-				this.timer = null;
-				void this.budgetStop().catch(() => {});
-			}, budgetPollMs);
-			this.timer.unref?.();
-			return;
-		}
+		if (!this.owedBudget()) return;
+		// Taken before the first wait: two callers at once (a hand-over and a turn's end) publish once.
 		this.publishing = true;
+		let wait = false;
 		try {
+			wait = this.deps.busy() || !!(await this.deps.budget?.membersWorking().catch(() => false));
+			// Read again after the wait: the person may have raised the budget or answered meanwhile.
+			const owed = this.owedBudget();
+			if (wait || !owed || this.deps.stopping()) return;
 			const hold = this.deps.budget?.currentHold();
 			try {
 				const result = await this.deps.publishBudget(
 					hold ? { provider: hold.provider, budget: hold.budget } : null
 				);
-				await this.deps.recordPullRequest(result.scopeId, result.pr).catch(() => {});
+				// Journaled before the pull request is recorded, so the pull request's watch knows it as Brigadir's, not the agent's.
 				await this.deps.life.decided({
 					point: 'budget',
 					by: 'host',
 					summary: `stopped at the budget · draft pull request #${result.pr.number}`,
-					ref: { kind: 'pullRequest', id: String(result.pr.number) },
+					ref: {
+						kind: 'pullRequest',
+						id: String(result.pr.number),
+						scopeId: result.scopeId,
+						url: result.pr.url,
+					},
 				});
+				await this.deps.recordPullRequest(result.scopeId, result.pr).catch(() => {});
 			} catch {
 				await this.deps.life.returned('budget', 'no-pull-request', { kind: 'budget', id: owed });
 			}
 		} finally {
 			this.publishing = false;
+			if (wait) {
+				if (this.timer) clearTimeout(this.timer);
+				this.timer = setTimeout(() => {
+					this.timer = null;
+					void this.budgetStop().catch(() => {});
+				}, budgetPollMs);
+				this.timer.unref?.();
+			}
 		}
 	}
 }

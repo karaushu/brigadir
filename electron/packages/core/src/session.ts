@@ -293,8 +293,10 @@ export type SessionEvent =
 			hired: AutoHired[];
 			/** spec/crew#auto-move: the move into a worktree failed, so the hire did not start. */
 			reason?: 'no-worktree';
-			/** spec/crew#auto-tests: a hire of testers the host decided itself — no `crew.hire.requested` came before, so the hire is here. */
+			/** spec/crew#auto-tests: a hire the host decided itself — no `crew.hire.requested` came before, so the hire is here. */
 			hire?: AutoHire;
+			/** spec/autonomy#hiring: with `hire`, a hire the level gave to Brigadir — an ordinary hire, not one of testers. */
+			autonomy?: true;
 	  }
 	/** spec/crew#auto-move: a task without isolation moves into a worktree before its hire; the newest event of an id is its chat row. */
 	| WorkspaceMoveEvent

@@ -11,6 +11,7 @@ import {
 	isTaskAgentRequest,
 	samePullRequest,
 	autonomyLevelName,
+	isTesterHireEvent,
 	type PRRef,
 	waitsForPerson,
 	statusAfterStop,
@@ -698,6 +699,7 @@ export async function startHost(config: HostConfig) {
 				? new AutoCrewHost({
 						...deps,
 						app: (method, params) => (ui ? ui.request(method, params) : null),
+						attached: () => !!ui,
 						workspace: {
 							hold: holdWorkspace,
 							gate: gateWorkspace,
@@ -966,7 +968,13 @@ export async function startHost(config: HostConfig) {
 		const root = snapshots?.current.scopes.find(
 			(scope) => scope.kind === 'root' && scope.available !== false
 		);
-		const refusal = moveRefusal(current, { moving: false, git: !!root && isGitScope(root) });
+		// A task whose first turn starts now still reads `queued`: it is not busy for the move that goes before that turn.
+		const refusal = moveRefusal(
+			busy || !['queued', 'backlog'].includes(current.status)
+				? current
+				: { ...current, status: 'completed' as const },
+			{ moving: false, git: !!root && isGitScope(root) }
+		);
 		if (refusal === 'worktree' || refusal === moveRefusals.busy) return false;
 		if (refusal) {
 			await autonomy.lowerForWorktree();
@@ -2037,7 +2045,7 @@ export async function startHost(config: HostConfig) {
 		{
 			question: UserQuestion;
 			/** `decided`: nobody asked the person — the agent decides at the task's level (spec/autonomy#questions). */
-			finish(answer: QuestionAnswer | null, decided?: { error: string }): Promise<void>;
+			finish(answer: QuestionAnswer | null, decided?: { error: string }): Promise<boolean>;
 		}
 	>();
 	const proposals = new Map<
@@ -2326,7 +2334,12 @@ export async function startHost(config: HostConfig) {
 	}
 	/** spec/reviews#classes: an approved hire raises the class, a hire of testers the host decided itself does not (spec/crew#auto-tests); a dismissal may bring the hired parts back. */
 	function classEvent(event: SessionEvent) {
-		if (event.kind === 'crew.hire.resolved' && event.approved && event.hired.length && !event.hire)
+		if (
+			event.kind === 'crew.hire.resolved' &&
+			event.approved &&
+			event.hired.length &&
+			!isTesterHireEvent(event)
+		)
 			void taskClass.hired().catch(() => {});
 		if (event.kind === 'crew.worker.dismissed') void taskClass.dismissed().catch(() => {});
 		// spec/reviews#plan-mode: back from the plan mode after an approval, and the ask for a plan still owed.
@@ -2484,10 +2497,15 @@ export async function startHost(config: HostConfig) {
 	 * spec/autonomy#questions: a question the agent decides itself — journaled as asked and resolved `by: autonomy`; the call gets the
 	 * error. `finish` — a waiting question handed over at a new level (spec/autonomy#change).
 	 */
-	async function decideQuestion(question: UserQuestion, finish?: (error: string) => Promise<void>) {
+	async function decideQuestion(
+		question: UserQuestion,
+		finish?: (error: string) => Promise<boolean>
+	) {
 		const error = autonomyQuestionError(autonomy.level());
-		if (finish) await finish(error);
-		else {
+		// A question the person answered meanwhile is theirs: nothing is decided.
+		if (finish) {
+			if (!(await finish(error))) return error;
+		} else {
 			await emit({ kind: 'question.requested', question });
 			await emit({ kind: 'question.resolved', id: question.id, answer: null, by: 'autonomy' });
 		}
@@ -2512,7 +2530,7 @@ export async function startHost(config: HostConfig) {
 				void finish(null).catch(reject);
 			};
 			const finish = async (answer: QuestionAnswer | null, decided?: { error: string }) => {
-				if (!questions.delete(question.id)) return;
+				if (!questions.delete(question.id)) return false;
 				signal.removeEventListener('abort', abort);
 				try {
 					await emit({
@@ -2527,6 +2545,7 @@ export async function startHost(config: HostConfig) {
 				} catch (e) {
 					reject(e);
 				}
+				return true;
 			};
 			questions.set(question.id, { question, finish });
 			void emit({ kind: 'question.requested', question })
@@ -3564,18 +3583,22 @@ export async function startHost(config: HostConfig) {
 		await ensureAgent();
 		// spec/chat-turns-plans-and-questions#agent-started-turns: a turn the agent began on its own has no prompt to send again.
 		if (turn?.kind !== 'turn.started' || turn.origin === 'agent') return;
-		await beginPrompt(
-			turn.review
-				? { kind: 'submitReview', text: turn.text, review: turn.review }
-				: {
-						kind: 'prompt',
-						text: turn.text,
-						...(turn.attachments?.length
-							? { attachmentIds: turn.attachments.map((item) => item.id) }
-							: {}),
-						...(turn.crew ? { crew: turn.crew } : {}),
-					}
-		);
+		const again: PromptCommand = turn.review
+			? { kind: 'submitReview', text: turn.text, review: turn.review }
+			: {
+					kind: 'prompt',
+					text: turn.text,
+					...(turn.attachments?.length
+						? { attachmentIds: turn.attachments.map((item) => item.id) }
+						: {}),
+					...(turn.crew ? { crew: turn.crew } : {}),
+				};
+		// spec/autonomy#worktree: a move the level asks for goes first; the retried turn waits in the queue for the host in the worktree.
+		if (await autonomyMoveDue().catch(() => false)) {
+			await queueWhileMoving(again);
+			return;
+		}
+		await beginPrompt(again);
 	}
 	/** The agent's MCP tools (spec/crew#task-type): the relay session (`serveMcp`) and a per-call `mcp` peer reach the same checks. */
 	async function mcpRequest(

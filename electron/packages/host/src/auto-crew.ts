@@ -65,6 +65,8 @@ import { WorkspaceMover, type MoveWork } from './workspace-mover';
 export type AutoCrewDeps = CrewHostDeps & {
 	/** Ask the app (the window's peer); null when no window is connected. */
 	app(method: string, params: unknown): Promise<unknown> | null;
+	/** The app is attached (its requests have someone to answer them). */
+	attached?(): boolean;
 	/** spec/crew#auto-move: the host's hold for moving the task into a worktree; absent where the host cannot restart (unit tests). The
 	 *  host's own `mover` when it has one (spec/tasks#move-to-worktree: one move, two starters); otherwise this host makes one on the hold. */
 	workspace?: {
@@ -582,7 +584,9 @@ export class AutoCrewHost extends CrewHost {
 			approved: decision.approved,
 			parts: edited ? parts : null,
 			hired,
-			...(byHost && !carded ? { hire: { ...pending, parts } } : {}),
+			...(byHost && !carded
+				? { hire: { ...pending, parts }, ...(testers ? {} : { autonomy: true as const }) }
+				: {}),
 		});
 		// spec/autonomy#hiring: the decided row `hired by Brigadir · N workers`.
 		if (by === 'host' && !testers)
@@ -632,7 +636,9 @@ export class AutoCrewHost extends CrewHost {
 				parts: null,
 				hired: [],
 				reason: 'no-worktree',
-				...(byHost && !this.carded(hire.id) ? { hire } : {}),
+				...(byHost && !this.carded(hire.id)
+					? { hire, ...(isTesterHire(hire.parts) ? {} : { autonomy: true as const }) }
+					: {}),
 			});
 		}
 		await this.deps.prompt(
@@ -679,7 +685,9 @@ export class AutoCrewHost extends CrewHost {
 			approved: hired.length > 0,
 			parts: null,
 			hired,
-			...(byHost && !this.carded(hire.id) ? { hire } : {}),
+			...(byHost && !this.carded(hire.id)
+				? { hire, ...(isTesterHire(hire.parts) ? {} : { autonomy: true as const }) }
+				: {}),
 		});
 		// The agent's call still waits (a hire of testers the host was starting): it gets the result as the call's answer.
 		if (this.hireWaiter?.hire.id === hire.id) {
@@ -742,9 +750,14 @@ export class AutoCrewHost extends CrewHost {
 				).catch(() => null);
 				if (!isRecord(answer) || answer.ask === true || !isAutoModelAnswer(answer)) continue;
 				if (this.modelWaiters.get(id) !== waiter) continue;
-				const base = autoRole(this.auto, request.role) ?? this.auto.roles[0]!;
-				const role = await this.addModelRole(base, answer, request.reason);
+				// Taken before the role is written: the person's answer meanwhile finds no card to answer.
 				this.modelWaiters.delete(id);
+				const base = autoRole(this.auto, request.role) ?? this.auto.roles[0]!;
+				const role = await this.addModelRole(base, answer, request.reason).catch(() => null);
+				if (!role) {
+					this.modelWaiters.set(id, waiter);
+					continue;
+				}
 				await this.deps.emit({
 					kind: 'crew.model.resolved',
 					id,
@@ -1191,7 +1204,8 @@ export class AutoCrewHost extends CrewHost {
 		// spec/autonomy#model: at a level that gives the model to Brigadir it is answered as with `Any catalog model`; the call names it.
 		const autonomy = this.autoDeps.autonomy,
 			byLevel = autonomy?.answer('model') === 'host';
-		if (byLevel && (!request.model || !request.provider))
+		// Without the app nobody checks the names: the card stays for the person (spec/autonomy#model).
+		if (byLevel && (!request.model || !request.provider) && (this.autoDeps.attached?.() ?? true))
 			throw new Error(autonomyModelError(autonomy!.level()));
 		// spec/crew#auto-model: with `Any catalog model` the app checks the names against the provider's catalog; no card.
 		const chosen = this.autoDeps.app('auto_model', request);

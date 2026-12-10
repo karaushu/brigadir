@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { isWebURL, type PRRef, type Scope, type TaskKey } from '@brigadir/core';
+import { isGitScope, isWebURL, type PRRef, type Scope, type TaskKey } from '@brigadir/core';
 import {
 	commitMessageContext,
 	commitMessagePrompt,
@@ -82,9 +82,14 @@ export async function budgetPullRequest(deps: Deps): Promise<BudgetPullRequest> 
 	const run = deps.gh ?? runGh,
 		task = await deps.store.task(deps.key),
 		title = task.title.trim() || 'Work stopped at the budget';
+	// Only the task's own branch is pushed: a task without its worktree works on the project's branch.
+	if (task.launch?.isolation !== 'worktree') throw new Error('The task has no worktree');
 	const snapshots = await readSnapshots(deps.store, deps.key);
 	if (!snapshots) throw new Error('The task has no snapshots');
-	const scopes = snapshots.scopes.filter((scope) => scope.available !== false);
+	// The task's selected Git repos; a plain folder attached to it is read, never committed.
+	const scopes = snapshots.scopes.filter(
+		(scope) => scope.available !== false && scope.selected && isGitScope(scope)
+	);
 	const preview = await previewCommits(scopes, snapshots);
 	if (preview.scopes.length) {
 		const message = await commitMessage(
@@ -114,7 +119,8 @@ export async function budgetPullRequest(deps: Deps): Promise<BudgetPullRequest> 
 			() => ''
 		);
 		const remote = await gitText(scope.path, ['remote', 'get-url', 'origin']).catch(() => '');
-		if (own && remote) await push(scope, own).catch(() => {});
+		// A repo the root's commit points at must reach the remote first, or the pull request names a commit nobody can fetch.
+		if (own && remote) await push(scope, own);
 	}
 	await push(root, branch);
 	const section = budgetSection(deps.budget);
@@ -128,8 +134,8 @@ export async function budgetPullRequest(deps: Deps): Promise<BudgetPullRequest> 
 			'body',
 			'--jq',
 			'.body',
-		]).catch(() => null);
-		if (body !== null && !body.includes(budgetSectionMarker))
+		]);
+		if (!body.includes(budgetSectionMarker))
 			await gh(
 				run,
 				root.path,

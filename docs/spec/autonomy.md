@@ -221,8 +221,12 @@ and `needs-you`; raising the budget resumes it.
 - **The turns have ended** when the task's own turn and every member's turn (a member's `task.json` reads `working`)
   are over; the host looks again at each turn's end and every 15 seconds meanwhile. A budget raised before that
   publishes nothing.
+- **What is published:** the task's selected Git repos in its worktree — a repo the root points at is pushed first, and
+  its failed push fails the whole step. A task without its worktree publishes nothing (its branch is the project's).
 - **The section** `Stopped at the budget` names the budget reached and says that raising it in Brigadir resumes the
-  task. It is added once to the description of an open pull request; a rewrite of the description keeps it.
+  task. It is added once to the description of an open pull request; a rewrite of the description keeps it. The
+  host's `Review` and `Decided without you` sections follow as for the agent's pull request
+  ([Opening the pull request](#pull-request)).
 - **The journal** gets `autonomy.decided` `{point: budget, ref: {kind: budget, id}}` with the answer, and after the
   push `{point: budget, ref: {kind: pullRequest, id: <n>}}`, the row `stopped at the budget · draft pull request #<n>`.
   A commit, push or pull request that fails journals `budget goes to you · no pull request` instead. Either way the
@@ -479,7 +483,8 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 - Journal events: `autonomy.level`, `autonomy.decided`, `autonomy.returned` (rule 2: new kinds, nothing new required
   elsewhere). A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
   `pr`; the chat shows its decision row instead of the message. A CI run's ref also carries its commit (`sha`).
-  `question.resolved` gains `by: autonomy`; `workspace.move` gains `by: autonomy`; a review's finding gains
+  `question.resolved` gains `by: autonomy`; `workspace.move` gains `by: autonomy`; `crew.hire.resolved` gains
+  `autonomy: true` (with `hire`: a hire the level gave to Brigadir, not one of testers); a review's finding gains
   `acceptedBy` and `acceptedReason`; an `ask_foreman` question gains `answeredBy: arbiter`. The arbiter's round
   journals `task-review.arbiter` `{id, point, state: started | ruled | failed | cancelled, arbiter, provider, rulings?,
   failure?}`; the review keeps its latest round as `arbiter` ([Data](reviews.md#data)). When no arbiter is resolved

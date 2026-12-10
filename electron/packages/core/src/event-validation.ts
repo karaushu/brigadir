@@ -478,7 +478,7 @@ const checks: Record<string, Check> = {
 			parts: nil(array(isAutoHirePart)),
 			hired: array(isAutoHired),
 		},
-		{ reason: (v) => v === 'no-worktree', hire: isAutoHire }
+		{ reason: (v) => v === 'no-worktree', hire: isAutoHire, autonomy: (v) => v === true }
 	),
 	'workspace.move': isWorkspaceMoveFields,
 	'worktree.joined': isWorktreeJoinedFields,

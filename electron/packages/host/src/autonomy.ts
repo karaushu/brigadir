@@ -64,6 +64,10 @@ export type AutonomyDeps = {
 	emit(event: SessionEvent): Promise<void>;
 	stopping(): boolean;
 };
+/** spec/autonomy#decisions: a ref's id fits the journal's 200 characters (an agent's request id may be longer); the rest is cut. */
+function journalRef(ref: AutonomyRef): AutonomyRef {
+	return 'id' in ref && ref.id.length > 200 ? { ...ref, id: ref.id.slice(0, 200) } : ref;
+}
 /**
  * spec/autonomy#change: a task host's side of autonomy — the level the session starts with (its brief), the notice at the head of the
  * next prompt after a change (`autonomy.json` keeps what the agent was told, across a restart), the global level's entry in the journal
@@ -123,7 +127,7 @@ export class AutonomyLife {
 			by: input.by,
 			level: this.level(),
 			summary: decisionSummary(input.summary),
-			ref: input.ref,
+			ref: journalRef(input.ref),
 			...(input.handover ? { handover: true as const } : {}),
 		});
 	}
@@ -134,7 +138,7 @@ export class AutonomyLife {
 			point,
 			reason,
 			level: this.level(),
-			...(ref ? { ref } : {}),
+			...(ref ? { ref: journalRef(ref) } : {}),
 		});
 	}
 	/**

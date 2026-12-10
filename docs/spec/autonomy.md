@@ -1,0 +1,412 @@
+# Autonomy
+
+Autonomy says who answers at each decision point of a task: the person, the agent, Brigadir (the host) or an
+[arbiter](#arbiter). It adds no step of its own. The plan, the plan review, the code, the reviews, the pull request and
+CI run as [Reviews](reviews.md), [Crew](crew.md) and [Pull requests and CI](pull-requests-and-ci.md) describe them;
+autonomy only changes who gives the answer the flow waits for. At the top level the person gets a pull request with its
+review and a list of what was decided without them.
+
+<a id="levels"></a>
+
+## Levels
+
+| Level  | `level`  | Line in the popover                                              | Ukrainian (name · line)                                                      |
+| ------ | -------- | ---------------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| Off    | `off`    | `Agents ask you at every decision.`                              | `Вимкнено` · `Агенти питають тебе на кожному рішенні.`                       |
+| Light  | `light`  | `An arbiter settles review disputes; the rest asks you.`         | `Легкий` · `Суперечки ревʼю вирішує арбітр, решту питають тебе.`              |
+| Medium | `medium` | `You approve the plan. Agents take it to the pull request.`      | `Середній` · `Ти погоджуєш план. Далі агенти самі доводять до pull request.` |
+| Full   | `full`   | `Agents bring you a reviewed pull request.`                      | `Повний` · `Агенти приносять тобі pull request з ревʼю.`                      |
+| Custom | `custom` | `Your own choices in Settings.`                                  | `Власний` · `Твій вибір у налаштуваннях.`                                     |
+
+- **The default is Off:** the product as it is without autonomy.
+- **Two places hold a level.** The global level (`autonomy.level` in Settings) and the task's own (`task.autonomy`,
+  `null` = follow the global one). A task's level is its own level when set, else the global one. There is no
+  project level.
+- **Custom** is the global [table](#settings) as the person edited it. A task set to Custom reads that table; there is
+  no table per task.
+- **A change applies to running tasks.** A change of the global level reaches every task that follows it, running ones
+  included; a task with its own level keeps it. The change takes effect at once ([Changing the level](#change)).
+- **Which tasks.** A GUI task: solo, [Auto](crew.md#auto) or a named crew's foreman with its workers (a crew runs at its
+  root task's level). A CLI task runs at Off: its agent's own terminal asks. A main-tree task runs at Off: it has no
+  reviews and no pull request ([Points](reviews.md#points)). A reviewer, an arbiter and a worker have no level of their
+  own.
+
+<a id="points"></a>
+
+## Decision points
+
+Who answers at each point, per level. `You` is the person, `Brigadir` the host, `Agent` the task's agent (the solo or
+Auto agent, or the foreman), `Arbiter` the [arbiter](#arbiter).
+
+| Point                                                    | `point`           | Off | Light   | Medium   | Full     | Choices in Custom  |
+| -------------------------------------------------------- | ----------------- | --- | ------- | -------- | -------- | ------------------ |
+| [Plan approval](#plan)                                   | `plan`            | You | You     | You      | Brigadir | You · Brigadir     |
+| [Open findings of the plan review](#disputes)            | `planDisputes`    | You | Arbiter | You      | Arbiter  | You · Arbiter      |
+| [Gaps in the ticket](#gaps)                              | `gaps`            | You | You     | You      | Agent    | You · Agent        |
+| [The agent's question](#questions) (`ask_user`)          | `questions`       | You | You     | You      | Agent    | You · Agent        |
+| [Hiring workers](#hiring)                                | `hire`            | You | You     | Brigadir | Brigadir | You · Brigadir     |
+| [A model outside the roles](#model)                      | `model`           | You | You     | Brigadir | Brigadir | You · Brigadir     |
+| [Open findings of a code review](#disputes)              | `codeDisputes`    | You | Arbiter | Arbiter  | Arbiter  | You · Arbiter      |
+| [A worker's question nobody answered](#worker-questions) | `workerQuestions` | You | Arbiter | Arbiter  | Arbiter  | You · Arbiter      |
+| [Opening the pull request](#pull-request)                | `pullRequest`     | You | You     | Agent    | Agent    | You · Agent        |
+| [A failed CI check](#ci)                                 | `ci`              | You | You     | Agent    | Agent    | You · Agent        |
+| [The task budget](#budget)                               | `budget`          | You | You     | You      | Brigadir | You · Brigadir     |
+
+- **Medium** keeps the plan with the person, together with what the plan review leaves open and the ticket's gaps:
+  they are read with the plan. From the approved plan on, the work goes to the pull request without asking.
+- **The [stop list](#stop-list)** asks the person at every level, Full included.
+- **Permissions are not a decision point.** A permission request is answered as the session's mode says, at every
+  level; autonomy never answers one ([Non-goals](#non-goals)).
+- **When the answerer cannot answer** — no arbiter is available, the arbiter fails, there is no plan review — the
+  point goes to the person as at Off, and the row of that point says why ([Rows](#rows)).
+
+<a id="plan"></a>
+
+### Plan approval
+
+At Full, Brigadir approves a plan for approval or the root foreman's split when its [plan review](reviews.md#plan-review)
+ends `passed`, or `accepted` by the arbiter. It sends the option `Approve plan` would send
+([Plan for approval](chat-turns-plans-and-questions.md#plan-approval)), or `Start workers` for a split.
+
+- A plan with no plan review — `Plan review` is `Off`, or no reviewer is available, or the review was stopped — waits
+  for the person: a plan nobody else read is not approved by the host.
+- A plan the person answered meanwhile (`Plan further…`, edits, chat) is the person's: the host approves only a
+  presentation the person has not answered.
+- The folded card reads `The plan is approved by Brigadir · <mode>`.
+
+<a id="disputes"></a>
+
+### Open findings of a review
+
+What a review's closure check leaves open — findings still open and problems the fix brought in — goes to the arbiter
+instead of the person ([The loop](reviews.md#loop), step 4; [The loop on a plan](reviews.md#plan-loop), step 4). The
+arbiter rules on each open finding: `fix` or `accept` ([The arbiter](#arbiter)).
+
+- **`fix`** sends the findings to the author as one batch, as `Fix {n}` does, headed `The arbiter ruled that N
+  findings must be fixed…` with the arbiter's reason under each. The author fixes them; objecting again is not offered.
+  Then one more closure check by the reviewer.
+- **`accept`** records the finding as `accepted` with `acceptedBy: arbiter` and the arbiter's reason; its thread is
+  resolved.
+- **Again as often as needed.** Whatever the next closure check leaves open goes to the arbiter again. There is no
+  limit on rounds; the task's [token budget](agents-and-providers.md#task-budget) bounds them.
+- All closed or accepted → the review ends `passed`, or `accepted` when the arbiter accepted any finding. A review
+  before the PR that the agent started then prompts it to open the pull request ([`review_before_pr`](reviews.md#before-pr-tool)).
+- The person can still answer while the arbiter reads: `Fix {n}` or `Accept` in the strip cancels the arbiter's round,
+  and the person's answer stands.
+
+<a id="gaps"></a>
+
+### Gaps in the ticket
+
+At Full, the plan review's `gaps[]` go to the author with the findings' batch instead of to the person: `Decide each gap
+yourself: choose what the ticket most likely means, write it in the plan under "Assumptions", and record it with
+record_decision.` A review that has gaps only sends them as a batch of their own, and the plan is presented again before
+the host approves it.
+
+<a id="questions"></a>
+
+### The agent's question
+
+At Full, `ask_user` does not reach the person. The host answers the call at once with the error `No answer: this task
+runs at Full autonomy. Choose what you would recommend, record it with record_decision, and go on.`, and journals
+`question.requested` and `question.resolved` with `answer: null` and `by: autonomy`, so the chat shows the question
+with the line `Decided by the agent`.
+
+- A question about an action on the [stop list](#stop-list) reaches the person at every level: the agent passes the
+  entry in `stop` ([`ask_user`](chat-turns-plans-and-questions.md#ask-user)).
+
+<a id="hiring"></a>
+
+### Hiring workers
+
+At Medium and Full, Brigadir decides an Auto agent's hire by its [gates](crew.md#auto-gates), as it decides a hire of
+testers ([Tests](crew.md#auto-tests)): no card, no `needs-you`, the parts as proposed. `crew-hire.json` carries
+`byHost: true`; the chat shows the decided row where the card would stand, with `hired by Brigadir`. A task without a
+worktree is already in one ([Worktree](#worktree)).
+
+<a id="model"></a>
+
+### A model outside the roles
+
+At Medium and Full, `request_model` is answered as with `Any catalog model` on ([Another model](crew.md#auto-model)):
+the names are checked against the provider's catalog and the role is added without a card. A call without a model name
+returns `Name the provider and the model: this task runs at <level> autonomy and Brigadir answers without a card.`
+
+<a id="worker-questions"></a>
+
+### A worker's question nobody answered
+
+An [`ask_foreman`](crew.md#ask-foreman) question that escalates after five minutes, and a reviewer's question its author
+left unanswered for five minutes ([A reviewer's question](reviews.md#reviewer-questions)), go to the arbiter instead of
+the person. The arbiter reads the question, the asker's part (its prompt and acceptance criteria) and the files it
+names, and answers with the text of the answer; the question ends `answered` with `answeredBy: arbiter`. The first valid
+answer wins, as before: the foreman or the person may still answer while the arbiter reads.
+
+<a id="pull-request"></a>
+
+### Opening the pull request
+
+At Medium and Full, the agent opens the pull request itself when its work and its checks are done: it calls
+[`review_before_pr`](reviews.md#before-pr-tool), and opens the pull request when the review passes. `propose_review`
+is not offered to the person at these levels.
+
+- **The pull request's description** gets two sections after the agent's own text, written by the host
+  (`gh pr edit --body`) when the review ends and again when a decision is added:
+  - `Review`: the reviewer, the rounds and each finding with its end (`fixed`, `accepted by the arbiter`, `accepted`).
+  - `Decided without you`: every [decision](#decisions) of the task, oldest first, one line each with who decided.
+- The pull request opens ready for review, not as a draft. Merging it is on the stop list.
+
+<a id="ci"></a>
+
+### A failed CI check
+
+At Medium and Full, the task's host watches the checks of the task's open pull request with the forge refresh
+([CI](pull-requests-and-ci.md#ci)). A failed check prompts the agent once per failed run, with the text of `Agent fixes
+it` ([Failed step](pull-requests-and-ci.md#ci-failed-step)) and `Fix it, then commit and push to the pull request's
+branch.`
+
+- **Two tries per pull request.** After two fixes the checks still fail, or a third run fails: the failure goes to the
+  person as a `needs-you` notice with the run, and the agent is not prompted again until the person answers.
+- A check that fails while the agent's turn runs waits for the turn's end.
+
+<a id="budget"></a>
+
+### The task budget
+
+At Full, the [budget question](chat-turns-plans-and-questions.md#budget-card) is answered `Finish turns, then stop`.
+When the turns have ended, Brigadir commits the task's changes (the [commit message generator](git.md#commit-messages) over the
+task's repos), pushes the branch and opens a draft pull request, or pushes to the task's open one, with the section
+`Stopped at the budget` and the description's two sections. The task stays [held at its budget](chat-turns-plans-and-questions.md#budget-held)
+and `needs-you`; raising the budget resumes it.
+
+<a id="stop-list"></a>
+
+## The stop list
+
+Actions the agent never takes without asking the person, at every level. The list is the person's to edit
+([Settings](#settings)); it starts with:
+
+| Entry (English)                                   | Ukrainian                                                |
+| ------------------------------------------------- | -------------------------------------------------------- |
+| `Merge a pull request`                            | `Злити pull request`                                     |
+| `Push to the default branch`                      | `Пушити в основну branch`                                |
+| `Delete branches, data, or files outside the task` | `Видаляти branch, дані або файли поза задачею`          |
+| `Run migrations on a shared or production database` | `Запускати міграції на спільній чи робочій базі`       |
+| `Read, change, or send secrets`                   | `Читати, змінювати чи надсилати секрети`                 |
+| `Publish anything outside the repository`         | `Публікувати будь-що поза репозиторієм`                  |
+| `Deploy`                                          | `Деплоїти`                                               |
+| `Release a version`                               | `Випускати версію`                                       |
+
+- **The agent is told.** The session brief of every GUI task at a level above Off lists the entries (English as typed;
+  an entry the person wrote in Ukrainian is sent as is) and says: `Before any of these actions, ask the person with
+  ask_user and pass the entry in stop, whatever the autonomy level.` The list is read when the session starts; a change
+  reaches running sessions as a sentence at the head of the next prompt.
+- **`ask_user` with `stop`** always reaches the person; the card's header chip reads `Stop list` and the entry.
+- **The host cannot hold a shell command back:** the agent runs its own commands. The list is the agent's instruction,
+  and the person's permission mode stays the guard ([Tool permissions](agents-and-providers.md#tool-permissions)).
+
+<a id="arbiter"></a>
+
+## The arbiter
+
+A fresh agent session that settles one thing: whether an open finding must be fixed, or what the answer to a worker's
+question is. It reads only what the dispute needs and adds nothing of its own.
+
+<a id="arbiter-who"></a>
+
+### Who
+
+Resolved when a dispute starts, by the rules of [Who reviews](reviews.md#who), with one more condition: a provider other
+than both the author's and the reviewer's.
+
+1. **The setting**, when set: Settings ▸ Agents ▸ Customize per action ▸ `Reviews` ▸ `Arbiter` (action `arbiter`),
+   inherited entry `Auto`.
+2. Otherwise **a provider other than the author's and the reviewer's**, enabled, installed and signed in, with its
+   default model and effort.
+3. Otherwise **a provider other than the author's**.
+4. Otherwise **a fresh session on the reviewer's provider**.
+5. Otherwise nobody: the dispute goes to the person, and the strip says `No arbiter is available: <reason>`.
+
+A provider that cannot read now is passed over as for reviewers. The arbiter is named `Arbiter · <provider>`.
+
+<a id="arbiter-session"></a>
+
+### Its session
+
+- A worker task of the task, like a reviewer ([Reviewer sessions](reviews.md#reviewer-sessions)): `readOnlyAgent`,
+  isolated in a worktree on `<task branch>-arbiter`, its tree set to the snapshot of the round in dispute, writes
+  refused. Its task is titled `settles a dispute` and stays a service row under the task's card.
+- **One session per dispute round**, ended when its ruling is in; its worktree and branch go as a reviewer's do.
+- **What it reads:** the task's prompt; per open finding its text, place and kind, the author's objection
+  (`review_reply`), the reviewer's reason it is still open, and the diff of the files the finding names
+  (`read_diff`, one file at a time); for a plan, the plan's revision and its diff (`read_plan`). It may read the
+  files of its tree and run commands that change no files, as a reviewer checks a doubt.
+- **The prompt** (English, rule 12): `Settle the open findings of the <point name> of task <id> (reviewId …). For each
+  finding decide: fix (the finding names a real defect the change must not ship with) or accept (the change may ship
+  as it is). Judge only these findings; do not raise new ones.`
+
+<a id="arbiter-ruling"></a>
+
+### The ruling
+
+MCP `rule(taskId, reviewId, rulings)` — the arbiter's tool. `rulings` holds one `{findingId, ruling: "fix" | "accept",
+reason}` per open finding, `reason` 1–1000 characters. The host refuses a ruling on a finding that is not open in this
+review (`<id> is not an open finding of this review.`) and a call that leaves an open finding without a ruling (`Rule
+on every open finding: <ids>.`).
+
+- For a worker's question, the arbiter answers with `prompt_task(taskId, text, questionId)` as the parent would.
+- An arbiter whose turn ends without a ruling is prompted once more; a second turn without one sends the dispute to the
+  person.
+
+<a id="decisions"></a>
+
+## Decisions without the person
+
+Every answer autonomy gives instead of the person is a decision of the task.
+
+- **The journal** gets `autonomy.decided` `{point, by: host | arbiter | agent, level, summary, ref}`: `ref` names what
+  was decided (a review and its findings, a hire, a question, a run). `summary` is one English line made by the host,
+  shown in the interface language from its parts.
+- **`record_decision(topic, decision, reason)`** — a person tool of the solo, Auto and foreman agents, offered from the
+  first session at every level (the tool list never changes in a session). `topic` ≤ 200, `decision` ≤ 2000, `reason`
+  ≤ 1000 characters. `whenToUse` (English): when you choose something the person would otherwise be asked — a gap in
+  the ticket, a question you were told to decide yourself, an assumption the work depends on. It journals
+  `autonomy.decided` with `by: agent` and returns `{recorded: true}`.
+- The pull request's `Decided without you` section lists them ([Opening the pull request](#pull-request)).
+
+<a id="rows"></a>
+
+### Rows in the chat
+
+A decision is a service row (`gauge` glyph) at the place of the point it answers, after the point's own row:
+
+| Point                    | Row                                                                         |
+| ------------------------ | --------------------------------------------------------------------------- |
+| Plan approval            | `plan approved by Brigadir · after the plan review`                         |
+| Open findings            | `arbiter · <provider> · fix 2 · accept 1`; expanded: each finding with its ruling and reason |
+| Gaps, the agent's question, `record_decision` | `decided by <agent> · <topic>`; expanded: the decision and its reason |
+| Hiring, a model          | `hired by Brigadir · 2 workers`, `model <model> · chosen by Brigadir`        |
+| A worker's question      | `arbiter answered <worker>`                                                 |
+| Pull request, CI         | `pull request #<n> opened by <agent>`, `CI fix <n> of 2 · <workflow>`       |
+| Budget                   | `stopped at the budget · draft pull request #<n>`                           |
+| Back to you              | `<point> goes to you · <reason>` (`no arbiter is available`, `no plan review`, `the stop list`, `two CI fixes failed`) |
+
+<a id="change"></a>
+
+## Changing the level
+
+- **What waits moves.** When a task's level changes, a decision that waits for the person and that the new level gives
+  to someone else is handed over at once: a hire card is decided, a model card answered, open findings go to the
+  arbiter, a plan at Full is approved when its review allows it, a waiting `ask_user` at Full is answered as
+  [above](#questions). Its card folds with `Handed over: autonomy <level>`. A lower level takes nothing back: what the
+  arbiter or the host has started ends as it started, and the next point follows the new level.
+- **The agent is told.** The first prompt after a change carries a sentence at its head: `Autonomy is now <level>:
+  <what changes for you>` (open the pull request yourself or not; decide questions yourself or not). The session brief
+  states the level the session starts with.
+- **The journal** gets `autonomy.level` `{level | null, by: person, scope: task | global}` on the task when its own level
+  changes, and on each following task when the global level changes while the task runs.
+- **A rise to Medium or Full of a task without a worktree** moves it into one first ([Worktree](#worktree)).
+
+<a id="worktree"></a>
+
+## Worktree
+
+A task at Medium or Full runs in a worktree: its pull request needs a branch of its own, and its work does not sit in
+the person's checkout.
+
+- **At the start.** The New task sheet switches `Isolation` to `Worktree` when the task's level is Medium, Full, or a
+  Custom table where `pullRequest` is `Agent`, as it does for `Auto` ([Parameter rail](tasks.md#sheet-rail)).
+- **A running task without one** — started with `No isolation`, or raised later — is moved before its next turn by
+  [Moving into a worktree](crew.md#auto-move) (steps 2–8; in place of the hire, a sentence at the head of the agent's
+  next prompt says where the task now runs). A move that fails leaves the task in place at Light, journals
+  `autonomy.level` `{level: light, by: host, reason: no-worktree}` and tells the person with a `needs-you` notice.
+- A project without a git repository has no Medium or Full: those levels are disabled on its tasks with `Needs a Git
+  repository.`
+
+<a id="tile"></a>
+
+## The rail tile
+
+`Autonomy` stands at the [rail foot](sidebar.md#rail-foot), above `Talk to Brigadir`.
+
+| State        | Look                                                                                    |
+| ------------ | --------------------------------------------------------------------------------------- |
+| Off          | glyph `gauge`, needle at the left end, `--fg2`                                          |
+| Light, Medium, Full | glyph `gauge`, needle at 20 %, 60 %, 100 % of the arc, the needle and the filled arc in `--accent` |
+| Custom       | the needle at the share of points the table gives away from the person                  |
+| Hover, pressed, popover open, focus | as the other foot tiles                                        |
+
+- **Hint:** `Autonomy · <level>` (`Автономність · <рівень>`).
+- **The popover** (`ui/Popover` from the foot, `side="right"`, its bottom on the tile's): header `Autonomy` with `Esc`
+  (`ui/PopupClose`); one list of the levels — a 16 px `gauge` glyph at the level's needle, the name (13 / 500) and its
+  line (12 / 17 `--fg2`), a tick on the chosen one; `Custom` is listed only when the table was edited. Rows hover whole;
+  Up/Down move, Enter picks. A pick applies at once and closes the popover. Footer: `Applies to running tasks too.`
+  (11.5 `--fg3`) and `Customize…`, which opens Settings ▸ Autonomy.
+- **The glyph `gauge`** is a drawing of its own in `ui/Glyph.tsx`: an arc of 250° with a needle, drawn at any share.
+- The tile is in every section and layout; it has no count or dot.
+
+<a id="task-level"></a>
+
+## A task's own level
+
+- **The New task sheet** has the group `Autonomy` under `Crew`: a popup whose first item is `As in Settings · <level>`,
+  then the levels (Custom when the table exists). Not remembered per project. Schedules have the same group; Continue in
+  a new task takes the task's level.
+- **A running task:** the task context menu's `Board` group has `Autonomy` with the same items as radio items
+  ([Task context menu](sidebar.md#task-menu)).
+- **Where the level shows:** the chat's first row of a task with its own level reads `autonomy <level>`; a change adds
+  a row `autonomy <level> · from now on`. The sidebar card shows nothing.
+
+<a id="settings"></a>
+
+## Settings ▸ Autonomy
+
+A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
+
+| Card             | Rows                                                                                                    |
+| ---------------- | ------------------------------------------------------------------------------------------------------- |
+| `Level`          | segments `Off · Light · Medium · Full`, and `Custom` while the table is edited                          |
+| `Decision points` | one row per [point](#points): its name, and a popup of its choices (`You`, `Brigadir`, `Agent`, `Arbiter`) showing the chosen level's answer |
+| `Stop list`      | one row per entry: its text, editable in place; `Delete` on the row's hover. `Add entry`, `Restore defaults` |
+
+- A popup changed away from the chosen level's column makes the level `Custom`, and the table is saved as it stands.
+  Picking a preset again keeps the Custom table for later; the popups then show the preset's column.
+- The `Arbiter` row of Customize per action lives in Settings ▸ Agents ([Who](#arbiter-who)).
+
+<a id="data"></a>
+
+## Data
+
+| Field              | Values, default                                                                               |
+| ------------------ | --------------------------------------------------------------------------------------------- |
+| `autonomy.level`   | `off` \| `light` \| `medium` \| `full` \| `custom`; `off`                                     |
+| `autonomy.custom`  | an object with every `point` and its answer (`you`, `host`, `agent`, `arbiter`), or `null` before the first edit; `null` |
+| `autonomy.stopList` | 0–32 strings of 1–200 characters; the eight defaults                                          |
+| `task.autonomy`    | a level or `null` (follows the global one); `null`                                            |
+
+- `settings.json` holds the three `autonomy.*` fields (sorted keys, schema version, rule 10); a missing field reads as
+  its default. The stop list is plain JSON the person may edit by hand; the next read takes it.
+- A Custom answer a point does not offer (`arbiter` for `plan`) reads as `you`.
+- Journal events: `autonomy.level`, `autonomy.decided` (rule 2: new kinds, nothing new required elsewhere).
+  `question.resolved` gains `by`; a review's finding gains `acceptedBy`; an `ask_foreman` question gains
+  `answeredBy: arbiter`.
+
+<a id="later"></a>
+
+## Later
+
+- A hard guard for the stop list: matching the agent's shell commands before they run (Claude's `PreToolUse` hook,
+  Codex's approval policy) instead of the agent's instruction alone.
+- A level per project.
+- The decisions of all tasks as one list, for reading what was decided without the person across a day.
+
+<a id="non-goals"></a>
+
+## Non-goals
+
+- Answering a permission request. The session's mode decides it at every level.
+- Merging a pull request at any level.
+- A timeout that answers for the person: a point goes to the arbiter or the host because of the level, not because the
+  person was slow. (The five minutes of a worker's question are its escalation, as without autonomy.)
+- An arbiter that raises findings or writes code.
+- A Custom table per task.

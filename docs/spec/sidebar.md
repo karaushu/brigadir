@@ -150,6 +150,7 @@ pointer travels along the rail. No stripes or borders.
 
 | Tile | Behaviour |
 | --- | --- |
+| `Autonomy` | glyph `gauge`, its needle at the global level; opens the level popover, see [Autonomy](autonomy.md#tile) |
 | `Talk to Brigadir` | glyph `mic`; starts a [voice session](voice.md#voice-start) and opens its popover (`⌃⌥⌘Space` starts or ends one); while one is live the tile shows its [state](voice.md#voice-tile) — level bars, a spinner, `mic-muted` — and a click opens the popover; absent when the Voice module is off |
 | `Notifications` | bell; opens the notification center popover to the right, see [Notification center](notifications-slack-notes-and-schedules.md) (`⇧⌘N`) |
 | Remote | the machine button with a state dot (green: connected, grey: listening); absent when remote access is off; see [Remote access](remote-access-and-mobile.md) (`⌥⌘O`) |
@@ -472,7 +473,7 @@ Native menu with glyphs; right click, the context-menu key or Shift+F10; it acts
 | Open | `Open task` |
 | Continue | `Continue with a new agent` (stopped task whose session started; `Start task` if it never started), `Continue in a new task` (not backlog/preparing) |
 | Copy | `Duplicate task…`, `Repeat…` (Schedules module), `Show task diff` |
-| Board | `Edit task…` (unstarted backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task…`, `Pin task` / `Unpin task`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Stop` (connected, running or queued) |
+| Board | `Edit task…` (unstarted backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task…`, `Pin task` / `Unpin task`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Autonomy` ▸ `As in Settings · <level>` and the levels (a GUI task that is not in the main tree, [Autonomy](autonomy.md#task-level)), `Stop` (connected, running or queued) |
 | End | `Archive` (`⌃⌘A`, disabled while an agent works in it or its crew), `Delete task…` |
 
 - `Duplicate task…` opens an editable launch draft with the same initial prompt, provider/transport and repo/isolation

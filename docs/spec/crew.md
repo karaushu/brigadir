@@ -65,7 +65,7 @@ A named crew's foreman keeps its own brief and still writes no code ([Foreman br
 `hire_workers(summary, parts[1–16])`. A part: `title` (≤ 80), `role` (a role's name), `zone` (1–256 project-relative paths or globs it writes), `lines` and `files` (the agent's estimate of what it changes), `prompt` (≤ 100 000), optional `acceptance` (≤ 20 000), `scopes`, `minutes` and `tokens` (its budget).
 
 1. The host checks the parts ([Gates](#auto-gates)). When no part passes, the call returns the refusals and no card shows.
-2. Otherwise it writes `crew-hire.json` `{hire, decision: null}` and journals `crew.hire.requested`; the task goes `needs-you`. The [hire card](chat-turns-plans-and-questions.md#hire-card) waits for the person, with no host-side timeout, and the task stays `needs-you` when the agent's turn ends with the card still waiting, or when the host stops or restarts under that turn. The card keeps the host from its idle stop, like a question. The card survives a restart: it comes from the journal, and the decision is kept in `crew-hire.json`.
+2. Otherwise it writes `crew-hire.json` `{hire, decision: null}` and journals `crew.hire.requested`; the task goes `needs-you`. At an [autonomy](autonomy.md#hiring) level that gives `hire` to Brigadir, the host decides it as a hire of testers: no card, `byHost: true`. The [hire card](chat-turns-plans-and-questions.md#hire-card) waits for the person, with no host-side timeout, and the task stays `needs-you` when the agent's turn ends with the card still waiting, or when the host stops or restarts under that turn. The card keeps the host from its idle stop, like a question. The card survives a restart: it comes from the journal, and the decision is kept in `crew-hire.json`.
 3. The person may edit each part's title, role, budget and prompt, then approve (`Hire`, or `Hire {n}` when some parts are refused) or reject (`Do it yourself`). Zones, scopes and estimates are what the gates read and stay as proposed. The gates run again on the decision, against the workers running at that moment.
 4. On approval (after the [move](#auto-move) for a task without isolation) the host commits the agent's edits ([Commit](#auto-commit)), adds one node per hireable part under the root (the role's resolved node, named after the role, `Developer`, then `Developer 2`, …, the role's name shortened so the number fits 80 characters; its id comes from the hire and the part), writes `task.crew`, and starts one worker task per part ([Workers are tasks](#workers)). The worker's record carries its hire, its part (`planPartId`), budget, zone and the commit it starts from from the moment it is written. `crew.hire.resolved` lists the edited parts (null — as proposed) and the started workers.
    - The decision is recorded only after every worker started. When the host stops in between, the card is still waiting; the workers already created wait with it and do not launch. Deciding it again starts only the parts that have no worker yet, reuses their nodes and does not take the hire's own workers for overlapping zones. The waiting workers take their parts as decided now (a changed title, prompt, acceptance or budget reaches them before they start; one whose role changed is discarded and hired again with that role) and launch, a launch that stopped half-way going on from its worktree's preparation. `Do it yourself` discards them (dismissed, reason `discarded`).
@@ -182,7 +182,7 @@ Each hired part has a budget: working minutes and tokens. Defaults come from Set
 `request_model(reason, role?, part?, provider?, model?, effort?)` asks for a model outside the roles; `role` is the base role the part keeps when the person declines (`Developer` by default).
 
 - By default the [model question card](chat-turns-plans-and-questions.md#model-card) waits for the person (`crew.model.requested`, `needs-you`): the catalog models of the enabled providers, effort, and `Save as role`. `Use this model` adds a role to `task.auto.roles`: the base role's rights and instructions on the chosen provider and options, its When to use made from the agent's `reason` (one line, clipped to 240 characters), named after the base role and the model, or the name given in `Save as role`, which also saves it to the library as a role: the same When to use, provider, model and effort, and the base role's own instructions (none for Developer or Reviewer), the rules of its rights coming with them at resolve. `Keep {role}` adds nothing. `crew.model.resolved` closes the card; the tool returns the role's name to hire with.
-- With Settings ▸ Auto ▸ `Any catalog model` on, the app checks the provider, model and effort names against the provider's catalog at once (`auto_model`), the role is added without a card, and the chat shows the agent's choice as a service row. Without a model name, or with the setting off, the card shows.
+- With Settings ▸ Auto ▸ `Any catalog model` on, or at an [autonomy](autonomy.md#model) level that gives `model` to Brigadir, the app checks the provider, model and effort names against the provider's catalog at once (`auto_model`), the role is added without a card, and the chat shows the agent's choice as a service row. Without a model name, or with the setting off, the card shows.
 - A model question does not survive a restart: the agent's call is gone with its session, and the card closes. A call cancelled while the host runs closes its card too: `crew.model.resolved` with `cancelled`, shown as `{role} · {part} · No answer`.
 
 
@@ -456,8 +456,8 @@ Worker branches and worktrees are removed with the worker task. `+N −M` and th
 | State | Meaning |
 | --- | --- |
 | `pending` | written before the push to the parent |
-| `escalated` | `escalateAt` (created + 5 min, `crewQuestionEscalationMs`, persisted) passed; the worker shows `needs-you` and the person may answer (`The foreman did not answer in five minutes. You can answer for it.` / `Submit answer`) |
-| `answered` | first valid answer wins (`answeredBy: foreman \| human`); a repeat of the same answer is idempotent |
+| `escalated` | `escalateAt` (created + 5 min, `crewQuestionEscalationMs`, persisted) passed; the worker shows `needs-you` and the person may answer (`The foreman did not answer in five minutes. You can answer for it.` / `Submit answer`). At an [autonomy](autonomy.md#worker-questions) level that gives `workerQuestions` away, the arbiter answers instead and the worker stays `working` |
+| `answered` | first valid answer wins (`answeredBy: foreman \| human \| arbiter`); a repeat of the same answer is idempotent |
 | `cancelled` | the task was cancelled; the tool returns a cancellation error, never a permission |
 
 - `prompt_task` without `questionId` is an ordinary queued prompt and does not close a question; a wrong addressee or closed question is an error.
@@ -630,8 +630,8 @@ The crew is one task for the [token budget](agents-and-providers.md#task-budget)
 <a id="non-goals"></a>
 ## Non-goals
 
-- Starting workers without the person's approval of the plan or the hire.
-- An Auto agent using a model or provider outside its roles without the person's answer or the `Any catalog model` setting.
+- Starting workers without the person's approval of the plan or the hire, unless the task's [autonomy](autonomy.md) gives that point to Brigadir.
+- An Auto agent using a model or provider outside its roles without the person's answer, the `Any catalog model` setting or an [autonomy](autonomy.md#model) level that gives `model` to Brigadir.
 - The foreman (or a reviewer, or `ask_foreman`) deciding worker permissions.
 - Automatic resolution of merge conflicts without the person asking.
 - Polling worker state from the foreman.

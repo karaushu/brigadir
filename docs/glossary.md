@@ -475,6 +475,23 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | more than a small task | більше за малу задачу | The tripwire's review row: a small task grew past its limit. | |
 | Small task limit | Ліміт малої задачі | Settings ▸ Agents ▸ Reviews: files and changed lines past which a small task gets a mid-task review. | «поріг» |
 
+### Autonomy
+
+| English | Ukrainian | Meaning | Avoid |
+|---|---|---|---|
+| Autonomy | Автономність | Who answers at each decision point of a task: the person, Brigadir, the agent or the arbiter (spec/autonomy). The rail tile, its popover and the Settings section. | «автопілот», «самостійність» |
+| Off · Light · Medium · Full · Custom | Вимкнено · Легкий · Середній · Повний · Власний | The autonomy levels. | «Ручний», «Максимальний» |
+| As in Settings · {level} | Як у налаштуваннях · {рівень} | A task that follows the global level; the first item of the sheet's and the menu's `Autonomy`. | «Типовий» |
+| Applies to running tasks too. | Діє й на запущені задачі. | The popover's footer: a change reaches running tasks. | |
+| Decision points | Точки рішень | The Settings card: one row per point with who answers it. | «правила» |
+| You · Brigadir · Agent · Arbiter | Ти · Бригадир · Агент · Арбітр | Who answers a decision point. `Brigadir` here is the app itself. | «Хост», «Система» |
+| Arbiter | Арбітр | A fresh agent session that settles a review's open findings (`fix` / `accept`) or answers a worker's question nobody answered. It raises nothing of its own. | «суддя», «третій ревʼюер» |
+| fix · accept (ruling) | виправити · прийняти | The arbiter's ruling on one open finding. | |
+| Stop list | Стоп-список | Actions the agent never takes without asking the person, at any level; the person edits it. | «чорний список», «заборони» |
+| Add entry · Restore defaults | Додати пункт · Повернути типові | The stop list's actions. | |
+| Decided without you | Вирішено без тебе | The pull request's section that lists the task's decisions; `decided by {agent}` / `вирішив {agent}` in a row. | «Автоматичні рішення» |
+| Handed over: autonomy {level} | Передано: автономність {рівень} | A card that waited for the person and went to the host or the arbiter after the level changed. | |
+
 ## Pull requests and CI
 
 | English | Ukrainian | Meaning | Avoid |

@@ -225,6 +225,7 @@ A plan the agent writes in plan mode, so the person can read it, edit it and app
     - Without a reject option, the message is held as before.
     - **A reviewer's question.** A reviewer of the task's own review that asks the agent of a solo or an Auto task, or a crew developer ([`ask_foreman`](crew.md#ask-foreman), [A reviewer's question](reviews.md#reviewer-questions)) while its plan waits answers the plan the same way: the request is rejected with its first `reject_once` (else the first `reject_*`), the question runs as the agent's next turn in front of the queue, and its prompt adds `Your plan was sent back so that you can answer. After you answer, present the plan for approval again, unchanged unless the answer changes it.` A foreman's split whose `propose_plan` call still holds its turn is answered likewise: the call returns `approved: false` with the question, which asks it to call `propose_plan` again after answering; once that turn has ended the question queues as usual.
 12. **Plan review.** When the plan is presented, the host starts its [plan review](reviews.md#plan-review) by itself. The reviewer's findings reach the agent through the same path as plan chat: the waiting plan is answered with its reject option and the findings run right after the turn, before anything queued; the next presentation is the revision the reviewer checks against the [revision diff](#plan-revisions).
+13. **Approval by Brigadir.** At Full [autonomy](autonomy.md#plan) the host approves the plan when its review ends `passed` or the arbiter settled it; the folded card reads `The plan is approved by Brigadir · <mode>`. A plan with no plan review waits for the person.
 
 There is no global `⌘↩` for `Approve plan`, because it would collide with the composer. Shortcuts exist only inside the `Plan further…` field.
 
@@ -296,12 +297,14 @@ A question is a **tool call**, not text in the turn. The agent calls the Brigadi
 | `options` | Up to 100 `{label, description}` choices (default none) |
 | `allowsFreeText` | Whether the person can type an answer of their own (default `true`) |
 | `allowsMultiple` | Whether several options can be picked (default `false`) |
+| `stop` | The [stop list](autonomy.md#stop-list) entry the question is about (≤ 200 characters, default none). Such a question reaches the person at every autonomy level; the card's header chip reads `Stop list` and the entry |
 
 - **An answer of the person's own is always available unless the agent forbids it.** The option set is the agent's guess at the answer space and is often incomplete.
 - **The answer is text, not an index.** The result is `{labels, text}`: the chosen labels plus any free text. An index would mean nothing in a later turn.
 - The tool description tells the agent not to use it for anything it can check with its own tools. The call is refused (`Question is invalid or no turn is active`) when the payload is invalid or no turn is active. That works in agent-started turns too.
 - **Available to every task.** The tool socket and `brigadir-mcp` run for all sessions, and `ask_user` is offered to ordinary tasks, workers and the Foreman alike. The orchestration tools stay Foreman-only (see [Crew](crew.md)). The host's `SessionHost` answers `ask_user` itself, before the orchestration dispatcher, so an ordinary task still has no dispatcher at all.
 - **Journal events.** `question.requested {question}` is written *before* the person answers, and `question.resolved {id, answer | null}` when it ends. The task's state therefore comes from the journal, so the sidebar, the board and a restarted app all see "waiting for you", not just an attached window. The status fold treats them like a permission: requested sets `needs-you`, resolved clears it.
+- **At Full [autonomy](autonomy.md#questions)** a question without `stop` does not reach the person: the host answers it at once and the agent decides.
 - **No timeout of ours.** A closed app delays the answer but never loses it. The adapters' own tool timeouts are pushed out of the way: when the `brigadir` MCP server is attached, Claude gets `CLAUDE_CODE_MCP_TOOL_IDLE_TIMEOUT = 604 800 000` ms (7 days, unless the person set it), and Codex gets `tool_timeout_sec = 604800` on the `brigadir` server, also in CLI launches. There is never a default answer on the person's behalf.
 - **Endings without an answer.** The person presses `Skip` (`answerQuestion` with `answer: null`), the turn is stopped (the call's abort signal), or a host restart finds the question still pending (`pendingInputs`). In each case `question.resolved` gets `answer: null`, and the agent gets the error `No answer was provided`; what to do next stays the agent's decision.
 - A held mid-turn message is flushed once the question resolves.
@@ -337,6 +340,7 @@ The question of a task that [reached its token budget](agents-and-providers.md#b
 | Body | `The task is paused.`, or `The task and its {n} workers are paused.` for a crew (four `uk` forms; with one, `The task and its worker are paused.`); `{n}` counts the members that are not dismissed or completed, and with none of them the body is `The task is paused.`; below, muted: `Turns that run now finish. Nothing new starts: no hires, no deliveries, no queued messages.` |
 | Actions | `Stop now` (ghost), `Finish turns, then stop` (soft), `Raise to {n}` — the primary split button; its menu (`ui/MenuPopover` with `Esc`) lists `Raise to {n}` and the next two values, then `No limit for this task` |
 
+- **At Full [autonomy](autonomy.md#budget)** the host answers `Finish turns, then stop` and opens a draft pull request when the turns end; the card folds with `Answered by Brigadir`.
 - **After the answer** the card folds into the plain line `{Provider} budget reached · Resolved` with the answer under it: `Raise to {n}`, `No limit for this task`, `Finish turns, then stop` or `Stop now`. `budget.decided` draws nothing of its own.
 - A card whose question was already answered elsewhere (the strip, the popover) folds at once; one asked again with a new budget folds to `{Provider} budget reached · Resolved` without an answer line.
 

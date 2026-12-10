@@ -383,7 +383,7 @@ Read over REST via `gh api` (`@brigadir/forge` `ci-runs.ts`, defensive parsing):
 <a id="ci-failed-step"></a>
 ### Failed step
 
-Red row; below it one GitHub annotation (`/check-runs/{job}/annotations`, first `failure`, caption `GitHub annotation · job` in the UI font); actions `Log on GitHub` (job page) and `Agent fixes it`: goes to the PR branch's live task, else a quick task in the main tree on the base branch; the agent gets workflow, job, step and annotation in English and reads the log itself (`gh run view --log-failed`). Later steps show `skipped`.
+Red row; below it one GitHub annotation (`/check-runs/{job}/annotations`, first `failure`, caption `GitHub annotation · job` in the UI font); actions `Log on GitHub` (job page) and `Agent fixes it`: goes to the PR branch's live task, else a quick task in the main tree on the base branch; the agent gets workflow, job, step and annotation in English and reads the log itself (`gh run view --log-failed`). At an [autonomy](autonomy.md#ci) level that gives `ci` to the agent, the task's host sends the same prompt by itself, twice per pull request at most. Later steps show `skipped`.
 
 <a id="ci-refresh"></a>
 ### Refresh while a run is live

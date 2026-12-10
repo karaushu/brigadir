@@ -82,6 +82,7 @@ Groups under `Auto`:
 | Group | Controls |
 | --- | --- |
 | `Crew` | `Auto` ([Auto](crew.md#auto)). Disabled on `Auto` while `Transport` is `CLI`, with the hint `A CLI task runs one agent.` |
+| `Autonomy` | Popup: `As in Settings · <level>` first, then the levels ([Autonomy](autonomy.md#task-level)). Not shown while `Transport` is `CLI`. |
 | `Role` | Role popup: `No role` first, then the agent templates ([Role](#sheet-role)). |
 | `Agent` | Provider popup, model popup (same control family), effort and mode, Fast mode; the subscription limits button sits right of the group label. |
 | `Transport` | `GUI` \| `CLI`. |
@@ -91,7 +92,7 @@ Groups under `Auto`:
 A named crew replaces `Role`, `Agent` and `Transport` with the crew under the popup (`Set up…`, the crew tree with provider marks and models); a crew always runs in the GUI. Choosing a crew switches isolation to `Worktree`. Details: [Crew templates](crew-templates-and-editor.md).
 
 - Worktree fields expand and collapse with the shared disclosure motion; values persist while the sheet is open.
-- Starting isolation: `Worktree` for `Auto` on GUI and for a named crew (hiring and crews need a worktree, [Isolation](#isolation)); for `CLI` it comes from `agents.isolation` (Settings ▸ Agents). It is never the last choice in the project.
+- Starting isolation: `Worktree` for `Auto` on GUI, for a named crew (hiring and crews need a worktree, [Isolation](#isolation)) and for a task whose autonomy lets the agent open the pull request ([Autonomy](autonomy.md#worktree)); for `CLI` it comes from `agents.isolation` (Settings ▸ Agents). It is never the last choice in the project.
 - Repos, isolation, base ref, setup command and `.env` copying are remembered per project (`workspace.json`); the caption `Saves launch settings for this project.` says so. The branch is generated per task and never becomes a default. The crew is not remembered; a `crewTemplateId` that older data keeps in `launchDefaults` is ignored and dropped on the next save.
 - Rail labels: 11.5 / 500 `--fg2` on an 18 px line, 6 px above the control; git refs (branch, setup command, base ref) are mono 11.5. Controls use the shared `ui/` sizes; rail popups are filled field popups (`--tint`, radius 8, 12.5, an accent ring while open), open `align="end"` and show `PopupMarks` (✓).
 - A project with no git repo shows `A Git repository is required for worktree isolation.` in red under the fields.

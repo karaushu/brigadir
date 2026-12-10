@@ -34,7 +34,8 @@ provider's own option catalog.
 1. **The setting**, when set: Settings ▸ Agents ▸ Customize per action ▸ `Reviews` — `Plan review` (action
    `planReview`) for the plan, `Code reviews` (action `taskReview`) for mid-task and before-PR reviews. The menu
    of `Plan review` has `Off` under `Auto` (`settings.planReviewOff`): no plan review starts by itself, and the
-   strip's `Review again` still starts one. A remembered
+   strip's `Review again` still starts one. `Arbiter` (action `arbiter`) picks who settles open findings at an
+   [autonomy](autonomy.md#arbiter-who) level that gives them away. A remembered
    crew of `Code reviews` (from the launch dialog's `Remember for code reviews`) makes every agent below the crew's root
    a reviewer; a remembered crew the library no longer offers (deleted or hidden) counts as none, and the next rules
    decide.
@@ -110,7 +111,8 @@ not start the review: …` and `Retry`.
 - **The agent proposes** a review before the PR with MCP `propose_review(summary?)` (person tool, `whenToUse`: after
   the task's work and the agent's own checks are done, before the person creates a PR; never while a review runs). It
   returns at once with `proposed: true`; the proposal stays until the person starts the review or dismisses it with
-  `Not now`. Refused while a review runs: `A review of this task is already running.`
+  `Not now`. At an [autonomy](autonomy.md#pull-request) level where the agent opens the pull request, the call returns
+  `proposed: false` and tells the agent to call `review_before_pr` instead. Refused while a review runs: `A review of this task is already running.`
 - A review the person starts, or a review before the PR the host starts, while the task's agent is in a turn waits for
   that turn to end and reads its snapshot. A turn that fails, or that a host restart cuts off, has ended too. A mid-task review — the agent's or the host's — reads at once (the host takes
   a checkpoint first) while the agent works on. A plan review reads at once: the agent's turn waits for the plan's
@@ -199,7 +201,9 @@ problem the fix brought in) is accepted.`), a `replyTo` that is not this reviewe
      `introduced` item in a file that did not change in its repo since the previous round, matched by repo and path
      (`<path> did not change since the last check; it cannot be a problem the fix introduced.`).
    - All closed → the review **passes**.
-   - Anything open or new → the review goes to **the person** (`yours`). There is no automatic third round.
+   - Anything open or new → the review goes to **the person** (`yours`), or to the [arbiter](autonomy.md#disputes)
+     when the task's [autonomy](autonomy.md) gives it `codeDisputes`. Without the arbiter there is no automatic third
+     round.
 4. **The person decides** with the short list: `Fix {n}` sends the open and new findings to the agent as one more batch
    (step 2, headed `The person asks you to fix N findings that are still open…`), then one more closure check (step 3),
    then the person again if anything is still open. `Accept` ends the review as `accepted`: the open findings are
@@ -526,7 +530,9 @@ to fix N findings of the plan review that are still open…` with the reviewer's
    loop. When the author's turn ends without presenting the plan again, the check runs on the plan as it was. A
    foreman's turn is the one that read the split's rejection — the turn whose `propose_plan` returned it, or the turn of
    the decision prompt when that turn had already ended; another turn of the foreman meanwhile is not its answer.
-4. **The person decides** while the plan waits: the open findings stand in the strip with `Fix {n}` / `Accept`.
+4. **The person decides** while the plan waits: the open findings stand in the strip with `Fix {n}` / `Accept`. When
+   the task's [autonomy](autonomy.md) gives `planDisputes` to the arbiter, it rules on them first
+   ([Open findings of a review](autonomy.md#disputes)); the person can still answer meanwhile.
    `Fix {n}` answers the waiting plan and sends the batch again (step 2), then one more closure check. `Accept` closes
    the review as `accepted`; the plan keeps waiting for approval. A revision presented while the person decides (from
    chat, `Plan further…` or edits) gets a closure check of the open findings.
@@ -770,5 +776,6 @@ introduced?, accepted?}` (`disputed` of older files reads as `open`).
 
 ## Non-goals
 
-- An automatic third round, or reviewers raising new findings after the first read.
+- An automatic third round without the [arbiter](autonomy.md#disputes), or reviewers raising new findings after the
+  first read.
 - Choosing reviewers by a built-in ranking of agents or models.

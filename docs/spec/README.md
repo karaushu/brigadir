@@ -45,6 +45,9 @@ today, one file per area. Start with [Overview](overview.md).
 - [Crew](crew.md): the Foreman task type: MCP orchestration tools, workers as tasks, permissions, results integration,
   crew communication (`ask_foreman`, notes, verifier, review edges, subordinates), subtask acceptance, attention
   escalation and the reviewer rule.
+- [Autonomy](autonomy.md): who answers at each decision point of a task (the person, Brigadir, the agent or an
+  arbiter): the levels Off, Light, Medium, Full and Custom, the arbiter of review disputes, the stop list, decisions
+  recorded for the pull request, the rail tile, a task's own level and Settings ▸ Autonomy.
 - [Crew templates and editor](crew-templates-and-editor.md): agent templates, built-in roles, crews as a snapshot in
   the task, the tree and its resolution contract, crew roster, the crew editor (tree and inspector), template library
   and the multi-model implementation slices.

@@ -489,6 +489,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | fix · accept (ruling) | виправити · прийняти | The arbiter's ruling on one open finding. | |
 | Stop list | Стоп-список | Actions the agent never takes without asking the person, at any level; the person edits it. | «чорний список», «заборони» |
 | Add entry · Restore defaults | Додати пункт · Повернути типові | The stop list's actions. | |
+| Ask | Питати | A stop list entry's switch: off, the agent takes that action without asking. | «дозволити», «вимкнути» |
 | Decided without you | Вирішено без тебе | The pull request's section that lists the task's decisions; `decided by {agent}` / `вирішив {agent}` in a row. | «Автоматичні рішення» |
 | Handed over: autonomy {level} | Передано: автономність {рівень} | A card that waited for the person and went to the host or the arbiter after the level changed. | |
 

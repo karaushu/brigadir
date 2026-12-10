@@ -117,7 +117,7 @@ Everything the intro can change lives in `settings.json` (`schemaVersion` 1). A 
 | `reviews.smokeMinutes` | 1–60, `10` | Agents ▸ `Reviews` ▸ `Smoke run limit`; read at each `smoke_start` ([the limit](smoke-run.md#limit)); a `reviews` object without it reads as `10` |
 | `autonomy.level` | `off` \| `light` \| `medium` \| `full` \| `custom`, `off` | Autonomy ▸ `Level`, and the rail tile ([Autonomy](autonomy.md#data)) |
 | `autonomy.custom` | every decision point with its answer, or `null`; `null` | Autonomy ▸ `Decision points` |
-| `autonomy.stopList` | 0–32 strings of 1–200 characters, the eight defaults | Autonomy ▸ `Stop list` |
+| `autonomy.stopList` | 0–32 entries `{text, ask}`, the eleven defaults with `ask: true` | Autonomy ▸ `Stop list` |
 | `editor.codeTheme` | `brigadir` \| `vscode` \| `intellij`, `brigadir` | Editor ▸ `Code theme` |
 | `projects.defaultView` | `board` \| `list`, `board` | Appearance ▸ `Tasks` ▸ `View` |
 | `keymap` | `{preset, overrides}`, `brigadir`, `{}` | Appearance ▸ `Keyboard` ▸ `Keymap` |

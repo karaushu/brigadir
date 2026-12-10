@@ -239,22 +239,34 @@ and `needs-you`; raising the budget resumes it.
 Actions the agent never takes without asking the person, at every level. The list is the person's to edit
 ([Settings](#settings)); it starts with:
 
-| Entry (English)                                   | Ukrainian                                                |
-| ------------------------------------------------- | -------------------------------------------------------- |
-| `Merge a pull request`                            | `Злити pull request`                                     |
-| `Push to the default branch`                      | `Пушити в основну branch`                                |
-| `Delete branches, data, or files outside the task` | `Видаляти branch, дані або файли поза задачею`          |
-| `Run migrations on a shared or production database` | `Запускати міграції на спільній чи робочій базі`       |
-| `Read, change, or send secrets`                   | `Читати, змінювати чи надсилати секрети`                 |
-| `Publish anything outside the repository`         | `Публікувати будь-що поза репозиторієм`                  |
-| `Deploy`                                          | `Деплоїти`                                               |
-| `Release a version`                               | `Випускати версію`                                       |
+| Entry (English)                                     | Ukrainian                                               |
+| --------------------------------------------------- | ------------------------------------------------------- |
+| `Merge a pull request`                              | `Злити pull request`                                    |
+| `Push to the default branch`                        | `Пушити в основну branch`                               |
+| `Delete branches, data, or files outside the task`  | `Видаляти branch, дані або файли поза задачею`          |
+| `Run migrations on a shared or production database` | `Запускати міграції на спільній чи робочій базі`        |
+| `Read, change, or send secrets`                     | `Читати, змінювати чи надсилати секрети`                |
+| `Post or reply in Slack`                            | `Писати чи відповідати в Slack`                         |
+| `Comment on or review pull requests and issues`     | `Коментувати чи ревʼюїти pull request та issue`          |
+| `Send email or messages to other services`          | `Надсилати пошту чи повідомлення в інші сервіси`        |
+| `Publish anything else outside the repository`      | `Публікувати будь-що інше поза репозиторієм`            |
+| `Deploy`                                            | `Деплоїти`                                              |
+| `Release a version`                                 | `Випускати версію`                                      |
 
-- **The agent is told.** The session brief of every GUI task at a level above Off lists the entries (English as typed;
-  an entry the person wrote in Ukrainian is sent as is) and says: `Before any of these actions, ask the person with
-  ask_user and pass the entry in stop, whatever the autonomy level.` The list is read when the session starts; a change
-  reaches running sessions as a sentence at the head of the next prompt.
-- **`ask_user` with `stop`** always reaches the person; the card's header chip reads `Stop list` and the entry.
+<a id="stop-ask"></a>
+
+- **Each entry has an `Ask` switch**, on by default. An entry switched off stays in the list, and the agent takes that
+  action without asking, at every level above Off, whenever the task calls for it: with `Post or reply in Slack` off,
+  a task told to answer in a thread answers there. The switch is the person's standing answer; it changes nothing
+  else (the permission mode still guards the command).
+- **The agent is told.** The session brief of every GUI task at a level above Off lists the entries whose `Ask` is on
+  (English as typed; an entry the person wrote in Ukrainian is sent as is) and says: `Before any of these actions, ask
+  the person with ask_user and pass the entry in stop, whatever the autonomy level.` The entries switched off follow
+  under `No need to ask before:`, so a broad entry (`anything else`) does not take them back. The list is read when the
+  session starts; a change — an entry or a switch — reaches running sessions as a sentence at the head of the next
+  prompt.
+- **`ask_user` with `stop`** always reaches the person, even for an entry switched off since the session was told; the
+  card's header chip reads `Stop list` and the entry.
 - **The host cannot hold a shell command back:** the agent runs its own commands. The list is the agent's instruction,
   and the person's permission mode stays the guard ([Tool permissions](agents-and-providers.md#tool-permissions)).
 
@@ -465,7 +477,7 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 | ---------------- | ------------------------------------------------------------------------------------------------------- |
 | `Level`          | segments `Off · Light · Medium · Full`, and `Custom` while the table is edited                          |
 | `Decision points` | one row per [point](#points): its name, and a popup of its choices (`You`, `Brigadir`, `Agent`, `Arbiter`) showing the chosen level's answer |
-| `Stop list`      | one row per entry: its text, editable in place; `Delete` on the row's hover. `Add entry`, `Restore defaults` |
+| `Stop list`      | one row per entry: its text, editable in place, and its [`Ask`](#stop-ask) switch at the end; `Delete` on the row's hover. `Add entry` (switch on), `Restore defaults` (the defaults, every switch on) |
 
 - A popup changed away from the chosen level's column makes the level `Custom`, and the table is saved as it stands.
   Picking a preset again keeps the Custom table for later; the popups then show the preset's column.
@@ -479,12 +491,13 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 | ------------------ | --------------------------------------------------------------------------------------------- |
 | `autonomy.level`   | `off` \| `light` \| `medium` \| `full` \| `custom`; `off`                                     |
 | `autonomy.custom`  | an object with every `point` and its answer (`you`, `host`, `agent`, `arbiter`), or `null` before the first edit; `null` |
-| `autonomy.stopList` | 0–32 strings of 1–200 characters; the eight defaults                                          |
+| `autonomy.stopList` | 0–32 entries `{text, ask}`: `text` 1–200 characters, `ask` a boolean; the eleven defaults, `ask: true` |
 | `task.autonomy`    | a level or `null` (follows the global one); `null`                                            |
 
 - `settings.json` holds the three `autonomy.*` fields (sorted keys, schema version, rule 10); a missing field reads as
-  its default. The stop list is plain JSON the person may edit by hand; the next read takes it, keeping its text
-  entries on one line each, trimmed, cut at 200 characters, the first 32.
+  its default. The stop list is plain JSON the person may edit by hand; the next read takes it, keeping its
+  entries' text on one line each, trimmed, cut at 200 characters, the first 32; an entry written as a plain string,
+  or without `ask`, reads as `ask: true`.
 - A Custom answer a point does not offer (`arbiter` for `plan`) reads as `you`, row by row in a hand-edited table.
   Custom with no table yet runs as Off.
 - Journal events: `autonomy.level`, `autonomy.decided`, `autonomy.returned` (rule 2: new kinds, nothing new required

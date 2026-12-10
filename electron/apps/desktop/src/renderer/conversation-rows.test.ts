@@ -2,7 +2,8 @@ import { expect, it, vi } from 'vitest';
 import { t, type EventRecord, type SessionEvent } from '@brigadir/core';
 import type { DisplayRow } from './conversation-rows';
 vi.mock('./ToolTerminal', () => ({ default: () => null }));
-const { displayRows, conversationSearchText, arbiterRuling } = await import('./Conversation');
+const { displayRows, conversationSearchText, arbiterRuling, arbiterRoundEnded } =
+	await import('./Conversation');
 const record = (seq: number, event: SessionEvent): EventRecord => ({
 	schemaVersion: 1,
 	seq,
@@ -322,4 +323,67 @@ it('facts the chat draws no row for have no find text: the arbiter’s ruled rou
 		{ kind: 'crew.worker.created', nodeId: 'dev-1', taskId: 'w1' },
 	])
 		expect(find(event), JSON.stringify(event)).not.toBe('');
+});
+// spec/autonomy#rows: `arbiter · <provider> · arbiter reading` stands only before the ruling; a round's `started` fact draws no row
+// once a later arbiter fact of the same review follows it, and then has no find text (spec/chat#find-in-view).
+const arbiterFact = (seq: number, state: string, id = 'review-1') =>
+	record(seq, {
+		kind: 'task-review.arbiter',
+		id,
+		point: 'code',
+		state,
+		arbiter: 'Arbiter · Claude',
+		provider: 'claude',
+		...(state === 'ruled'
+			? { rulings: [{ findingId: 'f1', ruling: 'fix', reason: 'Breaks the import.' }] }
+			: {}),
+		...(state === 'failed' ? { failure: 'Stopped.' } : {}),
+	} as unknown as SessionEvent);
+it('the arbiter’s reading row ends with its round: a later ruling, failure, cancel or new start of the same review (spec/autonomy#rows)', () => {
+	for (const state of ['ruled', 'failed', 'cancelled', 'started']) {
+		const started = arbiterFact(1, 'started');
+		expect(arbiterRoundEnded([started, arbiterFact(2, state)], started), state).toBe(true);
+	}
+	// A later fact with other facts in between still ends it.
+	const started = arbiterFact(1, 'started');
+	expect(
+		arbiterRoundEnded(
+			[started, record(2, { kind: 'turn.started', text: 'Question' }), arbiterFact(3, 'ruled')],
+			started
+		)
+	).toBe(true);
+});
+it('the arbiter’s reading row stays while its round is open', () => {
+	const started = arbiterFact(5, 'started');
+	// Nothing after it.
+	expect(arbiterRoundEnded([started], started)).toBe(false);
+	// A later fact of another review.
+	expect(arbiterRoundEnded([started, arbiterFact(6, 'ruled', 'review-2')], started)).toBe(false);
+	// A fact of the same review earlier in the journal.
+	expect(
+		arbiterRoundEnded([arbiterFact(3, 'cancelled'), arbiterFact(4, 'ruled'), started], started)
+	).toBe(false);
+	// Not a `started` fact: the rule is about the reading row only.
+	for (const state of ['ruled', 'failed', 'cancelled']) {
+		const fact = arbiterFact(1, state);
+		expect(arbiterRoundEnded([fact, arbiterFact(2, 'started')], fact), state).toBe(false);
+	}
+	const decided = arbiterDecided(1);
+	expect(arbiterRoundEnded([decided, arbiterFact(2, 'ruled')], decided)).toBe(false);
+});
+it('an ended reading row has no find text; an open one keeps its text (spec/chat#find-in-view)', () => {
+	const started = arbiterFact(1, 'started');
+	const context = { locale: 'en' as const, agent: 'Codex', taskId: 'task-1' };
+	for (const state of ['ruled', 'failed', 'cancelled', 'started']) {
+		const records = [started, arbiterFact(2, state)];
+		expect(conversationSearchText(eventRow(started), { ...context, records }), state).toBe('');
+	}
+	const open = conversationSearchText(eventRow(started), {
+		...context,
+		records: [arbiterFact(0, 'ruled', 'review-2'), started, arbiterFact(2, 'ruled', 'review-2')],
+	});
+	expect(open).not.toBe('');
+	expect(open).toBe(conversationSearchText(eventRow(started), context));
+	// The same row with no records at hand keeps its text too.
+	expect(conversationSearchText(eventRow(started), context)).not.toBe('');
 });

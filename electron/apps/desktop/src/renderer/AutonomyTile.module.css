@@ -9,6 +9,8 @@
 }
 .face[data-lit] {
 	color: var(--fg);
+	/* spec/autonomy#tile: above Off the needle and the filled arc are in the accent. */
+	--gauge-needle: var(--accent);
 }
 /* The popover's foot (canvas A1): a hairline over the caption 11.5 --fg3 and `Customize…` at the end. */
 .footer {

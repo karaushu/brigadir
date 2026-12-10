@@ -471,6 +471,7 @@ export function Conversation({
 	// spec/autonomy#task-level: a task with its own level opens with `autonomy <level>`, unless a change row tells it.
 	const ownAutonomy =
 		task.transport !== 'terminal' &&
+		!task.readOnlyAgent &&
 		task.autonomy &&
 		!records.some((r) => r.event.kind === 'autonomy.level' && r.event.scope === 'task')
 			? task.autonomy

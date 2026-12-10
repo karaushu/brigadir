@@ -290,12 +290,14 @@ describe('the rail tile (spec/autonomy#tile)', () => {
 		await tick();
 		expect(tile().popover.props.open).toBe(false);
 	});
-	it('picking the level already chosen changes nothing', async () => {
+	// A level shown may still be on its way from an earlier pick: the tile sends every pick, main's serialized command leaves an equal one as it is.
+	it('picking the level shown sends it once and closes', async () => {
 		workspace.appearance = { autonomy: { level: 'light', custom: null } };
 		tile().open();
 		tile().pick('light');
 		await tick();
-		expect(bridge.setAutonomy).not.toHaveBeenCalled();
+		expect(bridge.setAutonomy).toHaveBeenCalledTimes(1);
+		expect(bridge.setAutonomy).toHaveBeenCalledWith('light');
 		expect(tile().popover.props.open).toBe(false);
 	});
 	it('a refused change opens the popover again with its reason', async () => {

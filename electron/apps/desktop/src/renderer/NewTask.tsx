@@ -389,8 +389,8 @@ export function NewTask({
 		checking =
 			canRole && (role ? soloRoleChecks(role) : !!goneRole && goneRole.readOnlyAgent === true),
 		sheetTransport = checking ? 'gui' : transport;
-	// spec/autonomy#task-level: a CLI task and a relay have no level; spec/autonomy#worktree: without a git repository no Medium or Full.
-	const autonomyShown = !relay && sheetTransport === 'gui',
+	// spec/autonomy#task-level: a CLI task, a relay and a checker (spec/autonomy#levels: a read-only agent runs at Off) have no level; spec/autonomy#worktree: without a git repository no Medium or Full.
+	const autonomyShown = !relay && sheetTransport === 'gui' && !checking,
 		hasGit = !!launch?.scopes.some((scope) => scope.name === '.');
 	function pickRole(id: string | null) {
 		setRoleId(id);

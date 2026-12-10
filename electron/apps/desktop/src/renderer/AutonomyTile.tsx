@@ -33,8 +33,8 @@ export function AutonomyTile({ locale, onCustomize }: { locale: Locale; onCustom
 	const choose = (value: string) => {
 		const next = value as AutonomyLevel;
 		close();
-		if (next === global.level) return;
-		// The pick applies at once; a refusal opens the popover again with its reason.
+		// The pick applies at once; main's one serialized command decides whether it changes anything — a check here against a level
+		// still on its way from another pick would drop this one. A refusal opens the popover again with its reason.
 		void window.brigadir.setAutonomy(next).catch(() => {
 			setOpen(true);
 			setError(t(locale, 'The level could not be changed.'));

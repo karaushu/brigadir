@@ -167,9 +167,14 @@ export class SidebarMenus {
 				: null;
 		// spec/tasks#move-to-worktree: one rule with the host; a refusal stays visible as the item's second line.
 		const moveRefused = await personMoveRefusal(store, key, stored, this.launches.isQueued(key));
-		// spec/autonomy#task-level: a GUI task outside the main tree has a level of its own; a crew member runs at its crew's.
+		// spec/autonomy#task-level: a GUI task outside the main tree has a level of its own; a crew member runs at its crew's, and a
+		// read-only agent (a checker's role) at Off (spec/autonomy#levels).
 		const autonomy =
-			this.autonomy && task.transport !== 'terminal' && !isMainTree(key) && !stored.crewTaskId
+			this.autonomy &&
+			task.transport !== 'terminal' &&
+			!isMainTree(key) &&
+			!stored.crewTaskId &&
+			!stored.readOnlyAgent
 				? this.autonomyMenu(stored)
 				: null;
 		const canContinue =

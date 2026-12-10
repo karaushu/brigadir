@@ -5103,8 +5103,12 @@ export function GaugeGlyph({ size, share }: { size: number; share: number }) {
 					strokeWidth="1.8"
 				/>
 			)}
-			<path d={`M9 10.8L${gaugePoint(end, 4.6)}`} stroke="currentColor" strokeWidth="1.6" />
-			<circle cx="9" cy="10.8" r="1.5" fill="currentColor" />
+			<path
+				d={`M9 10.8L${gaugePoint(end, 4.6)}`}
+				stroke="var(--gauge-needle, currentColor)"
+				strokeWidth="1.6"
+			/>
+			<circle cx="9" cy="10.8" r="1.5" fill="var(--gauge-needle, currentColor)" />
 		</svg>
 	);
 }

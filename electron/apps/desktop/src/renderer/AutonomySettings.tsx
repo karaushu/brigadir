@@ -1,3 +1,4 @@
+import { useWorkspace } from './store';
 import { useEffect, useRef, useState } from 'react';
 import {
 	autonomyAnswererLabel,
@@ -44,7 +45,17 @@ export function AutonomySettings({
 	const autonomy = settings.autonomy,
 		level = autonomy.level === 'custom' && !autonomy.custom ? 'off' : autonomy.level,
 		shown = autonomyTable(level, autonomy.custom);
-	const save = (patch: Partial<Autonomy>) => update({ autonomy: { ...autonomy, ...patch } });
+	// The level may have changed since this window read its settings (the rail tile, another window): a save of the table or the stop
+	// list carries the live level, so it never brings an old one back.
+	const live = useWorkspace((state) => state.appearance.autonomy);
+	const save = (patch: Partial<Autonomy>) =>
+		update({
+			autonomy: {
+				...autonomy,
+				...(live ? { level: live.level, custom: live.custom } : {}),
+				...patch,
+			},
+		});
 	const answer = (point: AutonomyPoint, value: string) => {
 		if (value === shown[point]) return;
 		void save({ level: 'custom', custom: { ...shown, [point]: value } });
@@ -211,7 +222,6 @@ function StopList({
 							{shown(entry)}
 						</button>
 						<IconButton
-							size="s"
 							label={t(locale, 'Delete')}
 							className={styles.delete}
 							onClick={() => {

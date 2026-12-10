@@ -34,6 +34,7 @@ import {
 import { markdown, MarkdownBlock } from './MarkdownBlock';
 import { QuestionText } from './QuestionText';
 import {
+	providerName,
 	memoryNotices,
 	agentSlashCommands,
 	withPlatformKeys,
@@ -1584,6 +1585,7 @@ export function Conversation({
 				return (
 					<AutonomyRow
 						event={e as unknown as AutonomyFact}
+						agent={providerName(task.provider ?? 'claude')}
 						locale={locale}
 						open={fold.open}
 						onToggle={fold.onToggle}

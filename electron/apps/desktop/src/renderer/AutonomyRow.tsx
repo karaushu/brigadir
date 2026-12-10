@@ -1,6 +1,9 @@
 import {
+	autonomyCIFixes,
 	isAutonomyPoint,
+	isAutonomyReturnReason,
 	t,
+	type AutonomyReturnReason,
 	type AutonomyLevel,
 	type AutonomyPoint,
 	type Locale,
@@ -26,17 +29,15 @@ const decidedWords: Partial<Record<AutonomyPoint, MessageKey>> = {
 	hire: 'hired by Brigadir',
 	model: 'model chosen by Brigadir',
 	workerQuestions: 'arbiter answered',
-	pullRequest: 'pull request opened by the agent',
 	ci: 'CI fix',
 	budget: 'stopped at the budget',
 };
 const deciderWords = {
 	host: 'decided by Brigadir',
 	arbiter: 'decided by the arbiter',
-	agent: 'decided by the agent',
-} as const satisfies Record<Decided['by'], MessageKey>;
+} as const satisfies Record<Exclude<Decided['by'], 'agent'>, MessageKey>;
 /** spec/autonomy#rows «Back to you»: why a point the level gives away came back to the person. */
-const reasonWords: Record<string, MessageKey> = {
+const reasonWords: Record<AutonomyReturnReason, MessageKey> = {
 	'no-arbiter': 'no arbiter is available',
 	'no-plan-review': 'no plan review',
 	'stop-list': 'the stop list',
@@ -71,11 +72,13 @@ export function AutonomyStartRow({ level, locale }: { level: AutonomyLevel; loca
  */
 export function AutonomyRow({
 	event,
+	agent,
 	locale,
 	open,
 	onToggle,
 }: {
 	event: AutonomyFact;
+	/** The task's agent by name (`Claude`, `Codex`): `decided by Claude`, `opened by Codex`. */ agent: string;
 	locale: Locale;
 	open: boolean;
 	onToggle(event: React.SyntheticEvent<HTMLDetailsElement>): void;
@@ -99,12 +102,34 @@ export function AutonomyRow({
 	}
 	if (event.kind === 'autonomy.decided') {
 		const e = event as unknown as Decided,
-			words = t(locale, (e.point && decidedWords[e.point]) || deciderWords[e.by]),
+			ref = e.ref,
+			// spec/autonomy#decisions: a row is drawn in the interface language from its parts where the ref carries them; the host's
+			// English summary stands for the rest (a topic, `fix 2 · accept 1`).
+			[words, main] =
+				ref.kind === 'pullRequest'
+					? [
+							t(locale, 'pull request #{n}').replace('{n}', ref.id),
+							t(locale, 'opened by {agent}').replace('{agent}', agent),
+						]
+					: ref.kind === 'run' && ref.attempt
+						? [
+								t(locale, 'CI fix'),
+								t(locale, '{n} of {total}')
+									.replace('{n}', String(ref.attempt))
+									.replace('{total}', String(autonomyCIFixes)) +
+									(ref.workflow ? ` · ${ref.workflow}` : ''),
+							]
+						: [
+								e.by === 'agent'
+									? t(locale, 'decided by {agent}').replace('{agent}', agent)
+									: t(locale, (e.point && decidedWords[e.point]) || deciderWords[e.by]),
+								e.summary,
+							],
 			head = (
 				<>
 					<Gauge level={e.level} />
 					<small>{words}</small>
-					<span className={service.label}>{e.summary}</span>
+					<span className={service.label}>{main}</span>
 				</>
 			);
 		if (e.ref.kind !== 'decision')
@@ -136,8 +161,9 @@ export function AutonomyRow({
 			</details>
 		);
 	}
+	// spec/autonomy#rows «Back to you»: `autonomy.returned`, and any later fact of the same shape.
 	const point = isAutonomyPoint(event.point) ? event.point : null,
-		reason = typeof event.reason === 'string' ? reasonWords[event.reason] : undefined;
+		reason = isAutonomyReturnReason(event.reason) ? reasonWords[event.reason] : undefined;
 	if (!point) return null;
 	return (
 		<div className={service.service} data-autonomy-row="to-you" data-point={point}>

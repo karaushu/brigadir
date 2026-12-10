@@ -7,7 +7,7 @@ import { Question } from './ui/SessionInputs';
 
 const row = (event: AutonomyFact, locale: Locale = 'en', open = false) =>
 	renderToStaticMarkup(
-		<AutonomyRow event={event} locale={locale} open={open} onToggle={() => {}} />
+		<AutonomyRow event={event} agent="Codex" locale={locale} open={open} onToggle={() => {}} />
 	);
 /** The row's text without tags and entities, as it reads. */
 const text = (html: string) =>
@@ -169,7 +169,29 @@ describe('the chat rows of autonomy (spec/autonomy#rows)', () => {
 		expect(text(open)).toContain('The ticket names no store.');
 		expect(text(open)).toContain('Reason');
 		expect(text(row(event, 'uk', true))).toContain(t('uk', 'Reason'));
-		expect(text(row(event, 'uk'))).toContain(t('uk', 'decided by the agent'));
+		expect(text(row(event, 'uk'))).toContain(
+			t('uk', 'decided by {agent}').replace('{agent}', 'Codex')
+		);
+		expect(text(closed)).toMatch(/^decided by Codex Cache layer/);
+	});
+	it('the pull request and a CI fix read from the ref’s parts, not the host’s English summary', () => {
+		const pr = decided({
+			point: 'pullRequest',
+			by: 'agent',
+			summary: 'pull request #12 opened by Codex',
+			ref: { kind: 'pullRequest', id: '12', scopeId: 's1' },
+		});
+		expect(text(row(pr))).toBe('pull request #12 opened by Codex');
+		expect(text(row(pr, 'uk'))).toBe(
+			`${t('uk', 'pull request #{n}').replace('{n}', '12')} ${t('uk', 'opened by {agent}').replace('{agent}', 'Codex')}`
+		);
+		const ci = decided({
+			point: 'ci',
+			by: 'agent',
+			summary: 'CI fix 1 of 2 · Build',
+			ref: { kind: 'run', id: 'r1', attempt: 1, workflow: 'Build' },
+		});
+		expect(text(row(ci))).toBe('CI fix 1 of 2 · Build');
 	});
 	it('a decision that is not a record does not unfold', () => {
 		expect(row(decided({}))).not.toContain('<details');

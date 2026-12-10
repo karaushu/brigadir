@@ -26,6 +26,8 @@ export type NativeMenuItem = {
 	icon?: MenuIcon;
 	enabled?: boolean;
 	checked?: boolean;
+	/** With `checked`: one of several choices — a radio item, not a checkbox (the task menu's `Autonomy ▸`). */
+	radio?: boolean;
 	/** Shown beside the item only: the menu bar owns the key. */
 	accelerator?: string;
 	/** A second line under the label, e.g. why a disabled item cannot run (spec/tasks#move-to-worktree). */
@@ -58,6 +60,7 @@ export function isNativeMenuItem(value: unknown, nested = false): value is Nativ
 				'icon',
 				'enabled',
 				'checked',
+				'radio',
 				'accelerator',
 				'sublabel',
 				'role',
@@ -82,6 +85,8 @@ export function isNativeMenuItem(value: unknown, nested = false): value is Nativ
 		(value.enabled === undefined || typeof value.enabled === 'boolean') &&
 		(value.sublabel === undefined || text(value.sublabel, 300)) &&
 		(value.checked === undefined || typeof value.checked === 'boolean') &&
+		(value.radio === undefined ||
+			(typeof value.radio === 'boolean' && typeof value.checked === 'boolean')) &&
 		(value.accelerator === undefined ||
 			(typeof value.accelerator === 'string' && /^[\x21-\x7e]{1,40}$/.test(value.accelerator))) &&
 		(value.role === undefined || (nativeMenuRoles as readonly unknown[]).includes(value.role)) &&

@@ -185,6 +185,7 @@ export class Boards {
 				id: `choice:${index}`,
 				label: choice.name,
 				checked: choice.value === current,
+				radio: true,
 			})),
 		]);
 		const value = chosen?.startsWith('choice:')

@@ -303,7 +303,7 @@ export class SidebarMenus {
 		return null;
 	}
 	/**
-	 * spec/autonomy#task-level: `As in Settings · <level>`, then the levels (Custom once the table exists), the task's own checked.
+	 * spec/autonomy#task-level: `As in Settings · <level>`, then the levels (Custom once the table exists), as radio items: the task's own is chosen.
 	 * spec/autonomy#worktree: without a git repository a level whose pull request is the agent's is disabled with the reason.
 	 */
 	private autonomyMenu(task: AgentTask): NativeMenuItem[] {
@@ -326,6 +326,7 @@ export class SidebarMenus {
 				),
 				icon: 'gauge',
 				checked: own === null,
+				radio: true,
 			},
 			null,
 			...levels.map((level) => {
@@ -334,6 +335,7 @@ export class SidebarMenus {
 					id: `autonomy:${level}`,
 					label: t(locale, autonomyLevelLabel[level]),
 					checked: own === level,
+					radio: true,
 					...(blocked ? { enabled: false, sublabel: t(locale, 'Needs a Git repository.') } : {}),
 				};
 			}),

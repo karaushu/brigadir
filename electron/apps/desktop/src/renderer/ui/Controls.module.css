@@ -905,8 +905,18 @@
 	top: auto;
 	bottom: calc(100% + 6px);
 }
+/* rule 14: a list with a header (`PopupHeader`, 36 px) starts at the header, as a popover does: no padding above it. */
+.menu[data-header] {
+	padding-top: 0;
+}
 .menu > [role='listbox'] {
 	display: contents;
+}
+/* Under a header the options' listbox takes the focus, so it is a box of its own (a `contents` box cannot be focused). */
+.menu[data-header] > [role='listbox'] {
+	display: flex;
+	flex-direction: column;
+	outline: none;
 }
 /* A search field on top of a long list: a --tint field 30 high, radius 7, that stays while the list scrolls under it. */
 .menuSearch {

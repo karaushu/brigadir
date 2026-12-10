@@ -342,13 +342,16 @@ on every open finding: <ids>.`).
 
 Every answer autonomy gives instead of the person is a decision of the task.
 
-- **The journal** gets `autonomy.decided` `{point, by: host | arbiter | agent, level, summary, ref, handover?}`: `point` is `null`
+- **The journal** gets `autonomy.decided` `{point, by: host | arbiter | agent, level, summary, ref, parts?, handover?}`: `point` is `null`
   for a decision the agent recorded itself (`record_decision`), and only then (with `by: agent`); `level` is the task's level then; `ref` names what was
   decided — `{kind, id}` for a plan, a review (with its `findings`), a hire, a model, a question, a worker's question, a
   pull request, a CI run or the budget, and `{kind: decision, topic, decision, reason}` for the agent's own record.
-  `summary` is one English line made by the host (the topic, for a record), shown in the interface language from its
-  parts: a pull request's ref carries its repo (`scopeId`) and link, a CI run's its repo, link, pull request, `workflow`
-  and `attempt` (the fix's number of the two). `handover: true` marks a decision that waited for the person and was
+  `summary` is one English line made by the host (the topic, for a record) for the pull request's description; the row is
+  drawn in the interface language from the ref and `parts` (rule 8): a pull request's ref carries its repo (`scopeId`)
+  and link, a CI run's its repo, link, pull request, `workflow` and `attempt` (the fix's number of the two); `parts`
+  carries `count` (the gaps sent, the workers hired), `name` (the model chosen, the worker answered) and the arbiter's
+  `provider` with its ruling's `fix` and `accept` counts. A journal without `parts` is read back from the summary's known
+  shapes; a summary of another shape is shown as written. `handover: true` marks a decision that waited for the person and was
   handed over by a change of the level ([Changing the level](#change)).
 - **Back to the person.** A point the level gives away that goes to the person after all journals `autonomy.returned`
   `{point, level, reason, ref?}` — `reason` one of `no-arbiter`, `arbiter-failed`, `no-plan-review`, `stop-list`,
@@ -375,9 +378,12 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
 | Hiring, a model          | `hired by Brigadir · 2 workers`, `model <model> · chosen by Brigadir`        |
 | A worker's question      | `arbiter answered <worker>`                                                 |
 | Pull request, CI         | `pull request #<n> opened by <agent>`, `CI fix <n> of 2 · <workflow>`       |
-| Budget                   | `stopped at the budget · draft pull request #<n>`                           |
+| Budget                   | `stopped at the budget · Finish turns, then stop`, then `stopped at the budget · draft pull request #<n>` |
 | Back to you              | `<point> goes to you · <reason>` (`no arbiter is available`, `the arbiter failed`, `no plan review`, `the stop list`, `two CI fixes failed`, `no pull request`) |
 
+- **The arbiter's row** unfolds to the ruling its round journaled (`task-review.arbiter` `ruled`, the last one of the
+  review before the row): each finding's text, `fix` or `accept`, and the arbiter's reason.
+- **Find in the chat** matches the rows as they read, in the interface language ([Find in view](chat.md#find-in-view)).
 - **Where each row points.** The plan's `ref` is the plan request (or the split); the folded card that `ref` names
   reads as the point says (`The plan is approved by Brigadir · <mode>`, `Answered by Brigadir`, `Decided by the agent`),
   or `Handed over: autonomy <level>` with `handover`.
@@ -409,7 +415,8 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
   global one) — through its host, or into `task.json` and its journal while no host runs; without one, the global level.
   A crew member's task has no level to change.
 - **The journal** gets `autonomy.level` `{level | null, by: person, scope: task | global}` on the task when its own level
-  changes, and on each following task when the global level changes while the task runs (its host is up).
+  changes, and on each following task when the global level changes while the task runs (its host is up). A task created
+  with its own level journals it with `start: true` ([A task's own level](#task-level)).
 - **A rise to Medium or Full of a task without a worktree** moves it into one first ([Worktree](#worktree)).
 
 <a id="worktree"></a>
@@ -420,7 +427,8 @@ A task at Medium or Full runs in a worktree: its pull request needs a branch of 
 the person's checkout.
 
 - **At the start.** The New task sheet switches `Isolation` to `Worktree` when the task's level is Medium, Full, or a
-  Custom table where `pullRequest` is `Agent`, as it does for `Auto` ([Parameter rail](tasks.md#sheet-rail)).
+  Custom table where `pullRequest` is `Agent`, as it does for `Auto` ([Parameter rail](tasks.md#sheet-rail)): when the
+  level is picked, and when an edit or a duplicate opens with such a level and `No isolation`.
 - **A running task without one** — started with `No isolation`, or raised later — is moved before its next turn by
   [Moving into a worktree](crew.md#auto-move) (steps 2–8; in place of the hire, a sentence at the head of the agent's
   next prompt says where the task now runs). A move that fails leaves the task in place at Light, journals
@@ -431,7 +439,9 @@ the person's checkout.
   `Agent`. The sheet's `Isolation`, the move and the Git check read it.
 - A project without a git repository has no Medium or Full: those levels are disabled on its tasks with `Needs a Git
   repository.` A running task of such a project that the global level raises is treated as a failed move: it stays at
-  Light with the same journal entry and notice. So is a task that cannot move by its role.
+  Light with the same journal entry and notice. So is a task that cannot move by its role. The sheet's `As in Settings`
+  names the level the task gets — Light where the global level needs a worktree — and an edit or a duplicate that
+  carried such a level opens at Light.
 
 <a id="tile"></a>
 
@@ -459,13 +469,16 @@ the person's checkout.
 
 ## A task's own level
 
-- **The New task sheet** has the group `Autonomy` under `Crew`: a popup whose first item is `As in Settings · <level>`,
-  then the levels (Custom when the table exists). Not remembered per project. Schedules have the same group; Continue in
-  a new task takes the task's level.
+- **The New task sheet** has the group `Autonomy` under `Crew`: a popup with the header `Autonomy` and `Esc`
+  (`ui/PopupClose`, rule 14) whose first item is `As in Settings · <level>` — the level the task gets
+  ([Worktree](#worktree)) — then the levels (Custom when the table exists). Not remembered per project. Schedules have
+  the same group; Continue in a new task takes the task's level.
 - **A running task:** the task context menu's `Board` group has `Autonomy` with the same items as radio items
   ([Task context menu](sidebar.md#task-menu)).
-- **Where the level shows:** the chat's first row of a task with its own level reads `autonomy <level>`; a change adds
-  a row `autonomy <level> · from now on`. The sidebar card shows nothing.
+- **Where the level shows:** the chat's first row of a task with its own level reads `autonomy <level>`, from the
+  `autonomy.level` with `start: true` journaled when the task was created (a CLI task, a checker and a main-tree task
+  have none); it stays when the level changes. A change adds a row `autonomy <level> · from now on`. The sidebar card
+  shows nothing.
 
 <a id="settings"></a>
 
@@ -500,8 +513,8 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
   or without `ask`, reads as `ask: true`.
 - A Custom answer a point does not offer (`arbiter` for `plan`) reads as `you`, row by row in a hand-edited table.
   Custom with no table yet runs as Off.
-- Journal events: `autonomy.level`, `autonomy.decided`, `autonomy.returned` (rule 2: new kinds, nothing new required
-  elsewhere). A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
+- Journal events: `autonomy.level` (with `start` at creation), `autonomy.decided` (with its row's `parts`),
+  `autonomy.returned` (rule 2: new kinds, nothing new required elsewhere). A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
   `pr`; the chat shows its decision row instead of the message. A CI run's ref also carries its commit (`sha`).
   `question.resolved` gains `by: autonomy`; `workspace.move` gains `by: autonomy`; `crew.hire.resolved` gains
   `autonomy: true` (with `hire`: a hire the level gave to Brigadir, not one of testers); a review's finding gains

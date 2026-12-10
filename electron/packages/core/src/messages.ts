@@ -282,6 +282,13 @@ const uk = {
 	'opened by {agent}': 'відкрив {agent}',
 	'CI fix': 'виправлення CI',
 	'stopped at the budget': 'зупинено на бюджеті',
+	'after the plan review': 'після ревʼю плану',
+	'{gaps} in the ticket': '{gaps} у тикеті',
+	'fix {n}': 'виправити {n}',
+	'accept {n}': 'прийняти {n}',
+	fix: 'виправити',
+	accept: 'прийняти',
+	'draft pull request #{n}': 'чернетка pull request #{n}',
 	'goes to you': 'переходить до тебе',
 	'no arbiter is available': 'немає доступного арбітра',
 	'no plan review': 'немає ревʼю плану',
@@ -6019,6 +6026,19 @@ export function pausedWorkersText(locale: Locale, count: number): string {
 			>
 		)[new Intl.PluralRules('uk').select(count)] ?? 'воркерів';
 	return `Задача і ${number} ${word} на паузі.`;
+}
+/** spec/autonomy#rows: the workers Brigadir hired — «1 воркер», «3 воркери», «5 воркерів», «1,5 воркера» (rule 9). */
+export function workerCount(locale: Locale, count: number): string {
+	const number = new Intl.NumberFormat(locale).format(count);
+	if (locale !== 'uk') return `${number} ${count === 1 ? 'worker' : 'workers'}`;
+	const word =
+		(
+			{ one: 'воркер', few: 'воркери', many: 'воркерів', other: 'воркера' } as Record<
+				string,
+				string
+			>
+		)[new Intl.PluralRules('uk').select(count)] ?? 'воркерів';
+	return `${number} ${word}`;
 }
 /** spec/chat#tool-groups: changed files past the header's chips — «ще 1 файл», «ще 3 файли», «ще 23 файли», «ще 5 файлів». */
 export function moreFileCount(locale: Locale, count: number): string {

@@ -19,6 +19,7 @@ import {
 	type AutonomyAnswerer,
 	type AutonomyDecider,
 	type AutonomyLevel,
+	type AutonomyParts,
 	type AutonomyPoint,
 	type AutonomyRef,
 	type AutonomyReturnReason,
@@ -119,6 +120,7 @@ export class AutonomyLife {
 		by: AutonomyDecider;
 		summary: string;
 		ref: AutonomyRef;
+		parts?: AutonomyParts;
 		handover?: boolean;
 	}) {
 		await this.deps.emit({
@@ -128,6 +130,7 @@ export class AutonomyLife {
 			level: this.level(),
 			summary: decisionSummary(input.summary),
 			ref: journalRef(input.ref),
+			...(input.parts ? { parts: input.parts } : {}),
 			...(input.handover ? { handover: true as const } : {}),
 		});
 	}

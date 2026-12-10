@@ -338,7 +338,7 @@ import { runProjectCommand, saveProjectCommands } from './project-commands';
 import { readProjectScripts } from './package-scripts';
 import { Reviews } from './review';
 import { Changes } from './changes';
-import { Sessions } from './sessions';
+import { Sessions, journalStartLevel } from './sessions';
 import { replacesDocument, TerminalWatchers } from './terminal-watchers';
 import { Notifications, type NoticeGateway, type SoundPlayer } from './notifications';
 import { NativeNotices } from './notifications-native';
@@ -5248,12 +5248,13 @@ void app.whenReady().then(async () => {
 		return (await ui.menu(
 			client,
 			[
-				{ id: 'none', label: t(locale, 'No project'), checked: note.project === null },
+				{ id: 'none', label: t(locale, 'No project'), checked: note.project === null, radio: true },
 				null,
 				...list.map((project) => ({
 					id: project.id,
 					label: project.name,
 					checked: project.id === note.project,
+					radio: true,
 				})),
 			],
 			{ x, y }
@@ -5390,12 +5391,18 @@ void app.whenReady().then(async () => {
 			return (await ui.menu(
 				client,
 				[
-					{ id: 'none', label: t(locale, 'No project'), checked: list.project === null },
+					{
+						id: 'none',
+						label: t(locale, 'No project'),
+						checked: list.project === null,
+						radio: true,
+					},
 					null,
 					...projects.map((project) => ({
 						id: project.id,
 						label: project.name,
 						checked: project.id === list.project,
+						radio: true,
 					})),
 				],
 				menuPoint(x, y)
@@ -6109,9 +6116,12 @@ void app.whenReady().then(async () => {
 			chosen = await store.updateTask(chosen, role);
 		}
 		if (auto) chosen = await store.updateTask(chosen, { auto });
-		// spec/autonomy#task-level: the sheet's own level; `As in Settings` leaves the task following the global one.
+		// spec/autonomy#task-level: the sheet's own level; `As in Settings` leaves the task following the global one. The level the task
+		// starts with is journaled, so its first row stays after a change.
 		if (sheet?.autonomy) chosen = await store.updateTask(chosen, { autonomy: sheet.autonomy });
-		return crew ? store.updateTask(chosen, { crew }) : chosen;
+		if (crew) chosen = await store.updateTask(chosen, { crew });
+		await journalStartLevel(store, chosen);
+		return chosen;
 	}
 	handle('task:create', (projectId, title, provider, transport, backlog, input, crew, sheet) =>
 		createSheetTask(projectId, title, provider, transport, backlog, input, crew, sheet)

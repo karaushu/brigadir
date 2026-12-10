@@ -28,6 +28,7 @@ Rule: a wrapper that lays content out at a width other than the one it occupies 
 - The search runs over the rows' data (`searchText`), not the mounted DOM, so it finds rows that are not mounted. Plain case-insensitive substring; at most 5000 matches (the counter shows `i/5000+`).
 - Hits on screen are painted with the CSS Custom Highlight API: all hits `--find-hit`, hits in the current row `--find-current` under `--on-find`. One highlight registry serves the chat and any open diff. At most 2000 DOM ranges are painted.
 - Conversation search text strips markup (a link's address, not its HTML) and includes headers, output and thoughts inside groups, and subagent name, type, prompt, rows and answer.
+- A service row drawn from the message catalog (an [autonomy row](autonomy.md#rows)) is searched by the text it shows in the interface language, its unfolded part included.
 - Inputs, textareas, contenteditable and `aria-hidden` content are not searched.
 
 <a id="following"></a>

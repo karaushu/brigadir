@@ -42,6 +42,7 @@ import {
 	type TaskReviewArbiter,
 	noArbiterPrefix,
 	parseRulings,
+	rulingCounts,
 	rulingSummary,
 	type AgentProvider,
 	type ArbiterRuling,
@@ -1420,6 +1421,8 @@ export class TaskReviewLife {
 			level,
 			summary: rulingSummary(`arbiter · ${provider}`, rulings).slice(0, 500),
 			ref: { kind: 'review', id: review.id, findings: rulings.map((item) => item.findingId) },
+			// spec/autonomy#rows: the row `arbiter · <provider> · fix 2 · accept 1` is drawn from these, in the interface language.
+			parts: { provider, ...rulingCounts(rulings) },
 			...(arbiter.handover ? { handover: true as const } : {}),
 		});
 	}

@@ -1,5 +1,6 @@
 import { isRecord, isMainTree } from './workspace';
 import type { MessageKey } from './messages';
+import type { AgentProvider } from './agent';
 /**
  * spec/autonomy: who answers each decision point of a task — the person, Brigadir (the host), the task's agent or an arbiter.
  * Pure types, validators and the one resolver (`autonomyAnswer`); the host, main and the window read them, nothing here acts.
@@ -326,6 +327,41 @@ export function isAutonomyRef(value: unknown): value is AutonomyRef {
 		Object.entries(value).every(
 			([key, part]) =>
 				key === 'kind' || key === 'id' || (key in parts && part !== undefined && parts[key]!(part))
+		)
+	);
+}
+/**
+ * spec/autonomy#decisions: the parts a decision's row is drawn from in the interface language (rule 8); `summary` stays the host's English
+ * line for the pull request's description. `count` — the gaps sent to the agent or the workers hired; `name` — the model chosen or the
+ * worker the arbiter answered; `provider`, `fix`, `accept` — the arbiter's provider and the counts of its ruling.
+ */
+export type AutonomyParts = {
+	count?: number;
+	name?: string;
+	provider?: AgentProvider;
+	fix?: number;
+	accept?: number;
+};
+const partCount = (value: unknown) =>
+	Number.isSafeInteger(value) && Number(value) >= 0 && Number(value) <= 10_000;
+const partChecks: Record<keyof AutonomyParts, (value: unknown) => boolean> = {
+	count: partCount,
+	name: (value) => bounded(value, 200) && !/[\r\n]/.test(value as string),
+	provider: (value) => value === 'claude' || value === 'codex',
+	fix: partCount,
+	accept: partCount,
+};
+/** `parts` with a name (a model, a worker): one line of at most 200 characters; none for an empty name. */
+export function autonomyNameParts(name: string | null | undefined): { parts?: AutonomyParts } {
+	const line = (name ?? '').replace(/\s+/g, ' ').trim().slice(0, 200).trimEnd();
+	return line ? { parts: { name: line } } : {};
+}
+export function isAutonomyParts(value: unknown): value is AutonomyParts {
+	return (
+		isRecord(value) &&
+		Object.keys(value).length > 0 &&
+		Object.entries(value).every(
+			([key, part]) => key in partChecks && partChecks[key as keyof AutonomyParts](part)
 		)
 	);
 }

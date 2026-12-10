@@ -27,6 +27,7 @@ import {
 	type AutonomyLevelBy,
 	type AutonomyLevelReason,
 	type AutonomyLevelScope,
+	type AutonomyParts,
 	type AutonomyPoint,
 	type AutonomyRef,
 	type AutonomyReturnReason,
@@ -347,16 +348,18 @@ export type SessionEvent =
 	/** `by: autonomy` — nobody asked the person: the agent decides (spec/autonomy#questions). */
 	| { kind: 'question.resolved'; id: string; answer: QuestionAnswer | null; by?: 'autonomy' }
 	/** spec/autonomy#change: the task's own level changed (`scope: task`, null — follows the global one), or the global one while the task
-	 *  follows it and runs (`scope: global`). `by: host` with `reason` — the host lowered it (spec/autonomy#worktree). */
+	 *  follows it and runs (`scope: global`). `by: host` with `reason` — the host lowered it (spec/autonomy#worktree). `start` — the level a
+	 *  task with its own level was created with (spec/autonomy#task-level), not a change. */
 	| {
 			kind: 'autonomy.level';
 			level: AutonomyLevel | null;
 			by: AutonomyLevelBy;
 			scope: AutonomyLevelScope;
 			reason?: AutonomyLevelReason;
+			start?: true;
 	  }
 	/** spec/autonomy#decisions: an answer autonomy gave instead of the person; `point` null — the agent's own record (`record_decision`).
-	 *  `level` — the task's level then; `summary` — one English line by the host. */
+	 *  `level` — the task's level then; `summary` — one English line by the host; `parts` — what the row is drawn from (rule 8). */
 	| {
 			kind: 'autonomy.decided';
 			point: AutonomyPoint | null;
@@ -364,6 +367,7 @@ export type SessionEvent =
 			level: AutonomyLevel;
 			summary: string;
 			ref: AutonomyRef;
+			parts?: AutonomyParts;
 			/** spec/autonomy#change: a decision that waited for the person, handed over by a change of the level. */
 			handover?: true;
 	  }

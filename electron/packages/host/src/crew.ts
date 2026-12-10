@@ -6,6 +6,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
+	autonomyNameParts,
 	approvedSpec,
 	arbiterBranchSlug,
 	arbiterTaskTitle,
@@ -2766,6 +2767,7 @@ export class CrewHost {
 						level: this.deps.arbiter.level(),
 						summary: `arbiter answered ${question.agent}`.slice(0, 500),
 						ref: { kind: 'workerQuestion', id: question.id },
+						...autonomyNameParts(question.agent),
 						...(run.handover ? { handover: true as const } : {}),
 					})
 					.catch(() => {});

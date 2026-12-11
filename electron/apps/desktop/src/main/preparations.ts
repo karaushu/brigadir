@@ -18,6 +18,8 @@ import {
 	isRecord,
 	type TaskKey,
 	type TaskLaunch,
+	outsideTaskScopeIds,
+	worktreeScopeIds,
 } from '@brigadir/core';
 /** spec/git#agent-branch-names: one-shot branch words for the task; '' keeps the name derived from its text. */
 export type BranchNamer = (title: string, prompt: string, signal: AbortSignal) => Promise<string>;
@@ -88,9 +90,8 @@ export class Preparations {
 				{
 					branch: launch.branch,
 					baseRef: launch.baseRef,
-					scopeIds: launch.scopes
-						.filter((scope) => scope.kind !== 'external' && scope.kind !== 'folder')
-						.map((scope) => scope.id),
+					scopeIds: worktreeScopeIds(launch.scopes),
+					ownHead: outsideTaskScopeIds(launch.scopes),
 					setupCommand: launch.setupCommand,
 					copyEnvFiles: launch.copyEnvFiles === true,
 				},

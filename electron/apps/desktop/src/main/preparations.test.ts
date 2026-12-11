@@ -248,6 +248,82 @@ it('keeps hidden read-only nested repositories as context in an isolated task', 
 	await preparations.remove(task);
 	expect(await readFile(join(child, 'read.txt'), 'utf8')).toBe('context\n');
 }, 15000);
+it('starts an unselected nested repo at its own HEAD, so a base it lacks never fails the preparation (spec/tasks#worktree-preparation)', async () => {
+	const { root, repo, git, store, project, settings, preparations } = await setup();
+	await writeFile(join(repo, '.gitignore'), 'apps/\n');
+	await git('add', '.gitignore');
+	await git('commit', '-m', 'Ignore apps');
+	const origin = join(root, 'origin.git');
+	await promisify(execFile)('git', ['clone', '-q', '--bare', repo, origin]);
+	await git('remote', 'add', 'origin', origin);
+	// A local root commit that origin/main does not have: the root copy must not contain it.
+	await writeFile(join(repo, 'local.txt'), 'not pushed\n');
+	await git('add', 'local.txt');
+	await git('commit', '-m', 'Local only');
+	// Its own default branch, an origin without `main`, and a local commit origin lacks.
+	const couriers = join(repo, 'apps/couriers');
+	await mkdir(couriers, { recursive: true });
+	const nestedGit = (...args: string[]) => promisify(execFile)('git', args, { cwd: couriers });
+	await nestedGit('init', '-b', 'master');
+	await nestedGit('config', 'user.name', 'Fixture');
+	await nestedGit('config', 'user.email', 'fixture@example.invalid');
+	await writeFile(join(couriers, 'app.txt'), 'couriers\n');
+	await nestedGit('add', '.');
+	await nestedGit('commit', '-m', 'Couriers');
+	const couriersOrigin = join(root, 'couriers.git');
+	await promisify(execFile)('git', ['clone', '-q', '--bare', couriers, couriersOrigin]);
+	await nestedGit('remote', 'add', 'origin', couriersOrigin);
+	await nestedGit('fetch', '-q', 'origin');
+	await writeFile(join(couriers, 'local.txt'), 'not pushed\n');
+	await nestedGit('add', '.');
+	await nestedGit('commit', '-m', 'Local only');
+	const head = (await nestedGit('rev-parse', 'HEAD')).stdout.trim();
+	const defaults = await settings.read(project.id);
+	expect(defaults.scopes.map((scope) => scope.name).sort()).toEqual(['.', 'apps/couriers']);
+	const launch = {
+		...defaults,
+		isolation: 'worktree' as const,
+		branch: 'brigadir/root-only',
+		baseRef: 'origin/main',
+		setupCommand: '',
+		scopes: defaults.scopes.map((scope) =>
+			scope.name === 'apps/couriers' ? { ...scope, selected: false } : scope
+		),
+	};
+	const task = await store.createTask(
+		project.id,
+		'Root only',
+		'claude',
+		'gui',
+		'New task',
+		'queued',
+		launch
+	);
+	await preparations.prepare(task);
+	expect(await store.task(task)).toMatchObject({
+		status: 'queued',
+		preparation: { state: 'ready' },
+	});
+	const manifest = JSON.parse(
+		await readFile(join(await store.taskDir(task), 'worktree.json'), 'utf8')
+	) as { repositories: { relativePath: string; ready: boolean }[] };
+	expect(manifest.repositories.map((item) => [item.relativePath, item.ready])).toEqual([
+		['', true],
+		['apps/couriers', true],
+	]);
+	const managed = await store.projectForTask(task);
+	expect(await readFile(join(managed.path, 'file.txt'), 'utf8')).toBe('original\n');
+	await expect(readFile(join(managed.path, 'local.txt'))).rejects.toThrow();
+	expect(await readFile(join(managed.path, 'apps/couriers/app.txt'), 'utf8')).toBe('couriers\n');
+	expect(await readFile(join(managed.path, 'apps/couriers/local.txt'), 'utf8')).toBe(
+		'not pushed\n'
+	);
+	expect((await nestedGit('rev-parse', 'brigadir/root-only')).stdout.trim()).toBe(head);
+	expect((await git('rev-parse', 'brigadir/root-only')).stdout.trim()).toBe(
+		(await git('rev-parse', 'origin/main')).stdout.trim()
+	);
+	await preparations.remove(task);
+}, 15000);
 
 it('serializes independent project scope controls and collapse without resetting launch defaults', async () => {
 	const { project, settings } = await setup();

@@ -2,6 +2,10 @@ import {
 	rateLimits,
 	reduceRateLimits,
 	blockedRateLimit,
+	autonomyAnswer,
+	isPlanApproval,
+	type AutonomyLevel,
+	type AutonomySettings,
 	type RateLimitWindow,
 } from '@brigadir/core';
 import {
@@ -54,6 +58,8 @@ type Deps = {
 	/** spec/notifications-slack-notes-and-schedules#macos-permission: resolves whether macOS lets the notice show, asking on the first need. */
 	allowed(): Promise<boolean>;
 	taskTitle(key: TaskKey): Promise<string | null>;
+	/** spec/autonomy#plan: the autonomy settings, to tell a plan Brigadir approves from the person's. */
+	autonomy?(): AutonomySettings;
 	answerPermission(key: TaskKey, id: string, optionId: string): Promise<unknown>;
 	openTask(key: TaskKey): void;
 	/** spec/smoke-run#ready-surfaces: show the screen of a `Ready to look` in its task — the simulator tab or the browser tab. */
@@ -107,6 +113,11 @@ type TaskState = {
 	watermark: number;
 	buffer: EventRecord[];
 	permissions: Map<string, PermissionRequest>;
+	/** spec/autonomy#plan: plans for approval (and splits) Brigadir may still approve — no notice, no badge, no row until they are the person's. */
+	held: Set<string>;
+	/** spec/autonomy#plan: the task's own level from its `autonomy.level` facts (`null` follows Settings), and whether its plan review runs. */
+	ownLevel: AutonomyLevel | null;
+	planReview: boolean;
 	questions: Set<string>;
 	proposals: Set<string>;
 	plans: Set<string>;
@@ -145,10 +156,10 @@ const timeOf = (record: EventRecord) => Date.parse(record.at) || Date.now();
 /** What the live requests of a task are, to tell the center only when they change (not on every streamed event). */
 const pendingSignature = (state: TaskState) =>
 	[
-		[...state.permissions.keys()].join(','),
+		[...state.permissions.keys()].filter((id) => !state.held.has(id)).join(','),
 		[...state.questions].join(','),
 		[...state.proposals].join(','),
-		[...state.plans].join(','),
+		[...state.plans].filter((id) => !state.held.has(id)).join(','),
 		state.crewWaiting ? [...state.crewQuestions].join(',') : '',
 		state.seeded,
 	].join('|');
@@ -156,6 +167,8 @@ const name = (key: TaskKey) => `${key.projectId}/${key.id}`;
 const bufferLimit = 2000;
 /** A lead's plan is resolved right after it is requested (spec/crew#subordinates); only a plan still open after this wait reaches the person. */
 const planSettleMs = 750;
+/** spec/autonomy#plan: how long a plan Brigadir may approve waits for its review to start, or for the approval after a passed review. */
+const heldPlanMs = 15_000;
 /** spec/chat-turns-plans-and-questions#background-commands: Claude goes on by itself ~1.5 s after a background command ends; a finished command notifies
  *  only when no turn began within this wait — the end of that turn notifies instead, so there are never two. */
 export const backgroundSettleMs = 5000;
@@ -180,6 +193,9 @@ export class Notifications {
 				watermark: 0,
 				buffer: [],
 				permissions: new Map(),
+				held: new Set(),
+				ownLevel: null,
+				planReview: false,
 				questions: new Set(),
 				proposals: new Set(),
 				plans: new Set(),
@@ -196,10 +212,10 @@ export class Notifications {
 	get pendingTasks() {
 		return [...this.tasks.values()].filter(
 			(state) =>
-				state.permissions.size ||
+				[...state.permissions.keys()].some((id) => !state.held.has(id)) ||
 				state.questions.size ||
 				state.proposals.size ||
-				state.plans.size ||
+				[...state.plans].some((id) => !state.held.has(id)) ||
 				state.crewWaiting
 		).length;
 	}
@@ -220,6 +236,24 @@ export class Notifications {
 				...(pending.crewHire ? [pending.crewHire.id] : []),
 			]);
 			state.crewQuestions = new Set(pending.crewQuestions.map((question) => question.id));
+			// spec/autonomy#plan: a plan Brigadir may still approve stays held across a reattach.
+			for (const { event } of snapshot.records) {
+				if (event.kind === 'autonomy.level' && event.scope === 'task') state.ownLevel = event.level;
+				else if (
+					event.kind.startsWith('task-review.') &&
+					'point' in event &&
+					event.point === 'plan'
+				)
+					state.planReview = event.kind !== 'task-review.finished';
+			}
+			state.held = new Set(
+				state.planReview && this.planByHost(key, state)
+					? [
+							...pending.permissions.filter(isPlanApproval).map((request) => request.id),
+							...(pending.crewPlan ? [pending.crewPlan.id] : []),
+						]
+					: []
+			);
 			state.crewWaiting = state.crewQuestions.size > 0 && !snapshotBusy(snapshot.records);
 			for (const record of snapshot.records)
 				if (requested.has(record.event.kind)) {
@@ -249,6 +283,7 @@ export class Notifications {
 		state.seeded = false;
 		state.buffer = [];
 		state.permissions.clear();
+		state.held.clear();
 		state.questions.clear();
 		state.plans.clear();
 		for (const [id, handle] of state.handles) {
@@ -279,6 +314,7 @@ export class Notifications {
 				break;
 			case 'permission.resolved':
 				state.permissions.delete(event.id);
+				state.held.delete(event.id);
 				this.close(state, `${group}/needs-you/${event.id}`);
 				break;
 			case 'question.requested':
@@ -303,6 +339,7 @@ export class Notifications {
 				break;
 			case 'crew.plan.resolved':
 				state.plans.delete(event.id);
+				state.held.delete(event.id);
 				this.close(state, `${group}/needs-you/${event.id}`);
 				break;
 			// spec/crew#attention: an Auto task's hire card and model question wait like a plan and a question.
@@ -313,6 +350,25 @@ export class Notifications {
 			case 'crew.hire.resolved':
 				state.plans.delete(event.id);
 				this.close(state, `${group}/needs-you/${event.id}`);
+				break;
+			// spec/autonomy#plan: what decides whether Brigadir may still approve a plan — the task's level and its plan review.
+			case 'autonomy.level':
+				if (event.scope === 'task') state.ownLevel = event.level;
+				break;
+			case 'autonomy.returned':
+				if (event.point === 'plan') this.releaseHeld(key, state);
+				break;
+			case 'task-review.started':
+			case 'task-review.findings':
+			case 'task-review.answered':
+			case 'task-review.verified':
+				if (event.point === 'plan') state.planReview = true;
+				break;
+			case 'task-review.finished':
+				if (event.point !== 'plan') break;
+				state.planReview = false;
+				if (event.state === 'passed' || event.state === 'accepted') this.releaseLater(key, state);
+				else this.releaseHeld(key, state);
 				break;
 			case 'crew.model.requested':
 				state.questions.add(event.request.id);
@@ -409,7 +465,17 @@ export class Notifications {
 				((candidate === 'failed' || candidate === 'turn-ended') && limited)
 					? null
 					: candidate;
-		if (kind && event.kind === 'crew.plan.requested') {
+		const planId =
+			event.kind === 'permission.requested' && isPlanApproval(event.request)
+				? event.request.id
+				: event.kind === 'crew.plan.requested'
+					? event.plan.id
+					: null;
+		if (kind && planId && this.planByHost(key, state)) {
+			// spec/autonomy#plan: Brigadir approves it after its plan review; the person hears of it only when it becomes theirs.
+			state.held.add(planId);
+			this.releaseLater(key, state);
+		} else if (kind && event.kind === 'crew.plan.requested') {
 			const id = event.plan.id;
 			setTimeout(() => {
 				if (state.plans.has(id)) this.deliver(key, state, kind, event.kind, id, null);
@@ -431,6 +497,35 @@ export class Notifications {
 			);
 		this.updateBadge();
 		if (pendingSignature(state) !== before) this.deps.pendingChanged?.();
+	}
+	/** spec/autonomy#plan: the plan point is Brigadir's at the task's level (its own, else Settings'). */
+	private planByHost(key: TaskKey, state: TaskState): boolean {
+		const settings = this.deps.autonomy?.();
+		return (
+			!!settings &&
+			autonomyAnswer('plan', { id: key.id, autonomy: state.ownLevel }, settings) === 'host'
+		);
+	}
+	/** spec/autonomy#plan: held plans become the person's — each still waiting gets its notice now. */
+	private releaseHeld(key: TaskKey, state: TaskState) {
+		if (!state.held.size) return;
+		const before = pendingSignature(state),
+			ids = [...state.held];
+		state.held.clear();
+		for (const id of ids) {
+			const request = state.permissions.get(id);
+			if (request) this.deliver(key, state, 'needs-you', 'permission.requested', id, request);
+			else if (state.plans.has(id))
+				this.deliver(key, state, 'needs-you', 'crew.plan.requested', id, null);
+		}
+		this.updateBadge();
+		if (pendingSignature(state) !== before) this.deps.pendingChanged?.();
+	}
+	/** spec/autonomy#plan: no plan review started, or a passed one left the plan unapproved — after a while the plan is the person's. */
+	private releaseLater(key: TaskKey, state: TaskState) {
+		setTimeout(() => {
+			if (!state.planReview) this.releaseHeld(key, state);
+		}, heldPlanMs).unref?.();
 	}
 	private deliver(
 		key: TaskKey,
@@ -640,19 +735,21 @@ export class Notifications {
 						...choices,
 					});
 			for (const request of state.permissions.values())
-				item(
-					request.id,
-					'permission',
-					[request.tool.title, t(locale, 'The agent is waiting for your permission.')]
-						.filter(Boolean)
-						.join(' · '),
-					notificationPermissionChoices(request)
-				);
+				if (!state.held.has(request.id))
+					item(
+						request.id,
+						'permission',
+						[request.tool.title, t(locale, 'The agent is waiting for your permission.')]
+							.filter(Boolean)
+							.join(' · '),
+						notificationPermissionChoices(request)
+					);
 			for (const question of state.questions)
 				item(question, 'question', t(locale, 'The agent asked a question.'));
 			for (const proposal of state.proposals)
 				item(proposal, 'proposal', t(locale, 'The agent proposes a new task.'));
-			for (const plan of state.plans) item(plan, 'plan', t(locale, 'The foreman proposes a split'));
+			for (const plan of state.plans)
+				if (!state.held.has(plan)) item(plan, 'plan', t(locale, 'The foreman proposes a split'));
 			if (state.crewWaiting && state.crewQuestions.size)
 				item(
 					[...state.crewQuestions].at(-1)!,

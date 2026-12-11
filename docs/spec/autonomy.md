@@ -74,6 +74,13 @@ ends `passed`, or `accepted` by the arbiter. It sends the option `Approve plan` 
 - A plan the person answered meanwhile (`Plan further…`, edits, chat) is the person's: the host approves only a
   presentation the person has not answered.
 - The folded card reads `The plan is approved by Brigadir · <mode>`.
+- **Brigadir's plan does not call the person.** While the host may still approve a presentation — its plan review is
+  running, or is about to start — the plan for approval (and the split) sends no notice: no banner, no Slack `Needs
+  you`, no Dock badge, no row in the notification center. The card stays in the chat, and the person may answer it. The
+  notice goes out when the plan becomes the person's: the review ends `stopped` or `failed`, no review starts within
+  15 seconds of the presentation, the plan goes to the person (`autonomy.returned`), or a review that `passed` leaves
+  it unapproved for 15 seconds. The task's own level is read from its `autonomy.level` facts, the global one from
+  Settings.
 
 <a id="disputes"></a>
 

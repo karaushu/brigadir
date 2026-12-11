@@ -1663,6 +1663,7 @@ const notifications = new Notifications({
 	},
 	answerPermission: (key, id, optionId) =>
 		sessions.command(key, { kind: 'answerPermission', id, optionId }),
+	autonomy: () => appliedSettings.autonomy,
 	openTask,
 	// spec/smoke-run#ready-surfaces: a click on `Ready to look` opens the screen as the chat row's `Show` does.
 	// The same deferred window action as openTask, so a closed window opens on the screen too.

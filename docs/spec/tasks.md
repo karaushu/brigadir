@@ -558,12 +558,13 @@ segment until the app quits. Both views read one list (`core/branch-cleanup.ts`)
 
 - Header row: the view segment, search `Search worktrees: path, branch, task` with the count, the project popup, `Esc`.
   No filter segments: every worktree is listed, in use included.
-- List without groups, largest first. Row (44 px): the `sidebar-worktree` glyph, the path (mono 13 / 500, the home
-  folder as `~`); second line: the project tile and name, the branch (mono) or `detached`, `· {task}` with its
-  archive mark, or `· Worktree without a task`. Right: the merge mark of its branch, the size, the last use. Rows in
-  use are dimmed with the reason in place of the second line's tail.
-- Preview: the path 15 / 600 (mono), `project · {n} repos · last used {when}`, then the facts: branch and its merge
-  state, owner, `{files} uncommitted` (amber) or `No uncommitted changes`, `Made by Brigadir` or `Made by another
+- List without groups, largest first. Row (44 px): the `sidebar-worktree` glyph, the branch (mono 13 / 500), or the
+  folder name with a `detached` mark; second line: the project tile and name, then `· {task}` with its archive mark
+  for Brigadir's own, `· Worktree without a task` for a leftover, or `· {path}` (mono, from the project folder, the
+  home folder as `~`) for another tool's. Right: the size (`--fg2`, amber when the worktree is dirty), the last use.
+  Rows in use are dimmed, with the `lock-branch` glyph and the reason in place of the second line's tail.
+- Preview: the full path 15 / 600 (mono), `project · {n} repos · last used {when}`, then the facts: branch and its
+  merge state, owner, `{files} uncommitted` (amber) or `No uncommitted changes`, `Made by Brigadir` or `Made by another
   tool`, the in-use reason. Buttons: `Remove worktree` (danger outline; the branch stays) and `Open task` when there
   is an owner. A worktree in use has no buttons.
 - Multi-select: `Selected {n}` with the paths, `Frees {size}` and `Remove…`.

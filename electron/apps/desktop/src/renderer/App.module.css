@@ -633,6 +633,55 @@
 	font-size: var(--text-11);
 	font-variant-numeric: tabular-nums;
 }
+/* spec/sidebar#pr-line «Line»: the PR and its stage under the activity line; the stage text is cut first, `PR #N` and the
+   checks glyph keep their size. The stage colour does not follow the row's needs-you amber. */
+.taskCopy > .taskPRLine {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-width: 0;
+	font-size: var(--text-12);
+	line-height: 15px;
+	white-space: nowrap;
+	color: var(--fg2);
+}
+.taskPRNumber {
+	flex: none;
+}
+.taskPRNumber > span {
+	font-family: var(--mono-family);
+	font-size: var(--text-11);
+	font-variant-numeric: tabular-nums;
+}
+.taskPRDot {
+	flex: none;
+	color: var(--fg3);
+}
+.taskPRStage {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.taskPRLine[data-stage='ready'] .taskPRStage {
+	color: var(--accent);
+}
+.taskPRLine:is([data-stage='conflict'], [data-stage='failed'], [data-stage='changes'])
+	.taskPRStage {
+	color: var(--amber);
+}
+.taskPRChecks {
+	display: flex;
+	flex: none;
+}
+.taskPRChecks[data-checks='pass'] {
+	color: var(--green);
+}
+.taskPRChecks[data-checks='fail'] {
+	color: var(--red);
+}
+.taskPRChecks[data-checks='pending'] {
+	color: var(--accent);
+}
 .taskPR {
 	flex: 0 1000000000 auto;
 	min-width: 0;

@@ -264,3 +264,53 @@ test('completed tasks go after the rest: pinned first, newest completedAt on top
 		sidebarTasks(tasks.filter((item) => item.status !== 'completed')).map((item) => item.id)
 	).toEqual(['pin', 'asks', 'turn', 'queued']);
 });
+test('a PR that waits for the person ranks right after needs-you, before working and unreviewed (spec/sidebar#task-order)', async () => {
+	const { sidebarTasks } = await import('./sidebar');
+	const task = (id: string, extra: Partial<AgentTask> = {}): AgentTask => ({
+		id,
+		projectId: 'p',
+		title: id,
+		status: 'done',
+		updatedAt: '2026-09-21T00:00:00Z',
+		...extra,
+	});
+	const tasks = [
+		task('rest'),
+		task('fresh', { updatedAt: '2026-09-22T00:00:00Z' }),
+		task('delta', { hasUnreviewedChanges: true, updatedAt: '2026-09-25T00:00:00Z' }),
+		task('running', { status: 'working', updatedAt: '2026-09-24T00:00:00Z' }),
+		task('pr-old', { updatedAt: '2026-09-20T00:00:00Z' }),
+		task('pr-new', { hasUnreviewedChanges: true, updatedAt: '2026-09-23T00:00:00Z' }),
+		task('attention', { status: 'needs-you', updatedAt: '2026-09-19T00:00:00Z' }),
+		task('pin', { pinned: true, updatedAt: '2026-09-18T00:00:00Z' }),
+		task('done-pr', { status: 'completed', completedAt: '2026-09-26T00:00:00Z' }),
+	];
+	const waits = new Set(['pr-old', 'pr-new', 'done-pr', 'attention']);
+	expect(sidebarTasks(tasks, false, (item) => waits.has(item.id)).map((item) => item.id)).toEqual([
+		'pin',
+		'attention',
+		'pr-new',
+		'pr-old',
+		'running',
+		'delta',
+		'fresh',
+		'rest',
+		// A completed task stays with the completed whatever its PR.
+		'done-pr',
+	]);
+	// No third argument: no task ranks by its PR, the order is the one without PR lines.
+	const plain = sidebarTasks(tasks).map((item) => item.id);
+	expect(plain).toEqual([
+		'pin',
+		'attention',
+		'running',
+		'delta',
+		'pr-new',
+		'fresh',
+		'rest',
+		'pr-old',
+		'done-pr',
+	]);
+	expect(sidebarTasks(tasks, false, () => false).map((item) => item.id)).toEqual(plain);
+	expect(tasks[0]?.id).toBe('rest');
+});

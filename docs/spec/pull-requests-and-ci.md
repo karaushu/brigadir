@@ -24,18 +24,18 @@ A task spans several git roots, so **one task → up to N PRs**, one per GitHub 
 | Recorded by | The task's host (owner of the task file), including merged/closed refs |
 | Branch's PR | `gh pr list --head <branch> --state all`; an open PR wins, otherwise the newest |
 | Open PR | Blocks a second PR for that branch; shows the task badge |
-| Merged/closed PR | History only: no task badge ([PR badge](sidebar.md)); `Create PR…` is available again; the trace stays in the repo's PR counter and the PR panel |
+| Merged/closed PR | No task badge; a merged one keeps the sidebar's [PR line](sidebar.md#pr-line) until the task is completed; `Create PR…` is available again; the trace stays in the repo's PR counter and the PR panel |
 | "Commits ahead" | Counted from `origin/<base>`, never from the local base branch (the merge moves origin) |
 | Base branch | Task fix/conflict base (`prReview.base`) → `project.json` `pullRequestBases[<repo name>]` → repo `defaultBranch` from `gh` → `origin/HEAD`. Never a guessed `main`/`master` |
 
 <a id="reading-and-refresh"></a>
 ## Reading, cache and Refresh
 
-**No background polling of GitHub**, with three explicit exceptions: an open CI surface with a live run ([CI refresh](#ci-refresh)), the run bell ([bell](#ci-bell)) and the task host's CI watch at an [autonomy](autonomy.md#ci) level that gives `ci` to the agent.
+**No background polling of GitHub**, with four explicit exceptions: an open CI surface with a live run ([CI refresh](#ci-refresh)), the run bell ([bell](#ci-bell)), the task host's CI watch at an [autonomy](autonomy.md#ci) level that gives `ci` to the agent, and the PR list of every project while the Pull requests module is on: read on open, on window focus and every minute, for the `Pull requests` section, the board's PR badges and the sidebar's [PR lines](sidebar.md#pr-line).
 
 - Reads happen on task or repo selection, window focus, a click (badge, Refresh) and after Brigadir's own actions. Turn events and checkpoints refresh only local git (2 s debounce), except the first refresh of a task with no GitHub answer yet ([GitHub status](#github-status)).
 - Main-process cache (see [Forge cache](architecture-and-platform.md)): auth 5 min, repo metadata (`gh repo view`) 10 min stale-while-revalidate (a default-branch change shows within ≤10 min), branch PR / PR details / PR list / PR detail 20 s, CI runs 5 s. `fresh` bypasses the cache.
-- PR panel reads use **one GraphQL query per repo list and one per PR** (viewer, review threads, `statusCheckRollup`, files, commits). Limits: 100 open + 30 recently closed PRs per repo, 100 files, 100 threads × 50 comments, 100 commits per PR.
+- PR panel reads use **one GraphQL query per repo list and one per PR** (viewer, review threads, `statusCheckRollup`, files, commits). The list carries each PR's draft flag, review decision, checks rollup and merge state (`mergeable`, `mergeStateStatus`). Limits: 100 open + 30 recently closed PRs per repo, 100 files, 100 threads × 50 comments, 100 commits per PR.
 - Main keeps the **last read PR** beyond the 20 s TTL and beyond `forget()` of own actions: PR files, the PR tree and `Viewed` need only node id, head/base SHA and branch names. Only a newer read replaces it; an older read answering later never overwrites it.
 - **Refresh** (glyph `refresh`) sits in the PR list header and the PR title row, left of `Open on GitHub`. Click → fresh read of the list (and, inside a PR, the PR and the list). While reading, the glyph spins (`--motion-spin`, finishes its turn; 2.4 s with reduced motion), `aria-busy` is set, nothing is disabled. A click during a read queues **exactly one** more pass after the current one (`renderer/refresh-flight.ts`); no parallel second read; a failed pass does not stop the next.
 - Shortcut: `View ▸ Refresh pull requests` `⌘R`, enabled only with focus in the PR panel (browser/simulator `⌘R` and the editor's `⌘R` Replace keep their own focus). Tooltip `Refresh · ⌘R`.

@@ -9,8 +9,10 @@ import {
 	hasTokens,
 	specProviders,
 	t,
+	taskPRStageText,
 	type AgentTask,
 	type Locale,
+	type TaskPR,
 } from '@brigadir/core';
 import { cardTree, statusLabels, taskActivityText } from './task-line';
 import { RateLimitTime } from './RateLimit';
@@ -23,6 +25,7 @@ import { useTaskReview } from './TaskReview';
 import { Glyph } from './ui/Glyph';
 import { CardTokens, MemberTokens } from './TaskUsage';
 import { StatusIcon } from './ui/Controls';
+import { useTaskPR } from './task-pr';
 import { ChangeCounts } from './ui/ChangeCounts';
 import { Popover, useHoverPopover } from './ui/Popover';
 import { TaskPreviewContent } from './ui/TaskPreviewContent';
@@ -353,6 +356,37 @@ function useAttention(
 		beat: repeating ? ((beats % 2) as 0 | 1) : undefined,
 	};
 }
+/** spec/sidebar#pr-line «Line»: `PR #N · {stage}` and the checks glyph; the stage text gives way first. */
+function PRLine({ pr, locale }: { pr: TaskPR; locale: Locale }) {
+	const stage = taskPRStageText(locale, pr);
+	return (
+		<span
+			className={styles.taskPRLine}
+			data-task-pr-line={pr.number}
+			data-stage={pr.stage}
+			title={`PR #${pr.number} · ${pr.title} · ${stage}`}>
+			<span className={styles.taskPRNumber}>
+				PR <span>#{pr.number}</span>
+			</span>
+			<span className={styles.taskPRDot}>·</span>
+			<span className={styles.taskPRStage}>{stage}</span>
+			{pr.checks !== 'none' && (
+				<span className={styles.taskPRChecks} data-checks={pr.checks}>
+					<Glyph
+						name={
+							pr.checks === 'pass'
+								? 'check-pass'
+								: pr.checks === 'fail'
+									? 'check-fail'
+									: 'check-run'
+						}
+						size={12}
+					/>
+				</span>
+			)}
+		</span>
+	);
+}
 /** A sidebar row re-renders only for its own task, locale and selection: a workspace reload keeps unchanged task objects (store) and callbacks are stable. */
 export const TaskRow = memo(function TaskRow({
 	task,
@@ -390,8 +424,12 @@ export const TaskRow = memo(function TaskRow({
 		task.status === 'needs-you' ||
 		task.status === 'preparing' ||
 		!!task.blockedBy?.length;
-	// spec/appearance#evolution-redesign, spec/sidebar#repos: the task's open PR after the changes, e.g. `#503`.
-	const pr = Object.values(task.pullRequests ?? {}).find((item) => item.state === 'OPEN');
+	// spec/sidebar#pr-line: the task's PR and what it waits for, from the PR list; the preview reads nothing.
+	const prLine = useTaskPR(task, !preview);
+	// spec/sidebar#tree-line: without a PR line the tree line keeps the open PR after the changes, e.g. `#503`.
+	const pr = prLine
+		? null
+		: Object.values(task.pullRequests ?? {}).find((item) => item.state === 'OPEN');
 	// spec/tasks#archive: a completed card that leaves for the archive within a day shows a clock in its title line.
 	const soon = archiveSoon(
 		task,
@@ -436,6 +474,7 @@ export const TaskRow = memo(function TaskRow({
 				signIn={signIn}
 				label={statusText}
 				size={16}
+				prStage={prLine?.stage ?? null}
 			/>
 			<span className={styles.taskCopy}>
 				<span className={styles.taskHead}>
@@ -532,6 +571,7 @@ export const TaskRow = memo(function TaskRow({
 				{summary && !activityShown && !task.background && (
 					<small data-crew-summary>{summary}</small>
 				)}
+				{prLine && <PRLine pr={prLine} locale={locale} />}
 				{tree ? (
 					<span
 						className={styles.taskTree}

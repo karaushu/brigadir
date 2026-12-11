@@ -65,6 +65,7 @@ import { SidebarSchedules } from './SidebarSchedules';
 import { SchedulesScreen, useSchedules } from './SchedulesScreen';
 import { requestPRReview } from './pr-section';
 import { useBoardPRs } from './ProjectPRs';
+import { setTaskPRs, taskPRWaits, useTaskPRs } from './task-pr';
 import { SidebarFilterButton } from './SidebarFilter';
 import { announceMenuContext, useMenuContext } from './menu-context';
 import { askRemoteChip, followRemote, remoteMachine, useRemote } from './remote-store';
@@ -144,6 +145,9 @@ import {
 	useCompletedCollapse,
 } from './completed-collapse';
 import { SkeletonRows } from './ui/Loading';
+
+/** spec/sidebar#pr-line: no PR list — one stable empty list, so the stages are not recomputed each render. */
+const noBoardPRs: readonly never[] = [];
 
 /** The read issues as one string: the strip hidden for one list comes back when the list changes. */
 const issuesKey = (issues: { path: string; code: string }[]) =>
@@ -501,6 +505,11 @@ export function App() {
 	const projectKey = workspace?.projects.map((item) => item.id).join('\0') ?? '';
 	const projectIdList = useMemo(() => (projectKey ? projectKey.split('\0') : []), [projectKey]);
 	const railPRs = useBoardPRs(projectIdList, prsModule, appearance.locale);
+	// spec/sidebar#pr-line: each row's PR stage from that same list; no list (module off, not read yet) — no line.
+	const prItems = prsModule && railPRs.loaded ? railPRs.items : noBoardPRs;
+	useEffect(() => setTaskPRs(workspace?.tasks ?? [], prItems), [workspace?.tasks, prItems]);
+	const prByTask = useTaskPRs((state) => state.byTask);
+	const prWaits = useCallback((task: AgentTask) => taskPRWaits(task, prByTask), [prByTask]);
 	const shortcut = useCommandShortcut();
 	/** The task left open in Tasks while Pull requests showed its board; Tasks brings it back. */
 	const taskBeforePRs = useRef<{ projectId: string; id: string | null } | null>(null);
@@ -875,7 +884,7 @@ export function App() {
 			) ?? [],
 		archived = archivedTasks(workspace?.tasks ?? []);
 	useSidebarOrder(
-		sidebarTasks(workspace?.tasks ?? [], quietRuns)
+		sidebarTasks(workspace?.tasks ?? [], quietRuns, prWaits)
 			.map((task) => `${task.projectId}/${task.id}`)
 			.join('|'),
 		`${route}/${sidebarHidden}/${statusFilter}/${taskFilter}/${collapsedProjects.join(',')}/${filteredCollapsed.join(',')}`
@@ -1704,7 +1713,8 @@ export function App() {
 																							worker.crewTaskId === item.id && matches(worker)
 																					))
 																		),
-																		quietRuns
+																		quietRuns,
+																		prWaits
 																	).map((item, index, list) => {
 																		const done = item.status === 'completed',
 																			doneFolded =

@@ -199,3 +199,52 @@ it('a draft keeps «Merge PR…» off even when GitHub says CLEAN, and every blo
 	expect(mergeBlock({ ...detail, summary: { ...detail.summary, state: 'OPEN' } })).toBeNull();
 	for (const label of Object.values(mergeBlockLabels)) expect(t('uk', label)).not.toBe(label);
 });
+it('the list summary carries the merge state from `mergeable` and `mergeStateStatus` (spec/sidebar#pr-line)', async () => {
+	const { summary } = await import('./pull-requests');
+	const raw = (extra: Record<string, unknown>) => ({
+		number: 7,
+		title: 'Cart',
+		url: 'https://github.com/fixture/repo/pull/7',
+		state: 'OPEN',
+		author: { login: 'me' },
+		headRefName: 'feature-7',
+		baseRefName: 'main',
+		updatedAt: '2026-12-10T00:00:00Z',
+		...extra,
+	});
+	const merge = (extra: Record<string, unknown>) => summary(raw(extra), 'me').merge;
+	// A conflict wins over whatever the status says.
+	expect(merge({ mergeable: 'CONFLICTING', mergeStateStatus: 'BLOCKED' })).toBe('conflict');
+	expect(merge({ mergeable: 'CONFLICTING', mergeStateStatus: 'CLEAN' })).toBe('conflict');
+	expect(merge({ mergeable: 'CONFLICTING' })).toBe('conflict');
+	expect(merge({ mergeable: 'UNKNOWN', mergeStateStatus: 'DIRTY' })).toBe('conflict');
+	expect(merge({ mergeable: 'MERGEABLE', mergeStateStatus: 'BEHIND' })).toBe('behind');
+	expect(merge({ mergeable: 'MERGEABLE', mergeStateStatus: 'BLOCKED' })).toBe('blocked');
+	for (const status of ['CLEAN', 'HAS_HOOKS', 'UNSTABLE'])
+		expect(merge({ mergeable: 'MERGEABLE', mergeStateStatus: status })).toBe('clean');
+	// Still computing, a draft, or a field the query did not get: unknown.
+	for (const status of ['UNKNOWN', 'DRAFT', null, undefined, 42])
+		expect(merge({ mergeable: 'UNKNOWN', mergeStateStatus: status })).toBe('unknown');
+	expect(merge({})).toBe('unknown');
+});
+it('the list query asks GitHub for the merge state, and the read list carries it (spec/pull-requests-and-ci#reading-and-refresh)', async () => {
+	const { listQuery } = await import('./pull-requests');
+	expect(listQuery).toMatch(/\bmergeable\b/);
+	expect(listQuery).toMatch(/\bmergeStateStatus\b/);
+	const forge = await forgeWith({
+		viewer: 'me',
+		pullRequests: [
+			{ number: 1, title: 'Conflict', mergeable: 'CONFLICTING', mergeState: 'DIRTY' },
+			{ number: 2, title: 'Behind', mergeState: 'BEHIND' },
+			{ number: 3, title: 'Clean', mergeState: 'CLEAN' },
+			{ number: 4, title: 'Blocked' },
+		],
+	});
+	const { prs } = await forge.pullRequests('/tmp', repository);
+	expect(Object.fromEntries(prs.map((pr) => [pr.number, pr.merge]))).toEqual({
+		1: 'conflict',
+		2: 'behind',
+		3: 'clean',
+		4: 'blocked',
+	});
+});

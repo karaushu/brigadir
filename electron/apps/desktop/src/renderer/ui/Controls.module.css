@@ -1378,6 +1378,25 @@ label:hover > .choice:not(:checked):not(:disabled) {
 .status[data-sign-in] {
 	color: var(--amber);
 }
+/* spec/sidebar#pr-line «Glyph when `done`»: the shape says «it has a pull request», the colour what it waits for. */
+.status[data-pr-stage='merged'] {
+	color: var(--purple);
+}
+.status[data-pr-stage='draft'],
+.status[data-pr-stage='blocked'] {
+	color: var(--fg2);
+}
+.status[data-pr-stage='conflict'],
+.status[data-pr-stage='failed'],
+.status[data-pr-stage='changes'] {
+	color: var(--amber);
+}
+.status[data-pr-stage='checks'] {
+	color: var(--accent);
+}
+.status[data-pr-stage='ready'] {
+	color: var(--green);
+}
 .status[data-status='working'] svg,
 .status[data-status='preparing'] svg {
 	animation: var(--motion-spinner-ticks);

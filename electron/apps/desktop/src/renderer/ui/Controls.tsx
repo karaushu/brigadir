@@ -22,7 +22,7 @@ import {
 	type ReactNode,
 	type Ref,
 } from 'react';
-import type { AgentTask, Locale } from '@brigadir/core';
+import type { AgentTask, Locale, TaskPRStage } from '@brigadir/core';
 import { PopupHeader } from './Popover';
 import s from './Controls.module.css';
 import notice from './NoticeChip.module.css';
@@ -1397,6 +1397,9 @@ export function Chevron({ right = false }: { right?: boolean }) {
 }
 /** spec/sidebar#done-rows: `completed` is the quiet tick (no circle, `--fg3`); `done` stays the green check in a circle (spec/sidebar#state-icons).
  * spec/agents-and-providers#sign-in-recovery: `signIn` — a failure on the agent's sign-in shows the amber key, not the red error. */
+/** spec/sidebar#pr-line «Glyph when `done`». */
+const prStageGlyph = (stage: TaskPRStage): GlyphName =>
+	stage === 'merged' ? 'pr-merged' : stage === 'draft' ? 'pr-draft' : 'pr-branch';
 export function StatusIcon({
 	status,
 	label,
@@ -1404,6 +1407,7 @@ export function StatusIcon({
 	signIn = false,
 	size = 16,
 	glyph,
+	prStage = null,
 }: {
 	question?: boolean;
 	signIn?: boolean;
@@ -1412,12 +1416,16 @@ export function StatusIcon({
 	size?: number;
 	/** spec/chat#tool-states: a finished tool call draws its ACP kind instead of the check; the status and label stay. */
 	glyph?: GlyphName;
+	/** spec/sidebar#pr-line «Glyph»: a `done` task with a PR draws the stage's glyph in its colour; the status and label stay. */
+	prStage?: TaskPRStage | null;
 }) {
+	const stage = status === 'done' ? prStage : null;
 	return (
 		<span
 			className={s.status}
 			style={size === 16 ? undefined : ({ '--status-size': `${size}px` } as CSSProperties)}
 			data-status={status}
+			data-pr-stage={stage ?? undefined}
 			data-sign-in={(signIn && status === 'failed') || undefined}
 			role="img"
 			aria-label={label}>
@@ -1425,6 +1433,7 @@ export function StatusIcon({
 				size={size}
 				name={
 					glyph ??
+					(stage ? prStageGlyph(stage) : null) ??
 					(signIn && status === 'failed'
 						? 'agent-key'
 						: status === 'rate-limited'

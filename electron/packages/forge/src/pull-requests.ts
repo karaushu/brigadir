@@ -9,6 +9,7 @@ import {
 	type PRReviewState,
 	type PRReviewer,
 	type PRChecksState,
+	type PRMergeState,
 	type PRThread,
 	type PRFile,
 	type PRFileChange,
@@ -18,7 +19,7 @@ import {
 } from '@brigadir/core';
 
 /** spec/pull-requests-and-ci#reading-and-refresh: GitHub is read only through `gh api graphql`; one query for a repo's list, one for a PR. */
-const summaryFields = `number title url state isDraft author{login} headRefName baseRefName updatedAt closedAt mergedAt reviewDecision totalCommentsCount additions deletions
+const summaryFields = `number title url state isDraft author{login} headRefName baseRefName updatedAt closedAt mergedAt reviewDecision mergeable mergeStateStatus totalCommentsCount additions deletions
  reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
  latestReviews(first:20){nodes{author{login} state}}
  commits(last:1){nodes{commit{statusCheckRollup{state}}}}`;
@@ -68,6 +69,15 @@ function rollup(value: unknown): PRChecksState {
 			: state === 'PENDING' || state === 'EXPECTED'
 				? 'pending'
 				: 'none';
+}
+/** spec/sidebar#pr-line: a conflict wins; then what blocks the merge; `unknown` while GitHub is still computing it. */
+function mergeState(value: Record<string, unknown>): PRMergeState {
+	const status = value.mergeStateStatus;
+	if (value.mergeable === 'CONFLICTING' || status === 'DIRTY') return 'conflict';
+	if (status === 'BEHIND') return 'behind';
+	if (status === 'BLOCKED') return 'blocked';
+	if (status === 'CLEAN' || status === 'HAS_HOOKS' || status === 'UNSTABLE') return 'clean';
+	return 'unknown';
 }
 export function summary(value: unknown, viewer: string): PullRequestSummary {
 	if (!isRecord(value)) throw new Invalid('pull request');
@@ -124,6 +134,7 @@ export function summary(value: unknown, viewer: string): PullRequestSummary {
 		reviewers,
 		comments: int(value.totalCommentsCount ?? 0),
 		checks: rollup(status),
+		merge: mergeState(value),
 		additions: int(value.additions ?? 0),
 		deletions: int(value.deletions ?? 0),
 	};

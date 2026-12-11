@@ -95,6 +95,7 @@ export * from './commit-baskets';
 export * from './forge';
 export * from './pull-requests';
 export * from './pr-board';
+export * from './pr-stage';
 
 export * from './knowledge';
 export * from './notes';

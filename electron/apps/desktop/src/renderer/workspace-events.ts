@@ -22,6 +22,8 @@ export const workspaceEventKinds: ReadonlySet<string> = new Set([
 	'task.proposal.requested',
 	'task.proposal.resolved',
 	'host.stopped',
+	// spec/sidebar#pr-line: a pull request the host recorded (opened by the agent, merged) reaches the row at once.
+	'pull-request.changed',
 	'background.started',
 	'background.changed',
 	// spec/chat-turns-plans-and-questions#background-subagents: a subagent's start (the activity line) and its end (the background line).

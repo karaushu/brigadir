@@ -1,0 +1,111 @@
+import { t, type Locale } from './messages';
+import type { PRChecksState, PullRequestSummary } from './pull-requests';
+import type { AgentTask } from './workspace';
+
+/** spec/sidebar#pr-line: what a task's pull request waits for, one per task. */
+export type TaskPRStage =
+	'merged' | 'draft' | 'conflict' | 'failed' | 'changes' | 'checks' | 'blocked' | 'ready';
+export type TaskPR = {
+	number: number;
+	title: string;
+	base: string;
+	stage: TaskPRStage;
+	/** The checks glyph after the stage; `none` — no glyph (no checks, or merged). */ checks: PRChecksState;
+	/** `blocked`: why GitHub blocks the merge — a required review, the branch behind its base, or another branch rule. */ blockedBy?:
+		'review' | 'behind' | 'rule';
+};
+
+/** spec/sidebar#pr-line «When (first match)»; a closed PR has no stage. */
+export function prStage(pr: PullRequestSummary): TaskPRStage | null {
+	if (pr.state === 'CLOSED') return null;
+	if (pr.state === 'MERGED') return 'merged';
+	if (pr.state === 'DRAFT') return 'draft';
+	if (pr.merge === 'conflict') return 'conflict';
+	if (pr.checks === 'fail') return 'failed';
+	if (pr.reviewDecision === 'CHANGES_REQUESTED') return 'changes';
+	if (pr.checks === 'pending') return 'checks';
+	if (pr.merge === 'blocked' || pr.merge === 'behind') return 'blocked';
+	// GitHub is still computing the merge state: a required review it already reported still blocks it.
+	if ((pr.merge ?? 'unknown') === 'unknown' && pr.reviewDecision === 'REVIEW_REQUIRED')
+		return 'blocked';
+	return 'ready';
+}
+
+/** spec/sidebar#pr-line «Waits for the person»: these rank right after `needs-you`. */
+export const prWaitsForPerson = (stage: TaskPRStage | null | undefined) =>
+	stage === 'ready' || stage === 'conflict' || stage === 'failed' || stage === 'changes';
+
+/** spec/sidebar#pr-line «Which PR»: the one that waits for the person first, then the rest in this order. */
+const stageRank: Record<TaskPRStage, number> = {
+	conflict: 0,
+	failed: 1,
+	changes: 2,
+	ready: 3,
+	checks: 4,
+	blocked: 5,
+	draft: 6,
+	merged: 7,
+};
+
+/**
+ * spec/sidebar#pr-line: the task's recorded pull requests (`task.pullRequests`) matched by URL to the PR list of its
+ * project. A PR the list does not hold has no stage: no list, no line.
+ */
+export function taskPR(
+	task: AgentTask,
+	items: readonly { projectId: string; pr: PullRequestSummary }[]
+): TaskPR | null {
+	let best: TaskPR | null = null;
+	for (const ref of Object.values(task.pullRequests ?? {})) {
+		const pr = items.find(
+			(item) => item.projectId === task.projectId && item.pr.url === ref.url
+		)?.pr;
+		const stage = pr ? prStage(pr) : null;
+		if (!pr || !stage) continue;
+		if (best && stageRank[best.stage] <= stageRank[stage]) continue;
+		best = {
+			number: pr.number,
+			title: pr.title,
+			base: pr.base,
+			stage,
+			checks: stage === 'merged' ? 'none' : pr.checks,
+			...(stage === 'blocked'
+				? {
+						blockedBy:
+							pr.merge === 'behind'
+								? ('behind' as const)
+								: pr.reviewDecision === 'REVIEW_REQUIRED'
+									? ('review' as const)
+									: ('rule' as const),
+					}
+				: {}),
+		};
+	}
+	return best;
+}
+
+/** spec/sidebar#pr-line «Text». */
+export function taskPRStageText(locale: Locale, pr: TaskPR): string {
+	switch (pr.stage) {
+		case 'merged':
+			return t(locale, 'Merged (PR)');
+		case 'draft':
+			return t(locale, 'Draft (PR)');
+		case 'conflict':
+			return t(locale, 'Conflicts with {base}').replace('{base}', pr.base);
+		case 'failed':
+			return t(locale, 'Checks failed');
+		case 'changes':
+			return t(locale, 'Changes requested');
+		case 'checks':
+			return t(locale, 'Checks are running');
+		case 'blocked':
+			return pr.blockedBy === 'behind'
+				? t(locale, 'Behind {base}').replace('{base}', pr.base)
+				: pr.blockedBy === 'review'
+					? t(locale, 'Review required')
+					: t(locale, 'Merge blocked');
+		case 'ready':
+			return t(locale, 'Ready to merge');
+	}
+}

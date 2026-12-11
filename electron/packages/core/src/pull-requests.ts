@@ -7,6 +7,7 @@ export type PRReviewDecision = 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIR
 export type PRReviewState =
 	'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'PENDING' | 'DISMISSED';
 export type PRChecksState = 'pass' | 'fail' | 'pending' | 'none';
+export type PRMergeState = 'clean' | 'conflict' | 'blocked' | 'behind' | 'unknown';
 export type PRReviewer = { login: string; state: PRReviewState | 'REQUESTED' };
 export type PullRequestSummary = {
 	number: number;
@@ -24,6 +25,7 @@ export type PullRequestSummary = {
 	reviewers: PRReviewer[];
 	comments: number;
 	checks: PRChecksState;
+	/** spec/sidebar#pr-line: GitHub's merge state from `mergeable` and `mergeStateStatus`; absent in an older cache. */ merge?: PRMergeState;
 	/** spec/remote-access-and-mobile#phone-pr-list: `+N −M` of the list row, read by the same list query; absent in an older cache. */ additions?: number;
 	deletions?: number;
 };

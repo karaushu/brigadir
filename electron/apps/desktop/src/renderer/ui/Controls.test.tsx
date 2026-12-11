@@ -10,9 +10,11 @@ import {
 	listBound,
 	Popup,
 	Segments,
+	StatusIcon,
 	Stepper,
 	Switch,
 } from './Controls';
+import type { TaskPRStage } from '@brigadir/core';
 import { TextArea, TextInput } from './Input';
 import notice from './NoticeChip.module.css';
 import controls from './Controls.module.css';
@@ -442,4 +444,33 @@ it('a Popup list leaves the scrollers around its trigger and is bounded by the n
 	// A transformed box under the scroller, or one that scrolls itself, keeps the list inside.
 	expect(listBound([box('visible visible', false, true), scroller, clip])).toBeNull();
 	expect(listBound([scroller, box('auto auto', false, true), clip])).toBeNull();
+});
+it('StatusIcon draws a PR stage’s glyph only for a done task; the status and its label stay (spec/sidebar#pr-line, spec/sidebar#state-icons)', () => {
+	const icon = (status: Parameters<typeof StatusIcon>[0]['status'], prStage: TaskPRStage | null) =>
+		renderToStaticMarkup(<StatusIcon status={status} label="Label" prStage={prStage} />);
+	const glyph = (html: string) => html.match(/data-glyph="([^"]+)"/)?.[1];
+	for (const [stage, name] of [
+		['merged', 'pr-merged'],
+		['draft', 'pr-draft'],
+		['conflict', 'pr-branch'],
+		['failed', 'pr-branch'],
+		['changes', 'pr-branch'],
+		['checks', 'pr-branch'],
+		['blocked', 'pr-branch'],
+		['ready', 'pr-branch'],
+	] as const) {
+		const html = icon('done', stage);
+		expect(attrs(html)).toMatchObject({ status: 'done', 'pr-stage': stage });
+		expect(glyph(html)).toBe(name);
+		expect(html).toContain('aria-label="Label"');
+	}
+	// Without a stage, `done` keeps the idle tick.
+	expect(glyph(icon('done', null))).toBe('agent-idle');
+	expect(icon('done', null)).not.toContain('data-pr-stage');
+	// Every other state keeps its own glyph and carries no stage.
+	for (const status of ['working', 'needs-you', 'failed', 'completed', 'interrupted'] as const) {
+		const html = icon(status, 'ready');
+		expect(html).not.toContain('data-pr-stage');
+		expect(glyph(html)).toBe(glyph(icon(status, null)));
+	}
 });

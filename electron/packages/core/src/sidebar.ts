@@ -65,16 +65,26 @@ export function liveCrewWorkers(foreman: AgentTask, tasks: readonly AgentTask[])
 	).length;
 }
 /** Workers live inside their foreman's card (spec/crew#task-type); a worker whose foreman is gone is an ordinary task (spec/tasks#delete-task). */
-/** spec/sidebar#done-rows: tasks not completed first (pinned, needs you, working, unreviewed, recency), then the completed: pinned first, newest `completedAt` on top. */
-export function sidebarTasks(tasks: readonly AgentTask[], quietRuns = false) {
+/**
+ * spec/sidebar#task-order: tasks not completed first (pinned, needs you, a PR that waits for the person, working,
+ * unreviewed, recency), then the completed: pinned first, newest `completedAt` on top. `prWaits` — spec/sidebar#pr-line,
+ * from the PR list; without it no task ranks by its PR.
+ */
+export function sidebarTasks(
+	tasks: readonly AgentTask[],
+	quietRuns = false,
+	prWaits: (task: AgentTask) => boolean = () => false
+) {
 	const priority = (task: AgentTask) =>
 			task.status === 'needs-you'
 				? 0
-				: ['working', 'preparing'].includes(task.status)
+				: prWaits(task)
 					? 1
-					: task.hasUnreviewedChanges
+					: ['working', 'preparing'].includes(task.status)
 						? 2
-						: 3,
+						: task.hasUnreviewedChanges
+							? 3
+							: 4,
 		finished = (task: AgentTask) => task.status === 'completed',
 		closed = (task: AgentTask) => task.completedAt ?? task.updatedAt ?? '';
 	return personTasks(tasks, quietRuns).sort(

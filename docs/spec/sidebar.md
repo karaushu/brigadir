@@ -223,8 +223,9 @@ by the leading glyph and, for needs-you, the amber second line.
 | Sign-in line | `failed` with `failure: 'auth'`: amber `{agent} sign-in needed`, and the glyph becomes the amber key |
 | Activity line | only for `working`, `needs-you`, `preparing`, or a task blocked by a lock; amber in `needs-you` |
 | Background line | after the turn, while background work continues: `In the background · {name}` with a slow spinner |
+| PR line | the task's pull request and what it waits for: `PR #N · {stage}` and the checks glyph (see [PR line](#pr-line)); under the activity or background line when there is one |
 | Crew summary | collapsed crew without an activity line: `{n} working · {n} done` |
-| Tree line | branch/worktree, change counts, open PR, unreviewed mark (see [Tree line](#tree-line)) |
+| Tree line | branch/worktree, change counts, open PR when there is no PR line, unreviewed mark (see [Tree line](#tree-line)) |
 | Backlog line | backlog without a tree: `no branch · queued`, plus a paperclip with the attachment count |
 
 - The second lines are 12 / 16, 3 px apart, and run the full width of the row, under the tail: the tail lives in the
@@ -242,12 +243,13 @@ by the leading glyph and, for needs-you, the amber second line.
 
 `sidebarTasks` (core), one predicate shared with the board:
 
-1. Tasks not `completed`: pinned first, then `needs-you` → `working`/`preparing` → unreviewed changes → the rest, newest
-   `updatedAt` first.
+1. Tasks not `completed`: pinned first, then `needs-you` → a [PR that waits for the person](#pr-line) → `working`/`preparing`
+   → unreviewed changes → the rest, newest `updatedAt` first.
 2. Then `completed` tasks: pinned first, then newest `completedAt` (falls back to `updatedAt`).
 
 Archived tasks and crew workers (whose foreman exists) are excluded (`personTasks`); quiet scheduled runs are excluded
-unless the filter's `Quiet scheduled runs` is on. There is no manual drag ordering.
+unless the filter's `Quiet scheduled runs` is on. There is no manual drag ordering. The PR stages come from the PR list;
+before it is read, or with the Pull requests module off, no task ranks by its PR.
 
 <a id="activity-line"></a>
 ### Activity line
@@ -276,6 +278,42 @@ The «what is it doing now» line, derived in main and never written to `task.js
 - Titles are capped at 240 characters, paths at 1024. Subagent events do not drive the foreman's line.
 - The renderer refreshes on a bounded throttle so a continuous tool stream cannot postpone the update forever. It re-reads the workspace after every event that changes a card (`workspaceEventKinds`): turns, requests and their answers, crew events — hires, model questions and dismissals included — and every `task-review.*` event.
 
+<a id="pr-line"></a>
+### PR line
+
+A task whose branch has a pull request says what the pull request waits for. Main does not derive it: the renderer
+matches the task's recorded pull requests (`task.pullRequests`, by URL) to the PR list it already reads for the
+projects on screen ([Reading, cache and Refresh](pull-requests-and-ci.md#reading-and-refresh)), so every row learns
+the stage within a minute without opening the task; a read error keeps the last stages. `taskPR` in core picks the
+stage, one per task.
+
+| Stage | When (first match) | Text | Stage colour | Glyph when `done` |
+| --- | --- | --- | --- | --- |
+| `merged` | the PR is merged | `Merged` | `--fg2` | `pr-merged`, `--purple` |
+| `draft` | a draft | `Draft` | `--fg2` | `pr-draft`, `--fg2` |
+| `conflict` | GitHub reports a merge conflict | `Conflicts with {base}` | `--amber` | `pr-branch`, `--amber` |
+| `failed` | the checks failed | `Checks failed` | `--amber` | `pr-branch`, `--amber` |
+| `changes` | a reviewer requested changes | `Changes requested` | `--amber` | `pr-branch`, `--amber` |
+| `checks` | checks are running | `Checks are running` | `--fg2` | `pr-branch`, `--accent` |
+| `blocked` | GitHub blocks the merge, or it is still computing the merge state while a review is required | `Behind {base}` · `Review required` · `Merge blocked` (another branch rule) | `--fg2` | `pr-branch`, `--fg2` |
+| `ready` | otherwise: checks passed or none, nothing blocks it | `Ready to merge` | `--accent` | `pr-branch`, `--green` |
+
+- **Line.** `PR` and `#N` (monospace 11 px), `·`, the stage text in its colour, then the checks glyph 12 px:
+  `check-pass` `--green`, `check-fail` `--red`, `check-run` `--accent` while running; none when the PR has no checks
+  or is merged. 12 / 16 like the other second lines, one line; the stage text is cut with an ellipsis first, `PR #N`
+  and the checks glyph keep their size. Native `title`: `PR #N · {PR title} · {stage}`.
+- **Glyph.** While the task is `done`, the leading glyph is the stage's glyph instead of the idle tick: the shape says
+  «it has a pull request», the colour what it waits for. Every other state keeps its own glyph and the PR line stays
+  under the activity line: a turn that fixes CI shows the spinner, `CI fix · 1 of 2`, and the PR line below it.
+- **Waits for the person:** `ready`, `conflict`, `failed`, `changes`, while no turn runs. These rank right after
+  `needs-you` in the [order](#task-order).
+- **Which PR.** A closed PR shows nothing. Of several repos' PRs the line shows the one that waits for the person
+  first (`conflict`, `failed`, `changes`, `ready`), then `checks`, `blocked`, `draft`, `merged`; the rest are in the
+  PR panel.
+- **No list, no line.** With the Pull requests module off, before the first read, or for a PR
+  the list does not hold, the row has no PR line and the tree line keeps `#N` of an open PR.
+- A merged PR keeps its line until the person marks the task completed; the completed row stays quiet.
+
 <a id="tree-line"></a>
 ### Tree line: worktree, branch and changes
 
@@ -285,7 +323,7 @@ The «what is it doing now» line, derived in main and never written to `task.js
 | Branch | `ui/BranchName` (`--fg3`), title `Worktree · {branch}` / `Branch · {branch}`; detached HEAD shows amber `Detached HEAD` |
 | Planned branch | a `preparing`/`queued` worktree task shows the planned branch before the tree exists, or `brigadir/…` while the agent is still naming it |
 | Counts | `+N −M` from the task's snapshot diff (`changeSummary`), monospace 11 px tabular digits, right after the branch; compact form `1.2k` |
-| PR | `#N` of the task branch's **open** (or draft) PR only, monospace 11 px |
+| PR | `#N` of the task branch's **open** (or draft) PR only, monospace 11 px; absent when the row has a [PR line](#pr-line) |
 | Tokens | <a id="card-tokens"></a>the task's [token count](agents-and-providers.md#task-tokens) after the counts: the sum over providers and over a crew's members, mono 11 px, `--fg3`, `≈` while a turn runs; `--amber` when any provider is [near its budget](agents-and-providers.md#task-budget), `--red` when one reached it. Never the budget itself: it is in the task's `Task usage` popover. Title: `{n} tokens` |
 | Unreviewed | eye glyph `sidebar-unreviewed`, independent of the counts |
 
@@ -324,6 +362,8 @@ One leading glyph per row. **Shape distinguishes, colour reinforces** — colour
 | `queued` | `Queued` | `agent-queued` | `--fg2` |
 | `backlog` | `Backlog` | `agent-backlog` (broken outline of the idle circle) | `--fg2` |
 
+- A `done` task with a [PR line](#pr-line) shows its stage's glyph instead of `agent-idle`; the status and its label
+  stay `Done`.
 - `StatusIcon` / `StatusGlyph` (`ui/Controls`) are the one implementation, used by sidebar rows, crew workers (12 px),
   board cards and list, Search Everywhere, the Live agents popup and the Archive window.
 - Only the glyph is coloured; titles and state captions keep their own colours.
@@ -563,6 +603,7 @@ agent-generated titles are not. Tooltips carry the words where the row shows onl
 
 - Shared long-lived worktree as a child level under a project (`Project → worktree → Task`), only if shared worktrees appear.
 - `contextExhausted` state glyph (amber triangle) once the state exists.
+- A [PR that waits for the person](#pr-line) in the Dock badge and the attention flash.
 - Rail keyboard model: ↑/↓ between tiles, → into the section's list, ←/→ to fold groups in lists.
 - Per-section memory of selection, folded groups and scroll position across relaunch.
 - Agent and crew template library as a rail section, once it has its own list.

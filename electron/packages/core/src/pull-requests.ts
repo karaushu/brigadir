@@ -20,6 +20,7 @@ export type PullRequestSummary = {
 	head: string;
 	base: string;
 	updatedAt: string;
+	/** spec/sidebar#pr-line «Age»: when the PR was opened; absent in an older cache. */ createdAt?: string;
 	closedAt: string | null;
 	reviewDecision: PRReviewDecision;
 	reviewers: PRReviewer[];

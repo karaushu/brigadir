@@ -248,3 +248,25 @@ it('the list query asks GitHub for the merge state, and the read list carries it
 		4: 'blocked',
 	});
 });
+it('the list summary carries when the PR was opened, when GitHub says it (spec/sidebar#pr-line)', async () => {
+	const { summary, listQuery } = await import('./pull-requests');
+	expect(listQuery).toMatch(/\bcreatedAt\b/);
+	const raw = (extra: Record<string, unknown>) => ({
+		number: 7,
+		title: 'Cart',
+		url: 'https://github.com/fixture/repo/pull/7',
+		state: 'OPEN',
+		author: { login: 'me' },
+		headRefName: 'feature-7',
+		baseRefName: 'main',
+		updatedAt: '2026-12-10T00:00:00Z',
+		...extra,
+	});
+	expect(summary(raw({ createdAt: '2026-12-01T10:00:00Z' }), 'me').createdAt).toBe(
+		'2026-12-01T10:00:00Z'
+	);
+	expect(summary(raw({}), 'me')).not.toHaveProperty('createdAt');
+	for (const value of [null, 42, { at: 'x' }, 'x'.repeat(65)])
+		expect(summary(raw({ createdAt: value }), 'me')).not.toHaveProperty('createdAt');
+	expect(summary(raw({ createdAt: 'x'.repeat(64) }), 'me').createdAt).toHaveLength(64);
+});

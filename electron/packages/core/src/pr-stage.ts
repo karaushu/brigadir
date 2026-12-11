@@ -13,7 +13,15 @@ export type TaskPR = {
 	/** The checks glyph after the stage; `none` — no glyph (no checks, or merged). */ checks: PRChecksState;
 	/** `blocked`: why GitHub blocks the merge — a required review, the branch behind its base, or another branch rule. */ blockedBy?:
 		'review' | 'behind' | 'rule';
+	/** spec/sidebar#pr-line «Age»: since when — the merge of a merged PR, else its opening; absent when the list does not say. */ since?: string;
 };
+
+/** spec/sidebar#pr-line «Age»: shown once the PR is older than a day. */
+export const prAgeAfterMs = 24 * 60 * 60 * 1000;
+export function taskPRAgeShown(pr: TaskPR, now: number = Date.now()): boolean {
+	const at = pr.since ? Date.parse(pr.since) : NaN;
+	return Number.isFinite(at) && now - at >= prAgeAfterMs;
+}
 
 /** spec/sidebar#pr-line «When (first match)»; a closed PR has no stage. */
 export function prStage(pr: PullRequestSummary): TaskPRStage | null {
@@ -63,12 +71,14 @@ export function taskPR(
 		const stage = pr ? prStage(pr) : null;
 		if (!pr || !stage) continue;
 		if (best && stageRank[best.stage] <= stageRank[stage]) continue;
+		const since = stage === 'merged' ? pr.closedAt : pr.createdAt;
 		best = {
 			number: pr.number,
 			title: pr.title,
 			base: pr.base,
 			stage,
 			checks: stage === 'merged' ? 'none' : pr.checks,
+			...(since ? { since } : {}),
 			...(stage === 'blocked'
 				? {
 						blockedBy:

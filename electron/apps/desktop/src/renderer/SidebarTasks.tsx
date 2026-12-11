@@ -6,9 +6,11 @@ import {
 	crewNeedsYou,
 	crewWorkerRows,
 	defaultArchiveAfterDays,
+	relativeAge,
 	hasTokens,
 	specProviders,
 	t,
+	taskPRAgeShown,
 	taskPRStageText,
 	type AgentTask,
 	type Locale,
@@ -24,7 +26,9 @@ import { useWorkspace } from './store';
 import { useTaskReview } from './TaskReview';
 import { Glyph } from './ui/Glyph';
 import { CardTokens, MemberTokens } from './TaskUsage';
-import { StatusIcon } from './ui/Controls';
+import { IconButton, StatusIcon } from './ui/Controls';
+import { completeTask } from './Archive';
+import { toastError } from './ui/Toast';
 import { useTaskPR } from './task-pr';
 import { ChangeCounts } from './ui/ChangeCounts';
 import { Popover, useHoverPopover } from './ui/Popover';
@@ -384,6 +388,12 @@ function PRLine({ pr, locale }: { pr: TaskPR; locale: Locale }) {
 					/>
 				</span>
 			)}
+			{/* spec/sidebar#pr-line «Age»: after a day, since it was opened or merged. */}
+			{pr.since && taskPRAgeShown(pr) && (
+				<span className={styles.taskPRAge} data-task-pr-age>
+					{relativeAge(locale, pr.since)}
+				</span>
+			)}
 		</span>
 	);
 }
@@ -430,6 +440,8 @@ export const TaskRow = memo(function TaskRow({
 	const pr = prLine
 		? null
 		: Object.values(task.pullRequests ?? {}).find((item) => item.state === 'OPEN');
+	// spec/sidebar#pr-line «Mark completed»: a done task whose PR is merged closes from its row.
+	const completable = !preview && task.status === 'done' && prLine?.stage === 'merged';
 	// spec/tasks#archive: a completed card that leaves for the archive within a day shows a clock in its title line.
 	const soon = archiveSoon(
 		task,
@@ -444,7 +456,7 @@ export const TaskRow = memo(function TaskRow({
 					task.provider === 'codex' ? 'Codex' : 'Claude'
 				)
 			: t(locale, statusLabels[task.status]);
-	return (
+	const row = (
 		<button
 			className={styles.task}
 			data-sidebar-task={task.id}
@@ -513,6 +525,7 @@ export const TaskRow = memo(function TaskRow({
 							title={t(locale, 'Agent in the browser')}
 						/>
 					)}
+					{completable && <span className={styles.taskCompleteSlot} aria-hidden="true" />}
 					{tail ??
 						(task.provider && (
 							<span
@@ -638,5 +651,23 @@ export const TaskRow = memo(function TaskRow({
 				)}
 			</span>
 		</button>
+	);
+	if (!completable) return row;
+	return (
+		<div className={styles.taskRow} data-completable>
+			{row}
+			<IconButton
+				size="s"
+				className={styles.taskComplete}
+				label={t(locale, 'Mark completed')}
+				data-task-complete
+				onClick={() => {
+					void completeTask(task).catch(() =>
+						toastError(t(locale, 'Could not complete the task.'))
+					);
+				}}>
+				<Glyph name="check-pass" size={14} />
+			</IconButton>
+		</div>
 	);
 });

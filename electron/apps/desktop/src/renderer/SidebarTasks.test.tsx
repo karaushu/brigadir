@@ -6,6 +6,28 @@ import type { AgentTask, PRRef, PullRequestSummary } from '@brigadir/core';
 vi.mock('./browser-live', () => ({ useBrowserLive: () => false }));
 // The module reads the test hook for the attention flash on load.
 vi.stubGlobal('window', { brigadir: {} });
+// spec/sidebar#pr-line «Mark completed»: the row's button calls the same completion as the board; catch its props to click it.
+const hoisted = vi.hoisted(() => ({
+	complete: vi.fn(async (_task: unknown) => {}),
+	toastError: vi.fn((_text: string) => {}),
+	buttons: [] as Record<string, unknown>[],
+}));
+vi.mock('./Archive', () => ({ completeTask: hoisted.complete }));
+vi.mock('./ui/Toast', async (load) => ({
+	...(await load<typeof import('./ui/Toast')>()),
+	toastError: hoisted.toastError,
+}));
+vi.mock('./ui/Controls', async (load) => {
+	const actual = await load<typeof import('./ui/Controls')>();
+	const { createElement } = await import('react');
+	return {
+		...actual,
+		IconButton: (props: Parameters<typeof actual.IconButton>[0]) => {
+			hoisted.buttons.push(props as Record<string, unknown>);
+			return createElement(actual.IconButton, props);
+		},
+	};
+});
 const { TaskRow } = await import('./SidebarTasks');
 const { setTaskPRs, useTaskPRs } = await import('./task-pr');
 const { useWorkspace } = await import('./store');
@@ -56,6 +78,9 @@ const row = (item: AgentTask, preview = false) => {
 };
 
 beforeEach(() => {
+	hoisted.buttons.length = 0;
+	hoisted.complete.mockClear();
+	hoisted.toastError.mockClear();
 	useWorkspace.setState((state) => ({ appearance: { ...state.appearance, locale: 'en' } }));
 	useTaskPRs.setState({ byTask: new Map() });
 });
@@ -105,5 +130,101 @@ describe('TaskRow PR line (spec/sidebar#pr-line)', () => {
 		const html = row(item, true);
 		expect(html).not.toContain('data-task-pr-line');
 		expect(html).toMatch(/data-task-pr="503"/);
+	});
+});
+
+describe('TaskRow PR age (spec/sidebar#pr-line «Age»)', () => {
+	const day = 24 * 60 * 60 * 1000;
+	it('ends the PR line with the age once the PR is a day old', () => {
+		const item = task();
+		const opened = new Date(Date.now() - 3 * day - 60_000).toISOString();
+		setTaskPRs([item], [{ projectId: 'p1', pr: summary({ createdAt: opened }) }]);
+		const html = row(item);
+		expect(html).toMatch(/data-task-pr-line="503"[^]*data-task-pr-age="true">3 d</);
+	});
+	it('counts a merged PR from its merge', () => {
+		const item = task();
+		setTaskPRs(
+			[item],
+			[
+				{
+					projectId: 'p1',
+					pr: summary({
+						state: 'MERGED',
+						createdAt: new Date(Date.now() - 10 * day).toISOString(),
+						closedAt: new Date(Date.now() - 2 * day - 60_000).toISOString(),
+					}),
+				},
+			]
+		);
+		expect(row(item)).toMatch(/data-task-pr-age="true">2 d</);
+	});
+	it('has no age for a PR younger than a day, or when the list does not say', () => {
+		const item = task();
+		setTaskPRs(
+			[item],
+			[
+				{
+					projectId: 'p1',
+					pr: summary({ createdAt: new Date(Date.now() - day + 60_000).toISOString() }),
+				},
+			]
+		);
+		expect(row(item)).toContain('data-task-pr-line');
+		expect(row(item)).not.toContain('data-task-pr-age');
+		setTaskPRs([item], [{ projectId: 'p1', pr: summary() }]);
+		expect(row(item)).not.toContain('data-task-pr-age');
+	});
+});
+
+describe('TaskRow «Mark completed» (spec/sidebar#pr-line)', () => {
+	const merged = () => summary({ state: 'MERGED', closedAt: '2026-12-10T00:00:00Z' });
+	const completeButtons = () => hoisted.buttons.filter((props) => 'data-task-complete' in props);
+	it('a done task whose PR is merged has the button beside the row and a slot in the title line', () => {
+		const item = task();
+		setTaskPRs([item], [{ projectId: 'p1', pr: merged() }]);
+		const html = row(item);
+		expect(html).toMatch(/^<div[^>]*data-completable="true"><button[^>]*data-sidebar-task="t1"/);
+		expect(html).toMatch(/data-task-complete="true"/);
+		expect(html).toContain('aria-label="Mark completed"');
+		expect(html).toMatch(/<svg data-glyph="check-pass"/);
+		// The slot sits inside the row button's title line, the button outside it.
+		const rowButton = html.slice(html.indexOf('<button'), html.indexOf('</button>'));
+		expect(rowButton).toContain('aria-hidden="true"></span>');
+		expect(rowButton).not.toContain('data-task-complete');
+		expect(completeButtons()).toHaveLength(1);
+	});
+	it('a click marks the task completed; a failure says so in a toast', async () => {
+		const item = task();
+		setTaskPRs([item], [{ projectId: 'p1', pr: merged() }]);
+		row(item);
+		const click = completeButtons()[0]!.onClick as () => void;
+		click();
+		expect(hoisted.complete).toHaveBeenCalledTimes(1);
+		expect(hoisted.complete).toHaveBeenCalledWith(item);
+		await Promise.resolve();
+		expect(hoisted.toastError).not.toHaveBeenCalled();
+		hoisted.complete.mockRejectedValueOnce(new Error('disk'));
+		click();
+		await new Promise((resolve) => setTimeout(resolve, 0));
+		expect(hoisted.toastError).toHaveBeenCalledWith('Could not complete the task.');
+	});
+	it('no button for a merged PR on a task that is not done, in the intro sample, or for a PR not merged', () => {
+		const cases: [AgentTask, PullRequestSummary, boolean][] = [
+			[task({ status: 'interrupted' }), merged(), false],
+			[task({ status: 'working' }), merged(), false],
+			[task(), merged(), true],
+			[task(), summary(), false],
+			[task(), summary({ state: 'DRAFT' }), false],
+		];
+		for (const [item, pr, preview] of cases) {
+			hoisted.buttons.length = 0;
+			setTaskPRs([item], [{ projectId: 'p1', pr }]);
+			const html = row(item, preview);
+			expect(html).not.toContain('data-completable');
+			expect(html).not.toContain('data-task-complete');
+			expect(completeButtons()).toHaveLength(0);
+			expect(html.startsWith('<button')).toBe(true);
+		}
 	});
 });

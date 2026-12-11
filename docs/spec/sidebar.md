@@ -312,7 +312,14 @@ stage, one per task.
   PR panel.
 - **No list, no line.** With the Pull requests module off, before the first read, or for a PR
   the list does not hold, the row has no PR line and the tree line keeps `#N` of an open PR.
+- **Age.** A PR a day old or older ends its line with its age, right-aligned: since it was opened, or since it was
+  merged. `relativeAge` as in the completed rows (`3 d`), 11 px, `--fg3`, tabular digits; it keeps its size and never
+  takes a colour. The age does not change the order.
 - A merged PR keeps its line until the person marks the task completed; the completed row stays quiet.
+- **Mark completed.** A `done` task whose PR is merged shows a 24 × 24 `Mark completed` button (`check-pass`) under the
+  pointer or keyboard focus, at the end of the title line. The provider glyph gives way to it, and the title truncates
+  before it. The button is a sibling raised over the row button with its own hover; the row keeps its whole-row hover
+  under it. A click marks the task completed as the board and the swipe do, and the toast offers Restore.
 
 <a id="tree-line"></a>
 ### Tree line: worktree, branch and changes

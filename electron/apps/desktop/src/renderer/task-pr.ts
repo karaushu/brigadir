@@ -21,7 +21,8 @@ const samePR = (a: TaskPR, b: TaskPR) =>
 	a.base === b.base &&
 	a.stage === b.stage &&
 	a.checks === b.checks &&
-	a.blockedBy === b.blockedBy;
+	a.blockedBy === b.blockedBy &&
+	a.since === b.since;
 
 /** No list (module off, not read yet) → pass no items: every row loses its PR line («No list, no line»). */
 export function setTaskPRs(

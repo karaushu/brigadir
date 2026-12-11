@@ -673,6 +673,49 @@
 	display: flex;
 	flex: none;
 }
+.taskPRAge {
+	flex: none;
+	margin-left: auto;
+	padding-left: 6px;
+	color: var(--fg3);
+	font-size: var(--text-11);
+	font-variant-numeric: tabular-nums;
+}
+/* spec/sidebar#pr-line «Mark completed»: the button is a sibling over the row button, at the end of the title line; under it
+   the row keeps its whole-row hover, the provider glyph gives way and the title truncates before the slot. */
+.taskRow {
+	position: relative;
+}
+.taskRow:hover > .task::after {
+	background: var(--hover);
+}
+.taskRow .taskCompleteSlot,
+.taskRow .taskComplete {
+	display: none;
+}
+.taskRow .taskCompleteSlot {
+	flex: none;
+	width: 24px;
+	height: 18px;
+	margin-right: -5px;
+}
+.taskRow .taskComplete {
+	position: absolute;
+	z-index: 1;
+	top: 5px;
+	right: 7px;
+	width: 24px;
+	height: 24px;
+}
+.taskRow:is(:hover, :has(:focus-visible)) .taskCompleteSlot {
+	display: block;
+}
+.taskRow:is(:hover, :has(:focus-visible)) .taskComplete {
+	display: inline-flex;
+}
+.taskRow:is(:hover, :has(:focus-visible)) .provider {
+	display: none;
+}
 .taskPRChecks[data-checks='pass'] {
 	color: var(--green);
 }

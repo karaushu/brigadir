@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { prStage, prWaitsForPerson, taskPR, taskPRStageText, type TaskPR } from './pr-stage';
+import {
+	prAgeAfterMs,
+	prStage,
+	prWaitsForPerson,
+	taskPR,
+	taskPRAgeShown,
+	taskPRStageText,
+	type TaskPR,
+} from './pr-stage';
 import type { PullRequestSummary } from './pull-requests';
 import type { PRRef } from './forge';
 import type { AgentTask } from './workspace';
@@ -310,5 +318,49 @@ describe('taskPRStageText (spec/sidebar#pr-line «Text»)', () => {
 			] as const)
 				for (const blockedBy of ['review', 'behind', 'rule'] as const)
 					expect(taskPRStageText(locale, line({ stage, blockedBy }))).not.toMatch(/[{}()]/);
+	});
+});
+
+describe('PR age (spec/sidebar#pr-line «Age»)', () => {
+	const opened = '2026-12-01T10:00:00Z',
+		merged = '2026-12-05T10:00:00Z';
+	const since = (summary: PullRequestSummary) =>
+		taskPR(task({ root: ref(summary) }), [item(summary)])?.since;
+	it('counts an open PR from its opening and a merged one from its merge', () => {
+		expect(since(pr({ createdAt: opened }))).toBe(opened);
+		expect(since(pr({ createdAt: opened, checks: 'pending' }))).toBe(opened);
+		expect(since(pr({ state: 'DRAFT', createdAt: opened }))).toBe(opened);
+		expect(since(pr({ state: 'MERGED', createdAt: opened, closedAt: merged }))).toBe(merged);
+	});
+	it('has no `since` when the list does not say', () => {
+		const open = taskPR(task({ root: ref(pr()) }), [item(pr())]);
+		expect(open).not.toHaveProperty('since');
+		// A merged PR without a merge time does not fall back to its opening.
+		const mergedNoTime = pr({ state: 'MERGED', createdAt: opened, closedAt: null });
+		expect(taskPR(task({ root: ref(mergedNoTime) }), [item(mergedNoTime)])).not.toHaveProperty(
+			'since'
+		);
+	});
+	it('shows the age once the PR is a day old', () => {
+		const at = Date.parse(opened);
+		const line = (value?: string): TaskPR => ({
+			number: 1,
+			title: 'x',
+			base: 'main',
+			stage: 'ready',
+			checks: 'pass',
+			...(value === undefined ? {} : { since: value }),
+		});
+		expect(prAgeAfterMs).toBe(24 * 60 * 60 * 1000);
+		expect(taskPRAgeShown(line(opened), at + prAgeAfterMs - 1)).toBe(false);
+		expect(taskPRAgeShown(line(opened), at + prAgeAfterMs)).toBe(true);
+		expect(taskPRAgeShown(line(opened), at + 3 * prAgeAfterMs)).toBe(true);
+		expect(taskPRAgeShown(line(opened), at)).toBe(false);
+		expect(taskPRAgeShown(line('not a date'), at + 10 * prAgeAfterMs)).toBe(false);
+		expect(taskPRAgeShown(line(''), at + 10 * prAgeAfterMs)).toBe(false);
+		expect(taskPRAgeShown(line(), at + 10 * prAgeAfterMs)).toBe(false);
+		// The default clock is now.
+		expect(taskPRAgeShown(line(new Date(Date.now() - 2 * prAgeAfterMs).toISOString()))).toBe(true);
+		expect(taskPRAgeShown(line(new Date().toISOString()))).toBe(false);
 	});
 });

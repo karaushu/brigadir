@@ -115,6 +115,24 @@ describe('setTaskPRs (spec/sidebar#pr-line)', () => {
 			checks: 'none',
 		});
 	});
+	it('a new `since` counts as a change; the same one keeps the object', () => {
+		const a = pr(1, { createdAt: '2026-12-01T10:00:00Z' });
+		const tasks = [task('a', [a])];
+		setTaskPRs(tasks, items(a));
+		const first = useTaskPRs.getState().byTask.get('p1/a');
+		expect(first?.since).toBe('2026-12-01T10:00:00Z');
+		setTaskPRs(tasks, items({ ...a }));
+		expect(useTaskPRs.getState().byTask.get('p1/a')).toBe(first);
+		// Merged: the age now counts from the merge.
+		setTaskPRs(tasks, items({ ...a, state: 'MERGED', closedAt: '2026-12-05T10:00:00Z' }));
+		const merged = useTaskPRs.getState().byTask.get('p1/a');
+		expect(merged).not.toBe(first);
+		expect(merged).toMatchObject({ stage: 'merged', since: '2026-12-05T10:00:00Z' });
+		// Only the time changed (a fresh read of an older cache that lost it).
+		setTaskPRs(tasks, items({ ...a, state: 'MERGED', closedAt: null }));
+		expect(useTaskPRs.getState().byTask.get('p1/a')).not.toBe(merged);
+		expect(useTaskPRs.getState().byTask.get('p1/a')).not.toHaveProperty('since');
+	});
 	it('no list clears every entry («No list, no line»)', () => {
 		const a = pr(1),
 			b = pr(2);

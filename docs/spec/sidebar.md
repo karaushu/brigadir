@@ -320,6 +320,8 @@ stage, one per task.
   pointer or keyboard focus, at the end of the title line. The provider glyph gives way to it, and the title truncates
   before it. The button is a sibling raised over the row button with its own hover; the row keeps its whole-row hover
   under it. A click marks the task completed as the board and the swipe do, and the toast offers Restore.
+  On a crew card the button stands left of the collapse chevron, after the worker count (`1 ✓ ⌄`): the chevron
+  keeps the card's edge and both stay clickable.
 
 <a id="tree-line"></a>
 ### Tree line: worktree, branch and changes

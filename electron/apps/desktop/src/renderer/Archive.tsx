@@ -36,6 +36,14 @@ import { ChangeCounts } from './ui/ChangeCounts';
 import { ToastButton, ToastCard, ToastText, toastError } from './ui/Toast';
 import s from './Archive.module.css';
 import { primaryKey } from './ui/primary-key';
+import {
+	CleanupPane,
+	rememberView,
+	rememberedView,
+	resetCleanup,
+	ViewSegment,
+} from './ArchiveCleanup';
+import type { CleanupView } from '@brigadir/core';
 const key = (task: TaskKey) => ({ projectId: task.projectId, id: task.id });
 const same = (a: TaskKey, b: TaskKey) => a.projectId === b.projectId && a.id === b.id;
 
@@ -302,6 +310,7 @@ export function ArchiveWindow({
 	workspace,
 	locale,
 	projectId,
+	view: initialView,
 	close,
 	openTask,
 	openSettings,
@@ -311,6 +320,8 @@ export function ArchiveWindow({
 	workspace: WorkspaceSnapshot;
 	locale: Locale;
 	projectId: string | null;
+	/** spec/tasks#branch-cleanup: View ▸ Clean up branches… opens on Branches; otherwise the last view until the app quits. */
+	view?: CleanupView | undefined;
 	close(): void;
 	openTask(task: AgentTask): void;
 	openSettings(): void;
@@ -322,7 +333,12 @@ export function ArchiveWindow({
 		list = useRef<HTMLDivElement>(null);
 	const [query, setQuery] = useState(''),
 		[project, setProject] = useState<string | null>(projectId),
-		[way, setWay] = useState<Way>('all');
+		[way, setWay] = useState<Way>('all'),
+		[view, setView] = useState<CleanupView>(initialView ?? rememberedView()),
+		[cleanupBusy, setCleanupBusy] = useState(false),
+		cleanupKeys = useRef<((event: React.KeyboardEvent) => void) | null>(null);
+	useEffect(() => rememberView(view), [view]);
+	useEffect(() => resetCleanup, []);
 	const [selected, setSelected] = useState<TaskKey[]>([]),
 		[anchor, setAnchor] = useState<TaskKey | null>(null),
 		[deleting, setDeleting] = useState<AgentTask[] | null>(null),
@@ -417,10 +433,15 @@ export function ArchiveWindow({
 			data-archive-window
 			onCancel={(event) => {
 				event.preventDefault();
-				if (!deleting) close();
+				if (!deleting && !cleanupBusy) close();
 			}}
 			onKeyDown={(event) => {
-				if (deleting || event.defaultPrevented || event.nativeEvent.isComposing) return;
+				if (deleting || cleanupBusy || event.defaultPrevented || event.nativeEvent.isComposing)
+					return;
+				if (view !== 'tasks') {
+					cleanupKeys.current?.(event);
+					return;
+				}
 				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 					event.preventDefault();
 					if (!rows.length) return;
@@ -464,275 +485,299 @@ export function ArchiveWindow({
 					if (chosen.length) setDeleting(chosen);
 				}
 			}}>
-			<header className={s.windowHead} data-size="m">
-				<Glyph name="archive-box" size={16} />
-				<h2>{t(locale, 'Archive (noun)')}</h2>
-				<label className={s.field}>
-					<Glyph name="search" size={13} />
-					<input
-						ref={input}
-						aria-label={t(locale, 'Search the archive: title, prompt, branch')}
-						placeholder={t(locale, 'Search the archive: title, prompt, branch')}
-						value={query}
-						maxLength={200}
-						onChange={(event) => setQuery(event.target.value)}
-					/>
-					<ClearField locale={locale} value={query} onClear={() => setQuery('')} />
-					<small>{rows.length}</small>
-				</label>
-				<div className={s.projectPick}>
-					{/* spec/tasks#archive-window: the chosen project carries ✓. */}
-					<PopupMarks.Provider value>
-						<Popup
-							chevron
-							filled
-							label={t(locale, 'All projects')}
-							value={project ?? '*'}
-							options={[
-								{ value: '*', label: t(locale, 'All projects') },
-								...workspace.projects.map((item) => ({ value: item.id, label: item.name })),
-							]}
-							onChange={(value) => setProject(value === '*' ? null : value)}
-						/>
-					</PopupMarks.Provider>
-				</div>
-				<Segments
-					label={t(locale, 'Archive (noun)')}
-					value={way}
-					options={[
-						{ value: 'all', label: t(locale, 'All (archive)') },
-						{ value: 'manual', label: t(locale, 'Manually') },
-						{ value: 'auto', label: t(locale, 'Auto (archive)') },
-					]}
-					onChange={(value) => setWay(value as Way)}
+			{view !== 'tasks' ? (
+				<CleanupPane
+					key="cleanup"
+					view={view}
+					segment={<ViewSegment locale={locale} view={view} onChange={setView} />}
+					workspace={workspace}
+					locale={locale}
+					project={project}
+					setProject={setProject}
+					close={close}
+					openTask={openTask}
+					keys={cleanupKeys}
+					setBusy={setCleanupBusy}
 				/>
-				<PopupClose locale={locale} close={close} />
-			</header>
-			{error && (
-				<p role="alert" className={s.group}>
-					{error}
-				</p>
-			)}
-			<div className={s.windowBody}>
-				<div
-					ref={list}
-					className={s.list}
-					role="listbox"
-					aria-multiselectable="true"
-					aria-label={t(locale, 'Tasks in the archive')}>
-					{!rows.length ? (
-						<div className={s.empty}>
-							{query.trim() ? (
-								<div>
-									{t(locale, 'The archive has no «{query}».').replace('{query}', query.trim())}
-									<br />
-									<Button
-										size="s"
-										appearance="primary"
-										variant="ghost"
-										onClick={() => {
-											close();
-											searchAll(query.trim());
-										}}>
-										{t(locale, 'Search all tasks')}
-									</Button>
+			) : (
+				<>
+					<header className={s.windowHead} data-size="m">
+						<ViewSegment locale={locale} view={view} onChange={setView} />
+						<label className={s.field}>
+							<Glyph name="search" size={13} />
+							<input
+								ref={input}
+								aria-label={t(locale, 'Search the archive: title, prompt, branch')}
+								placeholder={t(locale, 'Search the archive: title, prompt, branch')}
+								value={query}
+								maxLength={200}
+								onChange={(event) => setQuery(event.target.value)}
+							/>
+							<ClearField locale={locale} value={query} onClear={() => setQuery('')} />
+							<small>{rows.length}</small>
+						</label>
+						<div className={s.projectPick}>
+							{/* spec/tasks#archive-window: the chosen project carries ✓. */}
+							<PopupMarks.Provider value>
+								<Popup
+									chevron
+									filled
+									label={t(locale, 'All projects')}
+									value={project ?? '*'}
+									options={[
+										{ value: '*', label: t(locale, 'All projects') },
+										...workspace.projects.map((item) => ({ value: item.id, label: item.name })),
+									]}
+									onChange={(value) => setProject(value === '*' ? null : value)}
+								/>
+							</PopupMarks.Provider>
+						</div>
+						<Segments
+							label={t(locale, 'Archive (noun)')}
+							value={way}
+							options={[
+								{ value: 'all', label: t(locale, 'All (archive)') },
+								{ value: 'manual', label: t(locale, 'Manually') },
+								{ value: 'auto', label: t(locale, 'Auto (archive)') },
+							]}
+							onChange={(value) => setWay(value as Way)}
+						/>
+						<PopupClose locale={locale} close={close} />
+					</header>
+					{error && (
+						<p role="alert" className={s.group}>
+							{error}
+						</p>
+					)}
+					<div className={s.windowBody}>
+						<div
+							ref={list}
+							className={s.list}
+							role="listbox"
+							aria-multiselectable="true"
+							aria-label={t(locale, 'Tasks in the archive')}>
+							{!rows.length ? (
+								<div className={s.empty}>
+									{query.trim() ? (
+										<div>
+											{t(locale, 'The archive has no «{query}».').replace('{query}', query.trim())}
+											<br />
+											<Button
+												size="s"
+												appearance="primary"
+												variant="ghost"
+												onClick={() => {
+													close();
+													searchAll(query.trim());
+												}}>
+												{t(locale, 'Search all tasks')}
+											</Button>
+										</div>
+									) : (
+										<div>{t(locale, total ? 'No results' : 'The archive is empty.')}</div>
+									)}
 								</div>
 							) : (
-								<div>{t(locale, total ? 'No results' : 'The archive is empty.')}</div>
+								groups.map((group) => (
+									<div key={group.key} role="group" aria-label={groupLabel(group.key)}>
+										<div className={s.group} aria-hidden="true">
+											{groupLabel(group.key)}
+										</div>
+										{group.tasks.map((task) => {
+											const archived = task.archived!,
+												branch = taskBranch(task),
+												isSelected = chosen.some((item) => same(item, task)),
+												restoreLabel = t(locale, 'Restore from archive');
+											return (
+												<div
+													key={`${task.projectId}/${task.id}`}
+													className={s.item}
+													role="option"
+													aria-selected={isSelected}
+													data-archive-item={task.id}
+													onContextMenu={(event) => {
+														event.preventDefault();
+														setAnchor(key(task));
+														setSelected([key(task)]);
+														void taskMenu(task)
+															.then((action) => {
+																if (action === 'open' || action === 'diff') close();
+															})
+															.catch(fail('The task menu action failed.'));
+													}}>
+													<button
+														type="button"
+														className={s.itemMain}
+														tabIndex={-1}
+														title={task.title}
+														onClick={(event) => select(task, event)}
+														onDoubleClick={() => open(task)}>
+														<StatusGlyph status={archived.status} size={14} />
+														<span className={s.itemCopy}>
+															<b>{task.title}</b>
+															<small>
+																<span>
+																	{/* spec/appearance#evolution-redesign: the project's icon in place of its dot. */}
+																	<ProjectIcon
+																		className={s.dot}
+																		project={
+																			workspace.projects.find(
+																				(item) => item.id === task.projectId
+																			) ?? {
+																				name: projectName(task.projectId),
+																			}
+																		}
+																		slot={colors.get(task.projectId) ?? 0}
+																		size={14}
+																	/>
+																	{projectName(task.projectId)}
+																</span>
+																{branch && (
+																	<>
+																		<span>·</span>
+																		<code>{branch}</code>
+																	</>
+																)}
+															</small>
+														</span>
+														<span
+															className={s.itemWhen}
+															title={t(
+																locale,
+																archived.by === 'auto'
+																	? 'Archived automatically'
+																	: 'Archived manually'
+															)}>
+															<Glyph
+																name={archived.by === 'auto' ? 'clock' : 'archive-box'}
+																size={11}
+															/>
+															{`${t(locale, archived.by === 'auto' ? 'auto (archive)' : 'manually')} · ${archiveWhen(locale, archived.at, now)}`}
+														</span>
+														{task.provider && (
+															<span
+																className={s.itemProvider}
+																title={task.provider === 'claude' ? 'Claude' : 'Codex'}>
+																<Glyph
+																	name={task.provider === 'claude' ? 'claude' : 'openai'}
+																	size={11}
+																/>
+															</span>
+														)}
+													</button>
+													<IconButton
+														size="s"
+														className={s.itemRestore}
+														label={restoreLabel}
+														onClick={() => restore([task])}>
+														<Glyph name="archive-restore" size={13} />
+													</IconButton>
+												</div>
+											);
+										})}
+									</div>
+								))
 							)}
 						</div>
-					) : (
-						groups.map((group) => (
-							<div key={group.key} role="group" aria-label={groupLabel(group.key)}>
-								<div className={s.group} aria-hidden="true">
-									{groupLabel(group.key)}
+						<aside className={s.preview} aria-label={t(locale, 'Preview')} data-archive-preview>
+							{chosen.length > 1 ? (
+								<div className={s.selection}>
+									<h3>{t(locale, 'Selected {n}').replace('{n}', String(chosen.length))}</h3>
+									<ul>
+										{chosen.slice(0, 8).map((task) => (
+											<li key={task.id}>{task.title}</li>
+										))}
+									</ul>
+									<div className={s.previewActions}>
+										<Button appearance="primary" onClick={() => restore(chosen)}>
+											<Glyph name="archive-restore" size={12} />
+											{t(locale, 'Restore {n}').replace('{n}', String(chosen.length))}
+										</Button>
+										<Button
+											appearance="danger"
+											variant="outline"
+											onClick={() => setDeleting(chosen)}>
+											{t(locale, 'Delete…')}
+										</Button>
+									</div>
 								</div>
-								{group.tasks.map((task) => {
-									const archived = task.archived!,
-										branch = taskBranch(task),
-										isSelected = chosen.some((item) => same(item, task)),
-										restoreLabel = t(locale, 'Restore from archive');
-									return (
-										<div
-											key={`${task.projectId}/${task.id}`}
-											className={s.item}
-											role="option"
-											aria-selected={isSelected}
-											data-archive-item={task.id}
-											onContextMenu={(event) => {
-												event.preventDefault();
-												setAnchor(key(task));
-												setSelected([key(task)]);
-												void taskMenu(task)
-													.then((action) => {
-														if (action === 'open' || action === 'diff') close();
-													})
-													.catch(fail('The task menu action failed.'));
-											}}>
-											<button
-												type="button"
-												className={s.itemMain}
-												tabIndex={-1}
-												title={task.title}
-												onClick={(event) => select(task, event)}
-												onDoubleClick={() => open(task)}>
-												<StatusGlyph status={archived.status} size={14} />
-												<span className={s.itemCopy}>
-													<b>{task.title}</b>
-													<small>
-														<span>
-															{/* spec/appearance#evolution-redesign: the project's icon in place of its dot. */}
-															<ProjectIcon
-																className={s.dot}
-																project={
-																	workspace.projects.find((item) => item.id === task.projectId) ?? {
-																		name: projectName(task.projectId),
-																	}
-																}
-																slot={colors.get(task.projectId) ?? 0}
-																size={14}
-															/>
-															{projectName(task.projectId)}
-														</span>
-														{branch && (
-															<>
-																<span>·</span>
-																<code>{branch}</code>
-															</>
-														)}
-													</small>
-												</span>
-												<span
-													className={s.itemWhen}
-													title={t(
-														locale,
-														archived.by === 'auto' ? 'Archived automatically' : 'Archived manually'
-													)}>
-													<Glyph
-														name={archived.by === 'auto' ? 'clock' : 'archive-box'}
-														size={11}
-													/>
-													{`${t(locale, archived.by === 'auto' ? 'auto (archive)' : 'manually')} · ${archiveWhen(locale, archived.at, now)}`}
-												</span>
-												{task.provider && (
-													<span
-														className={s.itemProvider}
-														title={task.provider === 'claude' ? 'Claude' : 'Codex'}>
-														<Glyph
-															name={task.provider === 'claude' ? 'claude' : 'openai'}
-															size={11}
-														/>
-													</span>
-												)}
-											</button>
-											<IconButton
-												size="s"
-												className={s.itemRestore}
-												label={restoreLabel}
-												onClick={() => restore([task])}>
-												<Glyph name="archive-restore" size={13} />
-											</IconButton>
-										</div>
-									);
-								})}
-							</div>
-						))
-					)}
-				</div>
-				<aside className={s.preview} aria-label={t(locale, 'Preview')} data-archive-preview>
-					{chosen.length > 1 ? (
-						<div className={s.selection}>
-							<h3>{t(locale, 'Selected {n}').replace('{n}', String(chosen.length))}</h3>
-							<ul>
-								{chosen.slice(0, 8).map((task) => (
-									<li key={task.id}>{task.title}</li>
-								))}
-							</ul>
-							<div className={s.previewActions}>
-								<Button appearance="primary" onClick={() => restore(chosen)}>
-									<Glyph name="archive-restore" size={12} />
-									{t(locale, 'Restore {n}').replace('{n}', String(chosen.length))}
-								</Button>
-								<Button appearance="danger" variant="outline" onClick={() => setDeleting(chosen)}>
-									{t(locale, 'Delete…')}
-								</Button>
-							</div>
-						</div>
-					) : current ? (
-						<Preview
-							task={current}
+							) : current ? (
+								<Preview
+									task={current}
+									locale={locale}
+									project={workspace.projects.find((item) => item.id === current.projectId)}
+									now={now}
+									restore={() => restore([current])}
+									open={() => open(current)}
+									remove={() => setDeleting([current])}
+								/>
+							) : null}
+						</aside>
+					</div>
+					<footer className={s.windowFoot}>
+						<Button
+							size="s"
+							appearance="danger"
+							variant="ghost"
+							data-archive-delete-all
+							disabled={!rows.length}
+							title={t(locale, 'Delete all from the archive')}
+							onClick={() => setDeleting(rows)}>
+							<Glyph name="trash" size={12} />
+							{t(locale, 'Delete all…')}
+						</Button>
+						<span>↑↓ {t(locale, 'Select (archive)')}</span>
+						<span>
+							{formatAccelerator('Enter')} {t(locale, 'restore')}
+						</span>
+						<span>
+							{formatAccelerator('CmdOrCtrl+O')} {t(locale, 'open (archive)')}
+						</span>
+						<span>
+							{formatAccelerator('CmdOrCtrl+Backspace')} {t(locale, 'delete…')}
+						</span>
+						<span>
+							{days === null
+								? t(locale, 'Auto-archive is off')
+								: t(locale, 'Completed tasks go to the archive after {days}').replace(
+										'{days}',
+										archiveDays(locale, days)
+									)}{' '}
+							·{' '}
+							<Button
+								size="s"
+								appearance="primary"
+								variant="ghost"
+								data-archive-settings
+								onClick={() => {
+									close();
+									openSettings();
+								}}>
+								{t(locale, 'Settings')}
+							</Button>
+						</span>
+					</footer>
+					{deleting && (
+						<DeleteArchived
+							tasks={deleting}
 							locale={locale}
-							project={workspace.projects.find((item) => item.id === current.projectId)}
-							now={now}
-							restore={() => restore([current])}
-							open={() => open(current)}
-							remove={() => setDeleting([current])}
+							cancel={() => {
+								setDeleting(null);
+								input.current?.focus();
+							}}
+							confirm={async () => {
+								try {
+									await window.brigadir.deleteArchivedTasks(deleting.map(key));
+									await useWorkspace.getState().load();
+								} catch {
+									fail('Could not delete from the archive.')();
+								}
+								setDeleting(null);
+								input.current?.focus();
+							}}
 						/>
-					) : null}
-				</aside>
-			</div>
-			<footer className={s.windowFoot}>
-				<Button
-					size="s"
-					appearance="danger"
-					variant="ghost"
-					data-archive-delete-all
-					disabled={!rows.length}
-					title={t(locale, 'Delete all from the archive')}
-					onClick={() => setDeleting(rows)}>
-					<Glyph name="trash" size={12} />
-					{t(locale, 'Delete all…')}
-				</Button>
-				<span>↑↓ {t(locale, 'Select (archive)')}</span>
-				<span>
-					{formatAccelerator('Enter')} {t(locale, 'restore')}
-				</span>
-				<span>
-					{formatAccelerator('CmdOrCtrl+O')} {t(locale, 'open (archive)')}
-				</span>
-				<span>
-					{formatAccelerator('CmdOrCtrl+Backspace')} {t(locale, 'delete…')}
-				</span>
-				<span>
-					{days === null
-						? t(locale, 'Auto-archive is off')
-						: t(locale, 'Completed tasks go to the archive after {days}').replace(
-								'{days}',
-								archiveDays(locale, days)
-							)}{' '}
-					·{' '}
-					<Button
-						size="s"
-						appearance="primary"
-						variant="ghost"
-						data-archive-settings
-						onClick={() => {
-							close();
-							openSettings();
-						}}>
-						{t(locale, 'Settings')}
-					</Button>
-				</span>
-			</footer>
-			{deleting && (
-				<DeleteArchived
-					tasks={deleting}
-					locale={locale}
-					cancel={() => {
-						setDeleting(null);
-						input.current?.focus();
-					}}
-					confirm={async () => {
-						try {
-							await window.brigadir.deleteArchivedTasks(deleting.map(key));
-							await useWorkspace.getState().load();
-						} catch {
-							fail('Could not delete from the archive.')();
-						}
-						setDeleting(null);
-						input.current?.focus();
-					}}
-				/>
+					)}
+				</>
 			)}
 		</dialog>
 	);

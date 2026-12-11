@@ -559,3 +559,145 @@
 	flex: none;
 	width: 170px;
 }
+
+/* spec/tasks#branch-cleanup: the Branches and Worktrees views on the same row, preview and dialog. */
+.mono {
+	font-family: var(--mono-family);
+	letter-spacing: 0;
+}
+.itemCopy > b.mono {
+	font-size: var(--text-12-5);
+}
+.itemCopy > b > .mono {
+	font-size: var(--text-12-5);
+}
+.preview > header > h3.mono {
+	font-size: var(--text-14);
+	letter-spacing: 0;
+	word-break: break-all;
+}
+.selection > ul.mono {
+	font: var(--text-12) var(--mono-family);
+}
+.cleanupTask {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.cleanupTask > svg {
+	flex: none;
+}
+.cleanupTask > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.cleanupDetached {
+	margin-left: 4px;
+	color: var(--fg3);
+	font-size: var(--text-11);
+	font-weight: 400;
+}
+.cleanupMerge,
+.cleanupSize,
+.cleanupWhen {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	color: var(--fg3);
+	font-size: var(--text-11-5);
+	white-space: nowrap;
+}
+.cleanupMerge {
+	width: 112px;
+}
+.cleanupMerge > svg,
+.cleanupSize > svg {
+	flex: none;
+}
+.cleanupMerge > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.cleanupSize {
+	width: 64px;
+	gap: 4px;
+	font-variant-numeric: tabular-nums;
+}
+.cleanupSize[data-worktree] {
+	width: 72px;
+	justify-content: flex-end;
+	color: var(--fg2);
+}
+.cleanupMerge[data-ahead='true'],
+.cleanupSize[data-dirty='true'] {
+	color: var(--amber);
+}
+.cleanupWhen {
+	width: 80px;
+	justify-content: flex-end;
+	padding-right: 4px;
+}
+.cleanupWhen[data-worktree] {
+	width: 96px;
+}
+/* In use: dimmed, no hover fill; chosen it still shows its preview. */
+.item[data-in-use='true'] {
+	opacity: 0.55;
+}
+.item[data-in-use='true']:hover {
+	background: transparent;
+}
+.item[data-in-use='true'][aria-selected='true'] {
+	opacity: 0.8;
+	background: var(--sel);
+}
+.previewActions[data-packed] > :last-child {
+	margin-left: 0;
+}
+.cleanupOrigin {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin-top: 12px;
+	font-size: var(--text-12-5);
+	color: var(--fg);
+}
+.selection > .facts + .cleanupOrigin,
+.selection > ul + .facts {
+	margin-top: 12px;
+}
+.selection > .previewActions {
+	margin-top: auto;
+}
+.cleanupEmpty {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 10px;
+	color: var(--fg2);
+}
+.cleanupEmpty > svg {
+	color: var(--fg3);
+}
+.windowBody:has(> .cleanupToast) {
+	position: relative;
+}
+.cleanupToast {
+	position: absolute;
+	left: 270px;
+	bottom: 12px;
+	transform: translateX(-50%);
+	z-index: 5;
+	width: 300px;
+}
+.confirm[data-wide] {
+	width: 400px;
+}
+.confirm[data-wide] > div .fact {
+	overflow-wrap: anywhere;
+}

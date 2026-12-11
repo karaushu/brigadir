@@ -146,6 +146,7 @@ export * from './brigadir-memory';
 export * from './quick-ask';
 export * from './slash-menu';
 export * from './archive';
+export * from './branch-cleanup';
 export * from './indent';
 export * from './editorconfig';
 export * from './task-proposal';

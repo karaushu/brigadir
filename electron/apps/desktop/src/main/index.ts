@@ -294,6 +294,7 @@ import { releasePage, releasesRepo, type AppUpdateSupport } from '@brigadir/core
 import desktopManifest from '../../package.json';
 import { KeepAwake, keepAwakeKinds, keepAwakeTimes, workingAgents } from './keep-awake';
 import { TaskArchives } from './task-archive';
+import { BranchCleanup } from './branch-cleanup';
 import { AgentLogin } from './agent-login';
 import {
 	probeAgentCatalog,
@@ -2942,6 +2943,20 @@ boards.onCompleted = (key) => {
 sidebarMenus.labels = taskLabels;
 sidebarMenus.boards = boards;
 sidebarMenus.preparations = preparations;
+// spec/tasks#branch-cleanup: old branches and worktrees in the Archive window; an owner's worktree goes the «Remove worktree…» way.
+const branchCleanup = new BranchCleanup({
+	dataDir: process.env.BRIGADIR_DATA_DIR,
+	prs: async (projectId) =>
+		(await pullRequests.list(projectId, null)).repos.map((repo) => ({
+			scopeId: repo.scopeId,
+			prs: repo.prs,
+		})),
+	removeTaskWorktree: async (key) => {
+		if (await sessions.connected(key))
+			throw new Error('Stop the task before removing its worktree');
+		await preparations.discard(key);
+	},
+});
 // spec/tasks#archive: archive stops the task like a removal does, but keeps its data; a clean worktree goes the «Remove worktree…» way.
 const taskArchives = new TaskArchives({
 	dataDir: process.env.BRIGADIR_DATA_DIR,
@@ -4290,6 +4305,15 @@ void app.whenReady().then(async () => {
 	handleClient('archive:delete', (client, keys: TaskKey[]) =>
 		sidebarMenus.deleteArchived(keys, client)
 	);
+	// spec/tasks#branch-cleanup-model: the window reads local refs at once, then again after `fetch --prune origin`.
+	handle('branch-cleanup:read', async (fetch: boolean) => {
+		if (fetch) await branchCleanup.fetch().catch(() => {});
+		return branchCleanup.read();
+	});
+	handle('branch-cleanup:sizes', (paths: string[]) => branchCleanup.sizes(paths));
+	handle('branch-cleanup:delete', (requests) => branchCleanup.deleteBranches(requests));
+	handle('branch-cleanup:remove', (requests) => branchCleanup.removeWorktrees(requests));
+	handle('branch-cleanup:restore', (entries) => branchCleanup.restore(entries));
 	handle('sidebar:archive-read', () => sidebarState.readArchive());
 	handle('sidebar:archive-open', (id, open) => sidebarState.setArchive(id, open));
 	handle('project-views:read', () => projectViews.read());

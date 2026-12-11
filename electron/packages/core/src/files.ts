@@ -251,6 +251,7 @@ export type WorkspaceAction =
 	| 'archive-task'
 	| 'move-worktree'
 	| 'archive'
+	| 'branch-cleanup'
 	| 'notes'
 	| 'note-new'
 	| 'schedules'

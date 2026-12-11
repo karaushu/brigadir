@@ -337,6 +337,8 @@ export const menuCommands: readonly Command[] = [
 		] as const
 	).map(([label, action, key]) => workspace('View', label, action, key, 'font')),
 	workspace('View', 'Archive…', 'archive', 'Alt+CmdOrCtrl+A', 'always'),
+	// spec/tasks#branch-cleanup: no shortcut; opens the Archive window on Branches.
+	workspace('View', 'Clean up branches…', 'branch-cleanup', undefined, 'always'),
 	workspace('View', 'Stop', 'cancel', 'CmdOrCtrl+.', 'running'),
 	// spec/composer-steering-queue-and-ghost#steering-hold: ⌘↩ in the task composer while the agent works queues the message; ↩ sends it into the running turn.
 	// Only with the composer focused, so it never shares ⌘↩ with Submit (review, permission, question, comment).
@@ -546,6 +548,7 @@ export const menuCommandIcons: Readonly<Record<string, MenuIcon>> = {
 	'font-decrease': 'font-smaller',
 	'font-reset': 'font-reset',
 	archive: 'archive-box',
+	'branch-cleanup': 'pr-branch',
 	cancel: 'stop',
 	'composer-queue': 'clock',
 	turns: 'list',
@@ -627,7 +630,7 @@ export function menuCommandEnabled(command: Command, context: MenuContext, brows
 /**
  * spec/search-menus-and-commands#menu-structure: the long Editor and View menus are split into groups by meaning — a separator before the first item of
  * each group; the order of the items does not change. Editor: search · text editing · language server · changes and Git ·
- * services (then Show line author). View: window layout · font · Archive… · the turn · the task's sections · focus actions ·
+ * services (then Show line author). View: window layout · font · Archive… · Clean up branches… · the turn · the task's sections · focus actions ·
  * the answer card (then Workspace and Kit, then the developer tools).
  */
 export const menuGroupStarts: ReadonlySet<string> = new Set([

@@ -5,6 +5,7 @@ import {
 	type MemoryPerson,
 } from './brigadir-memory';
 import { boardColumn } from './board';
+import { pullRequestLink } from './external-links';
 import { slackEscape } from './slack';
 import { isRecord, type TaskStatus } from './workspace';
 import { slackPRNumbers, type SlackWatchKind } from './slack-watches';
@@ -400,6 +401,11 @@ export const slackReply = {
 		`🆕 *Task created* — ${slackEscape(project)}\n📋 Task: ${slackEscape(title)}`,
 	taskWaiting: (project: string, title: string) =>
 		`⏳ *Waiting for approval in Brigadir* — ${slackEscape(project)}\n📋 Task: ${slackEscape(title)}`,
+	/** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` of a PR whose live review task already exists. */
+	underReview: (project: string, title: string) =>
+		`🔎 *Already under review* — ${slackEscape(project)}\n📋 Task: ${slackEscape(title)}`,
+	noRepository: (repository: string) =>
+		`🤔 *No project with ${slackEscape(repository)} in Brigadir*`,
 	noteSaved: (project: string | null, title: string) =>
 		`📝 *Note saved* — ${project ? slackName(project) : 'No project'}\n🗒️ Note: ${slackName(title)}`,
 	noteAdded: (project: string | null, title: string) =>
@@ -562,6 +568,8 @@ const ukPhrases: [string, string][] = [
 	['Which note?', 'Яку нотатку?'],
 	['*No note', '*Немає нотатки'],
 	['Waiting for approval in Brigadir', 'Чекає погодження в Бригадирі'],
+	['Already under review', 'Уже на рев’ю'],
+	['No project with', 'Немає проєкту з'],
 	['Notes are off in Brigadir.', 'Нотатки вимкнені в Бригадирі.'],
 	['Several tasks match', 'Підходить кілька задач'],
 	['Nothing in progress', 'Нічого в роботі'],
@@ -691,6 +699,8 @@ export type SlackAgentStep =
 			/** The branch to start from, when the person named one; `null` — the project's base. */
 			base: string | null;
 	  }
+	/** spec/notifications-slack-notes-and-schedules#slack-agent: a review of the PR the message links, as `Review with an agent` starts it. */
+	| { kind: 'review_pr'; url: string; notes: string | null }
 	| { kind: 'send_to_task'; task: string; text: string }
 	| { kind: 'ask_task'; task: string; question: string }
 	| {
@@ -738,6 +748,12 @@ function slackAgentStep(name: string, body: unknown): SlackAgentStep | null {
 					prompt: text(value.prompt, 20_000),
 					base: slackBranch(value.base),
 				}
+			: null;
+	}
+	if (name === 'review_pr') {
+		const url = text(value.url, 500);
+		return url && pullRequestLink(url)
+			? { kind: name, url, notes: text(value.notes, 12_000) }
 			: null;
 	}
 	if (name === 'send_to_task') {

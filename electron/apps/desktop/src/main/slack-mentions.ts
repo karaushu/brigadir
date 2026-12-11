@@ -78,6 +78,15 @@ export type SlackTaskInput = {
 	/** The branch the agent named to start from (`master`, `origin/release`); `null` — the project's base. */
 	baseRef?: string | null;
 };
+/** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` — the PR link and what to check, plus the Slack side of a task. */
+export type SlackReviewInput = Pick<SlackTaskInput, 'context' | 'start' | 'thread'> & {
+	url: string;
+	notes: string | null;
+};
+/** `created` — the new review task; `live` — the PR's review task already running; `no-repository` — no project has its repo. */
+export type SlackReviewResult =
+	| { kind: 'created' | 'live'; projectId: string; id: string; title: string; project: string }
+	| { kind: 'no-repository'; repository: string };
 /**
  * What Brigadir gives Slack: its projects and tasks, the helper model, task and note creation (the mentions), and the agent's
  * messages and answers (spec/notifications-slack-notes-and-schedules#slack).
@@ -112,6 +121,8 @@ export type SlackBrigadir = SlackAnswering & {
 	/** spec/notifications-slack-notes-and-schedules#slack-agent: what the bot said running the agent's actions, for its next message in the thread. */
 	actionResults?(channel: string, ts: string, said: string[]): void;
 	createTask(input: SlackTaskInput): Promise<{ projectId: string; id: string; title: string }>;
+	/** spec/notifications-slack-notes-and-schedules#slack-agent: the `Review with an agent` task of a linked PR. */
+	reviewPullRequest?(input: SlackReviewInput): Promise<SlackReviewResult>;
 	tasks(projectId: string): Promise<SlackTaskInfo[]>;
 	/** The plan N of M and the CI state of a task, from its journal and the watched runs. */
 	status(task: SlackTaskInfo): Promise<Pick<SlackStatusInput, 'plan' | 'ci'>>;
@@ -641,6 +652,38 @@ export class SlackMentions {
 				: slackReply.taskWaiting(project, created.title)
 		);
 	}
+	/** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` — the review task in the PR's own project and repo. */
+	private async review(mention: Mention, url: string, notes: string | null) {
+		const start = this.deps.settings().mentions.start === 'start';
+		const result = await this.deps.reviewPullRequest!({
+			url,
+			notes,
+			context: mention.thread.length ? slackThreadText(mention.thread) : null,
+			start,
+			thread: {
+				channel: mention.channel,
+				ts: mention.replyTs,
+				permalink: await this.permalink(mention.channel, mention.replyTs),
+			},
+		});
+		if (result.kind === 'no-repository') {
+			await this.reply(mention, slackReply.noRepository(result.repository));
+			return;
+		}
+		if (result.kind === 'created')
+			this.deps.threadStarted(
+				{ projectId: result.projectId, id: result.id },
+				{ channel: mention.channel, ts: mention.replyTs }
+			);
+		await this.reply(
+			mention,
+			result.kind === 'live'
+				? slackReply.underReview(result.project, result.title)
+				: start
+					? slackReply.taskCreated(result.project, result.title)
+					: slackReply.taskWaiting(result.project, result.title)
+		);
+	}
 	private async permalink(channel: string, ts: string) {
 		try {
 			const value = await this.deps.api('chat.getPermalink', { channel, message_ts: ts }, true);
@@ -798,7 +841,9 @@ export class SlackMentions {
 						)
 					);
 				else await this.create(mention, ids, action.title, action.prompt, action.base);
-			} else if (action.kind === 'send_to_task' || action.kind === 'ask_task') {
+			} else if (action.kind === 'review_pr' && this.deps.reviewPullRequest)
+				await this.review(mention, action.url, action.notes);
+			else if (action.kind === 'send_to_task' || action.kind === 'ask_task') {
 				const task = taskOf(action.task);
 				if (!task) await this.reply(mention, slackReply.noTask);
 				else if (action.kind === 'ask_task')

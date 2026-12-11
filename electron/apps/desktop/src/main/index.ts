@@ -19,6 +19,7 @@ import {
 } from '@brigadir/core';
 import { relayToLoopback } from '@brigadir/remote';
 import {
+	pullRequestLink,
 	settingEdit,
 	settingLocation,
 	brigadirTitleOf,
@@ -369,7 +370,12 @@ import {
 	type DeviceUi,
 } from './remote-access';
 import { Slack } from './slack';
-import type { SlackSideThread, SlackTaskInput } from './slack-mentions';
+import type {
+	SlackReviewInput,
+	SlackReviewResult,
+	SlackSideThread,
+	SlackTaskInput,
+} from './slack-mentions';
 import { SlackSessions } from './slack-sessions';
 import { copyNoteFile } from './note-copy';
 import type { SlackAnswerResult, SlackSendResult } from './slack-answers';
@@ -1995,6 +2001,8 @@ const slack: Slack = new Slack({
 		sideSession: (channel, ts) => slackSessions.session(channel, ts),
 		actionResults: (channel, ts, said) => slackSessions.actionResults(channel, ts, said),
 		createTask: (input) => createSlackTask(input),
+		reviewPullRequest: (input) =>
+			slackReview ? slackReview(input) : Promise.reject(new Error('Brigadir is still starting')),
 		// spec/notifications-slack-notes-and-schedules#slack: a reply in the task's thread, and the buttons of Needs you and of a schedule's «Ask».
 		sendToTask: (key, text) => sendToTask(key, text),
 		answer: (answer) => slackAnswer(answer),
@@ -2117,6 +2125,8 @@ const slack: Slack = new Slack({
  * spec/notifications-slack-notes-and-schedules#slack: a task from an `@bot` mention — the path of `create_task` (spec/tasks#agent-created-tasks): made in the backlog with its own
  * worktree, the thread attached as text, then started (`Start`) or left for the person with a notice (`Ask in Brigadir`).
  */
+/** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` — set up with the PR handlers of the window. */
+let slackReview: ((input: SlackReviewInput) => Promise<SlackReviewResult>) | null = null;
 async function createSlackTask(input: SlackTaskInput) {
 	const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
 		defaults = await launchSettings.read(input.projectId);
@@ -5608,7 +5618,9 @@ void app.whenReady().then(async () => {
 		/** spec/pull-requests-and-ci#review-crew: the Crew segment — a library crew for this review; none takes the crew the action remembers, if any. */
 		crewChoice: string | null = null,
 		/** spec/pull-requests-and-ci#review-launch: the person's instructions for this review, as typed. */
-		notes = ''
+		notes = '',
+		/** spec/notifications-slack-notes-and-schedules#slack-agent: a review asked in Slack — its thread, attachment and `New task` choice. */
+		slack: Pick<SlackReviewInput, 'context' | 'start' | 'thread'> | null = null
 	) {
 		const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
 			detail = await pullRequests.detail(key.projectId, key.id, ref.scopeId, ref.number, true),
@@ -5740,16 +5752,28 @@ void app.whenReady().then(async () => {
 		const taskPrompt = crew
 			? reviewCrewPrompt({ pr, quick, repo, mergeBase: trees.base, crew, guidance })
 			: prompt;
+		const waits = slack !== null && !slack.start;
 		const task = await store.createTask(
 			key.projectId,
 			taskPrompt,
 			provider,
 			'gui',
 			t(locale, 'New task'),
-			'queued',
+			waits ? 'backlog' : 'queued',
 			launch
 		);
+		const attachments = slack?.context
+			? [
+					await new Attachments(store).create(task, {
+						kind: 'text',
+						name: 'Slack thread',
+						text: slack.context,
+					}),
+				]
+			: [];
 		const named = await store.updateTask(task, {
+			...(slack?.thread ? { slackThread: slack.thread } : {}),
+			...(attachments.length ? { attachments } : {}),
 			...(launchOptions.length ? { launchOptions } : {}),
 			title,
 			prReview: {
@@ -5762,7 +5786,18 @@ void app.whenReady().then(async () => {
 			...(mode === 'review' ? { readOnlyAgent: true } : {}),
 			...(crew ? { crew } : {}),
 		});
-		void launches.request(named).catch(() => {});
+		if (waits) {
+			clients.broadcast('session:event', { key: named, record: null });
+			void noticeLog
+				.addTask({
+					kind: 'proposal',
+					task: named,
+					title: t(locale, 'New task from Slack'),
+					body: named.title,
+					read: false,
+				})
+				.catch(() => {});
+		} else void launches.request(named).catch(() => {});
 		return {
 			task: named,
 			created: true,
@@ -5771,6 +5806,58 @@ void app.whenReady().then(async () => {
 			threads: threads.length,
 		};
 	}
+	// spec/notifications-slack-notes-and-schedules#slack-agent: the project whose git root has the PR's repository as `origin`, then the same task as «Review with an agent».
+	slackReview = async (input) => {
+		const link = pullRequestLink(input.url);
+		if (!link) throw new Error('Not a pull request link');
+		const workspace = await readWorkspace(
+			process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
+		);
+		for (const project of workspace.projects) {
+			const ref = await pullRequests.resolveLink(project.id, null, input.url).catch(() => null);
+			if (!ref) continue;
+			const canonical = await pullRequests.canonicalId(project.id, null, ref.scopeId),
+				live = workspace.tasks
+					.filter(
+						(task) =>
+							task.projectId === project.id &&
+							!task.archived &&
+							task.prReview?.mode === 'review' &&
+							task.prReview.number === ref.number &&
+							task.prReview.scopeId === canonical
+					)
+					.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))[0];
+			if (live)
+				return {
+					kind: 'live',
+					projectId: live.projectId,
+					id: live.id,
+					title: live.title,
+					project: project.name,
+				};
+			const { task } = await agentTask(
+				{ projectId: project.id, id: MAIN_TREE_ID },
+				ref,
+				'review',
+				false,
+				undefined,
+				false,
+				null,
+				false,
+				null,
+				input.notes ?? '',
+				input
+			);
+			return {
+				kind: 'created',
+				projectId: task.projectId,
+				id: task.id,
+				title: task.title,
+				project: project.name,
+			};
+		}
+		return { kind: 'no-repository', repository: link.repository };
+	};
 	/**
 	 * spec/pull-requests-and-ci#resolve-conflicts: «Resolve conflict» from the «Merge» card. Fresh base and head from GitHub; a task already on the
 	 * PR branch in a worktree merges base into itself, otherwise a new «Conflict #N» task in a worktree on the PR branch under the same name

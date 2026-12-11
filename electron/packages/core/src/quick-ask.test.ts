@@ -406,6 +406,10 @@ describe('what a Slack side agent may run (spec/notifications-slack-notes-and-sc
 		expect(prompt).toContain('find it yourself');
 		expect(prompt).toContain('ACK: Пішов дивитись, що зарелізили сьогодні');
 		expect(prompt).toContain('ACTION send_to_task');
+		// spec/notifications-slack-notes-and-schedules#slack-agent: a linked PR's review is review_pr, never create_task.
+		expect(prompt).toContain(
+			'`ACTION review_pr {"url": "<the PR link>", "notes": "<what they asked to check, in their words>"}`, never create_task'
+		);
 		expect(prompt).toContain('gh api repos/{owner}/{repo}/deployments');
 		expect(prompt).toContain('Now: 2026-11-05 (Thursday), 21:14 UTC+02:00.');
 		expect(prompt).toContain('such commands are declined');

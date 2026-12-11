@@ -320,6 +320,48 @@ describe('the Slack agent’s answer (spec/notifications-slack-notes-and-schedul
 			},
 		]);
 	});
+	it('reads ACTION review_pr with a PR link and the notes, and drops one without a PR link', () => {
+		const { text, actions } = slackAgentSteps(
+			[
+				'Беру на рев’ю.',
+				'ACTION review_pr {"url": "https://github.com/acme/business/pull/42", "notes": " перевір міграції "}',
+				'`ACTION review_pr {"url": "https://github.com/acme/business/pull/43/files"}`',
+				'ACTION review_pr {"url": "https://github.com/acme/business/pull/44", "notes": "   "}',
+				'ACTION review_pr {"url": "https://github.com/acme/business/issues/42"}',
+				'ACTION review_pr {"url": "https://github.com/acme/business"}',
+				'ACTION review_pr {"url": "https://gitlab.com/acme/business/-/merge_requests/42"}',
+				'ACTION review_pr {"url": "not a link /pull/42"}',
+				'ACTION review_pr {"url": 42}',
+				'ACTION review_pr {"notes": "no url"}',
+				'ACTION review_pr {}',
+				'ACTION review_pr {broken',
+			].join('\n')
+		);
+		expect(text).toBe('Беру на рев’ю.');
+		expect(actions).toEqual([
+			{
+				kind: 'review_pr',
+				url: 'https://github.com/acme/business/pull/42',
+				notes: 'перевір міграції',
+			},
+			{ kind: 'review_pr', url: 'https://github.com/acme/business/pull/43/files', notes: null },
+			{ kind: 'review_pr', url: 'https://github.com/acme/business/pull/44', notes: null },
+		]);
+	});
+	it('writes the review_pr replies in the request’s language', () => {
+		expect(slackReply.underReview('business', 'Review #42 <x>')).toBe(
+			'🔎 *Already under review* — business\n📋 Task: Review #42 &lt;x&gt;'
+		);
+		expect(slackReply.noRepository('acme/business')).toBe(
+			'🤔 *No project with acme/business in Brigadir*'
+		);
+		expect(slackLocalize(slackReply.underReview('business', 'Review #42'), 'uk')).toBe(
+			'🔎 *Уже на рев’ю* — business\n📋 Задача: Review #42'
+		);
+		expect(slackLocalize(slackReply.noRepository('acme/business'), 'uk')).toBe(
+			'🤔 *Немає проєкту з acme/business у Бригадирі*'
+		);
+	});
 });
 
 describe('notes from Slack', () => {

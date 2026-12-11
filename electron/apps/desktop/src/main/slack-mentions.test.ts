@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
 	defaultSlackSettings,
 	type SlackAnswer,
@@ -11,7 +11,7 @@ import {
 } from '@brigadir/core';
 import { Slack, type SlackDeps } from './slack';
 import type { SlackAnswerResult, SlackSendResult } from './slack-answers';
-import type { SlackTaskInput } from './slack-mentions';
+import type { SlackReviewInput, SlackReviewResult, SlackTaskInput } from './slack-mentions';
 import type { SocketLike } from './slack-socket';
 import { SlackSessions } from './slack-sessions';
 import { BrigadirMemory } from './brigadir-memory';
@@ -23,6 +23,7 @@ const slacks: Slack[] = [];
 const sides: SlackSessions[] = [];
 afterEach(async () => {
 	memoryStore = null;
+	reviewResult = null;
 	for (const slack of slacks.splice(0)) slack.dispose();
 	for (const side of sides.splice(0)) side.closeAll();
 	await Promise.all(roots.splice(0).map((root) => rm(root, { recursive: true, force: true })));
@@ -72,6 +73,8 @@ function mention(user: string, text: string, extra: Record<string, unknown> = {}
 
 /** spec/settings-modules-and-onboarding#brigadir-memory: the memory the bot writes to, when a test gives one. */
 let memoryStore: BrigadirMemory | null = null;
+/** spec/notifications-slack-notes-and-schedules#slack-agent: what `review_pr` finds, when a test gives Brigadir the review. */
+let reviewResult: ((input: SlackReviewInput) => SlackReviewResult) | null = null;
 let agentReply: (task: { projectId: string; id: string }, question: string) => string | null = () =>
 	null;
 let helperReply: (prompt: string) => string | null = () => null;
@@ -95,6 +98,8 @@ async function setup(
 	const calls: { method: string; body: Record<string, any>; auth: string }[] = [];
 	const sockets: FakeSocket[] = [];
 	const created: SlackTaskInput[] = [];
+	const reviewed: SlackReviewInput[] = [];
+	const review = reviewResult;
 	const outcomes: string[][] = [];
 	const notes: { project: string | null; text: string }[] = [];
 	// spec/notifications-slack-notes-and-schedules#slack-note: the notes `append` can find, and what was added to them.
@@ -235,6 +240,14 @@ async function setup(
 				return results.answer;
 			},
 			...(memoryStore ? { memory: memoryStore } : {}),
+			...(review
+				? {
+						reviewPullRequest: async (input: SlackReviewInput) => {
+							reviewed.push(input);
+							return review(input);
+						},
+					}
+				: {}),
 		},
 		fetch: (async (url: string, init: RequestInit) => {
 			const method = url.split('/').pop()!,
@@ -278,6 +291,7 @@ async function setup(
 		calls,
 		sockets,
 		created,
+		reviewed,
 		outcomes,
 		notes,
 		noteList,
@@ -1582,4 +1596,124 @@ it('writes no memory from someone else’s message, remember or forget alike (sp
 	expect((await test.memory.read()).entries).toEqual([]);
 	expect(test.outcomes.at(-1)).toEqual([`(forgot the fact ${kept.entry.id})`]);
 	expect(test.dms()).toEqual([]);
+});
+
+describe('ACTION review_pr (spec/notifications-slack-notes-and-schedules#slack-agent)', () => {
+	const pr = 'https://github.com/acme/business/pull/42';
+	/** The tasks whose later events answer in a Slack thread, as the bot saved them. */
+	async function threads(root: string): Promise<Record<string, { channel: string; ts: string }>> {
+		try {
+			return JSON.parse(await readFile(join(root, 'slack', 'threads.json'), 'utf8')).threads;
+		} catch {
+			return {};
+		}
+	}
+	async function reviewing(
+		result: SlackReviewResult,
+		request = 'review this PR, check the migrations',
+		start: 'start' | 'ask' = 'start'
+	) {
+		reviewResult = () => result;
+		const test = await listening();
+		test.settings.mentions = { ...test.settings.mentions, start };
+		codeReply = () => `ACTION review_pr {"url": "${pr}", "notes": "check the migrations"}`;
+		try {
+			test.sockets[0]!.emit(mention('U2CD', request));
+			await test.settle();
+		} finally {
+			codeReply = () => '';
+		}
+		return { ...test, replies: () => test.posts().map((post) => post.body.text) };
+	}
+	it('starts the review with the link, the notes, the thread and Start from the settings, never create_task', async () => {
+		const test = await reviewing({
+			kind: 'created',
+			projectId: 'p',
+			id: 't5',
+			title: 'Review #42',
+			project: 'business',
+		});
+		expect(test.reviewed).toEqual([
+			{
+				url: pr,
+				notes: 'check the migrations',
+				context: 'U2CD · 2026-10-30 10:02 UTC\nPhone field drops the plus',
+				start: true,
+				thread: { channel: 'C0DEPLOY', ts: thread, permalink },
+			},
+		]);
+		expect(test.created).toEqual([]);
+		expect(test.replies().at(-1)).toBe('🆕 *Task created* — business\n📋 Task: Review #42');
+		expect(test.outcomes).toEqual([['🆕 *Task created* — business\n📋 Task: Review #42']]);
+		// The review task's later events answer in this thread.
+		expect((await threads(test.root))['p/t5']).toEqual({ channel: 'C0DEPLOY', ts: thread });
+	});
+	it('waits for approval in Brigadir when new tasks ask first', async () => {
+		const test = await reviewing(
+			{ kind: 'created', projectId: 'p', id: 't6', title: 'Review #42', project: 'business' },
+			'review this PR, check the migrations',
+			'ask'
+		);
+		expect(test.reviewed.map((input) => input.start)).toEqual([false]);
+		expect(test.replies().at(-1)).toBe(
+			'⏳ *Waiting for approval in Brigadir* — business\n📋 Task: Review #42'
+		);
+		expect((await threads(test.root))['p/t6']).toEqual({ channel: 'C0DEPLOY', ts: thread });
+	});
+	it('names the live review task of the PR and does not take its thread', async () => {
+		const test = await reviewing({
+			kind: 'live',
+			projectId: 'p',
+			id: 't4',
+			title: 'Review #42',
+			project: 'business',
+		});
+		expect(test.reviewed).toHaveLength(1);
+		expect(test.replies().at(-1)).toBe('🔎 *Already under review* — business\n📋 Task: Review #42');
+		expect((await threads(test.root))['p/t4']).toBeUndefined();
+	});
+	it('says no project has the PR’s repository', async () => {
+		const test = await reviewing({ kind: 'no-repository', repository: 'acme/business' });
+		expect(test.replies().at(-1)).toBe('🤔 *No project with acme/business in Brigadir*');
+		expect(test.created).toEqual([]);
+	});
+	it('answers a Ukrainian request in Ukrainian', async () => {
+		const request = 'глянь цю піарку, перевір міграції';
+		expect(
+			(
+				await reviewing(
+					{ kind: 'created', projectId: 'p', id: 't5', title: 'Review #42', project: 'business' },
+					request
+				)
+			)
+				.replies()
+				.at(-1)
+		).toBe('🆕 *Задачу створено* — business\n📋 Задача: Review #42');
+		expect(
+			(
+				await reviewing(
+					{ kind: 'created', projectId: 'p', id: 't6', title: 'Review #42', project: 'business' },
+					request,
+					'ask'
+				)
+			)
+				.replies()
+				.at(-1)
+		).toBe('⏳ *Чекає погодження в Бригадирі* — business\n📋 Задача: Review #42');
+		expect(
+			(
+				await reviewing(
+					{ kind: 'live', projectId: 'p', id: 't4', title: 'Review #42', project: 'business' },
+					request
+				)
+			)
+				.replies()
+				.at(-1)
+		).toBe('🔎 *Уже на рев’ю* — business\n📋 Задача: Review #42');
+		expect(
+			(await reviewing({ kind: 'no-repository', repository: 'acme/business' }, request))
+				.replies()
+				.at(-1)
+		).toBe('🤔 *Немає проєкту з acme/business у Бригадирі*');
+	});
 });

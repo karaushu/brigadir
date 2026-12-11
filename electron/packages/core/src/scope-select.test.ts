@@ -6,8 +6,9 @@ import {
 	normalizeScopeChoice,
 	scopeSelected,
 	snapshotted,
-	watched,
 	outsideTaskScopeIds,
+	watched,
+	worktreeScopeIds,
 	writableByAgent,
 } from './index';
 
@@ -45,6 +46,19 @@ describe('spec/projects-and-board#repo-selection: repo або в задачі, �
 				{ id: 'notes', name: 'notes', kind: 'folder', selected: false, path: '/x/notes' },
 			])
 		).toEqual(['couriers', 'skills']);
+	});
+	it('дає worktree лише обрані git-repo під коренем (spec/tasks#worktree-preparation)', () => {
+		expect(
+			worktreeScopeIds([
+				{ id: 'root', name: '.', kind: 'root', selected: true },
+				{ id: 'kit', name: 'kit', kind: 'submodule', selected: true },
+				{ id: 'admin', name: 'apps/admin', kind: 'nested', selected: true },
+				{ id: 'couriers', name: 'apps/couriers', kind: 'nested', selected: false },
+				{ id: 'skills', name: 'skills', kind: 'submodule', selected: false },
+				{ id: 'backend', name: 'backend', kind: 'external', selected: true, path: '/x/backend' },
+				{ id: 'notes', name: 'notes', kind: 'folder', selected: true, path: '/x/notes' },
+			])
+		).toEqual(['root', 'kit', 'admin']);
 	});
 });
 

@@ -260,7 +260,7 @@ it('starts an unselected nested repo at its own HEAD, so a base it lacks never f
 	await writeFile(join(repo, 'local.txt'), 'not pushed\n');
 	await git('add', 'local.txt');
 	await git('commit', '-m', 'Local only');
-	// Its own default branch and no origin: `origin/main` cannot be fetched here.
+	// Its own default branch, an origin without `main`, and a local commit origin lacks.
 	const couriers = join(repo, 'apps/couriers');
 	await mkdir(couriers, { recursive: true });
 	const nestedGit = (...args: string[]) => promisify(execFile)('git', args, { cwd: couriers });
@@ -270,6 +270,13 @@ it('starts an unselected nested repo at its own HEAD, so a base it lacks never f
 	await writeFile(join(couriers, 'app.txt'), 'couriers\n');
 	await nestedGit('add', '.');
 	await nestedGit('commit', '-m', 'Couriers');
+	const couriersOrigin = join(root, 'couriers.git');
+	await promisify(execFile)('git', ['clone', '-q', '--bare', couriers, couriersOrigin]);
+	await nestedGit('remote', 'add', 'origin', couriersOrigin);
+	await nestedGit('fetch', '-q', 'origin');
+	await writeFile(join(couriers, 'local.txt'), 'not pushed\n');
+	await nestedGit('add', '.');
+	await nestedGit('commit', '-m', 'Local only');
 	const head = (await nestedGit('rev-parse', 'HEAD')).stdout.trim();
 	const defaults = await settings.read(project.id);
 	expect(defaults.scopes.map((scope) => scope.name).sort()).toEqual(['.', 'apps/couriers']);
@@ -308,6 +315,9 @@ it('starts an unselected nested repo at its own HEAD, so a base it lacks never f
 	expect(await readFile(join(managed.path, 'file.txt'), 'utf8')).toBe('original\n');
 	await expect(readFile(join(managed.path, 'local.txt'))).rejects.toThrow();
 	expect(await readFile(join(managed.path, 'apps/couriers/app.txt'), 'utf8')).toBe('couriers\n');
+	expect(await readFile(join(managed.path, 'apps/couriers/local.txt'), 'utf8')).toBe(
+		'not pushed\n'
+	);
 	expect((await nestedGit('rev-parse', 'brigadir/root-only')).stdout.trim()).toBe(head);
 	expect((await git('rev-parse', 'brigadir/root-only')).stdout.trim()).toBe(
 		(await git('rev-parse', 'origin/main')).stdout.trim()

@@ -204,16 +204,22 @@ it('validates options and future manifests without changing them, and does not a
 });
 it('keeps a failed partial preparation retryable and refuses a linked destination on cleanup', async () => {
 	const { root, repo, task, trees } = await setup();
+	// A nested repo with no commit yet: neither the base nor its own default resolves (spec/tasks#sheet-base-ref).
 	const nested = join(repo, 'nested');
-	await repository(nested);
-	await gitText(nested, ['branch', '-m', 'other']);
+	await mkdir(nested, { recursive: true });
+	await gitText(nested, ['init', '-b', 'main']);
+	await gitText(nested, ['config', 'user.name', 'Fixture']);
+	await gitText(nested, ['config', 'user.email', 'fixture@example.invalid']);
 	await expect(
 		trees.prepare(task, { branch: 'brigadir/partial', baseRef: 'main' })
 	).rejects.toThrow();
 	const failed = (await trees.read(task))!;
+	expect(failed.state).toBe('failed');
 	expect(failed.repositories[0]!.ready).toBe(true);
 	expect(failed.repositories[1]!.ready).toBe(false);
-	await gitText(nested, ['branch', 'main']);
+	await writeFile(join(nested, 'package.json'), '{}\n');
+	await gitText(nested, ['add', '.']);
+	await gitText(nested, ['commit', '-m', 'Initial']);
 	expect(
 		(await trees.prepare(task, { branch: failed.branch, baseRef: failed.baseRef })).state
 	).toBe('ready');
@@ -354,3 +360,116 @@ it("lets go of a foreign branch checked out in a task copy and keeps its files, 
 	await gitText(repo, ['switch', '-q', 'stage']);
 	expect(await gitText(repo, ['branch', '--show-current'])).toBe('stage');
 });
+// spec/tasks#sheet-base-ref: in a monorepo the one base name is tried in every root during preparation.
+async function commitFile(path: string, name: string) {
+	await writeFile(join(path, name), `${name}\n`);
+	await gitText(path, ['add', '.']);
+	await gitText(path, ['commit', '-m', name]);
+	return gitText(path, ['rev-parse', 'HEAD']);
+}
+/** A bare `origin` with every branch of the repo, fetched; no `origin/HEAD` unless a test sets it. */
+async function withOrigin(path: string, remote: string) {
+	await gitText(path, ['clone', '--bare', '--quiet', path, remote]);
+	await gitText(path, ['remote', 'add', 'origin', remote]);
+	await gitText(path, ['fetch', '--quiet', 'origin']);
+}
+const head = (path: string) => gitText(path, ['rev-parse', 'HEAD']);
+/** The project root with `origin/main` behind its own checkout, and an ignored nested repo `apps/couriers` on `main`. */
+async function couriersMonorepo() {
+	const context = await setup();
+	await writeFile(join(context.repo, '.gitignore'), 'apps/\n');
+	await gitText(context.repo, ['add', '.']);
+	await gitText(context.repo, ['commit', '-m', 'Ignore apps']);
+	await withOrigin(context.repo, join(context.root, 'repo.git'));
+	await commitFile(context.repo, 'root-local.txt');
+	const couriers = join(context.repo, 'apps/couriers');
+	await repository(couriers);
+	return { ...context, couriers };
+}
+it('starts a nested root whose origin has only master from its own default while the project starts from origin/main (spec/tasks#sheet-base-ref)', async () => {
+	const { root, repo, couriers, task, trees } = await couriersMonorepo();
+	await gitText(couriers, ['branch', '-m', 'master']);
+	await withOrigin(couriers, join(root, 'couriers.git'));
+	await commitFile(couriers, 'couriers-local.txt');
+	const state = await trees.prepare(task, { branch: 'brigadir/fallback', baseRef: 'origin/main' });
+	expect(state.state).toBe('ready');
+	expect(state.repositories.map((item) => item.relativePath)).toEqual(['', 'apps/couriers']);
+	expect(await head(state.root)).toBe(
+		await gitText(repo, ['rev-parse', 'refs/remotes/origin/main'])
+	);
+	expect(await head(state.root)).not.toBe(await head(repo));
+	const copy = join(state.root, 'apps/couriers');
+	expect(await head(copy)).toBe(
+		await gitText(couriers, ['rev-parse', 'refs/remotes/origin/master'])
+	);
+	await expect(readFile(join(copy, 'couriers-local.txt'))).rejects.toThrow();
+	expect(await gitText(copy, ['branch', '--show-current'])).toBe('brigadir/fallback');
+	await trees.remove(task);
+}, 20000);
+it('fails the preparation when the project root itself lacks the base, even when a nested root has it (spec/tasks#sheet-base-ref)', async () => {
+	const { root, store, couriers, task, trees } = await couriersMonorepo();
+	await gitText(couriers, ['branch', 'release']);
+	await withOrigin(couriers, join(root, 'couriers.git'));
+	await expect(
+		trees.prepare(task, { branch: 'brigadir/no-release', baseRef: 'origin/release' })
+	).rejects.toThrow();
+	const failed = (await trees.read(task))!;
+	expect(failed.state).toBe('failed');
+	expect(failed.repositories.map((item) => item.ready)).toEqual([false, false]);
+	// A local base name the root lacks fails the same way: no silent fallback for the project's own repo.
+	const local = await store.createTask(task.projectId, 'Local base', 'claude');
+	await expect(
+		trees.prepare(local, { branch: 'brigadir/no-local', baseRef: 'release' })
+	).rejects.toThrow();
+	expect((await trees.read(local))!.state).toBe('failed');
+}, 20000);
+it('keeps the named base in a nested root that has it rather than its own default (spec/tasks#sheet-base-ref)', async () => {
+	const { root, couriers, task, trees } = await couriersMonorepo();
+	await gitText(couriers, ['branch', 'master']);
+	const main = await commitFile(couriers, 'couriers-main.txt');
+	await withOrigin(couriers, join(root, 'couriers.git'));
+	// The couriers' own default is master: origin/HEAD points there.
+	await gitText(couriers, ['remote', 'set-head', 'origin', 'master']);
+	await gitText(couriers, ['checkout', '-q', 'master']);
+	await commitFile(couriers, 'couriers-local.txt');
+	const state = await trees.prepare(task, { branch: 'brigadir/keep', baseRef: 'origin/main' });
+	expect(state.state).toBe('ready');
+	const copy = join(state.root, 'apps/couriers');
+	expect(await head(copy)).toBe(main);
+	expect(await readFile(join(copy, 'couriers-main.txt'), 'utf8')).toBe('couriers-main.txt\n');
+	await trees.remove(task);
+}, 20000);
+it('starts a nested root from its local branch of the base name when only its remote lacks it (spec/tasks#sheet-base-ref)', async () => {
+	// «whose remote and local refs lack that branch» falls back; this root has `main` locally, its origin only `master`.
+	const { root, couriers, task, trees } = await couriersMonorepo();
+	await gitText(couriers, ['branch', 'master']);
+	const remote = join(root, 'couriers.git');
+	await gitText(root, ['init', '--bare', '--quiet', '-b', 'master', remote]);
+	await gitText(couriers, ['remote', 'add', 'origin', remote]);
+	await gitText(couriers, ['push', '--quiet', 'origin', 'master']);
+	await gitText(couriers, ['fetch', '--quiet', 'origin']);
+	const main = await commitFile(couriers, 'couriers-main.txt');
+	await gitText(couriers, ['checkout', '-q', '-b', 'work']);
+	await commitFile(couriers, 'couriers-work.txt');
+	const state = await trees.prepare(task, { branch: 'brigadir/local', baseRef: 'origin/main' });
+	expect(state.state).toBe('ready');
+	expect(await head(join(state.root, 'apps/couriers'))).toBe(main);
+	await trees.remove(task);
+}, 20000);
+it('starts a repo without the PR ref from its HEAD and the PR repo from the ref (spec/pull-requests-and-ci#review-with-agent)', async () => {
+	const { repo, couriers, task, trees } = await couriersMonorepo();
+	await gitText(couriers, ['checkout', '-q', '-b', 'pr']);
+	const pr = await commitFile(couriers, 'couriers-pr.txt');
+	await gitText(couriers, ['update-ref', 'refs/brigadir-v2/pr/7', pr]);
+	await gitText(couriers, ['checkout', '-q', 'main']);
+	await gitText(couriers, ['branch', '-D', 'pr']);
+	const state = await trees.prepare(task, {
+		branch: 'brigadir/review-7',
+		baseRef: 'refs/brigadir-v2/pr/7',
+	});
+	expect(state.state).toBe('ready');
+	// The project root has no PR ref: its own HEAD, not its default `origin/main`.
+	expect(await head(state.root)).toBe(await head(repo));
+	expect(await head(join(state.root, 'apps/couriers'))).toBe(pr);
+	await trees.remove(task);
+}, 20000);

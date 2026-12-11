@@ -7,33 +7,14 @@ import {
 	type LaunchSettings,
 	type TaskLaunch,
 } from '@brigadir/core';
-import { discoverScopes, gitText } from '@brigadir/git';
+import { defaultBaseRef, discoverScopes, gitText } from '@brigadir/git';
 import { createHash } from 'node:crypto';
 import { basename, dirname } from 'node:path';
 import { realpath, stat } from 'node:fs/promises';
 import { atomicJson, readDocument, safePath, SessionStore } from '@brigadir/persistence';
 import { defaultAppSettings, isRecord } from '@brigadir/core';
-/**
- * spec/tasks#sheet-base-ref: a project with no remembered base starts from its root repo's own default: the remote's default branch,
- * else `origin/main` or `origin/master` when they exist, else the checkout's `HEAD` (a repo without a remote).
- */
-export async function defaultBaseRef(path: string): Promise<string> {
-	const remote = await gitText(path, [
-		'symbolic-ref',
-		'--quiet',
-		'--short',
-		'refs/remotes/origin/HEAD',
-	]).catch(() => '');
-	if (/^origin\/[\w./-]+$/.test(remote)) return remote;
-	for (const name of ['origin/main', 'origin/master'])
-		if (
-			await gitText(path, ['rev-parse', '--verify', '--quiet', `refs/remotes/${name}`]).catch(
-				() => ''
-			)
-		)
-			return name;
-	return 'HEAD';
-}
+/** spec/tasks#sheet-base-ref: a project with no remembered base starts from its root repo's own default. */
+export { defaultBaseRef };
 /** A base the repo can start from: a local ref, or a branch the remote has (the worktree fetches it). */
 async function baseExists(path: string, ref: string): Promise<boolean> {
 	if (

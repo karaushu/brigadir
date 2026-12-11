@@ -19,3 +19,24 @@ export async function listRefs(path: string, limit = 60): Promise<string[]> {
 		.filter((line) => line.length > 0 && !line.endsWith('/HEAD'));
 	return [...new Set(refs)];
 }
+/**
+ * spec/tasks#sheet-base-ref: a repo's own default base — the remote's default branch, else `origin/main` or `origin/master` when they
+ * exist, else the checkout's `HEAD` (a repo without a remote).
+ */
+export async function defaultBaseRef(path: string): Promise<string> {
+	const remote = await gitText(path, [
+		'symbolic-ref',
+		'--quiet',
+		'--short',
+		'refs/remotes/origin/HEAD',
+	]).catch(() => '');
+	if (/^origin\/[\w./-]+$/.test(remote)) return remote;
+	for (const name of ['origin/main', 'origin/master'])
+		if (
+			await gitText(path, ['rev-parse', '--verify', '--quiet', `refs/remotes/${name}`]).catch(
+				() => ''
+			)
+		)
+			return name;
+	return 'HEAD';
+}

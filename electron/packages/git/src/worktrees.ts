@@ -10,6 +10,7 @@ import {
 	type SessionStore,
 } from '@brigadir/persistence';
 import { git, gitText, GitError } from './command';
+import { defaultBaseRef } from './refs';
 import { discoverScopes, worktreePaths } from './scopes';
 
 /** `copyEnvFiles` (spec/git#worktree-env): ignored `.env*` files of every repo go into the new worktree before the setup command. */
@@ -245,25 +246,42 @@ export class Worktrees {
 								start,
 							]);
 						} else {
-							if (state.baseRef.startsWith('origin/'))
-								await gitText(repository.source, [
-									'fetch',
-									'--quiet',
-									'--',
-									'origin',
-									state.baseRef.slice(7),
-								]);
-							// spec/pull-requests-and-ci#review-with-agent: the PR ref exists only in that PR's repo; the worktree's other repos (the project root) check out their own HEAD.
-							const base = await gitText(repository.source, [
-								'rev-parse',
-								'--verify',
-								'--end-of-options',
-								`${state.baseRef}^{commit}`,
-							]).catch((error) => {
-								if (state!.baseRef.startsWith('refs/brigadir-v2/pr/'))
-									return gitText(repository.source, ['rev-parse', '--verify', 'HEAD^{commit}']);
-								throw error;
-							});
+							// spec/tasks#sheet-base-ref: the project's root must have the base; another root without that branch starts from its own default.
+							const other = repository.relativePath !== '',
+								fetch = (ref: string) =>
+									ref.startsWith('origin/')
+										? gitText(repository.source, ['fetch', '--quiet', '--', 'origin', ref.slice(7)])
+										: Promise.resolve(''),
+								commit = (ref: string) =>
+									gitText(repository.source, [
+										'rev-parse',
+										'--verify',
+										'--end-of-options',
+										`${ref}^{commit}`,
+									]);
+							let base: string;
+							try {
+								await fetch(state.baseRef).catch((error) => {
+									if (!other) throw error;
+								});
+								base = await commit(state.baseRef);
+							} catch (error) {
+								// spec/pull-requests-and-ci#review-with-agent: the PR ref exists only in that PR's repo; the worktree's other repos (the project root) check out their own HEAD.
+								if (state.baseRef.startsWith('refs/brigadir-v2/pr/')) base = await commit('HEAD');
+								else if (!other) throw error;
+								else {
+									// Its local branch of that name first, then its own default.
+									const local = state.baseRef.startsWith('origin/')
+										? await commit(state.baseRef.slice(7)).catch(() => null)
+										: null;
+									if (local) base = local;
+									else {
+										const fallback = await defaultBaseRef(repository.source);
+										await fetch(fallback).catch(() => '');
+										base = await commit(fallback);
+									}
+								}
+							}
 							await gitText(repository.source, [
 								'worktree',
 								'add',

@@ -11,7 +11,7 @@ import {
 } from '@brigadir/persistence';
 import { git, gitText, GitError } from './command';
 import { defaultBaseRef } from './refs';
-import { discoverScopes, worktreePaths } from './scopes';
+import { discoverScopes, scopeId, worktreePaths } from './scopes';
 
 /** `copyEnvFiles` (spec/git#worktree-env): ignored `.env*` files of every repo go into the new worktree before the setup command. */
 export type WorktreeOptions = {
@@ -49,6 +49,42 @@ const inRootKind = (kind: ScopeKind): kind is Repository['kind'] =>
 	kind === 'root' || kind === 'submodule' || kind === 'nested' || kind === 'worktree';
 const validRef = (ref: string) =>
 	!!ref && ref.length <= 240 && !ref.startsWith('-') && !/[\s\0]/.test(ref);
+
+/** spec/tasks#worktree-preparation: a submodule outside the task starts at the commit its prepared parent records for it, when that
+ *  commit is in the submodule; otherwise, and for an independent nested repo, at the repo's own `HEAD`. */
+async function outsideStart(state: WorktreeState, repository: Repository) {
+	if (repository.kind === 'submodule') {
+		const parent = state.repositories
+			.filter(
+				(repo) =>
+					repo !== repository &&
+					repo.ready &&
+					(repo.relativePath === '' || repository.relativePath.startsWith(`${repo.relativePath}/`))
+			)
+			.sort((a, b) => b.relativePath.length - a.relativePath.length)[0];
+		if (parent) {
+			const path = parent.relativePath
+				? repository.relativePath.slice(parent.relativePath.length + 1)
+				: repository.relativePath;
+			const recorded = await gitText(await safePath(state.root, parent.relativePath), [
+				'rev-parse',
+				'--verify',
+				'--end-of-options',
+				`HEAD:${path}`,
+			]).catch(() => '');
+			if (/^[0-9a-f]{40,64}$/.test(recorded)) {
+				const commit = await gitText(repository.source, [
+					'rev-parse',
+					'--verify',
+					'--end-of-options',
+					`${recorded}^{commit}`,
+				]).catch(() => '');
+				if (commit) return commit;
+			}
+		}
+	}
+	return gitText(repository.source, ['rev-parse', '--verify', 'HEAD^{commit}']);
+}
 
 /** Crash-retryable preparation outside source repositories. No shell interpolation for Git. */
 export class Worktrees {
@@ -219,14 +255,7 @@ export class Worktrees {
 			};
 			await save();
 			await rm(await safePath(dir, 'worktree-released.json'), { force: true });
-			const ownHead = new Set<string>();
-			if (options.ownHead?.length) {
-				const ids = new Set(options.ownHead);
-				for (const scope of await discoverScopes(
-					await realpath((await this.store.project(key.projectId)).path)
-				))
-					if (ids.has(scope.id)) ownHead.add(scope.path);
-			}
+			const ownHead = new Set(options.ownHead ?? []);
 			try {
 				for (const repository of state.repositories) {
 					signal?.throwIfAborted();
@@ -255,8 +284,8 @@ export class Worktrees {
 								target,
 								start,
 							]);
-						} else if (repository.relativePath && ownHead.has(repository.source)) {
-							// A repo outside the task has its own default branch; the task's base may not exist there.
+						} else if (repository.relativePath && ownHead.has(scopeId(repository.source))) {
+							// spec/tasks#worktree-preparation: a repo outside the task never takes the task's base.
 							await gitText(repository.source, [
 								'worktree',
 								'add',
@@ -264,7 +293,7 @@ export class Worktrees {
 								state.branch,
 								'--',
 								target,
-								await gitText(repository.source, ['rev-parse', '--verify', 'HEAD^{commit}']),
+								await outsideStart(state, repository),
 							]);
 						} else {
 							// spec/tasks#sheet-base-ref: the project's root must have the base; another root without that branch starts from its own default.

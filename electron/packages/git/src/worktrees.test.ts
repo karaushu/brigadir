@@ -345,6 +345,54 @@ it('a retry starts a repo outside the task at its own HEAD without fetching the 
 	expect(await gitText(couriers, ['rev-parse', 'brigadir/couriers'])).toBe(head);
 	await trees.remove(task);
 }, 20000);
+it('starts a submodule outside the task at the commit its parent copy records, or at its own HEAD when that commit is missing (spec/tasks#worktree-preparation)', async () => {
+	const { root, repo, store, task, trees } = await setup(),
+		module = join(root, 'module');
+	await repository(module);
+	await gitText(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', module, 'skills']);
+	await gitText(repo, ['commit', '-m', 'Submodule']);
+	const skills = join(repo, 'skills'),
+		recorded = await gitText(repo, ['rev-parse', 'HEAD:skills']);
+	// The submodule checkout has moved on past the commit the root records.
+	await gitText(skills, ['config', 'user.name', 'Fixture']);
+	await gitText(skills, ['config', 'user.email', 'fixture@example.invalid']);
+	await writeFile(join(skills, 'later.txt'), 'later\n');
+	await gitText(skills, ['add', '.']);
+	await gitText(skills, ['commit', '-m', 'Later']);
+	const head = await gitText(skills, ['rev-parse', 'HEAD']);
+	expect(head).not.toBe(recorded);
+	const skillsId = (await discoverScopes(await realpath(repo))).find(
+		(scope) => scope.name === 'skills'
+	)!.id;
+	const state = await trees.prepare(task, {
+		branch: 'brigadir/skills',
+		baseRef: 'main',
+		ownHead: [skillsId],
+	});
+	expect(state.repositories.map((item) => [item.relativePath, item.ready])).toEqual([
+		['', true],
+		['skills', true],
+	]);
+	expect(await gitText(join(state.root, 'skills'), ['rev-parse', 'HEAD'])).toBe(recorded);
+	expect(await gitText(join(state.root, 'skills'), ['branch', '--show-current'])).toBe(
+		'brigadir/skills'
+	);
+	expect(await gitText(state.root, ['status', '--porcelain'])).toBe('');
+	await trees.remove(task);
+	// A gitlink to a commit the submodule does not have: its own HEAD instead.
+	const missing = 'deadbeef'.repeat(5);
+	await gitText(repo, ['update-index', '--cacheinfo', `160000,${missing},skills`]);
+	await gitText(repo, ['commit', '-m', 'Unknown gitlink']);
+	const other = await store.createTask(task.projectId, 'Fallback', 'claude'),
+		fallback = await trees.prepare(other, {
+			branch: 'brigadir/skills-fallback',
+			baseRef: 'main',
+			ownHead: [skillsId],
+		});
+	expect(fallback.state).toBe('ready');
+	expect(await gitText(join(fallback.root, 'skills'), ['rev-parse', 'HEAD'])).toBe(head);
+	await trees.remove(other);
+}, 20000);
 it('counts uncommitted files per repo without the submodule echo and prepares again on its own released branch (spec/tasks#delete-task)', async () => {
 	const { root, repo, store, task, trees } = await setup(),
 		module = join(root, 'module');

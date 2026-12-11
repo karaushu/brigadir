@@ -16,6 +16,9 @@ export const discoverySkipped: ReadonlySet<string> = new Set([
 const skipped = discoverySkipped;
 /** Discovery sees `.git` in directories down to this depth from the project root, inclusive. */
 export const discoveryDepth = 4;
+/** A scope's id: the hash of its canonical path, as discovery gives it. */
+export const scopeId = (path: string) =>
+	createHash('sha256').update(path).digest('hex').slice(0, 16);
 export async function worktreePaths(path: string): Promise<string[]> {
 	const output = await git(path, ['worktree', 'list', '--porcelain', '-z']);
 	return output
@@ -99,7 +102,7 @@ export async function discoverScopes(
 				await gitText(path, ['config', '--get', 'remote.origin.url']).catch(() => null)
 			);
 			scopes.push({
-				id: createHash('sha256').update(path).digest('hex').slice(0, 16),
+				id: scopeId(path),
 				path,
 				name: relative(root, path).split(sep).join('/') || '.',
 				kind:

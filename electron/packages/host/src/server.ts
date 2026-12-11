@@ -100,6 +100,7 @@ import {
 	isSessionCommand,
 	isUserQuestion,
 	pendingInputs,
+	resumableSession,
 	validAnswer,
 	type EventRecord,
 	type PermissionRequest,
@@ -4432,7 +4433,7 @@ export async function startHost(config: HostConfig) {
 			ready = true;
 			return;
 		}
-		const previous = records.findLast((r) => r.event.kind === 'session.started')?.event;
+		const previous = resumableSession(records);
 		const stale = pendingInputs(records);
 		for (const q of stale.questions)
 			await emit({ kind: 'question.resolved', id: q.id, answer: null });
@@ -4442,7 +4443,7 @@ export async function startHost(config: HostConfig) {
 			// spec/tasks#agent-worktrees: the host's own worktree card outlives the agent's session; it waits for the person.
 			if (!worktreeCards.has(p.id))
 				await emit({ kind: 'permission.resolved', id: p.id, optionId: null });
-		let replaying = previous?.kind === 'session.started';
+		let replaying = previous !== null;
 		sentScopeContext = '';
 		briefPending = !replaying;
 		const subagentModel = task.provider === 'claude' ? await claudeSubagentModel(store.root) : null;
@@ -4483,7 +4484,7 @@ export async function startHost(config: HostConfig) {
 				agentFileTail = operation;
 				return operation;
 			},
-			...(previous?.kind === 'session.started' ? { resumeSessionId: previous.sessionId } : {}),
+			...(previous ? { resumeSessionId: previous.sessionId } : {}),
 			mcpServers: [
 				{
 					name: 'brigadir',

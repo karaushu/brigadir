@@ -537,6 +537,15 @@ export const hostUpdateReason = 'update';
 export function resumableStop(reason: string) {
 	return reason === hostIdleReason || reason === hostUpdateReason;
 }
+/** spec/agents-and-providers#acp-connection: the last session, when it has had a turn. The agent writes no transcript before its first prompt, so a session without one cannot be loaded. */
+export function resumableSession(records: readonly EventRecord[]) {
+	for (let index = records.length - 1, turned = false; index >= 0; index--) {
+		const event = records[index]!.event;
+		if (event.kind === 'turn.started') turned = true;
+		else if (event.kind === 'session.started') return turned ? event : null;
+	}
+	return null;
+}
 /** The last agent boundary is an idle or update stop of a session that has started. A console-only host (`console_closed`) never ran the agent and does not count. */
 export function idleStopped(records: readonly EventRecord[]) {
 	for (let index = records.length - 1; index >= 0; index--) {

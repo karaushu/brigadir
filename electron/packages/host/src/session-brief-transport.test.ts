@@ -149,3 +149,51 @@ it('sends the brief as .context after a restart whose load refused the system pr
 		checklistBrief
 	);
 });
+it('opens a new session after a restart when the last one never had a turn (spec/crew#auto-move)', async () => {
+	const repo = join(root, 'repo-unturned');
+	await mkdir(repo);
+	await gitText(repo, ['init', '-b', 'main']);
+	const store = await SessionStore.at(join(root, 'data-unturned'));
+	const project = await store.addProject(repo),
+		task = await store.createTask(project.id, 'Brief', 'claude'),
+		log = join(root, 'agent-unturned.jsonl'),
+		services = resolve('apps/desktop/out/services');
+	const open = async (sessions: number) => {
+		const host = await startHost({
+			key: task,
+			dataDir: store.root,
+			mcpEntry: join(services, 'mcp-relay'),
+			adapter: {
+				command: process.execPath,
+				args: [resolve('packages/transport/fixtures/agent.mjs'), 'system-prompt', log],
+			},
+		});
+		const client = await connectHost(host.identity);
+		try {
+			await client.startAgent();
+			await expect
+				.poll(
+					async () =>
+						(await client.snapshot()).records.filter(
+							(record) => record.event.kind === 'session.started'
+						).length
+				)
+				.toBe(sessions);
+		} finally {
+			client.close();
+			await host.stop();
+		}
+	};
+	// The session opens and the host stops before any prompt: the agent has no transcript to load.
+	await open(1);
+	await open(2);
+	const entries = (await readFile(log, 'utf8'))
+		.trim()
+		.split('\n')
+		.map((line) => JSON.parse(line) as { event: string; params: unknown });
+	expect(entries.filter((entry) => entry.event === 'raw-session/load')).toEqual([]);
+	const opened = entries.filter((entry) => entry.event === 'raw-session/new');
+	expect(opened).toHaveLength(2);
+	// The new session carries the brief again.
+	expect(JSON.stringify(opened[1]?.params)).toContain(checklistBrief);
+});

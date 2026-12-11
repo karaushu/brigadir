@@ -3424,6 +3424,8 @@ const uk = {
 	'PR #{n} closed without merge': 'PR #{n} закрито без мерджу',
 	'{commits} are not in {branch}': '{commits} немає в {branch}',
 	'{commits} are not in {branch} ({repo})': '{commits} немає в {branch} ({repo})',
+	'{commits} is not in {branch}': '{commits} немає в {branch}',
+	'{commits} is not in {branch} ({repo})': '{commits} немає в {branch} ({repo})',
 	'Task «{title}» · in the archive': 'Задача «{title}» · в архіві',
 	'Task «{title}»': 'Задача «{title}»',
 	'No task': 'Без задачі',

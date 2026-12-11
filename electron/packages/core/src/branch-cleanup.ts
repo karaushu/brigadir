@@ -169,13 +169,12 @@ export function offersOrigin(row: BranchCleanupRow, defaultBranch: string | unde
 
 /** `1.4 GB`, `640 MB` / `1,4 ГБ`, `640 МБ`; under 1 MB is `<1 MB`. */
 export function formatSize(locale: Locale, bytes: number): string {
-	const mb = bytes / 1024 ** 2,
-		gb = bytes / 1024 ** 3,
-		uk = locale === 'uk';
-	if (gb >= 1)
-		return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(gb)} ${uk ? 'ГБ' : 'GB'}`;
-	if (mb < 1) return `<1 ${uk ? 'МБ' : 'MB'}`;
-	return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(mb)} ${uk ? 'МБ' : 'MB'}`;
+	const uk = locale === 'uk',
+		mb = Math.round(bytes / 1024 ** 2);
+	if (mb >= 1024)
+		return `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / 1024 ** 3)} ${uk ? 'ГБ' : 'GB'}`;
+	if (bytes < 1024 ** 2) return `<1 ${uk ? 'МБ' : 'MB'}`;
+	return `${new Intl.NumberFormat(locale).format(mb)} ${uk ? 'МБ' : 'MB'}`;
 }
 
 const pick = (

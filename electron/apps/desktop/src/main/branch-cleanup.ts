@@ -83,6 +83,20 @@ export async function folderSize(path: string): Promise<number | null> {
 	}
 }
 
+/** spec/tasks#branch-cleanup-model: the default branch is `origin/HEAD`, else `main`, else `master`, on origin or local — never just the checked-out one. */
+async function defaultBranch(path: string): Promise<{ ref: string; name: string }> {
+	const ref = await defaultBaseRef(path);
+	if (ref !== 'HEAD') return { ref, name: ref.slice(7) };
+	for (const name of ['main', 'master'])
+		if (
+			await gitText(path, ['rev-parse', '--verify', '--quiet', `refs/heads/${name}`]).catch(
+				() => ''
+			)
+		)
+			return { ref: name, name };
+	const current = await gitText(path, ['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '');
+	return { ref: 'HEAD', name: current };
+}
 async function worktreeList(path: string): Promise<GitWorktree[]> {
 	const out = (await git(path, ['worktree', 'list', '--porcelain', '-z'])).toString('utf8');
 	const list: GitWorktree[] = [];
@@ -213,11 +227,7 @@ export class BranchCleanup {
 			linked = new Map<string, { repo: Repo; wt: GitWorktree }[]>();
 		for (const repo of repos) {
 			await git(repo.path, ['worktree', 'prune']).catch(() => {});
-			const ref = await defaultBaseRef(repo.path),
-				name =
-					ref === 'HEAD'
-						? await gitText(repo.path, ['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '')
-						: ref.slice(7);
+			const { ref, name } = await defaultBranch(repo.path);
 			if (name) defaults.add(name);
 			snapshot.defaults[projectId] ??= name || 'main';
 			const targets = [ref, ...(ref.startsWith('origin/') ? [ref.slice(7)] : [])];
@@ -320,7 +330,7 @@ export class BranchCleanup {
 				usedAt = Math.max(usedAt, await indexTime(copy.wt.path));
 			}
 			if (!branch && rootCopy.wt.head) {
-				const ref = await defaultBaseRef(rootCopy.repo.path);
+				const { ref } = await defaultBranch(rootCopy.repo.path);
 				detachedMerged = await git(rootCopy.repo.path, [
 					'merge-base',
 					'--is-ancestor',

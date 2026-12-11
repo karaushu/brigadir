@@ -602,6 +602,21 @@ export function CleanupPane(props: PaneProps) {
 			</Fact>
 		);
 	};
+	/** `4 commits are not in main` / `1 commit is not in main`; per repo with its name. */
+	const notIn = (count: number, main: string, repo?: string) =>
+		t(
+			locale,
+			repo
+				? count === 1
+					? '{commits} is not in {branch} ({repo})'
+					: '{commits} are not in {branch} ({repo})'
+				: count === 1
+					? '{commits} is not in {branch}'
+					: '{commits} are not in {branch}'
+		)
+			.replace('{commits}', commitCount(locale, count))
+			.replace('{branch}', main)
+			.replace('{repo}', repo ?? '');
 	const mergeFacts = (row: BranchCleanupRow) => {
 		const main = defaultOf(row.projectId);
 		if (row.merge.kind === 'merged')
@@ -631,20 +646,16 @@ export function CleanupPane(props: PaneProps) {
 				)}
 				{same || row.repos.length === 1 ? (
 					<Fact glyph="push-commits" tone="amber">
-						{t(locale, '{commits} are not in {branch}')
-							.replace('{commits}', commitCount(locale, ahead[0]?.ahead ?? 0))
-							.replace('{branch}', main)}
+						{notIn(ahead[0]?.ahead ?? 0, main)}
 					</Fact>
 				) : (
 					ahead.map((repo) => (
 						<Fact key={repo.path} glyph="push-commits" tone="amber">
-							{t(locale, '{commits} are not in {branch} ({repo})')
-								.replace('{commits}', commitCount(locale, repo.ahead))
-								.replace('{branch}', main)
-								.replace(
-									'{repo}',
-									repo.name === '.' ? (projectOf(row.projectId)?.name ?? repo.name) : repo.name
-								)}
+							{notIn(
+								repo.ahead,
+								main,
+								repo.name === '.' ? (projectOf(row.projectId)?.name ?? repo.name) : repo.name
+							)}
 						</Fact>
 					))
 				)}
@@ -756,15 +767,10 @@ export function CleanupPane(props: PaneProps) {
 				? t(locale, 'merged into {branch}').replace('{branch}', main)
 				: branch.merge.kind === 'pr'
 					? t(locale, 'PR #{n} merged').replace('{n}', String(branch.merge.number))
-					: t(locale, '{commits} are not in {branch}')
-							.replace(
-								'{commits}',
-								commitCount(
-									locale,
-									branch.repos.reduce((sum, repo) => sum + repo.ahead, 0)
-								)
-							)
-							.replace('{branch}', main);
+					: notIn(
+							branch.repos.reduce((sum, repo) => sum + repo.ahead, 0),
+							main
+						);
 		return (
 			<Fact glyph="sidebar-branch">
 				{fill(t(locale, state ? 'Branch {branch} · {state}' : 'Branch {branch}'), {

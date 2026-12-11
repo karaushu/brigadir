@@ -275,10 +275,17 @@ Actions the agent never takes without asking the person, at every level. The lis
   else (the permission mode still guards the command).
 - **The agent is told.** The session brief of every GUI task at a level above Off lists the entries whose `Ask` is on
   (English as typed; an entry the person wrote in Ukrainian is sent as is) and says: `Before any of these actions, ask
-  the person with ask_user and pass the entry in stop, whatever the autonomy level.` The entries switched off follow
+  the person with ask_user and pass the entry in stop, whatever the autonomy level. An action the person asked for in
+  their own words — in their message to you or in a reply in this task's Slack thread — is already their answer: take it
+  without asking again. Ask when you would go beyond what they asked: another target, another branch, or an action they
+  did not name.` The entries switched off follow
   under `No need to ask before:`, so a broad entry (`anything else`) does not take them back. The list is read when the
   session starts; a change — an entry or a switch — reaches running sessions as a sentence at the head of the next
   prompt.
+- **What the person asked for is answered.** «Merge it, then publish» in the chat, or the same in the task's Slack
+  thread (only [allowed people](notifications-slack-notes-and-schedules.md#slack) reach the agent there), is the
+  person's yes to merging and publishing: the agent asks no stop-list question about them. A merge the person asked for
+  that now needs another pull request, another branch, or a step the person did not name is asked about again.
 - **`ask_user` with `stop`** always reaches the person, even for an entry switched off since the session was told; the
   card's header chip reads `Stop list` and the entry.
 - **The host cannot hold a shell command back:** the agent runs its own commands. The list is the agent's instruction,

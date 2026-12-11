@@ -237,7 +237,7 @@ const humanTools: Tool[] = [
 				.regex(/^[^\r\n]*$/)
 				.optional()
 				.describe(
-					'The stop list entry this question is about, as the brief lists it, when you ask before an action on the stop list. Such a question always reaches the person.'
+					'The stop list entry this question is about, as the brief lists it, when you ask before an action on the stop list. Such a question always reaches the person. Do not ask about an action the person already asked you for in their own words.'
 				),
 		},
 		run: async (args, call, signal) => text(await call('ask_user', args, signal)),

@@ -439,7 +439,9 @@ const levelName: Record<AutonomyLevel, string> = {
 export const autonomyLevelName = (level: AutonomyLevel) => levelName[level];
 /** spec/autonomy#stop-list: the sentence of the brief and of a change. */
 export const stopListSentence =
-	'Before any of these actions, ask the person with ask_user and pass the entry in stop, whatever the autonomy level.';
+	'Before any of these actions, ask the person with ask_user and pass the entry in stop, whatever the autonomy level. ' +
+	"An action the person asked for in their own words — in their message to you or in a reply in this task's Slack thread — is already their answer: take it without asking again. " +
+	'Ask when you would go beyond what they asked: another target, another branch, or an action they did not name.';
 /** spec/autonomy#stop-ask: the entries switched off follow under this line, so a broad entry does not take them back. */
 export const stopListOffSentence = 'No need to ask before:';
 const stopListBlock = (stopList: readonly StopEntry[]) => {

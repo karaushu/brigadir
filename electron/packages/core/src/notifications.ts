@@ -113,11 +113,16 @@ export function noticeKind(event: SessionEvent): NoticeKind | null {
 			return event.by === 'host' ? 'needs-you' : null;
 		case 'autonomy.decided':
 			return event.point === 'budget' && event.ref.kind === 'pullRequest' ? 'needs-you' : null;
+		// spec/autonomy#disputes: an arbiter that failed or is missing hands the open findings to the person.
 		case 'autonomy.returned':
-			return event.point === 'budget' ? 'needs-you' : null;
-		// spec/reviews#surfaces: the review hands its open findings to the person.
+			return event.point === 'budget' ||
+				event.point === 'codeDisputes' ||
+				event.point === 'planDisputes'
+				? 'needs-you'
+				: null;
+		// spec/reviews#surfaces: the review hands its open findings to the person — not while the arbiter takes them.
 		case 'task-review.verified':
-			return event.open + event.introduced > 0 ? 'needs-you' : null;
+			return event.open + event.introduced > 0 && !event.arbiter ? 'needs-you' : null;
 		case 'session.failed':
 			return 'failed';
 		// spec/chat-turns-plans-and-questions#background-commands: a background command that failed notifies as a failure; one that finished notifies in main, only when the agent does not go on.

@@ -101,6 +101,13 @@ arbiter rules on each open finding: `fix` or `accept` ([The arbiter](#arbiter)).
   before the PR that the agent started then prompts it to open the pull request ([`review_before_pr`](reviews.md#before-pr-tool)).
 - The person can still answer while the arbiter reads: `Fix {n}` or `Accept` in the strip cancels the arbiter's round,
   and the person's answer stands.
+- **While the arbiter reads, nothing asks the person.** The closure check that hands the findings to the arbiter
+  journals `task-review.verified` with `arbiter: true`. The strip, the review chip, the plan card and the step track show
+  the review as running — spinner, no amber, `<N findings> open · <arbiter> reading`, `Fix {n}` and `Accept` as plain
+  buttons ([Strip states](reviews.md#strip)); the sidebar keeps the task's working line; the task stays `working`; no
+  notice, no Slack `Needs you`, no Dock badge. An arbiter that fails or is missing (`autonomy.returned` of
+  `codeDisputes` or `planDisputes`) hands the findings to the person: the strip turns `Your call`, the task
+  `needs-you`, and the notice `Review findings remain open` goes out.
 
 <a id="gaps"></a>
 

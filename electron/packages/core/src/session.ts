@@ -185,6 +185,8 @@ export type SessionEvent =
 			closed: number;
 			open: number;
 			introduced: number;
+			/** spec/autonomy#disputes: the open findings go to the arbiter — nothing asks the person while it reads. */
+			arbiter?: true;
 	  }
 	/**
 	 * spec/autonomy#disputes: the arbiter's round on a review's open findings — `started` (its session reads), `ruled` (each finding's

@@ -50,7 +50,8 @@ function next(state: State, event: SessionEvent, names: Names): State {
 	if (event.kind === 'task-review.decided' || event.kind === 'task-review.finished')
 		return { ...state, activity: state.request, toolId: null };
 	// spec/reviews#surfaces: the review's open findings wait for the person — `Review · N findings open`.
-	if (event.kind === 'task-review.verified' && event.open + event.introduced > 0)
+	// spec/autonomy#disputes: findings the arbiter takes keep the working line.
+	if (event.kind === 'task-review.verified' && event.open + event.introduced > 0 && !event.arbiter)
 		return {
 			...state,
 			activity: { kind: 'review', title: '', path: null, count: event.open + event.introduced },

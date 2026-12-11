@@ -31,7 +31,7 @@ The Settings tab **Notifications** sits between Language and Agents. `settings.j
 
 | Notice kind | Source events | Shown when |
 | --- | --- | --- |
-| `needs-you` | `permission.requested`, `question.requested`, `task.proposal.requested`, `crew.plan.requested` (only if still open after 750 ms), a worker question once the foreman ends its turn without answering or `crew.question.escalated`, `task-review.verified` with open or new findings ([Reviews](reviews.md#surfaces)) | `mode` ≠ `off` |
+| `needs-you` | `permission.requested`, `question.requested`, `task.proposal.requested`, `crew.plan.requested` (only if still open after 750 ms), a worker question once the foreman ends its turn without answering or `crew.question.escalated`, `task-review.verified` with open or new findings and no `arbiter` ([Reviews](reviews.md#surfaces)), `autonomy.returned` of `codeDisputes` or `planDisputes` ([Autonomy](autonomy.md#disputes)) | `mode` ≠ `off` |
 | `turn-ended` | `turn.completed` (not `cancelled`); a finished background command when no new turn starts within 5 s | `mode` = `turn-ended` |
 | `failed` | `session.failed`, `background.changed` with `failed` | `mode` ≠ `off` |
 | `rate-limited` | `rate-limit.changed` with `rejected`, on the transition into a block | `mode` ≠ `off` |

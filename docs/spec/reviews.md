@@ -321,6 +321,7 @@ the state in muted text, the **step track**, actions, chevron.
 | Author fixing                          | spinner                  | `Review` · `<agent> fixes <N findings>`; the plan: `<agent> revises the plan`    | `Stop`                                                                     | —              |
 | Reviewer verifying                     | spinner                  | `Review` · `<reviewer> checks the fixes`                                         | `Stop`                                                                     | —              |
 | Open findings handed to the person     | `agent-question`         | `Your call` · `<N findings> open`; the plan adds `· <N gaps>`                    | `Fix {n}`, `Accept`; the list opens by itself                              | `--amber-soft` |
+| Open findings with the arbiter         | spinner                  | `Review` · `<N findings> open · <arbiter> reading` ([Autonomy](autonomy.md#disputes)) | `Fix {n}`, `Accept` (either cancels the arbiter's round)              | —              |
 | Passed                                 | `check-pass`             | `Review passed` · `<N findings>` or `no findings`; the plan adds `· <N gaps>`    | before PR: `Create PR` or `Open PR` (primary), `×`; mid-task and plan: `×` | `--green-soft` |
 | Accepted                               | `check-pass` (`--fg2`)   | `Review closed` · `N accepted`                                                   | before PR: `Create PR` or `Open PR`, `×`; mid-task and plan: `×`           | —              |
 | Stopped                                | `stop`                   | `Review stopped` · `<N findings>` or `no findings`                               | `Start again…` (the plan: `Review again` while a plan waits), `×`          | —              |
@@ -756,7 +757,8 @@ introduced?, accepted?}` (`disputed` of older files reads as `open`).
   `threshold?` — `{files, lines}` of a tripwire start, `hired?` — a Large task's hired-parts start, `pr?` — the number of a [pull request the app did not open](#agent-pr)),
   `task-review.findings` (`findings`, `reviewers`, `gaps?` for a plan), `task-review.answered` (`fixed`, `answered`: the findings of the
   pass the agent answered with `review_reply`, the rest count as fixed until the closure check),
-  `task-review.verified` (`closed`, `open`, `introduced`), `task-review.decided` (`decision` ∈ `fix | accept`,
+  `task-review.verified` (`closed`, `open`, `introduced`, `arbiter?` — the open findings go to the
+  [arbiter](autonomy.md#disputes)), `task-review.decided` (`decision` ∈ `fix | accept`,
   `findings`), `task-review.finished` (`state` ∈ `passed | accepted | stopped | failed | outdated`, `failure?`, `open?` and
   `approval?` when the plan's approval ended it). `source.saved` (`id`, `title`, `url?`, `chars`). `task.class`
   (`class` ∈ `small | medium | large`, `reason` — the agent's line, empty for the host's, `by` ∈ `agent | host`,

@@ -1,5 +1,5 @@
 import type { AgentProvider } from './agent';
-import { isTaskReviewArbiter, type TaskReviewArbiter } from './arbiter';
+import { arbiterReading, isTaskReviewArbiter, type TaskReviewArbiter } from './arbiter';
 import { crewName, isCrewSpec, type CrewSpec, type CrewSpecAgent } from './crew';
 import type { EventRecord } from './session';
 import type { AgentProviderId } from './settings';
@@ -583,7 +583,8 @@ export type TaskReviewCommentRow = {
 export type TaskReviewStep = 'none' | 'live' | 'yours' | 'done' | 'ended';
 export function taskReviewStep(review: TaskReview | null): TaskReviewStep {
 	if (!review) return 'none';
-	if (review.state === 'yours') return 'yours';
+	// spec/autonomy#disputes: open findings the arbiter reads are still a running review.
+	if (review.state === 'yours') return arbiterReading(review) ? 'live' : 'yours';
 	if (taskReviewRunning(review)) return 'live';
 	if (review.state === 'passed' || review.state === 'accepted') return 'done';
 	return 'ended';

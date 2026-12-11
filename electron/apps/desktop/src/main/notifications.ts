@@ -496,7 +496,11 @@ export class Notifications {
 				key,
 				state,
 				kind,
-				event.kind,
+				// spec/autonomy#disputes: findings an arbiter could not settle reach the person as the review's own notice.
+				event.kind === 'autonomy.returned' &&
+					(event.point === 'codeDisputes' || event.point === 'planDisputes')
+					? 'task-review.verified'
+					: event.kind,
 				event.kind === 'background.changed' ? event.id : requestId,
 				event.kind === 'permission.requested' ? event.request : null
 			);

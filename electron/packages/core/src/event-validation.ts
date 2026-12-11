@@ -390,13 +390,16 @@ const checks: Record<string, Check> = {
 		fixed: number,
 		answered: number,
 	}),
-	'task-review.verified': object({
-		id: isId,
-		point: isReviewPoint,
-		closed: number,
-		open: number,
-		introduced: number,
-	}),
+	'task-review.verified': object(
+		{
+			id: isId,
+			point: isReviewPoint,
+			closed: number,
+			open: number,
+			introduced: number,
+		},
+		{ arbiter: (v) => v === true }
+	),
 	// spec/autonomy#disputes
 	'task-review.arbiter': object(
 		{

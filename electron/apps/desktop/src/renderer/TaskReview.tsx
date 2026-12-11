@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import {
+	arbiterReading,
 	commentCount,
 	emptyTaskReviewView,
 	fileCount,
@@ -714,7 +715,15 @@ export function ReviewEventRow({
 // ── the strip over the composer ─────────────────────────────────────────────
 
 export type ReviewStripState =
-	'reading' | 'fixing' | 'verifying' | 'yours' | 'passed' | 'accepted' | 'stopped' | 'failed';
+	| 'reading'
+	| 'fixing'
+	| 'verifying'
+	| 'arbiter'
+	| 'yours'
+	| 'passed'
+	| 'accepted'
+	| 'stopped'
+	| 'failed';
 /** spec/reviews#strip: the strip's state from the current review and its reviewers; null — no row. */
 export function reviewStripState(view: TaskReviewView): ReviewStripState | null {
 	const review = view.review;
@@ -728,9 +737,11 @@ export function reviewStripState(view: TaskReviewView): ReviewStripState | null 
 		case 'waiting':
 		case 'reading':
 			return 'reading';
+		// spec/autonomy#disputes: the arbiter reads the open findings — the review still runs, nothing asks the person.
+		case 'yours':
+			return arbiterReading(review) ? 'arbiter' : 'yours';
 		case 'fixing':
 		case 'verifying':
-		case 'yours':
 		case 'passed':
 		case 'accepted':
 		case 'stopped':
@@ -916,6 +927,16 @@ export function ReviewStripView({
 				{t(locale, '{count} open').replace('{count}', findingCount(locale, counts.open))}
 				{gapsTail}
 			</>
+		) : state === 'arbiter' ? (
+			<>
+				{t(locale, '{count} open').replace('{count}', findingCount(locale, counts.open))}
+				{gapsTail}
+				{' · '}
+				{t(locale, '{reviewer} reading').replace(
+					'{reviewer}',
+					review.arbiter?.name ?? t(locale, 'Arbiter')
+				)}
+			</>
 		) : state === 'passed' ? (
 			<>
 				{findings ? count(findings) : t(locale, 'no findings')}
@@ -996,7 +1017,7 @@ export function ReviewStripView({
 									{t(locale, 'Stop')}
 								</Button>
 							)}
-							{state === 'yours' && (
+							{(state === 'yours' || state === 'arbiter') && (
 								<>
 									<Button size="s" disabled={disabled} onClick={() => onDecide('fix')}>
 										{t(locale, 'Fix {n}').replace('{n}', String(counts.open))}
@@ -1339,11 +1360,13 @@ export function ReviewButton({
 			? [t(locale, 'Review'), 'accent', 'agent-spinner']
 			: review?.state === 'fixing'
 				? [`${t(locale, 'Fixing')} · ${counts.findings}`, 'accent', 'agent-spinner']
-				: review?.state === 'yours'
-					? [t(locale, 'Your call'), 'amber', 'agent-question']
-					: (review?.state === 'passed' || review?.state === 'accepted') && !view.changed
-						? [t(locale, 'Reviewed'), 'green', 'check-pass']
-						: [t(locale, 'Review…'), null, 'review'];
+				: arbiterReading(review ?? null)
+					? [t(locale, 'Review'), 'accent', 'agent-spinner']
+					: review?.state === 'yours'
+						? [t(locale, 'Your call'), 'amber', 'agent-question']
+						: (review?.state === 'passed' || review?.state === 'accepted') && !view.changed
+							? [t(locale, 'Reviewed'), 'green', 'check-pass']
+							: [t(locale, 'Review…'), null, 'review'];
 	const onClick = () => (live ? openReviewStrip(task) : openTaskReviewLaunch(task, view)),
 		changed = Boolean(review && view.changed && !live);
 	if (compact)
@@ -1408,7 +1431,7 @@ export function ReviewReminder({
 				),
 				[t(locale, 'Review first'), onReview],
 			]
-		: taskReviewRunning(review)
+		: taskReviewRunning(review) || arbiterReading(review)
 			? [
 					'amber',
 					'agent-spinner',
@@ -1582,17 +1605,19 @@ export function PlanReviewLine({ task, locale }: { task: AgentTask; locale: Loca
 		expand = () => openReviewStrip(task, true, 'plan');
 	let state: ReactNode = null;
 	if (current && counts) {
-		const glyph: GlyphName = taskReviewRunning(current)
-				? 'agent-spinner'
-				: current.state === 'yours'
-					? 'agent-question'
-					: current.state === 'passed' || current.state === 'accepted'
-						? 'check-pass'
-						: current.state === 'failed'
-							? 'agent-failed'
-							: 'stop',
+		const arbiter = arbiterReading(current);
+		const glyph: GlyphName =
+				taskReviewRunning(current) || arbiter
+					? 'agent-spinner'
+					: current.state === 'yours'
+						? 'agent-question'
+						: current.state === 'passed' || current.state === 'accepted'
+							? 'check-pass'
+							: current.state === 'failed'
+								? 'agent-failed'
+								: 'stop',
 			tone =
-				current.state === 'yours'
+				current.state === 'yours' && !arbiter
 					? 'yours'
 					: current.state === 'passed'
 						? 'passed'
@@ -1607,7 +1632,17 @@ export function PlanReviewLine({ task, locale }: { task: AgentTask; locale: Loca
 					: current.state === 'fixing'
 						? t(locale, '{agent} revises the plan').replace('{agent}', agentName(task))
 						: current.state === 'yours'
-							? t(locale, '{count} open').replace('{count}', findingCount(locale, counts.open))
+							? [
+									t(locale, '{count} open').replace('{count}', findingCount(locale, counts.open)),
+									...(arbiter
+										? [
+												t(locale, '{reviewer} reading').replace(
+													'{reviewer}',
+													current.arbiter?.name ?? t(locale, 'Arbiter')
+												),
+											]
+										: []),
+								].join(' · ')
 							: current.state === 'passed'
 								? t(locale, 'Review passed')
 								: current.state === 'accepted'

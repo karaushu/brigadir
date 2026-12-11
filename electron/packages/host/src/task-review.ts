@@ -1122,7 +1122,8 @@ export class TaskReviewLife {
 		if (review.state !== 'verifying') return;
 		const closed = findings.filter((item) => item.closed === run.round).length,
 			introduced = findings.filter((item) => item.introduced === run.round).length,
-			open = state === 'approved' ? 0 : openPlanFindings(findings).length;
+			open = state === 'approved' ? 0 : openPlanFindings(findings).length,
+			toArbiter = await this.goesToArbiter(review, open);
 		await this.deps.emit({
 			kind: 'task-review.verified',
 			id: review.id,
@@ -1130,10 +1131,11 @@ export class TaskReviewLife {
 			closed,
 			open: state === 'approved' ? 0 : open - introduced,
 			introduced: state === 'approved' ? 0 : introduced,
+			...(toArbiter ? { arbiter: true as const } : {}),
 		});
 		const next = await this.step({ kind: 'verified', open });
 		if (next?.state === 'passed') await this.passed();
-		else if (next?.state === 'yours') this.toArbiter();
+		else if (next?.state === 'yours' && toArbiter) this.toArbiter();
 	}
 	/** What the crew host calls back on each round of the task's review. */
 	hooks(): SelfReviewHooks {
@@ -1218,7 +1220,8 @@ export class TaskReviewLife {
 		}
 		if (review.state !== 'verifying') return;
 		const counts = findingCounts(list),
-			open = state === 'approved' ? 0 : counts.open + counts.introduced;
+			open = state === 'approved' ? 0 : counts.open + counts.introduced,
+			toArbiter = await this.goesToArbiter(review, open);
 		await this.deps.emit({
 			kind: 'task-review.verified',
 			id: review.id,
@@ -1226,10 +1229,11 @@ export class TaskReviewLife {
 			closed: counts.closed,
 			open: state === 'approved' ? 0 : counts.open,
 			introduced: state === 'approved' ? 0 : counts.introduced,
+			...(toArbiter ? { arbiter: true as const } : {}),
 		});
 		const next = await this.step({ kind: 'verified', open });
 		if (next?.state === 'passed') await this.passed();
-		else if (next?.state === 'yours') this.toArbiter();
+		else if (next?.state === 'yours' && toArbiter) this.toArbiter();
 	}
 	// ── the arbiter (spec/autonomy#disputes) ────────────────────────────────────
 
@@ -1254,16 +1258,19 @@ export class TaskReviewLife {
 	private disputePoint(review: TaskReview): AutonomyPoint {
 		return review.point === 'plan' ? 'planDisputes' : 'codeDisputes';
 	}
-	/** The closure check left findings open: where the task's level gives them to the arbiter, its round starts after this step. */
+	/** spec/autonomy#disputes: the closure check's open findings go to the arbiter, not the person — its `task-review.verified` says so. */
+	private async goesToArbiter(review: TaskReview, open: number): Promise<boolean> {
+		const arbiter = this.deps.arbiter;
+		if (!open || !arbiter) return false;
+		return (await arbiter.answer(this.disputePoint(review)).catch(() => 'you')) === 'arbiter';
+	}
+	/** The closure check left findings open and the task's level gives them to the arbiter: its round starts after this step. */
 	private toArbiter() {
 		const review = this.doc.review,
 			arbiter = this.deps.arbiter;
 		if (!review || review.state !== 'yours' || !arbiter) return;
-		void this.serial(async () => {
-			if ((await arbiter.answer(this.disputePoint(review)).catch(() => 'you')) !== 'arbiter')
-				return;
-			await this.dispute(review.id);
-		}).catch(() => {});
+		// The closure check asked the level once (goesToArbiter); its answer starts the round.
+		void this.serial(() => this.dispute(review.id)).catch(() => {});
 	}
 	/** The host that runs the arbiter's session (its node joined the task's crew). */
 	private arbiterHost: Partial<

@@ -1,6 +1,9 @@
 import { it, expect, vi } from 'vitest';
 import {
+	defaultAutonomySettings,
 	defaultNotificationPreferences,
+	type AutonomyLevel,
+	type AutonomySettings,
 	type EventRecord,
 	type NotificationPreferences,
 	type SessionEvent,
@@ -32,8 +35,10 @@ const snapshot = (records: EventRecord[]): SessionSnapshot => ({
 });
 function harness(
 	preferences: NotificationPreferences = defaultNotificationPreferences,
-	allowed = true
+	allowed = true,
+	autonomy?: AutonomySettings
 ) {
+	const logged: { kind: string; body: string }[] = [];
 	const pushes: { type: string; task: string; key: string }[] = [];
 	const shown: { notice: Notice; handlers: NoticeHandlers; closed: boolean }[] = [],
 		sounds: string[] = [],
@@ -78,9 +83,23 @@ function harness(
 			badges.push(count);
 		},
 		push: (type, task, key) => pushes.push({ type, task, key }),
+		log: (input) => logged.push({ kind: input.kind, body: input.body }),
+		...(autonomy ? { autonomy: () => autonomy } : {}),
 	});
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
-	return { service, shown, sounds, removed, badges, opened, answers, visibility, settle, pushes };
+	return {
+		service,
+		shown,
+		sounds,
+		removed,
+		badges,
+		opened,
+		answers,
+		visibility,
+		settle,
+		pushes,
+		logged,
+	};
 }
 it('buffers live events until the snapshot seeds the watermark and never replays the journal', async () => {
 	const h = harness();
@@ -729,3 +748,254 @@ it('spec/autonomy#budget: the task stopped at its budget, with a draft pull requ
 		]);
 	}
 });
+
+// spec/autonomy#plan: Brigadir's plan does not call the person.
+const autonomyAt = (level: AutonomyLevel): AutonomySettings => ({
+	...defaultAutonomySettings,
+	level,
+});
+const planApproval = {
+	id: 'plan-perm',
+	tool: { id: 'exit-plan', title: 'Ready to code?', category: 'switch_mode' },
+	options: [
+		{ id: 'approve', name: 'Yes', kind: 'allow_once' },
+		{ id: 'keep', name: 'No, keep planning', kind: 'reject_once' },
+	],
+};
+const planPresented: SessionEvent = { kind: 'permission.requested', request: planApproval };
+const planReviewStarted: SessionEvent = {
+	kind: 'task-review.started',
+	id: 'review-1',
+	point: 'plan',
+	startedBy: 'host',
+	reviewers: ['Reviewer'],
+};
+const planReviewFinished = (
+	state: 'passed' | 'accepted' | 'stopped' | 'failed' | 'outdated'
+): SessionEvent => ({ kind: 'task-review.finished', id: 'review-1', point: 'plan', state });
+const foremanSplit = {
+	id: 'split-1',
+	summary: 'Split',
+	parts: [{ id: 'p1', title: 'Part', agent: 'Developer', prompt: 'go', files: [], scopes: [] }],
+};
+/** Nothing reached the person: no banner, no sound, no phone push, no center or Slack entry, no Dock badge, no «Needs you» row. */
+function expectQuiet(h: ReturnType<typeof harness>) {
+	expect(h.shown).toEqual([]);
+	expect(h.sounds).toEqual([]);
+	expect(h.pushes).toEqual([]);
+	expect(h.logged).toEqual([]);
+	expect(h.badges.at(-1) ?? 0).toBe(0);
+	expect(h.service.pendingNotices()).toEqual([]);
+}
+function expectPlanNotice(h: ReturnType<typeof harness>, id = 'plan-perm') {
+	expect(h.shown.map((entry) => entry.notice.id)).toEqual([`project/task/needs-you/${id}`]);
+	expect(h.shown[0]!.notice.kind).toBe('needs-you');
+	expect(h.badges.at(-1)).toBe(1);
+	expect(h.service.pendingNotices().map((notice) => notice.id)).toEqual([`project/task/${id}`]);
+}
+async function withFakeTimers(run: () => Promise<void>) {
+	vi.useFakeTimers();
+	try {
+		await run();
+	} finally {
+		vi.useRealTimers();
+	}
+}
+it('spec/autonomy#plan: at Full a plan under its running review sends nothing, not after 15 s, and not after the approval', () =>
+	withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, planPresented));
+		h.service.observe(key, record(2, planReviewStarted));
+		await vi.advanceTimersByTimeAsync(0);
+		expectQuiet(h);
+		await vi.advanceTimersByTimeAsync(16_000);
+		expectQuiet(h);
+		h.service.observe(
+			key,
+			record(3, { kind: 'permission.resolved', id: 'plan-perm', optionId: 'approve' })
+		);
+		h.service.observe(key, record(4, planReviewFinished('passed')));
+		await vi.advanceTimersByTimeAsync(60_000);
+		expectQuiet(h);
+	}));
+it('spec/autonomy#plan: at Full a plan with no review started gets its Needs you after 15 s', () =>
+	withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, planPresented));
+		await vi.advanceTimersByTimeAsync(14_000);
+		expectQuiet(h);
+		await vi.advanceTimersByTimeAsync(1_100);
+		expectPlanNotice(h);
+		expect(h.sounds).toEqual(['Ping']);
+		expect(h.logged.map((entry) => entry.kind)).toEqual(['permission']);
+	}));
+it('spec/autonomy#plan: at Full a plan review that ends stopped or failed hands the plan to the person at once', async () => {
+	for (const state of ['stopped', 'failed'] as const)
+		await withFakeTimers(async () => {
+			const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+			h.service.seed(key, snapshot([]));
+			h.service.observe(key, record(1, planPresented));
+			h.service.observe(key, record(2, planReviewStarted));
+			await vi.advanceTimersByTimeAsync(3_000);
+			expectQuiet(h);
+			h.service.observe(key, record(3, planReviewFinished(state)));
+			await vi.advanceTimersByTimeAsync(0);
+			expectPlanNotice(h);
+		});
+});
+it('spec/autonomy#plan: at Full a passed plan review left unapproved for 15 s notifies; approved within 15 s it does not', async () => {
+	await withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, planPresented));
+		h.service.observe(key, record(2, planReviewStarted));
+		await vi.advanceTimersByTimeAsync(20_000);
+		h.service.observe(key, record(3, planReviewFinished('passed')));
+		await vi.advanceTimersByTimeAsync(14_000);
+		expectQuiet(h);
+		await vi.advanceTimersByTimeAsync(1_100);
+		expectPlanNotice(h);
+	});
+	await withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, planPresented));
+		h.service.observe(key, record(2, planReviewStarted));
+		await vi.advanceTimersByTimeAsync(20_000);
+		h.service.observe(key, record(3, planReviewFinished('passed')));
+		await vi.advanceTimersByTimeAsync(5_000);
+		h.service.observe(
+			key,
+			record(4, { kind: 'permission.resolved', id: 'plan-perm', optionId: 'approve' })
+		);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expectQuiet(h);
+	});
+});
+it('spec/autonomy#plan: a review that passes soon after the presentation still gets its full 15 s for the approval', () =>
+	withFakeTimers(async () => {
+		// The review starts within 15 s of the presentation, so that wait no longer applies; the 15 s run from `passed`.
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, planPresented));
+		await vi.advanceTimersByTimeAsync(1_000);
+		h.service.observe(key, record(2, planReviewStarted));
+		await vi.advanceTimersByTimeAsync(9_000);
+		h.service.observe(key, record(3, planReviewFinished('passed')));
+		// 15.5 s after the presentation, 5.5 s after `passed`: the plan is still Brigadir's to approve.
+		await vi.advanceTimersByTimeAsync(5_500);
+		expectQuiet(h);
+		h.service.observe(
+			key,
+			record(4, { kind: 'permission.resolved', id: 'plan-perm', optionId: 'approve' })
+		);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expectQuiet(h);
+	}));
+it('spec/autonomy#plan: at Full a plan that goes to the person (autonomy.returned) notifies at once', () =>
+	withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, planPresented));
+		h.service.observe(key, record(2, planReviewStarted));
+		await vi.advanceTimersByTimeAsync(1_000);
+		expectQuiet(h);
+		h.service.observe(
+			key,
+			record(3, {
+				kind: 'autonomy.returned',
+				point: 'plan',
+				level: 'full',
+				reason: 'no-plan-review',
+			})
+		);
+		await vi.advanceTimersByTimeAsync(0);
+		expectPlanNotice(h);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(h.shown).toHaveLength(1);
+	}));
+it('spec/autonomy#plan: at Off and Medium the plan for approval notifies at once, as before', async () => {
+	for (const level of ['off', 'medium'] as const)
+		await withFakeTimers(async () => {
+			const h = harness(defaultNotificationPreferences, true, autonomyAt(level));
+			h.service.seed(key, snapshot([]));
+			h.service.observe(key, record(1, planPresented));
+			h.service.observe(key, record(2, planReviewStarted));
+			await vi.advanceTimersByTimeAsync(0);
+			expectPlanNotice(h);
+		});
+});
+it("spec/autonomy#plan: the task's own level from its autonomy.level facts decides, not Settings", async () => {
+	// Settings at Off, the task's journal sets Full: the plan is Brigadir's.
+	await withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('off'));
+		h.service.seed(
+			key,
+			snapshot([
+				record(1, {
+					kind: 'autonomy.level',
+					level: 'full',
+					by: 'person',
+					scope: 'task',
+					start: true,
+				}),
+			])
+		);
+		h.service.observe(key, record(2, planPresented));
+		h.service.observe(key, record(3, planReviewStarted));
+		await vi.advanceTimersByTimeAsync(20_000);
+		expectQuiet(h);
+	});
+	// Settings at Full, the task's own level Off: the plan is the person's at once.
+	await withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([]));
+		h.service.observe(
+			key,
+			record(1, { kind: 'autonomy.level', level: 'off', by: 'person', scope: 'task' })
+		);
+		h.service.observe(key, record(2, planPresented));
+		h.service.observe(key, record(3, planReviewStarted));
+		await vi.advanceTimersByTimeAsync(0);
+		expectPlanNotice(h);
+	});
+});
+it('spec/autonomy#plan: at Full a permission that is not a plan for approval notifies at once', () =>
+	withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, planReviewStarted));
+		h.service.observe(key, record(2, { kind: 'permission.requested', request }));
+		await vi.advanceTimersByTimeAsync(0);
+		expect(h.shown.map((entry) => entry.notice.id)).toEqual(['project/task/needs-you/perm-1']);
+		expect(h.badges.at(-1)).toBe(1);
+		expect(h.service.pendingNotices().map((notice) => notice.kind)).toEqual(['permission']);
+	}));
+it('spec/autonomy#plan: a reattach at Full keeps a plan under its running review out of the badge and the center', () =>
+	withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([record(1, planPresented), record(2, planReviewStarted)]));
+		await vi.advanceTimersByTimeAsync(20_000);
+		expectQuiet(h);
+		// Still held, not dropped: the review failing hands it to the person.
+		h.service.observe(key, record(3, planReviewFinished('failed')));
+		await vi.advanceTimersByTimeAsync(0);
+		expectPlanNotice(h);
+	}));
+it("spec/autonomy#plan: at Full a root foreman's split under a running plan review is held the same way", () =>
+	withFakeTimers(async () => {
+		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, { kind: 'crew.plan.requested', plan: foremanSplit }));
+		h.service.observe(key, record(2, planReviewStarted));
+		await vi.advanceTimersByTimeAsync(1_000);
+		expectQuiet(h);
+		await vi.advanceTimersByTimeAsync(20_000);
+		expectQuiet(h);
+		h.service.observe(key, record(3, planReviewFinished('stopped')));
+		await vi.advanceTimersByTimeAsync(0);
+		expectPlanNotice(h, 'split-1');
+		expect(h.shown[0]!.notice.body).toBe('The foreman proposes a split');
+	}));

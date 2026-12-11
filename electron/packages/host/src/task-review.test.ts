@@ -68,7 +68,13 @@ async function launch(store: SessionStore, key: TaskKey) {
 	return (await launchHost(store, key)).client;
 }
 /** The task's host and its client; `child` lets a test kill the host as a crash would. */
-async function launchHost(store: SessionStore, key: TaskKey, scenario: string[] = ['crew']) {
+async function launchHost(
+	store: SessionStore,
+	key: TaskKey,
+	scenario: string[] = ['crew'],
+	/** What the app's window answers the host; absent — the window answers nothing. */
+	onUi?: (method: string, params: unknown) => Promise<unknown>
+) {
 	const config = join(await store.taskDir(key), 'config.json');
 	await atomicJson(config, {
 		schemaVersion: 1,
@@ -95,7 +101,7 @@ async function launchHost(store: SessionStore, key: TaskKey, scenario: string[] 
 		const id = await readIdentity(store, key);
 		return id && id.pid === child.pid ? id : undefined;
 	});
-	const client = await connectHost(identity);
+	const client = await connectHost(identity, undefined, undefined, undefined, onUi);
 	cleanup.push(async () => client.close());
 	await until(async () => ((await client.snapshot()).connected ? true : undefined));
 	await client.startAgent();
@@ -287,6 +293,8 @@ it('a finding the closure check keeps open goes to the person, who accepts it (s
 	});
 	const verified = await find(client, (r) => r.event.kind === 'task-review.verified', 120_000);
 	expect(verified.event).toMatchObject({ open: 1, introduced: 0, closed: 0 });
+	// Off keeps codeDisputes with the person: no `arbiter`, and the task waits for them (spec/autonomy#disputes).
+	expect(verified.event).not.toHaveProperty('arbiter');
 	await until(async () => ((await store.task(task)).status === 'needs-you' ? true : undefined));
 	const path = join(await store.taskDir(task), 'review.json');
 	const comments = JSON.parse(await readFile(path, 'utf8')).comments as {
@@ -305,6 +313,46 @@ it('a finding the closure check keeps open goes to the person, who accepts it (s
 	expect(finished.event).toMatchObject({ state: 'accepted' });
 	const accepted = JSON.parse(await readFile(path, 'utf8')).comments[0];
 	expect(accepted.review).toMatchObject({ accepted: true });
+}, 240_000);
+
+it('findings the arbiter reads leave the task out of needs-you; an arbiter that is missing hands them to the person (spec/autonomy#disputes)', async () => {
+	const { store, task } = await setup('dispute the output');
+	// spec/autonomy#points: Light gives codeDisputes to the arbiter.
+	await store.updateTask(task, { autonomy: 'light' });
+	// The window resolves the arbiter (spec/autonomy#arbiter-who); the test holds its answer while it checks the task's status.
+	let arbiterAsked = false,
+		answerArbiter: (value: unknown) => void = () => {};
+	const arbiterAnswer = new Promise<unknown>((resolve) => {
+		answerArbiter = resolve;
+	});
+	cleanup.push(async () => answerArbiter({ failure: 'No arbiter is available: the test ended.' }));
+	const { client } = await launchHost(store, task, ['crew'], async (method) => {
+		if (method !== 'review_arbiter') throw new Error('Browser UI is unavailable');
+		arbiterAsked = true;
+		return arbiterAnswer;
+	});
+	await client.command({ kind: 'prompt', text: '@write out/result.txt done' });
+	await find(client, (r) => r.event.kind === 'turn.completed');
+	await client.command({
+		kind: 'startReview',
+		reviewers: [reviewer],
+		who: { kind: 'agent' },
+		instructions: '',
+		guidance: '',
+	});
+	const verified = await find(client, (r) => r.event.kind === 'task-review.verified', 120_000);
+	expect(verified.event).toMatchObject({ open: 1, introduced: 0, arbiter: true });
+	await until(async () => (arbiterAsked ? true : undefined));
+	// The arbiter reads: the task does not wait for the person.
+	await delay(500);
+	expect((await store.task(task)).status).not.toBe('needs-you');
+	const records = (await client.snapshot()).records;
+	expect(records.some((r) => r.event.kind === 'autonomy.returned')).toBe(false);
+	// No arbiter is available: the findings are the person's, and the task waits for them.
+	answerArbiter({ failure: 'No arbiter is available: no agent is signed in.' });
+	const returned = await find(client, (r) => r.event.kind === 'autonomy.returned', 30_000);
+	expect(returned.event).toMatchObject({ point: 'codeDisputes', reason: 'no-arbiter' });
+	await until(async () => ((await store.task(task)).status === 'needs-you' ? true : undefined));
 }, 240_000);
 
 it('the agent asks for a mid-task review; without the app the task’s own provider reviews (spec/reviews#request-tool)', async () => {

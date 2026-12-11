@@ -749,6 +749,73 @@ it('spec/autonomy#budget: the task stopped at its budget, with a draft pull requ
 	}
 });
 
+// spec/autonomy#disputes: while the arbiter reads the open findings, nothing asks the person.
+const reviewVerified = (patch: Partial<Record<'arbiter' | 'point', unknown>> = {}) =>
+	({
+		kind: 'task-review.verified',
+		id: 'r1',
+		point: 'pre-pr',
+		closed: 1,
+		open: 2,
+		introduced: 0,
+		...patch,
+	}) as SessionEvent;
+it('spec/autonomy#disputes: a closure check that hands the findings to the arbiter gives no notice, no log entry, no sound, no phone push', async () => {
+	for (const point of ['pre-pr', 'plan']) {
+		const h = harness();
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, reviewVerified({ arbiter: true, point })));
+		await h.settle();
+		expect(h.shown, point).toEqual([]);
+		expect(h.logged, point).toEqual([]);
+		expect(h.sounds, point).toEqual([]);
+		expect(h.pushes, point).toEqual([]);
+		expect(
+			h.badges.filter((count) => count > 0),
+			point
+		).toEqual([]);
+	}
+});
+it('spec/autonomy#disputes: an arbiter that failed or is missing sends the review’s own notice once, logged as a review', async () => {
+	// The review's own notice, as a closure check that hands the findings to the person sends it.
+	const plain = harness();
+	plain.service.seed(key, snapshot([]));
+	plain.service.observe(key, record(1, reviewVerified()));
+	await plain.settle();
+	expect(plain.logged).toHaveLength(1);
+	const reviewNotice = plain.logged[0]!;
+	expect(reviewNotice.kind).toBe('review');
+	expect(reviewNotice.body).toContain('Review findings remain open');
+	for (const [point, reason] of [
+		['codeDisputes', 'no-arbiter'],
+		['codeDisputes', 'arbiter-failed'],
+		['planDisputes', 'arbiter-failed'],
+	] as const) {
+		const h = harness();
+		h.service.seed(key, snapshot([]));
+		h.service.observe(key, record(1, reviewVerified({ arbiter: true })));
+		await h.settle();
+		h.service.observe(
+			key,
+			record(2, {
+				kind: 'autonomy.returned',
+				point,
+				level: 'light',
+				reason,
+				ref: { kind: 'review', id: 'r1' },
+			})
+		);
+		await h.settle();
+		expect(
+			h.shown.map((entry) => entry.notice.kind),
+			`${point} ${reason}`
+		).toEqual(['needs-you']);
+		expect(h.shown[0]!.notice.body).toBe(reviewNotice.body);
+		expect(h.logged, `${point} ${reason}`).toEqual([reviewNotice]);
+		expect(h.sounds).toHaveLength(1);
+	}
+});
+
 // spec/autonomy#plan: Brigadir's plan does not call the person.
 const autonomyAt = (level: AutonomyLevel): AutonomySettings => ({
 	...defaultAutonomySettings,

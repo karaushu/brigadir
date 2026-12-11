@@ -137,6 +137,44 @@ describe('the Review strip (spec/reviews#strip)', () => {
 		expect(order).toEqual(['open', 'new', 'fixed']);
 		expect(text(html)).toContain('Codex: Still refetches.');
 	});
+	// spec/autonomy#disputes: while the arbiter reads the open findings, the review still runs and nothing asks the person.
+	const arbiter = (state: 'reading' | 'ruled' | 'failed' | 'cancelled') => ({
+		round: 2,
+		state,
+		name: 'Arbiter · Codex 2',
+		provider: 'codex' as const,
+		at: '2026-01-01T00:00:30.000Z',
+	});
+	const disputed = (state: 'reading' | 'ruled' | 'failed' | 'cancelled') =>
+		view(
+			{ state: 'yours', round: 2, arbiter: arbiter(state) },
+			{ comments: [finding('a', 'fixed'), finding('b', 'open', 'Still refetches.')] }
+		);
+	it('open findings with the arbiter: the state is arbiter while it reads, yours once it ruled, failed or was cancelled', () => {
+		expect(reviewStripState(disputed('reading'))).toBe('arbiter');
+		for (const state of ['ruled', 'failed', 'cancelled'] as const)
+			expect(reviewStripState(disputed(state)), state).toBe('yours');
+		expect(reviewStripState(view({ state: 'yours', round: 2 }))).toBe('yours');
+	});
+	it('open findings with the arbiter: Review with a spinner, the open count and the arbiter reading, Fix {n} and Accept, no amber', () => {
+		const html = strip(disputed('reading'));
+		expect(html).toContain('data-review-strip="arbiter"');
+		expect(text(html)).toContain('Review');
+		expect(text(html)).not.toContain('Your call');
+		expect(text(html)).toContain('1 finding open');
+		expect(text(html)).toContain('Arbiter · Codex 2 reading');
+		expect(buttons(html)).toEqual(expect.arrayContaining(['Fix 1', 'Accept']));
+		expect(html).not.toMatch(/<li[^>]*data-tone="amber"/);
+		// The current step on the track runs, it does not wait for the person.
+		expect(html).toMatch(/aria-current="step"[^>]*data-step="pre-pr"/);
+		expect(html).not.toMatch(/aria-current="step"[^>]*data-tone="amber"/);
+		expect(html).not.toMatch(/data-tone="amber"[^>]*data-step="pre-pr"/);
+		// The arbiter that failed hands it back: `Your call`, amber.
+		const failed = strip(disputed('failed'));
+		expect(text(failed)).toContain('Your call');
+		expect(failed).toMatch(/<li[^>]*data-tone="amber"/);
+		expect(text(failed)).not.toContain('Arbiter · Codex 2 reading');
+	});
 	it('passed before the PR: green row, Create PR without an ellipsis; a mid-task pass has no Create PR', () => {
 		const html = strip(view({ state: 'passed', round: 2 }, { comments: [finding('a', 'fixed')] }));
 		expect(html).toMatch(/<li[^>]*data-tone="green"/);

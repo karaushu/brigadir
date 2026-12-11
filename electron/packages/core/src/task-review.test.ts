@@ -552,3 +552,60 @@ describe('a review waiting for the person (spec/reviews#surfaces)', () => {
 		expect(noticeKind(verified(0))).toBeNull();
 	});
 });
+
+describe('open findings the arbiter reads ask nobody (spec/autonomy#disputes)', () => {
+	const records = (...events: SessionEvent[]): EventRecord[] =>
+		events.map((event, index) => ({ schemaVersion: 1, seq: index + 1, at: '', event }));
+	const verified = (patch: Record<string, unknown> = {}) =>
+		({
+			kind: 'task-review.verified',
+			id: 'r1',
+			point: 'pre-pr',
+			closed: 0,
+			open: 2,
+			introduced: 1,
+			...patch,
+		}) as SessionEvent;
+	const arbiter = (state: 'reading' | 'ruled' | 'failed' | 'cancelled') => ({
+		round: 2,
+		state,
+		name: 'Arbiter · Codex',
+		provider: 'codex' as const,
+		at: '2026-01-01T00:00:00.000Z',
+	});
+	it('the journal takes `arbiter: true` on task-review.verified and nothing else in its place', () => {
+		expect(isSessionEvent(verified())).toBe(true);
+		expect(isSessionEvent(verified({ arbiter: true }))).toBe(true);
+		for (const value of [false, 'true', 1, null, {}])
+			expect(isSessionEvent(verified({ arbiter: value })), String(value)).toBe(false);
+	});
+	it('a closure check that hands the findings to the arbiter sends no needs-you notice', () => {
+		expect(noticeKind(verified({ arbiter: true }))).toBeNull();
+		expect(noticeKind(verified())).toBe('needs-you');
+		expect(noticeKind(verified({ open: 0, introduced: 1, arbiter: true }))).toBeNull();
+	});
+	it('does not set the review activity: the sidebar keeps the working line', () => {
+		expect(taskActivity(records(verified({ arbiter: true })))).toBeNull();
+		expect(taskActivity(records(verified()))).toMatchObject({ kind: 'review', count: 3 });
+		// A plan review's findings with the arbiter leave the waiting plan's line as it was.
+		const plan: SessionEvent = {
+			kind: 'permission.requested',
+			request: {
+				id: 'p1',
+				tool: { id: 't1', title: 'Approve Plan', category: 'switch_mode', status: 'pending' },
+				options: [],
+			} as never,
+		};
+		expect(taskActivity(records(plan, verified({ point: 'plan', arbiter: true })))).toMatchObject({
+			kind: 'plan',
+		});
+	});
+	it('a review whose arbiter reads is a live step on the track; once it ruled, failed or was cancelled it is yours', () => {
+		expect(taskReviewStep(review({ state: 'yours', arbiter: arbiter('reading') }))).toBe('live');
+		for (const state of ['ruled', 'failed', 'cancelled'] as const)
+			expect(taskReviewStep(review({ state: 'yours', arbiter: arbiter(state) })), state).toBe(
+				'yours'
+			);
+		expect(taskReviewStep(review({ state: 'yours' }))).toBe('yours');
+	});
+});

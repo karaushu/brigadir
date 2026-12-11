@@ -825,6 +825,28 @@ describe('open findings of the plan review (spec/reviews#plan-loop, spec/autonom
 		expect(s.arb.cancelled).toContain(s.doc().review!.id);
 	});
 
+	it('the plan’s closure check that hands the findings to the arbiter journals `arbiter: true`, asking the level once', async () => {
+		const s = await setup();
+		await planDisputed(s);
+		await reading(s);
+		await s.drain();
+		const verified = s.events('task-review.verified');
+		expect(verified).toHaveLength(1);
+		expect(verified[0]).toMatchObject({ point: 'plan', arbiter: true });
+		expect(isSessionEvent(verified[0])).toBe(true);
+		expect(s.arb.answers).toEqual(['planDisputes']);
+	});
+	it('a plan dispute the level keeps with the person journals no `arbiter`', async () => {
+		const s = await setup();
+		s.arb.answerer = 'you';
+		await planDisputed(s);
+		await vi.waitFor(() => expect(s.arb.answers).toEqual(['planDisputes']));
+		await s.drain();
+		const verified = s.events('task-review.verified');
+		expect(verified).toHaveLength(1);
+		expect(verified[0]).toMatchObject({ point: 'plan' });
+		expect(verified[0]).not.toHaveProperty('arbiter');
+	});
 	it('no arbiter for a plan dispute: `autonomy.returned` with planDisputes and no-arbiter', async () => {
 		const s = await setup();
 		s.arb.resolution = { failure: 'No arbiter is available: no agent is signed in.' };
@@ -1151,5 +1173,126 @@ describe('a ruling kept before its effects (spec/autonomy#arbiter-session, spec/
 		await s.taken();
 		await s.life.handOver();
 		expect(s.batches).toHaveLength(2);
+	});
+});
+
+describe('the closure check says whether the arbiter takes the open findings (spec/autonomy#disputes, spec/reviews#data)', () => {
+	it('the level gives codeDisputes to the arbiter: `task-review.verified` carries `arbiter: true`, asked once', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		await s.drain();
+		const verified = s.events('task-review.verified');
+		expect(verified).toHaveLength(1);
+		expect(verified[0]).toMatchObject({ open: 1, introduced: 1, arbiter: true });
+		expect(isSessionEvent(verified[0])).toBe(true);
+		// The closure check asked the level once; the round it started asked nothing more.
+		expect(s.arb.answers).toEqual(['codeDisputes']);
+		// The verified event goes into the journal before the arbiter's round starts.
+		const kinds = s.records.map((record) => record.event.kind);
+		expect(kinds.indexOf('task-review.verified')).toBeLessThan(
+			kinds.indexOf('task-review.arbiter')
+		);
+	});
+	it('each closure check asks the level once: a second one that leaves findings open asks again, once', async () => {
+		const s = await setup();
+		await disputed(s);
+		await reading(s);
+		const id = s.doc().review!.id;
+		await s.life.hooks().rule!(id, [
+			{ findingId: 'c1', ruling: 'fix', reason: 'Real.' },
+			{ findingId: 'c2', ruling: 'fix', reason: 'Real too.' },
+		]);
+		await s.answer();
+		await s.findings([
+			{ review: { open: 3 } as never, replies: [{ ...insist, round: 3 }] },
+			{ review: { closed: 3 } as never },
+		]);
+		await s.verdict(3, 'disputed');
+		await vi.waitFor(() => expect(s.arb.opened).toHaveLength(2));
+		await s.drain();
+		expect(s.arb.answers).toEqual(['codeDisputes', 'codeDisputes']);
+		const verified = s.events('task-review.verified');
+		expect(verified).toHaveLength(2);
+		for (const event of verified) expect(event).toMatchObject({ arbiter: true });
+	});
+	it('the level keeps codeDisputes with the person: no `arbiter` field', async () => {
+		const s = await setup();
+		s.arb.answerer = 'you';
+		await disputed(s);
+		await vi.waitFor(() => expect(s.arb.answers).toEqual(['codeDisputes']));
+		await s.drain();
+		expect(s.arb.answers).toEqual(['codeDisputes']);
+		const verified = s.events('task-review.verified');
+		expect(verified).toHaveLength(1);
+		expect(verified[0]).toMatchObject({ open: 1, introduced: 1 });
+		expect(verified[0]).not.toHaveProperty('arbiter');
+	});
+	it('without the arbiter dependency: no `arbiter` field', async () => {
+		const s = await setup({}, false);
+		await disputed(s);
+		await s.drain();
+		const verified = s.events('task-review.verified');
+		expect(verified).toHaveLength(1);
+		expect(verified[0]).not.toHaveProperty('arbiter');
+	});
+	it('the level’s answer fails: no `arbiter` field, the findings stay with the person, no round starts', async () => {
+		let asked = 0;
+		const s = await setup({
+			arbiter: {
+				answer: async () => {
+					asked++;
+					throw new Error('the level could not be read');
+				},
+				level: () => 'light',
+				resolve: async () => {
+					throw new Error('not reached');
+				},
+				host: async () => {
+					throw new Error('not reached');
+				},
+			},
+		});
+		await disputed(s);
+		await vi.waitFor(() => expect(asked).toBe(1));
+		await s.drain();
+		expect(asked).toBe(1);
+		const verified = s.events('task-review.verified');
+		expect(verified).toHaveLength(1);
+		expect(verified[0]).not.toHaveProperty('arbiter');
+		expect(s.doc().review).toMatchObject({ state: 'yours' });
+		expect(s.doc().review!.arbiter).toBeUndefined();
+		expect(s.events('task-review.arbiter')).toHaveLength(0);
+	});
+	it('the arbiter’s resolution fails after the level gave it the findings: `arbiter: true`, then `autonomy.returned` hands them to the person', async () => {
+		const s = await setup();
+		s.arb.resolveThrows = 'the app window is gone';
+		await disputed(s);
+		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		await s.drain();
+		expect(s.arb.answers).toEqual(['codeDisputes']);
+		const verified = s.events('task-review.verified');
+		expect(verified).toHaveLength(1);
+		expect(verified[0]).toMatchObject({ arbiter: true });
+		const kinds = s.records.map((record) => record.event.kind);
+		expect(kinds.indexOf('task-review.verified')).toBeLessThan(kinds.indexOf('autonomy.returned'));
+		expect(s.events('autonomy.returned')).toEqual([
+			expect.objectContaining({ point: 'codeDisputes', reason: 'no-arbiter' }),
+		]);
+	});
+	it('no open findings: no `arbiter` field and the level is not asked', async () => {
+		const s = await setup();
+		await s.life.start(start({ point: 'pre-pr' }));
+		await s.firstRead(2);
+		await s.answer();
+		await s.findings([{ review: { closed: 2 } as never }, { review: { closed: 2 } as never }]);
+		await s.verdict(2, 'approved');
+		await s.drain();
+		expect(s.doc().review!.state).toBe('passed');
+		const verified = s.events('task-review.verified');
+		expect(verified).toHaveLength(1);
+		expect(verified[0]).toMatchObject({ open: 0, introduced: 0 });
+		expect(verified[0]).not.toHaveProperty('arbiter');
+		expect(s.arb.answers).toEqual([]);
 	});
 });

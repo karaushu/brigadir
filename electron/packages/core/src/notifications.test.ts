@@ -182,3 +182,28 @@ it('reads the two-control preferences written before spec/notifications-slack-no
 		expect(isNotificationPermission(value)).toBe(true);
 	expect(isNotificationPermission('provisional')).toBe(false);
 });
+it('spec/autonomy#disputes: an arbiter that failed or is missing hands the open findings to the person as needs-you; budget is unchanged', () => {
+	const returned = (point: string, reason: string) =>
+		({
+			kind: 'autonomy.returned',
+			point,
+			level: 'light',
+			reason,
+			ref: { kind: 'review', id: 'r1' },
+		}) as SessionEvent;
+	for (const point of ['codeDisputes', 'planDisputes'])
+		for (const reason of ['no-arbiter', 'arbiter-failed'])
+			expect(noticeKind(returned(point, reason)), `${point} ${reason}`).toBe('needs-you');
+	expect(
+		noticeKind({
+			kind: 'autonomy.returned',
+			point: 'budget',
+			level: 'full',
+			reason: 'no-pull-request',
+			ref: { kind: 'budget', id: 'b1' },
+		})
+	).toBe('needs-you');
+	// The other points that return to the person have their own surfaces, not this notice.
+	for (const point of ['plan', 'gaps', 'questions', 'workerQuestions'])
+		expect(noticeKind(returned(point, 'no-plan-review')), point).toBeNull();
+});

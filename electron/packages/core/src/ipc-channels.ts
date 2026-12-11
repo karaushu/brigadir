@@ -35,6 +35,7 @@ import {
 	type ProjectFormatter,
 } from './workspace';
 import { isProjectView, isBoardColumn } from './board';
+import { isBranchDeleteRequest, isDeletedBranch, isWorktreeRemoveRequest } from './branch-cleanup';
 import { isProjectMode } from './pr-board';
 import { isNoteId, isNoteText } from './notes';
 import { isTodoItem, isTodoItemId, isTodoItemPatch, isTodoListId, todoLimits } from './todo';
@@ -2550,6 +2551,60 @@ export const ipcTable = {
 			a[0].length > 0 &&
 			a[0].length <= 1000 &&
 			a[0].every(isTaskKey),
+	},
+	readBranchCleanup: {
+		kind: 'invoke',
+		channel: 'branch-cleanup:read',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && typeof a[0] === 'boolean',
+	},
+	readWorktreeSizes: {
+		kind: 'invoke',
+		channel: 'branch-cleanup:sizes',
+		class: 'remote',
+		arity: 1,
+		validate: (a) =>
+			a.length === 1 &&
+			Array.isArray(a[0]) &&
+			a[0].length <= 1000 &&
+			a[0].every((path) => typeof path === 'string' && path.startsWith('/') && path.length <= 4096),
+	},
+	deleteBranches: {
+		kind: 'invoke',
+		channel: 'branch-cleanup:delete',
+		class: 'remote',
+		arity: 1,
+		validate: (a) =>
+			a.length === 1 &&
+			Array.isArray(a[0]) &&
+			a[0].length > 0 &&
+			a[0].length <= 1000 &&
+			a[0].every(isBranchDeleteRequest),
+	},
+	removeWorktrees: {
+		kind: 'invoke',
+		channel: 'branch-cleanup:remove',
+		class: 'remote',
+		arity: 1,
+		validate: (a) =>
+			a.length === 1 &&
+			Array.isArray(a[0]) &&
+			a[0].length > 0 &&
+			a[0].length <= 1000 &&
+			a[0].every(isWorktreeRemoveRequest),
+	},
+	restoreBranches: {
+		kind: 'invoke',
+		channel: 'branch-cleanup:restore',
+		class: 'remote',
+		arity: 1,
+		validate: (a) =>
+			a.length === 1 &&
+			Array.isArray(a[0]) &&
+			a[0].length > 0 &&
+			a[0].length <= 5000 &&
+			a[0].every(isDeletedBranch),
 	},
 	readArchiveSections: {
 		kind: 'invoke',

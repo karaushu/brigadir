@@ -1,5 +1,5 @@
 import { constants } from 'node:fs';
-import { copyFile, lstat, mkdir, open, realpath, rm, stat } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, open, readFile, realpath, rm, stat } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative } from 'node:path';
 import { isRecord, validBranch, type ScopeKind, type TaskKey } from '@brigadir/core';
 import {
@@ -216,6 +216,7 @@ export class Worktrees {
 				await progress(structuredClone(state!));
 			};
 			await save();
+			const releasedBranch = await this.released(key);
 			await rm(await safePath(dir, 'worktree-released.json'), { force: true });
 			try {
 				for (const repository of state.repositories) {
@@ -230,8 +231,28 @@ export class Worktrees {
 					} else {
 						if (repository.ready) throw new Error(`Prepared worktree is missing in ${state.step}`);
 						await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+						let logged: string | null = null;
 						if (await branchExists(repository.source, state.branch))
 							await gitText(repository.source, ['worktree', 'add', '--', target, state.branch]);
+						else if (
+							releasedBranch === state.branch &&
+							(logged = await deletedTip(
+								this.store.root,
+								key.projectId,
+								repository.source,
+								state.branch
+							))
+						)
+							// spec/tasks#branch-cleanup-delete: the task's branch was deleted in the archive; it comes back at the logged commit.
+							await gitText(repository.source, [
+								'worktree',
+								'add',
+								'-b',
+								state.branch,
+								'--',
+								target,
+								logged,
+							]);
 						else if (options.starts?.[repository.relativePath]) {
 							// spec/tasks#worktree-move: a running task's copy starts at its repo's own HEAD.
 							const start = options.starts[repository.relativePath]!;
@@ -440,6 +461,46 @@ export async function copyEnvFiles(source: string, target: string): Promise<stri
 		}
 	}
 	return copied;
+}
+/** spec/tasks#branch-cleanup-delete: the newest commit `branch-cleanup.jsonl` logged for this branch of this repo, if the commit still exists. */
+async function deletedTip(
+	dataRoot: string,
+	projectId: string,
+	repo: string,
+	branch: string
+): Promise<string | null> {
+	let text: string;
+	try {
+		text = await readFile(join(dataRoot, 'branch-cleanup.jsonl'), 'utf8');
+	} catch {
+		return null;
+	}
+	for (const line of text.split('\n').reverse()) {
+		if (!line.trim()) continue;
+		let entry: unknown;
+		try {
+			entry = JSON.parse(line);
+		} catch {
+			continue;
+		}
+		if (
+			!isRecord(entry) ||
+			entry.projectId !== projectId ||
+			entry.repo !== repo ||
+			entry.branch !== branch ||
+			typeof entry.sha !== 'string' ||
+			!/^[0-9a-f]{40,64}$/.test(entry.sha)
+		)
+			continue;
+		const sha = entry.sha;
+		return (await git(repo, ['cat-file', '-e', `${sha}^{commit}`]).then(
+			() => true,
+			() => false
+		))
+			? sha
+			: null;
+	}
+	return null;
 }
 async function branchExists(path: string, branch: string): Promise<boolean> {
 	try {

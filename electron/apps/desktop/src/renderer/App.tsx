@@ -669,7 +669,10 @@ export function App() {
 		return () => window.removeEventListener('brigadir:open-settings', open);
 	}, []);
 	// spec/tasks#archive: the Archive window, all projects or one; the open archive sections of the sidebar.
-	const [archiveWindow, setArchiveWindow] = useState<{ projectId: string | null } | null>(null);
+	const [archiveWindow, setArchiveWindow] = useState<{
+		projectId: string | null;
+		view?: 'branches';
+	} | null>(null);
 	useEffect(() => {
 		let shift = 0;
 		const stop = window.brigadir.onWorkspaceAction((action) => {
@@ -1135,6 +1138,8 @@ export function App() {
 				if (action === 'open-project') addProject();
 				if (action === 'close-task') useWorkspace.setState({ selectedTask: null });
 				if (action === 'archive') setArchiveWindow({ projectId: null });
+				// spec/tasks#branch-cleanup: View ▸ Clean up branches… opens the window on Branches.
+				if (action === 'branch-cleanup') setArchiveWindow({ projectId: null, view: 'branches' });
 				// spec/sidebar#section-rail: ⌃⌘3 opens Notes; on the Notes screen it hides and shows the sidebar, like the other sections.
 				if (action === 'notes' && useWorkspace.getState().appearance.modules.notes) {
 					if (useWorkspace.getState().notes) setSidebarHidden((value) => !value);
@@ -1323,6 +1328,7 @@ export function App() {
 								workspace={workspace}
 								locale={locale}
 								projectId={archiveWindow.projectId}
+								view={archiveWindow.view}
 								close={() => setArchiveWindow(null)}
 								openTask={(item) => {
 									if (location.hash === '#kit') location.hash = 'workspace';

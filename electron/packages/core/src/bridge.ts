@@ -1049,6 +1049,16 @@ export type DesktopBridge = {
 	archiveCompletedTasks(projectId: string | null): Promise<number>;
 	restoreTasks(keys: TaskKey[]): Promise<void>;
 	deleteArchivedTasks(keys: TaskKey[]): Promise<number>;
+	/** spec/tasks#branch-cleanup: the Branches and Worktrees views of the Archive window; `fetch` refreshes origin first (once a minute per repo). */
+	readBranchCleanup(fetch: boolean): Promise<import('./branch-cleanup').CleanupSnapshot>;
+	readWorktreeSizes(paths: string[]): Promise<Record<string, number | null>>;
+	deleteBranches(
+		requests: import('./branch-cleanup').BranchDeleteRequest[]
+	): Promise<import('./branch-cleanup').CleanupResult>;
+	removeWorktrees(
+		requests: import('./branch-cleanup').WorktreeRemoveRequest[]
+	): Promise<import('./branch-cleanup').CleanupResult>;
+	restoreBranches(entries: import('./branch-cleanup').DeletedBranch[]): Promise<void>;
 	/** spec/tasks#archive: projects whose «Archive · N» section is open; closed by default. */
 	readArchiveSections(): Promise<string[]>;
 	openArchiveSection(id: string, open: boolean): Promise<string[]>;

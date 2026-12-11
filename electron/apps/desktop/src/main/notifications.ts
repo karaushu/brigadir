@@ -118,6 +118,8 @@ type TaskState = {
 	/** spec/autonomy#plan: the task's own level from its `autonomy.level` facts (`null` follows Settings), and whether its plan review runs. */
 	ownLevel: AutonomyLevel | null;
 	planReview: boolean;
+	/** The one wait before held plans become the person's; a newer wait replaces it, a review that starts cancels it. */
+	heldTimer?: ReturnType<typeof setTimeout>;
 	questions: Set<string>;
 	proposals: Set<string>;
 	plans: Set<string>;
@@ -362,7 +364,10 @@ export class Notifications {
 			case 'task-review.findings':
 			case 'task-review.answered':
 			case 'task-review.verified':
-				if (event.point === 'plan') state.planReview = true;
+				if (event.point === 'plan') {
+					state.planReview = true;
+					clearTimeout(state.heldTimer);
+				}
 				break;
 			case 'task-review.finished':
 				if (event.point !== 'plan') break;
@@ -523,9 +528,11 @@ export class Notifications {
 	}
 	/** spec/autonomy#plan: no plan review started, or a passed one left the plan unapproved — after a while the plan is the person's. */
 	private releaseLater(key: TaskKey, state: TaskState) {
-		setTimeout(() => {
+		clearTimeout(state.heldTimer);
+		state.heldTimer = setTimeout(() => {
 			if (!state.planReview) this.releaseHeld(key, state);
-		}, heldPlanMs).unref?.();
+		}, heldPlanMs);
+		state.heldTimer.unref?.();
 	}
 	private deliver(
 		key: TaskKey,

@@ -66,7 +66,7 @@
         "type": "boolean"
        },
        "stop": {
-        "description": "The stop list entry this question is about, as the brief lists it, when you ask before an action on the stop list. Such a question always reaches the person.",
+        "description": "The stop list entry this question is about, as the brief lists it, when you ask before an action on the stop list. Such a question always reaches the person. Do not ask about an action the person already asked you for in their own words.",
         "type": "string",
         "minLength": 1,
         "maxLength": 200,
@@ -1688,7 +1688,7 @@
         "type": "boolean"
        },
        "stop": {
-        "description": "The stop list entry this question is about, as the brief lists it, when you ask before an action on the stop list. Such a question always reaches the person.",
+        "description": "The stop list entry this question is about, as the brief lists it, when you ask before an action on the stop list. Such a question always reaches the person. Do not ask about an action the person already asked you for in their own words.",
         "type": "string",
         "minLength": 1,
         "maxLength": 200,

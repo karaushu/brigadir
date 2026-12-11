@@ -656,12 +656,22 @@ describe('what the agent is told (spec/autonomy#change, spec/autonomy#stop-list)
 			quoted('stop-ask', /lists the entries whose `Ask` is on .*? and says: `([^`]+)`/)
 		);
 		expect(stopListSentence).toBe(
-			'Before any of these actions, ask the person with ask_user and pass the entry in stop, whatever the autonomy level.'
+			'Before any of these actions, ask the person with ask_user and pass the entry in stop, whatever the autonomy level. ' +
+				"An action the person asked for in their own words — in their message to you or in a reply in this task's Slack thread — is already their answer: take it without asking again. " +
+				'Ask when you would go beyond what they asked: another target, another branch, or an action they did not name.'
 		);
 		for (const level of ['light', 'medium', 'full'] as const) {
 			const brief = autonomyBrief(view(level));
 			for (const entry of defaultStopList) expect(brief).toContain(entry);
 			expect(brief).toContain(stopListSentence);
+		}
+	});
+	it('above Off the brief says an action the person asked for in their own words needs no stop-list question (spec/autonomy#stop-ask)', () => {
+		for (const level of ['light', 'medium', 'full'] as const) {
+			const brief = autonomyBrief(view(level));
+			expect(brief).toContain(
+				"An action the person asked for in their own words — in their message to you or in a reply in this task's Slack thread — is already their answer: take it without asking again."
+			);
 		}
 	});
 	it('at Off the brief does not list the stop list', () => {

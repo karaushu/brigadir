@@ -136,10 +136,11 @@ Names" category of STE.
 | Archive… | Архів… | Opens the Archive window. | |
 | Restore from archive | Повернути з архіву | Short form in toasts and the archive window: `Restore` / `Повернути`. | «Розархівувати», «Відновити» |
 | Archive completed | Архівувати завершені | The setting that archives completed tasks after a number of days. | |
-| Tasks · Branches | Задачі · Branch | The two views of the Archive window. | |
+| Tasks · Branches · Worktrees | Задачі · Branch · Worktree | The three views of the Archive window. | |
 | Clean up branches… | Прибрати branch… | Opens the Archive window on its branches. | «Почистити гілки» |
 | Merged · Not merged | Змерджені · Незмерджені | Branch filters in the archive. | |
-| Delete branch | Видалити branch | Deletes a local branch and its task's worktree. | «Видалити гілку» |
+| Delete branch | Видалити branch | Deletes a local branch and its worktree. | «Видалити гілку» |
+| Remove worktree | Прибрати worktree | Removes a worktree folder and keeps its branch. | |
 | Also delete on origin | Видалити й на origin | | |
 | Description | Опис | The start of the prompt on a task card; also the description of a PR. | |
 | Task name | Назва задачі | The placeholder of the title field in the new task sheet. | |

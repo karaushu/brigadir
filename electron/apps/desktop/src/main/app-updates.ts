@@ -75,12 +75,14 @@ export function updateSupport(build: {
 	return 'off';
 }
 /**
- * spec/architecture-and-platform#auto-update: a host whose code comes from another app version is replaced at a turn boundary. `current` is
+ * spec/architecture-and-platform#auto-update: a host whose code comes from an older app version is replaced at a turn boundary. `current` is
  * null when the app replaces nothing (a development build). A host without a recorded version predates this check, so it is
- * an older build too.
+ * an older build too. A newer host stays: the bundle was replaced under a running app, and every host it starts is that new code.
  */
 export function hostNeedsReplacing(hostVersion: string | undefined, current: string | null) {
-	return current !== null && hostVersion !== current;
+	return (
+		current !== null && (hostVersion === undefined || compareVersions(hostVersion, current) < 0)
+	);
 }
 /**
  * spec/architecture-and-platform#auto-update: Brigadir's own updates. Checks a minute after start, then every 6 hours and on the menu item; a

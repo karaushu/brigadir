@@ -87,8 +87,9 @@ describe('versions and gating', () => {
 		expect(compareVersions('1.3.0-beta.1', '1.3.0')).toBe(-1);
 		expect(compareVersions('2.0.0', '10.0.0')).toBe(-1);
 	});
-	it('replaces a host of another version, an unversioned host, and nothing in development', () => {
+	it('replaces an older host, an unversioned host, and nothing in development', () => {
 		expect(hostNeedsReplacing('1.0.0', '1.1.0')).toBe(true);
+		expect(hostNeedsReplacing('1.28.1', '1.28.0')).toBe(false);
 		expect(hostNeedsReplacing(undefined, '1.1.0')).toBe(true);
 		expect(hostNeedsReplacing('1.1.0', '1.1.0')).toBe(false);
 		expect(hostNeedsReplacing('1.0.0', null)).toBe(false);

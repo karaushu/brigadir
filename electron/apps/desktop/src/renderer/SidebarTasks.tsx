@@ -96,6 +96,7 @@ export function CrewCard({
 					task={task}
 					preview={preview}
 					crewAttention={waiting}
+					crew
 					onMenu={onMenu}
 					onOpen={onOpen}
 					{...(summary ? { summary } : {})}
@@ -407,6 +408,7 @@ export const TaskRow = memo(function TaskRow({
 	summary,
 	crewAttention = false,
 	preview = false,
+	crew = false,
 }: {
 	task: AgentTask;
 	onMenu(task: AgentTask): void;
@@ -416,6 +418,7 @@ export const TaskRow = memo(function TaskRow({
 	/** The second line when nothing else is there: a collapsed crew's «2 working · 1 done». */ summary?: string;
 	crewAttention?: boolean;
 	/** spec/settings-modules-and-onboarding#intro-steps: the intro's sample — no live browser state from main. */ preview?: boolean;
+	/** The crew card's header: Mark completed is a sibling in the header, not in a row wrapper, so the header's own rules hold. */ crew?: boolean;
 }) {
 	const locale = useWorkspace((state) => state.appearance.locale),
 		selected = useWorkspace(
@@ -653,21 +656,30 @@ export const TaskRow = memo(function TaskRow({
 		</button>
 	);
 	if (!completable) return row;
+	const complete = (
+		<IconButton
+			size="s"
+			className={styles.taskComplete}
+			label={t(locale, 'Mark completed')}
+			data-task-complete
+			onClick={() => {
+				void completeTask(task).catch(() => toastError(t(locale, 'Could not complete the task.')));
+			}}>
+			<Glyph name="check-pass" size={14} />
+		</IconButton>
+	);
+	// spec/sidebar#pr-line «Mark completed»: on a crew card it stands left of the collapse chevron.
+	if (crew)
+		return (
+			<>
+				{row}
+				{complete}
+			</>
+		);
 	return (
 		<div className={styles.taskRow} data-completable>
 			{row}
-			<IconButton
-				size="s"
-				className={styles.taskComplete}
-				label={t(locale, 'Mark completed')}
-				data-task-complete
-				onClick={() => {
-					void completeTask(task).catch(() =>
-						toastError(t(locale, 'Could not complete the task.'))
-					);
-				}}>
-				<Glyph name="check-pass" size={14} />
-			</IconButton>
+			{complete}
 		</div>
 	);
 });

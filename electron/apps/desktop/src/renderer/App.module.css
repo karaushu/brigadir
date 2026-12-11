@@ -716,6 +716,39 @@
 .taskRow:is(:hover, :has(:focus-visible)) .provider {
 	display: none;
 }
+/* spec/sidebar#pr-line «Mark completed» on a crew card: after the count, left of the chevron (4–28 px from the edge); the slot
+   keeps the title clear of it. */
+.crewHeader .taskCompleteSlot,
+.crewHeader > .taskComplete {
+	display: none;
+}
+.crewHeader .taskCompleteSlot {
+	order: 1;
+	flex: none;
+	width: 24px;
+	height: 18px;
+}
+.crewHeader .crewChevronSpace {
+	order: 2;
+}
+.crewHeader > .taskComplete {
+	position: absolute;
+	z-index: 1;
+	top: 5px;
+	right: 33px;
+	width: 24px;
+	height: 24px;
+}
+.crewHeader:is(:hover, :has(:focus-visible)) .taskCompleteSlot {
+	display: block;
+}
+.crewHeader:is(:hover, :has(:focus-visible)) > .taskComplete {
+	display: inline-flex;
+}
+/* The header keeps its whole hover under the button, as a task row does. */
+.crewHeader:has(> .taskComplete:hover) > .task::after {
+	background: var(--hover);
+}
 .taskPRChecks[data-checks='pass'] {
 	color: var(--green);
 }

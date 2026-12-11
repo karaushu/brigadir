@@ -11,7 +11,7 @@ import {
 } from '@brigadir/persistence';
 import { git, gitText, GitError } from './command';
 import { defaultBaseRef } from './refs';
-import { discoverScopes, worktreePaths } from './scopes';
+import { discoverScopes, scopeId, worktreePaths } from './scopes';
 
 /** `copyEnvFiles` (spec/git#worktree-env): ignored `.env*` files of every repo go into the new worktree before the setup command. */
 export type WorktreeOptions = {
@@ -22,6 +22,8 @@ export type WorktreeOptions = {
 	copyEnvFiles?: boolean;
 	/** spec/tasks#worktree-move: each repo's own start commit by relative path; `baseRef` is then only the name shown. */
 	starts?: Record<string, string>;
+	/** spec/tasks#worktree-preparation: scope ids of repos under the root that are outside the task; their copy starts at their own `HEAD`, without fetching `baseRef`. The root always takes `baseRef`. */
+	ownHead?: string[];
 };
 type Repository = {
 	source: string;
@@ -29,6 +31,8 @@ type Repository = {
 	kind: 'root' | 'submodule' | 'nested' | 'worktree';
 	ready: boolean;
 	removed?: boolean;
+	/** spec/tasks#worktree-preparation: removal saw this repo's copy on the task branch; the released marker names it. */
+	owned?: boolean;
 };
 export type WorktreeState = {
 	schemaVersion: 1;
@@ -48,6 +52,42 @@ const inRootKind = (kind: ScopeKind): kind is Repository['kind'] =>
 const validRef = (ref: string) =>
 	!!ref && ref.length <= 240 && !ref.startsWith('-') && !/[\s\0]/.test(ref);
 
+/** spec/tasks#worktree-preparation: a submodule outside the task starts at the commit its prepared parent records for it, when that
+ *  commit is in the submodule; otherwise, and for an independent nested repo, at the repo's own `HEAD`. */
+async function outsideStart(state: WorktreeState, repository: Repository) {
+	if (repository.kind === 'submodule') {
+		const parent = state.repositories
+			.filter(
+				(repo) =>
+					repo !== repository &&
+					repo.ready &&
+					(repo.relativePath === '' || repository.relativePath.startsWith(`${repo.relativePath}/`))
+			)
+			.sort((a, b) => b.relativePath.length - a.relativePath.length)[0];
+		if (parent) {
+			const path = parent.relativePath
+				? repository.relativePath.slice(parent.relativePath.length + 1)
+				: repository.relativePath;
+			const recorded = await gitText(await safePath(state.root, parent.relativePath), [
+				'rev-parse',
+				'--verify',
+				'--end-of-options',
+				`HEAD:${path}`,
+			]).catch(() => '');
+			if (/^[0-9a-f]{40,64}$/.test(recorded)) {
+				const commit = await gitText(repository.source, [
+					'rev-parse',
+					'--verify',
+					'--end-of-options',
+					`${recorded}^{commit}`,
+				]).catch(() => '');
+				if (commit) return commit;
+			}
+		}
+	}
+	return gitText(repository.source, ['rev-parse', '--verify', 'HEAD^{commit}']);
+}
+
 /** Crash-retryable preparation outside source repositories. No shell interpolation for Git. */
 export class Worktrees {
 	constructor(
@@ -61,13 +101,17 @@ export class Worktrees {
 	private async file(key: TaskKey) {
 		return safePath(await this.store.taskDir(key), 'worktree.json');
 	}
-	/** spec/tasks#delete-task: the branch a removed worktree leaves behind; the next preparation of this task may take it again. */
-	private async released(key: TaskKey): Promise<string | null> {
+	/** spec/tasks#delete-task: the branch a removed worktree leaves behind and the repos whose copies held it; the next preparation of this
+	 *  task may take it again there. `sources` is absent in a marker written before it was recorded. */
+	private async released(key: TaskKey): Promise<{ branch: string; sources?: string[] } | null> {
 		try {
 			const doc = await readDocument(
 				await safePath(await this.store.taskDir(key), 'worktree-released.json')
 			);
-			return typeof doc.branch === 'string' && validBranch(doc.branch) ? doc.branch : null;
+			if (typeof doc.branch !== 'string' || !validBranch(doc.branch)) return null;
+			return Array.isArray(doc.sources) && doc.sources.every((item) => typeof item === 'string')
+				? { branch: doc.branch, sources: doc.sources as string[] }
+				: { branch: doc.branch };
 		} catch (error) {
 			if (isRecord(error) && error.code === 'ENOENT') return null;
 			throw error;
@@ -120,6 +164,7 @@ export class Worktrees {
 				!['root', 'submodule', 'nested', 'worktree'].includes(String(repo.kind)) ||
 				typeof repo.ready !== 'boolean' ||
 				(repo.removed !== undefined && typeof repo.removed !== 'boolean') ||
+				(repo.owned !== undefined && typeof repo.owned !== 'boolean') ||
 				seen.has(repo.relativePath)
 			)
 				throw new Error('Invalid worktree repository');
@@ -175,11 +220,16 @@ export class Worktrees {
 				if (!root) throw new Error('The project must be a Git repository to create a worktree');
 				if (options.scopeIds?.some((id) => !found.some((scope) => scope.id === id)))
 					throw new Error('A selected repo is unavailable');
+				// spec/tasks#worktree-preparation: a repo outside the task is context; when it is unavailable or holds the branch it stays out, it never vetoes the launch.
+				const context = new Set(options.ownHead ?? []);
 				// spec/projects-and-board#external-folders: an external repo or a folder without git does not go into the worktree; it stays in place.
 				const selected = found.filter(
 					(scope) =>
 						inRootKind(scope.kind) &&
-						(scope === root || !options.scopeIds || options.scopeIds.includes(scope.id))
+						(scope === root ||
+							!options.scopeIds ||
+							options.scopeIds.includes(scope.id) ||
+							context.has(scope.id))
 				);
 				// Parents precede children; among siblings submodules precede independent repos.
 				selected.sort(
@@ -189,11 +239,20 @@ export class Worktrees {
 						(a.kind === 'submodule' ? -1 : 0) - (b.kind === 'submodule' ? -1 : 0) ||
 						a.path.localeCompare(b.path)
 				);
-				const own = (await this.released(key)) === options.branch;
-				for (const scope of selected) {
+				const released = await this.released(key);
+				// A required repo trusts the task-wide marker; a repo outside the task only when its own copy held the branch.
+				const own = (scope: (typeof selected)[number]) =>
+					released?.branch === options.branch &&
+					(released.sources
+						? released.sources.includes(scope.path)
+						: scope === root || !context.has(scope.id));
+				for (const scope of [...selected]) {
 					await gitText(scope.path, ['check-ref-format', '--branch', options.branch]);
-					if (!own && (await branchExists(scope.path, options.branch)))
-						throw new Error(`Branch already exists in ${scope.name}`);
+					if (!own(scope) && (await branchExists(scope.path, options.branch))) {
+						if (scope === root || !context.has(scope.id))
+							throw new Error(`Branch already exists in ${scope.name}`);
+						selected.splice(selected.indexOf(scope), 1);
+					}
 				}
 				state = {
 					schemaVersion: 1,
@@ -217,84 +276,112 @@ export class Worktrees {
 			};
 			await save();
 			await rm(await safePath(dir, 'worktree-released.json'), { force: true });
+			const ownHead = new Set(options.ownHead ?? []);
 			try {
-				for (const repository of state.repositories) {
+				for (const repository of [...state.repositories]) {
 					signal?.throwIfAborted();
-					const target = await safePath(state.root, repository.relativePath);
-					state.step = repository.relativePath || '.';
-					await save();
-					const registered = (await worktreePaths(repository.source)).includes(target);
-					if (registered) {
-						if ((await gitText(target, ['symbolic-ref', '--short', 'HEAD'])) !== state.branch)
-							throw new Error(`Worktree branch changed in ${state.step}`);
-					} else {
-						if (repository.ready) throw new Error(`Prepared worktree is missing in ${state.step}`);
-						await mkdir(dirname(target), { recursive: true, mode: 0o700 });
-						if (await branchExists(repository.source, state.branch))
-							await gitText(repository.source, ['worktree', 'add', '--', target, state.branch]);
-						else if (options.starts?.[repository.relativePath]) {
-							// spec/tasks#worktree-move: a running task's copy starts at its repo's own HEAD.
-							const start = options.starts[repository.relativePath]!;
-							if (!/^[0-9a-f]{40,64}$/.test(start)) throw new Error('Invalid start commit');
-							await gitText(repository.source, [
-								'worktree',
-								'add',
-								'-b',
-								state.branch,
-								'--',
-								target,
-								start,
-							]);
+					const context = repository.relativePath !== '' && ownHead.has(scopeId(repository.source));
+					try {
+						const target = await safePath(state.root, repository.relativePath);
+						state.step = repository.relativePath || '.';
+						await save();
+						const registered = (await worktreePaths(repository.source)).includes(target);
+						if (registered) {
+							if ((await gitText(target, ['symbolic-ref', '--short', 'HEAD'])) !== state.branch)
+								throw new Error(`Worktree branch changed in ${state.step}`);
 						} else {
-							// spec/tasks#sheet-base-ref: the project's root must have the base; another root without that branch starts from its own default.
-							const other = repository.relativePath !== '',
-								fetch = (ref: string) =>
-									ref.startsWith('origin/')
-										? gitText(repository.source, ['fetch', '--quiet', '--', 'origin', ref.slice(7)])
-										: Promise.resolve(''),
-								commit = (ref: string) =>
-									gitText(repository.source, [
-										'rev-parse',
-										'--verify',
-										'--end-of-options',
-										`${ref}^{commit}`,
-									]);
-							let base: string;
-							try {
-								await fetch(state.baseRef).catch((error) => {
-									if (!other) throw error;
-								});
-								base = await commit(state.baseRef);
-							} catch (error) {
-								// spec/pull-requests-and-ci#review-with-agent: the PR ref exists only in that PR's repo; the worktree's other repos (the project root) check out their own HEAD.
-								if (state.baseRef.startsWith('refs/brigadir-v2/pr/')) base = await commit('HEAD');
-								else if (!other) throw error;
-								else {
-									// Its local branch of that name first, then its own default.
-									const local = state.baseRef.startsWith('origin/')
-										? await commit(state.baseRef.slice(7)).catch(() => null)
-										: null;
-									if (local) base = local;
+							if (repository.ready)
+								throw new Error(`Prepared worktree is missing in ${state.step}`);
+							await mkdir(dirname(target), { recursive: true, mode: 0o700 });
+							if (await branchExists(repository.source, state.branch))
+								await gitText(repository.source, ['worktree', 'add', '--', target, state.branch]);
+							else if (options.starts?.[repository.relativePath]) {
+								// spec/tasks#worktree-move: a running task's copy starts at its repo's own HEAD.
+								const start = options.starts[repository.relativePath]!;
+								if (!/^[0-9a-f]{40,64}$/.test(start)) throw new Error('Invalid start commit');
+								await gitText(repository.source, [
+									'worktree',
+									'add',
+									'-b',
+									state.branch,
+									'--',
+									target,
+									start,
+								]);
+							} else if (context) {
+								// spec/tasks#worktree-preparation: a repo outside the task never takes the task's base.
+								await gitText(repository.source, [
+									'worktree',
+									'add',
+									'-b',
+									state.branch,
+									'--',
+									target,
+									await outsideStart(state, repository),
+								]);
+							} else {
+								// spec/tasks#sheet-base-ref: the project's root must have the base; another root without that branch starts from its own default.
+								const other = repository.relativePath !== '',
+									fetch = (ref: string) =>
+										ref.startsWith('origin/')
+											? gitText(repository.source, [
+													'fetch',
+													'--quiet',
+													'--no-recurse-submodules',
+													'--',
+													'origin',
+													ref.slice(7),
+												])
+											: Promise.resolve(''),
+									commit = (ref: string) =>
+										gitText(repository.source, [
+											'rev-parse',
+											'--verify',
+											'--end-of-options',
+											`${ref}^{commit}`,
+										]);
+								let base: string;
+								try {
+									await fetch(state.baseRef).catch((error) => {
+										if (!other) throw error;
+									});
+									base = await commit(state.baseRef);
+								} catch (error) {
+									// spec/pull-requests-and-ci#review-with-agent: the PR ref exists only in that PR's repo; the worktree's other repos (the project root) check out their own HEAD.
+									if (state.baseRef.startsWith('refs/brigadir-v2/pr/')) base = await commit('HEAD');
+									else if (!other) throw error;
 									else {
-										const fallback = await defaultBaseRef(repository.source);
-										await fetch(fallback).catch(() => '');
-										base = await commit(fallback);
+										// Its local branch of that name first, then its own default.
+										const local = state.baseRef.startsWith('origin/')
+											? await commit(state.baseRef.slice(7)).catch(() => null)
+											: null;
+										if (local) base = local;
+										else {
+											const fallback = await defaultBaseRef(repository.source);
+											await fetch(fallback).catch(() => '');
+											base = await commit(fallback);
+										}
 									}
 								}
+								await gitText(repository.source, [
+									'worktree',
+									'add',
+									'-b',
+									state.branch,
+									'--',
+									target,
+									base,
+								]);
 							}
-							await gitText(repository.source, [
-								'worktree',
-								'add',
-								'-b',
-								state.branch,
-								'--',
-								target,
-								base,
-							]);
 						}
+						repository.ready = true;
+						await save();
+					} catch (error) {
+						// spec/tasks#worktree-preparation: a repo outside the task that cannot be copied stays out of the worktree.
+						if (!context || repository.ready || signal?.aborted) throw error;
+						state.repositories = state.repositories.filter((repo) => repo !== repository);
+						await save();
 					}
-					repository.ready = true;
-					await save();
 				}
 				if (options.copyEnvFiles) {
 					state.step = 'env';
@@ -304,7 +391,16 @@ export class Worktrees {
 						await copyEnvFiles(
 							repository.source,
 							await safePath(state.root, repository.relativePath)
-						);
+						).catch((error) => {
+							// spec/tasks#worktree-preparation: a repo outside the task never fails the preparation.
+							if (
+								!repository.relativePath ||
+								!ownHead.has(scopeId(repository.source)) ||
+								signal?.aborted
+							)
+								throw error;
+							return [];
+						});
 					}
 				}
 				if (state.setupCommand.trim()) {
@@ -373,8 +469,19 @@ export class Worktrees {
 			for (const repo of [...state.repositories].reverse()) {
 				if (repo.removed) continue;
 				const target = await safePath(state.root, repo.relativePath);
-				if ((await worktreePaths(repo.source)).includes(target))
+				if ((await worktreePaths(repo.source)).includes(target)) {
+					// A copy made before its ready flag reached disk still holds the task branch; record that before the copy goes.
+					if (
+						!repo.ready &&
+						!repo.owned &&
+						(await gitText(target, ['symbolic-ref', '--short', '-q', 'HEAD']).catch(() => '')) ===
+							state.branch
+					) {
+						repo.owned = true;
+						await atomicJson(await this.file(key), state);
+					}
 					await gitText(repo.source, ['worktree', 'remove', '--force', '--', target]);
+				}
 				repo.removed = true;
 				await atomicJson(await this.file(key), state);
 			}
@@ -383,6 +490,9 @@ export class Worktrees {
 			await atomicJson(await safePath(dir, 'worktree-released.json'), {
 				schemaVersion: 1,
 				branch: state.branch,
+				sources: state.repositories
+					.filter((repo) => repo.ready || repo.owned)
+					.map((repo) => repo.source),
 			});
 		});
 	}

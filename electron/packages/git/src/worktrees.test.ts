@@ -294,6 +294,304 @@ it('fetches the requested origin base rather than copying the current branch or 
 	expect(await gitText(repo, ['diff', '--cached'])).toBe(index);
 	await trees.remove(task);
 });
+it('starts a repo outside the task at its own HEAD with no fetch, where without ownHead it starts from its own default (spec/tasks#worktree-preparation)', async () => {
+	const { root, repo, store, task, trees } = await setup();
+	await writeFile(join(repo, '.gitignore'), 'apps/\n');
+	await gitText(repo, ['add', '.']);
+	await gitText(repo, ['commit', '-m', 'Ignore apps']);
+	await gitText(root, ['clone', '--bare', repo, join(root, 'remote.git')]);
+	await gitText(repo, ['remote', 'add', 'origin', join(root, 'remote.git')]);
+	// A nested repo on `master` whose origin has no `main`, with a local commit origin lacks.
+	const couriers = join(repo, 'apps/couriers'),
+		couriersOrigin = join(root, 'couriers.git');
+	await repository(couriers);
+	await gitText(couriers, ['branch', '-m', 'master']);
+	await gitText(root, ['clone', '--bare', couriers, couriersOrigin]);
+	await gitText(couriers, ['remote', 'add', 'origin', couriersOrigin]);
+	await gitText(couriers, ['fetch', '--quiet', 'origin']);
+	const pushed = await gitText(couriers, ['rev-parse', 'origin/master']);
+	await writeFile(join(couriers, 'local.txt'), 'not pushed\n');
+	await gitText(couriers, ['add', '.']);
+	await gitText(couriers, ['commit', '-m', 'Local only']);
+	const head = await gitText(couriers, ['rev-parse', 'HEAD']),
+		nested = (await discoverScopes(await realpath(repo))).find(
+			(scope) => scope.name === 'apps/couriers'
+		)!;
+	// An unreachable origin: any fetch there would fail the preparation.
+	await gitText(couriers, ['remote', 'set-url', 'origin', join(root, 'missing.git')]);
+	const outside = await trees.prepare(task, {
+		branch: 'brigadir/outside',
+		baseRef: 'origin/main',
+		ownHead: [nested.id],
+	});
+	expect(outside.state).toBe('ready');
+	expect(outside.repositories.map((item) => [item.relativePath, item.ready])).toEqual([
+		['', true],
+		['apps/couriers', true],
+	]);
+	const copy = join(outside.root, 'apps/couriers');
+	expect(await gitText(copy, ['branch', '--show-current'])).toBe('brigadir/outside');
+	expect(await gitText(copy, ['rev-parse', 'HEAD'])).toBe(head);
+	expect(await readFile(join(copy, 'local.txt'), 'utf8')).toBe('not pushed\n');
+	expect(await gitText(couriers, ['rev-parse', 'brigadir/outside'])).toBe(head);
+	await trees.remove(task);
+	// The same repo in the task, without ownHead: its own default, origin/master, without the local commit.
+	await gitText(couriers, ['remote', 'set-url', 'origin', couriersOrigin]);
+	const other = await store.createTask(task.projectId, 'In the task', 'claude'),
+		inside = await trees.prepare(other, { branch: 'brigadir/inside', baseRef: 'origin/main' });
+	expect(inside.state).toBe('ready');
+	const insideCopy = join(inside.root, 'apps/couriers');
+	expect(await gitText(insideCopy, ['rev-parse', 'HEAD'])).toBe(pushed);
+	await expect(readFile(join(insideCopy, 'local.txt'))).rejects.toThrow();
+	await trees.remove(other);
+}, 20000);
+it('starts a submodule outside the task at the commit its parent copy records, or at its own HEAD when that commit is missing (spec/tasks#worktree-preparation)', async () => {
+	const { root, repo, store, task, trees } = await setup(),
+		module = join(root, 'module');
+	await repository(module);
+	await gitText(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', module, 'skills']);
+	await gitText(repo, ['commit', '-m', 'Submodule']);
+	const skills = join(repo, 'skills'),
+		recorded = await gitText(repo, ['rev-parse', 'HEAD:skills']);
+	// The submodule checkout has moved on past the commit the root records.
+	await gitText(skills, ['config', 'user.name', 'Fixture']);
+	await gitText(skills, ['config', 'user.email', 'fixture@example.invalid']);
+	await writeFile(join(skills, 'later.txt'), 'later\n');
+	await gitText(skills, ['add', '.']);
+	await gitText(skills, ['commit', '-m', 'Later']);
+	const head = await gitText(skills, ['rev-parse', 'HEAD']);
+	expect(head).not.toBe(recorded);
+	const skillsId = (await discoverScopes(await realpath(repo))).find(
+		(scope) => scope.name === 'skills'
+	)!.id;
+	const state = await trees.prepare(task, {
+		branch: 'brigadir/skills',
+		baseRef: 'main',
+		ownHead: [skillsId],
+	});
+	expect(state.repositories.map((item) => [item.relativePath, item.ready])).toEqual([
+		['', true],
+		['skills', true],
+	]);
+	expect(await gitText(join(state.root, 'skills'), ['rev-parse', 'HEAD'])).toBe(recorded);
+	expect(await gitText(join(state.root, 'skills'), ['branch', '--show-current'])).toBe(
+		'brigadir/skills'
+	);
+	expect(await gitText(state.root, ['status', '--porcelain'])).toBe('');
+	await trees.remove(task);
+	// A gitlink to a commit the submodule does not have: its own HEAD instead.
+	const missing = 'deadbeef'.repeat(5);
+	await gitText(repo, ['update-index', '--cacheinfo', `160000,${missing},skills`]);
+	await gitText(repo, ['commit', '-m', 'Unknown gitlink']);
+	const other = await store.createTask(task.projectId, 'Fallback', 'claude'),
+		fallback = await trees.prepare(other, {
+			branch: 'brigadir/skills-fallback',
+			baseRef: 'main',
+			ownHead: [skillsId],
+		});
+	expect(fallback.state).toBe('ready');
+	expect(await gitText(join(fallback.root, 'skills'), ['rev-parse', 'HEAD'])).toBe(head);
+	await trees.remove(other);
+}, 20000);
+it('copies a repo outside the task as context but never lets it veto: an unavailable one or one holding the branch stays out (spec/tasks#worktree-preparation)', async () => {
+	const { repo, task, trees } = await setup();
+	await writeFile(join(repo, '.gitignore'), 'apps/\n');
+	await gitText(repo, ['add', '.']);
+	await gitText(repo, ['commit', '-m', 'Ignore apps']);
+	for (const name of ['admin', 'context', 'held']) await repository(join(repo, 'apps', name));
+	const found = await discoverScopes(await realpath(repo)),
+		id = (name: string) => found.find((scope) => scope.name === name)!.id,
+		options = {
+			branch: 'brigadir/held',
+			baseRef: 'main',
+			scopeIds: [id('apps/admin')],
+			ownHead: ['0000000000000000', id('apps/context'), id('apps/held')],
+		};
+	await gitText(join(repo, 'apps/admin'), ['branch', 'brigadir/held']);
+	await gitText(join(repo, 'apps/held'), ['branch', 'brigadir/held']);
+	// A selected repo holding the branch still refuses the launch.
+	await expect(trees.prepare(task, options)).rejects.toThrow('Branch already exists in apps/admin');
+	expect(await trees.read(task)).toBeNull();
+	await gitText(join(repo, 'apps/admin'), ['branch', '-D', 'brigadir/held']);
+	const state = await trees.prepare(task, options);
+	expect(state.state).toBe('ready');
+	expect(state.repositories.map((item) => item.relativePath)).toEqual([
+		'',
+		'apps/admin',
+		'apps/context',
+	]);
+	expect(await readFile(join(state.root, 'apps/context/package.json'), 'utf8')).toBe('{}\n');
+	await expect(readFile(join(state.root, 'apps/held/package.json'))).rejects.toThrow();
+	expect(await worktreePaths(join(repo, 'apps/held'))).toEqual([
+		await realpath(join(repo, 'apps/held')),
+	]);
+	await trees.remove(task);
+}, 20000);
+it('leaves out a repo outside the task whose copy fails and goes on (spec/tasks#worktree-preparation)', async () => {
+	const { repo, task, trees } = await setup();
+	await writeFile(join(repo, '.gitignore'), 'apps/\n');
+	await gitText(repo, ['add', '.']);
+	await gitText(repo, ['commit', '-m', 'Ignore apps']);
+	await repository(join(repo, 'apps/context'));
+	// No commit: its HEAD is unborn, so it has nothing to copy.
+	await mkdir(join(repo, 'apps/empty'), { recursive: true });
+	await gitText(join(repo, 'apps/empty'), ['init', '-b', 'main']);
+	const found = await discoverScopes(await realpath(repo)),
+		empty = found.find((scope) => scope.name === 'apps/empty'),
+		context = found.find((scope) => scope.name === 'apps/context')!;
+	expect(empty).toBeDefined();
+	const state = await trees.prepare(task, {
+		branch: 'brigadir/unborn',
+		baseRef: 'main',
+		scopeIds: [],
+		ownHead: [empty!.id, context.id],
+	});
+	expect(state.state).toBe('ready');
+	expect(state.repositories.map((item) => item.relativePath)).toEqual(['', 'apps/context']);
+	expect((await trees.read(task))!.repositories.map((item) => item.relativePath)).toEqual([
+		'',
+		'apps/context',
+	]);
+	await trees.remove(task);
+}, 20000);
+it('fetches the base without recursing into submodules, so an unreachable submodule origin does not fail the root (spec/tasks#worktree-preparation)', async () => {
+	const { root, repo, task, trees } = await setup(),
+		module = join(root, 'module'),
+		remote = join(root, 'remote.git');
+	await repository(module);
+	await gitText(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', module, 'skills']);
+	await gitText(repo, ['commit', '-m', 'Submodule']);
+	await gitText(root, ['clone', '--bare', repo, remote]);
+	await gitText(repo, ['remote', 'add', 'origin', remote]);
+	await gitText(repo, ['fetch', '--quiet', 'origin']);
+	// origin/main moves skills to a commit the local submodule has never fetched.
+	await writeFile(join(module, 'later.txt'), 'later\n');
+	await gitText(module, ['add', '.']);
+	await gitText(module, ['commit', '-m', 'Later']);
+	const later = await gitText(module, ['rev-parse', 'HEAD']);
+	await gitText(repo, ['update-index', '--cacheinfo', `160000,${later},skills`]);
+	await gitText(repo, ['commit', '-m', 'Bump skills']);
+	const bumped = await gitText(repo, ['rev-parse', 'HEAD']);
+	await gitText(repo, ['push', '--quiet', remote, 'HEAD:main']);
+	await gitText(repo, ['reset', '--quiet', '--hard', 'HEAD~1']);
+	const skills = join(repo, 'skills'),
+		head = await gitText(skills, ['rev-parse', 'HEAD']);
+	// A default fetch would also fetch skills from here and fail with `Errors during submodule fetch`.
+	await gitText(skills, ['remote', 'set-url', 'origin', join(root, 'missing.git')]);
+	const skillsId = (await discoverScopes(await realpath(repo))).find(
+		(scope) => scope.name === 'skills'
+	)!.id;
+	const state = await trees.prepare(task, {
+		branch: 'brigadir/no-recurse',
+		baseRef: 'origin/main',
+		ownHead: [skillsId],
+	});
+	expect(state.state).toBe('ready');
+	expect(await gitText(state.root, ['rev-parse', 'HEAD'])).toBe(bumped);
+	// The recorded commit is not in the submodule: its own HEAD.
+	expect(await gitText(join(state.root, 'skills'), ['rev-parse', 'HEAD'])).toBe(head);
+	await trees.remove(task);
+}, 20000);
+it('trusts a released branch only in the repos whose copies held it: a repo outside the task with its own branch of that name stays out after removal (spec/tasks#worktree-preparation)', async () => {
+	const { repo, store, task, trees } = await setup();
+	await writeFile(join(repo, '.gitignore'), 'apps/\n');
+	await gitText(repo, ['add', '.']);
+	await gitText(repo, ['commit', '-m', 'Ignore apps']);
+	const held = join(repo, 'apps/held');
+	await repository(held);
+	await gitText(held, ['branch', 'brigadir/released']);
+	await writeFile(join(held, 'later.txt'), 'later\n');
+	await gitText(held, ['add', '.']);
+	await gitText(held, ['commit', '-m', 'Later']);
+	const original = await gitText(held, ['rev-parse', 'brigadir/released']),
+		heldId = (await discoverScopes(await realpath(repo))).find(
+			(scope) => scope.name === 'apps/held'
+		)!.id,
+		options = { branch: 'brigadir/released', baseRef: 'main', scopeIds: [], ownHead: [heldId] };
+	const first = await trees.prepare(task, options);
+	expect(first.repositories.map((item) => item.relativePath)).toEqual(['']);
+	await trees.remove(task);
+	const marker = JSON.parse(
+		await readFile(join(await store.taskDir(task), 'worktree-released.json'), 'utf8')
+	);
+	expect(marker).toMatchObject({ branch: 'brigadir/released', sources: [await realpath(repo)] });
+	const second = await trees.prepare(task, options);
+	expect(second.state).toBe('ready');
+	expect(second.repositories.map((item) => item.relativePath)).toEqual(['']);
+	expect(await gitText(held, ['rev-parse', 'brigadir/released'])).toBe(original);
+	expect(await worktreePaths(held)).toEqual([await realpath(held)]);
+	await trees.remove(task);
+}, 20000);
+it('ignores a failed .env copy into a repo outside the task but fails on the same error in a selected repo (spec/tasks#worktree-preparation)', async () => {
+	const { repo, store, task, trees } = await setup();
+	await writeFile(join(repo, '.gitignore'), 'apps/\n');
+	await gitText(repo, ['add', '.']);
+	await gitText(repo, ['commit', '-m', 'Ignore apps']);
+	const context = join(repo, 'apps/context');
+	await repository(context);
+	await writeFile(join(context, '.gitignore'), '.env*\n');
+	await writeFile(join(context, 'sub'), 'a tracked file\n');
+	await gitText(context, ['add', '.']);
+	await gitText(context, ['commit', '-m', 'Tracked sub']);
+	// In the source `sub` is now a folder with an ignored .env; the copy has the tracked file `sub`, so the .env cannot land there.
+	await rm(join(context, 'sub'));
+	await mkdir(join(context, 'sub'));
+	await writeFile(join(context, 'sub/.env'), 'SECRET=1\n');
+	const contextId = (await discoverScopes(await realpath(repo))).find(
+		(scope) => scope.name === 'apps/context'
+	)!.id;
+	const outside = await trees.prepare(task, {
+		branch: 'brigadir/env-outside',
+		baseRef: 'main',
+		copyEnvFiles: true,
+		scopeIds: [],
+		ownHead: [contextId],
+	});
+	expect(outside.state).toBe('ready');
+	expect(outside.repositories.map((item) => item.relativePath)).toEqual(['', 'apps/context']);
+	await trees.remove(task);
+	const selected = await store.createTask(task.projectId, 'Selected', 'claude');
+	await expect(
+		trees.prepare(selected, {
+			branch: 'brigadir/env-selected',
+			baseRef: 'main',
+			copyEnvFiles: true,
+			scopeIds: [contextId],
+			ownHead: [],
+		})
+	).rejects.toThrow();
+	expect(await trees.read(selected)).toMatchObject({ state: 'failed', step: 'env' });
+	await trees.remove(selected);
+}, 20000);
+it('takes its branch back after removing copies made before their ready flag reached disk (spec/tasks#delete-task)', async () => {
+	const { repo, store, task, trees } = await setup();
+	await writeFile(join(repo, '.gitignore'), 'apps/\n');
+	await gitText(repo, ['add', '.']);
+	await gitText(repo, ['commit', '-m', 'Ignore apps']);
+	const admin = join(repo, 'apps/admin');
+	await repository(admin);
+	const adminId = (await discoverScopes(await realpath(repo))).find(
+			(scope) => scope.name === 'apps/admin'
+		)!.id,
+		options = { branch: 'brigadir/crashed', baseRef: 'main', scopeIds: [adminId] };
+	expect((await trees.prepare(task, options)).state).toBe('ready');
+	// A crash right after `worktree add`: the copies exist on the task branch, the manifest still says not ready.
+	const file = join(await store.taskDir(task), 'worktree.json'),
+		manifest = JSON.parse(await readFile(file, 'utf8')) as WorktreeState;
+	manifest.state = 'preparing';
+	for (const item of manifest.repositories) item.ready = false;
+	await writeFile(file, JSON.stringify(manifest));
+	await trees.remove(task);
+	const marker = JSON.parse(
+		await readFile(join(await store.taskDir(task), 'worktree-released.json'), 'utf8')
+	);
+	expect(marker.branch).toBe('brigadir/crashed');
+	expect([...marker.sources].sort()).toEqual([await realpath(admin), await realpath(repo)].sort());
+	const again = await trees.prepare(task, options);
+	expect(again.state).toBe('ready');
+	expect(again.repositories.map((item) => item.relativePath)).toEqual(['', 'apps/admin']);
+	await trees.remove(task);
+}, 20000);
 it('counts uncommitted files per repo without the submodule echo and prepares again on its own released branch (spec/tasks#delete-task)', async () => {
 	const { root, repo, store, task, trees } = await setup(),
 		module = join(root, 'module');

@@ -1,6 +1,6 @@
 # Tasks
 
-A task is one unit of agent work inside a project: a prompt, the repos it may touch, an isolation mode, and one agent session (or a crew, see [Crew](crew.md)). This file covers the task model and its states, how a task is created and started (the New task sheet, fast start, backlog, quick tasks, agent proposals), how its workspace is prepared and locked, and how it ends (stop, delete, worktree removal, archive, and cleaning up old branches).
+A task is one unit of agent work inside a project: a prompt, the repos it may touch, an isolation mode, and one agent session (or a crew, see [Crew](crew.md)). This file covers the task model and its states, how a task is created and started (the New task sheet, fast start, backlog, quick tasks, agent proposals), how its workspace is prepared and locked, and how it ends (stop, delete, worktree removal, archive, and cleaning up old branches and worktrees).
 
 <a id="task-model"></a>
 ## Task model
@@ -472,7 +472,7 @@ Settings ▸ Agents ▸ Tasks ▸ `Archive completed`: `Never`, `After 1 day`, `
 Opened by: View ▸ `Archive…` `⌥⌘A` (Windows/Linux `Alt+Shift+A`); the archive button in the sidebar header next to `All projects` (count of the whole archive, hidden when empty); the mini button in a project row (that project's count, hidden at 0); the `Archive N` button in the project screen toolbar left of Board / List (the project, or all on All projects); a Search Everywhere group `In the archive` (only for a typed query, under live tasks; `↩` opens read-only, `⌘↩` restores; data from `archiveSearch` in `core`).
 
 - Modal over the window, `min(880, 100vw − 48) × min(600, 100vh − 80)`, `PopupClose`; the window colour, radius 14, `--pop-shadow`. The header is 52 px under a half-pixel hair, the footer 40 px over one (11.5 `--fg3`, `Delete all…` a red ghost pill); an action's error is a 30 px red band under the header.
-- Header: the `Tasks · Branches` segment (the window's accessible name stays `Archive`; [Branches](#branch-cleanup)), search `Search the archive: title, prompt, branch` (focused), a filled project popup 170 wide (`All projects` or one, with ✓, opens below), segments `All` / `Manually` / `Auto`.
+- Header: the `Tasks · Branches · Worktrees` segment (the window's accessible name stays `Archive`; [Branches and worktrees](#branch-cleanup)), search `Search the archive: title, prompt, branch` (focused), a filled project popup 170 wide (`All projects` or one, with ✓, opens below), segments `All` / `Manually` / `Auto`.
 - List grouped by archive time: `Today`, `This week`, then months. Row: status mark in the archived status's color (Done green, failed red, completed `--fg3`, interrupted/backlog `--fg2`), project icon, title, project · branch, way mark (box = manual, clock = auto) with `manual · yesterday`, provider glyph; `Restore from archive` on hover/selection (hidden by opacity, so Tab reaches it). Rows are 44 px of radius 9 under 30 px group captions (11 / 600 `--fg3`): the title 13 / 500, the second line 11.5 `--fg3`, the way 11.5 `--fg3` in 156 px. Hovered row `--hover`, selected row `--sel`. Right-click opens the native row menu (`Open task`, `Restore from archive`, `Show diff`, `Copy task title`, `Delete task…`).
 - Preview (340 px behind a half-pixel hair, 16 / 18 px in): title 15 / 600, `project · agent · in the archive <when>` 12 `--fg2`, prompt 13 / 19, then on a radius-10 tint the facts (12.5 / 18, `--fg3` glyphs) — branch, worktree state (removed / kept with N uncommitted files / main tree), colored `+N −M`; `Restore` (primary), `Open`, `Delete` (danger outline button).
 - Multi-select with `⌘`-click / `⇧`-click: full-height panel `Selected {n}` with `Restore {n}` and `Delete…`.
@@ -481,37 +481,42 @@ Opened by: View ▸ `Archive…` `⌥⌘A` (Windows/Linux `Alt+Shift+A`); the ar
 - Delete from the window: in-app dialog on the popover glass (radius 14, a 44 px head, the footer under a half-pixel hair) opened with `Delete` focused over `--modal-scrim` — "Delete N tasks from the archive?", "Chat logs and change snapshots go to the Trash", `Branches stay: …`, worktree state; `Cancel` / red `Delete`; then the normal deletion path without a second question.
 
 <a id="branch-cleanup"></a>
-### Branches in the archive
+### Branches and worktrees in the archive
 
-Find old local branches and the worktrees they hold, and delete them. Deletion is always the person's action: there
-is no automatic pass and no deletion offered anywhere else.
+Find old local branches and worktrees, and delete them. Deletion is always the person's action: there is no automatic
+pass and no deletion offered anywhere else.
 
-Opened by: the `Tasks · Branches` segment that stands in place of the `Archive` title in the window's header; View ▸
-`Clean up branches…` (no shortcut), which opens the window on `Branches`. The window remembers the last segment
-until the app quits.
+Opened by: the `Tasks · Branches · Worktrees` segment that stands in place of the `Archive` title in the window's
+header; View ▸ `Clean up branches…` (no shortcut), which opens the window on `Branches`. The window remembers the last
+segment until the app quits. Both views read one list (`core/branch-cleanup.ts`); the project popup is shared with
+`Tasks`.
 
 <a id="branch-cleanup-model"></a>
 #### What is listed
 
-- **A row is one branch name in one project** (`BranchCleanupRow`, `core/branch-cleanup.ts`). A task's worktree has
-  the same branch in every root, so the row gathers the name from every git root of the project (root repo,
-  submodules, nested repos) and lists the repos it is in. Rows come from local refs (`refs/heads`) only; a branch
-  that exists only on origin is not listed.
-- **A leftover worktree** under `~/.brigadir/worktrees/<projectId>/<taskId>` whose task no longer exists is a row
-  too, named by its branch, or by `Worktree without a task` when its copies are on a detached head.
-- **Owner:** the task whose `launch.branch` or `worktree-released.json` names the branch, with crew branches
-  (`<foreman branch>-<agent>`) under their foreman; otherwise none. Branches made by hand have no owner.
+- **Branches.** A branch row is one branch name in one project (`BranchCleanupRow`). A task's worktree has the same
+  branch in every root, so the row gathers the name from every git root of the project (root repo, submodules, nested
+  repos) and lists the repos it is in. Rows come from local refs (`refs/heads`) only; a branch that exists only on
+  origin is not listed.
+- **Worktrees.** A worktree row is one linked worktree folder (`WorktreeCleanupRow`) from `git worktree list` of every
+  root: Brigadir's own under `~/.brigadir/worktrees/<projectId>/<taskId>` (one row for the task's whole tree, all
+  roots), and worktrees other tools made (for example `.claude/worktrees/*`). A row knows its branch, or `detached`.
+- **Owner:** the task whose `launch.branch` or `worktree-released.json` names the branch, or whose folder holds the
+  worktree, with crew branches (`<foreman branch>-<agent>`) under their foreman; otherwise none. A Brigadir worktree
+  whose task no longer exists is `Worktree without a task`.
 - **Merged** when, in every repo that has the branch, its tip is reachable from the default branch (`origin/HEAD`,
   else `main`, else `master`; local or on origin), or a PR of the same repo with this head branch is merged (a squash
   merge is not reachable, the PR says it). PR state comes from the forge's PR cache; without `gh` only reachability
-  counts.
-- **Last used** is the later of the tip's committer date and the owner's last activity (`task.updatedAt`).
-- **Worktree size** is the size on disk of the owner's worktree folder, counted in main in the background after the
-  view opens (`…` meanwhile) and kept while the window is open.
-- **In use**, never deletable here: the default branch; the branch checked out in the project folder of any repo; a
-  branch of a task that is not archived (its worktree belongs to the task, `Remove worktree…` is in the task); a
-  branch checked out in a worktree Brigadir does not manage (`Checked out in {path}.`). Linked worktrees whose folder
-  is gone are pruned (`git worktree prune`) before the list is read, so they do not hold a branch.
+  counts. A detached worktree is merged when its commit is in the default branch.
+- **Last used** is the latest of the tip's committer date, the owner's last activity (`task.updatedAt`) and the
+  modification time of the worktree's git index (`git rev-parse --git-path index` in it).
+- **Worktree size** is the size on disk of the folder, counted in main in the background after a view opens (`…`
+  meanwhile) and kept while the window is open.
+- **In use**, never deleted or removed here: the default branch; the branch checked out in the project folder of any
+  repo; a branch or worktree of a task that is not archived (`Remove worktree…` is in the task); a worktree a process
+  works in (a process's working folder is inside it; main reads the working folders of the person's processes when
+  the view opens); a locked worktree (`git worktree lock`). A branch checked out in a worktree is in use while that
+  worktree is. Worktrees whose folder is gone are pruned (`git worktree prune`) before the list is read.
 - Opening reads local refs at once; `fetch --prune origin` runs in the background for every repo of the shown
   projects (at most once a minute per repo, as in the [branch picker](git.md#branch-picker)) and refreshes merged
   state and origin presence.
@@ -519,51 +524,76 @@ until the app quits.
 <a id="branch-cleanup-window"></a>
 #### The Branches view
 
-- Header row (`data-size="s"`): the `Tasks · Branches` segment, search `Search branches: name, task, repo` with the
-  count of shown rows, the project popup (shared with `Tasks`), segments `Merged` / `Not merged` / `All`, `Esc`.
-  `Merged` is the default and lists merged branches that are not in use. `Not merged` lists the rest that are not in
-  use. `All` adds the branches in use, dimmed, with the reason on their second line.
+- Header row (`data-size="s"`): the view segment, search `Search branches: name, task, repo` with the count of shown
+  rows, the project popup, segments `Merged` / `Not merged` / `All`, `Esc`. `Merged` is the default and lists merged
+  branches that are not in use. `Not merged` lists the rest that are not in use. `All` adds the branches in use,
+  dimmed, with the reason on their second line.
 - List grouped by last use: `This month`, `Older than a month`, `Older than three months`; oldest last within a group.
   Row (44 px, the archive row's look): the `sidebar-branch` glyph, the branch name (mono 13 / 500); second line: the
   project tile and name, `· {n} repos` when the branch is in more than one, `· {task}` when it has an owner, with the
   owner's archive mark (`archive-box`) when it is archived. Right: the merge mark (`PR #N merged`, `merged`, or amber
-  `↑N` — commits not in the default branch, summed over repos), the worktree size with the `sidebar-worktree` glyph
-  when there is one, the last use (`3 weeks ago`).
+  `↑N` — commits not in the default branch, summed over repos), the size of its worktree with the `sidebar-worktree`
+  glyph when it is checked out in one, the last use (`3 weeks ago`).
 - Preview: the branch name 15 / 600 (mono), `project · last commit {when}` 12 `--fg2`, the last commit's subject
   13 / 19, then the facts on the tinted plate:
   - merge: `Merged into main`, `PR #N merged {when}`, `PR #N closed without merge`, or amber
     `{commits} are not in main` (per repo when they differ);
   - owner: `Task «{title}» · in the archive` with `Open task`, `Task «{title}»` for a live one, or `No task`;
-  - worktree: `Worktree · {size}`, amber `Worktree · {size} · {files} uncommitted`, or `No worktree`;
+  - worktree: `Worktree {path} · {size}`, amber `Worktree {path} · {size} · {files} uncommitted`, or `No worktree`;
   - origin: `Also on origin`, `Only local`, or `Deleted from origin`;
   - in use: the reason (`The default branch.`, `Checked out in the project folder.`, `The task is not archived.`,
-    `Checked out in {path}.`).
+    `A process works in {path}.`, `The worktree is locked.` with git's lock reason when it has one).
   Under the facts, the checkbox `Also delete on origin` (off each time the preview opens), offered only for a merged
-  branch that exists on origin and is not the default branch there. Buttons: `Delete branch` (danger outline) and
-  `Open task` when there is an owner. An in-use branch has no buttons.
+  branch that exists on origin and is not the default branch there. Buttons: `Delete branch` (danger outline), which
+  removes its worktree too, and `Open task` when there is an owner. A branch in use has no buttons.
 - Multi-select with `⌘`-click / `⇧`-click: `Selected {n}` with the names, the summed worktree size, `Also delete on
-  origin` (applies to the rows where it is offered) and `Delete…`. In-use rows cannot be selected.
+  origin` (applies to the rows where it is offered) and `Delete…`. Rows in use cannot be selected.
 - Footer: `Delete all merged…` (a red ghost pill, only on `Merged`, disabled when empty) and the keys `↑↓` select,
   `⌘⌫` delete…, `⌘O` open task; on the right `Worktrees {size}`, the sum over the shown rows.
 - Empty: `No merged branches` / `No branches`; a query without matches: `No branches match «{query}».`
 - Keyboard and errors as in the [Archive window](#archive-window); `↩` does nothing on this view.
 
-<a id="branch-cleanup-delete"></a>
-#### Deleting
+<a id="worktree-cleanup-window"></a>
+#### The Worktrees view
 
-- One in-app confirmation for every deletion (the archive's delete dialog): `Delete the branch?` / `Delete {n}
-  branches?`; facts: the names; `Worktrees are removed: {size}` when any; red `Commits only on these branches are
-  lost: {commits}` for a not merged one; red `Uncommitted worktree changes are lost: {files}` when a worktree is
-  dirty; `Also deleted on origin: {names}` when chosen. `Cancel` / red `Delete`, `Delete` focused.
-- For each row, in every repo that has the branch: the owner's worktree is removed first (the same path as
-  `Remove worktree…`; a dirty worktree only after the dialog named the files), then `git branch -d`, or `git branch
-  -D` when the branch is merged only by its PR or not merged. With `Also delete on origin`: `git push origin --delete
-  <branch>`. A failure in one repo stops that row, reports `Could not delete {branch} in {repo}.` in the window's error
-  band and leaves the other rows as they went.
-- Before deleting, main appends `{at, projectId, repo, branch, sha, origin, taskId?}` per repo to
+- Header row: the view segment, search `Search worktrees: path, branch, task` with the count, the project popup, `Esc`.
+  No filter segments: every worktree is listed, in use included.
+- List without groups, largest first. Row (44 px): the `sidebar-worktree` glyph, the branch (mono 13 / 500), or the
+  folder name with a `detached` mark; second line: the project tile and name, then `· {task}` with its archive mark
+  for Brigadir's own, `· Worktree without a task` for a leftover, or `· {path}` (mono, from the project folder, the
+  home folder as `~`) for another tool's. Right: the size (`--fg2`, amber when the worktree is dirty), the last use.
+  Rows in use are dimmed, with the `lock-branch` glyph and the reason in place of the second line's tail.
+- Preview: the full path 15 / 600 (mono), `project · {n} repos · last used {when}`, then the facts: branch and its
+  merge state, owner, `{files} uncommitted` (amber) or `No uncommitted changes`, `Made by Brigadir` or `Made by another
+  tool`, the in-use reason. Buttons: `Remove worktree` (danger outline; the branch stays) and `Open task` when there
+  is an owner. A worktree in use has no buttons.
+- Multi-select: `Selected {n}` with the paths, `Frees {size}` and `Remove…`.
+- Footer: the keys `↑↓` select, `⌘⌫` remove…, `⌘O` open task; on the right `{n} worktrees · {size}`, all shown rows,
+  in use included, and `· {size} can be removed` for the rest.
+- Empty: `No worktrees`; a query without matches: `No worktrees match «{query}».`
+
+<a id="branch-cleanup-delete"></a>
+#### Deleting and removing
+
+- One in-app confirmation for every deletion (the archive's delete dialog), `Delete` or `Remove` focused:
+  - branches: `Delete the branch?` / `Delete {n} branches?`; facts: the names; `Worktrees are removed: {size}` when
+    any; red `Commits only on these branches are lost: {commits}` for a not merged one; red `Uncommitted worktree
+    changes are lost: {files}` when a worktree is dirty; `Also deleted on origin: {names}` when chosen. `Cancel` /
+    red `Delete`.
+  - worktrees: `Remove the worktree?` / `Remove {n} worktrees?`; facts: the paths, `Frees {size}`, `Branches stay:
+    {names}`, red `Uncommitted worktree changes are lost: {files}` when one is dirty. `Cancel` / red `Remove`.
+- A worktree goes first. An owner's worktree takes the path of `Remove worktree…` and leaves the task
+  `worktree-released.json`; any other worktree goes with `git worktree remove` (`--force` only for a dirty one the
+  dialog named), and main checks again just before that no process works in it and it is not locked.
+- A branch, in every repo that has it: `git branch -d`, or `git branch -D` when it is merged only by its PR or not
+  merged. With `Also delete on origin`: `git push origin --delete <branch>`.
+- A failure in one repo stops that row, reports `Could not delete {branch} in {repo}.` or `Could not remove the
+  worktree {path}.` in the window's error band and leaves the other rows as they went.
+- Before deleting a branch, main appends `{at, projectId, repo, branch, sha, origin, taskId?}` per repo to
   `~/.brigadir/branch-cleanup.jsonl` (an append stream, [rule 10](../../AGENTS.md)).
-- After deleting, a toast in the window: `Deleted {branches}` with `Restore` (6 s), which recreates the local branches
-  at their logged SHAs. It does not bring back a worktree or a branch on origin.
+- After deleting branches, a toast in the window: `Deleted {branches}` with `Restore` (6 s), which recreates the local
+  branches at their logged SHAs. It does not bring back a worktree or a branch on origin. Removing worktrees shows
+  `Removed {worktrees} · freed {size}` without `Restore`.
 - An archived task whose branch was deleted keeps its `worktree-released.json`. When it is restored and continues,
   [preparation](#worktree-preparation) recreates the branch at the logged SHA if the commit still exists, else from the
   task's base.

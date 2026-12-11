@@ -11,7 +11,7 @@ today, one file per area. Start with [Overview](overview.md).
   and external folders, read-only scope, project knowledge, project icon) and the project screen with the task board,
   the all-projects board and PR mode.
 - [Tasks](tasks.md): task model and states, launch sheet and fast start, isolation and worktree preparation, locks and
-  conflicts, backlog, relay to a new task, live agents popup, worktree cleanup, archive with its old branches, agent-created tasks and quick
+  conflicts, backlog, relay to a new task, live agents popup, worktree cleanup, archive with its old branches and worktrees, agent-created tasks and quick
   tasks from the main tree.
 - [Sidebar](sidebar.md): layout, project groups and task rows, state icons and the unread dot, status bar chips,
   repo/scope section, filters, done-task rows, crew card rows, width, section rail and opening the last task.

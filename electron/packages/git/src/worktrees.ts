@@ -22,6 +22,8 @@ export type WorktreeOptions = {
 	copyEnvFiles?: boolean;
 	/** spec/tasks#worktree-move: each repo's own start commit by relative path; `baseRef` is then only the name shown. */
 	starts?: Record<string, string>;
+	/** spec/tasks#worktree-preparation: scope ids of repos under the root that are outside the task; their copy starts at their own `HEAD`, without fetching `baseRef`. The root always takes `baseRef`. */
+	ownHead?: string[];
 };
 type Repository = {
 	source: string;
@@ -217,6 +219,14 @@ export class Worktrees {
 			};
 			await save();
 			await rm(await safePath(dir, 'worktree-released.json'), { force: true });
+			const ownHead = new Set<string>();
+			if (options.ownHead?.length) {
+				const ids = new Set(options.ownHead);
+				for (const scope of await discoverScopes(
+					await realpath((await this.store.project(key.projectId)).path)
+				))
+					if (ids.has(scope.id)) ownHead.add(scope.path);
+			}
 			try {
 				for (const repository of state.repositories) {
 					signal?.throwIfAborted();
@@ -244,6 +254,17 @@ export class Worktrees {
 								'--',
 								target,
 								start,
+							]);
+						} else if (repository.relativePath && ownHead.has(repository.source)) {
+							// A repo outside the task has its own default branch; the task's base may not exist there.
+							await gitText(repository.source, [
+								'worktree',
+								'add',
+								'-b',
+								state.branch,
+								'--',
+								target,
+								await gitText(repository.source, ['rev-parse', '--verify', 'HEAD^{commit}']),
 							]);
 						} else {
 							// spec/tasks#sheet-base-ref: the project's root must have the base; another root without that branch starts from its own default.

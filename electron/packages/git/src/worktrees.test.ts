@@ -294,6 +294,57 @@ it('fetches the requested origin base rather than copying the current branch or 
 	expect(await gitText(repo, ['diff', '--cached'])).toBe(index);
 	await trees.remove(task);
 });
+it('a retry starts a repo outside the task at its own HEAD without fetching the base (spec/tasks#worktree-preparation)', async () => {
+	const { root, repo, task, trees } = await setup(),
+		module = join(root, 'module');
+	await repository(module);
+	await gitText(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', module, 'kit']);
+	await writeFile(join(repo, '.gitignore'), 'apps/\n');
+	await gitText(repo, ['add', '.']);
+	await gitText(repo, ['commit', '-m', 'Submodule']);
+	await gitText(root, ['clone', '--bare', repo, join(root, 'remote.git')]);
+	await gitText(repo, ['remote', 'add', 'origin', join(root, 'remote.git')]);
+	// A nested repo whose origin has only `master`: fetching `origin/main` there fails.
+	const couriers = join(repo, 'apps/couriers');
+	await repository(couriers);
+	await gitText(couriers, ['branch', '-m', 'master']);
+	await gitText(root, ['clone', '--bare', couriers, join(root, 'couriers.git')]);
+	await gitText(couriers, ['remote', 'add', 'origin', join(root, 'couriers.git')]);
+	await writeFile(join(couriers, 'local.txt'), 'not pushed\n');
+	await gitText(couriers, ['add', '.']);
+	await gitText(couriers, ['commit', '-m', 'Local only']);
+	const head = await gitText(couriers, ['rev-parse', 'HEAD']),
+		nested = (await discoverScopes(await realpath(repo))).find(
+			(scope) => scope.name === 'apps/couriers'
+		)!;
+	await expect(
+		trees.prepare(task, { branch: 'brigadir/couriers', baseRef: 'origin/main' })
+	).rejects.toThrow();
+	const failed = (await trees.read(task))!;
+	expect(failed.state).toBe('failed');
+	expect(failed.repositories.map((item) => [item.relativePath, item.ready])).toEqual([
+		['', true],
+		['kit', true],
+		['apps/couriers', false],
+	]);
+	const ready = await trees.prepare(task, {
+		branch: failed.branch,
+		baseRef: failed.baseRef,
+		ownHead: [nested.id],
+	});
+	expect(ready.state).toBe('ready');
+	expect(ready.repositories.map((item) => [item.relativePath, item.ready])).toEqual([
+		['', true],
+		['kit', true],
+		['apps/couriers', true],
+	]);
+	const copy = join(ready.root, 'apps/couriers');
+	expect(await gitText(copy, ['branch', '--show-current'])).toBe('brigadir/couriers');
+	expect(await gitText(copy, ['rev-parse', 'HEAD'])).toBe(head);
+	expect(await readFile(join(copy, 'local.txt'), 'utf8')).toBe('not pushed\n');
+	expect(await gitText(couriers, ['rev-parse', 'brigadir/couriers'])).toBe(head);
+	await trees.remove(task);
+}, 20000);
 it('counts uncommitted files per repo without the submodule echo and prepares again on its own released branch (spec/tasks#delete-task)', async () => {
 	const { root, repo, store, task, trees } = await setup(),
 		module = join(root, 'module');

@@ -80,6 +80,7 @@ import {
 	crewWorkerClosed,
 	type AutoTask,
 	designerTemplateId,
+	outsideTaskScopeIds,
 } from '@brigadir/core';
 import {
 	buildReport,
@@ -1751,6 +1752,7 @@ export class CrewHost {
 					scopeIds: launch.scopes
 						.filter((scope) => scope.kind !== 'external' && scope.kind !== 'folder')
 						.map((scope) => scope.id),
+					ownHead: outsideTaskScopeIds(launch.scopes),
 					setupCommand: launch.setupCommand,
 					copyEnvFiles: launch.copyEnvFiles === true,
 				},

@@ -61,6 +61,16 @@ export function selectedScopes<T extends { kind?: ScopeKind; selected: boolean }
 	return scopes.filter(inTask);
 }
 
+/** spec/tasks#worktree-preparation: repos under the root that are outside the task. Their worktree copy starts at their own `HEAD`, never at the task's base. */
+export function outsideTaskScopeIds(scopes: readonly ScopeChoice[]): string[] {
+	return scopes
+		.filter(
+			(scope) =>
+				!scope.selected && scope.kind !== 'root' && isGitScope(scope) && !outsideProject(scope)
+		)
+		.map((scope) => scope.id);
+}
+
 /** The diff list: selected, available git repos. */
 export function diffScopes(scopes: Scope[]): Scope[] {
 	return scopes.filter((scope) => inTask(scope) && scope.available !== false);

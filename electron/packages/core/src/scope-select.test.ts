@@ -7,6 +7,7 @@ import {
 	scopeSelected,
 	snapshotted,
 	watched,
+	outsideTaskScopeIds,
 	writableByAgent,
 } from './index';
 
@@ -31,6 +32,19 @@ describe('spec/projects-and-board#repo-selection: repo або в задачі, �
 		expect(snapshotted({ kind: 'root', selected: false })).toBe(true);
 		expect(snapshotted({ kind: 'folder', selected: true })).toBe(false);
 		expect(snapshotted({ kind: 'nested', selected: true, available: false })).toBe(false);
+	});
+	it('починає з власного HEAD лише необрані git-repo під коренем (spec/tasks#worktree-preparation)', () => {
+		expect(
+			outsideTaskScopeIds([
+				{ id: 'root', name: '.', kind: 'root', selected: true },
+				{ id: 'kit', name: 'kit', kind: 'submodule', selected: true },
+				{ id: 'couriers', name: 'apps/couriers', kind: 'nested', selected: false },
+				{ id: 'skills', name: 'skills', kind: 'submodule', selected: false },
+				{ id: 'backend', name: 'backend', kind: 'external', selected: false, path: '/x/backend' },
+				{ id: 'api', name: 'api', kind: 'external', selected: true, path: '/x/api' },
+				{ id: 'notes', name: 'notes', kind: 'folder', selected: false, path: '/x/notes' },
+			])
+		).toEqual(['couriers', 'skills']);
 	});
 });
 

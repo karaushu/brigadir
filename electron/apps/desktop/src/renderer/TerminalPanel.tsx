@@ -753,8 +753,6 @@ export default function TerminalPanel({
 				{/* spec/terminal-and-cli-agents#render-and-theme: FitAddon measures the terminal's parent and takes off only the terminal's own padding; under
 				    border-box the padded mount counted 12 px too many and the last row went under the edge. */}
 				<div ref={mount} className={styles.grid} />
-				{/* spec/notifications-slack-notes-and-schedules#notice-chips: a CLI's input box is in the bottom rows of its TUI; toasts stand over them, not on them. */}
-				{role === 'agent' && <div className={styles.inputRows} data-toast-avoid aria-hidden />}
 			</div>
 			{role === 'console' &&
 				selected?.block &&

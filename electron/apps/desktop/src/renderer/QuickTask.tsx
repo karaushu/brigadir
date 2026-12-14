@@ -289,12 +289,7 @@ export function QuickTaskBar({
 }) {
 	const newTaskKey = useCommandShortcut()('new-task');
 	return (
-		<button
-			type="button"
-			className={styles.bar}
-			data-quick-task-bar
-			data-toast-avoid
-			onClick={open}>
+		<button type="button" className={styles.bar} data-quick-task-bar onClick={open}>
 			<Glyph name="generate" size={13} />
 			<span className={styles.placeholder}>
 				{t(locale, 'New quick task in {branch}…').replace('{branch}', branch ?? 'main')}

@@ -74,6 +74,9 @@
 	/* spec/appearance#popover-shell: glass surfaces — the popover and toast glass, the composer island, glass strips and the toolbar
 	   capsule — and the lifts that go with them. Under «Reduce transparency» a surface takes its -solid value without blur. */
 	--pop: rgba(255, 255, 255, 0.88);
+	/* spec/notifications-slack-notes-and-schedules#toasts: how much of its kind's colour a toast's glass takes, and its inner rim. */
+	--toast-wash: 12%;
+	--toast-rim: 32%;
 	--pop-shadow:
 		0 0 0 0.5px rgba(0, 0, 0, 0.12), 0 18px 48px -12px rgba(0, 0, 0, 0.28),
 		0 2px 8px -2px rgba(0, 0, 0, 0.08);
@@ -184,6 +187,8 @@
 	--column-on: 0.9;
 	--column-off: 0.44;
 	--pop: rgba(48, 48, 50, 0.9);
+	--toast-wash: 18%;
+	--toast-rim: 40%;
 	--pop-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.12), 0 18px 48px -12px rgba(0, 0, 0, 0.75);
 	--card-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 8px 22px -8px rgba(0, 0, 0, 0.7);
 	--card-wait-shadow: 0 0 0 1px var(--card-wait-ring), 0 8px 22px -10px rgba(0, 0, 0, 0.7);
@@ -1107,6 +1112,7 @@ dialog[open]::backdrop {
 		--line: rgba(0, 0, 0, 0.28);
 		--line2: rgba(0, 0, 0, 0.5);
 		--pop: #ffffff;
+		--toast-rim: 70%;
 		--float-bar: #e4e4e8;
 		--line-current: rgba(0, 0, 0, 0.07);
 		--card-wait-ring: var(--amber);
@@ -1123,6 +1129,7 @@ dialog[open]::backdrop {
 		--line: rgba(255, 255, 255, 0.28);
 		--line2: rgba(255, 255, 255, 0.55);
 		--pop: #303032;
+		--toast-rim: 70%;
 		--float-bar: #404044;
 		--line-current: rgba(255, 255, 255, 0.08);
 		--card-wait-ring: var(--amber);

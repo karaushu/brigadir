@@ -2131,7 +2131,7 @@ export function Conversation({
 					{snapshot ? t(locale, 'No messages') : <SkeletonText lines={9} />}
 				</div>
 			)}
-			<div ref={dock} className={styles.dock} data-toast-avoid>
+			<div ref={dock} className={styles.dock}>
 				<div className={styles.notices}>
 					{task.archived ? (
 						<ArchivedStrip task={task} locale={locale} onRelay={onRelay} />

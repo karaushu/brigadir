@@ -19,7 +19,7 @@ const region = (expanded = false) =>
 			locale="en"
 			toasts={useToasts.getState().toasts}
 			expanded={expanded}
-			bottom={30}
+			top={12}
 			close={() => {}}
 		/>
 	);
@@ -75,6 +75,18 @@ it('shows five when expanded', () => {
 	expect(html).not.toContain('more<');
 });
 
+it('draws the newest toast first and puts the pill after the stack (spec/notifications-slack-notes-and-schedules#toasts)', () => {
+	for (let index = 0; index < 5; index++) notify('info', `Notice ${index}`);
+	const ids = useToasts.getState().toasts.map((toast) => toast.id);
+	const html = region();
+	const drawn = [...html.matchAll(/data-toast-id="(\d+)"/g)].map((match) => Number(match[1]));
+	expect(drawn).toEqual([ids[4], ids[3], ids[2]]);
+	expect(html.indexOf('Notice 4')).toBeLessThan(html.indexOf('Notice 2'));
+	const pillAt = html.indexOf('aria-expanded=');
+	expect(pillAt).toBeGreaterThan(html.lastIndexOf('data-toast-id='));
+	expect(html.indexOf('>2 more<')).toBeGreaterThan(html.indexOf('Notice 2'));
+});
+
 /** The pill over the stack, found in ToastRegion's element tree (it has no hooks, so it can be called directly). */
 function pill(expanded: boolean) {
 	const find = (node: ReactNode): ReactElement<{ onClick(): void; children: ReactNode }> | null => {
@@ -95,7 +107,7 @@ function pill(expanded: boolean) {
 			locale: 'en',
 			toasts: useToasts.getState().toasts,
 			expanded,
-			bottom: 30,
+			top: 12,
 			close() {},
 		})
 	);

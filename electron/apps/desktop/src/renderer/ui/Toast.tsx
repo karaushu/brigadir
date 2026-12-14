@@ -167,18 +167,19 @@ function body(toast: Toast): ReactNode {
 	);
 }
 
-/** The toast region. `anchored` hosts sit over a task's main area and keep clear of `[data-toast-avoid]` (composer, its queue,
- *  review footer) inside their positioned parent; the window's fallback host shows only when no task host is mounted. */
+/** The toast region in the top right corner. `anchored` hosts sit over a task's main area; every host stands under the
+ *  `[data-toast-avoid]` bars at the top of its positioned parent (task toolbar, document tabs, a panel's strip). The window's
+ *  fallback host shows only when no task host is mounted. */
 export function ToastHost({
 	locale,
 	anchored = false,
 	over = false,
-	bottom = 30,
+	top = 12,
 }: {
 	locale: Locale;
 	anchored?: boolean;
 	/** On a surface over the whole window (the remote cover): the only host shown while it is mounted. */ over?: boolean;
-	bottom?: number;
+	top?: number;
 }) {
 	const { toasts, expanded } = useToasts();
 	const taken = useToasts((state) => state.anchored > 0),
@@ -187,7 +188,7 @@ export function ToastHost({
 		returnTo = useRef<HTMLElement | null>(null),
 		hovered = useRef(false),
 		focused = useRef(false);
-	const [offset, setOffset] = useState(bottom);
+	const [offset, setOffset] = useState(top);
 	const shown = over || (!covered && (anchored || !taken));
 	useEffect(() => {
 		if (!anchored) return;
@@ -199,21 +200,26 @@ export function ToastHost({
 		useToasts.setState((state) => ({ over: state.over + 1 }));
 		return () => useToasts.setState((state) => ({ over: state.over - 1 }));
 	}, [over]);
+	/** spec/notifications-slack-notes-and-schedules#toasts: 10 px under the lowest bar that starts at the top of the column —
+	 *  a bar counts when it begins above the line found so far, so the toolbar and the tab strip under it chain. */
 	const place = () => {
 		const host = region.current,
 			parent = host?.offsetParent as HTMLElement | null;
 		if (!host || !parent) return;
-		const floor = parent.getBoundingClientRect().bottom;
-		let lift = bottom;
-		for (const element of parent.querySelectorAll<HTMLElement>('[data-toast-avoid]')) {
-			const rect = element.getBoundingClientRect();
-			if (rect.height > 0) lift = Math.max(lift, Math.round(floor - rect.top + 10));
-		}
-		setOffset((value) => (value === lift ? value : lift));
+		const ceiling = parent.getBoundingClientRect().top;
+		const bars = [...parent.querySelectorAll<HTMLElement>('[data-toast-avoid]')]
+			.map((element) => element.getBoundingClientRect())
+			.filter((rect) => rect.height > 0)
+			.sort((a, b) => a.top - b.top);
+		let line = 0;
+		for (const rect of bars)
+			if (rect.top - ceiling <= line + 1) line = Math.max(line, Math.round(rect.bottom - ceiling));
+		const drop = line > 0 ? line + 10 : top;
+		setOffset((value) => (value === drop ? value : drop));
 	};
 	useLayoutEffect(() => {
 		if (shown && toasts.length) place();
-	}, [shown, toasts.length, bottom]);
+	}, [shown, toasts.length, top]);
 	useEffect(() => {
 		if (!shown || !toasts.length) return;
 		let last = performance.now();
@@ -251,7 +257,7 @@ export function ToastHost({
 			locale={locale}
 			toasts={toasts}
 			expanded={expanded}
-			bottom={offset}
+			top={offset}
 			close={close}
 			onMouseEnter={() => {
 				hovered.current = true;
@@ -277,19 +283,11 @@ type RegionProps = {
 	locale: Locale;
 	toasts: readonly Toast[];
 	expanded: boolean;
-	bottom: number;
+	top: number;
 	close(toast: Toast, restore: boolean): void;
 } & Pick<HTMLAttributes<HTMLElement>, 'onMouseEnter' | 'onMouseLeave' | 'onFocus' | 'onBlur'>;
-/** The drawn region: the newest three (five when expanded), «N more» above them — «Show less» when expanded. */
-export function ToastRegion({
-	ref,
-	locale,
-	toasts,
-	expanded,
-	bottom,
-	close,
-	...events
-}: RegionProps) {
+/** The drawn region: the newest three (five when expanded), newest on top, «N more» under them — «Show less» when expanded. */
+export function ToastRegion({ ref, locale, toasts, expanded, top, close, ...events }: RegionProps) {
 	const limit = expanded ? EXPANDED : VISIBLE,
 		visible = toasts.slice(-limit),
 		hidden = toasts.length - visible.length;
@@ -297,11 +295,12 @@ export function ToastRegion({
 		<section
 			ref={ref}
 			className={s.region}
-			style={{ bottom }}
+			style={{ top }}
 			aria-label={t(locale, 'Notifications (toasts)')}
 			data-toast-region
 			{...events}>
-			{/* spec/notifications-slack-notes-and-schedules#notice-chips: once expanded the pill is «Show less» and folds the stack back to three. */}
+			<ToastStack toasts={visible} locale={locale} close={close} />
+			{/* spec/notifications-slack-notes-and-schedules#toasts: once expanded the pill is «Show less» and folds the stack back to three. */}
 			{(expanded || hidden > 0) && (
 				<button
 					type="button"
@@ -311,7 +310,6 @@ export function ToastRegion({
 					{expanded ? t(locale, 'Show less') : t(locale, '{n} more').replace('{n}', String(hidden))}
 				</button>
 			)}
-			<ToastStack toasts={visible} locale={locale} close={close} />
 		</section>
 	);
 }
@@ -349,7 +347,7 @@ export function ToastButton({
 	);
 }
 
-/** The drawn toasts with the ones leaving (spec/notifications-slack-notes-and-schedules#toasts). */
+/** The drawn toasts with the ones leaving, newest on top (spec/notifications-slack-notes-and-schedules#toasts). */
 function ToastStack({
 	toasts,
 	locale,
@@ -362,7 +360,7 @@ function ToastStack({
 	const rows = useLeaving(toasts);
 	return (
 		<div className={s.stack}>
-			{rows.map(({ toast, leaving }) => (
+			{[...rows].reverse().map(({ toast, leaving }) => (
 				<div
 					key={toast.id}
 					className={s.slot}

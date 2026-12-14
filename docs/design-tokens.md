@@ -24,7 +24,7 @@ its size from the [control scale](#control-scale), never from a local `height`, 
 | `:root[data-touch]` | the phone client | touch sizes ([Phone](#phone)) |
 | `[data-size='s' \| 'm' \| 'l' \| 'xl']` | a control or a row | the working control set `--c-*` |
 | `[data-appearance='…']` | a control | the appearance set `--ap-*` |
-| `@media (prefers-contrast: more)` | the OS | stronger filled warning and danger, darker or lighter comments, stronger `--line` / `--line2`, an opaque `--pop` |
+| `@media (prefers-contrast: more)` | the OS | stronger filled warning and danger, darker or lighter comments, stronger `--line` / `--line2`, an opaque `--pop`, a stronger `--toast-rim` |
 | `@media (prefers-reduced-motion: reduce)` | the OS | movement off, fades kept, spinners slower ([motion.md](motion.md)) |
 
 ## Surfaces and text
@@ -38,6 +38,7 @@ its size from the [control scale](#control-scale), never from a local `height`, 
 | `--sb-glass` | `rgba(242,242,245,.96)` | `rgba(38,38,40,.96)` | sidebar glass |
 | `--card` | `#ffffff` | `#2a2a2c` | cards, dialogs; popovers under «Reduce transparency» |
 | `--pop` | `rgba(255,255,255,.88)` | `rgba(48,48,50,.9)` | glass of popovers, menus, toasts, confirmations (HC: `#ffffff` / `#303032`) |
+| `--toast-wash` / `--toast-rim` | `12%` / `32%` | `18%` / `40%` | share of a toast kind's colour in its glass and inner rim (HC rim: `70%`) |
 | `--glass` / `--glass-solid` | `rgba(240,240,243,.76)` / `#efeff2` | `rgba(50,50,54,.66)` / `#2b2b2e` | glass strips and the deck |
 | `--float-bar` / `--float-bar-solid` | `rgba(234,234,238,.94)` / `#eaeaee` | `rgba(58,58,62,.94)` / `#3a3a3e` | the bar over selected code and its reason chip, a step off the code surface (HC: `#e4e4e8` / `#404044`) |
 | `--glass-edge` | `rgba(255,255,255,.95)` | `rgba(255,255,255,.1)` | the top edge of a glass surface |

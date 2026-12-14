@@ -402,7 +402,7 @@ export function DetachedPanel({ tab }: { tab: PanelTab }) {
 	}, [title]);
 	return (
 		<div className={styles.window} data-panel-window={tab}>
-			<header className={styles.strip}>
+			<header className={styles.strip} data-toast-avoid>
 				{window.brigadir.chromePlatform !== 'darwin' && <AppMenuButton locale={locale} />}
 				<span className={styles.title} title={title}>
 					{target ? target.task.title : tabName(locale, tab)}

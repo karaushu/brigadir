@@ -167,17 +167,6 @@
 	position: relative;
 	background: var(--term);
 }
-/* spec/notifications-slack-notes-and-schedules#notice-chips: the CLI's input box with its border and the status line under it — the bottom six rows of the TUI
-   (xterm's cell is about 1.2 × the font size at line height 1). Marked data-toast-avoid, it lifts the toasts over them. */
-.inputRows {
-	position: absolute;
-	left: 0;
-	right: 0;
-	bottom: 0;
-	height: calc(var(--terminal-size, 13px) * 1.2 * 6 + 6px);
-	pointer-events: none;
-}
-
 /* spec/terminal-and-cli-agents#turns-panel: a turn opened from the rail or the diff — a 40-px --tint band over the terminal, `Turn N` 600 and the
    note in --fg2, a hairline under it. */
 .failure[data-turn-band] {

@@ -1823,7 +1823,7 @@ export function App() {
 										!brigadirOpen &&
 										!todoOpen &&
 										!slackOpen && (
-											<header className={styles.titlebar}>
+											<header className={styles.titlebar} data-toast-avoid>
 												<span>{activeProject?.name ?? t(locale, 'Brigadir')}</span>
 												<AgentsButton />
 												<IconButton

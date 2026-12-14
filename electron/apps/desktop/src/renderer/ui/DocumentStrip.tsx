@@ -168,6 +168,7 @@ export function DocumentStrip({
 			ref={strip}
 			className={`${tabStripStyles.tabs} ${tabStripStyles.documents}`}
 			data-size="s"
+			data-toast-avoid
 			data-group-focused
 			role="tablist"
 			aria-label={t(locale, 'Documents')}

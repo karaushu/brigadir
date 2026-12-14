@@ -478,7 +478,7 @@ export function ReviewFooter({
 }) {
 	const noteId = useId();
 	return (
-		<footer data-review-footer data-size="m" data-toast-avoid className={styles.footer}>
+		<footer data-review-footer data-size="m" className={styles.footer}>
 			<div id={noteId} hidden={compact} inert={compact} className={styles.generalNote}>
 				<TextArea
 					rows={1}

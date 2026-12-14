@@ -32,6 +32,7 @@ Colours exist only as semantic tokens in `renderer/tokens.css` (reference values
 | `--sb` / `--sb-glass` | `#f2f2f5` / `rgba(242,242,245,.96)` | `#262628` / `rgba(38,38,40,.96)` | sidebar, opaque and glass |
 | `--card` / `--field` | `#ffffff` | `#2a2a2c` / `#1e1e1e` | cards, dialogs; focused field |
 | `--pop` | `rgba(255,255,255,.88)` | `rgba(48,48,50,.90)` | glass of popovers, menus, toasts and confirmations |
+| `--toast-wash` / `--toast-rim` | 12 % / 32 % | 18 % / 40 % | share of a toast kind's colour in its glass and inner rim (rim 70 % under `prefers-contrast: more`) |
 | `--glass` / `--glass-c` | `rgba(240,240,243,.76)` / `rgba(255,255,255,.80)` | `rgba(50,50,54,.66)` / `rgba(46,46,48,.82)` | glass strips and the deck / the composer island (`-solid` without blur) |
 | `--cap` | `#ffffff` | white .07 | toolbar capsule |
 | `--sep` | `#dcdcde` | `#3a3a3c` | separators, card edges |
@@ -457,7 +458,7 @@ Motion explains a change: where something came from, that a press was heard, tha
 - **Cheap properties.** Animate `transform`, `translate`, `scale`, `opacity` and `clip-path`. Height animates only in disclosures. Progress fills grow by `clip-path` (an inset from the right that keeps the round end). `width`, `top`, `left`, `inset` and margins are not animated.
 - **Disclosures.** Every `<details>` opens through one rule in `tokens.css`: height and opacity over `--motion-travel` (`::details-content` with `interpolate-size`). Grid-row reveals (`grid-template-rows: 0fr → 1fr`) follow the same timing. Chevrons turn over `--motion-nudge`.
 - **Dialogs.** `dialog` fades and rises 8 px with `@starting-style` and `allow-discrete` for exit. That is its only entrance; `ModalDialog` adds none.
-- **Toasts** enter from 6 px below and leave the same way, and the stack closes the gap over `--motion-travel` ([toasts](notifications-slack-notes-and-schedules.md#toasts)).
+- **Toasts** enter from 12 px to the right and leave the same way, and the stack closes the gap over `--motion-travel` ([toasts](notifications-slack-notes-and-schedules.md#toasts)).
 - **Spinners** are one keyframe, `brigadir-spin`, at `--motion-spin`.
 - **Reduced motion** (`prefers-reduced-motion: reduce`) removes movement and keeps fades and colour: `--motion-travel` and `--motion-nudge` are 0, rises and reveals become a fade, scale and translate are off. Spinners slow to 2.4 s and never stop. Hold to confirm keeps its time.
 - Not animated: code, native selection, scrolling, focus, native browser bounds, virtualised rows on scroll, streamed tokens, and everything under **Frequency**.

@@ -2990,6 +2990,7 @@ export function TaskView({
 						: `${tabStripStyles.tabs} ${tabStripStyles.documents}`
 				}
 				data-size="s"
+				data-toast-avoid
 				data-group-focused={focused}
 				onDragOver={(event) => stripDragOver(event, group)}
 				onDragLeave={(event) => {
@@ -3188,6 +3189,7 @@ export function TaskView({
 			<div
 				className={`${tabStripStyles.tabs} ${tabStripStyles.documents} ${tabStripStyles.pinned}`}
 				data-size="s"
+				data-toast-avoid
 				data-group-focused={focused}
 				role="tablist"
 				aria-label={t(locale, 'Documents')}
@@ -3312,6 +3314,7 @@ export function TaskView({
 				<header
 					ref={toolbar}
 					className={styles.toolbar}
+					data-toast-avoid
 					data-pill
 					data-labels={toolbarLabels === 'labels' && wideToolbar}
 					aria-label={t(locale, 'View')}>

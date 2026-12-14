@@ -54,6 +54,7 @@ import { shownFiles } from './pr-viewed';
 import { usePullRequests } from './PullRequests';
 import { HelperCapsule, useHelperRun } from './HelperAgent';
 import { AgentReviewButton, PRFileRow } from './PullRequestPanel';
+import { CommentText, commentLine, PRLinkContext } from './PRThreads';
 import type { ReviewChoice } from './ReviewLaunch';
 import { PRDiffView } from './PRDiffView';
 import { MergeControl, mergeWhy } from './PROverview';
@@ -281,6 +282,12 @@ export function PRReviewModal({
 			target
 		),
 		summary = usePRSummary(task, target),
+		/** spec/pull-requests-and-ci#review-modal: a link in a comment's Markdown opens as in Overview. */
+		openLink = (url: string) => {
+			void window.brigadir
+				.openPullRequestLink(task.projectId, task.id, target.scopeId, url)
+				.catch(() => {});
+		},
 		viewer = usePullRequests()?.data?.viewer ?? null,
 		appearance = useWorkspace((state) => state.appearance),
 		tasks = useWorkspace((state) => state.workspace?.tasks),
@@ -858,217 +865,221 @@ export function PRReviewModal({
 			/>
 		);
 	return (
-		<ModalDialog
-			title={`${t(locale, 'Review')} · ${pr.title}`}
-			icon={<Glyph name="review" size={14} />}
-			locale={locale}
-			close={close}
-			large
-			data-pr-review-modal={target.number}
-			headerExtra={
-				<>
-					<span className={styles.number}>#{target.number}</span>
-					<span className={styles.who}>
-						<Avatar login={own && viewer ? viewer : pr.author} />
-						{own ? t(locale, 'you') : pr.author}
-						{!narrow && (
-							<>
-								<span>·</span>
-								<span className={styles.branches} title={`${pr.head} → ${pr.base}`}>
-									<BranchName name={pr.head} /> → {pr.base}
-								</span>
-							</>
-						)}
-					</span>
-					<span className={styles.space} />
-					{/* spec/appearance#evolution-redesign: «Merge PR…» always, before «Review with an agent» — the Overview's control and dialog. */}
-					<MergeControl
-						task={task}
-						target={target}
-						detail={detail}
-						locale={locale}
-						narrow={narrow}
-						resolve={onResolveConflicts}
-					/>
-					{!narrow && agentButton('header')}
-					<IconButton label={t(locale, 'Open on GitHub')} onClick={github}>
-						<Glyph name="external" size={12} />
-					</IconButton>
-				</>
-			}
-			onKeyDown={(event: KeyboardEvent<HTMLDialogElement>) => {
-				if (
-					step === 5 &&
-					event.key === 'Enter' &&
-					primaryKey(event) &&
-					!(event.target as HTMLElement).closest('textarea, [contenteditable]')
-				) {
-					event.preventDefault();
-					void send();
+		<PRLinkContext.Provider value={openLink}>
+			<ModalDialog
+				title={`${t(locale, 'Review')} · ${pr.title}`}
+				icon={<Glyph name="review" size={14} />}
+				locale={locale}
+				close={close}
+				large
+				data-pr-review-modal={target.number}
+				headerExtra={
+					<>
+						<span className={styles.number}>#{target.number}</span>
+						<span className={styles.who}>
+							<Avatar login={own && viewer ? viewer : pr.author} />
+							{own ? t(locale, 'you') : pr.author}
+							{!narrow && (
+								<>
+									<span>·</span>
+									<span className={styles.branches} title={`${pr.head} → ${pr.base}`}>
+										<BranchName name={pr.head} /> → {pr.base}
+									</span>
+								</>
+							)}
+						</span>
+						<span className={styles.space} />
+						{/* spec/appearance#evolution-redesign: «Merge PR…» always, before «Review with an agent» — the Overview's control and dialog. */}
+						<MergeControl
+							task={task}
+							target={target}
+							detail={detail}
+							locale={locale}
+							narrow={narrow}
+							resolve={onResolveConflicts}
+						/>
+						{!narrow && agentButton('header')}
+						<IconButton label={t(locale, 'Open on GitHub')} onClick={github}>
+							<Glyph name="external" size={12} />
+						</IconButton>
+					</>
 				}
-			}}>
-			<div className={styles.root} ref={root} data-narrow={narrow || undefined}>
-				<nav className={styles.steps} data-size="m" aria-label={t(locale, 'Review steps')}>
-					{narrow && (
-						<FilesDropdown
-							locale={locale}
-							files={files}
-							viewed={viewed}
-							path={path}
-							select={(file) => goTo(file, null)}
-						/>
-					)}
-					{([1, 2, 3, 4, 5] as Step[]).map((value, index) => (
-						<StepButton
-							key={value}
-							value={value}
-							locale={locale}
-							current={step}
-							tail={tails[value]}
-							suggested={suggest === value}
-							disabled={value === 2 && zero}
-							line={index > 0}
-							go={() => go(value)}
-						/>
-					))}
-				</nav>
-				<div
-					className={styles.body}
-					style={
-						{
-							'--review-files': `${filesWidth}px`,
-							'--review-column': `${columnWidth}px`,
-						} as CSSProperties
-					}>
-					{!narrow && (
-						<div className={styles.files} aria-label={t(locale, 'Files')} role="group">
+				onKeyDown={(event: KeyboardEvent<HTMLDialogElement>) => {
+					if (
+						step === 5 &&
+						event.key === 'Enter' &&
+						primaryKey(event) &&
+						!(event.target as HTMLElement).closest('textarea, [contenteditable]')
+					) {
+						event.preventDefault();
+						void send();
+					}
+				}}>
+				<div className={styles.root} ref={root} data-narrow={narrow || undefined}>
+					<nav className={styles.steps} data-size="m" aria-label={t(locale, 'Review steps')}>
+						{narrow && (
+							<FilesDropdown
+								locale={locale}
+								files={files}
+								viewed={viewed}
+								path={path}
+								select={(file) => goTo(file, null)}
+							/>
+						)}
+						{([1, 2, 3, 4, 5] as Step[]).map((value, index) => (
+							<StepButton
+								key={value}
+								value={value}
+								locale={locale}
+								current={step}
+								tail={tails[value]}
+								suggested={suggest === value}
+								disabled={value === 2 && zero}
+								line={index > 0}
+								go={() => go(value)}
+							/>
+						))}
+					</nav>
+					<div
+						className={styles.body}
+						style={
+							{
+								'--review-files': `${filesWidth}px`,
+								'--review-column': `${columnWidth}px`,
+							} as CSSProperties
+						}>
+						{!narrow && (
+							<div className={styles.files} aria-label={t(locale, 'Files')} role="group">
+								{zero ? (
+									<Empty
+										glyph="folder"
+										title={t(locale, 'No files')}
+										text={t(locale, 'The PR head and {base} have the same tree.').replace(
+											'{base}',
+											pr.base
+										)}
+									/>
+								) : (
+									files.map((file) => (
+										<PRFileRow
+											key={file.path}
+											file={file}
+											locale={locale}
+											projectName={projectName}
+											comments={(detail.threads ?? [])
+												.filter((thread) => thread.path === file.path)
+												.reduce((sum, thread) => sum + thread.comments.length, 0)}
+											opening={diffs[file.path] === 'loading' && file.path === path}
+											pressed={file.path === path}
+											saving={viewing[file.path]?.saving}
+											pending={Boolean(viewing[file.path])}
+											failed={viewedError?.path === file.path}
+											badges={badges(file.path)}
+											open={() => goTo(file.path, null)}
+											view={() => {
+												void actions.viewed(file.path, !file.viewed);
+											}}
+										/>
+									))
+								)}
+							</div>
+						)}
+						{!narrow && (
+							<ResizeHandle
+								edge="end"
+								label={t(locale, 'Resize the files')}
+								value={filesWidth}
+								min={layoutLimits.reviewFilesWidth[0]}
+								max={layoutLimits.reviewFilesWidth[1]}
+								onChange={(value) => resizeLayout('reviewFilesWidth', value)}
+								onCommit={saveLayout}
+							/>
+						)}
+						<div className={styles.diff}>
 							{zero ? (
 								<Empty
-									glyph="folder"
-									title={t(locale, 'No files')}
-									text={t(locale, 'The PR head and {base} have the same tree.').replace(
-										'{base}',
-										pr.base
+									glyph="diff"
+									title={t(locale, 'No changes')}
+									text={t(locale, '{n}, but together they change nothing against {base}.')
+										.replace('{n}', commitCount(locale, detail.commits.length))
+										.replace('{base}', pr.base)}
+									action={
+										<Button onClick={github}>
+											<Glyph name="external" size={11} />
+											{t(locale, 'Open on GitHub')}
+										</Button>
+									}
+								/>
+							) : diff && typeof diff === 'object' ? (
+								<PRDiffView
+									key={diff.file.id}
+									task={task}
+									target={target}
+									diff={diff}
+									locale={locale}
+									onCompose={onCompose}
+									onDeliver={onDeliver}
+									highlight={landing?.path === path ? landing : null}
+									summary={
+										summary.summary
+											? {
+													spots: summarySpots(
+														summary.summary,
+														paths,
+														diff.file.path,
+														summary.dismissed
+													),
+													stale: Boolean(stale),
+													dismiss: (spot) => dismissSummarySpot(task, target, spot.key),
+													commented: () => go(2),
+												}
+											: undefined
+									}
+									head={(layout) => (
+										<DiffHead
+											layout={layout}
+											locale={locale}
+											path={diff.file.path}
+											base={pr.base}
+											head={detail.headSha}
+											badges={badges(diff.file.path, true)}
+											viewed={selected?.viewed ?? false}
+											view={() => {
+												if (selected) void actions.viewed(selected.path, !selected.viewed);
+											}}
+										/>
 									)}
 								/>
+							) : diff === 'failed' ? (
+								<div className={styles.state} role="alert">
+									<Glyph name="check-fail" size={13} />
+									<span>{t(locale, 'The file could not be read.')}</span>
+									<Button size="s" onClick={() => path && load(path)}>
+										{t(locale, 'Retry')}
+									</Button>
+								</div>
 							) : (
-								files.map((file) => (
-									<PRFileRow
-										key={file.path}
-										file={file}
-										locale={locale}
-										projectName={projectName}
-										comments={(detail.threads ?? [])
-											.filter((thread) => thread.path === file.path)
-											.reduce((sum, thread) => sum + thread.comments.length, 0)}
-										opening={diffs[file.path] === 'loading' && file.path === path}
-										pressed={file.path === path}
-										saving={viewing[file.path]?.saving}
-										pending={Boolean(viewing[file.path])}
-										failed={viewedError?.path === file.path}
-										badges={badges(file.path)}
-										open={() => goTo(file.path, null)}
-										view={() => {
-											void actions.viewed(file.path, !file.viewed);
-										}}
-									/>
-								))
+								<LoadingStatus label={t(locale, 'Reading the file changes…')} />
 							)}
 						</div>
-					)}
-					{!narrow && (
 						<ResizeHandle
-							edge="end"
-							label={t(locale, 'Resize the files')}
-							value={filesWidth}
-							min={layoutLimits.reviewFilesWidth[0]}
-							max={layoutLimits.reviewFilesWidth[1]}
-							onChange={(value) => resizeLayout('reviewFilesWidth', value)}
+							label={t(locale, 'Resize the step column')}
+							value={columnWidth}
+							min={layoutLimits.reviewColumnWidth[0]}
+							max={layoutLimits.reviewColumnWidth[1]}
+							onChange={(value) => resizeLayout('reviewColumnWidth', value)}
 							onCommit={saveLayout}
 						/>
-					)}
-					<div className={styles.diff}>
-						{zero ? (
-							<Empty
-								glyph="diff"
-								title={t(locale, 'No changes')}
-								text={t(locale, '{n}, but together they change nothing against {base}.')
-									.replace('{n}', commitCount(locale, detail.commits.length))
-									.replace('{base}', pr.base)}
-								action={
-									<Button onClick={github}>
-										<Glyph name="external" size={11} />
-										{t(locale, 'Open on GitHub')}
-									</Button>
-								}
-							/>
-						) : diff && typeof diff === 'object' ? (
-							<PRDiffView
-								key={diff.file.id}
-								task={task}
-								target={target}
-								diff={diff}
-								locale={locale}
-								onCompose={onCompose}
-								onDeliver={onDeliver}
-								highlight={landing?.path === path ? landing : null}
-								summary={
-									summary.summary
-										? {
-												spots: summarySpots(
-													summary.summary,
-													paths,
-													diff.file.path,
-													summary.dismissed
-												),
-												stale: Boolean(stale),
-												dismiss: (spot) => dismissSummarySpot(task, target, spot.key),
-												commented: () => go(2),
-											}
-										: undefined
-								}
-								head={(layout) => (
-									<DiffHead
-										layout={layout}
-										locale={locale}
-										path={diff.file.path}
-										base={pr.base}
-										head={detail.headSha}
-										badges={badges(diff.file.path, true)}
-										viewed={selected?.viewed ?? false}
-										view={() => {
-											if (selected) void actions.viewed(selected.path, !selected.viewed);
-										}}
-									/>
-								)}
-							/>
-						) : diff === 'failed' ? (
-							<div className={styles.state} role="alert">
-								<Glyph name="check-fail" size={13} />
-								<span>{t(locale, 'The file could not be read.')}</span>
-								<Button size="s" onClick={() => path && load(path)}>
-									{t(locale, 'Retry')}
-								</Button>
-							</div>
-						) : (
-							<LoadingStatus label={t(locale, 'Reading the file changes…')} />
-						)}
+						<SummaryTab.Provider
+							value={
+								tabs ? { tabs, summary: side === 'summary' ? agentSummary(true) : null } : null
+							}>
+							{column}
+						</SummaryTab.Provider>
 					</div>
-					<ResizeHandle
-						label={t(locale, 'Resize the step column')}
-						value={columnWidth}
-						min={layoutLimits.reviewColumnWidth[0]}
-						max={layoutLimits.reviewColumnWidth[1]}
-						onChange={(value) => resizeLayout('reviewColumnWidth', value)}
-						onCommit={saveLayout}
-					/>
-					<SummaryTab.Provider
-						value={tabs ? { tabs, summary: side === 'summary' ? agentSummary(true) : null } : null}>
-						{column}
-					</SummaryTab.Provider>
 				</div>
-			</div>
-		</ModalDialog>
+			</ModalDialog>
+		</PRLinkContext.Provider>
 	);
 }
 
@@ -1948,7 +1959,9 @@ function Suggestion({
 				</>
 			) : (
 				<>
-					<p className={styles.cardText}>{draft.body}</p>
+					<div className={styles.cardText}>
+						<CommentText text={draft.body} />
+					</div>
 					<div className={styles.cardActions} data-size="s">
 						<Button appearance="primary" disabled={busy} onClick={accept}>
 							{t(locale, 'Accept')}
@@ -2051,7 +2064,7 @@ function DraftRow({
 				)
 			}
 			first={`${fileName(draft.path)} · ${lines(draft)}`}
-			text={draft.body.split('\n')[0]}
+			text={commentLine(draft.body)}
 			label={`${t(locale, 'Go to the code')} · ${draft.path}:${draft.line}`}
 			onClick={goTo}
 			actions={
@@ -2508,7 +2521,7 @@ function GitHubPreview({
 						<span className={styles.previewPlace}>
 							{fileName(draft.path)}:{lines(draft)}
 						</span>
-						<span>{draft.body}</span>
+						<CommentText text={draft.body} />
 						{bad === draft.id && reason && <span className={styles.previewError}>{reason}</span>}
 					</div>
 				</div>

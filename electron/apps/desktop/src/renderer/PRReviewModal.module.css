@@ -749,10 +749,9 @@
 	white-space: nowrap;
 }
 .cardText {
-	margin: 0;
+	min-width: 0;
 	font-size: var(--text-12-5);
 	line-height: 18px;
-	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
 .cardActions {

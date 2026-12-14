@@ -138,6 +138,12 @@ describe('the PR overview line (spec/remote-access-and-mobile#phone-task-tools)'
 		});
 		expect(mergeLine(detail({}, { state: 'MERGED' }))).toEqual({ kind: 'merged' });
 	});
+	it('is ready when GitHub merges an UNSTABLE PR, even with a check that is not required failing (spec/pull-requests-and-ci#merge)', () => {
+		expect(mergeLine(detail({ mergeState: 'UNSTABLE', checks: [check('e2e', 'fail')] }))).toEqual({
+			kind: 'ready',
+		});
+		expect(mergeLine(detail({ mergeState: 'HAS_HOOKS' }))).toEqual({ kind: 'ready' });
+	});
 });
 
 describe('a file on the phone (security review W2)', () => {

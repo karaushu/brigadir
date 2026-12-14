@@ -587,6 +587,18 @@ export class Forge {
 			['-f', `pr=${pullRequestId}`, '-f', `path=${path}`]
 		);
 	}
+	/** spec/pull-requests-and-ci#approve-workflows: a workflow run GitHub keeps at `action_required` starts. */
+	async approveRun(cwd: string, repository: ForgeRepository, runId: number) {
+		if (!Number.isSafeInteger(runId) || runId <= 0) throw new ForgeError('Invalid workflow run');
+		const result = await this.run(cwd, [
+			'api',
+			'--method',
+			'POST',
+			`${this.slug(repository)}/actions/runs/${runId}/approve`,
+		]);
+		if (result.code !== 0)
+			throw new ForgeError(result.stderr.trim() || 'The workflow run could not be approved');
+	}
 	/** Via REST, not `gh pr merge`: that touches local branches and can switch the person's working tree. */
 	async merge(
 		cwd: string,

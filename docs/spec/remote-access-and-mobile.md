@@ -790,7 +790,7 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
 - **Pull request** ([Pull requests](pull-requests-and-ci.md)).
   - **Which PR.** The task's PR comes from `task.pullRequests` (the first scope). If there is none, `readForge` finds it by branch.
   - **Data.** `readPullRequestDetail` is fresh on open and after every write, together with `readPullRequestReview`.
-  - **Overview.** Title, `#N`, state and `head → base · repo`. A card shows `Checks N/M` with the running or failed check (`CIGlyph`), the author and reviewers, the `mergeBlock` reason and `Merge PR…`. Merge is disabled with the reason.
+  - **Overview.** Title, `#N`, state and `head → base · repo`. A card shows `Checks N/M` with the running or failed check (`CIGlyph`), the author and reviewers, the `mergeBlock` reason and `Merge PR…`. Merge is disabled with the reason. Workflows awaiting approval add their line and `Approve workflows to run` ([Merging card](pull-requests-and-ci.md#approve-workflows)).
   - **A failed check** offers `Log on GitHub` (the phone's browser, `readPullRequestLinkUrl`) and `Ask the agent`. The latter sends an English prompt to the task chat to read `gh run view --log-failed` and fix it, and returns to the chat.
   - **Comments.** Unresolved threads show `file:line` and the code line, followed by general comments.
     - `Reply` turns the bottom field into a reply (`commentPullRequestNow` with `replyTo`).

@@ -4,6 +4,8 @@ import {
 	fitPatch,
 	keepsBranch,
 	locateSummaryItem,
+	mergeAllowed,
+	mergeBlock,
 	mergeControlState,
 	parsePRSummary,
 	summaryChecks,
@@ -213,4 +215,33 @@ it('tells the review modal what its merge control stands for (spec/appearance#ev
 			true
 		)
 	).toBe('blocked');
+});
+it('merges at every state GitHub merges at, and blocks for failed checks only when GitHub does too (spec/pull-requests-and-ci#merge, spec/pull-requests-and-ci#merge-card)', () => {
+	for (const state of ['CLEAN', 'HAS_HOOKS', 'UNSTABLE']) expect(mergeAllowed(state)).toBe(true);
+	for (const state of ['BLOCKED', 'BEHIND', 'DIRTY', 'DRAFT', 'UNKNOWN', 'clean', ''])
+		expect(mergeAllowed(state)).toBe(false);
+	const failed = [{ state: 'fail' as const }],
+		pr = (patch: Record<string, unknown> = {}) =>
+			({
+				summary: { state: 'OPEN', reviewDecision: 'APPROVED' },
+				mergeState: 'UNSTABLE',
+				mergeable: 'MERGEABLE',
+				canMerge: true,
+				checks: [],
+				...patch,
+			}) as never;
+	// UNSTABLE: checks that are not required failed or still run — GitHub merges it, so «Merge PR…» is on.
+	expect(mergeBlock(pr({ checks: failed }))).toBeNull();
+	expect(mergeBlock(pr({ checks: [{ state: 'pending' }] }))).toBeNull();
+	expect(mergeBlock(pr({ mergeState: 'HAS_HOOKS' }))).toBeNull();
+	expect(mergeControlState(pr({ checks: failed }), true)).toBe('ready');
+	// A required check that failed keeps it BLOCKED, and the reason is the checks.
+	expect(mergeBlock(pr({ mergeState: 'BLOCKED', checks: failed }))).toBe('checks');
+	expect(mergeBlock(pr({ mergeState: 'BLOCKED' }))).toBe('blocked');
+	// The other blocks still come first.
+	expect(mergeBlock(pr({ canMerge: false }))).toBe('permission');
+	expect(mergeBlock(pr({ summary: { state: 'DRAFT', reviewDecision: null } }))).toBe('draft');
+	expect(mergeBlock(pr({ mergeState: 'DIRTY', mergeable: 'CONFLICTING', checks: failed }))).toBe(
+		'conflicts'
+	);
 });

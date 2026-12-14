@@ -54,6 +54,7 @@ import {
 	type CIRunsQuery,
 	type HelperRun,
 	keepsBranch,
+	mergeAllowed,
 } from '@brigadir/core';
 import type { Changes } from './changes';
 import { findPRDefinition } from './pr-definition';
@@ -909,7 +910,20 @@ export class PullRequests {
 		this.known.delete(`${repository.url}\0${number}`);
 		this.forget();
 	}
-	/** spec/pull-requests-and-ci#merge: only when GitHub says `CLEAN`, only by a method the repo allows; checked on fresh data. */
+	/** spec/pull-requests-and-ci#approve-workflows: someone with write access lets the head commit's workflow runs that wait for approval start; read fresh first. */
+	async approveRuns(key: TaskKey, scopeId: string, number: number) {
+		const { scope, repository } = await this.target(key.projectId, key.id, scopeId),
+			detail = await this.detail(key.projectId, key.id, scopeId, number, true);
+		if (!detail.canMerge) throw new Error('You cannot approve workflows in this repo');
+		try {
+			for (const run of detail.awaitingRuns ?? [])
+				await this.forge.approveRun(scope.path, repository, run.id);
+		} finally {
+			this.known.delete(`${repository.url}\0${number}`);
+			this.forget();
+		}
+	}
+	/** spec/pull-requests-and-ci#merge: only when GitHub lets the PR merge, only by a method the repo allows; checked on fresh data. */
 	async merge(
 		key: TaskKey,
 		scopeId: string,
@@ -919,7 +933,7 @@ export class PullRequests {
 	) {
 		const { scope, repository } = await this.target(key.projectId, key.id, scopeId),
 			detail = await this.detail(key.projectId, key.id, scopeId, number, true);
-		if (detail.mergeState !== 'CLEAN' || !detail.canMerge)
+		if (!mergeAllowed(detail.mergeState) || !detail.canMerge)
 			throw new Error('GitHub does not allow merging this pull request now');
 		if (!detail.mergeMethods.includes(method))
 			throw new Error('This merge method is not allowed in the repository');

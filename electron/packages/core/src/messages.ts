@@ -2231,6 +2231,10 @@ const uk = {
 	'Checks passed': 'Checks пройшли',
 	'Checks failed': 'Checks не пройшли',
 	'Checks are running': 'Checks виконуються',
+	'Approve workflows to run': 'Схвалити запуск workflow',
+	'Let the workflows that wait for approval run on the PR':
+		'Запустити на PR workflow, що чекають на схвалення',
+	'Could not approve the workflows.': 'Workflow не схвалено.',
 	'Find a PR': 'Знайти PR',
 	'No PRs': 'немає PR',
 	'Reading PRs from GitHub…': 'Завантаження PR з GitHub…',
@@ -5961,6 +5965,16 @@ export function noteLineCount(locale: Locale, count: number): string {
 			? { one: 'рядок', few: 'рядки', many: 'рядків', other: 'рядка' }
 			: { one: 'line', few: 'lines', many: 'lines', other: 'lines' };
 	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
+}
+/** spec/pull-requests-and-ci#approve-workflows: «2 workflows awaiting approval»; four forms for uk (rule 9). */
+export function workflowsAwaiting(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count),
+		number = new Intl.NumberFormat(locale).format(count);
+	if (locale === 'uk') {
+		const verbs = { one: 'чекає', few: 'чекають', many: 'чекають', other: 'чекають' };
+		return `${number} workflow ${verbs[form as keyof typeof verbs] ?? verbs.other} на схвалення`;
+	}
+	return `${number} ${count === 1 ? 'workflow' : 'workflows'} awaiting approval`;
 }
 /** spec/browser-and-simulator#sim-cap: «2 of 2 devices run.» — the list footer at the cap; four forms for uk (rule 9). */
 export function devicesRunning(locale: Locale, running: number, max: number): string {

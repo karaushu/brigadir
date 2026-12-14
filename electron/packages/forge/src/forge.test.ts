@@ -103,3 +103,25 @@ it('does not report every gh failure as a missing installation', async () => {
 		)
 	).toBe('error');
 });
+it('approves a waiting workflow run with one REST call, refuses a bad id and names GitHub’s reason (spec/pull-requests-and-ci#approve-workflows)', async () => {
+	const calls: string[][] = [];
+	const forge = new Forge(async (_, args) => {
+		calls.push(args);
+		return { code: 0, stdout: '', stderr: '' };
+	});
+	await forge.approveRun('/tmp', repository, 49246286982);
+	expect(calls).toEqual([
+		['api', '--method', 'POST', 'repos/fixture/repo/actions/runs/49246286982/approve'],
+	]);
+	for (const id of [0, -1, 1.5, Number.NaN, Number.MAX_SAFE_INTEGER + 1])
+		await expect(forge.approveRun('/tmp', repository, id)).rejects.toThrow('Invalid workflow run');
+	expect(calls).toHaveLength(1);
+	const refused = new Forge(async () => ({
+		code: 1,
+		stdout: '',
+		stderr: 'gh: This run is not from a fork pull request (HTTP 403)\n',
+	}));
+	await expect(refused.approveRun('/tmp', repository, 7)).rejects.toThrow(
+		'gh: This run is not from a fork pull request (HTTP 403)'
+	);
+});

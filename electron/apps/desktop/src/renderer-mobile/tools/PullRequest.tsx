@@ -12,6 +12,7 @@ import {
 	failedCheckCount,
 	formatDuration,
 	isOpenPR,
+	workflowsAwaiting,
 	unresolvedCount,
 	relativeAge,
 	t,
@@ -182,7 +183,8 @@ function PRScreen({
 		[error, setError] = useState<string | null>(null),
 		[links, setLinks] = useState<Record<string, string>>({}),
 		[replyTo, setReplyTo] = useState<PRThread | null>(null),
-		[answers, setAnswers] = useState<Record<string, PRAgentAnswer | 'asking' | 'failed'>>({});
+		[answers, setAnswers] = useState<Record<string, PRAgentAnswer | 'asking' | 'failed'>>({}),
+		[approving, setApproving] = useState(false);
 	const refKey = ref ? `${ref.scopeId}#${ref.number}` : null;
 	const read = useCallback(
 		async (fresh: boolean) => {
@@ -498,6 +500,31 @@ function PRScreen({
 										}
 									/>
 									<span>{mergeText(locale, line, detail)}</span>
+								</div>
+							)}
+							{isOpenPR(detail.summary) && Boolean(detail.awaitingRuns?.length) && (
+								// spec/pull-requests-and-ci#approve-workflows: the same line and button as the computer's Merging card.
+								<div className={`${s.row} ${s.column}`} data-size="l" data-awaiting-runs>
+									<span>
+										<Icon name="hourglass" />{' '}
+										{workflowsAwaiting(locale, detail.awaitingRuns!.length)}
+									</span>
+									{detail.canMerge && (
+										<Button
+											className={s.wide}
+											data-approve-runs
+											disabled={offline || approving}
+											onClick={() => {
+												setApproving(true);
+												void act(() =>
+													context
+														.key()
+														.then((key) => window.brigadir.approvePullRequestRuns(key, ref!))
+												).finally(() => setApproving(false));
+											}}>
+											{t(locale, approving ? 'Working…' : 'Approve workflows to run')}
+										</Button>
+									)}
 								</div>
 							)}
 							{list && conflict && detail.canPush && !detail.crossRepository && (

@@ -163,7 +163,7 @@ export type PRCheckRun = {
 	seconds: number | null;
 };
 export type PRMergeMethod = 'squash' | 'merge' | 'rebase';
-/** `mergeState` — GitHub's `mergeStateStatus`: merging is possible only at `CLEAN` (spec/pull-requests-and-ci#merge). */
+/** `mergeState` — GitHub's `mergeStateStatus`: merging is possible at `CLEAN`, `HAS_HOOKS` and `UNSTABLE` (spec/pull-requests-and-ci#merge). */
 export type PullRequestDetail = {
 	id: string;
 	summary: PullRequestSummary;
@@ -190,7 +190,10 @@ export type PullRequestDetail = {
 	files: PRFile[];
 	commits: PRCommitEntry[];
 	checks: PRCheckRun[];
+	/** spec/pull-requests-and-ci#approve-workflows: GitHub Actions runs of the head commit waiting for a person with write access; absent in an older cache. */ awaitingRuns?: PRAwaitingRun[];
 };
+/** spec/pull-requests-and-ci#approve-workflows: a workflow run GitHub finished as `ACTION_REQUIRED`. */
+export type PRAwaitingRun = { id: number; workflow: string | null };
 export type PRRefKey = { scopeId: string; number: number };
 /** spec/pull-requests-and-ci#pr-definition: a declaration found by name in the PR head tree; `changed` — the file is among the PR's changes. */
 export type PRDefinitionPlace = {
@@ -378,15 +381,19 @@ export const mergeBlockLabels = {
 	permission: 'You cannot merge in this repo',
 	blocked: 'GitHub does not allow merging yet',
 } as const;
+/** spec/pull-requests-and-ci#merge: the `mergeStateStatus` values at which GitHub merges the PR (`UNSTABLE`: checks that are not required have not passed). */
+export function mergeAllowed(mergeState: string) {
+	return mergeState === 'CLEAN' || mergeState === 'HAS_HOOKS' || mergeState === 'UNSTABLE';
+}
 export function mergeBlock(
 	detail: Pick<PullRequestDetail, 'mergeState' | 'mergeable' | 'canMerge' | 'summary' | 'checks'>
 ): MergeBlock {
 	if (!isOpenPR(detail.summary)) return 'closed';
 	if (detail.summary.state === 'DRAFT' || detail.mergeState === 'DRAFT') return 'draft';
 	if (!detail.canMerge) return 'permission';
-	if (detail.mergeState === 'CLEAN') return null;
+	if (mergeAllowed(detail.mergeState)) return null;
 	if (detail.mergeable === 'CONFLICTING' || detail.mergeState === 'DIRTY') return 'conflicts';
-	if (checksState(detail.checks) === 'fail' || detail.mergeState === 'UNSTABLE') return 'checks';
+	if (checksState(detail.checks) === 'fail') return 'checks';
 	if (
 		detail.summary.reviewDecision === 'REVIEW_REQUIRED' ||
 		detail.summary.reviewDecision === 'CHANGES_REQUESTED'

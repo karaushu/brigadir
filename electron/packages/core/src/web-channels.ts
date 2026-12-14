@@ -216,6 +216,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 			a[3] === false &&
 			(a[4] === 'quick' || a[4] === 'worktree')),
 	readyPullRequest: 'deny',
+	approvePullRequestRuns: 'allow',
 	mergePullRequest: 'allow',
 	readPullRequests: 'allow',
 	readPullRequestDetail: 'allow',

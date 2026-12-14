@@ -16,6 +16,7 @@ import {
 	type PRCheckRun,
 	type PRCheckState,
 	type PRMergeMethod,
+	type PRAwaitingRun,
 } from '@brigadir/core';
 
 /** spec/pull-requests-and-ci#reading-and-refresh: GitHub is read only through `gh api graphql`; one query for a repo's list, one for a PR. */
@@ -38,7 +39,8 @@ export const detailQuery = `query($owner:String!,$name:String!,$number:Int!){vie
    allCommits:commits(first:100){nodes{commit{oid messageHeadline authoredDate author{name user{login}}}}}
    lastCommit:commits(last:1){nodes{commit{statusCheckRollup{contexts(first:100){nodes{__typename
     ... on CheckRun{name status conclusion detailsUrl startedAt completedAt checkSuite{workflowRun{workflow{name}}}}
-    ... on StatusContext{context state targetUrl}}}}}}}}}}`;
+    ... on StatusContext{context state targetUrl}}}}
+    checkSuites(first:50){nodes{conclusion app{slug} workflowRun{databaseId workflow{name}}}}}}}}}}`;
 
 class Invalid extends Error {}
 const str = (value: unknown, max = 100_000): string => {
@@ -269,6 +271,28 @@ export function parseDetail(value: unknown): PullRequestDetail {
 				? nodes(last.commit.statusCheckRollup.contexts)
 				: [];
 	const checks = contexts.map(check).filter((item): item is PRCheckRun => item !== null);
+	// spec/pull-requests-and-ci#approve-workflows: a GitHub Actions run that waits for approval is a check suite finished as ACTION_REQUIRED, with no check runs.
+	const awaitingRuns: PRAwaitingRun[] = (
+		isRecord(last) && isRecord(last.commit) ? nodes(last.commit.checkSuites) : []
+	).flatMap((node) => {
+		if (
+			!isRecord(node) ||
+			node.conclusion !== 'ACTION_REQUIRED' ||
+			!isRecord(node.app) ||
+			node.app.slug !== 'github-actions' ||
+			!isRecord(node.workflowRun) ||
+			!Number.isSafeInteger(node.workflowRun.databaseId) ||
+			Number(node.workflowRun.databaseId) <= 0
+		)
+			return [];
+		const workflow = isRecord(node.workflowRun.workflow) ? node.workflowRun.workflow.name : null;
+		return [
+			{
+				id: Number(node.workflowRun.databaseId),
+				workflow: typeof workflow === 'string' ? workflow.slice(0, 2000) : null,
+			},
+		];
+	});
 	const protection =
 		isRecord(pr.baseRef) &&
 		isRecord(pr.baseRef.branchProtectionRule) &&
@@ -294,6 +318,7 @@ export function parseDetail(value: unknown): PullRequestDetail {
 		additions: int(pr.additions),
 		deletions: int(pr.deletions),
 		mergeState: String(pr.mergeStateStatus ?? 'UNKNOWN'),
+		awaitingRuns,
 		mergeable: String(pr.mergeable ?? 'UNKNOWN'),
 		requiredApprovals: protection,
 		canPush: write && (pr.isCrossRepository !== true || pr.maintainerCanModify === true),

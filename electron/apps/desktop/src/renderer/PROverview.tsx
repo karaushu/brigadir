@@ -2,8 +2,10 @@ import { HelperCapsule, useHelperRun } from './HelperAgent';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
 	fileCount,
+	checksState,
 	mergeBlock,
 	mergeBlockLabels,
+	workflowsAwaiting,
 	mergeControlState,
 	prAge,
 	t,
@@ -21,7 +23,7 @@ import {
 	isOpenPR,
 	repoOfScope,
 } from '@brigadir/core';
-import { readDetail, usePRReview } from './pr-review';
+import { message, readDetail, usePRReview } from './pr-review';
 import { generateSummary, usePRSummary } from './pr-summary';
 import { StartReviewButton } from './PRReviewModal';
 import { usePullRequests } from './PullRequests';
@@ -313,7 +315,15 @@ export function PROverview({
 									{t(locale, 'checks green')}
 								</p>
 							)}
-							{!detail.checks.length && <p className={styles.cap}>{t(locale, 'No checks')}</p>}
+							{!detail.checks.length &&
+								(detail.awaitingRuns?.length ? (
+									<div className={styles.fact} data-state="wait" data-awaiting-runs>
+										<Glyph name="history" size={12} />
+										{workflowsAwaiting(locale, detail.awaitingRuns.length)}
+									</div>
+								) : (
+									<p className={styles.cap}>{t(locale, 'No checks')}</p>
+								))}
 						</section>
 						<MergeCard
 							task={task}
@@ -642,7 +652,30 @@ function MergeCard({
 			: detail.crossRepository
 				? t(locale, 'The PR branch is in a fork: resolve the conflict on GitHub.')
 				: null,
-		canReady = block === 'draft' && (pr.mine || detail.canMerge);
+		canReady = block === 'draft' && (pr.mine || detail.canMerge),
+		awaiting = isOpenPR(pr) ? (detail.awaitingRuns ?? []) : [],
+		checks = detail.mergeState === 'UNSTABLE' ? checksState(detail.checks) : 'none',
+		[approving, setApproving] = useState(false);
+	/** spec/pull-requests-and-ci#approve-workflows */
+	async function approve() {
+		setApproving(true);
+		try {
+			await window.brigadir.approvePullRequestRuns(task, target);
+			await readDetail(task, target, true);
+			void list?.refresh(true);
+		} catch (error) {
+			toastError(`${t(locale, 'Could not approve the workflows.')} ${message(error)}`.trim(), {
+				action: {
+					label: t(locale, 'Retry'),
+					run: () => {
+						void approve();
+					},
+				},
+			});
+		} finally {
+			setApproving(false);
+		}
+	}
 	async function ready() {
 		setBusy(true);
 		try {
@@ -675,7 +708,13 @@ function MergeCard({
 			data-merge-card={block ?? 'clean'}>
 			<h2>{t(locale, 'Merging')}</h2>
 			{block === null ? (
-				fact('pass', 'check-pass', t(locale, 'Can be merged'), 'clean')
+				<>
+					{fact('pass', 'check-pass', t(locale, 'Can be merged'), 'clean')}
+					{checks === 'fail' &&
+						fact('fail', 'check-fail', t(locale, mergeBlockLabels.checks), 'checks')}
+					{checks === 'pending' &&
+						fact('wait', 'check-run', t(locale, 'Checks are running'), 'running')}
+				</>
 			) : block === 'closed' ? (
 				<>
 					{fact(
@@ -729,6 +768,22 @@ function MergeCard({
 								void ready();
 							}}>
 							{t(locale, busy ? 'Working…' : 'Ready for review')}
+						</Button>
+					)}
+				</>
+			)}
+			{awaiting.length > 0 && (
+				<>
+					{fact('wait', 'history', workflowsAwaiting(locale, awaiting.length), 'awaiting-runs')}
+					{detail.canMerge && (
+						<Button
+							data-approve-runs
+							disabled={approving}
+							title={t(locale, 'Let the workflows that wait for approval run on the PR')}
+							onClick={() => {
+								void approve();
+							}}>
+							{t(locale, approving ? 'Working…' : 'Approve workflows to run')}
 						</Button>
 					)}
 				</>

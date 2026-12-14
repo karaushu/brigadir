@@ -1685,6 +1685,13 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && prKey(a),
 	},
+	approvePullRequestRuns: {
+		kind: 'invoke',
+		channel: 'prs:approve-runs',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && prKey(a),
+	},
 	mergePullRequest: {
 		kind: 'invoke',
 		channel: 'prs:merge',

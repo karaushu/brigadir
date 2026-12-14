@@ -217,20 +217,24 @@ Shows, in words, the same reason that disables `Merge PR…` (`mergeBlock` order
 
 | State | Card |
 | --- | --- |
-| `CLEAN` | `✓ Can be merged` |
+| `CLEAN`, `HAS_HOOKS` | `✓ Can be merged` |
+| `UNSTABLE` (checks that are not required failed, run or wait) | `✓ Can be merged` + the checks line: `✕ Checks did not pass` or `◷ Checks are running` |
 | Conflict | `✕ Conflicts with <base>` + [Resolve conflicts](#resolve-conflicts), or the reason why not |
-| Checks failed | `✕ Checks did not pass` |
+| Required checks failed | `✕ Checks did not pass` |
 | Approval needed | `Without conflicts` + `◷ {n} approvals required` |
 | Draft | `Without conflicts` + `The PR is a draft` + `Ready for review` |
 | No permission / other | `You cannot merge in this repo` / `GitHub does not allow merging yet` |
 | Closed / merged | `The PR is closed` / `The PR is merged` (+ deploy row, [CI](#ci-after-merge)) |
+
+<a id="approve-workflows"></a>
+Workflows awaiting approval — check suites of the head commit that GitHub Actions finished as `ACTION_REQUIRED` (a PR from a fork, or a PR opened by `github-actions[bot]`, such as a release PR) — add `◷ {n} workflows awaiting approval` and `Approve workflows to run` (`btn s`) to the card, whatever else it says; the Checks card shows the same line in place of `No checks`. For someone with write access (`canMerge`); no confirmation; `Working…` while running. Main re-reads the PR and calls REST `POST …/actions/runs/{id}/approve` for each such run; success re-reads the PR (the checks start running); an error is a toast with GitHub's reason and `Retry`. The phone's PR card has the same line and button.
 
 `Ready for review` (`btn s`): GraphQL `markPullRequestReadyForReview`; for the PR author or anyone with write access (`canMerge`); no confirmation; `Working…` while running; success re-reads the PR (draft badge gone everywhere); error → red line with GitHub's reason, button stays.
 
 <a id="merge"></a>
 ### Merging a PR
 
-- `Merge PR…` lives only in the Overview header and the review modal header — never in the panel or list. Enabled only when GitHub says `mergeStateStatus = CLEAN`; otherwise disabled with the reason in its tooltip.
+- `Merge PR…` lives only in the Overview header and the review modal header — never in the panel or list. Enabled when GitHub lets the PR merge: `mergeStateStatus` is `CLEAN`, `HAS_HOOKS` or `UNSTABLE` (checks that are not required have not passed — GitHub merges it too); otherwise disabled with the reason in its tooltip. Main checks the same on fresh data before merging.
 - Merged PR → a non-interactive chip `Merged` (`pr-merged`, `--purple-soft`/`--purple`); closed → `Closed` (`--red-soft`/`--red`). Takes the header row's `data-size`.
 - Dialog `Merge PR #{n} into {base}?` (the shared `ui/ModalDialog` card, 440 wide, its glyph in `--purple`): 30 px method rows, the commits that go, a half-pixel `--hair` between them; method among those the repo allows (`Squash` / `Merge commit` / `Rebase`), default `viewerDefaultMergeMethod` (`the repo default`), consequence text per method, commits that will go (`To merge: {n}`), `Delete the branch`, `A merge on GitHub cannot be undone.`. Error stays in the dialog (`GitHub did not merge the PR.`).
 - Mechanism: REST `PUT …/pulls/N/merge` with the head `sha`, then `DELETE …/git/refs/heads/<head>` when asked — not `gh pr merge` (it deletes the local branch and may switch the user's tree).
@@ -431,7 +435,7 @@ The PR is Brigadir's own domain model; no agent-protocol type reaches a view.
 ## Non-goals
 
 - Auto-merge (any kind, including cross-repo), merge bypassing branch protection (`--admin`), merging another's PR without permission.
-- CI logs inside the app, re-running jobs, matrices, approving environments; a GitHub dashboard.
+- CI logs inside the app, re-running jobs, matrices, approving environments (workflow runs awaiting approval are [approved here](#approve-workflows)); a GitHub dashboard.
 - Background polling of GitHub beyond the live-run surfaces and the explicit bell.
 - The agent calling `gh pr create` itself.
 - Rebase/force-push conflict resolution, or GitHub "Update branch" for conflicts.

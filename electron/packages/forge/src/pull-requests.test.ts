@@ -270,3 +270,60 @@ it('the list summary carries when the PR was opened, when GitHub says it (spec/s
 		expect(summary(raw({ createdAt: value }), 'me')).not.toHaveProperty('createdAt');
 	expect(summary(raw({ createdAt: 'x'.repeat(64) }), 'me').createdAt).toHaveLength(64);
 });
+it('reads the head commit’s GitHub Actions runs that wait for approval, and still lets an UNSTABLE PR merge (spec/pull-requests-and-ci#approve-workflows)', async () => {
+	const fixture = ghCommand(process.execPath, [resolve(__dirname, '../fixtures/gh.mjs')]);
+	await forgeWith({
+		viewer: 'me',
+		pullRequests: [
+			{ number: 9, title: 'Release', author: 'github-actions', mergeState: 'UNSTABLE' },
+		],
+	});
+	const suite = (conclusion: string, slug: string, databaseId: unknown, name?: string) => ({
+		conclusion,
+		app: { slug },
+		workflowRun: { databaseId, workflow: name === undefined ? null : { name } },
+	});
+	// The shape GitHub answers for a release PR opened by github-actions[bot]: no checks, one suite waiting.
+	const forge = new Forge(async (cwd, args, input) => {
+		const result = await fixture(cwd, args, input),
+			value = JSON.parse(result.stdout);
+		const pr = value.data?.repository?.pullRequest;
+		if (pr)
+			pr.lastCommit = {
+				nodes: [
+					{
+						commit: {
+							statusCheckRollup: null,
+							checkSuites: {
+								nodes: [
+									suite('ACTION_REQUIRED', 'github-actions', 49246286982, 'CI'),
+									suite('ACTION_REQUIRED', 'github-actions', 11),
+									suite('SUCCESS', 'github-actions', 12, 'Lint'),
+									suite('ACTION_REQUIRED', 'some-other-app', 13, 'Other'),
+									suite('ACTION_REQUIRED', 'github-actions', 0, 'Zero'),
+									suite('ACTION_REQUIRED', 'github-actions', '14', 'Text'),
+									suite('ACTION_REQUIRED', 'github-actions', 1.5, 'Half'),
+									{ conclusion: 'ACTION_REQUIRED', app: { slug: 'github-actions' } },
+									null,
+								],
+							},
+						},
+					},
+				],
+			};
+		return { ...result, stdout: JSON.stringify(value) };
+	});
+	const detail = await forge.pullRequestDetail('/tmp', repository, 9);
+	expect(detail.awaitingRuns).toEqual([
+		{ id: 49246286982, workflow: 'CI' },
+		{ id: 11, workflow: null },
+	]);
+	expect(detail.checks).toEqual([]);
+	expect(detail.mergeState).toBe('UNSTABLE');
+	expect(mergeBlock(detail)).toBeNull();
+	// No suites, or no last commit at all: nothing waits.
+	const plain = await (
+		await forgeWith({ viewer: 'me', pullRequests: [{ number: 9, title: 'Plain', author: 'mk' }] })
+	).pullRequestDetail('/tmp', repository, 9);
+	expect(plain.awaitingRuns).toEqual([]);
+});

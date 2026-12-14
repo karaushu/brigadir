@@ -60,6 +60,10 @@
 .page[data-narrow] .cards {
 	flex-direction: column;
 }
+/* In a column a card is as tall as its rows: `flex: 1` would squeeze it to its 104 px and cut off a button under the facts. */
+.page[data-narrow] .card {
+	flex: none;
+}
 /* spec/pull-requests-and-ci#merge: the state of a merged or closed PR, the height of the row like the button it replaces. */
 .stateChip {
 	flex: none;
@@ -83,6 +87,7 @@
 	color: var(--red);
 }
 .card > [data-ready],
+.card > [data-approve-runs],
 .card > .resolve {
 	align-self: flex-start;
 }

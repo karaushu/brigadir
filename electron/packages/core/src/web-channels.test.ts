@@ -135,6 +135,14 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 			'Not available from a phone.'
 		);
 	});
+	it('approves the workflows waiting on a PR from the phone, by the PR alone (spec/pull-requests-and-ci#approve-workflows)', () => {
+		const ref = { scopeId: 'scope', number: 7 };
+		expect(webCallRefusal('prs:approve-runs', [key, ref])).toBeNull();
+		const row = ipcTable.approvePullRequestRuns;
+		expect(row.validate([key, ref])).toBe(true);
+		expect(row.validate([key, ref, 1])).toBe(false);
+		expect(row.validate([key, { scopeId: 'scope' }])).toBe(false);
+	});
 	it('hands a PR to the agent to fix, or reviews it with an agent in a place (spec/remote-access-and-mobile#phone-task-tools, spec/remote-access-and-mobile#phone-pr-list)', () => {
 		const ref = { scopeId: 'scope', number: 7 };
 		expect(webCallRefusal('prs:agent-task', [key, ref, 'fix', true])).toBeNull();

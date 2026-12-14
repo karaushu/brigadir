@@ -70,7 +70,8 @@ function gh(
 	head: string,
 	base: string,
 	hold?: () => Promise<string>,
-	pr: Record<string, unknown> = {}
+	pr: Record<string, unknown> = {},
+	repo: Record<string, unknown> = {}
 ) {
 	const calls: string[][] = [],
 		files = [
@@ -105,6 +106,7 @@ function gh(
 							squashMergeAllowed: true,
 							rebaseMergeAllowed: true,
 							viewerDefaultMergeMethod: 'MERGE',
+							...repo,
 							pullRequest: {
 								id: node,
 								number: 7,
@@ -415,6 +417,77 @@ it('refuses to delete the branch of a PR from a fork or of the default branch, b
 		'PUT repos/fixture/repo/pulls/7/merge',
 		'DELETE repos/fixture/repo/git/refs/heads/feature',
 	]);
+}, 60000);
+
+/** spec/pull-requests-and-ci#merge, spec/pull-requests-and-ci#approve-workflows: main checks fresh data before each write. */
+it('merges an UNSTABLE PR, approves each waiting workflow run, and refuses both without write access (spec/pull-requests-and-ci#approve-workflows)', async () => {
+	process.env.BRIGADIR_TEST_GH = '1';
+	const repo = await fixture();
+	const writes = (calls: string[][]) =>
+		calls
+			.filter((args) => args[0] === 'api' && args[1] === '--method')
+			.map((args) => `${args[2]} ${args[3]}`);
+	const waiting = {
+		mergeStateStatus: 'UNSTABLE',
+		lastCommit: {
+			nodes: [
+				{
+					commit: {
+						statusCheckRollup: null,
+						checkSuites: {
+							nodes: [101, 102].map((databaseId) => ({
+								conclusion: 'ACTION_REQUIRED',
+								app: { slug: 'github-actions' },
+								workflowRun: { databaseId, workflow: { name: 'CI' } },
+							})),
+						},
+					},
+				},
+			],
+		},
+	};
+	const key = { projectId: repo.project, id: null as unknown as string };
+	{
+		const { forge, calls, reads } = gh(repo.head, repo.base, undefined, waiting),
+			prs = new PullRequests(join(repo.dir, 'data'), forge, {} as Changes),
+			scope = (await prs.scopes(repo.project, null))[0]!.id;
+		await prs.detail(repo.project, null, scope, 7);
+		const before = reads();
+		await prs.approveRuns(key, scope, 7);
+		// Read fresh, not from the 20 s cache.
+		expect(reads()).toBe(before + 1);
+		expect(writes(calls)).toEqual([
+			'POST repos/fixture/repo/actions/runs/101/approve',
+			'POST repos/fixture/repo/actions/runs/102/approve',
+		]);
+		// The next read asks GitHub again: the runs have started.
+		await prs.detail(repo.project, null, scope, 7);
+		expect(reads()).toBe(before + 2);
+		await prs.merge(key, scope, 7, 'squash', false);
+		expect(writes(calls).at(-1)).toBe('PUT repos/fixture/repo/pulls/7/merge');
+	}
+	{
+		const { forge, calls } = gh(repo.head, repo.base, undefined, { mergeStateStatus: 'BLOCKED' }),
+			prs = new PullRequests(join(repo.dir, 'data'), forge, {} as Changes),
+			scope = (await prs.scopes(repo.project, null))[0]!.id;
+		await expect(prs.merge(key, scope, 7, 'squash', false)).rejects.toThrow(
+			'GitHub does not allow merging this pull request now'
+		);
+		expect(writes(calls)).toEqual([]);
+	}
+	{
+		// A reader without write access: neither write is tried.
+		const { forge, calls } = gh(repo.head, repo.base, undefined, waiting, {
+				viewerPermission: 'READ',
+			}),
+			prs = new PullRequests(join(repo.dir, 'data'), forge, {} as Changes),
+			scope = (await prs.scopes(repo.project, null))[0]!.id;
+		await expect(prs.approveRuns(key, scope, 7)).rejects.toThrow(
+			'You cannot approve workflows in this repo'
+		);
+		await expect(prs.merge(key, scope, 7, 'squash', false)).rejects.toThrow();
+		expect(writes(calls)).toEqual([]);
+	}
 }, 60000);
 
 it('lists checkouts of one GitHub repository once, named by their Brigadir project (spec/pull-requests-and-ci#repo-picker)', async () => {

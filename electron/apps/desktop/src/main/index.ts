@@ -5542,6 +5542,7 @@ void app.whenReady().then(async () => {
 		pullRequests.viewed(key, ref.scopeId, ref.number, path, viewed)
 	);
 	handle('prs:ready', (key, ref) => pullRequests.ready(key, ref.scopeId, ref.number));
+	handle('prs:approve-runs', (key, ref) => pullRequests.approveRuns(key, ref.scopeId, ref.number));
 	handle('prs:merge', async (key, ref, method, deleteBranch) => {
 		const merged = await pullRequests.merge(key, ref.scopeId, ref.number, method, deleteBranch);
 		// spec/notifications-slack-notes-and-schedules#slack: PR merged — a reply in the task's thread, broadcast to the project's channel.

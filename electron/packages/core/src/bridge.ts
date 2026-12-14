@@ -730,6 +730,8 @@ export type DesktopBridge = {
 	}>;
 	/** spec/pull-requests-and-ci#merge-card: takes a draft PR out of draft (`markPullRequestReadyForReview`). */
 	readyPullRequest(key: TaskKey, ref: import('./pull-requests').PRRefKey): Promise<void>;
+	/** spec/pull-requests-and-ci#approve-workflows */
+	approvePullRequestRuns(key: TaskKey, ref: import('./pull-requests').PRRefKey): Promise<void>;
 	mergePullRequest(
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey,

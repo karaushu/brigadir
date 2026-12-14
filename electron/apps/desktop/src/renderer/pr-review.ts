@@ -102,7 +102,7 @@ export function useReviewOpen(task: Pick<AgentTask, 'projectId' | 'id'>): PRRefK
 /** The store of one PR outside React (unit tests). */
 export const prReviewStore = (task: Pick<AgentTask, 'projectId' | 'id'>, ref: PRRefKey) =>
 	entry(task, ref).store;
-const message = (error: unknown) =>
+export const message = (error: unknown) =>
 	error instanceof Error && error.message
 		? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
 		: String(error);

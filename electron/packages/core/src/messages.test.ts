@@ -7,6 +7,7 @@ import {
 	selectLocale,
 	subordinateCount,
 	taskCount,
+	workflowsAwaiting,
 } from './messages';
 describe('Ukrainian messages', () => {
 	it.each([
@@ -64,5 +65,20 @@ describe('the review counts (spec/appearance#evolution-redesign, four uk forms)'
 		expect(handedCount('en', 4, 0)).toBe('4 comments');
 		expect(riskyCount('en', 1)).toBe('1 risky spot');
 		expect(newCommitCount('en', 2)).toBe('2 new commits');
+	});
+});
+
+describe('workflows awaiting approval (spec/pull-requests-and-ci#approve-workflows, four uk forms)', () => {
+	it.each([
+		['en', 1, '1 workflow awaiting approval'],
+		['en', 2, '2 workflows awaiting approval'],
+		['uk', 1, '1 workflow чекає на схвалення'],
+		['uk', 2, '2 workflow чекають на схвалення'],
+		['uk', 5, '5 workflow чекають на схвалення'],
+		['uk', 11, '11 workflow чекають на схвалення'],
+		['uk', 21, '21 workflow чекає на схвалення'],
+		['uk', 22, '22 workflow чекають на схвалення'],
+	] as const)('%s %i', (locale, count, expected) => {
+		expect(workflowsAwaiting(locale, count)).toBe(expected);
 	});
 });

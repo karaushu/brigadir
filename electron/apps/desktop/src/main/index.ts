@@ -101,6 +101,7 @@ import { NoticeLog } from './notice-log';
 import { QuitGuard, type PendingWrite } from './quit-guard';
 import { Boards } from './boards';
 import { resolveReviewCrew, reviewCrewPrompt, reviewGuidance } from './review-crew';
+import { ReviewWatch } from './review-watch';
 import {
 	arbiterFor,
 	readTaskReview,
@@ -2762,6 +2763,43 @@ const pullRequests = new PullRequests(process.env.BRIGADIR_DATA_DIR, forge.forge
 	locale: currentLocale(),
 }));
 pullRequests.helper = (prompt, signal, run, action) => helperText(prompt, signal, run, action);
+// spec/pull-requests-and-ci#review-watch: review tasks with `Watch new commits` on get each new head of their PR.
+const reviewWatch = new ReviewWatch({
+	enabled: () => appliedSettings.modules.pullRequests,
+	reviewTasks: async () =>
+		(
+			await readWorkspace(
+				process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
+			)
+		).tasks.filter((task) => !task.archived && task.prReview?.mode === 'review'),
+	task: async (key) =>
+		(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).task(key).catch(() => null),
+	review: (task) => pullRequests.readDraft(task, task.prReview!.scopeId, task.prReview!.number),
+	note: (task, patch) =>
+		pullRequests.noteAgentReview(task, task.prReview!.scopeId, task.prReview!.number, patch),
+	pullRequest: async (task) => {
+		const review = task.prReview!,
+			snapshot = await pullRequests.list(task.projectId, null);
+		const repo =
+			snapshot.repos.find((item) => item.scopeId === review.scopeId) ??
+			snapshot.repos.find((item) => !!review.repo && item.name === review.repo);
+		return repo?.prs.find((pr) => pr.number === review.number) ?? null;
+	},
+	prepare: async (task) => {
+		const review = task.prReview!;
+		await pullRequests.detail(task.projectId, null, review.scopeId, review.number, true);
+		return pullRequests.prepare(task.projectId, null, review.scopeId, review.number);
+	},
+	send: async (task, text, marker) => {
+		let snapshot = await sessions.read(task);
+		if (!snapshot.connected || idleStopped(snapshot.records)) {
+			snapshot = await launches.request(task);
+			if (!snapshot.connected || snapshot.queued || idleStopped(snapshot.records)) return false;
+		}
+		await sessions.command(task, { kind: 'prompt', text, crew: marker });
+		return true;
+	},
+});
 forge.textWriter = async (prompt, signal, run) =>
 	(await helperText(prompt, signal, run, 'prText')).text;
 // spec/agents-and-providers#context-tools: what the person is looking at, for `editor_state` and `pr_state` of the task's agent.
@@ -5543,6 +5581,13 @@ void app.whenReady().then(async () => {
 	);
 	handle('prs:ready', (key, ref) => pullRequests.ready(key, ref.scopeId, ref.number));
 	handle('prs:approve-runs', (key, ref) => pullRequests.approveRuns(key, ref.scopeId, ref.number));
+	// spec/pull-requests-and-ci#review-watch: the PR row's switch; on, the watch looks at the PR at once.
+	handle('prs:watch', async (key, ref, watch) => {
+		const review = await pullRequests.setWatch(key, ref.scopeId, ref.number, watch === true);
+		reviewWatch.note(key, watch === true);
+		if (watch === true) void reviewWatch.tick();
+		return review;
+	});
 	handle('prs:merge', async (key, ref, method, deleteBranch) => {
 		const merged = await pullRequests.merge(key, ref.scopeId, ref.number, method, deleteBranch);
 		// spec/notifications-slack-notes-and-schedules#slack: PR merged — a reply in the task's thread, broadcast to the project's channel.
@@ -5744,9 +5789,9 @@ void app.whenReady().then(async () => {
 				? reviewGuidance((await store.project(key.projectId)).reviewNotes, notes, repo, trees.base)
 				: '';
 		const prompt = quick
-			? `Review pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}) without checking it out: the working tree stays on the person's branch, so its files are not the PR. The PR head is fetched as ${prRef} in the repo ${repo}; its merge base with ${pr.base} is ${trees.base}. Read the change with \`git -C ${repo} diff ${trees.base} ${prRef}\`, a file with \`git -C ${repo} show ${prRef}:<path>\`, search with \`git -C ${repo} grep <pattern> ${prRef}\`. Read the existing review threads. Leave each finding as a draft comment on its lines with the pr_comment tool; the person sends the review. Do not change code or switch branches.${guidance}`
+			? `Review pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}) without checking it out: the working tree stays on the person's branch, so its files are not the PR. The PR head is fetched as ${prRef} in the repo ${repo}; its merge base with ${pr.base} is ${trees.base}. Read the change with \`git -C ${repo} diff ${trees.base} ${prRef}\`, a file with \`git -C ${repo} show ${prRef}:<path>\`, search with \`git -C ${repo} grep <pattern> ${prRef}\`. Read the existing review threads. Leave each finding on its lines with the pr_comment tool, and set confident only for a defect you checked that needs no judgment of the person; the answer says whether it went to the PR or stays a draft the person reviews. Do not change code or switch branches.${guidance}`
 			: mode === 'review'
-				? `Review pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}). Read the changed files and the existing review threads. Leave each finding as a draft comment on its lines with the pr_comment tool; the person sends the review. Do not change code.${guidance}`
+				? `Review pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}). Read the changed files and the existing review threads. Leave each finding on its lines with the pr_comment tool, and set confident only for a defect you checked that needs no judgment of the person; the answer says whether it went to the PR or stays a draft the person reviews. Do not change code.${guidance}`
 				: own
 					? fixPrompt
 					: `${fixPrompt}\nYou cannot push to ${pr.head}: the work goes to the branch ${branch}, and its pull request targets ${pr.head}.`;
@@ -5812,6 +5857,11 @@ void app.whenReady().then(async () => {
 			...(mode === 'review' ? { readOnlyAgent: true } : {}),
 			...(crew ? { crew } : {}),
 		});
+		// spec/pull-requests-and-ci#review-watch: the new review task takes the PR's watch over, with the head its agent reviews.
+		if (mode === 'review' && named.prReview)
+			await pullRequests
+				.startAgentReview(named, named.prReview.scopeId, pr.number, detail.headSha || null)
+				.catch(() => {});
 		if (waits) {
 			clients.broadcast('session:event', { key: named, record: null });
 			void noticeLog
@@ -7592,6 +7642,7 @@ void app.whenReady().then(async () => {
 		cliUpdates.start();
 	}
 	void setUpAppUpdates();
+	reviewWatch.start();
 	keepAwake.start();
 	taskArchives.start();
 	nativeTheme.on('updated', publishAppearance);

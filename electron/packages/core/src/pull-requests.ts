@@ -29,6 +29,7 @@ export type PullRequestSummary = {
 	/** spec/sidebar#pr-line: GitHub's merge state from `mergeable` and `mergeStateStatus`; absent in an older cache. */ merge?: PRMergeState;
 	/** spec/remote-access-and-mobile#phone-pr-list: `+N −M` of the list row, read by the same list query; absent in an older cache. */ additions?: number;
 	deletions?: number;
+	/** spec/pull-requests-and-ci#review-watch: the PR's head commit, read by the same list query; absent in an older cache. */ headSha?: string;
 };
 /** One repo of a task or project; `error` — a read failure, not "no PRs" (spec/pull-requests-and-ci#reading-and-refresh). */
 export type RepoPullRequests = {
@@ -455,7 +456,75 @@ export type PRReviewDraft = {
 	} | null;
 	/** spec/projects-and-board#pr-mode: the «Viewed» progress the modal recorded last; the PR card on the board shows it without fetching files. */
 	viewed?: { n: number; of: number };
+	/** spec/pull-requests-and-ci#review-posting: the agent's comments that are in the PR — posted by the agent or sent by the person; the last 200. */
+	posted?: PRPostedComment[];
+	/** spec/pull-requests-and-ci#review-watch: the review task of the PR, the head its agent last reviewed, and the person's switch. */
+	agentReview?: PRAgentReview | null;
 };
+/** spec/pull-requests-and-ci#review-posting: one agent comment that is in the PR. `url` — the comment on GitHub; null for one the person sent in a review. */
+export type PRPostedComment = {
+	id: string;
+	path: string;
+	side: 'LEFT' | 'RIGHT';
+	line: number;
+	startLine: number | null;
+	body: string;
+	url: string | null;
+	commitId: string | null;
+	at: string;
+	taskId: string | null;
+	by: 'agent' | 'person';
+};
+export const postedCommentLimit = 200;
+/** spec/pull-requests-and-ci#review-watch */
+export type PRAgentReview = { taskId: string; head: string | null; watch: boolean };
+export function isPRAgentReview(value: unknown): value is PRAgentReview {
+	return (
+		isRecord(value) &&
+		typeof value.taskId === 'string' &&
+		value.taskId.length > 0 &&
+		(value.head === null ||
+			(typeof value.head === 'string' && /^[0-9a-f]{7,64}$/.test(value.head))) &&
+		typeof value.watch === 'boolean'
+	);
+}
+export function isPRPostedComment(value: unknown): value is PRPostedComment {
+	return (
+		isRecord(value) &&
+		typeof value.id === 'string' &&
+		typeof value.path === 'string' &&
+		(value.side === 'LEFT' || value.side === 'RIGHT') &&
+		Number.isSafeInteger(value.line) &&
+		(value.startLine === null || Number.isSafeInteger(value.startLine)) &&
+		typeof value.body === 'string' &&
+		(value.url === null || typeof value.url === 'string') &&
+		(value.commitId === null || typeof value.commitId === 'string') &&
+		typeof value.at === 'string' &&
+		(value.taskId === null || typeof value.taskId === 'string') &&
+		(value.by === 'agent' || value.by === 'person')
+	);
+}
+/** spec/pull-requests-and-ci#review-posting: the line every comment the agent posts ends with. */
+export const agentCommentSignature = '— agent review (Brigadir)';
+/**
+ * spec/pull-requests-and-ci#review-deck: what the PR row of a review task shows — its comments in the PR and its drafts that wait for the
+ * person, newest first. Drafts of other tasks and the person's own drafts are not the agent's.
+ */
+export function agentReviewLists(
+	review: Pick<PRReviewDraft, 'drafts' | 'posted'>,
+	taskId: string
+): { posted: PRPostedComment[]; waiting: PRDraft[] } {
+	const posted = (Array.isArray(review.posted) ? review.posted : [])
+		.filter(isPRPostedComment)
+		.filter((item) => item.taskId === taskId || item.taskId === null)
+		.sort((a, b) => b.at.localeCompare(a.at));
+	const waiting = review.drafts
+		.filter(
+			(draft) => draft.fromAgent === true && draft.taskId === taskId && draft.replyTo === null
+		)
+		.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+	return { posted, waiting };
+}
 export const emptyReviewDraft = (): PRReviewDraft => ({
 	body: '',
 	event: 'COMMENT',

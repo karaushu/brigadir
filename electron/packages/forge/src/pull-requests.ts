@@ -20,7 +20,7 @@ import {
 } from '@brigadir/core';
 
 /** spec/pull-requests-and-ci#reading-and-refresh: GitHub is read only through `gh api graphql`; one query for a repo's list, one for a PR. */
-const summaryFields = `number title url state isDraft author{login} headRefName baseRefName createdAt updatedAt closedAt mergedAt reviewDecision mergeable mergeStateStatus totalCommentsCount additions deletions
+const summaryFields = `number title url state isDraft author{login} headRefName headRefOid baseRefName createdAt updatedAt closedAt mergedAt reviewDecision mergeable mergeStateStatus totalCommentsCount additions deletions
  reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
  latestReviews(first:20){nodes{author{login} state}}
  commits(last:1){nodes{commit{statusCheckRollup{state}}}}`;
@@ -142,6 +142,9 @@ export function summary(value: unknown, viewer: string): PullRequestSummary {
 		merge: mergeState(value),
 		additions: int(value.additions ?? 0),
 		deletions: int(value.deletions ?? 0),
+		...(typeof value.headRefOid === 'string' && /^[0-9a-f]{7,64}$/.test(value.headRefOid)
+			? { headSha: value.headRefOid }
+			: {}),
 	};
 }
 function data(value: unknown) {

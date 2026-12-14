@@ -119,6 +119,7 @@ import {
 	Snapshots,
 	worktreeOfRoot,
 	readChanges,
+	gitText,
 } from '@brigadir/git';
 import {
 	Attachments,
@@ -189,10 +190,11 @@ import {
 import { hiddenToolMessages, serveMcp, type HiddenToolSource } from './mcp';
 import { AutoCrewHost, budgetStopOf } from './auto-crew';
 import { ModuleSettings } from './modules';
-import { AutonomyLife } from './autonomy';
+import { AutonomyLife, readAutonomySettings } from './autonomy';
 import { AutonomyPullRequests } from './autonomy-pr';
 import { reviewFindings } from './review-findings';
 import { Forge } from '@brigadir/forge';
+import { placePrComment, type PrCommentTarget } from './pr-comments';
 import type { ArbiterResolution } from './arbiter';
 import {
 	arbiterName,
@@ -201,6 +203,9 @@ import {
 	type AgentProvider,
 	type AutonomyPoint,
 	type CrewSpecAgent,
+	postedCommentLimit,
+	prCommentsAnswer,
+	type TaskPRReview,
 } from '@brigadir/core';
 import { claudeSubagentModel, compactionWindow } from './agent-settings';
 import { TaskBudget } from './task-budget';
@@ -3631,6 +3636,21 @@ export async function startHost(config: HostConfig) {
 		}
 		await beginPrompt(again);
 	}
+	// spec/pull-requests-and-ci#review-posting: the PR's repo of a review task — the main tree's repo, or its worktree's by the repo's name.
+	const prForge = new Forge();
+	async function reviewTarget(review: TaskPRReview): Promise<PrCommentTarget | null> {
+		const scope = (snapshots?.current.scopes ?? []).find(
+			(item) =>
+				item.available !== false &&
+				isGitScope(item) &&
+				(item.id === review.scopeId || (!!review.repo && item.name === review.repo))
+		);
+		if (!scope) return null;
+		const origin = await gitText(scope.path, ['remote', 'get-url', 'origin']).catch(() => null);
+		if (!origin) return null;
+		const repository = await prForge.repository(scope.path, origin.trim()).catch(() => null);
+		return repository ? { cwd: scope.path, repository } : null;
+	}
 	/** The agent's MCP tools (spec/crew#task-type): the relay session (`serveMcp`) and a per-call `mcp` peer reach the same checks. */
 	async function mcpRequest(
 		method: string,
@@ -3698,10 +3718,43 @@ export async function startHost(config: HostConfig) {
 					Number.isSafeInteger(params.startLine) && Number(params.startLine) < line
 						? Number(params.startLine)
 						: null;
+			const path = params.path.replace(/^\/+/, ''),
+				side = params.side === 'LEFT' ? ('LEFT' as const) : ('RIGHT' as const);
+			// spec/pull-requests-and-ci#review-posting, spec/autonomy#pr-comments: a confident comment at a level that gives `prComments` to the agent goes to the PR.
+			const place = await placePrComment(
+				{
+					answer: async () => prCommentsAnswer(await readAutonomySettings(store.root)),
+					target: () => reviewTarget(review),
+					forge: prForge,
+					taskId: config.key.id,
+				},
+				review.number,
+				{
+					path,
+					side,
+					line,
+					startLine: start,
+					body: params.body,
+					confident: params.confident === true,
+				}
+			);
+			if (place.kind === 'posted') {
+				// Read again: the post took a while, and the person may have changed the drafts meanwhile.
+				const latest = await store
+					.readPullRequestDocument(config.key.projectId, 'review', review.scopeId, review.number)
+					.catch(() => null);
+				const base: Record<string, unknown> =
+					latest && Array.isArray(latest.drafts) ? latest : current;
+				const posted = [...(Array.isArray(base.posted) ? base.posted : []), place.posted].slice(
+					-postedCommentLimit
+				);
+				await atomicJson(file, { schemaVersion: 1, review: { ...base, posted } });
+				return `Posted to PR #${review.number}: ${place.posted.url ?? `${path}:${line}`}`;
+			}
 			const draft = {
 				id: randomUUID(),
-				path: params.path.replace(/^\/+/, ''),
-				side: params.side === 'LEFT' ? 'LEFT' : 'RIGHT',
+				path,
+				side,
 				line,
 				startLine: start,
 				body: params.body.trim(),
@@ -3710,11 +3763,30 @@ export async function startHost(config: HostConfig) {
 				fromAgent: true,
 				taskId: config.key.id,
 			};
+			// A refused post took a GitHub round trip: read again, so what the person changed meanwhile stays.
+			const fresh =
+				place.kind === 'refused'
+					? await store
+							.readPullRequestDocument(
+								config.key.projectId,
+								'review',
+								review.scopeId,
+								review.number
+							)
+							.catch(() => null)
+					: null;
+			const target: { drafts: unknown[] } & Record<string, unknown> =
+				fresh && Array.isArray(fresh.drafts)
+					? (fresh as { drafts: unknown[] } & Record<string, unknown>)
+					: current;
 			await atomicJson(file, {
 				schemaVersion: 1,
-				review: { ...current, drafts: [...current.drafts, draft] },
+				review: { ...target, drafts: [...target.drafts, draft] },
 			});
-			return `Draft comment ${draft.id} saved on ${draft.path}:${line}. The person sends the review.`;
+			const saved = `Draft comment ${draft.id} saved on ${draft.path}:${line}. The person sends the review.`;
+			return place.kind === 'refused'
+				? `GitHub did not accept the comment: ${place.reason}. It is a draft of the person's review now. ${saved}`
+				: saved;
 		}
 		// spec/pull-requests-and-ci#review-with-agent: the agent's answer in the thread of its own draft; `text` rewrites the draft.
 		if (method === 'pr_comment_reply') {

@@ -327,3 +327,23 @@ it('reads the head commit’s GitHub Actions runs that wait for approval, and st
 	).pullRequestDetail('/tmp', repository, 9);
 	expect(plain.awaitingRuns).toEqual([]);
 });
+it('the list summary carries the head commit (spec/pull-requests-and-ci#review-watch)', async () => {
+	const { summary, listQuery } = await import('./pull-requests');
+	expect(listQuery).toMatch(/\bheadRefOid\b/);
+	const raw = (extra: Record<string, unknown>) => ({
+		number: 7,
+		title: 'Cart',
+		url: 'https://github.com/fixture/repo/pull/7',
+		state: 'OPEN',
+		author: { login: 'me' },
+		headRefName: 'feature-7',
+		baseRefName: 'main',
+		updatedAt: '2026-12-10T00:00:00Z',
+		...extra,
+	});
+	const sha = 'a'.repeat(40);
+	expect(summary(raw({ headRefOid: sha }), 'me').headSha).toBe(sha);
+	expect(summary(raw({}), 'me')).not.toHaveProperty('headSha');
+	for (const value of [null, 42, 'main', 'ABCDEF1', 'abc', 'a'.repeat(65)])
+		expect(summary(raw({ headRefOid: value }), 'me')).not.toHaveProperty('headSha');
+});

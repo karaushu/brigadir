@@ -249,12 +249,15 @@ export function Switch({
 	onChange,
 	disabled = false,
 	size,
+	text = false,
 }: {
 	label: string;
 	checked: boolean;
 	onChange(value: boolean): void;
 	disabled?: boolean;
 	size?: ControlSize;
+	/** spec/pull-requests-and-ci#review-deck: the label stands before the switch inside the same target (a deck row's `Watch new commits`). */
+	text?: boolean;
 }) {
 	return (
 		<button
@@ -266,7 +269,13 @@ export function Switch({
 			disabled={disabled}
 			onClick={() => onChange(!checked)}
 			className={s.toggle}
+			data-text={text || undefined}
 			data-size={size}>
+			{text && (
+				<span className={s.toggleText} aria-hidden="true">
+					{label}
+				</span>
+			)}
 			<span className={s.track} />
 		</button>
 	);

@@ -410,6 +410,49 @@ it('lists pr_comment only for a review task while pull requests are on (spec/set
 	expect(names({ ...defaultModules, pullRequests: false }, true)).not.toContain('pr_comment_reply');
 });
 
+it('pr_comment takes confident, false by default, and passes it to the host (spec/pull-requests-and-ci#review-posting)', async () => {
+	const tool = mcpTools(null, defaultModules, true).tools.get('pr_comment')!;
+	expect(tool.description).toContain('confident');
+	expect(tool.schema.parse({ path: 'src/a.ts', line: 4, body: 'Missing null check' })).toEqual({
+		path: 'src/a.ts',
+		line: 4,
+		side: 'RIGHT',
+		body: 'Missing null check',
+		confident: false,
+	});
+	expect(
+		tool.schema.parse({ path: 'src/a.ts', line: 4, body: 'Missing null check', confident: true })
+			.confident
+	).toBe(true);
+	expect(
+		tool.schema.safeParse({ path: 'src/a.ts', line: 4, body: 'x', confident: 'yes' }).success
+	).toBe(false);
+	const listed = (
+		mcpTools(null, defaultModules, true).list.tools as {
+			name: string;
+			inputSchema: { properties: Record<string, unknown> };
+		}[]
+	).find((item) => item.name === 'pr_comment')!;
+	expect(Object.keys(listed.inputSchema.properties)).toContain('confident');
+	const calls: [string, unknown][] = [];
+	const result = await tool.run(
+		{ path: 'src/a.ts', line: 4, side: 'RIGHT', body: 'Missing null check', confident: true },
+		async (method, params) => {
+			calls.push([method, params]);
+			return 'Posted to PR #7: https://github.com/o/r/pull/7#discussion_r1';
+		},
+		new AbortController().signal,
+		1
+	);
+	expect(calls).toEqual([
+		[
+			'pr_comment',
+			{ path: 'src/a.ts', line: 4, side: 'RIGHT', body: 'Missing null check', confident: true },
+		],
+	]);
+	expect(JSON.stringify(result)).toContain('Posted to PR #7');
+});
+
 it('takes the tools of a module switched off out of the list and tells open sessions (spec/settings-modules-and-onboarding#modules)', async () => {
 	let value: AppModules = { ...defaultModules };
 	const listeners = new Set<(value: AppModules) => void>();

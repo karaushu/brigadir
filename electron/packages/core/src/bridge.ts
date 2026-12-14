@@ -732,6 +732,11 @@ export type DesktopBridge = {
 	readyPullRequest(key: TaskKey, ref: import('./pull-requests').PRRefKey): Promise<void>;
 	/** spec/pull-requests-and-ci#approve-workflows */
 	approvePullRequestRuns(key: TaskKey, ref: import('./pull-requests').PRRefKey): Promise<void>;
+	watchPullRequest(
+		key: TaskKey,
+		ref: import('./pull-requests').PRRefKey,
+		watch: boolean
+	): Promise<import('./pull-requests').PRReviewDraft>;
 	mergePullRequest(
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey,

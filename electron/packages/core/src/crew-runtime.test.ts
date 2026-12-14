@@ -4,9 +4,11 @@ import {
 	crewReviewRounds,
 	crewReviewStep,
 	isCrewPartBrief,
+	isCrewTurnMarker,
 	isCrewWorkerRecord,
 	isReviewRun,
 } from './crew-runtime';
+import { isSessionEvent } from './event-validation';
 
 const record = {
 	taskId: 'task-1',
@@ -77,4 +79,27 @@ it('checks the part brief a member keeps for its reviewers (spec/crew#workers)',
 	expect(isCrewPartBrief({ ...brief, prompt: 'x'.repeat(100_001) })).toBe(false);
 	expect(isCrewPartBrief({ ...brief, acceptance: 'x'.repeat(20_001) })).toBe(false);
 	expect(isCrewPartBrief({ ...brief, part: 0 })).toBe(false);
+});
+
+it('the pr-commits turn marker carries the PR and the two heads (spec/pull-requests-and-ci#review-watch)', () => {
+	const marker = { kind: 'pr-commits', pr: 7, from: 'abcdef1', to: '1234567890abcdef' };
+	expect(isCrewTurnMarker(marker)).toBe(true);
+	expect(isCrewTurnMarker({ ...marker, from: 'a'.repeat(40), to: 'b'.repeat(64) })).toBe(true);
+	for (const bad of [
+		{ kind: 'pr-commits' },
+		{ ...marker, pr: 0 },
+		{ ...marker, pr: '7' },
+		{ ...marker, pr: 1.5 },
+		{ ...marker, from: 'abc' },
+		{ ...marker, from: 'ABCDEF1' },
+		{ ...marker, to: 'main' },
+		{ ...marker, to: 'b'.repeat(65) },
+		{ kind: 'pr-commits', pr: 7, from: 'abcdef1' },
+		{ ...marker, extra: true },
+	])
+		expect(isCrewTurnMarker(bad)).toBe(false);
+	expect(isSessionEvent({ kind: 'turn.started', text: 'Review', crew: marker })).toBe(true);
+	expect(
+		isSessionEvent({ kind: 'turn.started', text: 'Review', crew: { ...marker, to: 'nope' } })
+	).toBe(false);
 });

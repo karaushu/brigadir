@@ -13,6 +13,7 @@ import {
 	isAutonomyTable,
 	isRecord,
 	readStopList,
+	withAutonomyDefaults,
 	sameAutonomyView,
 	taskAutonomyLevel,
 	type AgentTask,
@@ -41,13 +42,20 @@ export async function readAutonomySettings(root: string): Promise<AutonomySettin
 	}
 }
 /** What the agent was told, as `autonomy.json` keeps it; a stop list of plain strings (before the `Ask` switch) reads with every switch on. */
-const toldView = (value: unknown): AutonomyView | null =>
-	isRecord(value) &&
-	isAutonomyLevel(value.level) &&
-	isAutonomyTable(value.table) &&
-	Array.isArray(value.stopList)
-		? { level: value.level, table: value.table, stopList: readStopList(value.stopList) }
-		: null;
+const toldView = (value: unknown): AutonomyView | null => {
+	if (
+		!isRecord(value) ||
+		!isAutonomyLevel(value.level) ||
+		!isRecord(value.table) ||
+		!Array.isArray(value.stopList)
+	)
+		return null;
+	// A table told before a point existed keeps its rows; the new point reads as `you` (spec/autonomy#data).
+	const table = isAutonomyTable(value.table)
+		? value.table
+		: withAutonomyDefaults({ custom: value.table }).custom;
+	return table ? { level: value.level, table, stopList: readStopList(value.stopList) } : null;
+};
 const bounded = (value: unknown, limit: number): string | null =>
 	typeof value === 'string' && value.trim().length > 0 && value.trim().length <= limit
 		? value.trim()

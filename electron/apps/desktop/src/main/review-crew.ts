@@ -9,7 +9,7 @@ import {
 } from '@brigadir/core';
 /**
  * spec/pull-requests-and-ci#review-crew: a PR review by a crew. The task stays `Review #N` with `prReview`; its agent is the foreman, who gives each reviewer
- * the whole PR, merges what they found and leaves each finding once as a `pr_comment` draft.
+ * the whole PR, merges what they found and leaves each finding once with `pr_comment`.
  */
 export function resolveReviewCrew(
 	library: CrewLibrary,
@@ -60,7 +60,7 @@ export function reviewCrewPrompt({
 		`This is a review the person already asked for: there is no plan to propose. Do not call propose_plan. Right away, call create_worker_task once for each reviewer (agent: its name) and give each of them the whole PR to review on its own; do not split the files between them.`,
 		`${reading} Each reviewer reads the existing review threads too, changes no code and commits nothing, and reports every finding in its final message as one line \`path:line — finding\`, the most important first.`,
 		own,
-		`Reports arrive by themselves when a reviewer finishes. Read each with read_report. Merge the findings that are the same, settle disagreements between the reviewers by reading the code yourself, and drop what does not hold. Leave each remaining finding once as a draft comment on its lines with the pr_comment tool; the last line of its body names who found it, like \`— ${example}\`. Accept each reviewer's task with accept_task once you have its report. The person sends the review. Do not change code.`,
+		`Reports arrive by themselves when a reviewer finishes. Read each with read_report. Merge the findings that are the same, settle disagreements between the reviewers by reading the code yourself, and drop what does not hold. Leave each remaining finding once on its lines with the pr_comment tool; the last line of its body names who found it, like \`— ${example}\`. Set confident only for a defect you checked that needs no judgment of the person; the answer says whether it went to the PR or stays a draft the person reviews. Accept each reviewer's task with accept_task once you have its report. Do not change code.`,
 		...(guidance
 			? [
 					`Pass everything below word for word into each reviewer's brief, and follow it yourself when you merge the findings.${guidance}`,

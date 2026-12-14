@@ -89,6 +89,25 @@ describe('reading and writing the description (spec/autonomy#pull-request)', () 
 		expect(calls[0]?.cwd).toBe('/repo');
 		expect(calls[0]?.args.slice(0, 5)).toEqual(['pr', 'view', '12', '--repo', repository.url]);
 	});
+	it('also reads the state, null when GitHub does not say it (spec/pull-requests-and-ci#review-posting)', async () => {
+		const { calls, forge } = recording(() =>
+			ok({ id: 'PR_node', body: '', isDraft: false, headRefOid: 'abcdef1', state: 'OPEN' })
+		);
+		expect(await forge.pullRequestBody('/repo', repository, 12)).toEqual({
+			id: 'PR_node',
+			body: '',
+			draft: false,
+			head: 'abcdef1',
+			state: 'OPEN',
+		});
+		const fields = calls[0]!.args[calls[0]!.args.indexOf('--json') + 1]!.split(',');
+		expect(fields).toEqual(expect.arrayContaining(['headRefOid', 'state']));
+		const { forge: older } = recording(() => ok({ id: 'PR_node', body: '', isDraft: false }));
+		expect(await older.pullRequestBody('/repo', repository, 12)).toMatchObject({
+			head: null,
+			state: null,
+		});
+	});
 	it('a malformed answer or number is an error', async () => {
 		const { forge } = recording(() => ok({ id: 'PR_node', isDraft: false }));
 		await expect(forge.pullRequestBody('/repo', repository, 12)).rejects.toThrow();
@@ -123,5 +142,59 @@ describe('reading and writing the description (spec/autonomy#pull-request)', () 
 	it('a failed edit is an error', async () => {
 		const { forge } = recording(() => ({ code: 1, stdout: '', stderr: 'HTTP 403' }));
 		await expect(forge.editPullRequestBody('/repo', repository, 12, 'text')).rejects.toThrow('403');
+	});
+});
+
+describe('a line comment names the comment it made (spec/pull-requests-and-ci#review-posting)', () => {
+	const input = {
+		commitId: 'abcdef1',
+		path: 'src/a.ts',
+		line: 9,
+		side: 'RIGHT' as const,
+		startLine: 7,
+		body: 'Null check is missing\n\n— agent review (Brigadir)',
+	};
+	it('posts one REST comment on the head and returns its id and link', async () => {
+		const { calls, forge } = recording(() =>
+			ok({ id: 4242, html_url: 'https://github.com/fixture/repo/pull/12#discussion_r4242' })
+		);
+		expect(await forge.lineComment('/repo', repository, 12, input)).toEqual({
+			id: 4242,
+			url: 'https://github.com/fixture/repo/pull/12#discussion_r4242',
+		});
+		expect(calls).toHaveLength(1);
+		expect(calls[0]!.args).toEqual([
+			'api',
+			'--method',
+			'POST',
+			'repos/fixture/repo/pulls/12/comments',
+			'--input',
+			'-',
+		]);
+		const sent = JSON.parse(calls[0]!.input!) as Record<string, unknown>;
+		expect(sent).toMatchObject({
+			commit_id: 'abcdef1',
+			path: 'src/a.ts',
+			line: 9,
+			body: input.body,
+		});
+	});
+	it('an answer without id or link gives nulls, not an error', async () => {
+		const { forge } = recording(() => ok({ id: 'x', html_url: 5 }));
+		expect(await forge.lineComment('/repo', repository, 12, input)).toEqual({
+			id: null,
+			url: null,
+		});
+		const { forge: bare } = recording(() => ok([]));
+		expect(await bare.lineComment('/repo', repository, 12, input)).toEqual({ id: null, url: null });
+	});
+	it('a refused post is an error', async () => {
+		const { forge } = recording(() => ({
+			code: 1,
+			stdout: '',
+			stderr:
+				'HTTP 422: Validation Failed (pull_request_review_thread.line must be part of the diff)',
+		}));
+		await expect(forge.lineComment('/repo', repository, 12, input)).rejects.toThrow();
 	});
 });

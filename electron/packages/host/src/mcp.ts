@@ -796,13 +796,14 @@ const reviewTools: Tool[] = [
 	{
 		name: 'pr_comment',
 		description:
-			'Leave a draft review comment on lines of the pull request under review. path is the file path in the repository, line the last line in the new file (side RIGHT) or the old file (side LEFT), startLine the first line of a range. The person sees it in their review and decides what to send.',
+			'Leave a review comment on lines of the pull request under review. path is the file path in the repository, line the last line in the new file (side RIGHT) or the old file (side LEFT), startLine the first line of a range. Set confident to true only for a defect you checked — a bug, a broken contract, a missing case you can show — that needs no judgment of the person; style, taste, questions and anything you doubt stay false. When the autonomy level allows it, a confident comment is posted to the pull request at once; every other comment is a draft the person reviews and sends. The answer says where it went.',
 		shape: {
 			path: z.string().min(1).max(4096),
 			line: z.number().int().min(1),
 			startLine: z.number().int().min(1).optional(),
 			side: z.enum(['LEFT', 'RIGHT']).default('RIGHT'),
 			body: z.string().trim().min(1).max(65_536),
+			confident: z.boolean().default(false),
 		},
 		run: async (args, call, signal) => text(await call('pr_comment', args, signal)),
 	},

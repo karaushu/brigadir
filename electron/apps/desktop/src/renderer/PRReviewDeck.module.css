@@ -1,0 +1,30 @@
+/* spec/pull-requests-and-ci#review-deck: the PR row of a review task places deck rows only (ui/Deck); the comment rows show `path:line` in mono
+   and the comment's first line in --fg2. */
+.measure {
+	display: none;
+}
+.path {
+	font-family: var(--mono-family);
+	font-size: var(--text-11);
+	color: var(--fg);
+}
+.text {
+	color: var(--fg2);
+}
+.mark {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	color: var(--fg3);
+}
+.empty {
+	margin: 0;
+	padding: 8px 0;
+	font-size: var(--text-12);
+	color: var(--fg3);
+}
+/* The two lists of the open row share one label column, so `path:line` starts at the same place in both. */
+:global([data-pr-review-list]) > ol {
+	grid-template-columns: minmax(max-content, 76px) minmax(0, 1fr) auto;
+}

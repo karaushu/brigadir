@@ -237,6 +237,7 @@ describe('the sheet’s Autonomy (spec/autonomy#task-level, spec/autonomy#worktr
 			pullRequest: 'agent',
 			ci: 'you',
 			budget: 'you',
+			prComments: 'you',
 		} satisfies AutonomyTable;
 		workspace.appearance.autonomy = { level: 'custom', custom };
 		const view = await sheet({ git: false }).settle();

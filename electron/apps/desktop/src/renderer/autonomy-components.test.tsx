@@ -380,8 +380,15 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 	it('Decision points: one popup per point showing the chosen level’s answer', () => {
 		const view = screen(settingsWith({ level: 'medium' }));
 		const popups = view.elements.filter((el) => el.type === Popup);
-		expect(popups).toHaveLength(11);
+		expect(popups).toHaveLength(12);
 		expect(view.popup('Plan approval').props.value).toBe('you');
+		expect(view.popup('PR review comments').props.value).toBe('you');
+		expect(screen(settingsWith({ level: 'full' })).popup('PR review comments').props.value).toBe(
+			'agent'
+		);
+		expect(
+			(view.popup('PR review comments').props.options as { label: string }[]).map((o) => o.label)
+		).toEqual(['You', 'Agent']);
 		expect(view.popup('Hiring workers').props.value).toBe('host');
 		expect(view.popup('Opening the pull request').props.value).toBe('agent');
 		expect(view.popup('Open findings of a code review').props.value).toBe('arbiter');

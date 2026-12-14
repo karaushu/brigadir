@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+	agentCommentSignature,
+	agentReviewLists,
 	commitsSince,
+	isPRAgentReview,
+	isPRPostedComment,
+	postedCommentLimit,
+	type PRDraft,
+	type PRPostedComment,
 	fitPatch,
 	keepsBranch,
 	locateSummaryItem,
@@ -244,4 +251,88 @@ it('merges at every state GitHub merges at, and blocks for failed checks only wh
 	expect(mergeBlock(pr({ mergeState: 'DIRTY', mergeable: 'CONFLICTING', checks: failed }))).toBe(
 		'conflicts'
 	);
+});
+
+describe('the agent’s comments in the PR (spec/pull-requests-and-ci#review-posting, #review-deck)', () => {
+	const posted = (patch: Partial<PRPostedComment> = {}): PRPostedComment => ({
+		id: 'p1',
+		path: 'src/a.ts',
+		side: 'RIGHT',
+		line: 4,
+		startLine: null,
+		body: 'Null check is missing',
+		url: 'https://github.com/o/r/pull/7#discussion_r1',
+		commitId: 'abcdef1',
+		at: '2026-12-01T10:00:00.000Z',
+		taskId: 'task-1',
+		by: 'agent',
+		...patch,
+	});
+	const draft = (patch: Record<string, unknown> = {}): PRDraft => ({
+		id: 'd1',
+		path: 'src/b.ts',
+		side: 'RIGHT',
+		line: 9,
+		startLine: null,
+		body: 'Maybe rename',
+		createdAt: '2026-12-01T10:00:00.000Z',
+		replyTo: null,
+		fromAgent: true,
+		taskId: 'task-1',
+		...patch,
+	});
+	it('keeps the last 200 and signs with the agent review line', () => {
+		expect(postedCommentLimit).toBe(200);
+		expect(agentCommentSignature).toBe('— agent review (Brigadir)');
+	});
+	it('reads a posted comment of either author, and refuses a broken one', () => {
+		expect(isPRPostedComment(posted())).toBe(true);
+		expect(
+			isPRPostedComment(posted({ by: 'person', url: null, commitId: null, taskId: null }))
+		).toBe(true);
+		expect(isPRPostedComment(posted({ by: 'bot' as never }))).toBe(false);
+		expect(isPRPostedComment(posted({ side: 'MIDDLE' as never }))).toBe(false);
+		expect(isPRPostedComment(posted({ line: 1.5 }))).toBe(false);
+		expect(isPRPostedComment({ ...posted(), at: undefined })).toBe(false);
+		expect(isPRPostedComment(null)).toBe(false);
+	});
+	it('reads the watch state: a task, a hex head or null, a switch', () => {
+		expect(isPRAgentReview({ taskId: 't', head: null, watch: false })).toBe(true);
+		expect(isPRAgentReview({ taskId: 't', head: 'abcdef1234', watch: true })).toBe(true);
+		expect(isPRAgentReview({ taskId: '', head: null, watch: false })).toBe(false);
+		expect(isPRAgentReview({ taskId: 't', head: 'main', watch: false })).toBe(false);
+		expect(isPRAgentReview({ taskId: 't', head: 'abc', watch: false })).toBe(false);
+		expect(isPRAgentReview({ taskId: 't', head: null, watch: 'yes' })).toBe(false);
+	});
+	it('lists the task’s comments in the PR newest first, without another task’s', () => {
+		const lists = agentReviewLists(
+			{
+				drafts: [],
+				posted: [
+					posted({ id: 'old', at: '2026-12-01T09:00:00.000Z' }),
+					posted({ id: 'other', taskId: 'task-2', at: '2026-12-01T12:00:00.000Z' }),
+					posted({ id: 'new', at: '2026-12-01T11:00:00.000Z', by: 'person', url: null }),
+					{ broken: true } as never,
+				],
+			},
+			'task-1'
+		);
+		expect(lists.posted.map((item) => item.id)).toEqual(['new', 'old']);
+	});
+	it('waiting: only the agent drafts of that task that are not replies, newest first', () => {
+		const lists = agentReviewLists(
+			{
+				drafts: [
+					draft({ id: 'a', createdAt: '2026-12-01T09:00:00.000Z' }),
+					draft({ id: 'b', createdAt: '2026-12-01T11:00:00.000Z' }),
+					draft({ id: 'mine', fromAgent: undefined, taskId: undefined }),
+					draft({ id: 'other', taskId: 'task-2' }),
+					draft({ id: 'reply', replyTo: 42 }),
+				],
+			},
+			'task-1'
+		);
+		expect(lists.waiting.map((item) => item.id)).toEqual(['b', 'a']);
+		expect(lists.posted).toEqual([]);
+	});
 });

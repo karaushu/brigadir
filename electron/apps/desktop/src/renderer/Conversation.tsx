@@ -161,6 +161,7 @@ import { chatMenuMouseDown, openChatMenu } from './chat-menu';
 import { notify } from './ui/Toast';
 import { DeckList, DeckRow } from './ui/Deck';
 import { BackgroundDeck } from './BackgroundDeck';
+import { PRReviewDeck } from './PRReviewDeck';
 import {
 	BudgetCard,
 	BudgetHeldStrip,
@@ -558,6 +559,11 @@ export function Conversation({
 	const usage = records.findLast((r) => r.event.kind === 'usage.changed')?.event;
 	const hostConnected = Boolean(snapshot?.connected);
 	const reviewStrip = useReviewStripShown(task);
+	// spec/pull-requests-and-ci#review-deck: a review task's chat shows its PR row in the deck.
+	const prDeck =
+		useWorkspace((state) => state.appearance.modules.pullRequests) &&
+		task.prReview?.mode === 'review' &&
+		!task.archived;
 	// spec/smoke-run#deck: the smoke run's row stands in the deck while a run is open.
 	const smokeRun = useSmokeRun(records);
 	// spec/architecture-and-platform#host-lifecycle: a host stopped for idleness is not a stopped agent: no banner, and the next message starts it again.
@@ -2201,7 +2207,7 @@ export function Conversation({
 					locale={locale}
 					send={send}
 					review={
-						reviewStrip || pending.budget || heldAtBudget || smokeRun ? (
+						reviewStrip || pending.budget || heldAtBudget || smokeRun || prDeck ? (
 							<>
 								{/* spec/chat-turns-plans-and-questions#budget-held: after `Finish turns` or `Stop now` the deck says the task is held, with the raise. */}
 								{heldAtBudget && !pending.budget && (
@@ -2237,6 +2243,7 @@ export function Conversation({
 										}}
 									/>
 								)}
+								{prDeck && <PRReviewDeck task={task} locale={locale} disabled={false} />}
 								{reviewStrip ? (
 									<ReviewStrip
 										task={task}

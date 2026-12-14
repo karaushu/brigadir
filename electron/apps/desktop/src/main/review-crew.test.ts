@@ -55,6 +55,9 @@ describe('a PR review by a crew (spec/pull-requests-and-ci#review-crew)', () => 
 		expect(quick).toContain('read_report');
 		expect(quick).toContain('pr_comment');
 		expect(quick).toContain('`— Astra, Opus`');
+		// spec/pull-requests-and-ci#review-posting: the foreman marks only checked defects confident; no promise that every finding stays a draft.
+		expect(quick).toContain('Set confident only for a defect you checked');
+		expect(quick).not.toContain('as a draft comment');
 		const worktree = reviewCrewPrompt({ pr, quick: false, repo: 'api', mergeBase: 'abc123', crew });
 		expect(worktree).toContain('git -C api diff abc123 HEAD');
 		expect(worktree).not.toContain("person's branch");

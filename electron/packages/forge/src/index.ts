@@ -498,17 +498,27 @@ export class Forge {
 			startLine: number | null;
 			body: string;
 		}
-	) {
-		await this.rest(cwd, 'POST', `${this.slug(repository)}/pulls/${number}/comments`, {
-			commit_id: input.commitId,
-			path: input.path,
-			line: input.line,
-			side: input.side,
-			...(input.startLine !== null && input.startLine < input.line
-				? { start_line: input.startLine, start_side: input.side }
-				: {}),
-			body: input.body,
-		});
+	): Promise<{ id: number | null; url: string | null }> {
+		// spec/pull-requests-and-ci#review-posting: the agent's post names the comment it made.
+		const value = await this.rest(
+			cwd,
+			'POST',
+			`${this.slug(repository)}/pulls/${number}/comments`,
+			{
+				commit_id: input.commitId,
+				path: input.path,
+				line: input.line,
+				side: input.side,
+				...(input.startLine !== null && input.startLine < input.line
+					? { start_line: input.startLine, start_side: input.side }
+					: {}),
+				body: input.body,
+			}
+		);
+		return {
+			id: isRecord(value) && Number.isSafeInteger(value.id) ? Number(value.id) : null,
+			url: isRecord(value) && typeof value.html_url === 'string' ? value.html_url : null,
+		};
 	}
 	async issueComment(cwd: string, repository: ForgeRepository, number: number, body: string) {
 		await this.rest(cwd, 'POST', `${this.slug(repository)}/issues/${number}/comments`, { body });
@@ -526,7 +536,14 @@ export class Forge {
 		cwd: string,
 		repository: ForgeRepository,
 		number: number
-	): Promise<{ id: string; body: string; draft: boolean; head: string | null }> {
+	): Promise<{
+		id: string;
+		body: string;
+		draft: boolean;
+		head: string | null;
+		/** spec/pull-requests-and-ci#review-posting: `OPEN`, `CLOSED` or `MERGED`; null when GitHub did not say. */ state:
+			string | null;
+	}> {
 		if (!Number.isSafeInteger(number) || number < 1)
 			throw new ForgeError('Invalid pull request number');
 		const value = json(
@@ -537,7 +554,7 @@ export class Forge {
 				'--repo',
 				repository.url,
 				'--json',
-				'id,body,isDraft,headRefOid',
+				'id,body,isDraft,headRefOid,state',
 			])
 		);
 		if (
@@ -552,6 +569,7 @@ export class Forge {
 			body: value.body,
 			draft: value.isDraft,
 			head: typeof value.headRefOid === 'string' ? value.headRefOid : null,
+			state: typeof value.state === 'string' ? value.state : null,
 		};
 	}
 	/** spec/autonomy#pull-request: `gh pr edit --body` — the whole description, the agent's text with the host's sections. */

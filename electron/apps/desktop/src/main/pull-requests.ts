@@ -55,6 +55,9 @@ import {
 	type HelperRun,
 	keepsBranch,
 	mergeAllowed,
+	postedCommentLimit,
+	type PRAgentReview,
+	type PRPostedComment,
 } from '@brigadir/core';
 import type { Changes } from './changes';
 import { findPRDefinition } from './pr-definition';
@@ -815,6 +818,28 @@ export class PullRequests {
 				commitId: detail.headSha,
 				comments: fresh,
 			});
+		// spec/pull-requests-and-ci#review-posting: the agent's drafts that went with the review are in the PR now — sent by the person, also
+		// when a thread reply after the review fails.
+		const at = new Date().toISOString(),
+			agentSent: PRPostedComment[] = fresh
+				.filter((item) => item.fromAgent === true)
+				.map((item) => ({
+					id: item.id,
+					path: item.path,
+					side: item.side,
+					line: item.line,
+					startLine: item.startLine,
+					body: item.body,
+					url: null,
+					commitId: detail.headSha,
+					at,
+					taskId: item.taskId ?? null,
+					by: 'person',
+				}));
+		const withPosted = (value: PRReviewDraft): Partial<PRReviewDraft> =>
+			agentSent.length
+				? { posted: [...(value.posted ?? []), ...agentSent].slice(-postedCommentLimit) }
+				: {};
 		const sent = new Set(fresh.map((item) => item.id));
 		for (const reply of replies) {
 			await this.forge
@@ -823,6 +848,7 @@ export class PullRequests {
 					await this.change(key, scopeId, number, (value) => ({
 						...value,
 						drafts: value.drafts.filter((item) => !sent.has(item.id)),
+						...withPosted(value),
 					}));
 					throw error;
 				});
@@ -834,8 +860,36 @@ export class PullRequests {
 			body: '',
 			event: 'COMMENT',
 			drafts: value.drafts.filter((item) => !sent.has(item.id)),
-			last: { event: draft.event as Exclude<PRReviewEvent, 'AGENT'>, at: new Date().toISOString() },
+			last: { event: draft.event as Exclude<PRReviewEvent, 'AGENT'>, at },
+			...withPosted(value),
 		}));
+	}
+	/**
+	 * spec/pull-requests-and-ci#review-watch: a new review task of the PR takes the watch over with the switch off; `head` is the commit its
+	 * agent reviews.
+	 */
+	startAgentReview(key: TaskKey, scopeId: string, number: number, head: string | null) {
+		return this.change(key, scopeId, number, (draft) => ({
+			...draft,
+			agentReview: { taskId: key.id, head, watch: false },
+		}));
+	}
+	/** spec/pull-requests-and-ci#review-watch: the switch of the review task `key`; a PR another task reviews now is not this task's to watch. */
+	async setWatch(key: TaskKey, scopeId: string, number: number, watch: boolean) {
+		return this.change(key, scopeId, number, (draft) => {
+			const current = draft.agentReview;
+			if (current && current.taskId !== key.id)
+				throw new Error('Another task reviews this pull request now');
+			return { ...draft, agentReview: { taskId: key.id, head: current?.head ?? null, watch } };
+		});
+	}
+	/** spec/pull-requests-and-ci#review-watch: the head the review task's agent was asked to review last, or the switch going off at a merge. */
+	noteAgentReview(key: TaskKey, scopeId: string, number: number, patch: Partial<PRAgentReview>) {
+		return this.change(key, scopeId, number, (draft) =>
+			draft.agentReview?.taskId === key.id
+				? { ...draft, agentReview: { ...draft.agentReview, ...patch, taskId: key.id } }
+				: draft
+		);
 	}
 	async commentNow(key: TaskKey, scopeId: string, number: number, input: PRDraftInput) {
 		const { scope, repository } = await this.target(key.projectId, key.id, scopeId),

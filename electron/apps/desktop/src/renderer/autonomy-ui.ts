@@ -42,4 +42,5 @@ export const autonomyPointLabel = {
 	pullRequest: 'Opening the pull request',
 	ci: 'A failed CI check',
 	budget: 'The task budget',
+	prComments: 'PR review comments',
 } as const satisfies Record<AutonomyPoint, MessageKey>;

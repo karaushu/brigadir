@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { CrewQuestion } from '@brigadir/core';
-import { CrewAnswerRow } from './Crew';
+import type { CrewQuestion, EventRecord } from '@brigadir/core';
+import { CrewAnswerRow, CrewEventRow } from './Crew';
 const question: CrewQuestion = {
 	id: '00000000-0000-4000-8000-000000000001',
 	workerTaskId: '00000000-0000-4000-8000-000000000002',
@@ -99,4 +99,34 @@ it('says the arbiter answered a question nobody answered (spec/autonomy#worker-q
 	expect(renderToStaticMarkup(<CrewAnswerRow {...props} foreman={false} locale="en" />)).toContain(
 		'answered by the arbiter'
 	);
+});
+
+it('a watched PR’s new commits read as a service row, not the person’s message (spec/pull-requests-and-ci#review-watch)', () => {
+	const record: EventRecord = {
+		schemaVersion: 1,
+		seq: 1,
+		at: '2026-12-14T10:00:00.000Z',
+		event: {
+			kind: 'turn.started',
+			text: 'Pull request #7 got new commits: …',
+			crew: { kind: 'pr-commits', pr: 7, from: 'a'.repeat(40), to: 'b'.repeat(40) },
+		},
+	};
+	const row = (locale: 'en' | 'uk') =>
+		renderToStaticMarkup(
+			<CrewEventRow
+				record={record}
+				locale={locale}
+				tasks={[]}
+				pendingQuestions={[]}
+				disabled={false}
+				send={noop}
+			/>
+		);
+	const html = row('en');
+	expect(html).toMatch(/^<div[^>]*data-crew-row="pr-commits"/);
+	const text = html.replace(/<svg[\s\S]*?<\/svg>/g, '').replace(/<[^>]+>/g, '');
+	expect(text).toBe(`new commitsPR #7 · ${'a'.repeat(7)}..${'b'.repeat(7)}`);
+	expect(html).not.toContain('Pull request #7 got new commits');
+	expect(row('uk')).toContain('нові коміти');
 });

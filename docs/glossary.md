@@ -497,6 +497,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Add entry · Restore defaults | Додати пункт · Повернути типові | The stop list's actions. | |
 | Ask | Питати | A stop list entry's switch: off, the agent takes that action without asking. | «дозволити», «вимкнути» |
 | Decided without you | Вирішено без тебе | The pull request's section that lists the task's decisions; `decided by {agent}` / `вирішив {agent}` in a row. | «Автоматичні рішення» |
+| PR review comments | Коментарі ревʼю PR | The decision point: at Full a review task's agent posts the comments it is sure of to the PR at once. | |
 | Handed over: autonomy {level} | Передано: автономність {рівень} | A card that waited for the person and went to the host or the arbiter after the level changed. | |
 
 ## Pull requests and CI
@@ -518,6 +519,11 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Hand to the agent to fix | Передати агенту на виправлення | Give the review comments to the agent; nothing goes to GitHub. | |
 | Review with an agent | Ревʼю з агентом | A button that opens the launch dialog of a review task: instructions, `Quickly` or `In a worktree`, agent or crew. | |
 | Open the review | Відкрити ревʼю | The same button while a review task of the PR is live. | |
+| {n} in the PR · {n} for you | {n} у PR · {n} для тебе | The PR row of a review task's chat: the agent's comments posted to the PR, and its drafts that wait for the person. | «опубліковано», «очікують» |
+| In the PR · For you | У PR · Для тебе | The two lists of the open PR row. | |
+| No comments yet | Коментарів ще немає | The PR row before the agent leaves any comment. | |
+| Watch new commits | Стежити за новими комітами | The PR row's switch: the review task reviews each new head of the PR. | «Слідкувати», «Авторевʼю» |
+| new commits | нові коміти | The chat's service row when a watched PR gets new commits. | |
 | Review notes | Нотатки для ревʼю | What every review with an agent in a project gets. | «Інструкції» |
 | Quickly | Швидко | The agent reads the PR code from git and does not switch the branch. | |
 | In a worktree | У worktree | | |
@@ -804,7 +810,7 @@ not decline. Tools of other servers are not translated: `server · tool`, as the
 | `simulator_open` | Starting the simulator · Запускає симулятор | Started the simulator · Запустив симулятор | Could not start the simulator · Симулятор не запущено |
 | `simulator_act` | Tapping · Торкається (and other verbs per action) | Tapped · Торкнувся | Could not act on the simulator · Дію на симуляторі не виконано |
 | `simulator_screenshot` | Taking a simulator screenshot · Знімає екран симулятора | Took a simulator screenshot · Зняв екран симулятора | Could not take a simulator screenshot · Знімок екрана не зроблено |
-| `pr_comment` | Writing a draft comment · Пише чернетку коментаря | Left a draft comment · Залишив чернетку коментаря | Could not save the draft comment · Чернетку коментаря не збережено |
+| `pr_comment` | Writing a draft comment · Пише чернетку коментаря | Left a draft comment · Залишив чернетку коментаря; posted: Posted a comment to the PR · Опублікував коментар у PR | Could not save the draft comment · Чернетку коментаря не збережено |
 | `editor_state` | Reading the editor · Читає редактор | Read the editor · Прочитав редактор | Could not see your editor · Редактор не прочитано |
 | `memory_save` | Remembering · Запамʼятовує | Remembered · Запамʼятав | Could not remember · Не запамʼятовано |
 | `memory_update` | Updating a memory · Оновлює памʼять | Updated a memory · Оновив памʼять | Could not update the memory · Памʼять не оновлено |

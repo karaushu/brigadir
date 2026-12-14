@@ -33,10 +33,10 @@ describe('the gauge needle (spec/autonomy#tile)', () => {
 	});
 	it('stands at the share of points the Custom table gives away from the person', () => {
 		expect(autonomyGaugeShare('custom', table())).toBe(0);
-		expect(autonomyGaugeShare('custom', table({ plan: 'host' }))).toBeCloseTo(1 / 11);
+		expect(autonomyGaugeShare('custom', table({ plan: 'host' }))).toBeCloseTo(1 / 12);
 		expect(
 			autonomyGaugeShare('custom', table({ plan: 'host', ci: 'agent', codeDisputes: 'arbiter' }))
-		).toBeCloseTo(3 / 11);
+		).toBeCloseTo(3 / 12);
 		expect(autonomyGaugeShare('custom', presetTable('full'))).toBe(1);
 	});
 	it('reads Custom with no table as Off (spec/autonomy#data)', () => {
@@ -79,6 +79,7 @@ describe('the lists of levels (spec/autonomy#tile, spec/autonomy#task-level)', (
 			'Opening the pull request',
 			'A failed CI check',
 			'The task budget',
+			'PR review comments',
 		]);
 	});
 });

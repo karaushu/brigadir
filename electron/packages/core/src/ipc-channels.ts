@@ -1685,6 +1685,14 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && prKey(a),
 	},
+	/** spec/pull-requests-and-ci#review-watch: the PR row's `Watch new commits` switch of a review task. */
+	watchPullRequest: {
+		kind: 'invoke',
+		channel: 'prs:watch',
+		class: 'remote',
+		arity: 3,
+		validate: (a) => a.length === 3 && prKey(a) && typeof a[2] === 'boolean',
+	},
 	approvePullRequestRuns: {
 		kind: 'invoke',
 		channel: 'prs:approve-runs',

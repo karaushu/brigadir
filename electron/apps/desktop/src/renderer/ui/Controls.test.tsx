@@ -130,6 +130,28 @@ it('every control kind carries the size of its row', () => {
 	}
 });
 
+it('Switch with `text` shows its name before the track inside the same target; without it the name is only the accessible name (spec/pull-requests-and-ci#review-deck)', () => {
+	const plain = renderToStaticMarkup(
+		<Switch size="s" label="Watch new commits" checked={false} onChange={() => {}} />
+	);
+	expect(plain).not.toContain('data-text');
+	expect(plain.replace(/<[^>]+>/g, '')).toBe('');
+	expect(plain).toContain('aria-label="Watch new commits"');
+	const text = renderToStaticMarkup(
+		<Switch size="s" text label="Watch new commits" checked onChange={() => {}} />
+	);
+	expect(attrs(text)).toMatchObject({ text: 'true', size: 's' });
+	expect(text).toContain('role="switch"');
+	expect(text).toContain('aria-checked="true"');
+	expect(text).toContain('aria-label="Watch new commits"');
+	// One button: the text is part of the switch's target, hidden from the accessibility tree (the name is already the label).
+	expect(text.match(/<button/g)).toHaveLength(1);
+	expect(text).toMatch(/<span[^>]*aria-hidden="true"[^>]*>Watch new commits<\/span><span/);
+	expect(
+		renderToStaticMarkup(<Switch text={false} label="W" checked onChange={() => {}} />)
+	).not.toContain('data-text');
+});
+
 it('a fractional Stepper is a text field with the interface’s separator, not the OS region’s (spec/settings-modules-and-onboarding#settings-window)', () => {
 	const html = renderToStaticMarkup(
 		<Stepper

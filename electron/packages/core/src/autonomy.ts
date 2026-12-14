@@ -32,6 +32,7 @@ export const autonomyPoints = [
 	'pullRequest',
 	'ci',
 	'budget',
+	'prComments',
 ] as const;
 export type AutonomyPoint = (typeof autonomyPoints)[number];
 export function isAutonomyPoint(value: unknown): value is AutonomyPoint {
@@ -78,6 +79,8 @@ export const autonomyPointTable: Record<AutonomyPoint, PointRow> = {
 	},
 	ci: { choices: ['you', 'agent'], off: 'you', light: 'you', medium: 'agent', full: 'agent' },
 	budget: { choices: ['you', 'host'], off: 'you', light: 'you', medium: 'you', full: 'host' },
+	/** spec/autonomy#pr-comments: a review task's agent posts the comments it is sure of to the PR at once. */
+	prComments: { choices: ['you', 'agent'], off: 'you', light: 'you', medium: 'you', full: 'agent' },
 };
 /** spec/autonomy#data: `autonomy.custom` — every point and its answer. */
 export type AutonomyTable = Record<AutonomyPoint, AutonomyAnswerer>;
@@ -256,6 +259,14 @@ export function autonomyAnswer(
 	settings: AutonomySettings
 ): AutonomyAnswerer {
 	return autonomyTable(taskAutonomyLevel(task, settings), settings.custom)[point];
+}
+/**
+ * spec/autonomy#pr-comments: who decides a review task's comments — the global level's `prComments`; a review task has no level of its own
+ * and runs at Off for every other point, in the main tree too.
+ */
+export function prCommentsAnswer(settings: AutonomySettings): AutonomyAnswerer {
+	const level = settings.level === 'custom' && !settings.custom ? 'off' : settings.level;
+	return autonomyTable(level, settings.custom).prComments;
 }
 /** spec/autonomy#tile: the share of points the table gives away from the person (Custom's needle). */
 export function autonomyShare(table: AutonomyTable): number {
@@ -486,8 +497,9 @@ export function autonomyView(task: AutonomyTask, settings: AutonomySettings): Au
 		stopList: settings.stopList.map((entry) => ({ ...entry })),
 	};
 }
+/** `prComments` is a review task's point (spec/autonomy#pr-comments): an agent that writes code is told nothing of it. */
 const sameTable = (a: AutonomyTable, b: AutonomyTable) =>
-	autonomyPoints.every((point) => a[point] === b[point]);
+	autonomyPoints.every((point) => point === 'prComments' || a[point] === b[point]);
 /** spec/autonomy#stop-ask: a switch is a change of the list as much as an entry is. */
 const sameList = (a: readonly StopEntry[], b: readonly StopEntry[]) =>
 	a.length === b.length &&

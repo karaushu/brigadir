@@ -742,6 +742,18 @@ export function CrewEventRow({
 			marker.kind === 'ci-fix'
 		)
 			return null;
+		// spec/pull-requests-and-ci#review-watch: main's prompt with a watched PR's new commits is not the person's message.
+		if (marker.kind === 'pr-commits')
+			return (
+				<div className={styles.service} data-crew-row="pr-commits">
+					<Glyph name="pr-branch" size={12} />
+					<small>{t(locale, 'new commits')}</small>
+					<span className={styles.label}>
+						PR #{marker.pr} · <code>{marker.from.slice(0, 7)}</code>..
+						<code>{marker.to.slice(0, 7)}</code>
+					</span>
+				</div>
+			);
 		return (
 			<div className={styles.service} data-crew-row="plan-decision">
 				<Glyph name="helmet" size={12} />

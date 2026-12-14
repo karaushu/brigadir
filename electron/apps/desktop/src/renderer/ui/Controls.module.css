@@ -326,6 +326,22 @@
 	font-size: var(--text-12);
 	line-height: 1.35;
 }
+/* spec/pull-requests-and-ci#review-deck: a switch with its label in the same target — the label first, the whole button hovers. */
+.toggle[data-text] {
+	width: auto;
+	gap: 6px;
+	padding: 0 6px 0 8px;
+	color: var(--fg2);
+	font-size: var(--text-12);
+	white-space: nowrap;
+}
+.toggle[data-text]:hover:not(:disabled) {
+	color: var(--fg);
+}
+.toggleText {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
 .track {
 	position: relative;
 	display: block;

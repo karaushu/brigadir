@@ -277,6 +277,45 @@ describe('a change reaches the next prompt (spec/autonomy#change)', () => {
 		expect(note?.text).toContain(stopListOffSentence);
 		expect(note?.text).toContain('- Release a version');
 	});
+	it('reads an autonomy.json told before prComments existed: the table keeps its rows, so the same level is no change (spec/autonomy#data)', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full' });
+		const { prComments: _, ...eleven } = presetTable('full');
+		await atomicJson(join(await s.store.taskDir(s.task), 'autonomy.json'), {
+			schemaVersion: 1,
+			told: { level: 'full', table: eleven, stopList: defaultStopEntries() },
+		});
+		const { value } = await life(s);
+		value.brief();
+		await value.sessionStarted(false, false);
+		expect(await value.note()).toBeNull();
+	});
+	it('an autonomy.json told before prComments existed, then a real change: the notice is a change, not the whole brief', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'medium' });
+		const { prComments: _, ...eleven } = presetTable('light');
+		await atomicJson(join(await s.store.taskDir(s.task), 'autonomy.json'), {
+			schemaVersion: 1,
+			told: { level: 'light', table: eleven, stopList: defaultStopEntries() },
+		});
+		const { value } = await life(s);
+		value.brief();
+		await value.sessionStarted(false, false);
+		const note = await value.note();
+		expect(note?.text.startsWith('Autonomy is now Medium:')).toBe(true);
+		// Light already listed the stop list: a rise from it does not list it again.
+		expect(note?.text).not.toContain(stopListSentence);
+	});
+	it('a change of prComments alone tells a code-writing agent nothing (spec/autonomy#pr-comments)', async () => {
+		const s = await setup();
+		const custom = { ...presetTable('off') };
+		await writeAutonomy(s.store, { level: 'custom', custom });
+		const { value } = await life(s);
+		value.brief();
+		await value.sessionStarted(true, true);
+		await writeAutonomy(s.store, { level: 'custom', custom: { ...custom, prComments: 'agent' } });
+		expect(await value.note()).toBeNull();
+	});
 	it('a change of the Custom table counts as a change of the level', async () => {
 		const s = await setup();
 		const you = {

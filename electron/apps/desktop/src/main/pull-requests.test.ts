@@ -623,3 +623,188 @@ it('names a repo from outside the project by its Brigadir project, else by its G
 		own: null,
 	});
 });
+
+/** spec/pull-requests-and-ci#review-posting, #review-watch: the agent's comments in the PR and its watch live in the PR's drafts file. */
+async function agentReviewSetup() {
+	process.env.BRIGADIR_TEST_GH = '1';
+	const repo = await fixture(),
+		recorded = gh(repo.head, repo.base),
+		store = await SessionStore.at(join(repo.dir, 'data')),
+		prs = new PullRequests(join(repo.dir, 'data'), recorded.forge, {} as Changes),
+		[scope] = await discoverScopes(repo.root);
+	const [a, b] = await Promise.all(
+		['Review #7', 'Review #7 again'].map((title) => store.createTask(repo.project, title, 'claude'))
+	);
+	const file = join(
+		repo.dir,
+		'data/projects',
+		repo.project,
+		'pull-requests',
+		`review-${scope!.id}-7.json`
+	);
+	const agentDraft = (id: string, taskId: string, patch: Record<string, unknown> = {}) => ({
+		id,
+		path: 'a.ts',
+		side: 'RIGHT',
+		line: 1,
+		startLine: null,
+		body: `Agent ${id}`,
+		createdAt: '2026-12-01T10:00:00.000Z',
+		replyTo: null,
+		fromAgent: true,
+		taskId,
+		...patch,
+	});
+	const seed = async (review: Record<string, unknown>) => {
+		await mkdir(join(file, '..'), { recursive: true });
+		await writeFile(
+			file,
+			JSON.stringify({
+				schemaVersion: 1,
+				review: {
+					body: '',
+					event: 'COMMENT',
+					sendComments: true,
+					last: null,
+					drafts: [],
+					...review,
+				},
+			})
+		);
+	};
+	const onDisk = async () => JSON.parse(await readFile(file, 'utf8')).review;
+	return { repo, recorded, prs, scope: scope!.id, a: a!, b: b!, agentDraft, seed, onDisk };
+}
+
+it('a sent review moves the agent drafts that went with it into posted, by the person (spec/pull-requests-and-ci#review-posting)', async () => {
+	const { repo, recorded, prs, scope, a, agentDraft, seed, onDisk } = await agentReviewSetup();
+	const earlier = {
+		id: 'p0',
+		path: 'b.ts',
+		side: 'RIGHT',
+		line: 1,
+		startLine: null,
+		body: 'Posted earlier',
+		url: 'https://github.com/fixture/repo/pull/7#discussion_r1',
+		commitId: repo.head,
+		at: '2026-12-01T09:00:00.000Z',
+		taskId: a.id,
+		by: 'agent',
+	};
+	await seed({
+		posted: [earlier],
+		drafts: [
+			agentDraft('d1', a.id),
+			{ ...agentDraft('mine', a.id), fromAgent: undefined, taskId: undefined, body: 'My own' },
+			{ ...agentDraft('reply', a.id), replyTo: 99, fromAgent: undefined, taskId: undefined },
+		],
+	});
+	const after = await prs.submit(a, scope, 7);
+	const writes = recorded.calls
+		.filter((args) => args[0] === 'api' && args[1] === '--method')
+		.map((args) => args[3]);
+	expect(writes[0]).toBe('repos/fixture/repo/pulls/7/reviews');
+	expect(writes.slice(1)).toEqual([expect.stringMatching(/\/99\/replies$/)]);
+	expect(after.drafts).toEqual([]);
+	const file = await onDisk();
+	expect(file.posted).toHaveLength(2);
+	expect(file.posted[0]).toEqual(earlier);
+	expect(file.posted[1]).toMatchObject({
+		id: 'd1',
+		path: 'a.ts',
+		line: 1,
+		body: 'Agent d1',
+		url: null,
+		commitId: repo.head,
+		taskId: a.id,
+		by: 'person',
+	});
+	// The person's own comment and the reply are not the agent's: they never go into posted.
+	expect(file.posted.map((item: { id: string }) => item.id)).not.toContain('mine');
+	expect(file.posted.map((item: { id: string }) => item.id)).not.toContain('reply');
+}, 60000);
+
+it('a sent review without agent drafts leaves posted as it was, and posted keeps the last 200 (spec/pull-requests-and-ci#review-posting)', async () => {
+	const { prs, scope, a, agentDraft, seed, onDisk } = await agentReviewSetup();
+	await seed({ drafts: [{ ...agentDraft('mine', a.id), fromAgent: undefined }] });
+	await prs.submit(a, scope, 7);
+	expect(await onDisk()).not.toHaveProperty('posted');
+	const many = Array.from({ length: 200 }, (_, index) => ({
+		id: `p${index}`,
+		path: 'a.ts',
+		side: 'RIGHT',
+		line: 1,
+		startLine: null,
+		body: 'x',
+		url: null,
+		commitId: null,
+		at: '2026-12-01T09:00:00.000Z',
+		taskId: a.id,
+		by: 'agent',
+	}));
+	await seed({ posted: many, drafts: [agentDraft('d1', a.id), agentDraft('d2', a.id)] });
+	await prs.submit(a, scope, 7);
+	const posted = (await onDisk()).posted as { id: string }[];
+	expect(posted).toHaveLength(200);
+	expect(posted[0]!.id).toBe('p2');
+	expect(posted.slice(-2).map((item) => item.id)).toEqual(['d1', 'd2']);
+}, 60000);
+
+it('a newer review task takes the watch over with the switch off; only the owner switches it and notes heads (spec/pull-requests-and-ci#review-watch)', async () => {
+	const { repo, prs, scope, a, b, onDisk } = await agentReviewSetup();
+	await prs.startAgentReview(a, scope, 7, repo.base);
+	expect((await onDisk()).agentReview).toEqual({ taskId: a.id, head: repo.base, watch: false });
+	await prs.setWatch(a, scope, 7, true);
+	expect((await prs.readDraft(a, scope, 7)).agentReview).toEqual({
+		taskId: a.id,
+		head: repo.base,
+		watch: true,
+	});
+	await prs.noteAgentReview(a, scope, 7, { head: repo.head });
+	expect((await onDisk()).agentReview).toEqual({ taskId: a.id, head: repo.head, watch: true });
+	// Another task's note changes nothing; its switch is refused.
+	await prs.noteAgentReview(b, scope, 7, { head: repo.base, watch: false });
+	expect((await onDisk()).agentReview).toEqual({ taskId: a.id, head: repo.head, watch: true });
+	await expect(prs.setWatch(b, scope, 7, true)).rejects.toThrow(
+		'Another task reviews this pull request now'
+	);
+	expect((await onDisk()).agentReview).toEqual({ taskId: a.id, head: repo.head, watch: true });
+	// A newer review task of the PR takes it over, the switch off.
+	await prs.startAgentReview(b, scope, 7, null);
+	expect((await onDisk()).agentReview).toEqual({ taskId: b.id, head: null, watch: false });
+	await expect(prs.setWatch(a, scope, 7, true)).rejects.toThrow();
+	// The owner's switch keeps the head; a note of the owner keeps its taskId.
+	await prs.setWatch(b, scope, 7, true);
+	await prs.noteAgentReview(b, scope, 7, { watch: false, taskId: 'someone-else' } as never);
+	expect((await onDisk()).agentReview).toEqual({ taskId: b.id, head: null, watch: false });
+}, 60000);
+
+it('setWatch on a PR nobody reviews yet makes this task its reviewer with no head (spec/pull-requests-and-ci#review-watch)', async () => {
+	const { prs, scope, a, onDisk } = await agentReviewSetup();
+	await prs.setWatch(a, scope, 7, true);
+	expect((await onDisk()).agentReview).toEqual({ taskId: a.id, head: null, watch: true });
+	expect((await onDisk()).drafts).toEqual([]);
+}, 60000);
+
+// A review that went to GitHub before a thread reply failed still records the agent drafts it carried
+// (spec/pull-requests-and-ci#review-modal: «Agent drafts that went with it join the PR's posted list»).
+it('a review sent before a thread reply fails still records the agent drafts it carried (spec/pull-requests-and-ci#review-posting)', async () => {
+	const { recorded, prs, scope, a, agentDraft, seed, onDisk } = await agentReviewSetup();
+	recorded.forge.reply = async () => {
+		throw new Error('network unavailable');
+	};
+	await seed({
+		drafts: [
+			agentDraft('d1', a.id),
+			{ ...agentDraft('reply', a.id), replyTo: 99, fromAgent: undefined, taskId: undefined },
+		],
+	});
+	await expect(prs.submit(a, scope, 7)).rejects.toThrow('network unavailable');
+	const file = await onDisk();
+	// The review with d1 reached GitHub: d1 left the drafts…
+	expect(file.drafts.map((item: { id: string }) => item.id)).toEqual(['reply']);
+	// …and is in the PR, sent by the person.
+	expect(file.posted?.map((item: { id: string; by: string }) => [item.id, item.by])).toEqual([
+		['d1', 'person'],
+	]);
+}, 60000);

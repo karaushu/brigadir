@@ -22,6 +22,7 @@ import {
 	autonomyTable,
 	autonomyView,
 	decisionSummary,
+	prCommentsAnswer,
 	defaultAutonomySettings,
 	defaultStopEntries,
 	defaultStopList,
@@ -126,9 +127,9 @@ const view = (
 ) => autonomyView(gui(), settings({ level, stopList: entries(stopList), custom: custom ?? null }));
 
 describe('the spec tables are read (guard for this file)', () => {
-	it('finds five levels, eleven points and eleven stop list entries', () => {
+	it('finds five levels, twelve points and eleven stop list entries', () => {
 		expect(specLevels).toHaveLength(5);
-		expect(specPoints).toHaveLength(11);
+		expect(specPoints).toHaveLength(12);
 		expect(specStopList).toHaveLength(11);
 	});
 });
@@ -229,6 +230,50 @@ describe('decision points (spec/autonomy#points)', () => {
 			);
 			expect(autonomyAnswer(row.point, gui({ autonomy: 'custom' }), settings())).toBe('you');
 		}
+	});
+});
+
+describe('PR review comments (spec/autonomy#pr-comments)', () => {
+	it('the point is the agent’s only at Full among the presets', () => {
+		expect(prCommentsAnswer(settings({ level: 'off' }))).toBe('you');
+		expect(prCommentsAnswer(settings({ level: 'light' }))).toBe('you');
+		expect(prCommentsAnswer(settings({ level: 'medium' }))).toBe('you');
+		expect(prCommentsAnswer(settings({ level: 'full' }))).toBe('agent');
+	});
+	it('reads the global level only: a review task has no level of its own', () => {
+		// The function takes no task: whatever a task holds, the global level decides.
+		expect(prCommentsAnswer(settings({ level: 'full', custom: table(() => 'you') }))).toBe('agent');
+		expect(prCommentsAnswer(settings({ level: 'off', custom: table(() => 'agent') }))).toBe('you');
+	});
+	it('Custom reads its table; Custom with no table reads as Off', () => {
+		const custom = table(() => 'you');
+		expect(prCommentsAnswer(settings({ level: 'custom', custom }))).toBe('you');
+		custom.prComments = 'agent';
+		expect(prCommentsAnswer(settings({ level: 'custom', custom }))).toBe('agent');
+		expect(prCommentsAnswer(settings({ level: 'custom', custom: null }))).toBe('you');
+	});
+	it('a Custom answer the point does not offer reads as you', () => {
+		expect(prCommentsAnswer(settings({ level: 'custom', custom: table(() => 'host') }))).toBe(
+			'you'
+		);
+		expect(prCommentsAnswer(settings({ level: 'custom', custom: table(() => 'arbiter') }))).toBe(
+			'you'
+		);
+	});
+	it('a change of prComments alone tells the code-writing agent nothing', () => {
+		const before = table(() => 'you'),
+			after = { ...before, prComments: 'agent' as const };
+		expect(
+			sameAutonomyView(view('custom', undefined, before), view('custom', undefined, after))
+		).toBe(true);
+		expect(
+			autonomyNotice(view('custom', undefined, before), view('custom', undefined, after))
+		).toBe('');
+		// Another point still counts.
+		const other = { ...before, ci: 'agent' as const };
+		expect(
+			sameAutonomyView(view('custom', undefined, before), view('custom', undefined, other))
+		).toBe(false);
 	});
 });
 

@@ -101,6 +101,45 @@ describe('mcp calls (spec/chat#mcp-calls)', () => {
 			'Searching memory'
 		);
 	});
+	it('a pr_comment the host posted titles «Posted a comment to the PR»; a draft keeps its verb (spec/pull-requests-and-ci#review-posting)', () => {
+		const args = { path: 'src/a.ts', line: 4, body: 'Null check is missing', confident: true };
+		const posted = mcpRow(
+			'en',
+			claude('pr_comment', args, 'Posted to PR #7: https://github.com/o/r/pull/7#discussion_r1'),
+			'done'
+		)!;
+		expect(posted.title).toBe('Posted a comment to the PR');
+		expect(
+			mcpRow('uk', claude('pr_comment', args, 'Posted to PR #7: src/a.ts:4'), 'done')!.title
+		).toBe(t('uk', 'Posted a comment to the PR'));
+		expect(t('uk', 'Posted a comment to the PR')).toBe('Опублікував коментар у PR');
+		const draft = mcpRow(
+			'en',
+			claude(
+				'pr_comment',
+				args,
+				'Draft comment d1 saved on src/a.ts:4. The person sends the review.'
+			),
+			'done'
+		)!;
+		expect(draft.title).toBe('Left a draft comment');
+		// A refused post is a draft too: its answer does not start with «Posted to PR».
+		expect(
+			mcpRow(
+				'en',
+				claude(
+					'pr_comment',
+					args,
+					"GitHub did not accept the comment: line not in diff. It is a draft of the person's review now. Draft comment d1 saved on src/a.ts:4. The person sends the review."
+				),
+				'done'
+			)!.title
+		).toBe('Left a draft comment');
+		// While it runs the answer is not there yet.
+		expect(mcpRow('en', claude('pr_comment', args), 'running')!.title).toBe(
+			mcpVerb('en', { server: 'brigadir', tool: 'pr_comment', args }, 'running')
+		);
+	});
 	it('shows the crew agent and the outcome, not raw JSON', () => {
 		const status = mcpRow(
 			'uk',

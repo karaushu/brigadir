@@ -29,7 +29,8 @@ review and a list of what was decided without them.
 - **Which tasks.** A GUI task: solo, [Auto](crew.md#auto) or a named crew's foreman with its workers (a crew runs at its
   root task's level), whose agent writes code: a read-only agent (a checker's role, a PR review) runs at Off. A CLI task runs at Off: its agent's own terminal asks. A main-tree task runs at Off: it has no
   reviews and no pull request ([Points](reviews.md#points)). A reviewer, an arbiter and a worker have no level of their
-  own.
+  own. The one exception is a [PR review task](pull-requests-and-ci.md#review-with-agent): it runs at Off for every point
+  but [`prComments`](#pr-comments), which it reads at the global level, in the main tree too.
 
 <a id="points"></a>
 
@@ -51,6 +52,7 @@ Auto agent, or the foreman), `Arbiter` the [arbiter](#arbiter).
 | [Opening the pull request](#pull-request)                | `pullRequest`     | You | You     | Agent    | Agent    | You · Agent        |
 | [A failed CI check](#ci)                                 | `ci`              | You | You     | Agent    | Agent    | You · Agent        |
 | [The task budget](#budget)                               | `budget`          | You | You     | You      | Brigadir | You · Brigadir     |
+| [PR review comments](#pr-comments)                       | `prComments`      | You | You     | You      | Agent    | You · Agent        |
 
 - **Medium** keeps the plan with the person, together with what the plan review leaves open and the ticket's gaps:
   they are read with the plan. From the approved plan on, the work goes to the pull request without asking.
@@ -245,6 +247,24 @@ and `needs-you`; raising the budget resumes it.
   push `{point: budget, ref: {kind: pullRequest, id: <n>}}`, the row `stopped at the budget · draft pull request #<n>`.
   A commit, push or pull request that fails journals `budget goes to you · no pull request` instead. Either way the
   person gets the `needs-you` notice `The task stopped at its budget.`
+
+<a id="pr-comments"></a>
+
+### PR review comments
+
+The agent of a [review task](pull-requests-and-ci.md#review-with-agent) (`Review #N`) leaves each finding with
+`pr_comment` and says whether it is sure of it (`confident`). When the point is the agent's, a confident comment goes to
+the pull request at once ([Comments in the PR](pull-requests-and-ci.md#review-posting)); every other comment stays a
+draft of the person's review, as at Off.
+
+- **The level** is the global one: a review task has no level of its own (its task menu has no `Autonomy`). It is read
+  at each `pr_comment`, so a change applies to the next comment. The review task reads no other point and gets no autonomy lines in its brief:
+  the tool's answer tells the agent where each comment went.
+- **The stop list** does not hold these comments back: `Comment on or review pull requests and issues` is for tasks
+  that write code. The review task was started to comment on this pull request.
+- **No decision row.** A posted comment is its tool call's row in the chat and a row of the deck's
+  [PR row](pull-requests-and-ci.md#review-deck); it journals no `autonomy.decided`.
+- **Changing the level** hands nothing over: drafts already saved stay drafts.
 
 <a id="stop-list"></a>
 
@@ -528,7 +548,7 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 | Field              | Values, default                                                                               |
 | ------------------ | --------------------------------------------------------------------------------------------- |
 | `autonomy.level`   | `off` \| `light` \| `medium` \| `full` \| `custom`; `off`                                     |
-| `autonomy.custom`  | an object with every `point` and its answer (`you`, `host`, `agent`, `arbiter`), or `null` before the first edit; `null` |
+| `autonomy.custom`  | an object with every `point` and its answer (`you`, `host`, `agent`, `arbiter`), or `null` before the first edit; `null`. A point missing from the object reads as `you` |
 | `autonomy.stopList` | 0–32 entries `{text, ask}`: `text` 1–200 characters, `ask` a boolean; the eleven defaults, `ask: true` |
 | `task.autonomy`    | a level or `null` (follows the global one); `null`                                            |
 

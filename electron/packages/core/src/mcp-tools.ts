@@ -1051,7 +1051,10 @@ export function mcpRow(
 		title:
 			call.tool === 'add_folder' && r.added === false
 				? t(locale, 'Did not add the folder')
-				: mcpVerb(locale, call, state),
+				: // spec/pull-requests-and-ci#review-posting: a comment the host posted to the PR says so; a draft keeps the draft verb.
+					call.tool === 'pr_comment' && state === 'done' && /^Posted to PR #\d+/.test(resultText)
+					? t(locale, 'Posted a comment to the PR')
+					: mcpVerb(locale, call, state),
 		who: agent,
 		detail: failure ?? detail,
 		fields,

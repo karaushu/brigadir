@@ -162,7 +162,9 @@ export type CrewTurnMarker =
 	/** spec/crew#auto-guard: the Auto agent changed files of a zone it hired out. */
 	| { kind: 'zone-touched'; taskId: string; agent: string }
 	/** spec/autonomy#ci: the host hands failed CI runs of the task's pull request to its agent; `attempt` — the fix's number of the two, `pr` — its pull request. */
-	| { kind: 'ci-fix'; attempt: number; pr: number };
+	| { kind: 'ci-fix'; attempt: number; pr: number }
+	/** spec/pull-requests-and-ci#review-watch: main hands a watched PR's new commits to its review task; `from`/`to` — the reviewed and the new head. */
+	| { kind: 'pr-commits'; pr: number; from: string; to: string };
 export const crewPlanPartLimit = 64,
 	crewPlanPromptLimit = 100_000,
 	crewNoteLimit = 8 * 1024,
@@ -364,6 +366,16 @@ export function isCrewTurnMarker(value: unknown): value is CrewTurnMarker {
 			return isId(value.hireId) && typeof value.approved === 'boolean';
 		case 'zone-touched':
 			return isId(value.taskId) && isCrewName(value.agent);
+		case 'pr-commits':
+			return (
+				Object.keys(value).length === 4 &&
+				Number.isSafeInteger(value.pr) &&
+				Number(value.pr) >= 1 &&
+				typeof value.from === 'string' &&
+				/^[0-9a-f]{7,64}$/.test(value.from) &&
+				typeof value.to === 'string' &&
+				/^[0-9a-f]{7,64}$/.test(value.to)
+			);
 		case 'ci-fix':
 			return (
 				Object.keys(value).length === 3 &&

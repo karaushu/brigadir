@@ -389,7 +389,7 @@ The selection panel and its actions (Comment, Attach comment, Attach comment and
 <a id="queue-deck"></a>
 ## Queue deck placement
 
-The queue deck (and the background commands deck) share `ui/Deck`, a glass sheet that stands on the island's top edge, 14 px narrower than the card on each side: its foot runs 10 px under the card, so the card lies on it like a layer in front. Deck rows, editing and pausing are specified in [Steering, queue and ghost](composer-steering-queue-and-ghost.md). While the [budget question](chat-turns-plans-and-questions.md#budget-strip) waits, its strip is the deck's first list. While the task is [held at its budget](chat-turns-plans-and-questions.md#budget-held) after the answer, its row takes that place.
+The queue deck (and the background commands deck) share `ui/Deck`, a glass sheet that stands on the island's top edge, 14 px narrower than the card on each side: its foot runs 10 px under the card, so the card lies on it like a layer in front. Deck rows, editing and pausing are specified in [Steering, queue and ghost](composer-steering-queue-and-ghost.md). While the [budget question](chat-turns-plans-and-questions.md#budget-strip) waits, its strip is the deck's first list. A review task's [PR row](pull-requests-and-ci.md#review-deck) stands over the Review strip. While the task is [held at its budget](chat-turns-plans-and-questions.md#budget-held) after the answer, its row takes that place.
 
 <a id="later"></a>
 ## Later

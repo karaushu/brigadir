@@ -129,6 +129,7 @@ export function NewBot({
 			if (next.kind !== 'image') setPng(null);
 		},
 		pick: async () => {
+			setPng(null);
 			setIcon(templateIcon(template));
 			setIconMine(false);
 			return 'picked';
@@ -165,7 +166,7 @@ export function NewBot({
 					slack,
 				},
 			})) as Bot;
-			if (png)
+			if (png && icon?.kind === 'image')
 				await window.brigadir.botAction({ kind: 'iconImage', id: bot.id, png }).catch(() => {});
 			dialog.current?.close();
 			onCreated(bot);

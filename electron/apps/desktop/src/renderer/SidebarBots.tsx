@@ -22,6 +22,7 @@ import { RenameDialog } from './RenameTask';
 import { useBrigadirList } from './brigadir-data';
 import styles from './App.module.css';
 import b from './SidebarBots.module.css';
+import { botName } from './bots-data';
 
 /** spec/bots#sidebar: the five most recent chats under an open bot, then `Show more`. */
 const recentChats = 5;
@@ -83,7 +84,7 @@ export function SidebarBots({
 		!needle || (chat.title || t(locale, 'New chat')).toLowerCase().includes(needle);
 	const botMatches = (view: BotView) =>
 		!needle ||
-		view.bot.name.toLowerCase().includes(needle) ||
+		botName(view.bot, locale).toLowerCase().includes(needle) ||
 		view.chats.some(chatMatches) ||
 		view.archived.some(chatMatches);
 	const shown = bots.filter(botMatches);
@@ -184,7 +185,7 @@ export function SidebarBots({
 					data-selected={lit}>
 					<button
 						className={`${styles.projectCollapse} ${b.fold}`}
-						aria-label={`${t(locale, open ? 'Collapse bot' : 'Expand bot')} · ${bot.name}`}
+						aria-label={`${t(locale, open ? 'Collapse bot' : 'Expand bot')} · ${botName(bot, locale)}`}
 						title={t(locale, open ? 'Collapse bot' : 'Expand bot')}
 						aria-expanded={open}
 						onClick={(event) => fold(view, event.altKey)}>
@@ -208,7 +209,7 @@ export function SidebarBots({
 								event.preventDefault();
 								void botMenu(view);
 							}}>
-							<span className={b.name}>{bot.name}</span>
+							<span className={b.name}>{botName(bot, locale)}</span>
 							<small className={b.second}>
 								{bot.paused ? `${t(locale, 'Paused')} · ${second}` : second}
 							</small>

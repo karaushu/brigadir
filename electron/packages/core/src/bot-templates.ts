@@ -126,7 +126,7 @@ export const botTemplates: readonly BotTemplate[] = [
 		instructions: 'Release notes instructions',
 		permissions: 'read',
 		triggers: [
-			{ source: 'github', name: 'PR merged', line: 'Your projects · Reply in chat' },
+			{ source: 'github', name: 'PR merged (event)', line: 'Your projects · Reply in chat' },
 			{ source: 'schedule', name: 'Release notes draft', line: 'Fridays at 17:00 · Post to Slack' },
 		],
 		examples: [
@@ -148,7 +148,7 @@ export const botTemplates: readonly BotTemplate[] = [
 		instructions: 'Docs upkeep instructions',
 		permissions: 'tasks',
 		triggers: [
-			{ source: 'github', name: 'PR merged', line: 'Your projects · Start a task' },
+			{ source: 'github', name: 'PR merged (event)', line: 'Your projects · Start a task' },
 			{ source: 'schedule', name: 'Weekly docs check', line: 'Mondays at 10:00 · Reply in chat' },
 		],
 		examples: [

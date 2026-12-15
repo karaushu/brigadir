@@ -31,6 +31,7 @@ import { BotAgentField } from './BotAgentField';
 import { MemoryScreen } from './MemoryScreen';
 import { DeleteBotDialog } from './SidebarBots';
 import s from './BotPanel.module.css';
+import { botName } from './bots-data';
 
 const tabNames: Record<BotPanelTab, MessageKey> = {
 	overview: 'Overview',
@@ -282,7 +283,7 @@ function BrigadirSettings({
 					<BotIcon bot={view.bot} size={22} />
 				</SettingsRow>
 				<SettingsRow label={t(locale, 'Name')}>
-					<span className={s.value}>{view.bot.name}</span>
+					<span className={s.value}>{botName(view.bot, locale)}</span>
 				</SettingsRow>
 				<SettingsRow label={t(locale, 'Agent')}>
 					<Button variant="ghost" onClick={onOpenSettings}>

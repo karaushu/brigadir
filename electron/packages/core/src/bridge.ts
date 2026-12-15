@@ -304,7 +304,7 @@ export type DesktopBridge = {
 	/** `attachments`: ids of the chat's own attachments whose tokens stand in `text` (spec/composer#chat-composer). */
 	sendBrigadirChat(id: string, text: string, attachments: string[]): Promise<void>;
 	/** spec/composer#chat-composer: what the Brigadir chat's agent will see in `/`, read from disk, with the chat's own tools. */
-	readBrigadirSlashCatalog(): Promise<import('./slash-menu').SlashCatalog>;
+	readBrigadirSlashCatalog(bot: string | null): Promise<import('./slash-menu').SlashCatalog>;
 	stopBrigadirChat(id: string): Promise<void>;
 	renameBrigadirChat(id: string, title: string): Promise<void>;
 	archiveBrigadirChat(id: string): Promise<void>;

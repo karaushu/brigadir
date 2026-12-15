@@ -3,7 +3,7 @@ import type { MemorySave, MemorySaved } from './brigadir-memory';
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicJson, readDocument, safePath } from '@brigadir/persistence';
-import { brigadirOnlyTools } from '@brigadir/host/brigadir-tools';
+import { botChatTools, botDroppedTools } from '@brigadir/host/brigadir-tools';
 import {
 	AgentTransport,
 	CodexAppServer,
@@ -211,6 +211,8 @@ type Live = {
 	timer?: ReturnType<typeof setTimeout>;
 	/** spec/settings-modules-and-onboarding#memory-notices: the prompt row of the turn now running; a fact saved in it shows after it. */
 	turn?: number;
+	/** spec/bots#agent: the projects the session started with; a bot whose projects changed starts a new session in its new folders. */
+	folders?: string | undefined;
 };
 type Waiting = { chat: string; resolve(value: { action: string; value?: string }): void };
 type WatchKind = 'ci' | 'merged' | 'done';
@@ -235,7 +237,10 @@ export function chatFolder(
 	return (projects.find((item) => item.id === open) ?? projects[0])?.path ?? null;
 }
 const sameChoice = (a: BrigadirChatChoice | null, b: BrigadirChatChoice) =>
-	!!a && a.provider === b.provider && a.model === b.model;
+	!!a &&
+	a.provider === b.provider &&
+	a.model === b.model &&
+	(a.effort ?? null) === (b.effort ?? null);
 /** spec/voice#voice-agent: a voice-made chat always runs on Codex, whatever agent the Brigadir chat has in Customize per action. */
 const voiceChoice: BrigadirChatChoice = { provider: 'codex', model: null };
 
@@ -477,10 +482,12 @@ export class BrigadirChats {
 					...(attachments.length ? { attachments } : {}),
 				})
 			).seq;
+			const projects = await this.deps.projects();
+			const folders = this.deps.bot ? projects.map((item) => item.id).join() : undefined;
 			const fresh = voice
 				? !(chat.transport instanceof CodexAppServer)
-				: !chat.transport || !sameChoice(chat.choice, choice);
-			const projects = await this.deps.projects();
+				: !chat.transport || !sameChoice(chat.choice, choice) || chat.folders !== folders;
+			chat.folders = folders;
 			// spec/settings-modules-and-onboarding#project-chat: a project's chat works in its main tree and sees no other project; once
 			// the project is removed it goes on as a plain chat.
 			const own = (await this.meta(id))?.project,
@@ -529,7 +536,11 @@ export class BrigadirChats {
 									settings: bot ? '' : settingsRegistryText(this.deps.settings()),
 									setups: bot ? '' : await this.unfinishedSetups(),
 									todo: this.deps.todo?.enabled() ?? false,
-									memory: await this.memoryText(scope ? [scope.id] : null, projects),
+									// spec/bots#memory: a bot sees the facts of its own projects and those of no project.
+									memory: await this.memoryText(
+										scope ? [scope.id] : bot ? projects.map((item) => item.id) : null,
+										projects
+									),
 									...(bot ? { bot } : {}),
 								})
 							: brigadirChatFollowUp({ text: said, facts: facts.text }),
@@ -571,8 +582,13 @@ export class BrigadirChats {
 		chat.transport?.close();
 		chat.transport = null;
 		chat.controller = new AbortController();
-		const cwd = scope?.path ?? chatFolder(projects, this.deps.openProject()) ?? this.deps.root;
+		// spec/bots#agent: a bot without projects has no folder — an empty one of its own, not its data.
+		const cwd =
+			scope?.path ??
+			chatFolder(projects, this.deps.openProject()) ??
+			(this.deps.bot ? join(this.deps.root, 'empty') : this.deps.root);
 		await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
+		if (cwd === join(this.deps.root, 'empty')) await mkdir(cwd, { recursive: true, mode: 0o700 });
 		// After a restart the same provider and model go on with the journal's session.
 		const last = rows.findLast((row) => row.kind === 'prompt'),
 			started = rows.findLast(
@@ -590,7 +606,7 @@ export class BrigadirChats {
 		const mcp = await this.deps.mcp.register(
 			chat.id,
 			(method, params, signal) => this.tool(chat.id, method, params, signal),
-			this.deps.bot ? brigadirOnlyTools : []
+			this.deps.bot ? botDroppedTools : []
 		);
 		const transport = await AgentTransport.start({
 			provider: choice.provider,
@@ -619,6 +635,12 @@ export class BrigadirChats {
 			const option = selectOption(chat.options, 'model');
 			if (option?.choices.some((item) => item.value === choice.model))
 				await transport.send({ kind: 'setOption', id: option.id, value: choice.model });
+		}
+		// spec/bots#agent: the bot's effort, when the model offers it.
+		if (choice.effort) {
+			const option = selectOption(chat.options, 'effort');
+			if (option?.choices.some((item) => item.value === choice.effort))
+				await transport.send({ kind: 'setOption', id: option.id, value: choice.effort });
 		}
 	}
 	private event(chat: Live, event: AgentEvent) {
@@ -875,9 +897,9 @@ export class BrigadirChats {
 	): Promise<unknown> {
 		const args = isRecord(params) ? params : {};
 		const str = (name: string) => (typeof args[name] === 'string' ? (args[name] as string) : '');
-		// spec/bots#agent: settings and setups are Brigadir's only; a bot that may not start tasks shows why instead.
+		// spec/bots#agent: a bot's chat has only the tools that act on work; a bot that may not start tasks shows why instead.
 		const bot = await this.deps.bot?.();
-		if (bot && brigadirOnlyTools.includes(method)) throw new Error(`Unknown tool ${method}`);
+		if (bot && !botChatTools.includes(method)) throw new Error(`Unknown tool ${method}`);
 		if (bot && method === 'create_task' && bot.permissions === 'read') {
 			await this.card(chat, {
 				type: 'permission',
@@ -961,6 +983,7 @@ export class BrigadirChats {
 			case 'memory_save':
 				return this.memorySave(chat, args);
 			case 'memory_update': {
+				await this.ownFact(str('id'));
 				const saved = await this.memoryStore().update(
 					str('id'),
 					str('text'),
@@ -969,11 +992,12 @@ export class BrigadirChats {
 				return saved.change === 'same' ? 'unchanged' : 'updated';
 			}
 			case 'memory_forget':
+				await this.ownFact(str('id'));
 				await this.memoryStore().forget(str('id'));
 				return 'forgotten';
 			case 'memory_search': {
 				const projects = await this.deps.projects().catch(() => []),
-					found = memorySearch((await this.memoryStore().read()).entries, str('query'), projects);
+					found = memorySearch(await this.visibleFacts(projects), str('query'), projects);
 				void this.memoryStore()
 					.used(found.map((entry) => entry.id))
 					.catch(() => {});
@@ -998,6 +1022,20 @@ export class BrigadirChats {
 		if (!this.deps.memory) return undefined;
 		const doc = await this.deps.memory.read().catch(() => null);
 		return doc ? memoryBlock(doc.entries, projects, scope) : '';
+	}
+	/** spec/bots#memory: a bot's chat sees the facts of its projects and those of no project; Brigadir sees them all. */
+	private async visibleFacts(projects: readonly { id: string }[]) {
+		const { entries } = await this.memoryStore().read();
+		if (!this.deps.bot) return entries;
+		const own = new Set(projects.map((item) => item.id));
+		return entries.filter((entry) => !entry.project || own.has(entry.project));
+	}
+	/** A bot changes only a fact it can see. */
+	private async ownFact(id: string) {
+		if (!this.deps.bot) return;
+		const projects = await this.deps.projects().catch(() => []);
+		if (!(await this.visibleFacts(projects)).some((entry) => entry.id === id))
+			throw new Error(`No fact ${id}.`);
 	}
 	/** The notice of a fact saved now stands after the turn that is running. */
 	private memorySource(chat: string): MemorySource {
@@ -1264,6 +1302,15 @@ export class BrigadirChats {
 		if (action !== 'start') {
 			await this.card(chat, { ...card, state: 'declined' });
 			return 'declined';
+		}
+		// spec/bots#permissions: the card may have waited while the person made the bot Read-only or took a project away.
+		const bot = await this.deps.bot?.();
+		if (bot) {
+			const allowed = new Set((await this.deps.projects()).map((item) => item.id));
+			if (bot.permissions === 'read' || ids.some((id) => !allowed.has(id))) {
+				await this.card(chat, { ...card, state: 'declined' });
+				return `${bot.name} may no longer start this task: its permission or projects changed.`;
+			}
 		}
 		const task = await this.deps.createTask({
 			projectId: ids[0]!,

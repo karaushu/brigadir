@@ -47,6 +47,7 @@ const brigadirNames = [
 	{ id: brigadirBotId, name: 'Бригадир' },
 ];
 const activityLimit = 50;
+const missing = (error: unknown) => isRecord(error) && error.code === 'ENOENT';
 
 /**
  * spec/bots#storage: the bots on disk — `bots.json` holds the order, `<id>/bot.json` each bot (rule 10, atomic, sorted keys). Brigadir is the
@@ -68,8 +69,12 @@ export class BotStore {
 		if (!isId(id)) throw new Error('Invalid bot id');
 		return safePath(this.deps.root, id, ...rest);
 	}
+	/** A missing file is an empty order; an unreadable one throws, so nothing rewrites it from the folders. */
 	private async readOrder(): Promise<string[]> {
-		const doc = await readDocument(join(this.deps.root, 'bots.json')).catch(() => null);
+		const doc = await readDocument(join(this.deps.root, 'bots.json')).catch((error: unknown) => {
+			if (missing(error)) return null;
+			throw error;
+		});
 		return isRecord(doc) && Array.isArray(doc.order) ? doc.order.filter(isId) : [];
 	}
 	private async writeOrder(order: string[]) {
@@ -79,9 +84,13 @@ export class BotStore {
 			order: [...new Set(order)],
 		});
 	}
+	/** null — no `bot.json`; an unreadable one throws instead of passing for a new bot. */
 	private async readOne(id: string): Promise<Bot | null> {
-		const doc = await readDocument(await this.botPath(id, 'bot.json')).catch(() => null);
-		return readBot(doc, id);
+		const doc = await readDocument(await this.botPath(id, 'bot.json')).catch((error: unknown) => {
+			if (missing(error)) return null;
+			throw error;
+		});
+		return doc ? readBot(doc, id) : null;
 	}
 	private async write(bot: Bot) {
 		await mkdir(await this.botPath(bot.id), { recursive: true, mode: 0o700 });
@@ -91,46 +100,53 @@ export class BotStore {
 	/** Brigadir first, then the order the person dragged; a bot folder missing from the order comes last. */
 	async list(): Promise<Bot[]> {
 		if (this.cache) return this.cache;
-		return this.serial(async () => {
-			if (this.cache) return this.cache;
-			await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
-			const order = await this.readOrder();
-			// spec/bots#storage: Brigadir's own `bot.json` is made on first run, for its panel and fold state.
-			let brigadir = await this.readOne(brigadirBotId);
-			if (!brigadir) {
-				brigadir = brigadirBot(null);
-				await this.write(brigadir);
-			}
-			const names = await readdir(this.deps.root, { withFileTypes: true }).catch(() => []);
-			const folders = names
-				.filter((entry) => entry.isDirectory() && isId(entry.name) && entry.name !== brigadirBotId)
-				.map((entry) => entry.name);
-			const ids = [
-				...order.filter((id) => folders.includes(id)),
-				...folders.filter((id) => !order.includes(id)).sort(),
-			];
-			const bots: Bot[] = [brigadirBot(brigadir)];
-			for (const id of ids) {
-				const bot = await this.readOne(id);
-				if (bot) bots.push(bot);
-			}
-			if (ids.join() !== order.filter((id) => id !== brigadirBotId).join())
-				await this.writeOrder(ids);
-			this.cache = bots;
-			return bots;
-		});
+		return this.serial(async () => this.cache ?? this.load());
+	}
+	/** The list itself; runs inside the queue. */
+	private async load(): Promise<Bot[]> {
+		await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
+		// An unreadable order is left as it is: the folders still list, in name order.
+		const order = await this.readOrder().catch(() => null);
+		// spec/bots#storage: Brigadir's own `bot.json` is made on first run, for its panel and fold state. Only a missing file is
+		// made: an unreadable one keeps its bytes and Brigadir runs on defaults.
+		const exists = await lstat(await this.botPath(brigadirBotId, 'bot.json')).then(
+			() => true,
+			(error: unknown) => !missing(error)
+		);
+		let brigadir = exists ? await this.readOne(brigadirBotId).catch(() => null) : null;
+		if (!exists) {
+			brigadir = brigadirBot(null);
+			await this.write(brigadir);
+		}
+		const names = await readdir(this.deps.root, { withFileTypes: true }).catch(() => []);
+		const folders = names
+			.filter((entry) => entry.isDirectory() && isId(entry.name) && entry.name !== brigadirBotId)
+			.map((entry) => entry.name);
+		const ids = [
+			...(order ?? []).filter((id) => folders.includes(id)),
+			...folders.filter((id) => !order?.includes(id)).sort(),
+		];
+		const bots: Bot[] = [brigadirBot(brigadir)];
+		for (const id of ids) {
+			const bot = await this.readOne(id).catch(() => null);
+			if (bot) bots.push(bot);
+		}
+		if (order && ids.join() !== order.filter((id) => id !== brigadirBotId).join())
+			await this.writeOrder(ids);
+		this.cache = bots;
+		return bots;
 	}
 	async get(id: string): Promise<Bot> {
 		const bot = (await this.list()).find((item) => item.id === id);
 		if (!bot) throw new Error('This bot is gone.');
 		return bot;
 	}
+	/** Runs inside the queue, so two creates never both take one name. */
 	private async taken(name: string, self?: string) {
-		return botNameTaken(name, [...brigadirNames, ...(await this.list())], self);
+		return botNameTaken(name, [...brigadirNames, ...(this.cache ?? (await this.load()))], self);
 	}
 	/** spec/bots#new-bot: the New bot sheet's bot, last in the list. Template triggers are not created. */
 	async create(draft: BotDraft): Promise<Bot> {
-		if (await this.taken(draft.name)) throw new Error('A bot with this name exists.');
 		const template = botTemplate(draft.template);
 		const bot: Bot = {
 			id: randomUUID(),
@@ -162,6 +178,7 @@ export class BotStore {
 			createdAt: new Date().toISOString(),
 		};
 		await this.serial(async () => {
+			if (await this.taken(draft.name)) throw new Error('A bot with this name exists.');
 			await this.write(bot);
 			await this.writeOrder([...(await this.readOrder()), bot.id]);
 		});
@@ -172,12 +189,12 @@ export class BotStore {
 		this.cache = null;
 		this.deps.changed();
 	}
-	private async edit(id: string, change: (bot: Bot) => Bot): Promise<Bot> {
+	private async edit(id: string, change: (bot: Bot) => Bot | Promise<Bot>): Promise<Bot> {
 		const next = await this.serial(async () => {
 			const bot =
 				id === brigadirBotId ? brigadirBot(await this.readOne(id)) : await this.readOne(id);
 			if (!bot) throw new Error('This bot is gone.');
-			const next = change(bot);
+			const next = await change(bot);
 			await this.write(next);
 			return next;
 		});
@@ -187,18 +204,20 @@ export class BotStore {
 	/** spec/bots#bot-settings: every field saves at once; Brigadir's name, icon, projects and permissions are not its own to change. */
 	async update(id: string, patch: BotPatch): Promise<Bot> {
 		if (id === brigadirBotId) throw new Error('Brigadir’s settings are in Settings.');
-		if (patch.name !== undefined && (await this.taken(patch.name, id)))
-			throw new Error('A bot with this name exists.');
-		return this.edit(id, (bot) => ({
-			...bot,
-			...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
-			...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
-			...(patch.icon !== undefined ? { icon: patch.icon } : {}),
-			...(patch.projects !== undefined ? { projects: [...new Set(patch.projects)] } : {}),
-			...(patch.agent !== undefined ? { agent: patch.agent } : {}),
-			...(patch.permissions !== undefined ? { permissions: patch.permissions } : {}),
-			...(patch.slack !== undefined ? { slack: { ...bot.slack, mode: patch.slack } } : {}),
-		}));
+		return this.edit(id, async (bot) => {
+			if (patch.name !== undefined && (await this.taken(patch.name, id)))
+				throw new Error('A bot with this name exists.');
+			return {
+				...bot,
+				...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
+				...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
+				...(patch.icon !== undefined ? { icon: patch.icon } : {}),
+				...(patch.projects !== undefined ? { projects: [...new Set(patch.projects)] } : {}),
+				...(patch.agent !== undefined ? { agent: patch.agent } : {}),
+				...(patch.permissions !== undefined ? { permissions: patch.permissions } : {}),
+				...(patch.slack !== undefined ? { slack: { ...bot.slack, mode: patch.slack } } : {}),
+			};
+		});
 	}
 	pause(id: string, paused: boolean) {
 		return this.edit(id, (bot) => ({ ...bot, paused }));
@@ -242,13 +261,12 @@ export class BotStore {
 	async duplicate(id: string): Promise<Bot> {
 		if (id === brigadirBotId) throw new Error('Brigadir cannot be duplicated.');
 		const source = await this.get(id);
-		let n = 2,
-			name = `${source.name} ${n}`;
-		while (await this.taken(name)) name = `${source.name} ${++n}`;
+		// The suffix stays whole: a long name gives up its end, so the name checked is the name saved.
+		const named = (n: number) => `${source.name.slice(0, 40 - ` ${n}`.length).trimEnd()} ${n}`;
 		const copy: Bot = {
 			...source,
 			id: randomUUID(),
-			name: name.slice(0, 40),
+			name: named(2),
 			slack: { mode: 'brigadir' },
 			access: { people: [] },
 			paused: false,
@@ -257,6 +275,9 @@ export class BotStore {
 			createdAt: new Date().toISOString(),
 		};
 		await this.serial(async () => {
+			let n = 2;
+			while (await this.taken(named(n))) n++;
+			copy.name = named(n);
 			await this.write(copy);
 			if (source.icon?.kind === 'image')
 				await readFile(await this.botPath(id, 'icon.png'))
@@ -271,7 +292,10 @@ export class BotStore {
 	}
 	/** spec/bots#lifecycle: its chats, private memory and triggers go; tasks and shared memory stay. Brigadir cannot be deleted. */
 	async remove(id: string) {
-		if (id === brigadirBotId) throw new Error('Brigadir is the main bot: it cannot be deleted.');
+		if (id.toLowerCase() === brigadirBotId)
+			throw new Error('Brigadir is the main bot: it cannot be deleted.');
+		// The exact stored id: a differently cased one on a case-insensitive disk is not this bot.
+		await this.get(id);
 		await this.serial(async () => {
 			await rm(await this.botPath(id), { recursive: true, force: true });
 			await this.writeOrder((await this.readOrder()).filter((item) => item !== id));

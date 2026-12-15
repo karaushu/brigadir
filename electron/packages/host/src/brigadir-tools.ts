@@ -196,6 +196,22 @@ export const brigadirOnlyTools: readonly string[] = [
 	'secret_request',
 	'open_link',
 ];
+/** spec/bots#agent: a bot's chat acts on work only — tasks, notes and memory. Everything else the Brigadir chat has is not served to it. */
+export const botChatTools: readonly string[] = [
+	'create_task',
+	'send_to_task',
+	'ask_task',
+	'open_task',
+	'note',
+	'memory_save',
+	'memory_update',
+	'memory_forget',
+	'memory_search',
+];
+/** The Brigadir chat's tools a bot's chat does not have. */
+export const botDroppedTools: readonly string[] = brigadirChatTools
+	.map((item) => item.name)
+	.filter((name) => !botChatTools.includes(name));
 /**
  * spec/settings-modules-and-onboarding#module-off: a module switched off takes its tools from the chat (the Todo module, todo_*).
  * `drop` — tools this chat does not have (spec/bots#agent).

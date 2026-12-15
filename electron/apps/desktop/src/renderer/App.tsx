@@ -1944,11 +1944,16 @@ export function App() {
 													...(brigadirList?.chats ?? []),
 													...(brigadirList?.archived ?? []),
 												]}
-												onOpenChat={(chat, ask) =>
-													botView.bot.id === brigadirBotId
-														? openBrigadir(chat, ask)
-														: useWorkspace.getState().openBot(botView.bot.id, chat)
-												}
+												onOpenChat={(chat, ask) => {
+													// A chat from Memory or Recent activity may be another bot's: it opens with the bot it belongs to.
+													const owner = chat
+														? (bots?.bots.find((item) =>
+																[...item.chats, ...item.archived].some((meta) => meta.id === chat)
+															)?.bot.id ?? botView.bot.id)
+														: botView.bot.id;
+													if (owner === brigadirBotId) openBrigadir(chat, ask);
+													else useWorkspace.getState().openBot(owner, chat);
+												}}
 												onOpenSettings={(target) => {
 													setSettingsTarget(target.setting ? { setting: target.setting } : {});
 													setSettings(target.tab);

@@ -10,7 +10,12 @@ import { memoryRules } from './brigadir-memory';
  * `assistant/chats/<id>/chat.json` (title, times) and `events.jsonl`: the person's messages, the agent's normalized events (rule 2), the
  * cards its tools showed (each new state of a card is a new row with the same card id) and the end of each answer.
  */
-export type BrigadirChatChoice = { provider: AgentProvider; model: string | null };
+export type BrigadirChatChoice = {
+	provider: AgentProvider;
+	model: string | null;
+	/** spec/bots#agent: a bot's own effort; absent — the model's default. */
+	effort?: string | null;
+};
 export type BrigadirCardValue = string | number | boolean | null;
 /** A setting card's value as the person reads it: On, Off, Default or the value itself. */
 export const brigadirCardValueText = (locale: Locale, value: BrigadirCardValue) =>
@@ -330,13 +335,13 @@ export function brigadirChatPrompt(input: {
 			: [
 					'- To change Brigadir, use settings_set; to see the keys, settings_find. Change only what was asked. To set up Slack or remote access, use setup_start and follow the steps it returns; ask for every token with secret_request, never in the chat.',
 				]),
-		"- New work: create_task. A change to work a task covers: send_to_task. Why something was done in a task: ask_task. To save their words or a summary as a note: note. To tell them here later when a task's CI ends, its PR is merged or it is done: watch.",
+		`- New work: create_task. A change to work a task covers: send_to_task. Why something was done in a task: ask_task. To save their words or a summary as a note: note.${bot ? '' : " To tell them here later when a task's CI ends, its PR is merged or it is done: watch."}`,
 		...(input.memory !== undefined
 			? [
 					'- Use what Memory says without saying you remembered it: «tell QA» goes to the person Memory names, in the channel it names. When it lacks something, memory_search. When the person tells something worth keeping, memory_save it at once without asking (they see it with Undo); a change to a fact you have: memory_update; a fact that is wrong or gone: memory_forget.',
 				]
 			: []),
-		...(input.todo
+		...(input.todo && !bot
 			? [
 					"- A to-do for the person (something they must do, not an agent): todo_add, in the list they name or the project's latest list; «remind me at 17:00 to …» is todo_add with remind. A reminder on a to-do already there: todo_remind. To see their lists and what is open: todo_lists.",
 				]

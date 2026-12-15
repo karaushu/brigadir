@@ -1,0 +1,301 @@
+import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { BotDraft } from '@brigadir/core';
+import { BotStore } from './bots';
+
+const roots: string[] = [];
+afterEach(async () => {
+	for (const root of roots.splice(0)) await rm(root, { recursive: true, force: true });
+});
+async function setup() {
+	const dir = await mkdtemp(join(tmpdir(), 'brigadir-bots-'));
+	roots.push(dir);
+	const root = join(dir, 'bots');
+	const changed = vi.fn();
+	return { root, changed, store: new BotStore({ root, changed }) };
+}
+const draft = (extra: Partial<BotDraft> = {}): BotDraft => ({
+	name: 'Scout',
+	template: 'blank',
+	instructions: 'Watch CI.',
+	icon: null,
+	projects: ['p1'],
+	agent: null,
+	permissions: 'read',
+	slack: 'brigadir',
+	...extra,
+});
+const json = async (path: string) => {
+	const text = await readFile(path, 'utf8');
+	return { text, doc: JSON.parse(text) as Record<string, unknown> };
+};
+/** Rule 10: sorted keys at every level, 2-space indent, a schema version. */
+function expectRule10(text: string) {
+	const doc = JSON.parse(text) as Record<string, unknown>;
+	expect(doc.schemaVersion).toBe(1);
+	const sortedDeep = (value: unknown): unknown =>
+		Array.isArray(value)
+			? value.map(sortedDeep)
+			: value && typeof value === 'object'
+				? Object.fromEntries(
+						Object.keys(value)
+							.sort()
+							.map((key) => [key, sortedDeep((value as Record<string, unknown>)[key])])
+					)
+				: value;
+	expect(text).toBe(`${JSON.stringify(sortedDeep(doc), null, 2)}\n`);
+}
+
+describe('BotStore (spec/bots#storage)', () => {
+	it('makes Brigadir’s bot.json on the first read, Brigadir first', async () => {
+		const { root, store } = await setup();
+		const bots = await store.list();
+		expect(bots.map((bot) => [bot.id, bot.name])).toEqual([['brigadir', 'Brigadir']]);
+		const { text, doc } = await json(join(root, 'brigadir', 'bot.json'));
+		expectRule10(text);
+		expect(doc).toMatchObject({
+			id: 'brigadir',
+			name: 'Brigadir',
+			permissions: 'tasks',
+			collapsed: false,
+		});
+	});
+	it('creates a bot last in the order, with a unique trimmed name, in its own folder', async () => {
+		const { root, store, changed } = await setup();
+		const one = await store.create(draft({ name: '  Scout  ' }));
+		const two = await store.create(draft({ name: 'Herald', template: 'prReviewer' }));
+		expect(one.name).toBe('Scout');
+		expect(changed).toHaveBeenCalled();
+		expect((await store.list()).map((bot) => bot.name)).toEqual(['Brigadir', 'Scout', 'Herald']);
+		const order = await json(join(root, 'bots.json'));
+		expectRule10(order.text);
+		expect(order.doc.order).toEqual([one.id, two.id]);
+		const saved = await json(join(root, one.id, 'bot.json'));
+		expectRule10(saved.text);
+		expect(saved.doc).toMatchObject({
+			id: one.id,
+			name: 'Scout',
+			instructions: 'Watch CI.',
+			projects: ['p1'],
+			permissions: 'read',
+			slack: { mode: 'brigadir' },
+			access: { people: [] },
+			paused: false,
+			collapsed: false,
+			panel: { width: 400, open: true, tab: 'overview' },
+			template: 'blank',
+		});
+		expect(two.template).toBe('prReviewer');
+		// Template triggers are not created in this slice.
+		await expect(stat(join(root, two.id, 'triggers'))).rejects.toThrow();
+	});
+	it('refuses a taken name in any case, and Brigadir’s in both languages', async () => {
+		const { store } = await setup();
+		await store.create(draft());
+		for (const name of ['scout', ' SCOUT ', 'Brigadir', 'brigadir', 'Бригадир', 'бригадир'])
+			await expect(store.create(draft({ name })), name).rejects.toThrow('exists');
+		expect((await store.list()).length).toBe(2);
+	});
+	it('never grants posting on create (spec/bots#permissions)', async () => {
+		const { store } = await setup();
+		const bot = await store.create(draft({ permissions: 'post' }));
+		expect(bot.permissions).toBe('tasks');
+		expect((await store.get(bot.id)).permissions).toBe('tasks');
+		expect((await store.create(draft({ name: 'B', permissions: 'tasks' }))).permissions).toBe(
+			'tasks'
+		);
+	});
+	it('updates a bot field by field, refusing Brigadir and a taken name', async () => {
+		const { store } = await setup();
+		const scout = await store.create(draft());
+		await store.create(draft({ name: 'Herald' }));
+		await expect(store.update('brigadir', { instructions: 'x' })).rejects.toThrow('Settings');
+		await expect(store.update(scout.id, { name: 'herald' })).rejects.toThrow('exists');
+		await expect(store.update(scout.id, { name: 'BRIGADIR' })).rejects.toThrow('exists');
+		// Its own name in another case is its own.
+		const renamed = await store.update(scout.id, { name: ' SCOUT ' });
+		expect(renamed.name).toBe('SCOUT');
+		const next = await store.update(scout.id, {
+			instructions: 'New',
+			projects: ['p1', 'p2', 'p1'],
+			permissions: 'post',
+			slack: 'own',
+		});
+		expect(next).toMatchObject({
+			name: 'SCOUT',
+			instructions: 'New',
+			projects: ['p1', 'p2'],
+			permissions: 'post',
+			slack: { mode: 'own' },
+		});
+		expect(await store.get(scout.id)).toMatchObject({ instructions: 'New', permissions: 'post' });
+	});
+	it('pauses a bot, Brigadir included, keeping Brigadir’s identity', async () => {
+		const { store } = await setup();
+		const scout = await store.create(draft());
+		await store.pause(scout.id, true);
+		await store.pause('brigadir', true);
+		const [brigadir, saved] = await store.list();
+		expect(saved!.paused).toBe(true);
+		expect(brigadir).toMatchObject({
+			id: 'brigadir',
+			name: 'Brigadir',
+			paused: true,
+			permissions: 'tasks',
+		});
+		await store.pause(scout.id, false);
+		expect((await store.get(scout.id)).paused).toBe(false);
+	});
+	it('folds one bot, or every bot with collapse(null) (spec/bots#fold)', async () => {
+		const { root, store } = await setup();
+		const scout = await store.create(draft());
+		const herald = await store.create(draft({ name: 'Herald' }));
+		await store.collapse(scout.id, true);
+		expect((await store.list()).map((bot) => bot.collapsed)).toEqual([false, true, false]);
+		await store.collapse(null, true);
+		expect((await store.list()).map((bot) => bot.collapsed)).toEqual([true, true, true]);
+		// It survives a relaunch: a new store reads the files.
+		const again = new BotStore({ root, changed: () => {} });
+		expect((await again.list()).map((bot) => bot.collapsed)).toEqual([true, true, true]);
+		await store.collapse(null, false);
+		expect((await store.list()).map((bot) => bot.collapsed)).toEqual([false, false, false]);
+		expect((await json(join(root, herald.id, 'bot.json'))).doc.collapsed).toBe(false);
+		expect((await json(join(root, 'brigadir', 'bot.json'))).doc.collapsed).toBe(false);
+	});
+	it('keeps the panel per bot, its width clamped to 320–500 (spec/bots#main-area)', async () => {
+		const { store } = await setup();
+		const scout = await store.create(draft());
+		expect((await store.panel(scout.id, { width: 1000 })).panel).toEqual({
+			width: 500,
+			open: true,
+			tab: 'overview',
+		});
+		expect((await store.panel(scout.id, { width: 10 })).panel.width).toBe(320);
+		expect((await store.panel(scout.id, { open: false, tab: 'memory' })).panel).toEqual({
+			width: 320,
+			open: false,
+			tab: 'memory',
+		});
+		await store.panel('brigadir', { width: 450.4 });
+		expect((await store.list())[0]!.panel.width).toBe(450);
+	});
+	it('moves a bot in the order; Brigadir stays first', async () => {
+		const { root, store } = await setup();
+		const a = await store.create(draft({ name: 'A' }));
+		const b = await store.create(draft({ name: 'B' }));
+		const c = await store.create(draft({ name: 'C' }));
+		await store.move(c.id, 0);
+		expect((await store.list()).map((bot) => bot.name)).toEqual(['Brigadir', 'C', 'A', 'B']);
+		await store.move(c.id, 99);
+		expect((await store.list()).map((bot) => bot.name)).toEqual(['Brigadir', 'A', 'B', 'C']);
+		await store.move('brigadir', 2);
+		expect((await store.list()).map((bot) => bot.name)).toEqual(['Brigadir', 'A', 'B', 'C']);
+		expect((await json(join(root, 'bots.json'))).doc.order).toEqual([a.id, b.id, c.id]);
+	});
+	it('puts a bot folder missing from the order last', async () => {
+		const { root, store } = await setup();
+		const a = await store.create(draft({ name: 'A' }));
+		await mkdir(join(root, 'zz-manual'), { recursive: true });
+		await writeFile(
+			join(root, 'zz-manual', 'bot.json'),
+			JSON.stringify({ schemaVersion: 1, id: 'zz-manual', name: 'Manual' })
+		);
+		const fresh = new BotStore({ root, changed: () => {} });
+		expect((await fresh.list()).map((bot) => bot.name)).toEqual(['Brigadir', 'A', 'Manual']);
+		expect((await json(join(root, 'bots.json'))).doc.order).toEqual([a.id, 'zz-manual']);
+	});
+	it('duplicates a bot as `Name 2`, then `Name 3`, after the source, without Slack or fold state', async () => {
+		const { store } = await setup();
+		const scout = await store.create(draft({ permissions: 'tasks', slack: 'own' }));
+		const tail = await store.create(draft({ name: 'Tail' }));
+		await store.pause(scout.id, true);
+		await store.collapse(scout.id, true);
+		const copy = await store.duplicate(scout.id);
+		expect(copy).toMatchObject({
+			name: 'Scout 2',
+			instructions: 'Watch CI.',
+			projects: ['p1'],
+			permissions: 'tasks',
+			slack: { mode: 'brigadir' },
+			paused: false,
+			collapsed: false,
+		});
+		expect(copy.id).not.toBe(scout.id);
+		expect((await store.duplicate(scout.id)).name).toBe('Scout 3');
+		expect((await store.list()).map((bot) => bot.id).slice(0, 3)).toEqual([
+			'brigadir',
+			scout.id,
+			expect.any(String),
+		]);
+		expect((await store.list()).at(-1)!.id).toBe(tail.id);
+		await expect(store.duplicate('brigadir')).rejects.toThrow('cannot be duplicated');
+	});
+	// The free name is checked as it is saved: a 40-character name gives up its end for the suffix.
+	it('gives a duplicate of a 40-character name a name of its own', async () => {
+		const { store } = await setup();
+		const long = await store.create(draft({ name: 'x'.repeat(40) }));
+		const copy = await store.duplicate(long.id);
+		expect(copy.name.length).toBeLessThanOrEqual(40);
+		expect(copy.name.toLowerCase()).not.toBe(long.name.toLowerCase());
+		expect(copy.name.endsWith(' 2')).toBe(true);
+	});
+	it('deletes a bot and its folder, never Brigadir', async () => {
+		const { root, store } = await setup();
+		const scout = await store.create(draft());
+		const herald = await store.create(draft({ name: 'Herald' }));
+		await store.record(scout.id, { kind: 'replied', source: 'chat', outcome: 'Replied' });
+		await expect(store.remove('brigadir')).rejects.toThrow('cannot be deleted');
+		await store.remove(scout.id);
+		await expect(stat(join(root, scout.id))).rejects.toThrow();
+		expect((await store.list()).map((bot) => bot.id)).toEqual(['brigadir', herald.id]);
+		expect((await json(join(root, 'bots.json'))).doc.order).toEqual([herald.id]);
+		await expect(store.get(scout.id)).rejects.toThrow('gone');
+		await expect(store.pause(scout.id, true)).rejects.toThrow('gone');
+	});
+	it('refuses ids that are not ids', async () => {
+		const { store } = await setup();
+		await expect(store.remove('../x')).rejects.toThrow();
+		await expect(store.activity('../x')).rejects.toThrow('Invalid');
+	});
+	it('records activity and reads the last 50, newest first (spec/bots#activity)', async () => {
+		const { root, store, changed } = await setup();
+		const scout = await store.create(draft());
+		expect(await store.activity(scout.id)).toEqual([]);
+		changed.mockClear();
+		for (let n = 1; n <= 60; n++)
+			await store.record(scout.id, { kind: 'replied', source: 'chat', outcome: `Reply ${n}` });
+		expect(changed).toHaveBeenCalledTimes(60);
+		const activity = await store.activity(scout.id);
+		expect(activity).toHaveLength(50);
+		expect(activity[0]!.outcome).toBe('Reply 60');
+		expect(activity.at(-1)!.outcome).toBe('Reply 11');
+		expect(typeof activity[0]!.at).toBe('string');
+		const lines = (await readFile(join(root, scout.id, 'activity.jsonl'), 'utf8'))
+			.trim()
+			.split('\n');
+		expect(lines).toHaveLength(60);
+	});
+	it('skips a torn last line of the activity', async () => {
+		const { root, store } = await setup();
+		const scout = await store.create(draft());
+		await store.record(scout.id, {
+			kind: 'started-task',
+			source: 'chat',
+			outcome: 'Started a task · Login',
+			task: { projectId: 'p1', id: 't1' },
+		});
+		await writeFile(join(root, scout.id, 'activity.jsonl'), '{"at":"x","kind":', { flag: 'a' });
+		const activity = await store.activity(scout.id);
+		expect(activity.map((entry) => entry.outcome)).toEqual(['Started a task · Login']);
+	});
+	// Two windows creating the same name at once: the store's uniqueness check must hold (writes go through one queue).
+	it('keeps names unique when two creates of the same name race', async () => {
+		const { store } = await setup();
+		await store.list();
+		const results = await Promise.allSettled([store.create(draft()), store.create(draft())]);
+		expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+		expect((await store.list()).filter((bot) => bot.name === 'Scout')).toHaveLength(1);
+	});
+});

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
 	botPanelWidth,
 	brigadirBotId,
@@ -26,6 +26,7 @@ import { BotPanel } from './BotPanel';
 import { LayoutSwitch } from './LayoutSwitch';
 import chat from './BrigadirChat.module.css';
 import s from './BotWindow.module.css';
+import { botName } from './bots-data';
 
 /** spec/bots#main-area: the chat column hidden by the person, per bot, for this run of the app. */
 const chatHidden = new Set<string>();
@@ -87,6 +88,15 @@ export function BotWindow({
 		setLit(request.lit ?? null);
 		save({ tab: request.tab, open: true });
 	}, [request?.at]);
+	// spec/bots#main-area: a question sent here (Ask Brigadir from search) needs the chat that sends it.
+	useEffect(() => {
+		if (!ask || !chatOff) return;
+		chatHidden.delete(bot.id);
+		setChatOff(false);
+	}, [ask]);
+	// The keyboard changes and commits in one event: the commit reads the width just set, not the last render's.
+	const width = useRef(panel.width);
+	width.current = panel.width;
 	const meta = chatId
 		? [...view.chats, ...view.archived].find((item) => item.id === chatId)
 		: undefined;
@@ -108,15 +118,16 @@ export function BotWindow({
 			if (off && !panel.open) save({ open: true });
 		}
 	};
-	const title = chatId ? meta?.title || t(locale, 'New chat') : bot.name;
-	const second = chatId ? (ownProject ? `${ownProject.name} · ${bot.name}` : bot.name) : null;
+	const name = botName(bot, locale);
+	const title = chatId ? meta?.title || t(locale, 'New chat') : name;
+	const second = chatId ? (ownProject ? `${ownProject.name} · ${name}` : name) : null;
 	// The bot's first project names the examples that mention one.
 	const exampleProject =
 		bot.id === brigadirBotId
 			? project
 			: (projects.find((item) => bot.projects.includes(item.id))?.name ?? project);
 	return (
-		<section className={s.window} aria-label={bot.name} data-bot-window={bot.id}>
+		<section className={s.window} aria-label={name} data-bot-window={bot.id}>
 			<header className={`${chat.head} ${s.strip}`} data-size="m">
 				<BotIcon bot={bot} size={20} slot={slot} />
 				<span className={`${chat.titles} ${s.titles}`}>
@@ -176,10 +187,11 @@ export function BotWindow({
 								value={panel.width}
 								min={botPanelWidth.min}
 								max={botPanelWidth.max}
-								onChange={(width) =>
-									setPanel((current) => ({ ...current, width: clampBotPanelWidth(width) }))
-								}
-								onCommit={() => save({ width: panel.width })}
+								onChange={(value) => {
+									width.current = clampBotPanelWidth(value);
+									setPanel((current) => ({ ...current, width: width.current }));
+								}}
+								onCommit={() => save({ width: width.current })}
 							/>
 						)}
 						<BotPanel

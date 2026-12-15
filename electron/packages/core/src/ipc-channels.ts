@@ -706,8 +706,10 @@ export const ipcTable = {
 		kind: 'invoke',
 		channel: 'brigadir:slash',
 		class: 'client',
-		arity: 0,
-		validate: noArgs,
+		arity: 1,
+		// spec/bots#agent: the bot whose chat asks; null — Brigadir.
+		validate: (a) =>
+			a.length === 1 && (a[0] === null || (typeof a[0] === 'string' && a[0].length <= 64)),
 	},
 	stopBrigadirChat: {
 		kind: 'invoke',

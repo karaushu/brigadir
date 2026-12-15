@@ -1,5 +1,9 @@
 import { useEffect, useState } from 'react';
-import type { BotsState } from '@brigadir/core';
+import { brigadirBotId, t, type Bot, type BotsState, type Locale } from '@brigadir/core';
+
+/** spec/bots#brigadir: Brigadir's name follows the UI language; other bots keep the name the person gave. */
+export const botName = (bot: Pick<Bot, 'id' | 'name'>, locale: Locale) =>
+	bot.id === brigadirBotId ? t(locale, 'Brigadir (section)') : bot.name;
 
 /** spec/bots#sidebar: the bots with their chats and activity, kept in step with main by `bots:changed`. */
 export function useBots() {

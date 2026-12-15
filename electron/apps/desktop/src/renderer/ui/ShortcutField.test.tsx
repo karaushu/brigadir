@@ -114,7 +114,7 @@ describe('who holds a key (spec/settings-modules-and-onboarding#settings-keys)',
 				kind: 'command',
 				commandId: 'section-bots',
 			})
-		).toBe('⌃⌘5 is already used by “Brigadir”.');
+		).toBe('⌃⌘5 is already used by “Bots”.');
 	});
 
 	it('names what macOS keeps', () => {
@@ -156,7 +156,7 @@ describe('who holds a key (spec/settings-modules-and-onboarding#settings-keys)',
 		expect(text).toBe(
 			t('uk', '{key} is already used by “{name}”.')
 				.replace('{key}', '⌃⌘5')
-				.replace('{name}', t('uk', 'Brigadir (section)'))
+				.replace('{name}', t('uk', 'Bots'))
 		);
 		expect(text).not.toContain('already used');
 	});

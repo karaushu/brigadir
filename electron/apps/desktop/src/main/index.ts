@@ -100,7 +100,7 @@ import { ScopeControls } from './scope-controls';
 import { LaunchLocks } from './launch-locks';
 import { searchProjectFiles } from './project-files';
 import { readChatSlashCatalog, readSlashCatalog } from './slash-catalog';
-import { brigadirChatTools } from '@brigadir/host/brigadir-tools';
+import { botChatTools, brigadirChatTools } from '@brigadir/host/brigadir-tools';
 import { LaunchSettingsStore, unattendedBaseRef } from './launch-settings';
 import { Preparations } from './preparations';
 import { withAutoBranch, branchNamePrompt } from '@brigadir/core';
@@ -4965,7 +4965,11 @@ void app.whenReady().then(async () => {
 				choice: () => {
 					const agent = knownBots.find((bot) => bot.id === id)?.agent;
 					return agent && appliedSettings.agents.enabled[agent.provider]
-						? { provider: agent.provider, model: agent.model }
+						? {
+								provider: agent.provider,
+								model: agent.model,
+								...(agent.effort ? { effort: agent.effort } : {}),
+							}
 						: { provider: appliedSettings.agents.provider, model: null };
 				},
 				bot: () => botStore.get(id),
@@ -5034,6 +5038,10 @@ void app.whenReady().then(async () => {
 			case 'duplicate':
 				return botStore.duplicate(action.id);
 			case 'delete':
+				// Refused before any chat closes: Brigadir and a bot that is not on disk keep their sessions.
+				if (action.id.toLowerCase() === brigadirBotId)
+					throw new Error('Brigadir is the main bot: it cannot be deleted.');
+				await botStore.get(action.id);
 				chatsOf(action.id).closeAll();
 				botChats.delete(action.id);
 				return botStore.remove(action.id);
@@ -5320,9 +5328,16 @@ void app.whenReady().then(async () => {
 		void chats.send(id, text, attachments).catch(() => {});
 	});
 	// spec/composer#chat-composer: the chat's `/` list before its agent announces its own; its own tools are Brigadir's chat tools.
-	handle('brigadir:slash', async () => {
-		const place = await brigadirChats.slashPlace();
-		return readChatSlashCatalog(place.provider, place.folder, brigadirChatTools);
+	handle('brigadir:slash', async (bot: string | null) => {
+		const place = await (bot ? chatsOf((await botStore.get(bot)).id) : brigadirChats).slashPlace();
+		// spec/bots#agent: a bot's `/` lists only the tools its chat has.
+		return readChatSlashCatalog(
+			place.provider,
+			place.folder,
+			bot && bot !== brigadirBotId
+				? brigadirChatTools.filter((item) => botChatTools.includes(item.name))
+				: brigadirChatTools
+		);
 	});
 	handle('brigadir:stop', async (id: string) => (await chatsFor(id)).stop(id));
 	handle('brigadir:rename', async (id: string, title: string) =>
@@ -5362,7 +5377,10 @@ void app.whenReady().then(async () => {
 			bot = await botStore.get(id);
 		return (await ui.menu(client, [
 			{ id: 'chat', label: t(locale, 'New chat'), icon: botMenuIcons.chat },
-			{ id: 'icon', label: t(locale, 'Bot icon…'), icon: botMenuIcons.icon },
+			// spec/bots#icon: Brigadir's helmet cannot be changed.
+			...(bot.id === brigadirBotId
+				? []
+				: [{ id: 'icon', label: t(locale, 'Bot icon…'), icon: botMenuIcons.icon }]),
 			{ id: 'settings', label: t(locale, 'Bot settings'), icon: botMenuIcons.settings },
 			null,
 			bot.paused

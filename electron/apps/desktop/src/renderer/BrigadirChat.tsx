@@ -235,7 +235,7 @@ export function BrigadirChat({
 	);
 	const slash = useChatSlash(
 		'brigadir',
-		() => window.brigadir.readBrigadirSlashCatalog(),
+		() => window.brigadir.readBrigadirSlashCatalog(bot?.id ?? null),
 		events,
 		locale
 	);

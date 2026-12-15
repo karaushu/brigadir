@@ -379,7 +379,12 @@ export function PRReviewModal({
 	}, [Boolean(detail), detail?.headSha]);
 	// The diffs belong to one head and base of the PR: another pair starts empty, an answer for an older pair is dropped,
 	// and only the file shown and the quoted ones are read again.
+	const reading = useRef(new Set<string>());
 	const load = (file: string) => {
+		// One read per file and revision, whoever asks: the shown file and the quotes of its suggestions ask together.
+		const key = `${revision}\n${file}`;
+		if (reading.current.has(key)) return;
+		reading.current.add(key);
 		const at = revision,
 			put = (next: FileDiff | 'loading' | 'failed') =>
 				setCache((value) =>
@@ -394,7 +399,8 @@ export function PRReviewModal({
 			.preparePullRequestTrees(task, target)
 			.catch(() => {})
 			.then(() => window.brigadir.readPullRequestFileDiff(task, target, file))
-			.then(put, () => put('failed'));
+			.then(put, () => put('failed'))
+			.finally(() => reading.current.delete(key));
 	};
 	// spec/pull-requests-and-ci#pr-definition: a lookup against the older head loses too.
 	useEffect(() => {
@@ -455,7 +461,9 @@ export function PRReviewModal({
 		} else setLanding(null);
 	};
 	/** spec/pull-requests-and-ci#pr-definition: open `file` on `line` exactly, with the crumb back (or none on the way back). */
-	const land = (file: string, line: number, unchanged: boolean, next: PRCrumb | null) => {
+	const land = (file: string, line: number, next: PRCrumb | null) => {
+		// A file outside the PR's list is one the PR did not change: it stays open over a refresh.
+		const unchanged = !files.some((item) => item.path === file);
 		setPath(file);
 		setLanding({ path: file, start: line, end: line });
 		setReveal({ path: file, line, id: ++landings.current, unchanged });
@@ -1082,16 +1090,10 @@ export function PRReviewModal({
 									navigation={navigation}
 									onBack={() => {
 										if (!crumb?.from) return;
-										const from = diffs[crumb.from.path];
-										land(
-											crumb.from.path,
-											crumb.from.line,
-											typeof from === 'object' && Boolean(from.unchanged),
-											null
-										);
+										land(crumb.from.path, crumb.from.line, null);
 									}}
 									onGoTo={(place, word, from) =>
-										land(place.path, place.line, !place.changed, {
+										land(place.path, place.line, {
 											text: word,
 											start: place.line,
 											end: place.line,

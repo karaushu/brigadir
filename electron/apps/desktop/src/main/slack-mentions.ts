@@ -9,6 +9,12 @@ import {
 	slackFindTasks,
 	slackMentionText,
 	slackMentionWords,
+	slackMentionedIds,
+	slackMemberId,
+	slackMemberOf,
+	slackFindMembers,
+	slackName,
+	type SlackMember,
 	slackLabelName,
 	slackFindNotes,
 	slackNoteAddition,
@@ -114,6 +120,8 @@ export type SlackBrigadir = SlackAnswering & {
 			ack?(text: string): void;
 			/** spec/settings-modules-and-onboarding#memory-recall: the `Memory` block; `owner` — the message's author is the person. */
 			memory?: { block: string; owner: boolean };
+			/** spec/notifications-slack-notes-and-schedules#slack-dm: the message's author is the person, memory or not. */
+			owner?: boolean;
 		}
 	): Promise<string | null>;
 	/** The thread's side session that still waits for a follow-up (ten minutes after its last answer). */
@@ -192,6 +200,10 @@ type NoteDraft = {
 	noteId?: string;
 	create?: true;
 };
+/** spec/notifications-slack-notes-and-schedules#slack-dm: who a direct message goes to (`name` empty — Slack gave none) and what it says. */
+type DmPerson = Pick<SlackMember, 'id' | 'handle' | 'name'>;
+/** `check` — a mentioned person picked from several: looked up only once chosen. */
+type DmDraft = { person: DmPerson; text: string; check?: true };
 /** One mention, as the handlers need it. `replyTs` — the thread the bot answers in (the mention's own, or its root). */
 type Mention = {
 	user: string;
@@ -219,6 +231,11 @@ type Mention = {
 	log?: string[];
 	/** spec/notifications-slack-notes-and-schedules#slack-working: Slack refused the working line for this request; it is not asked again. */
 	noStatus?: boolean;
+	/** spec/notifications-slack-notes-and-schedules#slack-dm: the workspace's people, read once for all the actions of one answer. */
+	people?: {
+		list?: Promise<{ members: SlackMember[]; complete: boolean }>;
+		info?: Map<string, Promise<DmPerson | null>>;
+	};
 };
 type Pending = {
 	mention: Mention;
@@ -226,6 +243,7 @@ type Pending = {
 	tasks?: TaskKey[];
 	drafts?: WatchDraft[];
 	notes?: NoteDraft[];
+	dms?: DmDraft[];
 };
 const pendingMs = 5 * 60_000,
 	seenLimit = 300,
@@ -393,6 +411,14 @@ export class SlackMentions {
 			await this.ephemeral(where, slackReply.expired);
 			return;
 		}
+		// spec/notifications-slack-notes-and-schedules#slack-dm: only the person picks who the bot writes to; the choice stays for them.
+		if (kind === slackActions.dm && !this.owner(user)) {
+			await this.ephemeral(
+				{ ...where, language: pending.mention.language },
+				slackReply.dmOwnerOnly
+			);
+			return;
+		}
 		this.pending.delete(pendingId);
 		// The buttons are answered: their message keeps its text and loses the buttons.
 		if (messageTs && isRecord(payload.message) && typeof payload.message.text === 'string')
@@ -407,6 +433,21 @@ export class SlackMentions {
 			} else if (kind === slackActions.note) {
 				const draft = pending.notes?.[Number(taskId)];
 				if (draft) await this.note(mention, draft);
+			} else if (kind === slackActions.dm) {
+				const draft = pending.dms?.[Number(taskId)];
+				if (draft) {
+					// The agent's actions were reported when they ran: the choice's outcome goes to it on its own.
+					const acting = { ...mention, log: [] as string[] };
+					try {
+						const person = draft.check
+							? await this.recipient(acting, draft.person.id)
+							: draft.person;
+						if (person) await this.dmSend(acting, person, draft.text);
+					} finally {
+						if (acting.log.length)
+							this.deps.actionResults?.(mention.channel, mention.replyTs, acting.log);
+					}
+				}
 			}
 		} catch (error) {
 			await this.reply(mention, slackReply.failed(reason(error))).catch(() => {});
@@ -609,8 +650,7 @@ export class SlackMentions {
 				label: option.label,
 				task: String(index),
 			})),
-			undefined,
-			options.map((option) => option.draft)
+			{ drafts: options.map((option) => option.draft) }
 		);
 	}
 	/** The task in the first project; the other projects' folders join it (spec/notifications-slack-notes-and-schedules#slack-agent). */
@@ -753,6 +793,7 @@ export class SlackMentions {
 				{
 					facts,
 					...(await this.memoryFor(mention)),
+					owner: this.owner(mention.user),
 					ack: (text) => {
 						const said = slackModelAnswer(text);
 						if (said)
@@ -780,6 +821,7 @@ export class SlackMentions {
 			log: [] as string[],
 			noStatus: working.refused,
 			remembered: [] as { id: string; text: string }[],
+			people: {},
 		};
 		for (const action of actions) await this.step(acting, action, tasks);
 		if (acting.remembered.length)
@@ -864,6 +906,7 @@ export class SlackMentions {
 			else if (action.kind === 'unwatch' && this.deps.unwatch) await this.unwatch(mention);
 			else if (action.kind === 'remember' || action.kind === 'forget')
 				await this.memoryStep(mention, action);
+			else if (action.kind === 'dm') await this.dmAsked(mention, action);
 		} catch (error) {
 			await this.reply(mention, slackReply.failed(reason(error))).catch(() => {});
 		}
@@ -920,7 +963,7 @@ export class SlackMentions {
 		let person = action.person;
 		if (person) {
 			const known = person.slackId && (mention.raw ?? '').includes(`<@${person.slackId}`);
-			const slackId = known ? person.slackId : await this.slackUserNamed(person.name);
+			const slackId = known ? person.slackId : await this.slackUserNamed(mention, person.name);
 			person = { name: person.name, ...(slackId ? { slackId } : {}) };
 		}
 		const channel = await this.deps.channelName(mention.channel).catch(() => null),
@@ -939,27 +982,210 @@ export class SlackMentions {
 		if (saved.change !== 'same')
 			mention.remembered?.push({ id: saved.entry.id, text: saved.entry.text });
 	}
-	/** A person's member ID by name (`users.list`, the bot's `users:read`); more than one match or none — none. */
-	private async slackUserNamed(name: string): Promise<string | null> {
-		const key = name.trim().toLowerCase();
-		const value = await this.deps.api('users.list', { limit: 1000 }, true).catch(() => null);
-		const members = value && Array.isArray(value.members) ? value.members : [];
-		const found = members.filter((member) => {
-			if (!isRecord(member) || member.deleted || member.is_bot) return false;
-			const profile = isRecord(member.profile) ? member.profile : {};
-			return [
-				member.name,
-				member.real_name,
-				profile.display_name,
-				profile.real_name,
-				profile.first_name,
-			]
-				.filter((item): item is string => typeof item === 'string')
-				.some((item) => item.trim().toLowerCase() === key);
-		});
-		return found.length === 1 && isRecord(found[0]) && typeof found[0].id === 'string'
-			? found[0].id
-			: null;
+	/** A person's member ID by name (`users.list`, the bot's `users:read`); more than one match, none or a directory not read to its end — none. */
+	private async slackUserNamed(
+		mention: Pick<Mention, 'people'>,
+		name: string
+	): Promise<string | null> {
+		const key = name.trim().toLowerCase(),
+			all = await this.members(mention).catch(() => null);
+		if (!all?.complete) return null;
+		const found = all.members.filter((member) => member.names.includes(key));
+		return found.length === 1 ? found[0]!.id : null;
+	}
+	// ---------- direct messages ----------
+	/**
+	 * spec/notifications-slack-notes-and-schedules#slack-dm: the people of the workspace — one walk over `users.list` for all the actions of
+	 * one answer; bots, deleted accounts and the bot itself are not people. `complete: false` — Slack had more pages than the
+	 * walk reads: a name found there may not be the only one.
+	 */
+	private members(mention: Pick<Mention, 'people'>) {
+		const holder = mention.people ?? {};
+		return (holder.list ??= this.directory());
+	}
+	private async directory(): Promise<{ members: SlackMember[]; complete: boolean }> {
+		const members: SlackMember[] = [],
+			bot = this.deps.botUser();
+		let cursor = '';
+		for (let page = 0; page < 10; page++) {
+			const value = await this.deps.api(
+				'users.list',
+				{ limit: 1000, ...(cursor ? { cursor } : {}) },
+				true
+			);
+			for (const item of Array.isArray(value.members) ? value.members : []) {
+				const member = slackMemberOf(item);
+				if (member && member.id !== bot) members.push(member);
+			}
+			const next = isRecord(value.response_metadata) ? value.response_metadata.next_cursor : null;
+			cursor = typeof next === 'string' ? next : '';
+			if (!cursor) break;
+		}
+		return { members, complete: !cursor };
+	}
+	/**
+	 * A person the message mentions, by one `users.info` per member ID and answer: `null` — a bot or a deleted account. Only a
+	 * check the bot has no permission for (`missing_scope`) is skipped; any other refusal is thrown.
+	 */
+	private mentioned(mention: Pick<Mention, 'people'>, id: string): Promise<DmPerson | null> {
+		const cache = mention.people ? (mention.people.info ??= new Map()) : null,
+			known = cache?.get(id);
+		if (known) return known;
+		const asked = this.deps.api('users.info', { user: id }, true).then(
+			(value): DmPerson | null => slackMemberOf(value.user),
+			(error: unknown) => {
+				if (reason(error) === 'missing_scope') return { id, handle: '', name: '' };
+				throw error;
+			}
+		);
+		cache?.set(id, asked);
+		return asked;
+	}
+	/** The mentioned person a message goes to; `null` — not a person, or the lookup failed: said in the thread, nothing is sent. */
+	private async recipient(mention: Mention, id: string): Promise<DmPerson | null> {
+		let person: DmPerson | null = null;
+		try {
+			if (id !== this.deps.botUser()) person = await this.mentioned(mention, id);
+		} catch (error) {
+			await this.reply(mention, slackReply.failed(dmRefusal(error, slackReply.dmNoDirectory)));
+			mention.log?.push('(the person could not be checked: the direct message was not sent)');
+			return null;
+		}
+		if (!person) await this.reply(mention, slackReply.failed(slackReply.dmNotPerson));
+		return person;
+	}
+	/**
+	 * spec/notifications-slack-notes-and-schedules#slack-dm: the agent's `dm` action — only for the person's own words, to a member ID their
+	 * message holds or to the one person a name means; several are asked with buttons.
+	 */
+	private async dmAsked(mention: Mention, action: Extract<SlackAgentStep, { kind: 'dm' }>) {
+		if (!this.owner(mention.user)) {
+			await this.ephemeral(mention, slackReply.dmOwnerOnly);
+			return;
+		}
+		if (!mention.text.trim()) {
+			mention.log?.push(
+				'(a direct message needs the person’s own words in this message: nothing was sent)'
+			);
+			return;
+		}
+		const text = slackAgentAnswer(action.text);
+		if (!text) {
+			await this.reply(mention, slackReply.failed(slackReply.dmEmpty));
+			return;
+		}
+		// A member ID the agent gives counts only when the person wrote it: one from the thread or Memory never picks the recipient.
+		const said = slackMentionedIds(mention.raw ?? ''),
+			idOf = (item: string) => slackMemberId(item, said),
+			ids = [
+				...new Set(
+					action.to.map(idOf).filter((id): id is string => id !== null && said.includes(id))
+				),
+			],
+			names = action.to.filter((item) => idOf(item) === null);
+		if (ids.length === 1) {
+			const person = await this.recipient(mention, ids[0]!);
+			if (person) await this.dmSend(mention, person, text);
+			return;
+		}
+		if (ids.length) {
+			// Several mentions in one action: the person picks; only the chosen one is looked up.
+			const shown = ids.slice(0, 5);
+			await this.buttons(
+				mention,
+				slackReply.dmWhich(shown),
+				// The button's number is the mention's number in the question: a mention does not render in a button.
+				shown.map((_, index) => ({
+					action: slackActions.dm,
+					label: slackReply.dmNumber(index),
+					task: String(index),
+				})),
+				{ dms: shown.map((id) => ({ person: { id, handle: '', name: '' }, text, check: true })) }
+			);
+			return;
+		}
+		if (!names.length) {
+			await this.reply(mention, slackReply.dmWhom);
+			return;
+		}
+		let all: { members: SlackMember[]; complete: boolean };
+		try {
+			all = await this.members(mention);
+		} catch (error) {
+			await this.reply(mention, slackReply.failed(dmRefusal(error, slackReply.dmNoDirectory)));
+			return;
+		}
+		// A directory not read to its end cannot say a name is the only one, or that nobody has it.
+		if (!all.complete) {
+			await this.reply(mention, slackReply.failed(slackReply.dmDirectoryPartial));
+			return;
+		}
+		const found = slackFindMembers(names, all.members);
+		if (!found.length) {
+			await this.reply(mention, slackReply.noPerson(names[0]!));
+			return;
+		}
+		if (found.length > 1) {
+			const shown = found.slice(0, 5);
+			await this.buttons(
+				mention,
+				slackReply.severalPeople(
+					names[0]!,
+					found.map((person) => person.name)
+				),
+				shown.map((person, index) => ({
+					action: slackActions.dm,
+					label: slackReply.personChoice(person.name, person.handle),
+					task: String(index),
+				})),
+				{ dms: shown.map((person) => ({ person, text })) }
+			);
+			return;
+		}
+		await this.dmSend(mention, found[0]!, text);
+	}
+	/**
+	 * The message to the person's DM as the bot, then the outcome in the thread of the request. The two are told apart: a
+	 * report Slack refuses does not undo a message that went out, and a message Slack did not answer for is not called failed.
+	 */
+	private async dmSend(mention: Mention, person: DmPerson, text: string) {
+		const plain = person.name || person.id;
+		try {
+			await this.deps.api('chat.postMessage', {
+				channel: person.id,
+				text,
+				unfurl_links: false,
+				unfurl_media: false,
+			});
+		} catch (error) {
+			// Slack said no to a rate-limited call; only a call it did not answer leaves the delivery unknown.
+			if (
+				(error as { network?: unknown } | null)?.network === true &&
+				reason(error) !== 'http_429'
+			) {
+				await this.reply(mention, slackReply.dmUnknown).catch(() => {});
+				mention.log?.push(
+					`(the delivery of the direct message to ${plain} is unknown: do not send it again unless the person asks again)`
+				);
+				return;
+			}
+			await this.reply(mention, slackReply.failed(dmRefusal(error, slackReply.dmNoWrite))).catch(
+				() => {}
+			);
+			mention.log?.push(`(the direct message to ${plain} was not sent)`);
+			return;
+		}
+		try {
+			await this.reply(
+				mention,
+				slackReply.dmSent(person.name ? slackName(person.name) : `<@${person.id}>`)
+			);
+			mention.log?.push(`(the direct message to ${plain} was sent)`);
+		} catch (error) {
+			mention.log?.push(
+				`(the direct message to ${plain} was sent; the report in the thread failed: ${reason(error)})`
+			);
+		}
 	}
 	/** spec/settings-modules-and-onboarding#memory-notices: the bot's DM to the person — a line and an Undo per fact, a link to the message. */
 	private async memoryNotice(mention: Mention, facts: { id: string; text: string }[]) {
@@ -1174,31 +1400,21 @@ export class SlackMentions {
 				label: option.label,
 				task: String(index),
 			})),
-			undefined,
-			undefined,
-			options.map((option) => option.draft)
+			{ notes: options.map((option) => option.draft) }
 		);
 	}
 	private async buttons(
 		mention: Mention,
 		text: string,
 		buttons: { action: SlackButton['action']; label: string; task?: string }[],
-		tasks?: TaskKey[],
-		drafts?: WatchDraft[],
-		notes?: NoteDraft[]
+		keep: Pick<Pending, 'tasks' | 'drafts' | 'notes' | 'dms'> = {}
 	): Promise<string> {
 		this.prune();
 		mention.log?.push(
 			`${text} (asked them with buttons: ${buttons.map((item) => item.label).join(' · ')})`
 		);
 		const id = randomUUID().replace(/-/g, '').slice(0, 16);
-		const pending: Pending = {
-			mention,
-			at: this.now(),
-			...(tasks ? { tasks } : {}),
-			...(drafts ? { drafts } : {}),
-			...(notes ? { notes } : {}),
-		};
+		const pending: Pending = { mention, at: this.now(), ...keep };
 		this.pending.set(id, pending);
 		await this.deps.api('chat.postMessage', {
 			channel: mention.channel,
@@ -1281,6 +1497,11 @@ function watchPicks(
 		seen.add(key);
 		return true;
 	});
+}
+/** spec/notifications-slack-notes-and-schedules#slack-dm: why Slack refused a call of a direct message; `scope` — what its `missing_scope` means. */
+function dmRefusal(error: unknown, scope: string) {
+	const code = reason(error);
+	return code === 'missing_scope' ? scope : code === 'http_429' ? slackReply.dmRateLimited : code;
 }
 function reason(error: unknown) {
 	return error instanceof Error ? error.message : String(error);

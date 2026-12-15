@@ -103,6 +103,8 @@ export class QuickAsks {
 			bot?: string | null;
 			/** spec/settings-modules-and-onboarding#memory-recall: the `Memory` block, and whether the message's author is the person. */
 			memory?: { block: string; owner: boolean };
+			/** spec/notifications-slack-notes-and-schedules#slack-dm: the message's author is the person, memory or not. */
+			owner?: boolean;
 		} = {}
 	): Promise<void> {
 		const projects = context.projects ?? [];
@@ -259,6 +261,7 @@ export class QuickAsks {
 							...(context.facts ? { facts: context.facts } : {}),
 							...(context.bot ? { bot: context.bot } : {}),
 							...(context.memory ? { memory: context.memory } : {}),
+							...(context.owner !== undefined ? { owner: context.owner } : {}),
 						})
 					: mode === 'aboutTask'
 						? quickTaskPrompt({

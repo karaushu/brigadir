@@ -1998,6 +1998,8 @@ const slack: Slack = new Slack({
 				...(agent?.facts ? { facts: agent.facts } : {}),
 				...(agent?.ack ? { ack: agent.ack } : {}),
 				...(agent?.memory ? { memory: agent.memory } : {}),
+				// spec/notifications-slack-notes-and-schedules#slack-dm: who wrote it reaches the agent with or without memory.
+				...(agent?.owner !== undefined ? { owner: agent.owner } : {}),
 				bot: await slack.botHandle().catch(() => null),
 			});
 		},

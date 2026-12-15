@@ -12,6 +12,7 @@ import {
 	quickSlackAllows,
 	slackCommandChangesState,
 	quickSlackFollowUpPrompt,
+	quickSlackAgentFollowUpPrompt,
 } from './quick-ask';
 import { isSessionCommand } from './session';
 import { isSessionEvent } from './event-validation';
@@ -303,6 +304,84 @@ describe('a question from Slack about the code (spec/notifications-slack-notes-a
 		expect(quickCodePrompt({ question: 'q', language: 'en', project: 'b' })).not.toContain(
 			'Memory ('
 		);
+	});
+	// spec/notifications-slack-notes-and-schedules#slack-dm: who wrote the message decides `ACTION dm`, with or without memory.
+	const dmHow =
+			'- A direct message from you to another person — only when this message, from the person who owns Brigadir, itself asks for one in words',
+		dmNever =
+			'- This message is not from the person who owns Brigadir: never write `ACTION dm` for it.';
+	it('lets only the person ask for a direct message from the bot, memory or not', () => {
+		const ask = (extra: Partial<Parameters<typeof quickCodePrompt>[0]> = {}) =>
+			quickCodePrompt({ question: 'q', language: 'en', project: 'b', ...extra });
+		const owner = ask({ owner: true });
+		expect(owner).toContain(dmHow);
+		expect(owner).toContain(
+			'`ACTION dm {"to": ["<the name in the nominative>", "<its other likely spellings in Slack: Ігор, Игорь, Ihor, Igor>"], "text": "<the message they asked for, in its language>"}`'
+		);
+		expect(owner).toContain('when they mention the person (`@U…`), `"to": "<that member ID>"`');
+		expect(owner).toContain('never again after a failure unless they ask again in a new message');
+		expect(owner).not.toContain(dmNever);
+		// No memory block comes with it.
+		expect(owner).not.toContain('Memory (');
+		expect(owner).not.toContain('ACTION remember');
+		const other = ask({ owner: false });
+		expect(other).toContain(dmNever);
+		expect(other).not.toContain('ACTION dm {');
+		expect(other).not.toContain('Memory (');
+		expect(other).not.toContain('ACTION remember');
+		// Without `owner` the memory's own says who wrote it; `owner` wins when both are given.
+		expect(ask({ memory: { block: '', owner: true } })).toContain(dmHow);
+		expect(ask({ memory: { block: '', owner: false } })).toContain(dmNever);
+		const both = ask({ owner: false, memory: { block: '', owner: true } });
+		expect(both).toContain(dmNever);
+		expect(both).not.toContain('ACTION dm {');
+		// Nobody known as the author: the prompt does not speak of direct messages.
+		expect(ask()).not.toContain('ACTION dm');
+		// The line stands among the instructions, before the message itself.
+		expect(owner.indexOf(dmHow)).toBeLessThan(owner.indexOf('Do not change any files'));
+		expect(owner.endsWith('q')).toBe(true);
+	});
+	it('says on every follow-up whether this message may ask for a direct message', () => {
+		const owner = quickSlackAgentFollowUpPrompt({
+			question: 'DM Olia',
+			language: 'en',
+			owner: true,
+		});
+		expect(owner).toContain(dmHow);
+		expect(owner).toContain('`ACTION dm {"to": [');
+		expect(owner).not.toContain(dmNever);
+		expect(owner).not.toContain('Memory (');
+		const other = quickSlackAgentFollowUpPrompt({
+			question: 'DM Olia',
+			language: 'en',
+			owner: false,
+		});
+		expect(other).toContain(dmNever);
+		expect(other).toContain('no `ACTION remember` or `ACTION forget` for it');
+		expect(other).not.toContain('ACTION dm {');
+		expect(other.endsWith('DM Olia')).toBe(true);
+		expect(quickSlackAgentFollowUpPrompt({ question: 'q', language: 'en' })).not.toContain(
+			'ACTION dm'
+		);
+		// The outcome of the last actions: a failed one may be corrected, a direct message is never sent again.
+		const after = quickSlackAgentFollowUpPrompt({
+			question: 'q',
+			language: 'en',
+			owner: true,
+			results: [
+				'⚠️ *Not sure the message was delivered* — Slack did not answer.',
+				'(the delivery of the direct message to Igor is unknown: do not send it again unless the person asks again)',
+			],
+		});
+		expect(after).toContain(
+			'- (the delivery of the direct message to Igor is unknown: do not send it again unless the person asks again)'
+		);
+		expect(after).toContain(
+			'send a corrected ACTION — but never `ACTION dm` again: a direct message goes out once per request, and when its delivery is unknown you say so.'
+		);
+		expect(
+			quickSlackAgentFollowUpPrompt({ question: 'q', language: 'en', owner: true })
+		).not.toContain('never `ACTION dm` again');
 	});
 	it('keeps the same rules on a follow-up', () => {
 		const prompt = quickSlackFollowUpPrompt({

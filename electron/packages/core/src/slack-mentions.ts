@@ -264,6 +264,86 @@ export function slackProjectsNamed<T extends SlackProjectRef>(
 			)
 		: [];
 }
+/** spec/notifications-slack-notes-and-schedules#slack-dm: a person of the workspace as the bot may write to them. */
+export type SlackMember = {
+	id: string;
+	/** The `@handle`. */
+	handle: string;
+	/** The name the bot says: the real name, else the display name, else the handle. */
+	name: string;
+	/** Everything the person is called by, lower case: handle, real, display, first and last name. */
+	names: string[];
+};
+/** A member of `users.list` / `users.info`; `null` — a bot, Slackbot or a deleted account. */
+export function slackMemberOf(value: unknown): SlackMember | null {
+	if (!isRecord(value) || typeof value.id !== 'string' || !value.id) return null;
+	if (value.deleted || value.is_bot || value.id === 'USLACKBOT') return null;
+	const profile = isRecord(value.profile) ? value.profile : {},
+		said = (item: unknown) => (typeof item === 'string' ? item.trim() : ''),
+		handle = said(value.name),
+		real = said(value.real_name) || said(profile.real_name),
+		display = said(profile.display_name);
+	return {
+		id: value.id,
+		handle,
+		name: real || display || handle || value.id,
+		names: [
+			...new Set(
+				[handle, real, display, said(profile.first_name), said(profile.last_name)]
+					.map((item) => item.toLowerCase())
+					.filter(Boolean)
+			),
+		],
+	};
+}
+const nameWords = (value: string) => value.split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+/**
+ * spec/notifications-slack-notes-and-schedules#slack-dm: the people the spellings of a name mean — a name equal to one, or holding all
+ * its words, case aside. Every spelling's matches are joined by member ID, exact ones first; several are returned as they
+ * are: the bot asks, it never picks one.
+ */
+export function slackFindMembers(
+	spellings: readonly string[],
+	members: readonly SlackMember[]
+): SlackMember[] {
+	const keys = spellings.map((item) => item.trim().replace(/^@/, '').toLowerCase()).filter(Boolean),
+		exact: SlackMember[] = [],
+		loose: SlackMember[] = [],
+		seen = new Set<string>();
+	for (const member of members) {
+		if (seen.has(member.id)) continue;
+		const own = new Set(member.names.flatMap(nameWords));
+		if (keys.some((key) => member.names.includes(key))) exact.push(member);
+		else if (
+			keys.some((key) => {
+				const asked = nameWords(key);
+				return asked.length > 0 && asked.every((word) => own.has(word));
+			})
+		)
+			loose.push(member);
+		else continue;
+		seen.add(member.id);
+	}
+	return [...exact, ...loose];
+}
+/** A member ID as the agent may write it: `U…`, `@U…`, `<@U…>`, `<@U…|name>`; `null` — a name. */
+export function slackMemberId(value: string): string | null {
+	const match = /^<?@?([UW][A-Z0-9]{5,})(?:\|[^>]*)?>?$/.exec(value.trim());
+	return match && /\d/.test(match[1]!) ? match[1]! : null;
+}
+/**
+ * spec/notifications-slack-notes-and-schedules#slack-dm: the member IDs a message itself holds — mentions (`<@U…>`, `<@U…|name>`) and
+ * IDs written as they are; a label of a mention is not read.
+ */
+export function slackMentionedIds(raw: string): string[] {
+	const ids = new Set<string>();
+	for (const match of raw.matchAll(/<@([UW][A-Z0-9]+)(?:\|[^>]*)?>/g)) ids.add(match[1]!);
+	for (const match of raw
+		.replace(/<[^>]*>/g, ' ')
+		.matchAll(/(?<![\p{L}\p{N}_])([UW][A-Z0-9]{5,})(?![\p{L}\p{N}_])/gu))
+		if (/\d/.test(match[1]!)) ids.add(match[1]!);
+	return [...ids];
+}
 /** spec/notifications-slack-notes-and-schedules#slack «Summary»: one request to the helper model, the three sections in this order. */
 export function slackSummaryPrompt(thread: string): string {
 	return [
@@ -437,6 +517,22 @@ export const slackReply = {
 	agentSilent: '🤷 *The agent did not answer* — ask in Brigadir.',
 	handedTo: (title: string) => `📨 *Passed to the agent of* «${slackEscape(title)}»`,
 	failed: (reason: string) => `⛔ *Could not do it* — ${slackEscape(reason)}`,
+	/** spec/notifications-slack-notes-and-schedules#slack-dm: `who` — the name (`slackName`d) or the mention Slack gave no name for. */
+	dmSent: (who: string) => `✉️ *Message sent* — ${who}`,
+	dmUnknown: '⚠️ *Not sure the message was delivered* — Slack did not answer.',
+	dmOwnerOnly: 'Only the person who owns Brigadir can send direct messages from the bot.',
+	dmWhom: '🤔 *Whom should I write?* Mention the person or write their name.',
+	dmNoDirectory: 'the bot lacks the users:read permission: mention the person with @',
+	dmNoWrite: 'the bot lacks the chat:write permission',
+	dmNotPerson: 'a direct message goes only to a person',
+	noPerson: (name: string) => `🔎 *No one named «${slackName(name)}» in Slack*`,
+	severalPeople: (name: string, people: readonly string[]) =>
+		`🤔 *Several people match «${slackName(name)}»* — ${slackList(people.map(slackName))}. Which person?`,
+	/** A person as a button names them: the name, then the handle. */
+	personChoice: (name: string, handle: string) =>
+		handle && handle !== name
+			? `${slackLabelName(name)} · ${slackLabelName(`@${handle}`)}`
+			: slackLabelName(name),
 } as const;
 /**
  * spec/notifications-slack-notes-and-schedules#slack-working: what stands after the bot's name under a thread while an agent prepares the
@@ -475,6 +571,8 @@ export const slackActions = {
 	note: 'brigadir_note',
 	/** spec/settings-modules-and-onboarding#memory-notices: Undo of a fact in the bot's DM; the value is the entry and the text it showed. */
 	memory: 'brigadir_memory',
+	/** spec/notifications-slack-notes-and-schedules#slack-dm: the value's index picks the person a direct message goes to. */
+	dm: 'brigadir_dm',
 } as const;
 export type SlackAction = (typeof slackActions)[keyof typeof slackActions];
 export type SlackButton = {
@@ -522,6 +620,25 @@ const ukPhrases: [string, string][] = [
 		'Ставити задачі можуть лише люди зі Slack-налаштувань Бригадира.',
 	],
 	['This choice has expired. Mention the bot again.', 'Вибір застарів. Звернись до бота ще раз.'],
+	[
+		'Only the person who owns Brigadir can send direct messages from the bot.',
+		'Особисті повідомлення від бота може надсилати лише власник Бригадира.',
+	],
+	[
+		'the bot lacks the users:read permission: mention the person with @',
+		'боту бракує дозволу users:read: згадай людину через @',
+	],
+	['the bot lacks the chat:write permission', 'боту бракує дозволу chat:write'],
+	['a direct message goes only to a person', 'особисте повідомлення йде лише людині'],
+	['Mention the person or write their name.', 'Згадай людину або напиши її імʼя.'],
+	['Not sure the message was delivered', 'Не певен, що повідомлення доставлено'],
+	['Slack did not answer.', 'Slack не відповів.'],
+	['Whom should I write?', 'Кому написати?'],
+	['Several people match', 'Підходить кілька людей'],
+	['Which person?', 'Кого саме?'],
+	['Message sent', 'Повідомлення надіслано'],
+	['No one named', 'Немає людини на імʼя'],
+	[' in Slack*', ' у Slack*'],
 	['Write the task after the mention.', 'Напиши задачу після згадки.'],
 	['Stop some: «stop watching».', 'Зупини якісь: «не стеж».'],
 	['no watches in this thread', 'у цьому треді я ні за чим не стежу'],
@@ -724,7 +841,9 @@ export type SlackAgentStep =
 			project: string | null;
 			person: MemoryPerson | null;
 	  }
-	| { kind: 'forget'; id: string };
+	| { kind: 'forget'; id: string }
+	/** spec/notifications-slack-notes-and-schedules#slack-dm: a direct message from the bot; `to` — a member ID or the spellings of a name. */
+	| { kind: 'dm'; to: string[]; text: string };
 const text = (value: unknown, limit: number) =>
 	typeof value === 'string' && value.trim() ? value.trim().slice(0, limit) : null;
 /** A branch name the agent gave: plain ref characters only, so it never reads as a git option. */
@@ -806,6 +925,14 @@ function slackAgentStep(name: string, body: unknown): SlackAgentStep | null {
 		const id = text(value.id, 64);
 		return id ? { kind: name, id } : null;
 	}
+	if (name === 'dm') {
+		const to = (Array.isArray(value.to) ? value.to : [value.to])
+				.map((item) => text(item, 200))
+				.filter((item): item is string => item !== null)
+				.slice(0, 6),
+			said = text(value.text, 12_000);
+		return to.length && said ? { kind: name, to, text: said } : null;
+	}
 	return null;
 }
 /**
@@ -813,11 +940,16 @@ function slackAgentStep(name: string, body: unknown): SlackAgentStep | null {
  * An `ACTION` line that does not parse is dropped, never posted.
  */
 export function slackAgentSteps(answer: string): { text: string; actions: SlackAgentStep[] } {
-	const actions: SlackAgentStep[] = [],
+	const found: { action: SlackAgentStep; line: number; own: boolean }[] = [],
 		kept: string[] = [];
-	for (const line of answer.split(/\r?\n/)) {
+	let fenced = false,
+		// The last line that is words: a `dm` counts only after it.
+		words = -1;
+	for (const [index, line] of answer.split(/\r?\n/).entries()) {
 		const match = /^\s*`?ACTION\s+([a-z_]+)\s*(.*?)`?\s*$/.exec(line);
 		if (!match) {
+			if (/^\s*```/.test(line)) fenced = !fenced;
+			if (line.trim()) words = index;
 			kept.push(line);
 			continue;
 		}
@@ -828,9 +960,15 @@ export function slackAgentSteps(answer: string): { text: string; actions: SlackA
 			body = null;
 		}
 		const action = body === null ? null : slackAgentStep(match[1]!, body);
-		if (action) actions.push(action);
+		if (action) found.push({ action, line: index, own: !fenced && !/^\s*`/.test(line) });
 	}
-	return { text: kept.join('\n').trim(), actions };
+	return {
+		text: kept.join('\n').trim(),
+		// spec/notifications-slack-notes-and-schedules#slack-dm: a `dm` in an example, in code or before more words is not a command.
+		actions: found
+			.filter((item) => item.action.kind !== 'dm' || (item.own && item.line > words))
+			.map((item) => item.action),
+	};
 }
 /**
  * spec/notifications-slack-notes-and-schedules#slack-agent: «ACK: Пішов дивитись…» — the line the agent writes before it looks something

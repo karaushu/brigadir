@@ -6,6 +6,10 @@ import {
 	slackAgentSteps,
 	slackButtons,
 	slackFindTasks,
+	slackFindMembers,
+	slackMemberId,
+	slackMemberOf,
+	slackMentionedIds,
 	slackMentionText,
 	slackFindNotes,
 	slackNoteAddition,
@@ -15,6 +19,9 @@ import {
 	slackProjectsNamed,
 	slackVerbatim,
 	slackReply,
+	slackActions,
+	slackName,
+	type SlackMember,
 	slackStatus,
 	slackThreadText,
 	type SlackTaskInfo,
@@ -439,5 +446,271 @@ describe('the working line under a thread (spec/notifications-slack-notes-and-sc
 		expect(cut).toHaveLength(150);
 		expect(cut.startsWith('дивлюсь реліз реліз')).toBe(true);
 		expect(cut.endsWith('…')).toBe(true);
+	});
+});
+
+describe('a direct message from the bot (spec/notifications-slack-notes-and-schedules#slack-dm)', () => {
+	const hi = 'ACTION dm {"to": "Igor", "text": "hi"}',
+		sent = { kind: 'dm', to: ['Igor'], text: 'hi' };
+	it('reads ACTION dm with a name, up to six spellings or a member ID, and drops the ones that do not parse', () => {
+		const { text, actions } = slackAgentSteps(
+			[
+				'Пишу.',
+				'ACTION dm {"to": "Igor", "text": " привіт від Бригадира "}',
+				'ACTION dm {"to": ["Ігор", "Игорь", "Ihor", "Igor", "Igar", "Ihar", "Seventh"], "text": "hi"}',
+				'ACTION dm {"to": "<@U01ABCDEF>", "text": "hi"}',
+				'ACTION dm {"to": [42, " Olia ", "", null], "text": "hi"}',
+				'ACTION dm {"to": [], "text": "hi"}',
+				'ACTION dm {"to": 42, "text": "hi"}',
+				'ACTION dm {"to": "Igor"}',
+				'ACTION dm {"to": "Igor", "text": "   "}',
+				'ACTION dm {"text": "hi"}',
+				'ACTION dm {}',
+				'ACTION dm {broken',
+			].join('\n')
+		);
+		expect(text).toBe('Пишу.');
+		expect(actions).toEqual([
+			{ kind: 'dm', to: ['Igor'], text: 'привіт від Бригадира' },
+			{ kind: 'dm', to: ['Ігор', 'Игорь', 'Ihor', 'Igor', 'Igar', 'Ihar'], text: 'hi' },
+			{ kind: 'dm', to: ['<@U01ABCDEF>'], text: 'hi' },
+			{ kind: 'dm', to: ['Olia'], text: 'hi' },
+		]);
+	});
+	it('takes a dm line only as a command of its own at the end', () => {
+		// In backticks: an example, even as the last line.
+		expect(slackAgentSteps(`I would write:\n\`${hi}\``).actions).toEqual([]);
+		// Inside fenced code, closed or not.
+		expect(slackAgentSteps(`Like this:\n\`\`\`\n${hi}`).actions).toEqual([]);
+		expect(slackAgentSteps(`Like this:\n\`\`\`\n${hi}\n\`\`\``).actions).toEqual([]);
+		// Words after it.
+		expect(slackAgentSteps(`${hi}\nThat is the line I would send.`).actions).toEqual([]);
+		expect(slackAgentSteps(`Пишу.\n${hi}\n\nГотово.`).actions).toEqual([]);
+		// A quoted line is words, not a command.
+		const quoted = slackAgentSteps(`They wrote:\n> ${hi}`);
+		expect(quoted.actions).toEqual([]);
+		expect(quoted.text).toBe(`They wrote:\n> ${hi}`);
+	});
+	it('takes a dm line followed only by blank lines and other ACTION lines', () => {
+		expect(slackAgentSteps(hi).actions).toEqual([sent]);
+		expect(slackAgentSteps(`Пишу Ігорю.\n\n  ${hi}  \n\n \n`)).toEqual({
+			text: 'Пишу Ігорю.',
+			actions: [sent],
+		});
+		expect(
+			slackAgentSteps(
+				['Пишу.', hi, '', 'ACTION watch {"kinds": ["ci"]}', 'ACTION forget {broken', ''].join('\n')
+			).actions
+		).toEqual([sent, { kind: 'watch', kinds: ['ci'] }]);
+		// Fenced code that ended before it does not hide it.
+		expect(slackAgentSteps(`\`\`\`\nconst a = 1;\n\`\`\`\nSending.\n${hi}`).actions).toEqual([
+			sent,
+		]);
+		// Every dm line at the end counts; one before the words does not.
+		expect(
+			slackAgentSteps(
+				[
+					hi,
+					'First the example above, now for real:',
+					'ACTION dm {"to": "Olia", "text": "one"}',
+					'ACTION dm {"to": "Petro", "text": "two"}',
+				].join('\n')
+			).actions
+		).toEqual([
+			{ kind: 'dm', to: ['Olia'], text: 'one' },
+			{ kind: 'dm', to: ['Petro'], text: 'two' },
+		]);
+	});
+	it('keeps the other actions as they were: in backticks, in fenced code or before more words', () => {
+		expect(
+			slackAgentSteps(
+				[
+					'ACTION watch {"kinds": ["ci"]}',
+					'`ACTION unwatch {}`',
+					'```',
+					'ACTION send_to_task {"task": "t1", "text": "go"}',
+					'```',
+					hi,
+					'I will tell you here.',
+				].join('\n')
+			)
+		).toEqual({
+			text: '```\n```\nI will tell you here.',
+			actions: [
+				{ kind: 'watch', kinds: ['ci'] },
+				{ kind: 'unwatch' },
+				{ kind: 'send_to_task', task: 't1', text: 'go' },
+			],
+		});
+	});
+
+	const user = (id: string, name: string, patch: Record<string, unknown> = {}) => ({
+		id,
+		name,
+		...patch,
+	});
+	const people = (...items: unknown[]) =>
+		items.map(slackMemberOf).filter((item): item is SlackMember => item !== null);
+	it('reads a member of the workspace and drops bots, Slackbot and deleted accounts', () => {
+		expect(
+			slackMemberOf(
+				user('U5IG0001', 'ihor.k', {
+					real_name: ' Igor Eremenko ',
+					profile: { display_name: 'Igor', first_name: 'Igor', last_name: 'Eremenko' },
+				})
+			)
+		).toEqual({
+			id: 'U5IG0001',
+			handle: 'ihor.k',
+			name: 'Igor Eremenko',
+			names: ['ihor.k', 'igor eremenko', 'igor', 'eremenko'],
+		});
+		// The name the bot says: the real name (the profile's too), else the display name, else the handle, else the ID.
+		expect(slackMemberOf(user('U1', 'a', { profile: { real_name: 'Olia B' } }))?.name).toBe(
+			'Olia B'
+		);
+		expect(slackMemberOf(user('U1', 'a', { profile: { display_name: 'olia' } }))?.name).toBe(
+			'olia'
+		);
+		expect(slackMemberOf(user('U1', 'olia.b'))?.name).toBe('olia.b');
+		expect(slackMemberOf({ id: 'U1' })).toEqual({ id: 'U1', handle: '', name: 'U1', names: [] });
+		for (const gone of [
+			user('U2', 'ci', { is_bot: true }),
+			user('U3', 'left', { deleted: true }),
+			user('USLACKBOT', 'slackbot'),
+			{ name: 'no id' },
+			{ id: '' },
+			null,
+			'U1',
+		])
+			expect(slackMemberOf(gone)).toBeNull();
+	});
+	it('finds people by any spelling in any field, joined by member ID, exact matches first', () => {
+		const all = people(
+			// Only the real name holds the name.
+			user('U6IE0001', 'ieremenko', { real_name: 'Igor Eremenko' }),
+			// Only the display name holds it.
+			user('U5IG0001', 'ihor.k', { profile: { display_name: 'Igor' } }),
+			user('U7IP0001', 'ipetrov', { real_name: 'Игорь Петров' }),
+			user('U8OL0001', 'olia', { real_name: 'Olia Bondar', profile: { first_name: 'Olia' } }),
+			user('U9BT0001', 'igor', { real_name: 'Igor', is_bot: true }),
+			user('U9DL0001', 'igor', { real_name: 'Igor', deleted: true })
+		);
+		const ids = (spellings: string[], list = all) =>
+			slackFindMembers(spellings, list).map((member) => member.id);
+		// The exact one first, whatever the order in Slack; the Cyrillic spelling adds its own match once.
+		expect(ids(['Игорь', 'Igor'])).toEqual(['U5IG0001', 'U6IE0001', 'U7IP0001']);
+		expect(ids(['Igor'])).toEqual(['U5IG0001', 'U6IE0001']);
+		// One person matched by several spellings stands once.
+		expect(ids(['Igor', 'IGOR', 'igor eremenko', 'Eremenko'])).toEqual(['U6IE0001', 'U5IG0001']);
+		expect(ids(['Igor'], [...all, ...all])).toEqual(['U5IG0001', 'U6IE0001']);
+		// All the words of a spelling, in any order and case; a part of a word is no match.
+		expect(ids(['eremenko IGOR'])).toEqual(['U6IE0001']);
+		expect(ids(['Igor Bondar'])).toEqual([]);
+		expect(ids(['Ig'])).toEqual([]);
+		// A handle, with or without `@`.
+		expect(ids(['@olia'])).toEqual(['U8OL0001']);
+		expect(ids([' ihor.k '])).toEqual(['U5IG0001']);
+		expect(ids(['Ігор'])).toEqual([]);
+		expect(ids([])).toEqual([]);
+		expect(ids(['', ' ', '@', '.'])).toEqual([]);
+	});
+	it('reads the member IDs a message itself holds: mentions and bare IDs, never a label or a link', () => {
+		expect(
+			slackMentionedIds(
+				'<@UBOT> напиши <@U3QA0001> і <@W7PE0001|U1FAKE0001>, також U9ZZ0001, (W2AB0001). <https://x.test/U5LINK001|U8LABEL01> U3QA0001'
+			)
+		).toEqual(['UBOT', 'U3QA0001', 'W7PE0001', 'U9ZZ0001', 'W2AB0001']);
+		// A word in capitals, a short one, a part of a word and lower case are not IDs.
+		expect(slackMentionedIds('URGENT for U2 xU9ZZ0001 U9ZZ0001x u9zz0001 U9ZZ_0001')).toEqual([]);
+		expect(slackMentionedIds('')).toEqual([]);
+	});
+	it('tells a member ID from a name', () => {
+		for (const id of [
+			'U01ABCDEF',
+			'@U01ABCDEF',
+			'<@U01ABCDEF>',
+			'<@U01ABCDEF|igor>',
+			' W01ABCDEF ',
+		])
+			expect(slackMemberId(id)).toBe(id.replace(/[^A-Z0-9]/g, ''));
+		for (const name of [
+			'Igor',
+			'Ігор',
+			'URSULA',
+			'u01abcdef',
+			'Igor U01ABCDEF',
+			'U01',
+			'@igor',
+			'',
+		])
+			expect(slackMemberId(name)).toBeNull();
+	});
+	it('writes the replies and the buttons', () => {
+		expect(slackLocalize(slackReply.dmSent(slackName('Igor & Co <x>')), 'en')).toBe(
+			'✉️ *Message sent* — Igor &amp; Co &lt;x&gt;'
+		);
+		expect(slackReply.dmSent('<@U01ABCDEF>')).toBe('✉️ *Message sent* — <@U01ABCDEF>');
+		expect(slackReply.dmUnknown).toBe(
+			'⚠️ *Not sure the message was delivered* — Slack did not answer.'
+		);
+		expect(slackLocalize(slackReply.noPerson('Igor <x>'), 'en')).toBe(
+			'🔎 *No one named «Igor &lt;x&gt;» in Slack*'
+		);
+		expect(slackLocalize(slackReply.severalPeople('Игорь', ['Igor', 'Igor Eremenko']), 'en')).toBe(
+			'🤔 *Several people match «Игорь»* — Igor · Igor Eremenko. Which person?'
+		);
+		expect(
+			slackLocalize(slackReply.severalPeople('Igor', ['a', 'b', 'c', 'd', 'e', 'f', 'g']), 'en')
+		).toBe('🤔 *Several people match «Igor»* — a · b · c · d · e … and 2 more. Which person?');
+		expect(slackLocalize(slackReply.personChoice('Igor Eremenko', 'ieremenko'), 'en')).toBe(
+			'Igor Eremenko · @ieremenko'
+		);
+		expect(slackLocalize(slackReply.personChoice('igor', 'igor'), 'en')).toBe('igor');
+		expect(slackLocalize(slackReply.personChoice('U01ABCDEF', ''), 'en')).toBe('U01ABCDEF');
+		expect(slackActions.dm).toBe('brigadir_dm');
+		expect(slackActionOf('brigadir_dm:1')).toBe('brigadir_dm');
+	});
+	it('writes them in Ukrainian for a Ukrainian request, names untouched', () => {
+		const uk = (text: string) => slackLocalize(text, 'uk');
+		expect(uk(slackReply.dmSent(slackName('Ігор Єременко')))).toBe(
+			'✉️ *Повідомлення надіслано* — Ігор Єременко'
+		);
+		expect(uk(slackReply.dmSent('<@U01ABCDEF>'))).toBe(
+			'✉️ *Повідомлення надіслано* — <@U01ABCDEF>'
+		);
+		expect(uk(slackReply.dmUnknown)).toBe(
+			'⚠️ *Не певен, що повідомлення доставлено* — Slack не відповів.'
+		);
+		expect(uk(slackReply.dmOwnerOnly)).toBe(
+			'Особисті повідомлення від бота може надсилати лише власник Бригадира.'
+		);
+		expect(uk(slackReply.dmWhom)).toBe('🤔 *Кому написати?* Згадай людину або напиши її імʼя.');
+		expect(uk(slackReply.failed(slackReply.dmNoDirectory))).toBe(
+			'⛔ *Не вийшло* — боту бракує дозволу users:read: згадай людину через @'
+		);
+		expect(uk(slackReply.failed(slackReply.dmNoWrite))).toBe(
+			'⛔ *Не вийшло* — боту бракує дозволу chat:write'
+		);
+		expect(uk(slackReply.failed(slackReply.dmNotPerson))).toBe(
+			'⛔ *Не вийшло* — особисте повідомлення йде лише людині'
+		);
+		expect(uk(slackReply.noPerson('Ігор'))).toBe('🔎 *Немає людини на імʼя «Ігор» у Slack*');
+		expect(uk(slackReply.severalPeople('Ігор', ['Igor', 'Igor Eremenko']))).toBe(
+			'🤔 *Підходить кілька людей «Ігор»* — Igor · Igor Eremenko. Кого саме?'
+		);
+		expect(uk(slackReply.severalPeople('Ігор', ['a', 'b', 'c', 'd', 'e', 'f']))).toBe(
+			'🤔 *Підходить кілька людей «Ігор»* — a · b · c · d · e … і ще 1. Кого саме?'
+		);
+		// A name that reads like a fixed phrase stays as it is, in the line and on the button.
+		expect(uk(slackReply.noPerson('Which person?'))).toBe(
+			'🔎 *Немає людини на імʼя «Which person?» у Slack*'
+		);
+		expect(uk(slackReply.dmSent(slackName('Message sent')))).toBe(
+			'✉️ *Повідомлення надіслано* — Message sent'
+		);
+		expect(uk(slackReply.personChoice('Message sent', 'in Slack*'))).toBe(
+			'Message sent · @in Slack*'
+		);
 	});
 });

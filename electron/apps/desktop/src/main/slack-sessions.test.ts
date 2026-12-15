@@ -133,3 +133,44 @@ it('tells the agent what its actions did with the next message of the thread, on
 		undefined,
 	]);
 });
+
+// spec/notifications-slack-notes-and-schedules#slack-dm: who wrote the message reaches the agent with every turn, memory or not.
+it('tells a new session and each follow-up whether the author is the person, without memory', async () => {
+	const { deps } = fake((question) => `re: ${question}`);
+	const told: { turn: 'ask' | 'followUp'; owner: boolean | undefined; memory: boolean }[] = [];
+	const sessions = new SlackSessions({
+		...deps,
+		ask: async (key, request, mode, thread, context) => {
+			told.push({ turn: 'ask', owner: context?.owner, memory: context?.memory !== undefined });
+			await deps.ask(key, request, mode, thread, context);
+		},
+		followUp: async (key, id, question, language, results, owner) => {
+			told.push({ turn: 'followUp', owner, memory: false });
+			await deps.followUp(key, id, question, language, results, owner);
+		},
+	});
+	expect(await sessions.askCode('p', { ...input('dm Igor'), owner: true })).toBe('re: dm Igor');
+	expect(await sessions.askCode('p', { ...input('me too'), owner: false })).toBe('re: me too');
+	expect(await sessions.askCode('p', { ...input('again'), owner: true })).toBe('re: again');
+	// `owner` says it when both are given; memory's own stands in when it is absent.
+	expect(
+		await sessions.askCode('p', {
+			...input('both'),
+			owner: false,
+			memory: { block: '', owner: true },
+		})
+	).toBe('re: both');
+	expect(
+		await sessions.askCode('p', { ...input('memory'), memory: { block: '', owner: true } })
+	).toBe('re: memory');
+	expect(await sessions.askCode('p', input('nobody'))).toBe('re: nobody');
+	expect(told).toEqual([
+		{ turn: 'ask', owner: true, memory: false },
+		{ turn: 'followUp', owner: false, memory: false },
+		{ turn: 'followUp', owner: true, memory: false },
+		{ turn: 'followUp', owner: false, memory: false },
+		{ turn: 'followUp', owner: true, memory: false },
+		{ turn: 'followUp', owner: undefined, memory: false },
+	]);
+	sessions.closeAll();
+});

@@ -27,6 +27,7 @@ export type SlackSessionDeps = {
 			facts?: string;
 			bot?: string | null;
 			memory?: { block: string; owner: boolean };
+			owner?: boolean;
 		}
 	): Promise<void>;
 	followUp(
@@ -70,6 +71,8 @@ export type SlackSessionAsk = {
 	ack?(text: string): void;
 	/** spec/settings-modules-and-onboarding#memory-recall: the `Memory` block for a new session; `owner` — the message is the person's. */
 	memory?: { block: string; owner: boolean };
+	/** spec/notifications-slack-notes-and-schedules#slack-dm: the message's author is the person, memory or not. */
+	owner?: boolean;
 };
 export type SlackSessionProject = { name: string; path: string };
 type Live = {
@@ -147,7 +150,7 @@ export class SlackSessions {
 						input.question,
 						input.language,
 						results,
-						input.memory?.owner
+						input.owner ?? input.memory?.owner
 					),
 				input.ack
 			);
@@ -183,6 +186,7 @@ export class SlackSessions {
 					...(input.facts ? { facts: input.facts } : {}),
 					...(input.bot ? { bot: input.bot } : {}),
 					...(input.memory ? { memory: input.memory } : {}),
+					...(input.owner !== undefined ? { owner: input.owner } : {}),
 				}),
 			input.ack
 		);

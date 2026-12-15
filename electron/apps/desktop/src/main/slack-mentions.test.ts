@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
 	defaultSlackSettings,
+	slackLocalize,
 	type SlackAnswer,
 	type SlackNotice,
 	type SlackSettings,
@@ -111,7 +112,10 @@ async function setup(
 	const sent: { task: { projectId: string; id: string }; text: string }[] = [];
 	const answers: SlackAnswer[] = [];
 	/** What Slack answers to a method instead of the fake's own reply: a refusal a test sets. */
-	const slackSays: Record<string, Record<string, unknown>> = {};
+	const slackSays: Record<
+		string,
+		Record<string, unknown> | ((body: Record<string, any>) => Record<string, unknown>)
+	> = {};
 	// spec/notifications-slack-notes-and-schedules#slack: the side sessions over a fake QuickAsks — what opened, what followed up, what closed.
 	const quick = {
 		asks: [] as {
@@ -126,7 +130,10 @@ async function setup(
 			facts?: string;
 			projects?: { name: string; path: string }[];
 			memory?: { block: string; owner: boolean };
+			owner?: boolean;
 		}[],
+		/** spec/notifications-slack-notes-and-schedules#slack-dm: whether each follow-up's author was the person, as the session was told. */
+		followOwners: [] as (boolean | undefined)[],
 		closed: [] as string[],
 		trees: [] as string[],
 		clock: 0,
@@ -155,9 +162,10 @@ async function setup(
 			quick.contexts.push(context ?? {});
 			answer(request.id, request.question);
 		},
-		followUp: async (_key, id, question) => {
+		followUp: async (_key, id, question, _language, _results, owner) => {
 			if (quick.closed.includes(id)) throw new Error('This quick question is closed');
 			quick.follows.push({ id, question });
+			quick.followOwners.push(owner);
 			answer(id, question);
 		},
 		stop: async () => {},
@@ -215,6 +223,7 @@ async function setup(
 					...(agent?.facts ? { facts: agent.facts } : {}),
 					...(agent?.ack ? { ack: agent.ack } : {}),
 					...(agent?.memory ? { memory: agent.memory } : {}),
+					...(agent?.owner !== undefined ? { owner: agent.owner } : {}),
 				}),
 			sideSession: (channel, ts) => side.session(channel, ts),
 			actionResults: (_channel, _ts, said) => void outcomes.push(said),
@@ -260,8 +269,9 @@ async function setup(
 				body,
 				auth: (init.headers as Record<string, string>).authorization ?? '',
 			});
+			const says = slackSays[method];
 			const reply =
-				slackSays[method] ??
+				(typeof says === 'function' ? says(body) : says) ??
 				(method === 'auth.test'
 					? { ok: true, user: 'dev_ci_bot', user_id: 'UBOT', team: 'acme-team' }
 					: method === 'apps.connections.open'
@@ -1715,5 +1725,468 @@ describe('ACTION review_pr (spec/notifications-slack-notes-and-schedules#slack-a
 				.replies()
 				.at(-1)
 		).toBe('🤔 *Немає проєкту з acme/business у Бригадирі*');
+	});
+});
+
+describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', () => {
+	type Test = Awaited<ReturnType<typeof listening>>;
+	// Two Igors in different fields: one only by the real name, one only by the display name.
+	const eremenko = { id: 'U6IE0001', name: 'ieremenko', real_name: 'Igor Eremenko' },
+		igor = { id: 'U5IG0001', name: 'ihor.k', profile: { display_name: 'Igor' } },
+		olia = { id: 'U3QA0001', name: 'olia', real_name: 'Olia Bondar' },
+		petro = { id: 'U7PE0001', name: 'petro', real_name: 'Petro' };
+	const hello =
+			'ACTION dm {"to": ["Ігор", "Игорь", "Ihor", "Igor"], "text": "Hello from Brigadir"}',
+		ownerOnly = 'Only the person who owns Brigadir can send direct messages from the bot.';
+	/** Everything the bot posted outside the channel: the direct messages. */
+	const dms = (test: Test) => test.posts().filter((post) => post.body.channel !== 'C0DEPLOY');
+	const said = (test: Test) =>
+		test
+			.posts()
+			.filter((post) => post.body.channel === 'C0DEPLOY')
+			.map((post) => post.body.text);
+	const count = (test: Test, method: string) =>
+		test.calls.filter((call) => call.method === method).length;
+	/** The `users.info` checks of the people a message mentions; the bot's lookup of its own name is not one. */
+	const checks = (test: Test) =>
+		test.calls
+			.filter((call) => call.method === 'users.info' && call.body.user !== 'UBOT')
+			.map((call) => call.body);
+	/** What the agent learns, names as Slack shows them. */
+	const outcome = (lines: string[] | undefined) =>
+		(lines ?? []).map((line) => slackLocalize(line, 'en'));
+	/** One message to the bot, and what the agent answers to it. */
+	async function ask(
+		test: Test,
+		user: string,
+		text: string,
+		answer: string,
+		extra: Record<string, unknown> = {}
+	) {
+		codeReply = () => answer;
+		try {
+			test.sockets[0]!.emit(mention(user, text, extra));
+			await test.settle();
+		} finally {
+			codeReply = () => '';
+		}
+	}
+	const ok = (body: Record<string, any>) => ({ ok: true, channel: body.channel, ts: '5.0' });
+
+	it('writes to the one person a name means, as the bot, and reports in the thread', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = {
+			ok: true,
+			members: [
+				olia,
+				eremenko,
+				// Never a match: the bot itself, another bot, a deleted account.
+				{ id: 'UBOT', name: 'igor', real_name: 'Igor' },
+				{ id: 'U9BT0001', name: 'igor.bot', real_name: 'Igor', is_bot: true },
+				{ id: 'U9DL0001', name: 'igor.old', real_name: 'Igor', deleted: true },
+			],
+		};
+		await ask(test, 'U1AB', 'DM Igor hello from yourself', `Writing to Igor.\n${hello}`);
+		expect(dms(test)).toHaveLength(1);
+		// The bot token, the member ID as the channel, no thread.
+		expect(dms(test)[0]).toEqual({
+			method: 'chat.postMessage',
+			auth: `Bearer ${botToken}`,
+			body: {
+				channel: 'U6IE0001',
+				text: 'Hello from Brigadir',
+				unfurl_links: false,
+				unfurl_media: false,
+			},
+		});
+		expect(said(test).slice(-2)).toEqual(['Writing to Igor.', '✉️ *Message sent* — Igor Eremenko']);
+		expect(test.posts().at(-1)?.body).toMatchObject({ channel: 'C0DEPLOY', thread_ts: thread });
+		expect(test.outcomes.map(outcome)).toEqual([
+			['✉️ *Message sent* — Igor Eremenko', '(the direct message to Igor Eremenko was sent)'],
+		]);
+		// One page of the directory was enough; a name asks for no `users.info`.
+		expect(
+			test.calls.filter((call) => call.method === 'users.list').map((call) => call.body)
+		).toEqual([{ limit: '1000' }]);
+		expect(checks(test)).toEqual([]);
+		// The agent knew the message was the person's, with no memory in Brigadir.
+		expect(test.quick.contexts.at(-1)).toMatchObject({ owner: true });
+		expect(test.quick.contexts.at(-1)?.memory).toBeUndefined();
+	});
+
+	it('writes to the person the message mentions after one users.info, the directory unread', async () => {
+		const test = await listening();
+		test.slackSays['users.info'] = { ok: true, user: olia };
+		await ask(
+			test,
+			'U1AB',
+			'DM <@U3QA0001> that the build is ready',
+			'ACTION dm {"to": "<@U3QA0001>", "text": "<!channel> The build is ready @here"}'
+		);
+		expect(dms(test).map((post) => [post.auth, post.body.channel, post.body.text])).toEqual([
+			[`Bearer ${botToken}`, 'U3QA0001', 'The build is ready'],
+		]);
+		// The name, not a mention.
+		expect(said(test).at(-1)).toBe('✉️ *Message sent* — Olia Bondar');
+		expect(test.outcomes.map(outcome)).toEqual([
+			['✉️ *Message sent* — Olia Bondar', '(the direct message to Olia Bondar was sent)'],
+		]);
+		expect(count(test, 'users.list')).toBe(0);
+		expect(checks(test)).toEqual([{ user: 'U3QA0001' }]);
+	});
+
+	it('skips the check Slack refuses for a mentioned person, and refuses a mentioned bot', async () => {
+		const test = await listening();
+		test.slackSays['users.info'] = { ok: false, error: 'missing_scope' };
+		await ask(
+			test,
+			'U1AB',
+			'DM <@U3QA0001> that the build is ready',
+			'ACTION dm {"to": "U3QA0001", "text": "The build is ready"}'
+		);
+		expect(dms(test).map((post) => post.body.channel)).toEqual(['U3QA0001']);
+		// Slack gave no name: the mention stands for it.
+		expect(said(test).at(-1)).toBe('✉️ *Message sent* — <@U3QA0001>');
+		test.slackSays['users.info'] = {
+			ok: true,
+			user: { id: 'U9BT0001', name: 'deploybot', is_bot: true },
+		};
+		await ask(
+			test,
+			'U1AB',
+			'DM <@U9BT0001> hello',
+			'ACTION dm {"to": "<@U9BT0001>", "text": "hello"}',
+			{ ts: '1793354900.000500', thread_ts: '1793354900.000500' }
+		);
+		expect(dms(test)).toHaveLength(1);
+		expect(said(test).at(-1)).toBe('⛔ *Could not do it* — a direct message goes only to a person');
+		expect(count(test, 'users.list')).toBe(0);
+	});
+
+	it('refuses anyone but the person with an ephemeral message, also later in the person’s own thread', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { ok: true, members: [eremenko] };
+		await ask(test, 'U1AB', 'DM Igor hello from yourself', hello);
+		expect(dms(test)).toHaveLength(1);
+		expect(test.quick.contexts).toHaveLength(1);
+		expect(test.quick.contexts[0]).toMatchObject({ owner: true });
+		expect(test.quick.contexts[0]!.memory).toBeUndefined();
+		// Another listed person writes in the same thread: the same session is told the author changed.
+		await ask(test, 'U2CD', 'and DM Igor hello from me too', hello);
+		expect(test.quick.asks).toHaveLength(1);
+		expect(test.quick.followOwners).toEqual([false]);
+		expect(dms(test)).toHaveLength(1);
+		expect(ephemerals(test)).toEqual([
+			{ channel: 'C0DEPLOY', user: 'U2CD', thread_ts: thread, text: ownerOnly },
+		]);
+		expect(said(test).filter((text) => text.includes('Message sent'))).toHaveLength(1);
+		expect(test.outcomes.at(-1)).toEqual([ownerOnly]);
+		// Nobody was looked up for them.
+		expect(count(test, 'users.list')).toBe(1);
+		// The person again: the session hears it is theirs.
+		await ask(test, 'U1AB', 'DM Igor hello once more', hello);
+		expect(test.quick.followOwners).toEqual([false, true]);
+		expect(dms(test)).toHaveLength(2);
+	});
+
+	it('tells a new session the author is not the person, and refuses in the request’s language', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { ok: true, members: [eremenko] };
+		await ask(test, 'U2CD', 'напиши Ігорю в особисті привіт від себе', hello);
+		expect(test.quick.contexts.at(-1)).toMatchObject({ owner: false });
+		expect(dms(test)).toEqual([]);
+		expect(count(test, 'users.list')).toBe(0);
+		expect(ephemerals(test).at(-1)).toMatchObject({
+			user: 'U2CD',
+			text: 'Особисті повідомлення від бота може надсилати лише власник Бригадира.',
+		});
+		// The person's own Ukrainian request is reported in Ukrainian.
+		await ask(test, 'U1AB', 'напиши Ігорю в особисті привіт від себе', hello, {
+			ts: '1793354900.000500',
+			thread_ts: '1793354900.000500',
+		});
+		expect(dms(test).map((post) => post.body.channel)).toEqual(['U6IE0001']);
+		expect(said(test).at(-1)).toBe('✉️ *Повідомлення надіслано* — Igor Eremenko');
+		await ask(
+			test,
+			'U1AB',
+			'напиши Василю в особисті привіт',
+			'ACTION dm {"to": ["Василь", "Vasyl"], "text": "Привіт"}',
+			{ ts: '1793355000.000600', thread_ts: '1793355000.000600' }
+		);
+		expect(said(test).at(-1)).toBe('🔎 *Немає людини на імʼя «Василь» у Slack*');
+		expect(dms(test)).toHaveLength(1);
+	});
+
+	it('sends nothing for an example in an explanation or for a message that only mentions the bot', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { ok: true, members: [eremenko] };
+		const line = 'ACTION dm {"to": "Igor", "text": "hi"}';
+		await ask(
+			test,
+			'U1AB',
+			'how do you send direct messages?',
+			`I end my answer with a line like\n\`${line}\`\nand Brigadir sends it.`
+		);
+		await ask(test, 'U1AB', 'show me the command', `${line}\nThat line sends it.`);
+		await ask(test, 'U1AB', 'and as code?', `Here:\n\`\`\`\n${line}\n\`\`\``);
+		expect(dms(test)).toEqual([]);
+		expect(count(test, 'users.list')).toBe(0);
+		// No command was read, so the agent is told of no outcome.
+		expect(test.outcomes).toEqual([]);
+		expect(said(test).join('\n')).not.toContain('Message sent');
+
+		// A bare mention under someone else's words: the agent reads the thread, and the thread is no reason for a DM.
+		await ask(test, 'U1AB', '', line);
+		expect(test.quick.follows.at(-1)?.question).toBe(
+			'(The message only mentions you: read the thread above it.)'
+		);
+		expect(dms(test)).toEqual([]);
+		expect(count(test, 'users.list')).toBe(0);
+		expect(test.outcomes).toEqual([
+			['(a direct message needs the person’s own words in this message: nothing was sent)'],
+		]);
+		expect(said(test).join('\n')).not.toContain('Message sent');
+	});
+
+	it('never writes to a member ID the person’s own message does not hold', async () => {
+		const test = await listening();
+		test.slackSays['users.info'] = { ok: true, user: petro };
+		test.slackSays['users.list'] = { ok: true, members: [eremenko, petro, olia] };
+		const whom = '🤔 *Whom should I write?* Mention the person or write their name.';
+		// An ID from the thread or memory, the message names nobody.
+		await ask(
+			test,
+			'U1AB',
+			'DM the release manager that we ship today',
+			'ACTION dm {"to": "U7PE0001", "text": "We ship today"}'
+		);
+		expect(dms(test)).toEqual([]);
+		expect(said(test).at(-1)).toBe(whom);
+		// The message mentions one person, the agent names another.
+		await ask(
+			test,
+			'U1AB',
+			'DM <@U3QA0001> that we ship today',
+			'ACTION dm {"to": "<@U7PE0001>", "text": "We ship today"}'
+		);
+		expect(dms(test)).toEqual([]);
+		expect(said(test).at(-1)).toBe(whom);
+		expect(checks(test)).toEqual([]);
+		expect(count(test, 'users.list')).toBe(0);
+		// A foreign ID beside a name: the ID is dropped and the name is looked up.
+		await ask(
+			test,
+			'U1AB',
+			'DM Igor that we ship today',
+			'ACTION dm {"to": ["U7PE0001", "Igor"], "text": "We ship today"}'
+		);
+		expect(dms(test).map((post) => post.body.channel)).toEqual(['U6IE0001']);
+		expect(checks(test)).toEqual([]);
+		expect(test.calls.some((call) => call.body.channel === 'U7PE0001')).toBe(false);
+	});
+
+	it('asks which person when several match, and sends only after the person’s own choice', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { ok: true, members: [eremenko, olia, igor] };
+		await ask(
+			test,
+			'U1AB',
+			'DM Igor hello from yourself',
+			'ACTION dm {"to": ["Игорь", "Igor"], "text": "Hello from Brigadir"}'
+		);
+		const question = '🤔 *Several people match «Игорь»* — Igor · Igor Eremenko. Which person?',
+			labels = ['Igor · @ihor.k', 'Igor Eremenko · @ieremenko'];
+		expect(test.posts().at(-1)?.body).toMatchObject({
+			channel: 'C0DEPLOY',
+			thread_ts: thread,
+			text: question,
+		});
+		// The exact match first.
+		expect(buttonLabels(test)).toEqual(labels);
+		expect(
+			test
+				.posts()
+				.at(-1)!
+				.body.blocks[1].elements.map((item: any) => item.action_id)
+		).toEqual(['brigadir_dm:0', 'brigadir_dm:1']);
+		expect(dms(test)).toEqual([]);
+		expect(test.outcomes.map(outcome)).toEqual([
+			[`${question} (asked them with buttons: ${labels.join(' · ')})`],
+		]);
+
+		// Someone else on the list presses: refused to them alone, nothing sent, the choice stays.
+		await press(test, labels[1]!, 'U2CD');
+		expect(ephemerals(test)).toEqual([
+			{ channel: 'C0DEPLOY', user: 'U2CD', thread_ts: thread, text: ownerOnly },
+		]);
+		expect(dms(test)).toEqual([]);
+		expect(test.calls.filter((call) => call.method === 'chat.update')).toEqual([]);
+		expect(test.outcomes).toHaveLength(1);
+
+		// The person presses the same button.
+		await press(test, labels[1]!);
+		expect(dms(test).map((post) => [post.auth, post.body.channel, post.body.text])).toEqual([
+			[`Bearer ${botToken}`, 'U6IE0001', 'Hello from Brigadir'],
+		]);
+		expect(test.posts().at(-1)?.body).toMatchObject({
+			channel: 'C0DEPLOY',
+			thread_ts: thread,
+			text: '✉️ *Message sent* — Igor Eremenko',
+		});
+		// The choice's outcome reaches the agent on its own, without the lines it already has.
+		expect(test.outcomes.map(outcome)).toEqual([
+			[`${question} (asked them with buttons: ${labels.join(' · ')})`],
+			['✉️ *Message sent* — Igor Eremenko', '(the direct message to Igor Eremenko was sent)'],
+		]);
+		// The directory was read once, for the question; the choice reads nothing.
+		expect(count(test, 'users.list')).toBe(1);
+		expect(checks(test)).toEqual([]);
+
+		// The answered choice is gone: a second press sends nothing.
+		await press(test, labels[0]!);
+		expect(dms(test)).toHaveLength(1);
+		expect(ephemerals(test).at(-1)).toMatchObject({
+			user: 'U1AB',
+			text: 'This choice has expired. Mention the bot again.',
+		});
+		expect(test.outcomes).toHaveLength(2);
+	});
+
+	it('says when nobody has the name, and finds a person on a later page of users.list', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = (body) =>
+			body.cursor === 'page-2'
+				? { ok: true, members: [eremenko], response_metadata: { next_cursor: '' } }
+				: { ok: true, members: [olia, petro], response_metadata: { next_cursor: 'page-2' } };
+		await ask(
+			test,
+			'U1AB',
+			'DM Vasyl hello',
+			'ACTION dm {"to": ["Василь", "Vasyl"], "text": "hi"}'
+		);
+		expect(said(test).at(-1)).toBe('🔎 *No one named «Василь» in Slack*');
+		expect(dms(test)).toEqual([]);
+		expect(test.outcomes.map(outcome)).toEqual([['🔎 *No one named «Василь» in Slack*']]);
+		const pages = () =>
+			test.calls.filter((call) => call.method === 'users.list').map((call) => call.body);
+		expect(pages()).toEqual([{ limit: '1000' }, { limit: '1000', cursor: 'page-2' }]);
+
+		await ask(test, 'U1AB', 'DM Igor hello', hello);
+		expect(dms(test).map((post) => post.body.channel)).toEqual(['U6IE0001']);
+		expect(said(test).at(-1)).toBe('✉️ *Message sent* — Igor Eremenko');
+		// The directory is kept for one answer only: the next request walks it again.
+		expect(pages()).toHaveLength(4);
+	});
+
+	it('walks the directory once for every dm and remember of one answer', async () => {
+		const test = await withMemory();
+		test.slackSays['users.list'] = { ok: true, members: [eremenko, petro, olia] };
+		await ask(
+			test,
+			'U1AB',
+			'remember that Petro does releases, and DM Igor and Olia hello from yourself',
+			[
+				'Ок.',
+				'ACTION remember {"kind": "person", "text": "Petro does releases", "person": {"name": "Petro"}}',
+				'ACTION dm {"to": "Igor", "text": "Hello"}',
+				'ACTION dm {"to": ["Оля", "Olia"], "text": "Hello"}',
+			].join('\n')
+		);
+		expect(count(test, 'users.list')).toBe(1);
+		expect(checks(test)).toEqual([]);
+		// The same walk named the person of the fact.
+		expect((await test.memory.read()).entries.map((entry) => entry.person)).toEqual([
+			{ name: 'Petro', slackId: 'U7PE0001' },
+		]);
+		expect(
+			dms(test)
+				.filter((post) => post.body.channel !== test.settings.memberId)
+				.map((post) => [post.body.channel, post.body.text])
+		).toEqual([
+			['U6IE0001', 'Hello'],
+			['U3QA0001', 'Hello'],
+		]);
+		expect(outcome(test.outcomes.at(-1))).toEqual([
+			'(remembered in Brigadir memory: Petro does releases; the person was told in their DM)',
+			'✉️ *Message sent* — Igor Eremenko',
+			'(the direct message to Igor Eremenko was sent)',
+			'✉️ *Message sent* — Olia Bondar',
+			'(the direct message to Olia Bondar was sent)',
+		]);
+	});
+
+	it('names the permission the bot lacks: users:read for the directory, chat:write for the message', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { ok: false, error: 'missing_scope' };
+		await ask(test, 'U1AB', 'DM Igor hello from yourself', hello);
+		const noRead =
+			'⛔ *Could not do it* — the bot lacks the users:read permission: mention the person with @';
+		expect(said(test).at(-1)).toBe(noRead);
+		expect(dms(test)).toEqual([]);
+		expect(test.outcomes.map(outcome)).toEqual([[noRead]]);
+
+		test.slackSays['users.list'] = { ok: true, members: [eremenko] };
+		test.slackSays['chat.postMessage'] = (body) =>
+			body.channel === 'U6IE0001' ? { ok: false, error: 'missing_scope' } : ok(body);
+		await ask(test, 'U1AB', 'DM Igor hello from yourself', hello, {
+			ts: '1793354900.000500',
+			thread_ts: '1793354900.000500',
+		});
+		const noWrite = '⛔ *Could not do it* — the bot lacks the chat:write permission';
+		expect(said(test).at(-1)).toBe(noWrite);
+		// Asked once, not again.
+		expect(dms(test)).toHaveLength(1);
+		expect(said(test).join('\n')).not.toContain('Message sent');
+		expect(outcome(test.outcomes.at(-1))).toEqual([
+			noWrite,
+			'(the direct message to Igor Eremenko was not sent)',
+		]);
+	});
+
+	it('keeps a sent message sent when Slack refuses the report in the thread', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { ok: true, members: [eremenko] };
+		test.slackSays['chat.postMessage'] = (body) =>
+			body.channel === 'C0DEPLOY' && String(body.text).includes('Message sent')
+				? { ok: false, error: 'channel_not_found' }
+				: ok(body);
+		await ask(test, 'U1AB', 'DM Igor hello from yourself', hello);
+		expect(dms(test).map((post) => [post.body.channel, post.body.text])).toEqual([
+			['U6IE0001', 'Hello from Brigadir'],
+		]);
+		// No «Could not do it» follows a message that went out.
+		expect(
+			test.calls.filter((call) => String(call.body.text ?? '').includes('Could not do it'))
+		).toEqual([]);
+		expect(test.outcomes.map(outcome)).toEqual([
+			[
+				'✉️ *Message sent* — Igor Eremenko',
+				'(the direct message to Igor Eremenko was sent; the report in the thread failed: channel_not_found)',
+			],
+		]);
+	});
+
+	it('does not call a message failed when Slack did not answer for it', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { ok: true, members: [eremenko] };
+		test.slackSays['chat.postMessage'] = (body) => {
+			if (body.channel === 'U6IE0001') throw new Error('socket hang up');
+			return ok(body);
+		};
+		await ask(test, 'U1AB', 'DM Igor hello from yourself', hello);
+		const unsure = '⚠️ *Not sure the message was delivered* — Slack did not answer.';
+		expect(said(test).at(-1)).toBe(unsure);
+		// One attempt, never repeated by the bot itself.
+		expect(dms(test)).toHaveLength(1);
+		expect(
+			test.calls.filter((call) => /Could not do it|Message sent/.test(String(call.body.text ?? '')))
+		).toEqual([]);
+		expect(test.outcomes.map(outcome)).toEqual([
+			[
+				unsure,
+				'(the delivery of the direct message to Igor Eremenko is unknown: do not send it again unless the person asks again)',
+			],
+		]);
 	});
 });

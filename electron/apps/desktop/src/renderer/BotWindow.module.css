@@ -34,10 +34,3 @@
 	flex: 1;
 	box-shadow: none;
 }
-.all {
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	display: flex;
-	justify-content: center;
-}

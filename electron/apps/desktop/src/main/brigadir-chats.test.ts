@@ -15,6 +15,7 @@ import {
 	taskToken,
 } from '@brigadir/core';
 import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
+import { BotMemory, BrigadirMemory } from './brigadir-memory';
 import { TodoStore } from './todo-store';
 
 const roots: string[] = [];
@@ -290,7 +291,9 @@ it('sends attachments in their places and names task and project pills for the t
 	const store = await SessionStore.at(data),
 		assets = new Attachments(store),
 		wire = join(data, 'wire.jsonl');
+	const activity = vi.fn(async () => {});
 	const { chats, chat } = await setup({
+		activity,
 		root: join(store.root, 'assistant'),
 		attachments: (id, ids) => assets.resolve({ chat: 'brigadir', id }, ids),
 		projects: async () => [{ id: 'p1', name: 'b2c', path: store.root }],
@@ -305,6 +308,9 @@ it('sends attachments in their places and names task and project pills for the t
 	const text = `why ${taskToken('t1')} in ${projectToken('p1')}? ${attachmentToken(image.id)} thanks`;
 	await chats.checkAttachments(chat.id, [image.id]);
 	await chats.send(chat.id, text, [image.id]);
+	expect(activity).toHaveBeenCalledWith(
+		expect.objectContaining({ kind: 'replied', chat: chat.id })
+	);
 	chats.closeAll();
 	const state = await chats.read(chat.id);
 	expect(state.rows.find((row) => row.kind === 'prompt')).toMatchObject({
@@ -732,5 +738,75 @@ describe('voice-made chats (spec/voice#voice-session, #voice-agent, #voice-trans
 			{ text: 'three columns instead of two', choice: { provider: 'codex' } },
 		]);
 		expect(rows.some((row) => row.kind === 'done')).toBe(true);
+	});
+});
+
+describe('bot chats', () => {
+	it('shares one live answer across projections and refuses stale answers', async () => {
+		const attention = vi.fn(),
+			activity = vi.fn(async () => {});
+		const { chats, chat, tool, until, cards, created } = await setup({ attention, activity });
+		const question = tool('ask_user', { question: 'Which branch?' });
+		await until(async () => chats.requests().length > 0);
+		const [first] = chats.requests();
+		expect(first).toMatchObject({ kind: 'question', title: 'Which branch?', chat: chat.id });
+		expect(chats.answer('wrong', first!.id, 'reply', 'main')).toBe(false);
+		expect(chats.answer(chat.id, first!.id, 'start')).toBe(false);
+		expect(chats.answer(chat.id, first!.id, 'reply', 'main')).toBe(true);
+		expect(chats.requests()).toEqual([]);
+		expect(chats.answer(chat.id, first!.id, 'reply', 'second')).toBe(false);
+		expect(await question).toBe('main');
+		expect(await cards()).toMatchObject([{ state: 'answered', reply: 'main' }]);
+		const task = tool('create_task', { projects: ['b2c'], title: 'Login', prompt: 'Test login' });
+		await until(async () => chats.requests().length > 0);
+		const proposal = chats.requests()[0]!;
+		expect(proposal).toMatchObject({ kind: 'proposal', title: 'Login', project: 'b2c' });
+		expect(chats.answer(chat.id, proposal.id, 'start')).toBe(true);
+		expect(chats.answer(chat.id, proposal.id, 'start')).toBe(false);
+		expect(chats.requests()).toEqual([]);
+		await task;
+		expect(created).toHaveLength(1);
+		expect(activity).toHaveBeenCalledWith(
+			expect.objectContaining({ kind: 'started-task', chat: chat.id })
+		);
+		expect(attention).toHaveBeenCalledTimes(4);
+	});
+	it('refuses turns while paused, then logs a failed turn after resume', async () => {
+		let paused = true;
+		const activity = vi.fn(async () => {});
+		const { chats, chat } = await setup({
+			paused: async () => paused,
+			activity,
+			projects: async () => {
+				throw new Error('Unavailable');
+			},
+		});
+		await expect(chats.send(chat.id, 'hello')).rejects.toThrow('Bot paused');
+		expect((await chats.read(chat.id)).rows).toEqual([]);
+		expect(activity).not.toHaveBeenCalled();
+		paused = false;
+		await chats.send(chat.id, 'hello');
+		expect(activity).toHaveBeenCalledWith(
+			expect.objectContaining({ kind: 'failed', chat: chat.id, outcome: 'Unavailable' })
+		);
+		chats.closeAll();
+	});
+	it('remembers privately by default and records changes without copying facts into activity', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'memory-chat-'));
+		roots.push(root);
+		const shared = new BrigadirMemory({ root, changed: () => {} });
+		const memory = new BotMemory(
+			shared,
+			new BrigadirMemory({ shared, root: join(root, 'brigadir'), changed: () => {} })
+		);
+		const activity = vi.fn(async () => {});
+		const { tool } = await setup({ memory, activity });
+		await tool('memory_save', { kind: 'fact', text: 'Private note' });
+		await tool('memory_save', { kind: 'fact', text: 'Shared note', shared: true });
+		expect((await shared.read()).entries.map((e) => e.text)).toEqual(['Shared note']);
+		expect((await memory.own.read()).entries.map((e) => e.text)).toEqual(['Private note']);
+		expect(activity).toHaveBeenCalledTimes(2);
+		expect(activity).toHaveBeenCalledWith(expect.objectContaining({ kind: 'remembered' }));
+		expect(JSON.stringify(activity.mock.calls)).not.toContain('Private note');
 	});
 });

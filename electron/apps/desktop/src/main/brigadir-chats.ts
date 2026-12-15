@@ -71,6 +71,7 @@ import {
 	type MemorySource,
 	type Bot,
 	type BotActivity,
+	type BotRequest,
 } from '@brigadir/core';
 /**
  * spec/todo-and-slack-inbox#todo-chat-tools: a reminder from the agent's arguments — `at` ISO (a local time is the computer's), in the
@@ -155,7 +156,7 @@ export type BrigadirChatDeps = {
 	memory?: {
 		read(): Promise<MemoryDoc>;
 		save(input: MemorySave, source: MemorySource): Promise<MemorySaved>;
-		update(id: string, text: string, source?: MemorySource): Promise<MemorySaved>;
+		update(id: string, text: string, source: MemorySource, shared?: boolean): Promise<MemorySaved>;
 		forget(id: string): Promise<MemoryEntry>;
 		used(ids: readonly string[]): Promise<void>;
 	};
@@ -191,6 +192,8 @@ export type BrigadirChatDeps = {
 	 * settings or setup tools. Absent — Brigadir's own chats.
 	 */
 	bot?(): Promise<Pick<Bot, 'id' | 'name' | 'instructions' | 'permissions'>>;
+	paused?(): Promise<boolean>;
+	attention?(added?: BotRequest): void;
 	/** spec/bots#activity: an action the chat took, for the bot's Recent activity. */
 	activity?(entry: Omit<BotActivity, 'at'>): Promise<void>;
 	/** spec/voice#voice-transport: the `codex` CLI a voice-made chat runs as `codex app-server`; null — Codex is not installed. */
@@ -214,7 +217,11 @@ type Live = {
 	/** spec/bots#agent: the projects the session started with; a bot whose projects changed starts a new session in its new folders. */
 	folders?: string | undefined;
 };
-type Waiting = { chat: string; resolve(value: { action: string; value?: string }): void };
+type Waiting = {
+	request?: BotRequest;
+	chat: string;
+	resolve(value: { action: string; value?: string }): void;
+};
 type WatchKind = 'ci' | 'merged' | 'done';
 type Watch = { chat: string; task: TaskKey; kinds: WatchKind[] };
 /** A task's event as the chat tells it. */
@@ -254,6 +261,14 @@ export class BrigadirChats {
 	private writes = new Map<string, Promise<unknown>>();
 	private waiting = new Map<string, Waiting>();
 	constructor(private deps: BrigadirChatDeps) {}
+	requests() {
+		return [...this.waiting.values()]
+			.flatMap((wait) => (wait.request ? [wait.request] : []))
+			.reverse();
+	}
+	private async checkPause() {
+		if (await this.deps.paused?.()) throw new Error('Bot paused');
+	}
 	private dir(id: string) {
 		return safePath(this.deps.root, 'chats', id);
 	}
@@ -317,7 +332,17 @@ export class BrigadirChats {
 		const live = this.live.get(id);
 		return {
 			meta,
-			rows: await this.rows(id),
+			rows: (await this.rows(id)).map((row): BrigadirChatRow => {
+				// A tool call cannot outlive its process. Never revive its buttons from the transcript.
+				if (
+					row.kind === 'card' &&
+					!this.waiting.has(row.card.id) &&
+					((row.card.type === 'question' && row.card.state === 'waiting') ||
+						(row.card.type === 'task' && row.card.state === 'proposed'))
+				)
+					return { ...row, card: { ...row.card, state: 'declined' } };
+				return row;
+			}),
 			busy: live?.busy ?? false,
 			choice: live?.choice ?? null,
 		};
@@ -380,16 +405,40 @@ export class BrigadirChats {
 					{ mode: 0o600 }
 				);
 				this.deps.send({ kind: 'row', id, row: full });
+				if (row.kind === 'failed') this.record(id, 'failed', row.message);
+				if (row.kind === 'done' && !row.stopped) {
+					for (let i = rows.length - 1; i >= 0; i--) {
+						const part = rows[i]!;
+						if (part.kind === 'prompt' || part.kind === 'done' || part.kind === 'failed') break;
+						if (
+							part.kind === 'event' &&
+							part.event.kind === 'message.delta' &&
+							part.event.role === 'assistant' &&
+							!part.event.subagentId &&
+							part.event.content.kind === 'text' &&
+							part.event.content.text.trim()
+						) {
+							this.record(id, 'replied', (await this.meta(id).catch(() => null))?.title ?? '');
+							break;
+						}
+					}
+				}
 				return full;
 			});
 		this.writes.set(id, work);
 		return work;
 	}
+	private record(chat: string, kind: 'failed' | 'replied' | 'remembered', outcome: string) {
+		void this.deps
+			.activity?.({ kind, chat, source: 'chat', outcome: outcome.slice(0, 400) })
+			.catch(() => {});
+	}
 	private card(chat: string, card: BrigadirCard) {
 		return this.append(chat, { kind: 'card', card });
 	}
 	// ---------- a turn ----------
-	async send(id: string, text: string, attachmentIds: string[] = []) {
+	async send(id: string, text: string, attachmentIds: string[] = [], background = false) {
+		await this.checkPause();
 		const live = this.live.get(id);
 		if (live?.busy) throw new Error('Brigadir is still answering');
 		let meta = await this.meta(id);
@@ -414,7 +463,9 @@ export class BrigadirChats {
 		}
 		await this.writeMeta({ ...meta, updatedAt: new Date().toISOString() });
 		void this.broadcastList();
-		await this.turn(id, message, attachments);
+		const turn = this.turn(id, message, attachments);
+		if (background) void turn.catch(() => {});
+		else await turn;
 	}
 	private async readAttachments(chat: string, ids: string[]) {
 		if (!this.deps.attachments) throw new Error('This chat takes no attachments.');
@@ -738,6 +789,7 @@ export class BrigadirChats {
 	 * instructions as the session starts, with the tasks as they are now.
 	 */
 	async voiceStart(id: string, input: { sdp: string; voice: string | null; prompt: string }) {
+		await this.checkPause();
 		const server = await this.server(id);
 		const projects = await this.deps.projects().catch(() => []);
 		const facts = await this.deps.facts().catch(() => ({ text: '', tasks: [] }));
@@ -860,14 +912,36 @@ export class BrigadirChats {
 	answer(chat: string, card: string, action: string, value?: string) {
 		const wait = this.waiting.get(card);
 		if (!wait || wait.chat !== chat) return false;
+		if (
+			wait.request?.kind === 'question' &&
+			!(action === 'reply' && value?.trim()) &&
+			action !== 'cancel' &&
+			action !== 'decline'
+		)
+			return false;
+		if (wait.request?.kind === 'proposal' && !['start', 'decline', 'cancel'].includes(action))
+			return false;
 		this.waiting.delete(card);
+		if (wait.request) this.deps.attention?.();
 		wait.resolve({ action, ...(value !== undefined ? { value } : {}) });
 		return true;
 	}
-	private wait(chat: string, card: string, signal: AbortSignal) {
+	private wait(chat: string, card: string, signal: AbortSignal, request?: BotRequest) {
 		return new Promise<{ action: string; value?: string }>((resolve) => {
-			this.waiting.set(card, { chat, resolve });
-			signal.addEventListener('abort', () => this.answer(chat, card, 'cancel'), { once: true });
+			const abort = () => this.answer(chat, card, 'cancel');
+			this.waiting.set(card, {
+				chat,
+				...(request ? { request } : {}),
+				resolve: (answer) => {
+					signal.removeEventListener('abort', abort);
+					resolve(answer);
+				},
+			});
+			if (signal.aborted || this.live.get(chat)?.stopped) abort();
+			else {
+				signal.addEventListener('abort', abort, { once: true });
+				if (request) this.deps.attention?.(request);
+			}
 		});
 	}
 	/** `Undo` on a setting card: the old value goes back while the setting still has the new one. */
@@ -937,6 +1011,31 @@ export class BrigadirChats {
 				});
 				return 'shown; it opens when the person clicks it';
 			}
+			case 'ask_user': {
+				const question = str('question').trim().slice(0, 500);
+				if (!question) throw new Error('A question is required.');
+				const id = randomUUID();
+				const row = await this.card(chat, { type: 'question', id, question, state: 'waiting' });
+				const { action, value } = await this.wait(chat, id, signal, {
+					kind: 'question',
+					id,
+					chat,
+					title: question,
+					at: row.at,
+				});
+				if (action === 'reply' && value) {
+					await this.card(chat, {
+						type: 'question',
+						id,
+						question,
+						state: 'answered',
+						reply: value,
+					});
+					return value;
+				}
+				await this.card(chat, { type: 'question', id, question, state: 'declined' });
+				return 'declined';
+			}
 			case 'create_task':
 				return this.proposeTask(chat, args, signal);
 			case 'send_to_task':
@@ -987,8 +1086,10 @@ export class BrigadirChats {
 				const saved = await this.memoryStore().update(
 					str('id'),
 					str('text'),
-					this.memorySource(chat)
+					this.memorySource(chat),
+					args.shared === true
 				);
+				if (saved.change !== 'same') this.record(chat, 'remembered', saved.entry.id);
 				return saved.change === 'same' ? 'unchanged' : 'updated';
 			}
 			case 'memory_forget':
@@ -1032,7 +1133,6 @@ export class BrigadirChats {
 	}
 	/** A bot changes only a fact it can see. */
 	private async ownFact(id: string) {
-		if (!this.deps.bot) return;
 		const projects = await this.deps.projects().catch(() => []);
 		if (!(await this.visibleFacts(projects)).some((entry) => entry.id === id))
 			throw new Error(`No fact ${id}.`);
@@ -1052,9 +1152,16 @@ export class BrigadirChats {
 		if (typeof args.project === 'string' && args.project.trim() && !project)
 			throw new Error(`No project ${args.project}.`);
 		const saved = await this.memoryStore().save(
-			{ kind: args.kind, text, project: project?.id ?? null, person: memoryPersonOf(args.person) },
+			{
+				kind: args.kind,
+				shared: args.shared === true,
+				text,
+				project: project?.id ?? null,
+				person: memoryPersonOf(args.person),
+			},
 			this.memorySource(chat)
 		);
+		if (saved.change !== 'same') this.record(chat, 'remembered', saved.entry.id);
 		return saved.change === 'same'
 			? { id: saved.entry.id, saved: 'already remembered' }
 			: { id: saved.entry.id, saved: saved.change };
@@ -1297,8 +1404,16 @@ export class BrigadirChats {
 			base: typeof args.base === 'string' ? args.base : null,
 			state: 'proposed',
 		};
-		await this.card(chat, card);
-		const { action } = await this.wait(chat, card.id, signal);
+		const row = await this.card(chat, card);
+		const { action } = await this.wait(chat, card.id, signal, {
+			kind: 'proposal',
+			chat,
+			id: card.id,
+			title: card.title,
+			project: card.project,
+			prompt: card.prompt,
+			at: row.at,
+		});
 		if (action !== 'start') {
 			await this.card(chat, { ...card, state: 'declined' });
 			return 'declined';
@@ -1312,17 +1427,30 @@ export class BrigadirChats {
 				return `${bot.name} may no longer start this task: its permission or projects changed.`;
 			}
 		}
-		const task = await this.deps.createTask({
-			projectId: ids[0]!,
-			alsoProjects: ids.slice(1),
-			title: card.title,
-			prompt: card.prompt,
-			baseRef: card.base,
-		});
+		const task = await this.deps
+			.createTask({
+				projectId: ids[0]!,
+				alsoProjects: ids.slice(1),
+				title: card.title,
+				prompt: card.prompt,
+				baseRef: card.base,
+			})
+			.catch(async (error: unknown) => {
+				await this.card(chat, { ...card, state: 'declined' });
+				this.record(chat, 'failed', card.title);
+				throw error;
+			});
 		await this.card(chat, { ...card, state: 'started', task });
 		// spec/bots#overview: the task shows in the bot's In progress and Recent activity.
 		void this.deps
-			.activity?.({ kind: 'started-task', source: 'chat', outcome: card.title, task, chat })
+			.activity?.({
+				kind: 'started-task',
+				source: 'chat',
+				outcome: card.title,
+				destination: card.project.slice(0, 400),
+				task,
+				chat,
+			})
 			.catch(() => {});
 		return { task: task.id, project: task.projectId, started: true };
 	}

@@ -1,4 +1,4 @@
-import { isRecord } from './workspace';
+import { isId, isRecord } from './workspace';
 import type { Locale } from './messages';
 
 /**
@@ -47,6 +47,7 @@ export type MemoryEntry = {
 	seen: boolean;
 	/** The text before the last change, for Undo. */
 	previous?: string;
+	overrides?: string;
 	/** Undo took the notice back: `removed` — a new fact, gone from memory but kept for its row; else the old text is back. */
 	undone?: { text: string; removed?: true };
 };
@@ -98,6 +99,7 @@ export function isMemoryEntry(value: unknown): value is MemoryEntry {
 		(value.project === undefined || text(value.project, 128)) &&
 		(value.person === undefined || isPerson(value.person)) &&
 		isSource(value.source) &&
+		(value.overrides === undefined || isId(value.overrides)) &&
 		time(value.created) &&
 		time(value.updated) &&
 		(value.used === undefined || time(value.used)) &&
@@ -142,6 +144,46 @@ export function memoryMatch(
 	return (
 		live.find((entry) => entry.kind === input.kind && fold(entry.text) === fold(input.text)) ?? null
 	);
+}
+// spec/bots#memory: match an explicit override, a person, or an unambiguous labelled fact.
+// Free text without a key is never matched by a guessed topic.
+export function memoryLayers(shared: readonly MemoryEntry[], own: readonly MemoryEntry[]) {
+	const conflicts = new Map<string, MemoryEntry>();
+	const hidden = new Set<string>();
+	const active = shared.filter(memoryActive);
+	const keys = (entry: MemoryEntry) => {
+		const scope = JSON.stringify([entry.kind, entry.project]);
+		const list = [scope + 'text:' + fold(entry.text)];
+		const label = entry.text.match(/^([^:=]{1,100})\s*[:=]\s+\S/u)?.[1];
+		if (label) list.push(scope + 'label:' + fold(label));
+		if (entry.kind === 'person' && entry.person) {
+			if (entry.person.slackId) list.push(scope + 'slack:' + entry.person.slackId);
+			list.push(scope + 'person:' + fold(entry.person.name));
+		}
+		return list;
+	};
+	const index = new Map<string, MemoryEntry>();
+	for (const item of active) {
+		index.set(item.id, item);
+		for (const key of keys(item)) index.set(key, item);
+	}
+	for (const entry of own.filter(memoryActive)) {
+		const match =
+			index.get(entry.overrides ?? '') ??
+			keys(entry)
+				.map((key) => index.get(key))
+				.find(Boolean);
+		if (!match) continue;
+		hidden.add(match.id);
+		if (fold(match.text) !== fold(entry.text)) {
+			conflicts.set(match.id, entry);
+			conflicts.set(entry.id, match);
+		}
+	}
+	return {
+		conflicts,
+		entries: [...own.filter(memoryActive), ...active.filter((item) => !hidden.has(item.id))],
+	};
 }
 /** spec/settings-modules-and-onboarding#memory-what: text that looks like a token, a key or a password is never kept. */
 export function memorySecret(value: string): boolean {
@@ -318,17 +360,31 @@ export function memoryPersonOf(value: unknown): MemoryPerson | null {
 	return { name: value.name.trim().slice(0, 120), ...(slackId ? { slackId } : {}) };
 }
 /** spec/settings-modules-and-onboarding#memory-store: what the renderer asks main to do with memory. */
-export type MemoryAction =
-	| { kind: 'edit'; id: string; text: string; fact?: MemoryKind; project?: string | null }
+export type MemoryAction = { bot?: string | null } & (
+	| {
+			kind: 'edit';
+			id: string;
+			text: string;
+			fact?: MemoryKind;
+			project?: string | null;
+			moveTo?: string | null;
+	  }
 	| { kind: 'forget'; id: string }
 	/** `text` — what the notice showed: Undo works while the entry still holds it. */
 	| { kind: 'undo'; id: string; text: string }
 	| { kind: 'add'; text: string; fact: MemoryKind; project: string | null }
 	/** Forget's toast Undo: the entry back as it was. */
 	| { kind: 'restore'; entry: MemoryEntry }
-	| { kind: 'seen'; ids: string[] };
+	| { kind: 'seen'; ids: string[] }
+);
 export function isMemoryAction(value: unknown): value is MemoryAction {
 	if (!isRecord(value)) return false;
+	if (value.bot != null && !isId(value.bot)) return false;
+	if (
+		value.moveTo != null &&
+		(!isId(value.moveTo) || (value.bot != null && value.bot !== value.moveTo))
+	)
+		return false;
 	const id = (v: unknown) => typeof v === 'string' && /^[a-z0-9-]{8,64}$/.test(v);
 	const project = (v: unknown) =>
 		v === null || (typeof v === 'string' && v.length > 0 && v.length <= 128);

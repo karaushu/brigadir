@@ -760,7 +760,9 @@ export const ipcTable = {
 			a.length === 4 &&
 			isId(a[0]) &&
 			isId(a[1]) &&
-			['apply', 'cancel', 'secret', 'start', 'decline', 'close'].includes(a[2] as string) &&
+			['apply', 'cancel', 'secret', 'start', 'decline', 'close', 'reply'].includes(
+				a[2] as string
+			) &&
 			(a[3] === null || (typeof a[3] === 'string' && a[3].length <= 500)),
 	},
 	undoBrigadirCard: {
@@ -790,8 +792,8 @@ export const ipcTable = {
 		kind: 'invoke',
 		channel: 'memory:read',
 		class: 'client',
-		arity: 0,
-		validate: noArgs,
+		arity: 1,
+		validate: (a) => a.length === 1 && (a[0] == null || isId(a[0])),
 	},
 	memoryAction: {
 		kind: 'invoke',

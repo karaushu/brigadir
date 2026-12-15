@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import { create } from 'zustand';
 import {
 	commandAccelerator,
+	botRequests,
+	type BotView,
 	defaultKeymap,
 	formatAccelerator,
 	groupNotices,
@@ -23,6 +25,8 @@ import { Popover } from './ui/Popover';
 import { ProjectIcon } from './ui/ProjectIcon';
 import { RepeatCount } from './ui/RepeatCount';
 import { setToastLogger, type ToastAction } from './ui/Toast';
+import { BotRequestRow } from './ui/BotRequestRow';
+import { botName } from './bots-data';
 import { useWorkspace } from './store';
 import s from './NotificationCenter.module.css';
 
@@ -133,12 +137,14 @@ const act = (action: Parameters<typeof window.brigadir.noticeCenterAction>[0]) =
 	void window.brigadir.noticeCenterAction(action).catch(() => {});
 
 export function NotificationBell({
+	bots = [],
 	locale,
 	size,
 	placement = 'strip',
 }: {
 	locale: Locale;
 	size: 's' | 'm' | 'xl';
+	bots?: readonly BotView[];
 	/** spec/sidebar#section-rail: in the sections rail the bell stands in the column and its popover opens beside it. */ placement?:
 		'strip' | 'rail';
 }) {
@@ -154,10 +160,12 @@ export function NotificationBell({
 		const timer = setInterval(() => setNow(Date.now()), 30_000);
 		return () => clearInterval(timer);
 	}, [open]);
-	const unread = unreadNotices(entries),
-		dot = pending.length ? 'var(--amber)' : unread ? 'var(--accent)' : null,
+	const requests = botRequests(bots),
+		count = requests.length + pending.length,
+		unread = unreadNotices(entries),
+		dot = count ? 'var(--amber)' : unread ? 'var(--accent)' : null,
 		name = t(locale, 'Notifications'),
-		state = pending.length ? t(locale, 'Needs you') : unread ? t(locale, 'Unread') : null,
+		state = count ? t(locale, 'Needs you') : unread ? t(locale, 'Unread') : null,
 		label = state ? `${name} · ${state}` : name,
 		shortcut = ((key) => (key ? formatAccelerator(key) : undefined))(
 			commandAccelerator(
@@ -171,6 +179,7 @@ export function NotificationBell({
 		live = pending;
 	/** ↑↓ walk the rows' main buttons; ⌫ takes a history row away (spec/notifications-slack-notes-and-schedules#notification-center). */
 	const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+		if (event.target instanceof HTMLInputElement) return;
 		const rows = [
 				...(list.current?.querySelectorAll<HTMLButtonElement>('[data-notice-main]') ?? []),
 			],
@@ -190,13 +199,28 @@ export function NotificationBell({
 		}
 	};
 	const sections: ReactNode[] = [];
-	if (live.length)
+	if (count)
 		sections.push(
 			<section key="needs" className={s.needs} aria-label={t(locale, 'Needs you')}>
 				<h3 className={s.section}>
-					{t(locale, 'Needs you')} · <b>{live.length}</b>
+					{t(locale, 'Needs you')} · <b>{count}</b>
 				</h3>
 				<ul className={s.rows}>
+					{requests.map(({ request, view, slot }) => (
+						<li key={request.id}>
+							<BotRequestRow
+								request={request}
+								owner={{ bot: view.bot, name: botName(view.bot, locale), slot }}
+								locale={locale}
+								open={() => {
+									close();
+									useWorkspace
+										.getState()
+										.openBot(view.bot.id, 'chat' in request ? request.chat : null, 'overview');
+								}}
+							/>
+						</li>
+					))}
 					{live.map((item) => (
 						<LiveRow key={item.id} item={item} locale={locale} close={close} />
 					))}
@@ -232,7 +256,7 @@ export function NotificationBell({
 				aria-haspopup="dialog"
 				aria-expanded={open}
 				opensPopover
-				data-notice-bell={pending.length ? 'needs' : unread ? 'unread' : 'idle'}
+				data-notice-bell={count ? 'needs' : unread ? 'unread' : 'idle'}
 				onClick={() => useNoticeCenter.setState({ open: !open })}>
 				<Glyph name="bell" size={16} />
 			</IconButton>
@@ -273,7 +297,7 @@ export function NotificationBell({
 									locale,
 									filter === 'unread'
 										? 'No unread notifications'
-										: live.length
+										: count
 											? 'History is empty'
 											: 'No notifications'
 								)}

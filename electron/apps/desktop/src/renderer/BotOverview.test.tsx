@@ -1,0 +1,77 @@
+import { describe, it, expect } from 'vitest';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { brigadirBot, type BotView, type AgentTask } from '@brigadir/core';
+import { AllBots, BotOverview } from './BotOverview';
+
+const at = '2026-01-01T10:00:00Z';
+const tasks: AgentTask[] = [
+	{ projectId: 'p', id: 'a', title: 'Build', status: 'working' },
+	{ projectId: 'p', id: 'b', title: 'Wait', status: 'queued' },
+];
+const props = {
+	locale: 'en' as const,
+	projects: [],
+	tasks,
+	onOpenChat: () => {},
+	onOpenTask: () => {},
+};
+const view: BotView = {
+	bot: {
+		...brigadirBot(null),
+		id: 'scout',
+		name: 'Scout',
+		template: 'ciWatcher',
+		folded: { needs: ['old'] },
+		visited: 1,
+	},
+	chats: [],
+	archived: [],
+	requests: [{ kind: 'question', title: 'Which branch?', id: 'q', at, chat: 'c' }],
+	activity: [
+		...tasks.map((task) => ({
+			kind: 'started-task' as const,
+			source: 'chat',
+			outcome: task.title,
+			task,
+			at,
+		})),
+		{ kind: 'failed', at, source: 'chat', outcome: 'Offline' },
+		{ kind: 'replied', at, source: 'chat', outcome: 'Old' },
+	],
+};
+describe('spec/bots#overview', () => {
+	it('opens for a fresh request, limits recent activity and leaves template triggers out', () => {
+		const html = renderToStaticMarkup(
+			<BotOverview {...props} view={view} wide={false} onTriggers={() => {}} />
+		);
+		expect([...html.matchAll(/data-bot-section="([^"]+)"/g)].map((match) => match[1])).toEqual([
+			'needs',
+			'activity',
+			'progress',
+			'waiting',
+		]);
+		expect(html).toMatch(/data-bot-section="needs".*?aria-expanded="true"/);
+		expect(html.match(/data-bot-activity=/g)).toHaveLength(3);
+		expect(html).toContain('View all');
+		expect(html).toContain('Which branch?');
+	});
+	it('shows distinct requests and factual counts since the visit, without waiting work', () => {
+		const html = renderToStaticMarkup(
+			<AllBots
+				{...props}
+				state={{ bots: [view, { ...view, bot: brigadirBot(null), activity: [] }] }}
+			/>
+		);
+		expect(html.match(/data-bot-request=/g)).toHaveLength(1);
+		expect(html).toContain('Scout');
+		expect(html).toContain('Started a task · 2');
+		expect(html).not.toContain('Replied in chat');
+		expect(html).toContain('data-bot-task="a"');
+		expect(html).not.toContain('data-bot-task="b"');
+	});
+	it('renders the localized failure state', () => {
+		expect(
+			renderToStaticMarkup(<AllBots {...props} locale="uk" state={{ error: true, bots: [] }} />)
+		).toContain('Не вдалося завантажити ботів.');
+	});
+});

@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	memoryActive,
+	memoryLayers,
+	type Bot,
 	memoryCount,
 	memoryGroups,
 	relativeAge,
@@ -13,7 +15,7 @@ import {
 	type Project,
 	type AgentTask,
 } from '@brigadir/core';
-import { Button } from './ui/Controls';
+import { Button, Popup, Segments } from './ui/Controls';
 import { EmptyState } from './ui/EmptyState';
 import { FoldButton } from './ui/FoldButton';
 import { Glyph } from './ui/Glyph';
@@ -23,6 +25,7 @@ import { SearchField } from './ui/PanelSearch';
 import { MenuItem, MenuPopover } from './ui/Popover';
 import { ProjectIcon } from './ui/ProjectIcon';
 import { showToast } from './ui/Toast';
+import { botName } from './bots-data';
 import { useBrigadirMemory } from './brigadir-data';
 import { memoryError } from './MemoryNotice';
 import chat from './BrigadirChat.module.css';
@@ -36,13 +39,20 @@ const kindNames: Record<MemoryKind, MessageKey> = {
 	preference: 'Preference',
 	fact: 'Fact',
 };
-type Editing = { id: string | null; text: string; kind: MemoryKind; project: string | null };
+type Editing = {
+	scope: string | null;
+	id: string | null;
+	text: string;
+	kind: MemoryKind;
+	project: string | null;
+};
 
 /**
  * spec/settings-modules-and-onboarding#memory-screen: everything Brigadir keeps, in the main area of its section — groups by kind, each fact with
  * its project, source and date; Edit and Forget on hover; Add; ↑↓ ↩ ⌫ and ⌘F. Facts not yet seen carry the accent dot until shown here.
  */
 export function MemoryScreen({
+	bot,
 	locale,
 	lit,
 	projects,
@@ -55,6 +65,7 @@ export function MemoryScreen({
 	locale: Locale;
 	/** spec/bots#memory: the bot panel's Memory tab — the filter and `Add` on one row under the tabs, no title strip. */
 	inPanel?: boolean;
+	bot?: Bot;
 	/** The entry `Open memory` came for: lit for 1.5 s. */
 	lit: string | null;
 	projects: readonly Project[];
@@ -63,7 +74,14 @@ export function MemoryScreen({
 	onOpenChat(id: string): void;
 	onOpenTask(task: { projectId: string; id: string }): void;
 }) {
-	const doc = useBrigadirMemory(),
+	const shared = useBrigadirMemory(),
+		own = useBrigadirMemory(!!bot, bot?.id),
+		[scope, setScope] = useState<string | null>(null),
+		doc = scope ? own : shared,
+		conflicts = useMemo(
+			() => memoryLayers(shared?.entries ?? [], bot ? (own?.entries ?? []) : []).conflicts,
+			[shared, own, bot]
+		),
 		[query, setQuery] = useState(''),
 		[folded, setFolded] = useState<MemoryKind[]>([]),
 		[cursor, setCursor] = useState<string | null>(lit),
@@ -98,37 +116,72 @@ export function MemoryScreen({
 		if (!lit) return;
 		setGlow(lit);
 		setCursor(lit);
-		const entry = facts.find((item) => item.id === lit);
+		const privateEntry = own?.entries.find((e) => e.id === lit);
+		const entry = privateEntry ?? shared?.entries.find((e) => e.id === lit);
+		if (bot) setScope(privateEntry ? bot.id : null);
+		setQuery('');
 		if (entry) setFolded((list) => list.filter((kind) => kind !== entry.kind));
 		const timer = setTimeout(() => setGlow(null), 1500);
 		requestAnimationFrame(() =>
 			list.current?.querySelector(`[data-memory-row="${lit}"]`)?.scrollIntoView({ block: 'center' })
 		);
 		return () => clearTimeout(timer);
-	}, [lit, doc !== null]);
+	}, [lit, shared !== null, own !== null]);
 	// The screen has shown them: the dot goes after a moment, so the person sees which were new.
-	const unseen = facts.filter((entry) => !entry.seen).map((entry) => entry.id);
+	const visible = new Set(order);
+	const unseen = shown
+		.filter((entry) => !entry.seen && visible.has(entry.id))
+		.map((entry) => entry.id);
 	useEffect(() => {
 		if (!unseen.length) return;
-		const timer = setTimeout(
-			() => void window.brigadir.memoryAction({ kind: 'seen', ids: unseen }).catch(() => {}),
-			2500
-		);
-		return () => clearTimeout(timer);
-	}, [unseen.join(',')]);
+		const timers = new Map<Element, ReturnType<typeof setTimeout>>();
+		const ready = new Set<string>();
+		let flush: ReturnType<typeof setTimeout> | undefined;
+		const mark = (id: string) => {
+			ready.add(id);
+			flush ??= setTimeout(() => {
+				void window.brigadir
+					.memoryAction({ kind: 'seen', bot: scope, ids: [...ready] })
+					.catch(() => {});
+				ready.clear();
+				flush = undefined;
+			}, 20);
+		};
+		const observer = new IntersectionObserver((changes) => {
+			for (const change of changes) {
+				const el = change.target;
+				clearTimeout(timers.get(el));
+				const id = el.getAttribute('data-memory-row');
+				if (change.isIntersecting && id)
+					timers.set(
+						el,
+						setTimeout(() => {
+							mark(id);
+						}, 2500)
+					);
+			}
+		});
+		for (const el of list.current?.querySelectorAll('[data-new][data-memory-row]') ?? [])
+			observer.observe(el);
+		return () => {
+			observer.disconnect();
+			clearTimeout(flush);
+			for (const timer of timers.values()) clearTimeout(timer);
+		};
+	}, [scope, unseen.join(','), editing?.id]);
 	const act = (action: Parameters<typeof window.brigadir.memoryAction>[0]) =>
-		window.brigadir.memoryAction(action).catch((error: unknown) => {
+		window.brigadir.memoryAction({ bot: scope, ...action }).catch((error: unknown) => {
 			memoryError(locale, error);
 			throw error;
 		});
-	const forget = (entry: MemoryEntry) => {
+	const forget = (entry: MemoryEntry, layer = scope) => {
 		const next = order[order.indexOf(entry.id) + 1] ?? order[order.indexOf(entry.id) - 1] ?? null;
-		void act({ kind: 'forget', id: entry.id }).then(
+		void act({ kind: 'forget', bot: layer, id: entry.id }).then(
 			() => {
 				setCursor(next);
 				showToast(`${t(locale, 'Forgot:')} ${entry.text}`, {
 					label: t(locale, 'Undo (memory)'),
-					run: () => void act({ kind: 'restore', entry }).catch(() => {}),
+					run: () => void act({ kind: 'restore', bot: layer, entry }).catch(() => {}),
 				});
 			},
 			() => {}
@@ -139,10 +192,26 @@ export function MemoryScreen({
 		const text = editing.text.trim();
 		if (!text) return;
 		const done = editing.id
-			? act({ kind: 'edit', id: editing.id, text, fact: editing.kind, project: editing.project })
-			: act({ kind: 'add', text, fact: editing.kind, project: editing.project });
+			? act({
+					kind: 'edit',
+					moveTo: editing.scope,
+					id: editing.id,
+					text,
+					fact: editing.kind,
+					project: editing.project,
+				})
+			: act({
+					kind: 'add',
+					bot: editing.scope,
+					text,
+					fact: editing.kind,
+					project: editing.project,
+				});
 		void done.then(
-			() => setEditing(null),
+			() => {
+				setScope(editing.scope);
+				setEditing(null);
+			},
 			() => {}
 		);
 	};
@@ -172,7 +241,12 @@ export function MemoryScreen({
 		return { text: t(locale, 'Added by you'), open: null };
 	};
 	const keys = (event: React.KeyboardEvent<HTMLDivElement>) => {
-		if (editing || event.target instanceof HTMLInputElement) return;
+		if (
+			editing ||
+			event.target instanceof HTMLInputElement ||
+			event.target instanceof HTMLButtonElement
+		)
+			return;
 		const at = cursor ? order.indexOf(cursor) : -1;
 		if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 			event.preventDefault();
@@ -193,6 +267,7 @@ export function MemoryScreen({
 		if (event.key === 'Enter') {
 			event.preventDefault();
 			setEditing({
+				scope,
 				id: entry.id,
 				text: entry.text,
 				kind: entry.kind,
@@ -206,7 +281,7 @@ export function MemoryScreen({
 	const add = () => {
 		setQuery('');
 		setFolded((list) => list.filter((kind) => kind !== 'fact'));
-		setEditing({ id: null, text: '', kind: 'fact', project: null });
+		setEditing({ scope, id: null, text: '', kind: 'fact', project: null });
 	};
 	return (
 		<section
@@ -219,6 +294,33 @@ export function MemoryScreen({
 					filter.current?.focus();
 				}
 			}}>
+			{bot && (
+				<div className={s.layers} data-size="m">
+					<Segments
+						stretch
+						label={t(locale, 'Memory')}
+						value={scope ? 'own' : 'shared'}
+						options={[
+							{
+								value: 'shared',
+								label: t(locale, 'Shared'),
+								tail:
+									'· ' + (shared?.entries.filter(memoryActive).length ?? 0).toLocaleString(locale),
+							},
+							{
+								value: 'own',
+								label: botName(bot, locale),
+								tail: '· ' + (own?.entries.filter(memoryActive).length ?? 0).toLocaleString(locale),
+							},
+						]}
+						onChange={(value) => {
+							setEditing(null);
+							setCursor(null);
+							setScope(value === 'own' ? bot.id : null);
+						}}
+					/>
+				</div>
+			)}
 			<header className={inPanel ? s.panelHead : `${chat.head} ${s.head}`} data-size="m">
 				{!inPanel && (
 					<>
@@ -253,7 +355,9 @@ export function MemoryScreen({
 					{t(locale, 'Add')}
 				</Button>
 			</header>
-			{!doc ? (
+			{doc?.error ? (
+				<EmptyState glyph="brain" title={t(locale, 'Could not load memory.')} />
+			) : !doc ? (
 				<div className={s.scroll}>
 					<div className={s.column}>
 						<SkeletonRows count={6} height={44} />
@@ -295,6 +399,7 @@ export function MemoryScreen({
 										<Editor
 											locale={locale}
 											editing={editing}
+											bot={bot}
 											projects={projects}
 											onChange={setEditing}
 											onSave={save}
@@ -308,6 +413,7 @@ export function MemoryScreen({
 													key={entry.id}
 													locale={locale}
 													editing={editing}
+													bot={bot}
 													projects={projects}
 													onChange={setEditing}
 													onSave={save}
@@ -329,6 +435,7 @@ export function MemoryScreen({
 													onSelect={() => setCursor(entry.id)}
 													onEdit={() =>
 														setEditing({
+															scope,
 															id: entry.id,
 															text: entry.text,
 															kind: entry.kind,
@@ -336,6 +443,26 @@ export function MemoryScreen({
 														})
 													}
 													onForget={() => forget(entry)}
+													conflict={conflicts.get(entry.id)}
+													onKeep={() => {
+														const other = conflicts.get(entry.id);
+														if (other && bot) forget(other, scope ? null : bot.id);
+													}}
+													otherLabel={scope ? t(locale, 'Shared') : bot ? botName(bot, locale) : ''}
+													onShare={
+														scope
+															? () =>
+																	void act({
+																		kind: 'edit',
+																		id: entry.id,
+																		text: entry.text,
+																		moveTo: null,
+																	}).then(
+																		() => setScope(null),
+																		() => {}
+																	)
+															: undefined
+													}
 												/>
 											)
 										)}
@@ -350,6 +477,10 @@ export function MemoryScreen({
 	);
 }
 function Row({
+	conflict,
+	onKeep,
+	onShare,
+	otherLabel,
 	entry,
 	locale,
 	project,
@@ -371,6 +502,10 @@ function Row({
 	onSelect(): void;
 	onEdit(): void;
 	onForget(): void;
+	conflict: MemoryEntry | undefined;
+	onKeep(): void;
+	onShare: (() => void) | undefined;
+	otherLabel: string;
 }) {
 	const own = project >= 0 ? projects[project]! : null;
 	return (
@@ -388,6 +523,22 @@ function Row({
 				<span>{entry.text}</span>
 				{!entry.seen && <i className={s.dot} aria-label={t(locale, 'New')} />}
 			</span>
+			{conflict && (
+				<div className={s.conflict}>
+					<strong>{t(locale, 'Conflicts with a shared fact')}</strong>
+					<span>
+						{otherLabel} · {conflict.text}
+					</span>
+					<div data-size="s">
+						<Button variant="ghost" onClick={onKeep}>
+							{t(locale, 'Keep this fact')}
+						</Button>
+						<Button variant="ghost" onClick={onForget}>
+							{t(locale, 'Keep the other fact')}
+						</Button>
+					</div>
+				</div>
+			)}
 			<span className={s.line} data-size="s">
 				{own && (
 					<>
@@ -434,11 +585,19 @@ function Row({
 					</Button>
 				</span>
 			</span>
+			{onShare && !conflict && (
+				<div data-size="s" className={s.share}>
+					<Button variant="ghost" onClick={onShare}>
+						{t(locale, 'Share with all bots')}
+					</Button>
+				</div>
+			)}
 		</div>
 	);
 }
 /** Edit and Add: the fact as a field in place (`↩` saves, `Esc` cancels), its kind and project as popups beside it. */
 function Editor({
+	bot,
 	locale,
 	editing,
 	projects,
@@ -448,6 +607,7 @@ function Editor({
 }: {
 	locale: Locale;
 	editing: Editing;
+	bot: Bot | undefined;
 	projects: readonly Project[];
 	onChange(next: Editing): void;
 	onSave(): void;
@@ -494,6 +654,25 @@ function Editor({
 				onClick={() => setMenu(menu === 'project' ? null : 'project')}>
 				{project?.name ?? t(locale, 'No project')}
 				<Glyph name="chevron-down" size={9} />
+			</Button>
+			{bot && (
+				<Popup
+					fit
+					header={{ title: t(locale, 'Memory'), locale }}
+					label={t(locale, 'Memory')}
+					value={editing.scope ? 'own' : 'shared'}
+					options={[
+						{ value: 'shared', label: t(locale, 'Shared with all bots') },
+						{ value: 'own', label: t(locale, '{bot} only').replace('{bot}', botName(bot, locale)) },
+					]}
+					onChange={(value) => onChange({ ...editing, scope: value === 'own' ? bot.id : null })}
+				/>
+			)}
+			<Button onClick={onSave} disabled={!editing.text.trim()}>
+				{t(locale, 'Save')}
+			</Button>
+			<Button variant="ghost" onClick={onCancel}>
+				{t(locale, 'Cancel')}
 			</Button>
 			<MenuPopover
 				open={menu === 'kind'}

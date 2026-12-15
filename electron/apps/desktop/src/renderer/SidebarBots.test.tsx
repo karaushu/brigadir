@@ -123,9 +123,10 @@ describe('the Bots list (spec/bots#sidebar)', () => {
 		expect(scout).toContain('>Scout</span>');
 		expect(scout).toMatch(/<small[^>]*>No chats yet<\/small>/);
 	});
-	it('says `Paused` before the second line of a paused bot', () => {
+	it('shows a Paused tag alongside the second line', () => {
 		const html = render([brigadir(), view(bot('scout', 'Scout', { paused: true }))]);
-		expect(section(html, 'scout')).toContain('Paused · No chats yet');
+		expect(section(html, 'scout')).toContain('>Paused</span>');
+		expect(section(html, 'scout')).toContain('>No chats yet</small>');
 		expect(section(html, 'scout')).toContain('data-paused="true"');
 	});
 	it('lists at most five chats under an open bot, then `Show more`', () => {
@@ -263,4 +264,24 @@ describe('the fold button (spec/bots#fold)', () => {
 			collapsed: false,
 		});
 	});
+});
+it('keeps the newest reason and a distinct count on a folded row', () => {
+	const request = {
+		kind: 'question' as const,
+		id: 'q',
+		chat: 'chat-0001',
+		at: '2026-01-01',
+		title: 'Which project?',
+	};
+	const scout = {
+		...view(bot('scout', 'Scout', { collapsed: true })),
+		requests: [
+			request,
+			request,
+			{ ...request, id: 'next', at: '2026-01-02', title: 'Which branch?' },
+		],
+	};
+	const html = render([brigadir(), scout]);
+	expect(section(html, 'scout')).toContain('Question · Which branch?');
+	expect(section(html, 'scout')).toContain('Needs you · 2');
 });

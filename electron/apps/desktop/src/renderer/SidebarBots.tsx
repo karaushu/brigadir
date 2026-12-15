@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import {
 	brigadirBotId,
+	botRequests,
 	relativeAge,
 	setupInProgress,
 	t,
@@ -12,7 +13,9 @@ import {
 	type MessageKey,
 } from '@brigadir/core';
 import { SearchField } from './ui/PanelSearch';
-import { IconButton } from './ui/Controls';
+import { CountPill } from './ui/Rail';
+import { Tag } from './ui/Tag';
+import { Button, IconButton } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { Glyph } from './ui/Glyph';
 import { SkeletonRows } from './ui/Loading';
@@ -53,6 +56,7 @@ export function SidebarBots({
 	all,
 	onOpen,
 	onAllBots,
+	onRequests,
 	onNewBot,
 	onIcon,
 	onSettings,
@@ -64,6 +68,7 @@ export function SidebarBots({
 	all: boolean;
 	onOpen(bot: string, chat: string | null): void;
 	onAllBots(): void;
+	onRequests?(bot: string, chat: string | null): void;
 	onNewBot(): void;
 	/** `Bot icon…`: the picker over the row's tile. */
 	onIcon(bot: string, anchor: HTMLElement | null): void;
@@ -163,9 +168,23 @@ export function SidebarBots({
 		const visible = expanded ? chats : [...head, ...extra];
 		const archiveOpen = archives.includes(bot.id);
 		const setup = bot.id === brigadirBotId ? setups[0] : undefined;
-		const second = setup
-			? setupStatus(locale, setup)
-			: (view.chats[0]?.title ?? '') || t(locale, view.chats[0] ? 'New chat' : 'No chats yet');
+		const requests = botRequests([view]);
+		const newest = requests[0]?.request;
+		const second = newest
+			? [
+					t(
+						locale,
+						newest.kind === 'proposal'
+							? 'Task proposal'
+							: newest.kind === 'question'
+								? 'Question'
+								: 'Needs you'
+					),
+					newest.title,
+				].join(' · ')
+			: setup
+				? setupStatus(locale, setup)
+				: (view.chats[0]?.title ?? '') || t(locale, view.chats[0] ? 'New chat' : 'No chats yet');
 		const lit =
 			bot.id === selectedBot &&
 			!all &&
@@ -210,11 +229,26 @@ export function SidebarBots({
 								void botMenu(view);
 							}}>
 							<span className={b.name}>{botName(bot, locale)}</span>
-							<small className={b.second}>
-								{bot.paused ? `${t(locale, 'Paused')} · ${second}` : second}
+							<small className={b.second} data-request={!!newest || undefined}>
+								{second}
 							</small>
 						</button>
 					</h3>
+					{bot.paused && (
+						<span className={b.paused}>
+							<Tag>{t(locale, 'Paused')}</Tag>
+						</span>
+					)}
+					{newest && (
+						<span data-size="s">
+							<Button
+								variant="ghost"
+								aria-label={t(locale, 'Needs you') + ' · ' + requests.length}
+								onClick={() => onRequests?.(bot.id, 'chat' in newest ? newest.chat : null)}>
+								<CountPill count={requests.length} />
+							</Button>
+						</span>
+					)}
 				</div>
 				<div
 					className={styles.projectDisclosure}
@@ -279,7 +313,9 @@ export function SidebarBots({
 				</IconButton>
 			</div>
 			<div data-sidebar-list data-sidebar-bots className={styles.projectList}>
-				{!state ? (
+				{state?.error ? (
+					<p className={styles.muted}>{t(locale, 'Could not load bots.')}</p>
+				) : !state ? (
 					<SkeletonRows count={3} height={52} />
 				) : (
 					<>
@@ -293,6 +329,7 @@ export function SidebarBots({
 									<Glyph name="bots" size={16} />
 								</span>
 								<span className={b.chatTitle}>{t(locale, 'All bots')}</span>
+								<CountPill count={botRequests(bots).length} />
 							</button>
 						)}
 						{shown.map((view) => botRow(view, bots.indexOf(view)))}

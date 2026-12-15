@@ -299,3 +299,21 @@ describe('BotStore (spec/bots#storage)', () => {
 		expect((await store.list()).filter((bot) => bot.name === 'Scout')).toHaveLength(1);
 	});
 });
+
+it('keeps full activity after a torn line and persists independent visit and fold state', async () => {
+	const { store, root, changed } = await setup();
+	const bot = await store.create(draft());
+	await writeFile(join(root, bot.id, 'activity.jsonl'), '{"torn"');
+	await Promise.all(
+		Array.from({ length: 52 }, (_, i) =>
+			store.record(bot.id, { kind: 'replied', source: 'chat', outcome: String(i) })
+		)
+	);
+	await store.visit(bot.id, 52);
+	await store.fold(bot.id, 'needs', ['ask']);
+	const fresh = new BotStore({ root, changed });
+	expect(await fresh.activity(bot.id, Infinity)).toHaveLength(52);
+	expect(await fresh.get(bot.id)).toMatchObject({ visited: 52, folded: { needs: ['ask'] } });
+	expect((await fresh.get('brigadir')).visited).toBeUndefined();
+	expect((await fresh.duplicate(bot.id)).visited).toBe(0);
+});

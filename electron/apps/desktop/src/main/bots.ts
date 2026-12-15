@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { appendFile, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { open, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicJson, atomicText, readDocument, safePath } from '@brigadir/persistence';
 import {
@@ -21,6 +21,8 @@ import {
 	type BotDraft,
 	type BotPanel,
 	type BotPatch,
+	type OverviewSection,
+	isBotActivity,
 	type ProjectIcon,
 } from '@brigadir/core';
 
@@ -51,7 +53,7 @@ const missing = (error: unknown) => isRecord(error) && error.code === 'ENOENT';
 
 /**
  * spec/bots#storage: the bots on disk — `bots.json` holds the order, `<id>/bot.json` each bot (rule 10, atomic, sorted keys). Brigadir is the
- * bot `brigadir`, made on first run; its chats, memory and setups stay in `~/.brigadir/assistant/`. Main owns every file: writes go through
+ * bot `brigadir`, made on first run; its chats, shared memory and setups stay in `~/.brigadir/assistant/`. Main owns every file: writes go through
  * one queue so two windows never interleave.
  */
 export class BotStore {
@@ -219,6 +221,17 @@ export class BotStore {
 			};
 		});
 	}
+	fold(id: string, section: OverviewSection, requests: string[] | null) {
+		return this.edit(id, (bot) => {
+			const folded = { ...bot.folded };
+			if (requests) folded[section] = requests;
+			else delete folded[section];
+			return { ...bot, folded };
+		});
+	}
+	visit(id: string, count: number) {
+		return this.edit(id, (bot) => ({ ...bot, visited: Math.max(bot.visited ?? 0, count) }));
+	}
 	pause(id: string, paused: boolean) {
 		return this.edit(id, (bot) => ({ ...bot, paused }));
 	}
@@ -265,6 +278,8 @@ export class BotStore {
 		const named = (n: number) => `${source.name.slice(0, 40 - ` ${n}`.length).trimEnd()} ${n}`;
 		const copy: Bot = {
 			...source,
+			folded: {},
+			visited: 0,
 			id: randomUUID(),
 			name: named(2),
 			slack: { mode: 'brigadir' },
@@ -297,29 +312,47 @@ export class BotStore {
 		// The exact stored id: a differently cased one on a case-insensitive disk is not this bot.
 		await this.get(id);
 		await this.serial(async () => {
+			this.histories.delete(id);
 			await rm(await this.botPath(id), { recursive: true, force: true });
 			await this.writeOrder((await this.readOrder()).filter((item) => item !== id));
 		});
 		this.changed();
 	}
 	/** spec/bots#activity: the latest actions, newest first. */
-	async activity(id: string): Promise<BotActivity[]> {
-		const text = await readFile(await this.botPath(id, 'activity.jsonl'), 'utf8').catch(() => '');
-		return parseBotActivity(
-			text
-				.split('\n')
-				.slice(-activityLimit - 1)
-				.join('\n')
-		).slice(0, activityLimit);
+	private histories = new Map<string, BotActivity[]>();
+	async activity(id: string, limit = activityLimit): Promise<BotActivity[]> {
+		return this.serial(async () => {
+			let history = this.histories.get(id);
+			if (!history) {
+				const text = await readFile(await this.botPath(id, 'activity.jsonl'), 'utf8').catch(
+					(error: unknown) => {
+						if (missing(error)) return '';
+						throw error;
+					}
+				);
+				history = parseBotActivity(text);
+				this.histories.set(id, history);
+			}
+			return history.slice(0, limit);
+		});
 	}
 	async record(id: string, entry: Omit<BotActivity, 'at'>) {
 		await this.serial(async () => {
-			await mkdir(await this.botPath(id), { recursive: true, mode: 0o700 });
-			await appendFile(
-				await this.botPath(id, 'activity.jsonl'),
-				`${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`,
-				{ mode: 0o600 }
-			);
+			const row = { ...entry, at: new Date().toISOString() };
+			if (!isBotActivity(row)) throw new Error('Invalid bot activity');
+			if (!(await this.readOne(id))) throw new Error('This bot is gone.');
+			const file = await this.botPath(id, 'activity.jsonl');
+			const handle = await open(file, 'a+', 0o600);
+			try {
+				const { size } = await handle.stat();
+				const last = Buffer.alloc(1);
+				if (size) await handle.read(last, 0, 1, size - 1);
+				const separator = size && last[0] !== 10 ? '\n' : '';
+				await handle.appendFile(separator + JSON.stringify({ schemaVersion: 1, ...row }) + '\n');
+			} finally {
+				await handle.close();
+			}
+			this.histories.get(id)?.unshift(row);
 		});
 		this.deps.changed();
 	}

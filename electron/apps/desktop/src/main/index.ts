@@ -10,9 +10,10 @@ import {
 	brigadirBotId,
 	type Bot,
 	type BotAction,
+	type BotRequest,
 	type BotsState,
 } from '@brigadir/core';
-import { BrigadirMemory, memoryWords } from './brigadir-memory';
+import { BotMemory, BrigadirMemory, memoryWords } from './brigadir-memory';
 import { BrigadirChatMcp } from './brigadir-chat-mcp';
 import { TodoStore } from './todo-store';
 import { TodoReminders, type FiredReminder, type ReminderDelivery } from './todo-reminders';
@@ -1858,7 +1859,7 @@ async function todoReminderAnswer(
 		});
 	return 'answered';
 }
-/** spec/settings-modules-and-onboarding#memory-store: one Brigadir memory for the chats, Slack, the memory pass and the windows. */
+/** spec/settings-modules-and-onboarding#memory-store: Shared memory for bot chats, Slack, the memory pass and the windows. */
 let memoryOnce: Promise<BrigadirMemory> | undefined;
 const sharedMemory = () =>
 	(memoryOnce ??= resolveDataRoot(process.env.BRIGADIR_DATA_DIR).then(
@@ -4812,6 +4813,39 @@ void app.whenReady().then(async () => {
 			},
 		}
 	);
+	const shared = await sharedMemory();
+	const layers = new Map<string, BotMemory>();
+	function memoryOf(id: string) {
+		let memory = layers.get(id);
+		if (!memory) {
+			memory = new BotMemory(
+				shared,
+				new BrigadirMemory({
+					shared,
+					root: join(dataRoot, 'bots', id),
+					changed: (doc) => clients.broadcast('memory:changed', { ...doc, bot: id }),
+				})
+			);
+			layers.set(id, memory);
+		}
+		return memory;
+	}
+	function attention(id: string, request?: BotRequest) {
+		botsChanged();
+		if (request && (request.kind === 'proposal' || request.kind === 'question')) {
+			const title =
+				id === brigadirBotId
+					? t(currentLocale(), 'Brigadir (section)')
+					: knownBots.find((bot) => bot.id === id)?.name;
+			void noticeLog
+				.addPlain({
+					kind: request.kind,
+					title: title ?? t(currentLocale(), 'Bots'),
+					body: [request.title, request.project].filter(Boolean).join(' · '),
+				})
+				.catch(() => {});
+		}
+	}
 	const chatDeps: BrigadirChatDeps = {
 		root: join(dataRoot, 'assistant'),
 		mcp: brigadirMcp,
@@ -4913,7 +4947,9 @@ void app.whenReady().then(async () => {
 				(await sharedTodoStore()).updateItem(listId, itemId, { remind }),
 		},
 		openExternal: (url) => void shell.openExternal(url),
-		memory: await sharedMemory(),
+		memory: memoryOf(brigadirBotId),
+		paused: async () => (await botStore.get(brigadirBotId)).paused,
+		attention: (request) => attention(brigadirBotId, request),
 		slack: {
 			connectBot: (token) => slack.connectBot(token),
 			connectApp: async (token) => {
@@ -4973,6 +5009,9 @@ void app.whenReady().then(async () => {
 						: { provider: appliedSettings.agents.provider, model: null };
 				},
 				bot: () => botStore.get(id),
+				memory: memoryOf(id),
+				paused: async () => (await botStore.get(id)).paused,
+				attention: (request) => attention(id, request),
 				activity: (entry) => botStore.record(id, entry),
 			});
 			botChats.set(id, chats);
@@ -5009,7 +5048,8 @@ void app.whenReady().then(async () => {
 						bot,
 						chats: list.chats,
 						archived: list.archived,
-						activity: await botStore.activity(bot.id).catch(() => []),
+						activity: await botStore.activity(bot.id, Infinity).catch(() => []),
+						requests: chatsOf(bot.id).requests(),
 						...(busy.picking ? { iconPicking: true } : {}),
 						...(busy.generating ? { iconGenerating: true } : {}),
 					};
@@ -5018,12 +5058,14 @@ void app.whenReady().then(async () => {
 		};
 	};
 	let botsTimer: ReturnType<typeof setTimeout> | undefined;
+	let botsRevision = 0;
 	const botsChanged = () => {
+		const generation = ++botsRevision;
 		clearTimeout(botsTimer);
 		botsTimer = setTimeout(
 			() =>
 				void botsState().then(
-					(state) => clients.broadcast('bots:changed', state),
+					(state) => generation === botsRevision && clients.broadcast('bots:changed', state),
 					() => {}
 				),
 			40
@@ -5044,7 +5086,12 @@ void app.whenReady().then(async () => {
 				await botStore.get(action.id);
 				chatsOf(action.id).closeAll();
 				botChats.delete(action.id);
+				layers.delete(action.id);
 				return botStore.remove(action.id);
+			case 'fold':
+				return botStore.fold(action.id, action.section, action.requests);
+			case 'visit':
+				return botStore.visit(action.id, action.count);
 			case 'pause':
 				return botStore.pause(action.id, action.paused);
 			case 'collapse':
@@ -5315,8 +5362,19 @@ void app.whenReady().then(async () => {
 		};
 	});
 	// spec/settings-modules-and-onboarding#memory-store: the windows read memory and change it through main.
-	handle('memory:read', async () => (await sharedMemory()).read());
-	handle('memory:action', async (action: MemoryAction) => (await sharedMemory()).act(action));
+	const layer = async (id?: string | null) =>
+		id ? memoryOf((await botStore.get(id)).id).own : shared;
+	handle('memory:read', async (bot?: string | null) => (await layer(bot)).read());
+	handle('memory:action', async (action: MemoryAction) => {
+		const store = await layer(action.bot);
+		if (
+			action.kind === 'edit' &&
+			action.moveTo !== undefined &&
+			action.moveTo !== (action.bot ?? null)
+		)
+			return store.move(action, await layer(action.moveTo));
+		return store.act(action);
+	});
 	handle('brigadir:list', () => brigadirChats.list());
 	handle('brigadir:read', async (id: string) => (await chatsFor(id)).read(id));
 	handle('brigadir:create', (project: string | null) => brigadirChats.create(project));
@@ -5325,7 +5383,7 @@ void app.whenReady().then(async () => {
 		// the limits refuse the message, so the window keeps its draft.
 		const chats = await chatsFor(id);
 		await chats.checkAttachments(id, attachments);
-		void chats.send(id, text, attachments).catch(() => {});
+		await chats.send(id, text, attachments, true);
 	});
 	// spec/composer#chat-composer: the chat's `/` list before its agent announces its own; its own tools are Brigadir's chat tools.
 	handle('brigadir:slash', async (bot: string | null) => {

@@ -60,10 +60,14 @@
 .section {
 	position: relative;
 }
-.count {
+.count[data-corner] {
 	position: absolute;
 	top: 3px;
 	right: 2px;
+	box-shadow: 0 0 0 2px var(--sb);
+}
+.count {
+	display: inline-block;
 	min-width: 14px;
 	height: 14px;
 	padding: 0 3px;
@@ -76,7 +80,7 @@
 	font-variant-numeric: tabular-nums;
 	color: var(--selfg);
 	background: var(--accent-fill);
-	box-shadow: 0 0 0 2px var(--sb);
+
 	pointer-events: none;
 }
 .count[data-tone='amber'] {

@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
 	botNameTaken,
+	botRequests,
+	botWork,
 	botNameValid,
 	botPromptIntro,
 	botStartedTasks,
@@ -443,4 +445,53 @@ describe('botPromptIntro (spec/bots#agent, rule 12)', () => {
 		const text = bot({ instructions: 'Перевіряй PR.' });
 		expect(text.replace('Перевіряй PR.', '')).not.toMatch(/[А-яЇїІіЄєҐґ]/);
 	});
+});
+
+it('counts distinct live requests newest first across bots', () => {
+	const question = {
+		kind: 'question' as const,
+		id: 'q',
+		chat: 'c',
+		at: '2026-01-01',
+		title: 'Where?',
+	};
+	const view = {
+		bot: brigadirBot(null),
+		chats: [],
+		archived: [],
+		activity: [],
+		requests: [question],
+	};
+	const next = { ...question, id: 'p', at: '2026-01-02' };
+	expect(
+		botRequests([view, { ...view, requests: [question, next] }]).map((row) => row.request.id)
+	).toEqual(['p', 'q']);
+	expect(botRequests([{ ...view, requests: [] }])).toEqual([]);
+});
+it('separates active tasks from waiting and drops closed and person-blocked tasks', () => {
+	const tasks = (
+		['working', 'queued', 'rate-limited', 'done', 'completed', 'needs-you', 'failed'] as const
+	).map((status) => ({
+		id: status,
+		projectId: 'p',
+		status,
+		title: status,
+	})) as import('./workspace').AgentTask[];
+	const view = {
+		bot: brigadirBot(null),
+		chats: [],
+		archived: [],
+		activity: tasks.map((task) => ({
+			kind: 'started-task' as const,
+			at: '2026-01-01',
+			task,
+			source: 'chat',
+			outcome: task.title,
+		})),
+	};
+	expect(botWork([view, view], tasks).map((row) => [row.task.status, row.waiting])).toEqual([
+		['working', false],
+		['queued', true],
+		['rate-limited', true],
+	]);
 });

@@ -16,11 +16,13 @@ export function memoryError(locale: Locale, error: unknown) {
  * and `Open memory`; taken back it reads struck through with `Undone`; an updated fact has `was …` on a second line.
  */
 export function MemoryNotice({
+	bot,
 	entry,
 	locale,
 	onOpen,
 }: {
 	entry: MemoryEntry;
+	bot?: string | null;
 	locale: Locale;
 	onOpen(id: string): void;
 }) {
@@ -44,7 +46,12 @@ export function MemoryNotice({
 						variant="ghost"
 						onClick={() =>
 							void window.brigadir
-								.memoryAction({ kind: 'undo', id: entry.id, text: entry.text })
+								.memoryAction({
+									kind: 'undo',
+									...(bot ? { bot } : {}),
+									id: entry.id,
+									text: entry.text,
+								})
 								.catch((error: unknown) => memoryError(locale, error))
 						}>
 						{t(locale, 'Undo (memory)')}

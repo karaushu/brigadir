@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	isMemoryAction,
+	memoryLayers,
 	memoryActive,
 	memoryBlock,
 	memoryCount,
@@ -405,4 +406,30 @@ describe('the bot’s DM with Undo (spec/settings-modules-and-onboarding#memory-
 		});
 		expect(memorySlackUndone(blocks, 'memory_9', 'en')).toEqual(blocks);
 	});
+});
+
+it('marks both sides of private overrides and hides only the matching shared entry from recall', () => {
+	const shared = entry({ text: 'Language: EN' }),
+		other = entry({ text: 'Language: ES', project: 'p2' }),
+		own = entry({ text: 'language: UK' });
+	const merged = memoryLayers([shared, other], [own]);
+	expect(merged.entries).toEqual([own, other]);
+	expect(merged.conflicts.get(own.id)).toBe(shared);
+	expect(merged.conflicts.get(shared.id)).toBe(own);
+	expect(memoryLayers([shared], [{ ...own, text: shared.text }]).conflicts.size).toBe(0);
+	expect(
+		memoryLayers([shared], [{ ...own, undone: { text: own.text, removed: true } }]).entries
+	).toEqual([shared]);
+	const person = entry({ kind: 'person', person: { name: 'Olia' } });
+	expect(
+		memoryLayers([person], [entry({ kind: 'person', person: { name: 'olia' } })]).conflicts.size
+	).toBe(2);
+	expect(memoryLayers([shared], [entry({ overrides: shared.id })]).conflicts.size).toBe(2);
+});
+it('validates memory layers before IPC', () => {
+	const edit = { kind: 'edit', id: 'entry-0001', text: 'Hello', bot: 'scout' };
+	expect(isMemoryAction({ ...edit, moveTo: null })).toBe(true);
+	expect(isMemoryAction({ ...edit, moveTo: 'scout' })).toBe(true);
+	expect(isMemoryAction({ ...edit, moveTo: 'other' })).toBe(false);
+	expect(isMemoryAction({ ...edit, bot: '../root' })).toBe(false);
 });

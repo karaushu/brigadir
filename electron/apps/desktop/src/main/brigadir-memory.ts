@@ -8,6 +8,7 @@ import {
 	memoryActive,
 	memoryDocOf,
 	memoryLimits,
+	memoryLayers,
 	memoryMatch,
 	memoryMessages,
 	memorySecret,
@@ -26,6 +27,8 @@ export type MemorySave = {
 	/** A project's id. */
 	project?: string | null;
 	person?: MemoryPerson | null;
+	overrides?: string;
+	shared?: boolean;
 };
 /** What a save did: a new entry, a changed one (its old text in `previous`), or nothing new. */
 export type MemorySaved = { entry: MemoryEntry; change: 'added' | 'updated' | 'same' };
@@ -35,16 +38,19 @@ export type MemorySaved = { entry: MemoryEntry; change: 'added' | 'updated' | 's
  * (`changed`). The memory pass's byte cursors per task live beside it in `memory-cursors.json`.
  */
 export class BrigadirMemory {
-	private queue: Promise<unknown> = Promise.resolve();
+	private readonly writes: { queue: Promise<unknown> };
 	private cache: MemoryDoc | null = null;
 	constructor(
 		private readonly deps: {
-			/** `~/.brigadir/assistant` */
+			/** Shared in `assistant/` or private in `bots/<id>/`. */
 			root: string;
+			shared?: BrigadirMemory;
 			changed(doc: MemoryDoc): void;
 			now?(): Date;
 		}
-	) {}
+	) {
+		this.writes = deps.shared?.writes ?? { queue: Promise.resolve() };
+	}
 	private now() {
 		return (this.deps.now?.() ?? new Date()).toISOString();
 	}
@@ -55,35 +61,93 @@ export class BrigadirMemory {
 		if (this.cache) return this.cache;
 		const doc = await readDocument(this.file, 4 * 1024 * 1024)
 			.then(memoryDocOf)
-			.catch(() => memoryDocOf(null));
+			.catch((error: unknown) => {
+				if (isRecord(error) && error.code === 'ENOENT') return memoryDocOf(null);
+				throw error;
+			});
 		this.cache ??= doc;
 		return this.cache;
 	}
 	/** One read-modify-write at a time; the file and the windows get the result. */
-	private change<T>(work: (entries: MemoryEntry[]) => T): Promise<T> {
-		const run = this.queue.then(async () => {
+	private change<T>(work: (entries: MemoryEntry[]) => T | Promise<T>): Promise<T> {
+		const run = this.writes.queue.then(async () => {
 			const entries = (await this.read()).entries.map((entry) => ({ ...entry }));
-			const result = work(entries);
-			const doc: MemoryDoc = { schemaVersion: 1, entries };
-			await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
-			await atomicJson(this.file, doc);
-			this.cache = doc;
-			this.deps.changed(doc);
+			const result = await work(entries);
+			await this.write(entries);
 			return result;
 		});
-		this.queue = run.catch(() => {});
+		this.writes.queue = run.catch(() => {});
 		return run;
+	}
+	private async write(entries: MemoryEntry[]) {
+		const doc: MemoryDoc = { schemaVersion: 1, entries };
+		await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
+		await atomicJson(this.file, doc);
+		this.cache = doc;
+		this.deps.changed(doc);
+	}
+	// spec/bots#memory: both layers share one write queue. Commit the destination first so a failed move never loses a fact.
+	move(
+		action: Extract<MemoryAction, { kind: 'edit' }>,
+		target: BrigadirMemory,
+		source?: MemorySource
+	) {
+		if (target === this || target.writes !== this.writes) throw new Error('Invalid memory scope');
+		return this.change(async (entries) => {
+			const entry = live(entries, action.id);
+
+			editFact(entry, action, this.now());
+			const dest = (await target.read()).entries.slice();
+			if (dest.some((e) => e.id === entry.id)) throw new Error(memoryMessages.changed);
+			const shared = target === this.deps.shared;
+			const overridden =
+				shared && entry.overrides
+					? dest.find((item) => item.id === entry.overrides && memoryActive(item))
+					: undefined;
+			const conflict = shared
+				? memoryLayers(dest, [entry]).conflicts.get(entry.id)
+				: memoryLayers([entry], dest).conflicts.get(entry.id);
+			const replaced =
+				overridden ??
+				conflict ??
+				memoryMatch(
+					dest.filter((item) => item.project === entry.project),
+					entry
+				);
+			if (!replaced && dest.filter(memoryActive).length >= memoryLimits.entries)
+				throw new Error(memoryMessages.full);
+			// Never expose a previous private value in a shared notice or through Undo.
+			delete entry.previous;
+			delete entry.undone;
+			delete entry.overrides;
+			if (source) {
+				entry.source = source;
+				entry.seen = false;
+			}
+			if (replaced) {
+				entry.id = replaced.id;
+				entry.created = replaced.created;
+				if (replaced.text !== entry.text) entry.previous = replaced.text;
+				dest.splice(dest.indexOf(replaced), 1);
+			}
+			await target.write([...dest, entry]);
+			entries.splice(entries.indexOf(entry), 1);
+			return entry;
+		});
 	}
 	/** spec/settings-modules-and-onboarding#memory-tools: `memory_save` — a new entry, or the entry of the same person or text changed. */
 	save(input: MemorySave, source: MemorySource): Promise<MemorySaved> {
 		const text = clean(input.text);
 		return this.change((entries) => {
 			const now = this.now();
-			const found = memoryMatch(entries, {
-				kind: input.kind,
-				text,
-				...(input.person ? { person: input.person } : {}),
-			});
+			const found =
+				(input.overrides &&
+					entries.find((e) => e.overrides === input.overrides && memoryActive(e))) ||
+				memoryMatch(entries, {
+					kind: input.kind,
+					text,
+					...(input.person ? { person: input.person } : {}),
+				});
 			if (found) {
 				const same = found.text.trim() === text;
 				if (!same) {
@@ -91,6 +155,7 @@ export class BrigadirMemory {
 					found.text = text;
 					delete found.undone;
 				}
+				if (input.overrides) found.overrides = input.overrides;
 				if (input.person) found.person = { ...found.person, ...input.person };
 				if (input.project) found.project = input.project;
 				found.source = source;
@@ -102,6 +167,7 @@ export class BrigadirMemory {
 				throw new Error(memoryMessages.full);
 			const entry: MemoryEntry = {
 				id: randomUUID(),
+				...(input.overrides ? { overrides: input.overrides } : {}),
 				kind: input.kind,
 				text,
 				...(input.project ? { project: input.project } : {}),
@@ -162,19 +228,8 @@ export class BrigadirMemory {
 		switch (action.kind) {
 			case 'edit':
 				return this.change((entries) => {
-					const entry = live(entries, action.id),
-						text = clean(action.text);
-					if (text !== entry.text) {
-						entry.previous = entry.text;
-						entry.text = text;
-						delete entry.undone;
-					}
-					if (action.fact) entry.kind = action.fact;
-					if (action.project !== undefined) {
-						if (action.project) entry.project = action.project;
-						else delete entry.project;
-					}
-					entry.updated = this.now();
+					const entry = live(entries, action.id);
+					editFact(entry, action, this.now());
 					return { ...entry };
 				});
 			case 'forget':
@@ -326,5 +381,80 @@ export async function memoryWords(
 		return { words, cursor: start + skip + chunk.length };
 	} finally {
 		await handle.close();
+	}
+}
+
+function editFact(
+	entry: MemoryEntry,
+	action: Extract<MemoryAction, { kind: 'edit' }>,
+	now: string
+) {
+	const text = clean(action.text);
+	if (text !== entry.text) {
+		entry.previous = entry.text;
+		entry.text = text;
+		delete entry.undone;
+	}
+	if (action.fact) entry.kind = action.fact;
+	if (action.project !== undefined) {
+		if (action.project) entry.project = action.project;
+		else delete entry.project;
+	}
+	entry.updated = now;
+}
+
+// spec/bots#memory: the agent sees effective facts. The two unmerged documents stay available to the person.
+export class BotMemory {
+	constructor(
+		readonly shared: BrigadirMemory,
+		readonly own: BrigadirMemory
+	) {}
+	async read(): Promise<MemoryDoc> {
+		const [shared, own] = await Promise.all([this.shared.read(), this.own.read()]);
+		return { schemaVersion: 1, entries: memoryLayers(shared.entries, own.entries).entries };
+	}
+	save(input: MemorySave, source: MemorySource) {
+		return (input.shared ? this.shared : this.own).save(input, source);
+	}
+	private async layer(id: string) {
+		return (await this.own.read()).entries.some((entry) => entry.id === id)
+			? this.own
+			: this.shared;
+	}
+	async update(
+		id: string,
+		text: string,
+		source: MemorySource,
+		shared = false
+	): Promise<MemorySaved> {
+		const layer = await this.layer(id);
+		if (layer === this.shared && !shared) {
+			const entry = live((await layer.read()).entries, id);
+			return this.own.save(
+				{
+					kind: entry.kind,
+					project: entry.project ?? null,
+					person: entry.person ?? null,
+					text,
+					overrides: id,
+				},
+				source
+			);
+		}
+		if (layer === this.own && shared) {
+			const entry = await this.own.move({ kind: 'edit', id, text }, this.shared, source);
+			return { entry, change: 'updated' };
+		}
+		return layer.update(id, text, source);
+	}
+	async forget(id: string) {
+		return (await this.layer(id)).forget(id);
+	}
+	async used(ids: readonly string[]) {
+		const own = new Set((await this.own.read()).entries.map((e) => e.id));
+		await Promise.all([
+			this.shared.used(ids.filter((id) => !own.has(id))),
+			this.own.used(ids.filter((id) => own.has(id))),
+		]);
 	}
 }

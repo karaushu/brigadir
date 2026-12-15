@@ -39,6 +39,7 @@ export function SectionsRail({
 	/** The open section, or none. */ selected: SectionId | null;
 	/** spec/sidebar#section-rail: Tasks — amber, tasks that wait; Pull requests — accent, PRs that wait for your review. */ counts?: {
 		tasks?: number;
+		bots?: number;
 		prs?: number;
 		/** spec/todo-and-slack-inbox#slack-inbox-entry: amber — mentions waiting for an answer. */ slack?: number;
 	};
@@ -98,7 +99,9 @@ export function SectionsRail({
 						)}
 					{/* spec/bots#section: Bots is the fifth section, ⌃⌘5; not a module, always there. */}
 					{tile('brigadir', t(locale, 'Bots'), 'section-bots', 'bots', {
-						...(brigadirDot ? { dot: 'var(--accent)' } : {}),
+						count: counts?.bots ?? 0,
+						tone: 'amber',
+						...(!counts?.bots && brigadirDot ? { dot: 'var(--accent)' } : {}),
 					})}
 					{/* spec/todo-and-slack-inbox#todo-entry: Todo under Brigadir, ⌃⌘6, the module's; no count. */}
 					{modules.todo &&

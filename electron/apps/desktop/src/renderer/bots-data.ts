@@ -10,10 +10,14 @@ export function useBots() {
 	const [state, setState] = useState<BotsState | null>(null);
 	useEffect(() => {
 		let active = true;
-		const off = window.brigadir.onBotsChanged((next) => active && setState(next));
+		let changed = false;
+		const off = window.brigadir.onBotsChanged((next) => {
+			changed = true;
+			if (active) setState(next);
+		});
 		void window.brigadir.readBots().then(
-			(value) => active && setState(value),
-			() => active && setState({ bots: [] })
+			(value) => active && !changed && setState(value),
+			() => active && !changed && setState({ bots: [], error: true })
 		);
 		return () => {
 			active = false;

@@ -1,14 +1,10 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
 	botNameValid,
 	botPermissionLevels,
-	botStartedTasks,
-	botTemplate,
 	brigadirBotId,
-	relativeAge,
 	t,
 	type AgentTask,
-	type BotActivity,
 	type BotPanelTab,
 	type BotPatch,
 	type BotPermissions,
@@ -18,16 +14,20 @@ import {
 	type MessageKey,
 	type Project,
 } from '@brigadir/core';
-import { Button, Choice, Segments, StatusGlyph, Switch } from './ui/Controls';
+import { Button, Choice, Segments } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { EmptyState } from './ui/EmptyState';
-import { Glyph, type GlyphName } from './ui/Glyph';
+import { Glyph } from './ui/Glyph';
 import { TextArea, TextInput } from './ui/Input';
 import { MenuItem, MenuPopover } from './ui/Popover';
 import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
 import { toastError } from './ui/Toast';
 import { SettingsOption, SettingsRow, SettingsSection } from './SettingsForm';
 import { BotAgentField } from './BotAgentField';
+import { BotOverview } from './BotOverview';
+import { useBrigadirMemory } from './brigadir-data';
+import { memoryActive } from '@brigadir/core';
+import memoryStyle from './MemoryScreen.module.css';
 import { MemoryScreen } from './MemoryScreen';
 import { DeleteBotDialog } from './SidebarBots';
 import s from './BotPanel.module.css';
@@ -51,15 +51,6 @@ export const permissionNames: Record<BotPermissions, { name: MessageKey; line: M
 		line: 'Starts tasks and posts to its Slack channels.',
 	},
 };
-const sourceGlyphs: Record<string, GlyphName> = {
-	github: 'github',
-	ci: 'check-pass',
-	schedule: 'schedule',
-	notion: 'note',
-	slack: 'slack',
-};
-/** spec/bots#overview: three rows of a section, then `Show all {n}`. */
-const sectionRows = 3;
 /**
  * spec/bots#panel: the bot panel — `Overview · Triggers · Memory · Settings` as M segments 8 px from the top and sides; they stay while
  * the panel scrolls. `wide` — the chat is hidden and the panel's content is a centred 760 px column.
@@ -87,7 +78,7 @@ export function BotPanel({
 	lit: string | null;
 	projects: readonly Project[];
 	tasks: readonly AgentTask[];
-	/** Brigadir's chats, for the memory rows' provenance. */
+	/** All chats, for the memory rows’ provenance. */
 	brigadirChats: readonly BrigadirChatMeta[];
 	onTab(tab: BotPanelTab): void;
 	onOpenChat(chat: string): void;
@@ -96,6 +87,11 @@ export function BotPanel({
 	/** Brigadir's own settings live in the Settings window. */
 	onOpenSettings(): void;
 }) {
+	const shared = useBrigadirMemory(),
+		own = useBrigadirMemory(true, view.bot.id);
+	const unseen = [shared, own].some((doc) =>
+		doc?.entries.some((entry) => memoryActive(entry) && !entry.seen)
+	);
 	return (
 		<div className={s.panel} data-wide={wide || undefined} data-bot-panel={view.bot.id}>
 			<div className={s.tabs} data-size="m">
@@ -108,6 +104,10 @@ export function BotPanel({
 					options={(['overview', 'triggers', 'memory', 'settings'] as const).map((value) => ({
 						value,
 						label: t(locale, tabNames[value]),
+						badge:
+							value === 'memory' && unseen ? (
+								<i className={memoryStyle.dot} aria-label={t(locale, 'New')} />
+							) : null,
 					}))}
 					onChange={(value) => onTab(value as BotPanelTab)}
 				/>
@@ -116,20 +116,23 @@ export function BotPanel({
 				<div className={s.memory}>
 					<MemoryScreen
 						inPanel
+						bot={view.bot}
 						locale={locale}
 						lit={lit}
 						projects={projects}
-						chats={[...brigadirChats, ...view.chats, ...view.archived]}
+						chats={brigadirChats}
 						tasks={tasks}
 						onOpenChat={onOpenChat}
 						onOpenTask={onOpenTask}
 					/>
 				</div>
 			) : (
-				<div className={s.scroll}>
+				<div className={s.scroll} key={tab}>
 					<div className={s.column}>
 						{tab === 'overview' && (
-							<Overview
+							<BotOverview
+								wide={wide}
+								onTriggers={() => onTab('triggers')}
 								locale={locale}
 								view={view}
 								tasks={tasks}
@@ -151,119 +154,6 @@ export function BotPanel({
 				</div>
 			)}
 		</div>
-	);
-}
-/** A section of Overview: its name and count, its rows; three until `Show all {n}`. */
-function Section({
-	locale,
-	title,
-	rows,
-	data,
-}: {
-	locale: Locale;
-	title: string;
-	rows: ReactNode[];
-	data: string;
-}) {
-	const [all, setAll] = useState(false);
-	if (!rows.length) return null;
-	return (
-		<section className={s.section} data-bot-section={data}>
-			<h3 className={s.sectionTitle}>
-				{title} · {new Intl.NumberFormat(locale).format(rows.length)}
-			</h3>
-			{all ? rows : rows.slice(0, sectionRows)}
-			{!all && rows.length > sectionRows && (
-				<button type="button" className={s.showAll} onClick={() => setAll(true)}>
-					{t(locale, 'Show all {n}').replace(
-						'{n}',
-						new Intl.NumberFormat(locale).format(rows.length)
-					)}
-				</button>
-			)}
-		</section>
-	);
-}
-function Overview({
-	locale,
-	view,
-	tasks,
-	projects,
-	onOpenChat,
-	onOpenTask,
-}: {
-	locale: Locale;
-	view: BotView;
-	tasks: readonly AgentTask[];
-	projects: readonly Project[];
-	onOpenChat(chat: string): void;
-	onOpenTask(task: { projectId: string; id: string }): void;
-}) {
-	const projectName = (id: string) => projects.find((item) => item.id === id)?.name ?? '';
-	const time = (at: string) => (
-		<time className={s.time} dateTime={at}>
-			{relativeAge(locale, at)}
-		</time>
-	);
-	const open = (entry: BotActivity) =>
-		entry.task ? onOpenTask(entry.task) : entry.chat ? onOpenChat(entry.chat) : undefined;
-	const recent = view.activity.map((entry, index) => (
-		<button
-			key={`${entry.at}-${index}`}
-			type="button"
-			className={s.row}
-			data-bot-activity={entry.kind}
-			onClick={() => open(entry)}>
-			<Glyph name={entry.kind === 'failed' ? 'check-fail' : 'check-pass'} size={14} />
-			<span className={s.copy}>
-				<b>{entry.outcome}</b>
-				<small>
-					{[entry.task ? projectName(entry.task.projectId) : '', entry.destination ?? '']
-						.filter(Boolean)
-						.join(' · ')}
-				</small>
-			</span>
-			{time(entry.at)}
-		</button>
-	));
-	// In progress: tasks the bot started that are still live.
-	const live = botStartedTasks(view.activity).flatMap((key) => {
-		const task = tasks.find((item) => item.projectId === key.projectId && item.id === key.id);
-		return task && !task.archived && task.status !== 'done' ? [task] : [];
-	});
-	const progress = live.map((task) => (
-		<button
-			key={`${task.projectId}/${task.id}`}
-			type="button"
-			className={s.row}
-			data-bot-task={task.id}
-			onClick={() => onOpenTask({ projectId: task.projectId, id: task.id })}>
-			<StatusGlyph status={task.status} size={14} />
-			<span className={s.copy}>
-				<b>{task.title}</b>
-				<small>{projectName(task.projectId)}</small>
-			</span>
-		</button>
-	));
-	// spec/bots#templates: the template's triggers, off until the person turns them on (spec/bots#triggers).
-	const triggers = botTemplate(view.bot.template).triggers.map((trigger) => (
-		<div key={trigger.name} className={s.row} data-bot-trigger={trigger.name} data-size="s">
-			<Glyph name={sourceGlyphs[trigger.source] ?? 'schedule'} size={14} />
-			<span className={s.copy}>
-				<span>{t(locale, trigger.name).replace('{bot}', view.bot.name)}</span>
-				<small>{t(locale, trigger.line)}</small>
-			</span>
-			<Switch label={t(locale, trigger.name)} checked={false} disabled onChange={() => {}} />
-		</div>
-	));
-	if (!recent.length && !progress.length && !triggers.length)
-		return <EmptyState glyph="bots" title={t(locale, 'Nothing here yet')} />;
-	return (
-		<>
-			<Section locale={locale} title={t(locale, 'Recent activity')} rows={recent} data="activity" />
-			<Section locale={locale} title={t(locale, 'In progress')} rows={progress} data="progress" />
-			<Section locale={locale} title={t(locale, 'Triggers')} rows={triggers} data="triggers" />
-		</>
 	);
 }
 /** spec/bots#bot-settings: Brigadir's own settings are in the Settings window; here only `Pause bot` and why it cannot be deleted. */

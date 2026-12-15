@@ -30,6 +30,13 @@ export const brigadirCardValueText = (locale: Locale, value: BrigadirCardValue) 
 export const brigadirPlaceLabel = (place: string) => place.split(' ▸ ').slice(-2).join(' ▸ ');
 export type BrigadirCard =
 	| {
+			type: 'question';
+			id: string;
+			question: string;
+			state: 'waiting' | 'answered' | 'declined';
+			reply?: string;
+	  }
+	| {
 			type: 'setting';
 			id: string;
 			key: string;
@@ -206,6 +213,7 @@ export const brigadirChatLimits = { message: 20_000, title: 80 } as const;
 const record = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 const cardTypes = new Set([
+	'question',
 	'setting',
 	'steps',
 	'secret',
@@ -335,10 +343,11 @@ export function brigadirChatPrompt(input: {
 			: [
 					'- To change Brigadir, use settings_set; to see the keys, settings_find. Change only what was asked. To set up Slack or remote access, use setup_start and follow the steps it returns; ask for every token with secret_request, never in the chat.',
 				]),
+		'- When you need the person to answer a question before proceeding, call ask_user and wait for the answer.',
 		`- New work: create_task. A change to work a task covers: send_to_task. Why something was done in a task: ask_task. To save their words or a summary as a note: note.${bot ? '' : " To tell them here later when a task's CI ends, its PR is merged or it is done: watch."}`,
 		...(input.memory !== undefined
 			? [
-					'- Use what Memory says without saying you remembered it: «tell QA» goes to the person Memory names, in the channel it names. When it lacks something, memory_search. When the person tells something worth keeping, memory_save it at once without asking (they see it with Undo); a change to a fact you have: memory_update; a fact that is wrong or gone: memory_forget.',
+					'- Use what Memory says without saying you remembered it: «tell QA» goes to the person Memory names, in the channel it names. When it lacks something, memory_search. When the person tells something worth keeping, memory_save it at once without asking (they see it with Undo); a change to a fact you have: memory_update; a fact that is wrong or gone: memory_forget. Saves and updates are private to this bot by default. Pass shared: true only when the person explicitly asks to share with all bots.',
 				]
 			: []),
 		...(input.todo && !bot

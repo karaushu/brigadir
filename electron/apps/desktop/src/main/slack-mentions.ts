@@ -53,6 +53,8 @@ import {
 	slackPRNumbers,
 	slackWatchKinds,
 	slackWatchReply,
+	slackDmWaitReply,
+	type SlackDmThen,
 	type SlackWatchKind,
 	memoryBlock,
 	memorySlackMessage,
@@ -65,6 +67,7 @@ import type { SlackAnswering } from './slack-answers';
 import type { MemorySave, MemorySaved } from './brigadir-memory';
 import type { SlackWatchInput } from './slack-watches';
 import type { SlackSideSession } from './slack-sessions';
+import { slackDmRefusal, type SlackDmSending } from './slack-dm-waits';
 
 /** The Slack thread a side question comes from: its session lives per thread; `context` — the thread above, as text. */
 export type SlackSideThread = { channel: string; ts: string; context: string | null };
@@ -171,6 +174,8 @@ export type SlackMentionDeps = SlackBrigadir & {
 	unwatch?(channel: string, ts: string): Promise<number>;
 	/** One pass over the watches right after a new one: what already happened is answered now. */
 	watchNow?(): void;
+	/** spec/notifications-slack-notes-and-schedules#slack-dm-wait: a message with `wait` is about to go to this person; without it nothing waits. */
+	dmSending?(to: string): SlackDmSending;
 	now?(): number;
 	/** spec/notifications-slack-notes-and-schedules#slack-working: how often the working line is set again; a minute by default. */
 	workingEveryMs?: number;
@@ -203,7 +208,9 @@ type NoteDraft = {
 /** spec/notifications-slack-notes-and-schedules#slack-dm: who a direct message goes to (`name` empty — Slack gave none) and what it says. */
 type DmPerson = Pick<SlackMember, 'id' | 'handle' | 'name'>;
 /** `check` — a mentioned person picked from several: looked up only once chosen. */
-type DmDraft = { person: DmPerson; text: string; check?: true };
+type DmDraft = { person: DmPerson; text: string; check?: true; wait?: DmWait };
+/** spec/notifications-slack-notes-and-schedules#slack-dm-wait: the person asked to wait for the reply; `then` — what to answer on a condition; `thenEmpty` — its answer had nothing left. */
+type DmWait = { then?: SlackDmThen; thenEmpty?: true };
 /** One mention, as the handlers need it. `replyTs` — the thread the bot answers in (the mention's own, or its root). */
 type Mention = {
 	user: string;
@@ -442,7 +449,7 @@ export class SlackMentions {
 						const person = draft.check
 							? await this.recipient(acting, draft.person.id)
 							: draft.person;
-						if (person) await this.dmSend(acting, person, draft.text);
+						if (person) await this.dmSend(acting, person, draft.text, draft.wait);
 					} finally {
 						if (acting.log.length)
 							this.deps.actionResults?.(mention.channel, mention.replyTs, acting.log);
@@ -1047,7 +1054,7 @@ export class SlackMentions {
 		try {
 			if (id !== this.deps.botUser()) person = await this.mentioned(mention, id);
 		} catch (error) {
-			await this.reply(mention, slackReply.failed(dmRefusal(error, slackReply.dmNoDirectory)));
+			await this.reply(mention, slackReply.failed(slackDmRefusal(error, slackReply.dmNoDirectory)));
 			mention.log?.push('(the person could not be checked: the direct message was not sent)');
 			return null;
 		}
@@ -1074,6 +1081,15 @@ export class SlackMentions {
 			await this.reply(mention, slackReply.failed(slackReply.dmEmpty));
 			return;
 		}
+		let wait: DmWait | undefined;
+		if (action.wait) {
+			const reply = action.then ? slackAgentAnswer(action.then.reply) : null;
+			wait = action.then
+				? reply
+					? { then: { if: action.then.if, reply } }
+					: { thenEmpty: true }
+				: {};
+		}
 		// A member ID the agent gives counts only when the person wrote it: one from the thread or Memory never picks the recipient.
 		const said = slackMentionedIds(mention.raw ?? ''),
 			idOf = (item: string) => slackMemberId(item, said),
@@ -1085,7 +1101,7 @@ export class SlackMentions {
 			names = action.to.filter((item) => idOf(item) === null);
 		if (ids.length === 1) {
 			const person = await this.recipient(mention, ids[0]!);
-			if (person) await this.dmSend(mention, person, text);
+			if (person) await this.dmSend(mention, person, text, wait);
 			return;
 		}
 		if (ids.length) {
@@ -1100,7 +1116,14 @@ export class SlackMentions {
 					label: slackReply.dmNumber(index),
 					task: String(index),
 				})),
-				{ dms: shown.map((id) => ({ person: { id, handle: '', name: '' }, text, check: true })) }
+				{
+					dms: shown.map((id) => ({
+						person: { id, handle: '', name: '' },
+						text,
+						check: true,
+						...(wait ? { wait } : {}),
+					})),
+				}
 			);
 			return;
 		}
@@ -1112,7 +1135,7 @@ export class SlackMentions {
 		try {
 			all = await this.members(mention);
 		} catch (error) {
-			await this.reply(mention, slackReply.failed(dmRefusal(error, slackReply.dmNoDirectory)));
+			await this.reply(mention, slackReply.failed(slackDmRefusal(error, slackReply.dmNoDirectory)));
 			return;
 		}
 		// A directory not read to its end cannot say a name is the only one, or that nobody has it.
@@ -1138,26 +1161,30 @@ export class SlackMentions {
 					label: slackReply.personChoice(person.name, person.handle),
 					task: String(index),
 				})),
-				{ dms: shown.map((person) => ({ person, text })) }
+				{ dms: shown.map((person) => ({ person, text, ...(wait ? { wait } : {}) })) }
 			);
 			return;
 		}
-		await this.dmSend(mention, found[0]!, text);
+		await this.dmSend(mention, found[0]!, text, wait);
 	}
 	/**
 	 * The message to the person's DM as the bot, then the outcome in the thread of the request. The two are told apart: a
 	 * report Slack refuses does not undo a message that went out, and a message Slack did not answer for is not called failed.
 	 */
-	private async dmSend(mention: Mention, person: DmPerson, text: string) {
-		const plain = person.name || person.id;
+	private async dmSend(mention: Mention, person: DmPerson, text: string, wait?: DmWait) {
+		const plain = person.name || person.id,
+			// spec/notifications-slack-notes-and-schedules#slack-dm-wait: a reply may come before Slack answers the post; it is held until then.
+			sending = wait ? (this.deps.dmSending?.(person.id) ?? null) : null;
+		let sent: Record<string, unknown>;
 		try {
-			await this.deps.api('chat.postMessage', {
+			sent = await this.deps.api('chat.postMessage', {
 				channel: person.id,
 				text,
 				unfurl_links: false,
 				unfurl_media: false,
 			});
 		} catch (error) {
+			sending?.failed();
 			// Slack said no to a rate-limited call; only a call it did not answer leaves the delivery unknown.
 			if (
 				(error as { network?: unknown } | null)?.network === true &&
@@ -1169,21 +1196,51 @@ export class SlackMentions {
 				);
 				return;
 			}
-			await this.reply(mention, slackReply.failed(dmRefusal(error, slackReply.dmNoWrite))).catch(
-				() => {}
-			);
+			await this.reply(
+				mention,
+				slackReply.failed(slackDmRefusal(error, slackReply.dmNoWrite))
+			).catch(() => {});
 			mention.log?.push(`(the direct message to ${plain} was not sent)`);
 			return;
 		}
-		try {
-			await this.reply(
-				mention,
-				slackReply.dmSent(person.name ? slackName(person.name) : `<@${person.id}>`)
+		const lines = [slackReply.dmSent(person.name ? slackName(person.name) : `<@${person.id}>`)],
+			notes: string[] = [];
+		if (wait) {
+			const channel = typeof sent.channel === 'string' ? sent.channel : null,
+				ts = typeof sent.ts === 'string' ? sent.ts : null;
+			let added: 'ok' | 'full' | 'unsaved' = 'unsaved';
+			if (sending && channel && ts)
+				added = await sending.sent({
+					to: person.id,
+					name: person.name,
+					dm: { channel, ts },
+					origin: { channel: mention.channel, ts: mention.replyTs },
+					by: mention.user,
+					language: mention.language,
+					...(wait.then ? { then: wait.then } : {}),
+				});
+			else sending?.failed();
+			lines.push(
+				added === 'ok'
+					? slackDmWaitReply.waiting
+					: added === 'full'
+						? slackDmWaitReply.full
+						: slackDmWaitReply.unsaved
 			);
-			mention.log?.push(`(the direct message to ${plain} was sent)`);
+			if (wait.thenEmpty) lines.push(slackDmWaitReply.thenEmpty);
+			notes.push(
+				added === 'ok'
+					? `(Brigadir waits for the reply of ${plain}${wait.then ? ' and answers them once when it meets the condition' : ''}; it tells this thread itself when the reply comes or 24 hours pass — you never see the reply)`
+					: `(Brigadir does not wait for the reply of ${plain})`
+			);
+		}
+		try {
+			await this.reply(mention, lines.join('\n'));
+			mention.log?.push(`(the direct message to ${plain} was sent)`, ...notes);
 		} catch (error) {
 			mention.log?.push(
-				`(the direct message to ${plain} was sent; the report in the thread failed: ${reason(error)})`
+				`(the direct message to ${plain} was sent; the report in the thread failed: ${reason(error)})`,
+				...notes
 			);
 		}
 	}
@@ -1497,11 +1554,6 @@ function watchPicks(
 		seen.add(key);
 		return true;
 	});
-}
-/** spec/notifications-slack-notes-and-schedules#slack-dm: why Slack refused a call of a direct message; `scope` — what its `missing_scope` means. */
-function dmRefusal(error: unknown, scope: string) {
-	const code = reason(error);
-	return code === 'missing_scope' ? scope : code === 'http_429' ? slackReply.dmRateLimited : code;
 }
 function reason(error: unknown) {
 	return error instanceof Error ? error.message : String(error);

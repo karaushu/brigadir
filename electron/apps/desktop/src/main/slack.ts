@@ -32,6 +32,7 @@ import { SlackInbox, type SlackInboxDeps } from './slack-inbox';
 import { SlackMentions, type SlackBrigadir } from './slack-mentions';
 import { SlackSocket, type SocketFactory } from './slack-socket';
 import { SlackWatches, type SlackWatching } from './slack-watches';
+import { SlackDmWaits } from './slack-dm-waits';
 
 /** A project whose `.env.local` / `.env` may hold `SLACK_CI_BOT_TOKEN`, as watch-ci reads it. */
 export type SlackProject = { id: string; name: string; path: string };
@@ -52,6 +53,10 @@ export type SlackDeps = {
 	/** spec/notifications-slack-notes-and-schedules#slack «watch and tell me here»: the PR, CI and task reads of a watch; without it no watches. */
 	watching?: SlackWatching;
 	watchPollMs?: number;
+	/** spec/notifications-slack-notes-and-schedules#slack-dm-wait: tests — the pass over the waits, how long a reply is held, the clock. */
+	dmWaitPollMs?: number;
+	dmHoldMs?: number;
+	now?(): number;
 	/** spec/notifications-slack-notes-and-schedules#slack-working: how often the working line is set again (tests shorten it). */
 	workingEveryMs?: number;
 	/** Socket Mode's WebSocket; the global one of Electron's main by default, a fake in tests. */
@@ -120,6 +125,8 @@ export class Slack {
 	private sending: Promise<void> = Promise.resolve();
 	private timer: ReturnType<typeof setTimeout> | null = null;
 	private botUser: string | null = null;
+	/** The workspace of the last `auth.test` (`team_id`): a wait for a DM's reply is run only in the one it was made in. */
+	private teamId: string | null = null;
 	/** spec/notifications-slack-notes-and-schedules#slack-agent-post: the bot's name as Slack shows it (display name), else its username. */
 	private botName: string | null = null;
 	/** The name last written to `slack-bot.json`; `undefined` — not written in this run. */
@@ -129,6 +136,8 @@ export class Slack {
 	private readonly mentions: SlackMentions | null;
 	private readonly answers: SlackAnswers | null;
 	private readonly watches: SlackWatches | null;
+	/** spec/notifications-slack-notes-and-schedules#slack-dm-wait: the direct messages the bot waits a reply for. */
+	private readonly dmWaits: SlackDmWaits | null;
 	/** spec/todo-and-slack-inbox#slack-inbox-source: the person's own token and who it is; never leaves main. */
 	private user: { token: string; id: string; name: string; team: string } | null = null;
 	private account: SlackAccount = { state: 'off' };
@@ -181,6 +190,30 @@ export class Slack {
 					})
 				: null;
 		const watches = this.watches;
+		this.dmWaits = deps.brigadir
+			? new SlackDmWaits({
+					file: (write) => this.file('dm-waits.json', write),
+					api: (method, body) => this.call(method, body),
+					helper: (prompt, limit) => deps.brigadir!.helper(prompt, limit),
+					identity: () => ({
+						by: this.deps.settings().memberId,
+						bot: this.botUser,
+						team: this.teamId,
+					}),
+					ours: (payload) => isRecord(payload.event) && this.botDm(payload, payload.event),
+					pass: (payload) => void this.route('events_api', payload),
+					told: (channel, ts, lines) => deps.brigadir!.actionResults?.(channel, ts, lines),
+					ready: () =>
+						this.deps.enabled() &&
+						!!this.token &&
+						this.current.state !== 'off' &&
+						this.current.state !== 'token',
+					...(deps.dmWaitPollMs ? { pollMs: deps.dmWaitPollMs } : {}),
+					...(deps.dmHoldMs ? { holdMs: deps.dmHoldMs } : {}),
+					...(deps.now ? { now: deps.now } : {}),
+				})
+			: null;
+		const dmWaits = this.dmWaits;
 		this.socket = new SlackSocket({
 			open: async () => {
 				const value = await this.call('apps.connections.open', {}, { app: true, form: true });
@@ -220,6 +253,7 @@ export class Slack {
 					taskOfThread: (channel, ts) => this.taskOfThread(channel, ts),
 					threadStarted: (task, thread) => this.threadStarted(task, thread),
 					...(deps.workingEveryMs ? { workingEveryMs: deps.workingEveryMs } : {}),
+					...(dmWaits ? { dmSending: (to: string) => dmWaits.sending(to) } : {}),
 					...(watches
 						? {
 								watch: (inputs) => watches.add(inputs),
@@ -338,6 +372,7 @@ export class Slack {
 		try {
 			const auth = await this.call('auth.test', {});
 			this.botUser = typeof auth.user_id === 'string' ? auth.user_id : null;
+			this.teamId = typeof auth.team_id === 'string' ? auth.team_id : null;
 			this.botName = null;
 			this.set({
 				state: 'on',
@@ -512,6 +547,18 @@ export class Slack {
 	}
 	/** spec/notifications-slack-notes-and-schedules#slack: a mention or a reply in a task's thread; a click on the mentions' buttons or on an answer's. */
 	private envelope(type: 'events_api' | 'interactive', payload: Record<string, unknown>) {
+		if (!this.socket.active) return;
+		// spec/notifications-slack-notes-and-schedules#slack-dm-wait: a reply the bot waits for is taken before the Slack section or the agent reads it.
+		if (
+			type === 'events_api' &&
+			isRecord(payload.event) &&
+			payload.event.type === 'message' &&
+			this.dmWaits?.claim(payload)
+		)
+			return;
+		return this.route(type, payload);
+	}
+	private route(type: 'events_api' | 'interactive', payload: Record<string, unknown>) {
 		if (!this.socket.active) return;
 		const event = isRecord(payload.event) ? payload.event : null;
 		// spec/todo-and-slack-inbox#slack-inbox-source: every message event also goes to the Slack section, which keeps only the person's mentions.
@@ -996,6 +1043,7 @@ export class Slack {
 	dispose() {
 		this.inbox?.dispose();
 		void this.watches?.dispose();
+		void this.dmWaits?.dispose();
 		if (this.timer) clearTimeout(this.timer);
 		this.timer = null;
 		this.socket.stop();

@@ -1,7 +1,7 @@
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	defaultSlackSettings,
 	slackLocalize,
@@ -273,7 +273,7 @@ async function setup(
 			const reply =
 				(typeof says === 'function' ? says(body) : says) ??
 				(method === 'auth.test'
-					? { ok: true, user: 'dev_ci_bot', user_id: 'UBOT', team: 'acme-team' }
+					? { ok: true, user: 'dev_ci_bot', user_id: 'UBOT', team: 'acme-team', team_id: 'T0ACME' }
 					: method === 'apps.connections.open'
 						? { ok: true, url: `wss://wss.slack.test/link/?n=${calls.length}` }
 						: method === 'conversations.replies'
@@ -2471,5 +2471,594 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			]);
 		}
 		expect(count(test, 'users.list')).toBe(0);
+	});
+
+	describe('waiting for the reply (spec/notifications-slack-notes-and-schedules#slack-dm-wait)', () => {
+		const sentLine = '✉️ *Message sent* — Igor Eremenko',
+			waiting = `${sentLine}\n⏳ Waiting for the reply · 24 h`,
+			replied = '<@U1AB> 💬 *Igor Eremenko replied* to the direct message',
+			sentNote = '(the direct message to Igor Eremenko was sent)',
+			waitNote =
+				'(Brigadir waits for the reply of Igor Eremenko; it tells this thread itself when the reply comes or 24 hours pass — you never see the reply)',
+			/** Words only the recipient's reply holds. */
+			secret = 'zx-secret-reply-words';
+		const helloWait = 'ACTION dm {"to": ["Igor"], "text": "Hello from Brigadir", "wait": true}',
+			helloThen =
+				'ACTION dm {"to": ["Igor"], "text": "Does it work?", "then": {"if": "confirms that it works", "reply": "Thanks, Igor!"}}';
+		/** Slack opens the DM `D0IGOR` for a message to Igor; `base` — the second its first message is sent at. */
+		function direct(test: Test, base = 1793354700) {
+			let sent = 0;
+			test.slackSays['users.list'] = { ok: true, members: [eremenko, olia] };
+			test.slackSays['chat.postMessage'] = (body) =>
+				body.channel === 'U6IE0001'
+					? { ok: true, channel: 'D0IGOR', ts: `${base + ++sent}.000100` }
+					: { ok: true, channel: body.channel, ts: `${test.calls.length}.0` };
+			return (index: number) => `${base + index}.000100`;
+		}
+		/** A message in a DM of the bot, as Socket Mode delivers it. */
+		const im = (
+			user: string,
+			channel: string,
+			ts: string,
+			text: string,
+			extra: Record<string, unknown> = {}
+		) => ({
+			envelope_id: `env-${Math.random()}`,
+			type: 'events_api',
+			payload: {
+				event_id: `Ev${Math.random()}`,
+				event: { type: 'message', channel_type: 'im', user, channel, ts, text, ...extra },
+			},
+		});
+		const stored = async (test: Test) =>
+			(
+				JSON.parse(await readFile(join(test.root, 'slack', 'dm-waits.json'), 'utf8')) as {
+					schemaVersion: number;
+					waits: Record<string, any>[];
+				}
+			).waits;
+		const noFile = (test: Test) =>
+			expect(readFile(join(test.root, 'slack', 'dm-waits.json'), 'utf8')).rejects.toThrow();
+		/** How many messages reached the Slack agent. */
+		const heard = (test: Test) => test.quick.asks.length + test.quick.follows.length;
+
+		it('reports the wait, then tells the thread when the recipient replies — in the thread or with a message of its own — and nobody else gets the reply', async () => {
+			const test = await listening();
+			const dmTs = direct(test);
+			await ask(test, 'U1AB', 'DM Igor hello from yourself and wait for the reply', helloWait);
+			expect(dms(test).map((post) => [post.body.channel, post.body.text])).toEqual([
+				['U6IE0001', 'Hello from Brigadir'],
+			]);
+			expect(said(test).at(-1)).toBe(waiting);
+			expect(test.posts().at(-1)?.body).toMatchObject({ channel: 'C0DEPLOY', thread_ts: thread });
+			expect(test.outcomes.map(outcome)).toEqual([[waiting, sentNote, waitNote]]);
+			expect(await stored(test)).toEqual([
+				{
+					id: expect.any(String),
+					to: 'U6IE0001',
+					name: 'Igor Eremenko',
+					dm: { channel: 'D0IGOR', ts: dmTs(1) },
+					origin: { channel: 'C0DEPLOY', ts: thread },
+					by: 'U1AB',
+					bot: 'UBOT',
+					team: 'T0ACME',
+					language: 'en',
+					created: expect.any(Number),
+					state: 'open',
+				},
+			]);
+
+			// The reply in the thread of the sent message.
+			const before = { heard: heard(test), posts: test.posts().length };
+			const reply = im('U6IE0001', 'D0IGOR', '1793354800.000100', `sure, ${secret}`, {
+				thread_ts: dmTs(1),
+			});
+			test.sockets[0]!.emit(reply);
+			await test.settle();
+			expect(test.posts()).toHaveLength(before.posts + 1);
+			expect(test.posts().at(-1)?.body).toEqual({
+				channel: 'C0DEPLOY',
+				thread_ts: thread,
+				text: replied,
+				unfurl_links: false,
+				unfurl_media: false,
+			});
+			// Neither the Slack agent nor the allow-list refusal saw it: Igor is not on the list.
+			expect(heard(test)).toBe(before.heard);
+			expect(ephemerals(test)).toEqual([]);
+			expect(await stored(test)).toEqual([]);
+			// The agent learns the line with the next message of the thread, never the reply.
+			expect(test.outcomes.at(-1)).toEqual(['💬 *Igor Eremenko replied* to the direct message']);
+			// Slack delivers the same event again: nothing more.
+			test.sockets[0]!.emit({ ...reply, envelope_id: 'env-again' });
+			await test.settle();
+			expect(test.posts()).toHaveLength(before.posts + 1);
+			expect(heard(test)).toBe(before.heard);
+			expect(ephemerals(test)).toEqual([]);
+
+			// A second request from another thread; the reply is a message of its own.
+			await ask(test, 'U1AB', 'DM Igor hello again and wait for the reply', helloWait, other(1));
+			expect(said(test).at(-1)).toBe(waiting);
+			expect(await stored(test)).toMatchObject([
+				{ dm: { channel: 'D0IGOR', ts: dmTs(2) }, origin: { ts: other(1).ts } },
+			]);
+			const again = { heard: heard(test), posts: test.posts().length };
+			test.sockets[0]!.emit(im('U6IE0001', 'D0IGOR', '1793354900.000100', `and ${secret}`));
+			await test.settle();
+			expect(test.posts()).toHaveLength(again.posts + 1);
+			expect(test.posts().at(-1)?.body).toMatchObject({
+				channel: 'C0DEPLOY',
+				thread_ts: other(1).ts,
+				text: replied,
+			});
+			expect(heard(test)).toBe(again.heard);
+			expect(ephemerals(test)).toEqual([]);
+			expect(await stored(test)).toEqual([]);
+			// The reply's text went nowhere: no Slack call, no line for the agent.
+			expect(JSON.stringify(test.calls)).not.toContain(secret);
+			expect(JSON.stringify(test.outcomes)).not.toContain(secret);
+			expect(JSON.stringify(test.quick)).not.toContain(secret);
+			// Only the two messages the person asked for went to Igor.
+			expect(dms(test)).toHaveLength(2);
+		});
+
+		it('reports a Ukrainian request in Ukrainian, the reply’s line too', async () => {
+			const test = await listening();
+			const dmTs = direct(test);
+			await ask(test, 'U1AB', 'напиши Ігорю привіт від себе й дочекайся відповіді', helloWait);
+			expect(said(test).at(-1)).toBe(
+				'✉️ *Повідомлення надіслано* — Igor Eremenko\n⏳ Чекаю на відповідь · 24 год'
+			);
+			expect(await stored(test)).toMatchObject([{ language: 'uk' }]);
+			test.sockets[0]!.emit(
+				im('U6IE0001', 'D0IGOR', '1793354800.000100', 'привіт', { thread_ts: dmTs(1) })
+			);
+			await test.settle();
+			expect(said(test).at(-1)).toBe(
+				'<@U1AB> 💬 *Igor Eremenko відповів(-ла)* на особисте повідомлення'
+			);
+			// The Slack agent is told in English, without the mention.
+			expect(test.outcomes.at(-1)).toEqual(['💬 *Igor Eremenko replied* to the direct message']);
+		});
+
+		it('answers the recipient once when the helper says the condition is met', async () => {
+			const test = await listening();
+			const dmTs = direct(test);
+			const prompts: string[] = [];
+			helperReply = (prompt) => {
+				prompts.push(prompt);
+				return 'YES';
+			};
+			try {
+				await ask(test, 'U1AB', 'DM Igor: does it work? If he confirms, thank him', helloThen);
+				expect(said(test).at(-1)).toBe(waiting);
+				expect(outcome(test.outcomes.at(-1))).toEqual([
+					waiting,
+					sentNote,
+					'(Brigadir waits for the reply of Igor Eremenko and answers them once when it meets the condition; it tells this thread itself when the reply comes or 24 hours pass — you never see the reply)',
+				]);
+				expect(await stored(test)).toMatchObject([
+					{ state: 'open', then: { if: 'confirms that it works', reply: 'Thanks, Igor!' } },
+				]);
+				// Nothing was checked before a reply came.
+				expect(prompts).toEqual([]);
+				const before = heard(test);
+				test.sockets[0]!.emit(
+					im('U6IE0001', 'D0IGOR', '1793354800.000100', `works, ${secret}`, {
+						thread_ts: dmTs(1),
+					})
+				);
+				await test.settle();
+				expect(dms(test).map((post) => post.body)).toEqual([
+					{
+						channel: 'U6IE0001',
+						text: 'Does it work?',
+						unfurl_links: false,
+						unfurl_media: false,
+					},
+					{
+						channel: 'D0IGOR',
+						thread_ts: dmTs(1),
+						text: 'Thanks, Igor!',
+						unfurl_links: false,
+						unfurl_media: false,
+					},
+				]);
+				expect(dms(test)[1]!.auth).toBe(`Bearer ${botToken}`);
+				expect(said(test).at(-1)).toBe(
+					'<@U1AB> 💬 *Igor Eremenko replied* — ✅ the condition was met, the answer was sent'
+				);
+				expect(prompts).toHaveLength(1);
+				expect(prompts[0]).toContain('confirms that it works');
+				expect(prompts[0]).toContain(`works, ${secret}`);
+				expect(heard(test)).toBe(before);
+				expect(ephemerals(test)).toEqual([]);
+				expect(await stored(test)).toEqual([]);
+				expect(test.outcomes.at(-1)).toEqual([
+					'💬 *Igor Eremenko replied* — ✅ the condition was met, the answer was sent',
+				]);
+				expect(JSON.stringify(test.calls)).not.toContain(secret);
+				expect(JSON.stringify(test.outcomes)).not.toContain(secret);
+				// The wait is over: his next message is handled as before, and no second answer goes out.
+				test.sockets[0]!.emit(im('U6IE0001', 'D0IGOR', '1793354900.000100', 'one more thing'));
+				await test.settle();
+				expect(dms(test).filter((post) => post.body.text === 'Thanks, Igor!')).toHaveLength(1);
+				expect(prompts).toHaveLength(1);
+				expect(ephemerals(test)).toHaveLength(1);
+			} finally {
+				helperReply = () => null;
+			}
+		});
+
+		it('only waits, and says so, when nothing is left of the answer on the condition', async () => {
+			const test = await listening();
+			const dmTs = direct(test);
+			const prompts: string[] = [];
+			helperReply = (prompt) => {
+				prompts.push(prompt);
+				return 'YES';
+			};
+			try {
+				await ask(
+					test,
+					'U1AB',
+					'DM Igor: does it work? If he confirms, ping everyone',
+					'ACTION dm {"to": ["Igor"], "text": "Does it work?", "then": {"if": "confirms that it works", "reply": "@here"}}'
+				);
+				expect(said(test).at(-1)).toBe(
+					`${waiting}\n⚠️ Nothing is left of the answer to send on the condition: only waiting for the reply`
+				);
+				const waits = await stored(test);
+				expect(waits).toHaveLength(1);
+				expect(waits[0]).not.toHaveProperty('then');
+				test.sockets[0]!.emit(
+					im('U6IE0001', 'D0IGOR', '1793354800.000100', 'works', { thread_ts: dmTs(1) })
+				);
+				await test.settle();
+				expect(said(test).at(-1)).toBe(replied);
+				expect(dms(test)).toHaveLength(1);
+				expect(prompts).toEqual([]);
+			} finally {
+				helperReply = () => null;
+			}
+		});
+
+		it('keeps no wait for a refused message or an unknown delivery, and none without `wait`', async () => {
+			const test = await listening();
+			test.settings.mentions.people.push('U6IE0001');
+			test.slackSays['users.list'] = { ok: true, members: [eremenko] };
+			let answer: Record<string, unknown> = { ok: false, error: 'channel_not_found' };
+			test.slackSays['chat.postMessage'] = (body) =>
+				body.channel === 'U6IE0001'
+					? answer
+					: { ok: true, channel: body.channel, ts: `${test.calls.length}.0` };
+			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait);
+			expect(said(test).at(-1)).toBe('⛔ *Could not do it* — channel_not_found');
+			expect(outcome(test.outcomes.at(-1))).toEqual([
+				'⛔ *Could not do it* — channel_not_found',
+				'(the direct message to Igor Eremenko was not sent)',
+			]);
+			await noFile(test);
+			// Slack did not answer: nobody knows whether it went out.
+			answer = { __status: 503 };
+			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait, other(1));
+			expect(said(test).at(-1)).toBe(
+				'⚠️ *Not sure the message was delivered* — Slack did not answer.'
+			);
+			await noFile(test);
+			// Accepted, but the person asked for no wait.
+			answer = { ok: true, channel: 'D0IGOR', ts: '1793354700.000100' };
+			await ask(test, 'U1AB', 'DM Igor hello from yourself', hello, other(2));
+			expect(said(test).at(-1)).toBe(sentLine);
+			expect(outcome(test.outcomes.at(-1))).toEqual([sentLine, sentNote]);
+			await noFile(test);
+			expect(said(test).join('\n')).not.toMatch(/Waiting for the reply|wait for the reply/);
+			expect(JSON.stringify(test.outcomes)).not.toContain('waits for the reply');
+
+			// Igor's messages in that DM are messages to the bot like any other: the Slack agent gets them.
+			const before = { heard: heard(test), posts: test.posts().length };
+			test.sockets[0]!.emit(
+				im('U6IE0001', 'D0IGOR', '1793354800.000100', 'what is in progress?', {
+					thread_ts: '1793354700.000100',
+				})
+			);
+			await test.settle();
+			test.sockets[0]!.emit(im('U6IE0001', 'D0IGOR', '1793354900.000100', 'and in business?'));
+			await test.settle();
+			expect(heard(test)).toBe(before.heard + 2);
+			expect([...test.quick.asks, ...test.quick.follows].map((item) => item.question)).toEqual(
+				expect.arrayContaining(['what is in progress?', 'and in business?'])
+			);
+			expect(said(test).join('\n')).not.toContain('replied');
+		});
+
+		it('leaves an ambiguous message and another person’s DM to the Slack agent while the waits stay', async () => {
+			const test = await listening();
+			test.settings.mentions.people.push('U6IE0001');
+			const dmTs = direct(test);
+			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait);
+			await ask(test, 'U1AB', 'DM Igor hello again and wait for the reply', helloWait, other(1));
+			// Two messages to one person are two waits.
+			expect((await stored(test)).map((wait) => [wait.dm.ts, wait.origin.ts, wait.state])).toEqual([
+				[dmTs(1), thread, 'open'],
+				[dmTs(2), other(1).ts, 'open'],
+			]);
+			const before = heard(test);
+			// A message of its own could answer either.
+			test.sockets[0]!.emit(im('U6IE0001', 'D0IGOR', '1793354900.000100', 'which one?'));
+			await test.settle();
+			expect(heard(test)).toBe(before + 1);
+			expect(test.quick.asks.at(-1)?.question).toBe('which one?');
+			// Another person's DM to the bot.
+			test.sockets[0]!.emit(im('U2CD', 'D0DEV', '1793354910.000100', 'what is in progress?'));
+			await test.settle();
+			expect(heard(test)).toBe(before + 2);
+			expect(test.quick.asks.at(-1)?.question).toBe('what is in progress?');
+			expect(said(test).join('\n')).not.toContain('replied');
+			expect((await stored(test)).map((wait) => wait.state)).toEqual(['open', 'open']);
+			// A reply in the thread of the second message ends only that wait.
+			test.sockets[0]!.emit(
+				im('U6IE0001', 'D0IGOR', '1793354920.000100', 'this one', { thread_ts: dmTs(2) })
+			);
+			await test.settle();
+			expect(heard(test)).toBe(before + 2);
+			expect(test.posts().at(-1)?.body).toMatchObject({
+				channel: 'C0DEPLOY',
+				thread_ts: other(1).ts,
+				text: replied,
+			});
+			expect((await stored(test)).map((wait) => wait.dm.ts)).toEqual([dmTs(1)]);
+		});
+
+		it('carries the wait and its condition through the question with buttons', async () => {
+			const test = await listening();
+			const dmTs = direct(test);
+			test.slackSays['users.list'] = { ok: true, members: [eremenko, olia, igor] };
+			await ask(test, 'U1AB', 'DM Igor: does it work? If he confirms, thank him', helloThen);
+			expect(test.posts().at(-1)?.body.text).toBe(
+				'🤔 *Several people match «Igor»* — Igor · Igor Eremenko. Which person?'
+			);
+			// Nothing is sent and nothing waits before the choice.
+			expect(dms(test)).toEqual([]);
+			await noFile(test);
+			await press(test, 'Igor Eremenko · @ieremenko');
+			expect(dms(test).map((post) => [post.body.channel, post.body.text])).toEqual([
+				['U6IE0001', 'Does it work?'],
+			]);
+			expect(test.posts().at(-1)?.body).toMatchObject({
+				channel: 'C0DEPLOY',
+				thread_ts: thread,
+				text: waiting,
+			});
+			expect(await stored(test)).toMatchObject([
+				{
+					to: 'U6IE0001',
+					name: 'Igor Eremenko',
+					dm: { channel: 'D0IGOR', ts: dmTs(1) },
+					origin: { channel: 'C0DEPLOY', ts: thread },
+					by: 'U1AB',
+					state: 'open',
+					then: { if: 'confirms that it works', reply: 'Thanks, Igor!' },
+				},
+			]);
+			expect(JSON.stringify(test.outcomes.at(-1))).toContain(
+				'Brigadir waits for the reply of Igor Eremenko and answers them once'
+			);
+		});
+
+		it('carries the wait through the question about several mentioned people', async () => {
+			const test = await listening();
+			test.slackSays['users.info'] = (body) => ({
+				ok: true,
+				user: body.user === 'U7PE0001' ? petro : olia,
+			});
+			test.slackSays['chat.postMessage'] = (body) =>
+				body.channel === 'U7PE0001'
+					? { ok: true, channel: 'D0PETRO', ts: '1793354701.000100' }
+					: { ok: true, channel: body.channel, ts: `${test.calls.length}.0` };
+			await ask(
+				test,
+				'U1AB',
+				'DM <@U3QA0001> and <@U7PE0001> hello from yourself and wait for the reply',
+				'ACTION dm {"to": ["U3QA0001", "<@U7PE0001>"], "text": "Hello", "then": {"if": "says hello back", "reply": "Nice!"}}'
+			);
+			expect(test.posts().at(-1)?.body.text).toBe(
+				'🤔 *Which person?* — 1. <@U3QA0001> · 2. <@U7PE0001>'
+			);
+			expect(dms(test)).toEqual([]);
+			await noFile(test);
+			await press(test, '2.');
+			expect(dms(test).map((post) => [post.body.channel, post.body.text])).toEqual([
+				['U7PE0001', 'Hello'],
+			]);
+			expect(test.posts().at(-1)?.body).toMatchObject({
+				channel: 'C0DEPLOY',
+				thread_ts: thread,
+				text: '✉️ *Message sent* — Petro\n⏳ Waiting for the reply · 24 h',
+			});
+			expect(await stored(test)).toMatchObject([
+				{
+					to: 'U7PE0001',
+					name: 'Petro',
+					dm: { channel: 'D0PETRO', ts: '1793354701.000100' },
+					origin: { channel: 'C0DEPLOY', ts: thread },
+					by: 'U1AB',
+					state: 'open',
+					then: { if: 'says hello back', reply: 'Nice!' },
+				},
+			]);
+			// The other mention got nothing and has no wait.
+			expect(test.calls.some((call) => call.body.channel === 'U3QA0001')).toBe(false);
+			// Petro's reply in the thread of that message is the wait's.
+			test.sockets[0]!.emit(
+				im('U7PE0001', 'D0PETRO', '1793354800.000100', 'thanks', {
+					thread_ts: '1793354701.000100',
+				})
+			);
+			await test.settle();
+			expect(said(test).at(-1)).toBe(
+				'<@U1AB> 💬 *Petro replied* — could not check the condition, nothing was sent'
+			);
+			expect(dms(test)).toHaveLength(1);
+			expect(ephemerals(test)).toEqual([]);
+			expect(await stored(test)).toEqual([]);
+		});
+
+		it('tells the thread once when 24 hours pass without a reply', async () => {
+			const clock = { now: Date.now() };
+			const test = await listening({ now: () => clock.now, dmWaitPollMs: 20 });
+			const dmTs = direct(test);
+			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait);
+			expect(said(test).at(-1)).toBe(waiting);
+			await test.settle();
+			expect(said(test).at(-1)).toBe(waiting);
+			clock.now += 24 * 3_600_000;
+			const timeout = '<@U1AB> ⌛ *No reply from Igor Eremenko* in 24 h';
+			await vi.waitFor(() => expect(said(test).at(-1)).toBe(timeout));
+			await test.settle();
+			expect(said(test).filter((text) => text === timeout)).toHaveLength(1);
+			expect(test.outcomes.at(-1)).toEqual(['⌛ *No reply from Igor Eremenko* in 24 h']);
+			expect(test.posts().at(-1)?.body).toMatchObject({ channel: 'C0DEPLOY', thread_ts: thread });
+			expect(await stored(test)).toEqual([]);
+			// A message after the deadline is not a reply: the allow-list answers it as before.
+			test.sockets[0]!.emit(
+				im('U6IE0001', 'D0IGOR', '1793354800.000100', 'sorry, late', { thread_ts: dmTs(1) })
+			);
+			await test.settle();
+			expect(said(test).join('\n')).not.toContain('replied');
+			expect(ephemerals(test)).toHaveLength(1);
+		});
+
+		it('saves no wait without the workspace of auth.test, and runs none in another workspace', async () => {
+			const test = await listening();
+			const dmTs = direct(test);
+			const auth = (team?: string) => ({
+				ok: true,
+				user: 'dev_ci_bot',
+				user_id: 'UBOT',
+				team: 'acme-team',
+				...(team ? { team_id: team } : {}),
+			});
+			test.slackSays['auth.test'] = auth();
+			await test.slack.refresh();
+			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait);
+			const unsaved = `${sentLine}\n⚠️ The message is sent, but the wait for the reply was not saved`;
+			expect(said(test).at(-1)).toBe(unsaved);
+			expect(outcome(test.outcomes.at(-1))).toEqual([
+				unsaved,
+				sentNote,
+				'(Brigadir does not wait for the reply of Igor Eremenko)',
+			]);
+			await noFile(test);
+
+			test.slackSays['auth.test'] = auth('T0ACME');
+			await test.slack.refresh();
+			await ask(test, 'U1AB', 'DM Igor hello again and wait for the reply', helloWait, other(1));
+			expect(said(test).at(-1)).toBe(waiting);
+			expect(await stored(test)).toMatchObject([{ team: 'T0ACME', dm: { ts: dmTs(2) } }]);
+			// The token now belongs to another workspace: the wait goes without a word.
+			test.slackSays['auth.test'] = auth('T1OTHER');
+			await test.slack.refresh();
+			const before = test.posts().length;
+			test.sockets[0]!.emit(
+				im('U6IE0001', 'D0IGOR', '1793354900.000100', 'hello back', { thread_ts: dmTs(2) })
+			);
+			await test.settle();
+			expect(said(test).join('\n')).not.toContain('replied');
+			expect(test.posts()).toHaveLength(before);
+			expect(await stored(test)).toEqual([]);
+			// It is a message like any other: Igor is not on the list.
+			expect(ephemerals(test)).toHaveLength(1);
+		});
+
+		it('keeps a waited reply out of the Slack section, whatever it mentions (spec/todo-and-slack-inbox#slack-inbox-source)', async () => {
+			const test = await listening({
+				inbox: {
+					locale: () => 'en',
+					agent: async () => ({ kind: 'none' }),
+					projects: async () => [],
+					todo: () => null,
+					changed: () => {},
+				},
+			});
+			// The person's own account: `auth.test` with the user token names them.
+			const botAuth = test.slackSays['auth.test'];
+			test.slackSays['auth.test'] = {
+				ok: true,
+				user: 'andy',
+				user_id: 'U1AB',
+				team: 'acme-team',
+				team_id: 'T0ACME',
+			};
+			await test.slack.connectUser('xoxp-1234-5678-abcdef');
+			if (botAuth) test.slackSays['auth.test'] = botAuth;
+			else delete test.slackSays['auth.test'];
+			expect(test.slack.state().account).toMatchObject({ state: 'on', user: 'andy' });
+			await test.settle();
+			// The section reads message times: these are of now.
+			const second = Math.floor(Date.now() / 1000);
+			const dmTs = direct(test, second - 500);
+			const kept = async () => {
+				await test.settle();
+				await test.slack.inbox!.settled();
+				const raw = await readFile(join(test.root, 'slack-inbox', 'mentions.jsonl'), 'utf8').catch(
+					() => ''
+				);
+				return raw
+					.split('\n')
+					.filter(Boolean)
+					.map((line) => JSON.parse(line) as { channel: string; ts: string })
+					.map((item) => `${item.channel}/${item.ts}`);
+			};
+			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait);
+			expect(said(test).at(-1)).toBe(waiting);
+
+			// An ordinary message of the person's conversations that mentions them is kept.
+			const elsewhere = `${second - 300}.000100`;
+			test.sockets[0]!.emit({
+				envelope_id: 'env-elsewhere',
+				type: 'events_api',
+				payload: {
+					event_id: 'EvElsewhere',
+					authorizations: [{ user_id: 'U1AB', is_bot: false }],
+					event: {
+						type: 'message',
+						channel_type: 'channel',
+						user: 'U2CD',
+						channel: 'C0TEAM',
+						ts: elsewhere,
+						text: '<@U1AB> look at the release notes',
+					},
+				},
+			});
+			expect(await kept()).toEqual([`C0TEAM/${elsewhere}`]);
+
+			// The waited reply mentions the person: without the wait the section would keep it.
+			const replyTs = `${second - 200}.000100`;
+			const reply = im('U6IE0001', 'D0IGOR', replyTs, `<@U1AB> ${secret}`, {
+				thread_ts: dmTs(1),
+			});
+			(reply.payload as Record<string, unknown>).authorizations = [
+				{ user_id: 'UBOT', is_bot: true },
+			];
+			test.sockets[0]!.emit(reply);
+			expect(await kept()).toEqual([`C0TEAM/${elsewhere}`]);
+			expect(said(test).at(-1)).toBe(replied);
+			// Also when Slack delivers it again, after the wait is gone.
+			test.sockets[0]!.emit({ ...reply, envelope_id: 'env-again' });
+			expect(await kept()).toEqual([`C0TEAM/${elsewhere}`]);
+			expect(said(test).filter((text) => text === replied)).toHaveLength(1);
+			const files = await readFile(join(test.root, 'slack-inbox', 'mentions.jsonl'), 'utf8');
+			expect(files).not.toContain(secret);
+
+			// The wait is over: Igor's next message that mentions the person is a mention like any other.
+			const later = `${second - 100}.000100`;
+			const next = im('U6IE0001', 'D0IGOR', later, '<@U1AB> one more thing');
+			(next.payload as Record<string, unknown>).authorizations = [
+				{ user_id: 'UBOT', is_bot: true },
+			];
+			test.sockets[0]!.emit(next);
+			expect(await kept()).toEqual([`C0TEAM/${elsewhere}`, `D0IGOR/${later}`]);
+		});
 	});
 });

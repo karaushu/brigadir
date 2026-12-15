@@ -56,7 +56,7 @@ import { HelperCapsule, useHelperRun } from './HelperAgent';
 import { AgentReviewButton, PRFileRow } from './PullRequestPanel';
 import { CommentText, commentLine, PRLinkContext } from './PRThreads';
 import type { ReviewChoice } from './ReviewLaunch';
-import { PRDiffView } from './PRDiffView';
+import { PRDiffView, type PRCrumb } from './PRDiffView';
 import { MergeControl, mergeWhy } from './PROverview';
 import { useTaskState } from './task-state';
 import { useWorkspace } from './store';
@@ -243,6 +243,7 @@ type Failure = { text: string; draft: string | null; reason: string } | null;
  * summary first, then steps 1 Read → 2 Comments → 3 Verdict → 4 Summary → 5 Check. Files left (spec/pull-requests-and-ci#pr-files «Viewed»), the
  * diff in the centre (spec/appearance#evolution-redesign), the column of the step right. Esc closes at once: the drafts are in the PR (spec/pull-requests-and-ci#review-drafts).
  */
+const noDiffs: Record<string, FileDiff | 'loading' | 'failed'> = {};
 export function PRReviewModal({
 	task,
 	target,
@@ -300,7 +301,20 @@ export function PRReviewModal({
 		] = useState<'step' | 'summary'>('step'),
 		[path, setPath] = useState<string | null>(null),
 		[landing, setLanding] = useState<{ path: string; start: number; end: number } | null>(null),
-		[diffs, setDiffs] = useState<Record<string, FileDiff | 'loading' | 'failed'>>({}),
+		/** spec/pull-requests-and-ci#pr-definition: where ⌘+click came from, for `Back to {file}`. */ [
+			crumb,
+			setCrumb,
+		] = useState<PRCrumb | null>(null),
+		/** The exact line that ⌘+click or `Back to {file}` lands on; `navigation` counts every move so a late lookup loses. */ [
+			reveal,
+			setReveal,
+		] = useState<{ path: string; line: number; id: number; unchanged: boolean } | null>(null),
+		[navigation, setNavigation] = useState(0),
+		landings = useRef(0),
+		[cache, setCache] = useState<{
+			revision: string;
+			files: Record<string, FileDiff | 'loading' | 'failed'>;
+		}>({ revision: '', files: {} }),
 		[narrow, setNarrow] = useState(false),
 		[sending, setSending] = useState(false),
 		[handing, setHanding] = useState(false),
@@ -309,7 +323,8 @@ export function PRReviewModal({
 		[body, setBody] = useState(review.body),
 		[writing, setWriting] = useState(false),
 		[generated, setGenerated] = useState(false),
-		root = useRef<HTMLDivElement>(null);
+		root = useRef<HTMLDivElement>(null),
+		fileList = useRef<HTMLDivElement>(null);
 	// The files and the step column are dragged wider like the app's own columns, kept in surface-layout.json.
 	const filesWidth = useSurfaceLayout((state) => state.layout.reviewFilesWidth),
 		columnWidth = useSurfaceLayout((state) => state.layout.reviewColumnWidth),
@@ -327,6 +342,8 @@ export function PRReviewModal({
 	}, []);
 	const pr = detail?.summary ?? null,
 		own = Boolean(pr?.mine),
+		revision = detail ? `${detail.headSha}:${detail.baseSha ?? ''}:${pr?.base ?? ''}` : '',
+		diffs = cache.revision === revision ? cache.files : noDiffs,
 		files = useMemo(() => (detail ? shownFiles(detail.files, viewing) : []), [detail, viewing]),
 		viewed = files.filter((file) => file.viewed).length,
 		threads = (detail?.threads ?? []).filter((thread) => !thread.resolved),
@@ -349,29 +366,60 @@ export function PRReviewModal({
 	// The first file opens with the modal; the selected one stays while the PR is read again.
 	useEffect(() => {
 		if (!files.length) return;
-		if (!path || !files.some((file) => file.path === path)) setPath(files[0]!.path);
+		// spec/pull-requests-and-ci#pr-definition: a definition in a file the PR did not change stays open; anything else falls back with its crumb.
+		if (
+			path &&
+			(files.some((file) => file.path === path) || (reveal?.path === path && reveal.unchanged))
+		)
+			return;
+		goTo(files[0]!.path, null);
 	}, [files.map((file) => file.path).join('\n')]);
 	useEffect(() => {
 		if (detail) void window.brigadir.preparePullRequestTrees(task, target).catch(() => {});
 	}, [Boolean(detail), detail?.headSha]);
+	// The diffs belong to one head and base of the PR: another pair starts empty, an answer for an older pair is dropped,
+	// and only the file shown and the quoted ones are read again.
+	const reading = useRef(new Set<string>());
 	const load = (file: string) => {
-		setDiffs((value) => ({ ...value, [file]: 'loading' }));
+		// One read per file and revision, whoever asks: the shown file and the quotes of its suggestions ask together.
+		const key = `${revision}\n${file}`;
+		if (reading.current.has(key)) return;
+		reading.current.add(key);
+		const at = revision,
+			put = (next: FileDiff | 'loading' | 'failed') =>
+				setCache((value) =>
+					value.revision === at
+						? { revision: at, files: { ...value.files, [file]: next } }
+						: next === 'loading'
+							? { revision: at, files: { [file]: next } }
+							: value
+				);
+		put('loading');
 		void window.brigadir
 			.preparePullRequestTrees(task, target)
 			.catch(() => {})
 			.then(() => window.brigadir.readPullRequestFileDiff(task, target, file))
-			.then(
-				(diff) => setDiffs((value) => ({ ...value, [file]: diff })),
-				() => setDiffs((value) => ({ ...value, [file]: 'failed' }))
-			);
+			.then(put, () => put('failed'))
+			.finally(() => reading.current.delete(key));
 	};
+	// spec/pull-requests-and-ci#pr-definition: a lookup against the older head loses too.
+	useEffect(() => {
+		setNavigation((value) => value + 1);
+	}, [revision]);
 	useEffect(() => {
 		if (path && !diffs[path]) load(path);
-	}, [path]);
+	}, [path, revision]);
+	// spec/pull-requests-and-ci#review-modal: the file in the center is the selected row, scrolled into view however it was opened.
+	useEffect(() => {
+		if (!path) return;
+		fileList.current
+			?.querySelector(`[data-pr-file="${CSS.escape(path)}"]`)
+			?.scrollIntoView({ block: 'nearest' });
+	}, [path, navigation, files.length > 0, narrow]);
 	// The agent's suggestions quote their lines: their files are read once.
 	useEffect(() => {
 		for (const draft of proposals) if (!diffs[draft.path]) load(draft.path);
-	}, [proposals.map((draft) => draft.path).join('\n')]);
+	}, [proposals.map((draft) => draft.path).join('\n'), revision]);
 	// spec/appearance#evolution-redesign: the summary writes itself on the first open of the PR; the cache of any head is read, never rewritten.
 	const agentsOn = appearance.agentsEnabled ?? { claude: true, codex: true },
 		provider = appearance.agentProvider ?? 'claude',
@@ -404,10 +452,23 @@ export function PRReviewModal({
 	}, [step === 3, draftKey]);
 	const goTo = (file: string, start: number | null, end?: number | null) => {
 		setPath(file);
+		setCrumb(null);
+		setReveal(null);
+		setNavigation((value) => value + 1);
 		if (start) {
 			setLanding({ path: file, start, end: end ?? start });
 			setTaskState({ diffLineTarget: start });
 		} else setLanding(null);
+	};
+	/** spec/pull-requests-and-ci#pr-definition: open `file` on `line` exactly, with the crumb back (or none on the way back). */
+	const land = (file: string, line: number, next: PRCrumb | null) => {
+		// A file outside the PR's list is one the PR did not change: it stays open over a refresh.
+		const unchanged = !files.some((item) => item.path === file);
+		setPath(file);
+		setLanding({ path: file, start: line, end: line });
+		setReveal({ path: file, line, id: ++landings.current, unchanged });
+		setNavigation((value) => value + 1);
+		setCrumb(next);
 	};
 	const reviewTask = useMemo(
 		() =>
@@ -949,7 +1010,11 @@ export function PRReviewModal({
 							} as CSSProperties
 						}>
 						{!narrow && (
-							<div className={styles.files} aria-label={t(locale, 'Files')} role="group">
+							<div
+								className={styles.files}
+								ref={fileList}
+								aria-label={t(locale, 'Files')}
+								role="group">
 								{zero ? (
 									<Empty
 										glyph="folder"
@@ -1020,6 +1085,21 @@ export function PRReviewModal({
 									onCompose={onCompose}
 									onDeliver={onDeliver}
 									highlight={landing?.path === path ? landing : null}
+									crumb={crumb}
+									reveal={reveal?.path === path ? reveal : null}
+									navigation={navigation}
+									onBack={() => {
+										if (!crumb?.from) return;
+										land(crumb.from.path, crumb.from.line, null);
+									}}
+									onGoTo={(place, word, from) =>
+										land(place.path, place.line, {
+											text: word,
+											start: place.line,
+											end: place.line,
+											from: { path: diff.file.path, line: from },
+										})
+									}
 									summary={
 										summary.summary
 											? {
@@ -1043,7 +1123,7 @@ export function PRReviewModal({
 											base={pr.base}
 											head={detail.headSha}
 											badges={badges(diff.file.path, true)}
-											viewed={selected?.viewed ?? false}
+											viewed={selected ? selected.viewed : null}
 											view={() => {
 												if (selected) void actions.viewed(selected.path, !selected.viewed);
 											}}
@@ -1121,7 +1201,8 @@ function DiffHead({
 	path: string;
 	base: string;
 	head: string;
-	viewed: boolean;
+	/** Null for a file the PR did not change (spec/pull-requests-and-ci#pr-definition): it is not in the list. */
+	viewed: boolean | null;
 	view(): void;
 }) {
 	return (
@@ -1135,15 +1216,17 @@ function DiffHead({
 				{base}…{head.slice(0, 7)}
 			</small>
 			{layout}
-			<label className={styles.viewed}>
-				<Choice
-					type="checkbox"
-					label={`${t(locale, 'Viewed')} · ${path}`}
-					checked={viewed}
-					onChange={view}
-				/>
-				<span>{t(locale, 'Viewed')}</span>
-			</label>
+			{viewed !== null && (
+				<label className={styles.viewed}>
+					<Choice
+						type="checkbox"
+						label={`${t(locale, 'Viewed')} · ${path}`}
+						checked={viewed}
+						onChange={view}
+					/>
+					<span>{t(locale, 'Viewed')}</span>
+				</label>
+			)}
 		</div>
 	);
 }

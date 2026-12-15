@@ -90,10 +90,13 @@ export function CodeLocations({
 			className={`${search.dialog} ${styles.dialog}`}
 			aria-label={t(locale, title)}
 			onCancel={(event) => {
+				// React bubbles `cancel` and keys to a dialog this one is rendered in (the review modal): only this one acts.
 				event.preventDefault();
+				event.stopPropagation();
 				close();
 			}}
 			onKeyDown={(event) => {
+				if (event.key === 'Enter' || event.key === 'Escape') event.stopPropagation();
 				if (event.defaultPrevented || event.nativeEvent.isComposing) return;
 				if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
 					event.preventDefault();

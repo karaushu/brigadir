@@ -73,7 +73,7 @@ export function TitlebarTools({ locale, onSearch }: { locale: Locale; onSearch()
 /** spec/projects-and-board#pr-mode: one row of tabs and controls under the title; `tabs` first, the rest at the row's end. */
 export function ProjectToolbar({ tabs, children }: { tabs: ReactNode; children: ReactNode }) {
 	return (
-		<div className={s.toolbar} data-size="m" data-project-toolbar>
+		<div className={s.toolbar} data-size="m" data-project-toolbar data-toast-avoid>
 			{tabs}
 			<span className={s.toolbarGap} />
 			{children}

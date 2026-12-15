@@ -45,7 +45,7 @@ import { useSecondTick } from './ui/second-tick';
 import { openReviewTask } from './PullRequestPanel';
 import { openReviewLaunch, type ReviewChoice } from './ReviewLaunch';
 import { QuickTaskBar, type QuickTaskRequest } from './QuickTask';
-import { ToastHost, showToast, notify, toastError, toastWarning, resolveToast } from './ui/Toast';
+import { showToast, notify, toastError, toastWarning, resolveToast } from './ui/Toast';
 import { restartLanguageServers } from './code-intel';
 import { PopupClose } from './ui/PopupClose';
 import { CliAttachments } from './ui/AttachmentChips';
@@ -3588,7 +3588,6 @@ export function TaskView({
 									onDrop={() => setTask({ bottomUnderChat: false })}
 								/>
 							)}
-							<ToastHost locale={locale} anchored />
 							{mainTree && (
 								<QuickTaskBar
 									locale={locale}
@@ -3625,7 +3624,7 @@ export function TaskView({
 									}
 								}}>
 								{/* spec/task-window-workspace#layout-switch, spec/task-window#panel: Files · Changes · PR — the panel's own tabs, a capsule over its width. */}
-								<div className={styles.panelTabs} data-size="m">
+								<div className={styles.panelTabs} data-size="m" data-toast-avoid>
 									<Segments
 										tablist
 										stretch

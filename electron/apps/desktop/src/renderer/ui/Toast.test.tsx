@@ -24,7 +24,7 @@ const region = (expanded = false) =>
 		/>
 	);
 
-beforeEach(() => useToasts.setState({ toasts: [], expanded: false, anchored: 0 }));
+beforeEach(() => useToasts.setState({ toasts: [], expanded: false, over: 0 }));
 
 it('folds the same failure into one toast with a count and a fresh timer (spec/notifications-slack-notes-and-schedules#message-classes)', () => {
 	toastError('Could not open Button.tsx.');

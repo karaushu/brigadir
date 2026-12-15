@@ -63,13 +63,11 @@ const VISIBLE = 3,
 type State = {
 	toasts: Toast[];
 	expanded: boolean;
-	/** Hosts that sit over a task; the window's fallback host yields to them. */ anchored: number;
 	/** Hosts on a surface over the whole window (spec/remote-access-and-mobile#module-and-settings, the remote cover); every other host yields to them. */ over: number;
 };
 export const useToasts = create<State>(() => ({
 	toasts: [],
 	expanded: false,
-	anchored: 0,
 	over: 0,
 }));
 let next = 0;
@@ -167,53 +165,54 @@ function body(toast: Toast): ReactNode {
 	);
 }
 
-/** The toast region in the top right corner. `anchored` hosts sit over a task's main area; every host stands under the
- *  `[data-toast-avoid]` bars at the top of its positioned parent (task toolbar, document tabs, a panel's strip). The window's
- *  fallback host shows only when no task host is mounted. */
+/** spec/notifications-slack-notes-and-schedules#toasts: the window's one toast region, in the top right corner of its
+ *  positioned parent (the window's content), under the bars at the top of that corner. */
 export function ToastHost({
 	locale,
-	anchored = false,
 	over = false,
 	top = 12,
 }: {
 	locale: Locale;
-	anchored?: boolean;
 	/** On a surface over the whole window (the remote cover): the only host shown while it is mounted. */ over?: boolean;
 	top?: number;
 }) {
 	const { toasts, expanded } = useToasts();
-	const taken = useToasts((state) => state.anchored > 0),
-		covered = useToasts((state) => state.over > 0);
+	const covered = useToasts((state) => state.over > 0);
 	const region = useRef<HTMLElement>(null),
 		returnTo = useRef<HTMLElement | null>(null),
 		hovered = useRef(false),
 		focused = useRef(false);
 	const [offset, setOffset] = useState(top);
-	const shown = over || (!covered && (anchored || !taken));
-	useEffect(() => {
-		if (!anchored) return;
-		useToasts.setState((state) => ({ anchored: state.anchored + 1 }));
-		return () => useToasts.setState((state) => ({ anchored: state.anchored - 1 }));
-	}, [anchored]);
+	const shown = over || !covered;
 	useEffect(() => {
 		if (!over) return;
 		useToasts.setState((state) => ({ over: state.over + 1 }));
 		return () => useToasts.setState((state) => ({ over: state.over - 1 }));
 	}, [over]);
-	/** spec/notifications-slack-notes-and-schedules#toasts: 10 px under the lowest bar that starts at the top of the column —
-	 *  a bar counts when it begins above the line found so far, so the toolbar and the tab strip under it chain. */
+	/** spec/notifications-slack-notes-and-schedules#toasts: 10 px under the bars at the top of the corner — the section's
+	 *  top bar (a `header` from the top edge) and the `[data-toast-avoid]` bars chained under it (a gap up to 12 px still
+	 *  chains: the panel's tabs, document strips). Only bars under the toast's 420 px corner count. */
 	const place = () => {
 		const host = region.current,
 			parent = host?.offsetParent as HTMLElement | null;
 		if (!host || !parent) return;
-		const ceiling = parent.getBoundingClientRect().top;
-		const bars = [...parent.querySelectorAll<HTMLElement>('[data-toast-avoid]')]
-			.map((element) => element.getBoundingClientRect())
-			.filter((rect) => rect.height > 0)
-			.sort((a, b) => a.top - b.top);
+		const box = parent.getBoundingClientRect(),
+			ceiling = box.top,
+			left = box.right - 12 - 420;
+		const bars = [...parent.querySelectorAll<HTMLElement>('[data-toast-avoid], header')]
+			.filter((element) => !host.contains(element))
+			.map((element) => ({
+				rect: element.getBoundingClientRect(),
+				marked: element.hasAttribute('data-toast-avoid'),
+			}))
+			.filter(
+				({ rect, marked }) =>
+					rect.height > 0 && rect.right > left && (marked || rect.top - ceiling <= 1)
+			)
+			.sort((a, b) => a.rect.top - b.rect.top);
 		let line = 0;
-		for (const rect of bars)
-			if (rect.top - ceiling <= line + 1) line = Math.max(line, Math.round(rect.bottom - ceiling));
+		for (const { rect } of bars)
+			if (rect.top - ceiling <= line + 12) line = Math.max(line, Math.round(rect.bottom - ceiling));
 		const drop = line > 0 ? line + 10 : top;
 		setOffset((value) => (value === drop ? value : drop));
 	};

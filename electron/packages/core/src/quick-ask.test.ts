@@ -320,6 +320,7 @@ describe('a question from Slack about the code (spec/notifications-slack-notes-a
 		);
 		expect(owner).toContain('when they mention the person (`@U…`), `"to": "<that member ID>"`');
 		expect(owner).toContain('never again after a failure unless they ask again in a new message');
+		expect(owner).toContain('one `ACTION dm` line per person');
 		expect(owner).not.toContain(dmNever);
 		// No memory block comes with it.
 		expect(owner).not.toContain('Memory (');

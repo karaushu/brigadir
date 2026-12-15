@@ -289,7 +289,12 @@ async function setup(
 								: method === 'conversations.info'
 									? { ok: false, error: 'missing_scope' }
 									: { ok: true, channel: 'C0DEPLOY', ts: `${calls.length}.0` });
-			return new Response(JSON.stringify(reply));
+			// A reply with `__status` is an HTTP answer of that status: 429 is a rate limit, 5xx a server error.
+			const status = (reply as { __status?: unknown }).__status;
+			return new Response(
+				JSON.stringify(reply),
+				typeof status === 'number' ? { status } : undefined
+			);
 		}) as typeof fetch,
 		...extra,
 	});
@@ -2188,5 +2193,283 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 				'(the delivery of the direct message to Igor Eremenko is unknown: do not send it again unless the person asks again)',
 			],
 		]);
+	});
+
+	const other = (n: number) => {
+		const ts = `17933${55000 + n * 100}.000${n}00`;
+		return { ts, thread_ts: ts };
+	};
+	const tooMany =
+		'⛔ *Could not do it* — the workspace has too many people to find one by name: mention the person with @';
+
+	it('gives no answer by name, to dm or remember, when the directory has more pages than the walk reads', async () => {
+		const test = await withMemory();
+		// One Igor and Petro on the first page; Slack still has more after the tenth.
+		test.slackSays['users.list'] = (body) => {
+			const page = body.cursor ? Number(String(body.cursor).slice(1)) : 0;
+			return {
+				ok: true,
+				members: page === 0 ? [eremenko, petro] : [],
+				response_metadata: { next_cursor: `c${page + 1}` },
+			};
+		};
+		await ask(
+			test,
+			'U1AB',
+			'remember that Petro does releases, and DM Igor hello from yourself',
+			[
+				'ACTION remember {"kind": "person", "text": "Petro does releases", "person": {"name": "Petro"}}',
+				hello,
+			].join('\n')
+		);
+		expect(
+			test.calls.filter((call) => call.method === 'users.list').map((call) => call.body.cursor)
+		).toEqual([undefined, 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8', 'c9']);
+		expect(dms(test).filter((post) => post.body.channel !== test.settings.memberId)).toEqual([]);
+		expect(said(test).at(-1)).toBe(tooMany);
+		expect(said(test).join('\n')).not.toContain('Message sent');
+		// The fact is kept, without a member ID a partial directory cannot vouch for.
+		expect((await test.memory.read()).entries.map((entry) => entry.person)).toEqual([
+			{ name: 'Petro' },
+		]);
+		expect(outcome(test.outcomes.at(-1))).toEqual([
+			'(remembered in Brigadir memory: Petro does releases; the person was told in their DM)',
+			tooMany,
+		]);
+	});
+
+	it('takes a mentioned member ID without a digit as an ID: one users.info, the directory unread', async () => {
+		const test = await listening();
+		test.slackSays['users.info'] = {
+			ok: true,
+			user: { id: 'UABCDEFGH', name: 'anna', real_name: 'Anna Koval' },
+		};
+		await ask(
+			test,
+			'U1AB',
+			'DM <@UABCDEFGH> hi from yourself',
+			'ACTION dm {"to": "UABCDEFGH", "text": "hi"}'
+		);
+		expect(checks(test)).toEqual([{ user: 'UABCDEFGH' }]);
+		expect(dms(test).map((post) => [post.body.channel, post.body.text])).toEqual([
+			['UABCDEFGH', 'hi'],
+		]);
+		expect(said(test).at(-1)).toBe('✉️ *Message sent* — Anna Koval');
+		await ask(
+			test,
+			'U1AB',
+			'DM <@UABCDEFGH> hi again',
+			'ACTION dm {"to": "<@UABCDEFGH>", "text": "hi again"}',
+			other(1)
+		);
+		expect(checks(test)).toEqual([{ user: 'UABCDEFGH' }, { user: 'UABCDEFGH' }]);
+		expect(dms(test).map((post) => [post.body.channel, post.body.text])).toEqual([
+			['UABCDEFGH', 'hi'],
+			['UABCDEFGH', 'hi again'],
+		]);
+		expect(count(test, 'users.list')).toBe(0);
+	});
+
+	it.each([
+		['1.', 'U3QA0001', 'Olia Bondar'],
+		['2.', 'U7PE0001', 'Petro'],
+	])(
+		'asks which of several mentioned people one dm line means: button %s writes to that mention, checked only then',
+		async (label, id, name) => {
+			const test = await listening();
+			test.slackSays['users.info'] = (body) => ({
+				ok: true,
+				user: body.user === 'U7PE0001' ? petro : olia,
+			});
+			await ask(
+				test,
+				'U1AB',
+				'DM <@U3QA0001> and <@U7PE0001> hello from yourself',
+				'ACTION dm {"to": ["U3QA0001", "<@U7PE0001>"], "text": "Hello"}'
+			);
+			// The mentions are numbered as the message holds them; a button carries its mention's number.
+			const question = '🤔 *Which person?* — 1. <@U3QA0001> · 2. <@U7PE0001>';
+			expect(test.posts().at(-1)?.body).toMatchObject({
+				channel: 'C0DEPLOY',
+				thread_ts: thread,
+				text: question,
+			});
+			expect(buttonLabels(test)).toEqual(['1.', '2.']);
+			expect(
+				test
+					.posts()
+					.at(-1)!
+					.body.blocks[1].elements.map((item: any) => item.action_id)
+			).toEqual(['brigadir_dm:0', 'brigadir_dm:1']);
+			// Nobody is looked up or written to before the choice.
+			expect(checks(test)).toEqual([]);
+			expect(dms(test)).toEqual([]);
+			expect(test.outcomes.map(outcome)).toEqual([
+				[`${question} (asked them with buttons: 1. · 2.)`],
+			]);
+
+			// Someone else on the list presses: refused to them alone, nobody checked, the choice stays.
+			await press(test, label, 'U2CD');
+			expect(ephemerals(test)).toEqual([
+				{ channel: 'C0DEPLOY', user: 'U2CD', thread_ts: thread, text: ownerOnly },
+			]);
+			expect(checks(test)).toEqual([]);
+			expect(dms(test)).toEqual([]);
+			expect(test.calls.filter((call) => call.method === 'chat.update')).toEqual([]);
+			expect(test.outcomes).toHaveLength(1);
+
+			// The person presses: that mention, one check, one message.
+			await press(test, label);
+			expect(checks(test)).toEqual([{ user: id }]);
+			expect(dms(test).map((post) => [post.auth, post.body.channel, post.body.text])).toEqual([
+				[`Bearer ${botToken}`, id, 'Hello'],
+			]);
+			expect(said(test).at(-1)).toBe(`✉️ *Message sent* — ${name}`);
+			expect(test.outcomes.map(outcome).at(-1)).toEqual([
+				`✉️ *Message sent* — ${name}`,
+				`(the direct message to ${name} was sent)`,
+			]);
+			expect(test.outcomes).toHaveLength(2);
+			expect(count(test, 'users.list')).toBe(0);
+
+			// The answered choice is gone: the other button sends nothing and checks nobody.
+			await press(test, label === '1.' ? '2.' : '1.');
+			expect(dms(test)).toHaveLength(1);
+			expect(checks(test)).toHaveLength(1);
+			expect(ephemerals(test).at(-1)).toMatchObject({
+				user: 'U1AB',
+				text: 'This choice has expired. Mention the bot again.',
+			});
+		}
+	);
+
+	it('checks a mentioned person once for every dm line of one answer', async () => {
+		const test = await listening();
+		test.slackSays['users.info'] = { ok: true, user: olia };
+		await ask(
+			test,
+			'U1AB',
+			'DM <@U3QA0001> hello, and then that the build is ready',
+			[
+				'ACTION dm {"to": "U3QA0001", "text": "Hello"}',
+				'ACTION dm {"to": "<@U3QA0001>", "text": "The build is ready"}',
+			].join('\n')
+		);
+		expect(checks(test)).toEqual([{ user: 'U3QA0001' }]);
+		expect(dms(test).map((post) => [post.body.channel, post.body.text])).toEqual([
+			['U3QA0001', 'Hello'],
+			['U3QA0001', 'The build is ready'],
+		]);
+		expect(count(test, 'users.list')).toBe(0);
+	});
+
+	it('sends nothing when the check of a mentioned person is refused for another reason than the permission', async () => {
+		const test = await listening();
+		const to = 'ACTION dm {"to": "U3QA0001", "text": "The build is ready"}',
+			unchecked = '(the person could not be checked: the direct message was not sent)';
+		test.slackSays['users.info'] = { ok: false, error: 'ratelimited' };
+		await ask(test, 'U1AB', 'DM <@U3QA0001> that the build is ready', to);
+		expect(dms(test)).toEqual([]);
+		expect(said(test).at(-1)).toBe('⛔ *Could not do it* — ratelimited');
+		expect(test.outcomes.map(outcome).at(-1)).toEqual([
+			'⛔ *Could not do it* — ratelimited',
+			unchecked,
+		]);
+		// A rate limit by HTTP status is named as one.
+		test.slackSays['users.info'] = { __status: 429 };
+		await ask(test, 'U1AB', 'DM <@U3QA0001> that the build is ready', to, other(1));
+		const limited = '⛔ *Could not do it* — Slack is limiting the bot’s requests: try again later';
+		expect(dms(test)).toEqual([]);
+		expect(said(test).at(-1)).toBe(limited);
+		expect(test.outcomes.map(outcome).at(-1)).toEqual([limited, unchecked]);
+		// Slack did not answer the check at all.
+		test.slackSays['users.info'] = () => {
+			throw new Error('socket hang up');
+		};
+		await ask(test, 'U1AB', 'DM <@U3QA0001> that the build is ready', to, other(2));
+		expect(dms(test)).toEqual([]);
+		expect(said(test).at(-1)).toContain('⛔ *Could not do it* — ');
+		expect(said(test).join('\n')).not.toContain('Message sent');
+		// Only the missing permission lets the message go unchecked.
+		test.slackSays['users.info'] = { ok: false, error: 'missing_scope' };
+		await ask(test, 'U1AB', 'DM <@U3QA0001> that the build is ready', to, other(3));
+		expect(dms(test).map((post) => post.body.channel)).toEqual(['U3QA0001']);
+		expect(count(test, 'users.list')).toBe(0);
+	});
+
+	it('calls a rate-limited message refused, and a server error an unknown delivery', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { ok: true, members: [eremenko] };
+		let status = 429;
+		test.slackSays['chat.postMessage'] = (body) =>
+			body.channel === 'U6IE0001' ? { __status: status } : ok(body);
+		await ask(test, 'U1AB', 'DM Igor hello from yourself', hello);
+		const limited = '⛔ *Could not do it* — Slack is limiting the bot’s requests: try again later';
+		expect(said(test).at(-1)).toBe(limited);
+		expect(dms(test)).toHaveLength(1);
+		expect(said(test).join('\n')).not.toMatch(/Not sure the message was delivered|Message sent/);
+		expect(test.outcomes.map(outcome)).toEqual([
+			[limited, '(the direct message to Igor Eremenko was not sent)'],
+		]);
+
+		status = 503;
+		await ask(test, 'U1AB', 'DM Igor hello from yourself', hello, other(1));
+		const unsure = '⚠️ *Not sure the message was delivered* — Slack did not answer.';
+		expect(said(test).at(-1)).toBe(unsure);
+		expect(dms(test)).toHaveLength(2);
+		expect(outcome(test.outcomes.at(-1))).toEqual([
+			unsure,
+			'(the delivery of the direct message to Igor Eremenko is unknown: do not send it again unless the person asks again)',
+		]);
+		expect(said(test).join('\n')).not.toContain('Message sent');
+	});
+
+	it('names a rate limit of the directory', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { __status: 429 };
+		await ask(test, 'U1AB', 'DM Igor hello from yourself', hello);
+		expect(said(test).at(-1)).toBe(
+			'⛔ *Could not do it* — Slack is limiting the bot’s requests: try again later'
+		);
+		expect(dms(test)).toEqual([]);
+	});
+
+	it('says so when nothing is left of the message, and stays silent for a bare mention', async () => {
+		const test = await listening();
+		test.slackSays['users.list'] = { ok: true, members: [eremenko] };
+		const empty = 'ACTION dm {"to": "Igor", "text": "@here"}';
+		await ask(test, 'U1AB', 'DM Igor a ping for everyone here', empty);
+		const nothing = '⛔ *Could not do it* — nothing is left of the message to send';
+		expect(said(test).at(-1)).toBe(nothing);
+		expect(dms(test)).toEqual([]);
+		expect(test.outcomes.map(outcome)).toEqual([[nothing]]);
+		await ask(test, 'U1AB', 'напиши Ігорю в особисті, щоб усі побачили', empty, other(1));
+		expect(said(test).at(-1)).toBe(
+			'⛔ *Не вийшло* — від повідомлення нічого не лишилося для надсилання'
+		);
+		await ask(
+			test,
+			'U1AB',
+			'DM Igor the snippet',
+			'ACTION dm {"to": "Igor", "text": "<!channel> <!everyone>"}',
+			other(2)
+		);
+		expect(said(test).at(-1)).toBe(nothing);
+		expect(dms(test)).toEqual([]);
+		// Nobody is looked up for a message that cannot be sent.
+		expect(count(test, 'users.list')).toBe(0);
+
+		// A message that only mentions the bot: nothing sent and nothing said, whatever the text is.
+		for (const line of [empty, hello]) {
+			const before = test.posts().length,
+				whispers = ephemerals(test).length;
+			await ask(test, 'U1AB', '', line, other(3));
+			expect(test.posts()).toHaveLength(before);
+			expect(ephemerals(test)).toHaveLength(whispers);
+			expect(test.outcomes.at(-1)).toEqual([
+				'(a direct message needs the person’s own words in this message: nothing was sent)',
+			]);
+		}
+		expect(count(test, 'users.list')).toBe(0);
 	});
 });

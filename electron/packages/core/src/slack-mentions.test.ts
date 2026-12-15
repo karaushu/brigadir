@@ -668,6 +668,9 @@ describe('a direct message from the bot (spec/notifications-slack-notes-and-sche
 		);
 		expect(slackLocalize(slackReply.personChoice('igor', 'igor'), 'en')).toBe('igor');
 		expect(slackLocalize(slackReply.personChoice('U01ABCDEF', ''), 'en')).toBe('U01ABCDEF');
+		expect(slackReply.dmWhich(['UA0000001'])).toBe('🤔 *Which person?* — 1. <@UA0000001>');
+		expect([0, 1, 4].map(slackReply.dmNumber)).toEqual(['1.', '2.', '5.']);
+		expect(slackLocalize(slackReply.dmNumber(1), 'uk')).toBe('2.');
 		expect(slackActions.dm).toBe('brigadir_dm');
 		expect(slackActionOf('brigadir_dm:1')).toBe('brigadir_dm');
 	});
@@ -711,6 +714,89 @@ describe('a direct message from the bot (spec/notifications-slack-notes-and-sche
 		);
 		expect(uk(slackReply.personChoice('Message sent', 'in Slack*'))).toBe(
 			'Message sent · @in Slack*'
+		);
+	});
+	it('reads a fence wherever it opens in a line, and lets backticks stand inside the message', () => {
+		// Opened after words and never closed: the line under it is code.
+		expect(slackAgentSteps(`Example: \`\`\`\n${hi}`).actions).toEqual([]);
+		expect(slackAgentSteps(`Example: \`\`\`\n${hi}\n\`\`\``).actions).toEqual([]);
+		// Opened and closed on one line: what follows is outside it.
+		expect(slackAgentSteps(`It was \`\`\`const a = 1\`\`\` before.\n${hi}`).actions).toEqual([
+			sent,
+		]);
+		expect(slackAgentSteps(`\`\`\`a\`\`\` and \`\`\`b\`\`\`\n\n${hi}\n`).actions).toEqual([sent]);
+		// Closed after words on a later line.
+		expect(slackAgentSteps(`\`\`\`\ncode\nend \`\`\`\n${hi}`).actions).toEqual([sent]);
+		// Inline code in the message itself does not make the line an example; a line wrapped in backticks is one.
+		expect(
+			slackAgentSteps('ACTION dm {"to": "Igor", "text": "run `pnpm i` first"}').actions
+		).toEqual([{ kind: 'dm', to: ['Igor'], text: 'run `pnpm i` first' }]);
+		expect(slackAgentSteps(`  \`${hi}\``).actions).toEqual([]);
+	});
+	it('reads backticks in a command’s own JSON as its text, not as a fence', () => {
+		// A note whose text ends with three backticks does not hide the dm after it.
+		expect(
+			slackAgentSteps(`Saving.\nACTION note {"kind": "text", "text": "x \`\`\`"}\n${hi}`).actions
+		).toEqual([
+			{ kind: 'note', note: 'text', text: 'x ```', title: null, append: null, project: null },
+			sent,
+		]);
+		// Nor does a dm whose own text holds them.
+		expect(
+			slackAgentSteps(`ACTION dm {"to": "Olia", "text": "paste \`\`\` here"}\n${hi}`).actions
+		).toEqual([{ kind: 'dm', to: ['Olia'], text: 'paste ``` here' }, sent]);
+		// Words that open a fence still do.
+		expect(slackAgentSteps(`Example: \`\`\`\n${hi}`).actions).toEqual([]);
+		// A line that is no command (its JSON is broken) is words to the fence: it opens one.
+		expect(slackAgentSteps(`ACTION dm {"to": "Olia", "text": \`\`\`\n${hi}`).actions).toEqual([]);
+		// Inside an open fence a command is code; its backticks close the fence for the lines after it.
+		expect(
+			slackAgentSteps(`\`\`\`\nACTION dm {"to": "Olia", "text": "in code \`\`\`"}\n${hi}`).actions
+		).toEqual([sent]);
+		expect(
+			slackAgentSteps(
+				`\`\`\`\nACTION watch {"kinds": ["ci"]}\nACTION dm {"to": "Olia", "text": "in code"}\n\`\`\``
+			).actions
+		).toEqual([{ kind: 'watch', kinds: ['ci'] }]);
+	});
+	it('takes an ID the message holds as an ID whatever it looks like', () => {
+		expect(slackMemberId('UABCDEFGH', ['UABCDEFGH'])).toBe('UABCDEFGH');
+		expect(slackMemberId('<@UABCDEFGH>', ['U3QA0001', 'UABCDEFGH'])).toBe('UABCDEFGH');
+		expect(slackMemberId('@UBOT', ['UBOT'])).toBe('UBOT');
+		// Not held: only what looks like an ID is one.
+		expect(slackMemberId('UABCDEFGH')).toBeNull();
+		expect(slackMemberId('UABCDEFGH', ['U3QA0001'])).toBeNull();
+		expect(slackMemberId('URSULA')).toBeNull();
+		expect(slackMemberId('<@URSULA>')).toBeNull();
+		expect(slackMemberId('U01ABCDEF', [])).toBe('U01ABCDEF');
+		// A name stays a name even when the message holds the same letters in another case or with more words.
+		expect(slackMemberId('Ursula', ['URSULA'])).toBeNull();
+		expect(slackMemberId('URSULA K', ['URSULA'])).toBeNull();
+	});
+	it('writes the choice among mentions and the new reasons, in both languages', () => {
+		expect(slackReply.dmWhich(['U3QA0001', 'UABCDEFGH'])).toBe(
+			'🤔 *Which person?* — 1. <@U3QA0001> · 2. <@UABCDEFGH>'
+		);
+		expect(slackLocalize(slackReply.dmWhich(['U3QA0001', 'UABCDEFGH']), 'uk')).toBe(
+			'🤔 *Кого саме?* — 1. <@U3QA0001> · 2. <@UABCDEFGH>'
+		);
+		expect(slackReply.failed(slackReply.dmDirectoryPartial)).toBe(
+			'⛔ *Could not do it* — the workspace has too many people to find one by name: mention the person with @'
+		);
+		expect(slackLocalize(slackReply.failed(slackReply.dmDirectoryPartial), 'uk')).toBe(
+			'⛔ *Не вийшло* — у просторі забагато людей, щоб знайти когось за іменем: згадай людину через @'
+		);
+		expect(slackReply.failed(slackReply.dmRateLimited)).toBe(
+			'⛔ *Could not do it* — Slack is limiting the bot’s requests: try again later'
+		);
+		expect(slackLocalize(slackReply.failed(slackReply.dmRateLimited), 'uk')).toBe(
+			'⛔ *Не вийшло* — Slack обмежує запити бота: спробуй пізніше'
+		);
+		expect(slackReply.failed(slackReply.dmEmpty)).toBe(
+			'⛔ *Could not do it* — nothing is left of the message to send'
+		);
+		expect(slackLocalize(slackReply.failed(slackReply.dmEmpty), 'uk')).toBe(
+			'⛔ *Не вийшло* — від повідомлення нічого не лишилося для надсилання'
 		);
 	});
 });

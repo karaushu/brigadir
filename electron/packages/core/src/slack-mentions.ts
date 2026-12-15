@@ -326,10 +326,15 @@ export function slackFindMembers(
 	}
 	return [...exact, ...loose];
 }
-/** A member ID as the agent may write it: `U…`, `@U…`, `<@U…>`, `<@U…|name>`; `null` — a name. */
-export function slackMemberId(value: string): string | null {
-	const match = /^<?@?([UW][A-Z0-9]{5,})(?:\|[^>]*)?>?$/.exec(value.trim());
-	return match && /\d/.test(match[1]!) ? match[1]! : null;
+/**
+ * A member ID as the agent may write it: `U…`, `@U…`, `<@U…>`, `<@U…|name>`; `null` — a name. An ID the message holds
+ * (`held`) is one whatever it looks like — Slack's IDs are opaque; any other counts only with a digit, so `URSULA` is a name.
+ */
+export function slackMemberId(value: string, held: readonly string[] = []): string | null {
+	const match = /^<?@?([UW][A-Z0-9]+)(?:\|[^>]*)?>?$/.exec(value.trim()),
+		id = match?.[1];
+	if (!id) return null;
+	return held.includes(id) || (id.length >= 6 && /\d/.test(id)) ? id : null;
 }
 /**
  * spec/notifications-slack-notes-and-schedules#slack-dm: the member IDs a message itself holds — mentions (`<@U…>`, `<@U…|name>`) and
@@ -525,6 +530,14 @@ export const slackReply = {
 	dmNoDirectory: 'the bot lacks the users:read permission: mention the person with @',
 	dmNoWrite: 'the bot lacks the chat:write permission',
 	dmNotPerson: 'a direct message goes only to a person',
+	dmEmpty: 'nothing is left of the message to send',
+	dmRateLimited: 'Slack is limiting the bot’s requests: try again later',
+	dmDirectoryPartial:
+		'the workspace has too many people to find one by name: mention the person with @',
+	/** Several mentions in one request: `ids` — their member IDs, shown as numbered mentions; the buttons carry the same numbers. */
+	dmWhich: (ids: readonly string[]) =>
+		`🤔 *Which person?* — ${ids.map((id, index) => `${slackReply.dmNumber(index)} <@${id}>`).join(' · ')}`,
+	dmNumber: (index: number) => `${index + 1}.`,
 	noPerson: (name: string) => `🔎 *No one named «${slackName(name)}» in Slack*`,
 	severalPeople: (name: string, people: readonly string[]) =>
 		`🤔 *Several people match «${slackName(name)}»* — ${slackList(people.map(slackName))}. Which person?`,
@@ -630,6 +643,15 @@ const ukPhrases: [string, string][] = [
 	],
 	['the bot lacks the chat:write permission', 'боту бракує дозволу chat:write'],
 	['a direct message goes only to a person', 'особисте повідомлення йде лише людині'],
+	[
+		'the workspace has too many people to find one by name: mention the person with @',
+		'у просторі забагато людей, щоб знайти когось за іменем: згадай людину через @',
+	],
+	[
+		'Slack is limiting the bot’s requests: try again later',
+		'Slack обмежує запити бота: спробуй пізніше',
+	],
+	['nothing is left of the message to send', 'від повідомлення нічого не лишилося для надсилання'],
 	['Mention the person or write their name.', 'Згадай людину або напиши її імʼя.'],
 	['Not sure the message was delivered', 'Не певен, що повідомлення доставлено'],
 	['Slack did not answer.', 'Slack не відповів.'],
@@ -947,20 +969,24 @@ export function slackAgentSteps(answer: string): { text: string; actions: SlackA
 		words = -1;
 	for (const [index, line] of answer.split(/\r?\n/).entries()) {
 		const match = /^\s*`?ACTION\s+([a-z_]+)\s*(.*?)`?\s*$/.exec(line);
+		const inside = fenced;
+		let body: unknown = null;
+		if (match)
+			try {
+				body = match[2] ? JSON.parse(match[2]) : {};
+			} catch {
+				body = null;
+			}
+		const action = !match || body === null ? null : slackAgentStep(match[1]!, body);
+		// A fence opens and closes wherever it stands in a line of words («Example: ```»), as Slack reads it; backticks in
+		// the JSON of a command outside a fence are its text, not a fence.
+		if ((inside || !action) && (line.split('```').length - 1) % 2) fenced = !fenced;
 		if (!match) {
-			if (/^\s*```/.test(line)) fenced = !fenced;
 			if (line.trim()) words = index;
 			kept.push(line);
 			continue;
 		}
-		let body: unknown = {};
-		try {
-			body = match[2] ? JSON.parse(match[2]) : {};
-		} catch {
-			body = null;
-		}
-		const action = body === null ? null : slackAgentStep(match[1]!, body);
-		if (action) found.push({ action, line: index, own: !fenced && !/^\s*`/.test(line) });
+		if (action) found.push({ action, line: index, own: !inside && !/^\s*`/.test(line) });
 	}
 	return {
 		text: kept.join('\n').trim(),

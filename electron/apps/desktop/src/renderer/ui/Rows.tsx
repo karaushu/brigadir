@@ -123,6 +123,7 @@ export function Rows<T extends { id: string }>({
 	minWidth = 0,
 	position,
 	targetId: externalTarget,
+	targetKey = 0,
 	targetAlign = 'start',
 	maxHeight,
 	onInteract,
@@ -144,6 +145,7 @@ export function Rows<T extends { id: string }>({
 	minWidth?: number;
 	position?: RowsPosition;
 	targetId?: string | undefined;
+	/** A new value scrolls to `targetId` again, also when it is the same row. */ targetKey?: number;
 	targetAlign?: 'start' | 'nearest';
 	maxHeight?: number;
 	onInteract?: () => void;
@@ -338,10 +340,11 @@ export function Rows<T extends { id: string }>({
 			applied.current = undefined;
 			return;
 		}
-		if (applied.current === targetId) return;
+		const landing = `${targetKey}:${targetId}`;
+		if (applied.current === landing) return;
 		const index = rows.findIndex((row) => row.id === targetId);
 		if (index < 0 || !viewport.current) return;
-		applied.current = targetId;
+		applied.current = landing;
 		adjustment.current = 0;
 		follow.current = false;
 		setFollowing(false);
@@ -354,7 +357,7 @@ export function Rows<T extends { id: string }>({
 				scrollNode(node, bottom - node.clientHeight + bottomInset);
 		} else scrollNode(node, top);
 		setView((v) => ({ ...v, top: node.scrollTop }));
-	}, [targetId, rows, offsets, targetAlign, searching, query, bottomInset]);
+	}, [targetId, targetKey, rows, offsets, targetAlign, searching, query, bottomInset]);
 	useLayoutEffect(() => {
 		if (followOutput && follow.current && viewport.current) {
 			viewport.current.scrollTop = total + bottomInset;

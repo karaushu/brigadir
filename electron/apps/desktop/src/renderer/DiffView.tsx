@@ -516,7 +516,8 @@ export function DiffView({
 		setTask({ diffLineTarget: null });
 	}, [diffLineTarget, rows]);
 	// spec/pull-requests-and-ci#pr-definition: a definition or `Back to {file}` lands on its own line, not on the next change.
-	const revealed = useRef<number | null>(null);
+	const revealed = useRef<number | null>(null),
+		[landingKey, setLandingKey] = useState(0);
 	useEffect(() => {
 		if (!reveal || revealed.current === reveal.id) return;
 		const row = rows.find(
@@ -525,6 +526,7 @@ export function DiffView({
 		if (!row) return;
 		revealed.current = reveal.id;
 		setHunkTarget(row.id);
+		setLandingKey(reveal.id);
 	}, [reveal?.id, rows]);
 	useEffect(
 		() =>
@@ -1233,6 +1235,7 @@ export function DiffView({
 					onSearchOpen={() => setExpanded(() => new Set(['*']))}
 					searchText={diffSearchText}
 					targetId={hunkTarget}
+					targetKey={landingKey}
 					position={rowPosition(
 						positions,
 						`diff/${diff.file.scopeId}/${diff.file.path}/${mode}`,

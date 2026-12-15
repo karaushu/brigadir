@@ -309,6 +309,7 @@ export function PRReviewModal({
 			setReveal,
 		] = useState<{ path: string; line: number; id: number } | null>(null),
 		[navigation, setNavigation] = useState(0),
+		landings = useRef(0),
 		[diffs, setDiffs] = useState<Record<string, FileDiff | 'loading' | 'failed'>>({}),
 		[narrow, setNarrow] = useState(false),
 		[sending, setSending] = useState(false),
@@ -360,7 +361,10 @@ export function PRReviewModal({
 	useEffect(() => {
 		if (!files.length) return;
 		// spec/pull-requests-and-ci#pr-definition: a definition in a file the PR did not change stays open; anything else falls back with its crumb.
-		if (path && (files.some((file) => file.path === path) || reveal?.path === path)) return;
+		const shown = path ? diffs[path] : undefined,
+			left = typeof shown === 'object' && !shown.unchanged;
+		if (path && (files.some((file) => file.path === path) || (reveal?.path === path && !left)))
+			return;
 		goTo(files[0]!.path, null);
 	}, [files.map((file) => file.path).join('\n')]);
 	useEffect(() => {
@@ -435,7 +439,7 @@ export function PRReviewModal({
 	const land = (file: string, line: number, next: PRCrumb | null) => {
 		setPath(file);
 		setLanding({ path: file, start: line, end: line });
-		setReveal((value) => ({ path: file, line, id: (value?.id ?? 0) + 1 }));
+		setReveal({ path: file, line, id: ++landings.current });
 		setNavigation((value) => value + 1);
 		setCrumb(next);
 	};

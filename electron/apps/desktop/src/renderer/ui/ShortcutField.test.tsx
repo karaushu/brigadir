@@ -112,7 +112,7 @@ describe('who holds a key (spec/settings-modules-and-onboarding#settings-keys)',
 		expect(
 			shortcutConflictText('en', 'Ctrl+CmdOrCtrl+5', {
 				kind: 'command',
-				commandId: 'section-brigadir',
+				commandId: 'section-bots',
 			})
 		).toBe('⌃⌘5 is already used by “Brigadir”.');
 	});
@@ -151,7 +151,7 @@ describe('who holds a key (spec/settings-modules-and-onboarding#settings-keys)',
 	it('reads in Ukrainian', () => {
 		const text = shortcutConflictText('uk', 'Ctrl+CmdOrCtrl+5', {
 			kind: 'command',
-			commandId: 'section-brigadir',
+			commandId: 'section-bots',
 		});
 		expect(text).toBe(
 			t('uk', '{key} is already used by “{name}”.')

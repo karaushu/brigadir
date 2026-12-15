@@ -1,4 +1,5 @@
 import type { AgentEvent, AgentProvider } from './agent';
+import { botPromptIntro } from './bots';
 import { t, type Locale, type MessageKey } from './messages';
 import { isAttachmentList, type PromptAttachment } from './attachments';
 import { slackUserEvents, slackUserScopes } from './slack-inbox';
@@ -89,7 +90,9 @@ export type BrigadirCard =
 			base: string | null;
 			state: 'proposed' | 'started' | 'declined';
 			task?: { projectId: string; id: string };
-	  };
+	  }
+	/** spec/bots#agent: a bot asked for what its permissions do not allow; `Open settings` opens its Settings tab. */
+	| { type: 'permission'; id: string; bot: string; name: string; need: 'tasks' };
 export type BrigadirSetupKind = 'slack' | 'remoteAccess';
 export type BrigadirSecretKind = 'slackBotToken' | 'slackAppToken' | 'slackUserToken';
 /**
@@ -197,7 +200,17 @@ export type BrigadirChatEvent =
 export const brigadirChatLimits = { message: 20_000, title: 80 } as const;
 const record = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
-const cardTypes = new Set(['setting', 'steps', 'secret', 'link', 'task', 'note', 'event', 'todo']);
+const cardTypes = new Set([
+	'setting',
+	'steps',
+	'secret',
+	'link',
+	'task',
+	'note',
+	'event',
+	'todo',
+	'permission',
+]);
 export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 	if (!record(value) || !Number.isSafeInteger(value.seq) || typeof value.at !== 'string')
 		return false;
@@ -275,22 +288,33 @@ export function brigadirChatPrompt(input: {
 	voice?: boolean;
 	/** spec/settings-modules-and-onboarding#memory-recall: the `Memory` block; absent — no memory tools. */
 	memory?: string | undefined;
+	/** spec/bots#agent: a bot's chat — its name, instructions and permissions; no settings and no setups. */
+	bot?: Pick<import('./bots').Bot, 'name' | 'instructions' | 'permissions'>;
 }): string {
-	const fallback = input.language === 'uk' ? 'Ukrainian' : 'English';
+	const fallback = input.language === 'uk' ? 'Ukrainian' : 'English',
+		bot = input.bot;
 	return [
-		"You are Brigadir's own agent in its Brigadir chat. The person asks you about their tasks and code in any project, asks for work, or asks to change Brigadir itself (its settings, a Slack bot, remote access). Answer, look things up read-only, or act with Brigadir's tools.",
+		bot
+			? botPromptIntro(bot)
+			: "You are Brigadir's own agent in its Brigadir chat. The person asks you about their tasks and code in any project, asks for work, or asks to change Brigadir itself (its settings, a Slack bot, remote access). Answer, look things up read-only, or act with Brigadir's tools.",
 		input.scoped && input.project
 			? `This chat is about the project ${cut(input.project, 200)} — this directory. Answer about it and read only its files; other projects are not part of this chat.`
 			: input.project
 				? `Open project: ${cut(input.project, 200)} — this directory.`
 				: 'No project is open; this directory is the first project.',
 		input.projects.length
-			? `${input.scoped ? 'The project' : 'Every project'} (name — folder):\n${input.projects.map((item) => `- ${cut(item.name, 200)} — ${cut(item.path, 500)}`).join('\n')}`
-			: 'No projects yet.',
+			? `${input.scoped ? 'The project' : bot ? 'Your projects' : 'Every project'} (name — folder):\n${input.projects.map((item) => `- ${cut(item.name, 200)} — ${cut(item.path, 500)}`).join('\n')}`
+			: bot
+				? 'You have no projects: general conversation only. Do not read files.'
+				: 'No projects yet.',
 		`Now: ${input.today}.`,
 		`Brigadir's tasks (id, title, project, state, branch, PR, CI):\n${input.facts.trim() ? cut(input.facts, 12_000) : '(none)'}`,
-		`Brigadir's settings you may change with settings_set (key (place): values; now):\n${input.settings}`,
-		...(input.setups.trim()
+		...(bot
+			? []
+			: [
+					`Brigadir's settings you may change with settings_set (key (place): values; now):\n${input.settings}`,
+				]),
+		...(!bot && input.setups.trim()
 			? [`Setups left unfinished — offer to go on with them when it fits:\n${input.setups}`]
 			: []),
 		...(input.memory !== undefined
@@ -301,7 +325,11 @@ export function brigadirChatPrompt(input: {
 			: []),
 		'How to work:',
 		'- Answer from the tasks above when they tell enough. Otherwise find it yourself: read the code and run commands that only read (git log, git show, gh pr list, gh run list, gh run view). Never tell the person to check what you can check. You may not edit files or run anything that changes state: such commands are declined.',
-		'- To change Brigadir, use settings_set; to see the keys, settings_find. Change only what was asked. To set up Slack or remote access, use setup_start and follow the steps it returns; ask for every token with secret_request, never in the chat.',
+		...(bot
+			? []
+			: [
+					'- To change Brigadir, use settings_set; to see the keys, settings_find. Change only what was asked. To set up Slack or remote access, use setup_start and follow the steps it returns; ask for every token with secret_request, never in the chat.',
+				]),
 		"- New work: create_task. A change to work a task covers: send_to_task. Why something was done in a task: ask_task. To save their words or a summary as a note: note. To tell them here later when a task's CI ends, its PR is merged or it is done: watch.",
 		...(input.memory !== undefined
 			? [

@@ -1,11 +1,13 @@
 import { create } from 'zustand';
 import {
+	brigadirBotId,
 	defaultChatFont,
 	defaultInterfaceFont,
 	defaultModules,
 	defaultTypography,
 	selectLocale,
 	type AgentTask,
+	type BotPanelTab,
 	type Appearance,
 	type SlackFolder,
 	type SlackInboxTarget,
@@ -46,14 +48,21 @@ type State = {
 	 *  message to send in a new chat (Search Everywhere's `Ask Brigadir`); null — the section is closed. `project` — the new chat is
 	 *  that project's (spec/settings-modules-and-onboarding#project-chat). */
 	brigadir: {
+		/** spec/bots#section: the bot whose chat is open; `brigadir` — Brigadir. */
+		bot: string;
 		chat: string | null;
 		ask?: string;
 		project?: string;
-		/** spec/settings-modules-and-onboarding#memory-screen: the memory screen is open; `lit` — the entry `Open memory` came for. */
-		memory?: { lit: string | null };
+		/** spec/bots#panel: the panel opens on this tab once (`Bot settings`, `Brigadir memory`); `lit` — the memory entry `Open memory` came for. */
+		tab?: { tab: BotPanelTab; lit?: string | null; at: number };
+		/** spec/bots#all-bots: the All bots column is open. */
+		all?: boolean;
 	} | null;
 	openBrigadir(chat?: string | null, ask?: string, project?: string): void;
-	/** spec/settings-modules-and-onboarding#memory-screen: the Brigadir section with its memory screen. */
+	/** spec/bots#sidebar: a bot's chat (null — its first-chat screen), optionally with its panel on a tab. */
+	openBot(bot: string, chat?: string | null, tab?: BotPanelTab, lit?: string | null): void;
+	openAllBots(): void;
+	/** spec/bots#memory: Brigadir with its panel on Memory. */
 	openMemory(lit?: string | null): void;
 	closeBrigadir(): void;
 	/** spec/todo-and-slack-inbox#todo-entry: the Todo section — its open list (null — none); null — the section is closed. */
@@ -138,7 +147,13 @@ export const useWorkspace = create<State>((set, get) => ({
 	openBrigadir: (chat, ask, project) =>
 		set((state) => ({
 			brigadir: {
-				chat: chat === undefined ? (state.brigadir?.chat ?? null) : chat,
+				bot: brigadirBotId,
+				chat:
+					chat === undefined
+						? state.brigadir?.bot === brigadirBotId
+							? state.brigadir.chat
+							: null
+						: chat,
 				...(ask ? { ask } : {}),
 				...(project ? { project } : {}),
 			},
@@ -149,9 +164,38 @@ export const useWorkspace = create<State>((set, get) => ({
 			schedules: null,
 			slack: null,
 		})),
+	openBot: (bot, chat, tab, lit) =>
+		set((state) => ({
+			brigadir: {
+				bot,
+				chat:
+					chat === undefined ? (state.brigadir?.bot === bot ? state.brigadir.chat : null) : chat,
+				...(tab ? { tab: { tab, lit: lit ?? null, at: Date.now() } } : {}),
+			},
+			todo: null,
+			selectedTask: null,
+			mainTree: null,
+			notes: null,
+			schedules: null,
+			slack: null,
+		})),
+	openAllBots: () =>
+		set((state) => ({
+			brigadir: { bot: state.brigadir?.bot ?? brigadirBotId, chat: null, all: true },
+			todo: null,
+			selectedTask: null,
+			mainTree: null,
+			notes: null,
+			schedules: null,
+			slack: null,
+		})),
 	openMemory: (lit) =>
 		set((state) => ({
-			brigadir: { chat: state.brigadir?.chat ?? null, memory: { lit: lit ?? null } },
+			brigadir: {
+				bot: brigadirBotId,
+				chat: state.brigadir?.bot === brigadirBotId ? state.brigadir.chat : null,
+				tab: { tab: 'memory', lit: lit ?? null, at: Date.now() },
+			},
 			todo: null,
 			selectedTask: null,
 			mainTree: null,

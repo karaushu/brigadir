@@ -214,6 +214,7 @@ export type GlyphName =
 	| 'more'
 	| 'helmet'
 	| 'helmet-chat'
+	| 'bots'
 	| 'brain'
 	| 'person'
 	| 'claude'
@@ -4919,6 +4920,26 @@ export function Glyph({
 		// spec/settings-modules-and-onboarding#brigadir-chat-entry: the Brigadir section — the helmet with a chat bubble over its top right, cut apart by a gap.
 		case 'helmet-chat':
 			return <HelmetChat size={size} />;
+		// spec/bots#section: the Bots section — a robot in a hard hat: the dome with its brim over a rounded face with two eyes.
+		case 'bots':
+			return (
+				<svg
+					data-glyph={name}
+					aria-hidden="true"
+					width={size}
+					height={size}
+					viewBox="0 0 16 16"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="1.25"
+					strokeLinecap="round"
+					strokeLinejoin="round">
+					<path d="M3.1 7.1a4.9 4.9 0 0 1 9.8 0M1.7 7.3h12.6M8 2.2v2.4M5.6 3v2M10.4 3v2" />
+					<path d="M3.7 7.5v3.7a2.2 2.2 0 0 0 2.2 2.2h4.2a2.2 2.2 0 0 0 2.2-2.2V7.5" />
+					<circle cx="6.2" cy="10.1" r="1" fill="currentColor" stroke="none" />
+					<circle cx="9.8" cy="10.1" r="1" fill="currentColor" stroke="none" />
+				</svg>
+			);
 		case 'person':
 			return (
 				<svg

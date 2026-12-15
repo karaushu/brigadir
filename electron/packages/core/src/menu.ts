@@ -169,6 +169,8 @@ export const menuCommands: readonly Command[] = [
 	// spec/notifications-slack-notes-and-schedules#notes: a note without a project; the Notes screen opens on it.
 	workspace('File', 'New note', 'note-new', undefined, 'always'),
 	workspace('File', 'New schedule…', 'schedule-new', undefined, 'project'),
+	// spec/bots#new-bot: the New bot sheet, also from the Bots list's `+`.
+	workspace('File', 'New bot…', 'bot-new', undefined, 'always'),
 	editor('Save', 'save', 'CmdOrCtrl+S'),
 	editor('Find', 'find', 'CmdOrCtrl+F'),
 	editor('Find and replace', 'replace', 'CmdOrCtrl+Alt+F'),
@@ -274,8 +276,8 @@ export const menuCommands: readonly Command[] = [
 	workspace('View', 'Notes', 'notes', 'Ctrl+Command+3', 'always'),
 	// spec/notifications-slack-notes-and-schedules#schedules: Schedules is the fourth section; File ▸ New schedule… opens the sheet with When = Repeat.
 	workspace('View', 'Schedules', 'schedules', 'Ctrl+Command+4', 'always'),
-	// spec/settings-modules-and-onboarding#brigadir-chat-entry: Brigadir is the fifth section; not a module, so always there.
-	workspace('View', 'Brigadir (section)', 'section-brigadir', 'Ctrl+Command+5', 'always'),
+	// spec/bots#section: Bots is the fifth section, Brigadir its first bot; not a module, so always there.
+	workspace('View', 'Bots', 'section-bots', 'Ctrl+Command+5', 'always'),
 	// spec/voice#voice-start: Talk to Brigadir starts and ends a voice session; its key is also the system-wide shortcut while the module is on.
 	workspace('View', 'Talk to Brigadir', 'voice', 'Ctrl+Alt+Command+Space', 'always'),
 	// spec/settings-modules-and-onboarding#memory-screen: the memory screen of the Brigadir section, also among Search Everywhere's actions.
@@ -496,7 +498,8 @@ export const menuCommandIcons: Readonly<Record<string, MenuIcon>> = {
 	'sidebar-toggle': 'sidebar-toggle',
 	'section-tasks': 'board',
 	'section-prs': 'pr-branch',
-	'section-brigadir': 'helmet-chat',
+	'section-bots': 'bots',
+	'bot-new': 'plus',
 	'brigadir-memory': 'brain',
 	voice: 'mic',
 	'section-todo': 'todo',

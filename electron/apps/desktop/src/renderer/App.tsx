@@ -26,6 +26,7 @@ import {
 	type SidebarFilter,
 	layoutLimits,
 	setupInProgress,
+	brigadirBotId,
 } from '@brigadir/core';
 import {
 	ArchiveHeaderButton,
@@ -44,19 +45,20 @@ import {
 } from '@brigadir/core';
 import { TitleMark } from './ui/TitleMark';
 import { ProjectIcon, projectToneStyle } from './ui/ProjectIcon';
-import { ProjectIconPicker } from './ProjectIconPicker';
+import { IconPicker, ProjectIconPicker, botIconOwner } from './ProjectIconPicker';
 import { usePresence } from './ui/use-presence';
 import { QuotaButton } from './Quota';
 import { SectionsRail, SettingsTile } from './SectionsRail';
 import { SidebarPRs } from './SidebarPRs';
 import { SidebarNotes } from './SidebarNotes';
-import { SidebarBrigadir } from './SidebarBrigadir';
+import { SidebarBots } from './SidebarBots';
+import { AllBots, BotWindow } from './BotWindow';
+import { NewBot } from './NewBot';
+import { useBots } from './bots-data';
 import { FoldButton } from './ui/FoldButton';
-import { MemoryScreen } from './MemoryScreen';
 import { SidebarTodo } from './SidebarTodo';
 import { TodoScreen, type TodoTaskSeed } from './TodoScreen';
 import { useTodoDue } from './todo-data';
-import { BrigadirChat } from './BrigadirChat';
 import { useBrigadirList } from './brigadir-data';
 import { SidebarSlack } from './SidebarSlack';
 import { SlackInboxScreen } from './SlackInbox';
@@ -390,6 +392,19 @@ export function App() {
 	// spec/settings-modules-and-onboarding#brigadir-chat-entry: the Brigadir section — its chat in the main area, its list in the sidebar.
 	const brigadirOpen = !!brigadirRoute;
 	const brigadirList = useBrigadirList();
+	// spec/bots#section: the bots, their chats and activity; the open bot (a gone one falls back to Brigadir).
+	const bots = useBots(),
+		[newBot, setNewBot] = useState(false),
+		[botIcon, setBotIcon] = useState<string | null>(null),
+		botIconAnchor = useRef<HTMLElement | null>(null);
+	const botIndex = brigadirRoute
+		? Math.max(
+				0,
+				(bots?.bots ?? []).findIndex((view) => view.bot.id === brigadirRoute.bot)
+			)
+		: 0;
+	const botView = bots?.bots[botIndex] ?? null;
+	const iconBot = botIcon ? bots?.bots.find((view) => view.bot.id === botIcon) : undefined;
 	// spec/settings-modules-and-onboarding#brigadir-chat-entry: `Ask Brigadir` and `Set up with Brigadir` in Settings open the section; Settings closes.
 	const brigadirOpened = useRef(brigadirRoute);
 	useEffect(() => {
@@ -1189,7 +1204,12 @@ export function App() {
 					setSidebarHidden(false);
 					useWorkspace.getState().openMemory();
 				}
-				if (action === 'section-brigadir') {
+				if (action === 'bot-new') {
+					setSidebarHidden(false);
+					if (!useWorkspace.getState().brigadir) useWorkspace.getState().openBrigadir();
+					setNewBot(true);
+				}
+				if (action === 'section-bots') {
 					if (useWorkspace.getState().brigadir) setSidebarHidden((value) => !value);
 					else {
 						setSidebarHidden(false);
@@ -1468,13 +1488,22 @@ export function App() {
 											onPlace={(place) => openSlack(place)}
 										/>
 									) : brigadirOpen ? (
-										<SidebarBrigadir
+										<SidebarBots
 											locale={locale}
-											selected={brigadirRoute.memory ? null : brigadirRoute.chat}
-											projects={workspace?.projects ?? []}
-											memory={!!brigadirRoute.memory}
-											onOpen={(chat, ask) => openBrigadir(chat, ask)}
-											onMemory={() => useWorkspace.getState().openMemory()}
+											state={bots}
+											bot={botView?.bot.id ?? null}
+											chat={brigadirRoute.chat}
+											all={!!brigadirRoute.all}
+											onOpen={(bot, chat) => useWorkspace.getState().openBot(bot, chat)}
+											onAllBots={() => useWorkspace.getState().openAllBots()}
+											onNewBot={() => setNewBot(true)}
+											onIcon={(bot, anchor) => {
+												botIconAnchor.current = anchor;
+												setBotIcon(bot);
+											}}
+											onSettings={(bot) =>
+												useWorkspace.getState().openBot(bot, undefined, 'settings')
+											}
 										/>
 									) : schedulesOpen && workspace ? (
 										<SidebarSchedules
@@ -1803,6 +1832,29 @@ export function App() {
 									)}
 									<ArchiveToast locale={locale} />
 									<ForgeToast />
+									{iconBot && iconBot.bot.id !== brigadirBotId && (
+										<IconPicker
+											key={iconBot.bot.id}
+											owner={botIconOwner(iconBot, bots?.bots.indexOf(iconBot) ?? 0)}
+											anchor={botIconAnchor}
+											open={!!botIcon}
+											locale={locale}
+											onClose={() => setBotIcon(null)}
+										/>
+									)}
+									{newBot && (
+										<NewBot
+											locale={locale}
+											bots={(bots?.bots ?? []).map((view) => view.bot)}
+											projects={workspace?.projects ?? []}
+											onClose={() => setNewBot(false)}
+											onCreated={(bot) => {
+												setNewBot(false);
+												setSidebarHidden(false);
+												useWorkspace.getState().openBot(bot.id, null);
+											}}
+										/>
+									)}
 									{iconProject && (
 										<ProjectIconPicker
 											key={iconProject.id}
@@ -1867,30 +1919,36 @@ export function App() {
 												onSearch={() => setSearch('search')}
 											/>
 										</SurfaceBoundary>
-									) : brigadirOpen && brigadirRoute.memory ? (
-										<SurfaceBoundary surface="project" locale={locale} resetKey="memory">
-											<MemoryScreen
-												locale={locale}
-												lit={brigadirRoute.memory.lit}
-												projects={workspace?.projects ?? []}
-												chats={[...(brigadirList?.chats ?? []), ...(brigadirList?.archived ?? [])]}
-												tasks={workspace?.tasks ?? []}
-												onOpenChat={(chat) => openBrigadir(chat)}
-												onOpenTask={(key) =>
-													useWorkspace.getState().selectTask(key.projectId, key.id)
-												}
-											/>
+									) : brigadirOpen && brigadirRoute.all ? (
+										<SurfaceBoundary surface="project" locale={locale} resetKey="all-bots">
+											<AllBots locale={locale} state={bots} />
 										</SurfaceBoundary>
-									) : brigadirOpen ? (
-										<SurfaceBoundary surface="project" locale={locale} resetKey="brigadir">
-											<BrigadirChat
+									) : brigadirOpen && botView ? (
+										<SurfaceBoundary
+											surface="project"
+											locale={locale}
+											resetKey={`bot-${botView.bot.id}`}>
+											<BotWindow
+												key={botView.bot.id}
 												locale={locale}
-												chat={brigadirRoute.chat}
+												view={botView}
+												slot={botIndex}
+												chat={brigadirRoute.bot === botView.bot.id ? brigadirRoute.chat : null}
 												ask={brigadirRoute.ask ?? null}
-												project={activeProject?.name ?? workspace?.projects[0]?.name ?? null}
 												scope={brigadirRoute.chat ? null : (brigadirRoute.project ?? null)}
+												request={brigadirRoute.tab ?? null}
+												project={activeProject?.name ?? workspace?.projects[0]?.name ?? null}
 												projects={workspace?.projects ?? []}
-												onOpenChat={(chat, ask) => openBrigadir(chat, ask)}
+												tasks={workspace?.tasks ?? []}
+												brigadirChats={[
+													...(brigadirList?.chats ?? []),
+													...(brigadirList?.archived ?? []),
+												]}
+												onOpenChat={(chat, ask) =>
+													botView.bot.id === brigadirBotId
+														? openBrigadir(chat, ask)
+														: useWorkspace.getState().openBot(botView.bot.id, chat)
+												}
 												onOpenSettings={(target) => {
 													setSettingsTarget(target.setting ? { setting: target.setting } : {});
 													setSettings(target.tab);
@@ -1898,6 +1956,10 @@ export function App() {
 												onOpenTask={(key) =>
 													useWorkspace.getState().selectTask(key.projectId, key.id)
 												}
+												onIcon={(anchor) => {
+													botIconAnchor.current = anchor;
+													setBotIcon(botView.bot.id);
+												}}
 											/>
 										</SurfaceBoundary>
 									) : schedulesOpen && !task && workspace ? (

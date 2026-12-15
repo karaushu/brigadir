@@ -87,7 +87,7 @@ export class ProjectIcons {
 	private stopDrawing = new AbortController();
 	/** Background picks for a project that keeps its icon: the sidebar does not say «Picking an icon…» for them. */
 	private quiet = new Set<string>();
-	constructor(private dependencies: Dependencies) {}
+	constructor(readonly dependencies: Dependencies) {}
 	decorate(workspace: WorkspaceSnapshot) {
 		for (const project of workspace.projects)
 			if (this.picking.has(project.id) && !this.quiet.has(project.id)) project.iconPicking = true;

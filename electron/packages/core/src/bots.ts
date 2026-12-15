@@ -1,0 +1,401 @@
+import { isHelperRun, type HelperRun } from './settings';
+import {
+	isProjectIcon,
+	isProjectIconPick,
+	type ProjectIcon,
+	type ProjectIconPick,
+} from './project-icon';
+import { isBrigadirChatMeta, type BrigadirChatMeta } from './brigadir-chat';
+import { isId, isRecord } from './workspace';
+import type { TaskKey } from './session';
+
+/**
+ * spec/bots#concept: a bot is a named Brigadir — a chat agent with its own name, icon, instructions, projects, agent, permissions,
+ * triggers and memory. Brigadir is the bot every installation has (`brigadir`); it cannot be deleted.
+ */
+export const brigadirBotId = 'brigadir';
+/** spec/bots#permissions: what the bot may do on its own, lowest first. */
+export const botPermissionLevels = ['read', 'tasks', 'post'] as const;
+export type BotPermissions = (typeof botPermissionLevels)[number];
+export const botPanelTabs = ['overview', 'triggers', 'memory', 'settings'] as const;
+export type BotPanelTab = (typeof botPanelTabs)[number];
+/** spec/bots#main-area: the panel's width — 320–500, 400 by default. */
+export const botPanelWidth = { min: 320, max: 500, default: 400 } as const;
+export type BotPanel = { width: number; open: boolean; tab: BotPanelTab };
+/** spec/bots#slack: `brigadir` — through Brigadir's app (the default); `own` — the bot's own Slack app. */
+export type BotSlack = {
+	mode: 'brigadir' | 'own';
+	handle?: string;
+	team?: string;
+	memberId?: string;
+};
+export const botTemplateIds = [
+	'blank',
+	'prReviewer',
+	'ciWatcher',
+	'dailyStandup',
+	'releaseNotes',
+	'docsUpkeep',
+	'notionTriage',
+] as const;
+export type BotTemplateId = (typeof botTemplateIds)[number];
+export const botLimits = { name: 40, instructions: 8000, projects: 64, people: 64 } as const;
+/** spec/bots#storage: `~/.brigadir/bots/<id>/bot.json` (rule 10). Brigadir's keeps only its panel and fold state. */
+export type Bot = {
+	id: string;
+	name: string;
+	/** spec/bots#icon: a project icon without the `repo` kind; null — the monogram before the agent has picked (Brigadir: the helmet). */
+	icon: ProjectIcon | null;
+	/** The agent's last pick with its reason, for the picker. */
+	iconPick?: ProjectIconPick;
+	instructions: string;
+	template: BotTemplateId;
+	/** Project ids it may read and act in; none — general conversation only. */
+	projects: string[];
+	/** null — `Same as Default agent`. */
+	agent: HelperRun | null;
+	permissions: BotPermissions;
+	slack: BotSlack;
+	/** Slack member ids allowed to ask it besides the person. */
+	access: { people: string[] };
+	paused: boolean;
+	/** spec/bots#fold: its chats are folded in the sidebar. */
+	collapsed: boolean;
+	panel: BotPanel;
+	scheduledChecks: boolean;
+	/** Template groups of Settings (the PR reviewer's). */
+	settings?: Record<string, unknown>;
+	createdAt: string;
+};
+export type BotDoc = { schemaVersion: 1 } & Bot;
+export type BotsOrderDoc = { schemaVersion: 1; order: string[] };
+/** spec/bots#activity: one action the bot took, from `activity.jsonl`. */
+export const botActivityKinds = [
+	'posted',
+	'started-task',
+	'replied',
+	'handed-over',
+	'checked',
+	'skipped',
+	'failed',
+	'remembered',
+] as const;
+export type BotActivityKind = (typeof botActivityKinds)[number];
+export type BotActivity = {
+	at: string;
+	kind: BotActivityKind;
+	/** Where it came from: `chat`, `trigger`, `slack`… */
+	source: string;
+	/** What happened, as the row's title (`Started a task · Stabilize the login test`). */
+	outcome: string;
+	destination?: string;
+	trigger?: string;
+	task?: TaskKey;
+	chat?: string;
+};
+/** What the window shows of one bot: the bot, its chats newest first and its latest activity (newest first). */
+export type BotView = {
+	bot: Bot;
+	chats: BrigadirChatMeta[];
+	archived: BrigadirChatMeta[];
+	activity: BotActivity[];
+	/** The agent is picking its icon / Codex is drawing one (spec/bots#icon). */
+	iconPicking?: boolean;
+	iconGenerating?: boolean;
+};
+export type BotsState = { bots: BotView[] };
+/** spec/bots#new-bot: what the New bot sheet creates. */
+export type BotDraft = {
+	name: string;
+	template: BotTemplateId;
+	instructions: string;
+	icon: ProjectIcon | null;
+	projects: string[];
+	agent: HelperRun | null;
+	permissions: BotPermissions;
+	slack: 'brigadir' | 'own';
+};
+/** A change from Settings ▸ Bot, Projects, Agent, Permissions or Slack; every field saves at once. */
+export type BotPatch = Partial<
+	Pick<Bot, 'name' | 'instructions' | 'icon' | 'projects' | 'agent' | 'permissions'>
+> & { slack?: 'brigadir' | 'own' };
+/** spec/bots#storage: the renderer acts through `bots:action`; main owns every file. */
+export type BotAction =
+	| { kind: 'create'; draft: BotDraft }
+	| { kind: 'update'; id: string; patch: BotPatch }
+	| { kind: 'duplicate'; id: string }
+	| { kind: 'delete'; id: string }
+	| { kind: 'pause'; id: string; paused: boolean }
+	/** `id` null — every bot (⌥-click). */
+	| { kind: 'collapse'; id: string | null; collapsed: boolean }
+	| { kind: 'panel'; id: string; panel: Partial<BotPanel> }
+	| { kind: 'move'; id: string; index: number }
+	| { kind: 'chat'; id: string }
+	| { kind: 'iconPick'; id: string }
+	| { kind: 'iconImage'; id: string; png: Uint8Array }
+	| { kind: 'iconReadImage'; id: string }
+	| { kind: 'iconGenerate'; id: string; hint: string };
+
+const text = (value: unknown, max: number) =>
+	typeof value === 'string' && value.length <= max && !value.includes('\0');
+/** spec/bots#bot-settings: a name is required and trimmed; uniqueness is the store's check. */
+export function botNameValid(name: string): boolean {
+	const trimmed = name.trim();
+	return trimmed.length > 0 && trimmed.length <= botLimits.name;
+}
+/** Names are unique without regard to case. */
+export function botNameTaken(
+	name: string,
+	bots: readonly Pick<Bot, 'id' | 'name'>[],
+	self?: string
+) {
+	const needle = name.trim().toLocaleLowerCase();
+	return bots.some((bot) => bot.id !== self && bot.name.trim().toLocaleLowerCase() === needle);
+}
+export function isBotPermissions(value: unknown): value is BotPermissions {
+	return botPermissionLevels.includes(value as BotPermissions);
+}
+export function isBotTemplateId(value: unknown): value is BotTemplateId {
+	return botTemplateIds.includes(value as BotTemplateId);
+}
+/** `repo` is a project's own kind. */
+export function isBotIcon(value: unknown): value is ProjectIcon {
+	return isProjectIcon(value) && value.kind !== 'repo';
+}
+const isIds = (value: unknown, max: number): value is string[] =>
+	Array.isArray(value) && value.length <= max && value.every(isId);
+function isPanel(value: unknown): value is BotPanel {
+	return (
+		isRecord(value) &&
+		typeof value.width === 'number' &&
+		Number.isFinite(value.width) &&
+		typeof value.open === 'boolean' &&
+		botPanelTabs.includes(value.tab as BotPanelTab)
+	);
+}
+function isSlack(value: unknown): value is BotSlack {
+	return (
+		isRecord(value) &&
+		(value.mode === 'brigadir' || value.mode === 'own') &&
+		(value.handle === undefined || text(value.handle, 120)) &&
+		(value.team === undefined || text(value.team, 120)) &&
+		(value.memberId === undefined || text(value.memberId, 40))
+	);
+}
+export function clampBotPanelWidth(width: number): number {
+	return Math.round(Math.min(botPanelWidth.max, Math.max(botPanelWidth.min, width)));
+}
+export const defaultBotPanel = (): BotPanel => ({
+	width: botPanelWidth.default,
+	open: true,
+	tab: 'overview',
+});
+/** A bot read from `bot.json`: what is missing or broken falls back, so one bad field never hides the bot. */
+export function readBot(value: unknown, id: string): Bot | null {
+	if (!isRecord(value) || value.id !== id || !isId(id)) return null;
+	const name =
+		typeof value.name === 'string' && botNameValid(value.name) ? value.name.trim() : null;
+	if (!name) return null;
+	return {
+		id,
+		name,
+		icon: isBotIcon(value.icon) ? value.icon : null,
+		...(isProjectIconPick(value.iconPick) ? { iconPick: value.iconPick } : {}),
+		instructions: text(value.instructions, botLimits.instructions)
+			? (value.instructions as string)
+			: '',
+		template: isBotTemplateId(value.template) ? value.template : 'blank',
+		projects: isIds(value.projects, botLimits.projects) ? value.projects : [],
+		agent: isHelperRun(value.agent) ? value.agent : null,
+		permissions: isBotPermissions(value.permissions) ? value.permissions : 'read',
+		slack: isSlack(value.slack) ? value.slack : { mode: 'brigadir' },
+		access: {
+			people:
+				isRecord(value.access) &&
+				Array.isArray(value.access.people) &&
+				value.access.people.length <= botLimits.people &&
+				value.access.people.every((item) => text(item, 40))
+					? (value.access.people as string[])
+					: [],
+		},
+		paused: value.paused === true,
+		collapsed: value.collapsed === true,
+		panel: isPanel(value.panel)
+			? { ...value.panel, width: clampBotPanelWidth(value.panel.width) }
+			: defaultBotPanel(),
+		scheduledChecks: value.scheduledChecks === true,
+		...(isRecord(value.settings) ? { settings: value.settings } : {}),
+		createdAt: typeof value.createdAt === 'string' ? value.createdAt : new Date(0).toISOString(),
+	};
+}
+/** spec/bots#brigadir: Brigadir as a bot — its name, the helmet, every project; only panel and fold state are its own on disk. */
+export function brigadirBot(saved: Bot | null): Bot {
+	return {
+		...(saved ?? {
+			icon: null,
+			instructions: '',
+			agent: null,
+			slack: { mode: 'brigadir' as const },
+			access: { people: [] },
+			paused: false,
+			collapsed: false,
+			panel: defaultBotPanel(),
+			scheduledChecks: false,
+			createdAt: new Date(0).toISOString(),
+		}),
+		id: brigadirBotId,
+		name: 'Brigadir',
+		icon: null,
+		template: 'blank',
+		projects: [],
+		permissions: 'tasks',
+	};
+}
+export function isBotActivity(value: unknown): value is BotActivity {
+	return (
+		isRecord(value) &&
+		typeof value.at === 'string' &&
+		botActivityKinds.includes(value.kind as BotActivityKind) &&
+		text(value.source, 80) &&
+		text(value.outcome, 400) &&
+		(value.destination === undefined || text(value.destination, 400)) &&
+		(value.trigger === undefined || isId(value.trigger)) &&
+		(value.chat === undefined || isId(value.chat)) &&
+		(value.task === undefined ||
+			(isRecord(value.task) && isId(value.task.projectId) && isId(value.task.id)))
+	);
+}
+/** `activity.jsonl` → its valid entries, newest first; a broken line is skipped. */
+export function parseBotActivity(jsonl: string): BotActivity[] {
+	const out: BotActivity[] = [];
+	for (const line of jsonl.split('\n')) {
+		if (!line.trim()) continue;
+		try {
+			const value: unknown = JSON.parse(line);
+			if (isBotActivity(value)) out.push(value);
+		} catch {
+			// a torn last line
+		}
+	}
+	return out.reverse();
+}
+/** spec/bots#overview: the tasks a bot started that are still in the activity, newest first, each once. */
+export function botStartedTasks(activity: readonly BotActivity[]): TaskKey[] {
+	const seen = new Set<string>(),
+		out: TaskKey[] = [];
+	for (const entry of activity)
+		if (entry.kind === 'started-task' && entry.task) {
+			const key = `${entry.task.projectId}/${entry.task.id}`;
+			if (!seen.has(key)) {
+				seen.add(key);
+				out.push(entry.task);
+			}
+		}
+	return out;
+}
+function isDraft(value: unknown): value is BotDraft {
+	return (
+		isRecord(value) &&
+		typeof value.name === 'string' &&
+		botNameValid(value.name) &&
+		isBotTemplateId(value.template) &&
+		text(value.instructions, botLimits.instructions) &&
+		(value.icon === null || isBotIcon(value.icon)) &&
+		isIds(value.projects, botLimits.projects) &&
+		(value.agent === null || isHelperRun(value.agent)) &&
+		isBotPermissions(value.permissions) &&
+		(value.slack === 'brigadir' || value.slack === 'own')
+	);
+}
+function isPatch(value: unknown): value is BotPatch {
+	if (!isRecord(value)) return false;
+	const known = new Set([
+		'name',
+		'instructions',
+		'icon',
+		'projects',
+		'agent',
+		'permissions',
+		'slack',
+	]);
+	return (
+		Object.keys(value).every((key) => known.has(key)) &&
+		(value.name === undefined || (typeof value.name === 'string' && botNameValid(value.name))) &&
+		(value.instructions === undefined || text(value.instructions, botLimits.instructions)) &&
+		(value.icon === undefined || value.icon === null || isBotIcon(value.icon)) &&
+		(value.projects === undefined || isIds(value.projects, botLimits.projects)) &&
+		(value.agent === undefined || value.agent === null || isHelperRun(value.agent)) &&
+		(value.permissions === undefined || isBotPermissions(value.permissions)) &&
+		(value.slack === undefined || value.slack === 'brigadir' || value.slack === 'own')
+	);
+}
+/** The validator of `bots:action` (spec/architecture-and-platform#ipc-boundary). */
+export function isBotAction(value: unknown): value is BotAction {
+	if (!isRecord(value)) return false;
+	const id = isId(value.id);
+	switch (value.kind) {
+		case 'create':
+			return isDraft(value.draft);
+		case 'update':
+			return id && isPatch(value.patch);
+		case 'duplicate':
+		case 'delete':
+		case 'chat':
+		case 'iconPick':
+		case 'iconReadImage':
+			return id;
+		case 'pause':
+			return id && typeof value.paused === 'boolean';
+		case 'collapse':
+			return (value.id === null || id) && typeof value.collapsed === 'boolean';
+		case 'panel':
+			return (
+				id &&
+				isRecord(value.panel) &&
+				(value.panel.width === undefined ||
+					(typeof value.panel.width === 'number' && Number.isFinite(value.panel.width))) &&
+				(value.panel.open === undefined || typeof value.panel.open === 'boolean') &&
+				(value.panel.tab === undefined || botPanelTabs.includes(value.panel.tab as BotPanelTab))
+			);
+		case 'move':
+			return id && Number.isInteger(value.index) && (value.index as number) >= 0;
+		case 'iconImage':
+			return id && value.png instanceof Uint8Array && value.png.byteLength <= 8 * 1024 * 1024;
+		case 'iconGenerate':
+			return id && text(value.hint, 400);
+		default:
+			return false;
+	}
+}
+export function isBotsState(value: unknown): value is BotsState {
+	return (
+		isRecord(value) &&
+		Array.isArray(value.bots) &&
+		value.bots.every(
+			(view) =>
+				isRecord(view) &&
+				readBot(view.bot, isRecord(view.bot) ? (view.bot.id as string) : '') !== null &&
+				Array.isArray(view.chats) &&
+				view.chats.every(isBrigadirChatMeta)
+		)
+	);
+}
+/**
+ * spec/bots#agent: the part of a bot chat's prompt that makes the Brigadir chat this bot — its name, instructions and permission level
+ * (English, rule 12). The instructions are the person's words, quoted as given.
+ */
+export function botPromptIntro(bot: Pick<Bot, 'name' | 'instructions' | 'permissions'>): string {
+	const can =
+		bot.permissions === 'read'
+			? 'You may answer and suggest work, but not start tasks: create_task is not allowed; when work is needed, describe the task and tell the person to raise your permission in your settings.'
+			: bot.permissions === 'tasks'
+				? 'You may start tasks in your projects with create_task. Ask before posting to Slack.'
+				: 'You may start tasks in your projects and post to your Slack channels.';
+	return [
+		`You are ${bot.name}, a bot in Brigadir: a named Brigadir agent with its own instructions and projects. You never edit code yourself: work on code is always a task, run by an agent. You cannot change Brigadir's settings.`,
+		bot.instructions.trim()
+			? `Your instructions, in the person's words:\n${bot.instructions.trim().slice(0, botLimits.instructions)}`
+			: 'You have no instructions yet: help with what the person asks within your projects.',
+		can,
+	].join('\n\n');
+}

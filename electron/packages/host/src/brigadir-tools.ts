@@ -187,14 +187,30 @@ export const brigadirChatTools: readonly Tool[] = [
 	),
 ];
 const served = new Map<string, Served>();
-/** spec/settings-modules-and-onboarding#module-off: a module switched off takes its tools from the chat (the Todo module, todo_*). */
-export function brigadirChatServed(modules: AppModules = defaultModules): Served {
+/** spec/bots#agent: Brigadir's own tools — its settings and setups; another bot's chat has none of them. */
+export const brigadirOnlyTools: readonly string[] = [
+	'settings_find',
+	'settings_set',
+	'settings_open',
+	'setup_start',
+	'secret_request',
+	'open_link',
+];
+/**
+ * spec/settings-modules-and-onboarding#module-off: a module switched off takes its tools from the chat (the Todo module, todo_*).
+ * `drop` — tools this chat does not have (spec/bots#agent).
+ */
+export function brigadirChatServed(
+	modules: AppModules = defaultModules,
+	drop: readonly string[] = []
+): Served {
 	const off = appModules.filter((module) => !modules[module]),
-		key = off.join(',');
+		key = `${off.join(',')}|${[...drop].sort().join(',')}`;
 	let set = served.get(key);
 	if (!set) {
 		set = servedTools(
 			brigadirChatTools.filter((tool) => {
+				if (drop.includes(tool.name)) return false;
 				const module = toolModule(tool.name);
 				return !module || modules[module];
 			})
@@ -205,6 +221,8 @@ export function brigadirChatServed(modules: AppModules = defaultModules): Served
 }
 export const brigadirChatInstructions =
 	"These are Brigadir's own tools: its settings, guided setups, secret fields, tasks and memory. Use them instead of editing Brigadir's files or asking the person to do it in Settings. A token, key or password never goes through the chat: ask for it with secret_request. Only what a tool returned happened.";
+export const botChatInstructions =
+	"These are Brigadir's tools for a bot: tasks, notes and memory. You never edit code yourself: work on code is a task. Only what a tool returned happened.";
 /** Serves the Brigadir chat's tools on a socket `mcp-relay` handed over. */
 export function serveBrigadirChat(
 	socket: Parameters<typeof serveToolSet>[0],
@@ -212,13 +230,14 @@ export function serveBrigadirChat(
 	modules: { current(): AppModules; subscribe(listener: () => void): () => void } = {
 		current: () => defaultModules,
 		subscribe: () => () => {},
-	}
+	},
+	drop: readonly string[] = []
 ) {
 	return serveToolSet(
 		socket,
 		{
-			tools: () => brigadirChatServed(modules.current()),
-			instructions: () => brigadirChatInstructions,
+			tools: () => brigadirChatServed(modules.current(), drop),
+			instructions: () => (drop.length ? botChatInstructions : brigadirChatInstructions),
 			subscribe: (listener) => modules.subscribe(listener),
 		},
 		call

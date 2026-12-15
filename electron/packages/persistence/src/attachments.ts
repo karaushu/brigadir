@@ -1,6 +1,6 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { lstat, mkdir, open, rename, rm } from 'node:fs/promises';
+import { lstat, mkdir, open, readdir, rename, rm } from 'node:fs/promises';
 import {
 	attachmentTotalLimit,
 	isAttachmentId,
@@ -25,15 +25,17 @@ export class Attachments {
 	async ownerDir(owner: AttachmentHolder): Promise<string> {
 		if ('chat' in owner) {
 			if (!isChatOwner(owner)) throw new Error('Invalid attachment owner');
-			const exists =
-				owner.chat === 'brigadir'
-					? await safePath(this.store.root, 'assistant', 'chats', owner.id, 'chat.json')
-					: await safePath(this.store.root, 'notes', `${owner.id}.md`);
-			if (!(await lstat(exists).catch(() => null))?.isFile()) throw new Error('The chat is gone');
 			const dir =
 				owner.chat === 'brigadir'
-					? await safePath(this.store.root, 'assistant', 'chats', owner.id)
-					: await safePath(this.store.root, 'notes', owner.id);
+					? await this.botChatDir(owner.id)
+					: (
+								await lstat(await safePath(this.store.root, 'notes', `${owner.id}.md`)).catch(
+									() => null
+								)
+						  )?.isFile()
+						? await safePath(this.store.root, 'notes', owner.id)
+						: null;
+			if (!dir) throw new Error('The chat is gone');
 			await mkdir(dir, { recursive: true, mode: 0o700 });
 			return dir;
 		}
@@ -45,6 +47,20 @@ export class Attachments {
 		}
 		await this.store.task(key);
 		return this.store.taskDir(key);
+	}
+	/** spec/bots#agent: a Brigadir chat is in `assistant/chats/<id>/`, another bot's in `bots/<bot>/chats/<id>/`; null — no such chat. */
+	private async botChatDir(id: string): Promise<string | null> {
+		const places = [await safePath(this.store.root, 'assistant', 'chats', id)];
+		const bots = await readdir(await safePath(this.store.root, 'bots'), {
+			withFileTypes: true,
+		}).catch(() => []);
+		for (const bot of bots)
+			if (bot.isDirectory() && /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/.test(bot.name))
+				places.push(await safePath(this.store.root, 'bots', bot.name, 'chats', id));
+		for (const place of places)
+			if ((await lstat(await safePath(place, 'chat.json')).catch(() => null))?.isFile())
+				return place;
+		return null;
 	}
 	/** spec/tasks#backlog-edit: moves a sheet's draft attachments into the task it created (a rename, no copy) and drops the draft. */
 	async adopt(draft: TaskKey, task: TaskKey, ids: string[]): Promise<PromptAttachment[]> {

@@ -11,6 +11,7 @@ import {
 	withModuleDefaults,
 	isRecord,
 	migrateHelperAgent,
+	migrateKeymap,
 	migrateActionAgents,
 	migrateActionCrews,
 	isAppSettings,
@@ -194,6 +195,8 @@ export class Settings {
 				? {
 						planReviewOff: false,
 						...migrateActionCrews(migrateActionAgents(migrateHelperAgent(normalized))),
+						// spec/bots#section: a key of the old Brigadir section is the Bots section's.
+						...('keymap' in normalized ? { keymap: migrateKeymap(normalized.keymap) } : {}),
 					}
 				: normalized;
 			if (!isAppSettings(migrated)) throw new Error('Invalid settings');

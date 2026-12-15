@@ -72,6 +72,7 @@ export const menuIconNames = [
 	'group-previous',
 	'helmet',
 	'helmet-chat',
+	'bots',
 	'brain',
 	'mic',
 	'hide-others',
@@ -294,6 +295,15 @@ export const brigadirChatMenuIcons = {
 	rename: 'edit',
 	archive: 'archive-box',
 	restore: 'archive-restore',
+	delete: 'trash',
+} as const satisfies Record<string, MenuIcon>;
+/** spec/bots#fold: a bot row's menu in the Bots section. */
+export const botMenuIcons = {
+	chat: 'plus',
+	icon: 'image',
+	settings: 'settings-modules',
+	pause: 'pause',
+	resume: 'resume',
 	delete: 'trash',
 } as const satisfies Record<string, MenuIcon>;
 /** spec/todo-and-slack-inbox#todo-entry: a list's row menu in the Todo section; spec/todo-and-slack-inbox#todo-item: an item's menu. */

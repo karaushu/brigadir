@@ -3,6 +3,7 @@ import type { MemorySave, MemorySaved } from './brigadir-memory';
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicJson, readDocument, safePath } from '@brigadir/persistence';
+import { brigadirOnlyTools } from '@brigadir/host/brigadir-tools';
 import {
 	AgentTransport,
 	CodexAppServer,
@@ -68,6 +69,8 @@ import {
 	type MemoryDoc,
 	type MemoryEntry,
 	type MemorySource,
+	type Bot,
+	type BotActivity,
 } from '@brigadir/core';
 /**
  * spec/todo-and-slack-inbox#todo-chat-tools: a reminder from the agent's arguments — `at` ISO (a local time is the computer's), in the
@@ -100,7 +103,8 @@ export type BrigadirChatDeps = {
 	mcp: {
 		register(
 			chat: string,
-			call: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
+			call: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
+			drop?: readonly string[]
 		): Promise<McpCommand>;
 		unregister(chat: string): void;
 	};
@@ -182,6 +186,13 @@ export type BrigadirChatDeps = {
 	/** A short title for a chat from its first message; null — keep the first line. */
 	title?(text: string): Promise<string | null>;
 	adapter?: AdapterCommand | undefined;
+	/**
+	 * spec/bots#agent: the bot these chats belong to — another bot than Brigadir: its name, instructions and permissions in the prompt, no
+	 * settings or setup tools. Absent — Brigadir's own chats.
+	 */
+	bot?(): Promise<Pick<Bot, 'id' | 'name' | 'instructions' | 'permissions'>>;
+	/** spec/bots#activity: an action the chat took, for the bot's Recent activity. */
+	activity?(entry: Omit<BotActivity, 'at'>): Promise<void>;
 	/** spec/voice#voice-transport: the `codex` CLI a voice-made chat runs as `codex app-server`; null — Codex is not installed. */
 	codex?(): AdapterCommand | null;
 	idleMs?: number;
@@ -478,6 +489,7 @@ export class BrigadirChats {
 				await (voice
 					? this.startServer(chat, rows, projects)
 					: this.start(chat, choice, rows, scope ? [scope] : projects, scope));
+			const bot = await this.deps.bot?.();
 			const facts = await this.deps.facts().catch(() => ({ text: '', tasks: [] }));
 			// spec/composer#chat-composer: task and project pills become their names and ids; attachments go as blocks where their pills stand.
 			const said = mentionNamesText(
@@ -514,10 +526,11 @@ export class BrigadirChats {
 									...(scope ? { scoped: true } : {}),
 									projects: (scope ? [scope] : projects).map(({ name, path }) => ({ name, path })),
 									facts: facts.text,
-									settings: settingsRegistryText(this.deps.settings()),
-									setups: await this.unfinishedSetups(),
+									settings: bot ? '' : settingsRegistryText(this.deps.settings()),
+									setups: bot ? '' : await this.unfinishedSetups(),
 									todo: this.deps.todo?.enabled() ?? false,
 									memory: await this.memoryText(scope ? [scope.id] : null, projects),
+									...(bot ? { bot } : {}),
 								})
 							: brigadirChatFollowUp({ text: said, facts: facts.text }),
 					},
@@ -574,8 +587,10 @@ export class BrigadirChats {
 			started.event.kind === 'session.started'
 				? started.event.sessionId
 				: undefined;
-		const mcp = await this.deps.mcp.register(chat.id, (method, params, signal) =>
-			this.tool(chat.id, method, params, signal)
+		const mcp = await this.deps.mcp.register(
+			chat.id,
+			(method, params, signal) => this.tool(chat.id, method, params, signal),
+			this.deps.bot ? brigadirOnlyTools : []
 		);
 		const transport = await AgentTransport.start({
 			provider: choice.provider,
@@ -860,6 +875,19 @@ export class BrigadirChats {
 	): Promise<unknown> {
 		const args = isRecord(params) ? params : {};
 		const str = (name: string) => (typeof args[name] === 'string' ? (args[name] as string) : '');
+		// spec/bots#agent: settings and setups are Brigadir's only; a bot that may not start tasks shows why instead.
+		const bot = await this.deps.bot?.();
+		if (bot && brigadirOnlyTools.includes(method)) throw new Error(`Unknown tool ${method}`);
+		if (bot && method === 'create_task' && bot.permissions === 'read') {
+			await this.card(chat, {
+				type: 'permission',
+				id: randomUUID(),
+				bot: bot.id,
+				name: bot.name,
+				need: 'tasks',
+			});
+			return `${bot.name} may not start tasks: its permission is Read-only. The person sees a card with Open settings; describe the task instead.`;
+		}
 		switch (method) {
 			case 'settings_find':
 				return findSettings(str('query'), this.deps.settings(), this.deps.locale());
@@ -1245,6 +1273,10 @@ export class BrigadirChats {
 			baseRef: card.base,
 		});
 		await this.card(chat, { ...card, state: 'started', task });
+		// spec/bots#overview: the task shows in the bot's In progress and Recent activity.
+		void this.deps
+			.activity?.({ kind: 'started-task', source: 'chat', outcome: card.title, task, chat })
+			.catch(() => {});
 		return { task: task.id, project: task.projectId, started: true };
 	}
 	// ---------- setups ----------

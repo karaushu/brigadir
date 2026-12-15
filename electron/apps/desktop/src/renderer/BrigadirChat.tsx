@@ -11,6 +11,8 @@ import {
 	settingEdit,
 	type ToolPatch,
 	t,
+	botTemplate,
+	type Bot,
 	type BrigadirCard,
 	type BrigadirChatRow,
 	type BrigadirSecretKind,
@@ -26,7 +28,7 @@ import { TextArea, TextInput } from './ui/Input';
 import { ChatComposer, useChatSlash, type ChatMentions } from './ChatComposer';
 import { PromptText } from './ui/PromptText';
 import { ChatCard } from './ui/ChatCard';
-import { ProjectIcon } from './ui/ProjectIcon';
+import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
 import { WebLink } from './ui/WebLink';
 import { MarkdownStill, markdown } from './MarkdownBlock';
 import { toastError } from './ui/Toast';
@@ -155,8 +157,17 @@ export function BrigadirChat({
 	onOpenChat,
 	onOpenSettings,
 	onOpenTask,
+	bot = null,
+	bare = false,
+	onBotSettings,
 }: {
 	locale: Locale;
+	/** spec/bots#main-area: another bot's chat (null — Brigadir's): its examples, `Ask <bot>`, its chats. */
+	bot?: Bot | null;
+	/** The bot window draws the title strip itself. */
+	bare?: boolean;
+	/** spec/bots#permissions: a `Can start tasks` card opens the bot's Settings. */
+	onBotSettings?(): void;
 	chat: string | null;
 	/** A message to send in a new chat once the screen is up (Search Everywhere's `Ask Brigadir`). */
 	ask: string | null;
@@ -233,7 +244,9 @@ export function BrigadirChat({
 	const ensureChat = async () => {
 		if (chat) return chat;
 		if (made.current) return made.current;
-		const id = (await window.brigadir.createBrigadirChat(own?.id ?? null)).id;
+		const id = bot
+			? ((await window.brigadir.botAction({ kind: 'chat', id: bot.id })) as { id: string }).id
+			: (await window.brigadir.createBrigadirChat(own?.id ?? null)).id;
 		made.current = id;
 		onOpenChat(id);
 		return id;
@@ -293,6 +306,7 @@ export function BrigadirChat({
 				onOpenSettings(place && edit ? { tab: place.tab, setting: edit.id } : { tab: 'modules' });
 			}}
 			onOpenTask={onOpenTask}
+			onBotSettings={onBotSettings}
 		/>
 	);
 	return (
@@ -300,34 +314,59 @@ export function BrigadirChat({
 			className={s.screen}
 			aria-label={t(locale, 'Brigadir (section)')}
 			data-brigadir-chat={chat ?? ''}>
-			<header className={s.head} data-size="m">
-				<Glyph name="helmet" size={16} />
-				{chat || own ? (
-					<span className={s.titles}>
-						<strong>{(chat && title) || t(locale, 'New chat')}</strong>
-						{own ? (
-							<small className={s.scope} data-brigadir-project={own.id}>
-								<ProjectIcon project={own} slot={slot} size={14} />
-								{`${own.name} · ${t(locale, 'Brigadir (section)')}`}
-							</small>
-						) : (
-							<small>{t(locale, 'Brigadir (section)')}</small>
-						)}
-					</span>
-				) : (
-					<strong>{t(locale, 'Brigadir (section)')}</strong>
-				)}
-				<span className={n.gap} />
-				<Button size="m" variant="ghost" onClick={() => onOpenSettings({ tab: 'appearance' })}>
-					<Glyph name="settings" size={13} />
-					{t(locale, 'Open Settings')}
-				</Button>
-				<Button size="m" variant="ghost" onClick={() => onOpenChat(null)}>
-					<Glyph name="plus" size={13} />
-					{t(locale, 'New chat')}
-				</Button>
-			</header>
-			{!chat ? (
+			{!bare && (
+				<header className={s.head} data-size="m">
+					<Glyph name="helmet" size={16} />
+					{chat || own ? (
+						<span className={s.titles}>
+							<strong>{(chat && title) || t(locale, 'New chat')}</strong>
+							{own ? (
+								<small className={s.scope} data-brigadir-project={own.id}>
+									<ProjectIcon project={own} slot={slot} size={14} />
+									{`${own.name} · ${t(locale, 'Brigadir (section)')}`}
+								</small>
+							) : (
+								<small>{t(locale, 'Brigadir (section)')}</small>
+							)}
+						</span>
+					) : (
+						<strong>{t(locale, 'Brigadir (section)')}</strong>
+					)}
+					<span className={n.gap} />
+					<Button size="m" variant="ghost" onClick={() => onOpenSettings({ tab: 'appearance' })}>
+						<Glyph name="settings" size={13} />
+						{t(locale, 'Open Settings')}
+					</Button>
+					<Button size="m" variant="ghost" onClick={() => onOpenChat(null)}>
+						<Glyph name="plus" size={13} />
+						{t(locale, 'New chat')}
+					</Button>
+				</header>
+			)}
+			{!chat && bot ? (
+				// spec/bots#main-area: a bot's first chat — its 48 px icon, its name and three examples from its template.
+				<div className={s.empty} data-bot-first-chat={bot.id}>
+					<BotIcon bot={bot} size={48} />
+					<h2>{bot.name}</h2>
+					<div className={s.examples}>
+						{botTemplate(bot.template).examples.map((item) => {
+							const text = t(locale, item.text)
+								.replace('{project}', project ?? '')
+								.replace('{bot}', bot.name);
+							return (
+								<button
+									key={item.text}
+									type="button"
+									className={s.example}
+									onClick={() => void start(text)}>
+									<Glyph name={item.glyph} size={15} />
+									<span>{text}</span>
+								</button>
+							);
+						})}
+					</div>
+				</div>
+			) : !chat ? (
 				<div className={s.empty}>
 					<span className={s.mark}>
 						<Glyph name="helmet-chat" size={26} />
@@ -443,9 +482,11 @@ export function BrigadirChat({
 					value={draft}
 					onChange={setDraft}
 					placeholder={
-						own
-							? t(locale, 'Ask about {project}').replace('{project}', own.name)
-							: t(locale, 'Ask about tasks, code or settings')
+						bot
+							? t(locale, 'Ask {bot}').replace('{bot}', bot.name)
+							: own
+								? t(locale, 'Ask about {project}').replace('{project}', own.name)
+								: t(locale, 'Ask about tasks, code or settings')
 					}
 					busy={busy && !!chat}
 					onSend={send}
@@ -469,6 +510,7 @@ function BrigadirCardView({
 	onOpenLink,
 	onOpenSettings,
 	onOpenTask,
+	onBotSettings,
 }: {
 	card: BrigadirCard;
 	locale: Locale;
@@ -481,7 +523,25 @@ function BrigadirCardView({
 	onOpenLink(card: string): void;
 	onOpenSettings(key: string): void;
 	onOpenTask(task: { projectId: string; id: string }): void;
+	onBotSettings?: (() => void) | undefined;
 }) {
+	// spec/bots#permissions: a `Read-only` bot asked to start a task says what it needs and where to give it.
+	if (card.type === 'permission')
+		return (
+			<div className={s.link} data-brigadir-card="permission" data-size="m">
+				<Glyph name="agent-permission" size={14} />
+				<span>
+					<b>{t(locale, 'Needs Can start tasks')}</b>
+					<small>
+						{t(locale, '{bot} is read-only: it answers questions and suggests work.').replace(
+							'{bot}',
+							card.name
+						)}
+					</small>
+				</span>
+				{onBotSettings && <Button onClick={onBotSettings}>{t(locale, 'Bot settings')}</Button>}
+			</div>
+		);
 	if (card.type === 'setting') {
 		const values = (
 			<span className={s.values}>

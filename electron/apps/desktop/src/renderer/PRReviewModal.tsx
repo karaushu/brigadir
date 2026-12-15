@@ -371,17 +371,30 @@ export function PRReviewModal({
 	useEffect(() => {
 		if (detail) void window.brigadir.preparePullRequestTrees(task, target).catch(() => {});
 	}, [Boolean(detail), detail?.headSha]);
-	const load = (file: string) => {
-		setDiffs((value) => ({ ...value, [file]: 'loading' }));
+	// The diffs are read from one PR head: an answer for an older head is dropped, and a new head reads the open files again.
+	const head = detail?.headSha ?? '',
+		headNow = useRef(head);
+	const load = (file: string, quiet = false) => {
+		const at = headNow.current,
+			put = (next: FileDiff | 'failed') => {
+				if (!at || headNow.current === at) setDiffs((value) => ({ ...value, [file]: next }));
+			};
+		if (!quiet) setDiffs((value) => ({ ...value, [file]: 'loading' }));
 		void window.brigadir
 			.preparePullRequestTrees(task, target)
 			.catch(() => {})
 			.then(() => window.brigadir.readPullRequestFileDiff(task, target, file))
-			.then(
-				(diff) => setDiffs((value) => ({ ...value, [file]: diff })),
-				() => setDiffs((value) => ({ ...value, [file]: 'failed' }))
-			);
+			.then(put, () => put('failed'));
 	};
+	useEffect(() => {
+		if (headNow.current === head) return;
+		const first = !headNow.current;
+		headNow.current = head;
+		if (first) return;
+		// spec/pull-requests-and-ci#pr-definition: a lookup against the older head loses too.
+		setNavigation((value) => value + 1);
+		for (const file of Object.keys(diffs)) load(file, true);
+	}, [head]);
 	useEffect(() => {
 		if (path && !diffs[path]) load(path);
 	}, [path]);
@@ -391,7 +404,7 @@ export function PRReviewModal({
 		fileList.current
 			?.querySelector(`[data-pr-file="${CSS.escape(path)}"]`)
 			?.scrollIntoView({ block: 'nearest' });
-	}, [path, files.length > 0, narrow]);
+	}, [path, navigation, files.length > 0, narrow]);
 	// The agent's suggestions quote their lines: their files are read once.
 	useEffect(() => {
 		for (const draft of proposals) if (!diffs[draft.path]) load(draft.path);

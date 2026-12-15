@@ -544,6 +544,8 @@ export type ReviewRun = {
 	round: number;
 	reviewerNodeIds: string[];
 	dispatched: string[];
+	/** spec/crew#no-verdict: the reviewers reminded once of a missing verdict. */
+	reminded?: string[];
 	verdicts: ReviewVerdict[];
 	state: ReviewRunState;
 	createdAt: string;
@@ -573,6 +575,8 @@ export function isReviewRun(value: unknown): value is ReviewRun {
 		value.reviewerNodeIds.every(isId) &&
 		Array.isArray(value.dispatched) &&
 		value.dispatched.every(isId) &&
+		(value.reminded === undefined ||
+			(Array.isArray(value.reminded) && value.reminded.every(isId))) &&
 		Array.isArray(value.verdicts) &&
 		value.verdicts.every(
 			(item) =>

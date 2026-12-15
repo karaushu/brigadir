@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import {
 	taskReviewCommentState,
+	type EventRecord,
 	type ReviewBatch,
 	type ReviewComment,
 	type TaskKey,
@@ -147,4 +148,50 @@ export function findingRule(ownTree: boolean): string {
 		? "read the files of your tree and run commands that change no files (the project's tests or type check, a short script that calls the changed code)"
 		: 'read the whole diff with read_diff and the report; the files of your own tree are not this change, so a command you run there does not test it';
 	return `A finding names something wrong in the change — wrong behaviour, a broken contract, a missed requirement, or work outside the task — with its evidence: the lines and what goes wrong. A wish for more checks, tests or a fuller report is not a finding. When you doubt, check it yourself: ${check}; then report the defect you found, or approve. Something the person should know that needs no fix (a risk to watch, the check you ran) goes in approve's note. ${requestRule}`;
+}
+/** A submodule pointer has no text: a comment on it anchors to this one line, as git prints the pointer in a diff. */
+export const pointerText = (commit: string) => `Subproject commit ${commit}`;
+/**
+ * spec/crew#reviewer: where a check stands in its reviewer's journal. `sends` — the turns that took it (the check and its reminder carry the
+ * `reviewId` mark); `queued` — it waits in the queue; `end` — how its last turn ended: by itself (`silent`), or cancelled, failed or cut off
+ * with its host (`lost`), null while it runs or never started; `silent` — the turns of the check that ended by themselves; `busy` — a turn of
+ * any kind runs now.
+ */
+export function checkProgress(records: readonly EventRecord[], reviewId: string) {
+	const mark = `(reviewId ${reviewId}`,
+		over = (record: EventRecord) =>
+			['turn.completed', 'session.failed', 'host.stopped'].includes(record.event.kind),
+		endOf = (start: EventRecord) =>
+			records.find((record) => record.seq > start.seq && over(record)),
+		byItself = (end: EventRecord | undefined) =>
+			end?.event.kind === 'turn.completed' && end.event.reason !== 'cancelled';
+	const starts = records.filter(
+			(record) => record.event.kind === 'turn.started' && record.event.text.includes(mark)
+		),
+		last = starts.at(-1),
+		removed = new Set(
+			records.flatMap((record) => (record.event.kind === 'prompt.removed' ? [record.event.id] : []))
+		),
+		queued = records.some(
+			(record) =>
+				record.seq > (last?.seq ?? 0) &&
+				record.event.kind === 'prompt.queued' &&
+				record.event.prompt.command.kind === 'prompt' &&
+				record.event.prompt.command.text.includes(mark) &&
+				!removed.has(record.event.prompt.id)
+		),
+		end = last ? endOf(last) : undefined,
+		running = records.findLast((record) => record.event.kind === 'turn.started');
+	return {
+		sends: starts.length,
+		queued,
+		end: end ? (byItself(end) ? ('silent' as const) : ('lost' as const)) : null,
+		silent: starts.filter((start) => byItself(endOf(start))).length,
+		busy: Boolean(running && !endOf(running)),
+	};
+}
+/** spec/crew#no-verdict: the reminder to a reviewer whose turn ended by itself without a verdict (English, rule 12). */
+export function verdictReminder(reviewId: string, taskId: string, plan: boolean): string {
+	const submit = plan ? 'submit_plan_review' : 'submit_review';
+	return `Your turn ended without a verdict (reviewId ${reviewId}) on task ${taskId}. A message or a note is not a verdict, and the check stays open until you give one. Call approve(taskId, reviewId) when nothing must change, or ${submit}(taskId, reviewId, ${plan ? 'findings' : 'comments'}) with your findings. If Brigadir refused a call, correct the call as its error says.`;
 }

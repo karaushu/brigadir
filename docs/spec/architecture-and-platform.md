@@ -492,7 +492,7 @@ A tool that lags is not used, so these rules are contracts, not tuning. Each one
 | `propose_plan` | full `parts` only when the person edited them, otherwise `{edited: false, parts: [{title, agent}]}` |
 | `read_notes` | ≤ 64 KiB per page |
 | `read_transcript` | lines ≤ 2000 chars, page ≤ 64 KiB, `omitted` field |
-| `read_diff` | without `path`: up to 200 changed files and `more`; with `path`: unified diff with 3 context lines and line numbers in `@@` headers, ≤ 64 KiB (`truncated`); `full: true` returns before and after texts, each ≤ 64 KiB |
+| `read_diff` | without `path`: up to 200 changed files and `more`; with `path`: unified diff with 3 context lines and line numbers in `@@` headers, ≤ 64 KiB (`truncated`); `full: true` returns before and after texts, each ≤ 64 KiB; a submodule pointer has no text: `submodule: true` with the `before` and `after` commits |
 
 Crew worker launches run outside `CrewHost`'s serial queue, at most two at once, each taking a slot; a stop interrupts setup and the worker stays queued for the next foreman start. A worker sends its parent only `session.started`, `session.failed`, `turn.completed` and `host.stopped`; the foreman watches an unaccepted worker's `host.json` until it can connect. See [Crew](crew.md).
 

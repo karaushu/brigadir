@@ -128,7 +128,14 @@ import {
 	discoverScopes,
 	type CommitMessageSource,
 } from '@brigadir/git';
-import { findingBatch, findingRule, findingsText } from './review-findings';
+import {
+	checkProgress,
+	findingBatch,
+	findingRule,
+	findingsText,
+	pointerText,
+	verdictReminder,
+} from './review-findings';
 import {
 	arbiterAgainPrompt,
 	arbiterQuestionPrompt,
@@ -2495,7 +2502,7 @@ export class CrewHost {
 	/**
 	 * spec/crew#reviewer: a check whose reviewer turn ended without a verdict — cancelled (`Stop now` at the budget, a stop), failed, or cut
 	 * off with its host — is sent to that reviewer again, at most three times in all. A turn that ended by itself without a verdict is
-	 * silence: never an approval, and not sent again.
+	 * silence, never an approval: the reviewer is reminded once, and a second such turn leaves the check to the person (spec/crew#no-verdict).
 	 */
 	private async reclaimChecks() {
 		let changed = false;
@@ -2506,56 +2513,65 @@ export class CrewHost {
 				);
 				if (!reviewer || run.verdicts.some((verdict) => verdict.reviewerNodeId === reviewerId))
 					continue;
-				if (!(await this.checkLost(run, this.workerKey(reviewer)))) continue;
+				const state = await this.checkState(run, this.workerKey(reviewer));
+				if (state === 'silent') await this.remind(run, reviewer);
+				if (state !== 'lost') continue;
 				run.dispatched = run.dispatched.filter((id) => id !== reviewerId);
 				changed = true;
 			}
 		if (changed) await this.saveReviews();
 	}
-	private async checkLost(run: ReviewRun, key: TaskKey) {
+	/** `lost` — the check goes out again; `silent` — its last turn ended by itself and the reviewer does nothing now; null — it runs, waits, or is the person's. */
+	private async checkState(run: ReviewRun, key: TaskKey): Promise<'lost' | 'silent' | null> {
 		const records = (await this.journal(key).catch(() => null))?.records ?? [],
-			mark = `(reviewId ${run.reviewId}`,
-			starts = records.filter(
-				(record) => record.event.kind === 'turn.started' && record.event.text.includes(mark)
-			),
-			last = starts.at(-1),
+			check = checkProgress(records, run.reviewId),
 			alive = async () => Boolean(await this.link(key).catch(() => null));
 		// The check still waits in the reviewer's queue: a host that is gone is started again to run it.
-		const removed = new Set(
-			records.flatMap((record) => (record.event.kind === 'prompt.removed' ? [record.event.id] : []))
-		);
-		const queued = records.filter(
-			(record) =>
-				record.seq > (last?.seq ?? 0) &&
-				record.event.kind === 'prompt.queued' &&
-				record.event.prompt.command.kind === 'prompt' &&
-				record.event.prompt.command.text.includes(mark)
-		);
-		if (
-			queued.some(
-				(record) => record.event.kind === 'prompt.queued' && !removed.has(record.event.prompt.id)
-			)
-		) {
+		if (check.queued) {
 			if (!(await alive())) await this.spawn(key).catch(() => null);
-			return false;
+			return null;
 		}
 		// Never started and not queued: taken out unread, or recorded as sent by a host that stopped before sending it.
-		if (!last) return true;
-		const end = records.find(
-			(record) =>
-				record.seq > last.seq &&
-				['turn.completed', 'session.failed', 'host.stopped'].includes(record.event.kind)
-		);
-		const lost = end
-			? end.event.kind !== 'turn.completed' || end.event.reason === 'cancelled'
-			: !(await alive());
-		if (lost && starts.length >= 3) {
-			// spec/crew#reviewer: the check went out three times and never came back: the reviewer needs the person.
-			if ((await this.deps.store.task(key).catch(() => null))?.status !== 'needs-you')
-				await this.deps.store.setStatus(key, 'needs-you').catch(() => {});
-			return false;
+		if (!check.sends) return 'lost';
+		if (check.end === 'silent') {
+			// Another turn of the reviewer runs (the person writes in its chat): its end comes back here.
+			if (check.busy) return null;
+			if (check.silent < 2) return 'silent';
+			await this.needsPerson(key);
+			return null;
 		}
-		return lost;
+		const lost = check.end ? true : !(await alive());
+		if (lost && check.sends >= 3) {
+			// spec/crew#reviewer: the check went out three times and never came back: the reviewer needs the person.
+			await this.needsPerson(key);
+			return null;
+		}
+		return lost ? 'lost' : null;
+	}
+	private async needsPerson(key: TaskKey) {
+		if ((await this.deps.store.task(key).catch(() => null))?.status !== 'needs-you')
+			await this.deps.store.setStatus(key, 'needs-you').catch(() => {});
+	}
+	/** spec/crew#no-verdict: one reminder per reviewer and check, in the reviewer's own session; recorded before it is sent. */
+	private async remind(run: ReviewRun, reviewer: CrewWorkerRecord) {
+		if (run.reminded?.includes(reviewer.nodeId)) return;
+		const link = await this.spawn(this.workerKey(reviewer)).catch(() => null);
+		if (!link) return;
+		run.reminded = [...(run.reminded ?? []), reviewer.nodeId];
+		await this.saveReviews();
+		await link.peer
+			.request('command', {
+				kind: 'prompt',
+				text: verdictReminder(
+					run.reviewId,
+					run.taskId,
+					this.isSelf(run) && this.deps.self?.point() === 'plan'
+				),
+			})
+			.catch(async () => {
+				run.reminded = (run.reminded ?? []).filter((id) => id !== reviewer.nodeId);
+				await this.saveReviews();
+			});
 	}
 	/** One reviewer serves one check at a time; the rest wait FIFO and survive a restart (spec/crew#reviewer). Dispatches run one after
 	 *  another: two callers must not both find a check unsent and send it twice. */
@@ -3980,6 +3996,15 @@ export class CrewHost {
 			);
 		const scope = changes.scopes.find((item) => item.id === file.scopeId)!;
 		if (file.binary) return { path: wanted, binary: true };
+		// A submodule pointer names a commit of another repo: it has no blob to read here.
+		if (file.gitlink)
+			return {
+				path: wanted,
+				status: file.status,
+				submodule: true,
+				before: file.before,
+				after: file.after,
+			};
 		const [before, after] = await readBlobs(scope, [file.before, file.after]);
 		if (before!.tooLarge || after!.tooLarge) return { path: wanted, tooLarge: true };
 		const cap = (text: string) =>
@@ -4051,18 +4076,23 @@ export class CrewHost {
 		const failed = checked.findIndex((entry) => entry instanceof Error),
 			blobs = new Map<string, { text: string; lines: number; tooLarge: boolean } | Error>(),
 			wanted = new Map<string, Set<string>>();
-		for (const entry of failed < 0 ? checked : checked.slice(0, failed))
-			if (!(entry instanceof Error))
-				(
-					wanted.get(entry.file.scopeId) ??
-					wanted.set(entry.file.scopeId, new Set()).get(entry.file.scopeId)!
-				).add(entry.after);
 		const keep = (blob: string, value: { text: string; tooLarge: boolean }) =>
 			blobs.set(blob, {
 				text: value.text,
 				lines: value.text.split('\n').length,
 				tooLarge: value.tooLarge,
 			});
+		for (const entry of failed < 0 ? checked : checked.slice(0, failed)) {
+			if (entry instanceof Error) continue;
+			// A submodule pointer is a commit of another repo, not a blob of this one: its text is the pointer's one line.
+			if (entry.file.gitlink)
+				keep(entry.after, { text: pointerText(entry.after), tooLarge: false });
+			else
+				(
+					wanted.get(entry.file.scopeId) ??
+					wanted.set(entry.file.scopeId, new Set()).get(entry.file.scopeId)!
+				).add(entry.after);
+		}
 		for (const [scopeId, set] of wanted) {
 			const scope = changes.scopes.find((entry) => entry.id === scopeId)!,
 				ids = [...set];

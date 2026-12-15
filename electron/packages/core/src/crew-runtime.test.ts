@@ -19,31 +19,57 @@ const record = {
 	planPartId: null,
 };
 
+const run = {
+	reviewId: 'r1',
+	taskId: 'task-1',
+	nodeId: 'developer',
+	name: 'Developer',
+	title: 'Client details',
+	reportSeq: 3,
+	reportHash: 'h',
+	scopeSnapshots: [],
+	round: 1,
+	reviewerNodeIds: ['reviewer'],
+	dispatched: [],
+	verdicts: [],
+	state: 'comments',
+	createdAt: '2026-01-01T00:00:00.000Z',
+};
+
 it('loads a worker record written before the part kept its prompt and rounds, and checks the new fields (spec/crew#files)', () => {
 	expect(isCrewWorkerRecord(record)).toBe(true);
 	expect(isCrewWorkerRecord({ ...record, rounds: 2, limitTold: true })).toBe(true);
 	expect(isCrewWorkerRecord({ ...record, rounds: -1 })).toBe(false);
 	expect(isCrewWorkerRecord({ ...record, rounds: 1.5 })).toBe(false);
 	expect(isCrewWorkerRecord({ ...record, limitTold: 'yes' })).toBe(false);
-	const run = {
-		reviewId: 'r1',
-		taskId: 'task-1',
-		nodeId: 'developer',
-		name: 'Developer',
-		title: 'Client details',
-		reportSeq: 3,
-		reportHash: 'h',
-		scopeSnapshots: [],
-		round: 1,
-		reviewerNodeIds: ['reviewer'],
-		dispatched: [],
-		verdicts: [],
-		state: 'comments',
-		createdAt: '2026-01-01T00:00:00.000Z',
-	};
 	expect(isReviewRun(run)).toBe(true);
 	expect(isReviewRun({ ...run, part: 2 })).toBe(true);
 	expect(isReviewRun({ ...run, part: 0 })).toBe(false);
+});
+
+it('loads a review run written before reviewers were reminded, and checks the reminded reviewers (spec/crew#no-verdict)', () => {
+	expect(isReviewRun(run)).toBe(true);
+	expect(isReviewRun({ ...run, reminded: [] })).toBe(true);
+	expect(isReviewRun({ ...run, dispatched: ['reviewer'], reminded: ['reviewer'] })).toBe(true);
+	expect(
+		isReviewRun({
+			...run,
+			reviewerNodeIds: ['reviewer', 'second'],
+			reminded: ['reviewer', 'second'],
+		})
+	).toBe(true);
+	for (const reminded of [
+		'reviewer',
+		{ reviewer: true },
+		true,
+		1,
+		null,
+		[1],
+		['reviewer', null],
+		[''],
+		[{}],
+	])
+		expect(isReviewRun({ ...run, reminded })).toBe(false);
 });
 
 it('calls a report done only when the task is done after an end_turn (spec/crew#reports)', () => {

@@ -129,3 +129,32 @@ export function GlyphTile({
 		</span>
 	);
 }
+/** spec/bots#icon: a bot's icon is a project icon (rule 17); Brigadir's is the helmet on blue and cannot be changed. */
+export function BotIcon({
+	bot,
+	size = 22,
+	slot = 0,
+	className,
+}: {
+	bot: { id: string; name: string; icon: Project['icon'] | null };
+	size?: ProjectIconSize;
+	slot?: number;
+	className?: string | undefined;
+}) {
+	return bot.id === 'brigadir' ? (
+		<GlyphTile glyph="helmet" color="blue" size={size} />
+	) : (
+		<ProjectIcon
+			project={bot.icon ? { name: bot.name, icon: bot.icon } : { name: bot.name }}
+			slot={slot}
+			size={size}
+			className={className}
+		/>
+	);
+}
+/** The tone a bot row hands to the fold button over its tile (spec/bots#fold). */
+export function botToneStyle(bot: { id: string; icon: Project['icon'] | null }, slot: number) {
+	return bot.id === 'brigadir'
+		? ({ '--project-tone': 'var(--icon-blue)' } as CSSProperties)
+		: projectToneStyle(bot.icon ? { icon: bot.icon } : {}, slot);
+}

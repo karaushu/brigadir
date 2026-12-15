@@ -1,14 +1,17 @@
 import { useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import {
+	projectIconColorAt,
 	projectIconColors,
 	projectImageSide,
 	searchProjectIcons,
 	t,
 	type Locale,
+	type BotView,
 	type MessageKey,
 	type Project,
 	type ProjectIcon as Icon,
 	type ProjectIconColor,
+	type ProjectIconPick,
 	type RepoIconCandidate,
 } from '@brigadir/core';
 import { Popover } from './ui/Popover';
@@ -41,6 +44,54 @@ const repoNames: Record<RepoIconCandidate['kind'], MessageKey> = {
 	logo: 'Logo',
 };
 type Tab = 'icon' | 'monogram' | 'image';
+/**
+ * What the icon picker changes (rule 17: one picker for projects and bots, spec/bots#icon): its name, icon and the agent's pick, and
+ * the calls that save them. `repo` — the app icons found in the repo; a bot has none.
+ */
+export type IconOwner = {
+	id: string;
+	name: string;
+	icon: Icon | null | undefined;
+	iconPick?: ProjectIconPick | undefined;
+	iconPicking?: boolean | undefined;
+	iconGenerating?: boolean | undefined;
+	/** The colour it shows before it has an icon. */
+	color: ProjectIconColor;
+	title: MessageKey;
+	saveError: MessageKey;
+	save(icon: Icon): Promise<unknown>;
+	pick(): Promise<'picked' | 'failed' | 'off'>;
+	readImage(): Promise<string | null>;
+	setImage(png: Uint8Array): Promise<unknown>;
+	generate(hint: string): Promise<'generated' | 'failed' | 'off'>;
+	repo?: {
+		read(): Promise<RepoIconCandidate[]>;
+		set(path: string, color: ProjectIconColor): Promise<unknown>;
+	};
+};
+/** A project as the picker's owner. */
+export function projectIconOwner(project: Project, slot: number): IconOwner {
+	return {
+		id: project.id,
+		name: project.name,
+		icon: project.icon,
+		iconPick: project.iconPick,
+		iconPicking: project.iconPicking,
+		iconGenerating: project.iconGenerating,
+		color: projectIconColor(project, slot),
+		title: 'Project icon',
+		saveError: 'Could not save the project icon.',
+		save: (icon) => window.brigadir.setProjectIcon(project.id, icon),
+		pick: () => window.brigadir.pickProjectIcon(project.id),
+		readImage: () => window.brigadir.readProjectImageIcon(project.id),
+		setImage: (png) => window.brigadir.setProjectImageIcon(project.id, png),
+		generate: (hint) => window.brigadir.generateProjectIcon(project.id, hint),
+		repo: {
+			read: () => window.brigadir.readProjectRepoIcons(project.id),
+			set: (path, color) => window.brigadir.setProjectRepoIcon(project.id, path, color),
+		},
+	};
+}
 const columns = 8,
 	rowHeight = 36,
 	visibleRows = 3;
@@ -53,10 +104,7 @@ const columns = 8,
 export function ProjectIconPicker({
 	project,
 	slot,
-	anchor,
-	open,
-	locale,
-	onClose,
+	...props
 }: {
 	project: Project;
 	slot: number;
@@ -65,8 +113,24 @@ export function ProjectIconPicker({
 	locale: Locale;
 	onClose(): void;
 }) {
+	return <IconPicker owner={projectIconOwner(project, slot)} {...props} />;
+}
+/** The picker over any owner: `Project icon` or `Bot icon` (spec/bots#icon), with the owner's name beside the title. */
+export function IconPicker({
+	owner: project,
+	anchor,
+	open,
+	locale,
+	onClose,
+}: {
+	owner: IconOwner;
+	anchor: RefObject<HTMLElement | null>;
+	open: boolean;
+	locale: Locale;
+	onClose(): void;
+}) {
 	const icon = project.icon,
-		color = projectIconColor(project, slot);
+		color = icon?.color ?? project.color;
 	const [tab, setTab] = useState<Tab>(
 		icon?.kind === 'repo' || icon?.kind === 'image'
 			? 'image'
@@ -78,9 +142,7 @@ export function ProjectIconPicker({
 	const [asking, setAsking] = useState(false);
 	const picking = asking || !!project.iconPicking;
 	const save = (next: Icon) =>
-		void window.brigadir
-			.setProjectIcon(project.id, next)
-			.catch(() => toastError(t(locale, 'Could not save the project icon.')));
+		void project.save(next).catch(() => toastError(t(locale, project.saveError)));
 	const choose = (name: string) =>
 		save({
 			kind: 'lucide',
@@ -90,9 +152,7 @@ export function ProjectIconPicker({
 		});
 	const recolor = (next: ProjectIconColor) => {
 		if (icon?.kind === 'repo') {
-			void window.brigadir
-				.setProjectRepoIcon(project.id, icon.path, next)
-				.catch(() => toastError(t(locale, 'Could not save the project icon.')));
+			void project.repo?.set(icon.path, next).catch(() => toastError(t(locale, project.saveError)));
 			return;
 		}
 		save(
@@ -103,8 +163,8 @@ export function ProjectIconPicker({
 	};
 	const pickAgain = () => {
 		setAsking(true);
-		void window.brigadir
-			.pickProjectIcon(project.id)
+		void project
+			.pick()
 			.then((result) => {
 				if (result === 'off') toastError(t(locale, 'The suggestion model is off.'));
 				if (result === 'failed') toastError(t(locale, 'Could not pick an icon.'));
@@ -117,10 +177,10 @@ export function ProjectIconPicker({
 			open={open}
 			onClose={onClose}
 			anchor={anchor}
-			label={t(locale, 'Project icon')}
+			label={t(locale, project.title)}
 			title={
 				<>
-					{t(locale, 'Project icon')}
+					{t(locale, project.title)}
 					<span className={s.titleNote}>{project.name}</span>
 				</>
 			}
@@ -131,7 +191,7 @@ export function ProjectIconPicker({
 			<Segments
 				className={s.tabs}
 				size="m"
-				label={t(locale, 'Project icon')}
+				label={t(locale, project.title)}
 				value={tab}
 				options={[
 					{ value: 'icon', label: t(locale, 'Icon') },
@@ -147,7 +207,6 @@ export function ProjectIconPicker({
 			{tab === 'icon' && (
 				<IconTab
 					project={project}
-					slot={slot}
 					color={color}
 					query={query}
 					locale={locale}
@@ -201,7 +260,6 @@ export function ProjectIconPicker({
 }
 function IconTab({
 	project,
-	slot,
 	color,
 	query,
 	locale,
@@ -210,8 +268,7 @@ function IconTab({
 	onChoose,
 	onPickAgain,
 }: {
-	project: Project;
-	slot: number;
+	project: IconOwner;
 	color: ProjectIconColor;
 	query: string;
 	locale: Locale;
@@ -241,7 +298,10 @@ function IconTab({
 						size={36}
 					/>
 				) : (
-					<ProjectIcon project={project} slot={slot} size={36} />
+					<ProjectIcon
+						project={{ name: project.name, icon: project.icon ?? { kind: 'monogram', color } }}
+						size={36}
+					/>
 				)}
 				<div className={s.agentCopy}>
 					<div className={s.agentTitle}>
@@ -469,7 +529,7 @@ function ImageTab({
 	locale,
 	onSave,
 }: {
-	project: Project;
+	project: IconOwner;
 	color: ProjectIconColor;
 	locale: Locale;
 	onSave(icon: Icon): void;
@@ -483,8 +543,8 @@ function ImageTab({
 		current = project.icon?.kind === 'image' ? project.icon : null;
 	useEffect(() => {
 		let live = true;
-		void window.brigadir
-			.readProjectImageIcon(project.id)
+		void project
+			.readImage()
 			.then((value) => live && setOwn(value))
 			.catch(() => live && setOwn(null));
 		return () => {
@@ -494,13 +554,13 @@ function ImageTab({
 	const use = (file: Blob | null) => {
 		if (!file) return;
 		void squarePng(file)
-			.then((png) => window.brigadir.setProjectImageIcon(project.id, png))
+			.then((png) => project.setImage(png))
 			.catch(() => toastError(t(locale, 'Could not use this image.')));
 	};
 	const generate = () => {
 		setAsking(true);
-		void window.brigadir
-			.generateProjectIcon(project.id, hint)
+		void project
+			.generate(hint)
 			.then((result) => {
 				if (result === 'off') toastError(t(locale, 'Codex is not available.'));
 				if (result === 'failed') toastError(t(locale, 'Could not generate an icon.'));
@@ -613,24 +673,28 @@ function ImageTab({
 					onClick={generate}
 				/>
 			</div>
-			<RepoTab project={project} color={color} locale={locale} />
+			{project.repo && (
+				<RepoTab project={project} repo={project.repo} color={color} locale={locale} />
+			)}
 		</div>
 	);
 }
 function RepoTab({
 	project,
+	repo,
 	color,
 	locale,
 }: {
-	project: Project;
+	project: IconOwner;
+	repo: NonNullable<IconOwner['repo']>;
 	color: ProjectIconColor;
 	locale: Locale;
 }) {
 	const [found, setFound] = useState<RepoIconCandidate[] | null>(null);
 	useEffect(() => {
 		let live = true;
-		void window.brigadir
-			.readProjectRepoIcons(project.id)
+		void repo
+			.read()
 			.then((value) => live && setFound(value))
 			.catch(() => live && setFound([]));
 		return () => {
@@ -653,9 +717,9 @@ function RepoTab({
 							aria-pressed={item.path === chosen}
 							data-icon-repo={item.path}
 							onClick={() =>
-								void window.brigadir
-									.setProjectRepoIcon(project.id, item.path, color)
-									.catch(() => toastError(t(locale, 'Could not save the project icon.')))
+								void repo
+									.set(item.path, color)
+									.catch(() => toastError(t(locale, project.saveError)))
 							}>
 							<img className={s.candidateImage} src={item.image} alt="" draggable={false} />
 							<span className={s.candidateCopy}>
@@ -671,4 +735,27 @@ function RepoTab({
 			)}
 		</>
 	);
+}
+/** spec/bots#icon: a bot as the picker's owner — `Bot icon`, no repo icons. */
+export function botIconOwner(view: BotView, slot: number): IconOwner {
+	const { bot } = view;
+	const act = (action: Parameters<typeof window.brigadir.botAction>[0]) =>
+		window.brigadir.botAction(action);
+	return {
+		id: bot.id,
+		name: bot.name,
+		icon: bot.icon,
+		iconPick: bot.iconPick,
+		iconPicking: view.iconPicking,
+		iconGenerating: view.iconGenerating,
+		color: bot.icon?.color ?? projectIconColorAt(slot),
+		title: 'Bot icon',
+		saveError: 'Could not change the bot.',
+		save: (icon) => act({ kind: 'update', id: bot.id, patch: { icon } }),
+		pick: () => act({ kind: 'iconPick', id: bot.id }) as Promise<'picked' | 'failed' | 'off'>,
+		readImage: () => act({ kind: 'iconReadImage', id: bot.id }) as Promise<string | null>,
+		setImage: (png) => act({ kind: 'iconImage', id: bot.id, png }),
+		generate: (hint) =>
+			act({ kind: 'iconGenerate', id: bot.id, hint }) as Promise<'generated' | 'failed' | 'off'>,
+	};
 }

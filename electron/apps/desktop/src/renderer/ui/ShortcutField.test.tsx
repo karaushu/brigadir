@@ -112,9 +112,9 @@ describe('who holds a key (spec/settings-modules-and-onboarding#settings-keys)',
 		expect(
 			shortcutConflictText('en', 'Ctrl+CmdOrCtrl+5', {
 				kind: 'command',
-				commandId: 'section-brigadir',
+				commandId: 'section-bots',
 			})
-		).toBe('⌃⌘5 is already used by “Brigadir”.');
+		).toBe('⌃⌘5 is already used by “Bots”.');
 	});
 
 	it('names what macOS keeps', () => {
@@ -151,12 +151,12 @@ describe('who holds a key (spec/settings-modules-and-onboarding#settings-keys)',
 	it('reads in Ukrainian', () => {
 		const text = shortcutConflictText('uk', 'Ctrl+CmdOrCtrl+5', {
 			kind: 'command',
-			commandId: 'section-brigadir',
+			commandId: 'section-bots',
 		});
 		expect(text).toBe(
 			t('uk', '{key} is already used by “{name}”.')
 				.replace('{key}', '⌃⌘5')
-				.replace('{name}', t('uk', 'Brigadir (section)'))
+				.replace('{name}', t('uk', 'Bots'))
 		);
 		expect(text).not.toContain('already used');
 	});

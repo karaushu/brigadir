@@ -5230,6 +5230,134 @@ const uk = {
 	'Setting a reminder': 'Ставлю нагадування',
 	'Set a reminder': 'Поставив нагадування',
 	'Could not set the reminder': 'Не вдалося поставити нагадування',
+	// spec/bots: the Bots section, the bot panel, the New bot sheet and the templates.
+	Bots: 'Боти',
+	Triggers: 'Тригери',
+	'All bots': 'Усі боти',
+	'New bot…': 'Новий бот…',
+	'New bot': 'Новий бот',
+	'Filter bots and chats': 'Фільтр ботів і чатів',
+	'Collapse bot': 'Згорнути бота',
+	'Expand bot': 'Розгорнути бота',
+	'No chats yet': 'Чатів ще немає',
+	'Show more': 'Показати більше',
+	'Bot icon': 'Іконка бота',
+	'Bot icon…': 'Іконка бота…',
+	'Bot settings': 'Налаштування бота',
+	'Pause bot': 'Призупинити бота',
+	'Resume bot': 'Відновити бота',
+	'Delete bot…': 'Видалити бота…',
+	'Delete bot': 'Видалити бота',
+	'Duplicate bot…': 'Дублювати бота…',
+	'Delete {bot}?': 'Видалити {bot}?',
+	'{bot}’s chats, private memory and triggers will be deleted. Existing tasks and shared memory will stay. The Slack app will remain in your workspace.':
+		'Чати, власна памʼять і тригери {bot} буде видалено. Наявні задачі й спільна памʼять залишаться. Застосунок Slack лишиться у твоєму робочому просторі.',
+	'Could not change the bot.': 'Не вдалося змінити бота.',
+	'Could not create the bot.': 'Не вдалося створити бота.',
+	'Could not delete the bot.': 'Не вдалося видалити бота.',
+	'Ask {bot}': 'Запитай {bot}',
+	'Bot panel': 'Панель бота',
+	'Panel width': 'Ширина панелі',
+	'Recent activity': 'Нещодавно',
+	'Show all {n}': 'Показати всі {n}',
+	'No triggers yet': 'Тригерів ще немає',
+	'Nothing needs you': 'Нічого не чекає на тебе',
+	'Bot management': 'Керування ботом',
+	'Brigadir is the main bot: it cannot be deleted.':
+		'Бригадир — головний бот: його не можна видалити.',
+	'Let {bot} do more?': 'Дозволити {bot} більше?',
+	'{bot} will read {project} and start tasks there.':
+		'{bot} читатиме {project} і запускатиме там задачі.',
+	'Add project…': 'Додати проєкт…',
+	'Slack app': 'Застосунок Slack',
+	'Through Brigadir': 'Через Бригадира',
+	'Own Slack app': 'Власний застосунок Slack',
+	Permissions: 'Дозволи',
+	'Can start tasks': 'Може запускати задачі',
+	'Can post to Slack without asking': 'Може писати в Slack без запиту',
+	'Answers questions and suggests work.': 'Відповідає на запитання й пропонує роботу.',
+	'Starts tasks in its projects. Asks before posting to Slack.':
+		'Запускає задачі у своїх проєктах. Питає, перш ніж писати в Slack.',
+	'Starts tasks and posts to its Slack channels.': 'Запускає задачі й пише у свої канали Slack.',
+	'Needs Can start tasks': 'Потрібен дозвіл «Може запускати задачі»',
+	'{bot} is read-only: it answers questions and suggests work.':
+		'{bot} лише читає: відповідає на запитання й пропонує роботу.',
+	'Bot name': 'Назва бота',
+	'Bot options': 'Параметри бота',
+	Template: 'Шаблон',
+	'Change…': 'Змінити…',
+	'Choose projects…': 'Вибрати проєкти…',
+	'Create bot': 'Створити бота',
+	'Replace your instructions?': 'Замінити твої інструкції?',
+	'The {template} template has its own instructions.': 'Шаблон «{template}» має власні інструкції.',
+	'People reach {bot} by asking Brigadir in Slack.':
+		'До {bot} звертаються через Бригадира в Slack.',
+	'{bot} gets its own Slack app: its first chat walks you through it.':
+		'{bot} отримає власний застосунок Slack: перший чат проведе крізь налаштування.',
+	Blank: 'Порожній',
+	'Your own instructions': 'Твої власні інструкції',
+	'PR reviewer': 'Рев’юер PR',
+	'Reviews PRs, follows fixes, says when a PR is ready':
+		'Рев’юїть PR, стежить за виправленнями, каже, коли PR готовий',
+	'PR reviewer instructions':
+		'Рев’юїть пул-реквести, стежить за виправленнями й каже тобі, коли вони готові.\n\nЗапускає задачу рев’ю, коли хтось просить твого рев’ю або коли PR із задачі Бригадира відкривається чи стає готовим до рев’ю. Передає знахідки агентові початкової задачі, готує коментарі для інших авторів і перевіряє нові коміти. Зберігає чернетки; готові PR додає в «Чекає на тебе».',
+	'Requested from you · Start a task': 'Запит на тебе · Запустити задачу',
+	'PR opened': 'PR відкрито',
+	'From Brigadir tasks · Start a task': 'Із задач Бригадира · Запустити задачу',
+	'PR ready for review': 'PR готовий до рев’ю',
+	'CI watcher': 'Стеження за CI',
+	'Explains CI failures: flaky or caused by a change':
+		'Пояснює падіння CI: нестабільний тест чи наслідок зміни',
+	'CI watcher instructions':
+		'Пояснює падіння CI у твоїх проєктах.\n\nКоли перевірка падає, дивиться журнал і останні зміни й каже, чи це нестабільний тест, чи падіння через зміну, і що з цим робити. Раз на будній день підсумовує стан CI.',
+	'Your projects · Reply in chat': 'Твої проєкти · Відповісти в чаті',
+	'CI digest': 'Підсумок CI',
+	'Weekdays at 9:00 · Post to Slack': 'Будні о 9:00 · Написати в Slack',
+	'Daily standup': 'Щоденний стендап',
+	'A morning summary of tasks, PRs and CI': 'Ранковий підсумок задач, PR і CI',
+	'Daily standup instructions':
+		'Щоранку підсумовує, що сталося від учора: завершені й заблоковані задачі, PR, що чекають на рев’ю, і стан CI. Коротко, по проєктах.',
+	'Morning summary': 'Ранковий підсумок',
+	'Weekdays at 9:30 · Post to Slack': 'Будні о 9:30 · Написати в Slack',
+	'Release notes': 'Нотатки до релізу',
+	'Drafts release notes from merged PRs': 'Готує чернетку нотаток до релізу зі злитих PR',
+	'Release notes instructions':
+		'Готує чернетку нотаток до релізу зі злитих PR: що нового, що виправлено, що змінилося для людей. Пише просто, без внутрішніх подробиць.',
+	'Release notes draft': 'Чернетка нотаток до релізу',
+	'Fridays at 17:00 · Post to Slack': 'Пʼятниці о 17:00 · Написати в Slack',
+	'Docs upkeep': 'Догляд за документацією',
+	'Finds docs that need an update after merges':
+		'Знаходить документацію, яку треба оновити після злиттів',
+	'Docs upkeep instructions':
+		'Після злиття PR перевіряє, чи документація ще відповідає коду, і пропонує задачу на оновлення, коли щось застаріло.',
+	'Your projects · Start a task': 'Твої проєкти · Запустити задачу',
+	'Weekly docs check': 'Щотижнева перевірка документації',
+	'Mondays at 10:00 · Reply in chat': 'Понеділки о 10:00 · Відповісти в чаті',
+	'Notion triage': 'Розбір Notion',
+	'Sorts new Notion tasks by project and priority':
+		'Розкладає нові задачі Notion за проєктами й пріоритетом',
+	'Notion triage instructions':
+		'Розбирає нові задачі в Notion: визначає проєкт і пріоритет, питає, коли не певен, і каже, що з цього можна взяти в роботу.',
+	'A database · Reply in chat': 'База даних · Відповісти в чаті',
+	'Assigned to {bot}': 'Призначено {bot}',
+	'What can you do?': 'Що ти вмієш?',
+	'Which PRs are waiting for me?': 'Які PR чекають на мене?',
+	'What is left on my open PRs?': 'Що лишилося в моїх відкритих PR?',
+	'Suggest a trigger for review requests': 'Запропонуй тригер для запитів на рев’ю',
+	'Why did CI fail last time?': 'Чому CI впав минулого разу?',
+	'Which tests are flaky?': 'Які тести нестабільні?',
+	'Suggest a trigger for CI failures': 'Запропонуй тригер для падінь CI',
+	'What happened yesterday?': 'Що сталося вчора?',
+	'What is blocked right now?': 'Що зараз заблоковано?',
+	'Suggest a morning schedule': 'Запропонуй ранковий розклад',
+	'Draft release notes for this week': 'Підготуй нотатки до релізу за цей тиждень',
+	'What was merged since the last release?': 'Що злили від останнього релізу?',
+	'Suggest a weekly schedule': 'Запропонуй щотижневий розклад',
+	'Which docs need an update?': 'Яку документацію треба оновити?',
+	'Suggest a trigger for merged PRs': 'Запропонуй тригер для злитих PR',
+	'Which new tasks need a project?': 'Яким новим задачам потрібен проєкт?',
+	'What is assigned to me?': 'Що призначено мені?',
+	'Suggest a trigger for new pages': 'Запропонуй тригер для нових сторінок',
 } as const;
 export type MessageKey = keyof typeof uk;
 export type Locale = 'en' | 'uk';
@@ -5248,6 +5376,18 @@ export function attachmentLabel(
 }
 /** Keys whose English text is shared with another key of a different Ukrainian word. */
 const english: Partial<Record<MessageKey, string>> = {
+	'PR reviewer instructions':
+		"Reviews pull requests, follows fixes and tells you when they're ready.\n\nStarts a review task when someone requests your review or a PR from a Brigadir task opens or becomes ready for review. Hands findings to the original task's agent, prepares comments for other authors and checks new commits. Saves drafts; adds ready PRs to Needs you.",
+	'CI watcher instructions':
+		'Explains CI failures in your projects.\n\nWhen a check fails, reads the log and the latest changes and says whether the test is flaky or the failure comes from a change, and what to do about it. Sums up CI once every weekday.',
+	'Daily standup instructions':
+		'Every morning sums up what happened since yesterday: tasks done and blocked, PRs waiting for review and the state of CI. Short, by project.',
+	'Release notes instructions':
+		'Drafts release notes from merged PRs: what is new, what is fixed, what changed for people. Writes plainly, without internal details.',
+	'Docs upkeep instructions':
+		'After a PR is merged, checks whether the docs still match the code and suggests a task to update them when something is out of date.',
+	'Notion triage instructions':
+		'Sorts new tasks in Notion: picks the project and priority, asks when unsure, and says what of it can be taken into work.',
 	'Tasks (archive view)': 'Tasks',
 	'Branches (archive view)': 'Branches',
 	'Worktrees (archive view)': 'Worktrees',

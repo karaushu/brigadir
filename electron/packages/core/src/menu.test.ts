@@ -211,7 +211,7 @@ it('has View ▸ Talk to Brigadir after Brigadir, on ⌃⌥⌘Space, always ther
 	const view = menuCommands
 		.filter((command) => command.group === 'View')
 		.map((command) => command.id);
-	expect(view.indexOf('voice')).toBe(view.indexOf('section-brigadir') + 1);
+	expect(view.indexOf('voice')).toBe(view.indexOf('section-bots') + 1);
 	// spec/search-menus-and-commands#menu-bar-rule: Brigadir memory follows Talk to Brigadir, with no key (spec/settings-modules-and-onboarding#memory-screen).
 	expect(view.indexOf('brigadir-memory')).toBe(view.indexOf('voice') + 1);
 	const memory = menuCommands.find((command) => command.id === 'brigadir-memory')!;

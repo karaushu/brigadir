@@ -50,8 +50,11 @@ export function MemoryScreen({
 	tasks,
 	onOpenChat,
 	onOpenTask,
+	inPanel = false,
 }: {
 	locale: Locale;
+	/** spec/bots#memory: the bot panel's Memory tab — the filter and `Add` on one row under the tabs, no title strip. */
+	inPanel?: boolean;
 	/** The entry `Open memory` came for: lit for 1.5 s. */
 	lit: string | null;
 	projects: readonly Project[];
@@ -216,13 +219,17 @@ export function MemoryScreen({
 					filter.current?.focus();
 				}
 			}}>
-			<header className={`${chat.head} ${s.head}`} data-size="m">
-				<Glyph name="brain" size={16} />
-				<span className={chat.titles}>
-					<strong>{t(locale, 'Memory')}</strong>
-					<small data-memory-count>{memoryCount(locale, facts.length)}</small>
-				</span>
-				<span className={s.gap} />
+			<header className={inPanel ? s.panelHead : `${chat.head} ${s.head}`} data-size="m">
+				{!inPanel && (
+					<>
+						<Glyph name="brain" size={16} />
+						<span className={chat.titles}>
+							<strong>{t(locale, 'Memory')}</strong>
+							<small data-memory-count>{memoryCount(locale, facts.length)}</small>
+						</span>
+						<span className={s.gap} />
+					</>
+				)}
 				<SearchField
 					className={s.filter}
 					locale={locale}

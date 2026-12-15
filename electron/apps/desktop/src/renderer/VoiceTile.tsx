@@ -72,7 +72,9 @@ export function VoiceTile({ locale }: { locale: Locale }) {
 	const live = state.kind === 'live',
 		project = useWorkspace((store) => store.selectedProject),
 		task = useWorkspace((store) => store.selectedTask),
-		chat = useWorkspace((store) => store.brigadir?.chat ?? null);
+		chat = useWorkspace((store) =>
+			store.brigadir?.bot === 'brigadir' ? store.brigadir.chat : null
+		);
 	useEffect(() => {
 		if (!live) return;
 		void window.brigadir

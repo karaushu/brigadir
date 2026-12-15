@@ -131,6 +131,8 @@ Not third-party, listed so it is not mistaken for vendored files:
   phone client's icons, and `apps/desktop/src/renderer/assets/intro-helmet.png` is the helmet of the intro.
 - The `mic` and `mic-muted` glyphs in `apps/desktop/src/renderer/ui/Glyph.tsx` are drawn for [Voice](spec/voice.md#voice-start)
   in the glyphs' own stroke style; they copy no icon set.
+- The `bots` glyph (a robot in a hard hat) in `apps/desktop/src/renderer/ui/Glyph.tsx` is drawn for
+  [Bots](spec/bots.md#section) in the same style.
 
 ## Adding an asset
 

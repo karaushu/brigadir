@@ -3,7 +3,15 @@ import { homedir, tmpdir } from 'node:os';
 import { TaskActivities } from './task-activity';
 import { TaskLabels } from './task-labels';
 import { NoteChats } from './note-chats';
-import { BrigadirChats } from './brigadir-chats';
+import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
+import { BotStore } from './bots';
+import {
+	botMenuIcons,
+	brigadirBotId,
+	type Bot,
+	type BotAction,
+	type BotsState,
+} from '@brigadir/core';
 import { BrigadirMemory, memoryWords } from './brigadir-memory';
 import { BrigadirChatMcp } from './brigadir-chat-mcp';
 import { TodoStore } from './todo-store';
@@ -74,7 +82,7 @@ import { SidebarState } from './sidebar-state';
 import { Knowledge } from './knowledge';
 import { ghostDirectory, Ghosts, writeBranchWords, writeHintOneShot } from './ghosts';
 import { generateCodexImage } from './codex-image';
-import { ProjectIcons } from './project-icons';
+import { ProjectIcons, lucideNames } from './project-icons';
 import { QuickAsks } from './quick-ask';
 import { ForgeActions } from './forge';
 import { PullRequests } from './pull-requests';
@@ -92,7 +100,7 @@ import { ScopeControls } from './scope-controls';
 import { LaunchLocks } from './launch-locks';
 import { searchProjectFiles } from './project-files';
 import { readChatSlashCatalog, readSlashCatalog } from './slash-catalog';
-import { brigadirChatTools } from '@brigadir/host/brigadir-tools';
+import { botChatTools, brigadirChatTools } from '@brigadir/host/brigadir-tools';
 import { LaunchSettingsStore, unattendedBaseRef } from './launch-settings';
 import { Preparations } from './preparations';
 import { withAutoBranch, branchNamePrompt } from '@brigadir/core';
@@ -2655,12 +2663,13 @@ async function taskSummaryOf(source: TaskKey): Promise<{ name: string; text: str
 		text: taskSummaryText(task, journal.records, diff.stat).slice(0, 256 * 1024),
 	};
 }
-async function brigadirFacts() {
+/** `only` — spec/bots#agent: a bot sees only its projects' tasks. */
+async function brigadirFacts(only?: readonly string[]) {
 	const projects = (
 		await readWorkspace(
 			process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
 		)
-	).projects;
+	).projects.filter((project) => !only || only.includes(project.id));
 	const all: { task: SlackTaskInfo; project: string }[] = [];
 	for (const project of projects)
 		for (const task of await slackTaskInfos(project.id).catch(() => [] as SlackTaskInfo[]))
@@ -4803,13 +4812,15 @@ void app.whenReady().then(async () => {
 			},
 		}
 	);
-	const brigadirChats = new BrigadirChats({
+	const chatDeps: BrigadirChatDeps = {
 		root: join(dataRoot, 'assistant'),
 		mcp: brigadirMcp,
 		send: (event) => {
 			clients.broadcast('brigadir:event', event);
 			voiceService?.chatEvent(event);
+			if (event.kind === 'list') botsChanged();
 		},
+		activity: (entry) => botStore.record(brigadirBotId, entry),
 		// spec/voice#voice-transport: a voice-made chat runs the quota reader's `codex` as `codex app-server`.
 		codex: () => codexCommand(),
 		locale: () => currentLocale(),
@@ -4921,7 +4932,143 @@ void app.whenReady().then(async () => {
 					args: ['ELECTRON_RUN_AS_NODE=1', process.execPath, process.env.BRIGADIR_TEST_AGENT],
 				}
 			: undefined,
+	};
+	const brigadirChats = new BrigadirChats(chatDeps);
+	// spec/bots#storage: the bots in `~/.brigadir/bots/`; Brigadir is the bot `brigadir`, its chats stay in `assistant/`.
+	const botStore = new BotStore({
+		root: join(dataRoot, 'bots'),
+		changed: () => botsChanged(),
+		icons: { ...projectIcons.dependencies, lucide: lucideNames },
 	});
+	/** The bots as last read, for what must answer at once (the agent a bot chat runs). */
+	let knownBots: Bot[] = [];
+	const botChats = new Map<string, BrigadirChats>();
+	/** spec/bots#agent: a bot's chats are the Brigadir chat's, in `bots/<id>/chats/`, with only its projects and its agent. */
+	const chatsOf = (id: string): BrigadirChats => {
+		if (id === brigadirBotId) return brigadirChats;
+		let chats = botChats.get(id);
+		if (!chats) {
+			const own = async () => (await botStore.get(id)).projects;
+			chats = new BrigadirChats({
+				...chatDeps,
+				root: join(dataRoot, 'bots', id),
+				send: (event) => {
+					if (event.kind === 'list') botsChanged();
+					else clients.broadcast('brigadir:event', event);
+				},
+				projects: async () => {
+					const [ids, all] = await Promise.all([own(), chatDeps.projects()]);
+					return ids.flatMap((project) => all.filter((item) => item.id === project));
+				},
+				facts: async () => brigadirFacts(await own()),
+				// spec/bots#concept: `Same as Default agent` unless the bot has its own.
+				choice: () => {
+					const agent = knownBots.find((bot) => bot.id === id)?.agent;
+					return agent && appliedSettings.agents.enabled[agent.provider]
+						? {
+								provider: agent.provider,
+								model: agent.model,
+								...(agent.effort ? { effort: agent.effort } : {}),
+							}
+						: { provider: appliedSettings.agents.provider, model: null };
+				},
+				bot: () => botStore.get(id),
+				activity: (entry) => botStore.record(id, entry),
+			});
+			botChats.set(id, chats);
+		}
+		return chats;
+	};
+	/** Which bot a chat belongs to; a chat of no other bot is Brigadir's. */
+	const chatOwner = new Map<string, string>();
+	const chatsFor = async (chat: string): Promise<BrigadirChats> => {
+		const known = chatOwner.get(chat);
+		if (known) return chatsOf(known);
+		for (const bot of await botStore.list())
+			if (
+				bot.id !== brigadirBotId &&
+				(await stat(join(dataRoot, 'bots', bot.id, 'chats', chat, 'chat.json')).catch(() => null))
+			) {
+				chatOwner.set(chat, bot.id);
+				return chatsOf(bot.id);
+			}
+		return brigadirChats;
+	};
+	const botsState = async (): Promise<BotsState> => {
+		const bots = await botStore.list();
+		knownBots = bots;
+		return {
+			bots: await Promise.all(
+				bots.map(async (bot) => {
+					const list = await chatsOf(bot.id)
+						.list()
+						.catch(() => ({ chats: [], archived: [], setups: [] }));
+					for (const chat of [...list.chats, ...list.archived]) chatOwner.set(chat.id, bot.id);
+					const busy = botStore.iconBusy(bot.id);
+					return {
+						bot,
+						chats: list.chats,
+						archived: list.archived,
+						activity: await botStore.activity(bot.id).catch(() => []),
+						...(busy.picking ? { iconPicking: true } : {}),
+						...(busy.generating ? { iconGenerating: true } : {}),
+					};
+				})
+			),
+		};
+	};
+	let botsTimer: ReturnType<typeof setTimeout> | undefined;
+	const botsChanged = () => {
+		clearTimeout(botsTimer);
+		botsTimer = setTimeout(
+			() =>
+				void botsState().then(
+					(state) => clients.broadcast('bots:changed', state),
+					() => {}
+				),
+			40
+		);
+	};
+	const botAction = async (action: BotAction) => {
+		switch (action.kind) {
+			case 'create':
+				return botStore.create(action.draft);
+			case 'update':
+				return botStore.update(action.id, action.patch);
+			case 'duplicate':
+				return botStore.duplicate(action.id);
+			case 'delete':
+				// Refused before any chat closes: Brigadir and a bot that is not on disk keep their sessions.
+				if (action.id.toLowerCase() === brigadirBotId)
+					throw new Error('Brigadir is the main bot: it cannot be deleted.');
+				await botStore.get(action.id);
+				chatsOf(action.id).closeAll();
+				botChats.delete(action.id);
+				return botStore.remove(action.id);
+			case 'pause':
+				return botStore.pause(action.id, action.paused);
+			case 'collapse':
+				return botStore.collapse(action.id, action.collapsed);
+			case 'panel':
+				return botStore.panel(action.id, action.panel);
+			case 'move':
+				return botStore.move(action.id, action.index);
+			case 'chat': {
+				await botStore.get(action.id);
+				const meta = await chatsOf(action.id).create(null);
+				chatOwner.set(meta.id, action.id);
+				return meta;
+			}
+			case 'iconPick':
+				return botStore.pickIcon(action.id);
+			case 'iconImage':
+				return botStore.setImage(action.id, action.png);
+			case 'iconReadImage':
+				return botStore.readImage(action.id);
+			case 'iconGenerate':
+				return botStore.generateIcon(action.id, action.hint);
+		}
+	};
 	brigadirNotice = (notice) => {
 		if (
 			notice.kind === 'needsYou' ||
@@ -4961,16 +5108,18 @@ void app.whenReady().then(async () => {
 								tone: 'green' as const,
 								link: null,
 							};
-		void brigadirChats
-			.notice({
-				kind: notice.kind as 'ci' | 'prMerged' | 'taskDone' | 'taskCompleted',
-				task,
-				...event,
-			})
-			.catch(() => {});
+		for (const chats of [brigadirChats, ...botChats.values()])
+			void chats
+				.notice({
+					kind: notice.kind as 'ci' | 'prMerged' | 'taskDone' | 'taskCompleted',
+					task,
+					...event,
+				})
+				.catch(() => {});
 	};
 	app.on('will-quit', () => {
 		brigadirChats.closeAll();
+		for (const chats of botChats.values()) chats.closeAll();
 		void brigadirMcp.close();
 	});
 	// spec/voice: talking to Brigadir — the hidden voice window holds the microphone and the peer; the session is a voice-made Brigadir chat.
@@ -5169,32 +5318,48 @@ void app.whenReady().then(async () => {
 	handle('memory:read', async () => (await sharedMemory()).read());
 	handle('memory:action', async (action: MemoryAction) => (await sharedMemory()).act(action));
 	handle('brigadir:list', () => brigadirChats.list());
-	handle('brigadir:read', (id: string) => brigadirChats.read(id));
+	handle('brigadir:read', async (id: string) => (await chatsFor(id)).read(id));
 	handle('brigadir:create', (project: string | null) => brigadirChats.create(project));
 	handle('brigadir:send', async (id: string, text: string, attachments: string[]) => {
 		// The answer streams by `brigadir:event`; the call returns once the message is on its way. Attachments that are gone or over
 		// the limits refuse the message, so the window keeps its draft.
-		await brigadirChats.checkAttachments(id, attachments);
-		void brigadirChats.send(id, text, attachments).catch(() => {});
+		const chats = await chatsFor(id);
+		await chats.checkAttachments(id, attachments);
+		void chats.send(id, text, attachments).catch(() => {});
 	});
 	// spec/composer#chat-composer: the chat's `/` list before its agent announces its own; its own tools are Brigadir's chat tools.
-	handle('brigadir:slash', async () => {
-		const place = await brigadirChats.slashPlace();
-		return readChatSlashCatalog(place.provider, place.folder, brigadirChatTools);
+	handle('brigadir:slash', async (bot: string | null) => {
+		const place = await (bot ? chatsOf((await botStore.get(bot)).id) : brigadirChats).slashPlace();
+		// spec/bots#agent: a bot's `/` lists only the tools its chat has.
+		return readChatSlashCatalog(
+			place.provider,
+			place.folder,
+			bot && bot !== brigadirBotId
+				? brigadirChatTools.filter((item) => botChatTools.includes(item.name))
+				: brigadirChatTools
+		);
 	});
-	handle('brigadir:stop', (id: string) => brigadirChats.stop(id));
-	handle('brigadir:rename', (id: string, title: string) => brigadirChats.rename(id, title));
-	handle('brigadir:archive', (id: string) => brigadirChats.archive(id));
-	handle('brigadir:delete', (id: string) => brigadirChats.remove(id));
-	handle('brigadir:answer', (chat: string, card: string, action: string, value: string | null) =>
-		brigadirChats.answer(chat, card, action, value ?? undefined)
+	handle('brigadir:stop', async (id: string) => (await chatsFor(id)).stop(id));
+	handle('brigadir:rename', async (id: string, title: string) =>
+		(await chatsFor(id)).rename(id, title)
 	);
-	handle('brigadir:undo', (chat: string, card: string) => brigadirChats.undo(chat, card));
-	handle('brigadir:open-link', (chat: string, card: string) => brigadirChats.openLink(chat, card));
-	handle('brigadir:unarchive', (id: string) => brigadirChats.unarchive(id));
+	handle('brigadir:archive', async (id: string) => (await chatsFor(id)).archive(id));
+	handle('brigadir:delete', async (id: string) => (await chatsFor(id)).remove(id));
+	handle(
+		'brigadir:answer',
+		async (chat: string, card: string, action: string, value: string | null) =>
+			(await chatsFor(chat)).answer(chat, card, action, value ?? undefined)
+	);
+	handle('brigadir:undo', async (chat: string, card: string) =>
+		(await chatsFor(chat)).undo(chat, card)
+	);
+	handle('brigadir:open-link', async (chat: string, card: string) =>
+		(await chatsFor(chat)).openLink(chat, card)
+	);
+	handle('brigadir:unarchive', async (id: string) => (await chatsFor(id)).unarchive(id));
 	handleClient('brigadir:menu', async (client, id: string) => {
 		const locale = currentLocale(),
-			archived = await brigadirChats.archivedChat(id);
+			archived = await (await chatsFor(id)).archivedChat(id);
 		return (await ui.menu(client, [
 			{ id: 'rename', label: t(locale, 'Rename…'), icon: brigadirChatMenuIcons.rename },
 			archived
@@ -5203,6 +5368,28 @@ void app.whenReady().then(async () => {
 			null,
 			{ id: 'delete', label: t(locale, 'Delete…'), icon: brigadirChatMenuIcons.delete },
 		])) as 'rename' | 'archive' | 'restore' | 'delete' | null;
+	});
+	// spec/bots#storage: the bots, their chats and activity; one action call for every change.
+	handle('bots:read', () => botsState());
+	handle('bots:action', (action: BotAction) => botAction(action));
+	handleClient('bots:menu', async (client, id: string) => {
+		const locale = currentLocale(),
+			bot = await botStore.get(id);
+		return (await ui.menu(client, [
+			{ id: 'chat', label: t(locale, 'New chat'), icon: botMenuIcons.chat },
+			// spec/bots#icon: Brigadir's helmet cannot be changed.
+			...(bot.id === brigadirBotId
+				? []
+				: [{ id: 'icon', label: t(locale, 'Bot icon…'), icon: botMenuIcons.icon }]),
+			{ id: 'settings', label: t(locale, 'Bot settings'), icon: botMenuIcons.settings },
+			null,
+			bot.paused
+				? { id: 'resume', label: t(locale, 'Resume bot'), icon: botMenuIcons.resume }
+				: { id: 'pause', label: t(locale, 'Pause bot'), icon: botMenuIcons.pause },
+			...(bot.id === brigadirBotId
+				? []
+				: [null, { id: 'delete', label: t(locale, 'Delete bot…'), icon: botMenuIcons.delete }]),
+		])) as 'chat' | 'icon' | 'settings' | 'pause' | 'resume' | 'delete' | null;
 	});
 	handle('notes:chat-read', (id: string) => noteChats.read(id));
 	handle(

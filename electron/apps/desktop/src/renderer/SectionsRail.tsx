@@ -96,8 +96,8 @@ export function SectionsRail({
 							'schedule',
 							scheduleDot === undefined ? {} : { dot: scheduleDot }
 						)}
-					{/* spec/settings-modules-and-onboarding#brigadir-chat-entry: Brigadir is the fifth section, ⌃⌘5; not a module, always there. */}
-					{tile('brigadir', t(locale, 'Brigadir (section)'), 'section-brigadir', 'helmet-chat', {
+					{/* spec/bots#section: Bots is the fifth section, ⌃⌘5; not a module, always there. */}
+					{tile('brigadir', t(locale, 'Bots'), 'section-bots', 'bots', {
 						...(brigadirDot ? { dot: 'var(--accent)' } : {}),
 					})}
 					{/* spec/todo-and-slack-inbox#todo-entry: Todo under Brigadir, ⌃⌘6, the module's; no count. */}

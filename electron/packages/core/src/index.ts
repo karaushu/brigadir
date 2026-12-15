@@ -142,6 +142,8 @@ export * from './mcp-tools';
 export * from './search';
 export * from './settings-registry';
 export * from './brigadir-chat';
+export * from './bots';
+export * from './bot-templates';
 export * from './brigadir-memory';
 export * from './quick-ask';
 export * from './slash-menu';

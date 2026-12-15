@@ -44,6 +44,7 @@ import { isScheduleDraft, isScheduleId } from './schedules';
 import { noteChatLimits } from './note-chat';
 import { brigadirChatLimits } from './brigadir-chat';
 import { isMemoryAction } from './brigadir-memory';
+import { isBotAction } from './bots';
 import {
 	isVoicePlace,
 	voiceCardActions,
@@ -705,8 +706,10 @@ export const ipcTable = {
 		kind: 'invoke',
 		channel: 'brigadir:slash',
 		class: 'client',
-		arity: 0,
-		validate: noArgs,
+		arity: 1,
+		// spec/bots#agent: the bot whose chat asks; null — Brigadir.
+		validate: (a) =>
+			a.length === 1 && (a[0] === null || (typeof a[0] === 'string' && a[0].length <= 64)),
 	},
 	stopBrigadirChat: {
 		kind: 'invoke',
@@ -799,6 +802,30 @@ export const ipcTable = {
 	},
 	onMemoryChanged: { kind: 'subscribe', channel: 'memory:changed', class: 'client' },
 	onBrigadirOpenSettings: { kind: 'subscribe', channel: 'brigadir:open-settings', class: 'client' },
+	// spec/bots#storage: the bots — main owns every file; windows read them and act through one channel.
+	readBots: {
+		kind: 'invoke',
+		channel: 'bots:read',
+		class: 'client',
+		arity: 0,
+		validate: noArgs,
+	},
+	botAction: {
+		kind: 'invoke',
+		channel: 'bots:action',
+		class: 'client',
+		arity: 1,
+		validate: (a) => a.length === 1 && isBotAction(a[0]),
+	},
+	/** spec/bots#fold: a bot row's context menu. */
+	botMenu: {
+		kind: 'invoke',
+		channel: 'bots:menu',
+		class: 'client',
+		arity: 1,
+		validate: (a) => a.length === 1 && isId(a[0]),
+	},
+	onBotsChanged: { kind: 'subscribe', channel: 'bots:changed', class: 'client' },
 	// spec/task-window#detached-panel: a panel tab in a window of its own. The windows are this machine's: never from a remote client.
 	detachPanel: {
 		kind: 'invoke',

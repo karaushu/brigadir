@@ -102,6 +102,16 @@ export function shortcutPlatform(): ShortcutPlatform {
 	return platform;
 }
 const isPc = () => platform !== 'darwin';
+/** spec/bots#section: the Brigadir section became Bots; a person's key for `section-brigadir` moves to `section-bots`. */
+export function migrateKeymap(value: unknown): unknown {
+	if (!isRecord(value) || !isRecord(value.overrides) || !('section-brigadir' in value.overrides))
+		return value;
+	const { 'section-brigadir': key, ...overrides } = value.overrides;
+	return {
+		...value,
+		overrides: 'section-bots' in overrides ? overrides : { ...overrides, 'section-bots': key },
+	};
+}
 export function isKeymapSettings(value: unknown): value is KeymapSettings {
 	if (
 		!isRecord(value) ||
@@ -237,7 +247,7 @@ const pcKeys: Record<string, string> = {
 	'section-tasks': 'Alt+1',
 	'section-prs': 'Alt+2',
 	schedules: 'Alt+4',
-	'section-brigadir': 'Alt+5',
+	'section-bots': 'Alt+5',
 	// spec/voice#voice-start: ⌃⌥⌘Space reads Ctrl+Alt+Shift+Space; Ctrl+Alt+Space alone is taken by input-method switches.
 	voice: 'Ctrl+Alt+Shift+Space',
 	'section-todo': 'Alt+6',

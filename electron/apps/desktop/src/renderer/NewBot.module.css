@@ -1,0 +1,107 @@
+/* spec/bots#new-bot: the left column — `Template`, the large `Instructions` and the template's triggers, off. */
+.left {
+	gap: 6px;
+}
+.label {
+	display: block;
+	margin-top: 10px;
+	font-size: calc(11.5px * var(--ui-scale));
+	font-weight: 500;
+	line-height: 18px;
+	color: var(--fg2);
+}
+.left > .label:first-child {
+	margin-top: 0;
+}
+.instructions {
+	flex: 1 1 auto;
+	min-height: 180px;
+	resize: none;
+}
+.triggers {
+	display: flex;
+	flex-direction: column;
+}
+.trigger {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 6px 0;
+}
+.trigger > svg {
+	flex: none;
+	margin-top: 2px;
+	color: var(--fg2);
+}
+.triggerCopy {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	font-size: var(--text-13);
+	line-height: 17px;
+}
+.triggerCopy small {
+	font-size: var(--text-12);
+	line-height: 16px;
+	color: var(--fg2);
+}
+/* The rail: the 36 px tile with `Picked by the agent` and `Change…` beside it. */
+.icon {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+.iconCopy {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 4px;
+}
+.picked {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: var(--text-11-5);
+	color: var(--fg2);
+}
+.picked > svg {
+	color: var(--accent);
+}
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	height: 24px;
+	padding: 0 9px 0 7px;
+	border: 0;
+	border-radius: 12px;
+	background: var(--tint);
+	color: var(--fg2);
+	font-size: var(--text-12);
+}
+.chip:hover {
+	background: var(--tint2);
+}
+.chip[data-on] {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.choose {
+	margin-top: 6px;
+	margin-left: -6px;
+}
+.agent > * {
+	max-width: 100%;
+}
+.note {
+	margin: 6px 0 0;
+	font-size: var(--text-11-5);
+	line-height: 15px;
+	color: var(--fg2);
+}

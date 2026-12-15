@@ -304,7 +304,7 @@ export type DesktopBridge = {
 	/** `attachments`: ids of the chat's own attachments whose tokens stand in `text` (spec/composer#chat-composer). */
 	sendBrigadirChat(id: string, text: string, attachments: string[]): Promise<void>;
 	/** spec/composer#chat-composer: what the Brigadir chat's agent will see in `/`, read from disk, with the chat's own tools. */
-	readBrigadirSlashCatalog(): Promise<import('./slash-menu').SlashCatalog>;
+	readBrigadirSlashCatalog(bot: string | null): Promise<import('./slash-menu').SlashCatalog>;
 	stopBrigadirChat(id: string): Promise<void>;
 	renameBrigadirChat(id: string, title: string): Promise<void>;
 	archiveBrigadirChat(id: string): Promise<void>;
@@ -328,6 +328,13 @@ export type DesktopBridge = {
 	/** A change from the memory screen or a notice's Undo; throws with the reason (`The fact changed since. Undo is off.`). */
 	memoryAction(action: import('./brigadir-memory').MemoryAction): Promise<unknown>;
 	onMemoryChanged(listener: (doc: import('./brigadir-memory').MemoryDoc) => void): () => void;
+	/** spec/bots#storage: every bot with its chats and latest activity, Brigadir first. */
+	readBots(): Promise<import('./bots').BotsState>;
+	/** spec/bots#storage: a change to a bot; `create` returns the bot and its first chat, `chat` the new chat, `iconReadImage` the image. */
+	botAction(action: import('./bots').BotAction): Promise<unknown>;
+	/** spec/bots#fold: a bot row's menu: what the person chose. */
+	botMenu(id: string): Promise<'chat' | 'icon' | 'settings' | 'pause' | 'resume' | 'delete' | null>;
+	onBotsChanged(listener: (state: import('./bots').BotsState) => void): () => void;
 	/** The chat's `settings_open`: Settings at a row, lit as from Search Everywhere. */
 	onBrigadirOpenSettings(
 		listener: (target: { tab: import('./search').SettingsTab; setting?: string }) => void

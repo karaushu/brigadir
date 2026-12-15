@@ -34,6 +34,8 @@ export type ArbiterRun = {
 	scopeSnapshots: { scopeId: string; base: string; result: string }[];
 	prompt: string;
 	dispatched: boolean;
+	/** spec/autonomy#arbiter-ruling: when its prompt last went out; the round goes to the person 15 minutes later without a ruling. */
+	dispatchedAt?: string;
 	/** Turns of the arbiter that ended without a ruling since the prompt (spec/autonomy#arbiter-ruling: the second sends the dispute to the person). */
 	turns: number;
 	/** The newest turn of the arbiter already counted. */
@@ -68,6 +70,7 @@ export function isArbiterRun(value: unknown): value is ArbiterRun {
 		(value.counted === undefined || Number.isSafeInteger(value.counted)) &&
 		['open', 'ruled', 'failed', 'cancelled'].includes(String(value.state)) &&
 		(value.handover === undefined || typeof value.handover === 'boolean') &&
+		(value.dispatchedAt === undefined || typeof value.dispatchedAt === 'string') &&
 		typeof value.createdAt === 'string'
 	);
 }
@@ -87,9 +90,13 @@ export type ArbiterDeps = {
 	adopt(agent: CrewSpecAgent): Promise<CrewSpecAgent>;
 	emit(event: SessionEvent): Promise<void>;
 };
-/** spec/autonomy#arbiter-session: the arbiter's first prompt — it waits for the dispute (English, rule 12). */
-export const arbiterWaitPrompt =
-	'You settle a dispute of this task. The dispute arrives as a prompt with an arbiterId. Until then, wait; do not modify files.';
+/** spec/autonomy#arbiter-ruling: a round with no ruling this long after its prompt went out goes to the person. */
+export const arbiterTimeLimitMs = 15 * 60_000;
+/** spec/reviews#standby: how a standby prompt ends — the turn ends at once; an agent told to "wait" may sleep for an hour (English, rule 12). */
+export const standbyPromptEnd =
+	'Answer "Ready." and end your turn now. Do not wait, sleep or poll for it. Do not modify files.';
+/** spec/autonomy#arbiter-session: the arbiter's first prompt, a standby prompt (English, rule 12). */
+export const arbiterStandbyPrompt = `You settle a dispute of this task. The dispute arrives as your next prompt, with an arbiterId. ${standbyPromptEnd}`;
 /** spec/autonomy#worker-questions: the arbiter answers a worker's question nobody answered in five minutes (English, rule 12). */
 export function arbiterQuestionPrompt(input: {
 	id: string;

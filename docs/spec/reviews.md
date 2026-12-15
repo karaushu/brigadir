@@ -77,6 +77,12 @@ own provider is passed over, the reason is `every agent is out of usage or faile
   changes included. A worktree that [joined the task](tasks.md#agent-worktrees) as a checkout of the root's repo stands
   for the root: the reviewer's root gets the joined worktree's tree. Other repos from outside the project are read
   through `read_diff` only, under their own name.
+- <a id="standby"></a>**A standby first prompt.** A reviewer or an [arbiter](autonomy.md#arbiter-session) session starts
+  before its work exists, so its first prompt is a standby prompt (English, rule 12): what it will do, that the work
+  arrives as its next prompt, and `Answer "Ready." and end your turn now. Do not wait, sleep or poll for it.` The host
+  marks the prompt as standby. Work that arrives while the standby turn still runs (an agent may take "wait" literally
+  and sleep up to an hour) makes the session's host stop that turn and run the work next; a standby prompt still in the
+  queue is dropped. Only the standby turn is stopped: a turn of real work runs to its end.
 - **What it reads:** the task's prompt (the first prompt of the task), for a worker the part's prompt and acceptance
   criteria, the project's [review notes](pull-requests-and-ci.md#review-notes), the person's instructions when they gave
   any, and the round's diff through `read_report` / `read_diff`.

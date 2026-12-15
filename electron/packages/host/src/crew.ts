@@ -139,7 +139,9 @@ import {
 import {
 	arbiterAgainPrompt,
 	arbiterQuestionPrompt,
-	arbiterWaitPrompt,
+	arbiterStandbyPrompt,
+	arbiterTimeLimitMs,
+	standbyPromptEnd,
 	isArbiterRun,
 	type ArbiterDeps,
 	type ArbiterRun,
@@ -650,6 +652,8 @@ export class CrewHost {
 		{ resolve(answer: string): void; reject(error: Error): void }
 	>();
 	private escalations = new Map<string, ReturnType<typeof setTimeout>>();
+	/** spec/autonomy#arbiter-ruling: the time limit of each arbiter round whose prompt went out, by the round's id. */
+	private arbiterLimits = new Map<string, ReturnType<typeof setTimeout>>();
 	private waiting: string[] = [];
 	private waitTimer: ReturnType<typeof setTimeout> | null = null;
 	protected stopping = false;
@@ -799,6 +803,8 @@ export class CrewHost {
 		if (this.waitTimer) clearTimeout(this.waitTimer);
 		if (this.mergeTimer) clearTimeout(this.mergeTimer);
 		for (const timer of this.escalations.values()) clearTimeout(timer);
+		for (const timer of this.arbiterLimits.values()) clearTimeout(timer);
+		this.arbiterLimits.clear();
 		this.planWaiter?.reject(new Error('Host is stopping'));
 		for (const waiter of this.questionWaiters.values())
 			waiter.reject(new Error('Host is stopping'));
@@ -1341,9 +1347,10 @@ export class CrewHost {
 			return this.spawnWorkerTask(
 				checker,
 				point === 'plan' ? 'reviews the plan' : 'reviews the changes',
-				`You do the ${reviewPointPrompt[point]} of this task. ${point === 'plan' ? 'Plans' : 'Reports'} to check arrive as prompts with a reviewId. Until then, wait; do not modify files.`,
+				`You do the ${reviewPointPrompt[point]} of this task. ${point === 'plan' ? 'Plans' : 'Reports'} to check arrive as your next prompts, with a reviewId. ${standbyPromptEnd}`,
 				[],
-				true
+				true,
+				{ standby: true }
 			);
 		}
 		const checks = this.node.agents
@@ -1352,8 +1359,10 @@ export class CrewHost {
 		return this.spawnWorkerTask(
 			checker,
 			`checks ${checks.join(', ')}`.slice(0, 80),
-			`You check the work of ${checks.map((name) => `\`${name}\``).join(', ')}. Reports to check arrive as prompts with a reviewId. Until then, wait; do not modify files.`,
-			[]
+			`You check the work of ${checks.map((name) => `\`${name}\``).join(', ')}. Reports to check arrive as your next prompts, with a reviewId. ${standbyPromptEnd}`,
+			[],
+			false,
+			{ standby: true }
 		);
 	}
 	// ── next parts of a member (spec/crew#parts) ───────────────────────────────────
@@ -1858,6 +1867,7 @@ export class CrewHost {
 			kind: 'prompt',
 			text: task.prompt ?? '',
 			assignment: partId(worker.taskId, worker.part ?? 1),
+			...(worker.standby ? { standby: true } : {}),
 		});
 	}
 	/** Spawns the worker host the same way the desktop does: config file, detached process, identity file, then a `crew` peer. */
@@ -2663,10 +2673,10 @@ export class CrewHost {
 		const worker = await this.spawnWorkerTask(
 			input.agent,
 			arbiterTaskTitle,
-			arbiterWaitPrompt,
+			arbiterStandbyPrompt,
 			[],
 			true,
-			{},
+			{ standby: true },
 			arbiterBranchSlug
 		);
 		const run: ArbiterRun = {
@@ -2711,12 +2721,45 @@ export class CrewHost {
 			if (!link) continue;
 			await this.syncReviewerTree(worker, run).catch(() => {});
 			run.dispatched = true;
+			run.dispatchedAt = new Date().toISOString();
 			await this.saveArbiters();
-			await link.peer.request('command', { kind: 'prompt', text: run.prompt }).catch(async () => {
-				run.dispatched = false;
-				await this.saveArbiters();
-			});
+			const sent = await link.peer
+				.request('command', { kind: 'prompt', text: run.prompt })
+				.then(() => true)
+				.catch(async () => {
+					run.dispatched = false;
+					await this.saveArbiters();
+					return false;
+				});
+			if (sent) this.scheduleArbiterLimit(run);
 		}
+	}
+	/** spec/autonomy#arbiter-ruling: a round with no ruling 15 minutes after its prompt went out goes to the person; the arbiter's turn is stopped. */
+	private scheduleArbiterLimit(run: ArbiterRun) {
+		if (run.state !== 'open' || !run.dispatchedAt || this.stopping) return;
+		const previous = this.arbiterLimits.get(run.id);
+		if (previous) clearTimeout(previous);
+		const sentAt = run.dispatchedAt,
+			wait = Math.max(0, Date.parse(sentAt) + arbiterTimeLimitMs - Date.now());
+		const timer = setTimeout(() => {
+			this.arbiterLimits.delete(run.id);
+			void this.serial(async () => {
+				const current = this.arbiters.find((item) => item.id === run.id);
+				// A round sent again meanwhile has a limit of its own.
+				if (!current || current.state !== 'open' || current.dispatchedAt !== sentAt) return;
+				const worker = this.workers.find((item) => item.taskId === current.taskId),
+					link = worker ? this.links.get(name(this.workerKey(worker))) : undefined;
+				if (link) await link.peer.request('command', { kind: 'cancel' }).catch(() => {});
+				await this.arbiterFailed(
+					current,
+					current.kind === 'dispute'
+						? 'It gave no ruling in 15 minutes.'
+						: 'It gave no answer in 15 minutes.'
+				);
+			}).catch(() => {});
+		}, wait);
+		timer.unref?.();
+		this.arbiterLimits.set(run.id, timer);
 	}
 	/** The arbiter's tools (spec/autonomy#arbiter-session): the diff and the plan of the dispute, its ruling, its answer to a question. */
 	private async arbiterTool(
@@ -3496,6 +3539,7 @@ export class CrewHost {
 		for (const run of this.arbiters.filter((item) => item.state === 'open' && item.dispatched)) {
 			const worker = this.workers.find((item) => item.taskId === run.taskId);
 			if (!worker) continue;
+			this.scheduleArbiterLimit(run);
 			// A question answered (by the arbiter, or by someone first) before the stop: its round ended.
 			if (run.kind === 'question') {
 				const question = this.questions.find((item) => item.id === run.questionId);

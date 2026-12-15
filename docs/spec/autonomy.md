@@ -349,8 +349,8 @@ A provider that cannot read now is passed over as for reviewers. The arbiter is 
   files of its tree and run commands that change no files, as a reviewer checks a doubt. It has no project commands, browser or
   simulator tools.
 - **Its node** joins the task's crew as a reviewer's does (a foreman's crew, else the review crew), with an id
-  `arbiter-…`, and checks nothing. Its first prompt only asks it to wait; the round's prompt follows once its tree holds
-  the snapshot. `crew-arbiters.json` in the task's folder keeps each round (open ones, and the last 20 that ended), so a
+  `arbiter-…`, and checks nothing. Its first prompt is the [standby prompt](reviews.md#standby); the round's prompt follows
+  once its tree holds the snapshot. `crew-arbiters.json` in the task's folder keeps each round (open ones, and the last 20 that ended), so a
   restart finds the round it sent. After a restart the host makes good what the stop cut: a prompt marked sent that the
   arbiter's session never took, or whose turn the stop cut, is sent again, a second prompt the stop kept from going goes, a turn that ended while no host listened is counted, a round the review
   started but the crew host never opened starts again (one the crew host saw fail is the person's), a question escalated just before the stop goes to the arbiter,
@@ -374,6 +374,10 @@ on every open finding: <ids>.`).
 - An arbiter whose turn ends without a ruling is prompted once more (`Your turn ended without a ruling … Without a
   ruling the dispute goes to the person.`); a second turn without one sends the dispute to the person, and so does a
   session that does not start or stops. The point's row says `the arbiter failed`.
+- **15 minutes.** A round with no ruling 15 minutes after its prompt went out (a question: no answer) goes to the
+  person as a failed arbiter does: the host stops the arbiter's turn and the row says `the arbiter failed`
+  (`It gave no ruling in 15 minutes.`, for a question `It gave no answer in 15 minutes.`). `crew-arbiters.json` keeps when the prompt went out (`dispatchedAt`), so a
+  restart keeps the limit.
 - The ruling answers the call with its counts; a call after the round ended (the person answered, or the dispute went
   to the person) is refused: `Nothing waits for your ruling: the dispute was settled or handed to the person.`
 

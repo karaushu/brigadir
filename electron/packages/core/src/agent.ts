@@ -168,6 +168,8 @@ export type AgentCommand =
 			answersPlan?: true;
 			/** spec/crew#assignment-after-compaction: the id of the crew assignment this prompt gives (a part, a check), set by the host that sends it. */
 			assignment?: string;
+			/** spec/reviews#standby: a reviewer's or an arbiter's first prompt, sent before its work exists; work that arrives while its turn runs stops that turn. */
+			standby?: true;
 	  }
 	| { kind: 'cancel' }
 	| { kind: 'stopBackground'; id: string }

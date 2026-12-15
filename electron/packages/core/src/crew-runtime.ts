@@ -95,6 +95,8 @@ export type CrewWorkerRecord = {
 	hiredFrom?: Record<string, string>;
 	/** spec/crew#auto-hire: the hire this worker came from. */
 	hireId?: string;
+	/** spec/reviews#standby: a reviewer or an arbiter — its first prompt is a standby prompt. */
+	standby?: true;
 };
 export type CrewDismissReason = 'accepted' | 'discarded' | 'person';
 export const crewDismissReasons: readonly CrewDismissReason[] = ['accepted', 'discarded', 'person'];
@@ -273,6 +275,7 @@ export function isCrewWorkerRecord(value: unknown): value is CrewWorkerRecord {
 					([path, sha]) => path.length <= 4096 && isSha(sha)
 				))) &&
 		(value.hireId === undefined || isId(value.hireId)) &&
+		(value.standby === undefined || value.standby === true) &&
 		isId(value.taskId) &&
 		isId(value.nodeId) &&
 		isCrewName(value.name) &&

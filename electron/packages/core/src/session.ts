@@ -730,6 +730,7 @@ export function isSessionCommand(v: unknown): v is SessionCommand {
 				(v.steer === undefined || (v.steer === true && v.crew === undefined)) &&
 				(v.answersPlan === undefined || (v.answersPlan === true && v.crew === undefined)) &&
 				(v.assignment === undefined || isCrewAssignmentId(v.assignment)) &&
+				(v.standby === undefined || (v.standby === true && v.steer === undefined)) &&
 				(v.text.trim().length > 0 || (Array.isArray(v.attachmentIds) && v.attachmentIds.length > 0))
 			);
 		case 'retryTurn':

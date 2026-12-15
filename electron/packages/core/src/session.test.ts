@@ -6,6 +6,7 @@ import {
 	idleStopped,
 	isBusy,
 	isHostStatus,
+	isSessionCommand,
 	resumableSession,
 	type EventRecord,
 	type SessionEvent,
@@ -180,4 +181,15 @@ it('counts a session as live only until a host stops after it', () => {
 		])
 	).toBe(true);
 	expect(agentRunning([])).toBe(false);
+});
+it('accepts a standby prompt only as `standby: true` and never as a steer (spec/reviews#standby)', () => {
+	const prompt = { kind: 'prompt', text: 'You check the work of `Developer`.' };
+	expect(isSessionCommand(prompt)).toBe(true);
+	expect(isSessionCommand({ ...prompt, standby: true })).toBe(true);
+	// The first prompt of a worker carries its part's assignment id beside the mark.
+	expect(isSessionCommand({ ...prompt, standby: true, assignment: 'part:task-1:1' })).toBe(true);
+	for (const standby of [false, 'yes', 1, null])
+		expect(isSessionCommand({ ...prompt, standby })).toBe(false);
+	expect(isSessionCommand({ ...prompt, steer: true })).toBe(true);
+	expect(isSessionCommand({ ...prompt, standby: true, steer: true })).toBe(false);
 });

@@ -47,6 +47,13 @@ it('loads a worker record written before the part kept its prompt and rounds, an
 	expect(isReviewRun({ ...run, part: 0 })).toBe(false);
 });
 
+it('loads a worker record written before standby, and accepts `standby` only as true (spec/reviews#standby)', () => {
+	expect(isCrewWorkerRecord(record)).toBe(true);
+	expect(isCrewWorkerRecord({ ...record, standby: true })).toBe(true);
+	for (const standby of [false, 'true', 1, null])
+		expect(isCrewWorkerRecord({ ...record, standby })).toBe(false);
+});
+
 it('loads a review run written before reviewers were reminded, and checks the reminded reviewers (spec/crew#no-verdict)', () => {
 	expect(isReviewRun(run)).toBe(true);
 	expect(isReviewRun({ ...run, reminded: [] })).toBe(true);

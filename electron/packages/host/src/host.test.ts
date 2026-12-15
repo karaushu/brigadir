@@ -1941,3 +1941,79 @@ it('spec/autonomy#worktree: a task of a project without Git that the global leve
 	expect(now.some((r) => r.event.kind === 'autonomy.decided')).toBe(false);
 	await client.command({ kind: 'cancel' });
 }, 30_000);
+/** spec/reviews#standby: the turns the host ran, in order: `started <text>` and `ended <reason>`. */
+async function turns(client: HostClient): Promise<string[]> {
+	return (await client.snapshot()).records.flatMap((record) =>
+		record.event.kind === 'turn.started'
+			? [`started ${record.event.text}`]
+			: record.event.kind === 'turn.completed'
+				? [`ended ${record.event.reason}`]
+				: []
+	);
+}
+it('stops a running standby turn when work arrives and runs the work next (spec/reviews#standby)', async () => {
+	const { store, task } = await setup('codex'),
+		{ client } = await launch(store, task);
+	await client.command({ kind: 'prompt', text: 'hold', standby: true });
+	await event(client, 'turn.started');
+	await client.command({ kind: 'prompt', text: 'work' });
+	await until(async () =>
+		(await turns(client)).filter((item) => item.startsWith('ended')).length >= 2 ? true : undefined
+	);
+	expect(await turns(client)).toEqual([
+		'started hold',
+		'ended cancelled',
+		'started work',
+		'ended end_turn',
+	]);
+	const { promptQueue } = await import('@brigadir/core');
+	expect(promptQueue((await client.snapshot()).records).prompts).toEqual([]);
+}, 20000);
+it('never stops a turn of real work: work that arrives meanwhile waits in the queue (spec/reviews#standby)', async () => {
+	const { store, task } = await setup('codex'),
+		{ client } = await launch(store, task);
+	const { promptQueue } = await import('@brigadir/core');
+	await client.command({ kind: 'prompt', text: 'hold' });
+	const started = await event(client, 'turn.started');
+	await client.command({ kind: 'prompt', text: 'work' });
+	await delay(500);
+	expect(await turns(client)).toEqual(['started hold']);
+	expect(
+		promptQueue((await client.snapshot()).records).prompts.map(
+			(item) => item.command.kind === 'prompt' && item.command.text
+		)
+	).toEqual(['work']);
+	// Only the person stops it; the work runs after.
+	await client.command({ kind: 'cancel' });
+	await event(client, 'turn.completed', started.seq);
+	await until(async () => ((await turns(client)).includes('started work') ? true : undefined));
+}, 20000);
+it('drops a standby prompt still queued when work arrives, without stopping the running turn (spec/reviews#standby)', async () => {
+	const { store, task } = await setup('codex'),
+		{ client } = await launch(store, task);
+	const { promptQueue } = await import('@brigadir/core');
+	await client.command({ kind: 'prompt', text: 'hold' });
+	const started = await event(client, 'turn.started');
+	await client.command({ kind: 'prompt', text: 'hold', standby: true });
+	const standby = promptQueue((await client.snapshot()).records).prompts[0]!;
+	expect(standby.command).toMatchObject({ standby: true });
+	await client.command({ kind: 'prompt', text: 'work' });
+	const removed = await event(client, 'prompt.removed', started.seq);
+	expect(removed.event).toEqual({ kind: 'prompt.removed', id: standby.id });
+	await delay(300);
+	expect(await turns(client)).toEqual(['started hold']);
+	expect(
+		promptQueue((await client.snapshot()).records).prompts.map(
+			(item) => item.command.kind === 'prompt' && item.command.text
+		)
+	).toEqual(['work']);
+	await client.command({ kind: 'cancel' });
+	await until(async () =>
+		(await turns(client)).filter((item) => item.startsWith('ended')).length >= 2 ? true : undefined
+	);
+	// The standby prompt never ran.
+	expect((await turns(client)).filter((item) => item.startsWith('started'))).toEqual([
+		'started hold',
+		'started work',
+	]);
+}, 20000);

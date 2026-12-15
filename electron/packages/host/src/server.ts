@@ -870,6 +870,8 @@ export async function startHost(config: HostConfig) {
 	}
 	let transport: AgentTransport | null = null;
 	let busy = false;
+	/** spec/reviews#standby: the `turnGen` of the running turn when it runs a standby prompt. */
+	let standbyGen: number | null = null;
 	let stopping = false;
 	/** spec/chat-turns-plans-and-questions#agent-started-turns: `beginPrompt` runs and has not handed its prompt to the transport yet. */
 	let starting = false;
@@ -1325,6 +1327,7 @@ export async function startHost(config: HostConfig) {
 			? [{ kind: 'text' as const, name: 'Brigadir assignment', text: assignmentBlock(given) }]
 			: [];
 		const gen = ++turnGen;
+		standbyGen = c.kind === 'prompt' && c.standby ? gen : null;
 		starting = false;
 		turnFinished = transport
 			.send(
@@ -1361,6 +1364,19 @@ export async function startHost(config: HostConfig) {
 				if (turnGen === gen && !steerPending) busy = false;
 				kickPrompts();
 			});
+	}
+	/**
+	 * spec/reviews#standby: work for a reviewer or an arbiter arrived — a standby prompt still queued is dropped, and a standby turn still running is
+	 * stopped, so the work runs next. A turn of real work is never stopped here.
+	 */
+	async function endStandby() {
+		for (const item of queue.prompts.filter(
+			(entry) => entry.command.kind === 'prompt' && entry.command.standby
+		))
+			await emit({ kind: 'prompt.removed', id: item.id });
+		if (!busy || !transport || standbyGen === null || standbyGen !== turnGen) return;
+		standbyGen = null;
+		await transport.send({ kind: 'cancel' }).catch(() => {});
 	}
 	/** spec/composer-steering-queue-and-ghost#steering-hold: the step boundary sends every held message (`all`), Claude's window only those older than it. */
 	/** spec/composer-steering-queue-and-ghost#steering-conditions: a hire card's call waits in the turn; held messages wait for its answer. */
@@ -3572,6 +3588,7 @@ export async function startHost(config: HostConfig) {
 				const before = front || resumes ? queue.prompts[0]?.id : undefined;
 				await emit({ kind: 'prompt.queued', prompt, ...(before ? { before } : {}) });
 				if (resumes) await continuePart(true);
+				if (!(c.kind === 'prompt' && c.standby)) await endStandby();
 				kickPrompts();
 			});
 		if (busy) throw new Error('Wait for the active turn before changing options');

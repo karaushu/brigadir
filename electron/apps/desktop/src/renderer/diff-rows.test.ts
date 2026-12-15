@@ -240,3 +240,35 @@ it('puts the summary markers under their line, before the thread there; a line t
 	expect(rows.at(-1)?.comment?.id).toBe('pr-spot:h:check:1');
 	expect(rows.at(-2)?.line?.newLine).toBe(30);
 });
+// Two changes at lines 20 and 60 of 100: three long context runs (1–19, 21–59, 61–100).
+function foldedDiff(): FileDiff {
+	const before = Array.from({ length: 100 }, (_, i) => `line ${i + 1}`),
+		after = [...before];
+	after[19] = 'line 20 changed';
+	after[59] = 'line 60 changed';
+	const { lines, pairs } = diffLines(before.join('\n') + '\n', after.join('\n') + '\n');
+	return { lines, pairs, file: { id: 'f', scopeId: 's', path: 'a.ts' } } as unknown as FileDiff;
+}
+const rowsOf = (diff: FileDiff, mode: string, reveal?: number | null) =>
+	diffRows(diff, mode, noExpansion, [], undefined, undefined, false, null, reveal);
+const folds = (rows: Row[]) => rows.filter((row) => row.hidden !== undefined);
+const has = (rows: Row[], line: number) => rows.some((row) => lineAt(row, 'new') === line);
+for (const mode of ['unified', 'sbs']) {
+	it(`keeps a revealed new-side line out of its fold, the other runs still fold (${mode}, spec/pull-requests-and-ci#pr-definition)`, () => {
+		const diff = foldedDiff(),
+			plain = rowsOf(diff, mode);
+		expect(folds(plain)).toHaveLength(3);
+		expect(has(plain, 40)).toBe(false);
+		const rows = rowsOf(diff, mode, 40);
+		expect(has(rows, 40)).toBe(true);
+		expect(folds(rows)).toHaveLength(2);
+		expect(rows.length).toBeGreaterThan(plain.length);
+	});
+	it(`changes nothing for a reveal on a line outside any fold (${mode})`, () => {
+		const diff = foldedDiff();
+		// Line 20 is changed, line 22 is kept by the three lines of context around a change.
+		for (const line of [20, 22, 9999])
+			expect(rowsOf(diff, mode, line)).toEqual(rowsOf(diff, mode, null));
+		expect(rowsOf(diff, mode, null)).toEqual(rowsOf(diff, mode));
+	});
+}

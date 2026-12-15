@@ -4,13 +4,15 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { SessionStore, atomicJson } from '@brigadir/persistence';
+import { SessionStore, atomicJson, readDocument } from '@brigadir/persistence';
 import {
 	resolveCrew,
 	suggestedBranch,
 	templateLookup,
 	type CrewTemplate,
 	type EventRecord,
+	type ReviewComment,
+	type ReviewRun,
 	type SessionEvent,
 	type TaskKey,
 } from '@brigadir/core';
@@ -227,6 +229,128 @@ it('reads each blob once per review, keeping the comment error order (MCP-06)', 
 			null
 		)
 	).rejects.toThrow('Comment 2 needs text');
+});
+// A submodule pointer names a commit of another repo: reading it as a blob of this one failed with «Missing blob».
+it('reads a changed submodule pointer as its two commits and anchors a comment on it to the pointer’s one line (spec/crew#reports)', async () => {
+	const { root, repo, store, worker, host, signal } = await crew();
+	const source = join(root, 'kit-source'),
+		kit = join(repo, 'kit');
+	await mkdir(source);
+	await git(source, 'init', '-q', '-b', 'main');
+	await writeFile(join(source, 'k.txt'), 'one\n');
+	await git(source, 'add', '-A');
+	await git(source, 'commit', '-q', '-m', 'kit');
+	await git(repo, '-c', 'protocol.file.allow=always', 'submodule', 'add', '-q', source, 'kit');
+	await git(repo, 'commit', '-q', '-am', 'add kit');
+	const head = async () => (await git(kit, 'rev-parse', 'HEAD')).stdout.trim();
+	const before = await head();
+	const snapshots = await Snapshots.open(store, worker);
+	await snapshots.capture('baseline');
+	// The worker's turn moves the pointer to a new commit of the submodule and changes a file of the root repo.
+	await writeFile(join(kit, 'k.txt'), 'two\n');
+	await git(kit, 'commit', '-q', '-am', 'kit moves');
+	const after = await head();
+	expect(after).not.toBe(before);
+	await writeFile(join(repo, 'src', 'a.txt'), 'a changed\n');
+	await snapshots.capture('turn');
+
+	// read_diff: the pointer is listed with the other files, and its path answers with the two commits instead of a text diff.
+	const listed = (await host.tool('read_diff', { taskId: worker.id }, signal)) as {
+		files: { path: string }[];
+	};
+	expect(listed.files.map((file) => file.path)).toEqual(
+		expect.arrayContaining(['kit', 'src/a.txt'])
+	);
+	blobReads.count = 0;
+	for (const full of [false, true])
+		expect(await host.tool('read_diff', { taskId: worker.id, path: 'kit', full }, signal)).toEqual({
+			path: 'kit',
+			status: 'M',
+			submodule: true,
+			before,
+			after,
+		});
+	// Nothing of the pointer is read as a blob.
+	expect(blobReads.count).toBe(0);
+
+	// submit_review: a comment on the pointer is accepted beside a comment on a text file, whatever lines it names.
+	const delivered: { kind: string; text?: string }[] = [];
+	host['spawn'] = (async (key: TaskKey) => ({
+		key,
+		peer: {
+			request: async (_method: string, params: { kind: string; text?: string }) => {
+				delivered.push(params);
+				return {};
+			},
+		},
+	})) as never;
+	const reply = await host.tool(
+		'submit_review',
+		{
+			taskId: worker.id,
+			comments: [
+				{ path: 'kit', start: 4, end: 9, text: 'This commit is not on the kit release branch.' },
+				{ path: 'src/a.txt', start: 1, end: 1, text: 'Keep the first line.' },
+			],
+		},
+		signal
+	);
+	expect(reply).toMatchObject({ sent: 2 });
+	const stored = (await readDocument(join(await store.taskDir(worker), 'review.json')))
+		.comments as ReviewComment[];
+	expect(stored).toHaveLength(2);
+	expect(stored[0]!.anchor).toMatchObject({
+		path: 'kit',
+		side: 'new',
+		blob: after,
+		start: 1,
+		end: 1,
+		quote: [`Subproject commit ${after}`],
+	});
+	expect(stored[1]!.anchor).toMatchObject({ path: 'src/a.txt', start: 1, end: 1 });
+	expect(stored[1]!.anchor.quote).toEqual(['a changed']);
+	// The worker gets both comments in one batch, the pointer quoted as its line.
+	expect(delivered).toHaveLength(1);
+	expect(delivered[0]!.kind).toBe('submitReview');
+	expect(delivered[0]!.text).toContain(`Subproject commit ${after}`);
+
+	// A reviewer reads and comments the snapshot of its check (spec/crew#reviewer): the same answers from the run's trees.
+	const doc = snapshots.current,
+		scope = doc.scopes.find((item) => item.kind === 'root')!,
+		treeOf = (point: (typeof doc.checkpoints)[number]) =>
+			point.trees.find((item) => item.scopeId === scope.id)!.tree,
+		run = {
+			scopeSnapshots: [
+				{
+					scopeId: scope.id,
+					base: treeOf(doc.checkpoints[0]!),
+					result: treeOf(doc.checkpoints.at(-1)!),
+				},
+			],
+		} as ReviewRun;
+	expect(await host['readDiff']({ taskId: worker.id, path: 'kit' }, run)).toMatchObject({
+		path: 'kit',
+		submodule: true,
+		before,
+		after,
+	});
+	blobReads.count = 0;
+	const [comment] = await host['anchorComments'](
+		host['workers'][0]!,
+		[{ path: 'kit', text: 'Pin the release commit.' }],
+		'Reviewer · checks Developer',
+		run
+	);
+	expect(comment!.anchor).toMatchObject({
+		scopeId: scope.id,
+		path: 'kit',
+		side: 'new',
+		blob: after,
+		start: 1,
+		end: 1,
+		quote: [`Subproject commit ${after}`],
+	});
+	expect(blobReads.count).toBe(0);
 });
 it.each([
 	{ approved: true, nextTurn: false },

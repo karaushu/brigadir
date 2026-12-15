@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import type { TaskReviewMember } from '@brigadir/core';
+import { t, type TaskReviewMember } from '@brigadir/core';
 import { currentReviewerRows, reviewCardShown, reviewerState } from './worker-row';
 
 const member = (state: TaskReviewMember['state'], findings = 2): TaskReviewMember => ({
@@ -25,6 +25,22 @@ it("a reviewer row says the current review's state, never its task title (spec/r
 		state: 'Прийнято',
 	});
 	expect(reviewerState({ members: [] }, 'r1', 'en')).toEqual({});
+});
+
+it('the reviewer that gave no verdict reads No result, apart from one that did not start (spec/reviews#no-result)', () => {
+	for (const locale of ['en', 'uk'] as const) {
+		const state = (value: TaskReviewMember['state']) =>
+			reviewerState({ members: [member(value)] }, 'r1', locale);
+		// The red tone is what the sidebar turns into the failed glyph: the reviewer's own task ended its turns by itself.
+		expect(state('no-result'), locale).toEqual({
+			state: t(locale, 'No result'),
+			stateTone: 'red',
+		});
+		// Only the silent reviewer is red: one that did not start or was stopped keeps its own glyph.
+		expect(state('failed'), locale).toEqual({ state: t(locale, 'Review did not start') });
+		expect(state('stopped'), locale).toEqual({ state: t(locale, 'Review stopped') });
+	}
+	expect(t('uk', 'No result')).not.toBe(t('en', 'No result'));
 });
 
 it("only the current review's reviewers keep rows; workers stay (spec/reviews#surfaces)", () => {

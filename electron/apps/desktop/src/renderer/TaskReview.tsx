@@ -20,6 +20,7 @@ import {
 	taskReviewAt,
 	taskReviewCounts,
 	taskReviewLive,
+	taskReviewNoResult,
 	taskReviewRunning,
 	taskReviewStep,
 	type AgentProvider,
@@ -243,7 +244,10 @@ export async function retryReview(
 	const skip = [
 		...new Set([
 			...(useReviewStore.getState().passedOver[name(task)] ?? []),
-			...members.filter((member) => member.state === 'failed').map((member) => member.provider),
+			// spec/reviews#no-result: the reviewer that gave no verdict is passed over as one that did not start.
+			...members
+				.filter((member) => member.state === 'failed' || member.state === 'no-result')
+				.map((member) => member.provider),
 		]),
 	];
 	// `skip` goes even when empty: it tells main this is `Retry`, whose failure is recorded.
@@ -645,6 +649,15 @@ export function ReviewEventRow({
 						)}
 					</Row>
 				);
+			// spec/reviews#no-result: `review · <point> · <reviewer> · no result`, the reviewer named as on the `started` row.
+			if (e.state === 'failed' && e.noResult?.length)
+				return (
+					<Row state="failed" glyph="agent-failed">
+						{head(e.point)}
+						<span className={service.label}>{e.noResult.join(', ')}</span>
+						<small>{t(locale, 'no result')}</small>
+					</Row>
+				);
 			if (e.state === 'stopped' || e.state === 'failed' || e.state === 'outdated')
 				return (
 					<Row state={e.state} glyph={e.state === 'failed' ? 'agent-failed' : 'review'}>
@@ -774,6 +787,8 @@ function memberText(member: TaskReviewMember, locale: Locale, now: number) {
 			return t(locale, 'stopped');
 		case 'failed':
 			return member.failure ?? t(locale, 'did not start');
+		case 'no-result':
+			return t(locale, 'no result');
 	}
 }
 const stepGlyph = {
@@ -796,7 +811,9 @@ function stepState(review: TaskReview | null): MessageKey {
 			return review?.state === 'accepted' ? 'accepted' : 'passed';
 		case 'ended':
 			return review?.state === 'failed'
-				? 'did not start'
+				? taskReviewNoResult(review)
+					? 'no result'
+					: 'did not start'
 				: review?.state === 'outdated'
 					? 'outdated'
 					: 'stopped';
@@ -893,7 +910,9 @@ export function ReviewStripView({
 	const counts = taskReviewCounts(view, review.id),
 		agent = agentName(task),
 		reviewers = review.reviewers.join(', '),
-		failed = view.members.find((member) => member.state === 'failed');
+		failed = view.members.find((member) => member.state === 'failed'),
+		// spec/reviews#no-result: the review started and a reviewer gave no verdict — its own title and line.
+		noResult = taskReviewNoResult(review);
 	const count = (n: number) => (
 		<CountLink task={task} count={n} locale={locale} point={review.point} />
 	);
@@ -950,6 +969,11 @@ export function ReviewStripView({
 			) : (
 				t(locale, 'no findings')
 			)
+		) : noResult ? (
+			t(locale, '{reviewer} ended two turns without a result').replace(
+				'{reviewer}',
+				(review.noResult ?? []).join(', ')
+			)
 		) : (
 			((review.failure && reviewFailureText(locale, review.failure)) ??
 			(failed ? `${failed.name}: ${failed.failure ?? t(locale, 'did not start')}` : ''))
@@ -965,7 +989,9 @@ export function ReviewStripView({
 					: state === 'stopped'
 						? 'Review stopped'
 						: state === 'failed'
-							? 'Review did not start'
+							? noResult
+								? 'Review has no result'
+								: 'Review did not start'
 							: 'Review'
 	);
 	const glyph: GlyphName =
@@ -1648,7 +1674,12 @@ export function PlanReviewLine({ task, locale }: { task: AgentTask; locale: Loca
 								: current.state === 'accepted'
 									? t(locale, 'Review closed')
 									: current.state === 'failed'
-										? t(locale, 'Review did not start')
+										? t(
+												locale,
+												taskReviewNoResult(current)
+													? 'Review has no result'
+													: 'Review did not start'
+											)
 										: t(locale, 'Review stopped');
 		const findings = counts.findings;
 		state = (

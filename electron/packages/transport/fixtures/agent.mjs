@@ -218,6 +218,8 @@ connection = agent({name:'fixture'})
     if(/hold the verdict/i.test(title)){let first=true;try{mkdirSync(join(tmpdir(),`brigadir-fixture-hold-${own[2]}`));}catch{first=false;}if(first){record('held',{reviewId:own[2]});await new Promise(resolve=>{release=resolve;});release=undefined;return {stopReason:'cancelled'};}}
     // spec/reviews#reviewer-questions: a task titled «ask the author» — the first read asks the task's agent first (`unanswered`: a question nobody answers).
     const ask=own[3]==='first read'&&/ask the author/i.test(title)?`@call ask_foreman {"question":"${/unanswered/i.test(title)?'Nobody answers this: ':''}Is out/result.txt meant to stay?"}\n`:'';
+    // spec/reviews#no-result: a task titled «no verdict» — the reviewer ends every turn of the check with words and no verdict.
+    if(/no verdict/i.test(title)){await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'I have notes on this change.'}});return {stopReason:'end_turn'};}
     script=ask+(own[3]==='first read'?(file&&!/clean/i.test(title)?`@call submit_review {"taskId":"${own[1]}","reviewId":"${own[2]}","comments":[{"path":"${file}","start":1,"end":1,"text":"Round 1: say hello instead"}]}`:`@call approve {"taskId":"${own[1]}","reviewId":"${own[2]}"${/remark/i.test(title)?',"note":"Ran the output check: it prints done."':''}}`)
      :/dispute/i.test(title)&&finding?`@call submit_review {"taskId":"${own[1]}","reviewId":"${own[2]}","comments":[{"replyTo":"${finding}","text":"Still says done."}]}`:`@call approve {"taskId":"${own[1]}","reviewId":"${own[2]}"}`);}
    // spec/reviews#reviewer-questions: the task's agent answers its reviewer's question with prompt_task, unless the question says nobody answers.

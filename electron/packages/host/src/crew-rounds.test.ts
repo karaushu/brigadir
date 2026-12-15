@@ -16,7 +16,14 @@ import {
 	type SessionEvent,
 	type TaskKey,
 } from '@brigadir/core';
-import { CrewHost, crewHiddenTools, crewPlanExists, partBrief, type CrewContext } from './crew';
+import {
+	CrewHost,
+	crewHiddenTools,
+	crewPlanExists,
+	partBrief,
+	type CrewContext,
+	type SelfReviewHooks,
+} from './crew';
 
 const run = promisify(execFile);
 const cleanup: (() => Promise<unknown>)[] = [];
@@ -582,4 +589,192 @@ it("a check-edge reviewer's question goes to the foreman as a reviewer's and sta
 	expect(host['questions'].find((item: { id: string }) => item.id === asked.id)?.state).toBe(
 		'answered'
 	);
+});
+
+// ── a reviewer's turn without a verdict (spec/crew#reviewer, spec/crew#no-verdict) ──
+
+/**
+ * A check that reached its reviewer: the open run, the prompts the reviewer's host got, and the reviewer's turns written into its journal
+ * as its host writes them.
+ */
+async function openCheck() {
+	const made = await crew();
+	const { store, host, sent, key, reviewer, report, runs } = made;
+	const reviewerKey = { projectId: key.projectId, id: reviewer().taskId };
+	// The reviewer's task has started and waits for a report.
+	await store.setStatus(reviewerKey, 'done');
+	await report();
+	await host['dispatchReviews']();
+	const journal = await store.writer(reviewerKey);
+	cleanup.push(() => journal.close());
+	const toReviewer = () => sent.filter((item) => item.taskId === reviewerKey.id);
+	/** One turn of the reviewer; `reason: null` leaves it running. */
+	const turn = async (text: string, reason: string | null = 'end_turn') => {
+		await journal.append({ kind: 'turn.started', text });
+		if (reason) await journal.append({ kind: 'turn.completed', reason });
+	};
+	const run = runs()[0]!,
+		check = toReviewer().at(-1)!;
+	expect(check.text).toContain(`(reviewId ${run.reviewId}`);
+	expect(run.dispatched).toEqual([reviewer().nodeId]);
+	const status = async () => (await store.task(reviewerKey)).status;
+	return { ...made, run, check, journal, toReviewer, turn, status };
+}
+
+it('reminds a reviewer whose turn ended by itself without a verdict once; a second such turn leaves the check to the person (spec/crew#no-verdict)', async () => {
+	const { host, reviewer, run, check, toReviewer, turn, status } = await openCheck();
+	const before = toReviewer().length;
+	// The reviewer answers with a message and ends its turn: no approve, no submit_review.
+	await turn(check.text);
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before + 1);
+	const reminder = toReviewer().at(-1)!;
+	// The reminder is not the check again: it carries the check's mark and names the two verdicts of a code review.
+	expect(reminder.text).not.toMatch(/^Check task/);
+	expect(reminder.text).toContain(`(reviewId ${run.reviewId}`);
+	expect(reminder.text).toContain('approve');
+	expect(reminder.text).toContain('submit_review');
+	expect(reminder.text).not.toContain('submit_plan_review');
+	// Recorded with the run, in memory and on disk.
+	expect(run.reminded).toEqual([reviewer().nodeId]);
+	const saved = (await readDocument(await host['file']('crew-reviews.json'))) as {
+		reviews: ReviewRun[];
+	};
+	expect(saved.reviews.find((item) => item.reviewId === run.reviewId)!.reminded).toEqual([
+		reviewer().nodeId,
+	]);
+	// Until the reminded turn is over nothing more goes out, however often the host looks.
+	await host['dispatchReviews']();
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before + 1);
+	expect(await status()).toBe('done');
+	// The reminded turn ends by itself too: the reviewer's task waits for the person, and the reviewer gets nothing more.
+	await turn(reminder.text);
+	await host['dispatchReviews']();
+	expect(await status()).toBe('needs-you');
+	expect(toReviewer()).toHaveLength(before + 1);
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before + 1);
+	// Silence is never an approval: the check stays open, still this reviewer's.
+	expect(run.state).toBe('reviewing');
+	expect(run.verdicts).toEqual([]);
+	expect(run.dispatched).toEqual([reviewer().nodeId]);
+	expect(run.reminded).toEqual([reviewer().nodeId]);
+});
+
+it('reminds only when the reviewer does nothing: not while another turn of it runs, and never after its verdict (spec/crew#no-verdict)', async () => {
+	const { host, journal, run, check, toReviewer, turn, status, verdict } = await openCheck();
+	const before = toReviewer().length;
+	await turn(check.text);
+	// The person writes in the reviewer's chat: that turn runs.
+	await turn('What did you find?', null);
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before);
+	expect(run.reminded ?? []).toEqual([]);
+	// It ends, still without a verdict: now the reviewer is reminded.
+	await journal.append({ kind: 'turn.completed', reason: 'end_turn' });
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before + 1);
+	const reminder = toReviewer().at(-1)!;
+	expect(reminder.text).toContain(`(reviewId ${run.reviewId}`);
+	// The reminded turn gives the verdict and ends: the check is closed, the reviewer's task does not go to the person.
+	await journal.append({ kind: 'turn.started', text: reminder.text });
+	await verdict(true);
+	await journal.append({ kind: 'turn.completed', reason: 'end_turn' });
+	await host['dispatchReviews']();
+	expect(run.state).toBe('approved');
+	expect(toReviewer()).toHaveLength(before + 1);
+	expect(await status()).toBe('done');
+});
+
+it('sends a check whose turn was cancelled to its reviewer again instead of a reminder, three times in all (spec/crew#reviewer)', async () => {
+	const { host, run, check, toReviewer, turn, status } = await openCheck();
+	const before = toReviewer().length;
+	// `Stop now` at the budget, or a stop in the reviewer's chat.
+	await turn(check.text, 'cancelled');
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before + 1);
+	const second = toReviewer().at(-1)!;
+	expect(second.text).toMatch(/^Check task/);
+	expect(second.text).toContain(`(reviewId ${run.reviewId}`);
+	expect(await status()).toBe('done');
+	await turn(second.text, 'cancelled');
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before + 2);
+	expect(toReviewer().at(-1)!.text).toMatch(/^Check task/);
+	expect(await status()).toBe('done');
+	// The third send is the last one: after it the reviewer's task waits for the person.
+	await turn(toReviewer().at(-1)!.text, 'cancelled');
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before + 2);
+	expect(await status()).toBe('needs-you');
+	expect(run.reminded ?? []).toEqual([]);
+	expect(run.state).toBe('reviewing');
+	expect(run.verdicts).toEqual([]);
+});
+
+// ── the task's own review (spec/reviews#loop, spec/reviews#no-result) ──
+
+/**
+ * A check of the task's own review that reached its reviewer: the reviewer checks the root itself, and the task's review listens through the
+ * host's `self` hooks — here only what a first read of a mid-task review asks, and a record of every `noResult` call.
+ */
+async function ownCheck() {
+	const made = await crew();
+	const { store, host, sent, key, reviewer, runs } = made;
+	const reviewerKey = { projectId: key.projectId, id: reviewer().taskId };
+	await store.setStatus(reviewerKey, 'done');
+	const noResult: { run: ReviewRun; reviewer: string }[] = [];
+	host['deps'].context.node.checkedBy = [reviewer().nodeId];
+	const hooks: Partial<SelfReviewHooks> = {
+		id: () => 'task-review-1',
+		point: () => 'mid',
+		base: () => null,
+		guidance: () => '',
+		brief: async () => '',
+		rounds: () => 0,
+		round: async () => {},
+		noResult: async (run, name) => {
+			noResult.push({ run, reviewer: name });
+		},
+	};
+	host['deps'].self = hooks as SelfReviewHooks;
+	await host.checkSelf(0, 'Split the work');
+	const journal = await store.writer(reviewerKey);
+	cleanup.push(() => journal.close());
+	const toReviewer = () => sent.filter((item) => item.taskId === reviewerKey.id);
+	const turn = async (text: string) => {
+		await journal.append({ kind: 'turn.started', text });
+		await journal.append({ kind: 'turn.completed', reason: 'end_turn' });
+	};
+	const run = runs()[0]!,
+		check = toReviewer().at(-1)!;
+	// The run is the task's own, not a worker's.
+	expect(run.taskId).toBe(host['deps'].key.id);
+	expect(check.text).toContain(`(reviewId ${run.reviewId}`);
+	expect(run.dispatched).toEqual([reviewer().nodeId]);
+	const status = async () => (await store.task(reviewerKey)).status;
+	return { ...made, run, check, toReviewer, turn, status, noResult };
+}
+
+it("a second silent turn in a task's own review is handed to that review: its reviewer's task does not wait for the person (spec/crew#no-verdict, spec/reviews#no-result)", async () => {
+	const { host, reviewer, run, check, toReviewer, turn, status, noResult } = await ownCheck();
+	const before = toReviewer().length;
+	// The first turn that ends by itself is reminded once, as any reviewer's.
+	await turn(check.text);
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before + 1);
+	const reminder = toReviewer().at(-1)!;
+	expect(reminder.text).toContain(`(reviewId ${run.reviewId}`);
+	expect(run.reminded).toEqual([reviewer().nodeId]);
+	expect(noResult).toEqual([]);
+	// The reminded turn ends by itself too: the task's review hears it, with the run and the reviewer's name.
+	await turn(reminder.text);
+	await host['dispatchReviews']();
+	expect(noResult).toHaveLength(1);
+	expect(noResult[0]!.run.reviewId).toBe(run.reviewId);
+	expect(noResult[0]!.reviewer).toBe(reviewer().name);
+	// Nothing more goes to the reviewer, and its task is not the person's.
+	expect(toReviewer()).toHaveLength(before + 1);
+	expect(await status()).toBe('done');
 });

@@ -91,6 +91,10 @@ today, one file per area. Start with [Overview](overview.md).
 - [Search, menus and commands](search-menus-and-commands.md): keyboard shortcuts and the menu-bar rule, Search
   Everywhere and related finders, native menu audit and menu glyphs, context confirmation via a native menu, and
   project commands (toolbar button, agent runs, `package.json` scripts, command editor).
+- [Bots](bots.md): named Brigadirs with their own icon, instructions, projects, agent, permissions, memory and
+  Slack: the Bots section and bot panel, triggers (schedule, GitHub, Notion, Slack, Brigadir events), tasks started by
+  bots, Brigadir as the main bot that hands requests over, joint chats of several bots, the PR reviewer template,
+  suggestions, activity, attention and Open at login.
 - [Voice](voice.md): talking to Brigadir from anywhere in the app and from other apps: the module, the rail tile and
   the system-wide shortcut, the strip in the title strip and on the screen, result cards, the session as a Brigadir chat, the Codex app-server
   transport, the microphone and problems.

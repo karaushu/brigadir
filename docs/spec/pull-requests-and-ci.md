@@ -360,6 +360,8 @@ what waits for the person.
 
 - **The switch** `Watch new commits` in the [PR row](#review-deck), off by default for every review. On, the review
   task reviews each new head of the PR: only what changed since its last review.
+- **Watched by a bot.** A review a [PR reviewer bot](bots.md#pr-reviewer) started has the switch on and shows `Watched
+  by <bot>` beside it; changing the switch changes the same watch everywhere.
 - **State.** The PR's drafts file keeps `agentReview {taskId, head, watch}`: the review task, the head commit its agent
   last reviewed (written when the task starts and with each new review) and the switch. A newer review task of the PR
   takes it over with the switch off. The switch writes through main (`prs:watch`), serialized with the PR's drafts.

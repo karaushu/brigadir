@@ -31,12 +31,12 @@ export function workerRowState(row: Pick<CrewWorkerRow, 'task' | 'dismissed'>): 
 				: null,
 	};
 }
-/** spec/reviews#surfaces: `Review`, `N findings · waits`, `Approved`, `N open` (amber), `Accepted`, `Review stopped`, `Review did not start`. */
+/** spec/reviews#surfaces: `Review`, `N findings · waits`, `Approved`, `N open` (amber), `Accepted`, `Review stopped`, `Review did not start`, `No result`. */
 export function reviewerState(
 	view: Pick<TaskReviewView, 'members'>,
 	taskId: string,
 	locale: Locale
-): { state?: string; stateTone?: 'amber' } {
+): { state?: string; stateTone?: 'amber' | 'red' } {
 	const member = view.members.find((item) => item.taskId === taskId);
 	if (!member) return {};
 	switch (member.state) {
@@ -59,6 +59,9 @@ export function reviewerState(
 			return { state: t(locale, 'Review stopped') };
 		case 'failed':
 			return { state: t(locale, 'Review did not start') };
+		case 'no-result':
+			// The reviewer's task ended its turns by itself, so its own glyph would be a check.
+			return { state: t(locale, 'No result'), stateTone: 'red' };
 		default:
 			return {};
 	}

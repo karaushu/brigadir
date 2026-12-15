@@ -2981,6 +2981,10 @@ const uk = {
 	'Your call': 'Вирішуєш ти',
 	'Review stopped': 'Ревʼю зупинено',
 	'Review did not start': 'Ревʼю не почалося',
+	'Review has no result': 'Ревʼю без результату',
+	'{reviewer} ended two turns without a result': '{reviewer} двічі закінчив хід без результату',
+	'No result': 'Без результату',
+	'no result': 'без результату',
 	'No reviewer is available.': 'Немає ревʼюера.',
 	'No reviewer is available: no agent is signed in.': 'Немає ревʼюера: жоден агент не підключений.',
 	'No reviewer is available: every agent is out of usage or failed to start.':

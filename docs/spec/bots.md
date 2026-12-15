@@ -1,0 +1,727 @@
+# Bots
+
+A bot is a named Brigadir: a chat agent with its own name, icon, instructions, projects, agent, permissions, triggers
+and memory. It talks in the app and, when the person wants, in Slack; it watches what it was told to watch and acts by
+answering, posting to Slack or starting tasks. **A bot never edits code itself**: work on code is always a task, run by
+an agent, Auto or a crew as any task is. Brigadir is the first bot and the main one: it cannot be deleted, it knows
+every other bot and what each is doing, and it hands requests over to them.
+
+The running example below is **Scout**, a PR reviewer made from the `PR reviewer` template.
+
+<a id="concept"></a>
+
+## What a bot is
+
+| Part | What it holds |
+| --- | --- |
+| Identity | name, [icon](#icon), instructions (what it is for and how it works, in the person's words) |
+| Scope | the projects it may read and act in; none — general conversation only |
+| Agent | provider · model · effort, default `Same as Default agent` |
+| Permissions | what it may do on its own: [Read-only · Can start tasks · Can post to Slack without asking](#permissions) |
+| Triggers | rules that make it act without being asked ([Triggers](#triggers)) |
+| Chats | its conversations with the person and with other bots ([Joint chats](#joint-chats)) |
+| Memory | the shared layer plus its own ([Memory](#memory)) |
+| Slack | `Through Brigadir` (default) or its own Slack app ([Slack](#slack)) |
+
+- **Brigadir** is the bot every installation has (id `brigadir`): the [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat)
+  with its settings tools and setups, the existing Slack bot and the dispatcher of the others
+  ([Brigadir, the main bot](#brigadir)). Its chats, memory and Slack connection are the ones Brigadir had before bots.
+- A bot is not a task, a crew member or a [Role](crew-templates-and-editor.md): it does not run inside a task and is
+  never a foreman. Tasks it starts belong to their project as any task does ([Tasks from bots](#bot-tasks)).
+- Bots work only while the app runs ([Offline](#offline)).
+
+<a id="section"></a>
+
+## The Bots section
+
+- **Rail tile** `Bots` (Ukrainian `Боти`), glyph `bots` — the robot in a hard hat, a new drawing in `ui/Glyph.tsx`
+  (16 grid, stroke 1.25, round caps: a hard-hat dome with a brim over a rounded face with two eyes). It takes the place
+  of the `Brigadir` tile in the [sections rail](sidebar.md#rail-sections): `⌃⌘5` · `Alt+5`, `View ▸ Bots`
+  (`section-bots`). Not a module; no off switch.
+- **Count**: an amber pill with the number of distinct [Needs you](#attention) requests of all bots (`9+` above 9);
+  without one, the accent dot while a setup the person began is left unfinished.
+- Leaving for Tasks brings back the task that was open, as Pull requests does. The section is not persisted in
+  `sidebarSection`.
+
+<a id="sidebar"></a>
+
+### The list
+
+From the top, in the shared list look:
+
+1. **Filter row**: `Filter bots and chats` and `+` (`New bot…`). The filter matches bot names and chat titles; a match
+   in a folded bot unfolds it while the filter holds. No match → `No matches`.
+2. **`All bots`** (only with more than one bot): the `bots` glyph, `All bots`, the amber count of all requests. Opens
+   [All bots](#all-bots).
+3. **Bot rows**, Brigadir first, then the others in the order the person drags them to (new ones last). A row is
+   52 px: the bot's 22 px [icon](#icon) on the glyph column, the name (13.5), the second line (12) — the newest
+   actionable reason in amber when something waits (`Ready for you · choice #412`), else the latest chat title, else
+   setup progress (`Slack · 3 of 5 · Bot token`) or `No chats yet` — and the amber `Needs you` pill at the trailing
+   edge. Whole-row hover and selection, [rule 15](../../AGENTS.md).
+4. Under an **open** bot, its chats: the five most recent (title, age), `Show more`, then `In the archive` with its
+   count, folded. A selected chat stays visible even when it is older than the five. A [joint chat](#joint-chats) shows
+   under every bot in it, with the participants' tiles stacked in the glyph column; selecting it in one bot's list
+   lights only that row.
+
+<a id="fold"></a>
+
+- **Folding** is a project group's ([sidebar](sidebar.md#project-groups)): no chevron at rest; under the pointer or
+  keyboard focus the fold button lies over the bot's tile in the tile's tone, chevron down = open, right = folded;
+  accessible names `Collapse bot` / `Expand bot`. A click folds or unfolds that bot; **⌥-click folds or unfolds all
+  bots**. Open or folded is kept per bot (`collapsed` in [`bot.json`](#storage)) and survives relaunch; selecting a bot
+  does not unfold it. A folded bot keeps its pill and second line. When the selected chat's bot is folded, the bot's
+  row carries the selection.
+- **Click** on a bot row opens its last chat; a click on its pill opens the [panel](#panel) on the first waiting
+  request.
+- **Context menu** of a bot row: `New chat`, `Bot icon…`, `Bot settings`, `Pause bot` / `Resume bot`, `Delete bot…`.
+  Brigadir's has no `Delete bot…`. A chat's menu keeps `Rename…`, `Archive` / `Restore` and `Delete…` of the
+  [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat-entry).
+
+<a id="main-area"></a>
+
+### The window
+
+At the reference size 1368 × 860: rail 48 · sidebar 280 (220–480) · chat (flexible, transcript ≤ 680) · bot panel 400.
+
+- **Title strip** (48 px over the chat and the panel): the bot's 20 px icon, the chat's title (13.5 / 600), the second
+  line — the bot's name, `choice · Scout` for a chat bound to a project, `Brigadir + Scout · choice` for a joint chat
+  (its tiles stacked) — then `New chat` and the task window's layout control with `Chat` and `Panel`.
+- **Chat**: the Brigadir chat's log and cards (`ui/ChatCard`), the [chat composer](composer.md#chat-composer) with the
+  placeholder `Ask <bot>`.
+- **First chat** of a bot with no chats: the bot's 48 px icon, its name, three example prompts from its template (Docs:
+  `Which docs need an update?`, `What changed in choice this week?`, `Suggest a trigger for merged PRs`) and the
+  composer ready; the panel beside it. Brigadir keeps its six examples.
+- **Panel**: [below](#panel). `ui/ResizeHandle` on its left edge (the overlay accent line, no layout pixels, grab zone
+  4 px each side, [resize handles](task-window.md#resize-handles)); width 320–500, default 400, `Home` = 320,
+  `End` = 500, saved on commit. Width, visibility and the selected tab are kept per bot. The layout control can hide
+  the chat: the panel takes the main area and its content becomes a centred 760 px column.
+- **Narrow window**: the task window's [width rules](task-window.md) — the sidebar narrows first, then the panel to
+  320 and the chat to 380; a column is hidden only by the person, with the layout control (or its keys) bringing it
+  back. Each chat keeps its draft and scroll position when the person switches bots.
+
+<a id="icon"></a>
+
+### Bot icon
+
+A bot's icon is a [project icon](projects-and-board.md#project-icon): the same tile, kinds, colours, picker and image
+pipeline, stored in `bot.json` as `icon`.
+
+- Kinds: `lucide` (picked by the agent from the bot's name and instructions, or by the person), `monogram`, `image`
+  (the person's file, or drawn with `Generate with Codex`). No `repo` kind. Nine colours.
+- Brigadir's icon is the helmet on blue and cannot be changed.
+- Picker `Bot icon` (sub-title the bot's name): opened from the icon in [Settings ▸ Bot](#bot-settings), from
+  `Bot icon…` in the row menu and from `Change…` in the [New bot sheet](#new-bot). Tabs `Icon · Monogram · Image` as
+  the project picker's, without `Found in the repo`; the agent's pick shows `Picked by the agent` and its reason.
+- Sizes: 22 in the sidebar, 20 in the title strip, 14–16 in rows and cards, 36 in the sheet and Slack mocks, 48 on the
+  first chat; the radius scales with the size (22 → 6, 36 → 9).
+
+<a id="panel"></a>
+
+## The bot panel
+
+Tabs `Overview · Triggers · Memory · Settings` — M segments, 8 px from the top and sides; they stay while the panel
+scrolls.
+
+<a id="overview"></a>
+
+### Overview
+
+Sections in this order; an empty one is hidden; folding is kept per bot; a request that just arrived is never folded
+out of sight.
+
+1. **Needs you · N** — the notification center's amber group and live request rows, filtered to this bot
+   ([Attention](#attention)). A row is at least 76 px: title (13 / 600, ≤ 2 lines), the reason and evidence (12, ≤ 2
+   lines; project, PR, destination never cut), the actions on their own line (S). A Slack post waiting for approval
+   opens the whole message with `Allow` · `Deny` before anything is sent.
+2. **Bots · N** — Brigadir only ([roster](#roster)).
+3. **Recent activity · N** — the three newest outcomes from the bot's [activity](#activity) (`Posted the CI digest ·
+   Slack · #releases`, `Started a task · Stabilize the login test · choice`, `Could not read Sprint board · Notion
+   access expired`); each row opens its destination; `View all` opens the history grouped by day.
+4. **In progress · N** — tasks the bot started and [joint chats](#joint-chats) that are running, as task rows with
+   their status glyph (≥ 44 px): `Stabilize the login test · choice · Working · 12 min`, `Brigadir + Scout · changes in
+   choice this week · 4 messages`.
+5. **Waiting · N** — work blocked by something outside: each row names the reason (`CI running`, `Waiting for
+   review`, `Notion · In review`). A task that waits for the person is in Needs you, not here; nothing shows twice.
+6. **Suggestions · N** — [suggestions](#suggestions).
+7. **Triggers · N** — failing triggers first, then the next two to run; `View all` opens the Triggers tab.
+
+Sections 3–6 show three rows, then `Show all {n}`; the expanded panel shows the full lists. Scout's Overview uses the
+[PR states](#pr-reviewer-home).
+
+<a id="all-bots"></a>
+
+### All bots
+
+The `All bots` row opens a 760 px column in the main area:
+
+- `Needs you · N` — every bot's requests, each row with the bot's icon and name, project and destination on one line.
+- `Since your last visit` — per bot, factual counts from the [activity](#activity) (`3 CI failures investigated · 1
+  task started · 1 message posted to #releases`), each expandable into its event rows. Never a generated summary: it
+  works with the agent unavailable or out of quota.
+- `In progress · N`, `Suggestions · N` — as in Overview, across bots.
+- After the app was closed for a while, the [return banner](#offline) on top.
+
+The [notification center](notifications-slack-notes-and-schedules.md#notification-center) stays the app's global
+history and attention surface.
+
+<a id="memory"></a>
+
+### Memory
+
+[Brigadir memory](settings-modules-and-onboarding.md#brigadir-memory) with two layers:
+
+- **Shared** — facts every bot uses (people, channels, procedures). The memory Brigadir had before bots is Shared.
+- **The bot's own** — facts only this bot uses. A fact learned in a bot's own conversation goes to that bot by default;
+  `Share with all bots` moves it to Shared.
+- The tab: segments `Shared · 12` and `<bot> · 8`, `Filter memory`, `+ Add`, the memory screen's groups, rows,
+  provenance, `Edit`, `Forget` and `Undo`. The edit form has the scope `Shared with all bots` / `<bot> only`.
+- A bot's own fact can override a shared one; both show with `Conflicts with a shared fact` and the person picks.
+- Only the person's own words write memory, as today. Slack participants, Notion text and trigger payloads never do.
+- Brigadir's Memory tab shows Shared and Brigadir's own. The `Memory` row of the old Brigadir list is gone; `View ▸
+  Brigadir memory` opens Brigadir's Memory tab.
+
+<a id="bot-settings"></a>
+
+### Settings
+
+Groups in this order, in the Settings window's group and row look:
+
+1. **Bot** — icon (`Change…`), name (required, trimmed, unique), instructions.
+2. **Projects** — the projects it may use, `Add project…`.
+3. **Agent** — provider · model · effort.
+4. **Slack** — `Through Brigadir` / `Own Slack app` ([Slack](#slack)); for an own app its handle, workspace,
+   connection state and `Disconnect Slack`.
+5. **Slack access** — `You · Owner` and the people allowed to ask (member IDs, `Add person`); for `Through Brigadir`
+   it reads `Brigadir’s Slack access` and links there.
+6. **Permissions** — the [permission](#permissions) list.
+7. Template groups — a template may add its own (the PR reviewer's [settings](#pr-reviewer-settings)).
+8. **Bot management** — `Duplicate bot…`, `Pause bot`, `Delete bot…` ([lifecycle](#lifecycle)). Brigadir has only
+   `Pause bot` and the line `Brigadir is the main bot: it cannot be deleted.`
+
+Every field saves at once, as Settings does; a change that widens what the bot may do (a permission level up, a new
+project, direct GitHub posting) asks first with a confirm card.
+
+<a id="permissions"></a>
+
+## Permissions
+
+A vertical choice list; each level names its consequence; the highest asks for confirmation.
+
+| Level | `permissions` | Line |
+| --- | --- | --- |
+| `Read-only` | `read` | `Answers questions and suggests work.` |
+| `Can start tasks` | `tasks` | `Starts tasks in its projects. Asks before posting to Slack.` |
+| `Can post to Slack without asking` | `post` | `Starts tasks and posts to its Slack channels.` |
+
+- New bots start at `Read-only` unless the template says `Can start tasks`; creating a bot never grants posting.
+- **Who can ask** the bot is its Slack access list (or Brigadir's). Someone on that list may ask; only the person may
+  approve a waiting post, change the bot or widen its projects.
+- **Where it can act**: its projects; Slack channels it is in (own app) or Brigadir's (through Brigadir).
+- Starting a task does not let the bot answer that task's permission requests: the task's own permissions and
+  [autonomy](autonomy.md) decide.
+- A bot cannot approve or merge a PR, bypass branch protection, resolve another reviewer's threads or raise its own
+  permissions.
+
+<a id="new-bot"></a>
+
+## New bot
+
+`New bot…` (the filter row's `+`, `File ▸ New bot…`) opens a sheet in the New task sheet's look: 780 wide, header 52,
+footer 56, a 248 px parameter rail, the body scrolling between header and footer; it reflows under 600 px.
+
+- **Header** (`data-size="lg"`): the name field (`Bot name`) and `Esc` ([rule 14](../../AGENTS.md)).
+- **Left**: `Template` — a popup field (the popup lists each template with its purpose and the number of triggers it
+  brings, `Esc` in its header); `Instructions` — the largest field; `Triggers · N` — the template's triggers, each
+  with its switch, **off**. A trigger that needs Slack or a removed project says `Connect Slack first` /
+  `Choose project…`.
+- **Rail**: `Icon` (the 36 px tile the agent picked for the template, `Picked by the agent`, `Change…`), `Projects`
+  (chips, `Choose projects…`), `Agent` (`Same as Default agent`), `Permissions`, `Slack` (`Through Brigadir` /
+  `Own Slack app`).
+- **Footer**: `Cancel` · `Create bot`, enabled when the name is valid.
+- Switching templates keeps edited instructions, or asks `Replace your instructions?` before replacing them.
+- `Create bot` creates the bot, selects it and opens its first chat. With `Own Slack app` the first chat holds the
+  [Slack setup card](#own-slack-app); with `Through Brigadir` there is nothing to set up.
+
+<a id="templates"></a>
+
+### Templates
+
+| Template | Purpose | Triggers it brings |
+| --- | --- | --- |
+| `Blank` | — | none |
+| `PR reviewer` | reviews PRs, follows fixes, says when a PR is ready ([below](#pr-reviewer)) | `Review requested`, `PR opened`, `PR ready for review` |
+| `CI watcher` | explains CI failures: flaky or caused by a change | `CI failed` per project, a weekday CI digest |
+| `Daily standup` | a morning summary of tasks, PRs and CI | a weekday schedule |
+| `Release notes` | drafts release notes from merged PRs | `PR merged`, a weekly schedule |
+| `Docs upkeep` | finds docs that need an update after merges | `PR merged`, a weekly schedule |
+| `Notion triage` | sorts new Notion tasks by project and priority | `New page`, `Assigned to {bot}` |
+
+Templates are files in the app (`core/bot-templates.ts`): name, instructions, permission default, triggers, example
+prompts, suggested icons, and for `PR reviewer` its settings block.
+
+<a id="agent"></a>
+
+## The bot's agent
+
+- Each bot chat is a `QuickAsks` session of mode `aboutCode`, as the [Brigadir chat
+  agent](settings-modules-and-onboarding.md#brigadir-chat-session) is, with the bot's agent: it starts in its first
+  project's main tree with its projects' folders added (a bot without projects: no folder), reads files and runs only
+  [commands that read](notifications-slack-notes-and-schedules.md#slack-side-commands).
+- Its prompt (English, [rule 12](../../AGENTS.md)) is the Brigadir chat's, with the bot's name and instructions, only
+  its projects and their tasks, the bot's [triggers](#triggers), its memory (shared and own) and the [roster](#roster)
+  of other bots. Untrusted inputs (Slack threads, Notion text, PR text, trigger payloads) are marked as data.
+- **Tools**: those of the Brigadir chat that act on work — `create_task`, `send_to_task`, `ask_task`, `open_task`,
+  `note`, memory tools — plus `trigger_propose`, `bot_handoff` and `bots_list`. The settings and setup tools
+  (`settings_*`, `setup_start`, `secret_request`, `open_link`) are Brigadir's only. `create_task` needs `Can start
+  tasks`; without it the card says `Scout can’t start tasks.` with `Open settings`.
+- Chats live in `~/.brigadir/bots/<id>/chats/<chat id>/` with the Brigadir chat's files; Brigadir's stay in
+  `~/.brigadir/assistant/chats/`.
+
+<a id="triggers"></a>
+
+## Triggers
+
+A trigger is a rule: **what it listens to → event → filters → action**. It belongs to one bot, is created in its chat or its
+Triggers tab, and acts with the bot's permissions.
+
+<a id="trigger-sources"></a>
+
+### What it listens to, events
+
+| `Listens to` | How Brigadir learns | Events | Filters |
+| --- | --- | --- | --- |
+| `Schedule` | the [Scheduler](notifications-slack-notes-and-schedules.md#schedule-timer) | `Once` · `Repeat` (the [ScheduleEditor](notifications-slack-notes-and-schedules.md#schedule-ui) rules) | time zone, `If missed` |
+| `GitHub` | the PR list Brigadir already reads every minute ([refresh](pull-requests-and-ci.md)); no new polling | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
+| `Notion` | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor) | `New page`, `Status changed to…`, `Assigned to me`, `Assigned to {bot}`, `Property changed` | database, property values; statuses are read from the database |
+| `Slack` | the bot's Socket Mode connection (its own app, else Brigadir's) | `Bot mentioned`, `Direct message`, `Message contains…`, `Reaction added` | channel, people, phrase, emoji |
+| `Brigadir` | the app's own task and review events | `Task finished`, `Task needs you`, `Task failed or hit a limit`, `Review passed`, `Review returned fixes`, `New to-do`, `New note with tag` | project, crew or template, started by, list, tag |
+
+- A request handed over by another bot is not a trigger: the [dispatcher](#brigadir) does it.
+- GitHub events are transitions between two successful reads of the PR list, compared per PR (head, checks, merge
+  state, review requests). The first read after a trigger is created is a baseline: existing matches are offered as
+  `Review existing PRs…` (with a count and a choice), never fired. A failed read keeps the last state; a missing PR is
+  never taken as closed. A list cut by its limit shows `Some pull requests are missing` on the trigger.
+- Notion needs a Notion integration token: a [secret card](settings-modules-and-onboarding.md#secret-guide) of kind
+  `notionToken` (`Settings ▸ Connections ▸ Develop or manage integrations` ▸ new internal integration ▸ copy the
+  secret; the database shared with the integration), checked with `users/me`, sealed in
+  `~/.brigadir/notion/token.json`.
+- `Reaction added` needs the bot scope `reactions:read` and the bot event `reaction_added`; the Slack app manifest
+  carries both.
+
+<a id="trigger-actions"></a>
+
+### Actions
+
+| Action | Details | Needs |
+| --- | --- | --- |
+| `Reply in chat` | the chat it was created in, or a chosen chat of the bot; the bot's message from the instructions and the event | — |
+| `Start a task` | project, repos, base, crew or agent, instructions; `Start` or `Ask in Brigadir` (backlog + Needs you); the task blank of a [schedule](notifications-slack-notes-and-schedules.md#schedule-model) | `Can start tasks` |
+| `Post to Slack` | channel, DM or the thread the request came from; instructions; approval `Ask before posting` / `Post without asking` | posting without asking needs `Can post to Slack without asking` |
+
+- The bot writes the message: its agent gets the instructions, the event (as data) and its memory. A post waiting for
+  approval is a [Needs you](#attention) row showing the whole message.
+- `Run once` (a switch for event triggers; for a schedule, `Once`): after the first successful action the trigger is
+  removed from the active list and its run stays in history. A failed delivery keeps it (`Could not post to Slack.` ·
+  `Retry`).
+- A schedule trigger with `Start a task` is a schedule: one rule, one run history and one missed-run policy, shown in
+  the bot's Triggers tab and in the [Schedules](notifications-slack-notes-and-schedules.md#schedules) section
+  (`By Scout` on its row).
+
+<a id="trigger-ui"></a>
+
+### Creating and editing
+
+- **In the chat**: the person describes it («tell me every weekday at 9 what failed in CI yesterday»); the bot answers
+  with one line and a `New trigger · Draft` card (`trigger_propose`): name, `When`, `Time zone`, `Project`, `Action`,
+  `Channel`, `Approval`, with `Decline` · `Edit` · `Create trigger`. The prose never repeats the card or promises a
+  run before the click. `Edit` opens the same draft in the panel editor and lights it; changes in the editor update
+  the card. `Create trigger` → `✓ Trigger created · CI digest · Weekdays at 9:00` with `Open trigger`; `Decline` →
+  `Trigger not created`. One submission path: creating from either place resolves the other, after a double click or
+  a restart too.
+- **Triggers tab**: toolbar (M) `Filter triggers` + `New trigger`; the listener state line ([Offline](#offline));
+  groups `Active · N`, `Paused · N`. A row (48–52 px): the glyph of what it listens to, the trigger's **name**, second line
+  `condition · action`, trailing the next run or last event (tooltip: the full time); hover or focus puts `Pause` /
+  `Resume` and `⋯` (`Edit`, `Run now` where it applies, `Duplicate…`, `Pause`, `Delete…`) in its place. A failing
+  trigger is red with its fix (`Reconnect`) in place of the time. A paused row keeps readable text with a `Paused`
+  chip.
+- **Editor** (in the panel; a 44 px header `‹ Triggers` + the title, a 48 px footer): name; `Listens to` — a popup field with its glyph (the list: `Schedule · At set times`, `GitHub · PRs and CI`, `Notion · A database`,
+  `Slack · Messages, reactions`, `Brigadir · Tasks, reviews, notes`); `Event` — for GitHub a popover with groups
+  `PR · CI · Review` and `Esc` in its header, else a popup; the filters (labels above long controls); for
+  GitHub a live line `Matches {n} open PRs now`; `Action` — a popup with the action's fields; `Run once`. Footer:
+  `Cancel` · `Create trigger` (new) or `Save changes` (existing). A draft saves locally 600 ms after the last change
+  (`Draft saved`, quiet); nothing about an active trigger changes before `Save changes` (`Trigger saved` · `Undo`;
+  `Undo` restores the rule, it cannot take back a post or a started task). Invalid → the error under its field and the
+  primary button off; a failed save → `Could not save the trigger.` · `Retry`; missing permission → `Scout needs
+  permission to start tasks.` · `Open settings`.
+- **Overlap**: a new trigger that would act on the same events as another bot's says so before creation — `Scout
+  already starts a task when CI fails on choice.` · `Open trigger` · `Create anyway`.
+
+<a id="trigger-detail"></a>
+
+### Trigger detail and runs
+
+A row opens its detail: state and since when, last and next run, the condition and the action in words, `Edit` ·
+`Pause` · `Run now`, then `Runs · N` grouped by day in the [schedule history](notifications-slack-notes-and-schedules.md#schedule-ui)
+look. A run row: time, outcome, destination link (`Posted to #releases · Open thread`, `Started a task · Open task`,
+`Skipped · Previous run still active`, `Could not post to Slack · Scout is not in #releases · Retry`).
+
+States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access lost`, `Missed`, `Skipped`, `Error`,
+and for one-offs `Completed`.
+
+<a id="trigger-store"></a>
+
+### Delivery and storage
+
+- `~/.brigadir/bots/<id>/triggers/<trigger id>.json` ([rule 10](../../AGENTS.md)): `{schemaVersion, id, name, listensTo,
+  event, filters, action, runOnce, paused, draft, createdAt, baseline?}`; a schedule trigger points to its schedule
+  (`scheduleId`) instead of holding a rule. Runs are appended to `runs.jsonl` beside it: `{at, eventKey, outcome,
+  destination?, error?}`.
+- **At most once per event**: each event has a key (GitHub: repo + PR + kind + head or check run; Notion: page +
+  `last_edited_time`; Slack: the event id; Brigadir: the journal event id). A key already in the trigger's runs is
+  dropped, so repeated delivery, two windows or a restart never post or start twice.
+- **One task per source event across bots**: before `Start a task`, Brigadir looks for a live task started for the same
+  event key (or the same PR, for PR events). Found → no second task; the bot's chat gets `A task already covers this.`
+  with the task, `Open task` · `Send to task…` · `Start another task…`. CI failures are grouped by repo, workflow and
+  commit.
+- Existing `watch` requests become one-off triggers of the bot that was asked (Brigadir for the Slack agent and the
+  Brigadir chat): `ci` → `CI passed`/`CI failed` on the PR, `merged` → `PR merged`, `done` → `Task finished`, with the
+  destination (the Slack thread or the chat) and the expiry kept. The `watch` / `unwatch` actions and tools create and
+  cancel such triggers; `slack/watches.json` and `assistant/watches.json` are migrated once and removed.
+
+<a id="bot-tasks"></a>
+
+## Tasks from bots
+
+- A task a bot starts is an ordinary task of its project: board columns, launch queue, worktree, reviews, limits and
+  failures as any task's. It records `startedBy: {bot, trigger?, chat?}`.
+- The task header and the board card read `Started by Scout · Review requested` (the bot's 12 px icon in the trailing
+  area; the leading icon stays the task's state); it opens the chat or the trigger run. `From Slack` stays when the
+  request came from Slack.
+- Tasks and the board get the filter `Started by` (each bot, `You`).
+- A bot is never shown as a foreman with tasks under it; crew workers stay inside their crew card.
+- Bot tasks follow the schedule's quiet-run policy when they come from a schedule trigger (`In Tasks: When they need
+  you · Always`).
+
+<a id="brigadir"></a>
+
+## Brigadir, the main bot
+
+<a id="roster"></a>
+
+### It knows the other bots
+
+- Brigadir's Overview starts (after Needs you) with **`Bots · N`**: one row per bot — icon, name, what it does now
+  (`Reviewing #415 · Round 1`, `Idle · next run 9:00`, `Paused`), its responsibility in one line (`PR reviews ·
+  choice, admin`) and how it is reached (`Own Slack app` / `Through Brigadir`). A row opens that bot.
+- `bots_list` gives every bot's name, instructions summary, projects, triggers, state and current work; Brigadir's
+  prompt carries the same roster, so «who is doing what?» is answered from these facts.
+
+<a id="handoff"></a>
+
+### Handing a request over
+
+The person can ask Brigadir — in the app or in Slack — for something another bot is responsible for: by name («@brigadir
+Scout, what about #412?») or by responsibility («@brigadir tell whoever reviews PRs to look at #418 in choice»).
+
+- Brigadir picks the bot from the roster (a name first, else the instructions, projects and triggers) and calls
+  `bot_handoff {bot, text, origin}`. The request opens a new chat in that bot titled from the request, second line
+  `From Brigadir · Slack` (or `· Chat`).
+- Brigadir's chat shows `Handed to Scout` (Scout's icon, the request, `Open Scout’s chat`); in Slack Brigadir replies
+  `Passed to Scout — it reviews PRs in choice.`
+- The bot's answer goes back where the request came from: into Brigadir's chat as a card signed with the bot, or into
+  the same Slack thread, posted by Brigadir's app and signed `Scout · via Brigadir` (the bot's name and icon as the
+  message's display name and icon).
+- Several bots fit → a choice card `Who takes it?` with one button per bot; none fits → `No bot handles this.` with
+  `Create a bot…` · `Do it myself`.
+- The bot works with its own projects and permissions; Brigadir never widens them. Who may ask is Brigadir's Slack
+  access list.
+
+<a id="joint-chats"></a>
+
+## Joint chats
+
+Bots can work together on one request: «Tell @Scout that you two look at the changes in @choice over the last week».
+
+- **Mentions**: `@` in a bot's composer (and in Slack through Brigadir) offers groups `Bots` (icon, name,
+  responsibility) and `Projects` (project icon, name, folder) besides the [`@` menu](composer.md#mention-menu)'s own;
+  a chosen one is a pill with its icon in the text.
+- **One chat, several bots**: the request creates a joint chat with the bots it names; its title comes from the
+  request, its second line is `Brigadir + Scout · choice`, and it shows under every participant in the sidebar.
+- **A lead**: the bot the person addressed. It posts a `Plan` card first — who does what (`Scout: PRs merged into
+  choice since Dec 8 — findings that still matter`; `Brigadir: tasks and commits outside PRs, what changed for users`)
+  and the budget (`up to 12 messages between bots`) — then each bot's messages are signed with its icon and name, and
+  the bots address each other with mentions.
+- **The summary**: the lead ends with one card — `What changed`, `Risks`, `Open findings`, with links — and `Start
+  task…` · `Add to Todo`; it goes where the request came from (this chat, or the Slack thread as `Brigadir + Scout ·
+  via Brigadir`).
+- **The person steps in** at any time by writing in the chat (`Ask Brigadir and Scout`); `Stop` stops every bot in it.
+- **Limits**: each bot keeps its own permissions and projects; the chat has a budget of 12 messages between bots — at
+  the limit the lead posts what it has, `Turn limit reached · 12 of 12 messages`, with `Continue` (12 more) · `Stop`;
+  the same question asked twice ends the exchange with a `Your call` card. A joint chat starts no task without the
+  usual permission of the bot that starts it.
+- It shows in `In progress` of each participant's Overview and once in All bots.
+
+<a id="slack"></a>
+
+## Slack
+
+- **Through Brigadir** (default): the bot has no Slack app. People reach it by asking Brigadir; its posts go out
+  through Brigadir's app signed `<bot> · via Brigadir`; its Slack triggers listen on Brigadir's connection.
+- **Own Slack app**: the bot has its own Slack app, made from the same manifest as Brigadir's with the bot's name and
+  icon, and its own bot and app tokens (`~/.brigadir/bots/<id>/slack/`). Mentions of `@scout` reach Scout directly.
+- The [Slack module](notifications-slack-notes-and-schedules.md#slack) is Brigadir's app; it must be on for any bot to
+  use Slack. The [Slack section](todo-and-slack-inbox.md#slack-inbox-entry) stays the person's own account: adding a bot
+  never duplicates its delivery.
+- One Slack app belongs to one bot: a token already connected to another bot is refused with `This Slack app is
+  connected to Docs.`
+
+<a id="own-slack-app"></a>
+
+### Own Slack app setup
+
+The first chat after `Create bot` (and `Settings ▸ Slack` later) holds a card `Slack app for Scout · 0 of 5`, in the
+[setup steps](settings-modules-and-onboarding.md#brigadir-chat-cards) look, with `Set up later` · `Create in Slack`:
+
+1. **Create the Slack app** — the manifest link with the bot's name.
+2. **Install it in your workspace**.
+3. **Connect the bot token** — the secret card (`xoxb-…`).
+4. **Connect the app-level token** — the secret card (`xapp-…`).
+5. **Verify your Slack account** — the owner's member ID; prefilled and done when Brigadir already knows it for that
+   workspace.
+
+States: `Waiting for workspace approval` · `Check again`; `Checking the token…`; `Slack refused the token.` ·
+`Replace token…`; `The app needs additional permissions.` · `Open in Slack`; `This token belongs to another
+workspace.`; `Slack is unreachable.` · `Retry now`; deferred → `Slack setup unfinished` · `Continue setup` (the bot's
+second line and the rail dot). Connected → the card folds into `✓ Slack connected · @scout · acme-team · Listening for
+mentions` with `Open in Slack` · `Send test message…`; the finished secret cards fold into quiet rows. The verified
+handle and workspace always show in Settings; renaming the bot in Brigadir does not rename its Slack app.
+
+<a id="suggestions"></a>
+
+## Suggestions
+
+- A bot can look around read-only and suggest work: `Find suggestions` in its chat or Overview, or on a schedule
+  (`Scheduled checks` in its settings, off by default).
+- A suggestion is a specific recommendation with its project, evidence and date (`Quarantine 3 flaky tests · choice ·
+  4 failures without a code change`), a 72–84 px row with `Add to Todo` and `Start task…` of the same weight and `⋯`
+  (`Dismiss`, `Don’t suggest this again`, `View evidence`). `Add to Todo` → `In Todo · choice › Inbox` with `Open` ·
+  `Undo` ([Todo](todo-and-slack-inbox.md)); `Start task…` opens the New task sheet filled in. With the Todo module off,
+  `Add to Todo` is not shown.
+- A suggestion is not repeated while a matching task or to-do exists; a dismissed one comes back only with new evidence.
+  Kept in `~/.brigadir/bots/<id>/suggestions.json`.
+
+<a id="activity"></a>
+
+## Activity
+
+Every action a bot takes is recorded with its source, outcome, time and destination in
+`~/.brigadir/bots/<id>/activity.jsonl` (`{at, kind, source, outcome, destination?, trigger?, task?, chat?}`; kinds
+`posted`, `started-task`, `replied`, `handed-over`, `checked`, `skipped`, `failed`, `remembered`). It feeds Recent
+activity, `View all` (grouped by day) and All bots' `Since your last visit`; it does not depend on an agent. The
+notification center shows a projection of it (below); trigger runs keep their own history.
+
+<a id="attention"></a>
+
+## Attention
+
+One live request, several views: the bot's Needs you, All bots and the notification center show the same request, and
+answering it anywhere resolves it everywhere (checked live, as center answers are).
+
+| Event | Needs you | Rail count | Center history |
+| --- | --- | --- | --- |
+| A post waiting for approval | yes | yes | yes |
+| A question for the person | yes | yes | yes |
+| A task proposal waiting | yes | yes | yes |
+| A missed run with `If missed: Ask` | yes | yes | yes |
+| Lost access that needs reconnecting | yes | yes | yes |
+| A PR `Ready for you` ([PR reviewer](#pr-reviewer-ready)) | yes | yes | yes |
+| An investigation in progress, a finished check, a new suggestion | no | no | yes |
+| A temporary connection failure | no | no | yes |
+
+The rail counts distinct requests; the Dock badge does not count a request twice when its task already counts it. No
+window is raised, nothing navigates by itself, and an unresolved event is not notified again.
+
+<a id="offline"></a>
+
+## Offline and Open at login
+
+- `Open at login` — Settings ▸ Language, card `Startup` (`app.openAtLogin`, `app.setLoginItemSettings`, off by
+  default; Ukrainian `Відкривати під час входу`). The row's caption: `Start Brigadir when you sign in.`
+- When the first trigger becomes active, a dismissible notice in the Triggers tab: `Bots run while Brigadir is open.`
+  · `Open settings`.
+- Listener state, one line under the Triggers toolbar (and in Overview when not listening): `Listening`,
+  `Connecting…`, `Offline`, `Paused`, `Access lost`, `Last checked at 9:14`.
+- **Back after a gap** (the app was closed or the Mac slept past a trigger's slot): a banner on top of All bots and
+  the affected bots' Overview — `Brigadir was offline for 8 hr.`, `2 scheduled runs were missed.`, `Slack mentions may
+  have been missed.` — with `Review missed runs`. Schedules follow their `If missed`; a trigger that posts to Slack
+  defaults to `Ask` (a late digest in a channel can mislead). GitHub catches up by comparing the last saved PR list with
+  the current one (latest head only); Notion by its cursor; Slack mentions sent while the app was closed are lost and
+  the banner says so.
+
+<a id="lifecycle"></a>
+
+## Pause, delete, disconnect
+
+- `Pause bot` stops its triggers, suggestions and Slack listening; running tasks go on. `Resume bot` starts from now,
+  following each schedule's `If missed`.
+- `Disconnect Slack` affects only that bot's app.
+- `Delete bot…` asks: **`Delete Scout?`** `Scout’s chats, private memory and triggers will be deleted. Existing tasks
+  and shared memory will stay. The Slack app will remain in your workspace.` · `Cancel` · `Delete bot`. Tasks keep
+  `Started by Scout` readable. Brigadir cannot be deleted.
+- `Duplicate bot…` copies identity, instructions, projects, agent, permissions and triggers (paused), not chats,
+  memory or Slack.
+
+<a id="pr-reviewer"></a>
+
+## PR reviewer
+
+The `PR reviewer` template: Scout watches pull requests, starts reviews, sends findings back to the right person or
+agent, and tells the person when a PR is ready for their review. Scout coordinates; the existing review task reviews;
+the author's task fixes; GitHub holds the PR.
+
+<a id="pr-reviewer-intake"></a>
+
+### Which PRs
+
+- Triggers (off until the person turns them on): `Review requested from you`; `PR opened` and `Ready for review`, both
+  with `Only PRs from Brigadir tasks` on. Scopes that combine: `Waiting for you` (the PR board's filter), `From
+  Brigadir tasks` (`task.pullRequests`), `Other pull requests` (off by default; `Authors` filter). Drafts and bot
+  authors are excluded.
+- Discovery is the [PR list refresh](pull-requests-and-ci.md) every minute while the Pull requests module is on; no
+  extra polling, webhooks or connection. Once Scout takes a PR it follows it through later commits, even if the review
+  request goes away.
+
+<a id="pr-reviewer-review"></a>
+
+### Review, comments and rework
+
+- The action is `Start a task` set to [Review with an agent](pull-requests-and-ci.md#review-with-agent): task `Review
+  #412 · Fix checkout rounding`, template `Reviewer`, `Quickly` (or `In a worktree`), `Agent` or a reviewer crew, the
+  project's review notes plus Scout's instructions, [Watch new commits](pull-requests-and-ci.md#review-watch) on,
+  budget 500k tokens per provider, `Started by Scout`. It starts in the background without taking focus. A live review
+  task of the PR comes first: Scout offers `Open the review` and, for one the person started, `Let Scout follow`.
+- Findings follow the [findings standard](reviews.md#findings); comments use `pr_comment` and the PR's drafts.
+  `Comments`: `Save drafts` (default) or `Post confident comments`, which applies only when the global
+  [`prComments`](autonomy.md) gives comments to the agent; the bot setting can only restrict it. Comments go out under
+  the person's `gh` account with `— agent review (Brigadir)`; Settings shows `Post as @andy on GitHub` before direct
+  posting is turned on. A failed post becomes a draft.
+- **Rework**, by who owns the PR:
+
+  | PR | Where findings go |
+  | --- | --- |
+  | from a live Brigadir task | one batch to that task's agent through [Hand to the agent](pull-requests-and-ci.md#hand-to-agent) (PR, reviewed commit, locations, finding ids); private findings stay private; the task's permissions decide whether a push needs confirmation |
+  | the person's own, no live task | the person, with `Hand to the agent to fix` in the review modal |
+  | a teammate's | GitHub: drafts (`Save drafts`), eligible comments (`Leave a comment`), or `Request changes` |
+  | a teammate with a verified Slack identity | optionally one short DM from the bot after GitHub got the feedback |
+
+- `Request changes`: `Never` · `Ask before sending` (default; the review modal with `What GitHub gets`) ·
+  `Automatically` (only with direct posting, the global `prComments` given to the agent and the repo allowed; only for
+  a verified blocking defect). When line comments are posted, the formal review is a short summary pointing to them.
+- **Re-review**: a new head queues one review of the difference from the last reviewed head (a rewritten branch: a full
+  one); pushes during a review collapse into one; earlier findings are checked against the new head (`fixed`, `still
+  open`, `your call`). A thread resolved on GitHub is not proof of a fix.
+
+<a id="pr-reviewer-ready"></a>
+
+### Ready for you
+
+All must hold at once: the PR is open and not a draft; a review **finished** successfully on the current head; no
+blocking finding or reviewer decision is open; no drafts wait for the person; checks passed (or `No checks` allowed for
+that repo); GitHub reports no conflict; no other reviewer's changes requested are open; no review, handoff or
+re-review is pending. A required human approval does not block it. An earlier change request from the person's own
+account reads `Ready for you · Review your change request`; Scout never approves to clear it.
+
+- One live [Needs you](#attention) request per PR and head: `choice #412 · Fix checkout rounding`, `Ready for you · 2
+  findings fixed · Checks passed`, `Open PR` · `Open the review`. Optional Slack DM: `Ready for you · choice #412`.
+- It clears on `I’ll review it`, on the person's GitHub verdict, or when the PR closes; opening the PR alone does not
+  clear it. A new commit or a failing check removes it at once.
+
+<a id="pr-reviewer-home"></a>
+
+### On the Overview
+
+A PR shows once, in its highest group, in the PR list row look (state glyph, title, checks glyph; `choice · #412 ·
+reason`; hover `Open the review` · `⋯`, expanded: author, reviewed commit, `Round 2 of 3`, open findings, comments,
+drafts, last activity):
+
+| Group | States |
+| --- | --- |
+| `Needs you` | `Ready for you`, `2 drafts for you`, `Your call`, `Budget reached`, `Review failed` |
+| `In progress` | `Queued`, `Reviewing · Round 1`, `Checking fixes · Round 2` |
+| `Waiting` | `Agent fixing · 2 findings`, `Waiting for author`, `CI running`, `Checks failed`, `Merge conflict`, `Draft` |
+| `Done today` | `Merged`, `Closed`, `Reviewed by you`, `Stopped` |
+
+The PR panel shows `Watched by Scout` beside the review's watch control; the row menu adds `Pause reviews` and `Stop
+watching`.
+
+<a id="pr-reviewer-limits"></a>
+
+### Limits and stopping
+
+| Limit | Default | At the limit |
+| --- | --- | --- |
+| Concurrent reviews | 2 | the rest queue |
+| Review rounds per PR | 3 | `Your call` with `Review again` · `Stop watching` |
+| Task budget | 500k tokens per provider | the existing `Budget reached` card |
+| Waiting for the author | 7 days | `No new commits for 7 days` · `Keep watching` · `Stop watching` |
+| Reminders to authors | 0 | — |
+
+A round is one review of a published head; a failed launch or a repeated delivery is not one. CI failures on Brigadir
+tasks use the [two-attempt CI policy](autonomy.md); Scout starts no repair loop. Merged or closed PRs stop at once;
+archiving the review task, `Stop watching` or removing the repo ends it; a PR back in draft waits.
+
+<a id="pr-reviewer-settings"></a>
+
+### Settings
+
+Groups added after Projects: **Pull requests** (`Waiting for you` on, `From Brigadir tasks` on, `Other pull
+requests` off, `Authors` `Everyone`, `Include bots` off) · **Review** (`Quickly / In a worktree`, `Agent / Crew`,
+`Review notes · Edit…`, `Watch new commits` on) · **Comments** (`Save drafts / Post confident comments` as a vertical
+list, `GitHub account @andy`, `Your autonomy settings keep comments as drafts.` · `Open Autonomy` when they do) ·
+**Rework** (`Hand findings to the PR task` on, `Request changes` `Never / Ask before sending / Automatically`, `Message
+the author in Slack` off) · **Ready for you** (`Require passing checks` on, `Allow PRs without checks` off) ·
+**Limits** · **Notifications** (`Needs you` on, `Send me a Slack DM` off until Slack is set, `Notify me when a review
+stops` on).
+
+<a id="pr-reviewer-record"></a>
+
+### The supervision record
+
+Per bot and PR, `~/.brigadir/bots/<id>/prs/<owner>-<repo>-<n>.json`: repo and number, review task id, originating task
+id, latest seen head, review in progress, last head reviewed **successfully** (a cancelled turn, a failed session or a
+reviewer without a verdict is not a success), round count, open finding ids, last handoff, GitHub verdict and
+notification, the current waiting or stop reason. The review task stays the source of findings and drafts. One active
+review per repo and PR across bots: a second bot sees `Watched by Scout` and `Open the review`.
+
+<a id="storage"></a>
+
+## Storage
+
+- `~/.brigadir/bots/bots.json` — `{schemaVersion, order: [id]}`.
+- `~/.brigadir/bots/<id>/bot.json` — `{schemaVersion, id, name, icon, instructions, template, projects, agent,
+  permissions, slack: {mode: 'brigadir' | 'own', handle?, team?, memberId?}, access: {people}, paused, collapsed,
+  panel: {width, open, tab}, scheduledChecks, settings?}` ([rule 10](../../AGENTS.md)); beside it `chats/`,
+  `triggers/`, `prs/`, `activity.jsonl`, `suggestions.json`, `memory.json` (its own layer), `slack/` (sealed tokens of
+  an own app).
+- Brigadir is `~/.brigadir/bots/brigadir/bot.json` for its panel and fold state; its chats, shared memory, setups and
+  Slack stay where they are (`~/.brigadir/assistant/`, `~/.brigadir/slack/`).
+- Main owns every file; the renderer reads through `bots:read` / `bots:changed` and acts through `bots:action`. Remote
+  clients and the phone get the bots' chats as they get the Brigadir chat today.
+
+<a id="later"></a>
+
+## Later
+
+- GitHub webhooks for triggers instead of the minute PR list.
+- Bots on the phone web version.
+- Triggers from Linear-like trackers other than Notion.
+- A dedicated `notion` glyph (the trigger UI uses `note` until then).
+- Sharing a bot with a team.
+
+<a id="non-goals"></a>
+
+## Non-goals
+
+- A bot that edits code or pushes by itself.
+- A Brigadir server: bots, triggers and Slack connections live in the app on the person's machine.
+- Bots answering a task's permission requests.

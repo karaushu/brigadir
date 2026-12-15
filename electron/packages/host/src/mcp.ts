@@ -896,7 +896,7 @@ const crewShapes: Record<CrewToolName, { description: string; shape: z.ZodRawSha
 	},
 	read_diff: {
 		description:
-			'Changed files of a worker task (up to 200); with path, the unified diff of one file with line numbers in the @@ headers. full:true returns the before and after text instead (up to 64 KiB each). Read one file at a time.',
+			'Changed files of a worker task (up to 200); with path, the unified diff of one file with line numbers in the @@ headers. full:true returns the before and after text instead (up to 64 KiB each). A submodule pointer has no text: its path returns submodule:true with the before and after commits. Read one file at a time.',
 		shape: {
 			taskId,
 			path: z.string().max(1024).optional(),
@@ -906,7 +906,7 @@ const crewShapes: Record<CrewToolName, { description: string; shape: z.ZodRawSha
 	},
 	submit_review: {
 		description:
-			"Send review comments to a worker task. Each comment names a changed file (project-relative path), start and end lines on the new side, and the text. The worker receives them as review comments. In a closure check of a task's own review, an item is either {replyTo: <finding id>, text} for a finding still open, or {path, start, text, introduced: true} for a problem the fix brought in.",
+			"Send review comments to a worker task. Each comment names a changed file (project-relative path), start and end lines on the new side, and the text; a submodule pointer is one line. The worker receives them as review comments. In a closure check of a task's own review, an item is either {replyTo: <finding id>, text} for a finding still open, or {path, start, text, introduced: true} for a problem the fix brought in.",
 		shape: {
 			taskId,
 			reviewId: z.string().max(128).optional(),

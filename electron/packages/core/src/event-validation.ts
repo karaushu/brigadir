@@ -426,7 +426,12 @@ const checks: Record<string, Check> = {
 			point: isReviewPoint,
 			state: (v) => ['passed', 'accepted', 'stopped', 'failed', 'outdated'].includes(String(v)),
 		},
-		{ failure: text, approval: (v) => v === true, open: number }
+		{
+			failure: text,
+			noResult: array(text),
+			approval: (v) => v === true,
+			open: number,
+		}
 	),
 	'smoke.started': object({ id: isId, steps: isSmokeStepList, limitMs: tokens }),
 	'smoke.extended': object({ id: isId, limitMs: tokens, by: (v) => v === 'person' }),

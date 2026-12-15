@@ -20,6 +20,7 @@ A task is stored as `projects/<projectId>/tasks/<taskId>/task.json` (`{schemaVer
 | `hasStarted` | The journal has a `turn.started`. |
 | `continuesTaskId` | Relay source (one-way link, see [Relay](#relay)). |
 | `originTaskId` | The task whose agent proposed this one with `create_task`. |
+| `startedBy` | `{bot, trigger?, chat?}` — the [bot](bots.md#bot-tasks) that started the task; the header and card read `Started by <bot>`. |
 | `relaySelection`, `relayIssue` | Which relay attachments were chosen; `summary-failed` \| `source-unavailable`. |
 | `archived`, `completedAt` | See [Archive](#archive). |
 | `agentRole` | The role a solo agent works as: `{templateId, name, instructions}`, a snapshot taken at creation ([Role](#sheet-role)). |
@@ -281,7 +282,7 @@ Shown at launch (and when a busy repo is chosen), before anything starts. Title 
 ## Backlog
 
 - `Add to backlog` on the sheet saves the task as `backlog`. Nothing is initialized; the tree snapshot is taken at `Start task`, as for any task. A backlog task holds no lock and no concurrency slot.
-- `Start task` (card menu, board, edit sheet) runs the same launch path as New task from the stored state (prompt, options, repos, crew, attachments) — there is no second launch code. An empty stored prompt is not delivered and never clears what the person typed in the composer.
+- `Start task` (card menu, board, edit sheet) runs the same launch path as New task from the stored state (prompt, options, repos, crew, attachments) — there is no second launch code. An empty stored prompt is not delivered and never clears what the person typed in the composer. The composer of a task that has not run shows the stored prompt; it empties once the host takes that prompt — as the first turn, or into the prompt queue when the turn has to wait (a [move to a worktree](autonomy.md#worktree) first, a held workspace).
 - Empty-task cleanup (`prompt` empty) never removes a backlog task.
 - Only the person creates backlog tasks; crew workers are never in the backlog.
 - The project screen shows backlog as its own last section, after recent tasks, outside the `⌘J` attention queue; the sidebar has no backlog chip — the card itself (open outline) carries it. See [Projects and board](projects-and-board.md), [Sidebar](sidebar.md).

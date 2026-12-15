@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	emptyTaskReviewDocument,
+	isTaskReview,
 	readTaskReviewDocument,
 	resolveReviewer,
 	reviewerStartFailure,
@@ -9,6 +10,7 @@ import {
 	taskReviewCommentState,
 	taskReviewCovers,
 	taskReviewLive,
+	taskReviewNoResult,
 	taskReviewPastLimit,
 	taskReviewRunning,
 	taskReviewStep,
@@ -122,6 +124,15 @@ describe('the loop of one read, one fix, one closure check (spec/reviews#loop)',
 		for (const state of ['passed', 'accepted', 'stopped', 'failed', 'outdated'] as const)
 			expect(reviewLoop(state, { kind: 'stop' })).toBeNull();
 	});
+	it('fails from every state whose host works, never while the person decides or after an end (spec/reviews#no-result)', () => {
+		for (const state of ['waiting', 'reading', 'fixing', 'verifying'] as const)
+			expect(reviewLoop(state, { kind: 'fail' }), state).toEqual({
+				state: 'failed',
+				action: 'finish',
+			});
+		for (const state of ['yours', 'passed', 'accepted', 'stopped', 'failed', 'outdated'] as const)
+			expect(reviewLoop(state, { kind: 'fail' }), state).toBeNull();
+	});
 	it('a late verdict of an earlier step changes nothing; a change outdates only an ended pass', () => {
 		expect(reviewLoop('fixing', { kind: 'read', findings: 2 })).toBeNull();
 		expect(reviewLoop('reading', { kind: 'verified', open: 0 })).toBeNull();
@@ -195,6 +206,33 @@ describe('the review document (spec/reviews#data)', () => {
 		expect(taskReviewAt(doc, 'mid')!.id).toBe(`r${taskReviewPastLimit + 1}`);
 		expect(taskReviewAt(doc, 'plan')).toBeNull();
 		expect(readTaskReviewDocument(doc, 't1')).toBe(doc);
+	});
+	it('a review that ended without a result names the reviewers that gave no verdict (spec/reviews#no-result)', () => {
+		const failure = 'Codex ended two turns without a verdict.';
+		const ended = review({ state: 'failed', failure, noResult: ['Codex'] });
+		expect(isTaskReview(ended)).toBe(true);
+		// The record is read back whole from `task-review.json`.
+		const doc = { ...emptyTaskReviewDocument, review: ended };
+		expect(readTaskReviewDocument(JSON.parse(JSON.stringify(doc)), 't1')?.review).toEqual(ended);
+		// A review that did not start has no such list.
+		expect(isTaskReview(review({ state: 'failed', failure }))).toBe(true);
+		for (const noResult of ['Codex', { 0: 'Codex' }, [1], [null], null])
+			expect(
+				isTaskReview({ ...review({ state: 'failed', failure }), noResult }),
+				JSON.stringify(noResult)
+			).toBe(false);
+	});
+	it('only a failed review with a reviewer named ended without a result (spec/reviews#no-result)', () => {
+		expect(taskReviewNoResult(review({ state: 'failed', noResult: ['Codex'] }))).toBe(true);
+		// It did not start: no reviewer, or one that failed to start.
+		expect(
+			taskReviewNoResult(review({ state: 'failed', failure: 'No reviewer is available.' }))
+		).toBe(false);
+		expect(taskReviewNoResult(review({ state: 'failed', noResult: [] }))).toBe(false);
+		for (const state of ['reading', 'verifying', 'yours', 'passed', 'stopped', 'outdated'] as const)
+			expect(taskReviewNoResult(review({ state, noResult: ['Codex'] })), state).toBe(false);
+		expect(taskReviewNoResult(null)).toBe(false);
+		expect(taskReviewNoResult(undefined)).toBe(false);
 	});
 	it('a pass, an acceptance or a stop covers exactly the trees it read', () => {
 		const now = [{ scopeId: 's1', tree: 'a'.repeat(40) }];
@@ -461,6 +499,19 @@ describe('journal and commands (spec/reviews#data, rule 2)', () => {
 			isSessionEvent({ kind: 'task-review.finished', id: 'r1', point: 'mid', state: 'disputed' })
 		).toBe(false);
 		expect(isSessionEvent({ kind: 'task-review.started', id: 'r1', point: 'later' })).toBe(false);
+	});
+	it('task-review.finished takes the reviewers that gave no verdict as a list of names (spec/reviews#no-result)', () => {
+		const finished = {
+			kind: 'task-review.finished',
+			id: 'r1',
+			point: 'mid',
+			state: 'failed',
+			failure: 'Codex ended two turns without a verdict.',
+		};
+		expect(isSessionEvent({ ...finished, noResult: ['Codex'] })).toBe(true);
+		expect(isSessionEvent({ ...finished, noResult: ['Codex', 'Claude'] })).toBe(true);
+		for (const noResult of ['Codex', { 0: 'Codex' }, [1], [null], null, true])
+			expect(isSessionEvent({ ...finished, noResult }), JSON.stringify(noResult)).toBe(false);
 	});
 	it('a start without reviewers carries why nobody reviews; the person decides with fix or accept', () => {
 		const base = { kind: 'startReview', who: { kind: 'agent' }, instructions: '', guidance: '' };

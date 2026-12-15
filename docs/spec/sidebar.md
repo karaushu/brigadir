@@ -116,14 +116,14 @@ pointer travels along the rail. No stripes or borders.
 | `Pull requests` | `pr-branch` | PR list, see [Pull requests](pull-requests-and-ci.md) | accent pill: PRs waiting for your review | `⌃⌘2` · `Alt+2` |
 | `Notes` | `note` | Notes screen and the notes list, see [Notes](notifications-slack-notes-and-schedules.md) | none | `⌃⌘3` · `Alt+3` |
 | `Schedules` | `schedule` | Schedules screen and list, see [Schedules](notifications-slack-notes-and-schedules.md) | dot: red — last run failed, amber — missed run waits, accent — a run is working | `⌃⌘4` · `Alt+4` |
-| `Brigadir` | `helmet-chat` | the Brigadir chat and its list of setups and recent changes, see [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat-entry) | accent dot: a setup is left unfinished | `⌃⌘5` · `Alt+5` |
+| `Bots` | `bots` | bots and their chats — Brigadir first — with the bot panel, see [Bots](bots.md#section) | amber pill: bots' Needs you requests; else accent dot: a setup is left unfinished | `⌃⌘5` · `Alt+5` |
 | `Todo` | `todo` | to-do lists and the open list, see [Todo](todo-and-slack-inbox.md#todo-entry) | none | `⌃⌘6` · `Alt+6` |
 | `Slack` | `slack` | Slack conversations by folder, day and week summaries, see [Slack section](todo-and-slack-inbox.md#slack-inbox-entry) | amber pill: conversations in `Needs reply` | `⌃⌘7` · `Alt+7` |
 
 - Count pill: 14 px high, 3 px from the tile's top and 2 px from its right edge, 9 / 700, ringed 2 px in the rail colour;
   amber is `--amber-fill` under `--on-amber`, accent is `--accent-fill` under `--selfg`; above 9 it reads `9+`.
 - Dots (Schedules, Brigadir, the foot's tiles): 7 px, 8 px in from the tile's top-right corner, ringed 2 px in the rail colour.
-- Shortcuts are `View` menu items (commands `section-tasks`, `section-prs`, `notes`, `schedules`, `section-brigadir`, `section-todo`, `section-slack`); ☰ on Windows/Linux has
+- Shortcuts are `View` menu items (commands `section-tasks`, `section-prs`, `notes`, `schedules`, `section-bots`, `section-todo`, `section-slack`); ☰ on Windows/Linux has
   the same items.
 - A module that is off (Pull requests, Notes, Schedules, Todo, Slack) removes its tile; the other shortcuts do not shift.
 - Clicking the open section's tile, or pressing its shortcut again, hides/shows the sidebar. Another section's tile shows

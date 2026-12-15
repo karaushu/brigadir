@@ -1,5 +1,5 @@
 import { _electron as electron, expect, test, type Page } from '@playwright/test';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
@@ -262,6 +262,130 @@ test('a plan is reviewed before the person approves it @area:review', async ({},
 					.map((entry) => entry.params.outcome.optionId)
 			)
 			.toEqual(['reject', 'exit-plan-default']);
+	} finally {
+		await app.close();
+		await run('pkill', ['-f', root]).catch(() => {});
+		await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
+	}
+});
+
+// spec/reviews#no-result: a reviewer that ends its turn without a verdict is reminded once; a second such turn ends the review `failed` with
+// the reviewer named, on the review's record and in the task's journal. The reviewer is a real host process on the task's own provider; the
+// fixture plays it and, for a task titled «no verdict», answers every turn of the check with words only.
+test('a reviewer that gives no verdict twice ends the review without a result @area:review', async () => {
+	test.setTimeout(240_000);
+	const root = await mkdtemp(join(tmpdir(), 'brigadir-task-review-')),
+		repo = join(root, 'repo'),
+		data = join(root, 'data');
+	await mkdir(repo);
+	const git = (...args: string[]) =>
+		run('git', args, {
+			cwd: repo,
+			env: {
+				...process.env,
+				GIT_AUTHOR_NAME: 'T',
+				GIT_AUTHOR_EMAIL: 't@x',
+				GIT_COMMITTER_NAME: 'T',
+				GIT_COMMITTER_EMAIL: 't@x',
+			},
+		});
+	await git('init', '-q', '-b', 'main');
+	await writeFile(join(repo, 'README.md'), 'hello\n');
+	await git('add', '-A');
+	await git('commit', '-q', '-m', 'init');
+	const dir = join(data, 'projects/project'),
+		tasks = join(dir, 'tasks');
+	await mkdir(join(tasks, 'task'), { recursive: true });
+	await writeFile(
+		join(dir, 'project.json'),
+		JSON.stringify({ schemaVersion: 1, project: { id: 'project', name: 'repo', path: repo } })
+	);
+	await writeFile(
+		join(tasks, 'task/task.json'),
+		JSON.stringify({
+			schemaVersion: 1,
+			task: {
+				id: 'task',
+				projectId: 'project',
+				title: 'No verdict output',
+				status: 'done',
+				provider: 'claude',
+				prompt: 'Write the output',
+			},
+		})
+	);
+	await writeFile(
+		join(data, 'settings.json'),
+		// spec/reviews#who: Codex off pins the reviewer to a fresh session of the task's own provider, which the fixture agent plays.
+		JSON.stringify({
+			schemaVersion: 1,
+			settings: {
+				appearance: 'light',
+				language: 'en',
+				agents: { ...defaultAppSettings.agents, enabled: { claude: true, codex: false } },
+			},
+		})
+	);
+	const app = await electron.launch({
+		executablePath,
+		args: [desktop, `--user-data-dir=${join(root, 'profile')}`],
+		env: {
+			...env,
+			BRIGADIR_DATA_DIR: data,
+			BRIGADIR_TEST_AGENT: fixtureAgent,
+			BRIGADIR_FIXTURE_SCENARIO: 'crew',
+		},
+	});
+	type Journal = {
+		event: { kind: string; id?: string; state?: string; text?: string; noResult?: string[] };
+	}[];
+	const journal = async (task: string): Promise<Journal> =>
+		(await readFile(join(tasks, task, 'events.jsonl'), 'utf8').catch(() => ''))
+			.trim()
+			.split('\n')
+			.filter(Boolean)
+			.map((line) => JSON.parse(line));
+	try {
+		const page = await app.firstWindow();
+		await page.getByText('No verdict output', { exact: true }).first().click();
+		await page.getByRole('main').getByRole('button', { name: 'Start', exact: true }).click();
+		await expect(page.getByText('The host is disconnected.')).toBeHidden({ timeout: 30_000 });
+		await send(page, '@write out/result.txt done');
+		await expect(page.getByText('wrote out/result.txt')).toBeVisible({ timeout: 60_000 });
+		await send(page, '@call propose_review {"summary":"The output file is written."}');
+		const card = page.locator('[data-review-proposal]');
+		await expect(card).toBeVisible({ timeout: 30_000 });
+		await card.getByRole('button', { name: 'Start review', exact: true }).click();
+		// The check and its one reminder both end without a verdict: the strip leaves the running review for the failed one.
+		await expect(page.locator('[data-review-strip="failed"]')).toBeVisible({ timeout: 90_000 });
+		// The review's record names the silent reviewer.
+		const { review } = JSON.parse(await readFile(join(tasks, 'task/task-review.json'), 'utf8')) as {
+			review: { id: string; state: string; failure?: string; noResult?: string[] };
+		};
+		expect(review.state).toBe('failed');
+		expect(review.noResult).toHaveLength(1);
+		expect(review.noResult![0]).toBeTruthy();
+		expect(review.failure).toBeTruthy();
+		// The task's journal ends the review with the same reviewer.
+		await expect
+			.poll(async () =>
+				(await journal('task'))
+					.map((record) => record.event)
+					.filter((event) => event.kind === 'task-review.finished' && event.id === review.id)
+					.map((event) => ({ state: event.state, noResult: event.noResult }))
+			)
+			.toEqual([{ state: 'failed', noResult: review.noResult }]);
+		// The reviewer was prompted twice for its one check and no more: the check, then the reminder (spec/crew#no-verdict).
+		// The mark carries the round's own id, not the review's.
+		const prompts: string[] = [];
+		for (const id of await readdir(tasks))
+			if (id !== 'task')
+				for (const { event } of await journal(id))
+					if (event.kind === 'turn.started' && event.text?.includes('(reviewId ')) prompts.push(id);
+		expect(prompts).toHaveLength(2);
+		expect(new Set(prompts).size).toBe(1);
+		// The journal's event reads back into the chat as the review's failed row.
+		await expect(page.locator('[data-review-row="failed"]')).toBeVisible();
 	} finally {
 		await app.close();
 		await run('pkill', ['-f', root]).catch(() => {});

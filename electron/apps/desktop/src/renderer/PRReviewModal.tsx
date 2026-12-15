@@ -307,7 +307,7 @@ export function PRReviewModal({
 		/** The exact line that ⌘+click or `Back to {file}` lands on; `navigation` counts every move so a late lookup loses. */ [
 			reveal,
 			setReveal,
-		] = useState<{ path: string; line: number; id: number } | null>(null),
+		] = useState<{ path: string; line: number; id: number; unchanged: boolean } | null>(null),
 		[navigation, setNavigation] = useState(0),
 		landings = useRef(0),
 		[diffs, setDiffs] = useState<Record<string, FileDiff | 'loading' | 'failed'>>({}),
@@ -361,9 +361,10 @@ export function PRReviewModal({
 	useEffect(() => {
 		if (!files.length) return;
 		// spec/pull-requests-and-ci#pr-definition: a definition in a file the PR did not change stays open; anything else falls back with its crumb.
-		const shown = path ? diffs[path] : undefined,
-			left = typeof shown === 'object' && !shown.unchanged;
-		if (path && (files.some((file) => file.path === path) || (reveal?.path === path && !left)))
+		if (
+			path &&
+			(files.some((file) => file.path === path) || (reveal?.path === path && reveal.unchanged))
+		)
 			return;
 		goTo(files[0]!.path, null);
 	}, [files.map((file) => file.path).join('\n')]);
@@ -436,10 +437,10 @@ export function PRReviewModal({
 		} else setLanding(null);
 	};
 	/** spec/pull-requests-and-ci#pr-definition: open `file` on `line` exactly, with the crumb back (or none on the way back). */
-	const land = (file: string, line: number, next: PRCrumb | null) => {
+	const land = (file: string, line: number, unchanged: boolean, next: PRCrumb | null) => {
 		setPath(file);
 		setLanding({ path: file, start: line, end: line });
-		setReveal({ path: file, line, id: ++landings.current });
+		setReveal({ path: file, line, id: ++landings.current, unchanged });
 		setNavigation((value) => value + 1);
 		setCrumb(next);
 	};
@@ -1062,10 +1063,17 @@ export function PRReviewModal({
 									reveal={reveal?.path === path ? reveal : null}
 									navigation={navigation}
 									onBack={() => {
-										if (crumb?.from) land(crumb.from.path, crumb.from.line, null);
+										if (!crumb?.from) return;
+										const from = diffs[crumb.from.path];
+										land(
+											crumb.from.path,
+											crumb.from.line,
+											typeof from === 'object' && Boolean(from.unchanged),
+											null
+										);
 									}}
 									onGoTo={(place, word, from) =>
-										land(place.path, place.line, {
+										land(place.path, place.line, !place.changed, {
 											text: word,
 											start: place.line,
 											end: place.line,

@@ -20,6 +20,7 @@ A task is stored as `projects/<projectId>/tasks/<taskId>/task.json` (`{schemaVer
 | `hasStarted` | The journal has a `turn.started`. |
 | `continuesTaskId` | Relay source (one-way link, see [Relay](#relay)). |
 | `originTaskId` | The task whose agent proposed this one with `create_task`. |
+| `startedBy` | `{bot, trigger?, chat?}` — the [bot](bots.md#bot-tasks) that started the task; the header and card read `Started by <bot>`. |
 | `relaySelection`, `relayIssue` | Which relay attachments were chosen; `summary-failed` \| `source-unavailable`. |
 | `archived`, `completedAt` | See [Archive](#archive). |
 | `agentRole` | The role a solo agent works as: `{templateId, name, instructions}`, a snapshot taken at creation ([Role](#sheet-role)). |

@@ -679,6 +679,39 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | This looks like a secret: secrets are never kept. | Схоже на секрет: секретів не зберігаю. | A save refused as a token or password. | |
 | Brigadir: memory | Бригадир: памʼять | The memory pass in Customize per action. | |
 
+### Bots
+
+| English | Ukrainian | Meaning | Avoid |
+|---|---|---|---|
+| Bots | Боти | The rail section and its list; Brigadir is the first bot. | «Асистенти», «Агенти» (an agent runs a task) |
+| bot | бот | A named Brigadir with its own instructions, projects, permissions and triggers. Never a task or a foreman. | «асистент» |
+| All bots | Усі боти | The row and screen with every bot's requests, activity and work. | |
+| New bot… | Новий бот… | | «Створити бота» |
+| Bot icon | Іконка бота | The picker; same as the project icon's. | «Аватар» |
+| Instructions | Інструкції | What the bot is for and how it works, in the person's words. | «Хто він», «Промпт» |
+| Overview · Triggers · Memory · Settings | Огляд · Тригери · Памʼять · Налаштування | The bot panel's tabs. | «Головна» |
+| Recent activity | Нещодавно | Overview section: what the bot did. | |
+| trigger | тригер | A rule: what it listens to → event → filters → action. | «правило», «автоматизація» |
+| New trigger · Create trigger · Open trigger | Новий тригер · Створити тригер · Відкрити тригер | | |
+| Listens to · Event · Action | Слухає · Подія · Дія | The trigger editor's fields: what the trigger listens to (Schedule, GitHub, Notion, Slack, Brigadir), the event, what the bot does. | «Джерело» (that is a saved source) |
+| Run once | Один раз | A one-off event trigger. | |
+| Reply in chat · Start a task · Post to Slack | Відповісти в чаті · Запустити задачу · Написати в Slack | The three actions. | |
+| Started by {bot} | Запустив {bot} | A task's origin when a bot started it. | «Від бота» |
+| Through Brigadir · Own Slack app | Через Бригадира · Власний застосунок Slack | How a bot is reached in Slack. | |
+| Handed to {bot} | Передав {bot} | Brigadir's card after a handoff. | |
+| {bot} · via Brigadir | {bot} · через Бригадира | A bot's message posted by Brigadir's Slack app. | |
+| Who takes it? | Хто візьме? | Brigadir's choice when several bots fit. | |
+| No bot handles this. | Жоден бот за це не відповідає. | | |
+| joint chat | спільний чат | One chat of several bots on one request. | «група» |
+| Plan (joint chat) | План | The lead's first card: who does what. | |
+| Turn limit reached | Ліміт ходів вичерпано | `{n} of {n} messages` · `{n} з {n} повідомлень`. | |
+| Find suggestions · Scheduled checks | Знайти пропозиції · Перевірки за розкладом | A bot's read-only look-around. | «Озирнутися» |
+| Ready for you | Готовий для тебе | A PR the PR reviewer considers ready for the person's review. | «Можна глянути» |
+| Watched by {bot} | Стежить {bot} | A PR whose review a bot follows. | |
+| Pause bot · Resume bot · Delete bot… | Призупинити бота · Відновити бота · Видалити бота… | | |
+| Matches {n} open PRs now | Зараз підходить {n} відкритий PR · підходять {n} відкриті PR · підходить {n} відкритих PR · підходить {n} відкритого PR | The trigger editor's live line; four forms (rule 9). | |
+| Open at login | Відкривати під час входу | Settings ▸ Language ▸ Startup. | «Автозапуск» |
+
 ## Search
 
 | English | Ukrainian | Meaning | Avoid |

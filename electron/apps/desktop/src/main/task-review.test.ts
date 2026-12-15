@@ -5,7 +5,19 @@ import { promisify } from 'node:util';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore, atomicJson } from '@brigadir/persistence';
-import type { AgentCheck, ProviderCatalog } from '@brigadir/core';
+import {
+	builtinAgentTemplates,
+	resolveCrewAgent,
+	taskReviewers,
+	taskReviewRootId,
+	taskReviewRootName,
+	taskReviewSpec,
+	templateLookup,
+	type AgentCheck,
+	type AgentProvider,
+	type CrewWorkerRecord,
+	type ProviderCatalog,
+} from '@brigadir/core';
 import { memberState, readTaskReview, rememberedReviewCrew, reviewerFor } from './task-review';
 
 const run = promisify(execFile);
@@ -193,6 +205,128 @@ describe('what the window reads (spec/reviews#strip, spec/reviews#before-pr)', (
 		expect(memberState({ state: 'reading' } as never, null, 'n1', 'failed', [])).toMatchObject({
 			state: 'failed',
 		});
+	});
+	/** A task whose mid-task review counts two reviewers, Codex and Claude, each with its own task; the first read went out to both. */
+	async function reviewed(review: Record<string, unknown>) {
+		const { store, key } = await task();
+		const agent = (provider: AgentProvider, name: string) =>
+			resolveCrewAgent(
+				{ id: 'reviewer', name, template: 'reviewer', provider },
+				{ lookup: templateLookup([...builtinAgentTemplates]), defaultProvider: provider },
+				[],
+				false
+			);
+		const reviewers = taskReviewers([agent('codex', 'Codex'), agent('claude', 'Claude')]);
+		await store.updateTask(key, { reviewCrew: taskReviewSpec('claude', reviewers) });
+		const workers: CrewWorkerRecord[] = [];
+		for (const node of reviewers) {
+			const worker = await store.createTask(key.projectId, 'reviews the changes', node.provider);
+			workers.push({
+				taskId: worker.id,
+				nodeId: node.id,
+				name: node.name,
+				title: 'reviews the changes',
+				createdAt: '2026-01-01T00:00:00.000Z',
+				planPartId: null,
+			});
+		}
+		const dir = await store.taskDir(key);
+		await atomicJson(join(dir, 'crew-workers.json'), { schemaVersion: 1, workers });
+		await atomicJson(join(dir, 'crew-reviews.json'), {
+			schemaVersion: 1,
+			reviews: [
+				{
+					reviewId: 'run-1',
+					taskId: key.id,
+					nodeId: taskReviewRootId,
+					name: taskReviewRootName,
+					title: 'T',
+					reportSeq: 1,
+					reportHash: 'h',
+					scopeSnapshots: [],
+					round: 1,
+					reviewerNodeIds: reviewers.map((node) => node.id),
+					dispatched: reviewers.map((node) => node.id),
+					verdicts: [],
+					state: 'cancelled',
+					createdAt: '2026-01-01T00:00:00.000Z',
+				},
+			],
+		});
+		await atomicJson(join(dir, 'task-review.json'), {
+			schemaVersion: 2,
+			proposal: null,
+			review: {
+				id: 'm1',
+				point: 'mid',
+				target: { taskId: key.id },
+				startedBy: 'agent',
+				who: { kind: 'agent' },
+				instructions: '',
+				guidance: '',
+				startedAt: '2026-01-01T00:00:00.000Z',
+				state: 'reading',
+				round: 1,
+				passes: 0,
+				reviewers: reviewers.map((node) => node.name),
+				trees: [],
+				...review,
+			},
+			past: [],
+		});
+		const view = await readTaskReview(store, key, async () => ({ comments: [] }));
+		return { view, workers };
+	}
+	it('a review that ended without a result keeps its reviewers: the silent one reads no-result, the other stopped (spec/reviews#no-result)', async () => {
+		const { view, workers } = await reviewed({
+			state: 'failed',
+			failure: 'Codex ended two turns without a verdict.',
+			noResult: ['Codex'],
+			finishedAt: '2026-01-01T00:05:00.000Z',
+		});
+		expect(view.review).toMatchObject({ state: 'failed', noResult: ['Codex'] });
+		expect(view.members.map((member) => [member.name, member.provider, member.state])).toEqual([
+			['Codex', 'codex', 'no-result'],
+			['Claude', 'claude', 'stopped'],
+		]);
+		// Each row still leads to its reviewer's log.
+		expect(view.members.map((member) => member.taskId)).toEqual(
+			workers.map((worker) => worker.taskId)
+		);
+	});
+	it('a review that did not start counts no reviewer, whatever an earlier review left in the crew (spec/reviews#surfaces)', async () => {
+		const { view } = await reviewed({
+			state: 'failed',
+			failure: 'No reviewer is available: no agent is signed in.',
+			finishedAt: '2026-01-01T00:00:00.000Z',
+		});
+		expect(view.review).toMatchObject({ state: 'failed' });
+		expect(view.members).toEqual([]);
+		// The same crew under a review that runs has its rows: the empty list above is the failed start, not the fixture.
+		const running = await reviewed({ state: 'reading' });
+		expect(running.view.members.map((member) => member.name)).toEqual(['Codex', 'Claude']);
+	});
+	it('a reviewer cut off by a review that ended without a result reads stopped, not starting or did not start (spec/reviews#no-result)', () => {
+		const failed = { state: 'failed', noResult: ['Codex'] } as never;
+		const run = (verdicts: unknown[]) =>
+			({ verdicts, state: 'cancelled', round: 1, dispatched: ['n1', 'n2'] }) as never;
+		expect(memberState(failed, run([]), 'n1', 'done', [])).toEqual({
+			state: 'stopped',
+			findings: 0,
+			since: null,
+		});
+		expect(memberState(failed, null, 'n1', null, [])).toMatchObject({ state: 'stopped' });
+		// Its session ended with the stop: still stopped.
+		expect(memberState(failed, run([]), 'n1', 'failed', [])).toMatchObject({ state: 'stopped' });
+		// Another reviewer's verdict is not this one's.
+		const other = {
+			reviewerNodeId: 'n2',
+			reviewer: 'Claude',
+			approved: true,
+			comments: 0,
+			at: '2026-01-01T00:00:00.000Z',
+		};
+		expect(memberState(failed, run([other]), 'n1', 'done', [])).toMatchObject({ state: 'stopped' });
 	});
 	it('Create PR during a mid-task review expands that review instead of starting one', async () => {
 		const { store, key } = await task();

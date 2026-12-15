@@ -213,6 +213,13 @@ problem the fix brought in) is accepted.`), a `replyTo` that is not this reviewe
 - **Stop.** `Stop` (strip) cancels the open round and shuts the reviewers down; their tasks stay as the review's log until
   the task is archived or deleted, and their worktrees and branches go ([Reviewer sessions](#reviewer-sessions)). The
   review ends `stopped`.
+- <a id="no-result"></a>**No result.** A reviewer that ends two turns of a round by itself without a verdict
+  ([Crew](crew.md#no-verdict)) ends the review `failed`: the open round is cancelled and the reviewers shut down as on
+  `Stop`, `failure` reads `<reviewer> ended two turns without a verdict.` and `noResult` names the reviewer. While the
+  task's agent waits it is prompted once: after a `mid` review, `The mid-task review ended without a result:
+<reviewer> gave no verdict. Continue the task.`; after a `pre-pr` review the agent started, `The review before the
+pull request ended without a result: <reviewer> gave no verdict. Open the pull request and say that it was not
+reviewed, or push to it if it is open.` A plan review prompts nothing: the plan waits for the person.
 - <a id="reviewer-questions"></a>**A reviewer's question.** A reviewer asks the author of the code it reviews — the
   task's agent — with [`ask_foreman`](crew.md#ask-foreman), never that agent's foreman: the review is the author's own,
   and so is the answer. The question arrives as a prompt with its `questionId`, headed ``Reviewer `<reviewer> · <its
@@ -306,7 +313,7 @@ the state in muted text, the **step track**, actions, chevron.
   (`agent-backlog`, `--fg3`), live (spinner), waiting for the person (`agent-question`, `--amber`), passed or accepted
   (`check-pass`, `--green`), stopped, failed or outdated (`stop`, `--fg3`). The current review's step has the `--tint2`
   fill; a hovered step `--tint`. Each step has the tooltip `Plan review`, `Mid-task review`, `Review before PR`
-  (with its review's own state: `stopped`, `did not start` and `outdated` share the glyph, not the word). A click opens
+  (with its review's own state: `stopped`, `did not start`, `no result` and `outdated` share the glyph, not the word). A click opens
   the strip on that step's findings.
 - **A narrow column** (the chat beside an open panel): the title and the state with its findings link keep their room;
   the step track gives way first and hides while the text would be cut beside it, then the text ends with `…`. The
@@ -326,6 +333,7 @@ the state in muted text, the **step track**, actions, chevron.
 | Accepted                               | `check-pass` (`--fg2`)   | `Review closed` · `N accepted`                                                   | before PR: `Create PR` or `Open PR`, `×`; mid-task and plan: `×`           | —              |
 | Stopped                                | `stop`                   | `Review stopped` · `<N findings>` or `no findings`                               | `Start again…` (the plan: `Review again` while a plan waits), `×`          | —              |
 | Could not start                        | `agent-failed` (`--red`) | `Review did not start` · `<reviewer>: <reason>` or `No reviewer is available: …` | `Cancel`, `Retry` (primary)                                                | —              |
+| No result                              | `agent-failed` (`--red`) | `Review has no result` · `<reviewer> ended two turns without a result`           | `Cancel`, `Retry` (primary)                                                | —              |
 
 - `<point>` is `plan`, `mid-task` or `before PR`. **The findings count is a link** wherever it stands — the strip row
   and the chat rows: a dotted underline in the text colour at rest, solid on hover; a click expands the strip on the
@@ -335,6 +343,8 @@ the state in muted text, the **step track**, actions, chevron.
   keep passing over every provider that did not start since the first one; once nobody is left, the review is recorded
   as `No reviewer is available: …` and the next `Retry` tries every provider again. Another start (the launch dialog,
   the agent, the gate) begins anew.
+- `Retry` on a review that [ended with no result](#no-result) passes over the provider of the reviewer that gave
+  none, the same way; `Cancel` hides the strip.
 - `Cancel` stops a review that still waits for the read and hides the strip once it has stopped; while the task's host
   is not connected it is disabled, as `Retry` is.
 - A reviewer that did not start names its reason: the last message its agent wrote in the turn its session failed (a
@@ -346,7 +356,7 @@ the state in muted text, the **step track**, actions, chevron.
 - `Create PR` has no ellipsis although it opens the New PR dialog: the strip names the step, not the dialog — an
   exception to the `…` rule of [UI copy](../ui-copy.md) that holds only here.
 - **Expanded** (chevron or a click on the row): a full-width segment `Plan · Mid-task · Before PR` that picks whose review the sections show; `Reviewer` — a row per reviewer: provider glyph,
-  `name · provider`, its state and time (`reading · 1m 12s`, `N findings`, `checking`, `approved`), `Log`, and under it
+  `name · provider`, its state and time (`reading · 1m 12s`, `N findings`, `checking`, `approved`, `no result`), `Log`, and under it
   the [remark](#remark) of an approval, if any; and
   `Findings N` — a row per finding: its text, `path:line · reviewer` (the file's whole path, mono, muted) and its tag. Open and new findings
   stand first with the reviewer's reason under them. A click on a finding opens its thread in the diff. The plan's sections differ ([Plan review
@@ -359,7 +369,7 @@ the state in muted text, the **step track**, actions, chevron.
   `review · <point> · <agent> · N fixed · N answered`; for the plan the findings row adds `· <N gaps>`, and a review
   that the plan's approval ended reads `review · plan · ended by the approval · <N findings> open`; `review · <point> · <N findings> open` (amber) or `passed`
   (green); `review · <point> · Fix N · by you`; `review · <point> · accepted · by you`; `review · <point> · stopped by
-you`; `review · <point> · did not start`; `review · <point> · changed after the review`. Journals written before these rows keep their older rows (`review · <who> · round 1 of 2 started` and the round rows).
+you`; `review · <point> · did not start`; `review · <point> · <reviewer> · no result`; `review · <point> · changed after the review`. Journals written before these rows keep their older rows (`review · <who> · round 1 of 2 started` and the round rows).
 
 <a id="surfaces"></a>
 
@@ -380,7 +390,8 @@ you`; `review · <point> · did not start`; `review · <point> · changed after 
   Review` while it reads or checks, `· N findings · waits` while the agent fixes (N = what it filed), `· Approved`,
   `· N open` in amber with the amber `needs-you` glyph while the person decides (N = its findings still open, so it
   agrees with the task's line), `· Accepted` after the person's `Accept`, `· Review stopped`, `· Review did not start`
-  (a reviewer counted by a review that then failed). A solo task has its reviewer card, with the reviewer count, only
+  (a reviewer counted by a review that then failed), `· No result` with the `failed` glyph (the reviewer that gave no verdict; the review
+  keeps its reviewers' rows). A solo task has its reviewer card, with the reviewer count, only
   while the current review counts reviewers: before its first review, and after a review that did not start, it is a
   plain task row until the next review starts. A review
   waiting for the person makes the task `needs-you` with the reason line `Review · <N findings> open`; the card takes
@@ -736,7 +747,8 @@ A Small task, or a task with no class, that grows past the limit gets a mid-task
   `startedAt`, `state` ∈ `waiting | reading | fixing | verifying | yours | passed | accepted | stopped | failed |
 outdated`, `round` (runs opened: 1 = the read, then closure checks), `passes` (author passes), `reviewers`,
   `trees` (the result tree per repo of the last run), `base?`, `batch?` (the last batch sent to the agent: the turn
-  that takes it opens the closure check, also after a restart), `failure?`, `finishedAt?`, `arbiter?` (the
+  that takes it opens the closure check, also after a restart), `failure?`, `noResult?` (the reviewers that gave no
+  verdict, when that ended the review), `finishedAt?`, `arbiter?` (the
   [arbiter's](autonomy.md#disputes) latest round: `round`, `state` ∈ `reading | ruled | failed | cancelled`, `name?`,
   `provider?`, `failure?`, `rulings?` — kept before its effects, `handover?`, `at`). A plan review adds `plan`
   (`kind` ∈ `approval | split`; `id`, `revision`, `text` — the permission request or the crew plan presented last, its
@@ -759,7 +771,7 @@ introduced?, accepted?}` (`disputed` of older files reads as `open`).
   pass the agent answered with `review_reply`, the rest count as fixed until the closure check),
   `task-review.verified` (`closed`, `open`, `introduced`, `arbiter?` — the open findings go to the
   [arbiter](autonomy.md#disputes)), `task-review.decided` (`decision` ∈ `fix | accept`,
-  `findings`), `task-review.finished` (`state` ∈ `passed | accepted | stopped | failed | outdated`, `failure?`, `open?` and
+  `findings`), `task-review.finished` (`state` ∈ `passed | accepted | stopped | failed | outdated`, `failure?`, `noResult?`, `open?` and
   `approval?` when the plan's approval ended it). `source.saved` (`id`, `title`, `url?`, `chars`). `task.class`
   (`class` ∈ `small | medium | large`, `reason` — the agent's line, empty for the host's, `by` ∈ `agent | host`,
   `previous?`, `cause?` ∈ `threshold | hire` for the host's, `files?` and `lines?` of a tripwire). `plan.mode`

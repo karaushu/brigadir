@@ -18,6 +18,7 @@ import {
 	isTaskSourcesDocument,
 	taskReviewCovers,
 	taskReviewLive,
+	taskReviewNoResult,
 	taskReviewRunning,
 	templateLookup,
 	inTask,
@@ -222,7 +223,9 @@ export async function readTaskReview(
 		runs = (Array.isArray(runsDoc?.reviews) ? runsDoc.reviews : [])
 			.filter(isReviewRun)
 			.filter((run) => run.taskId === key.id);
-	const run = current.state === 'failed' ? null : (runs.at(-1) ?? null);
+	// spec/reviews#no-result: a review that ended without a result had started — it keeps its reviewers and its last round.
+	const started = current.state !== 'failed' || taskReviewNoResult(current);
+	const run = started ? (runs.at(-1) ?? null) : null;
 	const snapshot = await review(key).catch(() => ({ comments: [] }) as ReviewSnapshot);
 	const ids = new Set([current.id, ...doc.past.map((item) => item.id)]);
 	const comments: TaskReviewCommentRow[] = snapshot.comments
@@ -258,39 +261,42 @@ export async function readTaskReview(
 				kind: finding.kind,
 				...(finding.where ? { where: finding.where } : {}),
 			});
-	const members: TaskReviewMember[] =
-		current.state === 'failed'
-			? []
-			: await Promise.all(
-					nodes.map(async (node) => {
-						const record = records.findLast((item) => item.nodeId === node.id),
-							taskId = typeof record?.taskId === 'string' ? record.taskId : null,
-							worker = taskId
-								? await store.task({ projectId: key.projectId, id: taskId }).catch(() => null)
-								: null;
-						return {
-							name: node.name,
-							provider: node.provider,
-							taskId,
-							...memberState(
-								current,
-								run,
-								node.id,
-								worker?.status ?? null,
-								comments.filter(
-									(item) =>
-										item.reviewId === current.id &&
-										item.reviewer === node.name &&
-										item.kind !== 'gap'
-								)
-							),
-							// A stopped review shows its reviewers as stopped, so the reason is read only while it shows.
-							...(worker?.status === 'failed' && current.state !== 'stopped'
-								? await startFailure(store, key, taskId!, worker.failure)
-								: {}),
-						};
-					})
-				);
+	const members: TaskReviewMember[] = !started
+		? []
+		: await Promise.all(
+				nodes.map(async (node) => {
+					const record = records.findLast((item) => item.nodeId === node.id),
+						taskId = typeof record?.taskId === 'string' ? record.taskId : null,
+						worker = taskId
+							? await store.task({ projectId: key.projectId, id: taskId }).catch(() => null)
+							: null;
+					return {
+						name: node.name,
+						provider: node.provider,
+						taskId,
+						...memberState(
+							current,
+							run,
+							node.id,
+							worker?.status ?? null,
+							comments.filter(
+								(item) =>
+									item.reviewId === current.id && item.reviewer === node.name && item.kind !== 'gap'
+							)
+						),
+						// spec/reviews#no-result: the reviewer whose silence ended the review.
+						...(current.state === 'failed' && current.noResult?.includes(node.name)
+							? { state: 'no-result' as const }
+							: {}),
+						// A stopped review shows its reviewers as stopped, so the reason is read only while it shows.
+						...(worker?.status === 'failed' &&
+						current.state !== 'stopped' &&
+						current.state !== 'failed'
+							? await startFailure(store, key, taskId!, worker.failure)
+							: {}),
+					};
+				})
+			);
 	const changed =
 		current.trees.length > 0 &&
 		current.trees.some(
@@ -353,6 +359,8 @@ export function memberState(
 		findings = filed.length;
 	// A stopped review stops its reviewers too: one cut off by the stop reads `stopped`, not `did not start`.
 	if (review.state === 'stopped') return { state: 'stopped', findings, since: null };
+	// spec/reviews#no-result: the round was cancelled under the reviewers that had not answered yet.
+	if (review.state === 'failed' && !verdict) return { state: 'stopped', findings, since: null };
 	if (status === 'failed') return { state: 'failed', findings, since: null };
 	if (review.state === 'accepted') return { state: 'accepted', findings, since: null };
 	if (review.state === 'yours' && verdict && !verdict.approved)

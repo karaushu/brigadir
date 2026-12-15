@@ -3,9 +3,11 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
 	emptyTaskReviewView,
+	t,
 	type AgentTask,
 	type TaskReview,
 	type TaskReviewCommentRow,
+	type TaskReviewMember,
 	type TaskReviewView,
 } from '@brigadir/core';
 import {
@@ -220,6 +222,69 @@ describe('the Review strip (spec/reviews#strip)', () => {
 		expect(buttons(failed)).toContain('Cancel');
 		expect(failed).not.toContain('aria-label="Hide"');
 	});
+	// spec/reviews#no-result: a reviewer ended two turns of a round without a verdict — the review started, so it is not `did not start`.
+	const reviewer = (
+		name: string,
+		provider: TaskReviewMember['provider'],
+		state: TaskReviewMember['state']
+	): TaskReviewMember => ({ name, provider, taskId: `w-${name}`, state, findings: 0, since: null });
+	const noResult = () =>
+		view(
+			{
+				state: 'failed',
+				failure: 'Codex ended two turns without a verdict.',
+				noResult: ['Codex'],
+				reviewers: ['Codex', 'Claude'],
+			},
+			{
+				members: [reviewer('Codex', 'codex', 'no-result'), reviewer('Claude', 'claude', 'stopped')],
+			}
+		);
+	it('ended without a result: its own title and the silent reviewer by name, Cancel and Retry; a review that did not start keeps its title (spec/reviews#no-result)', () => {
+		for (const locale of ['en', 'uk'] as const) {
+			const html = strip(noResult(), false, { locale });
+			const line = t(locale, '{reviewer} ended two turns without a result').replace(
+				'{reviewer}',
+				'Codex'
+			);
+			expect(html, locale).toContain('data-review-strip="failed"');
+			expect(text(html), locale).toContain(`${t(locale, 'Review has no result')} ${line}`);
+			expect(text(html), locale).not.toContain(t(locale, 'Review did not start'));
+			expect(buttons(html), locale).toEqual(
+				expect.arrayContaining([t(locale, 'Cancel'), t(locale, 'Retry')])
+			);
+			expect(buttons(html), locale).not.toContain(t(locale, 'Stop'));
+			const none = strip(
+				view({ state: 'failed', failure: 'No reviewer is available: no agent is signed in.' }),
+				false,
+				{ locale }
+			);
+			expect(text(none), locale).toContain(t(locale, 'Review did not start'));
+			expect(text(none), locale).not.toContain(t(locale, 'Review has no result'));
+		}
+	});
+	it('ended without a result, open: the reviewers keep their rows, the silent one reads no result (spec/reviews#no-result)', () => {
+		const row = (html: string, state: TaskReviewMember['state']) =>
+			text(html.match(new RegExp(`<li[^>]*data-state="${state}"[^>]*>(.*?)</li>`))?.[1] ?? '');
+		for (const locale of ['en', 'uk'] as const) {
+			const html = strip(noResult(), true, { locale });
+			expect(row(html, 'no-result'), locale).toContain('Codex · Codex');
+			expect(row(html, 'no-result'), locale).toContain(t(locale, 'no result'));
+			expect(row(html, 'stopped'), locale).toContain('Claude · Claude');
+			expect(row(html, 'stopped'), locale).toContain(t(locale, 'stopped'));
+			expect(row(html, 'stopped'), locale).not.toContain(t(locale, 'no result'));
+		}
+	});
+	it("a step's tooltip says no result for a review that ended without one (spec/reviews#strip)", () => {
+		const html = strip(
+			view(
+				{ state: 'passed', point: 'plan' },
+				{ past: [review({ id: 'r1', point: 'mid', state: 'failed', noResult: ['Codex'] })] }
+			)
+		);
+		expect(html).toContain(`title="Mid-task review · ${t('en', 'no result')}"`);
+		expect(html).not.toContain(`title="Mid-task review · ${t('en', 'did not start')}"`);
+	});
 	it('no row when nothing was started or a pass went out of date', () => {
 		expect(reviewStripState(emptyTaskReviewView)).toBeNull();
 		expect(reviewStripState(view({ state: 'outdated' }))).toBeNull();
@@ -385,6 +450,33 @@ describe('Retry (spec/reviews#strip)', () => {
 		);
 		expect(seen).toEqual([expect.objectContaining({ point: 'pre-pr', skip: ['codex'] })]);
 	});
+	it('passes over the provider of the reviewer that gave no verdict, as one that did not start (spec/reviews#no-result)', async () => {
+		const seen: { skip?: string[] }[] = [],
+			calls: string[] = [];
+		expect(
+			await retryReview(
+				{ ...task, id: 'retry-no-result' },
+				{ point: 'mid', state: 'failed' },
+				{
+					stopTaskReview: async () => {
+						calls.push('stop');
+					},
+					startTaskReview: async (_: unknown, choice: { skip?: string[] }) => {
+						calls.push('start');
+						seen.push(choice);
+						return null;
+					},
+				} as never,
+				[
+					{ provider: 'codex', state: 'no-result' },
+					{ provider: 'claude', state: 'stopped' },
+				]
+			)
+		).toBeNull();
+		// The review has ended: nothing to stop first.
+		expect(calls).toEqual(['start']);
+		expect(seen).toEqual([expect.objectContaining({ point: 'mid', skip: ['codex'] })]);
+	});
 	it('starts at once after a review that could not start', async () => {
 		const b = bridge();
 		await retryReview(task, { point: 'mid', state: 'failed' }, b as never);
@@ -532,6 +624,52 @@ describe('class rows', () => {
 				lines: 620,
 			})
 		).toBe('');
+	});
+	it('a review that ended without a result names the silent reviewer; one that did not start says so (spec/reviews#no-result)', () => {
+		const failed = {
+			kind: 'task-review.finished',
+			id: 'r1',
+			point: 'mid',
+			state: 'failed',
+		} as const;
+		const inside = (html: string, tag: 'small' | 'span') =>
+			[...html.matchAll(new RegExp(`<${tag}[^>]*>([^<]*)</${tag}>`, 'g'))].map((match) => match[1]);
+		for (const locale of ['en', 'uk'] as const) {
+			const none = row(
+				{ ...failed, failure: 'Astra ended two turns without a verdict.', noResult: ['Astra'] },
+				locale
+			);
+			// One failed row: the head (`review` · the point), the reviewer by name, then `no result`.
+			expect(none.match(/data-review-row="/g), locale).toHaveLength(1);
+			expect(none, locale).toContain('data-review-row="failed"');
+			expect(text(none), locale).toBe(
+				`${t(locale, 'review')} ${t(locale, 'mid-task')} Astra ${t(locale, 'no result')}`
+			);
+			expect(inside(none, 'span'), locale).toEqual(['Astra']);
+			expect(inside(none, 'small'), locale).toEqual([
+				t(locale, 'review'),
+				t(locale, 'mid-task'),
+				t(locale, 'no result'),
+			]);
+			expect(text(none), locale).not.toContain(t(locale, 'did not start'));
+			// Several silent reviewers share the row.
+			expect(
+				inside(row({ ...failed, noResult: ['Astra', 'Codex'] }, locale), 'span'),
+				locale
+			).toEqual(['Astra, Codex']);
+			// An empty list is not a review without a result.
+			expect(text(row({ ...failed, noResult: [] }, locale)), locale).toContain(
+				t(locale, 'did not start')
+			);
+			const unstarted = row(
+				{ ...failed, failure: 'No reviewer is available: no agent is signed in.' },
+				locale
+			);
+			expect(unstarted, locale).toContain('data-review-row="failed"');
+			expect(text(unstarted), locale).toContain(t(locale, 'did not start'));
+			expect(text(unstarted), locale).not.toContain(t(locale, 'no result'));
+			expect(text(unstarted), locale).not.toContain('Astra');
+		}
 	});
 	it("the tripwire's review row names the size and says more than a small task", () => {
 		const html = row({

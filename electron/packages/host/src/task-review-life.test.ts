@@ -469,6 +469,182 @@ describe('every exit of the loop (spec/reviews#loop)', () => {
 	});
 });
 
+describe('a reviewer that gave no verdict ends the review without a result (spec/reviews#no-result)', () => {
+	type Setup = Awaited<ReturnType<typeof setup>>;
+	const failure = 'Codex ended two turns without a verdict.';
+	/** The crew host saw the reviewer end two turns of run `round` by itself without a verdict. */
+	const silent = (h: Setup, round: number, name = 'Codex') =>
+		h.life.hooks().noResult!({ round } as ReviewRun, name);
+	/** The review's own events, the stops of its reviewers, the prompts to the agent and the record: what a call that is not taken leaves alone. */
+	const seen = (h: Setup) => ({
+		kinds: h.kinds(),
+		stopped: h.state.stopped,
+		prompts: [...h.prompts],
+		review: h.doc().review,
+	});
+	it('during the first read: failed with the reviewer named, the reviewers stop, and the waiting agent of a mid-task review goes on', async () => {
+		const h = await setup();
+		await h.life.start(start({ point: 'mid', startedBy: 'agent' }));
+		await h.verdict(1, 'reviewing');
+		expect(h.doc().review).toMatchObject({ state: 'reading', round: 1 });
+		await silent(h, 1);
+		const review = h.doc().review!;
+		expect(review).toMatchObject({ state: 'failed', failure, noResult: ['Codex'] });
+		expect(review.finishedAt).toEqual(expect.any(String));
+		expect(h.state.stopped).toBe(1);
+		expect(h.kinds()).toEqual(['task-review.started', 'task-review.finished']);
+		expect(h.records.at(-1)!.event).toEqual({
+			kind: 'task-review.finished',
+			id: review.id,
+			point: 'mid',
+			state: 'failed',
+			failure,
+			noResult: ['Codex'],
+		});
+		expect(h.prompts).toHaveLength(1);
+		expect(h.prompts[0]).toContain('Continue the task.');
+		expect(h.prompts[0]).toContain('Codex');
+		// The record on disk says the same after a restart.
+		expect(isTaskReviewDocument(h.doc())).toBe(true);
+		const again = new TaskReviewLife(h.deps);
+		await again.load();
+		expect(again.document().review).toMatchObject({
+			state: 'failed',
+			failure,
+			noResult: ['Codex'],
+		});
+		// The crew host looks again before its round is cancelled: the ended review takes nothing more.
+		const before = seen(h);
+		await silent(h, 1);
+		expect(seen(h)).toEqual(before);
+		// A review that ended without a result is over: another one may start.
+		await h.life.start(start({ point: 'mid', startedBy: 'agent' }));
+		expect(h.doc().review!.state).toBe('reading');
+		expect(h.doc().past.map((item) => item.state)).toEqual(['failed']);
+	});
+	it('during the closure check it ends the same way; a review before the PR the person started prompts nothing', async () => {
+		const h = await setup();
+		await h.life.start(start());
+		await h.firstRead(1);
+		await h.answer();
+		await h.verdict(2, 'reviewing');
+		expect(h.doc().review).toMatchObject({ state: 'verifying', round: 2, startedBy: 'person' });
+		await silent(h, 2);
+		expect(h.doc().review).toMatchObject({ state: 'failed', failure, noResult: ['Codex'] });
+		expect(h.doc().review!.finishedAt).toEqual(expect.any(String));
+		expect(h.state.stopped).toBe(1);
+		expect(h.records.at(-1)!.event).toMatchObject({
+			kind: 'task-review.finished',
+			point: 'pre-pr',
+			state: 'failed',
+			failure,
+			noResult: ['Codex'],
+		});
+		expect(h.prompts).toEqual([]);
+	});
+	it('a review before the PR the agent asked for tells the waiting agent to open the pull request; the host’s own tells nobody', async () => {
+		const h = await setup();
+		expect(
+			await h.life.request({ point: 'pre-pr', startedBy: 'agent', reason: 'the screen' })
+		).toEqual({ started: true, reviewer: 'Codex' });
+		await h.verdict(1, 'reviewing');
+		expect(h.doc().review).toMatchObject({ state: 'reading', startedBy: 'agent' });
+		await silent(h, 1);
+		expect(h.doc().review!.state).toBe('failed');
+		expect(h.prompts).toHaveLength(1);
+		expect(h.prompts[0]).toContain('Open the pull request');
+		expect(h.prompts[0]).toContain('Codex');
+
+		const own = await setup({ openPullRequest: async () => true });
+		expect(
+			await own.life.requestByHost({ point: 'pre-pr', startedBy: 'host', reason: '', pr: 6 })
+		).toBe(true);
+		await own.verdict(1, 'reviewing');
+		expect(own.doc().review).toMatchObject({ state: 'reading', startedBy: 'host' });
+		await silent(own, 1);
+		expect(own.doc().review).toMatchObject({ state: 'failed', noResult: ['Codex'] });
+		expect(own.prompts).toEqual([]);
+	});
+	it('an agent in a turn is not prompted: the review still ends', async () => {
+		const h = await setup();
+		h.state.busy = true;
+		await h.life.request({ point: 'mid', startedBy: 'agent', reason: 'the data layer' });
+		await h.verdict(1, 'reviewing');
+		expect(h.doc().review!.state).toBe('reading');
+		await silent(h, 1);
+		expect(h.doc().review).toMatchObject({ state: 'failed', failure, noResult: ['Codex'] });
+		expect(h.state.stopped).toBe(1);
+		expect(h.records.at(-1)!.event).toMatchObject({
+			kind: 'task-review.finished',
+			state: 'failed',
+		});
+		expect(h.prompts).toEqual([]);
+	});
+	it('names the reviewer the crew host names', async () => {
+		const h = await setup();
+		await h.life.start(start({ point: 'mid', startedBy: 'agent' }));
+		await h.verdict(1, 'reviewing');
+		await silent(h, 1, 'Codex 2');
+		expect(h.doc().review).toMatchObject({
+			state: 'failed',
+			failure: 'Codex 2 ended two turns without a verdict.',
+			noResult: ['Codex 2'],
+		});
+		expect(h.records.at(-1)!.event).toMatchObject({ noResult: ['Codex 2'] });
+		expect(h.prompts[0]).toContain('Codex 2');
+	});
+	it('a call for another round changes nothing', async () => {
+		const h = await setup();
+		await h.life.start(start({ point: 'mid', startedBy: 'agent' }));
+		await h.verdict(1, 'reviewing');
+		const reading = seen(h);
+		// A run the review has not opened, and the first read's run seen late, during the closure check.
+		await silent(h, 2);
+		expect(seen(h)).toEqual(reading);
+		await h.firstRead(1);
+		await h.answer();
+		await h.verdict(2, 'reviewing');
+		const verifying = seen(h);
+		expect(verifying.review!.state).toBe('verifying');
+		await silent(h, 1);
+		expect(seen(h)).toEqual(verifying);
+	});
+	it('a call outside a read or a closure check changes nothing: the agent fixes, the person decides, the review ended', async () => {
+		const h = await setup();
+		await h.life.start(start({ point: 'mid', startedBy: 'agent' }));
+		await h.firstRead(1);
+		const fixing = seen(h);
+		expect(fixing.review).toMatchObject({ state: 'fixing', round: 1 });
+		await silent(h, 1);
+		expect(seen(h)).toEqual(fixing);
+		await h.answer();
+		await h.findings([{ review: { open: 2 } as never }]);
+		await h.verdict(2, 'disputed');
+		const yours = seen(h);
+		expect(yours.review).toMatchObject({ state: 'yours', round: 2 });
+		await silent(h, 2);
+		expect(seen(h)).toEqual(yours);
+
+		const stopped = await setup();
+		await stopped.life.start(start());
+		await stopped.verdict(1, 'reviewing');
+		await stopped.life.stop();
+		const ended = seen(stopped);
+		expect(ended.review).toMatchObject({ state: 'stopped', round: 1 });
+		await silent(stopped, 1);
+		expect(seen(stopped)).toEqual(ended);
+
+		const passed = await setup();
+		await passed.life.start(start());
+		await passed.verdict(1, 'reviewing');
+		await passed.verdict(1, 'approved');
+		const pass = seen(passed);
+		expect(pass.review).toMatchObject({ state: 'passed', round: 1 });
+		await silent(passed, 1);
+		expect(seen(passed)).toEqual(pass);
+	});
+});
+
 describe('the reviewer’s name (spec/reviews#who)', () => {
 	// Seen live: the second review of a task journaled `started` with `Codex` while its reviewer was `Codex 2` everywhere else.
 	it('the record, the journal and request_review name the reviewer as the crew named it', async () => {
@@ -1125,6 +1301,33 @@ describe('the plan review (spec/reviews#plan-review)', () => {
 		expect(mcpTools(null).list.tools.map((tool) => (tool as { name: string }).name)).toContain(
 			'save_source'
 		);
+	});
+
+	it('a reviewer that gave no verdict ends the plan review without a result and prompts nothing: the plan waits for the person (spec/reviews#no-result)', async () => {
+		const s = await setup();
+		await present(s, plan(1));
+		await s.verdict(1, 'reviewing');
+		expect(s.doc().review).toMatchObject({ point: 'plan', state: 'reading', round: 1 });
+		await s.life.hooks().noResult!({ round: 1 } as ReviewRun, 'Codex');
+		expect(s.doc().review).toMatchObject({
+			point: 'plan',
+			state: 'failed',
+			failure: 'Codex ended two turns without a verdict.',
+			noResult: ['Codex'],
+		});
+		expect(s.state.stopped).toBe(1);
+		expect(s.records.at(-1)!.event).toEqual({
+			kind: 'task-review.finished',
+			id: s.doc().review!.id,
+			point: 'plan',
+			state: 'failed',
+			failure: 'Codex ended two turns without a verdict.',
+			noResult: ['Codex'],
+		});
+		// Nothing goes to the author: no prompt, no batch, and the plan still waits.
+		expect(s.prompts).toEqual([]);
+		expect(s.planBatches).toEqual([]);
+		expect(s.state.plan).toEqual(plan(1));
 	});
 });
 

@@ -16,7 +16,14 @@ import {
 	type SessionEvent,
 	type TaskKey,
 } from '@brigadir/core';
-import { CrewHost, crewHiddenTools, crewPlanExists, partBrief, type CrewContext } from './crew';
+import {
+	CrewHost,
+	crewHiddenTools,
+	crewPlanExists,
+	partBrief,
+	type CrewContext,
+	type SelfReviewHooks,
+} from './crew';
 
 const run = promisify(execFile);
 const cleanup: (() => Promise<unknown>)[] = [];
@@ -704,4 +711,70 @@ it('sends a check whose turn was cancelled to its reviewer again instead of a re
 	expect(run.reminded ?? []).toEqual([]);
 	expect(run.state).toBe('reviewing');
 	expect(run.verdicts).toEqual([]);
+});
+
+// ── the task's own review (spec/reviews#loop, spec/reviews#no-result) ──
+
+/**
+ * A check of the task's own review that reached its reviewer: the reviewer checks the root itself, and the task's review listens through the
+ * host's `self` hooks — here only what a first read of a mid-task review asks, and a record of every `noResult` call.
+ */
+async function ownCheck() {
+	const made = await crew();
+	const { store, host, sent, key, reviewer, runs } = made;
+	const reviewerKey = { projectId: key.projectId, id: reviewer().taskId };
+	await store.setStatus(reviewerKey, 'done');
+	const noResult: { run: ReviewRun; reviewer: string }[] = [];
+	host['deps'].context.node.checkedBy = [reviewer().nodeId];
+	const hooks: Partial<SelfReviewHooks> = {
+		id: () => 'task-review-1',
+		point: () => 'mid',
+		base: () => null,
+		guidance: () => '',
+		brief: async () => '',
+		rounds: () => 0,
+		round: async () => {},
+		noResult: async (run, name) => {
+			noResult.push({ run, reviewer: name });
+		},
+	};
+	host['deps'].self = hooks as SelfReviewHooks;
+	await host.checkSelf(0, 'Split the work');
+	const journal = await store.writer(reviewerKey);
+	cleanup.push(() => journal.close());
+	const toReviewer = () => sent.filter((item) => item.taskId === reviewerKey.id);
+	const turn = async (text: string) => {
+		await journal.append({ kind: 'turn.started', text });
+		await journal.append({ kind: 'turn.completed', reason: 'end_turn' });
+	};
+	const run = runs()[0]!,
+		check = toReviewer().at(-1)!;
+	// The run is the task's own, not a worker's.
+	expect(run.taskId).toBe(host['deps'].key.id);
+	expect(check.text).toContain(`(reviewId ${run.reviewId}`);
+	expect(run.dispatched).toEqual([reviewer().nodeId]);
+	const status = async () => (await store.task(reviewerKey)).status;
+	return { ...made, run, check, toReviewer, turn, status, noResult };
+}
+
+it("a second silent turn in a task's own review is handed to that review: its reviewer's task does not wait for the person (spec/crew#no-verdict, spec/reviews#no-result)", async () => {
+	const { host, reviewer, run, check, toReviewer, turn, status, noResult } = await ownCheck();
+	const before = toReviewer().length;
+	// The first turn that ends by itself is reminded once, as any reviewer's.
+	await turn(check.text);
+	await host['dispatchReviews']();
+	expect(toReviewer()).toHaveLength(before + 1);
+	const reminder = toReviewer().at(-1)!;
+	expect(reminder.text).toContain(`(reviewId ${run.reviewId}`);
+	expect(run.reminded).toEqual([reviewer().nodeId]);
+	expect(noResult).toEqual([]);
+	// The reminded turn ends by itself too: the task's review hears it, with the run and the reviewer's name.
+	await turn(reminder.text);
+	await host['dispatchReviews']();
+	expect(noResult).toHaveLength(1);
+	expect(noResult[0]!.run.reviewId).toBe(run.reviewId);
+	expect(noResult[0]!.reviewer).toBe(reviewer().name);
+	// Nothing more goes to the reviewer, and its task is not the person's.
+	expect(toReviewer()).toHaveLength(before + 1);
+	expect(await status()).toBe('done');
 });

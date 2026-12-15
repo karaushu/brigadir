@@ -470,6 +470,8 @@ export type SelfReviewHooks = {
 	rule?(reviewId: string, rulings: unknown): Promise<Record<string, unknown>>;
 	/** spec/autonomy#arbiter-ruling: the arbiter of the review's dispute failed or ended two turns without a ruling — the dispute is the person's. */
 	arbiterFailed?(reviewId: string, failure: string): Promise<void>;
+	/** spec/reviews#no-result: a reviewer ended two turns of the round without a verdict — the review ends without a result. */
+	noResult?(run: ReviewRun, reviewer: string): Promise<void>;
 };
 /** spec/reviews#loop: a file of one repo — the same path in two repos of a project is two files. */
 export const scopedPath = (scopeId: string, path: string) => `${scopeId}\0${path}`;
@@ -2513,7 +2515,7 @@ export class CrewHost {
 				);
 				if (!reviewer || run.verdicts.some((verdict) => verdict.reviewerNodeId === reviewerId))
 					continue;
-				const state = await this.checkState(run, this.workerKey(reviewer));
+				const state = await this.checkState(run, reviewer);
 				if (state === 'silent') await this.remind(run, reviewer);
 				if (state !== 'lost') continue;
 				run.dispatched = run.dispatched.filter((id) => id !== reviewerId);
@@ -2522,8 +2524,12 @@ export class CrewHost {
 		if (changed) await this.saveReviews();
 	}
 	/** `lost` — the check goes out again; `silent` — its last turn ended by itself and the reviewer does nothing now; null — it runs, waits, or is the person's. */
-	private async checkState(run: ReviewRun, key: TaskKey): Promise<'lost' | 'silent' | null> {
-		const records = (await this.journal(key).catch(() => null))?.records ?? [],
+	private async checkState(
+		run: ReviewRun,
+		reviewer: CrewWorkerRecord
+	): Promise<'lost' | 'silent' | null> {
+		const key = this.workerKey(reviewer),
+			records = (await this.journal(key).catch(() => null))?.records ?? [],
 			check = checkProgress(records, run.reviewId),
 			alive = async () => Boolean(await this.link(key).catch(() => null));
 		// The check still waits in the reviewer's queue: a host that is gone is started again to run it.
@@ -2537,7 +2543,11 @@ export class CrewHost {
 			// Another turn of the reviewer runs (the person writes in its chat): its end comes back here.
 			if (check.busy) return null;
 			if (check.silent < 2) return 'silent';
-			await this.needsPerson(key);
+			// spec/crew#no-verdict: a task's own review ends without a result; a crew reviewer's check is the person's. Outside this host's queue:
+			// the task's review calls back into it to cancel the round.
+			const self = this.isSelf(run) ? this.deps.self : undefined;
+			if (self?.noResult) void self.noResult(run, reviewer.name).catch(() => {});
+			else await this.needsPerson(key);
 			return null;
 		}
 		const lost = check.end ? true : !(await alive());

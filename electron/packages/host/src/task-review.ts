@@ -659,10 +659,12 @@ export class TaskReviewLife {
 		await this.host!.checkSelf(seq, task.title);
 	}
 	private async finished(
-		state: 'passed' | 'accepted' | 'stopped' | 'outdated',
+		state: 'passed' | 'accepted' | 'stopped' | 'outdated' | 'failed',
 		approval?: { open: number },
 		/** spec/autonomy#disputes: the arbiter accepted findings of this review. */
-		arbiter = false
+		arbiter = false,
+		/** spec/reviews#no-result: why a review that had started ended `failed`. */
+		failed?: { failure: string; noResult: string[] }
 	) {
 		const review = this.doc.review;
 		if (!review) return;
@@ -672,6 +674,7 @@ export class TaskReviewLife {
 			point: review.point,
 			state,
 			...(approval ? { approval: true, open: approval.open } : {}),
+			...(failed ?? {}),
 		});
 		// spec/reviews#reviewer-sessions: the ended review's reviewers give up their worktrees and branches.
 		void this.host?.dropReviewers?.().catch(() => {});
@@ -691,6 +694,37 @@ export class TaskReviewLife {
 							: 'The person accepted the open findings of the review before the pull request. Open the pull request now, or push to it if it is open.'
 				)
 				.catch(() => {});
+	}
+	/**
+	 * spec/reviews#no-result: a reviewer ended two turns of the round without a verdict. The review ends `failed` with the reviewer named: the
+	 * round is cancelled and the reviewers stop as on `Stop`, and an agent that waits is told once.
+	 */
+	private noResult(run: ReviewRun, reviewer: string) {
+		return this.serial(async () => {
+			const review = this.doc.review;
+			if (
+				!review ||
+				review.round !== run.round ||
+				(review.state !== 'reading' && review.state !== 'verifying')
+			)
+				return;
+			const failed = {
+				failure: `${reviewer} ended two turns without a verdict.`,
+				noResult: [reviewer],
+			};
+			await this.host?.stopSelf();
+			await this.update(failed);
+			if (!(await this.step({ kind: 'fail' }))) return;
+			await this.finished('failed', undefined, false, failed);
+			if (this.deps.busy()) return;
+			const text =
+				review.point === 'mid'
+					? `The mid-task review ended without a result: ${reviewer} gave no verdict. Continue the task.`
+					: review.point === 'pre-pr' && review.startedBy === 'agent'
+						? `The review before the pull request ended without a result: ${reviewer} gave no verdict. Open the pull request and say that it was not reviewed, or push to it if it is open.`
+						: null;
+			if (text) await this.deps.prompt(text).catch(() => {});
+		});
 	}
 	/** spec/reviews#loop: a batch of findings to the task's agent; a review before the PR with the pull request open asks for a push. */
 	private async deliver(text: string, batch: ReviewBatch, round: number) {
@@ -1165,6 +1199,7 @@ export class TaskReviewLife {
 			round: (run, state) => this.onRound(run, state),
 			rule: (reviewId, rulings) => this.rule(reviewId, rulings),
 			arbiterFailed: (reviewId, failure) => this.arbiterFailed(reviewId, failure),
+			noResult: (run, reviewer) => this.noResult(run, reviewer),
 		};
 	}
 	/** spec/reviews#design: a mid-task or before-PR review reads the task's design source and design reviews; a plan review has no design check. */

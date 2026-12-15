@@ -216,6 +216,8 @@ export type SessionEvent =
 			point: ReviewPoint;
 			state: 'passed' | 'accepted' | 'stopped' | 'failed' | 'outdated';
 			failure?: string;
+			/** spec/reviews#no-result: the reviewers that gave no verdict, when that ended the review. */
+			noResult?: string[];
 			/** spec/reviews#plan-loop: the plan's approval ended the review with this many findings open. */
 			approval?: boolean;
 			open?: number;

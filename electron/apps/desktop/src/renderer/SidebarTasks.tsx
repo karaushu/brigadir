@@ -176,14 +176,16 @@ function WorkerRow({
 	locale: Locale;
 	/** spec/reviews#surfaces: a reviewer of the task's review says its state instead of its task title. */
 	state?: string;
-	/** spec/reviews#surfaces: `N open` stands in amber. */
-	stateTone?: 'amber';
+	/** spec/reviews#surfaces: `N open` stands in amber with the `needs-you` glyph; `red` only swaps the glyph for the failed one. */
+	stateTone?: 'amber' | 'red';
 	onOpen(task: AgentTask): void;
 	onMenu(task: AgentTask): void;
 }) {
 	const worker = row.task,
 		look = workerRowState(row),
 		activity = worker.activity,
+		shownStatus: AgentTask['status'] =
+			stateTone === 'amber' ? 'needs-you' : stateTone === 'red' ? 'failed' : worker.status,
 		{ attention, beat } = useAttention(worker.status, selected),
 		waitsForSimulator = useWaitsForSimulator(worker.projectId, worker.id);
 	const button = useRef<HTMLButtonElement>(null),
@@ -237,10 +239,11 @@ function WorkerRow({
 				)}
 				<span className={styles.workerIcon}>
 					<StatusIcon
-						// spec/reviews#surfaces: a reviewer whose findings wait for the person takes the amber glyph of its `N open`, not its task's check.
-						status={stateTone === 'amber' ? 'needs-you' : worker.status}
+						// spec/reviews#surfaces: a reviewer whose findings wait for the person takes the amber glyph of its `N open`, and one that
+						// gave no verdict the failed glyph, not its task's check.
+						status={shownStatus}
 						question={activity?.kind === 'question'}
-						label={t(locale, statusLabels[stateTone === 'amber' ? 'needs-you' : worker.status])}
+						label={t(locale, statusLabels[shownStatus])}
 						size={12}
 					/>
 				</span>

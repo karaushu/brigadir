@@ -67,8 +67,10 @@ export type TaskReview = {
 	base?: TaskReviewTree[];
 	/** The last batch sent to the author: the turn that answers it opens the closure check. */
 	batch?: string;
-	/** Why the review could not start. */
+	/** Why the review could not start, or why it ended without a result. */
 	failure?: string;
+	/** spec/reviews#no-result: the reviewers that gave no verdict, when that ended the review. */
+	noResult?: string[];
 	finishedAt?: string;
 	/** spec/reviews#plan-review: the plan a plan review reads, and its findings (a code review keeps its findings in `review.json`). */
 	plan?: TaskReviewPlan;
@@ -160,6 +162,10 @@ export function isTaskReview(value: unknown): value is TaskReview {
 		(value.base === undefined || (Array.isArray(value.base) && value.base.every(isTree))) &&
 		(value.batch === undefined || text(value.batch, 200)) &&
 		(value.failure === undefined || text(value.failure, 2000)) &&
+		(value.noResult === undefined ||
+			(Array.isArray(value.noResult) &&
+				value.noResult.length <= 20 &&
+				value.noResult.every((item) => text(item, 200)))) &&
 		(value.finishedAt === undefined || text(value.finishedAt, 64)) &&
 		(value.plan === undefined || isTaskReviewPlan(value.plan)) &&
 		(value.findings === undefined ||
@@ -250,6 +256,9 @@ export const taskReviewDocumentBytes = 16 * 1024 * 1024;
 /** A review under way: its rounds run, wait, or wait for the person — a second one cannot start. */
 export const taskReviewLive = (review: TaskReview | null | undefined) =>
 	!!review && ['waiting', 'reading', 'fixing', 'verifying', 'yours'].includes(review.state);
+/** spec/reviews#no-result: the review ended because a reviewer gave no verdict. */
+export const taskReviewNoResult = (review: TaskReview | null | undefined) =>
+	review?.state === 'failed' && !!review.noResult?.length;
 /** A review whose host works: the strip offers `Stop`. */
 export const taskReviewRunning = (review: TaskReview | null | undefined) =>
 	!!review && ['waiting', 'reading', 'fixing', 'verifying'].includes(review.state);
@@ -542,7 +551,9 @@ export type TaskReviewMemberState =
 	| 'open'
 	| 'accepted'
 	| 'stopped'
-	| 'failed';
+	| 'failed'
+	/** spec/reviews#no-result: it ended two turns of a round without a verdict. */
+	| 'no-result';
 export type TaskReviewMember = {
 	name: string;
 	provider: AgentProvider;

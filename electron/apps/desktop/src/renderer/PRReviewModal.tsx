@@ -243,6 +243,7 @@ type Failure = { text: string; draft: string | null; reason: string } | null;
  * summary first, then steps 1 Read → 2 Comments → 3 Verdict → 4 Summary → 5 Check. Files left (spec/pull-requests-and-ci#pr-files «Viewed»), the
  * diff in the centre (spec/appearance#evolution-redesign), the column of the step right. Esc closes at once: the drafts are in the PR (spec/pull-requests-and-ci#review-drafts).
  */
+const noDiffs: Record<string, FileDiff | 'loading' | 'failed'> = {};
 export function PRReviewModal({
 	task,
 	target,
@@ -310,7 +311,10 @@ export function PRReviewModal({
 		] = useState<{ path: string; line: number; id: number; unchanged: boolean } | null>(null),
 		[navigation, setNavigation] = useState(0),
 		landings = useRef(0),
-		[diffs, setDiffs] = useState<Record<string, FileDiff | 'loading' | 'failed'>>({}),
+		[cache, setCache] = useState<{
+			revision: string;
+			files: Record<string, FileDiff | 'loading' | 'failed'>;
+		}>({ revision: '', files: {} }),
 		[narrow, setNarrow] = useState(false),
 		[sending, setSending] = useState(false),
 		[handing, setHanding] = useState(false),
@@ -338,6 +342,8 @@ export function PRReviewModal({
 	}, []);
 	const pr = detail?.summary ?? null,
 		own = Boolean(pr?.mine),
+		revision = detail ? `${detail.headSha}:${detail.baseSha ?? ''}:${pr?.base ?? ''}` : '',
+		diffs = cache.revision === revision ? cache.files : noDiffs,
 		files = useMemo(() => (detail ? shownFiles(detail.files, viewing) : []), [detail, viewing]),
 		viewed = files.filter((file) => file.viewed).length,
 		threads = (detail?.threads ?? []).filter((thread) => !thread.resolved),
@@ -371,33 +377,32 @@ export function PRReviewModal({
 	useEffect(() => {
 		if (detail) void window.brigadir.preparePullRequestTrees(task, target).catch(() => {});
 	}, [Boolean(detail), detail?.headSha]);
-	// The diffs are read from one PR head: an answer for an older head is dropped, and a new head reads the open files again.
-	const head = detail?.headSha ?? '',
-		headNow = useRef(head);
-	const load = (file: string, quiet = false) => {
-		const at = headNow.current,
-			put = (next: FileDiff | 'failed') => {
-				if (!at || headNow.current === at) setDiffs((value) => ({ ...value, [file]: next }));
-			};
-		if (!quiet) setDiffs((value) => ({ ...value, [file]: 'loading' }));
+	// The diffs belong to one head and base of the PR: another pair starts empty, an answer for an older pair is dropped,
+	// and only the file shown and the quoted ones are read again.
+	const load = (file: string) => {
+		const at = revision,
+			put = (next: FileDiff | 'loading' | 'failed') =>
+				setCache((value) =>
+					value.revision === at
+						? { revision: at, files: { ...value.files, [file]: next } }
+						: next === 'loading'
+							? { revision: at, files: { [file]: next } }
+							: value
+				);
+		put('loading');
 		void window.brigadir
 			.preparePullRequestTrees(task, target)
 			.catch(() => {})
 			.then(() => window.brigadir.readPullRequestFileDiff(task, target, file))
 			.then(put, () => put('failed'));
 	};
+	// spec/pull-requests-and-ci#pr-definition: a lookup against the older head loses too.
 	useEffect(() => {
-		if (headNow.current === head) return;
-		const first = !headNow.current;
-		headNow.current = head;
-		if (first) return;
-		// spec/pull-requests-and-ci#pr-definition: a lookup against the older head loses too.
 		setNavigation((value) => value + 1);
-		for (const file of Object.keys(diffs)) load(file, true);
-	}, [head]);
+	}, [revision]);
 	useEffect(() => {
 		if (path && !diffs[path]) load(path);
-	}, [path]);
+	}, [path, revision]);
 	// spec/pull-requests-and-ci#review-modal: the file in the center is the selected row, scrolled into view however it was opened.
 	useEffect(() => {
 		if (!path) return;
@@ -408,7 +413,7 @@ export function PRReviewModal({
 	// The agent's suggestions quote their lines: their files are read once.
 	useEffect(() => {
 		for (const draft of proposals) if (!diffs[draft.path]) load(draft.path);
-	}, [proposals.map((draft) => draft.path).join('\n')]);
+	}, [proposals.map((draft) => draft.path).join('\n'), revision]);
 	// spec/appearance#evolution-redesign: the summary writes itself on the first open of the PR; the cache of any head is read, never rewritten.
 	const agentsOn = appearance.agentsEnabled ?? { claude: true, codex: true },
 		provider = appearance.agentProvider ?? 'claude',

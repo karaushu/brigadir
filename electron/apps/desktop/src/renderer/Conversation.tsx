@@ -193,6 +193,7 @@ import {
 	type ToolGroupRow,
 	type ToolRow,
 } from './conversation-rows';
+import { takesComposerText } from './composer-seed';
 import { SkeletonText } from './ui/Loading';
 export { displayRows, type MarkdownCache };
 const noContention: readonly ScopeLockView[] = [];
@@ -359,6 +360,8 @@ export function Conversation({
 			})),
 		[]
 	);
+	const storedPrompt = useRef(task.prompt);
+	storedPrompt.current = task.prompt;
 	useEffect(() => {
 		// The history is read once; a null event (metadata, reconnect) asks only for records after it.
 		let initial = true;
@@ -373,7 +376,11 @@ export function Conversation({
 					text:
 						!state.historyLoaded &&
 						state.composerRevision === 0 &&
-						value.records.some((r) => r.event.kind === 'turn.started')
+						value.records.some(
+							(r) =>
+								r.event.kind === 'turn.started' ||
+								takesComposerText(r.event, state.text, storedPrompt.current)
+						)
 							? ''
 							: state.text,
 				}));
@@ -396,9 +403,11 @@ export function Conversation({
 				setLinkEpoch((value) => value + 1);
 				reads.refresh();
 			}
-			if (record?.event.kind === 'turn.started' && !record.event.queuedPromptId) {
-				const sent = record.event.text;
-				setText((current) => (current === sent ? '' : current));
+			if (record?.event.kind === 'turn.started' || record?.event.kind === 'prompt.queued') {
+				const event = record.event;
+				setText((current) =>
+					takesComposerText(event, current, storedPrompt.current) ? '' : current
+				);
 			}
 			setSnapshot((current) => applySessionEvent(current, key, record));
 		});

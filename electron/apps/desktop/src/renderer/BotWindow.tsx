@@ -35,6 +35,8 @@ const chatHidden = new Set<string>();
  * edge (320–500, `Home` = 320, `End` = 500). Width, visibility and tab are the bot's (`bot.json`).
  */
 export function BotWindow({
+	bots,
+	onOpenBot,
 	locale,
 	view,
 	slot,
@@ -52,6 +54,8 @@ export function BotWindow({
 	onIcon,
 }: {
 	locale: Locale;
+	bots: readonly BotView[];
+	onOpenBot(id: string, chat: string | null): void;
 	view: BotView;
 	slot: number;
 	chat: string | null;
@@ -64,7 +68,7 @@ export function BotWindow({
 	tasks: readonly AgentTask[];
 	brigadirChats: readonly BrigadirChatMeta[];
 	onOpenChat(chat: string | null, ask?: string): void;
-	onOpenSettings(target: { tab: SettingsTab; setting?: string }): void;
+	onOpenSettings(target: { tab: SettingsTab; setting?: string; module?: 'slack' }): void;
 	onOpenTask(task: { projectId: string; id: string }): void;
 	onIcon(anchor: HTMLElement | null): void;
 }) {
@@ -142,7 +146,7 @@ export function BotWindow({
 				</span>
 				<span className={s.gap} />
 				{(chatId || bot.id === brigadirBotId) && (
-					<Button size="m" variant="ghost" onClick={() => onOpenChat(null)}>
+					<Button variant="ghost" onClick={() => onOpenChat(null)}>
 						<Glyph name="plus" size={13} />
 						{t(locale, 'New chat')}
 					</Button>
@@ -165,7 +169,7 @@ export function BotWindow({
 					onColumns={() => {}}
 				/>
 			</header>
-			<div className={s.body}>
+			<div className={s.body} data-bot-split={(showChat && showPanel) || undefined}>
 				{showChat && (
 					<BrigadirChat
 						bare
@@ -202,6 +206,8 @@ export function BotWindow({
 							/>
 						)}
 						<BotPanel
+							bots={bots}
+							onOpenBot={onOpenBot}
 							locale={locale}
 							view={view}
 							tab={panel.tab}
@@ -218,7 +224,8 @@ export function BotWindow({
 							}}
 							onOpenTask={onOpenTask}
 							onIcon={onIcon}
-							onOpenSettings={() => onOpenSettings({ tab: 'modules' })}
+							onOpenSettings={() => onOpenSettings({ tab: 'agents' })}
+							onOpenSlack={() => onOpenSettings({ tab: 'modules', module: 'slack' })}
 						/>
 					</aside>
 				)}

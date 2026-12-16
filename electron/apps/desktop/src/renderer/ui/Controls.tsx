@@ -334,6 +334,7 @@ export function Segments({
 	className,
 	size,
 	stretch = false,
+	fitLabels = false,
 	underline = false,
 	optionAttribute,
 	controls,
@@ -343,6 +344,8 @@ export function Segments({
 	size?: ControlSize;
 	/** spec/projects-and-board#pr-mode: tabs with an accent line under the chosen one, as tall as their row (Tasks · Pull requests on the project screen). */ underline?: boolean;
 	/** spec/task-window#panel: the capsule fills its row and the segments share it evenly (the panel's Files · Changes · PR). */ stretch?: boolean;
+	/** Allow labels of different lengths to share a constrained row. */
+	fitLabels?: boolean;
 	/** Each segment carries `data-<optionAttribute>="<value>"` — a stable hook for the host and the tests (`data-panel-tab`). */ optionAttribute?: string;
 	/** Every segment off, e.g. a preview a large file cannot have (spec/editor#markdown-views). */ disabled?: boolean;
 	className?: string | undefined;
@@ -459,6 +462,7 @@ export function Segments({
 			data-disabled={disabled || undefined}
 			data-tabs={tabs}
 			data-stretch={stretch || undefined}
+			data-fit-labels={fitLabels || undefined}
 			data-underline={underline || undefined}
 			data-icon-only={iconOnly}
 			data-deselectable={deselectable || undefined}
@@ -471,7 +475,7 @@ export function Segments({
 					role={tablist ? 'tab' : 'radio'}
 					aria-label={option.label}
 					{...(optionAttribute ? { [`data-${optionAttribute}`]: option.value } : {})}
-					title={option.hint ?? (iconOnly ? option.label : undefined)}
+					title={option.hint ?? (iconOnly || fitLabels ? option.label : undefined)}
 					{...(tablist
 						? { 'aria-selected': option.value === value, 'aria-controls': controls }
 						: { 'aria-checked': option.value === value })}
@@ -521,7 +525,9 @@ export function Segments({
 					}}>
 					{option.icon}
 					{!iconOnly &&
-						(option.short ? (
+						(fitLabels ? (
+							<span className={s.fitLabel}>{option.label}</span>
+						) : option.short ? (
 							<>
 								<span data-segment-full>{option.label}</span>
 								<span data-segment-short>{option.short}</span>
@@ -717,6 +723,7 @@ export function Popup({
 	search,
 	groups,
 	menuWidth,
+	compactMenu = false,
 	footer,
 	header,
 	onOpenChange,
@@ -730,6 +737,8 @@ export function Popup({
 	onOpenChange?(open: boolean): void;
 	/** The list's width when it is wider than the 200 px default (the Helper agent's grouped list is 260). */
 	menuWidth?: number;
+	/** Keep the menu at its own width even under a wide field. Descriptions can wrap. */
+	compactMenu?: boolean;
 	/** spec/composer-steering-queue-and-ghost#ghost-headless: headers over runs of options with the same `group`, a line between runs. */ groups?: Record<
 		string,
 		PopupGroup
@@ -1065,6 +1074,7 @@ export function Popup({
 									'aria-activedescendant': `${id}-${active}`,
 								})}
 					className={s.menu}
+					data-compact={compactMenu || undefined}
 					data-align={edge}
 					data-side={place.side}
 					data-search={Boolean(search)}
@@ -1076,7 +1086,7 @@ export function Popup({
 						...(pin
 							? {
 									position: 'fixed',
-									minWidth: Math.max(200, pin.box.width),
+									minWidth: compactMenu ? 200 : Math.max(200, pin.box.width),
 									maxWidth: pin.room.width - 16,
 									top: place.side === 'bottom' ? pin.box.bottom + 6 - pin.origin.top : 'auto',
 									bottom: place.side === 'top' ? pin.origin.bottom - pin.box.top + 6 : 'auto',

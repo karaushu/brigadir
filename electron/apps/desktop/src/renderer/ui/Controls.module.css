@@ -1056,6 +1056,16 @@
 	gap: 1px;
 	padding: 2px 0;
 }
+.menu[data-compact] {
+	min-width: 200px;
+}
+.menu[data-compact] .optionText {
+	white-space: normal;
+	padding-block: 5px;
+}
+.menu[data-compact] [role='option'] {
+	flex-shrink: 0;
+}
 .optionDescription {
 	font-size: var(--text-11);
 	color: var(--fg2);
@@ -1534,4 +1544,34 @@ label:hover > .choice:not(:checked):not(:disabled) {
 }
 .choiceButton[data-appearance='danger'] small {
 	color: inherit;
+}
+
+.segments[data-fit-labels] {
+	min-width: 0;
+	max-width: 100%;
+	flex-shrink: 1;
+}
+.segments[data-fit-labels] > button {
+	min-width: 0;
+	flex: 0 1 auto;
+	justify-content: center;
+}
+.segments[data-fit-labels][data-stretch] > button {
+	flex: 1 1 0;
+	min-width: min-content;
+	padding-inline: 4px;
+}
+.segments[data-fit-labels] .fitLabel {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.segments[data-fit-labels][data-stretch] {
+	container-type: inline-size;
+}
+@container (width < 365px) {
+	.segments[data-fit-labels][data-stretch] > button {
+		flex: 1 1 auto;
+		min-width: 0;
+	}
 }

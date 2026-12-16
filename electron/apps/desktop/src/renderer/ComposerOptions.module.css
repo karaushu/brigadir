@@ -381,3 +381,28 @@
 :global([data-helper-capsule]) .entry[data-option-kind='effort'] .icon {
 	display: none;
 }
+
+/* spec/bots#new-bot: a full-width agent field in the sheet's rail. */
+.options:has(.capsule[data-filled]),
+.capsule[data-filled] {
+	width: 100%;
+	box-sizing: border-box;
+}
+.capsule[data-filled] {
+	background: var(--tint);
+	box-shadow: none;
+}
+.capsule[data-filled] .entry:first-child {
+	flex: 1;
+}
+.capsule[data-filled] .entry button {
+	min-width: 0;
+	width: 100%;
+}
+.capsule[data-filled] .label {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.options[data-inherit] .capsule[data-filled] [data-option-kind='model'] .icon {
+	display: inline-flex;
+}

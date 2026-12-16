@@ -1,103 +1,3 @@
-/* spec/tasks#sheet-layout: the sheet hangs 8 px under the window's top strip — the window's colour, radius 14, the popover's lift
-   (--pop-shadow), no frame. */
-.sheet {
-	position: fixed;
-	inset: calc(var(--strip-h) + 8px) 0 auto;
-	margin: 0 auto;
-	width: min(780px, calc(100vw - 32px));
-	max-height: calc(100vh - var(--strip-h) - 28px);
-	padding: 0;
-	color: var(--fg);
-	background: var(--win);
-	border: 0;
-	border-radius: 14px;
-	box-shadow: var(--pop-shadow);
-	overflow: hidden;
-}
-/* spec/tasks#sheet-layout: the header and the footer stay in place; the columns between them scroll, each on its own. */
-.sheet[open],
-.sheet > form {
-	display: flex;
-	flex-direction: column;
-}
-.sheet > form {
-	flex: 1 1 auto;
-	min-height: 0;
-}
-.sheet::backdrop {
-	background: var(--modal-scrim);
-}
-/* The fieldset only disables its controls: a fieldset does not pass a flex height on to its children, so its box is left out and the
-   header, the columns and the error line lay out in the form's column, with the sheet's 16 px inside on them. */
-.body {
-	display: contents;
-}
-/* spec/tasks#sheet-layout: a 52-px header under a hairline — the name field, the project 12 in --fg2, `Esc`. */
-.heading {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	height: 52px;
-	box-sizing: border-box;
-	padding: 0 10px 0 12px;
-	box-shadow: inset 0 -0.5px 0 var(--hair);
-}
-/* spec/tasks#sheet-layout: a failed request reads under the columns, 12 / 17 in red, 10 / 16 in, under a hairline. */
-.body > .error {
-	flex: none;
-	margin: 0;
-	padding: 10px 16px;
-	box-shadow: inset 0 0.5px 0 var(--hair);
-	line-height: 17px;
-}
-.heading .name {
-	flex: 1;
-	min-width: 0;
-	font-weight: 600;
-}
-/* The name field: 30 px, radius 8, 13.5 / 600 on the tint. */
-.heading input.name {
-	height: 30px;
-	padding: 0 10px;
-	border-radius: 8px;
-	font-size: calc(13.5px * var(--ui-scale));
-	letter-spacing: -0.1px;
-}
-.heading h1.name {
-	padding-left: 4px;
-	font-size: calc(13.5px * var(--ui-scale));
-	letter-spacing: -0.1px;
-}
-.project {
-	flex: none;
-	font-size: var(--text-12);
-	color: var(--fg2);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.body textarea {
-	display: block;
-	width: 100%;
-	min-height: 84px;
-	max-height: 50vh;
-}
-.body textarea::placeholder {
-	color: var(--fg3);
-}
-/* spec/tasks#sheet-footer: a 56-px foot under a hairline, the window's colour. */
-.footer {
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: flex-end;
-	gap: 8px;
-	height: 56px;
-	box-sizing: border-box;
-	padding: 0 14px 0 16px;
-	box-shadow: inset 0 0.5px 0 var(--hair);
-}
 .error {
 	margin-top: 12px;
 	color: var(--red);
@@ -196,7 +96,7 @@
 	margin-bottom: 10px;
 	padding: 4px 10px;
 	background: var(--accent-soft);
-	border-radius: 8px;
+	border-radius: var(--control-r-m);
 	font-size: var(--text-12);
 	line-height: 16px;
 	color: var(--fg);
@@ -240,66 +140,6 @@
 	margin-top: 2px;
 }
 
-/* spec/tasks#sheet-layout: two columns. The task text on the left, a 248 px rail on the right. */
-.columns {
-	flex: 1 1 auto;
-	min-height: 0;
-	display: flex;
-	align-items: stretch;
-}
-.left {
-	flex-grow: 1;
-	min-width: 0;
-	min-height: 0;
-	overflow-y: auto;
-	padding: 14px 16px;
-	display: flex;
-	flex-direction: column;
-}
-/* spec/tasks#sheet-layout: the rail runs down to the footer on the window's colour, 12 / 14 / 14 inside, a hairline at its left. */
-.rail {
-	width: 248px;
-	flex: none;
-	box-sizing: border-box;
-	padding: 12px 14px 14px;
-	box-shadow: inset 0.5px 0 0 var(--hair);
-	min-height: 0;
-	overflow-y: auto;
-}
-.group {
-	margin-top: 14px;
-}
-.rail > :first-child,
-.rail > .settings:first-child > .group:first-child {
-	margin-top: 0;
-}
-/* spec/tasks#sheet-rail: a group's name is 11.5 / 500 `--fg2` on an 18 px line, 6 px over its control. */
-.railLabel {
-	display: block;
-	margin-bottom: 6px;
-	font-size: calc(11.5px * var(--ui-scale));
-	font-weight: 500;
-	line-height: 18px;
-	color: var(--fg2);
-}
-.rail [role='radiogroup'] {
-	display: flex;
-	width: 100%;
-}
-.rail [role='radiogroup'] button {
-	flex-grow: 1;
-	justify-content: center;
-}
-.rail > .settings {
-	padding: 0;
-	border: 0;
-	margin: 0;
-	min-width: 0;
-}
-.group > button[aria-haspopup],
-.group > div {
-	margin-top: 6px;
-}
 /* spec/crew#compose: «Set up…» stands under the Crew popup with the same 6 px as the rail's other stacked controls.
    spec/tasks#sheet-rail: it spans the rail, as the popup over it. */
 [data-crew-row] > button {
@@ -307,10 +147,6 @@
 	justify-content: center;
 	margin-top: 6px;
 }
-.group > .railLabel {
-	margin-top: 0;
-}
-
 /* With «на місці» the branch and base ref do not disappear but dim (spec/tasks#sheet-layout). */
 /* spec/tasks#isolation: without isolation there are no worktree fields — the rows collapse rather than dim (revises spec/tasks#sheet-layout). */
 .worktree {
@@ -443,7 +279,7 @@
 	min-height: 24px;
 	margin: 8px -6px 0;
 	padding: 0 6px;
-	border-radius: 7px;
+	border-radius: var(--control-r-s);
 	font-size: calc(12.5px * var(--ui-scale));
 	color: var(--fg);
 	cursor: default;
@@ -462,24 +298,6 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-}
-
-/* spec/agents-and-providers#usage: the limits button sits right in the label row of the rail's first group; a negative margin keeps
-   the group's height. spec/tasks#sheet-rail: the row is the label's 16 px, the button stands 3 px out above and below. */
-.group > .railLabelRow {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 16px;
-	margin: 0 0 6px;
-}
-.railLabelRow > .railLabel {
-	flex: 1;
-	min-width: 0;
-	margin-bottom: 0;
-}
-.railLabelRow > :not(.railLabel) {
-	margin: -3px 0;
 }
 
 /* spec/tasks#backlog-edit: «+», the mention hint and the paste hint in one row, 8 px apart; «+» stands 6 px out so its glyph lines up with the text.
@@ -515,7 +333,7 @@
 	position: absolute;
 	inset: 8px;
 	z-index: 4;
-	border-radius: 10px;
+	border-radius: var(--control-r-xl);
 	background: var(--card);
 	pointer-events: none;
 	opacity: 0;
@@ -532,7 +350,7 @@
 .dropZone > div {
 	position: absolute;
 	inset: 0;
-	border-radius: 10px;
+	border-radius: var(--control-r-xl);
 	border: 1.5px dashed var(--accent);
 	background: var(--accent-soft);
 	display: flex;

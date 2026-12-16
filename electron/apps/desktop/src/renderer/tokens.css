@@ -228,6 +228,7 @@
 	   panels — share the popover's lift, --pop-shadow (canvas v4). */
 	--shadow-menu: var(--pop-shadow);
 	--shadow-modal: var(--pop-shadow);
+	--sheet-radius: 14px;
 	--shadow-float: var(--pop-shadow);
 	--accent-fill: var(--accent);
 	--accent-soft: color-mix(in srgb, var(--accent-fill) var(--accent-opacity), transparent);

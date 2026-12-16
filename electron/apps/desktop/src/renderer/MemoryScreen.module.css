@@ -10,13 +10,13 @@
 	width: 220px;
 	flex: none;
 }
-/* spec/bots#memory: in the bot panel the filter takes the row, `Add` at its end; the rows follow without a strip. */
+/* spec/bots#memory: in the bot panel the filter takes the row under the layers; the rows follow without a strip. */
 .panelHead {
 	flex: none;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 0 12px 4px;
+	padding: 0 8px;
 }
 .panelHead .filter {
 	flex: 1;
@@ -44,7 +44,7 @@
 	align-self: flex-start;
 	margin: 0 0 2px 8px;
 	padding: 0 8px;
-	border-radius: 6px;
+	border-radius: var(--control-seg-r-s);
 }
 .row {
 	position: relative;
@@ -55,7 +55,7 @@
 	justify-content: center;
 	gap: 1px;
 	padding: 5px 10px;
-	border-radius: 8px;
+	border-radius: var(--control-r-m);
 	transition: background-color var(--motion-fast, 0.12s) var(--motion-ease);
 }
 .row:hover,
@@ -63,7 +63,7 @@
 	background: var(--hover);
 }
 .column:focus-visible .row[aria-selected='true'] {
-	box-shadow: inset 0 0 0 1.5px var(--accent);
+	box-shadow: var(--ring-soft-in);
 }
 .row[data-lit] {
 	background: var(--accent-soft);
@@ -91,7 +91,7 @@
 	width: 6px;
 	height: 6px;
 	margin-left: auto;
-	border-radius: 50%;
+	border-radius: var(--control-r-s);
 	background: var(--accent);
 }
 .line {
@@ -158,7 +158,7 @@ button.source:hover {
 	min-height: 44px;
 	box-sizing: border-box;
 	padding: 5px 10px;
-	border-radius: 8px;
+	border-radius: var(--control-r-m);
 	background: var(--tint);
 }
 .input {
@@ -177,7 +177,34 @@ button.source:hover {
 	}
 }
 .layers {
-	padding: 0 12px 8px;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 6px;
+	padding: 10px 8px 12px;
+}
+[data-in-panel] .scroll {
+	padding: 12px 8px 16px;
+}
+[data-in-panel] .column {
+	width: 100%;
+}
+[data-in-panel] .date {
+	margin-left: auto;
+}
+[data-in-panel] .line {
+	flex-wrap: wrap;
+	height: auto;
+	min-height: 24px;
+}
+[data-in-panel] .actions {
+	flex-wrap: wrap;
+}
+[data-in-panel] .editor .input {
+	flex: 1 1 135px;
+}
+[data-in-panel] .fold {
+	margin-left: 0;
 }
 .editor {
 	flex-wrap: wrap;

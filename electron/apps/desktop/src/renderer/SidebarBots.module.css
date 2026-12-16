@@ -1,31 +1,55 @@
 /* spec/bots#sidebar: a bot row is 52 px — the 22 px tile on the glyph column, the name 13.5 over the second line 12; the whole
    row hovers and selects (rule 15) through the stretched select button of the project header. */
-.head {
+[data-sidebar-bots] .bot[data-open] {
+	padding-bottom: 0;
+	box-shadow: none;
+}
+.bot .head {
+	gap: 10px;
+	padding-right: 12px;
 	height: 52px;
 	align-items: center;
 }
 .head .fold {
-	top: 15px;
+	top: 7px;
 }
-.copy {
-	font-weight: 400;
+.head .tile {
+	align-self: flex-start;
+	margin-top: 7px;
+}
+.head:has(:focus-visible) .fold {
+	opacity: 1;
+}
+.head:has(:focus-visible) .tile {
+	opacity: 0;
+}
+.head:has(.copy button:focus-visible) {
+	box-shadow: var(--ring-soft-in);
+}
+.copy button:focus-visible {
+	outline: none;
+}
+.head[data-selected='true']:hover {
+	background-image: linear-gradient(var(--hover), var(--hover));
 }
 .copy > button {
 	display: flex;
 	flex-direction: column;
-	gap: 1px;
+	gap: 3px;
 	min-height: 0;
 }
 .name {
 	font-size: var(--text-13-5);
 	line-height: 18px;
-	font-weight: 500;
+	font-weight: 400;
+	letter-spacing: -0.1px;
 	color: var(--fg);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
 .second {
+	font-weight: 400;
 	font-size: var(--text-12);
 	line-height: 16px;
 	color: var(--fg2);
@@ -33,19 +57,27 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.bot[data-paused] .tile {
+.bot[data-paused] .head:not(:hover, :has(:focus-visible)) .tile {
 	opacity: 0.55;
 }
 /* A chat row under its bot: one line — the bubble, the title, the age at the end — on the bot's text column. */
-.chat {
+.bot .chat {
 	align-items: center;
-	padding: 7px 12px 7px 46px;
-	gap: 8px;
+	padding: 7px 12px 7px 45px;
+	gap: 10px;
+}
+.chatGlyph {
+	width: 16px;
+	flex: none;
+	display: grid;
+	place-items: center;
+	color: var(--fg2);
 }
 .chatTitle {
 	flex: 1;
 	min-width: 0;
-	font-size: var(--text-13-5);
+	font-size: var(--text-13);
+	letter-spacing: -0.1px;
 	line-height: 18px;
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -54,8 +86,9 @@
 .chat[aria-pressed='true'] .chatTitle {
 	font-weight: 500;
 }
-.quiet {
-	color: var(--fg2);
+.quiet,
+.second[data-empty] {
+	color: var(--fg3);
 }
 .age {
 	flex: none;
@@ -67,29 +100,36 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.more {
-	padding: 7px 12px 7px 68px;
+.bot .more {
+	padding: 5px 12px 5px 71px;
 	font-size: var(--text-12);
 	line-height: 18px;
 	color: var(--fg2);
 }
-/* `All bots`: a 40 px row with the grey bots tile on the glyph column. */
+
 .all {
 	align-items: center;
 	height: 40px;
 	padding: 0 12px;
-	gap: 7px;
+	gap: 10px;
 	box-shadow: inset 0 0.5px 0 var(--hair);
+}
+.all .chatTitle {
+	font-size: var(--text-13-5);
+	font-weight: 500;
 }
 .allTile {
 	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	flex: none;
-	width: 22px;
 	color: var(--fg2);
 }
-
+.all[aria-pressed='true'] .allTile {
+	color: var(--accent);
+}
+.attention {
+	margin-right: -10px;
+	align-self: flex-start;
+	margin-top: 6px;
+}
 .second[data-request] {
 	color: var(--amber);
 }

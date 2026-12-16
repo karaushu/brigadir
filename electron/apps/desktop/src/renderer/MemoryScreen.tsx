@@ -63,7 +63,7 @@ export function MemoryScreen({
 	inPanel = false,
 }: {
 	locale: Locale;
-	/** spec/bots#memory: the bot panel's Memory tab — the filter and `Add` on one row under the tabs, no title strip. */
+	/** spec/bots#memory: the bot panel's Memory tab — the layers and Add above the filter, no title strip. */
 	inPanel?: boolean;
 	bot?: Bot;
 	/** The entry `Open memory` came for: lit for 1.5 s. */
@@ -288,6 +288,7 @@ export function MemoryScreen({
 			className={chat.screen}
 			aria-label={t(locale, 'Memory')}
 			data-memory-screen
+			data-in-panel={inPanel || undefined}
 			onKeyDown={(event) => {
 				if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'f') {
 					event.preventDefault();
@@ -297,7 +298,7 @@ export function MemoryScreen({
 			{bot && (
 				<div className={s.layers} data-size="m">
 					<Segments
-						stretch
+						fitLabels
 						label={t(locale, 'Memory')}
 						value={scope ? 'own' : 'shared'}
 						options={[
@@ -319,6 +320,12 @@ export function MemoryScreen({
 							setScope(value === 'own' ? bot.id : null);
 						}}
 					/>
+					{inPanel && (
+						<Button onClick={add}>
+							<Glyph name="plus" size={13} />
+							{t(locale, 'Add')}
+						</Button>
+					)}
 				</div>
 			)}
 			<header className={inPanel ? s.panelHead : `${chat.head} ${s.head}`} data-size="m">
@@ -350,10 +357,12 @@ export function MemoryScreen({
 						}
 					}}
 				/>
-				<Button variant="ghost" onClick={add}>
-					<Glyph name="plus" size={13} />
-					{t(locale, 'Add')}
-				</Button>
+				{(!inPanel || !bot) && (
+					<Button variant="ghost" onClick={add}>
+						<Glyph name="plus" size={13} />
+						{t(locale, 'Add')}
+					</Button>
+				)}
 			</header>
 			{doc?.error ? (
 				<EmptyState glyph="brain" title={t(locale, 'Could not load memory.')} />
@@ -365,10 +374,12 @@ export function MemoryScreen({
 				</div>
 			) : !facts.length && !editing ? (
 				<EmptyState glyph="brain" title={t(locale, 'No memories yet')}>
-					<Button onClick={add}>
-						<Glyph name="plus" size={13} />
-						{t(locale, 'Add')}
-					</Button>
+					{!inPanel && (
+						<Button onClick={add}>
+							<Glyph name="plus" size={13} />
+							{t(locale, 'Add')}
+						</Button>
+					)}
 				</EmptyState>
 			) : (
 				<div className={s.scroll}>

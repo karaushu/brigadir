@@ -41,7 +41,14 @@ export const botTemplateIds = [
 export type BotTemplateId = (typeof botTemplateIds)[number];
 export const botLimits = { name: 40, instructions: 8000, projects: 64, people: 64 } as const;
 /** spec/bots#storage: `~/.brigadir/bots/<id>/bot.json` (rule 10). Brigadir keeps its panel, visit, pause and fold state. */
-export const overviewSections = ['needs', 'activity', 'progress', 'waiting', 'triggers'] as const;
+export const overviewSections = [
+	'needs',
+	'bots',
+	'activity',
+	'progress',
+	'waiting',
+	'triggers',
+] as const;
 export type OverviewSection = (typeof overviewSections)[number];
 type Folded = Partial<Record<OverviewSection, string[]>>;
 function readFolds(value: unknown): Folded {

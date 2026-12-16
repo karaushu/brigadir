@@ -325,7 +325,8 @@ export function BrigadirChat({
 	return (
 		<section
 			className={s.screen}
-			aria-label={t(locale, 'Brigadir (section)')}
+			data-bot-chat={bare || undefined}
+			aria-label={bot?.name ?? t(locale, 'Brigadir (section)')}
 			data-brigadir-chat={chat ?? ''}>
 			{!bare && (
 				<header className={s.head} data-size="m">

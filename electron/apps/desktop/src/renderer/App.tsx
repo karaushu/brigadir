@@ -27,6 +27,7 @@ import {
 	layoutLimits,
 	setupInProgress,
 	brigadirBotId,
+	botPanelWidth,
 	botRequests,
 } from '@brigadir/core';
 import {
@@ -52,6 +53,7 @@ import { QuotaButton } from './Quota';
 import { SectionsRail, SettingsTile } from './SectionsRail';
 import { SidebarPRs } from './SidebarPRs';
 import { SidebarNotes } from './SidebarNotes';
+import { AttentionPill } from './ui/AttentionPill';
 import { SidebarBots } from './SidebarBots';
 import { AllBots } from './BotOverview';
 import { BotWindow } from './BotWindow';
@@ -178,26 +180,6 @@ function ReadIssuesCopy({ issues, locale }: { issues: ReadIssue[]; locale: Local
 			}}>
 			{t(locale, copied ? 'Copied' : 'Copy the details')}
 		</Button>
-	);
-}
-/** A collapsed project's needs-you count pops when it grows, never when it first renders. */
-function ProjectAttention({ count, label }: { count: number; label: string }) {
-	const previous = useRef(count),
-		grew = useRef(0);
-	if (previous.current !== count) {
-		if (count > previous.current) grew.current++;
-		previous.current = count;
-	}
-	if (!count) return null;
-	return (
-		<span
-			key={grew.current}
-			className={styles.projectAttention}
-			data-attention={grew.current > 0 || undefined}
-			title={label}>
-			<Glyph name="sidebar-needs-mark" size={11} />
-			{count}
-		</span>
 	);
 }
 /** spec/notifications-slack-notes-and-schedules#macos-permission, spec/notifications-slack-notes-and-schedules#toasts: while notifications are wanted and macOS refuses them, one warning toast per refusal; it leaves when macOS allows them or «When» is Never. */
@@ -1375,6 +1357,7 @@ export function App() {
 								className={styles.layout}
 								style={
 									{
+										'--bot-panel-width': `${botView?.bot.panel.width ?? botPanelWidth.default}px`,
 										'--sidebar-width': `${sidebarWidth}px`,
 										'--remote-chip-w': `${remoteChipWidth}px`,
 									} as CSSProperties
@@ -1708,7 +1691,7 @@ export function App() {
 																	</span>
 																)}
 																{!project.iconPicking && (
-																	<ProjectAttention
+																	<AttentionPill
 																		count={
 																			live.filter(
 																				(item) =>
@@ -1950,6 +1933,8 @@ export function App() {
 											resetKey={`bot-${botView.bot.id}`}>
 											<BotWindow
 												key={botView.bot.id}
+												bots={bots?.bots ?? []}
+												onOpenBot={(id, chat) => useWorkspace.getState().openBot(id, chat)}
 												locale={locale}
 												view={botView}
 												slot={botIndex}
@@ -1975,7 +1960,13 @@ export function App() {
 													else useWorkspace.getState().openBot(owner, chat);
 												}}
 												onOpenSettings={(target) => {
-													setSettingsTarget(target.setting ? { setting: target.setting } : {});
+													setSettingsTarget(
+														target.module
+															? { module: target.module }
+															: target.setting
+																? { setting: target.setting }
+																: {}
+													);
 													setSettings(target.tab);
 												}}
 												onOpenTask={(key) =>

@@ -178,7 +178,7 @@ history and attention surface.
   layer and any fact the move replaced. Private text stays in the bot's folder.
 - Only Brigadir can forget a shared fact from chat. Other bots direct the person to the Memory tab or to Brigadir.
   The person can forget a shared fact from any bot's Memory tab.
-- The tab: segments `Shared · 12` and `<bot> · 8`, `Filter memory`, `+ Add`, the memory screen's groups, rows,
+- The tab: segments `Shared · 12` and `<bot> · 8` with `+ Add` at the right, then a full-width `Filter memory`, the memory screen's groups, rows,
   provenance, `Edit`, `Forget` and `Undo`. The edit form has the scope `Shared with all bots` / `<bot> only`.
 - A private update of a shared fact links to its ID. Facts for the same person or with the same explicit
   `label: value` or `label = value` key, kind and project also match. Where the texts differ, the bot uses its own
@@ -234,10 +234,10 @@ A vertical choice list; each level names its consequence; the highest asks for c
 
 ## New bot
 
-`New bot…` (the filter row's `+`, `File ▸ New bot…`) opens a sheet in the New task sheet's look: 780 wide, header 52,
+`New bot…` (the filter row's `+`, `File ▸ New bot…`) opens a sheet in the New task sheet's look: 780 wide, 640 high when space allows, header 52,
 footer 56, a 248 px parameter rail, the body scrolling between header and footer; it reflows under 600 px.
 
-- **Header** (`data-size="lg"`): the name field (`Bot name`) and `Esc` ([rule 14](../../AGENTS.md)).
+- **Header** (`data-size="l"`): the name field (`Bot name`) and `Esc` ([rule 14](../../AGENTS.md)).
 - **Left**: `Template` — a popup field (the popup lists each template with its purpose and the number of triggers it
   brings, `Esc` in its header); `Instructions` — the largest field; `Triggers · N` — the template's triggers, each
   with its switch, **off**. A trigger that needs Slack or a removed project says `Connect Slack first` /
@@ -535,7 +535,9 @@ from the retained history. `View all` groups these by day and `Show more` loads 
 
 ## Attention
 
-A bot asks for a decision with `ask_user`. The chat shows the question and a reply field. The question and
+When a bot needs an answer before acting, it must call `ask_user` and wait. For a choice, it puts the question
+and all options in the tool's question field. A question in chat prose alone cannot create a Needs you request.
+The chat shows the question and a reply field. The question and
 a proposed task live while their chat tool waits. Replying or declining retires the request.
 When a turn ends for any reason, all its remaining requests retire, even if the agent left a tool call open.
 

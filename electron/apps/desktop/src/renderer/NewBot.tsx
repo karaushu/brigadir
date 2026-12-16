@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+	botCount,
 	botLimits,
 	botNameTaken,
 	botNameValid,
@@ -14,18 +15,26 @@ import {
 	type Project,
 	type ProjectIcon as Icon,
 } from '@brigadir/core';
-import { Button, Popup, PopupMarks, Segments, Switch } from './ui/Controls';
+import { Button, Chip, Popup, PopupMarks, Segments, Switch } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { Glyph, type GlyphName } from './ui/Glyph';
-import { TextArea, TextInput } from './ui/Input';
+import { TextArea } from './ui/Input';
 import { MenuItem, MenuPopover } from './ui/Popover';
-import { PopupClose } from './ui/PopupClose';
+import {
+	Sheet,
+	SheetBody,
+	SheetColumns,
+	SheetMain,
+	SheetRail,
+	SheetGroup,
+	SheetLabel,
+	SheetFooter,
+} from './ui/Sheet';
 import { ProjectIcon } from './ui/ProjectIcon';
 import { toastError } from './ui/Toast';
 import { BotAgentField } from './BotAgentField';
 import { permissionNames } from './BotPanel';
 import { IconPicker, type IconOwner } from './ProjectIconPicker';
-import styles from './NewTask.module.css';
 import s from './NewBot.module.css';
 
 const sourceGlyphs: Record<string, GlyphName> = {
@@ -178,43 +187,38 @@ export function NewBot({
 	const triggers = botTemplate(template).triggers;
 	return (
 		<PopupMarks.Provider value>
-			<dialog
+			<Sheet
 				ref={dialog}
-				className={styles.sheet}
+				className={s.newBot}
 				aria-label={t(locale, 'New bot')}
 				data-new-bot
-				onCancel={(event) => {
-					event.preventDefault();
-					close();
-				}}>
+				close={close}>
 				<form
 					onSubmit={(event) => {
 						event.preventDefault();
 						void submit();
 					}}>
-					<fieldset disabled={busy} className={styles.body}>
-						<header className={styles.heading} data-size="l">
-							<TextInput
-								size="l"
-								autoFocus
-								className={styles.name}
-								aria-label={t(locale, 'Bot name')}
-								placeholder={t(locale, 'Bot name')}
-								maxLength={botLimits.name}
-								value={name}
-								onChange={(event) => setName(event.target.value)}
-							/>
-							<PopupClose locale={locale} close={close} />
-						</header>
-						<div className={styles.columns}>
-							<div className={`${styles.left} ${s.left}`}>
+					<SheetBody
+						locale={locale}
+						close={close}
+						disabled={busy}
+						nameField={{
+							autoFocus: true,
+							'aria-label': t(locale, 'Bot name'),
+							placeholder: t(locale, 'Bot name'),
+							maxLength: botLimits.name,
+							value: name,
+							onChange: (event) => setName(event.target.value),
+						}}>
+						<SheetColumns>
+							<SheetMain className={s.left}>
 								<label className={s.label}>{t(locale, 'Template')}</label>
 								<Popup
 									filled
-									size="m"
 									label={t(locale, 'Template')}
 									header={{ title: t(locale, 'Template'), locale }}
-									menuWidth={360}
+									compactMenu
+									menuWidth={300}
 									icon={<Glyph name={botTemplate(template).glyph} size={13} />}
 									value={template}
 									options={botTemplates.map((item) => ({
@@ -222,9 +226,7 @@ export function NewBot({
 										label: t(locale, item.name),
 										icon: <Glyph name={item.glyph} size={13} />,
 										description: t(locale, item.purpose),
-										...(item.triggers.length
-											? { tail: new Intl.NumberFormat(locale).format(item.triggers.length) }
-											: {}),
+										tail: botCount(locale, 'trigger', item.triggers.length),
 									}))}
 									onChange={chooseTemplate}
 								/>
@@ -233,7 +235,7 @@ export function NewBot({
 								</label>
 								<TextArea
 									id="new-bot-instructions"
-									className={s.instructions}
+									layout="instructions"
 									value={instructions}
 									maxLength={botLimits.instructions}
 									onChange={(event) => {
@@ -264,7 +266,10 @@ export function NewBot({
 														<small>{t(locale, trigger.line)}</small>
 													</span>
 													<Switch
-														label={t(locale, trigger.name)}
+														label={t(locale, trigger.name).replace(
+															'{bot}',
+															trimmed || t(locale, 'Bot name')
+														)}
 														checked={false}
 														disabled
 														onChange={() => {}}
@@ -274,11 +279,11 @@ export function NewBot({
 										</div>
 									</>
 								)}
-							</div>
-							<aside className={styles.rail} aria-label={t(locale, 'Bot options')} data-size="m">
-								<div className={styles.group}>
-									<span className={styles.railLabel}>{t(locale, 'Icon')}</span>
-									<div className={s.icon}>
+							</SheetMain>
+							<SheetRail label={t(locale, 'Bot options')}>
+								<SheetGroup>
+									<SheetLabel>{t(locale, 'Icon')}</SheetLabel>
+									<div className={s.icon} data-size="s">
 										<ProjectIcon
 											project={{ name: trimmed || '?', icon: icon ?? { kind: 'monogram', color } }}
 											size={36}
@@ -290,46 +295,43 @@ export function NewBot({
 													{t(locale, 'Picked by the agent')}
 												</small>
 											)}
-											<Button ref={iconButton} size="s" onClick={() => setPicker(true)}>
+											<Button ref={iconButton} onClick={() => setPicker(true)}>
 												{t(locale, 'Change…')}
 											</Button>
 										</span>
 									</div>
-								</div>
-								<div className={styles.group}>
-									<span className={styles.railLabel}>{t(locale, 'Projects')}</span>
-									<div className={s.chips}>
+								</SheetGroup>
+								<SheetGroup>
+									<SheetLabel>{t(locale, 'Projects')}</SheetLabel>
+									<div className={s.chips} data-size="s">
+										{!projects.length && <span className={s.note}>{t(locale, 'No projects')}</span>}
 										{chosen.map((id) => {
 											const index = projects.findIndex((project) => project.id === id),
 												project = projects[index];
 											return (
-												<button
+												<Chip
 													key={id}
-													type="button"
-													className={s.chip}
-													data-on
+													tone="selected"
 													aria-label={`${t(locale, 'Remove')} · ${project?.name ?? id}`}
 													onClick={() => setChosen((list) => list.filter((item) => item !== id))}>
 													<Glyph name="close" size={9} />
 													{project?.name ?? id}
-												</button>
+												</Chip>
 											);
 										})}
 										{projects
 											.filter((project) => !chosen.includes(project.id))
 											.slice(0, 4)
 											.map((project) => (
-												<button
+												<Chip
 													key={project.id}
-													type="button"
-													className={s.chip}
 													onClick={() => setChosen((list) => [...list, project.id])}>
 													<Glyph name="plus" size={9} />
 													{project.name}
-												</button>
+												</Chip>
 											))}
 									</div>
-									{projects.length > 4 && (
+									{projects.length > 0 && (
 										<Button
 											ref={projectButton}
 											variant="ghost"
@@ -363,19 +365,20 @@ export function NewBot({
 											</MenuItem>
 										))}
 									</MenuPopover>
-								</div>
-								<div className={styles.group}>
-									<span className={styles.railLabel}>{t(locale, 'Agent')}</span>
+								</SheetGroup>
+								<SheetGroup>
+									<SheetLabel>{t(locale, 'Agent')}</SheetLabel>
 									<div className={s.agent}>
-										<BotAgentField locale={locale} value={agent} onChange={setAgent} />
+										<BotAgentField filled locale={locale} value={agent} onChange={setAgent} />
 									</div>
-								</div>
-								<div className={styles.group}>
-									<span className={styles.railLabel}>{t(locale, 'Permissions')}</span>
+								</SheetGroup>
+								<SheetGroup>
+									<SheetLabel>{t(locale, 'Permissions')}</SheetLabel>
 									<Popup
 										filled
 										label={t(locale, 'Permissions')}
 										value={permissions}
+										compactMenu
 										menuWidth={280}
 										options={(['read', 'tasks'] as const).map((value) => ({
 											value,
@@ -385,12 +388,13 @@ export function NewBot({
 										onChange={(value) => setPermissions(value as BotPermissions)}
 									/>
 									<p className={s.note}>{t(locale, permissionNames[permissions].line)}</p>
-								</div>
-								<div className={styles.group}>
-									<span className={styles.railLabel}>{t(locale, 'Slack app')}</span>
+								</SheetGroup>
+								<SheetGroup>
+									<SheetLabel>{t(locale, 'Slack')}</SheetLabel>
 									<Segments
+										fitLabels
 										stretch
-										label={t(locale, 'Slack app')}
+										label={t(locale, 'Slack')}
 										value={slack}
 										options={[
 											{ value: 'brigadir', label: t(locale, 'Through Brigadir') },
@@ -399,25 +403,32 @@ export function NewBot({
 										onChange={(value) => setSlack(value as 'brigadir' | 'own')}
 									/>
 									<p className={s.note}>
-										{t(
-											locale,
-											slack === 'brigadir'
-												? 'People reach {bot} by asking Brigadir in Slack.'
-												: '{bot} gets its own Slack app: its first chat walks you through it.'
-										).replace('{bot}', trimmed || t(locale, 'Bot name'))}
+										{trimmed
+											? t(
+													locale,
+													slack === 'brigadir'
+														? 'People reach {bot} by asking Brigadir in Slack.'
+														: '{bot} gets its own Slack app: its first chat walks you through it.'
+												).replace('{bot}', trimmed)
+											: t(
+													locale,
+													slack === 'brigadir'
+														? 'People reach the bot by asking Brigadir in Slack.'
+														: 'The bot gets its own Slack app: its first chat walks you through it.'
+												)}
 									</p>
-								</div>
-							</aside>
-						</div>
-					</fieldset>
-					<footer className={styles.footer} data-size="m">
+								</SheetGroup>
+							</SheetRail>
+						</SheetColumns>
+					</SheetBody>
+					<SheetFooter>
 						<Button onClick={close} disabled={busy}>
 							{t(locale, 'Cancel')}
 						</Button>
 						<Button appearance="primary" type="submit" disabled={!valid || busy}>
 							{t(locale, 'Create bot')}
 						</Button>
-					</footer>
+					</SheetFooter>
 				</form>
 				<IconPicker
 					owner={owner}
@@ -443,7 +454,7 @@ export function NewBot({
 						)}
 					</ConfirmDialog>
 				)}
-			</dialog>
+			</Sheet>
 		</PopupMarks.Provider>
 	);
 }

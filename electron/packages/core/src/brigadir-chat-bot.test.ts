@@ -19,6 +19,20 @@ const scout = { name: 'Scout', instructions: 'Watch CI on b2c.', permissions: 't
 const blocks = (prompt: string) => prompt.split('\n\n');
 
 describe('the bot chat’s prompt (spec/bots#agent)', () => {
+	it('requires ask_user for a choice before acting in a bot chat (spec/bots#attention)', () => {
+		const prompt = brigadirChatPrompt({
+			...base,
+			bot: scout,
+			language: 'uk',
+			text: 'Create a task for one of the two fixes.',
+		});
+		expect(prompt).toContain(
+			'choice before acting, you must call ask_user and wait for the answer'
+		);
+		expect(prompt).toContain('question and all options');
+		expect(prompt).toContain('Never ask for a decision in chat prose');
+	});
+
 	it('starts with the bot’s intro instead of Brigadir’s', () => {
 		const prompt = brigadirChatPrompt({ ...base, bot: scout });
 		expect(prompt.startsWith(botPromptIntro(scout))).toBe(true);

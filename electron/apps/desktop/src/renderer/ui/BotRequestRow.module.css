@@ -2,10 +2,11 @@
 	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: 5px;
+	gap: 8px;
+	border-radius: var(--control-r-m);
 	min-height: 76px;
 	box-sizing: border-box;
-	padding: 7px 8px;
+	padding: 8px;
 	overflow-wrap: anywhere;
 }
 .row:hover,
@@ -26,6 +27,20 @@
 	background: transparent;
 	padding: 0;
 }
+.main > svg {
+	flex: none;
+	color: var(--amber);
+	margin-top: 1px;
+}
+.main [data-project-icon] {
+	vertical-align: middle;
+}
+.main:focus-visible {
+	outline: none;
+}
+.row:has(.main:focus-visible) {
+	box-shadow: var(--ring-soft-in);
+}
 .main::after {
 	content: '';
 	position: absolute;
@@ -41,6 +56,7 @@
 	line-height: 17px;
 }
 .main small {
+	margin-top: 2px;
 	display: block;
 	font-size: var(--text-12);
 	color: var(--fg2);
@@ -50,7 +66,11 @@
 	display: flex;
 	flex-wrap: wrap;
 	width: 100%;
-	gap: 4px;
+	gap: 6px;
+}
+.row .actions {
+	width: auto;
+	margin-left: 24px;
 }
 .actions > * {
 	position: relative;
@@ -58,4 +78,24 @@
 .field {
 	min-width: 60px;
 	flex: 1;
+}
+
+/* spec/bots#all-bots: inline actions when the column has room for both the evidence and the reply. */
+@container (min-width: 620px) {
+	[data-bots-all-screen] .row {
+		flex-direction: row;
+		align-items: center;
+		min-height: 52px;
+	}
+	[data-bots-all-screen] .main {
+		flex: 1;
+		min-width: 0;
+	}
+	[data-bots-all-screen] .actions {
+		margin-left: 0;
+		max-width: 52%;
+	}
+	[data-bots-all-screen] form.actions {
+		flex-basis: 46%;
+	}
 }

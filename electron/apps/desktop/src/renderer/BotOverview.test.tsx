@@ -13,6 +13,8 @@ const props = {
 	projects: [],
 	tasks,
 	onOpenChat: () => {},
+	bots: [],
+	onOpenBot: () => {},
 	onOpenTask: () => {},
 };
 const view: BotView = {
@@ -84,6 +86,28 @@ describe('spec/bots#overview', () => {
 		const html = renderToStaticMarkup(<AllBots {...props} state={{ bots: [historical] }} />);
 		expect(html).toContain('Replied in chat · 420');
 		expect(html).toContain('data-bot-task="a"');
+	});
+	it('keeps ongoing work visible even when the recent journal is empty', () => {
+		const html = renderToStaticMarkup(
+			<BotOverview
+				{...props}
+				wide={false}
+				view={{ ...view, activity: [], requests: [], startedTasks: [{ projectId: 'p', id: 'a' }] }}
+				onTriggers={() => {}}
+			/>
+		);
+		expect(html).toContain('data-bot-task="a"');
+		expect(html).not.toContain('Nothing here yet');
+	});
+	it('lists the other bots after Brigadir’s requests, before activity', () => {
+		const main = { ...view, bot: brigadirBot(null) };
+		const html = renderToStaticMarkup(
+			<BotOverview {...props} view={main} bots={[main, view]} wide={false} onTriggers={() => {}} />
+		);
+		expect(html).toMatch(
+			/data-bot-section="needs".*data-bot-section="bots".*Scout.*data-bot-section="activity"/
+		);
+		expect(html).toContain('Bots · 1');
 	});
 	it('renders the localized failure state', () => {
 		expect(

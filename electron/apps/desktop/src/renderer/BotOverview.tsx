@@ -1,6 +1,10 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
 	botRequests,
+	botCount,
+	brigadirBotId,
+	formatTime,
+	formatDateTime,
 	isBotActivity,
 	botWork,
 	relativeAge,
@@ -49,6 +53,7 @@ const names: Record<BotActivity['kind'], MessageKey> = {
 };
 const titles: Record<OverviewSection, MessageKey> = {
 	needs: 'Needs you',
+	bots: 'Bots',
 	progress: 'In progress',
 	activity: 'Recent activity',
 	waiting: 'Waiting',
@@ -57,6 +62,7 @@ const titles: Record<OverviewSection, MessageKey> = {
 
 function Section({
 	requestIds = [],
+	action,
 	locale,
 	view,
 	section,
@@ -67,6 +73,7 @@ function Section({
 	view?: BotView | undefined;
 	section: OverviewSection;
 	requestIds?: string[];
+	action?: ReactNode;
 	count: number;
 	children: ReactNode;
 }) {
@@ -87,36 +94,20 @@ function Section({
 	};
 	return (
 		<section className={s.section} data-bot-section={section}>
-			<FoldButton className={s.sectionTitle} open={open} onClick={toggle}>
-				{t(locale, titles[section])} · {count.toLocaleString(locale)}
-			</FoldButton>
+			<div className={s.sectionHead} data-size="s">
+				<FoldButton
+					tone={section === 'needs' ? 'warning' : 'section'}
+					className={s.sectionTitle}
+					open={open}
+					onClick={toggle}>
+					{t(locale, titles[section])} · {count.toLocaleString(locale)}
+				</FoldButton>
+				{open && action}
+			</div>
 			<div className={app.projectDisclosure} data-open={open} inert={!open}>
 				<div>{children}</div>
 			</div>
 		</section>
-	);
-}
-function More({
-	locale,
-	all,
-	setAll,
-	count,
-}: {
-	locale: Locale;
-	all: boolean;
-	setAll(value: boolean): void;
-	count?: number;
-}) {
-	return (
-		<div className={s.footer} data-size="s">
-			<Button variant="ghost" aria-expanded={all} onClick={() => setAll(!all)}>
-				{all
-					? t(locale, 'Show less')
-					: count
-						? t(locale, 'Show all {n}').replace('{n}', count.toLocaleString(locale))
-						: t(locale, 'View all')}
-			</Button>
-		</div>
 	);
 }
 function Events({
@@ -154,29 +145,23 @@ function Events({
 							type="button"
 							className={s.row}
 							data-bot-activity={entry.kind}
-							title={detail}
+							title={[detail, formatDateTime(entry.at)].filter(Boolean).join(' · ')}
 							disabled={!entry.task && !meta}
 							onClick={() =>
 								entry.task ? onOpenTask(entry.task) : meta && onOpenChat(meta.id, view.bot.id)
 							}>
-							<Glyph
-								name={
-									entry.kind === 'failed'
-										? 'check-fail'
-										: entry.kind === 'remembered'
-											? 'brain'
-											: entry.kind === 'replied'
-												? 'bubble'
-												: 'check-pass'
-								}
-								size={14}
-							/>
+							<Glyph name={entry.kind === 'failed' ? 'check-fail' : 'check-pass'} size={16} />
 							<span className={s.copy}>
 								<b>{t(locale, names[entry.kind])}</b>
 								<small>{detail}</small>
 							</span>
+							{(entry.task || meta) && (
+								<span className={s.eventLink}>
+									{t(locale, entry.task ? 'Open task' : 'Open chat')}
+								</span>
+							)}
 							<time className={s.time} dateTime={entry.at}>
-								{relativeAge(locale, entry.at)}
+								{formatTime(entry.at)}
 							</time>
 						</button>
 					</div>
@@ -269,10 +254,11 @@ function Summary({
 	const count = [...counts.values()].reduce((sum, n) => sum + n, 0);
 	return (
 		<section className={s.summary}>
-			<FoldButton open={open} onClick={() => setOpen(!open)}>
+			<FoldButton leading open={open} onClick={() => setOpen(!open)}>
 				<strong>
 					<BotIcon bot={view.bot} size={16} slot={slot} />
 					{botName(view.bot, locale)}
+					<span className={s.total}>{botCount(locale, 'event', count)}</span>
 				</strong>
 				<small>
 					{[...counts]
@@ -281,7 +267,7 @@ function Summary({
 				</small>
 			</FoldButton>
 			<div className={app.projectDisclosure} data-open={open} inert={!open}>
-				<div>
+				<div className={s.events}>
 					{open && <History context={context} view={view} baseline={baseline} count={count} />}
 				</div>
 			</div>
@@ -317,12 +303,16 @@ function Work({
 					className={s.row}
 					data-bot-task={task.id}
 					onClick={() => onOpenTask({ projectId: task.projectId, id: task.id })}>
-					<StatusGlyph status={task.status} size={14} />
+					<StatusGlyph status={task.status} size={16} />
 					<span className={s.copy}>
 						<b>{task.title}</b>
 						<small>
+							{!view && (
+								<>
+									<BotIcon bot={owner.bot} size={14} /> {botName(owner.bot, locale)} ·{' '}
+								</>
+							)}
 							{[
-								!view && botName(owner.bot, locale),
 								projects.find((project) => project.id === task.projectId)?.name,
 								t(locale, statusLabels[task.status]),
 							]
@@ -338,7 +328,13 @@ function Work({
 				</button>
 			))}
 			{!wide && rows.length > 3 && (
-				<More locale={locale} count={rows.length} all={all} setAll={setAll} />
+				<div className={s.footer} data-size="s">
+					<Button variant="ghost" aria-expanded={all} onClick={() => setAll(!all)}>
+						{all
+							? t(locale, 'Show less')
+							: t(locale, 'Show all {n}').replace('{n}', rows.length.toLocaleString(locale))}
+					</Button>
+				</div>
 			)}
 		</Section>
 	);
@@ -379,11 +375,19 @@ function Needs({
 
 // spec/bots#overview: the same live rows and destinations as All bots, scoped to one bot.
 export function BotOverview({
+	bots,
+	onOpenBot,
 	view,
 	wide,
 	onTriggers,
 	...context
-}: Context & { view: BotView; wide: boolean; onTriggers(): void }) {
+}: Context & {
+	bots: readonly BotView[];
+	onOpenBot(id: string, chat: string | null): void;
+	view: BotView;
+	wide: boolean;
+	onTriggers(): void;
+}) {
 	const { locale } = context;
 	const [history, setHistory] = useState(false);
 	const work = botWork([view], context.tasks);
@@ -392,43 +396,98 @@ export function BotOverview({
 		.filter((item) => !item.failed && item.next)
 		.sort((a, b) => a.next!.localeCompare(b.next!))
 		.slice(0, 2);
-	if (!view.activity.length && !view.requests?.length && !triggers.length)
+	const roster =
+		view.bot.id === brigadirBotId ? bots.filter((item) => item.bot.id !== brigadirBotId) : [];
+	if (
+		!roster.length &&
+		!work.length &&
+		!view.activity.length &&
+		!view.requests?.length &&
+		!triggers.length
+	)
 		return <EmptyState glyph="bots" title={t(locale, 'Nothing here yet')} />;
 	return (
 		<>
 			<Needs context={context} view={view} views={[view]} />
+			<Section locale={locale} view={view} section="bots" count={roster.length}>
+				{roster.map((item) => {
+					const { bot } = item;
+					const current = botWork([item], context.tasks)[0]?.task;
+					const status = bot.paused
+						? t(locale, 'Paused')
+						: (item.requests?.[0]?.title ??
+							(current
+								? t(locale, statusLabels[current.status]) + ' · ' + current.title
+								: t(locale, 'Idle')));
+					const projects = context.projects
+						.filter((project) => bot.projects.includes(project.id))
+						.map((project) => project.name);
+					const summary = [bot.instructions.split('\n')[0], projects.join(', ')]
+						.filter(Boolean)
+						.join(' · ');
+					return (
+						<button
+							key={bot.id}
+							type="button"
+							className={s.row}
+							onClick={() => onOpenBot(bot.id, item.chats[0]?.id ?? null)}>
+							<BotIcon bot={bot} size={16} slot={bots.indexOf(item)} />
+							<span className={s.copy}>
+								<b>{botName(bot, locale)}</b>
+								<small>{status}</small>
+								{summary && <small title={summary}>{summary}</small>}
+								<small>
+									{t(locale, bot.slack.mode === 'own' ? 'Own Slack app' : 'Through Brigadir')}
+								</small>
+							</span>
+						</button>
+					);
+				})}
+			</Section>
 			<Section
 				locale={locale}
 				view={view}
 				section="activity"
+				action={
+					<Button
+						appearance="primary"
+						variant="ghost"
+						aria-expanded={history}
+						onClick={() => setHistory(!history)}>
+						{t(locale, history ? 'Show less' : 'View all')}
+					</Button>
+				}
 				count={view.activityTotal ?? view.activity.length}>
-				{history ? (
+				{history || wide ? (
 					<History
 						key={view.bot.id}
 						context={context}
 						view={view}
-						days
+						days={history}
 						count={view.activityTotal ?? view.activity.length}
 					/>
 				) : (
 					<Events context={context} view={view} entries={view.activity.slice(0, 3)} />
 				)}
-				<More locale={locale} all={history} setAll={setHistory} />
 			</Section>
 			<Work context={context} view={view} items={work} wide={wide} />
 			<Work context={context} view={view} items={work} wide={wide} waiting />
-			<Section locale={locale} view={view} section="triggers" count={triggers.length}>
+			<Section
+				locale={locale}
+				view={view}
+				section="triggers"
+				count={triggers.length}
+				action={
+					<Button appearance="primary" variant="ghost" onClick={onTriggers}>
+						{t(locale, 'View all')}
+					</Button>
+				}>
 				{[...triggers.filter((item) => item.failed), ...upcoming].map((trigger) => (
 					<button type="button" key={trigger.id} className={s.row} onClick={onTriggers}>
-						<Glyph name={trigger.failed ? 'check-fail' : 'schedule'} size={14} />
+						<Glyph name={trigger.failed ? 'check-fail' : 'schedule'} size={16} />
 						{trigger.name}
 					</button>
 				))}
-				<div className={s.footer} data-size="s">
-					<Button variant="ghost" onClick={onTriggers}>
-						{t(locale, 'View all')}
-					</Button>
-				</div>
 			</Section>
 		</>
 	);

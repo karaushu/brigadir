@@ -104,6 +104,7 @@ export function ComposerOptions({
 	modeShortcut,
 	models,
 	raised = false,
+	filled = false,
 	onCommand,
 }: {
 	options?: AgentOption[];
@@ -117,6 +118,7 @@ export function ComposerOptions({
 	/** The quick question's capsule (spec/composer-steering-queue-and-ghost#quick-question): the model only, chosen among every provider's models. */ models?:
 		CapsuleModels | undefined;
 	/** spec/appearance#settings-form: on a Settings card the capsule is a raised control, as a popup is there. */ raised?: boolean;
+	filled?: boolean;
 	onCommand?(command: SessionCommand): void;
 }) {
 	const provider = models?.provider ?? taskProvider;
@@ -360,6 +362,7 @@ export function ComposerOptions({
 				className={styles.capsule}
 				data-open={open !== null}
 				data-raised={raised || undefined}
+				data-filled={filled || undefined}
 				data-agent-segments>
 				{visible.map((entry, index) => (
 					<span key={entry.key} className={styles.entry} data-option-kind={entry.kind}>

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	botCount,
 	handedCount,
 	locationCount,
 	newCommitCount,
@@ -10,6 +11,15 @@ import {
 	workflowsAwaiting,
 } from './messages';
 describe('Ukrainian messages', () => {
+	it.each([
+		[1, '1 тригер', '1 подія'],
+		[2, '2 тригери', '2 події'],
+		[5, '5 тригерів', '5 подій'],
+		[1.5, '1,5 тригера', '1,5 події'],
+	] as const)('counts %s triggers and events', (count, triggers, events) => {
+		expect(botCount('uk', 'trigger', count)).toBe(triggers);
+		expect(botCount('uk', 'event', count)).toBe(events);
+	});
 	it.each([
 		[1, '1 місце'],
 		[3, '3 місця'],

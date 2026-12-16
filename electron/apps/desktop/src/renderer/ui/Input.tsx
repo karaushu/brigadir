@@ -45,13 +45,19 @@ export function TextInput({
 }
 
 export function TextArea({
+	layout,
 	embedded = false,
 	size,
 	className = '',
 	...props
-}: ComponentProps<'textarea'> & { embedded?: boolean; size?: FieldSize }) {
+}: ComponentProps<'textarea'> & {
+	layout?: 'instructions' | 'compact';
+	embedded?: boolean;
+	size?: FieldSize;
+}) {
 	return (
 		<textarea
+			data-layout={layout}
 			{...props}
 			data-size={size}
 			className={`${styles.control} ${styles.multiline} ${embedded ? styles.embedded : ''} ${className}`}

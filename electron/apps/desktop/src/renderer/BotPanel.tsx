@@ -14,7 +14,7 @@ import {
 	type MessageKey,
 	type Project,
 } from '@brigadir/core';
-import { Button, Choice, Segments } from './ui/Controls';
+import { Button, Chip, IconButton, Choice, Segments } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { EmptyState } from './ui/EmptyState';
 import { Glyph } from './ui/Glyph';
@@ -56,6 +56,8 @@ export const permissionNames: Record<BotPermissions, { name: MessageKey; line: M
  * the panel scrolls. `wide` — the chat is hidden and the panel's content is a centred 760 px column.
  */
 export function BotPanel({
+	bots,
+	onOpenBot,
 	locale,
 	view,
 	tab,
@@ -69,8 +71,11 @@ export function BotPanel({
 	onOpenTask,
 	onIcon,
 	onOpenSettings,
+	onOpenSlack,
 }: {
 	locale: Locale;
+	bots: readonly BotView[];
+	onOpenBot(id: string, chat: string | null): void;
 	view: BotView;
 	tab: BotPanelTab;
 	wide: boolean;
@@ -86,6 +91,7 @@ export function BotPanel({
 	onIcon(anchor: HTMLElement | null): void;
 	/** Brigadir's own settings live in the Settings window. */
 	onOpenSettings(): void;
+	onOpenSlack(): void;
 }) {
 	const shared = useBrigadirMemory(),
 		own = useBrigadirMemory(true, view.bot.id);
@@ -96,8 +102,8 @@ export function BotPanel({
 		<div className={s.panel} data-wide={wide || undefined} data-bot-panel={view.bot.id}>
 			<div className={s.tabs} data-size="m">
 				<Segments
-					size="m"
 					stretch
+					fitLabels
 					tablist
 					label={t(locale, 'Bot panel')}
 					value={tab}
@@ -128,9 +134,11 @@ export function BotPanel({
 				</div>
 			) : (
 				<div className={s.scroll} key={tab}>
-					<div className={s.column}>
+					<div className={s.column} data-settings={tab === 'settings' || undefined}>
 						{tab === 'overview' && (
 							<BotOverview
+								bots={bots}
+								onOpenBot={onOpenBot}
 								wide={wide}
 								onTriggers={() => onTab('triggers')}
 								locale={locale}
@@ -148,7 +156,13 @@ export function BotPanel({
 							(view.bot.id === brigadirBotId ? (
 								<BrigadirSettings locale={locale} view={view} onOpenSettings={onOpenSettings} />
 							) : (
-								<BotSettings locale={locale} view={view} projects={projects} onIcon={onIcon} />
+								<BotSettings
+									onOpenSlack={onOpenSlack}
+									locale={locale}
+									view={view}
+									projects={projects}
+									onIcon={onIcon}
+								/>
 							))}
 					</div>
 				</div>
@@ -169,8 +183,8 @@ function BrigadirSettings({
 	return (
 		<>
 			<SettingsSection title={t(locale, 'Bot')}>
-				<SettingsRow label={t(locale, 'Icon')}>
-					<BotIcon bot={view.bot} size={22} />
+				<SettingsRow size="m" label={t(locale, 'Icon')}>
+					<BotIcon bot={view.bot} size={28} />
 				</SettingsRow>
 				<SettingsRow label={t(locale, 'Name')}>
 					<span className={s.value}>{botName(view.bot, locale)}</span>
@@ -191,11 +205,13 @@ function BotSettings({
 	view,
 	projects,
 	onIcon,
+	onOpenSlack,
 }: {
 	locale: Locale;
 	view: BotView;
 	projects: readonly Project[];
 	onIcon(anchor: HTMLElement | null): void;
+	onOpenSlack(): void;
 }) {
 	const { bot } = view,
 		[name, setName] = useState(bot.name),
@@ -235,6 +251,7 @@ function BotSettings({
 		<>
 			<SettingsSection title={t(locale, 'Bot')}>
 				<SettingsRow
+					size="m"
 					label={t(locale, 'Icon')}
 					hint={
 						bot.icon?.kind === 'lucide' && bot.icon.by === 'agent'
@@ -242,7 +259,11 @@ function BotSettings({
 							: undefined
 					}>
 					<span className={s.iconRow}>
-						<BotIcon bot={bot} size={22} />
+						<IconButton
+							label={t(locale, 'Bot icon') + ' · ' + bot.name}
+							onClick={(event) => onIcon(event.currentTarget)}>
+							<BotIcon bot={bot} size={28} />
+						</IconButton>
 						<Button ref={change} onClick={() => onIcon(change.current)}>
 							{t(locale, 'Change…')}
 						</Button>
@@ -250,6 +271,7 @@ function BotSettings({
 				</SettingsRow>
 				<SettingsRow label={t(locale, 'Name')}>
 					<TextInput
+						className={s.name}
 						aria-label={t(locale, 'Name')}
 						value={name}
 						maxLength={40}
@@ -266,31 +288,34 @@ function BotSettings({
 					<TextArea
 						aria-label={t(locale, 'Instructions')}
 						value={instructions}
-						rows={4}
+						layout="compact"
+						rows={2}
 						onChange={(event) => setInstructions(event.target.value)}
 						onBlur={() => instructions !== bot.instructions && void save({ instructions })}
 					/>
 				</div>
 			</SettingsSection>
 			<SettingsSection title={t(locale, 'Projects')}>
-				<div className={s.chips}>
+				<div className={s.chips} data-size="s">
+					{!projects.length && !bot.projects.length && (
+						<span className={s.value}>{t(locale, 'No projects')}</span>
+					)}
 					{bot.projects.map((id) => {
 						const project = projects.find((item) => item.id === id);
 						return (
-							<button
+							<Chip
 								key={id}
-								type="button"
-								className={s.chip}
+								tone="selected"
 								aria-label={`${t(locale, 'Remove')} · ${project?.name ?? id}`}
 								onClick={() => void save({ projects: bot.projects.filter((item) => item !== id) })}>
 								<Glyph name="close" size={9} />
 								{project?.name ?? id}
-							</button>
+							</Chip>
 						);
 					})}
 					{free.length > 0 && (
-						<Button ref={add} size="s" onClick={() => setAdding(true)}>
-							<Glyph name="folder" size={12} />
+						<Button ref={add} onClick={() => setAdding(true)}>
+							<Glyph name="plus" size={12} />
 							{t(locale, 'Add project…')}
 						</Button>
 					)}
@@ -328,20 +353,39 @@ function BotSettings({
 					/>
 				</SettingsRow>
 			</SettingsSection>
-			<SettingsSection title={t(locale, 'Slack')}>
-				<SettingsRow label={t(locale, 'Slack app')}>
-					<Segments
-						size="s"
-						label={t(locale, 'Slack app')}
-						value={bot.slack.mode}
-						options={[
-							{ value: 'brigadir', label: t(locale, 'Through Brigadir') },
-							{ value: 'own', label: t(locale, 'Own Slack app') },
-						]}
-						onChange={(value) => void save({ slack: value as 'brigadir' | 'own' })}
-					/>
-				</SettingsRow>
+			<SettingsSection title={t(locale, 'Slack')} role="radiogroup">
+				{(['brigadir', 'own'] as const).map((mode) => {
+					const label = t(locale, mode === 'brigadir' ? 'Through Brigadir' : 'Own Slack app');
+					return (
+						<SettingsOption
+							key={mode}
+							title={label}
+							detail={t(
+								locale,
+								mode === 'brigadir'
+									? 'People reach {bot} by asking Brigadir in Slack.'
+									: '{bot} gets its own Slack app: its first chat walks you through it.'
+							).replace('{bot}', bot.name)}>
+							<Choice
+								type="radio"
+								name={'bot-slack-' + bot.id}
+								label={label}
+								checked={bot.slack.mode === mode}
+								onChange={() => void save({ slack: mode })}
+							/>
+						</SettingsOption>
+					);
+				})}
 			</SettingsSection>
+			{bot.slack.mode === 'brigadir' && (
+				<SettingsSection title={t(locale, 'Slack access')}>
+					<SettingsRow label={t(locale, 'Brigadir’s Slack access')}>
+						<Button variant="ghost" appearance="primary" onClick={onOpenSlack}>
+							{t(locale, 'Open Settings')}
+						</Button>
+					</SettingsRow>
+				</SettingsSection>
+			)}
 			<SettingsSection title={t(locale, 'Permissions')} role="radiogroup">
 				{botPermissionLevels.map((value) => (
 					<SettingsOption
@@ -391,21 +435,25 @@ function Management({ locale, view }: { locale: Locale; view: BotView }) {
 			footnote={
 				brigadir ? t(locale, 'Brigadir is the main bot: it cannot be deleted.') : undefined
 			}>
-			<div className={s.management} data-size="s">
-				{!brigadir && (
+			{!brigadir && (
+				<SettingsRow label={t(locale, 'Duplicate bot…')}>
 					<Button onClick={() => act({ kind: 'duplicate', id: bot.id })}>
-						{t(locale, 'Duplicate bot…')}
+						{t(locale, 'Duplicate…')}
 					</Button>
-				)}
+				</SettingsRow>
+			)}
+			<SettingsRow label={t(locale, bot.paused ? 'Resume bot' : 'Pause bot')}>
 				<Button onClick={() => act({ kind: 'pause', id: bot.id, paused: !bot.paused })}>
-					{t(locale, bot.paused ? 'Resume bot' : 'Pause bot')}
+					{t(locale, bot.paused ? 'Resume (schedule)' : 'Pause')}
 				</Button>
-				{!brigadir && (
-					<Button appearance="danger" onClick={() => setDeleting(true)}>
-						{t(locale, 'Delete bot…')}
+			</SettingsRow>
+			{!brigadir && (
+				<SettingsRow label={t(locale, 'Delete bot…')}>
+					<Button appearance="danger" variant="outline" onClick={() => setDeleting(true)}>
+						{t(locale, 'Delete…')}
 					</Button>
-				)}
-			</div>
+				</SettingsRow>
+			)}
 			{deleting && (
 				<DeleteBotDialog
 					locale={locale}

@@ -13,6 +13,13 @@
 	/* spec/sidebar#section-rail: the sections rail left of the sidebar; the sidebar's own positions start after it. */
 	--rail-w: 48px;
 }
+/* spec/bots#main-area: give the split view its requested panel and 380 px of chat before widening the sidebar. */
+.layout:has([data-bot-split]) {
+	--sidebar-w: min(
+		var(--sidebar-width, 280px),
+		max(220px, 100vw - var(--rail-w) - 380px - var(--bot-panel-width))
+	);
+}
 .sidebar {
 	width: var(--sidebar-w);
 	flex: none;
@@ -508,20 +515,6 @@
 }
 .projectCollapse:hover {
 	background: color-mix(in srgb, var(--project-tone, var(--fg3)) 24%, transparent);
-}
-/* spec/sidebar#project-groups: how many wait for the person, an amber pill, open or folded. */
-.projectAttention {
-	display: flex;
-	gap: 3px;
-	align-items: center;
-	flex: none;
-	height: 20px;
-	padding: 0 7px 0 5px;
-	border-radius: 10px;
-	background: var(--amber-soft);
-	color: var(--amber);
-	font-size: var(--text-11-5);
-	font-weight: 600;
 }
 .projectDisclosure {
 	display: grid;
@@ -1056,7 +1049,7 @@
 		pointer-events: none;
 		animation: attention-ring 900ms 150ms ease-out 2 backwards;
 	}
-	.projectAttention[data-attention] {
+	[data-attention-pill][data-attention] {
 		animation: attention-pop var(--motion-enter-time) 300ms var(--motion-ease) backwards;
 	}
 }

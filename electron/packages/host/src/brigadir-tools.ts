@@ -61,6 +61,12 @@ export const brigadirChatTools: readonly Tool[] = [
 		{ url: z.string().url().max(8000), label: z.string().trim().min(1).max(80) }
 	),
 	tool(
+		'ask_user',
+		'Ask the person a question and wait for their reply.',
+		{ question: z.string().trim().min(1).max(500) },
+		'Use when work cannot proceed without their answer. Never request secrets.'
+	),
+	tool(
 		'create_task',
 		'Propose a new task: a card with Start and Decline in the chat; waits for the person. projects: the main project first, the others join as folders. base: the branch to start from, only when the person named one. Returns the task id, or declined.',
 		{
@@ -155,6 +161,7 @@ export const brigadirChatTools: readonly Tool[] = [
 		'memory_save',
 		"Remember a fact from the person's own words in Brigadir memory. kind: person (a person, their role, projects, Slack member ID), place (a Slack channel and what goes there), procedure (a step that recurs), preference (how the person wants Brigadir to work), fact (anything they asked to remember). text: one short line in their language. project: a project's name, only when the fact is about one project. person: {name, slackId} for a fact about a person. A fact of the same person, or the same text, updates that entry. The person sees «Remembered: …» with Undo. Returns the entry id, or why it was refused.",
 		{
+			shared: z.boolean().optional(),
 			kind: z.enum(['person', 'place', 'procedure', 'preference', 'fact']),
 			text: z.string().trim().min(1).max(500),
 			project: z.string().trim().min(1).max(200).optional(),
@@ -170,7 +177,11 @@ export const brigadirChatTools: readonly Tool[] = [
 	tool(
 		'memory_update',
 		'Change the text of a fact in Brigadir memory by its id (from the Memory block or memory_search). The old text stays for Undo.',
-		{ id: z.string().trim().min(1).max(64), text: z.string().trim().min(1).max(500) },
+		{
+			shared: z.boolean().optional(),
+			id: z.string().trim().min(1).max(64),
+			text: z.string().trim().min(1).max(500),
+		},
 		'Use it when the person says something that changes a fact you have: «now the lead QA is Olia».'
 	),
 	tool(
@@ -198,6 +209,7 @@ export const brigadirOnlyTools: readonly string[] = [
 ];
 /** spec/bots#agent: a bot's chat acts on work only — tasks, notes and memory. Everything else the Brigadir chat has is not served to it. */
 export const botChatTools: readonly string[] = [
+	'ask_user',
 	'create_task',
 	'send_to_task',
 	'ask_task',

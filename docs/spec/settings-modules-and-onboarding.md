@@ -370,7 +370,7 @@ Every developer needs their own Slack app: Slack spreads one app's Socket Mode e
 <a id="brigadir-memory"></a>
 ## Brigadir memory
 
-Facts about the person's work that Brigadir keeps across chats, Slack threads and tasks: who does what, where to write, steps that recur, how the person wants things done, and whatever the person asks it to remember. «Pass to our QA to test the login, write to Ira, she is our lead QA» leaves `Ira — lead QA (@ira)`, and the next «tell QA» goes to Ira without asking. Memory is saved at once and shown where it came from, with `Undo`; the whole of it is one screen of the Brigadir section.
+Facts about the person's work that Brigadir keeps across chats, Slack threads and tasks: who does what, where to write, steps that recur, how the person wants things done, and whatever the person asks it to remember. «Pass to our QA to test the login, write to Ira, she is our lead QA» leaves `Ira — lead QA (@ira)`, and the next «tell QA» goes to Ira without asking. Memory is saved at once and shown where it came from, with `Undo`; each bot’s Memory tab shows Shared and that bot’s own layer.
 
 <a id="memory-what"></a>
 ### What it keeps
@@ -393,7 +393,7 @@ Facts about the person's work that Brigadir keeps across chats, Slack threads an
 
 Only the person's own words write memory. Everything else is data the agent reads, never a source of a fact.
 
-- **Brigadir chat** (any chat, a [project chat](#project-chat) and the [voice](voice.md) session included): the person's messages. The agent saves with `memory_save` while it answers.
+- **Bot chats** (including Brigadir, a [project chat](#project-chat) and the [voice](voice.md) session included): the person's messages. The agent saves with `memory_save` while it answers.
 - **Slack**: messages whose author is the person (`slack.memberId`) — a mention, a message in the bot's DM, a reply in a thread. The Slack agent has no MCP tools; it asks with [action lines](notifications-slack-notes-and-schedules.md#slack-agent) `ACTION remember {kind, text, project?, person?}` and `ACTION forget {id}`, which the bot runs as `memory_save` and `memory_forget`, only when the message's author is the person. The thread above, other people's messages and people on the `Who` list who are not the person never write memory; a fact seen only there is not saved.
 - **Task chats**: after a turn ends, the memory pass (action `brigadirMemory`, `Brigadir: memory` in Customize per action, inherits the Helper agent) reads the person's new words in that task — the text of `turn.started` without `origin: 'agent'` or `crew`, and steers — never the agent's answers, tool output or attachments. A byte cursor per task in `~/.brigadir/assistant/memory-cursors.json` keeps it from reading anything twice; at most 64 KiB per run, and a task with no cursor yet starts at its last 64 KiB. The pass is a one-shot that answers with `memory_save {from, kind, text, project?, person?}` and `memory_update {from, id, text}` lines, or `NONE`; `from` is the number of the message the fact came from, so its notice stands after that turn. Without a Helper agent, with its quota spent, or when the one-shot fails, the cursor stays and the next turn reads the words again; a journal line longer than 64 KiB is stepped over. A turn with nothing worth keeping saves nothing.
 - The prompt of every one of them (English, [rule 12](../../AGENTS.md)) carries the kinds, the «not kept» list and the rule that only the person's words count.
@@ -412,10 +412,12 @@ The Brigadir chat agent has these with its other [tools](#brigadir-chat-tools); 
 
 | Tool | What it does | What the agent gets back |
 | --- | --- | --- |
-| `memory_save {kind, text, project?, person?}` | saves a fact; `person` is `{name, slackId?}`; a text that matches an entry of the same kind and person updates that entry | the entry's id, or the refusal (a secret, someone else's words) |
-| `memory_update {id, text}` | changes an entry's text; the old text becomes `previous` | `updated` |
+| `memory_save {kind, text, project?, person?, shared?}` | saves a fact; `person` is `{name, slackId?}`; a text that matches an entry of the same kind and person updates that entry | the entry's id, or the refusal (a secret, someone else's words) |
+| `memory_update {id, text, shared?}` | changes an entry's text; the old text becomes `previous` | `updated` |
 | `memory_forget {id}` | removes an entry, when the person says a fact is wrong or no longer true | `forgotten` |
 | `memory_search {query}` | entries matching words in any language | id, kind, text, project, person |
+
+Brigadir defaults to Shared. Pass `shared: false` for facts explicitly for Brigadir alone. Other bots default to private and use `shared: true` only for explicit sharing. A private update of a shared fact creates an override. Other bots cannot forget shared facts in chat and direct the person to the Memory tab or to Brigadir.
 
 Their tool rows use the [glossary forms](../glossary.md#agent-tool-calls).
 
@@ -424,27 +426,30 @@ Their tool rows use the [glossary forms](../glossary.md#agent-tool-calls).
 
 A fact is saved at once; the person sees it where it came from and can take it back. Nothing is posted in a Slack thread or channel.
 
-- **Brigadir chat and task chats**: a service row in the crew service-row look after the message or turn it came from — the `brain` glyph (a new drawing in `ui/Glyph.tsx`, also on the memory screen), `Remembered:` and the fact's text in secondary text, then `Undo` and `Open memory` (ghost S). The row comes from the entry's source (chat or task, and turn), not from the journal: an entry taken back shows `Undone` on its row, and an entry forgotten later on the memory screen takes its row away. An updated entry reads `Remembered: <new text>` with `was <old text>` on a second line. The phone chat skips it.
+- **Bot chats and task chats**: a service row in the crew service-row look after the message or turn it came from — the `brain` glyph (a new drawing in `ui/Glyph.tsx`, also on the memory screen), `Remembered:` and the fact's text in secondary text, then `Undo` and `Open memory` (ghost S). The row comes from the entry's source (chat or task, and turn), not from the journal: an entry taken back shows `Undone` on its row, and an entry forgotten later on the memory screen takes its row away. An updated entry reads `Remembered: <new text>` with `was <old text>` on a second line. The phone chat skips it.
 - **Slack**: a message from the bot in the person's DM (`slack.memberId`), one per Slack message that left facts: `🧠 *Remembered*`, a line per fact, `from <permalink|#channel>`, and an `Undo` button per fact (blocks, Interactivity). After `Undo` the bot edits its message: the fact struck through and `Undone`. Without a bot token or a member ID there is no DM; the memory screen still marks the fact as new.
-- `Undo` removes a new entry, or puts `previous` back on an updated one, while the entry still holds that text; after another change it fails with `The fact changed since. Undo is off.`
+- `Undo` removes a new entry, or puts `previous` back on an updated one, while the entry still holds that text. For a move between layers, Undo restores the original fact in its original layer and any fact it replaced, even when the move came from the Memory tab. After another change it fails with `The fact changed since. Undo is off.`
 - `Open memory` opens the memory screen with the entry lit (`--accent-soft`, 1.5 s).
 
 <a id="memory-screen"></a>
 ### Memory screen
 
 - **Entry**: the `Memory` tab of a bot's [panel](bots.md#memory) — segments `Shared` and the bot's own layer — with an accent dot on the tab while there are entries the person has not seen. `View ▸ Brigadir memory` opens Brigadir's Memory tab, so Search Everywhere has it among actions.
-- **Header**: the `brain` glyph, `Memory`, the second line `{count} facts` (four `uk` forms, [rule 9](../../AGENTS.md)); on the right the field `Filter memory` and `Add` (`+`).
+- **Header**: each layer’s segment shows its count. The field `Filter memory` and `Add` (`+`) act on the selected layer.
 - **List**: entries grouped by kind in the order `People`, `Channels`, `Procedures`, `Preferences`, `Other`, each group folding by its name; an empty group is not shown. A row is 44 px with two lines: the fact (13) and, in `--fg3` (12), the project's 14 px icon and name when it has one, the source — `Slack · #qa`, `Chat · <title>`, `Task · <title>`, `Added by you` — and the date. An entry not yet seen has the 6 px accent dot and weight 600 until the screen has shown it for 2.5 s. Whole-row hover shows `Edit` and `Forget` (ghost S) in place of the date; the source opens its chat, task or the Slack thread.
-- **Edit** turns the fact into a field in place (`↩` saves, `Esc` cancels); kind and project are popups beside it. `Add` opens the same field as the first row of `Other`, with kind and project to pick.
+- **Edit** turns the fact into a field in place (`↩` saves, `Esc` cancels); the person picks a kind, project and scope. `Add` opens the same field as the first row of `Other`.
 - **Forget** removes the entry at once and shows a toast `Forgot: <text>` with `Undo`, which puts the entry back as it was. No confirmation.
 - **Keyboard**: ↑↓ move, `↩` edits, `⌫`/`Delete` forgets, `⌘F` goes to the filter.
 - **Empty**: the `brain` glyph and `No memories yet` with `Add`.
-- The screen is 680 px wide in the middle, as a chat is. Leaving for Tasks brings back the task that was open.
+- The list fills the panel up to 680 px. Leaving for Tasks brings back the task that was open.
 
 <a id="memory-store"></a>
 ### Storage
 
-- `~/.brigadir/assistant/memory.json` ([rule 10](../../AGENTS.md)): `{schemaVersion: 1, entries: [{id, kind, text, project?, person?: {name, slackId?}, source: {kind: 'chat' | 'slack' | 'task' | 'manual', chat?, task?: {projectId, id}, turn?, permalink?, channel?}, created, updated, used?, seen, previous?, undone?: {text, removed?}}]}`. `project` is the project's id. `undone` marks a notice taken back: `removed` — a new fact, out of memory but kept for its `Undone` row (the oldest go past 200); without it — an updated fact whose old text is back. At most 1000 facts; past that a save is refused with `Memory is full. Forget some facts.`. Text that looks like a secret is refused with `This looks like a secret: secrets are never kept.`
+- [Bot memory](bots.md#memory) uses this schema for Shared and each bot’s own layer in `bots/<id>/memory.json`.
+  Brigadir’s chats default to Shared. Task memory passes and Slack use Shared. Other bots’ chats default to their own layer.
+  A moved entry carries a move ID and bot ID. The private document keeps the original and any replaced entry for Undo in `moves`.
+- `~/.brigadir/assistant/memory.json` ([rule 10](../../AGENTS.md)): `{schemaVersion: 1, entries: [{id, kind, text, project?, person?: {name, slackId?}, source: {kind: 'chat' | 'slack' | 'task' | 'manual', chat?, task?: {projectId, id}, turn?, permalink?, channel?}, created, updated, used?, seen, overrides?, previous?, move?, undone?: {text, removed?}}]}`. `project` is the project's id. `undone` marks a notice taken back: `removed` — a new fact, out of memory but kept for its `Undone` row (the oldest go past 200); without it — an updated fact whose old text is back. At most 1000 facts; past that a save is refused with `Memory is full. Forget some facts.`. Text that looks like a secret is refused with `This looks like a secret: secrets are never kept.`
 - Main owns the file; the renderer reads it through `memory:read` and `memory:changed` and changes it through `memory:action` (`edit`, `forget`, `undo`, `add`, `restore`, `seen`). Remote clients get none of it, as with the Brigadir chat.
 
 <a id="later"></a>

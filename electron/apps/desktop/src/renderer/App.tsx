@@ -27,6 +27,7 @@ import {
 	layoutLimits,
 	setupInProgress,
 	brigadirBotId,
+	botRequests,
 } from '@brigadir/core';
 import {
 	ArchiveHeaderButton,
@@ -52,7 +53,8 @@ import { SectionsRail, SettingsTile } from './SectionsRail';
 import { SidebarPRs } from './SidebarPRs';
 import { SidebarNotes } from './SidebarNotes';
 import { SidebarBots } from './SidebarBots';
-import { AllBots, BotWindow } from './BotWindow';
+import { AllBots } from './BotOverview';
+import { BotWindow } from './BotWindow';
 import { NewBot } from './NewBot';
 import { useBots } from './bots-data';
 import { FoldButton } from './ui/FoldButton';
@@ -1406,6 +1408,7 @@ export function App() {
 									}
 									counts={{
 										tasks: needsYou.length,
+										bots: botRequests(bots?.bots ?? []).length,
 										prs: railPRs.loaded ? waitingCount(railPRs.items.map((item) => item.pr)) : 0,
 										slack: slackInbox.view?.waiting ?? 0,
 									}}
@@ -1448,7 +1451,12 @@ export function App() {
 											<AutonomyTile locale={locale} onCustomize={() => setSettings('autonomy')} />
 											{/* spec/voice#voice-start: Talk to Brigadir, above Notifications, while the Voice module is on. */}
 											{appearance.modules.voice && <VoiceTile locale={locale} />}
-											<NotificationBell locale={locale} size="xl" placement="rail" />
+											<NotificationBell
+												locale={locale}
+												size="xl"
+												placement="rail"
+												bots={bots?.bots ?? []}
+											/>
 											{/* spec/remote-access-and-mobile#module-and-settings: this machine's button, or the chip of another machine's window. */}
 											<RemoteWindowChip
 												locale={locale}
@@ -1496,6 +1504,9 @@ export function App() {
 											all={!!brigadirRoute.all}
 											onOpen={(bot, chat) => useWorkspace.getState().openBot(bot, chat)}
 											onAllBots={() => useWorkspace.getState().openAllBots()}
+											onRequests={(bot, chat) =>
+												useWorkspace.getState().openBot(bot, chat, 'overview')
+											}
 											onNewBot={() => setNewBot(true)}
 											onIcon={(bot, anchor) => {
 												botIconAnchor.current = anchor;
@@ -1921,7 +1932,16 @@ export function App() {
 										</SurfaceBoundary>
 									) : brigadirOpen && brigadirRoute.all ? (
 										<SurfaceBoundary surface="project" locale={locale} resetKey="all-bots">
-											<AllBots locale={locale} state={bots} />
+											<AllBots
+												locale={locale}
+												state={bots}
+												tasks={workspace?.tasks ?? []}
+												projects={workspace?.projects ?? []}
+												onOpenTask={(key) =>
+													useWorkspace.getState().selectTask(key.projectId, key.id)
+												}
+												onOpenChat={(id, bot) => useWorkspace.getState().openBot(bot, id)}
+											/>
 										</SurfaceBoundary>
 									) : brigadirOpen && botView ? (
 										<SurfaceBoundary
@@ -1941,8 +1961,8 @@ export function App() {
 												projects={workspace?.projects ?? []}
 												tasks={workspace?.tasks ?? []}
 												brigadirChats={[
-													...(brigadirList?.chats ?? []),
-													...(brigadirList?.archived ?? []),
+													...(bots?.bots.flatMap((item) => [...item.chats, ...item.archived]) ??
+														[]),
 												]}
 												onOpenChat={(chat, ask) => {
 													// A chat from Memory or Recent activity may be another bot's: it opens with the bot it belongs to.

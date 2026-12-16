@@ -1,9 +1,11 @@
 import { randomUUID } from 'node:crypto';
-import { appendFile, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
+import { open, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicJson, atomicText, readDocument, safePath } from '@brigadir/persistence';
 import {
 	botNameTaken,
+	botStartedTasks,
+	type BotActivityKind,
 	botTemplate,
 	brigadirBot,
 	brigadirBotId,
@@ -21,6 +23,8 @@ import {
 	type BotDraft,
 	type BotPanel,
 	type BotPatch,
+	type OverviewSection,
+	isBotActivity,
 	type ProjectIcon,
 } from '@brigadir/core';
 
@@ -46,17 +50,25 @@ const brigadirNames = [
 	{ id: brigadirBotId, name: 'Brigadir' },
 	{ id: brigadirBotId, name: 'Бригадир' },
 ];
-const activityLimit = 50;
+const activityPageSize = 200;
+const journalLimit = 5000;
 const missing = (error: unknown) => isRecord(error) && error.code === 'ENOENT';
 
 /**
  * spec/bots#storage: the bots on disk — `bots.json` holds the order, `<id>/bot.json` each bot (rule 10, atomic, sorted keys). Brigadir is the
- * bot `brigadir`, made on first run; its chats, memory and setups stay in `~/.brigadir/assistant/`. Main owns every file: writes go through
+ * bot `brigadir`, made on first run; its chats, shared memory and setups stay in `~/.brigadir/assistant/`. Main owns every file: writes go through
  * one queue so two windows never interleave.
  */
 export class BotStore {
 	private queue: Promise<unknown> = Promise.resolve();
 	private cache: Bot[] | null = null;
+	private removing = new Set<string>();
+	available(id: string) {
+		return !this.removing.has(id);
+	}
+	requireAvailable(id: string) {
+		if (!this.available(id)) throw new Error('This bot is gone.');
+	}
 	private picking = new Set<string>();
 	private drawing = new Set<string>();
 	constructor(private deps: BotStoreDeps) {}
@@ -99,8 +111,8 @@ export class BotStore {
 	}
 	/** Brigadir first, then the order the person dragged; a bot folder missing from the order comes last. */
 	async list(): Promise<Bot[]> {
-		if (this.cache) return this.cache;
-		return this.serial(async () => this.cache ?? this.load());
+		const bots = this.cache ?? (await this.serial(async () => this.cache ?? this.load()));
+		return bots.filter((bot) => this.available(bot.id));
 	}
 	/** The list itself; runs inside the queue. */
 	private async load(): Promise<Bot[]> {
@@ -219,6 +231,17 @@ export class BotStore {
 			};
 		});
 	}
+	fold(id: string, section: OverviewSection, requests: string[] | null) {
+		return this.edit(id, (bot) => {
+			const folded = { ...bot.folded };
+			if (requests) folded[section] = requests;
+			else delete folded[section];
+			return { ...bot, folded };
+		});
+	}
+	visit(id: string, at: number) {
+		return this.edit(id, (bot) => ({ ...bot, visited: Math.max(bot.visited ?? 0, at) }));
+	}
 	pause(id: string, paused: boolean) {
 		return this.edit(id, (bot) => ({ ...bot, paused }));
 	}
@@ -265,6 +288,8 @@ export class BotStore {
 		const named = (n: number) => `${source.name.slice(0, 40 - ` ${n}`.length).trimEnd()} ${n}`;
 		const copy: Bot = {
 			...source,
+			folded: {},
+			visited: 0,
 			id: randomUUID(),
 			name: named(2),
 			slack: { mode: 'brigadir' },
@@ -291,35 +316,107 @@ export class BotStore {
 		return copy;
 	}
 	/** spec/bots#lifecycle: its chats, private memory and triggers go; tasks and shared memory stay. Brigadir cannot be deleted. */
-	async remove(id: string) {
+	async remove(id: string, close?: () => Promise<void>) {
 		if (id.toLowerCase() === brigadirBotId)
 			throw new Error('Brigadir is the main bot: it cannot be deleted.');
 		// The exact stored id: a differently cased one on a case-insensitive disk is not this bot.
 		await this.get(id);
-		await this.serial(async () => {
-			await rm(await this.botPath(id), { recursive: true, force: true });
-			await this.writeOrder((await this.readOrder()).filter((item) => item !== id));
-		});
-		this.changed();
+		this.requireAvailable(id);
+		this.removing.add(id);
+		try {
+			await close?.();
+			await this.serial(async () => {
+				this.histories.delete(id);
+				await rm(await this.botPath(id), { recursive: true, force: true });
+				await this.writeOrder((await this.readOrder()).filter((item) => item !== id));
+			});
+		} catch (error) {
+			this.removing.delete(id);
+			throw error;
+		} finally {
+			this.changed();
+		}
 	}
-	/** spec/bots#activity: the latest actions, newest first. */
-	async activity(id: string): Promise<BotActivity[]> {
-		const text = await readFile(await this.botPath(id, 'activity.jsonl'), 'utf8').catch(() => '');
-		return parseBotActivity(
-			text
-				.split('\n')
-				.slice(-activityLimit - 1)
-				.join('\n')
-		).slice(0, activityLimit);
+	/** spec/bots#activity: the journal is oldest first on disk, newest first in memory. */
+	private histories = new Map<string, { rows: BotActivity[]; lines: number }>();
+	private async history(id: string) {
+		this.requireAvailable(id);
+		const cached = this.histories.get(id);
+		if (cached) return cached;
+		const text = await readFile(await this.botPath(id, 'activity.jsonl'), 'utf8').catch(
+			(error: unknown) => {
+				if (missing(error)) return '';
+				throw error;
+			}
+		);
+		const lines = text.split('\n');
+		if (!lines.at(-1)) lines.pop();
+		const rows = parseBotActivity(lines.slice(-journalLimit).join('\n'));
+		// A timestamp is also a paging cursor. Break same-millisecond ties in journal order.
+		let previous = 0;
+		for (let i = rows.length - 1; i >= 0; i--) {
+			const row = rows[i]!;
+			previous = Math.max(previous + 1, Date.parse(row.at));
+			row.at = new Date(previous).toISOString();
+		}
+		const history = { rows, lines: lines.length };
+		this.histories.set(id, history);
+		return history;
+	}
+	activity(id: string, before = Infinity) {
+		return this.serial(async () => {
+			const { rows } = await this.history(id);
+			const start = rows.findIndex((row) => Date.parse(row.at) < before);
+			return start < 0 ? [] : rows.slice(start, start + activityPageSize);
+		});
+	}
+	activityState(bot: Bot) {
+		return this.serial(async () => {
+			const { rows } = await this.history(bot.id);
+			const sinceVisit: Partial<Record<BotActivityKind, number>> = {};
+			for (const row of rows) {
+				if (Date.parse(row.at) <= (bot.visited ?? 0)) break;
+				sinceVisit[row.kind] = (sinceVisit[row.kind] ?? 0) + 1;
+			}
+			return {
+				activity: rows.slice(0, activityPageSize),
+				activityTotal: rows.length,
+				sinceVisit,
+				startedTasks: botStartedTasks(rows),
+			};
+		});
 	}
 	async record(id: string, entry: Omit<BotActivity, 'at'>) {
 		await this.serial(async () => {
-			await mkdir(await this.botPath(id), { recursive: true, mode: 0o700 });
-			await appendFile(
-				await this.botPath(id, 'activity.jsonl'),
-				`${JSON.stringify({ at: new Date().toISOString(), ...entry })}\n`,
-				{ mode: 0o600 }
-			);
+			this.requireAvailable(id);
+			if (!(await this.readOne(id))) throw new Error('This bot is gone.');
+			const history = await this.history(id);
+			const lastAt = history.rows[0]?.at;
+			const at = new Date(Math.max(Date.now(), lastAt ? Date.parse(lastAt) + 1 : 0)).toISOString();
+			const row = { ...entry, at };
+			if (!isBotActivity(row)) throw new Error('Invalid bot activity');
+			const file = await this.botPath(id, 'activity.jsonl');
+			this.requireAvailable(id);
+			const line = (item: BotActivity) => JSON.stringify({ ...item, schemaVersion: 1 }) + '\n';
+			if (history.lines >= journalLimit) {
+				// Leave room for another page of appends between atomic rewrites.
+				const rows = [row, ...history.rows.slice(0, journalLimit - activityPageSize - 1)];
+				await atomicText(file, rows.slice().reverse().map(line).join(''));
+				this.histories.set(id, { rows, lines: rows.length });
+				return;
+			}
+			const handle = await open(file, 'a+', 0o600);
+			try {
+				const { size } = await handle.stat();
+				const last = Buffer.alloc(1);
+				if (size) await handle.read(last, 0, 1, size - 1);
+				const separator = size && last[0] !== 10 ? '\n' : '';
+				await handle.appendFile(separator + line(row));
+			} finally {
+				await handle.close();
+			}
+			history.rows.unshift(row);
+			history.lines++;
 		});
 		this.deps.changed();
 	}

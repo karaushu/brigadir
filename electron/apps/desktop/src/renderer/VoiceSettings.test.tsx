@@ -269,7 +269,7 @@ describe('the Voice popup (spec/voice#voice-module)', () => {
 		expect(update).not.toHaveBeenCalled();
 		const after = await render(settingsWith(), 'en', update);
 		const row = after.row('System-wide shortcut');
-		expect(row.props.hint).toBe('⌃⌘5 is already used by “Brigadir”.');
+		expect(row.props.hint).toBe('⌃⌘5 is already used by “Bots”.');
 		expect(row.props.warning).toBe(true);
 	});
 

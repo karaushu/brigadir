@@ -64,11 +64,28 @@ export const RailSection = forwardRef<
 			{...(dot !== undefined ? { dot } : {})}
 			onClick={onClick}>
 			{children}
-			{count > 0 && (
-				<span className={s.count} data-tone={tone} aria-hidden="true">
-					{count > 9 ? '9+' : count}
-				</span>
-			)}
+			{count > 0 && <CountPill count={count} tone={tone} corner />}
 		</IconButton>
 	);
 });
+
+export function CountPill({
+	count,
+	tone = 'amber',
+	corner = false,
+}: {
+	count: number;
+	tone?: 'amber' | 'accent';
+	corner?: boolean;
+}) {
+	if (!count) return null;
+	return (
+		<span
+			className={s.count}
+			data-tone={tone}
+			data-corner={corner || undefined}
+			aria-hidden={corner || undefined}>
+			{corner && count > 9 ? '9+' : count}
+		</span>
+	);
+}

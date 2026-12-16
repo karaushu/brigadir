@@ -127,7 +127,7 @@ scrolls.
 ### Overview
 
 Sections in this order; an empty one is hidden; folding is kept per bot; a request that just arrived is never folded
-out of sight.
+out of sight. A folded Needs you group remembers the request IDs it contained and opens for a new ID.
 
 1. **Needs you · N** — the notification center's amber group and live request rows, filtered to this bot
    ([Attention](#attention)). A row is at least 76 px: title (13 / 600, ≤ 2 lines), the reason and evidence (12, ≤ 2
@@ -140,7 +140,7 @@ out of sight.
 4. **In progress · N** — tasks the bot started and [joint chats](#joint-chats) that are running, as task rows with
    their status glyph (≥ 44 px): `Stabilize the login test · choice · Working · 12 min`, `Brigadir + Scout · changes in
    choice this week · 4 messages`.
-5. **Waiting · N** — work blocked by something outside: each row names the reason (`CI running`, `Waiting for
+5. **Waiting · N** — work blocked by something outside, including queued and rate-limited tasks. Each row names the reason (`CI running`, `Waiting for
    review`, `Notion · In review`). A task that waits for the person is in Needs you, not here; nothing shows twice.
 6. **Suggestions · N** — [suggestions](#suggestions).
 7. **Triggers · N** — failing triggers first, then the next two to run; `View all` opens the Triggers tab.
@@ -157,7 +157,7 @@ The `All bots` row opens a 760 px column in the main area:
 - `Needs you · N` — every bot's requests, each row with the bot's icon and name, project and destination on one line.
 - `Since your last visit` — per bot, factual counts from the [activity](#activity) (`3 CI failures investigated · 1
   task started · 1 message posted to #releases`), each expandable into its event rows. Never a generated summary: it
-  works with the agent unavailable or out of quota.
+  works with the agent unavailable or out of quota. Opening All bots marks the displayed journal entries visited for the next visit.
 - `In progress · N`, `Suggestions · N` — as in Overview, across bots.
 - After the app was closed for a while, the [return banner](#offline) on top.
 
@@ -171,11 +171,19 @@ history and attention surface.
 [Brigadir memory](settings-modules-and-onboarding.md#brigadir-memory) with two layers:
 
 - **Shared** — facts every bot uses (people, channels, procedures). The memory Brigadir had before bots is Shared.
-- **The bot's own** — facts only this bot uses. A fact learned in a bot's own conversation goes to that bot by default;
-  `Share with all bots` moves it to Shared.
+- **The bot's own** — facts only this bot uses. Brigadir saves and updates Shared by default, including in project
+  and voice chats. A fact explicitly for Brigadir alone stays private. Slack and the task memory pass use Shared.
+  Other bots save and update their own layer by default.
+- `Share with all bots` moves a fact to Shared. Undo on the chat notice restores the original text in the original
+  layer and any fact the move replaced. Private text stays in the bot's folder.
+- Only Brigadir can forget a shared fact from chat. Other bots direct the person to the Memory tab or to Brigadir.
+  The person can forget a shared fact from any bot's Memory tab.
 - The tab: segments `Shared · 12` and `<bot> · 8`, `Filter memory`, `+ Add`, the memory screen's groups, rows,
   provenance, `Edit`, `Forget` and `Undo`. The edit form has the scope `Shared with all bots` / `<bot> only`.
-- A bot's own fact can override a shared one; both show with `Conflicts with a shared fact` and the person picks.
+- A private update of a shared fact links to its ID. Facts for the same person or with the same explicit
+  `label: value` or `label = value` key, kind and project also match. Where the texts differ, the bot uses its own
+  version. Both layers show `Conflicts with a shared fact` with both texts. Keeping one forgets the other with Undo.
+  Chat tools pass an explicit scope only when the person asks for it.
 - Only the person's own words write memory, as today. Slack participants, Notion text and trigger payloads never do.
 - Brigadir's Memory tab shows Shared and Brigadir's own. The `Memory` row of the old Brigadir list is gone; `View ▸
   Brigadir memory` opens Brigadir's Memory tab.
@@ -518,11 +526,18 @@ Every action a bot takes is recorded with its source, outcome, time and destinat
 `~/.brigadir/bots/<id>/activity.jsonl` (`{at, kind, source, outcome, destination?, trigger?, task?, chat?}`; kinds
 `posted`, `started-task`, `replied`, `handed-over`, `checked`, `skipped`, `failed`, `remembered`). It feeds Recent
 activity, `View all` (grouped by day) and All bots' `Since your last visit`; it does not depend on an agent. The
-notification center shows a projection of it (below); trigger runs keep their own history.
+notification center shows a projection of it (below). Trigger runs keep their own history.
+Each write keeps at most 5,000 entries. The window receives the newest 200, with counts and task references
+from the retained history. `View all` groups these by day and `Show more` loads older pages of up to 200.
+`visited` is the timestamp of the newest activity shown in All bots. Unreadable lines do not change it.
 
 <a id="attention"></a>
 
 ## Attention
+
+A bot asks for a decision with `ask_user`. The chat shows the question and a reply field. The question and
+a proposed task live while their chat tool waits. Replying or declining retires the request.
+When a turn ends for any reason, all its remaining requests retire, even if the agent left a tool call open.
 
 One live request, several views: the bot's Needs you, All bots and the notification center show the same request, and
 answering it anywhere resolves it everywhere (checked live, as center answers are).
@@ -562,12 +577,14 @@ window is raised, nothing navigates by itself, and an unresolved event is not no
 
 ## Pause, delete, disconnect
 
-- `Pause bot` stops its triggers, suggestions and Slack listening; running tasks go on. `Resume bot` starts from now,
+- `Pause bot` stops its running chat turns and retires their requests. Triggers, suggestions and Slack listening stop.
+  Brigadir ends its active voice session and quietly logs skipped Slack events without answering or acting on them.
+  Running tasks go on. A paused bot shows a Paused chip and refuses new chat turns. A card in the chat offers `Resume bot`. `Resume bot` starts from now,
   following each schedule's `If missed`.
 - `Disconnect Slack` affects only that bot's app.
 - `Delete bot…` asks: **`Delete Scout?`** `Scout’s chats, private memory and triggers will be deleted. Existing tasks
-  and shared memory will stay. The Slack app will remain in your workspace.` · `Cancel` · `Delete bot`. Tasks keep
-  `Started by Scout` readable. Brigadir cannot be deleted.
+  and shared memory will stay. The Slack app will remain in your workspace.` · `Cancel` · `Delete bot`. The bot leaves the list as deletion starts. Its chats close and pending writes settle before the
+  folder is removed. Tasks keep `Started by Scout` readable. Brigadir cannot be deleted.
 - `Duplicate bot…` copies identity, instructions, projects, agent, permissions and triggers (paused), not chats,
   memory or Slack.
 
@@ -700,10 +717,10 @@ review per repo and PR across bots: a second bot sees `Watched by Scout` and `Op
 - `~/.brigadir/bots/bots.json` — `{schemaVersion, order: [id]}`.
 - `~/.brigadir/bots/<id>/bot.json` — `{schemaVersion, id, name, icon, instructions, template, projects, agent,
   permissions, slack: {mode: 'brigadir' | 'own', handle?, team?, memberId?}, access: {people}, paused, collapsed,
-  panel: {width, open, tab}, scheduledChecks, settings?}` ([rule 10](../../AGENTS.md)); beside it `chats/`,
+  panel: {width, open, tab}, folded?, visited?, scheduledChecks, settings?}` ([rule 10](../../AGENTS.md)); beside it `chats/`,
   `triggers/`, `prs/`, `activity.jsonl`, `suggestions.json`, `memory.json` (its own layer), `slack/` (sealed tokens of
   an own app).
-- Brigadir is `~/.brigadir/bots/brigadir/bot.json` for its panel and fold state; its chats, shared memory, setups and
+- Brigadir is `~/.brigadir/bots/brigadir/bot.json` for its panel, pause, visit and fold state; its chats, shared memory, setups and
   Slack stay where they are (`~/.brigadir/assistant/`, `~/.brigadir/slack/`).
 - Main owns every file; the renderer reads through `bots:read` / `bots:changed` and acts through `bots:action`. Remote
   clients and the phone get the bots' chats as they get the Brigadir chat today.

@@ -89,3 +89,14 @@
 	width: 22px;
 	color: var(--fg2);
 }
+
+.second[data-request] {
+	color: var(--amber);
+}
+.paused {
+	pointer-events: none;
+	flex: none;
+}
+.copy > button > * {
+	max-width: 100%;
+}

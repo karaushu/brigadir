@@ -313,7 +313,7 @@ export type DesktopBridge = {
 	answerBrigadirCard(
 		chat: string,
 		card: string,
-		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close',
+		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close' | 'reply',
 		value: string | null
 	): Promise<boolean>;
 	undoBrigadirCard(chat: string, card: string): Promise<void>;
@@ -324,10 +324,12 @@ export type DesktopBridge = {
 		listener: (event: import('./brigadir-chat').BrigadirChatEvent) => void
 	): () => void;
 	/** spec/settings-modules-and-onboarding#memory-store: Brigadir memory as main keeps it. */
-	readMemory(): Promise<import('./brigadir-memory').MemoryDoc>;
+	readMemory(bot?: string | null): Promise<import('./brigadir-memory').MemoryDoc>;
 	/** A change from the memory screen or a notice's Undo; throws with the reason (`The fact changed since. Undo is off.`). */
 	memoryAction(action: import('./brigadir-memory').MemoryAction): Promise<unknown>;
-	onMemoryChanged(listener: (doc: import('./brigadir-memory').MemoryDoc) => void): () => void;
+	onMemoryChanged(
+		listener: (doc: import('./brigadir-memory').MemoryDoc & { bot?: string }) => void
+	): () => void;
 	/** spec/bots#storage: every bot with its chats and latest activity, Brigadir first. */
 	readBots(): Promise<import('./bots').BotsState>;
 	/** spec/bots#storage: a change to a bot; `create` returns the bot and its first chat, `chat` the new chat, `iconReadImage` the image. */

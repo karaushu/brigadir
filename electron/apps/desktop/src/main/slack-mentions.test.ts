@@ -2473,3 +2473,51 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 		expect(count(test, 'users.list')).toBe(0);
 	});
 });
+
+it('acknowledges but skips mentions, DMs and button events while paused and drops in-flight actions', async () => {
+	const test = await withMemory();
+	const socket = test.sockets[0]!;
+	const kept = await test.memory.save({ kind: 'fact', text: 'Keep me' }, { kind: 'manual' });
+	codeReply = () =>
+		[
+			'Done',
+			'ACTION remember {"kind":"fact","text":"New fact"}',
+			`ACTION forget {"id":"${kept.entry.id}"}`,
+		].join('\n');
+	const release = hold();
+	try {
+		socket.emit(mention('U1AB', 'change memory'));
+		await test.settle();
+		expect(test.quick.asks).toHaveLength(1);
+		test.slack.setBotPaused(true);
+		socket.emit(mention('U1AB', 'remember this'));
+		socket.emit(
+			mention('U1AB', 'forget it', {
+				type: 'message',
+				channel_type: 'im',
+				channel: 'D1',
+				thread_ts: undefined,
+			})
+		);
+		socket.emit({
+			type: 'interactive',
+			envelope_id: 'button',
+			payload: { type: 'block_actions', actions: [] },
+		});
+		release();
+		await test.settle();
+		expect(socket.sent).toHaveLength(4);
+		expect(test.quick.asks).toHaveLength(1);
+		expect(test.quick.follows).toEqual([]);
+		expect(test.posts()).toEqual([]);
+		expect((await test.memory.read()).entries).toEqual([kept.entry]);
+		test.slack.setBotPaused(false);
+		codeReply = () => 'Back';
+		socket.emit(mention('U1AB', 'hello', { thread_ts: undefined }));
+		await test.settle();
+		expect(test.posts().at(-1)?.body.text).toBe('Back');
+	} finally {
+		release();
+		codeReply = () => '';
+	}
+});

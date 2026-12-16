@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BotDraft } from '@brigadir/core';
+import { BrigadirMemory } from './brigadir-memory';
 import { BotStore } from './bots';
 
 const roots: string[] = [];
@@ -259,23 +260,23 @@ describe('BotStore (spec/bots#storage)', () => {
 		await expect(store.remove('../x')).rejects.toThrow();
 		await expect(store.activity('../x')).rejects.toThrow('Invalid');
 	});
-	it('records activity and reads the last 50, newest first (spec/bots#activity)', async () => {
+	it('records activity and reads the last 200, newest first (spec/bots#activity)', async () => {
 		const { root, store, changed } = await setup();
 		const scout = await store.create(draft());
 		expect(await store.activity(scout.id)).toEqual([]);
 		changed.mockClear();
-		for (let n = 1; n <= 60; n++)
+		for (let n = 1; n <= 210; n++)
 			await store.record(scout.id, { kind: 'replied', source: 'chat', outcome: `Reply ${n}` });
-		expect(changed).toHaveBeenCalledTimes(60);
+		expect(changed).toHaveBeenCalledTimes(210);
 		const activity = await store.activity(scout.id);
-		expect(activity).toHaveLength(50);
-		expect(activity[0]!.outcome).toBe('Reply 60');
+		expect(activity).toHaveLength(200);
+		expect(activity[0]!.outcome).toBe('Reply 210');
 		expect(activity.at(-1)!.outcome).toBe('Reply 11');
 		expect(typeof activity[0]!.at).toBe('string');
 		const lines = (await readFile(join(root, scout.id, 'activity.jsonl'), 'utf8'))
 			.trim()
 			.split('\n');
-		expect(lines).toHaveLength(60);
+		expect(lines).toHaveLength(210);
 	});
 	it('skips a torn last line of the activity', async () => {
 		const { root, store } = await setup();
@@ -298,4 +299,92 @@ describe('BotStore (spec/bots#storage)', () => {
 		expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
 		expect((await store.list()).filter((bot) => bot.name === 'Scout')).toHaveLength(1);
 	});
+});
+
+it('keeps full activity after a torn line and persists independent visit and fold state', async () => {
+	const { store, root, changed } = await setup();
+	const bot = await store.create(draft());
+	await writeFile(join(root, bot.id, 'activity.jsonl'), '{"torn"');
+	await Promise.all(
+		Array.from({ length: 52 }, (_, i) =>
+			store.record(bot.id, { kind: 'replied', source: 'chat', outcome: String(i) })
+		)
+	);
+	const at = Date.parse((await store.activity(bot.id))[0]!.at);
+	await store.visit(bot.id, at);
+	await store.fold(bot.id, 'needs', ['ask']);
+	const fresh = new BotStore({ root, changed });
+	expect(await fresh.activity(bot.id)).toHaveLength(52);
+	expect(await fresh.get(bot.id)).toMatchObject({ visited: at, folded: { needs: ['ask'] } });
+	expect((await fresh.get('brigadir')).visited).toBeUndefined();
+	expect((await fresh.duplicate(bot.id)).visited).toBe(0);
+});
+
+it('hides a removing bot before close, blocks writes and drains an in-flight save before deleting the folder', async () => {
+	const { store, root } = await setup();
+	const { id } = await store.create(draft());
+	const path = join(root, id);
+	const shared = new BrigadirMemory({ root: join(root, 'assistant'), changed: () => {} });
+	const own = new BrigadirMemory({ root: path, shared, changed: () => {} });
+	let release!: () => void;
+	const blocked = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	const read = vi.spyOn(own, 'read').mockImplementationOnce(async () => {
+		await blocked;
+		return { schemaVersion: 1 as const, entries: [] };
+	});
+	const save = expect(
+		own.save({ kind: 'fact', text: 'Pending' }, { kind: 'manual' })
+	).rejects.toThrow('gone');
+	await vi.waitFor(() => expect(read).toHaveBeenCalled());
+	const activity = { kind: 'replied' as const, source: 'chat', outcome: 'Late' };
+	await store.remove(id, async () => {
+		const closing = own.close();
+		expect(store.available(id)).toBe(false);
+		expect((await store.list()).map((bot) => bot.id)).not.toContain(id);
+		await expect(store.record(id, activity)).rejects.toThrow('gone');
+		release();
+		await closing;
+	});
+	await save;
+	await expect(own.save({ kind: 'fact', text: 'Late' }, { kind: 'manual' })).rejects.toThrow(
+		'gone'
+	);
+	await expect(store.record(id, activity)).rejects.toThrow('gone');
+	await expect(stat(path)).rejects.toMatchObject({ code: 'ENOENT' });
+});
+it('pages retained activity across new appends and keeps the visit baseline when an old line breaks', async () => {
+	const { store, root, changed } = await setup();
+	const bot = await store.create(draft());
+	const file = join(root, bot.id, 'activity.jsonl');
+	const start = Date.parse('2026-01-02T00:00:00Z');
+	const lines = Array.from({ length: 5001 }, (_, i) =>
+		JSON.stringify({
+			at: new Date(start + i).toISOString(),
+			kind: i === 350 ? 'started-task' : 'replied',
+			source: 'chat',
+			outcome: String(i),
+			...(i === 350 ? { task: { projectId: 'p1', id: 't1' } } : {}),
+		})
+	);
+	await writeFile(file, lines.join('\n') + '\n');
+	const state = await store.activityState(bot);
+	expect(state.activity).toHaveLength(200);
+	expect(state.activityTotal).toBe(5000);
+	expect(state.startedTasks).toEqual([{ projectId: 'p1', id: 't1' }]);
+	const before = Date.parse(state.activity.at(-1)!.at);
+	await store.visit(bot.id, start + 4999);
+	await store.visit(bot.id, start + 1);
+	await store.record(bot.id, { kind: 'checked', source: 'chat', outcome: 'New' });
+	const page = await store.activity(bot.id, before);
+	expect(page).toHaveLength(200);
+	expect(page[0]?.outcome).toBe('4800');
+	const trimmed = (await readFile(file, 'utf8')).trim().split('\n');
+	expect(trimmed.length).toBeLessThanOrEqual(5000);
+	trimmed[0] = '{broken';
+	await writeFile(file, trimmed.join('\n'));
+	const fresh = new BotStore({ root, changed });
+	const after = await fresh.activityState(await fresh.get(bot.id));
+	expect(after.sinceVisit).toEqual({ checked: 1, replied: 1 });
 });

@@ -38,7 +38,7 @@
 	display: flex;
 	flex-direction: column;
 }
-.sectionTitle {
+.day {
 	margin: 0 0 4px;
 	padding: 0 8px;
 	font-size: var(--text-12-5);
@@ -56,7 +56,7 @@
 	box-sizing: border-box;
 	padding: 6px 8px;
 	border: 0;
-	border-radius: 8px;
+	border-radius: var(--control-r-m);
 	background: transparent;
 	color: var(--fg);
 	text-align: left;
@@ -112,18 +112,46 @@ button.row:hover {
 	color: var(--fg3);
 	font-variant-numeric: tabular-nums;
 }
-.showAll {
-	align-self: flex-start;
-	margin: 2px 0 0 32px;
-	padding: 2px 4px;
-	border: 0;
-	border-radius: 6px;
-	background: transparent;
-	font-size: var(--text-12);
-	color: var(--accent);
+.section[data-bot-section='needs'] {
+	background: var(--amber-soft);
+	border-radius: var(--control-r-l);
 }
-.showAll:hover {
-	background: var(--hover);
+.sectionTitle {
+	width: 100%;
+	margin: 0;
+	padding: 4px 8px;
+	box-sizing: border-box;
+}
+.allColumn {
+	width: min(100%, 760px);
+	margin: 0 auto;
+	box-sizing: border-box;
+}
+.footer {
+	padding: 0 8px;
+}
+.summary {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.summary > button {
+	height: auto;
+	min-height: 44px;
+	padding: 6px 8px;
+}
+.summary strong {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--fg);
+	font-size: var(--text-13);
+}
+.summary small {
+	display: block;
+	margin-top: 3px;
+	font-size: var(--text-12);
+	color: var(--fg2);
 }
 /* spec/bots#bot-settings: the Settings window's groups and rows (rule 17) in the panel's column. */
 .value {

@@ -10,9 +10,10 @@ import {
 	brigadirBotId,
 	type Bot,
 	type BotAction,
+	type BotRequest,
 	type BotsState,
 } from '@brigadir/core';
-import { BrigadirMemory, memoryWords } from './brigadir-memory';
+import { BotMemory, BrigadirMemory, memoryWords } from './brigadir-memory';
 import { BrigadirChatMcp } from './brigadir-chat-mcp';
 import { TodoStore } from './todo-store';
 import { TodoReminders, type FiredReminder, type ReminderDelivery } from './todo-reminders';
@@ -1858,7 +1859,7 @@ async function todoReminderAnswer(
 		});
 	return 'answered';
 }
-/** spec/settings-modules-and-onboarding#memory-store: one Brigadir memory for the chats, Slack, the memory pass and the windows. */
+/** spec/settings-modules-and-onboarding#memory-store: Shared memory for bot chats, Slack, the memory pass and the windows. */
 let memoryOnce: Promise<BrigadirMemory> | undefined;
 const sharedMemory = () =>
 	(memoryOnce ??= resolveDataRoot(process.env.BRIGADIR_DATA_DIR).then(
@@ -3959,7 +3960,6 @@ void app.whenReady().then(async () => {
 	setInterval(() => {
 		if (appliedSettings.modules.simulator) void simulators.reconcile().catch(() => {});
 	}, 30_000).unref();
-	void slack.refresh();
 	changes.diffBase = taskDiffs.diffBase = initialSettings.editor.diffBase;
 	void codeIntel.setLanguageServers(initialSettings.editor.languageServers);
 	// The font catalog helper and worktree recovery are independent: start them together.
@@ -4812,6 +4812,43 @@ void app.whenReady().then(async () => {
 			},
 		}
 	);
+	const shared = await sharedMemory();
+	// spec/bots#storage: the bots in `~/.brigadir/bots/`; Brigadir is the bot `brigadir`, its chats stay in `assistant/`.
+	const botStore = new BotStore({
+		root: join(dataRoot, 'bots'),
+		changed: () => botsChanged(),
+		icons: { ...projectIcons.dependencies, lucide: lucideNames },
+	});
+	let brigadirPaused = (await botStore.get(brigadirBotId)).paused;
+	slack.setBotPaused(brigadirPaused);
+	void slack.refresh();
+	function memoryOf(id: string) {
+		botStore.requireAvailable(id);
+		const own =
+			shared.layers.get(id) ??
+			new BrigadirMemory({
+				shared,
+				root: join(dataRoot, 'bots', id),
+				changed: (doc) => clients.broadcast('memory:changed', { ...doc, bot: id }),
+			});
+		return new BotMemory(shared, own);
+	}
+	function attention(id: string, request?: BotRequest) {
+		botsChanged();
+		if (request && (request.kind === 'proposal' || request.kind === 'question')) {
+			const title =
+				id === brigadirBotId
+					? t(currentLocale(), 'Brigadir (section)')
+					: knownBots.find((bot) => bot.id === id)?.name;
+			void noticeLog
+				.addPlain({
+					kind: request.kind,
+					title: title ?? t(currentLocale(), 'Bots'),
+					body: [request.title, request.project].filter(Boolean).join(' · '),
+				})
+				.catch(() => {});
+		}
+	}
 	const chatDeps: BrigadirChatDeps = {
 		root: join(dataRoot, 'assistant'),
 		mcp: brigadirMcp,
@@ -4913,7 +4950,9 @@ void app.whenReady().then(async () => {
 				(await sharedTodoStore()).updateItem(listId, itemId, { remind }),
 		},
 		openExternal: (url) => void shell.openExternal(url),
-		memory: await sharedMemory(),
+		memory: memoryOf(brigadirBotId),
+		paused: async () => brigadirPaused,
+		attention: (request) => attention(brigadirBotId, request),
 		slack: {
 			connectBot: (token) => slack.connectBot(token),
 			connectApp: async (token) => {
@@ -4934,17 +4973,12 @@ void app.whenReady().then(async () => {
 			: undefined,
 	};
 	const brigadirChats = new BrigadirChats(chatDeps);
-	// spec/bots#storage: the bots in `~/.brigadir/bots/`; Brigadir is the bot `brigadir`, its chats stay in `assistant/`.
-	const botStore = new BotStore({
-		root: join(dataRoot, 'bots'),
-		changed: () => botsChanged(),
-		icons: { ...projectIcons.dependencies, lucide: lucideNames },
-	});
 	/** The bots as last read, for what must answer at once (the agent a bot chat runs). */
 	let knownBots: Bot[] = [];
 	const botChats = new Map<string, BrigadirChats>();
 	/** spec/bots#agent: a bot's chats are the Brigadir chat's, in `bots/<id>/chats/`, with only its projects and its agent. */
 	const chatsOf = (id: string): BrigadirChats => {
+		botStore.requireAvailable(id);
 		if (id === brigadirBotId) return brigadirChats;
 		let chats = botChats.get(id);
 		if (!chats) {
@@ -4973,6 +5007,9 @@ void app.whenReady().then(async () => {
 						: { provider: appliedSettings.agents.provider, model: null };
 				},
 				bot: () => botStore.get(id),
+				memory: memoryOf(id),
+				paused: async () => (await botStore.get(id)).paused,
+				attention: (request) => attention(id, request),
 				activity: (entry) => botStore.record(id, entry),
 			});
 			botChats.set(id, chats);
@@ -4989,41 +5026,48 @@ void app.whenReady().then(async () => {
 				bot.id !== brigadirBotId &&
 				(await stat(join(dataRoot, 'bots', bot.id, 'chats', chat, 'chat.json')).catch(() => null))
 			) {
+				botStore.requireAvailable(bot.id);
 				chatOwner.set(chat, bot.id);
 				return chatsOf(bot.id);
 			}
 		return brigadirChats;
 	};
 	const botsState = async (): Promise<BotsState> => {
-		const bots = await botStore.list();
+		const bots = (await botStore.list()).filter((bot) => botStore.available(bot.id));
 		knownBots = bots;
-		return {
-			bots: await Promise.all(
-				bots.map(async (bot) => {
-					const list = await chatsOf(bot.id)
-						.list()
-						.catch(() => ({ chats: [], archived: [], setups: [] }));
-					for (const chat of [...list.chats, ...list.archived]) chatOwner.set(chat.id, bot.id);
-					const busy = botStore.iconBusy(bot.id);
-					return {
-						bot,
-						chats: list.chats,
-						archived: list.archived,
-						activity: await botStore.activity(bot.id).catch(() => []),
-						...(busy.picking ? { iconPicking: true } : {}),
-						...(busy.generating ? { iconGenerating: true } : {}),
-					};
-				})
-			),
-		};
+		const views = await Promise.all(
+			bots.map(async (bot) => {
+				const chats = chatsOf(bot.id);
+				const [list, activity] = await Promise.all([
+					chats.list().catch(() => ({ chats: [], archived: [] })),
+					botStore.activityState(bot).catch(() => ({ activity: [] })),
+				]);
+				const busy = botStore.iconBusy(bot.id);
+				return {
+					bot,
+					chats: list.chats,
+					archived: list.archived,
+					...activity,
+					requests: chats.requests(),
+					...(busy.picking ? { iconPicking: true } : {}),
+					...(busy.generating ? { iconGenerating: true } : {}),
+				};
+			})
+		);
+		const visible = views.filter((view) => botStore.available(view.bot.id));
+		for (const view of visible)
+			for (const chat of [...view.chats, ...view.archived]) chatOwner.set(chat.id, view.bot.id);
+		return { bots: visible };
 	};
 	let botsTimer: ReturnType<typeof setTimeout> | undefined;
+	let botsRevision = 0;
 	const botsChanged = () => {
+		const generation = ++botsRevision;
 		clearTimeout(botsTimer);
 		botsTimer = setTimeout(
 			() =>
 				void botsState().then(
-					(state) => clients.broadcast('bots:changed', state),
+					(state) => generation === botsRevision && clients.broadcast('bots:changed', state),
 					() => {}
 				),
 			40
@@ -5037,16 +5081,43 @@ void app.whenReady().then(async () => {
 				return botStore.update(action.id, action.patch);
 			case 'duplicate':
 				return botStore.duplicate(action.id);
-			case 'delete':
-				// Refused before any chat closes: Brigadir and a bot that is not on disk keep their sessions.
-				if (action.id.toLowerCase() === brigadirBotId)
-					throw new Error('Brigadir is the main bot: it cannot be deleted.');
-				await botStore.get(action.id);
-				chatsOf(action.id).closeAll();
-				botChats.delete(action.id);
-				return botStore.remove(action.id);
-			case 'pause':
-				return botStore.pause(action.id, action.paused);
+			case 'delete': {
+				const id = action.id;
+				let closing = false;
+				try {
+					await botStore.remove(id, async () => {
+						closing = true;
+						await Promise.all([shared.layers.get(id)?.close(), botChats.get(id)?.dispose()]);
+					});
+				} finally {
+					if (closing) {
+						botChats.delete(id);
+						shared.layers.delete(id);
+						knownBots = knownBots.filter((bot) => bot.id !== id);
+						for (const [chat, owner] of chatOwner) if (owner === id) chatOwner.delete(chat);
+					}
+				}
+				return;
+			}
+			case 'fold':
+				return botStore.fold(action.id, action.section, action.requests);
+			case 'visit':
+				return botStore.visit(action.id, action.at);
+			case 'activity':
+				return botStore.activity(action.id, action.before);
+			case 'pause': {
+				const bot = await botStore.pause(action.id, action.paused);
+				if (bot.id === brigadirBotId) {
+					brigadirPaused = bot.paused;
+					slack.setBotPaused(bot.paused);
+					if (bot.paused) slackSessions.closeAll();
+					await Promise.all([
+						bot.paused && brigadirChats.stopAll(),
+						voiceService?.setBotPaused(bot.paused),
+					]);
+				} else if (bot.paused) await botChats.get(bot.id)?.stopAll();
+				return bot;
+			}
 			case 'collapse':
 				return botStore.collapse(action.id, action.collapsed);
 			case 'panel':
@@ -5273,6 +5344,7 @@ void app.whenReady().then(async () => {
 		voiceWindow.close();
 		voicePanel.close();
 	};
+	void voiceService.setBotPaused(brigadirPaused);
 	syncVoiceShortcut();
 	// spec/voice#voice-strip-background: the strip follows Brigadir's window to the front and away from it.
 	app.on('browser-window-focus', () => voiceService?.foregroundChanged());
@@ -5315,8 +5387,19 @@ void app.whenReady().then(async () => {
 		};
 	});
 	// spec/settings-modules-and-onboarding#memory-store: the windows read memory and change it through main.
-	handle('memory:read', async () => (await sharedMemory()).read());
-	handle('memory:action', async (action: MemoryAction) => (await sharedMemory()).act(action));
+	const layer = async (id?: string | null) =>
+		id ? memoryOf((await botStore.get(id)).id).own : shared;
+	handle('memory:read', async (bot?: string | null) => (await layer(bot)).read());
+	handle('memory:action', async (action: MemoryAction) => {
+		const store = await layer(action.bot);
+		if (
+			action.kind === 'edit' &&
+			action.moveTo !== undefined &&
+			action.moveTo !== (action.bot ?? null)
+		)
+			return store.move(action, await layer(action.moveTo));
+		return store.act(action, layer);
+	});
 	handle('brigadir:list', () => brigadirChats.list());
 	handle('brigadir:read', async (id: string) => (await chatsFor(id)).read(id));
 	handle('brigadir:create', (project: string | null) => brigadirChats.create(project));
@@ -5325,7 +5408,7 @@ void app.whenReady().then(async () => {
 		// the limits refuse the message, so the window keeps its draft.
 		const chats = await chatsFor(id);
 		await chats.checkAttachments(id, attachments);
-		void chats.send(id, text, attachments).catch(() => {});
+		await chats.send(id, text, attachments, true);
 	});
 	// spec/composer#chat-composer: the chat's `/` list before its agent announces its own; its own tools are Brigadir's chat tools.
 	handle('brigadir:slash', async (bot: string | null) => {

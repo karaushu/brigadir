@@ -200,6 +200,20 @@ afterEach(() => {
 });
 
 describe('ways in (spec/voice#voice-start, #voice-module)', () => {
+	it('ends an active session when Brigadir pauses and blocks a restart until resume', async () => {
+		const test = harness();
+		await test.connect();
+		await test.voice.setBotPaused(true);
+		expect(test.voice.active).toBe(false);
+		expect(test.chats.stop).toHaveBeenCalledWith(CHAT);
+		expect(test.calls).toContain('window.close');
+		await test.voice.start();
+		expect(test.voice.active).toBe(false);
+		await test.voice.setBotPaused(false);
+		await test.voice.start();
+		expect(test.voice.active).toBe(true);
+		test.voice.shutdown();
+	});
 	it('does nothing while the module is off', async () => {
 		const test = harness({ enabled: false });
 		await test.voice.start();

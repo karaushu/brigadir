@@ -40,8 +40,23 @@ export const botTemplateIds = [
 ] as const;
 export type BotTemplateId = (typeof botTemplateIds)[number];
 export const botLimits = { name: 40, instructions: 8000, projects: 64, people: 64 } as const;
-/** spec/bots#storage: `~/.brigadir/bots/<id>/bot.json` (rule 10). Brigadir's keeps only its panel and fold state. */
+/** spec/bots#storage: `~/.brigadir/bots/<id>/bot.json` (rule 10). Brigadir keeps its panel, visit, pause and fold state. */
+export const overviewSections = ['needs', 'activity', 'progress', 'waiting', 'triggers'] as const;
+export type OverviewSection = (typeof overviewSections)[number];
+type Folded = Partial<Record<OverviewSection, string[]>>;
+function readFolds(value: unknown): Folded {
+	const folds: Folded = {};
+	if (isRecord(value))
+		for (const key of overviewSections) {
+			const ids = value[key];
+			if (isIds(ids, 1000)) folds[key] = ids;
+		}
+	return folds;
+}
 export type Bot = {
+	folded?: Folded;
+	/** Epoch milliseconds of the newest activity shown in All bots. */
+	visited?: number;
 	id: string;
 	name: string;
 	/** spec/bots#icon: a project icon without the `repo` kind; null — the monogram before the agent has picked (Brigadir: the helmet). */
@@ -93,17 +108,57 @@ export type BotActivity = {
 	task?: TaskKey;
 	chat?: string;
 };
-/** What the window shows of one bot: the bot, its chats newest first and its latest activity (newest first). */
+// spec/bots#attention: a request belongs to its source. Its id is stable across every projection.
+export type BotRequest = { id: string; at: string; title: string; project?: string } & (
+	| { kind: 'proposal'; chat: string; prompt: string }
+	| { kind: 'question'; chat: string }
+	| { kind: 'post' | 'missed' | 'access' | 'ready'; destination: string }
+);
+export function botRequests(views: readonly BotView[]) {
+	const seen = new Set<string>();
+	return views
+		.flatMap((view, slot) => (view.requests ?? []).map((request) => ({ request, view, slot })))
+		.sort((a, b) => b.request.at.localeCompare(a.request.at))
+		.filter(({ request }) => {
+			if (seen.has(request.id)) return false;
+			seen.add(request.id);
+			return true;
+		});
+}
 export type BotView = {
+	requests?: BotRequest[];
+	triggers?: { id: string; name: string; failed: boolean; next?: string }[];
 	bot: Bot;
 	chats: BrigadirChatMeta[];
 	archived: BrigadirChatMeta[];
 	activity: BotActivity[];
+	activityTotal?: number;
+	sinceVisit?: Partial<Record<BotActivityKind, number>>;
+	startedTasks?: TaskKey[];
 	/** The agent is picking its icon / Codex is drawing one (spec/bots#icon). */
 	iconPicking?: boolean;
 	iconGenerating?: boolean;
 };
-export type BotsState = { bots: BotView[] };
+export type BotsState = { bots: BotView[]; error?: boolean };
+// spec/bots#overview: only external blockers go in Waiting. A person’s decision belongs in Needs you.
+export function botWork(
+	views: readonly BotView[],
+	tasks: readonly import('./workspace').AgentTask[]
+) {
+	const byKey = new Map(
+		tasks.filter((task) => !task.archived).map((task) => [task.projectId + '/' + task.id, task])
+	);
+	return views.flatMap((view) =>
+		(view.startedTasks ?? botStartedTasks(view.activity)).flatMap((key) => {
+			const id = key.projectId + '/' + key.id;
+			const task = byKey.get(id);
+			if (!task || !['queued', 'working', 'preparing', 'rate-limited'].includes(task.status))
+				return [];
+			byKey.delete(id);
+			return [{ view, task, waiting: task.status === 'queued' || task.status === 'rate-limited' }];
+		})
+	);
+}
 /** spec/bots#new-bot: what the New bot sheet creates. */
 export type BotDraft = {
 	name: string;
@@ -121,6 +176,9 @@ export type BotPatch = Partial<
 > & { slack?: 'brigadir' | 'own' };
 /** spec/bots#storage: the renderer acts through `bots:action`; main owns every file. */
 export type BotAction =
+	| { kind: 'fold'; id: string; section: OverviewSection; requests: string[] | null }
+	| { kind: 'visit'; id: string; at: number }
+	| { kind: 'activity'; id: string; before: number }
 	| { kind: 'create'; draft: BotDraft }
 	| { kind: 'update'; id: string; patch: BotPatch }
 	| { kind: 'duplicate'; id: string }
@@ -219,6 +277,12 @@ export function readBot(value: unknown, id: string): Bot | null {
 					: [],
 		},
 		paused: value.paused === true,
+		...(isRecord(value.folded) ? { folded: readFolds(value.folded) } : {}),
+		...(typeof value.visited === 'number' &&
+		Number.isSafeInteger(value.visited) &&
+		value.visited >= 0
+			? { visited: value.visited }
+			: {}),
 		collapsed: value.collapsed === true,
 		panel: isPanel(value.panel)
 			? { ...value.panel, width: clampBotPanelWidth(value.panel.width) }
@@ -228,7 +292,7 @@ export function readBot(value: unknown, id: string): Bot | null {
 		createdAt: typeof value.createdAt === 'string' ? value.createdAt : new Date(0).toISOString(),
 	};
 }
-/** spec/bots#brigadir: Brigadir as a bot — its name, the helmet, every project; only panel and fold state are its own on disk. */
+/** spec/bots#brigadir: Brigadir as a bot — its name, the helmet, every project; its UI and pause state are kept on disk. */
 export function brigadirBot(saved: Bot | null): Bot {
 	return {
 		...(saved ?? {
@@ -254,7 +318,9 @@ export function brigadirBot(saved: Bot | null): Bot {
 export function isBotActivity(value: unknown): value is BotActivity {
 	return (
 		isRecord(value) &&
+		(value.schemaVersion === undefined || value.schemaVersion === 1) &&
 		typeof value.at === 'string' &&
+		Number.isFinite(Date.parse(value.at)) &&
 		botActivityKinds.includes(value.kind as BotActivityKind) &&
 		text(value.source, 80) &&
 		text(value.outcome, 400) &&
@@ -344,6 +410,16 @@ export function isBotAction(value: unknown): value is BotAction {
 		case 'iconPick':
 		case 'iconReadImage':
 			return id;
+		case 'visit':
+			return id && Number.isSafeInteger(value.at) && (value.at as number) >= 0;
+		case 'activity':
+			return id && Number.isSafeInteger(value.before) && (value.before as number) > 0;
+		case 'fold':
+			return (
+				id &&
+				overviewSections.includes(value.section as OverviewSection) &&
+				(value.requests === null || isIds(value.requests, 1000))
+			);
 		case 'pause':
 			return id && typeof value.paused === 'boolean';
 		case 'collapse':

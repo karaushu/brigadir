@@ -108,6 +108,12 @@ class SlackError extends Error {
  * project's `.env.local` / `.env`; it never reaches the renderer, a log or an agent.
  */
 export class Slack {
+	// spec/bots#lifecycle: the personal inbox shares this socket. Only the bot stops listening.
+	private listeningBot = new AbortController();
+	setBotPaused(paused: boolean) {
+		if (paused) this.listeningBot.abort();
+		else if (this.listeningBot.signal.aborted) this.listeningBot = new AbortController();
+	}
 	private token: Token | null = null;
 	private current: SlackBotState = { state: 'off' };
 	private listening: SlackListen = { state: 'off' };
@@ -206,6 +212,7 @@ export class Slack {
 		this.mentions = deps.brigadir
 			? new SlackMentions({
 					...deps.brigadir,
+					botSignal: () => this.listeningBot.signal,
 					api: (method, body, form) => this.call(method, body, { form: !!form }),
 					settings: () => this.deps.settings(),
 					projects: async () =>
@@ -518,6 +525,10 @@ export class Slack {
 		if (type === 'events_api' && event?.type === 'message' && this.inbox && this.user)
 			void this.inbox.event(payload).catch(() => {});
 		if (!this.mentions || !this.answers || !this.mentionsOn()) return;
+		if (this.listeningBot.signal.aborted) {
+			console.debug('Brigadir paused, skipped Slack event', type, event?.type);
+			return;
+		}
 		return (
 			type === 'events_api'
 				? event?.type === 'message'
@@ -533,7 +544,8 @@ export class Slack {
 	 * message there, or a reply in a DM thread that is not a task's, is a mention.
 	 */
 	private async message(payload: Record<string, unknown>, event: Record<string, unknown>) {
-		if (await this.answers!.message(payload)) return;
+		const signal = this.listeningBot.signal;
+		if ((await this.answers!.message(payload)) || signal.aborted) return;
 		// spec/notifications-slack-notes-and-schedules#slack-agent: a plain reply in a thread whose agent session still waits goes to the agent.
 		const reply = slackThreadReplyOf(payload, this.botUser);
 		if (reply && this.mentions!.listens(reply.channel, reply.threadTs)) {

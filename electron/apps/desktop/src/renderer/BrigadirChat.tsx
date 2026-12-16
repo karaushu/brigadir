@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	brigadirCards,
+	brigadirBotId,
 	brigadirSecretGuides,
 	brigadirSecretPage,
 	brigadirSecretScopes,
@@ -27,6 +28,7 @@ import { Glyph, type GlyphName } from './ui/Glyph';
 import { TextArea, TextInput } from './ui/Input';
 import { ChatComposer, useChatSlash, type ChatMentions } from './ChatComposer';
 import { PromptText } from './ui/PromptText';
+import { QuestionReply } from './ui/BotRequestRow';
 import { ChatCard } from './ui/ChatCard';
 import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
 import { WebLink } from './ui/WebLink';
@@ -158,12 +160,14 @@ export function BrigadirChat({
 	onOpenSettings,
 	onOpenTask,
 	bot = null,
+	paused = false,
 	bare = false,
 	onBotSettings,
 }: {
 	locale: Locale;
 	/** spec/bots#main-area: another bot's chat (null — Brigadir's): its examples, `Ask <bot>`, its chats. */
 	bot?: Bot | null;
+	paused?: boolean;
 	/** The bot window draws the title strip itself. */
 	bare?: boolean;
 	/** spec/bots#permissions: a `Can start tasks` card opens the bot's Settings. */
@@ -189,24 +193,29 @@ export function BrigadirChat({
 		log = useRef<HTMLDivElement>(null);
 	const all = useMemo(() => turns(rows ?? []), [rows]);
 	// spec/settings-modules-and-onboarding#memory-notices: the facts each turn left, from memory itself (not the chat's journal).
-	const memory = useBrigadirMemory(),
+	const owner = bot?.id ?? brigadirBotId,
+		memory = useBrigadirMemory(),
+		privateMemory = useBrigadirMemory(true, owner),
 		notices = useMemo(() => {
 			const byTurn = new Map<number, MemoryEntry[]>();
 			if (chat && memory)
-				for (const entry of memoryNotices(memory.entries, { chat }))
+				for (const entry of memoryNotices([...memory.entries, ...(privateMemory?.entries ?? [])], {
+					chat,
+				}))
 					byTurn.set(entry.source.turn ?? 0, [
 						...(byTurn.get(entry.source.turn ?? 0) ?? []),
 						entry,
 					]);
 			return byTurn;
-		}, [memory, chat]);
+		}, [memory, privateMemory, chat]);
 	const noticesOf = (turn: Turn) =>
 		(notices.get(turn.prompt?.seq ?? -1) ?? []).map((entry) => (
 			<MemoryNotice
 				key={`memory-${entry.id}`}
 				entry={entry}
 				locale={locale}
-				onOpen={(id) => useWorkspace.getState().openMemory(id)}
+				bot={privateMemory?.entries.includes(entry) ? owner : null}
+				onOpen={(id) => useWorkspace.getState().openBot(owner, chat, 'memory', id)}
 			/>
 		));
 	/** Brigadir's own tools read as what they did (`Changed a setting`); another tool keeps its title. */
@@ -257,6 +266,10 @@ export function BrigadirChat({
 	const start = async (text: string, attachments: string[] = []) => {
 		const message = text.trim();
 		if (!message) return;
+		if (paused) {
+			setDraft(message);
+			return;
+		}
 		try {
 			const id = await ensureChat();
 			await window.brigadir.sendBrigadirChat(id, message, attachments);
@@ -280,7 +293,7 @@ export function BrigadirChat({
 	};
 	const answer = (
 		card: string,
-		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close',
+		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close' | 'reply',
 		value: string | null = null
 	) =>
 		chat &&
@@ -358,6 +371,7 @@ export function BrigadirChat({
 									key={item.text}
 									type="button"
 									className={s.example}
+									disabled={paused}
 									onClick={() => void start(text)}>
 									<Glyph name={item.glyph} size={15} />
 									<span>{text}</span>
@@ -390,6 +404,7 @@ export function BrigadirChat({
 									key={item.text}
 									type="button"
 									className={s.example}
+									disabled={paused}
 									onClick={() => void start(text)}>
 									<Glyph name={item.glyph} size={15} />
 									<span>{text}</span>
@@ -477,25 +492,48 @@ export function BrigadirChat({
 				</div>
 			)}
 			<div className={`${n.compose} ${s.compose}`}>
-				<ChatComposer
-					locale={locale}
-					value={draft}
-					onChange={setDraft}
-					placeholder={
-						bot
-							? t(locale, 'Ask {bot}').replace('{bot}', bot.name)
-							: own
-								? t(locale, 'Ask about {project}').replace('{project}', own.name)
-								: t(locale, 'Ask about tasks, code or settings')
-					}
-					busy={busy && !!chat}
-					onSend={send}
-					onStop={() => chat && void window.brigadir.stopBrigadirChat(chat)}
-					holder={chat ? { chat: 'brigadir', id: chat } : undefined}
-					onNeedHolder={async () => ({ chat: 'brigadir' as const, id: await ensureChat() })}
-					mentions={brigadirMentions}
-					slash={slash}
-				/>
+				{paused ? (
+					<ChatCard
+						glyph="bots"
+						title={t(locale, 'Bot paused')}
+						actions={
+							<Button
+								onClick={() =>
+									void window.brigadir
+										.botAction({ kind: 'pause', id: owner, paused: false })
+										.catch(() => toastError(t(locale, 'Could not change the bot.')))
+								}>
+								{t(locale, 'Resume bot')}
+							</Button>
+						}>
+						{t(locale, 'Resume the bot to send a message. Running tasks continue.')}
+						{busy && chat && (
+							<Button onClick={() => void window.brigadir.stopBrigadirChat(chat)}>
+								{t(locale, 'Stop')}
+							</Button>
+						)}
+					</ChatCard>
+				) : (
+					<ChatComposer
+						locale={locale}
+						value={draft}
+						onChange={setDraft}
+						placeholder={
+							bot
+								? t(locale, 'Ask {bot}').replace('{bot}', bot.name)
+								: own
+									? t(locale, 'Ask about {project}').replace('{project}', own.name)
+									: t(locale, 'Ask about tasks, code or settings')
+						}
+						busy={busy && !!chat}
+						onSend={send}
+						onStop={() => chat && void window.brigadir.stopBrigadirChat(chat)}
+						holder={chat ? { chat: 'brigadir', id: chat } : undefined}
+						onNeedHolder={async () => ({ chat: 'brigadir' as const, id: await ensureChat() })}
+						mentions={brigadirMentions}
+						slash={slash}
+					/>
+				)}
 			</div>
 		</section>
 	);
@@ -516,7 +554,7 @@ function BrigadirCardView({
 	locale: Locale;
 	onAnswer(
 		card: string,
-		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close',
+		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close' | 'reply',
 		value?: string | null
 	): void;
 	onUndo(card: string): void;
@@ -525,6 +563,26 @@ function BrigadirCardView({
 	onOpenTask(task: { projectId: string; id: string }): void;
 	onBotSettings?: (() => void) | undefined;
 }) {
+	if (card.type === 'question')
+		return (
+			<ChatCard
+				className={s.card}
+				glyph="agent-question"
+				title={t(locale, 'Question')}
+				waiting={card.state === 'waiting'}
+				data-brigadir-card="question"
+				note={card.state === 'declined' ? t(locale, 'Declined') : null}>
+				<b>{card.question}</b>
+				{card.state === 'waiting' ? (
+					<QuestionReply
+						locale={locale}
+						answer={(action, value) => onAnswer(card.id, action, value)}
+					/>
+				) : (
+					card.reply
+				)}
+			</ChatCard>
+		);
 	// spec/bots#permissions: a `Read-only` bot asked to start a task says what it needs and where to give it.
 	if (card.type === 'permission')
 		return (

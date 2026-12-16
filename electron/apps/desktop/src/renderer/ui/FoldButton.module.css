@@ -13,15 +13,15 @@
 .fold:hover {
 	background: var(--hover);
 }
-.fold svg {
+.fold > svg {
 	flex: none;
 	transition: transform var(--motion-nudge) var(--motion-ease);
 }
-.fold[aria-expanded='false'] svg {
+.fold[aria-expanded='false'] > svg {
 	transform: rotate(-90deg);
 }
 @media (prefers-reduced-motion: reduce) {
-	.fold svg {
+	.fold > svg {
 		transition: none;
 	}
 }

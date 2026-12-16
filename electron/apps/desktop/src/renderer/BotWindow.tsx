@@ -8,7 +8,6 @@ import {
 	type BotPanel as BotPanelState,
 	type BotPanelTab,
 	type BotView,
-	type BotsState,
 	type BrigadirChatMeta,
 	type Locale,
 	type Project,
@@ -18,7 +17,7 @@ import { Button } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { BotIcon } from './ui/ProjectIcon';
 import { ResizeHandle } from './ui/ResizeHandle';
-import { EmptyState } from './ui/EmptyState';
+
 import { toastError } from './ui/Toast';
 import { useCommandShortcut } from './ui/use-command-shortcut';
 import { BrigadirChat } from './BrigadirChat';
@@ -86,6 +85,13 @@ export function BotWindow({
 	useEffect(() => {
 		if (!request) return;
 		setLit(request.lit ?? null);
+		if (request.tab === 'overview') {
+			chatHidden.delete(bot.id);
+			setChatOff(false);
+			void window.brigadir
+				.botAction({ kind: 'fold', id: bot.id, section: 'needs', requests: null })
+				.catch(() => toastError(t(locale, 'Could not change the bot.')));
+		}
 		save({ tab: request.tab, open: true });
 	}, [request?.at]);
 	// spec/bots#main-area: a question sent here (Ask Brigadir from search) needs the chat that sends it.
@@ -163,6 +169,7 @@ export function BotWindow({
 				{showChat && (
 					<BrigadirChat
 						bare
+						paused={bot.paused}
 						bot={bot.id === brigadirBotId ? null : bot}
 						locale={locale}
 						chat={chatId}
@@ -204,29 +211,17 @@ export function BotWindow({
 							tasks={tasks}
 							brigadirChats={brigadirChats}
 							onTab={(tab) => save({ tab })}
-							onOpenChat={(id) => onOpenChat(id)}
+							onOpenChat={(id) => {
+								chatHidden.delete(bot.id);
+								setChatOff(false);
+								onOpenChat(id);
+							}}
 							onOpenTask={onOpenTask}
 							onIcon={onIcon}
 							onOpenSettings={() => onOpenSettings({ tab: 'modules' })}
 						/>
 					</aside>
 				)}
-			</div>
-		</section>
-	);
-}
-/** spec/bots#all-bots: the All bots column; its sections come with attention (later slices). */
-export function AllBots({ locale, state }: { locale: Locale; state: BotsState | null }) {
-	return (
-		<section className={s.window} aria-label={t(locale, 'All bots')} data-bots-all-screen>
-			<header className={`${chat.head} ${s.strip}`} data-size="m">
-				<Glyph name="bots" size={16} />
-				<span className={chat.titles}>
-					<strong>{t(locale, 'All bots')}</strong>
-				</span>
-			</header>
-			<div className={s.all}>
-				{state && <EmptyState glyph="bots" title={t(locale, 'Nothing needs you')} />}
 			</div>
 		</section>
 	);

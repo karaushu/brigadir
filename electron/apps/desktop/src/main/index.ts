@@ -317,11 +317,11 @@ import { BranchCleanup } from './branch-cleanup';
 import { AgentLogin } from './agent-login';
 import {
 	probeAgentCatalog,
-	adapterRefreshCommand,
+	installAdapter,
 	codexCommand,
 	startVoiceSample,
 } from '@brigadir/transport';
-import { execFile, spawn } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { listRefs, discoverScopes, readRelayDiff } from '@brigadir/git';
 import {
 	fitWindowBounds,
@@ -438,25 +438,8 @@ if (background && process.platform === 'darwin') app.setActivationPolicy('access
 const environment = new EnvironmentCheckService();
 /** Installs the latest GUI adapters into the npx cache without running them; at start and on «Check now» (spec/agents-and-providers#cli-updates). */
 const refreshAdapters = () =>
-	Promise.all(
-		(['claude', 'codex'] as const).map(
-			(provider) =>
-				new Promise<void>((resolve) => {
-					const launch = adapterRefreshCommand(provider);
-					const child = spawn(launch.command, launch.args, {
-						stdio: 'ignore',
-						env: { ...process.env, ELECTRON_RUN_AS_NODE: undefined },
-					});
-					const timer = setTimeout(() => child.kill(), 180_000);
-					timer.unref();
-					const done = () => {
-						clearTimeout(timer);
-						resolve();
-					};
-					child.once('exit', done);
-					child.once('error', done);
-				})
-		)
+	Promise.allSettled(
+		(['claude', 'codex'] as const).map((provider) => installAdapter(provider, true))
 	).then(() => {});
 /** spec/composer-steering-queue-and-ghost#ghost-headless: forgets the probed model catalogs, so the next sheet asks a freshly updated CLI; set with the handlers. */
 let forgetCatalogs = () => {};
@@ -1355,6 +1338,7 @@ const notificationsTest =
 			})()
 		: null;
 let visibleTask: { projectId: string; id: string } | null = null;
+let visibleProject: string | null = null;
 /** spec/composer-steering-queue-and-ghost#ghost-headless: the provider catalogs the launch sheet uses; set once the handlers are registered. */
 let providerCatalogs: (
 	provider: 'claude' | 'codex'
@@ -2828,8 +2812,10 @@ const quickAsks = new QuickAsks({
 	send: (event) => {
 		// spec/notifications-slack-notes-and-schedules#slack: a question from Slack is answered to Slack, not to the window's popover.
 		const listener = quickListeners.get(event.id);
-		if (listener) listener(event);
-		else clients.broadcast('quick:event', event);
+		if (listener) {
+			if (event.kind === 'failed') console.error('[slack] Agent session failed', event.message);
+			listener(event);
+		} else clients.broadcast('quick:event', event);
 	},
 	adapter: process.env.BRIGADIR_TEST_AGENT
 		? {
@@ -4015,6 +4001,7 @@ function createWindow() {
 		knowledge.cancelAll();
 		window = null;
 		visibleTask = null;
+		visibleProject = null;
 		sessions.setVisible(null);
 		browsers.close();
 		if (!consolesClosed) void sessions.closeConsoles();
@@ -4397,9 +4384,10 @@ void app.whenReady().then(async () => {
 				'x-apple.systempreferences:com.apple.Notifications-Settings.extension'
 			);
 	});
-	handle('notifications:visible', async (key) => {
+	handle('notifications:visible', async (key, project) => {
 		ghosts.cancelAll();
 		visibleTask = key;
+		visibleProject = key?.projectId ?? project ?? null;
 		sessions.setVisible(key);
 		if (key) {
 			void noticeLog.readTask(key).catch(() => {});
@@ -4982,7 +4970,7 @@ void app.whenReady().then(async () => {
 					process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
 				)
 			).projects.map(({ id, name, path }) => ({ id, name, path })),
-		openProject: () => null,
+		openProject: () => visibleProject,
 		facts: () => brigadirFacts(),
 		// spec/composer#chat-composer: the chat's files and images live in `assistant/chats/<id>/`.
 		attachments: async (chat, ids) =>

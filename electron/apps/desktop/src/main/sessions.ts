@@ -405,7 +405,7 @@ export class Sessions {
 		child.once('error', (e) => {
 			failure = e;
 		});
-		const end = Date.now() + 90_000;
+		let end = Date.now() + 90_000;
 		while (Date.now() < end) {
 			if (failure) throw failure;
 			if (child.exitCode !== null || child.signalCode !== null)
@@ -415,6 +415,8 @@ export class Sessions {
 				if (consoleOnly) return client.snapshot();
 				// Poll the small status; the full snapshot crosses the socket once, when the agent has started.
 				const status = await client.status();
+				// spec/agents-and-providers#adapter-launch: allow the full startup window after a shared download.
+				if ((status.installing ?? 0) > journal.records.length) end = Date.now() + 90_000;
 				// The start is journaled while the transport is still coming up; commands are accepted once the host says connected.
 				if (status.connected && (status.started ?? 0) > journal.records.length)
 					return client.snapshot();

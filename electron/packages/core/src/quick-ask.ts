@@ -1,7 +1,7 @@
 import { memoryRules } from './brigadir-memory';
 import { isRecord } from './workspace';
 import type { Locale } from './messages';
-import type { AgentProvider, PermissionRequest, ToolPatch } from './agent';
+import type { AgentEvent, AgentProvider, PermissionRequest, ToolPatch } from './agent';
 /**
  * spec/composer-steering-queue-and-ghost#quick-question: a quick question about selected code. A separate session of the task's provider answers it in a popover;
  * nothing goes into the task chat. The renderer sends only bounded text: the main process reads the task itself.
@@ -51,6 +51,7 @@ export type QuickAskFile = {
 };
 /** Main → renderer, one stream per request id. */
 export type QuickAskEvent = { id: string } & (
+	| Extract<AgentEvent, { kind: 'session.installing' }>
 	| {
 			kind: 'started';
 			provider: AgentProvider;

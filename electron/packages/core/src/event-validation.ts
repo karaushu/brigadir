@@ -173,6 +173,7 @@ const checks: Record<string, Check> = {
 	}),
 	'checkpoint.created': object({ checkpoint: number }),
 	'snapshot.failed': object({ message: text }),
+	'session.installing': object({ provider: (v) => v === 'claude' || v === 'codex', active: bool }),
 	'session.started': object(
 		{
 			sessionId: text,

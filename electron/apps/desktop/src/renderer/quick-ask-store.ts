@@ -19,6 +19,7 @@ export type QuickTurn = {
 	question: string;
 	answer: string;
 	status: 'starting' | 'writing' | 'done' | 'failed';
+	installing?: { event: Extract<QuickAskEvent, { kind: 'session.installing' }> };
 	stopped: boolean;
 	startedAt: number;
 	milliseconds: number | null;
@@ -75,6 +76,9 @@ function listen() {
 	subscribed = true;
 	window.brigadir.onQuickAskEvent((event: QuickAskEvent) => {
 		switch (event.kind) {
+			case 'session.installing':
+				change(event.id, (thread) => last(thread, (turn) => ({ ...turn, installing: { event } })));
+				break;
 			case 'started':
 				change(event.id, (thread) =>
 					last(
@@ -115,13 +119,20 @@ function listen() {
 				break;
 			case 'done':
 				change(event.id, (thread) =>
-					last({ ...thread, permission: null }, (turn) => ({
-						...turn,
-						status: 'done',
-						stopped: event.stopped,
-						tool: null,
-						milliseconds: event.milliseconds,
-					}))
+					last(
+						{
+							...thread,
+							permission: null,
+							live: thread.live && thread.turns.at(-1)?.status !== 'starting',
+						},
+						(turn) => ({
+							...turn,
+							status: 'done',
+							stopped: event.stopped,
+							tool: null,
+							milliseconds: event.milliseconds,
+						})
+					)
 				);
 				break;
 			case 'failed':

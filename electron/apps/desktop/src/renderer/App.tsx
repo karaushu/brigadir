@@ -1032,9 +1032,12 @@ export function App() {
 	// spec/sidebar#layout suppression needs the task that is actually visible, not the menu context.
 	useEffect(() => {
 		void window.brigadir
-			.setVisibleTask(task && route !== '#kit' ? { projectId: task.projectId, id: task.id } : null)
+			.setVisibleTask(
+				task && route !== '#kit' ? { projectId: task.projectId, id: task.id } : null,
+				route === '#kit' ? null : (activeProject?.id ?? null)
+			)
 			.catch(() => {});
-	}, [task?.id, task?.projectId, route, remoteEpoch]);
+	}, [task?.id, task?.projectId, activeProject?.id, route, remoteEpoch]);
 	useEffect(
 		() =>
 			window.brigadir.onNotificationOpen((key) => {

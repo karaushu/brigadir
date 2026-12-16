@@ -3939,8 +3939,10 @@ export const ipcTable = {
 		kind: 'invoke',
 		channel: 'notifications:visible',
 		class: 'remote',
-		arity: 1,
-		validate: (a) => a.length === 1 && (a[0] === null || isTaskKey(a[0])),
+		arity: 2,
+		validate: (a) =>
+			(a.length === 1 || (a.length === 2 && (a[1] == null || isId(a[1])))) &&
+			(a[0] === null || isTaskKey(a[0])),
 	},
 	onProjectOpen: { kind: 'subscribe', channel: 'project:open', class: 'client' },
 	onNotificationOpen: { kind: 'subscribe', channel: 'notification:open', class: 'client' },

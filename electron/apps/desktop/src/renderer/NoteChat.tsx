@@ -1,3 +1,4 @@
+import { agentFailure, installLabel } from './agent-install';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	providerName,
@@ -412,7 +413,7 @@ export function NoteChat({
 								) : part.row.kind === 'failed' ? (
 									<div key={part.key} className={s.failed} role="alert">
 										<Glyph name="agent-failed" size={13} />
-										<span>{part.row.message}</span>
+										<span>{agentFailure(locale, part.row.message)}</span>
 									</div>
 								) : null
 							)}
@@ -421,7 +422,9 @@ export function NoteChat({
 					{busy && (
 						<div className={s.tool} data-status="working">
 							<Glyph name="agent-run" size={12} />
-							<span>{t(locale, 'Working')}</span>
+							<span role="status">
+								{installLabel(locale, rows?.at(-1)) ?? t(locale, 'Working')}
+							</span>
 						</div>
 					)}
 				</div>

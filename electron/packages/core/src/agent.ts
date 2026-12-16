@@ -50,6 +50,7 @@ export type BackgroundState = 'completed' | 'failed' | 'stopped';
 /** spec/chat-turns-plans-and-questions#background-commands: why it stopped; kept in the journal, never shown — the UI says «Stopped» for all three. */
 export type BackgroundStopReason = 'person' | 'closed' | 'restarted';
 export type AgentEvent =
+	| { kind: 'session.installing'; provider: AgentProvider; active: boolean }
 	| {
 			kind: 'rate-limit.changed';
 			status: 'allowed' | 'allowed_warning' | 'rejected';

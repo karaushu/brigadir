@@ -1033,6 +1033,8 @@ const uk = {
 
 	'The agent exited with code {code}.': 'Агент завершив роботу з кодом {code}.',
 	'The terminal could not be opened.': 'Не вдалося відкрити термінал.',
+	'Installing {agent}…': 'Встановлення {agent}…',
+	'The agent installation is incomplete.': 'Встановлення агента не завершено.',
 	'Starting {agent}…': 'Запускається {agent}…',
 	'Opening terminal…': 'Відкривається термінал…',
 	'Checking the saved session.': 'Перевірка збереженої сесії.',

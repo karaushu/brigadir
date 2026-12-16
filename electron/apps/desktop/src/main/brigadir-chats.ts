@@ -1,4 +1,5 @@
 import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
+import { statSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import type { MemorySave, MemorySaved } from './brigadir-memory';
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
@@ -7,6 +8,7 @@ import { atomicJson, readDocument, safePath } from '@brigadir/persistence';
 import { brigadirChatTools, botChatTools, botDroppedTools } from '@brigadir/host/brigadir-tools';
 import {
 	AgentTransport,
+	failureMessage,
 	CodexAppServer,
 	readVoiceAvailability,
 	type AdapterCommand,
@@ -258,12 +260,22 @@ type Setups = Partial<
 	Record<BrigadirSetupKind, { chat: string | null; name?: string; appId?: string | null }>
 >;
 const writeKinds = new Set(['allow_once', 'allow_always']);
-/** spec/settings-modules-and-onboarding#brigadir-chat-session: the chat works in the open project's main tree, else the first project's. */
+function available({ path }: { path: string }) {
+	try {
+		return statSync(path).isDirectory();
+	} catch {
+		return false;
+	}
+}
+/** spec/settings-modules-and-onboarding#brigadir-chat-session: a project can outlive its main tree. */
 export function chatFolder(
 	projects: readonly { id: string; path: string }[],
 	open: string | null
 ): string | null {
-	return (projects.find((item) => item.id === open) ?? projects[0])?.path ?? null;
+	return (
+		(projects.find((item) => item.id === open && available(item)) ?? projects.find(available))
+			?.path ?? null
+	);
 }
 const sameChoice = (a: BrigadirChatChoice | null, b: BrigadirChatChoice) =>
 	!!a &&
@@ -618,13 +630,7 @@ export class BrigadirChats {
 			if (fresh)
 				await (voice
 					? this.startServer(chat, rows, projects)
-					: this.start(
-							chat,
-							choice,
-							rows,
-							restricted ? [] : scope ? [scope] : projects,
-							restricted ? undefined : scope
-						));
+					: this.start(chat, choice, rows, restricted ? [] : scope ? [scope] : projects));
 			const bot = await this.deps.bot?.();
 			const facts = await this.deps.facts().catch(() => ({ text: '', tasks: [] }));
 			// spec/composer#chat-composer: task and project pills become their names and ids; attachments go as blocks where their pills stand.
@@ -702,8 +708,7 @@ export class BrigadirChats {
 			else
 				await this.append(id, {
 					kind: 'failed',
-					message:
-						error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
+					message: failureMessage(error).slice(0, 300),
 				});
 			if (trigger) throw error;
 		} finally {
@@ -729,8 +734,7 @@ export class BrigadirChats {
 		chat: Live,
 		choice: BrigadirChatChoice,
 		rows: BrigadirChatRow[],
-		projects: { id: string; name: string; path: string }[],
-		scope?: { path: string }
+		projects: { id: string; name: string; path: string }[]
 	) {
 		chat.transport?.close();
 		if (this.deps.bot) chat.controller.abort();
@@ -738,7 +742,6 @@ export class BrigadirChats {
 		chat.controller = new AbortController();
 		// spec/bots#agent: a bot without projects has no folder — an empty one of its own, not its data.
 		const cwd =
-			scope?.path ??
 			chatFolder(projects, this.deps.openProject()) ??
 			(this.deps.bot || chat.restricted ? join(this.deps.root, 'empty') : this.deps.root);
 		await this.ensure(this.deps.root);
@@ -782,16 +785,15 @@ export class BrigadirChats {
 						this.deps.mcp.guard?.bind(this.deps.mcp)
 					)
 				: null;
+		const additionalDirectories = projects
+			.filter((item) => item.path !== cwd && available(item))
+			.map((item) => item.path);
 		const transport = await AgentTransport.start({
 			provider: choice.provider,
 			cwd,
 			signal: chat.controller.signal,
 			mcpServers: [mcp],
-			...(projects.some((item) => item.path !== cwd)
-				? {
-						additionalDirectories: projects.map((item) => item.path).filter((path) => path !== cwd),
-					}
-				: {}),
+			...(additionalDirectories.length ? { additionalDirectories } : {}),
 			...(this.deps.adapter ? { adapter: this.deps.adapter } : {}),
 			...(resume ? { resumeSessionId: resume } : {}),
 			requestPermission: async (request) => this.permission(request),
@@ -827,7 +829,12 @@ export class BrigadirChats {
 			chat.options = event.options;
 		// A resumed session may replay its history on load; only the answer to our message is the chat's. The agent's commands
 		// may come before the first answer; the `/` menu reads them (spec/composer#chat-composer).
-		if (event.kind === 'session.started' || event.kind === 'commands.changed' || chat.answering)
+		if (
+			event.kind === 'session.installing' ||
+			event.kind === 'session.started' ||
+			event.kind === 'commands.changed' ||
+			chat.answering
+		)
 			void this.append(chat.id, { kind: 'event', event });
 	}
 	/** spec/settings-modules-and-onboarding#brigadir-chat-session: reads and commands that read; every edit and every other command is declined. */
@@ -846,6 +853,7 @@ export class BrigadirChats {
 		const chat = this.live.get(id);
 		if (!chat?.busy) return;
 		chat.stopped = true;
+		if (!chat.transport) chat.controller.abort();
 		chat.tools?.abort();
 		for (const [card, wait] of this.waiting) if (wait.chat === id) this.answer(id, card, 'cancel');
 		await chat.transport?.send({ kind: 'cancel' }).catch(() => {});
@@ -1043,7 +1051,7 @@ export class BrigadirChats {
 				(error: unknown) =>
 					this.append(chat.id, {
 						kind: 'failed',
-						message: (error instanceof Error ? error.message : String(error)).slice(0, 300),
+						message: failureMessage(error).slice(0, 300),
 					})
 			)
 			.finally(() => {

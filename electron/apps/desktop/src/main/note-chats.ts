@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { appendFile, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, normalize, relative, sep } from 'node:path';
-import { AgentTransport, type AdapterCommand } from '@brigadir/transport';
+import { AgentTransport, failureMessage, type AdapterCommand } from '@brigadir/transport';
 import type { NotesStore } from '@brigadir/persistence';
 import {
 	attachmentToken,
@@ -235,6 +235,7 @@ export class NoteChats {
 			this.chats.set(id, chat);
 		}
 		clearTimeout(chat.timer);
+		chat.stopped = false;
 		this.state(chat, true);
 		const begun = Date.now();
 		try {
@@ -253,7 +254,6 @@ export class NoteChats {
 			const project = await this.deps.projectPath(note.project);
 			const fresh = !chat.transport || !sameChoice(chat.choice, choice);
 			if (fresh) await this.start(chat, choice, project, rows, store);
-			chat.stopped = false;
 			chat.answering = true;
 			const said = await this.agentText(text);
 			try {
@@ -292,10 +292,13 @@ export class NoteChats {
 				stopped: chat.stopped,
 			});
 		} catch (error) {
-			await this.append(id, {
-				kind: 'failed',
-				message: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
-			});
+			if (chat.stopped)
+				await this.append(id, { kind: 'done', milliseconds: Date.now() - begun, stopped: true });
+			else
+				await this.append(id, {
+					kind: 'failed',
+					message: failureMessage(error).slice(0, 300),
+				});
 		} finally {
 			this.state(chat, false);
 			chat.timer = setTimeout(() => this.close(id), this.deps.idleMs ?? 600_000);
@@ -349,7 +352,12 @@ export class NoteChats {
 			chat.options = event.options;
 		// A resumed session may replay its history on load; only the answer to our message is the chat's.
 		// The agent's commands may come before the first answer; the `/` menu reads them (spec/composer#chat-composer).
-		if (event.kind === 'session.started' || event.kind === 'commands.changed' || chat.answering)
+		if (
+			event.kind === 'session.installing' ||
+			event.kind === 'session.started' ||
+			event.kind === 'commands.changed' ||
+			chat.answering
+		)
 			void this.append(chat.id, { kind: 'event', event });
 	}
 	/** Edits of the note's own file go through; any other write is declined; the rest needs no write and is allowed. */
@@ -364,6 +372,7 @@ export class NoteChats {
 		const chat = this.chats.get(id);
 		if (!chat?.busy) return;
 		chat.stopped = true;
+		if (!chat.transport) chat.controller.abort();
 		await chat.transport?.send({ kind: 'cancel' }).catch(() => {});
 	}
 	async undo(id: string, seq: number) {

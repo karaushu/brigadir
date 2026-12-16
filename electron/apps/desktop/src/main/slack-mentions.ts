@@ -178,6 +178,8 @@ export type SlackMentionDeps = SlackBrigadir & {
 	dmSending?(to: string): SlackDmSending;
 	/** spec/notifications-slack-notes-and-schedules#slack-dm-wait: this message was taken as a waited reply: a thread's history leaves it out. */
 	dmTaken?(channel: string, ts: string): boolean;
+	/** Resolves when the waits' file is read: before that `dmTaken` knows nothing. */
+	dmLoaded?(): Promise<void>;
 	now?(): number;
 	/** spec/notifications-slack-notes-and-schedules#slack-working: how often the working line is set again; a minute by default. */
 	workingEveryMs?: number;
@@ -474,6 +476,7 @@ export class SlackMentions {
 		own: string
 	): Promise<SlackThreadMessage[]> {
 		try {
+			await this.deps.dmLoaded?.();
 			const value = await this.deps.api(
 				'conversations.replies',
 				{ channel, ts: threadTs, limit: 200, inclusive: true },

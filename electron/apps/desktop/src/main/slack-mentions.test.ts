@@ -2525,6 +2525,25 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 		/** The waits are gone from the file: the writes of a reply's end have landed. */
 		const gone = (test: Test) =>
 			vi.waitFor(async () => expect(await stored(test)).toEqual([]), { timeout: 3000 });
+		/**
+		 * The waits have nothing in flight: the work a reply started and the writes of the file have ended. A fixed pause
+		 * is not enough for a reply's several writes and posts.
+		 */
+		const idle = async (test: Test) => {
+			await test.settle();
+			const waits = (
+				test.slack as unknown as {
+					dmWaits: { queues: Map<string, Promise<void>>; saving: Promise<void> };
+				}
+			).dmWaits;
+			for (let round = 0; round < 50; round++) {
+				await Promise.all([...waits.queues.values()]);
+				await waits.saving.catch(() => {});
+				await new Promise((resolve) => setImmediate(resolve));
+				if (!waits.queues.size) break;
+			}
+			await test.settle();
+		};
 		/** How many messages reached the Slack agent. */
 		const heard = (test: Test) => test.quick.asks.length + test.quick.follows.length;
 
@@ -2560,7 +2579,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 				thread_ts: dmTs(1),
 			});
 			test.sockets[0]!.emit(reply);
-			await test.settle();
+			await idle(test);
 			expect(test.posts()).toHaveLength(before.posts + 1);
 			expect(test.posts().at(-1)?.body).toEqual({
 				channel: 'C0DEPLOY',
@@ -2577,7 +2596,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			expect(test.outcomes.at(-1)).toEqual(['💬 *Igor Eremenko replied* to the direct message']);
 			// Slack delivers the same event again: nothing more.
 			test.sockets[0]!.emit({ ...reply, envelope_id: 'env-again' });
-			await test.settle();
+			await idle(test);
 			expect(test.posts()).toHaveLength(before.posts + 1);
 			expect(heard(test)).toBe(before.heard);
 			expect(ephemerals(test)).toEqual([]);
@@ -2590,7 +2609,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			]);
 			const again = { heard: heard(test), posts: test.posts().length };
 			test.sockets[0]!.emit(im('U6IE0001', 'D0IGOR', '1793354900.000100', `and ${secret}`));
-			await test.settle();
+			await idle(test);
 			expect(test.posts()).toHaveLength(again.posts + 1);
 			expect(test.posts().at(-1)?.body).toMatchObject({
 				channel: 'C0DEPLOY',
@@ -2619,7 +2638,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			test.sockets[0]!.emit(
 				im('U6IE0001', 'D0IGOR', '1793354800.000100', 'привіт', { thread_ts: dmTs(1) })
 			);
-			await test.settle();
+			await idle(test);
 			expect(said(test).at(-1)).toBe(
 				'<@U1AB> 💬 *Igor Eremenko відповів(-ла)* на особисте повідомлення'
 			);
@@ -2654,7 +2673,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 						thread_ts: dmTs(1),
 					})
 				);
-				await test.settle();
+				await idle(test);
 				expect(dms(test).map((post) => post.body)).toEqual([
 					{
 						channel: 'U6IE0001',
@@ -2687,7 +2706,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 				expect(JSON.stringify(test.outcomes)).not.toContain(secret);
 				// The wait is over: his next message is handled as before, and no second answer goes out.
 				test.sockets[0]!.emit(im('U6IE0001', 'D0IGOR', '1793354900.000100', 'one more thing'));
-				await test.settle();
+				await idle(test);
 				expect(dms(test).filter((post) => post.body.text === 'Thanks, Igor!')).toHaveLength(1);
 				expect(prompts).toHaveLength(1);
 				expect(ephemerals(test)).toHaveLength(1);
@@ -2720,7 +2739,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 				test.sockets[0]!.emit(
 					im('U6IE0001', 'D0IGOR', '1793354800.000100', 'works', { thread_ts: dmTs(1) })
 				);
-				await test.settle();
+				await idle(test);
 				expect(said(test).at(-1)).toBe(replied);
 				expect(dms(test)).toHaveLength(1);
 				expect(prompts).toEqual([]);
@@ -2768,9 +2787,9 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 					thread_ts: '1793354700.000100',
 				})
 			);
-			await test.settle();
+			await idle(test);
 			test.sockets[0]!.emit(im('U6IE0001', 'D0IGOR', '1793354900.000100', 'and in business?'));
-			await test.settle();
+			await idle(test);
 			expect(heard(test)).toBe(before.heard + 2);
 			expect([...test.quick.asks, ...test.quick.follows].map((item) => item.question)).toEqual(
 				expect.arrayContaining(['what is in progress?', 'and in business?'])
@@ -2792,12 +2811,12 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			const before = heard(test);
 			// A message of its own could answer either.
 			test.sockets[0]!.emit(im('U6IE0001', 'D0IGOR', '1793354900.000100', 'which one?'));
-			await test.settle();
+			await idle(test);
 			expect(heard(test)).toBe(before + 1);
 			expect(test.quick.asks.at(-1)?.question).toBe('which one?');
 			// Another person's DM to the bot.
 			test.sockets[0]!.emit(im('U2CD', 'D0DEV', '1793354910.000100', 'what is in progress?'));
-			await test.settle();
+			await idle(test);
 			expect(heard(test)).toBe(before + 2);
 			expect(test.quick.asks.at(-1)?.question).toBe('what is in progress?');
 			expect(said(test).join('\n')).not.toContain('replied');
@@ -2806,7 +2825,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			test.sockets[0]!.emit(
 				im('U6IE0001', 'D0IGOR', '1793354920.000100', 'this one', { thread_ts: dmTs(2) })
 			);
-			await test.settle();
+			await idle(test);
 			expect(heard(test)).toBe(before + 2);
 			expect(test.posts().at(-1)?.body).toMatchObject({
 				channel: 'C0DEPLOY',
@@ -2901,7 +2920,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 					thread_ts: '1793354701.000100',
 				})
 			);
-			await test.settle();
+			await idle(test);
 			expect(said(test).at(-1)).toBe(
 				'<@U1AB> 💬 *Petro replied* — could not check the condition, nothing was sent'
 			);
@@ -2916,12 +2935,12 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			const dmTs = direct(test);
 			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait);
 			expect(said(test).at(-1)).toBe(waiting);
-			await test.settle();
+			await idle(test);
 			expect(said(test).at(-1)).toBe(waiting);
 			clock.now += 24 * 3_600_000;
 			const timeout = '<@U1AB> ⌛ *No reply from Igor Eremenko* in 24 h';
 			await vi.waitFor(() => expect(said(test).at(-1)).toBe(timeout));
-			await test.settle();
+			await idle(test);
 			expect(said(test).filter((text) => text === timeout)).toHaveLength(1);
 			expect(test.outcomes.at(-1)).toEqual(['⌛ *No reply from Igor Eremenko* in 24 h']);
 			expect(test.posts().at(-1)?.body).toMatchObject({ channel: 'C0DEPLOY', thread_ts: thread });
@@ -2930,7 +2949,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			test.sockets[0]!.emit(
 				im('U6IE0001', 'D0IGOR', '1793354800.000100', 'sorry, late', { thread_ts: dmTs(1) })
 			);
-			await test.settle();
+			await idle(test);
 			expect(said(test).join('\n')).not.toContain('replied');
 			expect(ephemerals(test)).toHaveLength(1);
 		});
@@ -2969,7 +2988,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			test.sockets[0]!.emit(
 				im('U6IE0001', 'D0IGOR', '1793354900.000100', 'hello back', { thread_ts: dmTs(2) })
 			);
-			await test.settle();
+			await idle(test);
 			expect(said(test).join('\n')).not.toContain('replied');
 			expect(test.posts()).toHaveLength(before);
 			await gone(test);
@@ -3000,12 +3019,12 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			if (botAuth) test.slackSays['auth.test'] = botAuth;
 			else delete test.slackSays['auth.test'];
 			expect(test.slack.state().account).toMatchObject({ state: 'on', user: 'andy' });
-			await test.settle();
+			await idle(test);
 			// The section reads message times: these are of now.
 			const second = Math.floor(Date.now() / 1000);
 			const dmTs = direct(test, second - 500);
 			const kept = async () => {
-				await test.settle();
+				await idle(test);
 				await test.slack.inbox!.settled();
 				const raw = await readFile(join(test.root, 'slack-inbox', 'mentions.jsonl'), 'utf8').catch(
 					() => ''
@@ -3078,7 +3097,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			test.sockets[0]!.emit(
 				im('U6IE0001', 'D0IGOR', replyTs, `sure, ${secret}`, { thread_ts: dmTs(1) })
 			);
-			await test.settle();
+			await idle(test);
 			expect(said(test).at(-1)).toBe(replied);
 			// The DM thread as Slack holds it: the bot's message, the taken reply with a file, what Igor wrote after.
 			const history = (...more: string[]) => ({
@@ -3103,7 +3122,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			test.sockets[0]!.emit(
 				im('U6IE0001', 'D0IGOR', laterTs, 'what is in progress?', { thread_ts: dmTs(1) })
 			);
-			await test.settle();
+			await idle(test);
 			expect(heard(test)).toBe(before + 1);
 			expect(test.quick.asks.at(-1)?.question).toBe('what is in progress?');
 			const above = test.quick.threads.at(-1);
@@ -3114,7 +3133,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 
 			// A new app over the same data: the taken reply is still left out.
 			test.slack.dispose();
-			await test.settle();
+			await idle(test);
 			const second = await setup(
 				{ people: ['U2CD', 'U6IE0001'] },
 				{ dataRoot: async () => test.root }
@@ -3137,13 +3156,65 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			expect(JSON.stringify(second.quick)).not.toContain(secret);
 		});
 
+		it('holds every message until the waits are read at start: a waited reply is taken, never given to the Slack agent', async () => {
+			const test = await listening();
+			const dmTs = direct(test);
+			await ask(test, 'U1AB', 'DM Igor hello from yourself and wait for the reply', helloWait);
+			expect(await stored(test)).toMatchObject([{ state: 'open' }]);
+			test.slack.dispose();
+			await idle(test);
+			// A new app whose first reads of the data folder — the waits' file among them — take long.
+			let open = () => {};
+			const gate = new Promise<void>((resolve) => (open = resolve));
+			let starting = true;
+			const second = await setup(
+				{ people: ['U2CD', 'U6IE0001'] },
+				{
+					dataRoot: async () => {
+						if (starting) await gate;
+						return test.root;
+					},
+				}
+			);
+			starting = false;
+			await second.slack.refresh();
+			await second.slack.setAppToken(appToken);
+			await second.settle();
+			second.sockets.at(-1)!.emit({ type: 'hello', num_connections: 1 });
+			expect(second.slack.state().listen).toEqual({ state: 'on' });
+			// Igor's reply and another person's message arrive before the file is read.
+			second.sockets
+				.at(-1)!
+				.emit(
+					im('U6IE0001', 'D0IGOR', '1793354800.000100', `sure, ${secret}`, { thread_ts: dmTs(1) })
+				);
+			second.sockets.at(-1)!.emit(im('U2CD', 'D0DEV', '1793354810.000100', 'what is in progress?'));
+			await second.settle();
+			await second.settle();
+			// Nothing is handled yet: the reply could not be told from any other message.
+			expect(second.quick.asks).toEqual([]);
+			expect(second.posts()).toEqual([]);
+			expect(ephemerals(second)).toEqual([]);
+			open();
+			await vi.waitFor(() => expect(said(second)).toContain(replied));
+			await vi.waitFor(() => expect(second.quick.asks).toHaveLength(1));
+			await second.settle();
+			// The other message went on as before; the reply reached no agent.
+			expect(second.quick.asks.map((item) => item.question)).toEqual(['what is in progress?']);
+			expect(second.quick.follows).toEqual([]);
+			expect(said(second).filter((text) => text === replied)).toHaveLength(1);
+			expect(JSON.stringify(second.quick)).not.toContain(secret);
+			expect(JSON.stringify(second.calls)).not.toContain(secret);
+			await vi.waitFor(async () => expect(await stored(test)).toEqual([]));
+		});
+
 		it('keeps the stored waits while auth.test has not answered, and runs them once it has', async () => {
 			const test = await listening();
 			direct(test);
 			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait);
 			expect(await stored(test)).toMatchObject([{ state: 'open' }]);
 			test.slack.dispose();
-			await test.settle();
+			await idle(test);
 			// The app starts a day later without a network: `auth.test` gets no answer.
 			const clock = { now: Date.now() + 25 * 3_600_000 };
 			const second = await setup(
@@ -3180,11 +3251,11 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			test.sockets
 				.at(-1)!
 				.emit(im('U6IE0001', 'D0IGOR', '1793354800.000100', 'hello back', { thread_ts: dmTs(1) }));
-			await test.settle();
+			await idle(test);
 			// Past the deadline too: the pass leaves it alone.
 			clock.now += 25 * 3_600_000;
-			await test.settle();
-			await test.settle();
+			await idle(test);
+			await idle(test);
 			expect(said(test).join('\n')).not.toMatch(/replied|No reply/);
 			expect(await stored(test)).toMatchObject([{ state: 'open', bot: 'UBOT', team: 'T0ACME' }]);
 			// Slack answers: the token is another bot's. The wait goes without a word.
@@ -3197,7 +3268,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			};
 			await test.slack.setToken('xoxb-9876543210-zyxwvutsrq');
 			await vi.waitFor(async () => expect(await stored(test)).toEqual([]));
-			await test.settle();
+			await idle(test);
 			expect(said(test).join('\n')).not.toMatch(/replied|No reply/);
 			expect(dms(test)).toHaveLength(1);
 		});

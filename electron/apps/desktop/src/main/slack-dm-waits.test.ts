@@ -53,12 +53,14 @@ const reply = (extra: Record<string, unknown> = {}) => ({
 const inThread = (extra: Record<string, unknown> = {}) =>
 	reply({ thread_ts: '1000.000100', ...extra });
 
-async function setup(options: { root?: string; holdMs?: number; gate?: Promise<void> } = {}) {
+async function setup(
+	options: { root?: string; holdMs?: number; gate?: Promise<void>; now?: number } = {}
+) {
 	const dir = options.root ?? (await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-')));
 	if (!options.root) roots.push(dir);
 	const file = join(dir, 'dm-waits.json');
 	const state = {
-		now: start,
+		now: options.now ?? start,
 		ready: true,
 		/** `null` — no `auth.test` has confirmed the token in use. */
 		identity: { by: 'U1AB', bot: 'UBOT', team: 'T0ACME' } as SlackDmIdentity | null,
@@ -139,7 +141,7 @@ async function setup(options: { root?: string; holdMs?: number; gate?: Promise<v
 			JSON.parse(await readFile(file, 'utf8')) as {
 				schemaVersion: number;
 				sealed: Record<string, string>;
-				taken: { channel: string; ts: string }[];
+				taken: { channel: string; ts: string; at: number }[];
 				waits: SlackDmWait[];
 			},
 		raw: () => readFile(file, 'utf8'),
@@ -709,10 +711,13 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			const gate = deferred<void>();
 			const test = await setup({ root, gate: gate.promise });
 			const early = inThread();
+			expect(test.waits.ready).toBe(false);
 			expect(test.waits.claim(early)).toBe(false);
 			expect(test.waits.claim(reply())).toBe(false);
+			expect(test.waits.ready).toBe(false);
 			gate.resolve();
 			await test.waits.loaded;
+			expect(test.waits.ready).toBe(true);
 			expect(await test.waits.list()).toMatchObject([{ id: 'w1', state: 'open' }]);
 			expect(test.calls).toEqual([]);
 			expect(test.passed).toEqual([]);
@@ -1181,11 +1186,14 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			expect(test.waits.taken('D0OLIA', mine.event.ts)).toBe(false);
 			expect(test.waits.taken('D0IGOR', '1000.000100')).toBe(false);
 			await test.drain();
-			expect((await test.saved()).taken).toEqual([{ channel: 'D0IGOR', ts: mine.event.ts }]);
+			expect((await test.saved()).taken).toEqual([
+				{ channel: 'D0IGOR', ts: mine.event.ts, at: start },
+			]);
 			await expectNoLeak(test);
 
 			await test.waits.dispose();
-			const again = await setup({ root: test.dir });
+			// An hour later: the id keeps the time it was taken at.
+			const again = await setup({ root: test.dir, now: start + hour });
 			expect(again.waits.taken('D0IGOR', mine.event.ts)).toBe(true);
 			expect(again.waits.taken('D0IGOR', own.event.ts)).toBe(false);
 			// Slack delivers it again after the restart: still taken, nothing more is said.
@@ -1197,10 +1205,16 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			expect(again.waits.claim(reply())).toBe(true);
 			await again.drain();
 			expect((await again.saved()).taken).toHaveLength(2);
-			expect((await again.saved()).taken[0]).toEqual({ channel: 'D0IGOR', ts: mine.event.ts });
+			expect((await again.saved()).taken[1]).toMatchObject({ channel: 'D0IGOR', at: start + hour });
+			expect(await again.raw()).not.toContain(secret);
+			expect((await again.saved()).taken[0]).toEqual({
+				channel: 'D0IGOR',
+				ts: mine.event.ts,
+				at: start,
+			});
 		});
 
-		it('keeps the newest 500 ids of a file and nothing but the id', async () => {
+		it('keeps every id of the last day, however many, and nothing but the id and its time', async () => {
 			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
 			roots.push(root);
 			await writeFile(
@@ -1208,31 +1222,401 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 				JSON.stringify({
 					schemaVersion: 1,
 					taken: [
-						'D0X/1.0',
-						{ channel: 1, ts: '5.0' },
+						// Broken entries are no ids.
+						'D0X/800.0',
+						{ channel: 1, ts: '700.0' },
 						{ channel: 'D0X' },
 						...Array.from({ length: 600 }, (_, index) => ({
 							channel: 'D0X',
 							ts: `${index}.0`,
+							at: start - hour,
 							text: secret,
 						})),
+						// Written before ids had a time: it counts from this start.
+						{ channel: 'D0OLD', ts: '1.0', text: secret },
 					],
 					waits: [],
 				})
 			);
+			const check = (store: SlackDmWaits) => {
+				for (let index = 0; index < 600; index++)
+					expect(store.taken('D0X', `${index}.0`), `${index}.0`).toBe(true);
+				// Exactly those: nothing is sealed, so a time between or beside them is not taken.
+				expect(store.taken('D0X', '42.5')).toBe(false);
+				expect(store.taken('D0X', '600.0')).toBe(false);
+				expect(store.taken('D0X', '700.0')).toBe(false);
+				expect(store.taken('D0X', '800.0')).toBe(false);
+				expect(store.taken('D0Y', '5.0')).toBe(false);
+				expect(store.taken('D0OLD', '1.0')).toBe(true);
+				expect(store.taken('D0OLD', '0.5')).toBe(false);
+			};
 			const test = await setup({ root });
-			expect(test.waits.taken('D0X', '0.0')).toBe(false);
-			expect(test.waits.taken('D0X', '99.0')).toBe(false);
-			expect(test.waits.taken('D0X', '100.0')).toBe(true);
-			expect(test.waits.taken('D0X', '599.0')).toBe(true);
-			// A broken entry is no id.
-			expect(test.waits.taken('D0X', '1.0')).toBe(false);
-			// The next write keeps the ids alone.
+			check(test.waits);
+			// The next write keeps the ids and when they were taken, never a text.
 			expect(await test.open()).toBe('ok');
 			const saved = await test.saved();
-			expect(saved.taken).toHaveLength(500);
-			expect(saved.taken[0]).toEqual({ channel: 'D0X', ts: '100.0' });
+			expect(saved.sealed).toEqual({});
+			expect(saved.taken).toHaveLength(601);
+			expect(saved.taken[0]).toEqual({ channel: 'D0X', ts: '0.0', at: start - hour });
+			expect(saved.taken[599]).toEqual({ channel: 'D0X', ts: '599.0', at: start - hour });
+			expect(saved.taken[600]).toEqual({ channel: 'D0OLD', ts: '1.0', at: start });
 			expect(await test.raw()).not.toContain(secret);
+			await test.waits.dispose();
+			// A restart later the same day: the same ids, with the times they were taken at.
+			const again = await setup({ root, now: start + 2 * hour });
+			check(again.waits);
+			await again.waits.dispose();
+
+			// Past 24 hours for all of them: they leave, and their channels are sealed up to the newest.
+			const sealedNow = (store: SlackDmWaits) => [
+				store.taken('D0X', '0.0'),
+				store.taken('D0X', '42.5'),
+				store.taken('D0X', '599.0'),
+				store.taken('D0OLD', '1.0'),
+				store.taken('D0OLD', '0.5'),
+				store.taken('D0X', '599.5'),
+				store.taken('D0X', '600.0'),
+				store.taken('D0OLD', '1.5'),
+				store.taken('D0Y', '5.0'),
+			];
+			const expected = [true, true, true, true, true, false, false, false, false];
+			const later = await setup({ root, now: start + 25 * hour });
+			expect(sealedNow(later.waits)).toEqual(expected);
+			// The seal is for history alone: a late message under it is not claimed.
+			expect(later.waits.claim(reply({ user: 'U3QA0001', channel: 'D0X', ts: '5.0' }))).toBe(false);
+			expect(await later.open({ dm: { channel: 'D0IGOR', ts: '1000.000900' } })).toBe('ok');
+			const kept = await later.saved();
+			expect(kept.sealed).toEqual({ D0X: '599.0', D0OLD: '1.0' });
+			expect(kept.taken).toEqual([]);
+			await later.waits.dispose();
+			const last = await setup({ root, now: start + 25 * hour });
+			expect(sealedNow(last.waits)).toEqual(expected);
+		});
+
+		it('lets an id older than 24 hours leave at load and seals its channel up to it', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
+			roots.push(root);
+			await writeFile(
+				join(root, 'dm-waits.json'),
+				JSON.stringify({
+					schemaVersion: 1,
+					sealed: {},
+					taken: [
+						{ channel: 'D0X', ts: '10.0', at: start - 25 * hour },
+						{ channel: 'D0X', ts: '7.0', at: start - 30 * hour },
+						{ channel: 'D0Y', ts: '3.0', at: start - hour },
+						{ channel: 'D0X', ts: '20.0', at: start - hour },
+						{ channel: 'D0Z', ts: '4.0', at: start - 24 * hour },
+					],
+					waits: [],
+				})
+			);
+			const answers = (store: SlackDmWaits) => [
+				// Sealed up to the newest id that left.
+				store.taken('D0X', '10.0'),
+				store.taken('D0X', '7.0'),
+				store.taken('D0X', '9.5'),
+				store.taken('D0X', '0.1'),
+				// Still in the list.
+				store.taken('D0X', '20.0'),
+				store.taken('D0Y', '3.0'),
+				store.taken('D0Z', '4.0'),
+				// Above the seal and not in the list; channels with no seal.
+				store.taken('D0X', '15.0'),
+				store.taken('D0X', '21.0'),
+				store.taken('D0Y', '2.0'),
+				store.taken('D0Z', '3.0'),
+				store.taken('D0W', '1.0'),
+			];
+			const expected = [
+				true,
+				true,
+				true,
+				true,
+				true,
+				true,
+				true,
+				false,
+				false,
+				false,
+				false,
+				false,
+			];
+			const test = await setup({ root });
+			expect(answers(test.waits)).toEqual(expected);
+			expect(await test.open()).toBe('ok');
+			const saved = await test.saved();
+			expect(saved.sealed).toEqual({ D0X: '10.0' });
+			expect(saved.taken).toEqual([
+				{ channel: 'D0Y', ts: '3.0', at: start - hour },
+				{ channel: 'D0X', ts: '20.0', at: start - hour },
+				{ channel: 'D0Z', ts: '4.0', at: start - 24 * hour },
+			]);
+			await test.waits.dispose();
+			const again = await setup({ root });
+			expect(answers(again.waits)).toEqual(expected);
+			await again.waits.dispose();
+			// A day later the rest leave too, and their channels are sealed.
+			const later = await setup({ root, now: start + 24 * hour });
+			expect([
+				later.waits.taken('D0X', '20.0'),
+				later.waits.taken('D0X', '15.0'),
+				later.waits.taken('D0X', '21.0'),
+				later.waits.taken('D0Y', '2.0'),
+				later.waits.taken('D0Y', '3.5'),
+				later.waits.taken('D0Z', '4.0'),
+				later.waits.taken('D0W', '1.0'),
+			]).toEqual([true, true, false, true, false, true, false]);
+		});
+
+		it('keeps all of 5001 fresh ids exactly, with no seal, and opens no wait until they are a day old', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
+			roots.push(root);
+			await writeFile(
+				join(root, 'dm-waits.json'),
+				JSON.stringify({
+					schemaVersion: 1,
+					sealed: {},
+					taken: Array.from({ length: 5001 }, (_, index) => ({
+						channel: index ? 'D0X' : 'D0FIRST',
+						ts: `${index + 10}.0`,
+						at: start - hour,
+					})),
+					waits: [record()],
+				})
+			);
+			const check = (store: SlackDmWaits) => {
+				expect(store.taken('D0FIRST', '10.0')).toBe(true);
+				// Nothing left the list, so nothing is sealed.
+				expect(store.taken('D0FIRST', '9.0')).toBe(false);
+				expect(store.taken('D0FIRST', '11.0')).toBe(false);
+				expect(store.taken('D0X', '10.0')).toBe(false);
+				expect(store.taken('D0X', '11.0')).toBe(true);
+				expect(store.taken('D0X', '5010.0')).toBe(true);
+				expect(store.taken('D0X', '5011.0')).toBe(false);
+				// Slack's repeat of the first one is claimed; an unrelated late message of that channel is not.
+				expect(store.claim(reply({ user: 'U3QA0001', channel: 'D0FIRST', ts: '10.0' }))).toBe(true);
+				expect(store.claim(reply({ user: 'U3QA0001', channel: 'D0FIRST', ts: '9.0' }))).toBe(false);
+				expect(store.claim(reply({ user: 'U3QA0001', channel: 'D0FIRST', ts: '11.0' }))).toBe(
+					false
+				);
+			};
+			const test = await setup({ root });
+			check(test.waits);
+			// One more reply is taken: the file is written with every id.
+			expect(test.waits.claim(inThread())).toBe(true);
+			await test.drain();
+			const saved = await test.saved();
+			expect(saved.sealed).toEqual({});
+			expect(saved.taken).toHaveLength(5002);
+			expect(saved.taken[0]).toEqual({ channel: 'D0FIRST', ts: '10.0', at: start - hour });
+			expect(test.origin()).toHaveLength(1);
+			expect(test.passed).toEqual([]);
+			await test.waits.dispose();
+			const again = await setup({ root });
+			check(again.waits);
+			await again.drain();
+			expect(again.calls).toEqual([]);
+			expect(again.passed).toEqual([]);
+			expect(again.prompts).toEqual([]);
+			// No room for the reply of a new wait until the ids leave by age.
+			const next = { dm: { channel: 'D0IGOR', ts: '1000.000200' } };
+			expect(await again.open(next)).toBe('full');
+			expect((await again.saved()).taken).toHaveLength(5002);
+			again.state.now = start + 24 * hour + 1;
+			expect(await again.open(next)).toBe('ok');
+			const aged = await again.saved();
+			expect(aged.taken).toEqual([]);
+			expect(aged.sealed).toMatchObject({ D0FIRST: '10.0', D0X: '5010.0' });
+			expect(again.waits.taken('D0FIRST', '9.0')).toBe(true);
+			expect(again.waits.taken('D0FIRST', '11.0')).toBe(false);
+		});
+
+		it('opens no wait while the taken ids leave no room for its replies, and opens one once they are a day old', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
+			roots.push(root);
+			const fresh = (count: number, waits: SlackDmWait[] = []) =>
+				writeFile(
+					join(root, 'dm-waits.json'),
+					JSON.stringify({
+						schemaVersion: 1,
+						sealed: {},
+						taken: Array.from({ length: count }, (_, index) => ({
+							channel: 'D0X',
+							ts: `${index + 10}.0`,
+							at: start - hour,
+						})),
+						waits,
+					})
+				);
+			// 4995 ids and the 10 replies a wait with a condition may take are over 5000.
+			await fresh(4995);
+			const full = await setup({ root });
+			expect(await full.open({ then })).toBe('full');
+			expect(await full.waits.list()).toEqual([]);
+			expect(JSON.parse(await full.raw())).toMatchObject({ waits: [] });
+			expect(full.waits.claim(inThread())).toBe(false);
+			// Not a day old yet.
+			full.state.now = start + 22 * hour;
+			expect(await full.open({ then })).toBe('full');
+			// A day after they were taken the ids leave, sealing their channel: there is room.
+			full.state.now = start + 23 * hour + 1;
+			expect(await full.open({ then })).toBe('ok');
+			const saved = await full.saved();
+			expect(saved.taken).toEqual([]);
+			expect(saved.sealed).toEqual({ D0X: '5004.0' });
+			expect(saved.waits).toMatchObject([{ state: 'open', created: start + 23 * hour + 1 }]);
+			expect(full.waits.taken('D0X', '10.0')).toBe(true);
+			expect(full.waits.taken('D0X', '5004.5')).toBe(false);
+			await full.waits.dispose();
+		});
+
+		it('keeps one place for a wait without a condition and the checks left for one with it', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
+			roots.push(root);
+			const fresh = (count: number, waits: SlackDmWait[] = []) =>
+				writeFile(
+					join(root, 'dm-waits.json'),
+					JSON.stringify({
+						schemaVersion: 1,
+						sealed: {},
+						taken: Array.from({ length: count }, (_, index) => ({
+							channel: 'D0X',
+							ts: `${index + 10}.0`,
+							at: start - hour,
+						})),
+						waits,
+					})
+				);
+			const other = (index: number) => ({ dm: { channel: 'D0IGOR', ts: `1000.00020${index}` } });
+			// 4999 ids: a wait with a condition needs 10 places, one without needs the one that is left.
+			await fresh(4999);
+			const last = await setup({ root });
+			expect(await last.open({ then })).toBe('full');
+			expect(await last.waits.list()).toEqual([]);
+			expect(await last.open()).toBe('ok');
+			expect(await last.open(other(1))).toBe('full');
+			expect(await last.waits.list()).toHaveLength(1);
+			expect((await last.saved()).taken).toHaveLength(4999);
+			await last.waits.dispose();
+
+			// 4990 ids: exactly the 10 places of a wait with a condition, and none for another wait.
+			await fresh(4990);
+			const edge = await setup({ root });
+			expect(await edge.open({ then })).toBe('ok');
+			expect(await edge.open(other(1))).toBe('full');
+			expect(await edge.open({ ...other(2), then })).toBe('full');
+			expect(await edge.waits.list()).toHaveLength(1);
+			expect((await edge.saved()).taken).toHaveLength(4990);
+			await edge.waits.dispose();
+
+			// An open wait with a condition that used 4 of its 10 checks holds 6 places: 4993 + 6 + 1 is 5000.
+			await fresh(4993, [record({ then, checks: 4 })]);
+			const used = await setup({ root });
+			expect(await used.open({ ...other(1), then })).toBe('full');
+			expect(await used.open(other(1))).toBe('ok');
+			expect(await used.open(other(2))).toBe('full');
+			expect(await used.waits.list()).toHaveLength(2);
+			await used.waits.dispose();
+
+			// The same file with no check used leaves no place: 4993 + 10 + 1 is over 5000.
+			await fresh(4993, [record({ then })]);
+			const unused = await setup({ root });
+			expect(await unused.open(other(1))).toBe('full');
+			expect(await unused.waits.list()).toHaveLength(1);
+		});
+
+		it('still takes Slack’s repeat of the first of 501 replies after a restart, and no other late message', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
+			roots.push(root);
+			// 500 replies of this DM were taken earlier today; one wait is open.
+			await writeFile(
+				join(root, 'dm-waits.json'),
+				JSON.stringify({
+					schemaVersion: 1,
+					sealed: {},
+					taken: Array.from({ length: 500 }, (_, index) => ({
+						channel: 'D0IGOR',
+						ts: `${1100 + index}.000100`,
+						at: start - hour,
+					})),
+					waits: [record()],
+				})
+			);
+			const test = await setup({ root });
+			// The 501st.
+			expect(test.waits.claim(inThread())).toBe(true);
+			await test.drain();
+			expect(test.origin()).toHaveLength(1);
+			expect((await test.saved()).taken).toHaveLength(501);
+			expect((await test.saved()).sealed).toEqual({});
+			await test.waits.dispose();
+			const again = await setup({ root });
+			again.state.helper = async () => 'YES';
+			// An exact copy of the first reply's event.
+			const first = reply({ ts: '1100.000100', thread_ts: '1000.000100' });
+			expect(again.waits.claim(first)).toBe(true);
+			expect(again.waits.claim(reply({ ts: '1599.000100' }))).toBe(true);
+			// A late message of that channel that was never taken.
+			expect(again.waits.claim(reply({ ts: '1100.000200' }))).toBe(false);
+			expect(again.waits.claim(reply({ ts: '1050.000100', thread_ts: '1000.000100' }))).toBe(false);
+			expect(again.waits.taken('D0IGOR', '1050.000100')).toBe(false);
+			await again.drain();
+			expect(again.calls).toEqual([]);
+			expect(again.passed).toEqual([]);
+			expect(again.prompts).toEqual([]);
+			const newest = (await again.saved()).taken.at(-1)!;
+			expect(newest.at).toBe(start);
+			await again.waits.dispose();
+
+			// A day after the last of them: all 501 leave and the DM is sealed up to the newest.
+			const later = await setup({ root, now: start + 24 * hour + 1 });
+			const history = (store: SlackDmWaits) => [
+				store.taken('D0IGOR', '1100.000100'),
+				store.taken('D0IGOR', '1050.000100'),
+				store.taken('D0IGOR', newest.ts),
+				store.taken('D0IGOR', '2999.000100'),
+				store.taken('D0OLIA', '1100.000100'),
+			];
+			expect(history(later.waits)).toEqual([true, true, true, false, false]);
+			// Slack repeats an event for minutes, not a day: nothing of the DM is claimed any more.
+			expect(later.waits.claim(first)).toBe(false);
+			expect(await later.open({ dm: { channel: 'D0IGOR', ts: '3000.000100' } })).toBe('ok');
+			const kept = await later.saved();
+			expect(kept.taken).toEqual([]);
+			expect(kept.sealed).toEqual({ D0IGOR: newest.ts });
+			await later.waits.dispose();
+			const last = await setup({ root, now: start + 24 * hour + 1 });
+			expect(history(last.waits)).toEqual([true, true, true, false, false]);
+			expect(later.calls).toEqual([]);
+		});
+
+		it('never takes a message for the seal alone: the seal only keeps history out', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
+			roots.push(root);
+			await writeFile(
+				join(root, 'dm-waits.json'),
+				JSON.stringify({
+					schemaVersion: 1,
+					sealed: { D0X: '5' },
+					taken: [{ channel: 'D0X', ts: '9', at: start - hour }],
+					waits: [],
+				})
+			);
+			const test = await setup({ root });
+			const ordinary = reply({ user: 'U3QA0001', channel: 'D0X', ts: '4' });
+			expect(test.waits.claim(ordinary)).toBe(false);
+			expect(test.waits.claim(reply({ user: 'U3QA0001', channel: 'D0X', ts: '5' }))).toBe(false);
+			// The history filter still leaves everything up to the seal out.
+			expect(test.waits.taken('D0X', '4')).toBe(true);
+			expect(test.waits.taken('D0X', '5')).toBe(true);
+			expect(test.waits.taken('D0X', '6')).toBe(false);
+			// Slack's repeat of a message that was taken is still claimed.
+			expect(test.waits.claim(reply({ user: 'U3QA0001', channel: 'D0X', ts: '9' }))).toBe(true);
+			await test.drain();
+			expect(test.calls).toEqual([]);
+			expect(test.passed).toEqual([]);
+			expect(test.prompts).toEqual([]);
 		});
 	});
 
@@ -1536,7 +1920,7 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			await test.drain();
 			expect(test.prompts).toHaveLength(1);
 			const written = JSON.parse(at.check) as { taken: unknown[]; waits: SlackDmWait[] };
-			expect(written.taken).toEqual([{ channel: 'D0IGOR', ts: payload.event.ts }]);
+			expect(written.taken).toEqual([{ channel: 'D0IGOR', ts: payload.event.ts, at: start }]);
 			expect(written.waits).toMatchObject([{ state: 'open' }]);
 			expect(at.check).not.toContain(secret);
 		});
@@ -1553,7 +1937,7 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			expect(test.waits.claim(payload)).toBe(true);
 			await test.drain();
 			expect((JSON.parse(at.post) as { taken: unknown[] }).taken).toEqual([
-				{ channel: 'D0IGOR', ts: payload.event.ts },
+				{ channel: 'D0IGOR', ts: payload.event.ts, at: start },
 			]);
 		});
 
@@ -1576,7 +1960,7 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			expect(JSON.stringify(test.calls)).not.toContain(secret);
 		});
 
-		it('seals a DM up to the newest id that left the 500, persisted and read back', async () => {
+		it('seals a DM up to the newest id that leaves when a reply is taken, persisted and read back', async () => {
 			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
 			roots.push(root);
 			await writeFile(
@@ -1585,12 +1969,8 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 					schemaVersion: 1,
 					sealed: {},
 					taken: [
-						{ channel: 'D0IGOR', ts: '1500.000100' },
-						{ channel: 'D0IGOR', ts: '1200.000100' },
-						...Array.from({ length: 498 }, (_, index) => ({
-							channel: 'D0X',
-							ts: `${index + 1}.0`,
-						})),
+						{ channel: 'D0IGOR', ts: '1500.000100', at: start - 23 * hour },
+						{ channel: 'D0IGOR', ts: '1200.000100', at: start - 23 * hour },
 					],
 					waits: [record(), record({ id: 'w2', dm: { channel: 'D0IGOR', ts: '1000.000200' } })],
 				})
@@ -1598,6 +1978,9 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			const test = await setup({ root });
 			// Nothing is sealed while every id is in the list.
 			expect(test.waits.taken('D0IGOR', '1500.000100')).toBe(true);
+			expect(test.waits.taken('D0IGOR', '1400.000100')).toBe(false);
+			// Two hours on the two ids are older than a day: they leave when the next reply is taken.
+			test.state.now = start + 2 * hour;
 			expect(test.waits.taken('D0IGOR', '1400.000100')).toBe(false);
 			const first = inThread(),
 				second = reply({ thread_ts: '1000.000200' });
@@ -1619,22 +2002,150 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 				store.taken('D0IGOR', '1500.000200'),
 				store.taken('D0IGOR', '2999.000100'),
 				store.taken('D0OLIA', '1.000100'),
-				store.taken('D0X', '0.5'),
-				store.taken('D0X', '3.0'),
 			];
-			const expected = [true, true, true, true, true, true, false, false, false, false, true];
+			const expected = [true, true, true, true, true, true, false, false, false];
 			expect(answers(test.waits)).toEqual(expected);
 			const saved = await test.saved();
-			// The older id that left after it does not lower the seal.
+			// The older of the two does not lower the seal.
 			expect(saved.sealed).toEqual({ D0IGOR: '1500.000100' });
-			expect(saved.taken).toHaveLength(500);
-			expect(saved.taken.slice(-2)).toEqual([
-				{ channel: 'D0IGOR', ts: first.event.ts },
-				{ channel: 'D0IGOR', ts: second.event.ts },
+			expect(saved.taken).toEqual([
+				{ channel: 'D0IGOR', ts: first.event.ts, at: start + 2 * hour },
+				{ channel: 'D0IGOR', ts: second.event.ts, at: start + 2 * hour },
 			]);
 			await test.waits.dispose();
-			const again = await setup({ root });
+			const again = await setup({ root, now: start + 2 * hour });
 			expect(answers(again.waits)).toEqual(expected);
+		});
+	});
+
+	describe('the write before the helper reads a reply', () => {
+		/** Runs `change` when the write the reply's work waits for begins: the second one after the claim. */
+		const duringThatWrite = (test: Test, change: () => void) => {
+			let writes = 0;
+			test.state.onWrite = () => {
+				if (++writes === 2) change();
+			};
+		};
+		for (const [what, identity] of [
+			['the person', { by: 'U9ZZ', bot: 'UBOT', team: 'T0ACME' }],
+			['the bot', { by: 'U1AB', bot: 'UOTHER', team: 'T0ACME' }],
+			['the workspace', { by: 'U1AB', bot: 'UBOT', team: 'T1OTHER' }],
+		] as const)
+			it(`gives the reply to no helper when ${what} changes meanwhile: the wait goes without a word`, async () => {
+				const test = await setup();
+				await test.open({ then });
+				test.state.helper = async () => 'YES';
+				duringThatWrite(test, () => (test.state.identity = { ...identity }));
+				expect(test.waits.claim(inThread())).toBe(true);
+				await test.drain();
+				expect(test.prompts).toEqual([]);
+				expect(test.calls).toEqual([]);
+				expect(test.passed).toEqual([]);
+				expect(await test.waits.list()).toEqual([]);
+				expect((await test.saved()).waits).toEqual([]);
+			});
+
+		const unchecked = '<@U1AB> 💬 *Igor replied* — could not check the condition, nothing was sent';
+		for (const [when, arrange, asked] of [
+			[
+				'right after the reply is taken',
+				(test: Test) => {
+					test.state.helper = async () => 'YES';
+					return () => (test.state.identity = null);
+				},
+				0,
+			],
+			[
+				'during the write before the helper',
+				(test: Test) => {
+					test.state.helper = async () => 'YES';
+					duringThatWrite(test, () => (test.state.identity = null));
+					return () => {};
+				},
+				0,
+			],
+			[
+				'while the helper runs',
+				(test: Test) => {
+					test.state.helper = async () => {
+						test.state.identity = null;
+						return 'YES';
+					};
+					return () => {};
+				},
+				1,
+			],
+		] as const)
+			it(`does not lose a reply when the identity turns unknown ${when}: «could not check», told once it is known, never «no reply»`, async () => {
+				const test = await setup();
+				await test.open({ then });
+				const known = test.state.identity,
+					afterClaim = arrange(test);
+				expect(test.waits.claim(inThread())).toBe(true);
+				afterClaim();
+				await test.drain();
+				await test.waits.poll();
+				// The helper's word, if it was asked, counts for nothing; nobody is written to yet.
+				expect(test.prompts).toHaveLength(asked);
+				expect(test.calls).toEqual([]);
+				expect((await test.saved()).waits).toMatchObject([
+					{ state: 'report', report: { text: unchecked, tries: 0 } },
+				]);
+				// It takes no further reply.
+				expect(test.waits.claim(inThread({ text: 'again' }))).toBe(false);
+				test.state.onWrite = null;
+				test.state.identity = known;
+				test.state.helper = async () => 'YES';
+				await test.waits.poll();
+				expect(test.origin()).toEqual([unchecked]);
+				expect(test.direct()).toEqual([]);
+				expect((await test.saved()).waits).toEqual([]);
+				// The deadline passes: no «no reply» follows.
+				test.state.now = start + 25 * hour;
+				await test.waits.poll();
+				await test.waits.poll();
+				expect(test.calls).toHaveLength(1);
+				expect(test.prompts).toHaveLength(asked);
+			});
+
+		it('keeps the line of a reply without a condition handled while the identity is unknown, and posts it once it is known', async () => {
+			const test = await setup();
+			await test.open();
+			const known = test.state.identity,
+				line = '<@U1AB> 💬 *Igor replied* to the direct message';
+			expect(test.waits.claim(inThread())).toBe(true);
+			test.state.identity = null;
+			await test.drain();
+			await test.waits.poll();
+			expect(test.calls).toEqual([]);
+			expect(test.passed).toEqual([]);
+			expect((await test.saved()).waits).toMatchObject([
+				{ state: 'report', report: { text: line, tries: 0 } },
+			]);
+			test.state.identity = known;
+			await test.waits.poll();
+			expect(test.origin()).toEqual([line]);
+			expect(test.told.map((item) => item.lines)).toEqual([
+				['💬 *Igor replied* to the direct message'],
+			]);
+			expect((await test.saved()).waits).toEqual([]);
+			test.state.now = start + 25 * hour;
+			await test.waits.poll();
+			expect(test.calls).toHaveLength(1);
+		});
+
+		it('drops the wait of a reply handled after the identity turned another bot’s: no helper, no post', async () => {
+			const test = await setup();
+			await test.open({ then });
+			test.state.helper = async () => 'YES';
+			const payload = inThread();
+			expect(test.waits.claim(payload)).toBe(true);
+			test.state.identity = { by: 'U1AB', bot: 'UOTHER', team: 'T0ACME' };
+			await test.drain();
+			await test.waits.poll();
+			expect(test.prompts).toEqual([]);
+			expect(test.calls).toEqual([]);
+			expect(await test.waits.list()).toEqual([]);
 		});
 	});
 });

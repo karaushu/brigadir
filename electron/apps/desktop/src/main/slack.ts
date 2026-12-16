@@ -259,6 +259,7 @@ export class Slack {
 						? {
 								dmSending: (to: string) => dmWaits.sending(to),
 								dmTaken: (channel: string, ts: string) => dmWaits.taken(channel, ts),
+								dmLoaded: () => dmWaits.loaded,
 							}
 						: {}),
 					...(watches
@@ -559,6 +560,12 @@ export class Slack {
 	/** spec/notifications-slack-notes-and-schedules#slack: a mention or a reply in a task's thread; a click on the mentions' buttons or on an answer's. */
 	private envelope(type: 'events_api' | 'interactive', payload: Record<string, unknown>) {
 		if (!this.socket.active) return;
+		// The waits are read first: until then a waited reply could not be told from any other message.
+		const waits = this.dmWaits;
+		if (waits && !waits.ready) {
+			void waits.loaded.then(() => this.envelope(type, payload));
+			return;
+		}
 		// spec/notifications-slack-notes-and-schedules#slack-dm-wait: a reply the bot waits for is taken before the Slack section or the agent reads it.
 		if (
 			type === 'events_api' &&

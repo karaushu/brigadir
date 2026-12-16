@@ -210,6 +210,7 @@ runs step 3 before vitest because process tests start the real host. `pnpm typec
 | --- | --- |
 | `host.cjs` | `packages/host/src/entry.ts` |
 | `hook.cjs` | `packages/host/src/hook-entry.ts` |
+| `bot-hook.cjs` | `apps/desktop/src/services/bot-hook.ts` |
 | `diff.cjs` | `packages/diff/src/worker.ts` |
 | `syntax.cjs` | `packages/syntax/src/worker.ts` (+ `syntax-assets/` WASM grammars) |
 | `prettier.cjs` | `packages/lsp/src/prettier-worker.ts` |

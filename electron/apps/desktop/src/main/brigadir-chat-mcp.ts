@@ -15,6 +15,23 @@ export class BrigadirChatMcp {
 	private server: Server | null = null;
 	private ready: Promise<void> | null = null;
 	private readonly instance = randomBytes(12).toString('hex');
+	private readonly checks = new Map<string, (hook: unknown) => Promise<true | string>>();
+	// spec/bots#agent: each hook gets a separate token that can only check access.
+	async guard(check: (hook: unknown) => Promise<true | string>, signal: AbortSignal) {
+		await this.start();
+		signal.throwIfAborted();
+		const token = randomBytes(24).toString('hex');
+		this.checks.set(token, check);
+		signal.addEventListener('abort', () => this.checks.delete(token), { once: true });
+		const args = [
+			process.execPath,
+			join(dirname(this.relay), 'bot-hook.cjs'),
+			this.socketPath,
+			token,
+		];
+		const quoted = args.map((arg) => "'" + arg.replaceAll("'", "'\"'\"'") + "'").join(' ');
+		return 'ELECTRON_RUN_AS_NODE=1 ' + quoted + ' || exit 2';
+	}
 	private readonly chats = new Map<
 		string,
 		{ token: string; call: McpCall; drop: readonly string[] }
@@ -57,6 +74,16 @@ export class BrigadirChatMcp {
 		const timer = setTimeout(() => socket.destroy(), 5000);
 		timer.unref();
 		const peer = new Peer(socket, async (method, params) => {
+			if (
+				!authed &&
+				method === 'bot_check' &&
+				isRecord(params) &&
+				typeof params.token === 'string'
+			) {
+				authed = true;
+				const check = this.checks.get(params.token);
+				return check ? check(params.hook) : 'This bot session is closed.';
+			}
 			if (authed || method !== 'handshake' || !isRecord(params))
 				throw new Error('Invalid handshake');
 			const key = isRecord(params.key) ? params.key : {},
@@ -101,6 +128,7 @@ export class BrigadirChatMcp {
 	}
 	async close() {
 		this.chats.clear();
+		this.checks.clear();
 		const server = this.server;
 		this.server = null;
 		this.ready = null;

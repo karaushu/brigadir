@@ -1,3 +1,4 @@
+import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
 import { randomUUID } from 'node:crypto';
 import type { MemorySave, MemorySaved } from './brigadir-memory';
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
@@ -101,7 +102,9 @@ export function todoRemindOf(at: unknown, repeat: unknown, sound: unknown): Todo
 export type BrigadirChatDeps = {
 	/** `~/.brigadir/assistant` */
 	root: string;
+	dataRoot?: string;
 	mcp: {
+		guard?: BotGuard;
 		register(
 			chat: string,
 			call: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
@@ -132,7 +135,12 @@ export type BrigadirChatDeps = {
 		baseRef: string | null;
 	}): Promise<TaskKey>;
 	sendToTask(task: TaskKey, text: string): Promise<string>;
-	askTask(task: TaskKey, question: string, chat: string): Promise<string | null>;
+	askTask(
+		task: TaskKey,
+		question: string,
+		chat: string,
+		botProjects?: BotProjects
+	): Promise<string | null>;
 	openTask(task: TaskKey): void;
 	/** Saves a note in Notes; its id. */
 	createNote(project: string | null, text: string): Promise<string>;
@@ -646,6 +654,7 @@ export class BrigadirChats {
 		scope?: { path: string }
 	) {
 		chat.transport?.close();
+		if (this.deps.bot) chat.controller.abort();
 		chat.transport = null;
 		chat.controller = new AbortController();
 		// spec/bots#agent: a bot without projects has no folder — an empty one of its own, not its data.
@@ -677,6 +686,20 @@ export class BrigadirChats {
 					: Promise.reject(new Error('Chat closed')),
 			this.deps.bot ? botDroppedTools : []
 		);
+		const access = this.deps.bot
+			? await guardedTools(
+					cwd,
+					async () => {
+						const current = await this.deps.projects();
+						return current.filter((project) =>
+							projects.some((item) => item.id === project.id && item.path === project.path)
+						);
+					},
+					this.deps.dataRoot ?? this.deps.root,
+					chat.controller.signal,
+					this.deps.mcp.guard?.bind(this.deps.mcp)
+				)
+			: null;
 		const transport = await AgentTransport.start({
 			provider: choice.provider,
 			cwd,
@@ -690,7 +713,10 @@ export class BrigadirChats {
 			...(this.deps.adapter ? { adapter: this.deps.adapter } : {}),
 			...(resume ? { resumeSessionId: resume } : {}),
 			requestPermission: async (request) => this.permission(request),
+			...access,
 			preapprove: (request) => {
+				if (access && ['execute', 'read', 'search', 'list'].includes(request.tool.category ?? ''))
+					return null;
 				const call = mcpCall(request.tool);
 				return call?.server === 'brigadir'
 					? (request.options.find((option) => option.kind === 'allow_once')?.id ?? null)
@@ -700,6 +726,7 @@ export class BrigadirChats {
 		});
 		chat.transport = transport;
 		chat.choice = choice;
+		if (access) await botMode(transport, chat.options);
 		if (choice.model) {
 			const option = selectOption(chat.options, 'model');
 			if (option?.choices.some((item) => item.value === choice.model))
@@ -772,6 +799,7 @@ export class BrigadirChats {
 		chat.transport?.close();
 		chat.transport = null;
 		chat.controller = new AbortController();
+		if (this.deps.bot) throw new Error('Voice is available only to Brigadir.');
 		const command = this.deps.codex?.() ?? null;
 		if (!command) throw new Error('Codex is not installed');
 		const cwd = chatFolder(projects, this.deps.openProject()) ?? this.deps.root;
@@ -1086,8 +1114,12 @@ export class BrigadirChats {
 				return this.deps.sendToTask(await this.taskOf(str('task')), str('text'));
 			case 'ask_task':
 				return (
-					(await this.deps.askTask(await this.taskOf(str('task')), str('question'), chat)) ??
-					'The task agent did not answer.'
+					(await this.deps.askTask(
+						await this.taskOf(str('task')),
+						str('question'),
+						chat,
+						bot ? () => this.deps.projects() : undefined
+					)) ?? 'The task agent did not answer.'
 				);
 			case 'open_task':
 				this.deps.openTask(await this.taskOf(str('task')));

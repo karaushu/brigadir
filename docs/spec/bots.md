@@ -172,7 +172,7 @@ history and attention surface.
 
 - **Shared** — facts every bot uses (people, channels, procedures). The memory Brigadir had before bots is Shared.
 - **The bot's own** — facts only this bot uses. Brigadir saves and updates Shared by default, including in project
-  and voice chats. A fact explicitly for Brigadir alone stays private. Slack and the task memory pass use Shared.
+  and voice chats. A fact explicitly for Brigadir alone stays private. Brigadir’s Slack app and the task memory pass use Shared.
   Other bots save and update their own layer by default.
 - `Share with all bots` moves a fact to Shared. Undo on the chat notice restores the original text in the original
   layer and any fact the move replaced. Private text stays in the bot's folder.
@@ -200,7 +200,7 @@ Groups in this order, in the Settings window's group and row look:
 4. **Slack** — `Through Brigadir` / `Own Slack app` ([Slack](#slack)); for an own app its handle, workspace,
    connection state and `Disconnect Slack`.
 5. **Slack access** — `You · Owner` and the people allowed to ask (member IDs, `Add person`); for `Through Brigadir`
-   it reads `Brigadir’s Slack access` and links there.
+   it reads `Brigadir’s Slack access` and links there. Only people other than the owner have a Remove button.
 6. **Permissions** — the [permission](#permissions) list.
 7. Template groups — a template may add its own (the PR reviewer's [settings](#pr-reviewer-settings)).
 8. **Bot management** — `Duplicate bot…`, `Pause bot`, `Delete bot…` ([lifecycle](#lifecycle)). Brigadir has only
@@ -271,10 +271,15 @@ prompts, suggested icons, and for `PR reviewer` its settings block.
 
 ## The bot's agent
 
-- Each bot chat is a `QuickAsks` session of mode `aboutCode`, as the [Brigadir chat
-  agent](settings-modules-and-onboarding.md#brigadir-chat-session) is, with the bot's agent: it starts in its first
-  project's main tree with its projects' folders added (a bot without projects: no folder), reads files and runs only
-  [commands that read](notifications-slack-notes-and-schedules.md#slack-side-commands).
+- A bot's chat starts in a project it can use, with its other project folders available. Without projects
+  it starts in an empty folder.
+- For every bot except Brigadir, main checks tool requests in the app and in Slack, including questions
+  about tasks. A pre-tool hook checks calls even when the provider skips the permission prompt.
+  File reads, searches and listings stay inside the bot's project roots after resolving
+  symlinks. The Brigadir data folder and `~/.brigadir` are always off limits, even inside a project.
+  A shell command must be read-only, run inside a project and have every path argument inside the allowed
+  roots. Main declines requests it cannot verify. A bot without projects has no file or shell access.
+  The agent receives a short reason in English for each denial.
 - Its prompt (English, [rule 12](../../AGENTS.md)) is the Brigadir chat's, with the bot's name and instructions, only
   its projects and their tasks, the bot's [triggers](#triggers), its memory (shared and own) and the [roster](#roster)
   of other bots. Untrusted inputs (Slack threads, Notion text, PR text, trigger payloads) are marked as data.
@@ -476,18 +481,31 @@ Bots can work together on one request: «Tell @Scout that you two look at the ch
 - **Through Brigadir** (default): the bot has no Slack app. People reach it by asking Brigadir; its posts go out
   through Brigadir's app signed `<bot> · via Brigadir`; its Slack triggers listen on Brigadir's connection.
 - **Own Slack app**: the bot has its own Slack app, made from the same manifest as Brigadir's with the bot's name and
-  icon, and its own bot and app tokens (`~/.brigadir/bots/<id>/slack/`). Mentions of `@scout` reach Scout directly.
+  its own bot and app tokens (`~/.brigadir/bots/<id>/slack/`). Mentions of `@scout` reach Scout directly.
 - The [Slack module](notifications-slack-notes-and-schedules.md#slack) is Brigadir's app; it must be on for any bot to
   use Slack. The [Slack section](todo-and-slack-inbox.md#slack-inbox-entry) stays the person's own account: adding a bot
   never duplicates its delivery.
-- One Slack app belongs to one bot: a token already connected to another bot is refused with `This Slack app is
-  connected to Docs.`
+- One Slack app belongs to one bot, including Brigadir. The app ID identifies it even across token rotations.
+  A second bot is refused with `This Slack app is connected to Docs.` Brigadir always keeps priority.
+  If Slack cannot return Brigadir’s app ID during connection, Brigadir connects and retries the lookup on
+  refresh. It reuses the ID while the token stays the same.
+- Each own app has its own Socket Mode listener and thread sessions. Only the verified owner and the member IDs
+  in Slack access can ask in mentions, DMs and follow-ups. The bot uses its own instructions, agent, projects,
+  tasks and effective memory. Only the owner can save or forget private facts from Slack.
+- Answering in the requesting thread is allowed at every level. Starting or steering tasks requires at least
+  `Can start tasks`. For a separate direct message requested by the owner, that level asks the owner to confirm
+  in Slack before sending. `Read-only` cannot send one. `Can post to Slack without asking` sends it directly.
+  The bot cannot answer task permission requests.
+- A task started by an own app keeps the originating bot, app and workspace IDs on its Slack thread.
+  The task’s `slack_post` uses that app and checks the bot’s current project access and posting permission.
+  At `Can start tasks` the owner approves each post on the task’s permission card. The global posting switch
+  applies only to Brigadir. Tasks without an own app can post even after their task file is gone. If the bot or its app is unavailable, the task cannot post through another app.
 
 <a id="own-slack-app"></a>
 
 ### Own Slack app setup
 
-The first chat after `Create bot` (and `Settings ▸ Slack` later) holds a card `Slack app for Scout · 0 of 5`, in the
+The bot’s chat after `Create bot` or choosing `Own Slack app` in Settings holds a card `Slack app for Scout · 0 of 5`, in the
 [setup steps](settings-modules-and-onboarding.md#brigadir-chat-cards) look, with `Set up later` · `Create in Slack`:
 
 1. **Create the Slack app** — the manifest link with the bot's name.
@@ -497,9 +515,16 @@ The first chat after `Create bot` (and `Settings ▸ Slack` later) holds a card 
 5. **Verify your Slack account** — the owner's member ID; prefilled and done when Brigadir already knows it for that
    workspace.
 
+The card follows the bot across chats. Installation is confirmed by the person in the card. While approval is
+pending, `Check again` reopens the Slack apps page. On the secret cards, `Paste and connect` reads the copied
+token in main on this computer. Only the check result reaches the window. The bot token identifies the workspace
+and app. The Socket Mode greeting must identify the same app. The owner is matched by workspace ID or checked
+with Slack. An interrupted token step leaves no unverified token in use. A bot accepts a saved token only
+when it matches the saved setup and identity. Listening starts only after verification. The test message goes to the owner.
+
 States: `Waiting for workspace approval` · `Check again`; `Checking the token…`; `Slack refused the token.` ·
 `Replace token…`; `The app needs additional permissions.` · `Open in Slack`; `This token belongs to another
-workspace.`; `Slack is unreachable.` · `Retry now`; deferred → `Slack setup unfinished` · `Continue setup` (the bot's
+workspace.`; `This token belongs to another Slack app.`; `Slack is unreachable.` · `Retry now`; deferred → `Slack setup unfinished` · `Continue setup` (the bot's
 second line and the rail dot). Connected → the card folds into `✓ Slack connected · @scout · acme-team · Listening for
 mentions` with `Open in Slack` · `Send test message…`; the finished secret cards fold into quiet rows. The verified
 handle and workspace always show in Settings; renaming the bot in Brigadir does not rename its Slack app.
@@ -583,7 +608,12 @@ window is raised, nothing navigates by itself, and an unresolved event is not no
   Brigadir ends its active voice session and quietly logs skipped Slack events without answering or acting on them.
   Running tasks go on. A paused bot shows a Paused chip and refuses new chat turns. A card in the chat offers `Resume bot`. `Resume bot` starts from now,
   following each schedule's `If missed`.
-- `Disconnect Slack` affects only that bot's app.
+- Pausing an own app or turning the Slack module off closes its socket and thread sessions. Resuming or
+  turning the module on restores verified connections. Switching to `Through Brigadir` leaves the saved
+  connection inactive until the person switches back.
+- `Disconnect Slack` removes only this bot’s sealed tokens and resets its workspace, access and setup.
+  Deleting the bot closes the connection before removing its folder. Its app remains reserved until deletion
+  succeeds. A failed deletion restores the connection in its previous mode.
 - `Delete bot…` asks: **`Delete Scout?`** `Scout’s chats, private memory and triggers will be deleted. Existing tasks
   and shared memory will stay. The Slack app will remain in your workspace.` · `Cancel` · `Delete bot`. The bot leaves the list as deletion starts. Its chats close and pending writes settle before the
   folder is removed. Tasks keep `Started by Scout` readable. Brigadir cannot be deleted.
@@ -718,7 +748,7 @@ review per repo and PR across bots: a second bot sees `Watched by Scout` and `Op
 
 - `~/.brigadir/bots/bots.json` — `{schemaVersion, order: [id]}`.
 - `~/.brigadir/bots/<id>/bot.json` — `{schemaVersion, id, name, icon, instructions, template, projects, agent,
-  permissions, slack: {mode: 'brigadir' | 'own', handle?, team?, memberId?}, access: {people}, paused, collapsed,
+  permissions, slack: {mode: 'brigadir' | 'own', handle?, team?, teamId?, appId?, memberId?, step?, deferred?}, access: {people}, paused, collapsed,
   panel: {width, open, tab}, folded?, visited?, scheduledChecks, settings?}` ([rule 10](../../AGENTS.md)); beside it `chats/`,
   `triggers/`, `prs/`, `activity.jsonl`, `suggestions.json`, `memory.json` (its own layer), `slack/` (sealed tokens of
   an own app).

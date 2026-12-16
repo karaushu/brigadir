@@ -1,3 +1,4 @@
+import { isSlackMemberId } from './slack';
 import { isHelperRun, type HelperRun } from './settings';
 import {
 	isProjectIcon,
@@ -23,7 +24,38 @@ export type BotPanelTab = (typeof botPanelTabs)[number];
 export const botPanelWidth = { min: 320, max: 500, default: 400 } as const;
 export type BotPanel = { width: number; open: boolean; tab: BotPanelTab };
 /** spec/bots#slack: `brigadir` — through Brigadir's app (the default); `own` — the bot's own Slack app. */
+export const botSlackSteps = [
+	'create',
+	'install',
+	'approval',
+	'bot',
+	'app',
+	'member',
+	'done',
+] as const;
+export type BotSlackState = 'Listening' | 'Connecting…' | 'Offline' | 'Paused' | 'Access lost';
+export type BotSlackIssue =
+	| 'refused'
+	| 'permissions'
+	| 'workspace'
+	| 'app'
+	| 'unreachable'
+	| 'member'
+	| 'duplicate'
+	| 'failed';
+export type BotSlackView = {
+	state: BotSlackState;
+	enabled: boolean;
+	checking?: boolean;
+	issue?: BotSlackIssue;
+	conflict?: string;
+	replace?: 'bot' | 'app';
+};
 export type BotSlack = {
+	step?: (typeof botSlackSteps)[number];
+	deferred?: boolean;
+	teamId?: string;
+	appId?: string;
 	mode: 'brigadir' | 'own';
 	handle?: string;
 	team?: string;
@@ -133,6 +165,7 @@ export function botRequests(views: readonly BotView[]) {
 		});
 }
 export type BotView = {
+	slack?: BotSlackView;
 	requests?: BotRequest[];
 	triggers?: { id: string; name: string; failed: boolean; next?: string }[];
 	bot: Bot;
@@ -182,7 +215,26 @@ export type BotPatch = Partial<
 	Pick<Bot, 'name' | 'instructions' | 'icon' | 'projects' | 'agent' | 'permissions'>
 > & { slack?: 'brigadir' | 'own' };
 /** spec/bots#storage: the renderer acts through `bots:action`; main owns every file. */
+const slackActions = [
+	'create',
+	'approval',
+	'check',
+	'installed',
+	'bot',
+	'app',
+	'later',
+	'continue',
+	'disconnect',
+	'test',
+	'retry',
+	'open',
+] as const;
+export type BotSlackAction = { kind: 'slack'; id: string } & (
+	| { action: (typeof slackActions)[number] }
+	| { action: 'member' | 'add' | 'remove'; member: string }
+);
 export type BotAction =
+	| BotSlackAction
 	| { kind: 'fold'; id: string; section: OverviewSection; requests: string[] | null }
 	| { kind: 'visit'; id: string; at: number }
 	| { kind: 'activity'; id: string; before: number }
@@ -242,6 +294,11 @@ function isSlack(value: unknown): value is BotSlack {
 	return (
 		isRecord(value) &&
 		(value.mode === 'brigadir' || value.mode === 'own') &&
+		(value.step === undefined || botSlackSteps.some((step) => value.step === step)) &&
+		(value.deferred === undefined || typeof value.deferred === 'boolean') &&
+		(value.appId === undefined ||
+			(typeof value.appId === 'string' && /^A[A-Z0-9]+$/.test(value.appId))) &&
+		(value.teamId === undefined || text(value.teamId, 120)) &&
 		(value.handle === undefined || text(value.handle, 120)) &&
 		(value.team === undefined || text(value.team, 120)) &&
 		(value.memberId === undefined || text(value.memberId, 40))
@@ -407,6 +464,17 @@ export function isBotAction(value: unknown): value is BotAction {
 	if (!isRecord(value)) return false;
 	const id = isId(value.id);
 	switch (value.kind) {
+		case 'slack':
+			return (
+				id &&
+				value.id !== brigadirBotId &&
+				Object.keys(value).every((key) => ['kind', 'action', 'id', 'member'].includes(key)) &&
+				(value.action === 'member' || value.action === 'add' || value.action === 'remove'
+					? typeof value.member === 'string' &&
+						value.member.length <= 40 &&
+						isSlackMemberId(value.member)
+					: value.member === undefined && slackActions.some((action) => action === value.action))
+			);
 		case 'create':
 			return isDraft(value.draft);
 		case 'update':

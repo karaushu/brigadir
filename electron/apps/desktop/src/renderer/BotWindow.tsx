@@ -79,6 +79,12 @@ export function BotWindow({
 		[lit, setLit] = useState<string | null>(null);
 	useEffect(() => setPanel(bot.panel), [bot.id, bot.panel.width, bot.panel.open, bot.panel.tab]);
 	useEffect(() => setChatOff(chatHidden.has(bot.id)), [bot.id]);
+	useEffect(() => {
+		if (bot.slack.mode === 'own' && bot.slack.step !== 'done' && !bot.slack.deferred) {
+			chatHidden.delete(bot.id);
+			setChatOff(false);
+		}
+	}, [bot.id, bot.slack.mode, bot.slack.deferred]);
 	const save = (next: Partial<BotPanelState>) => {
 		setPanel((current) => ({ ...current, ...next }));
 		void window.brigadir
@@ -174,6 +180,7 @@ export function BotWindow({
 					<BrigadirChat
 						bare
 						paused={bot.paused}
+						slack={view.slack}
 						bot={bot.id === brigadirBotId ? null : bot}
 						locale={locale}
 						chat={chatId}
@@ -225,6 +232,10 @@ export function BotWindow({
 							onOpenTask={onOpenTask}
 							onIcon={onIcon}
 							onOpenSettings={() => onOpenSettings({ tab: 'agents' })}
+							onShowSetup={() => {
+								chatHidden.delete(bot.id);
+								setChatOff(false);
+							}}
 							onOpenSlack={() => onOpenSettings({ tab: 'modules', module: 'slack' })}
 						/>
 					</aside>

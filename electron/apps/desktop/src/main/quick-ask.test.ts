@@ -1,4 +1,8 @@
-import { expect, it } from 'vitest';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
+import { AgentTransport } from '@brigadir/transport';
+import { expect, it, vi } from 'vitest';
 import type { AgentEvent, QuickAskEvent } from '@brigadir/core';
 import { QuickAsks } from './quick-ask';
 
@@ -49,4 +53,58 @@ it('a new message or text after a tool call starts its own paragraph', () => {
 	expect(said()).toBe(
 		'ACK: Looking it up.\n\nFound it.\n\nACTION create_task {}\n\nDone. All of it.'
 	);
+});
+
+it('applies bot grants to Slack code and task sessions even with an empty project list', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'bot-quick-'));
+	const start = vi.spyOn(AgentTransport, 'start').mockResolvedValue({
+		send: async () => {},
+		close: () => {},
+		forked: false,
+	} as unknown as AgentTransport);
+	const asks = new QuickAsks({
+		dataDir: root,
+		send: () => {},
+		provider: () => 'codex',
+	} as unknown as ConstructorParameters<typeof QuickAsks>[0]);
+	try {
+		for (const mode of ['aboutCode', 'aboutTask'] as const) {
+			await asks.ask(
+				{ projectId: 'p', id: 't' },
+				{
+					id: mode,
+					language: 'en',
+					question: 'Files?',
+					selection: {
+						path: '',
+						start: 0,
+						end: 0,
+						side: 'new',
+						text: '',
+						around: { start: 0, text: '' },
+					},
+				},
+				mode,
+				null,
+				{ empty: root, botProjects: async () => [] }
+			);
+			const [options] = start.mock.calls.at(-1)!;
+			await expect(
+				options.requestPermission!(
+					{
+						id: 'p',
+						tool: { id: 't', category: 'execute', input: '{"command":"pwd"}' },
+						options: [{ id: 'yes', kind: 'allow_once', name: 'Allow' }],
+					},
+					new AbortController().signal
+				)
+			).rejects.toThrow('no projects');
+			expect(options.forkSessionId).toBeUndefined();
+		}
+		expect(start).toHaveBeenCalledTimes(2);
+	} finally {
+		start.mockRestore();
+		asks.closeAll();
+		await rm(root, { recursive: true, force: true });
+	}
 });

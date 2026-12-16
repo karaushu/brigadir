@@ -1,8 +1,9 @@
 import { randomUUID } from 'node:crypto';
 import { open, lstat, mkdir, readdir, readFile, rm } from 'node:fs/promises';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { atomicJson, atomicText, readDocument, safePath } from '@brigadir/persistence';
 import {
+	botLimits,
 	botNameTaken,
 	botStartedTasks,
 	type BotActivityKind,
@@ -231,6 +232,29 @@ export class BotStore {
 			};
 		});
 	}
+	// spec/bots#own-slack-app: only main can set the verified identity.
+	saveSlack(id: string, slack: Bot['slack'], reset = false) {
+		return this.edit(id, (bot) => {
+			if (id === brigadirBotId || bot.slack.mode !== 'own') throw new Error('No own app');
+			return {
+				...bot,
+				slack,
+				access: {
+					people: reset ? [] : bot.access.people.filter((person) => person !== slack.memberId),
+				},
+			};
+		});
+	}
+	slackPerson(id: string, member: string, add: boolean) {
+		return this.edit(id, (bot) => {
+			if (id === brigadirBotId || bot.slack.mode !== 'own' || member === bot.slack.memberId)
+				throw new Error('Invalid member');
+			const people = bot.access.people.filter((person) => person !== member);
+			if (add) people.push(member);
+			if (people.length > botLimits.people) throw new Error('Too many people');
+			return { ...bot, access: { people } };
+		});
+	}
 	fold(id: string, section: OverviewSection, requests: string[] | null) {
 		return this.edit(id, (bot) => {
 			const folded = { ...bot.folded };
@@ -326,9 +350,31 @@ export class BotStore {
 		try {
 			await close?.();
 			await this.serial(async () => {
-				this.histories.delete(id);
-				await rm(await this.botPath(id), { recursive: true, force: true });
-				await this.writeOrder((await this.readOrder()).filter((item) => item !== id));
+				const order = await this.readOrder();
+				const folder = await this.botPath(id);
+				// Recursive removal can fail after unlinking part of the folder.
+				const restore = new Map<string, string>();
+				for (const name of ['bot.json', 'slack/token.json', 'slack/app-token.json']) {
+					const path = await this.botPath(id, name);
+					const text = await readFile(path, 'utf8').catch((error: unknown) => {
+						if (missing(error)) return null;
+						throw error;
+					});
+					if (text !== null) restore.set(path, text);
+				}
+				await this.writeOrder(order.filter((item) => item !== id));
+				try {
+					await rm(folder, { recursive: true, force: true });
+					this.histories.delete(id);
+				} catch (error) {
+					for (const [path, text] of restore) {
+						if (await lstat(path).catch(() => null)) continue;
+						await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+						await atomicText(path, text);
+					}
+					await this.writeOrder(order);
+					throw error;
+				}
 			});
 		} catch (error) {
 			this.removing.delete(id);

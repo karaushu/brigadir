@@ -396,7 +396,9 @@ export function App() {
 		brigadirOpened.current = brigadirRoute;
 	}, [brigadirRoute]);
 	/** spec/sidebar#rail-sections: the tile's dot — a setup the person began and left unfinished. */
-	const brigadirDot = !!brigadirList?.setups.some(setupInProgress);
+	const brigadirDot =
+		!!brigadirList?.setups.some(setupInProgress) ||
+		bots?.bots.some(({ bot }) => bot.slack.mode === 'own' && bot.slack.deferred) === true;
 	// spec/todo-and-slack-inbox#todo-entry: the Todo section — its open list in the main area, its lists in the sidebar, while its module is on.
 	const todoOpen = !!todoRoute && appearance.modules.todo;
 	/** spec/todo-and-slack-inbox#todo-reminder: the Todo tile's dot — a reminder is due. */

@@ -861,3 +861,21 @@ it('forks and resumes without the system prompt when the agent refuses it', asyn
 	expect(resumes).toHaveLength(1);
 	expect(resumes[0]?.params).not.toHaveProperty('systemPrompt');
 });
+
+it.each(['claude', 'codex'] as const)(
+	'installs the bot pre-tool check for %s',
+	async (provider) => {
+		await start('system-prompt', { provider, beforeTool: 'guard', noProjectTools: true });
+		const calls = await wire();
+		const hooks = { PreToolUse: [{ hooks: [{ type: 'command', command: 'guard', timeout: 10 }] }] };
+		if (provider === 'codex')
+			expect(calls.find((item) => item.event === 'codex-config')?.params).toMatchObject({
+				hooks,
+				features: { shell_tool: false },
+			});
+		else
+			expect(calls.find((item) => item.event === 'raw-session/new')?.params).toMatchObject({
+				_meta: { claudeCode: { options: { tools: [], settings: { hooks } } } },
+			});
+	}
+);

@@ -31,6 +31,7 @@ const appVersion = JSON.parse(await readFile('apps/desktop/package.json', 'utf8'
 await build({
 	entryPoints: {
 		hook: 'packages/host/src/hook-entry.ts',
+		'bot-hook': 'apps/desktop/src/services/bot-hook.ts',
 		syntax: 'packages/syntax/src/worker.ts',
 		diff: 'packages/diff/src/worker.ts',
 		host: 'packages/host/src/entry.ts',

@@ -321,6 +321,7 @@ export function quickCodePrompt(input: {
 	facts?: string;
 	/** spec/notifications-slack-notes-and-schedules#slack-bot-name: the bot's name in Slack, the name people call the agent by. */
 	bot?: string | null;
+	intro?: string;
 	/** spec/settings-modules-and-onboarding#memory-recall: the `Memory` block; `owner` — the message's author is the person who owns Brigadir. */
 	memory?: { block: string; owner: boolean };
 	/** spec/notifications-slack-notes-and-schedules#slack-dm: the message's author is the person who owns Brigadir; absent — as `memory` says. */
@@ -329,7 +330,10 @@ export function quickCodePrompt(input: {
 	const language = input.language === 'uk' ? 'Ukrainian' : 'English',
 		owner = input.owner ?? input.memory?.owner;
 	return [
-		`You are ${input.bot ? `@${cut(input.bot.replace(/^@/, ''), 80)} in Slack, ` : ''}Brigadir’s agent in Slack: a teammate wrote to you there${input.bot ? ' and calls you by that name' : ''}. Answer them, look it up, or get it done through Brigadir. The bot only carries messages; you decide.`,
+		input.intro
+			? input.intro +
+				'\nYou are answering a teammate in Slack. Only use the listed projects. Only ACTION lines allowed by your permissions can run. Notes, PR reviews and watches are unavailable.'
+			: `You are ${input.bot ? `@${cut(input.bot.replace(/^@/, ''), 80)} in Slack, ` : ''}Brigadir’s agent in Slack: a teammate wrote to you there${input.bot ? ' and calls you by that name' : ''}. Answer them, look it up, or get it done through Brigadir. The bot only carries messages; you decide.`,
 		input.projects?.length
 			? [
 					'Projects (name — folder); people name them loosely («админка» → admin), so work out which one is meant from the message and the thread:',
@@ -337,7 +341,9 @@ export function quickCodePrompt(input: {
 						.slice(0, 40)
 						.map((item) => `- ${cut(item.name, 200)} — ${cut(item.path, 500)}`),
 				].join('\n')
-			: `Project: ${cut(input.project, 200)} — this directory.`,
+			: input.project
+				? `Project: ${cut(input.project, 200)} — this directory.`
+				: 'No projects. Do not read files or run commands.',
 		...(input.today ? [`Now: ${input.today}.`] : []),
 		`Brigadir’s tasks (id, title, project, state, branch, PR, CI):\n${input.facts?.trim() ? cut(input.facts, 12_000) : '(none)'}`,
 		'How to work:',
@@ -345,10 +351,22 @@ export function quickCodePrompt(input: {
 		`- Before you look something up or act, write one short first line \`ACK: <what you are about to do>\` in the language of their message (e.g. \`ACK: Пішов дивитись, що зарелізили сьогодні\`); Brigadir shows it at once. Then do it, then write the answer. A quick answer needs no ACK.`,
 		'- To change something in work a task above covers, hand it to that task’s agent: `ACTION send_to_task {"task": "<task id>", "text": "<what to change>"}`.',
 		'- New work no task covers: `ACTION create_task {"projects": ["<project name>", …], "title": "<at most 80 characters, in their language>", "prompt": "<the request, complete on its own>", "base": "<branch>"}` — the main project first; the others join as folders. `base` only when they name the branch to start from (`від мастера` → `master`); without it the project\'s base.',
-		'- A review of a GitHub pull request they link (`https://github.com/<owner>/<repo>/pull/<N>`): `ACTION review_pr {"url": "<the PR link>", "notes": "<what they asked to check, in their words>"}`, never create_task — Brigadir finds the project and the repo, reviews only that repo from the PR\'s own head and leaves draft comments. `notes` only when they asked for something beyond a review.',
+		...(input.intro
+			? []
+			: [
+					'- A review of a GitHub pull request they link (`https://github.com/<owner>/<repo>/pull/<N>`): `ACTION review_pr {"url": "<the PR link>", "notes": "<what they asked to check, in their words>"}`, never create_task — Brigadir finds the project and the repo, reviews only that repo from the PR\'s own head and leaves draft comments. `notes` only when they asked for something beyond a review.',
+				]),
 		'- Why something was done or what was decided in one task: `ACTION ask_task {"task": "<task id>", "question": "<the question>"}`.',
-		'- Notes: this thread as it is — `ACTION note {"kind": "thread"}`; a summary of it — `ACTION note {"kind": "summary"}`; only the words they asked to save («save a note: …») — `ACTION note {"kind": "text", "text": "<their words, copied exactly as written, never translated or rephrased>", "title": "<the title they gave, else a short one in their language>"}`. To add to the end of an existing note instead of making a new one, add `"append": "<the note name they gave>"`; for a project other than this channel’s, add `"project": "<project name>"`. Brigadir finds the note and the project and asks them itself when the name is unclear.',
-		'- Tell them here later when a PR’s CI ends, a PR is merged or a task is done: `ACTION watch {"kinds": ["ci", "merged", "done"]}` (the ones they asked for); stop: `ACTION unwatch {}`.',
+		...(input.intro
+			? []
+			: [
+					'- Notes: this thread as it is — `ACTION note {"kind": "thread"}`; a summary of it — `ACTION note {"kind": "summary"}`; only the words they asked to save («save a note: …») — `ACTION note {"kind": "text", "text": "<their words, copied exactly as written, never translated or rephrased>", "title": "<the title they gave, else a short one in their language>"}`. To add to the end of an existing note instead of making a new one, add `"append": "<the note name they gave>"`; for a project other than this channel’s, add `"project": "<project name>"`. Brigadir finds the note and the project and asks them itself when the name is unclear.',
+				]),
+		...(input.intro
+			? []
+			: [
+					'- Tell them here later when a PR’s CI ends, a PR is merged or a task is done: `ACTION watch {"kinds": ["ci", "merged", "done"]}` (the ones they asked for); stop: `ACTION unwatch {}`.',
+				]),
 		'- Each ACTION goes on its own line at the very end; Brigadir runs it and says so in the thread, and tells you the outcome with their next message. Never say an action is done: Brigadir reports it. When it is unclear what they want or which project, ask them in one short line instead.',
 		...(input.memory ? slackMemoryLines(input.memory) : []),
 		...(owner === undefined ? [] : [slackDmLine(owner)]),

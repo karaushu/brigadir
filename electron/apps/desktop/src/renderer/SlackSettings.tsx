@@ -1,3 +1,4 @@
+import { SlackPeople } from './ui/SlackPeople';
 import { useEffect, useState } from 'react';
 import {
 	catalogOptions,
@@ -447,7 +448,7 @@ function MentionsSection({
 	run(action: () => Promise<SlackState>): Promise<void>;
 }) {
 	const [token, setToken] = useState('');
-	const [person, setPerson] = useState('');
+
 	const mentions = slack.mentions,
 		listen = state?.listen ?? { state: 'off' as const },
 		still = busy || working,
@@ -474,8 +475,7 @@ function MentionsSection({
 						: listen.state === 'token'
 							? `${t(locale, 'Slack refused the app-level token')} · ${listen.error}`
 							: t(locale, 'No app-level token');
-	const next = person.trim(),
-		canAdd = isSlackMemberId(next) && !mentions.people.includes(next);
+
 	const replacing = !state?.appToken || listen.state === 'token';
 	return (
 		<SettingsSection
@@ -575,51 +575,15 @@ function MentionsSection({
 					onChange={(who) => set({ who: who as Settings['mentions']['who'] })}
 				/>
 			</SettingsRow>
-			{mentions.who === 'people' &&
-				mentions.people.map((id) => (
-					<SettingsRow key={id} label={id}>
-						<Button
-							size="m"
-							disabled={busy}
-							onClick={() => set({ people: mentions.people.filter((item) => item !== id) })}
-							data-slack-person={id}>
-							{t(locale, 'Remove')}
-						</Button>
-					</SettingsRow>
-				))}
 			{mentions.who === 'people' && (
-				<SettingsRow
-					label={t(locale, 'Add person')}
-					hint={next && !isSlackMemberId(next) ? t(locale, 'A member ID starts with U.') : null}
-					warning={!!next && !isSlackMemberId(next)}>
-					<span className={styles.inline}>
-						<TextInput
-							size="m"
-							spellCheck={false}
-							placeholder="U0…"
-							value={person}
-							disabled={busy}
-							aria-label={t(locale, 'Add person')}
-							onChange={(event) => setPerson(event.currentTarget.value)}
-							onKeyDown={(event) => {
-								if (event.key === 'Enter' && canAdd) {
-									set({ people: [...mentions.people, next] });
-									setPerson('');
-								}
-							}}
-							data-slack-add-person
-						/>
-						<Button
-							size="m"
-							disabled={busy || !canAdd}
-							onClick={() => {
-								set({ people: [...mentions.people, next] });
-								setPerson('');
-							}}>
-							{t(locale, 'Add')}
-						</Button>
-					</span>
-				</SettingsRow>
+				<SlackPeople
+					Row={SettingsRow}
+					locale={locale}
+					busy={busy}
+					people={mentions.people}
+					add={(id) => set({ people: [...mentions.people, id] })}
+					remove={(id) => set({ people: mentions.people.filter((item) => item !== id) })}
+				/>
 			)}
 			<SettingsRow label={t(locale, 'New task')}>
 				<Segments

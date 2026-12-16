@@ -203,80 +203,6 @@
 	font-weight: 500;
 	color: var(--fg);
 }
-/* The steps of a setup, top to bottom, joined by a line; done steps green, the current one ringed in the accent. */
-.steps {
-	list-style: none;
-	margin: 0;
-	padding: 2px 0;
-}
-.steps li {
-	position: relative;
-	display: grid;
-	grid-template-columns: 20px minmax(0, 1fr);
-	gap: 0 10px;
-	padding: 0 0 12px;
-	font-size: var(--text-13);
-	line-height: 20px;
-	color: var(--fg2);
-}
-.steps li::before {
-	content: '';
-	position: absolute;
-	left: 9.5px;
-	top: 22px;
-	bottom: 2px;
-	width: 1px;
-	background: var(--line);
-}
-.steps li[data-state='done']::before {
-	background: color-mix(in srgb, var(--green) 55%, transparent);
-}
-.steps li:last-child {
-	padding-bottom: 2px;
-}
-.steps li:last-child::before {
-	display: none;
-}
-.steps li[data-state='done'],
-.steps li[data-state='current'] {
-	color: var(--fg);
-}
-.steps b {
-	font-weight: 500;
-}
-.steps li[data-state='current'] b {
-	font-weight: 600;
-}
-.steps small {
-	display: block;
-	font-size: var(--text-11-5);
-	line-height: 15px;
-	color: var(--fg3);
-}
-.dot {
-	width: 20px;
-	height: 20px;
-	border-radius: 10px;
-	box-sizing: border-box;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	font-size: var(--text-10-5);
-	font-weight: 600;
-	color: var(--fg3);
-	box-shadow: inset 0 0 0 1px var(--line);
-	font-variant-numeric: tabular-nums;
-}
-li[data-state='done'] > .dot {
-	background: var(--green);
-	color: var(--white, #fff);
-	box-shadow: none;
-}
-li[data-state='current'] > .dot {
-	color: var(--accent);
-	background: var(--accent-soft);
-	box-shadow: inset 0 0 0 1.5px var(--accent);
-}
 /* A link a setup built, a saved note, an added to-do: what it is over where, and one button — the one-row card, 56 tall. */
 .link {
 	display: flex;
@@ -319,64 +245,6 @@ li[data-state='current'] > .dot {
 .todoReminder {
 	display: flex;
 	margin-top: 4px;
-}
-.secret {
-	align-self: stretch;
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	margin: 2px 0 3px;
-}
-.secret > :first-child {
-	flex: 1;
-	min-width: 0;
-}
-.sealed {
-	align-self: stretch;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 32px;
-	margin: 2px 0 3px;
-	padding: 0 4px 0 10px;
-	border-radius: 8px;
-	background: var(--tint);
-	font-size: var(--text-13);
-	color: var(--fg);
-}
-.sealed > svg {
-	color: var(--green);
-}
-/* The check's result after a 6 px dot in its tone. */
-.result {
-	display: flex;
-	align-items: flex-start;
-	gap: 7px;
-	font-size: var(--text-12);
-	line-height: 17px;
-	color: var(--fg2);
-}
-.result::before {
-	content: '';
-	width: 6px;
-	height: 6px;
-	flex: none;
-	margin-top: 5.5px;
-	border-radius: 50%;
-	background: currentColor;
-	opacity: 0.85;
-}
-.result:not([data-tone])::before {
-	background: var(--fg3);
-}
-.result[data-tone='green'] {
-	color: var(--green);
-}
-.result[data-tone='amber'] {
-	color: var(--amber-text, var(--amber));
-}
-.result[data-tone='red'] {
-	color: var(--red);
 }
 .fix {
 	font-size: var(--text-12-5);
@@ -425,31 +293,6 @@ li[data-state='current'] > .dot {
 	color: var(--fg2);
 	flex: none;
 }
-/* spec/settings-modules-and-onboarding#secret-guide: what the token is, then how to get it, above the field. */
-.guide {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	font-size: var(--text-12-5);
-	line-height: 18px;
-	color: var(--fg2);
-}
-.guide p {
-	margin: 0;
-	color: var(--fg);
-}
-.guide ol {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	margin: 0;
-	padding-left: 18px;
-}
-.guide li::marker {
-	color: var(--fg3);
-	font-variant-numeric: tabular-nums;
-}
-
 /* spec/bots#main-area */
 .screen[data-bot-chat] .log {
 	padding-inline: 20px;
@@ -467,4 +310,21 @@ li[data-state='current'] > .dot {
 }
 .empty[data-bot-first-chat] .examples {
 	width: min(100%, 560px);
+}
+.setup {
+	display: grid;
+	min-width: 0;
+	gap: 8px;
+}
+.setupActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 6px;
+	min-width: 0;
+}
+.setupActions input {
+	flex: 1;
+	min-width: 120px;
 }

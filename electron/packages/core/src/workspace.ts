@@ -96,11 +96,23 @@ export type TaskPRReview = {
 	/** spec/pull-requests-and-ci#review-with-agent: the repo's name in the project (`.` for the root), so a worktree's repo id finds the task too; absent on older tasks. */
 	repo?: string;
 };
-export type SlackThreadRef = { channel: string; ts: string; permalink: string | null };
+export type SlackThreadRef = {
+	channel: string;
+	ts: string;
+	permalink: string | null;
+	/** spec/bots#slack: a task may only post through the app that started it. */
+	own?: { botId: string; appId: string; teamId: string };
+};
 export function isSlackThreadRef(value: unknown): value is SlackThreadRef {
 	return (
 		isRecord(value) &&
-		Object.keys(value).length === 3 &&
+		Object.keys(value).length === (value.own === undefined ? 3 : 4) &&
+		(value.own === undefined ||
+			(isRecord(value.own) &&
+				Object.keys(value.own).length === 3 &&
+				isId(value.own.botId) &&
+				isId(value.own.appId) &&
+				isId(value.own.teamId))) &&
 		typeof value.channel === 'string' &&
 		/^[A-Z0-9]{2,40}$/.test(value.channel) &&
 		typeof value.ts === 'string' &&

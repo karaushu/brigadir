@@ -64,6 +64,7 @@ function harness(schedule: Schedule, now: number, tasks: AgentTask[] = []) {
 	};
 	const scheduler = new Scheduler(deps);
 	return {
+		deps,
 		scheduler,
 		runs,
 		notices,
@@ -186,4 +187,34 @@ describe('Scheduler', () => {
 		expect(second!.status).toBe('completed');
 		expect(h.notices.some((n) => n.kind === 'finished' && n.task.id === second!.id)).toBe(true);
 	});
+});
+it('arms and checks timed replies and bot schedules with the module off, leaving ordinary schedules idle', async () => {
+	vi.useFakeTimers();
+	const due = at('2026-10-30T07:00:00Z');
+	const h = harness(
+		base({ botTrigger: { bot: 'scout', trigger: 'check', name: 'Scout' } }),
+		due - 5000
+	);
+	h.deps.enabled = () => false;
+	const next = vi.fn(async () => Infinity).mockResolvedValueOnce(due - 2500),
+		tick = vi.fn(async () => {}),
+		scheduled = vi.fn(async () => 'skipped' as const);
+	h.deps.triggers = { next, tick, scheduled, slot: async () => {} };
+	h.deps.store.list = async () => [h.schedule, base({ id: 's_ordinary' })];
+	h.scheduler.start();
+	try {
+		await h.scheduler.kick();
+		await vi.advanceTimersByTimeAsync(0);
+		expect(next).toHaveBeenCalled();
+		h.now = due - 2200;
+		await vi.advanceTimersByTimeAsync(2800);
+		expect(tick).toHaveBeenCalledWith(due - 2200);
+
+		h.now = due + 500;
+		await vi.advanceTimersByTimeAsync(2700);
+		expect(scheduled).toHaveBeenCalledOnce();
+		expect(h.started).toEqual([]);
+	} finally {
+		h.scheduler.stop();
+	}
 });

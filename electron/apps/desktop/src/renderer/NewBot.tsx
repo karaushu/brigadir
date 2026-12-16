@@ -74,6 +74,7 @@ export function NewBot({
 		iconButton = useRef<HTMLButtonElement>(null),
 		projectButton = useRef<HTMLButtonElement>(null),
 		[name, setName] = useState(''),
+		[enabledTriggers, setEnabledTriggers] = useState<number[]>([]),
 		[template, setTemplate] = useState<BotTemplateId>('prReviewer'),
 		[instructions, setInstructions] = useState(() => templateText('prReviewer')),
 		[edited, setEdited] = useState(false),
@@ -101,6 +102,7 @@ export function NewBot({
 	}, []);
 	const apply = (id: BotTemplateId) => {
 		setTemplate(id);
+		setEnabledTriggers([]);
 		setInstructions(templateText(id));
 		setEdited(false);
 		setPermissions(botTemplate(id).permissions);
@@ -165,6 +167,7 @@ export function NewBot({
 				kind: 'create',
 				draft: {
 					name: trimmed,
+					enabledTriggers,
 					template,
 					instructions,
 					// The person's image is saved once the bot has its folder.
@@ -250,7 +253,7 @@ export function NewBot({
 											{new Intl.NumberFormat(locale).format(triggers.length)}
 										</span>
 										<div className={s.triggers} data-size="s">
-											{triggers.map((trigger) => (
+											{triggers.map((trigger, index) => (
 												<div
 													key={trigger.name}
 													className={s.trigger}
@@ -270,9 +273,13 @@ export function NewBot({
 															'{bot}',
 															trimmed || t(locale, 'Bot name')
 														)}
-														checked={false}
-														disabled
-														onChange={() => {}}
+														checked={enabledTriggers.includes(index)}
+														disabled={trigger.source !== 'schedule'}
+														onChange={(on) =>
+															setEnabledTriggers((ids) =>
+																on ? [...ids, index] : ids.filter((i) => i !== index)
+															)
+														}
 													/>
 												</div>
 											))}

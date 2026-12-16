@@ -166,3 +166,4 @@ export * from './task-tokens';
 export * from './workspace-move';
 export * from './agent-worktree';
 export * from './voice';
+export * from './bot-triggers';

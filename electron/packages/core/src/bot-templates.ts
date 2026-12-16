@@ -4,7 +4,7 @@ import type { BotPermissions, BotTemplateId } from './bots';
 
 /** spec/bots#trigger-sources: what a trigger listens to; the glyph of its row. */
 export type BotTriggerSource = 'schedule' | 'github' | 'notion' | 'slack' | 'brigadir';
-/** A trigger a template brings: shown off in the New bot sheet and created only when triggers exist (spec/bots#new-bot). */
+/** A trigger a template brings: shown off in the New bot sheet (spec/bots#new-bot). */
 export type BotTemplateTrigger = { source: BotTriggerSource; name: MessageKey; line: MessageKey };
 export type BotTemplate = {
 	id: BotTemplateId;
@@ -84,7 +84,7 @@ export const botTemplates: readonly BotTemplate[] = [
 		permissions: 'read',
 		triggers: [
 			{ source: 'github', name: 'CI failed', line: 'Your projects · Reply in chat' },
-			{ source: 'schedule', name: 'CI digest', line: 'Weekdays at 9:00 · Post to Slack' },
+			{ source: 'schedule', name: 'CI digest', line: 'Weekdays at 9:00 · Reply in chat' },
 		],
 		examples: [
 			{ glyph: 'check-pass', text: 'Why did CI fail last time?' },
@@ -105,7 +105,7 @@ export const botTemplates: readonly BotTemplate[] = [
 		instructions: 'Daily standup instructions',
 		permissions: 'read',
 		triggers: [
-			{ source: 'schedule', name: 'Morning summary', line: 'Weekdays at 9:30 · Post to Slack' },
+			{ source: 'schedule', name: 'Morning summary', line: 'Weekdays at 9:30 · Reply in chat' },
 		],
 		examples: [
 			{ glyph: 'history', text: 'What happened yesterday?' },
@@ -127,7 +127,7 @@ export const botTemplates: readonly BotTemplate[] = [
 		permissions: 'read',
 		triggers: [
 			{ source: 'github', name: 'PR merged (event)', line: 'Your projects · Reply in chat' },
-			{ source: 'schedule', name: 'Release notes draft', line: 'Fridays at 17:00 · Post to Slack' },
+			{ source: 'schedule', name: 'Release notes draft', line: 'Fridays at 17:00 · Reply in chat' },
 		],
 		examples: [
 			{ glyph: 'file', text: 'Draft release notes for this week' },

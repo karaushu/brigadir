@@ -99,12 +99,16 @@ export function ScheduleEditor({
 	onChange,
 	now = Date.now(),
 	allowOnce = true,
+	showInTasks = true,
+	eventLabel = false,
 }: {
 	locale: Locale;
 	value: ScheduleTiming;
 	onChange(value: ScheduleTiming, valid: boolean): void;
 	now?: number;
 	/** The schedule screen keeps a repeating schedule repeating; the sheet's «Later» is a once. */ allowOnce?: boolean;
+	showInTasks?: boolean;
+	eventLabel?: boolean;
 }) {
 	const { rule, timeZone } = value;
 	const [cronDraft, setCronDraft] = useState(rule.kind === 'cron' ? rule.expr : '');
@@ -168,29 +172,29 @@ export function ScheduleEditor({
 			}}
 		/>
 	);
+	const modes = (
+		<Segments
+			{...(eventLabel ? {} : { size: 'm' as const })}
+			stretch
+			label={t(locale, 'Schedule')}
+			options={[
+				{ value: 'once', label: t(locale, 'Once') },
+				{ value: 'repeat', label: t(locale, 'Repeat (schedule)') },
+			]}
+			value={rule.kind === 'once' ? 'once' : 'repeat'}
+			onChange={(mode) => {
+				if (mode === 'once' && rule.kind !== 'once')
+					setRule({
+						kind: 'once',
+						at: new Date(Math.ceil((now + 3_600_000) / 60_000) * 60_000).toISOString(),
+					});
+				if (mode === 'repeat' && rule.kind === 'once') setRule(ruleFor('weekdays', rule, today));
+			}}
+		/>
+	);
 	return (
 		<div className={s.editor} data-schedule-editor>
-			{allowOnce && (
-				<Segments
-					size="m"
-					stretch
-					label={t(locale, 'Schedule')}
-					options={[
-						{ value: 'once', label: t(locale, 'Once') },
-						{ value: 'repeat', label: t(locale, 'Repeat (schedule)') },
-					]}
-					value={rule.kind === 'once' ? 'once' : 'repeat'}
-					onChange={(mode) => {
-						if (mode === 'once' && rule.kind !== 'once')
-							setRule({
-								kind: 'once',
-								at: new Date(Math.ceil((now + 3_600_000) / 60_000) * 60_000).toISOString(),
-							});
-						if (mode === 'repeat' && rule.kind === 'once')
-							setRule(ruleFor('weekdays', rule, today));
-					}}
-				/>
-			)}
+			{allowOnce && (eventLabel ? row('Event', modes) : modes)}
 			{rule.kind === 'once' && onceDay ? (
 				<>
 					{row(
@@ -238,6 +242,7 @@ export function ScheduleEditor({
 					{row(
 						'Repeat (field)',
 						<Popup
+							header={{ title: t(locale, 'Repeat (field)'), locale }}
 							label={t(locale, 'Repeat (field)')}
 							options={kinds.map((item) => ({ value: item.value, label: t(locale, item.label) }))}
 							value={kind ?? 'weekdays'}
@@ -413,6 +418,7 @@ export function ScheduleEditor({
 			{row(
 				'Time zone',
 				<Popup
+					header={{ title: t(locale, 'Time zone'), locale }}
 					label={t(locale, 'Time zone')}
 					options={zones(timeZone).map((zone) => ({
 						value: zone,
@@ -479,7 +485,8 @@ export function ScheduleEditor({
 					onChange={(missed) => emit({ missed: missed as ScheduleMissed })}
 				/>
 			)}
-			{rule.kind !== 'once' &&
+			{showInTasks &&
+				rule.kind !== 'once' &&
 				row(
 					'In Tasks',
 					<Segments

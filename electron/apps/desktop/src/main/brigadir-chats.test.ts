@@ -965,3 +965,75 @@ it('scopes in-app bot permissions, direct reads and questions to a task, leaving
 		primary.chats.closeAll();
 	}
 });
+
+it('trigger_propose shows a draft with the same id as the editor and never activates it', async () => {
+	const proposeTrigger = vi.fn(async () => {});
+	const h = await setup({ proposeTrigger });
+	await h.tool('trigger_propose', {
+		event: 'Task finished',
+		project: 'b2c',
+		action: 'reply',
+		instructions: 'Summarize',
+		name: 'Summary',
+	});
+	const card = (await h.cards())[0]!;
+	expect(card.type).toBe('trigger');
+	expect(proposeTrigger).toHaveBeenCalledWith(
+		'brigadir',
+		expect.objectContaining({
+			id: card.id,
+			draft: true,
+			filters: { project: 'p1' },
+			action: { kind: 'reply', chat: h.chat.id, instructions: 'Summarize' },
+		})
+	);
+});
+it('waits for the person and the other trigger before replying in a busy chat', async () => {
+	const h = await setup();
+	let release!: () => void;
+	const block = new Promise<void>((resolve) => {
+		release = resolve;
+	});
+	let first = true;
+	const send = vi.fn(async () => {
+		if (first) await block;
+		first = false;
+		await start.mock.calls[0]![0].onEvent({
+			kind: 'message.delta',
+			role: 'assistant',
+			messageId: null,
+			content: { kind: 'text', text: 'Done' },
+		});
+	});
+	const start = vi
+		.spyOn(AgentTransport, 'start')
+		.mockResolvedValue({ send, close: () => {} } as unknown as AgentTransport);
+	try {
+		const person = h.chats.send(h.chat.id, 'Hello');
+		await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+		const lists = h.events.filter((e) => e.kind === 'list').length;
+		const replies = Promise.all([
+			h.chats.triggerReply(h.chat.id, 'a', 'First'),
+			h.chats.triggerReply(h.chat.id, 'b', 'Second'),
+		]);
+		await vi.waitFor(() =>
+			expect(h.events.filter((e) => e.kind === 'list').length).toBeGreaterThanOrEqual(lists + 2)
+		);
+		expect(send).toHaveBeenCalledOnce();
+		release();
+		await Promise.all([person, replies]);
+		expect(send).toHaveBeenCalledTimes(3);
+		expect(h.events.flatMap((e) => (e.kind === 'busy' ? [e.busy] : []))).toEqual([
+			true,
+			false,
+			true,
+			false,
+			true,
+			false,
+		]);
+	} finally {
+		release();
+		start.mockRestore();
+		h.chats.closeAll();
+	}
+});

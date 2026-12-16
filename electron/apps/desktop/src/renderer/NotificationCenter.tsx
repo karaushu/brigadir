@@ -216,7 +216,16 @@ export function NotificationBell({
 									close();
 									useWorkspace
 										.getState()
-										.openBot(view.bot.id, 'chat' in request ? request.chat : null, 'overview');
+										.openBot(
+											view.bot.id,
+											'chat' in request ? request.chat : null,
+											request.kind === 'trigger'
+												? request.reason === 'access'
+													? 'settings'
+													: 'triggers'
+												: 'overview',
+											request.kind === 'trigger' ? request.trigger : null
+										);
 								}}
 							/>
 						</li>

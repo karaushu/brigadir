@@ -81,6 +81,7 @@ export class NotesStore {
 			id,
 			text,
 			title: noteTitle(text),
+			createdAt: meta.createdAt,
 			project: meta.project,
 			updatedAt: info.mtime.toISOString(),
 			tasks: meta.tasks.length,
@@ -98,7 +99,7 @@ export class NotesStore {
 		const file = await this.path(id, '.md');
 		const info = await stat(file);
 		if (info.size <= noteMaxBytes) {
-			const { text: _text, ...summary } = await this.read(id);
+			const { text: _text, createdAt: _createdAt, ...summary } = await this.read(id);
 			return summary;
 		}
 		const handle = await open(file, 'r');

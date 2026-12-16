@@ -169,7 +169,15 @@ export type AgentTask = {
 	relayIssue?: 'summary-failed' | 'source-unavailable' | null;
 	continuesTaskId?: string;
 	/** spec/tasks#agent-created-tasks: the task whose agent proposed this one with `create_task` (same project). */ originTaskId?: string;
-	/** spec/notifications-slack-notes-and-schedules#schedules: a run of a schedule; `quiet` — kept out of Tasks until it waits for the person, fails or leaves changes. */ scheduleRun?: {
+	/** spec/bots#bot-tasks: origin, source key and prior triggers for cycle detection. */ startedBy?: {
+		bot: string;
+		trigger: string;
+		chat?: string;
+	};
+	triggerEvent?: string;
+	triggerChain?: string[];
+	/** spec/notifications-slack-notes-and-schedules#schedules: a run of a schedule; `quiet` — kept out of Tasks until it waits for the person, fails or leaves changes. */
+	scheduleRun?: {
 		scheduleId: string;
 		due: string;
 		quiet: boolean;
@@ -296,6 +304,15 @@ export function isAgentTask(value: unknown): value is AgentTask {
 			(isId(value.originTaskId) && value.originTaskId !== value.id)) &&
 		(value.relaySelection === undefined || isRelaySelection(value.relaySelection)) &&
 		(value.slackThread === undefined || isSlackThreadRef(value.slackThread)) &&
+		(value.startedBy === undefined ||
+			(isRecord(value.startedBy) &&
+				isId(value.startedBy.bot) &&
+				isId(value.startedBy.trigger) &&
+				(value.startedBy.chat === undefined || isId(value.startedBy.chat)))) &&
+		(value.triggerChain === undefined ||
+			(Array.isArray(value.triggerChain) &&
+				value.triggerChain.every((k) => typeof k === 'string' && k.length <= 257))) &&
+		(value.triggerEvent === undefined || typeof value.triggerEvent === 'string') &&
 		(value.scheduleRun === undefined ||
 			(isRecord(value.scheduleRun) &&
 				typeof value.scheduleRun.scheduleId === 'string' &&

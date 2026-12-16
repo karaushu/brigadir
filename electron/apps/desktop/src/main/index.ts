@@ -16,6 +16,13 @@ import {
 } from '@brigadir/core';
 import { BotMemory, BrigadirMemory, memoryWords } from './brigadir-memory';
 import { BrigadirChatMcp } from './brigadir-chat-mcp';
+import {
+	TriggerEngine,
+	taskTriggerEvent,
+	todoTriggerEvent,
+	noteTriggerEvent,
+} from './bot-triggers';
+import type { TriggerEvent } from '@brigadir/core';
 import { TodoStore } from './todo-store';
 import { TodoReminders, type FiredReminder, type ReminderDelivery } from './todo-reminders';
 import { mergeNoteText } from './note-merge';
@@ -1040,6 +1047,16 @@ const browsers = new Browsers(
 let schedulePending: PendingNotice[] = [];
 let scheduleAnswer: ((id: string, option: 'allow' | 'deny') => void) | undefined;
 /** spec/notifications-slack-notes-and-schedules#schedules: set once the scheduler exists; a journal record of a quiet run is looked at again, a module change re-arms it. */
+let triggerEngine: TriggerEngine | undefined;
+function dispatchTrigger(event: TriggerEvent | null) {
+	if (event) void triggerEngine?.receive(event).catch(() => {});
+}
+function noteSaved(id: string) {
+	void sharedNotesStore()
+		.then((store) => store.read(id))
+		.then((note) => dispatchTrigger(noteTriggerEvent(id, note.project, note.text, note.createdAt)))
+		.catch(() => {});
+}
 let scheduleEvents: ((key: TaskKey) => void) | undefined;
 let scheduleSettings: (() => void) | undefined;
 const sessions = new Sessions(
@@ -1066,6 +1083,11 @@ const sessions = new Sessions(
 			// spec/browser-and-simulator#background: the task clipboard lives as long as the task's host.
 			if (record.event.kind === 'host.stopped') browsers.forgetClipboard(key);
 			notifications.observe(key, record);
+			if (
+				record.event.kind === 'task-review.finished' ||
+				record.event.kind === 'task-review.findings'
+			)
+				dispatchTaskTrigger(key, record);
 			if (
 				[
 					'turn.completed',
@@ -1662,7 +1684,26 @@ const deviceNotices = new NativeNotices();
 const routedNotices = new RoutedNotices(notificationsTest?.gateway ?? deviceNotices, () =>
 	remoteAccess.activeDevice()
 );
+function dispatchTaskTrigger(
+	key: TaskKey,
+	record: import('@brigadir/core').EventRecord,
+	kind?: import('@brigadir/core').NoticeKind
+) {
+	const event = taskTriggerEvent(key, record, kind);
+	if (event && triggerEngine)
+		void SessionStore.at(process.env.BRIGADIR_DATA_DIR)
+			.then((store) => store.task(key))
+			.then((task) =>
+				dispatchTrigger({
+					...event,
+					startedBy: task.startedBy?.bot ?? 'you',
+					chain: task.triggerChain ?? [],
+				})
+			)
+			.catch(() => {});
+}
 const notifications = new Notifications({
+	trigger: dispatchTaskTrigger,
 	gateway: routedNotices,
 	sounds: routedNotices.sounds(notificationsTest?.sounds ?? sounds),
 	preferences: () => appliedSettings.notifications,
@@ -2043,6 +2084,7 @@ const slack: Slack = new Slack({
 		createNote: async (project, text) => {
 			const id = await (await sharedNotesStore()).create(project, text);
 			clients.broadcast('notes:changed', { id, kind: 'created' });
+			noteSaved(id);
 			void noticeLog
 				.addPlain({
 					kind: 'info',
@@ -2072,6 +2114,7 @@ const slack: Slack = new Slack({
 				await sharedNotesStore()
 			).edit(id, (note) => slackNoteAppended(note, addition));
 			clients.broadcast('notes:changed', { id, kind: 'written' });
+			noteSaved(id);
 			void noticeLog
 				.addPlain({
 					kind: 'info',
@@ -4779,7 +4822,10 @@ void app.whenReady().then(async () => {
 	// spec/notifications-slack-notes-and-schedules#notes: notes are plain files in `~/.brigadir/notes/`; every change goes to all windows so a list and an open note
 	// follow the agent's edits and the other window's.
 	const notesStore = sharedNotesStore();
-	const notesChanged = (change: NotesChange) => clients.broadcast('notes:changed', change);
+	const notesChanged = (change: NotesChange) => {
+		clients.broadcast('notes:changed', change);
+		if (change.id && (change.kind === 'created' || change.kind === 'written')) noteSaved(change.id);
+	};
 	// spec/notifications-slack-notes-and-schedules#note-file: a note changed outside the app reaches the lists and the open note.
 	void notesStore
 		.then((store) => store.dir())
@@ -4880,6 +4926,9 @@ void app.whenReady().then(async () => {
 		}
 	}
 	const chatDeps: BrigadirChatDeps = {
+		proposeTrigger: async (id, value) => {
+			await triggers.command({ kind: 'trigger', id, op: 'draft', value });
+		},
 		dataRoot,
 		root: join(dataRoot, 'assistant'),
 		mcp: brigadirMcp,
@@ -4976,6 +5025,7 @@ void app.whenReady().then(async () => {
 		createNote: async (project, text) => {
 			const id = await (await sharedNotesStore()).create(project, text);
 			clients.broadcast('notes:changed', { id, kind: 'created' });
+			noteSaved(id);
 			return id;
 		},
 		// spec/todo-and-slack-inbox#todo-chat-tools: todo_add and todo_lists while the Todo module is on.
@@ -5079,6 +5129,7 @@ void app.whenReady().then(async () => {
 					chats.list().catch(() => ({ chats: [], archived: [] })),
 					botStore.activityState(bot).catch(() => ({ activity: [] })),
 				]);
+				const rules = await triggerEngine?.state(bot);
 				const busy = botStore.iconBusy(bot.id);
 				const connection = botSlack.get(bot.id);
 				return {
@@ -5087,7 +5138,9 @@ void app.whenReady().then(async () => {
 					chats: list.chats,
 					archived: list.archived,
 					...activity,
-					requests: chats.requests(),
+					triggers: rules?.triggers ?? [],
+					invalidTriggers: rules?.invalidTriggers ?? [],
+					requests: [...chats.requests(), ...(rules?.requests ?? [])],
 					...(busy.picking ? { iconPicking: true } : {}),
 					...(busy.generating ? { iconGenerating: true } : {}),
 				};
@@ -5161,8 +5214,25 @@ void app.whenReady().then(async () => {
 	});
 	const botAction = async (action: BotAction) => {
 		switch (action.kind) {
-			case 'create':
-				return syncSlack(await botStore.create(action.draft));
+			case 'trigger': {
+				if ('trigger' in action && ['run', 'skip', 'catchUp'].includes(action.op)) {
+					const rule = (await triggers.views(action.id)).find((v) => v.id === action.trigger);
+					if (rule?.scheduleId && rule.action.kind === 'task') {
+						if (action.op === 'run') return scheduler.runNow(rule.action.project, rule.scheduleId);
+						return scheduler.resolveMissed(
+							rule.action.project,
+							rule.scheduleId,
+							action.op === 'skip' ? 'skip' : 'run'
+						);
+					}
+				}
+				return triggers.command(action);
+			}
+			case 'create': {
+				const bot = syncSlack(await botStore.create(action.draft));
+				await triggers.templates(bot, action.draft.enabledTriggers ?? []);
+				return bot;
+			}
 			case 'update':
 				return syncSlack(await botStore.update(action.id, action.patch));
 			case 'slack': {
@@ -5170,13 +5240,17 @@ void app.whenReady().then(async () => {
 				if (!connection) throw new Error('No Slack app');
 				return connection.act(action);
 			}
-			case 'duplicate':
-				return botStore.duplicate(action.id);
+			case 'duplicate': {
+				const copy = await botStore.duplicate(action.id);
+				await triggers.templates(copy, [], action.id);
+				return copy;
+			}
 			case 'delete': {
 				const id = action.id;
 				const connection = botSlack.get(id);
 				const close = async () => {
 					try {
+						await triggers.removeBot(id);
 						await Promise.all([shared.layers.get(id)?.close(), botChats.get(id)?.dispose()]);
 					} finally {
 						botChats.delete(id);
@@ -5198,6 +5272,7 @@ void app.whenReady().then(async () => {
 				return botStore.activity(action.id, action.before);
 			case 'pause': {
 				const bot = await botStore.pause(action.id, action.paused);
+				void scheduler.kick();
 				if (bot.id === brigadirBotId) {
 					brigadirPaused = bot.paused;
 					slack.setBotPaused(bot.paused);
@@ -5709,6 +5784,8 @@ void app.whenReady().then(async () => {
 	});
 	// spec/todo-and-slack-inbox#todo: the Todo section's lists in `~/.brigadir/todo/`; every change reaches every window (`todo:changed`).
 	const todoStore = sharedTodoStore();
+	(await todoStore).onCreated = (id, list) =>
+		dispatchTrigger(todoTriggerEvent(id, list.name, list.project));
 	const workspaceProjects = async () =>
 		(
 			await readWorkspace(
@@ -6673,7 +6750,82 @@ void app.whenReady().then(async () => {
 			minute: '2-digit',
 			hourCycle: 'h23',
 		}).format(due);
-	const scheduler = new Scheduler({
+	const triggers: TriggerEngine = new TriggerEngine({
+		root: dataRoot,
+		bots: () => botStore.list(),
+		locale: currentLocale,
+		clock: schedulesStore,
+		tasks: async () => (await sessions.workspace()).tasks,
+		chat: async (id, chat) => {
+			const chats = chatsOf(id);
+			const list = (await chats.list()).chats;
+			if (chat && chat !== 'first') {
+				if (!list.some((c) => c.id === chat)) throw Error('Missing chat');
+				return chat;
+			}
+			return list.at(-1)?.id ?? (await chats.create()).id;
+		},
+		reply: (id, chat, text, name) => chatsOf(id).triggerReply(chat, text, name),
+		covered: async (id, chat, trigger, key, task, title) => {
+			await chatsOf(id).covered(chat, trigger, key, task, title);
+		},
+		create: async (bot, v, a, key, prompt, due, chain) => {
+			const { provider, transport, launch, crew, options, autonomy } = a.task;
+			const schedule = v.scheduleId ? await schedulesStore.read(a.project, v.scheduleId) : null;
+			const name = schedule && due ? v.name + ' · ' + runWhen(schedule, due) : v.name;
+			const task = await createSheetTask(
+				a.project,
+				prompt,
+				provider,
+				transport,
+				a.approval === 'ask',
+				launch,
+				crew,
+				{
+					name: name.slice(0, 80),
+					...(options ? { options } : {}),
+					...(autonomy ? { autonomy } : {}),
+				},
+				false
+			);
+			const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR);
+			return store.updateTask(task, {
+				startedBy: { bot: bot.id, trigger: v.id, ...(a.chat ? { chat: a.chat } : {}) },
+				triggerEvent: key,
+				triggerChain: [...(chain ?? []), bot.id + '/' + v.id],
+				...(schedule && due
+					? {
+							scheduleRun: {
+								scheduleId: schedule.id,
+								due: new Date(due).toISOString(),
+								quiet: a.approval === 'start' && schedule.inTasks === 'needs-you',
+							},
+						}
+					: {}),
+			});
+		},
+		start: (key) => launches.request(key),
+		send: async (key, text) => (await sendToTask(key, text)) === 'sent',
+		record: (bot, entry) => botStore.record(bot, entry),
+		attention: (title, outcome) => {
+			void noticeLog
+				.addPlain({
+					kind: outcome === 'Approval required' ? 'proposal' : 'warning',
+					title,
+					body: t(currentLocale(), outcome),
+				})
+				.catch(() => {});
+		},
+		changed: botsChanged,
+		kick: () => {
+			clients.broadcast('schedules:changed', null);
+			void scheduler.kick();
+		},
+	});
+	triggerEngine = triggers;
+	const scheduler: Scheduler = new Scheduler({
+		triggers,
+		botPaused: async (id) => (await botStore.get(id).catch(() => null))?.paused ?? true,
 		store: schedulesStore,
 		tasks: async () => (await taskDiffs.decorate(await sessions.workspace())).tasks,
 		createRun: async (schedule, due, quiet) => {
@@ -6788,6 +6940,7 @@ void app.whenReady().then(async () => {
 		},
 		changed: () => {
 			clients.broadcast('schedules:changed', null);
+			botsChanged();
 			void refreshSchedulePending();
 		},
 		enabled: () => appliedSettings.modules.schedules,
@@ -6796,7 +6949,7 @@ void app.whenReady().then(async () => {
 		const list = appliedSettings.modules.schedules ? await scheduler.list().catch(() => []) : [];
 		const locale = currentLocale();
 		schedulePending = list.flatMap((item) =>
-			item.pendingMissed
+			item.pendingMissed && !item.botTrigger
 				? [
 						{
 							id: `schedule:${item.projectId}/${item.id}`,
@@ -6838,10 +6991,17 @@ void app.whenReady().then(async () => {
 	handle('schedules:create', (projectId: string, draft: ScheduleDraft) =>
 		scheduler.save(newSchedule(draft, projectId, newScheduleId(), Date.now()))
 	);
-	handle('schedules:edit', async (projectId: string, id: string, draft: ScheduleDraft) =>
-		scheduler.save(editedSchedule(await schedulesStore.read(projectId, id), draft, Date.now()))
-	);
-	handle('schedules:delete', (projectId: string, id: string) => scheduler.remove(projectId, id));
+	handle('schedules:edit', async (projectId: string, id: string, draft: ScheduleDraft) => {
+		const schedule = await schedulesStore.read(projectId, id);
+		return schedule.botTrigger
+			? triggers.editSchedule(schedule, draft)
+			: scheduler.save(editedSchedule(schedule, draft, Date.now()));
+	});
+	handle('schedules:delete', async (projectId: string, id: string) => {
+		const s = await schedulesStore.read(projectId, id);
+		if (s.botTrigger) return triggers.deleteSchedule(s);
+		return scheduler.remove(projectId, id);
+	});
 	handle('schedules:pause', async (projectId: string, id: string, paused: boolean) => {
 		await scheduler.setPaused(projectId, id, paused);
 	});
@@ -6867,7 +7027,7 @@ void app.whenReady().then(async () => {
 	powerMonitor.on('unlock-screen', () => void todoReminders.kick());
 	scheduleEvents = (key) => scheduler.taskEvent(key);
 	scheduleSettings = () => {
-		if (appliedSettings.modules.schedules) void scheduler.kick();
+		void scheduler.kick();
 	};
 	registerRead('templates:read', async () =>
 		(await TemplateStore.at(process.env.BRIGADIR_DATA_DIR)).read()

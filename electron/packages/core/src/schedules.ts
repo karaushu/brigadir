@@ -46,6 +46,7 @@ export type ScheduleRun = {
 	reason?: ScheduleRunReason;
 };
 export type Schedule = {
+	botTrigger?: { bot: string; trigger: string; name: string };
 	id: string;
 	projectId: string;
 	name: string;
@@ -263,6 +264,11 @@ export function isSchedule(value: unknown): value is Schedule {
 	return (
 		isRecord(value) &&
 		isScheduleId(value.id) &&
+		(value.botTrigger === undefined ||
+			(isRecord(value.botTrigger) &&
+				isId(value.botTrigger.bot) &&
+				isId(value.botTrigger.trigger) &&
+				typeof value.botTrigger.name === 'string')) &&
 		isId(value.projectId) &&
 		typeof value.name === 'string' &&
 		value.name.trim().length > 0 &&
@@ -421,7 +427,11 @@ export type DueDecision =
  * Slots since `checkedUntil` up to `now`. A slot is on time while it is no older than `graceMs` (the timer fired); older
  * ones are missed — the computer slept or the app was closed — and follow the schedule's «If missed».
  */
-export function dueDecision(schedule: Schedule, now: number, graceMs = 120_000): DueDecision {
+export function dueDecision(
+	schedule: Pick<Schedule, 'paused' | 'checkedUntil' | 'timeZone' | 'rule' | 'missed'>,
+	now: number,
+	graceMs = 120_000
+): DueDecision {
 	if (schedule.paused) return { kind: 'none' };
 	const slots = slotsBetween(
 		schedule.rule,

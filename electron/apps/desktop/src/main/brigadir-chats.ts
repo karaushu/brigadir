@@ -15,6 +15,9 @@ import {
 } from '@brigadir/transport';
 import {
 	brigadirCards,
+	isTrigger,
+	brigadirBotId,
+	type Trigger,
 	brigadirChatFollowUp,
 	brigadirChatPrompt,
 	brigadirChatTitle,
@@ -100,6 +103,7 @@ export function todoRemindOf(at: unknown, repeat: unknown, sound: unknown): Todo
 
 /** spec/settings-modules-and-onboarding#brigadir-chat: what the chat needs from the rest of main; injected so a test runs without Electron. */
 export type BrigadirChatDeps = {
+	proposeTrigger?(bot: string, rule: Trigger): Promise<void>;
 	/** `~/.brigadir/assistant` */
 	root: string;
 	dataRoot?: string;
@@ -209,12 +213,14 @@ export type BrigadirChatDeps = {
 	idleMs?: number;
 };
 type Live = {
+	trigger?: boolean;
 	id: string;
 	transport: AgentTransport | CodexAppServer | null;
 	/** spec/voice#voice-session: the chat was made by voice and runs on Codex's app-server. */
 	voice: boolean;
 	choice: BrigadirChatChoice | null;
 	busy: boolean;
+	idleWaiters?: Set<() => void>;
 	answering: boolean;
 	stopped: boolean;
 	options: AgentOption[];
@@ -435,8 +441,9 @@ export class BrigadirChats {
 					{ mode: 0o600 }
 				);
 				this.deps.send({ kind: 'row', id, row: full });
-				if (row.kind === 'failed') this.record(id, 'failed', row.message);
-				if (row.kind === 'done' && !row.stopped) {
+				if (row.kind === 'failed' && !this.live.get(id)?.trigger)
+					this.record(id, 'failed', row.message);
+				if (row.kind === 'done' && !row.stopped && !this.live.get(id)?.trigger) {
 					for (let i = rows.length - 1; i >= 0; i--) {
 						const part = rows[i]!;
 						if (part.kind === 'prompt' || part.kind === 'done' || part.kind === 'failed') break;
@@ -532,10 +539,43 @@ export class BrigadirChats {
 		}
 		return chat;
 	}
-	private async turn(id: string, text: string, attachments: PromptAttachment[], voice: boolean) {
+	async covered(chat: string, trigger: string, key: string, task: TaskKey, title: string) {
+		await this.card(chat, { type: 'covered', id: randomUUID(), trigger, key, task, title });
+	}
+	async triggerReply(id: string, text: string, name: string) {
+		await this.checkPause();
+		const meta = await this.meta(id);
+		if (!meta || meta.archived) throw Error('Missing chat');
+		await this.writeMeta({
+			...meta,
+			title: meta.title || name,
+			updatedAt: new Date().toISOString(),
+		});
+		void this.broadcastList();
+		await this.turn(
+			id,
+			'Write a message to the person here. Do not take actions.\n' + text,
+			[],
+			!!meta.voice,
+			name
+		);
+	}
+	private async turn(
+		id: string,
+		text: string,
+		attachments: PromptAttachment[],
+		voice: boolean,
+		trigger?: string
+	) {
 		const chat = this.liveChat(id, voice);
+		while (trigger && chat.busy) {
+			await new Promise<void>((wake) => (chat.idleWaiters ??= new Set()).add(wake));
+			await this.checkPause();
+			chat.controller.signal.throwIfAborted();
+		}
 		if (chat.busy) throw new Error('Brigadir is still answering');
 		chat.stopped = false;
+		chat.trigger = !!trigger;
 		const tools = new AbortController();
 		chat.tools = tools;
 		clearTimeout(chat.timer);
@@ -548,7 +588,7 @@ export class BrigadirChats {
 			chat.turn = (
 				await this.append(id, {
 					kind: 'prompt',
-					text,
+					text: trigger ?? text,
 					choice,
 					...(attachments.length ? { attachments } : {}),
 				})
@@ -618,6 +658,21 @@ export class BrigadirChats {
 				chat.answering = false;
 				tools.abort();
 			}
+			if (trigger) {
+				// Transport callbacks queue journal writes without waiting for the filesystem.
+				await this.writes.get(id);
+				const answer = (await this.rows(id)).some(
+					(row) =>
+						row.seq > (chat.turn ?? 0) &&
+						row.kind === 'event' &&
+						row.event.kind === 'message.delta' &&
+						row.event.role === 'assistant' &&
+						!row.event.subagentId &&
+						row.event.content.kind === 'text' &&
+						row.event.content.text.trim()
+				);
+				if (chat.stopped || !answer) throw Error('No reply');
+			}
 			await this.append(id, {
 				kind: 'done',
 				milliseconds: Date.now() - begun,
@@ -633,11 +688,18 @@ export class BrigadirChats {
 					message:
 						error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
 				});
+			if (trigger) throw error;
 		} finally {
-			chat.busy = false;
+			chat.trigger = false;
+			this.releaseTurn(chat);
 			this.deps.send({ kind: 'busy', id, busy: false });
 			this.idle(chat);
 		}
+	}
+	private releaseTurn(chat: Live) {
+		chat.busy = false;
+		for (const wake of chat.idleWaiters ?? []) wake();
+		chat.idleWaiters?.clear();
 	}
 	/** The agent closes 10 min after its last turn — never while a voice session is live on it. */
 	private idle(chat: Live) {
@@ -775,6 +837,7 @@ export class BrigadirChats {
 		clearTimeout(chat.timer);
 		chat.tools?.abort();
 		chat.controller.abort();
+		this.releaseTurn(chat);
 		chat.transport?.close();
 		this.deps.mcp.unregister(id);
 		for (const [card, wait] of this.waiting) if (wait.chat === id) this.answer(id, card, 'cancel');
@@ -965,7 +1028,7 @@ export class BrigadirChats {
 			)
 			.finally(() => {
 				chat.answering = false;
-				chat.busy = false;
+				this.releaseTurn(chat);
 				this.deps.send({ kind: 'busy', id: chat.id, busy: false });
 				this.idle(chat);
 			});
@@ -1045,6 +1108,8 @@ export class BrigadirChats {
 		// spec/bots#agent: a bot's chat has only the tools that act on work; a bot that may not start tasks shows why instead.
 		const bot = await this.deps.bot?.();
 		signal.throwIfAborted();
+		if (live?.trigger && !['memory_search', 'ask_task'].includes(method))
+			throw Error('Read-only trigger turn');
 		if (bot && !botChatTools.includes(method)) throw new Error(`Unknown tool ${method}`);
 		if (bot && method === 'create_task' && bot.permissions === 'read') {
 			await this.card(chat, {
@@ -1107,6 +1172,64 @@ export class BrigadirChats {
 				}
 				await this.card(chat, { type: 'question', id, question, state: 'declined' });
 				return 'declined';
+			}
+			case 'trigger_propose': {
+				const id = randomUUID(),
+					event = str('event'),
+					scheduled = event === 'Once' || event === 'Repeat';
+				const project = (await this.deps.projects()).find(
+					(p) => p.id === args.project || p.name === args.project
+				);
+				if (args.project && !project) throw Error('Unknown project');
+				const instructions = str('instructions');
+				const rule = {
+					schemaVersion: 1,
+					id,
+					name: str('name'),
+					listensTo: scheduled ? 'schedule' : 'brigadir',
+					event,
+					filters: scheduled
+						? {}
+						: {
+								...(project ? { project: project.id } : {}),
+								...(args.tag ? { tag: str('tag') } : {}),
+								...(args.list ? { list: str('list') } : {}),
+								...(args.startedBy ? { startedBy: str('startedBy') } : {}),
+							},
+					action:
+						args.action === 'task'
+							? {
+									kind: 'task',
+									chat,
+									project: project?.id,
+									approval: args.approval ?? 'ask',
+									task: {
+										provider: this.deps.choice().provider,
+										transport: 'gui',
+										prompt: instructions,
+									},
+								}
+							: { kind: 'reply', chat, instructions },
+					runOnce: scheduled ? event === 'Once' : args.runOnce === true,
+					paused: false,
+					draft: true,
+					createdAt: new Date().toISOString(),
+					...(scheduled
+						? {
+								timing: {
+									rule: args.rule,
+									timeZone: args.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
+									missed: args.missed ?? 'catch-up',
+									inTasks: 'needs-you',
+								},
+							}
+						: {}),
+				};
+				if (!isTrigger(rule) || !this.deps.proposeTrigger)
+					throw Error('Invalid trigger. Check event, schedule, project and filters.');
+				await this.deps.proposeTrigger(bot?.id ?? brigadirBotId, rule);
+				await this.card(chat, { type: 'trigger', id });
+				return 'Draft shown. Only the person can create this trigger.';
 			}
 			case 'create_task':
 				return this.proposeTask(chat, args, signal);

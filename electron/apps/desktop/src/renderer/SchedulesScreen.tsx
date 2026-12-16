@@ -1,3 +1,4 @@
+import { RunLine, runStyles } from './ui/RunRow';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import {
@@ -698,7 +699,7 @@ function RunRow({
 	const retry = failed ? (
 		<Button
 			size="s"
-			className={s.retry}
+			className={runStyles.retry}
 			onClick={(event) => {
 				event.stopPropagation();
 				void window.brigadir
@@ -708,36 +709,27 @@ function RunRow({
 			{t(locale, 'Retry')}
 		</Button>
 	) : null;
-	const content = (
-		<>
-			<span className={s.glyph} style={{ color: glyph.tone }}>
-				<Glyph name={glyph.name} size={14} />
-			</span>
-			<time>{time}</time>
-			<span className={s.runText}>
-				<b>{label}</b>
-				{reason && <small>{reason}</small>}
-			</span>
-			<em>
-				{tag}
-				{retry}
-			</em>
-		</>
-	);
 	return (
-		<div
-			className={s.run}
-			data-missed={(run.status !== 'started' && !failed) || undefined}
-			data-bad={run.status === 'failed-to-start' || undefined}>
-			{task && (
-				<button
-					className={s.runOpen}
-					aria-label={`${t(locale, 'Open task')} · ${task.title}`}
-					onClick={() => onOpenTask(schedule.projectId, task.id)}
-					data-run-task={task.id}
-				/>
-			)}
-			{content}
-		</div>
+		<RunLine
+			time={time}
+			glyph={glyph}
+			label={label}
+			reason={reason}
+			tail={
+				<>
+					{tag}
+					{retry}
+				</>
+			}
+			missed={run.status !== 'started' && !failed}
+			bad={run.status === 'failed-to-start'}
+			{...(task
+				? {
+						task: task.id,
+						open: () => onOpenTask(schedule.projectId, task.id),
+						title: t(locale, 'Open task') + ' · ' + task.title,
+					}
+				: {})}
+		/>
 	);
 }

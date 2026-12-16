@@ -22,6 +22,7 @@ test('keeps a note as a plain .md file with its project and tasks beside it', as
 			tasks: 1,
 		});
 		await store.write(id, 'Ідеї на тиждень\n');
+		expect((await store.read(id)).createdAt).toBe(meta.createdAt);
 		expect((await store.list()).map((n) => n.title)).toEqual(['Ідеї на тиждень']);
 	} finally {
 		await rm(root, { recursive: true, force: true });

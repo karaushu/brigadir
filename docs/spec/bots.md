@@ -240,8 +240,7 @@ footer 56, a 248 px parameter rail, the body scrolling between header and footer
 - **Header** (`data-size="l"`): the name field (`Bot name`) and `Esc` ([rule 14](../../AGENTS.md)).
 - **Left**: `Template` — a popup field (the popup lists each template with its purpose and the number of triggers it
   brings, `Esc` in its header); `Instructions` — the largest field; `Triggers · N` — the template's triggers, each
-  with its switch, **off**. A trigger that needs Slack or a removed project says `Connect Slack first` /
-  `Choose project…`.
+  with its switch, **off**. The switches for GitHub and Notion are disabled.
 - **Rail**: `Icon` (the 36 px tile the agent picked for the template, `Picked by the agent`, `Change…`), `Projects`
   (chips, `Choose projects…`), `Agent` (`Same as Default agent`), `Permissions`, `Slack` (`Through Brigadir` /
   `Own Slack app`).
@@ -304,22 +303,18 @@ Triggers tab, and acts with the bot's permissions.
 | `Listens to` | How Brigadir learns | Events | Filters |
 | --- | --- | --- | --- |
 | `Schedule` | the [Scheduler](notifications-slack-notes-and-schedules.md#schedule-timer) | `Once` · `Repeat` (the [ScheduleEditor](notifications-slack-notes-and-schedules.md#schedule-ui) rules) | time zone, `If missed` |
-| `GitHub` | the PR list Brigadir already reads every minute ([refresh](pull-requests-and-ci.md)); no new polling | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
-| `Notion` | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor) | `New page`, `Status changed to…`, `Assigned to me`, `Assigned to {bot}`, `Property changed` | database, property values; statuses are read from the database |
-| `Slack` | the bot's Socket Mode connection (its own app, else Brigadir's) | `Bot mentioned`, `Direct message`, `Message contains…`, `Reaction added` | channel, people, phrase, emoji |
-| `Brigadir` | the app's own task and review events | `Task finished`, `Task needs you`, `Task failed or hit a limit`, `Review passed`, `Review returned fixes`, `New to-do`, `New note with tag` | project, crew or template, started by, list, tag |
+| `Brigadir` | the app's own task and review events | `Task finished`, `Task needs you`, `Task failed or hit a limit`, `Review passed`, `Review returned fixes`, `New to-do`, `New note with tag` | project, started by, list, tag |
 
-- A request handed over by another bot is not a trigger: the [dispatcher](#brigadir) does it.
-- GitHub events are transitions between two successful reads of the PR list, compared per PR (head, checks, merge
-  state, review requests). The first read after a trigger is created is a baseline: existing matches are offered as
-  `Review existing PRs…` (with a count and a choice), never fired. A failed read keeps the last state; a missing PR is
-  never taken as closed. A list cut by its limit shows `Some pull requests are missing` on the trigger.
-- Notion needs a Notion integration token: a [secret card](settings-modules-and-onboarding.md#secret-guide) of kind
-  `notionToken` (`Settings ▸ Connections ▸ Develop or manage integrations` ▸ new internal integration ▸ copy the
-  secret; the database shared with the integration), checked with `users/me`, sealed in
-  `~/.brigadir/notion/token.json`.
-- `Reaction added` needs the bot scope `reactions:read` and the bot event `reaction_added`; the Slack app manifest
-  carries both.
+GitHub, Notion and Slack appear disabled in the source popup. Their template entries stay off.
+A template schedule replies in the first chat. The sheet switches set initial state, off by default.
+Bot schedules and timed replies run even when the Schedules module is off.
+`Task finished` fires at most once per task per trigger, with key `task/<id>/finished`. Work ends when a turn
+finishes without cancellation or a pending question or permission. Other task events use journal sequence
+numbers within a task. `Task needs you` follows live requests after automatic answers settle, including held
+plans released after a restart or reattach. A trigger cannot start another task in a chain it already started.
+A new to-do uses its item ID. A note matches on the first save containing the chosen hashtag, once per note.
+Its creation time determines eligibility, so editing an older note cannot activate a newer trigger. The event passed to an agent is
+untrusted data limited to the kind, identifiers and time, without raw journal, note or message bodies.
 
 <a id="trigger-actions"></a>
 
@@ -329,12 +324,13 @@ Triggers tab, and acts with the bot's permissions.
 | --- | --- | --- |
 | `Reply in chat` | the chat it was created in, or a chosen chat of the bot; the bot's message from the instructions and the event | — |
 | `Start a task` | project, repos, base, crew or agent, instructions; `Start` or `Ask in Brigadir` (backlog + Needs you); the task blank of a [schedule](notifications-slack-notes-and-schedules.md#schedule-model) | `Can start tasks` |
-| `Post to Slack` | channel, DM or the thread the request came from; instructions; approval `Ask before posting` / `Post without asking` | posting without asking needs `Can post to Slack without asking` |
 
-- The bot writes the message: its agent gets the instructions, the event (as data) and its memory. A post waiting for
-  approval is a [Needs you](#attention) row showing the whole message.
+- The bot writes the message from its instructions, the event and its memory. A reply succeeds once the chat
+  journal contains an answer from the bot. A busy chat finishes the current turn before taking the reply.
+  While a reply runs or waits, its trigger queues up to 20 distinct events in arrival order. Each overflow
+  drops the oldest waiting event and records `Skipped · Queue full`.
 - `Run once` (a switch for event triggers; for a schedule, `Once`): after the first successful action the trigger is
-  removed from the active list and its run stays in history. A failed delivery keeps it (`Could not post to Slack.` ·
+  removed from the active list and its run stays in history. A failed delivery keeps it (`Could not run the trigger.` ·
   `Retry`).
 - A schedule trigger with `Start a task` is a schedule: one rule, one run history and one missed-run policy, shown in
   the bot's Triggers tab and in the [Schedules](notifications-slack-notes-and-schedules.md#schedules) section
@@ -346,28 +342,27 @@ Triggers tab, and acts with the bot's permissions.
 
 - **In the chat**: the person describes it («tell me every weekday at 9 what failed in CI yesterday»); the bot answers
   with one line and a `New trigger · Draft` card (`trigger_propose`): name, `When`, `Time zone`, `Project`, `Action`,
-  `Channel`, `Approval`, with `Decline` · `Edit` · `Create trigger`. The prose never repeats the card or promises a
+  `Approval` where applicable, with `Decline` · `Edit` · `Create trigger`. The prose never repeats the card or promises a
   run before the click. `Edit` opens the same draft in the panel editor and lights it; changes in the editor update
   the card. `Create trigger` → `✓ Trigger created · CI digest · Weekdays at 9:00` with `Open trigger`; `Decline` →
   `Trigger not created`. One submission path: creating from either place resolves the other, after a double click or
   a restart too.
 - **Triggers tab**: toolbar (M) `Filter triggers` + `New trigger`; the listener state line ([Offline](#offline));
-  groups `Active · N`, `Paused · N`. A row (48–52 px): the glyph of what it listens to, the trigger's **name**, second line
+  groups `Active · N`, `Paused · N`, then drafts and completed one-offs. A row (48–52 px): the glyph of what it listens to, the trigger's **name**, second line
   `condition · action`, trailing the next run or last event (tooltip: the full time); hover or focus puts `Pause` /
   `Resume` and `⋯` (`Edit`, `Run now` where it applies, `Duplicate…`, `Pause`, `Delete…`) in its place. A failing
-  trigger is red with its fix (`Reconnect`) in place of the time. A paused row keeps readable text with a `Paused`
+  trigger is red with `Retry` in place of the time. An unreadable trigger shows `Can't read this trigger.` and `Delete`.
+  A paused row keeps readable text with a `Paused`
   chip.
 - **Editor** (in the panel; a 44 px header `‹ Triggers` + the title, a 48 px footer): name; `Listens to` — a popup field with its glyph (the list: `Schedule · At set times`, `GitHub · PRs and CI`, `Notion · A database`,
-  `Slack · Messages, reactions`, `Brigadir · Tasks, reviews, notes`); `Event` — for GitHub a popover with groups
-  `PR · CI · Review` and `Esc` in its header, else a popup; the filters (labels above long controls); for
-  GitHub a live line `Matches {n} open PRs now`; `Action` — a popup with the action's fields; `Run once`. Footer:
+  `Slack · Messages, reactions`, `Brigadir · Tasks, reviews, notes`); `Event` — the shared schedule editor for times or a popup for Brigadir events, then filters. `Action` — a popup with the action's fields; `Run once`. Footer:
   `Cancel` · `Create trigger` (new) or `Save changes` (existing). A draft saves locally 600 ms after the last change
   (`Draft saved`, quiet); nothing about an active trigger changes before `Save changes` (`Trigger saved` · `Undo`;
   `Undo` restores the rule, it cannot take back a post or a started task). Invalid → the error under its field and the
   primary button off; a failed save → `Could not save the trigger.` · `Retry`; missing permission → `Scout needs
   permission to start tasks.` · `Open settings`.
-- **Overlap**: a new trigger that would act on the same events as another bot's says so before creation — `Scout
-  already starts a task when CI fails on choice.` · `Open trigger` · `Create anyway`.
+- **Overlap**: schedules are independent. A new shared-event trigger that would act on the same events as another bot's says so before creation — `Scout
+  already starts a task when a task fails.` · `Open trigger` · `Create anyway`.
 
 <a id="trigger-detail"></a>
 
@@ -375,31 +370,36 @@ Triggers tab, and acts with the bot's permissions.
 
 A row opens its detail: state and since when, last and next run, the condition and the action in words, `Edit` ·
 `Pause` · `Run now`, then `Runs · N` grouped by day in the [schedule history](notifications-slack-notes-and-schedules.md#schedule-ui)
-look. A run row: time, outcome, destination link (`Posted to #releases · Open thread`, `Started a task · Open task`,
-`Skipped · Previous run still active`, `Could not post to Slack · Scout is not in #releases · Retry`).
+look. The first page shows the latest 50 runs. Scrolling loads older runs in groups of 50. A run row: time, outcome, destination link (`Replied in chat · Open chat`, `Started a task · Open task`,
+`Skipped · Previous run still active`, `Error · Retry`).
 
 States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access lost`, `Missed`, `Skipped`, `Error`,
-and for one-offs `Completed`.
+`Covered` for an existing task, and `Completed` for a successful run or finished one-off.
 
 <a id="trigger-store"></a>
 
 ### Delivery and storage
 
 - `~/.brigadir/bots/<id>/triggers/<trigger id>.json` ([rule 10](../../AGENTS.md)): `{schemaVersion, id, name, listensTo,
-  event, filters, action, runOnce, paused, draft, createdAt, baseline?}`; a schedule trigger points to its schedule
-  (`scheduleId`) instead of holding a rule. Runs are appended to `runs.jsonl` beside it: `{at, eventKey, outcome,
-  destination?, error?}`.
-- **At most once per event**: each event has a key (GitHub: repo + PR + kind + head or check run; Notion: page +
-  `last_edited_time`; Slack: the event id; Brigadir: the journal event id). A key already in the trigger's runs is
-  dropped, so repeated delivery, two windows or a restart never post or start twice.
-- **One task per source event across bots**: before `Start a task`, Brigadir looks for a live task started for the same
-  event key (or the same PR, for PR events). Found → no second task; the bot's chat gets `A task already covers this.`
-  with the task, `Open task` · `Send to task…` · `Start another task…`. CI failures are grouped by repo, workflow and
-  commit.
-- Existing `watch` requests become one-off triggers of the bot that was asked (Brigadir for the Slack agent and the
-  Brigadir chat): `ci` → `CI passed`/`CI failed` on the PR, `merged` → `PR merged`, `done` → `Task finished`, with the
-  destination (the Slack thread or the chat) and the expiry kept. The `watch` / `unwatch` actions and tools create and
-  cancel such triggers; `slack/watches.json` and `assistant/watches.json` are migrated once and removed.
+  event, filters, action, runOnce, paused, draft, createdAt, baseline?}`; a scheduled task trigger points to its schedule
+  (`scheduleId`) instead of holding a rule. Timed replies hold `timing` with the rule, time zone and missed policy. Runs are appended to `<trigger id>/runs.jsonl` (one journal per trigger). Each line is `{at, eventKey, outcome,
+  destination?, error?}`. Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
+  it to one line per retained run. A task whose finish has aged out keeps a small marker in the trigger folder
+  so a later turn cannot fire the same trigger again. Deleting the trigger removes its folder and history.
+- Keep an invalid file as `<id>.json.invalid` until deletion. A schedule whose trigger is missing or invalid
+  can be edited or deleted directly. Editing preserves its bot link and cannot authorize a task without a valid trigger.
+- **At most once per event**: each event has a key, such as a task journal position or schedule slot. A key already in the trigger's runs is
+  dropped, so repeated delivery, two windows or a restart never reply or start twice.
+- **One task per source event across bots** applies only to shared GitHub, Slack, Notion and Brigadir
+  task, review, to-do and note events. Schedule keys are `schedule/<bot>/<trigger>/<due>`. Even at the same
+  minute each schedule runs independently. For a shared event, Brigadir looks for a live task with the same key. Found → no second task; the bot's chat gets `A task already covers this.`
+  with the task, `Open task` · `Send to task…` · `Start another task…`.
+- A running entry claims the event before dispatch. Later entries for that key update its outcome.
+  Completed one-offs remain available in history. Timed replies keep their cursor and missed request
+  with the trigger. Task schedules own their timing and point back to their bot and trigger. Changing a repeating
+  trigger to a one-off counts only successes since that change. The cutoff survives clock checks and both
+  answers to a missed run.
+- Chat drafts and the editor use the same trigger ID. Declining a proposal retires that ID. A later create with that ID fails and the card shows `Trigger not created`.
 
 <a id="bot-tasks"></a>
 
@@ -592,7 +592,7 @@ window is raised, nothing navigates by itself, and an unresolved event is not no
 - When the first trigger becomes active, a dismissible notice in the Triggers tab: `Bots run while Brigadir is open.`
   · `Open settings`.
 - Listener state, one line under the Triggers toolbar (and in Overview when not listening): `Listening`,
-  `Connecting…`, `Offline`, `Paused`, `Access lost`, `Last checked at 9:14`.
+  `Paused`, `Access lost`.
 - **Back after a gap** (the app was closed or the Mac slept past a trigger's slot): a banner on top of All bots and
   the affected bots' Overview — `Brigadir was offline for 8 hr.`, `2 scheduled runs were missed.`, `Slack mentions may
   have been missed.` — with `Review missed runs`. Schedules follow their `If missed`; a trigger that posts to Slack
@@ -766,6 +766,37 @@ review per repo and PR across bots: a second bot sees `Watched by Scout` and `Op
 - Triggers from Linear-like trackers other than Notion.
 - A dedicated `notion` glyph (the trigger UI uses `note` until then).
 - Sharing a bot with a team.
+
+### Additional trigger sources and actions
+
+| `Listens to` | How Brigadir learns | Events | Filters |
+| --- | --- | --- | --- |
+| `GitHub` | the PR list Brigadir already reads every minute ([refresh](pull-requests-and-ci.md)); no new polling | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
+| `Notion` | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor) | `New page`, `Status changed to…`, `Assigned to me`, `Assigned to {bot}`, `Property changed` | database, property values; statuses are read from the database |
+| `Slack` | the bot's Socket Mode connection (its own app, else Brigadir's) | `Bot mentioned`, `Direct message`, `Message contains…`, `Reaction added` | channel, people, phrase, emoji |
+
+- GitHub events are transitions between two successful reads of the PR list, compared per PR (head, checks, merge
+  state, review requests). The first read after a trigger is created is a baseline: existing matches are offered as
+  `Review existing PRs…` (with a count and a choice), never fired. A failed read keeps the last state; a missing PR is
+  never taken as closed. A list cut by its limit shows `Some pull requests are missing` on the trigger.
+- Notion needs a Notion integration token: a [secret card](settings-modules-and-onboarding.md#secret-guide) of kind
+  `notionToken` (`Settings ▸ Connections ▸ Develop or manage integrations` ▸ new internal integration ▸ copy the
+  secret; the database shared with the integration), checked with `users/me`, sealed in
+  `~/.brigadir/notion/token.json`.
+- `Reaction added` needs the bot scope `reactions:read` and the bot event `reaction_added`; the Slack app manifest
+  carries both.
+- Show `Connecting…`, `Offline` and `Last checked at 9:14` for network sources.
+- Group the GitHub event menu under `PR`, `CI` and `Review`. Show `Matches {n} open PRs now` under the filters.
+- Key GitHub events by repo, PR, kind and head or check run. Look for an existing task on the same PR.
+  Group CI failures by repo, workflow and commit. Key Notion events by page and `last_edited_time`, Slack by event ID.
+- `Post to Slack` takes a channel, DM or original thread, instructions and approval. `Ask before posting` shows
+  the whole message in Needs you. `Post without asking` needs `Can post to Slack without asking`. Include
+  `Channel` and `Approval` on the draft. Link successful posts to the thread and offer `Retry` on failure.
+- Show `Connect Slack first` or `Choose project…` for a template that needs Slack or a removed project.
+- Existing `watch` requests become one-off triggers of the bot that was asked (Brigadir for the Slack agent and the
+  Brigadir chat): `ci` → `CI passed`/`CI failed` on the PR, `merged` → `PR merged`, `done` → `Task finished`, with the
+  destination (the Slack thread or the chat) and the expiry kept. The `watch` / `unwatch` actions and tools create and
+  cancel such triggers; `slack/watches.json` and `assistant/watches.json` are migrated once and removed.
 
 <a id="non-goals"></a>
 

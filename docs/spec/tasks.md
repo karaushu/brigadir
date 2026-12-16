@@ -62,7 +62,7 @@ Rules:
 <a id="launch-sheet"></a>
 ## New task sheet
 
-One sheet (`NewTask.tsx`) serves New task, Edit task… (backlog), Duplicate task…, Continue in a new task, schedule creation and "Task options…" from an agent proposal. It is an in-app modal with the shared `PopupClose` (`Esc`) in the header; footer actions keep their own buttons.
+One sheet (`NewTask.tsx`) serves New task, Edit task… (backlog), Duplicate task…, Continue in a new task, schedule creation a bot suggestion (project, title and evidence), and "Task options…" from an agent proposal. It is an in-app modal with the shared `PopupClose` (`Esc`) in the header; footer actions keep their own buttons.
 
 <a id="sheet-layout"></a>
 ### Layout

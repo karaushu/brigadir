@@ -10,7 +10,7 @@
 .label {
 	font-size: var(--text-12);
 	color: var(--fg2);
-	white-space: nowrap;
+	white-space: var(--form-label-wrap, nowrap);
 }
 .control {
 	display: flex;

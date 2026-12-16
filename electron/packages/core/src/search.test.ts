@@ -335,3 +335,15 @@ describe('spec/search-menus-and-commands#search-tabs Search Everywhere', () => {
 		expect(searchCount('en', 'file', 2)).toBe('2 files');
 	});
 });
+
+it.each(['linux', 'darwin', 'win32', null] as const)(
+	'indexes Open at login only for supported local windows (%s)',
+	(platform) => {
+		for (const locale of ['en', 'uk'] as const) {
+			const rows = searchSettings('Open at login', defaultAppSettings, locale, platform);
+			expect(rows.some((row) => row.id === 'open-at-login')).toBe(
+				platform === 'darwin' || platform === 'win32'
+			);
+		}
+	}
+);

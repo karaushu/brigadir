@@ -217,12 +217,14 @@ export class BotStore {
 	}
 	/** spec/bots#bot-settings: every field saves at once; Brigadir's name, icon, projects and permissions are not its own to change. */
 	async update(id: string, patch: BotPatch): Promise<Bot> {
-		if (id === brigadirBotId) throw new Error('Brigadir’s settings are in Settings.');
+		if (id === brigadirBotId && Object.keys(patch).some((k) => k !== 'scheduledChecks'))
+			throw new Error('Brigadir’s settings are in Settings.');
 		return this.edit(id, async (bot) => {
 			if (patch.name !== undefined && (await this.taken(patch.name, id)))
 				throw new Error('A bot with this name exists.');
 			return {
 				...bot,
+				...(patch.scheduledChecks !== undefined ? { scheduledChecks: patch.scheduledChecks } : {}),
 				...(patch.settings && bot.template === 'prReviewer' ? { settings: patch.settings } : {}),
 				...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
 				...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
@@ -314,6 +316,7 @@ export class BotStore {
 		const named = (n: number) => `${source.name.slice(0, 40 - ` ${n}`.length).trimEnd()} ${n}`;
 		const copy: Bot = {
 			...source,
+			scheduledChecks: false,
 			folded: {},
 			visited: 0,
 			id: randomUUID(),

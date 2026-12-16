@@ -1,5 +1,43 @@
 import { formatTokenCount } from './change-count';
 const uk = {
+	Suggestions: 'Пропозиції',
+	'ntn_…': 'ntn_…',
+	'Find suggestions': 'Знайти пропозиції',
+	'Scheduled checks': 'Перевірки за розкладом',
+	'Once a day while Brigadir is open.': 'Раз на день, поки Brigadir відкритий.',
+	'Don’t suggest this again': 'Більше цього не пропонувати',
+	'View evidence': 'Переглянути підстави',
+	'Could not find suggestions.': 'Не вдалося знайти пропозиції.',
+	'No suggestions': 'Немає пропозицій',
+	Startup: 'Запуск',
+	'Open at login': 'Відкривати під час входу',
+	'Start Brigadir when you sign in.': 'Запускати Brigadir під час входу в систему.',
+	'Brigadir was offline for {t}.': 'Brigadir не працював {t}.',
+	'{n} hr': '{n} год',
+	'{n} scheduled run was missed.': 'Пропущено {n} запуск за розкладом.',
+	'{n} scheduled runs were missed. (few)': 'Пропущено {n} запуски за розкладом.',
+	'{n} scheduled runs were missed. (many)': 'Пропущено {n} запусків за розкладом.',
+	'{n} scheduled runs were missed.': 'Пропущено {n} запуску за розкладом.',
+	'Slack mentions may have been missed.': 'Деякі згадки у Slack могли загубитися.',
+	'Review missed runs': 'Переглянути пропущені',
+	'Status changed to…': 'Стан змінився на…',
+	'Assigned to me': 'Призначено мені',
+	'Property changed': 'Властивість змінилася',
+	Database: 'База даних',
+	'Property values': 'Значення властивостей',
+	'Notion user ID or name': 'ID або імʼя в Notion',
+	'Notion integration token': 'Токен інтеграції Notion',
+	'Brigadir reads the databases shared with this integration.':
+		'Brigadir читає бази даних, доступні цій інтеграції.',
+	'In Notion, open Settings ▸ Connections ▸ {page}.':
+		'У Notion відкрий Settings ▸ Connections ▸ {page}.',
+	'Develop or manage integrations': 'Develop or manage integrations',
+	'Create an internal integration and copy its secret.':
+		'Створи внутрішню інтеграцію і скопіюй її токен.',
+	'Share the database with the integration.': 'Надай інтеграції доступ до бази даних.',
+	'Could not connect to Notion.': 'Не вдалося підключитися до Notion.',
+	'No shared databases': 'Немає доступних баз даних',
+	'Choose a database': 'Вибрати базу даних',
 	// spec/bots#pr-reviewer
 	'Ready for you': 'Готовий для тебе',
 	'Watched by {bot}': 'Стежить {bot}',
@@ -5672,6 +5710,8 @@ export function attachmentLabel(
 }
 /** Keys whose English text is shared with another key of a different Ukrainian word. */
 const english: Partial<Record<MessageKey, string>> = {
+	'{n} scheduled runs were missed. (few)': '{n} scheduled runs were missed.',
+	'{n} scheduled runs were missed. (many)': '{n} scheduled runs were missed.',
 	'PR reviewer instructions':
 		"Reviews pull requests, follows fixes and tells you when they're ready.\n\nStarts a review task when someone requests your review or a PR from a Brigadir task opens or becomes ready for review. Hands findings to the original task's agent, prepares comments for other authors and checks new commits. Saves drafts; adds ready PRs to Needs you.",
 	'CI watcher instructions':
@@ -7247,4 +7287,24 @@ export function reviewerCount(
 		case 'drafts':
 			return draftCount(locale, count) + ' для тебе';
 	}
+}
+
+export function offlineCopy(locale: Locale, milliseconds: number, count: number) {
+	const hours = milliseconds >= 3600000;
+	const time = Math.max(1, Math.round(milliseconds / (hours ? 3600000 : 60000)));
+	const duration = t(locale, hours ? '{n} hr' : '{n} min').replace(
+		'{n}',
+		time.toLocaleString(locale)
+	);
+	const forms = {
+		one: '{n} scheduled run was missed.',
+		few: '{n} scheduled runs were missed. (few)',
+		many: '{n} scheduled runs were missed. (many)',
+		other: '{n} scheduled runs were missed.',
+	} as const;
+	const form = new Intl.PluralRules(locale).select(count) as keyof typeof forms;
+	return {
+		title: t(locale, 'Brigadir was offline for {t}.').replace('{t}', duration),
+		note: t(locale, forms[form]).replace('{n}', count.toLocaleString(locale)),
+	};
 }

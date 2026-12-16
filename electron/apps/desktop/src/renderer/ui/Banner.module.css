@@ -90,3 +90,18 @@
 .banner[data-banner='s'] > button {
 	margin-block: -1px;
 }
+
+.banner[data-wrap] {
+	flex-wrap: wrap;
+	padding: 10px;
+	gap: 6px;
+	color: var(--fg);
+	font-size: var(--text-13);
+	line-height: 18px;
+}
+.banner[data-wrap] > div {
+	flex-basis: 220px;
+}
+.banner[data-wrap] small {
+	font-size: var(--text-12);
+}

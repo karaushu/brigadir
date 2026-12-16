@@ -34,6 +34,7 @@ import {
 	t,
 	brigadirCards,
 	githubEvents,
+	notionEvents,
 	slackTriggerEvents,
 	isTrigger,
 	brigadirBotId,
@@ -1856,14 +1857,18 @@ export class BrigadirChats {
 						? 'schedule'
 						: githubEvents.some((x) => x === event)
 							? 'github'
-							: slackTriggerEvents.some((x) => x === event)
-								? 'slack'
-								: 'brigadir',
+							: notionEvents.some((x) => x === event)
+								? 'notion'
+								: slackTriggerEvents.some((x) => x === event)
+									? 'slack'
+									: 'brigadir',
 					event,
 					filters: scheduled
 						? {}
 						: {
-								...(project ? { project: project.id } : {}),
+								...(project && !notionEvents.some((x) => x === event)
+									? { project: project.id }
+									: {}),
 								...(isRecord(args.filters) ? args.filters : {}),
 								...(args.tag ? { tag: str('tag') } : {}),
 								...(args.list ? { list: str('list') } : {}),
@@ -1900,7 +1905,7 @@ export class BrigadirChats {
 								timing: {
 									rule: args.rule,
 									timeZone: args.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone,
-									missed: args.missed ?? 'catch-up',
+									missed: args.missed ?? (args.action === 'post' ? 'ask' : 'catch-up'),
 									inTasks: 'needs-you',
 								},
 							}

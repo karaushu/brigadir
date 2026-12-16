@@ -1,3 +1,4 @@
+import { NotionPicker } from './ui/NotionPicker';
 import { useEffect, useRef, useState } from 'react';
 import {
 	botCount,
@@ -115,7 +116,11 @@ export function NewBot({
 		else apply(next);
 	};
 	const trimmed = name.trim();
-	const valid = botNameValid(trimmed) && !botNameTaken(trimmed, bots);
+	const [database, setDatabase] = useState('');
+	const valid =
+		(template !== 'notionTriage' || !enabledTriggers.length || !!database) &&
+		botNameValid(trimmed) &&
+		!botNameTaken(trimmed, bots);
 	const color = icon?.color ?? botTemplate(template).icon.color;
 	const owner: IconOwner = {
 		id: 'new-bot',
@@ -168,6 +173,7 @@ export function NewBot({
 				draft: {
 					name: trimmed,
 					enabledTriggers,
+					...(template === 'notionTriage' && database ? { notionDatabase: database } : {}),
 					template,
 					instructions,
 					// The person's image is saved once the bot has its folder.
@@ -252,6 +258,9 @@ export function NewBot({
 											{t(locale, 'Triggers')} ·{' '}
 											{new Intl.NumberFormat(locale).format(triggers.length)}
 										</span>
+										{template === 'notionTriage' && (
+											<NotionPicker locale={locale} value={database} change={setDatabase} />
+										)}
 										<div className={s.triggers} data-size="s">
 											{triggers.map((trigger, index) => (
 												<div
@@ -274,7 +283,7 @@ export function NewBot({
 															trimmed || t(locale, 'Bot name')
 														)}
 														checked={enabledTriggers.includes(index)}
-														disabled={trigger.source === 'notion'}
+
 														onChange={(on) =>
 															setEnabledTriggers((ids) =>
 																on ? [...ids, index] : ids.filter((i) => i !== index)

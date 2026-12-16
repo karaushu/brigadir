@@ -1,3 +1,7 @@
+import { BotSuggestions } from './bot-suggestions';
+import { loginItem } from './login-item';
+import { BotGaps } from './bot-gaps';
+import { Notion, NotionAccessLost } from './notion';
 import type { BotProjects } from './bot-tools';
 import './data-dir-move';
 import { homedir, tmpdir } from 'node:os';
@@ -1803,6 +1807,7 @@ const sharedTodoStore = () =>
 		process.env.BRIGADIR_DATA_DIR,
 		(change) => {
 			clients.broadcast('todo:changed', change);
+			slackBotsChanged?.();
 			// spec/todo-and-slack-inbox#slack-inbox-to-todo: the Slack section's targets name the lists as they are now.
 			slack.inbox?.viewChanged();
 			// spec/todo-and-slack-inbox#todo-reminder: any list change re-arms the reminders' timer.
@@ -1963,8 +1968,9 @@ function memoryPass(key: TaskKey) {
  * reads the person's new words in a task and keeps what will matter again. Without an agent the cursor stays, so the next turn reads them.
  */
 async function runMemoryPass(key: TaskKey) {
+	const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR);
+	if ((await store.task(key)).triggerEvent?.startsWith('notion/')) return;
 	const memory = await sharedMemory(),
-		store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
 		file = await safePath(await store.taskDir(key), 'events.jsonl'),
 		from = await memory.cursor(key),
 		{ words, cursor } = await memoryWords(file, from);
@@ -4270,7 +4276,10 @@ void app.whenReady().then(async () => {
 		if (archiveChanged) void taskArchives.autoArchive().catch(() => {});
 		if (modulesChanged) scheduleSettings?.();
 		// spec/todo-and-slack-inbox#todo: the Slack section's `Add to Todo` follows the Todo module.
-		if (todoChanged) slack.inbox?.viewChanged();
+		if (todoChanged) {
+			slack.inbox?.viewChanged();
+			botsChanged();
+		}
 		// spec/todo-and-slack-inbox#todo-reminder: switched on, missed reminders come back; off, the timer stops arming.
 		if (todoChanged) void todoReminders.kick();
 		if (modulesChanged) for (const listener of chatModuleListeners) listener();
@@ -4930,6 +4939,27 @@ void app.whenReady().then(async () => {
 	app.on('will-quit', () => noteChats.closeAll());
 	// spec/settings-modules-and-onboarding#brigadir-chat: the Brigadir section's chats; their tools are served here through `mcp-relay`.
 	const dataRoot = await resolveDataRoot(process.env.BRIGADIR_DATA_DIR);
+	const gaps = new BotGaps(dataRoot, () => botsChanged());
+	await gaps.load();
+	const heartbeat = () => void gaps.active(Date.now()).catch(() => {});
+	heartbeat();
+	const heartbeatTimer = setInterval(heartbeat, 60000);
+	heartbeatTimer.unref();
+	app.once('will-quit', () => clearInterval(heartbeatTimer));
+	let recordedQuit = false;
+	quitWaits.push({
+		name: 'botActivity',
+		busy: () => !recordedQuit,
+		wait: () => {
+			recordedQuit = true;
+			return gaps.active(Date.now());
+		},
+	});
+	powerMonitor.on('suspend', () => void gaps.suspend(Date.now()).catch(() => {}));
+	powerMonitor.on('resume', () => void gaps.resume(Date.now()).catch(() => {}));
+	const notion = new Notion(dataRoot, () =>
+		(remoteTestHooks(process.env, app.isPackaged).vault ?? electronVault)()
+	);
 	brigadirMcp = new BrigadirChatMcp(
 		join(dataRoot, 'run', 'brigadir-chat.sock'),
 		join(servicesDir, 'mcp-relay'),
@@ -5220,7 +5250,50 @@ void app.whenReady().then(async () => {
 			}
 		return brigadirChats;
 	};
+	const suggestions = new BotSuggestions({
+		root: dataRoot,
+		bot: (id) => botStore.get(id),
+		workspace: () => sessions.workspace(),
+		todo: sharedTodoStore,
+		enabled: () => appliedSettings.modules.todo,
+		locale: currentLocale,
+		changed: () => botsChanged(),
+		generate: async (bot, prompt) => {
+			const agent = bot.agent;
+			const provider = agent?.provider ?? appliedSettings.agents.provider;
+			if (!appliedSettings.agents.enabled[provider]) throw Error('Agent disabled');
+			return writeHintOneShot(
+				prompt,
+				AbortSignal.timeout(120000),
+				{
+					provider,
+					model: agent?.model ?? null,
+					preferredModel: null,
+					name: null,
+					effort: agent?.effort ?? null,
+				},
+				12000,
+				110000
+			);
+		},
+		record: async (id, ok, outcome) => {
+			await botStore.record(id, {
+				kind: ok ? 'checked' : 'failed',
+				source: 'suggestions',
+				outcome,
+			});
+			await noticeLog
+				.addPlain({
+					kind: ok ? 'info' : 'warning',
+					title: (await botStore.get(id)).name,
+					body: outcome,
+				})
+				.catch(() => {});
+		},
+	});
 	const botsState = async (): Promise<BotsState> => {
+		let lists: ReturnType<TodoStore['lists']> | undefined;
+		const readLists = () => (lists ??= sharedTodoStore().then((store) => store.lists()));
 		const bots = (await botStore.list()).filter((bot) => botStore.available(bot.id));
 		knownBots = bots;
 		const views = await Promise.all(
@@ -5235,8 +5308,11 @@ void app.whenReady().then(async () => {
 				const supervision = reviewer?.rows(bot);
 				const account = triggerSlack(bot)?.triggerAccount();
 				const busy = botStore.iconBusy(bot.id);
+				const gap = gaps.view(bot.id);
 				const connection = botSlack.get(bot.id);
 				return {
+					...(gap ? { gap } : {}),
+					...(await suggestions.view(bot, readLists).catch(() => ({}))),
 					...(connection && bot.slack.mode === 'own' ? { slack: connection.view() } : {}),
 					bot,
 					chats: list.chats,
@@ -5340,6 +5416,22 @@ void app.whenReady().then(async () => {
 	const botAction = async (action: BotAction) => {
 		if (action.kind === 'review') return reviewer?.action(action);
 		switch (action.kind) {
+			case 'suggest':
+				return suggestions.check(action.id);
+			case 'suggestion':
+				return suggestions.action(action);
+			case 'dismissGap':
+				return triggers.dismissGap(action.at);
+			case 'notion': {
+				try {
+					if (action.token) await notion.connect(action.token);
+					const databases = await notion.databases();
+					if (action.token) void triggers.pollNotion(notion).catch(() => {});
+					return { databases };
+				} catch (e) {
+					return { error: e instanceof NotionAccessLost ? 'access' : 'retry' };
+				}
+			}
 			case 'slackDirectory':
 				return triggerSlack(await botStore.get(action.id))?.triggerDirectory();
 			case 'trigger': {
@@ -5354,11 +5446,23 @@ void app.whenReady().then(async () => {
 						);
 					}
 				}
-				return triggers.command(action);
+				const result = await triggers.command(action);
+				if (
+					action.op === 'resume' ||
+					('value' in action && action.value.listensTo === 'notion' && action.op !== 'draft')
+				)
+					void triggers.pollNotion(notion).catch(() => {});
+				return result;
 			}
 			case 'create': {
 				const bot = syncSlack(await botStore.create(action.draft));
-				await triggers.templates(bot, action.draft.enabledTriggers ?? []);
+				await triggers.templates(
+					bot,
+					action.draft.enabledTriggers ?? [],
+					undefined,
+					action.draft.notionDatabase
+				);
+				if (action.draft.notionDatabase) void triggers.pollNotion(notion).catch(() => {});
 				return bot;
 			}
 			case 'update': {
@@ -5403,9 +5507,10 @@ void app.whenReady().then(async () => {
 			case 'activity':
 				return botStore.activity(action.id, action.before);
 			case 'pause': {
-				await triggers.resetGithub(action.id);
+				await triggers.resetSources(action.id);
 				const bot = await botStore.pause(action.id, action.paused);
 				await triggers.listen(bot);
+				if (!bot.paused) void triggers.pollNotion(notion).catch(() => {});
 				void scheduler.kick();
 				if (bot.id === brigadirBotId) {
 					brigadirPaused = bot.paused;
@@ -5760,6 +5865,7 @@ void app.whenReady().then(async () => {
 	// spec/bots#storage: the bots, their chats and activity; one action call for every change.
 	handle('bots:read', () => botsState());
 	handleClient('bots:action', (client, action: BotAction) => {
+		if (!client.local && action.kind === 'notion') throw Error('Local setup only');
 		if (
 			!client.local &&
 			action.kind === 'slack' &&
@@ -7047,6 +7153,7 @@ void app.whenReady().then(async () => {
 	pullRequests.draftChanged = (project, scope, number) =>
 		supervisor.draftChanged(project, scope, number);
 	const triggers: TriggerEngine = new TriggerEngine({
+		gaps,
 		refresh: (project, snapshot) => supervisor.refresh(project, snapshot),
 		review: (...args) => supervisor.take(...args),
 		watchCard: (id, chat, event) => chatsOf(id).watchCard(chat, event),
@@ -7384,6 +7491,18 @@ void app.whenReady().then(async () => {
 		}
 	);
 	scheduler.start();
+	const pollNotion = () => void triggers.pollNotion(notion).catch(() => {});
+	pollNotion();
+	setInterval(pollNotion, 120000).unref();
+	const checkBots = async () => {
+		for (const b of await botStore.list())
+			if (b.scheduledChecks && !b.paused) void suggestions.check(b.id, true).catch(() => {});
+	};
+	void checkBots().catch(() => {});
+	setInterval(() => {
+		void scheduler.kick();
+		void checkBots().catch(() => {});
+	}, 60000).unref();
 	taskProposals.scheduleWith((projectId, draft) =>
 		scheduler.save(newSchedule(draft, projectId, newScheduleId(), Date.now()))
 	);
@@ -8034,6 +8153,9 @@ void app.whenReady().then(async () => {
 	});
 	handle('app-update:install', () => appUpdates.install());
 	handle('app-update:cancel-restart', () => appUpdates.cancelRestart());
+	handleClient('app:open-at-login', (client, value: boolean | null) =>
+		client.local ? loginItem(app, value) : null
+	);
 	handle('keep-awake:read', () => keepAwake.status());
 	// spec/remote-access-and-mobile#browser-from-device: a sign-in started from a device opens its page there; the CLI opens no browser here.
 	handleClient('environment:sign-in', (client, provider) => {

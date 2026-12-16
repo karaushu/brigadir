@@ -141,10 +141,20 @@ export type BrigadirSecretKind = 'slackBotToken' | 'slackAppToken' | 'slackUserT
  * spec/settings-modules-and-onboarding#secret-guide: what a secret card's token is and how to get it — catalog keys (rule 8). `{page}` in
  * the first step is the link to the app's page, `{scopes}` the scopes the token needs.
  */
+export type SetupSecretKind = BrigadirSecretKind | 'notionToken';
 export const brigadirSecretGuides: Record<
-	BrigadirSecretKind,
+	SetupSecretKind,
 	{ what: MessageKey; page: 'oauth' | 'general'; pageName: string; steps: MessageKey[] }
 > = {
+	notionToken: {
+		what: 'Brigadir reads the databases shared with this integration.',
+		page: 'general',
+		pageName: 'Develop or manage integrations',
+		steps: [
+			'Create an internal integration and copy its secret.',
+			'Share the database with the integration.',
+		],
+	},
 	slackBotToken: {
 		what: "The bot's token: Brigadir posts and hears mentions as the bot.",
 		page: 'oauth',
@@ -176,15 +186,16 @@ export const brigadirSecretGuides: Record<
 };
 /** The page of the person's Slack app where a token is made; the list of their apps while the app's id is unknown. */
 export function brigadirSecretPage(
-	kind: BrigadirSecretKind,
+	kind: SetupSecretKind,
 	appId: string | null | undefined
 ): string {
+	if (kind === 'notionToken') return 'https://www.notion.so/my-integrations';
 	return appId
 		? `https://api.slack.com/apps/${appId}/${brigadirSecretGuides[kind].page}`
 		: 'https://api.slack.com/apps';
 }
 /** The scopes a secret card names: the Slack section's user scopes for a user token. */
-export function brigadirSecretScopes(kind: BrigadirSecretKind): string {
+export function brigadirSecretScopes(kind: SetupSecretKind): string {
 	return kind === 'slackUserToken' ? slackUserScopes.join(', ') : '';
 }
 export type BrigadirStep = { name: string; detail: string; done: boolean };
@@ -484,7 +495,7 @@ export function brigadirChatPrompt(input: {
 					'- To change Brigadir, use settings_set; to see the keys, settings_find. Change only what was asked. To set up Slack or remote access, use setup_start and follow the steps it returns; ask for every token with secret_request, never in the chat.',
 				]),
 		'- If you need an answer or a choice before acting, you must call ask_user and wait for the answer. Put the question and all options (including numbered choices) in the question field (500 characters total) so the request appears in Needs you. Never ask for a decision in chat prose. If declined, do not act.',
-		'For an automatic action at a time or on a Brigadir, GitHub or Slack event, use trigger_propose. Answer with one line. Do not repeat the card or promise a run before confirmation.',
+		'For an automatic action at a time or on a Brigadir, GitHub, Notion or Slack event, use trigger_propose. Answer with one line. Do not repeat the card or promise a run before confirmation.',
 		`- New work: create_task. A change to work a task covers: send_to_task. Why something was done in a task: ask_task. To save their words or a summary as a note: note. To tell them here later when a task's CI ends, its PR is merged or it is done: watch.`,
 		...(input.memory !== undefined
 			? [

@@ -220,7 +220,7 @@ export function NotificationBell({
 											view.bot.id,
 											'chat' in request ? request.chat : null,
 											request.kind === 'trigger'
-												? request.reason === 'access'
+												? request.reason === 'access' && request.key !== 'notion'
 													? 'settings'
 													: 'triggers'
 												: 'overview',

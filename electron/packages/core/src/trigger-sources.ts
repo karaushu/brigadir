@@ -2,6 +2,29 @@ import { isOpenPR, type PullRequestSummary as PR } from './pull-requests';
 import type { TriggerFilters } from './bot-triggers';
 import { isRecord } from './workspace';
 
+export const notionEvents = [
+	'New page',
+	'Status changed to…',
+	'Assigned to me',
+	'Assigned to {bot}',
+	'Property changed',
+] as const;
+export type NotionEvent = (typeof notionEvents)[number];
+export const isNotionId = (v: unknown): v is string =>
+	typeof v === 'string' &&
+	/^[a-f0-9]{8}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{4}-?[a-f0-9]{12}$/i.test(v);
+export type NotionDatabase = {
+	id: string;
+	name: string;
+	properties: string[];
+	statuses: { property: string; values: string[] }[];
+};
+export type NotionBaseline = {
+	cursor: string;
+	pages: Record<string, string>;
+	/** Transitions per page at the inclusive cursor time. */
+	revisions?: Record<string, number>;
+};
 export const githubEvents = [
 	'PR opened',
 	'Ready for review',
@@ -35,6 +58,7 @@ export type SlackSignal = {
 	emoji: string;
 };
 export type EventData = {
+	notion?: { page: string; text: string };
 	sourceProject?: string;
 	slack?: SlackSignal;
 	github?: {

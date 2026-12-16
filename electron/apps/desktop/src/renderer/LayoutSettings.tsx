@@ -864,6 +864,7 @@ export function LayoutSettings({
 											</div>
 										)}
 									</SettingsSection>
+									{!window.brigadir.remoteMachine && <Startup locale={locale} />}
 									{/* spec/architecture-and-platform#auto-update: Brigadir's own updates; a device window updates the app on this computer. */}
 									<SettingsSection title={t(locale, 'Updates')} disabled={busy}>
 										<AppUpdateRow
@@ -906,5 +907,55 @@ export function LayoutSettings({
 				)}
 			</PopupMarks.Provider>
 		</dialog>
+	);
+}
+
+function Startup({ locale }: { locale: Locale }) {
+	const [checked, set] = useState<boolean | null>(null),
+		[busy, pending] = useState(false),
+		[error, fail] = useState(false);
+	const seq = useRef(0);
+	async function sync(value: boolean | null) {
+		const n = ++seq.current;
+		pending(true);
+		try {
+			const actual = await window.brigadir.openAtLogin(value);
+			if (n === seq.current) {
+				set(actual);
+				fail(value !== null && actual !== value);
+			}
+		} catch {
+			if (n === seq.current) fail(true);
+		} finally {
+			if (n === seq.current) pending(false);
+		}
+	}
+	useEffect(() => {
+		const read = () => void sync(null);
+		read();
+		window.addEventListener('focus', read);
+		return () => {
+			seq.current++;
+			window.removeEventListener('focus', read);
+		};
+	}, []);
+	if (checked === null && !error) return null;
+	const label = t(locale, 'Open at login');
+	return (
+		<SettingsSection title={t(locale, 'Startup')}>
+			<SettingsRow
+				label={label}
+				hint={
+					error
+						? t(locale, 'Could not change the setting.')
+						: t(locale, 'Start Brigadir when you sign in.')
+				}>
+				{checked === null ? (
+					<Button onClick={() => void sync(null)}>{t(locale, 'Retry')}</Button>
+				) : (
+					<Switch label={label} checked={checked} disabled={busy} onChange={(v) => void sync(v)} />
+				)}
+			</SettingsRow>
+		</SettingsSection>
 	);
 }

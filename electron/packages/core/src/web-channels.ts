@@ -311,6 +311,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	installAppUpdate: 'deny',
 	cancelAppUpdateRestart: 'deny',
 	onAppUpdate: 'deny',
+	openAtLogin: 'deny',
 	readKeepAwake: 'deny',
 	onKeepAwake: 'deny',
 	signInAgent: 'deny',

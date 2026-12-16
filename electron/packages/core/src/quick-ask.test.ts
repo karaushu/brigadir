@@ -342,6 +342,39 @@ describe('a question from Slack about the code (spec/notifications-slack-notes-a
 		expect(owner.indexOf(dmHow)).toBeLessThan(owner.indexOf('Do not change any files'));
 		expect(owner.endsWith('q')).toBe(true);
 	});
+	// spec/notifications-slack-notes-and-schedules#slack-dm-wait: `wait` and `then` of the same line.
+	it('tells the person’s agent how to wait for the reply and answer on a condition, and nobody else', () => {
+		const waitHow = 'When they also ask to wait for the reply, add `"wait": true`',
+			thenHow =
+				'add `"then": {"if": "<the condition on the reply, in English>", "reply": "<the answer to send then, in the recipient’s language>"}`';
+		for (const owner of [
+			quickCodePrompt({ question: 'q', language: 'en', project: 'b', owner: true }),
+			quickSlackAgentFollowUpPrompt({ question: 'q', language: 'en', owner: true }),
+		]) {
+			expect(owner).toContain(waitHow);
+			expect(owner).toContain(
+				'Brigadir tells this thread when the person answers — never what they wrote — or when 24 hours pass'
+			);
+			expect(owner).toContain('When they say in advance what to answer on a condition');
+			expect(owner).toContain(thenHow);
+			expect(owner).toContain('Brigadir checks the reply and sends that answer once');
+			expect(owner).toContain('You never see the reply: do not promise to read it or retell it.');
+			// Part of the same instruction: after how to write the line, before what it is never for.
+			expect(owner.indexOf('one `ACTION dm` line per person')).toBeLessThan(owner.indexOf(waitHow));
+			expect(owner.indexOf(waitHow)).toBeLessThan(owner.indexOf(thenHow));
+			expect(owner.indexOf(thenHow)).toBeLessThan(
+				owner.indexOf('never again after a failure unless they ask again in a new message')
+			);
+		}
+		for (const other of [
+			quickCodePrompt({ question: 'q', language: 'en', project: 'b', owner: false }),
+			quickSlackAgentFollowUpPrompt({ question: 'q', language: 'en', owner: false }),
+			quickCodePrompt({ question: 'q', language: 'en', project: 'b' }),
+		]) {
+			expect(other).not.toContain('"wait": true');
+			expect(other).not.toContain('"then"');
+		}
+	});
 	it('says on every follow-up whether this message may ask for a direct message', () => {
 		const owner = quickSlackAgentFollowUpPrompt({
 			question: 'DM Olia',

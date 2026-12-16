@@ -530,6 +530,7 @@ export const slackReply = {
 	dmNoDirectory: 'the bot lacks the users:read permission: mention the person with @',
 	dmNoWrite: 'the bot lacks the chat:write permission',
 	dmNotPerson: 'a direct message goes only to a person',
+	dmNotSelf: 'a direct message from the bot goes to another person, not to you',
 	dmEmpty: 'nothing is left of the message to send',
 	dmRateLimited: 'Slack is limiting the bot’s requests: try again later',
 	dmDirectoryPartial:
@@ -642,7 +643,12 @@ const ukPhrases: [string, string][] = [
 		'боту бракує дозволу users:read: згадай людину через @',
 	],
 	['the bot lacks the chat:write permission', 'боту бракує дозволу chat:write'],
+	[
+		'a direct message from the bot goes to another person, not to you',
+		'особисте повідомлення від бота йде іншій людині, не тобі',
+	],
 	['a direct message goes only to a person', 'особисте повідомлення йде лише людині'],
+	['Slack had not confirmed the bot at that moment', 'Slack на той момент не підтвердив бота'],
 	[
 		'the workspace has too many people to find one by name: mention the person with @',
 		'у просторі забагато людей, щоб знайти когось за іменем: згадай людину через @',
@@ -659,6 +665,42 @@ const ukPhrases: [string, string][] = [
 	['Several people match', 'Підходить кілька людей'],
 	['Which person?', 'Кого саме?'],
 	['Message sent', 'Повідомлення надіслано'],
+	[
+		'Nothing is left of the answer to send on the condition: only waiting for the reply',
+		'Від відповіді за умовою нічого не лишилося: лише чекаю на відповідь',
+	],
+	[
+		'The message is sent, but the wait for the reply was not saved',
+		'Повідомлення надіслано, але очікування відповіді не збереглося',
+	],
+	['Not waiting for the reply: too many waits', 'Не чекаю на відповідь: забагато очікувань'],
+	['Waiting for the reply', 'Чекаю на відповідь'],
+	[
+		'the condition was met, but the answer was not sent:',
+		'умову виконано, але відповідь не надіслано:',
+	],
+	['the condition was met, the answer was sent', 'умову виконано, відповідь надіслано'],
+	['the condition is not met yet, still waiting', 'умову ще не виконано, чекаю далі'],
+	['the condition was not met after', 'умову не виконано після'],
+	[' replies, no longer waiting', ' відповідей, більше не чекаю'],
+	[
+		'could not check the condition, nothing was sent',
+		'не вдалося перевірити умову, нічого не надіслано',
+	],
+	[
+		'not sure the answer was delivered: Slack did not answer',
+		'не певен, що відповідь доставлено: Slack не відповів',
+	],
+	[
+		'the state was not saved, nothing was sent to them',
+		'стан не збережено, адресату нічого не надіслано',
+	],
+	[' replied, but the condition was not met*', ' відповів(-ла), але умову не виконано*'],
+	['* in 24 h', '* за 24 год'],
+	['· 24 h', '· 24 год'],
+	[' replied* to the direct message', ' відповів(-ла)* на особисте повідомлення'],
+	[' replied* — ', ' відповів(-ла)* — '],
+	['*No reply from ', '*Немає відповіді від '],
 	['No one named', 'Немає людини на імʼя'],
 	[' in Slack*', ' у Slack*'],
 	['Write the task after the mention.', 'Напиши задачу після згадки.'],
@@ -865,7 +907,15 @@ export type SlackAgentStep =
 	  }
 	| { kind: 'forget'; id: string }
 	/** spec/notifications-slack-notes-and-schedules#slack-dm: a direct message from the bot; `to` — a member ID or the spellings of a name. */
-	| { kind: 'dm'; to: string[]; text: string };
+	| {
+			kind: 'dm';
+			to: string[];
+			text: string;
+			/** spec/notifications-slack-notes-and-schedules#slack-dm-wait: the person asked to wait for the reply. */
+			wait?: true;
+			/** What to answer the recipient once, when their reply meets the condition; it means `wait` too. */
+			then?: { if: string; reply: string };
+	  };
 const text = (value: unknown, limit: number) =>
 	typeof value === 'string' && value.trim() ? value.trim().slice(0, limit) : null;
 /** A branch name the agent gave: plain ref characters only, so it never reads as a git option. */
@@ -953,7 +1003,17 @@ function slackAgentStep(name: string, body: unknown): SlackAgentStep | null {
 				.filter((item): item is string => item !== null)
 				.slice(0, 6),
 			said = text(value.text, 12_000);
-		return to.length && said ? { kind: name, to, text: said } : null;
+		if (!to.length || !said) return null;
+		const then = isRecord(value.then) ? value.then : {},
+			condition = text(then.if, 500),
+			reply = text(then.reply, 12_000);
+		return {
+			kind: name,
+			to,
+			text: said,
+			...(value.wait === true || (condition && reply) ? { wait: true as const } : {}),
+			...(condition && reply ? { then: { if: condition, reply } } : {}),
+		};
 	}
 	return null;
 }

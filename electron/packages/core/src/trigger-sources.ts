@@ -88,11 +88,16 @@ export function matchesRepo(f: TriggerFilters, repo: string) {
 		!f.repo || items(f.repo).some((x) => [repo, repo.split('/').at(-1)].includes(x.toLowerCase()))
 	);
 }
-export function githubMatches(f: TriggerFilters, repo: string, p: PR, fromTask: boolean) {
+export function githubMatches(
+	f: TriggerFilters,
+	repo: string,
+	p: PR,
+	fromTask: boolean,
+	includeBots = false
+) {
 	if (
 		!matchesRepo(f, repo) ||
-		p.botAuthor ||
-		/\[bot\]$/i.test(p.author) ||
+		(!includeBots && (p.botAuthor || /\[bot\]$/i.test(p.author))) ||
 		(f.fromTasks && !fromTask)
 	)
 		return false;

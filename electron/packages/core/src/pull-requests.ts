@@ -25,6 +25,10 @@ export type PullRequestSummary = {
 	/** spec/sidebar#pr-line «Age»: when the PR was opened; absent in an older cache. */ createdAt?: string;
 	closedAt: string | null;
 	reviewDecision: PRReviewDecision;
+	ownChanges?: boolean;
+	otherChanges?: boolean;
+	viewerVerdict?: string;
+	viewerVerdictHead?: string;
 	reviewers: PRReviewer[];
 	comments: number;
 	checks: PRChecksState;
@@ -456,12 +460,14 @@ export type PRReviewDraft = {
 	/** What was sent last — for the footer «You requested changes · just now». */ last: {
 		event: Exclude<PRReviewEvent, 'AGENT'>;
 		at: string;
+		head?: string;
 	} | null;
 	/** spec/projects-and-board#pr-mode: the «Viewed» progress the modal recorded last; the PR card on the board shows it without fetching files. */
 	viewed?: { n: number; of: number };
 	/** spec/pull-requests-and-ci#review-posting: the agent's comments that are in the PR — posted by the agent or sent by the person; the last 200. */
 	posted?: PRPostedComment[];
 	/** spec/pull-requests-and-ci#review-watch: the review task of the PR, the head its agent last reviewed, and the person's switch. */
+	privateFindings?: PRDraft[];
 	agentReview?: PRAgentReview | null;
 };
 /** spec/pull-requests-and-ci#review-posting: one agent comment that is in the PR. `url` — the comment on GitHub; null for one the person sent in a review. */
@@ -480,7 +486,14 @@ export type PRPostedComment = {
 };
 export const postedCommentLimit = 200;
 /** spec/pull-requests-and-ci#review-watch */
-export type PRAgentReview = { taskId: string; head: string | null; watch: boolean };
+export type PRAgentReview = {
+	supervisor?: string;
+	teammate?: boolean;
+	repository?: string;
+	taskId: string;
+	head: string | null;
+	watch: boolean;
+};
 export function isPRAgentReview(value: unknown): value is PRAgentReview {
 	return (
 		isRecord(value) &&

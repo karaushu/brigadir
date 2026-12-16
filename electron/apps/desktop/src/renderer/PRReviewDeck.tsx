@@ -1,3 +1,5 @@
+import { useBotDirectory } from './bots-data';
+import { supervisesReview } from '@brigadir/core';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
 	agentReviewLists,
@@ -78,7 +80,11 @@ export function PRReviewDeck({
 		watching = own?.taskId === task.id && own.watch,
 		prState = state.detail?.summary.state ?? null,
 		ended = prState === 'MERGED' || prState === 'CLOSED';
+	const watcher = useBotDirectory().bots.find((x) =>
+		x.reviews?.some((row) => row.task?.id === task.id && supervisesReview(row.state))
+	);
 	const parts = [
+		...(watcher ? [t(locale, 'Watched by {bot}').replace('{bot}', watcher.bot.name)] : []),
 		...(ended ? [t(locale, prState === 'MERGED' ? 'merged' : 'closed')] : []),
 		...(posted.length ? [t(locale, '{n} in the PR').replace('{n}', String(posted.length))] : []),
 		...(waiting.length ? [t(locale, '{n} for you').replace('{n}', String(waiting.length))] : []),

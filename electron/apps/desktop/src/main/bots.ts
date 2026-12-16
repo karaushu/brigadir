@@ -178,6 +178,7 @@ export class BotStore {
 				: {}),
 			instructions: draft.instructions,
 			template: draft.template,
+			...(template.settings ? { settings: template.settings } : {}),
 			projects: draft.projects,
 			agent: draft.agent,
 			// spec/bots#permissions: creating a bot never grants posting.
@@ -222,6 +223,7 @@ export class BotStore {
 				throw new Error('A bot with this name exists.');
 			return {
 				...bot,
+				...(patch.settings && bot.template === 'prReviewer' ? { settings: patch.settings } : {}),
 				...(patch.name !== undefined ? { name: patch.name.trim() } : {}),
 				...(patch.instructions !== undefined ? { instructions: patch.instructions } : {}),
 				...(patch.icon !== undefined ? { icon: patch.icon } : {}),

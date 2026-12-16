@@ -317,7 +317,7 @@ The only review form; the PR panel has no form of its own. Near-full-window `ui/
   checked — a bug, a broken contract, a missing case you can show — that needs no judgment of the person; style, taste,
   questions and anything you doubt stay `false`.
 - **Where a comment goes.** The host reads the [`prComments`](autonomy.md#pr-comments) point of the global level at each
-  call. A confident comment while the point is the agent's and the PR is open is posted at once: one REST line comment
+  call. A supervised review also requires the bot’s direct posting permission, the same open head and a teammate’s PR without a live author task. A confident comment while the point is the agent's and the PR is open is posted at once: one REST line comment
   (`POST …/pulls/N/comments`) on the PR's current head, its body ending with a line `— agent review (Brigadir)`. Every
   other comment is a draft, as before.
 - **A post GitHub refuses** (the line is not in the diff, no access, the network) becomes a draft with the same text;
@@ -369,7 +369,7 @@ what waits for the person.
   every minute (the 20-s cache shared with the panel). A PR whose head differs from `head` gets one prompt, when the
   review task's agent is idle (not mid-turn, no queued message); commits that land while it works are one prompt at its
   next idle minute. Main first fetches the head into `refs/brigadir-v2/pr/N` (`prepare`) and writes the new `head`.
-  Watching runs while the app runs.
+  Watching runs while the app runs. For a supervised review the bot handles the same switch and prompt on the project list refresh, advancing the comparison base only on a successful verdict.
 - **The prompt** (English, rule 12): `Pull request #N got new commits: <old>..<new>. The new head is fetched as
   refs/brigadir-v2/pr/N in the repo <repo>. Review only what changed since your last review: git -C <repo> diff <old>
   refs/brigadir-v2/pr/N. If <old> is not an ancestor of the new head, the branch was rewritten: review the whole change

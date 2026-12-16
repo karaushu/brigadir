@@ -343,6 +343,12 @@ it('the list summary carries the head commit (spec/pull-requests-and-ci#review-w
 	});
 	const sha = 'a'.repeat(40);
 	expect(summary(raw({ headRefOid: sha }), 'me').headSha).toBe(sha);
+	const submittedAt = '2026-12-10T00:00:00Z';
+	const own = { author: { login: 'me' }, state: 'APPROVED', submittedAt, commit: { oid: sha } };
+	expect(summary(raw({ latestReviews: { nodes: [own] } }), 'me')).toMatchObject({
+		viewerVerdict: submittedAt,
+		viewerVerdictHead: sha,
+	});
 	expect(summary(raw({}), 'me')).not.toHaveProperty('headSha');
 	for (const value of [null, 42, 'main', 'ABCDEF1', 'abc', 'a'.repeat(65)])
 		expect(summary(raw({ headRefOid: value }), 'me')).not.toHaveProperty('headSha');

@@ -29,7 +29,7 @@ export type PrCommentDeps = {
 			cwd: string,
 			repository: ForgeRepository,
 			number: number
-		): Promise<{ head: string | null; state: string | null }>;
+		): Promise<{ head: string | null; state: string | null; draft?: boolean }>;
 		lineComment(
 			cwd: string,
 			repository: ForgeRepository,
@@ -44,6 +44,7 @@ export type PrCommentDeps = {
 			}
 		): Promise<{ id: number | null; url: string | null }>;
 	};
+	expectedHead?: string;
 	taskId: string;
 	now?(): Date;
 };
@@ -65,7 +66,12 @@ export async function placePrComment(
 	if (!target) return { kind: 'draft' };
 	try {
 		const pr = await deps.forge.pullRequestBody(target.cwd, target.repository, number);
-		if (pr.state !== 'OPEN' || !pr.head) return { kind: 'draft' };
+		if (
+			pr.state !== 'OPEN' ||
+			!pr.head ||
+			(deps.expectedHead && (pr.draft || deps.expectedHead !== pr.head))
+		)
+			return { kind: 'draft' };
 		const made = await deps.forge.lineComment(target.cwd, target.repository, number, {
 			commitId: pr.head,
 			path: input.path,

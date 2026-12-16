@@ -124,6 +124,14 @@ import { NoticeLog } from './notice-log';
 import { QuitGuard, type PendingWrite } from './quit-guard';
 import { Boards } from './boards';
 import { resolveReviewCrew, reviewCrewPrompt, reviewGuidance } from './review-crew';
+import { PRReviewer, reviewOptions, verdictPrompt, type Supervision } from './pr-reviewer';
+import {
+	reviewerSettings,
+	prCommentsAnswer,
+	agentCommentSignature,
+	reviewerTemplateId,
+	directComments,
+} from '@brigadir/core';
 import { ReviewWatch } from './review-watch';
 import {
 	arbiterFor,
@@ -1036,6 +1044,7 @@ const browsers = new Browsers(
 let schedulePending: PendingNotice[] = [];
 let scheduleAnswer: ((id: string, option: 'allow' | 'deny') => void) | undefined;
 /** spec/notifications-slack-notes-and-schedules#schedules: set once the scheduler exists; a journal record of a quiet run is looked at again, a module change re-arms it. */
+let reviewer: PRReviewer | undefined;
 let triggerEngine: TriggerEngine | undefined;
 let watchesReady!: (engine: TriggerEngine) => void;
 const watchEngine = new Promise<TriggerEngine>((resolve) => {
@@ -1060,6 +1069,25 @@ const sessions = new Sessions(
 			void taskReads.mark(key, record.seq).catch(() => {});
 		if (record?.event.kind === 'checkpoint.created') void codeIntel.checkpoint(key);
 		if (record) scheduleEvents?.(key);
+		if (
+			!record ||
+			[
+				'turn.completed',
+				'question.resolved',
+				'permission.resolved',
+				'task.proposal.resolved',
+				'crew.question.resolved',
+				'crew.plan.resolved',
+				'crew.hire.resolved',
+				'crew.model.resolved',
+				'task-review.decided',
+				'budget.reached',
+				'budget.decided',
+				'session.failed',
+				'host.stopped',
+			].includes(record.event.kind)
+		)
+			void reviewer?.changed(key)?.catch(() => {});
 		if (!record || keepAwakeKinds.has(record.event.kind)) {
 			keepAwake.refresh();
 			appUpdates.turnsChanged();
@@ -2867,7 +2895,7 @@ const pullRequests = new PullRequests(process.env.BRIGADIR_DATA_DIR, forge.forge
 }));
 pullRequests.helper = (prompt, signal, run, action) => helperText(prompt, signal, run, action);
 // spec/pull-requests-and-ci#review-watch: review tasks with `Watch new commits` on get each new head of their PR.
-const reviewWatch = new ReviewWatch({
+const watchDeps: import('./review-watch').ReviewWatchDeps = {
 	enabled: () => appliedSettings.modules.pullRequests,
 	reviewTasks: async () =>
 		(
@@ -2902,7 +2930,8 @@ const reviewWatch = new ReviewWatch({
 		await sessions.command(task, { kind: 'prompt', text, crew: marker });
 		return true;
 	},
-});
+};
+const reviewWatch = new ReviewWatch(watchDeps);
 forge.textWriter = async (prompt, signal, run) =>
 	(await helperText(prompt, signal, run, 'prText')).text;
 // spec/agents-and-providers#context-tools: what the person is looking at, for `editor_state` and `pr_state` of the task's agent.
@@ -5203,6 +5232,8 @@ void app.whenReady().then(async () => {
 				]);
 				const answering = list.chats.find((chat) => chats.isBusy(chat.id))?.title;
 				const rules = await triggerEngine?.state(bot);
+				const supervision = reviewer?.rows(bot);
+				const account = triggerSlack(bot)?.triggerAccount();
 				const busy = botStore.iconBusy(bot.id);
 				const connection = botSlack.get(bot.id);
 				return {
@@ -5219,7 +5250,19 @@ void app.whenReady().then(async () => {
 					slackListening: !!triggerSlack(bot)?.triggerListening(),
 					triggers: rules?.triggers ?? [],
 					invalidTriggers: rules?.invalidTriggers ?? [],
-					requests: [...chats.requests(), ...(rules?.requests ?? [])],
+					requests: [
+						...chats.requests(),
+						...(rules?.requests ?? []),
+						...(supervision?.requests ?? []),
+					],
+					...(bot.template === 'prReviewer'
+						? {
+								reviews: supervision?.rows ?? [],
+								invalidSupervision: supervision?.invalid ?? false,
+								githubViewer: reviewer?.viewer ?? '',
+								slackAccount: account ?? '',
+							}
+						: {}),
 					...(busy.picking ? { iconPicking: true } : {}),
 					...(busy.generating ? { iconGenerating: true } : {}),
 				};
@@ -5295,6 +5338,7 @@ void app.whenReady().then(async () => {
 		for (const connection of botSlack.values()) void connection.close();
 	});
 	const botAction = async (action: BotAction) => {
+		if (action.kind === 'review') return reviewer?.action(action);
 		switch (action.kind) {
 			case 'slackDirectory':
 				return triggerSlack(await botStore.get(action.id))?.triggerDirectory();
@@ -5338,6 +5382,7 @@ void app.whenReady().then(async () => {
 				const close = async () => {
 					try {
 						await triggers.removeBot(id);
+						await reviewer?.removeBot(id);
 						await Promise.all([shared.layers.get(id)?.close(), botChats.get(id)?.dispose()]);
 					} finally {
 						botChats.delete(id);
@@ -6092,7 +6137,9 @@ void app.whenReady().then(async () => {
 		pullRequests.noteViewed(key, ref.scopeId, ref.number, n, of)
 	);
 	// spec/appearance#evolution-redesign: a PR list row's menu; the renderer acts on the answer, the copies finish here.
-	handleClient('prs:menu', (client, key, ref, pr) => prMenus.show(client, key, ref, pr));
+	handleClient('prs:menu', (client, key, ref, pr) =>
+		prMenus.show(client, key, ref, pr, reviewer?.menu(key.projectId, pr.url))
+	);
 	handle('prs:draft-add', (key, ref, input) =>
 		pullRequests.addDraft(key, ref.scopeId, ref.number, input)
 	);
@@ -6126,6 +6173,10 @@ void app.whenReady().then(async () => {
 	// spec/pull-requests-and-ci#review-watch: the PR row's switch; on, the watch looks at the PR at once.
 	handle('prs:watch', async (key, ref, watch) => {
 		const review = await pullRequests.setWatch(key, ref.scopeId, ref.number, watch === true);
+		if (review.agentReview?.supervisor) {
+			await reviewer?.switch(key, watch === true);
+			return review;
+		}
 		reviewWatch.note(key, watch === true);
 		if (watch === true) void reviewWatch.tick();
 		return review;
@@ -6233,7 +6284,8 @@ void app.whenReady().then(async () => {
 		/** spec/pull-requests-and-ci#review-launch: the person's instructions for this review, as typed. */
 		notes = '',
 		/** spec/notifications-slack-notes-and-schedules#slack-agent: a review asked in Slack — its thread, attachment and `New task` choice. */
-		slack: Pick<SlackReviewInput, 'context' | 'start' | 'thread'> | null = null
+		slack: Pick<SlackReviewInput, 'context' | 'start' | 'thread'> | null = null,
+		supervised?: { bot: Bot; r: Supervision }
 	) {
 		const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
 			detail = await pullRequests.detail(key.projectId, key.id, ref.scopeId, ref.number, true),
@@ -6283,8 +6335,22 @@ void app.whenReady().then(async () => {
 		const defaults = await launchSettings.resolve(key.projectId, undefined),
 			own = pr.mine || detail.canPush;
 		// spec/pull-requests-and-ci#review-with-agent: a quick review runs in the main tree on the person's branch and reads the PR from git; no worktree.
+		if (
+			supervised &&
+			(pr.state !== 'OPEN' ||
+				trees.head !== supervised.r.latestHead ||
+				detail.headSha !== trees.head ||
+				(await pullRequests.liveReview(key, ref)))
+		)
+			throw Error('Review target changed');
 		const quick = mode === 'review' && (where ?? appliedSettings.agents.reviewWhere) === 'quick';
-		if (mode === 'review' && where && where !== appliedSettings.agents.reviewWhere && !phone) {
+		if (
+			!supervised &&
+			mode === 'review' &&
+			where &&
+			where !== appliedSettings.agents.reviewWhere &&
+			!phone
+		) {
 			appliedSettings = await settings.save({
 				...appliedSettings,
 				agents: { ...appliedSettings.agents, reviewWhere: where },
@@ -6348,7 +6414,9 @@ void app.whenReady().then(async () => {
 		// task's agent; the task keeps the crew as a snapshot (spec/crew-templates-and-editor#snapshot). A remembered crew that is gone from the library runs one agent.
 		const crewId =
 			mode === 'review'
-				? actionCrewId(action, agent, crewChoice, appliedSettings.actionCrews)
+				? supervised
+					? crewChoice
+					: actionCrewId(action, agent, crewChoice, appliedSettings.actionCrews)
 				: null;
 		let crew: CrewSpec | null = null;
 		if (crewId) {
@@ -6362,9 +6430,13 @@ void app.whenReady().then(async () => {
 		const { provider, launchOptions } = crew
 			? { provider: crew.root.provider, launchOptions: [] }
 			: await taskAgent(action, mode === 'review' ? agent : null);
-		const taskPrompt = crew
+		const basePrompt = crew
 			? reviewCrewPrompt({ pr, quick, repo, mergeBase: trees.base, crew, guidance })
 			: prompt;
+		const reviewRole = supervised && !crew ? await sheetRole(reviewerTemplateId) : undefined;
+		const taskPrompt = supervised
+			? basePrompt + verdictPrompt(supervised.r.inProgress!, [])
+			: basePrompt;
 		const waits = slack !== null && !slack.start;
 		const task = await store.createTask(
 			key.projectId,
@@ -6389,7 +6461,17 @@ void app.whenReady().then(async () => {
 			...(attachments.length ? { attachments } : {}),
 			...(launchOptions.length ? { launchOptions } : {}),
 			title,
+			...(supervised
+				? {
+						...reviewRole,
+						tokenBudget: reviewOptions(supervised.bot, supervised.r).tokenBudget,
+						startedBy: reviewOptions(supervised.bot, supervised.r).startedBy,
+						triggerEvent: supervised.r.reason.event,
+						triggerChain: [supervised.bot.id + '/' + supervised.r.reason.trigger],
+					}
+				: {}),
 			prReview: {
+				...(supervised ? { supervised: true } : {}),
 				scopeId: await pullRequests.canonicalId(key.projectId, key.id, ref.scopeId),
 				number: pr.number,
 				mode,
@@ -6400,7 +6482,20 @@ void app.whenReady().then(async () => {
 			...(crew ? { crew } : {}),
 		});
 		// spec/pull-requests-and-ci#review-watch: the new review task takes the PR's watch over, with the head its agent reviews.
-		if (mode === 'review' && named.prReview)
+		if (supervised && named.prReview) {
+			await pullRequests.startAgentReview(
+				named,
+				named.prReview.scopeId,
+				pr.number,
+				detail.headSha,
+				{
+					supervisor: supervised.bot.id,
+					repository: supervised.r.repo.name,
+					teammate: !pr.mine && !supervised.r.originatingTaskId,
+					watch: reviewerSettings(supervised.bot).watch,
+				}
+			);
+		} else if (mode === 'review' && named.prReview)
 			await pullRequests
 				.startAgentReview(named, named.prReview.scopeId, pr.number, detail.headSha || null)
 				.catch(() => {});
@@ -6846,7 +6941,114 @@ void app.whenReady().then(async () => {
 			hourCycle: 'h23',
 		}).format(due);
 	slackBotsChanged = botsChanged;
+	const supervisor = (reviewer = new PRReviewer({
+		root: dataRoot,
+		bots: () => botStore.list(),
+		tasks: async () => (await sessions.workspace()).tasks,
+		changed: botsChanged,
+		locale: currentLocale,
+		resolve: async (repo, number) =>
+			(await pullRequests.detail(repo.projectId, null, repo.scopeId, number, true)).summary,
+		launch: async (bot, r) => {
+			const options = reviewOptions(bot, r);
+			const result = await agentTask(
+				{ projectId: r.repo.projectId, id: MAIN_TREE_ID },
+				{ scopeId: r.repo.scopeId, number: r.number },
+				'review',
+				false,
+				options.where,
+				false,
+				options.agent,
+				false,
+				options.crew,
+				options.notes,
+				null,
+				{ bot, r }
+			);
+			return result.task;
+		},
+		read: watchDeps.review,
+		note: watchDeps.note,
+		manualWatch: (task, watch) => reviewWatch.note(task, watch),
+		records: async (task) => (await sessions.read(task)).records,
+		prepare: async (task) => {
+			const { scopeId, number } = task.prReview!;
+			const { summary } = await pullRequests.detail(task.projectId, null, scopeId, number, true);
+			if (summary.state !== 'OPEN') throw Error('Review target changed');
+			return pullRequests.prepare(task.projectId, null, scopeId, number);
+		},
+		send: (task, text, from, to) =>
+			watchDeps.send(task, text, { kind: 'pr-commits', pr: task.prReview!.number, from, to }),
+		hand: (task, owner, head, ids) =>
+			pullRequests.handFindings(
+				task,
+				ids,
+				async (text) => (await sendToTask(owner, text)) === 'sent',
+				head
+			),
+		global: () => prCommentsAnswer(appliedSettings.autonomy),
+		verdict: async (task, head, auto) => {
+			const watch = (await watchDeps.review(task)).agentReview;
+			if (
+				!watch?.supervisor ||
+				watch.taskId !== task.id ||
+				!watch.teammate ||
+				!watch.repository ||
+				watch.head !== head
+			)
+				throw Error('Review target changed');
+			const bot = await botStore.get(watch.supervisor);
+			const mode = reviewerSettings(bot).request;
+			if (
+				bot.paused ||
+				bot.permissions === 'read' ||
+				!bot.projects.includes(task.projectId) ||
+				mode === 'never'
+			)
+				return;
+			return pullRequests.requestChanges(
+				task,
+				head,
+				auto &&
+					mode === 'auto' &&
+					directComments(bot, task.projectId, prCommentsAnswer(appliedSettings.autonomy), 'github'),
+				watch.repository,
+				t(currentLocale(), 'Please fix the blocking defects in the review comments.') +
+					'\n\n' +
+					agentCommentSignature
+			);
+		},
+		notice: (title, body) => {
+			void noticeLog.addPlain({ kind: 'warning', title, body }).catch(() => {});
+		},
+		dm: async (source, author, text) => {
+			const bot = await botStore.get(source.id);
+			if (
+				bot.paused ||
+				bot.permissions !== 'post' ||
+				!(author ? reviewerSettings(bot).authorDM : reviewerSettings(bot).dm)
+			)
+				return;
+			const connection = triggerSlack(bot),
+				account = connection?.triggerAccount();
+			if (!connection || !account) return;
+			const team = account.split('/')[0]!;
+			const [workspace, login, member] = reviewerSettings(bot).verified.split('/');
+			const channel = author
+				? workspace === team && login?.toLowerCase() === author.toLowerCase()
+					? member
+					: null
+				: connection.ownerFor(team);
+			if (!channel || !/^[UW][A-Z0-9]+$/.test(channel)) return;
+			await connection.verifyMember(channel, team);
+			await connection.triggerPost({ channel, account, text });
+		},
+	}));
+	pullRequests.draftChanged = (project, scope, number) =>
+		supervisor.draftChanged(project, scope, number);
 	const triggers: TriggerEngine = new TriggerEngine({
+		refresh: (project, snapshot) => supervisor.refresh(project, snapshot),
+		review: (...args) => supervisor.take(...args),
 		watchCard: (id, chat, event) => chatsOf(id).watchCard(chat, event),
 		defaultProvider: () => appliedSettings.agents.provider,
 		slackAccount: (bot) => triggerSlack(bot)?.triggerAccount(),

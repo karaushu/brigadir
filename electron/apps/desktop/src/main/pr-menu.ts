@@ -20,6 +20,7 @@ import type { ClientUi } from './client-ui';
 import type { Client } from './clients';
 
 export type PRMenuState = {
+	watch?: 'active' | 'paused' | undefined;
 	/** What the row shows: the PR's state, its head branch and its page. */
 	pr: PRMenuRow;
 	/** Drafts of this PR's review on disk (spec/pull-requests-and-ci#review-drafts): «Continue review…» instead of «Start review…». */
@@ -59,6 +60,14 @@ export function prMenuTemplate(locale: Locale, state: PRMenuState): NativeMenuIt
 						? item('open-review', 'Open the review')
 						: item('agent-review', 'Review with an agent…'),
 				]),
+		...(state.watch
+			? [
+					state.watch === 'paused'
+						? item('resume-reviews', 'Resume reviews')
+						: item('pause-reviews', 'Pause reviews'),
+					item('stop-watching', 'Stop watching'),
+				]
+			: []),
 		...(state.conflicts ? [item('conflicts', 'Resolve conflicts…')] : []),
 		null,
 		...page,
@@ -119,7 +128,8 @@ export class PRMenus {
 		client: Client,
 		key: TaskKey,
 		ref: PRRefKey,
-		pr: PRMenuRow
+		pr: PRMenuRow,
+		watch?: { paused: boolean; run(op: 'stop' | 'resume' | 'pause'): Promise<void> }
 	): Promise<PRMenuAction | null> {
 		const open = isOpenPR(pr);
 		const [drafts, conflicts, task, liveReview] = open
@@ -136,9 +146,26 @@ export class PRMenus {
 				])
 			: [0, false, null, false];
 		const reviewsThis = task?.prReview?.mode === 'review' && task.prReview.number === ref.number;
-		return (await this.ui.menu(
+		const result = await this.ui.menu(
 			client,
-			prMenuTemplate(this.locale(), { pr, drafts, conflicts, reviewsThis, liveReview })
-		)) as PRMenuAction | null;
+			prMenuTemplate(this.locale(), {
+				pr,
+				drafts,
+				conflicts,
+				reviewsThis,
+				liveReview,
+				watch: watch ? (watch.paused ? 'paused' : 'active') : undefined,
+			})
+		);
+		if (
+			watch &&
+			(result === 'pause-reviews' || result === 'resume-reviews' || result === 'stop-watching')
+		) {
+			await watch.run(
+				result === 'stop-watching' ? 'stop' : result === 'pause-reviews' ? 'pause' : 'resume'
+			);
+			return null;
+		}
+		return result as PRMenuAction | null;
 	}
 }

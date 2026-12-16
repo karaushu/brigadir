@@ -202,7 +202,7 @@ Groups in this order, in the Settings window's group and row look:
 5. **Slack access** — `You · Owner` and the people allowed to ask (member IDs, `Add person`); for `Through Brigadir`
    it reads `Brigadir’s Slack access` and links there. Only people other than the owner have a Remove button.
 6. **Permissions** — the [permission](#permissions) list.
-7. Template groups — a template may add its own (the PR reviewer's [settings](#pr-reviewer-settings)).
+7. Template groups — the PR reviewer puts its [settings](#pr-reviewer-settings) immediately after Projects.
 8. **Bot management** — `Duplicate bot…`, `Pause bot`, `Delete bot…` ([lifecycle](#lifecycle)). Brigadir has only
    `Pause bot` and the line `Brigadir is the main bot: it cannot be deleted.`
 
@@ -240,7 +240,7 @@ footer 56, a 248 px parameter rail, the body scrolling between header and footer
 - **Header** (`data-size="l"`): the name field (`Bot name`) and `Esc` ([rule 14](../../AGENTS.md)).
 - **Left**: `Template` — a popup field (the popup lists each template with its purpose and the number of triggers it
   brings, `Esc` in its header); `Instructions` — the largest field; `Triggers · N` — the template's triggers, each
-  with its switch, **off**. The switches for GitHub and Notion are disabled.
+  with its switch, **off**. Notion is disabled. A reviewer needs a project and permission to start tasks.
 - **Rail**: `Icon` (the 36 px tile the agent picked for the template, `Picked by the agent`, `Change…`), `Projects`
   (chips, `Choose projects…`), `Agent` (`Same as Default agent`), `Permissions`, `Slack` (`Through Brigadir` /
   `Own Slack app`).
@@ -338,7 +338,7 @@ Triggers tab, and acts with the bot's permissions.
   and member IDs. A post takes a channel ID or #name, a member ID for a DM, or the source thread.
 - Notion stays disabled in the popup and templates.
 
-Template replies use the first chat. A GitHub template that starts tasks asks before starting them
+Template replies use the first chat. Reviewer intake starts the review in the matching project. Any other GitHub template that starts tasks asks before starting them
 and uses the bot’s first project. With no project the template saves a paused reply for the person to edit.
 Slack events need a listening connection. Posting to a channel or DM needs a connected bot.
 The sheet switches set initial state, off by default.
@@ -629,6 +629,8 @@ Bots can work together on one request: «Tell @Scout that you two look at the ch
 
 ### Own Slack app setup
 
+The setup card appears only in the bot’s own chats. Joint chats never show it, even with that bot selected.
+
 The bot’s chat after `Create bot` or choosing `Own Slack app` in Settings holds a card `Slack app for Scout · 0 of 5`, in the
 [setup steps](settings-modules-and-onboarding.md#brigadir-chat-cards) look, with `Set up later` · `Create in Slack`:
 
@@ -758,10 +760,11 @@ the author's task fixes; GitHub holds the PR.
 - Triggers (off until the person turns them on): `Review requested from you`; `PR opened` and `Ready for review`, both
   with `Only PRs from Brigadir tasks` on. Scopes that combine: `Waiting for you` (the PR board's filter), `From
   Brigadir tasks` (`task.pullRequests`), `Other pull requests` (off by default; `Authors` filter). Drafts and bot
-  authors are excluded.
+  authors are excluded by default. Include bots opts into bot authors. Other pull requests uses the Authors filter.
 - Discovery is the [PR list refresh](pull-requests-and-ci.md) every minute while the Pull requests module is on; no
   extra polling, webhooks or connection. Once Scout takes a PR it follows it through later commits, even if the review
-  request goes away.
+  request goes away. A missing repo, an unknown repository or a missing PR leaves the watch intact until a
+  definitive state is available.
 
 <a id="pr-reviewer-review"></a>
 
@@ -772,6 +775,7 @@ the author's task fixes; GitHub holds the PR.
   project's review notes plus Scout's instructions, [Watch new commits](pull-requests-and-ci.md#review-watch) on,
   budget 500k tokens per provider, `Started by Scout`. It starts in the background without taking focus. A live review
   task of the PR comes first: Scout offers `Open the review` and, for one the person started, `Let Scout follow`.
+  Following leaves the person’s current review alone and starts with the next head.
 - Findings follow the [findings standard](reviews.md#findings); comments use `pr_comment` and the PR's drafts.
   `Comments`: `Save drafts` (default) or `Post confident comments`, which applies only when the global
   [`prComments`](autonomy.md) gives comments to the agent; the bot setting can only restrict it. Comments go out under
@@ -784,14 +788,21 @@ the author's task fixes; GitHub holds the PR.
   | from a live Brigadir task | one batch to that task's agent through [Hand to the agent](pull-requests-and-ci.md#hand-to-agent) (PR, reviewed commit, locations, finding ids); private findings stay private; the task's permissions decide whether a push needs confirmation |
   | the person's own, no live task | the person, with `Hand to the agent to fix` in the review modal |
   | a teammate's | GitHub: drafts (`Save drafts`), eligible comments (`Leave a comment`), or `Request changes` |
-  | a teammate with a verified Slack identity | optionally one short DM from the bot after GitHub got the feedback |
+  | a teammate with a verified Slack identity | optionally one short DM from the bot after GitHub got the feedback, including drafts the person sent |
 
 - `Request changes`: `Never` · `Ask before sending` (default; the review modal with `What GitHub gets`) ·
   `Automatically` (only with direct posting, the global `prComments` given to the agent and the repo allowed; only for
   a verified blocking defect). When line comments are posted, the formal review is a short summary pointing to them.
 - **Re-review**: a new head queues one review of the difference from the last reviewed head (a rewritten branch: a full
   one); pushes during a review collapse into one; earlier findings are checked against the new head (`fixed`, `still
-  open`, `your call`). A thread resolved on GitHub is not proof of a fix.
+  open`, `your call`). A thread resolved on GitHub is not proof of a fix. While the task needs the person the
+  latest head waits as `Waiting for you` in Needs you. The review runs when the task is idle after the answer.
+  The prompt carries a unique round ID. Only the matching turn’s start and end establish its result.
+- The reviewer ends the requested turn with an explicit verdict for that head and a disposition for each earlier
+  finding. Missing or incomplete verdicts require another review. The review file keeps private findings sent to
+  the author’s task separately from drafts awaiting the person. The bot never sends private drafts to GitHub.
+- Author DMs require a GitHub login and Slack member ID confirmed by the person for the connected workspace.
+  DMs require permission to post. Scout records formal review and DM attempts before delivery and does not replay them on restart.
 
 <a id="pr-reviewer-ready"></a>
 
@@ -805,8 +816,10 @@ account reads `Ready for you · Review your change request`; Scout never approve
 
 - One live [Needs you](#attention) request per PR and head: `choice #412 · Fix checkout rounding`, `Ready for you · 2
   findings fixed · Checks passed`, `Open PR` · `Open the review`. Optional Slack DM: `Ready for you · choice #412`.
-- It clears on `I’ll review it`, on the person's GitHub verdict, or when the PR closes; opening the PR alone does not
-  clear it. A new commit or a failing check removes it at once.
+- `I’ll review it`, sending the review from the modal (including Scout’s drafts) or the person’s GitHub verdict
+  clears the ready or draft request for that head. `Reviewed by you` appears in Done today. Supervision continues
+  without a `Review stopped` notice. A new head queues a review again. Opening the PR alone leaves the request
+  in place. A failing check or closure clears readiness.
 
 <a id="pr-reviewer-home"></a>
 
@@ -818,7 +831,7 @@ drafts, last activity):
 
 | Group | States |
 | --- | --- |
-| `Needs you` | `Ready for you`, `2 drafts for you`, `Your call`, `Budget reached`, `Review failed` |
+| `Needs you` | `Ready for you`, `2 drafts for you`, `Waiting for you`, `Your call`, `Budget reached`, `Review failed` |
 | `In progress` | `Queued`, `Reviewing · Round 1`, `Checking fixes · Round 2` |
 | `Waiting` | `Agent fixing · 2 findings`, `Waiting for author`, `CI running`, `Checks failed`, `Merge conflict`, `Draft` |
 | `Done today` | `Merged`, `Closed`, `Reviewed by you`, `Stopped` |
@@ -841,6 +854,9 @@ watching`.
 A round is one review of a published head; a failed launch or a repeated delivery is not one. CI failures on Brigadir
 tasks use the [two-attempt CI policy](autonomy.md); Scout starts no repair loop. Merged or closed PRs stop at once;
 archiving the review task, `Stop watching` or removing the repo ends it; a PR back in draft waits.
+A new qualifying trigger can take a stopped PR again, including a reopened PR. Redelivery of the same event
+does nothing. Stopping releases the review task to manual control with its watch off. Deleting the bot releases
+its tasks to the ordinary review watch with their current `Watch new commits` setting.
 
 <a id="pr-reviewer-settings"></a>
 
@@ -849,21 +865,28 @@ archiving the review task, `Stop watching` or removing the repo ends it; a PR ba
 Groups added after Projects: **Pull requests** (`Waiting for you` on, `From Brigadir tasks` on, `Other pull
 requests` off, `Authors` `Everyone`, `Include bots` off) · **Review** (`Quickly / In a worktree`, `Agent / Crew`,
 `Review notes · Edit…`, `Watch new commits` on) · **Comments** (`Save drafts / Post confident comments` as a vertical
-list, `GitHub account @andy`, `Your autonomy settings keep comments as drafts.` · `Open Autonomy` when they do) ·
+list, `GitHub account @andy`, with `Your autonomy settings keep comments as drafts.` · `Open Autonomy` as a
+footnote below the card when restricted) ·
 **Rework** (`Hand findings to the PR task` on, `Request changes` `Never / Ask before sending / Automatically`, `Message
 the author in Slack` off) · **Ready for you** (`Require passing checks` on, `Allow PRs without checks` off) ·
 **Limits** · **Notifications** (`Needs you` on, `Send me a Slack DM` off until Slack is set, `Notify me when a review
-stops` on).
+stops` on). With Needs you off, ready PRs stay on the reviewer’s Overview without an alert or a rail count.
 
 <a id="pr-reviewer-record"></a>
 
 ### The supervision record
 
-Per bot and PR, `~/.brigadir/bots/<id>/prs/<owner>-<repo>-<n>.json`: repo and number, review task id, originating task
+Per bot and PR, `~/.brigadir/bots/<id>/prs/<owner>%2F<repo>-<n>.json` stores repo and number, review task id, originating task
 id, latest seen head, review in progress, last head reviewed **successfully** (a cancelled turn, a failed session or a
 reviewer without a verdict is not a success), round count, open finding ids, last handoff, GitHub verdict and
 notification, the current waiting or stop reason. The review task stays the source of findings and drafts. One active
-review per repo and PR across bots: a second bot sees `Watched by Scout` and `Open the review`.
+review per repo and PR across bots. The repo includes the project and canonical scope. The current reason carries
+its time, the number of blocking findings, any head already under personal review and any pending trigger.
+Notification receipts belong to the head. The existing watch delegates supervised turns to the bot, including when
+paused. A second bot sees `Watched by Scout` and `Open the review`.
+On load, file names are normalized from the stored repository and number. A corrupt record is logged and
+renamed with the suffix `.invalid`. The bot’s Overview shows one `Couldn't read a supervision record` warning
+for the load. Other records and bots continue working.
 
 <a id="storage"></a>
 

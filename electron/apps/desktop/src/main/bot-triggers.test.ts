@@ -862,3 +862,59 @@ it('matches Slack synchronously even when a task creation blocks dispatch', asyn
 	await h.engine.tick(Date.now());
 	expect(h.tasks).toHaveLength(2);
 });
+
+it('seeds three disabled reviewer triggers and takes only matching transitions through review launch', async () => {
+	const h = await harness();
+	h.scout.template = 'prReviewer';
+	h.scout.permissions = 'tasks';
+	h.deps.review = vi.fn(async () => null);
+	await h.engine.templates(h.scout, []);
+	const rules = await h.views();
+	expect(rules).toHaveLength(3);
+	expect(
+		rules.every(
+			(x) =>
+				x.paused && x.action.kind === 'task' && x.action.review && x.action.approval === 'start'
+		)
+	).toBe(true);
+	expect(rules.filter((x) => x.filters.fromTasks === 'yes')).toHaveLength(2);
+	const rule = rules.find((x) => x.event === 'Review requested from you')!;
+	await h.engine.command({ kind: 'trigger', op: 'resume', id: 'scout', trigger: rule.id });
+	const list = snapshot('pending');
+	await h.engine.github('p', list);
+	list.repos[0]!.prs[0]!.waiting = true;
+	await h.engine.github('p', list);
+	await h.engine.github('p', list);
+	expect(h.deps.review).toHaveBeenCalledOnce();
+	expect(h.deps.create).not.toHaveBeenCalled();
+});
+
+it('delivers a reopened PR on the same head as a distinct reviewer event', async () => {
+	const h = await harness();
+	h.scout.template = 'prReviewer';
+	h.scout.permissions = 'tasks';
+	h.deps.review = vi.fn(async () => null);
+	await h.engine.templates(h.scout, []);
+	const rule = (await h.views()).find((x) => x.event === 'PR opened')!;
+	await h.engine.command({ kind: 'trigger', op: 'resume', id: 'scout', trigger: rule.id });
+	const list = snapshot('pending');
+	const pr = list.repos[0]!.prs.pop()!;
+	pr.waiting = true;
+	h.tasks.push({
+		id: 'owner',
+		projectId: 'p',
+		title: 'Checkout',
+		status: 'done',
+		pullRequests: { s: { ...pr, state: 'OPEN' } },
+	});
+	await h.engine.github('p', list);
+	list.repos[0]!.prs.push(pr);
+	await h.engine.github('p', list);
+	pr.state = 'CLOSED';
+	await h.engine.github('p', list);
+	pr.state = 'OPEN';
+	pr.updatedAt = 'later';
+	await h.engine.github('p', list);
+	await h.engine.github('p', list);
+	expect(h.deps.review).toHaveBeenCalledTimes(2);
+});

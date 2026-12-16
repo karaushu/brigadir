@@ -248,6 +248,7 @@ export function BotWindow({
 								/>
 							)}
 							<BotPanel
+								onAutonomy={() => onOpenSettings({ tab: 'autonomy' })}
 								bots={bots}
 								onOpenBot={onOpenBot}
 								locale={locale}

@@ -14,7 +14,9 @@ export type BotTemplateTrigger = {
 	task?: boolean;
 	fromTasks?: boolean;
 };
+import { reviewerDefaults, type ReviewerSettings } from './pr-reviewer';
 export type BotTemplate = {
+	settings?: ReviewerSettings;
 	id: BotTemplateId;
 	name: MessageKey;
 	/** The popup's second line. */
@@ -53,6 +55,7 @@ export const botTemplates: readonly BotTemplate[] = [
 	},
 	{
 		id: 'prReviewer',
+		settings: reviewerDefaults,
 		name: 'PR reviewer',
 		purpose: 'Reviews PRs, follows fixes, says when a PR is ready',
 		glyph: 'review',

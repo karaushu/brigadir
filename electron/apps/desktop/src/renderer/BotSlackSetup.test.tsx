@@ -1,4 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
+import { BotDirectory } from './bots-data';
+import { BrigadirChat } from './BrigadirChat';
 import { expect, it } from 'vitest';
 import { brigadirBot, type BotSlack, type BotSlackView, type Locale } from '@brigadir/core';
 import { BotSlackSetup } from './BotSlackSetup';
@@ -55,4 +57,48 @@ it('distinguishes an app mismatch from a workspace mismatch in both languages', 
 	expect(render({ step: 'bot' }, { issue: 'workspace' })).toContain(
 		'This token belongs to another workspace.'
 	);
+});
+
+it('shows setup only in the selected bot’s own chats, including before its first message', () => {
+	const bot = { ...brigadirBot(null), id: 'scout', name: 'Scout', slack: { mode: 'own' as const } };
+	const own = { id: 'own', title: 'Chat', createdAt: 'now', updatedAt: 'now', archived: false };
+	const joint = {
+		...own,
+		id: 'joint',
+		joint: {
+			state: 'running' as const,
+			projects: [],
+			members: [
+				{ id: 'brigadir', name: 'Brigadir' },
+				{ id: 'scout', name: 'Scout' },
+			],
+			count: 1,
+			start: 1,
+		},
+	};
+	const bots = [{ bot, chats: [own, joint], archived: [], activity: [] }];
+	const show = (chat: string | null) =>
+		renderToStaticMarkup(
+			<BotDirectory.Provider value={{ bots, create: () => {} }}>
+				<BrigadirChat
+					locale="en"
+					bare
+					paused
+					bot={bot}
+					chat={chat}
+					slack={{ state: 'Offline', enabled: true }}
+					ask={null}
+					project={null}
+					scope={null}
+					projects={[]}
+					onOpenChat={() => {}}
+					onOpenSettings={() => {}}
+					onOpenTask={() => {}}
+				/>
+			</BotDirectory.Provider>
+		);
+	expect(show(null)).toContain('Slack app for Scout');
+	expect(show('own')).toContain('Slack app for Scout');
+	expect(show('joint')).not.toContain('Slack app for Scout');
+	expect(show('unknown')).not.toContain('Slack app for Scout');
 });

@@ -134,3 +134,10 @@ describe('placePrComment', () => {
 		expect(signedBody('  Fix it \n')).toBe(`Fix it\n\n${agentCommentSignature}`);
 	});
 });
+it('keeps a supervised comment private if the head moved before posting', async () => {
+	const { value, lineComment } = deps();
+	expect(await placePrComment({ ...value, expectedHead: 'other' }, 12, input())).toEqual({
+		kind: 'draft',
+	});
+	expect(lineComment).not.toHaveBeenCalled();
+});

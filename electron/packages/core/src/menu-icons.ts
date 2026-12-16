@@ -266,6 +266,9 @@ export const fileMenuIcons = {
  * submenu's values, with no glyph of their own; conflicts take the glyph of the Repos menu's «Resolve conflicts…».
  */
 export const prMenuIcons = {
+	'pause-reviews': 'pause',
+	'resume-reviews': 'resume',
+	'stop-watching': 'stop',
 	review: 'zoom',
 	'agent-review': 'generate',
 	'open-review': 'zoom',

@@ -39,6 +39,7 @@ export function RenameDialog({
 	locale,
 	initial,
 	title: heading,
+	note,
 	label,
 	error: failure,
 	close,
@@ -46,6 +47,7 @@ export function RenameDialog({
 }: {
 	locale: Locale;
 	initial: string;
+	note?: string | undefined;
 	title: string;
 	label: string;
 	error: string;
@@ -122,6 +124,7 @@ export function RenameDialog({
 						onChange={(event) => setTitle(event.target.value)}
 					/>
 				</label>
+				{note && <span>{note}</span>}
 				{error && <p role="alert">{failure}</p>}
 			</form>
 		</ModalDialog>

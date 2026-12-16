@@ -1,6 +1,9 @@
 import type { Dispatcher } from './bot-dispatch';
 import { randomUUID } from 'node:crypto';
 import {
+	brigadirBot,
+	brigadirBotId,
+	jointProse,
 	botRosterPrompt,
 	handoffCandidates,
 	redactSecrets,
@@ -420,6 +423,20 @@ export class SlackMentions {
 				await this.reply(mention, slackReply.noText);
 				return;
 			}
+			const joint = !this.deps.bot && this.deps.dispatcher?.()?.joint;
+			if (
+				joint &&
+				(await joint
+					.chats(brigadirBotId)
+					.slackJoint(
+						text,
+						{ channel, thread: replyTs, requester: user, language, event: id },
+						prefix || channelProject
+							? mention.projectId
+							: slackNamedProject(jointProse(text), projects)
+					))
+			)
+				return;
 			await this.agent(mention);
 		} catch (error) {
 			if (!mention.signal.aborted)
@@ -933,10 +950,31 @@ export class SlackMentions {
 			return;
 		}
 		// Keep every segment while respecting Slack’s message size and broadcast restrictions.
+		await this.returnAnswer(mention, job.bot, answer, active);
+	}
+	async jointReply(
+		origin: Extract<HandoffOrigin, { channel: string }>,
+		name: string,
+		text: string
+	) {
+		if (!this.allowed(origin.requester)) throw Error('Slack access revoked');
+		await this.returnAnswer(
+			{ channel: origin.channel, replyTs: origin.thread, language: origin.language },
+			{ ...brigadirBot(null), name },
+			text,
+			() => this.allowed(origin.requester)
+		);
+	}
+	private async returnAnswer(
+		mention: Pick<Mention, 'channel' | 'replyTs' | 'language'>,
+		bot: Bot,
+		answer: string,
+		active: () => boolean
+	) {
 		const safe = slackAgentAnswer(redactSecrets(answer), Infinity) ?? '[redacted]';
 		const chars = Array.from(safe);
 		for (let offset = 0; offset < chars.length && active(); offset += 3000)
-			await this.signed(mention, job.bot, chars.slice(offset, offset + 3000).join(''));
+			await this.signed(mention, bot, chars.slice(offset, offset + 3000).join(''));
 	}
 	private questions = new Map<string, { after: string; finish: (text: string | null) => void }>();
 	private waitForReply(mention: Mention, signal: AbortSignal, expire: () => void) {
@@ -989,6 +1027,31 @@ export class SlackMentions {
 		pending.finish(redactSecrets(reply));
 		return true;
 	}
+	async stoppedJoint(
+		origin: Extract<HandoffOrigin, { channel: string }>,
+		bots: string,
+		chat: string
+	) {
+		if (!this.allowed(origin.requester)) return;
+		const l = origin.language;
+		await this.deps.api('chat.postMessage', {
+			channel: origin.channel,
+			thread_ts: origin.thread,
+			...slackButtons(
+				t(l, '{bots} stopped before a summary.').replace(
+					'{bots}',
+					slackLocalize(slackName(bots), l)
+				),
+				[
+					{
+						action: slackActions.openBot,
+						label: t(l, 'Open chat'),
+						value: brigadirBotId + ':' + chat,
+					},
+				]
+			),
+		});
+	}
 	async stoppedHandoff(
 		origin: Extract<HandoffOrigin, { channel: string }>,
 		bot: Bot,
@@ -1009,7 +1072,11 @@ export class SlackMentions {
 			]),
 		});
 	}
-	private async signed(mention: Mention, bot: Bot, said: string) {
+	private async signed(
+		mention: Pick<Mention, 'channel' | 'replyTs' | 'language'>,
+		bot: Bot,
+		said: string
+	) {
 		const name = slackName(bot.name),
 			l = mention.language;
 		const signature = slackLocalize(t(l, '{bot} · via Brigadir').replace('{bot}', name), l);

@@ -2722,3 +2722,60 @@ it.each([false, true])(
 		}
 	}
 );
+
+it('routes joint requests only through Brigadir and signs the result in the authorized thread', async () => {
+	const test = await listening();
+	const slackJoint = vi.fn(
+		async (
+			text: string,
+			origin: Extract<import('@brigadir/core').HandoffOrigin, { channel: string }>
+		) => {
+			await test.slack.jointReply(origin, 'Brigadir + Scout', 'Changes @here xoxb-1234567890');
+			return true;
+		}
+	);
+	handoffs = {
+		list: async () => [],
+		prepare: async () => null,
+		joint: {
+			people: async () => [],
+			get: async () => brigadirBot(null),
+			stopped: async () => {},
+			chats: () => ({ slackJoint, speak: async () => '' }),
+			deliver: async () => {},
+		},
+	};
+	test.sockets[0]!.emit(mention('U3XX', '@Scout check'));
+	await test.settle();
+	expect(slackJoint).not.toHaveBeenCalled();
+	test.sockets[0]!.emit(mention('U2CD', 'Scout, check'));
+	await test.settle();
+	expect(slackJoint).toHaveBeenCalledTimes(1);
+	expect(test.posts().map((p) => p.body)).toMatchObject([
+		{
+			channel: 'C0DEPLOY',
+			thread_ts: thread,
+			username: 'Brigadir + Scout',
+			text: expect.stringContaining('Brigadir + Scout · via Brigadir\nChanges'),
+		},
+	]);
+	expect(test.posts()[0]!.body.text).not.toMatch(/xoxb|@here/);
+});
+
+it('links a stopped joint exchange to the lead chat in the authorized thread', async () => {
+	const test = await listening();
+	const origin = { channel: 'C0DEPLOY', thread, requester: 'U2CD', language: 'en' as const };
+	await test.slack.stoppedJoint({ ...origin, requester: 'U3XX' }, 'Brigadir + Scout', 'chat-1234');
+	await test.slack.stoppedJoint(origin, 'Brigadir + Scout', 'chat-1234');
+	expect(test.posts()).toHaveLength(1);
+	const notice = test.posts()[0]!.body;
+	expect(notice).toMatchObject({
+		channel: 'C0DEPLOY',
+		thread_ts: thread,
+		text: 'Brigadir + Scout stopped before a summary.',
+	});
+	expect(notice.blocks[1].elements[0]).toMatchObject({
+		value: 'brigadir:chat-1234',
+		text: { text: 'Open chat' },
+	});
+});

@@ -8,18 +8,19 @@ import type { EventRecord } from './session';
  * (`@[kind:value]`), so text typed right after a pill never becomes part of it:
  * `@[att:<id>]` an attachment in its place (file, text, image, task summary), `@[task:<id>]` a task before sending,
  * `@[agent:<id>]` an agent template before sending, `@[model:<provider>:<model>]` a model reference,
- * `@[project:<id>]` a project (the Brigadir chat, spec/composer#chat-composer).
+ * `@[bot:<id>]` a bot (spec/bots#joint-chats), `@[project:<id>]` a project (the Brigadir chat, spec/composer#chat-composer).
  */
 export type PromptToken =
 	| { kind: 'attachment'; id: string }
 	| { kind: 'task'; id: string }
 	| { kind: 'agent'; id: string }
+	| { kind: 'bot'; id: string }
 	| { kind: 'project'; id: string }
 	| { kind: 'model'; provider: 'claude' | 'codex'; model: string };
 export type PromptPart =
 	{ kind: 'text'; text: string } | { kind: 'token'; token: PromptToken; raw: string };
 
-const tokenPattern = /@\[(att|task|agent|project|model):([^\]\s]{1,300})\]/g;
+const tokenPattern = /@\[(att|task|agent|bot|project|model):([^\]\s]{1,300})\]/g;
 const attachmentId = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
 const taskId = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 
@@ -27,6 +28,7 @@ function token(kind: string, value: string): PromptToken | null {
 	if (kind === 'att') return attachmentId.test(value) ? { kind: 'attachment', id: value } : null;
 	if (kind === 'task') return taskId.test(value) ? { kind: 'task', id: value } : null;
 	if (kind === 'agent') return taskId.test(value) ? { kind: 'agent', id: value } : null;
+	if (kind === 'bot') return taskId.test(value) ? { kind: 'bot', id: value } : null;
 	if (kind === 'project') return taskId.test(value) ? { kind: 'project', id: value } : null;
 	const model = /^(claude|codex):(.+)$/.exec(value);
 	return model
@@ -63,6 +65,7 @@ export function promptTokenRanges(
 export const attachmentToken = (id: string) => `@[att:${id}]`;
 export const taskToken = (id: string) => `@[task:${id}]`;
 export const agentToken = (id: string) => `@[agent:${id}]`;
+export const botToken = (id: string) => `@[bot:${id}]`;
 export const projectToken = (id: string) => `@[project:${id}]`;
 export const modelToken = (provider: 'claude' | 'codex', model: string) =>
 	`@[model:${provider}:${model}]`;
@@ -132,7 +135,8 @@ export function promptDisplayText(
 	attachments: readonly Pick<PromptAttachment, 'id' | 'kind' | 'name'>[] = [],
 	tasks: readonly Pick<AgentTask, 'id' | 'title'>[] = [],
 	agents: readonly { id: string; name: string }[] = [],
-	projects: readonly { id: string; name: string }[] = []
+	projects: readonly { id: string; name: string }[] = [],
+	bots: readonly { id: string; name: string }[] = []
 ): string {
 	text = planChatWords(text) ?? text;
 	if (!text.includes('@[')) return text;
@@ -145,6 +149,8 @@ export function promptDisplayText(
 				return `@${tasks.find((task) => task.id === value.id)?.title ?? value.id}`;
 			if (value.kind === 'agent')
 				return `@${agents.find((agent) => agent.id === value.id)?.name ?? value.id}`;
+			if (value.kind === 'bot')
+				return '@' + (bots.find((b) => b.id === value.id)?.name ?? value.id);
 			if (value.kind === 'project')
 				return `@${projects.find((project) => project.id === value.id)?.name ?? value.id}`;
 			const item = attachments.find((entry) => entry.id === value.id);
@@ -176,7 +182,12 @@ export function promptSequence(
 			run += modelMentionText(value.provider, value.model);
 			continue;
 		}
-		if (value.kind === 'task' || value.kind === 'agent' || value.kind === 'project') {
+		if (
+			value.kind === 'task' ||
+			value.kind === 'agent' ||
+			value.kind === 'project' ||
+			value.kind === 'bot'
+		) {
 			run += part.raw;
 			continue;
 		}

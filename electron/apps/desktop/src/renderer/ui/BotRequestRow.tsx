@@ -8,13 +8,28 @@ import { toastError } from './Toast';
 import s from './BotRequestRow.module.css';
 
 export function QuestionReply({
+	choices,
 	locale,
 	answer,
 }: {
 	locale: Locale;
+	choices?: { id: string; name: string }[] | undefined;
 	answer(action: 'reply' | 'decline', value?: string): void;
 }) {
 	const [reply, setReply] = useState('');
+	if (choices)
+		return (
+			<div className={s.actions} data-size="s">
+				{choices.map((item) => (
+					<Button key={item.id} onClick={() => answer('reply', item.id)}>
+						{item.name}
+					</Button>
+				))}
+				<Button variant="ghost" onClick={() => answer('decline')}>
+					{t(locale, 'Decline')}
+				</Button>
+			</div>
+		);
 	return (
 		<form
 			className={s.actions}
@@ -110,7 +125,7 @@ export function BotRequestRow({
 				</span>
 			</button>
 			{request.kind === 'question' ? (
-				<QuestionReply locale={locale} answer={answer} />
+				<QuestionReply choices={request.choices} locale={locale} answer={answer} />
 			) : (
 				<div className={s.actions} data-size="s">
 					<Button variant="ghost" onClick={open}>

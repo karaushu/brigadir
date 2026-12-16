@@ -1,3 +1,5 @@
+import { BotIcon, ProjectIcon } from './ProjectIcon';
+import { useBotDirectory } from '../bots-data';
 import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -46,6 +48,7 @@ export function PromptText({
 	/** spec/composer#slash-highlight: the known `/` names, marked as in the composer. */ commands?:
 		FindCommands | undefined;
 }) {
+	const { bots } = useBotDirectory();
 	const parts = useMemo(() => promptParts(text), [text]);
 	const placed = new Set(
 		parts.flatMap((part) =>
@@ -103,11 +106,25 @@ export function PromptText({
 				</span>
 			);
 		}
+		if (token.kind === 'bot') {
+			const slot = bots.findIndex((v) => v.bot.id === token.id);
+			const bot = bots[slot]?.bot;
+			return (
+				<span key={key} className={styles.pill} data-kind="bot">
+					{bot && <BotIcon bot={bot} slot={slot} size={12} />}
+					<span>{bot?.name ?? token.id}</span>
+				</span>
+			);
+		}
 		if (token.kind === 'project') {
 			const item = (projects ?? []).find((entry) => entry.id === token.id);
 			return (
 				<span key={key} className={styles.pill} data-kind="project" title={item?.path}>
-					<Glyph name="folder" size={10} />
+					{item ? (
+						<ProjectIcon project={item} slot={projects?.indexOf(item) ?? 0} size={12} />
+					) : (
+						<Glyph name="folder" size={10} />
+					)}
 					<span>{item?.name ?? token.id}</span>
 				</span>
 			);

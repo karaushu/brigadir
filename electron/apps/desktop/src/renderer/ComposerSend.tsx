@@ -9,6 +9,7 @@ const LONG_PRESS_MS = 500;
 type Props = {
 	locale: Locale;
 	busy: boolean;
+	interruptible?: boolean;
 	/** spec/composer-steering-queue-and-ghost#steering-hold: ↩ goes into the running turn, ⌘↩ to the queue. */ steers: boolean;
 	filled: boolean;
 	stopDisabled: boolean;
@@ -24,6 +25,7 @@ type Props = {
 export function ComposerSend({
 	locale,
 	busy,
+	interruptible = false,
 	steers,
 	filled,
 	stopDisabled,
@@ -73,14 +75,15 @@ export function ComposerSend({
 	const stopTitle = stopShortcut
 		? `${t(locale, 'Stop')} · ${formatAccelerator(stopShortcut)}`
 		: t(locale, 'Stop');
-	const sendTitle = busy
-		? steers
-			? withPlatformKeys(t(locale, 'Send now · ↩ · To the queue · {queue}')).replace(
-					'{queue}',
-					queueKey
-				)
-			: t(locale, 'Add to queue')
-		: t(locale, 'Send');
+	const sendTitle =
+		busy && !interruptible
+			? steers
+				? withPlatformKeys(t(locale, 'Send now · ↩ · To the queue · {queue}')).replace(
+						'{queue}',
+						queueKey
+					)
+				: t(locale, 'Add to queue')
+			: t(locale, 'Send');
 	return (
 		<span className={styles.send}>
 			{busy && (
@@ -100,7 +103,7 @@ export function ComposerSend({
 					ref={sendButton}
 					size="m"
 					className={styles.button}
-					aria-label={t(locale, busy && !steers ? 'Add to queue' : 'Send')}
+					aria-label={t(locale, busy && !steers && !interruptible ? 'Add to queue' : 'Send')}
 					title={sendTitle}
 					appearance="primary"
 					type="submit"

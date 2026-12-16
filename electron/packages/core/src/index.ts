@@ -143,6 +143,7 @@ export * from './search';
 export * from './settings-registry';
 export * from './brigadir-chat';
 export * from './bots';
+export * from './joint-chat';
 export * from './bot-templates';
 export * from './brigadir-memory';
 export * from './quick-ask';

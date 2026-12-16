@@ -29,6 +29,7 @@ export const brigadirCardValueText = (locale: Locale, value: BrigadirCardValue) 
 /** The last part of a setting's place: the row's own name, as Settings shows it. */
 export const brigadirPlaceLabel = (place: string) => place.split(' ▸ ').slice(-2).join(' ▸ ');
 export type BrigadirCard =
+	| import('./joint-chat').JointCard
 	| {
 			type: 'dispatch';
 			id: string;
@@ -58,6 +59,7 @@ export type BrigadirCard =
 	  }
 	| {
 			type: 'question';
+			choices?: { id: string; name: string }[];
 			bot?: { id: string; name: string };
 			id: string;
 			question: string;
@@ -203,6 +205,7 @@ export type HandoffOrigin =
 	| { chat: string; card: string }
 	| { channel: string; thread: string; requester: string; language: 'en' | 'uk' };
 export type BrigadirChatMeta = {
+	joint?: import('./joint-chat').JointChat;
 	openHandoff?: HandoffOrigin;
 	fromBrigadir?: 'chat' | 'slack';
 	slackLink?: string | null;
@@ -247,7 +250,41 @@ export type BrigadirChatEvent =
 export const brigadirChatLimits = { message: 20_000, title: 80 } as const;
 const record = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
+const member = (x: unknown) =>
+	record(x) && typeof x.id === 'string' && typeof x.name === 'string' && !!x.name;
+function validJointCard(c: Record<string, unknown>) {
+	switch (c.type) {
+		case 'joint-message':
+			return member(c.speaker) && typeof c.text === 'string' && typeof c.at === 'string';
+		case 'joint-plan':
+			return (
+				Array.isArray(c.lines) &&
+				c.lines.every(
+					(x) => member(x) && typeof x.work === 'string' && typeof x.paused === 'boolean'
+				)
+			);
+		case 'joint-summary':
+			return (
+				record(c.summary) &&
+				(c.summary.dateRange === undefined || typeof c.summary.dateRange === 'string') &&
+				[c.summary.changed, c.summary.risks, c.summary.findings].every((x) => typeof x === 'string')
+			);
+		case 'joint-limit':
+			return c.closed === undefined || typeof c.closed === 'boolean';
+		case 'joint-choice':
+			return (
+				typeof c.text === 'string' && (c.closed === undefined || typeof c.closed === 'boolean')
+			);
+		default:
+			return true;
+	}
+}
 const cardTypes = new Set([
+	'joint-message',
+	'joint-plan',
+	'joint-summary',
+	'joint-choice',
+	'joint-limit',
 	'dispatch',
 	'handoff',
 	'question',
@@ -278,6 +315,7 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 			return (
 				record(value.card) &&
 				cardTypes.has(value.card.type as string) &&
+				validJointCard(value.card) &&
 				typeof value.card.id === 'string' &&
 				(value.card.type !== 'dispatch' ||
 					(typeof value.card.text === 'string' &&
@@ -289,6 +327,9 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 								typeof x.name === 'string' &&
 								typeof x.paused === 'boolean'
 						))) &&
+				(value.card.type !== 'question' ||
+					value.card.choices === undefined ||
+					(Array.isArray(value.card.choices) && value.card.choices.every(member))) &&
 				(value.card.type !== 'question' ||
 					value.card.bot === undefined ||
 					(record(value.card.bot) &&
@@ -322,6 +363,24 @@ export function isBrigadirChatMeta(value: unknown): value is BrigadirChatMeta {
 		typeof value.createdAt === 'string' &&
 		typeof value.updatedAt === 'string' &&
 		typeof value.archived === 'boolean' &&
+		(value.joint === undefined ||
+			(record(value.joint) &&
+				Array.isArray(value.joint.members) &&
+				value.joint.members.length >= 2 &&
+				value.joint.members.every(member) &&
+				Array.isArray(value.joint.projects) &&
+				value.joint.projects.every(member) &&
+				Number.isSafeInteger(value.joint.count) &&
+				Number.isSafeInteger(value.joint.start) &&
+				['running', 'limit', 'choice', 'done', 'stopped'].includes(String(value.joint.state)) &&
+				(value.joint.origin === undefined ||
+					(record(value.joint.origin) &&
+						typeof value.joint.origin.channel === 'string' &&
+						typeof value.joint.origin.thread === 'string' &&
+						(value.joint.origin.closed === undefined ||
+							typeof value.joint.origin.closed === 'boolean') &&
+						typeof value.joint.origin.requester === 'string' &&
+						['en', 'uk'].includes(String(value.joint.origin.language)))))) &&
 		(value.openHandoff === undefined ||
 			(record(value.openHandoff) &&
 				(value.fromBrigadir === 'chat'

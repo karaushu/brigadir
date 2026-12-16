@@ -356,3 +356,55 @@
 		animation: none;
 	}
 }
+.signature {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--text-12-5);
+	line-height: 16px;
+}
+.signature time {
+	font-size: var(--text-11-5);
+	color: var(--fg3);
+}
+.message {
+	padding: 4px 0 0 22px;
+	font-size: var(--text-14);
+	line-height: 21px;
+}
+.plan {
+	display: grid;
+	gap: 8px;
+}
+.assignment {
+	display: grid;
+	grid-template-columns: 16px auto 1fr;
+	gap: 8px;
+	font-size: var(--text-13);
+	line-height: 18px;
+	overflow-wrap: anywhere;
+}
+.assignment > :last-child {
+	color: var(--fg2);
+}
+.summary {
+	font-size: var(--text-13);
+	line-height: 19px;
+	overflow-wrap: anywhere;
+}
+.summary h4 {
+	font-size: var(--text-12);
+	font-weight: 600;
+	color: var(--fg2);
+	margin: 8px 0 2px;
+}
+.summary h4:first-child {
+	margin-top: 0;
+}
+.summary p,
+.summary ul {
+	margin: 0;
+}
+.summary ul {
+	padding-left: 18px;
+}

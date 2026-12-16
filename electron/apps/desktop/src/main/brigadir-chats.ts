@@ -1,3 +1,13 @@
+import { exchange, jointTranscript, type JointTurn } from './joint-chat';
+import {
+	addresses,
+	redactSecrets,
+	botPromptIntro,
+	jointLabel,
+	summaryText,
+	type Member,
+	type JointChat,
+} from '@brigadir/core';
 import type { Dispatcher, HandoffTools } from './bot-dispatch';
 import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
 import { statSync } from 'node:fs';
@@ -124,7 +134,8 @@ export type BrigadirChatDeps = {
 		register(
 			chat: string,
 			call: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
-			drop?: readonly string[]
+			drop?: readonly string[],
+			joint?: JointTurn['tool']
 		): Promise<McpCommand>;
 		unregister(chat: string): void;
 	};
@@ -229,7 +240,27 @@ export type BrigadirChatDeps = {
 };
 const replyTools = new Set(['memory_search', 'ask_task']);
 const replyDrop = brigadirChatTools.map((t) => t.name).filter((name) => !replyTools.has(name));
+function collectAnswer(events: AgentEvent[], handoff: boolean) {
+	let answer = '';
+	let message: string | null = null;
+	for (const e of events) {
+		if (
+			e.kind === 'message.delta' &&
+			e.role === 'assistant' &&
+			!e.subagentId &&
+			!e.parentId &&
+			e.content.kind === 'text'
+		) {
+			if (handoff && message && e.messageId && message !== e.messageId) answer += '\n\n';
+			message = e.messageId;
+			answer += e.content.text;
+		}
+	}
+	return answer.trim() || null;
+}
 type Live = {
+	joint?: JointTurn;
+	output?: AgentEvent[];
 	restricted?: boolean;
 	slackRequest?: boolean;
 	handoff?: HandoffTools | undefined;
@@ -411,12 +442,12 @@ export class BrigadirChats {
 					return { ...row, card: { ...row.card, state: 'declined' } };
 				return row;
 			}),
-			busy: live?.busy ?? false,
+			busy: this.isBusy(id),
 			choice: live?.choice ?? null,
 		};
 	}
 	isBusy(id: string) {
-		return !!this.live.get(id)?.busy;
+		return this.exchanges.has(id) || !!this.live.get(id)?.busy;
 	}
 	/** spec/settings-modules-and-onboarding#project-chat: `project` — a chat about that project only. */
 	async create(
@@ -450,28 +481,38 @@ export class BrigadirChats {
 		await this.broadcastList();
 		return meta;
 	}
+	// Serialize the Helper's title with exchange checkpoints so neither can restore stale metadata.
+	private updateMeta(id: string, change: (meta: BrigadirChatMeta) => BrigadirChatMeta) {
+		const work = (this.writes.get(id) ?? Promise.resolve())
+			.catch(() => {})
+			.then(async () => {
+				const meta = await this.meta(id);
+				if (!meta) return false;
+				const next = change(meta);
+				if (next === meta) return true;
+				await this.writeMeta(next);
+				await this.broadcastList();
+				return true;
+			});
+		this.writes.set(id, work);
+		return work;
+	}
 	async rename(id: string, title: string) {
-		const meta = await this.meta(id);
-		if (!meta) return;
-		await this.writeMeta({ ...meta, title: brigadirChatTitle(title) });
-		await this.broadcastList();
+		await this.updateMeta(id, (meta) => ({ ...meta, title: brigadirChatTitle(title) }));
 	}
 	async archive(id: string) {
-		const meta = await this.meta(id);
-		if (!meta) return;
+		if (this.exchanges.has(id)) await this.stop(id);
 		this.close(id);
-		await this.writeMeta({ ...meta, archived: true });
-		await this.broadcastList();
+		await this.updateMeta(id, (meta) => ({ ...meta, archived: true }));
 	}
 	/** `Restore` of an archived chat: back in the list. */
 	async unarchive(id: string) {
-		const meta = await this.meta(id);
-		if (!meta) return;
-		await this.writeMeta({ ...meta, archived: false });
-		await this.broadcastList();
+		await this.updateMeta(id, (meta) => ({ ...meta, archived: false }));
 	}
 	async remove(id: string) {
+		if (this.exchanges.has(id)) await this.stop(id);
 		this.close(id);
+		await this.writes.get(id)?.catch(() => {});
 		await rm(await this.dir(id), { recursive: true, force: true });
 		await this.broadcastList();
 	}
@@ -526,9 +567,340 @@ export class BrigadirChats {
 	private card(chat: string, card: BrigadirCard) {
 		return this.append(chat, { kind: 'card', card });
 	}
+
+	// spec/bots#joint-chats. The lead owns the journal. Speaker sessions own only their private transport and tools.
+	private exchanges = new Map<string, { controller: AbortController; done: Promise<void> }>();
+
+	async speak(turn: JointTurn, inputs: AttachmentInput[] = []) {
+		await this.checkPause();
+		const chat = this.liveChat(randomUUID(), false);
+		chat.joint = turn;
+		chat.output = [];
+		chat.busy = true;
+		chat.tools = new AbortController();
+		const cancel = () => this.close(chat.id);
+		turn.signal.addEventListener('abort', cancel, { once: true });
+		try {
+			turn.signal.throwIfAborted();
+			const projects = await this.deps.projects();
+			const bot = await this.deps.bot?.();
+			const facts = await this.deps.facts();
+			const memory = await this.memoryText(bot ? projects.map((p) => p.id) : null, projects);
+			turn.signal.throwIfAborted();
+			await this.start(chat, this.deps.choice(), [], projects);
+			turn.signal.throwIfAborted();
+			await this.checkPause();
+			turn.signal.throwIfAborted();
+			chat.answering = true;
+			const text = redactSecrets(
+				[
+					bot ? botPromptIntro(bot) : 'You are Brigadir.',
+					this.deps.today(),
+					'Available projects: ' +
+						JSON.stringify(projects.map(({ name, path }) => ({ name, path }))),
+					facts.text,
+					memory,
+					turn.prompt,
+				]
+					.filter(Boolean)
+					.join('\n\n')
+			);
+			await chat.transport!.send(
+				{ kind: 'prompt', text },
+				inputs.map((input) => ({
+					...input,
+					name: redactSecrets(input.name),
+					...(input.kind === 'text' ? { text: redactSecrets(input.text) } : {}),
+				}))
+			);
+			turn.signal.throwIfAborted();
+			if (chat.stopped) throw Error('Turn stopped');
+			return (await this.turnAnswer(chat.id, chat, true)) ?? '';
+		} finally {
+			turn.signal.removeEventListener('abort', cancel);
+			this.close(chat.id);
+			// A stop can race a registration that was still opening its socket.
+			if (turn.signal.aborted) this.deps.mcp.unregister(chat.id);
+		}
+	}
+	async slackJoint(text: string, origin: NonNullable<JointChat['origin']>, project: string | null) {
+		const deps = this.deps.dispatcher?.joint;
+		if (!deps) return false;
+		await this.checkPause();
+		const people = await deps.people();
+		const others = addresses(
+			text,
+			people.filter((m) => m.id !== brigadirBotId),
+			'slack'
+		);
+		if (!others.length) return false;
+		if (origin.event) {
+			const { chats, archived } = await this.list();
+			if ([...chats, ...archived].some((chat) => chat.joint?.origin?.event === origin.event))
+				return true;
+		}
+		const meta = await this.create();
+		await this.beginJoint(meta, redactSecrets(text), [], others, origin, project);
+		return true;
+	}
+	private async beginJoint(
+		meta: BrigadirChatMeta,
+		text: string,
+		attachments: PromptAttachment[],
+		others: Member[],
+		origin?: JointChat['origin'],
+		project?: string | null,
+		background = false
+	) {
+		const id = meta.id;
+		const deps = this.deps.dispatcher!.joint!;
+		if (this.exchanges.has(id)) throw Error('Already running');
+		if (this.live.has(id)) this.close(id);
+		const controller = new AbortController();
+		const run = async () => {
+			const lead = await this.deps.bot?.();
+			const projects = await (deps.projects?.() ?? this.deps.projects());
+			const people = meta.joint?.members ?? [
+				{ id: lead?.id ?? brigadirBotId, name: redactSecrets(lead?.name ?? 'Brigadir') },
+				...others,
+			];
+			const mentioned = addresses(text, projects, origin ? 'bot' : 'project');
+			const selected = projects
+				.filter(
+					(p) => p.id === project || p.id === meta.project || mentioned.some((m) => m.id === p.id)
+				)
+				.map(({ id, name }) => ({ id, name: redactSecrets(name) }));
+			const safe = redactSecrets(text);
+			const shown = origin
+				? safe
+				: promptDisplayText(
+						safe,
+						attachments,
+						(await this.deps.facts().catch(() => ({ tasks: [] }))).tasks,
+						[],
+						projects,
+						people
+					);
+			const fallback = brigadirChatTitle(shown);
+			const rows = await this.rows(id);
+			const j: JointChat = meta.joint ?? {
+				members: people,
+				projects: selected,
+				state: 'running',
+				start: (rows.at(-1)?.seq ?? 0) + 1,
+				count: 0,
+				...(origin ? { origin } : {}),
+			};
+			const l = j.origin?.language ?? this.deps.locale();
+			const save = async () => {
+				const saved = await this.updateMeta(id, (current) => ({
+					...current,
+					...(!current.joint ? { title: fallback } : {}),
+					joint: j,
+					updatedAt: new Date().toISOString(),
+				}));
+				if (!saved) throw Error('Chat deleted');
+			};
+			const prior = brigadirCards(rows.filter((r) => r.seq >= j.start));
+			const pending = prior.find((c) => c.id === j.decision);
+			if (pending?.type === 'joint-limit' || pending?.type === 'joint-choice')
+				await this.card(id, { ...pending, closed: true });
+			delete j.decision;
+			if (text)
+				rows.push(
+					await this.append(id, {
+						kind: 'prompt',
+						text: safe,
+						...(attachments.length ? { attachments } : {}),
+					})
+				);
+			const transcript = jointTranscript(
+				rows.map((r) =>
+					r.kind === 'prompt' && (!j.origin || r.seq !== j.start)
+						? { ...r, text: promptDisplayText(r.text, r.attachments, [], [], projects, people) }
+						: r
+				),
+				j.start
+			);
+			j.count = 0;
+			j.state = 'running';
+			await save();
+			if (!meta.joint) {
+				void this.deps
+					.title?.(shown)
+					.then(async (title) => {
+						if (!title) return;
+						const clean = brigadirChatTitle(promptDisplayText(title, [], [], [], projects, people));
+						if (clean)
+							await this.updateMeta(id, (current) =>
+								current.title === fallback ? { ...current, title: clean } : current
+							);
+					})
+					.catch(() => {});
+			}
+			let result: string;
+			try {
+				const inputs = attachments.length
+					? (
+							await this.readAttachments(
+								id,
+								attachments.map((a) => a.id)
+							)
+						).map((a) => a.input)
+					: [];
+				const plan = prior.find((c) => c.type === 'joint-plan');
+				result = await exchange(j, {
+					locale: l,
+					signal: controller.signal,
+					transcript,
+					...(plan && plan.type === 'joint-plan' ? { plan } : {}),
+					paused: async (bot) => (await deps.get(bot).catch(() => null))?.paused ?? true,
+					turn: (member, turn) =>
+						deps.chats(member.id).speak(turn, member.id === people[0]!.id ? inputs : []),
+					post: async (card) => {
+						await this.card(id, card);
+					},
+					save,
+				});
+			} catch {
+				if (!this.disposed) {
+					await this.stopJoint(id, j, save);
+					if (controller.signal.aborted)
+						await this.append(id, { kind: 'done', milliseconds: 0, stopped: true });
+					else
+						await this.append(id, {
+							kind: 'failed',
+							message: t(l, 'The joint chat stopped before the summary.'),
+						});
+				}
+				return;
+			}
+			// Persist the terminal state before returning an answer, just as a handoff claims delivery.
+			await save();
+			if (j.origin && !j.origin.closed)
+				await deps.deliver(j.origin, jointLabel(j, false), result).catch(() =>
+					this.append(id, {
+						kind: 'failed',
+						message: t(l, 'The summary could not be posted to Slack.'),
+					})
+				);
+		};
+		const done = run().finally(() => {
+			this.exchanges.delete(id);
+			this.deps.send({ kind: 'busy', id, busy: false });
+		});
+		this.exchanges.set(id, { controller, done });
+		this.deps.send({ kind: 'busy', id, busy: true });
+		if (background) void done.catch(() => {});
+		else await done;
+	}
+	// Persist the claim before posting. The event stays on the chat to deduplicate Slack retries,
+	// but a person's interruption starts an app-only exchange.
+	private async stopJoint(id: string, j: JointChat, save: () => Promise<void>) {
+		const origin = j.origin?.closed ? undefined : j.origin;
+		j.state = 'stopped';
+		if (origin) j.origin = { ...origin, closed: true };
+		await save();
+		if (origin)
+			await this.deps.dispatcher?.joint
+				?.stopped(origin, jointLabel(j, false), id)
+				.catch(() => console.warn('Could not deliver a joint chat notice', id));
+	}
+	async recoverJoints() {
+		const list = await this.list();
+		for (const meta of [...list.chats, ...list.archived]) {
+			if (meta.joint?.state !== 'running' || this.isBusy(meta.id)) continue;
+			await this.stopJoint(meta.id, meta.joint, () => this.writeMeta(meta));
+			await this.append(meta.id, {
+				kind: 'failed',
+				message: t(this.deps.locale(), 'The joint chat stopped after a restart.'),
+			});
+			await this.broadcastList();
+		}
+	}
+	async jointAction(id: string, card: string, action: string) {
+		const meta = await this.meta(id);
+		if (!meta?.joint) return false;
+		const found = brigadirCards(await this.rows(id)).find((c) => c.id === card);
+		if (
+			found?.type === 'joint-limit' &&
+			meta.joint.decision === card &&
+			!found.closed &&
+			!this.exchanges.has(id)
+		) {
+			if (action === 'continue') await this.beginJoint(meta, '', [], [], undefined, null, true);
+			else if (action === 'stop') {
+				meta.joint.state = 'stopped';
+				delete meta.joint.decision;
+				await this.writeMeta(meta);
+				await this.card(id, { ...found, closed: true });
+				await this.broadcastList();
+			} else return false;
+			return true;
+		}
+		if (found?.type !== 'joint-summary') return false;
+		const prompt = summaryText(found.summary, this.deps.locale());
+		if (action === 'todo') {
+			await this.todoAdd(id, {
+				title: meta.title,
+				description: prompt,
+				project: null,
+				list: null,
+				remind: null,
+			});
+			return true;
+		}
+		if (action !== 'task') return false;
+		await this.checkPause();
+		const bot = await this.deps.bot?.();
+		if (bot?.permissions === 'read') {
+			await this.card(id, {
+				type: 'permission',
+				id: randomUUID(),
+				bot: bot.id,
+				name: bot.name,
+				need: 'tasks',
+			});
+			return true;
+		}
+		const projects = await this.deps.projects();
+		const matched = projects.filter((p) => meta.joint!.projects.some((m) => m.id === p.id));
+		const choices = (matched.length ? matched : projects).map(({ id, name }) => ({ id, name }));
+		if (!choices.length) {
+			await this.append(id, {
+				kind: 'failed',
+				message: t(this.deps.locale(), 'No project available for this task.'),
+			});
+			return true;
+		}
+		const propose = async () => {
+			const signal = new AbortController().signal;
+			const target =
+				choices.length === 1
+					? choices[0]!.id
+					: await this.askPerson(
+							id,
+							t(this.deps.locale(), 'Select a project'),
+							signal,
+							undefined,
+							choices
+						);
+			if (!choices.some((p) => p.id === target)) return;
+			await this.proposeTask(id, { projects: [target], title: meta.title, prompt }, signal, true);
+		};
+		void propose().catch(() =>
+			this.append(id, {
+				kind: 'failed',
+				message: t(this.deps.locale(), 'Could not start the task.'),
+			})
+		);
+		return true;
+	}
+
 	// ---------- a turn ----------
 	async send(id: string, text: string, attachmentIds: string[] = [], background = false) {
 		await this.checkPause();
+		if (this.exchanges.has(id)) await this.stop(id);
 		const live = this.live.get(id);
 		if (live?.busy) throw new Error('Brigadir is still answering');
 		let meta = await this.meta(id);
@@ -538,6 +910,16 @@ export class BrigadirChats {
 		const attachments = attachmentIds.length
 			? (await this.readAttachments(id, attachmentIds)).map((item) => item.attachment)
 			: [];
+		const joint = this.deps.dispatcher?.joint;
+		if (joint && !meta.voice && (meta.joint || message.includes('@'))) {
+			const owner = (await this.deps.bot?.())?.id ?? brigadirBotId;
+			const others = addresses(
+				message,
+				(await joint.people()).filter((m) => m.id !== owner)
+			);
+			if (meta.joint || others.length)
+				return this.beginJoint(meta, message, attachments, others, undefined, null, background);
+		}
 		if (!meta.title) {
 			// spec/composer#chat-composer: the title reads names, not tokens.
 			const projects = await this.deps.projects().catch(() => []),
@@ -596,23 +978,43 @@ export class BrigadirChats {
 		await this.card(chat, { type: 'covered', id: randomUUID(), trigger, key, task, title });
 	}
 	async triggerReply(id: string, text: string, name: string, external = false) {
-		await this.checkPause();
-		const meta = await this.meta(id);
-		if (!meta || meta.archived) throw Error('Missing chat');
-		await this.writeMeta({
-			...meta,
-			title: meta.title || name,
-			updatedAt: new Date().toISOString(),
-		});
-		void this.broadcastList();
-		await this.turn(
-			id,
-			'Write a message to the person here. Do not take actions.\n' + text,
-			[],
-			!!meta.voice && !external,
-			name,
-			external
-		);
+		const deadline = Date.now() + 600_000;
+		while (true) {
+			await this.checkPause();
+			const run = this.exchanges.get(id);
+			if (!run) {
+				let voice = false;
+				const exists = await this.updateMeta(id, (meta) => {
+					if (meta.archived) throw Error('Missing chat');
+					voice = !!meta.voice;
+					return { ...meta, title: meta.title || name, updatedAt: new Date().toISOString() };
+				});
+				if (!exists) throw Error('Missing chat');
+				if (this.exchanges.has(id)) continue;
+				await this.turn(
+					id,
+					'Write a message to the person here. Do not take actions.\n' + text,
+					[],
+					voice && !external,
+					name,
+					external
+				);
+				return;
+			}
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			const expired = new Promise<boolean>((resolve) => {
+				timer = setTimeout(() => resolve(true), Math.max(0, deadline - Date.now()));
+			});
+			const timedOut = await Promise.race([
+				run.done.then(
+					() => false,
+					() => false
+				),
+				expired,
+			]);
+			clearTimeout(timer);
+			if (timedOut) id = (await this.create()).id;
+		}
 	}
 	// spec/bots#handoff: claim once before an external post, including recovery after a crash.
 	private claiming = new Set<string>();
@@ -821,27 +1223,16 @@ export class BrigadirChats {
 		}
 	}
 	private async turnAnswer(id: string, chat: Live, handoff: boolean) {
+		// Joint turns keep their private events in memory. Both paths collect only after send settles.
+		if (chat.output) return collectAnswer(chat.output, handoff);
 		// Transport callbacks queue journal writes without waiting for the filesystem.
 		await this.writes.get(id);
-		let answer = '';
-		let message: string | null = null;
-		for (const row of await this.rows(id)) {
-			if (row.seq <= (chat.turn ?? 0) || row.kind !== 'event') continue;
-			const e = row.event;
-
-			if (
-				e.kind === 'message.delta' &&
-				e.role === 'assistant' &&
-				!e.subagentId &&
-				!e.parentId &&
-				e.content.kind === 'text'
-			) {
-				if (handoff && message && e.messageId && message !== e.messageId) answer += '\n\n';
-				message = e.messageId;
-				answer += e.content.text;
-			}
-		}
-		return answer.trim() || null;
+		return collectAnswer(
+			(await this.rows(id)).flatMap((row) =>
+				row.seq > (chat.turn ?? 0) && row.kind === 'event' ? [row.event] : []
+			),
+			handoff
+		);
 	}
 	private releaseTurn(chat: Live) {
 		chat.busy = false;
@@ -868,7 +1259,9 @@ export class BrigadirChats {
 		// spec/bots#agent: a bot without projects has no folder — an empty one of its own, not its data.
 		const cwd =
 			chatFolder(projects, this.deps.openProject()) ??
-			(this.deps.bot || chat.restricted ? join(this.deps.root, 'empty') : this.deps.root);
+			(this.deps.bot || chat.joint || chat.restricted
+				? join(this.deps.root, 'empty')
+				: this.deps.root);
 		await this.ensure(this.deps.root);
 		if (cwd === join(this.deps.root, 'empty')) await this.ensure(cwd);
 		// After a restart the same provider and model go on with the journal's session.
@@ -892,10 +1285,11 @@ export class BrigadirChats {
 				this.live.get(chat.id) === chat
 					? this.tool(chat.id, method, params, signal)
 					: Promise.reject(new Error('Chat closed')),
-			chat.restricted ? replyDrop : this.deps.bot ? botDroppedTools : []
+			chat.joint || chat.restricted ? replyDrop : this.deps.bot ? botDroppedTools : [],
+			chat.joint?.tool
 		);
 		const access =
-			this.deps.bot || chat.restricted
+			this.deps.bot || chat.joint || chat.restricted
 				? await guardedTools(
 						cwd,
 						async () => {
@@ -952,6 +1346,10 @@ export class BrigadirChats {
 		if (chat.voice && !chat.restricted && this.voiceEvent(chat, event)) return;
 		if (event.kind === 'session.started' || event.kind === 'options.changed')
 			chat.options = event.options;
+		if (chat.output) {
+			if (chat.answering && event.kind === 'message.delta') chat.output.push(event);
+			return;
+		}
 		// A resumed session may replay its history on load; only the answer to our message is the chat's. The agent's commands
 		// may come before the first answer; the `/` menu reads them (spec/composer#chat-composer).
 		if (
@@ -970,11 +1368,19 @@ export class BrigadirChats {
 		return request.options.find((option) => !writeKinds.has(option.kind))?.id ?? null;
 	}
 	async stopAll() {
+		await Promise.all([...this.exchanges.keys()].map((id) => this.stop(id)));
 		const stops = [...this.live.keys()].map((id) => this.stop(id));
 		for (const [card, wait] of this.waiting) this.answer(wait.chat, card, 'cancel');
 		await Promise.all(stops);
 	}
 	async stop(id: string) {
+		const run = this.exchanges.get(id);
+		if (run) {
+			run.controller.abort();
+			await run.done;
+			return;
+		}
+
 		const chat = this.live.get(id);
 		if (!chat?.busy) return;
 		chat.stopped = true;
@@ -998,6 +1404,7 @@ export class BrigadirChats {
 		this.deps.mcp.unregister(id);
 	}
 	closeAll() {
+		for (const run of this.exchanges.values()) run.controller.abort();
 		for (const id of [...this.live.keys()]) this.close(id);
 		for (const [card, wait] of this.waiting) this.answer(wait.chat, card, 'cancel');
 	}
@@ -1204,6 +1611,13 @@ export class BrigadirChats {
 			action !== 'decline'
 		)
 			return false;
+		if (
+			wait.request?.kind === 'question' &&
+			wait.request.choices &&
+			action === 'reply' &&
+			!wait.request.choices.some((item) => item.id === value)
+		)
+			return false;
 		if (wait.request?.kind === 'proposal' && !['start', 'decline', 'cancel'].includes(action))
 			return false;
 		this.waiting.delete(card);
@@ -1266,6 +1680,13 @@ export class BrigadirChats {
 		// spec/bots#agent: a bot's chat has only the tools that act on work; a bot that may not start tasks shows why instead.
 		const bot = await this.deps.bot?.();
 		signal.throwIfAborted();
+		if (live?.joint) {
+			if (method === live.joint.tool) {
+				live.joint.publish(args);
+				return 'Card accepted. End this turn now.';
+			}
+			if (!replyTools.has(method)) throw Error('Unavailable in a joint chat');
+		}
 		if (live?.trigger && !replyTools.has(method)) throw Error('Read-only trigger turn');
 		if (live?.slackRequest && !['ask_task', 'create_task', 'ask_user'].includes(method))
 			throw Error('Unavailable for a Slack request');
@@ -1817,11 +2238,13 @@ export class BrigadirChats {
 		chat: string,
 		question: string,
 		signal: AbortSignal,
-		bot?: { id: string; name: string }
+		bot?: { id: string; name: string },
+		choices?: Member[]
 	) {
 		const id = randomUUID();
 		const row = await this.card(chat, {
 			type: 'question',
+			...(choices ? { choices } : {}),
 			...(bot ? { bot } : {}),
 			id,
 			question,
@@ -1829,6 +2252,7 @@ export class BrigadirChats {
 		});
 		const { action, value } = await this.wait(chat, id, signal, {
 			kind: 'question',
+			...(choices ? { choices } : {}),
 			id,
 			chat,
 			title: question,
@@ -1837,24 +2261,31 @@ export class BrigadirChats {
 		if (!signal.aborted && action === 'reply' && value) {
 			await this.card(chat, {
 				type: 'question',
+				...(choices ? { choices } : {}),
 				...(bot ? { bot } : {}),
 				id,
 				question,
 				state: 'answered',
-				reply: value,
+				reply: choices?.find((item) => item.id === value)?.name ?? value,
 			});
 			return value;
 		}
 		await this.card(chat, {
 			type: 'question',
+			...(choices ? { choices } : {}),
 			...(bot ? { bot } : {}),
 			id,
 			question,
 			state: 'declined',
 		});
-		return 'declined';
+		return choices ? '' : 'declined';
 	}
-	private async proposeTask(chat: string, args: Record<string, unknown>, signal: AbortSignal) {
+	private async proposeTask(
+		chat: string,
+		args: Record<string, unknown>,
+		signal: AbortSignal,
+		joint = false
+	) {
 		const projects = await this.deps.projects();
 		const names = Array.isArray(args.projects)
 			? args.projects.filter((item): item is string => typeof item === 'string')
@@ -1886,7 +2317,7 @@ export class BrigadirChats {
 			ids,
 			row.at,
 			handoff ? new AbortController().signal : signal,
-			!!handoff
+			!!handoff || joint
 		);
 		if (!handoff) return approval;
 		void approval.catch(() => {});

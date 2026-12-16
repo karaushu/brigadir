@@ -151,3 +151,38 @@ describe('spec/bots#overview', () => {
 		).toContain('Не вдалося завантажити ботів.');
 	});
 });
+it('shows a running joint chat even on an empty Overview and only once across bots', () => {
+	const bots: BotView[] = [brigadirBot(null), view.bot].map((bot) => ({
+		bot,
+		activity: [],
+		archived: [],
+		chats: [
+			{
+				id: 'chat-1234',
+				createdAt: at,
+				updatedAt: at,
+				archived: false,
+				title: 'Review changes',
+				joint: {
+					members: [
+						{ id: 'brigadir', name: 'Brigadir' },
+						{ id: 'scout', name: 'Scout' },
+					],
+					projects: [],
+					count: 4,
+					start: 1,
+					state: 'running',
+				},
+			},
+		],
+	}));
+	for (const item of bots)
+		expect(
+			renderToStaticMarkup(
+				<BotOverview {...props} bots={bots} view={item} wide={false} onTriggers={() => {}} />
+			)
+		).toContain('Review changes');
+	expect(
+		renderToStaticMarkup(<AllBots {...props} state={{ bots }} />).match(/Review changes/g)
+	).toHaveLength(1);
+});

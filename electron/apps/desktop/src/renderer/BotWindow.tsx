@@ -15,7 +15,8 @@ import {
 } from '@brigadir/core';
 import { Button } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
-import { BotIcon } from './ui/ProjectIcon';
+import { jointLabel } from '@brigadir/core';
+import { JointIcon, BotIcon } from './ui/ProjectIcon';
 import { ResizeHandle } from './ui/ResizeHandle';
 
 import { toastError } from './ui/Toast';
@@ -137,13 +138,15 @@ export function BotWindow({
 	};
 	const name = botName(bot, locale);
 	const title = chatId ? meta?.title || t(locale, 'New chat') : name;
-	const second = meta?.fromBrigadir
-		? t(locale, meta.fromBrigadir === 'slack' ? 'From Brigadir · Slack' : 'From Brigadir · Chat')
-		: chatId
-			? ownProject
-				? `${ownProject.name} · ${name}`
-				: name
-			: null;
+	const second = meta?.joint
+		? jointLabel(meta.joint)
+		: meta?.fromBrigadir
+			? t(locale, meta.fromBrigadir === 'slack' ? 'From Brigadir · Slack' : 'From Brigadir · Chat')
+			: chatId
+				? ownProject
+					? `${ownProject.name} · ${name}`
+					: name
+				: null;
 	// The bot's first project names the examples that mention one.
 	const exampleProject =
 		bot.id === brigadirBotId
@@ -169,7 +172,11 @@ export function BotWindow({
 			onOpenTask={onOpenTask}>
 			<section className={s.window} aria-label={name} data-bot-window={bot.id}>
 				<header className={`${chat.head} ${s.strip}`} data-size="m">
-					<BotIcon bot={bot} size={20} slot={slot} />
+					{meta?.joint ? (
+						<JointIcon members={meta.joint.members} bots={bots} />
+					) : (
+						<BotIcon bot={bot} size={20} slot={slot} />
+					)}
 					<span className={`${chat.titles} ${s.titles}`}>
 						<strong>{title}</strong>
 						{second && <small>{second}</small>}
@@ -203,7 +210,11 @@ export function BotWindow({
 					{showChat && (
 						<BrigadirChat
 							bare
-							paused={bot.paused}
+							paused={
+								meta?.joint
+									? !!bots.find((v) => v.bot.id === meta.joint?.members[0]?.id)?.bot.paused
+									: bot.paused
+							}
 							slack={view.slack}
 							bot={bot.id === brigadirBotId ? null : bot}
 							locale={locale}

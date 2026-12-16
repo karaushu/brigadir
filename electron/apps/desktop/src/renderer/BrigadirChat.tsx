@@ -2,6 +2,12 @@ import { useBotDirectory } from './bots-data';
 import { agentFailure, installLabel } from './agent-install';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+	jointLabel,
+	formatTime,
+	jointMessageTokens,
+	type JointChat,
+	type Member,
+	type JointCard,
 	brigadirCards,
 	brigadirBotId,
 	mcpCall,
@@ -30,7 +36,7 @@ import { ChatComposer, useChatSlash, type ChatMentions } from './ChatComposer';
 import { PromptText } from './ui/PromptText';
 import { QuestionReply } from './ui/BotRequestRow';
 import { ChatCard } from './ui/ChatCard';
-import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
+import { JointIcon, BotIcon, ProjectIcon } from './ui/ProjectIcon';
 
 import { MarkdownStill, markdown } from './MarkdownBlock';
 import { toastError } from './ui/Toast';
@@ -193,9 +199,15 @@ export function BrigadirChat({
 		own = slot >= 0 ? projects[slot]! : null,
 		[draft, setDraft] = useState(''),
 		log = useRef<HTMLDivElement>(null);
+	const directory = useBotDirectory();
+	const meta = useMemo(
+		() => directory.bots.flatMap((v) => [...v.chats, ...v.archived]).find((c) => c.id === chat),
+		[directory.bots, chat]
+	);
+	const joint = meta?.joint;
 	const all = useMemo(() => turns(rows ?? []), [rows]);
 	// spec/settings-modules-and-onboarding#memory-notices: the facts each turn left, from memory itself (not the chat's journal).
-	const owner = bot?.id ?? brigadirBotId,
+	const owner = joint?.members[0]?.id ?? bot?.id ?? brigadirBotId,
 		memory = useBrigadirMemory(),
 		privateMemory = useBrigadirMemory(true, owner),
 		notices = useMemo(() => {
@@ -288,20 +300,33 @@ export function BrigadirChat({
 		void start(ask);
 	}, [ask]);
 	const send = (attachments: string[]) => {
-		if (busy) return;
+		if (busy && !joint) return;
 		const message = draft;
 		setDraft('');
 		void start(message, attachments);
 	};
 	const answer = (
 		card: string,
-		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close' | 'reply',
+		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close' | 'reply' | 'joint',
 		value: string | null = null
 	) =>
 		chat &&
 		void window.brigadir
 			.answerBrigadirCard(chat, card, action, value)
-			.catch(() => toastError(t(locale, 'Could not change the setting.')));
+			.catch(() =>
+				toastError(
+					t(
+						locale,
+						action !== 'joint'
+							? 'Could not change the setting.'
+							: value === 'todo'
+								? 'Could not add to Todo.'
+								: value === 'task'
+									? 'Could not start the task.'
+									: 'Could not send the message.'
+					)
+				)
+			);
 	const setup =
 		bot?.slack.mode === 'own' && slack ? (
 			<BotSlackSetup
@@ -314,6 +339,9 @@ export function BrigadirChat({
 		) : null;
 	const card = (item: BrigadirCard) => (
 		<BrigadirCardView
+			joint={joint}
+			chatId={chat}
+			title={meta?.title ?? title}
 			key={item.id}
 			card={item}
 			locale={locale}
@@ -331,7 +359,9 @@ export function BrigadirChat({
 				onOpenSettings(place && edit ? { tab: place.tab, setting: edit.id } : { tab: 'modules' });
 			}}
 			onOpenTask={onOpenTask}
-			onBotSettings={onBotSettings}
+			onBotSettings={
+				joint ? () => useWorkspace.getState().openBot(owner, chat, 'settings') : onBotSettings
+			}
 		/>
 	);
 	return (
@@ -538,19 +568,27 @@ export function BrigadirChat({
 						locale={locale}
 						value={draft}
 						onChange={setDraft}
+						interruptible={!!joint}
 						placeholder={
-							bot
-								? t(locale, 'Ask {bot}').replace('{bot}', bot.name)
-								: own
-									? t(locale, 'Ask about {project}').replace('{project}', own.name)
-									: t(locale, 'Ask about tasks, code or settings')
+							joint
+								? t(locale, 'Ask {bot}').replace(
+										'{bot}',
+										new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+											joint.members.map((m) => m.name)
+										)
+									)
+								: bot
+									? t(locale, 'Ask {bot}').replace('{bot}', bot.name)
+									: own
+										? t(locale, 'Ask about {project}').replace('{project}', own.name)
+										: t(locale, 'Ask about tasks, code or settings')
 						}
 						busy={busy && !!chat}
 						onSend={send}
 						onStop={() => chat && void window.brigadir.stopBrigadirChat(chat)}
 						holder={chat ? { chat: 'brigadir', id: chat } : undefined}
 						onNeedHolder={async () => ({ chat: 'brigadir' as const, id: await ensureChat() })}
-						mentions={brigadirMentions}
+						mentions={{ ...brigadirMentions, bot: owner }}
 						slash={slash}
 					/>
 				)}
@@ -561,6 +599,9 @@ export function BrigadirChat({
 
 /** spec/settings-modules-and-onboarding#brigadir-chat-cards: one card in its latest state. */
 function BrigadirCardView({
+	joint,
+	chatId,
+	title,
 	card,
 	locale,
 	onAnswer,
@@ -571,10 +612,13 @@ function BrigadirCardView({
 	onBotSettings,
 }: {
 	card: BrigadirCard;
+	joint: JointChat | undefined;
+	chatId: string | null;
+	title: string;
 	locale: Locale;
 	onAnswer(
 		card: string,
-		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close' | 'reply',
+		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close' | 'reply' | 'joint',
 		value?: string | null
 	): void;
 	onUndo(card: string): void;
@@ -584,6 +628,23 @@ function BrigadirCardView({
 	onBotSettings?: (() => void) | undefined;
 }) {
 	const directory = useBotDirectory();
+	if (
+		card.type === 'joint-plan' ||
+		card.type === 'joint-message' ||
+		card.type === 'joint-summary' ||
+		card.type === 'joint-limit' ||
+		card.type === 'joint-choice'
+	)
+		return joint && chatId ? (
+			<JointView
+				card={card}
+				joint={joint}
+				locale={locale}
+				title={title}
+				chat={chatId}
+				act={(action) => onAnswer(card.id, 'joint', action)}
+			/>
+		) : null;
 	if (card.type === 'handoff') {
 		const slot = directory.bots.findIndex((v) => v.bot.id === card.bot);
 		const bot = directory.bots[slot]?.bot ?? { id: card.bot, name: card.name, icon: null };
@@ -698,6 +759,7 @@ function BrigadirCardView({
 				<b className={s.questionText}>{card.question}</b>
 				{card.state === 'waiting' ? (
 					<QuestionReply
+						choices={card.choices}
 						locale={locale}
 						answer={(action, value) => onAnswer(card.id, action, value)}
 					/>
@@ -939,5 +1001,128 @@ function HandoffAnswer({ text, locale }: { text: string; locale: Locale }) {
 				</Button>
 			)}
 		</>
+	);
+}
+
+function JointView({
+	card,
+	joint,
+	locale,
+	title,
+	chat,
+	act,
+}: {
+	card: JointCard;
+	joint: JointChat;
+	locale: Locale;
+	title: string;
+	chat: string;
+	act(action: string): void;
+}) {
+	const { bots } = useBotDirectory();
+	const icon = <JointIcon members={joint.members} bots={bots} />;
+	const tile = (m: Member) => {
+		const slot = bots.findIndex((v) => v.bot.id === m.id);
+		return (
+			<BotIcon bot={bots[slot]?.bot ?? { ...m, icon: null }} slot={Math.max(slot, 0)} size={16} />
+		);
+	};
+	const common = { 'data-brigadir-card': card.type, 'data-size': 'm', className: s.card };
+	if (card.type === 'joint-plan')
+		return (
+			<ChatCard
+				{...common}
+				glyph="bots"
+				icon={icon}
+				title={t(locale, 'Plan')}
+				hint={t(locale, '{bot} leads · up to 12 messages between bots').replace(
+					'{bot}',
+					joint.members[0]!.name
+				)}>
+				<div className={s.plan}>
+					{card.lines.map((line) => (
+						<div key={line.id} className={s.assignment}>
+							{tile(line)}
+							<b>{line.name}</b>
+							<span>{line.paused ? t(locale, 'Paused') : line.work}</span>
+						</div>
+					))}
+				</div>
+			</ChatCard>
+		);
+	if (card.type === 'joint-message') {
+		const text = jointMessageTokens(card.text, joint.members);
+		return (
+			<div data-brigadir-card={card.type}>
+				<div className={s.signature}>
+					{tile(card.speaker)}
+					<b>{card.speaker.name}</b>
+					<time dateTime={card.at}>{formatTime(card.at)}</time>
+				</div>
+				<div className={s.message}>
+					<PromptText
+						owner={{ chat: 'brigadir', id: chat }}
+						locale={locale}
+						text={text}
+						rowId={card.id}
+					/>
+				</div>
+			</div>
+		);
+	}
+	if (card.type === 'joint-summary')
+		return (
+			<ChatCard
+				{...common}
+				glyph="bots"
+				icon={icon}
+				title={title}
+				hint={[jointLabel(joint, false), card.summary.dateRange].filter(Boolean).join(' · ')}
+				note={t(
+					locale,
+					joint.origin && !joint.origin.closed
+						? 'Summary for the Slack thread'
+						: 'Summary in this chat'
+				)}
+				actions={
+					<>
+						<Button onClick={() => act('task')}>{t(locale, 'Start task…')}</Button>
+						<Button onClick={() => act('todo')}>{t(locale, 'Add to Todo')}</Button>
+					</>
+				}>
+				<div className={s.summary}>
+					<h4>{t(locale, 'What changed')}</h4>
+					<MarkdownStill html={markdown.render(card.summary.changed)} />
+					<h4>{t(locale, 'Risks')}</h4>
+					<MarkdownStill html={markdown.render(card.summary.risks)} />
+					<h4>{t(locale, 'Open findings')}</h4>
+					<MarkdownStill html={markdown.render(card.summary.findings)} />
+				</div>
+			</ChatCard>
+		);
+	const limit = card.type === 'joint-limit';
+	return (
+		<ChatCard
+			{...common}
+			glyph={limit ? 'agent-hourglass' : 'agent-question'}
+			waiting={!card.closed}
+			title={t(locale, limit ? 'Turn limit reached · 12 of 12 messages' : 'Your call')}
+			hint={limit ? jointLabel(joint, false) : t(locale, 'The same question came up twice')}
+			note={
+				!card.closed && t(locale, limit ? 'Continue gives 12 more messages.' : 'Reply in the chat.')
+			}
+			actions={
+				limit &&
+				!card.closed && (
+					<>
+						<Button onClick={() => act('stop')}>{t(locale, 'Stop')}</Button>
+						<Button appearance="primary" onClick={() => act('continue')}>
+							{t(locale, 'Continue')}
+						</Button>
+					</>
+				)
+			}>
+			{card.type === 'joint-choice' ? <MarkdownStill html={markdown.render(card.text)} /> : null}
+		</ChatCard>
 	);
 }

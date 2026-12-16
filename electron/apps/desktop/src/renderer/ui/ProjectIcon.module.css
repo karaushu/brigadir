@@ -34,3 +34,17 @@
 	font-weight: 700;
 	letter-spacing: -0.02em;
 }
+.stack {
+	display: inline-grid;
+	flex: none;
+	width: 22px;
+	height: 20px;
+}
+.stack > * {
+	grid-area: 1/1;
+}
+.stack > :last-child {
+	align-self: end;
+	justify-self: end;
+	outline: 1px solid var(--card);
+}

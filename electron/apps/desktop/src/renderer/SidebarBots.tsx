@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import {
+	jointLabel,
 	brigadirBotId,
 	botRequests,
 	relativeAge,
@@ -20,7 +21,7 @@ import { ConfirmDialog } from './ui/ConfirmDialog';
 import { Glyph } from './ui/Glyph';
 import { SkeletonRows } from './ui/Loading';
 import { toastError } from './ui/Toast';
-import { BotIcon, botToneStyle } from './ui/ProjectIcon';
+import { JointIcon, BotIcon, botToneStyle } from './ui/ProjectIcon';
 import { RenameDialog } from './RenameTask';
 import { useBrigadirList } from './brigadir-data';
 import styles from './App.module.css';
@@ -80,6 +81,7 @@ export function SidebarBots({
 		[more, setMore] = useState<string[]>([]),
 		[archives, setArchives] = useState<string[]>([]),
 		[renaming, setRenaming] = useState<BrigadirChatMeta | null>(null),
+		[archiving, setArchiving] = useState<{ id: string; bot: string } | null>(null),
 		[deleting, setDeleting] = useState<BrigadirChatMeta | null>(null),
 		[deletingBot, setDeletingBot] = useState<BotView | null>(null),
 		tiles = useRef(new Map<string, HTMLElement>());
@@ -93,6 +95,11 @@ export function SidebarBots({
 		view.chats.some(chatMatches) ||
 		view.archived.some(chatMatches);
 	const shown = bots.filter(botMatches);
+	const jointNotice = t(locale, 'Applies to the joint chat for all its bots.');
+	const archive = async (id: string, bot: string) => {
+		await window.brigadir.archiveBrigadirChat(id);
+		if (id === selectedChat) onOpen(bot, null);
+	};
 	const chatMenu = async (view: BotView, chat: BrigadirChatMeta) => {
 		const action = await window.brigadir.brigadirChatMenu(chat.id);
 		if (action === 'rename') setRenaming(chat);
@@ -102,10 +109,11 @@ export function SidebarBots({
 				.unarchiveBrigadirChat(chat.id)
 				.catch(() => toastError(t(locale, 'Could not archive the chat.')));
 		else if (action === 'archive') {
-			await window.brigadir
-				.archiveBrigadirChat(chat.id)
-				.catch(() => toastError(t(locale, 'Could not archive the chat.')));
-			if (chat.id === selectedChat) onOpen(view.bot.id, null);
+			if (chat.joint) setArchiving({ id: chat.id, bot: view.bot.id });
+			else
+				await archive(chat.id, view.bot.id).catch(() =>
+					toastError(t(locale, 'Could not archive the chat.'))
+				);
 		}
 	};
 	const botMenu = async (view: BotView) => {
@@ -139,17 +147,25 @@ export function SidebarBots({
 					void chatMenu(view, chat);
 				}}>
 				<span className={b.chatGlyph}>
-					<Glyph name="bubble" size={14} />
+					{chat.joint ? (
+						<JointIcon members={chat.joint.members} bots={state?.bots ?? []} />
+					) : (
+						<Glyph name="bubble" size={14} />
+					)}
 				</span>
 				<span className={b.chatTitle}>
 					{chat.title || t(locale, 'New chat')}
-					{chat.fromBrigadir && (
-						<small className={b.from}>
-							{t(
-								locale,
-								chat.fromBrigadir === 'slack' ? 'From Brigadir · Slack' : 'From Brigadir · Chat'
-							)}
-						</small>
+					{chat.joint ? (
+						<small className={b.from}>{jointLabel(chat.joint)}</small>
+					) : (
+						chat.fromBrigadir && (
+							<small className={b.from}>
+								{t(
+									locale,
+									chat.fromBrigadir === 'slack' ? 'From Brigadir · Slack' : 'From Brigadir · Chat'
+								)}
+							</small>
+						)
 					)}
 				</span>
 				<small className={b.age}>
@@ -355,10 +371,25 @@ export function SidebarBots({
 					</>
 				)}
 			</div>
+			{archiving && (
+				<ConfirmDialog
+					title={t(locale, 'Archive the chat?')}
+					locale={locale}
+					action={t(locale, 'Archive')}
+					error={t(locale, 'Could not archive the chat.')}
+					cancel={() => setArchiving(null)}
+					confirm={async () => {
+						await archive(archiving.id, archiving.bot);
+						setArchiving(null);
+					}}>
+					{jointNotice}
+				</ConfirmDialog>
+			)}
 			{renaming && (
 				<RenameDialog
 					locale={locale}
 					initial={renaming.title}
+					note={renaming.joint ? jointNotice : undefined}
 					title={t(locale, 'Rename the chat')}
 					label={t(locale, 'Title')}
 					error={t(locale, 'Could not rename the chat.')}
@@ -380,6 +411,7 @@ export function SidebarBots({
 						setDeleting(null);
 					}}>
 					{t(locale, 'The chat and its history are deleted. Settings it changed stay.')}
+					{deleting.joint && ' ' + jointNotice}
 				</ConfirmDialog>
 			)}
 			{deletingBot && (

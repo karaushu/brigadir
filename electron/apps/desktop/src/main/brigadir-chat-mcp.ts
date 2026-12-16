@@ -34,7 +34,12 @@ export class BrigadirChatMcp {
 	}
 	private readonly chats = new Map<
 		string,
-		{ token: string; call: McpCall; drop: readonly string[] }
+		{
+			token: string;
+			call: McpCall;
+			drop: readonly string[];
+			joint: Parameters<typeof serveBrigadirChat>[4];
+		}
 	>();
 	constructor(
 		private socketPath: string,
@@ -101,15 +106,20 @@ export class BrigadirChatMcp {
 				throw new Error('Invalid handshake');
 			authed = true;
 			clearTimeout(timer);
-			peer.handOff(serveBrigadirChat(socket, chat.call, this.modules, chat.drop));
+			peer.handOff(serveBrigadirChat(socket, chat.call, this.modules, chat.drop, chat.joint));
 			return { protocolVersion: 1 };
 		});
 	}
 	/** The MCP server entry of one chat's agent session; `call` answers its tools; `drop` — tools a bot's chat has not (spec/bots#agent). */
-	async register(chat: string, call: McpCall, drop: readonly string[] = []): Promise<McpCommand> {
+	async register(
+		chat: string,
+		call: McpCall,
+		drop: readonly string[] = [],
+		joint?: Parameters<typeof serveBrigadirChat>[4]
+	): Promise<McpCommand> {
 		await this.start();
 		const token = randomBytes(24).toString('hex');
-		this.chats.set(chat, { token, call, drop });
+		this.chats.set(chat, { token, call, drop, joint });
 		return {
 			name: 'brigadir',
 			command: this.relay,

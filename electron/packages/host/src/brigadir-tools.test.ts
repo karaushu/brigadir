@@ -136,3 +136,13 @@ describe('Brigadir-only tools (spec/bots#agent)', () => {
 		for (const name of brigadirOnlyTools) expect(served).toContain(name);
 	});
 });
+
+it('offers only the joint card the current lead turn can publish', () => {
+	expect(names(brigadirChatServed())).not.toContain('joint_plan');
+	expect(names(brigadirChatServed(defaultModules, [], 'joint_plan'))).toContain('joint_plan');
+	expect(names(brigadirChatServed(defaultModules, [], 'joint_summary'))).not.toContain(
+		'joint_plan'
+	);
+	expect(names(brigadirChatServed(defaultModules, [], 'joint_summary'))).toContain('joint_summary');
+	expect(names(brigadirChatServed())).not.toContain('joint_summary');
+});

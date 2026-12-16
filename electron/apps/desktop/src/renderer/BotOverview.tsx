@@ -1,5 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+	jointLabel,
+	slackInboxCount,
+	runningJoints,
 	botRequests,
 	botRoster,
 	responsibility,
@@ -30,7 +33,7 @@ import { Banner } from './ui/Banner';
 import { EmptyState } from './ui/EmptyState';
 import { SkeletonRows } from './ui/Loading';
 import { Glyph } from './ui/Glyph';
-import { BotIcon } from './ui/ProjectIcon';
+import { JointIcon, BotIcon } from './ui/ProjectIcon';
 import { toastError } from './ui/Toast';
 import { statusLabels } from './task-line';
 import { botName } from './bots-data';
@@ -301,6 +304,7 @@ function Summary({
 	);
 }
 function Work({
+	bots = [],
 	context,
 	items,
 	view,
@@ -308,6 +312,7 @@ function Work({
 	wide,
 }: {
 	context: Context;
+	bots?: BotView[];
 	items: ReturnType<typeof botWork>;
 	view: BotView | undefined;
 	waiting?: boolean;
@@ -315,14 +320,30 @@ function Work({
 }) {
 	const [all, setAll] = useState(false);
 	const { locale, projects, onOpenTask } = context;
+	const views = view ? [view] : bots;
+	const joints = waiting ? [] : runningJoints(views);
 	const rows = items.filter((item) => item.waiting === waiting);
+	const count = rows.length + joints.length;
+	const limit = all || wide ? count : 3;
 	return (
-		<Section
-			locale={locale}
-			view={view}
-			section={waiting ? 'waiting' : 'progress'}
-			count={rows.length}>
-			{rows.slice(0, all || wide ? undefined : 3).map(({ task, view: owner }) => (
+		<Section locale={locale} view={view} section={waiting ? 'waiting' : 'progress'} count={count}>
+			{joints.slice(0, limit).map((chat) => (
+				<button
+					key={chat.id}
+					type="button"
+					className={s.row}
+					onClick={() => context.onOpenChat(chat.id, view?.bot.id ?? chat.joint.members[0]!.id)}>
+					<StatusGlyph status="working" size={16} />
+					<JointIcon members={chat.joint.members} bots={bots} />
+					<span className={s.copy}>
+						<b>{chat.title}</b>
+						<small>
+							{jointLabel(chat.joint)} · {slackInboxCount(locale, 'message', chat.joint.count).text}
+						</small>
+					</span>
+				</button>
+			))}
+			{rows.slice(0, Math.max(0, limit - joints.length)).map(({ task, view: owner }) => (
 				<button
 					key={task.projectId + '/' + task.id}
 					type="button"
@@ -353,12 +374,12 @@ function Work({
 					)}
 				</button>
 			))}
-			{!wide && rows.length > 3 && (
+			{!wide && count > 3 && (
 				<div className={s.footer} data-size="s">
 					<Button variant="ghost" aria-expanded={all} onClick={() => setAll(!all)}>
 						{all
 							? t(locale, 'Show less')
-							: t(locale, 'Show all {n}').replace('{n}', rows.length.toLocaleString(locale))}
+							: t(locale, 'Show all {n}').replace('{n}', count.toLocaleString(locale))}
 					</Button>
 				</div>
 			)}
@@ -439,6 +460,7 @@ export function BotOverview({
 		!view.missingCustomize &&
 		!roster.length &&
 		!work.length &&
+		!runningJoints([view]).length &&
 		!view.activity.length &&
 		!view.requests?.length &&
 		!triggers.length
@@ -543,7 +565,7 @@ export function BotOverview({
 					<Events context={context} view={view} entries={view.activity.slice(0, 3)} />
 				)}
 			</Section>
-			<Work context={context} view={view} items={work} wide={wide} />
+			<Work bots={[...bots]} context={context} view={view} items={work} wide={wide} />
 			<Work context={context} view={view} items={work} wide={wide} waiting />
 			<Section
 				locale={locale}
@@ -593,7 +615,11 @@ export function AllBots({ state, ...context }: Context & { state: BotsState | nu
 	const changed = bots.filter(
 		(v) => Date.parse(v.activity[0]?.at ?? '') > (baseline.get(v.bot.id) ?? 0)
 	);
-	const empty = !changed.length && !botRequests(bots).length && !work.some((item) => !item.waiting);
+	const empty =
+		!runningJoints(bots).length &&
+		!changed.length &&
+		!botRequests(bots).length &&
+		!work.some((item) => !item.waiting);
 	return (
 		<section className={w.window} aria-label={t(locale, 'All bots')} data-bots-all-screen>
 			<header className={chat.head} data-size="m">
@@ -628,7 +654,7 @@ export function AllBots({ state, ...context }: Context & { state: BotsState | nu
 									))}
 								</section>
 							)}
-							<Work items={work} view={undefined} context={context} wide />
+							<Work bots={bots} items={work} view={undefined} context={context} wide />
 						</>
 					)}
 				</div>

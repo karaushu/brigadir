@@ -294,6 +294,14 @@ export class Slack {
 	canPostHandoff() {
 		return this.mentionsOn() && !this.closed;
 	}
+	async jointReply(...args: Parameters<SlackMentions['jointReply']>) {
+		if (!this.mentionsOn() || !this.mentions) throw Error('Slack unavailable');
+		await this.mentions.jointReply(...args);
+	}
+	async stoppedJoint(...args: Parameters<SlackMentions['stoppedJoint']>) {
+		if (!this.canPostHandoff() || !this.mentions) throw Error('Slack unavailable');
+		await this.mentions.stoppedJoint(...args);
+	}
 	async stoppedHandoff(...args: Parameters<SlackMentions['stoppedHandoff']>) {
 		if (this.mentionsOn()) await this.mentions?.stoppedHandoff(...args);
 	}

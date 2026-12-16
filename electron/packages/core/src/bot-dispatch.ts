@@ -1,3 +1,4 @@
+import { escapedName, nameEnd } from './joint-chat';
 import { redactSecrets } from './brigadir-memory';
 import { botWork, brigadirBotId, type BotView } from './bots';
 import type { AgentTask, Project } from './workspace';
@@ -79,10 +80,7 @@ export function botRosterPrompt(roster: RosterEntry[], origin: 'chat' | 'slack')
 // The agent supplies semantic matches. A direct address takes priority over an inferred match.
 export function handoffCandidates(roster: RosterEntry[], bot: BotSelection, text: string) {
 	const named = roster.filter((b) =>
-		new RegExp(
-			'^\\s*@?' + b.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(?![\\p{L}\\p{N}_])',
-			'iu'
-		).test(text)
+		new RegExp('^\\s*@?' + escapedName(b.name) + nameEnd, 'iu').test(text)
 	);
 	if (named.length) return named;
 	const names = (Array.isArray(bot) ? bot : [bot]).map((n) =>

@@ -760,7 +760,7 @@ export const ipcTable = {
 			a.length === 4 &&
 			isId(a[0]) &&
 			isId(a[1]) &&
-			['apply', 'cancel', 'secret', 'start', 'decline', 'close', 'reply'].includes(
+			['apply', 'cancel', 'secret', 'start', 'decline', 'close', 'reply', 'joint'].includes(
 				a[2] as string
 			) &&
 			(a[3] === null || (typeof a[3] === 'string' && a[3].length <= 500)),

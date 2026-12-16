@@ -5,9 +5,11 @@ import { TaskActivities } from './task-activity';
 import { TaskLabels } from './task-labels';
 import { NoteChats } from './note-chats';
 import { dispatcher, type Dispatcher } from './bot-dispatch';
+import { recoverBotJoints } from './joint-chat';
 import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
 import { BotStore } from './bots';
 import {
+	shareChats,
 	botMenuIcons,
 	botPromptIntro,
 	brigadirBotId,
@@ -4948,6 +4950,17 @@ void app.whenReady().then(async () => {
 		}
 	}
 	botDispatcher = dispatcher({
+		joint: {
+			people: async () => (await botStore.list()).map(({ id, name }) => ({ id, name })),
+			projects: async () => (await chatDeps.projects()).map(({ id, name }) => ({ id, name })),
+			get: (id) => botStore.get(id),
+			chats: (id) => chatsOf(id),
+			deliver: (...args) => slack.jointReply(...args),
+			stopped: async (...args) => {
+				await slackReady;
+				await slack.stoppedJoint(...args);
+			},
+		},
 		list: async () => {
 			const [state, workspace] = await Promise.all([botsState(), sessions.workspace()]);
 			return botRoster(state.bots, workspace.projects, workspace.tasks);
@@ -5215,7 +5228,7 @@ void app.whenReady().then(async () => {
 		const visible = views.filter((view) => botStore.available(view.bot.id));
 		for (const view of visible)
 			for (const chat of [...view.chats, ...view.archived]) chatOwner.set(chat.id, view.bot.id);
-		return { bots: visible };
+		return { bots: shareChats(visible) };
 	};
 	let botsTimer: ReturnType<typeof setTimeout> | undefined;
 	let botsRevision = 0;
@@ -5676,7 +5689,9 @@ void app.whenReady().then(async () => {
 	handle(
 		'brigadir:answer',
 		async (chat: string, card: string, action: string, value: string | null) =>
-			(await chatsFor(chat)).answer(chat, card, action, value ?? undefined)
+			action === 'joint' && value
+				? (await chatsFor(chat)).jointAction(chat, card, value)
+				: (await chatsFor(chat)).answer(chat, card, action, value ?? undefined)
 	);
 	handle('brigadir:undo', async (chat: string, card: string) =>
 		(await chatsFor(chat)).undo(chat, card)
@@ -6954,6 +6969,7 @@ void app.whenReady().then(async () => {
 	});
 	triggerEngine = triggers;
 	knownBots = await botStore.list();
+	await recoverBotJoints(knownBots, (id) => chatsOf(id).recoverJoints());
 	for (const bot of knownBots) {
 		if (bot.id === brigadirBotId) continue;
 		void chatsOf(bot.id)

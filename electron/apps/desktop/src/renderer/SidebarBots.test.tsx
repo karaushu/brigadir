@@ -10,14 +10,22 @@ import { brigadirBot, type Bot, type BotView, type BrigadirChatMeta } from '@bri
 const hoisted = vi.hoisted(() => ({
 	query: null as string | null,
 	direct: false,
+	slot: 0,
+	pending: new Map<number, unknown>(),
+	brigadirChatMenu: vi.fn(async (_id: string) => 'rename'),
 	botAction: vi.fn(async (_action: unknown) => {}),
 }));
 vi.mock('react', async (load) => {
 	const actual = await load<typeof import('react')>();
 	const useState = ((init: unknown) => {
 		const value = typeof init === 'function' ? (init as () => unknown)() : init;
-		if (hoisted.direct)
-			return [value === '' && hoisted.query !== null ? hoisted.query : value, () => {}];
+		if (hoisted.direct) {
+			const slot = hoisted.slot++;
+			return [
+				hoisted.pending.get(slot) ?? value,
+				(next: unknown) => hoisted.pending.set(slot, next),
+			];
+		}
 		if (value === '' && hoisted.query !== null) return [hoisted.query, () => {}];
 		return actual.useState(init);
 	}) as typeof actual.useState;
@@ -26,7 +34,9 @@ vi.mock('react', async (load) => {
 	return { ...actual, default: { ...actual, useState, useRef }, useState, useRef };
 });
 vi.mock('./brigadir-data', () => ({ useBrigadirList: () => null }));
-vi.stubGlobal('window', { brigadir: { botAction: hoisted.botAction } });
+vi.stubGlobal('window', {
+	brigadir: { botAction: hoisted.botAction, brigadirChatMenu: hoisted.brigadirChatMenu },
+});
 const { SidebarBots } = await import('./SidebarBots');
 
 const chat = (n: number, title = `Chat ${n}`): BrigadirChatMeta => ({
@@ -88,6 +98,7 @@ const chatRows = (html: string) =>
 beforeEach(() => {
 	hoisted.query = null;
 	hoisted.direct = false;
+	hoisted.pending.clear();
 	hoisted.botAction.mockClear();
 });
 
@@ -222,6 +233,45 @@ describe('the fold button (spec/bots#fold)', () => {
 		if (match(element)) return element;
 		return find(element.props.children, match);
 	}
+	it.each(['rename', 'archive', 'delete'])(
+		'warns that %s applies to every participant',
+		async (action) => {
+			const shared = chat(1);
+			shared.joint = {
+				members: [
+					{ id: 'brigadir', name: 'Brigadir' },
+					{ id: 'scout', name: 'Scout' },
+				],
+				state: 'done',
+				projects: [],
+				start: 1,
+				count: 3,
+			};
+			const tree = () => {
+				hoisted.slot = 0;
+				return SidebarBots(props([view(bot('scout', 'Scout'), [shared])]));
+			};
+			hoisted.direct = true;
+			hoisted.brigadirChatMenu.mockResolvedValueOnce(action);
+			try {
+				const row = find(tree(), (element) => element.props['data-brigadir-row'] === shared.id)!;
+				(row.props.onContextMenu as (event: { preventDefault(): void }) => void)({
+					preventDefault: () => {},
+				});
+				await vi.waitFor(() => expect(hoisted.pending.size).toBe(1));
+				const dialog = find(
+					tree(),
+					(element) =>
+						typeof element.props.cancel === 'function' || typeof element.props.save === 'function'
+				)!;
+				expect(String(dialog.props.note ?? dialog.props.children)).toContain(
+					'Applies to the joint chat for all its bots.'
+				);
+			} finally {
+				hoisted.direct = false;
+			}
+		}
+	);
 	const foldButton = (bots: BotView[], name: string) => {
 		hoisted.direct = true;
 		try {
@@ -284,4 +334,26 @@ it('keeps the newest reason and a distinct count on a folded row', () => {
 	const html = render([brigadir(), scout]);
 	expect(section(html, 'scout')).toContain('Question · Which branch?');
 	expect(section(html, 'scout')).toContain('Needs you · 2');
+});
+
+it('projects one chat under both participants and selects only the row used to open it', async () => {
+	const { shareChats } = await import('@brigadir/core');
+	const shared = chat(1);
+	shared.joint = {
+		members: [
+			{ id: 'brigadir', name: 'Brigadir' },
+			{ id: 'scout', name: 'Scout' },
+		],
+		projects: [{ id: 'p', name: 'choice' }],
+		state: 'running',
+		start: 1,
+		count: 4,
+	};
+	const views = shareChats([brigadir([shared]), view(bot('scout', 'Scout'))]);
+	expect(views[1]!.chats[0]).toBe(shared);
+	const html = render(views, null, { bot: 'scout', chat: shared.id });
+	expect(chatRows(html)).toEqual([shared.id, shared.id]);
+	expect(html.match(/Brigadir \+ Scout · choice/g)).toHaveLength(2);
+	expect(section(html, 'scout')).toMatch(/data-brigadir-row="chat-0001" aria-pressed="true"/);
+	expect(section(html, 'brigadir')).toMatch(/data-brigadir-row="chat-0001" aria-pressed="false"/);
 });

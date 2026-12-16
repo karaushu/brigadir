@@ -160,3 +160,27 @@ export function botToneStyle(bot: { id: string; icon: Project['icon'] | null }, 
 		? ({ '--project-tone': 'var(--icon-blue)' } as CSSProperties)
 		: projectToneStyle(bot.icon ? { icon: bot.icon } : {}, slot);
 }
+
+export function JointIcon({
+	members,
+	bots,
+}: {
+	members: readonly import('@brigadir/core').Member[];
+	bots: readonly import('@brigadir/core').BotView[];
+}) {
+	return (
+		<span className={s.stack} aria-hidden="true">
+			{members.slice(0, 2).map((member) => {
+				const slot = bots.findIndex((v) => v.bot.id === member.id);
+				return (
+					<BotIcon
+						key={member.id}
+						bot={bots[slot]?.bot ?? { ...member, icon: null }}
+						size={16}
+						slot={Math.max(slot, 0)}
+					/>
+				);
+			})}
+		</span>
+	);
+}

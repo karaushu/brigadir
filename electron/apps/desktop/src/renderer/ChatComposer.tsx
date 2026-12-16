@@ -9,6 +9,9 @@ import {
 	type ReactNode,
 } from 'react';
 import {
+	botToken,
+	responsibility,
+	redactSecrets,
 	agentSlashCommands,
 	attachmentLabel,
 	attachmentMention,
@@ -40,6 +43,8 @@ import {
 	composerMenuClass,
 	composerMenuTaskIcon,
 } from './ui/ComposerIsland';
+import { useBotDirectory } from './bots-data';
+import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
 import { ComposerSend } from './ComposerSend';
 import { attachmentPillTitle } from './composer-mentions';
 import { clipboardHasImage, pasteKind } from './composer-paste';
@@ -69,6 +74,7 @@ export type ChatComposerHandle = {
 export type ChatMentions = {
 	/** Tasks of this project; null — of every project. */ tasksOf: string | null;
 	/** The Projects group (the Brigadir chat). */ projects: boolean;
+	bot?: string;
 	/** Files and folders of this project's main tree (the note chat with a project); null — no Files group. */ filesOf:
 		string | null;
 	/** A file or folder picked in Files, as the chat's attachment. */ attachFile?(
@@ -168,6 +174,7 @@ export const ChatComposer = forwardRef<
 		placeholder: string;
 		/** The agent answers now: Stop replaces Send. */ busy: boolean;
 		stopDisabled?: boolean;
+		interruptible?: boolean;
 		/** The message goes; `attachments` — the ids its text places, in order. */ onSend(
 			attachments: string[]
 		): void;
@@ -190,6 +197,7 @@ export const ChatComposer = forwardRef<
 		placeholder,
 		busy,
 		stopDisabled = false,
+		interruptible = false,
 		onSend,
 		onStop,
 		holder,
@@ -202,6 +210,7 @@ export const ChatComposer = forwardRef<
 	},
 	ref
 ) {
+	const { bots } = useBotDirectory();
 	const form = useRef<HTMLFormElement>(null);
 	const [trigger, setTrigger] = useState<MentionTrigger | null>(null),
 		[files, setFiles] = useState<{ query: string; hits: FileHit[] } | null>(null),
@@ -342,7 +351,7 @@ export const ChatComposer = forwardRef<
 				}),
 		});
 		if (mentions.projects)
-			out.push({
+			out.unshift({
 				id: 'projects',
 				label: t(locale, 'Projects'),
 				items: (workspaceProjects ?? [])
@@ -352,11 +361,37 @@ export const ChatComposer = forwardRef<
 						label: item.name,
 						tail: item.path,
 						title: item.path,
-						icon: <Glyph name="folder" size={12} />,
+						icon: (
+							<ProjectIcon project={item} slot={workspaceProjects?.indexOf(item) ?? 0} size={16} />
+						),
 					})),
+			});
+		if (mentions.bot)
+			out.unshift({
+				id: 'bots',
+				label: t(locale, 'Bots'),
+				items: bots.flatMap(({ bot }, slot) => {
+					if (bot.id === mentions.bot || !matches(bot.name)) return [];
+					const tail = responsibility({
+						summary: redactSecrets(bot.instructions.trim().split('\n')[0] ?? ''),
+						projects: (workspaceProjects ?? [])
+							.filter((p) => bot.projects.includes(p.id))
+							.map((p) => p.name),
+					});
+					return [
+						{
+							key: 'bot:' + bot.id,
+							label: bot.name,
+							tail,
+							title: tail,
+							icon: <BotIcon bot={bot} slot={slot} size={16} />,
+						},
+					];
+				}),
 			});
 		return out;
 	}, [
+		bots,
 		trigger?.kind,
 		query,
 		files,
@@ -386,6 +421,18 @@ export const ChatComposer = forwardRef<
 					}
 				: { kind: 'pill', type: 'task', label: token.id, glyph: glyphs.person, missing: true };
 		}
+		if (token.kind === 'bot') {
+			const slot = bots.findIndex((v) => v.bot.id === token.id);
+			const bot = bots[slot]?.bot;
+			return {
+				kind: 'pill',
+				type: 'bot',
+				label: bot?.name ?? token.id,
+				glyph: glyphs.helmet,
+				tile: bot && <BotIcon bot={bot} slot={slot} size={12} />,
+				missing: !bot,
+			};
+		}
 		if (token.kind === 'project') {
 			const item = workspaceProjects?.find((entry) => entry.id === token.id);
 			return {
@@ -393,6 +440,9 @@ export const ChatComposer = forwardRef<
 				type: 'project',
 				label: item?.name ?? token.id,
 				glyph: glyphs.folder,
+				tile: item && (
+					<ProjectIcon project={item} slot={workspaceProjects?.indexOf(item) ?? 0} size={12} />
+				),
 				...(item
 					? {
 							title: `${item.name}\n${t(locale, 'Goes to Brigadir as the project: its name and folder.')}`,
@@ -462,6 +512,7 @@ export const ChatComposer = forwardRef<
 			display: display(range.token),
 		}));
 	const findKey =
+		bots.map(({ bot }) => bot.id + bot.name).join(',') +
 		[...known.values()].map((item) => `${item.id}:${item.name}`).join('\n') +
 		'|' +
 		[...restored.entries()].map(([id, item]) => `${id}:${item ? 1 : 0}`).join(',') +
@@ -570,6 +621,7 @@ export const ChatComposer = forwardRef<
 			const [kind, ...rest] = item.key.split(':'),
 				target = rest.join(':');
 			if (kind === 'task') return taskToken(target);
+			if (kind === 'bot') return botToken(target);
 			if (kind === 'project') return projectToken(target);
 			const attachFile = mentions?.attachFile;
 			if (kind !== 'file' || !attachFile) return null;
@@ -697,7 +749,7 @@ export const ChatComposer = forwardRef<
 			data-drop-over={dropOver || undefined}
 			onSubmit={(event) => {
 				event.preventDefault();
-				if (!busy && filled) onSend(sent);
+				if ((!busy || interruptible) && filled) onSend(sent);
 			}}>
 			{canAttach && (
 				<ComposerDropZone
@@ -735,9 +787,10 @@ export const ChatComposer = forwardRef<
 					locale={locale}
 					busy={busy}
 					steers={false}
-					filled={!busy && filled}
+					interruptible={interruptible}
+					filled={(!busy || interruptible) && filled}
 					stopDisabled={stopDisabled}
-					sendDisabled={busy || !filled}
+					sendDisabled={(busy && !interruptible) || !filled}
 					stopShortcut={undefined}
 					queueShortcut={undefined}
 					onStop={onStop}

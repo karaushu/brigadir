@@ -313,7 +313,7 @@ export type DesktopBridge = {
 	answerBrigadirCard(
 		chat: string,
 		card: string,
-		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close' | 'reply',
+		action: 'apply' | 'cancel' | 'secret' | 'start' | 'decline' | 'close' | 'reply' | 'joint',
 		value: string | null
 	): Promise<boolean>;
 	undoBrigadirCard(chat: string, card: string): Promise<void>;

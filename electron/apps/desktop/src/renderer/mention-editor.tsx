@@ -1,3 +1,4 @@
+import { createRoot, type Root } from 'react-dom/client';
 import {
 	useEffect,
 	useId,
@@ -60,6 +61,7 @@ export type MentionDisplay =
 			type: string;
 			label: string;
 			glyph: string;
+			tile?: ReactNode;
 			mono?: boolean;
 			title?: string;
 			missing?: boolean;
@@ -92,7 +94,14 @@ export type MentionEditorHandle = {
 	readonly view: EditorView | null;
 };
 
-class PillWidget extends WidgetType {
+// CodeMirror can keep the DOM while replacing the widget with an equal one.
+const pillRoots = new WeakMap<HTMLElement, Root>();
+export class PillWidget extends WidgetType {
+	override destroy(dom: HTMLElement) {
+		const root = pillRoots.get(dom);
+		pillRoots.delete(dom);
+		if (root) queueMicrotask(() => root.unmount());
+	}
 	constructor(readonly display: Extract<MentionDisplay, { kind: 'pill' }>) {
 		super();
 	}
@@ -103,6 +112,7 @@ class PillWidget extends WidgetType {
 			a.label === b.label &&
 			a.type === b.type &&
 			a.glyph === b.glyph &&
+			a.tile === b.tile &&
 			a.title === b.title &&
 			a.missing === b.missing &&
 			a.mono === b.mono &&
@@ -118,7 +128,14 @@ class PillWidget extends WidgetType {
 		if (this.display.missing) span.dataset.missing = '';
 		if (this.display.title) span.title = this.display.title;
 		if (this.display.attachment) span.dataset.attachmentId = this.display.attachment;
-		span.innerHTML = this.display.glyph;
+		if (this.display.tile) {
+			const icon = document.createElement('span');
+			icon.style.display = 'inline-flex';
+			span.append(icon);
+			const root = createRoot(icon);
+			pillRoots.set(span, root);
+			root.render(this.display.tile);
+		} else span.innerHTML = this.display.glyph;
 		const text = document.createElement('span');
 		text.textContent = this.display.label;
 		span.append(text);

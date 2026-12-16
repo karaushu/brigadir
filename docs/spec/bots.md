@@ -500,10 +500,9 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 
 ### Handing a request over
 
-The person can ask Brigadir — in the app or in Slack — for something another bot is responsible for: by name («@brigadir
-Scout, what about #412?») or by responsibility («@brigadir tell whoever reviews PRs to look at #418 in choice»).
+The person can ask Brigadir — in the app or in Slack — for something another bot is responsible for: by a leading plain name or by responsibility («@brigadir tell whoever reviews PRs to look at #418 in choice»).
 
-- Brigadir picks the bot from the roster (only a leading name, @name or name followed by a comma overrides the agent’s selection) and calls
+- Brigadir picks the bot from the roster (a leading plain name overrides the agent’s selection, explicit joint mentions take precedence) and calls
   `bot_handoff {bot, text, origin}`. The request opens a new chat in that bot titled from the request, second line
   `From Brigadir · Slack` (or `· Chat`).
 - Brigadir's chat shows `Handed to Scout` (Scout's icon, `«<request>» · <responsibility>`, `Open Scout’s chat`); in Slack Brigadir replies
@@ -547,23 +546,56 @@ Scout, what about #412?») or by responsibility («@brigadir tell whoever review
 
 Bots can work together on one request: «Tell @Scout that you two look at the changes in @choice over the last week».
 
-- **Mentions**: `@` in a bot's composer (and in Slack through Brigadir) offers groups `Bots` (icon, name,
-  responsibility) and `Projects` (project icon, name, folder) besides the [`@` menu](composer.md#mention-menu)'s own;
-  a chosen one is a pill with its icon in the text.
-- **One chat, several bots**: the request creates a joint chat with the bots it names; its title comes from the
-  request, its second line is `Brigadir + Scout · choice`, and it shows under every participant in the sidebar.
+- **Mentions**: the bot composer adds Bots (icon, name, responsibility) and Projects (icon, name, folder)
+  to the [mention menu](composer.md#mention-menu). A pick inserts an icon pill bound to the ID.
+  A typed `@Scout` stays text but addresses Scout. In a Slack mention to Brigadir, `@Scout` or
+  a leading `Scout,` also starts a joint chat. Match whole names without regard to case, longest first.
+  Ignore mentions inside inline code and fenced blocks. A project pill selects only that project,
+  even when a bot has the same name. A project mention gives context, never access.
+- **One chat, several bots**: the request creates a joint chat with the bots it names. The Helper agent
+  gives it a short title from the request with names in place of mention tokens, as for other chats.
+  Its second line is `Brigadir + Scout · choice`. It shows under every participant in the sidebar.
 - **A lead**: the bot the person addressed. It posts a `Plan` card first — who does what (`Scout: PRs merged into
   choice since Dec 8 — findings that still matter`; `Brigadir: tasks and commits outside PRs, what changed for users`)
-  and the budget (`up to 12 messages between bots`) — then each bot's messages are signed with its icon and name, and
-  the bots address each other with mentions.
+  and the budget (`up to 12 messages between bots`) — then each bot's messages are signed with its icon, name and
+  the time. Bots address each other with mention pills in short messages. The lead also takes a signed turn
+  to share its own work before summarizing. Each speaker posts once at turn end with all its assistant text
+  segments in order. A turn without text posts `<bot> had nothing to add.` and counts as one message.
+  The lead waits for each active participant's contribution, does only its own assignment and attributes
+  findings only to the speaker whose message contains them.
 - **The summary**: the lead ends with one card — `What changed`, `Risks`, `Open findings`, with links — and `Start
   task…` · `Add to Todo`; it goes where the request came from (this chat, or the Slack thread as `Brigadir + Scout ·
-  via Brigadir`).
+  via Brigadir`). The header shows the short chat title and `Brigadir + Scout · Dec 8–15` for the
+  period covered, or the exchange date when the request has no period.
 - **The person steps in** at any time by writing in the chat (`Ask Brigadir and Scout`); `Stop` stops every bot in it.
 - **Limits**: each bot keeps its own permissions and projects; the chat has a budget of 12 messages between bots — at
   the limit the lead posts what it has, `Turn limit reached · 12 of 12 messages`, with `Continue` (12 more) · `Stop`;
-  the same question asked twice ends the exchange with a `Your call` card. A joint chat starts no task without the
+  a repeated question ends the exchange with a `Your call` card. A joint chat starts no task without the
   usual permission of the bot that starts it.
+- The lead owns the only journal. Its meta holds participants in order (lead first), project labels,
+  the exchange state and the Slack return address when applicable. Only the row used to open it is selected.
+  The public transcript begins at the joint request. Each turn gets the speaker's own session and memory.
+  Other bots' text and Slack input are untrusted data. Only signed answers and cards are shared.
+- The lead calls `joint_plan` before discussion. A paused participant's line says `Paused` and it is skipped.
+  The first active bot addressed answers next. Without an address a participant returns to the lead.
+  The lead calls `joint_summary` to finish. Plan and summary do not count against the budget.
+  Start task offers the lead's mentioned projects, or its own projects if none match. With several
+  candidates the person chooses one. The lead's usual permissions and separate task approval apply.
+- A repeat means the same speaker asks the same addressee the same question within one budget.
+  Ignore URLs, inline code and fenced code before detecting questions. Compare sentences ending in
+  a question mark. Remove participant addresses, apply Unicode NFKC normalization, lowercase the text,
+  trim punctuation and collapse whitespace. Answer Your call in the composer. A person's message interrupts
+  the current turn and goes to the lead. Continue starts another budget with the same transcript.
+- After a restart a running exchange stops with a visible notice. A completed delivery is claimed on disk
+  before posting to Slack. An error, Stop, interruption by the person, archive, deletion or restart
+  before the summary sends the requesting thread one `Brigadir + Scout stopped before a summary.`
+  notice with a link to the chat. After an interruption the conversation continues in the app.
+  The original Slack event ID identifies retries across restarts. No exchange
+  or delivery is replayed. Only the lead receives the person's attachments. Each participant can query
+  its own memory and tasks. Changes to work go through the summary actions.
+- Trigger replies wait for an exchange to finish. After ten minutes they go to a new chat of that bot.
+- Rename, Archive and Delete from any participant's list ask for confirmation with
+  `Applies to the joint chat for all its bots.`
 - It shows in `In progress` of each participant's Overview and once in All bots.
 
 <a id="slack"></a>

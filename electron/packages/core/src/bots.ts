@@ -152,7 +152,7 @@ export type BotActivity = {
 // spec/bots#attention: a request belongs to its source. Its id is stable across every projection.
 export type BotRequest = { id: string; at: string; title: string; project?: string } & (
 	| { kind: 'proposal'; chat: string; prompt: string }
-	| { kind: 'question'; chat: string }
+	| { kind: 'question'; chat: string; choices?: { id: string; name: string }[] }
 	| {
 			kind: 'trigger';
 			bot: string;

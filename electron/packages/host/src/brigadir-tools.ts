@@ -264,6 +264,30 @@ export const brigadirChatTools: readonly Tool[] = [
 		'Use it when the Memory block above does not have what you need: a person, a channel, a step.'
 	),
 ];
+const jointTools = {
+	joint_plan: tool(
+		'joint_plan',
+		'Post the plan first. Give one short assignment per bot, including yourself. Use the exact names supplied.',
+		{ lines: z.array(z.object({ name: task, work: z.string().trim().min(1).max(500) })).min(2) }
+	),
+	joint_summary: tool(
+		'joint_summary',
+		'Post the final summary. Include Markdown links to evidence in each relevant section.',
+		{
+			dateRange: z
+				.string()
+				.trim()
+				.max(80)
+				.optional()
+				.describe(
+					'Short date range covered by the findings, in the requester’s language, if specified.'
+				),
+			changed: z.string().min(1),
+			risks: z.string().min(1),
+			findings: z.string().min(1),
+		}
+	),
+};
 const served = new Map<string, Served>();
 /** spec/bots#agent: Brigadir's own tools — its settings and setups; another bot's chat has none of them. */
 export const brigadirOnlyTools: readonly string[] = [
@@ -302,14 +326,15 @@ export const botDroppedTools: readonly string[] = brigadirChatTools
  */
 export function brigadirChatServed(
 	modules: AppModules = defaultModules,
-	drop: readonly string[] = []
+	drop: readonly string[] = [],
+	joint?: keyof typeof jointTools
 ): Served {
 	const off = appModules.filter((module) => !modules[module]),
-		key = `${off.join(',')}|${[...drop].sort().join(',')}`;
+		key = `${joint ?? ''}|${off.join(',')}|${[...drop].sort().join(',')}`;
 	let set = served.get(key);
 	if (!set) {
 		set = servedTools(
-			brigadirChatTools.filter((tool) => {
+			[...brigadirChatTools, ...(joint ? [jointTools[joint]] : [])].filter((tool) => {
 				if (drop.includes(tool.name)) return false;
 				const module = toolModule(tool.name);
 				return !module || modules[module];
@@ -331,12 +356,13 @@ export function serveBrigadirChat(
 		current: () => defaultModules,
 		subscribe: () => () => {},
 	},
-	drop: readonly string[] = []
+	drop: readonly string[] = [],
+	joint?: keyof typeof jointTools
 ) {
 	return serveToolSet(
 		socket,
 		{
-			tools: () => brigadirChatServed(modules.current(), drop),
+			tools: () => brigadirChatServed(modules.current(), drop, joint),
 			instructions: () => (drop.length ? botChatInstructions : brigadirChatInstructions),
 			subscribe: (listener) => modules.subscribe(listener),
 		},

@@ -12,6 +12,22 @@ export type HandoffTools = {
 	proposed?(): Promise<void>;
 };
 export type Dispatcher = {
+	joint?: {
+		people(): Promise<import('@brigadir/core').Member[]>;
+		projects?(): Promise<import('@brigadir/core').Member[]>;
+		get(id: string): Promise<Bot>;
+		chats(id: string): Pick<BrigadirChats, 'speak' | 'slackJoint'>;
+		stopped(
+			origin: Extract<HandoffOrigin, { channel: string }>,
+			name: string,
+			chat: string
+		): Promise<void>;
+		deliver(
+			origin: Extract<HandoffOrigin, { channel: string }>,
+			name: string,
+			text: string
+		): Promise<void>;
+	};
 	list(): Promise<RosterEntry[]>;
 	prepare(
 		id: string,
@@ -30,6 +46,7 @@ export type Dispatcher = {
 };
 // spec/bots#handoff: save the return address before starting the agent. Only the receiving chat runs the request.
 export function dispatcher(deps: {
+	joint?: Dispatcher['joint'];
 	list: Dispatcher['list'];
 	get(id: string): Promise<Bot>;
 	chats(id: string): Pick<BrigadirChats, 'create' | 'receiveHandoff'>;
@@ -37,6 +54,7 @@ export function dispatcher(deps: {
 }): Dispatcher {
 	return {
 		list: deps.list,
+		...(deps.joint ? { joint: deps.joint } : {}),
 		async prepare(id, text, from) {
 			if (id === brigadirBotId) throw Error('Invalid handoff');
 			const bot = await deps.get(id);

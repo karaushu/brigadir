@@ -15,7 +15,7 @@ import {
 	projectToken,
 	taskToken,
 } from '@brigadir/core';
-import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
+import { BrigadirChats, chatFolder, type BrigadirChatDeps } from './brigadir-chats';
 import { BotMemory, BrigadirMemory } from './brigadir-memory';
 import { TodoStore } from './todo-store';
 
@@ -963,5 +963,52 @@ it('scopes in-app bot permissions, direct reads and questions to a task, leaving
 		start.mockRestore();
 		scoped.chats.closeAll();
 		primary.chats.closeAll();
+	}
+});
+
+it('prefers the open directory, skips missing projects and falls back to the chat root', async () => {
+	const data = await mkdtemp(join(tmpdir(), 'brigadir-folders-'));
+	roots.push(data);
+	const missing = { id: 'gone', name: 'gone', path: join(data, 'gone') },
+		first = { id: 'first', name: 'first', path: join(data, 'first') },
+		open = { id: 'open', name: 'open', path: join(data, 'open') };
+	await mkdir(first.path);
+	await mkdir(open.path);
+	const projects = [missing, first, open];
+	expect(chatFolder(projects, open.id)).toBe(open.path);
+	expect(chatFolder(projects, missing.id)).toBe(first.path);
+	expect(chatFolder(projects, null)).toBe(first.path);
+	expect(chatFolder([missing], missing.id)).toBeNull();
+
+	const root = join(data, 'assistant');
+	const { chats, chat } = await setup({
+		root,
+		projects: async () => projects,
+		openProject: () => missing.id,
+	});
+	const error = Object.assign(new Error('Internal error'), {
+		data: { details: 'spawn Unknown system error -88' },
+	});
+	const start = vi.spyOn(AgentTransport, 'start').mockRejectedValue(error);
+	try {
+		await chats.send(chat.id, 'hello');
+		expect(start.mock.calls[0]![0]).toMatchObject({
+			cwd: first.path,
+			additionalDirectories: [open.path],
+		});
+		expect((await chats.read(chat.id)).rows.at(-1)).toMatchObject({
+			kind: 'failed',
+			message: 'Internal error: spawn Unknown system error -88',
+		});
+		const scoped = await chats.create(missing.id);
+		await chats.send(scoped.id, 'hello');
+		expect(start.mock.calls[1]![0].cwd).toBe(root);
+		expect(start.mock.calls[1]![0].additionalDirectories).toBeUndefined();
+		projects.splice(1);
+		await chats.send(chat.id, 'hello');
+		expect(start.mock.calls[2]![0].cwd).toBe(root);
+	} finally {
+		start.mockRestore();
+		await chats.dispose();
 	}
 });

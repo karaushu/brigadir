@@ -130,14 +130,13 @@ export class EnvironmentCheckService {
 		const adapter = adapterCommand(provider, path),
 			cli = await onPath(provider, path),
 			npx = await onPath('npx', path);
-		const via =
-			adapter.command !== 'npx'
-				? adapter.command.includes(`${'/_npx/'}`)
-					? 'cache'
-					: 'path'
-				: npx
-					? 'npx'
-					: null;
+		const via = adapter
+			? adapter.command.includes(`${'/_npx/'}`)
+				? 'cache'
+				: 'path'
+			: npx
+				? 'npx'
+				: null;
 		const version = cli ? versionOf((await this.runner(cli, ['--version'], env)).stdout) : null;
 		return {
 			provider,

@@ -193,3 +193,15 @@ it('accepts a standby prompt only as `standby: true` and never as a steer (spec/
 	expect(isSessionCommand({ ...prompt, steer: true })).toBe(true);
 	expect(isSessionCommand({ ...prompt, standby: true, steer: true })).toBe(false);
 });
+
+it('reports an active adapter installation to startup pollers only until it ends', () => {
+	const records = [record(1, { kind: 'session.installing', provider: 'claude', active: true })];
+	expect(hostStatus(records, true).installing).toBe(1);
+	expect(isHostStatus(hostStatus(records, true))).toBe(true);
+	expect(
+		hostStatus([...records, record(2, { kind: 'host.stopped', reason: 'shutdown' })], false)
+			.installing
+	).toBeUndefined();
+	records.push(record(2, { kind: 'session.installing', provider: 'claude', active: false }));
+	expect(hostStatus(records, true).installing).toBeUndefined();
+});

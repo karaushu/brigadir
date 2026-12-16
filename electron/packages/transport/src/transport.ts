@@ -42,7 +42,7 @@ import {
 /** spec/composer#mentions: an attachment input with the id its token carries in the prompt text; inputs the host adds (brief, context) have none. */
 /** `lead`: the host's instruction that goes before the person's text (spec/autonomy#change). */
 export type PromptInput = AttachmentInput & { id?: string; lead?: true };
-import { adapterCommand, type AdapterCommand } from './adapter';
+import { adapterCommand, installAdapter, type AdapterCommand } from './adapter';
 import {
 	compactionUpdate,
 	contextSize,
@@ -313,8 +313,10 @@ export class AgentTransport {
 				complete: false,
 			});
 	}
-	private constructor(private config: TransportOptions) {
-		const launch = config.adapter ?? adapterCommand(config.provider);
+	private constructor(
+		private config: TransportOptions,
+		launch: AdapterCommand
+	) {
 		const env = { ...process.env };
 		// spec/chat-turns-plans-and-questions#checklist-tools: an SDK session of Claude has no task tool, so the adapter never sends `plan`; a value the person set stays.
 		if (config.provider === 'claude' && env.CLAUDE_CODE_ENABLE_TODO_TOOLS === undefined)
@@ -655,7 +657,23 @@ export class AgentTransport {
 		if (!isAbsolute(config.cwd)) throw new Error('Agent cwd must be absolute');
 		if (config.additionalDirectories?.some((path) => !isAbsolute(path) || path.includes('\0')))
 			throw new Error('Additional directories must be absolute');
-		const transport = new AgentTransport(config);
+		const { provider, signal } = config;
+		let launch = config.adapter ?? adapterCommand(provider);
+		if (!launch) {
+			// spec/agents-and-providers#adapter-launch: only the adapter belongs to this session and its startup timer.
+			await config.onEvent({ kind: 'session.installing', provider, active: true });
+			try {
+				signal?.throwIfAborted();
+				const pending = installAdapter(provider);
+				const command = signal ? await interruptible(pending, signal) : await pending;
+				if (command === null) throw signal!.reason;
+				launch = { command, args: [] };
+			} finally {
+				await config.onEvent({ kind: 'session.installing', provider, active: false });
+			}
+			signal?.throwIfAborted();
+		}
+		const transport = new AgentTransport(config, launch);
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		try {
 			await Promise.race([

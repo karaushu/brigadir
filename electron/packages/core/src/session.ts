@@ -525,6 +525,7 @@ export type HostStatus = {
 	seq: number;
 	started: number | null;
 	failed: number | null;
+	installing?: number;
 	busy?: boolean;
 };
 const turnBoundaries: ReadonlySet<string> = new Set([
@@ -588,6 +589,21 @@ export function isBusy(records: readonly EventRecord[]) {
 	}
 	return false;
 }
+/** spec/agents-and-providers#adapter-launch: only a live installation pauses the wait for the agent. */
+export function adapterInstallation(records: readonly EventRecord[]) {
+	for (let i = records.length - 1; i >= 0; i--) {
+		const record = records[i]!,
+			event = record.event;
+		if (event.kind === 'session.installing') return event.active ? record : null;
+		if (
+			event.kind === 'session.started' ||
+			event.kind === 'session.failed' ||
+			event.kind === 'host.stopped'
+		)
+			break;
+	}
+	return null;
+}
 export function hostStatus(records: readonly EventRecord[], connected: boolean): HostStatus {
 	let started: number | null = null,
 		failed: number | null = null,
@@ -603,7 +619,15 @@ export function hostStatus(records: readonly EventRecord[], connected: boolean):
 		if (started === null && kind === 'session.started') started = record.seq;
 		else if (failed === null && kind === 'session.failed') failed = record.seq;
 	}
-	return { connected, seq: records.at(-1)?.seq ?? 0, started, failed, busy: busy ?? false };
+	const installing = adapterInstallation(records);
+	return {
+		connected,
+		seq: records.at(-1)?.seq ?? 0,
+		started,
+		failed,
+		busy: busy ?? false,
+		...(installing ? { installing: installing.seq } : {}),
+	};
 }
 const seqOrNull = (value: unknown) => value === null || Number.isSafeInteger(value);
 export function isHostStatus(value: unknown): value is HostStatus {
@@ -613,6 +637,7 @@ export function isHostStatus(value: unknown): value is HostStatus {
 		Number.isSafeInteger(value.seq) &&
 		seqOrNull(value.started) &&
 		seqOrNull(value.failed) &&
+		(value.installing === undefined || Number.isSafeInteger(value.installing)) &&
 		(value.busy === undefined || typeof value.busy === 'boolean')
 	);
 }

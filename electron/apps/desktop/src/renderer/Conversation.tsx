@@ -1,3 +1,4 @@
+import { agentFailure, installLabel } from './agent-install';
 import { ArchivedStrip } from './Archive';
 import { StateStrip } from './ui/StateStrip';
 import { useRateLimit } from './RateLimit';
@@ -50,6 +51,7 @@ import {
 	menuCommands,
 	idleStopped,
 	agentRunning,
+	adapterInstallation,
 	ghostSuggestion,
 	moreLineCount,
 	toolHeadline,
@@ -567,6 +569,8 @@ export function Conversation({
 	)?.event;
 	const usage = records.findLast((r) => r.event.kind === 'usage.changed')?.event;
 	const hostConnected = Boolean(snapshot?.connected);
+	const installing =
+		hostConnected && installLabel(locale, adapterInstallation(records) ?? undefined);
 	const reviewStrip = useReviewStripShown(task);
 	// spec/pull-requests-and-ci#review-deck: a review task's chat shows its PR row in the deck.
 	const prDeck =
@@ -1932,7 +1936,7 @@ export function Conversation({
 					return (
 						<div role="alert" className={styles.error}>
 							<Glyph name="tool-error" size={12} />
-							<span>{e.message}</span>
+							<span>{agentFailure(locale, e.message)}</span>
 						</div>
 					);
 				const boundary = (kind: string) =>
@@ -2150,6 +2154,8 @@ export function Conversation({
 				<div className={styles.notices}>
 					{task.archived ? (
 						<ArchivedStrip task={task} locale={locale} onRelay={onRelay} />
+					) : installing ? (
+						<StateStrip icon={<Glyph name="agent-spinner" size={14} />} text={installing} />
 					) : (
 						!connected &&
 						task.provider &&

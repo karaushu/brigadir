@@ -24,6 +24,8 @@ export type BriefTools = WorkspaceTools & {
 	slackBot?: string | null;
 	/** spec/agents-and-providers#session-brief: the `schedules` module is on, so `create_task` can propose a schedule. */
 	schedules?: boolean;
+	/** spec/todo-and-slack-inbox#todo-agent-tools: the `todo` module is on, so the person's reminders are to-dos (`todo_add`). */
+	todo?: boolean;
 };
 /**
  * spec/notifications-slack-notes-and-schedules#slack-agent-post: a task's Slack messages come from Brigadir's bot unless the person asks for their own name;

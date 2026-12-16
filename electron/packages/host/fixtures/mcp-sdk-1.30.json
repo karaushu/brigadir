@@ -902,6 +902,129 @@
      }
     },
     {
+     "name": "todo_add",
+     "description": "Add a to-do to the person's Todo in Brigadir: something the person does themselves, not an agent. title; description: optional Markdown; project: a project's name, \"none\" for No project, left out — this task's project; list: a list's name (a missing list in that project is made; left out — the project's most recently changed list, else a new list Inbox). remind: a reminder at a time — at is ISO 8601 (with an offset, or a local time like 2026-12-17T11:00 in this computer's zone), repeat daily, weekdays, weekly or monthly, sound an installed sound's name or none (left out — the person's default). At its time Brigadir shows a notification and plays the sound, also when this session is closed. Returns where the to-do went. Use it when the person asks to be reminded of something they will do themselves, or to add it to their to-do list; «remind me tomorrow at 11:00 to look at the PR» is one call with remind. Not for work an agent should do later: that is create_task with start: schedule.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+       },
+       "description": {
+        "type": "string",
+        "maxLength": 20000
+       },
+       "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       },
+       "list": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+       },
+       "remind": {
+        "type": "object",
+        "properties": {
+         "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+         },
+         "repeat": {
+          "type": "string",
+          "enum": [
+           "daily",
+           "weekdays",
+           "weekly",
+           "monthly"
+          ]
+         },
+         "sound": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+         }
+        },
+        "required": [
+         "at"
+        ]
+       }
+      },
+      "required": [
+       "title"
+      ]
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
+     "name": "todo_remind",
+     "description": "Set, change or remove the reminder of a to-do already in the person's Todo. item: the to-do's id from todo_lists (item-…) or its title. at: ISO 8601 (with an offset, or a local time in this computer's zone); left out — the reminder is removed. repeat: daily, weekdays, weekly or monthly. sound: an installed sound's name or none. Use it when the person asks to be reminded of a to-do that is already on a list, or to move or drop its reminder.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "item": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+       },
+       "at": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "repeat": {
+        "type": "string",
+        "enum": [
+         "daily",
+         "weekdays",
+         "weekly",
+         "monthly"
+        ]
+       },
+       "sound": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       }
+      },
+      "required": [
+       "item"
+      ]
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
+     "name": "todo_lists",
+     "description": "The person's to-do lists in Brigadir: each list's name, project, how many items are done and its open items with their ids and reminders. project: only that project's lists (a name, or \"none\" for lists without one). Call it before todo_add when you are not sure which list fits.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
      "name": "browser_open",
      "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it after you change anything a person sees in a web app: open the local page and check it yourself instead of asking the person to.",
      "inputSchema": {
@@ -2375,6 +2498,129 @@
       "required": [
        "path"
       ]
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
+     "name": "todo_add",
+     "description": "Add a to-do to the person's Todo in Brigadir: something the person does themselves, not an agent. title; description: optional Markdown; project: a project's name, \"none\" for No project, left out — this task's project; list: a list's name (a missing list in that project is made; left out — the project's most recently changed list, else a new list Inbox). remind: a reminder at a time — at is ISO 8601 (with an offset, or a local time like 2026-12-17T11:00 in this computer's zone), repeat daily, weekdays, weekly or monthly, sound an installed sound's name or none (left out — the person's default). At its time Brigadir shows a notification and plays the sound, also when this session is closed. Returns where the to-do went. Use it when the person asks to be reminded of something they will do themselves, or to add it to their to-do list; «remind me tomorrow at 11:00 to look at the PR» is one call with remind. Not for work an agent should do later: that is create_task with start: schedule.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "title": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+       },
+       "description": {
+        "type": "string",
+        "maxLength": 20000
+       },
+       "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       },
+       "list": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 120
+       },
+       "remind": {
+        "type": "object",
+        "properties": {
+         "at": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+         },
+         "repeat": {
+          "type": "string",
+          "enum": [
+           "daily",
+           "weekdays",
+           "weekly",
+           "monthly"
+          ]
+         },
+         "sound": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+         }
+        },
+        "required": [
+         "at"
+        ]
+       }
+      },
+      "required": [
+       "title"
+      ]
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
+     "name": "todo_remind",
+     "description": "Set, change or remove the reminder of a to-do already in the person's Todo. item: the to-do's id from todo_lists (item-…) or its title. at: ISO 8601 (with an offset, or a local time in this computer's zone); left out — the reminder is removed. repeat: daily, weekdays, weekly or monthly. sound: an installed sound's name or none. Use it when the person asks to be reminded of a to-do that is already on a list, or to move or drop its reminder.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "item": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 500
+       },
+       "at": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 40
+       },
+       "repeat": {
+        "type": "string",
+        "enum": [
+         "daily",
+         "weekdays",
+         "weekly",
+         "monthly"
+        ]
+       },
+       "sound": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+       }
+      },
+      "required": [
+       "item"
+      ]
+     },
+     "execution": {
+      "taskSupport": "forbidden"
+     }
+    },
+    {
+     "name": "todo_lists",
+     "description": "The person's to-do lists in Brigadir: each list's name, project, how many items are done and its open items with their ids and reminders. project: only that project's lists (a name, or \"none\" for lists without one). Call it before todo_add when you are not sure which list fits.",
+     "inputSchema": {
+      "$schema": "http://json-schema.org/draft-07/schema#",
+      "type": "object",
+      "properties": {
+       "project": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 200
+       }
+      }
+     },
+     "annotations": {
+      "readOnlyHint": true
      },
      "execution": {
       "taskSupport": "forbidden"

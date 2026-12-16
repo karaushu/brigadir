@@ -261,7 +261,10 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 		await expect(board()).toHaveAttribute('data-project-screen', '*');
 		await expect(card('other')).toBeVisible();
 		await expect(board().getByRole('button', { name: 'New task', exact: true })).toHaveCount(0);
-		await expect(board().locator('[class*=dot]')).toHaveCount(4);
+		// Task state dots only; the toolbar's filter button carries its own dot.
+		await expect(
+			board().locator('[class*=dot]:not([aria-haspopup=menu] [class*=dot])')
+		).toHaveCount(4);
 		await board().getByRole('radio', { name: 'Board', exact: true }).click();
 		await page.waitForTimeout(270);
 		await expect(card('other').locator('p')).toHaveCount(0);

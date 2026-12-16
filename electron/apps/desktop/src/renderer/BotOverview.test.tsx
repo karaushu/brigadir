@@ -5,8 +5,8 @@ import { AllBots, BotOverview } from './BotOverview';
 
 const at = '2026-01-01T10:00:00Z';
 const tasks: AgentTask[] = [
-	{ projectId: 'p', id: 'a', title: 'Build', status: 'working' },
-	{ projectId: 'p', id: 'b', title: 'Wait', status: 'queued' },
+	{ projectId: 'p', id: 'a', title: 'Build', startedBy: { bot: 'scout' }, status: 'working' },
+	{ projectId: 'p', id: 'b', title: 'Wait', startedBy: { bot: 'scout' }, status: 'queued' },
 ];
 const props = {
 	locale: 'en' as const,
@@ -108,6 +108,42 @@ describe('spec/bots#overview', () => {
 			/data-bot-section="needs".*data-bot-section="bots".*Scout.*data-bot-section="activity"/
 		);
 		expect(html).toContain('Bots · 1');
+	});
+	it('shows Slack setup outside an empty roster and describes the destination and origin of handoffs', () => {
+		const main: BotView = {
+			bot: brigadirBot(null),
+			missingCustomize: true,
+			chats: [],
+			archived: [],
+			activity: [],
+		};
+		const html = (view: BotView) =>
+			renderToStaticMarkup(
+				<BotOverview
+					{...props}
+					view={view}
+					wide={false}
+					onTriggers={() => {}}
+					onOpenSlack={() => {}}
+				/>
+			);
+		expect(html(main)).toMatch(/data-banner="s".*chat:write.customize.*Open setup/);
+		const event = {
+			at,
+			kind: 'handed-over' as const,
+			destination: 'Scout',
+			outcome: 'Review #418',
+		};
+		const recent = html({
+			...main,
+			activity: [
+				{ ...event, source: 'chat' },
+				{ ...event, channel: 'choice-dev', source: 'slack' },
+			],
+		});
+		expect(recent).toContain('Handed a request to Scout');
+		expect(recent).toContain('Slack · #choice-dev · Review #418');
+		expect(recent).toContain('Chat · Review #418');
 	});
 	it('renders the localized failure state', () => {
 		expect(

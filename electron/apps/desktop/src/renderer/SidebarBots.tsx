@@ -141,7 +141,17 @@ export function SidebarBots({
 				<span className={b.chatGlyph}>
 					<Glyph name="bubble" size={14} />
 				</span>
-				<span className={b.chatTitle}>{chat.title || t(locale, 'New chat')}</span>
+				<span className={b.chatTitle}>
+					{chat.title || t(locale, 'New chat')}
+					{chat.fromBrigadir && (
+						<small className={b.from}>
+							{t(
+								locale,
+								chat.fromBrigadir === 'slack' ? 'From Brigadir · Slack' : 'From Brigadir · Chat'
+							)}
+						</small>
+					)}
+				</span>
 				<small className={b.age}>
 					{setup ? (
 						setupStatus(locale, setup)

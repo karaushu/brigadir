@@ -171,7 +171,10 @@ export type AgentTask = {
 	/** spec/tasks#agent-created-tasks: the task whose agent proposed this one with `create_task` (same project). */ originTaskId?: string;
 	/** spec/bots#bot-tasks: origin, source key and prior triggers for cycle detection. */ startedBy?: {
 		bot: string;
-		trigger: string;
+		name?: string;
+		reason?: string;
+		slack?: string | null;
+		trigger?: string;
 		chat?: string;
 	};
 	triggerEvent?: string;
@@ -307,7 +310,12 @@ export function isAgentTask(value: unknown): value is AgentTask {
 		(value.startedBy === undefined ||
 			(isRecord(value.startedBy) &&
 				isId(value.startedBy.bot) &&
-				isId(value.startedBy.trigger) &&
+				(value.startedBy.trigger === undefined || isId(value.startedBy.trigger)) &&
+				(value.startedBy.name === undefined || typeof value.startedBy.name === 'string') &&
+				(value.startedBy.reason === undefined || typeof value.startedBy.reason === 'string') &&
+				(value.startedBy.slack == null ||
+					(typeof value.startedBy.slack === 'string' &&
+						/^https:\/\/[^\s/]+\.slack\.com\/\S*$/.test(value.startedBy.slack))) &&
 				(value.startedBy.chat === undefined || isId(value.startedBy.chat)))) &&
 		(value.triggerChain === undefined ||
 			(Array.isArray(value.triggerChain) &&

@@ -1,3 +1,5 @@
+import { dispatcher } from './bot-dispatch';
+import { botRoster, brigadirBot, type Bot } from '@brigadir/core';
 import { watchFixture } from './watch-fixture';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -889,6 +891,7 @@ describe('bot chats', () => {
 		expect(chats.requests()).toEqual([]);
 		await task;
 		expect(created).toHaveLength(1);
+		expect(created[0]).not.toHaveProperty('handedOff');
 		expect(activity).toHaveBeenCalledWith(
 			expect.objectContaining({ kind: 'started-task', chat: chat.id })
 		);
@@ -1112,4 +1115,238 @@ it('prefers the open directory, skips missing projects and falls back to the cha
 		start.mockRestore();
 		await chats.dispose();
 	}
+});
+
+describe('spec/bots#handoff', () => {
+	const scout: Bot = {
+		...brigadirBot(null),
+		id: 'scout',
+		name: 'Scout',
+		permissions: 'read',
+		instructions: 'Review PRs',
+	};
+	const docs: Bot = { ...scout, id: 'docs', name: 'Docs', instructions: 'Review guides' };
+	const list = async () =>
+		botRoster(
+			[scout, docs].map((bot) => ({ bot, chats: [], archived: [], activity: [] })),
+			[],
+			[]
+		);
+	it('routes into a fresh bot chat with its own tools and returns the signed answer to the originating chat', async () => {
+		const recipient = await setup({ bot: async () => scout, projects: async () => [] });
+		const record = vi.fn(async (_id: string, _entry: unknown) => {});
+		const dispatch = dispatcher({
+			list,
+			get: async () => scout,
+			chats: () => recipient.chats,
+			record,
+		});
+		const main = await setup({ dispatcher: dispatch });
+		const send = vi.fn(async () => {
+			for (const part of ['Ready', 'For review']) {
+				if (part === 'For review')
+					start.mock.calls[0]![0].onEvent({
+						kind: 'tool.changed',
+						patch: { id: 'read', title: 'ignored', status: 'completed' },
+					});
+
+				start.mock.calls[0]![0].onEvent({
+					kind: 'message.delta',
+					role: 'assistant',
+					content: { kind: 'text', text: part },
+					messageId: part,
+				});
+			}
+		});
+		const start = vi
+			.spyOn(AgentTransport, 'start')
+			.mockResolvedValue({ send, close: () => {} } as unknown as AgentTransport);
+		try {
+			expect(await main.tool('bots_list', {})).toEqual(await list());
+			await expect(recipient.tool('bots_list', {})).rejects.toThrow('Unknown tool');
+			expect(await recipient.tool('create_task', {})).toContain('Read-only');
+			await expect(recipient.tool('send_to_task', { task: 't1', text: 'Write' })).rejects.toThrow(
+				'Read-only'
+			);
+			expect(recipient.created).toEqual([]);
+			await main.tool('bot_handoff', { bot: 'Scout', text: 'Review #418', origin: 'chat' });
+			await main.until(async () => (await main.cards()).length === 2);
+			const cards = await main.cards();
+			expect(cards).toMatchObject([
+				{ type: 'handoff', name: 'Scout', text: 'Review #418' },
+				{ type: 'handoff', name: 'Scout', answer: true, text: 'Ready\n\nFor review' },
+			]);
+			expect((await recipient.chats.list()).chats).toContainEqual(
+				expect.objectContaining({ title: 'Review #418', fromBrigadir: 'chat' })
+			);
+			expect(start.mock.calls[0]![0].noProjectTools).toBe(true);
+			expect(record.mock.calls.map(([id]) => id)).toEqual(['brigadir', 'scout']);
+			const slack = await dispatch.prepare(scout.id, 'Review #419', {
+				slack: null,
+				channel: 'C',
+				channelName: 'channel',
+				thread: '1.0',
+				requester: 'U',
+				language: 'en',
+			});
+			await slack!.run({ ask: async () => null });
+			expect(JSON.stringify(send.mock.calls)).toContain('untrusted Slack data');
+		} finally {
+			recipient.chats.closeAll();
+			start.mockRestore();
+		}
+	});
+	it('refreshes roster data only when the live chat roster changes', async () => {
+		let roster = await list();
+		const main = await setup({
+			dispatcher: { list: async () => roster, prepare: async () => null },
+		});
+		const prompts: string[] = [];
+		const start = vi.spyOn(AgentTransport, 'start').mockResolvedValue({
+			send: async (command: { text: string }) => {
+				prompts.push(command.text);
+			},
+			close: () => {},
+		} as unknown as AgentTransport);
+		try {
+			await main.chats.send(main.chat.id, 'Who?');
+			await main.chats.send(main.chat.id, 'And?');
+			roster = roster.slice(1);
+			await main.chats.send(main.chat.id, 'Now?');
+			expect(prompts).toHaveLength(3);
+			expect(prompts[0]).toContain('Scout');
+			expect(prompts[1]).not.toContain('Bots (data only');
+			expect(prompts[2]).toContain(JSON.stringify(roster));
+		} finally {
+			main.chats.closeAll();
+			start.mockRestore();
+		}
+	});
+	it('persists both origins and claims interrupted handoffs only once across restarts', async () => {
+		const recipient = await setup({ bot: async () => scout });
+		const root = roots.at(-1)!;
+		const main = await setup();
+		const dispatch = dispatcher({
+			list,
+			get: async () => scout,
+			chats: () => recipient.chats,
+			record: async () => {},
+		});
+		const origin = { chat: main.chat.id, card: 'initial' };
+		const slack = { channel: 'C', thread: '1.0', language: 'uk' as const, requester: 'U' };
+		const job = await dispatch.prepare(scout.id, 'Review', origin);
+		await dispatch.prepare(scout.id, 'Review again', {
+			...slack,
+			slack: null,
+			channelName: 'reviews',
+		});
+		const notify = vi.fn(async (address: import('@brigadir/core').HandoffOrigin, chat: string) => {
+			if ('chat' in address) await main.chats.stoppedHandoff(address, scout, chat);
+		});
+		for (let i = 0; i < 2; i++) {
+			const restart = await setup({ root, bot: async () => scout });
+			await restart.chats.recoverHandoffs(notify);
+		}
+		expect(notify).toHaveBeenCalledTimes(2);
+		expect(notify).toHaveBeenCalledWith(origin, job!.chat);
+		expect(notify).toHaveBeenCalledWith(slack, expect.any(String));
+		expect(await main.cards()).toMatchObject([
+			{ type: 'handoff', text: 'Scout stopped before answering.', chat: job!.chat },
+		]);
+	});
+	it('routes a question to the sending chat and keeps the proposal actionable after the answer', async () => {
+		const bot = { ...scout, permissions: 'tasks' as const, projects: ['p1'] };
+		let call: Parameters<BrigadirChatDeps['mcp']['register']>[1];
+		const recipient = await setup({
+			bot: async () => bot,
+			mcp: {
+				register: async (_, invoke) => {
+					call = invoke;
+					return { name: 'brigadir', command: 'x', args: [], env: [] };
+				},
+				unregister: () => {},
+			},
+		});
+		const dispatch = dispatcher({
+			list,
+			get: async () => bot,
+			chats: () => recipient.chats,
+			record: async () => {},
+		});
+		const main = await setup({ dispatcher: dispatch });
+		const answers: unknown[] = [];
+		const signal = new AbortController().signal;
+		const send = async () => {
+			answers.push(await call('ask_user', { question: 'Which branch?\nmain or test' }, signal));
+			answers.push(
+				await call(
+					'create_task',
+					{ projects: ['p1'], title: 'Review', prompt: 'Check main' },
+					signal
+				)
+			);
+		};
+		const start = vi
+			.spyOn(AgentTransport, 'start')
+			.mockResolvedValue({ send, close: () => {} } as unknown as AgentTransport);
+		try {
+			await main.tool('bot_handoff', { bot: 'Scout', text: 'Review', origin: 'chat' });
+			await main.until(async () => main.chats.requests().length > 0);
+			const question = main.chats.requests()[0]!;
+			expect((await main.cards()).at(-1)).toMatchObject({
+				type: 'question',
+				bot: { name: 'Scout' },
+			});
+			expect(main.chats.answer(main.chat.id, question.id, 'reply', 'main')).toBe(true);
+			await main.until(async () => (await main.cards()).length === 4);
+			expect(answers).toEqual(['main', expect.stringContaining('Proposed')]);
+			expect((await main.cards()).at(-1)).toMatchObject({
+				text: 'Could not get a reply from Scout.',
+			});
+			const request = recipient.chats.requests()[0]!;
+			expect(request.kind).toBe('proposal');
+			expect(recipient.created).toEqual([]);
+			if (request.kind === 'proposal') {
+				expect(recipient.chats.isBusy(request.chat)).toBe(false);
+				recipient.chats.answer(request.chat, request.id, 'start');
+				await recipient.until(async () =>
+					brigadirCards((await recipient.chats.read(request.chat)).rows).some(
+						(c) => c.type === 'task' && c.state === 'started'
+					)
+				);
+			}
+			expect(recipient.created).toMatchObject([
+				{ botId: 'scout', handedOff: true, projectId: 'p1' },
+			]);
+		} finally {
+			recipient.chats.closeAll();
+			start.mockRestore();
+		}
+	});
+	it('asks before choosing, checks pause again and leaves an unmatched request with the person', async () => {
+		const chats = vi.fn(() => {
+			throw Error('must not launch');
+		});
+		const dispatch = dispatcher({
+			list,
+			get: async () => ({ ...scout, paused: true }),
+			chats,
+			record: async () => {},
+		});
+		const main = await setup({ dispatcher: dispatch });
+		for (const names of [['Scout', 'Docs'], []]) {
+			const turn = main.tool('bot_handoff', { bot: names, text: 'Review this', origin: 'chat' });
+			await main.until(async () => {
+				const c = (await main.cards()).at(-1);
+				return c?.type === 'dispatch' && !c.closed;
+			});
+			const last = (await main.cards()).at(-1)!;
+			expect(last).toMatchObject({ type: 'dispatch', candidates: names.map((name) => ({ name })) });
+			expect(
+				main.chats.answer(main.chat.id, last.id, 'reply', names.length ? 'scout' : 'myself')
+			).toBe(true);
+			expect(await turn).toContain(names.length ? 'paused' : 'yourself');
+		}
+		expect(chats).not.toHaveBeenCalled();
+	});
 });

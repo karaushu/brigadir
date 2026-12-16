@@ -3,6 +3,7 @@ import { Glyph, type GlyphName } from './Glyph';
 import s from './RunRow.module.css';
 export { s as runStyles };
 export function RunLine({
+	target,
 	glyph,
 	time,
 	label,
@@ -14,6 +15,7 @@ export function RunLine({
 	title,
 	task,
 }: {
+	target?: boolean;
 	glyph: { name: GlyphName; tone: string };
 	time: string;
 	label: ReactNode;
@@ -26,7 +28,11 @@ export function RunLine({
 	task?: string;
 }) {
 	return (
-		<div className={s.run} data-missed={missed || undefined} data-bad={bad || undefined}>
+		<div
+			className={s.run}
+			data-run-target={target || undefined}
+			data-missed={missed || undefined}
+			data-bad={bad || undefined}>
 			{open && (
 				<button className={s.runOpen} aria-label={title} onClick={open} data-run-task={task} />
 			)}

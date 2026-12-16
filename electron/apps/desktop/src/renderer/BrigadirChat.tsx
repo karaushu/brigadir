@@ -1,3 +1,4 @@
+import { useBotDirectory } from './bots-data';
 import { agentFailure, installLabel } from './agent-install';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -582,17 +583,119 @@ function BrigadirCardView({
 	onOpenTask(task: { projectId: string; id: string }): void;
 	onBotSettings?: (() => void) | undefined;
 }) {
+	const directory = useBotDirectory();
+	if (card.type === 'handoff') {
+		const slot = directory.bots.findIndex((v) => v.bot.id === card.bot);
+		const bot = directory.bots[slot]?.bot ?? { id: card.bot, name: card.name, icon: null };
+		const icon = <BotIcon bot={bot} slot={Math.max(0, slot)} size={20} />;
+		const open = (
+			<Button onClick={() => useWorkspace.getState().openBot(card.bot, card.chat)}>
+				{t(locale, 'Open {bot}’s chat').replace('{bot}', card.name)}
+			</Button>
+		);
+		if (card.answer)
+			return (
+				<ChatCard
+					glyph="bots"
+					icon={icon}
+					title={card.name}
+					data-size="m"
+					className={s.card}
+					data-brigadir-card="handoff"
+					actions={open}>
+					<HandoffAnswer text={card.text} locale={locale} />
+				</ChatCard>
+			);
+		const detail = card.result
+			? t(
+					locale,
+					card.result === 'slack'
+						? '{bot} · via Brigadir · in the thread'
+						: '{bot} · via Brigadir · Chat'
+				).replace('{bot}', card.name)
+			: [`«${card.text}»`, card.responsibility].filter(Boolean).join(' · ');
+		return (
+			<div className={s.link} data-brigadir-card="handoff" data-size="m">
+				<div>{icon}</div>
+				<span>
+					<b title={card.result ? card.text : undefined}>
+						{card.result ? card.text : t(locale, 'Handed to {bot}').replace('{bot}', card.name)}
+					</b>
+					<small title={detail}>{detail}</small>
+				</span>
+				{open}
+			</div>
+		);
+	}
+	if (card.type === 'dispatch') {
+		const pick = (id: string) => onAnswer(card.id, 'reply', id);
+		return (
+			<div className={s.link} data-brigadir-card="dispatch" data-size="m">
+				<Glyph name="bots" size={14} />
+				<span>
+					<b>
+						{card.candidates.length === 1
+							? card.text
+							: t(locale, card.candidates.length ? 'Who takes it?' : 'No bot handles this.')}
+					</b>
+					{card.candidates.length !== 1 && <small title={card.text}>{card.text}</small>}
+				</span>
+				{!card.closed &&
+					(card.candidates.length ? (
+						card.candidates.map((item) => {
+							const bot = directory.bots.find((v) => v.bot.id === item.id)?.bot;
+							const paused = bot?.paused ?? item.paused;
+							return (
+								<Button key={item.id} disabled={paused} onClick={() => pick(item.id)}>
+									{bot && <BotIcon bot={bot} size={14} />}
+									{item.name}
+									{paused ? ' · ' + t(locale, 'Paused') : ''}
+								</Button>
+							);
+						})
+					) : (
+						<>
+							<Button
+								onClick={() => {
+									pick('create');
+									directory.create();
+								}}>
+								{t(locale, 'Create a bot…')}
+							</Button>
+							<Button onClick={() => pick('myself')}>{t(locale, 'Do it myself')}</Button>
+						</>
+					))}
+			</div>
+		);
+	}
 	if (card.type === 'covered' || card.type === 'trigger') return <TriggerCard card={card} />;
 	if (card.type === 'question')
 		return (
 			<ChatCard
 				className={s.card}
 				glyph="agent-question"
-				title={t(locale, 'Question')}
+				title={card.bot?.name ?? t(locale, 'Question')}
+				icon={
+					card.bot && (
+						<BotIcon
+							bot={
+								directory.bots.find((v) => v.bot.id === card.bot?.id)?.bot ?? {
+									...card.bot,
+									icon: null,
+								}
+							}
+							size={16}
+							slot={Math.max(
+								0,
+								directory.bots.findIndex((v) => v.bot.id === card.bot?.id)
+							)}
+						/>
+					)
+				}
 				waiting={card.state === 'waiting'}
 				data-brigadir-card="question"
 				note={card.state === 'declined' ? t(locale, 'Declined') : null}>
-				<b>{card.question}</b>
+				<b className={s.questionText}>{card.question}</b>
 				{card.state === 'waiting' ? (
 					<QuestionReply
 						locale={locale}
@@ -789,5 +892,52 @@ function BrigadirCardView({
 			<b className={s.taskTitle}>{card.title}</b>
 			<p className={s.taskPrompt}>{card.prompt}</p>
 		</ChatCard>
+	);
+}
+
+function HandoffAnswer({ text, locale }: { text: string; locale: Locale }) {
+	const ref = useRef<HTMLDivElement>(null);
+	const [expanded, setExpanded] = useState(false);
+	const [long, setLong] = useState(false);
+	useEffect(() => {
+		const node = ref.current;
+		if (!node) return;
+		// Markdown paragraphs and list items add spacing. Fold at a line boundary.
+		const measure = () => {
+			const height = 6 * parseFloat(getComputedStyle(node).lineHeight);
+			const long = node.scrollHeight > height + 1;
+			setLong(long);
+			if (!long) {
+				node.style.removeProperty('--fold-height');
+				return;
+			}
+			const top = node.getBoundingClientRect().top;
+			const range = document.createRange();
+			range.selectNodeContents(node);
+			const crossing = Array.from(range.getClientRects()).find(
+				(rect) => rect.top < top + height && rect.bottom > top + height && rect.height < height / 2
+			);
+			node.style.setProperty('--fold-height', (crossing ? crossing.top - top : height) + 'px');
+		};
+		const observer = new ResizeObserver(measure);
+		observer.observe(node);
+		measure();
+		return () => observer.disconnect();
+	}, [text]);
+	return (
+		<>
+			<div ref={ref} className={n.text + ' ' + s.handoffAnswer} data-folded={!expanded}>
+				<MarkdownStill html={markdown.render(text)} />
+			</div>
+			{long && (
+				<Button
+					appearance="primary"
+					variant="ghost"
+					aria-expanded={expanded}
+					onClick={() => setExpanded(!expanded)}>
+					{t(locale, expanded ? 'Show less' : 'Show more')}
+				</Button>
+			)}
+		</>
 	);
 }

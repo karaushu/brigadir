@@ -23,6 +23,7 @@ import {
 	relativeAge,
 	projectColors,
 	sidebarTasks,
+	startedByMatches,
 	sidebarMatches,
 	type SidebarFilter,
 	layoutLimits,
@@ -59,7 +60,7 @@ import { SidebarBots } from './SidebarBots';
 import { AllBots } from './BotOverview';
 import { BotWindow } from './BotWindow';
 import { NewBot } from './NewBot';
-import { useBots } from './bots-data';
+import { BotDirectory, useBots } from './bots-data';
 import { FoldButton } from './ui/FoldButton';
 import { SidebarTodo } from './SidebarTodo';
 import { TodoScreen, type TodoTaskSeed } from './TodoScreen';
@@ -382,6 +383,10 @@ export function App() {
 		[newBot, setNewBot] = useState(false),
 		[botIcon, setBotIcon] = useState<string | null>(null),
 		botIconAnchor = useRef<HTMLElement | null>(null);
+	const directory = useMemo(
+		() => ({ bots: bots?.bots ?? [], create: () => setNewBot(true) }),
+		[bots]
+	);
 	const botIndex = brigadirRoute
 		? Math.max(
 				0,
@@ -424,6 +429,7 @@ export function App() {
 	const [quietRuns, setQuietRuns] = useState(false);
 	/** The list of read issues the person hid with `Esc` (spec/architecture-and-platform#read-issues). */
 	const [issuesHidden, setIssuesHidden] = useState('');
+	const [starter, setStarter] = useState<string | null>(null);
 	const [statusFilter, setStatusFilter] = useState<SidebarFilter>(null),
 		[collapsedProjects, setCollapsedProjects] = useState<string[]>([]),
 		[filteredCollapsed, setFilteredCollapsed] = useState<string[]>([]),
@@ -457,7 +463,7 @@ export function App() {
 	// spec/task-window-workspace#restore-window: the content waits for the last task with its surface, not a board or a default.
 	const restoring = useRestoreSelection();
 	function collapseProject(id: string, collapsed: boolean) {
-		if (statusFilter !== null || taskFilter.trim()) {
+		if (starter !== null || statusFilter !== null || taskFilter.trim()) {
 			setFilteredCollapsed((values) =>
 				collapsed ? [...new Set([...values, id])] : values.filter((value) => value !== id)
 			);
@@ -659,6 +665,13 @@ export function App() {
 			query: selection.includes('\n') || selection.length > 200 ? '' : selection,
 		});
 	};
+	useEffect(
+		() =>
+			window.brigadir.onBrigadirEvent((event) => {
+				if (event.kind === 'open-bot') useWorkspace.getState().openBot(event.bot, event.id);
+			}),
+		[]
+	);
 	// spec/appearance#evolution-redesign: a surface of a task (the review's «Open Settings») opens a tab of Settings without a menu action.
 	useEffect(() => {
 		const open = (event: Event) => {
@@ -892,7 +905,7 @@ export function App() {
 		sidebarTasks(workspace?.tasks ?? [], quietRuns, prWaits)
 			.map((task) => `${task.projectId}/${task.id}`)
 			.join('|'),
-		`${route}/${sidebarHidden}/${statusFilter}/${taskFilter}/${collapsedProjects.join(',')}/${filteredCollapsed.join(',')}`
+		`${route}/${sidebarHidden}/${statusFilter}/${starter}/${taskFilter}/${collapsedProjects.join(',')}/${filteredCollapsed.join(',')}`
 	);
 	const boardProject = selectedProject === '*' ? '*' : activeProject?.id;
 	/** spec/sidebar#section-rail: a section's tile or key opens it with the sidebar; the open section's own hides and shows the sidebar. */
@@ -1243,19 +1256,21 @@ export function App() {
 			}),
 		[activeProject?.id, task?.id, task?.projectId, workspace, mainTree, section, prsModule]
 	);
-	useEffect(() => setFilteredCollapsed([]), [statusFilter, taskFilter]);
+	useEffect(() => setFilteredCollapsed([]), [statusFilter, taskFilter, starter]);
 	const isProjectCollapsed = (id: string) =>
-		(statusFilter !== null || taskFilter.trim() ? filteredCollapsed : collapsedProjects).includes(
-			id
-		);
+		(starter !== null || statusFilter !== null || taskFilter.trim()
+			? filteredCollapsed
+			: collapsedProjects
+		).includes(id);
 	const matches = (item: AgentTask) =>
+		startedByMatches(item, starter, live) &&
 		sidebarMatches(item, statusFilter) &&
 		(!taskFilter.trim() ||
 			item.title.toLocaleLowerCase(locale).includes(taskFilter.trim().toLocaleLowerCase(locale)));
 	const handleRetry = () => {
 		void load();
 	};
-	return (
+	const content = (
 		<AgentsProvider locale={locale}>
 			<ForgeProvider
 				key={`${(task ?? mainTree?.task)?.projectId}/${(task ?? mainTree?.task)?.id}`}
@@ -1559,6 +1574,8 @@ export function App() {
 													}}
 												/>
 												<SidebarFilterButton
+													starter={starter}
+													onStarter={setStarter}
 													locale={locale}
 													live={live}
 													value={statusFilter}
@@ -1609,7 +1626,7 @@ export function App() {
 												{workspace?.projects
 													.filter(
 														(project) =>
-															(!taskFilter.trim() && statusFilter === null) ||
+															(!taskFilter.trim() && starter === null && statusFilter === null) ||
 															live.some((item) => item.projectId === project.id && matches(item))
 													)
 													.map((project) => (
@@ -1755,6 +1772,7 @@ export function App() {
 																			doneFolded =
 																				completedFolded.has(project.id) &&
 																				!taskFilter.trim() &&
+																				starter === null &&
 																				statusFilter === null;
 																		if (
 																			done &&
@@ -1824,9 +1842,10 @@ export function App() {
 															</div>
 														</section>
 													))}
-												{(taskFilter.trim() || statusFilter !== null) && !live.some(matches) && (
-													<p className={styles.muted}>{t(locale, 'No matches')}</p>
-												)}
+												{(taskFilter.trim() || starter !== null || statusFilter !== null) &&
+													!live.some(matches) && (
+														<p className={styles.muted}>{t(locale, 'No matches')}</p>
+													)}
 											</div>
 										</>
 									)}
@@ -2080,6 +2099,9 @@ export function App() {
 												search={() => setSearch('search')}
 												knowledgeMenu={() => projectMenu(boardProject)}
 												statusFilter={statusFilter}
+												starter={starter}
+												onStarter={setStarter}
+												onStatus={setStatusFilter}
 												quietRuns={quietRuns}
 												quickTask={setQuickTask}
 												section={section}
@@ -2260,4 +2282,5 @@ export function App() {
 			</ForgeProvider>
 		</AgentsProvider>
 	);
+	return <BotDirectory.Provider value={directory}>{content}</BotDirectory.Provider>;
 }

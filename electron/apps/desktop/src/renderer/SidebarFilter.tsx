@@ -1,3 +1,5 @@
+import { useBotDirectory, botName } from './bots-data';
+import { BotIcon } from './ui/ProjectIcon';
 import { useRef, useState } from 'react';
 import {
 	t,
@@ -10,7 +12,7 @@ import {
 } from '@brigadir/core';
 import { Glyph, type GlyphName } from './ui/Glyph';
 import { IconButton } from './ui/Controls';
-import { MenuItem, MenuPopover, MenuSeparator } from './ui/Popover';
+import { MenuItem, MenuPopover, MenuSection, MenuSeparator } from './ui/Popover';
 
 /** spec/sidebar#status-filter: the sidebar's status filters behind one button; the active one shows as a dot of its colour over the glyph. */
 const FILTERS: readonly {
@@ -30,7 +32,11 @@ export function SidebarFilterButton({
 	value,
 	onChange,
 	quiet,
+	starter,
+	onStarter,
 }: {
+	starter?: string | null;
+	onStarter?(id: string | null): void;
 	locale: Locale;
 	live: readonly AgentTask[];
 	value: SidebarFilter;
@@ -43,8 +49,23 @@ export function SidebarFilterButton({
 }) {
 	const [open, setOpen] = useState(false),
 		button = useRef<HTMLButtonElement>(null);
+	const { bots } = useBotDirectory();
+	const options = [
+		{ id: 'you', name: t(locale, 'You'), icon: <Glyph name="person" size={14} /> },
+		...bots.map(({ bot }, i) => ({
+			id: bot.id,
+			name: botName(bot, locale),
+			icon: <BotIcon bot={bot} size={14} slot={i} />,
+		})),
+	];
 	const active = FILTERS.find((entry) => entry.filter === value);
-	const label = `${t(locale, 'Filter by status')}${active ? ` · ${t(locale, active.label)}` : ''}`;
+	const label =
+		(starter
+			? t(locale, 'Started by') +
+				' · ' +
+				(options.find((o) => o.id === starter)?.name ?? starter) +
+				' · '
+			: '') + `${t(locale, 'Filter by status')}${active ? ` · ${t(locale, active.label)}` : ''}`;
 	return (
 		<>
 			<IconButton
@@ -53,7 +74,7 @@ export function SidebarFilterButton({
 				label={label}
 				aria-haspopup="menu"
 				aria-expanded={open}
-				dot={active?.color ?? (quiet?.on ? 'var(--accent)' : null)}
+				dot={active?.color ?? (starter || quiet?.on ? 'var(--accent)' : null)}
 				onClick={() => setOpen((state) => !state)}>
 				<Glyph name="filter" size={14} />
 			</IconButton>
@@ -68,10 +89,13 @@ export function SidebarFilterButton({
 				focus="checked">
 				<MenuItem
 					kind="radio"
-					checked={value === null}
+					checked={value === null && !starter}
 					icon={<Glyph name="list" size={14} />}
 					tail={String(live.length)}
-					onSelect={() => onChange(null)}>
+					onSelect={() => {
+						onChange(null);
+						onStarter?.(null);
+					}}>
 					{t(locale, 'All tasks')}
 				</MenuItem>
 				<MenuSeparator />
@@ -87,6 +111,22 @@ export function SidebarFilterButton({
 						{t(locale, entry.label)}
 					</MenuItem>
 				))}
+				{onStarter && (
+					<>
+						<MenuSeparator />
+						<MenuSection>{t(locale, 'Started by')}</MenuSection>
+						{options.map((o) => (
+							<MenuItem
+								key={o.id}
+								kind="radio"
+								checked={starter === o.id}
+								icon={o.icon}
+								onSelect={() => onStarter(starter === o.id ? null : o.id)}>
+								{o.name}
+							</MenuItem>
+						))}
+					</>
+				)}
 				{quiet && (
 					<>
 						<MenuSeparator />

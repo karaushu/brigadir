@@ -41,6 +41,7 @@ export function LucideIcon({
 }
 /** Tile size → corner radius, glyph and stroke, monogram letters (22 in the sidebar, 36 and 48 in the picker). */
 const metrics = {
+	12: { radius: 3, glyph: 9, stroke: 2.2, letters: 8 },
 	14: { radius: 4, glyph: 10, stroke: 2.2, letters: 9 },
 	16: { radius: 4, glyph: 10, stroke: 2.2, letters: 9 },
 	18: { radius: 5, glyph: 12, stroke: 2.1, letters: 8.5 },
@@ -102,7 +103,7 @@ export function ProjectIcon({
 			) : (
 				<span className={s.letters}>
 					{/* A 14 px tile (the task header, boards, the archive) holds one letter. */}
-					{size === 14 ? [...projectMonogram(project.name)][0] : projectMonogram(project.name)}
+					{size <= 14 ? [...projectMonogram(project.name)][0] : projectMonogram(project.name)}
 				</span>
 			)}
 		</span>

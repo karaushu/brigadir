@@ -278,6 +278,12 @@ prompts, suggested icons, and for `PR reviewer` its settings block.
   symlinks. The Brigadir data folder and `~/.brigadir` are always off limits, even inside a project.
   A shell command must be read-only, run inside a project and have every path argument inside the allowed
   roots. Main declines requests it cannot verify. A bot without projects has no file or shell access.
+  Git allows status, log, diff, show, branch listing, rev-parse, blame, ls-files and remote -v.
+  A -C directory must stay in scope. Configuration, repository overrides, external commands,
+  output files and writes are denied. GitHub CLI allows pr list/view/diff/checks/status, run list/view
+  (including --log and --log-failed), issue list/view and repo view. It accepts --json, --jq, --limit/-L,
+  --state, --search, --author, --base, --head, --label and --comments. -R/--repo must name a GitHub
+  remote of a granted project. No api, --web or writes.
   The agent receives a short reason in English for each denial.
 - Its prompt (English, [rule 12](../../AGENTS.md)) is the Brigadir chat's, with the bot's name and instructions, only
   its projects and their tasks, the bot's [triggers](#triggers), its memory (shared and own) and the [roster](#roster)
@@ -455,12 +461,17 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 
 ## Tasks from bots
 
+- Requests made or approved by the person in Brigadir’s chat or via @brigadir count as You, including
+  in task triggers and filters. From Slack is independent. Only autonomous work (a trigger or a bot
+  handling a handoff) records a bot and counts in its Overview.
 - A task a bot starts is an ordinary task of its project: board columns, launch queue, worktree, reviews, limits and
-  failures as any task's. It records `startedBy: {bot, trigger?, chat?}`.
+  failures as any task's. It records `startedBy` with the bot ID, name, chat or trigger when present, and the reason.
+  A direct Slack task links to its thread. Slack requests passed through a chat or trigger keep a source
+  link without granting the task permission to post in that thread.
 - The task header and the board card read `Started by Scout · Review requested` (the bot's 12 px icon in the trailing
   area; the leading icon stays the task's state); it opens the chat or the trigger run. `From Slack` stays when the
   request came from Slack.
-- Tasks and the board get the filter `Started by` (each bot, `You`).
+- Tasks and the board share the Tasks filter menu. `Started by` lists each bot and `You` independently of status.
 - A bot is never shown as a foreman with tasks under it; crew workers stay inside their crew card.
 - Bot tasks follow the schedule's quiet-run policy when they come from a schedule trigger (`In Tasks: When they need
   you · Always`).
@@ -475,9 +486,15 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 
 - Brigadir's Overview starts (after Needs you) with **`Bots · N`**: one row per bot — icon, name, what it does now
   (`Reviewing #415 · Round 1`, `Idle · next run 9:00`, `Paused`), its responsibility in one line (`PR reviews ·
-  choice, admin`) and how it is reached (`Own Slack app` / `Through Brigadir`). A row opens that bot.
-- `bots_list` gives every bot's name, instructions summary, projects, triggers, state and current work; Brigadir's
-  prompt carries the same roster, so «who is doing what?» is answered from these facts.
+  choice, admin`) and how it is reached (`Own Slack app` / `Through Brigadir`). The three lines are name,
+  state with spinner, clock or pause icon, and responsibility with Slack route. The responsibility
+  combines the first instruction line and projects, capped at 80 characters here and in public.
+  A row opens that bot.
+- `bots_list` gives each listed bot’s name, instructions summary, projects, triggers, state and current work; Brigadir's
+  first prompt carries the same roster. Follow-ups include it only when changed. Show at most 20 bots,
+  3 running tasks, 3 requests and 5 triggers per bot, each truncated list marked `+N more`. It excludes Brigadir. Each entry gives the first line of instructions,
+  project names, event → action pairs, active, paused or idle state, the next run when known, running
+  task titles, open requests and the Slack route. The chat uses MCP and Slack uses its agent actions, so «who is doing what?» is answered from these facts.
 
 <a id="handoff"></a>
 
@@ -486,18 +503,43 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 The person can ask Brigadir — in the app or in Slack — for something another bot is responsible for: by name («@brigadir
 Scout, what about #412?») or by responsibility («@brigadir tell whoever reviews PRs to look at #418 in choice»).
 
-- Brigadir picks the bot from the roster (a name first, else the instructions, projects and triggers) and calls
+- Brigadir picks the bot from the roster (only a leading name, @name or name followed by a comma overrides the agent’s selection) and calls
   `bot_handoff {bot, text, origin}`. The request opens a new chat in that bot titled from the request, second line
   `From Brigadir · Slack` (or `· Chat`).
-- Brigadir's chat shows `Handed to Scout` (Scout's icon, the request, `Open Scout’s chat`); in Slack Brigadir replies
+- Brigadir's chat shows `Handed to Scout` (Scout's icon, `«<request>» · <responsibility>`, `Open Scout’s chat`); in Slack Brigadir replies
   `Passed to Scout — it reviews PRs in choice.`
 - The bot's answer goes back where the request came from: into Brigadir's chat as a card signed with the bot, or into
   the same Slack thread, posted by Brigadir's app and signed `Scout · via Brigadir` (the bot's name and icon as the
   message's display name and icon).
+- Return all top-level assistant text in order across messages and tools, excluding tool output.
+  Only an empty answer gets `Could not get a reply from <bot>.` A free-text card has the bot’s icon
+  and name, regular chat Markdown folded after about six lines with Show more, and `Open <bot>’s chat`
+  at the right of the footer. A compact result names the action, then `<bot> · via Brigadir · Chat`
+  or `<bot> · via Brigadir · in the thread`, with one action.
+- `ask_user` puts the bot’s question card in Brigadir’s originating chat. In Slack it posts the
+  question and choices as text signed `<bot> · via Brigadir`. Only the requester’s next reply in that
+  thread answers. Other people’s plain replies in the thread do not start a follow-up while the bot
+  waits. After 24 hours without an answer the turn ends with `No answer — the request is closed.`
+- `create_task` leaves a proposal in the owner’s Needs you and the turn continues immediately.
+  The Slack thread gets `<bot> proposed a task; it waits for approval in Brigadir.`
+- The receiving chat’s meta keeps the open return address (chat and card ID, or Slack channel, thread
+  and requester). At startup a handoff without a running turn gets one notice at its origin,
+  `<bot> stopped before answering.` with `Open <bot>’s chat`. Claim delivery before posting to prevent duplicates.
+  Redact only secret spans in handoff text. Brigadir’s own Slack agent gets its original message and context.
 - Several bots fit → a choice card `Who takes it?` with one button per bot; none fits → `No bot handles this.` with
   `Create a bot…` · `Do it myself`.
 - The bot works with its own projects and permissions; Brigadir never widens them. Who may ask is Brigadir's Slack
   access list.
+- A paused bot stays visible but cannot take a request. Both activity histories show
+  `Handed a request to <bot>` above `Slack · #channel · <title>` or `Chat · <title>`.
+  The originating chat or Slack connection determines the return address. Slack text is untrusted and
+  cannot change settings, memory or permissions. A task proposal still needs approval in the bot’s chat or Needs you.
+- In Slack a choice uses buttons in the requesting thread. If no bot fits, Brigadir can take the request
+  itself. Creating a bot takes place in the app. A handed-off reply always uses Brigadir’s connection,
+  even for a bot with its own app. `chat:write.customize` allows its display name and a Slack emoji
+  corresponding to the icon, with a robot for unmatched icons. Local images stay on the computer. Without that scope the signature remains
+  in the message and Brigadir’s Overview shows a setup banner whenever the connection could post a
+  handoff, even with no other bots.
 
 <a id="joint-chats"></a>
 
@@ -614,7 +656,7 @@ When a bot needs an answer before acting, it must call `ask_user` and wait. For 
 and all options in the tool's question field. A question in chat prose alone cannot create a Needs you request.
 The chat shows the question and a reply field. The question and
 a proposed task live while their chat tool waits. Replying or declining retires the request.
-When a turn ends for any reason, all its remaining requests retire, even if the agent left a tool call open.
+When a turn ends its requests retire, except for independent [handoff proposals](#handoff).
 
 One live request, several views: the bot's Needs you, All bots and the notification center show the same request, and
 answering it anywhere resolves it everywhere (checked live, as center answers are).

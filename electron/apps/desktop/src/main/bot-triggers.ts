@@ -156,7 +156,8 @@ type Deps = {
 		key: string,
 		prompt: string,
 		due?: number,
-		chain?: string[]
+		chain?: string[],
+		source?: import('@brigadir/core').SlackSignal
 	): Promise<AgentTask>;
 	start(key: TaskKey): Promise<unknown>;
 	send(key: TaskKey, text: string): Promise<boolean>;
@@ -1527,7 +1528,8 @@ export class TriggerEngine {
 				eventKey,
 				a.task.prompt + data.slice(0, 100000 - a.task.prompt.length),
 				due,
-				chain
+				chain,
+				payload?.slack
 			);
 			if (a.approval === 'start') await this.deps.start(ref(task));
 			await finish(a.approval === 'ask' ? 'Approval required' : 'Completed', {

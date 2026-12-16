@@ -57,6 +57,8 @@ describe('Brigadir-only tools (spec/bots#agent)', () => {
 			[
 				'open_link',
 				'secret_request',
+				'bots_list',
+				'bot_handoff',
 				'settings_find',
 				'settings_open',
 				'settings_set',

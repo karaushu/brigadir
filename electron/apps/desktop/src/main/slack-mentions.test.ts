@@ -1,10 +1,14 @@
+import type { Dispatcher } from './bot-dispatch';
 import { watchFixture } from './watch-fixture';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	defaultSlackSettings,
+	botRoster,
+	brigadirBot,
+	type Bot,
 	slackLocalize,
 	type SlackAnswer,
 	type SlackNotice,
@@ -25,6 +29,7 @@ const slacks: Slack[] = [];
 const sides: SlackSessions[] = [];
 afterEach(async () => {
 	memoryStore = null;
+	handoffs = undefined;
 	reviewResult = null;
 	for (const slack of slacks.splice(0)) slack.dispose();
 	for (const side of sides.splice(0)) side.closeAll();
@@ -74,6 +79,7 @@ function mention(user: string, text: string, extra: Record<string, unknown> = {}
 }
 
 /** spec/settings-modules-and-onboarding#brigadir-memory: the memory the bot writes to, when a test gives one. */
+let handoffs: Dispatcher | undefined;
 let memoryStore: BrigadirMemory | null = null;
 /** spec/notifications-slack-notes-and-schedules#slack-agent: what `review_pr` finds, when a test gives Brigadir the review. */
 let reviewResult: ((input: SlackReviewInput) => SlackReviewResult) | null = null;
@@ -119,6 +125,7 @@ async function setup(
 	> = {};
 	// spec/notifications-slack-notes-and-schedules#slack: the side sessions over a fake QuickAsks — what opened, what followed up, what closed.
 	const quick = {
+		threads: [] as (string | null)[],
 		asks: [] as {
 			key: { projectId: string; id: string };
 			mode: string;
@@ -159,6 +166,7 @@ async function setup(
 	let sessionIds = 0;
 	const side = new SlackSessions({
 		ask: async (key, request, mode, _thread, context) => {
+			quick.threads.push(_thread);
 			quick.asks.push({ key, mode, question: request.question, id: request.id });
 			quick.contexts.push(context ?? {});
 			answer(request.id, request.question);
@@ -213,6 +221,7 @@ async function setup(
 			return socket;
 		},
 		brigadir: {
+			dispatcher: () => handoffs,
 			notesOn: () => notesOn,
 			helper: async (prompt: string) => helperReply(prompt),
 			askAgent: async (task, question) => agentReply(task, question),
@@ -223,6 +232,7 @@ async function setup(
 					language,
 					choice: {},
 					context: thread.context,
+					...(agent?.roster ? { roster: agent.roster } : {}),
 					...(agent?.facts ? { facts: agent.facts } : {}),
 					...(agent?.ack ? { ack: agent.ack } : {}),
 					...(agent?.memory ? { memory: agent.memory } : {}),
@@ -2574,3 +2584,141 @@ it('offers Slack names for channel, member and custom reaction pickers', async (
 		emoji: ['shipit'],
 	});
 });
+
+it('returns a handed-off answer via Brigadir in the same allowed Slack thread even with an own app', async () => {
+	const bot: Bot = {
+		...brigadirBot(null),
+		id: 'scout',
+		name: 'Scout',
+		instructions: 'reviews PRs',
+		slack: { mode: 'own' },
+		icon: { kind: 'lucide', name: 'telescope', color: 'blue', by: 'person' },
+	};
+	const calls: unknown[] = [];
+	handoffs = {
+		list: async () => botRoster([{ bot, activity: [], chats: [], archived: [] }], [], []),
+		prepare: async (id, text, from) => {
+			calls.push({ id, text, from });
+			return { bot, chat: 'c', run: async () => 'Looks good.' };
+		},
+	};
+	const test = await listening();
+	codeReply = () => 'ACTION bot_handoff {"bot":"Scout","text":"Review #418","origin":"slack"}';
+	try {
+		test.sockets[0]!.emit(mention('U3XX', 'Scout review #418'));
+		await test.settle();
+		expect(calls).toEqual([]);
+		test.sockets[0]!.emit(mention('U2CD', 'Scout review #418'));
+		await test.settle();
+		expect(calls).toMatchObject([
+			{
+				id: 'scout',
+				text: 'Review #418',
+				from: { slack: permalink, thread, requester: 'U2CD', channel: 'C0DEPLOY' },
+			},
+		]);
+		expect(test.posts().map((p) => p.body)).toMatchObject([
+			{ thread_ts: thread, text: 'Passed to Scout — reviews PRs.' },
+			{
+				channel: 'C0DEPLOY',
+				thread_ts: thread,
+				username: 'Scout',
+				icon_emoji: ':telescope:',
+				text: 'Scout · via Brigadir\nLooks good.',
+			},
+		]);
+		expect(test.posts()[1]!.auth).toBe('Bearer ' + botToken);
+	} finally {
+		codeReply = () => '';
+	}
+});
+
+it('posts a localized stopped notice with an owner action in the original thread', async () => {
+	const test = await listening();
+	await test.slack.stoppedHandoff(
+		{ channel: 'C0DEPLOY', thread, requester: 'U2CD', language: 'en' },
+		{ ...brigadirBot(null), name: 'Scout', id: 'scout' },
+		'chat-1234'
+	);
+	const notice = test.posts()[0]!.body;
+	expect(notice).toMatchObject({
+		text: 'Scout stopped before answering.',
+		thread_ts: thread,
+		channel: 'C0DEPLOY',
+	});
+	expect(notice.blocks[1].elements[0]).toMatchObject({
+		text: { text: 'Open Scout’s chat' },
+		value: 'scout:chat-1234',
+	});
+});
+it.each([false, true])(
+	'routes a signed question to its requester, including 24 h expiry (%s)',
+	async (expire) => {
+		const bot: Bot = {
+			...brigadirBot(null),
+			id: 'scout',
+			name: 'Scout',
+			instructions: 'Review PRs',
+		};
+		const received: unknown[] = [];
+		handoffs = {
+			list: async () => botRoster([{ bot, activity: [], chats: [], archived: [] }], [], []),
+			prepare: async (_, text) => ({
+				bot,
+				chat: 'c',
+				run: async (tools) => {
+					received.push(text);
+					const answer = await tools.ask('Which?\n1. A\n2. B', new AbortController().signal);
+					received.push(answer);
+					if (answer) await tools.proposed?.();
+					return 'Result xoxb-1234567890 ok';
+				},
+			}),
+		};
+		const test = await listening();
+		codeReply = () =>
+			'ACTION bot_handoff {"bot":"Scout","text":"Review xoxb-1234567890 now","origin":"slack"}';
+		try {
+			test.slackSays['conversations.replies'] = {
+				ok: true,
+				messages: [{ user: 'U2CD', ts: thread, text: 'Before token=12345678 after' }],
+			};
+			vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+			test.sockets[0]!.emit(mention('U2CD', 'Scout review xoxb-1234567890 now'));
+			await vi.advanceTimersByTimeAsync(100);
+			expect(test.quick.asks[0]?.question).toContain('xoxb-1234567890');
+			expect(test.quick.threads[0]).toContain('Before token=12345678 after');
+			expect(test.posts()[1]?.body).toMatchObject({
+				text: 'Scout · via Brigadir\nWhich?\n1. A\n2. B',
+				thread_ts: thread,
+				username: 'Scout',
+			});
+			const reply = (user: string, ts: string, text: string, thread_ts = thread) =>
+				test.sockets[0]!.emit(mention(user, text, { type: 'message', ts, text, thread_ts }));
+			reply('U1AB', '1793354701.000100', 'wrong person');
+			reply('U2CD', '1793354702.000100', 'wrong thread', 'other');
+			await vi.advanceTimersByTimeAsync(100);
+			expect(received).toEqual(['Review [redacted] now']);
+			if (expire) await vi.advanceTimersByTimeAsync(86400000);
+			else reply('U2CD', '1793354703.000100', 'B');
+			await vi.advanceTimersByTimeAsync(100);
+			expect(received[1]).toBe(expire ? null : 'B');
+			expect(
+				test
+					.posts()
+					.slice(2)
+					.map((p) => p.body.text)
+			).toEqual(
+				expire
+					? ['No answer — the request is closed.']
+					: [
+							'Scout proposed a task; it waits for approval in Brigadir.',
+							'Scout · via Brigadir\nResult [redacted] ok',
+						]
+			);
+		} finally {
+			codeReply = () => '';
+			vi.useRealTimers();
+		}
+	}
+);

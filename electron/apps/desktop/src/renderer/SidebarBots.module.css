@@ -140,3 +140,15 @@
 .copy > button > * {
 	max-width: 100%;
 }
+
+.from {
+	display: block;
+	color: var(--fg3);
+	font-size: var(--text-11);
+	line-height: 16px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.bot .chat:has(.from) {
+	height: auto;
+}

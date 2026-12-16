@@ -144,6 +144,7 @@ export function BotPanel({
 					<div className={s.column} data-settings={tab === 'settings' || undefined}>
 						{tab === 'overview' && (
 							<BotOverview
+								onOpenSlack={onOpenSlack}
 								bots={bots}
 								onOpenBot={onOpenBot}
 								wide={wide}

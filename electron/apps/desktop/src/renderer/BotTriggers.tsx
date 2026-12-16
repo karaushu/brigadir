@@ -74,6 +74,7 @@ type Props = {
 	onOpenChat(id: string): void;
 };
 type State = Props & {
+	runKey: string | null;
 	draft: Trigger | null;
 	selected: string | null;
 	open(id: string | null): void;
@@ -187,7 +188,7 @@ export function TriggerProvider({
 	const lock = useRef(false);
 	useEffect(() => {
 		if (lit) {
-			select(lit);
+			select(lit.split('/')[0]!);
 			setDraft(null);
 		}
 	}, [lit]);
@@ -260,6 +261,7 @@ export function TriggerProvider({
 		<Context.Provider
 			value={{
 				...p,
+				runKey: lit?.startsWith(selected + '/') ? lit.slice(lit.indexOf('/') + 1) : null,
 				draft,
 				selected,
 				open,
@@ -653,6 +655,14 @@ function Detail({ v }: { v: TriggerView }) {
 			setLoading(false);
 		}
 	}
+	const target = useRef<HTMLDivElement>(null);
+	useEffect(() => {
+		if (!p.runKey) return;
+		const match = visible.findIndex((r) => r.eventKey === p.runKey);
+		if (match >= 0)
+			target.current?.querySelector<HTMLButtonElement>('[data-run-target] button')?.focus();
+		else if (visible.length < count) void loadMore();
+	}, [p.runKey, visible.length]);
 	const groups = new Map<string, TriggerView['runs']>();
 	for (const run of visible) {
 		const key = new Date(run.at).toLocaleDateString(l, { dateStyle: 'long' });
@@ -663,6 +673,7 @@ function Detail({ v }: { v: TriggerView }) {
 		<div className={s.shell}>
 			<Header title={v.name} back={() => p.open(null)} />
 			<div
+				ref={target}
 				className={s.form}
 				onScroll={(e) => {
 					const el = e.currentTarget;
@@ -770,6 +781,7 @@ function Detail({ v }: { v: TriggerView }) {
 							return (
 								<RunLine
 									key={r.eventKey}
+									target={p.runKey === r.eventKey}
 									time={new Date(r.at).toLocaleTimeString(l, {
 										hour: '2-digit',
 										minute: '2-digit',

@@ -93,6 +93,12 @@ const verbs = {
 	trigger_propose: ['Proposing a trigger', 'Proposed a trigger', 'Could not propose a trigger'],
 	create_task: ['Proposing a task', 'Proposed a task', 'Could not propose a task'],
 	// spec/settings-modules-and-onboarding#brigadir-chat-tools: the Brigadir chat's own tools.
+	bots_list: ['Reading the bot list', 'Read the bot list', 'Could not read the bot list'],
+	bot_handoff: [
+		'Routing the request',
+		'Checked who can take the request',
+		'Could not route the request',
+	],
 	settings_find: ['Looking up settings', 'Looked up settings', 'Could not look up settings'],
 	settings_set: ['Changing a setting', 'Changed a setting', 'Could not change the setting'],
 	settings_open: ['Opening Settings', 'Opened Settings', 'Could not open Settings'],
@@ -265,6 +271,8 @@ const actVerbs: Record<string, readonly [MessageKey, MessageKey]> = {
 	rotate: ['Rotating the simulator', 'Rotated the simulator'],
 };
 const brigadirChatToolNames = new Set([
+	'bots_list',
+	'bot_handoff',
 	'trigger_propose',
 	'settings_find',
 	'settings_set',

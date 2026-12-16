@@ -480,6 +480,7 @@ it('separates active tasks from waiting and drops closed and person-blocked task
 		projectId: 'p',
 		status,
 		title: status,
+		startedBy: { bot: 'brigadir' },
 	})) as import('./workspace').AgentTask[];
 	const view = {
 		bot: brigadirBot(null),

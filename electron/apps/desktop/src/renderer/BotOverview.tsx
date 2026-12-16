@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
 	botRequests,
+	botRoster,
+	responsibility,
 	triggerWhen,
 	botCount,
 	brigadirBotId,
@@ -24,6 +26,7 @@ import { useWorkspace } from './store';
 import { BotRequestRow } from './ui/BotRequestRow';
 import { Button, StatusGlyph } from './ui/Controls';
 import { FoldButton } from './ui/FoldButton';
+import { Banner } from './ui/Banner';
 import { EmptyState } from './ui/EmptyState';
 import { SkeletonRows } from './ui/Loading';
 import { Glyph } from './ui/Glyph';
@@ -49,7 +52,7 @@ const names: Record<BotActivity['kind'], MessageKey> = {
 	failed: 'Failed',
 	remembered: 'Remembered',
 	posted: 'Posted a message',
-	'handed-over': 'Handed over',
+	'handed-over': 'Requests handed off',
 	checked: 'Check completed',
 	skipped: 'Skipped',
 };
@@ -134,12 +137,21 @@ function Events({
 				previous = day;
 				const meta = view.chats.concat(view.archived).find((item) => item.id === entry.chat);
 				const project = projects.find((item) => item.id === entry.task?.projectId)?.name;
-				const detail = [
-					entry.kind === 'remembered' ? meta?.title : entry.outcome,
-					entry.destination ?? project,
-				]
-					.filter(Boolean)
-					.join(' · ');
+				const handoff = entry.kind === 'handed-over';
+				const detail = handoff
+					? [
+							entry.source === 'slack' ? t(locale, 'Slack') : t(locale, 'Chat'),
+							entry.channel ? '#' + entry.channel : undefined,
+							entry.outcome,
+						]
+							.filter(Boolean)
+							.join(' · ')
+					: [
+							entry.kind === 'remembered' ? meta?.title : entry.outcome,
+							entry.destination ?? project,
+						]
+							.filter(Boolean)
+							.join(' · ');
 				return (
 					<div key={entry.at + '-' + i}>
 						{heading && <h4 className={s.day}>{day}</h4>}
@@ -159,7 +171,14 @@ function Events({
 							}>
 							<Glyph name={entry.kind === 'failed' ? 'check-fail' : 'check-pass'} size={16} />
 							<span className={s.copy}>
-								<b>{t(locale, names[entry.kind])}</b>
+								<b>
+									{handoff
+										? t(locale, 'Handed a request to {bot}').replace(
+												'{bot}',
+												view.bot.id === brigadirBotId ? (entry.destination ?? '') : view.bot.name
+											)
+										: t(locale, names[entry.kind])}
+								</b>
 								<small>{detail}</small>
 							</span>
 							{(entry.task || meta) && (
@@ -391,6 +410,7 @@ function Needs({
 
 // spec/bots#overview: the same live rows and destinations as All bots, scoped to one bot.
 export function BotOverview({
+	onOpenSlack,
 	bots,
 	onOpenBot,
 	view,
@@ -403,6 +423,7 @@ export function BotOverview({
 	view: BotView;
 	wide: boolean;
 	onTriggers(): void;
+	onOpenSlack?(): void;
 }) {
 	const { locale } = context;
 	const [history, setHistory] = useState(false);
@@ -415,6 +436,7 @@ export function BotOverview({
 	const roster =
 		view.bot.id === brigadirBotId ? bots.filter((item) => item.bot.id !== brigadirBotId) : [];
 	if (
+		!view.missingCustomize &&
 		!roster.length &&
 		!work.length &&
 		!view.activity.length &&
@@ -428,35 +450,67 @@ export function BotOverview({
 			{(view.bot.paused || triggers.some((v) => v.runs[0]?.outcome === 'Access lost')) && (
 				<div className={s.day}>{t(locale, view.bot.paused ? 'Paused' : 'Access lost')}</div>
 			)}
+			{view.missingCustomize && (
+				<Banner
+					tone="warning"
+					size="s"
+					title={t(
+						locale,
+						'Add chat:write.customize to Brigadir’s bot scopes and reinstall the Slack app to show bot names and icons.'
+					)}
+					action={onOpenSlack && <Button onClick={onOpenSlack}>{t(locale, 'Open setup')}</Button>}
+				/>
+			)}
 			<Section locale={locale} view={view} section="bots" count={roster.length}>
 				{roster.map((item) => {
 					const { bot } = item;
-					const current = botWork([item], context.tasks)[0]?.task;
+					const info = botRoster([item], context.projects, context.tasks)[0]!;
+					const current = info.running[0];
 					const status = bot.paused
 						? t(locale, 'Paused')
 						: (item.requests?.[0]?.title ??
+							item.answering ??
 							(current
-								? t(locale, statusLabels[current.status]) + ' · ' + current.title
-								: t(locale, 'Idle')));
-					const projects = context.projects
-						.filter((project) => bot.projects.includes(project.id))
-						.map((project) => project.name);
-					const summary = [bot.instructions.split('\n')[0], projects.join(', ')]
-						.filter(Boolean)
-						.join(' · ');
+								? current.status === 'working'
+									? current.title
+									: t(locale, statusLabels[current.status]) + ' · ' + current.title
+								: info.next
+									? t(locale, 'Idle · next run {time}').replace(
+											'{time}',
+											new Date(info.next)
+												.toLocaleTimeString(locale, {
+													hour: 'numeric',
+													minute: '2-digit',
+													hourCycle: 'h23',
+												})
+												.replace(/^0(?=\d:)/, '')
+										)
+									: t(locale, 'Idle')));
+					const duty = responsibility(info),
+						reach = t(locale, bot.slack.mode === 'own' ? 'Own Slack app' : 'Through Brigadir'),
+						summary = [duty, reach].filter(Boolean).join(' · ');
 					return (
 						<button
 							key={bot.id}
 							type="button"
 							className={s.row}
 							onClick={() => onOpenBot(bot.id, item.chats[0]?.id ?? null)}>
-							<BotIcon bot={bot} size={16} slot={bots.indexOf(item)} />
-							<span className={s.copy}>
+							<BotIcon bot={bot} size={20} slot={bots.indexOf(item)} />
+							<span className={s.copy} data-roster={info.state}>
 								<b>{botName(bot, locale)}</b>
-								<small>{status}</small>
-								{summary && <small title={summary}>{summary}</small>}
-								<small>
-									{t(locale, bot.slack.mode === 'own' ? 'Own Slack app' : 'Through Brigadir')}
+								<small title={status}>
+									<Glyph
+										name={
+											bot.paused ? 'pause' : info.state === 'active' ? 'agent-spinner' : 'clock'
+										}
+										size={12}
+									/>
+									{status}
+								</small>
+								<small title={summary} data-roster-line>
+									{duty && <span>{duty}</span>}
+									{duty && ' · '}
+									<span>{reach}</span>
 								</small>
 							</span>
 						</button>

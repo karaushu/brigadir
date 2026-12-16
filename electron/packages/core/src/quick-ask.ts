@@ -309,6 +309,7 @@ export function quickTaskPrompt(input: {
  * in a project's main tree with every project's folder, answers, looks it up, or asks Brigadir for an action.
  */
 export function quickCodePrompt(input: {
+	roster?: string;
 	question: string;
 	language: Locale;
 	project: string;
@@ -347,6 +348,7 @@ export function quickCodePrompt(input: {
 				: 'No projects. Do not read files or run commands.',
 		...(input.today ? [`Now: ${input.today}.`] : []),
 		`Brigadir’s tasks (id, title, project, state, branch, PR, CI):\n${input.facts?.trim() ? cut(input.facts, 12_000) : '(none)'}`,
+		...(input.roster ? [input.roster] : []),
 		'How to work:',
 		'- Answer from the tasks above when they tell enough. Otherwise find it yourself — read the code and run commands that only read: `git log`, `git show`, `gh pr list --state merged`, `gh run list`, `gh run view`, `gh api repos/{owner}/{repo}/deployments` and its statuses. Never tell them to check something you can check.',
 		`- Before you look something up or act, write one short first line \`ACK: <what you are about to do>\` in the language of their message (e.g. \`ACK: Пішов дивитись, що зарелізили сьогодні\`); Brigadir shows it at once. Then do it, then write the answer. A quick answer needs no ACK.`,
@@ -414,6 +416,7 @@ function quickSlackRules(language: string) {
 }
 /** A follow-up to the Slack agent (spec/notifications-slack-notes-and-schedules#slack-agent): the same way of working, the new message. */
 export function quickSlackAgentFollowUpPrompt(input: {
+	roster?: string;
 	question: string;
 	language: Locale;
 	/** What Brigadir said in the thread running the agent's last `ACTION` lines. */
@@ -423,6 +426,7 @@ export function quickSlackAgentFollowUpPrompt(input: {
 }): string {
 	const language = input.language === 'uk' ? 'Ukrainian' : 'English';
 	return [
+		...(input.roster ? [input.roster] : []),
 		...(input.results?.length
 			? [
 					`What Brigadir did with your last ACTION lines (from Brigadir, as it said in the thread):\n${input.results.map((line) => `- ${cut(line.replace(/\s+/g, ' '), 600)}`).join('\n')}`,

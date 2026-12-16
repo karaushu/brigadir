@@ -8,6 +8,8 @@ import {
 	type SidebarFilter,
 } from '@brigadir/core';
 import { KnowledgePanel } from './Knowledge';
+import { SidebarFilterButton } from './SidebarFilter';
+import { startedByMatches } from '@brigadir/core';
 import { RelayLinks } from './RelayLinks';
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
@@ -90,6 +92,9 @@ export function ProjectScreen({
 	search,
 	knowledgeMenu,
 	statusFilter,
+	starter = null,
+	onStarter,
+	onStatus,
 	quietRuns = false,
 	quickTask,
 	section,
@@ -109,6 +114,9 @@ export function ProjectScreen({
 	search(): void;
 	knowledgeMenu(): void;
 	statusFilter: SidebarFilter;
+	starter?: string | null;
+	onStarter?(id: string | null): void;
+	onStatus?(filter: SidebarFilter): void;
 	archived: number;
 	openArchive(): void;
 }) {
@@ -130,10 +138,11 @@ export function ProjectScreen({
 		() =>
 			personTasks(scoped, quietRuns).filter(
 				(task) =>
-					sidebarMatches(task, statusFilter) ||
-					crewWorkers(task, scoped).some((worker) => sidebarMatches(worker, statusFilter))
+					startedByMatches(task, starter, scoped) &&
+					(sidebarMatches(task, statusFilter) ||
+						crewWorkers(task, scoped).some((worker) => sidebarMatches(worker, statusFilter)))
 			),
-		[scoped, statusFilter, quietRuns]
+		[scoped, statusFilter, quietRuns, starter]
 	);
 	// spec/crew#attention: a foreman whose worker waits for the person carries the needs-you frame and sorts with needs-you.
 	const waiting = useMemo(
@@ -527,6 +536,16 @@ export function ProjectScreen({
 						<ArchiveScreenButton count={archived} locale={locale} onClick={openArchive} />
 					</>
 				)}
+				{tab === 'tasks' && onStarter && onStatus && (
+					<SidebarFilterButton
+						locale={locale}
+						live={personTasks(scoped, quietRuns)}
+						value={statusFilter}
+						onChange={onStatus}
+						starter={starter}
+						onStarter={onStarter}
+					/>
+				)}
 				{/* spec/projects-and-board#screen-layout: while the view is read, Board / List are off. */}
 				{
 					<Segments
@@ -553,7 +572,7 @@ export function ProjectScreen({
 					/>
 				) : (
 					!all &&
-					(tasks.length > 0 || !!statusFilter) && (
+					(tasks.length > 0 || !!statusFilter || !!starter) && (
 						<Button appearance="primary" onClick={() => newTask(false)}>
 							<Glyph name="plus" size={13} />
 							{t(locale, 'New task')}
@@ -627,8 +646,8 @@ export function ProjectScreen({
 			) : !tasks.length ? (
 				<div className={s.empty}>
 					<Glyph name="chat" size={44} />
-					<h1>{t(locale, statusFilter ? 'No matches' : 'No tasks yet')}</h1>
-					{!all && !statusFilter && (
+					<h1>{t(locale, statusFilter || starter ? 'No matches' : 'No tasks yet')}</h1>
+					{!all && !statusFilter && !starter && (
 						<div>
 							<Button appearance="primary" onClick={() => newTask(false)}>
 								{t(locale, 'New task')}

@@ -7,6 +7,7 @@ import s from './ChatCard.module.css';
  */
 export function ChatCard({
 	glyph,
+	icon,
 	title,
 	hint,
 	waiting = false,
@@ -21,6 +22,7 @@ export function ChatCard({
 	...rest
 }: {
 	glyph: GlyphName;
+	icon?: ReactNode;
 	title: ReactNode;
 	hint?: ReactNode;
 	waiting?: boolean;
@@ -39,7 +41,7 @@ export function ChatCard({
 		<section {...rest} className={`${s.card} ${className}`} data-waiting={waiting || undefined}>
 			<header className={s.head} data-plain={plainGlyph || undefined}>
 				{waiting && <span className={s.wait} aria-hidden="true" />}
-				<Glyph name={glyph} size={14} />
+				{icon ?? <Glyph name={glyph} size={14} />}
 				<strong>{title}</strong>
 				{hint && <small className={s.hint}>{hint}</small>}
 				{aside && <span className={s.aside}>{aside}</span>}

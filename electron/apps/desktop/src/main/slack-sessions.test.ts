@@ -174,3 +174,23 @@ it('tells a new session and each follow-up whether the author is the person, wit
 	]);
 	sessions.closeAll();
 });
+
+it('sends the roster at the start of each session and on change only', async () => {
+	const { deps } = fake(() => 'OK');
+	const sent: (string | undefined)[] = [];
+	const sessions = new SlackSessions({
+		...deps,
+		ask: async (...a) => {
+			sent.push(a[4]?.roster);
+			await deps.ask(...a);
+		},
+		followUp: async (...a) => {
+			sent.push(a[6]);
+			await deps.followUp(...a);
+		},
+	});
+	for (const roster of ['a', 'a', 'b', 'b'])
+		await sessions.askCode('p', { ...input('Who?'), roster });
+	sessions.closeAll();
+	expect(sent).toEqual(['a', undefined, 'b', undefined]);
+});

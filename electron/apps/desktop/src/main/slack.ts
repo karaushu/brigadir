@@ -255,6 +255,7 @@ export class Slack {
 		this.mentions = deps.brigadir
 			? new SlackMentions({
 					...deps.brigadir,
+					canCustomize: () => !this.missingCustomize(),
 					botSignal: () => this.listeningBot.signal,
 					api: (method, body, form) => this.call(method, body, { form: !!form }),
 					settings: () => this.deps.settings(),
@@ -288,6 +289,21 @@ export class Slack {
 					botUser: () => this.botUser,
 					taskOfThread: (channel, ts) => this.taskOfThread(channel, ts),
 				})
+			: null;
+	}
+	canPostHandoff() {
+		return this.mentionsOn() && !this.closed;
+	}
+	async stoppedHandoff(...args: Parameters<SlackMentions['stoppedHandoff']>) {
+		if (this.mentionsOn()) await this.mentions?.stoppedHandoff(...args);
+	}
+	private customizeAccessMissing = false;
+	missingCustomize() {
+		return this.customizeAccessMissing;
+	}
+	threadLink(channel: string, ts: string) {
+		return this.teamId
+			? 'https://app.slack.com/client/' + this.teamId + '/' + channel + '/' + ts
 			: null;
 	}
 	private reactionAccessMissing = false;
@@ -485,6 +501,7 @@ export class Slack {
 			return this.state();
 		}
 		this.reactionAccessMissing = false;
+		this.customizeAccessMissing = false;
 		this.token = await this.findToken();
 		if (!this.token) {
 			this.identified = null;
@@ -763,6 +780,7 @@ export class Slack {
 		const signal = this.listeningBot.signal;
 		if (signal.aborted || this.closed) return;
 		if (event?.type === 'message' || event?.type === 'app_mention') {
+			if (this.mentions!.handoffReply(event)) return;
 			const normalized =
 				event.type === 'message' ? payload : { ...payload, event: { ...event, type: 'message' } };
 			if ((await this.answers!.message(normalized)) || signal.aborted) return;
@@ -930,7 +948,9 @@ export class Slack {
 				!teamId ||
 				!appId ||
 				!/^A[A-Z0-9]+$/.test(appId) ||
-				missingSlackScopes(scopes).some((scope) => scope !== 'reactions:read')
+				missingSlackScopes(scopes).some(
+					(scope) => scope !== 'reactions:read' && scope !== 'chat:write.customize'
+				)
 			)
 				throw new SlackError('missing_scope');
 			const expected = this.deps.own.identity();
@@ -1149,6 +1169,8 @@ export class Slack {
 			value.ok === true
 		) {
 			const scopes = response.headers?.get?.('x-oauth-scopes');
+			this.customizeAccessMissing =
+				scopes != null && missingSlackScopes(scopes).includes('chat:write.customize');
 			this.reactionAccessMissing =
 				scopes != null && missingSlackScopes(scopes).includes('reactions:read');
 		}

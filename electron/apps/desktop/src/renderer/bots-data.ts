@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { createContext, useContext, useEffect, useState } from 'react';
 import { brigadirBotId, t, type Bot, type BotsState, type Locale } from '@brigadir/core';
 
 /** spec/bots#brigadir: Brigadir's name follows the UI language; other bots keep the name the person gave. */
@@ -25,4 +25,13 @@ export function useBots() {
 		};
 	}, []);
 	return state;
+}
+
+// The current window's roster is shared by the chat, filters and every visible task card.
+export const BotDirectory = createContext<{ bots: BotsState['bots']; create(): void }>({
+	bots: [],
+	create: () => {},
+});
+export function useBotDirectory() {
+	return useContext(BotDirectory);
 }

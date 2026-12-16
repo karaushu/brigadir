@@ -4603,6 +4603,10 @@ export async function startHost(config: HostConfig) {
 				},
 			],
 			onEvent: async (event) => {
+				if (event.kind === 'session.installing') {
+					await emit(event);
+					return;
+				}
 				if (replaying && event.kind !== 'session.started') return;
 				replaying = false;
 				const newlyCompleted =

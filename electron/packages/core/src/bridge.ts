@@ -892,7 +892,7 @@ export type DesktopBridge = {
 	readNotificationPermission(): Promise<NotificationPermission>;
 	requestNotificationPermission(): Promise<NotificationPermission>;
 	onNotificationPermission(listener: (value: NotificationPermission) => void): () => void;
-	setVisibleTask(key: TaskKey | null): Promise<void>;
+	setVisibleTask(key: TaskKey | null, project?: string | null): Promise<void>;
 	onProjectOpen(listener: (id: string) => void): () => void;
 	/** `show`: spec/smoke-run#ready-surfaces — a click on Ready to look also shows the screen in the task. */
 	onNotificationOpen(

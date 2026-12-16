@@ -1,7 +1,7 @@
 import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
 import { realpath } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { AgentTransport, type AdapterCommand } from '@brigadir/transport';
+import { AgentTransport, failureMessage, type AdapterCommand } from '@brigadir/transport';
 import { readChanges, readSnapshots } from '@brigadir/git';
 import { SessionStore } from '@brigadir/persistence';
 import {
@@ -356,6 +356,11 @@ export class QuickAsks {
 		if (!thread) return;
 		for (const pending of thread.permissions.values()) pending.resolve(null);
 		thread.permissions.clear();
+		if (!thread.transport && thread.starting) {
+			this.close(id);
+			this.deps.send({ id, kind: 'done', milliseconds: 0, stopped: true });
+			return;
+		}
 		if (thread.busy) await thread.transport?.send({ kind: 'cancel' }).catch(() => {});
 	}
 	close(id: string) {
@@ -468,6 +473,10 @@ export class QuickAsks {
 	}
 	private event(thread: Thread, event: AgentEvent) {
 		if (thread.closed) return;
+		if (event.kind === 'session.installing') {
+			this.deps.send({ id: thread.id, ...event });
+			return;
+		}
 		if (event.kind === 'session.started' || event.kind === 'options.changed')
 			thread.options = event.options;
 		// A forked Claude session may replay its history on load; only the answer to our prompt counts.
@@ -600,7 +609,7 @@ export class QuickAsks {
 		this.deps.send({
 			id: thread.id,
 			kind: 'failed',
-			message: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
+			message: failureMessage(error).slice(0, 300),
 			quota,
 			...(quota ? { resetsAt: thread.resetsAt } : {}),
 		});

@@ -1,3 +1,4 @@
+import { agentFailure, installLabel } from './agent-install';
 import {
 	useEffect,
 	useMemo,
@@ -565,7 +566,7 @@ function Turn({
 									'{reason}',
 									turn.error.quota
 										? t(locale, 'the subscription limit is used up')
-										: turn.error.message.replace(/\.$/, '')
+										: agentFailure(locale, turn.error.message).replace(/\.$/, '')
 								)}
 							</p>
 							{retry && (
@@ -606,8 +607,9 @@ function Turn({
 					) : (
 						<p className={styles.status} data-size="s">
 							<span className={styles.dot} />
-							{t(locale, turn.status === 'starting' ? 'Starting' : 'Writing')} ·{' '}
-							{formatDuration(locale, Math.max(0, now - turn.startedAt))}
+							{installLabel(locale, turn.installing) ??
+								t(locale, turn.status === 'starting' ? 'Starting' : 'Writing')}{' '}
+							· {formatDuration(locale, Math.max(0, now - turn.startedAt))}
 							{turn.tool ? ` · ${turn.tool}` : ''}
 							<span className={styles.grow} />
 							<Button

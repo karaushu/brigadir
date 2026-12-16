@@ -43,6 +43,7 @@ export function SettingsRow({
 	label,
 	text,
 	hint,
+	size = 's',
 	wide = false,
 	inactive = false,
 	warning = false,
@@ -51,6 +52,7 @@ export function SettingsRow({
 	label: string;
 	text?: ReactNode;
 	hint?: ReactNode;
+	size?: 's' | 'm';
 	wide?: boolean;
 	inactive?: boolean;
 	warning?: boolean;
@@ -59,7 +61,7 @@ export function SettingsRow({
 	return (
 		<div
 			className={styles.row}
-			data-size="s"
+			data-size={size}
 			data-settings-row={label}
 			data-text={text !== undefined || undefined}>
 			<span className={styles.label}>{label}</span>

@@ -1,0 +1,14 @@
+/* spec/sidebar#project-groups: how many wait for the person, an amber pill, open or folded. */
+.projectAttention {
+	display: flex;
+	gap: 3px;
+	align-items: center;
+	flex: none;
+	height: 20px;
+	padding: 0 7px 0 5px;
+	border-radius: var(--control-r-xl);
+	background: var(--amber-soft);
+	color: var(--amber);
+	font-size: var(--text-11-5);
+	font-weight: 600;
+}

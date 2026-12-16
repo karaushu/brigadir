@@ -5232,6 +5232,9 @@ const uk = {
 	'Could not set the reminder': 'Не вдалося поставити нагадування',
 	// spec/bots: the Bots section, the bot panel, the New bot sheet and the templates.
 	Bots: 'Боти',
+	Idle: 'Без роботи',
+	'Slack access': 'Доступ до Slack',
+	'Brigadir’s Slack access': 'Доступ до Slack Бригадира',
 	Shared: 'Спільна',
 	'Shared with all bots': 'Спільна для всіх ботів',
 	'{bot} only': 'Тільки для {bot}',
@@ -5311,6 +5314,10 @@ const uk = {
 	'Create bot': 'Створити бота',
 	'Replace your instructions?': 'Замінити твої інструкції?',
 	'The {template} template has its own instructions.': 'Шаблон «{template}» має власні інструкції.',
+	'People reach the bot by asking Brigadir in Slack.':
+		'До бота звертаються через Бригадира в Slack.',
+	'The bot gets its own Slack app: its first chat walks you through it.':
+		'Бот отримає власний застосунок Slack: перший чат проведе крізь налаштування.',
 	'People reach {bot} by asking Brigadir in Slack.':
 		'До {bot} звертаються через Бригадира в Slack.',
 	'{bot} gets its own Slack app: its first chat walks you through it.':
@@ -6166,6 +6173,22 @@ export function devicesRunning(locale: Locale, running: number, max: number): st
 	}
 	return `${number.format(running)} of ${number.format(max)} ${max === 1 ? 'device runs' : 'devices run'}.`;
 }
+
+export function botCount(locale: Locale, kind: 'trigger' | 'event', count: number): string {
+	const forms =
+		kind === 'trigger'
+			? { one: 'тригер', few: 'тригери', many: 'тригерів', other: 'тригера' }
+			: { one: 'подія', few: 'події', many: 'подій', other: 'події' };
+	const form = new Intl.PluralRules(locale).select(count);
+	const unit =
+		locale === 'uk'
+			? (forms[form as keyof typeof forms] ?? forms.other)
+			: form === 'one'
+				? kind
+				: kind + 's';
+	return new Intl.NumberFormat(locale).format(count) + ' ' + unit;
+}
+
 export function taskCount(locale: Locale, count: number): string {
 	const form = new Intl.PluralRules(locale).select(count);
 	const forms =

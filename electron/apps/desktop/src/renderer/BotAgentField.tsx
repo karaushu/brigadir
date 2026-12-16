@@ -20,11 +20,13 @@ export function BotAgentField({
 	locale,
 	value,
 	disabled = false,
+	filled = false,
 	onChange,
 }: {
 	locale: Locale;
 	value: HelperRun | null;
 	disabled?: boolean;
+	filled?: boolean;
 	onChange(next: HelperRun | null): void;
 }) {
 	const helper = useHelperSettings(),
@@ -107,6 +109,7 @@ export function BotAgentField({
 	return (
 		<ComposerOptions
 			raised
+			filled={filled}
 			provider={models.provider}
 			locale={locale}
 			disabled={disabled}

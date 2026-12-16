@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
+import { brigadirBot } from '@brigadir/core';
 import type { BrigadirChatMeta, MemoryDoc, MemoryEntry, Project } from '@brigadir/core';
 import { MemoryScreen } from './MemoryScreen';
 
@@ -33,6 +34,24 @@ function render(doc: MemoryDoc | null, locale: 'en' | 'uk' = 'en') {
 }
 
 describe('the memory screen (spec/settings-modules-and-onboarding#memory-screen)', () => {
+	it('places one Add action with the layers above the bot filter even when empty', () => {
+		memory.doc = { schemaVersion: 1, entries: [] };
+		const html = renderToStaticMarkup(
+			<MemoryScreen
+				bot={brigadirBot(null)}
+				inPanel
+				locale="en"
+				lit={null}
+				projects={projects}
+				chats={chats}
+				tasks={[]}
+				onOpenChat={() => {}}
+				onOpenTask={() => {}}
+			/>
+		);
+		expect(html).toMatch(/Shared.*>Add<.*Filter memory.*No memories yet/);
+		expect(html.match(/>Add</g)).toHaveLength(1);
+	});
 	it('shows loading rows while memory loads, and the empty state when there is none', () => {
 		const loading = render(null);
 		expect(loading).toContain('data-memory-screen');

@@ -13,7 +13,7 @@ import {
 	type MessageKey,
 } from '@brigadir/core';
 import { SearchField } from './ui/PanelSearch';
-import { CountPill } from './ui/Rail';
+import { AttentionPill } from './ui/AttentionPill';
 import { Tag } from './ui/Tag';
 import { Button, IconButton } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
@@ -138,7 +138,7 @@ export function SidebarBots({
 					event.preventDefault();
 					void chatMenu(view, chat);
 				}}>
-				<span className={styles.noteGlyph}>
+				<span className={b.chatGlyph}>
 					<Glyph name="bubble" size={14} />
 				</span>
 				<span className={b.chatTitle}>{chat.title || t(locale, 'New chat')}</span>
@@ -182,9 +182,11 @@ export function SidebarBots({
 					),
 					newest.title,
 				].join(' · ')
-			: setup
-				? setupStatus(locale, setup)
-				: (view.chats[0]?.title ?? '') || t(locale, view.chats[0] ? 'New chat' : 'No chats yet');
+			: view.chats[0]
+				? view.chats[0].title || t(locale, 'New chat')
+				: setup
+					? setupStatus(locale, setup)
+					: t(locale, 'No chats yet');
 		const lit =
 			bot.id === selectedBot &&
 			!all &&
@@ -229,7 +231,10 @@ export function SidebarBots({
 								void botMenu(view);
 							}}>
 							<span className={b.name}>{botName(bot, locale)}</span>
-							<small className={b.second} data-request={!!newest || undefined}>
+							<small
+								className={b.second}
+								data-empty={(!newest && !view.chats.length && !setup) || undefined}
+								data-request={!!newest || undefined}>
 								{second}
 							</small>
 						</button>
@@ -240,12 +245,12 @@ export function SidebarBots({
 						</span>
 					)}
 					{newest && (
-						<span data-size="s">
+						<span className={b.attention} data-size="s">
 							<Button
 								variant="ghost"
 								aria-label={t(locale, 'Needs you') + ' · ' + requests.length}
 								onClick={() => onRequests?.(bot.id, 'chat' in newest ? newest.chat : null)}>
-								<CountPill count={requests.length} />
+								<AttentionPill label={t(locale, 'Needs you')} count={requests.length} />
 							</Button>
 						</span>
 					)}
@@ -276,7 +281,7 @@ export function SidebarBots({
 											archiveOpen ? list.filter((id) => id !== bot.id) : [...list, bot.id]
 										)
 									}>
-									<span className={styles.noteGlyph}>
+									<span className={b.chatGlyph}>
 										<Glyph name="archive-box" size={14} />
 									</span>
 									<span className={`${b.chatTitle} ${b.quiet}`}>{t(locale, 'In the archive')}</span>
@@ -329,7 +334,7 @@ export function SidebarBots({
 									<Glyph name="bots" size={16} />
 								</span>
 								<span className={b.chatTitle}>{t(locale, 'All bots')}</span>
-								<CountPill count={botRequests(bots).length} />
+								<AttentionPill label={t(locale, 'Needs you')} count={botRequests(bots).length} />
 							</button>
 						)}
 						{shown.map((view) => botRow(view, bots.indexOf(view)))}
@@ -392,6 +397,7 @@ export function DeleteBotDialog({
 	const name = view.bot.name;
 	return (
 		<ConfirmDialog
+			icon={<BotIcon bot={view.bot} size={16} />}
 			title={t(locale, 'Delete {bot}?').replace('{bot}', name)}
 			locale={locale}
 			action={t(locale, 'Delete bot')}

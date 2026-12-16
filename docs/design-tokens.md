@@ -314,7 +314,7 @@ identity.
 
 ## Radii
 
-Radii are literal px values, not tokens, except for controls, which use `--c-r` and `--c-seg-r` from the
+The shared sheet uses `--sheet-radius` (14 px). Controls use `--c-r` and `--c-seg-r` from the
 [control scale](#control-scale). The Kit shows the scale in use: 4, 5, 6, 7, 8, 9, 10, 12, 14 px. Shared components
 fix their own radius, for example `ui/Popover` 12 px, `ui/ListCard` and `ui/OptionCard` 10 px, `ui/ModalDialog`,
 `ui/ConfirmDialog` and `ui/Toast` 14 px, `ui/NoticeChip` and `Chip` 12 px (a pill).

@@ -1,11 +1,14 @@
+.newBot {
+	height: 640px;
+}
 /* spec/bots#new-bot: the left column — `Template`, the large `Instructions` and the template's triggers, off. */
 .left {
 	gap: 6px;
 }
 .label {
 	display: block;
-	margin-top: 10px;
-	font-size: calc(11.5px * var(--ui-scale));
+	margin-top: 8px;
+	font-size: var(--text-11-5);
 	font-weight: 500;
 	line-height: 18px;
 	color: var(--fg2);
@@ -13,24 +16,23 @@
 .left > .label:first-child {
 	margin-top: 0;
 }
-.instructions {
-	flex: 1 1 auto;
-	min-height: 180px;
-	resize: none;
-}
 .triggers {
 	display: flex;
 	flex-direction: column;
 }
 .trigger {
 	display: flex;
-	align-items: flex-start;
-	gap: 10px;
+	align-items: center;
+	gap: 8px;
+	min-height: 44px;
+	box-sizing: border-box;
 	padding: 6px 0;
 }
 .trigger > svg {
 	flex: none;
-	margin-top: 2px;
+	align-self: flex-start;
+	width: 16px;
+	height: 16px;
 	color: var(--fg2);
 }
 .triggerCopy {
@@ -39,7 +41,7 @@
 	display: flex;
 	flex-direction: column;
 	font-size: var(--text-13);
-	line-height: 17px;
+	line-height: 16px;
 }
 .triggerCopy small {
 	font-size: var(--text-12);
@@ -59,11 +61,12 @@
 	gap: 4px;
 }
 .picked {
+	line-height: 15px;
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
 	font-size: var(--text-11-5);
-	color: var(--fg2);
+	color: var(--fg3);
 }
 .picked > svg {
 	color: var(--accent);
@@ -72,25 +75,6 @@
 	display: flex;
 	flex-wrap: wrap;
 	gap: 6px;
-}
-.chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	height: 24px;
-	padding: 0 9px 0 7px;
-	border: 0;
-	border-radius: 12px;
-	background: var(--tint);
-	color: var(--fg2);
-	font-size: var(--text-12);
-}
-.chip:hover {
-	background: var(--tint2);
-}
-.chip[data-on] {
-	background: var(--accent-soft);
-	color: var(--accent);
 }
 .choose {
 	margin-top: 6px;
@@ -103,5 +87,5 @@
 	margin: 6px 0 0;
 	font-size: var(--text-11-5);
 	line-height: 15px;
-	color: var(--fg2);
+	color: var(--fg3);
 }

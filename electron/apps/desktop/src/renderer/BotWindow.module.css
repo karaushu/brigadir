@@ -6,17 +6,26 @@
 	display: flex;
 	flex-direction: column;
 }
-.strip {
-	gap: 10px;
-	padding-left: 16px;
+.window .strip {
+	gap: 6px;
 }
-.titles {
-	gap: 1px;
+.strip .titles {
+	margin-left: 6px;
+	gap: 2px;
+}
+.titles small {
+	line-height: 14px;
+	font-size: var(--text-11);
+	color: var(--fg2);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
 }
 .gap {
 	flex: 1;
 }
 .body {
+	overflow-x: auto;
 	flex: 1;
 	min-height: 0;
 	display: flex;
@@ -26,11 +35,23 @@
 .panel {
 	position: relative;
 	flex: none;
-	min-width: 0;
+	min-width: 320px;
+	max-width: calc(100% - 380px);
 	display: flex;
-	box-shadow: inset 0.5px 0 0 var(--hair);
+}
+.panel:not([data-wide])::before {
+	content: '';
+	position: absolute;
+	inset: 0 auto 0 0;
+	width: var(--hairline);
+	background: var(--hair);
+	pointer-events: none;
+}
+.body[data-bot-split] > [data-brigadir-chat] {
+	min-width: 380px;
 }
 .panel[data-wide] {
+	min-width: 0;
+	max-width: none;
 	flex: 1;
-	box-shadow: none;
 }

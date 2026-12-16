@@ -73,3 +73,23 @@
 	height: 100%;
 	padding: 0;
 }
+
+/* spec/bots#new-bot, spec/bots#bot-settings */
+.multiline[data-layout='instructions'],
+.multiline[data-layout='compact'] {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 8px 10px;
+	font-size: var(--text-13);
+	line-height: 19px;
+	min-height: 196px;
+	flex: none;
+}
+.multiline[data-layout='compact'] {
+	min-height: 58px;
+	line-height: 18px;
+	padding-block: 6px;
+}
+.multiline[data-layout]:not(:disabled):hover:not(:focus) {
+	background-image: linear-gradient(var(--segment-hover), var(--segment-hover));
+}

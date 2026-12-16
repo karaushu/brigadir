@@ -449,3 +449,22 @@ li[data-state='current'] > .dot {
 	color: var(--fg3);
 	font-variant-numeric: tabular-nums;
 }
+
+/* spec/bots#main-area */
+.screen[data-bot-chat] .log {
+	padding-inline: 20px;
+}
+.screen[data-bot-chat] .compose {
+	width: min(calc(100% - 16px), 700px);
+	padding: 0 0 16px;
+}
+.empty[data-bot-first-chat] {
+	overflow: auto;
+	justify-content: safe center;
+}
+.empty[data-bot-first-chat] h2 {
+	margin-bottom: 18px;
+}
+.empty[data-bot-first-chat] .examples {
+	width: min(100%, 560px);
+}

@@ -50,7 +50,16 @@ import {
 	type TaskProposal,
 } from '@brigadir/core';
 import { Button, Chip, IconButton, Popup, PopupMarks, Segments, Switch } from './ui/Controls';
-import { PopupClose } from './ui/PopupClose';
+import {
+	Sheet,
+	SheetBody,
+	SheetColumns,
+	SheetMain,
+	SheetRail,
+	SheetGroup,
+	SheetLabel,
+	SheetFooter,
+} from './ui/Sheet';
 import { SheetBranches, type SheetSwitches } from './SheetBranches';
 import { commitFirst } from './BranchPicker';
 import { Glyph, GaugeGlyph } from './ui/Glyph';
@@ -927,12 +936,10 @@ export function NewTask({
 	// spec/tasks#sheet-rail: every list of the sheet ticks its value; a closed popup hovers whole.
 	return (
 		<PopupMarks.Provider value>
-			<dialog
+			<Sheet
 				ref={dialog}
-				className={styles.sheet}
 				aria-label={t(locale, editing ? 'Edit task' : 'New task')}
-				onCancel={(event) => {
-					event.preventDefault();
+				close={() => {
 					if (!busy) close();
 				}}>
 				<form
@@ -941,30 +948,32 @@ export function NewTask({
 						event.preventDefault();
 						void submit();
 					}}>
-					<fieldset disabled={busy || !ready} className={styles.body}>
-						<header className={styles.heading} data-size="l">
-							{canName ? (
-								<TextInput
-									size="l"
-									id="new-task-title"
-									className={styles.name}
-									aria-label={t(locale, 'Task name')}
-									placeholder={t(locale, 'Task name (optional)')}
-									value={name}
-									onChange={(event) => setName(event.target.value)}
-								/>
-							) : (
-								<h1 id="new-task-title" className={styles.name}>
-									{t(locale, editing ? 'Edit task' : 'New task')}
-								</h1>
-							)}
-							<span className={styles.project} title={projectName}>
-								{projectName}
-							</span>
-							<PopupClose locale={locale} close={close} />
-						</header>
-						<div className={styles.columns}>
-							<div
+					<SheetBody
+						locale={locale}
+						close={close}
+						disabled={busy || !ready}
+						titleId="new-task-title"
+						title={t(locale, editing ? 'Edit task' : 'New task')}
+						project={projectName}
+						nameField={
+							canName
+								? {
+										'aria-label': t(locale, 'Task name'),
+										placeholder: t(locale, 'Task name (optional)'),
+										value: name,
+										onChange: (event) => setName(event.target.value),
+									}
+								: undefined
+						}
+						error={
+							error && (
+								<>
+									{t(locale, 'The request failed.')} {error}
+								</>
+							)
+						}>
+						<SheetColumns>
+							<SheetMain
 								className={styles.left}
 								data-drop-over={dropOver || undefined}
 								{...dropHandlers}
@@ -1080,12 +1089,12 @@ export function NewTask({
 										onPending={setSummaryPending}
 									/>
 								)}
-							</div>
-							<aside className={styles.rail} aria-label={t(locale, 'Launch options')} data-size="m">
+							</SheetMain>
+							<SheetRail label={t(locale, 'Launch options')}>
 								{/* spec/notifications-slack-notes-and-schedules#schedules: first in the rail — Now · Later · Repeat; the rule opens the editor. */}
 								{schedulesModule && !editing && !relay && (
-									<div className={styles.group} data-when-row>
-										<span className={styles.railLabel}>{t(locale, 'When')}</span>
+									<SheetGroup data-when-row>
+										<SheetLabel>{t(locale, 'When')}</SheetLabel>
 										<Segments
 											label={t(locale, 'When')}
 											options={[
@@ -1150,7 +1159,7 @@ export function NewTask({
 												</Popover>
 											</>
 										)}
-									</div>
+									</SheetGroup>
 								)}
 								{/* spec/tasks#relay: the relay's parameters come from the source task — the rail says where from. */}
 								{relay && (
@@ -1160,9 +1169,9 @@ export function NewTask({
 								)}
 								{/* spec/tasks#sheet-rail: `Crew` is the first group — `Auto` first, then the library's crews. A CLI task is one agent; a relay continues its source's. */}
 								{!relay && (
-									<div className={styles.group} data-crew-row>
-										<div className={styles.railLabelRow} data-size="s">
-											<span className={styles.railLabel}>{t(locale, 'Crew')}</span>
+									<SheetGroup data-crew-row>
+										<div data-sheet-label-row data-size="s">
+											<SheetLabel>{t(locale, 'Crew')}</SheetLabel>
 											{brigadir && <QuotaButton locale={locale} placement="below" />}
 										</div>
 										{/* spec/crew-templates-and-editor#editor-inspector: the chosen crew is ticked. */}
@@ -1259,13 +1268,13 @@ export function NewTask({
 												))}
 											</>
 										)}
-									</div>
+									</SheetGroup>
 								)}
 								{/* spec/autonomy#task-level: `Autonomy` under `Crew` — `As in Settings · <level>`, then the levels. */}
 								{autonomyShown && (
-									<div className={styles.group} data-autonomy-row>
-										<div className={styles.railLabelRow} data-size="s">
-											<span className={styles.railLabel}>{t(locale, 'Autonomy')}</span>
+									<SheetGroup data-autonomy-row>
+										<div data-sheet-label-row data-size="s">
+											<SheetLabel>{t(locale, 'Autonomy')}</SheetLabel>
 										</div>
 										<PopupMarks.Provider value>
 											<Popup
@@ -1309,14 +1318,14 @@ export function NewTask({
 												disabled={!launch}
 											/>
 										</PopupMarks.Provider>
-									</div>
+									</SheetGroup>
 								)}
 								{brigadir ? null : (
 									<>
 										{/* spec/tasks#sheet-role: the template the agent works as; «No role» is an agent with no role text. */}
 										{canRole && (
-											<div className={styles.group} data-role-row>
-												<span className={styles.railLabel}>{t(locale, 'Role')}</span>
+											<SheetGroup data-role-row>
+												<SheetLabel>{t(locale, 'Role')}</SheetLabel>
 												<Popup
 													filled
 													align="end"
@@ -1352,11 +1361,11 @@ export function NewTask({
 													]}
 													onChange={(value) => pickRole(value || null)}
 												/>
-											</div>
+											</SheetGroup>
 										)}
-										<div className={styles.group}>
-											<div className={styles.railLabelRow} data-size="s">
-												<span className={styles.railLabel}>{t(locale, 'Agent')}</span>
+										<SheetGroup>
+											<div data-sheet-label-row data-size="s">
+												<SheetLabel>{t(locale, 'Agent')}</SheetLabel>
 												<QuotaButton locale={locale} placement="below" />
 											</div>
 											<Popup
@@ -1443,12 +1452,12 @@ export function NewTask({
 															/>
 														);
 													})}
-										</div>
+										</SheetGroup>
 										{canName &&
 											models.length > 0 &&
 											launchSelects.filter(isToggle).map((option) => (
-												<div key={option.id} className={styles.group} data-sheet-toggle={option.id}>
-													<span className={styles.railLabel}>{option.name}</span>
+												<SheetGroup key={option.id} data-sheet-toggle={option.id}>
+													<SheetLabel>{option.name}</SheetLabel>
 													<Segments
 														label={option.name}
 														value={picked(option) ?? option.value}
@@ -1466,11 +1475,11 @@ export function NewTask({
 															}))
 														}
 													/>
-												</div>
+												</SheetGroup>
 											))}
 										{!checking && (
-											<div className={styles.group}>
-												<span className={styles.railLabel}>{t(locale, 'Transport')}</span>
+											<SheetGroup>
+												<SheetLabel>{t(locale, 'Transport')}</SheetLabel>
 												<Segments
 													label={t(locale, 'Transport')}
 													value={transport}
@@ -1480,7 +1489,7 @@ export function NewTask({
 													]}
 													onChange={(value) => chooseTransport(value as 'gui' | 'terminal')}
 												/>
-											</div>
+											</SheetGroup>
 										)}
 									</>
 								)}
@@ -1488,8 +1497,8 @@ export function NewTask({
 									<fieldset
 										disabled={!!editing && launchLocked(editing)}
 										className={styles.settings}>
-										<div className={styles.group}>
-											<span className={styles.railLabel}>{t(locale, 'Isolation')}</span>
+										<SheetGroup>
+											<SheetLabel>{t(locale, 'Isolation')}</SheetLabel>
 											<Segments
 												label={t(locale, 'Isolation')}
 												value={launch.isolation}
@@ -1607,10 +1616,10 @@ export function NewTask({
 													)}
 												</div>
 											</div>
-										</div>
+										</SheetGroup>
 										{!!scopeChips.length && (
-											<div className={styles.group}>
-												<span className={styles.railLabel}>{t(locale, 'Repos and folders')}</span>
+											<SheetGroup>
+												<SheetLabel>{t(locale, 'Repos and folders')}</SheetLabel>
 												<div className={styles.chips}>
 													{scopeChips.map((scope) => (
 														<Chip
@@ -1649,21 +1658,16 @@ export function NewTask({
 														{t(locale, 'The folder could not be added.')}
 													</p>
 												)}
-											</div>
+											</SheetGroup>
 										)}
 										<p className={styles.caption}>
 											{t(locale, 'Launch settings are saved for this project.')}
 										</p>
 									</fieldset>
 								)}
-							</aside>
-						</div>
-						{error && (
-							<div className={styles.error} role="alert">
-								{t(locale, 'The request failed.')} {error}
-							</div>
-						)}
-					</fieldset>
+							</SheetRail>
+						</SheetColumns>
+					</SheetBody>
 					{loading && (
 						<div className={styles.loading}>
 							<SkeletonText lines={2} />
@@ -1681,7 +1685,7 @@ export function NewTask({
 						</div>
 					)}
 					{/* spec/tasks#sheet-footer: the backlog is a toggle. The plus puts the task there, the cross takes it out; the label is the same in both states. */}
-					<footer className={styles.footer} data-size="m">
+					<SheetFooter>
 						{!editing && !scheduling && (
 							<Button
 								className={styles.backlog}
@@ -1731,9 +1735,9 @@ export function NewTask({
 								scheduling ? 'Schedule (verb)' : backlog ? 'Save' : busy ? 'Starting…' : 'Start'
 							)}
 						</Button>
-					</footer>
+					</SheetFooter>
 				</form>
-			</dialog>
+			</Sheet>
 			{editorOpen && library && crewTemplate && (
 				<CrewEditor
 					key={crewTemplate.id}

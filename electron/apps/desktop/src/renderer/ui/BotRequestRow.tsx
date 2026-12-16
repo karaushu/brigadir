@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { t, type Locale, type BotRequest, type Bot } from '@brigadir/core';
 import { Button } from './Controls';
+import { Glyph } from './Glyph';
 import { TextInput } from './Input';
 import { BotIcon } from './ProjectIcon';
 import { toastError } from './Toast';
@@ -76,16 +77,16 @@ export function BotRequestRow({
 				className={s.main}
 				onClick={open}
 				title={request.kind === 'proposal' ? request.prompt : request.title}>
-				{owner && <BotIcon bot={owner.bot} slot={owner.slot} size={20} />}
+				<Glyph name={request.kind === 'question' ? 'question' : 'base-task'} size={16} />
 				<span>
 					<b>{request.title}</b>
 					<small>
-						{[
-							owner?.name,
-							title,
-							request.project,
-							'destination' in request ? request.destination : null,
-						]
+						{owner && (
+							<>
+								<BotIcon bot={owner.bot} slot={owner.slot} size={14} /> {owner.name} ·{' '}
+							</>
+						)}
+						{[request.project, 'destination' in request ? request.destination : null, title]
 							.filter(Boolean)
 							.join(' · ')}
 					</small>

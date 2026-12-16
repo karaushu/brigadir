@@ -46,6 +46,7 @@ const metrics = {
 	18: { radius: 5, glyph: 12, stroke: 2.1, letters: 8.5 },
 	20: { radius: 6, glyph: 13, stroke: 2.1, letters: 9.5 },
 	22: { radius: 6, glyph: 14, stroke: 2.1, letters: 10 },
+	28: { radius: 7, glyph: 18, stroke: 2, letters: 12 },
 	36: { radius: 9, glyph: 22, stroke: 2, letters: 15 },
 	48: { radius: 12, glyph: 28, stroke: 2, letters: 23 },
 } as const;

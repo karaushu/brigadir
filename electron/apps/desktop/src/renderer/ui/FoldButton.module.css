@@ -25,3 +25,38 @@
 		transition: none;
 	}
 }
+
+.fold[data-tone] {
+	font-weight: 600;
+	color: var(--fg2);
+	padding-inline: 8px;
+	min-width: 0;
+}
+.fold[data-tone='warning'] {
+	color: var(--amber);
+}
+.fold[data-tone][aria-expanded='true']:not(:hover, :focus-visible) > svg {
+	opacity: 0;
+}
+.fold[data-leading] {
+	flex-direction: row-reverse;
+	align-items: flex-start;
+	gap: 8px;
+	height: auto;
+	min-height: 44px;
+	padding: 6px 8px;
+	line-height: 16px;
+}
+.fold[data-leading] > span {
+	flex: 1;
+	min-width: 0;
+}
+.fold[data-leading] > svg {
+	width: 16px;
+	padding: 0 3px;
+	margin-top: 3px;
+}
+.fold:is([data-leading], [data-tone]):focus-visible {
+	outline: none;
+	box-shadow: var(--ring-soft-in);
+}

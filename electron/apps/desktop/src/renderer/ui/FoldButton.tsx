@@ -10,13 +10,21 @@ export function FoldButton({
 	open,
 	children,
 	className = '',
+	tone,
+	leading = false,
 	...props
-}: { open: boolean; children: ReactNode } & Omit<
+}: { open: boolean; tone?: 'section' | 'warning'; leading?: boolean; children: ReactNode } & Omit<
 	ButtonHTMLAttributes<HTMLButtonElement>,
 	'children'
 >) {
 	return (
-		<button type="button" {...props} className={`${s.fold} ${className}`} aria-expanded={open}>
+		<button
+			data-tone={tone}
+			data-leading={leading || undefined}
+			type="button"
+			{...props}
+			className={`${s.fold} ${className}`}
+			aria-expanded={open}>
 			<span>{children}</span>
 			<Glyph name="sidebar-chevron" size={9} />
 		</button>

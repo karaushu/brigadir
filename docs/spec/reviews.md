@@ -152,12 +152,13 @@ opening the pull request itself (`gh pr create` or any other way); the person's 
 (`before PR · Codex · after <summary>`).
 
 - `whenToUse` (English, rule 12): when the work is done and the agent's own checks passed, and it is about to open the
-  pull request itself; never after small steps or while a review runs.
+  pull request itself; never after small steps. A review that runs is no reason to wait: the call is
+  [queued](#before-pr-queue).
 - The description tells the agent to end its turn after the call: the reviewer reads the task's state when the turn
   ends; findings arrive as a review batch; when the review passes, or the person accepts its open findings, Brigadir
   tells the agent to open the pull request.
-- The host takes a checkpoint first, then answers at once: `{ started: true, reviewer: "Codex" }`, or
-  `{ started: false, reason }` when a review of the task runs (`A review of this task is already running.`), the task
+- The host takes a checkpoint first, then answers at once: `{ started: true, reviewer: "Codex" }`, `{ started: false,
+  queued: true, reason }` when a review of the task runs ([below](#before-pr-queue)), or `{ started: false, reason }` when the task
   has no changes (`Nothing changed since the task start.`), the last review before the PR covers the task's current
   trees (`The review before the pull request already covers these changes. Open the pull request.`), or no reviewer is
   available (the review is recorded as `failed`; the reason adds `Open the pull request and say that it was not
@@ -167,6 +168,23 @@ opening the pull request itself (`gh pr create` or any other way); the person's 
 person accepted the open findings of the review before the pull request. Open the pull request now, or push to it if
 it is open.`, or, when the [arbiter](autonomy.md#disputes) accepted findings, `The arbiter settled the open findings of
 the review before the pull request. Open the pull request now, or push to it if it is open.`). A review that ends `stopped` prompts nothing: the person stopped it.
+- <a id="before-pr-queue"></a>**While a review runs** the call waits for it instead of being refused, so an agent that
+  ended its turn is never left without the next step:
+  - A `plan` or `mid` review runs → the request is queued: `task-review.json` keeps `beforePr` (`summary`, `at`; a
+    later call replaces it), and the answer is `{ started: false, queued: true, reason: "A mid-task review of this task
+    is running. The review before the pull request starts by itself when it ends. End your turn." }` (`plan review` for
+    a plan review).
+  - That review ends `passed`, `accepted` or `failed` → the host takes the queued request and starts the review before
+    the PR as if the agent had called now: the same checks, `startedBy: agent`, the summary as its `reason`. The
+    ended review's own `Continue the task.` prompt is not sent. A start the checks refuse prompts the agent once:
+    `The review before the pull request did not start: <reason>` (for example `The review before the pull request
+already covers these changes. Open the pull request.`). Another review that began meanwhile queues it again.
+  - That review ends `stopped` → the queued request is dropped and nothing is prompted: the person stopped it.
+  - A review before the PR runs → `{ started: false, queued: true, reason: "The review before the pull request is
+    already running. End your turn: Brigadir tells you when it ends." }`, and that review is marked `agentWaits`: its
+    end prompts the agent as one the agent started (above, and [no result](#no-result)).
+  - The `did not start` prompt goes whether or not the agent is in a turn; during a turn it waits in the
+    [prompt queue](composer-steering-queue-and-ghost.md).
 
 <a id="loop"></a>
 
@@ -223,7 +241,7 @@ problem the fix brought in) is accepted.`), a `replyTo` that is not this reviewe
   ([Crew](crew.md#no-verdict)) ends the review `failed`: the open round is cancelled and the reviewers shut down as on
   `Stop`, `failure` reads `<reviewer> ended two turns without a verdict.` and `noResult` names the reviewer. While the
   task's agent waits it is prompted once: after a `mid` review, `The mid-task review ended without a result:
-<reviewer> gave no verdict. Continue the task.`; after a `pre-pr` review the agent started, `The review before the
+<reviewer> gave no verdict. Continue the task.`; after a `pre-pr` review the agent started or [waits for](#before-pr-queue), `The review before the
 pull request ended without a result: <reviewer> gave no verdict. Open the pull request and say that it was not
 reviewed, or push to it if it is open.` A plan review prompts nothing: the plan waits for the person.
 - <a id="reviewer-questions"></a>**A reviewer's question.** A reviewer asks the author of the code it reviews — the
@@ -746,7 +764,8 @@ A Small task, or a task with no class, that grows past the limit gets a mid-task
 
 ## Data
 
-- `task-review.json` in the task directory, `schemaVersion: 2` (rule 10): `proposal` (`summary`, `at`), `review` (the
+- `task-review.json` in the task directory, `schemaVersion: 2` (rule 10): `proposal` (`summary`, `at`), `beforePr?`
+  (`summary`, `at`: the agent's [queued](#before-pr-queue) review before the PR), `review` (the
   current or last review) and `past` (earlier reviews, newest last, at most 20). A review: `id`, `point`, `target`
   (`taskId`, `part?`), `startedBy` ∈ `person | agent | host`, `reason?`, `who` (agent or crew), `reviewer?`
   (`provider`, `model`, `effort`, `source` ∈ `setting | other | same | person`), `instructions`, `guidance`,
@@ -754,7 +773,8 @@ A Small task, or a task with no class, that grows past the limit gets a mid-task
 outdated`, `round` (runs opened: 1 = the read, then closure checks), `passes` (author passes), `reviewers`,
   `trees` (the result tree per repo of the last run), `base?`, `batch?` (the last batch sent to the agent: the turn
   that takes it opens the closure check, also after a restart), `failure?`, `noResult?` (the reviewers that gave no
-  verdict, when that ended the review), `finishedAt?`, `arbiter?` (the
+  verdict, when that ended the review), `finishedAt?`, `agentWaits?` (a review before the PR the agent asked for while
+  it ran: its end prompts the agent, [queue](#before-pr-queue)), `arbiter?` (the
   [arbiter's](autonomy.md#disputes) latest round: `round`, `state` ∈ `reading | ruled | failed | cancelled`, `name?`,
   `provider?`, `failure?`, `rulings?` — kept before its effects, `handover?`, `at`). A plan review adds `plan`
   (`kind` ∈ `approval | split`; `id`, `revision`, `text` — the permission request or the crew plan presented last, its

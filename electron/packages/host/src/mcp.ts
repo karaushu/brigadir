@@ -146,7 +146,7 @@ const whenToUse: Record<string, string> = {
 	propose_review:
 		'Call it once the work of this task is done and your own checks passed, before the person creates a pull request. Do not call it while a review runs, after a small question, or for work that is not finished. When you are going to open the pull request yourself, call review_before_pr instead.',
 	review_before_pr:
-		'Call it when the work of this task is done, your own checks passed and you are about to open a pull request yourself (gh pr create or any other way): call it instead of opening the pull request, and open it only when Brigadir tells you to. Do not call it after small steps or while a review runs.',
+		'Call it when the work of this task is done, your own checks passed and you are about to open a pull request yourself (gh pr create or any other way): call it instead of opening the pull request, and open it only when Brigadir tells you to. Do not call it after small steps. Call it even while another review runs: Brigadir starts it when that review ends.',
 	add_folder: 'Use it when the work needs files outside the project, such as a sibling repository.',
 	slack_post: slackPostWhen(null),
 	browser_open:
@@ -338,7 +338,7 @@ const humanTools: Tool[] = [
 	{
 		name: 'review_before_pr',
 		description:
-			"Ask Brigadir for the review of this task's changes by another agent before you open a pull request yourself. Call it instead of opening the pull request, then end your turn: the reviewer reads the task's state when your turn ends. Its findings arrive as a review batch: fix each one once, or object to it with review_reply. When the review passes, or the person accepts its open findings, Brigadir tells you to open the pull request. Brigadir refuses while a review of the task runs, when the task has no changes, or when the last review before the pull request already covers the changes (then open the pull request). summary: one or two sentences on what was done. Returns started: true with the reviewer, or started: false with the reason and what to do.",
+			"Ask Brigadir for the review of this task's changes by another agent before you open a pull request yourself. Call it instead of opening the pull request, then end your turn: the reviewer reads the task's state when your turn ends. Its findings arrive as a review batch: fix each one once, or object to it with review_reply. When the review passes, or the person accepts its open findings, Brigadir tells you to open the pull request. While another review of the task runs, the call is queued (queued: true): end your turn; the review before the pull request starts by itself when that review ends, and Brigadir tells you if it cannot start. Brigadir refuses when the task has no changes, or when the last review before the pull request already covers the changes (then open the pull request). summary: one or two sentences on what was done. Returns started: true with the reviewer, queued: true with what to do, or started: false with the reason and what to do.",
 		shape: { summary: z.string().trim().max(500).default('') },
 		run: async (args, call, signal) => text(await call('review_before_pr', args, signal)),
 	},

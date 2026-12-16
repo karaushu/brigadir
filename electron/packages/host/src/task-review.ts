@@ -98,6 +98,9 @@ const ownReviewRoles: readonly (string | null)[] = [null, 'foreman', 'developer'
 /** spec/reviews#request-tool: `request_review` and `review_reply` belong to a task with reviews of its own. */
 export const ownReviewTool = (role: string | null, method: string) =>
 	(method === 'request_review' || method === 'review_reply') && ownReviewRoles.includes(role);
+/** spec/reviews#before-pr-tool, spec/reviews#before-pr-queue: the agent started this review before the PR, or asked for one while it ran. */
+const agentAsked = (review: TaskReview) =>
+	review.startedBy === 'agent' || review.agentWaits === true;
 /** The review crew a host restores at start: a solo task's or a developer's own (a foreman keeps its reviewers in its crew). */
 export function ownReviewCrew(
 	task: { reviewCrew?: CrewSpec },
@@ -419,13 +422,15 @@ export class TaskReviewLife {
 		return this.serial(async () => (await this.ask(input)).recorded);
 	}
 	private async ask(input: ReviewRequest): Promise<{
-		answer: { started: boolean; reviewer?: string; reason?: string };
+		answer: { started: boolean; queued?: true; reviewer?: string; reason?: string };
 		recorded: boolean;
 	}> {
 		const refuse = (reason: string) => ({ answer: { started: false, reason }, recorded: false });
 		{
-			if (taskReviewLive(this.doc.review))
-				return refuse('A review of this task is already running.');
+			const live = taskReviewLive(this.doc.review) ? this.doc.review : null;
+			if (live && input.point === 'pre-pr' && input.startedBy === 'agent')
+				return this.queue(live, input.reason);
+			if (live) return refuse('A review of this task is already running.');
 			// The agent may have written through its own shell since the last checkpoint: look at the files now.
 			await this.deps.checkpoint().catch(() => {});
 			if (input.point === 'pre-pr') {
@@ -478,6 +483,41 @@ export class TaskReviewLife {
 				recorded: true,
 			};
 		}
+	}
+	/**
+	 * spec/reviews#before-pr-queue: the agent asks for the review before the PR while a review runs — it waits for that review instead of a
+	 * refusal, so the agent that ends its turn is told what comes next.
+	 */
+	private async queue(live: TaskReview, summary: string) {
+		const answer = (reason: string) => ({
+			answer: { started: false, queued: true as const, reason },
+			recorded: false,
+		});
+		if (live.point === 'pre-pr') {
+			if (!live.agentWaits) await this.update({ agentWaits: true });
+			return answer(
+				'The review before the pull request is already running. End your turn: Brigadir tells you when it ends.'
+			);
+		}
+		this.doc = {
+			...this.doc,
+			beforePr: {
+				summary: summary.trim().slice(0, taskReviewReasonLimit),
+				at: new Date().toISOString(),
+			},
+		};
+		await this.save();
+		return answer(
+			`A ${reviewPointPrompt[live.point]} of this task is running. The review before the pull request starts by itself when it ends. End your turn.`
+		);
+	}
+	/** spec/reviews#before-pr-queue: the queued review before the PR starts once the review it waited for has ended. */
+	private async startQueued(summary: string) {
+		const { answer } = await this.ask({ point: 'pre-pr', startedBy: 'agent', reason: summary });
+		if (answer.started || answer.queued) return;
+		await this.deps
+			.prompt(`The review before the pull request did not start: ${answer.reason ?? ''}`.trim())
+			.catch(() => {});
 	}
 	/** The task's trees differ from every tree an earlier review read: something is left to review. */
 	private async changedSinceLast() {
@@ -561,8 +601,8 @@ export class TaskReviewLife {
 					open.map((item) => item.id)
 				);
 				await this.step({ kind: 'decided', decision });
-				await this.finished('accepted');
-				if (review.point === 'mid' && !this.deps.busy())
+				const handedOn = await this.finished('accepted');
+				if (review.point === 'mid' && !handedOn && !this.deps.busy())
 					await this.deps
 						.prompt(
 							'The person accepted the open findings of the mid-task review as they are. Continue the task.'
@@ -665,9 +705,9 @@ export class TaskReviewLife {
 		arbiter = false,
 		/** spec/reviews#no-result: why a review that had started ended `failed`. */
 		failed?: { failure: string; noResult: string[] }
-	) {
+	): Promise<boolean> {
 		const review = this.doc.review;
-		if (!review) return;
+		if (!review) return false;
 		await this.deps.emit({
 			kind: 'task-review.finished',
 			id: review.id,
@@ -678,10 +718,17 @@ export class TaskReviewLife {
 		});
 		// spec/reviews#reviewer-sessions: the ended review's reviewers give up their worktrees and branches.
 		void this.host?.dropReviewers?.().catch(() => {});
+		// spec/reviews#before-pr-queue: the review before the PR the agent asked for while this one ran starts after it; a stop drops it.
+		const queued = review.point === 'pre-pr' ? null : this.doc.beforePr;
+		if (queued) {
+			this.doc = { ...this.doc, beforePr: null };
+			await this.save();
+			if (state !== 'stopped') void this.serial(() => this.startQueued(queued.summary));
+		}
 		// spec/reviews#before-pr-tool: the agent asked for the review to open the pull request itself; now it may.
 		if (
 			review.point === 'pre-pr' &&
-			review.startedBy === 'agent' &&
+			agentAsked(review) &&
 			(state === 'passed' || state === 'accepted') &&
 			!this.deps.busy()
 		)
@@ -694,6 +741,8 @@ export class TaskReviewLife {
 							: 'The person accepted the open findings of the review before the pull request. Open the pull request now, or push to it if it is open.'
 				)
 				.catch(() => {});
+		// True: a queued review before the PR takes over, so the ended review's own `Continue the task.` is not sent.
+		return !!queued && state !== 'stopped';
 	}
 	/**
 	 * spec/reviews#no-result: a reviewer ended two turns of the round without a verdict. The review ends `failed` with the reviewer named: the
@@ -715,12 +764,12 @@ export class TaskReviewLife {
 			await this.host?.stopSelf();
 			await this.update(failed);
 			if (!(await this.step({ kind: 'fail' }))) return;
-			await this.finished('failed', undefined, false, failed);
-			if (this.deps.busy()) return;
+			const handedOn = await this.finished('failed', undefined, false, failed);
+			if (handedOn || this.deps.busy()) return;
 			const text =
 				review.point === 'mid'
 					? `The mid-task review ended without a result: ${reviewer} gave no verdict. Continue the task.`
-					: review.point === 'pre-pr' && review.startedBy === 'agent'
+					: review.point === 'pre-pr' && agentAsked(review)
 						? `The review before the pull request ended without a result: ${reviewer} gave no verdict. Open the pull request and say that it was not reviewed, or push to it if it is open.`
 						: null;
 			if (text) await this.deps.prompt(text).catch(() => {});
@@ -1246,9 +1295,9 @@ export class TaskReviewLife {
 			});
 			const next = await this.step({ kind: 'read', findings });
 			if (next?.state === 'passed') {
-				await this.finished('passed');
+				const handedOn = await this.finished('passed');
 				// spec/reviews#loop: a clean mid-task review while the agent waits — it goes on with the task.
-				if (review.point === 'mid' && !this.deps.busy())
+				if (review.point === 'mid' && !handedOn && !this.deps.busy())
 					await this.deps.prompt('The mid-task review passed. Continue the task.').catch(() => {});
 			}
 			return;
@@ -1284,8 +1333,8 @@ export class TaskReviewLife {
 					);
 		if (!byArbiter) return this.finished('passed');
 		await this.update({ state: 'accepted' });
-		await this.finished('accepted', undefined, true);
-		if (review.point === 'mid' && !this.deps.busy())
+		const handedOn = await this.finished('accepted', undefined, true);
+		if (review.point === 'mid' && !handedOn && !this.deps.busy())
 			await this.deps
 				.prompt('The arbiter accepted the open findings of the mid-task review. Continue the task.')
 				.catch(() => {});
@@ -1510,8 +1559,8 @@ export class TaskReviewLife {
 		}
 		if (!fix.length) {
 			await this.step({ kind: 'decided', decision: 'accept' });
-			await this.finished('accepted', undefined, true);
-			if (review.point === 'mid' && !this.deps.busy())
+			const handedOn = await this.finished('accepted', undefined, true);
+			if (review.point === 'mid' && !handedOn && !this.deps.busy())
 				await this.deps
 					.prompt(
 						'The arbiter accepted the open findings of the mid-task review. Continue the task.'

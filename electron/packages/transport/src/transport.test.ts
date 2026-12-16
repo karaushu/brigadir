@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { AgentEvent } from '@brigadir/core';
-import { AgentTransport, type TransportOptions } from './transport';
+import { AgentTransport, sessionTimerTools, type TransportOptions } from './transport';
 let directory: string;
 let events: AgentEvent[];
 const transports: AgentTransport[] = [];
@@ -879,3 +879,37 @@ it.each(['claude', 'codex'] as const)(
 			});
 	}
 );
+
+type ClaudeMeta = { _meta?: { claudeCode?: { options?: Record<string, unknown> } } };
+const claudeOptions = (params: unknown) => (params as ClaudeMeta)._meta?.claudeCode?.options;
+it('turns off Claude Code session timers on session/new (spec/agents-and-providers#session-timers)', async () => {
+	await start('normal', { provider: 'claude' });
+	const options = claudeOptions((await wire()).find((item) => item.event === 'new')?.params);
+	expect(sessionTimerTools).toEqual(['CronCreate', 'CronDelete', 'CronList']);
+	expect(options).toEqual({ disallowedTools: ['CronCreate', 'CronDelete', 'CronList'] });
+	expect(JSON.stringify(options)).not.toContain('ScheduleWakeup');
+});
+it('keeps the bot pre-tool options next to the timer tools for Claude (spec/agents-and-providers#session-timers)', async () => {
+	await start('system-prompt', { provider: 'claude', beforeTool: 'guard' });
+	const hooks = { PreToolUse: [{ hooks: [{ type: 'command', command: 'guard', timeout: 10 }] }] };
+	expect(
+		claudeOptions((await wire()).find((item) => item.event === 'raw-session/new')?.params)
+	).toEqual({
+		disallowedTools: ['CronCreate', 'CronDelete', 'CronList'],
+		tools: ['Read', 'Grep', 'Glob', 'Bash'],
+		strictMcpConfig: true,
+		settings: { hooks },
+	});
+});
+it('turns off Claude Code session timers on session/load too (spec/agents-and-providers#session-timers)', async () => {
+	await start('normal', { provider: 'claude', resumeSessionId: 'fixture-session' });
+	expect(claudeOptions((await wire()).find((item) => item.event === 'load')?.params)).toMatchObject(
+		{ disallowedTools: ['CronCreate', 'CronDelete', 'CronList'] }
+	);
+});
+it('sends Codex no Claude Code options (spec/agents-and-providers#session-timers)', async () => {
+	await start('normal', { provider: 'codex' });
+	const params = (await wire()).find((item) => item.event === 'new')?.params as ClaudeMeta;
+	expect(params._meta?.claudeCode).toBeUndefined();
+	expect(JSON.stringify(params)).not.toContain('disallowedTools');
+});

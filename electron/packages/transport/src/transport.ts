@@ -70,6 +70,8 @@ export type McpCommand = {
 };
 // A policy refusal carries a short, agent-safe explanation across the RPC boundary.
 export class PermissionDenied extends Error {}
+/** spec/agents-and-providers#session-timers: Claude Code's own timers, which the person never sees and which end with the session. */
+export const sessionTimerTools: readonly string[] = ['CronCreate', 'CronDelete', 'CronList'];
 function toolHooks(command: string) {
 	return { PreToolUse: [{ hooks: [{ type: 'command', command, timeout: 10 }] }] };
 }
@@ -732,19 +734,21 @@ export class AgentTransport {
 				: [];
 		// spec/chat-turns-plans-and-questions#agent-started-turns: `session_state_changed` says when Claude Code works, also in a turn it began on its own.
 		// spec/chat-turns-plans-and-questions#background-commands: `task_*` tell the background commands, without the AIR capability that would change the adapter's other updates.
+		// spec/agents-and-providers#session-timers: Claude Code's timers live only in this process; work for later is a Brigadir schedule.
 		const meta = raw.length
 			? {
 					_meta: {
 						claudeCode: {
-							...(this.config.beforeTool
-								? {
-										options: {
+							options: {
+								disallowedTools: [...sessionTimerTools],
+								...(this.config.beforeTool
+									? {
 											tools: this.config.noProjectTools ? [] : ['Read', 'Grep', 'Glob', 'Bash'],
 											strictMcpConfig: true,
 											settings: { hooks: toolHooks(this.config.beforeTool) },
-										},
-									}
-								: {}),
+										}
+									: {}),
+							},
 							emitRawSDKMessages: [
 								...raw.map((type) => ({ type })),
 								...[

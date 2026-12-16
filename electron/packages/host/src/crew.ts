@@ -307,6 +307,9 @@ export function scopePrefix(
 /** spec/tasks#agent-worktrees: a worktree the agent makes joins the task, so it need not tell the person where the work is. */
 export const worktreeBrief =
 	"Work in the workspace repositories as they are. If you create a git worktree yourself (`git worktree add`), it joins this task when your turn ends: the person sees its branch and diff in Brigadir and the task's reviews read it, so you need not tell them where the work is.";
+/** spec/agents-and-providers#session-brief, spec/agents-and-providers#session-timers: work for later is a Brigadir schedule, never a timer inside the session. */
+export const schedulesBrief =
+	'When the person asks for something to happen later, at a set time or on a repeat (for example "do it tomorrow at 10:00"), propose a schedule with create_task and start: \'schedule\'; every run starts a new task with your prompt, so write it as a complete brief. Never rely on a timer or a wait inside this session for it: the person does not see such a timer, and it ends with the session.';
 /** spec/agents-and-providers#context-tools: sessions with the person's tools learn that they can see what the person has open and selected. */
 export const contextBrief =
 	'When the person points at something without naming it ("this", "here", "the selected code", a pull request comment), call editor_state, or pr_state for a pull request, to see what is open and selected in their window.';
@@ -335,7 +338,7 @@ export type BriefOptions = {
 	/** spec/autonomy#change: the level the session starts with, and above Off the stop list. */ autonomy?: string;
 };
 /** Every session gets a brief: the role brief of a crew node (or the role of a solo task, spec/tasks#agent-context) first, then the checklist sentence (spec/chat-turns-plans-and-questions#checklist-tools), then for a Claude session that
- *  has no crew the plan sentence (spec/chat-turns-plans-and-questions#plan-approval: a foreman plans through `propose_plan`, spec/crew#plan), then for sessions with the person's tools the context sentence (spec/agents-and-providers#context-tools),
+ *  has no crew the plan sentence (spec/chat-turns-plans-and-questions#plan-approval: a foreman plans through `propose_plan`, spec/crew#plan), then for sessions with the person's tools the context sentence (spec/agents-and-providers#context-tools) and, with the schedules module on, the schedule sentence (spec/agents-and-providers#session-brief),
  *  then for Codex and the CLI the tools line (spec/agents-and-providers#tools-awareness: they may not show our MCP instructions to the model), then the commands sentence.
  *  Codex cannot enter its Plan mode itself; a worker answers to its foreman. */
 export function sessionBrief(
@@ -354,6 +357,7 @@ export function sessionBrief(
 		provider === 'claude' && (!context || context.role === 'auto') ? planApprovalBrief : '',
 		human ? contextBrief : '',
 		human ? sourcesBrief : '',
+		human && options.tools?.schedules ? schedulesBrief : '',
 		options.classes ? classBrief(options.classes === 'auto') : '',
 		options.autonomy ?? '',
 		provider === 'claude' && options.subagents && !options.cli ? subagentBrief : '',

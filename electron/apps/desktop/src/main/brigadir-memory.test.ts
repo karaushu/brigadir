@@ -363,7 +363,7 @@ describe('spec/bots#memory', () => {
 			);
 		const a = layer('brigadir'),
 			b = layer('scout');
-		const saved = await a.save({ kind: 'fact', text: 'My team' }, chat);
+		const saved = await a.save({ kind: 'fact', text: 'My team', shared: false }, chat);
 		const common = await b.save({ kind: 'fact', text: 'Our team', shared: true }, chat);
 		expect((await a.read()).entries).toEqual([saved.entry, common.entry]);
 		expect((await b.read()).entries).toEqual([common.entry]);
@@ -391,6 +391,52 @@ describe('spec/bots#memory', () => {
 		expect((await own.read()).entries).toEqual([]);
 		expect((await shared.read()).entries).toHaveLength(2);
 		expect((await shared.read()).entries[0]).toMatchObject({ id: entry.id, source: chat });
+	});
+	it.each(['chat', 'screen'])(
+		'undo restores the private original after sharing from %s, across restart',
+		async (where) => {
+			const { root, memory: shared, fresh } = await setup();
+			const path = join(root, 'scout');
+			const own = new BrigadirMemory({ root: path, shared, changed: () => {} });
+			const memory = new BotMemory(shared, own);
+			const { entry } = await memory.save({ kind: 'fact', text: 'Private original' }, chat);
+			const moved =
+				where === 'screen'
+					? await own.move({ kind: 'edit', id: entry.id, text: entry.text, moveTo: null }, shared)
+					: (await memory.update(entry.id, 'Public version', { ...chat, turn: 5 }, true)).entry;
+			expect((await own.read()).entries).toEqual([]);
+			if (where === 'chat') expect(JSON.stringify(await onDisk(root))).not.toContain(entry.text);
+			const again = fresh();
+			const privateAgain = new BrigadirMemory({ root: path, shared: again, changed: () => {} });
+			await again.act({ kind: 'undo', id: moved.id, text: moved.text });
+			expect((await again.read()).entries).toEqual([]);
+			expect((await privateAgain.read()).entries).toMatchObject([
+				{ id: entry.id, text: entry.text, undone: { text: moved.text } },
+			]);
+			expect(memoryActive((await privateAgain.read()).entries[0]!)).toBe(true);
+		}
+	);
+	it('restores a displaced shared fact and its private override, and undoes moves in the other direction', async () => {
+		const { root, memory: shared } = await setup();
+		const own = new BrigadirMemory({ root: join(root, 'scout'), shared, changed: () => {} });
+		const memory = new BotMemory(shared, own);
+		const base = await shared.save({ kind: 'fact', text: 'Original' }, chat);
+		const copy = await memory.update(base.entry.id, 'Private', chat);
+		const moved = await memory.update(copy.entry.id, 'Published', chat, true);
+		await shared.undo(moved.entry.id, 'Published');
+		expect((await shared.read()).entries).toEqual([base.entry]);
+		expect((await own.read()).entries).toMatchObject([
+			{ id: copy.entry.id, overrides: base.entry.id, text: 'Private' },
+		]);
+		await own.forget(copy.entry.id);
+		const privateMove = await shared.move(
+			{ kind: 'edit', id: base.entry.id, text: 'New private' },
+			own
+		);
+		await own.undo(privateMove.id, privateMove.text);
+		expect((await own.read()).entries).toEqual([]);
+		expect((await shared.read()).entries).toMatchObject([{ id: base.entry.id, text: 'Original' }]);
+		expect(JSON.stringify(await onDisk(root))).not.toContain('New private');
 	});
 	it('never overwrites a newer layer schema', async () => {
 		const { root, memory } = await setup();

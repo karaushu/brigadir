@@ -151,6 +151,7 @@ export type SlackBrigadir = SlackAnswering & {
 	};
 };
 export type SlackMentionDeps = SlackBrigadir & {
+	botSignal(): AbortSignal;
 	api(
 		method: string,
 		body: Record<string, unknown>,
@@ -206,6 +207,7 @@ type DmPerson = Pick<SlackMember, 'id' | 'handle' | 'name'>;
 type DmDraft = { person: DmPerson; text: string; check?: true };
 /** One mention, as the handlers need it. `replyTs` — the thread the bot answers in (the mention's own, or its root). */
 type Mention = {
+	signal: AbortSignal;
 	user: string;
 	channel: string;
 	ts: string;
@@ -316,6 +318,8 @@ export class SlackMentions {
 	}
 	/** Events API callback of Socket Mode; only `app_mention` is ours. */
 	async event(payload: Record<string, unknown>) {
+		const signal = this.deps.botSignal();
+		if (signal.aborted) return;
 		const event = payload.event;
 		if (!isRecord(event) || event.type !== 'app_mention') return;
 		if (event.bot_id || typeof event.subtype === 'string') return;
@@ -344,6 +348,7 @@ export class SlackMentions {
 			text = prefix ? prefix.rest : raw,
 			channelProject = await this.deps.channelProject(channel).catch(() => null);
 		const mention: Mention = {
+			signal,
 			user,
 			channel,
 			ts,
@@ -367,13 +372,15 @@ export class SlackMentions {
 			language,
 		};
 		try {
+			if (signal.aborted) return;
 			if (!text && !mention.inThread) {
 				await this.reply(mention, slackReply.noText);
 				return;
 			}
 			await this.agent(mention);
 		} catch (error) {
-			await this.reply(mention, slackReply.failed(reason(error))).catch(() => {});
+			if (!mention.signal.aborted)
+				await this.reply(mention, slackReply.failed(reason(error))).catch(() => {});
 		}
 	}
 	/** `block_actions` of our buttons. */
@@ -425,7 +432,7 @@ export class SlackMentions {
 			void this.deps
 				.api('chat.update', { channel, ts: messageTs, text: payload.message.text, blocks: [] })
 				.catch(() => {});
-		const mention = { ...pending.mention, user };
+		const mention = { ...pending.mention, user, signal: this.deps.botSignal() };
 		try {
 			if (kind === slackActions.watch) {
 				const draft = pending.drafts?.[Number(taskId)];
@@ -781,8 +788,12 @@ export class SlackMentions {
 			projectId =
 				mention.projectId ?? own?.projectId ?? (side?.mode === 'aboutCode' ? side.projectId : null),
 			{ facts, tasks } = await this.facts(own),
+			memory = await this.memoryFor(mention),
 			where = { channel: mention.channel, replyTs: mention.replyTs },
 			working = this.working(where);
+		if (mention.signal.aborted) return;
+		const stop = () => working.stop();
+		mention.signal.addEventListener('abort', stop, { once: true });
 		let acked: Promise<unknown> = working.show(slackStatus.working(mention.language));
 		const reply = await this.deps
 			.askCode(
@@ -792,21 +803,28 @@ export class SlackMentions {
 				this.sideThread(mention),
 				{
 					facts,
-					...(await this.memoryFor(mention)),
+					...memory,
 					owner: this.owner(mention.user),
 					ack: (text) => {
+						if (mention.signal.aborted) return;
 						const said = slackModelAnswer(text);
 						if (said)
 							acked = working
 								.show(slackStatus.doing(said, mention.language))
-								.then((shown) => (shown ? null : this.reply(where, `⏳ ${said}`)))
+								.then((shown) =>
+									shown || mention.signal.aborted ? null : this.reply(where, `⏳ ${said}`)
+								)
 								.catch(() => {});
 					},
 				}
 			)
 			.catch(() => null)
-			.finally(() => working.stop());
+			.finally(() => {
+				mention.signal.removeEventListener('abort', stop);
+				stop();
+			});
 		await acked;
+		if (mention.signal.aborted) return;
 		if (!reply) {
 			await this.reply(mention, slackReply.agentSilent);
 			return;
@@ -823,7 +841,11 @@ export class SlackMentions {
 			remembered: [] as { id: string; text: string }[],
 			people: {},
 		};
-		for (const action of actions) await this.step(acting, action, tasks);
+		for (const action of actions) {
+			if (mention.signal.aborted) return;
+			await this.step(acting, action, tasks);
+		}
+		if (mention.signal.aborted) return;
 		if (acting.remembered.length)
 			await this.memoryNotice(acting, acting.remembered).catch(() => {});
 		if (said) void this.memoryUsed(said);
@@ -968,6 +990,7 @@ export class SlackMentions {
 		}
 		const channel = await this.deps.channelName(mention.channel).catch(() => null),
 			permalink = await this.permalink(mention.channel, mention.ts);
+		if (mention.signal.aborted) return;
 		const saved = await memory.save(
 			{ kind: action.fact, text: action.text, project, person },
 			{

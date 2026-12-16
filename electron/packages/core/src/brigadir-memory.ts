@@ -48,6 +48,8 @@ export type MemoryEntry = {
 	/** The text before the last change, for Undo. */
 	previous?: string;
 	overrides?: string;
+	/** spec/bots#memory: only the reference travels with the fact. */
+	move?: { bot: string; token: string };
 	/** Undo took the notice back: `removed` — a new fact, gone from memory but kept for its row; else the old text is back. */
 	undone?: { text: string; removed?: true };
 };
@@ -100,6 +102,8 @@ export function isMemoryEntry(value: unknown): value is MemoryEntry {
 		(value.person === undefined || isPerson(value.person)) &&
 		isSource(value.source) &&
 		(value.overrides === undefined || isId(value.overrides)) &&
+		(value.move === undefined ||
+			(isRecord(value.move) && isId(value.move.bot) && isId(value.move.token))) &&
 		time(value.created) &&
 		time(value.updated) &&
 		(value.used === undefined || time(value.used)) &&

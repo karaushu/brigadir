@@ -323,6 +323,10 @@ describe('the bots IPC rows (spec/bots#storage)', () => {
 	});
 	it('validate their arguments', () => {
 		expect(check('readBots', [])).toBe(true);
+		expect(check('botAction', [{ kind: 'visit', id, at: Date.now() }])).toBe(true);
+		expect(check('botAction', [{ kind: 'visit', id, count: 10 }])).toBe(false);
+		expect(check('botAction', [{ kind: 'activity', id, before: Date.now() }])).toBe(true);
+		expect(check('botAction', [{ kind: 'activity', id, before: Infinity }])).toBe(false);
 		expect(check('readBots', [1])).toBe(false);
 		expect(check('botAction', [{ kind: 'delete', id }])).toBe(true);
 		expect(check('botAction', [{ kind: 'delete', id }, 1])).toBe(false);

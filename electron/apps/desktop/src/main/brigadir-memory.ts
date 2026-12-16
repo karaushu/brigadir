@@ -1,9 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { mkdir, open } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { atomicJson, readDocument } from '@brigadir/persistence';
 import {
+	brigadirBotId,
+	isMemoryEntry,
+	isId,
 	isRecord,
 	memoryActive,
 	memoryDocOf,
@@ -20,6 +23,8 @@ import {
 	type MemorySource,
 	type MemoryTask,
 } from '@brigadir/core';
+
+type Move = { token: string; original: MemoryEntry; replaced?: MemoryEntry };
 
 export type MemorySave = {
 	kind: MemoryKind;
@@ -40,6 +45,20 @@ export type MemorySaved = { entry: MemoryEntry; change: 'added' | 'updated' | 's
 export class BrigadirMemory {
 	private readonly writes: { queue: Promise<unknown> };
 	private cache: MemoryDoc | null = null;
+	// Undo snapshots stay in the private file and never go to agents or windows.
+	private moves: Move[] = [];
+	private closed = false;
+	readonly layers = new Map<string, BrigadirMemory>();
+	get bot() {
+		return basename(this.deps.root);
+	}
+	async close() {
+		this.closed = true;
+		await this.writes.queue;
+	}
+	checkOpen() {
+		if (this.closed) throw new Error('This bot is gone.');
+	}
 	constructor(
 		private readonly deps: {
 			/** Shared in `assistant/` or private in `bots/<id>/`. */
@@ -50,6 +69,7 @@ export class BrigadirMemory {
 		}
 	) {
 		this.writes = deps.shared?.writes ?? { queue: Promise.resolve() };
+		deps.shared?.layers.set(this.bot, this);
 	}
 	private now() {
 		return (this.deps.now?.() ?? new Date()).toISOString();
@@ -59,8 +79,18 @@ export class BrigadirMemory {
 	}
 	async read(): Promise<MemoryDoc> {
 		if (this.cache) return this.cache;
-		const doc = await readDocument(this.file, 4 * 1024 * 1024)
-			.then(memoryDocOf)
+		const doc = await readDocument(this.file, 32 * 1024 * 1024)
+			.then((data) => {
+				if (!this.cache && this.deps.shared && Array.isArray(data?.moves))
+					this.moves = data.moves.filter(
+						(item): item is Move =>
+							isRecord(item) &&
+							isId(item.token) &&
+							isMemoryEntry(item.original) &&
+							(item.replaced === undefined || isMemoryEntry(item.replaced))
+					);
+				return memoryDocOf(data);
+			})
 			.catch((error: unknown) => {
 				if (isRecord(error) && error.code === 'ENOENT') return memoryDocOf(null);
 				throw error;
@@ -71,7 +101,9 @@ export class BrigadirMemory {
 	/** One read-modify-write at a time; the file and the windows get the result. */
 	private change<T>(work: (entries: MemoryEntry[]) => T | Promise<T>): Promise<T> {
 		const run = this.writes.queue.then(async () => {
+			this.checkOpen();
 			const entries = (await this.read()).entries.map((entry) => ({ ...entry }));
+			this.checkOpen();
 			const result = await work(entries);
 			await this.write(entries);
 			return result;
@@ -80,9 +112,10 @@ export class BrigadirMemory {
 		return run;
 	}
 	private async write(entries: MemoryEntry[]) {
+		this.checkOpen();
 		const doc: MemoryDoc = { schemaVersion: 1, entries };
 		await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
-		await atomicJson(this.file, doc);
+		await atomicJson(this.file, this.moves.length ? { ...doc, moves: this.moves } : doc);
 		this.cache = doc;
 		this.deps.changed(doc);
 	}
@@ -96,6 +129,8 @@ export class BrigadirMemory {
 		return this.change(async (entries) => {
 			const entry = live(entries, action.id);
 
+			const original = { ...entry };
+			delete original.move;
 			editFact(entry, action, this.now());
 			const dest = (await target.read()).entries.slice();
 			if (dest.some((e) => e.id === entry.id)) throw new Error(memoryMessages.changed);
@@ -130,6 +165,14 @@ export class BrigadirMemory {
 				if (replaced.text !== entry.text) entry.previous = replaced.text;
 				dest.splice(dest.indexOf(replaced), 1);
 			}
+			const own = shared ? this : target;
+			own.checkOpen();
+			const token = randomUUID();
+			entry.move = { bot: own.bot, token };
+			// There can be at most one live move per destination entry in either layer.
+			const liveMoves = new Set([...entries, ...dest].map((item) => item.move?.token));
+			own.moves = own.moves.filter((move) => liveMoves.has(move.token));
+			own.moves.push({ token, original, ...(replaced ? { replaced } : {}) });
 			await target.write([...dest, entry]);
 			entries.splice(entries.indexOf(entry), 1);
 			return entry;
@@ -151,6 +194,7 @@ export class BrigadirMemory {
 			if (found) {
 				const same = found.text.trim() === text;
 				if (!same) {
+					delete found.move;
 					found.previous = found.text;
 					found.text = text;
 					delete found.undone;
@@ -188,6 +232,7 @@ export class BrigadirMemory {
 		return this.change((entries) => {
 			const entry = live(entries, id);
 			if (entry.text.trim() === text) return { entry: { ...entry }, change: 'same' as const };
+			delete entry.move;
 			entry.previous = entry.text;
 			entry.text = text;
 			delete entry.undone;
@@ -209,11 +254,47 @@ export class BrigadirMemory {
 	 * spec/settings-modules-and-onboarding#memory-notices: Undo of a notice — a new entry leaves memory (its row stays, `Undone`), an updated
 	 * one gets its old text back; only while the entry still holds the text the notice showed.
 	 */
-	undo(id: string, shown: string): Promise<MemoryEntry> {
-		return this.change((entries) => {
+	undo(
+		id: string,
+		shown: string,
+		resolve?: (bot: string) => Promise<BrigadirMemory>
+	): Promise<MemoryEntry> {
+		return this.change(async (entries) => {
 			const entry = entries.find((item) => item.id === id);
 			if (!entry || !memoryActive(entry)) throw new Error(memoryMessages.gone);
-			if (entry.text.trim() !== shown.trim()) throw new Error(memoryMessages.changed);
+			if (entry.undone || entry.text.trim() !== shown.trim())
+				throw new Error(memoryMessages.changed);
+			if (entry.move) {
+				const { bot, token } = entry.move;
+				const own = this.deps.shared ? this : (this.layers.get(bot) ?? (await resolve?.(bot)));
+				if (!own || own.bot !== bot || own.writes !== this.writes)
+					throw new Error(memoryMessages.changed);
+				own.checkOpen();
+				await own.read();
+				const snapshot = own.moves.find((move) => move.token === token);
+				if (!snapshot) throw new Error(memoryMessages.changed);
+				const origin = this.deps.shared ?? own;
+				const dest = (await origin.read()).entries;
+				if (dest.some((item) => item.id === snapshot.original.id))
+					throw new Error(memoryMessages.changed);
+				if (dest.filter(memoryActive).length >= memoryLimits.entries)
+					throw new Error(memoryMessages.full);
+				const restored = {
+					...snapshot.original,
+					source: entry.source,
+					updated: this.now(),
+					undone: { text: this.deps.shared ? snapshot.original.text : entry.text },
+				};
+				delete restored.previous;
+				own.moves = own.moves.filter((move) => move !== snapshot);
+				await origin.write([...dest, restored]);
+				entries.splice(
+					entries.indexOf(entry),
+					1,
+					...(snapshot.replaced ? [snapshot.replaced] : [])
+				);
+				return restored;
+			}
 			if (entry.previous) {
 				entry.undone = { text: entry.text };
 				entry.text = entry.previous;
@@ -224,7 +305,10 @@ export class BrigadirMemory {
 		});
 	}
 	/** spec/settings-modules-and-onboarding#memory-screen: what the window asks — edit, forget, undo, add, restore, seen. */
-	async act(action: MemoryAction): Promise<unknown> {
+	async act(
+		action: MemoryAction,
+		resolve?: (bot: string) => Promise<BrigadirMemory>
+	): Promise<unknown> {
 		switch (action.kind) {
 			case 'edit':
 				return this.change((entries) => {
@@ -235,7 +319,7 @@ export class BrigadirMemory {
 			case 'forget':
 				return this.forget(action.id);
 			case 'undo':
-				return this.undo(action.id, action.text);
+				return this.undo(action.id, action.text, resolve);
 			case 'add':
 				return this.save(
 					{ kind: action.fact, text: action.text, project: action.project },
@@ -391,6 +475,7 @@ function editFact(
 ) {
 	const text = clean(action.text);
 	if (text !== entry.text) {
+		delete entry.move;
 		entry.previous = entry.text;
 		entry.text = text;
 		delete entry.undone;
@@ -414,9 +499,12 @@ export class BotMemory {
 		return { schemaVersion: 1, entries: memoryLayers(shared.entries, own.entries).entries };
 	}
 	save(input: MemorySave, source: MemorySource) {
-		return (input.shared ? this.shared : this.own).save(input, source);
+		this.own.checkOpen();
+		const shared = input.shared ?? this.own.bot === brigadirBotId;
+		return (shared ? this.shared : this.own).save(input, source);
 	}
 	private async layer(id: string) {
+		this.own.checkOpen();
 		return (await this.own.read()).entries.some((entry) => entry.id === id)
 			? this.own
 			: this.shared;
@@ -425,7 +513,7 @@ export class BotMemory {
 		id: string,
 		text: string,
 		source: MemorySource,
-		shared = false
+		shared = this.own.bot === brigadirBotId
 	): Promise<MemorySaved> {
 		const layer = await this.layer(id);
 		if (layer === this.shared && !shared) {
@@ -448,7 +536,9 @@ export class BotMemory {
 		return layer.update(id, text, source);
 	}
 	async forget(id: string) {
-		return (await this.layer(id)).forget(id);
+		const layer = await this.layer(id);
+		if (layer === this.shared && this.own.bot !== brigadirBotId) return null;
+		return layer.forget(id);
 	}
 	async used(ids: readonly string[]) {
 		const own = new Set((await this.own.read()).entries.map((e) => e.id));

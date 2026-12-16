@@ -222,8 +222,13 @@ export class VoiceService {
 			}
 		}
 	}
+	private paused = false;
+	async setBotPaused(paused: boolean) {
+		this.paused = paused;
+		if (paused) await this.end('requested');
+	}
 	async start() {
-		if (this.live || !this.deps.enabled()) return;
+		if (this.live || this.paused || !this.deps.enabled()) return;
 		this.problem = null;
 		const live: Live = {
 			chat: null,

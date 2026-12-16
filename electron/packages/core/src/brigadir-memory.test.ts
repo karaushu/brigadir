@@ -59,6 +59,11 @@ describe('the memory file (spec/settings-modules-and-onboarding#memory-store)', 
 		});
 		expect(doc.entries).toEqual([good]);
 	});
+	it('validates a move reference without embedding the original fact', () => {
+		const valid = entry({ move: { bot: 'scout', token: 'move-1' } });
+		const invalid = entry({ move: { bot: '../scout', token: 'move-2' } });
+		expect(memoryDocOf({ entries: [valid, invalid] }).entries).toEqual([valid]);
+	});
 	it('takes only the actions the window may ask for', () => {
 		expect(isMemoryAction({ kind: 'forget', id: 'entry-0001' })).toBe(true);
 		expect(isMemoryAction({ kind: 'forget', id: '../x' })).toBe(false);

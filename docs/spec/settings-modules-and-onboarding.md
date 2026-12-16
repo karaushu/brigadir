@@ -417,6 +417,8 @@ The Brigadir chat agent has these with its other [tools](#brigadir-chat-tools); 
 | `memory_forget {id}` | removes an entry, when the person says a fact is wrong or no longer true | `forgotten` |
 | `memory_search {query}` | entries matching words in any language | id, kind, text, project, person |
 
+Brigadir defaults to Shared. Pass `shared: false` for facts explicitly for Brigadir alone. Other bots default to private and use `shared: true` only for explicit sharing. A private update of a shared fact creates an override. Other bots cannot forget shared facts in chat and direct the person to the Memory tab or to Brigadir.
+
 Their tool rows use the [glossary forms](../glossary.md#agent-tool-calls).
 
 <a id="memory-notices"></a>
@@ -426,7 +428,7 @@ A fact is saved at once; the person sees it where it came from and can take it b
 
 - **Bot chats and task chats**: a service row in the crew service-row look after the message or turn it came from — the `brain` glyph (a new drawing in `ui/Glyph.tsx`, also on the memory screen), `Remembered:` and the fact's text in secondary text, then `Undo` and `Open memory` (ghost S). The row comes from the entry's source (chat or task, and turn), not from the journal: an entry taken back shows `Undone` on its row, and an entry forgotten later on the memory screen takes its row away. An updated entry reads `Remembered: <new text>` with `was <old text>` on a second line. The phone chat skips it.
 - **Slack**: a message from the bot in the person's DM (`slack.memberId`), one per Slack message that left facts: `🧠 *Remembered*`, a line per fact, `from <permalink|#channel>`, and an `Undo` button per fact (blocks, Interactivity). After `Undo` the bot edits its message: the fact struck through and `Undone`. Without a bot token or a member ID there is no DM; the memory screen still marks the fact as new.
-- `Undo` removes a new entry, or puts `previous` back on an updated one, while the entry still holds that text; after another change it fails with `The fact changed since. Undo is off.`
+- `Undo` removes a new entry, or puts `previous` back on an updated one, while the entry still holds that text. For a move between layers, Undo restores the original fact in its original layer and any fact it replaced, even when the move came from the Memory tab. After another change it fails with `The fact changed since. Undo is off.`
 - `Open memory` opens the memory screen with the entry lit (`--accent-soft`, 1.5 s).
 
 <a id="memory-screen"></a>
@@ -445,8 +447,9 @@ A fact is saved at once; the person sees it where it came from and can take it b
 ### Storage
 
 - [Bot memory](bots.md#memory) uses this schema for Shared and each bot’s own layer in `bots/<id>/memory.json`.
-  Chat saves and updates default to the bot’s layer. Task memory passes and Slack saves use Shared.
-- `~/.brigadir/assistant/memory.json` ([rule 10](../../AGENTS.md)): `{schemaVersion: 1, entries: [{id, kind, text, project?, person?: {name, slackId?}, source: {kind: 'chat' | 'slack' | 'task' | 'manual', chat?, task?: {projectId, id}, turn?, permalink?, channel?}, created, updated, used?, seen, overrides?, previous?, undone?: {text, removed?}}]}`. `project` is the project's id. `undone` marks a notice taken back: `removed` — a new fact, out of memory but kept for its `Undone` row (the oldest go past 200); without it — an updated fact whose old text is back. At most 1000 facts; past that a save is refused with `Memory is full. Forget some facts.`. Text that looks like a secret is refused with `This looks like a secret: secrets are never kept.`
+  Brigadir’s chats default to Shared. Task memory passes and Slack use Shared. Other bots’ chats default to their own layer.
+  A moved entry carries a move ID and bot ID. The private document keeps the original and any replaced entry for Undo in `moves`.
+- `~/.brigadir/assistant/memory.json` ([rule 10](../../AGENTS.md)): `{schemaVersion: 1, entries: [{id, kind, text, project?, person?: {name, slackId?}, source: {kind: 'chat' | 'slack' | 'task' | 'manual', chat?, task?: {projectId, id}, turn?, permalink?, channel?}, created, updated, used?, seen, overrides?, previous?, move?, undone?: {text, removed?}}]}`. `project` is the project's id. `undone` marks a notice taken back: `removed` — a new fact, out of memory but kept for its `Undone` row (the oldest go past 200); without it — an updated fact whose old text is back. At most 1000 facts; past that a save is refused with `Memory is full. Forget some facts.`. Text that looks like a secret is refused with `This looks like a secret: secrets are never kept.`
 - Main owns the file; the renderer reads it through `memory:read` and `memory:changed` and changes it through `memory:action` (`edit`, `forget`, `undo`, `add`, `restore`, `seen`). Remote clients get none of it, as with the Brigadir chat.
 
 <a id="later"></a>

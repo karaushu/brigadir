@@ -22,7 +22,7 @@ const view: BotView = {
 		name: 'Scout',
 		template: 'ciWatcher',
 		folded: { needs: ['old'] },
-		visited: 1,
+		visited: Date.parse(at) - 1,
 	},
 	chats: [],
 	archived: [],
@@ -36,7 +36,12 @@ const view: BotView = {
 			at,
 		})),
 		{ kind: 'failed', at, source: 'chat', outcome: 'Offline' },
-		{ kind: 'replied', at, source: 'chat', outcome: 'Old' },
+		{
+			kind: 'replied',
+			at: new Date(Date.parse(at) - 1).toISOString(),
+			source: 'chat',
+			outcome: 'Old',
+		},
 	],
 };
 describe('spec/bots#overview', () => {
@@ -68,6 +73,17 @@ describe('spec/bots#overview', () => {
 		expect(html).not.toContain('Replied in chat');
 		expect(html).toContain('data-bot-task="a"');
 		expect(html).not.toContain('data-bot-task="b"');
+	});
+	it('uses retained counts and running tasks outside the activity window', () => {
+		const historical = {
+			...view,
+			activity: view.activity.slice(2),
+			startedTasks: [{ projectId: 'p', id: 'a' }],
+			sinceVisit: { replied: 420, failed: 1 },
+		};
+		const html = renderToStaticMarkup(<AllBots {...props} state={{ bots: [historical] }} />);
+		expect(html).toContain('Replied in chat · 420');
+		expect(html).toContain('data-bot-task="a"');
 	});
 	it('renders the localized failure state', () => {
 		expect(

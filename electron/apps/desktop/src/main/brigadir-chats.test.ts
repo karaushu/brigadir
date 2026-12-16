@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
+import { AgentTransport } from '@brigadir/transport';
 import { Attachments, SessionStore } from '@brigadir/persistence';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -742,6 +743,125 @@ describe('voice-made chats (spec/voice#voice-session, #voice-agent, #voice-trans
 });
 
 describe('bot chats', () => {
+	it.each(['pause', 'completion', 'failure'])(
+		'retires unanswered tools on %s and rejects late answers',
+		async (end) => {
+			let paused = false;
+			const test = await setup({ paused: async () => paused });
+			let finish!: () => void;
+			const running = new Promise<void>((resolve) => {
+				finish = resolve;
+			});
+			const send = vi.fn(async (command: { kind: string }) => {
+				if (command.kind === 'cancel') finish();
+				if (command.kind === 'prompt') {
+					await running;
+					if (end === 'failure') throw new Error('Agent stopped responding');
+				}
+			});
+			const start = vi
+				.spyOn(AgentTransport, 'start')
+				.mockResolvedValue({ send, close: () => {} } as unknown as AgentTransport);
+			try {
+				const turn = test.chats.send(test.chat.id, 'Ask me');
+				await vi.waitFor(() =>
+					expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'prompt' }), [])
+				);
+				const question = test.tool('ask_user', { question: 'Where?' });
+				const proposal = test.tool('create_task', {
+					projects: ['b2c'],
+					title: 'Login',
+					prompt: 'Test login',
+				});
+				await vi.waitFor(() => expect(test.chats.requests()).toHaveLength(2));
+				const waiting = test.chats.requests();
+				if (end === 'pause') {
+					paused = true;
+					await test.chats.stopAll();
+					expect(send).toHaveBeenCalledWith({ kind: 'cancel' });
+					await expect(test.tool('note', { text: 'late' })).rejects.toThrow();
+					expect(test.notes).toEqual([]);
+				} else finish();
+				await turn;
+				expect(test.chats.requests()).toEqual([]);
+				for (const request of waiting)
+					expect(
+						test.chats.answer(
+							test.chat.id,
+							request.id,
+							request.kind === 'proposal' ? 'start' : 'reply',
+							'late'
+						)
+					).toBe(false);
+				expect(await Promise.all([question, proposal])).toEqual(['declined', 'declined']);
+				expect(test.created).toEqual([]);
+			} finally {
+				finish();
+				test.chats.closeAll();
+				start.mockRestore();
+			}
+		}
+	);
+	it('ignores a late voice phrase and cancels a voice turn while paused', async () => {
+		const test = await setup({ paused: async () => true });
+		const voice = test.chats as unknown as {
+			voicePhrase(id: string, text: string): Promise<void>;
+			voiceTurn(chat: unknown, finished: Promise<void>): Promise<boolean>;
+		};
+		const send = vi.fn(async () => {});
+		await voice.voicePhrase(test.chat.id, 'Ignored');
+		expect(
+			await voice.voiceTurn({ id: test.chat.id, transport: { send } }, Promise.resolve())
+		).toBe(false);
+		expect(send).toHaveBeenCalledWith({ kind: 'cancel' });
+		expect((await test.chats.read(test.chat.id)).rows).toEqual([]);
+		await expect(test.tool('ask_user', { question: 'Ignored?' })).rejects.toThrow('Bot paused');
+	});
+	it('Brigadir defaults to Shared and respects explicit private saves and overrides', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'memory-main-'));
+		roots.push(root);
+		const shared = new BrigadirMemory({ root, changed: () => {} });
+		const own = new BrigadirMemory({ root: join(root, 'brigadir'), shared, changed: () => {} });
+		const { tool } = await setup({ memory: new BotMemory(shared, own) });
+		await tool('memory_save', { kind: 'fact', text: 'Release on Friday' });
+		const id = (await shared.read()).entries[0]!.id;
+		await tool('memory_update', { id, text: 'Release today' });
+		expect((await own.read()).entries).toEqual([]);
+		await tool('memory_save', { kind: 'fact', text: 'Internal', shared: false });
+		await tool('memory_update', { id, text: 'Private exception', shared: false });
+		expect((await own.read()).entries).toMatchObject([
+			{ text: 'Internal' },
+			{ text: 'Private exception', overrides: id },
+		]);
+		expect((await shared.read()).entries).toMatchObject([{ id, text: 'Release today' }]);
+	});
+	it('only Brigadir and the Memory tab can forget a shared fact', async () => {
+		const root = await mkdtemp(join(tmpdir(), 'memory-forget-'));
+		roots.push(root);
+		const shared = new BrigadirMemory({ root, changed: () => {} });
+		const layer = (name: string) =>
+			new BotMemory(
+				shared,
+				new BrigadirMemory({ root: join(root, name), shared, changed: () => {} })
+			);
+		const memory = layer('scout');
+		const scout = await setup({
+			memory,
+			bot: async () => ({ id: 'scout', name: 'Scout', instructions: '', permissions: 'read' }),
+		});
+		const main = await setup({ memory: layer('brigadir') });
+		const { entry } = await shared.save({ kind: 'fact', text: 'Shared' }, { kind: 'manual' });
+		expect(await scout.tool('memory_forget', { id: entry.id })).toMatch(
+			/shared.*Memory tab.*Brigadir/
+		);
+		expect((await shared.read()).entries).toEqual([entry]);
+		const own = await memory.save({ kind: 'fact', text: 'Private' }, { kind: 'manual' });
+		expect(await scout.tool('memory_forget', { id: own.entry.id })).toBe('forgotten');
+		expect(await main.tool('memory_forget', { id: entry.id })).toBe('forgotten');
+		await shared.act({ kind: 'restore', entry });
+		await shared.act({ kind: 'forget', id: entry.id });
+		expect((await shared.read()).entries).toEqual([]);
+	});
 	it('shares one live answer across projections and refuses stale answers', async () => {
 		const attention = vi.fn(),
 			activity = vi.fn(async () => {});
@@ -797,7 +917,7 @@ describe('bot chats', () => {
 		const shared = new BrigadirMemory({ root, changed: () => {} });
 		const memory = new BotMemory(
 			shared,
-			new BrigadirMemory({ shared, root: join(root, 'brigadir'), changed: () => {} })
+			new BrigadirMemory({ shared, root: join(root, 'scout'), changed: () => {} })
 		);
 		const activity = vi.fn(async () => {});
 		const { tool } = await setup({ memory, activity });

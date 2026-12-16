@@ -347,7 +347,10 @@ export function brigadirChatPrompt(input: {
 		`- New work: create_task. A change to work a task covers: send_to_task. Why something was done in a task: ask_task. To save their words or a summary as a note: note.${bot ? '' : " To tell them here later when a task's CI ends, its PR is merged or it is done: watch."}`,
 		...(input.memory !== undefined
 			? [
-					'- Use what Memory says without saying you remembered it: «tell QA» goes to the person Memory names, in the channel it names. When it lacks something, memory_search. When the person tells something worth keeping, memory_save it at once without asking (they see it with Undo); a change to a fact you have: memory_update; a fact that is wrong or gone: memory_forget. Saves and updates are private to this bot by default. Pass shared: true only when the person explicitly asks to share with all bots.',
+					'- Use what Memory says without saying you remembered it: «tell QA» goes to the person Memory names, in the channel it names. When it lacks something, memory_search. When the person tells something worth keeping, memory_save it at once without asking (they see it with Undo); a change to a fact you have: memory_update; a fact that is wrong or gone: memory_forget.',
+					bot
+						? 'Saves and updates are private to this bot by default. Pass shared: true only when the person explicitly asks to share with all bots. Only Brigadir can forget shared facts in chat.'
+						: 'Saves and updates go to Shared by default. Pass shared: false only when the person says the fact is for Brigadir alone.',
 				]
 			: []),
 		...(input.todo && !bot

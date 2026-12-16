@@ -157,7 +157,7 @@ export type BrigadirChatDeps = {
 		read(): Promise<MemoryDoc>;
 		save(input: MemorySave, source: MemorySource): Promise<MemorySaved>;
 		update(id: string, text: string, source: MemorySource, shared?: boolean): Promise<MemorySaved>;
-		forget(id: string): Promise<MemoryEntry>;
+		forget(id: string): Promise<MemoryEntry | null>;
 		used(ids: readonly string[]): Promise<void>;
 	};
 	slack: {
@@ -211,6 +211,8 @@ type Live = {
 	stopped: boolean;
 	options: AgentOption[];
 	controller: AbortController;
+	/** Tool calls cannot outlive the prompt, even if the client drops the call without cancelling. */
+	tools?: AbortController;
 	timer?: ReturnType<typeof setTimeout>;
 	/** spec/settings-modules-and-onboarding#memory-notices: the prompt row of the turn now running; a fact saved in it shows after it. */
 	turn?: number;
@@ -266,7 +268,25 @@ export class BrigadirChats {
 			.flatMap((wait) => (wait.request ? [wait.request] : []))
 			.reverse();
 	}
+	private disposed = false;
+	private directories = new Set<Promise<unknown>>();
+	private async ensure(path: string) {
+		if (this.disposed) throw new Error('This bot is gone.');
+		const work = mkdir(path, { recursive: true, mode: 0o700 });
+		this.directories.add(work);
+		try {
+			await work;
+		} finally {
+			this.directories.delete(work);
+		}
+	}
+	async dispose() {
+		this.disposed = true;
+		this.closeAll();
+		await Promise.allSettled([...this.directories, ...this.writes.values()]);
+	}
 	private async checkPause() {
+		if (this.disposed) throw new Error('This bot is gone.');
 		if (await this.deps.paused?.()) throw new Error('Bot paused');
 	}
 	private dir(id: string) {
@@ -300,7 +320,7 @@ export class BrigadirChats {
 		return isRecord(doc) && isBrigadirChatMeta(doc.chat) ? doc.chat : null;
 	}
 	private async writeMeta(meta: BrigadirChatMeta) {
-		await mkdir(await this.dir(meta.id), { recursive: true, mode: 0o700 });
+		await this.ensure(await this.dir(meta.id));
 		await atomicJson(await safePath(this.deps.root, 'chats', meta.id, 'chat.json'), {
 			schemaVersion: 1,
 			chat: meta,
@@ -398,7 +418,9 @@ export class BrigadirChats {
 					seq: (rows.at(-1)?.seq ?? 0) + 1,
 					at: new Date().toISOString(),
 				} as BrigadirChatRow;
-				await mkdir(await this.dir(id), { recursive: true, mode: 0o700 });
+				const directory = await this.dir(id);
+				if (this.disposed) return full;
+				await this.ensure(directory);
 				await appendFile(
 					await safePath(this.deps.root, 'chats', id, 'events.jsonl'),
 					`${JSON.stringify(full)}\n`,
@@ -463,7 +485,8 @@ export class BrigadirChats {
 		}
 		await this.writeMeta({ ...meta, updatedAt: new Date().toISOString() });
 		void this.broadcastList();
-		const turn = this.turn(id, message, attachments);
+		await this.checkPause();
+		const turn = this.turn(id, message, attachments, !!meta.voice);
 		if (background) void turn.catch(() => {});
 		else await turn;
 	}
@@ -501,23 +524,12 @@ export class BrigadirChats {
 		}
 		return chat;
 	}
-	private async turn(id: string, text: string, attachments: PromptAttachment[] = []) {
-		const voice = (await this.meta(id))?.voice === true;
-		let chat = this.live.get(id);
-		if (!chat) {
-			chat = {
-				id,
-				transport: null,
-				voice,
-				choice: null,
-				busy: false,
-				answering: false,
-				stopped: false,
-				options: [],
-				controller: new AbortController(),
-			};
-			this.live.set(id, chat);
-		}
+	private async turn(id: string, text: string, attachments: PromptAttachment[], voice: boolean) {
+		const chat = this.liveChat(id, voice);
+		if (chat.busy) throw new Error('Brigadir is still answering');
+		chat.stopped = false;
+		const tools = new AbortController();
+		chat.tools = tools;
 		clearTimeout(chat.timer);
 		chat.busy = true;
 		this.deps.send({ kind: 'busy', id, busy: true });
@@ -543,6 +555,7 @@ export class BrigadirChats {
 			// the project is removed it goes on as a plain chat.
 			const own = (await this.meta(id))?.project,
 				scope = own ? projects.find((item) => item.id === own) : undefined;
+			tools.signal.throwIfAborted();
 			if (fresh)
 				await (voice
 					? this.startServer(chat, rows, projects)
@@ -566,40 +579,36 @@ export class BrigadirChats {
 						)
 					).map((item) => ({ ...item.input, id: item.attachment.id }))
 				: [];
-			chat.stopped = false;
+			const prompt = fresh
+				? brigadirChatPrompt({
+						text: said,
+						language: /[а-яіїєґ]/i.test(text) ? 'uk' : this.deps.locale(),
+						today: this.deps.today(),
+						project:
+							scope?.name ??
+							projects.find((item) => item.id === this.deps.openProject())?.name ??
+							null,
+						...(scope ? { scoped: true } : {}),
+						projects: (scope ? [scope] : projects).map(({ name, path }) => ({ name, path })),
+						facts: facts.text,
+						settings: bot ? '' : settingsRegistryText(this.deps.settings()),
+						setups: bot ? '' : await this.unfinishedSetups(),
+						todo: this.deps.todo?.enabled() ?? false,
+						// spec/bots#memory: a bot sees the facts of its own projects and those of no project.
+						memory: await this.memoryText(
+							scope ? [scope.id] : bot ? projects.map((item) => item.id) : null,
+							projects
+						),
+						...(bot ? { bot } : {}),
+					})
+				: brigadirChatFollowUp({ text: said, facts: facts.text });
+			tools.signal.throwIfAborted();
 			chat.answering = true;
 			try {
-				await chat.transport!.send(
-					{
-						kind: 'prompt',
-						text: fresh
-							? brigadirChatPrompt({
-									text: said,
-									language: /[а-яіїєґ]/i.test(text) ? 'uk' : this.deps.locale(),
-									today: this.deps.today(),
-									project:
-										scope?.name ??
-										projects.find((item) => item.id === this.deps.openProject())?.name ??
-										null,
-									...(scope ? { scoped: true } : {}),
-									projects: (scope ? [scope] : projects).map(({ name, path }) => ({ name, path })),
-									facts: facts.text,
-									settings: bot ? '' : settingsRegistryText(this.deps.settings()),
-									setups: bot ? '' : await this.unfinishedSetups(),
-									todo: this.deps.todo?.enabled() ?? false,
-									// spec/bots#memory: a bot sees the facts of its own projects and those of no project.
-									memory: await this.memoryText(
-										scope ? [scope.id] : bot ? projects.map((item) => item.id) : null,
-										projects
-									),
-									...(bot ? { bot } : {}),
-								})
-							: brigadirChatFollowUp({ text: said, facts: facts.text }),
-					},
-					inputs
-				);
+				await chat.transport!.send({ kind: 'prompt', text: prompt }, inputs);
 			} finally {
 				chat.answering = false;
+				tools.abort();
 			}
 			await this.append(id, {
 				kind: 'done',
@@ -607,10 +616,15 @@ export class BrigadirChats {
 				stopped: chat.stopped,
 			});
 		} catch (error) {
-			await this.append(id, {
-				kind: 'failed',
-				message: error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
-			});
+			tools.abort();
+			if (chat.stopped)
+				await this.append(id, { kind: 'done', milliseconds: Date.now() - begun, stopped: true });
+			else
+				await this.append(id, {
+					kind: 'failed',
+					message:
+						error instanceof Error ? error.message.slice(0, 300) : String(error).slice(0, 300),
+				});
 		} finally {
 			chat.busy = false;
 			this.deps.send({ kind: 'busy', id, busy: false });
@@ -619,6 +633,7 @@ export class BrigadirChats {
 	}
 	/** The agent closes 10 min after its last turn — never while a voice session is live on it. */
 	private idle(chat: Live) {
+		if (this.live.get(chat.id) !== chat) return;
 		clearTimeout(chat.timer);
 		if (chat.transport instanceof CodexAppServer && chat.transport.voiceLive) return;
 		chat.timer = setTimeout(() => this.close(chat.id), this.deps.idleMs ?? 600_000);
@@ -638,8 +653,8 @@ export class BrigadirChats {
 			scope?.path ??
 			chatFolder(projects, this.deps.openProject()) ??
 			(this.deps.bot ? join(this.deps.root, 'empty') : this.deps.root);
-		await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
-		if (cwd === join(this.deps.root, 'empty')) await mkdir(cwd, { recursive: true, mode: 0o700 });
+		await this.ensure(this.deps.root);
+		if (cwd === join(this.deps.root, 'empty')) await this.ensure(cwd);
 		// After a restart the same provider and model go on with the journal's session.
 		const last = rows.findLast((row) => row.kind === 'prompt'),
 			started = rows.findLast(
@@ -656,7 +671,10 @@ export class BrigadirChats {
 				: undefined;
 		const mcp = await this.deps.mcp.register(
 			chat.id,
-			(method, params, signal) => this.tool(chat.id, method, params, signal),
+			(method, params, signal) =>
+				this.live.get(chat.id) === chat
+					? this.tool(chat.id, method, params, signal)
+					: Promise.reject(new Error('Chat closed')),
 			this.deps.bot ? botDroppedTools : []
 		);
 		const transport = await AgentTransport.start({
@@ -710,10 +728,16 @@ export class BrigadirChats {
 			return request.options.find((option) => option.kind === 'allow_once')?.id ?? null;
 		return request.options.find((option) => !writeKinds.has(option.kind))?.id ?? null;
 	}
+	async stopAll() {
+		const stops = [...this.live.keys()].map((id) => this.stop(id));
+		for (const [card, wait] of this.waiting) this.answer(wait.chat, card, 'cancel');
+		await Promise.all(stops);
+	}
 	async stop(id: string) {
 		const chat = this.live.get(id);
 		if (!chat?.busy) return;
 		chat.stopped = true;
+		chat.tools?.abort();
 		for (const [card, wait] of this.waiting) if (wait.chat === id) this.answer(id, card, 'cancel');
 		await chat.transport?.send({ kind: 'cancel' }).catch(() => {});
 	}
@@ -722,6 +746,7 @@ export class BrigadirChats {
 		if (!chat) return;
 		this.live.delete(id);
 		clearTimeout(chat.timer);
+		chat.tools?.abort();
 		chat.controller.abort();
 		chat.transport?.close();
 		this.deps.mcp.unregister(id);
@@ -729,6 +754,7 @@ export class BrigadirChats {
 	}
 	closeAll() {
 		for (const id of [...this.live.keys()]) this.close(id);
+		for (const [card, wait] of this.waiting) this.answer(wait.chat, card, 'cancel');
 	}
 	// ---------- voice ----------
 	/** spec/voice#voice-transport: whether this account and this Codex can talk. */
@@ -749,7 +775,7 @@ export class BrigadirChats {
 		const command = this.deps.codex?.() ?? null;
 		if (!command) throw new Error('Codex is not installed');
 		const cwd = chatFolder(projects, this.deps.openProject()) ?? this.deps.root;
-		await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
+		await this.ensure(this.deps.root);
 		const started = rows.findLast(
 			(row) => row.kind === 'event' && row.event.kind === 'session.started'
 		);
@@ -758,7 +784,9 @@ export class BrigadirChats {
 				? started.event.sessionId
 				: undefined;
 		const mcp = await this.deps.mcp.register(chat.id, (method, params, signal) =>
-			this.tool(chat.id, method, params, signal)
+			this.live.get(chat.id) === chat
+				? this.tool(chat.id, method, params, signal)
+				: Promise.reject(new Error('Chat closed'))
 		);
 		chat.transport = await CodexAppServer.start({
 			command,
@@ -806,6 +834,7 @@ export class BrigadirChats {
 			memory: await this.memoryText(null, projects),
 			voice: true,
 		});
+		await this.checkPause();
 		return server.startVoice({ ...input, agentInstructions });
 	}
 	async voiceStop(id: string) {
@@ -859,7 +888,7 @@ export class BrigadirChats {
 	}
 	private async voicePhrase(id: string, text: string) {
 		const said = text.trim().slice(0, brigadirChatLimits.message);
-		if (!said) return;
+		if (!said || (await this.deps.paused?.())) return;
 		const meta = await this.meta(id);
 		if (!meta) return;
 		await this.writeMeta({
@@ -878,7 +907,13 @@ export class BrigadirChats {
 		void this.broadcastList();
 	}
 	/** spec/voice#voice-session: the voice handed work to the agent — a turn as if the person had typed it. */
-	private voiceTurn(chat: Live, finished: Promise<void>): Promise<boolean> {
+	private async voiceTurn(chat: Live, finished: Promise<void>): Promise<boolean> {
+		if (await this.deps.paused?.()) {
+			await chat.transport?.send({ kind: 'cancel' }).catch(() => {});
+			return false;
+		}
+		const tools = new AbortController();
+		chat.tools = tools;
 		clearTimeout(chat.timer);
 		chat.busy = true;
 		chat.answering = true;
@@ -886,6 +921,7 @@ export class BrigadirChats {
 		this.deps.send({ kind: 'busy', id: chat.id, busy: true });
 		const begun = Date.now();
 		void finished
+			.finally(() => tools.abort())
 			.then(
 				() =>
 					this.append(chat.id, {
@@ -905,7 +941,7 @@ export class BrigadirChats {
 				this.deps.send({ kind: 'busy', id: chat.id, busy: false });
 				this.idle(chat);
 			});
-		return Promise.resolve(true);
+		return true;
 	}
 	// ---------- cards the person answers ----------
 	/** The window's answer to a waiting card: `apply` / `cancel` (a setting), `secret` with its value, `start` / `decline` (a task). */
@@ -937,7 +973,7 @@ export class BrigadirChats {
 					resolve(answer);
 				},
 			});
-			if (signal.aborted || this.live.get(chat)?.stopped) abort();
+			if (this.disposed || signal.aborted || this.live.get(chat)?.stopped) abort();
 			else {
 				signal.addEventListener('abort', abort, { once: true });
 				if (request) this.deps.attention?.(request);
@@ -969,10 +1005,18 @@ export class BrigadirChats {
 		params: unknown,
 		signal: AbortSignal
 	): Promise<unknown> {
+		const live = this.live.get(chat);
+		if (live) {
+			if (!live.answering || !live.tools) throw new Error('Turn ended');
+			signal = AbortSignal.any([signal, live.tools.signal]);
+		}
+		await this.checkPause();
+		signal.throwIfAborted();
 		const args = isRecord(params) ? params : {};
 		const str = (name: string) => (typeof args[name] === 'string' ? (args[name] as string) : '');
 		// spec/bots#agent: a bot's chat has only the tools that act on work; a bot that may not start tasks shows why instead.
 		const bot = await this.deps.bot?.();
+		signal.throwIfAborted();
 		if (bot && !botChatTools.includes(method)) throw new Error(`Unknown tool ${method}`);
 		if (bot && method === 'create_task' && bot.permissions === 'read') {
 			await this.card(chat, {
@@ -1023,7 +1067,7 @@ export class BrigadirChats {
 					title: question,
 					at: row.at,
 				});
-				if (action === 'reply' && value) {
+				if (!signal.aborted && action === 'reply' && value) {
 					await this.card(chat, {
 						type: 'question',
 						id,
@@ -1080,22 +1124,25 @@ export class BrigadirChats {
 			case 'todo_lists':
 				return this.todoLists(str('project') || null);
 			case 'memory_save':
-				return this.memorySave(chat, args);
+				return this.memorySave(chat, args, signal);
 			case 'memory_update': {
 				await this.ownFact(str('id'));
+				signal.throwIfAborted();
 				const saved = await this.memoryStore().update(
 					str('id'),
 					str('text'),
 					this.memorySource(chat),
-					args.shared === true
+					typeof args.shared === 'boolean' ? args.shared : undefined
 				);
 				if (saved.change !== 'same') this.record(chat, 'remembered', saved.entry.id);
 				return saved.change === 'same' ? 'unchanged' : 'updated';
 			}
 			case 'memory_forget':
 				await this.ownFact(str('id'));
-				await this.memoryStore().forget(str('id'));
-				return 'forgotten';
+				signal.throwIfAborted();
+				return (await this.memoryStore().forget(str('id')))
+					? 'forgotten'
+					: 'This fact is shared. The person can change it in the Memory tab or ask Brigadir.';
 			case 'memory_search': {
 				const projects = await this.deps.projects().catch(() => []),
 					found = memorySearch(await this.visibleFacts(projects), str('query'), projects);
@@ -1142,7 +1189,7 @@ export class BrigadirChats {
 		const turn = this.live.get(chat)?.turn;
 		return { kind: 'chat', chat, ...(turn ? { turn } : {}) };
 	}
-	private async memorySave(chat: string, args: Record<string, unknown>) {
+	private async memorySave(chat: string, args: Record<string, unknown>, signal: AbortSignal) {
 		if (!isMemoryKind(args.kind)) throw new Error('Unknown kind of fact.');
 		const text = typeof args.text === 'string' ? args.text : '',
 			project =
@@ -1151,10 +1198,11 @@ export class BrigadirChats {
 					: null;
 		if (typeof args.project === 'string' && args.project.trim() && !project)
 			throw new Error(`No project ${args.project}.`);
+		signal.throwIfAborted();
 		const saved = await this.memoryStore().save(
 			{
 				kind: args.kind,
-				shared: args.shared === true,
+				...(typeof args.shared === 'boolean' ? { shared: args.shared } : {}),
 				text,
 				project: project?.id ?? null,
 				person: memoryPersonOf(args.person),
@@ -1283,7 +1331,7 @@ export class BrigadirChats {
 		return isRecord(doc) && Array.isArray(doc.watches) ? (doc.watches as Watch[]) : [];
 	}
 	private async writeWatches(watches: Watch[]) {
-		await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
+		await this.ensure(this.deps.root);
 		await atomicJson(await safePath(this.deps.root, 'watches.json'), { schemaVersion: 1, watches });
 	}
 	private async watch(chat: string, task: TaskKey, kinds: WatchKind[]) {
@@ -1414,7 +1462,7 @@ export class BrigadirChats {
 			prompt: card.prompt,
 			at: row.at,
 		});
-		if (action !== 'start') {
+		if (action !== 'start' || signal.aborted) {
 			await this.card(chat, { ...card, state: 'declined' });
 			return 'declined';
 		}
@@ -1427,6 +1475,8 @@ export class BrigadirChats {
 				return `${bot.name} may no longer start this task: its permission or projects changed.`;
 			}
 		}
+		await this.checkPause();
+		signal.throwIfAborted();
 		const task = await this.deps
 			.createTask({
 				projectId: ids[0]!,
@@ -1460,7 +1510,7 @@ export class BrigadirChats {
 		return isRecord(doc) && isRecord(doc.setups) ? (doc.setups as Setups) : {};
 	}
 	private async writeSetups(setups: Setups) {
-		await mkdir(this.deps.root, { recursive: true, mode: 0o700 });
+		await this.ensure(this.deps.root);
 		await atomicJson(await safePath(this.deps.root, 'setups.json'), { schemaVersion: 1, setups });
 	}
 	private slackSteps(name: string | undefined): BrigadirStep[] {

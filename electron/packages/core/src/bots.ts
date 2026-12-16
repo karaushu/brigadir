@@ -55,6 +55,7 @@ function readFolds(value: unknown): Folded {
 }
 export type Bot = {
 	folded?: Folded;
+	/** Epoch milliseconds of the newest activity shown in All bots. */
 	visited?: number;
 	id: string;
 	name: string;
@@ -131,6 +132,9 @@ export type BotView = {
 	chats: BrigadirChatMeta[];
 	archived: BrigadirChatMeta[];
 	activity: BotActivity[];
+	activityTotal?: number;
+	sinceVisit?: Partial<Record<BotActivityKind, number>>;
+	startedTasks?: TaskKey[];
 	/** The agent is picking its icon / Codex is drawing one (spec/bots#icon). */
 	iconPicking?: boolean;
 	iconGenerating?: boolean;
@@ -145,7 +149,7 @@ export function botWork(
 		tasks.filter((task) => !task.archived).map((task) => [task.projectId + '/' + task.id, task])
 	);
 	return views.flatMap((view) =>
-		botStartedTasks(view.activity).flatMap((key) => {
+		(view.startedTasks ?? botStartedTasks(view.activity)).flatMap((key) => {
 			const id = key.projectId + '/' + key.id;
 			const task = byKey.get(id);
 			if (!task || !['queued', 'working', 'preparing', 'rate-limited'].includes(task.status))
@@ -173,7 +177,8 @@ export type BotPatch = Partial<
 /** spec/bots#storage: the renderer acts through `bots:action`; main owns every file. */
 export type BotAction =
 	| { kind: 'fold'; id: string; section: OverviewSection; requests: string[] | null }
-	| { kind: 'visit'; id: string; count: number }
+	| { kind: 'visit'; id: string; at: number }
+	| { kind: 'activity'; id: string; before: number }
 	| { kind: 'create'; draft: BotDraft }
 	| { kind: 'update'; id: string; patch: BotPatch }
 	| { kind: 'duplicate'; id: string }
@@ -406,7 +411,9 @@ export function isBotAction(value: unknown): value is BotAction {
 		case 'iconReadImage':
 			return id;
 		case 'visit':
-			return id && Number.isSafeInteger(value.count) && (value.count as number) >= 0;
+			return id && Number.isSafeInteger(value.at) && (value.at as number) >= 0;
+		case 'activity':
+			return id && Number.isSafeInteger(value.before) && (value.before as number) > 0;
 		case 'fold':
 			return (
 				id &&

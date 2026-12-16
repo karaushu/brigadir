@@ -106,6 +106,8 @@ describe('Brigadir chat memory (spec/settings-modules-and-onboarding#memory-reca
 		);
 		expect(prompt('')).toContain('id, kind, text):\n(empty)');
 		expect(prompt('')).toContain('memory_save it at once without asking');
+		expect(prompt('')).toContain('Shared by default');
+		expect(prompt('')).toContain('shared: false');
 		expect(prompt()).not.toContain('Memory (');
 		expect(prompt()).not.toContain('memory_save');
 	});

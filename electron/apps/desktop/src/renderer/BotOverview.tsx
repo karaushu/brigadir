@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
 	botRequests,
+	isBotActivity,
 	botWork,
 	relativeAge,
 	t,
@@ -184,6 +185,60 @@ function Events({
 		</>
 	);
 }
+function History({
+	view,
+	context,
+	baseline = 0,
+	count,
+	days = false,
+}: {
+	view: BotView;
+	context: Context;
+	baseline?: number;
+	count: number;
+	days?: boolean;
+}) {
+	const { locale } = context;
+	const [loaded, setLoaded] = useState<BotActivity[]>([]);
+	const [end, setEnd] = useState(false);
+	const [loading, setLoading] = useState(false);
+	// Keep already loaded pages when new events push rows out of the recent window.
+	const lastRecent = Date.parse(view.activity.at(-1)?.at ?? '');
+	const entries = [...view.activity, ...loaded.filter((entry) => Date.parse(entry.at) < lastRecent)]
+		.filter((entry) => Date.parse(entry.at) > baseline)
+		.slice(0, view.activityTotal);
+	const last = entries.at(-1);
+	const load = async () => {
+		if (!last || loading) return;
+		setLoading(true);
+		try {
+			const page = await window.brigadir.botAction({
+				kind: 'activity',
+				id: view.bot.id,
+				before: Date.parse(last.at),
+			});
+			if (!Array.isArray(page) || !page.every(isBotActivity)) throw new Error('Invalid activity');
+			setEnd(!page.length || page.some((entry) => Date.parse(entry.at) <= baseline));
+			setLoaded([...entries, ...page]);
+		} catch {
+			toastError(t(locale, 'Could not load bots.'));
+		} finally {
+			setLoading(false);
+		}
+	};
+	return (
+		<>
+			<Events context={context} view={view} entries={entries} days={days} />
+			{!end && entries.length < count && last && (
+				<div className={s.footer} data-size="s">
+					<Button variant="ghost" disabled={loading} onClick={() => void load()}>
+						{t(locale, loading ? 'Loading…' : 'Show more')}
+					</Button>
+				</div>
+			)}
+		</>
+	);
+}
 function Summary({
 	view,
 	slot,
@@ -197,17 +252,21 @@ function Summary({
 }) {
 	const { locale } = context;
 	const [open, setOpen] = useState(false);
-	const count = view.activity.length;
+	const at = Date.parse(view.activity[0]?.at ?? '');
+	// Acknowledging the visit clears main's counts. Keep this visit's snapshot and add new arrivals.
+	const [initial] = useState(() => ({ at, counts: view.sinceVisit }));
 	useEffect(() => {
-		if (count > (view.bot.visited ?? 0))
+		if (at > (view.bot.visited ?? 0))
 			void window.brigadir
-				.botAction({ kind: 'visit', id: view.bot.id, count })
+				.botAction({ kind: 'visit', id: view.bot.id, at })
 				.catch(() => toastError(t(locale, 'Could not change the bot.')));
-	}, [count, view.bot.id]);
-	if (count <= baseline) return null;
-	const entries = view.activity.slice(0, count - baseline);
-	const counts = new Map<BotActivity['kind'], number>();
-	for (const entry of entries) counts.set(entry.kind, (counts.get(entry.kind) ?? 0) + 1);
+	}, [at, view.bot.id, view.bot.visited, locale]);
+	const counts = new Map(Object.entries(initial.counts ?? {}) as [BotActivity['kind'], number][]);
+	for (const entry of view.activity) {
+		if (Date.parse(entry.at) <= (initial.counts ? initial.at : baseline)) break;
+		counts.set(entry.kind, (counts.get(entry.kind) ?? 0) + 1);
+	}
+	const count = [...counts.values()].reduce((sum, n) => sum + n, 0);
 	return (
 		<section className={s.summary}>
 			<FoldButton open={open} onClick={() => setOpen(!open)}>
@@ -222,7 +281,9 @@ function Summary({
 				</small>
 			</FoldButton>
 			<div className={app.projectDisclosure} data-open={open} inert={!open}>
-				<div>{open && <Events context={context} entries={entries} view={view} />}</div>
+				<div>
+					{open && <History context={context} view={view} baseline={baseline} count={count} />}
+				</div>
 			</div>
 		</section>
 	);
@@ -336,13 +397,22 @@ export function BotOverview({
 	return (
 		<>
 			<Needs context={context} view={view} views={[view]} />
-			<Section locale={locale} view={view} section="activity" count={view.activity.length}>
-				<Events
-					context={context}
-					view={view}
-					entries={history ? view.activity : view.activity.slice(0, 3)}
-					days={history}
-				/>
+			<Section
+				locale={locale}
+				view={view}
+				section="activity"
+				count={view.activityTotal ?? view.activity.length}>
+				{history ? (
+					<History
+						key={view.bot.id}
+						context={context}
+						view={view}
+						days
+						count={view.activityTotal ?? view.activity.length}
+					/>
+				) : (
+					<Events context={context} view={view} entries={view.activity.slice(0, 3)} />
+				)}
 				<More locale={locale} all={history} setAll={setHistory} />
 			</Section>
 			<Work context={context} view={view} items={work} wide={wide} />
@@ -368,11 +438,13 @@ export function AllBots({ state, ...context }: Context & { state: BotsState | nu
 	const { locale } = context;
 	const bots = state?.bots ?? [];
 	const work = botWork(bots, context.tasks);
-	// Keep this visit’s starting counts as main acknowledges each displayed journal.
+	// Keep this visit’s starting timestamps as main acknowledges each displayed journal.
 	const [baseline] = useState(() => new Map<string, number>());
 	for (const view of bots)
 		if (!baseline.has(view.bot.id)) baseline.set(view.bot.id, view.bot.visited ?? 0);
-	const changed = bots.filter((v) => v.activity.length > (baseline.get(v.bot.id) ?? 0));
+	const changed = bots.filter(
+		(v) => Date.parse(v.activity[0]?.at ?? '') > (baseline.get(v.bot.id) ?? 0)
+	);
 	const empty = !changed.length && !botRequests(bots).length && !work.some((item) => !item.waiting);
 	return (
 		<section className={w.window} aria-label={t(locale, 'All bots')} data-bots-all-screen>

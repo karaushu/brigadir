@@ -1041,6 +1041,16 @@ export function mcpRow(
 					.join('\n') || null;
 			break;
 		}
+		// spec/todo-and-slack-inbox#todo-agent-tools: the to-do by its title; the answer (list, project, reminder) unfolds under it.
+		case 'todo_add':
+			detail = plain(str(a.title));
+			break;
+		case 'todo_remind':
+			detail = plain(str(a.item));
+			break;
+		case 'todo_lists':
+			detail = plain(str(a.project));
+			break;
 		case 'console_read': {
 			// The raw text: a log's first line keeps its indent.
 			const output = typeof r.output === 'string' ? r.output : null;

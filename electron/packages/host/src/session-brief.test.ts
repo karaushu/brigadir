@@ -21,6 +21,7 @@ import {
 	subagentBrief,
 	sessionBrief,
 	schedulesBrief,
+	todoBrief,
 	worktreeBrief,
 	type CrewContext,
 } from './crew';
@@ -260,4 +261,38 @@ it('tells an agent with create_task to schedule work for later, only with the sc
 	expect(sessionBrief({ ...worker, role: 'lead' }, 'claude', on)).not.toContain(schedulesBrief);
 	expect(sessionBrief({ ...worker, role: 'reviewer' }, 'claude', on)).not.toContain(schedulesBrief);
 	expect(sessionBrief({ ...worker, role: 'arbiter' }, 'claude', on)).not.toContain(schedulesBrief);
+});
+
+// spec/agents-and-providers#session-brief, spec/todo-and-slack-inbox#todo-agent-tools: a reminder for the person is a to-do with a reminder.
+it('tells the root agent that a reminder for the person is a to-do with a reminder, only with the todo module on (spec/agents-and-providers#session-brief)', () => {
+	const on = { tools: { ...allOn, todo: true } };
+	expect(todoBrief).toContain('todo_add');
+	expect(todoBrief).toContain('remind');
+	// A schedule stays for work an agent does later.
+	expect(todoBrief).toMatch(/schedule/i);
+	const auto: CrewContext = { ...foreman, role: 'auto' };
+	for (const provider of ['claude', 'codex'] as const) {
+		expect(sessionBrief(null, provider, on), provider).toContain(todoBrief);
+		expect(sessionBrief(foreman, provider, on), provider).toContain(todoBrief);
+		expect(sessionBrief(auto, provider, on), provider).toContain(todoBrief);
+	}
+	// Both modules on: both sentences.
+	const both = sessionBrief(null, 'claude', { tools: { ...allOn, todo: true, schedules: true } });
+	expect(both).toContain(todoBrief);
+	expect(both).toContain(schedulesBrief);
+	// Module off or not said: no sentence.
+	expect(sessionBrief(null, 'claude', { tools: { ...allOn, todo: false } })).not.toContain(
+		todoBrief
+	);
+	expect(sessionBrief(null, 'claude', { tools: allOn })).not.toContain(todoBrief);
+	expect(sessionBrief(null, 'claude')).not.toContain(todoBrief);
+	expect(sessionBrief(foreman, 'claude', { tools: { ...allOn, schedules: true } })).not.toContain(
+		todoBrief
+	);
+	// Crew workers, reviewers and the arbiter have no to-do tools.
+	for (const role of ['developer', 'lead', 'reviewer', 'arbiter'] as const)
+		for (const provider of ['claude', 'codex'] as const)
+			expect(sessionBrief({ ...worker, role }, provider, on), `${role} ${provider}`).not.toContain(
+				todoBrief
+			);
 });

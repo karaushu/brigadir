@@ -4127,6 +4127,11 @@ export async function startHost(config: HostConfig) {
 		}
 		if (method === 'add_folder') return addFolderTool(params, signal);
 		if (method === 'slack_post') return slackPostTool(params, signal);
+		// spec/todo-and-slack-inbox#todo-agent-tools: main keeps the person's to-do lists.
+		if (method === 'todo_add' || method === 'todo_remind' || method === 'todo_lists') {
+			if (!ui) throw new Error('To-dos need the application');
+			return ui.request(method, params);
+		}
 		if (method !== 'ask_user') throw new Error('Method is not available to this role');
 		return ask(params, signal);
 	}

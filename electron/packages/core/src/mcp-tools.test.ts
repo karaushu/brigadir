@@ -522,3 +522,46 @@ describe('mcp calls (spec/chat#mcp-calls)', () => {
 		});
 	});
 });
+
+describe('to-do tools in a task’s chat (spec/todo-and-slack-inbox#todo-agent-tools)', () => {
+	it('a row names the to-do by its title, and the answer unfolds under it', () => {
+		const answer = 'Added to Inbox (Brigadir), reminder 2026-12-17T09:00:00.000Z (Europe/Kyiv).';
+		const add = mcpRow(
+			'en',
+			claude(
+				'todo_add',
+				{ title: '  Look at the PR  ', remind: { at: '2026-12-17T11:00' } },
+				answer
+			),
+			'done'
+		)!;
+		expect(add.module).toBe('human');
+		expect(add.title).toBe(t('en', 'Added a to-do'));
+		expect(add.detail).toEqual([{ kind: 'text', text: 'Look at the PR' }]);
+		expect(add.text).toBe(answer);
+		expect(mcpRow('uk', codex('todo_add', { title: 'Глянути PR' }), 'running')!.detail).toEqual([
+			{ kind: 'text', text: 'Глянути PR' },
+		]);
+		const remind = mcpRow(
+			'en',
+			claude('todo_remind', { item: 'item-1' }, 'Removed the reminder of «Look at the PR».'),
+			'done'
+		)!;
+		expect(remind.title).toBe(t('en', 'Set a reminder'));
+		expect(remind.detail).toEqual([{ kind: 'text', text: 'item-1' }]);
+		expect(remind.text).toBe('Removed the reminder of «Look at the PR».');
+		const lists = mcpRow(
+			'en',
+			claude('todo_lists', { project: 'Brigadir' }, 'Release (Brigadir) — 1 of 2 done'),
+			'done'
+		)!;
+		expect(lists.title).toBe(t('en', 'Read to-do lists'));
+		expect(lists.detail).toEqual([{ kind: 'text', text: 'Brigadir' }]);
+		expect(lists.text).toBe('Release (Brigadir) — 1 of 2 done');
+		// Every list: no second line.
+		expect(mcpRow('en', claude('todo_lists', {}, 'No to-do lists.'), 'done')!.detail).toEqual([]);
+		// Our tools skip the agent's permission card (spec/agents-and-providers#tool-permissions).
+		for (const tool of ['todo_add', 'todo_remind', 'todo_lists'])
+			expect(skipsAgentPermission(claude(tool, {})), tool).toBe(true);
+	});
+});

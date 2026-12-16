@@ -11,6 +11,14 @@ import { NoteChats } from './note-chats';
 import { dispatcher, type Dispatcher } from './bot-dispatch';
 import { recoverBotJoints } from './joint-chat';
 import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
+import {
+	todoAddTool,
+	todoListsTool,
+	todoProjectOf,
+	todoRemindOf,
+	todoRemindTool,
+	type TodoToolStore,
+} from './todo-tools';
 import { BotStore } from './bots';
 import {
 	shareChats,
@@ -1214,6 +1222,39 @@ const sessions = new Sessions(
 		}
 		// spec/tasks#task-messages: the agent's `tasks_list` and `task_send` — the other tasks of this project.
 		if (method === 'tasks_list') return { tasks: await projectTasksFor(key) };
+		// spec/todo-and-slack-inbox#todo-agent-tools: the person's to-dos; `todo_add` without a project goes to the task's.
+		if (method === 'todo_add' || method === 'todo_remind' || method === 'todo_lists') {
+			if (!appliedSettings.modules.todo) throw new Error(moduleOffMessages.todo);
+			const args = isRecord(params) ? params : {},
+				str = (name: string) => (typeof args[name] === 'string' ? args[name] : '');
+			const store = todoTools(),
+				projects = (
+					await readWorkspace(
+						process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
+					)
+				).projects.map(({ id, name }) => ({ id, name }));
+			if (method === 'todo_lists') return todoListsTool(store, projects, str('project') || null);
+			if (method === 'todo_remind')
+				return todoRemindTool(
+					store,
+					str('item'),
+					str('at') ? todoRemindOf(args.at, args.repeat, args.sound) : null
+				);
+			const project = str('project')
+				? todoProjectOf(projects, str('project'))
+				: (projects.find((item) => item.id === key.projectId) ?? null);
+			const remind = isRecord(args.remind)
+				? todoRemindOf(args.remind.at, args.remind.repeat, args.remind.sound)
+				: null;
+			return (
+				await todoAddTool(store, project, {
+					title: str('title'),
+					description: str('description'),
+					list: str('list') || null,
+					remind,
+				})
+			).text;
+		}
 		if (
 			method === 'task_send' &&
 			isRecord(params) &&
@@ -1801,6 +1842,16 @@ const sharedNotesStore = () => (notesStoreOnce ??= NotesStore.at(process.env.BRI
  * spec/todo-and-slack-inbox#todo-file: one store for every writer of to-dos (windows, the Brigadir chat, the Slack section), so writes of a list
  * queue; each change reaches every window (`todo:changed`). The Slack section adds with `addItem` and undoes with `removeItem`.
  */
+/** spec/todo-and-slack-inbox#todo-chat-tools, spec/todo-and-slack-inbox#todo-agent-tools: the lists the to-do tools of chats and agents use. */
+function todoTools(): TodoToolStore {
+	return {
+		enabled: () => appliedSettings.modules.todo,
+		addItem: async (input) => (await sharedTodoStore()).addItem(input),
+		lists: async () => (await sharedTodoStore()).lists(),
+		setRemind: async (listId, itemId, remind) =>
+			(await sharedTodoStore()).updateItem(listId, itemId, { remind }),
+	};
+}
 let todoStoreOnce: Promise<TodoStore> | undefined;
 const sharedTodoStore = () =>
 	(todoStoreOnce ??= TodoStore.at(
@@ -5160,13 +5211,7 @@ void app.whenReady().then(async () => {
 			return id;
 		},
 		// spec/todo-and-slack-inbox#todo-chat-tools: todo_add and todo_lists while the Todo module is on.
-		todo: {
-			enabled: () => appliedSettings.modules.todo,
-			addItem: async (input) => (await sharedTodoStore()).addItem(input),
-			lists: async () => (await sharedTodoStore()).lists(),
-			setRemind: async (listId, itemId, remind) =>
-				(await sharedTodoStore()).updateItem(listId, itemId, { remind }),
-		},
+		todo: todoTools(),
 		openExternal: (url) => void shell.openExternal(url),
 		memory: memoryOf(brigadirBotId),
 		paused: async () => brigadirPaused,

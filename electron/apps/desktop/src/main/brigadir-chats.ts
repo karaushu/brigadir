@@ -8,6 +8,16 @@ import {
 	type Member,
 	type JointChat,
 } from '@brigadir/core';
+import {
+	todoAddTool,
+	todoListsTool,
+	todoProjectOf,
+	todoRemindOf,
+	todoRemindTool,
+	type TodoToolStore,
+} from './todo-tools';
+export { todoRemindOf };
+
 import type { Dispatcher, HandoffTools } from './bot-dispatch';
 import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
 import { statSync } from 'node:fs';
@@ -78,13 +88,7 @@ import {
 	type Locale,
 	type PermissionRequest,
 	type TaskKey,
-	type TodoList,
 	moduleOffMessages,
-	todoListsText,
-	todoRemindText,
-	newTodoRemind,
-	isTodoRepeat,
-	isSoundName,
 	type TodoRemind,
 	memoryBlock,
 	memoryLine,
@@ -98,30 +102,6 @@ import {
 	type BotActivity,
 	type BotRequest,
 } from '@brigadir/core';
-/**
- * spec/todo-and-slack-inbox#todo-chat-tools: a reminder from the agent's arguments — `at` ISO (a local time is the computer's), in the
- * future; `sound` a sound's name or `none`; the zone is the computer's.
- */
-export function todoRemindOf(at: unknown, repeat: unknown, sound: unknown): TodoRemind {
-	const ms = typeof at === 'string' ? Date.parse(at) : NaN;
-	if (!Number.isFinite(ms))
-		throw new Error('at is not a time: pass ISO 8601, like 2026-12-08T17:00.');
-	if (ms <= Date.now()) throw new Error('at is in the past.');
-	if (repeat !== undefined && !isTodoRepeat(repeat))
-		throw new Error('repeat takes daily, weekdays, weekly or monthly.');
-	const named =
-		typeof sound === 'string' && sound.trim().toLowerCase() !== 'none' ? sound.trim() : null;
-	if (named !== null && !isSoundName(named)) throw new Error('sound is not a sound name.');
-	return newTodoRemind(
-		{
-			at: new Date(ms).toISOString(),
-			repeat: repeat ?? null,
-			...(sound === undefined ? {} : { sound: named }),
-		},
-		Intl.DateTimeFormat().resolvedOptions().timeZone
-	);
-}
-
 /** spec/settings-modules-and-onboarding#brigadir-chat: what the chat needs from the rest of main; injected so a test runs without Electron. */
 export type BrigadirChatDeps = {
 	dispatcher?: Dispatcher;
@@ -176,20 +156,7 @@ export type BrigadirChatDeps = {
 	/** Saves a note in Notes; its id. */
 	createNote(project: string | null, text: string): Promise<string>;
 	/** spec/todo-and-slack-inbox#todo-chat-tools: the Todo module's lists while it is on; absent — no to-do tools. */
-	todo?: {
-		enabled(): boolean;
-		addItem(input: {
-			project: string | null;
-			list: string | null;
-			title: string;
-			description: string;
-			source: null;
-			remind?: TodoRemind;
-		}): Promise<{ listId: string; listName: string; project: string | null; itemId: string }>;
-		lists(): Promise<TodoList[]>;
-		/** spec/todo-and-slack-inbox#todo-chat-tools: `todo_remind` — sets, changes or (null) removes an item's reminder. */
-		setRemind(listId: string, itemId: string, remind: TodoRemind | null): Promise<unknown>;
-	};
+	todo?: TodoToolStore;
 	openExternal(url: string): void;
 	/** spec/settings-modules-and-onboarding#brigadir-memory: Brigadir memory; absent — no memory block and no memory tools answer. */
 	memory?: {
@@ -2084,12 +2051,7 @@ export class BrigadirChats {
 	}
 	/** A project by id or name (any case); `none` and null — No project. */
 	private async projectOf(project: string | null) {
-		if (!project || project.trim().toLowerCase() === 'none') return null;
-		const found = (await this.deps.projects()).find(
-			(item) => item.id === project || item.name.toLowerCase() === project.trim().toLowerCase()
-		);
-		if (!found) throw new Error(`No project ${project}.`);
-		return found;
+		return todoProjectOf(await this.deps.projects(), project);
 	}
 	private async todoAdd(
 		chat: string,
@@ -2104,14 +2066,7 @@ export class BrigadirChats {
 		const todo = this.todoStore();
 		if (!input.title.trim()) throw new Error('title is empty.');
 		const project = await this.projectOf(input.project);
-		const added = await todo.addItem({
-			project: project?.id ?? null,
-			list: input.list,
-			title: input.title,
-			description: input.description,
-			source: null,
-			...(input.remind ? { remind: input.remind } : {}),
-		});
+		const { added, text } = await todoAddTool(todo, project, input);
 		await this.card(chat, {
 			type: 'todo',
 			id: randomUUID(),
@@ -2122,48 +2077,13 @@ export class BrigadirChats {
 			project: project?.name ?? null,
 			...(input.remind ? { remind: input.remind } : {}),
 		});
-		return `Added to ${added.listName || 'Untitled list'} (${project?.name ?? 'No project'})${input.remind ? `, ${todoRemindText(input.remind, false)}` : ''}.`;
+		return text;
 	}
-	/** spec/todo-and-slack-inbox#todo-chat-tools: `todo_remind` — the item by id, else by title (an exact title first, then one that contains it). */
 	private async todoRemind(item: string, remind: TodoRemind | null) {
-		const todo = this.todoStore();
-		const lists = await todo.lists(),
-			wanted = item.trim().toLowerCase(),
-			all = lists.flatMap((list) => list.items.map((one) => ({ list, item: one })));
-		const byId = all.filter((one) => one.item.id === item.trim());
-		const exact = all.filter(
-			(one) => !one.item.done && one.item.title.trim().toLowerCase() === wanted
-		);
-		const found = byId.length
-			? byId
-			: exact.length
-				? exact
-				: all.filter((one) => !one.item.done && one.item.title.toLowerCase().includes(wanted));
-		if (!found.length) throw new Error(`No to-do «${item}». Call todo_lists for the ids.`);
-		if (found.length > 1)
-			throw new Error(
-				`Several to-dos match «${item}»: ${found
-					.slice(0, 8)
-					.map((one) => `[${one.item.id}] ${one.item.title}`)
-					.join('; ')}. Pass the id.`
-			);
-		const { list, item: target } = found[0]!;
-		await todo.setRemind(list.id, target.id, remind);
-		return remind
-			? `Reminder on «${target.title}»: ${todoRemindText(remind, false)}.`
-			: `Removed the reminder of «${target.title}».`;
+		return todoRemindTool(this.todoStore(), item, remind);
 	}
 	private async todoLists(project: string | null) {
-		const todo = this.todoStore();
-		const projects = await this.deps.projects();
-		const only = project === null ? undefined : ((await this.projectOf(project))?.id ?? null);
-		const lists = (await todo.lists()).filter(
-			(list) => only === undefined || list.project === only
-		);
-		return todoListsText(
-			lists,
-			(id) => projects.find((item) => item.id === id)?.name ?? 'No project'
-		);
+		return todoListsTool(this.todoStore(), await this.deps.projects(), project);
 	}
 	private async watches() {
 		if (!this.deps.watchEngine) throw Error('Triggers unavailable');

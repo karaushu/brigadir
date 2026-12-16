@@ -501,6 +501,10 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'save_source',
 			'review_reply',
 			'add_folder',
+			// spec/todo-and-slack-inbox#todo-agent-tools: Todo is on by default.
+			'todo_add',
+			'todo_remind',
+			'todo_lists',
 			'commands_list',
 			'commands_run',
 			'commands_output',
@@ -543,6 +547,10 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'ready_to_look',
 			'review_reply',
 			'add_folder',
+			// spec/todo-and-slack-inbox#todo-agent-tools: Todo is on by default.
+			'todo_add',
+			'todo_remind',
+			'todo_lists',
 			'commands_list',
 			'commands_run',
 			'commands_output',
@@ -598,6 +606,10 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'save_source',
 			'review_reply',
 			'add_folder',
+			// spec/todo-and-slack-inbox#todo-agent-tools: Todo is on by default.
+			'todo_add',
+			'todo_remind',
+			'todo_lists',
 			'console_list',
 			'console_read',
 			'editor_state',
@@ -742,6 +754,72 @@ it("gives crew workers the browser, the simulator, the project commands and the 
 	expect(off.some((name) => /^(browser|simulator|commands)_/.test(name))).toBe(false);
 	// spec/terminal-and-cli-agents#agent-console-tools: the console is no module; a worker reads its own with every module off.
 	expect(off).toEqual(expect.arrayContaining(['console_list', 'console_read']));
+});
+
+it('serves the to-do tools to the root agent of a task while Todo is on, never to crew workers (spec/todo-and-slack-inbox#todo-agent-tools, spec/agents-and-providers#tools-awareness)', async () => {
+	const todo = ['todo_add', 'todo_remind', 'todo_lists'];
+	const names = (role: CrewProcessRole | null, modules: AppModules = defaultModules) =>
+		(mcpTools(role, modules).list.tools as { name: string }[]).map((tool) => tool.name);
+	for (const role of [null, 'foreman', 'auto'] as const) {
+		expect(names(role), String(role)).toEqual(expect.arrayContaining(todo));
+		expect(names(role, allModules), String(role)).toEqual(expect.arrayContaining(todo));
+		// Todo off: nobody gets them.
+		for (const name of todo)
+			expect(names(role, { ...defaultModules, todo: false }), String(role)).not.toContain(name);
+	}
+	for (const role of ['developer', 'lead', 'reviewer', 'arbiter'] as const)
+		for (const name of todo) expect(names(role, allModules), role).not.toContain(name);
+	// spec/agents-and-providers#tool-permissions: todo_lists only reads; todo_add and todo_remind change the lists.
+	const listed = mcpTools(null).list.tools as {
+		name: string;
+		description: string;
+		annotations?: { readOnlyHint?: boolean };
+	}[];
+	const tool = (name: string) => listed.find((item) => item.name === name)!;
+	expect(tool('todo_lists').annotations).toEqual({ readOnlyHint: true });
+	expect(tool('todo_add').annotations).toBeUndefined();
+	expect(tool('todo_remind').annotations).toBeUndefined();
+	// The description says when: a reminder for the person, not work for an agent later.
+	expect(tool('todo_add').description).toContain('create_task');
+	// The call goes to the host as it came; a session that kept its list hears the module sentence once Todo is off.
+	let value: AppModules = { ...defaultModules };
+	const calls: [string, unknown][] = [];
+	const mcp = await served(
+		null,
+		async (method, params) => {
+			calls.push([method, params]);
+			return 'Added to Inbox (Brigadir).';
+		},
+		{ current: () => value, subscribe: () => () => {} }
+	);
+	try {
+		const args = {
+			title: 'Look at the PR',
+			remind: { at: '2026-12-17T11:00', repeat: 'daily' },
+		};
+		mcp.send(request(1, 'tools/call', { name: 'todo_add', arguments: args }));
+		expect(JSON.parse(await mcp.reply(1)).result).toEqual({
+			content: [{ type: 'text', text: 'Added to Inbox (Brigadir).' }],
+		});
+		mcp.send(request(2, 'tools/call', { name: 'todo_remind', arguments: { item: 'item-1' } }));
+		await mcp.reply(2);
+		mcp.send(request(3, 'tools/call', { name: 'todo_lists', arguments: {} }));
+		await mcp.reply(3);
+		expect(calls).toEqual([
+			['todo_add', args],
+			['todo_remind', { item: 'item-1' }],
+			['todo_lists', {}],
+		]);
+		value = { ...defaultModules, todo: false };
+		mcp.send(request(4, 'tools/call', { name: 'todo_add', arguments: args }));
+		expect(JSON.parse(await mcp.reply(4)).result).toEqual({
+			content: [{ type: 'text', text: 'Todo is off in Settings.' }],
+			isError: true,
+		});
+		expect(calls).toHaveLength(3);
+	} finally {
+		await mcp.close();
+	}
 });
 
 it('gives request_review and review_reply to a solo agent, a foreman and a crew developer, never to a reviewer (spec/reviews#request-tool)', () => {

@@ -73,6 +73,7 @@ const networkDescription =
 	'Requests of the page in the browser of this task (Fetch, XHR, EventSource, WebSocket), newest last; an open request shows its state (pending or streaming), how long it has been open, bytes received and messages so far. With requestId: response headers and the body (text up to 16 KiB); for an event stream or a WebSocket, its newest messages. The human sees the same page.';
 /** spec/agents-and-providers#tool-permissions: tools that only read; `readOnlyHint` lets Claude call them in plan mode as it calls Read. */
 const readOnlyTools = new Set([
+	'todo_lists',
 	'browser_state',
 	'browser_read',
 	'browser_console',
@@ -148,6 +149,11 @@ const whenToUse: Record<string, string> = {
 	review_before_pr:
 		'Call it when the work of this task is done, your own checks passed and you are about to open a pull request yourself (gh pr create or any other way): call it instead of opening the pull request, and open it only when Brigadir tells you to. Do not call it after small steps. Call it even while another review runs: Brigadir starts it when that review ends.',
 	add_folder: 'Use it when the work needs files outside the project, such as a sibling repository.',
+	todo_add:
+		'Use it when the person asks to be reminded of something they will do themselves, or to add it to their to-do list; «remind me tomorrow at 11:00 to look at the PR» is one call with remind. Not for work an agent should do later: that is create_task with start: schedule.',
+	todo_remind:
+		'Use it when the person asks to be reminded of a to-do that is already on a list, or to move or drop its reminder.',
+	todo_lists: 'Call it before todo_add when you are not sure which list fits.',
 	slack_post: slackPostWhen(null),
 	browser_open:
 		'Use it after you change anything a person sees in a web app: open the local page and check it yourself instead of asking the person to.',
@@ -490,6 +496,45 @@ const humanTools: Tool[] = [
 			thread: z.string().trim().min(1).max(500).optional(),
 		},
 		run: async (args, call, signal) => text(await call('slack_post', args, signal)),
+	},
+	// spec/todo-and-slack-inbox#todo-agent-tools: the person's own to-do lists, the same tools as the Brigadir chat's; the project defaults to the task's.
+	{
+		name: 'todo_add',
+		description:
+			"Add a to-do to the person's Todo in Brigadir: something the person does themselves, not an agent. title; description: optional Markdown; project: a project's name, \"none\" for No project, left out — this task's project; list: a list's name (a missing list in that project is made; left out — the project's most recently changed list, else a new list Inbox). remind: a reminder at a time — at is ISO 8601 (with an offset, or a local time like 2026-12-17T11:00 in this computer's zone), repeat daily, weekdays, weekly or monthly, sound an installed sound's name or none (left out — the person's default). At its time Brigadir shows a notification and plays the sound, also when this session is closed. Returns where the to-do went.",
+		shape: {
+			title: z.string().trim().min(1).max(500),
+			description: z.string().max(20_000).optional(),
+			project: z.string().trim().min(1).max(200).optional(),
+			list: z.string().trim().min(1).max(120).optional(),
+			remind: z
+				.object({
+					at: z.string().trim().min(1).max(40),
+					repeat: z.enum(['daily', 'weekdays', 'weekly', 'monthly']).optional(),
+					sound: z.string().trim().min(1).max(64).optional(),
+				})
+				.optional(),
+		},
+		run: async (args, call, signal) => text(await call('todo_add', args, signal)),
+	},
+	{
+		name: 'todo_remind',
+		description:
+			"Set, change or remove the reminder of a to-do already in the person's Todo. item: the to-do's id from todo_lists (item-…) or its title. at: ISO 8601 (with an offset, or a local time in this computer's zone); left out — the reminder is removed. repeat: daily, weekdays, weekly or monthly. sound: an installed sound's name or none.",
+		shape: {
+			item: z.string().trim().min(1).max(500),
+			at: z.string().trim().min(1).max(40).optional(),
+			repeat: z.enum(['daily', 'weekdays', 'weekly', 'monthly']).optional(),
+			sound: z.string().trim().min(1).max(64).optional(),
+		},
+		run: async (args, call, signal) => text(await call('todo_remind', args, signal)),
+	},
+	{
+		name: 'todo_lists',
+		description:
+			"The person's to-do lists in Brigadir: each list's name, project, how many items are done and its open items with their ids and reminders. project: only that project's lists (a name, or \"none\" for lists without one).",
+		shape: { project: z.string().trim().min(1).max(200).optional() },
+		run: async (args, call, signal) => text(await call('todo_lists', args, signal)),
 	},
 	...(['open', 'state', 'read', 'console', 'network', 'screenshot'] as const).map((kind): Tool => ({
 		name: `browser_${kind}`,

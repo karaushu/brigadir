@@ -8,7 +8,7 @@ and what is for information, with a summary of each day and week; anything there
 ## Todo
 
 Module `todo` (`Todo` · `To-do lists, by project or without one.`), on by default, no own settings. Off: removes the
-rail tile, the menu items, `Add to Todo` in the Slack section and bot suggestions and the chat tools; files in `~/.brigadir/todo/` stay and
+rail tile, the menu items, `Add to Todo` in the Slack section and bot suggestions and the [to-do tools](#todo-chat-tools) of chats and agents; files in `~/.brigadir/todo/` stay and
 return when it is switched on.
 
 <a id="todo-entry"></a>
@@ -111,13 +111,20 @@ one whose day the month lacks. That day falls on the month's last day, and the n
 per list; a change from the Slack section or the chat while the list is open shows at once (`todo:changed`).
 
 <a id="todo-chat-tools"></a>
-### Brigadir chat tools
+### To-do tools for chats and agents
 
 The [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat-tools) gets `todo_add {title, description?, project?,
 list?, remind?}` (the list by name; a missing list in that project is made; `remind` is `{at, repeat?, sound?}` in the
 computer's zone, so «нагадай о 17:00 подзвонити» is one call), `todo_remind {item, at?, repeat?, sound?}` (sets,
 changes or, with no `at`, removes the reminder of an existing item) and `todo_lists {project?}` (names, counts, open
 items with their reminders). `todo_add` leaves a card with the item, its reminder chip and `Open list`.
+
+<a id="todo-agent-tools"></a>
+The root agent of a task (solo, Auto, foreman: the agents with the person's tools,
+[tools-awareness](agents-and-providers.md#tools-awareness)) gets the same three tools while the module is on, so «нагадай
+мені завтра об 11:00 глянути PR» becomes a to-do with a reminder, not a task. Its `todo_add` without `project` goes to
+the task's project; `project: "none"` is `No project`. The tool row in the task's chat shows the to-do's title, and the
+answer — the list, the project and the reminder — unfolds under it. Crew workers, reviewers and the arbiter do not get them.
 
 <a id="slack-inbox"></a>
 ## Slack section

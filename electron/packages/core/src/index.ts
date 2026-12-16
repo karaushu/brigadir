@@ -104,6 +104,7 @@ export * from './todo-reminder';
 export * from './schedules';
 export * from './slack';
 export * from './slack-mentions';
+export * from './slack-dm-waits';
 export * from './slack-answers';
 export * from './slack-watches';
 export * from './slack-inbox';

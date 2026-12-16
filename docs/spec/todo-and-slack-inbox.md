@@ -137,6 +137,9 @@ a reply goes back from here. It reads Slack as the person, so it needs the perso
   manifest the setup builds carries them; an app made before needs `Reinstall to Workspace`. The token is sealed like
   the bot's (`~/.brigadir/slack/user-token.json`, `KeyVault`) only after `auth.test` accepts it, and never reaches the
   renderer, a log or an agent; the user scopes its `x-oauth-scopes` lacks are named.
+- **Not the bot's waited replies**: a reply to a direct message the bot
+  [waits an answer for](notifications-slack-notes-and-schedules.md#slack-dm-wait) is taken by that wait and is never
+  kept here, whatever it mentions.
 - **Your account**: section of the [Slack settings popup](notifications-slack-notes-and-schedules.md#slack-bot) —
   `User token` (field, `Connect`); connected: the person's name · team, `Disconnect`, `Replace token…`, the missing
   scopes or `Slack refused the token · <code>`; and the switch `Count @here and @channel` (`settings.json`

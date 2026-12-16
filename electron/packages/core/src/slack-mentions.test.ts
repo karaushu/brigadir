@@ -799,4 +799,113 @@ describe('a direct message from the bot (spec/notifications-slack-notes-and-sche
 			'⛔ *Не вийшло* — від повідомлення нічого не лишилося для надсилання'
 		);
 	});
+	// spec/notifications-slack-notes-and-schedules#slack-dm-wait
+	it('reads `wait` and `then` of a dm line: `then` with both fields means `wait`, a broken one is dropped', () => {
+		const step = (json: string) => slackAgentSteps(`ACTION dm ${json}`).actions[0];
+		expect(step('{"to": "Igor", "text": "hi", "wait": true}')).toEqual({
+			kind: 'dm',
+			to: ['Igor'],
+			text: 'hi',
+			wait: true,
+		});
+		// `then` alone means `wait` too; its fields are trimmed.
+		expect(
+			step(
+				'{"to": "Igor", "text": "hi", "then": {"if": " confirms it works ", "reply": " Дякую! "}}'
+			)
+		).toEqual({
+			kind: 'dm',
+			to: ['Igor'],
+			text: 'hi',
+			wait: true,
+			then: { if: 'confirms it works', reply: 'Дякую!' },
+		});
+		expect(
+			step(
+				'{"to": "Igor", "text": "hi", "wait": true, "then": {"if": "confirms", "reply": "Thanks"}}'
+			)
+		).toEqual({
+			kind: 'dm',
+			to: ['Igor'],
+			text: 'hi',
+			wait: true,
+			then: { if: 'confirms', reply: 'Thanks' },
+		});
+		// `then` missing a field is dropped; it then asks for no wait by itself.
+		for (const then of [
+			'{"if": "confirms"}',
+			'{"reply": "Thanks"}',
+			'{"if": "  ", "reply": "Thanks"}',
+			'{"if": "confirms", "reply": ""}',
+			'{"if": 42, "reply": "Thanks"}',
+			'{}',
+			'"Thanks"',
+			'null',
+			'["confirms", "Thanks"]',
+		]) {
+			const alone = step(`{"to": "Igor", "text": "hi", "then": ${then}}`);
+			expect(alone, then).toEqual(sent);
+			expect(alone && 'wait' in alone, then).toBe(false);
+			expect(alone && 'then' in alone, then).toBe(false);
+			const waited = step(`{"to": "Igor", "text": "hi", "wait": true, "then": ${then}}`);
+			expect(waited, then).toEqual({ ...sent, wait: true });
+			expect(waited && 'then' in waited, then).toBe(false);
+		}
+		// Without `wait` the fields are absent; only `true` asks to wait.
+		const plain = step('{"to": "Igor", "text": "hi"}');
+		expect(plain).toEqual(sent);
+		expect(Object.keys(plain ?? {}).sort()).toEqual(['kind', 'text', 'to']);
+		for (const wait of ['false', '"true"', '1', 'null', '{}']) {
+			const not = step(`{"to": "Igor", "text": "hi", "wait": ${wait}}`);
+			expect(not, wait).toEqual(sent);
+			expect(not && 'wait' in not, wait).toBe(false);
+		}
+		// `wait: false` beside a full `then` still waits: the condition needs the reply.
+		expect(
+			step(
+				'{"to": "Igor", "text": "hi", "wait": false, "then": {"if": "confirms", "reply": "Thanks"}}'
+			)
+		).toEqual({ ...sent, wait: true, then: { if: 'confirms', reply: 'Thanks' } });
+		// The condition is cut to 500 characters.
+		const long = step(
+			`{"to": "Igor", "text": "hi", "then": {"if": "${'c'.repeat(600)}", "reply": "Thanks"}}`
+		);
+		expect(long).toMatchObject({ then: { if: 'c'.repeat(500), reply: 'Thanks' } });
+		// A line without its recipient or text is still dropped, whatever it waits for.
+		expect(slackAgentSteps('ACTION dm {"to": "Igor", "wait": true}').actions).toEqual([]);
+		expect(
+			slackAgentSteps('ACTION dm {"text": "hi", "then": {"if": "a", "reply": "b"}}').actions
+		).toEqual([]);
+	});
+	it('says the person is never their own recipient, in both languages', () => {
+		expect(slackLocalize(slackReply.failed(slackReply.dmNotSelf), 'en')).toBe(
+			'⛔ *Could not do it* — a direct message from the bot goes to another person, not to you'
+		);
+		expect(slackLocalize(slackReply.failed(slackReply.dmNotSelf), 'uk')).toBe(
+			'⛔ *Не вийшло* — особисте повідомлення від бота йде іншій людині, не тобі'
+		);
+	});
+	it('writes the wait lines of a sent message in Ukrainian', () => {
+		const uk = (text: string) => slackLocalize(text, 'uk');
+		expect(uk('⏳ Waiting for the reply · 24 h')).toBe('⏳ Чекаю на відповідь · 24 год');
+		expect(uk('⏳ Not waiting for the reply: too many waits')).toBe(
+			'⏳ Не чекаю на відповідь: забагато очікувань'
+		);
+		expect(uk('⚠️ The message is sent, but the wait for the reply was not saved')).toBe(
+			'⚠️ Повідомлення надіслано, але очікування відповіді не збереглося'
+		);
+		expect(
+			uk('⚠️ Nothing is left of the answer to send on the condition: only waiting for the reply')
+		).toBe('⚠️ Від відповіді за умовою нічого не лишилося: лише чекаю на відповідь');
+		expect(uk(`💬 *${slackName('Олія Бондар')} replied* to the direct message`)).toBe(
+			'💬 *Олія Бондар відповів(-ла)* на особисте повідомлення'
+		);
+		expect(uk(`⌛ *No reply from ${slackName('Олія Бондар')}* in 24 h`)).toBe(
+			'⌛ *Немає відповіді від Олія Бондар* за 24 год'
+		);
+		// The older lines read as before beside the new phrases.
+		expect(uk(slackReply.dmUnknown)).toBe(
+			'⚠️ *Не певен, що повідомлення доставлено* — Slack не відповів.'
+		);
+	});
 });

@@ -1,3 +1,11 @@
+import {
+	githubEvents,
+	slackTriggerEvents,
+	type GithubEvent,
+	type SlackTriggerEvent,
+	type RepoBaseline,
+} from './trigger-sources';
+import { isSlackWatch, type SlackWatch } from './slack-watches';
 import { isId, isRecord } from './workspace';
 import {
 	isScheduleBlank,
@@ -24,8 +32,32 @@ export const brigadirEvents = [
 ] as const;
 export type BrigadirEvent = (typeof brigadirEvents)[number];
 export type TriggerTiming = Pick<Schedule, 'rule' | 'timeZone' | 'missed' | 'inTasks'>;
-export type TriggerFilters = { project?: string; startedBy?: string; list?: string; tag?: string };
+export type TriggerFilters = {
+	project?: string;
+	startedBy?: string;
+	list?: string;
+	tag?: string;
+	repo?: string;
+	branch?: string;
+	authorMode?: string;
+	authors?: string;
+	fromTasks?: string;
+	channel?: string;
+	people?: string;
+	phrase?: string;
+	emoji?: string;
+};
+export type ChatWatch = { chat: string; task: TaskKey; kind: 'ci' | 'merged' | 'done' };
+export type SlackPost = { channel: string; thread?: string; text: string; account: string };
 export type TriggerAction =
+	| {
+			kind: 'post';
+			target: 'channel' | 'dm' | 'thread';
+			channel?: string;
+			instructions: string;
+			approval: 'ask' | 'post';
+			chat?: never;
+	  }
 	| { kind: 'reply'; chat: string; instructions: string }
 	| {
 			kind: 'task';
@@ -39,7 +71,8 @@ export type Trigger = {
 	id: string;
 	name: string;
 	listensTo: BotTriggerSource;
-	event: BrigadirEvent | 'Once' | 'Repeat' | 'Template';
+	event: BrigadirEvent | GithubEvent | SlackTriggerEvent | 'Once' | 'Repeat' | 'Template';
+	watch?: ChatWatch | SlackWatch;
 	filters: TriggerFilters;
 	action: TriggerAction;
 	runOnce: boolean;
@@ -48,7 +81,13 @@ export type Trigger = {
 	createdAt: string;
 	timing?: TriggerTiming;
 	scheduleId?: string;
-	baseline?: { checkedUntil?: string; pending?: string; declined?: boolean; onceFrom?: string };
+	baseline?: {
+		github?: RepoBaseline[];
+		checkedUntil?: string;
+		pending?: string;
+		declined?: boolean;
+		onceFrom?: string;
+	};
 };
 export type TriggerEvent = TriggerFilters & {
 	event: BrigadirEvent | 'Once' | 'Repeat';
@@ -68,14 +107,22 @@ export const triggerOutcomes = [
 	'Covered',
 ] as const;
 export type TriggerRun = {
+	sourceProject?: string;
 	eventKey: string;
 	at: string;
 	outcome: (typeof triggerOutcomes)[number];
 	destination?: TaskKey;
 	chat?: string;
 	error?: string;
+	post?: SlackPost;
+	approved?: boolean;
+	retry?: { data: string; channel: string; thread?: string; account?: string };
+	link?: string;
 };
-export type TriggerView = Trigger & {
+export type TriggerView = Omit<Trigger, 'baseline'> & {
+	declined?: boolean;
+	partial?: boolean;
+	offers?: { number: number; url: string; repo: string }[];
 	runs: TriggerRun[];
 	runCount?: number;
 	failed: boolean;
@@ -86,8 +133,17 @@ export type TriggerView = Trigger & {
 export type TriggerCommand = { kind: 'trigger'; id: string } & (
 	| { op: 'create' | 'save' | 'draft'; value: Trigger; anyway?: boolean }
 	| { op: 'runs'; trigger: string; before: string }
-	| { op: 'decline' | 'delete' | 'pause' | 'resume' | 'run' | 'skip' | 'catchUp'; trigger: string }
-	| { op: 'approve' | 'dismiss' | 'another' | 'send'; trigger: string; key: string; text?: string }
+	| {
+			op:
+				'dismissExisting' | 'decline' | 'delete' | 'pause' | 'resume' | 'run' | 'skip' | 'catchUp';
+			trigger: string;
+	  }
+	| {
+			op: 'retryPost' | 'approve' | 'dismiss' | 'another' | 'send';
+			trigger: string;
+			key: string;
+			text?: string;
+	  }
 );
 const date = (v: unknown) =>
 	typeof v === 'string' && v.length <= 40 && Number.isFinite(Date.parse(v));
@@ -120,6 +176,24 @@ export function isTrigger(v: unknown): v is Trigger {
 	if (
 		b !== undefined &&
 		(!isRecord(b) ||
+			(b.github !== undefined &&
+				(!Array.isArray(b.github) ||
+					!b.github.every(
+						(x) =>
+							isRecord(x) &&
+							label(x.repo, 512) &&
+							isRecord(x.points) &&
+							date(x.since) &&
+							typeof x.partial === 'boolean' &&
+							Array.isArray(x.offer) &&
+							x.offer.every(
+								(o) =>
+									isRecord(o) &&
+									Number.isSafeInteger(o.number) &&
+									typeof o.url === 'string' &&
+									o.url.startsWith('https://')
+							)
+					))) ||
 			(b.onceFrom !== undefined && !date(b.onceFrom)) ||
 			(b.checkedUntil !== undefined && !date(b.checkedUntil)) ||
 			(b.pending !== undefined && !date(b.pending)) ||
@@ -129,17 +203,60 @@ export function isTrigger(v: unknown): v is Trigger {
 	if (
 		!isRecord(a) ||
 		!isRecord(f) ||
-		Object.keys(f).some((k) => !['project', 'startedBy', 'tag', 'list'].includes(k))
+		Object.keys(f).some(
+			(k) =>
+				![
+					'project',
+					...(v.listensTo === 'github'
+						? ['repo', 'branch', 'authors', 'authorMode', 'fromTasks']
+						: v.listensTo === 'slack'
+							? ['channel', 'people', 'phrase', 'emoji']
+							: ['startedBy', 'tag', 'list']),
+				].includes(k) || !label(f[k], 512)
+		)
 	)
 		return false;
 	if (
-		(f.project !== undefined && !isId(f.project)) ||
+		(f.project !== undefined &&
+			!(v.listensTo === 'brigadir' && typeof f.project === 'string'
+				? f.project.split(',').every((x) => isId(x))
+				: isId(f.project))) ||
 		(f.startedBy !== undefined && !isId(f.startedBy)) ||
 		(f.list !== undefined && !label(f.list)) ||
 		(f.tag !== undefined && !label(f.tag))
 	)
 		return false;
-	if (a.kind === 'reply') {
+	if (v.watch !== undefined) {
+		const w = v.watch;
+		if (!v.runOnce || !isRecord(w)) return false;
+		if ('chat' in w) {
+			if (
+				!isId(w.chat) ||
+				!isRecord(w.task) ||
+				!isId(w.task.projectId) ||
+				!isId(w.task.id) ||
+				!['ci', 'merged', 'done'].includes(String(w.kind))
+			)
+				return false;
+		} else if (!isSlackWatch(w)) return false;
+	}
+	if (a.kind === 'post') {
+		if (
+			!label(a.instructions, 8000) ||
+			(a.approval !== 'ask' && a.approval !== 'post') ||
+			a.chat !== undefined
+		)
+			return false;
+		if (a.target === 'thread') {
+			if (v.listensTo !== 'slack' && !v.watch) return false;
+		} else if (
+			typeof a.channel !== 'string' ||
+			!(a.target === 'dm'
+				? /^[UW][A-Z0-9]+$/.test(a.channel)
+				: a.target === 'channel' && /^(?:[CG][A-Z0-9]+|#[\w-]+)$/.test(a.channel))
+		)
+			return false;
+	} else if (a.kind === 'reply') {
 		if (
 			!isId(a.chat) ||
 			!label(a.instructions, 8000) ||
@@ -167,6 +284,18 @@ export function isTrigger(v: unknown): v is Trigger {
 		return isTriggerTiming(v.timing) && (v.timing.rule.kind === 'once') === v.runOnce;
 	}
 	if (v.scheduleId !== undefined || v.timing !== undefined) return false;
+	if (v.listensTo === 'github' && v.event !== 'Template')
+		return (
+			githubEvents.some((x) => x === v.event) &&
+			(!f.authorMode || ((f.authorMode === 'only' || f.authorMode === 'except') && !!f.authors)) &&
+			(!f.fromTasks || f.fromTasks === 'yes')
+		);
+	if (v.listensTo === 'slack')
+		return (
+			slackTriggerEvents.some((x) => x === v.event) &&
+			(v.event === 'Message contains…') === !!f.phrase &&
+			(!f.emoji || v.event === 'Reaction added')
+		);
 	if (v.listensTo === 'brigadir')
 		return (
 			brigadirEvents.some((k) => k === v.event) &&
@@ -182,8 +311,24 @@ export function isTriggerRun(v: unknown): v is TriggerRun {
 	return (
 		isRecord(v) &&
 		label(v.eventKey, 600) &&
+		(v.sourceProject === undefined || isId(v.sourceProject)) &&
 		date(v.at) &&
 		triggerOutcomes.some((k) => k === v.outcome) &&
+		(v.link === undefined ||
+			(typeof v.link === 'string' && /^https:\/\/(?:[\w-]+\.)*slack\.com\//i.test(v.link))) &&
+		(v.approved === undefined || typeof v.approved === 'boolean') &&
+		(v.retry === undefined ||
+			(isRecord(v.retry) &&
+				label(v.retry.data, 300000) &&
+				label(v.retry.channel) &&
+				(v.retry.account === undefined || label(v.retry.account)) &&
+				(v.retry.thread === undefined || label(v.retry.thread)))) &&
+		(v.post === undefined ||
+			(isRecord(v.post) &&
+				label(v.post.channel) &&
+				label(v.post.account) &&
+				label(v.post.text, 40000) &&
+				(v.post.thread === undefined || label(v.post.thread)))) &&
 		(v.chat === undefined || isId(v.chat)) &&
 		(v.error === undefined || label(v.error, 400)) &&
 		(v.destination === undefined ||
@@ -201,10 +346,12 @@ export function isTriggerCommand(v: unknown): v is TriggerCommand {
 				v.value.event !== 'Template' &&
 				!v.value.scheduleId &&
 				!v.value.baseline &&
+				v.value.watch === undefined &&
 				(v.anyway === undefined || typeof v.anyway === 'boolean')
 			);
 		case 'runs':
 			return isId(v.trigger) && label(v.before, 600);
+		case 'dismissExisting':
 		case 'pause':
 		case 'resume':
 		case 'delete':
@@ -213,6 +360,7 @@ export function isTriggerCommand(v: unknown): v is TriggerCommand {
 		case 'skip':
 		case 'catchUp':
 			return isId(v.trigger);
+		case 'retryPost':
 		case 'send':
 		case 'another':
 		case 'dismiss':
@@ -225,11 +373,12 @@ export function isTriggerCommand(v: unknown): v is TriggerCommand {
 export function triggerMatches(rule: Trigger, e: TriggerEvent) {
 	const f = rule.filters;
 	return (
+		!rule.watch &&
 		!rule.paused &&
 		!rule.draft &&
 		rule.listensTo === 'brigadir' &&
 		rule.event === e.event &&
-		(!f.project || f.project === e.project) &&
+		(!f.project || f.project.split(',').includes(e.project ?? '')) &&
 		(!f.startedBy || f.startedBy === e.startedBy) &&
 		(!f.list || f.list === e.list) &&
 		(!f.tag || e.tags?.includes(f.tag.replace(/^#/, '').toLowerCase()) === true)
@@ -250,12 +399,14 @@ export function triggerOverlap(a: Trigger, b: Trigger) {
 		const left = a.filters[k],
 			right = b.filters[k];
 		if (!left || !right) return true;
+		if (k === 'project') return left.split(',').some((id) => right.split(',').includes(id));
 		return k === 'tag'
 			? left.replace(/^#/, '').toLowerCase() === right.replace(/^#/, '').toLowerCase()
 			: left === right;
 	});
 }
 export function triggerWhen(locale: Locale, v: Trigger) {
+	if (v.watch?.kind === 'ci') return t(locale, 'CI passed or failed');
 	return v.timing
 		? describeRule(locale, v.timing.rule, v.timing.timeZone)
 		: v.event === 'Template'

@@ -20,7 +20,9 @@
 	flex-direction: column;
 	flex: 1;
 	gap: 10px;
-	padding: 12px;
+	padding: 14px 16px 16px;
+	--form-label-width: 84px;
+	--pop: var(--card);
 }
 .form > * {
 	flex: none;
@@ -192,4 +194,10 @@
 	margin: 0;
 	overflow-wrap: anywhere;
 	white-space: pre-wrap;
+}
+.caption {
+	color: var(--fg2);
+}
+.marker {
+	color: var(--amber);
 }

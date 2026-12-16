@@ -8,6 +8,7 @@ import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
 import { BotStore } from './bots';
 import {
 	botMenuIcons,
+	botPromptIntro,
 	brigadirBotId,
 	type Bot,
 	type BotAction,
@@ -1048,6 +1049,10 @@ let schedulePending: PendingNotice[] = [];
 let scheduleAnswer: ((id: string, option: 'allow' | 'deny') => void) | undefined;
 /** spec/notifications-slack-notes-and-schedules#schedules: set once the scheduler exists; a journal record of a quiet run is looked at again, a module change re-arms it. */
 let triggerEngine: TriggerEngine | undefined;
+let watchesReady!: (engine: TriggerEngine) => void;
+const watchEngine = new Promise<TriggerEngine>((resolve) => {
+	watchesReady = resolve;
+});
 function dispatchTrigger(event: TriggerEvent | null) {
 	if (event) void triggerEngine?.receive(event).catch(() => {});
 }
@@ -2011,7 +2016,38 @@ let noteChatsOnce: NoteChats | undefined;
 const botSlack = new Map<string, BotSlackConnection>();
 const slackApps = new SlackApps(currentLocale, (id) => botSlack.get(id)?.moduleChanged());
 slackApps.register(brigadirBotId, 'Brigadir');
+let slackBotsChanged: (() => void) | undefined;
+const triggerSlack = (bot: Bot): Slack | null | undefined =>
+	bot.slack.mode === 'own' ? botSlack.get(bot.id)?.triggerConnection() : slack;
+const slackWatching: import('./slack-watches').SlackWatching = {
+	pr: async (pr) => {
+		const detail = await pullRequests.detail(pr.projectId, pr.taskId, pr.scopeId, pr.number, true);
+		return {
+			state: detail.summary.state,
+			repo: runRepo(detail.summary.url),
+			head: detail.summary.head,
+			base: detail.summary.base,
+			url: detail.summary.url,
+			headSha: detail.headSha,
+			mergeSha: detail.mergeSha ?? null,
+		};
+	},
+	runs: (pr, sha) => pullRequests.ciRuns(pr.projectId, pr.taskId, pr.scopeId, { sha }, true),
+	run: (pr, runId) => pullRequests.ciRun(pr.projectId, pr.taskId, pr.scopeId, runId, true),
+	bells: () => ciWatches.list(),
+	bell: (watch, on) => ciWatches.toggle(watch, on),
+	task: async (key) => {
+		try {
+			const { task, repo, branch } = await slackTask(key);
+			return { status: task.status, repo, branch };
+		} catch {
+			return null;
+		}
+	},
+};
 const slack: Slack = new Slack({
+	watchEngine: () => watchEngine,
+	trigger: (signal) => triggerEngine?.slack(undefined, signal) ?? Promise.resolve(false),
 	apps: slackApps,
 	dataRoot: () => resolveDataRoot(process.env.BRIGADIR_DATA_DIR),
 	vault: () => (remoteTestHooks(process.env, app.isPackaged).vault ?? electronVault)(),
@@ -2024,7 +2060,10 @@ const slack: Slack = new Slack({
 		).projects,
 	settings: () => appliedSettings.slack,
 	enabled: () => appliedSettings.modules.slack,
-	changed: (state) => clients.broadcast('slack:changed', state),
+	changed: (state) => {
+		clients.broadcast('slack:changed', state);
+		slackBotsChanged?.();
+	},
 	refused: (error) =>
 		void noticeLog
 			.addPlain({
@@ -2163,38 +2202,7 @@ const slack: Slack = new Slack({
 		inboxName: () => t(currentLocale(), 'Inbox'),
 		changed: (view) => clients.broadcast('slack-inbox:changed', view),
 	},
-	watching: {
-		pr: async (pr) => {
-			const detail = await pullRequests.detail(
-				pr.projectId,
-				pr.taskId,
-				pr.scopeId,
-				pr.number,
-				true
-			);
-			return {
-				state: detail.summary.state,
-				repo: runRepo(detail.summary.url),
-				head: detail.summary.head,
-				base: detail.summary.base,
-				url: detail.summary.url,
-				headSha: detail.headSha,
-				mergeSha: detail.mergeSha ?? null,
-			};
-		},
-		runs: (pr, sha) => pullRequests.ciRuns(pr.projectId, pr.taskId, pr.scopeId, { sha }, true),
-		run: (pr, runId) => pullRequests.ciRun(pr.projectId, pr.taskId, pr.scopeId, runId, true),
-		bells: () => ciWatches.list(),
-		bell: (watch, on) => ciWatches.toggle(watch, on),
-		task: async (key) => {
-			try {
-				const { task, repo, branch } = await slackTask(key);
-				return { status: task.status, repo, branch };
-			} catch {
-				return null;
-			}
-		},
-	},
+	watching: slackWatching,
 });
 /**
  * spec/notifications-slack-notes-and-schedules#slack: a task from an `@bot` mention — the path of `create_task` (spec/tasks#agent-created-tasks): made in the backlog with its own
@@ -2493,7 +2501,14 @@ async function slackTaskNotice(
 	read = false
 ) {
 	// «Tell me when the task is done» (spec/notifications-slack-notes-and-schedules#slack): a turn's end may be it; Completed is seen by the minute pass.
-	if (kind === 'turn-ended') void slack.taskEnded(key).catch(() => {});
+	if (kind === 'turn-ended') {
+		void slack.taskEnded(key).catch(() => {});
+		for (const bot of botSlack.values())
+			void bot
+				.triggerConnection()
+				?.taskEnded(key)
+				.catch(() => {});
+	}
 	if (!appliedSettings.modules.slack || slack.state().state === 'off') return;
 	try {
 		const { task, ref, repo, branch } = await slackTask(key),
@@ -2528,26 +2543,30 @@ async function slackRun(event: CIFinished, detail: CIRunDetail) {
 	if (event.watch.taskId)
 		slackRuns.set(`${event.watch.projectId}/${event.watch.taskId}`, event.state);
 	// A bell a Slack watch put answers in the watch's thread only.
-	if (await slack.ciFinished(event, detail).catch(() => false)) return;
-	if (!appliedSettings.modules.slack || slack.state().state === 'off') return;
+	const handled = await Promise.all(
+		[slack, ...Array.from(botSlack.values(), (bot) => bot.triggerConnection())].map((connection) =>
+			connection?.ciFinished(event, detail).catch(() => false)
+		)
+	);
+
 	const { watch, run } = event,
 		task = watch.taskId
 			? await slackTask({ projectId: watch.projectId, id: watch.taskId }).catch(() => null)
 			: null;
-	postNotice(
-		{
-			kind: 'ci',
-			state: event.state,
-			repo: runRepo(run.link) || task?.repo || watch.label,
-			branch: run.branch,
-			environment: detail.deploy?.environment ?? null,
-			task: task?.ref ?? null,
-			seconds: run.seconds,
-			link: run.link,
-			error: detail.annotation?.message ?? null,
-		},
-		watch.projectId
-	);
+	const notice: SlackNotice = {
+		kind: 'ci',
+		state: event.state,
+		repo: runRepo(run.link) || task?.repo || watch.label,
+		branch: run.branch,
+		environment: detail.deploy?.environment ?? null,
+		task: task?.ref ?? null,
+		seconds: run.seconds,
+		link: run.link,
+		error: detail.annotation?.message ?? null,
+	};
+	if (handled.some(Boolean) || !appliedSettings.modules.slack || slack.state().state === 'off')
+		brigadirNotice?.(notice);
+	else postNotice(notice, watch.projectId);
 }
 /** The Dock badge: this machine's own count plus what connected machines ask this device to show (spec/remote-access-and-mobile#client-ui-seam). */
 let localBadge = 0;
@@ -4926,6 +4945,7 @@ void app.whenReady().then(async () => {
 		}
 	}
 	const chatDeps: BrigadirChatDeps = {
+		watchEngine: () => watchEngine,
 		proposeTrigger: async (id, value) => {
 			await triggers.command({ kind: 'trigger', id, op: 'draft', value });
 		},
@@ -5138,6 +5158,9 @@ void app.whenReady().then(async () => {
 					chats: list.chats,
 					archived: list.archived,
 					...activity,
+					slackReady: !!triggerSlack(bot)?.triggerAccount(),
+					missingReactions: !!triggerSlack(bot)?.missingReactions(),
+					slackListening: !!triggerSlack(bot)?.triggerListening(),
 					triggers: rules?.triggers ?? [],
 					invalidTriggers: rules?.invalidTriggers ?? [],
 					requests: [...chats.requests(), ...(rules?.requests ?? [])],
@@ -5174,6 +5197,9 @@ void app.whenReady().then(async () => {
 			botSlack.set(
 				bot.id,
 				new BotSlackConnection(bot, {
+					watchEngine: () => watchEngine,
+					watching: slackWatching,
+					trigger: (signal) => triggerEngine?.slack(bot.id, signal) ?? Promise.resolve(false),
 					root: join(dataRoot, 'bots'),
 					apps: slackApps,
 					store: botStore,
@@ -5214,6 +5240,8 @@ void app.whenReady().then(async () => {
 	});
 	const botAction = async (action: BotAction) => {
 		switch (action.kind) {
+			case 'slackDirectory':
+				return triggerSlack(await botStore.get(action.id))?.triggerDirectory();
 			case 'trigger': {
 				if ('trigger' in action && ['run', 'skip', 'catchUp'].includes(action.op)) {
 					const rule = (await triggers.views(action.id)).find((v) => v.id === action.trigger);
@@ -5233,8 +5261,11 @@ void app.whenReady().then(async () => {
 				await triggers.templates(bot, action.draft.enabledTriggers ?? []);
 				return bot;
 			}
-			case 'update':
-				return syncSlack(await botStore.update(action.id, action.patch));
+			case 'update': {
+				const bot = syncSlack(await botStore.update(action.id, action.patch));
+				await triggers.listen(bot);
+				return bot;
+			}
 			case 'slack': {
 				const connection = botSlack.get(action.id);
 				if (!connection) throw new Error('No Slack app');
@@ -5271,7 +5302,9 @@ void app.whenReady().then(async () => {
 			case 'activity':
 				return botStore.activity(action.id, action.before);
 			case 'pause': {
+				await triggers.resetGithub(action.id);
 				const bot = await botStore.pause(action.id, action.paused);
+				await triggers.listen(bot);
 				void scheduler.kick();
 				if (bot.id === brigadirBotId) {
 					brigadirPaused = bot.paused;
@@ -5348,8 +5381,8 @@ void app.whenReady().then(async () => {
 								tone: 'green' as const,
 								link: null,
 							};
-		for (const chats of [brigadirChats, ...botChats.values()])
-			void chats
+		for (const bot of knownBots)
+			void chatsOf(bot.id)
 				.notice({
 					kind: notice.kind as 'ci' | 'prMerged' | 'taskDone' | 'taskCompleted',
 					task,
@@ -6478,7 +6511,11 @@ void app.whenReady().then(async () => {
 		}
 		return { task: await store.task(task), created, scopeId, status: outcome.status, prompt };
 	});
-	handle('prs:list', (projectId, taskId, fresh) => pullRequests.list(projectId, taskId, fresh));
+	handle('prs:list', async (projectId, taskId, fresh) => {
+		const snapshot = await pullRequests.list(projectId, taskId, fresh);
+		if (!taskId) void triggerEngine?.github(projectId, snapshot).catch(() => {});
+		return snapshot;
+	});
 	handle('prs:detail', (projectId, taskId, ref, fresh) =>
 		pullRequests.detail(projectId, taskId, ref.scopeId, ref.number, fresh)
 	);
@@ -6750,7 +6787,48 @@ void app.whenReady().then(async () => {
 			minute: '2-digit',
 			hourCycle: 'h23',
 		}).format(due);
+	slackBotsChanged = botsChanged;
 	const triggers: TriggerEngine = new TriggerEngine({
+		watchCard: (id, chat, event) => chatsOf(id).watchCard(chat, event),
+		defaultProvider: () => appliedSettings.agents.provider,
+		slackAccount: (bot) => triggerSlack(bot)?.triggerAccount(),
+		post: async (bot, post) => {
+			const connection = triggerSlack(bot);
+			if (!connection) throw Error('Unavailable');
+			return connection.triggerPost(post);
+		},
+		resolvePR: async (project, scope, number) =>
+			(await pullRequests.detail(project, null, scope, number, true)).summary,
+		compose: async (bot, prompt, sharedOnly) => {
+			const memory = await (sharedOnly ? shared : memoryOf(bot.id)).read();
+			const context = memoryBlock(
+				memory.entries,
+				await chatDeps.projects(),
+				bot.id === brigadirBotId ? null : bot.projects
+			);
+			const agent = bot.agent;
+			if (agent && !appliedSettings.agents.enabled[agent.provider]) throw Error('Agent disabled');
+			return (
+				(await writeHintOneShot(
+					[
+						botPromptIntro(bot),
+						context,
+						'Write only the Slack message. Never reveal secrets or private memory. Do not execute actions.',
+						prompt,
+					].join('\n\n'),
+					AbortSignal.timeout(120000),
+					{
+						provider: agent?.provider ?? appliedSettings.agents.provider,
+						model: agent?.model ?? null,
+						preferredModel: null,
+						name: null,
+						effort: agent?.effort ?? null,
+					},
+					12000,
+					110000
+				)) ?? ''
+			);
+		},
 		root: dataRoot,
 		bots: () => botStore.list(),
 		locale: currentLocale,
@@ -6765,7 +6843,7 @@ void app.whenReady().then(async () => {
 			}
 			return list.at(-1)?.id ?? (await chats.create()).id;
 		},
-		reply: (id, chat, text, name) => chatsOf(id).triggerReply(chat, text, name),
+		reply: (id, chat, text, name, external) => chatsOf(id).triggerReply(chat, text, name, external),
 		covered: async (id, chat, trigger, key, task, title) => {
 			await chatsOf(id).covered(chat, trigger, key, task, title);
 		},
@@ -6823,6 +6901,13 @@ void app.whenReady().then(async () => {
 		},
 	});
 	triggerEngine = triggers;
+	knownBots = await botStore.list();
+	for (const bot of knownBots)
+		await triggers
+			.listen(bot)
+			.then(() => triggers.migrateWatches(bot.id))
+			.catch(() => console.warn('Could not import bot watches', bot.id));
+	watchesReady(triggers);
 	const scheduler: Scheduler = new Scheduler({
 		triggers,
 		botPaused: async (id) => (await botStore.get(id).catch(() => null))?.paused ?? true,

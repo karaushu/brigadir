@@ -33,7 +33,7 @@ describe('bot templates (spec/bots#templates)', () => {
 		expect(triggers).toEqual({
 			blank: [],
 			prReviewer: ['Review requested', 'PR opened', 'PR ready for review'],
-			ciWatcher: ['CI failed', 'CI digest'],
+			ciWatcher: ['CI failed', 'CI digest', 'Slack mentions'],
 			dailyStandup: ['Morning summary'],
 			releaseNotes: ['PR merged (event)', 'Release notes draft'],
 			docsUpkeep: ['PR merged (event)', 'Weekly docs check'],

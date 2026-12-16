@@ -1,3 +1,4 @@
+import type { GithubEvent, SlackTriggerEvent } from './trigger-sources';
 import type { MessageKey } from './messages';
 import type { ProjectIconColor } from './project-icon';
 import type { BotPermissions, BotTemplateId } from './bots';
@@ -5,7 +6,14 @@ import type { BotPermissions, BotTemplateId } from './bots';
 /** spec/bots#trigger-sources: what a trigger listens to; the glyph of its row. */
 export type BotTriggerSource = 'schedule' | 'github' | 'notion' | 'slack' | 'brigadir';
 /** A trigger a template brings: shown off in the New bot sheet (spec/bots#new-bot). */
-export type BotTemplateTrigger = { source: BotTriggerSource; name: MessageKey; line: MessageKey };
+export type BotTemplateTrigger = {
+	source: BotTriggerSource;
+	name: MessageKey;
+	line: MessageKey;
+	event?: GithubEvent | SlackTriggerEvent;
+	task?: boolean;
+	fromTasks?: boolean;
+};
 export type BotTemplate = {
 	id: BotTemplateId;
 	name: MessageKey;
@@ -51,9 +59,29 @@ export const botTemplates: readonly BotTemplate[] = [
 		instructions: 'PR reviewer instructions',
 		permissions: 'tasks',
 		triggers: [
-			{ source: 'github', name: 'Review requested', line: 'Requested from you · Start a task' },
-			{ source: 'github', name: 'PR opened', line: 'From Brigadir tasks · Start a task' },
-			{ source: 'github', name: 'PR ready for review', line: 'From Brigadir tasks · Start a task' },
+			{
+				source: 'github',
+				name: 'Review requested',
+				event: 'Review requested from you',
+				task: true,
+				line: 'Requested from you · Start a task',
+			},
+			{
+				source: 'github',
+				name: 'PR opened',
+				event: 'PR opened',
+				task: true,
+				fromTasks: true,
+				line: 'From Brigadir tasks · Start a task',
+			},
+			{
+				source: 'github',
+				name: 'PR ready for review',
+				event: 'Ready for review',
+				task: true,
+				fromTasks: true,
+				line: 'From Brigadir tasks · Start a task',
+			},
 		],
 		examples: [
 			{ glyph: 'github', text: 'Which PRs are waiting for me?' },
@@ -83,8 +111,19 @@ export const botTemplates: readonly BotTemplate[] = [
 		instructions: 'CI watcher instructions',
 		permissions: 'read',
 		triggers: [
-			{ source: 'github', name: 'CI failed', line: 'Your projects · Reply in chat' },
+			{
+				source: 'github',
+				name: 'CI failed',
+				event: 'CI failed',
+				line: 'Your projects · Reply in chat',
+			},
 			{ source: 'schedule', name: 'CI digest', line: 'Weekdays at 9:00 · Reply in chat' },
+			{
+				source: 'slack',
+				name: 'Slack mentions',
+				event: 'Bot mentioned',
+				line: 'Bot mentioned · Reply in chat',
+			},
 		],
 		examples: [
 			{ glyph: 'check-pass', text: 'Why did CI fail last time?' },
@@ -126,7 +165,12 @@ export const botTemplates: readonly BotTemplate[] = [
 		instructions: 'Release notes instructions',
 		permissions: 'read',
 		triggers: [
-			{ source: 'github', name: 'PR merged (event)', line: 'Your projects · Reply in chat' },
+			{
+				source: 'github',
+				name: 'PR merged (event)',
+				event: 'PR merged',
+				line: 'Your projects · Reply in chat',
+			},
 			{ source: 'schedule', name: 'Release notes draft', line: 'Fridays at 17:00 · Reply in chat' },
 		],
 		examples: [
@@ -148,7 +192,13 @@ export const botTemplates: readonly BotTemplate[] = [
 		instructions: 'Docs upkeep instructions',
 		permissions: 'tasks',
 		triggers: [
-			{ source: 'github', name: 'PR merged (event)', line: 'Your projects · Start a task' },
+			{
+				source: 'github',
+				name: 'PR merged (event)',
+				event: 'PR merged',
+				task: true,
+				line: 'Your projects · Start a task',
+			},
 			{ source: 'schedule', name: 'Weekly docs check', line: 'Mondays at 10:00 · Reply in chat' },
 		],
 		examples: [

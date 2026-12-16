@@ -1,3 +1,4 @@
+import { TriggerPRs } from './BotTriggers';
 import { setTaskBrowser, setTaskSimulator, showTaskDiff } from './task-state';
 import { followBoardFocus } from './board-focus';
 import { onSessionEvent } from './session-events';
@@ -1933,52 +1934,59 @@ export function App() {
 											surface="project"
 											locale={locale}
 											resetKey={`bot-${botView.bot.id}`}>
-											<BotWindow
-												key={botView.bot.id}
-												bots={bots?.bots ?? []}
-												onOpenBot={(id, chat) => useWorkspace.getState().openBot(id, chat)}
-												locale={locale}
-												view={botView}
-												slot={botIndex}
-												chat={brigadirRoute.bot === botView.bot.id ? brigadirRoute.chat : null}
-												ask={brigadirRoute.ask ?? null}
-												scope={brigadirRoute.chat ? null : (brigadirRoute.project ?? null)}
-												request={brigadirRoute.tab ?? null}
-												project={activeProject?.name ?? workspace?.projects[0]?.name ?? null}
-												projects={workspace?.projects ?? []}
-												tasks={workspace?.tasks ?? []}
-												brigadirChats={[
-													...(bots?.bots.flatMap((item) => [...item.chats, ...item.archived]) ??
-														[]),
-												]}
-												onOpenChat={(chat, ask) => {
-													// A chat from Memory or Recent activity may be another bot's: it opens with the bot it belongs to.
-													const owner = chat
-														? (bots?.bots.find((item) =>
-																[...item.chats, ...item.archived].some((meta) => meta.id === chat)
-															)?.bot.id ?? botView.bot.id)
-														: botView.bot.id;
-													if (owner === brigadirBotId) openBrigadir(chat, ask);
-													else useWorkspace.getState().openBot(owner, chat);
-												}}
-												onOpenSettings={(target) => {
-													setSettingsTarget(
-														target.module
-															? { module: target.module }
-															: target.setting
-																? { setting: target.setting }
-																: {}
-													);
-													setSettings(target.tab);
-												}}
-												onOpenTask={(key) =>
-													useWorkspace.getState().selectTask(key.projectId, key.id)
-												}
-												onIcon={(anchor) => {
-													botIconAnchor.current = anchor;
-													setBotIcon(botView.bot.id);
-												}}
-											/>
+											<TriggerPRs.Provider
+												value={{
+													repos: railPRs.repos,
+													tasks: workspace?.tasks ?? [],
+													loaded: railPRs.loaded && prsModule,
+												}}>
+												<BotWindow
+													key={botView.bot.id}
+													bots={bots?.bots ?? []}
+													onOpenBot={(id, chat) => useWorkspace.getState().openBot(id, chat)}
+													locale={locale}
+													view={botView}
+													slot={botIndex}
+													chat={brigadirRoute.bot === botView.bot.id ? brigadirRoute.chat : null}
+													ask={brigadirRoute.ask ?? null}
+													scope={brigadirRoute.chat ? null : (brigadirRoute.project ?? null)}
+													request={brigadirRoute.tab ?? null}
+													project={activeProject?.name ?? workspace?.projects[0]?.name ?? null}
+													projects={workspace?.projects ?? []}
+													tasks={workspace?.tasks ?? []}
+													brigadirChats={[
+														...(bots?.bots.flatMap((item) => [...item.chats, ...item.archived]) ??
+															[]),
+													]}
+													onOpenChat={(chat, ask) => {
+														// A chat from Memory or Recent activity may be another bot's: it opens with the bot it belongs to.
+														const owner = chat
+															? (bots?.bots.find((item) =>
+																	[...item.chats, ...item.archived].some((meta) => meta.id === chat)
+																)?.bot.id ?? botView.bot.id)
+															: botView.bot.id;
+														if (owner === brigadirBotId) openBrigadir(chat, ask);
+														else useWorkspace.getState().openBot(owner, chat);
+													}}
+													onOpenSettings={(target) => {
+														setSettingsTarget(
+															target.module
+																? { module: target.module }
+																: target.setting
+																	? { setting: target.setting }
+																	: {}
+														);
+														setSettings(target.tab);
+													}}
+													onOpenTask={(key) =>
+														useWorkspace.getState().selectTask(key.projectId, key.id)
+													}
+													onIcon={(anchor) => {
+														botIconAnchor.current = anchor;
+														setBotIcon(botView.bot.id);
+													}}
+												/>
+											</TriggerPRs.Provider>
 										</SurfaceBoundary>
 									) : schedulesOpen && !task && workspace ? (
 										<SurfaceBoundary surface="project" locale={locale} resetKey="schedules">

@@ -274,7 +274,7 @@ export function NewBot({
 															trimmed || t(locale, 'Bot name')
 														)}
 														checked={enabledTriggers.includes(index)}
-														disabled={trigger.source !== 'schedule'}
+														disabled={trigger.source === 'notion'}
 														onChange={(on) =>
 															setEnabledTriggers((ids) =>
 																on ? [...ids, index] : ids.filter((i) => i !== index)

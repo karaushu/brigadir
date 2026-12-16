@@ -54,11 +54,13 @@ export function BotRequestRow({
 	open(): void;
 }) {
 	const title =
-		request.kind === 'proposal'
-			? t(locale, 'Task proposal')
-			: request.kind === 'question'
-				? t(locale, 'Question')
-				: t(locale, 'Needs you');
+		request.kind === 'trigger' && request.blocked
+			? t(locale, request.blocked)
+			: request.kind === 'proposal'
+				? t(locale, 'Task proposal')
+				: request.kind === 'question'
+					? t(locale, 'Question')
+					: t(locale, 'Needs you');
 	const resolve = (op: 'approve' | 'dismiss' | 'skip' | 'catchUp') => {
 		if (request.kind !== 'trigger') return;
 		void window.brigadir
@@ -92,6 +94,9 @@ export function BotRequestRow({
 				<Glyph name={request.kind === 'question' ? 'question' : 'base-task'} size={16} />
 				<span>
 					<b>{request.title}</b>
+					{request.kind === 'trigger' && request.message && (
+						<span className={s.message}>{request.message}</span>
+					)}
 					<small>
 						{owner && (
 							<>
@@ -125,8 +130,12 @@ export function BotRequestRow({
 							</Button>
 							<Button
 								appearance="primary"
+								disabled={!!request.blocked}
 								onClick={() => resolve(request.reason === 'missed' ? 'catchUp' : 'approve')}>
-								{t(locale, request.reason === 'missed' ? 'Run once' : 'Start')}
+								{t(
+									locale,
+									request.reason === 'missed' ? 'Run once' : request.message ? 'Send' : 'Start'
+								)}
 							</Button>
 						</>
 					)}

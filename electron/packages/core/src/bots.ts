@@ -157,7 +157,9 @@ export type BotRequest = { id: string; at: string; title: string; project?: stri
 			bot: string;
 			trigger: string;
 			key: string;
+			message?: string;
 			reason: 'approval' | 'missed' | 'access';
+			blocked?: 'Paused' | 'Access lost';
 			destination: string;
 			task?: TaskKey;
 	  }
@@ -176,6 +178,9 @@ export function botRequests(views: readonly BotView[]) {
 }
 export type BotView = {
 	slack?: BotSlackView;
+	slackReady?: boolean;
+	missingReactions?: boolean;
+	slackListening?: boolean;
 	requests?: BotRequest[];
 	triggers?: TriggerView[];
 	invalidTriggers?: string[];
@@ -245,7 +250,13 @@ export type BotSlackAction = { kind: 'slack'; id: string } & (
 	| { action: (typeof slackActions)[number] }
 	| { action: 'member' | 'add' | 'remove'; member: string }
 );
+export type SlackDirectory = {
+	channels: { label: string; value: string }[];
+	people: { label: string; value: string }[];
+	emoji: string[];
+};
 export type BotAction =
+	| { kind: 'slackDirectory'; id: string }
 	| TriggerCommand
 	| BotSlackAction
 	| { kind: 'fold'; id: string; section: OverviewSection; requests: string[] | null }
@@ -497,6 +508,7 @@ export function isBotAction(value: unknown): value is BotAction {
 			return isDraft(value.draft);
 		case 'update':
 			return id && isPatch(value.patch);
+		case 'slackDirectory':
 		case 'duplicate':
 		case 'delete':
 		case 'chat':

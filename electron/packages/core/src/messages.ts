@@ -1428,6 +1428,55 @@ const uk = {
 	'Find in view': 'Пошук у поточній панелі',
 	'Previous match': 'Попередній збіг',
 	'Next match': 'Наступний збіг',
+	'Review requested from you': 'Запит на твоє ревʼю',
+	'New commits': 'Нові коміти',
+	'CI failed twice in a row': 'Дві помилки CI поспіль',
+	'New PR comment': 'Новий коментар у PR',
+	'Merge conflict': 'Конфлікт мерджу',
+	'Bot mentioned': 'Згадка бота',
+	'Message contains…': 'Повідомлення містить…',
+	'Reaction added': 'Додано реакцію',
+	Everyone: 'Усі',
+	'Only these people': 'Лише ці люди',
+	'Everyone except': 'Усі, крім',
+	'Only PRs from Brigadir tasks': 'Лише PR із задач Бригадира',
+	'From tasks': 'Із задач',
+	Authors: 'Автори',
+	'Channel ID': 'ID каналу',
+	'Member ID': 'ID учасника',
+	'Member IDs': 'ID учасників',
+	Phrase: 'Фраза',
+	Emoji: 'Емодзі',
+	'In the thread': 'У треді',
+	'Post to Slack': 'Написати в Slack',
+	'Ask before posting': 'Запитувати перед надсиланням',
+	'Post without asking': 'Надсилати без запиту',
+	'Connect Slack first': 'Спочатку підключи Slack',
+	'Could not post to Slack.': 'Не вдалося написати в Slack.',
+	'Some pull requests are missing': 'Деякі PR відсутні',
+	'Review existing PRs…': 'Переглянути наявні PR…',
+	'GitHub events': 'Події GitHub',
+	'Comma-separated; * matches any part.': 'Розділяй комами. * відповідає будь-якій частині.',
+	'Add repo…': 'Додати repo…',
+	'Add person…': 'Додати людину…',
+	'Any channel': 'Будь-який канал',
+	'Any emoji': 'Будь-який емодзі',
+	'Use emoji name': 'Використати назву емодзі',
+	'Use GitHub name': 'Використати імʼя GitHub',
+	'Slack app needs reaction access': 'Застосунку Slack бракує доступу до реакцій',
+	'Open setup': 'Відкрити налаштування',
+	'Slack destination unavailable': 'Канал або отримувач Slack недоступні',
+	'Could not load Slack channels and people.': 'Не вдалося завантажити канали й людей зі Slack.',
+	'Invalid watches skipped · {count}': 'Пропущено недійсних відстежень · {count}',
+	'Proposing a trigger': 'Пропонує тригер',
+	'Proposed a trigger': 'Запропонував тригер',
+	'Could not propose a trigger': 'Не вдалося запропонувати тригер',
+	'GitHub names': 'Імена на GitHub',
+	'{bot} already starts a task for this event.': '{bot} уже запускає задачу за цією подією.',
+	'CI passed or failed': 'CI завершився успіхом або помилкою',
+	'Slack mentions': 'Згадки в Slack',
+	'Bot mentioned · Reply in chat': 'Згадка бота · Відповісти в чаті',
+	'{bot} · via Brigadir': '{bot} · через Бригадира',
 	'No matches': 'Збігів немає',
 	'Selected lines': 'Вибрані рядки',
 	'These lines': 'Ці рядки',
@@ -7040,4 +7089,16 @@ export function designNodeCount(locale: Locale, count: number): string {
 	const number = new Intl.NumberFormat(locale).format(count);
 	if (locale === 'en') return `${number} Figma ${count === 1 ? 'node' : 'nodes'}`;
 	return `${number} ${ukForm(count, { one: 'вузол', few: 'вузли', many: 'вузлів', other: 'вузла' })} Figma`;
+}
+
+export function matchingPRCount(locale: Locale, n: number) {
+	const count = new Intl.NumberFormat(locale).format(n);
+	return locale === 'en'
+		? 'Matches ' + count + (n === 1 ? ' open PR now' : ' open PRs now')
+		: ukForm(n, {
+				one: 'Зараз підходить ' + count + ' відкритий PR',
+				few: 'Зараз підходять ' + count + ' відкриті PR',
+				many: 'Зараз підходить ' + count + ' відкритих PR',
+				other: 'Зараз підходить ' + count + ' відкритого PR',
+			});
 }

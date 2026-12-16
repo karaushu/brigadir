@@ -72,6 +72,9 @@ describe('mcp calls (spec/chat#mcp-calls)', () => {
 		).toBe('playwright · Browser navigate');
 	});
 	it('names every tool of our server in three states, in both languages', () => {
+		expect(mcpVerb('en', { server: 'brigadir', tool: 'trigger_propose', args: {} }, 'done')).toBe(
+			'Proposed a trigger'
+		);
 		for (const tool of brigadirTools)
 			for (const state of ['running', 'done', 'failed'] as const) {
 				const call = { server: 'brigadir', tool, args: {} };

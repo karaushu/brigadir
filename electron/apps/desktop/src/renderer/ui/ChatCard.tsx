@@ -44,9 +44,11 @@ export function ChatCard({
 				{hint && <small className={s.hint}>{hint}</small>}
 				{aside && <span className={s.aside}>{aside}</span>}
 			</header>
-			<div className={s.body} data-flush={flush || undefined}>
-				{children}
-			</div>
+			{children != null && (
+				<div className={s.body} data-flush={flush || undefined}>
+					{children}
+				</div>
+			)}
 			{(note || actions) && (
 				<footer className={s.foot}>
 					<small className={s.note} data-wrap={noteWraps || undefined}>

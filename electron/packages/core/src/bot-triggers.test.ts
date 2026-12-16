@@ -92,3 +92,18 @@ describe('spec/bots#trigger-store', () => {
 		expect(triggerOverlap(rule, { ...rule, filters: { project: 'elsewhere' } })).toBe(false);
 	});
 });
+
+it('matches and checks overlap across selected projects', () => {
+	const many = { ...rule, filters: { project: 'repo,another' } };
+	expect(isTrigger(many)).toBe(true);
+	expect(
+		triggerMatches(many, {
+			key: 'a',
+			at: rule.createdAt,
+			event: 'Task failed or hit a limit',
+			project: 'another',
+		})
+	).toBe(true);
+	expect(triggerOverlap(many, rule)).toBe(true);
+	expect(triggerOverlap(many, { ...rule, filters: { project: 'other' } })).toBe(false);
+});

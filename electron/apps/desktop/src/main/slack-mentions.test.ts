@@ -1,3 +1,4 @@
+import { watchFixture } from './watch-fixture';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -193,7 +194,9 @@ async function setup(
 		projects: { p: { channel: 'C0DEPLOY', mention: '' } },
 		mentions: { ...defaultSlackSettings.mentions, on: true, people: ['U2CD'], ...mentions },
 	};
+	const engine = watchFixture(root);
 	const slack = new Slack({
+		watchEngine: async () => engine,
 		dataRoot: async () => root,
 		vault: () => ({ seal: (text) => Buffer.from(`v:${text}`), open: (b) => b.toString().slice(2) }),
 		env: { SLACK_CI_BOT_TOKEN: botToken },
@@ -273,7 +276,7 @@ async function setup(
 			const reply =
 				(typeof says === 'function' ? says(body) : says) ??
 				(method === 'auth.test'
-					? { ok: true, user: 'dev_ci_bot', user_id: 'UBOT', team: 'acme-team' }
+					? { ok: true, user: 'dev_ci_bot', user_id: 'UBOT', team: 'acme-team', team_id: 'T1' }
 					: method === 'apps.connections.open'
 						? { ok: true, url: `wss://wss.slack.test/link/?n=${calls.length}` }
 						: method === 'conversations.replies'
@@ -301,6 +304,7 @@ async function setup(
 	slacks.push(slack);
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
 	return {
+		engine,
 		root,
 		slack,
 		calls,
@@ -836,7 +840,7 @@ it('watches a PR’s CI and merge from the task’s thread, asks what to watch w
 			'• 🔀 PR змержать — <https://github.com/acme/business/pull/12|#12>',
 		].join('\n')
 	);
-	const file = JSON.parse(await readFile(join(root, 'slack', 'watches.json'), 'utf8'));
+	const file = { watches: await test.engine.slackWatches('brigadir') };
 	expect(
 		file.watches.map((watch: any) => [watch.kind, watch.by, watch.ts, watch.pr.number])
 	).toEqual([
@@ -879,9 +883,7 @@ it('watches a PR’s CI and merge from the task’s thread, asks what to watch w
 	sockets[0]!.emit(mention('U2CD', 'не стеж більше'));
 	await settle();
 	expect(posts().at(-1)!.body.text).toBe('🛑 *Більше не стежу* · 3');
-	expect(JSON.parse(await readFile(join(root, 'slack', 'watches.json'), 'utf8')).watches).toEqual(
-		[]
-	);
+	expect(await test.engine.slackWatches('brigadir')).toEqual([]);
 	codeReply = () => '';
 });
 
@@ -2520,4 +2522,55 @@ it('acknowledges but skips mentions, DMs and button events while paused and drop
 		release();
 		codeReply = () => '';
 	}
+});
+it('gates triggers by Slack access and lets a matching trigger consume the mention before the agent', async () => {
+	const seen: string[] = [];
+	const test = await listening({
+		trigger: async (s) => {
+			seen.push(s.user);
+			return s.text.includes('trigger');
+		},
+	});
+	const socket = test.sockets[0]!;
+	socket.emit(mention('UDENIED', 'trigger'));
+	socket.emit(mention('U2CD', 'trigger'));
+	await test.settle();
+	expect(seen).toEqual(['U2CD']);
+	expect(test.quick.asks).toHaveLength(0);
+	socket.emit(mention('U2CD', 'ask agent'));
+	await test.settle();
+	expect(test.quick.asks).toHaveLength(1);
+});
+
+it('routes task thread steering before a matching Slack trigger', async () => {
+	const seen: string[] = [];
+	const test = await listening({
+		trigger: (s) => {
+			seen.push(s.key);
+			return true;
+		},
+	});
+	const { ts } = await taskThread(test);
+	test.sockets[0]!.emit(threadReply('U2CD', ts, 'use the other branch'));
+	await test.settle();
+	expect(test.sent).toHaveLength(1);
+	expect(seen).toEqual([]);
+});
+
+it('offers Slack names for channel, member and custom reaction pickers', async () => {
+	const test = await listening();
+	test.slackSays['users.list'] = {
+		ok: true,
+		members: [
+			{ id: 'U1', name: 'user', profile: { display_name: 'Olena' } },
+			{ id: 'UBOT', name: 'bot', is_bot: true },
+		],
+	};
+	test.slackSays['conversations.list'] = { ok: true, channels: [{ id: 'C1', name: 'team' }] };
+	test.slackSays['emoji.list'] = { ok: true, emoji: { shipit: 'url' } };
+	expect(await test.slack.triggerDirectory()).toEqual({
+		people: [{ value: 'U1', label: '@Olena' }],
+		channels: [{ value: 'C1', label: '#team' }],
+		emoji: ['shipit'],
+	});
 });

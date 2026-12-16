@@ -15,6 +15,8 @@ export type PullRequestSummary = {
 	url: string;
 	state: PRState;
 	author: string;
+	botAuthor?: boolean;
+	recentComments?: { id: string; at: string; fromTask: boolean; bot: boolean }[];
 	mine: boolean;
 	waiting: boolean;
 	head: string;
@@ -38,6 +40,7 @@ export type RepoPullRequests = {
 	/** spec/pull-requests-and-ci#repo-picker: what the PR surfaces call a repo from outside the project — the Brigadir project it belongs to, else its GitHub repo name. */ label?: string;
 	repository: ForgeRepository | null;
 	prs: PullRequestSummary[];
+	partial?: boolean;
 	error: string | null;
 	/** spec/pull-requests-and-ci#repo-picker: the task's other checkouts of the same GitHub repository; they have no entry of their own. */ checkouts?: string[];
 };

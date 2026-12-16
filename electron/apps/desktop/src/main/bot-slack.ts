@@ -24,6 +24,9 @@ import type { SlackSessions } from './slack-sessions';
 
 type Dependencies = Pick<SlackDeps, 'projects' | 'vault' | 'enabled' | 'fetch' | 'socket'> & {
 	root: string;
+	trigger?: NonNullable<SlackDeps['trigger']>;
+	watching?: NonNullable<SlackDeps['watching']>;
+	watchEngine?: NonNullable<SlackDeps['watchEngine']>;
 	store: BotStore;
 	apps: SlackApps;
 	changed(): void;
@@ -102,6 +105,10 @@ export class BotSlackConnection {
 			dataRoot: async () => this.root,
 			vault: this.deps.vault,
 			env: {},
+			...(this.deps.watching && this.deps.watchEngine
+				? { watching: this.deps.watching, watchEngine: this.deps.watchEngine }
+				: {}),
+			...(this.deps.trigger ? { trigger: this.deps.trigger } : {}),
 			apps: this.deps.apps,
 			own: { id: bot.id, identity: () => this.bot.slack },
 			...(this.deps.fetch ? { fetch: this.deps.fetch } : {}),
@@ -209,6 +216,9 @@ export class BotSlackConnection {
 					if (active()) await slack.refresh();
 				})
 				.catch(() => {});
+	}
+	triggerConnection() {
+		return this.active() && this.bot.slack.step === 'done' ? this.slack : null;
 	}
 	posting(projectId: string, origin: { appId: string; teamId: string }) {
 		const { slack, projects, permissions } = this.bot;

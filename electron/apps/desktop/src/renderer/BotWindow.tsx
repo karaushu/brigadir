@@ -153,6 +153,7 @@ export function BotWindow({
 			lit={request?.tab === 'triggers' ? lit : null}
 			panel={() => save({ tab: 'triggers', open: true })}
 			settings={() => save({ tab: 'settings', open: true })}
+			setupSlack={() => onOpenSettings({ tab: 'modules', module: 'slack' })}
 			startup={() => onOpenSettings({ tab: 'language' })}
 			onOpenChat={(id) => {
 				chatHidden.delete(bot.id);

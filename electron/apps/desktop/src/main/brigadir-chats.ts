@@ -4,7 +4,7 @@ import type { MemorySave, MemorySaved } from './brigadir-memory';
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicJson, readDocument, safePath } from '@brigadir/persistence';
-import { botChatTools, botDroppedTools } from '@brigadir/host/brigadir-tools';
+import { brigadirChatTools, botChatTools, botDroppedTools } from '@brigadir/host/brigadir-tools';
 import {
 	AgentTransport,
 	CodexAppServer,
@@ -15,6 +15,8 @@ import {
 } from '@brigadir/transport';
 import {
 	brigadirCards,
+	githubEvents,
+	slackTriggerEvents,
 	isTrigger,
 	brigadirBotId,
 	type Trigger,
@@ -103,6 +105,7 @@ export function todoRemindOf(at: unknown, repeat: unknown, sound: unknown): Todo
 
 /** spec/settings-modules-and-onboarding#brigadir-chat: what the chat needs from the rest of main; injected so a test runs without Electron. */
 export type BrigadirChatDeps = {
+	watchEngine?(): Promise<import('./bot-triggers').TriggerEngine>;
 	proposeTrigger?(bot: string, rule: Trigger): Promise<void>;
 	/** `~/.brigadir/assistant` */
 	root: string;
@@ -212,7 +215,10 @@ export type BrigadirChatDeps = {
 	codex?(): AdapterCommand | null;
 	idleMs?: number;
 };
+const replyTools = new Set(['memory_search', 'ask_task']);
+const replyDrop = brigadirChatTools.map((t) => t.name).filter((name) => !replyTools.has(name));
 type Live = {
+	restricted?: boolean;
 	trigger?: boolean;
 	id: string;
 	transport: AgentTransport | CodexAppServer | null;
@@ -239,7 +245,7 @@ type Waiting = {
 	resolve(value: { action: string; value?: string }): void;
 };
 type WatchKind = 'ci' | 'merged' | 'done';
-type Watch = { chat: string; task: TaskKey; kinds: WatchKind[] };
+
 /** A task's event as the chat tells it. */
 export type BrigadirNotice = {
 	kind: 'ci' | 'prMerged' | 'taskDone' | 'taskCompleted';
@@ -542,7 +548,7 @@ export class BrigadirChats {
 	async covered(chat: string, trigger: string, key: string, task: TaskKey, title: string) {
 		await this.card(chat, { type: 'covered', id: randomUUID(), trigger, key, task, title });
 	}
-	async triggerReply(id: string, text: string, name: string) {
+	async triggerReply(id: string, text: string, name: string, external = false) {
 		await this.checkPause();
 		const meta = await this.meta(id);
 		if (!meta || meta.archived) throw Error('Missing chat');
@@ -556,8 +562,9 @@ export class BrigadirChats {
 			id,
 			'Write a message to the person here. Do not take actions.\n' + text,
 			[],
-			!!meta.voice,
-			name
+			!!meta.voice && !external,
+			name,
+			external
 		);
 	}
 	private async turn(
@@ -565,7 +572,8 @@ export class BrigadirChats {
 		text: string,
 		attachments: PromptAttachment[],
 		voice: boolean,
-		trigger?: string
+		trigger?: string,
+		restricted = false
 	) {
 		const chat = this.liveChat(id, voice);
 		while (trigger && chat.busy) {
@@ -595,9 +603,12 @@ export class BrigadirChats {
 			).seq;
 			const projects = await this.deps.projects();
 			const folders = this.deps.bot ? projects.map((item) => item.id).join() : undefined;
-			const fresh = voice
-				? !(chat.transport instanceof CodexAppServer)
-				: !chat.transport || !sameChoice(chat.choice, choice) || chat.folders !== folders;
+			const fresh =
+				!!chat.restricted !== restricted ||
+				(voice
+					? !(chat.transport instanceof CodexAppServer)
+					: !chat.transport || !sameChoice(chat.choice, choice) || chat.folders !== folders);
+			chat.restricted = restricted;
 			chat.folders = folders;
 			// spec/settings-modules-and-onboarding#project-chat: a project's chat works in its main tree and sees no other project; once
 			// the project is removed it goes on as a plain chat.
@@ -607,7 +618,13 @@ export class BrigadirChats {
 			if (fresh)
 				await (voice
 					? this.startServer(chat, rows, projects)
-					: this.start(chat, choice, rows, scope ? [scope] : projects, scope));
+					: this.start(
+							chat,
+							choice,
+							rows,
+							restricted ? [] : scope ? [scope] : projects,
+							restricted ? undefined : scope
+						));
 			const bot = await this.deps.bot?.();
 			const facts = await this.deps.facts().catch(() => ({ text: '', tasks: [] }));
 			// spec/composer#chat-composer: task and project pills become their names and ids; attachments go as blocks where their pills stand.
@@ -723,7 +740,7 @@ export class BrigadirChats {
 		const cwd =
 			scope?.path ??
 			chatFolder(projects, this.deps.openProject()) ??
-			(this.deps.bot ? join(this.deps.root, 'empty') : this.deps.root);
+			(this.deps.bot || chat.restricted ? join(this.deps.root, 'empty') : this.deps.root);
 		await this.ensure(this.deps.root);
 		if (cwd === join(this.deps.root, 'empty')) await this.ensure(cwd);
 		// After a restart the same provider and model go on with the journal's session.
@@ -732,6 +749,7 @@ export class BrigadirChats {
 				(row) => row.kind === 'event' && row.event.kind === 'session.started'
 			);
 		const resume =
+			!chat.restricted &&
 			chat.choice === null &&
 			last?.kind === 'prompt' &&
 			last.choice &&
@@ -746,22 +764,24 @@ export class BrigadirChats {
 				this.live.get(chat.id) === chat
 					? this.tool(chat.id, method, params, signal)
 					: Promise.reject(new Error('Chat closed')),
-			this.deps.bot ? botDroppedTools : []
+			chat.restricted ? replyDrop : this.deps.bot ? botDroppedTools : []
 		);
-		const access = this.deps.bot
-			? await guardedTools(
-					cwd,
-					async () => {
-						const current = await this.deps.projects();
-						return current.filter((project) =>
-							projects.some((item) => item.id === project.id && item.path === project.path)
-						);
-					},
-					this.deps.dataRoot ?? this.deps.root,
-					chat.controller.signal,
-					this.deps.mcp.guard?.bind(this.deps.mcp)
-				)
-			: null;
+		const access =
+			this.deps.bot || chat.restricted
+				? await guardedTools(
+						cwd,
+						async () => {
+							if (chat.restricted) return [];
+							const current = await this.deps.projects();
+							return current.filter((project) =>
+								projects.some((item) => item.id === project.id && item.path === project.path)
+							);
+						},
+						this.deps.dataRoot ?? this.deps.root,
+						chat.controller.signal,
+						this.deps.mcp.guard?.bind(this.deps.mcp)
+					)
+				: null;
 		const transport = await AgentTransport.start({
 			provider: choice.provider,
 			cwd,
@@ -802,7 +822,7 @@ export class BrigadirChats {
 		}
 	}
 	private event(chat: Live, event: AgentEvent) {
-		if (chat.voice && this.voiceEvent(chat, event)) return;
+		if (chat.voice && !chat.restricted && this.voiceEvent(chat, event)) return;
 		if (event.kind === 'session.started' || event.kind === 'options.changed')
 			chat.options = event.options;
 		// A resumed session may replay its history on load; only the answer to our message is the chat's. The agent's commands
@@ -1108,8 +1128,7 @@ export class BrigadirChats {
 		// spec/bots#agent: a bot's chat has only the tools that act on work; a bot that may not start tasks shows why instead.
 		const bot = await this.deps.bot?.();
 		signal.throwIfAborted();
-		if (live?.trigger && !['memory_search', 'ask_task'].includes(method))
-			throw Error('Read-only trigger turn');
+		if (live?.trigger && !replyTools.has(method)) throw Error('Read-only trigger turn');
 		if (bot && !botChatTools.includes(method)) throw new Error(`Unknown tool ${method}`);
 		if (bot && method === 'create_task' && bot.permissions === 'read') {
 			await this.card(chat, {
@@ -1186,30 +1205,45 @@ export class BrigadirChats {
 					schemaVersion: 1,
 					id,
 					name: str('name'),
-					listensTo: scheduled ? 'schedule' : 'brigadir',
+					listensTo: scheduled
+						? 'schedule'
+						: githubEvents.some((x) => x === event)
+							? 'github'
+							: slackTriggerEvents.some((x) => x === event)
+								? 'slack'
+								: 'brigadir',
 					event,
 					filters: scheduled
 						? {}
 						: {
 								...(project ? { project: project.id } : {}),
+								...(isRecord(args.filters) ? args.filters : {}),
 								...(args.tag ? { tag: str('tag') } : {}),
 								...(args.list ? { list: str('list') } : {}),
 								...(args.startedBy ? { startedBy: str('startedBy') } : {}),
 							},
 					action:
-						args.action === 'task'
+						args.action === 'post'
 							? {
-									kind: 'task',
-									chat,
-									project: project?.id,
+									kind: 'post',
+									target: args.target,
+									channel: args.channel,
+									instructions,
 									approval: args.approval ?? 'ask',
-									task: {
-										provider: this.deps.choice().provider,
-										transport: 'gui',
-										prompt: instructions,
-									},
 								}
-							: { kind: 'reply', chat, instructions },
+							: args.action === 'task'
+								? {
+										kind: 'task',
+										chat,
+										project: project?.id,
+										approval: args.approval ?? 'ask',
+										task: {
+											provider: this.deps.choice().provider,
+											transport: 'gui',
+											prompt: instructions,
+										},
+									}
+								: { kind: 'reply', chat, instructions },
 					runOnce: scheduled ? event === 'Once' : args.runOnce === true,
 					paused: false,
 					draft: true,
@@ -1479,73 +1513,43 @@ export class BrigadirChats {
 			(id) => projects.find((item) => item.id === id)?.name ?? 'No project'
 		);
 	}
-	private async readWatches(): Promise<Watch[]> {
-		const doc = await readDocument(await safePath(this.deps.root, 'watches.json')).catch(
-			() => null
-		);
-		return isRecord(doc) && Array.isArray(doc.watches) ? (doc.watches as Watch[]) : [];
-	}
-	private async writeWatches(watches: Watch[]) {
-		await this.ensure(this.deps.root);
-		await atomicJson(await safePath(this.deps.root, 'watches.json'), { schemaVersion: 1, watches });
+	private async watches() {
+		if (!this.deps.watchEngine) throw Error('Triggers unavailable');
+		return {
+			engine: await this.deps.watchEngine(),
+			bot: (await this.deps.bot?.())?.id ?? brigadirBotId,
+		};
 	}
 	private async watch(chat: string, task: TaskKey, kinds: WatchKind[]) {
-		if (!kinds.length) throw new Error('kinds takes ci, merged or done.');
-		const watches = (await this.readWatches()).filter(
-			(item) =>
-				!(item.chat === chat && item.task.projectId === task.projectId && item.task.id === task.id)
+		if (!kinds.length) throw Error('kinds takes ci, merged or done.');
+		const { engine, bot } = await this.watches();
+		await engine.chatWatch(bot, chat, task, kinds);
+		return (
+			'Watching: this chat hears when ' + kinds.join(', ') + ' happens to the task; each kind once.'
 		);
-		const before = (await this.readWatches()).find(
-			(item) =>
-				item.chat === chat && item.task.projectId === task.projectId && item.task.id === task.id
-		);
-		await this.writeWatches([
-			...watches,
-			{ chat, task, kinds: [...new Set([...(before?.kinds ?? []), ...kinds])] },
-		]);
-		return `Watching: this chat hears when ${kinds.join(', ')} happens to the task; each kind once.`;
 	}
 	private async unwatch(chat: string, task: TaskKey | null) {
-		const watches = await this.readWatches(),
-			kept = watches.filter(
-				(item) =>
-					item.chat !== chat ||
-					(task !== null && (item.task.projectId !== task.projectId || item.task.id !== task.id))
-			);
-		await this.writeWatches(kept);
-		return watches.length === kept.length ? 'Nothing was watched.' : 'Stopped watching.';
+		const { engine, bot } = await this.watches();
+		return (await engine.chatWatch(bot, chat, task)) ? 'Stopped watching.' : 'Nothing was watched.';
 	}
-	/** spec/settings-modules-and-onboarding#brigadir-chat-tools: an event of a task — CI, a merge, a turn's end, completion — reaches the chats that watch it. */
 	async notice(event: BrigadirNotice) {
-		const kind: WatchKind =
-			event.kind === 'ci' ? 'ci' : event.kind === 'prMerged' ? 'merged' : 'done';
-		const watches = await this.readWatches();
-		let changed = false;
-		for (const watch of watches) {
-			if (
-				watch.task.projectId !== event.task.projectId ||
-				watch.task.id !== event.task.id ||
-				!watch.kinds.includes(kind)
-			)
-				continue;
-			watch.kinds = watch.kinds.filter((item) => item !== kind);
-			changed = true;
-			if (!(await this.meta(watch.chat).catch(() => null))) continue;
-			await this.card(watch.chat, {
-				type: 'event',
-				id: randomUUID(),
-				text: event.text,
-				tone: event.tone,
-				link: event.link,
-				task: event.task,
-			});
-			const meta = await this.meta(watch.chat);
-			if (meta) await this.writeMeta({ ...meta, updatedAt: new Date().toISOString() });
-		}
-		if (changed) {
-			await this.writeWatches(watches.filter((watch) => watch.kinds.length));
-			await this.broadcastList();
-		}
+		const { engine, bot } = await this.watches();
+		const kind = event.kind === 'ci' ? 'ci' : event.kind === 'prMerged' ? 'merged' : 'done';
+		await engine.chatNotice(bot, event.task, kind, (chat) => this.watchCard(chat, event));
+	}
+	async watchCard(chat: string, event: BrigadirNotice) {
+		const meta = await this.meta(chat).catch(() => null);
+		if (!meta) return;
+		await this.card(chat, {
+			type: 'event',
+			id: randomUUID(),
+			text: event.text,
+			tone: event.tone,
+			link: event.link,
+			task: event.task,
+		});
+		await this.writeMeta({ ...meta, updatedAt: new Date().toISOString() });
+		await this.broadcastList();
 	}
 	private async taskOf(ref: string): Promise<TaskKey> {
 		const { tasks } = await this.deps.facts();

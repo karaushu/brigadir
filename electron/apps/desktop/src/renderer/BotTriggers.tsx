@@ -1,5 +1,6 @@
 import {
 	createContext,
+	Fragment,
 	useContext,
 	useState,
 	useRef,
@@ -10,6 +11,13 @@ import {
 import {
 	brigadirBotId,
 	brigadirEvents,
+	githubEvents,
+	slackTriggerEvents,
+	githubMatches,
+	matchingPRCount,
+	isOpenPR,
+	type RepoPullRequests,
+	type AgentTask,
 	defaultTriggerTiming,
 	editableTrigger,
 	isTrigger,
@@ -19,6 +27,7 @@ import {
 	t,
 	type Trigger,
 	type TriggerView,
+	type SlackDirectory,
 	type BotView,
 	type TriggerAction,
 	type Locale,
@@ -30,7 +39,7 @@ import {
 	type TriggerCommand,
 	type BrigadirEvent,
 } from '@brigadir/core';
-import { Button, IconButton, Tag, Popup, Switch } from './ui/Controls';
+import { Chip, Button, IconButton, Tag, Popup, Switch } from './ui/Controls';
 import { SearchField } from './ui/PanelSearch';
 import { TextInput, TextArea } from './ui/Input';
 import { Glyph, type GlyphName } from './ui/Glyph';
@@ -46,6 +55,11 @@ import { useWorkspace } from './store';
 import { botName } from './bots-data';
 import s from './BotTriggers.module.css';
 
+export const TriggerPRs = createContext<{
+	repos: (RepoPullRequests & { projectId: string })[];
+	tasks: AgentTask[];
+	loaded: boolean;
+}>({ repos: [], tasks: [], loaded: false });
 type Props = {
 	locale: Locale;
 	bots: readonly BotView[];
@@ -54,6 +68,7 @@ type Props = {
 	chat: string | null;
 	settings(): void;
 	startup(): void;
+	setupSlack?(): void;
 	panel(): void;
 	onOpenTask(task: TaskKey): void;
 	onOpenChat(id: string): void;
@@ -87,7 +102,7 @@ const sources: [Trigger['listensTo'], MessageKey, MessageKey][] = [
 	['brigadir', 'Brigadir (section)', 'Tasks, reviews, notes'],
 ];
 const actionName = (l: Locale, a: TriggerAction) =>
-	t(l, a.kind === 'task' ? 'Start a task' : 'Reply in chat');
+	t(l, a.kind === 'post' ? 'Post to Slack' : a.kind === 'task' ? 'Start a task' : 'Reply in chat');
 const date = (l: Locale, at?: string) =>
 	at
 		? new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))
@@ -104,9 +119,11 @@ const overlapConditions: Record<BrigadirEvent, MessageKey> = {
 };
 function overlapWarning(locale: Locale, bot: string, event: Trigger['event']) {
 	if (event === 'Once' || event === 'Repeat' || event === 'Template') return '';
+	if (!(event in overlapConditions))
+		return t(locale, '{bot} already starts a task for this event.').replace('{bot}', bot);
 	return t(locale, '{bot} already starts a task when {when}.')
 		.replace('{bot}', bot)
-		.replace('{when}', t(locale, overlapConditions[event]));
+		.replace('{when}', t(locale, overlapConditions[event as BrigadirEvent]));
 }
 function conflict({ bots, view }: Props, v: Trigger) {
 	for (const other of bots)
@@ -115,6 +132,26 @@ function conflict({ bots, view }: Props, v: Trigger) {
 			if (rule) return { bot: other.bot, rule };
 		}
 }
+function needsReactions(view: BotView, v: Trigger) {
+	return v.event === 'Reaction added' && view.missingReactions;
+}
+function ReactionWarning({ value }: { value: Trigger }) {
+	const p = useTriggers();
+	if (!needsReactions(p.view, value)) return null;
+	return (
+		<div className={s.notice} data-size="s">
+			{t(p.locale, 'Slack app needs reaction access')}
+			<Button onClick={p.view.bot.slack.mode === 'own' ? p.settings : p.setupSlack}>
+				{t(p.locale, 'Open setup')}
+			</Button>
+		</div>
+	);
+}
+function missingSlack(view: BotView, v: Trigger) {
+	return v.listensTo === 'slack'
+		? !view.slackListening
+		: v.action.kind === 'post' && !view.slackReady;
+}
 function valid(p: Props, v: Trigger) {
 	const target = v.action.kind === 'task' ? v.action.project : null;
 	const allowed = (id: string) =>
@@ -122,8 +159,14 @@ function valid(p: Props, v: Trigger) {
 		(p.view.bot.id === brigadirBotId || p.view.bot.projects.includes(id));
 	return (
 		isTrigger(v) &&
+		!missingSlack(p.view, v) &&
+		!(
+			v.action.kind === 'post' &&
+			v.action.approval === 'post' &&
+			p.view.bot.permissions !== 'post'
+		) &&
 		(!target || allowed(target)) &&
-		(!v.filters.project || allowed(v.filters.project)) &&
+		(!v.filters.project || v.filters.project.split(',').every(allowed)) &&
 		!(v.timing?.rule.kind === 'once' && Date.parse(v.timing.rule.at) <= Date.now()) &&
 		!(v.action.kind === 'task' && p.view.bot.permissions === 'read')
 	);
@@ -150,7 +193,7 @@ export function TriggerProvider({
 	}, [lit]);
 	const current = view.triggers?.find((v) => v.id === draft?.id);
 	useEffect(() => {
-		if (current && (current.baseline?.declined || (!current.draft && draft?.draft))) {
+		if (current && (current.declined || (!current.draft && draft?.draft))) {
 			setDraft(null);
 			select(current.draft ? null : current.id);
 		}
@@ -272,7 +315,7 @@ function fresh(p: Props, copy?: Trigger): Trigger {
 function command(
 	p: Props,
 	v: Pick<Trigger, 'id'>,
-	op: 'pause' | 'resume' | 'delete' | 'decline' | 'run' | 'skip' | 'catchUp'
+	op: 'dismissExisting' | 'pause' | 'resume' | 'delete' | 'decline' | 'run' | 'skip' | 'catchUp'
 ) {
 	return window.brigadir
 		.botAction({ kind: 'trigger', id: p.view.bot.id, trigger: v.id, op })
@@ -312,13 +355,29 @@ function TriggerRow({ v }: { v: TriggerView }) {
 					<b>{v.name}</b>
 					<small>
 						{v.failed
-							? t(l, 'Could not run the trigger.')
-							: v.event === 'Template'
-								? t(l, 'Paused')
-								: [triggerWhen(l, v), actionName(l, v.action)].join(' · ')}
+							? t(
+									l,
+									v.runs[0]?.error === 'Slack destination unavailable'
+										? 'Slack destination unavailable'
+										: v.action.kind === 'post'
+											? 'Could not post to Slack.'
+											: 'Could not run the trigger.'
+								)
+							: needsReactions(p.view, v)
+								? t(l, 'Slack app needs reaction access')
+								: missingSlack(p.view, v)
+									? t(l, 'Connect Slack first')
+									: v.event === 'Template'
+										? t(l, 'Paused')
+										: [triggerWhen(l, v), actionName(l, v.action)].join(' · ')}
 					</small>
 				</span>
 			</button>
+			{v.partial && (
+				<span aria-label={t(l, 'Some pull requests are missing')} role="img" className={s.marker}>
+					<Glyph name="toast-warning" size={12} />
+				</span>
+			)}
 			<span className={s.tail} title={date(l, at)}>
 				{paused ? (
 					<Tag>{t(l, 'Paused')}</Tag>
@@ -350,13 +409,17 @@ function TriggerRow({ v }: { v: TriggerView }) {
 				label={v.name}
 				locale={l}
 				onClose={() => show(false)}>
-				{v.event !== 'Template' && !v.completed && (
+				{!v.watch && v.event !== 'Template' && !v.completed && (
 					<MenuItem onSelect={change}>{t(l, 'Edit')}</MenuItem>
 				)}
-				{!v.draft && !v.completed && v.event !== 'Template' && (
-					<MenuItem onSelect={() => void command(p, v, 'run')}>{t(l, 'Run now')}</MenuItem>
-				)}
-				{v.event !== 'Template' && (
+				{!v.watch &&
+					!v.draft &&
+					!v.completed &&
+					v.event !== 'Template' &&
+					!(v.action.kind === 'post' && v.action.target === 'thread') && (
+						<MenuItem onSelect={() => void command(p, v, 'run')}>{t(l, 'Run now')}</MenuItem>
+					)}
+				{!v.watch && v.event !== 'Template' && (
 					<MenuItem onSelect={() => p.edit(fresh(p, v))}>{t(l, 'Duplicate…')}</MenuItem>
 				)}
 				{!v.draft && !v.completed && v.event !== 'Template' && (
@@ -390,7 +453,7 @@ export function TriggerPanel() {
 		[dismissed, dismiss] = useState(
 			() => typeof window !== 'undefined' && !!window.localStorage.getItem('triggers.notice')
 		);
-	const all = (view.triggers ?? []).filter((v) => !v.baseline?.declined);
+	const all = (view.triggers ?? []).filter((v) => !v.declined);
 	const item = all.find((v) => v.id === selected);
 	if (draft) return <Editor key={draft.id} value={draft} />;
 	if (item) return <Detail key={item.id} v={item} />;
@@ -405,12 +468,11 @@ export function TriggerPanel() {
 			.includes(query.toLowerCase())
 	);
 	const active = all.some((v) => !v.paused && !v.completed && !v.draft);
-	const status =
-		view.bot.paused || (!active && all.length)
-			? 'Paused'
-			: all.some((v) => v.runs[0]?.outcome === 'Access lost')
-				? 'Access lost'
-				: 'Listening';
+	const status = view.bot.paused
+		? 'Paused'
+		: all.some((v) => v.runs[0]?.outcome === 'Access lost')
+			? 'Access lost'
+			: 'Listening';
 	return (
 		<div className={s.page}>
 			<div className={s.toolbar} data-size="m">
@@ -420,9 +482,11 @@ export function TriggerPanel() {
 					{t(l, 'New trigger')}
 				</Button>
 			</div>
-			<div className={s.state} data-status={status}>
-				{t(l, status)}
-			</div>
+			{active && (
+				<div className={s.state} data-status={status}>
+					{t(l, status)}
+				</div>
+			)}
 			{active && !dismissed && (
 				<div className={s.notice} data-size="s">
 					{t(l, 'Bots run while Brigadir is open.')}
@@ -489,10 +553,40 @@ function Conditions({ value: v }: { value: Trigger }) {
 	const started = bots.find((b) => b.bot.id === f.startedBy);
 	return (
 		<>
+			{(
+				[
+					['Repos', f.repo],
+					['Branch', f.branch],
+					[
+						'Authors',
+						f.authors &&
+							t(l, f.authorMode === 'only' ? 'Only these people' : 'Everyone except') +
+								' · ' +
+								f.authors,
+					],
+					['From tasks', f.fromTasks && t(l, 'Only PRs from Brigadir tasks')],
+					['Channel', f.channel],
+					['Member IDs', f.people],
+					['Phrase', f.phrase],
+					['Emoji', f.emoji],
+				] as const
+			).map(([k, x]) =>
+				x ? (
+					<Fragment key={k}>
+						<dt>{t(l, k)}</dt>
+						<dd>{x}</dd>
+					</Fragment>
+				) : null
+			)}
 			{f.project && (
 				<>
 					<dt>{t(l, 'Project')}</dt>
-					<dd>{projects.find((p) => p.id === f.project)?.name ?? f.project}</dd>
+					<dd>
+						{f.project
+							.split(',')
+							.map((id) => projects.find((p) => p.id === id)?.name ?? id)
+							.join(', ')}
+					</dd>
 				</>
 			)}
 			{f.startedBy && (
@@ -576,15 +670,23 @@ function Detail({ v }: { v: TriggerView }) {
 				}}>
 				{!v.completed && v.event !== 'Template' && (
 					<div className={s.buttons} data-size="s">
-						<Button onClick={() => p.edit(restore(p, v))}>{t(l, 'Edit')}</Button>
+						{!v.watch && <Button onClick={() => p.edit(restore(p, v))}>{t(l, 'Edit')}</Button>}
 						<Button onClick={() => void command(p, v, v.paused ? 'resume' : 'pause')}>
 							{t(l, v.paused ? 'Resume (schedule)' : 'Pause')}
 						</Button>
-						<Button disabled={p.view.bot.paused} onClick={run}>
-							{t(l, v.failed ? 'Retry' : 'Run now')}
-						</Button>
+						{!v.watch && (
+							<Button
+								disabled={
+									p.view.bot.paused ||
+									(v.action.kind === 'post' && v.action.target === 'thread' && !v.failed)
+								}
+								onClick={run}>
+								{t(l, v.failed ? 'Retry' : 'Run now')}
+							</Button>
+						)}
 					</div>
 				)}
+				<Existing value={v} />
 				<dl className={s.facts}>
 					<dt>{t(l, 'State')}</dt>
 					<dd>
@@ -629,6 +731,8 @@ function Detail({ v }: { v: TriggerView }) {
 							<dt>{t(l, 'Approval')}</dt>
 							<dd>{t(l, v.action.approval === 'ask' ? 'Ask in Brigadir' : 'Start')}</dd>
 						</>
+					) : v.action.kind === 'post' ? (
+						<PostFacts action={v.action} />
 					) : (
 						<>
 							<dt>{t(l, 'Chat')}</dt>
@@ -638,7 +742,7 @@ function Detail({ v }: { v: TriggerView }) {
 						</>
 					)}
 					<dt>{t(l, 'Instructions')}</dt>
-					<dd>{v.action.kind === 'reply' ? v.action.instructions : v.action.task.prompt}</dd>
+					<dd>{v.action.kind !== 'task' ? v.action.instructions : v.action.task.prompt}</dd>
 				</dl>
 				{v.pending && (
 					<div className={s.notice} data-size="s">
@@ -656,7 +760,13 @@ function Detail({ v }: { v: TriggerView }) {
 						<h4>{day}</h4>
 						{rows.map((r) => {
 							const bad = r.outcome === 'Error' || r.outcome === 'Access lost',
-								title = r.destination ? t(l, 'Open task') : r.chat ? t(l, 'Open chat') : undefined;
+								title = r.link
+									? t(l, 'Open thread')
+									: r.destination
+										? t(l, 'Open task')
+										: r.chat
+											? t(l, 'Open chat')
+											: undefined;
 							return (
 								<RunLine
 									key={r.eventKey}
@@ -673,27 +783,52 @@ function Detail({ v }: { v: TriggerView }) {
 												? 'var(--green)'
 												: 'var(--fg3)',
 									}}
-									reason={r.error === 'Queue full' ? t(l, 'Queue full') : undefined}
+									reason={
+										r.error === 'Queue full' || r.error === 'Slack destination unavailable'
+											? t(l, r.error)
+											: undefined
+									}
 									label={t(
 										l,
-										r.outcome === 'Completed'
-											? r.destination
-												? 'Started a task'
-												: 'Replied in chat'
-											: r.outcome
+										bad && v.action.kind === 'post'
+											? 'Could not post to Slack.'
+											: r.link
+												? 'Post to Slack'
+												: r.outcome === 'Completed'
+													? r.destination
+														? 'Started a task'
+														: 'Replied in chat'
+													: r.outcome
 									)}
 									bad={bad}
 									title={title}
 									open={
-										r.destination
-											? () => p.onOpenTask(r.destination!)
-											: r.chat
-												? () => p.onOpenChat(r.chat!)
-												: undefined
+										r.link
+											? () => void window.brigadir.openWebLink(r.link!)
+											: r.destination
+												? () => p.onOpenTask(r.destination!)
+												: r.chat
+													? () => p.onOpenChat(r.chat!)
+													: undefined
 									}
 									tail={
 										bad ? (
-											<Button size="s" onClick={run}>
+											<Button
+												size="s"
+												onClick={
+													r.post || r.retry
+														? () =>
+																void window.brigadir
+																	.botAction({
+																		kind: 'trigger',
+																		id: p.view.bot.id,
+																		trigger: v.id,
+																		op: 'retryPost',
+																		key: r.eventKey,
+																	})
+																	.catch(() => toastError(t(l, 'Could not post to Slack.')))
+														: run
+												}>
 												{t(l, 'Retry')}
 											</Button>
 										) : (
@@ -717,12 +852,163 @@ function Detail({ v }: { v: TriggerView }) {
 	);
 }
 type Options = ComponentProps<typeof Popup>['options'];
+function searchProps(l: Locale) {
+	return { placeholder: t(l, 'Search'), empty: t(l, 'No matches'), clear: t(l, 'Clear the field') };
+}
+function Choices({
+	label,
+	add,
+	options,
+	value,
+	change,
+	custom,
+}: {
+	label: MessageKey;
+	add: MessageKey;
+	options: Options;
+	value: string | undefined;
+	change(x: string): void;
+	custom?: boolean;
+}) {
+	const { locale: l } = useTriggers();
+	const chosen =
+		value
+			?.split(',')
+			.map((x) => x.trim())
+			.filter(Boolean) ?? [];
+	const free = options.filter((o) => !chosen.includes(o.value));
+	const title = t(l, add);
+	return (
+		<FormRow label={t(l, label)}>
+			<div className={s.buttons} data-size="s">
+				{chosen.map((x) => {
+					const name = options.find((o) => o.value === x)?.label ?? x;
+					return (
+						<Chip
+							key={x}
+							tone="selected"
+							aria-label={t(l, 'Remove') + ' · ' + name}
+							onClick={() => change(chosen.filter((y) => y !== x).join(','))}>
+							<Glyph name="close" size={9} />
+							{name}
+						</Chip>
+					);
+				})}
+				<Popup
+					chip
+					align="end"
+					label={title}
+					header={{ title, locale: l }}
+					icon={<Glyph name="plus" size={12} />}
+					search={searchProps(l)}
+					value=""
+					displayValue={title}
+					options={
+						custom ? [...free, { value: '', label: t(l, 'Use GitHub name'), always: true }] : free
+					}
+					onChange={(option, query) => {
+						const next = option || query.trim().replace(/^@/, '');
+						if (next && !chosen.includes(next) && (option || /^[a-z0-9-]+$/i.test(next)))
+							change([...chosen, next].join(','));
+					}}
+				/>
+			</div>
+		</FormRow>
+	);
+}
+const standardEmoji = [
+	'eyes',
+	'eye',
+	'eyeglasses',
+	'eye-in-speech-bubble',
+	'white_check_mark',
+	'heavy_check_mark',
+	'+1',
+	'-1',
+	'thumbsup',
+	'thumbsdown',
+	'rocket',
+	'tada',
+	'fire',
+	'heart',
+	'star',
+	'ok_hand',
+	'pray',
+	'raised_hands',
+	'clap',
+	'wave',
+	'smile',
+	'grinning',
+	'laughing',
+	'joy',
+	'thinking_face',
+	'sunglasses',
+	'bug',
+	'warning',
+	'x',
+	'no_entry',
+	'rotating_light',
+	'hourglass',
+	'clock1',
+	'memo',
+	'speech_balloon',
+	'bell',
+	'pushpin',
+	'mag',
+	'question',
+	'exclamation',
+	'100',
+	'sparkles',
+	'zap',
+	'bulb',
+	'construction',
+	'ship',
+	'checkered_flag',
+	'large_green_circle',
+	'red_circle',
+];
+function EmojiField({
+	names,
+	value,
+	change,
+}: {
+	names: string[];
+	value: string;
+	change(x: string): void;
+}) {
+	const { locale: l } = useTriggers(),
+		title = t(l, 'Emoji');
+	const selected = value.replace(/^:|:$/g, '');
+	const choices = Array.from(new Set([...standardEmoji, ...names, selected])).filter(Boolean);
+	return (
+		<FormRow label={title}>
+			<Popup
+				filled
+				label={title}
+				header={{ title, locale: l }}
+				value={selected}
+				search={searchProps(l)}
+				options={[
+					{ value: '', label: t(l, 'Any emoji') },
+					...choices.map((value) => ({ value, label: ':' + value + ':' })),
+					{ value: 'custom-name:', always: true, label: t(l, 'Use emoji name') },
+				]}
+				onChange={(x, q) => {
+					if (x !== 'custom-name:') change(x);
+					else if (/^:?[\w+-]+:?$/.test(q.trim())) change(q.trim().replace(/^:|:$/g, ''));
+				}}
+			/>
+		</FormRow>
+	);
+}
 function Field({
 	label,
 	value,
 	options,
 	change,
 	under,
+	searchable,
+	leave,
 	icon,
 }: {
 	label: MessageKey;
@@ -730,8 +1016,11 @@ function Field({
 	options: Options;
 	change(value: string): void;
 	under?: ReactNode;
+	searchable?: boolean;
+	leave?(): void;
 	icon?: ReactNode;
 }) {
+	const opened = useRef(false);
 	const { locale } = useTriggers(),
 		title = t(locale, label);
 	return (
@@ -739,8 +1028,31 @@ function Field({
 			<Popup
 				filled
 				label={title}
-				header={{ title, locale }}
-				menuWidth={252}
+				header={{
+					title: options.some((o) => o.group) ? t(locale, 'GitHub events') : title,
+					locale,
+				}}
+				menuWidth={274}
+				onOpenChange={(open) => {
+					if (!open && opened.current) leave?.();
+					opened.current = open;
+				}}
+				{...(searchable
+					? {
+							search: searchProps(locale),
+							displayValue:
+								options.find((o) => o.value === value)?.label ?? (value || t(locale, 'Search')),
+						}
+					: {})}
+				{...(options.some((o) => o.group)
+					? {
+							groups: {
+								PR: { label: t(locale, 'PR') },
+								CI: { label: t(locale, 'CI') },
+								Review: { label: t(locale, 'Review') },
+							},
+						}
+					: {})}
 				value={value}
 				options={options}
 				icon={icon}
@@ -754,6 +1066,44 @@ function Editor({ value: v }: { value: Trigger }) {
 		{ locale: l, view } = p,
 		id = view.bot.id,
 		a = v.action;
+	const [left, setLeft] = useState<string[]>([]);
+	const touch = (key: string) => setLeft((old) => (old.includes(key) ? old : [...old, key]));
+	const showError = (key: string) => left.includes(key) || left.includes('*');
+	const { repos } = useContext(TriggerPRs);
+	const available = repos.filter(
+		(repo) =>
+			repo.repository && (id === brigadirBotId || view.bot.projects.includes(repo.projectId))
+	);
+	const repoNames = [...new Set(available.map((repo) => repo.repository!.name))];
+	const authors = [
+		...new Set(
+			available.flatMap((repo) =>
+				repo.prs.flatMap((pr) => [
+					...(pr.botAuthor ? [] : [pr.author]),
+					...pr.reviewers.map((r) => r.login),
+				])
+			)
+		),
+	];
+	const [directory, setDirectory] = useState<SlackDirectory | null>();
+	const [attempt, retry] = useState(0);
+	const directoryNeeded = view.slackReady && (v.listensTo === 'slack' || a.kind === 'post');
+	useEffect(() => {
+		let live = true;
+		setDirectory(undefined);
+		if (directoryNeeded)
+			void window.brigadir.botAction({ kind: 'slackDirectory', id }).then(
+				(result) => {
+					if (live) setDirectory((result as SlackDirectory) ?? null);
+				},
+				() => {
+					if (live) setDirectory(null);
+				}
+			);
+		return () => {
+			live = false;
+		};
+	}, [directoryNeeded, id, attempt]);
 	const [saved, setSaved] = useState(false),
 		[provider, setProvider] = useState<'codex' | 'claude'>(view.bot.agent?.provider ?? 'codex');
 	const [crews, setCrews] = useState<Options>([]),
@@ -842,11 +1192,14 @@ function Editor({ value: v }: { value: Trigger }) {
 		label: MessageKey,
 		value: string,
 		change: (text: string) => void,
+		placeholder?: string,
 		error?: string
 	) => (
-		<FormRow label={t(l, label)} under={error}>
+		<FormRow label={t(l, label)} under={showError(label) ? error : undefined}>
 			<TextInput
+				{...(placeholder ? { placeholder } : {})}
 				aria-label={t(l, label)}
+				onBlur={() => touch(label)}
 				value={value}
 				maxLength={120}
 				onChange={(e) => change(e.target.value)}
@@ -869,9 +1222,10 @@ function Editor({ value: v }: { value: Trigger }) {
 						placeholder={t(l, 'Trigger name')}
 						aria-label={t(l, 'Trigger name')}
 						value={v.name}
+						onBlur={() => touch('name')}
 						onChange={(e) => patch({ name: e.target.value })}
 					/>
-					{!v.name.trim() && <small>{t(l, 'Enter a name.')}</small>}
+					{showError('name') && !v.name.trim() && <small>{t(l, 'Enter a name.')}</small>}
 				</div>
 				<Field
 					label="Listens to"
@@ -882,7 +1236,7 @@ function Editor({ value: v }: { value: Trigger }) {
 						label: t(l, label),
 						tail: t(l, line),
 						icon: <Glyph name={glyphs[value]} size={14} />,
-						disabled: value !== 'schedule' && value !== 'brigadir',
+						disabled: value === 'notion',
 					}))}
 					change={(source) => {
 						if (source === v.listensTo) return;
@@ -890,11 +1244,18 @@ function Editor({ value: v }: { value: Trigger }) {
 						const { timing: old, ...rest } = v;
 						p.edit({
 							...rest,
+							...(a.kind === 'post' && a.target === 'thread'
+								? { action: { ...a, target: 'channel' as const } }
+								: {}),
 							filters: {},
 							runOnce: false,
 							...(source === 'schedule'
 								? { listensTo: 'schedule', event: 'Repeat', timing: defaultTriggerTiming() }
-								: { listensTo: 'brigadir', event: 'Task finished' }),
+								: source === 'github'
+									? { listensTo: 'github', event: 'PR opened' }
+									: source === 'slack'
+										? { listensTo: 'slack', event: 'Bot mentioned' }
+										: { listensTo: 'brigadir', event: 'Task finished' }),
 						});
 					}}
 				/>
@@ -906,6 +1267,120 @@ function Editor({ value: v }: { value: Trigger }) {
 						showInTasks={a.kind === 'task'}
 						eventLabel
 					/>
+				) : v.listensTo === 'github' ? (
+					<>
+						<Field
+							label="Event"
+							value={v.event}
+							options={githubEvents.map((value, i) => ({
+								value,
+								label: t(l, value),
+								group: i < 6 ? 'PR' : i < 9 ? 'CI' : 'Review',
+							}))}
+							change={(event) => patch({ event: event as Trigger['event'] })}
+						/>
+						<Choices
+							label="Repos"
+							add="Add repo…"
+							options={repoNames.map((value) => ({ value, label: value }))}
+							value={v.filters.repo}
+							change={(x) => filter('repo', x)}
+						/>
+						<FormRow
+							label={t(l, 'Branch')}
+							under={
+								<span className={s.caption}>{t(l, 'Comma-separated; * matches any part.')}</span>
+							}>
+							<TextInput
+								aria-label={t(l, 'Branch')}
+								value={v.filters.branch ?? ''}
+								maxLength={512}
+								onChange={(e) => filter('branch', e.target.value)}
+							/>
+						</FormRow>
+						<Field
+							label="Authors"
+							value={v.filters.authorMode ?? ''}
+							options={[
+								{ value: '', label: t(l, 'Everyone') },
+								{ value: 'only', label: t(l, 'Only these people') },
+								{ value: 'except', label: t(l, 'Everyone except') },
+							]}
+							change={(mode) => {
+								const filters = { ...v.filters };
+								if (mode) filters.authorMode = mode;
+								else {
+									delete filters.authorMode;
+									delete filters.authors;
+								}
+								patch({ filters });
+							}}
+						/>
+						{v.filters.authorMode && (
+							<Choices
+								label="People"
+								add="Add person…"
+								custom
+								options={authors.map((value) => ({ value, label: '@' + value }))}
+								value={v.filters.authors}
+								change={(x) => filter('authors', x)}
+							/>
+						)}
+						<FormRow label={t(l, 'From tasks')}>
+							<span>
+								<Switch
+									label={t(l, 'Only PRs from Brigadir tasks')}
+									checked={!!v.filters.fromTasks}
+									onChange={(on) => filter('fromTasks', on ? 'yes' : '')}
+								/>{' '}
+								{t(l, 'Only PRs from Brigadir tasks')}
+							</span>
+						</FormRow>
+						<Preview value={v} />
+					</>
+				) : v.listensTo === 'slack' ? (
+					<>
+						<Field
+							label="Event"
+							value={v.event}
+							options={slackTriggerEvents.map((value) => ({ value, label: t(l, value) }))}
+							change={(event) => {
+								const filters = { ...v.filters };
+								delete filters.emoji;
+								delete filters.phrase;
+								patch({ event: event as Trigger['event'], filters });
+							}}
+						/>
+						{v.event === 'Reaction added' && (
+							<EmojiField
+								names={directory?.emoji ?? []}
+								value={v.filters.emoji ?? ''}
+								change={(x) => filter('emoji', x)}
+							/>
+						)}
+						{v.event === 'Message contains…' &&
+							input(
+								'Phrase',
+								v.filters.phrase ?? '',
+								(x) => filter('phrase', x),
+								undefined,
+								v.filters.phrase?.trim() ? undefined : t(l, 'Message contains…')
+							)}
+						<Field
+							searchable
+							label="Channel"
+							value={v.filters.channel ?? ''}
+							options={[{ value: '', label: t(l, 'Any channel') }, ...(directory?.channels ?? [])]}
+							change={(x) => filter('channel', x)}
+						/>
+						<Choices
+							label="People"
+							add="Add person…"
+							options={directory?.people ?? []}
+							value={v.filters.people}
+							change={(x) => filter('people', x)}
+						/>
+					</>
 				) : (
 					<>
 						<Field
@@ -919,17 +1394,19 @@ function Editor({ value: v }: { value: Trigger }) {
 								})
 							}
 						/>
-						<Field
-							label="Project"
-							value={v.filters.project ?? ''}
-							options={[{ value: '', label: t(l, 'All projects') }, ...projects]}
-							change={(value) => filter('project', value)}
+						<Choices
+							label="Projects"
+							add="Add project…"
+							options={projects}
+							value={v.filters.project}
+							change={(x) => filter('project', x)}
 						/>
 						{v.event === 'New note with tag' ? (
 							input(
 								'Tag',
 								v.filters.tag ?? '',
 								(value) => filter('tag', value.replace(/^#/, '')),
+								undefined,
 								v.filters.tag?.trim() ? undefined : t(l, 'Enter a tag.')
 							)
 						) : v.event === 'New to-do' ? (
@@ -960,20 +1437,28 @@ function Editor({ value: v }: { value: Trigger }) {
 					options={[
 						{ value: 'reply', label: t(l, 'Reply in chat') },
 						{ value: 'task', label: t(l, 'Start a task') },
+						{ value: 'post', label: t(l, 'Post to Slack') },
 					]}
 					change={(kind) => {
 						if (kind !== a.kind)
 							patch({
 								action:
-									kind === 'reply'
-										? { kind: 'reply', chat, instructions: text }
-										: {
-												kind: 'task',
-												project: v.filters.project ?? projects[0]?.value ?? '',
+									kind === 'post'
+										? {
+												kind: 'post',
+												target: v.listensTo === 'slack' ? 'thread' : 'channel',
+												instructions: text,
 												approval: 'ask',
-												task: { prompt: text, provider, transport: 'gui' },
-												...(chat !== 'first' ? { chat } : {}),
-											},
+											}
+										: kind === 'reply'
+											? { kind: 'reply', chat, instructions: text }
+											: {
+													kind: 'task',
+													project: v.filters.project?.split(',')[0] ?? projects[0]?.value ?? '',
+													approval: 'ask',
+													task: { prompt: text, provider, transport: 'gui' },
+													...(chat !== 'first' ? { chat } : {}),
+												},
 							});
 					}}
 					under={
@@ -990,7 +1475,65 @@ function Editor({ value: v }: { value: Trigger }) {
 						) : null
 					}
 				/>
-				{a.kind === 'reply' ? (
+				<ReactionWarning value={v} />
+				{directoryNeeded &&
+					!directory &&
+					(directory === null ? (
+						<div className={s.notice} data-size="s">
+							{t(l, 'Could not load Slack channels and people.')}
+							<Button onClick={() => retry((x) => x + 1)}>{t(l, 'Retry')}</Button>
+						</div>
+					) : (
+						<small>{t(l, 'Loading…')}</small>
+					))}
+				{missingSlack(view, v) && <small role="alert">{t(l, 'Connect Slack first')}</small>}
+				{a.kind === 'post' ? (
+					<>
+						<Field
+							label="Where"
+							value={a.target}
+							options={[
+								{ value: 'channel', label: t(l, 'Channel') },
+								{ value: 'dm', label: t(l, 'Direct message') },
+								...(v.listensTo === 'slack'
+									? [{ value: 'thread', label: t(l, 'In the thread') }]
+									: []),
+							]}
+							change={(target) =>
+								patch({ action: { ...a, target: target as typeof a.target, channel: '' } })
+							}
+						/>
+						{a.target !== 'thread' && (
+							<Field
+								searchable
+								label={a.target === 'dm' ? 'Direct message' : 'Channel'}
+								value={a.channel ?? ''}
+								options={(a.target === 'dm' ? directory?.people : directory?.channels) ?? []}
+								change={(channel) => patch({ action: { ...a, channel } })}
+							/>
+						)}
+						<Field
+							label="Approval"
+							value={a.approval}
+							options={[
+								{ value: 'ask', label: t(l, 'Ask before posting') },
+								{
+									value: 'post',
+									label: t(l, 'Post without asking'),
+									disabled: view.bot.permissions !== 'post',
+								},
+							]}
+							change={(value) =>
+								patch({ action: { ...a, approval: value === 'post' ? 'post' : 'ask' } })
+							}
+							under={
+								a.approval === 'post' && view.bot.permissions !== 'post'
+									? t(l, 'Can post to Slack without asking')
+									: null
+							}
+						/>
+					</>
+				) : a.kind === 'reply' ? (
 					<Field
 						label="Chat"
 						value={a.chat}
@@ -1004,6 +1547,7 @@ function Editor({ value: v }: { value: Trigger }) {
 					<>
 						<Field
 							label="Project"
+							leave={() => touch('Project')}
 							value={a.project}
 							options={projects}
 							change={(project) => {
@@ -1011,7 +1555,9 @@ function Editor({ value: v }: { value: Trigger }) {
 								patch({ action: { ...a, project, task } });
 							}}
 							under={
-								!projects.some((item) => item.value === a.project) ? t(l, 'Choose project…') : null
+								showError('Project') && !projects.some((item) => item.value === a.project)
+									? t(l, 'Choose project…')
+									: null
 							}
 						/>
 						{choice && (
@@ -1092,16 +1638,19 @@ function Editor({ value: v }: { value: Trigger }) {
 						rows={3}
 						maxLength={8000}
 						value={text}
+						onBlur={() => touch('instructions')}
 						onChange={(e) =>
 							patch({
 								action:
-									a.kind === 'reply'
+									a.kind !== 'task'
 										? { ...a, instructions: e.target.value }
 										: { ...a, task: { ...a.task, prompt: e.target.value } },
 							})
 						}
 					/>
-					{!text.trim() && <small>{t(l, 'Enter instructions.')}</small>}
+					{showError('instructions') && !text.trim() && (
+						<small>{t(l, 'Enter instructions.')}</small>
+					)}
 				</label>
 				{!v.timing && (
 					<FormRow label={t(l, 'Run once')}>
@@ -1133,8 +1682,11 @@ function Editor({ value: v }: { value: Trigger }) {
 				<Button onClick={cancel}>{t(l, 'Cancel')}</Button>
 				<Button
 					appearance="primary"
-					disabled={!enabled}
-					onClick={() => void p.save(v, !!conflictWith)}>
+					disabled={p.pending}
+					onClick={() => {
+						touch('*');
+						if (enabled) void p.save(v, !!conflictWith);
+					}}>
 					{t(
 						l,
 						p.error
@@ -1218,7 +1770,7 @@ export function TriggerCard({
 		);
 	}
 	const saved = view.triggers?.find((v) => v.id === card.id);
-	if (!saved || saved.baseline?.declined || p.declined === card.id)
+	if (!saved || saved.declined || p.declined === card.id)
 		return (
 			<ChatCard title={t(l, 'Trigger not created')} glyph="schedule">
 				{null}
@@ -1231,7 +1783,7 @@ export function TriggerCard({
 			<ChatCard
 				glyph="check-pass"
 				title={[t(l, 'Trigger created'), saved.name, triggerWhen(l, saved)].join(' · ')}
-				actions={
+				aside={
 					<Button size="s" onClick={() => p.open(saved.id)}>
 						{t(l, 'Open trigger')}
 					</Button>
@@ -1246,7 +1798,7 @@ export function TriggerCard({
 			data-brigadir-card="trigger"
 			glyph="schedule"
 			title={t(l, 'New trigger')}
-			hint={t(l, 'Draft')}
+			aside={<Tag>{t(l, 'Draft')}</Tag>}
 			waiting
 			actions={
 				<div className={s.buttons} data-size="s">
@@ -1288,6 +1840,8 @@ export function TriggerCard({
 				)}
 				<dt>{t(l, 'Action')}</dt>
 				<dd>{actionName(l, a)}</dd>
+				{missingSlack(view, v) && <dd>{t(l, 'Connect Slack first')}</dd>}
+				{a.kind === 'post' && <PostFacts action={a} />}
 				{a.kind === 'task' && (
 					<>
 						<dt>{t(l, 'Approval')}</dt>
@@ -1296,5 +1850,94 @@ export function TriggerCard({
 				)}
 			</dl>
 		</ChatCard>
+	);
+}
+function PostFacts({ action: a }: { action: Extract<TriggerAction, { kind: 'post' }> }) {
+	const { locale: l } = useTriggers();
+	return (
+		<>
+			<dt>{t(l, 'Channel')}</dt>
+			<dd>{a.target === 'thread' ? t(l, 'In the thread') : a.channel}</dd>
+			<dt>{t(l, 'Approval')}</dt>
+			<dd>{t(l, a.approval === 'ask' ? 'Ask before posting' : 'Post without asking')}</dd>
+		</>
+	);
+}
+function Preview({ value: v }: { value: Trigger }) {
+	const { repos, tasks, loaded } = useContext(TriggerPRs);
+	const {
+		locale,
+		view: { bot },
+	} = useTriggers();
+	if (!loaded) return null;
+	const matched = new Map<string, number>();
+	for (const list of repos) {
+		if (
+			!list.repository ||
+			list.error ||
+			(bot.id !== brigadirBotId && !bot.projects.includes(list.projectId)) ||
+			(v.filters.project && v.filters.project !== list.projectId)
+		)
+			continue;
+		for (const pr of list.prs)
+			if (
+				isOpenPR(pr) &&
+				githubMatches(
+					v.filters,
+					list.repository.name.toLowerCase(),
+					pr,
+					!!v.filters.fromTasks &&
+						tasks.some(
+							(task) =>
+								task.projectId === list.projectId &&
+								Object.values(task.pullRequests ?? {}).some((p) => p.url === pr.url)
+						)
+				)
+			)
+				matched.set(pr.url, pr.number);
+	}
+	return (
+		<div className={s.notice}>
+			<Glyph name="github" size={14} />
+			{matchingPRCount(locale, matched.size)}
+			<small>
+				{[...matched.values()]
+					.slice(0, 5)
+					.map((n) => '#' + n)
+					.join(' · ')}
+			</small>
+		</div>
+	);
+}
+function Existing({ value: v }: { value: TriggerView }) {
+	const p = useTriggers(),
+		l = p.locale;
+	const rows = v.offers ?? [];
+	const [open, setOpen] = useState(false);
+	return (
+		<>
+			{missingSlack(p.view, v) && <small>{t(l, 'Connect Slack first')}</small>}
+			<ReactionWarning value={v} />
+			{v.partial && <small>{t(l, 'Some pull requests are missing')}</small>}
+			{!!rows.length && (
+				<div className={s.notice} data-size="s">
+					<Button aria-expanded={open} onClick={() => setOpen(!open)}>
+						{t(l, 'Review existing PRs…')} · {new Intl.NumberFormat(l).format(rows.length)}
+					</Button>
+					<Button variant="ghost" onClick={() => void command(p, v, 'dismissExisting')}>
+						{t(l, 'Dismiss')}
+					</Button>
+					{open &&
+						rows.map((x) => (
+							<Button
+								key={x.url}
+								variant="ghost"
+								onClick={() => void window.brigadir.openWebLink(x.url)}>
+								{x.repo} #{x.number}
+							</Button>
+						))}
+				</div>
+			)}
+		</>
 	);
 }

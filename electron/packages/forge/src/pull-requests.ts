@@ -1,6 +1,7 @@
 import {
 	isRecord,
 	isWebURL,
+	agentCommentSignature,
 	checksState,
 	type PullRequestSummary,
 	type PullRequestDetail,
@@ -20,14 +21,16 @@ import {
 } from '@brigadir/core';
 
 /** spec/pull-requests-and-ci#reading-and-refresh: GitHub is read only through `gh api graphql`; one query for a repo's list, one for a PR. */
-const summaryFields = `number title url state isDraft author{login} headRefName headRefOid baseRefName createdAt updatedAt closedAt mergedAt reviewDecision mergeable mergeStateStatus totalCommentsCount additions deletions
+const summaryFields = `number title url state isDraft author{login __typename} headRefName headRefOid baseRefName createdAt updatedAt closedAt mergedAt reviewDecision mergeable mergeStateStatus totalCommentsCount additions deletions
+ recent:comments(last:20){nodes{id createdAt body author{login __typename}}}
+ recentThreads:reviewThreads(last:10){nodes{comments(last:5){nodes{id createdAt body author{login __typename}}}}}
  reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
  latestReviews(first:20){nodes{author{login} state}}
  commits(last:1){nodes{commit{statusCheckRollup{state}}}}`;
 export const listQuery = `query($owner:String!,$name:String!){viewer{login}
  repository(owner:$owner,name:$name){
-  open:pullRequests(states:OPEN,first:100,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{${summaryFields}}}
-  closed:pullRequests(states:[CLOSED,MERGED],first:30,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{${summaryFields}}}}}`;
+  open:pullRequests(states:OPEN,first:100,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{${summaryFields}}}
+  closed:pullRequests(states:[CLOSED,MERGED],first:30,orderBy:{field:UPDATED_AT,direction:DESC}){ nodes{${summaryFields}}}}}`;
 export const detailQuery = `query($owner:String!,$name:String!,$number:Int!){viewer{login}
  repository(owner:$owner,name:$name){viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod
   pullRequest(number:$number){${summaryFields} id body createdAt headRefOid baseRefOid mergeCommit{oid} mergeStateStatus mergeable maintainerCanModify isCrossRepository
@@ -120,7 +123,38 @@ export function summary(value: unknown, viewer: string): PullRequestSummary {
 			: null;
 	const commit = nodes(value.commits)[0],
 		status = isRecord(commit) && isRecord(commit.commit) ? commit.commit.statusCheckRollup : null;
+	const recentComments = [
+		...nodes(value.recent),
+		...nodes(value.recentThreads).flatMap((thread) =>
+			isRecord(thread) ? nodes(thread.comments) : []
+		),
+	]
+		.flatMap((comment) => {
+			if (
+				!isRecord(comment) ||
+				typeof comment.id !== 'string' ||
+				typeof comment.createdAt !== 'string'
+			)
+				return [];
+			const author = login(comment.author);
+			return [
+				{
+					id: comment.id,
+					at: comment.createdAt,
+					fromTask:
+						author === viewer &&
+						typeof comment.body === 'string' &&
+						comment.body.trimEnd().endsWith(agentCommentSignature),
+					bot:
+						(isRecord(comment.author) && comment.author.__typename === 'Bot') ||
+						/\[bot\]$/i.test(author),
+				},
+			];
+		})
+		.sort((a, b) => a.at.localeCompare(b.at));
 	return {
+		...(value.recent ? { recentComments } : {}),
+		...(isRecord(value.author) && value.author.__typename === 'Bot' ? { botAuthor: true } : {}),
 		number: int(value.number),
 		title: str(value.title, 2000),
 		url: url(value.url),
@@ -151,13 +185,22 @@ function data(value: unknown) {
 	if (!isRecord(value) || !isRecord(value.data)) throw new Invalid('response');
 	return value.data;
 }
-export function parseList(value: unknown): { viewer: string; prs: PullRequestSummary[] } {
+export function parseList(value: unknown): {
+	viewer: string;
+	prs: PullRequestSummary[];
+	partial?: boolean;
+} {
 	const root = data(value),
 		viewer = login(root.viewer),
 		repository = root.repository;
 	if (!isRecord(repository)) throw new Invalid('repository');
 	return {
 		viewer,
+		...(isRecord(repository.open) &&
+		isRecord(repository.open.pageInfo) &&
+		repository.open.pageInfo.hasNextPage === true
+			? { partial: true }
+			: {}),
 		prs: [...nodes(repository.open), ...nodes(repository.closed)].map((node) =>
 			summary(node, viewer)
 		),

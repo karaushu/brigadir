@@ -1,3 +1,4 @@
+import { watchFixture } from './watch-fixture';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -62,8 +63,9 @@ async function setup(root?: string) {
 		prReads: 0,
 	};
 	const posts: { channel: string; ts: string; text: string }[] = [];
+	const engine = watchFixture(dir);
 	const watches = new SlackWatches({
-		file: async () => join(dir, 'watches.json'),
+		engine: async () => engine,
 		post: async (thread, text) => {
 			if (state.fail) throw new Error('unreachable');
 			posts.push({ channel: thread.channel, ts: thread.ts, text });
@@ -94,7 +96,7 @@ async function setup(root?: string) {
 	});
 	all.push(watches);
 	await watches.loaded;
-	return { dir, state, posts, watches };
+	return { dir, state, posts, watches, engine };
 }
 const ci: SlackWatchInput = { ...base, kind: 'ci', pr };
 const merged: SlackWatchInput = { ...base, kind: 'pr-merged', pr };
@@ -139,7 +141,7 @@ it('tells the thread when the PR is merged, reading GitHub once a minute per PR,
 		},
 	]);
 	expect(await again.watches.list()).toEqual([]);
-	expect(JSON.parse(await readFile(join(dir, 'watches.json'), 'utf8')).watches).toEqual([]);
+	await expect(readFile(join(dir, 'watches.json'))).rejects.toMatchObject({ code: 'ENOENT' });
 });
 
 it('says when the PR is closed without a merge', async () => {
@@ -271,4 +273,15 @@ it('cancels a thread’s watches with their bells, holds at most 50 and lets a w
 		'⌛ *Перестав стежити через 7 днів*\n🔀 PR змержать — <https://github.com/acme/business/pull/12|#12>'
 	);
 	expect(await watches.list()).toEqual([]);
+});
+
+it('expires a paused watch without posting', async () => {
+	const { engine, watches, state, posts } = await setup();
+	await watches.add([merged]);
+	const [v] = await engine.views('brigadir');
+	await engine.command({ kind: 'trigger', id: 'brigadir', trigger: v!.id, op: 'pause' });
+	state.now += 8 * 86400000;
+	await watches.poll();
+	expect(await watches.list()).toHaveLength(0);
+	expect(posts).toEqual([]);
 });

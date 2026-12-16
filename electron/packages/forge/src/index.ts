@@ -315,7 +315,7 @@ export class Forge {
 	async pullRequests(
 		cwd: string,
 		repository: ForgeRepository
-	): Promise<{ viewer: string; prs: PullRequestSummary[] }> {
+	): Promise<{ viewer: string; prs: PullRequestSummary[]; partial?: boolean }> {
 		try {
 			return parseList(await this.graphql(cwd, repository, listQuery));
 		} catch (error) {

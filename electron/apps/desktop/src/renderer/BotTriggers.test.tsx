@@ -55,13 +55,24 @@ it('projects the same persisted draft into the card and the list, then retires b
 	expect(render({ name: 'Edited' }, true)).toContain('Edited');
 	expect(render({ draft: false })).toContain('Open trigger');
 	expect(render({ draft: false })).not.toContain('Create trigger');
-	expect(render({ baseline: { declined: true } })).toContain('Trigger not created');
-	expect(render({ baseline: { declined: true } }, true)).not.toContain('Digest');
+	expect(render({ declined: true })).toContain('Trigger not created');
+	expect(render({ declined: true }, true)).not.toContain('Digest');
 });
 it('offers Delete for a failing unreadable trigger in both languages', () => {
-	const html = render({ baseline: { declined: true } }, true, ['broken']);
+	const html = render({ declined: true }, true, ['broken']);
 	expect(html).toContain('Can&#x27;t read this trigger.');
 	expect(html).toContain('Delete');
 	expect(html).not.toContain('No triggers yet');
 	expect(render({}, true, ['broken'], 'uk')).toContain('Не вдається прочитати цей тригер.');
+});
+
+it('hides the listener without active rules and keeps partial warnings out of subtitles', () => {
+	expect(render({}, true)).not.toContain('data-status=');
+	const list = render(
+		{ draft: false, event: 'PR opened', listensTo: 'github', partial: true },
+		true
+	);
+	expect(list).toContain('PR opened · Reply in chat');
+	expect(list).toContain('aria-label="Some pull requests are missing"');
+	expect(render({ draft: false })).not.toContain('<footer');
 });

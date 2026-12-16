@@ -1,3 +1,4 @@
+import { watchFixture } from './watch-fixture';
 import { mkdir, mkdtemp, readFile, rm } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { AgentTransport } from '@brigadir/transport';
@@ -32,8 +33,10 @@ async function setup(over: Partial<BrigadirChatDeps> = {}) {
 		opened: string[] = [],
 		notes: string[] = [];
 	const slackState = { bot: false, app: false, memberId: false, listening: false, user: false };
+	const engine = watchFixture(root);
 	const deps: BrigadirChatDeps = {
 		root,
+		watchEngine: async () => engine,
 		mcp: {
 			register: async () => ({ name: 'brigadir', command: 'x', args: [], env: [] }),
 			unregister: () => {},
@@ -1033,6 +1036,33 @@ it('waits for the person and the other trigger before replying in a busy chat', 
 		]);
 	} finally {
 		release();
+		start.mockRestore();
+		h.chats.closeAll();
+	}
+});
+
+it('restricts an external reply even in Brigadir’s own chat', async () => {
+	const h = await setup();
+	const send = vi.fn(async () => {
+		await expect(h.tool('note', { text: 'external' })).rejects.toThrow('Read-only trigger turn');
+		await expect(h.tool('memory_save', { text: 'external' })).rejects.toThrow(
+			'Read-only trigger turn'
+		);
+		await start.mock.calls[0]![0].onEvent({
+			kind: 'message.delta',
+			role: 'assistant',
+			messageId: null,
+			content: { kind: 'text', text: 'Answer' },
+		});
+	});
+	const start = vi
+		.spyOn(AgentTransport, 'start')
+		.mockResolvedValue({ send, close: () => {} } as unknown as AgentTransport);
+	try {
+		await h.chats.triggerReply(h.chat.id, 'event', 'Slack', true);
+		expect(start.mock.calls[0]![0].noProjectTools).toBe(true);
+		expect(h.notes).toHaveLength(0);
+	} finally {
 		start.mockRestore();
 		h.chats.closeAll();
 	}

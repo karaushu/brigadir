@@ -25,7 +25,7 @@
 	font-size: var(--text-13);
 }
 .card[data-waiting] > .head {
-	background: var(--amber-soft);
+	background-color: var(--amber-soft);
 }
 .head > svg {
 	flex: none;
@@ -50,6 +50,15 @@
 	white-space: nowrap;
 	font-size: calc(11.5px * var(--ui-scale));
 	color: var(--fg3);
+}
+.head:has(.aside) > strong {
+	flex: 0 1 auto;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.head:has(.aside) .aside {
+	flex: none;
 }
 .head > strong {
 	flex: none;

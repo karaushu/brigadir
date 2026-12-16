@@ -347,3 +347,47 @@ it('the list summary carries the head commit (spec/pull-requests-and-ci#review-w
 	for (const value of [null, 42, 'main', 'ABCDEF1', 'abc', 'a'.repeat(65)])
 		expect(summary(raw({ headRefOid: value }), 'me')).not.toHaveProperty('headSha');
 });
+
+it('marks only truncated open lists and normalizes comment provenance without sending bodies', async () => {
+	const { parseList } = await import('./pull-requests');
+	const node = {
+		number: 1,
+		title: 'T',
+		url: 'https://github.com/x/y/pull/1',
+		state: 'OPEN',
+		headRefName: 'b',
+		baseRefName: 'main',
+		updatedAt: 'now',
+		recent: {
+			nodes: [
+				{ id: '1', createdAt: '1', author: { login: 'ci', __typename: 'Bot' } },
+				{
+					id: '2',
+					createdAt: '2',
+					author: { login: 'me' },
+					body: 'note\\n\\n— agent review (Brigadir)',
+				},
+				{ id: '3', createdAt: '3', author: { login: 'me' }, body: 'hello' },
+			],
+		},
+	};
+	const value = {
+		data: {
+			viewer: { login: 'me' },
+			repository: {
+				open: { pageInfo: { hasNextPage: false }, nodes: [node] },
+				closed: { pageInfo: { hasNextPage: true }, nodes: [] },
+			},
+		},
+	};
+	const result = parseList(value);
+	expect(result.partial).toBeFalsy();
+	expect(result.prs[0]?.recentComments).toMatchObject([
+		{ bot: true },
+		{ fromTask: true },
+		{ fromTask: false },
+	]);
+	expect(JSON.stringify(result)).not.toContain('hello');
+	value.data.repository.open.pageInfo.hasNextPage = true;
+	expect(parseList(value).partial).toBe(true);
+});

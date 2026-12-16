@@ -1,0 +1,226 @@
+import { isOpenPR, type PullRequestSummary as PR } from './pull-requests';
+import type { TriggerFilters } from './bot-triggers';
+import { isRecord } from './workspace';
+
+export const githubEvents = [
+	'PR opened',
+	'Ready for review',
+	'Review requested from you',
+	'New commits',
+	'PR merged',
+	'PR closed',
+	'CI failed',
+	'CI passed',
+	'CI failed twice in a row',
+	'Changes requested',
+	'New PR comment',
+	'Merge conflict',
+] as const;
+export type GithubEvent = (typeof githubEvents)[number];
+export const slackTriggerEvents = [
+	'Bot mentioned',
+	'Direct message',
+	'Message contains…',
+	'Reaction added',
+] as const;
+export type SlackTriggerEvent = (typeof slackTriggerEvents)[number];
+export type SlackSignal = {
+	key: string;
+	channel: string;
+	user: string;
+	thread: string;
+	mention: boolean;
+	dm: boolean;
+	text: string;
+	emoji: string;
+};
+export type EventData = {
+	sourceProject?: string;
+	slack?: SlackSignal;
+	github?: {
+		repo: string;
+		number: number;
+		url: string;
+		head: string;
+		author: string;
+		title: string;
+		checks: string;
+	};
+};
+export type PRPoint = Pick<
+	PR,
+	'state' | 'headSha' | 'waiting' | 'checks' | 'reviewDecision' | 'comments' | 'merge'
+> & { failed: boolean; run: number; closedAt?: string; commentAt?: string };
+export type RepoBaseline = {
+	repo: string;
+	points: Record<string, PRPoint>;
+	partial: boolean;
+	offer: { number: number; url: string }[];
+	since: string;
+};
+const items = (s?: string) =>
+	s
+		?.split(',')
+		.map((x) => x.trim())
+		.filter(Boolean) ?? [];
+// * spans slashes too. Keep glob matching bounded even for many adjacent wildcards.
+function branchMatches(pattern: string, branch: string) {
+	let i = 0,
+		j = 0,
+		star = -1,
+		start = 0;
+	while (j < branch.length) {
+		if (pattern[i] === '*') {
+			star = i++;
+			start = j;
+		} else if (pattern[i] === '?' || pattern[i] === branch[j]) {
+			i++;
+			j++;
+		} else if (star >= 0) {
+			i = star + 1;
+			j = ++start;
+		} else return false;
+	}
+	return /^\**$/.test(pattern.slice(i));
+}
+export function matchesRepo(f: TriggerFilters, repo: string) {
+	return (
+		!f.repo || items(f.repo).some((x) => [repo, repo.split('/').at(-1)].includes(x.toLowerCase()))
+	);
+}
+export function githubMatches(f: TriggerFilters, repo: string, p: PR, fromTask: boolean) {
+	if (
+		!matchesRepo(f, repo) ||
+		p.botAuthor ||
+		/\[bot\]$/i.test(p.author) ||
+		(f.fromTasks && !fromTask)
+	)
+		return false;
+	if (f.branch && !items(f.branch).some((x) => branchMatches(x, p.head))) return false;
+	const listed = items(f.authors).some(
+		(x) => x.replace(/^@/, '').toLowerCase() === p.author.toLowerCase()
+	);
+	return f.authorMode === 'only' ? listed : f.authorMode === 'except' ? !listed : true;
+}
+export function existingMatch(event: string, p: PR) {
+	if (!isOpenPR(p)) return false;
+	switch (event) {
+		case 'PR opened':
+			return true;
+		case 'Ready for review':
+			return p.state === 'OPEN';
+		case 'Review requested from you':
+			return p.waiting;
+		case 'CI failed':
+			return p.checks === 'fail';
+		case 'CI passed':
+			return p.checks === 'pass';
+		case 'Changes requested':
+			return p.reviewDecision === 'CHANGES_REQUESTED';
+		case 'Merge conflict':
+			return p.merge === 'conflict';
+		case 'New PR comment':
+			return p.recentComments?.some((x) => !x.bot && !x.fromTask) ?? false;
+		default:
+			return false;
+	}
+}
+// spec/bots#trigger-sources. Pending checks carry the last terminal result through to the next attempt.
+export function githubChanges(old: PRPoint | undefined, p: PR) {
+	const { state, headSha, waiting, checks, reviewDecision, comments, merge } = p;
+	const events: GithubEvent[] = [];
+	const headChanged = !!(old?.headSha && headSha && headSha !== old.headSha);
+	const terminal = checks === 'pass' || checks === 'fail';
+	const changed = terminal && (checks !== old?.checks || headChanged);
+	const run = (old?.run ?? 0) + Number(changed);
+	const commentAt = p.recentComments?.at(-1)?.at ?? old?.commentAt;
+	const comment = p.recentComments
+		?.filter((x) => !x.bot && !x.fromTask && (!old?.commentAt || x.at > old.commentAt))
+		.at(-1);
+	const point: PRPoint = {
+		state,
+		waiting,
+		checks,
+		reviewDecision,
+		comments,
+		failed: terminal ? checks === 'fail' : !!old?.failed,
+		...(merge ? { merge } : {}),
+		...(headSha ? { headSha } : {}),
+		run,
+		...(p.closedAt ? { closedAt: p.closedAt } : {}),
+		...(commentAt ? { commentAt } : {}),
+	};
+	if (isOpenPR(p)) {
+		if (!old || old.state === 'CLOSED') events.push('PR opened');
+		if (old?.state === 'DRAFT' && state === 'OPEN') events.push('Ready for review');
+		if (waiting && !old?.waiting) events.push('Review requested from you');
+		if (headChanged) events.push('New commits');
+		if (reviewDecision === 'CHANGES_REQUESTED' && old?.reviewDecision !== reviewDecision)
+			events.push('Changes requested');
+		if (merge === 'conflict' && old?.merge !== 'conflict') events.push('Merge conflict');
+	}
+	if (old && state !== old.state) {
+		if (state === 'MERGED') events.push('PR merged');
+		if (state === 'CLOSED') events.push('PR closed');
+	}
+	if (old && comments > old.comments && comment) events.push('New PR comment');
+	if (changed && (old || isOpenPR(p))) {
+		events.push(checks === 'fail' ? 'CI failed' : 'CI passed');
+		if (checks === 'fail' && old?.failed) events.push('CI failed twice in a row');
+	}
+	return { point, events, comment: comment?.id };
+}
+export function slackSignal(
+	payload: Record<string, unknown>,
+	botUser: string | null
+): SlackSignal | null {
+	const e = payload.event;
+	if (
+		!isRecord(e) ||
+		e.bot_id ||
+		e.subtype ||
+		typeof e.user !== 'string' ||
+		!e.user ||
+		e.user === botUser
+	)
+		return null;
+	const reaction = e.type === 'reaction_added';
+	if (!reaction && e.type !== 'app_mention' && e.type !== 'message') return null;
+	const item = reaction ? e.item : e;
+	if (
+		!isRecord(item) ||
+		(reaction && item.type !== 'message') ||
+		typeof item.channel !== 'string' ||
+		typeof item.ts !== 'string'
+	)
+		return null;
+	const text = typeof e.text === 'string' ? e.text : '';
+	const emoji = reaction && typeof e.reaction === 'string' ? e.reaction : '';
+	if (reaction && !emoji) return null;
+	// Slack delivers the same mention under two event IDs.
+	const id = reaction ? (payload.event_id ?? e.event_ts) : item.ts;
+	if (typeof id !== 'string') return null;
+	return {
+		key: ['slack', payload.team_id ?? '', item.channel, id].join('/'),
+		channel: item.channel,
+		user: e.user,
+		thread: typeof item.thread_ts === 'string' ? item.thread_ts : item.ts,
+		mention: e.type === 'app_mention' || !!(botUser && text.includes('<@' + botUser + '>')),
+		dm: e.channel_type === 'im',
+		text,
+		emoji,
+	};
+}
+export function slackMatches(event: string, f: TriggerFilters, s: SlackSignal) {
+	if ((f.channel && f.channel !== s.channel) || (f.people && !items(f.people).includes(s.user)))
+		return false;
+	if (s.emoji)
+		return event === 'Reaction added' && (!f.emoji || f.emoji.replace(/^:|:$/g, '') === s.emoji);
+	return event === 'Bot mentioned'
+		? s.mention
+		: event === 'Direct message'
+			? s.dm
+			: event === 'Message contains…' &&
+				!!f.phrase &&
+				s.text.toLowerCase().includes(f.phrase.toLowerCase());
+}

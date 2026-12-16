@@ -2,6 +2,10 @@ import { mkdir, readFile, rm } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import {
 	dotenvToken,
+	slackAllowed,
+	slackSignal,
+	type SlackSignal,
+	type SlackPost,
 	isAppToken,
 	isBotToken,
 	isRecord,
@@ -57,6 +61,8 @@ export type SlackDeps = {
 	brigadir?: SlackBrigadir;
 	/** spec/notifications-slack-notes-and-schedules#slack «watch and tell me here»: the PR, CI and task reads of a watch; without it no watches. */
 	watching?: SlackWatching;
+	watchEngine?(): Promise<import('./bot-triggers').TriggerEngine>;
+	trigger?(signal: SlackSignal): boolean | Promise<boolean>;
 	watchPollMs?: number;
 	/** spec/notifications-slack-notes-and-schedules#slack-working: how often the working line is set again (tests shorten it). */
 	workingEveryMs?: number;
@@ -202,10 +208,11 @@ export class Slack {
 				})
 			: null;
 		this.watches =
-			deps.brigadir && deps.watching
+			deps.brigadir && deps.watching && deps.watchEngine
 				? new SlackWatches({
 						...deps.watching,
-						file: (write) => this.file('watches.json', write),
+						engine: deps.watchEngine,
+						bot: deps.own?.id ?? brigadirBotId,
 						post: (thread, text) =>
 							this.call('chat.postMessage', {
 								channel: thread.channel,
@@ -282,6 +289,99 @@ export class Slack {
 					taskOfThread: (channel, ts) => this.taskOfThread(channel, ts),
 				})
 			: null;
+	}
+	private reactionAccessMissing = false;
+	missingReactions() {
+		return this.reactionAccessMissing;
+	}
+	async triggerDirectory(): Promise<import('@brigadir/core').SlackDirectory> {
+		const account = this.triggerAccount();
+		if (!account) throw Error('Slack unavailable');
+		const list = async (people: boolean) => {
+			const result: { value: string; label: string }[] = [];
+			let cursor = '';
+			do {
+				const data = await this.call(
+					people ? 'users.list' : 'conversations.list',
+					{
+						limit: 500,
+						cursor,
+						...(people ? {} : { types: 'public_channel,private_channel', exclude_archived: true }),
+					},
+					{ form: true }
+				);
+				const rows = people ? data.members : data.channels;
+				if (!Array.isArray(rows)) break;
+				for (const row of rows) {
+					if (
+						!isRecord(row) ||
+						typeof row.id !== 'string' ||
+						typeof row.name !== 'string' ||
+						row.deleted ||
+						row.is_bot ||
+						row.is_archived
+					)
+						continue;
+					const display = isRecord(row.profile) && row.profile.display_name;
+					result.push({
+						value: row.id,
+						label:
+							(people ? '@' : '#') + (typeof display === 'string' && display ? display : row.name),
+					});
+				}
+				cursor =
+					isRecord(data.response_metadata) && typeof data.response_metadata.next_cursor === 'string'
+						? data.response_metadata.next_cursor
+						: '';
+			} while (cursor && account === this.triggerAccount());
+			return result.sort((a, b) => a.label.localeCompare(b.label));
+		};
+		const [channels, people, emoji] = await Promise.all([
+			list(false),
+			list(true),
+			this.call('emoji.list', {})
+				.then((d) => (isRecord(d.emoji) ? Object.keys(d.emoji) : []))
+				.catch(() => []),
+		]);
+		if (account !== this.triggerAccount()) throw Error('Connection changed');
+		return { channels, people, emoji };
+	}
+	triggerListening() {
+		return this.mentionsOn() && this.listening.state === 'on' && !this.listeningBot.signal.aborted;
+	}
+	triggerAccount() {
+		return !this.closed &&
+			this.deps.enabled() &&
+			this.current.state === 'on' &&
+			this.teamId &&
+			this.botUser
+			? this.teamId + '/' + this.botUser
+			: undefined;
+	}
+	async triggerPost(post: SlackPost) {
+		const channel = post.channel.startsWith('#')
+			? await this.channelId(post.channel.slice(1))
+			: post.channel;
+		if (!channel) throw new SlackError('channel_not_found');
+		if (this.triggerAccount() !== post.account) throw Error('Connection unavailable');
+		const sent = await this.call('chat.postMessage', {
+			channel,
+			text: post.text,
+			...(post.thread ? { thread_ts: post.thread } : {}),
+			unfurl_links: false,
+			unfurl_media: false,
+		});
+		const target = typeof sent.channel === 'string' ? sent.channel : channel;
+		const ts = typeof sent.ts === 'string' ? sent.ts : post.thread;
+		const link = await this.call(
+			'chat.getPermalink',
+			{ channel: target, message_ts: ts },
+			{ form: true }
+		).catch(() => null);
+		return typeof link?.permalink === 'string' &&
+			/^https:\/\/(?:[\w-]+\.)*slack\.com\//i.test(link.permalink)
+			? link.permalink
+			: 'https://app.slack.com/client/' + this.teamId + '/' + target + '/' + (ts ?? '');
 	}
 	state(): SlackState {
 		return {
@@ -384,6 +484,7 @@ export class Slack {
 			await this.listen();
 			return this.state();
 		}
+		this.reactionAccessMissing = false;
 		this.token = await this.findToken();
 		if (!this.token) {
 			this.identified = null;
@@ -645,9 +746,7 @@ export class Slack {
 		}
 		return (
 			type === 'events_api'
-				? event?.type === 'message'
-					? this.message(payload, event)
-					: this.mentions.event(payload)
+				? this.dispatchEvent(payload, event)
 				: this.answers.owns(payload)
 					? this.answers.interactive(payload)
 					: this.mentions.interactive(payload)
@@ -657,15 +756,41 @@ export class Slack {
 	 * A message event: a reply in a task's thread goes to its agent. Slack sends no `app_mention` in the bot's DM — a new
 	 * message there, or a reply in a DM thread that is not a task's, is a mention.
 	 */
-	private async message(payload: Record<string, unknown>, event: Record<string, unknown>) {
+	private async dispatchEvent(
+		payload: Record<string, unknown>,
+		event: Record<string, unknown> | null
+	) {
 		const signal = this.listeningBot.signal;
-		if ((await this.answers!.message(payload)) || signal.aborted) return;
-		// spec/notifications-slack-notes-and-schedules#slack-agent: a plain reply in a thread whose agent session still waits goes to the agent.
-		const reply = slackThreadReplyOf(payload, this.botUser);
-		if (reply && this.mentions!.listens(reply.channel, reply.threadTs)) {
-			await this.mentions!.event({ ...payload, event: { ...event, type: 'app_mention' } });
-			return;
+		if (signal.aborted || this.closed) return;
+		if (event?.type === 'message' || event?.type === 'app_mention') {
+			const normalized =
+				event.type === 'message' ? payload : { ...payload, event: { ...event, type: 'message' } };
+			if ((await this.answers!.message(normalized)) || signal.aborted) return;
+			const reply = slackThreadReplyOf(normalized, this.botUser);
+			if (reply && this.mentions!.listens(reply.channel, reply.threadTs)) {
+				await this.mentions!.event({ ...payload, event: { ...event, type: 'app_mention' } });
+				return;
+			}
 		}
+		const taskMention =
+			event &&
+			typeof event.channel === 'string' &&
+			typeof event.thread_ts === 'string' &&
+			this.taskOfThread(event.channel, event.thread_ts);
+		if (!taskMention && this.deps.trigger && this.botDm(payload, event ?? {})) {
+			const incoming = slackSignal(payload, this.botUser);
+			if (
+				incoming &&
+				slackAllowed(this.deps.settings(), incoming.user) &&
+				(await this.deps.trigger(incoming))
+			)
+				return;
+		}
+		if (signal.aborted || this.closed) return;
+		if (event?.type === 'message') await this.message(payload, event);
+		else await this.mentions!.event(payload);
+	}
+	private async message(payload: Record<string, unknown>, event: Record<string, unknown>) {
 		if (event.channel_type !== 'im' || event.bot_id || typeof event.subtype === 'string') return;
 		// With the Slack section's user events, a DM between the person and someone else arrives here too: only the bot's DM is a mention.
 		if (!this.botDm(payload, event)) return;
@@ -801,7 +926,12 @@ export class Slack {
 		const appId = await this.identify(auth, token);
 		if (appId) this.deps.apps?.check(this.id, appId);
 		if (this.deps.own) {
-			if (!teamId || !appId || !/^A[A-Z0-9]+$/.test(appId) || missingSlackScopes(scopes).length)
+			if (
+				!teamId ||
+				!appId ||
+				!/^A[A-Z0-9]+$/.test(appId) ||
+				missingSlackScopes(scopes).some((scope) => scope !== 'reactions:read')
+			)
 				throw new SlackError('missing_scope');
 			const expected = this.deps.own.identity();
 			if (expected.teamId && expected.teamId !== teamId) throw new SlackError('workspace');
@@ -1012,6 +1142,16 @@ export class Slack {
 			throw new SlackError(`http_${response.status}`, true);
 		const value: unknown = await response.json().catch(() => null);
 		if (!isRecord(value)) throw new SlackError('bad_response', true);
+		if (
+			method === 'auth.test' &&
+			!options.token &&
+			token === this.token?.value &&
+			value.ok === true
+		) {
+			const scopes = response.headers?.get?.('x-oauth-scopes');
+			this.reactionAccessMissing =
+				scopes != null && missingSlackScopes(scopes).includes('reactions:read');
+		}
 		if (value.ok !== true) {
 			const error = new SlackError(typeof value.error === 'string' ? value.error : 'error');
 			if (

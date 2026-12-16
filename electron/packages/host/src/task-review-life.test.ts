@@ -811,6 +811,226 @@ describe('the agent opens the pull request itself (spec/reviews#before-pr-tool, 
 	});
 });
 
+describe('the agent’s review before the PR waits for a review that runs (spec/reviews#before-pr-queue)', () => {
+	const before = { point: 'pre-pr' as const, startedBy: 'agent' as const, reason: 'the screen' };
+	const mid = { point: 'mid' as const, startedBy: 'agent' as const, reason: 'the data layer' };
+	const queuedBehind = (point: string) =>
+		`A ${point} of this task is running. The review before the pull request starts by itself when it ends. End your turn.`;
+	const prRunning =
+		'The review before the pull request is already running. End your turn: Brigadir tells you when it ends.';
+	const passedPr =
+		'The review before the pull request passed. Open the pull request now, or push to it if it is open.';
+	it('a mid-task or plan review runs: the request is queued with its summary, a later call replaces it, and nothing starts', async () => {
+		const h = await setup();
+		await h.life.request(mid);
+		const running = h.doc().review!;
+		expect(running).toMatchObject({ point: 'mid', state: 'reading' });
+		expect(await h.life.request(before)).toEqual({
+			started: false,
+			queued: true,
+			reason: queuedBehind('mid-task review'),
+		});
+		expect(h.doc().beforePr).toEqual({ summary: 'the screen', at: expect.any(String) });
+		expect(h.doc().review).toEqual(running);
+		expect(h.kinds()).toEqual(['task-review.started']);
+		expect(h.state.checks).toBe(1);
+		await h.life.request({ ...before, reason: 'the screen and the list' });
+		expect(h.doc().beforePr).toMatchObject({ summary: 'the screen and the list' });
+		expect(h.prompts).toEqual([]);
+		// On disk: a restart keeps the queued request.
+		expect(isTaskReviewDocument(h.doc())).toBe(true);
+		const again = new TaskReviewLife(h.deps);
+		await again.load();
+		expect(again.document().beforePr).toMatchObject({ summary: 'the screen and the list' });
+
+		const plan = await setup();
+		plan.state.plan = { kind: 'approval', id: 'p1', revision: 1, text: 'The plan' };
+		await plan.life.start(start({ point: 'plan' } as Partial<StartReview>));
+		expect(await plan.life.request(before)).toEqual({
+			started: false,
+			queued: true,
+			reason: queuedBehind('plan review'),
+		});
+		expect(plan.doc().beforePr).toMatchObject({ summary: 'the screen' });
+		expect(plan.doc().review).toMatchObject({ point: 'plan' });
+	});
+	it('the mid-task review passes: the review before the PR starts as the agent’s, and the pass sends no `Continue the task.`', async () => {
+		const h = await setup();
+		await h.life.request(mid);
+		const first = h.doc().review!.id;
+		await h.life.request(before);
+		await h.verdict(1, 'approved');
+		await h.life.idle();
+		expect(h.doc().past.at(-1)).toMatchObject({ id: first, point: 'mid', state: 'passed' });
+		expect(h.doc().review).toMatchObject({
+			point: 'pre-pr',
+			startedBy: 'agent',
+			reason: 'the screen',
+			state: 'reading',
+		});
+		expect(h.doc().beforePr ?? null).toBeNull();
+		expect(h.prompts).toEqual([]);
+		expect(h.kinds()).toEqual([
+			'task-review.started',
+			'task-review.findings',
+			'task-review.finished',
+			'task-review.started',
+		]);
+		// The review it started is the agent's: its pass tells the agent to open the pull request.
+		await h.verdict(1, 'approved');
+		expect(h.doc().review!.state).toBe('passed');
+		expect(h.prompts).toEqual([passedPr]);
+	});
+	it('the mid-task review ends accepted or without a result: the review before the PR starts, no `Continue the task.`', async () => {
+		const accepted = await setup();
+		await accepted.life.request(mid);
+		await accepted.life.request(before);
+		await accepted.firstRead(1);
+		await accepted.answer();
+		await accepted.findings([{ review: { open: 2 } as never }]);
+		await accepted.verdict(2, 'disputed');
+		await accepted.life.decide('accept');
+		await accepted.life.idle();
+		expect(accepted.doc().past.at(-1)).toMatchObject({ point: 'mid', state: 'accepted' });
+		expect(accepted.doc().review).toMatchObject({
+			point: 'pre-pr',
+			startedBy: 'agent',
+			reason: 'the screen',
+		});
+		expect(accepted.doc().beforePr ?? null).toBeNull();
+		expect(accepted.prompts).toEqual([]);
+
+		const failed = await setup();
+		await failed.life.request(mid);
+		await failed.life.request(before);
+		await failed.verdict(1, 'reviewing');
+		await failed.life.hooks().noResult!({ round: 1 } as ReviewRun, 'Codex');
+		await failed.life.idle();
+		expect(failed.doc().past.at(-1)).toMatchObject({
+			point: 'mid',
+			state: 'failed',
+			noResult: ['Codex'],
+		});
+		expect(failed.doc().review).toMatchObject({
+			point: 'pre-pr',
+			startedBy: 'agent',
+			reason: 'the screen',
+		});
+		expect(failed.doc().beforePr ?? null).toBeNull();
+		expect(failed.prompts).toEqual([]);
+	});
+	it('the person stops the mid-task review: the queued request is dropped and nothing is prompted', async () => {
+		const h = await setup();
+		await h.life.request(mid);
+		await h.life.request(before);
+		await h.life.stop();
+		await h.life.idle();
+		expect(h.doc().review).toMatchObject({ point: 'mid', state: 'stopped' });
+		expect(h.doc().beforePr ?? null).toBeNull();
+		expect(h.kinds()).toEqual(['task-review.started', 'task-review.finished']);
+		expect(h.prompts).toEqual([]);
+		// It stays dropped after a restart.
+		const again = new TaskReviewLife(h.deps);
+		await again.load();
+		expect(again.document().beforePr ?? null).toBeNull();
+	});
+	it('a queued start the checks refuse prompts the agent once with the reason, in a turn or not', async () => {
+		let changes = 2;
+		const h = await setup({ changes: async () => changes });
+		await h.life.request(mid);
+		await h.life.request(before);
+		changes = 0;
+		await h.verdict(1, 'approved');
+		await h.life.idle();
+		expect(h.doc().review).toMatchObject({ point: 'mid', state: 'passed' });
+		expect(h.doc().beforePr ?? null).toBeNull();
+		expect(h.prompts).toEqual([
+			'The review before the pull request did not start: Nothing changed since the task start.',
+		]);
+
+		// The last review before the PR covers the trees; the agent is in a turn.
+		const covered = await setup();
+		await covered.life.request(before);
+		await covered.verdict(1, 'approved');
+		expect(covered.prompts).toEqual([passedPr]);
+		await covered.life.start(start({ point: 'mid', startedBy: 'agent' } as Partial<StartReview>));
+		expect(await covered.life.request(before)).toMatchObject({ started: false, queued: true });
+		covered.state.busy = true;
+		await covered.verdict(1, 'approved');
+		await covered.life.idle();
+		expect(covered.doc().review).toMatchObject({ point: 'mid', state: 'passed' });
+		expect(covered.prompts).toEqual([
+			passedPr,
+			'The review before the pull request did not start: The review before the pull request already covers these changes. Open the pull request.',
+		]);
+	});
+	it('a review before the PR runs: the agent waits for it, and its end prompts the agent as one it started', async () => {
+		const h = await setup();
+		await h.life.start(start());
+		expect(h.doc().review).toMatchObject({ point: 'pre-pr', startedBy: 'person' });
+		expect(h.doc().review!.agentWaits).toBeUndefined();
+		expect(await h.life.request(before)).toEqual({
+			started: false,
+			queued: true,
+			reason: prRunning,
+		});
+		expect(h.doc().review).toMatchObject({ startedBy: 'person', agentWaits: true });
+		expect(h.doc().beforePr ?? null).toBeNull();
+		expect(isTaskReviewDocument(h.doc())).toBe(true);
+		expect(h.kinds()).toEqual(['task-review.started']);
+		await h.verdict(1, 'approved');
+		await h.life.idle();
+		expect(h.doc().review!.state).toBe('passed');
+		expect(h.prompts).toEqual([passedPr]);
+
+		// spec/reviews#no-result: the same review without a result tells the waiting agent to open the pull request.
+		const silent = await setup();
+		await silent.life.start(start());
+		await silent.life.request(before);
+		await silent.verdict(1, 'reviewing');
+		await silent.life.hooks().noResult!({ round: 1 } as ReviewRun, 'Codex');
+		await silent.life.idle();
+		expect(silent.doc().review).toMatchObject({ state: 'failed', agentWaits: true });
+		expect(silent.prompts).toEqual([
+			'The review before the pull request ended without a result: Codex gave no verdict. Open the pull request and say that it was not reviewed, or push to it if it is open.',
+		]);
+
+		// A stop prompts nothing: the person stopped it.
+		const stopped = await setup();
+		await stopped.life.start(start());
+		await stopped.life.request(before);
+		await stopped.life.stop();
+		await stopped.life.idle();
+		expect(stopped.doc().review).toMatchObject({ state: 'stopped', agentWaits: true });
+		expect(stopped.prompts).toEqual([]);
+	});
+	it('only the agent’s review before the PR waits: anyone else’s, and a mid-task request, are refused while a review runs', async () => {
+		const refused = { started: false, reason: 'A review of this task is already running.' };
+		const h = await setup();
+		await h.life.request(mid);
+		expect(await h.life.request({ point: 'pre-pr', startedBy: 'person', reason: '' })).toEqual(
+			refused
+		);
+		expect(await h.life.request({ point: 'pre-pr', startedBy: 'host', reason: '' })).toEqual(
+			refused
+		);
+		expect(await h.life.request({ ...mid, reason: 'again' })).toEqual(refused);
+		expect(h.doc().beforePr ?? null).toBeNull();
+
+		const pr = await setup();
+		await pr.life.start(start());
+		expect(await pr.life.request({ point: 'pre-pr', startedBy: 'person', reason: '' })).toEqual(
+			refused
+		);
+		expect(await pr.life.request({ point: 'pre-pr', startedBy: 'host', reason: '' })).toEqual(
+			refused
+		);
+		expect(await pr.life.request(mid)).toEqual(refused);
+		expect(pr.doc().review!.agentWaits).toBeUndefined();
+		expect(pr.doc().beforePr ?? null).toBeNull();
+	});
+});
+
 describe('an older task (spec/reviews#data, rule 2)', () => {
 	it('replays a journal with the review.* kinds and reads its version-1 review document', async () => {
 		const h = await setup();

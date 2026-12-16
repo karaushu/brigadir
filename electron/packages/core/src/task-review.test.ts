@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	emptyTaskReviewDocument,
 	isTaskReview,
+	isTaskReviewDocument,
 	readTaskReviewDocument,
 	resolveReviewer,
 	reviewerStartFailure,
@@ -233,6 +234,44 @@ describe('the review document (spec/reviews#data)', () => {
 			expect(taskReviewNoResult(review({ state, noResult: ['Codex'] })), state).toBe(false);
 		expect(taskReviewNoResult(null)).toBe(false);
 		expect(taskReviewNoResult(undefined)).toBe(false);
+	});
+	it('keeps the agent’s queued review before the PR, or none (spec/reviews#data, spec/reviews#before-pr-queue)', () => {
+		const at = '2026-01-01T00:00:00.000Z';
+		const doc = { ...emptyTaskReviewDocument, review: review({ point: 'mid', state: 'reading' }) };
+		// Optional: an earlier document without it loads as it is.
+		expect(isTaskReviewDocument(doc)).toBe(true);
+		expect(isTaskReviewDocument({ ...doc, beforePr: null })).toBe(true);
+		const queued = { ...doc, beforePr: { summary: 'the screen', at } };
+		expect(isTaskReviewDocument(queued)).toBe(true);
+		expect(readTaskReviewDocument(JSON.parse(JSON.stringify(queued)), 't1')).toEqual(queued);
+		expect(isTaskReviewDocument({ ...doc, beforePr: { summary: 'x'.repeat(500), at } })).toBe(true);
+		for (const beforePr of [
+			{ summary: 'x'.repeat(501), at },
+			{ summary: 'the screen' },
+			{ at },
+			{ summary: 1, at },
+			{ summary: 'the screen', at: 1 },
+			'the screen',
+			[],
+		])
+			expect(isTaskReviewDocument({ ...doc, beforePr }), JSON.stringify(beforePr)).toBe(false);
+	});
+	it('marks a review before the PR the agent waits for with `agentWaits: true` only (spec/reviews#data)', () => {
+		const waits = review({ state: 'reading', agentWaits: true });
+		expect(isTaskReview(waits)).toBe(true);
+		expect(isTaskReview(review({ state: 'reading' }))).toBe(true);
+		expect(isTaskReviewDocument({ ...emptyTaskReviewDocument, review: waits })).toBe(true);
+		for (const agentWaits of [false, 'true', 1, null, {}])
+			expect(
+				isTaskReview({ ...review({ state: 'reading' }), agentWaits }),
+				JSON.stringify(agentWaits)
+			).toBe(false);
+		expect(
+			isTaskReviewDocument({
+				...emptyTaskReviewDocument,
+				review: { ...review(), agentWaits: false },
+			})
+		).toBe(false);
 	});
 	it('a pass, an acceptance or a stop covers exactly the trees it read', () => {
 		const now = [{ scopeId: 's1', tree: 'a'.repeat(40) }];

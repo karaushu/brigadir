@@ -441,7 +441,7 @@
     },
     {
      "name": "review_before_pr",
-     "description": "Ask Brigadir for the review of this task's changes by another agent before you open a pull request yourself. Call it instead of opening the pull request, then end your turn: the reviewer reads the task's state when your turn ends. Its findings arrive as a review batch: fix each one once, or object to it with review_reply. When the review passes, or the person accepts its open findings, Brigadir tells you to open the pull request. Brigadir refuses while a review of the task runs, when the task has no changes, or when the last review before the pull request already covers the changes (then open the pull request). summary: one or two sentences on what was done. Returns started: true with the reviewer, or started: false with the reason and what to do. Call it when the work of this task is done, your own checks passed and you are about to open a pull request yourself (gh pr create or any other way): call it instead of opening the pull request, and open it only when Brigadir tells you to. Do not call it after small steps or while a review runs.",
+     "description": "Ask Brigadir for the review of this task's changes by another agent before you open a pull request yourself. Call it instead of opening the pull request, then end your turn: the reviewer reads the task's state when your turn ends. Its findings arrive as a review batch: fix each one once, or object to it with review_reply. When the review passes, or the person accepts its open findings, Brigadir tells you to open the pull request. While another review of the task runs, the call is queued (queued: true): end your turn; the review before the pull request starts by itself when that review ends, and Brigadir tells you if it cannot start. Brigadir refuses when the task has no changes, or when the last review before the pull request already covers the changes (then open the pull request). summary: one or two sentences on what was done. Returns started: true with the reviewer, queued: true with what to do, or started: false with the reason and what to do. Call it when the work of this task is done, your own checks passed and you are about to open a pull request yourself (gh pr create or any other way): call it instead of opening the pull request, and open it only when Brigadir tells you to. Do not call it after small steps. Call it even while another review runs: Brigadir starts it when that review ends.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2063,7 +2063,7 @@
     },
     {
      "name": "review_before_pr",
-     "description": "Ask Brigadir for the review of this task's changes by another agent before you open a pull request yourself. Call it instead of opening the pull request, then end your turn: the reviewer reads the task's state when your turn ends. Its findings arrive as a review batch: fix each one once, or object to it with review_reply. When the review passes, or the person accepts its open findings, Brigadir tells you to open the pull request. Brigadir refuses while a review of the task runs, when the task has no changes, or when the last review before the pull request already covers the changes (then open the pull request). summary: one or two sentences on what was done. Returns started: true with the reviewer, or started: false with the reason and what to do. Call it when the work of this task is done, your own checks passed and you are about to open a pull request yourself (gh pr create or any other way): call it instead of opening the pull request, and open it only when Brigadir tells you to. Do not call it after small steps or while a review runs.",
+     "description": "Ask Brigadir for the review of this task's changes by another agent before you open a pull request yourself. Call it instead of opening the pull request, then end your turn: the reviewer reads the task's state when your turn ends. Its findings arrive as a review batch: fix each one once, or object to it with review_reply. When the review passes, or the person accepts its open findings, Brigadir tells you to open the pull request. While another review of the task runs, the call is queued (queued: true): end your turn; the review before the pull request starts by itself when that review ends, and Brigadir tells you if it cannot start. Brigadir refuses when the task has no changes, or when the last review before the pull request already covers the changes (then open the pull request). summary: one or two sentences on what was done. Returns started: true with the reviewer, queued: true with what to do, or started: false with the reason and what to do. Call it when the work of this task is done, your own checks passed and you are about to open a pull request yourself (gh pr create or any other way): call it instead of opening the pull request, and open it only when Brigadir tells you to. Do not call it after small steps. Call it even while another review runs: Brigadir starts it when that review ends.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3212,7 +3212,7 @@
     },
     {
      "name": "read_diff",
-     "description": "Changed files of a worker task (up to 200); with path, the unified diff of one file with line numbers in the @@ headers. full:true returns the before and after text instead (up to 64 KiB each). Read one file at a time. Call it when the report is not enough to judge a change.",
+     "description": "Changed files of a worker task (up to 200); with path, the unified diff of one file with line numbers in the @@ headers. full:true returns the before and after text instead (up to 64 KiB each). A submodule pointer has no text: its path returns submodule:true with the before and after commits. Read one file at a time. Call it when the report is not enough to judge a change.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3247,7 +3247,7 @@
     },
     {
      "name": "submit_review",
-     "description": "Send review comments to a worker task. Each comment names a changed file (project-relative path), start and end lines on the new side, and the text. The worker receives them as review comments. In a closure check of a task's own review, an item is either {replyTo: <finding id>, text} for a finding still open, or {path, start, text, introduced: true} for a problem the fix brought in. Use it when the work needs changes before it is accepted.",
+     "description": "Send review comments to a worker task. Each comment names a changed file (project-relative path), start and end lines on the new side, and the text; a submodule pointer is one line. The worker receives them as review comments. In a closure check of a task's own review, an item is either {replyTo: <finding id>, text} for a finding still open, or {path, start, text, introduced: true} for a problem the fix brought in. Use it when the work needs changes before it is accepted.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4515,7 +4515,7 @@
     },
     {
      "name": "read_diff",
-     "description": "Changed files of a worker task (up to 200); with path, the unified diff of one file with line numbers in the @@ headers. full:true returns the before and after text instead (up to 64 KiB each). Read one file at a time. Call it when the report is not enough to judge a change.",
+     "description": "Changed files of a worker task (up to 200); with path, the unified diff of one file with line numbers in the @@ headers. full:true returns the before and after text instead (up to 64 KiB each). A submodule pointer has no text: its path returns submodule:true with the before and after commits. Read one file at a time. Call it when the report is not enough to judge a change.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4550,7 +4550,7 @@
     },
     {
      "name": "submit_review",
-     "description": "Send review comments to a worker task. Each comment names a changed file (project-relative path), start and end lines on the new side, and the text. The worker receives them as review comments. In a closure check of a task's own review, an item is either {replyTo: <finding id>, text} for a finding still open, or {path, start, text, introduced: true} for a problem the fix brought in. Use it when the work needs changes before it is accepted.",
+     "description": "Send review comments to a worker task. Each comment names a changed file (project-relative path), start and end lines on the new side, and the text; a submodule pointer is one line. The worker receives them as review comments. In a closure check of a task's own review, an item is either {replyTo: <finding id>, text} for a finding still open, or {path, start, text, introduced: true} for a problem the fix brought in. Use it when the work needs changes before it is accepted.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -6690,7 +6690,7 @@
     },
     {
      "name": "read_diff",
-     "description": "Changed files of a worker task (up to 200); with path, the unified diff of one file with line numbers in the @@ headers. full:true returns the before and after text instead (up to 64 KiB each). Read one file at a time. Call it when the report is not enough to judge a change.",
+     "description": "Changed files of a worker task (up to 200); with path, the unified diff of one file with line numbers in the @@ headers. full:true returns the before and after text instead (up to 64 KiB each). A submodule pointer has no text: its path returns submodule:true with the before and after commits. Read one file at a time. Call it when the report is not enough to judge a change.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -6725,7 +6725,7 @@
     },
     {
      "name": "submit_review",
-     "description": "Send review comments to a worker task. Each comment names a changed file (project-relative path), start and end lines on the new side, and the text. The worker receives them as review comments. In a closure check of a task's own review, an item is either {replyTo: <finding id>, text} for a finding still open, or {path, start, text, introduced: true} for a problem the fix brought in. Use it when the work needs changes before it is accepted.",
+     "description": "Send review comments to a worker task. Each comment names a changed file (project-relative path), start and end lines on the new side, and the text; a submodule pointer is one line. The worker receives them as review comments. In a closure check of a task's own review, an item is either {replyTo: <finding id>, text} for a finding still open, or {path, start, text, introduced: true} for a problem the fix brought in. Use it when the work needs changes before it is accepted.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",

@@ -72,6 +72,8 @@ export type TaskReview = {
 	/** spec/reviews#no-result: the reviewers that gave no verdict, when that ended the review. */
 	noResult?: string[];
 	finishedAt?: string;
+	/** spec/reviews#before-pr-queue: the agent asked for a review before the PR while this one ran — its end prompts the agent. */
+	agentWaits?: true;
 	/** spec/reviews#plan-review: the plan a plan review reads, and its findings (a code review keeps its findings in `review.json`). */
 	plan?: TaskReviewPlan;
 	findings?: PlanFinding[];
@@ -81,6 +83,8 @@ export type TaskReview = {
 export type TaskReviewDocument = {
 	schemaVersion: 2;
 	proposal: TaskReviewProposal | null;
+	/** spec/reviews#before-pr-queue: the agent's review before the PR, asked for while another review ran; it starts when that one ends. */
+	beforePr?: TaskReviewProposal | null;
 	/** The current or last review. */
 	review: TaskReview | null;
 	/** Earlier reviews, newest last: each point shows its last result. */
@@ -167,6 +171,7 @@ export function isTaskReview(value: unknown): value is TaskReview {
 				value.noResult.length <= 20 &&
 				value.noResult.every((item) => text(item, 200)))) &&
 		(value.finishedAt === undefined || text(value.finishedAt, 64)) &&
+		(value.agentWaits === undefined || value.agentWaits === true) &&
 		(value.plan === undefined || isTaskReviewPlan(value.plan)) &&
 		(value.findings === undefined ||
 			(Array.isArray(value.findings) &&
@@ -183,6 +188,11 @@ export function isTaskReviewDocument(value: unknown): value is TaskReviewDocumen
 			(isRecord(value.proposal) &&
 				text(value.proposal.summary, taskReviewSummaryLimit) &&
 				text(value.proposal.at, 64))) &&
+		(value.beforePr === undefined ||
+			value.beforePr === null ||
+			(isRecord(value.beforePr) &&
+				text(value.beforePr.summary, taskReviewReasonLimit) &&
+				text(value.beforePr.at, 64))) &&
 		(value.review === null || isTaskReview(value.review)) &&
 		Array.isArray(value.past) &&
 		value.past.length <= taskReviewPastLimit &&

@@ -1,3 +1,5 @@
+import { notionChanges, NotionAccessLost, type Notion } from './notion';
+import type { BotGaps, TimedTrigger } from './bot-gaps';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, readdir, readFile, appendFile, rename, rm } from 'node:fs/promises';
 import {
@@ -124,6 +126,7 @@ export function todoTriggerEvent(id: string, list: string, project: string | nul
 }
 type TaskAction = Extract<Trigger['action'], { kind: 'task' }>;
 type Deps = {
+	gaps?: BotGaps;
 	review?(
 		bot: Bot,
 		v: Trigger,
@@ -214,6 +217,11 @@ const iso = (at = Date.now()) => new Date(at).toISOString();
 const permits = (bot: Bot, project?: string) =>
 	!project || bot.id === brigadirBotId || bot.projects.includes(project);
 const missing = (e: unknown) => (e as NodeJS.ErrnoException)?.code === 'ENOENT';
+function resetNotion(rule: Trigger): Trigger {
+	const baseline = { ...rule.baseline };
+	delete baseline.notion;
+	return { ...rule, baseline };
+}
 const sinceOnce = (entry: Entry, run: TriggerRun) =>
 	!entry.rule.baseline?.onceFrom || run.at > entry.rule.baseline.onceFrom;
 const done = (entry: Entry) =>
@@ -263,7 +271,7 @@ export class TriggerEngine {
 			if (!file.endsWith('.json') || !isId(file.slice(0, -5))) continue;
 			const id = file.slice(0, -5);
 			const path = await this.path(bot, file);
-			const rule = await readDocument(path).catch((e) => {
+			const rule = await readDocument(path, 16000000).catch((e) => {
 				if (e instanceof SyntaxError || e instanceof ReadFailure) return null;
 				throw e;
 			});
@@ -273,6 +281,8 @@ export class TriggerEngine {
 				continue;
 			}
 			invalid.delete(id);
+			if (rule.listensTo === 'notion' && rule.event === 'Template' && rule.action.kind === 'reply')
+				rule.event = rule.action.instructions === 'New page' ? 'New page' : 'Assigned to {bot}';
 			if (
 				rule.listensTo === 'github' &&
 				rule.event === 'Template' &&
@@ -405,6 +415,7 @@ export class TriggerEngine {
 		return {
 			runCount: entry.runs.size,
 			...visible,
+			...(baseline?.lostAt ? { lostAt: baseline.lostAt } : {}),
 			...(baseline?.declined ? { declined: true } : {}),
 			...(baseline?.github?.some((x) => x.partial) ? { partial: true } : {}),
 			...(offers?.length ? { offers } : {}),
@@ -418,7 +429,9 @@ export class TriggerEngine {
 			...(pending ? { pending } : {}),
 			...(at !== null ? { next: iso(at) } : {}),
 			failed:
-				!!(rule.scheduleId && !s) || ['Error', 'Access lost'].includes(runs[0]?.outcome ?? ''),
+				!!baseline?.lostAt ||
+				!!(rule.scheduleId && !s) ||
+				['Error', 'Access lost'].includes(runs[0]?.outcome ?? ''),
 		};
 	}
 	async views(bot: string) {
@@ -486,6 +499,7 @@ export class TriggerEngine {
 							}
 						: {}),
 				});
+			if (!paused && v.lostAt) add('access', 'notion', v.lostAt);
 			if (!paused && v.pending) add('missed', v.pending, v.pending);
 			for (const run of v.runs)
 				if (run.post && run.outcome === 'Approval required')
@@ -560,8 +574,8 @@ export class TriggerEngine {
 					: { checkedUntil: iso() };
 		}
 		if (
-			rule.listensTo === 'github' &&
-			old?.baseline?.github &&
+			((rule.listensTo === 'notion' && old?.baseline?.notion && !old.paused) ||
+				(rule.listensTo === 'github' && old?.baseline?.github)) &&
 			old.event === rule.event &&
 			JSON.stringify(old.filters) === JSON.stringify(rule.filters)
 		)
@@ -574,7 +588,7 @@ export class TriggerEngine {
 		if (s && s.id !== rule.scheduleId) await this.deps.clock.delete(s.projectId, s.id);
 		this.deps.kick();
 	}
-	async templates(bot: Bot, enabled: number[], copy?: string) {
+	async templates(bot: Bot, enabled: number[], copy?: string, database?: string) {
 		const items = botTemplate(bot.template).triggers;
 		if (!copy && !items.length) return;
 		const chat = await this.deps.chat(bot.id);
@@ -611,7 +625,12 @@ export class TriggerEngine {
 				name,
 				listensTo: item.source,
 				event: scheduled ? 'Repeat' : (item.event ?? 'Template'),
-				filters: item.fromTasks ? { fromTasks: 'yes' } : {},
+				filters:
+					item.source === 'notion' && database
+						? { database }
+						: item.fromTasks
+							? { fromTasks: 'yes' }
+							: {},
 				action:
 					item.task && (bot.projects[0] || bot.template === 'prReviewer')
 						? {
@@ -628,7 +647,7 @@ export class TriggerEngine {
 							}
 						: { kind: 'reply', chat, instructions: t('en', item.name).replace('{bot}', bot.name) },
 				paused:
-					item.source === 'notion' ||
+					(item.source === 'notion' && !database) ||
 					!enabled.includes(i) ||
 					(!!item.task && (!bot.projects[0] || bot.permissions === 'read')),
 				draft: false,
@@ -709,6 +728,8 @@ export class TriggerEngine {
 			if (v.draft || v.event === 'Template') return;
 			if (cmd.op === 'pause' || cmd.op === 'resume') {
 				const paused = cmd.op === 'pause';
+				if (!paused && v.listensTo === 'notion' && !v.filters.database)
+					throw Error('Missing database');
 				entry.reads.clear();
 				if (v.scheduleId && v.action.kind === 'task')
 					await this.deps.clock.update(v.action.project, v.scheduleId, (s) => ({
@@ -717,7 +738,7 @@ export class TriggerEngine {
 						...(!paused ? { checkedUntil: iso() } : {}),
 					}));
 				await this.write(bot.id, {
-					...v,
+					...(!paused && v.paused && v.listensTo === 'notion' ? resetNotion(v) : v),
 					paused,
 					...(!paused && v.timing ? { baseline: { ...v.baseline, checkedUntil: iso() } } : {}),
 				});
@@ -1111,7 +1132,74 @@ export class TriggerEngine {
 		}
 		return matched;
 	}
-	async resetGithub(bot: string) {
+	// Read outside the dispatch queue. Recheck the rule identity and permissions after each request.
+	private polling = false;
+	async pollNotion(client: Pick<Notion, 'pages'>) {
+		if (this.polling) return;
+		this.polling = true;
+		try {
+			const groups = new Map<string, { bot: string; rule: Trigger }[]>();
+			for (const bot of await this.deps.bots()) {
+				if (bot.paused) {
+					await this.resetSources(bot.id);
+					continue;
+				}
+				for (const entry of (await this.entries(bot.id)).values()) {
+					const rule = entry.rule,
+						db = rule.filters.database;
+					if (!db || rule.listensTo !== 'notion' || rule.paused || rule.draft || done(entry))
+						continue;
+					const group = groups.get(db) ?? [];
+					group.push({ bot: bot.id, rule });
+					groups.set(db, group);
+				}
+			}
+			for (const [db, group] of groups) {
+				const cursor = group.map((x) => x.rule.baseline?.notion?.cursor ?? '').sort()[0]!;
+				const pages = await client
+					.pages(db, cursor)
+					.catch((e) => (e instanceof NotionAccessLost ? null : undefined));
+				if (pages === undefined) continue;
+				await this.serial(async () => {
+					const bots = await this.deps.bots();
+					for (const { bot: id, rule } of group) {
+						const bot = bots.find((b) => b.id === id),
+							entry = (await this.entries(id)).get(rule.id);
+						if (!bot || bot.paused || !entry || entry.rule !== rule || done(entry)) continue;
+						const { lostAt, ...baseline } = rule.baseline ?? {};
+						if (!pages) {
+							if (!lostAt) {
+								await this.write(id, { ...rule, baseline: { ...baseline, lostAt: iso() } });
+								this.deps.attention(rule.name, 'Access lost');
+							}
+							continue;
+						}
+						const { next, events } = notionChanges(rule, bot.name, pages);
+						for (const e of events)
+							await this.deliver(bot, entry, e.key, e.at, false, undefined, undefined, {
+								notion: e.notion,
+							});
+						// A queued reply has no durable claim yet. Re-read it after a restart.
+						if (
+							!entry.waiting.size &&
+							(lostAt || JSON.stringify(next) !== JSON.stringify(baseline.notion))
+						)
+							await this.write(id, { ...rule, baseline: { ...baseline, notion: next } });
+					}
+				});
+			}
+		} finally {
+			this.polling = false;
+		}
+	}
+	resetSources(bot: string) {
+		return this.serial(async () => {
+			await this.resetGithub(bot);
+			for (const { rule } of (await this.entries(bot)).values())
+				if (rule.baseline?.notion) await this.write(bot, resetNotion(rule));
+		});
+	}
+	private async resetGithub(bot: string) {
 		for (const e of (await this.entries(bot)).values()) e.reads.clear();
 	}
 	github(project: string, snapshot: PullRequestsSnapshot) {
@@ -1470,7 +1558,7 @@ export class TriggerEngine {
 							a.chat,
 							a.instructions + data,
 							v.name,
-							v.listensTo === 'github' || v.listensTo === 'slack'
+							v.listensTo === 'notion' || v.listensTo === 'github' || v.listensTo === 'slack'
 						);
 						return;
 					}
@@ -1486,9 +1574,10 @@ export class TriggerEngine {
 							bot,
 							a.instructions + data,
 							a.approval === 'post' &&
-								(v.listensTo === 'github' ||
+								(v.listensTo === 'notion' ||
+									v.listensTo === 'github' ||
 									v.listensTo === 'slack' ||
-									/^(github|slack)\//.test(eventKey))
+									/^(github|slack|notion)\//.test(eventKey))
 						)
 					).trim();
 					if (!text) throw Error('No message');
@@ -1720,8 +1809,38 @@ export class TriggerEngine {
 				}
 		return next;
 	}
+	dismissGap(at: number) {
+		return this.serial(async () => this.deps.gaps?.dismiss(at));
+	}
 	tick(now: number) {
 		return this.serial(async () => {
+			await this.deps.gaps
+				?.review(async () => {
+					const schedules: TimedTrigger[] = [],
+						slack = new Set<string>();
+					for (const bot of await this.deps.bots()) {
+						if (bot.paused) continue;
+						if (this.deps.slackAccount?.(bot)) slack.add(bot.id);
+						for (const entry of (await this.entries(bot.id)).values()) {
+							const v = entry.rule;
+							if (v.draft || done(entry) || v.baseline?.pending) continue;
+							if (v.listensTo === 'slack' && !v.paused) slack.add(bot.id);
+							const s = await this.schedule(v).catch(() => undefined);
+							const timing = s ?? v.timing;
+							if (!timing || (s?.paused ?? v.paused) || s?.pendingMissed) continue;
+							schedules.push({
+								...timing,
+								id: v.id,
+								name: v.name,
+								bot: bot.id,
+								checkedUntil: s?.checkedUntil ?? v.baseline?.checkedUntil ?? v.createdAt,
+							});
+						}
+					}
+					return { schedules, slack };
+				})
+				.catch(() => {});
+
 			for (const bot of await this.deps.bots())
 				if (!bot.paused)
 					for (const entry of (await this.entries(bot.id)).values()) {

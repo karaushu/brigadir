@@ -135,7 +135,7 @@ export function BotRequestRow({
 						{t(
 							locale,
 							request.kind === 'trigger'
-								? request.reason === 'access'
+								? request.reason === 'access' && request.key !== 'notion'
 									? 'Open settings'
 									: 'Open trigger'
 								: 'Open chat'

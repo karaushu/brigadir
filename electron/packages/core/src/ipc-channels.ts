@@ -2418,6 +2418,13 @@ export const ipcTable = {
 		validate: (a) => a.length === 0,
 	},
 	onAppUpdate: { kind: 'subscribe', channel: 'app-update:changed', class: 'client' },
+	openAtLogin: {
+		kind: 'invoke',
+		channel: 'app:open-at-login',
+		class: 'client',
+		arity: 1,
+		validate: (a) => a.length === 1 && (a[0] === null || typeof a[0] === 'boolean'),
+	},
 	readKeepAwake: {
 		kind: 'invoke',
 		channel: 'keep-awake:read',

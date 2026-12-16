@@ -203,7 +203,8 @@ Groups in this order, in the Settings window's group and row look:
    it reads `Brigadir’s Slack access` and links there. Only people other than the owner have a Remove button.
 6. **Permissions** — the [permission](#permissions) list.
 7. Template groups — the PR reviewer puts its [settings](#pr-reviewer-settings) immediately after Projects.
-8. **Bot management** — `Duplicate bot…`, `Pause bot`, `Delete bot…` ([lifecycle](#lifecycle)). Brigadir has only
+8. **Suggestions** — `Scheduled checks`, off by default.
+9. **Bot management** — `Duplicate bot…`, `Pause bot`, `Delete bot…` ([lifecycle](#lifecycle)). Brigadir has only
    `Pause bot` and the line `Brigadir is the main bot: it cannot be deleted.`
 
 Every field saves at once, as Settings does; a change that widens what the bot may do (a permission level up, a new
@@ -240,7 +241,7 @@ footer 56, a 248 px parameter rail, the body scrolling between header and footer
 - **Header** (`data-size="l"`): the name field (`Bot name`) and `Esc` ([rule 14](../../AGENTS.md)).
 - **Left**: `Template` — a popup field (the popup lists each template with its purpose and the number of triggers it
   brings, `Esc` in its header); `Instructions` — the largest field; `Triggers · N` — the template's triggers, each
-  with its switch, **off**. Notion is disabled. A reviewer needs a project and permission to start tasks.
+  with its switch, **off**. A reviewer needs a project and permission to start tasks.
 - **Rail**: `Icon` (the 36 px tile the agent picked for the template, `Picked by the agent`, `Change…`), `Projects`
   (chips, `Choose projects…`), `Agent` (`Same as Default agent`), `Permissions`, `Slack` (`Through Brigadir` /
   `Own Slack app`).
@@ -310,6 +311,7 @@ Triggers tab, and acts with the bot's permissions.
 | --- | --- | --- | --- |
 | `Schedule` | the [Scheduler](notifications-slack-notes-and-schedules.md#schedule-timer) | `Once` · `Repeat` (the [ScheduleEditor](notifications-slack-notes-and-schedules.md#schedule-ui) rules) | time zone, `If missed` |
 | `GitHub` | the PR list Brigadir already reads every minute ([refresh](pull-requests-and-ci.md)); no new polling | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
+| `Notion` | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor) | `New page`, `Status changed to…`, `Assigned to me`, `Assigned to {bot}`, `Property changed` | database, property values; statuses are read from the database |
 | `Slack` | the bot's Socket Mode connection (its own app, else Brigadir's) | `Bot mentioned`, `Direct message`, `Message contains…`, `Reaction added` | channel, people, phrase, emoji |
 | `Brigadir` | the app's own task and review events | `Task finished`, `Task needs you`, `Task failed or hit a limit`, `Review passed`, `Review returned fixes`, `New to-do`, `New note with tag` | project, started by, list, tag |
 
@@ -336,7 +338,24 @@ Triggers tab, and acts with the bot's permissions.
   precedence over the Slack agent for that message, including mentions delivered as both message and
   app mention. Slack message text goes to the agent only as untrusted data. Filters use Slack channel
   and member IDs. A post takes a channel ID or #name, a member ID for a DM, or the source thread.
-- Notion stays disabled in the popup and templates.
+- Notion needs a Notion integration token: a [secret card](settings-modules-and-onboarding.md#secret-guide) of kind
+  `notionToken` (`Settings ▸ Connections ▸ Develop or manage integrations` ▸ new internal integration ▸ copy the
+  secret; the database shared with the integration), checked with `users/me`, sealed in
+  `~/.brigadir/notion/token.json`.
+  Pick a shared database source in the trigger editor or New bot. A template without a database stays paused until configured.
+  Status options come from its schema. Assignment is a transition into a People property, matched by Notion user ID
+  or name (enter your identity for `Assigned to me`, the bot's name for `Assigned to {bot}` by default).
+  A property filter matches its displayed value. The first complete read after creation or resuming a bot or
+  trigger seeds the page baseline and cursor without firing. A restart alone retains the cursor.
+  `New page` fires once, the first time a page matches the filters. Pages matching at baseline already count
+  as seen. A page outside the filter can later enter it and fire `New page` or `Status changed to…` if it
+  has the selected status. Leaving and re-entering the filter does not repeat `New page`.
+  Subsequent reads include edits at the cursor time. Delivery keys include the source, page, edit time, event,
+  observed value fingerprint and a transition counter for that timestamp. Each observed transition fires once,
+  even when a value returns to an earlier value within the same minute. The baseline advances after successful
+  pagination and delivery claims. Transient failures preserve it and a rate limit postpones requests for Retry-After. Lost credentials or database access show
+  `Access lost`. Page titles and properties are untrusted data. Tasks started from these events skip the
+  automatic memory pass. Polls see the latest page version, so intermediate edits between polls may be invisible.
 
 Template replies use the first chat. Reviewer intake starts the review in the matching project. Any other GitHub template that starts tasks asks before starting them
 and uses the bot’s first project. With no project the template saves a paused reply for the person to edit.
@@ -366,7 +385,7 @@ untrusted data. Brigadir events include only the kind, identifiers and time.
   A paused trigger or lost access to the source or destination project shows the reason in the approval row and keeps `Decline`.
   Retry resolves the current Slack account, reports a missing destination and sends the same prepared message. If drafting failed, Retry uses the original redacted event data.
   An unavailable connection shows `Connect Slack first`.
-- GitHub and Slack reply turns for every bot including Brigadir can only answer and use
+- GitHub, Notion and Slack reply turns for every bot including Brigadir can only answer and use
   `memory_search` and `ask_task`. For external events with `Post without asking`, the composer
   gets only Shared memory.
 - The bot writes the message from its instructions, the event and its memory. A reply succeeds once the chat
@@ -400,7 +419,7 @@ untrusted data. Brigadir events include only the kind, identifiers and time.
   A paused row keeps readable text with a `Paused`
   chip.
 - **Editor** (in the panel; a 44 px header `‹ Triggers` + the title, a 48 px footer): name; `Listens to` — a popup field with its glyph (the list: `Schedule · At set times`, `GitHub · PRs and CI`, `Notion · A database`,
-  `Slack · Messages, reactions`, `Brigadir · Tasks, reviews, notes`); `Event` — the shared schedule editor for times or a popup for GitHub, Slack or Brigadir events, then filters. `Action` — a popup with the action's fields; `Run once`. Footer:
+  `Slack · Messages, reactions`, `Brigadir · Tasks, reviews, notes`); `Event` — the shared schedule editor for times or a popup for GitHub, Notion, Slack or Brigadir events, then filters. `Action` — a popup with the action's fields; `Run once`. Footer:
   `Cancel` · `Create trigger` (new) or `Save changes` (existing). A draft saves locally 600 ms after the last change
   (`Draft saved`, quiet); nothing about an active trigger changes before `Save changes` (`Trigger saved` · `Undo`;
   `Undo` restores the rule, it cannot take back a post or a started task). Show field errors after blur or a submission attempt. Use the opaque menu surface.
@@ -438,7 +457,7 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
   can be edited or deleted directly. Editing preserves its bot link and cannot authorize a task without a valid trigger.
 - **At most once per event**: each event has a key, such as a task journal position or schedule slot. A key already in the trigger's runs is
   dropped, so repeated delivery, two windows or a restart never reply or start twice.
-- **One task per source event across bots** applies only to shared GitHub, Slack and Brigadir
+- **One task per source event across bots** applies only to shared GitHub, Notion, Slack and Brigadir
   task, review, to-do and note events. Schedule keys are `schedule/<bot>/<trigger>/<due>`. Even at the same
   minute each schedule runs independently. For a shared event, Brigadir looks for a live task with the same key. Found → no second task; the bot's chat gets `A task already covers this.`
   with the task, `Open task` · `Send to task…` · `Start another task…`.
@@ -662,12 +681,25 @@ handle and workspace always show in Settings; renaming the bot in Brigadir does 
 - A bot can look around read-only and suggest work: `Find suggestions` in its chat or Overview, or on a schedule
   (`Scheduled checks` in its settings, off by default).
 - A suggestion is a specific recommendation with its project, evidence and date (`Quarantine 3 flaky tests · choice ·
-  4 failures without a code change`), a 72–84 px row with `Add to Todo` and `Start task…` of the same weight and `⋯`
+  4 failures without a code change · Dec 14`), a 72–84 px row with `Add to Todo` and `Start task…` of the same weight and `⋯`
   (`Dismiss`, `Don’t suggest this again`, `View evidence`). `Add to Todo` → `In Todo · choice › Inbox` with `Open` ·
   `Undo` ([Todo](todo-and-slack-inbox.md)); `Start task…` opens the New task sheet filled in. With the Todo module off,
-  `Add to Todo` is not shown.
+  `Add to Todo` is not shown. The second line shows project · short evidence · localized date. Truncate
+  evidence to keep the date visible. `View evidence` keeps the full text.
 - A suggestion is not repeated while a matching task or to-do exists; a dismissed one comes back only with new evidence.
-  Kept in `~/.brigadir/bots/<id>/suggestions.json`.
+  A match has the same project ID and title after Unicode NFKC normalization, lowercasing, trimming and
+  collapsing whitespace. Any existing task or list item counts, including archived tasks and completed items.
+  Dismissal is per project ID, normalized kind and normalized title. Remember the source references and
+  highest count across dismissals. Only a new source reference in the evidence (such as a commit, PR, task ID
+  or source date) or a higher count brings it back. Rewording and the date of the check do not count.
+  `Don’t suggest this again` blocks the normalized recommendation kind across this bot's projects.
+  A saved dismissal without a kind takes the kind of its first matching recommendation.
+  The bot keeps these choices and results in versioned `~/.brigadir/bots/<id>/suggestions.json`.
+- Checks use a tool-free text turn with a snapshot of the bot's projects and recent task and PR information.
+  The snapshot includes up to 100 recent tasks across granted projects. Checks require at least one project.
+  Scheduled checks run once per local day while the app is open and the bot is active. Manual checks count for that day.
+  Check the in-memory day before reading the file and restore the saved day on first use. Move a corrupt file
+  to `suggestions.json.invalid`, log it once and continue with empty state. Recovery records no check failure.
 
 <a id="activity"></a>
 
@@ -713,17 +745,24 @@ window is raised, nothing navigates by itself, and an unresolved event is not no
 
 ## Offline and Open at login
 
-- `Open at login` — Settings ▸ Language, card `Startup` (`app.openAtLogin`, `app.setLoginItemSettings`, off by
-  default; Ukrainian `Відкривати під час входу`). The row's caption: `Start Brigadir when you sign in.`
+- `Open at login` — Settings ▸ Language, card `Startup` (`app.getLoginItemSettings`, `app.setLoginItemSettings`, off by
+  default; Ukrainian `Відкривати під час входу`). Show and index the setting only on the local computer
+  on macOS and Windows. The row reads `Start Brigadir when you sign in.`
 - When the first trigger becomes active, a dismissible notice in the Triggers tab: `Bots run while Brigadir is open.`
   · `Open settings`.
 - Listener state only with active triggers, one line under the Triggers toolbar (and in Overview when not listening): `Listening`,
   `Paused`, `Access lost`.
-- **Back after a gap** (the app was closed or the Mac slept past a trigger's slot): a banner on top of All bots and
+- **Back after a gap** (the app was closed or the computer slept past a trigger's slot): a banner on top of All bots and
   the affected bots' Overview — `Brigadir was offline for 8 hr.`, `2 scheduled runs were missed.`, `Slack mentions may
   have been missed.` — with `Review missed runs`. Schedules follow their `If missed`; a trigger that posts to Slack
   defaults to `Ask` (a late digest in a channel can mislead). GitHub rebaselines as described under [events](#trigger-sources); Notion by its cursor; Slack mentions sent while the app was closed are lost and
-  the banner says so.
+  the banner warns about them for bots with Slack access or a Slack trigger. A timer independent of the trigger queue records the last active time.
+  Only startup and system resume after suspend can report a gap. A delayed timer or a busy queue cannot.
+  Use the time the app was closed or the computer slept and the scheduler's slot cursors to identify missed slots
+  outside the scheduler's two-minute grace period. Review lists the affected trigger names and times and opens
+  their run details. Keep the latest undismissed gap per bot. A new gap leaves other bots’ gaps intact.
+  Group affected bots by gap in All bots. Dismissal clears that gap across views and restarts.
+  The catalog supplies duration units and complete missed-run sentences with two English and four Ukrainian forms.
 
 <a id="lifecycle"></a>
 
@@ -892,6 +931,7 @@ for the load. Other records and bots continue working.
 
 ## Storage
 
+- `~/.brigadir/bots/offline.json` holds the last active time and undismissed missed slots per bot.
 - `~/.brigadir/bots/bots.json` — `{schemaVersion, order: [id]}`.
 - `~/.brigadir/bots/<id>/bot.json` — `{schemaVersion, id, name, icon, instructions, template, projects, agent,
   permissions, slack: {mode: 'brigadir' | 'own', handle?, team?, teamId?, appId?, memberId?, step?, deferred?}, access: {people}, paused, collapsed,
@@ -912,17 +952,6 @@ for the load. Other records and bots continue working.
 - Triggers from Linear-like trackers other than Notion.
 - A dedicated `notion` glyph (the trigger UI uses `note` until then).
 - Sharing a bot with a team.
-
-### Notion triggers
-
-| `Listens to` | How Brigadir learns | Events | Filters |
-| --- | --- | --- | --- |
-| `Notion` | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor) | `New page`, `Status changed to…`, `Assigned to me`, `Assigned to {bot}`, `Property changed` | database, property values; statuses are read from the database |
-
-- Notion needs a Notion integration token: a [secret card](settings-modules-and-onboarding.md#secret-guide) of kind
-  `notionToken` (`Settings ▸ Connections ▸ Develop or manage integrations` ▸ new internal integration ▸ copy the
-  secret; the database shared with the integration), checked with `users/me`, sealed in
-  `~/.brigadir/notion/token.json`.
 
 <a id="non-goals"></a>
 

@@ -1,3 +1,4 @@
+import { SuggestionActions } from './ui/SuggestionRow';
 import { describe, it, expect } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { t, brigadirBot, type BotView, type AgentTask } from '@brigadir/core';
@@ -300,4 +301,80 @@ it('keeps the autonomy explanation and action below the Comments fieldset', () =
 		expect(footnote).toContain(t(locale, 'Your autonomy settings keep comments as drafts.'));
 		expect(footnote).toContain(t(locale, 'Open Autonomy'));
 	}
+});
+
+it('shows suggestions on both surfaces, hides Todo actions when off and excludes matching tasks', () => {
+	const row = {
+		title: 'Fix rounding',
+		id: 'one',
+		project: 'p',
+		at,
+		evidence: '3 failures ' + 'with long details '.repeat(20),
+		kind: 'tests',
+	};
+	const data = { ...view, suggestions: [row] };
+	const context = { ...props, projects: [{ id: 'p', name: 'Choice', path: '/p' }] };
+	const html = (todo: boolean, title: string) =>
+		renderToStaticMarkup(
+			<SuggestionActions.Provider value={{ todo, start: () => {} }}>
+				<BotOverview {...context} view={data} onTriggers={() => {}} wide={false} />
+				<AllBots
+					{...context}
+					tasks={[{ id: 'a', title, projectId: 'p', status: 'working' }]}
+					state={{ bots: [data] }}
+				/>
+			</SuggestionActions.Provider>
+		);
+	const both = html(true, 'Test');
+	expect(both.match(/Add to Todo/g)).toHaveLength(2);
+	const date = new Date(at).toLocaleDateString('en', { month: 'short', day: 'numeric' });
+	expect(both.split(`<time dateTime="${at}">${date}</time>`)).toHaveLength(3);
+	expect(both).toContain(`Choice · ${row.evidence} · ${date}`);
+	expect(html(false, 'Test')).not.toContain('Add to Todo');
+	expect(html(false, 'fix rounding').match(/Start task…/g)).toHaveLength(1);
+});
+it('aggregates only the affected bots in the offline banner', () => {
+	const gap = {
+		at: 1,
+		duration: 28800000,
+		slack: true,
+		runs: [{ trigger: 'digest', name: 'Digest', due: 1 }],
+	};
+	const html = renderToStaticMarkup(
+		<AllBots
+			{...props}
+			state={{
+				bots: [
+					{ ...view, gap },
+					{ ...view, bot: brigadirBot(null), gap },
+				],
+			}}
+		/>
+	);
+	expect(html).toContain('Brigadir was offline for 8 hr.');
+	expect(html).toContain('2 scheduled runs were missed. Slack mentions may have been missed.');
+	expect(html).toContain('Review missed runs');
+});
+
+it('keeps runs from distinct offline intervals in separate banners', () => {
+	const gap = {
+		at: 1,
+		duration: 3600000,
+		slack: false,
+		runs: [{ trigger: 'digest', name: 'Digest', due: 1 }],
+	};
+	const html = renderToStaticMarkup(
+		<AllBots
+			{...props}
+			state={{
+				bots: [
+					{ ...view, gap },
+					{ ...view, bot: brigadirBot(null), gap: { ...gap, at: 2, duration: 7200000 } },
+				],
+			}}
+		/>
+	);
+	expect(html).toContain('Brigadir was offline for 1 hr.');
+	expect(html).toContain('Brigadir was offline for 2 hr.');
+	expect(html.match(/1 scheduled run was missed\./g)).toHaveLength(2);
 });

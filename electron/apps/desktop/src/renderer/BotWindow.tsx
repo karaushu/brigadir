@@ -22,6 +22,7 @@ import { ResizeHandle } from './ui/ResizeHandle';
 import { toastError } from './ui/Toast';
 import { useCommandShortcut } from './ui/use-command-shortcut';
 import { BrigadirChat } from './BrigadirChat';
+import { FindSuggestions } from './ui/SuggestionRow';
 import { TriggerProvider } from './BotTriggers';
 import { BotPanel } from './BotPanel';
 import { LayoutSwitch } from './LayoutSwitch';
@@ -182,6 +183,13 @@ export function BotWindow({
 						{second && <small>{second}</small>}
 					</span>
 					<span className={s.gap} />
+					{!meta?.joint && showChat && (
+						<FindSuggestions
+							locale={locale}
+							view={view}
+							open={() => save({ open: true, tab: 'overview' })}
+						/>
+					)}
 					{(chatId || bot.id === brigadirBotId) && (
 						<Button variant="ghost" onClick={() => onOpenChat(null)}>
 							<Glyph name="plus" size={13} />

@@ -348,7 +348,12 @@ export function Search({
 	const settingRows = useMemo(
 		() =>
 			query.trim() || tab === 'actions'
-				? searchSettings(query, settings?.settings ?? null, locale)
+				? searchSettings(
+						query,
+						settings?.settings ?? null,
+						locale,
+						window.brigadir.remoteMachine ? null : window.brigadir.chromePlatform
+					)
 				: [],
 		[query, settings, locale, tab]
 	);

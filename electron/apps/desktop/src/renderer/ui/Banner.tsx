@@ -9,6 +9,7 @@ import s from './Banner.module.css';
  * stopped (`warning`) or whose conflicts are all resolved (`success`).
  */
 export function Banner({
+	wrap,
 	tone,
 	title,
 	note,
@@ -23,7 +24,8 @@ export function Banner({
 	/**
 	 * `working` — a spinner; `done` — the spark (✦); `error` — red; `warning` — amber ⚠; `success` — green ✓; `quiet` — a
 	 * tint and dim text, why something is not there (the review summary's reasons, spec/appearance#evolution-redesign).
-	 */ tone: 'working' | 'done' | 'error' | 'warning' | 'success' | 'quiet';
+	 */ wrap?: boolean;
+	tone: 'working' | 'done' | 'error' | 'warning' | 'success' | 'quiet';
 	/** A sign of its own in place of the tone's, e.g. the agent's key of «Sign in to Claude». */ glyph?: ReactNode;
 	title: ReactNode;
 	note?: ReactNode;
@@ -35,6 +37,7 @@ export function Banner({
 			{...data}
 			className={`${s.banner} ${className}`}
 			role={tone === 'error' ? 'alert' : 'status'}
+			data-wrap={wrap || undefined}
 			data-tone={tone}
 			data-size={size}
 			data-banner={size}>

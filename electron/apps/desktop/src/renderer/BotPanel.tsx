@@ -16,7 +16,7 @@ import {
 	type MessageKey,
 	type Project,
 } from '@brigadir/core';
-import { Button, Chip, IconButton, Choice, Segments } from './ui/Controls';
+import { Button, Switch, Chip, IconButton, Choice, Segments } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 
 import { Glyph } from './ui/Glyph';
@@ -181,7 +181,25 @@ export function BotPanel({
 		</div>
 	);
 }
-/** spec/bots#bot-settings: Brigadir's own settings are in the Settings window; here only `Pause bot` and why it cannot be deleted. */
+/** spec/bots#bot-settings: both Brigadir and project bots can check for suggestions. */
+function Checks({ locale, view }: { locale: Locale; view: BotView }) {
+	const label = t(locale, 'Scheduled checks');
+	return (
+		<SettingsSection title={t(locale, 'Suggestions')}>
+			<SettingsRow label={label} hint={t(locale, 'Once a day while Brigadir is open.')}>
+				<Switch
+					checked={view.bot.scheduledChecks}
+					label={label}
+					onChange={(scheduledChecks) =>
+						void window.brigadir
+							.botAction({ kind: 'update', id: view.bot.id, patch: { scheduledChecks } })
+							.catch(() => toastError(t(locale, 'Could not change the bot.')))
+					}
+				/>
+			</SettingsRow>
+		</SettingsSection>
+	);
+}
 function BrigadirSettings({
 	locale,
 	view,
@@ -206,6 +224,7 @@ function BrigadirSettings({
 					</Button>
 				</SettingsRow>
 			</SettingsSection>
+			<Checks locale={locale} view={view} />
 			<Management locale={locale} view={view} />
 		</>
 	);
@@ -490,6 +509,7 @@ function BotSettings({
 					</SettingsOption>
 				))}
 			</SettingsSection>
+			<Checks locale={locale} view={view} />
 			<Management locale={locale} view={view} />
 			{widen && (
 				<ConfirmDialog

@@ -1,7 +1,10 @@
+import { FindSuggestions, SuggestionRow } from './ui/SuggestionRow';
 import { ReviewerRow } from './ui/ReviewerRow';
 import { reviewGroups } from '@brigadir/core';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+	offlineCopy,
+	suggestionMatches,
 	jointLabel,
 	slackInboxCount,
 	runningJoints,
@@ -68,6 +71,7 @@ const titles: Record<OverviewSection, MessageKey> = {
 	activity: 'Recent activity',
 	waiting: 'Waiting',
 	done: 'Done today',
+	suggestions: 'Suggestions',
 	triggers: 'Triggers',
 };
 
@@ -447,7 +451,7 @@ function Needs({
 								.openBot(
 									request.bot,
 									null,
-									request.reason === 'access' ? 'settings' : 'triggers',
+									request.reason === 'access' && request.key !== 'notion' ? 'settings' : 'triggers',
 									request.trigger
 								);
 					}}
@@ -457,6 +461,128 @@ function Needs({
 	);
 }
 
+function rowsFor(views: readonly BotView[], context: Context) {
+	return views
+		.flatMap((view) =>
+			(view.suggestions ?? []).flatMap((row) => {
+				const project = context.projects.find((p) => p.id === row.project);
+				return project &&
+					!context.tasks.some((task) => suggestionMatches(row, task.projectId, task.title))
+					? [{ project, row, view }]
+					: [];
+			})
+		)
+		.sort((a, b) => b.row.at.localeCompare(a.row.at));
+}
+function Suggestions({
+	view,
+	context,
+	rows,
+	wide,
+}: {
+	view?: BotView;
+	context: Context;
+	rows: ReturnType<typeof rowsFor>;
+	wide: boolean;
+}) {
+	const { locale } = context;
+	const [expanded, show] = useState(false);
+	const find = view && <FindSuggestions locale={locale} view={view} />;
+	if (!rows.length)
+		return find ? (
+			<div className={s.footer} data-size="s">
+				{find}
+			</div>
+		) : null;
+	const limit = expanded || wide ? rows.length : 3;
+	return (
+		<Section locale={locale} view={view} section="suggestions" count={rows.length} action={find}>
+			{rows.slice(0, limit).map((item) => (
+				<SuggestionRow key={item.row.id} {...item} locale={locale} all={!view} />
+			))}
+			{limit < rows.length && (
+				<div className={s.footer} data-size="s">
+					<Button variant="ghost" onClick={() => show(true)}>
+						{t(locale, 'Show all {n}').replace('{n}', String(rows.length))}
+					</Button>
+				</div>
+			)}
+		</Section>
+	);
+}
+function ReturnBanners({ views, locale }: { views: BotView[]; locale: Locale }) {
+	const groups = new Map<number, BotView[]>();
+	for (const view of views) {
+		if (!view.gap) continue;
+		const group = groups.get(view.gap.at) ?? [];
+		group.push(view);
+		groups.set(view.gap.at, group);
+	}
+	return [...groups]
+		.sort(([a], [b]) => b - a)
+		.map(([at, group]) => <ReturnBanner key={at} views={group} locale={locale} />);
+}
+function ReturnBanner({ views, locale }: { views: BotView[]; locale: Locale }) {
+	const [expanded, show] = useState(false);
+	const gap = views.find((v) => v.gap)?.gap;
+	if (!gap) return null;
+	const runs = views
+		.flatMap((v) => v.gap?.runs.map((run) => ({ ...run, bot: v.bot })) ?? [])
+		.sort((a, b) => b.due - a.due);
+	const copy = offlineCopy(locale, gap.duration, runs.length);
+	return (
+		<section>
+			<Banner
+				tone="quiet"
+				wrap
+				title={<b>{copy.title}</b>}
+				note={[
+					copy.note,
+					views.some((v) => v.gap?.slack) && t(locale, 'Slack mentions may have been missed.'),
+				]
+					.filter(Boolean)
+					.join(' ')}
+				action={
+					<>
+						<Button disclosure aria-expanded={expanded} onClick={() => show(!expanded)}>
+							{t(locale, 'Review missed runs')}
+						</Button>
+						<Button
+							variant="ghost"
+							onClick={() =>
+								void window.brigadir
+									.botAction({ kind: 'dismissGap', at: gap.at })
+									.catch(() => toastError(t(locale, 'Could not change the bot.')))
+							}>
+							{t(locale, 'Dismiss (notice)')}
+						</Button>
+					</>
+				}
+			/>
+			<div className={app.projectDisclosure} data-open={expanded} inert={!expanded}>
+				<div>
+					{runs.map((run) => (
+						<button
+							type="button"
+							className={s.row}
+							key={[run.bot.id, run.trigger, run.due].join('/')}
+							onClick={() =>
+								useWorkspace.getState().openBot(run.bot.id, null, 'triggers', run.trigger)
+							}>
+							<BotIcon bot={run.bot} size={16} />
+							<span className={s.copy}>
+								<b>{run.name}</b>
+								<small>
+									{botName(run.bot, locale)} · {new Date(run.due).toLocaleString(locale)}
+								</small>
+							</span>
+						</button>
+					))}
+				</div>
+			</div>
+		</section>
+	);
+}
 // spec/bots#overview: the same live rows and destinations as All bots, scoped to one bot.
 export function BotOverview({
 	onOpenSlack,
@@ -477,6 +603,7 @@ export function BotOverview({
 	const { locale } = context;
 	const [history, setHistory] = useState(false);
 	const work = botWork([view], context.tasks);
+	const rows = rowsFor([view], context);
 	const done =
 		view.reviews?.filter(
 			(row) =>
@@ -491,6 +618,8 @@ export function BotOverview({
 	const roster =
 		view.bot.id === brigadirBotId ? bots.filter((item) => item.bot.id !== brigadirBotId) : [];
 	if (
+		!view.gap &&
+		!rows.length &&
 		!view.invalidSupervision &&
 		!view.missingCustomize &&
 		!roster.length &&
@@ -502,11 +631,18 @@ export function BotOverview({
 		!view.requests?.length &&
 		!triggers.length
 	)
-		return <EmptyState glyph="bots" title={t(locale, 'Nothing here yet')} />;
+		return (
+			<>
+				<EmptyState glyph="bots" title={t(locale, 'Nothing here yet')} />
+				<Suggestions view={view} context={context} rows={rows} wide={wide} />
+			</>
+		);
 	return (
 		<>
+			<ReturnBanner views={[view]} locale={locale} />
 			<Needs context={context} view={view} views={[view]} />
-			{(view.bot.paused || triggers.some((v) => v.runs[0]?.outcome === 'Access lost')) && (
+			{(view.bot.paused ||
+				triggers.some((v) => !!v.lostAt || v.runs[0]?.outcome === 'Access lost')) && (
 				<div className={s.day}>{t(locale, view.bot.paused ? 'Paused' : 'Access lost')}</div>
 			)}
 			{view.invalidSupervision && (
@@ -607,6 +743,7 @@ export function BotOverview({
 			</Section>
 			<Work bots={[...bots]} context={context} view={view} items={work} wide={wide} />
 			<Work context={context} view={view} items={work} wide={wide} waiting />
+			<Suggestions view={view} context={context} rows={rows} wide={wide} />
 			<Section view={view} locale={locale} section="done" count={done.length}>
 				{done.map((row) => (
 					<ReviewerRow key={row.pr.url} row={row} locale={locale} />
@@ -631,15 +768,22 @@ export function BotOverview({
 						onClick={() =>
 							useWorkspace.getState().openBot(view.bot.id, null, 'triggers', trigger.id)
 						}>
-						<Glyph name={trigger.failed ? 'check-fail' : 'schedule'} size={16} />
+						<Glyph
+							name={
+								trigger.failed ? 'check-fail' : trigger.listensTo === 'notion' ? 'note' : 'schedule'
+							}
+							size={16}
+						/>
 						<span className={s.copy}>
 							<b>{trigger.name}</b>
 							<small>
-								{trigger.failed
-									? t(locale, 'Could not run the trigger.')
-									: trigger.next
-										? new Date(trigger.next).toLocaleString(locale)
-										: triggerWhen(locale, trigger)}
+								{trigger.lostAt
+									? t(locale, 'Access lost')
+									: trigger.failed
+										? t(locale, 'Could not run the trigger.')
+										: trigger.next
+											? new Date(trigger.next).toLocaleString(locale)
+											: triggerWhen(locale, trigger, botName(view.bot, locale))}
 							</small>
 						</span>
 					</button>
@@ -660,7 +804,10 @@ export function AllBots({ state, ...context }: Context & { state: BotsState | nu
 	const changed = bots.filter(
 		(v) => Date.parse(v.activity[0]?.at ?? '') > (baseline.get(v.bot.id) ?? 0)
 	);
+	const rows = rowsFor(bots, context);
 	const empty =
+		!rows.length &&
+		!bots.some((v) => v.gap) &&
 		!runningJoints(bots).length &&
 		!changed.length &&
 		!botRequests(bots).length &&
@@ -684,6 +831,7 @@ export function AllBots({ state, ...context }: Context & { state: BotsState | nu
 						/>
 					) : (
 						<>
+							<ReturnBanners views={bots} locale={locale} />
 							<Needs views={bots} context={context} />
 							{!!changed.length && (
 								<section>
@@ -700,6 +848,7 @@ export function AllBots({ state, ...context }: Context & { state: BotsState | nu
 								</section>
 							)}
 							<Work bots={bots} items={work} view={undefined} context={context} wide />
+							<Suggestions context={context} rows={rows} wide />
 						</>
 					)}
 				</div>

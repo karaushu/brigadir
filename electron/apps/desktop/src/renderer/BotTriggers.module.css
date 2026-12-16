@@ -22,6 +22,7 @@
 	gap: 10px;
 	padding: 14px 16px 16px;
 	--form-label-width: 84px;
+	--form-label-wrap: normal;
 	--pop: var(--card);
 }
 .form > * {

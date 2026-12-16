@@ -72,6 +72,9 @@
 	width: auto;
 	margin-left: 24px;
 }
+.row:where([data-suggestion]) .actions {
+	margin-left: clamp(0px, 100% - 288px, 24px);
+}
 .actions > * {
 	position: relative;
 }
@@ -106,4 +109,49 @@
 	overflow-wrap: anywhere;
 	line-height: 1.4;
 	margin-top: 4px;
+}
+.row[data-suggestion] {
+	min-height: 80px;
+	gap: 5px;
+}
+.row[data-suggestion] .main,
+.row[data-suggestion] .main > span {
+	min-width: 0;
+}
+.row[data-suggestion] .main > svg {
+	color: var(--accent);
+}
+.row[data-suggestion] .main b,
+.origin,
+.excerpt {
+	display: block;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.row[data-suggestion] .main small {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	white-space: nowrap;
+}
+.origin {
+	max-width: 40%;
+	flex-shrink: 0;
+}
+.excerpt {
+	max-width: 46ch;
+}
+.row[data-suggestion] .main small time {
+	flex: none;
+}
+.row[data-suggestion] .actions {
+	align-items: center;
+	font-size: var(--text-12);
+}
+.evidence {
+	padding: 8px 12px;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+	font-size: var(--text-13);
 }

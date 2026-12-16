@@ -1,4 +1,8 @@
 import {
+	notionEvents,
+	isNotionId,
+	type NotionBaseline,
+	type NotionEvent,
 	githubEvents,
 	slackTriggerEvents,
 	type GithubEvent,
@@ -33,6 +37,12 @@ export const brigadirEvents = [
 export type BrigadirEvent = (typeof brigadirEvents)[number];
 export type TriggerTiming = Pick<Schedule, 'rule' | 'timeZone' | 'missed' | 'inTasks'>;
 export type TriggerFilters = {
+	database?: string;
+	property?: string;
+	status?: string;
+	assignee?: string;
+	filterProperty?: string;
+	value?: string;
 	project?: string;
 	startedBy?: string;
 	list?: string;
@@ -72,7 +82,8 @@ export type Trigger = {
 	id: string;
 	name: string;
 	listensTo: BotTriggerSource;
-	event: BrigadirEvent | GithubEvent | SlackTriggerEvent | 'Once' | 'Repeat' | 'Template';
+	event:
+		BrigadirEvent | NotionEvent | GithubEvent | SlackTriggerEvent | 'Once' | 'Repeat' | 'Template';
 	watch?: ChatWatch | SlackWatch;
 	filters: TriggerFilters;
 	action: TriggerAction;
@@ -84,6 +95,8 @@ export type Trigger = {
 	scheduleId?: string;
 	baseline?: {
 		github?: RepoBaseline[];
+		notion?: NotionBaseline;
+		lostAt?: string;
 		checkedUntil?: string;
 		pending?: string;
 		declined?: boolean;
@@ -121,6 +134,7 @@ export type TriggerRun = {
 	link?: string;
 };
 export type TriggerView = Omit<Trigger, 'baseline'> & {
+	lostAt?: string;
 	declined?: boolean;
 	partial?: boolean;
 	offers?: { number: number; url: string; repo: string }[];
@@ -177,6 +191,20 @@ export function isTrigger(v: unknown): v is Trigger {
 	if (
 		b !== undefined &&
 		(!isRecord(b) ||
+			(b.lostAt !== undefined && !date(b.lostAt)) ||
+			(b.notion !== undefined &&
+				(!isRecord(b.notion) ||
+					!(b.notion.cursor === '' || date(b.notion.cursor)) ||
+					(b.notion.revisions !== undefined &&
+						(!isRecord(b.notion.revisions) ||
+							!Object.entries(b.notion.revisions).every(
+								([id, n]) =>
+									isNotionId(id) && typeof n === 'number' && Number.isSafeInteger(n) && n >= 0
+							))) ||
+					!isRecord(b.notion.pages) ||
+					!Object.entries(b.notion.pages).every(
+						([k, x]) => isNotionId(k) && typeof x === 'string' && x.length <= 64
+					))) ||
 			(b.github !== undefined &&
 				(!Array.isArray(b.github) ||
 					!b.github.every(
@@ -208,11 +236,13 @@ export function isTrigger(v: unknown): v is Trigger {
 			(k) =>
 				![
 					'project',
-					...(v.listensTo === 'github'
-						? ['repo', 'branch', 'authors', 'authorMode', 'fromTasks']
-						: v.listensTo === 'slack'
-							? ['channel', 'people', 'phrase', 'emoji']
-							: ['startedBy', 'tag', 'list']),
+					...(v.listensTo === 'notion'
+						? ['database', 'property', 'status', 'assignee', 'filterProperty', 'value']
+						: v.listensTo === 'github'
+							? ['repo', 'branch', 'authors', 'authorMode', 'fromTasks']
+							: v.listensTo === 'slack'
+								? ['channel', 'people', 'phrase', 'emoji']
+								: ['startedBy', 'tag', 'list']),
 				].includes(k) || !label(f[k], 512)
 		)
 	)
@@ -287,6 +317,16 @@ export function isTrigger(v: unknown): v is Trigger {
 		return isTriggerTiming(v.timing) && (v.timing.rule.kind === 'once') === v.runOnce;
 	}
 	if (v.scheduleId !== undefined || v.timing !== undefined) return false;
+	if (v.listensTo === 'notion' && v.event !== 'Template')
+		return (
+			notionEvents.some((x) => x === v.event) &&
+			!f.project &&
+			(isNotionId(f.database) || (!f.database && v.paused)) &&
+			!!f.filterProperty === !!f.value &&
+			(v.event !== 'Status changed to…' || (!!f.status && !!f.property)) &&
+			(v.event !== 'Property changed' || !!f.property) &&
+			(v.event !== 'Assigned to me' || !!f.assignee)
+		);
 	if (v.listensTo === 'github' && v.event !== 'Template')
 		return (
 			githubEvents.some((x) => x === v.event) &&
@@ -398,17 +438,23 @@ export function triggerOverlap(a: Trigger, b: Trigger) {
 	)
 		return false;
 	if (a.listensTo === 'schedule') return false;
-	return (['project', 'startedBy', 'list', 'tag'] as const).every((k) => {
-		const left = a.filters[k],
-			right = b.filters[k];
-		if (!left || !right) return true;
-		if (k === 'project') return left.split(',').some((id) => right.split(',').includes(id));
-		return k === 'tag'
-			? left.replace(/^#/, '').toLowerCase() === right.replace(/^#/, '').toLowerCase()
-			: left === right;
-	});
+	return (['project', 'startedBy', 'list', 'tag', 'database', 'status', 'property'] as const).every(
+		(k) => {
+			const left = a.filters[k],
+				right = b.filters[k];
+			if (!left || !right) return true;
+			if (k === 'project') return left.split(',').some((id) => right.split(',').includes(id));
+			return k === 'tag'
+				? left.replace(/^#/, '').toLowerCase() === right.replace(/^#/, '').toLowerCase()
+				: left === right;
+		}
+	);
 }
-export function triggerWhen(locale: Locale, v: Trigger) {
+export function triggerWhen(locale: Locale, v: Trigger, bot?: string) {
+	if (v.event === 'Assigned to {bot}')
+		return t(locale, v.event).replace('{bot}', v.filters.assignee ?? bot ?? v.name);
+	if (v.event === 'Status changed to…' && v.filters.status)
+		return t(locale, v.event).replace('…', ' ' + v.filters.status);
 	if (v.watch?.kind === 'ci') return t(locale, 'CI passed or failed');
 	return v.timing
 		? describeRule(locale, v.timing.rule, v.timing.timeZone)
@@ -416,11 +462,11 @@ export function triggerWhen(locale: Locale, v: Trigger) {
 			? v.name
 			: t(locale, v.event);
 }
-export function defaultTriggerTiming(): TriggerTiming {
+export function defaultTriggerTiming(action: TriggerAction['kind'] = 'reply'): TriggerTiming {
 	return {
 		rule: { kind: 'weekly', days: [1, 2, 3, 4, 5], times: ['09:00'] },
 		timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-		missed: 'catch-up',
+		missed: action === 'post' ? 'ask' : 'catch-up',
 		inTasks: 'needs-you',
 	};
 }

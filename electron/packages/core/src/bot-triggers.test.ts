@@ -110,3 +110,19 @@ it('matches and checks overlap across selected projects', () => {
 	expect(triggerOverlap(many, rule)).toBe(true);
 	expect(triggerOverlap(many, { ...rule, filters: { project: 'other' } })).toBe(false);
 });
+
+it('accepts only non-negative integer Notion revisions indexed by page ID', () => {
+	const id = 'a'.repeat(32);
+	const valid = (revisions: unknown) =>
+		isTrigger({
+			...rule,
+			listensTo: 'notion',
+			event: 'New page',
+			filters: { database: id },
+			baseline: { notion: { cursor: '', pages: { [id]: 'seen' }, revisions } },
+		});
+	expect(valid({ [id]: 2 })).toBe(true);
+	expect(valid({ bad: 1 })).toBe(false);
+	expect(valid({ [id]: -1 })).toBe(false);
+	expect(valid({ [id]: 1.2 })).toBe(false);
+});

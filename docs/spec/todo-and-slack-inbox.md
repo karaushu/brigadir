@@ -8,7 +8,7 @@ and what is for information, with a summary of each day and week; anything there
 ## Todo
 
 Module `todo` (`Todo` · `To-do lists, by project or without one.`), on by default, no own settings. Off: removes the
-rail tile, the menu items, `Add to Todo` in the Slack section and the chat tools; files in `~/.brigadir/todo/` stay and
+rail tile, the menu items, `Add to Todo` in the Slack section and bot suggestions and the chat tools; files in `~/.brigadir/todo/` stay and
 return when it is switched on.
 
 <a id="todo-entry"></a>
@@ -27,6 +27,9 @@ return when it is switched on.
 
 <a id="todo-item"></a>
 ### An item
+
+A bot suggestion adds the title and evidence to the project’s Inbox, creating it as needed. Open selects that
+item and Undo removes only the item added by the suggestion.
 
 - **Row**: a checkbox, the title, and — when the item has a description — a chevron right after the title. The title
   (with its chevron) folds and unfolds the description; the chevron turns 90° with the disclosure motion. A new item

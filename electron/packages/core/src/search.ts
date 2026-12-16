@@ -392,6 +392,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 				? key('Follow system')
 				: raw(s.language === 'uk' ? 'Українська' : 'English'),
 	},
+	{ id: 'open-at-login', tab: 'language', section: 'Startup', label: key('Open at login') },
 	// spec/architecture-and-platform#auto-update: Brigadir's own updates under the language card.
 	{
 		id: 'app-updates',
@@ -620,10 +621,14 @@ const englishText = (label: Label) => ('key' in label ? label.key : label.raw);
 export function searchSettings(
 	query: string,
 	settings: AppSettings | null,
-	locale: Locale
+	locale: Locale,
+	localPlatform: 'darwin' | 'win32' | 'linux' | null = null
 ): SettingEntry[] {
 	const out: SettingEntry[] = [];
 	for (const item of settingDefinitions) {
+		// spec/bots#offline. Only a local window with login-item support has this row.
+		if (item.id === 'open-at-login' && localPlatform !== 'darwin' && localPlatform !== 'win32')
+			continue;
 		// spec/remote-access-and-mobile#module-and-settings: with the module off its tab is gone.
 		if (item.tab === 'remote' && settings && !settings.modules.remoteAccess) continue;
 		const label = text(locale, item.label),

@@ -191,6 +191,7 @@ export function memoryLayers(shared: readonly MemoryEntry[], own: readonly Memor
 }
 /** spec/settings-modules-and-onboarding#memory-what: text that looks like a token, a key or a password is never kept. */
 const secretPatterns = [
+	/\b(?:ntn|secret)_[A-Za-z0-9_-]{8,}/g,
 	/\b(xox[abposr]|xapp)-[A-Za-z0-9-]{8,}/g,
 	/\b(sk|pk|rk)-[A-Za-z0-9_-]{16,}/g,
 	/\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/g,

@@ -1,3 +1,4 @@
+import { NotionPicker } from './ui/NotionPicker';
 import {
 	createContext,
 	Fragment,
@@ -12,6 +13,7 @@ import {
 	brigadirBotId,
 	brigadirEvents,
 	githubEvents,
+	notionEvents,
 	slackTriggerEvents,
 	githubMatches,
 	reviewerSettings,
@@ -176,6 +178,7 @@ function valid(p: Props, v: Trigger) {
 		(p.view.bot.id === brigadirBotId || p.view.bot.projects.includes(id));
 	return (
 		isTrigger(v) &&
+		(v.listensTo !== 'notion' || !!v.filters.database) &&
 		!missingSlack(p.view, v) &&
 		!(
 			v.action.kind === 'post' &&
@@ -356,7 +359,10 @@ function TriggerRow({ v }: { v: TriggerView }) {
 	const more = useRef<HTMLButtonElement>(null);
 	const at = v.next ?? v.runs[0]?.at,
 		paused = v.paused;
-	const pause = () => void command(p, v, paused ? 'resume' : 'pause');
+	const pause = () =>
+		v.listensTo === 'notion' && !v.filters.database
+			? change()
+			: void command(p, v, paused ? 'resume' : 'pause');
 	const change = () => p.edit(restore(p, v));
 	return (
 		<div
@@ -372,22 +378,26 @@ function TriggerRow({ v }: { v: TriggerView }) {
 				<span className={s.copy}>
 					<b>{v.name}</b>
 					<small>
-						{v.failed
-							? t(
-									l,
-									v.runs[0]?.error === 'Slack destination unavailable'
-										? 'Slack destination unavailable'
-										: v.action.kind === 'post'
-											? 'Could not post to Slack.'
-											: 'Could not run the trigger.'
-								)
-							: needsReactions(p.view, v)
-								? t(l, 'Slack app needs reaction access')
-								: missingSlack(p.view, v)
-									? t(l, 'Connect Slack first')
-									: v.event === 'Template'
-										? t(l, 'Paused')
-										: [triggerWhen(l, v), actionName(l, v.action)].join(' · ')}
+						{v.lostAt
+							? t(l, 'Access lost')
+							: v.failed
+								? t(
+										l,
+										v.runs[0]?.error === 'Slack destination unavailable'
+											? 'Slack destination unavailable'
+											: v.action.kind === 'post'
+												? 'Could not post to Slack.'
+												: 'Could not run the trigger.'
+									)
+								: needsReactions(p.view, v)
+									? t(l, 'Slack app needs reaction access')
+									: missingSlack(p.view, v)
+										? t(l, 'Connect Slack first')
+										: v.event === 'Template'
+											? t(l, 'Paused')
+											: [triggerWhen(l, v, botName(p.view.bot, l)), actionName(l, v.action)].join(
+													' · '
+												)}
 					</small>
 				</span>
 			</button>
@@ -410,7 +420,11 @@ function TriggerRow({ v }: { v: TriggerView }) {
 				) : null}
 			</span>
 			<span className={s.actions}>
-				{v.failed && <Button onClick={() => void command(p, v, 'run')}>{t(l, 'Retry')}</Button>}
+				{v.failed && (
+					<Button onClick={v.lostAt ? change : () => void command(p, v, 'run')}>
+						{t(l, 'Retry')}
+					</Button>
+				)}
 				{!v.completed && !v.draft && v.event !== 'Template' && (
 					<Button variant="ghost" onClick={pause}>
 						{t(l, paused ? 'Resume (schedule)' : 'Pause')}
@@ -434,6 +448,8 @@ function TriggerRow({ v }: { v: TriggerView }) {
 					!v.draft &&
 					!v.completed &&
 					v.event !== 'Template' &&
+					!v.lostAt &&
+					(v.listensTo !== 'notion' || !!v.filters.database) &&
 					!(v.action.kind === 'post' && v.action.target === 'thread') && (
 						<MenuItem onSelect={() => void command(p, v, 'run')}>{t(l, 'Run now')}</MenuItem>
 					)}
@@ -480,7 +496,7 @@ export function TriggerPanel() {
 		[id, unreadable].join(' ').toLowerCase().includes(query.toLowerCase())
 	);
 	const list = all.filter((v) =>
-		[v.name, triggerWhen(l, v), actionName(l, v.action)]
+		[v.name, triggerWhen(l, v, botName(p.view.bot, l)), actionName(l, v.action)]
 			.join(' ')
 			.toLowerCase()
 			.includes(query.toLowerCase())
@@ -488,7 +504,13 @@ export function TriggerPanel() {
 	const active = all.some((v) => !v.paused && !v.completed && !v.draft);
 	const status = view.bot.paused
 		? 'Paused'
-		: all.some((v) => v.runs[0]?.outcome === 'Access lost')
+		: all.some(
+					(v) =>
+						!v.paused &&
+						!v.draft &&
+						!v.completed &&
+						(!!v.lostAt || v.runs[0]?.outcome === 'Access lost')
+			  )
 			? 'Access lost'
 			: 'Listening';
 	return (
@@ -573,6 +595,11 @@ function Conditions({ value: v }: { value: Trigger }) {
 		<>
 			{(
 				[
+					['Database', f.database],
+					['Status', f.status],
+					['Property', f.property],
+					['Property values', f.filterProperty && f.filterProperty + ' · ' + f.value],
+					['Notion user ID or name', f.assignee],
 					['Repos', f.repo],
 					['Branch', f.branch],
 					[
@@ -634,17 +661,19 @@ function Detail({ v }: { v: TriggerView }) {
 	const p = useTriggers(),
 		{ locale: l } = p;
 	const last = v.runs[0],
-		state = v.completed
-			? 'Completed'
-			: v.paused
-				? 'Paused'
-				: v.pending
-					? 'Missed'
-					: last && last.outcome !== 'Completed'
-						? last.outcome
-						: v.next
-							? 'Waiting'
-							: 'Active';
+		state = v.lostAt
+			? 'Access lost'
+			: v.completed
+				? 'Completed'
+				: v.paused
+					? 'Paused'
+					: v.pending
+						? 'Missed'
+						: last && last.outcome !== 'Completed'
+							? last.outcome
+							: v.next
+								? 'Waiting'
+								: 'Active';
 	const run = () => void command(p, v, 'run');
 	const [older, setOlder] = useState<TriggerView['runs']>([]);
 	const [loading, setLoading] = useState(false);
@@ -698,16 +727,22 @@ function Detail({ v }: { v: TriggerView }) {
 				{!v.completed && v.event !== 'Template' && (
 					<div className={s.buttons} data-size="s">
 						{!v.watch && <Button onClick={() => p.edit(restore(p, v))}>{t(l, 'Edit')}</Button>}
-						<Button onClick={() => void command(p, v, v.paused ? 'resume' : 'pause')}>
+						<Button
+							onClick={() =>
+								v.listensTo === 'notion' && !v.filters.database
+									? p.edit(restore(p, v))
+									: void command(p, v, v.paused ? 'resume' : 'pause')
+							}>
 							{t(l, v.paused ? 'Resume (schedule)' : 'Pause')}
 						</Button>
 						{!v.watch && (
 							<Button
 								disabled={
 									p.view.bot.paused ||
+									(v.listensTo === 'notion' && !v.filters.database) ||
 									(v.action.kind === 'post' && v.action.target === 'thread' && !v.failed)
 								}
-								onClick={run}>
+								onClick={v.lostAt ? () => p.edit(restore(p, v)) : run}>
 								{t(l, v.failed ? 'Retry' : 'Run now')}
 							</Button>
 						)}
@@ -725,7 +760,7 @@ function Detail({ v }: { v: TriggerView }) {
 					<dd>{date(l, v.next)}</dd>
 					<dt>{t(l, 'When')}</dt>
 					<dd>
-						{triggerWhen(l, v)} {v.timing?.timeZone}
+						{triggerWhen(l, v, botName(p.view.bot, l))} {v.timing?.timeZone}
 					</dd>
 					{v.timing && (
 						<>
@@ -1264,7 +1299,6 @@ function Editor({ value: v }: { value: Trigger }) {
 						label: t(l, label),
 						tail: t(l, line),
 						icon: <Glyph name={glyphs[value]} size={14} />,
-						disabled: value === 'notion',
 					}))}
 					change={(source) => {
 						if (source === v.listensTo) return;
@@ -1278,12 +1312,14 @@ function Editor({ value: v }: { value: Trigger }) {
 							filters: {},
 							runOnce: false,
 							...(source === 'schedule'
-								? { listensTo: 'schedule', event: 'Repeat', timing: defaultTriggerTiming() }
+								? { listensTo: 'schedule', event: 'Repeat', timing: defaultTriggerTiming(a.kind) }
 								: source === 'github'
 									? { listensTo: 'github', event: 'PR opened' }
-									: source === 'slack'
-										? { listensTo: 'slack', event: 'Bot mentioned' }
-										: { listensTo: 'brigadir', event: 'Task finished' }),
+									: source === 'notion'
+										? { listensTo: 'notion', event: 'New page' }
+										: source === 'slack'
+											? { listensTo: 'slack', event: 'Bot mentioned' }
+											: { listensTo: 'brigadir', event: 'Task finished' }),
 						});
 					}}
 				/>
@@ -1295,6 +1331,77 @@ function Editor({ value: v }: { value: Trigger }) {
 						showInTasks={a.kind === 'task'}
 						eventLabel
 					/>
+				) : v.listensTo === 'notion' ? (
+					<>
+						<NotionPicker
+							locale={l}
+							value={v.filters.database ?? ''}
+							change={(database) => patch({ filters: { database } })}>
+							{(db) => {
+								const f = v.filters;
+								const propertyOptions = db.properties.map((value) => ({ value, label: value }));
+								const none = { value: '', label: t(l, 'All') };
+								return (
+									<>
+										<Field
+											label="Event"
+											value={v.event}
+											options={notionEvents.map((value) => ({
+												value,
+												label: t(l, value).replace('{bot}', botName(view.bot, l)),
+											}))}
+											change={(event) =>
+												patch({ event: event as Trigger['event'], filters: { database: db.id } })
+											}
+										/>
+										{v.event === 'Status changed to…' && (
+											<Field
+												label="Status"
+												value={JSON.stringify([f.property, f.status])}
+												options={db.statuses.flatMap((s) =>
+													s.values.map((value) => ({
+														value: JSON.stringify([s.property, value]),
+														label: s.property + ' · ' + value,
+													}))
+												)}
+												change={(value) => {
+													const [property, status] = JSON.parse(value);
+													patch({ filters: { ...f, property, status } });
+												}}
+											/>
+										)}
+										{v.event === 'Property changed' && (
+											<Field
+												label="Property"
+												value={f.property ?? ''}
+												options={propertyOptions}
+												change={(value) => filter('property', value)}
+											/>
+										)}
+										{v.event.startsWith('Assigned') &&
+											input(
+												'Person',
+												f.assignee ?? '',
+												(x) => filter('assignee', x),
+												v.event === 'Assigned to {bot}'
+													? botName(view.bot, l)
+													: t(l, 'Notion user ID or name')
+											)}
+										<Field
+											label="Property values"
+											value={f.filterProperty ?? ''}
+											options={[none, ...propertyOptions]}
+											change={(value) => {
+												const { filterProperty, value: old, ...rest } = f;
+												patch({ filters: value ? { ...rest, filterProperty: value } : rest });
+											}}
+										/>
+										{f.filterProperty && input('Value', f.value ?? '', (x) => filter('value', x))}
+									</>
+								);
+							}}
+						</NotionPicker>
+					</>
 				) : v.listensTo === 'github' ? (
 					<>
 						<Field
@@ -1470,6 +1577,7 @@ function Editor({ value: v }: { value: Trigger }) {
 					change={(kind) => {
 						if (kind !== a.kind)
 							patch({
+								...(kind === 'post' && v.timing ? { timing: { ...v.timing, missed: 'ask' } } : {}),
 								action:
 									kind === 'post'
 										? {
@@ -1816,7 +1924,11 @@ export function TriggerCard({
 		return (
 			<ChatCard
 				glyph="check-pass"
-				title={[t(l, 'Trigger created'), saved.name, triggerWhen(l, saved)].join(' · ')}
+				title={[
+					t(l, 'Trigger created'),
+					saved.name,
+					triggerWhen(l, saved, botName(view.bot, l)),
+				].join(' · ')}
 				aside={
 					<Button size="s" onClick={() => p.open(saved.id)}>
 						{t(l, 'Open trigger')}
@@ -1830,7 +1942,7 @@ export function TriggerCard({
 	return (
 		<ChatCard
 			data-brigadir-card="trigger"
-			glyph="schedule"
+			glyph={glyphs[v.listensTo]}
 			title={t(l, 'New trigger')}
 			aside={<Tag>{t(l, 'Draft')}</Tag>}
 			waiting
@@ -1858,7 +1970,7 @@ export function TriggerCard({
 			<b>{v.name}</b>
 			<dl className={s.facts}>
 				<dt>{t(l, 'When')}</dt>
-				<dd>{isTrigger(v) ? triggerWhen(l, v) : t(l, 'Draft')}</dd>
+				<dd>{isTrigger(v) ? triggerWhen(l, v, botName(p.view.bot, l)) : t(l, 'Draft')}</dd>
 				{v.timing && (
 					<>
 						<dt>{t(l, 'Time zone')}</dt>

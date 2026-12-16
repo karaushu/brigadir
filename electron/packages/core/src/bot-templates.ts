@@ -1,4 +1,4 @@
-import type { GithubEvent, SlackTriggerEvent } from './trigger-sources';
+import type { NotionEvent, GithubEvent, SlackTriggerEvent } from './trigger-sources';
 import type { MessageKey } from './messages';
 import type { ProjectIconColor } from './project-icon';
 import type { BotPermissions, BotTemplateId } from './bots';
@@ -10,7 +10,7 @@ export type BotTemplateTrigger = {
 	source: BotTriggerSource;
 	name: MessageKey;
 	line: MessageKey;
-	event?: GithubEvent | SlackTriggerEvent;
+	event?: NotionEvent | GithubEvent | SlackTriggerEvent;
 	task?: boolean;
 	fromTasks?: boolean;
 };
@@ -223,8 +223,13 @@ export const botTemplates: readonly BotTemplate[] = [
 		instructions: 'Notion triage instructions',
 		permissions: 'read',
 		triggers: [
-			{ source: 'notion', name: 'New page', line: 'A database · Reply in chat' },
-			{ source: 'notion', name: 'Assigned to {bot}', line: 'A database · Reply in chat' },
+			{ source: 'notion', event: 'New page', name: 'New page', line: 'A database · Reply in chat' },
+			{
+				source: 'notion',
+				event: 'Assigned to {bot}',
+				name: 'Assigned to {bot}',
+				line: 'A database · Reply in chat',
+			},
 		],
 		examples: [
 			{ glyph: 'search', text: 'Which new tasks need a project?' },

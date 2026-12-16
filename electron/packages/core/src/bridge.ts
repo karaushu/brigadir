@@ -1014,6 +1014,7 @@ export type DesktopBridge = {
 	cancelAppUpdateRestart(): Promise<import('./app-updates').AppUpdateState>;
 	onAppUpdate(listener: (state: import('./app-updates').AppUpdateState) => void): () => void;
 	/** spec/architecture-and-platform#keep-awake: agents working now and whether main holds the Mac awake; the line under «Mac sleep». */
+	openAtLogin(value: boolean | null): Promise<boolean | null>;
 	readKeepAwake(): Promise<import('./keep-awake').KeepAwakeStatus>;
 	onKeepAwake(listener: (status: import('./keep-awake').KeepAwakeStatus) => void): () => void;
 	/** Opens macOS Terminal with the provider's sign-in command. */

@@ -1,3 +1,4 @@
+import { isNotionId } from './trigger-sources';
 import {
 	isReviewerSettings,
 	reviewActions,
@@ -87,6 +88,7 @@ export const overviewSections = [
 	'progress',
 	'waiting',
 	'done',
+	'suggestions',
 	'triggers',
 ] as const;
 export type OverviewSection = (typeof overviewSections)[number];
@@ -185,7 +187,25 @@ export function botRequests(views: readonly BotView[]) {
 			return true;
 		});
 }
+export type Suggestion = {
+	id: string;
+	project: string;
+	title: string;
+	kind: string;
+	evidence: string;
+	at: string;
+	todo?: { listId: string; itemId: string; listName: string };
+};
+export type BotGap = {
+	at: number;
+	duration: number;
+	slack: boolean;
+	runs: { trigger: string; name: string; due: number }[];
+};
 export type BotView = {
+	gap?: BotGap;
+	suggestions?: Suggestion[];
+	checking?: boolean;
 	reviews?: ReviewerRow[];
 	invalidSupervision?: boolean;
 	githubViewer?: string;
@@ -240,6 +260,7 @@ export function botWork(
 }
 /** spec/bots#new-bot: what the New bot sheet creates. */
 export type BotDraft = {
+	notionDatabase?: string;
 	enabledTriggers?: number[];
 	name: string;
 	template: BotTemplateId;
@@ -252,7 +273,17 @@ export type BotDraft = {
 };
 /** A change from Settings ▸ Bot, Projects, Agent, Permissions or Slack; every field saves at once. */
 export type BotPatch = Partial<
-	Pick<Bot, 'name' | 'instructions' | 'icon' | 'projects' | 'agent' | 'permissions' | 'settings'>
+	Pick<
+		Bot,
+		| 'scheduledChecks'
+		| 'name'
+		| 'instructions'
+		| 'icon'
+		| 'projects'
+		| 'agent'
+		| 'permissions'
+		| 'settings'
+	>
 > & { slack?: 'brigadir' | 'own' };
 /** spec/bots#storage: the renderer acts through `bots:action`; main owns every file. */
 const slackActions = [
@@ -279,6 +310,15 @@ export type SlackDirectory = {
 	emoji: string[];
 };
 export type BotAction =
+	| { kind: 'notion'; token?: string }
+	| { kind: 'dismissGap'; at: number }
+	| { kind: 'suggest'; id: string }
+	| {
+			kind: 'suggestion';
+			id: string;
+			suggestion: string;
+			op: 'dismiss' | 'never' | 'todo' | 'undo';
+	  }
 	| SupervisionAction
 	| { kind: 'slackDirectory'; id: string }
 	| TriggerCommand
@@ -478,6 +518,7 @@ function isDraft(value: unknown): value is BotDraft {
 		typeof value.name === 'string' &&
 		botNameValid(value.name) &&
 		isBotTemplateId(value.template) &&
+		(value.notionDatabase === undefined || isNotionId(value.notionDatabase)) &&
 		(value.enabledTriggers === undefined ||
 			(Array.isArray(value.enabledTriggers) &&
 				value.enabledTriggers.every((n) => Number.isSafeInteger(n) && n >= 0 && n < 20))) &&
@@ -492,6 +533,7 @@ function isDraft(value: unknown): value is BotDraft {
 function isPatch(value: unknown): value is BotPatch {
 	if (!isRecord(value)) return false;
 	const known = new Set([
+		'scheduledChecks',
 		'settings',
 		'name',
 		'instructions',
@@ -503,6 +545,7 @@ function isPatch(value: unknown): value is BotPatch {
 	]);
 	return (
 		Object.keys(value).every((key) => known.has(key)) &&
+		(value.scheduledChecks === undefined || typeof value.scheduledChecks === 'boolean') &&
 		(value.settings === undefined || isReviewerSettings(value.settings)) &&
 		(value.name === undefined || (typeof value.name === 'string' && botNameValid(value.name))) &&
 		(value.instructions === undefined || text(value.instructions, botLimits.instructions)) &&
@@ -518,6 +561,18 @@ export function isBotAction(value: unknown): value is BotAction {
 	if (!isRecord(value)) return false;
 	const id = isId(value.id);
 	switch (value.kind) {
+		case 'notion':
+			return value.token === undefined || text(value.token, 1024);
+		case 'dismissGap':
+			return Number.isSafeInteger(value.at);
+		case 'suggest':
+			return id;
+		case 'suggestion':
+			return (
+				id &&
+				isId(value.suggestion) &&
+				['dismiss', 'never', 'todo', 'undo'].some((x) => x === value.op)
+			);
 		case 'review':
 			return (
 				id &&
@@ -616,4 +671,15 @@ export function botPromptIntro(bot: Pick<Bot, 'name' | 'instructions' | 'permiss
 			: 'You have no instructions yet: help with what the person asks within your projects.',
 		can,
 	].join('\n\n');
+}
+
+// spec/bots#suggestions. The project is part of the identity, the evidence and date are not.
+export const suggestionText = (s: string) =>
+	s.normalize('NFKC').trim().toLowerCase().replace(/\s+/gu, ' ');
+export function suggestionMatches(
+	row: Pick<Suggestion, 'project' | 'title'>,
+	project: string | null,
+	title: string
+) {
+	return row.project === project && suggestionText(row.title) === suggestionText(title);
 }

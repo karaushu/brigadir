@@ -6,7 +6,7 @@ import {
 	t,
 	type BrigadirCard,
 	type BrigadirStep,
-	type BrigadirSecretKind,
+	type SetupSecretKind,
 	type Locale,
 } from '@brigadir/core';
 import { ChatCard } from './ChatCard';
@@ -76,7 +76,7 @@ function SecretGuide({
 	locale,
 	clipboard,
 }: {
-	kind: BrigadirSecretKind;
+	kind: SetupSecretKind;
 	page: string | undefined;
 	clipboard: boolean;
 	locale: Locale;
@@ -86,7 +86,11 @@ function SecretGuide({
 	const known = href !== brigadirSecretPage(kind, null);
 	const [before, after = ''] = t(
 		locale,
-		known ? 'Open {page} in your Slack app.' : 'Open {page} in your Slack app: pick the app first.'
+		kind === 'notionToken'
+			? 'In Notion, open Settings ▸ Connections ▸ {page}.'
+			: known
+				? 'Open {page} in your Slack app.'
+				: 'Open {page} in your Slack app: pick the app first.'
 	).split('{page}');
 	return (
 		<div className={s.guide} data-secret-guide>
@@ -95,7 +99,7 @@ function SecretGuide({
 				<li>
 					{before}
 					<WebLink href={href} data-secret-page>
-						{guide.pageName}
+						{kind === 'notionToken' ? t(locale, 'Develop or manage integrations') : guide.pageName}
 					</WebLink>
 					{after}
 				</li>
@@ -134,24 +138,34 @@ export function SecretCard({
 	paste,
 }: {
 	paste?: ReactNode;
-	card: Extract<BrigadirCard, { type: 'secret' }>;
+	card: Omit<Extract<BrigadirCard, { type: 'secret' }>, 'kind'> & { kind: SetupSecretKind };
 	locale: Locale;
 	onAnswer(card: string, action: 'secret' | 'close', value?: string | null): void;
 }) {
 	const [value, setValue] = useState('');
 	const label = t(
 		locale,
-		card.kind === 'slackBotToken'
-			? 'Bot token (field)'
-			: card.kind === 'slackUserToken'
-				? 'User token (field)'
-				: 'App-level token (field)'
+		card.kind === 'notionToken'
+			? 'Notion integration token'
+			: card.kind === 'slackBotToken'
+				? 'Bot token (field)'
+				: card.kind === 'slackUserToken'
+					? 'User token (field)'
+					: 'App-level token (field)'
 	);
+	const connect = () => {
+		if (!value.trim()) return;
+		onAnswer(card.id, 'secret', value.trim());
+		setValue('');
+	};
 	const open = card.state === 'waiting' || card.state === 'error' || card.state === 'scopes';
 	const result =
 		card.state === 'checking' ? (
 			<span className={s.result}>
-				{t(locale, paste ? 'Checking the token…' : 'Checking with Slack…')}
+				{t(
+					locale,
+					paste || card.kind === 'notionToken' ? 'Checking the token…' : 'Checking with Slack…'
+				)}
 			</span>
 		) : card.state === 'connected' ? (
 			<span className={s.result} data-tone="green">
@@ -185,35 +199,36 @@ export function SecretCard({
 			{open && paste ? (
 				paste
 			) : open ? (
-				<form
-					className={s.secret}
-					data-size="m"
-					onSubmit={(event) => {
-						event.preventDefault();
-						if (!value.trim()) return;
-						onAnswer(card.id, 'secret', value.trim());
-						setValue('');
-					}}>
+				<div className={s.secret} data-size="m">
 					<TextInput
 						type="password"
+						onKeyDown={(e) => {
+							if (e.key === 'Enter') {
+								e.preventDefault();
+								e.stopPropagation();
+								connect();
+							}
+						}}
 						autoComplete="off"
 						spellCheck={false}
 						placeholder={
-							card.kind === 'slackBotToken'
-								? 'xoxb-…'
-								: card.kind === 'slackUserToken'
-									? 'xoxp-…'
-									: 'xapp-…'
+							card.kind === 'notionToken'
+								? t(locale, 'ntn_…')
+								: card.kind === 'slackBotToken'
+									? 'xoxb-…'
+									: card.kind === 'slackUserToken'
+										? 'xoxp-…'
+										: 'xapp-…'
 						}
 						value={value}
 						aria-label={label}
 						onChange={(event) => setValue(event.currentTarget.value)}
 					/>
-					<Button appearance="primary" type="submit" disabled={!value.trim()}>
+					<Button appearance="primary" onClick={connect} disabled={!value.trim()}>
 						{t(locale, 'Connect')}
 					</Button>
 					<Button onClick={() => onAnswer(card.id, 'close')}>{t(locale, 'Cancel')}</Button>
-				</form>
+				</div>
 			) : card.state === 'connected' ? (
 				<SealedSecret locale={locale} />
 			) : null}

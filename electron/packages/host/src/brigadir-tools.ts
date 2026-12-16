@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
 	githubEvents,
+	notionEvents,
 	slackTriggerEvents,
 	appModules,
 	defaultModules,
@@ -103,6 +104,7 @@ export const brigadirChatTools: readonly Tool[] = [
 				'New to-do',
 				'New note with tag',
 				...githubEvents,
+				...notionEvents,
 				...slackTriggerEvents,
 			]),
 			rule: z.record(z.string(), z.unknown()).optional(),
@@ -114,6 +116,12 @@ export const brigadirChatTools: readonly Tool[] = [
 			channel: z.string().optional(),
 			filters: z
 				.object({
+					database: z.string().optional(),
+					property: z.string().optional(),
+					status: z.string().optional(),
+					assignee: z.string().optional(),
+					filterProperty: z.string().optional(),
+					value: z.string().optional(),
 					repo: z.string().optional(),
 					branch: z.string().optional(),
 					authorMode: z.enum(['only', 'except']).optional(),

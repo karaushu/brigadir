@@ -164,6 +164,7 @@ it('asks Claude for raw rate-limit events and emits one reading for a payload de
 			.map((line) => JSON.parse(line) as { event: string; params: { _meta?: unknown } });
 		expect(wire.find((entry) => entry.event === 'new')?.params._meta).toEqual({
 			claudeCode: {
+				options: { disallowedTools: ['CronCreate', 'CronDelete', 'CronList'] },
 				emitRawSDKMessages: [
 					{ type: 'rate_limit_event' },
 					{ type: 'system', subtype: 'session_state_changed' },

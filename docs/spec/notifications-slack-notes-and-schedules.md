@@ -468,7 +468,7 @@ IPC: `schedules:list`, `schedules:create`, `schedules:edit`, `schedules:delete`,
 - New task sheet: group `When` first in the rail — `Now · Later · Repeat`; the rule field opens the editor in a 340 px popover beside it (on its left when the window has no room on the right), the editor 12 px from the popover's edges; the main button becomes `Schedule`; caption `Each run starts a new task.` (Repeat) or `Starts once at this time.` (Later). Not offered when editing a task or relaying.
 - Task menu `Repeat…` (after `Duplicate task…`) — a copy of the task in the sheet with `When = Repeat`.
 - `File ▸ New schedule…` and `New schedule` in the section open the sheet with `When = Repeat`.
-- Agent: `create_task` with `start: 'schedule'` and `schedule: {rule, timeZone, missed}`. The card `New task` shows the rule description and `Each run starts a new task.`, buttons `Decline` and `Schedule` (no sheet option); the schedule exists only after the click, and the card folds into `Schedule created` with `Open schedule`. The blank takes only prompt, agent, repos and isolation.
+- Agent: `create_task` with `start: 'schedule'` and `schedule: {rule, timeZone, missed}`. The card `New task` shows the rule description and `Each run starts a new task.`, buttons `Decline` and `Schedule` (no sheet option); the schedule exists only after the click, and the card folds into `Schedule created` with `Open schedule`. The blank takes only prompt, agent, repos and isolation. The session brief points the agent here for anything to do later, and a Claude session has no timers of its own ([session timers](agents-and-providers.md#session-timers)).
 - The quick task has no schedule: `More options…` opens the sheet.
 
 <a id="schedule-notices"></a>

@@ -20,6 +20,7 @@ import {
 	planApprovalBrief,
 	subagentBrief,
 	sessionBrief,
+	schedulesBrief,
 	worktreeBrief,
 	type CrewContext,
 } from './crew';
@@ -234,4 +235,29 @@ it('starts the brief of a task without a crew with its role', () => {
 	expect(brief.endsWith(sessionBrief(null, 'claude'))).toBe(true);
 	// A crew member's brief is its crew role; a role never stands beside it.
 	expect(sessionBrief(worker, 'claude', { role: 'ROLE' })).not.toContain('ROLE');
+});
+
+// spec/agents-and-providers#session-brief, spec/agents-and-providers#session-timers: work for later is a schedule, never a timer inside the session.
+it('tells an agent with create_task to schedule work for later, only with the schedules module on (spec/agents-and-providers#session-brief)', () => {
+	const on = { tools: { ...allOn, schedules: true } };
+	expect(schedulesBrief).toContain('create_task');
+	expect(schedulesBrief).toContain("start: 'schedule'");
+	expect(sessionBrief(null, 'claude', on)).toContain(schedulesBrief);
+	expect(sessionBrief(null, 'codex', on)).toContain(schedulesBrief);
+	expect(sessionBrief(foreman, 'claude', on)).toContain(schedulesBrief);
+	const auto: CrewContext = { ...foreman, role: 'auto' };
+	expect(sessionBrief(auto, 'claude', on)).toContain(schedulesBrief);
+	// Module off or not said: no sentence.
+	expect(sessionBrief(null, 'claude', { tools: { ...allOn, schedules: false } })).not.toContain(
+		schedulesBrief
+	);
+	expect(sessionBrief(null, 'claude', { tools: allOn })).not.toContain(schedulesBrief);
+	expect(sessionBrief(null, 'claude')).not.toContain(schedulesBrief);
+	expect(sessionBrief(null, 'codex', { tools: allOn })).not.toContain("start: 'schedule'");
+	// Crew workers and the arbiter have no create_task.
+	expect(sessionBrief(worker, 'claude', on)).not.toContain(schedulesBrief);
+	expect(sessionBrief(worker, 'codex', on)).not.toContain(schedulesBrief);
+	expect(sessionBrief({ ...worker, role: 'lead' }, 'claude', on)).not.toContain(schedulesBrief);
+	expect(sessionBrief({ ...worker, role: 'reviewer' }, 'claude', on)).not.toContain(schedulesBrief);
+	expect(sessionBrief({ ...worker, role: 'arbiter' }, 'claude', on)).not.toContain(schedulesBrief);
 });

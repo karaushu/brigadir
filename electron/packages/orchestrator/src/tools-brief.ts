@@ -22,6 +22,8 @@ export type BriefTools = WorkspaceTools & {
 	slack?: boolean;
 	/** spec/notifications-slack-notes-and-schedules#slack-bot-name: the name the bot has in Slack; `null` — unknown. */
 	slackBot?: string | null;
+	/** spec/agents-and-providers#session-brief: the `schedules` module is on, so `create_task` can propose a schedule. */
+	schedules?: boolean;
 };
 /**
  * spec/notifications-slack-notes-and-schedules#slack-agent-post: a task's Slack messages come from Brigadir's bot unless the person asks for their own name;

@@ -1,5 +1,64 @@
 import { formatTokenCount } from './change-count';
 const uk = {
+	// spec/bots#pr-reviewer
+	'Ready for you': 'Готовий для тебе',
+	'Watched by {bot}': 'Стежить {bot}',
+	'Let {bot} follow': 'Дозволити {bot} стежити',
+	'Open in {bot}': 'Відкрити в {bot}',
+	'Review your change request': 'Переглянь свій запит на зміни',
+	'I’ll review it': 'Перегляну самостійно',
+	'Done today': 'Завершено сьогодні',
+	'Review failed': 'Не вдалося провести ревʼю',
+	'Reviewing · Round {n}': 'Ревʼю · Раунд {n}',
+	'Checking fixes · Round {n}': 'Перевірка виправлень · Раунд {n}',
+	'Round {n} of {max}': 'Раунд {n} з {max}',
+	'Waiting for author': 'Очікування автора',
+	'Agent fixing': 'Агент виправляє',
+	'CI running': 'Триває CI',
+	'Reviewed by you': 'Ти завершив ревʼю',
+	'Stop watching': 'Припинити стежити',
+	'Keep watching': 'Стежити далі',
+	'Pause reviews': 'Призупинити ревʼю',
+	'Resume reviews': 'Відновити ревʼю',
+	'Review comments on {pr}': 'Коментарі до ревʼю {pr}',
+	'Please fix the blocking defects in the review comments.':
+		'Виправ блокувальні помилки з коментарів до ревʼю.',
+	'From Brigadir tasks': 'Із задач Бригадира',
+	'Other pull requests': 'Інші PR',
+	'Include bots': 'Включати ботів',
+	'Project notes': 'Нотатки проєкту',
+	'Save drafts': 'Зберігати чернетки',
+	'Drafts wait in the review for you.': 'Чернетки чекають на тебе в ревʼю.',
+	'Post confident comments': 'Публікувати впевнені коментарі',
+	'Posts findings it is sure about.': 'Публікує знахідки, у яких упевнений.',
+	'GitHub account': 'Обліковий запис GitHub',
+	'GitHub reviews appear under @{login}.': 'У GitHub ревʼю зʼявляються від імені @{login}.',
+	'Post as @{login} on GitHub': 'Публікувати від імені @{login} на GitHub',
+	'Your autonomy settings keep comments as drafts.':
+		'За твоїми налаштуваннями автономії коментарі залишаються чернетками.',
+	'Open Autonomy': 'Відкрити автономію',
+	Rework: 'Доопрацювання',
+	'Hand findings to the PR task': 'Передавати знахідки в задачу PR',
+	'The agent of the task that opened the PR fixes them.':
+		'Їх виправляє агент задачі, з якої відкрито PR.',
+	'Ask before sending': 'Запитувати перед надсиланням',
+	Automatically: 'Автоматично',
+	'Requesting changes can prevent a PR from merging.': 'Запит на зміни може заблокувати мердж PR.',
+	'Message the author in Slack': 'Писати автору в Slack',
+	'Verified teammate': 'Підтверджений колега',
+	'GitHub login and Slack member ID': 'Логін GitHub та ID учасника Slack',
+	'Confirm this Slack account belongs to @{login}.':
+		'Підтвердь, що цей обліковий запис Slack належить @{login}.',
+	'Require passing checks': 'Вимагати успішних перевірок',
+	'Allow PRs without checks': 'Дозволяти PR без перевірок',
+	Limits: 'Ліміти',
+	'Concurrent reviews': 'Одночасні ревʼю',
+	'Rounds per PR': 'Раундів на PR',
+	'Per provider': 'На кожного провайдера',
+	'Send me a Slack DM': 'Писати мені в Slack',
+	'Notify me when a review stops': 'Сповіщати про зупинку ревʼю',
+	'Review settings': 'Налаштування ревʼю',
+
 	GitHub: 'GitHub',
 	// spec/bots#trigger-ui
 	'Task finished': 'Задача завершилась',
@@ -2396,6 +2455,7 @@ const uk = {
 	'Find a turn': 'Знайти турн',
 	'Changes of turn {n}': 'Зміни турну {n}',
 	'Find a commit': 'Знайти коміт',
+	"Couldn't read a supervision record": 'Не вдалося прочитати запис про нагляд за PR',
 	'Waiting for you': 'Чекають тебе',
 	Yours: 'Твої',
 	Others: 'Інші',
@@ -7151,4 +7211,40 @@ export function matchingPRCount(locale: Locale, n: number) {
 				many: 'Зараз підходить ' + count + ' відкритих PR',
 				other: 'Зараз підходить ' + count + ' відкритого PR',
 			});
+}
+
+export function reviewerCount(
+	locale: Locale,
+	kind: 'fixed' | 'days' | 'timeout' | 'drafts' | 'open',
+	count: number
+) {
+	const n = count.toLocaleString(locale);
+	if (locale === 'en') {
+		const days = n + (count === 1 ? ' day' : ' days');
+		switch (kind) {
+			case 'days':
+				return days;
+			case 'timeout':
+				return 'No new commits for ' + days;
+			case 'fixed':
+				return findingCount(locale, count) + ' fixed';
+			case 'open':
+				return findingCount(locale, count) + ' open';
+			case 'drafts':
+				return draftCount(locale, count) + ' for you';
+		}
+	}
+	const days = n + ' ' + ukForm(count, { one: 'день', few: 'дні', many: 'днів', other: 'дня' });
+	switch (kind) {
+		case 'days':
+			return days;
+		case 'timeout':
+			return 'Немає нових комітів уже ' + days;
+		case 'fixed':
+			return 'Виправлено ' + findingCount(locale, count);
+		case 'open':
+			return 'Відкрито ' + findingCount(locale, count);
+		case 'drafts':
+			return draftCount(locale, count) + ' для тебе';
+	}
 }

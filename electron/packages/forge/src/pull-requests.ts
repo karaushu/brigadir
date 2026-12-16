@@ -25,7 +25,7 @@ const summaryFields = `number title url state isDraft author{login __typename} h
  recent:comments(last:20){nodes{id createdAt body author{login __typename}}}
  recentThreads:reviewThreads(last:10){nodes{comments(last:5){nodes{id createdAt body author{login __typename}}}}}
  reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
- latestReviews(first:20){nodes{author{login} state}}
+ latestReviews(first:100){nodes{author{login} state submittedAt body commit{oid}}}
  commits(last:1){nodes{commit{statusCheckRollup{state}}}}`;
 export const listQuery = `query($owner:String!,$name:String!){viewer{login}
  repository(owner:$owner,name:$name){
@@ -105,6 +105,9 @@ export function summary(value: unknown, viewer: string): PullRequestSummary {
 				: null
 		)
 		.filter((name): name is string => name !== null);
+	const opinions = nodes(value.latestReviews).filter(isRecord);
+	const own = opinions.find((x) => login(x.author) === viewer);
+	const changes = opinions.filter((x) => x.state === 'CHANGES_REQUESTED');
 	const reviewers: PRReviewer[] = [
 		...requested.map((name) => ({ login: name, state: 'REQUESTED' as const })),
 		...nodes(value.latestReviews).flatMap((node) =>
@@ -170,6 +173,20 @@ export function summary(value: unknown, viewer: string): PullRequestSummary {
 			: {}),
 		closedAt: optStr(value.mergedAt ?? value.closedAt, 64),
 		reviewDecision: decision,
+		...(changes.some((x) => login(x.author) === viewer) ? { ownChanges: true } : {}),
+		...(changes.some((x) => login(x.author) !== viewer) ? { otherChanges: true } : {}),
+		...(own &&
+		['APPROVED', 'CHANGES_REQUESTED', 'COMMENTED'].includes(String(own.state)) &&
+		typeof own.submittedAt === 'string' &&
+		(own.state !== 'COMMENTED' || (typeof own.body === 'string' && !!own.body.trim())) &&
+		!(typeof own.body === 'string' && own.body.trimEnd().endsWith(agentCommentSignature))
+			? {
+					viewerVerdict: own.submittedAt,
+					...(isRecord(own.commit) && typeof own.commit.oid === 'string'
+						? { viewerVerdictHead: own.commit.oid }
+						: {}),
+				}
+			: {}),
 		reviewers,
 		comments: int(value.totalCommentsCount ?? 0),
 		checks: rollup(status),

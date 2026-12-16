@@ -14,6 +14,8 @@ import {
 	githubEvents,
 	slackTriggerEvents,
 	githubMatches,
+	reviewerSettings,
+	takesPR,
 	matchingPRCount,
 	isOpenPR,
 	type RepoPullRequests,
@@ -103,7 +105,16 @@ const sources: [Trigger['listensTo'], MessageKey, MessageKey][] = [
 	['brigadir', 'Brigadir (section)', 'Tasks, reviews, notes'],
 ];
 const actionName = (l: Locale, a: TriggerAction) =>
-	t(l, a.kind === 'post' ? 'Post to Slack' : a.kind === 'task' ? 'Start a task' : 'Reply in chat');
+	t(
+		l,
+		a.kind === 'post'
+			? 'Post to Slack'
+			: a.kind === 'task'
+				? a.review
+					? 'Review with an agent'
+					: 'Start a task'
+				: 'Reply in chat'
+	);
 const date = (l: Locale, at?: string) =>
 	at
 		? new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))
@@ -154,7 +165,12 @@ function missingSlack(view: BotView, v: Trigger) {
 		: v.action.kind === 'post' && !view.slackReady;
 }
 function valid(p: Props, v: Trigger) {
-	const target = v.action.kind === 'task' ? v.action.project : null;
+	const target =
+		v.action.kind === 'task'
+			? v.action.review
+				? (p.view.bot.projects[0] ?? 'first')
+				: v.action.project
+			: null;
 	const allowed = (id: string) =>
 		p.projects.some((project) => project.id === id) &&
 		(p.view.bot.id === brigadirBotId || p.view.bot.projects.includes(id));
@@ -1555,6 +1571,10 @@ function Editor({ value: v }: { value: Trigger }) {
 							{ value: 'first', label: t(l, 'First chat') },
 						]}
 					/>
+				) : a.review ? (
+					<Button onClick={() => useWorkspace.getState().openBot(view.bot.id, null, 'settings')}>
+						{t(l, 'Review settings')}
+					</Button>
 				) : (
 					<>
 						<Field
@@ -1643,27 +1663,29 @@ function Editor({ value: v }: { value: Trigger }) {
 						/>
 					</>
 				)}
-				<label className={s.name}>
-					{t(l, 'Instructions')}
-					<TextArea
-						layout="compact"
-						rows={3}
-						maxLength={8000}
-						value={text}
-						onBlur={() => touch('instructions')}
-						onChange={(e) =>
-							patch({
-								action:
-									a.kind !== 'task'
-										? { ...a, instructions: e.target.value }
-										: { ...a, task: { ...a.task, prompt: e.target.value } },
-							})
-						}
-					/>
-					{showError('instructions') && !text.trim() && (
-						<small>{t(l, 'Enter instructions.')}</small>
-					)}
-				</label>
+				{!(a.kind === 'task' && a.review) && (
+					<label className={s.name}>
+						{t(l, 'Instructions')}
+						<TextArea
+							layout="compact"
+							rows={3}
+							maxLength={8000}
+							value={text}
+							onBlur={() => touch('instructions')}
+							onChange={(e) =>
+								patch({
+									action:
+										a.kind !== 'task'
+											? { ...a, instructions: e.target.value }
+											: { ...a, task: { ...a.task, prompt: e.target.value } },
+								})
+							}
+						/>
+						{showError('instructions') && !text.trim() && (
+							<small>{t(l, 'Enter instructions.')}</small>
+						)}
+					</label>
+				)}
 				{!v.timing && (
 					<FormRow label={t(l, 'Run once')}>
 						<span>
@@ -1891,22 +1913,28 @@ function Preview({ value: v }: { value: Trigger }) {
 			(v.filters.project && v.filters.project !== list.projectId)
 		)
 			continue;
-		for (const pr of list.prs)
+		const reviewing = v.action.kind === 'task' && v.action.review && bot.template === 'prReviewer';
+		const settings = reviewerSettings(bot);
+		for (const pr of list.prs) {
+			const mine = tasks.some(
+				(task) =>
+					task.projectId === list.projectId &&
+					(!reviewing || !task.archived) &&
+					Object.values(task.pullRequests ?? {}).some((p) => p.url === pr.url)
+			);
 			if (
 				isOpenPR(pr) &&
+				(!reviewing || takesPR(settings, pr, mine)) &&
 				githubMatches(
 					v.filters,
 					list.repository.name.toLowerCase(),
 					pr,
-					!!v.filters.fromTasks &&
-						tasks.some(
-							(task) =>
-								task.projectId === list.projectId &&
-								Object.values(task.pullRequests ?? {}).some((p) => p.url === pr.url)
-						)
+					mine,
+					!!reviewing && settings.includeBots
 				)
 			)
 				matched.set(pr.url, pr.number);
+		}
 	}
 	return (
 		<div className={s.notice}>

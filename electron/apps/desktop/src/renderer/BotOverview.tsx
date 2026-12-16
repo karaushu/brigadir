@@ -1,3 +1,5 @@
+import { ReviewerRow } from './ui/ReviewerRow';
+import { reviewGroups } from '@brigadir/core';
 import { useEffect, useState, type ReactNode } from 'react';
 import {
 	jointLabel,
@@ -65,6 +67,7 @@ const titles: Record<OverviewSection, MessageKey> = {
 	progress: 'In progress',
 	activity: 'Recent activity',
 	waiting: 'Waiting',
+	done: 'Done today',
 	triggers: 'Triggers',
 };
 
@@ -323,7 +326,10 @@ function Work({
 	const views = view ? [view] : bots;
 	const joints = waiting ? [] : runningJoints(views);
 	const rows = items.filter((item) => item.waiting === waiting);
-	const count = rows.length + joints.length;
+	const reviews = views
+		.flatMap((v) => v.reviews ?? [])
+		.filter((x) => reviewGroups[x.state] === (waiting ? 'waiting' : 'progress'));
+	const count = rows.length + joints.length + reviews.length;
 	const limit = all || wide ? count : 3;
 	return (
 		<Section locale={locale} view={view} section={waiting ? 'waiting' : 'progress'} count={count}>
@@ -343,37 +349,47 @@ function Work({
 					</span>
 				</button>
 			))}
-			{rows.slice(0, Math.max(0, limit - joints.length)).map(({ task, view: owner }) => (
-				<button
-					key={task.projectId + '/' + task.id}
-					type="button"
-					className={s.row}
-					data-bot-task={task.id}
-					onClick={() => onOpenTask({ projectId: task.projectId, id: task.id })}>
-					<StatusGlyph status={task.status} size={16} />
-					<span className={s.copy}>
-						<b>{task.title}</b>
-						<small>
-							{!view && (
-								<>
-									<BotIcon bot={owner.bot} size={14} /> {botName(owner.bot, locale)} ·{' '}
-								</>
-							)}
-							{[
-								projects.find((project) => project.id === task.projectId)?.name,
-								t(locale, statusLabels[task.status]),
-							]
-								.filter(Boolean)
-								.join(' · ')}
-						</small>
-					</span>
-					{task.updatedAt && (
-						<time className={s.time} dateTime={task.updatedAt}>
-							{relativeAge(locale, task.updatedAt)}
-						</time>
-					)}
-				</button>
+			{reviews.slice(0, Math.max(0, limit - joints.length)).map((row) => (
+				<ReviewerRow
+					key={row.bot + row.pr.url}
+					row={row}
+					locale={locale}
+					owner={view ? undefined : row.name}
+				/>
 			))}
+			{rows
+				.slice(0, Math.max(0, limit - joints.length - reviews.length))
+				.map(({ task, view: owner }) => (
+					<button
+						key={task.projectId + '/' + task.id}
+						type="button"
+						className={s.row}
+						data-bot-task={task.id}
+						onClick={() => onOpenTask({ projectId: task.projectId, id: task.id })}>
+						<StatusGlyph status={task.status} size={16} />
+						<span className={s.copy}>
+							<b>{task.title}</b>
+							<small>
+								{!view && (
+									<>
+										<BotIcon bot={owner.bot} size={14} /> {botName(owner.bot, locale)} ·{' '}
+									</>
+								)}
+								{[
+									projects.find((project) => project.id === task.projectId)?.name,
+									t(locale, statusLabels[task.status]),
+								]
+									.filter(Boolean)
+									.join(' · ')}
+							</small>
+						</span>
+						{task.updatedAt && (
+							<time className={s.time} dateTime={task.updatedAt}>
+								{relativeAge(locale, task.updatedAt)}
+							</time>
+						)}
+					</button>
+				))}
 			{!wide && count > 3 && (
 				<div className={s.footer} data-size="s">
 					<Button variant="ghost" aria-expanded={all} onClick={() => setAll(!all)}>
@@ -396,13 +412,25 @@ function Needs({
 	context: Context;
 }) {
 	const requests = botRequests(views);
+	// A muted ready row stays on its own bot's Overview.
+	const quiet =
+		view?.reviews?.filter(
+			(row) =>
+				row.state === 'ready' &&
+				!requests.some(
+					({ request }) => request.kind === 'review' && request.row.pr.url === row.pr.url
+				)
+		) ?? [];
 	return (
 		<Section
 			locale={context.locale}
 			view={view}
 			section="needs"
-			count={requests.length}
+			count={requests.length + quiet.length}
 			requestIds={requests.map((item) => item.request.id)}>
+			{quiet.map((row) => (
+				<ReviewerRow key={row.pr.url} row={row} locale={context.locale} />
+			))}
 			{requests.map(({ request, view: owner, slot }) => (
 				<BotRequestRow
 					key={request.id}
@@ -449,6 +477,12 @@ export function BotOverview({
 	const { locale } = context;
 	const [history, setHistory] = useState(false);
 	const work = botWork([view], context.tasks);
+	const done =
+		view.reviews?.filter(
+			(row) =>
+				reviewGroups[row.state] === 'done' &&
+				new Date(row.at).toDateString() === new Date().toDateString()
+		) ?? [];
 	const triggers = (view.triggers ?? []).filter((v) => !v.paused && !v.completed && !v.draft);
 	const upcoming = triggers
 		.filter((item) => !item.failed)
@@ -457,9 +491,12 @@ export function BotOverview({
 	const roster =
 		view.bot.id === brigadirBotId ? bots.filter((item) => item.bot.id !== brigadirBotId) : [];
 	if (
+		!view.invalidSupervision &&
 		!view.missingCustomize &&
 		!roster.length &&
 		!work.length &&
+		!done.length &&
+		!view.reviews?.some((row) => reviewGroups[row.state] !== 'done') &&
 		!runningJoints([view]).length &&
 		!view.activity.length &&
 		!view.requests?.length &&
@@ -471,6 +508,9 @@ export function BotOverview({
 			<Needs context={context} view={view} views={[view]} />
 			{(view.bot.paused || triggers.some((v) => v.runs[0]?.outcome === 'Access lost')) && (
 				<div className={s.day}>{t(locale, view.bot.paused ? 'Paused' : 'Access lost')}</div>
+			)}
+			{view.invalidSupervision && (
+				<Banner tone="warning" size="s" title={t(locale, "Couldn't read a supervision record")} />
 			)}
 			{view.missingCustomize && (
 				<Banner
@@ -567,6 +607,11 @@ export function BotOverview({
 			</Section>
 			<Work bots={[...bots]} context={context} view={view} items={work} wide={wide} />
 			<Work context={context} view={view} items={work} wide={wide} waiting />
+			<Section view={view} locale={locale} section="done" count={done.length}>
+				{done.map((row) => (
+					<ReviewerRow key={row.pr.url} row={row} locale={locale} />
+				))}
+			</Section>
 			<Section
 				locale={locale}
 				view={view}

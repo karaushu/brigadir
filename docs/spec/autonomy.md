@@ -255,7 +255,7 @@ and `needs-you`; raising the budget resumes it.
 The agent of a [review task](pull-requests-and-ci.md#review-with-agent) (`Review #N`) leaves each finding with
 `pr_comment` and says whether it is sure of it (`confident`). When the point is the agent's, a confident comment goes to
 the pull request at once ([Comments in the PR](pull-requests-and-ci.md#review-posting)); every other comment stays a
-draft of the person's review, as at Off.
+draft of the person's review, as at Off. A [PR reviewer](bots.md#pr-reviewer-review) can further restrict direct posting.
 
 - **The level** is the global one: a review task has no level of its own (its task menu has no `Autonomy`). It is read
   at each `pr_comment`, so a change applies to the next comment. The review task reads no other point and gets no autonomy lines in its brief:

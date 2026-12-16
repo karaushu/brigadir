@@ -205,6 +205,9 @@ import {
 	type CrewSpecAgent,
 	postedCommentLimit,
 	prCommentsAnswer,
+	directComments,
+	readBot,
+	type PRAgentReview,
 	type TaskPRReview,
 } from '@brigadir/core';
 import { claudeSubagentModel, compactionWindow } from './agent-settings';
@@ -3746,10 +3749,28 @@ export async function startHost(config: HostConfig) {
 			const path = params.path.replace(/^\/+/, ''),
 				side = params.side === 'LEFT' ? ('LEFT' as const) : ('RIGHT' as const);
 			// spec/pull-requests-and-ci#review-posting, spec/autonomy#pr-comments: a confident comment at a level that gives `prComments` to the agent goes to the PR.
+			const watch = current.agentReview as PRAgentReview | undefined;
+			const supervised = review.supervised || (watch?.supervisor && watch.taskId === task.id);
 			const place = await placePrComment(
 				{
-					answer: async () => prCommentsAnswer(await readAutonomySettings(store.root)),
-					target: () => reviewTarget(review),
+					...(supervised && watch?.head ? { expectedHead: watch.head } : {}),
+					answer: async () => {
+						const global = prCommentsAnswer(await readAutonomySettings(store.root));
+						if (!supervised) return global;
+						if (!watch?.supervisor || !watch.head || watch.taskId !== task.id || !watch.teammate)
+							return 'you';
+						const bot = readBot(
+							await readDocument(await safePath(store.root, 'bots', watch.supervisor, 'bot.json')),
+							watch.supervisor
+						);
+						return bot && directComments(bot, task.projectId, global, 'github') ? 'agent' : 'you';
+					},
+					target: async () => {
+						const target = await reviewTarget(review);
+						return supervised && target?.repository.name.toLowerCase() !== watch?.repository
+							? null
+							: target;
+					},
 					forge: prForge,
 					taskId: config.key.id,
 				},
@@ -3774,7 +3795,7 @@ export async function startHost(config: HostConfig) {
 					-postedCommentLimit
 				);
 				await atomicJson(file, { schemaVersion: 1, review: { ...base, posted } });
-				return `Posted to PR #${review.number}: ${place.posted.url ?? `${path}:${line}`}`;
+				return `Posted to PR #${review.number}: ${place.posted.url ?? `${path}:${line}`}${supervised ? ' Finding ID ' + place.posted.id : ''}`;
 			}
 			const draft = {
 				id: randomUUID(),

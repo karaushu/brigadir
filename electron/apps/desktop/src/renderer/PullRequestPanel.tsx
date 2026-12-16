@@ -1,3 +1,8 @@
+import { useBotDirectory } from './bots-data';
+import { supervisesReview } from '@brigadir/core';
+import { reviewReason } from './ui/ReviewerRow';
+import { PRRow, author, ChecksGlyph } from './ui/PRRow';
+export { ChecksGlyph };
 import { openReviewLaunch, type ReviewChoice } from './ReviewLaunch';
 import { taskStatusLabel } from './ProjectBoard';
 import {
@@ -196,102 +201,6 @@ const groupLabels: Record<PRGroup, 'Waiting for you' | 'Yours' | 'Others' | 'Rec
 	others: 'Others',
 	closed: 'Recently closed',
 };
-export function ChecksGlyph({
-	state,
-	size = 12,
-	locale,
-}: {
-	state: PRChecksState;
-	size?: number;
-	locale: Locale;
-}) {
-	if (state === 'none') return null;
-	const label = t(
-		locale,
-		state === 'pass' ? 'Checks passed' : state === 'fail' ? 'Checks failed' : 'Checks are running'
-	);
-	return (
-		<span className={styles.checks} data-checks={state} title={label} role="img" aria-label={label}>
-			<Glyph
-				name={state === 'pass' ? 'check-pass' : state === 'fail' ? 'check-fail' : 'check-run'}
-				size={size}
-			/>
-		</span>
-	);
-}
-const author = (locale: Locale, pr: PullRequestSummary) => (pr.mine ? t(locale, 'you') : pr.author);
-function PRRow({
-	pr,
-	locale,
-	selected,
-	query,
-	repo,
-	open,
-	menu,
-}: {
-	pr: PullRequestSummary;
-	locale: Locale;
-	selected: boolean;
-	query: string;
-	/** spec/pull-requests-and-ci#repo-picker: the repo's name first on the second line while the list holds more than one repo. */ repo?:
-		string | undefined;
-	open(): void;
-	/** spec/appearance#evolution-redesign: the row's native menu; the row keeps its hover while it is open. */
-	menu(): Promise<void>;
-}) {
-	const [menuOpen, setMenuOpen] = useState(false);
-	const showMenu = () => {
-		setMenuOpen(true);
-		void menu().finally(() => setMenuOpen(false));
-	};
-	return (
-		<button
-			type="button"
-			className={styles.row}
-			data-pr-row={pr.number}
-			data-closed={!isOpenPR(pr)}
-			data-menu-open={menuOpen || undefined}
-			aria-pressed={selected}
-			onClick={open}
-			onContextMenu={(event) => {
-				event.preventDefault();
-				showMenu();
-			}}
-			onKeyDown={(event) => {
-				if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-					event.preventDefault();
-					showMenu();
-				}
-			}}
-			title={pr.title}>
-			<PRStateGlyph pr={pr} />
-			<span className={styles.copy}>
-				<span className={styles.title}>
-					<Highlight text={pr.title} query={query} />
-				</span>
-				<span className={styles.meta}>
-					{repo && (
-						<>
-							<span className={styles.repo} data-pr-repo>
-								<Highlight text={repo} query={query} />
-							</span>
-							{' · '}
-						</>
-					)}
-					#{pr.number} · {author(locale, pr)} · {prAge(locale, pr.updatedAt)}
-				</span>
-			</span>
-			<PRMarkGlyph pr={pr} locale={locale} />
-			{pr.comments > 0 && (
-				<span className={styles.comments} title={t(locale, 'Comments')}>
-					<Glyph name="bubble" size={11} />
-					<span>{pr.comments}</span>
-				</span>
-			)}
-			{isOpenPR(pr) && <ChecksGlyph state={pr.checks} locale={locale} />}
-		</button>
-	);
-}
 /**
  * spec/pull-requests-and-ci#pr-list: the PR panel — the repo's PR list in groups, or one PR with the tabs `Comments · Files · Commits · Checks`.
  * Data comes from PullRequestsProvider (the list) and readPullRequestDetail (the PR); no polling.
@@ -966,10 +875,14 @@ function PRDetailView({
 		task.prReview.number === detail.summary.number &&
 		task.prReview.mode === 'review'
 	);
+	const directory = useBotDirectory();
 	const pr = detail?.summary ?? summary,
 		[unresolved, setUnresolved] = useState(true),
 		{ review } = usePRReview(task, target),
 		viewerName = usePullRequests()?.data?.viewer ?? null;
+	const watch = directory.bots
+		.flatMap((b) => b.reviews ?? [])
+		.find((x) => x.pr.url === pr?.url && supervisesReview(x.state));
 	const owner =
 		useWorkspace((state) =>
 			state.workspace?.tasks.find(
@@ -1078,6 +991,19 @@ function PRDetailView({
 							)
 						)}
 						<PRMarkGlyph pr={pr} locale={locale} />
+					</div>
+				)}
+				{watch && (
+					<div className={styles.metaRow} data-size="s">
+						<span className={styles.who}>
+							<b>{t(locale, 'Watched by {bot}').replace('{bot}', watch.name)}</b> ·{' '}
+							{reviewReason(locale, watch)}
+						</span>
+						<Button
+							variant="ghost"
+							onClick={() => useWorkspace.getState().openBot(watch.bot, null, 'overview')}>
+							{t(locale, 'Open in {bot}').replace('{bot}', watch.name)}
+						</Button>
 					</div>
 				)}
 				<div className={styles.actions} data-size="s">

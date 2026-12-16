@@ -1,3 +1,9 @@
+import {
+	isReviewerSettings,
+	reviewActions,
+	type SupervisionAction,
+	type ReviewerRow,
+} from './pr-reviewer';
 import { isTriggerCommand, type TriggerCommand, type TriggerView } from './bot-triggers';
 import { isSlackMemberId } from './slack';
 import { isHelperRun, type HelperRun } from './settings';
@@ -80,6 +86,7 @@ export const overviewSections = [
 	'activity',
 	'progress',
 	'waiting',
+	'done',
 	'triggers',
 ] as const;
 export type OverviewSection = (typeof overviewSections)[number];
@@ -151,6 +158,7 @@ export type BotActivity = {
 };
 // spec/bots#attention: a request belongs to its source. Its id is stable across every projection.
 export type BotRequest = { id: string; at: string; title: string; project?: string } & (
+	| { kind: 'review'; row: ReviewerRow }
 	| { kind: 'proposal'; chat: string; prompt: string }
 	| { kind: 'question'; chat: string; choices?: { id: string; name: string }[] }
 	| {
@@ -178,6 +186,10 @@ export function botRequests(views: readonly BotView[]) {
 		});
 }
 export type BotView = {
+	reviews?: ReviewerRow[];
+	invalidSupervision?: boolean;
+	githubViewer?: string;
+	slackAccount?: string;
 	slack?: BotSlackView;
 	slackReady?: boolean;
 	missingReactions?: boolean;
@@ -217,6 +229,7 @@ export function botWork(
 			if (
 				!task ||
 				task.startedBy?.bot !== view.bot.id ||
+				view.reviews?.some((row) => row.task?.id === task.id) ||
 				!['queued', 'working', 'preparing', 'rate-limited'].includes(task.status)
 			)
 				return [];
@@ -239,7 +252,7 @@ export type BotDraft = {
 };
 /** A change from Settings ▸ Bot, Projects, Agent, Permissions or Slack; every field saves at once. */
 export type BotPatch = Partial<
-	Pick<Bot, 'name' | 'instructions' | 'icon' | 'projects' | 'agent' | 'permissions'>
+	Pick<Bot, 'name' | 'instructions' | 'icon' | 'projects' | 'agent' | 'permissions' | 'settings'>
 > & { slack?: 'brigadir' | 'own' };
 /** spec/bots#storage: the renderer acts through `bots:action`; main owns every file. */
 const slackActions = [
@@ -266,6 +279,7 @@ export type SlackDirectory = {
 	emoji: string[];
 };
 export type BotAction =
+	| SupervisionAction
 	| { kind: 'slackDirectory'; id: string }
 	| TriggerCommand
 	| BotSlackAction
@@ -478,6 +492,7 @@ function isDraft(value: unknown): value is BotDraft {
 function isPatch(value: unknown): value is BotPatch {
 	if (!isRecord(value)) return false;
 	const known = new Set([
+		'settings',
 		'name',
 		'instructions',
 		'icon',
@@ -488,6 +503,7 @@ function isPatch(value: unknown): value is BotPatch {
 	]);
 	return (
 		Object.keys(value).every((key) => known.has(key)) &&
+		(value.settings === undefined || isReviewerSettings(value.settings)) &&
 		(value.name === undefined || (typeof value.name === 'string' && botNameValid(value.name))) &&
 		(value.instructions === undefined || text(value.instructions, botLimits.instructions)) &&
 		(value.icon === undefined || value.icon === null || isBotIcon(value.icon)) &&
@@ -502,6 +518,16 @@ export function isBotAction(value: unknown): value is BotAction {
 	if (!isRecord(value)) return false;
 	const id = isId(value.id);
 	switch (value.kind) {
+		case 'review':
+			return (
+				id &&
+				typeof value.repo === 'string' &&
+				value.repo.length <= 256 &&
+				Number.isSafeInteger(value.number) &&
+				typeof value.head === 'string' &&
+				value.head.length <= 64 &&
+				reviewActions.some((x) => x === value.op)
+			);
 		case 'trigger':
 			return isTriggerCommand(value);
 		case 'slack':

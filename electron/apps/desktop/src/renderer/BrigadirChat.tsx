@@ -201,8 +201,12 @@ export function BrigadirChat({
 		log = useRef<HTMLDivElement>(null);
 	const directory = useBotDirectory();
 	const meta = useMemo(
-		() => directory.bots.flatMap((v) => [...v.chats, ...v.archived]).find((c) => c.id === chat),
-		[directory.bots, chat]
+		() =>
+			directory.bots
+				.filter((v) => !bot || v.bot.id === bot.id)
+				.flatMap((v) => [...v.chats, ...v.archived])
+				.find((c) => c.id === chat),
+		[directory.bots, chat, bot]
 	);
 	const joint = meta?.joint;
 	const all = useMemo(() => turns(rows ?? []), [rows]);
@@ -328,7 +332,7 @@ export function BrigadirChat({
 				)
 			);
 	const setup =
-		bot?.slack.mode === 'own' && slack ? (
+		!joint && (!chat || meta) && bot?.slack.mode === 'own' && slack ? (
 			<BotSlackSetup
 				key={bot.id}
 				bot={bot}

@@ -700,6 +700,7 @@ it('a sent review moves the agent drafts that went with it into posted, by the p
 		],
 	});
 	const after = await prs.submit(a, scope, 7);
+	expect(after.last?.head).toBe(repo.head);
 	const writes = recorded.calls
 		.filter((args) => args[0] === 'api' && args[1] === '--method')
 		.map((args) => args[3]);
@@ -760,7 +761,8 @@ it('a newer review task takes the watch over with the switch off; only the owner
 		head: repo.base,
 		watch: true,
 	});
-	await prs.noteAgentReview(a, scope, 7, { head: repo.head });
+	await prs.noteAgentReview(a, scope, 7, { head: repo.head, supervisor: 'scout' });
+	await prs.noteAgentReview(a, scope, 7, { supervisor: '' });
 	expect((await onDisk()).agentReview).toEqual({ taskId: a.id, head: repo.head, watch: true });
 	// Another task's note changes nothing; its switch is refused.
 	await prs.noteAgentReview(b, scope, 7, { head: repo.base, watch: false });

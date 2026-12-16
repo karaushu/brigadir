@@ -1,3 +1,4 @@
+import { ReviewerRow } from './ReviewerRow';
 import { useState } from 'react';
 import { t, type Locale, type BotRequest, type Bot } from '@brigadir/core';
 import { Button } from './Controls';
@@ -68,6 +69,8 @@ export function BotRequestRow({
 	owner?: { bot: Bot; slot: number; name: string };
 	open(): void;
 }) {
+	if (request.kind === 'review')
+		return <ReviewerRow row={request.row} locale={locale} owner={owner?.name} />;
 	const title =
 		request.kind === 'trigger' && request.blocked
 			? t(locale, request.blocked)

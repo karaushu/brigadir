@@ -118,6 +118,7 @@ export class ReviewWatch {
 			return false;
 		const review = await this.deps.review(task),
 			own = review.agentReview;
+		if (own?.supervisor) return false;
 		if (!own || own.taskId !== task.id || !own.watch) return false;
 		const pr = await this.deps.pullRequest(task);
 		if (!pr) return true;

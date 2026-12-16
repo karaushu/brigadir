@@ -1,3 +1,4 @@
+import { ReviewerSettings } from './ReviewerSettings';
 import { useEffect, useRef, useState } from 'react';
 import {
 	botLimits,
@@ -75,6 +76,7 @@ export function BotPanel({
 	onIcon,
 	onOpenSettings,
 	onOpenSlack,
+	onAutonomy,
 	onShowSetup,
 }: {
 	locale: Locale;
@@ -96,6 +98,7 @@ export function BotPanel({
 	/** Brigadir's own settings live in the Settings window. */
 	onOpenSettings(): void;
 	onOpenSlack(): void;
+	onAutonomy?(): void;
 	onShowSetup(): void;
 }) {
 	const shared = useBrigadirMemory(),
@@ -163,6 +166,7 @@ export function BotPanel({
 								<BrigadirSettings locale={locale} view={view} onOpenSettings={onOpenSettings} />
 							) : (
 								<BotSettings
+									onAutonomy={() => onAutonomy?.()}
 									onOpenSlack={onOpenSlack}
 									onShowSetup={onShowSetup}
 									locale={locale}
@@ -213,6 +217,7 @@ function BotSettings({
 	projects,
 	onIcon,
 	onOpenSlack,
+	onAutonomy,
 	onShowSetup,
 }: {
 	locale: Locale;
@@ -220,6 +225,7 @@ function BotSettings({
 	projects: readonly Project[];
 	onIcon(anchor: HTMLElement | null): void;
 	onOpenSlack(): void;
+	onAutonomy?(): void;
 	onShowSetup(): void;
 }) {
 	const { bot } = view,
@@ -366,6 +372,23 @@ function BotSettings({
 					))}
 				</MenuPopover>
 			</SettingsSection>
+			{bot.template === 'prReviewer' && (
+				<ReviewerSettings
+					view={view}
+					locale={locale}
+					projects={projects}
+					autonomy={() => onAutonomy?.()}
+					save={(settings, confirm) =>
+						confirm
+							? setWiden({
+									patch: { settings },
+									title: t(locale, 'Let {bot} do more?').replace('{bot}', bot.name),
+									text: confirm,
+								})
+							: void save({ settings })
+					}
+				/>
+			)}
 			<SettingsSection title={t(locale, 'Agent')}>
 				<SettingsRow label={t(locale, 'Agent')}>
 					<BotAgentField

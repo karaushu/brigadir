@@ -61,6 +61,7 @@ export type TriggerAction =
 	| { kind: 'reply'; chat: string; instructions: string }
 	| {
 			kind: 'task';
+			review?: true;
 			project: string;
 			task: ScheduleBlank;
 			approval: 'start' | 'ask';
@@ -265,6 +266,8 @@ export function isTrigger(v: unknown): v is Trigger {
 			return false;
 	} else if (
 		a.kind !== 'task' ||
+		(a.review !== undefined &&
+			(a.review !== true || v.listensTo !== 'github' || a.approval !== 'start')) ||
 		!isScheduleBlank(a.task) ||
 		a.task.prompt.length > scheduleLimits.prompt - 1000 ||
 		!isId(a.project) ||

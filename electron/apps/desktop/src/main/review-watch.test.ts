@@ -88,6 +88,16 @@ function world(
 }
 
 describe('ReviewWatch', () => {
+	it('returns a released review task to the manual watch after a supervised tick', async () => {
+		const { watch, live, sent } = world();
+		live.review.agentReview!.supervisor = 'scout';
+		await watch.tick();
+		expect(sent).toHaveLength(0);
+		delete live.review.agentReview!.supervisor;
+		watch.note(live.task!, true);
+		await watch.tick();
+		expect(sent).toHaveLength(1);
+	});
 	it('a new head while the agent is idle: one prompt with the pr-commits marker, then the head is noted', async () => {
 		const { watch, deps, sent, noted, live } = world();
 		await watch.tick();

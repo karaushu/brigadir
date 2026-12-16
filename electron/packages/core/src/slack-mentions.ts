@@ -576,6 +576,8 @@ function slackList(names: readonly string[]): string {
 
 /** The action ids of our buttons; Slack sends them back in `block_actions`. */
 export const slackActions = {
+	handoff: 'brigadir_handoff',
+	openBot: 'brigadir_open_bot',
 	/** spec/notifications-slack-notes-and-schedules#slack: a Needs you or a schedule's «Ask» answered from Slack; the value says what (see `slackAnswerValue`). */
 	answer: 'brigadir_answer',
 	/** A watch: the value's index picks what to watch, which task or which PR. */
@@ -812,17 +814,17 @@ export function slackFactsText(facts: readonly SlackTaskFacts[], now: number): s
 		.join('\n');
 }
 /** The model's answer as a Slack message: no `@channel`-like broadcasts, no runaway length. */
-export function slackModelAnswer(text: string): string | null {
+export function slackModelAnswer(text: string, limit = 3000): string | null {
 	const clean = text
 		.replace(/<!(channel|here|everyone)[^>]*>|@(channel|here|everyone)\b/gi, '')
 		.trim()
-		.slice(0, 3000);
+		.slice(0, limit);
 	return clean || null;
 }
 
 /** The agent's answer as a Slack message: fenced code is cut (Slack gets no code), broadcasts go, length is bounded. */
-export function slackAgentAnswer(text: string): string | null {
-	return slackModelAnswer(text.replace(/```[\s\S]*?(```|$)/g, '_(code omitted)_'));
+export function slackAgentAnswer(text: string, limit = 3000): string | null {
+	return slackModelAnswer(text.replace(/```[\s\S]*?(```|$)/g, '_(code omitted)_'), limit);
 }
 
 /**
@@ -830,6 +832,8 @@ export function slackAgentAnswer(text: string): string | null {
  * each; the bot only runs them.
  */
 export type SlackAgentStep =
+	| { kind: 'bots_list' }
+	| { kind: 'bot_handoff'; bot: import('./bot-dispatch').BotSelection; text: string }
 	| {
 			kind: 'create_task';
 			projects: string[];
@@ -875,6 +879,16 @@ function slackBranch(value: unknown): string | null {
 }
 function slackAgentStep(name: string, body: unknown): SlackAgentStep | null {
 	const value = isRecord(body) ? body : {};
+	if (name === 'bots_list') return { kind: name };
+	if (
+		name === 'bot_handoff' &&
+		value.origin === 'slack' &&
+		typeof value.text === 'string' &&
+		value.text.trim() &&
+		(typeof value.bot === 'string' ||
+			(Array.isArray(value.bot) && value.bot.every((n) => typeof n === 'string')))
+	)
+		return { kind: name, bot: value.bot, text: value.text.trim().slice(0, 20000) };
 	if (name === 'create_task') {
 		const projects = (Array.isArray(value.projects) ? value.projects : [value.project])
 				.map((item) => text(item, 200))
@@ -992,7 +1006,11 @@ export function slackAgentSteps(answer: string): { text: string; actions: SlackA
 		text: kept.join('\n').trim(),
 		// spec/notifications-slack-notes-and-schedules#slack-dm: a `dm` in an example, in code or before more words is not a command.
 		actions: found
-			.filter((item) => item.action.kind !== 'dm' || (item.own && item.line > words))
+			.filter(
+				(item) =>
+					!['dm', 'bot_handoff', 'bots_list'].includes(item.action.kind) ||
+					(item.own && item.line > words)
+			)
 			.map((item) => item.action),
 	};
 }

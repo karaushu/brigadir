@@ -1,7 +1,10 @@
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 import { realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { isAbsolute, join, relative, sep } from 'node:path';
 import {
+	githubRepository,
 	isRecord,
 	selectOption,
 	type AgentOption,
@@ -29,7 +32,7 @@ function deny(reason: string): never {
 
 // spec/bots#agent: parse only the small shell grammar we can check. No expansion,
 // redirection, pipelines, interpreters, arbitrary switches or nested commands.
-function operands(command: unknown): string[] {
+function commandWords(command: unknown): string[] {
 	let words: string[];
 	if (Array.isArray(command) && command.every((word) => typeof word === 'string')) {
 		if (
@@ -37,19 +40,166 @@ function operands(command: unknown): string[] {
 			/^(?:\/(?:usr\/)?bin\/)?(?:bash|sh|zsh)$/.test(command[0]!) &&
 			/^-l?c$/.test(command[1]!)
 		)
-			return operands(command[2]);
+			return commandWords(command[2]);
 		words = command;
 	} else if (typeof command === 'string') {
-		if (!/^[\p{L}\p{N}_@.,:+%=/ '"\t-]+$/u.test(command)) deny(commandError);
+		if (/[\r\n\0]/.test(command)) deny(commandError);
 		words = [];
 		const literal = /(?:'([^']+)'|"([^"]+)"|([^'" \t]+))(?:[ \t]+|$)/y;
 		const text = command.trim();
 		while (literal.lastIndex < text.length) {
 			const match = literal.exec(text);
 			if (!match) deny(commandError);
+			// Quoted jq selectors are data. Unquoted metacharacters must never reach a shell.
+			if (match[3] && !/^[\p{L}\p{N}_@.,:+%=/^-]+$/u.test(match[3])) deny(commandError);
+			if (match[2] && /[$\\\x60!]/.test(match[2])) deny(commandError);
 			words.push((match[1] ?? match[2] ?? match[3])!);
 		}
 	} else deny(commandError);
+	return words;
+}
+
+const gitOptions: Record<string, RegExp> = {
+	status:
+		/^(?:--short|--branch|--porcelain(?:=v[12])?|--untracked-files(?:=all|=no|=normal)?|-[sb]+)$/,
+	log: /^(?:--oneline|--graph|--all|--decorate|--no-merges|--first-parent|--reverse|--max-count=\d+|--since=[\w .:-]+|--author=[\w .@-]+|-\d+|-n\d+|--pretty=[\w% .:-]+)$/,
+	diff: /^(?:--cached|--staged|--check|--word-diff|--no-color|-U\d+)$/,
+	show: /^(?:--oneline|--no-patch|--pretty=[\w% .:-]+)$/,
+	branch: /^(?:--list|--all|--remotes|--verbose|--show-current|--merged|--no-merged|-[arvl]+)$/,
+	'rev-parse':
+		/^(?:--short|--show-toplevel|--abbrev-ref|--verify|--symbolic-full-name|--is-inside-work-tree)$/,
+	blame: /^(?:-L\d+,\d+|--line-porcelain|--porcelain|-w)$/,
+	'ls-files':
+		/^(?:--cached|--modified|--deleted|--others|--stage|--exclude-standard|--full-name|-[cmds]+)$/,
+};
+type CheckPath = (
+	path: string,
+	base: string,
+	directory?: boolean
+) => Promise<{ actual: string; root: string }>;
+async function checkGit(args: string[], base: string, check: CheckPath) {
+	while (args[0] === '-C') {
+		args.shift();
+		base = (await check(args.shift() ?? '', base, true)).actual;
+	}
+	const sub = args.shift() ?? '';
+	if (sub === 'remote' && args.length === 1 && args[0] === '-v') return;
+	if (!Object.hasOwn(gitOptions, sub)) deny(commandError);
+	let paths = false;
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i]!;
+		if (!paths && arg === '--') {
+			paths = true;
+			continue;
+		}
+		if (!paths && arg.startsWith('-')) {
+			if (sub === 'log' && arg === '-n' && /^\d+$/.test(args[i + 1] ?? '')) {
+				i++;
+				continue;
+			}
+			if (
+				['log', 'show', 'diff'].includes(sub) &&
+				/^(--stat|--shortstat|--numstat|--name-only|--name-status|--summary|-p)$/.test(arg)
+			)
+				continue;
+			if (!gitOptions[sub]!.test(arg)) deny(commandError);
+			continue;
+		}
+		if (sub === 'branch' && !args.slice(0, i).includes('--list')) deny(commandError);
+		// A revision is not necessarily a file. Reject path traversal and Git's magic pathspecs.
+		if (
+			!arg ||
+			arg.startsWith('~') ||
+			arg.includes('\\') ||
+			arg.startsWith(':') ||
+			arg.split(/[:/]/).some((part) => part === '..' || part.toLowerCase() === '.brigadir')
+		)
+			deny(pathError);
+		if (
+			paths ||
+			isAbsolute(arg) ||
+			sub === 'ls-files' ||
+			sub === 'status' ||
+			(sub === 'blame' && i === args.length - 1) ||
+			(await stat(join(base, arg)).then(
+				() => true,
+				() => false
+			))
+		)
+			await check(arg, base);
+		else if (!/^[\w@][\w@./~^:+-]*$/.test(arg)) deny(commandError);
+	}
+}
+
+const runGit = promisify(execFile);
+async function projectRemote(repo: string, roots: readonly (string | null)[]) {
+	if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) return false;
+	for (const root of roots) {
+		if (!root) continue;
+		const config = await runGit(
+			'git',
+			['config', '--local', '--no-includes', '--get-regexp', '^remote\\..*\\.url$'],
+			{
+				cwd: root,
+				timeout: 3000,
+				env: { ...process.env, GIT_CEILING_DIRECTORIES: join(root, '..') },
+			}
+		).catch(() => null);
+		if (
+			config?.stdout
+				.split('\n')
+				.some((line) => githubRepository(line.replace(/^\S+\s+/, '')) === repo.toLowerCase())
+		)
+			return true;
+	}
+	return false;
+}
+async function checkGh(args: string[], roots: readonly (string | null)[]) {
+	const words: string[] = [];
+	let repo: string | undefined,
+		log = false;
+	for (let i = 0; i < args.length; i++) {
+		const arg = args[i]!;
+		if (!arg.startsWith('-')) {
+			words.push(arg);
+			continue;
+		}
+		if (arg === '--comments') continue;
+		if (arg === '--log' || arg === '--log-failed') {
+			log = true;
+			continue;
+		}
+		const flag = arg.split('=')[0]!;
+		if (!/^(?:--(?:repo|json|jq|limit|state|search|author|base|head|label)|-L|-R)$/.test(flag))
+			deny(commandError);
+		const value = arg.includes('=') ? arg.slice(flag.length + 1) : args[++i];
+		if (!value || value.startsWith('-') || value.includes('\0')) deny(commandError);
+		if (flag === '-R' || flag === '--repo') {
+			if (repo) deny(commandError);
+			repo = value;
+		}
+		if ((flag === '-L' || flag === '--limit') && !/^\d+$/.test(value)) deny(commandError);
+	}
+	const [group, action, id] = words;
+	const cmd = group + ' ' + action;
+	if (
+		!/^(pr (list|view|diff|checks|status)|run (list|view)|issue (list|view)|repo view)$/.test(
+			cmd
+		) ||
+		words.length > 3 ||
+		(log && cmd !== 'run view')
+	)
+		deny(commandError);
+	if (id !== undefined) {
+		if (cmd === 'repo view') {
+			if (repo) deny(commandError);
+			repo = id;
+		} else if (!/^(pr (view|diff|checks)|run view|issue view)$/.test(cmd) || !/^[\w.-]+$/.test(id))
+			deny(commandError);
+	}
+	if (repo !== undefined && !(await projectRemote(repo, roots))) deny(commandError);
+}
+function operands(words: string[]) {
 	const [program, ...args] = words;
 	const flags = new Map([
 		['cat', /^-[benstv]+$/],
@@ -139,10 +289,13 @@ export function botTools(cwd: string, projects: BotProjects, dataRoot: string) {
 			if (directory ? !info.isDirectory() : !info.isFile() && !info.isDirectory()) deny(pathError);
 			return { root, actual };
 		}
-		return check;
+		return {
+			check,
+			roots: roots.filter((root) => root && !blocked.some((folder) => inside(folder, root))),
+		};
 	}
 	async function authorize(tool: ToolPatch) {
-		const check = await scope();
+		const { check, roots } = await scope();
 		let input: unknown;
 		try {
 			input = JSON.parse(tool.input ?? '{}');
@@ -163,7 +316,10 @@ export function botTools(cwd: string, projects: BotProjects, dataRoot: string) {
 				!['execute', 'read', 'search'].includes(tool.category ?? 'execute')
 			)
 				deny(commandError);
-			paths.push(...operands(input.command ?? input.cmd));
+			const words = commandWords(input.command ?? input.cmd);
+			if (words[0] === 'git') await checkGit(words.slice(1), actual, check);
+			else if (words[0] === 'gh') await checkGh(words.slice(1), roots);
+			else paths.push(...operands(words));
 		} else if (!['read', 'search', 'list'].includes(tool.category ?? '')) deny(pathError);
 		for (const [key, value] of Object.entries(input)) {
 			if (cwdKeys.includes(key) || key === 'cmd' || key === 'command') continue;
@@ -240,7 +396,7 @@ export function botTools(cwd: string, projects: BotProjects, dataRoot: string) {
 			);
 		},
 		async readTextFile(path: string, line?: number | null, limit?: number | null) {
-			const check = await scope();
+			const { check } = await scope();
 			const { root, actual } = await check(path, cwd);
 			const file = await readProjectFile(root, relative(root, actual)).catch(() => deny(pathError));
 			if (file.state !== 'text') deny('Only text files can be read.');

@@ -137,6 +137,7 @@ export const botActivityKinds = [
 ] as const;
 export type BotActivityKind = (typeof botActivityKinds)[number];
 export type BotActivity = {
+	channel?: string;
 	at: string;
 	kind: BotActivityKind;
 	/** Where it came from: `chat`, `trigger`, `slack`… */
@@ -180,6 +181,8 @@ export type BotView = {
 	slack?: BotSlackView;
 	slackReady?: boolean;
 	missingReactions?: boolean;
+	missingCustomize?: boolean;
+	answering?: string;
 	slackListening?: boolean;
 	requests?: BotRequest[];
 	triggers?: TriggerView[];
@@ -205,10 +208,17 @@ export function botWork(
 		tasks.filter((task) => !task.archived).map((task) => [task.projectId + '/' + task.id, task])
 	);
 	return views.flatMap((view) =>
-		(view.startedTasks ?? botStartedTasks(view.activity)).flatMap((key) => {
+		[
+			...(view.startedTasks ?? botStartedTasks(view.activity)),
+			...tasks.filter((task) => task.startedBy?.bot === view.bot.id),
+		].flatMap((key) => {
 			const id = key.projectId + '/' + key.id;
 			const task = byKey.get(id);
-			if (!task || !['queued', 'working', 'preparing', 'rate-limited'].includes(task.status))
+			if (
+				!task ||
+				task.startedBy?.bot !== view.bot.id ||
+				!['queued', 'working', 'preparing', 'rate-limited'].includes(task.status)
+			)
 				return [];
 			byKey.delete(id);
 			return [{ view, task, waiting: task.status === 'queued' || task.status === 'rate-limited' }];
@@ -410,6 +420,7 @@ export function isBotActivity(value: unknown): value is BotActivity {
 		typeof value.at === 'string' &&
 		Number.isFinite(Date.parse(value.at)) &&
 		botActivityKinds.includes(value.kind as BotActivityKind) &&
+		(value.channel === undefined || text(value.channel, 100)) &&
 		text(value.source, 80) &&
 		text(value.outcome, 400) &&
 		(value.destination === undefined || text(value.destination, 400)) &&

@@ -26,6 +26,7 @@ export type SlackSessionDeps = {
 		slack?: {
 			projects?: SlackSessionProject[];
 			botProjects?: BotProjects;
+			roster?: string;
 			facts?: string;
 			bot?: string | null;
 			intro?: string;
@@ -42,7 +43,8 @@ export type SlackSessionDeps = {
 		/** What Brigadir said running the session's last actions. */
 		results?: string[],
 		/** spec/settings-modules-and-onboarding#memory-sources: whether this message's author is the person. */
-		owner?: boolean
+		owner?: boolean,
+		roster?: string
 	): Promise<void>;
 	stop(id: string): Promise<void>;
 	close(id: string): void;
@@ -69,6 +71,7 @@ export type SlackSessionAsk = {
 	projects?: SlackSessionProject[];
 	botProjects?: BotProjects;
 	/** Brigadir's tasks as text, for a new session's prompt. */
+	roster?: string;
 	facts?: string;
 	/** spec/notifications-slack-notes-and-schedules#slack-bot-name: the bot's name in Slack, for a new session's prompt. */
 	bot?: string | null;
@@ -83,6 +86,7 @@ export type SlackSessionAsk = {
 };
 export type SlackSessionProject = { name: string; path: string };
 type Live = {
+	roster?: string | undefined;
 	id: string;
 	key: TaskKey;
 	mode: SlackSessionMode;
@@ -152,7 +156,9 @@ export class SlackSessions {
 		}
 		if (live && !live.busy) {
 			const entry = live,
-				results = entry.results;
+				results = entry.results,
+				roster = entry.roster === input.roster ? undefined : input.roster;
+			entry.roster = input.roster;
 			delete entry.results;
 			const said = await this.turn(
 				entry,
@@ -163,7 +169,8 @@ export class SlackSessions {
 						input.question,
 						input.language,
 						results,
-						input.owner ?? input.memory?.owner
+						input.owner ?? input.memory?.owner,
+						roster
 					),
 				input.ack
 			);
@@ -175,7 +182,14 @@ export class SlackSessions {
 		}
 		// A session busy with another question of this thread answers that one; this one gets its own, closed after it.
 		const keep = !this.live.has(name),
-			entry: Live = { id: this.deps.newId(), key, mode, at: this.now(), busy: false };
+			entry: Live = {
+				roster: input.roster,
+				id: this.deps.newId(),
+				key,
+				mode,
+				at: this.now(),
+				busy: false,
+			};
 		if (keep) this.live.set(name, entry);
 		const request: QuickAskRequest = {
 			...input.choice,
@@ -197,6 +211,7 @@ export class SlackSessions {
 				this.deps.ask(key, request, mode, input.context ?? null, {
 					...(input.botProjects ? { botProjects: input.botProjects } : {}),
 					...(input.projects ? { projects: input.projects } : {}),
+					...(input.roster ? { roster: input.roster } : {}),
 					...(input.facts ? { facts: input.facts } : {}),
 					...(input.bot ? { bot: input.bot } : {}),
 					...(input.intro ? { intro: input.intro } : {}),

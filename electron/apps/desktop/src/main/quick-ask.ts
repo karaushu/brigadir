@@ -102,6 +102,7 @@ export class QuickAsks {
 		context: {
 			projects?: { name: string; path: string }[];
 			botProjects?: BotProjects;
+			roster?: string;
 			facts?: string;
 			bot?: string | null;
 			intro?: string;
@@ -286,6 +287,7 @@ export class QuickAsks {
 							thread: slackThread,
 							today: slackToday(new Date()),
 							...(projects.length ? { projects } : {}),
+							...(context.roster ? { roster: context.roster } : {}),
 							...(context.facts ? { facts: context.facts } : {}),
 							...(context.bot ? { bot: context.bot } : {}),
 							...(context.intro ? { intro: context.intro } : {}),
@@ -320,7 +322,8 @@ export class QuickAsks {
 		/** spec/notifications-slack-notes-and-schedules#slack-agent: what Brigadir said running the Slack agent's last actions. */
 		results?: string[],
 		/** spec/settings-modules-and-onboarding#memory-sources: whether this message's author is the person. */
-		owner?: boolean
+		owner?: boolean,
+		roster?: string
 	) {
 		const thread = this.threads.get(id);
 		if (!thread || name(thread.key) !== name(key) || !thread.transport)
@@ -341,6 +344,7 @@ export class QuickAsks {
 						? quickSlackAgentFollowUpPrompt({
 								question,
 								language: language ?? thread.request.language,
+								...(roster ? { roster } : {}),
 								...(results?.length ? { results } : {}),
 								...(owner !== undefined ? { owner } : {}),
 							})

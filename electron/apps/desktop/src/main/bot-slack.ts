@@ -316,7 +316,7 @@ export class BotSlackConnection {
 				return save({ deferred: false });
 			case 'create':
 				if (step !== 'create') return;
-				this.deps.open(slackManifestLink(name));
+				this.deps.open(slackManifestLink(name, true));
 				return save({ step: 'install' });
 			case 'approval':
 				if (step === 'install') await save({ step: 'approval' });

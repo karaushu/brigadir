@@ -54,7 +54,7 @@ export function useBrigadirChat(id: string | null) {
 				}
 				return;
 			}
-			if (event.id !== id) return;
+			if (event.kind === 'open-bot' || event.id !== id) return;
 			if (event.kind === 'busy') setBusy(event.busy);
 			else if (loaded)
 				setRows((current) =>

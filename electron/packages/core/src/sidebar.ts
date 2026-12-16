@@ -2,6 +2,21 @@ import { inTask } from './scope-select';
 import { isId, isRecord, type AgentTask } from './workspace';
 import { baseTree, type SnapshotDocument } from './changes';
 export type SidebarFilter = 'needs-you' | 'running' | 'unreviewed' | null;
+// spec/bots#bot-tasks: a worker belongs to its crew card under the starter filter too.
+export function taskStarter(task: Pick<AgentTask, 'startedBy'>) {
+	return task.startedBy?.bot ?? 'you';
+}
+export function startedByMatches(
+	task: AgentTask,
+	starter: string | null,
+	tasks: readonly AgentTask[]
+) {
+	if (!starter) return true;
+	const parent = task.crewTaskId
+		? tasks.find((t) => t.id === task.crewTaskId && t.projectId === task.projectId)
+		: undefined;
+	return taskStarter(parent ?? task) === starter;
+}
 export function sidebarMatches(task: AgentTask, filter: SidebarFilter) {
 	return (
 		filter === null ||

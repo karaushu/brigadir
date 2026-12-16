@@ -407,7 +407,8 @@ export class VoiceService {
 	/** spec/voice#voice-strip: what the voice-made chat logs, as the popover shows it — its tools, cards and whether its agent works. */
 	chatEvent(event: BrigadirChatEvent) {
 		const live = this.live;
-		if (!live?.chat || event.kind === 'list' || event.id !== live.chat) return;
+		if (!live?.chat || event.kind === 'open-bot' || event.kind === 'list' || event.id !== live.chat)
+			return;
 		if (event.kind === 'busy') {
 			live.busy = event.busy;
 			if (!event.busy) {

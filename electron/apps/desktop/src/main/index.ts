@@ -4,12 +4,15 @@ import { homedir, tmpdir } from 'node:os';
 import { TaskActivities } from './task-activity';
 import { TaskLabels } from './task-labels';
 import { NoteChats } from './note-chats';
+import { dispatcher, type Dispatcher } from './bot-dispatch';
 import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
 import { BotStore } from './bots';
 import {
 	botMenuIcons,
 	botPromptIntro,
 	brigadirBotId,
+	botRoster,
+	taskStarter,
 	type Bot,
 	type BotAction,
 	type BotRequest,
@@ -1685,7 +1688,7 @@ function dispatchTaskTrigger(
 			.then((task) =>
 				dispatchTrigger({
 					...event,
-					startedBy: task.startedBy?.bot ?? 'you',
+					startedBy: taskStarter(task),
 					chain: task.triggerChain ?? [],
 				})
 			)
@@ -2029,6 +2032,7 @@ const slackWatching: import('./slack-watches').SlackWatching = {
 		}
 	},
 };
+let botDispatcher: Dispatcher | undefined;
 const slack: Slack = new Slack({
 	watchEngine: () => watchEngine,
 	trigger: (signal) => triggerEngine?.slack(undefined, signal) ?? Promise.resolve(false),
@@ -2058,6 +2062,8 @@ const slack: Slack = new Slack({
 			.catch(() => {}),
 	// spec/notifications-slack-notes-and-schedules#slack: what an `@bot` mention may do here — the helper model, tasks, their state, notes.
 	brigadir: {
+		dispatcher: () => botDispatcher,
+		openBot: (bot, id) => clients.broadcast('brigadir:event', { kind: 'open-bot', bot, id }),
 		notesOn: () => appliedSettings.modules.notes,
 		helper: async (prompt, characterLimit) => {
 			// spec/notifications-slack-notes-and-schedules#slack: the action «Slack: answers» of Customize per action, else the Helper agent.
@@ -2075,8 +2081,12 @@ const slack: Slack = new Slack({
 					)
 				).projects,
 				home = projectId ?? all[0]?.id;
-			if (!home) return null;
-			return slackSessions.askCode(home, {
+			const empty = home
+				? null
+				: join(await resolveDataRoot(process.env.BRIGADIR_DATA_DIR), 'assistant', 'empty');
+			if (empty) await mkdir(empty, { recursive: true, mode: 0o700 });
+			return slackSessions.askCode(home ?? '', {
+				...(empty ? { empty, botProjects: async () => [] } : {}),
 				thread,
 				question,
 				language,
@@ -2086,6 +2096,7 @@ const slack: Slack = new Slack({
 				...(all.length > 1
 					? { projects: all.map((project) => ({ name: project.name, path: project.path })) }
 					: {}),
+				...(agent?.roster ? { roster: agent.roster } : {}),
 				...(agent?.facts ? { facts: agent.facts } : {}),
 				...(agent?.ack ? { ack: agent.ack } : {}),
 				...(agent?.memory ? { memory: agent.memory } : {}),
@@ -2194,7 +2205,11 @@ const slack: Slack = new Slack({
  */
 /** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` — set up with the PR handlers of the window. */
 let slackReview: ((input: SlackReviewInput) => Promise<SlackReviewResult>) | null = null;
-async function createSlackTask(input: SlackTaskInput, bot?: Bot) {
+async function createSlackTask(
+	input: SlackTaskInput,
+	bot?: Bot,
+	startedBy?: AgentTask['startedBy']
+) {
 	const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
 		defaults = await launchSettings.read(input.projectId);
 	// spec/notifications-slack-notes-and-schedules#slack-agent: the other projects the agent named join as folders from outside.
@@ -2263,6 +2278,7 @@ async function createSlackTask(input: SlackTaskInput, bot?: Bot) {
 		...(launchOptions.length ? { launchOptions } : {}),
 		title: input.title,
 		...(input.thread ? { slackThread: input.thread } : {}),
+		...(startedBy ? { startedBy } : {}),
 		...(attachments.length ? { attachments } : {}),
 	});
 	clients.broadcast('session:event', { key: task, record: null });
@@ -2784,8 +2800,7 @@ function knownModels() {
 const makeSlackSessions = () =>
 	new SlackSessions({
 		ask: (key, request, mode, thread, slack) => quickAsks.ask(key, request, mode, thread, slack),
-		followUp: (key, id, question, language, results, owner) =>
-			quickAsks.followUp(key, id, question, language, results, owner),
+		followUp: (...args) => quickAsks.followUp(...args),
 		stop: (id) => quickAsks.stop(id),
 		close: (id) => quickAsks.close(id),
 		listen: (id, listener) => {
@@ -4904,7 +4919,7 @@ void app.whenReady().then(async () => {
 	});
 	let brigadirPaused = (await botStore.get(brigadirBotId)).paused;
 	slack.setBotPaused(brigadirPaused);
-	void slack.refresh();
+	const slackReady = slack.refresh();
 	function memoryOf(id: string) {
 		botStore.requireAvailable(id);
 		const own =
@@ -4932,7 +4947,17 @@ void app.whenReady().then(async () => {
 				.catch(() => {});
 		}
 	}
+	botDispatcher = dispatcher({
+		list: async () => {
+			const [state, workspace] = await Promise.all([botsState(), sessions.workspace()]);
+			return botRoster(state.bots, workspace.projects, workspace.tasks);
+		},
+		get: (id) => botStore.get(id),
+		chats: (id) => chatsOf(id),
+		record: (id, entry) => botStore.record(id, entry),
+	});
 	const chatDeps: BrigadirChatDeps = {
+		dispatcher: botDispatcher,
 		watchEngine: () => watchEngine,
 		proposeTrigger: async (id, value) => {
 			await triggers.command({ kind: 'trigger', id, op: 'draft', value });
@@ -4943,7 +4968,7 @@ void app.whenReady().then(async () => {
 		send: (event) => {
 			clients.broadcast('brigadir:event', event);
 			voiceService?.chatEvent(event);
-			if (event.kind === 'list') botsChanged();
+			if (event.kind === 'list' || event.kind === 'busy') botsChanged();
 		},
 		activity: (entry) => botStore.record(brigadirBotId, entry),
 		// spec/voice#voice-transport: a voice-made chat runs the quota reader's `codex` as `codex app-server`.
@@ -5001,16 +5026,42 @@ void app.whenReady().then(async () => {
 			);
 		},
 		createTask: async (input) => {
-			const created = await createSlackTask({
-				projectId: input.projectId,
-				title: input.title,
-				prompt: input.prompt,
-				context: null,
-				start: true,
-				thread: null,
-				alsoProjects: input.alsoProjects,
-				...(input.baseRef ? { baseRef: input.baseRef } : {}),
-			});
+			const bot = input.botId ? await botStore.get(input.botId) : undefined;
+			if (
+				bot &&
+				(bot.paused ||
+					bot.permissions === 'read' ||
+					![input.projectId, ...input.alsoProjects].every((id) => bot.projects.includes(id)))
+			)
+				throw Error('Permission denied');
+			const created = await createSlackTask(
+				{
+					projectId: input.projectId,
+					title: input.title,
+					prompt: input.prompt,
+					context: null,
+					start: true,
+					thread: null,
+					alsoProjects: input.alsoProjects,
+					...(input.baseRef ? { baseRef: input.baseRef } : {}),
+				},
+				bot,
+				input.handedOff && bot
+					? {
+							bot: bot.id,
+							name: bot.name,
+							...(input.chat
+								? {
+										chat: input.chat.id,
+										reason: input.chat.title,
+										...(input.chat.fromBrigadir === 'slack'
+											? { slack: input.chat.slackLink ?? null }
+											: {}),
+									}
+								: {}),
+						}
+					: undefined
+			);
 			return { projectId: created.projectId, id: created.id };
 		},
 		sendToTask: async (key, text) => {
@@ -5082,8 +5133,8 @@ void app.whenReady().then(async () => {
 				...chatDeps,
 				root: join(dataRoot, 'bots', id),
 				send: (event) => {
-					if (event.kind === 'list') botsChanged();
-					else clients.broadcast('brigadir:event', event);
+					if (event.kind === 'list' || event.kind === 'busy') botsChanged();
+					if (event.kind !== 'list') clients.broadcast('brigadir:event', event);
 				},
 				projects: async () => {
 					const [ids, all] = await Promise.all([own(), chatDeps.projects()]);
@@ -5137,6 +5188,7 @@ void app.whenReady().then(async () => {
 					chats.list().catch(() => ({ chats: [], archived: [] })),
 					botStore.activityState(bot).catch(() => ({ activity: [] })),
 				]);
+				const answering = list.chats.find((chat) => chats.isBusy(chat.id))?.title;
 				const rules = await triggerEngine?.state(bot);
 				const busy = botStore.iconBusy(bot.id);
 				const connection = botSlack.get(bot.id);
@@ -5148,6 +5200,9 @@ void app.whenReady().then(async () => {
 					...activity,
 					slackReady: !!triggerSlack(bot)?.triggerAccount(),
 					missingReactions: !!triggerSlack(bot)?.missingReactions(),
+					...(answering ? { answering } : {}),
+					missingCustomize:
+						bot.id === brigadirBotId && slack.canPostHandoff() && slack.missingCustomize(),
 					slackListening: !!triggerSlack(bot)?.triggerListening(),
 					triggers: rules?.triggers ?? [],
 					invalidTriggers: rules?.invalidTriggers ?? [],
@@ -6835,7 +6890,7 @@ void app.whenReady().then(async () => {
 		covered: async (id, chat, trigger, key, task, title) => {
 			await chatsOf(id).covered(chat, trigger, key, task, title);
 		},
-		create: async (bot, v, a, key, prompt, due, chain) => {
+		create: async (bot, v, a, key, prompt, due, chain, source) => {
 			const { provider, transport, launch, crew, options, autonomy } = a.task;
 			const schedule = v.scheduleId ? await schedulesStore.read(a.project, v.scheduleId) : null;
 			const name = schedule && due ? v.name + ' · ' + runWhen(schedule, due) : v.name;
@@ -6856,7 +6911,16 @@ void app.whenReady().then(async () => {
 			);
 			const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR);
 			return store.updateTask(task, {
-				startedBy: { bot: bot.id, trigger: v.id, ...(a.chat ? { chat: a.chat } : {}) },
+				startedBy: {
+					bot: bot.id,
+					name: bot.name,
+					reason: v.name,
+					...(source
+						? { slack: triggerSlack(bot)?.threadLink(source.channel, source.thread) ?? null }
+						: {}),
+					trigger: v.id,
+					...(a.chat ? { chat: a.chat } : {}),
+				},
 				triggerEvent: key,
 				triggerChain: [...(chain ?? []), bot.id + '/' + v.id],
 				...(schedule && due
@@ -6890,6 +6954,22 @@ void app.whenReady().then(async () => {
 	});
 	triggerEngine = triggers;
 	knownBots = await botStore.list();
+	for (const bot of knownBots) {
+		if (bot.id === brigadirBotId) continue;
+		void chatsOf(bot.id)
+			.recoverHandoffs(
+				async (origin, chat) => {
+					if ('chat' in origin) await brigadirChats.stoppedHandoff(origin, bot, chat);
+					else await slack.stoppedHandoff(origin, bot, chat);
+				},
+				async (origin) => {
+					if ('chat' in origin) return true;
+					await slackReady;
+					return slack.canPostHandoff();
+				}
+			)
+			.catch(() => console.warn('Could not recover a bot request', bot.id));
+	}
 	for (const bot of knownBots)
 		await triggers
 			.listen(bot)

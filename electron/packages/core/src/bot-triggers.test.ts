@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { taskStarter } from './sidebar';
 import { isBotAction } from './bots';
 import {
 	defaultTriggerTiming,
@@ -83,10 +84,12 @@ describe('spec/bots#trigger-store', () => {
 			at: rule.createdAt,
 			event: 'Task failed or hit a limit' as const,
 			project: 'repo',
-			startedBy: 'you',
+			startedBy: taskStarter({}),
 		};
 		expect(triggerMatches(rule, event)).toBe(true);
-		expect(triggerMatches(rule, { ...event, startedBy: 'bot' })).toBe(false);
+		expect(
+			triggerMatches(rule, { ...event, startedBy: taskStarter({ startedBy: { bot: 'scout' } }) })
+		).toBe(false);
 		expect(triggerMatches({ ...rule, draft: true }, event)).toBe(false);
 		expect(triggerOverlap(rule, { ...rule, filters: {} })).toBe(true);
 		expect(triggerOverlap(rule, { ...rule, filters: { project: 'elsewhere' } })).toBe(false);

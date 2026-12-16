@@ -107,10 +107,10 @@ export function BotWindow({
 	}, [request?.at]);
 	// spec/bots#main-area: a question sent here (Ask Brigadir from search) needs the chat that sends it.
 	useEffect(() => {
-		if (!ask || !chatOff) return;
+		if ((!ask && !chatId) || !chatOff) return;
 		chatHidden.delete(bot.id);
 		setChatOff(false);
-	}, [ask]);
+	}, [ask, chatId]);
 	// The keyboard changes and commits in one event: the commit reads the width just set, not the last render's.
 	const width = useRef(panel.width);
 	width.current = panel.width;
@@ -137,7 +137,13 @@ export function BotWindow({
 	};
 	const name = botName(bot, locale);
 	const title = chatId ? meta?.title || t(locale, 'New chat') : name;
-	const second = chatId ? (ownProject ? `${ownProject.name} · ${name}` : name) : null;
+	const second = meta?.fromBrigadir
+		? t(locale, meta.fromBrigadir === 'slack' ? 'From Brigadir · Slack' : 'From Brigadir · Chat')
+		: chatId
+			? ownProject
+				? `${ownProject.name} · ${name}`
+				: name
+			: null;
 	// The bot's first project names the examples that mention one.
 	const exampleProject =
 		bot.id === brigadirBotId

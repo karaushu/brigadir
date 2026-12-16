@@ -122,3 +122,85 @@ it('checks pre-tool calls without an approval prompt and fails closed on unknown
 	expect(await hook('Edit', { file_path: 'file' })).toMatch(/unavailable/);
 	expect(await hook('mcp__brigadir__ask_task', {})).toBe(true);
 });
+
+it('checks read-only Git forms, paths and flags per subcommand', async () => {
+	const run = (command: string) => tools().ask('execute', { command });
+	for (const command of [
+		'status -sb',
+		'log --oneline -n 3',
+		'show HEAD:file',
+		'diff --stat',
+		'branch',
+		'branch -a',
+		'branch --list main',
+		'rev-parse HEAD',
+		'blame file',
+		'ls-files',
+		'remote -v',
+		'-C . status',
+	])
+		expect(await run('git ' + command)).toBe('yes');
+	for (const command of [
+		'-c alias.x=status x',
+		'--git-dir=. status',
+		'--work-tree=. status',
+		'-C ' + sibling + ' status',
+		'-C memory log',
+		'add file',
+		'branch new',
+		'branch -D main',
+		'branch -m old new',
+		'remote add origin x',
+		'log -o file',
+		'diff --output=file',
+		'show --exec=x',
+		'log --upload-pack=test',
+		'diff --no-index file out/file',
+		'blame out/file',
+		'log -- memory/file',
+		'status --porcelain -- ../outside',
+		'rev-parse --parseopt',
+		'show HEAD:.brigadir/data',
+	])
+		await expect(run('git ' + command), command).rejects.toThrow(PermissionDenied);
+});
+it('checks GitHub reads and binds explicit repositories to granted GitHub remotes', async () => {
+	const { execFileSync } = await import('node:child_process');
+	execFileSync('git', ['init', '-q', project]);
+	execFileSync('git', ['-C', project, 'remote', 'add', 'origin', 'git@github.com:Acme/Scout.git']);
+	const run = (command: string | string[]) => tools().ask('execute', { command });
+	for (const command of [
+		'pr list --state open --search review-requested:@me -L 20',
+		'pr view 42 --comments',
+		'pr diff 42',
+		"pr list --json number --jq '.[].number'",
+		"pr list --search 'is:open review-requested:@me'",
+		'pr checks',
+		'pr status --json number --jq .number',
+		'run view 123 --log',
+		'run view 123 --log-failed',
+		'run list --limit 3',
+		'issue list --label bug --author me',
+		'issue view 2',
+		'repo view',
+		'-R acme/scout pr list --base main --head fix',
+		'pr list --repo=Acme/Scout',
+	])
+		expect(await run('gh ' + command)).toBe('yes');
+	for (const command of [
+		'api user',
+		'pr list --web',
+		'pr merge 42',
+		'repo delete',
+		'issue close 2',
+		'run rerun 2',
+		'pr list -R acme/private',
+		'pr list --repo other/scout',
+		'repo view acme/private',
+		'pr view https://github.com/acme/private/pull/42',
+		'run view --log --output=file',
+		'pr list --search --web',
+		'pr list --repo=acme/scout --repo=acme/other',
+	])
+		await expect(run('gh ' + command), command).rejects.toThrow(PermissionDenied);
+});

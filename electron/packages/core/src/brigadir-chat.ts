@@ -29,6 +29,24 @@ export const brigadirCardValueText = (locale: Locale, value: BrigadirCardValue) 
 /** The last part of a setting's place: the row's own name, as Settings shows it. */
 export const brigadirPlaceLabel = (place: string) => place.split(' ▸ ').slice(-2).join(' ▸ ');
 export type BrigadirCard =
+	| {
+			type: 'dispatch';
+			id: string;
+			text: string;
+			candidates: { id: string; name: string; paused: boolean }[];
+			closed?: boolean;
+	  }
+	| {
+			type: 'handoff';
+			id: string;
+			bot: string;
+			name: string;
+			chat: string;
+			text: string;
+			answer?: boolean;
+			responsibility?: string;
+			result?: 'chat' | 'slack';
+	  }
 	| { type: 'trigger'; id: string }
 	| {
 			type: 'covered';
@@ -40,6 +58,7 @@ export type BrigadirCard =
 	  }
 	| {
 			type: 'question';
+			bot?: { id: string; name: string };
 			id: string;
 			question: string;
 			state: 'waiting' | 'answered' | 'declined';
@@ -180,7 +199,13 @@ export type BrigadirChatEntry =
 	| { kind: 'done'; milliseconds: number; stopped: boolean }
 	| { kind: 'failed'; message: string };
 export type BrigadirChatRow = { seq: number; at: string } & BrigadirChatEntry;
+export type HandoffOrigin =
+	| { chat: string; card: string }
+	| { channel: string; thread: string; requester: string; language: 'en' | 'uk' };
 export type BrigadirChatMeta = {
+	openHandoff?: HandoffOrigin;
+	fromBrigadir?: 'chat' | 'slack';
+	slackLink?: string | null;
 	id: string;
 	title: string;
 	createdAt: string;
@@ -210,6 +235,7 @@ export function setupInProgress(setup: BrigadirSetupState): boolean {
 	return !setup.done && setup.status !== 'Not set up';
 }
 export type BrigadirChatEvent =
+	| { kind: 'open-bot'; bot: string; id: string }
 	| { kind: 'row'; id: string; row: BrigadirChatRow }
 	| { kind: 'busy'; id: string; busy: boolean }
 	| {
@@ -222,6 +248,8 @@ export const brigadirChatLimits = { message: 20_000, title: 80 } as const;
 const record = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 const cardTypes = new Set([
+	'dispatch',
+	'handoff',
 	'question',
 	'setting',
 	'steps',
@@ -250,7 +278,32 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 			return (
 				record(value.card) &&
 				cardTypes.has(value.card.type as string) &&
-				typeof value.card.id === 'string'
+				typeof value.card.id === 'string' &&
+				(value.card.type !== 'dispatch' ||
+					(typeof value.card.text === 'string' &&
+						Array.isArray(value.card.candidates) &&
+						value.card.candidates.every(
+							(x) =>
+								record(x) &&
+								typeof x.id === 'string' &&
+								typeof x.name === 'string' &&
+								typeof x.paused === 'boolean'
+						))) &&
+				(value.card.type !== 'question' ||
+					value.card.bot === undefined ||
+					(record(value.card.bot) &&
+						typeof value.card.bot.id === 'string' &&
+						typeof value.card.bot.name === 'string')) &&
+				(value.card.type !== 'handoff' ||
+					((value.card.answer === undefined || typeof value.card.answer === 'boolean') &&
+						(value.card.result === undefined ||
+							value.card.result === 'chat' ||
+							value.card.result === 'slack') &&
+						(value.card.responsibility === undefined ||
+							typeof value.card.responsibility === 'string') &&
+						[value.card.bot, value.card.name, value.card.chat, value.card.text].every(
+							(x) => typeof x === 'string'
+						)))
 			);
 		case 'done':
 			return typeof value.milliseconds === 'number' && typeof value.stopped === 'boolean';
@@ -269,6 +322,22 @@ export function isBrigadirChatMeta(value: unknown): value is BrigadirChatMeta {
 		typeof value.createdAt === 'string' &&
 		typeof value.updatedAt === 'string' &&
 		typeof value.archived === 'boolean' &&
+		(value.openHandoff === undefined ||
+			(record(value.openHandoff) &&
+				(value.fromBrigadir === 'chat'
+					? typeof value.openHandoff.chat === 'string' && typeof value.openHandoff.card === 'string'
+					: value.fromBrigadir === 'slack' &&
+						!('chat' in value.openHandoff) &&
+						typeof value.openHandoff.channel === 'string' &&
+						typeof value.openHandoff.thread === 'string' &&
+						typeof value.openHandoff.requester === 'string' &&
+						(value.openHandoff.language === 'en' || value.openHandoff.language === 'uk')))) &&
+		(value.fromBrigadir === undefined ||
+			value.fromBrigadir === 'chat' ||
+			value.fromBrigadir === 'slack') &&
+		(value.slackLink == null ||
+			(typeof value.slackLink === 'string' &&
+				/^https:\/\/[^\s/]+\.slack\.com\/\S*$/.test(value.slackLink))) &&
 		(value.voice === undefined || value.voice === true) &&
 		(value.project === undefined ||
 			(typeof value.project === 'string' &&
@@ -296,6 +365,7 @@ const cut = (text: string, limit: number) =>
  * the person wrote them; the task list is refreshed with each one (`brigadirChatFollowUp`).
  */
 export function brigadirChatPrompt(input: {
+	roster?: string;
 	text: string;
 	language: Locale;
 	today: string;
@@ -372,6 +442,7 @@ export function brigadirChatPrompt(input: {
 			: []),
 		'- Only what a tool returned happened: never say a setting changed, a task was made or a token connected before the tool said so. When a tool fails, say so in one line and what to do.',
 		`- Answer in the language the person writes in (when it is unclear, ${fallback}), short, in Markdown. Code only where it helps.`,
+		...(input.roster ? [input.roster] : []),
 		input.voice
 			? "The person talks to you by voice: each phrase they hand over arrives as a <realtime_delegation> block, and a voice model reads your answer to them. Keep the answer short and plain — no tables and no code unless asked — and still in Markdown for the chat's log. Buttons on cards (start a task, apply a setting) are answered by hand, never by voice."
 			: `Message:\n${cut(input.text, 20_000)}`,
@@ -394,9 +465,14 @@ export function brigadirTitleOf(said: string | null): string | null {
 	return line && line.length <= brigadirChatLimits.title ? line : null;
 }
 /** A later message of the same chat: the refreshed tasks, then the message. */
-export function brigadirChatFollowUp(input: { text: string; facts: string }): string {
+export function brigadirChatFollowUp(input: {
+	roster?: string;
+	text: string;
+	facts: string;
+}): string {
 	return [
 		`Brigadir's tasks now:\n${input.facts.trim() ? cut(input.facts, 12_000) : '(none)'}`,
+		...(input.roster ? [input.roster] : []),
 		`Message:\n${cut(input.text, 20_000)}`,
 	].join('\n\n');
 }
@@ -406,6 +482,7 @@ export function brigadirChatFollowUp(input: { text: string; facts: string }): st
  */
 export const slackBotScopes = [
 	'chat:write',
+	'chat:write.customize',
 	'users:read',
 	'channels:read',
 	'groups:read',
@@ -422,7 +499,7 @@ export const slackBotEvents = [
 	'message.groups',
 	'message.im',
 ] as const;
-export function slackManifest(name: string) {
+export function slackManifest(name: string, own = false) {
 	const shown = name.trim().slice(0, 35) || 'Brigadir';
 	return {
 		display_information: {
@@ -438,7 +515,12 @@ export function slackManifest(name: string) {
 			bot_user: { display_name: shown, always_online: true },
 		},
 		// spec/todo-and-slack-inbox#slack-inbox-source: the Slack section reads Slack as the person — user scopes and user events.
-		oauth_config: { scopes: { bot: [...slackBotScopes], user: [...slackUserScopes] } },
+		oauth_config: {
+			scopes: {
+				bot: slackBotScopes.filter((scope) => !own || scope !== 'chat:write.customize'),
+				user: [...slackUserScopes],
+			},
+		},
 		settings: {
 			event_subscriptions: {
 				bot_events: [...slackBotEvents],
@@ -451,8 +533,8 @@ export function slackManifest(name: string) {
 		},
 	};
 }
-export function slackManifestLink(name: string): string {
-	return `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(slackManifest(name)))}`;
+export function slackManifestLink(name: string, own = false): string {
+	return `https://api.slack.com/apps?new_app=1&manifest_json=${encodeURIComponent(JSON.stringify(slackManifest(name, own)))}`;
 }
 /** Only links a setup builds open from the chat: Slack's own app pages. */
 export function isBrigadirSetupLink(url: string): boolean {

@@ -180,9 +180,11 @@ it('writes the bot name for the task hosts, and forgets it with the token (spec/
 it.each([
 	['chat:write', true],
 	['chat:write, reactions:read', false],
+	['chat:write, chat:write.customize', true],
 ] as const)('reads bot reaction access from auth.test for %s', async (scopes, missing) => {
 	const { slack } = await setup({ env: { SLACK_CI_BOT_TOKEN: token }, scopes });
 	await slack.refresh();
 	expect(slack.missingReactions()).toBe(missing);
+	expect(slack.missingCustomize()).toBe(!scopes.includes('chat:write.customize'));
 	await slack.dispose();
 });

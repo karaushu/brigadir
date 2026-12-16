@@ -1,5 +1,12 @@
+import type { Dispatcher } from './bot-dispatch';
 import { randomUUID } from 'node:crypto';
 import {
+	botRosterPrompt,
+	handoffCandidates,
+	redactSecrets,
+	responsibility,
+	type HandoffOrigin,
+	type BotSelection,
 	isRecord,
 	t,
 	type Bot,
@@ -101,6 +108,8 @@ export type SlackReviewResult =
  */
 export type SlackBrigadir = SlackAnswering & {
 	bot?: Bot;
+	dispatcher?(): Dispatcher | undefined;
+	openBot?(bot: string, chat: string): void;
 	notesOn(): boolean;
 	/** One one-shot of the helper agent (spec/composer-steering-queue-and-ghost#ghost-headless); `null` — no helper agent or its window is spent. */
 	helper(prompt: string, characterLimit: number): Promise<string | null>;
@@ -119,6 +128,7 @@ export type SlackBrigadir = SlackAnswering & {
 		language: SlackLanguage,
 		thread: SlackSideThread,
 		agent?: {
+			roster?: string;
 			facts?: string;
 			ack?(text: string): void;
 			/** spec/settings-modules-and-onboarding#memory-recall: the `Memory` block; `owner` — the message's author is the person. */
@@ -154,6 +164,7 @@ export type SlackBrigadir = SlackAnswering & {
 	};
 };
 export type SlackMentionDeps = SlackBrigadir & {
+	canCustomize?(): boolean;
 	botSignal(): AbortSignal;
 	api(
 		method: string,
@@ -242,7 +253,28 @@ type Mention = {
 		info?: Map<string, Promise<DmPerson | null>>;
 	};
 };
+// Slack needs a hosted URL or emoji shortcode. Never publish local icon files.
+export function slackBotEmoji(bot: Bot) {
+	const names: Record<string, string> = {
+		search: 'mag',
+		telescope: 'telescope',
+		bug: 'bug',
+		book: 'book',
+		'book-open': 'open_book',
+		'git-pull-request': 'twisted_rightwards_arrows',
+		bell: 'bell',
+		rocket: 'rocket',
+		shield: 'shield',
+		bot: 'robot_face',
+		eye: 'eye',
+		binoculars: 'eyes',
+		'file-text': 'page_facing_up',
+	};
+	const icon = bot.icon;
+	return ':' + ((icon?.kind === 'lucide' && names[icon.name]) || 'robot_face') + ':';
+}
 type Pending = {
+	handoff?: { ids: string[]; text: string };
 	mention: Mention;
 	at: number;
 	tasks?: TaskKey[];
@@ -409,6 +441,13 @@ export class SlackMentions {
 		if (!isRecord(action) || typeof action.action_id !== 'string' || !user || !channel) return;
 		const kind = slackActionOf(action.action_id);
 		if (!kind || kind === slackActions.answer) return;
+		if (kind === slackActions.openBot) {
+			if (this.owner(user) && this.allowed(user) && typeof action.value === 'string') {
+				const [bot, chat] = action.value.split(':');
+				if (bot && chat) this.deps.openBot?.(bot, chat);
+			}
+			return;
+		}
 		if (kind === slackActions.memory) {
 			await this.memoryUndo(payload, action, user, channel);
 			return;
@@ -425,7 +464,14 @@ export class SlackMentions {
 		}
 		this.prune();
 		const pending = this.pending.get(pendingId);
-		if (!pending) {
+		if (
+			!pending ||
+			(kind === slackActions.handoff &&
+				(!pending.handoff ||
+					pending.mention.channel !== channel ||
+					pending.mention.signal.aborted ||
+					user !== pending.mention.user))
+		) {
 			await this.ephemeral(where, slackReply.expired);
 			return;
 		}
@@ -445,7 +491,13 @@ export class SlackMentions {
 				.catch(() => {});
 		const mention = { ...pending.mention, user, signal: this.deps.botSignal() };
 		try {
-			if (kind === slackActions.watch) {
+			if (kind === slackActions.handoff && pending.handoff) {
+				const id = pending.handoff.ids[Number(taskId)];
+				if (id === 'myself') await this.agent(mention, 'myself');
+				else if (id === 'create')
+					await this.reply(mention, t(mention.language, 'Create a bot in Brigadir.'));
+				else if (id) await this.handoff(mention, id, pending.handoff.text, id);
+			} else if (kind === slackActions.watch) {
 				const draft = pending.drafts?.[Number(taskId)];
 				if (draft) await this.watch(mention, draft);
 			} else if (kind === slackActions.note) {
@@ -687,7 +739,7 @@ export class SlackMentions {
 			projectId,
 			title: title || slackTaskTitle(prompt || mention.text),
 			prompt: prompt || mention.text,
-			context: mention.thread.length ? slackThreadText(mention.thread) : null,
+			context: this.sideThread(mention).context,
 			start,
 			thread: {
 				channel: mention.channel,
@@ -716,7 +768,7 @@ export class SlackMentions {
 		const result = await this.deps.reviewPullRequest!({
 			url,
 			notes,
-			context: mention.thread.length ? slackThreadText(mention.thread) : null,
+			context: this.sideThread(mention).context,
 			start,
 			thread: {
 				channel: mention.channel,
@@ -783,11 +835,210 @@ export class SlackMentions {
 			refused
 		);
 	}
+	private async handoff(mention: Mention, selection: BotSelection, text: string, chosen?: string) {
+		const dispatch = this.deps.dispatcher?.();
+		if (!dispatch || this.deps.bot || mention.signal.aborted || !this.allowed(mention.user)) return;
+		const roster = await dispatch.list();
+		const matches = chosen
+			? roster.filter((b) => b.id === chosen)
+			: handoffCandidates(roster, selection, mention.words || text);
+		const l = mention.language;
+		const target = matches[0];
+		if (!target || matches.length !== 1) {
+			const options = matches.length
+				? matches.map((b) => ({
+						id: b.id,
+						label: b.name + (b.state === 'paused' ? ' · ' + t(l, 'Paused') : ''),
+					}))
+				: [
+						{ id: 'create', label: t(l, 'Create a bot…') },
+						{ id: 'myself', label: t(l, 'Do it myself') },
+					];
+			await this.buttons(
+				mention,
+				t(l, matches.length ? 'Who takes it?' : 'No bot handles this.'),
+				options.map((o, i) => ({ action: slackActions.handoff, label: o.label, task: String(i) })),
+				{ handoff: { ids: options.map((o) => o.id), text } }
+			);
+			return;
+		}
+		const link = await this.permalink(mention.channel, mention.replyTs);
+		const channelName =
+			(await this.deps.channelName(mention.channel).catch(() => null)) ?? mention.channel;
+		if (mention.signal.aborted || !this.allowed(mention.user)) return;
+		const job =
+			target.state === 'paused'
+				? null
+				: await dispatch.prepare(target.id, redactSecrets(text), {
+						slack: link,
+						channel: mention.channel,
+						thread: mention.replyTs,
+						requester: mention.user,
+						language: l,
+						channelName,
+					});
+		if (mention.signal.aborted) return;
+		if (!job) {
+			await this.reply(mention, t(l, '{bot} is paused.').replace('{bot}', slackName(target.name)));
+			return;
+		}
+		const name = slackName(job.bot.name);
+		const summary = responsibility(target) || t(l, 'Chat');
+		await this.reply(
+			mention,
+			t(l, 'Passed to {bot} — {responsibility}.')
+				.replace('{bot}', name)
+				.replace('{responsibility}', slackName(summary.replace(/[.!?]+$/, '')))
+		);
+		if (mention.signal.aborted || !this.allowed(mention.user)) return;
+		let expired = false;
+		const active = () => !mention.signal.aborted && this.allowed(mention.user);
+		const answer = await job
+			.run({
+				ask: async (question, signal) => {
+					if (!active() || signal.aborted) return null;
+					const waiting = this.waitForReply(mention, signal, () => {
+						expired = true;
+					});
+					try {
+						await this.signed(
+							mention,
+							job.bot,
+							slackAgentAnswer(redactSecrets(question)) ?? '[redacted]'
+						);
+						return await waiting.answer;
+					} finally {
+						waiting.cancel();
+					}
+				},
+				proposed: async () => {
+					if (active())
+						await this.reply(
+							mention,
+							t(l, '{bot} proposed a task; it waits for approval in Brigadir.').replace(
+								'{bot}',
+								name
+							)
+						);
+				},
+			})
+			.catch(() => null);
+		if (!active() || answer === undefined) return;
+		if (expired) {
+			await this.reply(mention, t(l, 'No answer — the request is closed.'));
+			return;
+		}
+		if (!answer?.trim()) {
+			await this.reply(mention, t(l, 'Could not get a reply from {bot}.').replace('{bot}', name));
+			return;
+		}
+		// Keep every segment while respecting Slack’s message size and broadcast restrictions.
+		const safe = slackAgentAnswer(redactSecrets(answer), Infinity) ?? '[redacted]';
+		const chars = Array.from(safe);
+		for (let offset = 0; offset < chars.length && active(); offset += 3000)
+			await this.signed(mention, job.bot, chars.slice(offset, offset + 3000).join(''));
+	}
+	private questions = new Map<string, { after: string; finish: (text: string | null) => void }>();
+	private waitForReply(mention: Mention, signal: AbortSignal, expire: () => void) {
+		const key = [mention.channel, mention.replyTs, mention.user].join('/');
+		if (this.questions.has(key)) throw Error('Already waiting for a reply in this thread');
+		const stop = AbortSignal.any([signal, mention.signal]);
+		let cancel: () => void = () => {};
+		const answer = new Promise<string | null>((resolve) => {
+			const timer = setTimeout(
+				() => {
+					expire();
+					cancel();
+				},
+				24 * 60 * 60 * 1000
+			);
+			const finish = (text: string | null) => {
+				if (this.questions.get(key)?.finish !== finish) return;
+				clearTimeout(timer);
+				this.questions.delete(key);
+				stop.removeEventListener('abort', cancel);
+				resolve(text);
+			};
+			cancel = () => finish(null);
+			this.questions.set(key, { after: mention.ts, finish });
+			stop.addEventListener('abort', cancel, { once: true });
+		});
+		return { answer, cancel };
+	}
+	private consumed: string[] = [];
+	handoffReply(event: Record<string, unknown>) {
+		const { channel, thread_ts, user, text, ts } = event;
+		if (
+			!thread_ts ||
+			!ts ||
+			event.bot_id ||
+			event.subtype ||
+			typeof user !== 'string' ||
+			typeof text !== 'string' ||
+			!this.allowed(user)
+		)
+			return false;
+		const id = String(channel) + '/' + String(ts);
+		if (this.consumed.includes(id)) return true;
+		const pending = this.questions.get([channel, thread_ts, user].join('/'));
+		if (!pending || Number(ts) <= Number(pending.after)) return false;
+		const reply = slackMentionWords(text, this.deps.botUser());
+		if (!reply) return false;
+		this.consumed.push(id);
+		if (this.consumed.length > seenLimit) this.consumed.shift();
+		pending.finish(redactSecrets(reply));
+		return true;
+	}
+	async stoppedHandoff(
+		origin: Extract<HandoffOrigin, { channel: string }>,
+		bot: Bot,
+		chat: string
+	) {
+		if (!this.allowed(origin.requester)) return;
+		const name = slackLocalize(slackName(bot.name), origin.language),
+			l = origin.language;
+		await this.deps.api('chat.postMessage', {
+			channel: origin.channel,
+			thread_ts: origin.thread,
+			...slackButtons(t(l, '{bot} stopped before answering.').replace('{bot}', name), [
+				{
+					action: slackActions.openBot,
+					label: t(l, 'Open {bot}’s chat').replace('{bot}', bot.name),
+					value: bot.id + ':' + chat,
+				},
+			]),
+		});
+	}
+	private async signed(mention: Mention, bot: Bot, said: string) {
+		const name = slackName(bot.name),
+			l = mention.language;
+		const signature = slackLocalize(t(l, '{bot} · via Brigadir').replace('{bot}', name), l);
+		const post = {
+			channel: mention.channel,
+			thread_ts: mention.replyTs,
+			text: signature + '\n' + said,
+			unfurl_links: false,
+			unfurl_media: false,
+		};
+		if (this.deps.canCustomize?.() !== false) {
+			try {
+				await this.deps.api('chat.postMessage', {
+					...post,
+					username: bot.name,
+					icon_emoji: slackBotEmoji(bot),
+				});
+				return;
+			} catch (error) {
+				if (!reason(error).includes('missing_scope')) throw error;
+			}
+		}
+		await this.deps.api('chat.postMessage', post);
+	}
 	/**
 	 * spec/notifications-slack-notes-and-schedules#slack-agent: the bot only carries the message. The agent gets it with the thread, every
 	 * project and Brigadir's tasks; its `ACK: …` line goes out at once, then its answer, then the actions it asked for.
 	 */
-	private async agent(mention: Mention) {
+	private async agent(mention: Mention, mode?: 'myself' | 'listed') {
 		if (!this.deps.askCode) {
 			await this.reply(mention, slackReply.agentSilent);
 			return;
@@ -803,17 +1054,25 @@ export class SlackMentions {
 			where = { channel: mention.channel, replyTs: mention.replyTs },
 			working = this.working(where);
 		if (mention.signal.aborted) return;
+		const dispatch = !this.deps.bot ? this.deps.dispatcher?.() : undefined;
+		const roster = dispatch ? botRosterPrompt(await dispatch.list(), 'slack') : '';
+		if (mention.signal.aborted) return;
 		const stop = () => working.stop();
 		mention.signal.addEventListener('abort', stop, { once: true });
 		let acked: Promise<unknown> = working.show(slackStatus.working(mention.language));
 		const reply = await this.deps
 			.askCode(
 				projectId,
-				mention.text || '(The message only mentions you: read the thread above it.)',
+				(mode === 'myself'
+					? 'Handle this yourself without handing it off. '
+					: mode === 'listed'
+						? 'Use the updated bots_list result to answer. '
+						: '') + (mention.text || '(The message only mentions you: read the thread above it.)'),
 				mention.language,
 				this.sideThread(mention),
 				{
 					facts,
+					...(roster ? { roster } : {}),
 					...memory,
 					owner: this.owner(mention.user),
 					ack: (text) => {
@@ -842,6 +1101,17 @@ export class SlackMentions {
 		}
 		const { text, actions } = slackAgentSteps(reply),
 			said = text ? slackAgentAnswer(text) : null;
+		const handoff = actions.find((a) => a.kind === 'bot_handoff');
+		if (dispatch && handoff && mode !== 'myself') {
+			await working.clear();
+			await this.handoff(mention, handoff.bot, handoff.text);
+			return;
+		}
+		if (dispatch && !mode && actions.some((a) => a.kind === 'bots_list')) {
+			await working.clear();
+			await this.agent(mention, 'listed');
+			return;
+		}
 		// A message takes the line away; an answer that is only actions leaves none, so the line is cleared.
 		if (said) await this.reply(where, said);
 		else await working.clear();
@@ -1322,6 +1592,11 @@ export class SlackMentions {
 	}
 	/** spec/notifications-slack-notes-and-schedules#slack-agent: a plain reply in a thread whose agent session still waits goes to the agent. */
 	listens(channel: string, threadTs: string): boolean {
+		// spec/bots#handoff: while the requester has the floor, ordinary replies from
+		// other people must not restart Brigadir's dispatch session.
+		for (const key of this.questions.keys()) {
+			if (key.startsWith(channel + '/' + threadTs + '/')) return false;
+		}
 		return this.deps.sideSession?.(channel, threadTs)?.mode === 'aboutCode';
 	}
 	private sideThread(mention: Mention): SlackSideThread {
@@ -1488,7 +1763,7 @@ export class SlackMentions {
 		mention: Mention,
 		text: string,
 		buttons: { action: SlackButton['action']; label: string; task?: string }[],
-		keep: Pick<Pending, 'tasks' | 'drafts' | 'notes' | 'dms'> = {},
+		keep: Pick<Pending, 'tasks' | 'drafts' | 'notes' | 'dms' | 'handoff'> = {},
 		direct?: string
 	): Promise<string> {
 		this.prune();

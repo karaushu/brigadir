@@ -190,19 +190,22 @@ export function memoryLayers(shared: readonly MemoryEntry[], own: readonly Memor
 	};
 }
 /** spec/settings-modules-and-onboarding#memory-what: text that looks like a token, a key or a password is never kept. */
-export function memorySecret(value: string): boolean {
-	return (
-		/\b(xox[abposr]|xapp)-[A-Za-z0-9-]{8,}/.test(value) ||
-		/\b(sk|pk|rk)-[A-Za-z0-9_-]{16,}/.test(value) ||
-		/\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/.test(value) ||
-		/\bAKIA[0-9A-Z]{16}\b/.test(value) ||
-		/-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(value) ||
-		// Not `\b`: it is ASCII-only and never matches before `пароль` or `токен`.
-		/(?<![\p{L}\p{N}_])(password|passwd|пароль|token|токен|secret|api[_ -]?key)\s*[:=]\s*\S{4,}/iu.test(
-			value
-		) ||
-		randomToken(value)
+const secretPatterns = [
+	/\b(xox[abposr]|xapp)-[A-Za-z0-9-]{8,}/g,
+	/\b(sk|pk|rk)-[A-Za-z0-9_-]{16,}/g,
+	/\b(ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{20,}|\bgithub_pat_[A-Za-z0-9_]{20,}/g,
+	/\bAKIA[0-9A-Z]{16}\b/g,
+	/-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+	/(?<![\p{L}\p{N}_])(password|passwd|пароль|token|токен|secret|api[_ -]?key)\s*[:=]\s*\S{4,}/giu,
+];
+export function redactSecrets(value: string) {
+	for (const pattern of secretPatterns) value = value.replace(pattern, '[redacted]');
+	return value.replace(/(?<![\w/.-])[\w+-]{40,}={0,2}(?![\w/.-])/g, (token) =>
+		randomToken(token) ? '[redacted]' : token
 	);
+}
+export function memorySecret(value: string): boolean {
+	return redactSecrets(value) !== value;
 }
 /** A long random string: 40+ characters ending in base64 padding, or with upper and lower case and digits in one stretch
  * of 20+ between `-` or `_`. A git hash (lowercase hex) and a long name of short words with digits are ordinary text. */

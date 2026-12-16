@@ -150,7 +150,7 @@
 	box-shadow: var(--card-shadow), var(--ring-soft);
 }
 /* Cards span the log's 680 px column, two below the line before them (ui/ChatCard keeps its look). */
-.card {
+.card[data-brigadir-card] {
 	margin: 2px 0 0;
 }
 /* A done setting: one row, the check, `old → new`, Undo and Open in Settings — a card of radius 12, at least 48 tall. */
@@ -327,4 +327,32 @@
 .setupActions input {
 	flex: 1;
 	min-width: 120px;
+}
+
+.link:is([data-brigadir-card='handoff'], [data-brigadir-card='dispatch']) {
+	flex-wrap: wrap;
+}
+.link:is([data-brigadir-card='handoff'], [data-brigadir-card='dispatch']) > span {
+	flex-basis: 160px;
+}
+.questionText {
+	white-space: pre-wrap;
+}
+.handoffAnswer {
+	width: 100%;
+	min-width: 0;
+	color: var(--fg);
+	overflow-wrap: anywhere;
+}
+.handoffAnswer[data-folded='true'] {
+	max-height: var(--fold-height, 6lh);
+	overflow: hidden;
+}
+.handoffAnswer[data-folded='false'] {
+	animation: var(--motion-fade);
+}
+@media (prefers-reduced-motion: reduce) {
+	.handoffAnswer[data-folded='false'] {
+		animation: none;
+	}
 }

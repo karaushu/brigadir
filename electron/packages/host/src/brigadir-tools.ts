@@ -30,6 +30,20 @@ const task = z.string().trim().min(1).max(200);
 
 export const brigadirChatTools: readonly Tool[] = [
 	tool(
+		'bots_list',
+		'List the other bots, responsibilities, projects, triggers, current work, state and Slack route.',
+		{}
+	),
+	tool(
+		'bot_handoff',
+		'Pass a request to another bot. Prefer a name only if the request starts by addressing that bot. Otherwise match responsibility, projects and triggers. Supply all matching names as an array if ambiguous, [] if none.',
+		{
+			bot: z.union([task, z.array(task)]),
+			text: z.string().trim().min(1).max(20000),
+			origin: z.literal('chat'),
+		}
+	),
+	tool(
 		'settings_find',
 		"Find Brigadir's settings by words in any language, by key or by place in Settings. Returns each setting's key, place, allowed values, current value and whether the person must confirm a change.",
 		{ query: z.string().max(200).optional() },
@@ -121,7 +135,7 @@ export const brigadirChatTools: readonly Tool[] = [
 	),
 	tool(
 		'create_task',
-		'Propose a new task: a card with Start and Decline in the chat; waits for the person. projects: the main project first, the others join as folders. base: the branch to start from, only when the person named one. Returns the task id, or declined.',
+		'Propose a new task: a card with Start and Decline in the chat; waits for the person except during a handoff, when the proposal stays in Needs you and you continue immediately. projects: the main project first, the others join as folders. base: the branch to start from, only when the person named one. Returns the task id, or declined.',
 		{
 			projects: z.array(z.string().trim().min(1).max(200)).min(1).max(10),
 			title: z.string().trim().min(1).max(80),
@@ -253,6 +267,8 @@ export const brigadirChatTools: readonly Tool[] = [
 const served = new Map<string, Served>();
 /** spec/bots#agent: Brigadir's own tools — its settings and setups; another bot's chat has none of them. */
 export const brigadirOnlyTools: readonly string[] = [
+	'bots_list',
+	'bot_handoff',
 	'settings_find',
 	'settings_set',
 	'settings_open',

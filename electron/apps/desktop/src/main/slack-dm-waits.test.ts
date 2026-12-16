@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { SlackDmWait } from '@brigadir/core';
-import { SlackDmWaits, type SlackDmWaitInput } from './slack-dm-waits';
+import { SlackDmWaits, type SlackDmIdentity, type SlackDmWaitInput } from './slack-dm-waits';
 
 const roots: string[] = [];
 const all: SlackDmWaits[] = [];
@@ -60,10 +60,13 @@ async function setup(options: { root?: string; holdMs?: number; gate?: Promise<v
 	const state = {
 		now: start,
 		ready: true,
-		identity: { by: 'U1AB', bot: 'UBOT' as string | null, team: 'T0ACME' as string | null },
+		/** `null` — no `auth.test` has confirmed the token in use. */
+		identity: { by: 'U1AB', bot: 'UBOT', team: 'T0ACME' } as SlackDmIdentity | null,
 		ours: true,
 		/** The file cannot be written. */
 		unwritable: false,
+		/** Runs when a write of the file begins: what changes while it is written. */
+		onWrite: null as (() => void) | null,
 		helper: (async () => null) as (prompt: string) => Promise<string | null>,
 		/** What Slack answers to a call; a throw is a refusal. */
 		slack: ((call) => ({ ok: true, channel: call.body.channel, ts: '3000.000100' })) as (
@@ -76,6 +79,7 @@ async function setup(options: { root?: string; holdMs?: number; gate?: Promise<v
 		told: { channel: string; ts: string; lines: string[] }[] = [];
 	const waits = new SlackDmWaits({
 		file: async (write) => {
+			if (write) state.onWrite?.();
 			if (write && state.unwritable) throw new Error('EACCES');
 			// The read of the file at start takes as long as a test says.
 			if (!write) await options.gate;
@@ -90,7 +94,7 @@ async function setup(options: { root?: string; holdMs?: number; gate?: Promise<v
 			prompts.push(prompt);
 			return state.helper(prompt);
 		},
-		identity: () => ({ ...state.identity }),
+		identity: () => (state.identity ? { ...state.identity } : null),
 		ours: () => state.ours,
 		pass: (payload) => void passed.push(payload),
 		told: (channel, ts, lines) => void told.push({ channel, ts, lines }),
@@ -132,8 +136,15 @@ async function setup(options: { root?: string; holdMs?: number; gate?: Promise<v
 		/** What the bot posted to a DM: only the answer on a condition may be there. */
 		direct: () => posts().filter((call) => String(call.body.channel).startsWith('D')),
 		saved: async () =>
-			JSON.parse(await readFile(file, 'utf8')) as { schemaVersion: number; waits: SlackDmWait[] },
+			JSON.parse(await readFile(file, 'utf8')) as {
+				schemaVersion: number;
+				sealed: Record<string, string>;
+				taken: { channel: string; ts: string }[];
+				waits: SlackDmWait[];
+			},
 		raw: () => readFile(file, 'utf8'),
+		/** The waits as the store holds them now: what a write that begins is about to put in the file. */
+		peek: () => (waits as unknown as { waits: SlackDmWait[] }).waits,
 		/** A wait for a sent message, as `dmSend` opens it. */
 		open: (extra: Partial<SlackDmWaitInput> = {}) => {
 			const wait = input(extra);
@@ -172,6 +183,8 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			const saved = await test.saved();
 			expect(saved).toEqual({
 				schemaVersion: 1,
+				sealed: {},
+				taken: [],
 				waits: [
 					{
 						id: expect.stringMatching(/^[0-9a-f]{16}$/),
@@ -191,7 +204,9 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			});
 			expect(await test.waits.list()).toEqual(saved.waits);
 			// Rule 10: sorted keys, 2-space indent.
-			expect(await test.raw()).toMatch(/^\{\n {2}"schemaVersion": 1,\n {2}"waits": \[/);
+			expect(await test.raw()).toMatch(
+				/^\{\n {2}"schemaVersion": 1,\n {2}"sealed": \{\},\n {2}"taken": \[\],\n {2}"waits": \[/
+			);
 			// Opening a wait says nothing to anyone.
 			expect(test.calls).toEqual([]);
 		});
@@ -231,14 +246,19 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			expect(test.calls).toEqual([]);
 		});
 
-		it('opens no wait without the bot user, the workspace or the same person', async () => {
+		it('opens no wait while the identity is not confirmed, for another person’s request or for the person’s own DM', async () => {
 			const test = await setup();
-			test.state.identity.bot = null;
-			expect(await test.open()).toBe('unsaved');
-			test.state.identity = { by: 'U1AB', bot: 'UBOT', team: null };
+			const known = test.state.identity;
+			test.state.identity = null;
 			expect(await test.open()).toBe('unsaved');
 			test.state.identity = { by: 'U9ZZ', bot: 'UBOT', team: 'T0ACME' };
 			expect(await test.open()).toBe('unsaved');
+			// The person is never their own recipient.
+			test.state.identity = known;
+			expect(
+				await test.open({ to: 'U1AB', name: 'Andy', dm: { channel: 'D0SELF', ts: '1000.000100' } })
+			).toBe('unsaved');
+			await expect(test.raw()).rejects.toThrow();
 			expect(await test.waits.list()).toEqual([]);
 			expect(test.waits.claim(reply())).toBe(false);
 		});
@@ -522,6 +542,8 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 		for (const [what, answer] of [
 			['no helper agent', async () => null],
 			['another word', async () => 'It depends on what works means.'],
+			['a sentence that holds both words', async () => 'YES or NO? NO'],
+			['the word with a reason after it', async () => 'Yes, it works'],
 			['a helper that fails', async () => Promise.reject(new Error('window spent'))],
 		] as const)
 			it(`ends the wait with «could not check» and sends nothing on ${what}`, async () => {
@@ -726,9 +748,10 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 				await test.drain();
 				expect(test.origin()).toEqual([line]);
 				// Written with the wait: a restart would still tell the person.
-				expect((await test.saved()).waits).toMatchObject([
-					{ state: 'report', report: { text: line, tries: 1 } },
-				]);
+				const kept = (await test.saved()).waits;
+				expect(kept).toMatchObject([{ state: 'report' }]);
+				// The refusal passes: the mark of a begun post is cleared, so the line is posted again.
+				expect(kept[0]!.report).toEqual({ text: line, tries: 1 });
 				// Once per pass.
 				for (let posted = 2; posted <= 4; posted++) {
 					await test.waits.poll();
@@ -1057,13 +1080,22 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			expect(test.waits.claim(inThread())).toBe(true);
 			const late = reply({ text: 'second' });
 			expect(test.waits.claim(late)).toBe(true);
+			expect(test.waits.taken('D0IGOR', late.event.ts)).toBe(true);
 			verdict.resolve('YES');
 			await test.drain();
 			expect(test.direct()).toHaveLength(1);
 			expect(test.prompts).toHaveLength(1);
-			// It is a message like any other, once.
+			// It is a message like any other, once: it is no taken reply any more, in memory and in the file.
 			expect(test.passed).toEqual([late]);
+			expect(test.waits.taken('D0IGOR', late.event.ts)).toBe(false);
+			expect((await test.saved()).taken.map((item) => item.ts)).not.toContain(late.event.ts);
+			expect((await test.saved()).taken).toHaveLength(1);
 			expect(test.waits.claim(late)).toBe(false);
+			// A new store over the same file does not hold it either.
+			await test.waits.dispose();
+			const again = await setup({ root: test.dir });
+			expect(again.waits.taken('D0IGOR', late.event.ts)).toBe(false);
+			expect(again.waits.taken('D0IGOR', (await again.saved()).taken[0]!.ts)).toBe(true);
 		});
 	});
 
@@ -1072,7 +1104,6 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			['member ID', { by: 'U9ZZ', bot: 'UBOT', team: 'T0ACME' }],
 			['bot user', { by: 'U1AB', bot: 'UOTHER', team: 'T0ACME' }],
 			['workspace', { by: 'U1AB', bot: 'UBOT', team: 'T1OTHER' }],
-			['token (no bot user known)', { by: 'U1AB', bot: null, team: null }],
 		] as const) {
 			it(`drops a wait without a word when the ${what} changed before the reply`, async () => {
 				const test = await setup();
@@ -1122,12 +1153,488 @@ describe('SlackDmWaits (spec/notifications-slack-notes-and-schedules#slack-dm-wa
 			await test.drain();
 			expect((await test.waits.list()).map((wait) => wait.state)).toEqual(['open', 'report']);
 			test.state.ready = true;
-			test.state.identity.team = 'T1OTHER';
+			test.state.identity = { by: 'U1AB', bot: 'UBOT', team: 'T1OTHER' };
 			test.state.now = start + 30 * hour;
 			await test.waits.poll();
 			expect(test.calls).toEqual([]);
 			expect(await test.waits.list()).toEqual([]);
 			expect((await test.saved()).waits).toEqual([]);
+		});
+	});
+
+	describe('the replies taken, by id', () => {
+		it('remembers a taken reply in memory and in the file, never its text, and across a restart', async () => {
+			const test = await setup();
+			await test.open();
+			await test.open({ dm: { channel: 'D0IGOR', ts: '1000.000200' } });
+			const own = reply(),
+				foreign = reply({ user: 'U3QA0001', channel: 'D0OLIA' }),
+				mine = inThread();
+			// Ambiguous, and another person's: not taken.
+			expect(test.waits.claim(own)).toBe(false);
+			expect(test.waits.claim(foreign)).toBe(false);
+			expect(test.waits.claim(mine)).toBe(true);
+			expect(test.waits.taken('D0IGOR', mine.event.ts)).toBe(true);
+			expect(test.waits.taken('D0IGOR', own.event.ts)).toBe(false);
+			expect(test.waits.taken('D0OLIA', foreign.event.ts)).toBe(false);
+			// The id is the channel and the time together.
+			expect(test.waits.taken('D0OLIA', mine.event.ts)).toBe(false);
+			expect(test.waits.taken('D0IGOR', '1000.000100')).toBe(false);
+			await test.drain();
+			expect((await test.saved()).taken).toEqual([{ channel: 'D0IGOR', ts: mine.event.ts }]);
+			await expectNoLeak(test);
+
+			await test.waits.dispose();
+			const again = await setup({ root: test.dir });
+			expect(again.waits.taken('D0IGOR', mine.event.ts)).toBe(true);
+			expect(again.waits.taken('D0IGOR', own.event.ts)).toBe(false);
+			// Slack delivers it again after the restart: still taken, nothing more is said.
+			expect(again.waits.claim(mine)).toBe(true);
+			await again.drain();
+			expect(again.calls).toEqual([]);
+			expect(again.passed).toEqual([]);
+			// The other wait survived and keeps the list when it writes.
+			expect(again.waits.claim(reply())).toBe(true);
+			await again.drain();
+			expect((await again.saved()).taken).toHaveLength(2);
+			expect((await again.saved()).taken[0]).toEqual({ channel: 'D0IGOR', ts: mine.event.ts });
+		});
+
+		it('keeps the newest 500 ids of a file and nothing but the id', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
+			roots.push(root);
+			await writeFile(
+				join(root, 'dm-waits.json'),
+				JSON.stringify({
+					schemaVersion: 1,
+					taken: [
+						'D0X/1.0',
+						{ channel: 1, ts: '5.0' },
+						{ channel: 'D0X' },
+						...Array.from({ length: 600 }, (_, index) => ({
+							channel: 'D0X',
+							ts: `${index}.0`,
+							text: secret,
+						})),
+					],
+					waits: [],
+				})
+			);
+			const test = await setup({ root });
+			expect(test.waits.taken('D0X', '0.0')).toBe(false);
+			expect(test.waits.taken('D0X', '99.0')).toBe(false);
+			expect(test.waits.taken('D0X', '100.0')).toBe(true);
+			expect(test.waits.taken('D0X', '599.0')).toBe(true);
+			// A broken entry is no id.
+			expect(test.waits.taken('D0X', '1.0')).toBe(false);
+			// The next write keeps the ids alone.
+			expect(await test.open()).toBe('ok');
+			const saved = await test.saved();
+			expect(saved.taken).toHaveLength(500);
+			expect(saved.taken[0]).toEqual({ channel: 'D0X', ts: '100.0' });
+			expect(await test.raw()).not.toContain(secret);
+		});
+	});
+
+	describe('an identity auth.test has not confirmed', () => {
+		it('removes nothing and posts nothing on a pass, and goes on once the identity is known', async () => {
+			const test = await setup();
+			await test.open({ then });
+			await test.open({
+				to: 'U3QA0001',
+				name: 'Olia',
+				dm: { channel: 'D0OLIA', ts: '1000.000100' },
+			});
+			// Olia's wait has only its line left.
+			test.state.ready = false;
+			expect(test.waits.claim(reply({ user: 'U3QA0001', channel: 'D0OLIA' }))).toBe(true);
+			await test.drain();
+			test.state.ready = true;
+			const known = test.state.identity;
+			test.state.identity = null;
+			test.state.helper = async () => 'YES';
+			await test.waits.poll();
+			// No new wait, and a reply is not taken: the wait stays.
+			expect(await test.open({ dm: { channel: 'D0IGOR', ts: '1000.000900' } })).toBe('unsaved');
+			const early = inThread();
+			expect(test.waits.claim(early)).toBe(false);
+			expect(test.waits.taken('D0IGOR', early.event.ts)).toBe(false);
+			// Past the deadline too.
+			test.state.now = start + 25 * hour;
+			await test.waits.poll();
+			await test.waits.poll();
+			expect(test.waits.claim(inThread())).toBe(false);
+			await test.drain();
+			expect(test.calls).toEqual([]);
+			expect(test.prompts).toEqual([]);
+			expect(test.passed).toEqual([]);
+			expect((await test.waits.list()).map((wait) => [wait.to, wait.state])).toEqual([
+				['U6IE0001', 'open'],
+				['U3QA0001', 'report'],
+			]);
+			expect((await test.saved()).waits.map((wait) => wait.state)).toEqual(['open', 'report']);
+
+			test.state.identity = known;
+			await test.waits.poll();
+			expect(test.origin().sort()).toEqual([
+				'<@U1AB> ⌛ *No reply from Igor* in 24 h',
+				'<@U1AB> 💬 *Olia replied* to the direct message',
+			]);
+			expect(test.direct()).toEqual([]);
+			expect((await test.saved()).waits).toEqual([]);
+		});
+
+		it('takes the reply once the identity is confirmed again', async () => {
+			const test = await setup();
+			await test.open();
+			const known = test.state.identity;
+			test.state.identity = null;
+			const payload = inThread();
+			expect(test.waits.claim(payload)).toBe(false);
+			await test.drain();
+			expect((await test.waits.list()).map((wait) => wait.state)).toEqual(['open']);
+			test.state.identity = known;
+			expect(test.waits.claim(payload)).toBe(true);
+			await test.drain();
+			expect(test.origin()).toEqual(['<@U1AB> 💬 *Igor replied* to the direct message']);
+		});
+
+		it('sends no answer and drops the wait when the identity turns another bot’s while `replying` is written', async () => {
+			const test = await setup();
+			await test.open({ then });
+			const known = test.state.identity;
+			test.state.helper = async () => 'YES';
+			test.state.onWrite = () => {
+				if (test.peek()[0]?.state === 'replying')
+					test.state.identity = { by: 'U1AB', bot: 'UOTHER', team: 'T0ACME' };
+			};
+			expect(test.waits.claim(inThread())).toBe(true);
+			await test.drain();
+			expect(test.prompts).toHaveLength(1);
+			expect(test.calls).toEqual([]);
+			expect(await test.waits.list()).toEqual([]);
+			expect((await test.saved()).waits).toEqual([]);
+			// Not later either, with the first identity back.
+			test.state.onWrite = null;
+			test.state.identity = known;
+			await test.waits.poll();
+			await test.waits.poll();
+			expect(test.calls).toEqual([]);
+		});
+
+		it('sends no answer when the identity turns unknown while `replying` is written, and tells the person once it is known', async () => {
+			const test = await setup();
+			await test.open({ then });
+			const known = test.state.identity,
+				line =
+					'<@U1AB> 💬 *Igor replied* — the condition was met, but the answer was not sent: Slack had not confirmed the bot at that moment';
+			test.state.helper = async () => 'YES';
+			test.state.onWrite = () => {
+				if (test.peek()[0]?.state === 'replying') test.state.identity = null;
+			};
+			expect(test.waits.claim(inThread())).toBe(true);
+			await test.drain();
+			await test.waits.poll();
+			expect(test.prompts).toHaveLength(1);
+			expect(test.calls).toEqual([]);
+			// Kept with its line, in the file too.
+			expect((await test.saved()).waits).toMatchObject([
+				{ state: 'report', report: { text: line, tries: 0 } },
+			]);
+			test.state.onWrite = null;
+			test.state.identity = known;
+			await test.waits.poll();
+			expect(test.origin()).toEqual([line]);
+			expect(test.direct()).toEqual([]);
+			expect((await test.saved()).waits).toEqual([]);
+			await test.waits.poll();
+			expect(test.calls).toHaveLength(1);
+			await expectNoLeak(test);
+		});
+
+		it('posts no line and drops the wait when the identity turns another bot’s while the post is written', async () => {
+			const test = await setup();
+			await test.open();
+			test.state.onWrite = () => {
+				// The write that marks the post as begun.
+				if (test.peek()[0]?.report?.posting)
+					test.state.identity = { by: 'U1AB', bot: 'UOTHER', team: 'T0ACME' };
+			};
+			expect(test.waits.claim(inThread())).toBe(true);
+			await test.drain();
+			expect(test.calls).toEqual([]);
+			expect(test.told).toEqual([]);
+			expect(await test.waits.list()).toEqual([]);
+			expect((await test.saved()).waits).toEqual([]);
+			await test.waits.poll();
+			expect(test.calls).toEqual([]);
+		});
+
+		it('keeps the line when the identity turns unknown while the post is written, and posts it once it is known', async () => {
+			const test = await setup();
+			await test.open();
+			const line = '<@U1AB> 💬 *Igor replied* to the direct message';
+			test.state.onWrite = () => {
+				if (test.peek()[0]?.report?.posting) test.state.identity = null;
+			};
+			expect(test.waits.claim(inThread())).toBe(true);
+			await test.drain();
+			await test.waits.poll();
+			expect(test.calls).toEqual([]);
+			expect((await test.waits.list()).map((wait) => [wait.state, wait.report?.text])).toEqual([
+				['report', line],
+			]);
+			// The file does not say the post has begun: a restart would still post the line.
+			const kept = (await test.saved()).waits;
+			expect(kept).toHaveLength(1);
+			expect(kept[0]!.report).toEqual({ text: line, tries: 0 });
+			await test.waits.dispose();
+			test.state.onWrite = null;
+			const again = await setup({ root: test.dir });
+			await again.waits.poll();
+			expect(again.origin()).toEqual([line]);
+			expect((await again.saved()).waits).toEqual([]);
+			await again.waits.poll();
+			expect(again.origin()).toHaveLength(1);
+		});
+	});
+
+	describe('a post that has begun (`report.posting`)', () => {
+		const line = '<@U1AB> 💬 *Igor replied* to the direct message';
+		it('is written to the file before the line goes out', async () => {
+			const test = await setup();
+			await test.open();
+			const at = { post: '' };
+			test.state.slack = (call) => {
+				if (call.body.channel === 'C0DEPLOY') at.post = readFileSync(test.file, 'utf8');
+				return { ok: true, channel: call.body.channel, ts: '3000.000100' };
+			};
+			expect(test.waits.claim(inThread())).toBe(true);
+			await test.drain();
+			const written = JSON.parse(at.post) as { waits: SlackDmWait[] };
+			expect(written.waits).toHaveLength(1);
+			expect(written.waits[0]).toMatchObject({
+				state: 'report',
+				report: { text: line, tries: 0, posting: true },
+			});
+			expect(at.post).not.toContain(secret);
+			expect((await test.saved()).waits).toEqual([]);
+		});
+
+		it('is not made again after a restart: the wait is gone and nothing is posted', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
+			roots.push(root);
+			await writeFile(
+				join(root, 'dm-waits.json'),
+				JSON.stringify({
+					schemaVersion: 1,
+					taken: [],
+					waits: [
+						record({ state: 'report', report: { text: line, tries: 0, posting: true } }),
+						record({
+							id: 'w2',
+							to: 'U3QA0001',
+							name: 'Olia',
+							dm: { channel: 'D0OLIA', ts: '1000.000100' },
+							state: 'report',
+							report: { text: '<@U1AB> 💬 *Olia replied* to the direct message', tries: 1 },
+						}),
+					],
+				})
+			);
+			const test = await setup({ root });
+			expect((await test.waits.list()).map((wait) => wait.id)).toEqual(['w2']);
+			await test.waits.poll();
+			await test.waits.poll();
+			// Only the line whose post had not begun.
+			expect(test.origin()).toEqual(['<@U1AB> 💬 *Olia replied* to the direct message']);
+			expect((await test.saved()).waits).toEqual([]);
+		});
+
+		it('posts nothing when its write fails, and tries again on a later pass', async () => {
+			const test = await setup();
+			await test.open();
+			test.state.onWrite = () => {
+				// The wait's last line is written; the mark of the post is not.
+				if (test.peek()[0]?.report?.posting) test.state.unwritable = true;
+			};
+			expect(test.waits.claim(inThread())).toBe(true);
+			await test.drain();
+			expect(test.calls).toEqual([]);
+			expect((await test.waits.list()).map((wait) => wait.report)).toEqual([
+				{ text: line, tries: 0 },
+			]);
+			await test.waits.poll();
+			expect(test.calls).toEqual([]);
+			test.state.onWrite = null;
+			test.state.unwritable = false;
+			await test.waits.poll();
+			expect(test.origin()).toEqual([line]);
+			expect((await test.saved()).waits).toEqual([]);
+			await test.waits.poll();
+			expect(test.origin()).toHaveLength(1);
+		});
+	});
+
+	describe('a reply taken in time, still being checked at the deadline', () => {
+		for (const [answer, lines, answers] of [
+			[
+				'YES',
+				['<@U1AB> 💬 *Igor replied* — ✅ the condition was met, the answer was sent'],
+				['Thanks, Igor!'],
+			],
+			[
+				'NO',
+				[
+					'<@U1AB> 💬 *Igor replied* — the condition is not met yet, still waiting',
+					'<@U1AB> ⌛ *Igor replied, but the condition was not met* in 24 h',
+				],
+				[],
+			],
+			[null, ['<@U1AB> 💬 *Igor replied* — could not check the condition, nothing was sent'], []],
+		] as const)
+			it(`is handled before the timeout: the helper says ${answer}`, async () => {
+				const test = await setup();
+				await test.open({ then });
+				const verdict = deferred<string | null>();
+				test.state.helper = () => verdict.promise;
+				test.state.now = start + 24 * hour - 1;
+				expect(test.waits.claim(inThread())).toBe(true);
+				await vi.waitFor(() => expect(test.prompts).toHaveLength(1));
+				// The deadline passes while the helper thinks; the pass runs twice.
+				test.state.now = start + 25 * hour;
+				const passes = [test.waits.poll(), test.waits.poll()];
+				// A message after the deadline is not a reply, whatever the helper would say of it.
+				expect(test.waits.claim(inThread({ text: 'late' }))).toBe(false);
+				expect(test.waits.claim(reply({ text: 'late' }))).toBe(false);
+				expect(test.calls).toEqual([]);
+				verdict.resolve(answer);
+				await Promise.all(passes);
+				await test.drain();
+				await test.waits.poll();
+				await test.waits.poll();
+				expect(test.origin()).toEqual(lines);
+				expect(test.direct().map((call) => call.body.text)).toEqual(answers);
+				expect(test.prompts).toHaveLength(1);
+				expect(test.passed).toEqual([]);
+				expect((await test.saved()).waits).toEqual([]);
+				expect(test.waits.claim(inThread())).toBe(false);
+			});
+	});
+
+	describe('a taken reply’s id on disk', () => {
+		it('is in the file before the helper reads the reply', async () => {
+			const test = await setup();
+			await test.open({ then });
+			const payload = inThread();
+			const at = { check: '' };
+			test.state.helper = async () => {
+				at.check = readFileSync(test.file, 'utf8');
+				return 'NO';
+			};
+			expect(test.waits.claim(payload)).toBe(true);
+			await test.drain();
+			expect(test.prompts).toHaveLength(1);
+			const written = JSON.parse(at.check) as { taken: unknown[]; waits: SlackDmWait[] };
+			expect(written.taken).toEqual([{ channel: 'D0IGOR', ts: payload.event.ts }]);
+			expect(written.waits).toMatchObject([{ state: 'open' }]);
+			expect(at.check).not.toContain(secret);
+		});
+
+		it('is written at once for a reply without a condition too', async () => {
+			const test = await setup();
+			await test.open();
+			const payload = inThread();
+			const at = { post: '' };
+			test.state.slack = (call) => {
+				at.post = readFileSync(test.file, 'utf8');
+				return { ok: true, channel: call.body.channel, ts: '3000.000100' };
+			};
+			expect(test.waits.claim(payload)).toBe(true);
+			await test.drain();
+			expect((JSON.parse(at.post) as { taken: unknown[] }).taken).toEqual([
+				{ channel: 'D0IGOR', ts: payload.event.ts },
+			]);
+		});
+
+		it('keeps the reply from the helper when it cannot be written: «could not check», nothing to the recipient', async () => {
+			const test = await setup();
+			await test.open({ then });
+			test.state.helper = async () => 'YES';
+			// The file cannot be written while the wait is open; its last line can.
+			test.state.onWrite = () => {
+				if (test.peek()[0]?.state === 'open') throw new Error('EACCES');
+			};
+			expect(test.waits.claim(inThread())).toBe(true);
+			await test.drain();
+			expect(test.prompts).toEqual([]);
+			expect(test.direct()).toEqual([]);
+			expect(test.origin()).toEqual([
+				'<@U1AB> 💬 *Igor replied* — could not check the condition, nothing was sent',
+			]);
+			expect(await test.waits.list()).toEqual([]);
+			expect(JSON.stringify(test.calls)).not.toContain(secret);
+		});
+
+		it('seals a DM up to the newest id that left the 500, persisted and read back', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-dm-waits-'));
+			roots.push(root);
+			await writeFile(
+				join(root, 'dm-waits.json'),
+				JSON.stringify({
+					schemaVersion: 1,
+					sealed: {},
+					taken: [
+						{ channel: 'D0IGOR', ts: '1500.000100' },
+						{ channel: 'D0IGOR', ts: '1200.000100' },
+						...Array.from({ length: 498 }, (_, index) => ({
+							channel: 'D0X',
+							ts: `${index + 1}.0`,
+						})),
+					],
+					waits: [record(), record({ id: 'w2', dm: { channel: 'D0IGOR', ts: '1000.000200' } })],
+				})
+			);
+			const test = await setup({ root });
+			// Nothing is sealed while every id is in the list.
+			expect(test.waits.taken('D0IGOR', '1500.000100')).toBe(true);
+			expect(test.waits.taken('D0IGOR', '1400.000100')).toBe(false);
+			const first = inThread(),
+				second = reply({ thread_ts: '1000.000200' });
+			expect(test.waits.claim(first)).toBe(true);
+			await test.drain();
+			expect((await test.saved()).sealed).toEqual({ D0IGOR: '1500.000100' });
+			expect(test.waits.claim(second)).toBe(true);
+			await test.drain();
+			const answers = (store: SlackDmWaits) => [
+				// Up to the sealed time, whatever the message.
+				store.taken('D0IGOR', '1500.000100'),
+				store.taken('D0IGOR', '1200.000100'),
+				store.taken('D0IGOR', '1400.000100'),
+				store.taken('D0IGOR', '1.000100'),
+				// The two just taken are in the list.
+				store.taken('D0IGOR', first.event.ts),
+				store.taken('D0IGOR', second.event.ts),
+				// Later ones of that channel, and other channels.
+				store.taken('D0IGOR', '1500.000200'),
+				store.taken('D0IGOR', '2999.000100'),
+				store.taken('D0OLIA', '1.000100'),
+				store.taken('D0X', '0.5'),
+				store.taken('D0X', '3.0'),
+			];
+			const expected = [true, true, true, true, true, true, false, false, false, false, true];
+			expect(answers(test.waits)).toEqual(expected);
+			const saved = await test.saved();
+			// The older id that left after it does not lower the seal.
+			expect(saved.sealed).toEqual({ D0IGOR: '1500.000100' });
+			expect(saved.taken).toHaveLength(500);
+			expect(saved.taken.slice(-2)).toEqual([
+				{ channel: 'D0IGOR', ts: first.event.ts },
+				{ channel: 'D0IGOR', ts: second.event.ts },
+			]);
+			await test.waits.dispose();
+			const again = await setup({ root });
+			expect(answers(again.waits)).toEqual(expected);
 		});
 	});
 });

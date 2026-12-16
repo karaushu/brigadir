@@ -228,6 +228,20 @@ describe('a wait for the reply to a direct message (spec/notifications-slack-not
 				isSlackDmWait(wait({ state: 'report', report: { text: '<@U1AB> …', tries: 4 } }))
 			).toBe(true);
 		});
+		it('accepts a line whose post has begun (`posting: true`) and no other value of it', () => {
+			const posting = (value: unknown) =>
+				isSlackDmWait({
+					...wait(),
+					state: 'report',
+					report: { text: 'x', tries: 1, posting: value },
+				});
+			expect(posting(true)).toBe(true);
+			expect(posting(undefined)).toBe(true);
+			expect(posting(false)).toBe(false);
+			expect(posting('true')).toBe(false);
+			expect(posting(1)).toBe(false);
+			expect(posting(null)).toBe(false);
+		});
 		it('rejects a broken record', () => {
 			const broken = (extra: Record<string, unknown>) => isSlackDmWait({ ...wait(), ...extra });
 			expect(isSlackDmWait(null)).toBe(false);
@@ -268,7 +282,20 @@ describe('a wait for the reply to a direct message (spec/notifications-slack-not
 			expect(slackDmVerdict('**YES**')).toBe(true);
 			expect(slackDmVerdict('`yes`')).toBe(true);
 			expect(slackDmVerdict('NO')).toBe(false);
-			expect(slackDmVerdict('No, the reply says it is broken')).toBe(false);
+			expect(slackDmVerdict('yes.')).toBe(true);
+			expect(slackDmVerdict('Yes!')).toBe(true);
+			expect(slackDmVerdict('«Yes»')).toBe(true);
+			expect(slackDmVerdict('"no"')).toBe(false);
+			expect(slackDmVerdict('**NO**')).toBe(false);
+			expect(slackDmVerdict('_no_.\n')).toBe(false);
+			// Only the word on its own: a sentence that holds it is no verdict.
+			expect(slackDmVerdict('YES or NO? NO')).toBeNull();
+			expect(slackDmVerdict('Yes, it works')).toBeNull();
+			expect(slackDmVerdict('No, the reply says it is broken')).toBeNull();
+			expect(slackDmVerdict('NO because the build is red')).toBeNull();
+			expect(slackDmVerdict('YESNO')).toBeNull();
+			expect(slackDmVerdict('yes no')).toBeNull();
+			expect(slackDmVerdict('yes\nno')).toBeNull();
 			expect(slackDmVerdict('«no»')).toBe(false);
 			expect(slackDmVerdict(null)).toBeNull();
 			expect(slackDmVerdict('')).toBeNull();

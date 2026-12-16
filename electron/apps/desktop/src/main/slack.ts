@@ -127,6 +127,8 @@ export class Slack {
 	private botUser: string | null = null;
 	/** The workspace of the last `auth.test` (`team_id`): a wait for a DM's reply is run only in the one it was made in. */
 	private teamId: string | null = null;
+	/** The bot token `auth.test` answered `botUser` and `teamId` for: with another token in use they say nothing yet. */
+	private confirmedToken: string | null = null;
 	/** spec/notifications-slack-notes-and-schedules#slack-agent-post: the bot's name as Slack shows it (display name), else its username. */
 	private botName: string | null = null;
 	/** The name last written to `slack-bot.json`; `undefined` — not written in this run. */
@@ -195,11 +197,11 @@ export class Slack {
 					file: (write) => this.file('dm-waits.json', write),
 					api: (method, body) => this.call(method, body),
 					helper: (prompt, limit) => deps.brigadir!.helper(prompt, limit),
-					identity: () => ({
-						by: this.deps.settings().memberId,
-						bot: this.botUser,
-						team: this.teamId,
-					}),
+					// Known only for the token `auth.test` confirmed: a replaced token says nothing until Slack answers for it.
+					identity: () =>
+						this.token && this.token.value === this.confirmedToken && this.botUser && this.teamId
+							? { by: this.deps.settings().memberId, bot: this.botUser, team: this.teamId }
+							: null,
 					ours: (payload) => isRecord(payload.event) && this.botDm(payload, payload.event),
 					pass: (payload) => void this.route('events_api', payload),
 					told: (channel, ts, lines) => deps.brigadir!.actionResults?.(channel, ts, lines),
@@ -253,7 +255,12 @@ export class Slack {
 					taskOfThread: (channel, ts) => this.taskOfThread(channel, ts),
 					threadStarted: (task, thread) => this.threadStarted(task, thread),
 					...(deps.workingEveryMs ? { workingEveryMs: deps.workingEveryMs } : {}),
-					...(dmWaits ? { dmSending: (to: string) => dmWaits.sending(to) } : {}),
+					...(dmWaits
+						? {
+								dmSending: (to: string) => dmWaits.sending(to),
+								dmTaken: (channel: string, ts: string) => dmWaits.taken(channel, ts),
+							}
+						: {}),
 					...(watches
 						? {
 								watch: (inputs) => watches.add(inputs),
@@ -370,9 +377,13 @@ export class Slack {
 		const { source, file } = this.token;
 		this.set({ state: 'checking', source, file });
 		try {
-			const auth = await this.call('auth.test', {});
+			// The answer belongs to the token it was asked with: one that comes after the token changed says nothing.
+			const checked = this.token.value,
+				auth = await this.call('auth.test', {}, { token: checked });
+			if (this.token?.value !== checked) return this.state();
 			this.botUser = typeof auth.user_id === 'string' ? auth.user_id : null;
 			this.teamId = typeof auth.team_id === 'string' ? auth.team_id : null;
+			this.confirmedToken = checked;
 			this.botName = null;
 			this.set({
 				state: 'on',

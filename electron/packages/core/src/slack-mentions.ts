@@ -530,6 +530,7 @@ export const slackReply = {
 	dmNoDirectory: 'the bot lacks the users:read permission: mention the person with @',
 	dmNoWrite: 'the bot lacks the chat:write permission',
 	dmNotPerson: 'a direct message goes only to a person',
+	dmNotSelf: 'a direct message from the bot goes to another person, not to you',
 	dmEmpty: 'nothing is left of the message to send',
 	dmRateLimited: 'Slack is limiting the bot’s requests: try again later',
 	dmDirectoryPartial:
@@ -642,7 +643,12 @@ const ukPhrases: [string, string][] = [
 		'боту бракує дозволу users:read: згадай людину через @',
 	],
 	['the bot lacks the chat:write permission', 'боту бракує дозволу chat:write'],
+	[
+		'a direct message from the bot goes to another person, not to you',
+		'особисте повідомлення від бота йде іншій людині, не тобі',
+	],
 	['a direct message goes only to a person', 'особисте повідомлення йде лише людині'],
+	['Slack had not confirmed the bot at that moment', 'Slack на той момент не підтвердив бота'],
 	[
 		'the workspace has too many people to find one by name: mention the person with @',
 		'у просторі забагато людей, щоб знайти когось за іменем: згадай людину через @',

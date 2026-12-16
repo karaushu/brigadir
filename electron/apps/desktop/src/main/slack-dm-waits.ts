@@ -30,6 +30,8 @@ export type SlackDmSending = {
 	sent(input: SlackDmWaitInput): Promise<SlackDmWaitAdded>;
 	failed(): void;
 };
+/** Who runs the bot: `Your member ID`, and the bot user and workspace `auth.test` confirmed for the token in use. */
+export type SlackDmIdentity = { by: string; bot: string; team: string };
 export type SlackDmWaitsDeps = {
 	/** `<dataRoot>/slack/dm-waits.json`; `write` makes the folder. */
 	file(write: boolean): Promise<string>;
@@ -37,8 +39,8 @@ export type SlackDmWaitsDeps = {
 	api(method: string, body: Record<string, unknown>): Promise<Record<string, unknown>>;
 	/** One request to the agent of «Slack: answers», else the Helper agent; `null` — none, or its window is spent. */
 	helper(prompt: string, characterLimit: number): Promise<string | null>;
-	/** Who runs the bot now: `Your member ID`, the bot user and the workspace of the last `auth.test`. */
-	identity(): { by: string; bot: string | null; team: string | null };
+	/** `null` — not known now: no `auth.test` has confirmed the token in use yet (the app just started, the token was replaced). */
+	identity(): SlackDmIdentity | null;
 	/** A message event Slack authorized for the bot (its own DM), not one of the person's own conversations. */
 	ours(payload: Record<string, unknown>): boolean;
 	/** A message the store held or took and gives back: it is handled as any other message. */
@@ -54,7 +56,8 @@ export type SlackDmWaitsDeps = {
 };
 export const slackDmWaitPollMs = 60_000;
 const holdLimit = 20,
-	seenLimit = 300,
+	/** How many taken replies are remembered, by id only: Slack's repeats and the thread history skip them. */
+	takenLimit = 500,
 	/** Refusals that pass: the line for the person is posted again after them. */
 	passing = new Set([
 		'http_429',
@@ -70,6 +73,7 @@ type Hold = {
 	payloads: Record<string, unknown>[];
 	timer: ReturnType<typeof setTimeout>;
 };
+type Taken = { channel: string; ts: string };
 
 /**
  * spec/notifications-slack-notes-and-schedules#slack-dm-wait: the direct messages the bot waits a reply for. A wait lives in
@@ -79,17 +83,24 @@ type Hold = {
  */
 export class SlackDmWaits {
 	private waits: SlackDmWait[] = [];
+	/** The replies taken (`channel` and `ts`, never a text): Slack delivers an event again, and a thread's history holds them. */
+	private takenIds: Taken[] = [];
+	/**
+	 * Per DM channel, the `ts` of the newest taken reply that left `takenIds`: everything of that channel up to it stays out
+	 * of a thread's history too, so a reply is protected however many came after it.
+	 */
+	private sealed: Record<string, string> = {};
 	private timer: ReturnType<typeof setInterval> | null = null;
 	/** Writes of the file, one after another: an older list never lands over a newer one. */
 	private saving: Promise<void> = Promise.resolve();
 	/** The replies of one DM are handled in order; another DM never waits for them. */
 	private queues = new Map<string, Promise<void>>();
-	/** The replies taken already (`channel/ts`): Slack delivers an event again when the ack was late. */
-	private seen: string[] = [];
 	/** Recipients a message is on its way to: their messages are held until the wait exists. */
 	private holds = new Map<string, Hold>();
 	/** A wait's last line in English without the mention: what the Slack agent is told; after a restart the stored line stands in. */
 	private plain = new WeakMap<SlackDmWait, string>();
+	/** Waits past their deadline whose end stands in their DM's line: no new message matches them. */
+	private expiring = new Set<SlackDmWait>();
 	private loadedYet = false;
 	readonly loaded: Promise<void>;
 	constructor(private readonly deps: SlackDmWaitsDeps) {
@@ -103,11 +114,24 @@ export class SlackDmWaits {
 			const value = await readDocument(await this.deps.file(false));
 			if (isRecord(value) && Array.isArray(value.waits))
 				this.waits = value.waits.filter(isSlackDmWait).slice(0, slackDmWaitLimit * 2);
+			if (isRecord(value) && Array.isArray(value.taken))
+				this.takenIds = value.taken
+					.filter(
+						(item): item is Taken =>
+							isRecord(item) && typeof item.channel === 'string' && typeof item.ts === 'string'
+					)
+					.map(({ channel, ts }) => ({ channel, ts }))
+					.slice(-takenLimit);
+			if (isRecord(value) && isRecord(value.sealed))
+				for (const [channel, ts] of Object.entries(value.sealed))
+					if (typeof ts === 'string' && Number.isFinite(Number(ts))) this.sealed[channel] = ts;
 		} catch {
 			// No file yet.
 		}
 		// The app stopped between the write and Slack's answer: the answer is not posted again, the person is told so.
 		for (const wait of this.waits) if (wait.state === 'replying') wait.state = 'report';
+		// A line whose post had begun may have reached the thread: it is not posted a second time.
+		this.waits = this.waits.filter((wait) => !wait.report?.posting);
 		this.loadedYet = true;
 		this.schedule();
 	}
@@ -116,7 +140,12 @@ export class SlackDmWaits {
 		const write = this.saving
 			.catch(() => {})
 			.then(async () => {
-				await atomicJson(await this.deps.file(true), { schemaVersion: 1, waits: this.waits });
+				await atomicJson(await this.deps.file(true), {
+					schemaVersion: 1,
+					sealed: this.sealed,
+					taken: this.takenIds,
+					waits: this.waits,
+				});
 			});
 		this.saving = write;
 		try {
@@ -141,16 +170,32 @@ export class SlackDmWaits {
 		await this.loaded;
 		return this.waits.map((wait) => ({ ...wait }));
 	}
-	/** The wait is run only by the person, the bot and the workspace that made it. */
-	private same(wait: SlackDmWait) {
+	/**
+	 * Whether the wait may be run now: `same` — by the person, the bot and the workspace that made it; `other` — one of
+	 * them is confirmed to differ: the wait goes; `unknown` — the bot's identity is not confirmed now: nothing is done yet.
+	 */
+	private whose(wait: SlackDmWait): 'same' | 'other' | 'unknown' {
 		const now = this.deps.identity();
-		return wait.by === now.by && wait.bot === now.bot && wait.team === now.team;
+		if (!now) return 'unknown';
+		return wait.by === now.by && wait.bot === now.bot && wait.team === now.team ? 'same' : 'other';
 	}
 	private drop(wait: SlackDmWait) {
 		this.waits = this.waits.filter((item) => item !== wait);
+		this.expiring.delete(wait);
 	}
 	private live(wait: SlackDmWait) {
 		return this.waits.includes(wait);
+	}
+	/**
+	 * spec/notifications-slack-notes-and-schedules#slack-dm-wait: this message was taken as a reply. Whoever reads a DM thread's history
+	 * leaves it out, also after a restart: a taken reply reaches no agent later either.
+	 */
+	taken(channel: string, ts: string): boolean {
+		const sealed = this.sealed[channel];
+		return (
+			this.takenIds.some((item) => item.channel === channel && item.ts === ts) ||
+			(sealed !== undefined && Number(ts) <= Number(sealed))
+		);
 	}
 	// ---------- a new wait ----------
 	/**
@@ -193,7 +238,7 @@ export class SlackDmWaits {
 		this.holds.delete(to);
 		for (const payload of hold.payloads) if (!this.claim(payload)) this.deps.pass(payload);
 	}
-	/** A wait for the reply to a sent message; the same sent message is not added twice. */
+	/** A wait for the reply to a sent message; the same sent message is not added twice. Never one for the person's own DM. */
 	private async add(input: SlackDmWaitInput): Promise<SlackDmWaitAdded> {
 		await this.loaded;
 		if (
@@ -201,7 +246,7 @@ export class SlackDmWaits {
 		)
 			return 'ok';
 		const identity = this.deps.identity();
-		if (!identity.bot || !identity.team || identity.by !== input.by) return 'unsaved';
+		if (!identity || identity.by !== input.by || input.to === input.by) return 'unsaved';
 		if (this.waits.filter((wait) => wait.state === 'open').length >= slackDmWaitLimit)
 			return 'full';
 		const wait: SlackDmWait = {
@@ -236,8 +281,7 @@ export class SlackDmWaits {
 		if (!this.loadedYet) return false;
 		const message = slackDmMessage(payload);
 		if (!message) return false;
-		const key = `${message.channel}/${message.ts}`;
-		if (this.seen.includes(key)) return true;
+		if (this.taken(message.channel, message.ts)) return true;
 		const hold = this.holds.get(message.user);
 		if (hold && message.im && this.deps.ours(payload) && hold.payloads.length < holdLimit) {
 			hold.payloads.push(payload);
@@ -249,17 +293,27 @@ export class SlackDmWaits {
 		);
 		if (!mine.length) return false;
 		const now = this.now();
-		// A wait of another person, bot or workspace goes without a word; one past its deadline ends as a timeout, once.
+		// A wait confirmed to be another person's, bot's or workspace's goes without a word; one past its deadline ends as
+		// a timeout, once. While the bot's identity is not confirmed nothing is a reply yet.
 		for (const wait of mine) {
-			if (!this.same(wait)) {
+			const whose = this.whose(wait);
+			if (whose === 'unknown') return false;
+			if (whose === 'other') {
 				this.drop(wait);
 				void this.save().catch(() => {});
 			} else if (slackDmWaitOver(wait, now)) this.expire(wait);
 		}
-		const wait = slackDmWaitFor(this.waits, message, now);
+		const wait = slackDmWaitFor(
+			this.waits.filter((item) => !this.expiring.has(item)),
+			message,
+			now
+		);
 		if (!wait || wait === 'ambiguous') return false;
-		this.seen.push(key);
-		if (this.seen.length > seenLimit) this.seen.splice(0, this.seen.length - seenLimit);
+		this.takenIds.push({ channel: message.channel, ts: message.ts });
+		for (const old of this.takenIds.splice(0, Math.max(0, this.takenIds.length - takenLimit)))
+			if (!(Number(this.sealed[old.channel]) >= Number(old.ts))) this.sealed[old.channel] = old.ts;
+		// Written at once: the reply stays out of a thread's history also when the app stops before it is handled.
+		void this.save().catch(() => {});
 		this.queue(message.channel, () => this.replied(wait, message, payload));
 		return true;
 	}
@@ -277,12 +331,19 @@ export class SlackDmWaits {
 		payload: Record<string, unknown>
 	) {
 		// An earlier reply of this DM ended the wait while this one stood in line: it is a message like any other.
-		if (!this.live(wait) || wait.state !== 'open' || !this.same(wait)) {
-			this.forget(payload, message);
+		if (!this.live(wait) || wait.state !== 'open' || this.whose(wait) !== 'same') {
+			await this.forget(payload, message);
 			return;
 		}
 		if (!wait.then) {
 			await this.finish(wait, slackDmWaitReply.replied(wait));
+			return;
+		}
+		// The reply's id is on disk before its text leaves this machine: no later history holds what the helper read.
+		try {
+			await this.save();
+		} catch {
+			await this.finish(wait, slackDmWaitReply.unchecked(wait));
 			return;
 		}
 		const checks = (wait.checks ?? 0) + 1,
@@ -293,11 +354,7 @@ export class SlackDmWaits {
 			);
 		// The check took time: the wait may have ended, or the person, the bot or the workspace changed meanwhile.
 		if (!this.live(wait) || wait.state !== 'open') return;
-		if (!this.same(wait)) {
-			this.drop(wait);
-			await this.save().catch(() => {});
-			return;
-		}
+		if (!(await this.still(wait))) return;
 		if (verdict === null) {
 			await this.finish(wait, slackDmWaitReply.unchecked(wait));
 			return;
@@ -324,6 +381,19 @@ export class SlackDmWaits {
 			await this.tell(wait, slackDmWaitReply.stateLost(wait)).catch(() => {});
 			return;
 		}
+		// The write took time too: the answer goes out only with the person, the bot and the token of the request. A wait
+		// confirmed to be another's goes; with the bot not confirmed now the answer is not posted and the person is told so
+		// once Slack confirms the bot again.
+		const whose = this.whose(wait);
+		if (whose === 'other') {
+			this.drop(wait);
+			await this.save().catch(() => {});
+			return;
+		}
+		if (whose === 'unknown') {
+			await this.finish(wait, slackDmWaitReply.notSent(wait, slackDmWaitReply.unconfirmed));
+			return;
+		}
 		let outcome: string;
 		try {
 			await this.deps.api('chat.postMessage', {
@@ -341,9 +411,21 @@ export class SlackDmWaits {
 		}
 		await this.finish(wait, outcome);
 	}
-	/** A taken message that turned out to be no reply goes back to the usual handling. */
-	private forget(payload: Record<string, unknown>, message: SlackDmMessage) {
-		this.seen = this.seen.filter((key) => key !== `${message.channel}/${message.ts}`);
+	/** `true` — the wait is still the same person's, bot's and workspace's; one confirmed to differ goes without a word. */
+	private async still(wait: SlackDmWait) {
+		const whose = this.whose(wait);
+		if (whose === 'other') {
+			this.drop(wait);
+			await this.save().catch(() => {});
+		}
+		return whose === 'same';
+	}
+	/** A taken message that turned out to be no reply goes back to the usual handling; the file forgets its id too. */
+	private async forget(payload: Record<string, unknown>, message: SlackDmMessage) {
+		this.takenIds = this.takenIds.filter(
+			(item) => item.channel !== message.channel || item.ts !== message.ts
+		);
+		await this.save().catch(() => {});
 		this.deps.pass(payload);
 	}
 	// ---------- the line for the person ----------
@@ -361,7 +443,7 @@ export class SlackDmWaits {
 	}
 	/** A line while the wait goes on: posted once, never repeated. */
 	private async tell(wait: SlackDmWait, text: string) {
-		if (!this.same(wait) || !this.deps.ready()) return;
+		if (this.whose(wait) !== 'same' || !this.deps.ready()) return;
 		await this.post(wait, this.line(wait, text));
 		this.deps.told?.(wait.origin.channel, wait.origin.ts, [slackLocalize(text, 'en')]);
 	}
@@ -370,22 +452,35 @@ export class SlackDmWaits {
 		wait.state = 'report';
 		wait.report = { text: this.line(wait, text), tries: 0 };
 		this.plain.set(wait, slackLocalize(text, 'en'));
+		this.expiring.delete(wait);
 		await this.save().catch(() => {});
 		await this.report(wait);
 	}
 	/**
-	 * Posts the line and drops the wait. Posted again only after a refusal that passes (a rate limit, a server-side error
-	 * code), at most five times; a lasting refusal ends it; a post Slack did not answer for is not repeated — the thread
-	 * never gets the line twice.
+	 * Posts the line and drops the wait. The attempt is written first (`posting`): a line whose post had begun is never
+	 * posted again after a restart. It goes back in line only after a refusal that passes (a rate limit, a server-side
+	 * error code), at most five times; a lasting refusal ends it; a post Slack did not answer for is not repeated.
 	 */
 	private async report(wait: SlackDmWait) {
 		if (!this.live(wait) || !wait.report) return;
-		if (!this.same(wait)) {
-			this.drop(wait);
+		if (!(await this.still(wait)) || !this.deps.ready()) return;
+		wait.report.posting = true;
+		try {
+			await this.save();
+		} catch {
+			// Not written: a post now could be repeated after a restart. The next pass tries again.
+			delete wait.report.posting;
+			return;
+		}
+		// The write took time: the line goes out only with the person, the bot and the token of the request.
+		const whose = this.whose(wait);
+		if (whose !== 'same') {
+			// Not posted: the file says so again, and the line waits until Slack confirms the bot; another's wait goes.
+			delete wait.report.posting;
+			if (whose === 'other') this.drop(wait);
 			await this.save().catch(() => {});
 			return;
 		}
-		if (!this.deps.ready()) return;
 		try {
 			await this.post(wait, wait.report.text);
 			this.deps.told?.(wait.origin.channel, wait.origin.ts, [
@@ -394,6 +489,7 @@ export class SlackDmWaits {
 		} catch (error) {
 			if (passing.has(code(error)) && wait.report.tries + 1 < slackDmReportTries) {
 				wait.report.tries++;
+				delete wait.report.posting;
 				await this.save().catch(() => {});
 				return;
 			}
@@ -402,28 +498,36 @@ export class SlackDmWaits {
 		await this.save().catch(() => {});
 	}
 	// ---------- time ----------
-	/** The deadline passed: the wait ends once, with its line. Marked at once, so no message matches it meanwhile. */
+	/**
+	 * The deadline passed: no new message matches the wait from now, and its end stands in its DM's line — after the
+	 * replies taken in time, so a reply still being checked is not answered with «no reply».
+	 */
 	private expire(wait: SlackDmWait) {
-		if (wait.state !== 'open') return;
-		const text = wait.checks ? slackDmWaitReply.timeoutUnmet(wait) : slackDmWaitReply.timeout(wait);
-		wait.state = 'report';
-		wait.report = { text: this.line(wait, text), tries: 0 };
-		this.plain.set(wait, slackLocalize(text, 'en'));
+		if (wait.state !== 'open' || this.expiring.has(wait)) return;
+		this.expiring.add(wait);
 		this.queue(wait.dm.channel, async () => {
-			await this.save().catch(() => {});
-			await this.report(wait);
+			if (!this.live(wait) || wait.state !== 'open') return;
+			await this.finish(
+				wait,
+				wait.checks ? slackDmWaitReply.timeoutUnmet(wait) : slackDmWaitReply.timeout(wait)
+			);
 		});
 	}
-	/** One pass: waits past their deadline end, lines Slack refused are posted again, waits of another person or bot go. */
+	/**
+	 * One pass: waits past their deadline end, lines Slack refused are posted again, waits confirmed to be another
+	 * person's or bot's go. While the bot's identity is not confirmed (no `auth.test` yet) everything stays as it is.
+	 */
 	async poll(): Promise<void> {
 		await this.loaded;
 		const now = this.now();
 		for (const wait of [...this.waits]) {
-			if (wait.state === 'open') {
-				if (!this.same(wait)) {
-					this.drop(wait);
-					await this.save().catch(() => {});
-				} else if (slackDmWaitOver(wait, now)) this.expire(wait);
+			const whose = this.whose(wait);
+			if (whose === 'unknown') continue;
+			if (whose === 'other') {
+				this.drop(wait);
+				await this.save().catch(() => {});
+			} else if (wait.state === 'open') {
+				if (slackDmWaitOver(wait, now)) this.expire(wait);
 			} else if (wait.state === 'report') this.queue(wait.dm.channel, () => this.report(wait));
 		}
 		await Promise.all([...this.queues.values()]);

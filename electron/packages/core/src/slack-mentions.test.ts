@@ -877,6 +877,14 @@ describe('a direct message from the bot (spec/notifications-slack-notes-and-sche
 			slackAgentSteps('ACTION dm {"text": "hi", "then": {"if": "a", "reply": "b"}}').actions
 		).toEqual([]);
 	});
+	it('says the person is never their own recipient, in both languages', () => {
+		expect(slackLocalize(slackReply.failed(slackReply.dmNotSelf), 'en')).toBe(
+			'⛔ *Could not do it* — a direct message from the bot goes to another person, not to you'
+		);
+		expect(slackLocalize(slackReply.failed(slackReply.dmNotSelf), 'uk')).toBe(
+			'⛔ *Не вийшло* — особисте повідомлення від бота йде іншій людині, не тобі'
+		);
+	});
 	it('writes the wait lines of a sent message in Ukrainian', () => {
 		const uk = (text: string) => slackLocalize(text, 'uk');
 		expect(uk('⏳ Waiting for the reply · 24 h')).toBe('⏳ Чекаю на відповідь · 24 год');

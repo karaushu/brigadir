@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -137,6 +137,8 @@ async function setup(
 		closed: [] as string[],
 		trees: [] as string[],
 		clock: 0,
+		/** The thread above each new session's message, as text; `null` — none. */
+		threads: [] as (string | null)[],
 	};
 	const listeners = new Map<string, (event: any) => void>();
 	const answer = (id: string, question: string) => {
@@ -157,8 +159,9 @@ async function setup(
 	};
 	let sessionIds = 0;
 	const side = new SlackSessions({
-		ask: async (key, request, mode, _thread, context) => {
+		ask: async (key, request, mode, thread, context) => {
 			quick.asks.push({ key, mode, question: request.question, id: request.id });
+			quick.threads.push(thread ?? null);
 			quick.contexts.push(context ?? {});
 			answer(request.id, request.question);
 		},
@@ -2519,6 +2522,9 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			).waits;
 		const noFile = (test: Test) =>
 			expect(readFile(join(test.root, 'slack', 'dm-waits.json'), 'utf8')).rejects.toThrow();
+		/** The waits are gone from the file: the writes of a reply's end have landed. */
+		const gone = (test: Test) =>
+			vi.waitFor(async () => expect(await stored(test)).toEqual([]), { timeout: 3000 });
 		/** How many messages reached the Slack agent. */
 		const heard = (test: Test) => test.quick.asks.length + test.quick.follows.length;
 
@@ -2566,7 +2572,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			// Neither the Slack agent nor the allow-list refusal saw it: Igor is not on the list.
 			expect(heard(test)).toBe(before.heard);
 			expect(ephemerals(test)).toEqual([]);
-			expect(await stored(test)).toEqual([]);
+			await gone(test);
 			// The agent learns the line with the next message of the thread, never the reply.
 			expect(test.outcomes.at(-1)).toEqual(['💬 *Igor Eremenko replied* to the direct message']);
 			// Slack delivers the same event again: nothing more.
@@ -2593,7 +2599,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			});
 			expect(heard(test)).toBe(again.heard);
 			expect(ephemerals(test)).toEqual([]);
-			expect(await stored(test)).toEqual([]);
+			await gone(test);
 			// The reply's text went nowhere: no Slack call, no line for the agent.
 			expect(JSON.stringify(test.calls)).not.toContain(secret);
 			expect(JSON.stringify(test.outcomes)).not.toContain(secret);
@@ -2673,7 +2679,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 				expect(prompts[0]).toContain(`works, ${secret}`);
 				expect(heard(test)).toBe(before);
 				expect(ephemerals(test)).toEqual([]);
-				expect(await stored(test)).toEqual([]);
+				await gone(test);
 				expect(test.outcomes.at(-1)).toEqual([
 					'💬 *Igor Eremenko replied* — ✅ the condition was met, the answer was sent',
 				]);
@@ -2901,7 +2907,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			);
 			expect(dms(test)).toHaveLength(1);
 			expect(ephemerals(test)).toEqual([]);
-			expect(await stored(test)).toEqual([]);
+			await gone(test);
 		});
 
 		it('tells the thread once when 24 hours pass without a reply', async () => {
@@ -2919,7 +2925,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			expect(said(test).filter((text) => text === timeout)).toHaveLength(1);
 			expect(test.outcomes.at(-1)).toEqual(['⌛ *No reply from Igor Eremenko* in 24 h']);
 			expect(test.posts().at(-1)?.body).toMatchObject({ channel: 'C0DEPLOY', thread_ts: thread });
-			expect(await stored(test)).toEqual([]);
+			await gone(test);
 			// A message after the deadline is not a reply: the allow-list answers it as before.
 			test.sockets[0]!.emit(
 				im('U6IE0001', 'D0IGOR', '1793354800.000100', 'sorry, late', { thread_ts: dmTs(1) })
@@ -2966,7 +2972,7 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			await test.settle();
 			expect(said(test).join('\n')).not.toContain('replied');
 			expect(test.posts()).toHaveLength(before);
-			expect(await stored(test)).toEqual([]);
+			await gone(test);
 			// It is a message like any other: Igor is not on the list.
 			expect(ephemerals(test)).toHaveLength(1);
 		});
@@ -3059,6 +3065,401 @@ describe('ACTION dm (spec/notifications-slack-notes-and-schedules#slack-dm)', ()
 			];
 			test.sockets[0]!.emit(next);
 			expect(await kept()).toEqual([`C0TEAM/${elsewhere}`, `D0IGOR/${later}`]);
+		});
+
+		it('keeps a taken reply out of the thread the Slack agent reads later, after a restart too', async () => {
+			const test = await listening();
+			test.settings.mentions.people.push('U6IE0001');
+			const dmTs = direct(test);
+			await ask(test, 'U1AB', 'DM Igor hello from yourself and wait for the reply', helloWait);
+			const replyTs = '1793354800.000100',
+				nextTs = '1793354900.000100',
+				laterTs = '1793355000.000100';
+			test.sockets[0]!.emit(
+				im('U6IE0001', 'D0IGOR', replyTs, `sure, ${secret}`, { thread_ts: dmTs(1) })
+			);
+			await test.settle();
+			expect(said(test).at(-1)).toBe(replied);
+			// The DM thread as Slack holds it: the bot's message, the taken reply with a file, what Igor wrote after.
+			const history = (...more: string[]) => ({
+				ok: true,
+				messages: [
+					{ user: 'UBOT', ts: dmTs(1), text: 'Hello from Brigadir' },
+					{
+						user: 'U6IE0001',
+						ts: replyTs,
+						text: `sure, ${secret}`,
+						files: [
+							{ name: `${secret}.png`, permalink: `https://acme.slack.com/files/${secret}.png` },
+						],
+					},
+					{ user: 'U6IE0001', ts: nextTs, text: 'an earlier question' },
+					...more.map((ts) => ({ user: 'U6IE0001', ts, text: 'what is in progress?' })),
+				],
+			});
+			test.slackSays['conversations.replies'] = history(laterTs);
+			// Igor writes again in that thread: a message to the bot like any other, with the thread above it.
+			const before = heard(test);
+			test.sockets[0]!.emit(
+				im('U6IE0001', 'D0IGOR', laterTs, 'what is in progress?', { thread_ts: dmTs(1) })
+			);
+			await test.settle();
+			expect(heard(test)).toBe(before + 1);
+			expect(test.quick.asks.at(-1)?.question).toBe('what is in progress?');
+			const above = test.quick.threads.at(-1);
+			expect(above).toContain('Hello from Brigadir');
+			expect(above).toContain('an earlier question');
+			expect(above).not.toContain(secret);
+			expect(JSON.stringify(test.quick)).not.toContain(secret);
+
+			// A new app over the same data: the taken reply is still left out.
+			test.slack.dispose();
+			await test.settle();
+			const second = await setup(
+				{ people: ['U2CD', 'U6IE0001'] },
+				{ dataRoot: async () => test.root }
+			);
+			await second.slack.refresh();
+			await second.slack.setAppToken(appToken);
+			await second.settle();
+			second.sockets.at(-1)!.emit({ type: 'hello', num_connections: 1 });
+			const againTs = '1793355100.000100';
+			second.slackSays['conversations.replies'] = history(laterTs, againTs);
+			second.sockets
+				.at(-1)!
+				.emit(im('U6IE0001', 'D0IGOR', againTs, 'what is in progress?', { thread_ts: dmTs(1) }));
+			await second.settle();
+			expect(second.quick.asks).toHaveLength(1);
+			const later = second.quick.threads.at(-1);
+			expect(later).toContain('Hello from Brigadir');
+			expect(later).toContain('an earlier question');
+			expect(later).not.toContain(secret);
+			expect(JSON.stringify(second.quick)).not.toContain(secret);
+		});
+
+		it('keeps the stored waits while auth.test has not answered, and runs them once it has', async () => {
+			const test = await listening();
+			direct(test);
+			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait);
+			expect(await stored(test)).toMatchObject([{ state: 'open' }]);
+			test.slack.dispose();
+			await test.settle();
+			// The app starts a day later without a network: `auth.test` gets no answer.
+			const clock = { now: Date.now() + 25 * 3_600_000 };
+			const second = await setup(
+				{},
+				{ dataRoot: async () => test.root, now: () => clock.now, dmWaitPollMs: 20 }
+			);
+			second.slackSays['auth.test'] = { __status: 503 };
+			await second.slack.refresh().catch(() => {});
+			await second.settle();
+			await second.settle();
+			expect(second.posts()).toEqual([]);
+			expect(await stored(test)).toMatchObject([{ state: 'open', to: 'U6IE0001' }]);
+			// Slack answers: the wait is the same bot's, and its time is up.
+			delete second.slackSays['auth.test'];
+			await second.slack.refresh();
+			const timeout = '<@U1AB> ⌛ *No reply from Igor Eremenko* in 24 h';
+			await vi.waitFor(() =>
+				expect(second.posts().map((post) => post.body.text)).toEqual([timeout])
+			);
+			await second.settle();
+			expect(second.posts()).toHaveLength(1);
+			await gone(test);
+		});
+
+		it('does nothing with a wait after the token is replaced until auth.test answers for it, and drops it silently when it is another bot’s', async () => {
+			const clock = { now: Date.now() };
+			const test = await listening({ now: () => clock.now, dmWaitPollMs: 20 });
+			const dmTs = direct(test);
+			await ask(test, 'U1AB', 'DM Igor hello and wait for the reply', helloWait);
+			expect(said(test).at(-1)).toBe(waiting);
+			// A new token; Slack does not answer `auth.test` for it.
+			test.slackSays['auth.test'] = { __status: 503 };
+			await expect(test.slack.setToken('xoxb-9876543210-zyxwvutsrq')).rejects.toThrow();
+			test.sockets
+				.at(-1)!
+				.emit(im('U6IE0001', 'D0IGOR', '1793354800.000100', 'hello back', { thread_ts: dmTs(1) }));
+			await test.settle();
+			// Past the deadline too: the pass leaves it alone.
+			clock.now += 25 * 3_600_000;
+			await test.settle();
+			await test.settle();
+			expect(said(test).join('\n')).not.toMatch(/replied|No reply/);
+			expect(await stored(test)).toMatchObject([{ state: 'open', bot: 'UBOT', team: 'T0ACME' }]);
+			// Slack answers: the token is another bot's. The wait goes without a word.
+			test.slackSays['auth.test'] = {
+				ok: true,
+				user: 'other_bot',
+				user_id: 'UOTHER',
+				team: 'acme-team',
+				team_id: 'T0ACME',
+			};
+			await test.slack.setToken('xoxb-9876543210-zyxwvutsrq');
+			await vi.waitFor(async () => expect(await stored(test)).toEqual([]));
+			await test.settle();
+			expect(said(test).join('\n')).not.toMatch(/replied|No reply/);
+			expect(dms(test)).toHaveLength(1);
+		});
+	});
+
+	describe('the person is never their own recipient (spec/notifications-slack-notes-and-schedules#slack-dm)', () => {
+		const notSelf =
+			'⛔ *Could not do it* — a direct message from the bot goes to another person, not to you';
+		const me = { id: 'U1AB', name: 'igor.me', real_name: 'Igor' };
+		const noWaits = (test: Test) =>
+			expect(readFile(join(test.root, 'slack', 'dm-waits.json'), 'utf8')).rejects.toThrow();
+		const toOwner = (test: Test) => test.calls.filter((call) => call.body.channel === 'U1AB');
+
+		it('refuses the person’s own mention, with `wait` too', async () => {
+			const test = await listening();
+			test.slackSays['users.info'] = { ok: true, user: me };
+			await ask(
+				test,
+				'U1AB',
+				'DM <@U1AB> a reminder and wait for the reply',
+				'ACTION dm {"to": "<@U1AB>", "text": "Reminder", "wait": true}'
+			);
+			expect(said(test).at(-1)).toBe(notSelf);
+			expect(dms(test)).toEqual([]);
+			expect(toOwner(test)).toEqual([]);
+			expect(said(test).join('\n')).not.toMatch(/Message sent|Waiting for the reply/);
+			await noWaits(test);
+			// In Ukrainian for a Ukrainian request.
+			await ask(
+				test,
+				'U1AB',
+				'напиши <@U1AB> нагадування',
+				'ACTION dm {"to": "U1AB", "text": "Нагадування"}',
+				other(1)
+			);
+			expect(said(test).at(-1)).toBe(
+				'⛔ *Не вийшло* — особисте повідомлення від бота йде іншій людині, не тобі'
+			);
+			expect(dms(test)).toEqual([]);
+		});
+
+		it('refuses a name only the person has, and writes to the other one who shares it, without buttons', async () => {
+			const test = await listening();
+			test.slackSays['users.list'] = { ok: true, members: [me, olia] };
+			await ask(
+				test,
+				'U1AB',
+				'DM Igor hello and wait for the reply',
+				'ACTION dm {"to": ["Igor"], "text": "Hello", "wait": true}'
+			);
+			expect(said(test).at(-1)).toBe(notSelf);
+			expect(dms(test)).toEqual([]);
+			expect(toOwner(test)).toEqual([]);
+			await noWaits(test);
+			// A name nobody has is still «no one».
+			await ask(
+				test,
+				'U1AB',
+				'DM Vasyl hello and wait for the reply',
+				'ACTION dm {"to": ["Vasyl"], "text": "Hello", "wait": true}',
+				other(2)
+			);
+			expect(said(test).at(-1)).toBe('🔎 *No one named «Vasyl» in Slack*');
+			expect(dms(test)).toEqual([]);
+			await noWaits(test);
+			// The person and one other Igor: the other one is meant.
+			test.slackSays['users.list'] = { ok: true, members: [me, eremenko, olia] };
+			await ask(
+				test,
+				'U1AB',
+				'DM Igor hello from yourself',
+				'ACTION dm {"to": ["Igor"], "text": "Hello"}',
+				other(1)
+			);
+			expect(dms(test).map((post) => [post.body.channel, post.body.text])).toEqual([
+				['U6IE0001', 'Hello'],
+			]);
+			expect(said(test).at(-1)).toBe('✉️ *Message sent* — Igor Eremenko');
+			expect(test.posts().filter((post) => post.body.blocks?.length)).toEqual([]);
+			expect(toOwner(test)).toEqual([]);
+		});
+
+		it('refuses after the press when the chosen one of several mentions is the person', async () => {
+			const test = await listening();
+			test.slackSays['users.info'] = (body) => ({
+				ok: true,
+				user: body.user === 'U1AB' ? me : olia,
+			});
+			await ask(
+				test,
+				'U1AB',
+				'DM <@U1AB> and <@U3QA0001> hello and wait for the reply',
+				'ACTION dm {"to": ["U1AB", "<@U3QA0001>"], "text": "Hello", "wait": true}'
+			);
+			expect(test.posts().at(-1)?.body.text).toBe(
+				'🤔 *Which person?* — 1. <@U1AB> · 2. <@U3QA0001>'
+			);
+			await press(test, '1.');
+			expect(test.posts().at(-1)?.body).toMatchObject({
+				channel: 'C0DEPLOY',
+				thread_ts: thread,
+				text: notSelf,
+			});
+			expect(dms(test)).toEqual([]);
+			expect(toOwner(test)).toEqual([]);
+			await noWaits(test);
+		});
+	});
+
+	describe('a mentioned person the answer’s walk already holds (spec/notifications-slack-notes-and-schedules#slack-dm)', () => {
+		const two = (id: string) =>
+			`ACTION dm {"to": ["Igor"], "text": "Hello"}\nACTION dm {"to": "<@${id}>", "text": "Hello too"}`;
+		it('is taken from the directory with no users.info; one absent from it, or an answer with no walk, still makes one', async () => {
+			const test = await listening();
+			test.slackSays['users.list'] = { ok: true, members: [eremenko, olia] };
+			test.slackSays['users.info'] = (body) => ({
+				ok: true,
+				user: body.user === 'U7PE0001' ? petro : olia,
+			});
+			await ask(test, 'U1AB', 'DM Igor hello, and <@U3QA0001> too', two('U3QA0001'));
+			expect(dms(test).map((post) => [post.body.channel, post.body.text])).toEqual([
+				['U6IE0001', 'Hello'],
+				['U3QA0001', 'Hello too'],
+			]);
+			expect(said(test).at(-1)).toBe('✉️ *Message sent* — Olia Bondar');
+			expect(checks(test)).toEqual([]);
+			expect(count(test, 'users.list')).toBe(1);
+			// Petro is not in the directory the walk read: one check for him.
+			await ask(test, 'U1AB', 'DM Igor hello, and <@U7PE0001> too', two('U7PE0001'), other(1));
+			expect(said(test).at(-1)).toBe('✉️ *Message sent* — Petro');
+			expect(checks(test)).toEqual([{ user: 'U7PE0001' }]);
+			expect(count(test, 'users.list')).toBe(2);
+			// An answer that walks no directory.
+			await ask(
+				test,
+				'U1AB',
+				'DM <@U3QA0001> hi',
+				'ACTION dm {"to": "<@U3QA0001>", "text": "hi"}',
+				other(2)
+			);
+			expect(said(test).at(-1)).toBe('✉️ *Message sent* — Olia Bondar');
+			expect(checks(test)).toEqual([{ user: 'U7PE0001' }, { user: 'U3QA0001' }]);
+			expect(count(test, 'users.list')).toBe(2);
+		});
+	});
+
+	describe('auth.test belongs to the token it was asked with (spec/notifications-slack-notes-and-schedules#slack-dm-wait)', () => {
+		it('keeps the newer token’s bot when an older token’s answer comes late: a wait is run only by its own bot', async () => {
+			const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-overlap-'));
+			roots.push(root);
+			const tokenB = 'xoxb-9876543210-zyxwvutsrq';
+			const clock = { now: Date.now() };
+			const wait = (id: string, to: string, name: string, bot: string, team: string) => ({
+				id,
+				to,
+				name,
+				dm: { channel: `D0${id}`, ts: '1793354700.000100' },
+				origin: { channel: 'C0DEPLOY', ts: thread },
+				by: 'U1AB',
+				bot,
+				team,
+				language: 'en',
+				created: clock.now,
+				state: 'open',
+			});
+			await mkdir(join(root, 'slack'), { recursive: true });
+			await writeFile(
+				join(root, 'slack', 'dm-waits.json'),
+				JSON.stringify({
+					schemaVersion: 1,
+					sealed: {},
+					taken: [],
+					// One made under the first token's bot, one under the second's.
+					waits: [
+						wait('A', 'U6IE0001', 'Igor', 'UBOTA', 'T0A'),
+						wait('B', 'U3QA0001', 'Olia', 'UBOTB', 'T0B'),
+					],
+				})
+			);
+			let late = () => {};
+			const first = new Promise<void>((resolve) => (late = resolve));
+			const seen: { method: string; auth: string; body: Record<string, any> }[] = [];
+			const test = await setup(
+				{},
+				{
+					dataRoot: async () => root,
+					now: () => clock.now,
+					dmWaitPollMs: 20,
+					fetch: (async (url: string, init: RequestInit) => {
+						const method = url.split('/').pop()!,
+							headers = init.headers as Record<string, string>,
+							auth = headers.authorization ?? '';
+						const body = (headers['content-type'] ?? '').startsWith('application/json')
+							? JSON.parse(String(init.body))
+							: Object.fromEntries(new URLSearchParams(String(init.body)));
+						seen.push({ method, auth, body });
+						if (method !== 'auth.test')
+							return new Response(JSON.stringify({ ok: true, channel: body.channel, ts: '9.0' }));
+						if (auth === `Bearer ${tokenB}`)
+							return new Response(
+								JSON.stringify({
+									ok: true,
+									user: 'bot_b',
+									user_id: 'UBOTB',
+									team: 'b',
+									team_id: 'T0B',
+								})
+							);
+						// The first token's answer comes only when the test lets it.
+						await first;
+						return new Response(
+							JSON.stringify({
+								ok: true,
+								user: 'bot_a',
+								user_id: 'UBOTA',
+								team: 'a',
+								team_id: 'T0A',
+							})
+						);
+					}) as typeof fetch,
+				}
+			);
+			const stored = async () =>
+				(
+					JSON.parse(await readFile(join(root, 'slack', 'dm-waits.json'), 'utf8')) as {
+						waits: { id: string }[];
+					}
+				).waits.map((item) => item.id);
+			const posts = () => seen.filter((call) => call.method === 'chat.postMessage');
+			// The check of the first token is on its way…
+			const older = test.slack.refresh();
+			await vi.waitFor(() =>
+				expect(seen.some((call) => call.auth === `Bearer ${botToken}`)).toBe(true)
+			);
+			// Nothing is confirmed yet: both waits stay across the passes.
+			await test.settle();
+			expect(await stored()).toEqual(['A', 'B']);
+			// …when the token is replaced, and Slack answers for the new one first.
+			await test.slack.setToken(tokenB);
+			expect(test.slack.state()).toMatchObject({ state: 'on', bot: 'bot_b' });
+			// The first bot's wait is not run with the second token: it goes without a word.
+			await vi.waitFor(async () => expect(await stored()).toEqual(['B']));
+			late();
+			await older;
+			await test.settle();
+			// The late answer changed nothing: the bot is still the second token's, and its wait is run by it.
+			expect(test.slack.state()).toMatchObject({ state: 'on', bot: 'bot_b' });
+			expect(await stored()).toEqual(['B']);
+			expect(posts()).toEqual([]);
+			clock.now += 25 * 3_600_000;
+			await vi.waitFor(() => expect(posts()).toHaveLength(1));
+			expect(posts()[0]).toMatchObject({
+				auth: `Bearer ${tokenB}`,
+				body: {
+					channel: 'C0DEPLOY',
+					thread_ts: thread,
+					text: '<@U1AB> ⌛ *No reply from Olia* in 24 h',
+				},
+			});
+			await vi.waitFor(async () => expect(await stored()).toEqual([]));
+			await test.settle();
+			expect(posts()).toHaveLength(1);
 		});
 	});
 });

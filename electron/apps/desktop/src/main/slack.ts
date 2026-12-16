@@ -7,6 +7,8 @@ import {
 	isRecord,
 	isUserToken,
 	missingUserScopes,
+	missingSlackScopes,
+	brigadirBotId,
 	slackButtons,
 	slackMention,
 	slackNoticeButtons,
@@ -14,6 +16,7 @@ import {
 	slackPermalinkTarget,
 	slackText,
 	slackThreadReplyOf,
+	type BotSlack,
 	type SlackAccount,
 	type SlackBotState,
 	type SlackListen,
@@ -30,12 +33,15 @@ import type { KeyVault } from '@brigadir/remote';
 import { SlackAnswers } from './slack-answers';
 import { SlackInbox, type SlackInboxDeps } from './slack-inbox';
 import { SlackMentions, type SlackBrigadir } from './slack-mentions';
-import { SlackSocket, type SocketFactory } from './slack-socket';
+import { SlackConflict, type SlackApps } from './slack-apps';
+import { SlackSocket, socketAppId, type SocketFactory } from './slack-socket';
 import { SlackWatches, type SlackWatching } from './slack-watches';
 
 /** A project whose `.env.local` / `.env` may hold `SLACK_CI_BOT_TOKEN`, as watch-ci reads it. */
 export type SlackProject = { id: string; name: string; path: string };
 export type SlackDeps = {
+	apps?: SlackApps;
+	own?: { id: string; identity(): BotSlack };
 	dataRoot(): Promise<string>;
 	vault(): KeyVault;
 	env: Record<string, string | undefined>;
@@ -78,6 +84,7 @@ const tokenErrors = new Set([
 	'account_inactive',
 	'missing_scope',
 ]);
+const appTokenId = (token: string) => /^xapp-\d+-(A[A-Z0-9]+)-/.exec(token)?.[1];
 const queueLimit = 50,
 	threadLimit = 500,
 	retryMs = 30_000;
@@ -92,7 +99,7 @@ const appTokenErrors = new Set([
 	'not_allowed_token_type',
 	'invalid_token_type',
 ]);
-class SlackError extends Error {
+export class SlackError extends Error {
 	constructor(
 		readonly code: string,
 		readonly network = false
@@ -109,6 +116,35 @@ class SlackError extends Error {
  */
 export class Slack {
 	// spec/bots#lifecycle: the personal inbox shares this socket. Only the bot stops listening.
+	private closed = false;
+	private threadWrite: Promise<void> = Promise.resolve();
+	private teamId = '';
+	private identified: { token: string; appId: string } | null = null;
+	private userTeamId = '';
+	private get id() {
+		return this.deps.own?.id ?? brigadirBotId;
+	}
+	ownerFor(teamId: string) {
+		return teamId && this.userTeamId === teamId && this.user
+			? this.user.id
+			: teamId && this.teamId === teamId
+				? this.deps.settings().memberId
+				: '';
+	}
+	async verifyMember(member: string, teamId: string) {
+		const { user } = await this.call('users.info', { user: member }, { form: true });
+		if (
+			!isRecord(user) ||
+			user.id !== member ||
+			user.is_bot ||
+			user.deleted ||
+			user.team_id !== teamId
+		)
+			throw new SlackError('user_not_found');
+	}
+	async testMessage(member: string, text: string) {
+		await this.call('chat.postMessage', { channel: member, text });
+	}
 	private listeningBot = new AbortController();
 	setBotPaused(paused: boolean) {
 		if (paused) this.listeningBot.abort();
@@ -280,6 +316,7 @@ export class Slack {
 		}
 	}
 	private async saveThreads() {
+		if (this.closed) return;
 		const entries = [...this.threads].slice(-threadLimit);
 		this.threads = new Map(entries);
 		await atomicJson(await this.file('threads.json', true), {
@@ -303,6 +340,18 @@ export class Slack {
 		try {
 			const value = await readDocument(await this.file(name));
 			if (!isRecord(value) || typeof value.sealed !== 'string') return null;
+			if (this.deps.own) {
+				const identity = this.deps.own.identity();
+				if (
+					!identity.appId ||
+					!identity.teamId ||
+					value.appId !== identity.appId ||
+					!['app', 'member', 'done'].includes(identity.step ?? '')
+				)
+					return null;
+				if (name === 'app-token.json' && identity.step !== 'member' && identity.step !== 'done')
+					return null;
+			}
 			const token = this.deps.vault().open(Buffer.from(value.sealed, 'base64'));
 			return valid(token) ? token : null;
 		} catch {
@@ -312,6 +361,7 @@ export class Slack {
 	private async findToken(): Promise<Token | null> {
 		const sealed = await this.sealed();
 		if (sealed) return { value: sealed, source: 'keychain', file: null };
+		if (this.deps.own) return null;
 		const env = this.deps.env.SLACK_CI_BOT_TOKEN?.trim();
 		if (env && isBotToken(env)) return { value: env, source: 'env', file: null };
 		for (const project of await this.deps.projects().catch(() => []))
@@ -323,10 +373,11 @@ export class Slack {
 		return null;
 	}
 	/** Reads the token again and asks Slack who it is; the module turned off forgets the token. */
-	async refresh(): Promise<SlackState> {
+	async refresh(verified?: { token: string; appId: string | null }): Promise<SlackState> {
 		await this.refreshUser();
 		if (!this.deps.enabled()) {
 			this.token = null;
+			this.identified = null;
 			this.queue = [];
 			this.set({ state: 'off' });
 			await this.publishName(null);
@@ -335,15 +386,39 @@ export class Slack {
 		}
 		this.token = await this.findToken();
 		if (!this.token) {
+			this.identified = null;
+			if (this.deps.own?.identity().appId) {
+				this.set({ state: 'token', source: 'keychain', file: null, error: 'not_authed' });
+				await this.listen();
+				return this.state();
+			}
+			this.teamId = '';
+			if (!this.deps.own) this.deps.apps?.release(this.id, 'bot');
 			this.set({ state: 'off' });
 			await this.publishName(null);
 			await this.listen();
 			return this.state();
 		}
-		const { source, file } = this.token;
+		const { source, file, value } = this.token;
 		this.set({ state: 'checking', source, file });
 		try {
 			const auth = await this.call('auth.test', {});
+			if (this.closed || value !== this.token?.value) return this.state();
+			this.teamId = typeof auth.team_id === 'string' ? auth.team_id : '';
+			const expected = this.deps.own?.identity();
+			if (expected?.teamId && expected.teamId !== this.teamId) throw new SlackError('invalid_auth');
+			if (this.deps.apps) {
+				const appId = verified?.token === value ? verified.appId : await this.identify(auth, value);
+				if (this.closed || value !== this.token?.value) return this.state();
+				if (expected?.appId && appId !== expected.appId) throw new SlackError('invalid_auth');
+				if (appId) {
+					this.deps.apps.reserve(this.id, 'bot', appId);
+					this.identified = { token: value, appId };
+				} else if (!this.deps.own) {
+					this.identified = null;
+					this.deps.apps.release(this.id, 'bot');
+				}
+			}
 			this.botUser = typeof auth.user_id === 'string' ? auth.user_id : null;
 			this.botName = null;
 			this.set({
@@ -366,8 +441,21 @@ export class Slack {
 	 * Token are all there; anything missing stops it. Called after every change of these.
 	 */
 	async listen(): Promise<SlackState> {
+		if (this.closed) return this.state();
 		if (this.appToken === undefined)
 			this.appToken = await this.sealed('app-token.json', isAppToken);
+		if (this.closed) return this.state();
+		const appId = this.appToken && appTokenId(this.appToken);
+		if (this.deps.own && appId && appId !== this.deps.own.identity().appId) this.appToken = null;
+		if (this.appToken && appId && this.deps.apps) {
+			try {
+				this.deps.apps.reserve(this.id, 'app', appId);
+			} catch {
+				this.socket.stop();
+				this.setListen({ state: 'token', error: 'invalid_auth' });
+				return this.state();
+			}
+		}
 		// spec/todo-and-slack-inbox#slack-inbox-source: the Slack section's user events come over the same connection.
 		const wanted = this.mentionsOn() || (!!this.inbox && this.deps.enabled() && !!this.user);
 		if (!wanted) {
@@ -387,6 +475,7 @@ export class Slack {
 	private mentionsOn() {
 		return (
 			!!this.mentions &&
+			(!this.deps.own || this.current.state === 'on') &&
 			this.deps.enabled() &&
 			this.deps.settings().mentions.on &&
 			!!this.token &&
@@ -442,10 +531,12 @@ export class Slack {
 			throw new SlackError('unreachable', true);
 		}
 		const auth: unknown = await response.json().catch(() => null);
+
 		if (!isRecord(auth)) throw new SlackError('bad_response', true);
 		if (auth.ok !== true)
 			throw new SlackError(typeof auth.error === 'string' ? auth.error : 'error');
 		if (typeof auth.user_id !== 'string') throw new SlackError('bad_response', true);
+		this.userTeamId = typeof auth.team_id === 'string' ? auth.team_id : '';
 		this.user = {
 			token,
 			id: auth.user_id,
@@ -497,14 +588,31 @@ export class Slack {
 		return this.listen();
 	}
 	/** The App-Level Token (`xapp-…`): sealed only after `apps.connections.open` accepted it; never shown again. */
-	async setAppToken(value: string): Promise<SlackState> {
+	async setAppToken(value: string, commit?: () => Promise<void>): Promise<SlackState> {
 		const token = value.trim();
-		if (!isAppToken(token)) throw new Error('This is not an app-level token (xapp-…).');
-		await this.call('apps.connections.open', {}, { app: true, form: true, token });
-		await atomicJson(await this.file('app-token.json', true), {
-			schemaVersion: 1,
-			sealed: this.deps.vault().seal(token).toString('base64'),
-		});
+		if (!isAppToken(token))
+			throw this.deps.own
+				? new SlackError('invalid_auth')
+				: new Error('This is not an app-level token (xapp-…).');
+		const hint = appTokenId(token);
+		if (this.deps.own && hint && hint !== this.deps.own.identity().appId)
+			throw new SlackError('app');
+		if (hint) this.deps.apps?.check(this.id, hint);
+		const opened = await this.call('apps.connections.open', {}, { app: true, form: true, token });
+		let appId = hint;
+		if (this.deps.apps && (this.deps.own || !hint)) {
+			if (typeof opened.url !== 'string' || !opened.url.startsWith('wss://'))
+				throw new SlackError('unreachable', true);
+			const id = await socketAppId(
+				this.deps.socket?.(opened.url) ??
+					(new WebSocket(opened.url) as unknown as ReturnType<SocketFactory>),
+				this.deps.own ? this.listeningBot.signal : AbortSignal.timeout(15000)
+			);
+			if (this.deps.own && id !== this.deps.own.identity().appId) throw new SlackError('app');
+			this.deps.apps.check(this.id, id);
+			appId = id;
+		}
+		await this.seal(token, appId, 'app', commit);
 		this.appToken = token;
 		this.socket.stop();
 		this.listening = { state: 'connecting' };
@@ -514,12 +622,18 @@ export class Slack {
 	async disconnectApp(): Promise<SlackState> {
 		await rm(await this.file('app-token.json'), { force: true });
 		this.appToken = null;
+		this.deps.apps?.release(this.id, 'app');
 		this.socket.stop();
 		return this.listen();
 	}
 	/** spec/notifications-slack-notes-and-schedules#slack: a mention or a reply in a task's thread; a click on the mentions' buttons or on an answer's. */
 	private envelope(type: 'events_api' | 'interactive', payload: Record<string, unknown>) {
 		if (!this.socket.active) return;
+		if (this.deps.own) {
+			const { appId, teamId } = this.deps.own.identity();
+			const team = isRecord(payload.team) ? payload.team.id : payload.team_id;
+			if ((team && team !== teamId) || (payload.api_app_id && payload.api_app_id !== appId)) return;
+		}
 		const event = isRecord(payload.event) ? payload.event : null;
 		// spec/todo-and-slack-inbox#slack-inbox-source: every message event also goes to the Slack section, which keeps only the person's mentions.
 		if (type === 'events_api' && event?.type === 'message' && this.inbox && this.user)
@@ -612,29 +726,56 @@ export class Slack {
 		return null;
 	}
 	private threadStarted(task: TaskKey, thread: Thread) {
+		if (this.closed) return;
 		const key = `${task.projectId}/${task.id}`;
 		this.threads.delete(key);
 		this.threads.set(key, thread);
-		void this.saveThreads().catch(() => {});
+		this.threadWrite = this.threadWrite.then(() => this.saveThreads()).catch(() => {});
 	}
 	/** `Connect` and `Replace token…`: the token is sealed only after Slack accepted it. */
 	async setToken(value: string): Promise<SlackState> {
 		const token = value.trim();
-		if (!isBotToken(token)) throw new Error('This is not a bot token (xoxb-…).');
-		this.token = { value: token, source: 'keychain', file: null };
-		await this.call('auth.test', {});
-		await this.seal(token);
-		return this.refresh();
+		if (!isBotToken(token))
+			throw this.deps.own
+				? new SlackError('invalid_auth')
+				: new Error('This is not a bot token (xoxb-…).');
+		const auth = await this.call('auth.test', {}, { token });
+		const appId = this.deps.apps ? await this.identify(auth, token) : null;
+		await this.seal(token, appId);
+		return this.refresh({ token, appId });
 	}
 	/**
 	 * spec/settings-modules-and-onboarding#slack-setup: a bot token from the Brigadir chat's secret card — sealed as `Connect` seals it, with the
 	 * scopes Slack granted (`x-oauth-scopes`) and the app's id (`bots.info`, needs `users:read`) for the links to the app's pages.
 	 */
+	private async identify(auth: Record<string, unknown>, token: string) {
+		if (this.identified?.token === token) return this.identified.appId;
+		if (typeof auth.app_id === 'string') return auth.app_id;
+		if (typeof auth.bot_id === 'string') {
+			try {
+				const info = await this.call('bots.info', { bot: auth.bot_id }, { form: true, token });
+				if (isRecord(info.bot) && typeof info.bot.app_id === 'string') return info.bot.app_id;
+			} catch (error) {
+				if (this.deps.own) throw error;
+			}
+		}
+		return null;
+	}
 	async connectBot(
-		value: string
-	): Promise<{ bot: string; team: string; scopes: string | null; appId: string | null }> {
+		value: string,
+		commit?: (info: { bot: string; team: string; teamId: string; appId: string }) => Promise<void>
+	): Promise<{
+		bot: string;
+		team: string;
+		scopes: string | null;
+		appId: string | null;
+		teamId: string;
+	}> {
 		const token = value.trim();
-		if (!isBotToken(token)) throw new Error('This is not a bot token (xoxb-…).');
+		if (!isBotToken(token))
+			throw this.deps.own
+				? new SlackError('invalid_auth')
+				: new Error('This is not a bot token (xoxb-…).');
 		let response: Response;
 		try {
 			response = await (this.deps.fetch ?? fetch)('https://slack.com/api/auth.test', {
@@ -650,23 +791,46 @@ export class Slack {
 			throw new SlackError('unreachable', true);
 		}
 		const auth: unknown = await response.json().catch(() => null);
+		if (response.status === 429 || response.status >= 500)
+			throw new SlackError('unreachable', true);
 		if (!isRecord(auth)) throw new SlackError('bad_response', true);
 		if (auth.ok !== true)
 			throw new SlackError(typeof auth.error === 'string' ? auth.error : 'error');
 		const scopes = response.headers.get('x-oauth-scopes');
-		await this.setToken(token);
-		let appId: string | null = null;
-		if (typeof auth.bot_id === 'string')
-			try {
-				const info = await this.call('bots.info', { bot: auth.bot_id }, { form: true, token });
-				appId = isRecord(info.bot) && typeof info.bot.app_id === 'string' ? info.bot.app_id : null;
-			} catch {
-				/* Without users:read Slack refuses; the links go to the apps list. */
-			}
+		const teamId = typeof auth.team_id === 'string' ? auth.team_id : '';
+		const appId = await this.identify(auth, token);
+		if (appId) this.deps.apps?.check(this.id, appId);
+		if (this.deps.own) {
+			if (!teamId || !appId || !/^A[A-Z0-9]+$/.test(appId) || missingSlackScopes(scopes).length)
+				throw new SlackError('missing_scope');
+			const expected = this.deps.own.identity();
+			if (expected.teamId && expected.teamId !== teamId) throw new SlackError('workspace');
+			if (expected.appId && expected.appId !== appId) throw new SlackError('app');
+		}
+		if (this.closed) throw new SlackError('closed');
+		await this.seal(
+			token,
+			appId,
+			'bot',
+			commit && appId
+				? () =>
+						commit({
+							bot: typeof auth.user === 'string' ? auth.user : 'bot',
+							team: typeof auth.team === 'string' ? auth.team : '',
+							appId,
+							teamId,
+						})
+				: undefined
+		);
+		if (!this.closed) await this.refresh({ token, appId });
 		return {
-			bot: await this.shownName().catch(() => (typeof auth.user === 'string' ? auth.user : 'bot')),
+			bot:
+				this.deps.own && typeof auth.user === 'string'
+					? auth.user
+					: await this.shownName().catch(() => (typeof auth.user === 'string' ? auth.user : 'bot')),
 			team: typeof auth.team === 'string' ? auth.team : '',
 			scopes,
+			teamId,
 			appId,
 		};
 	}
@@ -688,14 +852,43 @@ export class Slack {
 	/** `Disconnect`: forgets the sealed token; one in the environment or a file still connects. */
 	async disconnect(): Promise<SlackState> {
 		await rm(await this.file('token.json'), { force: true });
+		this.deps.apps?.release(this.id, 'bot');
 		this.queue = [];
 		return this.refresh();
 	}
-	private async seal(token: string) {
-		await atomicJson(await this.file('token.json', true), {
-			schemaVersion: 1,
-			sealed: this.deps.vault().seal(token).toString('base64'),
-		});
+	private async seal(
+		token: string,
+		appId?: string | null,
+		key: 'bot' | 'app' = 'bot',
+		commit?: () => Promise<void>
+	) {
+		if (this.closed || (this.deps.own && !commit)) throw new SlackError('closed');
+		const write = async () => {
+			const path = await this.file(key === 'bot' ? 'token.json' : 'app-token.json', true);
+			const previous = commit
+				? await readDocument(path).catch((error: unknown) => {
+						if (isRecord(error) && error.code === 'ENOENT') return null;
+						throw error;
+					})
+				: null;
+			await atomicJson(path, {
+				schemaVersion: 1,
+				...(this.deps.own ? { appId } : {}),
+				sealed: this.deps.vault().seal(token).toString('base64'),
+			});
+			if (!commit) return;
+			try {
+				if (this.closed || !this.deps.enabled()) throw new SlackError('closed');
+				if (appId) this.deps.apps?.check(this.id, appId);
+				await commit();
+			} catch (error) {
+				if (previous) await atomicJson(path, previous);
+				else await rm(path, { force: true });
+				throw error;
+			}
+		};
+		if (this.deps.apps && appId) await this.deps.apps.save(this.id, key, appId, write);
+		else await write();
 	}
 	/** An app event: posted when its kind is on, to the project's channel or the person's DM. */
 	post(notice: SlackNotice, projectId: string | null) {
@@ -728,8 +921,9 @@ export class Slack {
 		}
 	}
 	private fail(error: unknown) {
-		if (!this.token) return;
+		if (this.closed || !this.token) return;
 		const { source, file } = this.token;
+		if (this.deps.own && error instanceof SlackConflict) error = new SlackError('invalid_auth');
 		if (error instanceof SlackError && tokenErrors.has(error.code)) {
 			this.queue = [];
 			this.set({ state: 'token', source, file, error: error.code });
@@ -789,6 +983,7 @@ export class Slack {
 		body: Record<string, unknown>,
 		options: { app?: boolean; form?: boolean; token?: string; user?: boolean } = {}
 	): Promise<Record<string, unknown>> {
+		if (this.closed) throw new SlackError('closed');
 		const token =
 			options.token ??
 			(options.app ? this.appToken : options.user ? this.user?.token : this.token?.value);
@@ -817,8 +1012,21 @@ export class Slack {
 			throw new SlackError(`http_${response.status}`, true);
 		const value: unknown = await response.json().catch(() => null);
 		if (!isRecord(value)) throw new SlackError('bad_response', true);
-		if (value.ok !== true)
-			throw new SlackError(typeof value.error === 'string' ? value.error : 'error');
+		if (value.ok !== true) {
+			const error = new SlackError(typeof value.error === 'string' ? value.error : 'error');
+			if (
+				this.deps.own &&
+				!options.token &&
+				!options.app &&
+				method !== 'auth.test' &&
+				tokenErrors.has(error.code) &&
+				error.code !== 'missing_scope'
+			) {
+				this.fail(error);
+				this.socket.stop();
+			}
+			throw error;
+		}
 		return value;
 	}
 	/**
@@ -827,7 +1035,7 @@ export class Slack {
 	 */
 	async agentTarget(
 		task: TaskKey,
-		input: { channel?: string | undefined; thread?: string | undefined }
+		input: { channel?: string | undefined; thread?: string | undefined; origin?: Thread }
 	): Promise<{ bot: string; label: string; channel: string; threadTs: string | null }> {
 		if (!this.deps.enabled()) throw new Error('Slack is off in Settings.');
 		if (!this.token || this.current.state === 'off') await this.refresh();
@@ -845,7 +1053,7 @@ export class Slack {
 			throw new Error('thread must be a message ts like 1793884455.669649 or its Slack link.');
 		const typed = input.channel?.trim().replace(/^#/, '') || link?.channel || '';
 		if (!typed) {
-			const own = this.threads.get(`${task.projectId}/${task.id}`);
+			const own = input.origin ?? this.threads.get(`${task.projectId}/${task.id}`);
 			if (!own) throw new Error('This task has no Slack thread: name a channel.');
 			const name = await this.channelName(own.channel);
 			return {
@@ -858,6 +1066,8 @@ export class Slack {
 		const channel = /^[CGD][A-Z0-9]{6,}$/.test(typed)
 			? typed
 			: (this.channels.get(typed) ?? (await this.channelId(typed)) ?? typed);
+		if (this.deps.own && !/^[CG][A-Z0-9]+$/.test(channel) && channel !== input.origin?.channel)
+			throw new Error('Choose a channel the bot belongs to.');
 		const name =
 			channel === typed && !/^[CGD][A-Z0-9]{6,}$/.test(typed)
 				? typed
@@ -872,7 +1082,12 @@ export class Slack {
 	/** spec/notifications-slack-notes-and-schedules#slack-agent-post: the agent's message, sent now as the bot; the reason when Slack refuses. */
 	async agentPost(
 		task: TaskKey,
-		input: { channel?: string | undefined; thread?: string | undefined; text: string }
+		input: {
+			channel?: string | undefined;
+			thread?: string | undefined;
+			origin?: Thread;
+			text: string;
+		}
 	): Promise<
 		| { posted: true; channel: string; ts: string; permalink: string | null }
 		| { posted: false; reason: string }
@@ -929,7 +1144,7 @@ export class Slack {
 	}
 	/** spec/notifications-slack-notes-and-schedules#slack-bot-name: `slack-bot.json` tells the task hosts what their agents call the bot. */
 	private async publishName(name: string | null) {
-		if (name === this.published) return;
+		if (this.deps.own || name === this.published) return;
 		try {
 			await atomicJson(await safePath(await this.deps.dataRoot(), 'slack-bot.json'), {
 				schemaVersion: 1,
@@ -1006,10 +1221,13 @@ export class Slack {
 		return this.watches?.taskEnded(task) ?? Promise.resolve();
 	}
 	dispose() {
+		this.closed = true;
+		this.listeningBot.abort();
 		this.inbox?.dispose();
 		void this.watches?.dispose();
 		if (this.timer) clearTimeout(this.timer);
 		this.timer = null;
 		this.socket.stop();
+		return this.threadWrite;
 	}
 }

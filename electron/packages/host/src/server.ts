@@ -2988,7 +2988,9 @@ export async function startHost(config: HostConfig) {
 		if (!isRecord(value) || typeof value.text !== 'string' || !value.text.trim())
 			throw new Error('text is empty.');
 		if (!ui) throw new Error('A Slack message goes out while the Brigadir app is open.');
+		// The host keeps the verified origin even after the task file disappears.
 		const where = {
+			...(task.slackThread?.own ? { origin: task.slackThread } : {}),
 			...(typeof value.channel === 'string' ? { channel: value.channel } : {}),
 			...(typeof value.thread === 'string' ? { thread: value.thread } : {}),
 		};
@@ -3007,7 +3009,9 @@ export async function startHost(config: HostConfig) {
 				},
 				options: [
 					{ id: 'post', name: 'Allow', kind: 'allow_once' },
-					{ id: 'always', name: 'Always allow', kind: 'allow_always' },
+					...(target.allowAlways === false
+						? []
+						: [{ id: 'always', name: 'Always allow', kind: 'allow_always' }]),
 					{ id: 'deny', name: 'Deny', kind: 'reject_once' },
 				],
 			};
@@ -3016,9 +3020,13 @@ export async function startHost(config: HostConfig) {
 			const choice = await answer;
 			if (choice !== 'post' && choice !== 'always')
 				return { posted: false, reason: 'The person declined the message.' };
-			if (choice === 'always') await ui.request('slack_allow_always', {});
+			if (choice === 'always' && !task.slackThread?.own) await ui.request('slack_allow_always', {});
 		}
-		return ui.request('slack_post', { ...where, text: value.text });
+		return ui.request('slack_post', {
+			...where,
+			text: value.text,
+			...(target.allowAlways === false ? { approved: target.ask !== false } : {}),
+		});
 	}
 	/** spec/projects-and-board#folders-mid-task: `add_folder` — the app registers the folder in the project (spec/projects-and-board#external-folders) and adds it to the task once the person allows;
 	 *  spec/agents-and-providers#tool-permissions: a read-only folder asks too, since the agent's own permission card no longer stands before our tools. */

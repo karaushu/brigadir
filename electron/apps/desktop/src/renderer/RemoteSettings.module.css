@@ -1,9 +1,6 @@
 /* spec/remote-access-and-mobile#module-and-settings: Settings ▸ Remote on the form of spec/appearance#interface-font (SettingsForm). */
 .inline {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	font-size: var(--text-12);
+	composes: inline from './ui/SettingsInline.module.css';
 }
 /* Over the status lines the switch's line is the track's 20 px, not its 28 px target. */
 .inline[data-lines] > [role='switch'] {

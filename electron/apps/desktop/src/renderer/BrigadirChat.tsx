@@ -2,9 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	brigadirCards,
 	brigadirBotId,
-	brigadirSecretGuides,
-	brigadirSecretPage,
-	brigadirSecretScopes,
 	mcpCall,
 	mcpVerb,
 	memoryNotices,
@@ -16,7 +13,6 @@ import {
 	type Bot,
 	type BrigadirCard,
 	type BrigadirChatRow,
-	type BrigadirSecretKind,
 	type Locale,
 	type MessageKey,
 	type Project,
@@ -25,13 +21,14 @@ import {
 import { brigadirCardValueText, brigadirPlaceLabel, settingLocation } from '@brigadir/core';
 import { Button, IconButton } from './ui/Controls';
 import { Glyph, type GlyphName } from './ui/Glyph';
-import { TextArea, TextInput } from './ui/Input';
+import { SetupSteps, SecretCard } from './ui/SetupCards';
+import { BotSlackSetup } from './BotSlackSetup';
 import { ChatComposer, useChatSlash, type ChatMentions } from './ChatComposer';
 import { PromptText } from './ui/PromptText';
 import { QuestionReply } from './ui/BotRequestRow';
 import { ChatCard } from './ui/ChatCard';
 import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
-import { WebLink } from './ui/WebLink';
+
 import { MarkdownStill, markdown } from './MarkdownBlock';
 import { toastError } from './ui/Toast';
 import { chatLogLinkClick, chatMenuMouseDown, openChatMenu } from './chat-menu';
@@ -160,6 +157,7 @@ export function BrigadirChat({
 	onOpenSettings,
 	onOpenTask,
 	bot = null,
+	slack,
 	paused = false,
 	bare = false,
 	onBotSettings,
@@ -167,6 +165,7 @@ export function BrigadirChat({
 	locale: Locale;
 	/** spec/bots#main-area: another bot's chat (null — Brigadir's): its examples, `Ask <bot>`, its chats. */
 	bot?: Bot | null;
+	slack?: import('@brigadir/core').BotSlackView | undefined;
 	paused?: boolean;
 	/** The bot window draws the title strip itself. */
 	bare?: boolean;
@@ -181,7 +180,7 @@ export function BrigadirChat({
 	scope: string | null;
 	projects: readonly Project[];
 	onOpenChat(id: string | null, ask?: string): void;
-	onOpenSettings(target: { tab: SettingsTab; setting?: string }): void;
+	onOpenSettings(target: { tab: SettingsTab; setting?: string; module?: 'slack' }): void;
 	onOpenTask(task: { projectId: string; id: string }): void;
 }) {
 	const { rows, busy, title, project: chatProject } = useBrigadirChat(chat),
@@ -235,7 +234,7 @@ export function BrigadirChat({
 	);
 	useEffect(() => {
 		log.current?.scrollTo({ top: log.current.scrollHeight });
-	}, [rows?.length]);
+	}, [rows?.length, bot?.slack.mode, bot?.slack.step, bot?.slack.deferred, slack?.replace]);
 	// spec/composer#chat-composer: `/` lists the agent's commands (from disk until it announces them) and the chat's own tools; `@` every
 	// project's tasks and the projects.
 	const events = useMemo(
@@ -300,6 +299,16 @@ export function BrigadirChat({
 		void window.brigadir
 			.answerBrigadirCard(chat, card, action, value)
 			.catch(() => toastError(t(locale, 'Could not change the setting.')));
+	const setup =
+		bot?.slack.mode === 'own' && slack ? (
+			<BotSlackSetup
+				key={bot.id}
+				bot={bot}
+				locale={locale}
+				view={slack}
+				onSettings={() => onOpenSettings({ tab: 'modules', module: 'slack' })}
+			/>
+		) : null;
 	const card = (item: BrigadirCard) => (
 		<BrigadirCardView
 			key={item.id}
@@ -357,7 +366,11 @@ export function BrigadirChat({
 					</Button>
 				</header>
 			)}
-			{!chat && bot ? (
+			{!chat && setup ? (
+				<div ref={log} className={`${n.log} ${s.log}`} role="log">
+					<div className={s.column}>{setup}</div>
+				</div>
+			) : !chat && bot ? (
 				// spec/bots#main-area: a bot's first chat — its 48 px icon, its name and three examples from its template.
 				<div className={s.empty} data-bot-first-chat={bot.id}>
 					<BotIcon bot={bot} size={48} />
@@ -483,6 +496,7 @@ export function BrigadirChat({
 									noticesOf(turn)}
 							</div>
 						))}
+						{setup}
 						{busy && (
 							<div className={n.tool} data-status="working">
 								<Glyph name="agent-run" size={12} />
@@ -655,41 +669,15 @@ function BrigadirCardView({
 			</div>
 		);
 	}
-	if (card.type === 'steps') {
-		const done = card.steps.filter((step) => step.done).length,
-			current = card.steps.findIndex((step) => !step.done);
+	if (card.type === 'steps')
 		return (
-			<ChatCard
-				className={s.card}
-				plainGlyph
+			<SetupSteps
+				locale={locale}
 				glyph={card.setup === 'slack' ? 'slack' : 'remote'}
 				title={t(locale, 'Slack setup')}
-				aside={
-					current < 0
-						? t(locale, 'Done')
-						: t(locale, '{n} of {total}')
-								.replace('{n}', String(done))
-								.replace('{total}', String(card.steps.length))
-				}
-				data-brigadir-card="steps">
-				<ol className={s.steps}>
-					{card.steps.map((step, index) => (
-						<li
-							key={step.name}
-							data-state={step.done ? 'done' : index === current ? 'current' : 'waiting'}>
-							<span className={s.dot}>
-								{step.done ? <Glyph name="tick" size={11} /> : index + 1}
-							</span>
-							<span>
-								<b>{step.name}</b>
-								<small>{step.detail}</small>
-							</span>
-						</li>
-					))}
-				</ol>
-			</ChatCard>
+				steps={card.steps}
+			/>
 		);
-	}
 	if (card.type === 'secret') return <SecretCard card={card} locale={locale} onAnswer={onAnswer} />;
 	if (card.type === 'note')
 		return (
@@ -795,146 +783,6 @@ function BrigadirCardView({
 			}>
 			<b className={s.taskTitle}>{card.title}</b>
 			<p className={s.taskPrompt}>{card.prompt}</p>
-		</ChatCard>
-	);
-}
-
-/**
- * spec/settings-modules-and-onboarding#secret-guide: what the token is and how to get it, so the card explains itself whatever the agent
- * wrote. The first step links the app's page (or the list of the person's apps while the app's id is unknown).
- */
-function SecretGuide({
-	kind,
-	page,
-	locale,
-}: {
-	kind: BrigadirSecretKind;
-	page: string | undefined;
-	locale: Locale;
-}) {
-	const guide = brigadirSecretGuides[kind];
-	const href = page ?? brigadirSecretPage(kind, null);
-	const known = href !== brigadirSecretPage(kind, null);
-	const [before, after = ''] = t(
-		locale,
-		known ? 'Open {page} in your Slack app.' : 'Open {page} in your Slack app: pick the app first.'
-	).split('{page}');
-	return (
-		<div className={s.guide} data-secret-guide>
-			<p>{t(locale, guide.what)}</p>
-			<ol>
-				<li>
-					{before}
-					<WebLink href={href} data-secret-page>
-						{guide.pageName}
-					</WebLink>
-					{after}
-				</li>
-				{guide.steps.map((step) => (
-					<li key={step}>{t(locale, step).replace('{scopes}', brigadirSecretScopes(kind))}</li>
-				))}
-			</ol>
-		</div>
-	);
-}
-
-/** The secret field: the value goes from here to main and the key store; the log keeps only the check's result. */
-function SecretCard({
-	card,
-	locale,
-	onAnswer,
-}: {
-	card: Extract<BrigadirCard, { type: 'secret' }>;
-	locale: Locale;
-	onAnswer(card: string, action: 'secret' | 'close', value?: string | null): void;
-}) {
-	const [value, setValue] = useState('');
-	const label = t(
-		locale,
-		card.kind === 'slackBotToken'
-			? 'Bot token (field)'
-			: card.kind === 'slackUserToken'
-				? 'User token (field)'
-				: 'App-level token (field)'
-	);
-	const open = card.state === 'waiting' || card.state === 'error' || card.state === 'scopes';
-	const result =
-		card.state === 'checking' ? (
-			<span className={s.result}>{t(locale, 'Checking with Slack…')}</span>
-		) : card.state === 'connected' ? (
-			<span className={s.result} data-tone="green">
-				{t(locale, 'Connected as {who}').replace('{who}', card.result ?? '')}
-			</span>
-		) : card.state === 'scopes' ? (
-			<span className={s.result} data-tone="amber">
-				{card.result} · {t(locale, 'Add them in OAuth & Permissions, then Reinstall to Workspace.')}
-			</span>
-		) : card.state === 'error' ? (
-			<span className={s.result} data-tone="red">
-				{card.result}
-			</span>
-		) : card.state === 'closed' ? (
-			<span className={s.result}>{t(locale, 'Cancelled')}</span>
-		) : (
-			<span className={s.result}>{t(locale, 'Goes to the Keychain, not to the agent.')}</span>
-		);
-	return (
-		<ChatCard
-			className={s.card}
-			plainGlyph
-			glyph="agent-key"
-			title={label}
-			aside={t(locale, 'Secret')}
-			waiting={card.state === 'waiting'}
-			data-brigadir-card="secret">
-			{(card.state === 'waiting' || card.state === 'error') && (
-				<SecretGuide kind={card.kind} page={card.page} locale={locale} />
-			)}
-			{open ? (
-				<form
-					className={s.secret}
-					data-size="m"
-					onSubmit={(event) => {
-						event.preventDefault();
-						if (!value.trim()) return;
-						onAnswer(card.id, 'secret', value.trim());
-						setValue('');
-					}}>
-					<TextInput
-						size="m"
-						type="password"
-						autoComplete="off"
-						spellCheck={false}
-						placeholder={
-							card.kind === 'slackBotToken'
-								? 'xoxb-…'
-								: card.kind === 'slackUserToken'
-									? 'xoxp-…'
-									: 'xapp-…'
-						}
-						value={value}
-						aria-label={label}
-						onChange={(event) => setValue(event.currentTarget.value)}
-					/>
-					<Button size="m" appearance="primary" type="submit" disabled={!value.trim()}>
-						{t(locale, 'Connect')}
-					</Button>
-					<Button size="m" onClick={() => onAnswer(card.id, 'close')}>
-						{t(locale, 'Cancel')}
-					</Button>
-				</form>
-			) : card.state === 'connected' ? (
-				<div className={s.sealed}>
-					<Glyph name="agent-key" size={13} />
-					{t(locale, 'Token in Keychain')}
-				</div>
-			) : null}
-			{result}
-			{card.state === 'scopes' && card.link && (
-				<a className={s.fix} href={card.link} target="_blank" rel="noreferrer">
-					OAuth & Permissions
-				</a>
-			)}
 		</ChatCard>
 	);
 }

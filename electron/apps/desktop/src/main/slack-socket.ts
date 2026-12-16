@@ -166,3 +166,41 @@ export class SlackSocket {
 			}
 	}
 }
+
+// spec/bots#own-slack-app: apps.connections.open accepts any valid app token.
+// The hello identifies the actual app. Never dispatch events from this check.
+export function socketAppId(socket: SocketLike, signal: AbortSignal): Promise<string> {
+	return new Promise((resolve, reject) => {
+		const stop = () => finish();
+		const timer = setTimeout(stop, 15000);
+		function finish(id?: string) {
+			clearTimeout(timer);
+			signal.removeEventListener('abort', stop);
+			socket.onmessage = socket.onclose = socket.onerror = null;
+			try {
+				socket.close();
+			} catch {
+				/* already closed */
+			}
+			if (id) resolve(id);
+			else reject(new Error('unreachable'));
+		}
+		socket.onerror = socket.onclose = stop;
+		socket.onmessage = ({ data }) => {
+			try {
+				const hello: unknown = JSON.parse(String(data));
+				if (
+					isRecord(hello) &&
+					hello.type === 'hello' &&
+					isRecord(hello.connection_info) &&
+					typeof hello.connection_info.app_id === 'string'
+				)
+					finish(hello.connection_info.app_id);
+			} catch {
+				stop();
+			}
+		};
+		if (signal.aborted) stop();
+		else signal.addEventListener('abort', stop, { once: true });
+	});
+}

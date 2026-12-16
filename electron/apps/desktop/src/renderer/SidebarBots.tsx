@@ -170,23 +170,26 @@ export function SidebarBots({
 		const setup = bot.id === brigadirBotId ? setups[0] : undefined;
 		const requests = botRequests([view]);
 		const newest = requests[0]?.request;
-		const second = newest
-			? [
-					t(
-						locale,
-						newest.kind === 'proposal'
-							? 'Task proposal'
-							: newest.kind === 'question'
-								? 'Question'
-								: 'Needs you'
-					),
-					newest.title,
-				].join(' · ')
-			: view.chats[0]
-				? view.chats[0].title || t(locale, 'New chat')
-				: setup
-					? setupStatus(locale, setup)
-					: t(locale, 'No chats yet');
+		const second =
+			bot.slack.mode === 'own' && bot.slack.deferred
+				? t(locale, 'Slack setup unfinished')
+				: newest
+					? [
+							t(
+								locale,
+								newest.kind === 'proposal'
+									? 'Task proposal'
+									: newest.kind === 'question'
+										? 'Question'
+										: 'Needs you'
+							),
+							newest.title,
+						].join(' · ')
+					: view.chats[0]
+						? view.chats[0].title || t(locale, 'New chat')
+						: setup
+							? setupStatus(locale, setup)
+							: t(locale, 'No chats yet');
 		const lit =
 			bot.id === selectedBot &&
 			!all &&

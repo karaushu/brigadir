@@ -68,7 +68,15 @@ export type McpCommand = {
 	args: string[];
 	env: { name: string; value: string }[];
 };
+// A policy refusal carries a short, agent-safe explanation across the RPC boundary.
+export class PermissionDenied extends Error {}
+function toolHooks(command: string) {
+	return { PreToolUse: [{ hooks: [{ type: 'command', command, timeout: 10 }] }] };
+}
 export type TransportOptions = {
+	/** spec/bots#agent: also check tools the adapter runs without asking permission. */
+	beforeTool?: string;
+	noProjectTools?: boolean;
 	signal?: AbortSignal;
 	provider: AgentProvider;
 	cwd: string;
@@ -340,6 +348,14 @@ export class AgentTransport {
 					? (value as Record<string, unknown>)
 					: {};
 			const next: Record<string, unknown> = { ...overrides };
+			if (config.beforeTool) {
+				next.hooks = toolHooks(config.beforeTool);
+				next.features = {
+					...record(next.features),
+					hooks: true,
+					...(config.noProjectTools ? { shell_tool: false } : {}),
+				};
+			}
 			// spec/chat-turns-plans-and-questions#checklist-tools: Codex has no `update_plan` tool unless the config turns it on, so it wrote the checklist as text; a value the person set stays.
 			const tools = record(next.tools);
 			if (tools.update_plan === undefined)
@@ -617,6 +633,9 @@ export class AgentTransport {
 						if (!request.options.some((option) => option.id === choice))
 							throw RequestError.invalidParams('Unknown permission option');
 						return { outcome: { outcome: 'selected', optionId: choice } };
+					} catch (error) {
+						if (error instanceof PermissionDenied) throw new RequestError(-32000, error.message);
+						throw error;
 					} finally {
 						this.permissionControllers.delete(controller);
 					}
@@ -699,6 +718,15 @@ export class AgentTransport {
 			? {
 					_meta: {
 						claudeCode: {
+							...(this.config.beforeTool
+								? {
+										options: {
+											tools: this.config.noProjectTools ? [] : ['Read', 'Grep', 'Glob', 'Bash'],
+											strictMcpConfig: true,
+											settings: { hooks: toolHooks(this.config.beforeTool) },
+										},
+									}
+								: {}),
 							emitRawSDKMessages: [
 								...raw.map((type) => ({ type })),
 								...[

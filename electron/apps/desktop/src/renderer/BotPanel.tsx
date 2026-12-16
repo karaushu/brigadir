@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+	botLimits,
 	botNameValid,
 	botPermissionLevels,
 	brigadirBotId,
@@ -23,6 +24,7 @@ import { MenuItem, MenuPopover } from './ui/Popover';
 import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
 import { toastError } from './ui/Toast';
 import { SettingsOption, SettingsRow, SettingsSection } from './SettingsForm';
+import { SlackPeople } from './ui/SlackPeople';
 import { BotAgentField } from './BotAgentField';
 import { BotOverview } from './BotOverview';
 import { useBrigadirMemory } from './brigadir-data';
@@ -72,6 +74,7 @@ export function BotPanel({
 	onIcon,
 	onOpenSettings,
 	onOpenSlack,
+	onShowSetup,
 }: {
 	locale: Locale;
 	bots: readonly BotView[];
@@ -92,6 +95,7 @@ export function BotPanel({
 	/** Brigadir's own settings live in the Settings window. */
 	onOpenSettings(): void;
 	onOpenSlack(): void;
+	onShowSetup(): void;
 }) {
 	const shared = useBrigadirMemory(),
 		own = useBrigadirMemory(true, view.bot.id);
@@ -158,6 +162,7 @@ export function BotPanel({
 							) : (
 								<BotSettings
 									onOpenSlack={onOpenSlack}
+									onShowSetup={onShowSetup}
 									locale={locale}
 									view={view}
 									projects={projects}
@@ -206,12 +211,14 @@ function BotSettings({
 	projects,
 	onIcon,
 	onOpenSlack,
+	onShowSetup,
 }: {
 	locale: Locale;
 	view: BotView;
 	projects: readonly Project[];
 	onIcon(anchor: HTMLElement | null): void;
 	onOpenSlack(): void;
+	onShowSetup(): void;
 }) {
 	const { bot } = view,
 		[name, setName] = useState(bot.name),
@@ -226,6 +233,19 @@ function BotSettings({
 		window.brigadir
 			.botAction({ kind: 'update', id: bot.id, patch })
 			.catch(() => toastError(t(locale, 'Could not change the bot.')));
+	const actSlack = (action: 'add' | 'remove' | 'disconnect' | 'continue', member = '') => {
+		void window.brigadir
+			.botAction({
+				kind: 'slack',
+				id: bot.id,
+				...(action === 'add' || action === 'remove' ? { action, member } : { action }),
+			})
+			.then((ok) => {
+				if (ok && (action === 'continue' || action === 'disconnect')) onShowSetup();
+				if (!ok) toastError(t(locale, 'Could not change the bot.'));
+			})
+			.catch(() => toastError(t(locale, 'Could not change the bot.')));
+	};
 	const saveName = () => {
 		const next = name.trim();
 		if (next === bot.name) return;
@@ -376,8 +396,51 @@ function BotSettings({
 						</SettingsOption>
 					);
 				})}
+				{bot.slack.mode === 'own' && (
+					<>
+						{bot.slack.handle && (
+							<SettingsRow label={t(locale, 'Slack handle')}>@{bot.slack.handle}</SettingsRow>
+						)}
+						{bot.slack.team && (
+							<SettingsRow label={t(locale, 'Slack workspace')}>{bot.slack.team}</SettingsRow>
+						)}
+						<SettingsRow label={t(locale, view.slack?.state ?? 'Offline')}>
+							{view.slack?.enabled === false ? (
+								<Button onClick={onOpenSlack}>{t(locale, 'Open Slack settings')}</Button>
+							) : bot.slack.step === 'done' && !view.slack?.replace ? (
+								<Button disabled={!!view.slack?.checking} onClick={() => actSlack('disconnect')}>
+									{t(locale, 'Disconnect Slack')}
+								</Button>
+							) : (
+								<Button onClick={() => actSlack('continue')}>{t(locale, 'Continue setup')}</Button>
+							)}
+						</SettingsRow>
+						{(view.slack?.enabled === false || bot.slack.step !== 'done' || view.slack?.replace) &&
+							bot.slack.appId && (
+								<SettingsRow label={t(locale, 'Slack app')}>
+									<Button disabled={!!view.slack?.checking} onClick={() => actSlack('disconnect')}>
+										{t(locale, 'Disconnect Slack')}
+									</Button>
+								</SettingsRow>
+							)}
+					</>
+				)}
 			</SettingsSection>
-			{bot.slack.mode === 'brigadir' && (
+			{bot.slack.mode === 'own' ? (
+				<SettingsSection title={t(locale, 'Slack access')}>
+					<SlackPeople
+						Row={SettingsRow}
+						key={bot.id}
+						locale={locale}
+						busy={!!view.slack?.checking}
+						owner={bot.slack.memberId ?? null}
+						limit={botLimits.people}
+						people={bot.access.people}
+						add={(member) => actSlack('add', member)}
+						remove={(member) => actSlack('remove', member)}
+					/>
+				</SettingsSection>
+			) : (
 				<SettingsSection title={t(locale, 'Slack access')}>
 					<SettingsRow label={t(locale, 'Brigadir’s Slack access')}>
 						<Button variant="ghost" appearance="primary" onClick={onOpenSlack}>

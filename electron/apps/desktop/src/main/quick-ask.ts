@@ -1,3 +1,4 @@
+import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
 import { realpath } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { AgentTransport, type AdapterCommand } from '@brigadir/transport';
@@ -34,6 +35,7 @@ import {
 } from '@brigadir/core';
 /** What a quick question needs from the rest of main; injected so the unit test runs without Electron. */
 export type QuickAskDeps = {
+	guard?: BotGuard;
 	dataDir: string | undefined;
 	read(key: TaskKey): Promise<SessionSnapshot>;
 	command(key: TaskKey, command: SessionCommand): Promise<unknown>;
@@ -99,8 +101,11 @@ export class QuickAsks {
 		/** spec/notifications-slack-notes-and-schedules#slack-agent: every project the Slack agent may look in, and Brigadir's tasks as text. */
 		context: {
 			projects?: { name: string; path: string }[];
+			botProjects?: BotProjects;
 			facts?: string;
 			bot?: string | null;
+			intro?: string;
+			empty?: string;
 			/** spec/settings-modules-and-onboarding#memory-recall: the `Memory` block, and whether the message's author is the person. */
 			memory?: { block: string; owner: boolean };
 			/** spec/notifications-slack-notes-and-schedules#slack-dm: the message's author is the person, memory or not. */
@@ -111,9 +116,9 @@ export class QuickAsks {
 		const slack = mode !== 'selection';
 		if (this.threads.has(request.id)) throw new Error('This question already runs');
 		const store = await SessionStore.at(this.deps.dataDir),
-			task = await store.task(key);
+			task = context.empty ? null : await store.task(key);
 		// spec/tasks#released-worktree: the worktree these changes lived in is gone, and an agent started in the project's own tree would answer (and could edit) the wrong files.
-		if (await store.releasedWorktree(key)) {
+		if (task && (await store.releasedWorktree(key))) {
 			this.deps.send({
 				id: request.id,
 				kind: 'failed',
@@ -122,10 +127,16 @@ export class QuickAsks {
 			});
 			return;
 		}
-		const project = await store.projectForTask(key);
-		const snapshot = await this.deps.read(key),
-			records = snapshot.records,
-			snapshots = await readSnapshots(store, key).catch(() => null);
+		const project = context.empty
+			? { path: context.empty, name: '' }
+			: context.botProjects
+				? await store.project(key.projectId)
+				: await store.projectForTask(key);
+		const records = task ? (await this.deps.read(key)).records : [],
+			snapshots =
+				context.botProjects || context.intro
+					? null
+					: await readSnapshots(store, key).catch(() => null);
 		// The diff names a file inside its repo; the agent works from the project root.
 		const roots = [
 			...new Set([project.path, await realpath(project.path).catch(() => project.path)]),
@@ -142,7 +153,7 @@ export class QuickAsks {
 		const started = records.findLast((record) => record.event.kind === 'session.started')?.event;
 		// spec/composer-steering-queue-and-ghost#quick-question: a task without isolation whose repo another task holds may not be changed from here.
 		let lockedBy: string | null = null;
-		if (!slack && task.launch?.isolation !== 'worktree' && task.readOnlyAgent !== true) {
+		if (!slack && task && task.launch?.isolation !== 'worktree' && task.readOnlyAgent !== true) {
 			try {
 				for (const scope of await this.deps.scopes(key)) {
 					const other = scope.owners.find((owner) => name(owner.key) !== name(key));
@@ -155,7 +166,7 @@ export class QuickAsks {
 				/* no lock registry yet */
 			}
 		}
-		const readOnly = slack || lockedBy !== null || task.readOnlyAgent === true;
+		const readOnly = slack || lockedBy !== null || task?.readOnlyAgent === true;
 		const thread: Thread = {
 			id: request.id,
 			key,
@@ -180,7 +191,7 @@ export class QuickAsks {
 			tools: new Map(),
 		};
 		this.threads.set(request.id, thread);
-		const taskProvider = task.provider ?? this.deps.provider();
+		const taskProvider = task?.provider ?? this.deps.provider();
 		const provider = request.provider ?? taskProvider;
 		try {
 			const directories = [
@@ -199,10 +210,25 @@ export class QuickAsks {
 				signal: thread.controller.signal,
 				...(directories.length ? { additionalDirectories: directories } : {}),
 				...(this.deps.adapter ? { adapter: this.deps.adapter } : {}),
-				...(mode !== 'aboutCode' && provider === taskProvider && started?.kind === 'session.started'
+				...(!context.botProjects &&
+				!context.intro &&
+				mode !== 'aboutCode' &&
+				provider === taskProvider &&
+				started?.kind === 'session.started'
 					? { forkSessionId: started.sessionId }
 					: {}),
-				requestPermission: (permission, signal) => this.permission(thread, permission, signal),
+				...(context.botProjects
+					? await guardedTools(
+							project.path,
+							context.botProjects,
+							store.root,
+							thread.controller.signal,
+							this.deps.guard
+						)
+					: {
+							requestPermission: (permission: PermissionRequest, signal: AbortSignal) =>
+								this.permission(thread, permission, signal),
+						}),
 				onEvent: (event) => this.event(thread, event),
 			});
 			const transport = await thread.starting;
@@ -224,15 +250,17 @@ export class QuickAsks {
 						.send({ kind: 'setOption', id: effort.id, value: request.effort! })
 						.catch(() => {});
 			}
-			await this.mirror(
-				transport,
-				thread.options,
-				task.agentOptions ?? [],
-				readOnly,
-				records,
-				mode === 'aboutCode' || provider !== taskProvider || Boolean(request.model)
-			);
-			if (!transport.forked && mode !== 'aboutCode')
+			if (context.botProjects) await botMode(transport, thread.options);
+			else
+				await this.mirror(
+					transport,
+					thread.options,
+					task?.agentOptions ?? [],
+					readOnly,
+					records,
+					mode === 'aboutCode' || provider !== taskProvider || Boolean(request.model)
+				);
+			if (task && !transport.forked && mode !== 'aboutCode')
 				thread.context = {
 					title: task.title,
 					prompt: (task.prompt ?? firstPrompt(records)).slice(0, quickAskLimits.prompt),
@@ -260,6 +288,7 @@ export class QuickAsks {
 							...(projects.length ? { projects } : {}),
 							...(context.facts ? { facts: context.facts } : {}),
 							...(context.bot ? { bot: context.bot } : {}),
+							...(context.intro ? { intro: context.intro } : {}),
 							...(context.memory ? { memory: context.memory } : {}),
 							...(context.owner !== undefined ? { owner: context.owner } : {}),
 						})

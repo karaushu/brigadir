@@ -1,3 +1,4 @@
+import type { BotProjects } from './bot-tools';
 import './data-dir-move';
 import { homedir, tmpdir } from 'node:os';
 import { TaskActivities } from './task-activity';
@@ -381,6 +382,8 @@ import {
 	type DeviceUi,
 } from './remote-access';
 import { Slack } from './slack';
+import { SlackApps } from './slack-apps';
+import { BotSlackConnection, taskSlackRoute } from './bot-slack';
 import type {
 	SlackReviewInput,
 	SlackReviewResult,
@@ -1144,12 +1147,23 @@ const sessions = new Sessions(
 				channel: typeof params.channel === 'string' ? params.channel : undefined,
 				thread: typeof params.thread === 'string' ? params.thread : undefined,
 			};
+			const route = taskSlackRoute(
+				params.origin,
+				key.projectId,
+				botSlack,
+				slack,
+				!appliedSettings.agents.slackPostWithoutAsking
+			);
+			const { origin } = route;
+			const target = origin ? { ...input, origin } : input;
 			if (method === 'slack_target') {
-				const { bot, label } = await slack.agentTarget(key, input);
-				return { bot, label, ask: !appliedSettings.agents.slackPostWithoutAsking };
+				const { bot, label } = await route.connection.agentTarget(key, target);
+				return { bot, label, ask: route.ask, ...(origin ? { allowAlways: false } : {}) };
 			}
 			if (typeof params.text !== 'string' || !params.text.trim()) throw new Error('text is empty');
-			return slack.agentPost(key, { ...input, text: params.text });
+			if (origin && route.ask && params.approved !== true)
+				throw new Error('The bot needs approval to post.');
+			return route.connection.agentPost(key, { ...target, text: params.text });
 		}
 		// spec/tasks#task-messages: the agent's `tasks_list` and `task_send` — the other tasks of this project.
 		if (method === 'tasks_list') return { tasks: await projectTasksFor(key) };
@@ -1953,7 +1967,11 @@ const chatModuleListeners = new Set<() => void>();
 /** The note chats, once the app is ready: a Slack addition waits while a note's agent answers. */
 let noteChatsOnce: NoteChats | undefined;
 /** spec/notifications-slack-notes-and-schedules#slack: the person's CI bot in Slack; the token is read and kept here, in main. */
+const botSlack = new Map<string, BotSlackConnection>();
+const slackApps = new SlackApps(currentLocale, (id) => botSlack.get(id)?.moduleChanged());
+slackApps.register(brigadirBotId, 'Brigadir');
 const slack: Slack = new Slack({
+	apps: slackApps,
 	dataRoot: () => resolveDataRoot(process.env.BRIGADIR_DATA_DIR),
 	vault: () => (remoteTestHooks(process.env, app.isPackaged).vault ?? electronVault)(),
 	env: process.env,
@@ -2141,11 +2159,13 @@ const slack: Slack = new Slack({
  */
 /** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` — set up with the PR handlers of the window. */
 let slackReview: ((input: SlackReviewInput) => Promise<SlackReviewResult>) | null = null;
-async function createSlackTask(input: SlackTaskInput) {
+async function createSlackTask(input: SlackTaskInput, bot?: Bot) {
 	const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
 		defaults = await launchSettings.read(input.projectId);
 	// spec/notifications-slack-notes-and-schedules#slack-agent: the other projects the agent named join as folders from outside.
-	const scopes = [...defaults.scopes];
+	const scopes = defaults.scopes.filter(
+		(scope) => !bot || (scope.kind !== 'external' && scope.kind !== 'folder')
+	);
 	if (input.alsoProjects.length) {
 		for (const id of input.alsoProjects) {
 			const path = await store
@@ -2178,7 +2198,7 @@ async function createSlackTask(input: SlackTaskInput) {
 	);
 	// spec/notifications-slack-notes-and-schedules#slack: «Agent for tasks» of the Slack settings, else the Default agent.
 	const agent = slackTaskAgent(
-			appliedSettings.slack.mentions,
+			bot ? { agent: bot.agent } : appliedSettings.slack.mentions,
 			appliedSettings.agents.enabled,
 			appliedSettings.agents.provider,
 			knownModels()
@@ -2634,9 +2654,11 @@ function slackAskAgent(
 	key: TaskKey,
 	question: string,
 	language: 'en' | 'uk',
-	thread: SlackSideThread | undefined
+	thread: SlackSideThread | undefined,
+	botProjects?: BotProjects
 ): Promise<string | null> {
 	return slackSessions.askTask(key, {
+		...(botProjects ? { botProjects } : {}),
 		// Without a thread the question gets a session of its own.
 		thread: thread ?? { channel: '', ts: randomUUID() },
 		question,
@@ -2713,23 +2735,27 @@ function knownModels() {
 		])
 	) as Partial<Record<'claude' | 'codex', string[] | null>>;
 }
-const slackSessions = new SlackSessions({
-	ask: (key, request, mode, thread, slack) => quickAsks.ask(key, request, mode, thread, slack),
-	followUp: (key, id, question, language, results, owner) =>
-		quickAsks.followUp(key, id, question, language, results, owner),
-	stop: (id) => quickAsks.stop(id),
-	close: (id) => quickAsks.close(id),
-	listen: (id, listener) => {
-		if (listener) quickListeners.set(id, listener);
-		else quickListeners.delete(id);
-	},
-	ensureMainTree: async (projectId) => {
-		await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).ensureMainTree(projectId);
-	},
-	newId: () => randomUUID(),
-});
+const makeSlackSessions = () =>
+	new SlackSessions({
+		ask: (key, request, mode, thread, slack) => quickAsks.ask(key, request, mode, thread, slack),
+		followUp: (key, id, question, language, results, owner) =>
+			quickAsks.followUp(key, id, question, language, results, owner),
+		stop: (id) => quickAsks.stop(id),
+		close: (id) => quickAsks.close(id),
+		listen: (id, listener) => {
+			if (listener) quickListeners.set(id, listener);
+			else quickListeners.delete(id);
+		},
+		ensureMainTree: async (projectId) => {
+			await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).ensureMainTree(projectId);
+		},
+		newId: () => randomUUID(),
+	});
+const slackSessions = makeSlackSessions();
 // spec/composer-steering-queue-and-ghost#quick-question: a quick question from a selection — a separate session of the task's provider, streamed to the window.
+let brigadirMcp: BrigadirChatMcp;
 const quickAsks = new QuickAsks({
+	guard: (check, signal) => brigadirMcp.guard(check, signal),
 	dataDir: process.env.BRIGADIR_DATA_DIR,
 	read: (key) => sessions.read(key),
 	command: (key, command) => sessions.command(key, command),
@@ -4137,7 +4163,11 @@ void app.whenReady().then(async () => {
 		const saved = await settings.save(value);
 		appliedSettings = saved;
 		if (remoteChanged) await remoteAccess.configure(saved);
-		if (slackChanged) void slack.refresh();
+		if (slackChanged) {
+			void slack.refresh();
+			for (const connection of botSlack.values()) connection.moduleChanged();
+			botsChanged();
+		}
 		// spec/notifications-slack-notes-and-schedules#slack: the `Create tasks from Slack` switch starts and stops Socket Mode.
 		else void slack.listen();
 		if (keepAwakeChanged) keepAwake.settingChanged();
@@ -4801,7 +4831,7 @@ void app.whenReady().then(async () => {
 	app.on('will-quit', () => noteChats.closeAll());
 	// spec/settings-modules-and-onboarding#brigadir-chat: the Brigadir section's chats; their tools are served here through `mcp-relay`.
 	const dataRoot = await resolveDataRoot(process.env.BRIGADIR_DATA_DIR);
-	const brigadirMcp = new BrigadirChatMcp(
+	brigadirMcp = new BrigadirChatMcp(
 		join(dataRoot, 'run', 'brigadir-chat.sock'),
 		join(servicesDir, 'mcp-relay'),
 		{
@@ -4850,6 +4880,7 @@ void app.whenReady().then(async () => {
 		}
 	}
 	const chatDeps: BrigadirChatDeps = {
+		dataRoot,
 		root: join(dataRoot, 'assistant'),
 		mcp: brigadirMcp,
 		send: (event) => {
@@ -4929,12 +4960,18 @@ void app.whenReady().then(async () => {
 			const result = await sendToTask(key, text);
 			return result === 'sent' ? 'sent' : `not sent: ${result}`;
 		},
-		askTask: (key, question, chat) =>
-			slackAskAgent(key, question, currentLocale() === 'uk' ? 'uk' : 'en', {
-				channel: 'brigadir',
-				ts: chat,
-				context: null,
-			}),
+		askTask: (key, question, chat, botProjects) =>
+			slackAskAgent(
+				key,
+				question,
+				currentLocale() === 'uk' ? 'uk' : 'en',
+				{
+					channel: botProjects ? 'bot' : 'brigadir',
+					ts: chat,
+					context: null,
+				},
+				botProjects
+			),
 		openTask: (key) => openTask(key),
 		createNote: async (project, text) => {
 			const id = await (await sharedNotesStore()).create(project, text);
@@ -5043,7 +5080,9 @@ void app.whenReady().then(async () => {
 					botStore.activityState(bot).catch(() => ({ activity: [] })),
 				]);
 				const busy = botStore.iconBusy(bot.id);
+				const connection = botSlack.get(bot.id);
 				return {
+					...(connection && bot.slack.mode === 'own' ? { slack: connection.view() } : {}),
 					bot,
 					chats: list.chats,
 					archived: list.archived,
@@ -5073,30 +5112,82 @@ void app.whenReady().then(async () => {
 			40
 		);
 	};
+	// spec/bots#slack: the personal inbox and notification routes belong only to Brigadir.
+	function syncSlack(bot: Bot) {
+		if (bot.id === brigadirBotId) return bot;
+		const current = botSlack.get(bot.id);
+		if (current) current.sync(bot);
+		else if (bot.slack.mode === 'own' || bot.slack.appId) {
+			botSlack.set(
+				bot.id,
+				new BotSlackConnection(bot, {
+					root: join(dataRoot, 'bots'),
+					apps: slackApps,
+					store: botStore,
+					changed: botsChanged,
+					sessions: makeSlackSessions,
+					memory: memoryOf,
+					enabled: () => appliedSettings.modules.slack,
+					projects: chatDeps.projects,
+					vault: () => (remoteTestHooks(process.env, app.isPackaged).vault ?? electronVault)(),
+					choice: ({ agent }) =>
+						agent && appliedSettings.agents.enabled[agent.provider]
+							? {
+									provider: agent.provider,
+									model: agent.model,
+									...(agent.effort ? { effort: agent.effort } : {}),
+								}
+							: { provider: appliedSettings.agents.provider },
+					tasks: slackTaskInfos,
+					status: slackTaskStatus,
+					start: createSlackTask,
+					send: sendToTask,
+					owner: (teamId) =>
+						slack.ownerFor(teamId) ||
+						knownBots.find(({ slack }) => slack.teamId === teamId && slack.step === 'done')?.slack
+							.memberId ||
+						'',
+					open: (url) => void shell.openExternal(url),
+					clipboard: () => clipboard.readText(),
+					locale: currentLocale,
+				})
+			);
+		}
+		return bot;
+	}
+	for (const bot of await botStore.list()) syncSlack(bot);
+	app.once('will-quit', () => {
+		for (const connection of botSlack.values()) void connection.close();
+	});
 	const botAction = async (action: BotAction) => {
 		switch (action.kind) {
 			case 'create':
-				return botStore.create(action.draft);
+				return syncSlack(await botStore.create(action.draft));
 			case 'update':
-				return botStore.update(action.id, action.patch);
+				return syncSlack(await botStore.update(action.id, action.patch));
+			case 'slack': {
+				const connection = botSlack.get(action.id);
+				if (!connection) throw new Error('No Slack app');
+				return connection.act(action);
+			}
 			case 'duplicate':
 				return botStore.duplicate(action.id);
 			case 'delete': {
 				const id = action.id;
-				let closing = false;
-				try {
-					await botStore.remove(id, async () => {
-						closing = true;
+				const connection = botSlack.get(id);
+				const close = async () => {
+					try {
 						await Promise.all([shared.layers.get(id)?.close(), botChats.get(id)?.dispose()]);
-					});
-				} finally {
-					if (closing) {
+					} finally {
 						botChats.delete(id);
 						shared.layers.delete(id);
-						knownBots = knownBots.filter((bot) => bot.id !== id);
-						for (const [chat, owner] of chatOwner) if (owner === id) chatOwner.delete(chat);
 					}
-				}
+				};
+				if (connection) await connection.remove(close);
+				else await botStore.remove(id, close);
+				botSlack.delete(id);
+				knownBots = knownBots.filter((bot) => bot.id !== id);
+				for (const [chat, owner] of chatOwner) if (owner === id) chatOwner.delete(chat);
 				return;
 			}
 			case 'fold':
@@ -5115,7 +5206,10 @@ void app.whenReady().then(async () => {
 						bot.paused && brigadirChats.stopAll(),
 						voiceService?.setBotPaused(bot.paused),
 					]);
-				} else if (bot.paused) await botChats.get(bot.id)?.stopAll();
+				} else {
+					syncSlack(bot);
+					if (bot.paused) await botChats.get(bot.id)?.stopAll();
+				}
 				return bot;
 			}
 			case 'collapse':
@@ -5454,7 +5548,15 @@ void app.whenReady().then(async () => {
 	});
 	// spec/bots#storage: the bots, their chats and activity; one action call for every change.
 	handle('bots:read', () => botsState());
-	handle('bots:action', (action: BotAction) => botAction(action));
+	handleClient('bots:action', (client, action: BotAction) => {
+		if (
+			!client.local &&
+			action.kind === 'slack' &&
+			['bot', 'app', 'open', 'check', 'create'].includes(action.action)
+		)
+			throw new Error('Local setup only');
+		return botAction(action);
+	});
 	handleClient('bots:menu', async (client, id: string) => {
 		const locale = currentLocale(),
 			bot = await botStore.get(id);

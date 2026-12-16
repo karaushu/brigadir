@@ -1,3 +1,4 @@
+import type { BotProjects } from './bot-tools';
 import {
 	MAIN_TREE_ID,
 	slackAckOf,
@@ -24,8 +25,11 @@ export type SlackSessionDeps = {
 		thread: string | null,
 		slack?: {
 			projects?: SlackSessionProject[];
+			botProjects?: BotProjects;
 			facts?: string;
 			bot?: string | null;
+			intro?: string;
+			empty?: string;
 			memory?: { block: string; owner: boolean };
 			owner?: boolean;
 		}
@@ -63,10 +67,13 @@ export type SlackSessionAsk = {
 	context?: string | null;
 	/** spec/notifications-slack-notes-and-schedules#slack-agent: every project the agent may look in. */
 	projects?: SlackSessionProject[];
+	botProjects?: BotProjects;
 	/** Brigadir's tasks as text, for a new session's prompt. */
 	facts?: string;
 	/** spec/notifications-slack-notes-and-schedules#slack-bot-name: the bot's name in Slack, for a new session's prompt. */
 	bot?: string | null;
+	intro?: string;
+	empty?: string;
 	/** spec/notifications-slack-notes-and-schedules#slack-agent: the agent's `ACK: …` line, as soon as it is written. */
 	ack?(text: string): void;
 	/** spec/settings-modules-and-onboarding#memory-recall: the `Memory` block for a new session; `owner` — the message is the person's. */
@@ -91,6 +98,8 @@ const sameKey = (a: TaskKey, b: TaskKey) => a.projectId === b.projectId && a.id 
 
 export class SlackSessions {
 	private live = new Map<string, Live>();
+	private generation = 0;
+	private running = new Map<string, () => void>();
 	constructor(private readonly deps: SlackSessionDeps) {}
 	private now() {
 		return this.deps.now?.() ?? Date.now();
@@ -108,7 +117,9 @@ export class SlackSessions {
 	}
 	/** A question about the project's code: the session lives in its main tree. */
 	async askCode(projectId: string, input: SlackSessionAsk): Promise<string | null> {
-		await this.deps.ensureMainTree(projectId);
+		const generation = this.generation;
+		if (!input.empty) await this.deps.ensureMainTree(projectId);
+		if (generation !== this.generation) return null;
 		return this.ask({ projectId, id: MAIN_TREE_ID }, 'aboutCode', input);
 	}
 	askTask(task: TaskKey, input: SlackSessionAsk): Promise<string | null> {
@@ -120,7 +131,9 @@ export class SlackSessions {
 		if (live) live.results = [...(live.results ?? []), ...said].slice(-20);
 	}
 	closeAll() {
+		this.generation++;
 		for (const name of [...this.live.keys()]) this.drop(name);
+		for (const cancel of this.running.values()) cancel();
 	}
 	private async ask(
 		key: TaskKey,
@@ -155,7 +168,7 @@ export class SlackSessions {
 				input.ack
 			);
 			if (said !== gone) {
-				if (said === null) this.drop(name);
+				if (said === null && this.live.get(name) === entry) this.drop(name);
 				return said;
 			}
 			this.drop(name);
@@ -182,9 +195,12 @@ export class SlackSessions {
 			entry,
 			() =>
 				this.deps.ask(key, request, mode, input.context ?? null, {
+					...(input.botProjects ? { botProjects: input.botProjects } : {}),
 					...(input.projects ? { projects: input.projects } : {}),
 					...(input.facts ? { facts: input.facts } : {}),
 					...(input.bot ? { bot: input.bot } : {}),
+					...(input.intro ? { intro: input.intro } : {}),
+					...(input.empty ? { empty: input.empty } : {}),
 					...(input.memory ? { memory: input.memory } : {}),
 					...(input.owner !== undefined ? { owner: input.owner } : {}),
 				}),
@@ -214,6 +230,7 @@ export class SlackSessions {
 				if (ended) return;
 				ended = true;
 				clearTimeout(limit);
+				this.running.delete(entry.id);
 				this.deps.listen(entry.id, null);
 				entry.busy = false;
 				entry.at = this.now();
@@ -225,6 +242,7 @@ export class SlackSessions {
 				void this.deps.stop(entry.id).catch(() => {});
 				finish(slackWithoutAck(text).trim() || null);
 			}, this.deps.answerMs ?? 300_000);
+			this.running.set(entry.id, () => finish(null));
 			this.deps.listen(entry.id, (event) => {
 				if (event.kind === 'text') {
 					text += event.text;

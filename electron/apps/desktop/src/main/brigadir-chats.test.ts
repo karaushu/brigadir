@@ -930,3 +930,38 @@ describe('bot chats', () => {
 		expect(JSON.stringify(activity.mock.calls)).not.toContain('Private note');
 	});
 });
+
+it('scopes in-app bot permissions, direct reads and questions to a task, leaving Brigadir unchanged', async () => {
+	const askTask = vi.fn<BrigadirChatDeps['askTask']>(async () => 'ok');
+	const scoped = await setup({
+		bot: async () => ({ id: 'scout', name: 'Scout', instructions: '', permissions: 'read' }),
+		projects: async () => [],
+		askTask,
+	});
+	const primary = await setup();
+	const start = vi.spyOn(AgentTransport, 'start').mockResolvedValue({
+		send: async () => {},
+		close: () => {},
+	} as unknown as AgentTransport);
+	try {
+		await scoped.tool('ask_task', { task: 't1', question: 'Why?' });
+		expect(await askTask.mock.calls[0]![3]!()).toEqual([]);
+		const request = {
+			id: 'p',
+			tool: { id: 'r', category: 'read', input: '{"path":"/outside"}' },
+			options: [{ id: 'yes', kind: 'allow_once', name: 'Allow' }],
+		};
+		for (const test of [scoped, primary]) await test.chats.send(test.chat.id, 'read');
+		const [bot, main] = start.mock.calls.map(([options]) => options);
+		const signal = new AbortController().signal;
+		await expect(bot!.requestPermission!(request, signal)).rejects.toThrow('no projects');
+		expect(bot!.readTextFile).toBeUndefined();
+		expect(bot!.noProjectTools).toBe(true);
+		expect(await main!.requestPermission!(request, signal)).toBe('yes');
+		expect(main!.readTextFile).toBeUndefined();
+	} finally {
+		start.mockRestore();
+		scoped.chats.closeAll();
+		primary.chats.closeAll();
+	}
+});

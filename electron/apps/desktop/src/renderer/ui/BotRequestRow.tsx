@@ -54,11 +54,25 @@ export function BotRequestRow({
 	open(): void;
 }) {
 	const title =
-		request.kind === 'proposal'
-			? t(locale, 'Task proposal')
-			: request.kind === 'question'
-				? t(locale, 'Question')
-				: t(locale, 'Needs you');
+		request.kind === 'trigger' && request.blocked
+			? t(locale, request.blocked)
+			: request.kind === 'proposal'
+				? t(locale, 'Task proposal')
+				: request.kind === 'question'
+					? t(locale, 'Question')
+					: t(locale, 'Needs you');
+	const resolve = (op: 'approve' | 'dismiss' | 'skip' | 'catchUp') => {
+		if (request.kind !== 'trigger') return;
+		void window.brigadir
+			.botAction({
+				kind: 'trigger',
+				id: request.bot,
+				trigger: request.trigger,
+				op,
+				key: request.key,
+			})
+			.catch(() => toastError(t(locale, 'Could not answer the request.')));
+	};
 	const answer = (action: 'start' | 'decline' | 'reply', value?: string) => {
 		if (!('chat' in request)) return;
 		const failed = () => toastError(t(locale, 'Could not answer the request.'));
@@ -80,6 +94,9 @@ export function BotRequestRow({
 				<Glyph name={request.kind === 'question' ? 'question' : 'base-task'} size={16} />
 				<span>
 					<b>{request.title}</b>
+					{request.kind === 'trigger' && request.message && (
+						<span className={s.message}>{request.message}</span>
+					)}
 					<small>
 						{owner && (
 							<>
@@ -97,8 +114,31 @@ export function BotRequestRow({
 			) : (
 				<div className={s.actions} data-size="s">
 					<Button variant="ghost" onClick={open}>
-						{t(locale, 'Open chat')}
+						{t(
+							locale,
+							request.kind === 'trigger'
+								? request.reason === 'access'
+									? 'Open settings'
+									: 'Open trigger'
+								: 'Open chat'
+						)}
 					</Button>
+					{request.kind === 'trigger' && request.reason !== 'access' && (
+						<>
+							<Button onClick={() => resolve(request.reason === 'missed' ? 'skip' : 'dismiss')}>
+								{t(locale, request.reason === 'missed' ? 'Skip' : 'Decline')}
+							</Button>
+							<Button
+								appearance="primary"
+								disabled={!!request.blocked}
+								onClick={() => resolve(request.reason === 'missed' ? 'catchUp' : 'approve')}>
+								{t(
+									locale,
+									request.reason === 'missed' ? 'Run once' : request.message ? 'Send' : 'Start'
+								)}
+							</Button>
+						</>
+					)}
 					{request.kind === 'proposal' && (
 						<>
 							<Button onClick={() => answer('decline')}>{t(locale, 'Decline')}</Button>

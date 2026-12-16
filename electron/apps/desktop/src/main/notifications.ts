@@ -50,6 +50,8 @@ export interface SoundPlayer {
 }
 export type Visibility = { active: boolean; task: TaskKey | null };
 type Deps = {
+	// spec/bots#trigger-sources: the same decision as Needs you, including held plans and automatic answers.
+	trigger?(key: TaskKey, record: EventRecord, kind: NoticeKind): void;
 	gateway: NoticeGateway;
 	sounds: SoundPlayer;
 	preferences(): NotificationPreferences;
@@ -115,6 +117,7 @@ type TaskState = {
 	permissions: Map<string, PermissionRequest>;
 	/** spec/autonomy#plan: plans for approval (and splits) Brigadir may still approve — no notice, no badge, no row until they are the person's. */
 	held: Set<string>;
+	heldEvents: Map<string, EventRecord>;
 	/** spec/autonomy#plan: the task's own level from its `autonomy.level` facts (`null` follows Settings), and whether its plan review runs. */
 	ownLevel: AutonomyLevel | null;
 	planReview: boolean;
@@ -196,6 +199,7 @@ export class Notifications {
 				buffer: [],
 				permissions: new Map(),
 				held: new Set(),
+				heldEvents: new Map(),
 				ownLevel: null,
 				planReview: false,
 				questions: new Set(),
@@ -256,11 +260,15 @@ export class Notifications {
 						]
 					: []
 			);
+			state.heldEvents.clear();
 			state.crewWaiting = state.crewQuestions.size > 0 && !snapshotBusy(snapshot.records);
 			for (const record of snapshot.records)
 				if (requested.has(record.event.kind)) {
 					const id = requestIdOf(record.event);
-					if (id) state.since.set(id, timeOf(record));
+					if (id) {
+						state.since.set(id, timeOf(record));
+						if (state.held.has(id)) state.heldEvents.set(id, record);
+					}
 				}
 		} else state.watermark = maxSeq(state.watermark, state.buffer);
 		state.seeded = true;
@@ -286,6 +294,7 @@ export class Notifications {
 		state.buffer = [];
 		state.permissions.clear();
 		state.held.clear();
+		state.heldEvents.clear();
 		state.questions.clear();
 		state.plans.clear();
 		for (const [id, handle] of state.handles) {
@@ -317,6 +326,7 @@ export class Notifications {
 			case 'permission.resolved':
 				state.permissions.delete(event.id);
 				state.held.delete(event.id);
+				state.heldEvents.delete(event.id);
 				this.close(state, `${group}/needs-you/${event.id}`);
 				break;
 			case 'question.requested':
@@ -342,6 +352,7 @@ export class Notifications {
 			case 'crew.plan.resolved':
 				state.plans.delete(event.id);
 				state.held.delete(event.id);
+				state.heldEvents.delete(event.id);
 				this.close(state, `${group}/needs-you/${event.id}`);
 				break;
 			// spec/crew#attention: an Auto task's hire card and model question wait like a plan and a question.
@@ -479,19 +490,38 @@ export class Notifications {
 		if (kind && planId && this.planByHost(key, state)) {
 			// spec/autonomy#plan: Brigadir approves it after its plan review; the person hears of it only when it becomes theirs.
 			state.held.add(planId);
+			state.heldEvents.set(planId, record);
 			this.releaseLater(key, state);
 		} else if (kind && event.kind === 'crew.plan.requested') {
 			const id = event.plan.id;
 			setTimeout(() => {
-				if (state.plans.has(id)) this.deliver(key, state, kind, event.kind, id, null);
+				if (state.plans.has(id)) {
+					this.deps.trigger?.(key, record, kind);
+					this.deliver(key, state, kind, event.kind, id, null);
+				}
 			}, planSettleMs).unref?.();
 		} else if (kind && event.kind === 'question.requested') {
 			// spec/autonomy#questions: a question the agent decides at its level is resolved at once and never reaches the person.
 			const id = event.question.id;
 			setTimeout(() => {
-				if (state.questions.has(id)) this.deliver(key, state, kind, event.kind, id, null);
+				if (state.questions.has(id)) {
+					this.deps.trigger?.(key, record, kind);
+					this.deliver(key, state, kind, event.kind, id, null);
+				}
 			}, planSettleMs).unref?.();
-		} else if (kind)
+		} else if (kind) {
+			// spec/bots#trigger-sources. A turn boundary can leave the task waiting for input.
+			if (
+				kind !== 'turn-ended' ||
+				!(
+					state.questions.size ||
+					state.permissions.size ||
+					state.plans.size ||
+					state.proposals.size ||
+					state.crewQuestions.size
+				)
+			)
+				this.deps.trigger?.(key, record, kind);
 			this.deliver(
 				key,
 				state,
@@ -504,6 +534,7 @@ export class Notifications {
 				event.kind === 'background.changed' ? event.id : requestId,
 				event.kind === 'permission.requested' ? event.request : null
 			);
+		}
 		this.updateBadge();
 		if (pendingSignature(state) !== before) this.deps.pendingChanged?.();
 	}
@@ -523,6 +554,9 @@ export class Notifications {
 		state.held.clear();
 		for (const id of ids) {
 			const request = state.permissions.get(id);
+			const record = state.heldEvents.get(id);
+			state.heldEvents.delete(id);
+			if (record && (request || state.plans.has(id))) this.deps.trigger?.(key, record, 'needs-you');
 			if (request) this.deliver(key, state, 'needs-you', 'permission.requested', id, request);
 			else if (state.plans.has(id))
 				this.deliver(key, state, 'needs-you', 'crew.plan.requested', id, null);

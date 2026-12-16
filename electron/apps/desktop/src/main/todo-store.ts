@@ -38,6 +38,7 @@ const maxBytes = 48 * 1024 * 1024;
  * each other's change; every change is told to the windows (`todo:changed`).
  */
 export class TodoStore {
+	onCreated?: (id: string, list: TodoList) => void;
 	private chains = new Map<string, Promise<unknown>>();
 	constructor(
 		readonly root: string,
@@ -174,10 +175,15 @@ export class TodoStore {
 		source: TodoSource | null = null,
 		remind?: TodoRemind
 	): Promise<string> {
+		let created: TodoList;
 		return this.edit(listId, (list) => {
+			created = list;
 			if (list.items.length >= todoLimits.items) throw new Error('The list is full.');
 			const item = this.newItem(title, description, source, remind);
 			return { list: { ...list, items: [item, ...list.items] }, result: item.id };
+		}).then((id) => {
+			this.onCreated?.(id, created);
+			return id;
 		});
 	}
 	/**

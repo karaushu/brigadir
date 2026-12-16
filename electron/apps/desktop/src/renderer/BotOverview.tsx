@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import {
 	botRequests,
+	triggerWhen,
 	botCount,
 	brigadirBotId,
 	formatTime,
@@ -19,6 +20,7 @@ import {
 	type Project,
 	type TaskKey,
 } from '@brigadir/core';
+import { useWorkspace } from './store';
 import { BotRequestRow } from './ui/BotRequestRow';
 import { Button, StatusGlyph } from './ui/Controls';
 import { FoldButton } from './ui/FoldButton';
@@ -146,9 +148,14 @@ function Events({
 							className={s.row}
 							data-bot-activity={entry.kind}
 							title={[detail, formatDateTime(entry.at)].filter(Boolean).join(' · ')}
-							disabled={!entry.task && !meta}
+							disabled={!entry.task && !meta && !entry.trigger}
 							onClick={() =>
-								entry.task ? onOpenTask(entry.task) : meta && onOpenChat(meta.id, view.bot.id)
+								entry.task
+									? onOpenTask(entry.task)
+									: meta
+										? onOpenChat(meta.id, view.bot.id)
+										: entry.trigger &&
+											useWorkspace.getState().openBot(view.bot.id, null, 'triggers', entry.trigger)
 							}>
 							<Glyph name={entry.kind === 'failed' ? 'check-fail' : 'check-pass'} size={16} />
 							<span className={s.copy}>
@@ -366,6 +373,15 @@ function Needs({
 						: {})}
 					open={() => {
 						if ('chat' in request) context.onOpenChat(request.chat, owner.bot.id);
+						if (request.kind === 'trigger')
+							useWorkspace
+								.getState()
+								.openBot(
+									request.bot,
+									null,
+									request.reason === 'access' ? 'settings' : 'triggers',
+									request.trigger
+								);
 					}}
 				/>
 			))}
@@ -391,10 +407,10 @@ export function BotOverview({
 	const { locale } = context;
 	const [history, setHistory] = useState(false);
 	const work = botWork([view], context.tasks);
-	const triggers = view.triggers ?? [];
+	const triggers = (view.triggers ?? []).filter((v) => !v.paused && !v.completed && !v.draft);
 	const upcoming = triggers
-		.filter((item) => !item.failed && item.next)
-		.sort((a, b) => a.next!.localeCompare(b.next!))
+		.filter((item) => !item.failed)
+		.sort((a, b) => (a.next ?? '~').localeCompare(b.next ?? '~'))
 		.slice(0, 2);
 	const roster =
 		view.bot.id === brigadirBotId ? bots.filter((item) => item.bot.id !== brigadirBotId) : [];
@@ -409,6 +425,9 @@ export function BotOverview({
 	return (
 		<>
 			<Needs context={context} view={view} views={[view]} />
+			{(view.bot.paused || triggers.some((v) => v.runs[0]?.outcome === 'Access lost')) && (
+				<div className={s.day}>{t(locale, view.bot.paused ? 'Paused' : 'Access lost')}</div>
+			)}
 			<Section locale={locale} view={view} section="bots" count={roster.length}>
 				{roster.map((item) => {
 					const { bot } = item;
@@ -483,9 +502,25 @@ export function BotOverview({
 					</Button>
 				}>
 				{[...triggers.filter((item) => item.failed), ...upcoming].map((trigger) => (
-					<button type="button" key={trigger.id} className={s.row} onClick={onTriggers}>
+					<button
+						type="button"
+						key={trigger.id}
+						className={s.row}
+						data-bot-activity={trigger.failed ? 'failed' : undefined}
+						onClick={() =>
+							useWorkspace.getState().openBot(view.bot.id, null, 'triggers', trigger.id)
+						}>
 						<Glyph name={trigger.failed ? 'check-fail' : 'schedule'} size={16} />
-						{trigger.name}
+						<span className={s.copy}>
+							<b>{trigger.name}</b>
+							<small>
+								{trigger.failed
+									? t(locale, 'Could not run the trigger.')
+									: trigger.next
+										? new Date(trigger.next).toLocaleString(locale)
+										: triggerWhen(locale, trigger)}
+							</small>
+						</span>
 					</button>
 				))}
 			</Section>

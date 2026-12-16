@@ -180,7 +180,13 @@ export class PullRequests {
 						this.forge.pullRequests(scope.path, repository)
 					);
 					viewer = value.viewer;
-					return { ...base, repository, prs: value.prs, error: null };
+					return {
+						...base,
+						repository,
+						prs: value.prs,
+						...(value.partial ? { partial: true } : {}),
+						error: null,
+					};
 				} catch (error) {
 					return {
 						...base,

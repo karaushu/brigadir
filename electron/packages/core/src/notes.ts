@@ -23,7 +23,7 @@ export type NoteSummary = {
 	/** Over `noteMaxBytes`, written outside the app: listed, titled from its start, not opened (spec/notifications-slack-notes-and-schedules#note-file). */
 	tooLarge?: true;
 };
-export type NoteDocument = NoteSummary & { text: string };
+export type NoteDocument = NoteSummary & { text: string; createdAt: string };
 /** What changed, so a window re-reads the list or the one note it shows. `id` null — the list as a whole. */
 export type NotesChange = { id: string | null; kind: 'created' | 'written' | 'deleted' | 'meta' };
 /** Notes stay small: the agent gets the whole text with each message (spec/notifications-slack-notes-and-schedules#notes). */

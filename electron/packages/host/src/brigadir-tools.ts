@@ -1,5 +1,12 @@
 import { z } from 'zod';
-import { appModules, defaultModules, toolModule, type AppModules } from '@brigadir/core';
+import {
+	githubEvents,
+	slackTriggerEvents,
+	appModules,
+	defaultModules,
+	toolModule,
+	type AppModules,
+} from '@brigadir/core';
 import { servedTools, serveToolSet, text, type McpCall, type Served, type Tool } from './mcp';
 
 export { serveToolSet, type McpCall } from './mcp';
@@ -65,6 +72,52 @@ export const brigadirChatTools: readonly Tool[] = [
 		'Ask the person a question and wait for their reply.',
 		{ question: z.string().trim().min(1).max(500) },
 		'Use when work cannot proceed without their answer. Never request secrets.'
+	),
+	tool(
+		'trigger_propose',
+		'Show one editable draft for confirmation. Never claim it is active. For Once use {kind:"once",at:ISO timestamp}. Repeat takes a rule such as {kind:"weekly",days:[1,2,3,4,5],times:["09:00"]} (Mon=1), hourly, interval or cron. Time zone is IANA. Use a project name for tasks. No secrets.',
+		{
+			name: z.string().trim().min(1).max(120),
+			event: z.enum([
+				'Once',
+				'Repeat',
+				'Task finished',
+				'Task needs you',
+				'Task failed or hit a limit',
+				'Review passed',
+				'Review returned fixes',
+				'New to-do',
+				'New note with tag',
+				...githubEvents,
+				...slackTriggerEvents,
+			]),
+			rule: z.record(z.string(), z.unknown()).optional(),
+			timeZone: z.string().optional(),
+			missed: z.enum(['catch-up', 'ask', 'skip']).optional(),
+			runOnce: z.boolean().optional(),
+			action: z.enum(['reply', 'task', 'post']),
+			target: z.enum(['channel', 'dm', 'thread']).optional(),
+			channel: z.string().optional(),
+			filters: z
+				.object({
+					repo: z.string().optional(),
+					branch: z.string().optional(),
+					authorMode: z.enum(['only', 'except']).optional(),
+					authors: z.string().optional(),
+					fromTasks: z.literal('yes').optional(),
+					channel: z.string().optional(),
+					people: z.string().optional(),
+					phrase: z.string().optional(),
+					emoji: z.string().optional(),
+				})
+				.optional(),
+			instructions: z.string().trim().min(1).max(8000),
+			project: z.string().optional(),
+			approval: z.enum(['start', 'ask', 'post']).optional(),
+			startedBy: z.string().optional(),
+			list: z.string().optional(),
+			tag: z.string().optional(),
+		}
 	),
 	tool(
 		'create_task',
@@ -209,6 +262,9 @@ export const brigadirOnlyTools: readonly string[] = [
 ];
 /** spec/bots#agent: a bot's chat acts on work only — tasks, notes and memory. Everything else the Brigadir chat has is not served to it. */
 export const botChatTools: readonly string[] = [
+	'watch',
+	'unwatch',
+	'trigger_propose',
 	'ask_user',
 	'create_task',
 	'send_to_task',

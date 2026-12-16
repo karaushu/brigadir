@@ -32,6 +32,8 @@ export type ScheduleNotice =
 	| { kind: 'missed'; schedule: Schedule; count: number; latest: number; asked: boolean };
 
 export type SchedulerDeps = {
+	triggers?: Pick<import('./bot-triggers').TriggerEngine, 'next' | 'tick' | 'scheduled' | 'slot'>;
+	botPaused?(id: string): Promise<boolean>;
 	store: Pick<
 		SchedulesStore,
 		'list' | 'read' | 'save' | 'update' | 'delete' | 'appendRuns' | 'runs'
@@ -108,11 +110,17 @@ export class Scheduler {
 	}
 	private async arm() {
 		clearTimeout(this.timer);
-		if (!this.running || !this.deps.enabled()) return;
+		if (!this.running) return;
 		const now = this.now();
-		let next = Infinity;
+		let next = (await this.deps.triggers?.next().catch(() => Infinity)) ?? Infinity;
 		for (const schedule of await this.deps.store.list().catch(() => [])) {
-			if (schedule.paused || schedule.pendingMissed) continue;
+			if (
+				(!schedule.botTrigger && !this.deps.enabled()) ||
+				schedule.paused ||
+				schedule.pendingMissed ||
+				(schedule.botTrigger && (await this.deps.botPaused?.(schedule.botTrigger.bot)))
+			)
+				continue;
 			const at = nextRun(
 				schedule.rule,
 				schedule.timeZone,
@@ -125,10 +133,16 @@ export class Scheduler {
 		this.timer.unref?.();
 	}
 	private async check() {
-		if (!this.deps.enabled()) return;
+		await this.deps.triggers?.tick(this.now()).catch(() => {});
 		const schedules = await this.deps.store.list();
 		let touched = false;
 		for (const schedule of schedules) {
+			if (!schedule.botTrigger && !this.deps.enabled()) continue;
+			if (
+				schedule.botTrigger &&
+				(schedule.pendingMissed || (await this.deps.botPaused?.(schedule.botTrigger.bot)))
+			)
+				continue;
 			const now = this.now(),
 				decision = dueDecision(schedule, now);
 			if (decision.kind === 'none') continue;
@@ -163,6 +177,9 @@ export class Scheduler {
 	}
 	private async writeSkipped(schedule: Schedule, slots: number[], now: number) {
 		if (!slots.length) return;
+		if (schedule.botTrigger)
+			for (const slot of slots.slice(-maxSkippedLines))
+				await this.deps.triggers?.slot(schedule, new Date(slot).toISOString(), 'Missed');
 		const at = new Date(now).toISOString();
 		await this.deps.store
 			.appendRuns(
@@ -200,6 +217,7 @@ export class Scheduler {
 					status: 'skipped',
 					reason: 'previous-run-active',
 				};
+				if (schedule.botTrigger) await this.deps.triggers?.slot(schedule, dueText, 'Skipped');
 				await this.record(schedule, run, false);
 				return run;
 			}
@@ -207,11 +225,19 @@ export class Scheduler {
 		const quiet = schedule.inTasks === 'needs-you';
 		let run: ScheduleRun;
 		try {
-			const task = await this.deps.createRun(schedule, due, quiet);
-			if (quiet) this.quiet.add(name(task));
-			await this.deps.start({ projectId: task.projectId, id: task.id });
+			const task = schedule.botTrigger
+				? await this.deps.triggers?.scheduled(schedule, due, reason === 'run-now')
+				: await this.deps.createRun(schedule, due, quiet);
+			if (task === 'skipped') {
+				const skipped: ScheduleRun = { due: dueText, at, status: 'skipped' };
+				await this.record(schedule, skipped, false);
+				return skipped;
+			}
+			if (!task) throw Error('Trigger unavailable');
+			if (quiet && task.status !== 'backlog') this.quiet.add(name(task));
+			if (!schedule.botTrigger) await this.deps.start({ projectId: task.projectId, id: task.id });
 			run = { due: dueText, at, status: 'started', taskId: task.id, ...(reason ? { reason } : {}) };
-			this.deps.notify({ kind: 'started', schedule, task });
+			if (task.status !== 'backlog') this.deps.notify({ kind: 'started', schedule, task });
 		} catch (error) {
 			run = { due: dueText, at, status: 'failed-to-start', reason: 'start-failed' };
 			this.deps.notify({
@@ -284,6 +310,8 @@ export class Scheduler {
 			return rest;
 		});
 		let run: ScheduleRun | null = null;
+		if (answer === 'skip' && schedule.botTrigger)
+			await this.deps.triggers?.slot(schedule, pending.latest, 'Skipped');
 		if (answer === 'run') run = await this.fire(cleared, Date.parse(pending.latest));
 		else
 			await this.deps.store

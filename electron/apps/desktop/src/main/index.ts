@@ -8,6 +8,7 @@ import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
 import { BotStore } from './bots';
 import {
 	botMenuIcons,
+	botPromptIntro,
 	brigadirBotId,
 	type Bot,
 	type BotAction,
@@ -16,6 +17,13 @@ import {
 } from '@brigadir/core';
 import { BotMemory, BrigadirMemory, memoryWords } from './brigadir-memory';
 import { BrigadirChatMcp } from './brigadir-chat-mcp';
+import {
+	TriggerEngine,
+	taskTriggerEvent,
+	todoTriggerEvent,
+	noteTriggerEvent,
+} from './bot-triggers';
+import type { TriggerEvent } from '@brigadir/core';
 import { TodoStore } from './todo-store';
 import { TodoReminders, type FiredReminder, type ReminderDelivery } from './todo-reminders';
 import { mergeNoteText } from './note-merge';
@@ -1023,6 +1031,20 @@ const browsers = new Browsers(
 let schedulePending: PendingNotice[] = [];
 let scheduleAnswer: ((id: string, option: 'allow' | 'deny') => void) | undefined;
 /** spec/notifications-slack-notes-and-schedules#schedules: set once the scheduler exists; a journal record of a quiet run is looked at again, a module change re-arms it. */
+let triggerEngine: TriggerEngine | undefined;
+let watchesReady!: (engine: TriggerEngine) => void;
+const watchEngine = new Promise<TriggerEngine>((resolve) => {
+	watchesReady = resolve;
+});
+function dispatchTrigger(event: TriggerEvent | null) {
+	if (event) void triggerEngine?.receive(event).catch(() => {});
+}
+function noteSaved(id: string) {
+	void sharedNotesStore()
+		.then((store) => store.read(id))
+		.then((note) => dispatchTrigger(noteTriggerEvent(id, note.project, note.text, note.createdAt)))
+		.catch(() => {});
+}
 let scheduleEvents: ((key: TaskKey) => void) | undefined;
 let scheduleSettings: (() => void) | undefined;
 const sessions = new Sessions(
@@ -1049,6 +1071,11 @@ const sessions = new Sessions(
 			// spec/browser-and-simulator#background: the task clipboard lives as long as the task's host.
 			if (record.event.kind === 'host.stopped') browsers.forgetClipboard(key);
 			notifications.observe(key, record);
+			if (
+				record.event.kind === 'task-review.finished' ||
+				record.event.kind === 'task-review.findings'
+			)
+				dispatchTaskTrigger(key, record);
 			if (
 				[
 					'turn.completed',
@@ -1646,7 +1673,26 @@ const deviceNotices = new NativeNotices();
 const routedNotices = new RoutedNotices(notificationsTest?.gateway ?? deviceNotices, () =>
 	remoteAccess.activeDevice()
 );
+function dispatchTaskTrigger(
+	key: TaskKey,
+	record: import('@brigadir/core').EventRecord,
+	kind?: import('@brigadir/core').NoticeKind
+) {
+	const event = taskTriggerEvent(key, record, kind);
+	if (event && triggerEngine)
+		void SessionStore.at(process.env.BRIGADIR_DATA_DIR)
+			.then((store) => store.task(key))
+			.then((task) =>
+				dispatchTrigger({
+					...event,
+					startedBy: task.startedBy?.bot ?? 'you',
+					chain: task.triggerChain ?? [],
+				})
+			)
+			.catch(() => {});
+}
 const notifications = new Notifications({
+	trigger: dispatchTaskTrigger,
 	gateway: routedNotices,
 	sounds: routedNotices.sounds(notificationsTest?.sounds ?? sounds),
 	preferences: () => appliedSettings.notifications,
@@ -1954,7 +2000,38 @@ let noteChatsOnce: NoteChats | undefined;
 const botSlack = new Map<string, BotSlackConnection>();
 const slackApps = new SlackApps(currentLocale, (id) => botSlack.get(id)?.moduleChanged());
 slackApps.register(brigadirBotId, 'Brigadir');
+let slackBotsChanged: (() => void) | undefined;
+const triggerSlack = (bot: Bot): Slack | null | undefined =>
+	bot.slack.mode === 'own' ? botSlack.get(bot.id)?.triggerConnection() : slack;
+const slackWatching: import('./slack-watches').SlackWatching = {
+	pr: async (pr) => {
+		const detail = await pullRequests.detail(pr.projectId, pr.taskId, pr.scopeId, pr.number, true);
+		return {
+			state: detail.summary.state,
+			repo: runRepo(detail.summary.url),
+			head: detail.summary.head,
+			base: detail.summary.base,
+			url: detail.summary.url,
+			headSha: detail.headSha,
+			mergeSha: detail.mergeSha ?? null,
+		};
+	},
+	runs: (pr, sha) => pullRequests.ciRuns(pr.projectId, pr.taskId, pr.scopeId, { sha }, true),
+	run: (pr, runId) => pullRequests.ciRun(pr.projectId, pr.taskId, pr.scopeId, runId, true),
+	bells: () => ciWatches.list(),
+	bell: (watch, on) => ciWatches.toggle(watch, on),
+	task: async (key) => {
+		try {
+			const { task, repo, branch } = await slackTask(key);
+			return { status: task.status, repo, branch };
+		} catch {
+			return null;
+		}
+	},
+};
 const slack: Slack = new Slack({
+	watchEngine: () => watchEngine,
+	trigger: (signal) => triggerEngine?.slack(undefined, signal) ?? Promise.resolve(false),
 	apps: slackApps,
 	dataRoot: () => resolveDataRoot(process.env.BRIGADIR_DATA_DIR),
 	vault: () => (remoteTestHooks(process.env, app.isPackaged).vault ?? electronVault)(),
@@ -1967,7 +2044,10 @@ const slack: Slack = new Slack({
 		).projects,
 	settings: () => appliedSettings.slack,
 	enabled: () => appliedSettings.modules.slack,
-	changed: (state) => clients.broadcast('slack:changed', state),
+	changed: (state) => {
+		clients.broadcast('slack:changed', state);
+		slackBotsChanged?.();
+	},
 	refused: (error) =>
 		void noticeLog
 			.addPlain({
@@ -2027,6 +2107,7 @@ const slack: Slack = new Slack({
 		createNote: async (project, text) => {
 			const id = await (await sharedNotesStore()).create(project, text);
 			clients.broadcast('notes:changed', { id, kind: 'created' });
+			noteSaved(id);
 			void noticeLog
 				.addPlain({
 					kind: 'info',
@@ -2056,6 +2137,7 @@ const slack: Slack = new Slack({
 				await sharedNotesStore()
 			).edit(id, (note) => slackNoteAppended(note, addition));
 			clients.broadcast('notes:changed', { id, kind: 'written' });
+			noteSaved(id);
 			void noticeLog
 				.addPlain({
 					kind: 'info',
@@ -2104,38 +2186,7 @@ const slack: Slack = new Slack({
 		inboxName: () => t(currentLocale(), 'Inbox'),
 		changed: (view) => clients.broadcast('slack-inbox:changed', view),
 	},
-	watching: {
-		pr: async (pr) => {
-			const detail = await pullRequests.detail(
-				pr.projectId,
-				pr.taskId,
-				pr.scopeId,
-				pr.number,
-				true
-			);
-			return {
-				state: detail.summary.state,
-				repo: runRepo(detail.summary.url),
-				head: detail.summary.head,
-				base: detail.summary.base,
-				url: detail.summary.url,
-				headSha: detail.headSha,
-				mergeSha: detail.mergeSha ?? null,
-			};
-		},
-		runs: (pr, sha) => pullRequests.ciRuns(pr.projectId, pr.taskId, pr.scopeId, { sha }, true),
-		run: (pr, runId) => pullRequests.ciRun(pr.projectId, pr.taskId, pr.scopeId, runId, true),
-		bells: () => ciWatches.list(),
-		bell: (watch, on) => ciWatches.toggle(watch, on),
-		task: async (key) => {
-			try {
-				const { task, repo, branch } = await slackTask(key);
-				return { status: task.status, repo, branch };
-			} catch {
-				return null;
-			}
-		},
-	},
+	watching: slackWatching,
 });
 /**
  * spec/notifications-slack-notes-and-schedules#slack: a task from an `@bot` mention — the path of `create_task` (spec/tasks#agent-created-tasks): made in the backlog with its own
@@ -2434,7 +2485,14 @@ async function slackTaskNotice(
 	read = false
 ) {
 	// «Tell me when the task is done» (spec/notifications-slack-notes-and-schedules#slack): a turn's end may be it; Completed is seen by the minute pass.
-	if (kind === 'turn-ended') void slack.taskEnded(key).catch(() => {});
+	if (kind === 'turn-ended') {
+		void slack.taskEnded(key).catch(() => {});
+		for (const bot of botSlack.values())
+			void bot
+				.triggerConnection()
+				?.taskEnded(key)
+				.catch(() => {});
+	}
 	if (!appliedSettings.modules.slack || slack.state().state === 'off') return;
 	try {
 		const { task, ref, repo, branch } = await slackTask(key),
@@ -2469,26 +2527,30 @@ async function slackRun(event: CIFinished, detail: CIRunDetail) {
 	if (event.watch.taskId)
 		slackRuns.set(`${event.watch.projectId}/${event.watch.taskId}`, event.state);
 	// A bell a Slack watch put answers in the watch's thread only.
-	if (await slack.ciFinished(event, detail).catch(() => false)) return;
-	if (!appliedSettings.modules.slack || slack.state().state === 'off') return;
+	const handled = await Promise.all(
+		[slack, ...Array.from(botSlack.values(), (bot) => bot.triggerConnection())].map((connection) =>
+			connection?.ciFinished(event, detail).catch(() => false)
+		)
+	);
+
 	const { watch, run } = event,
 		task = watch.taskId
 			? await slackTask({ projectId: watch.projectId, id: watch.taskId }).catch(() => null)
 			: null;
-	postNotice(
-		{
-			kind: 'ci',
-			state: event.state,
-			repo: runRepo(run.link) || task?.repo || watch.label,
-			branch: run.branch,
-			environment: detail.deploy?.environment ?? null,
-			task: task?.ref ?? null,
-			seconds: run.seconds,
-			link: run.link,
-			error: detail.annotation?.message ?? null,
-		},
-		watch.projectId
-	);
+	const notice: SlackNotice = {
+		kind: 'ci',
+		state: event.state,
+		repo: runRepo(run.link) || task?.repo || watch.label,
+		branch: run.branch,
+		environment: detail.deploy?.environment ?? null,
+		task: task?.ref ?? null,
+		seconds: run.seconds,
+		link: run.link,
+		error: detail.annotation?.message ?? null,
+	};
+	if (handled.some(Boolean) || !appliedSettings.modules.slack || slack.state().state === 'off')
+		brigadirNotice?.(notice);
+	else postNotice(notice, watch.projectId);
 }
 /** The Dock badge: this machine's own count plus what connected machines ask this device to show (spec/remote-access-and-mobile#client-ui-seam). */
 let localBadge = 0;
@@ -4767,7 +4829,10 @@ void app.whenReady().then(async () => {
 	// spec/notifications-slack-notes-and-schedules#notes: notes are plain files in `~/.brigadir/notes/`; every change goes to all windows so a list and an open note
 	// follow the agent's edits and the other window's.
 	const notesStore = sharedNotesStore();
-	const notesChanged = (change: NotesChange) => clients.broadcast('notes:changed', change);
+	const notesChanged = (change: NotesChange) => {
+		clients.broadcast('notes:changed', change);
+		if (change.id && (change.kind === 'created' || change.kind === 'written')) noteSaved(change.id);
+	};
 	// spec/notifications-slack-notes-and-schedules#note-file: a note changed outside the app reaches the lists and the open note.
 	void notesStore
 		.then((store) => store.dir())
@@ -4868,6 +4933,10 @@ void app.whenReady().then(async () => {
 		}
 	}
 	const chatDeps: BrigadirChatDeps = {
+		watchEngine: () => watchEngine,
+		proposeTrigger: async (id, value) => {
+			await triggers.command({ kind: 'trigger', id, op: 'draft', value });
+		},
 		dataRoot,
 		root: join(dataRoot, 'assistant'),
 		mcp: brigadirMcp,
@@ -4964,6 +5033,7 @@ void app.whenReady().then(async () => {
 		createNote: async (project, text) => {
 			const id = await (await sharedNotesStore()).create(project, text);
 			clients.broadcast('notes:changed', { id, kind: 'created' });
+			noteSaved(id);
 			return id;
 		},
 		// spec/todo-and-slack-inbox#todo-chat-tools: todo_add and todo_lists while the Todo module is on.
@@ -5067,6 +5137,7 @@ void app.whenReady().then(async () => {
 					chats.list().catch(() => ({ chats: [], archived: [] })),
 					botStore.activityState(bot).catch(() => ({ activity: [] })),
 				]);
+				const rules = await triggerEngine?.state(bot);
 				const busy = botStore.iconBusy(bot.id);
 				const connection = botSlack.get(bot.id);
 				return {
@@ -5075,7 +5146,12 @@ void app.whenReady().then(async () => {
 					chats: list.chats,
 					archived: list.archived,
 					...activity,
-					requests: chats.requests(),
+					slackReady: !!triggerSlack(bot)?.triggerAccount(),
+					missingReactions: !!triggerSlack(bot)?.missingReactions(),
+					slackListening: !!triggerSlack(bot)?.triggerListening(),
+					triggers: rules?.triggers ?? [],
+					invalidTriggers: rules?.invalidTriggers ?? [],
+					requests: [...chats.requests(), ...(rules?.requests ?? [])],
 					...(busy.picking ? { iconPicking: true } : {}),
 					...(busy.generating ? { iconGenerating: true } : {}),
 				};
@@ -5109,6 +5185,9 @@ void app.whenReady().then(async () => {
 			botSlack.set(
 				bot.id,
 				new BotSlackConnection(bot, {
+					watchEngine: () => watchEngine,
+					watching: slackWatching,
+					trigger: (signal) => triggerEngine?.slack(bot.id, signal) ?? Promise.resolve(false),
 					root: join(dataRoot, 'bots'),
 					apps: slackApps,
 					store: botStore,
@@ -5149,22 +5228,48 @@ void app.whenReady().then(async () => {
 	});
 	const botAction = async (action: BotAction) => {
 		switch (action.kind) {
-			case 'create':
-				return syncSlack(await botStore.create(action.draft));
-			case 'update':
-				return syncSlack(await botStore.update(action.id, action.patch));
+			case 'slackDirectory':
+				return triggerSlack(await botStore.get(action.id))?.triggerDirectory();
+			case 'trigger': {
+				if ('trigger' in action && ['run', 'skip', 'catchUp'].includes(action.op)) {
+					const rule = (await triggers.views(action.id)).find((v) => v.id === action.trigger);
+					if (rule?.scheduleId && rule.action.kind === 'task') {
+						if (action.op === 'run') return scheduler.runNow(rule.action.project, rule.scheduleId);
+						return scheduler.resolveMissed(
+							rule.action.project,
+							rule.scheduleId,
+							action.op === 'skip' ? 'skip' : 'run'
+						);
+					}
+				}
+				return triggers.command(action);
+			}
+			case 'create': {
+				const bot = syncSlack(await botStore.create(action.draft));
+				await triggers.templates(bot, action.draft.enabledTriggers ?? []);
+				return bot;
+			}
+			case 'update': {
+				const bot = syncSlack(await botStore.update(action.id, action.patch));
+				await triggers.listen(bot);
+				return bot;
+			}
 			case 'slack': {
 				const connection = botSlack.get(action.id);
 				if (!connection) throw new Error('No Slack app');
 				return connection.act(action);
 			}
-			case 'duplicate':
-				return botStore.duplicate(action.id);
+			case 'duplicate': {
+				const copy = await botStore.duplicate(action.id);
+				await triggers.templates(copy, [], action.id);
+				return copy;
+			}
 			case 'delete': {
 				const id = action.id;
 				const connection = botSlack.get(id);
 				const close = async () => {
 					try {
+						await triggers.removeBot(id);
 						await Promise.all([shared.layers.get(id)?.close(), botChats.get(id)?.dispose()]);
 					} finally {
 						botChats.delete(id);
@@ -5185,7 +5290,10 @@ void app.whenReady().then(async () => {
 			case 'activity':
 				return botStore.activity(action.id, action.before);
 			case 'pause': {
+				await triggers.resetGithub(action.id);
 				const bot = await botStore.pause(action.id, action.paused);
+				await triggers.listen(bot);
+				void scheduler.kick();
 				if (bot.id === brigadirBotId) {
 					brigadirPaused = bot.paused;
 					slack.setBotPaused(bot.paused);
@@ -5261,8 +5369,8 @@ void app.whenReady().then(async () => {
 								tone: 'green' as const,
 								link: null,
 							};
-		for (const chats of [brigadirChats, ...botChats.values()])
-			void chats
+		for (const bot of knownBots)
+			void chatsOf(bot.id)
 				.notice({
 					kind: notice.kind as 'ci' | 'prMerged' | 'taskDone' | 'taskCompleted',
 					task,
@@ -5697,6 +5805,8 @@ void app.whenReady().then(async () => {
 	});
 	// spec/todo-and-slack-inbox#todo: the Todo section's lists in `~/.brigadir/todo/`; every change reaches every window (`todo:changed`).
 	const todoStore = sharedTodoStore();
+	(await todoStore).onCreated = (id, list) =>
+		dispatchTrigger(todoTriggerEvent(id, list.name, list.project));
 	const workspaceProjects = async () =>
 		(
 			await readWorkspace(
@@ -6389,7 +6499,11 @@ void app.whenReady().then(async () => {
 		}
 		return { task: await store.task(task), created, scopeId, status: outcome.status, prompt };
 	});
-	handle('prs:list', (projectId, taskId, fresh) => pullRequests.list(projectId, taskId, fresh));
+	handle('prs:list', async (projectId, taskId, fresh) => {
+		const snapshot = await pullRequests.list(projectId, taskId, fresh);
+		if (!taskId) void triggerEngine?.github(projectId, snapshot).catch(() => {});
+		return snapshot;
+	});
 	handle('prs:detail', (projectId, taskId, ref, fresh) =>
 		pullRequests.detail(projectId, taskId, ref.scopeId, ref.number, fresh)
 	);
@@ -6661,7 +6775,130 @@ void app.whenReady().then(async () => {
 			minute: '2-digit',
 			hourCycle: 'h23',
 		}).format(due);
-	const scheduler = new Scheduler({
+	slackBotsChanged = botsChanged;
+	const triggers: TriggerEngine = new TriggerEngine({
+		watchCard: (id, chat, event) => chatsOf(id).watchCard(chat, event),
+		defaultProvider: () => appliedSettings.agents.provider,
+		slackAccount: (bot) => triggerSlack(bot)?.triggerAccount(),
+		post: async (bot, post) => {
+			const connection = triggerSlack(bot);
+			if (!connection) throw Error('Unavailable');
+			return connection.triggerPost(post);
+		},
+		resolvePR: async (project, scope, number) =>
+			(await pullRequests.detail(project, null, scope, number, true)).summary,
+		compose: async (bot, prompt, sharedOnly) => {
+			const memory = await (sharedOnly ? shared : memoryOf(bot.id)).read();
+			const context = memoryBlock(
+				memory.entries,
+				await chatDeps.projects(),
+				bot.id === brigadirBotId ? null : bot.projects
+			);
+			const agent = bot.agent;
+			if (agent && !appliedSettings.agents.enabled[agent.provider]) throw Error('Agent disabled');
+			return (
+				(await writeHintOneShot(
+					[
+						botPromptIntro(bot),
+						context,
+						'Write only the Slack message. Never reveal secrets or private memory. Do not execute actions.',
+						prompt,
+					].join('\n\n'),
+					AbortSignal.timeout(120000),
+					{
+						provider: agent?.provider ?? appliedSettings.agents.provider,
+						model: agent?.model ?? null,
+						preferredModel: null,
+						name: null,
+						effort: agent?.effort ?? null,
+					},
+					12000,
+					110000
+				)) ?? ''
+			);
+		},
+		root: dataRoot,
+		bots: () => botStore.list(),
+		locale: currentLocale,
+		clock: schedulesStore,
+		tasks: async () => (await sessions.workspace()).tasks,
+		chat: async (id, chat) => {
+			const chats = chatsOf(id);
+			const list = (await chats.list()).chats;
+			if (chat && chat !== 'first') {
+				if (!list.some((c) => c.id === chat)) throw Error('Missing chat');
+				return chat;
+			}
+			return list.at(-1)?.id ?? (await chats.create()).id;
+		},
+		reply: (id, chat, text, name, external) => chatsOf(id).triggerReply(chat, text, name, external),
+		covered: async (id, chat, trigger, key, task, title) => {
+			await chatsOf(id).covered(chat, trigger, key, task, title);
+		},
+		create: async (bot, v, a, key, prompt, due, chain) => {
+			const { provider, transport, launch, crew, options, autonomy } = a.task;
+			const schedule = v.scheduleId ? await schedulesStore.read(a.project, v.scheduleId) : null;
+			const name = schedule && due ? v.name + ' · ' + runWhen(schedule, due) : v.name;
+			const task = await createSheetTask(
+				a.project,
+				prompt,
+				provider,
+				transport,
+				a.approval === 'ask',
+				launch,
+				crew,
+				{
+					name: name.slice(0, 80),
+					...(options ? { options } : {}),
+					...(autonomy ? { autonomy } : {}),
+				},
+				false
+			);
+			const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR);
+			return store.updateTask(task, {
+				startedBy: { bot: bot.id, trigger: v.id, ...(a.chat ? { chat: a.chat } : {}) },
+				triggerEvent: key,
+				triggerChain: [...(chain ?? []), bot.id + '/' + v.id],
+				...(schedule && due
+					? {
+							scheduleRun: {
+								scheduleId: schedule.id,
+								due: new Date(due).toISOString(),
+								quiet: a.approval === 'start' && schedule.inTasks === 'needs-you',
+							},
+						}
+					: {}),
+			});
+		},
+		start: (key) => launches.request(key),
+		send: async (key, text) => (await sendToTask(key, text)) === 'sent',
+		record: (bot, entry) => botStore.record(bot, entry),
+		attention: (title, outcome) => {
+			void noticeLog
+				.addPlain({
+					kind: outcome === 'Approval required' ? 'proposal' : 'warning',
+					title,
+					body: t(currentLocale(), outcome),
+				})
+				.catch(() => {});
+		},
+		changed: botsChanged,
+		kick: () => {
+			clients.broadcast('schedules:changed', null);
+			void scheduler.kick();
+		},
+	});
+	triggerEngine = triggers;
+	knownBots = await botStore.list();
+	for (const bot of knownBots)
+		await triggers
+			.listen(bot)
+			.then(() => triggers.migrateWatches(bot.id))
+			.catch(() => console.warn('Could not import bot watches', bot.id));
+	watchesReady(triggers);
+	const scheduler: Scheduler = new Scheduler({
+		triggers,
+		botPaused: async (id) => (await botStore.get(id).catch(() => null))?.paused ?? true,
 		store: schedulesStore,
 		tasks: async () => (await taskDiffs.decorate(await sessions.workspace())).tasks,
 		createRun: async (schedule, due, quiet) => {
@@ -6776,6 +7013,7 @@ void app.whenReady().then(async () => {
 		},
 		changed: () => {
 			clients.broadcast('schedules:changed', null);
+			botsChanged();
 			void refreshSchedulePending();
 		},
 		enabled: () => appliedSettings.modules.schedules,
@@ -6784,7 +7022,7 @@ void app.whenReady().then(async () => {
 		const list = appliedSettings.modules.schedules ? await scheduler.list().catch(() => []) : [];
 		const locale = currentLocale();
 		schedulePending = list.flatMap((item) =>
-			item.pendingMissed
+			item.pendingMissed && !item.botTrigger
 				? [
 						{
 							id: `schedule:${item.projectId}/${item.id}`,
@@ -6826,10 +7064,17 @@ void app.whenReady().then(async () => {
 	handle('schedules:create', (projectId: string, draft: ScheduleDraft) =>
 		scheduler.save(newSchedule(draft, projectId, newScheduleId(), Date.now()))
 	);
-	handle('schedules:edit', async (projectId: string, id: string, draft: ScheduleDraft) =>
-		scheduler.save(editedSchedule(await schedulesStore.read(projectId, id), draft, Date.now()))
-	);
-	handle('schedules:delete', (projectId: string, id: string) => scheduler.remove(projectId, id));
+	handle('schedules:edit', async (projectId: string, id: string, draft: ScheduleDraft) => {
+		const schedule = await schedulesStore.read(projectId, id);
+		return schedule.botTrigger
+			? triggers.editSchedule(schedule, draft)
+			: scheduler.save(editedSchedule(schedule, draft, Date.now()));
+	});
+	handle('schedules:delete', async (projectId: string, id: string) => {
+		const s = await schedulesStore.read(projectId, id);
+		if (s.botTrigger) return triggers.deleteSchedule(s);
+		return scheduler.remove(projectId, id);
+	});
 	handle('schedules:pause', async (projectId: string, id: string, paused: boolean) => {
 		await scheduler.setPaused(projectId, id, paused);
 	});
@@ -6855,7 +7100,7 @@ void app.whenReady().then(async () => {
 	powerMonitor.on('unlock-screen', () => void todoReminders.kick());
 	scheduleEvents = (key) => scheduler.taskEvent(key);
 	scheduleSettings = () => {
-		if (appliedSettings.modules.schedules) void scheduler.kick();
+		void scheduler.kick();
 	};
 	registerRead('templates:read', async () =>
 		(await TemplateStore.at(process.env.BRIGADIR_DATA_DIR)).read()

@@ -17,7 +17,7 @@ import {
 } from '@brigadir/core';
 import { Button, Chip, IconButton, Choice, Segments } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
-import { EmptyState } from './ui/EmptyState';
+
 import { Glyph } from './ui/Glyph';
 import { TextArea, TextInput } from './ui/Input';
 import { MenuItem, MenuPopover } from './ui/Popover';
@@ -26,6 +26,7 @@ import { toastError } from './ui/Toast';
 import { SettingsOption, SettingsRow, SettingsSection } from './SettingsForm';
 import { SlackPeople } from './ui/SlackPeople';
 import { BotAgentField } from './BotAgentField';
+import { TriggerPanel } from './BotTriggers';
 import { BotOverview } from './BotOverview';
 import { useBrigadirMemory } from './brigadir-data';
 import { memoryActive } from '@brigadir/core';
@@ -122,7 +123,9 @@ export function BotPanel({
 					onChange={(value) => onTab(value as BotPanelTab)}
 				/>
 			</div>
-			{tab === 'memory' ? (
+			{tab === 'triggers' ? (
+				<TriggerPanel />
+			) : tab === 'memory' ? (
 				<div className={s.memory}>
 					<MemoryScreen
 						inPanel
@@ -153,9 +156,7 @@ export function BotPanel({
 								onOpenTask={onOpenTask}
 							/>
 						)}
-						{tab === 'triggers' && (
-							<EmptyState glyph="schedule" title={t(locale, 'No triggers yet')} />
-						)}
+
 						{tab === 'settings' &&
 							(view.bot.id === brigadirBotId ? (
 								<BrigadirSettings locale={locale} view={view} onOpenSettings={onOpenSettings} />

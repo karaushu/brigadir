@@ -82,8 +82,8 @@ describe('the bot chat’s prompt (spec/bots#agent)', () => {
 		);
 		expect(prompt).toContain('Memory (what you keep about the person');
 		expect(prompt).toContain('memory_save');
-		// spec/bots#agent: watch and the Todo tools are not served to a bot, so its prompt does not name them.
-		expect(prompt).not.toContain('watch');
+		// spec/bots#agent: the Todo tools are not served to a bot, so its prompt does not name them.
+		expect(prompt).toContain('watch');
 		expect(prompt).not.toContain('todo_add');
 		expect(prompt.endsWith(`Message:\n${base.text}`)).toBe(true);
 	});

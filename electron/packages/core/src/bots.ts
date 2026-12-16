@@ -1,3 +1,4 @@
+import { isTriggerCommand, type TriggerCommand, type TriggerView } from './bot-triggers';
 import { isSlackMemberId } from './slack';
 import { isHelperRun, type HelperRun } from './settings';
 import {
@@ -151,6 +152,17 @@ export type BotActivity = {
 export type BotRequest = { id: string; at: string; title: string; project?: string } & (
 	| { kind: 'proposal'; chat: string; prompt: string }
 	| { kind: 'question'; chat: string }
+	| {
+			kind: 'trigger';
+			bot: string;
+			trigger: string;
+			key: string;
+			message?: string;
+			reason: 'approval' | 'missed' | 'access';
+			blocked?: 'Paused' | 'Access lost';
+			destination: string;
+			task?: TaskKey;
+	  }
 	| { kind: 'post' | 'missed' | 'access' | 'ready'; destination: string }
 );
 export function botRequests(views: readonly BotView[]) {
@@ -166,8 +178,12 @@ export function botRequests(views: readonly BotView[]) {
 }
 export type BotView = {
 	slack?: BotSlackView;
+	slackReady?: boolean;
+	missingReactions?: boolean;
+	slackListening?: boolean;
 	requests?: BotRequest[];
-	triggers?: { id: string; name: string; failed: boolean; next?: string }[];
+	triggers?: TriggerView[];
+	invalidTriggers?: string[];
 	bot: Bot;
 	chats: BrigadirChatMeta[];
 	archived: BrigadirChatMeta[];
@@ -201,6 +217,7 @@ export function botWork(
 }
 /** spec/bots#new-bot: what the New bot sheet creates. */
 export type BotDraft = {
+	enabledTriggers?: number[];
 	name: string;
 	template: BotTemplateId;
 	instructions: string;
@@ -233,7 +250,14 @@ export type BotSlackAction = { kind: 'slack'; id: string } & (
 	| { action: (typeof slackActions)[number] }
 	| { action: 'member' | 'add' | 'remove'; member: string }
 );
+export type SlackDirectory = {
+	channels: { label: string; value: string }[];
+	people: { label: string; value: string }[];
+	emoji: string[];
+};
 export type BotAction =
+	| { kind: 'slackDirectory'; id: string }
+	| TriggerCommand
 	| BotSlackAction
 	| { kind: 'fold'; id: string; section: OverviewSection; requests: string[] | null }
 	| { kind: 'visit'; id: string; at: number }
@@ -429,6 +453,9 @@ function isDraft(value: unknown): value is BotDraft {
 		typeof value.name === 'string' &&
 		botNameValid(value.name) &&
 		isBotTemplateId(value.template) &&
+		(value.enabledTriggers === undefined ||
+			(Array.isArray(value.enabledTriggers) &&
+				value.enabledTriggers.every((n) => Number.isSafeInteger(n) && n >= 0 && n < 20))) &&
 		text(value.instructions, botLimits.instructions) &&
 		(value.icon === null || isBotIcon(value.icon)) &&
 		isIds(value.projects, botLimits.projects) &&
@@ -464,6 +491,8 @@ export function isBotAction(value: unknown): value is BotAction {
 	if (!isRecord(value)) return false;
 	const id = isId(value.id);
 	switch (value.kind) {
+		case 'trigger':
+			return isTriggerCommand(value);
 		case 'slack':
 			return (
 				id &&
@@ -479,6 +508,7 @@ export function isBotAction(value: unknown): value is BotAction {
 			return isDraft(value.draft);
 		case 'update':
 			return id && isPatch(value.patch);
+		case 'slackDirectory':
 		case 'duplicate':
 		case 'delete':
 		case 'chat':

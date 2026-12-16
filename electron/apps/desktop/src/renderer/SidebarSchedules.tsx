@@ -231,6 +231,8 @@ function ScheduleRow({
 						</span>
 					</span>
 					<small className={styles.prLine}>
+						{schedule.botTrigger &&
+							t(locale, 'By {bot}').replace('{bot}', schedule.botTrigger.name) + ' · '}
 						{describeRule(locale, schedule.rule, schedule.timeZone)}
 						{' · '}
 						<span

@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { atomicJson, readDocument } from '@brigadir/persistence';
+import type { TriggerEngine } from './bot-triggers';
 import {
 	ciLive,
-	isRecord,
-	isSlackWatch,
+	brigadirBotId,
 	slackLocalize,
 	slackText,
 	slackWatchDays,
@@ -41,8 +40,8 @@ export type SlackWatching = {
 };
 export type SlackWatchInput = Omit<SlackWatch, 'id' | 'created' | 'run' | 'outbox'>;
 export type SlackWatchesDeps = SlackWatching & {
-	/** `<dataRoot>/slack/watches.json`; `write` makes the folder. */
-	file(write: boolean): Promise<string>;
+	engine(): Promise<TriggerEngine>;
+	bot?: string;
 	post(thread: { channel: string; ts: string }, text: string): Promise<unknown>;
 	/** Slack can take a message now (the module on, a token Slack accepted). */
 	ready(): boolean;
@@ -55,12 +54,23 @@ const dayMs = 86_400_000,
 	repoOf = (link: string) => /github\.com\/[^/]+\/([^/]+)/.exec(link)?.[1] ?? '';
 
 /**
- * spec/notifications-slack-notes-and-schedules#slack: «watch and tell me here». A watch lives in `slack/watches.json` (at most 50) and survives a restart; while
+ * spec/notifications-slack-notes-and-schedules#slack: «watch and tell me here». A watch is a one-off trigger (at most 50) and survives a restart; while
  * any exists, one pass a minute: a PR's state read fresh from GitHub (once per PR), a CI run found and given a bell, a task's
  * state. It fires once in its own thread, mentioning who asked, and goes; after 7 days it goes with a short note.
  */
 export class SlackWatches {
 	private watches: SlackWatch[] = [];
+	private disposed = false;
+	private posting = new Set<string>();
+	private previous = new Set<string>();
+	private fired = new Set<string>();
+	private get bot() {
+		return this.deps.bot ?? brigadirBotId;
+	}
+	private active(w: SlackWatch) {
+		return this.deps.engine().then((engine) => engine.watchActive(this.bot, w));
+	}
+
 	private timer: ReturnType<typeof setInterval> | null = null;
 	/** The pass in flight; a call during it waits for it. */
 	private flight: Promise<void> | null = null;
@@ -74,29 +84,28 @@ export class SlackWatches {
 		return this.deps.now?.() ?? Date.now();
 	}
 	private async load() {
-		try {
-			const value = await readDocument(await this.deps.file(false));
-			if (isRecord(value) && Array.isArray(value.watches))
-				this.watches = value.watches.filter(isSlackWatch).slice(0, slackWatchLimit);
-		} catch {
-			// No file yet.
-		}
+		this.watches = await (await this.deps.engine()).slackWatches(this.bot);
+		this.previous = new Set(this.watches.map((w) => w.id));
 		this.schedule();
 	}
 	private async save() {
-		const write = this.saving.then(async () => {
-			await atomicJson(await this.deps.file(true), {
-				schemaVersion: 1,
-				watches: this.watches,
-			}).catch(() => {});
-		});
-		this.saving = write;
-		await write;
-		this.schedule();
+		const run = async () => {
+			const watches = structuredClone(this.watches);
+			const sent = new Set(this.fired);
+			await (await this.deps.engine()).saveSlackWatches(this.bot, watches, this.previous, sent);
+			this.previous = new Set(watches.map((w) => w.id));
+			for (const id of sent) this.fired.delete(id);
+			this.schedule();
+		};
+		this.saving = this.saving.then(run, run);
+		await this.saving;
 	}
 	private schedule() {
-		if (this.watches.length && !this.timer) {
-			this.timer = setInterval(() => void this.poll(), this.deps.pollMs ?? slackWatchPollMs);
+		if (!this.disposed && this.watches.length && !this.timer) {
+			this.timer = setInterval(
+				() => void this.poll().catch(() => {}),
+				this.deps.pollMs ?? slackWatchPollMs
+			);
 			this.timer.unref?.();
 		} else if (!this.watches.length && this.timer) {
 			clearInterval(this.timer);
@@ -212,6 +221,16 @@ export class SlackWatches {
 		try {
 			for (const watch of [...this.watches]) {
 				if (!this.watches.includes(watch)) continue;
+				if (!(await this.active(watch))) {
+					if (
+						this.now() - watch.created > slackWatchDays * dayMs ||
+						!(await (await this.deps.engine()).slackWatches(this.bot)).some(
+							(w) => w.id === watch.id
+						)
+					)
+						await this.drop([watch]);
+					continue;
+				}
 				if (this.now() - watch.created > slackWatchDays * dayMs) {
 					if (!watch.outbox && this.deps.ready())
 						await this.deps
@@ -338,17 +357,29 @@ export class SlackWatches {
 	}
 	/** The answer in the watch's thread, in its language; the watch goes once Slack took it, else it waits in `outbox`. */
 	private async fire(watch: SlackWatch, text: string) {
+		if (
+			!(await this.active(watch)) ||
+			this.disposed ||
+			this.posting.has(watch.id) ||
+			!this.watches.includes(watch)
+		)
+			return;
+		this.posting.add(watch.id);
 		const message = watch.outbox ?? slackLocalize(text, watch.language);
 		try {
 			if (!this.deps.ready()) throw new Error('Slack is not ready');
 			await this.deps.post(watch, message);
+			this.fired.add(watch.id);
 			this.watches = this.watches.filter((item) => item !== watch);
 		} catch {
 			watch.outbox = message;
+		} finally {
+			this.posting.delete(watch.id);
 		}
 	}
 	/** Stops the timer; resolves when the pass in flight and its write have ended. */
 	async dispose(): Promise<void> {
+		this.disposed = true;
 		if (this.timer) clearInterval(this.timer);
 		this.timer = null;
 		await this.flight?.catch(() => {});

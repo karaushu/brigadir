@@ -1,0 +1,203 @@
+.shell,
+.page {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-height: 0;
+	width: min(100%, 776px);
+	margin: 0 auto;
+	animation: var(--motion-fade);
+	font-size: var(--text-13);
+}
+.page,
+.form {
+	overflow: auto;
+	padding: 10px 8px 16px;
+	gap: 12px;
+}
+.form {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	gap: 10px;
+	padding: 14px 16px 16px;
+	--form-label-width: 84px;
+	--pop: var(--card);
+}
+.form > * {
+	flex: none;
+}
+.toolbar,
+.buttons,
+.header,
+.footer,
+.actions,
+.notice {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.toolbar > :first-child {
+	min-width: 0;
+	flex: 1;
+}
+.notice,
+.buttons {
+	flex-wrap: wrap;
+}
+.notice {
+	background: var(--accent-soft);
+	padding: 6px 8px;
+	border-radius: var(--control-r-m);
+	font-size: var(--text-12);
+}
+.header,
+.footer {
+	height: 44px;
+	flex: none;
+	padding: 0 12px;
+	border-bottom: 0.5px solid var(--line);
+}
+.header b {
+	flex: 1;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	text-align: center;
+}
+.footer {
+	height: 48px;
+	justify-content: flex-end;
+	border-bottom: none;
+	border-top: 0.5px solid var(--line);
+}
+.page h3,
+.form h3,
+.form h4,
+.state {
+	font-size: var(--text-12);
+	color: var(--fg2);
+	margin: 0;
+	padding: 5px 8px;
+}
+.form h4,
+.header small,
+.tail {
+	font-size: var(--text-11-5);
+	color: var(--fg3);
+}
+.state {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+.state:before {
+	content: '';
+	width: 6px;
+	height: 6px;
+	border-radius: var(--control-r-m);
+	background: var(--green);
+}
+.state[data-status='Paused']:before {
+	background: var(--fg3);
+}
+.state[data-status='Access lost']:before {
+	background: var(--red);
+}
+.row {
+	display: flex;
+	align-items: center;
+	position: relative;
+	height: 50px;
+	border-radius: var(--control-r-m);
+	padding: 0 8px;
+	gap: 8px;
+}
+.row:is(:hover, :focus-within, [data-open]) {
+	background: var(--hover);
+}
+.row:has(.main:active) {
+	background: var(--tint2);
+}
+.main {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	flex: 1;
+	min-width: 0;
+	text-align: left;
+}
+.main:after {
+	content: '';
+	position: absolute;
+	inset: 0;
+	border-radius: var(--control-r-m);
+}
+.main:focus-visible:after {
+	box-shadow: var(--ring-soft-in);
+}
+.copy,
+.name {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-width: 0;
+}
+.name {
+	gap: 5px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.copy b,
+.copy small {
+	font-size: var(--text-13);
+	font-weight: 500;
+	line-height: 16px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.copy small {
+	font-size: var(--text-12);
+	font-weight: 400;
+	color: var(--fg2);
+}
+.row[data-bad] :is(.main, .copy small, .tail),
+.name small,
+.form [role='alert'] {
+	color: var(--red);
+}
+.actions {
+	position: relative;
+	display: none;
+}
+.row:is(:hover, :focus-within, [data-open]) .actions {
+	display: flex;
+}
+.row:is(:hover, :focus-within, [data-open]) .tail {
+	display: none;
+}
+.divider {
+	border-top: 0.5px solid var(--line);
+}
+.facts {
+	display: grid;
+	grid-template-columns: max-content minmax(0, 1fr);
+	gap: 5px 10px;
+	font-size: var(--text-12-5);
+	margin: 0;
+}
+.facts dt {
+	color: var(--fg2);
+}
+.facts dd {
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-wrap;
+}
+.caption {
+	color: var(--fg2);
+}
+.marker {
+	color: var(--amber);
+}

@@ -47,7 +47,9 @@ function harness(
 		opened: TaskKey[] = [],
 		answers: { key: TaskKey; id: string; optionId: string }[] = [];
 	const visibility = { active: false, task: null as TaskKey | null };
+	const trigger = vi.fn();
 	const service = new Notifications({
+		trigger,
 		gateway: {
 			supported: () => true,
 			show(notice, handlers) {
@@ -89,6 +91,7 @@ function harness(
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 	return {
 		service,
+		trigger,
 		shown,
 		sounds,
 		removed,
@@ -1043,12 +1046,15 @@ it('spec/autonomy#plan: at Full a permission that is not a plan for approval not
 it('spec/autonomy#plan: a reattach at Full keeps a plan under its running review out of the badge and the center', () =>
 	withFakeTimers(async () => {
 		const h = harness(defaultNotificationPreferences, true, autonomyAt('full'));
-		h.service.seed(key, snapshot([record(1, planPresented), record(2, planReviewStarted)]));
+		const held = record(1, planPresented);
+		h.service.seed(key, snapshot([held, record(2, planReviewStarted)]));
 		await vi.advanceTimersByTimeAsync(20_000);
 		expectQuiet(h);
+		expect(h.trigger).not.toHaveBeenCalled();
 		// Still held, not dropped: the review failing hands it to the person.
 		h.service.observe(key, record(3, planReviewFinished('failed')));
 		await vi.advanceTimersByTimeAsync(0);
+		expect(h.trigger).toHaveBeenCalledWith(key, held, 'needs-you');
 		expectPlanNotice(h);
 	}));
 it("spec/autonomy#plan: at Full a root foreman's split under a running plan review is held the same way", () =>
@@ -1066,3 +1072,24 @@ it("spec/autonomy#plan: at Full a root foreman's split under a running plan revi
 		expectPlanNotice(h, 'split-1');
 		expect(h.shown[0]!.notice.body).toBe('The foreman proposes a split');
 	}));
+it('suppresses Task finished until pending questions and permissions are resolved', () => {
+	const h = harness();
+	const end: SessionEvent = { kind: 'turn.completed', reason: 'end_turn' };
+	h.service.seed(key, snapshot([record(1, autonomyQuestion('q'))]));
+	h.service.observe(key, record(2, end));
+	h.service.observe(
+		key,
+		record(3, { kind: 'question.resolved', id: 'q', answer: null, by: 'autonomy' })
+	);
+	h.service.observe(key, record(4, { kind: 'permission.requested', request }));
+	h.service.observe(key, record(5, end));
+	h.service.observe(
+		key,
+		record(6, { kind: 'permission.resolved', id: request.id, optionId: 'allow' })
+	);
+	h.service.observe(key, record(7, { kind: 'turn.completed', reason: 'cancelled' }));
+	h.service.observe(key, record(8, end));
+	expect(h.trigger.mock.calls.filter((call) => call[2] === 'turn-ended')).toEqual([
+		[key, record(8, end), 'turn-ended'],
+	]);
+});

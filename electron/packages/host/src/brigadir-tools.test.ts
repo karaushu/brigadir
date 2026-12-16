@@ -105,7 +105,7 @@ describe('Brigadir-only tools (spec/bots#agent)', () => {
 		expect([...names(brigadirChatServed(defaultModules, botDroppedTools))].sort()).toEqual(
 			[...botChatTools].sort()
 		);
-		for (const name of ['watch', 'todo_add', 'todo_lists', 'settings_set'])
+		for (const name of ['todo_add', 'todo_lists', 'settings_set'])
 			expect(
 				names(brigadirChatServed({ ...defaultModules, todo: true }, botDroppedTools))
 			).not.toContain(name);

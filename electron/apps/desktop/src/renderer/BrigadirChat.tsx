@@ -23,6 +23,7 @@ import { brigadirCardValueText, brigadirPlaceLabel, settingLocation } from '@bri
 import { Button, IconButton } from './ui/Controls';
 import { Glyph, type GlyphName } from './ui/Glyph';
 import { SetupSteps, SecretCard } from './ui/SetupCards';
+import { TriggerCard } from './BotTriggers';
 import { BotSlackSetup } from './BotSlackSetup';
 import { ChatComposer, useChatSlash, type ChatMentions } from './ChatComposer';
 import { PromptText } from './ui/PromptText';
@@ -581,6 +582,7 @@ function BrigadirCardView({
 	onOpenTask(task: { projectId: string; id: string }): void;
 	onBotSettings?: (() => void) | undefined;
 }) {
+	if (card.type === 'covered' || card.type === 'trigger') return <TriggerCard card={card} />;
 	if (card.type === 'question')
 		return (
 			<ChatCard

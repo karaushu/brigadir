@@ -18,7 +18,12 @@ const done = (task = 't'): SlackNotice => ({
 	summary: null,
 });
 async function setup(
-	options: { env?: Record<string, string>; settings?: Partial<SlackSettings>; dotenv?: string } = {}
+	options: {
+		env?: Record<string, string>;
+		settings?: Partial<SlackSettings>;
+		scopes?: string;
+		dotenv?: string;
+	} = {}
 ) {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-'));
 	roots.push(root);
@@ -61,7 +66,9 @@ async function setup(
 				(method === 'auth.test'
 					? { ok: true, user: 'team_ci_bot', team: 'acme-team' }
 					: { ok: true, channel: 'D123', ts: `${calls.length}.0` });
-			return new Response(JSON.stringify(reply));
+			return new Response(JSON.stringify(reply), {
+				headers: { 'x-oauth-scopes': options.scopes ?? 'chat:write' },
+			});
 		}) as typeof fetch,
 	});
 	const settle = () => new Promise((resolve) => setTimeout(resolve, 150));
@@ -168,4 +175,14 @@ it('writes the bot name for the task hosts, and forgets it with the token (spec/
 	expect(await name()).toBeNull();
 	expect(await slack.botHandle()).toBeNull();
 	slack.dispose();
+});
+
+it.each([
+	['chat:write', true],
+	['chat:write, reactions:read', false],
+] as const)('reads bot reaction access from auth.test for %s', async (scopes, missing) => {
+	const { slack } = await setup({ env: { SLACK_CI_BOT_TOKEN: token }, scopes });
+	await slack.refresh();
+	expect(slack.missingReactions()).toBe(missing);
+	await slack.dispose();
 });

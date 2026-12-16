@@ -21,6 +21,7 @@ import { ResizeHandle } from './ui/ResizeHandle';
 import { toastError } from './ui/Toast';
 import { useCommandShortcut } from './ui/use-command-shortcut';
 import { BrigadirChat } from './BrigadirChat';
+import { TriggerProvider } from './BotTriggers';
 import { BotPanel } from './BotPanel';
 import { LayoutSwitch } from './LayoutSwitch';
 import chat from './BrigadirChat.module.css';
@@ -143,104 +144,122 @@ export function BotWindow({
 			? project
 			: (projects.find((item) => bot.projects.includes(item.id))?.name ?? project);
 	return (
-		<section className={s.window} aria-label={name} data-bot-window={bot.id}>
-			<header className={`${chat.head} ${s.strip}`} data-size="m">
-				<BotIcon bot={bot} size={20} slot={slot} />
-				<span className={`${chat.titles} ${s.titles}`}>
-					<strong>{title}</strong>
-					{second && <small>{second}</small>}
-				</span>
-				<span className={s.gap} />
-				{(chatId || bot.id === brigadirBotId) && (
-					<Button variant="ghost" onClick={() => onOpenChat(null)}>
-						<Glyph name="plus" size={13} />
-						{t(locale, 'New chat')}
-					</Button>
-				)}
-				<LayoutSwitch
-					locale={locale}
-					layout={{ chat: showChat, work: false, panel: showPanel }}
-					columns={['chat', 'panel']}
-					taskColumns={null}
-					tabs={0}
-					unsaved={false}
-					kbd={(command) => shortcut(command)}
-					onToggle={(column) => column !== 'work' && toggle(column)}
-					onShowAll={() => {
-						chatHidden.delete(bot.id);
-						setChatOff(false);
-						save({ open: true });
-					}}
-					onReset={() => save({ width: botPanelWidth.default })}
-					onColumns={() => {}}
-				/>
-			</header>
-			<div className={s.body} data-bot-split={(showChat && showPanel) || undefined}>
-				{showChat && (
-					<BrigadirChat
-						bare
-						paused={bot.paused}
-						slack={view.slack}
-						bot={bot.id === brigadirBotId ? null : bot}
+		<TriggerProvider
+			view={view}
+			bots={bots}
+			projects={projects}
+			chat={chatId}
+			locale={locale}
+			lit={request?.tab === 'triggers' ? lit : null}
+			panel={() => save({ tab: 'triggers', open: true })}
+			settings={() => save({ tab: 'settings', open: true })}
+			setupSlack={() => onOpenSettings({ tab: 'modules', module: 'slack' })}
+			startup={() => onOpenSettings({ tab: 'language' })}
+			onOpenChat={(id) => {
+				chatHidden.delete(bot.id);
+				setChatOff(false);
+				onOpenChat(id);
+			}}
+			onOpenTask={onOpenTask}>
+			<section className={s.window} aria-label={name} data-bot-window={bot.id}>
+				<header className={`${chat.head} ${s.strip}`} data-size="m">
+					<BotIcon bot={bot} size={20} slot={slot} />
+					<span className={`${chat.titles} ${s.titles}`}>
+						<strong>{title}</strong>
+						{second && <small>{second}</small>}
+					</span>
+					<span className={s.gap} />
+					{(chatId || bot.id === brigadirBotId) && (
+						<Button variant="ghost" onClick={() => onOpenChat(null)}>
+							<Glyph name="plus" size={13} />
+							{t(locale, 'New chat')}
+						</Button>
+					)}
+					<LayoutSwitch
 						locale={locale}
-						chat={chatId}
-						ask={ask}
-						project={exampleProject}
-						scope={scope}
-						projects={projects}
-						onOpenChat={onOpenChat}
-						onOpenSettings={onOpenSettings}
-						onOpenTask={onOpenTask}
-						onBotSettings={() => save({ tab: 'settings', open: true })}
+						layout={{ chat: showChat, work: false, panel: showPanel }}
+						columns={['chat', 'panel']}
+						taskColumns={null}
+						tabs={0}
+						unsaved={false}
+						kbd={(command) => shortcut(command)}
+						onToggle={(column) => column !== 'work' && toggle(column)}
+						onShowAll={() => {
+							chatHidden.delete(bot.id);
+							setChatOff(false);
+							save({ open: true });
+						}}
+						onReset={() => save({ width: botPanelWidth.default })}
+						onColumns={() => {}}
 					/>
-				)}
-				{showPanel && (
-					<aside
-						className={s.panel}
-						style={showChat ? { width: panel.width } : undefined}
-						data-wide={!showChat || undefined}>
-						{showChat && (
-							<ResizeHandle
-								label={t(locale, 'Panel width')}
-								value={panel.width}
-								min={botPanelWidth.min}
-								max={botPanelWidth.max}
-								onChange={(value) => {
-									width.current = clampBotPanelWidth(value);
-									setPanel((current) => ({ ...current, width: width.current }));
-								}}
-								onCommit={() => save({ width: width.current })}
-							/>
-						)}
-						<BotPanel
-							bots={bots}
-							onOpenBot={onOpenBot}
+				</header>
+				<div className={s.body} data-bot-split={(showChat && showPanel) || undefined}>
+					{showChat && (
+						<BrigadirChat
+							bare
+							paused={bot.paused}
+							slack={view.slack}
+							bot={bot.id === brigadirBotId ? null : bot}
 							locale={locale}
-							view={view}
-							tab={panel.tab}
-							wide={!showChat}
-							lit={lit}
+							chat={chatId}
+							ask={ask}
+							project={exampleProject}
+							scope={scope}
 							projects={projects}
-							tasks={tasks}
-							brigadirChats={brigadirChats}
-							onTab={(tab) => save({ tab })}
-							onOpenChat={(id) => {
-								chatHidden.delete(bot.id);
-								setChatOff(false);
-								onOpenChat(id);
-							}}
+							onOpenChat={onOpenChat}
+							onOpenSettings={onOpenSettings}
 							onOpenTask={onOpenTask}
-							onIcon={onIcon}
-							onOpenSettings={() => onOpenSettings({ tab: 'agents' })}
-							onShowSetup={() => {
-								chatHidden.delete(bot.id);
-								setChatOff(false);
-							}}
-							onOpenSlack={() => onOpenSettings({ tab: 'modules', module: 'slack' })}
+							onBotSettings={() => save({ tab: 'settings', open: true })}
 						/>
-					</aside>
-				)}
-			</div>
-		</section>
+					)}
+					{showPanel && (
+						<aside
+							className={s.panel}
+							style={showChat ? { width: panel.width } : undefined}
+							data-wide={!showChat || undefined}>
+							{showChat && (
+								<ResizeHandle
+									label={t(locale, 'Panel width')}
+									value={panel.width}
+									min={botPanelWidth.min}
+									max={botPanelWidth.max}
+									onChange={(value) => {
+										width.current = clampBotPanelWidth(value);
+										setPanel((current) => ({ ...current, width: width.current }));
+									}}
+									onCommit={() => save({ width: width.current })}
+								/>
+							)}
+							<BotPanel
+								bots={bots}
+								onOpenBot={onOpenBot}
+								locale={locale}
+								view={view}
+								tab={panel.tab}
+								wide={!showChat}
+								lit={lit}
+								projects={projects}
+								tasks={tasks}
+								brigadirChats={brigadirChats}
+								onTab={(tab) => save({ tab })}
+								onOpenChat={(id) => {
+									chatHidden.delete(bot.id);
+									setChatOff(false);
+									onOpenChat(id);
+								}}
+								onOpenTask={onOpenTask}
+								onIcon={onIcon}
+								onOpenSettings={() => onOpenSettings({ tab: 'agents' })}
+								onShowSetup={() => {
+									chatHidden.delete(bot.id);
+									setChatOff(false);
+								}}
+								onOpenSlack={() => onOpenSettings({ tab: 'modules', module: 'slack' })}
+							/>
+						</aside>
+					)}
+				</div>
+			</section>
+		</TriggerProvider>
 	);
 }

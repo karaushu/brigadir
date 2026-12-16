@@ -158,7 +158,7 @@ export class BotStore {
 	private async taken(name: string, self?: string) {
 		return botNameTaken(name, [...brigadirNames, ...(this.cache ?? (await this.load()))], self);
 	}
-	/** spec/bots#new-bot: the New bot sheet's bot, last in the list. Template triggers are not created. */
+	/** spec/bots#new-bot: the New bot sheet's bot, last in the list. */
 	async create(draft: BotDraft): Promise<Bot> {
 		const template = botTemplate(draft.template);
 		const bot: Bot = {

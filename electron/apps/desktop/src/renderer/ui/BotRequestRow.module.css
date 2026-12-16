@@ -99,3 +99,11 @@
 		flex-basis: 46%;
 	}
 }
+
+.message {
+	display: block;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+	line-height: 1.4;
+	margin-top: 4px;
+}

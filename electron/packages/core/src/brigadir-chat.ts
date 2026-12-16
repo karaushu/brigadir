@@ -29,6 +29,15 @@ export const brigadirCardValueText = (locale: Locale, value: BrigadirCardValue) 
 /** The last part of a setting's place: the row's own name, as Settings shows it. */
 export const brigadirPlaceLabel = (place: string) => place.split(' ▸ ').slice(-2).join(' ▸ ');
 export type BrigadirCard =
+	| { type: 'trigger'; id: string }
+	| {
+			type: 'covered';
+			id: string;
+			trigger: string;
+			key: string;
+			task: import('./session').TaskKey;
+			title: string;
+	  }
 	| {
 			type: 'question';
 			id: string;
@@ -223,6 +232,8 @@ const cardTypes = new Set([
 	'event',
 	'todo',
 	'permission',
+	'trigger',
+	'covered',
 ]);
 export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 	if (!record(value) || !Number.isSafeInteger(value.seq) || typeof value.at !== 'string')
@@ -344,7 +355,8 @@ export function brigadirChatPrompt(input: {
 					'- To change Brigadir, use settings_set; to see the keys, settings_find. Change only what was asked. To set up Slack or remote access, use setup_start and follow the steps it returns; ask for every token with secret_request, never in the chat.',
 				]),
 		'- If you need an answer or a choice before acting, you must call ask_user and wait for the answer. Put the question and all options (including numbered choices) in the question field (500 characters total) so the request appears in Needs you. Never ask for a decision in chat prose. If declined, do not act.',
-		`- New work: create_task. A change to work a task covers: send_to_task. Why something was done in a task: ask_task. To save their words or a summary as a note: note.${bot ? '' : " To tell them here later when a task's CI ends, its PR is merged or it is done: watch."}`,
+		'For an automatic action at a time or on a Brigadir, GitHub or Slack event, use trigger_propose. Answer with one line. Do not repeat the card or promise a run before confirmation.',
+		`- New work: create_task. A change to work a task covers: send_to_task. Why something was done in a task: ask_task. To save their words or a summary as a note: note. To tell them here later when a task's CI ends, its PR is merged or it is done: watch.`,
 		...(input.memory !== undefined
 			? [
 					'- Use what Memory says without saying you remembered it: «tell QA» goes to the person Memory names, in the channel it names. When it lacks something, memory_search. When the person tells something worth keeping, memory_save it at once without asking (they see it with Undo); a change to a fact you have: memory_update; a fact that is wrong or gone: memory_forget.',
@@ -398,12 +410,14 @@ export const slackBotScopes = [
 	'channels:read',
 	'groups:read',
 	'app_mentions:read',
+	'reactions:read',
 	'channels:history',
 	'groups:history',
 	'im:history',
 ] as const;
 export const slackBotEvents = [
 	'app_mention',
+	'reaction_added',
 	'message.channels',
 	'message.groups',
 	'message.im',

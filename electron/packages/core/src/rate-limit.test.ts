@@ -1,5 +1,12 @@
 import { test, expect } from 'vitest';
-import { blockedRateLimit, reduceRateLimits, isRateReset, rateLimits } from './rate-limit';
+import {
+	blockedRateLimit,
+	reduceRateLimits,
+	isRateReset,
+	rateLimits,
+	githubLimitMessage,
+	githubLimitReset,
+} from './rate-limit';
 import { promptQueue } from './prompt-queue';
 import type { SessionEvent, EventRecord } from './session';
 const records = (events: SessionEvent[]): EventRecord[] =>
@@ -66,4 +73,23 @@ test('an old expiry cannot clear a newer rejection and queued recovery does not 
 			])
 		).paused
 	).toBe(true);
+});
+/** spec/pull-requests-and-ci#github-limit: an IPC error carries only its message, so the reset makes a round trip through the text. */
+test('reads the reset of a GitHub limit back from its error text, and nothing from any other error', () => {
+	const resetsAt = 1_797_000_123;
+	expect(githubLimitReset(githubLimitMessage(resetsAt))).toBe(resetsAt);
+	// The text arrives wrapped by IPC.
+	expect(
+		githubLimitReset(
+			`Error invoking remote method 'prs:list': Error: ${githubLimitMessage(resetsAt)}`
+		)
+	).toBe(resetsAt);
+	for (const other of [
+		'',
+		'GitHub status could not be read.',
+		'API rate limit already exceeded for user ID 1.',
+		'GitHub API limit reached; resets at soon.',
+		'GitHub API limit reached; resets at 2026-99-99T99:99:99.000Z.',
+	])
+		expect(githubLimitReset(other), other).toBeNull();
 });

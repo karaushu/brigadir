@@ -24,6 +24,7 @@ import {
 	repoOfScope,
 } from '@brigadir/core';
 import { message, readDetail, usePRReview } from './pr-review';
+import { useGitHubLimit } from './github-limit';
 import { generateSummary, usePRSummary } from './pr-summary';
 import { StartReviewButton } from './PRReviewModal';
 import { usePullRequests } from './PullRequests';
@@ -92,6 +93,7 @@ export function PROverview({
 	links: OverviewLinks;
 }) {
 	const { detail, detailError, busy, actions } = usePRReview(task, target),
+		limit = useGitHubLimit(locale, detailError),
 		[filter, setFilter] = useState<Filter>('all'),
 		shared = usePRSummary(task, target),
 		// spec/appearance#evolution-redesign: the same cache as the review modal; Overview shows the summary of the current head only.
@@ -134,8 +136,8 @@ export function PROverview({
 		return (
 			<div className={styles.page} data-pr-overview>
 				{detailError ? (
-					<p className={styles.hint} role="alert">
-						{t(locale, 'The PR could not be read.')}
+					<p className={styles.hint} role="alert" title={limit?.title}>
+						{limit ? limit.label : t(locale, 'The PR could not be read.')}
 					</p>
 				) : (
 					// spec/appearance#loading: the Overview's own blocks as bars — the header, the description, the timeline — with the short

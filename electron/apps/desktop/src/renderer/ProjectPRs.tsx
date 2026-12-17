@@ -144,12 +144,13 @@ export function useBoardPRs(projectIds: readonly string[], enabled: boolean, loc
 		readFor.current = key;
 		void refresh();
 		if (!enabled) return;
+		// spec/pull-requests-and-ci#github-limit: focus reads through the 20 s cache, and the minute read runs only while the window has focus.
 		const focus = () => {
-			void refresh(true);
+			void refresh();
 		};
 		window.addEventListener('focus', focus);
 		const timer = setInterval(() => {
-			void refresh();
+			if (document.hasFocus()) void refresh();
 		}, 60_000);
 		return () => {
 			window.removeEventListener('focus', focus);

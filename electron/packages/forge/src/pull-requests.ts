@@ -22,18 +22,26 @@ import {
 
 /** spec/pull-requests-and-ci#reading-and-refresh: GitHub is read only through `gh api graphql`; one query for a repo's list, one for a PR. */
 const summaryFields = `number title url state isDraft author{login __typename} headRefName headRefOid baseRefName createdAt updatedAt closedAt mergedAt reviewDecision mergeable mergeStateStatus totalCommentsCount additions deletions
- recent:comments(last:20){nodes{id createdAt body author{login __typename}}}
- recentThreads:reviewThreads(last:10){nodes{comments(last:5){nodes{id createdAt body author{login __typename}}}}}
  reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
  latestReviews(first:100){nodes{author{login} state submittedAt body commit{oid}}}
  commits(last:1){nodes{commit{statusCheckRollup{state}}}}`;
-export const listQuery = `query($owner:String!,$name:String!){viewer{login}
+/**
+ * spec/pull-requests-and-ci#reading-and-refresh: only open PRs carry their recent comments (the bots' triggers read open PRs only). Each thread is a
+ * connection per PR, and GitHub charges for every one of them.
+ */
+const recentFields = ` recent:comments(last:20){nodes{id createdAt body author{login __typename}}}
+ recentThreads:reviewThreads(last:10){nodes{comments(last:5){nodes{id createdAt body author{login __typename}}}}}`;
+/** spec/pull-requests-and-ci#github-limit: every query asks what it cost and what is left. */
+const rateFields = 'rateLimit{cost remaining resetAt}';
+export const listQuery = `query($owner:String!,$name:String!){viewer{login} ${rateFields}
  repository(owner:$owner,name:$name){
-  open:pullRequests(states:OPEN,first:100,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{${summaryFields}}}
+  open:pullRequests(states:OPEN,first:100,orderBy:{field:UPDATED_AT,direction:DESC}){pageInfo{hasNextPage} nodes{${summaryFields}
+${recentFields}}}
   closed:pullRequests(states:[CLOSED,MERGED],first:30,orderBy:{field:UPDATED_AT,direction:DESC}){ nodes{${summaryFields}}}}}`;
-export const detailQuery = `query($owner:String!,$name:String!,$number:Int!){viewer{login}
+export const detailQuery = `query($owner:String!,$name:String!,$number:Int!){viewer{login} ${rateFields}
  repository(owner:$owner,name:$name){viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod
-  pullRequest(number:$number){${summaryFields} id body createdAt headRefOid baseRefOid mergeCommit{oid} mergeStateStatus mergeable maintainerCanModify isCrossRepository
+  pullRequest(number:$number){${summaryFields}
+${recentFields} id body createdAt headRefOid baseRefOid mergeCommit{oid} mergeStateStatus mergeable maintainerCanModify isCrossRepository
    baseRef{branchProtectionRule{requiredApprovingReviewCount}}
    reviewThreads(first:100){nodes{id path line startLine diffSide isResolved isOutdated comments(first:50){nodes{id databaseId author{login} body createdAt url diffHunk}}}}
    comments(first:100){nodes{id author{login} body createdAt url}}

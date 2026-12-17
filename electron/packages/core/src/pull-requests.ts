@@ -46,6 +46,8 @@ export type RepoPullRequests = {
 	prs: PullRequestSummary[];
 	partial?: boolean;
 	error: string | null;
+	/** spec/pull-requests-and-ci#github-limit: GitHub's limit stopped the read; `prs` are the last ones read. The reset in unix seconds. */
+	limit?: number;
 	/** spec/pull-requests-and-ci#repo-picker: the task's other checkouts of the same GitHub repository; they have no entry of their own. */ checkouts?: string[];
 };
 /** The list's entry of a task repo: its own, or the one its checkout of the same GitHub repository joined (spec/pull-requests-and-ci#repo-picker). */

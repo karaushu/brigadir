@@ -302,8 +302,9 @@ export function usePRReview(
 		current.users++;
 		if (!current.store.getState().detail) void readDetail(task, ref);
 		void readReview(task, ref);
+		// spec/pull-requests-and-ci#github-limit: focus reads through the 20 s cache, so switching windows does not spend GitHub's points.
 		const focus = () => {
-			void readDetail(task, ref, true);
+			void readDetail(task, ref);
 		};
 		window.addEventListener('focus', focus);
 		// spec/pull-requests-and-ci#review-with-agent, spec/pull-requests-and-ci#review-drafts: a review task's agent adds PR drafts through pr_comment — the form

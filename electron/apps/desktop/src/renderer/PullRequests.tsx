@@ -57,8 +57,9 @@ export function PullRequestsProvider({
 		setError('');
 		if (!projectId || !enabled) return;
 		void latest.current(false);
+		// spec/pull-requests-and-ci#github-limit: focus reads through the 20 s cache, so switching windows does not spend GitHub's points.
 		const focus = () => {
-			void latest.current(true);
+			void latest.current(false);
 		};
 		window.addEventListener('focus', focus);
 		const stop = onSessionEvent(({ key, record }) => {

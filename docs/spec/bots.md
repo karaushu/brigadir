@@ -108,6 +108,8 @@ pipeline, stored in `bot.json` as `icon`.
 
 - Kinds: `lucide` (picked by the agent from the bot's name and instructions, or by the person), `monogram`, `image`
   (the person's file, or drawn with `Generate with Codex`). No `repo` kind. Nine colours.
+- `Generate with Codex` draws from the bot's name and instructions and the person's hint; in the
+  [New bot sheet](#new-bot) from what the sheet holds so far, and the image is saved with the bot on `Create bot`.
 - Brigadir's icon is the helmet on blue and cannot be changed.
 - Picker `Bot icon` (sub-title the bot's name): opened from the icon in [Settings ▸ Bot](#bot-settings), from
   `Bot icon…` in the row menu and from `Change…` in the [New bot sheet](#new-bot). Tabs `Icon · Monogram · Image` as

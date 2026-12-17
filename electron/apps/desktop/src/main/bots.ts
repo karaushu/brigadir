@@ -549,6 +549,26 @@ export class BotStore {
 			this.deps.changed();
 		}
 	}
+	/** `Generate with Codex` in the New bot sheet: the drawn PNG, saved with the bot on `Create bot`. */
+	async drawIcon(
+		name: string,
+		instructions: string,
+		hint: string
+	): Promise<{ png: Uint8Array } | 'failed' | 'off'> {
+		const draw = this.deps.icons?.draw;
+		if (!draw) return 'off';
+		try {
+			const image = await draw(
+				projectImagePrompt({ name, description: instructions, readme: '', hint }),
+				AbortSignal.timeout(300_000)
+			);
+			if (!image) return 'off';
+			const made = this.deps.icons?.normalize(image);
+			return made ? { png: made.png } : 'failed';
+		} catch {
+			return 'failed';
+		}
+	}
 	setIcon(id: string, icon: ProjectIcon | null) {
 		return this.update(id, { icon });
 	}

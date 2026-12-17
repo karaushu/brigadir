@@ -156,7 +156,19 @@ export function NewBot({
 			setIcon({ kind: 'image', image: await dataUrl(bytes), color, by: 'person' });
 			setIconMine(true);
 		},
-		generate: async () => 'off',
+		generate: async (hint) => {
+			const drawn = (await window.brigadir.botAction({
+				kind: 'iconDraw',
+				name: trimmed.slice(0, botLimits.name),
+				instructions: instructions.slice(0, botLimits.instructions),
+				hint,
+			})) as { png: Uint8Array } | 'failed' | 'off';
+			if (typeof drawn === 'string') return drawn;
+			setPng(drawn.png);
+			setIcon({ kind: 'image', image: await dataUrl(drawn.png), color, by: 'agent' });
+			setIconMine(true);
+			return 'generated';
+		},
 	};
 	const close = () => {
 		if (!busy) {
@@ -185,7 +197,9 @@ export function NewBot({
 				},
 			})) as Bot;
 			if (png && icon?.kind === 'image')
-				await window.brigadir.botAction({ kind: 'iconImage', id: bot.id, png }).catch(() => {});
+				await window.brigadir
+					.botAction({ kind: 'iconImage', id: bot.id, png, by: icon.by })
+					.catch(() => {});
 			dialog.current?.close();
 			onCreated(bot);
 		} catch {

@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { BotDraft } from '@brigadir/core';
 import { BrigadirMemory } from './brigadir-memory';
-import { BotStore } from './bots';
+import { BotStore, type BotIconDeps } from './bots';
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -387,4 +387,70 @@ it('pages retained activity across new appends and keeps the visit baseline when
 	const fresh = new BotStore({ root, changed });
 	const after = await fresh.activityState(await fresh.get(bot.id));
 	expect(after.sinceVisit).toEqual({ checked: 1, replied: 1 });
+});
+
+describe('BotStore.drawIcon (spec/bots#icon, Generate with Codex before the bot exists)', () => {
+	const drawn = new Uint8Array([9, 9, 9]);
+	const normalized = new Uint8Array([1, 2, 3]);
+	async function withIcons(icons: Partial<BotIconDeps>) {
+		const { root, changed } = await setup();
+		const store = new BotStore({
+			root,
+			changed,
+			icons: {
+				write: async () => null,
+				normalize: () => ({ png: normalized, image: 'data:image/png;base64,AQID' }),
+				thumbnail: () => null,
+				lucide: new Set(),
+				...icons,
+			},
+		});
+		return { root, changed, store };
+	}
+	const expectNothingWritten = async (root: string, changed: () => void) => {
+		await expect(stat(root)).rejects.toMatchObject({ code: 'ENOENT' });
+		expect(changed).not.toHaveBeenCalled();
+	};
+
+	it('is off without icon deps or without Codex', async () => {
+		const bare = await setup();
+		expect(await bare.store.drawIcon('Scout', 'Watch CI.', '')).toBe('off');
+		const { root, changed, store } = await withIcons({});
+		expect(await store.drawIcon('Scout', 'Watch CI.', '')).toBe('off');
+		await expectNothingWritten(root, changed);
+	});
+	it('is off when Codex draws nothing', async () => {
+		const normalize = vi.fn();
+		const { root, changed, store } = await withIcons({ draw: async () => null, normalize });
+		expect(await store.drawIcon('Scout', 'Watch CI.', '')).toBe('off');
+		expect(normalize).not.toHaveBeenCalled();
+		await expectNothingWritten(root, changed);
+	});
+	it('fails when the draw throws or the image does not normalize', async () => {
+		const throwing = await withIcons({
+			draw: async () => {
+				throw new Error('quota');
+			},
+		});
+		expect(await throwing.store.drawIcon('Scout', 'Watch CI.', '')).toBe('failed');
+		await expectNothingWritten(throwing.root, throwing.changed);
+		const broken = await withIcons({ draw: async () => drawn, normalize: () => null });
+		expect(await broken.store.drawIcon('Scout', 'Watch CI.', '')).toBe('failed');
+		await expectNothingWritten(broken.root, broken.changed);
+	});
+	it('returns the normalized PNG, prompted with the name, instructions and hint, and saves nothing', async () => {
+		const draw = vi.fn(async (_prompt: string, _signal: AbortSignal) => drawn);
+		const normalize = vi.fn(() => ({ png: normalized, image: 'x' }));
+		const { root, changed, store } = await withIcons({ draw, normalize });
+		expect(await store.drawIcon('Lighthouse keeper', 'Watch the CI of p1.', 'a red lamp')).toEqual({
+			png: normalized,
+		});
+		expect(normalize).toHaveBeenCalledWith(drawn);
+		const prompt = draw.mock.calls[0]![0];
+		expect(prompt).toContain('Lighthouse keeper');
+		expect(prompt).toContain('Watch the CI of p1.');
+		expect(prompt).toContain('a red lamp');
+		expect(draw.mock.calls[0]![1]).toBeInstanceOf(AbortSignal);
+		await expectNothingWritten(root, changed);
+	});
 });

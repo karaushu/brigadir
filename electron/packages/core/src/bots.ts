@@ -337,9 +337,11 @@ export type BotAction =
 	| { kind: 'move'; id: string; index: number }
 	| { kind: 'chat'; id: string }
 	| { kind: 'iconPick'; id: string }
-	| { kind: 'iconImage'; id: string; png: Uint8Array }
+	| { kind: 'iconImage'; id: string; png: Uint8Array; by?: 'agent' | 'person' }
 	| { kind: 'iconReadImage'; id: string }
-	| { kind: 'iconGenerate'; id: string; hint: string };
+	| { kind: 'iconGenerate'; id: string; hint: string }
+	/** spec/bots#icon: `Generate with Codex` in the New bot sheet, before the bot exists — returns the PNG. */
+	| { kind: 'iconDraw'; name: string; instructions: string; hint: string };
 
 const text = (value: unknown, max: number) =>
 	typeof value === 'string' && value.length <= max && !value.includes('\0');
@@ -633,9 +635,20 @@ export function isBotAction(value: unknown): value is BotAction {
 		case 'move':
 			return id && Number.isInteger(value.index) && (value.index as number) >= 0;
 		case 'iconImage':
-			return id && value.png instanceof Uint8Array && value.png.byteLength <= 8 * 1024 * 1024;
+			return (
+				id &&
+				value.png instanceof Uint8Array &&
+				value.png.byteLength <= 8 * 1024 * 1024 &&
+				(value.by === undefined || value.by === 'agent' || value.by === 'person')
+			);
 		case 'iconGenerate':
 			return id && text(value.hint, 400);
+		case 'iconDraw':
+			return (
+				text(value.name, botLimits.name) &&
+				text(value.instructions, botLimits.instructions) &&
+				text(value.hint, 400)
+			);
 		default:
 			return false;
 	}

@@ -255,6 +255,16 @@ describe('isBotAction (spec/bots#storage, the bots:action validator)', () => {
 			{ kind: 'move', id, index: 3 },
 			{ kind: 'iconImage', id, png },
 			{ kind: 'iconGenerate', id, hint: 'a lighthouse' },
+			{ kind: 'iconImage', id, png, by: 'agent' },
+			{ kind: 'iconImage', id, png, by: 'person' },
+			{ kind: 'iconDraw', name: 'Scout', instructions: 'Watch CI.', hint: 'a lighthouse' },
+			{ kind: 'iconDraw', name: '', instructions: '', hint: '' },
+			{
+				kind: 'iconDraw',
+				name: 'x'.repeat(40),
+				instructions: 'a'.repeat(8000),
+				hint: 'x'.repeat(400),
+			},
 		])
 			expect([action, isBotAction(action)]).toEqual([action, true]);
 	});
@@ -294,6 +304,18 @@ describe('isBotAction (spec/bots#storage, the bots:action validator)', () => {
 			{ kind: 'iconImage', id, png: new Uint8Array(8 * 1024 * 1024 + 1) },
 			{ kind: 'iconGenerate', id, hint: 'x'.repeat(401) },
 			{ kind: 'iconGenerate', id, hint: 'a\0b' },
+			{ kind: 'iconImage', id, png, by: 'robot' },
+			{ kind: 'iconImage', id, png, by: null },
+			{ kind: 'iconDraw', instructions: 'Watch CI.', hint: '' },
+			{ kind: 'iconDraw', name: 'Scout', hint: '' },
+			{ kind: 'iconDraw', name: 'Scout', instructions: 'Watch CI.' },
+			{ kind: 'iconDraw', name: 'x'.repeat(41), instructions: '', hint: '' },
+			{ kind: 'iconDraw', name: 'Scout', instructions: 'a'.repeat(8001), hint: '' },
+			{ kind: 'iconDraw', name: 'Scout', instructions: '', hint: 'x'.repeat(401) },
+			{ kind: 'iconDraw', name: 'Sc\0out', instructions: '', hint: '' },
+			{ kind: 'iconDraw', name: 'Scout', instructions: 'a\0b', hint: '' },
+			{ kind: 'iconDraw', name: 'Scout', instructions: '', hint: 'a\0b' },
+			{ kind: 'iconDraw', name: 1, instructions: '', hint: '' },
 		])
 			expect([action, isBotAction(action)]).toEqual([action, false]);
 	});

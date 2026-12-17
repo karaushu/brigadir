@@ -5586,11 +5586,13 @@ void app.whenReady().then(async () => {
 			case 'iconPick':
 				return botStore.pickIcon(action.id);
 			case 'iconImage':
-				return botStore.setImage(action.id, action.png);
+				return botStore.setImage(action.id, action.png, action.by);
 			case 'iconReadImage':
 				return botStore.readImage(action.id);
 			case 'iconGenerate':
 				return botStore.generateIcon(action.id, action.hint);
+			case 'iconDraw':
+				return botStore.drawIcon(action.name, action.instructions, action.hint);
 		}
 	};
 	brigadirNotice = (notice) => {

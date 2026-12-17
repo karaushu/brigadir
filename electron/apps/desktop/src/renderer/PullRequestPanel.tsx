@@ -70,6 +70,7 @@ import { listStep } from './ui/list-keys';
 import { CIListView, MergedChecks, mergedState, useCIRuns, type CIFix } from './CIRuns';
 import { CheckRow, CIGlyph, ciDuration } from './ui/RunSteps';
 import { RepoPicker, repoName } from './ui/RepoPicker';
+import { useGitHubLimit } from './github-limit';
 import styles from './PullRequestPanel.module.css';
 
 type Glyphs = Parameters<typeof Glyph>[0]['name'];
@@ -627,7 +628,13 @@ function PRListView({
 					.catch(() => {});
 		};
 	const errors = (data?.repos ?? []).filter(
-			(repo) => repo.error && (!scoped || repo.scopeId === scoped)
+			(repo) => (repo.error || repo.limit) && (!scoped || repo.scopeId === scoped)
+		),
+		// spec/pull-requests-and-ci#github-limit: a list the limit stopped keeps its last PRs and names the limit.
+		listLimit = useGitHubLimit(
+			locale,
+			errors.find((repo) => repo.error)?.error ?? context?.error,
+			errors.reduce<number | null>((at, repo) => Math.max(at ?? 0, repo.limit ?? 0) || at, null)
 		),
 		ciRefresh = useRef<(() => Promise<void>) | null>(null);
 	return (
@@ -732,9 +739,14 @@ function PRListView({
 					{(context?.error || errors.length > 0) && (
 						<div className={styles.error} role="alert">
 							<Glyph name="check-fail" size={13} />
-							<span>{t(locale, 'PRs could not be read: the network is unavailable.')}</span>
+							<span title={listLimit?.title}>
+								{listLimit
+									? listLimit.label
+									: t(locale, 'PRs could not be read: the network is unavailable.')}
+							</span>
 							<Button
 								size="s"
+								disabled={Boolean(listLimit)}
 								onClick={() => {
 									void context?.refresh(true);
 								}}>
@@ -838,6 +850,7 @@ function PRDetailView({
 }: { task: AgentTask; locale: Locale; projectName: string; target: Ref; back(): void } & Actions) {
 	const [{ prTab }, setTask] = useTaskState(task),
 		{ detail, detailError: error, actions, viewing, viewedError } = usePRReview(task, target),
+		limit = useGitHubLimit(locale, error),
 		refresh = () => actions.refresh(),
 		list = usePullRequests(),
 		summary = list?.data?.repos
@@ -1069,9 +1082,12 @@ function PRDetailView({
 				{error && (
 					<div className={styles.error} role="alert">
 						<Glyph name="check-fail" size={13} />
-						<span>{t(locale, 'The PR could not be read.')}</span>
+						<span title={limit?.title}>
+							{limit ? limit.label : t(locale, 'The PR could not be read.')}
+						</span>
 						<Button
 							size="s"
+							disabled={Boolean(limit)}
 							onClick={() => {
 								void refresh();
 							}}>

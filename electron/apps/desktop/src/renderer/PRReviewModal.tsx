@@ -83,6 +83,7 @@ import { ResizeHandle } from './ui/ResizeHandle';
 import { primaryKey } from './ui/primary-key';
 import { SpotBadges } from './ui/SpotBadges';
 import { showToast, toastError } from './ui/Toast';
+import { useGitHubLimit } from './github-limit';
 import styles from './PRReviewModal.module.css';
 
 type Step = 1 | 2 | 3 | 4 | 5;
@@ -283,6 +284,7 @@ export function PRReviewModal({
 			target
 		),
 		summary = usePRSummary(task, target),
+		limit = useGitHubLimit(locale, detailError),
 		/** spec/pull-requests-and-ci#review-modal: a link in a comment's Markdown opens as in Overview. */
 		openLink = (url: string) => {
 			void window.brigadir
@@ -594,9 +596,14 @@ export function PRReviewModal({
 							{detailError ? (
 								<p className={styles.state} role="alert">
 									<Glyph name="check-fail" size={13} />
-									{t(locale, 'The PR could not be read.')}
+									{limit ? (
+										<span title={limit.title}>{limit.label}</span>
+									) : (
+										t(locale, 'The PR could not be read.')
+									)}
 									<Button
 										size="s"
+										disabled={Boolean(limit)}
 										onClick={() => {
 											void readDetail(task, target, true);
 										}}>

@@ -45,3 +45,16 @@ export function blockedRateLimit(
 			}
 		: null;
 }
+/**
+ * spec/pull-requests-and-ci#github-limit: a `gh` call stopped at GitHub's limit throws this text; the renderer reads the reset back from it
+ * (an IPC error carries only its message). `resetsAt` is in unix seconds.
+ */
+export function githubLimitMessage(resetsAt: number) {
+	return `GitHub API limit reached; resets at ${new Date(resetsAt * 1000).toISOString()}.`;
+}
+/** The reset of a GitHub limit error (unix seconds), or null for any other error. */
+export function githubLimitReset(message: string): number | null {
+	const match = /GitHub API limit reached; resets at (\d{4}-\d\d-\d\dT[\d:.]+Z)\./.exec(message);
+	const at = match ? Date.parse(match[1]!) : NaN;
+	return Number.isFinite(at) ? Math.round(at / 1000) : null;
+}

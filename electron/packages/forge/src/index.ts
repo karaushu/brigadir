@@ -15,6 +15,7 @@ import {
 	type CIRunsQuery,
 	type CIDeploy,
 	type CIAnnotation,
+	githubLimitMessage,
 } from '@brigadir/core';
 import { listQuery, detailQuery, parseList, parseDetail } from './pull-requests';
 export * from './pull-requests';
@@ -23,6 +24,36 @@ export * from './ci-runs';
 export type GhResult = { code: number | null; stdout: string; stderr: string };
 export type GhRunner = (cwd: string, args: string[], input?: string) => Promise<GhResult>;
 export class ForgeError extends Error {}
+/** spec/pull-requests-and-ci#github-limit: a call GitHub's limit stopped; `resetsAt` in unix seconds. */
+export class ForgeLimit extends ForgeError {
+	constructor(readonly resetsAt: number) {
+		super(githubLimitMessage(resetsAt));
+	}
+}
+type GitHubApi = 'graphql' | 'core';
+/**
+ * spec/pull-requests-and-ci#github-limit: the limits of this process, shared by every Forge in it (main has several): the API GitHub stopped and
+ * until when, and GitHub's last answer about the GraphQL points left.
+ */
+const stopped = new Map<GitHubApi, number>();
+let points: { remaining: number; resetsAt: number } | null = null;
+/** Points left at GitHub until `resetsAt` (unix seconds), as the last query of this process read them; null when unknown or past the reset. */
+export function githubPoints(now = Date.now()) {
+	return points && points.resetsAt * 1000 > now ? points : null;
+}
+/** Tests only: forget what this process knows about GitHub's limits. */
+export function forgetGitHubLimits() {
+	stopped.clear();
+	points = null;
+}
+/** `gh api graphql`, `gh pr …` and `gh repo …` spend GraphQL points; `gh api <path>` spends REST requests; `gh auth` and `rate_limit` spend nothing. */
+function apiOf(args: readonly string[]): GitHubApi | null {
+	if (args[0] === 'auth') return null;
+	if (args[0] === 'api')
+		return args[1] === 'graphql' ? 'graphql' : args[1] === 'rate_limit' ? null : 'core';
+	return 'graphql';
+}
+const limitText = /API rate limit (?:already )?exceeded|exceeded a secondary rate limit/i;
 export function ghCommand(command = 'gh', prefix: string[] = []): GhRunner {
 	return (cwd, args, input) =>
 		new Promise((resolve, reject) => {
@@ -148,6 +179,34 @@ export function checkRunId(link: string, repository?: ForgeRepository): number |
 	const id = match ? Number(match[1]) : NaN;
 	return Number.isSafeInteger(id) && id > 0 ? id : null;
 }
+/** spec/pull-requests-and-ci#github-limit: GitHub's reset of a used-up API from `gh api rate_limit`; a limit with no reset waits one minute. */
+async function limitReset(run: GhRunner, cwd: string, api: GitHubApi): Promise<number> {
+	const minute = Math.ceil(Date.now() / 1000) + 60;
+	try {
+		const result = await run(cwd, ['api', 'rate_limit']);
+		const value: unknown = result.code === 0 ? JSON.parse(result.stdout) : null,
+			resource = isRecord(value) && isRecord(value.resources) ? value.resources[api] : undefined;
+		if (
+			isRecord(resource) &&
+			resource.remaining === 0 &&
+			Number.isSafeInteger(resource.reset) &&
+			Number(resource.reset) * 1000 > Date.now()
+		)
+			return Number(resource.reset);
+	} catch {
+		/* the minute */
+	}
+	return minute;
+}
+/** The points a GraphQL answer cost; also keeps GitHub's count of the points left (spec/pull-requests-and-ci#github-limit). */
+function spent(value: unknown): number | null {
+	const rate = isRecord(value) && isRecord(value.data) ? value.data.rateLimit : null;
+	if (!isRecord(rate)) return null;
+	const resetsAt = typeof rate.resetAt === 'string' ? Date.parse(rate.resetAt) : NaN;
+	if (Number.isSafeInteger(rate.remaining) && Number.isFinite(resetsAt))
+		points = { remaining: Number(rate.remaining), resetsAt: Math.round(resetsAt / 1000) };
+	return Number.isSafeInteger(rate.cost) ? Number(rate.cost) : null;
+}
 export class Forge {
 	private run: GhRunner;
 	private running = 0;
@@ -155,15 +214,26 @@ export class Forge {
 	/** At most 4 concurrent gh processes per instance; a freed slot passes to the next in the queue. */
 	constructor(run: GhRunner = runGh) {
 		this.run = async (cwd, args, input) => {
+			const api = apiOf(args),
+				until = api ? stopped.get(api) : undefined;
+			if (api && until !== undefined) {
+				if (until * 1000 > Date.now()) throw new ForgeLimit(until);
+				stopped.delete(api);
+			}
 			if (this.running < 4) this.running++;
 			else await new Promise<void>((resolve) => this.waiting.push(resolve));
+			let result: GhResult;
 			try {
-				return await run(cwd, args, input);
+				result = await run(cwd, args, input);
 			} finally {
 				const next = this.waiting.shift();
 				if (next) next();
 				else this.running--;
 			}
+			if (!api || result.code === 0 || !limitText.test(result.stderr)) return result;
+			const resetsAt = await limitReset(run, cwd, api);
+			stopped.set(api, Math.max(stopped.get(api) ?? 0, resetsAt));
+			throw new ForgeLimit(resetsAt);
 		};
 	}
 	async auth(cwd: string): Promise<ForgeAuth> {
@@ -295,10 +365,10 @@ export class Forge {
 		repository: ForgeRepository,
 		query: string,
 		fields: string[] = []
-	): Promise<unknown> {
+	): Promise<{ value: unknown; cost: number | null }> {
 		const [owner, name] = repository.name.split('/');
 		if (!owner || !name) throw new ForgeError('Invalid repository');
-		return json(
+		const value = json(
 			await this.run(cwd, [
 				'api',
 				'graphql',
@@ -311,13 +381,20 @@ export class Forge {
 				...fields,
 			])
 		);
+		return { value, cost: spent(value) };
 	}
 	async pullRequests(
 		cwd: string,
 		repository: ForgeRepository
-	): Promise<{ viewer: string; prs: PullRequestSummary[]; partial?: boolean }> {
+	): Promise<{
+		viewer: string;
+		prs: PullRequestSummary[];
+		partial?: boolean;
+		cost: number | null;
+	}> {
 		try {
-			return parseList(await this.graphql(cwd, repository, listQuery));
+			const { value, cost } = await this.graphql(cwd, repository, listQuery);
+			return { ...parseList(value), cost };
 		} catch (error) {
 			if (error instanceof ForgeError) throw error;
 			throw new ForgeError('Invalid pull request list');
@@ -332,7 +409,7 @@ export class Forge {
 			throw new ForgeError('Invalid pull request number');
 		try {
 			return parseDetail(
-				await this.graphql(cwd, repository, detailQuery, ['-F', `number=${number}`])
+				(await this.graphql(cwd, repository, detailQuery, ['-F', `number=${number}`])).value
 			);
 		} catch (error) {
 			if (error instanceof ForgeError) throw error;

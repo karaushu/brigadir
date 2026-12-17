@@ -3611,6 +3611,7 @@ const uk = {
 		'Нова сесія {agent}. Відповіді вище не передаються.',
 	'New session': 'Нова сесія',
 	'{agent} limit · {time}': 'Ліміт {agent} · {time}',
+	'GitHub limit · {time}': 'Ліміт GitHub · {time}',
 	'Ask again with {agent}': 'Спитати ще раз у {agent}',
 	'Pick another model below.': 'Вибери іншу модель нижче.',
 	'What do you want to know about these lines?': 'Питання про виділені рядки',

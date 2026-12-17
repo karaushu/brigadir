@@ -14,7 +14,7 @@ import {
 	readBlobs,
 	treeBlob,
 } from '@brigadir/git';
-import { Forge } from '@brigadir/forge';
+import { Forge, ForgeLimit, githubPoints } from '@brigadir/forge';
 import {
 	emptyReviewDraft,
 	liveReviewTask,
@@ -80,6 +80,11 @@ function joined(repos: readonly RepoPullRequests[]): RepoPullRequests[] {
 	}
 	return result;
 }
+/** spec/pull-requests-and-ci#github-limit: background list reads spend at most this many GraphQL points an hour, and none below `floor`. */
+const backgroundShare = 2000,
+	floor = 1000,
+	hour = 3_600_000;
+type RepoList = Awaited<ReturnType<Forge['pullRequests']>>;
 /**
  * spec/pull-requests-and-ci#reading-and-refresh: a repo's PRs are read through `gh` only on task or repo selection, window focus, a click and own actions — no polling.
  * The per-repo cache is shared by tasks and the main tree: auth 5 min, repo metadata 10 min, list and PR 20 s; `fresh` bypasses it.
@@ -87,6 +92,45 @@ function joined(repos: readonly RepoPullRequests[]): RepoPullRequests[] {
  */
 export class PullRequests {
 	private cache = new Map<string, { at: number; value: Promise<unknown> }>();
+	/** spec/pull-requests-and-ci#github-limit: the last list of each GitHub repo, answered while a background read is held or the limit stops reads. */
+	private lists = new Map<string, RepoList>();
+	private allowance = { points: backgroundShare, at: Date.now() };
+	/**
+	 * Whether a background read that cost `cost` last time fits the share. A read that fits takes that cost at once, so repos read side by side
+	 * cannot pass together; the read then settles the difference with what it did cost.
+	 */
+	private fits(cost: number | null) {
+		const now = Date.now();
+		this.allowance = {
+			points: Math.min(
+				backgroundShare,
+				this.allowance.points + ((now - this.allowance.at) / hour) * backgroundShare
+			),
+			at: now,
+		};
+		const left = githubPoints(now);
+		if ((left && left.remaining < floor) || this.allowance.points < (cost ?? 1)) return false;
+		this.allowance.points -= cost ?? 1;
+		return true;
+	}
+	private listOf(scope: Scope, repository: ForgeRepository, fresh: boolean): Promise<RepoList> {
+		return this.cached(`list\0${repository.url}`, 20_000, fresh, async () => {
+			const last = this.lists.get(repository.url);
+			if (!fresh && last && !this.fits(last.cost)) return last;
+			// A repo with no list is read anyway: it takes from the share only what it cost.
+			const taken = !fresh && last ? (last.cost ?? 1) : 0;
+			const value = await this.forge
+				.pullRequests(scope.path, repository)
+				.catch((error: unknown) => {
+					this.allowance.points += taken;
+					throw error;
+				});
+			if (!fresh) this.allowance.points += taken - (value.cost ?? 1);
+			this.lists.set(repository.url, value);
+			while (this.lists.size > 64) this.lists.delete(this.lists.keys().next().value!);
+			return value;
+		});
+	}
 	constructor(
 		private dataDir: string | undefined,
 		private forge: Forge,
@@ -177,9 +221,15 @@ export class PullRequests {
 				try {
 					const repository = await this.repository(scope, false);
 					if (!repository) return { ...base, repository: null, prs: [], error: null };
-					const value = await this.cached(`list\0${repository.url}`, 20_000, fresh, () =>
-						this.forge.pullRequests(scope.path, repository)
-					);
+					let value: RepoList, limit: number | undefined;
+					try {
+						value = await this.listOf(scope, repository, fresh);
+					} catch (error) {
+						const last = this.lists.get(repository.url);
+						if (!(error instanceof ForgeLimit && last)) throw error;
+						value = last;
+						limit = error.resetsAt;
+					}
 					viewer = value.viewer;
 					return {
 						...base,
@@ -187,6 +237,7 @@ export class PullRequests {
 						prs: value.prs,
 						...(value.partial ? { partial: true } : {}),
 						error: null,
+						...(limit ? { limit } : {}),
 					};
 				} catch (error) {
 					return {

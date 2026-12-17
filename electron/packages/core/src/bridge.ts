@@ -532,6 +532,7 @@ export type DesktopBridge = {
 		taskId: string | null,
 		fresh?: boolean
 	): Promise<import('./pull-requests').PullRequestsSnapshot>;
+	onPullRequestsChanged(listener: (projectId: string) => void): () => void;
 	readPullRequestDetail(
 		projectId: string,
 		taskId: string | null,

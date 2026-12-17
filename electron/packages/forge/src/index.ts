@@ -45,6 +45,7 @@ export function githubPoints(now = Date.now()) {
 export function forgetGitHubLimits() {
 	stopped.clear();
 	points = null;
+	answers.clear();
 }
 /** `gh api graphql`, `gh pr …` and `gh repo …` spend GraphQL points; `gh api <path>` spends REST requests; `gh auth` and `rate_limit` spend nothing. */
 function apiOf(args: readonly string[]): GitHubApi | null {
@@ -197,6 +198,28 @@ async function limitReset(run: GhRunner, cwd: string, api: GitHubApi): Promise<n
 		/* the minute */
 	}
 	return minute;
+}
+/** spec/pull-requests-and-ci#unchanged-check: the last tagged answer of each REST path this process read, newest last. */
+const answers = new Map<string, { etag: string; value: unknown }>();
+/** `gh api -i <path>`, with `If-None-Match` when a tag is known. */
+function conditional(path: string, etag: string | undefined) {
+	return ['api', '-i', ...(etag ? ['-H', `If-None-Match: ${etag}`] : []), path];
+}
+/**
+ * `gh api -i` prints the status line and the headers before the body, also for an error (exit code 1, `304` included). An answer that does not
+ * start with a status line is all body.
+ */
+function headed(result: GhResult): { status: number | null; etag: string | null; body: string } {
+	const status = /^HTTP\/[\d.]+ (\d{3})/.exec(result.stdout);
+	if (!status) return { status: null, etag: null, body: result.stdout };
+	const end = /\r?\n\r?\n/.exec(result.stdout),
+		head = end ? result.stdout.slice(0, end.index) : result.stdout,
+		etag = /^etag:\s*(.+?)\s*$/im.exec(head)?.[1] ?? null;
+	return {
+		status: Number(status[1]),
+		etag,
+		body: end ? result.stdout.slice(end.index + end[0].length) : '',
+	};
 }
 /** The points a GraphQL answer cost; also keeps GitHub's count of the points left (spec/pull-requests-and-ci#github-limit). */
 function spent(value: unknown): number | null {
@@ -423,8 +446,52 @@ export class Forge {
 			throw new ForgeError('Invalid repository');
 		return `repos/${owner}/${name}`;
 	}
+	/**
+	 * spec/pull-requests-and-ci#unchanged-check: a REST read sent with the `ETag` of its last answer; GitHub's `304` costs nothing and
+	 * returns that answer.
+	 */
 	private async get(cwd: string, path: string): Promise<unknown> {
-		return json(await this.run(cwd, ['api', path]));
+		const known = answers.get(path),
+			result = await this.run(cwd, conditional(path, known?.etag));
+		const answer = headed(result);
+		if (answer.status === 304 && known) {
+			answers.delete(path);
+			answers.set(path, known);
+			return known.value;
+		}
+		const value = json({ ...result, stdout: answer.body });
+		if (answer.etag) {
+			answers.delete(path);
+			answers.set(path, { etag: answer.etag, value });
+			while (answers.size > 256) answers.delete(answers.keys().next().value!);
+		}
+		return value;
+	}
+	/**
+	 * spec/pull-requests-and-ci#unchanged-check: whether GitHub's answer at `path` differs from the one tagged `etag`, and its tag now. A `304`
+	 * costs no request; an answer without a tag is a change.
+	 */
+	async changed(
+		cwd: string,
+		path: string,
+		etag: string | null
+	): Promise<{ etag: string | null; changed: boolean }> {
+		const result = await this.run(cwd, conditional(path, etag ?? undefined));
+		const answer = headed(result);
+		if (answer.status === 304) return { etag, changed: false };
+		if (result.code !== 0 || answer.status === null || answer.status >= 300)
+			throw new ForgeError(failure({ ...result, stdout: answer.body }));
+		return { etag: answer.etag, changed: !etag || answer.etag !== etag };
+	}
+	/** spec/pull-requests-and-ci#unchanged-check: the REST path of a repository's most recently updated PR. */
+	latestPullRequestPath(repository: ForgeRepository) {
+		return `${this.slug(repository)}/pulls?state=all&sort=updated&direction=desc&per_page=1`;
+	}
+	/** spec/pull-requests-and-ci#unchanged-check: the REST paths of a commit's check suites and combined status. */
+	checksPaths(repository: ForgeRepository, sha: string) {
+		if (!/^[0-9a-f]{7,64}$/i.test(sha)) throw new ForgeError('Invalid commit');
+		const slug = this.slug(repository);
+		return [`${slug}/commits/${sha}/check-suites?per_page=100`, `${slug}/commits/${sha}/status`];
 	}
 	/* spec/pull-requests-and-ci#ci: GitHub Actions is REST reads only. A repo without workflows or with Actions disabled (404) is an empty list, not an error. */
 	async viewer(cwd: string): Promise<string> {

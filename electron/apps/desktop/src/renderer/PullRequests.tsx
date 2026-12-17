@@ -16,7 +16,7 @@ const PullRequestsContext = createContext<Context | null>(null);
 export const usePullRequests = () => useContext(PullRequestsContext);
 /**
  * spec/pull-requests-and-ci#reading-and-refresh: the PR list of the task's or the main tree's repo. It reads when a task or repo is chosen, on window
- * focus and after own actions; no polling. An error keeps the last data and never turns into «no PRs».
+ * focus, after own actions and when main's PR watch says the project's list changed; no timer of its own. An error keeps the last data and never turns into «no PRs».
  */
 export function PullRequestsProvider({
 	projectId,
@@ -62,6 +62,10 @@ export function PullRequestsProvider({
 			void latest.current(false);
 		};
 		window.addEventListener('focus', focus);
+		// spec/pull-requests-and-ci#pr-watch: main's minute read found the project's list changed; this read takes it from the cache.
+		const stopChanged = window.brigadir.onPullRequestsChanged((changed) => {
+			if (changed === projectId) void latest.current(false);
+		});
 		const stop = onSessionEvent(({ key, record }) => {
 			if (
 				taskId &&
@@ -74,6 +78,7 @@ export function PullRequestsProvider({
 		return () => {
 			revision.current++;
 			window.removeEventListener('focus', focus);
+			stopChanged();
 			stop();
 		};
 	}, [projectId, taskId, enabled]);

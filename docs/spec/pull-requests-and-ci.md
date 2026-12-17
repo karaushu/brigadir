@@ -31,9 +31,9 @@ A task spans several git roots, so **one task → up to N PRs**, one per GitHub 
 <a id="reading-and-refresh"></a>
 ## Reading, cache and Refresh
 
-**No background polling of GitHub**, with five explicit exceptions: an open CI surface with a live run ([CI refresh](#ci-refresh)), the run bell ([bell](#ci-bell)), the task host's CI watch at an [autonomy](autonomy.md#ci) level that gives `ci` to the agent, a review task's [watch for new commits](#review-watch) (the PR list of its repo every minute, the same cached read), and the PR list of every project while the Pull requests module is on: read on open, on window focus (through the 20 s cache, not around it) and every minute while the window has focus, for the `Pull requests` section, the board's PR badges and the sidebar's [PR lines](sidebar.md#pr-line). The list carries each PR's head commit. Background reads stay inside their share of [GitHub's limit](#github-limit).
+**One reader of GitHub in main.** While the Pull requests module is on, main reads the PR list of every project's main tree once a minute, whether or not a window is open or has focus ([PR watch](#pr-watch)). Every list on screen (the `Pull requests` section, the board's PR badges, the sidebar's [PR lines](sidebar.md#pr-line)), the bots' [GitHub triggers](bots.md#trigger-sources) and a review's [watch for new commits](#review-watch) take that read; none of them polls GitHub on its own. The list carries each PR's head commit. Besides it, only these read GitHub in the background: an open CI surface with a live run ([CI refresh](#ci-refresh)), the run bell ([bell](#ci-bell)) and the task host's CI watch at an [autonomy](autonomy.md#ci) level that gives `ci` to the agent. Background reads stay inside their share of [GitHub's limit](#github-limit).
 
-- Reads happen on task or repo selection, window focus (through the 20 s cache), a click (badge, Refresh) and after Brigadir's own actions. Turn events and checkpoints refresh only local git (2 s debounce), except the first refresh of a task with no GitHub answer yet ([GitHub status](#github-status)).
+- A window reads on task or repo selection, window focus (through the 20 s cache), a click (badge, Refresh), after Brigadir's own actions and when main says a project's list changed (`prs:changed`); it has no timer of its own. Turn events and checkpoints refresh only local git (2 s debounce), except the first refresh of a task with no GitHub answer yet ([GitHub status](#github-status)).
 - Main-process cache (see [Forge cache](architecture-and-platform.md)): auth 5 min, repo metadata (`gh repo view`) 10 min stale-while-revalidate (a default-branch change shows within ≤10 min), branch PR / PR details / PR list / PR detail 20 s, CI runs 5 s. `fresh` bypasses the cache.
 - PR panel reads use **one GraphQL query per repo list and one per PR** (viewer, review threads, `statusCheckRollup`, files, commits). The list carries each PR's draft flag, review decision, checks rollup and merge state (`mergeable`, `mergeStateStatus`). Limits: 100 open + 30 recently closed PRs per repo, 100 files, 100 threads × 50 comments, 100 commits per PR. Only open PRs carry their recent comments (the [bots' triggers](bots.md#trigger-sources) look at open PRs only): a closed PR's comments would cost points no one reads.
 - Main keeps the **last read PR** beyond the 20 s TTL and beyond `forget()` of own actions: PR files, the PR tree and `Viewed` need only node id, head/base SHA and branch names. Only a newer read replaces it; an older read answering later never overwrites it.
@@ -41,13 +41,30 @@ A task spans several git roots, so **one task → up to N PRs**, one per GitHub 
 - Shortcut: `View ▸ Refresh pull requests` `⌘R`, enabled only with focus in the PR panel (browser/simulator `⌘R` and the editor's `⌘R` Replace keep their own focus). Tooltip `Refresh · ⌘R`.
 - A read error keeps the data on screen; the error has `Retry`.
 
+<a id="pr-watch"></a>
+### PR watch
+
+- **The round.** Once a minute (the first a few seconds after start) main reads each project's list without `fresh`, one project after another, through the same 20 s cache and [checks](#unchanged-check) as a window's read. A round still running when the next is due lets it go. With the module off, nothing runs.
+- **Who gets it.** Each successful read of a project's main-tree list, changed or not, by the PR watch or by a window, goes to the bots' trigger engine, which compares it with its baseline. A list that differs from the project's last one (a PR, its head, checks, merge state, reviews or an error) is announced to the windows as `prs:changed {projectId}`; each window showing that project reads it again through the cache. A review's watch reads the same cached list.
+- **Hold and limit.** A read the [background share](#github-limit) holds answers the repo's last list; a read stopped by the limit answers it with `limit` set. Both count as a read for the triggers: the last state, not an empty list.
+
+<a id="unchanged-check"></a>
+### Unchanged check
+
+Before a background read of a repo's list, main asks GitHub's REST API whether anything changed, with the `ETag` of its last answer (`If-None-Match`). An answer `304 Not Modified` costs no request and no point; the repo's last list answers as if from the cache.
+
+- **What is asked.** The repo's most recently updated PR (`/repos/{repo}/pulls?state=all&sort=updated&direction=desc&per_page=1`): a new PR, a push, a comment, a review, a review request, a title or state change moves it. For each open PR whose checks are pending, or that has no checks and changed in the last 10 minutes, at most 10 per repo: its head's check suites and its combined status (`/commits/{sha}/check-suites`, `/commits/{sha}/status`).
+- **When the list is read.** Any answer that differs from the last one, a repo whose last answers are unknown (the first read, a restart) and every 15 minutes since the last full read (a merge state a push to the base changed moves no PR): then the GraphQL list. The checks run before the list query and their answers become the new tags, so a change that lands during the query shows in the next round. The checks of PRs that start waiting with this read are tagged just after it; a change in that second waits for the 15-minute read. A read the background share holds keeps the old tags.
+- **Where.** `ETag`s live in main's memory beside the last list; a restart reads each repo once in full. A failed check is not an answer: the list is read as without it.
+- **CI reads.** A REST read of CI (`/actions/runs…`, a run's jobs) is sent with the `ETag` of its last answer too; a `304` returns the last answer. The live-run refresh, the bell and the host's CI watch cost nothing while a run stands still.
+
 <a id="github-limit"></a>
 ### GitHub's limit
 
 GitHub gives an account 5,000 GraphQL points an hour and 5,000 REST requests an hour. Everything that runs `gh` under that account shares them: Brigadir, its agents, the person's terminal. GraphQL carries the PR list, a PR, `gh pr …` and `gh repo view`; REST carries `gh api <path>` (CI runs, writes).
 
 - **Budget.** The list and PR queries also ask for `rateLimit {cost remaining resetAt}`. Each process (main, a task host) keeps GitHub's last answer.
-- **Background share.** Background reads of a repo's PR list (the minute read, a review's watch, a read without `fresh` whose 20 s cache has run out) spend at most 2,000 points an hour, counted by each read's `cost`; with fewer than 1,000 points left at GitHub, none run until the reset. A held read answers with the repo's last list, as if from the cache. A repo with no list yet is always read. A click (Refresh, Retry, opening a PR or a task) is outside the share.
+- **Background share.** Background reads of a repo's PR list (the [PR watch](#pr-watch), a read without `fresh` whose 20 s cache has run out) that the [unchanged check](#unchanged-check) did not answer spend at most 2,000 points an hour, counted by each read's `cost`; with fewer than 1,000 points left at GitHub, none run until the reset. A held read answers with the repo's last list, as if from the cache. A repo with no list yet is always read. A click (Refresh, Retry, opening a PR or a task) is outside the share.
 - **Limit reached.** When GitHub answers that a limit is used up, every `gh` call to that API stops in that process until GitHub's reset, read from `gh api rate_limit` (which costs nothing); a limit with no reset (GitHub's secondary limit) waits one minute. Writes stop too. The other API keeps working.
 - **On screen.** A read that stopped at the limit names it, not a generic failure: `GitHub limit · {time}` (`{time}` is the minutes left, the tooltip `Resets in {minutes} min`), and its `Retry` is disabled until the reset. A PR list keeps its last data.
 
@@ -376,7 +393,7 @@ what waits for the person.
   last reviewed (written when the task starts and with each new review) and the switch. A newer review task of the PR
   takes it over with the switch off. The switch writes through main (`prs:watch`), serialized with the PR's drafts.
 - **How main sees a new head.** While at least one review is watched, main reads the PR list of each watched PR's repo
-  every minute (the 20-s cache shared with the panel). A PR whose head differs from `head` gets one prompt, when the
+  every minute, through the 20-s cache the [PR watch](#pr-watch) keeps fresh. A PR whose head differs from `head` gets one prompt, when the
   review task's agent is idle (not mid-turn, no queued message); commits that land while it works are one prompt at its
   next idle minute. Main first fetches the head into `refs/brigadir-v2/pr/N` (`prepare`) and writes the new `head`.
   Watching runs while the app runs. For a supervised review the bot handles the same switch and prompt on the project list refresh, advancing the comparison base only on a successful verdict.
@@ -503,7 +520,7 @@ While a surface showing a `queued`/`in_progress` run is open (merged PR `Checks`
 | Git refs | `refs/brigadir-v2/pr/N` | Fetched PR head |
 | MCP | `pr_comment` (`confident`), `pr_comment_reply` (review tasks, PR module on); `pr_state` ([Agents](agents-and-providers.md)) | Agent drafts, comments in the PR and replies |
 | IPC (task forge) | `forge:read`, `forge:details`, `forge:prepare-pr`, `forge:check-pr`, `forge:create-pr`, `forge:generate`, `forge:prepare-push`, `forge:push`, `forge:hide-suggestion`, `forge:open`, `forge:url`, `forge:branch`, `forge:discard` | Create PR, push, checks |
-| IPC (PR panel) | `prs:list`, `prs:detail`, `prs:files`, `prs:file-diff`, `prs:prepare`, `prs:viewed`, `prs:draft-*`, `prs:comment`, `prs:comment-now`, `prs:resolve`, `prs:review-*`, `prs:submit`, `prs:verdict`, `prs:summary*`, `prs:ask`, `prs:ready`, `prs:merge`, `prs:resolve-conflicts`, `prs:agent-task`, `prs:watch`, `prs:definition`, `prs:menu`, `prs:resolve-link`, `prs:link*`, `prs:open`, `prs:url`, `prs:ci-run(s)` | PR panel, review, CI |
+| IPC (PR panel) | `prs:list`, event `prs:changed`, `prs:detail`, `prs:files`, `prs:file-diff`, `prs:prepare`, `prs:viewed`, `prs:draft-*`, `prs:comment`, `prs:comment-now`, `prs:resolve`, `prs:review-*`, `prs:submit`, `prs:verdict`, `prs:summary*`, `prs:ask`, `prs:ready`, `prs:merge`, `prs:resolve-conflicts`, `prs:agent-task`, `prs:watch`, `prs:definition`, `prs:menu`, `prs:resolve-link`, `prs:link*`, `prs:open`, `prs:url`, `prs:ci-run(s)` | PR panel, review, CI |
 
 The PR is Brigadir's own domain model; no agent-protocol type reaches a view.
 
@@ -520,7 +537,7 @@ The PR is Brigadir's own domain model; no agent-protocol type reaches a view.
 
 - Auto-merge (any kind, including cross-repo), merge bypassing branch protection (`--admin`), merging another's PR without permission.
 - CI logs inside the app, re-running jobs, matrices, approving environments (workflow runs awaiting approval are [approved here](#approve-workflows)); a GitHub dashboard.
-- Background polling of GitHub beyond the live-run surfaces, the explicit bell and a watched review.
+- Background reads of GitHub beyond the PR watch, the live-run surfaces, the explicit bell and the host's CI watch.
 - The agent calling `gh pr create` itself.
 - Rebase/force-push conflict resolution, or GitHub "Update branch" for conflicts.
 - Auto-notification for every run of a merged PR.

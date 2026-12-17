@@ -1748,6 +1748,8 @@ export const ipcTable = {
 		validate: (a) =>
 			a.length === 3 && isId(a[0]) && (a[1] === null || isId(a[1])) && typeof a[2] === 'boolean',
 	},
+	// spec/pull-requests-and-ci#pr-watch: main's minute read found a project's PR list changed; a window showing it reads it again.
+	onPullRequestsChanged: { kind: 'subscribe', channel: 'prs:changed', class: 'remote' },
 	readPullRequestDetail: {
 		kind: 'invoke',
 		channel: 'prs:detail',

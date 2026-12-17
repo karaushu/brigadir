@@ -21,6 +21,8 @@ import {
 	type ScheduleRule,
 } from './schedules';
 import { unshippedCrewLaunch } from './crew';
+import { backgroundSummary } from './background';
+import type { EventRecord, SessionEvent } from './session';
 
 const kyiv = 'Europe/Kyiv';
 const iso = (ms: number | null) => (ms === null ? null : new Date(ms).toISOString());
@@ -257,6 +259,35 @@ describe('runs in Tasks', () => {
 				background: { count: 1, name: null, subagents: 1 },
 			})
 		).toBe(false);
+	});
+	it('a quiet run is not finished while the agent waits on its own Monitor, and is once the watch ends (spec/notifications-slack-notes-and-schedules#schedule-runs)', () => {
+		const record = (seq: number, event: SessionEvent): EventRecord => ({
+			schemaVersion: 1,
+			seq,
+			at: new Date(Date.UTC(2026, 11, 17, 9, 0, seq)).toISOString(),
+			event,
+		});
+		const waiting = [
+			record(1, { kind: 'turn.started', text: 'release' }),
+			record(2, {
+				kind: 'background.started',
+				id: 'm1',
+				toolId: 'toolu_m1',
+				name: 'Wait for the release workflow',
+				watch: true,
+			}),
+			record(3, { kind: 'turn.completed', reason: 'end_turn' }),
+		];
+		expect(
+			quietRunFinished({ status: 'done', scheduleRun: run, background: backgroundSummary(waiting) })
+		).toBe(false);
+		const ended = [
+			...waiting,
+			record(4, { kind: 'background.changed', id: 'm1', state: 'completed' }),
+		];
+		expect(
+			quietRunFinished({ status: 'done', scheduleRun: run, background: backgroundSummary(ended) })
+		).toBe(true);
 	});
 });
 

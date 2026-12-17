@@ -107,8 +107,8 @@ export type AgentEvent =
 			durationMs?: number;
 	  }
 	/** spec/chat-turns-plans-and-questions#background-commands: a command the agent left running after its tool call returned (Claude Bash `run_in_background`). `name` is the
-	 *  agent's own description of it; `toolId` the call that started it. */
-	| { kind: 'background.started'; id: string; toolId: string | null; name: string }
+	 *  agent's own description of it; `toolId` the call that started it. `watch`: the agent's own `Monitor` — no output file for Brigadir, no Stop. */
+	| { kind: 'background.started'; id: string; toolId: string | null; name: string; watch?: true }
 	/** spec/chat-turns-plans-and-questions#background-commands: its end, or the file its output goes to (named by the adapter, read only by the host). */
 	| {
 			kind: 'background.changed';

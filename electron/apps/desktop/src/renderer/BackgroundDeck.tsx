@@ -155,6 +155,8 @@ function BackgroundRow({
 				onDismiss={onDismiss}
 			/>
 		);
+	if (command.watch)
+		return <WatchRow command={command} locale={locale} label={label} onDismiss={onDismiss} />;
 	const running = command.state === 'running',
 		now = useSecondTick(running),
 		anchor = useRef<HTMLButtonElement>(null);
@@ -240,6 +242,47 @@ function BackgroundRow({
 				data-background-output>
 				<Output task={task} command={command} locale={locale} />
 			</Popover>
+		</DeckRow>
+	);
+}
+
+/** spec/chat-turns-plans-and-questions#background-commands: a watch (the agent's own `Monitor`) — `Watch`, its name and time; nothing to open or stop,
+ *  its stream goes to the agent. */
+function WatchRow({
+	command,
+	locale,
+	label,
+	onDismiss,
+}: {
+	command: BackgroundCommand;
+	locale: Locale;
+	label: string;
+	onDismiss(): void;
+}) {
+	const running = command.state === 'running',
+		now = useSecondTick(running),
+		time = rowTime(command, locale, now),
+		word = stateWord(command, locale);
+	return (
+		<DeckRow
+			label={label}
+			data-background-row={command.state}
+			data-background-kind="watch"
+			actions={
+				command.state === 'failed' ? (
+					<IconButton size="s" label={t(locale, 'Remove')} onClick={onDismiss}>
+						<Glyph name="close" size={14} />
+					</IconButton>
+				) : undefined
+			}>
+			<div className={styles.row} title={command.name}>
+				<StatusIcon status={status(command)} label={word} size={13} />
+				<span className={styles.kind}>{t(locale, 'Watch')}</span>
+				<span className={styles.name}>{command.name}</span>
+				<span className={styles.time} aria-hidden={running || undefined}>
+					{time}
+				</span>
+			</div>
 		</DeckRow>
 	);
 }

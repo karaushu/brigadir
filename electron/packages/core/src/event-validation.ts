@@ -205,11 +205,14 @@ const checks: Record<string, Check> = {
 			durationMs: number,
 		}
 	),
-	'background.started': object({
-		id: isBackgroundId,
-		toolId: nil(text),
-		name: (v) => typeof v === 'string' && v.length <= 4096,
-	}),
+	'background.started': object(
+		{
+			id: isBackgroundId,
+			toolId: nil(text),
+			name: (v) => typeof v === 'string' && v.length <= 4096,
+		},
+		{ watch: (v) => v === true }
+	),
 	'background.changed': object(
 		{ id: isBackgroundId },
 		{

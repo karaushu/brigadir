@@ -305,3 +305,51 @@ it('the sidebar line names the subagent while its start or its calls are the lat
 		])
 	).toEqual({ kind: 'tool', title: 'Read a.ts', path: null });
 });
+
+const watch = (seq: number, id: string, name = 'Wait for the release workflow') =>
+	r(seq, { kind: 'background.started', id, toolId: `toolu_${id}`, name, watch: true });
+it("a watch — the agent's own Monitor — is background work like a command until it ends (spec/chat-turns-plans-and-questions#background-commands)", () => {
+	const records = [
+		r(1, { kind: 'turn.started', text: 'release' }),
+		watch(2, 'm1'),
+		r(3, { kind: 'turn.completed', reason: 'end_turn' }),
+	];
+	expect(backgroundCommands(records)).toEqual([
+		{
+			kind: 'command',
+			id: 'm1',
+			watch: true,
+			toolId: 'toolu_m1',
+			name: 'Wait for the release workflow',
+			seq: 2,
+			turnSeq: 1,
+			startedAt: Date.parse(at(2)),
+			state: 'running',
+			reason: null,
+			finishedAt: null,
+			finishedSeq: null,
+			outputPath: null,
+		},
+	]);
+	// A plain command carries no watch flag.
+	expect(backgroundCommands([started(1, 'b1')])[0]).not.toHaveProperty('watch');
+	expect(liveBackground(records).map((command) => command.id)).toEqual(['m1']);
+	expect(backgroundSummary(records)).toEqual({ count: 1, name: 'Wait for the release workflow' });
+	expect(backgroundSummary([...records, started(4, 'b1')])).toEqual({ count: 2, name: null });
+	expect(turnBackground(records, 1).map((command) => command.id)).toEqual(['m1']);
+	expect(backgroundDeck(records, Date.parse(at(3)))[0]).toMatchObject({ id: 'm1', watch: true });
+	// Its end comes like a command's; the host's stop ends it too.
+	const ended = [...records, r(4, { kind: 'background.changed', id: 'm1', state: 'completed' })];
+	expect(liveBackground(ended)).toEqual([]);
+	expect(backgroundSummary(ended)).toBeNull();
+	expect(
+		backgroundCommands([...records, r(4, { kind: 'host.stopped', reason: 'idle' })])[0]
+	).toMatchObject({ watch: true, state: 'stopped', reason: 'closed' });
+});
+it('validates the watch flag: only true', () => {
+	const event = { kind: 'background.started', id: 'm1', toolId: 'toolu_m1', name: 'Monitor' };
+	expect(isSessionEvent({ ...event, watch: true })).toBe(true);
+	expect(isSessionEvent(event)).toBe(true);
+	for (const bad of [false, 'true', 1, null])
+		expect(isSessionEvent({ ...event, watch: bad })).toBe(false);
+});

@@ -30,6 +30,24 @@ export const markdown = createMarkdown(false);
 export type MarkdownTokens = ReturnType<typeof markdown.parse>;
 
 /**
+ * Plain text cut into text and the web addresses in it, by the chat's link rule (spec/chat#web-links): only an address
+ * `externalLink` accepts becomes a link; the rest stays text.
+ */
+export function textLinks(text: string): ({ text: string } | { text: string; href: string })[] {
+	const parts: ({ text: string } | { text: string; href: string })[] = [];
+	let at = 0;
+	for (const match of markdown.linkify.match(text) ?? []) {
+		const href = externalLink(markdown.normalizeLink(match.url));
+		if (!href) continue;
+		if (match.index > at) parts.push({ text: text.slice(at, match.index) });
+		parts.push({ text: match.raw, href });
+		at = match.lastIndex;
+	}
+	if (at < text.length) parts.push({ text: text.slice(at) });
+	return parts;
+}
+
+/**
  * spec/composer#formatting: the person's message in the log is rendered by the same renderer as an answer, with one difference: a single line break is a
  * line break, as it was in the plain text (`white-space: pre-wrap`) and as it was typed. A mention token (`@[att:…]`, spec/composer#mentions) is not
  * Markdown: it becomes an empty slot the log fills with the pill or the thumbnail; inside a code span or a block it stays the text it is.

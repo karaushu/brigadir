@@ -33,7 +33,9 @@ item and Undo removes only the item added by the suggestion.
 
 - **Row**: a checkbox, the title, and — when the item has a description — a chevron right after the title. The title
   (with its chevron) folds and unfolds the description; the chevron turns 90° with the disclosure motion. A new item
-  with a description starts unfolded; the fold state is kept per item.
+  with a description starts unfolded; the fold state is kept per item. A web address in the title is a link, by the
+  same rule as in the chat ([chat#web-links](chat.md#web-links)): a click on it opens the address in the system browser
+  and does not fold or edit the item.
 - **Description**: optional Markdown under the title, indented to the title. Click (or `↩` on a selected item) edits the
   title and description in place; `Esc` or a click elsewhere saves; an empty title deletes a new item.
 - **Source chip** for an item that came from Slack: the Slack glyph, `#channel · <person>` (a direct message: the person's name alone in place of `#channel`) and the time of the message;

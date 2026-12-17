@@ -199,9 +199,21 @@ button.name:focus-visible {
 	min-width: 0;
 	overflow-wrap: anywhere;
 }
+.itemTitle a {
+	color: var(--accent);
+	text-decoration: none;
+	cursor: pointer;
+}
+.itemTitle a:hover {
+	text-decoration: underline;
+}
 .item[data-done] .itemTitle {
 	color: var(--fg3);
 	text-decoration: line-through;
+}
+.item[data-done] .itemTitle a {
+	color: inherit;
+	text-decoration: inherit;
 }
 .chevron {
 	display: inline-flex;

@@ -36,7 +36,7 @@ import { showToast, toastError } from './ui/Toast';
 import { ProjectTitlebar, TitlebarTools } from './ProjectBoard';
 import { ProjectIcon } from './ui/ProjectIcon';
 import { MarkdownStill } from './MarkdownBlock';
-import { markdown } from './markdown';
+import { markdown, textLinks } from './markdown';
 import { patchTodoList, takeFreshTodoList, useTodoLists } from './todo-data';
 import { moveTodoList, newTodoList, TodoDeleteDialog } from './SidebarTodo';
 import { localTimeZone, ReminderChip, ReminderPopover } from './TodoReminder';
@@ -795,6 +795,7 @@ function TodoRow({
 		() => (hasDescription ? markdown.render(item.description) : ''),
 		[hasDescription, item.description]
 	);
+	const titleParts = useMemo(() => textLinks(item.title), [item.title]);
 	const source = item.source;
 	const chip = source && (
 		<span className={s.source}>
@@ -857,8 +858,32 @@ function TodoRow({
 							data-todo-title
 							tabIndex={-1}
 							aria-expanded={hasDescription ? item.open : undefined}
+							onClickCapture={(event) => {
+								// A web address in the title opens in the browser and neither folds nor edits the item.
+								const link = (event.target as HTMLElement).closest('a');
+								if (!link) return;
+								event.preventDefault();
+								event.stopPropagation();
+								const href = externalLink(link.getAttribute('href'));
+								if (href) void window.brigadir.openWebLink(href);
+							}}
 							onClick={() => (hasDescription ? onFold(!item.open) : onEdit())}>
-							<span className={s.itemTitle}>{item.title}</span>
+							<span className={s.itemTitle}>
+								{titleParts.map((part, index) =>
+									'href' in part ? (
+										<a
+											key={index}
+											href={part.href}
+											title={part.href}
+											tabIndex={-1}
+											draggable={false}>
+											{part.text}
+										</a>
+									) : (
+										part.text
+									)
+								)}
+							</span>
 							{hasDescription && (
 								<span className={s.chevron} data-open={item.open}>
 									<Glyph name="sidebar-chevron" size={10} />

@@ -198,6 +198,13 @@ gh release upload vX.Y.Z <missing files from dist/> --repo karaushu/brigadir --c
   `gh release upload`. Apps see the version only after `--draft=false`, so they never meet a release with half its files.
 - Push the tag before publishing. A draft release has no tag of its own: if the tag is missing on GitHub,
   `--draft=false` creates it on the remote `main` as it is then, which may be the previous release's commit.
+- `gh release view/edit/upload` find a draft through GitHub's GraphQL API. When the account's GraphQL limit is used up
+  (the app and agents share it) they answer `release not found`. Publish the draft through REST instead:
+
+  ```sh
+  ID=$(gh api 'repos/karaushu/brigadir/releases?per_page=5' --jq '.[] | select(.tag_name=="vX.Y.Z" and .draft) | .id')
+  gh api -X PATCH "repos/karaushu/brigadir/releases/$ID" -F draft=false -f make_latest=true
+  ```
 - The Linux packages build on a Mac with `zig`, `nfpm` and `rpm` (`brew install zig nfpm rpm`).
 - Without the Apple secrets in the environment the macOS packages are ad-hoc (section 2).
 

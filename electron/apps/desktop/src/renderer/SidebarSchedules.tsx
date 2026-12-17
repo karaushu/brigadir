@@ -225,7 +225,7 @@ function ScheduleRow({
 					<Glyph name={glyph} size={14} />
 				</span>
 				<span className={styles.taskCopy}>
-					<span className={styles.taskHead}>
+					<span className={`${styles.taskHead} ${s.head}`}>
 						<span className={styles.taskTitle} data-paused={schedule.paused || undefined}>
 							{schedule.name}
 						</span>

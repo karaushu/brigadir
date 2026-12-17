@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { markdown } from './markdown';
+import { markdown, textLinks } from './markdown';
 const render = (text: string) => markdown.render(text);
 const links = (text: string) =>
 	[...render(text).matchAll(/<a href="([^"]*)"[^>]*>(.*?)<\/a>/g)].map((match) => ({
@@ -64,6 +64,57 @@ it('keeps explicit Markdown links and drops unsafe schemes to text', () => {
 		expect(links(text), text).toEqual([]);
 	expect(links('mailto:team@example.com')).toEqual([
 		{ href: 'mailto:team@example.com', text: 'mailto:team@example.com' },
+	]);
+});
+// spec/todo-and-slack-inbox#todo-item: a to-do title is plain text; its web addresses are links by the chat's rule.
+const joined = (parts: ReturnType<typeof textLinks>) => parts.map((part) => part.text).join('');
+it('cuts a to-do title into text and the web addresses in it', () => {
+	const title = `Review ${pr} before the release`;
+	expect(textLinks(title)).toEqual([
+		{ text: 'Review ' },
+		{ text: pr, href: pr },
+		{ text: ' before the release' },
+	]);
+	expect(joined(textLinks(title))).toBe(title);
+	expect(textLinks('Buy milk')).toEqual([{ text: 'Buy milk' }]);
+	expect(textLinks('')).toEqual([]);
+	expect(textLinks(pr)).toEqual([{ text: pr, href: pr }]);
+	const two = `Compare ${pr} and https://example.com/a?b=1 or mailto:team@example.com`;
+	expect(textLinks(two).filter((part) => 'href' in part)).toEqual([
+		{ text: pr, href: pr },
+		{ text: 'https://example.com/a?b=1', href: 'https://example.com/a?b=1' },
+		{ text: 'mailto:team@example.com', href: 'mailto:team@example.com' },
+	]);
+	expect(joined(textLinks(two))).toBe(two);
+});
+it('leaves the trailing period outside the link in a to-do title', () => {
+	expect(textLinks(`Merge ${pr}.`)).toEqual([
+		{ text: 'Merge ' },
+		{ text: pr, href: pr },
+		{ text: '.' },
+	]);
+	expect(textLinks(`Merge (${pr})`)).toEqual([
+		{ text: 'Merge (' },
+		{ text: pr, href: pr },
+		{ text: ')' },
+	]);
+});
+it('keeps addresses without a scheme and rejected addresses as text in a to-do title', () => {
+	for (const text of [
+		'Check www.example.com today',
+		'Update docs/x.md and src/foo.ts:42',
+		'Mail a@b.com',
+		'Open localhost:3000',
+		'Run javascript:alert(1)',
+		'Get ftp://x.com/a',
+		'Log in at http://user:pass@host.com/admin',
+		'Mail mailto:nobody',
+	])
+		expect(textLinks(text), text).toEqual([{ text }]);
+	const mixed = `See http://user:pass@host.com then ${pr}`;
+	expect(textLinks(mixed)).toEqual([
+		{ text: 'See http://user:pass@host.com then ' },
+		{ text: pr, href: pr },
 	]);
 });
 // What an answer's code blocks become before the log adds its header.

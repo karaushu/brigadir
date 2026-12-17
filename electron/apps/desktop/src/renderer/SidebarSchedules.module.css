@@ -20,6 +20,11 @@
 	width: 20px;
 	height: 20px;
 }
+/* The title ends before the risen actions: three 20 px buttons, 2 px gaps and 6 px from the edge, less the row's 12 px right
+   padding, plus a 4 px gap — the ellipsis, not the buttons, takes the end of a long name. */
+.row:is(:hover, :focus-within) .head {
+	padding-right: 62px;
+}
 .row [data-paused] {
 	color: var(--fg2);
 }

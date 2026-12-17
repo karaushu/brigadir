@@ -171,3 +171,41 @@ it('finds the writers and their ancestry in /proc on Linux, without lsof (spec/a
 		await rm(root, { recursive: true, force: true });
 	}
 });
+it("journals the agent's own Monitor as a watch from its start, once, without an output file; one without a tool call is ignored", async () => {
+	const transport = await start('background-monitor');
+	await transport.send({ kind: 'prompt', text: 'watch' });
+	const completed = events.findIndex((event) => event.kind === 'turn.completed');
+	expect(background()).toEqual([
+		{
+			kind: 'background.started',
+			id: 'bmon1',
+			toolId: 'toolu_mon',
+			name: 'Wait for the release workflow',
+			watch: true,
+		},
+		{ kind: 'background.started', id: 'bmon2', toolId: 'toolu_mon2', name: 'Monitor', watch: true },
+	]);
+	// Background work before the turn ends: the host keeps it, a quiet run is not completed under it.
+	expect(events.findLastIndex((event) => event.kind === 'background.started')).toBeLessThan(
+		completed
+	);
+	// Nothing to stop: its stream goes to the agent, and its file is the CLI's own.
+	await expect(transport.send({ kind: 'stopBackground', id: 'bmon1' })).rejects.toThrow(
+		'cannot be stopped'
+	);
+	await expect(transport.send({ kind: 'stopBackground', id: 'bmonbare' })).rejects.toThrow(
+		'not running'
+	);
+	await transport.send({ kind: 'prompt', text: 'finish' });
+	await vi.waitFor(() => expect(background()).toHaveLength(4));
+	expect(background().slice(2)).toEqual([
+		{ kind: 'background.changed', id: 'bmon1', state: 'completed' },
+		{ kind: 'background.changed', id: 'bmon2', state: 'failed' },
+	]);
+	expect(events.some((event) => event.kind === 'background.changed' && event.outputPath)).toBe(
+		false
+	);
+	await expect(transport.send({ kind: 'stopBackground', id: 'bmon1' })).rejects.toThrow(
+		'not running'
+	);
+});

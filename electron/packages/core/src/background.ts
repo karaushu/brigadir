@@ -6,6 +6,8 @@ import type { EventRecord } from './session';
 export type BackgroundCommand = {
 	kind: 'command' | 'subagent';
 	id: string;
+	/** A watch (the agent's own `Monitor`): it keeps the host like a command, but has no output file and no Stop. */
+	watch?: boolean;
 	toolId: string | null;
 	name: string;
 	seq: number;
@@ -67,6 +69,7 @@ export function backgroundCommands(records: readonly EventRecord[]): BackgroundC
 				all.set(e.id, {
 					kind: 'command',
 					id: e.id,
+					...(e.watch ? { watch: true } : {}),
 					toolId: e.toolId,
 					name: e.name,
 					seq: record.seq,

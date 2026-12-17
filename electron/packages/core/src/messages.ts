@@ -3559,6 +3559,7 @@ const uk = {
 	'Page title': 'Заголовок сторінки',
 	// spec/chat#subagents: the subagent block.
 	Subagent: 'Сабагент',
+	Watch: 'Стеження',
 	'Show in full': 'Показати повністю',
 	'Show less': 'Згорнути',
 	'Show all': 'Показати всі',

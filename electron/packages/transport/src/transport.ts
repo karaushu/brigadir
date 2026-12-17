@@ -240,6 +240,8 @@ export class AgentTransport {
 			announced: boolean;
 			ended: boolean;
 			outputPath: string | null;
+			/** The agent's own `Monitor`: its stream goes to the agent, and its file is held by the CLI itself — never read or signalled. */
+			watch?: boolean;
 		}
 	>();
 	/** Tool result texts that may name a background output file, by tool call, for a task announced after its result. */
@@ -884,12 +886,29 @@ export class AgentTransport {
 		const id = raw.task_id;
 		if (!isBackgroundId(id)) return;
 		if (raw.subtype === 'task_started') {
+			if (this.background.has(id)) return;
+			// spec/chat-turns-plans-and-questions#background-commands: a watch — the agent's own `Monitor` call — is background work from its start.
+			if (raw.task_type === 'local_monitor') {
+				if (typeof raw.tool_use_id !== 'string' || !raw.tool_use_id) return;
+				const name =
+					typeof raw.description === 'string' && raw.description.trim()
+						? raw.description.trim().slice(0, 4096)
+						: 'Monitor';
+				this.background.set(id, {
+					toolId: raw.tool_use_id,
+					name,
+					announced: false,
+					ended: false,
+					outputPath: null,
+					watch: true,
+				});
+				await this.announceBackground(id);
+				return;
+			}
 			if (
 				raw.subagent_type !== undefined ||
 				raw.task_type === 'local_agent' ||
-				raw.task_type === 'local_monitor' ||
-				raw.task_type === 'remote_agent' ||
-				this.background.has(id)
+				raw.task_type === 'remote_agent'
 			)
 				return;
 			const toolId =
@@ -911,6 +930,7 @@ export class AgentTransport {
 		const status = raw.subtype === 'task_notification' ? raw.status : patch?.status;
 		if (
 			raw.subtype === 'task_notification' &&
+			!task.watch &&
 			backgroundPathOf(raw.output_file, id) &&
 			task.outputPath !== raw.output_file &&
 			task.announced &&
@@ -941,7 +961,14 @@ export class AgentTransport {
 		const task = this.background.get(id);
 		if (!task || task.announced || task.ended) return;
 		task.announced = true;
-		await this.emit({ kind: 'background.started', id, toolId: task.toolId, name: task.name });
+		await this.emit({
+			kind: 'background.started',
+			id,
+			toolId: task.toolId,
+			name: task.name,
+			...(task.watch ? { watch: true as const } : {}),
+		});
+		if (task.watch) return;
 		const text = task.toolId ? this.backgroundTexts.get(task.toolId) : undefined;
 		if (task.toolId && text) await this.backgroundOutput(task.toolId, text);
 	}
@@ -949,7 +976,7 @@ export class AgentTransport {
 	private async backgroundOutput(toolId: string, text: string): Promise<void> {
 		if (!text.includes('.output')) return;
 		for (const [id, task] of this.background) {
-			if (task.toolId !== toolId || task.outputPath || !task.announced) continue;
+			if (task.toolId !== toolId || task.outputPath || !task.announced || task.watch) continue;
 			const path = new RegExp(`(/[^\\s"'\`<>]*?/tasks/${id}\\.output)`).exec(text)?.[1];
 			if (path && backgroundPathOf(path, id)) {
 				task.outputPath = path;
@@ -969,6 +996,7 @@ export class AgentTransport {
 	async stopBackground(id: string): Promise<void> {
 		const task = this.background.get(id);
 		if (!task?.announced || task.ended) throw new Error('The background command is not running');
+		if (task.watch) throw new Error('The background command cannot be stopped');
 		if (!task.outputPath || this.child.pid === undefined)
 			throw new Error('The background command cannot be stopped');
 		// Ended first: the SDK's report of the killed shell («failed») may come before the kill returns.

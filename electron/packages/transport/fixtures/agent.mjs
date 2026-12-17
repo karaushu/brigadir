@@ -185,6 +185,7 @@ connection = agent({name:'fixture'})
    await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'after'}});
    return {stopReason:'end_turn'};
   }
+  if(scenario==='background-monitor')return backgroundMonitor(text,client);
   if(scenario?.startsWith('background-'))return backgroundScenario(client);
   if(scenario==='fs-policy'&&text.startsWith('test files')){
    const read=await client.request(methods.client.fs.readTextFile,{sessionId:'fixture-session',path:join(process.cwd(),'read.txt'),line:2,limit:1});record('fs-read',read);
@@ -547,6 +548,31 @@ async function backgroundScenario(client){
  // The rest after the turn, with the recorded gaps capped at 150 ms: the command's end, then the turn Claude begins itself.
  setTimeout(()=>{void (async()=>{let at=items[answer].t;for(const item of items.slice(answer+1)){await new Promise(resolve=>setTimeout(resolve,Math.min(150,Math.max(0,(item.t-at)*1000))));at=item.t;await notify(item.message);}})();},300);
  return items[answer].message.result;
+}
+// spec/chat-turns-plans-and-questions#background-commands `background-monitor`: the agent's own `Monitor` calls as raw SDK `task_*` (task_type `local_monitor`).
+// `watch`: one without a tool call (ignored), `bmon1` (its start told twice, its call's result naming a `.output` file), `bmon2` without a description;
+// the turn ends with both running. `finish`: `bmon1` ends by task_notification (with an output_file), `bmon2` by task_updated as failed.
+async function backgroundMonitor(text,client){
+ const sdk=message=>client.notify('_claude/sdkMessage',{sessionId:'fixture-session',message:{type:'system',...message}});
+ const file=id=>`/tmp/brigadir-fixture/fixture-session/tasks/${id}.output`;
+ if(text==='watch'){
+  await sdk({subtype:'task_started',task_id:'bmonbare',description:'No call',task_type:'local_monitor'});
+  await sdk({subtype:'task_notification',task_id:'bmonbare',status:'completed',output_file:file('bmonbare')});
+  await update(client,{sessionUpdate:'tool_call',toolCallId:'toolu_mon',title:'Monitor',kind:'other',status:'pending',_meta:{claudeCode:{toolName:'Monitor'}}});
+  await sdk({subtype:'task_started',task_id:'bmon1',tool_use_id:'toolu_mon',description:'  Wait for the release workflow  ',task_type:'local_monitor'});
+  await sdk({subtype:'task_started',task_id:'bmon1',tool_use_id:'toolu_mon',description:'Again',task_type:'local_monitor'});
+  await update(client,{sessionUpdate:'tool_call_update',toolCallId:'toolu_mon',status:'completed',content:[{type:'content',content:{type:'text',text:`Monitor started with ID: bmon1. Command running in background. Output is being written to: ${file('bmon1')}.`}}]});
+  await sdk({subtype:'task_updated',task_id:'bmon1',patch:{is_backgrounded:true}});
+  await sdk({subtype:'task_started',task_id:'bmon2',tool_use_id:'toolu_mon2',description:'   ',task_type:'local_monitor'});
+  return {stopReason:'end_turn'};
+ }
+ if(text==='finish'){
+  await sdk({subtype:'task_notification',task_id:'bmon1',tool_use_id:'toolu_mon',status:'completed',output_file:file('bmon1')});
+  await sdk({subtype:'task_notification',task_id:'bmon1',tool_use_id:'toolu_mon',status:'failed',output_file:file('bmon1')});
+  await sdk({subtype:'task_updated',task_id:'bmon2',patch:{status:'failed'}});
+  return {stopReason:'end_turn'};
+ }
+ return {stopReason:'end_turn'};
 }
 // spec/notifications-slack-notes-and-schedules#notes: the note chat's agent. The file comes from the prompt; `edit` asks permission, then appends a line to the note.
 async function noteChat(text,client){

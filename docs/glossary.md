@@ -93,6 +93,7 @@ Names" category of STE.
 | Turn | Турн | One exchange: a prompt and the answer to it. | |
 | Prompt | Промпт | | |
 | Subagent | Сабагент | A nested agent inside one session, shown as its own block in the chat. | «підлеглий» (that is a crew term) |
+| Watch | Стеження | The agent's own watch (Claude `Monitor`) running in the background: a row in the background deck; it keeps the task's agent running until it ends. | «Монітор», «Спостереження» |
 | Model | Модель | | |
 | Mode | Режим | A mode that the agent reports (`availableModes`). | |
 | Isolation | Ізоляція | How a task works on files: `No isolation` or `worktree`. | |

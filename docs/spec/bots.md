@@ -312,7 +312,7 @@ Triggers tab, and acts with the bot's permissions.
 | `Listens to` | How Brigadir learns | Events | Filters |
 | --- | --- | --- | --- |
 | `Schedule` | the [Scheduler](notifications-slack-notes-and-schedules.md#schedule-timer) | `Once` · `Repeat` (the [ScheduleEditor](notifications-slack-notes-and-schedules.md#schedule-ui) rules) | time zone, `If missed` |
-| `GitHub` | the PR list Brigadir already reads every minute ([refresh](pull-requests-and-ci.md)); no new polling | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
+| `GitHub` | main's minute read of every project's PR list ([PR watch](pull-requests-and-ci.md#pr-watch)), with or without a window; no polling of its own | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
 | `Notion` | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor) | `New page`, `Status changed to…`, `Assigned to me`, `Assigned to {bot}`, `Property changed` | database, property values; statuses are read from the database |
 | `Slack` | the bot's Socket Mode connection (its own app, else Brigadir's) | `Bot mentioned`, `Direct message`, `Message contains…`, `Reaction added` | channel, people, phrase, emoji |
 | `Brigadir` | the app's own task and review events | `Task finished`, `Task needs you`, `Task failed or hit a limit`, `Review passed`, `Review returned fixes`, `New to-do`, `New note with tag` | project, started by, list, tag |
@@ -802,7 +802,7 @@ the author's task fixes; GitHub holds the PR.
   with `Only PRs from Brigadir tasks` on. Scopes that combine: `Waiting for you` (the PR board's filter), `From
   Brigadir tasks` (`task.pullRequests`), `Other pull requests` (off by default; `Authors` filter). Drafts and bot
   authors are excluded by default. Include bots opts into bot authors. Other pull requests uses the Authors filter.
-- Discovery is the [PR list refresh](pull-requests-and-ci.md) every minute while the Pull requests module is on; no
+- Discovery is the [PR watch](pull-requests-and-ci.md#pr-watch) every minute while the Pull requests module is on; no
   extra polling, webhooks or connection. Once Scout takes a PR it follows it through later commits, even if the review
   request goes away. A missing repo, an unknown repository or a missing PR leaves the watch intact until a
   definitive state is available.

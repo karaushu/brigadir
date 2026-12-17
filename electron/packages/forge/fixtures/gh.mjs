@@ -1,7 +1,8 @@
 import {readFile,writeFile,appendFile} from 'node:fs/promises';
+import {createHash} from 'node:crypto';
 const file=process.env.BRIGADIR_TEST_GH_STATE,args=process.argv.slice(2),state=JSON.parse(await readFile(file,'utf8'));
 await appendFile(`${file}.log`,JSON.stringify(args)+'\n');
-const output=(value,code=0,stderr='')=>{if(value!==undefined)process.stdout.write(typeof value==='string'?value:JSON.stringify(value));if(stderr)process.stderr.write(stderr);process.exitCode=code;};
+let output=(value,code=0,stderr='')=>{if(value!==undefined)process.stdout.write(typeof value==='string'?value:JSON.stringify(value));if(stderr)process.stderr.write(stderr);process.exitCode=code;};
 const option=name=>args[args.indexOf(name)+1];
 // spec/pull-requests-and-ci#pr-panel: compact PR fixtures expand to the GraphQL shape the app reads.
 const person=name=>({login:name});
@@ -49,10 +50,20 @@ const rest=()=>{const [path,query='']=args[1].split('?'),params=new URLSearchPar
  if((match=/check-runs\/(\d+)\/annotations$/.exec(path)))return output(actions.annotations?.[match[1]]??[]);
  output({message:'Not Found'},1,'gh: Not Found (HTTP 404)');};
 
+// spec/pull-requests-and-ci#unchanged-check: `gh api -i [-H If-None-Match:…] <path>` — headers first, `304` (exit 1) for the same tag. The tag of the
+// PR and commit checks is the whole PR state, so a test that edits any PR is seen as a change.
+const headedRest=()=>{const tag=args.includes('-H')?args[args.indexOf('-H')+1].replace(/^If-None-Match:\s*/i,''):null,path=args.at(-1),bare=path.split('?')[0],probe=/\/pulls$|\/commits\/[^/]+\/(check-suites|status)$/.test(bare);
+ args.splice(1,args.length-1,path);let body='',code=0,err='';const write=output;output=(value,c=0,stderr='')=>{body=value===undefined?'':typeof value==='string'?value:JSON.stringify(value);code=c;err=stderr;};
+ if(probe){if(state.actionsError)output('',1,'Fixture GitHub network error');else output(state.pullRequests??[]);}else rest();output=write;
+ const etag=`"${createHash('sha1').update(probe?JSON.stringify(state.pullRequests??[]):body).digest('hex')}"`;
+ if(code===0&&tag===etag)return output(`HTTP/2.0 304 Not Modified\nEtag: ${etag}\r\n\r\n`,1,'gh: HTTP 304');
+ output(`HTTP/2.0 ${code===0?'200 OK':`${/HTTP (\d+)/.exec(err)?.[1]??'500'} Error`}\nEtag: ${etag}\r\n\r\n${body}`,code,err);};
+
 if(args[0]==='auth')output('',state.auth==='login'?1:0,state.auth==='login'?'You are not logged into any GitHub hosts.':'');
 else if(args[0]==='api'&&args[1]==='graphql'&&(args[args.indexOf('-f')+1]??'').startsWith('query=mutation'))await mutation();
 else if(args[0]==='api'&&args[1]==='graphql')await graphql();
 else if(args[0]==='api'&&args[1]==='--method')await write();
+else if(args[0]==='api'&&args[1]==='-i')headedRest();
 else if(args[0]==='api'&&args.length===2)rest();
 else if(args[0]==='repo'){const name=state.repoNames?process.cwd().split('/').at(-1):'repo';output({nameWithOwner:`fixture/${name}`,url:`https://github.com/fixture/${name}`,defaultBranchRef:{name:'main'}});}
 else if(args[1]==='list')output((state.prs??[]).filter(pr=>pr.headRefName===option('--head')));

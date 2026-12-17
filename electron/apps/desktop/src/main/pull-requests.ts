@@ -84,6 +84,9 @@ function joined(repos: readonly RepoPullRequests[]): RepoPullRequests[] {
 const backgroundShare = 2000,
 	floor = 1000,
 	hour = 3_600_000;
+/** spec/pull-requests-and-ci#unchanged-check: a list is read in full at least this often; an open PR with no checks may still get them this long. */
+const fullReadEvery = 15 * 60_000,
+	quietChecks = 10 * 60_000;
 type RepoList = Awaited<ReturnType<Forge['pullRequests']>>;
 /**
  * spec/pull-requests-and-ci#reading-and-refresh: a repo's PRs are read through `gh` only on task or repo selection, window focus, a click and own actions — no polling.
@@ -113,21 +116,74 @@ export class PullRequests {
 		this.allowance.points -= cost ?? 1;
 		return true;
 	}
+	/** spec/pull-requests-and-ci#unchanged-check: per GitHub repo, when its list was last read in full and the tags of the answers it checks. */
+	private tags = new Map<string, { at: number; etags: Map<string, string | null> }>();
+	/** The REST paths whose answers say whether `list` is still current: the latest PR and the checks of open PRs still waiting for theirs. */
+	private checkPaths(repository: ForgeRepository, list: RepoList | undefined, now: number) {
+		const heads = (list?.prs ?? [])
+			.filter(
+				(pr) =>
+					pr.state === 'OPEN' &&
+					pr.headSha &&
+					(pr.checks === 'pending' ||
+						(pr.checks === 'none' && now - Date.parse(pr.updatedAt) < quietChecks))
+			)
+			.slice(0, 10)
+			.flatMap((pr) => this.forge.checksPaths(repository, pr.headSha!));
+		return [this.forge.latestPullRequestPath(repository), ...heads];
+	}
+	/** Asks each path with its known tag; the new tags, and whether any answer changed or failed. */
+	private async check(scope: Scope, paths: readonly string[], known: Map<string, string | null>) {
+		const etags = new Map<string, string | null>();
+		let changed = false;
+		await Promise.all(
+			paths.map(async (path) => {
+				const answer = await this.forge
+					.changed(scope.path, path, known.get(path) ?? null)
+					.catch(() => null);
+				etags.set(path, answer?.etag ?? null);
+				if (!answer || answer.changed || !known.get(path)) changed = true;
+			})
+		);
+		return { etags, changed };
+	}
 	private listOf(scope: Scope, repository: ForgeRepository, fresh: boolean): Promise<RepoList> {
 		return this.cached(`list\0${repository.url}`, 20_000, fresh, async () => {
-			const last = this.lists.get(repository.url);
-			if (!fresh && last && !this.fits(last.cost)) return last;
+			const last = this.lists.get(repository.url),
+				tag = this.tags.get(repository.url),
+				now = Date.now();
+			let taken: Promise<{ etags: Map<string, string | null> }>;
+			if (!fresh && last && tag && now - tag.at < fullReadEvery) {
+				const answer = await this.check(scope, this.checkPaths(repository, last, now), tag.etags);
+				if (!answer.changed) {
+					tag.etags = answer.etags;
+					return last;
+				}
+				taken = Promise.resolve(answer);
+			} else taken = this.check(scope, this.checkPaths(repository, last, now), new Map());
+			if (!fresh && last && !this.fits(last.cost)) {
+				// A held read keeps the old tags: the change it did not read is still a change next time.
+				return last;
+			}
 			// A repo with no list is read anyway: it takes from the share only what it cost.
-			const taken = !fresh && last ? (last.cost ?? 1) : 0;
+			const reserved = !fresh && last ? (last.cost ?? 1) : 0;
 			const value = await this.forge
 				.pullRequests(scope.path, repository)
 				.catch((error: unknown) => {
-					this.allowance.points += taken;
+					this.allowance.points += reserved;
 					throw error;
 				});
-			if (!fresh) this.allowance.points += taken - (value.cost ?? 1);
+			if (!fresh) this.allowance.points += reserved - (value.cost ?? 1);
 			this.lists.set(repository.url, value);
 			while (this.lists.size > 64) this.lists.delete(this.lists.keys().next().value!);
+			// The tags taken before the read, and those of the open PRs this read found waiting for checks.
+			const { etags } = await taken,
+				added = this.checkPaths(repository, value, Date.now()).filter((path) => !etags.has(path));
+			if (added.length)
+				for (const [path, etag] of (await this.check(scope, added, new Map())).etags)
+					etags.set(path, etag);
+			this.tags.set(repository.url, { at: now, etags });
+			while (this.tags.size > 64) this.tags.delete(this.tags.keys().next().value!);
 			return value;
 		});
 	}

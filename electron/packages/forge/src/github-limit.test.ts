@@ -42,27 +42,35 @@ const ok = (value: unknown): GhResult => ({ code: 0, stdout: JSON.stringify(valu
 		stdout: '',
 		stderr: 'GraphQL: API rate limit already exceeded for user ID 1.',
 	},
+	/** `gh api -i` prints the status line and headers before the body, for an error too. */
 	restLimit: GhResult = {
 		code: 1,
-		stdout: '{"message":"API rate limit exceeded for user ID 1."}',
+		stdout:
+			'HTTP/2.0 403 Forbidden\r\nX-Ratelimit-Remaining: 0\r\n\r\n{"message":"API rate limit exceeded for user ID 1."}',
 		stderr: 'gh: API rate limit exceeded for user ID 1. (HTTP 403)',
 	},
 	rateLimit = (graphql: object, core: object = { remaining: 5000, reset: 0 }) =>
 		ok({ resources: { core, graphql } });
 const seconds = () => Math.round(Date.now() / 1000);
-/** Answers by the first two arguments: `api graphql`, `api rate_limit`, `api user`, `pr view`, `repo view`, `auth status`. */
+/**
+ * The key of a call: its first two arguments (`api graphql`, `api rate_limit`, `pr view`, `repo view`, `auth status`), and for a REST read
+ * `gh api -i [-H …] <path>` (spec/pull-requests-and-ci#unchanged-check) `api <path>`, so `api user`.
+ */
+const keyOf = (args: readonly string[]) =>
+	args[0] === 'api' && args[1] === '-i' ? `api ${args.at(-1)}` : `${args[0]} ${args[1]}`;
+/** Answers by the key of the call, else by its first argument. */
 function fake(answers: Record<string, () => GhResult>) {
 	const calls: string[][] = [];
 	const run: GhRunner = async (_, args) => {
 		calls.push(args);
-		const answer = answers[`${args[0]} ${args[1]}`] ?? answers[args[0]!];
+		const answer = answers[keyOf(args)] ?? answers[args[0]!];
 		if (!answer) throw new Error(`unexpected gh ${args.join(' ')}`);
 		return answer();
 	};
 	return {
 		calls,
 		run,
-		spawned: (key: string) => calls.filter((args) => `${args[0]} ${args[1]}` === key).length,
+		spawned: (key: string) => calls.filter((args) => keyOf(args) === key).length,
 	};
 }
 beforeEach(() => forgetGitHubLimits());
@@ -86,10 +94,7 @@ it('a GraphQL limit reads its reset from rate_limit and stops GraphQL in every F
 	expect(error).toBeInstanceOf(ForgeError);
 	expect((error as ForgeLimit).resetsAt).toBe(reset);
 	expect(githubLimitReset((error as Error).message)).toBe(reset);
-	expect(gh.calls.map((args) => `${args[0]} ${args[1]}`)).toEqual([
-		'api graphql',
-		'api rate_limit',
-	]);
+	expect(gh.calls.map(keyOf)).toEqual(['api graphql', 'api rate_limit']);
 	// The limit belongs to the process: another Forge stops too, before spawning anything.
 	graphql = () => list();
 	const other = new Forge(gh.run),
@@ -105,10 +110,9 @@ it('a GraphQL limit reads its reset from rate_limit and stops GraphQL in every F
 	// REST and `gh auth` spend no GraphQL points.
 	expect(await other.viewer('/tmp')).toBe('me');
 	expect(await other.auth('/tmp')).toBe('ready');
-	expect(gh.calls.slice(before).map((args) => `${args[0]} ${args[1]}`)).toEqual([
-		'api user',
-		'auth status',
-	]);
+	expect(gh.calls.slice(before).map(keyOf)).toEqual(['api user', 'auth status']);
+	// The REST read is the conditional one, without a tag the first time.
+	expect(gh.calls[before]).toEqual(['api', '-i', 'user']);
 });
 
 it('a REST limit stops REST only; GraphQL keeps reading', async () => {

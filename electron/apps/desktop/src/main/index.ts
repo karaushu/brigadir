@@ -145,6 +145,7 @@ import {
 	directComments,
 } from '@brigadir/core';
 import { ReviewWatch } from './review-watch';
+import { PRWatch } from './pr-watch';
 import {
 	arbiterFor,
 	readTaskReview,
@@ -2989,6 +2990,19 @@ const watchDeps: import('./review-watch').ReviewWatchDeps = {
 	},
 };
 const reviewWatch = new ReviewWatch(watchDeps);
+// spec/pull-requests-and-ci#pr-watch: main's minute read of every project's PR list, window or not; the triggers and the windows take it.
+const prWatch = new PRWatch({
+	enabled: () => appliedSettings.modules.pullRequests,
+	projects: async () =>
+		(
+			await readWorkspace(
+				process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
+			)
+		).projects.map((project) => project.id),
+	list: (projectId) => pullRequests.list(projectId, null),
+	read: (projectId, snapshot) => triggerEngine?.github(projectId, snapshot),
+	changed: (projectId) => clients.broadcast('prs:changed', projectId),
+});
 forge.textWriter = async (prompt, signal, run) =>
 	(await helperText(prompt, signal, run, 'prText')).text;
 // spec/agents-and-providers#context-tools: what the person is looking at, for `editor_state` and `pr_state` of the task's agent.
@@ -8717,6 +8731,7 @@ void app.whenReady().then(async () => {
 	}
 	void setUpAppUpdates();
 	reviewWatch.start();
+	prWatch.start();
 	keepAwake.start();
 	taskArchives.start();
 	nativeTheme.on('updated', publishAppearance);

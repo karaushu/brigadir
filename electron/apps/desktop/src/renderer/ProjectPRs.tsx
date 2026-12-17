@@ -67,7 +67,7 @@ type BoardState = {
 
 /**
  * PRs of the projects on the screen, read like the PR panel of the main tree (spec/pull-requests-and-ci#reading-and-refresh, cache spec/pull-requests-and-ci#pr-files) and the review state
- * of each from its review file. Read on open, on window focus and every minute; nothing while the module is off (spec/settings-modules-and-onboarding#module-off).
+ * of each from its review file. Read on open, on window focus and when main's PR watch says a project's list changed; nothing while the module is off (spec/settings-modules-and-onboarding#module-off).
  */
 export function useBoardPRs(projectIds: readonly string[], enabled: boolean, locale: Locale) {
 	const [state, setState] = useState<BoardState>({
@@ -144,17 +144,17 @@ export function useBoardPRs(projectIds: readonly string[], enabled: boolean, loc
 		readFor.current = key;
 		void refresh();
 		if (!enabled) return;
-		// spec/pull-requests-and-ci#github-limit: focus reads through the 20 s cache, and the minute read runs only while the window has focus.
+		// spec/pull-requests-and-ci#pr-watch: focus reads through the 20 s cache; the minute read is main's, which says when a project's list changed.
 		const focus = () => {
 			void refresh();
 		};
 		window.addEventListener('focus', focus);
-		const timer = setInterval(() => {
-			if (document.hasFocus()) void refresh();
-		}, 60_000);
+		const stop = window.brigadir.onPullRequestsChanged((projectId) => {
+			if (projectIds.includes(projectId)) void refresh();
+		});
 		return () => {
 			window.removeEventListener('focus', focus);
-			clearInterval(timer);
+			stop();
 		};
 	}, [key, enabled]);
 	return { ...state, refresh };

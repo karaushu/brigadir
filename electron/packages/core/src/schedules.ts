@@ -469,11 +469,17 @@ export function runNeedsPerson(
 export function taskListed(task: Pick<AgentTask, 'scheduleRun'>, showQuiet = false): boolean {
 	return !task.scheduleRun?.quiet || showQuiet;
 }
-/** The run's task, finished: quiet and without anything for the person — main marks it completed. */
+/** The run's task, finished: quiet, nothing left in the background and nothing for the person — main marks it completed.
+ * A turn that ends while a background command runs is not the end: completing would stop the host and the command with it. */
 export function quietRunFinished(
-	task: Pick<AgentTask, 'status' | 'scheduleRun' | 'changeSummary' | 'pullRequests'>
+	task: Pick<AgentTask, 'status' | 'scheduleRun' | 'changeSummary' | 'pullRequests' | 'background'>
 ): boolean {
-	return !!task.scheduleRun?.quiet && task.status === 'done' && !runNeedsPerson(task);
+	return (
+		!!task.scheduleRun?.quiet &&
+		task.status === 'done' &&
+		!task.background?.count &&
+		!runNeedsPerson(task)
+	);
 }
 
 // ── what the renderer sends (spec/notifications-slack-notes-and-schedules#schedules) ─────────────────────────────────────────────────────────────────────

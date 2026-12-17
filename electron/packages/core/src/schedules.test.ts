@@ -240,6 +240,23 @@ describe('runs in Tasks', () => {
 			})
 		).toBe(false);
 		expect(quietRunFinished({ status: 'done', scheduleRun: { ...run, quiet: false } })).toBe(false);
+		expect(quietRunFinished({ status: 'done', scheduleRun: run, background: null })).toBe(true);
+	});
+	it('a quiet run with something in the background is not finished', () => {
+		expect(
+			quietRunFinished({
+				status: 'done',
+				scheduleRun: run,
+				background: { count: 1, name: 'Watch' },
+			})
+		).toBe(false);
+		expect(
+			quietRunFinished({
+				status: 'done',
+				scheduleRun: run,
+				background: { count: 1, name: null, subagents: 1 },
+			})
+		).toBe(false);
 	});
 });
 

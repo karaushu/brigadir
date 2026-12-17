@@ -11,7 +11,8 @@ import type { Changes } from './changes';
 /**
  * spec/pull-requests-and-ci#github-limit: background reads of a repo's PR list spend from a 2,000 points/hour share and none run below 1,000 points
  * left at GitHub; a held read and a read the limit stopped answer the repo's last list. The fake `gh` numbers each list read of a repo, so the
- * answer tells which read it came from.
+ * answer tells which read it came from. Its unchanged checks (spec/pull-requests-and-ci#unchanged-check) always answer a new tag: every
+ * background read past the cache gets to the share, the floor and the limit these tests are about.
  */
 const roots: string[] = [];
 beforeEach(() => forgetGitHubLimits());
@@ -40,6 +41,7 @@ async function fixture() {
 	};
 	const reads = new Map<string, number>(),
 		calls: string[][] = [];
+	let tag = 0;
 	const forge = new Forge(async (cwd, args): Promise<GhResult> => {
 		calls.push(args);
 		const name = cwd.endsWith('two') ? 'two' : 'one';
@@ -63,6 +65,13 @@ async function fixture() {
 						graphql: { remaining: 0, reset: github.reset },
 					},
 				}),
+				stderr: '',
+			};
+		// `gh api -i <path>`: REST, outside GraphQL's limit; a new tag each time, so the check never answers 304.
+		if (args[0] === 'api' && args[1] === '-i')
+			return {
+				code: 0,
+				stdout: `HTTP/2.0 200 OK\r\nEtag: "t${++tag}"\r\n\r\n[]`,
 				stderr: '',
 			};
 		if (github.limited)
@@ -137,6 +146,7 @@ async function fixture() {
 		show: (...names: ('one' | 'two')[]) =>
 			shown.mockResolvedValue(names.map((name) => scopes[name])),
 		lists: () => calls.filter((args) => args[1] === 'graphql').length,
+		checks: () => calls.filter((args) => args[1] === '-i').length,
 	};
 }
 const ok = (scopeId: string, number: number) => ({
@@ -154,9 +164,12 @@ it('a background read spends from the hourly share by its cost and is held with 
 	// A repo with no list is read; the read takes 1,500 of 2,000.
 	expect(await repo.read()).toEqual([ok('one', 1)]);
 	expect(repo.lists()).toBe(1);
-	// After the 20 s cache the share holds about 500: the background read answers the last list without asking GitHub.
+	// After the 20 s cache the share holds about 500: the unchanged check answers a change, and the share holds the read, which answers the
+	// last list without asking GitHub for it.
+	const checked = repo.checks();
 	vi.setSystemTime(start + 21_000);
 	expect(await repo.read()).toEqual([ok('one', 1)]);
+	expect(repo.checks()).toBeGreaterThan(checked);
 	expect(repo.lists()).toBe(1);
 	// A click is outside the share.
 	expect(await repo.read(true)).toEqual([ok('one', 2)]);

@@ -300,7 +300,7 @@ Right-click on code, or `⇧F10` from the keyboard, opens a native menu built in
 
 **Preview rendering.**
 
-- **Engine and look.** The same markdown-it as the chat (`html: false`; remote images show only as alt text), with the chat's look (`MarkdownBlock`: code blocks with header, `Copy code`, collapse, tables, quotes). It is laid out at document scale: 760 px measure, 14 / 20 px in, 13 / 19 text, paragraphs 8 px apart, the first heading 19 / 24 at 700 and the second 14.5 / 20 at 600 with no rules under them, quotes on a 2 px `--line2` rule in `--fg2`.
+- **Engine and look.** The same markdown-it as the chat (`html: false`; remote images show only as alt text), with the chat's look (`MarkdownBlock`: code blocks with header, `Copy code`, collapse, tables, quotes). It is laid out at document scale: 760 px measure, 14 / 20 px in, 13 / 19 text, paragraphs 8 px apart, headings with no rules under them, each level a step apart — H1 24 / 30 at 700, H2 19 / 25 at 700, H3 16 / 22, H4 14 / 20, H5 13 / 19, H6 12 / 17 in `--fg2`, all from H3 at 600 — quotes on a 2 px `--line2` rule in `--fg2`.
 - **Source.** The preview renders the **buffer**, not the disk, updating 150 ms after an edit. Unsaved edits show, the dirty dot and `Save` stay, and ⌘S saves.
 - **Links.**
   - A relative link opens the file in a new editor tab (tooltip `Open in editor · <path>`).

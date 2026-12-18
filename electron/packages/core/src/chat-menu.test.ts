@@ -9,6 +9,7 @@ const none: ChatMenuState = {
 	code: false,
 	image: false,
 	message: false,
+	quote: false,
 };
 const ids = (state: ChatMenuState) =>
 	chatMenuItems(state).map((item) => (item ? `${item.id}${item.enabled ? '' : ' (off)'}` : '-'));
@@ -86,12 +87,14 @@ describe('chat menu (spec/chat#context-menu)', () => {
 			code: true,
 			image: true,
 			message: true,
+			quote: true,
 		});
 		for (const item of all) if (item) expect(t('uk', item.label)).toBeTruthy();
 		expect(all.flatMap((item) => (item ? [t('uk', item.label)] : []))).toEqual([
 			'Відкрити посилання',
 			'Копіювати посилання',
 			'Копіювати',
+			'Відповісти з цитатою',
 			'Копіювати код',
 			'Копіювати зображення',
 			'Копіювати повідомлення',
@@ -107,12 +110,44 @@ describe('chat menu (spec/chat#context-menu)', () => {
 			'Копіювати',
 		]);
 	});
+	it('offers Reply with quote right after Copy only in a log with a composer, on a selection', () => {
+		expect(ids({ ...none, selection: true, quote: true })).toEqual(['copy', 'quote']);
+		expect(ids({ ...none, message: true, quote: true })).toEqual([
+			'copy (off)',
+			'quote (off)',
+			'-',
+			'copy-message',
+		]);
+		expect(ids({ ...none, link: 'web', selection: true, code: true, quote: true })).toEqual([
+			'open-link',
+			'copy-link',
+			'-',
+			'copy',
+			'quote',
+			'-',
+			'copy-code',
+		]);
+		// The Brigadir and note chats have no composer to quote into.
+		expect(ids({ ...none, selection: true })).toEqual(['copy']);
+		// Copy and Reply with quote both off and nothing else: no menu.
+		expect(chatMenuItems({ ...none, quote: true })).toEqual([]);
+		const quote = chatMenuItems({ ...none, selection: true, quote: true })[1];
+		expect(quote).toMatchObject({ id: 'quote', label: 'Reply with quote', icon: 'quotes' });
+		expect(quote?.accelerator).toBeUndefined();
+		expect(t('uk', 'Reply with quote')).toBe('Відповісти з цитатою');
+	});
 	it('validates the IPC state', () => {
 		expect(isChatMenuState(none)).toBe(true);
 		expect(isChatMenuState({ ...none, link: 'file', line: true })).toBe(true);
 		expect(isChatMenuState({ ...none, link: 'ftp' })).toBe(false);
 		expect(isChatMenuState({ ...none, extra: true })).toBe(false);
 		expect(isChatMenuState({ ...none, message: 'yes' })).toBe(false);
+		// spec/chat#context-menu: seven keys, `quote` a boolean.
+		expect(isChatMenuState({ ...none, quote: true })).toBe(true);
+		expect(isChatMenuState({ ...none, quote: 'yes' })).toBe(false);
+		const { quote: _quote, ...six } = none;
+		expect(isChatMenuState(six)).toBe(false);
+		expect(isChatMenuState({ ...six, extra: false })).toBe(false);
 		expect(isChatMenuState(null)).toBe(false);
 	});
 });

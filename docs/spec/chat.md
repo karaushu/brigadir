@@ -101,7 +101,7 @@ Live permission and question cards are not log rows: they stand above the compos
 
 - One renderer for the chat and the document preview: `renderer/markdown.ts` (markdown-it, `html: false`). HTML comments are hidden. Remote images in an answer never load: an image renders as its escaped alt text.
 - An answer is split into rows per top-level block. Parsed blocks are cached by message id (`MarkdownCache`); a streamed delta re-parses only its message, and unchanged leading blocks keep their objects, so only the growing tail re-renders.
-- Headings without rules (rules exist only in the document preview): H1 15, H2 14, H3–H6 13, weight 600, line 1.35, 6 px below.
+- Headings without rules, each level a step apart: H1 18, H2 16, H3 14.5, H4 the chat's text size, H5–H6 13 in `--fg2`; weight 600, line 1.35, 6 px below.
 - GFM tables draw as a grid: 12 px, cells 5 × 10, header `--tint` and 600, rows on `--hair` hairlines, alignment from Markdown, unequal content-sized columns.
 - Blockquote: 2 px `--sep` line, 12 px indent, `--fg2` text. Lists are blocks like paragraphs, without browser margins.
 
@@ -351,7 +351,7 @@ A code-lines pill (`Progress.tsx:61-68 · new` from a diff, `src/a.ts:12-20` fro
 <a id="context-menu"></a>
 ## Context menu
 
-Right click (or `Ctrl`+click) in the log opens a native menu built in main (`chat:menu`, `isChatMenuState` validates a 6-key state). Items come from `chatMenuItems` (core) and appear only for the target under the click, in groups separated by separators; an all-disabled menu is not shown.
+Right click (or `Ctrl`+click) in the log opens a native menu built in main (`chat:menu`, `isChatMenuState` validates a 7-key state). Items come from `chatMenuItems` (core) and appear only for the target under the click, in groups separated by separators; an all-disabled menu is not shown.
 
 | Target | Items |
 | --- | --- |
@@ -359,11 +359,12 @@ Right click (or `Ctrl`+click) in the log opens a native menu built in main (`cha
 | PR link of the project | `Open in the PR panel`, `Open in system browser`, `Copy link` |
 | File link | `Open in editor`, `Copy relative path`, `Copy path:line` (only when the link has a line) |
 | Folder link | `Show in Files`, `Copy relative path` |
-| Always | `Copy` (`CmdOrCtrl+C`, system copy role with formatting; disabled without a selection) |
+| Always | `Copy` (`CmdOrCtrl+C`, system copy role with formatting; disabled without a selection); in a task's chat also `Reply with quote` (disabled without a selection) |
 | Code block (incl. header) | `Copy code` |
 | Image tile | `Copy image` (the full image, `attachment:copy-image`) |
 | A message | `Copy message` |
 
+- `Reply with quote` puts the selected text at the end of the composer's draft as a Markdown quote (`> ` on every line with its indentation, an empty line inside as `>`, blank lines around it dropped), a blank line after the text already there, and leaves the caret on the line under it with the composer focused; nothing is sent.
 - `Copy message` copies one message whole: an agent answer's Markdown source (all its blocks), the person's message (also a held one) with attachments as display text, a thought's text, a subagent's answer.
 - A right press inside the selection keeps it; outside clears it. The macOS select-word-on-right-click is undone, so `Copy` copies what the person selected.
 - Inputs in the log, tool terminals, CodeMirror and surfaces with their own menu (tool diff) keep their own right click.

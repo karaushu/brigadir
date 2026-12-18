@@ -1,12 +1,33 @@
 import { describe, expect, it } from 'vitest';
+import { EditorState } from '@codemirror/state';
+import type { DecorationSet, EditorView } from '@codemirror/view';
 import {
 	continueList,
 	listLine,
 	noteLineLinks,
+	noteMarkdown,
 	radioGroup,
 	renderNote,
 	toggleInText,
 } from './note-markdown';
+
+/**
+ * The editor's marks of `doc`, as `text → classes`. A Node run has no DOM for an EditorView: the marks plugin (the first
+ * extension of `noteMarkdown()`) is built on a stand-in view whose whole document is visible.
+ */
+function marksOf(doc: string) {
+	const state = EditorState.create({ doc }),
+		whole = { from: 0, to: state.doc.length };
+	const view = { state, viewport: whole, visibleRanges: [whole] } as unknown as EditorView;
+	const plugin = noteMarkdown()[0] as unknown as {
+		create(view: EditorView): { decorations: DecorationSet };
+	};
+	const found: [string, string][] = [];
+	plugin.create(view).decorations.between(0, state.doc.length, (from, to, value) => {
+		found.push([state.sliceDoc(from, to), String(value.spec.class)]);
+	});
+	return found;
+}
 describe('Markdown in a note (spec/notifications-slack-notes-and-schedules#note-markdown)', () => {
 	it('continues a list on Enter with the next bullet, number and an unchecked mark', () => {
 		expect(continueList('- one', 5)).toEqual({ insert: '\n- ' });
@@ -49,5 +70,19 @@ describe('Markdown in a note (spec/notifications-slack-notes-and-schedules#note-
 			'<p><button type="button" data-note-lines="5-5">L5</button> і <button type="button" data-note-lines="6-7">L6-7</button>, але <code>L9</code></p>'
 		);
 		expect(noteLineLinks('<p>HTML5 XL5</p>')).toBe('<p>HTML5 XL5</p>');
+	});
+	it('marks a heading line by its level: the first three a size each, deeper ones a plain heading', () => {
+		expect(marksOf('# One\n## Two\n### Three\n#### Four\n###### Six')).toEqual([
+			['# One', 'cm-note-heading cm-note-h1'],
+			['## Two', 'cm-note-heading cm-note-h2'],
+			['### Three', 'cm-note-heading cm-note-h3'],
+			['#### Four', 'cm-note-heading'],
+			['###### Six', 'cm-note-heading'],
+		]);
+	});
+	it('marks no heading without a space after the hashes, past six of them, or inside fenced code', () => {
+		const marks = marksOf('#tag\n####### seven\n```\n# comment\n```\ntext');
+		expect(marks.filter(([, cls]) => cls.includes('cm-note-heading'))).toEqual([]);
+		expect(marks.filter(([, cls]) => cls === 'cm-note-fence')).toHaveLength(3);
 	});
 });

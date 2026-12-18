@@ -274,6 +274,8 @@ export function MarkdownPreview({
 		</div>
 	);
 }
+/** spec/editor#markdown-views: the document look of a Markdown preview, for a preview drawn elsewhere (a note's Preview). */
+export const markdownDocumentClass = styles.doc;
 /** The first source line of the block that holds `line`, for the order of a find match inside it. */
 export function previewBlockStart(root: HTMLElement, line: number): number | null {
 	return blockFor(root, line)?.start ?? null;

@@ -131,6 +131,10 @@ class MarkWidget extends WidgetType {
 }
 const marks = {
 	heading: Decoration.mark({ class: 'cm-note-heading' }),
+	/** spec/notifications-slack-notes-and-schedules#note-markdown: the first three levels a size each. */
+	h1: Decoration.mark({ class: 'cm-note-heading cm-note-h1' }),
+	h2: Decoration.mark({ class: 'cm-note-heading cm-note-h2' }),
+	h3: Decoration.mark({ class: 'cm-note-heading cm-note-h3' }),
 	bullet: Decoration.mark({ class: 'cm-note-bullet' }),
 	code: Decoration.mark({ class: 'cm-note-code' }),
 	strong: Decoration.mark({ class: 'cm-note-strong' }),
@@ -164,8 +168,11 @@ function decorate(view: EditorView) {
 				ranges.push({ from: line.from, to: line.from, value: marks.fence });
 				continue;
 			}
-			if (/^#{1,6}\s/.test(text)) {
-				ranges.push({ from: line.from, to: line.to, value: marks.heading });
+			const level = /^(#{1,6})\s/.exec(text)?.[1]!.length;
+			if (level) {
+				const value =
+					level === 1 ? marks.h1 : level === 2 ? marks.h2 : level === 3 ? marks.h3 : marks.heading;
+				ranges.push({ from: line.from, to: line.to, value });
 				continue;
 			}
 			if (/^\s*>/.test(text)) ranges.push({ from: line.from, to: line.to, value: marks.quote });

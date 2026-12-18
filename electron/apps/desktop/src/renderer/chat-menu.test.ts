@@ -6,14 +6,21 @@ const opened: string[] = [],
 	copied: string[] = [];
 let action: string | null = null;
 let shown: unknown = null;
+/** Runs while the native menu is open, before its action comes back. */
+let whileOpen: (() => void) | null = null;
 vi.stubGlobal('window', {
 	brigadir: {
 		openWebLink: async (url: string) => void opened.push(url),
 		copyText: async (text: string) => void copied.push(text),
-		chatMenu: async (state: unknown) => ((shown = state), action),
+		chatMenu: async (state: unknown) => {
+			shown = state;
+			whileOpen?.();
+			return action;
+		},
 	},
 });
-vi.stubGlobal('getSelection', () => null);
+const noSelection = () => null;
+vi.stubGlobal('getSelection', noSelection);
 
 /** A node inside a `role="log"` that is (or sits in) an anchor with `href`, or no anchor at all. */
 const node = (href: string | null) => {
@@ -39,6 +46,8 @@ afterEach(() => {
 	opened.length = 0;
 	copied.length = 0;
 	action = shown = null;
+	whileOpen = null;
+	vi.stubGlobal('getSelection', noSelection);
 });
 
 describe('spec/chat#web-links a log without a task', () => {
@@ -81,5 +90,61 @@ describe('spec/chat#context-menu a log without a task', () => {
 	it('opens the link in the system browser', async () => {
 		await menu('https://docs.slack.dev/', 'open-link');
 		expect(opened).toEqual(['https://docs.slack.dev/']);
+	});
+});
+
+describe('spec/chat#context-menu Reply with quote', () => {
+	/** A live selection the menu's focus can clear, as the system does. */
+	const select = (text: string) => {
+		const selection = {
+			text,
+			get isCollapsed() {
+				return !selection.text;
+			},
+			toString: () => selection.text,
+			removeAllRanges: () => {
+				selection.text = '';
+			},
+		};
+		vi.stubGlobal('getSelection', () => selection);
+		return selection;
+	};
+	const menu = async (chosen: string, quote?: (text: string) => void) => {
+		action = chosen;
+		await openChatMenu(
+			event(node(null)) as unknown as MouseEvent,
+			null,
+			() => null,
+			() => {},
+			quote
+		);
+	};
+	it('quotes the selection as it was when the menu opened, even if the menu cleared it', async () => {
+		const selection = select('first line\n\n  second line  ');
+		whileOpen = () => selection.removeAllRanges();
+		const quoted: string[] = [];
+		await menu('quote', (text) => void quoted.push(text));
+		expect(shown).toMatchObject({ selection: true, quote: true });
+		expect(quoted).toEqual(['first line\n\n  second line  ']);
+	});
+	it('offers no Reply with quote in a log without a composer', async () => {
+		select('some text');
+		await menu('copy');
+		expect(shown).toMatchObject({ selection: true, quote: false });
+	});
+	it('quotes nothing without a selection, or with only blank space selected', async () => {
+		const quoted: string[] = [];
+		await menu('quote', (text) => void quoted.push(text));
+		expect(shown).toMatchObject({ selection: false, quote: true });
+		select('  \n ');
+		await menu('quote', (text) => void quoted.push(text));
+		expect(shown).toMatchObject({ selection: false, quote: true });
+		expect(quoted).toEqual([]);
+	});
+	it('runs only the chosen action: Copy message does not quote', async () => {
+		select('picked');
+		const quoted: string[] = [];
+		await menu('copy-message', (text) => void quoted.push(text));
+		expect(quoted).toEqual([]);
 	});
 });

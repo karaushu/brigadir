@@ -78,13 +78,16 @@ export function SidebarNotes({
 		const known = new Set(projects.map((project) => project.id));
 		const group = (note: NoteSummary) =>
 			note.project && known.has(note.project) ? note.project : '';
-		return [
-			{ id: '', project: undefined as Project | undefined },
-			...projects.map((project) => ({ id: project.id, project })),
-		]
-			.map((item) => ({ ...item, rows: shown.filter((note) => group(note) === item.id) }))
-			.filter((item) => item.rows.length);
-	}, [projects, shown]);
+		return (
+			[
+				{ id: '', project: undefined as Project | undefined },
+				...projects.map((project) => ({ id: project.id, project })),
+			]
+				.map((item) => ({ ...item, rows: shown.filter((note) => group(note) === item.id) }))
+				// Every project stays without a filter, so its «+» makes its first note too.
+				.filter((item) => item.rows.length || (!needle && item.project))
+		);
+	}, [projects, shown, needle]);
 	const create = (project: string | null) =>
 		void window.brigadir
 			.createNote(project, '')

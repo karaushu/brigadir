@@ -1240,6 +1240,7 @@ const uk = {
 	'Continue review…': 'Продовжити ревʼю…',
 	'Copy branch name': 'Копіювати назву branch',
 	'Copy message': 'Копіювати повідомлення',
+	'Reply with quote': 'Відповісти з цитатою',
 	'Copy image': 'Копіювати зображення',
 	'Copy code': 'Копіювати код',
 	'Collapse code': 'Згорнути код',

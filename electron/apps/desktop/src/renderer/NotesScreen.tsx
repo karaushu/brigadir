@@ -35,6 +35,7 @@ import { taskStatusLabel } from './ProjectBoard';
 import editorStyles from './CodeEditor.module.css';
 import { AgentsButton } from './LiveAgents';
 import { renderNote, toggleInText } from './note-markdown';
+import { markdownDocumentClass } from './MarkdownPreview';
 import { MarkdownStill } from './MarkdownBlock';
 import s from './NotesScreen.module.css';
 /** All notes, newest edit first, re-read on every change any window or the agent makes (spec/notifications-slack-notes-and-schedules#notes). */
@@ -441,7 +442,7 @@ export function NotesBody({
 										event.preventDefault();
 										if (match) onOpenTask(match[1]!, match[2]!);
 									}}>
-									<MarkdownStill html={renderNote(note.text)} />
+									<MarkdownStill html={renderNote(note.text)} className={markdownDocumentClass} />
 								</div>
 							)}
 						</div>

@@ -3,8 +3,11 @@ import { atomicJson, readDocument } from '@brigadir/persistence';
 import {
 	isRecord,
 	isSlackDmWait,
+	slackDmBringLimit,
+	slackDmBroughtNote,
 	slackDmConditionPrompt,
 	slackDmMessage,
+	slackDmQuote,
 	slackDmReportTries,
 	slackDmVerdict,
 	slackDmWaitChecks,
@@ -84,8 +87,8 @@ type Taken = { channel: string; ts: string; at: number };
 /**
  * spec/notifications-slack-notes-and-schedules#slack-dm-wait: the direct messages the bot waits a reply for. A wait lives in
  * `slack/dm-waits.json` (at most 20, 24 hours) and survives a restart. `claim` takes a reply before anything else reads
- * it; the answer on a condition goes out at most once — the wait is written as `replying` first — and the line for the
- * person in the thread of the request never carries the reply's text.
+ * it, and its text is brought to the person; the answer on a condition goes out at most once — the wait is written as
+ * `replying` first.
  */
 export class SlackDmWaits {
 	private waits: SlackDmWait[] = [];
@@ -272,10 +275,12 @@ export class SlackDmWaits {
 		if (!identity || identity.by !== input.by || input.to === input.by) return 'unsaved';
 		const open = this.waits.filter((wait) => wait.state === 'open');
 		this.trim();
-		// Room is kept for every reply the open waits and this one may still take — one without a condition, the checks
-		// left with one: a taken id never has to leave within its day.
-		const room = (wait: Pick<SlackDmWait, 'then' | 'checks'>) =>
-			wait.then ? Math.max(1, slackDmWaitChecks - (wait.checks ?? 0)) : 1;
+		// Room is kept for every reply the open waits and this one may still take — the replies left to bring without a
+		// condition, the checks left with one: a taken id never has to leave within its day.
+		const room = (wait: Pick<SlackDmWait, 'then' | 'checks' | 'brought'>) =>
+			wait.then
+				? Math.max(1, slackDmWaitChecks - (wait.checks ?? 0))
+				: Math.max(1, slackDmBringLimit - (wait.brought?.count ?? 0));
 		if (
 			open.length >= slackDmWaitLimit ||
 			this.takenIds.length + open.reduce((sum, wait) => sum + room(wait), 0) + room(input) >
@@ -357,7 +362,10 @@ export class SlackDmWaits {
 			if (this.queues.get(channel) === next) this.queues.delete(channel);
 		});
 	}
-	/** The recipient answered. Without a condition the person is told; with one it is checked, and the answer goes out once. */
+	/**
+	 * The recipient answered: the reply is brought to the person. Without a condition the wait takes more replies for a
+	 * while; with one each is checked, and the answer goes out once.
+	 */
 	private async replied(
 		wait: SlackDmWait,
 		message: SlackDmMessage,
@@ -369,7 +377,13 @@ export class SlackDmWaits {
 			return;
 		}
 		if (!wait.then) {
-			await this.finish(wait, slackDmWaitReply.replied(wait));
+			const whose = this.whose(wait);
+			if (whose === 'other') {
+				this.drop(wait);
+				await this.save().catch(() => {});
+			} else if (whose === 'unknown')
+				await this.finish(wait, slackDmWaitReply.notBrought(wait, slackDmWaitReply.unconfirmed));
+			else await this.bring(wait, message);
 			return;
 		}
 		if (await this.stopped(wait)) return;
@@ -382,6 +396,8 @@ export class SlackDmWaits {
 		}
 		// The write took time: the text leaves this machine only for a wait still open and still the same person's,
 		// bot's and workspace's.
+		if (!this.live(wait) || wait.state !== 'open' || (await this.stopped(wait))) return;
+		await this.bring(wait, message);
 		if (!this.live(wait) || wait.state !== 'open' || (await this.stopped(wait))) return;
 		const checks = (wait.checks ?? 0) + 1,
 			verdict = slackDmVerdict(
@@ -446,6 +462,53 @@ export class SlackDmWaits {
 				: slackDmWaitReply.notSent(wait, slackDmRefusal(error, slackReply.dmNoWrite));
 		}
 		await this.finish(wait, outcome);
+	}
+	/**
+	 * spec/notifications-slack-notes-and-schedules#slack-dm-wait: the reply's text goes to the person — in the thread of the
+	 * request when it is their DM with the bot, else to that DM with a line in the thread — and to the Slack agent of that
+	 * thread. It is posted once, from memory: the text is never written to disk.
+	 */
+	private async bring(wait: SlackDmWait, message: SlackDmMessage) {
+		wait.brought = { count: (wait.brought?.count ?? 0) + 1, at: wait.brought?.at ?? this.now() };
+		await this.save().catch(() => {});
+		const quote = slackDmQuote(message),
+			// The person's DM with the bot: a Slack DM channel's ID starts with D.
+			mine = wait.origin.channel.startsWith('D'),
+			name = wait.name || wait.to;
+		this.deps.told?.(wait.origin.channel, wait.origin.ts, [
+			slackDmBroughtNote(name, quote) +
+				(mine ? '' : '\n(This thread is a channel: do not quote the reply here.)'),
+		]);
+		if (this.whose(wait) !== 'same') return;
+		// Slack cannot take a message now: the text is not kept, so the person learns a reply came; a wait without a
+		// condition ends with that line.
+		if (!this.deps.ready()) {
+			if (!wait.then)
+				await this.finish(wait, slackDmWaitReply.notBrought(wait, slackDmWaitReply.notReady));
+			return;
+		}
+		try {
+			if (mine)
+				await this.post(wait, `${this.line(wait, slackDmWaitReply.brought(wait))}\n${quote}`);
+			else {
+				await this.deps.api('chat.postMessage', {
+					channel: wait.by,
+					text: `${slackLocalize(slackDmWaitReply.broughtDm(wait), wait.language)}\n${quote}`,
+					unfurl_links: false,
+					unfurl_media: false,
+				});
+				await this.post(wait, this.line(wait, slackDmWaitReply.broughtElsewhere(wait))).catch(
+					() => {}
+				);
+			}
+		} catch (error) {
+			// Slack did not answer: the reply may be there; it is not posted again.
+			if (!unknown(error))
+				await this.tell(
+					wait,
+					slackDmWaitReply.notBrought(wait, slackDmRefusal(error, slackReply.dmNoWrite))
+				).catch(() => {});
+		}
 	}
 	/**
 	 * A taken reply cannot be checked on now: `true` — its handling ends here. A wait confirmed to be another's goes
@@ -557,6 +620,12 @@ export class SlackDmWaits {
 		this.expiring.add(wait);
 		this.queue(wait.dm.channel, async () => {
 			if (!this.live(wait) || wait.state !== 'open') return;
+			// Without a condition a wait that brought a reply ends without a line.
+			if (!wait.then && wait.brought) {
+				this.drop(wait);
+				await this.save().catch(() => {});
+				return;
+			}
 			await this.finish(
 				wait,
 				wait.checks ? slackDmWaitReply.timeoutUnmet(wait) : slackDmWaitReply.timeout(wait)

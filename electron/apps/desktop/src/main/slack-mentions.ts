@@ -1508,14 +1508,34 @@ export class SlackMentions {
 					: { thenEmpty: true }
 				: {};
 		}
-		// A member ID the agent gives counts only when the person wrote it: one from the thread or Memory never picks the recipient.
-		const said = slackMentionedIds(mention.raw ?? ''),
-			idOf = (item: string) => slackMemberId(item, said),
-			ids = [
-				...new Set(
-					action.to.map(idOf).filter((id): id is string => id !== null && said.includes(id))
-				),
-			],
+		// A member ID the agent gives counts only when the person wrote it: one from another person's words or Memory never
+		// picks the recipient.
+		const bot = this.deps.botUser(),
+			other = (id: string) => id !== bot && id !== mention.user,
+			said = slackMentionedIds(mention.raw ?? ''),
+			// spec/notifications-slack-notes-and-schedules#slack-dm «Someone named earlier»: «напиши йому» — the people the person
+			// mentioned in their own earlier messages of this thread, the newest first; only when this message mentions nobody.
+			earlier = said.some(other)
+				? []
+				: [
+						...new Set(
+							mention.thread
+								.filter((item) => item.user === mention.user)
+								.reverse()
+								.flatMap((item) => slackMentionedIds(item.text))
+								.filter(other)
+						),
+					],
+			idOf = (item: string) => slackMemberId(item, [...said, ...earlier]),
+			given = action.to.map(idOf).filter((id): id is string => id !== null),
+			named = [...new Set(given.filter((id) => said.includes(id)))],
+			ids = named.length
+				? named
+				: given.some((id) => earlier.includes(id))
+					? earlier.length === 1
+						? earlier
+						: earlier.slice(0, 5)
+					: [],
 			names = action.to.filter((item) => idOf(item) === null);
 		if (ids.length === 1) {
 			const person = await this.recipient(mention, ids[0]!);
@@ -1523,7 +1543,7 @@ export class SlackMentions {
 			return;
 		}
 		if (ids.length) {
-			// Several mentions in one action: the person picks; only the chosen one is looked up.
+			// Several mentions: the person picks; only the chosen one is looked up.
 			const shown = ids.slice(0, 5);
 			await this.buttons(
 				mention,
@@ -1595,7 +1615,13 @@ export class SlackMentions {
 	 * The message to the person's DM as the bot, then the outcome in the thread of the request. The two are told apart: a
 	 * report Slack refuses does not undo a message that went out, and a message Slack did not answer for is not called failed.
 	 */
-	private async dmSend(mention: Mention, person: DmPerson, text: string, approved = false, wait?: DmWait) {
+	private async dmSend(
+		mention: Mention,
+		person: DmPerson,
+		text: string,
+		approved = false,
+		wait?: DmWait
+	) {
 		// The bot writes to another person: the person's own DM with it is where they ask it, also after a pressed button.
 		if (this.owner(person.id)) {
 			await this.reply(mention, slackReply.failed(slackReply.dmNotSelf)).catch(() => {});
@@ -1679,7 +1705,7 @@ export class SlackMentions {
 			if (wait.thenEmpty) lines.push(slackDmWaitReply.thenEmpty);
 			notes.push(
 				added === 'ok'
-					? `(Brigadir waits for the reply of ${plain}${wait.then ? ' and answers them once when it meets the condition' : ''}; it tells this thread itself when the reply comes or 24 hours pass — you never see the reply)`
+					? `(Brigadir waits for the reply of ${plain}${wait.then ? ' and answers them once when it meets the condition' : ''}; it brings the reply to the person itself, and you get its text with the next message in this thread)`
 					: `(Brigadir does not wait for the reply of ${plain})`
 			);
 		}

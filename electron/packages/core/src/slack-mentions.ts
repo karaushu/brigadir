@@ -701,6 +701,13 @@ const ukPhrases: [string, string][] = [
 	['* in 24 h', '* за 24 год'],
 	['· 24 h', '· 24 год'],
 	[' replied* to the direct message', ' відповів(-ла)* на особисте повідомлення'],
+	[' replied*:', ' відповів(-ла)*:'],
+	[
+		'the reply is in your direct messages with the bot',
+		'відповідь у твоїх особистих повідомленнях з ботом',
+	],
+	['the reply could not be brought:', 'не вдалося передати відповідь:'],
+	['Slack could not take a message at that moment', 'Slack не міг прийняти повідомлення в ту мить'],
 	[' replied* — ', ' відповів(-ла)* — '],
 	['*No reply from ', '*Немає відповіді від '],
 	['No one named', 'Немає людини на імʼя'],

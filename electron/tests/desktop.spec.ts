@@ -335,6 +335,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'onPanelResult',
 				'onPanelWindows',
 				'onProjectOpen',
+				'onPullRequestsChanged',
 				'onQuickAskEvent',
 				'onQuotaChanged',
 				'onRemoteAppearance',

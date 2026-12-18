@@ -4,6 +4,7 @@ import { ProjectIcon } from './ui/ProjectIcon';
 import {
 	archiveAge,
 	archiveDays,
+	archiveDeleteFailed,
 	archiveDeleteTitle,
 	archiveGroups,
 	archiveMonthLabel,
@@ -724,7 +725,7 @@ export function ArchiveWindow({
 							title={t(locale, 'Delete all from the archive')}
 							onClick={() => setDeleting(rows)}>
 							<Glyph name="trash" size={12} />
-							{t(locale, 'Delete all…')}
+							{t(locale, 'Delete all')}
 						</Button>
 						<span>↑↓ {t(locale, 'Select (archive)')}</span>
 						<span>
@@ -766,12 +767,18 @@ export function ArchiveWindow({
 								input.current?.focus();
 							}}
 							confirm={async () => {
+								setError('');
 								try {
-									await window.brigadir.deleteArchivedTasks(deleting.map(key));
-									await useWorkspace.getState().load();
+									// spec/tasks#archive-window: a task that cannot be deleted stays, the rest go; the band counts what stayed.
+									const { failed } = await window.brigadir.deleteArchivedTasks(deleting.map(key));
+									if (failed) setError(archiveDeleteFailed(locale, failed));
 								} catch {
 									fail('Could not delete from the archive.')();
 								}
+								await useWorkspace
+									.getState()
+									.load()
+									.catch(() => {});
 								setDeleting(null);
 								input.current?.focus();
 							}}

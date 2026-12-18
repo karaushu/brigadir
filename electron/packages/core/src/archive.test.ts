@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	type TaskArchive,
 	archiveAge,
+	archiveDeleteFailed,
 	archiveDeleteTitle,
 	archiveGroupKey,
 	archiveGroups,
@@ -229,5 +230,20 @@ describe('task archive (spec/tasks#archive)', () => {
 		expect(archiveDeleteTitle('uk', 1)).toBe('Видалити 1 задачу з архіву?');
 		expect(keptWorktreeLabel('uk', 3)).toBe('Worktree лишився: 3 незакомічені файли.');
 		expect(keptWorktreeLabel('en', 1)).toBe('The worktree stays: 1 uncommitted file.');
+	});
+	it('says how many tasks stayed after a partial delete, with four uk forms (spec/tasks#archive-window)', () => {
+		expect(archiveDeleteFailed('en', 1)).toBe('Could not delete 1 task: it stays in the archive.');
+		expect(archiveDeleteFailed('en', 3)).toBe(
+			'Could not delete 3 tasks: they stay in the archive.'
+		);
+		expect(archiveDeleteFailed('uk', 1)).toBe(
+			'Не вдалося видалити 1 задачу: вона лишилася в архіві.'
+		);
+		expect(archiveDeleteFailed('uk', 2)).toBe(
+			'Не вдалося видалити 2 задачі: вони лишилися в архіві.'
+		);
+		expect(archiveDeleteFailed('uk', 5)).toBe(
+			'Не вдалося видалити 5 задач: вони лишилися в архіві.'
+		);
 	});
 });

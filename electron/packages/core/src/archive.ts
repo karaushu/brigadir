@@ -244,6 +244,15 @@ export function archiveDeleteTitle(locale: Locale, count: number): string {
 	const form = new Intl.PluralRules('uk').select(count) as 'one' | 'few' | 'many' | 'other';
 	return `Видалити ${new Intl.NumberFormat('uk').format(count)} ${{ one: 'задачу', few: 'задачі', many: 'задач', other: 'задачі' }[form] ?? 'задачі'} з архіву?`;
 }
+/** `Не вдалося видалити 2 задачі: вони лишилися в архіві.` — the band after a partial delete (spec/tasks#archive-window), four uk forms. */
+export function archiveDeleteFailed(locale: Locale, count: number): string {
+	if (locale === 'en')
+		return count === 1
+			? 'Could not delete 1 task: it stays in the archive.'
+			: `Could not delete ${count} tasks: they stay in the archive.`;
+	const form = new Intl.PluralRules('uk').select(count) as 'one' | 'few' | 'many' | 'other';
+	return `Не вдалося видалити ${new Intl.NumberFormat('uk').format(count)} ${{ one: 'задачу: вона лишилася', few: 'задачі: вони лишилися', many: 'задач: вони лишилися', other: 'задачі: вони лишилися' }[form] ?? 'задачі: вони лишилися'} в архіві.`;
+}
 /** «Worktree лишився: 3 незакомічені файли.» (spec/tasks#archive). */
 export function keptWorktreeLabel(locale: Locale, count: number): string {
 	if (locale === 'en')

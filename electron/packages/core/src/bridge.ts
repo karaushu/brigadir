@@ -1066,7 +1066,7 @@ export type DesktopBridge = {
 	archiveTask(key: TaskKey): Promise<import('./archive').TaskArchive>;
 	archiveCompletedTasks(projectId: string | null): Promise<number>;
 	restoreTasks(keys: TaskKey[]): Promise<void>;
-	deleteArchivedTasks(keys: TaskKey[]): Promise<number>;
+	deleteArchivedTasks(keys: TaskKey[]): Promise<{ removed: number; failed: number }>;
 	/** spec/tasks#branch-cleanup: the Branches and Worktrees views of the Archive window; `fetch` refreshes origin first (once a minute per repo). */
 	readBranchCleanup(fetch: boolean): Promise<import('./branch-cleanup').CleanupSnapshot>;
 	readWorktreeSizes(paths: string[]): Promise<Record<string, number | null>>;

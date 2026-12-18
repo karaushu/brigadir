@@ -145,3 +145,35 @@ it('asks before the card trash loses uncommitted worktree changes, and stays sil
 	);
 	expect(await exists(await store.taskDir(dirty))).toBe(true);
 }, 30000);
+it('deletes the rest of the archive when one task cannot be deleted, and skips tasks already gone (spec/tasks#archive-window)', async () => {
+	const { store, project, preparations, menus } = await setup();
+	const archive = {
+		at: '2026-12-01T00:00:00Z',
+		by: 'manual',
+		status: 'completed',
+		worktree: 'none',
+	} as const;
+	const first = await store.createTask(project.id, 'First', 'claude'),
+		stuck = await store.createTask(project.id, 'Stuck', 'claude'),
+		third = await store.createTask(project.id, 'Third', 'claude'),
+		live = await store.createTask(project.id, 'Live', 'claude');
+	for (const task of [first, stuck, third]) await store.archive(task, archive);
+	const remove = preparations.remove.bind(preparations);
+	vi.spyOn(preparations, 'remove').mockImplementation(async (key) => {
+		if (key.id === stuck.id) throw new Error('worktree is locked');
+		return remove(key);
+	});
+	const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+	const gone = { projectId: project.id, id: 'deleted-with-its-lead' };
+	expect(await menus.deleteArchived([first, stuck, gone, third, live], local)).toEqual({
+		removed: 2,
+		failed: 1,
+	});
+	expect(warn).toHaveBeenCalledTimes(1);
+	warn.mockRestore();
+	expect(electron.dialogs).toHaveLength(0);
+	expect(await exists(await store.taskDir(first))).toBe(false);
+	expect(await exists(await store.taskDir(third))).toBe(false);
+	expect((await store.task(stuck)).archived).toBeTruthy();
+	expect((await store.task(live)).archived).toBeUndefined();
+}, 30000);

@@ -368,15 +368,29 @@ export class SidebarMenus {
 		if (action === 'delete' && (await this.remove(client, key.projectId, key))) return 'deleted';
 		return null;
 	}
-	/** spec/tasks#archive: the Archive window asked already in its own dialog, which named the uncommitted files too. */
-	async deleteArchived(keys: readonly TaskKey[], client: Client): Promise<number> {
-		let removed = 0;
+	/**
+	 * spec/tasks#archive-window: the Archive window asked already in its own dialog, which named the uncommitted files too.
+	 * One task that cannot be deleted stays in the archive; the rest are still deleted.
+	 */
+	async deleteArchived(
+		keys: readonly TaskKey[],
+		client: Client
+	): Promise<{ removed: number; failed: number }> {
+		const store = await SessionStore.at(this.dataDir);
+		let removed = 0,
+			failed = 0;
 		for (const key of keys) {
-			const task = await (await SessionStore.at(this.dataDir)).task(key);
-			if (!task.archived) continue;
-			if (await this.remove(client, key.projectId, key, false, false, true)) removed++;
+			// A crew worker deleted along with its lead is already gone: nothing failed.
+			const task = await store.task(key).catch(() => null);
+			if (!task?.archived) continue;
+			try {
+				if (await this.remove(client, key.projectId, key, false, false, true)) removed++;
+			} catch (error) {
+				failed++;
+				console.warn('Archive: could not delete a task', key, error);
+			}
 		}
-		return removed;
+		return { removed, failed };
 	}
 	/** spec/search-menus-and-commands#project-commands: the right-click menu of a command row; the set stays the same, what does not apply is disabled. */
 	async command(

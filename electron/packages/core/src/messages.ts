@@ -3654,7 +3654,6 @@ const uk = {
 	'Archive the list…': 'Архівувати список…',
 	'Archive hides the tasks and deletes nothing.':
 		'Зберігає задачі й історію. Видаляє чисті worktree; незакомічені зміни зберігає.',
-	'Delete all…': 'Видалити всі…',
 	'Delete all from the archive': 'Видалити все з архіву',
 	'Archive hides the task and deletes nothing.':
 		'Зберігає задачу й історію. Видаляє чистий worktree; незакомічені зміни зберігає.',

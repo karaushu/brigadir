@@ -13,6 +13,8 @@ export type ChatMenuState = {
 	code: boolean;
 	image: boolean;
 	message: boolean;
+	/** spec/chat#context-menu: the log has a composer a selection can be quoted into. */
+	quote: boolean;
 };
 /** `copy` is the system copy role and finishes in main; the rest go back to the log. */
 export type ChatMenuAction =
@@ -24,7 +26,8 @@ export type ChatMenuAction =
 	| 'copy-line'
 	| 'copy-code'
 	| 'copy-image'
-	| 'copy-message';
+	| 'copy-message'
+	| 'quote';
 export type ChatMenuItem = {
 	id: ChatMenuAction | 'copy';
 	label: MessageKey;
@@ -43,6 +46,7 @@ const chatMenuIcons = {
 	'copy-code': 'code',
 	'copy-image': 'image',
 	'copy-message': 'bubble',
+	quote: 'quotes',
 	copy: 'copy-text',
 } as const satisfies Record<ChatMenuItem['id'], MenuIcon>;
 
@@ -82,15 +86,17 @@ export function chatMenuItems(state: ChatMenuState): (ChatMenuItem | null)[] {
 		...(state.image ? [item('copy-image', 'Copy image')] : []),
 		...(state.message ? [item('copy-message', 'Copy message')] : []),
 	];
-	const groups = [link, [item('copy', 'Copy', state.selection, 'CmdOrCtrl+C')], target].filter(
-		(group) => group.length
-	);
+	const copy = [
+		item('copy', 'Copy', state.selection, 'CmdOrCtrl+C'),
+		...(state.quote ? [item('quote', 'Reply with quote', state.selection)] : []),
+	];
+	const groups = [link, copy, target].filter((group) => group.length);
 	if (!groups.flat().some((entry) => entry.enabled)) return [];
 	return groups.flatMap((group, index) => (index ? [null, ...group] : group));
 }
 
 export function isChatMenuState(value: unknown): value is ChatMenuState {
-	if (!isRecord(value) || Object.keys(value).length !== 6) return false;
+	if (!isRecord(value) || Object.keys(value).length !== 7) return false;
 	if (!(
 		value.link === null ||
 		value.link === 'web' ||
@@ -99,7 +105,7 @@ export function isChatMenuState(value: unknown): value is ChatMenuState {
 		value.link === 'folder'
 	))
 		return false;
-	return (['selection', 'line', 'code', 'image', 'message'] as const).every(
+	return (['selection', 'line', 'code', 'image', 'message', 'quote'] as const).every(
 		(key) => typeof value[key] === 'boolean'
 	);
 }

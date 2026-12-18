@@ -455,7 +455,7 @@ Conflict state comes from PR details: known → immediate; otherwise the menu wa
 
 (Full screen behaviour: [Projects and board](projects-and-board.md).)
 
-- Entering `Pull requests` (rail, `⌃⌘2`) always opens `All projects`; a project group header in the sidebar narrows the board; `All pull requests` returns. Back to Tasks restores what Tasks showed.
+- Entering `Pull requests` (rail, `⌃⌘2`) opens the project Tasks showed — the open task's project or the selected project's board — and `All projects` only when Tasks showed all of them; a project group header in the sidebar narrows the board; `All pull requests` returns. Back to Tasks restores what Tasks showed.
 - `New pull request` replaces `New task` in the board header: one GitHub repo → the [dialog](#new-pr-dialog) directly; several → menu `project · repo`. The dialog opens in the project's main tree (`requestForgeAction`). No GitHub → disabled, `GitHub is unavailable`.
 - All projects in the sidebar, no separate project filter: a project without open PRs is a collapsed group `0` (expanded: `No pull requests`); with PRs expanded, tail = count waiting for you (accent) or all. Search or `Yours · Waiting for you` leaves only groups with matches. Closed PRs are only in the board's `Closed` column.
 

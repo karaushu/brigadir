@@ -52,12 +52,14 @@ export function chatLogLinkClick(event: MouseEvent) {
 /**
  * spec/chat#context-menu: the native menu of the chat log; `message` gives the source text of a `[data-chat-message]` id.
  * A log without a task (the Brigadir and note chats) opens links in the system browser and has no PR or file targets.
+ * `quote` puts the selected text into the log's composer as a Markdown quote; without it there is no `Reply with quote`.
  */
 export async function openChatMenu(
 	event: MouseEvent,
 	task: AgentTask | null,
 	message: (id: string) => string | null,
-	onError: (error: unknown) => void
+	onError: (error: unknown) => void,
+	quote?: (text: string) => void
 ) {
 	if (event.defaultPrevented || event.nativeEvent.defaultPrevented) return;
 	const node = target(event);
@@ -66,7 +68,9 @@ export async function openChatMenu(
 	const selection = getSelection();
 	if (pressedInside === false) selection?.removeAllRanges();
 	pressedInside = null;
-	const selected = Boolean(selection && !selection.isCollapsed && selection.toString().trim());
+	// The text is taken now: the menu's own focus may clear the selection before the action comes back.
+	const chosen = selection && !selection.isCollapsed ? selection.toString() : '',
+		selected = Boolean(chosen.trim());
 	const anchor = node.closest('a'),
 		href = anchor ? externalLink(anchor.getAttribute('href')) : null;
 	const file = href || !task ? null : node.closest<HTMLElement>('[data-file-link]'),
@@ -91,6 +95,7 @@ export async function openChatMenu(
 		code: Boolean(code),
 		image: Boolean(image),
 		message: Boolean(text),
+		quote: Boolean(quote),
 	};
 	try {
 		const action = await window.brigadir.chatMenu(state);
@@ -110,6 +115,7 @@ export async function openChatMenu(
 		else if (action === 'copy-image' && image && task)
 			await window.brigadir.copyAttachmentImage(task, image.dataset.attachmentId!);
 		else if (action === 'copy-message' && text) await window.brigadir.copyText(text);
+		else if (action === 'quote' && selected) quote?.(chosen);
 	} catch (error) {
 		onError(error);
 	}

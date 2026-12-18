@@ -538,6 +538,7 @@ Two read-only tools of the `brigadir` server, input schema `{}`. The agent pulls
 - Codex `session_info_update.title` as the task title.
 - Verify whether two Codex processes on one `~/.codex` race on token refresh; status line `rate_limits` on Team plans.
 - Verify a Codex compaction at the configured limit in a live run.
+- ACP v2 once it is stable (it is a preview, not frozen; the SDK has it only under `experimental/v2`): `capabilities` in `initialize`, `session/resume` in place of `session/load`, config options in place of modes, a turn that ends with an idle `state_update`, `tool_call_update` and `plan_update` only, no `fs/*` or `terminal/*` client methods, `title` and `subject` in `session/request_permission`; both adapters must speak it first.
 
 <a id="non-goals"></a>
 ## Non-goals

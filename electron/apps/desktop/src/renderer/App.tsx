@@ -941,8 +941,9 @@ export function App() {
 			taskBeforePRs.current = task
 				? { projectId: task.projectId, id: task.id }
 				: { projectId: selectedProject ?? activeProject?.id ?? '*', id: null };
-			// spec/pull-requests-and-ci#project-pr-section: Pull requests opens on every project; a project's group narrows the board.
-			store.selectProject('*');
+			// spec/pull-requests-and-ci#project-pr-section: Pull requests opens on the project Tasks showed; all of them only
+			// when Tasks showed all.
+			store.selectProject(taskBeforePRs.current.projectId);
 		} else {
 			const back = taskBeforePRs.current;
 			taskBeforePRs.current = null;

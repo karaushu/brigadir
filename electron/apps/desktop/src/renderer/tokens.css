@@ -592,13 +592,17 @@
 	/* spec/appearance#evolution-redesign: the chat's text, 13.5 / 22. */
 	--text-chat: calc(13.5px * var(--ui-scale));
 	--text-14: calc(14px * var(--ui-scale));
-	/* A Markdown preview's second heading. */
+	/* A chat's third heading. */
 	--text-14-5: calc(14.5px * var(--ui-scale));
 	--text-15: calc(15px * var(--ui-scale));
+	/* Markdown headings: a document's H3, a chat's H2 (16); a chat's H1 (18); a document's H1 (24). */
+	--text-16: calc(16px * var(--ui-scale));
+	--text-18: calc(18px * var(--ui-scale));
 	--text-19: calc(19px * var(--ui-scale));
 	--text-20: calc(20px * var(--ui-scale));
 	/* The Slack section's day and week counts. */
 	--text-22: calc(22px * var(--ui-scale));
+	--text-24: calc(24px * var(--ui-scale));
 	--control-fs-s: var(--text-12);
 	--control-fs-m: var(--text-13);
 	--control-fs-l: var(--text-13);

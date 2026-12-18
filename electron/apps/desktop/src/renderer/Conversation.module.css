@@ -882,7 +882,7 @@
 	padding-block: 7px;
 	align-items: center;
 }
-/* spec/chat#tool-calls: headings without a rule — h1 15, h2 14, h3 13 — 6 px above their text. */
+/* spec/chat#tool-calls: headings without a rule, each level a step apart — 18, 16, 14.5, the text's size, 13 — 6 px above their text. */
 .markdown h1,
 .markdown h2,
 .markdown h3,
@@ -900,16 +900,21 @@
 	margin-bottom: 6px;
 }
 .markdown h1 {
-	font-size: var(--text-15);
+	font-size: var(--text-18);
 }
 .markdown h2 {
-	font-size: var(--text-14);
+	font-size: var(--text-16);
 }
-.markdown h3,
-.markdown h4,
+.markdown h3 {
+	font-size: var(--text-14-5);
+}
+.markdown h4 {
+	font-size: var(--text-chat);
+}
 .markdown h5,
 .markdown h6 {
 	font-size: var(--text-13);
+	color: var(--fg2);
 }
 /* A table scrolls sideways in a 10-px rounded frame of --line; its head is tint, rows part on hairlines. */
 .markdown table {

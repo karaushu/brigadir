@@ -160,6 +160,7 @@ import { Rows } from './ui/Rows';
 import { ScrollThumb, TurnRail, type RailTurn, type TurnRailControl } from './TurnRail';
 import { AuthCard, AuthRow } from './AuthCard';
 import { chatMenuMouseDown, openChatMenu } from './chat-menu';
+import { quoteDraft } from './chat-quote';
 import { notify } from './ui/Toast';
 import { DeckList, DeckRow } from './ui/Deck';
 import { BackgroundDeck } from './BackgroundDeck';
@@ -2052,6 +2053,23 @@ export function Conversation({
 			if (!added && text && view?.hasFocus) view.dispatch(view.state.replaceSelection(text));
 		})().catch(() => fail('The image could not be attached. Check the attachment limits.'));
 	};
+	/**
+	 * spec/chat#context-menu «Reply with quote»: the selection as a Markdown quote at the end of the draft, a blank line
+	 * apart from the text before it, and the caret on the line under it.
+	 */
+	const quoteInComposer = (text: string) => {
+		const view = editor.handle.view,
+			draft = view?.state.doc.toString() ?? '',
+			quoted = view && quoteDraft(text, draft);
+		if (!view || !quoted) return;
+		view.dispatch({
+			changes: { from: draft.length, insert: quoted.insert },
+			selection: { anchor: quoted.caret },
+			scrollIntoView: true,
+			userEvent: 'input.paste',
+		});
+		view.focus();
+	};
 	const dropFiles = (files: File[]) => {
 		void dropTaskFiles(task, files, true).catch(() =>
 			fail('The files could not be attached. Check the attachment limits.')
@@ -2068,7 +2086,13 @@ export function Conversation({
 			className={styles.conversation}
 			onMouseDown={chatMenuMouseDown}
 			onContextMenu={(event) => {
-				void openChatMenu(event, task, messageSource, () => fail('Could not run the menu action.'));
+				void openChatMenu(
+					event,
+					task,
+					messageSource,
+					() => fail('Could not run the menu action.'),
+					quoteInComposer
+				);
 			}}
 			onPointerDown={(event) => {
 				const target = event.target as HTMLElement;

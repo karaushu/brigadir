@@ -632,6 +632,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Machines | Машини | Computers where agents work. In text, use the machine name. | «хост» |
 | Allow control from other devices | Дозволити керування з інших пристроїв | | |
 | Turn off remote access | Вимкнути віддалений доступ | | |
+| Pairing QR | QR для спарювання | The QR in Add device: the phone's camera opens Brigadir with the code filled in. | «QR-логін» |
 
 ### Notes
 

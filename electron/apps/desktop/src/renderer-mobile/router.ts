@@ -3,7 +3,8 @@
  * reaches a web app. A screen is `#/`, `#/p/<project>`, `#/t/<project>/<task>` and the task's tools under it (spec/remote-access-and-mobile#phone-task-tools):
  * `/changes[/<file>]`, `/pr`, `/files[/<folder>]`, `/file/<file>`, `/terminal` — a file or a folder only by the opaque id main
  * gave it, never a path. A project's PR segment is `#/p/<project>/pr`, a PR from its list `#/p/<project>/pr/<repo>/<number>`
- * (spec/remote-access-and-mobile#phone-pr-list). An open sheet is one more entry with the same address, so «back» closes it first.
+ * (spec/remote-access-and-mobile#phone-pr-list). Notes are `#/notes` and `#/notes/<note>` (spec/remote-access-and-mobile#phone-notes). An open sheet is one more entry with
+ * the same address, so «back» closes it first.
  */
 import { useSyncExternalStore } from 'react';
 
@@ -15,6 +16,9 @@ export type Route =
 	/** spec/remote-access-and-mobile#phone-pr-list: a PR from the project's list, in the main tree's context — the repo's opaque id and the number. */
 	| { screen: 'pr'; projectId: string; scopeId: string; number: number }
 	| { screen: 'task'; projectId: string; taskId: string }
+	/** spec/remote-access-and-mobile#phone-notes: the notes list, one note by its id. */
+	| { screen: 'notes' }
+	| { screen: 'note'; noteId: string }
 	| { screen: 'tool'; projectId: string; taskId: string; tool: Tool; item?: string };
 export type Sheet =
 	| { kind: 'filter' }
@@ -34,7 +38,11 @@ export type Sheet =
 	/** spec/remote-access-and-mobile#phone-pr-list: the PR list's repo picker, a PR's «Ревʼю з агентом» and «Розвести конфлікт», a board move to confirm. */
 	| { kind: 'repo' }
 	| { kind: 'pr-agent'; mode: 'review' | 'conflict' }
-	| { kind: 'move'; taskId: string; column: 'backlog' | 'progress' | 'completed' };
+	| { kind: 'move'; taskId: string; column: 'backlog' | 'progress' | 'completed' }
+	/** spec/remote-access-and-mobile#phone-notes: a note's ⋯, its project, deleting it. */
+	| { kind: 'note-actions' }
+	| { kind: 'note-project' }
+	| { kind: 'note-delete' };
 /** `under`: the screen «back» returns to, so the back button names where it goes (a task opened from the home says «Проєкти»). */
 type Entry = { route: Route; sheet: Sheet | null; under?: Route };
 
@@ -50,10 +58,16 @@ const decode = (part: string) => {
 		return '';
 	}
 };
+/** A note's id as main gives it (core `isNoteId`). */
+const noteId = /^note-[a-zA-Z0-9_-]{1,122}$/;
 /** A PR's number as GitHub gives it: a positive integer, no leading zero. */
 const prNumber = /^[1-9][0-9]{0,9}$/;
 export function parseRoute(hash: string): Route {
 	const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode);
+	if (parts[0] === 'notes')
+		return noteId.test(parts[1] ?? '')
+			? { screen: 'note', noteId: parts[1]! }
+			: { screen: 'notes' };
 	if (parts[0] === 'p' && id.test(parts[1] ?? '')) {
 		if (parts[2] === 'pr' && id.test(parts[3] ?? '') && prNumber.test(parts[4] ?? ''))
 			return {
@@ -93,6 +107,10 @@ export function routeHash(route: Route): string {
 			return `#/t/${route.projectId}/${route.taskId}`;
 		case 'tool':
 			return `#/t/${route.projectId}/${route.taskId}/${route.tool}${route.item ? `/${route.item}` : ''}`;
+		case 'notes':
+			return '#/notes';
+		case 'note':
+			return `#/notes/${route.noteId}`;
 	}
 }
 const listeners = new Set<() => void>();
@@ -146,6 +164,10 @@ export function replaceRoute(route: Route) {
 /** ×, a swipe down, Esc and the system «back» all close a sheet the same way. */
 export function back() {
 	history.back();
+}
+/** spec/remote-access-and-mobile#phone-notes: the open sheet and the screen under it go at once — a note just deleted. */
+export function leaveScreen() {
+	history.go(current.sheet ? -2 : -1);
 }
 export function closeSheet() {
 	if (current.sheet) history.back();

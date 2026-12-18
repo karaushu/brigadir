@@ -34,6 +34,7 @@ import { SwipeRow } from '../ui/Swipe';
 import { navigate, openSheet } from '../router';
 import { useMobile } from '../store';
 import { PushCard } from './Push';
+import { NotesRow } from './Notes';
 import { retryLink } from '../data';
 import { useConnection } from '../context';
 import { Loading } from '../ui/Loading';
@@ -241,6 +242,7 @@ export function Home({ locale }: { locale: Locale }) {
 							)}
 						</>
 					)}
+					<NotesRow locale={locale} />
 					<div className={offline ? s.dim : s.frames}>
 						{(workspace?.projects ?? []).map((project) => {
 							const all = tasksOf(project.id),

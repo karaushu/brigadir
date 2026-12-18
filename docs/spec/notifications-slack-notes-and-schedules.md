@@ -355,6 +355,7 @@ A note is a plain Markdown file with an optional project and one persistent agen
 - **Notes** section in the section rail, `View ▸ Notes` `Ctrl+Command+3` (Windows/Linux `Alt+3`); see [Sidebar](sidebar.md#rail-sections). `File ▸ New note` has no shortcut.
 - The section's sidebar: filter field (`Filter notes`, searches titles and text: main reads the files, case-insensitive) and `New note` (a note without a project), then notes grouped like tasks — `No project` first (a grey 22 px tile with the note glyph in place of a project's) when it has notes, then every project of the workspace, one without notes as a header with `0` and no rows, so its `+` is always there; a filter leaves only groups with matches. A note whose project is not in the workspace is listed under `No project`. A project group's header ends with the `+` button (S, as the Tasks group's `New task`, `New note · <project>`) that creates a note in that project and opens it. Row: a 15 px note glyph in `--fg2` (also when chosen), title (`Untitled note` when empty), second line "edited … · N tasks"; whole-row hover and selection, `…` menu; ↑↓/↩.
 - The Notes screen in the main area: title bar `Notes`, then the open note and its chat (`Select a note` / `No notes yet` when empty: a 28 px `--fg3` note glyph and the title 14 / 600; `No notes yet` adds `New note`, L primary). There is no Notes tab on the project screen.
+- On the phone, notes are read and written without the chat: [Phone notes](remote-access-and-mobile.md#phone-notes).
 
 <a id="note-file"></a>
 ### Note file and header

@@ -1,0 +1,154 @@
+/* spec/remote-access-and-mobile#phone-notes: the notes list by project, a note's preview and its field. */
+.count {
+	font-size: 16px;
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+/* Home's row sits in the stack's own 16 gutter. */
+.flush.flush {
+	margin: 0;
+}
+.groups {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding-bottom: calc(40px + var(--safe-bottom));
+}
+/* A group's head: the project's dot (the note glyph for «No project»), the name, the count, «+» with its 44 target. */
+.head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 44px;
+	padding: 6px 4px 0 20px;
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: -0.1px;
+	color: var(--fg2);
+}
+.head > svg {
+	flex: none;
+}
+.headCount {
+	font-weight: 400;
+	color: var(--fg3);
+}
+.space {
+	flex: 1 1 auto;
+}
+.headNew {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 22px;
+	color: var(--accent);
+}
+.headNew:active:not(:disabled) {
+	background: var(--segment-press);
+}
+.headNew:disabled {
+	opacity: 0.45;
+}
+.dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+.tasks {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+.tick {
+	flex: none;
+	color: var(--accent);
+}
+.error {
+	margin: 0 16px 6px;
+	font-size: 13px;
+	color: var(--red);
+}
+/* An empty list, an empty note, one that cannot open: the glyph, the title (and an action), no explanation. */
+.empty {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 48px 16px;
+	color: var(--fg3);
+	text-align: center;
+}
+.empty > b {
+	font-size: 17px;
+	font-weight: 600;
+	color: var(--fg);
+}
+.empty > button {
+	margin-top: 8px;
+	min-width: 200px;
+}
+/* Under the segments: saving, or a save that failed with Retry. */
+.save {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding-top: 8px;
+	font-size: 13px;
+	color: var(--fg3);
+}
+.failed {
+	flex: 1 1 auto;
+	color: var(--red);
+}
+.retry {
+	flex: none;
+	min-height: 32px;
+	padding: 0 4px;
+	font-size: 15px;
+	font-weight: 500;
+	color: var(--accent);
+}
+/* The note's own marks: a checkbox or a radio at the start of an item toggles its line. */
+.preview :is(input[type='checkbox'], input[type='radio']) {
+	width: 18px;
+	height: 18px;
+	margin: 0 8px 0 0;
+	vertical-align: -3px;
+	accent-color: var(--accent);
+}
+.preview li:has(> input[data-note-line]),
+.preview li:has(> p > input[data-note-line]) {
+	list-style: none;
+	margin-left: -22px;
+}
+/* The text, as typed: the whole screen under the segments, above the keyboard. */
+.field {
+	flex: 1 1 auto;
+	min-height: 0;
+	width: 100%;
+	padding: 14px 16px calc(24px + var(--safe-bottom));
+	border: 0;
+	outline: none;
+	resize: none;
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 15px;
+	line-height: 22px;
+}
+:root[data-keyboard] .field {
+	padding-bottom: 16px;
+}
+.field::placeholder {
+	color: var(--fg3);
+}
+/* The caret marks the field; a ring round the whole screen would not. */
+:global(html[data-touch]) .field:focus-visible {
+	outline: none;
+}

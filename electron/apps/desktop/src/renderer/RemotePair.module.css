@@ -89,3 +89,29 @@
 	font-size: var(--text-12);
 	color: var(--amber-text);
 }
+/* spec/remote-access-and-mobile#phone-pairing-qr: the phone row under an open code — the QR, then what to do with it and the address. */
+.phone {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding-top: 14px;
+	border-top: 0.5px solid var(--hair);
+}
+.phoneText {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	min-width: 0;
+	font-size: var(--text-12-5);
+	line-height: 17px;
+	color: var(--fg2);
+}
+.phoneText > b {
+	font-size: var(--text-13);
+	font-weight: 600;
+	color: var(--fg);
+}
+.phoneText > .mono {
+	overflow-wrap: anywhere;
+	color: var(--fg3);
+}

@@ -6,6 +6,7 @@ import { create } from 'zustand';
 import type {
 	AgentProvider,
 	Locale,
+	NoteSummary,
 	QuotaSnapshot,
 	SidebarFilter,
 	WorkspaceSnapshot,
@@ -45,6 +46,9 @@ type State = {
 	/** When the workspace was last read (ms): «Дані станом на 09:12» while the machine is away. */
 	syncedAt: number | null;
 	quota: QuotaSnapshot | null;
+	/** spec/remote-access-and-mobile#phone-notes: the machine's notes module, and its notes while it is on (null — not read yet). */
+	notesModule: boolean;
+	notes: NoteSummary[] | null;
 	link: Link;
 	rtt: number | null;
 	filter: SidebarFilter;
@@ -54,6 +58,7 @@ type State = {
 	lastProject: string | null;
 	setWorkspace(value: WorkspaceSnapshot): void;
 	setQuota(value: QuotaSnapshot): void;
+	setNotes(module: boolean, notes: NoteSummary[] | null): void;
 	setLink(link: Link, rtt?: number | null): void;
 	setFilter(filter: SidebarFilter): void;
 	setTheme(theme: ThemeChoice): void;
@@ -67,6 +72,8 @@ export const useMobile = create<State>((set, get) => ({
 	workspace: null,
 	syncedAt: null,
 	quota: null,
+	notesModule: false,
+	notes: null,
 	link: 'on',
 	rtt: null,
 	filter: null,
@@ -75,6 +82,7 @@ export const useMobile = create<State>((set, get) => ({
 	lastProject: local.read('brigadir.project'),
 	setWorkspace: (workspace) => set({ workspace, syncedAt: Date.now() }),
 	setQuota: (quota) => set({ quota }),
+	setNotes: (notesModule, notes) => set({ notesModule, notes }),
 	setLink: (link, rtt) => set(rtt === undefined ? { link } : { link, rtt }),
 	setFilter: (filter) => set({ filter }),
 	setTheme: (theme) => {

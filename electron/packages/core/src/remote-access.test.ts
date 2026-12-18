@@ -15,6 +15,10 @@ import {
 	remoteNetworkName,
 	isAgentLoginRelayRequest,
 	loopbackRedirect,
+	normalizePairingCode,
+	pairingAlphabet,
+	pairingCodeFromHash,
+	phonePairingUrl,
 } from './remote-access';
 import { defaultAppSettings, isAppSettings } from './settings';
 import { commandModule, defaultModules, moduleOffMessages } from './modules';
@@ -265,5 +269,69 @@ describe('security review R2–R4, V8: names that read as what they are', () => 
 		expect(isMachineName('Dev’s ThinkPad')).toBe(true);
 		for (const mark of ['\u202E', '\u202D', '\u2066', '\u2069', '\u200F', '\u061C'])
 			expect(isMachineName(`studio${mark}x`)).toBe(false);
+	});
+});
+
+describe('the pairing QR address (spec/remote-access-and-mobile#phone-pairing-qr)', () => {
+	it('puts the code in the fragment of the phone page', () => {
+		expect(phonePairingUrl('mac.tail1234.ts.net', 'ABCD2345')).toBe(
+			'https://mac.tail1234.ts.net/#pair=ABCD2345'
+		);
+		const url = new URL(phonePairingUrl('mac.tail1234.ts.net:8443', 'ABCD2345'));
+		expect(url.protocol).toBe('https:');
+		expect(url.pathname).toBe('/');
+		expect(url.search).toBe('');
+		expect(url.hash).toBe('#pair=ABCD2345');
+	});
+	it('reads the code back from the address the QR opens', () => {
+		for (const code of ['ABCD2345', '00000000', 'ZZZZZZZZ', pairingAlphabet.slice(0, 8)]) {
+			const hash = new URL(phonePairingUrl('mac.tail1234.ts.net', code)).hash;
+			expect(pairingCodeFromHash(hash)).toBe(code);
+		}
+		// The code as the computer shows it, 4 + 4: the browser escapes the space.
+		const shown = new URL(phonePairingUrl('mac.tail1234.ts.net', formatPairingCode('ABCD2345')));
+		expect(shown.hash).toBe('#pair=ABCD%202345');
+		expect(pairingCodeFromHash(shown.hash)).toBe('ABCD2345');
+	});
+	it('normalises the code as a typed one', () => {
+		for (const hash of [
+			'#pair=abcd2345',
+			'#pair=ABCD-2345',
+			'#pair=abcd-2345',
+			'#pair=ABCD 2345',
+			'#pair=ABCD%202345',
+			'#pair=AB.CD 23-45',
+			'#pair=ABCD\u00b72345',
+		])
+			expect([hash, pairingCodeFromHash(hash)]).toEqual([hash, 'ABCD2345']);
+		// Crockford look-alikes: O → 0, I and L → 1.
+		expect(pairingCodeFromHash('#pair=ABCDOIL5')).toBe('ABCD0115');
+		expect(pairingCodeFromHash('#pair=abcdoil5')).toBe(normalizePairingCode('abcdoil5'));
+	});
+	it('ignores any other fragment and any code that is not 8 characters of the alphabet', () => {
+		for (const hash of [
+			'',
+			'#',
+			'#/',
+			'#/notes',
+			'#/t/p/t',
+			'#pair=',
+			'#pair',
+			'pair=ABCD2345',
+			'#PAIR=ABCD2345',
+			'#pair=ABCD234',
+			'#pair=ABCD23456',
+			'#pair=ABCDU234',
+			'#pair=ABCD2345&x=1',
+			'#pair=ABCD2345#',
+			'#pair=ABCD/2345',
+			'#pair=ABCD%2D2345',
+			'#pair=ABCD_2345',
+			'#x=1&pair=ABCD2345',
+			`#pair=${'-'.repeat(25)}ABCD2345`,
+			`#pair=${'A'.repeat(32)}`,
+			`#pair=${'A'.repeat(200)}`,
+		])
+			expect([hash, pairingCodeFromHash(hash)]).toEqual([hash, null]);
 	});
 });

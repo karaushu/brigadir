@@ -437,6 +437,7 @@ function ThisMachine({
 				<RemotePair
 					locale={locale}
 					machine={status.machineName}
+					phoneHost={status.phone.listening ? status.phone.host : null}
 					close={(device) => {
 						setDialog(null);
 						if (device) setFresh(device);
@@ -1037,9 +1038,10 @@ function PhoneSection({
 	// Tailscale is asked only while the phone's switch is on: off, nothing is known and no step is ticked.
 	const known = phone.enabled && !missing;
 	const address = known && phone.host ? `https://${phone.host}` : null;
-	const [before, after] = t(locale, 'Open {address} on the phone and enter the code.').split(
-		'{address}'
-	);
+	const [before, after] = t(
+		locale,
+		'Scan the QR in Add device with the phone’s camera, or open {address} on the phone and enter the code.'
+	).split('{address}');
 	return (
 		<SettingsSection title={t(locale, 'Phone')}>
 			<SettingsRow

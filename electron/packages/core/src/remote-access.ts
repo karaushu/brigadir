@@ -119,6 +119,19 @@ export function isPairingCode(value: unknown): value is string {
 		[...value].every((char) => pairingAlphabet.includes(char))
 	);
 }
+/**
+ * spec/remote-access-and-mobile#phone-pairing-qr: the pairing QR's address — the phone page with the code in the fragment, which a browser never sends in
+ * a request.
+ */
+export function phonePairingUrl(host: string, code: string): string {
+	return `https://${host}/#pair=${code}`;
+}
+/** The code a pairing QR put in the address (`#pair=…`), normalised; null for anything else. */
+export function pairingCodeFromHash(hash: string): string | null {
+	const match = /^#pair=([A-Za-z0-9\-\s.·]{1,32})$/.exec(hash.replace(/%20/g, ' '));
+	const code = match ? normalizePairingCode(match[1]!) : '';
+	return isPairingCode(code) ? code : null;
+}
 /** `ABCD EFGH`, the way the working machine shows it (spec/remote-access-and-mobile#module-and-settings). */
 export function formatPairingCode(code: string): string {
 	return `${code.slice(0, 4)} ${code.slice(4)}`;

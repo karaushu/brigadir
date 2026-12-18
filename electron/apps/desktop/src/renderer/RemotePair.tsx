@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
 	formatPairingCode,
 	pairingAttemptsLeft,
+	phonePairingUrl,
 	t,
 	type Locale,
 	type RemotePairing,
@@ -10,6 +11,7 @@ import { Button } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { TextInput } from './ui/Input';
 import { ModalDialog } from './ui/ModalDialog';
+import { QrCode } from './ui/QrCode';
 import { notify } from './ui/Toast';
 import { fill, rich, shortKey, addressNetwork } from './remote-text';
 import styles from './RemotePair.module.css';
@@ -17,18 +19,23 @@ import styles from './RemotePair.module.css';
 /**
  * spec/remote-access-and-mobile#architecture, spec/remote-access-and-mobile#module-and-settings: `Add device` on the working machine — a fresh code 4 + 4 for 5 minutes
  * and its countdown, then the device's name to confirm. An expired code is struck out with `New code`; five wrong codes
- * close the window with a toast; `Pair` ends it with a toast and the new row lit. Esc stops the pairing.
+ * close the window with a toast; `Pair` ends it with a toast and the new row lit. Esc stops the pairing. While the phone listener runs, an
+ * open code also has the pairing QR (spec/remote-access-and-mobile#phone-pairing-qr).
  */
 export function RemotePair({
 	locale,
 	machine,
+	phoneHost: initialHost,
 	close,
 }: {
 	locale: Locale;
 	machine: string;
+	/** The phone page's host while the phone listener runs, else null: no QR. */ phoneHost:
+		string | null;
 	/** The device's name when it paired. */ close(device?: string): void;
 }) {
 	const [pairing, setPairing] = useState<RemotePairing | null>(null),
+		[phoneHost, setPhoneHost] = useState(initialHost),
 		[name, setName] = useState(''),
 		[busy, setBusy] = useState(false),
 		[now, setNow] = useState(Date.now()),
@@ -42,7 +49,10 @@ export function RemotePair({
 		close(device);
 	};
 	useEffect(() => {
-		const stop = window.brigadir.onRemoteStatus((status) => setPairing(status.pairing));
+		const stop = window.brigadir.onRemoteStatus((status) => {
+			setPairing(status.pairing);
+			setPhoneHost(status.phone.listening ? status.phone.host : null);
+		});
 		void window.brigadir
 			.startRemotePairing()
 			.then(setPairing)
@@ -151,6 +161,24 @@ export function RemotePair({
 					</span>
 					{t(locale, 'Waiting for a device…')}
 				</div>
+				{phoneHost && pairing.code && (
+					<div className={styles.phone} data-remote-pair-qr>
+						<QrCode
+							text={phonePairingUrl(phoneHost, pairing.code)}
+							size={112}
+							label={t(locale, 'Pairing QR')}
+						/>
+						<div className={styles.phoneText}>
+							<b>{t(locale, 'On a phone')}</b>
+							<span>
+								{t(locale, 'Scan it with the camera: Brigadir opens with the code filled in.')}
+							</span>
+							<span className={styles.mono} data-small>
+								{phoneHost}
+							</span>
+						</div>
+					</div>
+				)}
 				{/* A wrong code spent a try (five in all, spec/remote-access-and-mobile#architecture). */}
 				{pairing.attemptsLeft < 5 && (
 					<p className={styles.tries} role="alert">

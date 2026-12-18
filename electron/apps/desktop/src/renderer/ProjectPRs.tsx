@@ -6,6 +6,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
 	draftCount,
+	handedCount,
 	isOpenPR,
 	prColumns,
 	prKeyOf,
@@ -692,8 +693,31 @@ export function ProjectReview({
 				})
 			}
 			onOpenReview={(review) => openReviewTask(review)}
-			onAgentFix={async () => {
+			onAgentFix={async (sendComments, owner) => {
 				try {
+					// spec/pull-requests-and-ci#review-modal: the PR's own task gets the fixes in its chat.
+					if (owner) {
+						const result = await window.brigadir.startPullRequestAgent(
+							task,
+							open,
+							'fix',
+							sendComments
+						);
+						await deliverPrompt(result.task, result.prompt);
+						closeReview(task);
+						showToast(
+							t(locale, '{n} handed to the agent').replace(
+								'{n}',
+								handedCount(locale, result.count, result.threads ?? 0)
+							),
+							{
+								label: t(locale, 'Open'),
+								run: () =>
+									useWorkspace.getState().selectTask(result.task.projectId, result.task.id),
+							}
+						);
+						return true;
+					}
 					quickTask({ projectId: task.projectId, ...(await prFixQuickTask(task, open, locale)) });
 					closeReview(task);
 					return true;

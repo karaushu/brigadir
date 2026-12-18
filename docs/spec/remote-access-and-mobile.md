@@ -57,6 +57,7 @@ The phase names appear in code comments and test names.
 | W1 | Phone home, project, chat, composer, questions and permissions, new task |
 | W2 | Phone Changes, PR with merge, files, read-only terminal |
 | W3 | Phone project PR list and board |
+| W4 | Phone notes, pairing QR |
 
 <a id="module-and-settings"></a>
 ## Module and settings
@@ -96,6 +97,7 @@ Each device pairs once. After that it connects with one click and the password.
   - States: code expired (`The code no longer works`) and attempts used up (`Pairing stopped: 5 wrong codes`).
   - After the right code, the machine asks the person to confirm the device's name and address (`The device entered the right code and wants to control this machine.`), with `Pair` or decline.
   - Five wrong codes close the pairing window.
+  - While the phone listener runs, an open code also shows the [pairing QR](#phone-pairing-qr) for a phone.
 - **On the device**, `New machine…` lists machines found by mDNS (`On this network`, with `already paired` marks) and offers `Enter an address…`, which takes an IP or name and a port (default 7420).
   - The code goes into 8 cells (4 + 4). A paste is split across the cells.
   - A wrong code shows "the code did not match · N tries left".
@@ -560,7 +562,8 @@ The phone is a remote control, not a development environment. It is for answerin
 | Full PR: overview, checks, comments, Ask the agent, review (approve, request changes), merge, resolve conflicts by agent | Remote access and module management |
 | Read-only files (CodeMirror, no LSP) and Markdown preview | Manual conflict resolution, line review drafts, Apply on agent answers, Open in sheet |
 | Read-only terminal output | Collapsing crews, editing the plan copy |
-| Agent usage (subscription limits) and context % in the composer | |
+| Agent usage (subscription limits) and context % in the composer | The note chat, tasks from a note, `Copy as file`, the note's `/` menu and list helpers |
+| Notes: the list by project, reading (Markdown preview with checkboxes), writing, a note's project, deleting | |
 
 <a id="phone-network"></a>
 ### Network: Tailscale only
@@ -626,6 +629,14 @@ The phone is a remote control, not a development environment. It is for answerin
 - **CPace** comes from the same module, without `node:crypto`: randomness from `@noble/hashes`, constant-time tag comparison. The browser gets the subset `@brigadir/remote/web` (CPace, frame codec, protocol, base64).
 - **Binding.** CI = lv_cat(`brigadir-web-pair-1`, origin). TLS ends at Tailscale and there is no client certificate, so CPace is bound to the origin and the passkey registration to the same WebSocket.
 - **Steps**: `pair-hello` → `pair-a` → `pair-b` → `pair-confirm` → `pair-register` (passkey creation options) → the person taps `Create a passkey` (Safari needs this gesture) → `pair-credential` (within 2 min; carries an optional `device` name) → verification → name confirmation on the machine (fingerprint = SHA-256 of the credential id) → the device is recorded with `kind: 'phone'` → `paired`.
+<a id="phone-pairing-qr"></a>
+- **The pairing QR.** While the phone listener runs (`phone.listening` with a known `host`), `Add a device` shows a phone row under an open code: a QR of `https://<host>/#pair=<code>`, then `On a phone` and `Scan it with the camera: Brigadir opens with the code filled in.` with the address in monospace.
+  - The QR is 112 px: dark modules on a light plate in both themes (`--qr-ink` on `--qr-paper`, radius 8), a quiet zone of 4 modules, error correction M, byte mode. The encoder is `core/qr.ts`.
+  - It shows only beside an open code. `New code` redraws it with the new code; an expired code, the exhausted window and the confirmation step show none, and it is never drawn when the phone listener is off.
+  - It carries nothing a typed code does not already reveal: the address is the one `Steps` shows, and the code is the one printed beside it, valid as long as it is, with the same 5 tries.
+  - The code travels in the fragment. A browser never sends a fragment in a request, so neither Tailscale, the listener nor a log sees it, and `Referrer-Policy: no-referrer` keeps it out of other sites.
+  - The sign-in page reads `#pair=` before it draws and removes it from the address at once (`history.replaceState` to `/`), so it stays in neither the history nor a Home Screen bookmark. A value that is not 8 characters after `normalizePairingCode` is ignored.
+  - With a code from the QR, the page opens the pairing step with the cells filled and `Pair` enabled, even on a phone that is already paired, because the scan asks for pairing. `Pair` is still a tap, and from there the steps are those of a typed code.
 - **If declined**, the phone keeps a passkey with no record, and the page calls `PublicKeyCredential.signalUnknownCredential` where it exists.
 - **Phone UI.**
   - Eight cells sit over one `one-time-code` field, and `Pair` is enabled at the eighth character.
@@ -671,6 +682,7 @@ The phone is a remote control, not a development environment. It is for answerin
 | `moveTask` | Any board column (`isBoardColumn`). Main refuses moves outside `boardMove` (`This move is not allowed`) |
 | `archiveTask` | `allow`. Main refuses while the agent works (`canArchive`) |
 | `createProposedTask`, `declineProposedTask` | Task key plus a non-empty id |
+| `listNotes`, `readNote`, `searchNotes`, `createNote`, `writeNote`, `setNoteProject`, `deleteNote`, `onNotesChanged` | `allow` ([Notes](#phone-notes)). The note chat, `noteMenu`, the note's copy, project and attach menus and `linkNoteTask` stay `deny` |
 | `openMainTree` | `allow`: the hidden main-tree record for PR writes without a task |
 | `onRemoteMenu`, `onRemoteDialog`, `answerRemoteUi` | `allow`: menus and message boxes appear as sheets. Folder, file and page-dialog requests are answered `null` |
 | Remote access, slack, schedules, appearance, layout writes, `collapseCrew`, `restartApp` | `deny` |
@@ -700,7 +712,7 @@ The phone is a remote control, not a development environment. It is for answerin
 
 - **The app.** `renderer-mobile/app.tsx` mounts `MobileApp` on the sign-in connection and sets `window.brigadir = createDesktopBridge(...)` over the WebSocket transport. Shared renderer modules (`session-read`, `session-events`, `markdown`, `ui/`) work unchanged.
 - **Navigation is a stack in `history`.**
-  - Routes: `#/` (Home), `#/p/<project>` (and `/pr`), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, and the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`.
+  - Routes: `#/` (Home), `#/p/<project>` (and `/pr`), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`, and `#/notes`, `#/notes/<note>` ([Notes](#phone-notes)).
   - URLs hold only opaque ids issued by main, never paths. A URL with broken `%`-encoding opens Home.
   - An open sheet is its own history entry.
   - System back (iOS edge swipe, Android button or gesture), the sheet's × (`ui/PopupClose` with `touch`: a 16 × in a 44 target with a 30 `--tint2` circle, labelled "Close"), a swipe down on the handle or header (> 25 % of the sheet height or a quick flick) and Esc from a keyboard all call `history.back()`.
@@ -855,6 +867,29 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
   - A PR without a task offers `Review with an agent`. A sheet shows the reviewer agent (the machine's default provider and model) and where it works, with Quick as the default and worktree as the other option. It calls `startPullRequestAgent(…, 'review', false, where)` and opens the new task's chat.
   - A conflict with base (`mergeBlock` `conflicts`) offers only resolution by agent (`resolvePullRequestConflicts(…, 'agent')`). A task already on the PR branch gets the prompt, otherwise a new task starts with it.
 
+<a id="phone-notes"></a>
+### Notes
+
+The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-entry)) to read and write on the phone. The note chat and tasks from a note stay on the computer.
+
+- **Entry.** Home has a `Notes` row in its own group (the note glyph on a raised tile, the count of notes, a chevron) above the project frames, after the push card and `Waiting for you`. It shows while the machine's `notes` module is on (`readSettings` at sign-in and at each reconnect) and opens `#/notes`.
+- **Notes screen.** The nav bar: back to Home, the title `Notes`, and "+" (`New note`, a note without a project).
+  - Under it, the search field `Filter notes`. Titles match at once, and `searchNotes` adds the notes whose text matches 120 ms after the last key, as on the computer; an empty field shows the whole list.
+  - Notes are grouped as on the computer: `No project` first (a note whose project is not in the workspace counts as one), then each project with notes in Home's order. A group head is the project's dot and name (the `No project` head has the note glyph) and ends with "+" (44 pt, `New note · <project>`), which creates a note in that project and opens it.
+  - A row is a `SheetRow` card: a 30 pt tile with the note glyph, the title (`Untitled note` when empty), and the second line `edited {time} · N tasks` (the tasks part only when there are any). The whole row opens the note.
+  - The list follows `notes:changed`. States: loading rows, `No notes yet` with `New note` (XL), `No matches` for a search without matches, and while the machine is away the cached list dimmed, with no "+".
+- **Note screen** (`#/notes/<note>`). The nav bar: back to `Notes`, the title (`Untitled note` when empty) with the project name (or `No project`) under it, and ⋯.
+  - Under the bar, `Preview | Text` segments (`ui/Segments` L). A note opens in Preview, an empty one in Text. The choice is not remembered.
+  - **Preview** is the note's own renderer (`renderNote`: line breaks as typed, no raw HTML, no remote images). Checkboxes and radios toggle their line in the text, as on the computer. A link `brigadir://task/<project>/<task>` opens the task's chat; `http(s)` and `mailto` open the phone's browser; anything else does nothing. An empty note shows `Empty note` with `Write`, which switches to Text.
+  - **Text** is a plain `<textarea>` at 15 / 22 over the whole screen, above the keyboard (`--vv-height`), with the system's spelling and autocapitalisation. Markdown helpers, the `/` menu and the list helpers are the computer's only.
+  - **Saving** follows the computer ([concurrent changes](notifications-slack-notes-and-schedules.md#note-concurrent)): 500 ms after the last edit, one save at a time, each with the file text its edit started from, so main merges a file changed elsewhere and the field takes the merged text. A save also runs when the screen closes or the app goes to the background (`visibilitychange`). While a save waits or runs, the nav bar's second line adds `· Saving…`; nothing in the text moves. A failed save puts `Could not save the note. Changes are kept.` with `Retry` under the segments, and the text stays.
+  - **Changes from elsewhere** (the computer, its note chat, a Slack append) re-read the note when none of the phone's edits waits or saves.
+  - **⋯ sheet**: `Project` (its sub-line is the current project) opens the project sheet, `Copy Markdown` puts the text on the clipboard, and `Delete note…` (danger) asks in a sheet `Delete the note?` with `The note and its chat will be deleted. Tasks from it stay.` and `Cancel` / `Delete`. After deleting, the screen goes back to the list.
+  - **Project sheet**: `No project`, then the workspace's projects with their dots; the current one is checked. Picking calls `setNoteProject` and closes the sheet.
+  - **States.** Loading rows; `The note is too large to open` (the note glyph and the title) for a note over 512 KiB, with ⋯ still offering Project and Delete; a note deleted elsewhere shows `The note was deleted`, and one that cannot be read `Could not open the note.` While the machine is away, a note this page has read opens from page memory in Preview, read-only: no Text, no ⋯, and checkboxes do not toggle.
+  - Deleting from the phone leaves the note's screen with its sheet, back to where the note was opened from.
+- **New note.** "+" calls `createNote(project, '')` and opens the new note in Text with the focus in the field. A failure says `Could not create the note.` above the list.
+
 <a id="phone-connection"></a>
 ### Connection states
 
@@ -884,7 +919,7 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
   | 2 | `Turn on HTTPS in the tailnet’s DNS settings.` + `Open the admin console` (`https://login.tailscale.com/admin/dns`) | `tailscale status --json` has `CertDomains`, or serve already works |
   | 3 | `Run once on this machine:` + the command (monospace 10.5 px on `--tint`) and an S copy `IconButton` (copy, then tick) | serve routes the address here |
   | 4 | `Click Add device below to get a code.` | A phone is paired |
-  | 5 | `Open {address} on the phone and enter the code.` (before the address is known: `the machine’s tailnet address`) | A phone is paired |
+  | 5 | `Scan the QR in Add device with the phone’s camera, or open {address} on the phone and enter the code.` (before the address is known: `the machine’s tailnet address`) | A phone is paired |
 
 - **Connect list hints.**
   - An expanded machine row that did not answer and has no Tailscale address shows `Outside the LAN, only through Tailscale on both computers.` with the link under the password field.

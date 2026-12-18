@@ -13,6 +13,7 @@ import { Home } from './screens/Home';
 import { Project } from './screens/Project';
 import { Task } from './screens/Task';
 import { Tool } from './screens/Tool';
+import { NoteScreen, NotesScreen } from './screens/Notes';
 import { ProjectPullRequest } from './tools/PullRequest';
 import {
 	FilterSheet,
@@ -67,6 +68,10 @@ function Screens({ locale }: { locale: Locale }) {
 			/>
 		) : route.screen === 'task' ? (
 			<Task projectId={route.projectId} taskId={route.taskId} locale={locale} />
+		) : route.screen === 'notes' ? (
+			<NotesScreen locale={locale} />
+		) : route.screen === 'note' ? (
+			<NoteScreen noteId={route.noteId} locale={locale} />
 		) : route.screen === 'tool' ? (
 			<Tool
 				projectId={route.projectId}

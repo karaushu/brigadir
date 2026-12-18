@@ -235,3 +235,78 @@ describe('voice (spec/voice#voice-session: the phone has no voice)', () => {
 			expect(webEventAllowed(channel)).toBe(false);
 	});
 });
+
+describe('notes on the phone (spec/remote-access-and-mobile#phone-notes)', () => {
+	const noteMethods = [
+		'listNotes',
+		'readNote',
+		'searchNotes',
+		'createNote',
+		'writeNote',
+		'setNoteProject',
+		'deleteNote',
+		'onNotesChanged',
+	] as const;
+	it('lets a phone read, search, create, write, move and delete notes, and follow their changes', () => {
+		for (const method of noteMethods)
+			expect([method, webChannels[method]]).toEqual([method, 'allow']);
+		for (const channel of [
+			'notes:list',
+			'notes:read',
+			'notes:search',
+			'notes:create',
+			'notes:write',
+			'notes:set-project',
+			'notes:delete',
+		])
+			expect([channel, webCallRefusal(channel, [])]).toEqual([channel, null]);
+		expect(webEventAllowed('notes:changed')).toBe(true);
+	});
+	it('keeps the note chat, the note menus and tasks from a note on the computer', () => {
+		for (const method of [
+			'noteMenu',
+			'readNoteChat',
+			'sendNoteChat',
+			'readNoteChatSlashCatalog',
+			'attachNoteChatFile',
+			'stopNoteChat',
+			'undoNoteEdit',
+			'onNoteChatEvent',
+			'onVoiceOpenNote',
+			'noteCopyMenu',
+			'noteProjectMenu',
+			'noteTaskProjectMenu',
+			'attachNote',
+			'linkNoteTask',
+		] as const satisfies readonly IpcMethod[])
+			expect([method, webChannels[method]]).toEqual([method, 'deny']);
+		for (const channel of [
+			'notes:chat-read',
+			'notes:chat-send',
+			'notes:chat-stop',
+			'notes:chat-undo',
+			'notes:chat-slash',
+			'notes:chat-attach-file',
+			'notes:menu',
+			'notes:task-project-menu',
+			'notes:attach',
+			'notes:link-task',
+			'notes:copy-menu',
+			'notes:project-menu',
+		])
+			expect([channel, webCallRefusal(channel, [])]).toEqual([
+				channel,
+				'Not available from a phone.',
+			]);
+		expect(webEventAllowed('notes:chat-event')).toBe(false);
+	});
+	it('still validates what a phone sends to the note rows', () => {
+		const rows = (channel: string) => ipcInvokeRows.get(channel)!;
+		expect(rows('notes:read').validate(['note-abc'])).toBe(true);
+		expect(rows('notes:read').validate(['../x'])).toBe(false);
+		expect(rows('notes:set-project').validate(['note-abc', null])).toBe(true);
+		expect(rows('notes:set-project').validate(['note-abc', 'a b'])).toBe(false);
+		expect(rows('notes:search').validate(['x'.repeat(257)])).toBe(false);
+		expect(rows('notes:delete').validate(['settings'])).toBe(false);
+	});
+});

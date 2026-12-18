@@ -243,6 +243,12 @@
 [data-palette='dark'] {
 	--accent-text: color-mix(in srgb, var(--accent) 78%, #ffffff);
 }
+/* spec/remote-access-and-mobile#phone-pairing-qr: a QR stays dark on light in every theme and contrast — that is how phone cameras read it. */
+:root,
+[data-palette] {
+	--qr-ink: #000000;
+	--qr-paper: #ffffff;
+}
 :root[data-accent='system'][data-accent-text='dark'] {
 	--selfg: rgba(0, 0, 0, 0.85);
 }

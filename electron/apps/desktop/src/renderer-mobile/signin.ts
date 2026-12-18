@@ -6,7 +6,13 @@
  * asleep or unreachable, the session ended, the phone revoked.
  */
 import './signin.css';
-import { normalizePairingCode, selectLocale, t, type MessageKey } from '@brigadir/core';
+import {
+	normalizePairingCode,
+	pairingCodeFromHash,
+	selectLocale,
+	t,
+	type MessageKey,
+} from '@brigadir/core';
 import {
 	CPaceParty,
 	fromBase64,
@@ -724,4 +730,11 @@ addEventListener('popstate', () => {
 });
 if ('serviceWorker' in navigator)
 	void navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => {});
-openLogin();
+// spec/remote-access-and-mobile#phone-pairing-qr: the pairing QR opens this page with the code in the fragment. It leaves the address at once, so it
+// stays in neither the history nor a Home Screen bookmark; the pairing step opens with the cells filled, and «back» is the sign-in.
+const scanned = pairingCodeFromHash(location.hash);
+if (location.hash.startsWith('#pair=')) history.replaceState(null, '', '/');
+if (scanned) {
+	history.pushState({ page: 'pair' }, '');
+	openPairing(null, scanned);
+} else openLogin();

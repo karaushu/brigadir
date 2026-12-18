@@ -162,6 +162,7 @@ export * from './panel-window';
 export * from './utf8';
 export * from './ipc-channels';
 export * from './remote-access';
+export * from './qr';
 export * from './web-channels';
 export * from './remote-ui';
 export * from './image-size';

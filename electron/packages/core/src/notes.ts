@@ -90,3 +90,37 @@ export function withNoteTaskLine(text: string, line: string, after: number | nul
 	else lines.splice(at, 0, line);
 	return lines.join('\n');
 }
+/**
+ * spec/notifications-slack-notes-and-schedules#notes-entry, spec/remote-access-and-mobile#phone-notes: the notes a filter shows — a title matches at once, and `found`
+ * (main's search of the texts for that same needle) adds the notes whose text matches.
+ */
+export function filterNotes(
+	notes: readonly NoteSummary[],
+	needle: string,
+	found: { query: string; ids: ReadonlySet<string> } | null
+): NoteSummary[] {
+	const query = needle.trim().toLowerCase();
+	if (!query) return [...notes];
+	return notes.filter(
+		(note) =>
+			note.title.toLowerCase().includes(query) || (found?.query === query && found.ids.has(note.id))
+	);
+}
+/**
+ * The notes grouped as the sidebar draws them: `No project` first (`project` null — also a note whose project is not in the
+ * workspace), then each project with notes in the workspace's order. Empty groups are left out.
+ */
+export function noteGroups<P extends { id: string }>(
+	notes: readonly NoteSummary[],
+	projects: readonly P[]
+): { id: string; project: P | null; notes: NoteSummary[] }[] {
+	const known = new Set(projects.map((project) => project.id));
+	const group = (note: NoteSummary) =>
+		note.project && known.has(note.project) ? note.project : '';
+	return [
+		{ id: '', project: null as P | null },
+		...projects.map((project) => ({ id: project.id, project })),
+	]
+		.map((item) => ({ ...item, notes: notes.filter((note) => group(note) === item.id) }))
+		.filter((item) => item.notes.length > 0);
+}

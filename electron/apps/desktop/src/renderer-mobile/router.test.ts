@@ -1,0 +1,141 @@
+import { beforeAll, describe, expect, it, vi } from 'vitest';
+import type { Route, Sheet } from './router';
+
+/*
+ * spec/remote-access-and-mobile#phone-notes, spec/remote-access-and-mobile#phone-app: the router reads `location.hash` when it
+ * loads, so the page's globals are stubbed before the module is imported.
+ */
+const history = {
+	pushState: vi.fn(),
+	replaceState: vi.fn(),
+	go: vi.fn(),
+	back: vi.fn(),
+};
+let popstate: ((event: { state: unknown }) => void) | null = null;
+let router: typeof import('./router');
+beforeAll(async () => {
+	vi.stubGlobal('location', { hash: '#/notes/note-opened' });
+	vi.stubGlobal('history', history);
+	vi.stubGlobal(
+		'addEventListener',
+		(type: string, listener: (event: { state: unknown }) => void) => {
+			if (type === 'popstate') popstate = listener;
+		}
+	);
+	router = await import('./router');
+});
+
+describe('note addresses (spec/remote-access-and-mobile#phone-notes)', () => {
+	it('opens the notes list and one note by its id', () => {
+		expect(router.parseRoute('#/notes')).toEqual({ screen: 'notes' });
+		expect(router.parseRoute('#notes')).toEqual({ screen: 'notes' });
+		expect(router.parseRoute('#/notes/')).toEqual({ screen: 'notes' });
+		expect(router.parseRoute('#/notes/note-mj2k9x1234')).toEqual({
+			screen: 'note',
+			noteId: 'note-mj2k9x1234',
+		});
+		expect(router.parseRoute('#/notes/note-A_b-9')).toEqual({
+			screen: 'note',
+			noteId: 'note-A_b-9',
+		});
+		expect(router.parseRoute(`#/notes/note-${'x'.repeat(122)}`)).toEqual({
+			screen: 'note',
+			noteId: `note-${'x'.repeat(122)}`,
+		});
+	});
+	it('falls back to the list for anything that is not a note id', () => {
+		for (const id of [
+			'abc',
+			'note-',
+			'note',
+			'Note-abc',
+			`note-${'x'.repeat(123)}`,
+			'note-a.b',
+			'note-a%20b',
+			'note-%2E%2E',
+			'note-%E0',
+			'%6Eote-abc%2Fx',
+			'settings',
+		])
+			expect([id, router.parseRoute(`#/notes/${id}`)]).toEqual([id, { screen: 'notes' }]);
+	});
+	it('reads an escaped note id as main gave it', () => {
+		expect(router.parseRoute('#/notes/%6Eote-abc')).toEqual({ screen: 'note', noteId: 'note-abc' });
+	});
+	it('does not take a note id from another screen', () => {
+		expect(router.parseRoute('#/note/note-abc')).toEqual({ screen: 'home' });
+		expect(router.parseRoute('#/p/note-abc')).toEqual({ screen: 'project', projectId: 'note-abc' });
+	});
+	it('writes each route as an address that reads back as the same route', () => {
+		const routes: Route[] = [
+			{ screen: 'home' },
+			{ screen: 'notes' },
+			{ screen: 'note', noteId: 'note-mj2k9x1234' },
+			{ screen: 'note', noteId: `note-${'Z'.repeat(122)}` },
+			{ screen: 'project', projectId: 'p1' },
+			{ screen: 'project', projectId: 'p1', tab: 'pr' },
+			{ screen: 'pr', projectId: 'p1', scopeId: 's1', number: 42 },
+			{ screen: 'task', projectId: 'p1', taskId: 't1' },
+			{ screen: 'tool', projectId: 'p1', taskId: 't1', tool: 'terminal' },
+			{ screen: 'tool', projectId: 'p1', taskId: 't1', tool: 'file', item: 'a'.repeat(64) },
+		];
+		for (const route of routes) expect(router.parseRoute(router.routeHash(route))).toEqual(route);
+		expect(router.routeHash({ screen: 'notes' })).toBe('#/notes');
+		expect(router.routeHash({ screen: 'note', noteId: 'note-x' })).toBe('#/notes/note-x');
+	});
+});
+
+describe('note sheets and leaving a deleted note (spec/remote-access-and-mobile#phone-notes)', () => {
+	it('opens a deep link to a note over Home', () => {
+		router.startRouter();
+		expect(history.replaceState).toHaveBeenLastCalledWith(
+			{ route: { screen: 'home' }, sheet: null },
+			'',
+			'#/'
+		);
+		expect(history.pushState).toHaveBeenLastCalledWith(
+			{
+				route: { screen: 'note', noteId: 'note-opened' },
+				sheet: null,
+				under: { screen: 'home' },
+			},
+			'',
+			'#/notes/note-opened'
+		);
+	});
+	it('keeps the note address under its sheets, one history entry for the sheets in a row', () => {
+		const sheets: Sheet[] = [
+			{ kind: 'note-actions' },
+			{ kind: 'note-project' },
+			{ kind: 'note-delete' },
+		];
+		history.pushState.mockClear();
+		history.replaceState.mockClear();
+		for (const sheet of sheets) router.openSheet(sheet);
+		expect(history.pushState).toHaveBeenCalledTimes(1);
+		expect(history.replaceState).toHaveBeenCalledTimes(2);
+		expect(history.replaceState).toHaveBeenLastCalledWith(
+			{
+				route: { screen: 'note', noteId: 'note-opened' },
+				sheet: { kind: 'note-delete' },
+				under: { screen: 'home' },
+			},
+			'',
+			'#/notes/note-opened'
+		);
+	});
+	it('leaves the note and its open sheet at once, or the note alone without a sheet', () => {
+		router.leaveScreen();
+		expect(history.go).toHaveBeenLastCalledWith(-2);
+		// The browser steps back to the note itself, without the sheet.
+		popstate!({
+			state: {
+				route: { screen: 'note', noteId: 'note-opened' },
+				sheet: null,
+				under: { screen: 'home' },
+			},
+		});
+		router.leaveScreen();
+		expect(history.go).toHaveBeenLastCalledWith(-1);
+	});
+});

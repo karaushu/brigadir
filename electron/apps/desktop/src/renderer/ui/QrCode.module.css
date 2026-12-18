@@ -1,0 +1,13 @@
+/* spec/remote-access-and-mobile#phone-pairing-qr: the plate is the quiet zone; radius 8 rounds it without touching a module. */
+.qr {
+	display: block;
+	flex: none;
+	border-radius: 8px;
+	overflow: hidden;
+}
+.paper {
+	fill: var(--qr-paper);
+}
+.ink {
+	fill: var(--qr-ink);
+}

@@ -4749,6 +4749,10 @@ const uk = {
 	'Could not open the note.': 'Не вдалося відкрити нотатку.',
 	'Could not delete the note.': 'Не вдалося видалити нотатку.',
 	'Could not create the note.': 'Не вдалося створити нотатку.',
+	// spec/remote-access-and-mobile#phone-notes
+	'Empty note': 'Порожня нотатка',
+	Write: 'Писати',
+	'The note was deleted': 'Нотатку видалено',
 	'Could not read the notes.': 'Не вдалося прочитати нотатки.',
 	'Select a note': 'Вибери нотатку',
 	'The note is too large to open': 'Нотатка завелика, щоб її відкрити',
@@ -4889,7 +4893,13 @@ const uk = {
 	'Open the admin console': 'Відкрити адмінку',
 	'Run once on this machine:': 'Виконай раз на цій машині:',
 	'Click Add device below to get a code.': 'Натисни «Додати пристрій» нижче: машина покаже код.',
-	'Open {address} on the phone and enter the code.': 'Відкрий на телефоні {address} і введи код.',
+	'Scan the QR in Add device with the phone’s camera, or open {address} on the phone and enter the code.':
+		'Відскануй камерою телефона QR у «Додати пристрій» або відкрий на телефоні {address} і введи код.',
+	// spec/remote-access-and-mobile#phone-pairing-qr
+	'Pairing QR': 'QR для спарювання',
+	'On a phone': 'На телефоні',
+	'Scan it with the camera: Brigadir opens with the code filled in.':
+		'Відскануй камерою — Brigadir відкриється з уже введеним кодом.',
 	'the machine’s tailnet address': 'адресу машини в tailnet',
 	'Check again': 'Перевірити знову',
 	'The phone bundle is not built (out/renderer-mobile).':

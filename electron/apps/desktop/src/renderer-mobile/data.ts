@@ -15,9 +15,31 @@ export async function loadWorkspace() {
 		// The machine is away: the cache stays and the link says so.
 	}
 }
+/**
+ * spec/remote-access-and-mobile#phone-notes: the machine's notes module (read at sign-in and at each reconnect) and, while it is on, the notes list — re-read on
+ * every `notes:changed`. Away, the list stays as it was.
+ */
+export async function loadNotes() {
+	try {
+		const module = (await window.brigadir.readSettings()).settings.modules.notes;
+		useMobile.getState().setNotes(module, module ? await window.brigadir.listNotes() : null);
+	} catch {
+		// The machine is away: the cache stays.
+	}
+}
+async function reloadNotes() {
+	if (!useMobile.getState().notesModule) return;
+	try {
+		useMobile.getState().setNotes(true, await window.brigadir.listNotes());
+	} catch {
+		// Away: the cache stays.
+	}
+}
 export function useMachineSync(connection: Connection) {
 	useEffect(() => {
 		const { setLink, setQuota } = useMobile.getState();
+		void loadNotes();
+		const stopNotes = window.brigadir.onNotesChanged(() => void reloadNotes());
 		let refresh: ReturnType<typeof setTimeout> | undefined,
 			away: ReturnType<typeof setTimeout> | undefined;
 		void loadWorkspace();
@@ -48,6 +70,7 @@ export function useMachineSync(connection: Connection) {
 			} else {
 				setLink('on');
 				void loadWorkspace();
+				void loadNotes();
 				readQuota();
 				void measure();
 			}
@@ -65,6 +88,7 @@ export function useMachineSync(connection: Connection) {
 			clearTimeout(away);
 			clearInterval(pinger);
 			stopQuota();
+			stopNotes();
 			stopEvents();
 			connection.onLink = null;
 			document.removeEventListener('visibilitychange', wake);
@@ -83,5 +107,6 @@ export async function retryLink(connection: Connection) {
 	else {
 		setLink(rtt > 300 ? 'slow' : 'on', rtt);
 		void loadWorkspace();
+		void loadNotes();
 	}
 }

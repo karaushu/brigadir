@@ -67,6 +67,7 @@ its size from the [control scale](#control-scale), never from a local `height`, 
 | `--knob` | `#ffffff` | `#ffffff` | switch knob on any fill |
 | `--knob-shadow` | `0 1px 2px rgba(0,0,0,.25)` | the same | the knob's lift |
 | `--modal-scrim` | `rgba(0,0,0,.42)` | `rgba(0,0,0,.42)` | modal backdrop |
+| `--qr-ink` / `--qr-paper` | `#000000` / `#ffffff` | `#000000` / `#ffffff` | the pairing QR: dark on light in every theme |
 | `--spot-scrim` | `rgba(0,0,0,.2)` | `rgba(0,0,0,.5)` | the intro spotlight's dimming (High Contrast `.36` / `.66`) |
 | `--crew-node` | `--card` | `--tint` | a node of the intro's crew tree |
 

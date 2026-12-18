@@ -2,6 +2,27 @@ import { commentCount, t, type AgentTask, type Locale, type PRRefKey } from '@br
 import type { QuickTaskRequest } from './QuickTask';
 
 /**
+ * spec/pull-requests-and-ci#review-modal: the PR's task — not archived, in the project, with this PR among its pull requests (the same repo and
+ * number, or the same URL when the PR is shown from another tree). Review fixes go to its chat, whoever opened the PR.
+ */
+export function prOwnerTask(
+	tasks: readonly AgentTask[],
+	projectId: string,
+	ref: PRRefKey,
+	url?: string | undefined
+): AgentTask | null {
+	return (
+		tasks.find(
+			(item) =>
+				item.projectId === projectId &&
+				!item.archived &&
+				(item.pullRequests?.[ref.scopeId]?.number === ref.number ||
+					Boolean(url && Object.values(item.pullRequests ?? {}).some((pr) => pr.url === url)))
+		) ?? null
+	);
+}
+
+/**
  * spec/tasks#quick-tasks: in the main tree «To the agent» on a PR is a quick task without isolation on the PR's branch (it switches the
  * tree if clean). The review's drafts go along as context. Shared by the main tree's task view and the project screen (spec/projects-and-board#pr-mode).
  */

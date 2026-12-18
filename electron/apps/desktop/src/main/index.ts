@@ -6480,14 +6480,20 @@ void app.whenReady().then(async () => {
 			)
 			.join('\n');
 		const fixPrompt = `Address the review of pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}).${lines ? `\nReview comments:\n${lines}` : ''}${threadLines ? `\nOpen review threads:\n${threadLines}` : ''}\nMake the changes, run the relevant checks and commit. Do not push: the person confirms the push.`;
-		if (mode === 'fix' && pr.mine) {
+		// spec/pull-requests-and-ci#review-modal: the PR's task takes the fixes in its chat, whoever opened the PR (the renderer's prOwnerTask).
+		if (mode === 'fix') {
 			const owner = (
 				await readWorkspace(
 					process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
 				)
 			).tasks.find(
 				(task) =>
-					task.projectId === key.projectId && task.pullRequests?.[ref.scopeId]?.number === pr.number
+					task.projectId === key.projectId &&
+					!task.archived &&
+					(task.pullRequests?.[ref.scopeId]?.number === pr.number ||
+						Boolean(
+							pr.url && Object.values(task.pullRequests ?? {}).some((item) => item.url === pr.url)
+						))
 			);
 			if (owner)
 				return {

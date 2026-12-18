@@ -2063,10 +2063,12 @@ export function TaskView({
 		);
 	async function agentFix(
 		ref: { scopeId: string; number: number },
-		sendComments: boolean
+		sendComments: boolean,
+		owner: AgentTask | null = null
 	): Promise<boolean> {
-		// spec/tasks#quick-tasks: in the main tree «To agent» is a quick task without isolation on the PR branch (it switches the tree if the tree is clean).
-		if (mainTree) {
+		// spec/tasks#quick-tasks: in the main tree «To agent» is a quick task without isolation on the PR branch (it switches the tree if the tree is clean);
+		// spec/pull-requests-and-ci#review-modal: the PR's own task takes the fixes from anywhere.
+		if (mainTree && !owner) {
 			try {
 				onQuickTask?.(await prFixQuickTask(task, ref, locale));
 				return true;
@@ -3717,7 +3719,7 @@ export function TaskView({
 						// spec/appearance#evolution-redesign: from the review modal it is «agent suggestions in review».
 						onAgentReview={(choice) => agentReview(prReviewOpen, choice, true)}
 						onOpenReview={(review) => openReviewTask(review, onOpenTask)}
-						onAgentFix={(sendComments) => agentFix(prReviewOpen, sendComments)}
+						onAgentFix={(sendComments, owner) => agentFix(prReviewOpen, sendComments, owner)}
 						onResolveConflicts={async (how) => {
 							// spec/appearance#evolution-redesign: the Conflicts dialog opens in the PR branch's task; the review steps aside for it.
 							const reason = await resolveConflicts(prReviewOpen, how);

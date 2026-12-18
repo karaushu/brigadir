@@ -41,6 +41,7 @@ import {
 	type PullRequestDetail,
 	type HelperRun,
 } from '@brigadir/core';
+import { prOwnerTask } from './pr-agent';
 import { closeReview, openReview, prReviewStore, readDetail, usePRReview } from './pr-review';
 import {
 	dismissSummarySpot,
@@ -277,7 +278,8 @@ export function PRReviewModal({
 	onDeliver?: ((text: string, to: AgentTask) => Promise<void>) | undefined;
 	/** spec/pull-requests-and-ci#review-launch: starts the review the launch dialog describes; answers whether its task started. */
 	onAgentReview?: ((choice: ReviewChoice) => Promise<boolean>) | undefined;
-	onAgentFix?: ((sendComments: boolean) => Promise<boolean>) | undefined;
+	/** `owner`: the PR's task, which gets the fixes in its chat (spec/pull-requests-and-ci#review-modal). */
+	onAgentFix?: ((sendComments: boolean, owner: AgentTask | null) => Promise<boolean>) | undefined;
 }) {
 	const { detail, detailError, review, busy, actions, viewing, viewedError } = usePRReview(
 			task,
@@ -485,12 +487,7 @@ export function PRReviewModal({
 				.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))[0] ?? null,
 		[tasks, task.projectId, target.number]
 	);
-	const owner =
-		(tasks ?? []).find(
-			(item) =>
-				item.projectId === task.projectId &&
-				item.pullRequests?.[target.scopeId]?.number === target.number
-		) ?? null;
+	const owner = prOwnerTask(tasks ?? [], task.projectId, target, pr?.url);
 	const saveBody = async () => {
 		if (body === review.body) return true;
 		return actions.setReview({ body });
@@ -544,7 +541,7 @@ export function PRReviewModal({
 			return;
 		}
 		setHanding(true);
-		const done = await onAgentFix(review.sendComments).finally(() => setHanding(false));
+		const done = await onAgentFix(review.sendComments, owner).finally(() => setHanding(false));
 		if (done) close();
 	}
 	// ⌘↩ sends from step 5 — from anywhere in the modal but a text field, and from the menu (`review-send`).
@@ -886,33 +883,33 @@ export function PRReviewModal({
 				fix={
 					onAgentFix
 						? {
-								text: own
-									? owner
-										? t(locale, 'The task «{title}» gets {n}. Push only after you confirm.')
-												.replace('{title}', owner.title)
-												.replace('{n}', handedCount(locale, drafts.length, threads.length))
-										: t(
+								text: owner
+									? t(locale, 'The task «{title}» gets {n}. Push only after you confirm.')
+											.replace('{title}', owner.title)
+											.replace('{n}', handedCount(locale, drafts.length, own ? threads.length : 0))
+									: own
+										? t(
 												locale,
 												'The agent of the PR task makes the fixes. Push only after you confirm.'
 											)
-									: mainTree
-										? t(
-												locale,
-												'A quick task «Fixes #{n}» on {branch} in the main tree: it switches the tree if it is clean. Push only after you confirm.'
-											)
-												.replace('{n}', String(target.number))
-												.replace('{branch}', pr.head)
-										: detail.canPush
+										: mainTree
 											? t(
 													locale,
-													'The agent of the task «Review #{n}» makes the fixes in a worktree on {branch}. Push only after you confirm.'
+													'A quick task «Fixes #{n}» on {branch} in the main tree: it switches the tree if it is clean. Push only after you confirm.'
 												)
 													.replace('{n}', String(target.number))
 													.replace('{branch}', pr.head)
-											: t(
-													locale,
-													'You cannot push to {branch}. The agent opens a separate PR with the fixes, {branch}-fixes → {branch}.'
-												).replaceAll('{branch}', pr.head),
+											: detail.canPush
+												? t(
+														locale,
+														'The agent of the task «Review #{n}» makes the fixes in a worktree on {branch}. Push only after you confirm.'
+													)
+														.replace('{n}', String(target.number))
+														.replace('{branch}', pr.head)
+												: t(
+														locale,
+														'You cannot push to {branch}. The agent opens a separate PR with the fixes, {branch}-fixes → {branch}.'
+													).replaceAll('{branch}', pr.head),
 								empty: !drafts.length && !body.trim() && !(own && threads.length),
 							}
 						: null

@@ -56,7 +56,9 @@ The Settings tab **Notifications** sits between Language and Agents. `settings.j
 - **Actions.** `Allow` / `Deny` map only to the request's `allow_once` / `reject_once` options (never `allow_always`). Before answering, main checks the request is still pending and the option exists; otherwise it opens the task. On macOS the buttons appear only in the alert style of a properly signed build; a click on the banner always opens the task.
 - **Window focus.** Only `Open` / a click on the banner shows and focuses the window; an arriving event never raises it.
 - **After restart** a click on an old banner only activates the app.
-- **Dock badge** = number of tasks with an open permission, question, proposal, plan or waiting worker question, across all projects (seeded from snapshots), plus the counts connected machines ask this device to show. Updated only when the number changes.
+- <a id="dock-badge"></a>**Dock badge** = number of tasks that wait for the person, across all projects, plus the counts connected machines ask this device to show. Updated only when the number changes. A task counts once, for either reason:
+  - an open permission, question, proposal, plan or waiting worker question (seeded from snapshots);
+  - a [PR that waits for the person](sidebar.md#pr-line): ready to merge, conflicts, failed checks or requested changes, while no turn runs. Only the person's live tasks count: not completed or archived ones, crew workers or quiet scheduled runs. Main takes the stages from the PR lists it reads ([PR watch](pull-requests-and-ci.md#pr-watch)), window or not; a repo whose read failed keeps its last PRs. With the Pull requests module off, or before the first read, no PR counts. A PR that only asks for the person's review and belongs to no task is in the `Pull requests` count, not here. The count makes no notice and no sound.
 - No modal alerts outside the app; no sound by default in the `turn-ended` mode.
 
 <a id="sounds"></a>

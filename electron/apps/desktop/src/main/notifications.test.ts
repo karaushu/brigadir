@@ -104,6 +104,21 @@ function harness(
 		logged,
 	};
 }
+it('spec/notifications-slack-notes-and-schedules#dock-badge: a PR that waits counts its task once, without a notice', async () => {
+	const h = harness();
+	h.service.seed(key, snapshot([]));
+	h.service.setWaitingPRs([key, { projectId: key.projectId, id: 'other' }]);
+	expect(h.badges.at(-1)).toBe(2);
+	const before = h.badges.length;
+	h.service.observe(key, record(1, { kind: 'permission.requested', request }));
+	await h.settle();
+	// The same task now also asks: still two tasks, and the badge is not sent again.
+	expect(h.service.pendingTasks).toBe(2);
+	expect(h.badges).toHaveLength(before);
+	h.service.setWaitingPRs([]);
+	expect(h.badges.at(-1)).toBe(1);
+	expect(h.shown).toHaveLength(1);
+});
 it('buffers live events until the snapshot seeds the watermark and never replays the journal', async () => {
 	const h = harness();
 	h.service.observe(key, record(3, { kind: 'permission.requested', request }));

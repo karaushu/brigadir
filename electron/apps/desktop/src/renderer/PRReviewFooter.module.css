@@ -1,0 +1,48 @@
+/* spec/pull-requests-and-ci#review-form: the PR panel footer — a 56 px M row on the window's colour under a half-pixel --hair, 14 px in, 12 on the right. */
+.footer {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 56px;
+	box-sizing: border-box;
+	padding: 0 12px 0 14px;
+	box-shadow: inset 0 0.5px 0 var(--hair);
+	background: var(--content);
+	font-size: var(--text-12);
+}
+.caption {
+	flex: 1;
+	min-width: 0;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.caption svg {
+	color: var(--accent);
+	vertical-align: -1px;
+}
+.sentGlyph {
+	display: inline-flex;
+	flex: none;
+	color: var(--fg2);
+}
+.sentGlyph[data-event='REQUEST_CHANGES'] {
+	color: var(--amber);
+}
+.sentGlyph[data-event='APPROVE'] {
+	color: var(--green);
+}
+.sent {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--fg);
+}

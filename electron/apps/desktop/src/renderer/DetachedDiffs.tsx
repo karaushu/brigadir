@@ -32,6 +32,7 @@ import { SkeletonText } from './ui/Loading';
 import { showToast, toastError } from './ui/Toast';
 import { SurfaceBoundary } from './ui/ErrorBoundary';
 import { DetachedColumn, type ColumnSize } from './DetachedColumn';
+import { overviewKey } from './pr-review';
 import styles from './DetachedPanel.module.css';
 import editorStyles from './CodeEditor.module.css';
 
@@ -57,7 +58,6 @@ type DiffTab =
 type Viewer = { tabs: DiffTab[]; active: string | null };
 
 const fileName = (path: string) => path.split('/').at(-1) || path;
-const overviewKey = (ref: Ref) => `overview:${ref.number}:${ref.scopeId}/overview`;
 const prKey = (ref: Ref, path: string) => `pr:${ref.number}:${ref.scopeId}/${path}`;
 /** The viewer of each task, kept while the window lives (spec/task-window#detached-panel «Viewer of the Changes and PR windows»). */
 const viewers = new Map<string, Viewer>();

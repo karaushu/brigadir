@@ -72,7 +72,8 @@ import { SlackInboxScreen } from './SlackInbox';
 import { useSlackInbox } from './slack-inbox-data';
 import { SidebarSchedules } from './SidebarSchedules';
 import { SchedulesScreen, useSchedules } from './SchedulesScreen';
-import { requestPRReview } from './pr-section';
+import { loadSectionFilter, usePRSection } from './pr-section';
+import { PRSection } from './PRSection';
 import { useBoardPRs } from './ProjectPRs';
 import { setTaskPRs, taskPRWaits, useTaskPRs } from './task-pr';
 import { SidebarFilterButton } from './SidebarFilter';
@@ -107,7 +108,8 @@ import {
 import {
 	type SettingsTab,
 	formatAccelerator,
-	waitingCount,
+	prQueue,
+	queueNeeds,
 	withShortcut,
 	commandAccelerator,
 	defaultKeymap,
@@ -510,10 +512,36 @@ export function App() {
 	const savedSection = useSurfaceLayout((state) => state.layout.sidebarSection);
 	const prsModule = useWorkspace((state) => state.appearance.modules.pullRequests);
 	const section = savedSection === 'prs' && !prsModule ? 'tasks' : savedSection;
-	/** spec/sidebar#section-rail: the rail counts the PRs that wait for you — the board's data and cache (spec/projects-and-board#pr-mode). */
+	/** spec/sidebar#section-rail: the rail counts the PRs that wait for you — the board's data and cache (spec/pull-requests-and-ci#pr-queue). */
 	const projectKey = workspace?.projects.map((item) => item.id).join('\0') ?? '';
 	const projectIdList = useMemo(() => (projectKey ? projectKey.split('\0') : []), [projectKey]);
 	const railPRs = useBoardPRs(projectIdList, prsModule, appearance.locale);
+	// spec/pull-requests-and-ci#pr-queue: the queue is worked out once — the rail counts it, the sidebar lists it, the arrows walk it.
+	const prProject = usePRSection((state) => state.project),
+		prMine = usePRSection((state) => state.mine);
+	useEffect(() => {
+		if (projectIdList.length) void loadSectionFilter(projectIdList);
+	}, [projectIdList]);
+	const prFacts = useMemo(
+		() => ({
+			tasks: workspace?.tasks ?? [],
+			reviews: (bots?.bots ?? []).flatMap((view) => view.reviews ?? []),
+		}),
+		[workspace?.tasks, bots]
+	);
+	const prAll = useMemo(() => prQueue(railPRs.items, prFacts), [railPRs.items, prFacts]),
+		prGroups = useMemo(
+			() =>
+				prProject || prMine
+					? prQueue(
+							railPRs.items.filter(
+								(item) => (!prProject || item.projectId === prProject) && (!prMine || item.pr.mine)
+							),
+							prFacts
+						)
+					: prAll,
+			[prAll, prProject, prMine]
+		);
 	// spec/sidebar#pr-line: each row's PR stage from that same list; no list (module off, not read yet) — no line.
 	const prItems = prsModule && railPRs.loaded ? railPRs.items : noBoardPRs;
 	useEffect(() => setTaskPRs(workspace?.tasks ?? [], prItems), [workspace?.tasks, prItems]);
@@ -941,8 +969,7 @@ export function App() {
 			taskBeforePRs.current = task
 				? { projectId: task.projectId, id: task.id }
 				: { projectId: selectedProject ?? activeProject?.id ?? '*', id: null };
-			// spec/pull-requests-and-ci#project-pr-section: Pull requests opens on the project Tasks showed; all of them only
-			// when Tasks showed all.
+			// The section stands beside no task (spec/pull-requests-and-ci#pr-queue).
 			store.selectProject(taskBeforePRs.current.projectId);
 		} else {
 			const back = taskBeforePRs.current;
@@ -1424,7 +1451,7 @@ export function App() {
 									counts={{
 										tasks: needsYou.length,
 										bots: botRequests(bots?.bots ?? []).length,
-										prs: railPRs.loaded ? waitingCount(railPRs.items.map((item) => item.pr)) : 0,
+										prs: railPRs.loaded ? queueNeeds(prAll) : 0,
 										slack: slackInbox.view?.waiting ?? 0,
 									}}
 									scheduleDot={scheduleDot}
@@ -1553,16 +1580,10 @@ export function App() {
 									) : section === 'prs' && workspace ? (
 										<SidebarPRs
 											prs={railPRs}
+											groups={prGroups}
 											workspace={workspace}
 											locale={locale}
 											colors={colors}
-											selected={task || mainTree ? null : (boardProject ?? null)}
-											onSelect={selectProject}
-											onReview={(item) => {
-												if (boardProject !== '*' && boardProject !== item.projectId)
-													selectProject(item.projectId);
-												requestPRReview(item);
-											}}
 										/>
 									) : (
 										<>
@@ -2091,7 +2112,18 @@ export function App() {
 												onEditorSettings={() => setSettings('editor')}
 											/>
 										</SurfaceBoundary>
-									) : restoring ? null : workspace && boardProject ? (
+									) : restoring ? null : workspace && section === 'prs' ? (
+										<SurfaceBoundary surface="project" locale={locale} resetKey="prs">
+											<PRSection
+												prs={railPRs}
+												groups={prGroups}
+												workspace={workspace}
+												locale={locale}
+												quickTask={setQuickTask}
+												search={() => setSearch('search')}
+											/>
+										</SurfaceBoundary>
+									) : workspace && boardProject ? (
 										<SurfaceBoundary surface="project" locale={locale} resetKey={boardProject}>
 											<ProjectScreen
 												key={boardProject}
@@ -2120,8 +2152,7 @@ export function App() {
 												onStarter={setStarter}
 												onStatus={setStatusFilter}
 												quietRuns={quietRuns}
-												quickTask={setQuickTask}
-												section={section}
+												prs={railPRs}
 											/>
 										</SurfaceBoundary>
 									) : (

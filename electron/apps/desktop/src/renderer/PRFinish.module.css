@@ -1,0 +1,192 @@
+/* spec/pull-requests-and-ci#finish-review: the popover over «Finish review»: 14 px in, its foot of actions over a half-pixel --hair. */
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 4px 14px 14px;
+	transition: opacity var(--motion-fast) ease-out;
+}
+.body[data-dim] {
+	opacity: 0.55;
+	pointer-events: none;
+}
+.options {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+textarea.text {
+	min-height: 72px;
+	resize: vertical;
+}
+textarea.text[data-generated] {
+	background: linear-gradient(var(--sel), var(--sel)), var(--win);
+}
+.writing {
+	box-sizing: border-box;
+	min-height: 72px;
+	padding: 6px 8px;
+	border-radius: 6px;
+	background: linear-gradient(var(--sel), var(--sel)), var(--win);
+	box-shadow: inset 0 0 0 1px var(--sep);
+}
+.row {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+.space {
+	flex: 1;
+	min-width: 0;
+}
+.accent {
+	display: inline-flex;
+	color: var(--accent);
+}
+.disclosure {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: var(--c-h);
+	margin-left: -6px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: var(--c-r);
+	background: transparent;
+	font: inherit;
+	font-size: var(--text-12);
+	white-space: nowrap;
+	color: var(--fg2);
+}
+.disclosure:hover {
+	background: var(--hover);
+	color: var(--fg);
+}
+.disclosure:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 0;
+}
+.disclosure > svg {
+	transform: rotate(-90deg);
+	transition: transform var(--motion-fast) ease-out;
+}
+.disclosure[aria-expanded='true'] > svg {
+	transform: none;
+}
+.foot {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 14px 14px;
+	box-shadow: inset 0 0.5px 0 var(--hair);
+}
+.foot .wide {
+	flex: none;
+	width: 100%;
+	justify-content: center;
+}
+.kbd {
+	margin-left: 3px;
+	font-family: var(--mono-family);
+	font-size: var(--text-10);
+	opacity: 0.75;
+}
+.or {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--text-11);
+	color: var(--fg3);
+}
+.or::before,
+.or::after {
+	content: '';
+	flex: 1;
+	height: var(--hairline);
+	background: var(--line);
+}
+.fix {
+	display: flex;
+}
+.note {
+	font-size: var(--text-11);
+	line-height: 15px;
+	color: var(--fg2);
+}
+.check {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-size: var(--text-12);
+}
+
+/* «What GitHub gets»: a half-pixel --line of radius 12, its 36 px head on --tint. */
+.preview {
+	border-radius: 12px;
+	box-shadow: inset 0 0 0 0.5px var(--line);
+	overflow: hidden;
+	flex: none;
+}
+.previewHead {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 36px;
+	padding: 0 10px;
+	background: var(--tint);
+	font-size: var(--text-12-5);
+}
+.previewHead b {
+	font-weight: 600;
+}
+.previewGlyph {
+	display: inline-flex;
+	color: var(--fg2);
+}
+.previewGlyph[data-event='REQUEST_CHANGES'] {
+	color: var(--amber);
+}
+.previewGlyph[data-event='APPROVE'] {
+	color: var(--green);
+}
+.previewBody {
+	padding: 8px 10px;
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.previewBody[data-none] {
+	color: var(--fg3);
+}
+.previewComment {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-width: 0;
+	padding: 7px 10px;
+	box-shadow: inset 0 0.5px 0 var(--hair);
+	font-size: var(--text-12-5);
+	line-height: 17px;
+}
+.previewComment > div {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 3px;
+	overflow-wrap: anywhere;
+}
+.previewComment[data-bad] {
+	background: color-mix(in srgb, var(--red) 8%, transparent);
+}
+.previewPlace {
+	font-family: var(--mono-family);
+	font-size: var(--text-11);
+	color: var(--accent);
+}
+.previewError {
+	font-size: var(--text-11);
+	color: var(--red);
+}

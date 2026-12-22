@@ -2686,12 +2686,12 @@ function Board({
 }: {
 	list: boolean;
 	open: boolean;
-	/** The Pull requests tab, while its module is on (spec/projects-and-board#pr-mode). */ prs: boolean;
+	/** The Pull requests tab, while its module is on (spec/pull-requests-and-ci#pr-queue). */ prs: boolean;
 	locale: Locale;
 	tr: Tr;
 }) {
 	const [now] = useState(() => Date.now());
-	// spec/projects-and-board#pr-mode: in a window up to 1050 px the view switch keeps only its glyphs, as on the project screen.
+	// spec/pull-requests-and-ci#pr-queue: in a window up to 1050 px the view switch keeps only its glyphs, as on the project screen.
 	const [narrow, setNarrow] = useState(() => matchMedia('(max-width: 1050px)').matches);
 	useEffect(() => {
 		const query = matchMedia('(max-width: 1050px)'),

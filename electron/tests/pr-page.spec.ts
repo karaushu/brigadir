@@ -1,0 +1,167 @@
+import { expect, test } from '@playwright/test';
+import { execFile } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { promisify } from 'node:util';
+import type { ElectronApplication, Page } from '@playwright/test';
+import { ago, fixturePRs, launchPRFixture } from './pr-fixture';
+
+/** Captures in both themes for a person to look at: `PR_SHOTS=<folder>`, never asserted. */
+async function shot(app: ElectronApplication, page: Page, name: string) {
+	if (!process.env.PR_SHOTS) return;
+	for (const theme of ['light', 'dark'] as const) {
+		await app.evaluate(({ nativeTheme }, theme) => {
+			nativeTheme.themeSource = theme;
+		}, theme);
+		await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
+		await page.waitForTimeout(400);
+		for (let n = 0; n < 4; n++)
+			try {
+				await page.screenshot({
+					path: `${process.env.PR_SHOTS}/${name}-${theme}.png`,
+					timeout: 6000,
+				});
+				break;
+			} catch {
+				/* a virtual display: the first captures of a window may time out */
+			}
+	}
+}
+
+const language = process.env.PR_SHOTS_UK ? ({ language: 'uk' } as const) : {};
+test('the Pull requests section walks a review from the queue to GitHub (spec/pull-requests-and-ci#pr-queue, spec/pull-requests-and-ci#review-form) @area:pr', async ({}, info) => {
+	test.setTimeout(180000);
+	const { app, close, page, errors, gh } = await launchPRFixture(language);
+	try {
+		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900));
+		await page.locator('[data-rail-section=prs]').click();
+		// The first PR that needs the person is open at once, on its Overview.
+		const queue = page.locator('[data-sidebar-prs]'),
+			pageOf = page.locator('[data-pr-section] [data-pr-overview]');
+		const row = queue.locator('[data-queue-group=needs] [data-queue-pr="421"]');
+		await expect(row).toBeVisible({ timeout: 30000 });
+		await row.click();
+		await expect(pageOf).toHaveAttribute('data-pr-overview', '421');
+		await expect(page.locator('[data-pr-page=overview]')).toBeVisible();
+		await shot(app, page, '1-overview');
+		// The code: the files take the queue's place, in the parts the agent named.
+		await page.locator('[data-pr-page-tab=code]').click();
+		const files = page.locator('[data-pr-files-slot]');
+		await expect(files.locator('[data-pr-chapter="2"]')).toBeVisible({ timeout: 60000 });
+		await expect(queue).toHaveCount(0);
+		await expect(page.locator('[data-pr-code] [role=log]')).toBeVisible();
+		await shot(app, page, '2-code');
+		await files.locator('[data-back-to-queue]').click();
+		await expect(row).toHaveAttribute('aria-pressed', 'true');
+		await page.waitForTimeout(500);
+		await shot(app, page, '3-summary');
+		// A draft written here is on the row, and the review goes out from the one window.
+		await page.evaluate(async () => {
+			const tree = await window.brigadir.openMainTree('project'),
+				{ scopes } = await window.brigadir.readScopePanel(tree.projectId, tree.id),
+				scopeId = scopes.find((scope) => scope.name === 'apps/admin')!.id;
+			await window.brigadir.addPullRequestDraft(
+				tree,
+				{ scopeId, number: 421 },
+				{
+					path: 'src/loyalty/LoyaltyRule.tsx',
+					side: 'RIGHT',
+					line: 10,
+					startLine: null,
+					body: 'Hide the badge when free is 0.',
+					replyTo: null,
+				}
+			);
+		});
+		// The row's native menu (answered here) leads into the same code.
+		await app.evaluate(({ Menu }) => {
+			const original = Menu.prototype.popup;
+			Menu.prototype.popup = function () {
+				Menu.prototype.popup = original;
+				this.items.find((item) => item.label === 'Continue review…')!.click();
+			};
+		});
+		await row.click({ button: 'right' });
+		await expect(page.locator('[data-pr-code="421"]')).toBeVisible();
+		await page.locator('[data-review-finish]').click();
+		const finish = page.locator('[data-review-send]');
+		await expect(finish).toBeEnabled();
+		await page.locator('[data-finish-preview]').click();
+		await shot(app, page, '4-finish');
+		await finish.click();
+		await expect(page.locator('[data-pr-page=overview]')).toBeVisible({ timeout: 30000 });
+		const writes = (await gh()).writes as { path?: string; body?: any }[];
+		expect(writes.find((write) => write.path?.endsWith('/pulls/421/reviews'))?.body).toMatchObject({
+			event: 'COMMENT',
+			comments: [{ line: 10, body: 'Hide the badge when free is 0.' }],
+		});
+		await page.locator('[data-pr-page-tab=conversation]').click();
+		await shot(app, page, '5-conversation');
+		await page.locator('[data-pr-page-tab=checks]').click();
+		await shot(app, page, '6-checks');
+		expect(errors).toEqual([]);
+	} finally {
+		await close();
+	}
+});
+
+test('with nothing for the person the section shows what is stuck and a pushed branch without a PR (spec/pull-requests-and-ci#pr-queue-idle) @area:pr', async () => {
+	test.setTimeout(120000);
+	const { app, close, page, errors, root } = await launchPRFixture({
+		...language,
+		prs: fixturePRs()
+			.filter((pr) => pr.author !== 'me')
+			.map((pr) => ({ ...pr, requested: [], updatedAt: ago(pr.number === 421 ? 2900 : 30) })),
+	});
+	try {
+		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900));
+		const git = (...args: string[]) =>
+			promisify(execFile)('git', args, { cwd: join(root, 'choice/apps/admin') });
+		await git('switch', '-c', 'feat/receipt-printer');
+		await git('commit', '--allow-empty', '-m', 'Print the receipt');
+		await git('push', '-u', 'origin', 'feat/receipt-printer');
+		await page.locator('[data-rail-section=prs]').click();
+		const idle = page.locator('[data-pr-idle=quiet]');
+		await expect(idle).toBeVisible({ timeout: 30000 });
+		await expect(idle.locator('[data-idle-create-pr="feat/receipt-printer"]')).toBeVisible({
+			timeout: 30000,
+		});
+		await shot(app, page, '7-idle');
+		await idle.locator('[data-idle=stuck]').getByRole('button').first().click();
+		await expect(page.locator('[data-pr-section] [data-pr-overview="421"]')).toBeVisible();
+		expect(errors).toEqual([]);
+	} finally {
+		await close();
+	}
+});
+
+test('a conflict is resolved from the section: the task on the PR branch opens on the Conflicts dialog (spec/pull-requests-and-ci#resolve-conflicts) @area:pr', async () => {
+	test.setTimeout(120000);
+	const { close, page, errors, root, repo } = await launchPRFixture({
+		prs: fixturePRs().map((pr) =>
+			pr.number === 421 ? { ...pr, mergeState: 'DIRTY', mergeable: 'CONFLICTING' } : pr
+		),
+	});
+	try {
+		// staging adds the file the PR adds too.
+		const remote = join(root, 'remotes', join(repo, 'apps/admin').replace(/\W/g, '_') + '.git'),
+			clone = join(root, 'clone'),
+			git = (...args: string[]) => promisify(execFile)('git', args, { cwd: clone });
+		await promisify(execFile)('git', ['clone', '-q', '-b', 'staging', remote, clone]);
+		await git('config', 'user.name', 'Fixture');
+		await git('config', 'user.email', 'fixture@example.com');
+		await mkdir(join(clone, 'src/loyalty'), { recursive: true });
+		await writeFile(join(clone, 'src/loyalty/rules.ts'), 'export const everySecond = false;\n');
+		await git('add', '.');
+		await git('commit', '-qm', 'loyalty: off on staging');
+		await git('push', '-q', 'origin', 'staging');
+		await page.locator('[data-rail-section=prs]').click();
+		await page.locator('[data-queue-group=waiting] [data-queue-pr="421"]').click();
+		await page.locator('[data-pr-section] [data-resolve-conflicts]').click();
+		await expect(page.locator('[data-conflicts-dialog]')).toBeVisible({ timeout: 60000 });
+		await expect(page.locator('[data-pr-section]')).toHaveCount(0);
+		expect(errors).toEqual([]);
+	} finally {
+		await close();
+	}
+});

@@ -10,7 +10,7 @@ import { useWorkspace } from './store';
 import type { BoardRepo } from './ProjectPRs';
 
 /**
- * spec/pull-requests-and-ci#project-pr-section: the Pull requests board's action — the New pull request dialog (spec/pull-requests-and-ci#ready-card, spec/pull-requests-and-ci#from-into `From → Into`) in the
+ * spec/pull-requests-and-ci#pr-queue: the Pull requests section's action — the New pull request dialog (spec/pull-requests-and-ci#ready-card, spec/pull-requests-and-ci#from-into `From → Into`) in the
  * main tree of a repo's project. One GitHub repo on the board opens it at once; more list `project · repo` first.
  */
 export function NewPRButton({
@@ -18,11 +18,13 @@ export function NewPRButton({
 	repos,
 	projects,
 	iconOnly = false,
+	appearance = 'primary',
 }: {
 	locale: Locale;
-	/** The board's repos on GitHub. */ repos: readonly BoardRepo[];
+	/** The projects' repos on GitHub. */ repos: readonly BoardRepo[];
 	projects: readonly Project[];
 	/** A narrow window (the toolbar's segments are glyphs too): the `+` alone, the name as its accessible name and tooltip. */ iconOnly?: boolean;
+	appearance?: 'primary' | 'neutral';
 }) {
 	const [open, setOpen] = useState(false),
 		anchor = useRef<HTMLButtonElement>(null);
@@ -39,7 +41,7 @@ export function NewPRButton({
 	};
 	const props = {
 		ref: anchor,
-		appearance: 'primary' as const,
+		appearance,
 		'data-new-pr-board': true,
 		disabled: !repos.length,
 		'aria-haspopup': repos.length > 1 ? ('menu' as const) : undefined,
@@ -51,7 +53,7 @@ export function NewPRButton({
 			{iconOnly ? (
 				<IconButton
 					{...props}
-					variant="solid"
+					variant={appearance === 'primary' ? 'solid' : 'ghost'}
 					label={t(locale, 'New pull request')}
 					{...(repos.length ? {} : { hint: t(locale, 'GitHub is unavailable') })}>
 					<Glyph name="plus" size={13} />

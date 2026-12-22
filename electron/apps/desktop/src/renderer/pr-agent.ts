@@ -2,7 +2,7 @@ import { commentCount, t, type AgentTask, type Locale, type PRRefKey } from '@br
 import type { QuickTaskRequest } from './QuickTask';
 
 /**
- * spec/pull-requests-and-ci#review-modal: the PR's task — not archived, in the project, with this PR among its pull requests (the same repo and
+ * spec/pull-requests-and-ci#review-form: the PR's task — not archived, in the project, with this PR among its pull requests (the same repo and
  * number, or the same URL when the PR is shown from another tree). Review fixes go to its chat, whoever opened the PR.
  */
 export function prOwnerTask(
@@ -24,7 +24,7 @@ export function prOwnerTask(
 
 /**
  * spec/tasks#quick-tasks: in the main tree «To the agent» on a PR is a quick task without isolation on the PR's branch (it switches the
- * tree if clean). The review's drafts go along as context. Shared by the main tree's task view and the project screen (spec/projects-and-board#pr-mode).
+ * tree if clean). The review's drafts go along as context. Shared by the main tree's task view and the project screen (spec/pull-requests-and-ci#pr-queue).
  */
 export async function prFixQuickTask(
 	task: AgentTask,
@@ -61,7 +61,7 @@ export async function prFixQuickTask(
 		],
 	};
 }
-/** spec/pull-requests-and-ci#review-modal, spec/pull-requests-and-ci#hand-to-agent: a prompt to a task that already exists (the task of one's own PR); the host starts if it slept. */
+/** spec/pull-requests-and-ci#review-form, spec/pull-requests-and-ci#hand-to-agent: a prompt to a task that already exists (the task of one's own PR); the host starts if it slept. */
 export async function deliverPrompt(
 	target: AgentTask,
 	text: string,

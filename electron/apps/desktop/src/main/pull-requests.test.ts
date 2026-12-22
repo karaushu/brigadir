@@ -789,7 +789,7 @@ it('setWatch on a PR nobody reviews yet makes this task its reviewer with no hea
 }, 60000);
 
 // A review that went to GitHub before a thread reply failed still records the agent drafts it carried
-// (spec/pull-requests-and-ci#review-modal: «Agent drafts that went with it join the PR's posted list»).
+// (spec/pull-requests-and-ci#review-form: «Agent drafts that went with it join the PR's posted list»).
 it('a review sent before a thread reply fails still records the agent drafts it carried (spec/pull-requests-and-ci#review-posting)', async () => {
 	const { recorded, prs, scope, a, agentDraft, seed, onDisk } = await agentReviewSetup();
 	recorded.forge.reply = async () => {

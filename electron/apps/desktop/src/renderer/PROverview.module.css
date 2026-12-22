@@ -1,26 +1,55 @@
-/* spec/pull-requests-and-ci#pr-overview: Overview — one page that scrolls as a whole, its column at most 900 px wide and centred,
-   22 px 32 px in; the field floats over its foot. */
+/* spec/pull-requests-and-ci#pr-overview: the page of a PR — the header with its tabs stays, the tab under it scrolls; the field floats over
+   the foot. */
 .page {
+	flex: 1;
+	min-height: 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--content);
+}
+.header {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	padding: 14px 24px 0;
+	box-shadow: inset 0 -0.5px 0 var(--hair);
+}
+.tabs {
+	display: flex;
+	height: 36px;
+	margin: 6px 0 0 -10px;
+}
+.scroll {
 	flex: 1;
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
 	overflow-x: hidden;
 	overflow-y: auto;
-	background: var(--content);
+	animation: var(--motion-fade);
 }
-.header,
-.body {
-	width: 100%;
-	max-width: 900px;
-	margin: 0 auto;
-	box-sizing: border-box;
+/* Overview: the text at the left, the merge state, checks and reviewers in a 280 px column at its right. */
+.columns {
+	flex: 1 0 auto;
+	display: flex;
+	align-items: flex-start;
+	gap: 28px;
+	padding: 20px 24px;
 }
-.header {
-	flex: none;
+.main {
+	flex: 1;
+	min-width: 0;
+	max-width: 760px;
 	display: flex;
 	flex-direction: column;
-	padding: 22px 32px 0;
+	gap: 20px;
+}
+.body {
+	flex: 1 0 auto;
+	width: 100%;
+	max-width: 900px;
+	box-sizing: border-box;
 }
 .titleRow {
 	display: flex;
@@ -56,9 +85,16 @@
 	flex: 1;
 	min-width: 0;
 }
-/* A narrow Overview (`cardsNarrow` or the narrow header in PROverview.tsx, a tab of about 400 px): the cards in a column. */
+/* A narrow page (`cardsNarrow` or the narrow header in PROverview.tsx): the cards over the text. */
+.page[data-narrow] .columns {
+	flex-direction: column-reverse;
+	align-items: stretch;
+	justify-content: flex-end;
+}
 .page[data-narrow] .cards {
-	flex-direction: column;
+	width: auto;
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
 /* In a column a card is as tall as its rows: `flex: 1` would squeeze it to its 104 px and cut off a button under the facts. */
 .page[data-narrow] .card {
@@ -135,17 +171,17 @@
 .meta code {
 	padding: 1px 6px;
 }
-/* spec/pull-requests-and-ci#pr-overview: three --card cards, radius 12 with --card-shadow, 18 px under the line, 10 px apart. */
+/* spec/pull-requests-and-ci#pr-overview: three --card cards, radius 12 with --card-shadow, one under another, 10 px apart. */
 .cards {
+	flex: none;
+	width: 280px;
 	display: flex;
-	align-items: stretch;
+	flex-direction: column;
 	gap: 10px;
-	margin-top: 18px;
 }
 .card {
-	flex: 1;
+	flex: none;
 	min-width: 0;
-	min-height: 104px;
 	box-sizing: border-box;
 	display: flex;
 	flex-direction: column;
@@ -218,7 +254,7 @@
    its end for the field. */
 .body {
 	flex: 1 0 auto;
-	padding: 14px 32px 24px;
+	padding: 14px 24px 24px;
 	display: flex;
 	flex-direction: column;
 	gap: 22px;
@@ -464,81 +500,6 @@ button.event:hover {
 	color: var(--fg3);
 	font-size: var(--text-12);
 }
-/* spec/pull-requests-and-ci#pr-overview: the agent's summary — a --card of radius 12 with --card-shadow, 14 px 16 px. */
-.summary {
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-	padding: 14px 16px;
-	border-radius: 12px;
-	background: var(--card);
-	box-shadow: var(--card-shadow);
-}
-.summaryHead {
-	display: flex;
-	align-items: center;
-	gap: 7px;
-}
-.summaryHead > svg {
-	flex: none;
-	color: var(--accent);
-}
-.summaryHead h2 {
-	margin: 0;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	font-size: var(--text-12);
-	font-weight: 600;
-	white-space: nowrap;
-}
-.summaryHead {
-	font-size: var(--text-12);
-	color: var(--fg2);
-}
-.summaryHead > :global([data-helper-capsule]) {
-	flex: none;
-}
-/* spec/appearance#evolution-redesign: one line — the name, the capsule, `N files · s`; the count gives way first. */
-.summaryHead small {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font-size: var(--text-11-5);
-	color: var(--fg3);
-}
-.summaryHead > button {
-	flex: none;
-}
-.section {
-	display: flex;
-	flex-direction: column;
-	gap: 5px;
-}
-.section h3 {
-	margin: 0;
-	font-size: var(--text-11);
-	font-weight: 600;
-	color: var(--fg3);
-	letter-spacing: 0.06px;
-}
-.item,
-.watch {
-	margin: 0;
-	font-size: var(--text-12-5);
-	line-height: 18px;
-}
-.watch {
-	display: flex;
-	align-items: flex-start;
-	gap: 6px;
-}
-.watch > svg {
-	flex: none;
-	margin-top: 3px;
-	color: var(--amber);
-}
 .link {
 	display: inline-flex;
 	align-items: center;
@@ -551,21 +512,15 @@ button.event:hover {
 	text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
 	text-underline-offset: 2px;
 }
-.lines {
-	margin-left: 3px;
-	font-family: var(--mono-family);
-	font-size: var(--text-11);
-	color: var(--fg3);
-}
 /* spec/pull-requests-and-ci#pr-overview: the field — the composer's glass island — floats 16 px over the page's foot, as wide as the
    column (836 px at most, 20 px clear of the tab's edges). */
-.page > .composer {
+.scroll > .composer {
 	flex: none;
 	position: sticky;
 	bottom: 16px;
 	z-index: 2;
-	width: min(836px, calc(100% - 40px));
-	margin: 0 auto 16px;
+	width: min(836px, calc(100% - 48px));
+	margin: 0 24px 16px;
 }
 /* Under the field the page fades into the window's colour across the tab, so the text does not run on under the glass. */
 .composer::after {

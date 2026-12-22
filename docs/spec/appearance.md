@@ -231,7 +231,7 @@ Where each part of the direction is specified:
 | Code selection, review footer | [Diff and review](diff-and-review.md) |
 | Toolbar, Repos in the task header | [Task window](task-window.md) |
 | Commit and conflicts dialogs | [Git](git.md) |
-| PR review modal, New PR, PR row menu | [Pull requests and CI](pull-requests-and-ci.md) |
+| PR page, New PR, PR row menu | [Pull requests and CI](pull-requests-and-ci.md) |
 | Helper agent, per-action agents | [Agents and providers](agents-and-providers.md) |
 
 Token values of this direction are the canvas v4 palette ([palette](#core-palette)): light `--fg` .86, `--fg2` .58, `--fg3` .45, `--hover` .045; dark `--fg` .90, `--fg2` .60, `--fg3` .44; `--sel` soft accent; `--tint2` for press and counters; glass `--pop` for everything that floats.

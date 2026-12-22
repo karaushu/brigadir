@@ -3,7 +3,7 @@ import { createStore, useStore, type StoreApi } from 'zustand';
 import type { AgentTask, HelperRun, PRRefKey, PRSummary } from '@brigadir/core';
 
 /**
- * spec/pull-requests-and-ci#pr-summary, spec/appearance#evolution-redesign: the agent summary of one PR, shared by the review modal and Overview. Main keeps it on disk by
+ * spec/pull-requests-and-ci#pr-summary, spec/appearance#evolution-redesign: the agent summary of one PR, shared by the tabs of its page. Main keeps it on disk by
  * head SHA; here it is read once per PR, written on request (or by the review on its first open) and stopped.
  * `error` is the reason in main's words; `stopped` — the person pressed Stop, which is not a failure.
  */

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AgentTask, PRRef } from '@brigadir/core';
 import { prOwnerTask } from './pr-agent';
 
-// spec/pull-requests-and-ci#review-modal: «Hand to the agent to fix» goes to the PR's task — not archived, in the project, with this PR
+// spec/pull-requests-and-ci#review-form: «Hand to the agent to fix» goes to the PR's task — not archived, in the project, with this PR
 // among its pull requests (the same repo and number, or the same URL) — whoever opened the PR and wherever the modal was opened.
 const URL = 'https://github.com/o/r/pull/7';
 const ref = (patch: Partial<PRRef> = {}): PRRef => ({

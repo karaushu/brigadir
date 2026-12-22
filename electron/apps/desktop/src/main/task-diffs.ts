@@ -1,4 +1,5 @@
 import { lstat } from 'node:fs/promises';
+import { join } from 'node:path';
 import {
 	changeBaseOf,
 	inTask,
@@ -9,7 +10,7 @@ import {
 	type TaskKey,
 	type WorkspaceSnapshot,
 } from '@brigadir/core';
-import { SessionStore, safePath } from '@brigadir/persistence';
+import { SessionStore } from '@brigadir/persistence';
 import { readSnapshots, snapshotTotals, headTree } from '@brigadir/git';
 type Summary = Pick<AgentTask, 'hasUnreviewedChanges' | 'changeSummary' | 'taskTree'>;
 const gone = async (path: string | undefined) => {
@@ -28,12 +29,14 @@ export class TaskDiffs {
 	/** spec/diff-and-review#diff-base: under a HEAD base a commit changes the totals without a new snapshot, so the key carries each HEAD. */
 	diffBase: DiffBase = 'task';
 	constructor(private dataDir?: string) {}
-	private read(store: SessionStore, key: TaskKey) {
-		const id = `${key.projectId}/${key.id}`,
+	private read(store: SessionStore, task: AgentTask) {
+		const key: TaskKey = { projectId: task.projectId, id: task.id },
+			id = `${key.projectId}/${key.id}`,
 			pending = this.pending.get(id);
 		if (pending) return pending;
 		const work = (async () => {
-			const path = await safePath(await store.taskDir(key), 'snapshots.json');
+			// The task comes from readWorkspace, which checked its folders; the read of a changed file checks the path again.
+			const path = join(store.root, 'projects', key.projectId, 'tasks', key.id, 'snapshots.json');
 			let stat;
 			try {
 				stat = await lstat(path);
@@ -54,8 +57,7 @@ export class TaskDiffs {
 								.map(async (scope) => (await headTree(scope))?.commit ?? '-')
 						)
 					: [];
-			const task = await store.task(key),
-				identity = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${this.diffBase}:${heads.join(',')}:${task.changeBase ?? 0}`,
+			const identity = `${stat.dev}:${stat.ino}:${stat.size}:${stat.mtimeMs}:${stat.ctimeMs}:${this.diffBase}:${heads.join(',')}:${task.changeBase ?? 0}`,
 				cached = this.cache.get(id);
 			if (cached?.identity === identity) return cached.summary;
 			const snapshotDocument = document ?? (await readSnapshots(store, key)),

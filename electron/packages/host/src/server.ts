@@ -4033,10 +4033,9 @@ export async function startHost(config: HostConfig) {
 			try {
 				return await asked.request('context', { tool });
 			} catch (error) {
-				/* The window closed while the question was on its way: the same answer as a closed window, not a failed tool. */ if (
-					asked.signal.aborted
-				)
-					return contextClosed(tool);
+				// The window closed while the question was on its way: the same answer as a closed window, not a failed tool. A destroyed socket
+				// refuses the question before its close event aborts the signal.
+				if (asked.signal.aborted || asked.socket.destroyed) return contextClosed(tool);
 				throw error;
 			}
 		}

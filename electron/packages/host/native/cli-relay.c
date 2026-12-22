@@ -3,6 +3,7 @@
 // statusline.zsh, which macOS keeps:
 //   cli-relay hook        stdin (a hook's JSON, up to 1 MiB) -> `cli_hook` with role `hook` and its own token; only a
 //                         non-null result reaches stdout; any failure prints one line to stderr and exits 1.
+//   cli-relay guard       the same for `guard_tool` (spec/autonomy#stop-guard); it waits as long as the person takes to answer.
 //   cli-relay statusline  the person's own statusline (BRIGADIR_USER_STATUSLINE, /bin/sh -c) gets the same stdin and
 //                         prints unchanged; `rate_limits` then goes to the host as `cli_statusline`. Never prints an error.
 // Frames are the host's newline-delimited JSON-RPC (peer.ts): the handshake first, then one request with id 2.
@@ -22,6 +23,7 @@
 #define REPLY_LIMIT (64 * 1024 * 1024)
 
 static const char hook_failure[] = "Brigadir could not record this CLI hook.\n";
+static const char guard_failure[] = "Brigadir could not check this call against the stop list.\n";
 
 static int write_all(int fd, const char *data, size_t size) {
   while (size) {
@@ -133,12 +135,12 @@ static char *await_reply(int fd, int timeout_ms) {
   return NULL;
 }
 
-static int hook(void) {
+static int hook(const char *method, int timeout_ms, const char *failure) {
   char *input; size_t size;
   if (!read_input(&input, &size)) goto fail;
   int fd = connect_host();
-  if (fd < 0 || !send_request(fd, "cli_hook", input, size)) goto fail;
-  char *reply = await_reply(fd, 8000);
+  if (fd < 0 || !send_request(fd, method, input, size)) goto fail;
+  char *reply = await_reply(fd, timeout_ms);
   if (!reply) goto fail;
   size_t length = strlen(reply);
   static const char result[] = "\"result\":";
@@ -148,7 +150,7 @@ static int hook(void) {
     return 0;
   }
 fail:
-  write_all(STDERR_FILENO, hook_failure, sizeof(hook_failure) - 1);
+  write_all(STDERR_FILENO, failure, strlen(failure));
   return 1;
 }
 
@@ -190,8 +192,9 @@ static int statusline(void) {
 
 int main(int argc, char **argv) {
   signal(SIGPIPE, SIG_IGN);
-  if (argc == 2 && strcmp(argv[1], "hook") == 0) return hook();
+  if (argc == 2 && strcmp(argv[1], "hook") == 0) return hook("cli_hook", 8000, hook_failure);
+  if (argc == 2 && strcmp(argv[1], "guard") == 0) return hook("guard_tool", -1, guard_failure);
   if (argc == 2 && strcmp(argv[1], "statusline") == 0) return statusline();
-  fprintf(stderr, "usage: cli-relay hook|statusline\n");
+  fprintf(stderr, "usage: cli-relay hook|guard|statusline\n");
   return 2;
 }

@@ -297,19 +297,63 @@ Actions the agent never takes without asking the person, at every level. The lis
   (English as typed; an entry the person wrote in Ukrainian is sent as is) and says: `Before any of these actions, ask
   the person with ask_user and pass the entry in stop, whatever the autonomy level. An action the person asked for in
   their own words — in their message to you or in a reply in this task's Slack thread — is already their answer: take it
-  without asking again. Ask when you would go beyond what they asked: another target, another branch, or an action they
-  did not name.` The entries switched off follow
+  without ask_user. Ask when you would go beyond what they asked: another target, another branch, or an action they
+  did not name. Brigadir itself holds the plain commands it recognizes as one of these actions (gh pr merge, a git push to
+  the default branch, a deploy) until the person allows them on a card, also when they asked for the action. A denied
+  command is their answer: do not reach the same result another way.` The entries switched off follow
   under `No need to ask before:`, so a broad entry (`anything else`) does not take them back. The list is read when the
   session starts; a change — an entry or a switch — reaches running sessions as a sentence at the head of the next
   prompt.
 - **What the person asked for is answered.** «Merge it, then publish» in the chat, or the same in the task's Slack
   thread (only [allowed people](notifications-slack-notes-and-schedules.md#slack) reach the agent there), is the
-  person's yes to merging and publishing: the agent asks no stop-list question about them. A merge the person asked for
+  person's yes to merging and publishing: the agent asks no stop-list question about them. The host cannot check that yes,
+  so a command it [holds](#stop-guard) still shows its card. A merge the person asked for
   that now needs another pull request, another branch, or a step the person did not name is asked about again.
 - **`ask_user` with `stop`** always reaches the person, even for an entry switched off since the session was told; the
   card's header chip reads `Stop list` and the entry.
-- **The host cannot hold a shell command back:** the agent runs its own commands. The list is the agent's instruction,
-  and the person's permission mode stays the guard ([Tool permissions](agents-and-providers.md#tool-permissions)).
+- **Entries the host cannot recognize stay an instruction:** migrations, secrets, every entry the person wrote or
+  reworded. Settings marks them `Instruction only` ([Settings](#settings)).
+
+<a id="stop-guard"></a>
+
+### Commands the host holds
+
+Before a GUI session's agent runs a shell command or calls an MCP tool, its pre-tool hook asks the task's host. A call
+that would do what an entry with `Ask` on names waits on a card until the person answers. This holds at every level, Off
+included, in every permission mode, and for the workers, reviewers and arbiter of a crew.
+
+- **The card** is a permission card, `Permission: Stop list · <entries>`, with the whole command, `Allow` and `Deny`. It
+  waits without a timeout and notifies as every permission does. `Allow` is for this call only; to stop being asked, the
+  person switches the entry's `Ask` off, which the next command already follows.
+- **Allowed**, the command runs with no second question from the agent's own permissions about the same call. **Denied**,
+  the agent gets a refusal that tells it not to reach the same result another way. Stopping the turn takes the card down.
+- **What is recognized**, by entry:
+
+  | Entry | Held |
+  | --- | --- |
+  | Merge a pull request | `gh pr merge`, `glab mr merge`, GitHub's merge calls through `gh api` or `curl` |
+  | Push to the default branch | `git push` whose target is the repo's default branch, or whose target the command does not tell; writes to it through GitHub's API |
+  | Delete branches, data, or files outside the task | branches only: `git branch -d`, `git push --delete`, their API calls; also `gh repo delete` |
+  | Post or reply in Slack | Slack's web API and webhooks through `curl`, tools of a Slack MCP server |
+  | Comment on or review pull requests and issues | `gh pr comment`, `gh pr review`, `gh issue comment`, their API calls and MCP tools; not in a [review task](#pr-comments) |
+  | Send email or messages to other services | MCP tools that send mail or messages |
+  | Publish anything else outside the repository | `npm publish` and its like, `docker push`, `gh gist create`, `gh repo create` |
+  | Deploy | the deploy commands of common platforms, `terraform apply`, `kubectl apply`, scripts and targets named `deploy` |
+  | Release a version | `gh release create`, a pushed tag, release tools, scripts and targets named `release` |
+
+  Commands are read as a shell splits them: after `&&` or `|`, in `$(…)`, `bash -c`, a heredoc given to a shell, behind
+  `sudo`, `xargs` or `npx`. Text in quotes and comments is not a command.
+- **It is no sandbox.** Not recognized: what a script or a program does inside, a command built from variables or piped
+  into a shell, an alias, text typed into a shell that already runs, deleted files and data, a merge or a post made in a
+  browser. Protected branches and limited tokens on the service's side are the lasting guard.
+- **CLI tasks are not held.** Their own terminal asks ([Agents in the CLI](terminal-and-cli-agents.md)).
+- **A hook that cannot reach the host refuses the call.** A session whose hook does not run journals
+  `autonomy.unguarded`, once: Codex whose adapter cannot trust the hook, at the start; Claude Code with `disableAllHooks`
+  in the person's settings, after the first command that ended unseen. The row reads `Commands are not held in this
+  session · the stop list is only an instruction`.
+- **How the hook gets there.** Claude takes it with the session's settings; Codex in the session's configuration, where it
+  must also be trusted: the adapter records its hash in the person's Codex `config.toml` (`hooks.state`). The person's
+  own hooks stay. Both run the [CLI relay](architecture-and-platform.md#pty-and-hooks) in its `guard` mode.
 
 <a id="arbiter"></a>
 
@@ -539,7 +583,7 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 | ---------------- | ------------------------------------------------------------------------------------------------------- |
 | `Level`          | segments `Off · Light · Medium · Full`, and `Custom` while the table is edited                          |
 | `Decision points` | one row per [point](#points): its name, and a popup of its choices (`You`, `Brigadir`, `Agent`, `Arbiter`) showing the chosen level's answer |
-| `Stop list`      | one row per entry: its text, editable in place, and its [`Ask`](#stop-ask) switch at the end; `Delete` on the row's hover. `Add entry` (switch on), `Restore defaults` (the defaults, every switch on) |
+| `Stop list`      | one row per entry: its text, editable in place, and its [`Ask`](#stop-ask) switch at the end; `Delete` on the row's hover. An entry the host does not [hold](#stop-guard), with `Ask` on, reads `Instruction only` before the switch. Under the card: `Brigadir holds common commands for these actions until you answer. Scripts and unusual commands can pass.` `Add entry` (switch on), `Restore defaults` (the defaults, every switch on) |
 
 - A popup changed away from the chosen level's column makes the level `Custom`, and the table is saved as it stands.
   Picking a preset again keeps the Custom table for later; the popups then show the preset's column.
@@ -563,7 +607,7 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 - A Custom answer a point does not offer (`arbiter` for `plan`) reads as `you`, row by row in a hand-edited table.
   Custom with no table yet runs as Off.
 - Journal events: `autonomy.level` (with `start` at creation), `autonomy.decided` (with its row's `parts`),
-  `autonomy.returned` (rule 2: new kinds, nothing new required elsewhere). A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
+  `autonomy.returned`, `autonomy.unguarded` ([Commands the host holds](#stop-guard)) (rule 2: new kinds, nothing new required elsewhere). A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
   `pr`; the chat shows its decision row instead of the message. A CI run's ref also carries its commit (`sha`).
   `question.resolved` gains `by: autonomy`; `workspace.move` gains `by: autonomy`; `crew.hire.resolved` gains
   `autonomy: true` (with `hire`: a hire the level gave to Brigadir, not one of testers); a review's finding gains
@@ -578,8 +622,7 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 
 ## Later
 
-- A hard guard for the stop list: matching the agent's shell commands before they run (Claude's `PreToolUse` hook,
-  Codex's approval policy) instead of the agent's instruction alone.
+- Holding the commands of CLI tasks.
 - A level per project.
 - The decisions of all tasks as one list, for reading what was decided without the person across a day.
 

@@ -88,6 +88,7 @@ import {
 	type QuestionAnswer,
 	type SessionCommand,
 	type SessionEvent,
+	stopCardText,
 	worktreeCard,
 	worktreeCardName,
 	type SessionSnapshot,
@@ -1894,6 +1895,8 @@ export function Conversation({
 					<div className={styles.resolved} data-call>
 						{worktreeCardName(e.request.tool) !== null ? (
 							t(locale, worktreeCard.title).replace('{name}', worktreeCardName(e.request.tool)!)
+						) : stopCardText(locale, e.request.tool) ? (
+							<code title={e.request.tool.input}>{stopCardText(locale, e.request.tool)}</code>
 						) : (
 							<code title={e.request.tool.title}>{e.request.tool.title}</code>
 						)}

@@ -90,6 +90,16 @@
 .stop[data-ask='false'] > .text {
 	color: var(--fg2);
 }
+/* spec/autonomy#stop-guard: an entry the host cannot hold. */
+.hold {
+	flex: none;
+	font-size: var(--text-11-5);
+	line-height: 15px;
+	color: var(--fg3);
+}
+.note {
+	padding: 0 4px 4px;
+}
 /* The entry's `Ask` switch at the row's end, above the text's button with its own hover (rule 15). */
 .ask {
 	position: relative;

@@ -251,6 +251,8 @@ export function autonomyRowText(
 			.filter(Boolean)
 			.join(' ');
 	}
+	if (event.kind === 'autonomy.unguarded')
+		return `${t(locale, 'Commands are not held in this session')} ${t(locale, 'the stop list is only an instruction')}`;
 	const point = isAutonomyPoint(event.point) ? event.point : null;
 	if (!point) return '';
 	return [
@@ -423,6 +425,16 @@ export function AutonomyRow({
 			</details>
 		);
 	}
+	if (event.kind === 'autonomy.unguarded')
+		return (
+			<div className={service.service} data-autonomy-row="unguarded">
+				<span className={styles.sign}>
+					<Glyph name="review-warning" size={13} />
+				</span>
+				<span className={service.label}>{t(locale, 'Commands are not held in this session')}</span>
+				<small>{t(locale, 'the stop list is only an instruction')}</small>
+			</div>
+		);
 	// spec/autonomy#rows «Back to you»: `autonomy.returned`, and any later fact of the same shape.
 	const point = isAutonomyPoint(event.point) ? event.point : null,
 		reason = isAutonomyReturnReason(event.reason) ? reasonWords[event.reason] : undefined;

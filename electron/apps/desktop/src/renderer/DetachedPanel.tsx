@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+	isStreamedRecord,
 	t,
 	type AgentTask,
 	type ChangesSnapshot,
@@ -177,16 +178,21 @@ function useTaskRecords(task: AgentTask, enabled: boolean) {
 		setRecords([]);
 		if (!enabled) return;
 		const reads = sessionReads(task, (snapshot) =>
-			setRecords((current) => mergeRecords(current, snapshot.records))
+			setRecords((current) =>
+				mergeRecords(
+					current,
+					snapshot.records.filter((record) => !isStreamedRecord(record))
+				)
+			)
 		);
 		reads.refresh();
 		const stop = onSessionEvent(({ key, record }) => {
 			if (key.id !== task.id || key.projectId !== task.projectId) return;
-			if (record)
+			if (!record) reads.refresh();
+			else if (!isStreamedRecord(record))
 				setRecords((current) =>
 					current.some((item) => item.seq === record.seq) ? current : [...current, record]
 				);
-			else reads.refresh();
 		});
 		return () => {
 			reads.stop();

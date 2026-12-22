@@ -1005,3 +1005,29 @@ export function waitsForPerson(inputs: PendingInputs) {
 		inputs.budget !== null
 	);
 }
+/** The records a reply streams by the hundred: chunks of text and the context size after them. */
+export const isStreamedRecord = ({ event }: EventRecord) =>
+	event.kind === 'message.delta' || event.kind === 'usage.changed';
+/**
+ * spec/chat#streaming-cost: the journal without its streamed records, for everything that reads facts and not text. While only text
+ * streams the array stays the same object, so what is computed from it stays too. A journal whose last seen record is no
+ * longer in place starts over.
+ */
+export function factRecords() {
+	let seen: readonly EventRecord[] = [],
+		facts: EventRecord[] = [];
+	return (records: readonly EventRecord[]): EventRecord[] => {
+		if (records === seen) return facts;
+		const continues =
+				seen.length > 0 &&
+				records.length >= seen.length &&
+				records[seen.length - 1] === seen[seen.length - 1],
+			added = (continues ? records.slice(seen.length) : records).filter(
+				(record) => !isStreamedRecord(record)
+			);
+		if (!continues) facts = added;
+		else if (added.length) facts = [...facts, ...added];
+		seen = records;
+		return facts;
+	};
+}

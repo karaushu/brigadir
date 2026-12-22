@@ -4,6 +4,7 @@ import type { DisplayRow } from './conversation-rows';
 vi.mock('./ToolTerminal', () => ({ default: () => null }));
 const { displayRows, conversationSearchText, arbiterRuling, arbiterRoundEnded } =
 	await import('./Conversation');
+const { displayProjector } = await import('./conversation-rows');
 const record = (seq: number, event: SessionEvent): EventRecord => ({
 	schemaVersion: 1,
 	seq,
@@ -49,6 +50,55 @@ it('reuses parsed answers and unchanged blocks while the last answer streams', (
 	expect(markdown.filter((row) => byId.get(row.id) === row).length).toBe(markdown.length - 1);
 	expect(second.map((row) => row.id)).toEqual(displayRows(grown).map((row) => row.id));
 	expect(JSON.stringify(second)).toBe(JSON.stringify(displayRows(grown)));
+});
+it('the projector shows what a whole projection shows after every record, and keeps settled rows (spec/chat#streaming-cost)', () => {
+	const events: SessionEvent[] = [];
+	const text = (messageId: string, value: string, role: 'assistant' | 'thought' = 'assistant') =>
+		events.push({
+			kind: 'message.delta',
+			role,
+			messageId,
+			content: { kind: 'text', text: value },
+		});
+	const tool = (id: string, status: string) =>
+		events.push({ kind: 'tool.changed', patch: { id, status } });
+	for (let turn = 0; turn < 3; turn++) {
+		events.push({ kind: 'turn.started', text: `Question ${turn}` });
+		for (const part of ['One **bo', 'ld**\n\n', 'Two']) text('a', part);
+		tool('1', 'in_progress');
+		text('t', 'hm', 'thought');
+		tool('2', 'in_progress');
+		// No visible block yet: the run of calls goes on through it.
+		text('blank', '\n');
+		tool('3', 'completed');
+		text('blank', '[x]: https://example.com\n');
+		tool('4', 'completed');
+		text('b', 'After');
+		// A call before a boundary ends late: a settled row changes.
+		tool('1', 'completed');
+		text('b', ' it');
+		events.push({ kind: 'turn.completed', reason: 'end_turn' });
+	}
+	const records = events.map((event, at) => record(at + 1, event)),
+		cache = new Map(),
+		project = displayProjector(cache);
+	let last: DisplayRow[] = [];
+	for (let length = 1; length <= records.length; length++) {
+		const rows = project(records.slice(0, length));
+		expect(rows).toEqual(displayRows(records.slice(0, length)));
+		last = rows;
+	}
+	const more = project([
+		...records,
+		record(records.length + 1, {
+			kind: 'message.delta',
+			role: 'assistant',
+			messageId: 'late',
+			content: { kind: 'text', text: 'Late' },
+		}),
+	]);
+	expect(last.every((row, at) => more[at] === row)).toBe(true);
+	expect([...cache.keys()].some((id) => id.endsWith('/late'))).toBe(true);
 });
 it('a URL streamed in pieces ends as one link; the search finds its text, not its markup (spec/chat#web-links)', () => {
 	const url = 'https://github.com/acme/shop-app/pull/1062',

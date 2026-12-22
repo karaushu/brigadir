@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { activityRows } from './activity';
+import { activityProjector, activityRows } from './activity';
 import type { AutoHirePart } from './auto';
 import { isSessionEvent } from './event-validation';
 import {
+	factRecords,
 	isUserQuestion,
 	pendingInputs,
 	validAnswer,
@@ -517,4 +518,92 @@ describe('the decided row of a hire the host decided itself', () => {
 			])
 		).toEqual(['Add the list', 'decided tests', 'commit hire']);
 	});
+});
+it('the projector gives the rows of a whole fold after every record and keeps untouched rows (spec/chat#streaming-cost)', () => {
+	const events: SessionEvent[] = [
+		{ kind: 'session.started', sessionId: 's', modes: [], modeId: null, options: [] },
+	];
+	const text = (
+		messageId: string | null,
+		role: 'assistant' | 'thought' | 'user' = 'assistant',
+		extra: { subagentId?: string; parentId?: string } = {}
+	): SessionEvent => ({
+		kind: 'message.delta',
+		role,
+		messageId,
+		content: { kind: 'text', text: 'word ' },
+		...extra,
+	});
+	const tool = (id: string, status: string, subagentId?: string): SessionEvent => ({
+		kind: 'tool.changed',
+		patch: { id, status },
+		...(subagentId ? { subagentId } : {}),
+	});
+	for (let turn = 0; turn < 3; turn++)
+		events.push(
+			{ kind: 'turn.started', text: `Turn ${turn}` },
+			text(null, 'thought'),
+			text(null, 'thought'),
+			text('a'),
+			text('a'),
+			text('a', 'user'),
+			tool('one', 'in_progress'),
+			tool('two', 'in_progress'),
+			text(null, 'thought'),
+			tool('one', 'completed'),
+			{ kind: 'usage.changed', used: 1, capacity: 2, cost: null },
+			{ kind: 'subagent.started', id: `sub${turn}`, parentId: null, name: 'Sub', prompt: null },
+			text('s', 'assistant', { subagentId: `sub${turn}` }),
+			tool('inner', 'in_progress', `sub${turn}`),
+			text(null, 'assistant', { parentId: 'one' }),
+			text(null),
+			text(null),
+			text('a'),
+			{ kind: 'turn.completed', reason: 'end_turn' }
+		);
+	const records: EventRecord[] = events.map((event, index) => ({
+		schemaVersion: 1,
+		seq: index + 1,
+		at: new Date(Date.UTC(2026, 0, 1) + index * 1000).toISOString(),
+		event,
+	}));
+	const project = activityProjector();
+	let before: { rows: ReturnType<typeof project>; text: string } | null = null;
+	for (let length = 1; length <= records.length; length++) {
+		const rows = project(records.slice(0, length));
+		expect(rows).toEqual(activityRows(records.slice(0, length)));
+		// Rows handed out earlier never change under their reader.
+		if (before) expect(JSON.stringify(before.rows)).toBe(before.text);
+		const event = records[length - 1]!.event;
+		if (before && event.kind === 'message.delta' && !event.subagentId)
+			expect(before.rows.filter((row, at) => rows[at] !== row).length).toBeLessThanOrEqual(1);
+		before = { rows, text: JSON.stringify(rows) };
+	}
+	// A journal read again is a new one.
+	const again = structuredClone(records);
+	expect(project(again)).toEqual(activityRows(again));
+});
+it('facts stay the same array while only text streams (spec/chat#streaming-cost)', () => {
+	const record = (seq: number, event: SessionEvent): EventRecord => ({
+		schemaVersion: 1,
+		seq,
+		at: '2026-01-01T00:00:00.000Z',
+		event,
+	});
+	const chunk = (seq: number) =>
+		record(seq, {
+			kind: 'message.delta',
+			role: 'assistant',
+			messageId: null,
+			content: { kind: 'text', text: 'a' },
+		});
+	const facts = factRecords(),
+		start = [record(1, { kind: 'turn.started', text: 'Q' }), chunk(2)],
+		first = facts(start);
+	expect(first.map((item) => item.seq)).toEqual([1]);
+	const streamed = [...start, chunk(3)];
+	expect(facts(streamed)).toBe(first);
+	const ended = [...streamed, record(4, { kind: 'turn.completed', reason: 'end_turn' })];
+	expect(facts(ended).map((item) => item.seq)).toEqual([1, 4]);
+	expect(facts([record(1, { kind: 'turn.started', text: 'New' })])).toHaveLength(1);
 });

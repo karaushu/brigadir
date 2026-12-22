@@ -67,6 +67,7 @@ import {
 	formatAccelerator,
 	menuCommands,
 	idleStopped,
+	isStreamedRecord,
 	headerLabelsMinimumWidth,
 	headerLabelsTitleMinimum,
 	reviewFiles,
@@ -692,6 +693,7 @@ export function TaskView({
 		underChat = chatVisible && bottomUnderChat && !!bottom;
 	const fromBottom = (from: { group: string }) => !!bottom && from.group === bottom.id;
 	const setSurface = (surface: 'chat' | 'diff' | 'editor') => setTask({ surface });
+	/** spec/chat#streaming-cost: no streamed text, so a streaming reply leaves the task view alone. */
 	const [records, setRecords] = useState<EventRecord[]>([]);
 	const pending = useMemo(() => pendingInputs(records), [records]);
 	const [answering, setAnswering] = useState(false);
@@ -895,7 +897,12 @@ export function TaskView({
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		// One full read, then tails after it; a tail without a turn boundary leaves the busy state live events keep.
 		const reads = sessionReads(task, (s, after) => {
-			setRecords((current) => mergeRecords(current, s.records));
+			setRecords((current) =>
+				mergeRecords(
+					current,
+					s.records.filter((record) => !isStreamedRecord(record))
+				)
+			);
 			if ((s.records.at(-1)?.seq ?? after) >= latestLiveSeq) {
 				setQueuedReview(Boolean(s.pendingReview));
 				setConnected(s.connected);
@@ -915,9 +922,10 @@ export function TaskView({
 			if (record) {
 				latestLiveSeq = Math.max(latestLiveSeq, record.seq);
 				setConnected(record.event.kind !== 'host.stopped');
-				setRecords((current) =>
-					current.some((item) => item.seq === record.seq) ? current : [...current, record]
-				);
+				if (!isStreamedRecord(record))
+					setRecords((current) =>
+						current.some((item) => item.seq === record.seq) ? current : [...current, record]
+					);
 			} else refreshSession();
 			if (record?.event.kind === 'turn.started') {
 				setAgentBusy(true);

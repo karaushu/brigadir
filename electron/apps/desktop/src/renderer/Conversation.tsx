@@ -49,6 +49,7 @@ import {
 	formatAccelerator,
 	matchesAccelerator,
 	menuCommands,
+	factRecords,
 	idleStopped,
 	agentRunning,
 	adapterInstallation,
@@ -190,6 +191,7 @@ import { DesignReviewRow } from './DesignReview';
 import styles from './Conversation.module.css';
 const ToolTerminal = lazy(() => import('./ToolTerminal'));
 import {
+	displayProjector,
 	displayRows,
 	type DisplayRow,
 	type MarkdownCache,
@@ -422,22 +424,29 @@ export function Conversation({
 	}, [task.id, task.projectId, merge]);
 	const markdownCache = useRef<MarkdownCache>(new Map());
 	const records = snapshot?.records ?? [];
-	const rows = useMemo(() => displayRows(records, markdownCache.current), [records]);
+	// spec/chat#streaming-cost: `facts` stays the same array while only text streams, so what reads facts is not computed again and the
+	// rows' `render` keeps its identity. `journal` is for a render that needs the text of a finished turn.
+	const factsOf = useRef(factRecords()).current,
+		facts = useMemo(() => factsOf(records), [records]),
+		journal = useRef(records);
+	journal.current = records;
+	const display = useRef(displayProjector(markdownCache.current)).current,
+		rows = useMemo(() => display(records), [records]);
 	const workspaceTasks = useWorkspace((state) => state.workspace?.tasks) ?? [];
 	const linkRevision =
-		(records.findLast(
+		(facts.findLast(
 			(record) => record.event.kind === 'checkpoint.created' || record.event.kind === 'file.saved'
 		)?.seq ?? 0) + linkEpoch;
-	const queue = useMemo(() => promptQueue(records), [records]);
+	const queue = useMemo(() => promptQueue(facts), [facts]);
 	// spec/composer-steering-queue-and-ghost#queue-deck: the deck lists the person's own messages; a crew service prompt waits in the FIFO without a row.
 	const ownQueue = useMemo(() => queue.prompts.filter(isOwnQueuedPrompt), [queue]);
 	const rateLimit = useRateLimit(queue.rateLimits ?? []);
 	// Folds only appended records; a new snapshot starts over.
-	const foldedCrew = useMemo(() => foldedCrewEvents(records), [records]),
-		loggedWorkers = useMemo(() => crewWorkersFromLog(records), [records]);
+	const foldedCrew = useMemo(() => foldedCrewEvents(facts), [facts]),
+		loggedWorkers = useMemo(() => crewWorkersFromLog(facts), [facts]);
 	const summarize = useRef(turnSummarizer()).current;
-	const turns = useMemo(() => summarize(records), [records]);
-	const pending = useMemo(() => pendingInputs(records), [records]);
+	const turns = useMemo(() => summarize(facts), [facts]);
+	const pending = useMemo(() => pendingInputs(facts), [facts]);
 	// spec/agents-and-providers#task-tokens: the counter, the budget card and strip read one view of the task's tokens.
 	const tokens = useTaskTokens(task, locale);
 	// spec/chat-turns-plans-and-questions#budget-held: held at the budget after the question was answered with `finish` or `stop`.
@@ -471,7 +480,7 @@ export function Conversation({
 		});
 	}, [rows, turns]);
 	const railControl = useRef<TurnRailControl | null>(null);
-	const lastTurn = records.findLast((r) =>
+	const lastTurn = facts.findLast((r) =>
 		['turn.started', 'turn.completed', 'session.failed', 'host.stopped'].includes(r.event.kind)
 	);
 	const busy = lastTurn?.event.kind === 'turn.started';
@@ -502,7 +511,7 @@ export function Conversation({
 		task.transport !== 'terminal' &&
 		!task.readOnlyAgent &&
 		task.autonomy &&
-		!records.some((r) => r.event.kind === 'autonomy.level' && r.event.scope === 'task')
+		!facts.some((r) => r.event.kind === 'autonomy.level' && r.event.scope === 'task')
 			? task.autonomy
 			: null;
 	const logRows = useMemo((): DisplayRow[] => {
@@ -525,25 +534,25 @@ export function Conversation({
 			conversationSearchText(row, {
 				locale,
 				agent: providerName(task.provider ?? 'claude'),
-				records,
+				records: facts,
 				findingTexts,
 				taskId: task.id,
 			}),
-		[locale, task.provider, records, findingTexts, task.id]
+		[locale, task.provider, facts, findingTexts, task.id]
 	);
-	const session = records.findLast((r) => r.event.kind === 'session.started')?.event;
+	const session = facts.findLast((r) => r.event.kind === 'session.started')?.event;
 	// spec/composer-steering-queue-and-ghost#steering: with steering the person's message goes into the running turn, not behind it.
 	// An adopted turn (a steer the agent ran as its own turn, never queued) takes no second steer: the host queues it.
 	const adopted =
 		lastTurn?.event.kind === 'turn.started' &&
 		Boolean(lastTurn.event.queuedPromptId) &&
-		!records.some(
+		!facts.some(
 			(record) =>
 				record.event.kind === 'prompt.queued' &&
 				lastTurn.event.kind === 'turn.started' &&
 				record.event.prompt.id === lastTurn.event.queuedPromptId
 		) &&
-		records.some(
+		facts.some(
 			(record) =>
 				record.event.kind === 'prompt.steered' &&
 				lastTurn.event.kind === 'turn.started' &&
@@ -561,17 +570,16 @@ export function Conversation({
 		planWaiting: pending.permissions.some((request) => isPlanApproval(request)),
 	});
 	const steers = steering && !queue.prompts.length;
-	const optionsEvent = records.findLast(
+	const optionsEvent = facts.findLast(
 		(r) => r.event.kind === 'options.changed' || r.event.kind === 'session.started'
 	)?.event;
 	const options = optionsEvent && 'options' in optionsEvent ? optionsEvent.options : [];
-	const modeEvent = records.findLast(
+	const modeEvent = facts.findLast(
 		(r) => r.event.kind === 'mode.changed' || r.event.kind === 'session.started'
 	)?.event;
 	const usage = records.findLast((r) => r.event.kind === 'usage.changed')?.event;
 	const hostConnected = Boolean(snapshot?.connected);
-	const installing =
-		hostConnected && installLabel(locale, adapterInstallation(records) ?? undefined);
+	const installing = hostConnected && installLabel(locale, adapterInstallation(facts) ?? undefined);
 	const reviewStrip = useReviewStripShown(task);
 	// spec/pull-requests-and-ci#review-deck: a review task's chat shows its PR row in the deck.
 	const prDeck =
@@ -579,18 +587,18 @@ export function Conversation({
 		task.prReview?.mode === 'review' &&
 		!task.archived;
 	// spec/smoke-run#deck: the smoke run's row stands in the deck while a run is open.
-	const smokeRun = useSmokeRun(records);
+	const smokeRun = useSmokeRun(facts);
 	// spec/architecture-and-platform#host-lifecycle: a host stopped for idleness is not a stopped agent: no banner, and the next message starts it again.
-	const idle = task.transport !== 'terminal' && !snapshot?.issue && idleStopped(records);
+	const idle = task.transport !== 'terminal' && !snapshot?.issue && idleStopped(facts);
 	// A host up only for the task's consoles (spec/task-window-workspace#restore-window) is connected without an agent: the Resume banner, not a prompt it refuses.
-	const connected = hostConnected && agentRunning(records) && !idle;
+	const connected = hostConnected && agentRunning(facts) && !idle;
 	// spec/chat#collapse-rules: free heuristics first, opt-in disposable generation for remaining cases.
 	const suggestion = useMemo(
-		() => ghostSuggestion(records, reviewPending, locale),
-		[records, reviewPending, locale]
+		() => ghostSuggestion(facts, reviewPending, locale),
+		[facts, reviewPending, locale]
 	);
 	const [ghostReady, setGhostReady] = useState(false),
-		currentTurn = ghostTurn(records);
+		currentTurn = ghostTurn(facts);
 	const headless = useHeadlessGhost({
 		task,
 		records,
@@ -715,8 +723,8 @@ export function Conversation({
 	const canCycleMode = connected && !busy && !sending && nextMode !== null;
 	// spec/composer#agent-capsule: `Compact` in the context popover — only when the agent announced /compact and is free to take it.
 	const announcesCompact = useMemo(
-			() => agentSlashCommands(records)?.some((command) => command.name === 'compact') ?? false,
-			[records]
+			() => agentSlashCommands(facts)?.some((command) => command.name === 'compact') ?? false,
+			[facts]
 		),
 		canCompact = announcesCompact && connected && !busy && !sending && !rateLimit;
 	const cycleMode = () => {
@@ -744,12 +752,12 @@ export function Conversation({
 	const retryAuth = useRef<() => void>(() => {});
 	// spec/notifications-slack-notes-and-schedules#notice-chips: the sign-in still waits while the last auth failure has no turn or session after it — the same test the log card uses.
 	const authFailure = useMemo(() => {
-		const index = records.findLastIndex(
+		const index = facts.findLastIndex(
 			(record) => record.event.kind === 'session.failed' && record.event.reason === 'auth'
 		);
 		if (index < 0) return null;
 		if (
-			records
+			facts
 				.slice(index + 1)
 				.some(
 					(record) =>
@@ -757,10 +765,10 @@ export function Conversation({
 				)
 		)
 			return null;
-		const record = records[index]!,
+		const record = facts[index]!,
 			boundary = (kind: string) =>
 				['turn.started', 'turn.completed', 'session.failed', 'host.stopped'].includes(kind);
-		const previous = records.slice(0, index).findLast((item) => boundary(item.event.kind))?.event,
+		const previous = facts.slice(0, index).findLast((item) => boundary(item.event.kind))?.event,
 			row = rows.find((item) => 'record' in item && item.record.seq === record.seq);
 		return {
 			detail:
@@ -769,7 +777,7 @@ export function Conversation({
 			startup: previous?.kind !== 'turn.started',
 			failedAt: Date.parse(record.at),
 		};
-	}, [records, rows]);
+	}, [facts, rows]);
 	const start = async () => {
 		setStarting(true);
 		try {
@@ -889,7 +897,7 @@ export function Conversation({
 	const editor = useComposerEditor({
 		task,
 		locale,
-		records,
+		records: facts,
 		text,
 		setText,
 		actions: composerActions,
@@ -1299,6 +1307,10 @@ export function Conversation({
 		};
 		return find(rows);
 	};
+	const firstRow = rows[0]?.id,
+		lastRow = rows.at(-1),
+		thinkingRow =
+			busy && lastRow?.kind === 'message' && lastRow.role === 'thought' ? lastRow.id : null;
 	const render = useCallback(
 		function render(row: DisplayRow): React.ReactNode {
 			if (row.kind === 'autonomyStart')
@@ -1385,7 +1397,7 @@ export function Conversation({
 						data-chat-message={row.id}>
 						<summary>
 							<Chevron />
-							{busy && rows.at(-1)?.id === row.id
+							{thinkingRow === row.id
 								? t(locale, 'thinking')
 								: row.endedAt !== undefined &&
 									  row.startedAt !== undefined &&
@@ -1425,7 +1437,7 @@ export function Conversation({
 					<div
 						className={styles.user}
 						data-chat-message={row.id}
-						data-first={rows[0]?.id === row.id || undefined}>
+						data-first={firstRow === row.id || undefined}>
 						<PromptText
 							task={task}
 							locale={locale}
@@ -1458,7 +1470,7 @@ export function Conversation({
 						/>
 					);
 				// spec/chat-turns-plans-and-questions#plan-row: a decided plan folds into its summary on the card's place.
-				const resolved = records.find(
+				const resolved = facts.find(
 					(record) =>
 						record.seq > row.record.seq &&
 						record.event.kind === 'crew.plan.resolved' &&
@@ -1495,7 +1507,7 @@ export function Conversation({
 							}}
 						/>
 					);
-				const resolved = records.find(
+				const resolved = facts.find(
 					(record) =>
 						record.seq > row.record.seq &&
 						record.event.kind === 'crew.hire.resolved' &&
@@ -1557,7 +1569,7 @@ export function Conversation({
 			}
 			// spec/chat#tool-calls: the answer to a crew question folds into one plate with the question it answers.
 			if (e.kind === 'crew.question.resolved') {
-				const asked = records.find(
+				const asked = facts.find(
 						(record) =>
 							record.event.kind === 'crew.question.requested' && record.event.question.id === e.id
 					)?.event,
@@ -1598,7 +1610,7 @@ export function Conversation({
 					<ReviewProposalRow
 						task={task}
 						record={row.record}
-						records={records}
+						records={facts}
 						locale={locale}
 						disabled={!hostConnected}
 					/>
@@ -1611,7 +1623,7 @@ export function Conversation({
 				e.kind === 'plan.mode' ||
 				(e.kind === 'crew.review' && e.taskId === task.id)
 			)
-				return arbiterRoundEnded(records, row.record) ? null : (
+				return arbiterRoundEnded(facts, row.record) ? null : (
 					<ReviewEventRow task={task} record={row.record} locale={locale} />
 				);
 			// spec/design-review#card: the card while it is not passed, the folded row once it passed.
@@ -1643,7 +1655,7 @@ export function Conversation({
 						locale={locale}
 						open={fold.open}
 						onToggle={fold.onToggle}
-						ruling={arbiterRuling(records, row.record)}
+						ruling={arbiterRuling(facts, row.record)}
 						task={task}
 					/>
 				);
@@ -1664,7 +1676,7 @@ export function Conversation({
 							}}
 						/>
 					);
-				const decided = records.find(
+				const decided = facts.find(
 					(record) =>
 						record.seq > row.record.seq &&
 						record.event.kind === 'budget.decided' &&
@@ -1685,7 +1697,7 @@ export function Conversation({
 			}
 			// spec/crew#activity: the move into a worktree is one row at the place of its first event, showing its newest state.
 			if (e.kind === 'workspace.move') {
-				const same = records.filter(
+				const same = facts.filter(
 					(record) => record.event.kind === 'workspace.move' && record.event.id === e.id
 				);
 				if (same[0]?.seq !== row.record.seq) return null;
@@ -1763,7 +1775,7 @@ export function Conversation({
 							onSheet={(proposal) => onProposal?.(proposal)}
 						/>
 					);
-				const resolved = records.find(
+				const resolved = facts.find(
 					(record) =>
 						record.seq > row.record.seq &&
 						record.event.kind === 'task.proposal.resolved' &&
@@ -1793,14 +1805,14 @@ export function Conversation({
 				);
 			// spec/chat-turns-plans-and-questions#plan-approval: a switch_mode permission with a plan is the plan for approval; without text it stays an ordinary permission.
 			if (e.kind === 'permission.requested' && isPlanApproval(e.request)) {
-				const plan = planApprovalText(e.request, records, row.record.seq);
+				const plan = planApprovalText(e.request, facts, row.record.seq);
 				if (plan !== null) {
-					const base = planRevisionBase(records, row.record.seq);
+					const base = planRevisionBase(facts, row.record.seq);
 					if (pending.permissions.some((p) => p.id === e.request.id))
 						return (
 							<PlanApproval
 								request={e.request}
-								choice={planApproveChoice(e.request, records, row.record.seq)}
+								choice={planApproveChoice(e.request, facts, row.record.seq)}
 								text={plan}
 								base={base}
 								task={task}
@@ -1810,13 +1822,13 @@ export function Conversation({
 								send={send}
 							/>
 						);
-					const resolvedAt = records.findIndex(
+					const resolvedAt = facts.findIndex(
 							(record) =>
 								record.seq > row.record.seq &&
 								record.event.kind === 'permission.resolved' &&
 								record.event.id === e.request.id
 						),
-						resolved = records[resolvedAt];
+						resolved = facts[resolvedAt];
 					if (resolved?.event.kind === 'permission.resolved') {
 						const approved =
 							e.request.options
@@ -1827,9 +1839,9 @@ export function Conversation({
 								)
 								?.kind.startsWith('allow') ?? false;
 						// spec/chat-turns-plans-and-questions#plan-approval: the mode the session is in after the approval, by the agent's name for it.
-						const later = records.slice(resolvedAt + 1),
-							modeId = approved ? planApprovedMode(records, resolvedAt) : null,
-							mode = modeId ? (sessionModeName(records, modeId) ?? modeId) : null;
+						const later = facts.slice(resolvedAt + 1),
+							modeId = approved ? planApprovedMode(facts, resolvedAt) : null,
+							mode = modeId ? (sessionModeName(facts, modeId) ?? modeId) : null;
 						const prompt =
 								later
 									.map((record) =>
@@ -1865,7 +1877,7 @@ export function Conversation({
 			}
 			// spec/chat-turns-plans-and-questions#plan-approval: the plan document shows while the agent writes it; the request that follows owns the plan.
 			if (e.kind === 'plan.document')
-				return records.some(
+				return facts.some(
 					(record) =>
 						record.seq > row.record.seq &&
 						((record.event.kind === 'permission.requested' &&
@@ -1902,7 +1914,7 @@ export function Conversation({
 				);
 			// spec/chat-turns-plans-and-questions#plan-row: the checklist opens the plan it follows, in place.
 			if (e.kind === 'plan.changed') {
-				const plan = checklistPlan(records, row.record.seq),
+				const plan = checklistPlan(facts, row.record.seq),
 					key = `${row.id}:plan`,
 					shown = plan !== null && (activityExpanded.get(key) ?? false),
 					show = (value: boolean) =>
@@ -1942,25 +1954,24 @@ export function Conversation({
 					);
 				const boundary = (kind: string) =>
 						['turn.started', 'turn.completed', 'session.failed', 'host.stopped'].includes(kind),
-					index = records.findIndex((record) => record.seq === row.record.seq);
-				const previous = records
+					index = facts.findIndex((record) => record.seq === row.record.seq);
+				const previous = facts
 						.slice(0, index)
 						.findLast((record) => boundary(record.event.kind))?.event,
-					next = records
+					next = facts
 						.slice(index + 1)
 						.find(
 							(record) =>
 								record.event.kind === 'turn.started' || record.event.kind === 'session.started'
 						);
 				if (next) {
-					const retry = records
+					const retry = facts
 							.slice(index + 1)
 							.find((record) => record.event.kind === 'turn.started'),
 						after =
 							retry &&
-							records
-								.slice(records.indexOf(retry) + 1)
-								.find((record) => boundary(record.event.kind))?.event;
+							facts.slice(facts.indexOf(retry) + 1).find((record) => boundary(record.event.kind))
+								?.event;
 					return (
 						<AuthRow
 							provider={task.provider}
@@ -1990,11 +2001,11 @@ export function Conversation({
 				const turn = turns.findLast((turn) => turn.seq < row.record.seq);
 				return turn ? (
 					<TurnFooter
-						response={turnResponse(records, turn.seq)}
+						response={turnResponse(journal.current, turn.seq)}
 						task={task}
 						turn={turn}
 						locale={locale}
-						background={turnBackground(records, turn.seq)}
+						background={turnBackground(facts, turn.seq)}
 					/>
 				) : (
 					<div className={styles.resolved}>
@@ -2018,8 +2029,9 @@ export function Conversation({
 			workspaceTasks,
 			answers,
 			turns,
-			records,
-			rows,
+			facts,
+			firstRow,
+			thinkingRow,
 			busy,
 			send,
 			queue.held,
@@ -2242,7 +2254,7 @@ export function Conversation({
         spec/chat-turns-plans-and-questions#background-commands: the background commands stand in the same deck, over the queue (ui/Deck, rule 17). */}
 				<BackgroundDeck
 					task={task}
-					records={records}
+					records={facts}
 					locale={locale}
 					send={send}
 					review={
@@ -2274,7 +2286,7 @@ export function Conversation({
 								{smokeRun && (
 									<SmokeStrip
 										task={task}
-										records={records}
+										records={facts}
 										locale={locale}
 										disabled={!hostConnected}
 										send={(c) => {
@@ -2422,7 +2434,7 @@ export function Conversation({
 							task={task}
 							locale={locale}
 							contended={contended}
-							moving={moveUnderWay(records)}
+							moving={moveUnderWay(facts)}
 							onMove={() => window.brigadir.dispatchWorkspaceAction('move-worktree')}
 							usage={
 								<TaskUsageCounterView

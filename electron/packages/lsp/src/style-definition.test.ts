@@ -44,15 +44,15 @@ it('follows an imported SCSS member to its selector, including an unsaved styles
 		await intel.dispose();
 	}
 });
-it('handles renamed imports and bracket access without following shadowed objects or comments', () => {
+it('handles renamed imports and bracket access without following shadowed objects or comments', async () => {
 	const text =
 		"import css from './styles.scss'; const a = css['foo-bar']; function f(css: any) { return css.nope; } // css.fake";
-	expect(styleReference('/p/a.ts', text, text.indexOf('foo-bar'))).toEqual({
+	expect(await styleReference('/p/a.ts', text, text.indexOf('foo-bar'))).toEqual({
 		path: './styles.scss',
 		name: 'foo-bar',
 	});
-	expect(styleReference('/p/a.ts', text, text.indexOf('nope'))).toBeNull();
-	expect(styleReference('/p/a.ts', text, text.indexOf('fake'))).toBeNull();
+	expect(await styleReference('/p/a.ts', text, text.indexOf('nope'))).toBeNull();
+	expect(await styleReference('/p/a.ts', text, text.indexOf('fake'))).toBeNull();
 });
 it('finds nested literal selectors and excludes comments, strings and longer names', () => {
 	const text =

@@ -87,6 +87,8 @@ import {
 	selectOption,
 	sessionModeName,
 	sessionModes,
+	stopCardTask,
+	stopGrants,
 	hostIdleReason,
 	hostUpdateReason,
 	hostStatus,
@@ -140,7 +142,7 @@ import {
 	type AdapterCommand,
 	type PromptInput,
 } from '@brigadir/transport';
-import { cliLaunch } from './cli-launch';
+import { cliLaunch, relayCommand } from './cli-launch';
 import { snapshotRecords } from './client';
 import { revertTaskFile } from './revert-file';
 import { saveTaskFile } from './save-file';
@@ -192,6 +194,7 @@ import { hiddenToolMessages, serveMcp, type HiddenToolSource } from './mcp';
 import { AutoCrewHost, budgetStopOf } from './auto-crew';
 import { ModuleSettings } from './modules';
 import { AutonomyLife, readAutonomySettings } from './autonomy';
+import { StopGuard } from './stop-guard';
 import { AutonomyPullRequests } from './autonomy-pr';
 import { reviewFindings } from './review-findings';
 import { Forge } from '@brigadir/forge';
@@ -822,6 +825,7 @@ export async function startHost(config: HostConfig) {
 		},
 		// A read-only agent (a checker, a PR review) opens no pull request and has no level.
 		eligible: autonomyEligible,
+		granted: () => stopGrants(records),
 		emit: (event) => emit(event),
 		stopping: () => stopping,
 	});
@@ -2554,6 +2558,19 @@ export async function startHost(config: HostConfig) {
 			if (signal.aborted) abort();
 		});
 	}
+	// spec/autonomy#stop-guard: every GUI session, a worker's and a reviewer's too, at every level.
+	const stopGuard = new StopGuard({
+		root: store.root,
+		comments: task.prReview?.mode === 'review',
+		ask: async (request, signal) => {
+			const answer = permission(request, signal);
+			await emit({ kind: 'permission.requested', request });
+			const choice = await answer;
+			return choice === 'allow' || choice === stopCardTask.id;
+		},
+		granted: () => stopGrants(records),
+		unguarded: () => emit({ kind: 'autonomy.unguarded' }),
+	});
 	/** spec/autonomy#questions: the summary of a question the agent decides — its header, else its first line. */
 	const questionTopic = (question: UserQuestion) =>
 		question.header.trim() || question.question.trim().split('\n')[0]!.slice(0, 200);
@@ -3453,6 +3470,7 @@ export async function startHost(config: HostConfig) {
 			return;
 		}
 		if (c.kind === 'cancel') {
+			stopGuard.cancel();
 			await Promise.all([...questions.values()].map((q) => q.finish(null)));
 			await Promise.all([...proposals.values()].map((p) => p.finish(null)));
 			await transport.send(c);
@@ -4191,7 +4209,6 @@ export async function startHost(config: HostConfig) {
 						);
 				} else if (
 					params.role === 'hook' &&
-					task.transport === 'terminal' &&
 					identity.hookToken &&
 					sameToken(params.token, identity.hookToken)
 				)
@@ -4223,6 +4240,11 @@ export async function startHost(config: HostConfig) {
 				!(method === 'command' && isRecord(params) && params.kind === 'recordPullRequest')
 			)
 				touchIdle();
+			if (role === 'hook' && task.transport !== 'terminal') {
+				if (method !== 'guard_tool' || stopping)
+					throw new Error('Method is not available to this role');
+				return stopGuard.check(params, signal);
+			}
 			if (role === 'hook') {
 				if (method === 'cli_statusline' && !stopping) return acceptStatusline(params);
 				if (method !== 'cli_hook' || stopping)
@@ -4597,6 +4619,17 @@ export async function startHost(config: HostConfig) {
 			...(subagentModel ? { subagentModel } : {}),
 			...(window !== null ? { compactionWindow: window } : {}),
 			...(brief ? { systemPrompt: brief } : {}),
+			toolGuard: {
+				// A guard that cannot reach the host refuses the call.
+				command: `${relayCommand(config.mcpEntry, 'guard')} || exit 2`,
+				env: {
+					BRIGADIR_HOST_SOCKET: identity.socket,
+					BRIGADIR_HOST_INSTANCE: identity.instance,
+					BRIGADIR_PROJECT_ID: config.key.projectId,
+					BRIGADIR_TASK_ID: config.key.id,
+					BRIGADIR_HOOK_TOKEN: identity.hookToken!,
+				},
+			},
 			additionalDirectories: scopeDirectories(snapshots?.current.scopes ?? []),
 			...(config.adapter ? { adapter: config.adapter } : {}),
 			readTextFile: (path, line, limit) => agentFiles.read(path, line, limit),
@@ -4682,6 +4715,7 @@ export async function startHost(config: HostConfig) {
 					}
 				}
 				await emit(event);
+				if (event.kind === 'tool.changed') await stopGuard.ran(event.patch);
 				if (boundary && queue.held?.length) flushHeld(true);
 				if (boundary && assignmentDue !== null) flushAssignment();
 				// spec/chat-turns-plans-and-questions#plan-approval: the agent left the plan's mode; bring back the one the person had, unless it is already there.
@@ -4695,7 +4729,7 @@ export async function startHost(config: HostConfig) {
 			},
 			requestPermission: permission,
 			preapprove: (request) =>
-				skipsAgentPermission(request.tool)
+				stopGuard.answers(request.tool) || skipsAgentPermission(request.tool)
 					? (request.options.find((o) => o.kind === 'allow_once')?.id ?? null)
 					: null,
 			// spec/chat-turns-plans-and-questions#agent-started-turns: a turn the agent began on its own (Claude Code after a background task) is a turn: the same checkpoint, status,
@@ -4741,6 +4775,7 @@ export async function startHost(config: HostConfig) {
 		await autonomy
 			.sessionStarted(!replaying, transport.briefInSystemPrompt && !transport.briefRefused)
 			.catch(() => {});
+		await stopGuard.opened(transport.toolsGuarded);
 		ready = true;
 		kickPrompts();
 		// spec/agents-and-providers#sign-in-recovery: `retryTurn` closes this process on purpose; only the current transport's exit stops the host.

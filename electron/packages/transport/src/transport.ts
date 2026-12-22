@@ -72,13 +72,29 @@ export type McpCommand = {
 export class PermissionDenied extends Error {}
 /** spec/agents-and-providers#session-timers: Claude Code's own timers, which the person never sees and which end with the session. */
 export const sessionTimerTools: readonly string[] = ['CronCreate', 'CronDelete', 'CronList'];
-function toolHooks(command: string) {
-	return { PreToolUse: [{ hooks: [{ type: 'command', command, timeout: 10 }] }] };
+/** codex-acp's own methods: Codex runs a hook given in its configuration only once its hash is trusted. */
+const codexHooks = { list: '_codex/hooks/list', trust: '_codex/hooks/trust' } as const;
+function toolHooks(config: Pick<TransportOptions, 'beforeTool' | 'toolGuard'>) {
+	const command = config.beforeTool ?? config.toolGuard?.command;
+	if (!command) return null;
+	// spec/autonomy#stop-guard: the guard waits for the person's answer on a card, so its limit is that of our MCP tools.
+	return config.beforeTool
+		? { PreToolUse: [{ hooks: [{ type: 'command', command, timeout: 10 }] }] }
+		: {
+				PreToolUse: [
+					{
+						matcher: 'Bash|PowerShell|Monitor|mcp__.*',
+						hooks: [{ type: 'command', command, timeout: 604800 }],
+					},
+				],
+			};
 }
 export type TransportOptions = {
 	/** spec/bots#agent: also check tools the adapter runs without asking permission. */
 	beforeTool?: string;
 	noProjectTools?: boolean;
+	/** spec/autonomy#stop-guard: a command that sees every shell command and MCP call before it runs; the agent's own tools and settings stay as they are. */
+	toolGuard?: { command: string; env: Record<string, string> };
 	signal?: AbortSignal;
 	provider: AgentProvider;
 	cwd: string;
@@ -321,7 +337,8 @@ export class AgentTransport {
 		private config: TransportOptions,
 		launch: AdapterCommand
 	) {
-		const env = { ...process.env };
+		const env = { ...process.env, ...config.toolGuard?.env };
+		const hooks = toolHooks(config);
 		// spec/chat-turns-plans-and-questions#checklist-tools: an SDK session of Claude has no task tool, so the adapter never sends `plan`; a value the person set stays.
 		if (config.provider === 'claude' && env.CLAUDE_CODE_ENABLE_TODO_TOOLS === undefined)
 			env.CLAUDE_CODE_ENABLE_TODO_TOOLS = '1';
@@ -354,8 +371,8 @@ export class AgentTransport {
 					? (value as Record<string, unknown>)
 					: {};
 			const next: Record<string, unknown> = { ...overrides };
-			if (config.beforeTool) {
-				next.hooks = toolHooks(config.beforeTool);
+			if (hooks) {
+				next.hooks = hooks;
 				next.features = {
 					...record(next.features),
 					hooks: true,
@@ -699,6 +716,24 @@ export class AgentTransport {
 			clearTimeout(timer);
 		}
 	}
+	/** Whether the pre-tool command of this session is in force. */
+	toolsGuarded = false;
+	/** Codex skips an untrusted hook without a word; an adapter that cannot trust it leaves the session unguarded. */
+	private async trustCodexHooks(): Promise<boolean> {
+		const cwd = this.config.cwd;
+		try {
+			const listed: unknown = await this.connection.agent.request(codexHooks.list, { cwd });
+			const hooks = (isRecord(listed) && Array.isArray(listed.hooks) ? listed.hooks : [])
+				.filter(isRecord)
+				.map(({ key, currentHash }) => ({ key, currentHash }));
+			if (!hooks.length) return false;
+			const answer: unknown = await this.connection.agent.request(codexHooks.trust, { cwd, hooks });
+			return isRecord(answer) && answer.trusted === true;
+		} catch (error) {
+			this.config.onDiagnostic?.(`Tool hook not trusted: ${failureMessage(error)}`);
+			return false;
+		}
+	}
 	private async initialize(): Promise<void> {
 		const result = await this.connection.agent.request(methods.agent.initialize, {
 			protocolVersion: PROTOCOL_VERSION,
@@ -725,6 +760,8 @@ export class AgentTransport {
 			: null;
 		if (result.protocolVersion !== PROTOCOL_VERSION)
 			throw new Error(`Unsupported ACP protocol version: ${result.protocolVersion}`);
+		if (toolHooks(this.config))
+			this.toolsGuarded = this.config.provider !== 'codex' || (await this.trustCodexHooks());
 		const directories =
 			result.agentCapabilities?.sessionCapabilities?.additionalDirectories != null &&
 			this.config.additionalDirectories
@@ -737,6 +774,7 @@ export class AgentTransport {
 		// spec/chat-turns-plans-and-questions#agent-started-turns: `session_state_changed` says when Claude Code works, also in a turn it began on its own.
 		// spec/chat-turns-plans-and-questions#background-commands: `task_*` tell the background commands, without the AIR capability that would change the adapter's other updates.
 		// spec/agents-and-providers#session-timers: Claude Code's timers live only in this process; work for later is a Brigadir schedule.
+		const hooks = toolHooks(this.config);
 		const meta = raw.length
 			? {
 					_meta: {
@@ -747,9 +785,9 @@ export class AgentTransport {
 									? {
 											tools: this.config.noProjectTools ? [] : ['Read', 'Grep', 'Glob', 'Bash'],
 											strictMcpConfig: true,
-											settings: { hooks: toolHooks(this.config.beforeTool) },
 										}
 									: {}),
+								...(hooks ? { settings: { hooks } } : {}),
 							},
 							emitRawSDKMessages: [
 								...raw.map((type) => ({ type })),

@@ -250,7 +250,7 @@ it("runs the plan in the foreman's own task, passes acceptance for reviewers and
 	);
 	expect(brief).toContain('your returns do not start the count again');
 	expect(brief).not.toContain('returns spends');
-	expect(brief).toContain('You do not write code yourself.');
+	expect(brief).toContain('You do not write code or change files yourself.');
 	expect(brief).not.toContain('EnterPlanMode');
 });
 it('tells every foreman how the crew checks its work in the running app: one time-boxed smoke, no matrix, no review of it (spec/crew#smoke)', () => {
@@ -302,7 +302,7 @@ it("tells every foreman that tests are the tester's part, after the verification
 		expect(brief.indexOf(verification)).toBeLessThan(brief.indexOf(testsRule));
 		expect(brief.indexOf(testsRule)).toBeLessThan(brief.indexOf('Research:'));
 		// The foreman still writes no code and no tests: the rule adds nothing it may write.
-		expect(brief).toContain('You do not write code yourself.');
+		expect(brief).toContain('You do not write code or change files yourself.');
 	}
 	for (const id of ['dev', 'api', 'tests', 'review'])
 		expect(workerContext(spec, id)).not.toContain(testsRule);
@@ -430,7 +430,11 @@ it('tells a foreman and a lead what they can look at, never to check a change th
 	expect(toolsInstructions('foreman', { ...all, prReview: true })).not.toContain(
 		'one agent checks the running app once'
 	);
-	expect(toolsBrief(null, all)).toContain('check it yourself');
+	// spec/agents-and-providers#tools-awareness: a solo agent hears of the check in the running app once, in the smoke sentence.
+	for (const text of [toolsInstructions(null, all), toolsBrief(null, all)]) {
+		expect(text.match(/smoke_start/g)).toHaveLength(1);
+		expect(text).not.toMatch(/After (you|a) change|check it yourself|do not sleep/);
+	}
 	expect(crewToolsBrief(all)).toContain('a simulator device of its own when one can start');
 });
 it('briefs the PR’s agent: one conversation, comments by line, fixes when asked, push after a word, its team and the task’s agent (spec/crew#pr-review-brief)', () => {

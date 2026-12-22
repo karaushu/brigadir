@@ -494,6 +494,8 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Arbiter | Арбітр | A fresh agent session that settles a review's open findings (`fix` / `accept`) or answers a worker's question nobody answered. It raises nothing of its own. | «суддя», «третій ревʼюер» |
 | fix · accept (ruling) | виправити · прийняти | The arbiter's ruling on one open finding. | |
 | Stop list | Стоп-список | Actions the agent never takes without asking the person, at any level; the person edits it. | «чорний список», «заборони» |
+| Allow in this task | Дозволити в цій задачі | On a stop list card: the call runs, and this task's agent is not held again for the same entries. | «завжди дозволяти» |
+| Instruction only | Лише інструкція | A stop list entry whose commands Brigadir does not hold; only the agent is told. | «не працює» |
 | Add entry · Restore defaults | Додати пункт · Повернути типові | The stop list's actions. | |
 | Ask | Питати | A stop list entry's switch: off, the agent takes that action without asking. | «дозволити», «вимкнути» |
 | Decided without you | Вирішено без тебе | The pull request's section that lists the task's decisions; `decided by {agent}` / `вирішив {agent}` in a row. | «Автоматичні рішення» |

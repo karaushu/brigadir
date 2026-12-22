@@ -8,7 +8,8 @@ import {
 	autonomyTable,
 	defaultStopEntries,
 	defaultStopList,
-	stopListEntryKey,
+	isGuardedStopEntry,
+	stopEntryText,
 	stopListLimits,
 	t,
 	type StopEntry,
@@ -132,10 +133,7 @@ function StopList({
 		field = useRef<HTMLInputElement>(null),
 		/** The row the field edits now: a blur after Esc or Enter finds it closed. */
 		open = useRef<number | null>(null);
-	const shown = (entry: string) => {
-		const key = stopListEntryKey(entry);
-		return key ? t(locale, key) : entry;
-	};
+	const shown = (entry: string) => stopEntryText(locale, entry);
 	useEffect(() => {
 		if (editing === null) return;
 		field.current?.focus();
@@ -169,26 +167,34 @@ function StopList({
 			title={t(locale, 'Stop list')}
 			disabled={busy}
 			footnote={
-				<div className={styles.actions} data-size="s">
-					<Button
-						appearance="primary"
-						variant="ghost"
-						disabled={busy || list.length >= stopListLimits.entries || editing === list.length}
-						onClick={() => edit(list.length)}>
-						{t(locale, 'Add entry')}
-					</Button>
-					<Button
-						appearance="primary"
-						variant="ghost"
-						disabled={busy || restored}
-						onClick={() => {
-							open.current = null;
-							setEditing(null);
-							void save(defaultStopEntries());
-						}}>
-						{t(locale, 'Restore defaults')}
-					</Button>
-				</div>
+				<>
+					<div className={styles.note}>
+						{t(
+							locale,
+							'Brigadir holds common commands for these actions until you answer. Scripts and unusual commands can pass.'
+						)}
+					</div>
+					<div className={styles.actions} data-size="s">
+						<Button
+							appearance="primary"
+							variant="ghost"
+							disabled={busy || list.length >= stopListLimits.entries || editing === list.length}
+							onClick={() => edit(list.length)}>
+							{t(locale, 'Add entry')}
+						</Button>
+						<Button
+							appearance="primary"
+							variant="ghost"
+							disabled={busy || restored}
+							onClick={() => {
+								open.current = null;
+								setEditing(null);
+								void save(defaultStopEntries());
+							}}>
+							{t(locale, 'Restore defaults')}
+						</Button>
+					</div>
+				</>
 			}>
 			{[...list, ...(editing === list.length ? [{ text: '', ask: true }] : [])].map(
 				(entry, index) =>
@@ -240,6 +246,9 @@ function StopList({
 								}}>
 								<Glyph name="trash" size={13} />
 							</IconButton>
+							{!isGuardedStopEntry(entry.text) && entry.ask && (
+								<small className={styles.hold}>{t(locale, 'Instruction only')}</small>
+							)}
 							<span className={styles.ask}>
 								<Switch
 									label={t(locale, 'Ask (stop list)')}

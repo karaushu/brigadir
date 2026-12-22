@@ -384,6 +384,8 @@ export type SessionEvent =
 			reason: AutonomyReturnReason;
 			ref?: AutonomyRef;
 	  }
+	/** spec/autonomy#stop-guard: Brigadir cannot hold this session's commands; the stop list is only the agent's instruction. */
+	| { kind: 'autonomy.unguarded' }
 	/** spec/tasks#agent-created-tasks: `create_task` waits on a card; `task` is the created task, `null` — the person declined or the turn stopped. */
 	| { kind: 'task.proposal.requested'; proposal: TaskProposal }
 	| { kind: 'task.proposal.resolved'; id: string; task: TaskProposalResult }

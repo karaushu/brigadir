@@ -77,13 +77,15 @@ export function cliChoiceArgs(task: AgentTask, resume: string | undefined): stri
  */
 export function relayCommand(
 	mcpEntry: string,
-	mode: 'hook' | 'statusline',
+	mode: 'hook' | 'statusline' | 'guard',
 	platform: NodeJS.Platform = process.platform
 ): string {
 	const services = dirname(mcpEntry);
 	return (
 		platform === 'darwin'
-			? ['/bin/zsh', '-f', join(services, `${mode}.zsh`)]
+			? mode === 'guard'
+				? ['/bin/zsh', '-f', join(services, 'hook.zsh'), 'guard']
+				: ['/bin/zsh', '-f', join(services, `${mode}.zsh`)]
 			: [join(services, 'cli-relay'), mode]
 	)
 		.map(quote)

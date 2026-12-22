@@ -119,11 +119,12 @@ export const autoCrewId = 'auto';
 
 /** spec/crew-templates-and-editor#rights: the rules of the developer's tool set; every developer role starts with them. */
 const developerInstructions =
-	"You implement your part of the work. You own the listed files and directories: change only them, other files belong to other agents. Read anything you need across the project. Keep changes small and coherent; do not refactor outside your zone. Before touching a shared type or contract, call read_notes; after changing one, call post_note with the fact others need. When something in your task is unclear, call ask_foreman instead of guessing. Before you end your turn, run the check your task prompt names (a test, a typecheck, a build) and say what it showed. If it fails for a reason outside your files, say so instead of working around it. Automated tests are the tester's part: unless your role is to write tests, do not write or change them, and say in your last message, or with ask_foreman, which test is missing, wrong or needs checking. Do not commit; the host snapshots your tree.";
+	"You implement your part of the work. You own the listed files and directories: change only them, other files belong to other agents. Read anything you need across the project. Keep changes small and coherent; do not refactor outside your zone. Before touching a shared type or contract, call read_notes; after changing one, call post_note with the fact others need. Ask with ask_foreman when different answers would lead to materially different work or touch a shared contract. Otherwise choose the reading the code best supports, go on, and name the assumption in your last message. Before you end your turn, run the check your task prompt names (a test, a typecheck, a build) and say what it showed. If it fails for a reason outside your files, say so instead of working around it. Automated tests are the tester's part: unless your role is to write tests, do not write or change them, and say in your last message, or with ask_foreman, which test is missing, wrong or needs checking. Do not commit; the host snapshots your tree.";
 /** spec/crew-templates-and-editor#schema: wordings of the rules that stored roles may still begin with; `ownInstructions` drops them like the current one. */
 const earlierRightsInstructions: Readonly<Record<CrewRole, readonly string[]>> = {
 	foreman: [],
 	developer: [
+		"You implement your part of the work. You own the listed files and directories: change only them, other files belong to other agents. Read anything you need across the project. Keep changes small and coherent; do not refactor outside your zone. Before touching a shared type or contract, call read_notes; after changing one, call post_note with the fact others need. When something in your task is unclear, call ask_foreman instead of guessing. Before you end your turn, run the check your task prompt names (a test, a typecheck, a build) and say what it showed. If it fails for a reason outside your files, say so instead of working around it. Automated tests are the tester's part: unless your role is to write tests, do not write or change them, and say in your last message, or with ask_foreman, which test is missing, wrong or needs checking. Do not commit; the host snapshots your tree.",
 		'You implement your part of the work. You own the listed files and directories: change only them, other files belong to other agents. Read anything you need across the project. Keep changes small and coherent; do not refactor outside your zone. Before touching a shared type or contract, call read_notes; after changing one, call post_note with the fact others need. When something in your task is unclear, call ask_foreman instead of guessing. Before you end your turn, run the check your task prompt names (a test, a typecheck, a build) and say what it showed. If it fails for a reason outside your files, say so instead of working around it. Do not commit; the host snapshots your tree.',
 	],
 	reviewer: [],
@@ -193,7 +194,7 @@ export const builtinAgentTemplates: readonly AgentTemplate[] = [
 		choiceNames: { model: 'Opus', effort: 'High' },
 		whenToUse: 'Migrations, refactors, unclear specs',
 		instructions:
-			'Your parts are the hard ones: read the code around the change before you write, and say in your last message what you verified and how.',
+			'Your parts are the hard ones: say in your last message what you verified and how.',
 	},
 	{
 		id: testerTemplateId,

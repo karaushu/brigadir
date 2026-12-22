@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { readWorkspace, resolveDataRoot } from './index';
+import { atomicJson } from './session';
 let home: string;
 let dataDir: string;
 async function json(path: string, value: unknown) {
@@ -54,6 +55,46 @@ describe('read-only v2 storage', () => {
 		]);
 		expect(await readFile(projectFile(), 'utf8')).toBe(before);
 		expect(await readdir(dirname(projectFile()))).toEqual(['project.json']);
+	});
+	it('reads a file again only when it changed and gives every caller its own copy (spec/architecture-and-platform#perf-workspace)', async () => {
+		await json(projectFile(), project());
+		await json(taskFile(), task());
+		const first = await readWorkspace({ home }),
+			parse = vi.spyOn(JSON, 'parse');
+		try {
+			const second = await readWorkspace({ home });
+			expect(second).toEqual(first);
+			expect(parse).not.toHaveBeenCalled();
+			// A caller decorates and changes what it got.
+			second.tasks[0]!.status = 'interrupted';
+			second.projects[0]!.name = 'other';
+			expect(await readWorkspace({ home })).toEqual(first);
+		} finally {
+			parse.mockRestore();
+		}
+		// The atomic write replaces the file: the same size is still a change.
+		const edited = task();
+		edited.task.title = 'Build v3';
+		await atomicJson(taskFile(), edited);
+		expect((await readWorkspace({ home })).tasks[0]!.title).toBe('Build v3');
+		edited.task.title = 'Build v4';
+		await atomicJson(taskFile(), edited);
+		expect((await readWorkspace({ home })).tasks[0]!.title).toBe('Build v4');
+		await writeFile(taskFile(), '{');
+		const broken = await readWorkspace({ home });
+		expect(broken.tasks).toEqual([]);
+		expect(broken.issues[0]?.code).toBe('invalid_document');
+		expect((await readWorkspace({ home })).issues).toEqual(broken.issues);
+		await atomicJson(taskFile(), edited);
+		expect((await readWorkspace({ home })).issues).toEqual([]);
+		// A link in place of a file already read is checked as a link.
+		const outside = join(home, 'outside.json');
+		await writeFile(outside, JSON.stringify(edited));
+		await rm(taskFile());
+		await symlink(outside, taskFile());
+		expect((await readWorkspace({ home })).issues[0]?.code).toBe('unsafe_path');
+		await rm(dirname(taskFile()), { recursive: true });
+		expect(await readWorkspace({ home })).toMatchObject({ tasks: [], issues: [] });
 	});
 	it('keeps the valid project when a task has malformed JSON', async () => {
 		await json(projectFile(), project());

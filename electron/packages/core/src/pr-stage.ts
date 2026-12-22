@@ -1,5 +1,6 @@
 import { t, type Locale } from './messages';
 import type { PRChecksState, PullRequestSummary } from './pull-requests';
+import { personTasks } from './sidebar';
 import type { AgentTask } from './workspace';
 
 /** spec/sidebar#pr-line: what a task's pull request waits for, one per task. */
@@ -42,6 +43,12 @@ export function prStage(pr: PullRequestSummary): TaskPRStage | null {
 /** spec/sidebar#pr-line «Waits for the person»: these rank right after `needs-you`. */
 export const prWaitsForPerson = (stage: TaskPRStage | null | undefined) =>
 	stage === 'ready' || stage === 'conflict' || stage === 'failed' || stage === 'changes';
+
+/** spec/sidebar#pr-line «Waits for the person»: not while a turn runs — the agent is on it. */
+export const taskPRWaits = (
+	task: Pick<AgentTask, 'status'>,
+	stage: TaskPRStage | null | undefined
+) => task.status !== 'working' && task.status !== 'preparing' && prWaitsForPerson(stage);
 
 /** spec/sidebar#pr-line «Which PR»: the one that waits for the person first, then the rest in this order. */
 const stageRank: Record<TaskPRStage, number> = {
@@ -97,6 +104,22 @@ export function taskPR(
 		best = stagePR(pr, stage);
 	}
 	return best;
+}
+
+/**
+ * spec/notifications-slack-notes-and-schedules#dock-badge: the person's live tasks whose PR waits for them. A `needs-you`
+ * task is left out: its request counts it, unless Brigadir still answers that request itself.
+ */
+export function tasksWithWaitingPR(
+	tasks: readonly AgentTask[],
+	items: readonly { projectId: string; pr: PullRequestSummary }[]
+): AgentTask[] {
+	return personTasks(tasks).filter(
+		(task) =>
+			task.status !== 'completed' &&
+			task.status !== 'needs-you' &&
+			taskPRWaits(task, taskPR(task, items)?.stage)
+	);
 }
 
 /** spec/sidebar#pr-line «Text». */

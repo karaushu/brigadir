@@ -5,6 +5,7 @@ one, in the spirit of notes. **Slack** sorts the person's Slack conversations in
 and what is for information, with a summary of each day and week; anything there goes to Todo with one key.
 
 <a id="todo"></a>
+
 ## Todo
 
 Module `todo` (`Todo` · `To-do lists, by project or without one.`), on by default, no own settings. Off: removes the
@@ -12,6 +13,7 @@ rail tile, the menu items, `Add to Todo` in the Slack section and bot suggestion
 return when it is switched on.
 
 <a id="todo-entry"></a>
+
 ### Entry, list and screen
 
 - **Rail tile** `Todo` under `Brigadir`, glyph `todo` (a checkbox with a tick beside two lines), `⌃⌘6` · `Alt+6`,
@@ -25,7 +27,10 @@ return when it is switched on.
   `…`; the add field `Add a to-do` on top (a new item goes to the top of the open items); the open items in the person's
   order; `Done · N` under them, folded, the most recently done first. `Select a list` / `No lists yet` · `New list` when none is open.
 
+- On the phone the lists are read, checked and changed without the keyboard's part: [Phone Todo](remote-access-and-mobile.md#phone-todo).
+
 <a id="todo-item"></a>
+
 ### An item
 
 A bot suggestion adds the title and evidence to the project’s Inbox, creating it as needed. Open selects that
@@ -51,6 +56,7 @@ item and Undo removes only the item added by the suggestion.
   These are `Edit` and `View` menu items while Todo is open ([rule 11](../../AGENTS.md)).
 
 <a id="todo-reminder"></a>
+
 ### Reminders
 
 A to-do can carry a reminder: at its time Brigadir shows a system notification, plays the reminder's sound and, when
@@ -69,9 +75,9 @@ apart from the to-do lists.
   refuses `Save` with `Pick a time in the future.` under the time.
 - **Chip** on the row after the title (and the source chip): the `clock` glyph (`schedule` for a repeating one) and the time — `17:00` today,
   `Tomorrow 9:00`, `Mon 9:00` within the week, `Dec 12, 9:00` later; a repeating one `Every day 9:00`, `Weekdays
-  9:00`, `Every Mon 9:00`, `Every month, 12th 9:00`; a sound other than the default adds the `bell` glyph. A click
+9:00`, `Every Mon 9:00`, `Every month, 12th 9:00`; a sound other than the default adds the `bell` glyph. A click
   opens `Custom…`. A reminder that has gone off and is not done is **due**: the chip turns amber and reads `Due ·
-  17:00`; the list's row in the sidebar gets an amber dot, and the `Todo` rail tile gets one while any item is due.
+17:00`; the list's row in the sidebar gets an amber dot, and the `Todo` rail tile gets one while any item is due.
 - **When it goes off**:
   - a system banner — title the to-do's title, body `<list> · <project>` (`<list>` without a project), actions
     `Done` and `Snooze · 10 min` (shown as the [banner actions](notifications-slack-notes-and-schedules.md#delivery)
@@ -79,8 +85,8 @@ apart from the to-do lists.
   - the sound of the reminder (or the `Reminder` slot; `None` plays nothing), played by the app as every sound is;
   - a [Slack message](notifications-slack-notes-and-schedules.md#slack-events) when the `Reminder` event is on;
   - an entry of kind `reminder` in the [notification center](notifications-slack-notes-and-schedules.md#center-history).
-  A reminder is set by the person on purpose, so it ignores both `When` pickers of Settings ▸ Notifications and the
-  mute rule, as the CI bell does. Focus / Do Not Disturb hides the banner; the sound still plays.
+    A reminder is set by the person on purpose, so it ignores both `When` pickers of Settings ▸ Notifications and the
+    mute rule, as the CI bell does. Focus / Do Not Disturb hides the banner; the sound still plays.
 - **Done and snooze**: checking a due or waiting item clears its reminder; unchecking does not bring it back. A
   repeating item does not go to `Done · N`: the check strikes it for 1 s, records `doneAt`, unchecks it and moves the
   reminder to its next time, with the toast `Next · Tomorrow 9:00` and `Undo`. `Snooze` (banner, Slack, or the item's
@@ -99,6 +105,7 @@ apart from the to-do lists.
   module, missed ones as above.
 
 <a id="todo-file"></a>
+
 ### Files
 
 `~/.brigadir/todo/<id>.json`, one per list ([rule 10](../../AGENTS.md)): `{schemaVersion: 1, list: {id, name, project:
@@ -113,6 +120,7 @@ one whose day the month lacks. That day falls on the month's last day, and the n
 per list; a change from the Slack section or the chat while the list is open shows at once (`todo:changed`).
 
 <a id="todo-chat-tools"></a>
+
 ### To-do tools for chats and agents
 
 The [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat-tools) gets `todo_add {title, description?, project?,
@@ -129,6 +137,7 @@ the task's project; `project: "none"` is `No project`. The tool row in the task'
 answer — the list, the project and the reminder — unfolds under it. Crew workers, reviewers and the arbiter do not get them.
 
 <a id="slack-inbox"></a>
+
 ## Slack section
 
 A rail section of the [Slack module](notifications-slack-notes-and-schedules.md#slack): the person's Slack conversations
@@ -137,6 +146,7 @@ and what is only for information, with a summary of every day and week. Anything
 a reply goes back from here. It reads Slack as the person, so it needs the person's own token besides the bot's.
 
 <a id="slack-inbox-source"></a>
+
 ### What it reads
 
 - **User token** (`xoxp-…`) of the person's own Slack app (the one from the [Slack setup](settings-modules-and-onboarding.md#slack-setup)),
@@ -155,7 +165,7 @@ a reply goes back from here. It reads Slack as the person, so it needs the perso
   `slack.countHere`, off). The Brigadir chat asks for the token with `secret_request {kind: "slackUserToken"}`.
   IPC: `slack:user-connect`, `slack:user-disconnect`; `SlackState.account` carries the state, never the token.
 - **Socket Mode** runs while the module, the user token and the app-level token are there, also with `Create tasks from
-  Slack` off; a mention of the bot is handled only with that switch on. A DM counts for the section only when Slack
+Slack` off; a mention of the bot is handled only with that switch on. A DM counts for the section only when Slack
   authorized the event for the person; the bot's own DM stays the bot's, and a DM of the person never reaches the bot.
 - **A message that counts** is from someone else and has the person's member ID, one of the person's user groups
   (`usergroups.users.list`), is in a DM or a group DM with them, or is a reply in a thread the person wrote in.
@@ -165,6 +175,7 @@ a reply goes back from here. It reads Slack as the person, so it needs the perso
   gap, then events take over. `from:me` for the same days feeds `You did` in the day summary.
 
 <a id="slack-inbox-conversation"></a>
+
 ### Conversations
 
 The unit of the section is a **conversation**, not a message:
@@ -179,17 +190,18 @@ newest message from someone else. Its messages (up to 60) are read from Slack wh
 (`conversations.history`), or the thread (`conversations.replies`).
 
 <a id="slack-inbox-folders"></a>
+
 ### Folders
 
 Every conversation is in exactly one folder:
 
-| Folder | When |
-| --- | --- |
-| `Needs reply` | The last word is someone else's and the agent says the next move is the person's. Before the agent's verdict, every new conversation but `@here` is here. |
+| Folder            | When                                                                                                                                                                                       |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Needs reply`     | The last word is someone else's and the agent says the next move is the person's. Before the agent's verdict, every new conversation but `@here` is here.                                  |
 | `Waiting on them` | The person wrote after the last message of others, and the agent says the next move is theirs (the person asked something) or the person promised something not yet done (`You promised`). |
-| `FYI` | The last word is someone else's and nothing is asked of the person (thanks, an acknowledgement, news). |
-| `Snoozed` | `Snooze` until a time that has not come; then it goes back to its folder. |
-| `Done` | The person answered and nothing is open, or marked it `Done`. A new message from someone else takes it out of `Done`. |
+| `FYI`             | The last word is someone else's and nothing is asked of the person (thanks, an acknowledgement, news).                                                                                     |
+| `Snoozed`         | `Snooze` until a time that has not come; then it goes back to its folder.                                                                                                                  |
+| `Done`            | The person answered and nothing is open, or marked it `Done`. A new message from someone else takes it out of `Done`.                                                                      |
 
 `All` shows every folder but `Snoozed`. The rail pill (amber) is the count of `Needs reply`. A conversation is
 **unread** while it has messages from others newer than its last opening: its name is bold and its row says `N new`.
@@ -197,6 +209,7 @@ Every conversation is in exactly one folder:
 all.
 
 <a id="slack-inbox-entry"></a>
+
 ### Entry, sidebar, list and reader
 
 - **Rail tile** `Slack` under `Todo`, glyph `slack`, `⌃⌘7` · `Alt+7`, `View ▸ Slack` (`section-slack`). Present while
@@ -205,7 +218,7 @@ all.
   messages) with `Refresh`; `All`; group `Inbox` — `Needs reply` (amber count), `Waiting on them`, `FYI`, `Snoozed`
   (quiet counts), `Done`; group `People` — people with a conversation in `Needs reply` or `Waiting on them`, and every
   VIP, avatar with its badge, the name, a star for a VIP and the count of their open conversations; context menu `Mark
-  as VIP` / `Remove from VIP` (VIPs come first in `People` and in `Person` order); group `In the archive` — one row per
+as VIP` / `Remove from VIP` (VIPs come first in `People` and in `Person` order); group `In the archive` — one row per
   month older than 30 days, folded. Opening the section shows `Needs reply`.
 - **The list** (400 px beside the sidebar): its head — the folder's name (a person's,
   a month's) and the sort button; the period — `Today`, `Yesterday`, `7 days`, `30 days` and a calendar button that
@@ -229,18 +242,18 @@ all.
 - **A row's menu** (native): `Done` (`Undo Done` in `Done`); `Snooze` ▸ `Later today · 17:00` (before 16:00),
   `Tomorrow · 9:00`, `Monday · 9:00`, `Pick a date…` (the calendar at the row), or `Wake up` for a snoozed row;
   `Mark as read` / `Mark as unread`; `Add to Todo` (`Open in Todo` once added; neither with the Todo module off); `Open in
-  Slack`; `Mark Olena as VIP` / `Remove Olena from VIP` for its newest author. An archive month's row: `Add to Todo` and
+Slack`; `Mark Olena as VIP` / `Remove Olena from VIP` for its newest author. An archive month's row: `Add to Todo` and
   `Open in Slack`. The menu shows the keys `E`, `T` and `⇧⌘U` beside their items.
 - **Several rows** (not in an archive month): `⌘`-click adds or removes a row, `⇧`-click selects the rows from the open
   one to it, `⇧↑` `⇧↓` extend the selection, `Esc` clears it (the focused row opens). Selected rows have the selected
   look, the focused one its focus ring. With two or more the reader shows `3 conversations selected` with `Done` (`Undo
-  Done` when all are done), `Snooze`, `Mark as read` (`Mark as unread` when all are read) and `Add to Todo` (for those
+Done` when all are done), `Snooze`, `Mark as read` (`Mark as unread` when all are read) and `Add to Todo` (for those
   not in Todo yet); `E`, `S`, `T` and `⇧⌘U` act on all of them, and so does the menu of a selected row (`Done · 3`,
   `Snooze · 3`, `Mark as read · 3`, `Add to Todo · 3`). One toast with `Undo` for all: `3 marked done`, `Snoozed till
-  tomorrow 9:00 · 3`, `3 added to Todo`; read and unread have no toast. The selection lasts while its rows are in the
+tomorrow 9:00 · 3`, `3 added to Todo`; read and unread have no toast. The selection lasts while its rows are in the
   list; another folder, person or month clears it.
 - **The reader**: the open conversation, or the summary of the day or week the card opened. Nothing open: `Select a
-  conversation`. An empty folder: its glyph and `Nothing to answer` (`Needs reply`), `Nothing snoozed`, `Nothing here`;
+conversation`. An empty folder: its glyph and `Nothing to answer` (`Needs reply`), `Nothing snoozed`, `Nothing here`;
   a filter with nothing: `No matches`.
 - **No user token**: the reader shows the Slack glyph, `Connect your Slack account`, `Set up with Brigadir` (a new
   Brigadir chat with `Connect my Slack account for mentions`) and `Open Slack settings`; the sidebar shows its folders
@@ -251,14 +264,15 @@ all.
   `slack-inbox:vip`,
   `slack-inbox:person-menu` (a person's native menu), `slack-inbox:row-menu` (a row's native menu, for one row or a
   selection); `slack-inbox:seen` takes `read` (false: `Mark as unread`); with the module off they answer `Slack is off in
-  Settings.`
+Settings.`
 
 <a id="slack-inbox-mention"></a>
+
 ### A conversation
 
 - **Header**: the author's avatar and full name, the folder chip (`Needs reply`, `Waiting on them`, `FYI`, `Snoozed`,
   `Done`), the second line `Direct message · 12 messages today` (`#b2c thread · 4 replies`); on the right `Open in
-  Slack` (icon), `Snooze`, `Done` and `Add to Todo` (`In Todo · b2c › Inbox` once added).
+Slack` (icon), `Snooze`, `Done` and `Add to Todo` (`In Todo · b2c › Inbox` once added).
 - `What they want` — one or two lines from the agent, or `Nothing — for your information`; a date the messages name is
   shown as `By Friday, Dec 4`.
 - **The messages**: the person's own in the accent bubble; the message that asks lit; a day separator when a thread
@@ -267,11 +281,12 @@ all.
 - **Suggestion**: when something is asked, the agent proposes a to-do — `Suggested to-do`, its title, the target
   `b2c › Release 1.15` — with `Dismiss` and `Add to Todo`. A dismissed suggestion does not come back.
 - **Snooze** (menu with `Esc`): `Later today · 17:00` (before 16:00), `Tomorrow · 9:00`, `Monday · 9:00`, `Pick a
-  date…` (the calendar, 9:00 of that day). The toast `Snoozed till tomorrow 9:00` has `Undo`.
+date…` (the calendar, 9:00 of that day). The toast `Snoozed till tomorrow 9:00` has `Undo`.
 - **Done** moves it to `Done`; the toast `Marked done` has `Undo`.
 - An archive month's conversations are read-only: the header has `Archived · read-only`, no reply, no `Snooze`.
 
 <a id="slack-inbox-reply"></a>
+
 ### Reply
 
 - The reader of a conversation ends with the reply field `Reply to Olena…` (`Reply in thread…` for a thread) and
@@ -284,9 +299,10 @@ all.
   the conversation and the person's tone; it shows above the field with `Use` (puts it into the field) and `Rewrite`
   (a new draft). It is never sent without the person.
 - **No permission**: a token without `chat:write` shows, in place of the field, `Replying needs the chat:write
-  permission.` with `Reinstall Slack app` (opens the Slack settings popup).
+permission.` with `Reinstall Slack app` (opens the Slack settings popup).
 
 <a id="slack-inbox-keys"></a>
+
 ### Keys
 
 While the section's list or reader has focus: `↑` `↓` the previous and next row, `⇧↑` `⇧↓` extend the selection
@@ -296,6 +312,7 @@ selection), `⌘↩` `Send`, `⌘F` the filter. `E`, `T`, `S` and `⇧⌘U` act 
 while the Slack section is open ([rule 11](../../AGENTS.md)); a letter key does nothing while a field has focus.
 
 <a id="slack-inbox-day"></a>
+
 ### Day and week summaries
 
 - **Day** (`Today`, `Sunday, Nov 29`): the counts (`15 conversations`, `4 waiting`, `9 answered`, `21 you wrote`);
@@ -311,12 +328,13 @@ while the Slack section is open ([rule 11](../../AGENTS.md)); a letter key does 
 - A summary is written in the interface language. Its header says when it was made (`Made at 18:40`) and has `Refresh`.
 
 <a id="slack-inbox-agent"></a>
+
 ### The agent
 
 - Customize per action `slackSummaries` — `Slack: summaries` (group `Slack`; inherits the Helper agent). One-shot calls
   with English prompts ([rule 12](../../AGENTS.md)):
   - **per conversation** — its messages (the person's own marked) in, `{ask, due, fyi, summary, open, promised, draft,
-    todo: {title, description} | null, list}` out, `open` being `you`, `them` or `none`. Made two minutes after the
+todo: {title, description} | null, list}` out, `open` being `you`, `them` or `none`. Made two minutes after the
     conversation's last new message (a burst gets one call), when the person writes in it, and when it opens with
     messages the agent has not seen. On opening the section, the conversations of the last 7 days the agent has not
     seen get it, the newest first.
@@ -327,9 +345,10 @@ while the Slack section is open ([rule 11](../../AGENTS.md)); a letter key does 
 - The message text goes to the agent's provider; it is kept only in `~/.brigadir/slack-inbox/`.
 - The quota check of Helper calls applies; with no quota the list keeps working and the summary shows
   `Summary not made: the agent is out of quota.` with `Retry` (a call that gave nothing usable: `Could not make the
-  summary.`). While one is made: `Making the summary…`. `Refresh` also calls again for conversations the agent missed.
+summary.`). While one is made: `Making the summary…`. `Refresh` also calls again for conversations the agent missed.
 
 <a id="slack-inbox-to-todo"></a>
+
 ### Add to Todo
 
 - `Add to Todo` (on a conversation, an ask in a day or week summary, a suggestion, or `T`) makes a to-do from the
@@ -346,6 +365,7 @@ while the Slack section is open ([rule 11](../../AGENTS.md)); a letter key does 
   updates the targets the section shows.
 
 <a id="slack-inbox-files"></a>
+
 ### Files and the archive
 
 - `~/.brigadir/slack-inbox/`: `mentions.jsonl` (each message that counts, normalized: ts, channel, author, text, thread,
@@ -360,6 +380,7 @@ while the Slack section is open ([rule 11](../../AGENTS.md)); a letter key does 
   them stay.
 
 <a id="later"></a>
+
 ## Later
 
 - Due dates on to-dos (a deadline apart from a reminder); an archive of lists.

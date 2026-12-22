@@ -8,7 +8,6 @@ import {
 	filterNotes,
 	noteGroups,
 	noteTitle,
-	projectColors,
 	relativeAge,
 	t,
 	type Locale,
@@ -21,21 +20,17 @@ import { renderNote, toggleInText } from '../../renderer/note-markdown';
 import { BackButton, NavBar, NavIcon } from '../ui/Nav';
 import { Group, RowIcon, Sheet, SheetRow } from '../ui/Sheet';
 import { Icon } from '../ui/Icon';
+import { DeleteSheet, Empty, GlyphTile, GroupHead, ProjectSheet, useProjects } from '../ui/Groups';
 import { Loading } from '../ui/Loading';
 import { back, leaveScreen, navigate, openSheet, useRouter } from '../router';
 import { useMobile, useOffline } from '../store';
+import { openTextLink } from '../chat/links';
 import s from './Notes.module.css';
 import screen from './Screen.module.css';
-import sheets from './Sheets.module.css';
+import lists from '../ui/Groups.module.css';
 import files from '../tools/Files.module.css';
 
 const untitled = (locale: Locale, title: string) => title || t(locale, 'Untitled note');
-/** The note glyph on a 30 pt tile, as a sheet row's icon. */
-const NoteTile = () => (
-	<RowIcon>
-		<Glyph name="note" size={18} />
-	</RowIcon>
-);
 /** The last notes read, kept in this page's memory: a note opens from it while the machine is away. */
 const seen = new Map<string, NoteDocument>();
 
@@ -48,25 +43,6 @@ async function createNote(project: string | null, locale: Locale): Promise<strin
 	} catch {
 		return t(locale, 'Could not create the note.');
 	}
-}
-
-/** Home's `Notes` row: the count and a chevron; shown while the machine's notes module is on. */
-export function NotesRow({ locale }: { locale: Locale }) {
-	const module = useMobile((state) => state.notesModule),
-		notes = useMobile((state) => state.notes);
-	if (!module) return null;
-	return (
-		<Group className={s.flush}>
-			<SheetRow
-				icon={<NoteTile />}
-				title={t(locale, 'Notes')}
-				tail={notes ? <span className={s.count}>{notes.length}</span> : undefined}
-				chevron
-				data={{ notesRow: '' }}
-				onClick={() => navigate({ screen: 'notes' })}
-			/>
-		</Group>
-	);
 }
 
 /** «edited 5 min ago · ✎ 2»: when it changed, and the tasks made from it. */
@@ -91,7 +67,6 @@ function NoteLine({ note, locale }: { note: NoteSummary; locale: Locale }) {
 
 export function NotesScreen({ locale }: { locale: Locale }) {
 	const notes = useMobile((state) => state.notes),
-		workspace = useMobile((state) => state.workspace),
 		offline = useOffline();
 	const [query, setQuery] = useState(''),
 		[found, setFound] = useState<{ query: string; ids: ReadonlySet<string> } | null>(null),
@@ -114,11 +89,10 @@ export function NotesScreen({ locale }: { locale: Locale }) {
 			clearTimeout(timer);
 		};
 	}, [needle, notes, offline]);
-	const projects = workspace?.projects ?? [];
-	const colors = useMemo(() => projectColors(projects.map((project) => project.id)), [workspace]);
+	const { projects, colors } = useProjects();
 	const groups = useMemo(
 		() => noteGroups(filterNotes(notes ?? [], needle, found), projects),
-		[notes, needle, found, workspace]
+		[notes, needle, found, projects]
 	);
 	const create = (project: string | null) => {
 		setError(null);
@@ -150,11 +124,11 @@ export function NotesScreen({ locale }: { locale: Locale }) {
 					/>
 				</label>
 				{error && (
-					<p className={s.error} role="alert">
+					<p className={lists.error} role="alert">
 						{error}
 					</p>
 				)}
-				<div className={offline ? `${s.groups} ${screen.dim}` : s.groups} data-notes-list>
+				<div className={offline ? `${lists.groups} ${screen.dim}` : lists.groups} data-notes-list>
 					{groups.map((group) => {
 						const name = group.project ? group.project.name : t(locale, 'No project');
 						return (
@@ -162,35 +136,23 @@ export function NotesScreen({ locale }: { locale: Locale }) {
 								key={group.id || '-'}
 								aria-label={name}
 								data-notes-group={group.id || 'none'}>
-								<div className={s.head}>
-									{group.project ? (
-										<i
-											className={s.dot}
-											style={{
-												background: `var(--project-${colors.get(group.project.id) ?? 0})`,
-											}}
-										/>
-									) : (
-										<Glyph name="note" size={14} />
-									)}
-									<span className="ell">{name}</span>
-									<span className={s.headCount}>{group.notes.length}</span>
-									<span className={s.space} />
-									<button
-										type="button"
-										className={s.headNew}
-										aria-label={`${t(locale, 'New note')} · ${name}`}
-										disabled={offline}
-										data-note-new={group.id || 'none'}
-										onClick={() => create(group.project?.id ?? null)}>
-										<Icon name="plus" size={20} />
-									</button>
-								</div>
+								<GroupHead
+									name={name}
+									slot={group.project ? (colors.get(group.project.id) ?? 0) : null}
+									glyph="note"
+									count={group.notes.length}
+									add={{
+										label: t(locale, 'New note'),
+										disabled: offline,
+										run: () => create(group.project?.id ?? null),
+										data: { 'data-note-new': group.id || 'none' },
+									}}
+								/>
 								<Group>
 									{group.notes.map((note) => (
 										<SheetRow
 											key={note.id}
-											icon={<NoteTile />}
+											icon={<GlyphTile name="note" />}
 											title={untitled(locale, note.title)}
 											sub={<NoteLine note={note} locale={locale} />}
 											data={{ noteRow: note.id }}
@@ -202,15 +164,13 @@ export function NotesScreen({ locale }: { locale: Locale }) {
 						);
 					})}
 					{notes && !groups.length && (
-						<div className={s.empty}>
-							<Glyph name="note" size={28} />
-							<b>{t(locale, needle ? 'No matches' : 'No notes yet')}</b>
+						<Empty glyph="note" title={t(locale, needle ? 'No matches' : 'No notes yet')}>
 							{!needle && !offline && (
 								<Button size="xl" appearance="primary" onClick={() => create(null)}>
 									{t(locale, 'New note')}
 								</Button>
 							)}
-						</div>
+						</Empty>
 					)}
 					{!notes && !offline && <Loading locale={locale} />}
 				</div>
@@ -332,7 +292,6 @@ function useNote(id: string) {
 
 export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale }) {
 	const offline = useOffline(),
-		workspace = useMobile((state) => state.workspace),
 		{ sheet } = useRouter();
 	const note = useNote(noteId);
 	const doc = note.state.kind === 'open' ? note.state.doc : null;
@@ -343,8 +302,7 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 	useEffect(() => {
 		if (shown === 'text' && view === null && doc) field.current?.focus({ preventScroll: true });
 	}, [shown, view === null, doc !== null]);
-	const projects = workspace?.projects ?? [];
-	const colors = useMemo(() => projectColors(projects.map((project) => project.id)), [workspace]);
+	const { projects } = useProjects();
 	const project = doc?.project ? projects.find((item) => item.id === doc.project) : undefined;
 	const projectName = project?.name ?? t(locale, 'No project');
 	const title = untitled(locale, doc ? noteTitleOf(note.text, doc) : '');
@@ -401,20 +359,15 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 			{note.state.kind === 'loading' ? (
 				<Loading locale={locale} />
 			) : note.state.kind === 'deleted' || note.state.kind === 'failed' ? (
-				<div className={s.empty}>
-					<Glyph name="note" size={28} />
-					<b>
-						{t(
-							locale,
-							note.state.kind === 'deleted' ? 'The note was deleted' : 'Could not open the note.'
-						)}
-					</b>
-				</div>
+				<Empty
+					glyph="note"
+					title={t(
+						locale,
+						note.state.kind === 'deleted' ? 'The note was deleted' : 'Could not open the note.'
+					)}
+				/>
 			) : doc?.tooLarge ? (
-				<div className={s.empty}>
-					<Glyph name="note" size={28} />
-					<b>{t(locale, 'The note is too large to open')}</b>
-				</div>
+				<Empty glyph="note" title={t(locale, 'The note is too large to open')} />
 			) : shown === 'text' ? (
 				<textarea
 					ref={field}
@@ -443,28 +396,19 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 								if (next) note.change(next.join('\n'));
 								return;
 							}
-							const link = target.closest('a');
-							if (!link) return;
-							event.preventDefault();
-							const href = link.getAttribute('href') ?? '';
-							const task = /^brigadir:\/\/task\/([\w-]+)\/([\w-]+)$/.exec(href);
-							if (task) navigate({ screen: 'task', projectId: task[1]!, taskId: task[2]! });
-							else if (/^(https?:|mailto:)/i.test(href))
-								window.open(href, '_blank', 'noopener,noreferrer');
+							openTextLink(event);
 						}}
 						dangerouslySetInnerHTML={{ __html: html }}
 					/>
 				</div>
 			) : (
-				<div className={s.empty}>
-					<Glyph name="note" size={28} />
-					<b>{t(locale, 'Empty note')}</b>
+				<Empty glyph="note" title={t(locale, 'Empty note')}>
 					{editable && (
 						<Button size="xl" appearance="primary" onClick={() => setView('text')}>
 							{t(locale, 'Write')}
 						</Button>
 					)}
-				</div>
+				</Empty>
 			)}
 			{doc && sheet?.kind === 'note-actions' && (
 				<Sheet label={t(locale, 'Note actions')} title={title} locale={locale} close={back}>
@@ -512,97 +456,36 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 				</Sheet>
 			)}
 			{doc && sheet?.kind === 'note-project' && (
-				<Sheet
+				<ProjectSheet
 					label={t(locale, 'Note project')}
-					title={t(locale, 'Project')}
 					locale={locale}
-					close={back}>
-					<Group>
-						{[null, ...projects].map((item) => (
-							<SheetRow
-								key={item?.id ?? '-'}
-								icon={
-									<RowIcon>
-										{item ? (
-											<i
-												className={s.dot}
-												style={{ background: `var(--project-${colors.get(item.id) ?? 0})` }}
-											/>
-										) : (
-											<Glyph name="note" size={18} />
-										)}
-									</RowIcon>
-								}
-								title={item?.name ?? t(locale, 'No project')}
-								role="menuitemradio"
-								checked={(item?.id ?? null) === (project ? doc.project : null)}
-								selected={(item?.id ?? null) === (project ? doc.project : null)}
-								tail={
-									(item?.id ?? null) === (project ? doc.project : null) ? (
-										<Icon name="tick" size={18} className={s.tick} />
-									) : undefined
-								}
-								data={{ noteProjectChoice: item?.id ?? 'none' }}
-								onClick={() => {
-									void window.brigadir.setNoteProject(noteId, item?.id ?? null).catch(() => {});
-									back();
-								}}
-							/>
-						))}
-					</Group>
-				</Sheet>
+					glyph="note"
+					value={doc.project}
+					choose={(project) => void window.brigadir.setNoteProject(noteId, project).catch(() => {})}
+					data={(id) => ({ noteProjectChoice: id })}
+				/>
 			)}
-			{doc && sheet?.kind === 'note-delete' && <DeleteSheet noteId={noteId} locale={locale} />}
+			{doc && sheet?.kind === 'note-delete' && (
+				<DeleteSheet
+					title={t(locale, 'Delete the note?')}
+					text={t(locale, 'The note and its chat will be deleted. Tasks from it stay.')}
+					error={t(locale, 'Could not delete the note.')}
+					locale={locale}
+					run={async () => {
+						await window.brigadir.deleteNote(noteId);
+						seen.delete(noteId);
+						leaveScreen();
+					}}
+					data={{
+						sheet: { 'data-note-delete-sheet': '' },
+						confirm: { 'data-note-delete-confirm': '' },
+					}}
+				/>
+			)}
 		</div>
 	);
 }
 /** The title the field's text gives now (the list's title until the first save comes back). */
 function noteTitleOf(text: string, doc: NoteDocument): string {
 	return text === doc.text ? doc.title : noteTitle(text);
-}
-function DeleteSheet({ noteId, locale }: { noteId: string; locale: Locale }) {
-	const [busy, setBusy] = useState(false),
-		[failed, setFailed] = useState(false);
-	const run = async () => {
-		setBusy(true);
-		try {
-			await window.brigadir.deleteNote(noteId);
-			seen.delete(noteId);
-			leaveScreen();
-		} catch {
-			setBusy(false);
-			setFailed(true);
-		}
-	};
-	return (
-		<Sheet
-			label={t(locale, 'Delete the note?')}
-			title={t(locale, 'Delete the note?')}
-			locale={locale}
-			close={back}>
-			<div data-note-delete-sheet>
-				<p className={sheets.dialogText}>
-					{t(locale, 'The note and its chat will be deleted. Tasks from it stay.')}
-				</p>
-				{failed && (
-					<p className={`${sheets.dialogText} ${s.failed}`} role="alert">
-						{t(locale, 'Could not delete the note.')}
-					</p>
-				)}
-				<div className={sheets.dialogButtons} data-size="xl">
-					<Button
-						appearance="danger"
-						className={sheets.wide}
-						disabled={busy}
-						data-note-delete-confirm
-						onClick={() => void run()}>
-						{t(locale, 'Delete')}
-					</Button>
-					<Button className={sheets.wide} onClick={back}>
-						{t(locale, 'Cancel')}
-					</Button>
-				</div>
-			</div>
-		</Sheet>
-	);
 }

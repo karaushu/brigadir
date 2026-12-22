@@ -43,7 +43,8 @@ it('checks agents, sign-in, git and gh without asking for secrets', async () => 
 			return { code: 127, stdout: '', stderr: '' };
 		},
 		home,
-		async () => binDir
+		async () => binDir,
+		'darwin'
 	);
 	const saved = process.env.PATH;
 	process.env.PATH = '/usr/bin:/bin';

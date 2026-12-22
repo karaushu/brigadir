@@ -30,17 +30,24 @@ export function useBrigadirList() {
 	}, []);
 	return list;
 }
-/** One chat's rows and whether its agent answers now; rows that arrive while it loads are kept. */
-export function useBrigadirChat(id: string | null) {
+/**
+ * One chat's rows and whether its agent answers now; rows that arrive while it loads are kept. `again` — the phone's link: with a
+ * new value the chat is read again and the rows it has stay meanwhile. `failed`: the last read did not work.
+ */
+export function useBrigadirChat(id: string | null, again: unknown = null) {
 	const [rows, setRows] = useState<BrigadirChatRow[] | null>(null),
 		[busy, setBusy] = useState(false),
 		[title, setTitle] = useState(''),
-		[project, setProject] = useState<string | null>(null);
+		[project, setProject] = useState<string | null>(null),
+		[failed, setFailed] = useState(false);
 	useEffect(() => {
 		setRows(null);
 		setBusy(false);
 		setTitle('');
 		setProject(null);
+		setFailed(false);
+	}, [id]);
+	useEffect(() => {
 		if (!id) return;
 		let active = true,
 			loaded = false;
@@ -73,15 +80,20 @@ export function useBrigadirChat(id: string | null) {
 				setBusy(state.busy);
 				setTitle((current) => current || state.meta.title);
 				setProject(state.meta.project ?? null);
+				setFailed(false);
 			},
-			() => active && setRows([])
+			() => {
+				if (!active) return;
+				setRows((current) => current ?? []);
+				setFailed(true);
+			}
 		);
 		return () => {
 			active = false;
 			off();
 		};
-	}, [id]);
-	return { rows, busy, title, project };
+	}, [id, again]);
+	return { rows, busy, title, project, failed };
 }
 /**
  * spec/settings-modules-and-onboarding#memory-store: Brigadir memory as main keeps it, in step with `memory:changed`; null while it loads.

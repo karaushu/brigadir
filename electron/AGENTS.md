@@ -28,7 +28,7 @@ pnpm format         # Prettier over the workspace (pnpm format:check to check on
 
 ## Tests
 
-- Unit tests for the touched code: `npx vitest run <paths> --reporter=dot --silent`.
+- Unit tests for the touched code: `pnpm exec vitest run <paths> --reporter=dot --silent`.
 - Smoke set (the `@smoke` specs): `pnpm test:smoke`. An area: `pnpm test:area <name>`. Full suite: `pnpm test:full`.
   Which level to run and when is in the root [AGENTS.md](../AGENTS.md#tests).
 - In a new e2e step, tag the spec `@area:<name>` (and `@serial` when it uses the clipboard), prefer a step in the

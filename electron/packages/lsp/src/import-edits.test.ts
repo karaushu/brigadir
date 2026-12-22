@@ -8,7 +8,7 @@ const roots: string[] = [];
 afterEach(() => {
 	for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
-it('uses real runtime extensions and explicit directory indexes for generated ESM imports', () => {
+it('uses real runtime extensions and explicit directory indexes for generated ESM imports', async () => {
 	const root = mkdtempSync(join(tmpdir(), 'brigadir-imports-'));
 	roots.push(root);
 	for (const file of ['math.js', 'helper.mjs', 'typed.mts', 'common.cts', 'plain.ts'])
@@ -24,13 +24,13 @@ it('uses real runtime extensions and explicit directory indexes for generated ES
 		['folder', 'folder/index.js'],
 	]) {
 		const edits = [{ from: 0, to: 0, insert: `import { value } from "./${name}";\n\n` }];
-		expect(esmImportEdits(join(root, 'main.mjs'), edits)[0]?.insert).toBe(
+		expect((await esmImportEdits(join(root, 'main.mjs'), edits))[0]?.insert).toBe(
 			`import { value } from "./${expected}";\n\n`
 		);
-		expect(esmImportEdits(join(root, 'main.tsx'), edits)).toBe(edits);
+		expect(await esmImportEdits(join(root, 'main.tsx'), edits)).toBe(edits);
 	}
 });
-it('preserves package imports, existing extensions, unresolved imports, comments and unrelated edits', () => {
+it('preserves package imports, existing extensions, unresolved imports, comments and unrelated edits', async () => {
 	const edits = [
 		{
 			from: 5,
@@ -40,5 +40,5 @@ it('preserves package imports, existing extensions, unresolved imports, comments
 		},
 		{ from: 20, to: 20, insert: ', multiply' },
 	];
-	expect(esmImportEdits('/tmp/main.mjs', edits)).toEqual(edits);
+	expect(await esmImportEdits('/tmp/main.mjs', edits)).toEqual(edits);
 });

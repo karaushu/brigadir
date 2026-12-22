@@ -1,0 +1,144 @@
+/* spec/remote-access-and-mobile#phone-todo: a list's to-dos, the folded done ones, the reminder's date. */
+.due {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+	background: var(--amber);
+}
+.items {
+	padding-bottom: calc(80px + var(--safe-bottom));
+}
+.item {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	padding-left: 6px;
+}
+/* The line between rows starts under the text. */
+.item + .item::before {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: 54px;
+	right: 0;
+	height: var(--hairline);
+	background: var(--line);
+}
+.item:has(> .open:active) {
+	background: var(--segment-press);
+}
+/* 24 pt of the box in a 44 pt target. */
+.check {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 48px;
+}
+.check > input {
+	--c-box: 24px;
+	border-radius: 7px;
+}
+.open {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 3px;
+	min-width: 0;
+	min-height: 48px;
+	padding: 13px 16px 12px 4px;
+	text-align: left;
+}
+.title {
+	font-size: 16px;
+	line-height: 22px;
+	letter-spacing: -0.3px;
+	overflow-wrap: anywhere;
+	transition: color var(--motion-fast) var(--motion-ease);
+}
+.item[data-done] .title {
+	color: var(--fg3);
+	text-decoration: line-through;
+}
+.description {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	overflow: hidden;
+	font-size: 14px;
+	line-height: 19px;
+	color: var(--fg2);
+	overflow-wrap: anywhere;
+}
+.item[data-done] .description {
+	color: var(--fg3);
+}
+.chips {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 2px;
+	max-width: 100%;
+}
+.doneHead {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	width: 100%;
+	min-height: 48px;
+	padding: 6px 20px 0;
+	font-size: 13px;
+	font-weight: 600;
+	color: var(--fg2);
+}
+.doneHead:active {
+	color: var(--fg);
+}
+.doneHead > svg {
+	transition: transform var(--motion-fast) var(--motion-ease);
+}
+.doneHead[aria-expanded='true'] > svg {
+	transform: rotate(90deg);
+}
+.when {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	min-height: 52px;
+	padding: 4px 16px;
+	font-size: 16px;
+	box-shadow: inset 0 calc(-1 * var(--hairline)) 0 var(--line);
+}
+/* The date and the time stand on one line, whatever the system's format. */
+.when > input {
+	flex: none;
+	max-width: 78%;
+	height: 40px;
+	padding: 0;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--accent);
+	color-scheme: inherit;
+	font: inherit;
+	font-variant-numeric: tabular-nums;
+	text-align: right;
+}
+.when > input[aria-invalid] {
+	color: var(--red);
+}
+.actions {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.title,
+	.doneHead > svg {
+		transition: none;
+	}
+}

@@ -32,7 +32,7 @@ async function until<T>(read: () => Promise<T | undefined>, timeout = 20000): Pr
 }
 async function setup(budget?: AgentTask['tokenBudget']) {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-budget-test-'));
-	cleanup.push(() => rm(root, { recursive: true, force: true }));
+	cleanup.push(() => rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }));
 	await mkdir(join(root, 'repo'));
 	const store = await SessionStore.at(join(root, 'data'));
 	const project = await store.addProject(join(root, 'repo'));

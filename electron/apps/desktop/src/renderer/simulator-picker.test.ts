@@ -122,7 +122,7 @@ it('a boot that waits at the gate says why (spec/browser-and-simulator#sim-cap)'
 			tasks,
 			false
 		).waitReason?.text
-	).toBe('Memory is low. New devices are off.');
+	).toBe('Low memory. New devices cannot start.');
 	expect(pickerModel(state(off), 'en', tasks, false).waitReason).toBe(null);
 });
 it('shows the task waiting for its device in the trigger and the row (spec/browser-and-simulator#sim-tab)', () => {
@@ -175,7 +175,7 @@ it('disables devices that are off at the cap and under low memory; Start anyway 
 		false
 	);
 	expect(low.footer).toEqual({
-		text: 'Memory is low. New devices are off.',
+		text: 'Low memory. New devices cannot start.',
 		tone: 'warning',
 		lift: true,
 	});

@@ -1,6 +1,6 @@
 import { useBotDirectory } from './bots-data';
 import { supervisesReview } from '@brigadir/core';
-import { reviewReason } from './ui/ReviewerRow';
+import { reviewReason } from './review-reason';
 import { PRRow, author, ChecksGlyph } from './ui/PRRow';
 export { ChecksGlyph };
 import { openReviewLaunch, type ReviewChoice } from './ReviewLaunch';

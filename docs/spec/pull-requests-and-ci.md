@@ -45,7 +45,7 @@ A task spans several git roots, so **one task → up to N PRs**, one per GitHub 
 ### PR watch
 
 - **The round.** Once a minute (the first a few seconds after start) main reads each project's list without `fresh`, one project after another, through the same 20 s cache and [checks](#unchanged-check) as a window's read. A round still running when the next is due lets it go. With the module off, nothing runs.
-- **Who gets it.** Each successful read of a project's main-tree list, changed or not, by the PR watch or by a window, goes to the bots' trigger engine, which compares it with its baseline. A list that differs from the project's last one (a PR, its head, checks, merge state, reviews or an error) is announced to the windows as `prs:changed {projectId}`; each window showing that project reads it again through the cache. A review's watch reads the same cached list.
+- **Who gets it.** Each successful read of a project's main-tree list, changed or not, by the PR watch or by a window, goes to the bots' trigger engine, which compares it with its baseline, and to the [Dock badge](notifications-slack-notes-and-schedules.md#dock-badge). A list that differs from the project's last one (a PR, its head, checks, merge state, reviews or an error) is announced to the windows as `prs:changed {projectId}`; each window showing that project reads it again through the cache. A review's watch reads the same cached list.
 - **Hold and limit.** A read the [background share](#github-limit) holds answers the repo's last list; a read stopped by the limit answers it with `limit` set. Both count as a read for the triggers: the last state, not an empty list.
 
 <a id="unchanged-check"></a>

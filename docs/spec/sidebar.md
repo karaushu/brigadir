@@ -306,7 +306,7 @@ stage, one per task.
   «it has a pull request», the colour what it waits for. Every other state keeps its own glyph and the PR line stays
   under the activity line: a turn that fixes CI shows the spinner, `CI fix · 1 of 2`, and the PR line below it.
 - **Waits for the person:** `ready`, `conflict`, `failed`, `changes`, while no turn runs. These rank right after
-  `needs-you` in the [order](#task-order).
+  `needs-you` in the [order](#task-order) and count in the [Dock badge](notifications-slack-notes-and-schedules.md#dock-badge).
 - **Which PR.** A closed PR shows nothing. Of several repos' PRs the line shows the one that waits for the person
   first (`conflict`, `failed`, `changes`, `ready`), then `checks`, `blocked`, `draft`, `merged`; the rest are in the
   PR panel.
@@ -381,8 +381,10 @@ One leading glyph per row. **Shape distinguishes, colour reinforces** — colour
   not «important».
 - Arrival of `done` / `needs-you` plays the attention flash, and a waiting row repeats it every 30 s until seen; see
   [Attention](notifications-slack-notes-and-schedules.md). It never plays on first render, reload or expansion.
-- The Dock badge (macOS) / app badge count is the number of `needs-you` tasks across projects (plus what connected
-  machines report). A collapsed project shows its own count in the header.
+- The Dock badge (macOS) / app badge count is the number of tasks across projects that wait for the person: `needs-you`,
+  or a [PR that waits for the person](#pr-line) (plus what connected machines report); see
+  [Dock badge](notifications-slack-notes-and-schedules.md#dock-badge). A collapsed project shows its own `needs-you`
+  count in the header.
 
 <a id="unread-dot"></a>
 ### Unread dot
@@ -612,7 +614,7 @@ agent-generated titles are not. Tooltips carry the words where the row shows onl
 
 - Shared long-lived worktree as a child level under a project (`Project → worktree → Task`), only if shared worktrees appear.
 - `contextExhausted` state glyph (amber triangle) once the state exists.
-- A [PR that waits for the person](#pr-line) in the Dock badge and the attention flash.
+- A [PR that waits for the person](#pr-line) in the attention flash.
 - Rail keyboard model: ↑/↓ between tiles, → into the section's list, ←/→ to fold groups in lists.
 - Per-section memory of selection, folded groups and scroll position across relaunch.
 - Agent and crew template library as a rail section, once it has its own list.

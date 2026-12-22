@@ -113,7 +113,7 @@ See also [layer rules](spec/architecture-and-platform.md#layer-rules).
 
 - **One table.** `packages/core/src/ipc-channels.ts` has one row per `DesktopBridge` method: `kind` (`invoke`,
   `subscribe`, `local`), channel, class (`remote` runs on the working machine, `client` on the machine that shows the
-  window), optional `remote: 'forbidden' | 'guarded'`, and for invokes the runtime validator. `ipcTableHash()` is
+  window; a phone may run the few of `webClientRows`), optional `remote: 'forbidden' | 'guarded'`, and for invokes the runtime validator. `ipcTableHash()` is
   part of the remote handshake.
 - **Preload** calls `createDesktopBridge` with a transport; the renderer gets named methods only. The generic
   `invoke(channel, args)` never leaves the preload. One `ipcRenderer` listener per channel fans out to subscribers.
@@ -194,7 +194,7 @@ Source dependencies follow the tiers above; nothing is compiled per package. The
 
 | Step | Command | Output (`apps/desktop/out/`) |
 | --- | --- | --- |
-| 1 | `electron-vite build` (`apps/desktop/electron.vite.config.ts`) | `main/index.js` (all `@brigadir/*` and the ACP SDK bundled in, `electron` external), `preload/index.cjs` (`core` bundled in), `renderer/` |
+| 1 | `electron-vite build` (`apps/desktop/electron.vite.config.ts`) | `main/index.js` and its on-demand chunks (all `@brigadir/*` and the ACP SDK bundled in, `electron` external), `preload/index.cjs` (`core` bundled in), `renderer/` |
 | 2 | `vite build -c vite.mobile.config.ts` | `renderer-mobile/` with `bundle-manifest.json` (sign-in page and app as separate entries) |
 | 3 | `node scripts/build-services.mjs` | `services/` (below) |
 

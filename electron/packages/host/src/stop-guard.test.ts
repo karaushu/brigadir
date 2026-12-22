@@ -30,11 +30,13 @@ const settings = (root: string, stopList: unknown) =>
 		settings: { autonomy: { stopList } },
 	});
 function guard(root: string, answer: boolean | 'wait' = true, comments = false) {
-	const cards: PermissionRequest[] = [];
+	const cards: PermissionRequest[] = [],
+		granted = new Set<string>();
 	let unguarded = 0;
 	const value = new StopGuard({
 		root,
 		comments,
+		granted: () => granted,
 		ask: (request, signal) => {
 			cards.push(request);
 			return answer === 'wait'
@@ -48,6 +50,7 @@ function guard(root: string, answer: boolean | 'wait' = true, comments = false) 
 	return {
 		value,
 		cards,
+		granted,
 		unguarded: () => unguarded,
 		bash: (command: string, extra: object = {}) =>
 			value.check(
@@ -90,6 +93,28 @@ it('an entry switched off or removed is not held, at once', async () => {
 	await settings(root, [{ text: merge, ask: true }]);
 	await g.bash('gh pr merge 1 && gh release create v1');
 	expect(g.cards.map((card) => card.tool.title)).toEqual([`Stop list: ${merge}`]);
+});
+it('an entry allowed in this task is not held again; the others on the same command are', async () => {
+	const g = guard(await folder());
+	await g.bash('gh pr merge 1');
+	expect(g.cards[0]!.options.map((option) => option.id)).toEqual(['allow', 'task', 'deny']);
+	g.granted.add(merge);
+	// Nothing but the allowed action: the agent's own permissions do not ask either.
+	expect((await g.bash('cd x && gh pr merge 2'))?.hookSpecificOutput.permissionDecision).toBe(
+		'allow'
+	);
+	expect(await g.bash('gh pr merge 2', { turn_id: 't' })).toBeNull();
+	expect(g.value.answers({ id: 'call' })).toBe(true);
+	// Something beside it: they decide, with no card of ours.
+	expect(await g.bash('gh pr merge 2 && rm -rf x')).toBeNull();
+	expect(g.cards).toHaveLength(1);
+	await g.bash('gh pr merge 2 && gh release create v1');
+	expect(g.cards.slice(1).map((card) => card.tool.title)).toEqual(['Stop list: Release a version']);
+});
+it('deleting is allowed one call at a time', async () => {
+	const g = guard(await folder());
+	await g.bash('gh pr merge 1 && git branch -D old');
+	expect(g.cards[0]!.options.map((option) => option.id)).toEqual(['allow', 'deny']);
 });
 it('a review task comments on its pull request', async () => {
 	const g = guard(await folder(), true, true);
@@ -219,11 +244,17 @@ it('the shipped relay holds a GUI task’s command until the person answers, and
 	const again = relay('gh pr merge 1');
 	await client.command({ kind: 'answerPermission', id: (await card(1)).id, optionId: 'allow' });
 	expect(JSON.parse((await again).stdout).hookSpecificOutput.permissionDecision).toBe('allow');
+	// Allowed in this task: the next command of the entry runs with no card, and its journal says so.
+	const release = relay('gh release create v1');
+	await client.command({ kind: 'answerPermission', id: (await card(2)).id, optionId: 'task' });
+	expect(JSON.parse((await release).stdout).hookSpecificOutput.permissionDecision).toBe('allow');
+	expect(await relay('gh release create v2')).toEqual({ code: 0, stdout: '', stderr: '' });
+	expect((await events()).filter((event) => event.kind === 'permission.requested')).toHaveLength(3);
 	// The zsh relay macOS uses, where this machine has zsh.
 	if (process.platform !== 'darwin' && existsSync('/bin/zsh')) {
 		expect(await relay('ls', 'darwin')).toEqual({ code: 0, stdout: '', stderr: '' });
 		const zsh = relay('gh pr merge 1', 'darwin');
-		await client.command({ kind: 'answerPermission', id: (await card(2)).id, optionId: 'deny' });
+		await client.command({ kind: 'answerPermission', id: (await card(3)).id, optionId: 'deny' });
 		expect(JSON.parse((await zsh).stdout).hookSpecificOutput.permissionDecision).toBe('deny');
 	}
 	await stop();

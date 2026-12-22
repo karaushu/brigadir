@@ -1,5 +1,6 @@
-import { stopEntryText, type defaultStopList } from './autonomy';
+import { stopEntryText, type StopEntry, type defaultStopList } from './autonomy';
 import { t, type Locale } from './messages';
+import type { EventRecord } from './session';
 import { isRecord } from './workspace';
 /**
  * spec/autonomy#stop-guard: which stop list entries a tool call is about, read from the call itself before it runs. A shell command is
@@ -560,6 +561,37 @@ export function guardedActions(name: string, input: unknown): GuardedAction[] {
 		: [];
 }
 
+/**
+ * The actions of a call that does nothing but `gh pr merge`, `glab mr merge`, a plain `git push` or one MCP call, with a `cd` before it at
+ * most; null — it does or may do more, so the agent's own permissions decide it.
+ */
+export function plainActions(name: string, input: unknown): GuardedAction[] | null {
+	const actions = guardedActions(name, input);
+	if (!actions.length || !isRecord(input)) return null;
+	if (/^mcp__/.test(name)) return actions;
+	const command = input.command ?? input.cmd;
+	// Substitutions, redirections, pipes, background jobs and escapes are never plain, in quotes either.
+	if (typeof command !== 'string' || /[`$()<>|\\\r\n]|(?<!&)&(?!&)/.test(command)) return null;
+	const plain = shellCommands(command).every(({ words }) => {
+		const [program, group, action] = words;
+		if (program === 'cd') return words.length === 2;
+		if (program === 'gh') return group === 'pr' && action === 'merge';
+		if (program === 'glab') return group === 'mr' && action === 'merge';
+		return (
+			program === 'git' &&
+			group === 'push' &&
+			words
+				.slice(2)
+				.every((word) =>
+					word.startsWith('-')
+						? /^(?:-u|--set-upstream|-q|--quiet)$/.test(word)
+						: !/^[+:]|::/.test(word)
+				)
+		);
+	});
+	return plain ? actions : null;
+}
+
 /** The card the host shows for a held call; its title reads in the person's language. */
 export const stopCard = { tool: 'stop_guard', title: 'Stop list' } as const;
 /** The card's English title (journal). */
@@ -575,6 +607,27 @@ export function stopCardEntries(tool: {
 		? tool.title.slice(prefix.length).split(' · ')
 		: null;
 }
+/** The card's option that also allows its entries for the rest of the task. */
+export const stopCardTask = { id: 'task', name: 'Allow in this task' } as const;
+/** Whether a card about these entries offers `Allow in this task`: deleting is allowed one call at a time. */
+export const stopGrantable = (entries: readonly GuardEntry[]) =>
+	!entries.includes('Delete branches, data, or files outside the task');
+/** The entries the person allowed for this task, read from its journal. */
+export function stopGrants(records: readonly EventRecord[]): Set<string> {
+	const cards = new Map<string, string[]>(),
+		granted = new Set<string>();
+	for (const { event } of records) {
+		if (event.kind === 'permission.requested') {
+			const entries = stopCardEntries(event.request.tool);
+			if (entries) cards.set(event.request.id, entries);
+		} else if (event.kind === 'permission.resolved' && event.optionId === stopCardTask.id)
+			for (const entry of cards.get(event.id) ?? []) granted.add(entry);
+	}
+	return granted;
+}
+/** The list as the task's agent is told it: an entry allowed in this task needs no question. */
+export const stopListInTask = (stopList: readonly StopEntry[], granted: ReadonlySet<string>) =>
+	stopList.map((entry) => (granted.has(entry.text) ? { ...entry, ask: false } : entry));
 /** The card's title in the person's language; null — not this card. */
 export function stopCardText(
 	locale: Locale,

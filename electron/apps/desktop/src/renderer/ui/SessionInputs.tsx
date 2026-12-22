@@ -13,6 +13,7 @@ import {
 	type Locale,
 	type PermissionRequest,
 	browserShowCard,
+	stopCardTask,
 	stopCardText,
 	worktreeCard,
 	worktreeCardName,
@@ -454,7 +455,9 @@ export function PermissionCard({
 						? t(locale, 'Allow')
 						: (worktree !== null || stop) && option.id === 'deny'
 							? t(locale, 'Deny')
-							: option.name,
+							: stop && option.id === stopCardTask.id
+								? t(locale, stopCardTask.name)
+								: option.name,
 		primary =
 			request.options.find((option) => option.kind === 'allow_once') ??
 			request.options.find((option) => option.kind.startsWith('allow'));

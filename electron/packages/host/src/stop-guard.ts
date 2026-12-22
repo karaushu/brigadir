@@ -5,8 +5,11 @@ import {
 	guardedActions,
 	isRecord,
 	mcpCall,
+	plainActions,
 	stopCard,
+	stopCardTask,
 	stopCardTitle,
+	stopGrantable,
 	type GuardEntry,
 	type GuardPush,
 	type PermissionRequest,
@@ -56,6 +59,8 @@ export type StopGuardDeps = {
 	root: string;
 	/** spec/autonomy#pr-comments: a review task was started to comment on its pull request. */
 	comments: boolean;
+	/** The entries the person allowed for the whole task. */
+	granted(): ReadonlySet<string>;
 	/** Shows the card and waits for the person; true — they allowed it. */
 	ask(request: PermissionRequest, signal: AbortSignal): Promise<boolean>;
 	/** The session runs commands the guard does not see. */
@@ -74,19 +79,34 @@ export class StopGuard {
 	private heard = false;
 	private told = false;
 	constructor(private deps: StopGuardDeps) {}
-	/** The entries with `Ask` on that a call would do. */
+	/** The entries a call would do that hold it: `Ask` is on, and the person has not allowed them for this task. */
 	private async entries(name: string, input: unknown, cwd: string): Promise<GuardEntry[]> {
 		const actions = guardedActions(name, input);
 		if (!actions.length) return [];
 		const { stopList } = await readAutonomySettings(this.deps.root),
 			asked = new Set(stopList.filter((entry) => entry.ask).map((entry) => entry.text)),
+			granted = this.deps.granted(),
 			found = new Set<GuardEntry>();
 		for (const { entry, push } of actions) {
-			if (!asked.has(entry) || found.has(entry)) continue;
+			if (!asked.has(entry) || granted.has(entry) || found.has(entry)) continue;
 			if (this.deps.comments && entry === 'Comment on or review pull requests and issues') continue;
 			if (!push || (await pushesDefault(push, cwd))) found.add(entry);
 		}
 		return [...found];
+	}
+	/** A call that does only what the person allowed for this task: the agent's own permissions ask nothing about it either. */
+	private async granted(name: string, input: unknown, cwd: string): Promise<boolean> {
+		const granted = this.deps.granted();
+		if (!granted.size) return false;
+		const actions = plainActions(name, input);
+		if (!actions?.every(({ entry }) => granted.has(entry))) return false;
+		for (const { push } of actions) if (push && !(await pushesDefault(push, cwd))) return false;
+		return true;
+	}
+	/** The call runs with no second question. Codex knows no `allow` here: its own request, if one follows, is answered by `answers`. */
+	private allow(hook: Record<string, unknown>): HookReply {
+		if (typeof hook.tool_use_id === 'string') this.allowed.add(hook.tool_use_id);
+		return typeof hook.turn_id === 'string' ? null : decision('allow');
 	}
 	/** One call of the hook. An error reaches the hook as a failure, which refuses the call. */
 	async check(hook: unknown, signal: AbortSignal): Promise<HookReply> {
@@ -94,7 +114,8 @@ export class StopGuard {
 		if (!isRecord(hook) || typeof hook.tool_name !== 'string') throw new Error('Invalid tool call');
 		const cwd = typeof hook.cwd === 'string' ? hook.cwd : homedir(),
 			entries = await this.entries(hook.tool_name, hook.tool_input, cwd);
-		if (!entries.length) return null;
+		if (!entries.length)
+			return (await this.granted(hook.tool_name, hook.tool_input, cwd)) ? this.allow(hook) : null;
 		const input = isRecord(hook.tool_input) ? hook.tool_input : {},
 			command = input.command ?? input.cmd;
 		const request: PermissionRequest = {
@@ -111,6 +132,7 @@ export class StopGuard {
 			},
 			options: [
 				{ id: 'allow', name: 'Allow', kind: 'allow_once' },
+				...(stopGrantable(entries) ? [{ ...stopCardTask, kind: 'allow_once' }] : []),
 				{ id: 'deny', name: 'Deny', kind: 'reject_once' },
 			],
 		};
@@ -125,9 +147,7 @@ export class StopGuard {
 		} finally {
 			this.waiting.delete(card);
 		}
-		if (typeof hook.tool_use_id === 'string') this.allowed.add(hook.tool_use_id);
-		// Codex knows no `allow` here: its own request, if one follows, is answered by `answers`.
-		return typeof hook.turn_id === 'string' ? null : decision('allow');
+		return this.allow(hook);
 	}
 	/** Whether the agent's own permission request is about a call the person has just allowed. */
 	answers(tool: ToolPatch): boolean {

@@ -4,6 +4,7 @@ import {
 	emptyTaskReviewView,
 	gapCount,
 	stopCard,
+	stopCardTask,
 	stopCardTitle,
 	t,
 	workerCount,
@@ -339,6 +340,7 @@ describe('commands Brigadir holds (spec/autonomy#stop-guard)', () => {
 						},
 						options: [
 							{ id: 'allow', name: 'Allow', kind: 'allow_once' },
+							{ ...stopCardTask, kind: 'allow_once' },
 							{ id: 'deny', name: 'Deny', kind: 'reject_once' },
 						],
 					}}
@@ -354,6 +356,7 @@ describe('commands Brigadir holds (spec/autonomy#stop-guard)', () => {
 		const uk = card('uk');
 		expect(uk).toContain('Стоп-список · Злити pull request · Деплоїти');
 		expect(uk).toContain('Дозволити');
+		expect(uk).toContain('Дозволити в цій задачі');
 		expect(uk).toContain('Відмовити');
 	});
 	it('a session that is not held says so', () => {

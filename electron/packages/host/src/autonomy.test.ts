@@ -47,7 +47,10 @@ type Setup = Awaited<ReturnType<typeof setup>>;
 /** Writes Settings ▸ Autonomy into settings.json as main does (schema version, `settings` object). */
 const writeAutonomy = (store: SessionStore, autonomy: Record<string, unknown>) =>
 	atomicJson(join(store.root, 'settings.json'), { schemaVersion: 1, settings: { autonomy } });
-async function life({ store, task }: Setup, options: { eligible?: boolean } = {}) {
+async function life(
+	{ store, task }: Setup,
+	options: { eligible?: boolean; granted?: Set<string> } = {}
+) {
 	const events: SessionEvent[] = [];
 	let current: AgentTask = await store.task(task);
 	const value = new AutonomyLife({
@@ -59,6 +62,7 @@ async function life({ store, task }: Setup, options: { eligible?: boolean } = {}
 			current = next;
 		},
 		eligible: options.eligible ?? true,
+		granted: () => options.granted ?? new Set(),
 		emit: async (event) => {
 			events.push(event);
 		},
@@ -772,4 +776,19 @@ describe('the worktree rule (spec/autonomy#worktree)', () => {
 		expect(other.events).toEqual([]);
 		expect((await t.store.task(t.task)).autonomy ?? null).toBeNull();
 	});
+});
+
+it('an entry allowed in this task reaches the agent with its next prompt', async () => {
+	const prepared = await setup();
+	await writeAutonomy(prepared.store, { level: 'full' });
+	const granted = new Set<string>(),
+		{ value } = await life(prepared, { granted });
+	value.brief();
+	await value.sessionStarted(true, true);
+	expect(await value.note()).toBeNull();
+	granted.add('Deploy');
+	const note = await value.note();
+	expect(note?.text).toContain('No need to ask before:\n- Deploy');
+	await value.noted(note!.view);
+	expect(await value.note()).toBeNull();
 });

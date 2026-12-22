@@ -2203,6 +2203,8 @@ const uk = {
 	Never: 'Ніколи',
 	'macOS permission': 'Системний дозвіл',
 	Allowed: 'Дозволено',
+	'Allow in this task': 'Дозволити в цій задачі',
+	'Allowed in this task': 'Дозволено в цій задачі',
 	'Not requested yet': 'Ще не запитано',
 	'Brigadir notifications are turned off in macOS.': 'Сповіщення Бригадира вимкнено в системі.',
 	'Notifications are turned off in macOS': 'Сповіщення вимкнено в системі',

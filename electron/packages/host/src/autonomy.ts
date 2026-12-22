@@ -15,6 +15,7 @@ import {
 	readStopList,
 	withAutonomyDefaults,
 	sameAutonomyView,
+	stopListInTask,
 	taskAutonomyLevel,
 	type AgentTask,
 	type AutonomyAnswerer,
@@ -73,6 +74,8 @@ export type AutonomyDeps = {
 	 * tree. Others (a CLI task, the main tree, a worker, a reviewer) run at Off: no brief line, no notice, no global entry in the journal.
 	 */
 	eligible: boolean;
+	/** spec/autonomy#stop-guard: the stop list entries the person allowed for this task on a card. */
+	granted(): ReadonlySet<string>;
 	emit(event: SessionEvent): Promise<void>;
 	stopping(): boolean;
 };
@@ -194,10 +197,11 @@ export class AutonomyLife {
 		return this.deps.eligible ? taskAutonomyLevel(this.deps.task(), this.settings) : 'off';
 	}
 	view(): AutonomyView {
-		return autonomyView(
+		const view = autonomyView(
 			this.deps.eligible ? this.deps.task() : { ...this.deps.task(), transport: 'terminal' },
 			this.settings
 		);
+		return { ...view, stopList: stopListInTask(view.stopList, this.deps.granted()) };
 	}
 	/** spec/autonomy#points: who answers a point for this task now; a global change the watcher has not read yet counts. */
 	async answer(point: AutonomyPoint): Promise<AutonomyAnswerer> {

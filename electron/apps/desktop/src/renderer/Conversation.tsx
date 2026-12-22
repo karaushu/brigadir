@@ -88,6 +88,7 @@ import {
 	type QuestionAnswer,
 	type SessionCommand,
 	type SessionEvent,
+	stopCardTask,
 	stopCardText,
 	worktreeCard,
 	worktreeCardName,
@@ -1900,7 +1901,21 @@ export function Conversation({
 						) : (
 							<code title={e.request.tool.title}>{e.request.tool.title}</code>
 						)}
-						<span>{t(locale, 'Resolved')}</span>
+						{/* spec/autonomy#stop-guard: a permission for the whole task stays readable in the log. */}
+						<span>
+							{t(
+								locale,
+								stopCardText(locale, e.request.tool) &&
+									records.some(
+										({ event }) =>
+											event.kind === 'permission.resolved' &&
+											event.id === e.request.id &&
+											event.optionId === stopCardTask.id
+									)
+									? 'Allowed in this task'
+									: 'Resolved'
+							)}
+						</span>
 					</div>
 				);
 			// spec/chat-turns-plans-and-questions#plan-row: the checklist opens the plan it follows, in place.

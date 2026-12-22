@@ -322,9 +322,20 @@ Before a GUI session's agent runs a shell command or calls an MCP tool, its pre-
 that would do what an entry with `Ask` on names waits on a card until the person answers. This holds at every level, Off
 included, in every permission mode, and for the workers, reviewers and arbiter of a crew.
 
-- **The card** is a permission card, `Permission: Stop list · <entries>`, with the whole command, `Allow` and `Deny`. It
-  waits without a timeout and notifies as every permission does. `Allow` is for this call only; to stop being asked, the
-  person switches the entry's `Ask` off, which the next command already follows.
+- **The card** is a permission card, `Permission: Stop list · <entries>`, with the whole command, `Allow`, `Allow in
+  this task` and `Deny`. It waits without a timeout and notifies as every permission does; a notification offers `Allow`
+  and `Deny` only. `Allow` is for this call only. To stop being asked in every task, the person switches the entry's
+  `Ask` off, which the next command already follows.
+- **`Allow in this task`** allows the call, and this task's agent is not held again for the card's entries, whatever the
+  target, until the task ends, across restarts too. A plain `gh pr merge`,
+  `glab mr merge`, `git push` without force, or an MCP call then runs with no question from the agent's own permissions
+  either, alone or after a `cd`; anything else they still guard.
+  Other tasks, crew workers and reviewers included, still ask. The answered card reads `Allowed in this task`. The
+  agent's next prompt lists these entries under `No need to ask before:`
+  ([The list](#stop-ask)). Words in the chat are no such permission: only the button is.
+- **Deleting is allowed one call at a time.** A card about `Delete branches, data, or files outside the task` has no
+  `Allow in this task`: one branch would open the way to a whole repository. A merge that also deletes its own branch
+  (`gh pr merge --delete-branch`) is a merge.
 - **Allowed**, the command runs with no second question from the agent's own permissions about the same call. **Denied**,
   the agent gets a refusal that tells it not to reach the same result another way. Stopping the turn takes the card down.
 - **What is recognized**, by entry:
@@ -607,7 +618,8 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 - A Custom answer a point does not offer (`arbiter` for `plan`) reads as `you`, row by row in a hand-edited table.
   Custom with no table yet runs as Off.
 - Journal events: `autonomy.level` (with `start` at creation), `autonomy.decided` (with its row's `parts`),
-  `autonomy.returned`, `autonomy.unguarded` ([Commands the host holds](#stop-guard)) (rule 2: new kinds, nothing new required elsewhere). A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
+  `autonomy.returned`, `autonomy.unguarded` ([Commands the host holds](#stop-guard)) (rule 2: new kinds, nothing new required elsewhere). `Allow in this task` is the card's `permission.resolved` with `optionId: task`; the host reads the task's
+  permissions from the journal. A host prompt that hands CI runs to the agent carries the turn marker `ci-fix` with its `attempt` and
   `pr`; the chat shows its decision row instead of the message. A CI run's ref also carries its commit (`sha`).
   `question.resolved` gains `by: autonomy`; `workspace.move` gains `by: autonomy`; `crew.hire.resolved` gains
   `autonomy: true` (with `hire`: a hire the level gave to Brigadir, not one of testers); a review's finding gains

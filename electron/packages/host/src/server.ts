@@ -86,6 +86,8 @@ import {
 	selectOption,
 	sessionModeName,
 	sessionModes,
+	stopCardTask,
+	stopGrants,
 	hostIdleReason,
 	hostUpdateReason,
 	hostStatus,
@@ -814,6 +816,7 @@ export async function startHost(config: HostConfig) {
 		},
 		// A read-only agent (a checker, a PR review) opens no pull request and has no level.
 		eligible: autonomyEligible,
+		granted: () => stopGrants(records),
 		emit: (event) => emit(event),
 		stopping: () => stopping,
 	});
@@ -2553,8 +2556,10 @@ export async function startHost(config: HostConfig) {
 		ask: async (request, signal) => {
 			const answer = permission(request, signal);
 			await emit({ kind: 'permission.requested', request });
-			return (await answer) === 'allow';
+			const choice = await answer;
+			return choice === 'allow' || choice === stopCardTask.id;
 		},
+		granted: () => stopGrants(records),
 		unguarded: () => emit({ kind: 'autonomy.unguarded' }),
 	});
 	/** spec/autonomy#questions: the summary of a question the agent decides — its header, else its first line. */

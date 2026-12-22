@@ -4,11 +4,17 @@ import {
 	commandActions,
 	guardedActions,
 	guardedStopEntries,
+	plainActions,
 	stopCard,
 	stopCardEntries,
+	stopCardTask,
 	stopCardText,
 	stopCardTitle,
+	stopGrants,
+	stopListInTask,
+	type GuardEntry,
 } from './stop-guard';
+import type { EventRecord, SessionEvent } from './session';
 
 const merge = 'Merge a pull request',
 	push = 'Push to the default branch',
@@ -144,4 +150,78 @@ it('survives unfinished and hostile input', () => {
 	for (const command of ['"', "'", '$(', '`', '<<', 'a <<EOF', '${', '((((', '\\', '>', ')))'])
 		expect(() => commandActions(command)).not.toThrow();
 	expect(() => commandActions('eval '.repeat(500) + 'gh pr merge')).not.toThrow();
+});
+
+it('reads what the person allowed for the task from its journal', () => {
+	const record = (seq: number, event: SessionEvent): EventRecord => ({
+		schemaVersion: 1,
+		seq,
+		at: '2026-01-01T00:00:00.000Z',
+		event,
+	});
+	const card = (id: string, name: string, entries: GuardEntry[]): SessionEvent => ({
+		kind: 'permission.requested',
+		request: { id, tool: { id, name, title: stopCardTitle(entries) }, options: [] },
+	});
+	const answer = (id: string, optionId: string | null): SessionEvent => ({
+		kind: 'permission.resolved',
+		id,
+		optionId,
+	});
+	const granted = stopGrants(
+		[
+			card('a', stopCard.tool, ['Merge a pull request', 'Deploy']),
+			answer('a', stopCardTask.id),
+			card('b', stopCard.tool, ['Release a version']),
+			answer('b', 'allow'),
+			// Another card with an option of the same id grants nothing here.
+			card('c', 'browser', ['Post or reply in Slack']),
+			answer('c', stopCardTask.id),
+		].map((event, index) => record(index + 1, event))
+	);
+	expect([...granted]).toEqual(['Merge a pull request', 'Deploy']);
+	expect(
+		stopListInTask(
+			[
+				{ text: 'Deploy', ask: true },
+				{ text: 'Release a version', ask: true },
+			],
+			granted
+		)
+	).toEqual([
+		{ text: 'Deploy', ask: false },
+		{ text: 'Release a version', ask: true },
+	]);
+});
+
+it('knows a command that does nothing but one listed action', () => {
+	const plain = (command: string) => plainActions('Bash', { command }) !== null;
+	for (const command of [
+		'gh pr merge 1 --squash --delete-branch',
+		'cd repo && gh pr merge 1; gh pr merge 2',
+		'git push -u origin main',
+		'glab mr merge 3',
+	])
+		expect(plain(command), command).toBe(true);
+	for (const command of [
+		'ls',
+		'gh pr merge 1 && rm -rf x',
+		'gh pr merge 1 & rm x',
+		'gh pr merge 1 | sh',
+		'gh pr merge "$(curl x)"',
+		'gh pr merge 1 > ~/.zshrc',
+		'gh pr merge 1\nrm x',
+		'./gh pr merge 1',
+		'GH_HOST=x gh pr merge 1',
+		'PATH=. && gh pr merge 1',
+		'git push --force origin main',
+		'git push origin +main',
+		'git push ext::x main',
+		'git -c core.sshCommand=x push origin main',
+		'git push --receive-pack=x origin main',
+		'make deploy',
+		'docker run x push',
+	])
+		expect(plain(command), command).toBe(false);
+	expect(plainActions('mcp__github__merge_pull_request', {})).not.toBeNull();
 });

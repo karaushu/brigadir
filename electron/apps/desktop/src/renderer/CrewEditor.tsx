@@ -23,6 +23,7 @@ import {
 	updateCrewAgent,
 	agentOptionKind,
 	catalogOptions,
+	offeredValue,
 	selectOption,
 	crewAgentCountLabel,
 	crewLevelCountLabel,
@@ -207,9 +208,13 @@ export function CrewEditor({
 		setError('');
 	};
 	const effective = (key: string): { value: string | boolean | undefined; own: boolean } => {
+		// spec/crew-templates-and-editor#launch-check: a model given as a word shows as the catalog entry it stands for.
+		const option = catalog?.options.find((item) => item.id === key),
+			offered = (value: string | boolean | undefined) =>
+				option ? offeredValue(option, value) : value;
 		const own = agent?.choices?.configOptions?.[key];
-		if (own !== undefined) return { value: own, own: true };
-		return { value: resolvedTemplate?.choices?.configOptions?.[key], own: false };
+		if (own !== undefined) return { value: offered(own), own: true };
+		return { value: offered(resolvedTemplate?.choices?.configOptions?.[key]), own: false };
 	};
 	const setChoice = (key: string, value: string | boolean | undefined) => {
 		if (!agent) return;

@@ -171,3 +171,47 @@ export function capsuleShows(option: AgentOption): boolean {
 	if (kind === 'mode') return !typicalChoices(option).includes(option.value);
 	return true;
 }
+/** `6.3` of `gpt-6.3-astra`, `5-6` of `claude-opus-5-6`; a date in an id is no version. */
+const modelVersion = (choice: { value: string; name: string }): number[] => {
+	for (const text of [choice.value, choice.name]) {
+		const found = /\d+(?:[.-]\d+)*/.exec(text);
+		if (found)
+			return found[0]
+				.split(/[.-]/)
+				.filter((part) => part.length < 4)
+				.map(Number);
+	}
+	return [];
+};
+const newer = (a: readonly number[], b: readonly number[]) => {
+	for (let i = 0; i < Math.max(a.length, b.length); i++) {
+		const step = (a[i] ?? -1) - (b[i] ?? -1);
+		if (step) return step > 0;
+	}
+	return false;
+};
+/**
+ * spec/crew-templates-and-editor#launch-check: the catalog value a requested one stands for. An exact value is itself. A model given as one word
+ * (`astra`) is the newest entry whose value or name says that word; the word is ours, the entry is the provider's (rule 7). Anything else stays as it is.
+ */
+export function offeredValue<T extends string | boolean | undefined>(
+	option: AgentOption,
+	value: T
+): T | string {
+	if (
+		option.kind !== 'select' ||
+		agentOptionKind(option) !== 'model' ||
+		typeof value !== 'string' ||
+		!/^[a-z]+$/i.test(value) ||
+		option.choices.some((choice) => choice.value === value)
+	)
+		return value;
+	const says = new RegExp(`(^|[^a-z])${value}([^a-z]|$)`, 'i');
+	let best: { value: string; version: number[] } | null = null;
+	for (const choice of option.choices) {
+		if (!says.test(choice.value) && !says.test(choice.name)) continue;
+		const version = modelVersion(choice);
+		if (!best || newer(version, best.version)) best = { value: choice.value, version };
+	}
+	return best?.value ?? value;
+}

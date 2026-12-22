@@ -26,7 +26,11 @@ export type BriefTools = WorkspaceTools & {
 	schedules?: boolean;
 	/** spec/todo-and-slack-inbox#todo-agent-tools: the `todo` module is on, so the person's reminders are to-dos (`todo_add`). */
 	todo?: boolean;
+	/** spec/crew#pr-review-brief: the session is the foreman of a PR review, whose agents get no parts. */
+	prReview?: boolean;
 };
+/** spec/crew#smoke: a foreman or a lead changes no files, so it is never told to check a change of its own. */
+const leads = (role: CrewProcessRole | null) => role === 'foreman' || role === 'lead';
 /**
  * spec/notifications-slack-notes-and-schedules#slack-agent-post: a task's Slack messages come from Brigadir's bot unless the person asks for their own name;
  * spec/notifications-slack-notes-and-schedules#slack-bot-name: the agent knows the bot by the name it has in Slack.
@@ -58,11 +62,11 @@ export function toolsInstructions(role: CrewProcessRole | null, tools: BriefTool
 	const lines: string[] = [];
 	if (tools.browser)
 		lines.push(
-			`- A real browser in the window of this task (browser_*). ${role === 'developer' ? 'When your task prompt asks for a check of a page' : 'After you change anything a person sees in a web app'}, open the page yourself with browser_open, check it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.`
+			`- A real browser in the window of this task (browser_*). ${leads(role) ? 'When you need to see a page, open it' : `${role === 'developer' ? 'When your task prompt asks for a check of a page' : 'After you change anything a person sees in a web app'}, open the page yourself`} with browser_open, ${leads(role) ? 'read' : 'check'} it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.`
 		);
 	if (tools.simulator)
 		lines.push(
-			`- The project simulator, an iOS Simulator or Android Emulator device (simulator_*). For a React Native or other mobile app, check your change on the device${role === 'developer' ? ' when your task prompt asks for it' : ''}: simulator_open, simulator_ui, simulator_act, simulator_wait, simulator_screenshot, simulator_logs. simulator_act already waits for the screen to settle and lists what changed: do not sleep or take a screenshot to check a tap, and use simulator_wait for what comes later. ${deviceKinds}${simulatorQueued(role) ? ` ${sharedSimulator}` : ''}`
+			`- The project simulator, an iOS Simulator or Android Emulator device (simulator_*). ${leads(role) ? 'When you need to see a React Native or other mobile app' : `For a React Native or other mobile app, check your change on the device${role === 'developer' ? ' when your task prompt asks for it' : ''}`}: simulator_open, simulator_ui, simulator_act, simulator_wait, simulator_screenshot, simulator_logs. simulator_act already waits for the screen to settle and lists what changed: do not sleep or take a screenshot to check a tap, and use simulator_wait for what comes later. ${deviceKinds}${simulatorQueued(role) ? ` ${sharedSimulator}` : ''}`
 		);
 	const smoke = smokeBrief(role, tools);
 	if (smoke) lines.push(`- ${smoke}`);
@@ -95,8 +99,8 @@ export function toolsInstructions(role: CrewProcessRole | null, tools: BriefTool
 	return [
 		'Brigadir, the app this session runs in, gives you tools a person would otherwise use for you:',
 		...lines,
-		`Check yourself what these tools can check: do not ask the person to ${asks} for you.${seen ? ` The person sees ${seen}.` : ''}`,
-		...(role === 'foreman' || role === 'lead'
+		`${leads(role) ? 'Do' : 'Check yourself what these tools can check: do'} not ask the person to ${asks} for you.${seen ? ` The person sees ${seen}.` : ''}`,
+		...(leads(role) && !tools.prReview
 			? [
 					'Your agents have the same tools: a part proves itself with the command its prompt names, and one agent checks the running app once, on the integrated work.',
 				]
@@ -118,7 +122,7 @@ export function toolsBrief(role: CrewProcessRole | null, tools: BriefTools): str
 	];
 	const list = words(named, 'and');
 	const check =
-		tools.browser || tools.simulator
+		!leads(role) && (tools.browser || tools.simulator)
 			? ` ${role === 'developer' ? 'When your task prompt asks for a check in the running app, do it yourself' : 'After a change a person can see, check it yourself'}: open the ${words([tools.browser && 'page', tools.simulator && 'app'], 'or')}, look at it and click through it. Do not ask the person to check what you can check; they see each of your actions.`
 			: '';
 	const queue =
@@ -149,6 +153,10 @@ export function crewToolsBrief(tools: WorkspaceTools): string {
 		...(places
 			? [`A check in the ${places} is the one smoke described above, not a step of every part.`]
 			: []),
-		...(tools.simulator ? ['The simulator is one device: your agents take it in turns.'] : []),
+		...(tools.simulator
+			? [
+					'Each of your agents gets a simulator device of its own when one can start; otherwise they take turns.',
+				]
+			: []),
 	].join(' ');
 }

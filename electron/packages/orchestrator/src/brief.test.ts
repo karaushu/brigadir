@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import {
 	approvedSpec,
 	builtinAgentTemplates,
+	builtinCrewTemplates,
 	composeCrew,
 	crewPalette,
 	resolveCrew,
@@ -22,7 +23,7 @@ import {
 	verification,
 	workerContext,
 } from './brief';
-import { crewToolsBrief } from './tools-brief';
+import { crewToolsBrief, toolsBrief, toolsInstructions } from './tools-brief';
 const tester: AgentTemplate = {
 	id: 'tester',
 	name: 'Tester',
@@ -317,6 +318,9 @@ it("tells an Auto agent that tests are a tester's part and how its roles hire th
 	const brief = autoBrief(auto, { worktree: true });
 	// It still writes the code itself; only the tests go to the tester, in a hire of their own that needs no card.
 	expect(brief).toContain('You do this task yourself');
+	// spec/crew#auto-brief: only the class decides about a plan.
+	expect(brief).toContain('decides whether a plan needs approval first');
+	expect(brief).not.toContain('one chain of dependent steps, you do');
 	for (const phrase of [
 		'Tests are not yours to write',
 		'however small the test and however small the task',
@@ -379,4 +383,53 @@ it('tells a continued worker its budget, what it had used rounded, and that the 
 	expect(note).not.toContain('412499');
 	expect(note).toMatch(/person continued/);
 	expect(note).toMatch(/not checked again/);
+});
+it('gives the crew of a PR review briefs of its own: no plan, tests or smoke for the foreman, findings in the last message for a reviewer (spec/crew#pr-review-brief)', () => {
+	const review = resolveCrew(
+		builtinCrewTemplates.find((item) => item.id === 'review')!,
+		{
+			lookup: templateLookup([...builtinAgentTemplates]),
+			defaultProvider: 'claude',
+			now: '2026-10-01T10:00:00.000Z',
+		}
+	);
+	const all = { browser: true, simulator: true, commands: true };
+	const foreman = foremanBrief(review, 'root', all, true);
+	expect(foreman).toContain('There is no plan to propose');
+	expect(foreman).toContain(
+		'`Astra` (when to use: Checks the work, writes no code; Codex · Astra · High)'
+	);
+	for (const absent of [
+		'propose_plan',
+		verification,
+		testsRule,
+		'Reviewers get no part of the code',
+		'Matching parts to models',
+		crewToolsBrief(all),
+	])
+		expect(foreman).not.toContain(absent);
+	const reviewer = workerContext(review, 'astra', all, true);
+	expect(reviewer).toContain('Your findings go into your last message');
+	expect(reviewer).toContain('do not call submit_review or approve');
+	expect(reviewer).toContain('You are `Astra`');
+	expect(reviewer).not.toContain('When a report to check arrives');
+	expect(reviewer).not.toContain('Call approve when nothing is left');
+	// Any other crew keeps the usual briefs, and so does a reviewer that checks a sibling.
+	expect(foremanBrief(review, 'root', all)).toContain('Call propose_plan');
+	expect(workerContext(review, 'astra', all)).toContain('When a report to check arrives');
+	expect(workerContext(spec, 'review', all, true)).toBe(workerContext(spec, 'review', all));
+});
+it('tells a foreman and a lead what they can look at, never to check a change themselves (spec/agents-and-providers#tools-awareness)', () => {
+	const all = { browser: true, simulator: true, commands: true };
+	for (const role of ['foreman', 'lead'] as const) {
+		const text = `${toolsInstructions(role, all)}\n${toolsBrief(role, all)}`;
+		expect(text).toContain('browser_open');
+		expect(text).toContain('one agent checks the running app once');
+		expect(text).not.toMatch(/check it yourself|Check yourself|After you change|check your change/);
+	}
+	expect(toolsInstructions('foreman', { ...all, prReview: true })).not.toContain(
+		'one agent checks the running app once'
+	);
+	expect(toolsBrief(null, all)).toContain('check it yourself');
+	expect(crewToolsBrief(all)).toContain('a simulator device of its own when one can start');
 });

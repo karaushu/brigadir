@@ -38,6 +38,7 @@ import {
 	crewNoteLimit,
 	crewNotePageLimit,
 	isAgentOption,
+	offeredValue,
 	effortLevel,
 	type AgentOption,
 	type AgentProvider,
@@ -179,6 +180,8 @@ export type CrewContext = {
 	/** spec/crew#auto: the roles and budget of an Auto task, and whether it runs in a worktree (hiring needs one). */
 	auto?: AutoTask;
 	worktree?: boolean;
+	/** spec/crew#pr-review-brief: the crew reviews a pull request. */
+	prReview?: boolean;
 };
 /** Which crew role this host plays: the foreman task carries the spec, a worker points at it (spec/crew-templates-and-editor#snapshot). */
 export async function readCrewContext(
@@ -208,6 +211,7 @@ export async function readCrewContext(
 			parent: null,
 			parentKey: null,
 			isRoot: true,
+			prReview: task.prReview?.mode === 'review',
 		};
 	if (!task.crewTaskId || !task.crewNodeId) return null;
 	const crewKey = { projectId: task.projectId, id: task.crewTaskId },
@@ -229,6 +233,7 @@ export async function readCrewContext(
 		parent: specParent(spec.root, node.id),
 		parentKey,
 		isRoot: false,
+		prReview: crewTask.prReview?.mode === 'review',
 	};
 }
 /** spec/crew#auto-root: before its first hire an Auto task's crew is its agent alone, plus the reviewers of its own review when one ran. */
@@ -246,8 +251,8 @@ export function crewBrief(context: CrewContext, tools?: WorkspaceTools): string 
 	if (context.role === 'auto' && context.auto)
 		return autoBrief(context.auto, { worktree: context.worktree === true });
 	return context.node.role === 'foreman'
-		? foremanBrief(context.spec, context.node.id, tools)
-		: workerContext(context.spec, context.node.id, tools);
+		? foremanBrief(context.spec, context.node.id, tools, context.prReview)
+		: workerContext(context.spec, context.node.id, tools, context.prReview);
 }
 /** spec/crew#ask-foreman: five minutes; host tests shorten it with `BRIGADIR_TEST_QUESTION_ESCALATION_MS`, nothing else sets it. */
 const questionEscalationMs =
@@ -1828,9 +1833,11 @@ export class CrewHost {
 				configOptions: {},
 			},
 			unavailable: string[] = [];
-		for (const [id, value] of Object.entries(node.requestedChoices.configOptions ?? {})) {
+		for (const [id, requested] of Object.entries(node.requestedChoices.configOptions ?? {})) {
 			const option = catalog.find((item) => item.id === id && isAgentOption(item)) as
 				AgentOption | undefined;
+			// spec/crew-templates-and-editor#launch-check: a model given as a word is the newest one of that name in this catalog.
+			const value = option ? offeredValue(option, requested) : requested;
 			const valid =
 				option &&
 				(option.kind === 'boolean'

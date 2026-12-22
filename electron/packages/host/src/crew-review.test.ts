@@ -150,9 +150,7 @@ it('starts each reviewer of a PR review without a plan, read-only on the PR head
 		expect(worker.prReview).toBeUndefined();
 	}
 	const astra = workers.find((item) => item.id === created.taskId)!;
-	expect(astra.launchOptions).toEqual(
-		expect.arrayContaining([{ id: 'model', value: 'gpt-6-astra' }])
-	);
+	expect(astra.launchOptions).toEqual(expect.arrayContaining([{ id: 'model', value: 'astra' }]));
 });
 
 it('keeps the setup command of a review in a worktree', async () => {

@@ -25,7 +25,7 @@ describe('a PR review by a crew (spec/pull-requests-and-ci#review-crew)', () => 
 			['Opus', 'reviewer', 'claude'],
 		]);
 		expect(crew.root.agents[0]!.requestedChoices.configOptions).toMatchObject({
-			model: 'gpt-6-astra',
+			model: 'astra',
 		});
 	});
 	it('refuses a crew the library does not have and a foreman without agents', () => {

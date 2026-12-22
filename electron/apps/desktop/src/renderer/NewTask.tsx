@@ -22,6 +22,7 @@ import { CrewEditor } from './CrewEditor';
 import {
 	agentOptionKind,
 	catalogOptions,
+	offeredValue,
 	orderAgentOptions,
 	selectOption,
 	soloRoleChecks,
@@ -328,14 +329,16 @@ export function NewTask({
 				const catalog = catalogs[agent.provider];
 				if (!catalog) return false;
 				const configOptions = agent.requestedChoices.configOptions ?? {},
+					model = selectOption(catalog.options, 'model'),
 					options = catalogOptions(
 						catalog,
-						configOptions[selectOption(catalog.options, 'model')?.id ?? '']
+						model ? offeredValue(model, configOptions[model.id]) : undefined
 					);
 				return Object.entries(configOptions).some(([id, value]) => {
 					const option = options.find((item) => item.id === id);
 					return (
-						option?.kind === 'select' && !option.choices.some((choice) => choice.value === value)
+						option?.kind === 'select' &&
+						!option.choices.some((choice) => choice.value === offeredValue(option, value))
 					);
 				});
 			})

@@ -62,11 +62,11 @@ export function toolsInstructions(role: CrewProcessRole | null, tools: BriefTool
 	const lines: string[] = [];
 	if (tools.browser)
 		lines.push(
-			`- A real browser in the window of this task (browser_*). ${leads(role) ? 'When you need to see a page, open it' : `${role === 'developer' ? 'When your task prompt asks for a check of a page' : 'After you change anything a person sees in a web app'}, open the page yourself`} with browser_open, ${leads(role) ? 'read' : 'check'} it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.`
+			`- A real browser in the window of this task (browser_*). ${role === 'developer' ? 'When your task prompt asks for a check of a page, open the page yourself' : 'When you need to see a page, open it'} with browser_open, ${role === 'developer' ? 'check' : 'read'} it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.`
 		);
 	if (tools.simulator)
 		lines.push(
-			`- The project simulator, an iOS Simulator or Android Emulator device (simulator_*). ${leads(role) ? 'When you need to see a React Native or other mobile app' : `For a React Native or other mobile app, check your change on the device${role === 'developer' ? ' when your task prompt asks for it' : ''}`}: simulator_open, simulator_ui, simulator_act, simulator_wait, simulator_screenshot, simulator_logs. simulator_act already waits for the screen to settle and lists what changed: do not sleep or take a screenshot to check a tap, and use simulator_wait for what comes later. ${deviceKinds}${simulatorQueued(role) ? ` ${sharedSimulator}` : ''}`
+			`- The project simulator, an iOS Simulator or Android Emulator device (simulator_*). ${role === 'developer' ? 'For a React Native or other mobile app, check your change on the device when your task prompt asks for it' : 'When you need to see a React Native or other mobile app'}: simulator_open, simulator_ui, simulator_act, simulator_wait, simulator_screenshot, simulator_logs. ${deviceKinds}${simulatorQueued(role) ? ` ${sharedSimulator}` : ''}`
 		);
 	const smoke = smokeBrief(role, tools);
 	if (smoke) lines.push(`- ${smoke}`);
@@ -121,9 +121,10 @@ export function toolsBrief(role: CrewProcessRole | null, tools: BriefTools): str
 		'the console of this task (console_list, console_read)',
 	];
 	const list = words(named, 'and');
+	// spec/smoke-run#brief: a solo and an Auto agent hear of the check in the running app once, in the smoke sentence.
 	const check =
 		!leads(role) && (tools.browser || tools.simulator)
-			? ` ${role === 'developer' ? 'When your task prompt asks for a check in the running app, do it yourself' : 'After a change a person can see, check it yourself'}: open the ${words([tools.browser && 'page', tools.simulator && 'app'], 'or')}, look at it and click through it. Do not ask the person to check what you can check; they see each of your actions.`
+			? `${role === 'developer' ? ` When your task prompt asks for a check in the running app, do it yourself: open the ${words([tools.browser && 'page', tools.simulator && 'app'], 'or')}, look at it and click through it.` : ''} Do not ask the person to check what you can check; they see each of your actions.`
 			: '';
 	const queue =
 		tools.simulator && simulatorQueued(role)

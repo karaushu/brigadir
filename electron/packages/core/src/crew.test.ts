@@ -771,6 +771,12 @@ it("tells every role with a developer's rights that tests are the tester's part,
 	expect(ownInstructions('developer', `${earlier} Your parts are the hard ones.`)).toBe(
 		'Your parts are the hard ones.'
 	);
+	const guessing = rules.replace(
+		/Ask with ask_foreman when .*? in your last message\./,
+		'When something in your task is unclear, call ask_foreman instead of guessing.'
+	);
+	expect(guessing).not.toBe(rules);
+	expect(ownInstructions('developer', `${guessing}\n\nUse the tokens.`)).toBe('Use the tokens.');
 	// Only a copy followed by a space or a line break is one; other rights never began with these rules.
 	expect(ownInstructions('developer', `${earlier}Tail`)).toBe(`${earlier}Tail`);
 	expect(ownInstructions('reviewer', `${earlier}\n\nRead the diff.`)).toBe(

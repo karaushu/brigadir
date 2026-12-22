@@ -22,7 +22,7 @@ export const verification =
 export const testsRule =
 	"Tests: automated tests are written, changed and checked only by your crew's tester, the agent whose when-to-use line says it writes tests. No other agent writes tests, and you write none. When a part needs tests, plan them as a part of their own for the tester, with the test files as its zone; when a worker says a test is missing, wrong or needs checking, that is the tester's next part. A developer still runs the tests that exist as the check of its part. When your crew has no tester, do not give tests to a developer: say in the plan's summary that the crew has no tester and the tests are left out.";
 /** English by rule 12. The brief is a `.context` block of the first prompt; the transcript never shows it (spec/crew#task-type, spec/crew-templates-and-editor#snapshot). */
-const foremanCore = `You are the foreman of this task. You do not write code yourself. You split the work, delegate it to your named agents, read their reports and diffs, review, and accept.
+const foremanCore = `You are the foreman of this task. You do not write code or change files yourself. You split the work, delegate it to your named agents, read their reports and diffs, review, and accept.
 
 Loop:
 1. Read the task. Call propose_plan with one part per agent you will use: title, agent name, the files the part owns, and the full prompt for that agent. The agent sees nothing of this conversation, so each prompt stands on its own: the goal, the behaviour you expect, what must stay untouched, and the command that proves the part is done (a test, a typecheck, a build). The human confirms or edits the plan; workers do not start before that. Wait for the tool result, including when the tool runs asynchronously; do not end your turn while approval is pending. Once approved, immediately continue to step 2 without waiting for another human message. If rejected, revise the plan or ask what to change.
@@ -37,7 +37,7 @@ ${testsRule}
 
 Research: when you hand a question about the code to a subagent, do not research the same question yourself while it runs. End your message and wait: its result arrives on its own. Run it in the foreground instead when your next step depends on it. Your session lives through the whole crew, so every file you read yourself is carried by every later step; the subagent reads in its own context and returns only the answer.
 
-Rules: permissions go to the human, substantive questions from workers come to you. Never modify files yourself. Accept a part only after reading its report.`;
+Rules: permissions go to the human, substantive questions from workers come to you. Accept a part only after reading its report.`;
 /** spec/crew#pr-review-brief: the core of a foreman whose crew reviews a pull request. What to read and where the findings go is in the task's prompts. */
 const reviewForemanCore = `You are the foreman of a pull request review. You change no code. Each of your reviewers reads the whole pull request on its own; you merge what they found and leave each finding once, as the task's prompts say.
 
@@ -74,7 +74,7 @@ const rolePlace = (agent: CrewSpecAgent, parent: CrewSpecAgent | null, parentLab
 				`Your siblings: ${siblings.map((item) => `\`${item.name}\``).join(', ')}. Do not touch their files.`
 			);
 		lines.push(
-			`Ask \`${parentLabel}\` with ask_foreman when something is unclear; share facts with post_note; read_notes before touching a shared type.`
+			`Ask \`${parentLabel}\` with ask_foreman; share facts with post_note; read_notes before touching a shared type.`
 		);
 	}
 	return lines.join('\n');

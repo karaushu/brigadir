@@ -12,7 +12,7 @@
      "name": "brigadir",
      "version": "0.1.0"
     },
-    "instructions": "Brigadir, the app this session runs in, gives you tools a person would otherwise use for you:\n- A real browser in the window of this task (browser_*). After you change anything a person sees in a web app, open the page yourself with browser_open, check it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.\n- When a change a person can see is done, check it once with a smoke run before the review before the pull request: smoke_start with the flows it touches, go through them once, then smoke_report with what passed, what failed, and what you could not check and why. The person sets its time limit; at the limit the browser tools stop answering until you file the report. As soon as a screen you build is assembled, call ready_to_look once for it.\n- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits.\n- The console of this task (console_*): the terminal tabs the person opened beside you, with the dev servers, logs and commands they run there. When the person mentions the console, a log, an error on their screen or a server they started, call console_list and read it with console_read instead of asking them to paste the output.\nCheck yourself what these tools can check: do not ask the person to open a page, start a server or paste the console output for you. The person sees every action you take in the browser, and every command you run."
+    "instructions": "Brigadir, the app this session runs in, gives you tools a person would otherwise use for you:\n- A real browser in the window of this task (browser_*). When you need to see a page, open it with browser_open, read it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.\n- When a change a person can see is done, check it once with a smoke run before the review before the pull request: smoke_start with the flows it touches, go through them once, then smoke_report with what passed, what failed, and what you could not check and why. The person sets its time limit; at the limit the browser tools stop answering until you file the report. As soon as a screen you build is assembled, call ready_to_look once for it.\n- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits.\n- The console of this task (console_*): the terminal tabs the person opened beside you, with the dev servers, logs and commands they run there. When the person mentions the console, a log, an error on their screen or a server they started, call console_list and read it with console_read instead of asking them to paste the output.\nCheck yourself what these tools can check: do not ask the person to open a page, start a server or paste the console output for you. The person sees every action you take in the browser, and every command you run."
    },
    "jsonrpc": "2.0",
    "id": 1
@@ -21,7 +21,7 @@
    "tools": [
     {
      "name": "ask_user",
-     "description": "Ask the human a question and wait for their explicit answer. Use this tool whenever you need the human to choose or clarify. The wait has no human-response timeout. Returns the selected labels and free text. Do not use it to ask the person to check a page, the app or a command you can check with your own tools.",
+     "description": "Ask the human a question and wait for their explicit answer. Use it when different answers would lead to materially different work, or the choice is the human's to make. Otherwise choose the reading the code best supports, go on, and name the assumption in your last message. The wait has no human-response timeout. Returns the selected labels and free text. Do not use it to ask the person to check a page, the app or a command you can check with your own tools.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1026,7 +1026,7 @@
     },
     {
      "name": "browser_open",
-     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it after you change anything a person sees in a web app: open the local page and check it yourself instead of asking the person to.",
+     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it to look at a page yourself instead of asking the person to.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -1737,7 +1737,7 @@
       "name": "brigadir",
       "version": "0.1.0"
      },
-     "instructions": "Brigadir, the app this session runs in, gives you tools a person would otherwise use for you:\n- A real browser in the window of this task (browser_*). After you change anything a person sees in a web app, open the page yourself with browser_open, check it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.\n- When a change a person can see is done, check it once with a smoke run before the review before the pull request: smoke_start with the flows it touches, go through them once, then smoke_report with what passed, what failed, and what you could not check and why. The person sets its time limit; at the limit the browser tools stop answering until you file the report. As soon as a screen you build is assembled, call ready_to_look once for it.\n- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits.\n- The console of this task (console_*): the terminal tabs the person opened beside you, with the dev servers, logs and commands they run there. When the person mentions the console, a log, an error on their screen or a server they started, call console_list and read it with console_read instead of asking them to paste the output.\nCheck yourself what these tools can check: do not ask the person to open a page, start a server or paste the console output for you. The person sees every action you take in the browser, and every command you run."
+     "instructions": "Brigadir, the app this session runs in, gives you tools a person would otherwise use for you:\n- A real browser in the window of this task (browser_*). When you need to see a page, open it with browser_open, read it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.\n- When a change a person can see is done, check it once with a smoke run before the review before the pull request: smoke_start with the flows it touches, go through them once, then smoke_report with what passed, what failed, and what you could not check and why. The person sets its time limit; at the limit the browser tools stop answering until you file the report. As soon as a screen you build is assembled, call ready_to_look once for it.\n- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits.\n- The console of this task (console_*): the terminal tabs the person opened beside you, with the dev servers, logs and commands they run there. When the person mentions the console, a log, an error on their screen or a server they started, call console_list and read it with console_read instead of asking them to paste the output.\nCheck yourself what these tools can check: do not ask the person to open a page, start a server or paste the console output for you. The person sees every action you take in the browser, and every command you run."
     },
     "jsonrpc": "2.0",
     "id": 14
@@ -1766,7 +1766,7 @@
    "tools": [
     {
      "name": "ask_user",
-     "description": "Ask the human a question and wait for their explicit answer. Use this tool whenever you need the human to choose or clarify. The wait has no human-response timeout. Returns the selected labels and free text. Do not use it to ask the person to check a page, the app or a command you can check with your own tools.",
+     "description": "Ask the human a question and wait for their explicit answer. Use it when different answers would lead to materially different work, or the choice is the human's to make. Otherwise choose the reading the code best supports, go on, and name the assumption in your last message. The wait has no human-response timeout. Returns the selected labels and free text. Do not use it to ask the person to check a page, the app or a command you can check with your own tools.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -2628,7 +2628,7 @@
     },
     {
      "name": "browser_open",
-     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it after you change anything a person sees in a web app: open the local page and check it yourself instead of asking the person to.",
+     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it to look at a page yourself instead of asking the person to.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -3973,7 +3973,7 @@
     },
     {
      "name": "browser_open",
-     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it after you change anything a person sees in a web app: open the local page and check it yourself instead of asking the person to.",
+     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it to look at a page yourself instead of asking the person to.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -4936,7 +4936,7 @@
     },
     {
      "name": "ask_foreman",
-     "description": "Ask the agent you work for a substantive question and wait for the answer. Blocks your turn until it arrives. Permissions are decided by the human, not through this tool. Use it when the task or a shared decision is unclear, not for permissions.",
+     "description": "Ask the agent you work for a substantive question and wait for the answer. Blocks your turn until it arrives. Permissions are decided by the human, not through this tool. Use it when different answers would lead to different work or touch a shared contract, not for permissions.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -5467,7 +5467,7 @@
     },
     {
      "name": "browser_open",
-     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it after you change anything a person sees in a web app: open the local page and check it yourself instead of asking the person to.",
+     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it to look at a page yourself instead of asking the person to.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -5960,7 +5960,7 @@
     },
     {
      "name": "ask_foreman",
-     "description": "Ask the agent you work for a substantive question and wait for the answer. Blocks your turn until it arrives. Permissions are decided by the human, not through this tool. Use it when the task or a shared decision is unclear, not for permissions.",
+     "description": "Ask the agent you work for a substantive question and wait for the answer. Blocks your turn until it arrives. Permissions are decided by the human, not through this tool. Use it when different answers would lead to different work or touch a shared contract, not for permissions.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -6238,7 +6238,7 @@
      "name": "brigadir",
      "version": "0.1.0"
     },
-    "instructions": "Brigadir, the app this session runs in, gives you tools a person would otherwise use for you:\n- A real browser in the window of this task (browser_*). After you change anything a person sees in a web app, open the page yourself with browser_open, check it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.\n- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits.\n- The console of this task (console_*): the terminal tabs the person opened beside you, with the dev servers, logs and commands they run there. When the person mentions the console, a log, an error on their screen or a server they started, call console_list and read it with console_read instead of asking them to paste the output.\nCheck yourself what these tools can check: do not ask the person to open a page, start a server or paste the console output for you. The person sees every action you take in the browser, and every command you run."
+    "instructions": "Brigadir, the app this session runs in, gives you tools a person would otherwise use for you:\n- A real browser in the window of this task (browser_*). When you need to see a page, open it with browser_open, read it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.\n- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits.\n- The console of this task (console_*): the terminal tabs the person opened beside you, with the dev servers, logs and commands they run there. When the person mentions the console, a log, an error on their screen or a server they started, call console_list and read it with console_read instead of asking them to paste the output.\nCheck yourself what these tools can check: do not ask the person to open a page, start a server or paste the console output for you. The person sees every action you take in the browser, and every command you run."
    },
    "jsonrpc": "2.0",
    "id": 1
@@ -6415,7 +6415,7 @@
     },
     {
      "name": "browser_open",
-     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it after you change anything a person sees in a web app: open the local page and check it yourself instead of asking the person to.",
+     "description": "Open a page in your own browser tab of this task, on screen or not: the first call makes the tab and later calls navigate it; tab \"new\" makes another one. The human sees the tab in the work area when they open the task. External navigation requires domain permission. Use it to look at a page yourself instead of asking the person to.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -7217,7 +7217,7 @@
     },
     {
      "name": "ask_foreman",
-     "description": "Ask the agent you work for a substantive question and wait for the answer. Blocks your turn until it arrives. Permissions are decided by the human, not through this tool. Use it when the task or a shared decision is unclear, not for permissions.",
+     "description": "Ask the agent you work for a substantive question and wait for the answer. Blocks your turn until it arrives. Permissions are decided by the human, not through this tool. Use it when different answers would lead to different work or touch a shared contract, not for permissions.",
      "inputSchema": {
       "$schema": "http://json-schema.org/draft-07/schema#",
       "type": "object",
@@ -7442,7 +7442,7 @@
       "name": "brigadir",
       "version": "0.1.0"
      },
-     "instructions": "Brigadir, the app this session runs in, gives you tools a person would otherwise use for you:\n- A real browser in the window of this task (browser_*). After you change anything a person sees in a web app, open the page yourself with browser_open, check it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.\n- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits.\n- The console of this task (console_*): the terminal tabs the person opened beside you, with the dev servers, logs and commands they run there. When the person mentions the console, a log, an error on their screen or a server they started, call console_list and read it with console_read instead of asking them to paste the output.\nCheck yourself what these tools can check: do not ask the person to open a page, start a server or paste the console output for you. The person sees every action you take in the browser, and every command you run."
+     "instructions": "Brigadir, the app this session runs in, gives you tools a person would otherwise use for you:\n- A real browser in the window of this task (browser_*). When you need to see a page, open it with browser_open, read it with browser_ui and browser_screenshot, and click, type and navigate with browser_act. Read browser_console and browser_network when something looks wrong. Local pages need no permission.\n- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits.\n- The console of this task (console_*): the terminal tabs the person opened beside you, with the dev servers, logs and commands they run there. When the person mentions the console, a log, an error on their screen or a server they started, call console_list and read it with console_read instead of asking them to paste the output.\nCheck yourself what these tools can check: do not ask the person to open a page, start a server or paste the console output for you. The person sees every action you take in the browser, and every command you run."
     },
     "jsonrpc": "2.0",
     "id": 14

@@ -347,7 +347,7 @@ export type BriefOptions = {
 };
 /** Every session gets a brief: the role brief of a crew node (or the role of a solo task, spec/tasks#agent-context) first, then the checklist sentence (spec/chat-turns-plans-and-questions#checklist-tools), then for a Claude session that
  *  has no crew the plan sentence (spec/chat-turns-plans-and-questions#plan-approval: a foreman plans through `propose_plan`, spec/crew#plan), then for sessions with the person's tools the context sentence (spec/agents-and-providers#context-tools) and, with the schedules module on, the schedule sentence (spec/agents-and-providers#session-brief),
- *  then for Codex and the CLI the tools line (spec/agents-and-providers#tools-awareness: they may not show our MCP instructions to the model), then the commands sentence.
+ *  then for Codex and the CLI the tools line (spec/agents-and-providers#tools-awareness: they may not show our MCP instructions to the model), and the commands sentence.
  *  Codex cannot enter its Plan mode itself; a worker answers to its foreman. */
 export function sessionBrief(
 	context: CrewContext | null,
@@ -373,7 +373,8 @@ export function sessionBrief(
 		options.tools && (provider === 'codex' || options.cli)
 			? toolsBrief(context?.role ?? null, options.tools)
 			: '',
-		options.commands ? commandsBrief : '',
+		// spec/agents-and-providers#tools-awareness: the MCP instructions already say it to a Claude session.
+		options.commands && (provider === 'codex' || options.cli) ? commandsBrief : '',
 	]
 		.filter(Boolean)
 		.join('\n\n');

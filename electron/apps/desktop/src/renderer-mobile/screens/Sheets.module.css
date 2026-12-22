@@ -200,7 +200,8 @@
 .select:active {
 	background: var(--segment-press);
 }
-.select > select {
+.select > select,
+.select > input {
 	position: absolute;
 	inset: 0;
 	width: 100%;
@@ -246,6 +247,11 @@
 .text:focus {
 	background: var(--field);
 	box-shadow: inset 0 0 0 2px var(--accent);
+}
+.line {
+	composes: text;
+	height: 44px;
+	padding: 0 12px;
 }
 .segments.segments {
 	display: flex;

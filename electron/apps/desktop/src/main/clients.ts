@@ -1,4 +1,9 @@
-import { ipcEventClass, type IpcClass, type IpcSubscribeChannel } from '@brigadir/core';
+import {
+	ipcEventClass,
+	webClientEvent,
+	type IpcClass,
+	type IpcSubscribeChannel,
+} from '@brigadir/core';
 import type { BrowserWindow } from 'electron';
 import { isTrustedSender, type ReadEvent, type Sender } from './trusted-sender';
 
@@ -35,9 +40,15 @@ export interface Client {
 	/** The window of this machine the client is (spec/remote-access-and-mobile#client-ui-seam): native menus and dialogs open over it, not elsewhere. */
 	window?(): BrowserWindow | null;
 }
-const takes = (client: Client, kind: IpcClass) => {
-	const events = client.events ?? (client.local ? 'all' : 'remote');
-	return events === 'all' || events === kind;
+const takes = (client: Client, channel: IpcSubscribeChannel) => {
+	const kind = ipcEventClass(channel),
+		events = client.events ?? (client.local ? 'all' : 'remote');
+	// spec/remote-access-and-mobile#phone-client-rows: a phone has no Brigadir of its own, so the bots' events reach it.
+	return (
+		events === 'all' ||
+		events === kind ||
+		(client.device?.kind === 'phone' && webClientEvent(channel))
+	);
 };
 export class Clients {
 	private readonly all = new Set<Client>();
@@ -53,16 +64,14 @@ export class Clients {
 	}
 	/** The same event with a value made for each client (`remote:control` knows whose it is, a device sees no pairing code). */
 	personal(channel: IpcSubscribeChannel, value: (client: Client) => unknown): boolean {
-		const kind = ipcEventClass(channel);
 		let delivered = false;
 		for (const client of [...this.all])
-			if (takes(client, kind) && client.send(channel, value(client))) delivered = true;
+			if (takes(client, channel) && client.send(channel, value(client))) delivered = true;
 		return delivered;
 	}
 	/** Each client that takes this channel's class: frames each client may miss on its own (spec/remote-access-and-mobile#browser-from-device). */
 	each(channel: IpcSubscribeChannel, run: (client: Client) => void) {
-		const kind = ipcEventClass(channel);
-		for (const client of [...this.all]) if (takes(client, kind)) run(client);
+		for (const client of [...this.all]) if (takes(client, channel)) run(client);
 	}
 	/** The known client an IPC call came from, or null. */
 	from(event: ReadEvent): Client | null {

@@ -140,6 +140,20 @@ describe('one dispatch for every client (spec/architecture-and-platform#ipc-boun
 	});
 });
 describe('a phone meets the web class (spec/remote-access-and-mobile#phone-network)', () => {
+	it('runs the bots’ client rows for a phone and refuses them to a computer (spec/remote-access-and-mobile#phone-client-rows)', async () => {
+		const { run, calls } = setup();
+		expect(await run(phone, 'bots:read', [])).toBe('done');
+		expect(await run(phone, 'brigadir:send', ['chat', 'Hello', []])).toBe('done');
+		await expect(run(phone, 'brigadir:answer', ['chat', 'card', 'apply', null])).rejects.toThrow(
+			'Not available from a phone.'
+		);
+		await expect(run(phone, 'memory:read', [null])).rejects.toThrow(/runs on the device/);
+		await expect(run(device, 'bots:read', [])).rejects.toThrow(/runs on the device/);
+		await expect(run(device, 'brigadir:send', ['chat', 'Hello', []])).rejects.toThrow(
+			/runs on the device/
+		);
+		expect(calls.map((call) => call.channel)).toEqual(['bots:read', 'brigadir:send']);
+	});
 	const phone: Client = {
 		id: 'web:1',
 		local: false,

@@ -39,7 +39,9 @@ import { MarkdownStill } from './MarkdownBlock';
 import { markdown, textLinks } from './markdown';
 import { patchTodoList, takeFreshTodoList, useTodoLists } from './todo-data';
 import { moveTodoList, newTodoList, TodoDeleteDialog } from './SidebarTodo';
-import { localTimeZone, ReminderChip, ReminderPopover } from './TodoReminder';
+import { ReminderPopover } from './TodoReminder';
+import { ReminderChip, SourceChip } from './TodoChips';
+import { localTimeZone } from './todo-remind';
 import s from './TodoScreen.module.css';
 
 /** What `Make a task` hands the launch sheet: the title, the description as the prompt and the list's project. */
@@ -49,11 +51,6 @@ const DONE_DELAY = 1000;
 const isField = (target: EventTarget | null) =>
 	target instanceof HTMLElement && !!target.closest('input:not([type=checkbox]),textarea');
 /** The Slack message's time, `14:20`, from its timestamp. */
-const sourceTime = (ts: string) => {
-	const seconds = Number(ts.split('.')[0]);
-	return Number.isFinite(seconds) && seconds > 0 ? formatTime(seconds * 1000) : '';
-};
-
 /**
  * spec/todo-and-slack-inbox#todo-entry: the Todo screen — the open list: its name (click to rename), its project chip and `…`; `Add a to-do` on top;
  * the open items in the person's order; `Done · N` under them, folded. `Select a list` / `No lists yet` · `New list` when none is open.
@@ -799,14 +796,11 @@ function TodoRow({
 	const source = item.source;
 	const chip = source && (
 		<span className={s.source}>
-			<ChatCardChip
-				title={t(locale, 'Open in Slack')}
-				onClick={() => void window.brigadir.openWebLink(source.permalink)}>
-				<Glyph name="slack" size={11} />
-				<b>{source.channel}</b>
-				{` · ${source.author}`}
-				{sourceTime(source.ts) ? ` · ${sourceTime(source.ts)}` : ''}
-			</ChatCardChip>
+			<SourceChip
+				locale={locale}
+				source={source}
+				onOpen={() => void window.brigadir.openWebLink(source.permalink)}
+			/>
 		</span>
 	);
 	return (

@@ -493,7 +493,7 @@ export function missedRunsText(locale: Locale, count: number): string {
 On a branch, run only the vitest suites for code you touched, then `pnpm typecheck`:
 
 ```sh
-npx vitest run packages/core/src/modules.test.ts packages/core/src/<module>.test.ts \
+pnpm exec vitest run packages/core/src/modules.test.ts packages/core/src/<module>.test.ts \
   packages/persistence/src/<module>.test.ts apps/desktop/src/main/<module>.test.ts \
   packages/host/src/modules.test.ts packages/host/src/mcp.test.ts apps/desktop/src/main/settings.test.ts \
   --reporter=dot --silent
@@ -547,7 +547,7 @@ coordinator's job, not a branch's. Check visual fidelity with screenshots in bot
 - **No App Sandbox.** Agents and helpers must keep access to the key store and to folders.
 - **Tests by level.** On a branch, vitest for the touched code plus typecheck. New e2e only for behavior; no pixel or
   copy assertions.
-- **Spec first.** If the code differs from the spec, fix the spec first. Spec sections move to "Later" or "Non-goals";
+- **Spec first.** When the behavior is meant to change, change the spec first. Spec sections move to "Later" or "Non-goals";
   they are never deleted.
 - **Versions** are bumped only by whoever builds packages. Agents on a branch never bump them.
 

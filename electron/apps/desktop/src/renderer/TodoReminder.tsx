@@ -3,12 +3,7 @@ import {
 	dayKey,
 	defaultNotificationPreferences,
 	t,
-	todoClock,
-	todoReminderDue,
-	todoReminderSnoozed,
-	todoReminderLabel,
 	type Locale,
-	type MessageKey,
 	type TodoItem,
 	type TodoRemind,
 	type TodoRepeat,
@@ -18,70 +13,9 @@ import { DayGrid, MonthNav, monthOfDay, monthTitle, shiftDayMonth } from './ui/D
 import { FormRow } from './ui/FormRow';
 import { Button, Popup } from './ui/Controls';
 import { TextInput } from './ui/Input';
-import { ChatCardChip } from './ui/ChatCard';
-import { Glyph } from './ui/Glyph';
+import { clockOf, instantOf, localTimeZone, repeatLabels } from './todo-remind';
 import s from './TodoReminder.module.css';
 
-/** The computer's IANA zone: a reminder set here repeats by this wall clock. */
-export const localTimeZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
-const pad = (value: number) => String(value).padStart(2, '0');
-const clockOf = (ms: number) => {
-	const date = new Date(ms);
-	return `${pad(date.getHours())}:${pad(date.getMinutes())}`;
-};
-/** A local day and `HH:MM` as an instant; null when either does not read. */
-function instantOf(day: string, time: string): number | null {
-	const [y, m, d] = day.split('-').map(Number),
-		match = /^(\d{1,2}):(\d{2})$/.exec(time);
-	if (!y || !m || !d || !match) return null;
-	const hours = Number(match[1]),
-		minutes = Number(match[2]);
-	if (hours > 23 || minutes > 59) return null;
-	return new Date(y, m - 1, d, hours, minutes, 0, 0).getTime();
-}
-
-/**
- * spec/todo-and-slack-inbox#todo-reminder: the reminder's chip after a to-do's title — `clock` (`schedule` for a repeating one) and the time,
- * `bell` for a sound of its own; amber `Due · 17:00` once it went off and is not done. A click opens `Custom…`.
- */
-export function ReminderChip({
-	locale,
-	item,
-	hint = 'Edit Reminder…',
-	onOpen,
-}: {
-	locale: Locale;
-	item: { done: boolean; remind: TodoRemind };
-	/** The chip's tooltip: on a row it edits the reminder; on a chat card it opens the list. */
-	hint?: MessageKey;
-	onOpen(): void;
-}) {
-	const due = todoReminderDue(item),
-		label = todoReminderLabel(locale, item, Date.now());
-	return (
-		<ChatCardChip
-			size="s"
-			tone={due ? 'amber' : undefined}
-			title={t(locale, hint)}
-			data-todo-reminder={due ? 'due' : 'set'}
-			onClick={onOpen}>
-			<Glyph
-				name={item.remind.repeat && !todoReminderSnoozed(item.remind) ? 'schedule' : 'clock'}
-				size={11}
-			/>
-			<span>{label}</span>
-			{item.remind.sound !== undefined && <Glyph name="bell" size={10} />}
-		</ChatCardChip>
-	);
-}
-
-const repeatLabels: Record<'never' | TodoRepeat, MessageKey> = {
-	never: 'Never (repeat)',
-	daily: 'Every day',
-	weekdays: 'Weekdays',
-	weekly: 'Every week',
-	monthly: 'Every month',
-};
 type Draft = { day: string; time: string; repeat: 'never' | TodoRepeat; sound: string };
 /** `sound` in the draft: `default` (the `Reminder` slot), `none`, or a sound's name. */
 const DEFAULT = 'default',
@@ -270,10 +204,4 @@ export function ReminderPopover({
 			</div>
 		</Popover>
 	);
-}
-
-/** `9:00` of an instant, the hour without its leading zero — the menu's tails and the toasts. */
-export function reminderClock(ms: number) {
-	const date = new Date(ms);
-	return todoClock(date.getHours() * 60 + date.getMinutes());
 }

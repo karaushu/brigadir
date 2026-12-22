@@ -95,6 +95,8 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 		).toBe(40);
 		await intro.getByRole('button', { name: 'Get started', exact: true }).click();
 		await intro.getByRole('button', { name: 'Dark', exact: true }).click();
+		// The card grows in from 94 %: measure it once it stands.
+		await settle(page);
 		expect(
 			(await intro.getByRole('button', { name: 'Next', exact: true }).boundingBox())!.height
 		).toBe(32);
@@ -185,6 +187,15 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 		await page.waitForTimeout(3400);
 		await page.screenshot({ path: info.outputPath('crew.png') });
 		await intro.getByRole('button', { name: 'Next', exact: true }).click();
+		// spec/settings-modules-and-onboarding#intro-steps: the Autonomy step saves the global level at once.
+		await expect(intro.getByRole('heading', { name: 'Autonomy', exact: true })).toBeVisible();
+		await intro.getByRole('button', { name: /^Medium/ }).click();
+		await expect
+			.poll(async () => JSON.parse(await readFile(settingsFile, 'utf8')).settings.autonomy.level)
+			.toBe('medium');
+		await settle(page);
+		await page.screenshot({ path: info.outputPath('autonomy.png') });
+		await intro.getByRole('button', { name: 'Next', exact: true }).click();
 		await intro.getByRole('radio', { name: 'Worktree', exact: true }).click();
 		await intro.getByRole('button', { name: 'Next', exact: true }).click();
 		await intro.getByRole('button', { name: 'VS Code' }).click();
@@ -200,10 +211,9 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 		await intro.getByRole('button', { name: 'Next', exact: true }).click();
 		// spec/settings-modules-and-onboarding#intro-remote: the Modules step — the same rows as Settings ▸ Modules; a click anywhere on a row toggles it.
 		await expect(intro.getByRole('heading', { name: 'Modules', exact: true })).toBeVisible();
-		// spec/notifications-slack-notes-and-schedules#notes: Notes is the sixth module.
-		await expect(intro.locator('[data-module]')).toHaveCount(7);
+		await expect(intro.locator('[data-module]')).toHaveCount(10);
 		const dots = intro.locator('header > div > i');
-		await expect(dots).toHaveCount(11);
+		await expect(dots).toHaveCount(13);
 		await intro.locator('[data-module=simulator]').click();
 		await expect(intro.getByRole('switch', { name: 'Simulator', exact: true })).toBeChecked();
 		// spec/sidebar#section-rail: the sample window has the app's sections rail; a module turned off takes its section away.
@@ -215,14 +225,14 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 		await expect(railNotes).toHaveCount(1);
 		// Remote access off: its step leaves the intro.
 		await intro.getByRole('switch', { name: 'Remote access', exact: true }).click();
-		await expect(dots).toHaveCount(10);
+		await expect(dots).toHaveCount(12);
 		await expect
 			.poll(async () => JSON.parse(await readFile(settingsFile, 'utf8')).settings.modules)
 			.toMatchObject({ simulator: true, remoteAccess: false });
 		await settle(page);
 		await page.screenshot({ path: info.outputPath('modules.png') });
 		await intro.getByRole('switch', { name: 'Remote access', exact: true }).click();
-		await expect(dots).toHaveCount(11);
+		await expect(dots).toHaveCount(13);
 		await intro.getByRole('button', { name: 'Next', exact: true }).click();
 		await intro.getByRole('button', { name: /When a turn ends/ }).click();
 		await settle(page);
@@ -259,6 +269,14 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 		await page.screenshot({ path: info.outputPath('remote.png') });
 		await allow.click();
 		await expect(intro.getByLabel('Password', { exact: true })).toHaveCount(0);
+		await intro.getByRole('button', { name: 'Next', exact: true }).click();
+		// spec/settings-modules-and-onboarding#intro-steps: the Bots step — the rail's Bots tile is open in the sample window.
+		await expect(intro.getByRole('heading', { name: 'Bots', exact: true })).toBeVisible();
+		await expect(
+			intro.locator('[data-rail] [data-rail-section=brigadir][aria-pressed=true]')
+		).toHaveCount(1);
+		await settle(page);
+		await page.screenshot({ path: info.outputPath('bots.png') });
 		await intro.getByRole('button', { name: 'Next', exact: true }).click();
 		await app.evaluate(({ dialog }, repo) => {
 			dialog.showOpenDialog = (async () => ({

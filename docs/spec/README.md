@@ -121,6 +121,6 @@ today, one file per area. Start with [Overview](overview.md).
 - The spec describes the current product only. It is not a changelog or a design diary.
 - A change to behaviour updates the spec first, then the code, in the same change.
 - History lives in git, not in the spec: no dates, decision logs or superseded variants.
-- Code comments reference the spec as `spec/<file>.md#<anchor>`, where the anchor is an `<a id="…"></a>` in that
-  file. Anchors are stable; renaming one means updating every reference to it.
+- Code comments reference the spec as `spec/<file>#<anchor>`, where `<file>` is the file name without `.md` and the
+  anchor is an `<a id="…"></a>` in that file. Anchors are stable; renaming one means updating every reference to it.
 - Work that is still planned sits in each file's **Later** list, not in the body.

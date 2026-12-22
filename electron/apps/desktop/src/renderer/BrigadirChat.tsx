@@ -10,17 +10,13 @@ import {
 	type JointCard,
 	brigadirCards,
 	brigadirBotId,
-	mcpCall,
-	mcpVerb,
 	memoryNotices,
 	type MemoryEntry,
 	settingEdit,
-	type ToolPatch,
 	t,
 	botTemplate,
 	type Bot,
 	type BrigadirCard,
-	type BrigadirChatRow,
 	type Locale,
 	type MessageKey,
 	type Project,
@@ -34,7 +30,7 @@ import { TriggerCard } from './BotTriggers';
 import { BotSlackSetup } from './BotSlackSetup';
 import { ChatComposer, useChatSlash, type ChatMentions } from './ChatComposer';
 import { PromptText } from './ui/PromptText';
-import { QuestionReply } from './ui/BotRequestRow';
+import { QuestionReply } from './ui/QuestionReply';
 import { ChatCard } from './ui/ChatCard';
 import { JointIcon, BotIcon, ProjectIcon } from './ui/ProjectIcon';
 
@@ -42,74 +38,13 @@ import { MarkdownStill, markdown } from './MarkdownBlock';
 import { toastError } from './ui/Toast';
 import { chatLogLinkClick, chatMenuMouseDown, openChatMenu } from './chat-menu';
 import { useBrigadirChat, useBrigadirMemory } from './brigadir-data';
+import { toolTitle, turns, type Turn } from './brigadir-turns';
 import { MemoryNotice } from './MemoryNotice';
 import { useWorkspace } from './store';
-import { ReminderChip } from './TodoReminder';
+import { ReminderChip } from './TodoChips';
 import n from './NoteChat.module.css';
 import s from './BrigadirChat.module.css';
 
-type Part =
-	| { kind: 'text'; text: string; key: string }
-	| { kind: 'tool'; title: string; status: string; key: string; tool: ToolPatch }
-	| { kind: 'card'; id: string; key: string }
-	| { kind: 'row'; row: BrigadirChatRow; key: string };
-type Turn = { prompt: Extract<BrigadirChatRow, { kind: 'prompt' }> | null; parts: Part[] };
-/** Rows into turns: the person's message, the agent's text and tool rows, each card once (at its first state), the end. */
-function turns(rows: readonly BrigadirChatRow[]): Turn[] {
-	const out: Turn[] = [];
-	let turn: Turn | null = null;
-	const tools = new Map<string, { title: string; status: string; key: string; tool: ToolPatch }>(),
-		cards = new Set<string>();
-	for (const row of rows) {
-		if (row.kind === 'prompt') {
-			turn = { prompt: row, parts: [] };
-			out.push(turn);
-			continue;
-		}
-		if (!turn) {
-			turn = { prompt: null, parts: [] };
-			out.push(turn);
-		}
-		if (row.kind === 'event') {
-			const event = row.event;
-			if (
-				event.kind === 'message.delta' &&
-				event.role === 'assistant' &&
-				event.content.kind === 'text' &&
-				!event.subagentId
-			) {
-				const last = turn.parts.at(-1);
-				if (last?.kind === 'text') last.text += event.content.text;
-				else turn.parts.push({ kind: 'text', text: event.content.text, key: `t${row.seq}` });
-			} else if (event.kind === 'tool.changed' && !event.patch.parentId) {
-				const known = tools.get(event.patch.id);
-				if (known) {
-					known.tool = { ...known.tool, ...event.patch };
-					if (event.patch.title) known.title = event.patch.title;
-					if (event.patch.status) known.status = event.patch.status;
-				} else {
-					// Claude's own loader of deferred tools says nothing to the person.
-					if (event.patch.title === 'ToolSearch') continue;
-					const part = {
-						kind: 'tool' as const,
-						title: event.patch.title ?? '',
-						status: event.patch.status ?? '',
-						key: `x${row.seq}`,
-						tool: event.patch,
-					};
-					tools.set(event.patch.id, part);
-					turn.parts.push(part);
-				}
-			}
-		} else if (row.kind === 'card') {
-			if (!cards.has(row.card.id)) {
-				cards.add(row.card.id);
-				turn.parts.push({ kind: 'card', id: row.card.id, key: `c${row.card.id}` });
-			}
-		} else turn.parts.push({ kind: 'row', row, key: `r${row.seq}` });
-	}
-	return out;
-}
 const seconds = (ms: number) => `${Math.max(1, Math.round(ms / 1000))}s`;
 const valueText = brigadirCardValueText;
 const placeLabel = brigadirPlaceLabel;
@@ -236,17 +171,6 @@ export function BrigadirChat({
 				onOpen={(id) => useWorkspace.getState().openBot(owner, chat, 'memory', id)}
 			/>
 		));
-	/** Brigadir's own tools read as what they did (`Changed a setting`); another tool keeps its title. */
-	const toolTitle = (part: Extract<Part, { kind: 'tool' }>) => {
-		const call = mcpCall(part.tool);
-		return call
-			? mcpVerb(
-					locale,
-					call,
-					part.status === 'completed' ? 'done' : part.status === 'failed' ? 'failed' : 'running'
-				)
-			: part.title;
-	};
 	const cards = useMemo(
 		() => new Map(brigadirCards(rows ?? []).map((card) => [card.id, card])),
 		[rows]
@@ -501,7 +425,8 @@ export function BrigadirChat({
 										<div key={part.key} className={n.text}>
 											<MarkdownStill html={markdown.render(part.text)} />
 										</div>
-									) : part.kind === 'tool' && !toolTitle(part) ? null : part.kind === 'tool' ? (
+									) : part.kind === 'tool' && !toolTitle(locale, part) ? null : part.kind ===
+									  'tool' ? (
 										<div key={part.key} className={n.tool} data-status={part.status}>
 											<Glyph
 												name={
@@ -513,7 +438,7 @@ export function BrigadirChat({
 												}
 												size={12}
 											/>
-											<span>{toolTitle(part)}</span>
+											<span>{toolTitle(locale, part)}</span>
 										</div>
 									) : part.kind === 'card' ? (
 										cards.get(part.id) && card(cards.get(part.id)!)

@@ -1,23 +1,14 @@
 import { expect, it, vi } from 'vitest';
-import { mkdtemp, mkdir, rm, chmod, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
-import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { preparePty } from './pty-fixture';
 import { Terminals, terminalTiming } from './terminals';
 import { runState, type TerminalInfo, type TerminalEvent } from '@brigadir/core';
 const quote = (s: string) => `'${s.replace(/'/g, "'\\''")}'`;
 async function setup() {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-run-'));
-	const require = createRequire(import.meta.url);
-	await chmod(
-		join(
-			dirname(require.resolve('node-pty/package.json')),
-			'prebuilds',
-			`${process.platform}-${process.arch}`,
-			'spawn-helper'
-		),
-		0o755
-	);
+	await preparePty();
 	vi.stubEnv('HOME', root);
 	vi.stubEnv('ZDOTDIR', root);
 	vi.stubEnv('SHELL', '/bin/zsh');
@@ -195,16 +186,7 @@ it('names a console session by its scope, and keeps the shell name without one (
 
 it('answers a background query with the window colors before the DA reply, as Claude Code expects', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-osc-'));
-	const require = createRequire(import.meta.url);
-	await chmod(
-		join(
-			dirname(require.resolve('node-pty/package.json')),
-			'prebuilds',
-			`${process.platform}-${process.arch}`,
-			'spawn-helper'
-		),
-		0o755
-	);
+	await preparePty();
 	vi.stubEnv('HOME', root);
 	vi.stubEnv('ZDOTDIR', root);
 	vi.stubEnv('SHELL', '/bin/zsh');

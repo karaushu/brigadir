@@ -17,7 +17,7 @@ import { Glyph } from './ui/Glyph';
 import { author, ChecksGlyph } from './ui/PRRow';
 import { PRStateGlyph } from './ui/PRGlyphs';
 import { BotIcon } from './ui/ProjectIcon';
-import { reviewReason } from './ui/ReviewerRow';
+import { reviewReason } from './review-reason';
 import s from './PRQueueRow.module.css';
 
 export type QueueEntry = PRQueueEntry<BoardPR>;

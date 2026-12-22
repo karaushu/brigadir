@@ -14,7 +14,7 @@ it.each(['/bin/zsh', '/bin/bash'])(
 		vi.stubEnv('ZDOTDIR', root);
 		vi.stubEnv('SHELL', shell);
 		// macOS's /etc/zshrc derives HISTFILE from ZDOTDIR, which is our wrapper's folder; elsewhere the test sets the same value.
-		if (process.platform !== 'darwin')
+		if (shell.endsWith('zsh') && process.platform !== 'darwin')
 			vi.stubEnv('HISTFILE', resolve('packages/host/resources/shell/.zsh_history'));
 		await writeFile(join(root, '.zshrc'), 'export BRIGADIR_PROFILE_LOADED=yes\n');
 		await writeFile(

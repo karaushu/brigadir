@@ -55,4 +55,9 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y zsh
       # Electron downloads its binary on first use; parallel test workers would race for it.
       - run: pnpm --dir apps/desktop exec install-electron
+      # Some tests commit as the person at the computer, so git needs an identity.
+      - run: git config --global user.name CI && git config --global user.email ci@example.invalid
       - run: pnpm test --reporter=dot --silent
+        env:
+          # Ubuntu's zshrc runs compinit, which stops to ask about the runner's group-writable folders.
+          skip_global_compinit: 1

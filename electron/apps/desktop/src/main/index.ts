@@ -145,6 +145,7 @@ import {
 	directComments,
 } from '@brigadir/core';
 import { ReviewWatch } from './review-watch';
+import { PRAttention } from './pr-attention';
 import { PRWatch } from './pr-watch';
 import {
 	arbiterFor,
@@ -1105,6 +1106,12 @@ const sessions = new Sessions(
 			keepAwake.refresh();
 			appUpdates.turnsChanged();
 		}
+		if (
+			!record ||
+			keepAwakeKinds.has(record.event.kind) ||
+			record.event.kind === 'pull-request.changed'
+		)
+			prAttention.refresh();
 		if (record) {
 			if (['turn.completed', 'session.failed', 'host.stopped'].includes(record.event.kind))
 				simulators.release(key);
@@ -1820,6 +1827,12 @@ const notifications = new Notifications({
 		void slackTaskNotice(input.kind, input.task, request ?? null, input.read);
 	},
 	pendingChanged: () => noticeLog.pendingChanged(),
+});
+// spec/notifications-slack-notes-and-schedules#dock-badge: the tasks whose PR waits for the person count in the Dock badge.
+const prAttention = new PRAttention({
+	enabled: () => appliedSettings.modules.pullRequests,
+	tasks: async () => (await sessions.workspace()).tasks,
+	waiting: (tasks) => notifications.setWaitingPRs(tasks),
 });
 /** spec/notifications-slack-notes-and-schedules#notification-center: the notification center's history and its «Needs you» rows. */
 const noticeLog = new NoticeLog({
@@ -3000,7 +3013,10 @@ const prWatch = new PRWatch({
 			)
 		).projects.map((project) => project.id),
 	list: (projectId) => pullRequests.list(projectId, null),
-	read: (projectId, snapshot) => triggerEngine?.github(projectId, snapshot),
+	read: (projectId, snapshot) => {
+		prAttention.read(projectId, snapshot);
+		return triggerEngine?.github(projectId, snapshot);
+	},
 	changed: (projectId) => clients.broadcast('prs:changed', projectId),
 });
 forge.textWriter = async (prompt, signal, run) =>
@@ -4198,6 +4214,7 @@ void app.whenReady().then(async () => {
 		} catch {
 			workspace.issues.push({ path: 'task-reads.json', code: 'unreadable' });
 		}
+		prAttention.tasks(workspace.tasks);
 		return { ...workspace, homeDirectory: homedir() };
 	});
 	// spec/remote-access-and-mobile#client-ui-seam: a window of another machine takes that machine's settings with this device's theme and fonts.
@@ -4339,7 +4356,10 @@ void app.whenReady().then(async () => {
 		if (keepAwakeChanged) keepAwake.settingChanged();
 		if (updatesChanged) appUpdates.settingsChanged();
 		if (archiveChanged) void taskArchives.autoArchive().catch(() => {});
-		if (modulesChanged) scheduleSettings?.();
+		if (modulesChanged) {
+			scheduleSettings?.();
+			prAttention.refresh();
+		}
 		// spec/todo-and-slack-inbox#todo: the Slack section's `Add to Todo` follows the Todo module.
 		if (todoChanged) {
 			slack.inbox?.viewChanged();
@@ -6839,7 +6859,10 @@ void app.whenReady().then(async () => {
 	});
 	handle('prs:list', async (projectId, taskId, fresh) => {
 		const snapshot = await pullRequests.list(projectId, taskId, fresh);
-		if (!taskId) void triggerEngine?.github(projectId, snapshot).catch(() => {});
+		if (!taskId) {
+			prAttention.read(projectId, snapshot);
+			void triggerEngine?.github(projectId, snapshot).catch(() => {});
+		}
 		return snapshot;
 	});
 	handle('prs:detail', (projectId, taskId, ref, fresh) =>

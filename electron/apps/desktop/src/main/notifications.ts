@@ -215,15 +215,25 @@ export class Notifications {
 		}
 		return state;
 	}
+	/** Tasks that wait for the person: an open request, or a PR that waits (`setWaitingPRs`); a task counts once. */
 	get pendingTasks() {
-		return [...this.tasks.values()].filter(
-			(state) =>
-				[...state.permissions.keys()].some((id) => !state.held.has(id)) ||
+		const waiting = new Set(this.waitingPRs);
+		for (const [id, state] of this.tasks)
+			if (
+				[...state.permissions.keys()].some((request) => !state.held.has(request)) ||
 				state.questions.size ||
 				state.proposals.size ||
-				[...state.plans].some((id) => !state.held.has(id)) ||
+				[...state.plans].some((plan) => !state.held.has(plan)) ||
 				state.crewWaiting
-		).length;
+			)
+				waiting.add(id);
+		return waiting.size;
+	}
+	private waitingPRs: ReadonlySet<string> = new Set();
+	/** spec/notifications-slack-notes-and-schedules#dock-badge: the tasks whose PR waits for the person. They count in the badge; no notice, no sound. */
+	setWaitingPRs(tasks: readonly TaskKey[]) {
+		this.waitingPRs = new Set(tasks.map(name));
+		this.updateBadge();
 	}
 	seed(key: TaskKey, snapshot: SessionSnapshot | null) {
 		const state = this.state(key);

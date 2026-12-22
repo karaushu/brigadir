@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import {
-	prWaitsForPerson,
 	taskPR,
+	taskPRWaits as stageWaits,
 	type AgentTask,
 	type PullRequestSummary,
 	type TaskPR,
@@ -51,9 +51,5 @@ export const useTaskPR = (task: Pick<AgentTask, 'projectId' | 'id'>, enabled = t
 
 /** spec/sidebar#pr-line «Waits for the person»: not while a turn runs — the agent is on it. */
 export function taskPRWaits(task: AgentTask, byTask: ReadonlyMap<string, TaskPR>) {
-	return (
-		task.status !== 'working' &&
-		task.status !== 'preparing' &&
-		prWaitsForPerson(byTask.get(taskKey(task))?.stage)
-	);
+	return stageWaits(task, byTask.get(taskKey(task))?.stage);
 }

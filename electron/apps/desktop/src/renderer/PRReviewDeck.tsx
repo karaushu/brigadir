@@ -14,7 +14,8 @@ import { DeckFill, DeckList, DeckRow, DeckRowButton, DeckRowGlyph, DeckRowText }
 import { Button, IconButton, Switch } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { toastError } from './ui/Toast';
-import { message, openReview, prReviewStore, usePRReview } from './pr-review';
+import { openAgentReview } from './pr-agent';
+import { message, prReviewStore, usePRReview } from './pr-review';
 import styles from './PRReviewDeck.module.css';
 
 const lines = (item: Pick<PRDraft, 'path' | 'line' | 'startLine'>) =>
@@ -130,7 +131,7 @@ export function PRReviewDeck({
 								onChange={(on) => void watch(on)}
 							/>
 							{waiting.length > 0 && (
-								<Button size="s" variant="ghost" onClick={() => openReview(task, ref)}>
+								<Button size="s" variant="ghost" onClick={() => openAgentReview(task)}>
 									{t(locale, 'Continue review')}
 								</Button>
 							)}
@@ -194,7 +195,7 @@ export function PRReviewDeck({
 											<Glyph name="generate" size={12} />
 										</span>
 									}>
-									<DeckRowButton onClick={() => openReview(task, ref)}>
+									<DeckRowButton onClick={() => openAgentReview(task)}>
 										<Comment item={item} />
 									</DeckRowButton>
 								</DeckRow>

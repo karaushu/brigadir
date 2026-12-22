@@ -607,19 +607,6 @@ export type PRSummary = {
 	files: number;
 	at: string;
 };
-/** The agent's answer under a comment: an explanation for you, a draft PR reply, or (own PR) a fix by the task's agent. */
-export type PRAgentAnswer = { kind: 'explanation' | 'reply' | 'change'; text: string };
-export type PRAgentQuestion = { threadId: string } | { question: string };
-export function isPRAgentQuestion(value: unknown): value is PRAgentQuestion {
-	return (
-		isRecord(value) &&
-		Object.keys(value).length === 1 &&
-		((typeof value.threadId === 'string' && /^[\w=-]{1,200}$/.test(value.threadId)) ||
-			(typeof value.question === 'string' &&
-				value.question.trim().length > 0 &&
-				value.question.length <= 8000))
-	);
-}
 /* ── What the agent suggests on the review threads of one's own PR (spec/pull-requests-and-ci#pr-proposals) ── */
 /** `change` — the code should change, `text` says how; `reply` — a reply is enough, `text` says why. `reply` is ready to post in both. */
 export type PRProposal = {
@@ -1012,19 +999,9 @@ export function fitPatch(patch: string, budget: number): string {
 		? `${body}\nOmitted from this patch to fit the budget (${names.length} files, see "files" for their +/-): ${names.slice(0, 300).join(', ')}${names.length > 300 ? ', …' : ''}\n`
 		: body;
 }
-export function parsePRAgentAnswer(text: string, own: boolean): PRAgentAnswer {
-	try {
-		const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-		if (isRecord(json) && typeof json.text === 'string' && json.text.trim()) {
-			const kind =
-				json.kind === 'reply' || (json.kind === 'change' && own) ? json.kind : 'explanation';
-			return { kind, text: json.text.trim().slice(0, 8000) };
-		}
-	} catch {
-		/* plain text */
-	}
-	return { kind: 'explanation', text: text.trim().slice(0, 8000) };
-}
+/** spec/pull-requests-and-ci#resolve-conflicts: what `Resolve conflicts` says to the PR's agent (rule 12). */
+export const resolveConflictsPrompt = (number: number) =>
+	`Pull request #${number} conflicts with its base branch. Fetch the base, merge it into your worktree at the pull request's current head and resolve the conflicts so that what both sides meant stays. Run the checks that cover the files in conflict and commit the merge. Then tell me what you chose in each conflict; do not push before I agree.`;
 
 /**
  * Long-lived branches a merge never deletes, whatever the repository calls its default: the toggle

@@ -792,7 +792,7 @@ for (const phone of phones)
 			await sheet.locator('[data-repo-choice="all"]').click();
 			await expect(list.locator('[data-pr-row]')).toHaveCount(4);
 
-			// A PR without a task: «Ревʼю з агентом» → the sheet, «Швидко» by default → the review task's chat.
+			// A PR without a task: «Ревʼю з агентом» → the sheet, the chat of the PR's agent.
 			await list.locator('[data-pr-row="31"]').click();
 			const pr = page.locator('[data-screen="tool"][data-tool="pr"]');
 			await expect(pr.locator('[data-pr="31"]')).toBeVisible();
@@ -815,14 +815,9 @@ for (const phone of phones)
 			expect(created).toHaveLength(1);
 			expect(created[0]).toMatchObject({
 				prReview: { number: 31, mode: 'review' },
-				readOnlyAgent: true,
-				launch: { isolation: 'in-place' },
+				launch: { isolation: 'worktree' },
 			});
-			// The phone's choice is not the machine's setting (spec/remote-access-and-mobile#phone-pr-list).
-			const settings = await machineWindow.evaluate(() => window.brigadir.readSettings());
-			expect(settings.settings.agents.reviewWhere ?? 'quick').toBe('quick');
 			await shot(page, 'PRXAgentTask');
-			// Back: the PR, now with its task's row? The review task records no PR of its own — the button stays.
 			await page.locator('[data-screen="task"] [data-back]').click();
 			await expect(pr.locator('[data-pr="31"]')).toBeVisible();
 

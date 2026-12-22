@@ -9,6 +9,7 @@ import {
 	modelDisplayName,
 	noteLineCount,
 	selectOption,
+	liveReviewTask,
 	t,
 	type CrewLibrary,
 	type HelperRun,
@@ -36,7 +37,6 @@ import styles from './ReviewLaunch.module.css';
 
 /** spec/pull-requests-and-ci#review-launch: what the person chose for one review. */
 export type ReviewChoice = {
-	where: 'quick' | 'worktree';
 	/** The agent of this review; null — the action's own agent, else the Default agent. */
 	agent: HelperRun | null;
 	/** A library crew instead of one agent; excludes `agent`. */
@@ -164,11 +164,18 @@ function ReviewLaunchDialog({
 	const [since, setSince] = useState<'start' | 'last'>('start'),
 		[error, setError] = useState<string | null>(null);
 	const [text, setText] = useState(() => drafts.get(key) ?? ''),
-		[where, setWhere] = useState<'quick' | 'worktree'>(
-			() => useWorkspace.getState().appearance.reviewWhere ?? 'quick'
-		),
 		[busy, setBusy] = useState(false),
 		[failed, setFailed] = useState(false);
+	// spec/pull-requests-and-ci#review-launch: the agent the PR has reviews it itself; only its reviewers are left to choose.
+	const live = useWorkspace((state) =>
+		pr
+			? liveReviewTask(state.workspace?.tasks ?? [], {
+					projectId: pr.projectId,
+					scopeId: pr.scopeId,
+					number: pr.number,
+				})
+			: null
+	);
 	const editor = useRef<PromptEditorHandle>(null),
 		form = useRef<HTMLFormElement>(null);
 	const project = useWorkspace((state) =>
@@ -311,7 +318,7 @@ function ReviewLaunchDialog({
 					.start({ agent: shown === 'crew' ? null : agent, crew: pickedCrew, notes: text, since })
 					.catch((cause: unknown) => (cause instanceof Error ? cause.message : String(cause)))
 			: (await pr!
-						.start({ where, agent: shown === 'crew' ? null : agent, crew: pickedCrew, notes: text })
+						.start({ agent: shown === 'crew' ? null : agent, crew: pickedCrew, notes: text })
 						.catch(() => false))
 				? null
 				: '';
@@ -325,13 +332,6 @@ function ReviewLaunchDialog({
 		close();
 	}
 	const notes = project?.reviewNotes;
-	const caption =
-		where === 'quick'
-			? t(locale, 'In the main tree, the branch stays')
-			: t(locale, 'Branch {branch}, dependencies can be installed and run').replace(
-					'{branch}',
-					`pr-${pr?.number ?? 0}-review`
-				);
 	return (
 		<ModalDialog
 			title={t(locale, task ? 'Review before PR' : 'Review with an agent')}
@@ -445,22 +445,7 @@ function ReviewLaunchDialog({
 									: `${t(locale, 'From the task start')} · ${fileCount(locale, task.changes.files)}`}
 							</span>
 						</>
-					) : (
-						<>
-							<span className={styles.label}>{t(locale, 'Where the agent works')}</span>
-							<Segments
-								label={t(locale, 'Where the agent reviews')}
-								value={where}
-								disabled={busy}
-								onChange={(value) => setWhere(value as 'quick' | 'worktree')}
-								options={[
-									{ value: 'quick', label: t(locale, 'Quickly') },
-									{ value: 'worktree', label: t(locale, 'In a worktree') },
-								]}
-							/>
-							<span className={styles.caption}>{caption}</span>
-						</>
-					)}
+					) : null}
 					<span className={styles.label}>{t(locale, 'Who reviews')}</span>
 					<div className={styles.who}>
 						<Segments
@@ -473,7 +458,11 @@ function ReviewLaunchDialog({
 								{ value: 'crew', label: t(locale, 'Crew') },
 							]}
 						/>
-						{shown === 'agent' ? (
+						{shown === 'agent' && live ? (
+							<span className={styles.caption}>
+								{t(locale, 'It is there already and remembers this pull request')}
+							</span>
+						) : shown === 'agent' ? (
 							<Popup
 								label={t(locale, 'Agent')}
 								value={agentValue}
@@ -537,30 +526,32 @@ function ReviewLaunchDialog({
 					) : (
 						shown === 'crew' && (
 							<span className={styles.caption}>
-								{t(locale, 'The foreman passes your notes to each reviewer')}
+								{t(locale, 'The PR’s agent hires them and gathers what they found')}
 							</span>
 						)
 					)}
 				</div>
-				<div className={styles.remember}>
-					<RememberCheck
-						label={t(
-							locale,
-							action === 'taskReview'
-								? 'Remember for code reviews'
-								: action === 'review'
-									? 'Remember for reviews with an agent'
-									: 'Remember for agent suggestions in review'
-						)}
-						checked={remember}
-						onChange={(checked) => {
-							setRemember(checked);
-							if (!checked) return;
-							if (shown === 'crew' && (crew ?? crewValue)) rememberCrew(crew ?? crewValue);
-							else if (agent) rememberPick(agent);
-						}}
-					/>
-				</div>
+				{!(live && shown === 'agent') && (
+					<div className={styles.remember}>
+						<RememberCheck
+							label={t(
+								locale,
+								action === 'taskReview'
+									? 'Remember for code reviews'
+									: action === 'review'
+										? 'Remember for reviews with an agent'
+										: 'Remember for agent suggestions in review'
+							)}
+							checked={remember}
+							onChange={(checked) => {
+								setRemember(checked);
+								if (!checked) return;
+								if (shown === 'crew' && (crew ?? crewValue)) rememberCrew(crew ?? crewValue);
+								else if (agent) rememberPick(agent);
+							}}
+						/>
+					</div>
+				)}
 				{failed && (
 					<p className={styles.error} role="alert">
 						{task

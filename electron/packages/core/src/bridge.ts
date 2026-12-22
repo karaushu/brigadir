@@ -135,7 +135,6 @@ export type Appearance = {
 	terminalScrollSpeed?: number;
 	terminalFontWeight?: number;
 	modules: AppModules;
-	reviewWhere?: AppSettings['agents']['reviewWhere'];
 	/** spec/appearance#evolution-redesign: the review writes the PR summary by itself; which agents may write it. */ prSummary?: boolean;
 	agentsEnabled?: AppSettings['agents']['enabled'];
 	agentProvider?: AppSettings['agents']['provider'];
@@ -708,19 +707,16 @@ export type DesktopBridge = {
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey
 	): Promise<import('./pull-requests').PRVerdictHint | null>;
-	askPullRequestAgent(
-		key: TaskKey,
-		ref: import('./pull-requests').PRRefKey,
-		question: import('./pull-requests').PRAgentQuestion
-	): Promise<import('./pull-requests').PRAgentAnswer>;
-	/** spec/pull-requests-and-ci#review-form, spec/pull-requests-and-ci#review-with-agent: `created: false` — your own PR already has a task; the prompt and the count go there. */
+	/**
+	 * spec/pull-requests-and-ci#pr-agent: work for the PR's one agent. `review`; `fix` — the review's drafts and threads; `ask` — the person's
+	 * message (`notes`). `created: false` — the agent was there already: the caller sends it `prompt`.
+	 */
 	startPullRequestAgent(
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey,
-		mode: 'review' | 'fix',
+		mode: 'review' | 'fix' | 'ask',
 		sendComments: boolean,
-		where?: 'quick' | 'worktree',
-		/** spec/appearance#evolution-redesign: the «Agent» section of «Review with an agent ▾»; none is the Default agent. */
+		/** spec/appearance#evolution-redesign: the agent chosen for this review; none is the Default agent. Only a new conversation takes it. */
 		agent?: import('./settings').HelperRun | null,
 		/** spec/appearance#evolution-redesign: started from step 2 of the review modal — the action «agent suggestions in review». */
 		suggestions?: boolean,
@@ -736,19 +732,17 @@ export type DesktopBridge = {
 		/** spec/appearance#evolution-redesign: open reviewer threads handed with the drafts (your own PR). */ threads?: number;
 	}>;
 	/**
-	 * spec/pull-requests-and-ci#resolve-conflicts: merges the PR base into the PR branch in the task of that branch (or a new worktree task) to resolve the conflicts.
-	 * `prompt` — for the agent in a task that already exists; the renderer delivers it (a new task starts with it).
+	 * spec/pull-requests-and-ci#resolve-conflicts: merges the PR base into the PR branch in the task of that branch (or a new worktree task), for the person
+	 * to resolve the conflicts by hand; the PR's agent does it in its own chat.
 	 */
 	resolvePullRequestConflicts(
 		key: TaskKey,
-		ref: import('./pull-requests').PRRefKey,
-		how: 'agent' | 'manual'
+		ref: import('./pull-requests').PRRefKey
 	): Promise<{
 		task: import('./workspace').AgentTask;
 		created: boolean;
 		scopeId: string;
 		status: 'merged' | 'conflicts' | 'up-to-date';
-		prompt: string | null;
 	}>;
 	/** spec/pull-requests-and-ci#merge-card: takes a draft PR out of draft (`markPullRequestReadyForReview`). */
 	readyPullRequest(key: TaskKey, ref: import('./pull-requests').PRRefKey): Promise<void>;

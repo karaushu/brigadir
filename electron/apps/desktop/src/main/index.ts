@@ -135,7 +135,7 @@ import { TaskReads } from './task-reads';
 import { NoticeLog } from './notice-log';
 import { QuitGuard, type PendingWrite } from './quit-guard';
 import { Boards } from './boards';
-import { resolveReviewCrew, reviewCrewPrompt, reviewGuidance } from './review-crew';
+import { hireReviewers, resolveReviewCrew, reviewGuidance, withReviewers } from './review-crew';
 import { PRReviewer, reviewOptions, verdictPrompt, type Supervision } from './pr-reviewer';
 import {
 	reviewerSettings,
@@ -144,7 +144,7 @@ import {
 	reviewerTemplateId,
 	directComments,
 } from '@brigadir/core';
-import { ReviewWatch } from './review-watch';
+import { ReviewWatch, agentComments, reviewAgainPrompt } from './review-watch';
 import { PRAttention } from './pr-attention';
 import { PRWatch } from './pr-watch';
 import {
@@ -156,7 +156,7 @@ import {
 } from './task-review';
 import { arbiterName } from '@brigadir/core';
 import { ProjectViews } from './views';
-import { personTasks } from '@brigadir/core';
+import { isPRAgent, personTasks, prTask, type PullRequestsSnapshot } from '@brigadir/core';
 import {
 	isSimulatorAgentCommand,
 	commandModule,
@@ -1230,6 +1230,8 @@ const sessions = new Sessions(
 		}
 		// spec/tasks#task-messages: the agent's `tasks_list` and `task_send` — the other tasks of this project.
 		if (method === 'tasks_list') return { tasks: await projectTasksFor(key) };
+		if (method === 'pr_ask_task' && isRecord(params) && typeof params.question === 'string')
+			return askPRTask(key, params.question);
 		// spec/todo-and-slack-inbox#todo-agent-tools: the person's to-dos; `todo_add` without a project goes to the task's.
 		if (method === 'todo_add' || method === 'todo_remind' || method === 'todo_lists') {
 			if (!appliedSettings.modules.todo) throw new Error(moduleOffMessages.todo);
@@ -2830,6 +2832,36 @@ function slackAskAgent(
 		context: thread?.context ?? null,
 	});
 }
+/**
+ * spec/pull-requests-and-ci#pr-agent-asks: the agent of a PR asks the agent of the task the PR came from, in a side session of that task. The answer
+ * is words in any case: also why there is nobody to ask.
+ */
+async function askPRTask(key: TaskKey, question: string): Promise<string> {
+	const { tasks } = await readWorkspace(
+			process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
+		),
+		pr = tasks.find((task) => task.projectId === key.projectId && task.id === key.id)?.prReview;
+	if (!pr) throw new Error('Method is not available to this task');
+	const detail = await pullRequests
+			.detail(key.projectId, null, pr.scopeId, pr.number)
+			.catch(() => null),
+		owner = prTask(tasks, key.projectId, {
+			scopeId: pr.scopeId,
+			number: pr.number,
+			...(detail ? { url: detail.summary.url } : {}),
+		});
+	if (!owner)
+		return 'No live Brigadir task made this pull request, so there is no agent to ask. Read its description, commits and threads, or ask the person.';
+	return (
+		(await slackSessions.askTask(owner, {
+			thread: { channel: 'pr-agent', ts: `${key.projectId}/${key.id}` },
+			question,
+			language: 'en',
+			choice: {},
+			context: null,
+		})) ?? 'The agent of that task did not answer. Go on without it, or ask once more later.'
+	);
+}
 /** The Brigadir chats' watches hear a task's events too (spec/settings-modules-and-onboarding#brigadir-chat-tools); set once the chats exist. */
 let brigadirNotice: ((notice: SlackNotice) => void) | null = null;
 /** A task's event: to Slack (when its kind is on there) and to the Brigadir chats that watch the task. */
@@ -3003,6 +3035,27 @@ const watchDeps: import('./review-watch').ReviewWatchDeps = {
 	},
 };
 const reviewWatch = new ReviewWatch(watchDeps);
+/** spec/pull-requests-and-ci#pr-agent: the PR is over — its idle agent is completed, so the archive takes it as any completed task. */
+async function retirePRAgents(projectId: string, { repos }: PullRequestsSnapshot) {
+	const over = (task: AgentTask) =>
+		repos
+			.find(
+				(repo) =>
+					repo.scopeId === task.prReview!.scopeId ||
+					(!!task.prReview!.repo && repo.name === task.prReview!.repo)
+			)
+			?.prs.some(
+				(pr) => pr.number === task.prReview!.number && ['MERGED', 'CLOSED'].includes(pr.state)
+			);
+	for (const task of await watchDeps.reviewTasks())
+		if (
+			task.projectId === projectId &&
+			isPRAgent(task) &&
+			['done', 'interrupted', 'failed'].includes(task.status) &&
+			over(task)
+		)
+			await boards.move(task, 'completed');
+}
 // spec/pull-requests-and-ci#pr-watch: main's minute read of every project's PR list, window or not; the triggers and the windows take it.
 const prWatch = new PRWatch({
 	enabled: () => appliedSettings.modules.pullRequests,
@@ -3015,6 +3068,7 @@ const prWatch = new PRWatch({
 	list: (projectId) => pullRequests.list(projectId, null),
 	read: (projectId, snapshot) => {
 		prAttention.read(projectId, snapshot);
+		void retirePRAgents(projectId, snapshot).catch(() => {});
 		return triggerEngine?.github(projectId, snapshot);
 	},
 	changed: (projectId) => clients.broadcast('prs:changed', projectId),
@@ -3483,7 +3537,6 @@ function machineAppearance(): MachineAppearance {
 		terminalScrollSpeed: appliedSettings.terminal.scrollSpeed,
 		terminalFontWeight: appliedSettings.terminal.fontWeight,
 		modules: appliedSettings.modules,
-		reviewWhere: appliedSettings.agents.reviewWhere,
 		prSummary: appliedSettings.agents.prSummary,
 		agentsEnabled: { ...appliedSettings.agents.enabled },
 		agentProvider: appliedSettings.agents.provider,
@@ -6415,16 +6468,11 @@ void app.whenReady().then(async () => {
 	handle('prs:proposals-stop', (key, ref) => {
 		pullRequests.stopProposals(key, ref.scopeId, ref.number);
 	});
-	handle('prs:ask', (key, ref, question) =>
-		pullRequests.ask(key, ref.scopeId, ref.number, question)
-	);
 	/**
-	 * spec/pull-requests-and-ci#review-form, spec/pull-requests-and-ci#review-with-agent, spec/tasks#task-states: agent work on a PR. `review` — a «Review #N» task in a worktree on the PR branch; the agent writes no
-	 * code and leaves comments as drafts via pr_comment. `fix` — review drafts go as a prompt: an own PR to the task it came
-	 * from; someone else's to a fix task in a worktree on the PR branch, or without push rights on `<head>-fixes`, with a separate
-	 * PR into `<head>`. Push only through the usual confirmation (spec/pull-requests-and-ci#gh-integration).
+	 * spec/pull-requests-and-ci#pr-agent, spec/tasks#task-states: work for the PR's one agent. `review` — it reads the change and leaves comments with
+	 * pr_comment; `fix` — the review's drafts (on an own PR the open threads too) as a prompt; `ask` — the person's words. The agent that is there
+	 * gets it in its chat, else its session starts with it. Push only after the person's word (spec/pull-requests-and-ci#gh-integration).
 	 */
-	// spec/remote-access-and-mobile#phone-pr-list: a phone's place is for this review only — a phone changes no settings of the machine (spec/remote-access-and-mobile#phone).
 	handleClient(
 		'prs:agent-task',
 		(
@@ -6433,7 +6481,6 @@ void app.whenReady().then(async () => {
 			ref,
 			mode,
 			sendComments,
-			where?: 'quick' | 'worktree' | null,
 			agent?: HelperRun | null,
 			suggestions?: boolean,
 			crew?: string | null,
@@ -6444,8 +6491,6 @@ void app.whenReady().then(async () => {
 				ref,
 				mode,
 				sendComments,
-				where ?? undefined,
-				client.device?.kind === 'phone',
 				agent,
 				suggestions === true,
 				crew ?? null,
@@ -6472,10 +6517,9 @@ void app.whenReady().then(async () => {
 	async function agentTask(
 		key: TaskKey,
 		ref: { scopeId: string; number: number },
-		mode: 'review' | 'fix',
+		/** `ask` — the person's words are the whole message (`notes`). */ mode:
+			'review' | 'fix' | 'ask',
 		sendComments: boolean,
-		where: 'quick' | 'worktree' | undefined,
-		phone: boolean,
 		/** spec/appearance#evolution-redesign: the «Agent» section of «Review with an agent ▾» — this review only; none is the Default agent. */
 		agent?: HelperRun | null,
 		/** spec/appearance#evolution-redesign: asked from step 2 of the review modal — the action «agent suggestions in review». */
@@ -6514,136 +6558,132 @@ void app.whenReady().then(async () => {
 			)
 			.join('\n');
 		const fixPrompt = `Address the review of pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}).${lines ? `\nReview comments:\n${lines}` : ''}${threadLines ? `\nOpen review threads:\n${threadLines}` : ''}\nMake the changes, run the relevant checks and commit. Do not push: the person confirms the push.`;
-		// spec/pull-requests-and-ci#review-form: the PR's task takes the fixes in its chat, whoever opened the PR (the renderer's prOwnerTask).
-		if (mode === 'fix') {
-			const owner = (
-				await readWorkspace(
-					process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
-				)
-			).tasks.find(
-				(task) =>
-					task.projectId === key.projectId &&
-					!task.archived &&
-					(task.pullRequests?.[ref.scopeId]?.number === pr.number ||
-						Boolean(
-							pr.url && Object.values(task.pullRequests ?? {}).some((item) => item.url === pr.url)
-						))
-			);
-			if (owner)
-				return {
-					task: owner,
-					created: false,
-					prompt: fixPrompt,
-					count: drafts.length,
-					threads: threads.length,
-				};
-		}
-		const trees = await pullRequests.prepare(key.projectId, key.id, ref.scopeId, ref.number);
-		const defaults = await launchSettings.resolve(key.projectId, undefined),
+		const trees = await pullRequests.prepare(key.projectId, key.id, ref.scopeId, ref.number),
 			own = pr.mine || detail.canPush;
-		// spec/pull-requests-and-ci#review-with-agent: a quick review runs in the main tree on the person's branch and reads the PR from git; no worktree.
-		if (
-			supervised &&
-			(pr.state !== 'OPEN' ||
-				trees.head !== supervised.r.latestHead ||
-				detail.headSha !== trees.head ||
-				(await pullRequests.liveReview(key, ref)))
-		)
-			throw Error('Review target changed');
-		const quick = mode === 'review' && (where ?? appliedSettings.agents.reviewWhere) === 'quick';
-		if (
-			!supervised &&
-			mode === 'review' &&
-			where &&
-			where !== appliedSettings.agents.reviewWhere &&
-			!phone
-		) {
-			appliedSettings = await settings.save({
-				...appliedSettings,
-				agents: { ...appliedSettings.agents, reviewWhere: where },
-			});
-			publishAppearance();
-		}
-		const branch = quick
-			? ''
-			: mode === 'review'
-				? await pullRequests.freeBranch(
-						key.projectId,
-						key.id,
-						ref.scopeId,
-						`pr-${pr.number}-review`
-					)
-				: own
-					? await pullRequests.freeBranch(key.projectId, key.id, ref.scopeId, pr.head)
-					: await pullRequests.freeBranch(key.projectId, key.id, ref.scopeId, `${pr.head}-fixes`);
-		// Only this PR's repo: the PR ref exists only there; the other repos are not needed in the task's worktree.
+		// Only this PR's repo: the PR ref exists only there; the other repos are not needed in the agent's worktree.
 		const discovered = await discoverScopes((await store.project(key.projectId)).path),
 			canonical = await pullRequests.canonicalId(key.projectId, key.id, ref.scopeId),
 			repoScope = discovered.find((scope) => scope.id === canonical),
-			launch = quick
-				? { ...defaults, isolation: 'in-place' as const }
-				: {
-						...defaults,
-						isolation: 'worktree' as const,
-						baseRef: `refs/brigadir-v2/pr/${pr.number}`,
-						branch,
-						scopes: discovered
-							.filter((scope) => scope.id === canonical)
-							.map((scope) => ({
-								id: scope.id,
-								name: scope.name,
-								kind: scope.kind,
-								selected: true,
-							})),
-					};
-		const repo = !repoScope || repoScope.name === '.' ? '.' : repoScope.name,
+			repo = !repoScope || repoScope.name === '.' ? '.' : repoScope.name,
 			prRef = `refs/brigadir-v2/pr/${pr.number}`;
+		// spec/pull-requests-and-ci#review-crew: the crew chosen for this review — the one-time crew, else the action's remembered one. The PR's agent hires
+		// its reviewers. A remembered crew that is gone from the library leaves the agent to review alone.
+		const action: TaskAction =
+				mode === 'fix' ? 'agentFix' : suggestions ? 'reviewSuggestions' : 'review',
+			library = await (await TemplateStore.at(process.env.BRIGADIR_DATA_DIR)).read(),
+			crewId =
+				mode === 'review'
+					? supervised
+						? crewChoice
+						: actionCrewId(action, agent, crewChoice, appliedSettings.actionCrews)
+					: null;
+		let reviewers: CrewSpecAgent[] = [];
+		if (crewId)
+			try {
+				reviewers = resolveReviewCrew(library, crewId, appliedSettings.agents.provider).root.agents;
+			} catch (error) {
+				if (crewChoice) throw error;
+			}
 		// spec/pull-requests-and-ci#review-launch: the project's review notes, then the person's instructions; English frame, their text as typed (rule 12).
 		const guidance =
 			mode === 'review'
 				? reviewGuidance((await store.project(key.projectId)).reviewNotes, notes, repo, trees.base)
 				: '';
-		const prompt = quick
-			? `Review pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}) without checking it out: the working tree stays on the person's branch, so its files are not the PR. The PR head is fetched as ${prRef} in the repo ${repo}; its merge base with ${pr.base} is ${trees.base}. Read the change with \`git -C ${repo} diff ${trees.base} ${prRef}\`, a file with \`git -C ${repo} show ${prRef}:<path>\`, search with \`git -C ${repo} grep <pattern> ${prRef}\`. Read the existing review threads. Leave each finding on its lines with the pr_comment tool, and set confident only for a defect you checked that needs no judgment of the person; the answer says whether it went to the PR or stays a draft the person reviews. Do not change code or switch branches.${guidance}`
-			: mode === 'review'
-				? `Review pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}). Read the changed files and the existing review threads. Leave each finding on its lines with the pr_comment tool, and set confident only for a defect you checked that needs no judgment of the person; the answer says whether it went to the PR or stays a draft the person reviews. Do not change code.${guidance}`
-				: own
-					? fixPrompt
-					: `${fixPrompt}\nYou cannot push to ${pr.head}: the work goes to the branch ${branch}, and its pull request targets ${pr.head}.`;
-		const title =
-			`${t(locale, mode === 'review' ? 'Review' : 'Fixes')} #${pr.number} · ${pr.title}`.slice(
-				0,
-				80
-			);
-		const action: TaskAction =
-			mode === 'fix' ? 'agentFix' : suggestions ? 'reviewSuggestions' : 'review';
-		// spec/pull-requests-and-ci#review-crew: a crew reviews instead of one agent — the one-time crew, else the action's remembered one. Its foreman is the
-		// task's agent; the task keeps the crew as a snapshot (spec/crew-templates-and-editor#snapshot). A remembered crew that is gone from the library runs one agent.
-		const crewId =
-			mode === 'review'
-				? supervised
-					? crewChoice
-					: actionCrewId(action, agent, crewChoice, appliedSettings.actionCrews)
-				: null;
-		let crew: CrewSpec | null = null;
-		if (crewId) {
-			const library = await (await TemplateStore.at(process.env.BRIGADIR_DATA_DIR)).read();
-			try {
-				crew = resolveReviewCrew(library, crewId, appliedSettings.agents.provider);
-			} catch (error) {
-				if (crewChoice) throw error;
-			}
+		const live = await pullRequests.agentOf(key, ref);
+		if (
+			supervised &&
+			(live ||
+				pr.state !== 'OPEN' ||
+				trees.head !== supervised.r.latestHead ||
+				detail.headSha !== trees.head)
+		)
+			throw Error('Review target changed');
+		// spec/pull-requests-and-ci#pr-agent: one agent per PR — its conversation goes on; the caller sends it the message. An agent that may only read
+		// (a review kept from a task of its own) cannot fix: a new one takes its findings over, its chat goes to the archive.
+		const replaced = live?.readOnlyAgent && mode === 'fix' ? live : null;
+		if (live && !replaced) {
+			const review = await pullRequests.readDraft(live, ref.scopeId, ref.number),
+				// An agent hired for this session may hire only its own roles: a crew chosen later joins them.
+				known = live.auto?.roles.map((role) => role.id) ?? [],
+				joining = live.auto ? reviewers.filter((role) => !known.includes(role.id)) : [];
+			if (joining.length)
+				await store.updateTask(live, {
+					auto: { ...live.auto!, roles: withReviewers(live.auto!.roles, joining) },
+				});
+			const from = review.agentReview?.taskId === live.id ? review.agentReview.head : null;
+			if (mode === 'review')
+				await pullRequests.noteAgentReview(live, ref.scopeId, ref.number, { head: trees.head });
+			return {
+				task: live,
+				created: false,
+				prompt:
+					mode === 'ask'
+						? notes
+						: mode === 'fix'
+							? fixPrompt
+							: `${reviewAgainPrompt({
+									pr: pr.number,
+									repo,
+									base: trees.base,
+									from,
+									to: trees.head,
+									worktree: live.launch?.isolation === 'worktree',
+									comments: agentComments(review, live.id),
+								})}${hireReviewers(reviewers)}${guidance}`,
+				count: drafts.length,
+				threads: threads.length,
+			};
 		}
-		const { provider, launchOptions } = crew
-			? { provider: crew.root.provider, launchOptions: [] }
-			: await taskAgent(action, mode === 'review' ? agent : null);
-		const basePrompt = crew
-			? reviewCrewPrompt({ pr, quick, repo, mergeBase: trees.base, crew, guidance })
-			: prompt;
-		const reviewRole = supervised && !crew ? await sheetRole(reviewerTemplateId) : undefined;
-		const taskPrompt = supervised
-			? basePrompt + verdictPrompt(supervised.r.inProgress!, [])
-			: basePrompt;
+		const defaults = await launchSettings.resolve(key.projectId, undefined),
+			branch = await pullRequests.freeBranch(
+				key.projectId,
+				key.id,
+				ref.scopeId,
+				`pr-${pr.number}-agent`
+			);
+		// spec/pull-requests-and-ci#pr-agent: a worktree on the PR's head. The project's setup command does not run by itself over code the person has not
+		// read, and `.env` files go only to the person's own PR.
+		const launch = {
+			...defaults,
+			isolation: 'worktree' as const,
+			baseRef: prRef,
+			branch,
+			setupCommand: '',
+			copyEnvFiles: pr.mine && defaults.copyEnvFiles === true,
+			scopes: discovered
+				.filter((scope) => scope.id === canonical)
+				.map((scope) => ({
+					id: scope.id,
+					name: scope.name,
+					kind: scope.kind,
+					selected: true,
+				})),
+		};
+		const reviewPrompt = `Review pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}). Your worktree is at its head; the merge base with ${pr.base} is ${trees.base}: read the change with \`git -C ${repo} diff ${trees.base} ${prRef}\`, the changed files and the existing review threads. Leave each finding on its lines with the pr_comment tool, and set confident only for a defect you checked that needs no judgment of the person; the answer says whether it went to the PR or stays a draft the person reviews. Do not change code.${hireReviewers(reviewers)}${guidance}`;
+		const earlier = replaced
+			? agentComments(await pullRequests.readDraft(replaced, ref.scopeId, ref.number), replaced.id)
+					.map(
+						(item) =>
+							`\n- ${item.path}:${item.line} (${item.inPR ? 'in the pull request' : 'a draft the person has not decided on'}): ${item.body}`
+					)
+					.join('')
+			: '';
+		const prompt =
+			mode === 'ask'
+				? notes
+				: mode === 'review'
+					? reviewPrompt
+					: `${fixPrompt}${earlier ? `\nAn earlier review of this pull request by an agent found:${earlier}` : ''}`;
+		const title = `PR #${pr.number} · ${pr.title}`.slice(0, 80);
+		const { provider, launchOptions } = await taskAgent(action, mode === 'review' ? agent : null);
+		const snapshot = autoTaskSnapshot(
+				library.agents,
+				appliedSettings.agents.provider,
+				appliedSettings.agents.enabled,
+				appliedSettings.auto.partBudget
+			),
+			auto = { ...snapshot, roles: withReviewers(snapshot.roles, reviewers) };
+		const taskPrompt = supervised ? prompt + verdictPrompt(supervised.r.inProgress!, []) : prompt;
 		const waits = slack !== null && !slack.start;
 		const task = await store.createTask(
 			key.projectId,
@@ -6670,7 +6710,6 @@ void app.whenReady().then(async () => {
 			title,
 			...(supervised
 				? {
-						...reviewRole,
 						tokenBudget: reviewOptions(supervised.bot, supervised.r).tokenBudget,
 						startedBy: reviewOptions(supervised.bot, supervised.r).startedBy,
 						triggerEvent: supervised.r.reason.event,
@@ -6679,14 +6718,15 @@ void app.whenReady().then(async () => {
 				: {}),
 			prReview: {
 				...(supervised ? { supervised: true } : {}),
-				scopeId: await pullRequests.canonicalId(key.projectId, key.id, ref.scopeId),
+				scopeId: canonical,
 				number: pr.number,
-				mode,
-				base: mode === 'fix' && !own ? pr.head : pr.base,
+				mode: 'review',
+				base: pr.base,
 				...(repoScope ? { repo: repoScope.name } : {}),
+				head: pr.head,
+				push: own,
 			},
-			...(mode === 'review' ? { readOnlyAgent: true } : {}),
-			...(crew ? { crew } : {}),
+			auto,
 		});
 		// spec/pull-requests-and-ci#review-watch: the new review task takes the PR's watch over, with the head its agent reviews.
 		if (supervised && named.prReview) {
@@ -6702,10 +6742,19 @@ void app.whenReady().then(async () => {
 					watch: reviewerSettings(supervised.bot).watch,
 				}
 			);
-		} else if (mode === 'review' && named.prReview)
+		} else if (named.prReview)
 			await pullRequests
-				.startAgentReview(named, named.prReview.scopeId, pr.number, detail.headSha || null)
+				.startAgentReview(
+					named,
+					named.prReview.scopeId,
+					pr.number,
+					mode === 'review' ? detail.headSha || null : null
+				)
 				.catch(() => {});
+		if (replaced)
+			await taskArchives
+				.archive(replaced)
+				.catch((error: unknown) => console.warn('[pr-agent] archive failed', error));
 		if (waits) {
 			clients.broadcast('session:event', { key: named, record: null });
 			void noticeLog
@@ -6760,8 +6809,6 @@ void app.whenReady().then(async () => {
 				ref,
 				'review',
 				false,
-				undefined,
-				false,
 				null,
 				false,
 				null,
@@ -6781,10 +6828,10 @@ void app.whenReady().then(async () => {
 	/**
 	 * spec/pull-requests-and-ci#resolve-conflicts: «Resolve conflict» from the «Merge» card. Fresh base and head from GitHub; a task already on the
 	 * PR branch in a worktree merges base into itself, otherwise a new «Conflict #N» task in a worktree on the PR branch under the same name
-	 * (push updates the PR). The merge is the same spec/git#merge: the conflict stays in the tree, the person or the agent resolves it,
-	 * commit and push stay with the person.
+	 * (push updates the PR). The merge is the same spec/git#merge: the conflict stays in the tree and the person
+	 * resolves it; the PR's agent does the same in its own worktree when it is asked.
 	 */
-	handle('prs:resolve-conflicts', async (key, ref, how) => {
+	handle('prs:resolve-conflicts', async (key, ref) => {
 		const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
 			detail = await pullRequests.detail(key.projectId, key.id, ref.scopeId, ref.number, true),
 			pr = detail.summary,
@@ -6861,20 +6908,14 @@ void app.whenReady().then(async () => {
 		const outcome = (await gitHistory.state(task, scopeId))
 			? { status: 'conflicts' as const }
 			: await gitHistory.merge(task, scopeId, pr.head, branches.base);
-		let prompt: string | null = null;
-		if (outcome.status === 'conflicts' && how === 'agent')
-			prompt = `${await gitHistory.agentPrompt(task, scopeId)}\nThis resolves the conflicts of pull request #${pr.number} "${pr.title}" with ${pr.base}; the person finishes the merge and pushes.`;
-		if (created) {
-			if (prompt) task = await store.updateTask(task, { prompt });
-			prompt = null;
-			void launches.request(task).catch(() => {});
-		}
-		return { task: await store.task(task), created, scopeId, status: outcome.status, prompt };
+		if (created) void launches.request(task).catch(() => {});
+		return { task: await store.task(task), created, scopeId, status: outcome.status };
 	});
 	handle('prs:list', async (projectId, taskId, fresh) => {
 		const snapshot = await pullRequests.list(projectId, taskId, fresh);
 		if (!taskId) {
 			prAttention.read(projectId, snapshot);
+			void retirePRAgents(projectId, snapshot).catch(() => {});
 			void triggerEngine?.github(projectId, snapshot).catch(() => {});
 		}
 		return snapshot;
@@ -7165,8 +7206,6 @@ void app.whenReady().then(async () => {
 				{ projectId: r.repo.projectId, id: MAIN_TREE_ID },
 				{ scopeId: r.repo.scopeId, number: r.number },
 				'review',
-				false,
-				options.where,
 				false,
 				options.agent,
 				false,

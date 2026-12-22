@@ -27,10 +27,10 @@ review and a list of what was decided without them.
 - **A change applies to running tasks.** A change of the global level reaches every task that follows it, running ones
   included; a task with its own level keeps it. The change takes effect at once ([Changing the level](#change)).
 - **Which tasks.** A GUI task: solo, [Auto](crew.md#auto) or a named crew's foreman with its workers (a crew runs at its
-  root task's level), whose agent writes code: a read-only agent (a checker's role, a PR review) runs at Off. A CLI task runs at Off: its agent's own terminal asks. A main-tree task runs at Off: it has no
+  root task's level), whose agent writes code: a read-only agent (a checker's role) runs at Off. A CLI task runs at Off: its agent's own terminal asks. A main-tree task runs at Off: it has no
   reviews and no pull request ([Points](reviews.md#points)). A reviewer, an arbiter and a worker have no level of their
-  own. The one exception is a [PR review task](pull-requests-and-ci.md#review-with-agent): it runs at Off for every point
-  but [`prComments`](#pr-comments), which it reads at the global level, in the main tree too.
+  own. The [agent of a PR](pull-requests-and-ci.md#pr-agent) runs at Off for every point
+  but [`prComments`](#pr-comments), which it reads at the global level.
 
 <a id="points"></a>
 
@@ -252,16 +252,16 @@ and `needs-you`; raising the budget resumes it.
 
 ### PR review comments
 
-The agent of a [review task](pull-requests-and-ci.md#review-with-agent) (`Review #N`) leaves each finding with
+The [agent of a PR](pull-requests-and-ci.md#pr-agent) leaves each finding of a review with
 `pr_comment` and says whether it is sure of it (`confident`). When the point is the agent's, a confident comment goes to
 the pull request at once ([Comments in the PR](pull-requests-and-ci.md#review-posting)); every other comment stays a
 draft of the person's review, as at Off. A [PR reviewer](bots.md#pr-reviewer-review) can further restrict direct posting.
 
-- **The level** is the global one: a review task has no level of its own (its task menu has no `Autonomy`). It is read
-  at each `pr_comment`, so a change applies to the next comment. The review task reads no other point and gets no autonomy lines in its brief:
+- **The level** is the global one: the agent of a PR has no level of its own. It is read
+  at each `pr_comment`, so a change applies to the next comment. The agent reads no other point and gets no autonomy lines in its brief:
   the tool's answer tells the agent where each comment went.
 - **The stop list** does not hold these comments back: `Comment on or review pull requests and issues` is for tasks
-  that write code. The review task was started to comment on this pull request.
+  that write code. The agent of a PR is there to comment on it.
 - **No decision row.** A posted comment is its tool call's row in the chat and a row of the deck's
   [PR row](pull-requests-and-ci.md#review-deck); it journals no `autonomy.decided`.
 - **Changing the level** hands nothing over: drafts already saved stay drafts.

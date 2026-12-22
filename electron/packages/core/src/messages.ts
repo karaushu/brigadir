@@ -79,7 +79,6 @@ const uk = {
 	// spec/bots#pr-reviewer
 	'Ready for you': 'Готовий для тебе',
 	'Watched by {bot}': 'Стежить {bot}',
-	'Let {bot} follow': 'Дозволити {bot} стежити',
 	'Open in {bot}': 'Відкрити в {bot}',
 	'Review your change request': 'Переглянь свій запит на зміни',
 	'I’ll review it': 'Перегляну самостійно',
@@ -2620,10 +2619,6 @@ const uk = {
 	'you cannot request changes on your own PR': 'у свого PR не можна попросити змін',
 	'The agent of the PR task makes the fixes. Push only after you confirm.':
 		'Правки робить агент задачі, з якої вийшов PR. Push — лише після твого підтвердження.',
-	'The agent of the task «Review #{n}» makes the fixes in a worktree on {branch}. Push only after you confirm.':
-		'Правки робить агент задачі «Ревʼю #{n}» у worktree на {branch}. Push — лише після твого підтвердження.',
-	'You cannot push to {branch}. The agent opens a separate PR with the fixes, {branch}-fixes → {branch}.':
-		'У branch {branch} писати не можна. Агент зробить окремий PR з правками {branch}-fixes → {branch}.',
 	'Also send the comments to the PR': 'Також надіслати коментарі в PR',
 	Drafts: 'Чернетки',
 	'Hand to the agent': 'Передати агенту',
@@ -2661,16 +2656,45 @@ const uk = {
 	'Waiting for the review': 'Чекає ревʼю',
 	Commented: 'Коментував',
 	'Ask the agent': 'Спитати агента',
+	'The PR’s agent': 'Агент PR',
+	'Files and changes of the agent': 'Файли та зміни агента',
+	'Start with a new agent…': 'Почати з новим агентом…',
+	'Start with a new agent?': 'Почати з новим агентом?',
+	'Archive the chat': 'Архівувати чат',
+	'This chat goes to the archive with its history. A new agent does not remember it. Comments and drafts stay in the pull request.':
+		'Цей чат перейде в архів разом з історією. Новий агент його не памʼятає. Коментарі та чернетки залишаться в PR.',
+	'Hide the agent’s chat': 'Сховати чат агента',
+	'Show the agent’s chat': 'Показати чат агента',
+	'The review waits to start': 'Ревʼю чекає на старт',
+	'It was asked in Slack.': 'Його попросили в Slack.',
+	'Could not reach the agent.': 'Не вдалося звʼязатися з агентом.',
+	'Review this pull request…': 'Зробити ревʼю цього PR…',
+	'Run the tests with two testers': 'Прогнати тести з двома тестерами',
+	'Explain the changes': 'Пояснити зміни',
+	'One agent for this pull request': 'Один агент на весь PR',
+	'It reviews, answers and fixes in this chat and remembers what it found. It can ask the agent of the original task and bring in testers and reviewers.':
+		'Робить ревʼю, відповідає й виправляє в цьому чаті та памʼятає, що знайшов. Може спитати агента задачі й залучити тестерів та ревʼюерів.',
+	'Open the agent’s chat': 'Відкрити чат агента',
+	'Agent’s chat': 'Чат агента',
+	'The agent is working…': 'Агент працює…',
+	'The agent reviews PR #{n}': 'Агент робить ревʼю PR #{n}',
+	'The PR’s agent makes the fixes in its chat. Push only after you confirm.':
+		'Правки зробить агент PR у своєму чаті. Push лише після твого підтвердження.',
+	'You cannot push to {branch}: the fixes stay as commits in the agent’s worktree.':
+		'Ти не можеш робити push у {branch}: правки залишаться комітами в worktree агента.',
+	'The PR’s agent hires them and gathers what they found':
+		'Їх найме агент PR і збере їхні знахідки',
+	'The PR’s agent merges {base} into {head} in its worktree, resolves the conflict and says what it chose. It pushes after you agree.':
+		'Агент PR зіллє {base} у {head} у своєму worktree, розведе конфлікт і скаже, що обрав. Push зробить після твоєї згоди.',
+	'The PR’s agent merges {base} and resolves the conflict; it pushes after you agree.':
+		'Агент PR зіллє {base} і розведе конфлікт; push зробить після твоєї згоди.',
+	'The PR’s agent makes the fixes from the comments': 'Правки за коментарями зробить агент PR',
+	'It is there already and remembers this pull request': 'Уже працює з цим PR і памʼятає його',
 	'requested changes': 'попросив змін',
 	reviewed: 'переглянув',
 	'The agent is thinking…': 'Агент думає…',
 	'The agent could not answer.': 'Агент не зміг відповісти.',
-	'Agent · a draft reply': 'Агент · чернетка відповіді',
-	'Agent · a change for the task': 'Агент · правка для задачі',
-	'Agent · an explanation for you': 'Агент · пояснення для тебе',
-	'Turn into a reply': 'Перетворити на відповідь',
 	Discard: 'Відкинути',
-	'Send to the PR': 'Надіслати в PR',
 	'Only for your own PR': 'Лише для свого PR',
 	Apply: 'Застосувати',
 	Addressee: 'Адресат',
@@ -2711,8 +2735,6 @@ const uk = {
 	'{n} handed to the agent': '{n} передано агенту',
 	'{n} of {total} chosen': '{n} з {total} вибрано',
 	'Reply in the PR': 'Відповісти в PR',
-	'The task «{title}» started': 'Задачу «{title}» запущено',
-	'Reply to the review #{n}': 'Відповісти на ревʼю #{n}',
 	'Quick task started': 'Швидку задачу запущено',
 	'Show the commits': 'Показати коміти',
 	'Opening…': 'Відкриття…',
@@ -2727,7 +2749,6 @@ const uk = {
 	'In the main tree, the branch stays': 'Основне дерево без перемикання branch',
 	'Branch {branch}, dependencies can be installed and run':
 		'Branch {branch}. Можна встановлювати залежності й запускати код.',
-	'Where the agent reviews': 'Де агент робить ревʼю',
 	// spec/pull-requests-and-ci#review-launch, spec/pull-requests-and-ci#review-notes
 	'Review with an agent…': 'Ревʼю з агентом…',
 	'With an agent…': 'З агентом…',
@@ -2735,11 +2756,8 @@ const uk = {
 	'What should the reviewer look at? (optional)': 'На що подивитися ревʼюеру? (необовʼязково)',
 	'What should the reviewers look at? (optional)': 'На що подивитися ревʼюерам? (необовʼязково)',
 	'Notes for the reviewer': 'Нотатки для ревʼюера',
-	'Where the agent works': 'Де',
 	'Who reviews': 'Хто',
 	'file or folder': 'файл або тека',
-	'The foreman passes your notes to each reviewer':
-		'Бригадир передасть твої нотатки кожному ревʼюеру',
 	'Project review notes': 'Нотатки проєкту для ревʼю',
 	'Review notes': 'Нотатки для ревʼю',
 	'Review notes…': 'Нотатки для ревʼю…',
@@ -4067,7 +4085,6 @@ const uk = {
 	'Could not start the review task.': 'Не вдалося запустити задачу ревʼю.',
 	'Could not hand the threads to the agent.': 'Не вдалося передати треди агенту.',
 	'Could not hand the review to the agent.': 'Не вдалося передати ревʼю агенту.',
-	'Could not send the text to the agent.': 'Не вдалося надіслати текст агенту.',
 	'Could not revert {file}.': 'Не вдалося відкотити {file}.',
 	'{file} is not among the task changes.': '{file} немає серед змін задачі.',
 	'Could not open the menu.': 'Не вдалося відкрити меню.',
@@ -4225,7 +4242,6 @@ const uk = {
 		'Гілка PR уже містить base. GitHub оновить стан згодом.',
 	'The merge went through by itself: push it to update the PR.':
 		'Мердж зійшовся сам: зроби push, щоб оновити PR.',
-	'The agent is resolving the conflict.': 'Агент розводить конфлікт.',
 	'Resolve the conflict in the merge strip.': 'Конфлікт — у смузі мерджу.',
 	'Resolve (conflict)': 'Розвести',
 	// spec/pull-requests-and-ci#ci: CI after a merge — runs, steps and deploys.
@@ -4969,7 +4985,6 @@ const uk = {
 	'Waiting for {approvals}': 'Чекає на {approvals}',
 	'Comment (review)': 'Коментар',
 	'No decision': 'Без рішення',
-	'The task agent makes the fixes from the comments': 'Правки за коментарями зробить агент задачі',
 	'Goes to GitHub as {login}.': 'Піде на GitHub від {login}.',
 	'Goes to GitHub.': 'Піде на GitHub.',
 	'General comment': 'Загальний коментар',
@@ -5009,22 +5024,12 @@ const uk = {
 	'GitHub is not connected on {machine}': 'GitHub не підключено на {machine}',
 	'The command is run in the terminal of {machine}; it cannot be typed from a phone.':
 		'Команду запускають у терміналі {machine}; з телефона її не ввести.',
-	'This PR has no task: the agent works in a new task and leaves draft comments.':
-		'Задачі в цього PR немає: агент працюватиме в новій задачі й лишить чернетки коментарів.',
+	'The PR gets an agent of its own: it leaves draft comments and stays in one chat.':
+		'У PR буде свій агент: він лишить чернетки коментарів, а розмова триватиме в одному чаті.',
 	'The agent rereads the PR and leaves comments on the lines. They become drafts of your review: nothing goes to GitHub without you.':
 		'Коментарі агента стануть чернетками ревʼю.',
-	'Reviewer · writes no code': 'Ревʼюер · коду не пише',
 	'The project’s default agent': 'Типовий агент проєкту',
-	'Where it works': 'Де працює',
-	'No checkout: the agent reads the diffs and files from GitHub':
-		'Без checkout: агент читає дифи й файли з GitHub',
-	'The PR branch on {machine} — the agent can run the tests':
-		'Гілка PR на {machine} — агент може запускати тести',
 	'Start the review': 'Запустити ревʼю',
-	'The agent merges {base} into the PR branch in a new task; the merge and the push are yours.':
-		'Агент змерджить {base} у гілку PR у новій задачі; мердж і push — за тобою.',
-	'The agent merges {base} into {head} in a worktree on {machine} and resolves the conflict. The merge and the push are yours; a usual push updates the PR.':
-		'Агент змерджить {base} у {head} у worktree на {machine} й розведе конфлікт. Мердж і push — за тобою, PR оновить звичайний push.',
 	'Resolving by hand is on the computer: the merge strip and the editor are there.':
 		'Вирішити вручну — на компʼютері.',
 	'Hand to the agent (conflict)': 'Доручити агенту',
@@ -5298,10 +5303,8 @@ const uk = {
 		'Пропозиції агента буде видалено. Твої коментарі лишаться.',
 	'No comments yet': 'Коментарів ще немає',
 	'From the agent': 'Від агента',
-	'The agent is reading the PR…': 'Агент читає PR…',
 	'The agent read {n} and has no suggestions.': 'Агент прочитав {n} і пропозицій не має.',
 	'Ask again': 'Спитати ще раз',
-	quickly: 'швидко',
 	'in a worktree': 'у worktree',
 	'Not asked.': 'Не просили.',
 	'GitHub: {reason} Move the comment to a changed line or remove it.':
@@ -5314,6 +5317,9 @@ const uk = {
 	'The agent suggests {decision}: {reason}': 'Агент радить «{decision}»: {reason}',
 	'Writing…': 'Пише…',
 	'Generate from the drafts': 'Згенерувати з чернеток',
+	'Asking the task’s agent': 'Питає агента задачі',
+	'Asked the task’s agent': 'Спитав агента задачі',
+	'Could not ask the task’s agent': 'Не вдалося спитати агента задачі',
 	'Suggestions on review threads': 'Пропозиції до тредів ревʼю',
 	'The agent reads the threads and the code and suggests what to do':
 		'Агент прочитає треди й код і підкаже, що робити',
@@ -5333,10 +5339,6 @@ const uk = {
 	'Hand to the agent to fix': 'Передати агенту на виправлення',
 	'No agent can take the fixes here': 'Тут нема агента, що візьме правки',
 	'No comments or text to hand over': 'Нема коментарів чи тексту для передачі',
-	'The task «{title}» gets {n}. Push only after you confirm.':
-		'Задача «{title}» отримає {n}. Push — лише після твого підтвердження.',
-	'A quick task «Fixes #{n}» on {branch} in the main tree: it switches the tree if it is clean. Push only after you confirm.':
-		'Швидка задача «Виправлення #{n}» на {branch} в основному дереві: перемкне дерево, якщо воно чисте. Push — лише після твого підтвердження.',
 	'GitHub did not accept the review: {reason} The drafts are saved.':
 		'GitHub не прийняв ревʼю: {reason} Чернетки збережено.',
 	'Go to the comment': 'До коментаря',
@@ -5791,7 +5793,6 @@ const english: Partial<Record<MessageKey, string>> = {
 	'No token in Keychain, in SLACK_CI_BOT_TOKEN or in a project’s .env.local.':
 		'No token in the key store, SLACK_CI_BOT_TOKEN or the project’s .env.local.',
 
-	'Where the agent works': 'Where',
 	'Who reviews': 'Who',
 	'PR merged (event)': 'PR merged',
 	'Repeat (schedule)': 'Repeat',

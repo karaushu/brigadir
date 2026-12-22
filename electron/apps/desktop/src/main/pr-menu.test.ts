@@ -51,9 +51,9 @@ describe('the menu of a PR list row (spec/appearance#evolution-redesign)', () =>
 		// Every item has its glyph (spec/search-menus-and-commands#menu-glyphs).
 		expect(items.filter((item) => item && !item.icon)).toEqual([]);
 	});
-	it('leads into the live review task instead of starting another (spec/pull-requests-and-ci#pr-row-menu)', () => {
+	it('leads to the PR’s agent instead of starting another (spec/pull-requests-and-ci#pr-row-menu)', () => {
 		const items = prMenuTemplate('en', { ...base, liveReview: true });
-		expect(labels(items).slice(0, 2)).toEqual(['Start review…', 'Open the review']);
+		expect(labels(items).slice(0, 2)).toEqual(['Start review…', 'Open the agent’s chat']);
 		expect(items.find((item) => item?.id === 'open-review')?.icon).toBe('zoom');
 		expect(items.some((item) => item?.id === 'agent-review')).toBe(false);
 	});
@@ -123,7 +123,7 @@ describe('PRMenus.show', () => {
 				lastDetail: async () => null,
 				detail: async () => ({ ...conflicting, mergeable: 'MERGEABLE', mergeState: 'CLEAN' }),
 				readDraft: async () => emptyReviewDraft(),
-				liveReview: async () => false,
+				agentOf: async () => null,
 				...source,
 			},
 			() => 'en',

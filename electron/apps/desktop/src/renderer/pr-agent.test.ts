@@ -1,79 +1,115 @@
-import { describe, expect, it } from 'vitest';
-import type { AgentTask, PRRef } from '@brigadir/core';
-import { prOwnerTask } from './pr-agent';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AgentTask } from '@brigadir/core';
+import {
+	composeForPRAgent,
+	giveFixes,
+	openPRAgentTask,
+	reviewWithPRAgent,
+	tellPRAgent,
+	usePRColumn,
+} from './pr-agent';
+import { usePRSection } from './pr-section';
+import { useWorkspace } from './store';
+import { useSurfaceLayout } from './surface-layout';
 
-// spec/pull-requests-and-ci#review-form: «Hand to the agent to fix» goes to the PR's task — not archived, in the project, with this PR
-// among its pull requests (the same repo and number, or the same URL) — whoever opened the PR and wherever the modal was opened.
-const URL = 'https://github.com/o/r/pull/7';
-const ref = (patch: Partial<PRRef> = {}): PRRef => ({
-	number: 7,
-	url: URL,
-	title: 'Cart',
-	state: 'OPEN',
-	head: 'feat/cart',
-	base: 'main',
-	...patch,
+// spec/pull-requests-and-ci#pr-agent: one agent per PR — whoever writes to it and wherever the button stands.
+const ref = { scopeId: 's1', number: 7 },
+	main = { id: 'main', projectId: 'p1' } as AgentTask;
+const task = (id: string, patch: Partial<AgentTask> = {}) =>
+	({ id, projectId: 'p1', title: id, status: 'done', ...patch }) as AgentTask;
+const agent = task('agent', { prReview: { ...ref, mode: 'review', base: 'main' } });
+const bridge = {
+	sendCommand: vi.fn(async () => {}),
+	startSession: vi.fn(async () => {}),
+	createAttachment: vi.fn(async () => ({ id: 'att' })),
+	startPullRequestAgent: vi.fn(async () => ({
+		task: agent,
+		created: true,
+		prompt: 'the prompt',
+		count: 1,
+	})),
+	readWorkspace: vi.fn(async () => ({ projects: [], tasks: [] })),
+	readPullRequestReview: vi.fn(async () => null),
+	readPullRequestDetail: vi.fn(async () => null),
+	saveSurfaceLayout: vi.fn(async () => {}),
+};
+beforeEach(() => {
+	vi.clearAllMocks();
+	vi.stubGlobal('window', { brigadir: bridge });
+	usePRColumn.setState({ open: null, draft: '' });
+	usePRSection.setState({ selected: null });
+	useWorkspace.setState({
+		workspace: { projects: [], tasks: [] } as never,
+		selectedTask: null,
+		load: async () => {},
+	});
 });
-const task = (id: string, patch: Partial<AgentTask> = {}): AgentTask =>
-	({
-		id,
-		projectId: 'p1',
-		title: `Task ${id}`,
-		status: 'done',
-		provider: 'claude',
-		...patch,
-	}) as AgentTask;
+const live = (...tasks: AgentTask[]) =>
+	useWorkspace.setState({ workspace: { projects: [], tasks } as never });
 
-describe('prOwnerTask', () => {
-	it('finds the task with the same repo and number', () => {
-		const owner = task('owner', { pullRequests: { s1: ref() } });
-		const tasks = [task('plain'), owner];
-		expect(prOwnerTask(tasks, 'p1', { scopeId: 's1', number: 7 }, URL)).toBe(owner);
-		expect(prOwnerTask(tasks, 'p1', { scopeId: 's1', number: 7 })).toBe(owner);
+describe('the PR’s one agent', () => {
+	it('starts with the words when the PR has none, a long part inside them', async () => {
+		await tellPRAgent(main, ref, 'en', 'Look at this', { name: 'a.ts', text: 'code' });
+		expect(bridge.startPullRequestAgent).toHaveBeenCalledWith(
+			main,
+			ref,
+			'ask',
+			false,
+			null,
+			false,
+			null,
+			'Look at this\n\na.ts\ncode'
+		);
+		expect(bridge.sendCommand).not.toHaveBeenCalled();
 	});
-
-	it('finds the task by the PR URL when the PR is shown from another tree', () => {
-		const owner = task('owner', { pullRequests: { 'worktree-scope': ref() } });
-		expect(prOwnerTask([owner], 'p1', { scopeId: 'main-scope', number: 7 }, URL)).toBe(owner);
-	});
-
-	it('skips an archived task', () => {
-		const archived = task('old', {
-			archived: {
-				at: '2026-12-01T10:00:00.000Z',
-				by: 'manual',
-				status: 'done',
-				worktree: 'removed',
-			},
-			pullRequests: { s1: ref() },
+	it('gets them in its chat when it is there, a long part as an attachment', async () => {
+		live(agent, task('other', { prReview: { ...ref, number: 8, mode: 'review', base: 'main' } }));
+		await tellPRAgent(main, ref, 'en', 'Look at this', { name: 'a.ts', text: 'code' });
+		expect(bridge.startPullRequestAgent).not.toHaveBeenCalled();
+		expect(bridge.sendCommand).toHaveBeenCalledWith(agent, {
+			kind: 'prompt',
+			text: 'Look at this',
+			attachmentIds: ['att'],
 		});
-		expect(prOwnerTask([archived], 'p1', { scopeId: 's1', number: 7 }, URL)).toBeNull();
-		const live = task('live', { pullRequests: { other: ref() } });
-		expect(prOwnerTask([archived, live], 'p1', { scopeId: 's1', number: 7 }, URL)).toBe(live);
 	});
-
-	it('skips a task of another project', () => {
-		const foreign = task('foreign', { projectId: 'p2', pullRequests: { s1: ref() } });
-		expect(prOwnerTask([foreign], 'p1', { scopeId: 's1', number: 7 }, URL)).toBeNull();
+	it('wakes a sleeping host before it sends again', async () => {
+		live(agent);
+		bridge.sendCommand.mockRejectedValueOnce(new Error('no host'));
+		await tellPRAgent(main, ref, 'en', 'Hi');
+		expect(bridge.startSession).toHaveBeenCalledWith(agent);
+		expect(bridge.sendCommand).toHaveBeenCalledTimes(2);
 	});
-
-	it('answers null without a URL when no scope matches', () => {
-		const elsewhere = task('elsewhere', { pullRequests: { other: ref() } });
-		expect(prOwnerTask([elsewhere], 'p1', { scopeId: 's1', number: 7 })).toBeNull();
-		// An empty URL matches nothing, not even a PR recorded with an empty URL.
-		const blank = task('blank', { pullRequests: { other: ref({ url: '' }) } });
-		expect(prOwnerTask([blank], 'p1', { scopeId: 's1', number: 7 }, '')).toBeNull();
-	});
-
-	it('answers null for another number in the same repo', () => {
-		const other = task('other', {
-			pullRequests: { s1: ref({ number: 8, url: 'https://github.com/o/r/pull/8' }) },
+	it('delivers a review or fixes only to an agent that was there: a new one starts with them', async () => {
+		const choice = { agent: null, crew: null, notes: '' };
+		expect(await reviewWithPRAgent(main, ref, 'en', choice)).toBe(true);
+		expect(bridge.sendCommand).not.toHaveBeenCalled();
+		bridge.startPullRequestAgent.mockResolvedValue({
+			task: agent,
+			created: false,
+			prompt: 'again',
+			count: 2,
 		});
-		expect(prOwnerTask([other], 'p1', { scopeId: 's1', number: 7 }, URL)).toBeNull();
+		expect(await reviewWithPRAgent(main, ref, 'en', choice)).toBe(true);
+		expect(await giveFixes(main, ref, 'en', false)).toBe(true);
+		expect(bridge.sendCommand).toHaveBeenCalledTimes(2);
 	});
-
-	it('answers null for a task without pull requests or an empty list', () => {
-		expect(prOwnerTask([task('plain')], 'p1', { scopeId: 's1', number: 7 }, URL)).toBeNull();
-		expect(prOwnerTask([], 'p1', { scopeId: 's1', number: 7 }, URL)).toBeNull();
+	it('answers false when nothing started', async () => {
+		bridge.startPullRequestAgent.mockRejectedValue(new Error('offline'));
+		expect(await reviewWithPRAgent(main, ref, 'en', { agent: null, crew: null, notes: '' })).toBe(
+			false
+		);
+		expect(await giveFixes(main, ref, 'en', false)).toBe(false);
+	});
+	it('takes picked code into the field of the column while there is no agent', async () => {
+		await composeForPRAgent(main, ref, 'en', { name: 'src/a.ts', text: 'line' });
+		expect(usePRColumn.getState()).toEqual({ open: true, draft: 'src/a.ts\n\nline' });
+		expect(usePRSection.getState().selected).toEqual({ projectId: 'p1', ...ref });
+	});
+	it('opens as its PR, never as a task; other tasks open as before', () => {
+		expect(openPRAgentTask(task('plain'))).toBe(false);
+		expect(openPRAgentTask(task('worker', { ...agent, id: 'w', crewTaskId: 'agent' }))).toBe(false);
+		expect(openPRAgentTask(agent)).toBe(true);
+		expect(useSurfaceLayout.getState().layout.sidebarSection).toBe('prs');
+		expect(usePRColumn.getState().open).toBe(true);
 	});
 });

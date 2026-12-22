@@ -3,6 +3,7 @@ import { supervisesReview } from '@brigadir/core';
 import { reviewReason } from './review-reason';
 import { PRRow, author, ChecksGlyph } from './ui/PRRow';
 export { ChecksGlyph };
+import { openPRAgent, openPRAgentTask } from './pr-agent';
 import { openReviewLaunch, type ReviewChoice } from './ReviewLaunch';
 import { taskStatusLabel } from './ProjectBoard';
 import {
@@ -586,15 +587,8 @@ function PRListView({
 				action: 'review',
 				start: (choice) => onAgentReview({ summary: pr }, repo.scopeId, choice),
 			});
-		if (action === 'open-review') {
-			const review = liveReviewTask(useWorkspace.getState().workspace?.tasks ?? [], {
-				projectId: task.projectId,
-				number: pr.number,
-				scopeId: repo.scopeId,
-				repo: repo.name,
-			});
-			if (review) openReviewTask(review, onOpenTask);
-		}
+		if (action === 'open-review')
+			openPRAgent({ projectId: task.projectId, scopeId: repo.scopeId, number: pr.number });
 		if (action === 'conflicts') onResolveConflicts?.(ref);
 		if (action === 'github')
 			void window.brigadir
@@ -1034,7 +1028,7 @@ function PRDetailView({
 							number={detail.summary.number}
 							title={detail.summary.title}
 							run={(choice) => onAgentReview(detail, target.scopeId, choice)}
-							onOpenReview={(review) => openReviewTask(review, onOpenTask)}
+							onOpenReview={(review) => void openPRAgentTask(review)}
 						/>
 					)}
 					{owner && (owner.id !== task.id || owner.projectId !== task.projectId) && (
@@ -1634,16 +1628,10 @@ function OwnFooter({
 		</div>
 	);
 }
-/** spec/pull-requests-and-ci#review-with-agent: the live review task opens with the PR panel on its PR. */
-export function openReviewTask(review: AgentTask, open?: ((task: AgentTask) => void) | undefined) {
-	if (review.prReview)
-		openTaskPR(review, { scopeId: review.prReview.scopeId, number: review.prReview.number });
-	if (open) open(review);
-	else useWorkspace.getState().selectTask(review.projectId, review.id);
-}
 /**
- * spec/pull-requests-and-ci#review-with-agent: `Review with an agent…` opens the launch dialog (spec/pull-requests-and-ci#review-launch). While a review
- * task of this PR is live it is `Open the review`, led by that task's status. Below 300 px it reads `With an agent…`; the name stays whole for VoiceOver.
+ * spec/pull-requests-and-ci#review-with-agent: `Review with an agent…` opens the launch dialog (spec/pull-requests-and-ci#review-launch). A PR that has its
+ * agent gets the way to its chat instead, led by the agent's status; beside the chat itself (no `onOpenReview`) there is nothing to
+ * show. Below 300 px it reads `With an agent…`; the name stays whole for VoiceOver.
  */
 export function AgentReviewButton({
 	locale,
@@ -1668,18 +1656,19 @@ export function AgentReviewButton({
 	action?: 'review' | 'reviewSuggestions';
 	/** A narrow row: the glyph alone, the name in its tooltip. */ iconOnly?: boolean;
 	run(choice: ReviewChoice): Promise<boolean>;
-	onOpenReview(review: AgentTask): void;
+	onOpenReview?: ((review: AgentTask) => void) | undefined;
 }) {
 	const live = useWorkspace((state) =>
 		liveReviewTask(state.workspace?.tasks ?? [], { projectId, number, scopeId, repo })
 	);
 	if (live) {
+		if (!onOpenReview) return null;
 		const status = taskStatusLabel(live, locale);
 		if (iconOnly)
 			return (
 				<IconButton
 					data-open-review
-					label={t(locale, 'Open the review')}
+					label={t(locale, 'Open the agent’s chat')}
 					hint={status}
 					onClick={() => onOpenReview(live)}>
 					<StatusIcon status={live.status} label={status} size={12} />
@@ -1688,8 +1677,7 @@ export function AgentReviewButton({
 		return (
 			<Button data-open-review title={status} onClick={() => onOpenReview(live)}>
 				<StatusIcon status={live.status} label={status} size={12} />
-				{t(locale, 'Open the review')}
-				<Glyph name="zoom" size={11} />
+				{t(locale, 'Agent’s chat')}
 			</Button>
 		);
 	}

@@ -132,17 +132,6 @@ export function ReviewerSettings({
 				{toggle('includeBots', 'Include bots')}
 			</SettingsSection>
 			<SettingsSection title={l('Review')}>
-				<SettingsRow label={l('Where')}>
-					<Segments
-						label={l('Where')}
-						value={s.where}
-						onChange={(where) => update({ where })}
-						options={options([
-							['quick', 'Quickly'],
-							['worktree', 'In a worktree'],
-						])}
-					/>
-				</SettingsRow>
 				<SettingsRow label={l('Who')}>
 					<Segments
 						label={l('Who')}

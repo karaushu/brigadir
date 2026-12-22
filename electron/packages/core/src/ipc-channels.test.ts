@@ -107,65 +107,33 @@ describe('channel table (spec/architecture-and-platform#ipc-boundary, spec/remot
 		expect(last()).toEqual(['p', 's', null]);
 		await bridge.createTask('p', 'hi', 'claude');
 		expect(last()).toEqual(['p', 'hi', 'claude', 'gui', false, undefined, undefined, undefined]);
-		// spec/pull-requests-and-ci#review-crew: the crew of a review goes 8th; without it the tail stays short.
+		// spec/pull-requests-and-ci#pr-agent: after the mode — agent, suggestions, crew, words; what is not chosen is cut from the end.
 		const key = { projectId: 'p', id: 't' },
-			ref = { scopeId: 's', number: 7 };
-		await bridge.startPullRequestAgent(key, ref, 'review', false, 'quick');
-		expect(last()).toEqual([key, ref, 'review', false, 'quick']);
-		await bridge.startPullRequestAgent(key, ref, 'review', false, undefined, null, false, 'review');
-		expect(last()).toEqual([key, ref, 'review', false, null, null, false, 'review']);
-		await bridge.startPullRequestAgent(key, ref, 'review', false, 'worktree', null, true, 'mine');
-		expect(last()).toEqual([key, ref, 'review', false, 'worktree', null, true, 'mine']);
+			ref = { scopeId: 's', number: 7 },
+			opus = { provider: 'claude' as const, model: 'opus', effort: null };
+		await bridge.startPullRequestAgent(key, ref, 'review', false);
+		expect(last()).toEqual([key, ref, 'review', false]);
+		await bridge.startPullRequestAgent(key, ref, 'review', false, null, false, null, '  ');
+		expect(last()).toEqual([key, ref, 'review', false]);
+		await bridge.startPullRequestAgent(key, ref, 'review', false, opus, true);
+		expect(last()).toEqual([key, ref, 'review', false, opus, true]);
+		await bridge.startPullRequestAgent(key, ref, 'review', false, null, false, 'review');
+		expect(last()).toEqual([key, ref, 'review', false, null, false, 'review']);
+		await bridge.startPullRequestAgent(key, ref, 'ask', false, null, false, null, 'Why a queue?');
+		expect(last()).toEqual([key, ref, 'ask', false, null, false, null, 'Why a queue?']);
 		const row = ipcInvokeRows.get('prs:agent-task')!;
-		expect(row.validate([key, ref, 'review', false, null, null, false, 'review'])).toBe(true);
-		// An agent and a crew exclude each other; a fix takes no crew.
-		expect(
-			row.validate([
-				key,
-				ref,
-				'review',
-				false,
-				null,
-				{ provider: 'claude', model: 'opus', effort: null },
-				false,
-				'review',
-			])
-		).toBe(false);
-		expect(row.validate([key, ref, 'fix', false, null, null, false, 'review'])).toBe(false);
-		expect(row.validate([key, ref, 'review', false, null, null, false, '../x'])).toBe(false);
-		// spec/pull-requests-and-ci#review-launch: the person's instructions go 9th, only when there are some.
-		await bridge.startPullRequestAgent(
-			key,
-			ref,
-			'review',
-			false,
-			'quick',
-			null,
-			false,
-			null,
-			'Look at the race'
+		expect(row.validate([key, ref, 'review', false, null, false, 'review', 'Notes'])).toBe(true);
+		expect(row.validate([key, ref, 'ask', false, null, false, null, 'Why a queue?'])).toBe(true);
+		// An agent and a crew exclude each other; a fix takes neither; a question needs its words.
+		expect(row.validate([key, ref, 'review', false, opus, false, 'review'])).toBe(false);
+		expect(row.validate([key, ref, 'fix', false, null, false, 'review'])).toBe(false);
+		expect(row.validate([key, ref, 'fix', false, null, false, null, 'Notes'])).toBe(false);
+		expect(row.validate([key, ref, 'ask', false])).toBe(false);
+		expect(row.validate([key, ref, 'review', false, null, false, '../x'])).toBe(false);
+		expect(row.validate([key, ref, 'review', false, null, false, null, ''])).toBe(false);
+		expect(row.validate([key, ref, 'review', false, null, false, null, 'x'.repeat(16001)])).toBe(
+			false
 		);
-		expect(last()).toEqual([
-			key,
-			ref,
-			'review',
-			false,
-			'quick',
-			null,
-			false,
-			null,
-			'Look at the race',
-		]);
-		await bridge.startPullRequestAgent(key, ref, 'review', false, 'quick', null, false, null, '  ');
-		expect(last()).toEqual([key, ref, 'review', false, 'quick']);
-		expect(row.validate([key, ref, 'review', false, null, null, false, 'review', 'Notes'])).toBe(
-			true
-		);
-		expect(row.validate([key, ref, 'review', false, null, null, false, null, ''])).toBe(false);
-		expect(row.validate([key, ref, 'fix', false, null, null, false, null, 'Notes'])).toBe(false);
-		expect(
-			row.validate([key, ref, 'review', false, null, null, false, null, 'x'.repeat(16001)])
-		).toBe(false);
 		const notes = ipcInvokeRows.get('projects:review-notes')!;
 		expect(notes.validate(['p', { source: 'text', text: 'Check migrations' }])).toBe(true);
 		expect(notes.validate(['p', { source: 'file' }])).toBe(true);

@@ -60,7 +60,7 @@ export function prTask(
 				Object.entries(task.pullRequests ?? {}).some(
 					([scopeId, ref]) =>
 						ref.number === item.number &&
-						((item.url !== undefined && ref.url === item.url) || scopeId === item.scopeId)
+						((!!item.url && ref.url === item.url) || scopeId === item.scopeId)
 				)
 		) ?? null
 	);

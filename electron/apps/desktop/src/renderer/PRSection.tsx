@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
 	botNameTaken,
 	closedToday,
 	commitCount,
+	liveReviewTask,
+	isPRAgent,
+	prTask,
 	MAIN_TREE_ID,
 	newPRChoices,
 	relativeAge,
@@ -19,16 +22,17 @@ import {
 } from '@brigadir/core';
 import { requestForgeAction } from './Forge';
 import { NewPRButton } from './NewPRButton';
-import { ProjectTitlebar, TitlebarTools } from './ProjectBoard';
+import { ProjectTitlebar, taskStatusLabel, TitlebarTools } from './ProjectBoard';
 import { mainTreeTask, sectionHost, type useBoardPRs } from './ProjectPRs';
+import { usePRColumn } from './pr-agent';
+import { PRAgentColumn } from './PRAgentColumn';
 import { PROverview } from './PROverview';
 import { QueueMark, queueReason, type QueueEntry } from './PRQueueRow';
-import type { QuickTaskRequest } from './QuickTask';
 import type { QueueGroups } from './SidebarPRs';
 import { useBotDirectory } from './bots-data';
 import { sectionKey, sectionPR, selectSectionPR, usePRSection, walkable } from './pr-section';
 import { useWorkspace } from './store';
-import { Button, Choice, IconButton } from './ui/Controls';
+import { Button, Choice, IconButton, StatusIcon } from './ui/Controls';
 import { EmptyState } from './ui/EmptyState';
 import { Glyph } from './ui/Glyph';
 import { ListCard, ListRow } from './ui/ListCard';
@@ -43,10 +47,11 @@ type Props = {
 	groups: QueueGroups;
 	workspace: WorkspaceSnapshot;
 	locale: Locale;
-	quickTask(request: QuickTaskRequest): void;
 	search(): void;
 };
 
+/** The page and the agent's column side by side; below this the column stands over the page. */
+const besideWidth = 940;
 /**
  * spec/pull-requests-and-ci#pr-queue: the Pull requests section beside its queue — the page of the chosen PR (the one of a task's work area), or, when
  * nothing needs the person, what is worth a look (spec/pull-requests-and-ci#pr-queue-idle).
@@ -106,11 +111,34 @@ export function PRSection(props: Props) {
 	);
 }
 
-function SectionPage({ groups, workspace, locale, quickTask, prs }: Props) {
+function SectionPage({ groups, workspace, locale, prs }: Props) {
 	const pr = usePRSection((state) => state.selected)!,
 		files = usePRSection((state) => state.files),
 		[task, setTask] = useState<AgentTask | null>(null),
-		[failed, setFailed] = useState(0);
+		[failed, setFailed] = useState(0),
+		frame = useRef<HTMLDivElement>(null),
+		[over, setOver] = useState(false),
+		asked = usePRColumn((state) => state.open),
+		agent = liveReviewTask(workspace.tasks, pr),
+		listed = groups
+			.flatMap(({ entries }) => entries)
+			.find(({ item }) => sectionKey(sectionPR(item)) === sectionKey(pr)),
+		origin = prTask(
+			workspace.tasks.filter((item) => !isPRAgent(item)),
+			pr.projectId,
+			{ scopeId: pr.scopeId, number: pr.number, url: listed?.item.pr.url }
+		);
+	useLayoutEffect(() => {
+		const node = frame.current;
+		if (!node) return;
+		const read = () => setOver(node.clientWidth < besideWidth);
+		read();
+		const observer = new ResizeObserver(read);
+		observer.observe(node);
+		return () => observer.disconnect();
+	}, [Boolean(task)]);
+	// Until the person opens or hides it, the column is there for a PR that has an agent, where it has room of its own.
+	const column = asked ?? (!!agent && !over);
 	useEffect(() => {
 		let active = true;
 		void mainTreeTask(pr.projectId).then(
@@ -131,10 +159,7 @@ function SectionPage({ groups, workspace, locale, quickTask, prs }: Props) {
 		() => ({ scopeId: pr.scopeId, number: pr.number }),
 		[pr.scopeId, pr.number]
 	);
-	const host = useMemo(
-		() => task && sectionHost({ task, target, locale, quickTask }),
-		[task, target, locale]
-	);
+	const host = useMemo(() => task && sectionHost({ task, target, locale }), [task, target, locale]);
 	const line = walkable(groups.flatMap(({ entries }) => entries)),
 		at = line.findIndex(({ item }) => sectionKey(sectionPR(item)) === sectionKey(pr)),
 		// A PR that left the queue (merged here a minute ago) still leads on to the first one.
@@ -151,43 +176,86 @@ function SectionPage({ groups, workspace, locale, quickTask, prs }: Props) {
 			</Delayed>
 		);
 	return (
-		<PROverview
-			task={task}
-			target={target}
-			locale={locale}
-			projectName={workspace.projects.find((item) => item.id === pr.projectId)?.name ?? ''}
-			links={host.links}
-			code={{ ...host.code, filesSlot: files }}
-			nav={
-				line.length > 0 && (
-					<span className={s.nav}>
-						{at >= 0 && (
-							<small>
-								{t(locale, '{n} of {total}')
-									.replace('{n}', String(at + 1))
-									.replace('{total}', String(line.length))}
-							</small>
+		<div className={s.frame} ref={frame}>
+			<PROverview
+				task={task}
+				target={target}
+				agentShown={column}
+				locale={locale}
+				projectName={workspace.projects.find((item) => item.id === pr.projectId)?.name ?? ''}
+				links={host.links}
+				code={{ ...host.code, filesSlot: files }}
+				origin={
+					// spec/pull-requests-and-ci#pr-overview: Tasks leaves the task out while its PR is open, so its PR leads to it.
+					origin && (
+						<Button
+							size="s"
+							variant="ghost"
+							className={s.origin}
+							data-pr-origin={origin.id}
+							title={`${t(locale, 'Open the task')} · ${origin.title}`}
+							onClick={() => useWorkspace.getState().selectTask(origin.projectId, origin.id)}>
+							<StatusIcon
+								status={origin.status}
+								label={taskStatusLabel(origin, locale)}
+								size={12}
+							/>
+							<span>{origin.title}</span>
+						</Button>
+					)
+				}
+				nav={
+					<>
+						{line.length > 0 && (
+							<span className={s.nav}>
+								{at >= 0 && (
+									<small>
+										{t(locale, '{n} of {total}')
+											.replace('{n}', String(at + 1))
+											.replace('{total}', String(line.length))}
+									</small>
+								)}
+								<IconButton
+									label={t(locale, 'Previous pull request')}
+									data-pr-previous
+									disabled={!before}
+									onClick={() => before && selectSectionPR(sectionPR(before.item))}>
+									<Glyph name="chevron-left" size={11} />
+								</IconButton>
+								<IconButton
+									label={t(locale, 'Next pull request')}
+									data-pr-next
+									disabled={!next}
+									onClick={() => next && selectSectionPR(sectionPR(next.item))}>
+									<Glyph name="sidebar-chevron" size={11} />
+								</IconButton>
+							</span>
 						)}
-						<IconButton
-							label={t(locale, 'Previous pull request')}
-							data-pr-previous
-							disabled={!before}
-							onClick={() => before && selectSectionPR(sectionPR(before.item))}>
-							<Glyph name="chevron-left" size={11} />
-						</IconButton>
-						<IconButton
-							label={t(locale, 'Next pull request')}
-							data-pr-next
-							disabled={!next}
-							onClick={() => next && selectSectionPR(sectionPR(next.item))}>
-							<Glyph name="sidebar-chevron" size={11} />
-						</IconButton>
-					</span>
-				)
-			}
-		/>
+						<Button
+							data-pr-agent-toggle
+							aria-pressed={column}
+							data-selected={column || undefined}
+							title={t(locale, column ? 'Hide the agent’s chat' : 'Show the agent’s chat')}
+							onClick={() => usePRColumn.setState({ open: !column })}>
+							{agent && busyAgent.includes(agent.status) ? (
+								<StatusIcon
+									status={agent.status}
+									label={taskStatusLabel(agent, locale)}
+									size={12}
+								/>
+							) : (
+								<Glyph name="generate" size={12} />
+							)}
+							<span className={s.agentWord}>{t(locale, 'Agent')}</span>
+						</Button>
+					</>
+				}
+			/>
+			{column && <PRAgentColumn task={task} target={target} locale={locale} over={over} />}
+		</div>
 	);
 }
+const busyAgent: readonly string[] = ['preparing', 'working', 'needs-you'];
 
 type Ready = { key: Pick<AgentTask, 'projectId' | 'id'>; item: ForgeScope; place: string };
 /** Branches on GitHub without a PR: the projects' main trees and the freshest tasks. At most this many places are read. */

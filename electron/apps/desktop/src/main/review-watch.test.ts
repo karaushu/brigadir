@@ -15,6 +15,7 @@ import {
 	reviewWatchPrompt,
 	watchPromptComments,
 	type ReviewWatchDeps,
+	reviewAgainPrompt,
 } from './review-watch';
 
 // spec/pull-requests-and-ci#review-watch: a review task with `Watch new commits` on reviews each new head of its PR.
@@ -320,14 +321,14 @@ describe('ReviewWatch', () => {
 		expect(text).toContain('- src/b.ts:3 (draft): Rename this');
 		expect(text.indexOf('(in the PR)')).toBeLessThan(text.indexOf('(draft)'));
 		expect(text.trim().endsWith('Leave each new finding with pr_comment.')).toBe(true);
-		expect(text).not.toContain('Your worktree stays');
+		expect(text).not.toContain('Bring your worktree');
 		const isolated = world({
 			review: own,
 			task: task({ launch: { isolation: 'worktree' } as AgentTask['launch'] }),
 		});
 		await isolated.watch.tick();
 		expect(isolated.sent[0]!.text).toContain(
-			'Your worktree stays at the commit you reviewed; read the new commits from the ref.'
+			'Bring your worktree to the new head before you run anything in it: git -C web merge --ff-only refs/brigadir-v2/pr/7'
 		);
 	});
 });
@@ -357,7 +358,7 @@ describe('reviewWatchPrompt', () => {
 			`If ${old.slice(0, 12)} is not an ancestor of the new head, the branch was rewritten`
 		);
 		expect(text).not.toContain('Your comments so far');
-		expect(text).not.toContain('Your worktree stays');
+		expect(text).not.toContain('Bring your worktree');
 	});
 	it('lists at most 100 comments', () => {
 		expect(watchPromptComments).toBe(100);
@@ -387,5 +388,26 @@ describe('reviewWatchPrompt', () => {
 			.filter((line) => line.startsWith('- '));
 		expect(lines[0]).toBe(`- a.ts:5 (in the PR): ${'x'.repeat(200)}`);
 		expect(lines[1]).toBe('- b.ts:2-5 (draft): Range');
+	});
+});
+
+describe('a repeated review in the same chat (spec/pull-requests-and-ci#pr-agent)', () => {
+	const input = {
+		pr: 7,
+		repo: 'web',
+		base: 'c0ffee',
+		to: next,
+		worktree: true,
+		comments: [],
+	};
+	it('reads what is new since the last review, after the earlier findings', () => {
+		const text = reviewAgainPrompt({ ...input, from: old });
+		expect(text).toContain(`${old.slice(0, 12)}..${next.slice(0, 12)}`);
+		expect(text).toContain('Go through your earlier findings first');
+	});
+	it('reads the same head once more when nothing is new', () => {
+		const text = reviewAgainPrompt({ ...input, from: next });
+		expect(text).toContain('refs/brigadir-v2/pr/7');
+		expect(text).toContain('Go through your earlier findings first');
 	});
 });

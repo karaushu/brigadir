@@ -13,7 +13,6 @@ export const reviewerDefaults = {
 	authorMode: 'everyone',
 	authors: '',
 	includeBots: false,
-	where: 'quick',
 	crew: '',
 	watch: true,
 	direct: false,
@@ -35,7 +34,8 @@ export type ReviewerSettings = typeof reviewerDefaults;
 export function isReviewerSettings(v: unknown): v is ReviewerSettings {
 	return (
 		isRecord(v) &&
-		Object.keys(v).length === Object.keys(reviewerDefaults).length &&
+		// A bot's file may name `where`; nothing reads it.
+		Object.keys(v).every((key) => key in reviewerDefaults || key === 'where') &&
 		Object.entries(reviewerDefaults).every(([key, d]) => {
 			const x = v[key];
 			return (
@@ -48,8 +48,7 @@ export function isReviewerSettings(v: unknown): v is ReviewerSettings {
 			);
 		}) &&
 		['only', 'except', 'everyone'].includes(String(v.authorMode)) &&
-		['never', 'ask', 'auto'].includes(String(v.request)) &&
-		['quick', 'worktree'].includes(String(v.where))
+		['never', 'ask', 'auto'].includes(String(v.request))
 	);
 }
 export function reviewerSettings(bot: Pick<Bot, 'settings'>): ReviewerSettings {
@@ -130,7 +129,6 @@ export const reviewGroups = {
 	budget: 'needs',
 	failed: 'needs',
 	timeout: 'needs',
-	offer: 'needs',
 	request: 'needs',
 	queued: 'progress',
 	reviewing: 'progress',
@@ -153,7 +151,7 @@ export function reviewEnded(state: ReviewState) {
 	return state === 'closed' || state === 'merged' || state === 'stopped';
 }
 export function supervisesReview(state: ReviewState) {
-	return !reviewEnded(state) && state !== 'covered' && state !== 'offer';
+	return !reviewEnded(state) && state !== 'covered';
 }
 export type ReviewerRow = {
 	bot: string;
@@ -175,15 +173,7 @@ export type ReviewerRow = {
 	drafts: number;
 	watcher?: string;
 };
-export const reviewActions = [
-	'pause',
-	'resume',
-	'stop',
-	'again',
-	'keep',
-	'claim',
-	'follow',
-] as const;
+export const reviewActions = ['pause', 'resume', 'stop', 'again', 'keep', 'claim'] as const;
 export type SupervisionAction = {
 	kind: 'review';
 	id: string;

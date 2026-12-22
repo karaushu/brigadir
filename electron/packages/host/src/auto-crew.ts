@@ -306,9 +306,21 @@ export class AutoCrewHost extends CrewHost {
 			? null
 			: refusal;
 	}
+	/** spec/crew#auto-reviewers: a hired reviewer writes nothing, so its part has no size and shares files with anyone. */
+	private reads(part: { role: string }) {
+		return this.auto.roles.find((role) => role.id === part.role)?.role === 'reviewer';
+	}
+	private nodeRole(id: string) {
+		return this.deps.context.spec.root.agents.find((agent) => agent.id === id)?.role;
+	}
 	private running() {
 		return this.workers
-			.filter((worker) => !crewWorkerClosed(worker) && worker.zone?.length)
+			.filter(
+				(worker) =>
+					!crewWorkerClosed(worker) &&
+					worker.zone?.length &&
+					this.nodeRole(worker.nodeId) !== 'reviewer'
+			)
 			.map((worker) => ({ name: worker.name, zone: worker.zone!, hireId: worker.hireId }));
 	}
 	private parseParts(input: unknown): AutoHirePart[] {
@@ -443,7 +455,7 @@ export class AutoCrewHost extends CrewHost {
 			throw new Error(
 				"Hire the tests in a hire_workers call of their own: a hire of testers only starts at once, without the person's approval. Call hire_workers again with the tester parts alone, and once more for the other parts."
 			);
-		const parts = autoHireGates(parsed, this.running());
+		const parts = autoHireGates(parsed, this.running(), undefined, (part) => this.reads(part));
 		const refused = parts.filter((part) => part.refused);
 		if (!autoHireable(parts).length)
 			return {
@@ -455,7 +467,11 @@ export class AutoCrewHost extends CrewHost {
 					: 'No part can be hired. Do these parts yourself.',
 			};
 		// spec/autonomy#hiring: at a level that gives the hire to Brigadir, the host decides it by its gates, as a hire of testers.
-		const byHost = testers || this.autoDeps.autonomy?.answer('hire') === 'host';
+		// spec/crew#auto-reviewers: the agent of a PR starts reviewers itself, as testers: they change nothing.
+		const byHost =
+			testers ||
+			(this.deps.context.prReview === true && parts.every((part) => this.reads(part))) ||
+			this.autoDeps.autonomy?.answer('hire') === 'host';
 		const hire: AutoHire = { id: randomUUID(), summary, parts };
 		await this.saveHire(hire, null, byHost);
 		if (!byHost) await this.deps.emit({ kind: 'crew.hire.requested', hire });
@@ -578,7 +594,9 @@ export class AutoCrewHost extends CrewHost {
 		// before a crash are its own parts, not someone else's zone.
 		const parts = autoHireGates(
 			edited ?? pending.parts,
-			this.running().filter((item) => item.hireId !== pending.id)
+			this.running().filter((item) => item.hireId !== pending.id),
+			undefined,
+			(part) => this.reads(part)
 		);
 		// spec/crew#auto-move: a task without isolation moves into a worktree first; the hire goes on in the host that starts there.
 		if (decision.approved && !this.deps.context.worktree && autoHireable(parts).length) {

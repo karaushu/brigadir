@@ -9,7 +9,6 @@ import {
 	t,
 	type AgentTask,
 	type Locale,
-	type PRAgentAnswer,
 	type PRRefKey,
 	type PRThread,
 	type PullRequestDetail,
@@ -69,8 +68,9 @@ export type OverviewLinks = {
 		crumb?: { text: string; start: number | null; end: number | null }
 	): void;
 	openCommitFile?: ((sha: string, diff: FileDiff, fileId: string) => void) | undefined;
-	handToAgent?: ((text: string) => Promise<boolean>) | undefined;
-	/** spec/pull-requests-and-ci#hand-to-agent: review threads of one's own PR; false — nothing went. */ handThreads?:
+	/** spec/pull-requests-and-ci#pr-agent: words for the PR's agent; false — nothing went. */ tellAgent?:
+		((text: string) => Promise<boolean>) | undefined;
+	/** spec/pull-requests-and-ci#hand-to-agent: review threads for the PR's agent; false — nothing went. */ handThreads?:
 		((detail: PullRequestDetail, threads: readonly PRThread[]) => Promise<boolean>) | undefined;
 	/** spec/pull-requests-and-ci#resolve-conflicts: the reason in words when it did not start; null — started. */ resolveConflicts?:
 		((how: 'agent' | 'manual') => Promise<string | null>) | undefined;
@@ -87,7 +87,7 @@ const cardsNarrow = 820;
 /**
  * spec/pull-requests-and-ci#pr-overview: the page of a PR — in the Pull requests section beside the queue and in a task's work area. Tabs:
  * Overview (merge state, summary, description), Code (spec/pull-requests-and-ci#review-form), Conversation (the timeline with «Ask the
- * agent» under each comment) and Checks. The field at the foot is addressed `To the PR | To the agent`. Without `code` — a tab in a window of
+ * agent» under each comment) and Checks. The field at the foot is addressed `To the PR | To the agent`; beside the agent's own chat — only to the PR. Without `code` — a tab in a window of
  * its own — there is no Code tab, and the review opens in the main window.
  */
 export function PROverview({
@@ -98,6 +98,8 @@ export function PROverview({
 	links,
 	code,
 	nav,
+	origin,
+	agentShown = false,
 }: {
 	task: AgentTask;
 	target: PRRefKey;
@@ -106,6 +108,8 @@ export function PROverview({
 	links: OverviewLinks;
 	code?: PRCodeHost | undefined;
 	/** spec/pull-requests-and-ci#pr-queue: the previous and next PR of the queue, at the end of the header. */ nav?: ReactNode;
+	/** spec/pull-requests-and-ci#pr-overview: the way to the task that made the PR. */ origin?: ReactNode;
+	/** spec/pull-requests-and-ci#pr-agent-column: the agent's chat stands beside the page. */ agentShown?: boolean;
 }) {
 	const { detail, detailError, busy, actions, review, viewing } = usePRReview(task, target),
 		limit = useGitHubLimit(locale, detailError),
@@ -113,7 +117,6 @@ export function PROverview({
 		tab: PRTab = page.tab === 'code' && !code ? 'overview' : page.tab,
 		show = (next: PRTab) => showPRTab(task, target, next),
 		[filter, setFilter] = useState<Filter>('all');
-	const [answers, setAnswers] = useState<Record<string, PRAgentAnswer | 'loading' | 'error'>>({});
 	const entries = useMemo(() => (detail ? timeline(detail) : []), [detail]);
 	// spec/pull-requests-and-ci#ci: a merged PR — the deploy in the Merge card and on the Checks tab; a 5 s cache shares the read with the panel.
 	const mergeSha = detail?.summary.state === 'MERGED' ? (detail.mergeSha ?? null) : null,
@@ -175,27 +178,13 @@ export function PROverview({
 			(filter === 'comments' && (entry.kind === 'thread' || entry.kind === 'comment')) ||
 			(filter === 'commits' && entry.kind === 'commits')
 	);
-	async function ask(id: string, question: { threadId: string } | { question: string }) {
-		setAnswers((value) => ({ ...value, [id]: 'loading' }));
-		try {
-			const answer = await window.brigadir.askPullRequestAgent(task, target, question);
-			setAnswers((value) => ({ ...value, [id]: answer }));
-		} catch {
-			setAnswers((value) => ({ ...value, [id]: 'error' }));
-		}
-	}
 	/** spec/notifications-slack-notes-and-schedules#message-classes: a comment GitHub did not take is a toast; the composer keeps the text. */
 	const post = async (body: string) => {
 		const done = await actions.comment(body);
 		if (!done) toastError(t(locale, 'GitHub did not accept the comment.'));
 		return done;
 	};
-	const drop = (id: string) =>
-		setAnswers((value) => {
-			const next = { ...value };
-			delete next[id];
-			return next;
-		});
+	const tell = links.tellAgent;
 	const repo = scopeRepo ? repoName(scopeRepo, projectName) : projectName;
 	const commits = detail.commits.length,
 		passed = detail.checks.filter(
@@ -263,6 +252,7 @@ export function PROverview({
 							<span>{t(locale, 'into')}</span>
 							<code>{pr.base}</code>
 							<span>· {repo}</span>
+							{origin}
 						</div>
 						<div className={styles.tabs}>
 							<Segments
@@ -501,14 +491,8 @@ export function PROverview({
 														thread={entry.thread}
 														locale={locale}
 														busy={busy}
-														answer={answers[entry.id]}
-														ask={() => {
-															void ask(entry.id, { threadId: entry.thread.id });
-														}}
-														drop={() => drop(entry.id)}
+														ask={tell && (() => void tell(aboutThread(entry.thread)))}
 														actions={actions}
-														own={pr.mine}
-														links={pageLinks}
 														open={() => openCode(entry.thread.path, entry.thread.line)}
 													/>
 												) : entry.kind === 'comment' ? (
@@ -518,16 +502,7 @@ export function PROverview({
 														body={entry.body}
 														label={entry.label}
 														locale={locale}
-														answer={answers[entry.id]}
-														ask={() => {
-															void ask(entry.id, {
-																question: `Explain this pull request comment by ${entry.author}: ${entry.body}`,
-															});
-														}}
-														drop={() => drop(entry.id)}
-														post={post}
-														links={pageLinks}
-														own={pr.mine}
+														ask={tell && (() => void tell(aboutComment(entry.author, entry.body)))}
 													/>
 												) : entry.kind === 'commits' ? (
 													filter === 'commits' ? (
@@ -599,19 +574,6 @@ export function PROverview({
 										{!shown.length && (
 											<p className={styles.hint}>{t(locale, 'Nothing here yet')}</p>
 										)}
-										{Object.entries(answers)
-											.filter(([id]) => id.startsWith('question:'))
-											.map(([id, answer]) => (
-												<AgentAnswer
-													key={id}
-													answer={answer}
-													locale={locale}
-													own={pr.mine}
-													drop={() => drop(id)}
-													post={post}
-													links={pageLinks}
-												/>
-											))}
 									</div>
 								</div>
 							)}
@@ -620,10 +582,7 @@ export function PROverview({
 									locale={locale}
 									busy={busy}
 									post={post}
-									ask={(question) => {
-										void ask(`question:${Date.now()}`, { question });
-										show('conversation');
-									}}
+									ask={agentShown ? undefined : tell}
 								/>
 							)}
 						</div>
@@ -1183,23 +1142,15 @@ function ThreadEntry({
 	thread,
 	locale,
 	busy,
-	answer,
 	ask,
-	drop,
 	actions,
-	own,
-	links,
 	open,
 }: {
 	thread: PRThread;
 	locale: Locale;
 	busy: boolean;
-	answer: PRAgentAnswer | 'loading' | 'error' | undefined;
-	ask(): void;
-	drop(): void;
+	ask: (() => void) | undefined;
 	actions: ReturnType<typeof usePRReview>['actions'];
-	own: boolean;
-	links: OverviewLinks;
 	open(): void;
 }) {
 	const [first, ...replies] = thread.comments,
@@ -1306,13 +1257,12 @@ function ThreadEntry({
 							<Glyph name="bubble" size={11} />
 							{t(locale, 'Reply')}
 						</Button>
-						{(help.state === 'off' || (help.state === 'idle' && !help.handed)) && (
+						{((help.state === 'off' && ask) || (help.state === 'idle' && !help.handed)) && (
 							<Button
 								variant="ghost"
-								data-selected={answer !== undefined || undefined}
 								onClick={() => {
 									if (help.state === 'idle') agent.ask([thread]);
-									else ask();
+									else ask?.();
 								}}>
 								<Glyph name="generate" size={11} />
 								{t(locale, 'Ask the agent')}
@@ -1329,20 +1279,6 @@ function ThreadEntry({
 						</Button>
 					</div>
 				)}
-				{answer !== undefined && (
-					<AgentAnswer
-						answer={answer}
-						locale={locale}
-						own={own}
-						drop={drop}
-						post={reply}
-						links={links}
-						use={(setReplyText) => {
-							setComposing(true);
-							setReplying(setReplyText);
-						}}
-					/>
-				)}
 			</div>
 		</div>
 	);
@@ -1353,24 +1289,14 @@ function CommentEntry({
 	body,
 	label,
 	locale,
-	answer,
 	ask,
-	drop,
-	post,
-	links,
-	own,
 }: {
 	author: string;
 	at: string;
 	body: string;
 	label?: string | undefined;
 	locale: Locale;
-	answer: PRAgentAnswer | 'loading' | 'error' | undefined;
-	ask(): void;
-	drop(): void;
-	post(body: string): Promise<boolean>;
-	links: OverviewLinks;
-	own: boolean;
+	ask: (() => void) | undefined;
 }) {
 	return (
 		<div className={styles.entry}>
@@ -1395,179 +1321,26 @@ function CommentEntry({
 				<div className={styles.text}>
 					<CommentText text={body} />
 				</div>
-				<div className={styles.row} data-entry-actions>
-					<Button variant="ghost" data-selected={answer !== undefined || undefined} onClick={ask}>
-						<Glyph name="generate" size={11} />
-						{t(locale, 'Ask the agent')}
-					</Button>
-				</div>
-				{answer !== undefined && (
-					<AgentAnswer
-						answer={answer}
-						locale={locale}
-						own={own}
-						drop={drop}
-						post={post}
-						links={links}
-					/>
-				)}
-			</div>
-		</div>
-	);
-}
-/** The agent's answer under a comment: an explanation, a reply draft or an edit. */
-function AgentAnswer({
-	answer,
-	locale,
-	own,
-	drop,
-	post,
-	links,
-	use,
-}: {
-	answer: PRAgentAnswer | 'loading' | 'error';
-	locale: Locale;
-	own: boolean;
-	drop(): void;
-	post(body: string): Promise<boolean>;
-	links: OverviewLinks;
-	use?: (text: string) => void;
-}) {
-	const [editing, setEditing] = useState(false),
-		[text, setText] = useState(typeof answer === 'object' ? answer.text : ''),
-		[busy, setBusy] = useState(false);
-	useEffect(() => {
-		if (typeof answer === 'object') setText(answer.text);
-	}, [answer]);
-	if (answer === 'loading')
-		return (
-			<div className={styles.agent} role="status">
-				<div className={styles.agentHead}>
-					<Glyph name="generate" size={11} />
-					<span>{t(locale, 'The agent is thinking…')}</span>
-				</div>
-			</div>
-		);
-	if (answer === 'error')
-		return (
-			<div className={styles.agent} data-error role="alert">
-				<div className={styles.agentHead}>
-					<Glyph name="generate" size={11} />
-					<span>{t(locale, 'The agent could not answer.')}</span>
-					<span className={styles.space} />
-					<Button variant="ghost" onClick={drop}>
-						{t(locale, 'Hide')}
-					</Button>
-				</div>
-			</div>
-		);
-	const heading = t(
-		locale,
-		answer.kind === 'reply'
-			? 'Agent · a draft reply'
-			: answer.kind === 'change'
-				? 'Agent · a change for the task'
-				: 'Agent · an explanation for you'
-	);
-	return (
-		<div className={styles.agent} data-kind={answer.kind}>
-			<div className={styles.agentHead}>
-				<Glyph name="generate" size={11} />
-				<span>{heading}</span>
-			</div>
-			{editing ? (
-				<TextArea
-					className={styles.agentEdit}
-					aria-label={heading}
-					value={text}
-					autoFocus
-					onChange={(event) => setText(event.target.value)}
-				/>
-			) : (
-				<div className={styles.agentText}>
-					<CommentText text={text} />
-				</div>
-			)}
-			<div className={styles.row}>
-				<span className={styles.space} />
-				{answer.kind === 'explanation' && (
-					<>
-						<Button variant="ghost" onClick={drop}>
-							{t(locale, 'Hide')}
-						</Button>
-						<Button
-							onClick={() => {
-								if (use) use(text);
-								else {
-									setEditing(true);
-								}
-							}}>
-							{t(locale, 'Turn into a reply')}
-						</Button>
-					</>
-				)}
-				{answer.kind === 'reply' && (
-					<>
-						<Button variant="ghost" onClick={drop}>
-							{t(locale, 'Discard')}
-						</Button>
-						<Button onClick={() => setEditing((value) => !value)}>
-							{t(locale, editing ? 'Done' : 'Edit')}
-						</Button>
-						<Button
-							appearance="primary"
-							disabled={busy || !text.trim()}
-							onClick={() => {
-								setBusy(true);
-								void post(text).then((done) => {
-									setBusy(false);
-									if (done) drop();
-								});
-							}}>
-							{t(locale, 'Send to the PR')}
-						</Button>
-					</>
-				)}
-				{answer.kind === 'change' && (
-					<>
-						<Button variant="ghost" onClick={drop}>
-							{t(locale, 'Discard')}
-						</Button>
-						<Button
-							appearance="primary"
-							disabled={busy || !links.handToAgent}
-							title={own ? undefined : t(locale, 'Only for your own PR')}
-							onClick={() => {
-								setBusy(true);
-								void links.handToAgent!(text).then((done) => {
-									setBusy(false);
-									if (done) drop();
-								});
-							}}>
+				{ask && (
+					<div className={styles.row} data-entry-actions>
+						<Button variant="ghost" onClick={ask}>
 							<Glyph name="generate" size={11} />
-							{t(locale, 'Apply')}
+							{t(locale, 'Ask the agent')}
 						</Button>
-					</>
-				)}
-				{answer.kind === 'explanation' && editing && (
-					<Button
-						appearance="primary"
-						disabled={busy || !text.trim()}
-						onClick={() => {
-							setBusy(true);
-							void post(text).then((done) => {
-								setBusy(false);
-								if (done) drop();
-							});
-						}}>
-						{t(locale, 'Send to the PR')}
-					</Button>
+					</div>
 				)}
 			</div>
 		</div>
 	);
 }
-/** The field at the bottom of Overview: `У PR` — a comment on the PR on GitHub, `Агенту` — a question about the PR whose answer only you see. */
+/** What `Ask the agent` says for the person (rule 12); the code stays as it is until they ask for a change. */
+const aboutThread = (thread: PRThread) =>
+	`Look at this review thread on ${thread.path}:${thread.line ?? '?'}. Is it right, what does it ask for, and what would you answer or change? Change nothing yet.\n${thread.comments
+		.map((comment) => `${comment.author}: ${comment.body}`)
+		.join('\n')}`;
+const aboutComment = (author: string, body: string) =>
+	`Look at this comment by ${author} on the pull request. What does it mean, and what would you answer or change? Change nothing yet.\n${body}`;
+/** The field at the foot of the page: a comment on the PR on GitHub, or a message to the PR's agent (`ask`; none — its chat is beside the page). */
 function Composer({
 	locale,
 	busy,
@@ -1577,17 +1350,15 @@ function Composer({
 	locale: Locale;
 	busy: boolean;
 	post(body: string): Promise<boolean>;
-	ask(question: string): void;
+	ask: ((text: string) => Promise<boolean>) | undefined;
 }) {
-	const [to, setTo] = useState<'pr' | 'agent'>('agent'),
+	const [chosen, setTo] = useState<'pr' | 'agent'>('agent'),
+		to = ask ? chosen : 'pr',
 		[text, setText] = useState(''),
 		input = useRef<HTMLInputElement>(null);
 	const send = async () => {
 		if (!text.trim()) return;
-		if (to === 'agent') {
-			ask(text);
-			setText('');
-		} else if (await post(text)) setText('');
+		if (await (to === 'agent' && ask ? ask(text) : post(text))) setText('');
 	};
 	// spec/pull-requests-and-ci#pr-overview: the field is the composer's glass island (ui/ComposerIsland, rule 17) floating over the
 	// page's foot — the text on top, the addressee and Send in the row under it.
@@ -1621,26 +1392,28 @@ function Composer({
 			</ComposerText>
 			<ComposerBar
 				attach={
-					<Segments
-						label={t(locale, 'Addressee')}
-						value={to}
-						onChange={(value) => {
-							setTo(value as 'pr' | 'agent');
-							input.current?.focus();
-						}}
-						options={[
-							{
-								value: 'pr',
-								label: t(locale, 'To the PR'),
-								icon: <Glyph name="github" size={11} />,
-							},
-							{
-								value: 'agent',
-								label: t(locale, 'To the agent'),
-								icon: <Glyph name="generate" size={11} />,
-							},
-						]}
-					/>
+					ask && (
+						<Segments
+							label={t(locale, 'Addressee')}
+							value={to}
+							onChange={(value) => {
+								setTo(value as 'pr' | 'agent');
+								input.current?.focus();
+							}}
+							options={[
+								{
+									value: 'pr',
+									label: t(locale, 'To the PR'),
+									icon: <Glyph name="github" size={11} />,
+								},
+								{
+									value: 'agent',
+									label: t(locale, 'To the agent'),
+									icon: <Glyph name="generate" size={11} />,
+								},
+							]}
+						/>
+					)
 				}>
 				<IconButton
 					appearance="primary"

@@ -41,6 +41,8 @@ export type PanelHost = {
 	/** spec/pull-requests-and-ci#resolve-conflicts: by hand (the Conflicts dialog) unless `how` hands it to the agent. */
 	prResolveConflicts(ref: Ref, how?: 'agent' | 'manual'): void;
 	prHandThreads(detail: PullRequestDetail, ref: Ref, threads: PRThread[]): Promise<void>;
+	/** spec/pull-requests-and-ci#pr-agent: words for the PR's agent; false — nothing went. */
+	prTell(ref: Ref, text: string): Promise<boolean>;
 	ciFix(scopeId: string, detail: CIRunDetail, job: CIJob, step: CIStep | null, pr?: number): void;
 };
 /** The actions on the wire, one per host method plus the shared fields and the task-state helpers. */
@@ -61,6 +63,7 @@ export type PanelWireAction =
 	| { kind: 'prFix'; ref: Ref; sendComments: boolean }
 	| { kind: 'prReview'; ref: Ref; choice: ReviewChoice }
 	| { kind: 'prResolveConflicts'; ref: Ref; how?: 'agent' | 'manual' }
+	| { kind: 'prTell'; ref: Ref; text: string }
 	| { kind: 'prHandThreads'; ref: Ref; detail: PullRequestDetail; threads: PRThread[] }
 	| {
 			kind: 'ciFix';
@@ -124,6 +127,7 @@ export function remotePanelHost(
 			if (!(await request({ kind: 'prHandThreads', ref, detail, threads })))
 				throw new Error('The main window did not hand the threads over.');
 		},
+		prTell: (ref, text) => request({ kind: 'prTell', ref, text }),
 		ciFix: (scopeId, detail, job, step, pr) =>
 			send({ kind: 'ciFix', scopeId, detail, job, step, pr: pr ?? null }),
 	};
@@ -222,6 +226,8 @@ export function runPanelAction(
 				() => true,
 				() => false
 			);
+		case 'prTell':
+			return host.prTell(action.ref, action.text);
 		case 'ciFix':
 			return (
 				host.ciFix(action.scopeId, action.detail, action.job, action.step, action.pr ?? undefined),

@@ -169,7 +169,7 @@ async function fixture() {
 		restart: () => {
 			engine = new PRReviewer(deps);
 		},
-		act: (op: 'stop' | 'claim' | 'again' | 'keep' | 'follow') =>
+		act: (op: 'stop' | 'claim' | 'again' | 'keep') =>
 			engine.action({
 				kind: 'review',
 				id: 'scout',
@@ -198,15 +198,14 @@ it('claims one PR across bots, saves sorted JSON and passes Reviewer options', a
 		inProgress: { head },
 	});
 	expect(reviewOptions(h.bot, r)).toMatchObject({
-		where: 'quick',
 		crew: null,
 		watch: true,
 		notes: 'Check totals',
 		tokenBudget: { codex: 500000, claude: 500000 },
 		startedBy: { bot: 'scout', trigger: 'trigger' },
 	});
-	h.bot.settings = { ...reviewerDefaults, crew: 'review', where: 'worktree' };
-	expect(reviewOptions(h.bot, r)).toMatchObject({ where: 'worktree', crew: 'review' });
+	h.bot.settings = { ...reviewerDefaults, crew: 'review' };
+	expect(reviewOptions(h.bot, r)).toMatchObject({ crew: 'review' });
 });
 it('keeps one live request across restart and clears it on a failing check, claim or new verdict', async () => {
 	const h = await fixture();
@@ -368,7 +367,7 @@ it('requests changes only for a posted blocker, waits seven days and sends one a
 	await h.act('keep');
 	expect(h.rows().rows[0]?.state).toBe('author');
 });
-it('follows a personal review starting with the next head without claiming the first verdict', async () => {
+it('works in the PR’s agent that is there already instead of starting another (spec/bots#pr-reviewer)', async () => {
 	const h = await fixture();
 	h.tasks.push({
 		projectId: 'p',
@@ -379,16 +378,23 @@ it('follows a personal review starting with the next head without claiming the f
 	});
 	h.draft.agentReview = { taskId: 'mine', head, watch: false };
 	await h.take();
-	expect(h.rows().requests[0]).toMatchObject({ kind: 'review', row: { state: 'offer' } });
-	await h.act('follow');
+	expect(h.launch).not.toHaveBeenCalled();
+	expect(h.deps.send).toHaveBeenCalledOnce();
+	expect(vi.mocked(h.deps.send).mock.calls[0]![0].id).toBe('mine');
+	expect(h.rows().rows[0]).toMatchObject({ state: 'reviewing', task: { id: 'mine' } });
+	expect(h.draft.agentReview).toMatchObject({ taskId: 'mine', supervisor: 'scout' });
+});
+it('reads a record that waited for «Let the bot follow» as stopped, not as damaged', async () => {
+	const h = await fixture();
+	await h.take();
+	const saved = await h.record();
+	saved.reason.state = 'offer' as never;
+	saved.inProgress = null;
+	const [name] = await readdir(h.dir);
+	await writeFile(join(h.dir, name!), jsonText(saved));
 	h.restart();
 	await h.refresh();
-	expect(h.launch).not.toHaveBeenCalled();
-	expect(h.deps.send).not.toHaveBeenCalled();
-	expect(h.rows().rows[0]).toMatchObject({ rounds: 0, reviewed: null });
-	h.pr.headSha = 'b'.repeat(40);
-	await h.refresh();
-	expect(h.deps.send).toHaveBeenCalledOnce();
+	expect(h.rows()).toMatchObject({ invalid: false, rows: [{ state: 'stopped' }], requests: [] });
 });
 it('leaves a held task on its existing budget card without counting a round', async () => {
 	const h = await fixture();

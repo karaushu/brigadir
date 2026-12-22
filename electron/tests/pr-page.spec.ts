@@ -242,3 +242,79 @@ test('on an own PR the agent suggests under each thread by a click, and a reply 
 		await close();
 	}
 });
+
+test('one agent answers and reviews a PR in the column beside its page, and is no task of its own (spec/pull-requests-and-ci#pr-agent, spec/pull-requests-and-ci#pr-agent-column) @area:pr', async () => {
+	test.setTimeout(240000);
+	const { app, close, page, errors, root } = await launchPRFixture(language);
+	const agents = async () => {
+		const dir = join(root, 'data/projects/project/tasks'),
+			found: any[] = [];
+		for (const id of await readdir(dir))
+			try {
+				const { task } = JSON.parse(await readFile(join(dir, id, 'task.json'), 'utf8'));
+				if (task.prReview) found.push(task);
+			} catch {
+				/* not written yet */
+			}
+		return found;
+	};
+	try {
+		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1560, 940));
+		await page.locator('[data-rail-section=prs]').click();
+		await page.locator('[data-queue-group=needs] [data-queue-pr="421"]').click();
+		const column = page.locator('[data-pr-agent="421"]'),
+			toggle = page.locator('[data-pr-agent-toggle]');
+		// No agent yet: the column waits to be opened and offers where to begin.
+		await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+		await toggle.click();
+		await expect(column.locator('[data-pr-agent-action]')).toHaveCount(3);
+		await shot(app, page, '9-agent-start');
+		await column.locator('textarea').fill('Is the badge right?');
+		await column.locator('textarea').press('Enter');
+		await expect(column.locator('[data-pr-agent-start]')).toHaveCount(0, { timeout: 60000 });
+		await expect(column.getByText('Is the badge right?').first()).toBeVisible({ timeout: 60000 });
+		await expect(column.locator('[data-pr-review-again]')).toBeVisible({ timeout: 90000 });
+		await shot(app, page, '9-agent-chat');
+		expect(await agents()).toMatchObject([
+			{ prReview: { number: 421, mode: 'review' }, launch: { isolation: 'worktree' } },
+		]);
+		// A review from the same place goes into the same chat.
+		await column.locator('[data-pr-review-again]').click();
+		await expect(page.locator('[data-review-launch]')).toBeVisible();
+		await shot(app, page, '9-agent-launch');
+		await page.keyboard.press('Control+Enter');
+		await expect(page.locator('[data-review-launch]')).toHaveCount(0, { timeout: 60000 });
+		await expect(column.getByText(/pull request #421/).first()).toBeVisible({
+			timeout: 60000,
+		});
+		expect(await agents()).toHaveLength(1);
+		// The chat stands beside the code too and has a full view of its own.
+		await page.locator('[data-pr-page-tab=code]').click();
+		await expect(page.locator('[data-pr-code] [role=log]')).toBeVisible({ timeout: 60000 });
+		await shot(app, page, '9-agent-code');
+		await column.locator('header button').nth(-2).click();
+		await page.getByRole('menuitem').first().click();
+		await expect(page.locator('[data-task-repo-line]')).toBeVisible({ timeout: 30000 });
+		await expect(page.locator('[data-sidebar-prs]')).toBeVisible();
+		await shot(app, page, '9-agent-full');
+		await page
+			.locator('[data-task-repo-line]')
+			.getByRole('button', { name: 'PR #421', exact: true })
+			.click();
+		await expect(column).toBeVisible();
+		// What the agent left for the person opens in the code.
+		await column.getByRole('button', { name: /^(Continue review|Продовжити ревʼю)$/ }).click();
+		await expect(page.locator('[data-pr-code="421"]')).toBeVisible();
+		// Hidden, it stays with its PR; Tasks has no row for it.
+		await column.locator('[data-pr-agent-hide]').click();
+		await expect(column).toHaveCount(0);
+		await shot(app, page, '9-agent-hidden');
+		const id = (await agents())[0].id;
+		await page.locator('[data-rail-section=tasks]').click();
+		await expect(page.locator('[data-sidebar-list]')).toBeVisible();
+		await expect(page.locator(`[data-sidebar-list] [data-task-id="${id}"]`)).toHaveCount(0);
+		expect(errors).toEqual([]);
+	} finally {
+		await close();
+	}
+});

@@ -23,18 +23,23 @@ import {
 import { Glyph } from './ui/Glyph';
 import { PRStateGlyph } from './ui/PRGlyphs';
 import { resolveToast, showToast, toastError } from './ui/Toast';
-import { ChecksGlyph, openReviewTask } from './PullRequestPanel';
-import { openReviewLaunch, type ReviewChoice } from './ReviewLaunch';
+import { ChecksGlyph } from './PullRequestPanel';
+import { openReviewLaunch } from './ReviewLaunch';
 import type { PRCodeHost } from './PRCode';
 import type { OverviewLinks } from './PROverview';
-import { openTaskPR } from './task-state';
-import { deliverPrompt, prFixQuickTask } from './pr-agent';
+import {
+	askPRAgent,
+	composeForPRAgent,
+	deliverPrompt,
+	giveFixes,
+	openPRAgent,
+	reviewWithPRAgent,
+} from './pr-agent';
 import { startConflicts } from './pr-conflicts';
 import { handThreads } from './pr-hand';
 import { showPRTab } from './pr-review';
 import { selectSectionPR, sectionPR, sectionTask } from './pr-section';
 import { useWorkspace } from './store';
-import type { QuickTaskRequest } from './QuickTask';
 import p from './ProjectPRs.module.css';
 
 export type BoardPR = {
@@ -217,155 +222,41 @@ export function TaskPRBadges({
 	);
 }
 
-/** spec/pull-requests-and-ci#review-with-agent from the section: the review task starts on the main tree's key and opens on its PR. A failure stays in the launch dialog, so it answers false and shows nothing itself. */
-async function startAgentReview(
-	item: { projectId: string; scopeId: string; number: number },
-	locale: Locale,
-	{ where, agent, crew, notes }: ReviewChoice,
-	suggestions = false
-): Promise<boolean> {
-	const ref = { scopeId: item.scopeId, number: item.number };
-	try {
-		const result = await window.brigadir.startPullRequestAgent(
-			await mainTreeTask(item.projectId),
-			ref,
-			'review',
-			false,
-			where,
-			crew ? null : agent,
-			suggestions,
-			crew,
-			notes
-		);
-		openTaskPR(result.task, {
-			scopeId: result.task.prReview?.scopeId ?? ref.scopeId,
-			number: ref.number,
-		});
-		const started = t(locale, 'The task «{title}» started').replace('{title}', result.task.title),
-			open = () => useWorkspace.getState().selectTask(result.task.projectId, result.task.id);
-		// spec/pull-requests-and-ci#review-with-agent: from the Code tab the review task opens at once.
-		if (suggestions) {
-			open();
-			showToast(started);
-		} else showToast(started, { label: t(locale, 'Open'), run: open });
-		return true;
-	} catch {
-		return false;
-	}
-}
-
 /**
  * spec/pull-requests-and-ci#pr-queue: where the page of a PR in the section sends its work. Its key is the main tree's hidden record, so drafts,
- * the summary and GitHub writes take the same path as from the main tree; what needs an agent goes where it lives already — a quick
- * task, the review task (spec/pull-requests-and-ci#review-with-agent), the PR's own task.
+ * the summary and GitHub writes take the same path as from the main tree; everything for an agent goes to the PR's own one
+ * (spec/pull-requests-and-ci#pr-agent).
  */
 export function sectionHost({
 	task,
 	target,
 	locale,
-	quickTask,
 }: {
 	task: AgentTask;
 	target: PRRefKey;
 	locale: Locale;
-	quickTask(request: QuickTaskRequest): void;
 }): { code: PRCodeHost; links: OverviewLinks } {
-	const openTask = (item: AgentTask) => useWorkspace.getState().selectTask(item.projectId, item.id);
-	const ask = (text: string, name?: string, after?: string) =>
-		quickTask({
-			projectId: task.projectId,
-			scopeId: target.scopeId,
-			context: [
-				{
-					icon: 'code',
-					label: name
-						? name.split('/').at(-1)!
-						: t(locale, 'PR #{n}').replace('{n}', String(target.number)),
-					text: [name, text, after].filter(Boolean).join('\n\n'),
-				},
-			],
-		});
 	return {
 		links: {
 			openFile: () => {},
 			resolveConflicts: (how) =>
-				startConflicts({ task, ref: target, how, locale, deliver: deliverPrompt, openTask }),
-			handThreads: (detail, threads) =>
-				handThreads({
+				startConflicts({
 					task,
 					ref: target,
-					detail,
-					threads,
+					how,
 					locale,
-					mainTree: true,
-					quickTask: (request) => quickTask({ projectId: task.projectId, ...request }),
-					openTask,
+					openTask: (item) => useWorkspace.getState().selectTask(item.projectId, item.id),
 				}),
-			handToAgent: async (text) => {
-				const owner = prTask(
-					useWorkspace.getState().workspace?.tasks ?? [],
-					task.projectId,
-					target
-				);
-				if (!owner) {
-					ask(text);
-					return true;
-				}
-				try {
-					await deliverPrompt(owner, text);
-					showToast(t(locale, 'Handed to the agent'), {
-						label: t(locale, 'Open'),
-						run: () => openTask(owner),
-					});
-					return true;
-				} catch {
-					toastError(t(locale, 'Could not send the text to the agent.'));
-					return false;
-				}
-			},
+			handThreads: (detail, threads) => handThreads(task, target, detail, threads, locale),
+			tellAgent: (text) => askPRAgent(task, target, locale, text),
 		},
 		code: {
 			mainTree: true,
-			onCompose: async (text, _focus, _immediate, name, after) => {
-				ask(text, name, after);
-				return true;
-			},
+			onCompose: (text, _focus, _immediate, name, after) =>
+				composeForPRAgent(task, target, locale, { name, text, after }),
 			onDeliver: (text, to) => deliverPrompt(to, text),
-			onAgentReview: (choice) =>
-				startAgentReview(
-					{ projectId: task.projectId, scopeId: target.scopeId, number: target.number },
-					locale,
-					choice,
-					true
-				),
-			onOpenReview: (review) => openReviewTask(review),
-			onAgentFix: async (sendComments, owner) => {
-				try {
-					// spec/pull-requests-and-ci#finish-review: the PR's own task gets the fixes in its chat.
-					if (owner) {
-						const result = await window.brigadir.startPullRequestAgent(
-							task,
-							target,
-							'fix',
-							sendComments
-						);
-						await deliverPrompt(result.task, result.prompt);
-						showToast(
-							t(locale, '{n} handed to the agent').replace(
-								'{n}',
-								handedCount(locale, result.count, result.threads ?? 0)
-							),
-							{ label: t(locale, 'Open'), run: () => openTask(result.task) }
-						);
-						return true;
-					}
-					quickTask({ projectId: task.projectId, ...(await prFixQuickTask(task, target, locale)) });
-					return true;
-				} catch {
-					toastError(t(locale, 'Could not read the pull request.'));
-					return false;
-				}
-			},
+			onAgentReview: (choice) => reviewWithPRAgent(task, target, locale, choice, true),
+			onAgentFix: (sendComments) => giveFixes(task, target, locale, sendComments),
 		},
 	};
 }
@@ -397,24 +288,15 @@ export async function queueRowMenu(item: BoardPR, locale: Locale) {
 			number: pr.number,
 			title: pr.title,
 			action: 'review',
-			start: (choice) =>
-				startAgentReview({ projectId, scopeId, number: pr.number }, locale, choice),
+			start: (choice) => reviewWithPRAgent(task, ref, locale, choice),
 		});
-	if (action === 'open-review') {
-		const review = liveReviewTask(useWorkspace.getState().workspace?.tasks ?? [], {
-			projectId,
-			number: pr.number,
-			scopeId,
-		});
-		if (review) openReviewTask(review);
-	}
+	if (action === 'open-review') openPRAgent(sectionPR(item));
 	if (action === 'conflicts') {
 		const reason = await startConflicts({
 			task,
 			ref,
 			how: 'manual',
 			locale,
-			deliver: deliverPrompt,
 			openTask: (value) => useWorkspace.getState().selectTask(value.projectId, value.id),
 		});
 		if (reason) toastError(reason);

@@ -155,21 +155,6 @@
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;
 }
-.answer {
-	display: flex;
-	flex-direction: column;
-	gap: 4px;
-	padding: 10px 12px;
-	border-left: 3px solid var(--accent);
-	border-radius: 0 8px 8px 0;
-	background: var(--win);
-	font-size: 15px;
-	white-space: pre-wrap;
-}
-.answer small {
-	font-size: 12px;
-	color: var(--fg2);
-}
 .actions {
 	display: flex;
 	gap: 8px;

@@ -8,7 +8,7 @@ import {
 	type PRQueueGroup,
 	type WorkspaceSnapshot,
 } from '@brigadir/core';
-import type { useBoardPRs } from './ProjectPRs';
+import { queueRowMenu, type useBoardPRs } from './ProjectPRs';
 import { NewPRButton } from './NewPRButton';
 import { PRQueueRow, queueGroupLabels, type QueueEntry } from './PRQueueRow';
 import { useBotDirectory } from './bots-data';
@@ -133,6 +133,7 @@ function Queue({
 					repo={place(entry)}
 					selected={!!selected && sectionKey(selected) === sectionKey(pr)}
 					open={() => selectSectionPR(pr)}
+					menu={() => void queueRowMenu(entry.item, locale)}
 				/>
 			);
 		});

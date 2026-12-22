@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { execFile } from 'node:child_process';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import type { ElectronApplication, Page } from '@playwright/test';
@@ -72,7 +73,16 @@ test('the Pull requests section walks a review from the queue to GitHub (spec/pu
 				}
 			);
 		});
-		await page.locator('[data-pr-page-tab=code]').click();
+		// The row's native menu (answered here) leads into the same code.
+		await app.evaluate(({ Menu }) => {
+			const original = Menu.prototype.popup;
+			Menu.prototype.popup = function () {
+				Menu.prototype.popup = original;
+				this.items.find((item) => item.label === 'Continue review…')!.click();
+			};
+		});
+		await row.click({ button: 'right' });
+		await expect(page.locator('[data-pr-code="421"]')).toBeVisible();
 		await page.locator('[data-review-finish]').click();
 		const finish = page.locator('[data-review-send]');
 		await expect(finish).toBeEnabled();
@@ -119,6 +129,37 @@ test('with nothing for the person the section shows what is stuck and a pushed b
 		await shot(app, page, '7-idle');
 		await idle.locator('[data-idle=stuck]').getByRole('button').first().click();
 		await expect(page.locator('[data-pr-section] [data-pr-overview="421"]')).toBeVisible();
+		expect(errors).toEqual([]);
+	} finally {
+		await close();
+	}
+});
+
+test('a conflict is resolved from the section: the task on the PR branch opens on the Conflicts dialog (spec/pull-requests-and-ci#resolve-conflicts) @area:pr', async () => {
+	test.setTimeout(120000);
+	const { close, page, errors, root, repo } = await launchPRFixture({
+		prs: fixturePRs().map((pr) =>
+			pr.number === 421 ? { ...pr, mergeState: 'DIRTY', mergeable: 'CONFLICTING' } : pr
+		),
+	});
+	try {
+		// staging adds the file the PR adds too.
+		const remote = join(root, 'remotes', join(repo, 'apps/admin').replace(/\W/g, '_') + '.git'),
+			clone = join(root, 'clone'),
+			git = (...args: string[]) => promisify(execFile)('git', args, { cwd: clone });
+		await promisify(execFile)('git', ['clone', '-q', '-b', 'staging', remote, clone]);
+		await git('config', 'user.name', 'Fixture');
+		await git('config', 'user.email', 'fixture@example.com');
+		await mkdir(join(clone, 'src/loyalty'), { recursive: true });
+		await writeFile(join(clone, 'src/loyalty/rules.ts'), 'export const everySecond = false;\n');
+		await git('add', '.');
+		await git('commit', '-qm', 'loyalty: off on staging');
+		await git('push', '-q', 'origin', 'staging');
+		await page.locator('[data-rail-section=prs]').click();
+		await page.locator('[data-queue-group=waiting] [data-queue-pr="421"]').click();
+		await page.locator('[data-pr-section] [data-resolve-conflicts]').click();
+		await expect(page.locator('[data-conflicts-dialog]')).toBeVisible({ timeout: 60000 });
+		await expect(page.locator('[data-pr-section]')).toHaveCount(0);
 		expect(errors).toEqual([]);
 	} finally {
 		await close();

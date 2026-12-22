@@ -168,6 +168,7 @@ import {
 } from './commit-diffs';
 import { PRDiffView, PRFileOpening, type PRCrumb, type PROpening } from './PRDiffView';
 import { openReview, overviewKey, readReview, readDetail } from './pr-review';
+import { startConflicts } from './pr-conflicts';
 import { PROverview } from './PROverview';
 import { deliverPrompt, prFixQuickTask } from './pr-agent';
 import { mergeRecords, readSessionState, sessionReads } from './session-read';
@@ -195,13 +196,7 @@ import { useHeaderMinimum } from './header-minimum';
 import { Question, PermissionCard } from './ui/SessionInputs';
 import { PlanApprovalNotice } from './PlanApproval';
 import { SkeletonText } from './ui/Loading';
-import {
-	isPlanApproval,
-	planApprovalText,
-	isMarkdownPath,
-	isMessageKey,
-	type MessageKey,
-} from '@brigadir/core';
+import { isPlanApproval, planApprovalText, isMarkdownPath, type MessageKey } from '@brigadir/core';
 import {
 	allGroupTabs,
 	bottomGroup,
@@ -2136,41 +2131,7 @@ export function TaskView({
 		ref: { scopeId: string; number: number },
 		how: 'agent' | 'manual'
 	): Promise<string | null> {
-		try {
-			const result = await window.brigadir.resolvePullRequestConflicts(task, ref, how);
-			if (result.prompt) await deliver(result.task, result.prompt);
-			await useWorkspace.getState().load();
-			void readDetail(task, ref, true);
-			if (result.status === 'up-to-date') {
-				showToast(
-					t(locale, 'The PR branch already has the base. GitHub updates the state shortly.')
-				);
-				return null;
-			}
-			if (result.status === 'merged') requestForgeAction(result.task, 'push', result.scopeId);
-			// spec/appearance#evolution-redesign: the same Conflicts dialog, in the task on the PR branch.
-			else openConflictsDialog(result.task, result.scopeId);
-			if (result.task.id !== task.id || result.task.projectId !== task.projectId)
-				onOpenTask(result.task);
-			if (result.status === 'merged' || how === 'agent')
-				showToast(
-					t(
-						locale,
-						result.status === 'merged'
-							? 'The merge went through by itself: push it to update the PR.'
-							: 'The agent is resolving the conflict.'
-					)
-				);
-			return null;
-		} catch (error) {
-			const reason =
-				error instanceof Error
-					? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-					: '';
-			return reason && isMessageKey(reason)
-				? t(locale, reason)
-				: t(locale, 'Could not start resolving the conflict.');
-		}
+		return startConflicts({ task, ref, how, locale, deliver, openTask: onOpenTask });
 	}
 	/**
 	 * spec/pull-requests-and-ci#ci: a failed GitHub Actions job goes to an agent: the PR branch's task if there is one; in the main tree, a quick task on

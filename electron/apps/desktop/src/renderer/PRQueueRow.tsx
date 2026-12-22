@@ -101,6 +101,7 @@ export function PRQueueRow({
 	repo,
 	selected,
 	open,
+	menu,
 }: {
 	entry: QueueEntry;
 	locale: Locale;
@@ -108,6 +109,7 @@ export function PRQueueRow({
 	repo: string;
 	selected: boolean;
 	open(): void;
+	/** The PR's native menu: right-click, the ContextMenu key, `⇧F10`. */ menu(): void;
 }) {
 	const { item, group, reason } = entry,
 		{ pr } = item,
@@ -123,6 +125,16 @@ export function PRQueueRow({
 			data-done={done || undefined}
 			aria-pressed={selected}
 			title={`#${pr.number} · ${pr.title}`}
+			onContextMenu={(event) => {
+				event.preventDefault();
+				menu();
+			}}
+			onKeyDown={(event) => {
+				if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
+					event.preventDefault();
+					menu();
+				}
+			}}
 			onClick={open}>
 			<QueueMark entry={entry} />
 			<span className={s.copy}>

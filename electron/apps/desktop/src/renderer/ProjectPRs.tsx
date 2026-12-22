@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
 	handedCount,
 	isOpenPR,
+	liveReviewTask,
 	prKeyOf,
 	prTask,
 	reviewStarted,
@@ -14,6 +15,7 @@ import {
 	type ForgeAuth,
 	type Locale,
 	type PRLocalReview,
+	type PRMenuAction,
 	type PRRefKey,
 	type PullRequestSummary,
 	type RepoPullRequests,
@@ -22,11 +24,14 @@ import { Glyph } from './ui/Glyph';
 import { PRStateGlyph } from './ui/PRGlyphs';
 import { resolveToast, showToast, toastError } from './ui/Toast';
 import { ChecksGlyph, openReviewTask } from './PullRequestPanel';
-import { type ReviewChoice } from './ReviewLaunch';
+import { openReviewLaunch, type ReviewChoice } from './ReviewLaunch';
 import type { PRCodeHost } from './PRCode';
 import type { OverviewLinks } from './PROverview';
 import { openTaskPR } from './task-state';
 import { deliverPrompt, prFixQuickTask } from './pr-agent';
+import { startConflicts } from './pr-conflicts';
+import { showPRTab } from './pr-review';
+import { selectSectionPR, sectionPR, sectionTask } from './pr-section';
 import { useWorkspace } from './store';
 import type { QuickTaskRequest } from './QuickTask';
 import p from './ProjectPRs.module.css';
@@ -282,6 +287,8 @@ export function sectionHost({
 	return {
 		links: {
 			openFile: () => {},
+			resolveConflicts: (how) =>
+				startConflicts({ task, ref: target, how, locale, deliver: deliverPrompt, openTask }),
 			handToAgent: async (text) => {
 				const owner = prTask(
 					useWorkspace.getState().workspace?.tasks ?? [],
@@ -349,4 +356,57 @@ export function sectionHost({
 			},
 		},
 	};
+}
+
+/** spec/pull-requests-and-ci#pr-row-menu on a row of the queue: main builds the menu, the answer runs what the page's own buttons run. */
+export async function queueRowMenu(item: BoardPR, locale: Locale) {
+	const { pr, projectId, scopeId } = item,
+		ref = { scopeId, number: pr.number };
+	let task: AgentTask, action: PRMenuAction | null;
+	try {
+		task = await mainTreeTask(projectId);
+		action = await window.brigadir.pullRequestMenu(task, ref, {
+			state: pr.state,
+			head: pr.head,
+			url: pr.url,
+		});
+	} catch {
+		toastError(t(locale, 'Could not open the menu.'));
+		return;
+	}
+	if (action === 'review') {
+		selectSectionPR(sectionPR(item));
+		showPRTab(sectionTask(sectionPR(item)), ref, 'code');
+	}
+	if (action === 'agent-review')
+		openReviewLaunch({
+			projectId,
+			scopeId,
+			number: pr.number,
+			title: pr.title,
+			action: 'review',
+			start: (choice) =>
+				startAgentReview({ projectId, scopeId, number: pr.number }, locale, choice),
+		});
+	if (action === 'open-review') {
+		const review = liveReviewTask(useWorkspace.getState().workspace?.tasks ?? [], {
+			projectId,
+			number: pr.number,
+			scopeId,
+		});
+		if (review) openReviewTask(review);
+	}
+	if (action === 'conflicts') {
+		const reason = await startConflicts({
+			task,
+			ref,
+			how: 'manual',
+			locale,
+			deliver: deliverPrompt,
+			openTask: (value) => useWorkspace.getState().selectTask(value.projectId, value.id),
+		});
+		if (reason) toastError(reason);
+	}
+	if (action === 'github')
+		void window.brigadir.openPullRequestPage(projectId, null, scopeId, pr.number).catch(() => {});
 }

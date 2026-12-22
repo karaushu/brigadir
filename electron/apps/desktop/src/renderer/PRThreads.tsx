@@ -10,7 +10,9 @@ import {
 	type PRThread,
 } from '@brigadir/core';
 import { Glyph } from './ui/Glyph';
-import { Button, IconButton } from './ui/Controls';
+import { Button, Choice, IconButton } from './ui/Controls';
+import { TextLink } from './ui/TextLink';
+import { ThreadAgentContext } from './pr-proposals';
 import { TextArea } from './ui/Input';
 import { CodeQuote } from './ui/CodeQuote';
 import { Popover } from './ui/Popover';
@@ -83,32 +85,112 @@ const lineLabel = (locale: Locale, start: number | null, end: number | null) =>
 					.replace('{start}', String(start))
 					.replace('{end}', String(end))
 			: t(locale, 'line {n}').replace('{n}', String(end));
-/** A GitHub thread in the diff lines: author, line, replies; `Reply`, `Resolve`, GitHub. */
+/**
+ * spec/pull-requests-and-ci#pr-proposals: under a thread, what the agent suggests doing with it. Only the person sees it; its actions stand in
+ * the thread's own row (`FixThread`, `Reply` with the suggested words).
+ */
+export function ThreadSuggestion({ thread, locale }: { thread: PRThread; locale: Locale }) {
+	const agent = useContext(ThreadAgentContext),
+		{ state, proposal } = agent.of(thread);
+	if (state === 'busy')
+		return (
+			<div className={styles.thinking} role="status" data-pr-proposal="busy">
+				<Glyph name="check-run" size={11} />
+				<small>{t(locale, 'The agent is thinking…')}</small>
+			</div>
+		);
+	if (state === 'failed')
+		return (
+			<div className={styles.suggestion} role="alert" data-pr-proposal="failed" data-size="s">
+				<span className={styles.agentAvatar} aria-hidden="true">
+					<Glyph name="generate" size={8} />
+				</span>
+				<p>{t(locale, 'The agent could not answer.')}</p>
+				<Button onClick={() => agent.ask([thread])}>{t(locale, 'Retry')}</Button>
+			</div>
+		);
+	if (!proposal) return null;
+	return (
+		<div className={styles.suggestion} data-pr-proposal={proposal.kind} data-size="s">
+			<span className={styles.agentAvatar} aria-hidden="true">
+				<Glyph name="generate" size={8} />
+			</span>
+			<p>
+				<b>{t(locale, 'Agent')}</b> {proposal.text}
+			</p>
+			<IconButton label={t(locale, 'Ask again')} onClick={() => agent.ask([thread])}>
+				<Glyph name="refresh" size={11} />
+			</IconButton>
+		</div>
+	);
+}
+/** `Fix` on a thread whose suggestion is a change, then the mark that the agent has it. */
+export function FixThread({ thread, locale }: { thread: PRThread; locale: Locale }) {
+	const agent = useContext(ThreadAgentContext),
+		{ proposal, handed } = agent.of(thread),
+		[busy, setBusy] = useState(false);
+	if (handed)
+		return (
+			<span className={styles.handed} data-thread-handed>
+				<Glyph name="send-plane" size={11} />
+				{t(locale, 'Handed to the agent')}
+			</span>
+		);
+	if (proposal?.kind !== 'change' || !agent.fix) return null;
+	return (
+		<Button
+			data-fix-thread
+			disabled={busy}
+			title={t(locale, 'The task of this PR makes the change')}
+			onClick={() => {
+				setBusy(true);
+				void agent.fix!([thread]).finally(() => setBusy(false));
+			}}>
+			{t(locale, 'Fix')}
+		</Button>
+	);
+}
+/** A GitHub thread in the diff lines: author, line, replies; `Reply`, `Resolve`, GitHub. On the Overview of an own PR it is `listed`: its place is a link and it may be chosen. */
 export function PRThreadCard({
 	thread,
 	drafts,
 	locale,
 	actions,
+	listed,
 }: {
 	thread: PRThread;
 	drafts: PRDraft[];
 	locale: Locale;
 	actions: PRDiffActions;
+	listed?: { open(): void; pick: { checked: boolean; toggle(): void } | null };
 }) {
 	const [first, ...replies] = thread.comments,
 		[replying, setReplying] = useState(false),
-		[text, setText] = useState('');
+		[text, setText] = useState(''),
+		agent = useContext(ThreadAgentContext),
+		help = agent.of(thread);
 	if (!first) return null;
+	const place = `${thread.path.split('/').at(-1)}${thread.line ? `:${thread.line}` : ''}`;
 	return (
 		<div
 			className={styles.thread}
 			data-pr-thread={thread.id}
 			data-resolved={thread.resolved}
+			data-listed={listed ? true : undefined}
 			data-size="s">
 			<div className={styles.head}>
+				{listed?.pick && (
+					<Choice
+						type="checkbox"
+						label={`${t(locale, 'Hand to the agent')} · ${place}`}
+						checked={listed.pick.checked}
+						onChange={listed.pick.toggle}
+					/>
+				)}
 				<Avatar login={first.author} size="m" />
 				<strong>{first.author}</strong>
-				<small>{lineLabel(locale, thread.startLine, thread.line)}</small>
+				{!listed && <small>{lineLabel(locale, thread.startLine, thread.line)}</small>}
+				{listed && <small>{prAge(locale, first.createdAt)}</small>}
 				<span className={styles.space} />
 				{thread.resolved && (
 					<small className={styles.resolvedTag}>
@@ -116,7 +198,15 @@ export function PRThreadCard({
 						{t(locale, 'Resolved')}
 					</small>
 				)}
-				<small>{prAge(locale, first.createdAt)}</small>
+				{listed ? (
+					<span className={styles.threadPlace}>
+						<TextLink title={thread.path} onClick={listed.open}>
+							{place}
+						</TextLink>
+					</span>
+				) : (
+					<small>{prAge(locale, first.createdAt)}</small>
+				)}
 			</div>
 			<div className={styles.body}>
 				<CommentText text={first.body} />
@@ -135,6 +225,7 @@ export function PRThreadCard({
 			{drafts.map((draft) => (
 				<DraftReply key={draft.id} draft={draft} locale={locale} actions={actions} />
 			))}
+			<ThreadSuggestion thread={thread} locale={locale} />
 			{replying ? (
 				<Composer
 					locale={locale}
@@ -167,7 +258,15 @@ export function PRThreadCard({
 				/>
 			) : (
 				<div className={styles.foot}>
-					<Button onClick={() => setReplying(true)}>{t(locale, 'Reply')}</Button>
+					<FixThread thread={thread} locale={locale} />
+					<Button
+						data-reply-thread
+						onClick={() => {
+							setText(help.proposal?.reply ?? '');
+							setReplying(true);
+						}}>
+						{t(locale, 'Reply')}
+					</Button>
 					<Button
 						variant="ghost"
 						disabled={actions.busy}
@@ -177,6 +276,12 @@ export function PRThreadCard({
 						{t(locale, thread.resolved ? 'Reopen' : 'Resolve')}
 					</Button>
 					<span className={styles.space} />
+					{help.state === 'idle' && !help.handed && (
+						<Button variant="ghost" data-ask-thread onClick={() => agent.ask([thread])}>
+							<Glyph name="generate" size={11} />
+							{t(locale, 'Ask the agent')}
+						</Button>
+					)}
 					<IconButton
 						label={t(locale, 'Open on GitHub')}
 						onClick={() => actions.openOnGitHub(first.url)}>
@@ -576,6 +681,7 @@ function Composer({
 				</span>
 				{now && (
 					<Button
+						data-composer-now
 						disabled={busy || !value.trim()}
 						onClick={() => {
 							void submit(true);

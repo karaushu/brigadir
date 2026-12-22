@@ -30,6 +30,7 @@ import type { OverviewLinks } from './PROverview';
 import { openTaskPR } from './task-state';
 import { deliverPrompt, prFixQuickTask } from './pr-agent';
 import { startConflicts } from './pr-conflicts';
+import { handThreads } from './pr-hand';
 import { showPRTab } from './pr-review';
 import { selectSectionPR, sectionPR, sectionTask } from './pr-section';
 import { useWorkspace } from './store';
@@ -289,6 +290,17 @@ export function sectionHost({
 			openFile: () => {},
 			resolveConflicts: (how) =>
 				startConflicts({ task, ref: target, how, locale, deliver: deliverPrompt, openTask }),
+			handThreads: (detail, threads) =>
+				handThreads({
+					task,
+					ref: target,
+					detail,
+					threads,
+					locale,
+					mainTree: true,
+					quickTask: (request) => quickTask({ projectId: task.projectId, ...request }),
+					openTask,
+				}),
 			handToAgent: async (text) => {
 				const owner = prTask(
 					useWorkspace.getState().workspace?.tasks ?? [],

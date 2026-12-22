@@ -249,6 +249,7 @@ export const panelSharedKeys = [
 export type PanelSharedPatch = Partial<Pick<TaskState, (typeof panelSharedKeys)[number]>>;
 /** What the main window feeds a separate window besides the shared fields: the PR threads already handed to the agent. */
 export type PanelFedState = PanelSharedPatch & Partial<Pick<TaskState, 'prHanded'>>;
+const handedThreads = new Set<string>();
 let detachedRelay: DetachedRelay | null = null;
 /** Called once at the start of a panel tab's own window, before any task state is made. */
 export function detachTaskState(relay: DetachedRelay) {
@@ -329,7 +330,7 @@ function makeState(task: AgentTask) {
 		prOpen: null,
 		prLast: null,
 		prCrumb: null,
-		prHanded: [],
+		prHanded: [...handedThreads],
 		prTab: 'comments',
 		prSearch: null,
 		prSegment: 'prs',
@@ -1059,6 +1060,11 @@ export function openTaskDocument(task: Pick<AgentTask, 'projectId' | 'id'>, sele
 		store = parked.get(key) ?? makeState(task as AgentTask);
 	parked.set(key, store);
 	store.setState({ selected, surface: 'diff' });
+}
+/** spec/pull-requests-and-ci#hand-to-agent: the threads handed over in this app run; every place that shows the PR has the mark. */
+export function markHanded(threads: readonly string[]) {
+	for (const id of threads) handedThreads.add(id);
+	for (const store of parked.values()) store.setState({ prHanded: [...handedThreads] });
 }
 /** spec/pull-requests-and-ci#review-with-agent: a new review task opens straight on its PR. */
 export function openTaskPR(

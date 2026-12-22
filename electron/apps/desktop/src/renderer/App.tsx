@@ -2269,6 +2269,7 @@ export function App() {
 									showNew(request.projectId);
 								}}
 								started={(started) => {
+									quickTask.onStarted?.();
 									void load();
 									showToast(t(locale, 'Quick task started'), {
 										label: t(locale, 'Open'),

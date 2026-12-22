@@ -170,6 +170,7 @@ import {
 import { PRDiffView, PRFileOpening, type PRCrumb, type PROpening } from './PRDiffView';
 import { openReview, overviewKey, readReview, readDetail } from './pr-review';
 import { startConflicts } from './pr-conflicts';
+import { handThreads } from './pr-hand';
 import { PROverview } from './PROverview';
 import { deliverPrompt, prFixQuickTask } from './pr-agent';
 import { mergeRecords, readSessionState, sessionReads } from './session-read';
@@ -2185,85 +2186,23 @@ export function TaskView({
 			fail('Could not hand the failure to the agent.');
 		}
 	}
-	/** spec/pull-requests-and-ci#hand-to-agent: a reviewer's threads on one's own PR go to the PR's task as a message with an «N comments · #N» attachment. */
-	async function handThreads(
+	/** spec/pull-requests-and-ci#hand-to-agent: a reviewer's threads on one's own PR go to the PR's task. */
+	const giveThreads = (
 		detail: PullRequestDetail,
 		ref: { scopeId: string; number: number },
-		threads: PRThread[]
-	) {
-		// The task's PR record may have just appeared (recordPullRequest): look the PR's task up in the fresh workspace.
-		await useWorkspace.getState().load();
-		const owner =
-			useWorkspace
-				.getState()
-				.workspace?.tasks.find(
-					(item) =>
-						item.projectId === task.projectId &&
-						item.pullRequests?.[ref.scopeId]?.number === ref.number
-				) ?? null;
-		const authors = [
-				...new Set(threads.map((thread) => thread.comments[0]?.author).filter(Boolean)),
-			].join(', '),
-			body = threads
-				.map(
-					(thread) =>
-						`- ${thread.path}:${thread.line ?? '?'}\n${thread.comments.map((comment) => `  ${comment.author}: ${comment.body.replace(/\n/g, '\n  ')}`).join('\n')}`
-				)
-				.join('\n');
-		const text = `Address the review from ${authors || 'the reviewers'} on PR #${ref.number} "${detail.summary.title}". Change the code where the comments ask for it; for the rest, draft a reply. Do not push: the person confirms the push.`;
-		if (mainTree && !owner) {
-			onQuickTask?.({
-				scopeId: ref.scopeId,
-				title: t(locale, 'Reply to the review #{n}').replace('{n}', String(ref.number)),
-				prompt: text,
-				branch: detail.summary.head,
-				context: [
-					{
-						icon: 'github',
-						label: `${commentCount(locale, threads.length)} · #${ref.number}`,
-						text: body,
-					},
-					{
-						icon: 'pr-branch',
-						label: `PR #${ref.number} · ${detail.summary.head}`,
-						text: `Pull request #${ref.number}: ${detail.summary.head} → ${detail.summary.base}.`,
-					},
-				],
-			});
-			setTask((state) => ({
-				prHanded: [...new Set([...state.prHanded, ...threads.map((thread) => thread.id)])],
-			}));
-			return;
-		}
-		try {
-			if (owner) {
-				await deliver(owner, text, {
-					name: `${commentCount(locale, threads.length)} · #${ref.number}`,
-					text: body,
-				});
-				openToast(
-					t(locale, '{n} handed to the agent').replace('{n}', commentCount(locale, threads.length)),
-					owner
-				);
-			} else {
-				for (const thread of threads)
-					await window.brigadir.addPullRequestDraft(task, ref, {
-						path: thread.path,
-						side: thread.side,
-						line: thread.line ?? 1,
-						startLine: null,
-						body: thread.comments.map((comment) => `${comment.author}: ${comment.body}`).join('\n'),
-						replyTo: thread.comments[0]!.databaseId,
-					});
-				await agentFix(ref, false);
-			}
-			setTask((state) => ({
-				prHanded: [...new Set([...state.prHanded, ...threads.map((thread) => thread.id)])],
-			}));
-		} catch {
-			fail('Could not hand the threads to the agent.');
-		}
-	}
+		threads: readonly PRThread[]
+	) =>
+		handThreads({
+			task,
+			ref,
+			detail,
+			threads,
+			locale,
+			mainTree: Boolean(mainTree),
+			quickTask: onQuickTask,
+			fix: () => agentFix(ref, false),
+			openTask: onOpenTask,
+		});
 	function openHistoryDiff(key: string, value: FileDiff, source: CommitDiffSource) {
 		const entry = keepCommitDiff(task, key, value, source);
 		setTask((state) => ({
@@ -2379,7 +2318,9 @@ export function TaskView({
 		prReview: (ref, choice) => agentReview(ref, choice),
 		prResolveConflicts: (ref, how = 'manual') =>
 			void resolveConflicts(ref, how).then((reason) => reason && toastError(reason)),
-		prHandThreads: handThreads,
+		prHandThreads: async (detail, ref, threads) => {
+			await giveThreads(detail, ref, threads);
+		},
 		ciFix: (scopeId, detail, job, step, pr) => void ciFix(scopeId, detail, job, step, pr),
 	};
 	const panelData: TaskPanelData = {
@@ -2775,6 +2716,7 @@ export function TaskView({
 								{ kind: 'history', scopeId: selectedOverview.scopeId, sha, id: fileId }
 							),
 						resolveConflicts: (how) => resolveConflicts(selectedOverview, how),
+						handThreads: (detail, threads) => giveThreads(detail, selectedOverview, threads),
 						handToAgent: async (text) => {
 							const owner =
 								useWorkspace

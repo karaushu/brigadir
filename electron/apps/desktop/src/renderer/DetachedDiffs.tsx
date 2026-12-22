@@ -449,6 +449,15 @@ export function DetachedDiffs({
 											send({ kind: 'prResolveConflicts', ref: active.ref, how });
 											return null;
 										},
+										handThreads: async (detail, threads) => {
+											send({
+												kind: 'prHandThreads',
+												ref: active.ref,
+												detail,
+												threads: [...threads],
+											});
+											return true;
+										},
 										handToAgent: async (text) => {
 											const owner = prOwner(task, active.ref);
 											try {

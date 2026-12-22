@@ -5314,6 +5314,11 @@ const uk = {
 	'The agent suggests {decision}: {reason}': 'Агент радить «{decision}»: {reason}',
 	'Writing…': 'Пише…',
 	'Generate from the drafts': 'Згенерувати з чернеток',
+	'Suggestions on review threads': 'Пропозиції до тредів ревʼю',
+	'The agent reads the threads and the code and suggests what to do':
+		'Агент прочитає треди й код і підкаже, що робити',
+	'The task of this PR makes the change': 'Зміну зробить задача цього PR',
+	Fix: 'Виправити',
 	'No comments to write from': 'Нема коментарів, з яких писати',
 	'Could not write the summary.': 'Не вдалося написати підсумок.',
 	'What GitHub gets': 'Що отримає GitHub',

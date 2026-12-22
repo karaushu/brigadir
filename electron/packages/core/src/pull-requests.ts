@@ -620,6 +620,111 @@ export function isPRAgentQuestion(value: unknown): value is PRAgentQuestion {
 				value.question.length <= 8000))
 	);
 }
+/* ── What the agent suggests on the review threads of one's own PR (spec/pull-requests-and-ci#pr-proposals) ── */
+/** `change` — the code should change, `text` says how; `reply` — a reply is enough, `text` says why. `reply` is ready to post in both. */
+export type PRProposal = {
+	threadId: string;
+	/** The last comment the agent read: a newer one in the thread makes the suggestion old. */ commentId: string;
+	kind: 'change' | 'reply';
+	text: string;
+	reply: string;
+	at: string;
+};
+/** One document per PR; a new head starts it again. */
+export type PRProposals = { headSha: string; items: PRProposal[] };
+/** Threads one call reads; the rest take another click. */
+export const proposalLimit = 12;
+export const isProposalThreads = (value: unknown): value is string[] =>
+	Array.isArray(value) &&
+	value.length > 0 &&
+	value.length <= proposalLimit &&
+	value.every((id) => typeof id === 'string' && /^[\w=-]{1,200}$/.test(id));
+/** Open threads of one's own open PR where the last word is not the person's reply. */
+export function threadsForAuthor(
+	detail: Pick<PullRequestDetail, 'summary' | 'threads'>
+): PRThread[] {
+	if (!detail.summary.mine || !isOpenPR(detail.summary)) return [];
+	return detail.threads.filter(
+		({ resolved, comments }) =>
+			!resolved &&
+			comments.length > 0 &&
+			(comments.length === 1 || comments.at(-1)!.author !== detail.summary.author)
+	);
+}
+/** The suggestion under a thread, while it is about the code and the words that are there now. */
+export function proposalOf(
+	proposals: PRProposals | null,
+	headSha: string,
+	thread: Pick<PRThread, 'id' | 'comments'>
+): PRProposal | null {
+	if (proposals?.headSha !== headSha) return null;
+	return (
+		proposals.items.find(
+			(item) => item.threadId === thread.id && item.commentId === thread.comments.at(-1)?.id
+		) ?? null
+	);
+}
+function isPRProposal(value: unknown): value is PRProposal {
+	return (
+		isRecord(value) &&
+		(value.kind === 'change' || value.kind === 'reply') &&
+		['threadId', 'commentId', 'text', 'reply', 'at'].every((key) => typeof value[key] === 'string')
+	);
+}
+export const readPRProposals = (value: unknown): PRProposals | null =>
+	isRecord(value) && typeof value.headSha === 'string' && Array.isArray(value.items)
+		? { headSha: value.headSha, items: (value.items as unknown[]).filter(isPRProposal) }
+		: null;
+/** New suggestions replace the old ones of their threads; those of another head are dropped. */
+export function mergeProposals(
+	old: PRProposals | null,
+	headSha: string,
+	items: readonly PRProposal[]
+): PRProposals {
+	const fresh = new Set(items.map((item) => item.threadId));
+	return {
+		headSha,
+		items: [
+			...(old?.headSha === headSha ? old.items.filter((item) => !fresh.has(item.threadId)) : []),
+			...items,
+		],
+	};
+}
+/** The agent names a thread by its number in the question (from 1); an answer without words or about no thread is dropped. */
+export function parsePRProposals(
+	text: string,
+	threads: readonly Pick<PRThread, 'id' | 'comments'>[],
+	at: string
+): PRProposal[] {
+	let json: unknown;
+	try {
+		json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+	} catch {
+		return [];
+	}
+	const found = new Map<string, PRProposal>(),
+		words = (value: unknown, limit: number) =>
+			typeof value === 'string' ? value.trim().slice(0, limit) : '';
+	for (const item of isRecord(json) && Array.isArray(json.threads)
+		? (json.threads as unknown[])
+		: []) {
+		if (!isRecord(item)) continue;
+		const thread = threads[Number(item.n) - 1],
+			last = thread?.comments.at(-1),
+			reply = words(item.reply, 4000),
+			why = words(item.text, 1000) || reply;
+		if (!thread || !last || !why || found.has(thread.id)) continue;
+		found.set(thread.id, {
+			threadId: thread.id,
+			commentId: last.id,
+			kind: item.kind === 'change' ? 'change' : 'reply',
+			text: why,
+			reply,
+			at,
+		});
+	}
+	return [...found.values()];
+}
 /** A file belongs to the first part that names it; a part without a title or a file of the PR is dropped. */
 function parseChapters(value: unknown, files: readonly string[]): PRChapter[] {
 	const taken = new Set<string>(),

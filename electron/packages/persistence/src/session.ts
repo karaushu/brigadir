@@ -192,7 +192,7 @@ export class SessionStore {
 	/** spec/pull-requests-and-ci#review-drafts: a PR's review drafts and summary belong to the project, one file per PR; every task and the main tree share it. */
 	async pullRequestFile(
 		projectId: string,
-		kind: 'review' | 'summary',
+		kind: 'review' | 'summary' | 'proposals',
 		scopeId: string,
 		number: number
 	) {
@@ -208,7 +208,7 @@ export class SessionStore {
 	 */
 	async readPullRequestDocument(
 		projectId: string,
-		kind: 'review' | 'summary',
+		kind: 'review' | 'summary' | 'proposals',
 		scopeId: string,
 		number: number
 	): Promise<Record<string, unknown> | null> {
@@ -236,7 +236,7 @@ export class SessionStore {
 		if (!found.length) return null;
 		found.sort((a, b) => a.at - b.at);
 		const newest = found.at(-1)!.value;
-		if (kind === 'summary') return newest;
+		if (kind !== 'review') return newest;
 		const drafts = new Map<string, Record<string, unknown>>();
 		for (const { value } of found)
 			for (const draft of Array.isArray(value.drafts) ? value.drafts : [])

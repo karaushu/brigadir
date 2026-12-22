@@ -679,6 +679,18 @@ export type DesktopBridge = {
 	): Promise<import('./pull-requests').PRSummary>;
 	/** spec/appearance#evolution-redesign: `Stop` while the summary is written; the call that waits for it fails as cancelled. */
 	stopPullRequestSummary(key: TaskKey, ref: import('./pull-requests').PRRefKey): Promise<void>;
+	/** spec/pull-requests-and-ci#pr-proposals: what the agent suggested on the threads of one's own PR; null — nothing yet. */
+	readPullRequestProposals(
+		key: TaskKey,
+		ref: import('./pull-requests').PRRefKey
+	): Promise<import('./pull-requests').PRProposals | null>;
+	/** One call for all the threads named; the answer holds the earlier suggestions of this head too. */
+	suggestPullRequestThreads(
+		key: TaskKey,
+		ref: import('./pull-requests').PRRefKey,
+		threads: string[]
+	): Promise<import('./pull-requests').PRProposals>;
+	stopPullRequestThreads(key: TaskKey, ref: import('./pull-requests').PRRefKey): Promise<void>;
 	/** spec/appearance#evolution-redesign: `Accept` on an agent's suggestion — the draft stays and moves to «Yours». */
 	acceptPullRequestDraft(
 		key: TaskKey,

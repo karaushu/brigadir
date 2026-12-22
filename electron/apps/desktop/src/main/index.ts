@@ -6406,6 +6406,15 @@ void app.whenReady().then(async () => {
 		pullRequests.reviewBody(key, ref.scopeId, ref.number, run)
 	);
 	handle('prs:verdict', (key, ref) => pullRequests.verdict(key, ref.scopeId, ref.number));
+	handle('prs:proposals-read', (key, ref) =>
+		pullRequests.readProposals(key, ref.scopeId, ref.number)
+	);
+	handle('prs:proposals', (key, ref, threads) =>
+		pullRequests.suggest(key, ref.scopeId, ref.number, threads)
+	);
+	handle('prs:proposals-stop', (key, ref) => {
+		pullRequests.stopProposals(key, ref.scopeId, ref.number);
+	});
 	handle('prs:ask', (key, ref, question) =>
 		pullRequests.ask(key, ref.scopeId, ref.number, question)
 	);

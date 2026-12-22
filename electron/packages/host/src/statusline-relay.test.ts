@@ -284,7 +284,9 @@ it('prints the person’s statusline unchanged and journals each rate_limits cha
 			await readFile(launch.args[launch.args.indexOf('--settings') + 1]!, 'utf8')
 		) as { statusLine: { type: string; command: string; padding?: number } };
 		expect(settings.statusLine).toMatchObject({ type: 'command', padding: 1 });
-		expect(settings.statusLine.command).toContain('statusline.zsh');
+		expect(settings.statusLine.command).toContain(
+			process.platform === 'darwin' ? 'statusline.zsh' : 'cli-relay'
+		);
 		const mcp = JSON.parse(
 			await readFile(launch.args[launch.args.indexOf('--mcp-config') + 1]!, 'utf8')
 		);

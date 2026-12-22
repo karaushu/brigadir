@@ -112,6 +112,7 @@ Tests run in levels; details and scripts are in [docs/guides/testing.md](docs/gu
 
 - **A change on a branch:** vitest of the touched code and `pnpm typecheck`. No e2e on a branch, and no reruns to turn
   something green.
+- **Every pull request:** GitHub runs `pnpm typecheck` and the whole vitest suite; a red check is fixed before the merge.
 - **Each merge** that touches `apps/desktop/src/main` or `packages/host`, `packages/transport` or `packages/git`:
   the smoke set (`pnpm test:smoke`) once. A pure UI or CSS merge runs no e2e.
 - **The full e2e suite or an area** only when asked.

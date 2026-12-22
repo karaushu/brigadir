@@ -313,7 +313,16 @@ async function setup(
 		...extra,
 	});
 	slacks.push(slack);
-	const settle = () => new Promise((resolve) => setTimeout(resolve, 60));
+	// The engine reads and writes files between its calls: on a slow disk 60 ms is not enough, so wait until no file work is left.
+	const settle = async () => {
+		await new Promise((resolve) => setTimeout(resolve, 60));
+		for (let quiet = 0; quiet < 5;) {
+			await new Promise((resolve) => setImmediate(resolve));
+			quiet = process.getActiveResourcesInfo().some((name) => /^(FS|CloseReq)/.test(name))
+				? 0
+				: quiet + 1;
+		}
+	};
 	return {
 		engine,
 		root,

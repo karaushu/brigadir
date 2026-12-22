@@ -28,7 +28,7 @@ import { Rows } from '../../renderer/ui/Rows';
 import { PermissionCard, Question } from '../../renderer/ui/SessionInputs';
 import { onSessionEvent } from '../../renderer/session-events';
 import { mergeRecords, sessionReads } from '../../renderer/session-read';
-import { displayRows, type MarkdownCache } from '../../renderer/conversation-rows';
+import { displayProjector } from '../../renderer/conversation-rows';
 import { markdown } from '../../renderer/markdown';
 import { statusLabels } from '../../renderer/task-line';
 import { BackButton, NavBar, NavIcon } from '../ui/Nav';
@@ -173,12 +173,12 @@ export function Task({
 	const [answers, setAnswers] = useState<Record<string, QuestionAnswer>>({});
 	const [sentAt, setSentAt] = useState<number | null>(null),
 		[retrying, setRetrying] = useState(false);
-	const cache = useRef<MarkdownCache>(new Map());
+	const display = useRef(displayProjector()).current;
 	const records = snapshot?.records ?? [];
 	// spec/chat-turns-plans-and-questions#plan-approval: a plan document that a plan request (or its removal) follows is shown by that request, not twice.
 	const rows = useMemo(
 		() =>
-			displayRows(records, cache.current).filter(
+			display(records).filter(
 				(row) =>
 					row.kind !== 'event' ||
 					row.record.event.kind !== 'plan.document' ||

@@ -3,6 +3,7 @@
  * for the computer's Conversation and the phone's chat (spec/remote-access-and-mobile#phone-app). No React, no styles: a pure projection of the journal.
  */
 import {
+	activityProjector,
 	activityRows,
 	subagentView,
 	toolRuns,
@@ -47,9 +48,45 @@ export type MarkdownRow = Extract<DisplayRow, { kind: 'markdown' }>;
 /** Parsed answers by message id: a streamed delta re-parses only the message it grew (perf review CHAT-01). */
 export type MarkdownCache = Map<string, { text: string; blocks: MarkdownRow[] }>;
 export function displayRows(
-	records: EventRecord[],
+	records: readonly EventRecord[],
 	cache: MarkdownCache = new Map()
 ): DisplayRow[] {
+	const display = displayOf(cache),
+		result = display.rows(activityRows(records));
+	display.prune();
+	return result;
+}
+/**
+ * `displayRows` over a journal that grows by appending (spec/chat#streaming-cost). Rows before the last boundary of the log (anything but
+ * a call or a thought) are settled: they are shown again only when one of them changes.
+ */
+export function displayProjector(cache: MarkdownCache = new Map()) {
+	const project = activityProjector();
+	let held: ActivityRow[] = [],
+		cut = 0,
+		settled: DisplayRow[] = [];
+	return (records: readonly EventRecord[]): DisplayRow[] => {
+		const rows = project(records),
+			display = displayOf(cache);
+		if (held.length > rows.length || held.slice(0, cut).some((row, at) => row !== rows[at])) {
+			cut = 0;
+			settled = [];
+		}
+		// The whole log goes through `display` only then, so only then the answers it no longer has are known.
+		const whole = cut === 0;
+		let next = rows.length - 1;
+		while (next > cut && !display.closes(rows[next - 1]!)) next--;
+		if (next > cut) {
+			settled = [...settled, ...display.rows(rows.slice(cut, next))];
+			cut = next;
+		}
+		held = rows;
+		const result = [...settled, ...display.rows(rows.slice(cut))];
+		if (whole) display.prune();
+		return result;
+	};
+}
+function displayOf(cache: MarkdownCache) {
 	const seen = new Set<string>();
 	const blocks = (id: string, text: string): MarkdownRow[] => {
 		seen.add(id);
@@ -115,7 +152,16 @@ export function displayRows(
 						items: run.items as (ToolRow | ThoughtRow)[],
 					}
 		);
-	const result = display(activityRows(records));
-	for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);
-	return result;
+	return {
+		rows: display,
+		/** The row ends a run of calls whatever follows it; an answer without a visible block does not. */
+		closes: (row: ActivityRow) =>
+			row.kind === 'message'
+				? row.role === 'user' || (row.role === 'assistant' && blocks(row.id, row.text).length > 0)
+				: row.kind !== 'tool',
+		/** Drops the answers the log no longer has. */
+		prune() {
+			for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);
+		},
+	};
 }

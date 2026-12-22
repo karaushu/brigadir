@@ -1,25 +1,15 @@
 import { expect, it } from 'vitest';
-import { chmod, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { createRequire } from 'node:module';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { join } from 'node:path';
+import { preparePty } from './pty-fixture';
 import { Terminals, terminalTiming } from './terminals';
 import type { TerminalEvent, TerminalInfo, TerminalSnapshot } from '@brigadir/core';
 // Perf review TUI-02/08/09: what crosses to the UI and what a reattach costs, over the real class and a real PTY.
 const tui =
 	"process.stdin.setEncoding('utf8');process.stdout.write('ready\\r\\n');const line=n=>'\\x1b[32m'+String(n).padStart(6,'0')+'\\x1b[0m '+'x'.repeat(100)+'\\r\\n';process.stdin.on('data',data=>{const n=Number(data.trim().split(' ')[1]);let out='';for(let i=0;i<n;i++)out+=line(i);process.stdout.write(out+'DONE-'+n+'\\r\\n');});setInterval(()=>{},1000);";
 async function agent(events: TerminalEvent[]) {
-	// Published node-pty archives may omit spawn-helper's executable bit.
-	const require = createRequire(import.meta.url);
-	await chmod(
-		join(
-			dirname(require.resolve('node-pty/package.json')),
-			'prebuilds',
-			`${process.platform}-${process.arch}`,
-			'spawn-helper'
-		),
-		0o755
-	);
+	await preparePty();
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-pty-output-'));
 	const fixture = join(root, 'tui.cjs');
 	await writeFile(fixture, tui);

@@ -548,15 +548,19 @@ export class CodeIntel {
 		if (value === undefined || doc.mirror.version !== version) return null;
 		const result = convert.completions(doc.mirror, value, offset, doc.language);
 		const resolve = Boolean(server.capabilities.completionProvider?.resolveProvider);
+		const items = await Promise.all(
+			result.items.map(async (item) => ({
+				...item,
+				resolve,
+				...(item.edits ? { edits: await esmImportEdits(absolute, item.edits) } : {}),
+			}))
+		);
+		if (doc.mirror.version !== version) return null;
 		const list = ++this.lists;
 		doc.completion = { list, raw: result.raw };
 		return {
 			list,
-			items: result.items.map((item) => ({
-				...item,
-				resolve,
-				...(item.edits ? { edits: esmImportEdits(absolute, item.edits) } : {}),
-			})),
+			items,
 			incomplete: result.incomplete,
 		};
 	}
@@ -577,10 +581,15 @@ export class CodeIntel {
 			: raw;
 		if (!value || doc.mirror.version !== version) return null;
 		const documentation = convert.markdown(value.documentation).slice(0, codeLimits.hover);
+		const edits = await esmImportEdits(
+			absolute,
+			convert.edits(doc.mirror, value.additionalTextEdits)
+		);
+		if (doc.mirror.version !== version) return null;
 		return {
 			...(typeof value.detail === 'string' ? { detail: value.detail.slice(0, 2000) } : {}),
 			...(documentation ? { documentation } : {}),
-			edits: esmImportEdits(absolute, convert.edits(doc.mirror, value.additionalTextEdits)),
+			edits,
 		};
 	}
 	async hover(
@@ -628,7 +637,8 @@ export class CodeIntel {
 	): Promise<FoundLocations> {
 		const doc = this.doc(owner, absolute, version);
 		if (scriptLanguages.includes(doc.language ?? '')) {
-			const reference = styleReference(absolute, doc.mirror.text, offset);
+			const reference = await styleReference(absolute, doc.mirror.text, offset);
+			this.doc(owner, absolute, version);
 			if (reference) {
 				const target = resolve(dirname(absolute), reference.path);
 				const text = this.text(owner, target) ?? (await this.options.fallback.read(target));

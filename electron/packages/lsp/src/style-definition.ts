@@ -1,7 +1,11 @@
-import ts from 'typescript';
+import type * as ts from 'typescript';
+import { loadTypescript } from './typescript';
 
 /** Resolve the clicked CSS-module member through its actual import binding, including local shadowing. */
-export function styleReference(file: string, text: string, offset: number) {
+export async function styleReference(file: string, text: string, offset: number) {
+	// Without a stylesheet import there is nothing to resolve, and the compiler stays unloaded.
+	if (!/\.(?:scss|css)['"]/.test(text)) return null;
+	const ts = await loadTypescript();
 	const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true);
 	let target: ts.Node | undefined;
 	const visit = (node: ts.Node) => {

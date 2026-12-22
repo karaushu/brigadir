@@ -39,6 +39,7 @@ const table = (answer: string) => ({
 	pullRequest: answer,
 	ci: answer,
 	budget: answer,
+	prComments: answer,
 });
 
 describe("main's read of Settings ▸ Autonomy (spec/autonomy#data)", () => {

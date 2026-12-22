@@ -1,5 +1,11 @@
 import { useRef, useState } from 'react';
-import { autonomyLevelLine, t, type AutonomyLevel, type Locale } from '@brigadir/core';
+import {
+	autonomyLevelLine,
+	t,
+	type AutonomyLevel,
+	type AutonomyTable,
+	type Locale,
+} from '@brigadir/core';
 import { Button, IconButton } from './ui/Controls';
 import { GaugeGlyph } from './ui/Glyph';
 import { Popover } from './ui/Popover';
@@ -13,6 +19,20 @@ import {
 } from './autonomy-ui';
 import s from './AutonomyTile.module.css';
 
+/** spec/autonomy#tile: the tile's glyph — the gauge at the level, lit above Off; the intro's sample window shows it too. */
+export function AutonomyFace({
+	level,
+	custom,
+}: {
+	level: AutonomyLevel;
+	custom: AutonomyTable | null;
+}) {
+	return (
+		<span className={s.face} data-lit={level !== 'off' || undefined}>
+			<GaugeGlyph size={18} share={autonomyGaugeShare(level, custom)} />
+		</span>
+	);
+}
 /**
  * spec/autonomy#tile, spec/sidebar#rail-foot: the rail-foot tile `Autonomy`, above `Talk to Brigadir` — the `gauge` at the global level
  * (Off: `--fg2`, no filled arc; a level above Off: the text colour with the accent arc). A click opens the level popover from the foot:
@@ -52,9 +72,7 @@ export function AutonomyTile({ locale, onCustomize }: { locale: Locale; onCustom
 				aria-expanded={open}
 				data-autonomy-tile={level}
 				onClick={() => (open ? close() : setOpen(true))}>
-				<span className={s.face} data-lit={level !== 'off' || undefined}>
-					<GaugeGlyph size={18} share={autonomyGaugeShare(level, global.custom)} />
-				</span>
+				<AutonomyFace level={level} custom={global.custom} />
 			</IconButton>
 			<Popover
 				open={open}

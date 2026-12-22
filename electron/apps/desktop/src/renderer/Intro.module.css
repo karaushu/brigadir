@@ -12,7 +12,8 @@
 	border: 0;
 	background: var(--win);
 	color: var(--fg);
-	overflow: hidden;
+	/* Clip, not hidden: a focused control must not scroll the sample window away from its spotlight. */
+	overflow: clip;
 	font-size: var(--text-13);
 }
 .intro::backdrop {
@@ -854,6 +855,11 @@ del {
 	left: calc(100% - 436px);
 	top: 40px;
 }
+/* Above the rail foot, beside the gauge it changes. */
+.card[data-step='autonomy'] {
+	left: calc(var(--rail-w, 48px) + 304px);
+	top: calc(50% - 206px);
+}
 .card[data-step='git'] {
 	left: calc(var(--rail-w, 48px) + 304px);
 	top: calc(50% - 186px);
@@ -878,9 +884,10 @@ del {
 	top: 24px;
 	width: 472px;
 }
+/* The tallest card: it moves up before it needs to scroll. */
 .card[data-step='modules'] {
 	left: calc(var(--rail-w, 48px) + 304px);
-	top: 112px;
+	top: clamp(20px, calc(50% - 382px), 112px);
 }
 .card[data-step='remote'] {
 	left: calc(var(--rail-w, 48px) + 304px);
@@ -2344,6 +2351,10 @@ del {
 	text-decoration: none;
 }
 /* spec/settings-modules-and-onboarding#intro-remote, spec/sidebar#section-rail: the Remote tile at the foot of the rail, where RemoteChrome places it; it rises in once access is on. */
+/* spec/sidebar#rail-foot: a foot tile the spotlight measures. */
+.foot {
+	display: inline-flex;
+}
 .chip {
 	display: inline-flex;
 	animation: rise 0.6s var(--motion-ease) both;

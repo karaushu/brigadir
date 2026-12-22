@@ -85,6 +85,32 @@ describe('note addresses (spec/remote-access-and-mobile#phone-notes)', () => {
 	});
 });
 
+describe('to-do and schedule addresses (spec/remote-access-and-mobile#phone-todo, spec/remote-access-and-mobile#phone-schedules)', () => {
+	it('writes each route as an address that reads back as the same route', () => {
+		const routes: Route[] = [
+			{ screen: 'todo' },
+			{ screen: 'todo-list', listId: 'todo-mj2k9x1234' },
+			{ screen: 'schedules' },
+			{ screen: 'schedule', projectId: 'p1', scheduleId: 's_abc123def456' },
+		];
+		for (const route of routes) expect(router.parseRoute(router.routeHash(route))).toEqual(route);
+	});
+	it('falls back to the section for anything that is not an id of it', () => {
+		for (const id of ['note-abcd', 'todo-', 'todo-A_b', 'todo-abc', 'todo-a%2Fb', '%E0'])
+			expect([id, router.parseRoute(`#/todo/${id}`)]).toEqual([id, { screen: 'todo' }]);
+		for (const id of [
+			'p1',
+			'p1/',
+			'p1/s_',
+			'p1/note-abc',
+			'p1/s_ABCDEF',
+			'../s_abc123',
+			'a%20b/s_abc123',
+		])
+			expect([id, router.parseRoute(`#/schedules/${id}`)]).toEqual([id, { screen: 'schedules' }]);
+	});
+});
+
 describe('note sheets and leaving a deleted note (spec/remote-access-and-mobile#phone-notes)', () => {
 	it('opens a deep link to a note over Home', () => {
 		router.startRouter();

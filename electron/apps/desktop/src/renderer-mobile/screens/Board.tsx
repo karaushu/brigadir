@@ -31,6 +31,7 @@ import { useOffline } from '../store';
 import { openTask } from './Home';
 import { columnLabels, moveVerdict, type MoveVerdict } from './board-moves';
 import sheets from './Sheets.module.css';
+import { Toast } from '../ui/Toast';
 import s from './Board.module.css';
 
 const hints: Record<BoardColumn, MessageKey> = {
@@ -301,14 +302,9 @@ export function Board({
 					))}
 				</div>
 				{toast && (
-					<div
-						className={s.toast}
-						data-refused={toast.refused || undefined}
-						role="status"
-						data-board-toast>
-						<Icon name={toast.refused ? 'x2' : 'tick'} size={16} />
+					<Toast refused={toast.refused} data={{ 'data-board-toast': '' }}>
 						{t(locale, toast.text)}
-					</div>
+					</Toast>
 				)}
 			</div>
 			{lift && (

@@ -310,3 +310,74 @@ describe('notes on the phone (spec/remote-access-and-mobile#phone-notes)', () =>
 		expect(rows('notes:delete').validate(['settings'])).toBe(false);
 	});
 });
+
+describe('to-dos and schedules on the phone (spec/remote-access-and-mobile#phone-todo, spec/remote-access-and-mobile#phone-schedules)', () => {
+	const access = (methods: readonly IpcMethod[]) =>
+		Object.fromEntries(methods.map((method) => [method, webChannels[method]]));
+	const all = (methods: readonly IpcMethod[], value: 'allow' | 'deny') =>
+		Object.fromEntries(methods.map((method) => [method, value]));
+	it('lets a phone read, add, check, move and delete to-dos and their lists', () => {
+		const methods = [
+			'todoLists',
+			'createTodoList',
+			'renameTodoList',
+			'setTodoListProject',
+			'deleteTodoList',
+			'addTodoItem',
+			'updateTodoItem',
+			'removeTodoItem',
+			'restoreTodoItem',
+			'moveTodoItemToList',
+			'onTodoChanged',
+		] as const satisfies readonly IpcMethod[];
+		expect(access(methods)).toEqual(all(methods, 'allow'));
+		expect(webCallRefusal('todo:update-item', [])).toBeNull();
+		expect(webEventAllowed('todo:changed')).toBe(true);
+	});
+	it('keeps the order, the menus and the jump to a reminder on the computer', () => {
+		const methods = [
+			'placeTodoItem',
+			'stepTodoItem',
+			'onTodoOpen',
+			'todoListMenu',
+			'todoItemMenu',
+			'todoProjectMenu',
+			'todoListPickMenu',
+		] as const satisfies readonly IpcMethod[];
+		expect(access(methods)).toEqual(all(methods, 'deny'));
+		expect(webEventAllowed('todo:open')).toBe(false);
+	});
+	it('lets a phone follow, run, pause and answer schedules, never make, edit or delete one', () => {
+		const open = [
+			'listSchedules',
+			'readScheduleRuns',
+			'setSchedulePaused',
+			'runScheduleNow',
+			'resolveScheduleMissed',
+			'onSchedulesChanged',
+		] as const satisfies readonly IpcMethod[];
+		const shut = [
+			'createSchedule',
+			'editSchedule',
+			'deleteSchedule',
+		] as const satisfies readonly IpcMethod[];
+		expect(access(open)).toEqual(all(open, 'allow'));
+		expect(access(shut)).toEqual(all(shut, 'deny'));
+		for (const channel of ['schedules:create', 'schedules:edit', 'schedules:delete'])
+			expect([channel, webCallRefusal(channel, [])]).toEqual([
+				channel,
+				'Not available from a phone.',
+			]);
+		expect(webEventAllowed('schedules:changed')).toBe(true);
+	});
+	it('still validates what a phone sends', () => {
+		const rows = (channel: string) => ipcInvokeRows.get(channel)!;
+		expect(rows('todo:update-item').validate(['todo-abcd', 'item-abcd', { done: true }])).toBe(
+			true
+		);
+		expect(rows('todo:update-item').validate(['../x', 'item-abcd', { done: true }])).toBe(false);
+		expect(rows('todo:update-item').validate(['todo-abcd', 'item-abcd', { source: null }])).toBe(
+			false
+		);
+	});
+});

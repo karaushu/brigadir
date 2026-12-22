@@ -1,0 +1,83 @@
+/* spec/remote-access-and-mobile#phone-schedules: a schedule's actions, facts, prompt and runs. */
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 14px 16px 0;
+}
+.flush.flush {
+	margin: 0;
+}
+.ask {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 14px;
+	border-radius: 12px;
+	background: var(--amber-soft);
+}
+.ask > b {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 15px;
+	font-weight: 600;
+	letter-spacing: -0.2px;
+}
+.ask > b > svg {
+	flex: none;
+	color: var(--amber);
+}
+/* Two buttons share the line; words too long for it (Ukrainian on a narrow phone) put them under each other. */
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.actions > * {
+	flex: 1 1 auto;
+}
+.error {
+	font-size: 13px;
+	color: var(--red);
+}
+.fact {
+	max-width: 60%;
+	color: var(--fg2);
+}
+.promptCard {
+	padding: 12px 16px;
+	border-radius: 12px;
+	background: var(--tint);
+	font-size: 15px;
+	line-height: 1.45;
+}
+.runs {
+	padding: 12px 0 calc(40px + var(--safe-bottom));
+}
+.heading {
+	padding: 12px 16px 0;
+	font-size: 17px;
+	font-weight: 600;
+	letter-spacing: -0.3px;
+}
+.time {
+	flex: none;
+	font-size: 15px;
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+.none {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 4px;
+	padding: 32px 16px calc(40px + var(--safe-bottom));
+	color: var(--fg2);
+	text-align: center;
+}
+.none > b {
+	font-size: 17px;
+	font-weight: 600;
+	color: var(--fg);
+}

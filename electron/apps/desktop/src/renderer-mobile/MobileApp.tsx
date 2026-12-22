@@ -14,6 +14,8 @@ import { Project } from './screens/Project';
 import { Task } from './screens/Task';
 import { Tool } from './screens/Tool';
 import { NoteScreen, NotesScreen } from './screens/Notes';
+import { TodoListScreen, TodoScreen } from './screens/Todo';
+import { ScheduleScreen, SchedulesScreen } from './screens/Schedules';
 import { ProjectPullRequest } from './tools/PullRequest';
 import {
 	FilterSheet,
@@ -72,6 +74,14 @@ function Screens({ locale }: { locale: Locale }) {
 			<NotesScreen locale={locale} />
 		) : route.screen === 'note' ? (
 			<NoteScreen noteId={route.noteId} locale={locale} />
+		) : route.screen === 'todo' ? (
+			<TodoScreen locale={locale} />
+		) : route.screen === 'todo-list' ? (
+			<TodoListScreen listId={route.listId} locale={locale} />
+		) : route.screen === 'schedules' ? (
+			<SchedulesScreen locale={locale} />
+		) : route.screen === 'schedule' ? (
+			<ScheduleScreen projectId={route.projectId} scheduleId={route.scheduleId} locale={locale} />
 		) : route.screen === 'tool' ? (
 			<Tool
 				projectId={route.projectId}

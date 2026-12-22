@@ -1,0 +1,44 @@
+/* A short word over the screen's bottom: what just happened, sometimes with Undo. */
+.toast {
+	position: absolute;
+	z-index: 61;
+	left: 50%;
+	bottom: calc(20px + var(--safe-bottom));
+	transform: translateX(-50%);
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 11px 18px;
+	border-radius: 22px;
+	background: var(--pop);
+	-webkit-backdrop-filter: blur(30px) saturate(180%);
+	backdrop-filter: blur(30px) saturate(180%);
+	box-shadow: var(--pop-shadow);
+	font-size: 15px;
+	letter-spacing: -0.2px;
+	white-space: nowrap;
+	max-width: calc(100% - 32px);
+}
+.toast > svg {
+	flex: none;
+	color: var(--green);
+}
+.toast[data-refused] {
+	color: var(--red);
+}
+.toast[data-refused] > svg {
+	color: var(--red);
+}
+.toast[data-action] {
+	padding: 0 6px 0 18px;
+}
+.action {
+	min-height: 44px;
+	padding: 0 12px;
+	border-radius: 22px;
+	font-weight: 500;
+	color: var(--accent);
+}
+.action:active {
+	background: var(--segment-press);
+}

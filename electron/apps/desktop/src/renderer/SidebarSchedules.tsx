@@ -8,7 +8,8 @@ import {
 	type Project,
 	type ScheduleSummary,
 } from '@brigadir/core';
-import { useSchedules, stateGlyph, stateText } from './SchedulesScreen';
+import { useSchedules } from './SchedulesScreen';
+import { stateGlyph, stateText } from './schedule-view';
 import { SearchField } from './ui/PanelSearch';
 import { Button, IconButton } from './ui/Controls';
 import { Glyph } from './ui/Glyph';

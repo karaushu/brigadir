@@ -8,11 +8,16 @@ import type {
 	Locale,
 	NoteSummary,
 	QuotaSnapshot,
+	ScheduleSummary,
 	SidebarFilter,
+	TodoList,
 	WorkspaceSnapshot,
 } from '@brigadir/core';
 
 export type Link = 'on' | 'slow' | 'connecting' | 'off';
+/** spec/remote-access-and-mobile#phone-sections: the sections of the phone, in the rail's order. */
+export const sectionModules = ['notes', 'schedules', 'todo'] as const;
+export type SectionModule = (typeof sectionModules)[number];
 export type ThemeChoice = 'system' | 'light' | 'dark';
 const local = {
 	read(key: string): string | null {
@@ -46,9 +51,11 @@ type State = {
 	/** When the workspace was last read (ms): «Дані станом на 09:12» while the machine is away. */
 	syncedAt: number | null;
 	quota: QuotaSnapshot | null;
-	/** spec/remote-access-and-mobile#phone-notes: the machine's notes module, and its notes while it is on (null — not read yet). */
-	notesModule: boolean;
+	/** spec/remote-access-and-mobile#phone-sections: the machine's modules that have a section here, and what each holds while it is on (null — not read yet). */
+	modules: Record<SectionModule, boolean>;
 	notes: NoteSummary[] | null;
+	schedules: ScheduleSummary[] | null;
+	todo: TodoList[] | null;
 	link: Link;
 	rtt: number | null;
 	filter: SidebarFilter;
@@ -58,7 +65,9 @@ type State = {
 	lastProject: string | null;
 	setWorkspace(value: WorkspaceSnapshot): void;
 	setQuota(value: QuotaSnapshot): void;
-	setNotes(module: boolean, notes: NoteSummary[] | null): void;
+	setSections(value: Partial<Pick<State, 'modules' | 'notes' | 'schedules' | 'todo'>>): void;
+	/** Shows a change of one to-do list before the machine confirms it. */
+	patchTodo(id: string, change: (list: TodoList) => TodoList): void;
 	setLink(link: Link, rtt?: number | null): void;
 	setFilter(filter: SidebarFilter): void;
 	setTheme(theme: ThemeChoice): void;
@@ -72,8 +81,10 @@ export const useMobile = create<State>((set, get) => ({
 	workspace: null,
 	syncedAt: null,
 	quota: null,
-	notesModule: false,
+	modules: { notes: false, schedules: false, todo: false },
 	notes: null,
+	schedules: null,
+	todo: null,
 	link: 'on',
 	rtt: null,
 	filter: null,
@@ -82,7 +93,9 @@ export const useMobile = create<State>((set, get) => ({
 	lastProject: local.read('brigadir.project'),
 	setWorkspace: (workspace) => set({ workspace, syncedAt: Date.now() }),
 	setQuota: (quota) => set({ quota }),
-	setNotes: (notesModule, notes) => set({ notesModule, notes }),
+	setSections: (value) => set(value),
+	patchTodo: (id, change) =>
+		set({ todo: get().todo?.map((list) => (list.id === id ? change(list) : list)) ?? null }),
 	setLink: (link, rtt) => set(rtt === undefined ? { link } : { link, rtt }),
 	setFilter: (filter) => set({ filter }),
 	setTheme: (theme) => {

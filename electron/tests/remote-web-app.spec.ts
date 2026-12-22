@@ -1414,3 +1414,119 @@ for (const phone of phones)
 			await work.close();
 		}
 	});
+
+/** spec/remote-access-and-mobile#phone-todo, spec/remote-access-and-mobile#phone-schedules: what the phone does to the machine's to-dos and schedules lands in the machine's files, and `Undo` puts a deleted to-do back. */
+test('the phone adds, checks, deletes and restores to-dos, and answers and pauses a schedule on the machine @area:settings', async ({}, info) => {
+	test.setTimeout(120_000);
+	const port = await freePorts(),
+		webPort = port + 2,
+		at = await machine('studio', true, 'Nightly check'),
+		hours = (count: number) => new Date(Date.now() + count * 3_600_000).toISOString();
+	await mkdir(join(at.data, 'todo'), { recursive: true });
+	await writeFile(
+		join(at.data, 'todo/todo-aaaa.json'),
+		JSON.stringify({
+			schemaVersion: 1,
+			list: {
+				id: 'todo-aaaa',
+				name: 'Release',
+				project: 'project',
+				createdAt: hours(-2),
+				updatedAt: hours(-2),
+				items: [
+					{
+						id: 'item-aaaa',
+						title: 'Write the notes',
+						description: '',
+						done: false,
+						doneAt: null,
+						open: false,
+						createdAt: hours(-2),
+						source: null,
+					},
+				],
+			},
+		})
+	);
+	const schedule = join(at.data, 'projects/project/schedules/s_aaaaaa1');
+	await mkdir(schedule, { recursive: true });
+	await writeFile(
+		join(schedule, 'schedule.json'),
+		JSON.stringify({
+			schemaVersion: 1,
+			schedule: {
+				id: 's_aaaaaa1',
+				projectId: 'project',
+				name: 'Nightly check',
+				createdAt: hours(-100),
+				paused: false,
+				timeZone: 'UTC',
+				rule: { kind: 'weekly', days: [1, 2, 3, 4, 5, 6, 7], times: ['09:00'] },
+				missed: 'ask',
+				inTasks: 'needs-you',
+				task: { prompt: 'Look at the failed checks', provider: 'claude', transport: 'gui' },
+				checkedUntil: hours(0),
+				pendingMissed: { count: 1, latest: hours(-8) },
+			},
+		})
+	);
+	const work = await launch(at, port, {
+		BRIGADIR_REMOTE_WEB_HOST: 'localhost',
+		BRIGADIR_REMOTE_WEB_PORT: String(webPort),
+	});
+	let device: Awaited<ReturnType<typeof phoneAt>> | null = null;
+	try {
+		const machineWindow = await work.firstWindow();
+		await machineWindow.evaluate(async () => {
+			await window.brigadir.setRemoteAccess(true, 'correct horse battery');
+			return window.brigadir.setRemotePhone(true);
+		});
+		device = await phoneAt(`http://localhost:${webPort}/`, info.outputPath('profile'));
+		const { page } = device;
+		await pairPhone(machineWindow, page, 'Phone Dev');
+		await page.locator('[data-signin]').click();
+		await expect(state(page)).toHaveAttribute('data-state', 'app');
+		const items = async (): Promise<[string, boolean][]> =>
+			JSON.parse(await readFile(join(at.data, 'todo/todo-aaaa.json'), 'utf8')).list.items.map(
+				(item: { title: string; done: boolean }) => [item.title, item.done]
+			);
+		await page.locator('[data-section="todo"]').click();
+		await page.locator('[data-todo-row="todo-aaaa"]').click();
+		await page.locator('[data-todo-add]').fill('From the phone');
+		await page.locator('[data-todo-add]').press('Enter');
+		await expect.poll(items).toEqual([
+			['From the phone', false],
+			['Write the notes', false],
+		]);
+		await page.locator('[data-todo-item="item-aaaa"]').getByRole('checkbox').click();
+		await expect.poll(async () => (await items())[1]).toEqual(['Write the notes', true]);
+		await page.locator('[data-todo-item]', { hasText: 'From the phone' }).locator('button').click();
+		await page.locator('[data-todo-item-delete]').click();
+		await expect.poll(items).toEqual([['Write the notes', true]]);
+		await page.locator('[data-todo-notice] button').click();
+		await expect.poll(async () => (await items())[0]).toEqual(['From the phone', false]);
+		await page.goBack();
+		await page.goBack();
+		const saved = async () =>
+			JSON.parse(await readFile(join(schedule, 'schedule.json'), 'utf8')).schedule;
+		await page.locator('[data-section="schedules"]').click();
+		await page.locator('[data-schedule-row="s_aaaaaa1"]').click();
+		await page.locator('[data-schedule-missed]').getByRole('button').first().click();
+		await expect.poll(async () => (await saved()).pendingMissed).toBeUndefined();
+		await page.locator('[data-schedule-pause]').click();
+		await expect.poll(async () => (await saved()).paused).toBe(true);
+		await expect(page.locator('[data-schedule-state="paused"]')).toBeVisible();
+		// Making, editing and deleting a schedule stay on the computer.
+		expect(
+			await page.evaluate(() =>
+				window.brigadir.deleteSchedule('project', 's_aaaaaa1').then(
+					() => 'deleted',
+					(error: Error) => error.message
+				)
+			)
+		).toContain('Not available from a phone');
+	} finally {
+		await device?.app.close();
+		await work.close();
+	}
+});

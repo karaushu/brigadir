@@ -5,7 +5,7 @@
 import { useEffect } from 'react';
 import { onSessionEvent } from '../renderer/session-events';
 import { workspaceEventKinds } from '../renderer/workspace-events';
-import { useMobile } from './store';
+import { sectionModules, useMobile, type SectionModule } from './store';
 import type { Connection } from './connection';
 
 export async function loadWorkspace() {
@@ -15,31 +15,74 @@ export async function loadWorkspace() {
 		// The machine is away: the cache stays and the link says so.
 	}
 }
-/**
- * spec/remote-access-and-mobile#phone-notes: the machine's notes module (read at sign-in and at each reconnect) and, while it is on, the notes list — re-read on
- * every `notes:changed`. Away, the list stays as it was.
- */
-export async function loadNotes() {
+/** What each section reads while its module is on. */
+const readers = {
+	notes: async () => ({ notes: await window.brigadir.listNotes() }),
+	schedules: async () => ({ schedules: await window.brigadir.listSchedules() }),
+	todo: async () => ({ todo: await window.brigadir.todoLists() }),
+};
+/** The newest read of a section wins: an older answer that comes later is dropped. */
+const asked = { notes: 0, schedules: 0, todo: 0 };
+/** To-do changes on their way: a read begun before one lands would put the old state back for a moment. */
+let writing = 0;
+async function reload(section: SectionModule) {
+	if (!useMobile.getState().modules[section]) return;
+	const turn = ++asked[section];
 	try {
-		const module = (await window.brigadir.readSettings()).settings.modules.notes;
-		useMobile.getState().setNotes(module, module ? await window.brigadir.listNotes() : null);
+		const value = await readers[section]();
+		if (turn !== asked[section] || (section === 'todo' && writing)) return;
+		useMobile.getState().setSections(value);
 	} catch {
 		// The machine is away: the cache stays.
 	}
 }
-async function reloadNotes() {
-	if (!useMobile.getState().notesModule) return;
+export const loadSchedules = () => reload('schedules');
+/**
+ * spec/remote-access-and-mobile#phone-sections: which of the machine's modules have a section here (read at sign-in and at each reconnect) and, for those
+ * that are on, what they hold — re-read on every change. Away, the lists stay as they were.
+ */
+export async function loadSections() {
 	try {
-		useMobile.getState().setNotes(true, await window.brigadir.listNotes());
+		const { notes, schedules, todo } = (await window.brigadir.readSettings()).settings.modules;
+		useMobile.getState().setSections({
+			modules: { notes, schedules, todo },
+			...(notes ? {} : { notes: null }),
+			...(schedules ? {} : { schedules: null }),
+			...(todo ? {} : { todo: null }),
+		});
+		await Promise.all(sectionModules.map(reload));
 	} catch {
-		// Away: the cache stays.
+		// The machine is away: the cache stays.
+	}
+}
+/**
+ * spec/remote-access-and-mobile#phone-todo: a to-do change — `shown` puts it on the screen at once, `send` asks the machine. The lists are read again after the
+ * last change on its way, so a refused one goes back. Null when it failed.
+ */
+export async function writeTodo<T>(
+	send: () => Promise<T>,
+	shown?: () => void
+): Promise<{ value: T } | null> {
+	shown?.();
+	writing++;
+	try {
+		return { value: await send() };
+	} catch {
+		return null;
+	} finally {
+		writing--;
+		if (!writing) await reload('todo');
 	}
 }
 export function useMachineSync(connection: Connection) {
 	useEffect(() => {
 		const { setLink, setQuota } = useMobile.getState();
-		void loadNotes();
-		const stopNotes = window.brigadir.onNotesChanged(() => void reloadNotes());
+		void loadSections();
+		const stopSections = [
+			window.brigadir.onNotesChanged(() => void reload('notes')),
+			window.brigadir.onSchedulesChanged(() => void reload('schedules')),
+			window.brigadir.onTodoChanged(() => void reload('todo')),
+		];
 		let refresh: ReturnType<typeof setTimeout> | undefined,
 			away: ReturnType<typeof setTimeout> | undefined;
 		void loadWorkspace();
@@ -70,7 +113,7 @@ export function useMachineSync(connection: Connection) {
 			} else {
 				setLink('on');
 				void loadWorkspace();
-				void loadNotes();
+				void loadSections();
 				readQuota();
 				void measure();
 			}
@@ -88,7 +131,7 @@ export function useMachineSync(connection: Connection) {
 			clearTimeout(away);
 			clearInterval(pinger);
 			stopQuota();
-			stopNotes();
+			for (const stop of stopSections) stop();
 			stopEvents();
 			connection.onLink = null;
 			document.removeEventListener('visibilitychange', wake);
@@ -107,6 +150,6 @@ export async function retryLink(connection: Connection) {
 	else {
 		setLink(rtt > 300 ? 'slow' : 'on', rtt);
 		void loadWorkspace();
-		void loadNotes();
+		void loadSections();
 	}
 }

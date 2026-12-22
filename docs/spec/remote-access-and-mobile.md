@@ -3,19 +3,21 @@
 Brigadir can run on one computer (the working machine) and be controlled from Brigadir on another computer (a device) over a mutually authenticated TLS link. Agents, git, terminals, the browser and the simulator stay on the working machine, and nothing the device does opens on the working machine's screen. A phone can also reach the working machine through a cut-down web app (PWA) served by the machine itself over Tailscale, with passkey sign-in.
 
 <a id="terms"></a>
+
 ## Terms
 
-| Term | Meaning |
-|---|---|
-| Working machine | The computer where Brigadir runs the agents, git, terminals, browser and simulator. It acts as the server. |
-| Device (`Device`) | A paired computer or phone that controls a working machine. In the UI, simulators and emulators are always called *simulator*, never "device". |
-| Machine window | A window on a device that shows another machine. |
-| Host | Reserved for the task process (`packages/host`). Never use it for the working machine. |
+| Term              | Meaning                                                                                                                                        |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| Working machine   | The computer where Brigadir runs the agents, git, terminals, browser and simulator. It acts as the server.                                     |
+| Device (`Device`) | A paired computer or phone that controls a working machine. In the UI, simulators and emulators are always called _simulator_, never "device". |
+| Machine window    | A window on a device that shows another machine.                                                                                               |
+| Host              | Reserved for the task process (`packages/host`). Never use it for the working machine.                                                         |
 
 - Machines are named by their own names in the UI, without the OS name.
 - Both full builds (macOS and Linux) can be a working machine and a device. Either one can connect to the other. Windows will come later, also as a full build. The phone web app is the only client that has no working machine of its own. See [Architecture and platform](architecture-and-platform.md).
 
 <a id="architecture"></a>
+
 ## Architecture
 
 - **The working machine is the server, and the client is the same renderer.** The main/preload/renderer boundary ([IPC boundary](architecture-and-platform.md)) is the only boundary. Its table `core/ipc-channels.ts` lists each method with its channel, kind (invoke/subscribe) and validator, and the preload is built from that table.
@@ -41,25 +43,27 @@ Brigadir can run on one computer (the working machine) and be controlled from Br
 - **Build note.** `ws` is bundled into main with its optional native helpers turned off (`WS_NO_BUFFER_UTIL`, `WS_NO_UTF_8_VALIDATE`). When those helpers were bundled as empty modules, they broke frames of 48 bytes or more.
 
 <a id="phases"></a>
+
 ### Phases
 
 The phase names appear in code comments and test names.
 
-| Phase | Scope |
-|---|---|
-| R0 | Channel table with classes, the client set, preload from the table |
-| R1 | Gateway, pairing, password, machine window, cover, settings UI |
-| R2 | Menus, dialogs, folder browser and file uploads from a device |
-| R3 | Browser screencast, page dialogs, simulator, agent sign-in, machine-window close and crash |
-| R4 | mDNS, reachability, address ranking, heartbeat, reconnect and network changes, page pickers, IME, Codex sign-in relay |
-| R5 | A client-only build. Dropped: only full builds exist |
-| W0 | Phone web listener, passkey sign-in, the `web` class, Web Push |
-| W1 | Phone home, project, chat, composer, questions and permissions, new task |
-| W2 | Phone Changes, PR with merge, files, read-only terminal |
-| W3 | Phone project PR list and board |
-| W4 | Phone notes, pairing QR |
+| Phase | Scope                                                                                                                 |
+| ----- | --------------------------------------------------------------------------------------------------------------------- |
+| R0    | Channel table with classes, the client set, preload from the table                                                    |
+| R1    | Gateway, pairing, password, machine window, cover, settings UI                                                        |
+| R2    | Menus, dialogs, folder browser and file uploads from a device                                                         |
+| R3    | Browser screencast, page dialogs, simulator, agent sign-in, machine-window close and crash                            |
+| R4    | mDNS, reachability, address ranking, heartbeat, reconnect and network changes, page pickers, IME, Codex sign-in relay |
+| R5    | A client-only build. Dropped: only full builds exist                                                                  |
+| W0    | Phone web listener, passkey sign-in, the `web` class, Web Push                                                        |
+| W1    | Phone home, project, chat, composer, questions and permissions, new task                                              |
+| W2    | Phone Changes, PR with merge, files, read-only terminal                                                               |
+| W3    | Phone project PR list and board                                                                                       |
+| W4    | Phone notes, pairing QR                                                                                               |
 
 <a id="module-and-settings"></a>
+
 ## Module and settings
 
 - **The `remoteAccess` module.** It appears as the row `Remote access` in `Settings ▸ Modules` and is on by default. Remote access itself is off by default. See [Modules](settings-modules-and-onboarding.md).
@@ -70,10 +74,10 @@ The phase names appear in code comments and test names.
 - **Where the settings live.** The ⚙ of the `Remote access` row in `Settings ▸ Modules` opens the shared module settings popup (`Remote access settings`). There is no separate settings tab. Deep links open `Settings ▸ Modules` with this popup at the right part or dialog. These links come from toasts, notice chips, the Remote menu (`Add device…`, `Settings…`, `Unblock…`, the log) and Search Everywhere. The search path is `Settings ▸ Modules ▸ Remote access ▸ <section>`.
 - **The popup has two parts**, switched by `ui/Segments` S at the top left. The chosen part is remembered until the app quits.
 
-| Part | Contents |
-|---|---|
-| `To this machine` | The schema and facts (see [Onboarding](settings-modules-and-onboarding.md)). The switch `Allow control from other devices`. A status row: `Listening · {networks}` or `Not listening: …`, then `Port 7420. No port forwarding on the router.` `Machine name`. `Change password…`. The sleep note `While remote access is on, the machine stays awake. A closed laptop lid still puts it to sleep.` The `Phone` section ([Phone setup](#tailscale-guidance)). The `Devices` card: name, last sign-in, address and network, `controls now`, `Revoke`, `Unblock` after 10 wrong passwords. Then `Add device`, `Revoke all` and `Log`. |
-| `Connect to another · N` | N is the number of paired machines. The text `Control Brigadir on another computer from this window. A machine is paired once with a code, and you sign in with the password set on it.` The `Machines` card: each row shows reachability, `Connect` (or `Show window` when its window is open) and `Forget` (or `Disconnect`). Both buttons sit over the row with their own hover. `New machine…`. The Tailscale hint with `Download Tailscale`. With no machines: `No paired machines yet`, what to do on the other machine, and `New machine…`. `Forget` asks through `ui/ConfirmDialog` (`Forget {machine}?`). |
+| Part                     | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `To this machine`        | The schema and facts (see [Onboarding](settings-modules-and-onboarding.md)). The switch `Allow control from other devices`. A status row: `Listening · {networks}` or `Not listening: …`, then `Port 7420. No port forwarding on the router.` `Machine name`. `Change password…`. The sleep note `While remote access is on, the machine stays awake. A closed laptop lid still puts it to sleep.` The `Phone` section ([Phone setup](#tailscale-guidance)). The `Devices` card: name, last sign-in, address and network, `controls now`, `Revoke`, `Unblock` after 10 wrong passwords. Then `Add device`, `Revoke all` and `Log`. |
+| `Connect to another · N` | N is the number of paired machines. The text `Control Brigadir on another computer from this window. A machine is paired once with a code, and you sign in with the password set on it.` The `Machines` card: each row shows reachability, `Connect` (or `Show window` when its window is open) and `Forget` (or `Disconnect`). Both buttons sit over the row with their own hover. `New machine…`. The Tailscale hint with `Download Tailscale`. With no machines: `No paired machines yet`, what to do on the other machine, and `New machine…`. `Forget` asks through `ui/ConfirmDialog` (`Forget {machine}?`).                 |
 
 - **Turning access on.**
   - The first time, the switch asks for a password and a repeat (at least 10 characters).
@@ -89,6 +93,7 @@ The phase names appear in code comments and test names.
 - **`settings:save` from a device** saves everything except `modules.remoteAccess` and the `remoteAccess` block. Those keep the working machine's values (`guardRemoteSettings`). The rest of the save is not refused.
 
 <a id="pairing"></a>
+
 ## Pairing
 
 Each device pairs once. After that it connects with one click and the password.
@@ -120,6 +125,7 @@ Each device pairs once. After that it connects with one click and the password.
 - **The pairing code is visible only on the working machine.** For a device, `remote:status` carries an empty code and `editable: false`.
 
 <a id="password-and-sign-in"></a>
+
 ## Password and sign-in
 
 - The password is set on the working machine, at least 10 characters. It is stored only as a scrypt hash in `remote/password.json`. It is never stored on the device and not kept in memory after login. It is checked inside the already mutually authenticated TLS.
@@ -135,6 +141,7 @@ Each device pairs once. After that it connects with one click and the password.
 - **Changing the password drops every current remote connection.** The `Change password` dialog says so. Phones are not affected, because they have no password.
 
 <a id="identity-and-keys"></a>
+
 ## Identity, certificates and key storage
 
 - Each installation has one ECDSA P-256 key and a self-signed X.509 certificate, built on `node:crypto`. It serves as the server certificate on a working machine and the client certificate on a device.
@@ -146,6 +153,7 @@ Each device pairs once. After that it connects with one click and the password.
 - On Windows and Linux, F10 and a lone Alt open ☰ in machine windows too. The primary modifier in the renderer comes from `ui/primary-key`: ⌘ on macOS, Ctrl elsewhere.
 
 <a id="transport-and-protocol"></a>
+
 ## Transport and protocol
 
 - **TLS 1.3 with mutual auth and pinned certificates.** Trust comes only from the fingerprints recorded at pairing, with no certificate authorities. A handshake without a listed certificate is cut before any application data.
@@ -171,6 +179,7 @@ Each device pairs once. After that it connects with one click and the password.
 - **Droppable frames.** Browser screencast and simulator video frames are skipped while more than 1 MB is unsent, and the sender knows each skip.
 
 <a id="gateway-and-listeners"></a>
+
 ## Gateway and listeners
 
 - **Off by default.** When on, the gateway listens on port 7420 and only on LAN addresses (RFC 1918 and ULA) and Tailscale addresses. It never listens on 0.0.0.0 or a public address, and it never uses UPnP or router forwarding. Interfaces are re-read every 15 s.
@@ -185,6 +194,7 @@ Each device pairs once. After that it connects with one click and the password.
   - Loopback needs no permission.
 
 <a id="single-active-client"></a>
+
 ## One active client, the cover and taking control
 
 - **Only one client is in control.** The gateway tracks who controls. These belong to the active client: main's state (`visibleTask`, `menuContext`, the active browser), the PTY size, and the per-client calls (`notifications:visible`, `menu:context`, `terminal:command` with `resize`, `browser:command` with `mount`). A client without control gets those calls answered with no effect. Everything else keeps working under the cover, so `Take back` shows fresh state.
@@ -206,6 +216,7 @@ Each device pairs once. After that it connects with one click and the password.
 - Running several clients at the same time is not supported. See [Later](#later).
 
 <a id="call-boundary"></a>
+
 ## What a device may not call
 
 - **Forbidden for a device:** anything that changes access itself. That covers the switch, password, name, devices, pairing, `remote:drop`, `remote:audit-reveal`, `setRemotePhone` and `checkRemotePhone`. App DevTools, `testCrash` and `settings:restart` are forbidden too. Restarting from a device would drop the link, the resume token lives only in the machine's memory, and nobody may be at the machine if the app fails to come back. A machine window therefore has no `Restart` button.
@@ -213,6 +224,7 @@ Each device pairs once. After that it connects with one click and the password.
 - **Logged:** a refused call is written to the log as `call-refused` with the channel name.
 
 <a id="audit-and-revocation"></a>
+
 ## Visibility, revocation and the log
 
 - **What the working machine shows.**
@@ -235,6 +247,7 @@ Each device pairs once. After that it connects with one click and the password.
   - Events a device can repeat on its own are capped at 20 lines per minute each, with the rest folded into one counted line. These are `call-refused`, `settings-changed`, `took-over`, `version-mismatch`, `login-refused`, `tls-rejected`, `push-subscribed` and `push-removed`.
 
 <a id="remote-button"></a>
+
 ## The Remote button
 
 The UI marker is the Remote icon button: the `machine` glyph (a screen on a stand) in an `IconButton` with a state dot over the glyph's top right, where every rail tile has its dot; no label, no ▾. Open, it keeps its hover `--tint` (`opensPopover`). The row it sits in sets its size. It sits:
@@ -246,10 +259,10 @@ The tooltip is the system `title`.
 
 **On this machine's window** the button exists only while the module and access are both on. It is hidden under the cover.
 
-| Dot | Meaning |
-|---|---|
-| Green | A device is connected |
-| Grey | Access is on and nobody is connected |
+| Dot   | Meaning                              |
+| ----- | ------------------------------------ |
+| Green | A device is connected                |
+| Grey  | Access is on and nobody is connected |
 
 - **Hint**: `<machine> · <state>` (for example `connected: ThinkPad`, without the port), then `Remote access and other machines · ⌥⌘O`.
 - **Popover `Machines`** (`ui/Popover`, Esc).
@@ -262,12 +275,12 @@ The tooltip is the system `title`.
 
 **In a machine window** the button is the same, showing the link's state.
 
-| State | Look |
-|---|---|
-| Connected, in control, ping ≤ 300 ms | Green dot |
-| Slow (ping > 300 ms) or control taken back | Amber dot |
-| No link | Grey dot |
-| Reconnecting | Amber spinner (`agent-spinner` on `--amber-soft`); the button is disabled |
+| State                                      | Look                                                                      |
+| ------------------------------------------ | ------------------------------------------------------------------------- |
+| Connected, in control, ping ≤ 300 ms       | Green dot                                                                 |
+| Slow (ping > 300 ms) or control taken back | Amber dot                                                                 |
+| No link                                    | Grey dot                                                                  |
+| Reconnecting                               | Amber spinner (`agent-spinner` on `--amber-soft`); the button is disabled |
 
 - **Hint**: `Remote machine {machine}`, then `Connected via {network} · {latency} ms` or `Reconnecting…`.
 - **Menu.**
@@ -278,16 +291,17 @@ The tooltip is the system `title`.
 - When the sidebar is hidden and the button sits in the window strip, the dot's ring uses `--win`.
 
 <a id="machine-window"></a>
+
 ## The machine window
 
 - **Launch.** Main passes `--brigadir-remote-machine` and `--brigadir-remote-name`, and the renderer reads `window.brigadir.remoteMachine`. The OS title is `{machine} — Brigadir`.
 - **Session state.** The window's state comes from the device's `RemoteSession`. `RemoteSession.since` gives "since 19:20" in the menu.
 
-| `RemoteSession` state | Window |
-|---|---|
-| `connecting` / `reconnecting` | Remote button spinner; the content is dimmed |
-| `active: false` | Card `Control was taken back on {machine}` with `Take control again` / `Disconnect` |
-| `closed` | Card `The connection to {machine} closed` with the reason (`revoked`, `off`, `password-changed`, `expired`, `replaced`, `dropped`) and `Close window` / `Connect again` |
+| `RemoteSession` state         | Window                                                                                                                                                                  |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `connecting` / `reconnecting` | Remote button spinner; the content is dimmed                                                                                                                            |
+| `active: false`               | Card `Control was taken back on {machine}` with `Take control again` / `Disconnect`                                                                                     |
+| `closed`                      | Card `The connection to {machine} closed` with the reason (`revoked`, `off`, `password-changed`, `expired`, `replaced`, `dropped`) and `Close window` / `Connect again` |
 
 - **Cards.** The cover and the "taken back" card start at `--strip-h` + 1 from the top.
 - **Menu bar and actions.**
@@ -300,6 +314,7 @@ The tooltip is the system `title`.
 - **Shared components**: `ui/ModalDialog` (the dialog shell), `MenuInfo` in `ui/Popover`, `TextInput tail` (a count inside the field), `ConfirmDialog error`, `ui/MachineGlyph` (as a 32 px raised `tile` in the Connect list and Settings) and `ui/MachineTag`. Dialogs opened from settings render through a portal into `body`.
 
 <a id="client-ui-seam"></a>
+
 ## Menus, dialogs, files and links from a device
 
 Goal: no call from a device opens anything on the working machine's screen.
@@ -336,15 +351,15 @@ Goal: no call from a device opens anything on the working machine's screen.
   - A folder dragged onto the intro in a machine window does not become a project. The zone explains that a folder of this computer cannot be a project on the machine, and `project:add-path` refuses from a machine window.
 - **Machine data, shown on the device.** Client rows that need machine data ask the machine through a `remote` row and only display the result locally:
 
-  | Client row | Remote row |
-  |---|---|
-  | `prs:open` | `prs:url` |
-  | `prs:link` | `prs:link-url` |
-  | `forge:open` | `forge:url` |
-  | `attachment:copy-image` | `attachment:read` |
-  | `appearance:read` | `appearance:machine` |
-
+  | Client row              | Remote row           |
+  | ----------------------- | -------------------- |
+  | `prs:open`              | `prs:url`            |
+  | `prs:link`              | `prs:link-url`       |
+  | `forge:open`            | `forge:url`          |
+  | `attachment:copy-image` | `attachment:read`    |
+  | `appearance:read`       | `appearance:machine` |
   - URLs are re-checked on the device with `isWebURL`.
+
 - **Appearance of a machine window.**
   - The machine's settings apply: modules, language, typography, keymap and the accent setting.
   - The device's own theme, system accent and font catalogue apply too. Missing fonts are resolved against the device catalogue (`main/appearance.ts`).
@@ -364,6 +379,7 @@ Goal: no call from a device opens anything on the working machine's screen.
   - Links in text use `ui/WebLink` (`openWebLink`, class `client`), so they open on the device.
 
 <a id="browser-from-device"></a>
+
 ## Browser from a device
 
 The page's `WebContentsView` stays on the working machine. The session, cookies and the agent tools `browser_ui`/`browser_act` live there ([Browser](browser-and-simulator.md)).
@@ -396,6 +412,7 @@ The page's `WebContentsView` stays on the working machine. The session, cookies 
 - **Debugging.** `BRIGADIR_REMOTE_DEBUG=1` logs fps and KB/s per screencast every 5 s to the main log. Nothing about this shows in the UI.
 
 <a id="page-windows-from-device"></a>
+
 ### Page dialogs and pickers on the device
 
 These apply while the tab is screencast and no agent is acting on it. An agent acting on the tab takes priority.
@@ -426,6 +443,7 @@ These apply while the tab is screencast and no agent is acting on it. An agent a
 - **Refused on a screencast or hidden page**, as `showPicker()` is: printing, `showOpenFilePicker`/`showSaveFilePicker`/`showDirectoryPicker` and `EyeDropper`.
 
 <a id="simulator-from-device"></a>
+
 ## Simulator from a device
 
 - `simulator:frame` (H.264) goes as a droppable binary frame to the device's `VideoDecoder`.
@@ -438,6 +456,7 @@ These apply while the tab is screencast and no agent is acting on it. An agent a
 - The simulator strip shows `ui/MachineTag` with the machine name.
 
 <a id="agent-sign-in-from-device"></a>
+
 ## Agent sign-in from a device
 
 - **The browser opens on the device.** `environment:sign-in` from a machine window never opens the machine's browser: the login process gets empty `open` and `xdg-open` in `PATH` and an empty `BROWSER`. The URL opens on the device (`openAgentSignIn`, class `client`), and `Open again` opens on the device too.
@@ -457,6 +476,7 @@ These apply while the tab is screencast and no agent is acting on it. An agent a
   - `BRIGADIR_TEST_CALLBACK_PORT_OFFSET` shifts the port for tests.
 
 <a id="networking"></a>
+
 ## Networking between machines
 
 - **mDNS `_brigadir._tcp`** (`bonjour-service`, `multicast-dns`).
@@ -478,15 +498,16 @@ These apply while the tab is screencast and no agent is acting on it. An agent a
   - The machine does not log these probes.
   - A machine that rejects the device's certificate (the device was revoked) is not probed again while the list stays open.
 
-  | Reach | Row text |
-  |---|---|
-  | Answered on the LAN | `LAN · <address> · last …` and `Available` |
-  | Answered over Tailscale | `Tailscale · <address> · …` and `Available` |
+  | Reach                              | Row text                                                            |
+  | ---------------------------------- | ------------------------------------------------------------------- |
+  | Answered on the LAN                | `LAN · <address> · last …` and `Available`                          |
+  | Answered over Tailscale            | `Tailscale · <address> · …` and `Available`                         |
   | No answer and no Tailscale address | `Unavailable`, with `Unavailable outside the LAN without Tailscale` |
-  | No answer anywhere | `Unavailable`, with `No answer on the LAN or through Tailscale` |
-  | Probing | `Checking…` / `Checking LAN and Tailscale…` |
+  | No answer anywhere                 | `Unavailable`, with `No answer on the LAN or through Tailscale`     |
+  | Probing                            | `Checking…` / `Checking LAN and Tailscale…`                         |
 
   A connected machine takes its network from the live connection.
+
 - **Address order (happy eyeballs).**
   - Ranks, best first:
     1. a LAN address in the same subnet as a device interface (and loopback);
@@ -509,6 +530,7 @@ These apply while the tab is screencast and no agent is acting on it. An agent a
 - **Sleep of the working machine.** A closed lid still sleeps the machine. The device shows `Reconnecting…` within 25–27 s and comes back by itself after wake.
 
 <a id="outbox"></a>
+
 ## Outbox: backpressure per connection
 
 `packages/remote/src/outbox.ts` (`Outbox`) carries every frame after login (results, events, `pong`), in order, on both the computer gateway and the phone web gateway.
@@ -521,20 +543,22 @@ These apply while the tab is screencast and no agent is acting on it. An agent a
 - **Droppable frames** (video, screencast) are skipped while more than 1 MiB is unsent.
 
 <a id="data-files"></a>
+
 ## Data files
 
 All under `~/.brigadir/remote/`. JSON files are pretty-printed with sorted keys, and logs are JSONL.
 
-| File | Side | Contents |
-|---|---|---|
-| `identity.json` | both | Certificate and `safeStorage`-sealed P-256 key |
-| `password.json` | machine | scrypt hash of the remote access password |
-| `devices.json` | machine | Paired devices: name, `kind` (`computer` \| `phone`), certificate fingerprint or `passkey`, last login and address, block state, `push` subscription |
-| `machines.json` | device | Paired machines: name, certificate, addresses (≤ 32) with networks |
-| `vapid.json` | machine | Sealed VAPID P-256 key for Web Push; created at a phone's first login |
-| `audit.jsonl` (+ `audit.1.jsonl`) | machine | The log; rotates past 2 MB |
+| File                              | Side    | Contents                                                                                                                                             |
+| --------------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `identity.json`                   | both    | Certificate and `safeStorage`-sealed P-256 key                                                                                                       |
+| `password.json`                   | machine | scrypt hash of the remote access password                                                                                                            |
+| `devices.json`                    | machine | Paired devices: name, `kind` (`computer` \| `phone`), certificate fingerprint or `passkey`, last login and address, block state, `push` subscription |
+| `machines.json`                   | device  | Paired machines: name, certificate, addresses (≤ 32) with networks                                                                                   |
+| `vapid.json`                      | machine | Sealed VAPID P-256 key for Web Push; created at a phone's first login                                                                                |
+| `audit.jsonl` (+ `audit.1.jsonl`) | machine | The log; rotates past 2 MB                                                                                                                           |
 
 <a id="test-hooks"></a>
+
 ## Test hooks
 
 These work only in an unpackaged app, with `BRIGADIR_DATA_DIR` set. They are not present in a packaged build.
@@ -549,23 +573,27 @@ These work only in an unpackaged app, with `BRIGADIR_DATA_DIR` set. They are not
 - e2e specs run two instances on loopback with `remote-fixture.ts`. They record every native thing that would open on the machine (`Menu.popup`, dialogs, `shell`, clipboard) and require that list to be empty.
 
 <a id="phone"></a>
+
 ## Phone web version
 
 The phone is a remote control, not a development environment. It is for answering agents and checking state. The machine serves it as a PWA from the same build, so its version always matches. On iOS, adding it to the Home Screen is a required sign-in step, because without it there is no Web Push.
 
-| On the phone | Not on the phone |
-|---|---|
-| Home (the sidebar), project task list and board, project PR list | Terminal input |
-| Chat with every interaction: questions, permissions, plans, crew questions, agent-proposed tasks, steering and queue, stop, retry, photos and files | Embedded browser and simulator |
-| New task (project, text, model, effort) | Editor with edits or LSP, crew editor |
-| Changes and read-only diffs | Settings other than notifications, theme and sign-out |
-| Full PR: overview, checks, comments, Ask the agent, review (approve, request changes), merge, resolve conflicts by agent | Remote access and module management |
-| Read-only files (CodeMirror, no LSP) and Markdown preview | Manual conflict resolution, line review drafts, Apply on agent answers, Open in sheet |
-| Read-only terminal output | Collapsing crews, editing the plan copy |
-| Agent usage (subscription limits) and context % in the composer | The note chat, tasks from a note, `Copy as file`, the note's `/` menu and list helpers |
-| Notes: the list by project, reading (Markdown preview with checkboxes), writing, a note's project, deleting | |
+| On the phone                                                                                                                                        | Not on the phone                                                                       |
+| --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Home (the sidebar), project task list and board, project PR list                                                                                    | Terminal input                                                                         |
+| Chat with every interaction: questions, permissions, plans, crew questions, agent-proposed tasks, steering and queue, stop, retry, photos and files | Embedded browser and simulator                                                         |
+| New task (project, text, model, effort)                                                                                                             | Editor with edits or LSP, crew editor                                                  |
+| Changes and read-only diffs                                                                                                                         | Settings other than notifications, theme and sign-out                                  |
+| Full PR: overview, checks, comments, Ask the agent, review (approve, request changes), merge, resolve conflicts by agent                            | Remote access and module management                                                    |
+| Read-only files (CodeMirror, no LSP) and Markdown preview                                                                                           | Manual conflict resolution, line review drafts, Apply on agent answers, Open in sheet  |
+| Read-only terminal output                                                                                                                           | Collapsing crews, editing the plan copy                                                |
+| Agent usage (subscription limits) and context % in the composer                                                                                     | The note chat, tasks from a note, `Copy as file`, the note's `/` menu and list helpers |
+| Notes: the list by project, reading (Markdown preview with checkboxes), writing, a note's project, deleting                                         | Reordering to-dos, a task from a to-do, a reminder's sound                             |
+| Todo: the lists by project, to-dos with their descriptions, checking, reminders                                                                     | New schedules, editing and deleting them                                               |
+| Schedules: the list, the runs, `Run now`, `Pause`, the answer to a missed run                                                                       | Bots and the Brigadir chat, the Slack section                                          |
 
 <a id="phone-network"></a>
+
 ### Network: Tailscale only
 
 - `tailscale serve` proxies HTTPS with a valid `<machine>.<tailnet>.ts.net` certificate to a separate web listener on `127.0.0.1:7422`. The command is `tailscale serve --bg --https=443 http://127.0.0.1:7422`.
@@ -584,6 +612,7 @@ The phone is a remote control, not a development environment. It is for answerin
 - **Status** is `RemoteAccessStatus.phone`: `{enabled, listening, port, host, tailscale {cli, serving, command}, error}`. `setRemotePhone` (`remote:phone`) and `checkRemotePhone` (`remote:phone-check`) are forbidden for devices.
 
 <a id="phone-request-boundary"></a>
+
 ### Request boundary
 
 - **Hosts and origins.** `Host` (and `X-Forwarded-Host`, if present) must be the machine name, or the response is 421. WebSocket requires `Origin: https://<name>`, or the response is 403.
@@ -602,6 +631,7 @@ The phone is a remote control, not a development environment. It is for answerin
 - **Resume tokens** are spent at check time, so one token used on two sockets gives a single sign-in.
 
 <a id="phone-bundle"></a>
+
 ### Bundle, session cookie and service worker
 
 - **Bundle.** `vite.mobile.config.ts` builds `out/renderer-mobile` with `bundle-manifest.json`. It has two entries:
@@ -623,13 +653,14 @@ The phone is a remote control, not a development environment. It is for answerin
   - Because the shell is cached, the installed app can show a "machine asleep" screen when the machine is unreachable.
 
 <a id="phone-pairing"></a>
+
 ### Pairing a phone
 
 - The phone uses the same `Add device` code (4 + 4) and the same `PairingWindow`, with the same attempts, the same 5 min and `busy` rules and the same 5 s steps.
 - **CPace** comes from the same module, without `node:crypto`: randomness from `@noble/hashes`, constant-time tag comparison. The browser gets the subset `@brigadir/remote/web` (CPace, frame codec, protocol, base64).
 - **Binding.** CI = lv_cat(`brigadir-web-pair-1`, origin). TLS ends at Tailscale and there is no client certificate, so CPace is bound to the origin and the passkey registration to the same WebSocket.
 - **Steps**: `pair-hello` → `pair-a` → `pair-b` → `pair-confirm` → `pair-register` (passkey creation options) → the person taps `Create a passkey` (Safari needs this gesture) → `pair-credential` (within 2 min; carries an optional `device` name) → verification → name confirmation on the machine (fingerprint = SHA-256 of the credential id) → the device is recorded with `kind: 'phone'` → `paired`.
-<a id="phone-pairing-qr"></a>
+  <a id="phone-pairing-qr"></a>
 - **The pairing QR.** While the phone listener runs (`phone.listening` with a known `host`), `Add a device` shows a phone row under an open code: a QR of `https://<host>/#pair=<code>`, then `On a phone` and `Scan it with the camera: Brigadir opens with the code filled in.` with the address in monospace.
   - The QR is 112 px: dark modules on a light plate in both themes (`--qr-ink` on `--qr-paper`, radius 8), a quiet zone of 4 modules, error correction M, byte mode. The encoder is `core/qr.ts`.
   - It shows only beside an open code. `New code` redraws it with the new code; an expired code, the exhausted window and the confirmation step show none, and it is never drawn when the phone listener is off.
@@ -646,6 +677,7 @@ The phone is a remote control, not a development environment. It is for answerin
   - Sign-in is `Sign in with a passkey`, with the phone name.
 
 <a id="phone-passkey"></a>
+
 ### Passkey sign-in (WebAuthn)
 
 - **Creation options.** `rp.id` is the machine name. `user.id` is 16 random bytes. `residentKey` and `userVerification` are `required`, and `attestation` is `'none'`. Algorithms: ES256, EdDSA and RS256.
@@ -665,32 +697,36 @@ The phone is a remote control, not a development environment. It is for answerin
 - **Lifecycle.** The 30-day expiry, `Revoke`, `Revoke all` and the log work as for computers. Changing the password does not affect phones.
 
 <a id="phone-web-class"></a>
+
 ### The `web` client class
 
 `core/web-channels.ts` gives every method of the channel table a decision, typed as `Record<IpcMethod, …>`, so a new row does not compile without one. The options are `allow`, `deny`, `guarded` or an argument check. `dispatch` runs it after the table's validator, refuses with `Not available from a phone.` and logs `call-refused`. Only `allow` subscribe rows send events to a phone.
 
-| Row | Phone access |
-|---|---|
-| `sendCommand` | Only `prompt` (incl. steering), `cancel`, `answerPermission`, `answerQuestion`, `decidePlan`, `answerCrewQuestion`, `steerQueuedPrompt`, `removeQueuedPrompt`, `retryTurn`, `setOption` |
-| `terminalCommand` | Only `read`, `text`, `unwatch`. Not `list`, which would start a host; tabs come from `readCommandRuns` |
-| `saveSettings` | `guarded`: only `notifications` change (`guardPhoneSettings`) |
-| `readEditorFile` | `deny`: it takes the editor lease. The phone reads with `peekFile` (same id and `O_NOFOLLOW` checks, no lease, files of the task tree only) |
-| `listFiles`, `searchFiles` | Only with `showIgnored = false` |
-| `readFileLinks` | `deny` |
-| `startPullRequestAgent` | `fix` with exactly 4 args, or `review` with exactly 5 (`sendComments` false, place `quick` or `worktree`). Main does not save `agents.reviewWhere` for a phone |
-| `resolvePullRequestConflicts` | Only `agent` |
-| `moveTask` | Any board column (`isBoardColumn`). Main refuses moves outside `boardMove` (`This move is not allowed`) |
-| `archiveTask` | `allow`. Main refuses while the agent works (`canArchive`) |
-| `createProposedTask`, `declineProposedTask` | Task key plus a non-empty id |
-| `listNotes`, `readNote`, `searchNotes`, `createNote`, `writeNote`, `setNoteProject`, `deleteNote`, `onNotesChanged` | `allow` ([Notes](#phone-notes)). The note chat, `noteMenu`, the note's copy, project and attach menus and `linkNoteTask` stay `deny` |
-| `openMainTree` | `allow`: the hidden main-tree record for PR writes without a task |
-| `onRemoteMenu`, `onRemoteDialog`, `answerRemoteUi` | `allow`: menus and message boxes appear as sheets. Folder, file and page-dialog requests are answered `null` |
-| Remote access, slack, schedules, appearance, layout writes, `collapseCrew`, `restartApp` | `deny` |
+| Row                                                                                                                                                                                                  | Phone access                                                                                                                                                                            |
+| ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sendCommand`                                                                                                                                                                                        | Only `prompt` (incl. steering), `cancel`, `answerPermission`, `answerQuestion`, `decidePlan`, `answerCrewQuestion`, `steerQueuedPrompt`, `removeQueuedPrompt`, `retryTurn`, `setOption` |
+| `terminalCommand`                                                                                                                                                                                    | Only `read`, `text`, `unwatch`. Not `list`, which would start a host; tabs come from `readCommandRuns`                                                                                  |
+| `saveSettings`                                                                                                                                                                                       | `guarded`: only `notifications` change (`guardPhoneSettings`)                                                                                                                           |
+| `readEditorFile`                                                                                                                                                                                     | `deny`: it takes the editor lease. The phone reads with `peekFile` (same id and `O_NOFOLLOW` checks, no lease, files of the task tree only)                                             |
+| `listFiles`, `searchFiles`                                                                                                                                                                           | Only with `showIgnored = false`                                                                                                                                                         |
+| `readFileLinks`                                                                                                                                                                                      | `deny`                                                                                                                                                                                  |
+| `startPullRequestAgent`                                                                                                                                                                              | `fix` with exactly 4 args, or `review` with exactly 5 (`sendComments` false, place `quick` or `worktree`). Main does not save `agents.reviewWhere` for a phone                          |
+| `resolvePullRequestConflicts`                                                                                                                                                                        | Only `agent`                                                                                                                                                                            |
+| `moveTask`                                                                                                                                                                                           | Any board column (`isBoardColumn`). Main refuses moves outside `boardMove` (`This move is not allowed`)                                                                                 |
+| `archiveTask`                                                                                                                                                                                        | `allow`. Main refuses while the agent works (`canArchive`)                                                                                                                              |
+| `createProposedTask`, `declineProposedTask`                                                                                                                                                          | Task key plus a non-empty id                                                                                                                                                            |
+| `listNotes`, `readNote`, `searchNotes`, `createNote`, `writeNote`, `setNoteProject`, `deleteNote`, `onNotesChanged`                                                                                  | `allow` ([Notes](#phone-notes)). The note chat, `noteMenu`, the note's copy, project and attach menus and `linkNoteTask` stay `deny`                                                    |
+| `todoLists`, `createTodoList`, `renameTodoList`, `setTodoListProject`, `deleteTodoList`, `addTodoItem`, `updateTodoItem`, `removeTodoItem`, `restoreTodoItem`, `moveTodoItemToList`, `onTodoChanged` | `allow` ([Todo](#phone-todo)). `placeTodoItem`, `stepTodoItem` and the menus stay `deny`                                                                                                |
+| `listSchedules`, `readScheduleRuns`, `setSchedulePaused`, `runScheduleNow`, `resolveScheduleMissed`, `onSchedulesChanged`                                                                            | `allow` ([Schedules](#phone-schedules)). `createSchedule`, `editSchedule` and `deleteSchedule` stay `deny`                                                                              |
+| `openMainTree`                                                                                                                                                                                       | `allow`: the hidden main-tree record for PR writes without a task                                                                                                                       |
+| `onRemoteMenu`, `onRemoteDialog`, `answerRemoteUi`                                                                                                                                                   | `allow`: menus and message boxes appear as sheets. Folder, file and page-dialog requests are answered `null`                                                                            |
+| Remote access, slack, appearance, layout writes, `collapseCrew`, `restartApp`                                                                                                                        | `deny`                                                                                                                                                                                  |
 
 - A phone never takes control and never puts up the cover. Single-client calls are answered with no effect.
 - A phone is a device in `Devices`. Its access is equivalent to a shell through an agent: hiding ignored files is a convenience, not a security boundary.
 
 <a id="phone-push"></a>
+
 ### Web Push
 
 - **Implementation.** RFC 8291 (`aes128gcm`) and RFC 8292 (VAPID, ES256) are implemented in-house on `node:crypto`, tested against the RFC 8291 test vector. The VAPID key is in `remote/vapid.json`.
@@ -708,11 +744,12 @@ The phone is a remote control, not a development environment. It is for answerin
 - **When nothing is sent:** with the module, access or phone switch off. Revoking a phone erases its subscription. A sleeping machine sends nothing, and the UI says so.
 
 <a id="phone-app"></a>
+
 ### App shell, navigation and touch scale
 
 - **The app.** `renderer-mobile/app.tsx` mounts `MobileApp` on the sign-in connection and sets `window.brigadir = createDesktopBridge(...)` over the WebSocket transport. Shared renderer modules (`session-read`, `session-events`, `markdown`, `ui/`) work unchanged.
 - **Navigation is a stack in `history`.**
-  - Routes: `#/` (Home), `#/p/<project>` (and `/pr`), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`, and `#/notes`, `#/notes/<note>` ([Notes](#phone-notes)).
+  - Routes: `#/` (Home), `#/p/<project>` (and `/pr`), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`, `#/notes`, `#/notes/<note>` ([Notes](#phone-notes)), `#/todo`, `#/todo/<list>` ([Todo](#phone-todo)), and `#/schedules`, `#/schedules/<project>/<schedule>` ([Schedules](#phone-schedules)).
   - URLs hold only opaque ids issued by main, never paths. A URL with broken `%`-encoding opens Home.
   - An open sheet is its own history entry.
   - System back (iOS edge swipe, Android button or gesture), the sheet's × (`ui/PopupClose` with `touch`: a 16 × in a 44 target with a 30 `--tint2` circle, labelled "Close"), a swipe down on the handle or header (> 25 % of the sheet height or a quick flick) and Esc from a keyboard all call `history.back()`.
@@ -722,7 +759,7 @@ The phone is a remote control, not a development environment. It is for answerin
   - `ui/Button`, `IconButton`, `Switch` and `Segments` are the same components with `data-size="l"`/`"xl"`. A switch in an L row follows the row.
   - There is no hover (`@media (hover: none)`). A pressed state (`--segment-press`) covers the same area.
   - One 16 pt side gutter on every screen.
-- **Mobile-only parts** are in `renderer-mobile/ui/`, one component each: nav bar, bottom sheet, sheet row, task card and quiet row, project frame, machine chip, quota pill, banner, phone composer, `FileRow`, `Chip`. The sheet is the computer's popover glass (`--pop` with a 30 px blur, radius 22, `--pop-shadow`) over `--modal-scrim`; the nav bar with a line under it and the bottom bar are `--glass` with the same blur. Mobile-only tokens (`--sheet`, `--swipe-archive`) are in `renderer-mobile/mobile.css`. Task states use `ui/StatusIcon`. `Avatar`, `PRGlyphs` and `DiffCode` (`wrap`) are shared from `renderer/ui`.
+- **Mobile-only parts** are in `renderer-mobile/ui/`, one component each: nav bar, bottom sheet, sheet row, section tile, group head, task card and quiet row, project frame, machine chip, quota pill, banner, phone composer, `FileRow`, `Chip`. The sheet is the computer's popover glass (`--pop` with a 30 px blur, radius 22, `--pop-shadow`) over `--modal-scrim`; the nav bar with a line under it and the bottom bar are `--glass` with the same blur. Mobile-only tokens (`--sheet`, `--swipe-archive`) are in `renderer-mobile/mobile.css`. Task states use `ui/StatusIcon`. `Avatar`, `PRGlyphs` and `DiffCode` (`wrap`) are shared from `renderer/ui`.
 - **iOS keyboard.**
   - The app fills the visual viewport (`visualViewport` → `--vv-top`, `--vv-height`). The header stays put, and the composer and sticky sheet footers sit above the keyboard.
   - While the keyboard is open (`data-keyboard`), the safe-area bottom padding is removed.
@@ -731,6 +768,7 @@ The phone is a remote control, not a development environment. It is for answerin
 - **Phone settings** are in the machine sheet: `Notifications on this phone`, theme, `Sign out on this phone`, and the version line `Brigadir {version} on {machine}.` (from `welcome.version`).
 
 <a id="phone-home"></a>
+
 ### Home and project
 
 - **Home is the sidebar.**
@@ -738,6 +776,9 @@ The phone is a remote control, not a development environment. It is for answerin
   - The filter is the same three states (`sidebarMatches`) as a grouped sheet.
   - The first row is `{count} waiting`. It counts `needs-you` tasks across projects, including waiting crew workers. Tapping it opens the task if there is only one, and turns on the needs-you filter otherwise.
   - "+" in the header starts a new task in the last opened project, and "+" on a frame uses that frame's project.
+- **Sections.** <a id="phone-sections"></a>Under the banners, above the project frames, one row of equal tiles (`ui/SectionTiles`): `Notes`, `Schedules`, `Todo`, in the rail's order. A tile is 72 pt high on `--tint`: the section's glyph in the accent and at the end a count (notes, schedules, open to-dos), the name under them. The whole tile opens the section.
+  - A tile shows only while its module is on at the machine (`readSettings` at sign-in and at each reconnect). With no module on there is no row.
+  - An amber dot stands before the count of `Todo` while a reminder is due, and of `Schedules` while a missed run waits for an answer; a red one while a schedule's last run failed.
 - **Project frames.** The chevron (30 pt, with a 44 pt target) collapses the frame. The rest of the header opens the project.
 - **Crews.** The foreman card has worker rows under it (`crewWorkerRows`, 44 pt). A foreman whose worker waits turns amber (`A worker is waiting for you`), stands in the needs-you group and passes that filter. [Crew](crew.md).
 - **Quota pill** in the header (`readQuota`/`onQuotaChanged`).
@@ -762,6 +803,7 @@ The phone is a remote control, not a development environment. It is for answerin
 - **`Complete task`** in the task menu follows the same rule: it is absent while an agent works in or under the task, or while a turn runs.
 
 <a id="phone-chat"></a>
+
 ### Task chat and composer
 
 - **Rows** come from the desktop engines: `activityRows`, `toolRuns` (tool groups), `turnStatus`, `pendingInputs` and `promptQueue`, rendered by `ui/Rows` with mobile rows. See [Chat](chat.md) and [Turns, plans and questions](chat-turns-plans-and-questions.md).
@@ -788,6 +830,7 @@ The phone is a remote control, not a development environment. It is for answerin
 - **New task** is a sheet: project, text, model (the provider's catalogue), effort. `Start` calls `createTask` with the project's last launch parameters (`readLaunchSettings`).
 
 <a id="phone-task-tools"></a>
+
 ### Changes, PR, files and terminal
 
 The task menu is a bottom sheet with Changes (`N files · +N −M` from `readChanges`), `Pull request` (`#N · Checks N/M` from the `readForge` cache) and Files (`repo · {count} changed`). The terminal is also reached from the task.
@@ -843,6 +886,7 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
 - **Errors** show translated text, never raw messages.
 
 <a id="phone-pr-list"></a>
+
 ### Project PR list
 
 - **Groups** are `prGroups`: Waiting for you / Yours / Others / Recently closed, followed by a link to older closed PRs on GitHub.
@@ -868,11 +912,12 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
   - A conflict with base (`mergeBlock` `conflicts`) offers only resolution by agent (`resolvePullRequestConflicts(…, 'agent')`). A task already on the PR branch gets the prompt, otherwise a new task starts with it.
 
 <a id="phone-notes"></a>
+
 ### Notes
 
 The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-entry)) to read and write on the phone. The note chat and tasks from a note stay on the computer.
 
-- **Entry.** Home has a `Notes` row in its own group (the note glyph on a raised tile, the count of notes, a chevron) above the project frames, after the push card and `Waiting for you`. It shows while the machine's `notes` module is on (`readSettings` at sign-in and at each reconnect) and opens `#/notes`.
+- **Entry.** The `Notes` tile of [Home](#phone-sections), with the count of notes; it opens `#/notes`.
 - **Notes screen.** The nav bar: back to Home, the title `Notes`, and "+" (`New note`, a note without a project).
   - Under it, the search field `Filter notes`. Titles match at once, and `searchNotes` adds the notes whose text matches 120 ms after the last key, as on the computer; an empty field shows the whole list.
   - Notes are grouped as on the computer: `No project` first (a note whose project is not in the workspace counts as one), then each project with notes in Home's order. A group head is the project's dot and name (the `No project` head has the note glyph) and ends with "+" (44 pt, `New note · <project>`), which creates a note in that project and opens it.
@@ -890,7 +935,45 @@ The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-en
   - Deleting from the phone leaves the note's screen with its sheet, back to where the note was opened from.
 - **New note.** "+" calls `createNote(project, '')` and opens the new note in Text with the focus in the field. A failure says `Could not create the note.` above the list.
 
+<a id="phone-todo"></a>
+
+### Todo
+
+The machine's to-do lists ([Todo](todo-and-slack-inbox.md#todo)) to check, add to and change on the phone.
+
+- **Entry.** The `Todo` tile of [Home](#phone-sections), with the count of open to-dos of all lists; it opens `#/todo`.
+- **Lists screen.** The nav bar: back to Home, the title `Todo`, and "+" (`New list`, without a project). Under it the search field `Filter to-dos` (list names and item text), then the lists grouped as notes are, each group's head with its "+" (`New list · <project>`).
+  - A row: the `todo` glyph on a tile, the list's name, `3 of 8 done` under it, and an amber dot at the end while one of its reminders is due. Lists keep their place while their items change.
+  - A new list opens at once with the `Rename the list` sheet over it. States: loading rows, `No lists yet` with `New list` (XL), `No matches`, and while the machine is away the cached lists dimmed, with no "+".
+- **List screen** (`#/todo/<list>`). The nav bar: back to `Todo`, the list's name with the project name (or `No project`) under it, and ⋯.
+  - The field `Add a to-do` stays under the bar. Return adds the to-do to the top of the open ones and keeps the field and the keyboard for the next one.
+  - A row: a 24 pt checkbox in a 44 pt target, then the title, two lines of the description in `--fg2`, and the source and reminder chips (the computer's chips and words). A tap on anything but the checkbox opens the to-do's sheet.
+  - Checking follows the computer: the title is struck, the row moves under `Done · N` after 1 s, and unchecking within that second keeps it in place. `Done · N` is folded and stays so until tapped. A repeating to-do is struck for the second and stays open with its next time; a bar `Next · Tomorrow 9:00` with `Undo` says so.
+  - A change shows at once and is confirmed by `todo:changed`; a failed one goes back, and `Could not save the to-do.` stands under the field.
+  - A list deleted elsewhere shows `The list was deleted`.
+- **To-do sheet.** Fields `Title` and `Description` (Markdown as text), saved when the sheet closes; an empty title keeps the old one. Rows: `Open in Slack` for a to-do with a source, `Remind Me` (its sub-line is the reminder), `Move to list…` when there is another list, and `Delete` (danger), which deletes at once and leaves a bar `To-do deleted` with `Undo` at the bottom of the list for 6 s.
+- **Reminder sheet.** For a to-do without a reminder the computer's presets (`In 1 hour`, `Later today · 17:00`, `Tomorrow · 9:00`, `Monday · 9:00`), for a due one the `Snooze` ones, then for any a date and time (the system's picker), `Repeat` (the system's picker) and `Save`; `Remove Reminder` when it has one. A past time refuses `Save` with `Pick a time in the future.` The zone is the phone's. The sound stays as it was, and the reminder goes off on the machine.
+- **⋯ sheet**: `Rename…`, `Project` (the current one under it) and `Delete…`, which asks `Delete the list?` with `The list and its items are deleted.`
+- While the machine is away the cached list reads dimmed and nothing on it acts.
+
+<a id="phone-schedules"></a>
+
+### Schedules
+
+The machine's [scheduled tasks](notifications-slack-notes-and-schedules.md#schedules) to follow and to steer. A schedule is made, edited and deleted on the computer.
+
+- **Entry.** The `Schedules` tile of [Home](#phone-sections), with the count of schedules; it opens `#/schedules`.
+- **Schedules screen.** The nav bar: back to Home and the title `Schedules`. The schedules by project in Home's order; a row has the state's glyph on a tile, the name, a chevron, and the second line `rule · state` in the computer's words (`Weekdays at 09:00 · in 25 min`), the state amber while a missed run waits for an answer and red after a failed run. States: loading rows, `No schedules`, and the cached list dimmed while the machine is away.
+- **Schedule screen** (`#/schedules/<project>/<schedule>`). The nav bar: back to `Schedules`, the name with the rule under it.
+  - A missed run that waits (`If missed` — `Ask`) is a card on top: `Missed · needs your answer` with `Skip` and `Run once`.
+  - `Run now` and `Pause` / `Resume` (L, side by side), then the facts in a group: the state with its glyph (not while the card says it), the project, the agent, the isolation; then the prompt, folded to six lines with `Whole prompt`.
+  - `Runs · N` by day: the result's glyph and name, the reason or the task's title under it, the time at the end. A run with a task opens its chat.
+  - A failed action says so under the buttons: `Could not start the run.`, `Could not save the schedule.`
+  - A schedule deleted elsewhere shows `The schedule was deleted`.
+- The lists follow `schedules:changed` and are read again each minute while a Schedules screen is open, so `in 25 min` stays true.
+
 <a id="phone-connection"></a>
+
 ### Connection states
 
 - **The machine chip** pings every 10 s.
@@ -904,6 +987,7 @@ The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-en
   - When the machine is unreachable, the installed app shows the cached shell with checks and the last successful sign-in time (`Last successful sign-in: {time}`).
 
 <a id="tailscale-guidance"></a>
+
 ## Tailscale guidance and phone steps
 
 - **No extra software on the LAN.** A computer on the same home network needs nothing more.
@@ -913,13 +997,13 @@ The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-en
 - **Tailscale not found.** If the machine has no CLI, the phone status row shows a grey dot and `Tailscale is not found on this machine.` in amber with the download link. A machine with the CLI but no tailnet name shows `Tailscale is not running here, or this machine has no name in the tailnet.`
 - **`Steps`** sits under the phone switch as a numbered list. Each number is an 18 px circle (`--tint`/`--fg2`), or a ✓ (`--green`) when the app can see the step is done; done text is `--fg2`. Steps show whenever access is on. While the phone switch is off, Tailscale is not queried, so no step shows a check.
 
-  | # | Text | Done when |
-  |---|---|---|
-  | 1 | `Install Tailscale on the phone and sign in to the same tailnet.` + `Download Tailscale` | A phone is paired |
-  | 2 | `Turn on HTTPS in the tailnet’s DNS settings.` + `Open the admin console` (`https://login.tailscale.com/admin/dns`) | `tailscale status --json` has `CertDomains`, or serve already works |
-  | 3 | `Run once on this machine:` + the command (monospace 10.5 px on `--tint`) and an S copy `IconButton` (copy, then tick) | serve routes the address here |
-  | 4 | `Click Add device below to get a code.` | A phone is paired |
-  | 5 | `Scan the QR in Add device with the phone’s camera, or open {address} on the phone and enter the code.` (before the address is known: `the machine’s tailnet address`) | A phone is paired |
+  | #   | Text                                                                                                                                                                   | Done when                                                           |
+  | --- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+  | 1   | `Install Tailscale on the phone and sign in to the same tailnet.` + `Download Tailscale`                                                                               | A phone is paired                                                   |
+  | 2   | `Turn on HTTPS in the tailnet’s DNS settings.` + `Open the admin console` (`https://login.tailscale.com/admin/dns`)                                                    | `tailscale status --json` has `CertDomains`, or serve already works |
+  | 3   | `Run once on this machine:` + the command (monospace 10.5 px on `--tint`) and an S copy `IconButton` (copy, then tick)                                                 | serve routes the address here                                       |
+  | 4   | `Click Add device below to get a code.`                                                                                                                                | A phone is paired                                                   |
+  | 5   | `Scan the QR in Add device with the phone’s camera, or open {address} on the phone and enter the code.` (before the address is known: `the machine’s tailnet address`) | A phone is paired                                                   |
 
 - **Connect list hints.**
   - An expanded machine row that did not answer and has no Tailscale address shows `Outside the LAN, only through Tailscale on both computers.` with the link under the password field.
@@ -928,6 +1012,7 @@ The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-en
 - **Settings rows** whose control spans several lines (`Phone`, `Steps`, `Remote access`) align the label with the control's first line. See [Settings](settings-modules-and-onboarding.md).
 
 <a id="later"></a>
+
 ## Later
 
 - Open locally: forward a working-machine port (such as `localhost`) through the gateway to the device.
@@ -941,6 +1026,7 @@ The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-en
 - Manual checks of Tailscale reachability and the macOS local-network prompt on a packaged build, and of Linux desktops (GNOME/KDE, Wayland/X11: secret service, file pickers, `showPicker()`, `xdg-open`). Machine sounds are silent on Linux.
 
 <a id="non-goals"></a>
+
 ## Non-goals
 
 - A desktop web client in a browser. The browser takes `Ctrl/⌘+W/T/N`, has no menu bar and needs a public certificate. The web version is phone-only.

@@ -1,0 +1,52 @@
+/* spec/remote-access-and-mobile#phone-sections: equal tiles in one row, the whole tile is the button. */
+.tiles {
+	display: grid;
+	grid-auto-flow: column;
+	grid-auto-columns: minmax(0, 1fr);
+	gap: 8px;
+}
+.tile {
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	gap: 8px;
+	min-width: 0;
+	height: 72px;
+	padding: 11px 12px;
+	border-radius: 12px;
+	background: var(--tint);
+	font-size: 15px;
+	font-weight: 500;
+	letter-spacing: -0.2px;
+	text-align: left;
+	transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.tile:hover {
+	background: var(--tint2);
+}
+.tile:active {
+	background: var(--segment-press);
+}
+.top {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--fg2);
+}
+.top > svg {
+	flex: none;
+	color: var(--accent);
+}
+.space {
+	flex: 1 1 auto;
+}
+.dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+.count {
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+}

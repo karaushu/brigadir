@@ -8,10 +8,8 @@ import {
 	t,
 	type AgentTask,
 	type Locale,
-	type MessageKey,
 	type Project,
 	type ScheduleRun,
-	type ScheduleState,
 	type ScheduleSummary,
 } from '@brigadir/core';
 import { Button, IconButton, Segments, Switch } from './ui/Controls';
@@ -26,6 +24,7 @@ import s from './SchedulesScreen.module.css';
 import { SkeletonText } from './ui/Loading';
 import { EmptyState } from './ui/EmptyState';
 import { ProjectTitlebar, TitlebarTools } from './ProjectBoard';
+import { nextText, runsByDay, runView, stateGlyph, stateText } from './schedule-view';
 
 /** spec/notifications-slack-notes-and-schedules#schedules: every schedule, one shared read kept fresh by `schedules:changed` and a minute's tick; null until the first read. */
 const useScheduleList = create<{ list: ScheduleSummary[] | null }>(() => ({ list: null }));
@@ -58,62 +57,6 @@ export function useSchedules() {
 	}, []);
 	return useScheduleList((state) => state.list);
 }
-export const stateGlyph: Record<
-	ScheduleState,
-	{
-		glyph:
-			'schedule' | 'agent-run' | 'check-skipped' | 'agent-failed' | 'pause' | 'agent-completed';
-		tone: string;
-	}
-> = {
-	scheduled: { glyph: 'schedule', tone: 'var(--fg2)' },
-	running: { glyph: 'agent-run', tone: 'var(--accent)' },
-	ask: { glyph: 'check-skipped', tone: 'var(--amber)' },
-	failed: { glyph: 'agent-failed', tone: 'var(--red)' },
-	paused: { glyph: 'pause', tone: 'var(--fg3)' },
-	done: { glyph: 'agent-completed', tone: 'var(--fg3)' },
-};
-/** «in 25 min» within the hour, else the slot — the list's and the table's «Next run». */
-export function nextText(locale: Locale, schedule: ScheduleSummary, now = Date.now()) {
-	if (!schedule.nextRun) return '';
-	const ms = Date.parse(schedule.nextRun) - now;
-	if (ms < 3_600_000) {
-		const minutes = Math.max(1, Math.round(ms / 60_000));
-		return t(locale, 'in {minutes} min').replace(
-			'{minutes}',
-			new Intl.NumberFormat(locale).format(minutes)
-		);
-	}
-	return formatSlot(locale, schedule.nextRun, schedule.timeZone);
-}
-export function stateText(
-	locale: Locale,
-	state: ScheduleState,
-	schedule: ScheduleSummary,
-	now = Date.now()
-): string {
-	switch (state) {
-		case 'running':
-			return t(locale, 'Running');
-		case 'ask':
-			return t(locale, 'Missed · needs your answer');
-		case 'failed':
-			return t(locale, 'Last run failed');
-		case 'paused':
-			return t(locale, 'Paused');
-		case 'done':
-			return t(locale, 'Completed');
-		case 'scheduled':
-			return nextText(locale, schedule, now);
-	}
-}
-const runLabel: Record<ScheduleRun['status'], MessageKey> = {
-	started: 'Working',
-	skipped: 'Skipped',
-	missed: 'Missed',
-	'failed-to-start': 'Could not start',
-};
-
 /**
  * spec/notifications-slack-notes-and-schedules#schedules: the main area of the Schedules section. A schedule — its header with Run
  * now · Pause · Edit, the facts, the prompt and the runs by day; Edit opens the editor as a column on the right, every
@@ -425,21 +368,10 @@ function ScheduleView({
 		missed: schedule.missed,
 		inTasks: schedule.inTasks,
 	});
-	const byDay = useMemo(() => {
-		const out: { day: string; rows: ScheduleRun[] }[] = [];
-		for (const run of runs ?? []) {
-			const day = new Intl.DateTimeFormat(locale === 'uk' ? 'uk' : 'en-GB', {
-				timeZone: schedule.timeZone,
-				weekday: 'short',
-				day: 'numeric',
-				month: 'short',
-			}).format(Date.parse(run.due));
-			const last = out[out.length - 1];
-			if (last?.day === day) last.rows.push(run);
-			else out.push({ day, rows: [run] });
-		}
-		return out;
-	}, [runs, locale, schedule.timeZone]);
+	const byDay = useMemo(
+		() => runsByDay(locale, runs ?? [], schedule.timeZone),
+		[runs, locale, schedule.timeZone]
+	);
 	const act = (work: Promise<unknown>) =>
 		void work.catch(() => toastError(t(locale, 'Could not start the run.')));
 	const agent = schedule.task.provider === 'codex' ? 'Codex' : 'Claude';
@@ -634,51 +566,7 @@ function RunRow({
 	tasks: AgentTask[];
 	onOpenTask(projectId: string, id: string): void;
 }) {
-	const task = run.taskId
-		? tasks.find((item) => item.projectId === schedule.projectId && item.id === run.taskId)
-		: undefined;
-	const time = new Intl.DateTimeFormat(locale === 'uk' ? 'uk' : 'en-GB', {
-		timeZone: schedule.timeZone,
-		hour: '2-digit',
-		minute: '2-digit',
-		hourCycle: 'h23',
-	}).format(Date.parse(run.due));
-	const status = task?.status;
-	const glyph =
-		run.status === 'missed' || run.status === 'skipped'
-			? { name: 'check-skipped' as const, tone: 'var(--amber)' }
-			: run.status === 'failed-to-start' || status === 'failed'
-				? { name: 'agent-failed' as const, tone: 'var(--red)' }
-				: status === 'working' || status === 'preparing' || status === 'queued'
-					? { name: 'agent-run' as const, tone: 'var(--accent)' }
-					: status === 'needs-you'
-						? { name: 'agent-permission' as const, tone: 'var(--amber)' }
-						: {
-								name: 'agent-completed' as const,
-								tone: status === 'completed' ? 'var(--fg3)' : 'var(--green)',
-							};
-	const reason =
-		run.reason === 'previous-run-active'
-			? t(locale, 'Previous run still active')
-			: run.reason === 'missed'
-				? t(locale, 'The computer slept or the app was closed')
-				: run.reason === 'asked-skip'
-					? t(locale, 'You skipped it')
-					: (task?.title ?? '');
-	const label = task
-		? t(
-				locale,
-				(
-					{
-						'needs-you': 'Needs you',
-						failed: 'Error',
-						completed: 'Completed',
-						done: 'Turn completed',
-						working: 'Working',
-					} as Record<string, MessageKey>
-				)[task.status] ?? 'Working'
-			)
-		: t(locale, runLabel[run.status]);
+	const { task, time, glyph, label, reason, failed } = runView(locale, run, schedule, tasks);
 	const quiet = task?.scheduleRun?.quiet;
 	const tag = task?.scheduleRun ? (
 		<span
@@ -695,7 +583,6 @@ function RunRow({
 		</span>
 	) : null;
 	// spec/notifications-slack-notes-and-schedules#schedules: a failed run offers Retry on hover — a new run now, raised over the row's open button.
-	const failed = run.status === 'failed-to-start' || status === 'failed';
 	const retry = failed ? (
 		<Button
 			size="s"

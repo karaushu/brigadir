@@ -1,0 +1,84 @@
+/* spec/remote-access-and-mobile#phone-notes, #phone-todo, #phone-schedules: a section's list by project, its empty state, the pick of a project. */
+.groups {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding-bottom: calc(40px + var(--safe-bottom));
+}
+/* A group's head: the project's dot (the section's glyph for «No project»), the name, the count, «+» with its 44 target. */
+.head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 44px;
+	padding: 6px 4px 0 20px;
+	font-size: 13px;
+	font-weight: 600;
+	letter-spacing: -0.1px;
+	color: var(--fg2);
+}
+.head > svg {
+	flex: none;
+}
+.headCount {
+	font-weight: 400;
+	color: var(--fg3);
+}
+.space {
+	flex: 1 1 auto;
+}
+.headNew {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 22px;
+	color: var(--accent);
+}
+.headNew:active:not(:disabled) {
+	background: var(--segment-press);
+}
+.headNew:disabled {
+	opacity: 0.45;
+}
+.dot {
+	flex: none;
+	width: 10px;
+	height: 10px;
+	border-radius: 50%;
+}
+.tick {
+	flex: none;
+	color: var(--accent);
+}
+.error {
+	margin: 0 16px 6px;
+	font-size: 13px;
+	color: var(--red);
+}
+/* An empty list, an empty note, one that cannot open: the glyph, the title (and an action), no explanation. */
+.empty {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 10px;
+	padding: 48px 16px;
+	color: var(--fg3);
+	text-align: center;
+}
+.empty > b {
+	font-size: 17px;
+	font-weight: 600;
+	color: var(--fg);
+}
+.empty > button {
+	margin-top: 8px;
+	min-width: 200px;
+}
+.failed.failed {
+	color: var(--red);
+}

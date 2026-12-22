@@ -44,7 +44,7 @@ import { chatLogLinkClick, chatMenuMouseDown, openChatMenu } from './chat-menu';
 import { useBrigadirChat, useBrigadirMemory } from './brigadir-data';
 import { MemoryNotice } from './MemoryNotice';
 import { useWorkspace } from './store';
-import { ReminderChip } from './TodoReminder';
+import { ReminderChip } from './TodoChips';
 import n from './NoteChat.module.css';
 import s from './BrigadirChat.module.css';
 

@@ -3,21 +3,23 @@
 How Brigadir tells the person that something happened: system notifications and in-app sound, toasts and the five message classes, notice chips for ongoing states, and the notification center that keeps the history. The same file covers three optional modules built on top of that plumbing: Slack messages from the person's own CI bot, Markdown notes with their own agent chat, and scheduled tasks where every run is a new task.
 
 <a id="system-notifications"></a>
+
 ## System notifications and sound
 
 Two independent axes, each with its own «When» picker: OS notifications and in-app sound. Both are delivered from main as a live feed on `Sessions.publish`; the renderer never decides what to notify.
 
 <a id="notification-settings"></a>
+
 ### Settings ▸ Notifications
 
 The Settings tab **Notifications** sits between Language and Agents. `settings.json` key `notifications`:
 
-| Field | Values | Default |
-| --- | --- | --- |
-| `mode` | `off` · `needs-you` · `turn-ended` | `needs-you` |
-| `soundMode` | `off` · `needs-you` · `turn-ended` | `needs-you` |
-| `sounds.needsYou` / `sounds.turnEnded` / `sounds.failed` / `sounds.reminder` | a sound name or `null` | `Ping` / `Tink` / `Basso` / `Glass` |
-| `muteVisibleTask` | boolean | `true` |
+| Field                                                                        | Values                             | Default                             |
+| ---------------------------------------------------------------------------- | ---------------------------------- | ----------------------------------- |
+| `mode`                                                                       | `off` · `needs-you` · `turn-ended` | `needs-you`                         |
+| `soundMode`                                                                  | `off` · `needs-you` · `turn-ended` | `needs-you`                         |
+| `sounds.needsYou` / `sounds.turnEnded` / `sounds.failed` / `sounds.reminder` | a sound name or `null`             | `Ping` / `Tink` / `Basso` / `Glass` |
+| `muteVisibleTask`                                                            | boolean                            | `true`                              |
 
 - UI: section **Notifications** — `When` (`Never` · `When you are needed` · `When a turn ends`, each with a one-line description); section **Sound** — `When` with the same three bare labels, then four slots `Needs you`, `Turn ended`, `Error`, `Reminder` (the default of [to-do reminders](todo-and-slack-inbox.md#todo-reminder), shown only with the Todo module on), each with `None` first; switch `Mute the task being viewed`.
 - Choosing a sound plays it at once; a failed preview shows `The sound could not be played.` under the section.
@@ -25,19 +27,20 @@ The Settings tab **Notifications** sits between Language and Agents. `settings.j
 - Old documents with `enabled`/`scope` are read as `mode` (`enabled: false` → `off`, else `scope`) without rewriting the file.
 
 <a id="notice-kinds"></a>
+
 ### What notifies
 
 `noticeKind()` maps only normalized semantic events; nothing is inferred from prose.
 
-| Notice kind | Source events | Shown when |
-| --- | --- | --- |
-| `needs-you` | `permission.requested`, `question.requested`, `task.proposal.requested`, `crew.plan.requested` (only if still open after 750 ms), a worker question once the foreman ends its turn without answering or `crew.question.escalated`, `task-review.verified` with open or new findings and no `arbiter` ([Reviews](reviews.md#surfaces)), `autonomy.returned` of `codeDisputes` or `planDisputes` ([Autonomy](autonomy.md#disputes)) | `mode` ≠ `off` |
-| `turn-ended` | `turn.completed` (not `cancelled`); a finished background command when no new turn starts within 5 s | `mode` = `turn-ended` |
-| `failed` | `session.failed`, `background.changed` with `failed` | `mode` ≠ `off` |
-| `rate-limited` | `rate-limit.changed` with `rejected`, on the transition into a block | `mode` ≠ `off` |
-| `scope-violation` | `scope.violation` (a read-only repo changed) | `mode` ≠ `off` |
-| `page` | a page notification from the task's browser ([Browser](browser-and-simulator.md#notifications)) | `mode` ≠ `off` |
-| `ready` | `task.ready` — the agent's [Ready to look](smoke-run.md#ready-surfaces); not `needs-you`: no badge and no `Needs you` entry | `mode` ≠ `off`; its sound is the `Turn ended` slot, only when the sound's `When` is `When a turn ends` |
+| Notice kind       | Source events                                                                                                                                                                                                                                                                                                                                                                                                                     | Shown when                                                                                             |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `needs-you`       | `permission.requested`, `question.requested`, `task.proposal.requested`, `crew.plan.requested` (only if still open after 750 ms), a worker question once the foreman ends its turn without answering or `crew.question.escalated`, `task-review.verified` with open or new findings and no `arbiter` ([Reviews](reviews.md#surfaces)), `autonomy.returned` of `codeDisputes` or `planDisputes` ([Autonomy](autonomy.md#disputes)) | `mode` ≠ `off`                                                                                         |
+| `turn-ended`      | `turn.completed` (not `cancelled`); a finished background command when no new turn starts within 5 s                                                                                                                                                                                                                                                                                                                              | `mode` = `turn-ended`                                                                                  |
+| `failed`          | `session.failed`, `background.changed` with `failed`                                                                                                                                                                                                                                                                                                                                                                              | `mode` ≠ `off`                                                                                         |
+| `rate-limited`    | `rate-limit.changed` with `rejected`, on the transition into a block                                                                                                                                                                                                                                                                                                                                                              | `mode` ≠ `off`                                                                                         |
+| `scope-violation` | `scope.violation` (a read-only repo changed)                                                                                                                                                                                                                                                                                                                                                                                      | `mode` ≠ `off`                                                                                         |
+| `page`            | a page notification from the task's browser ([Browser](browser-and-simulator.md#notifications))                                                                                                                                                                                                                                                                                                                                   | `mode` ≠ `off`                                                                                         |
+| `ready`           | `task.ready` — the agent's [Ready to look](smoke-run.md#ready-surfaces); not `needs-you`: no badge and no `Needs you` entry                                                                                                                                                                                                                                                                                                       | `mode` ≠ `off`; its sound is the `Turn ended` slot, only when the sound's `When` is `When a turn ends` |
 
 - While a task is rate-limited, `failed` and `turn-ended` notices are suppressed.
 - Never notified: progress, individual tool calls.
@@ -47,6 +50,7 @@ The Settings tab **Notifications** sits between Language and Agents. `settings.j
 - When `decision.show` is true, `needs-you` and `turn-ended` also go as Web Push to paired phones ([Remote access](remote-access-and-mobile.md)).
 
 <a id="delivery"></a>
+
 ### Delivery rules
 
 - **No replay.** The first snapshot after attach seeds a per-task `seq` watermark; events are buffered (up to 2000) until then. Replaying a journal or reattaching never notifies. A host detach clears pending requests until the next seed.
@@ -60,6 +64,7 @@ The Settings tab **Notifications** sits between Language and Agents. `settings.j
 - No modal alerts outside the app; no sound by default in the `turn-ended` mode.
 
 <a id="sounds"></a>
+
 ### Sounds
 
 - Only sounds already installed; nothing is bundled and the list is never hardcoded. Settings store only a safe name (`isSoundName`: file stem, no path); main resolves the file.
@@ -70,6 +75,7 @@ The Settings tab **Notifications** sits between Language and Agents. `settings.j
 - IPC: `sounds:read`, `sounds:preview`. The renderer never asks main to run a command — only names a sound from the catalog.
 
 <a id="macos-permission"></a>
+
 ### macOS permission
 
 - A native N-API addon on `UNUserNotificationCenter` exposes `status()` and `request()` → `granted` | `denied` | `not-determined` | `unknown`. `Provisional` counts as `granted`. A process without a bundle identifier and any non-macOS platform give `unknown`: then there is no state row and no warning.
@@ -79,49 +85,52 @@ The Settings tab **Notifications** sits between Language and Agents. `settings.j
 - App level: while `When` ≠ `Never` and the state is `denied`, one warning toast `Notifications are off in system settings` with `Open System Settings` (action on macOS only); it resolves itself when macOS allows them or `When` becomes `Never`.
 
 <a id="sidebar-attention"></a>
+
 ### Sidebar attention flash
 
 Independent of «When»: it is sidebar state, not a notification. Runs only on a live state transition of a mounted card — never on first render, reload or opening a project. Details of the sidebar are in [Sidebar](sidebar.md#state-icons).
 
-| Transition | Animation |
-| --- | --- |
-| to `done` (turn ended) | one `--accent-soft` wave with an `--accent` ring over the card, 400 ms `ease` to transparent; the state glyph scales 0.95 → 1 with a fade (`--motion-enter-time`, `--motion-ease`); the unread dot follows 260 ms later |
-| to `needs-you` | fill `--tint` → `--amber-soft` in 400 ms; an amber ring expands from the glyph twice (900 ms ×2, 150 ms delay) |
-| collapsed project | its `needs-you` counter pops when it grows |
-| worker rows in a foreman card | glyph and dot only, no wave |
+| Transition                    | Animation                                                                                                                                                                                                               |
+| ----------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| to `done` (turn ended)        | one `--accent-soft` wave with an `--accent` ring over the card, 400 ms `ease` to transparent; the state glyph scales 0.95 → 1 with a fade (`--motion-enter-time`, `--motion-ease`); the unread dot follows 260 ms later |
+| to `needs-you`                | fill `--tint` → `--amber-soft` in 400 ms; an amber ring expands from the glyph twice (900 ms ×2, 150 ms delay)                                                                                                          |
+| collapsed project             | its `needs-you` counter pops when it grows                                                                                                                                                                              |
+| worker rows in a foreman card | glyph and dot only, no wave                                                                                                                                                                                             |
 
 `prefers-reduced-motion: reduce` changes the state without animation.
 
 <a id="message-classes"></a>
+
 ## Message classes
 
 Every message the app shows outside regular content belongs to one class; the class decides where it appears and how long it lives. New messages must pick a class.
 
-| Class | What | How it is shown |
-| --- | --- | --- |
-| **T** — transient failure | A person's action or a background read failed (open a file, send, discard changes, read locks) | [Toast](#toasts) |
-| **T\*** — failure in a modal | The same inside a dialog or sheet, where a toast is hidden | A line in the dialog where the person acts; cleared by the next attempt or closing |
-| **S** — ongoing state | Mixed changes in a repo, read-only repo changed, agent sign-in expired, subscription limit, unavailable repos | [Notice chip](#notice-chips) with popover; never a banner |
-| **B** — instead of content | Nothing to show: data not read, PR not loaded, empty list, agent not running | Stays in place of the content, with `Retry` where a retry makes sense |
-| **F** — next to a field | Validation of input (name, branch, path) | Under the field until it is fixed |
+| Class                        | What                                                                                                          | How it is shown                                                                    |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| **T** — transient failure    | A person's action or a background read failed (open a file, send, discard changes, read locks)                | [Toast](#toasts)                                                                   |
+| **T\*** — failure in a modal | The same inside a dialog or sheet, where a toast is hidden                                                    | A line in the dialog where the person acts; cleared by the next attempt or closing |
+| **S** — ongoing state        | Mixed changes in a repo, read-only repo changed, agent sign-in expired, subscription limit, unavailable repos | [Notice chip](#notice-chips) with popover; never a banner                          |
+| **B** — instead of content   | Nothing to show: data not read, PR not loaded, empty list, agent not running                                  | Stays in place of the content, with `Retry` where a retry makes sense              |
+| **F** — next to a field      | Validation of input (name, branch, path)                                                                      | Under the field until it is fixed                                                  |
 
 Classified as B, not S: the sign-in card in the chat log, browser page errors, `Metro is not running` in the simulator, editor file-state rows, the merge panel with conflicts, `gh` state in the PR panel, corrupt data files, "notifications off" in Settings, unanswered foreman, relay summary problems. App-level states (notifications denied, GitHub CLI state, missing fonts) are toasts, because a chip lives only in a task window.
 
 <a id="toasts"></a>
+
 ## Toasts (class T)
 
 `renderer/ui/Toast.tsx`: `notify(kind, text, {action, bold, key, log})`, `toastError`, `toastWarning`, `showToast`, `resolveToast`, `dismissToast`.
 
-| Aspect | Rule |
-| --- | --- |
-| Place | The top right corner of the window's content (`App` `<main>`, right of the sidebar), whatever the section and layout: 12 px from the right edge, 10 px under the bars at the top of that corner — the section's top bar (any `header` that starts at the top edge: task toolbar, board, notes, Slack, schedules, Brigadir) and, chained under it, bars marked `[data-toast-avoid]` (the panel's tabs, the document tab strips, the board's toolbar). Only bars under the toast's 420 px corner count. One host per window: the task window has no host of its own; a detached panel's window has its own under its strip; the remote cover's host is the only one while the cover is open. Zero layout pixels. |
-| Look | Height ≥ 44, padding `9 8 9 14`, radius 14, the popover glass `--pop` (blur 30, saturate 180 %; solid `--card` under «Reduce transparency») washed with the kind's colour (`--toast-wash`: 12 % light, 18 % dark) and an inner 1 px rim of it (`--toast-rim`: 32 % light, 40 % dark; 70 % under `prefers-contrast: more`), `--pop-shadow`; glyph 16, centred on the row; text 13/18, up to three lines, max width 420; file names bold (`bold`); `×N` a 20 px `--tint` pill, 11.5/600 `--fg2`; the action is accent text 12.5. |
-| Kinds | success (`check-pass`, `--green`), info (`--accent`), warning (`--amber`), error (`--red`): the colour of the glyph, the wash and the rim; glyphs `toast-success/info/warning/error`. Text is always `--fg`. A toast card without a kind (the archive's) keeps the plain glass. Success/info `role="status"`, warning/error `role="alert"`; one region labelled `Notifications`. |
-| Close | Shared `ui/PopupClose` (Esc) on every toast. Esc closes the focused toast and returns focus to where it was. A toast never takes focus. |
-| Action | At most one (`Retry`, `Open`, …), shared `Button` size S, text `--accent-text` (lighter accent for contrast on dark). The toast leaves after its action runs. |
-| Stack | Store keeps the last 20; region shows the newest 3 (newest at the top, right-aligned); older ones under a pill `{n} more` below the stack (24 high, radius 12, sides 12, 12/500 `--fg2` on the glass), which expands to 5 and then reads `Show less` and folds back. Same `key` (default kind + text) → one toast with `×N` (accessible name via `timesCount`, four Ukrainian forms), timer restarted. |
-| Time | success 4 s, info 6 s, warning 8 s, error 10 s. Paused while hovered or focused, while the window is unfocused or hidden, and under a modal (`dialog:modal`). No visible timer. |
-| Motion | Enters from 12 px to the right with a fade and leaves the same way (`--motion-enter-time`, `--motion-ease`); the toasts below close the gap over `--motion-travel`. Transitions, not keyframes, so a toast that comes back while leaving continues from where it is. A leaving toast is inert at once. Reduced motion: a fade only. |
+| Aspect | Rule                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
+| ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Place  | The top right corner of the window's content (`App` `<main>`, right of the sidebar), whatever the section and layout: 12 px from the right edge, 10 px under the bars at the top of that corner — the section's top bar (any `header` that starts at the top edge: task toolbar, board, notes, Slack, schedules, Brigadir) and, chained under it, bars marked `[data-toast-avoid]` (the panel's tabs, the document tab strips, the board's toolbar). Only bars under the toast's 420 px corner count. One host per window: the task window has no host of its own; a detached panel's window has its own under its strip; the remote cover's host is the only one while the cover is open. Zero layout pixels. |
+| Look   | Height ≥ 44, padding `9 8 9 14`, radius 14, the popover glass `--pop` (blur 30, saturate 180 %; solid `--card` under «Reduce transparency») washed with the kind's colour (`--toast-wash`: 12 % light, 18 % dark) and an inner 1 px rim of it (`--toast-rim`: 32 % light, 40 % dark; 70 % under `prefers-contrast: more`), `--pop-shadow`; glyph 16, centred on the row; text 13/18, up to three lines, max width 420; file names bold (`bold`); `×N` a 20 px `--tint` pill, 11.5/600 `--fg2`; the action is accent text 12.5.                                                                                                                                                                                 |
+| Kinds  | success (`check-pass`, `--green`), info (`--accent`), warning (`--amber`), error (`--red`): the colour of the glyph, the wash and the rim; glyphs `toast-success/info/warning/error`. Text is always `--fg`. A toast card without a kind (the archive's) keeps the plain glass. Success/info `role="status"`, warning/error `role="alert"`; one region labelled `Notifications`.                                                                                                                                                                                                                                                                                                                               |
+| Close  | Shared `ui/PopupClose` (Esc) on every toast. Esc closes the focused toast and returns focus to where it was. A toast never takes focus.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
+| Action | At most one (`Retry`, `Open`, …), shared `Button` size S, text `--accent-text` (lighter accent for contrast on dark). The toast leaves after its action runs.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| Stack  | Store keeps the last 20; region shows the newest 3 (newest at the top, right-aligned); older ones under a pill `{n} more` below the stack (24 high, radius 12, sides 12, 12/500 `--fg2` on the glass), which expands to 5 and then reads `Show less` and folds back. Same `key` (default kind + text) → one toast with `×N` (accessible name via `timesCount`, four Ukrainian forms), timer restarted.                                                                                                                                                                                                                                                                                                         |
+| Time   | success 4 s, info 6 s, warning 8 s, error 10 s. Paused while hovered or focused, while the window is unfocused or hidden, and under a modal (`dialog:modal`). No visible timer.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
+| Motion | Enters from 12 px to the right with a fade and leaves the same way (`--motion-enter-time`, `--motion-ease`); the toasts below close the gap over `--motion-travel`. Transitions, not keyframes, so a toast that comes back while leaving continues from where it is. A leaving toast is inert at once. Reduced motion: a fade only.                                                                                                                                                                                                                                                                                                                                                                            |
 
 Rules:
 
@@ -135,6 +144,7 @@ Rules:
 App-level toasts: notifications denied (above); GitHub (`ForgeToast`): `Install GitHub CLI (gh) to create pull requests.` / `Sign in with gh auth login to use GitHub.` / `GitHub status could not be read.` with `Retry`, resolved when the state is `ready` again — raised only by GitHub's own failures, never by a local git failure ([GitHub status](pull-requests-and-ci.md#github-status)); `Unavailable fonts: {fonts}. Using the system font.` once per set of missing fonts.
 
 <a id="notice-chips"></a>
+
 ## Notice chips (class S)
 
 `renderer/ui/NoticeChip.tsx` is the one component for every ongoing state. Props: `placement` (`composer` | `repo` | `shelf`), glyph, chip text, accessible name, popover title, `facts` (keys of "what is new"), footer lines for auto-open and click, popover body. Shared popover sections (intro, repo rows, counter) live in the same module.
@@ -145,35 +155,39 @@ App-level toasts: notifications denied (above); GitHub (`ForgeToast`): `Install 
 - **Auto-open once per fact.** A `composer`/`shelf` chip whose fact key has not been shown opens its popover by itself without taking focus from the input; the footer then has `Got it` (`Button` M soft) and the auto note. Shown keys are kept in window memory until the app restarts (a restart reminds once more). `repo` chips never auto-open.
 - **End.** When the state ends, chips and popover disappear.
 
-| State | Chip (composer / repo heading) | Fact key | Popover |
-| --- | --- | --- | --- |
-| Mixed changes (two tasks write one repo without isolation) | `{repo} · mixed changes`, `{N} repos · mixed changes` / `{N} tasks` | task + repo + sorted owner set | `Mixed changes`; intro "Tasks share one repo without isolation. Each diff includes all tasks’ changes."; per repo: name, task count, rows of tasks — the current one marked `this task`, others are buttons that open the task (whole-row hover) |
-| Read-only repo changed (`scope.violation`) | `{repo} · changed`, `{N} repos · changed` / — | task + repo + sorted file list of the latest warning | per repo the paths (up to 6, then `+N`), files new since last time marked `new` |
-| Unavailable repos (`available: false`) | `{repo} · unavailable`, `{N} repos · unavailable` / `unavailable` | task + sorted unavailable repos | explanation and the repo list |
-| Subscription limit (`rateLimited`) | `Limit · {time}` (`—` when unknown) / — | task + reset time | `Subscription limit reached.`, time to reset, queued messages resume after the reset |
-| Agent sign-in expired (`failure: 'auth'`) | `{agent} · sign-in needed` / — | none — never auto-opens | the same sign-in card as in the log (`AuthCard embedded`, same `useAgentLogin`) with `Sign in to {agent}…` and `Try again` |
+| State                                                      | Chip (composer / repo heading)                                      | Fact key                                             | Popover                                                                                                                                                                                                                                          |
+| ---------------------------------------------------------- | ------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Mixed changes (two tasks write one repo without isolation) | `{repo} · mixed changes`, `{N} repos · mixed changes` / `{N} tasks` | task + repo + sorted owner set                       | `Mixed changes`; intro "Tasks share one repo without isolation. Each diff includes all tasks’ changes."; per repo: name, task count, rows of tasks — the current one marked `this task`, others are buttons that open the task (whole-row hover) |
+| Read-only repo changed (`scope.violation`)                 | `{repo} · changed`, `{N} repos · changed` / —                       | task + repo + sorted file list of the latest warning | per repo the paths (up to 6, then `+N`), files new since last time marked `new`                                                                                                                                                                  |
+| Unavailable repos (`available: false`)                     | `{repo} · unavailable`, `{N} repos · unavailable` / `unavailable`   | task + sorted unavailable repos                      | explanation and the repo list                                                                                                                                                                                                                    |
+| Subscription limit (`rateLimited`)                         | `Limit · {time}` (`—` when unknown) / —                             | task + reset time                                    | `Subscription limit reached.`, time to reset, queued messages resume after the reset                                                                                                                                                             |
+| Agent sign-in expired (`failure: 'auth'`)                  | `{agent} · sign-in needed` / —                                      | none — never auto-opens                              | the same sign-in card as in the log (`AuthCard embedded`, same `useAgentLogin`) with `Sign in to {agent}…` and `Try again`                                                                                                                       |
 
 - Sign-in is first shown as the card in the log in place of the failed reply; the chip stays until sign-in succeeds so the action is reachable after the card scrolls away.
 - Counts use `taskCount` with four Ukrainian plural forms.
 - Code: `renderer/ContentionChip.tsx` (`contentionKey`), `renderer/TaskNotices.tsx` (`ReadOnlyChip`, `UnavailableChip`, `RateLimitChip`, `AuthChip`; keys `readOnlyKey`, `unavailableKey`, `rateLimitKey`). `TaskView` passes repo chips to `Conversation` → `ComposerEnvironment notices` and to `CliAttachments notices`; `Conversation` adds limit and sign-in.
 
 <a id="repo-contention"></a>
+
 ### Repo contention
 
 Contention arises when a task is launched with "Work despite the lock" ([Locks](tasks.md)). Diff attribution is genuinely imprecise while it lasts ([Diff](diff-and-review.md)), so the warning is permanent but small — a chip, not a full-width banner. When a repo is merely held by another task with no mixed changes, the repo heading of the Changes panel shows an amber lock (weight 500) instead of a chip.
 
 <a id="notification-center"></a>
+
 ## Notification center
 
 One place that shows what happened while the person was not looking and who waits now. The center only remembers and offers actions; toasts, banners, sidebar attention, chips and the Dock badge work on their own.
 
 <a id="center-entry"></a>
+
 ### Entry and shortcut
 
 - Bell (`bell` glyph, `IconButton` with a dot) at the foot of the section rail ([Sidebar](sidebar.md#rail-foot)); its popover opens beside the rail. Dot: amber when something waits (`Needs you`), accent when there is unread history, none otherwise. Name and hint `Notifications · ⇧⌘N`, with the state appended (`Notifications · Needs you` / `· Unread`). Open popover = pressed state.
 - Shortcut `CmdOrCtrl+Shift+N`, menu item `Navigate ▸ Notifications` next to `Next agent awaiting input`; pressing again closes.
 
 <a id="center-popover"></a>
+
 ### Popover
 
 - Shared `ui/Popover`, 380 px wide, header size S: title `Notifications` (13 / 600), the segments `All · Unread` right after it, `PopupClose` at the end. The list scrolls past 480 px. Footer under a half-pixel `--line`: `Mark all as read`, `Clear`, gear → `Notification settings` (ghost S).
@@ -184,6 +198,7 @@ One place that shows what happened while the person was not looking and who wait
 - **Keyboard**: ⇧⌘N opens with focus on the first row; ↑↓ move, ↩ opens the task or run, ⌫/Delete dismisses a history row (not a live one), Esc closes and returns focus to the bell.
 
 <a id="center-history"></a>
+
 ### What enters history
 
 Everything the app says to the person:
@@ -196,6 +211,7 @@ Everything the app says to the person:
 Entry kinds (`NoticeEntryKind`): `turn-ended`, `background`, `failed`, `rate-limited`, `scope-violation`, `ci-pass`, `ci-fail`, `ci-cancelled`, `question`, `permission`, `plan`, `proposal`, `worker`, `page`, `reminder`, `error`, `warning`, `info`, `success`. Targets: `{kind: 'task', task}`, `{kind: 'run', watch}`, `{kind: 'todo', list, item}` or none.
 
 <a id="center-storage"></a>
+
 ### Storage and IPC
 
 - `~/.brigadir/notifications.jsonl`, one `NoticeEntry` per line (`id`, `at`, `kind`, `title`, `body`, `target`, `action`, `count`, `read`); the last 200 entries no older than 7 days. Small enough to rewrite atomically 300 ms after the last change; quit flushes. A torn last line is skipped.
@@ -203,11 +219,13 @@ Entry kinds (`NoticeEntryKind`): `turn-ended`, `background`, `failed`, `rate-lim
 - IPC: `notices:read`, `notices:changed`, `notices:toast` (renderer toasts to main), `notices:action` (`read`, `read-all`, `dismiss`, `clear`, `open`, `answer`).
 
 <a id="slack"></a>
+
 ## Slack module
 
 Posts Brigadir's events to Slack through the person's own CI bot (the same bot a team's CI watcher uses), without any Brigadir server; with `@ mentions in Slack` on, the same bot also takes tasks, state questions and notes from mentions, sends thread replies to the agent and answers Needs you from buttons. Module `slack` in Settings ▸ Modules (with a settings popup, see [Modules](settings-modules-and-onboarding.md#module-settings-popup)) and in the intro's Modules step; **off by default**, highlights no part of the window. Off — no ⚙, no connection, nothing reaches Slack; the sealed token stays.
 
 <a id="slack-bot"></a>
+
 ### Bot and token
 
 - Slack app created by the person at api.slack.com with bot scope `chat:write`, installed to the workspace; token `xoxb-…`.
@@ -218,18 +236,19 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
 - IPC: `slack:read`, `slack:changed`, `slack:retry`, `slack:connect`, `slack:keychain`, `slack:disconnect`.
 
 <a id="slack-events"></a>
+
 ### Events and routing
 
 `settings.json` key `slack`: `{memberId, events: {ci, prMerged, needsYou, taskDone, taskCompleted, scheduleFailed, reminder}, projects: {<projectId>: {channel, mention}}, mentions, countHere}`; every event is on by default except `taskDone` and `reminder`; missing event keys take defaults. `countHere` is the [Slack section's](todo-and-slack-inbox.md#slack-inbox-source) `Count @here and @channel`.
 
-| Event (UI) | Trigger |
-| --- | --- |
-| `CI finished` | a run watched with the CI bell finished: passed / failed / cancelled; repo from the run link, environment from the deploy or branch, error from the first annotation |
-| `PR merged` | a merge done in the app (`prs:merge`) |
-| `Needs you` | a needs-you entry of the center (permission, question, plan, proposal, worker), with a short reason |
-| `Turn ended` (`taskDone`, off by default) | a turn ended — at most once per task in 10 min, and not while the person is looking at that task in the app; `🏁 *Turn ended*` |
-| `Task completed` (`taskCompleted`) | the task moved to Completed (`Boards.move`, stop and complete); a quiet scheduled run that closes itself posts nothing; `✅ *Task completed*` |
-| `Scheduled run failed` | a run that could not start, or a run task that failed |
+| Event (UI)                                                                  | Trigger                                                                                                                                                                                                                                                                                                                                               |
+| --------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CI finished`                                                               | a run watched with the CI bell finished: passed / failed / cancelled; repo from the run link, environment from the deploy or branch, error from the first annotation                                                                                                                                                                                  |
+| `PR merged`                                                                 | a merge done in the app (`prs:merge`)                                                                                                                                                                                                                                                                                                                 |
+| `Needs you`                                                                 | a needs-you entry of the center (permission, question, plan, proposal, worker), with a short reason                                                                                                                                                                                                                                                   |
+| `Turn ended` (`taskDone`, off by default)                                   | a turn ended — at most once per task in 10 min, and not while the person is looking at that task in the app; `🏁 *Turn ended*`                                                                                                                                                                                                                        |
+| `Task completed` (`taskCompleted`)                                          | the task moved to Completed (`Boards.move`, stop and complete); a quiet scheduled run that closes itself posts nothing; `✅ *Task completed*`                                                                                                                                                                                                         |
+| `Scheduled run failed`                                                      | a run that could not start, or a run task that failed                                                                                                                                                                                                                                                                                                 |
 | `Reminder` (`reminder`, off by default; shown only with the Todo module on) | a [to-do reminder](todo-and-slack-inbox.md#todo-reminder) went off; always a DM to the member ID, whatever the list's project, one message per reminder (no thread); `⏰ *Reminder* — <to-do title>`, `📋 <list> · <project>`, the description's first line when there is one; missed ones as one message `⏰ *3 reminders missed*` with their titles |
 
 - **Where**: per project a channel (empty → DM to the member ID) and a mention group (`S…` or `<!subteam^S…>`), the mention only in the first message of a thread.
@@ -240,6 +259,7 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
 - Works only while the app runs (here or on a remote-access host); mentions and replies sent while it is closed are lost. OS notifications are unaffected.
 
 <a id="slack-mentions"></a>
+
 ### Mentions and tasks from Slack
 
 - **Setup** (section `@ mentions in Slack` of the popup; steps shown until listening): Socket Mode on with an App-Level Token `xapp-…` (`connections:write`); bot scopes `app_mentions:read`, `channels:history`, `groups:history`, `im:history`; bot events `app_mention`, `message.channels`, `message.groups`, `message.im`; Interactivity on; Reinstall to Workspace.
@@ -247,12 +267,12 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
 - Row `@ mentions` states (`SlackListen`): `off` · `no-token` (`No app-level token`) · `connecting` · `on` (`Listening for mentions`) · `token` (`Slack refused the app-level token · <code>`; no retry until replaced) · `down` (`Slack is unreachable`); without a bot token — `Needs the bot token above.` Row `App-level token`: field + `Connect`, or `Token in key store` + `Disconnect`.
 - **Direct messages**: Slack sends no `app_mention` in a DM, so a message to the bot in a DM that is not a reply in a task's thread is handled as a mention. A DM event Slack authorized only for the person (the Slack section's user events) is not the bot's. A reply to a message the bot [waits an answer for](#slack-dm-wait) is taken by that wait first.
 - **Who**: `These people · Anyone in the channel`; the list holds member IDs (`Add person`, `Remove`, ≤ 200); the person's own member ID is always allowed (`Your member ID is always on the list.`). Anyone else gets an ephemeral refusal: `Only the people in Brigadir’s Slack settings can create tasks.`
-<a id="slack-agent"></a>
+  <a id="slack-agent"></a>
 - **The bot only carries messages; an agent decides.** A mention (or a message in the bot's DM, or a plain reply in a thread whose agent session still waits) goes as is to the Slack agent: there is no classifier, no keyword rules and no project question before the agent. The agent is a session of `Slack: code questions` of Customize per action (else the Default agent) in a project's main tree (`QuickAsks` mode `aboutCode`) with every project's folder added. It starts in the project of an `in <project>: …` prefix (name or id), else the channel's (`Where`), else a project named in the text as a whole word, else the thread task's, else the first project; it sees every project either way and works out from the message and the thread which one is meant (`по админке` → admin).
 - **What the agent gets**: the message, the thread above it (untrusted, ≤ 4000 characters), every project (name — folder), today's date and time, and Brigadir's tasks — the thread's task first, then the newest of every project (≤ 40): id, title, project, state, column, branch, plan N of M and step (15 newest active), PR, CI, last update. The prompt is in English; the agent answers in the language the message is written in (Russian → Russian, Ukrainian → Ukrainian, English → English; unclear → Ukrainian for Cyrillic, otherwise English), and the bot's fixed phrases are Ukrainian for Cyrillic, otherwise English; Slack mrkdwn, at most 12 lines of words, no code (fenced code becomes `_(code omitted)_`, `@channel`/`@here` are stripped).
 - **How it answers**: from the tasks when they tell enough; otherwise it looks it up itself — reads the code and runs [commands that read](#slack-side-commands) (`git log`, `gh pr list --state merged`, `gh run list`, `gh api` reads of deployments). It never tells the person to check what it can check, and asks back in one line only when the request itself is unclear.
 - **First «going to look», then the answer**: before it looks something up or acts, the agent writes one line `ACK: <what it is about to do>` (`Пішов дивитись, що зарелізили сьогодні`). The bot shows it in the [working line](#slack-working) as soon as the line ends — when the agent turns to a tool or to thinking, or starts another message — then posts the answer as its own message when the turn ends. The agent's messages reach the bot as paragraphs, so an ACK line never runs into what follows. A quick answer from the tasks has no ACK line.
-<a id="slack-working"></a>
+  <a id="slack-working"></a>
 - **«Brigadir is working…»**: while an agent prepares an answer, Slack shows a line with a spinner under the thread — the bot's name, then the status the bot sets with `assistant.threads.setStatus` (`chat:write`): `is working…` from the moment the message reaches the Slack agent, `is working: <ACK text>` once the agent wrote its ACK line (plain text, the first letter lowered, ≤ 150 characters), `is asking the agent of «<task>»…` while `ask_task` waits. In Ukrainian for a Cyrillic request: `працює…`, `працює: …`, `питає агента задачі «…»…`. Slack takes the line away when the bot posts and after two minutes of silence, so the bot sets it again every minute until the answer; when the work ends without a message, the bot clears it with an empty status. A status Slack refuses (a conversation type or an app it does not allow) is not retried for that request: the ACK and the `ask_task` wait are then posted as messages, `⏳ <ACK text>` and `⏳ Asking the agent of «…»…`, and nothing is said before an ACK.
 - **Actions**: what only Brigadir can do, the agent asks for with one line each at the end of its answer, `ACTION <name> <json>`; the bot runs them in order and says so in the thread, and drops a line that does not parse:
   - `send_to_task {"task", "text"}` — a change to work a task already covers goes to that task's agent, as a [thread reply](#slack-replies) does; the bot replies `📨 *Passed to the agent of* «<task>»` or the reply refusal (gone, archived, waiting for approval, terminal, busy);
@@ -270,12 +290,15 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
 - **Agent for tasks** (popup section `@ mentions in Slack`): provider · model · effort for tasks created from Slack, default `Same as Default agent`.
 
 <a id="slack-side-commands"></a>
+
 - **What a Slack side agent may run** (the Slack agent and a task's agent asked from Slack): nobody is at the window to answer its permissions, so main answers them. Reads, searches and web fetches are allowed; edits, deletions and moves of files, and any other tool (MCP tools included), are declined. A command is allowed unless it changes state: git `push`, `commit`, `merge`, `rebase`, `reset`, `checkout`, `switch`, `restore`, `clean`, `stash`, `rm`, `mv`, `cherry-pick`, `revert`, `pull`, `am`, `apply`, `worktree`, `branch` or `tag` that delete, rename or create; `gh` subcommands that create, edit, merge, close, comment, review, run, rerun, cancel, delete, upload or set, and `gh api` with a method other than `GET` or with fields; `rm`, `mv`, `cp`, `mkdir`, `touch`, `chmod`, `chown`, `ln`, `dd`, in-place `sed`/`perl`, a redirect into a file; package installs and publishes; `curl`/`wget` that send data or save a file; `sudo`, `kill`, `docker`, `kubectl`. The prompt says the same, so the agent does not try. Push, merge and deploys stay in the app.
 
 <a id="slack-watch"></a>
+
 - **Watch and post here** (the `watch` action; it creates a one-off [trigger](bots.md#trigger-store) of Brigadir with this thread as its destination): a request like "tell me when CI of PR #N passes", "…when the PR is merged" or "…when the task finishes" creates a watch: `ci` — the CI bell on the PR's newest run; `pr-merged` — GitHub is polled once a minute; `task-done` — the task reaches Done or Completed. The bot replies `👀 Watching…` in the request's language; the result is posted in the same thread, mentioning the person who asked. Watches are Brigadir's one-off triggers (≤ 50, 7 days) and show in its Triggers tab; `unwatch` cancels; the same allow-list applies. A PR is found only when it is linked to a Brigadir task; with several workflows the newest run counts.
 
 <a id="slack-dm"></a>
+
 - **Direct message from the bot** (the `dm` action): «напиши Ігорю привіт від свого імені» — the bot writes to that person in a DM under its own name, with the bot token; the person's own Slack account is never used.
   - **Who**: only the person — the author's member ID is `Your member ID`. Anyone else gets an ephemeral `Only the person who owns Brigadir can send direct messages from the bot.` and nothing is sent.
   - **Only on the person's own words**: the request stands in the message the agent answers. A message that only mentions the bot (the agent then reads the thread) sends nothing; the thread, memory and other people's words are no reason for a `dm`. «Tell X» without «in a DM» stays a mention in the thread. «Ask X to …» (`попроси X скинути список`) — something X has to do or answer — is a direct message that [waits for the reply](#slack-dm-wait), in a DM or not.
@@ -287,6 +310,7 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
   - **Permissions**: nothing beyond the bot's scopes — `chat:write` posts the DM, `users:read` reads `users.list` and `users.info`; the request itself arrives only with [mentions set up](#slack-mentions). A refusal is named by its method: `missing_scope` of `users.list` → `the bot lacks the users:read permission: mention the person with @`; of `users.info` → the check is skipped and the mentioned person gets the message (any other refusal of `users.info` is reported and nothing is sent); of `chat.postMessage` → `the bot lacks the chat:write permission`. A rate limit (HTTP 429) of any of them is a refusal: `Slack is limiting the bot’s requests: try again later`.
 
 <a id="slack-dm-wait"></a>
+
 - **Waiting for the reply** (`"wait": true` and `"then": {"if", "reply"}` of the `dm` action): «напиши Ігорю й дочекайся відповіді», «попроси Олю скинути список і принеси його мені» — the bot keeps what it sent, to whom and from which thread, and brings the reply to the person: its text, not only the fact. It is the person's own bot: who writes to it knows its owner sees what it is told, and no line about it is added to the message. `wait` when the person's own message asks to wait, to bring back or forward the answer, or asks someone to do or send something («Ask X to …» above); `then` only when it says in advance what to answer on a condition («якщо підтвердить, що працює, — подякуй»), and it means `wait` too. `then.reply` is cleaned like the message itself; with nothing left the bot only waits and says so.
   - **A wait** exists only for a message Slack accepted, one per sent message: its key is the DM's channel and the message's `ts` from `chat.postMessage`. Two messages to one person from one thread are two waits. The report in the thread gets a second line `⏳ Waiting for the reply · 24 h`; at 20 waits `⏳ Not waiting for the reply: too many waits`; a wait the bot could not write to disk — `⚠️ The message is sent, but the wait for the reply was not saved`. No wait for a refused message or an unknown delivery.
   - **Store**: `slack/dm-waits.json` (`{"schemaVersion": 1, "sealed": {...}, "taken": [...], "waits": [...]}`): the recipient, the sent message, the thread of the request, the person, the bot and the workspace of that moment, the language, the condition and the answer, how many replies were brought and when the first came, and the state (`open` · `replying` · `report`). The reply's text is never written to disk: it is brought once, from memory; `taken` holds the channel, the `ts` and the time of the replies taken in the last 24 hours — longer than Slack repeats an event, so a repeat is always known by its own id; none leaves earlier (the list holds 5000, and a new wait is refused with `too many waits` while it has no room for the replies the open waits and the new one may still take: the 10 replies a wait without a condition may bring, the checks left for one with a condition) — written as soon as a reply is taken and before its text goes to the condition check; `sealed` holds, per DM channel, the `ts` of the newest reply that left that list — a thread's history leaves out everything of the channel up to it (only the history: a message Slack delivers is a repeat only when it is that very message). A taken message that turns out to be no reply (an earlier one ended the wait) leaves the list, in the file too.
@@ -302,6 +326,7 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
   - **One conversation at a time**: replies of one DM are handled in order; a condition check that takes long holds back only that DM. Every other message is handled at once.
 
 <a id="slack-note"></a>
+
 - **Note** (the `note` action; module Notes on, else ephemeral `Notes are off in Brigadir.`; the same allow-list). What goes in, by `kind`:
   - `thread` — the thread verbatim (author · time, text, files as links);
   - `summary` — one Helper agent request, English, sections `Decision` · `Open questions` · `Next steps`; with no helper agent the bot replies `⛔ *Could not do it* — the helper agent is off in Brigadir`;
@@ -315,6 +340,7 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
 - `settings.json` `slack.mentions`: `{on: false, who: 'people' | 'anyone', people: [], start: 'start' | 'ask'}`. IPC: `slack:app-connect`, `slack:app-disconnect`; `SlackState` carries `listen` and `appToken` (a flag, never the token).
 
 <a id="slack-replies"></a>
+
 ### Thread replies and answers in Slack
 
 - **Reply → agent**: a person's new message in a task's thread (also a file share or `Also send to #channel`; not edits, bots or messages that mention the bot) from an allowed person goes to the task's agent as a steering prompt ([Steering](composer-steering-queue-and-ghost.md#steering)): into the running turn, else a new turn; a stopped agent starts first through the launch queue. The agent reads `A reply from @<member ID> in this task's Slack thread:` followed by the text. The bot says nothing about a reply it passed on — no message and no reaction: a reaction would read as the bot's answer to what was written, not as «read».
@@ -325,6 +351,7 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
 - **A click** answers the same way as the OS notification and the center: the request is checked live and answered once. Answered → the buttons give way to `✅ Allowed by @…` / `🚫 Denied by @…` / `✅ <choice> — chosen by @…` / `▶️ Run now by @…` / `⏭️ Skipped by @…`; already answered in Brigadir → the buttons go and the bot replies `🙅 *Answered in Brigadir already*`; gone → `The task is gone.` / `The schedule is gone.` The button value carries the request, so a click works after a restart. Same allow-list as mentions. Push and merge stay in the app.
 
 <a id="slack-agent-post"></a>
+
 ### Agents post as the bot
 
 - MCP tool `slack_post` (module Slack; foreman and solo agents): `text` (mrkdwn, ≤ 12 000 characters), `channel` (`#name`, a name, or an ID `C…`/`G…`/`D…`; default: this task's Slack thread), `thread` (a message `ts` or permalink to answer in; with no channel it is the task's thread). The message goes from Brigadir's bot through main: the agent never gets the token. Every Slack message of a task goes through it, also when the person only says to write or reply in Slack: the tool's description, the MCP `instructions` and the first-prompt brief say so ([Agents know their tools](agents-and-providers.md#tools-awareness)). Another Slack tool or connector of the agent posts under the person's own name, so the agent sends with it only when the person asks in words for a message from themselves; reading Slack with it stays free. When `slack_post` cannot post, the agent tells the reason and does not post as the person instead. The agent never reads a Slack token from env files.
@@ -336,6 +363,7 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
 - A message the bot cannot post is not queued: the agent gets the reason now.
 
 <a id="slack-bot-name"></a>
+
 ### The bot's name
 
 The bot is the person's own Slack app, so its name and picture are set in Slack, not in Brigadir; mentions are matched by the bot's user ID, so any name works. Agents know the bot by that name:
@@ -345,11 +373,13 @@ The bot is the person's own Slack app, so its name and picture are set in Slack,
 - The [Slack agent](#slack-agent) is told it is `@<name>` in Slack, the name people call it by in a thread.
 
 <a id="notes"></a>
+
 ## Notes module
 
 A note is a plain Markdown file with an optional project and one persistent agent chat. Module `notes`, on by default, no own settings. Off: removes the rail section, menu items and the note chat; files in `~/.brigadir/notes/` stay and return when it is switched on.
 
 <a id="notes-entry"></a>
+
 ### Entry, list and screen
 
 - **Notes** section in the section rail, `View ▸ Notes` `Ctrl+Command+3` (Windows/Linux `Alt+3`); see [Sidebar](sidebar.md#rail-sections). `File ▸ New note` has no shortcut.
@@ -358,13 +388,14 @@ A note is a plain Markdown file with an optional project and one persistent agen
 - On the phone, notes are read and written without the chat: [Phone notes](remote-access-and-mobile.md#phone-notes).
 
 <a id="note-file"></a>
+
 ### Note file and header
 
 - Files (`NotesStore`, writes serialized): `notes/<id>.md` (text), `notes/<id>.json` (`{schemaVersion: 1, project: <id>|null, createdAt, tasks: [{taskId, projectId}]}`), `notes/<id>.chat.jsonl` (chat), `notes/<id>/` (chat files: the messages' attachments in `attachments/`, [chat composer](composer.md#chat-composer)). Id `note-<base36>` never changes; the title is the first Markdown heading, else the first non-empty line, plain, ≤ 120 chars. Max 512 KiB: a larger file (written outside the app) stays in the list, titled from its start, and opens as `The note is too large to open` (the note glyph and the title); its `…` menu still reveals and deletes it.
 - Main watches `notes/` and sends `notes:changed` for a note's `.md` or `.json` added, changed or removed from outside the app (by hand, an agent, a sync), so lists and the open note follow without reopening the section.
 - `Remove project…` turns the project's notes into notes without a project (main sets `project` to `null`); the files stay.
 - Editor: the shared `CodeEditor` with `Code | Side by side | Preview` ([Editor](editor.md#markdown-views)); Preview has the document look of a `.md` file's; saves 500 ms after an edit, header shows `Saving…` → `Saved`; failure → `Could not save the note. Changes are kept.` with `Retry`.
-<a id="note-concurrent"></a>
+  <a id="note-concurrent"></a>
 - **Changes from elsewhere** (a Slack append, the note chat's agent, another window): the open note re-reads the file when none of its edits is waiting or being saved. Saves run one at a time; each carries the file text its edit started from (a failed save keeps its own). When the file changed since, main merges line by line under the store's write queue — both sides' changes apply, and where they touch the same lines the person's lines stay and the other side's additions follow them — and the editor takes the merged text. A Slack addition to a note whose chat agent is answering waits for the end of that answer, so the agent's edit row and its Undo hold only what the agent wrote. Nothing either side wrote is lost.
 - Header (row S 24, 36 tall over a half-pixel `--hair`): title 13 / 600, project picker (the soft S button: `No project` or any project, changeable any time), `Copy note`, `Create task`, view switch, chat toggle, `…`. With the chat open, `Create task` shrinks to its glyph and `Saved` hides.
 - `Copy note` (copy glyph) opens a menu under it: `Copy Markdown` puts the text as it is in the editor on the clipboard; `Copy as file` writes that text to `<title>.md` (characters a file name cannot hold become spaces; `Untitled note.md` without a title) in a temporary folder and puts the file on the clipboard, to paste into Finder, a chat or a mail. Done → toast `Copied`; failure → `Could not copy the note.`
@@ -372,6 +403,7 @@ A note is a plain Markdown file with an optional project and one persistent agen
 - IPC: `notes:list`, `notes:read`, `notes:write`, `notes:create`, `notes:search`, `notes:delete`, `notes:set-project`, `notes:link-task`, `notes:changed`, `notes:menu`, `notes:copy-menu`, `notes:project-menu`, `notes:task-project-menu`, `notes:attach`, `notes:chat-*`.
 
 <a id="note-markdown"></a>
+
 ### Writing Markdown in a note
 
 Note-only helpers (`note-markdown.ts`); the file stays ordinary GitHub-style Markdown.
@@ -379,12 +411,13 @@ Note-only helpers (`note-markdown.ts`); the file stays ordinary GitHub-style Mar
 - Highlight: headings `--syntaxKeyword` 600, a level a size — `#` 18, `##` 16, `###` 14.5, deeper ones the text's size — list markers `--fg3`, inline code `--syntaxString`, bold/italic, links `--accent`, quotes `--syntaxComment` italic, fenced code lines on `--tint`.
 - Checkbox `[ ]`/`[x]` and radio `( )`/`(x)` (also `[]`, `()`) at the start of a list item or a bare line are drawn as 14 px controls (square r4 / circle on `--card` with a 1 px `--line2` edge, a 1.5 px `--accent` edge on hover; checked `--accent` with a white tick or a 6 px white dot); click or ⌘↩ on the line toggles. Radios: adjacent radio lines of the same indent form a group — choosing one clears the rest. Done items are `--fg3` struck through.
 - Enter continues the list with the same marker (`- ` → `- `, `9. ` → `10. `, `[x]` → `[ ]`, `(x)` → `( )`); Enter on an empty item ends the list. Tab / ⇧Tab nest and outdent.
-<a id="note-slash-menu"></a>
+  <a id="note-slash-menu"></a>
 - **`/` menu**: `/` typed at the start of a line or after a space (or Backspace back to such a `/…`) opens `Formatting` under the caret (over the line when the window has no room below) — the shared mention menu (`ui/MentionMenu`, 280 px, no tabs), focus stays in the text. Rows: a 16 px Lucide icon, the name, the Markdown it writes as the tail — `Heading 1` `#`, `Heading 2` `##`, `Heading 3` `###`, `Bulleted list` `-`, `Numbered list` `1.`, `Checklist` `[ ]`, `Single choice` `( )`, `Quote` `>`, `Code block` ` ``` `, `Table` `|`, `Divider` `---`, `Link` `[]()`. Letters after `/` filter by a word of the name in the UI language or an English word (`h1`, `ul`, `ol`, `todo`, `radio`, `code`, `hr`, `link`…); a space, nothing matching, the caret leaving the word or the editor losing focus closes it and the text stays. ↑↓ move, ↩ or Tab picks, Esc closes until the next `/`. Not inside fenced code.
 - Picking removes the typed `/…`. A line format replaces the line's own heading, quote or list marker and keeps its text and the caret's place in it (a numbered item under another numbered item takes the next number). `Code block` fences the line's text (an empty line: the caret between the fences); `Table` writes a two-column table with the caret in the first header cell and `Divider` a `---` line, each on lines of their own with a blank line above when the line above has text (a table after a paragraph is a paragraph, `---` under text a heading) and the text of the line kept above them; a table also gets a blank line below when the next line has text (it would become a row), the divider an empty line below for the caret; `Link` writes `[]()` with the caret in the brackets.
 - Preview: line breaks as typed (`breaks`); leading marks render as checkbox/radio and toggle the line in the text.
 
 <a id="note-chat"></a>
+
 ### Note chat
 
 - One chat per note, kept across restarts and split by days; `Layout ▸ Chat` (⌘1) hides and shows it, as in a task. Panel header (36, level with the note's) `Chat · about this note` (13 / 600, the note 12 `--fg3`), `Hide chat`; the person's message is the chat bubble on the right, answers 13 / 20, a turn ends with the turn glyph and `Done · 6s` (11.5 `--fg3`), the agent's edit is the log's card with its lines on `--hunk`; the composer is the [chat composer](composer.md#chat-composer), placeholder `Ask about this note`; the capsule chooses the model only (no effort), like the quick question. The input grows to 8 lines; the draft belongs to the note.
@@ -398,6 +431,7 @@ Note-only helpers (`note-markdown.ts`); the file stays ordinary GitHub-style Mar
 - Journal rows (`NoteChatEntry`): `prompt` (text + note snapshot + choice), `event` (normalized `AgentEvent`), `edit`, `undo`, `person-edit`, `done`, `failed`. Message limit 20 000 chars.
 
 <a id="note-tasks"></a>
+
 ### Tasks from a note
 
 - `Create task` in the header takes the whole note; a selection shows the shared selection panel with `Create task` and `To composer` ([Selection panel](diff-and-review.md#selection-panel)). `To composer` opens the note's chat and puts the selected lines as a Markdown quote (`> …`) before the typed text, focus at the end.
@@ -405,32 +439,35 @@ Note-only helpers (`note-markdown.ts`); the file stays ordinary GitHub-style Mar
 - Link back: under the selection (or at the end) the note gets a plain line `→ [<task title>](brigadir://task/<projectId>/<taskId>)`; editor and Preview draw it as a chip (22 tall, radius 11, `--tint`, 11.5: task glyph, the title 500, `· state` in `--fg3` — `--accent` while working, `--amber` when it needs the person — and its status glyph) with the task's live state (`Backlog`, `Working`, `Needs you`, `Turn completed`, `Completed`, `Task deleted`); a click opens the task. The task shows `From the note <title>` in its header and card; a click opens the note.
 
 <a id="schedules"></a>
+
 ## Scheduled tasks
 
 A schedule is a project object that starts tasks: a launch **blank** plus a **rule** in a time zone. Every run is a new task through the same creation path and launch queue as the sheet; there is no "scheduled" task status. Module `schedules`, on by default: off removes the rail section, the sheet's `When` group and `Repeat…`, and stops the timer; files stay.
 
 <a id="schedule-model"></a>
+
 ### Model and files
 
 `~/.brigadir/projects/<projectId>/schedules/<id>/schedule.json` — `{schemaVersion: 1, schedule}` written with `atomicJson`; beside it `runs.jsonl`.
 
-| Field | Meaning |
-| --- | --- |
-| `id`, `projectId`, `name` (≤ 120), `createdAt`, `paused` | identity and state |
-| `timeZone` | IANA zone, default the computer's |
-| `rule` | `once {at}` · `hourly {minute}` · `interval {hours 1–12, between?: {from, to}}` · `weekly {days 1–7 (Mon=1), times HH:MM ≤ 12}` (daily = 7 days, weekdays = 1–5) · `cron {expr}` (5 fields, ≤ 120 chars) |
-| `missed` | `catch-up` (default) · `skip` · `ask` |
-| `inTasks` | `needs-you` (default) · `always` |
-| `task` | blank: `prompt`, `provider`, `transport`, `launch?`, `crew?`, `options?` (model and options) |
-| `checkedUntil` | cursor: slots up to this instant are handled |
-| `lastRun?` | last `ScheduleRun` |
-| `pendingMissed?` | `{count, latest}` while «Ask» waits |
+| Field                                                    | Meaning                                                                                                                                                                                                  |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`, `projectId`, `name` (≤ 120), `createdAt`, `paused` | identity and state                                                                                                                                                                                       |
+| `timeZone`                                               | IANA zone, default the computer's                                                                                                                                                                        |
+| `rule`                                                   | `once {at}` · `hourly {minute}` · `interval {hours 1–12, between?: {from, to}}` · `weekly {days 1–7 (Mon=1), times HH:MM ≤ 12}` (daily = 7 days, weekdays = 1–5) · `cron {expr}` (5 fields, ≤ 120 chars) |
+| `missed`                                                 | `catch-up` (default) · `skip` · `ask`                                                                                                                                                                    |
+| `inTasks`                                                | `needs-you` (default) · `always`                                                                                                                                                                         |
+| `task`                                                   | blank: `prompt`, `provider`, `transport`, `launch?`, `crew?`, `options?` (model and options)                                                                                                             |
+| `checkedUntil`                                           | cursor: slots up to this instant are handled                                                                                                                                                             |
+| `lastRun?`                                               | last `ScheduleRun`                                                                                                                                                                                       |
+| `pendingMissed?`                                         | `{count, latest}` while «Ask» waits                                                                                                                                                                      |
 
 `runs.jsonl` lines: `{due, at, status, taskId?, reason?}`; `status` `started | skipped | missed | failed-to-start`; `reason` `previous-run-active | missed | asked-skip | start-failed | run-now`.
 
 IPC: `schedules:list`, `schedules:create`, `schedules:edit`, `schedules:delete`, `schedules:pause`, `schedules:run-now`, `schedules:resolve-missed`, `schedules:runs`, `schedules:changed`.
 
 <a id="schedule-runs"></a>
+
 ### Runs
 
 - A run task is created from the blank with title `<schedule name> · <weekday time>` (≤ 80), its own auto-named branch (`branch: ''`), fresh context, and `scheduleRun: {scheduleId, due, quiet}`. A Foreman blank snapshots the crew template on every run. Sheet attachments, proposal context and folders do not carry into the blank.
@@ -441,21 +478,23 @@ IPC: `schedules:list`, `schedules:create`, `schedules:edit`, `schedules:delete`,
 - The Tasks status filter gets `Quiet scheduled runs · N` to show quiet runs as pale rows (`No changes · only in Schedules`). History marks runs `In Tasks` / `Only here`.
 
 <a id="schedule-timer"></a>
+
 ### Timer and missed slots
 
 - Module `schedules` in main (`Scheduler`): one `setTimeout` to the nearest slot of all schedules (capped at 1 h, ≥ 1 s); a pass runs on start, on `powerMonitor` `resume` and `unlock-screen`, on any schedule change and when the module is switched on. Passes never overlap.
 - The next time follows from the rule, the IANA zone and `checkedUntil`, never from the timer; DST follows the rule. The Mac is never woken; a closed app runs nothing. Keep-awake holds the Mac while a run works, as for any task ([Keep-awake](architecture-and-platform.md#keep-awake)).
 - A slot is on time within 2 min; older slots are missed and follow `missed`:
 
-| `If missed` | Behaviour |
-| --- | --- |
-| `Catch up` | one run for all missed slots if the latest is ≤ 24 h old; the rest recorded as missed |
-| `Skip` | only recorded in history |
-| `Ask` | a live `Needs you` row in the notification center with `Run once` · `Skip`; the schedule waits (`pendingMissed`) |
+| `If missed` | Behaviour                                                                                                        |
+| ----------- | ---------------------------------------------------------------------------------------------------------------- |
+| `Catch up`  | one run for all missed slots if the latest is ≤ 24 h old; the rest recorded as missed                            |
+| `Skip`      | only recorded in history                                                                                         |
+| `Ask`       | a live `Needs you` row in the notification center with `Run once` · `Skip`; the schedule waits (`pendingMissed`) |
 
 - Pause keeps the rule; resume starts from now, so a paused stretch is not "missed". `Run now` works while paused and does not move the cursor.
 
 <a id="schedule-ui"></a>
+
 ### Schedules section and editor
 
 - Rail section **Schedules**, `View ▸ Schedules` `Ctrl+Command+4` ([Sidebar](sidebar.md#rail-sections)). Sidebar: filter (`All · Active · Paused`, `Filter schedules`), `New schedule` next to it, row `All schedules · N`, project groups; a schedule row is a task row — state glyph, name, second line "rule · state", whole-row hover with `Run now · Pause · ⋯` on top; while they show, the name ends with its ellipsis before them, never under them.
@@ -464,7 +503,10 @@ IPC: `schedules:list`, `schedules:create`, `schedules:edit`, `schedules:delete`,
 - `Edit` opens a 320 px column with the editor (behind a half-pixel hair; labels 62, the day buttons 3 apart); edits save 600 ms after the last change with a toast `Schedule saved` + `Undo` (back to the start of that series of edits).
 - `ui/ScheduleEditor` — one editor for the column and the sheet popover: `Once | Repeat`. Once: `In 30 min · In 1 h · In 3 h · Tonight 22:00 · Tomorrow 09:00`, date and time. Repeat: `Every hour` (`At minute`), `Every few hours` (1–12, optional `Between`), `Daily`, `Weekdays`, `Weekly` (day buttons with `aria-pressed`, `--accent-soft` fill), `Cron` (hint `minute · hour · day · month · weekday`). `At` with `Add time` for several times a day; `Time zone` with search. Under the fields: a human description and the next three runs (`Next: {list}`). `If missed`, `In Tasks: When they need you · Always`. Errors in red under the field (`Choose at least one day.`, cron errors, `This time has passed.`); `Done` disabled while invalid. Rows M 28 with 70 px labels (12 `--fg2`), 10 apart; day buttons 28 square, 4 apart; `Add time` an accent ghost; the description on `--tint` of radius 10 (12.5 / 600, the runs 11.5 `--fg2`; red on 10 % red when nothing runs). Esc in the popover header.
 
+- On the phone the schedules are followed, run, paused and answered: [Phone schedules](remote-access-and-mobile.md#phone-schedules).
+
 <a id="schedule-entry-points"></a>
+
 ### Where a schedule is made
 
 - New task sheet: group `When` first in the rail — `Now · Later · Repeat`; the rule field opens the editor in a 340 px popover beside it (on its left when the window has no room on the right), the editor 12 px from the popover's edges; the main button becomes `Schedule`; caption `Each run starts a new task.` (Repeat) or `Starts once at this time.` (Later). Not offered when editing a task or relaying.
@@ -474,18 +516,20 @@ IPC: `schedules:list`, `schedules:create`, `schedules:edit`, `schedules:delete`,
 - The quick task has no schedule: `More options…` opens the sheet.
 
 <a id="schedule-notices"></a>
+
 ### Notifications from schedules
 
-| Event | Center entry |
-| --- | --- |
-| run started | info `Started a run` on the run task (written read for quiet schedules) |
-| quiet run finished without changes | success `Run finished without changes` |
-| run could not start | error row titled with the schedule: `The scheduled run could not start. <error>`; also Slack `Scheduled run failed` |
-| slots missed | warning row with the missed count; with `Ask` — `Waiting for your answer: run once or skip.` plus the live `Needs you` row |
+| Event                              | Center entry                                                                                                               |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| run started                        | info `Started a run` on the run task (written read for quiet schedules)                                                    |
+| quiet run finished without changes | success `Run finished without changes`                                                                                     |
+| run could not start                | error row titled with the schedule: `The scheduled run could not start. <error>`; also Slack `Scheduled run failed`        |
+| slots missed                       | warning row with the missed count; with `Ask` — `Waiting for your answer: run once or skip.` plus the live `Needs you` row |
 
 A run task that fails notifies like any task (`session.failed`).
 
 <a id="later"></a>
+
 ## Later
 
 - Slack buttons that go away as soon as a request is answered in the app; now they stay until someone clicks them.
@@ -497,6 +541,7 @@ A run task that fails notifies like any task (`session.failed`).
 - `Open at login` so schedules run without the app opened by hand.
 
 <a id="non-goals"></a>
+
 ## Non-goals
 
 - `UNNotificationSound` or `<audio>` in the renderer for sounds; bundled sounds.

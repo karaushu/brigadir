@@ -57,6 +57,13 @@ export class LiveAgents {
 		await Promise.allSettled([...this.actions.values()]);
 	}
 	private async owner(store: SessionStore, task: AgentTask, fresh = false) {
+		// Most tasks have no host: one look at the file before the full check of its path.
+		try {
+			await lstat(join(store.root, 'projects', task.projectId, 'tasks', task.id, 'host.json'));
+		} catch (error) {
+			if (isRecord(error) && error.code === 'ENOENT') return null;
+			throw error;
+		}
 		const dir = await store.taskDir(task);
 		let host, owner;
 		try {

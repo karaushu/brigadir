@@ -1,3 +1,4 @@
+import type { Stats } from 'node:fs';
 import { lstat, readdir, readFile, realpath, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
@@ -7,6 +8,8 @@ import {
 	isProject,
 	isRecord,
 	MAIN_TREE_ID,
+	type AgentTask,
+	type Project,
 	type WorkspaceSnapshot,
 	type ReadIssueCode,
 } from '@brigadir/core';
@@ -43,6 +46,13 @@ export async function resolveDataRoot(dataDir?: string, home = homedir()): Promi
 	return candidate;
 }
 
+type HeldDocument = { stamp: string; value: Record<string, unknown> };
+/** spec/architecture-and-platform#perf-workspace: the valid project.json and task.json of each data root as last read, by path. */
+const held = new Map<string, Map<string, HeldDocument>>();
+/** A file that was replaced or written since has another stamp. */
+const stampOf = (info: Stats) =>
+	`${info.dev}:${info.ino}:${info.size}:${info.mtimeMs}:${info.ctimeMs}`;
+/** Every call returns its own objects: callers decorate them. A document is read and checked again only when its file changed. */
 export async function readWorkspace(
 	options: {
 		dataDir?: string;
@@ -81,7 +91,7 @@ export async function readWorkspace(
 			return [];
 		}
 	}
-	async function document(path: string): Promise<Record<string, unknown>> {
+	async function parse(path: string): Promise<Record<string, unknown>> {
 		const safe = await checked(path);
 		if ((await stat(safe)).size > 1024 * 1024) throw new ReadFailure('invalid_document');
 		let value: unknown;
@@ -96,40 +106,77 @@ export async function readWorkspace(
 		if (value.schemaVersion !== 1) throw new ReadFailure('unsupported_schema');
 		return value;
 	}
+	const documents = held.get(root) ?? new Map<string, HeldDocument>(),
+		visited = new Set<string>();
+	held.set(root, documents);
+	/** The folder is already known to be inside the root and no link, so only a link in place of the file needs the full check. */
+	async function document(
+		path: string,
+		valid: (value: Record<string, unknown>) => boolean
+	): Promise<{ value: Record<string, unknown>; updatedAt: string }> {
+		visited.add(path);
+		let info = await lstat(path);
+		const link = info.isSymbolicLink();
+		if (link) info = await stat(await checked(path));
+		const stamp = stampOf(info),
+			known = link ? undefined : documents.get(path);
+		let value = known?.stamp === stamp ? known.value : undefined;
+		if (!value) {
+			value = await parse(path);
+			if (!valid(value)) throw new ReadFailure('invalid_document');
+			if (!link) documents.set(path, { stamp, value });
+		}
+		return { value: structuredClone(value), updatedAt: info.mtime.toISOString() };
+	}
 	const projectsRoot = join(root, 'projects');
 	for (const projectId of await directories(projectsRoot, true)) {
 		const projectFile = join(projectsRoot, projectId, 'project.json');
 		try {
-			const value = await document(projectFile);
-			if (!isProject(value.project) || value.project.id !== projectId)
-				throw new ReadFailure('invalid_document');
-			snapshot.projects.push(value.project);
+			const { value } = await document(
+				projectFile,
+				({ project }) => isProject(project) && project.id === projectId
+			);
+			snapshot.projects.push(value.project as Project);
 		} catch (error) {
 			issue(projectFile, error);
 			continue;
 		}
-		const tasksRoot = join(projectsRoot, projectId, 'tasks');
-		for (const taskId of await directories(tasksRoot, true)) {
-			if (taskId === MAIN_TREE_ID && !options.includeMainTrees) continue;
-			const taskFile = join(tasksRoot, taskId, 'task.json');
-			try {
-				const value = await document(taskFile);
-				if (
-					!isAgentTask(value.task) ||
-					value.task.id !== taskId ||
-					value.task.projectId !== projectId
-				)
-					throw new ReadFailure('invalid_document');
-				// task.json is rewritten on every status change, so its mtime is the last activity (spec/projects-and-board#project-screen RelativeAge).
-				snapshot.tasks.push({
-					...value.task,
-					updatedAt: (await stat(await checked(taskFile))).mtime.toISOString(),
-				});
-			} catch (error) {
-				issue(taskFile, error);
+		const tasksRoot = join(projectsRoot, projectId, 'tasks'),
+			taskIds = await directories(tasksRoot, true);
+		type Read = { task: WorkspaceSnapshot['tasks'][number] } | { path: string; error: unknown };
+		const readTask = async (taskId: string): Promise<Read | null> => {
+			const path = join(tasksRoot, taskId, 'task.json');
+			if (taskId === MAIN_TREE_ID && !options.includeMainTrees) {
+				visited.add(path);
+				return null;
 			}
-		}
+			try {
+				const { value, updatedAt } = await document(
+					path,
+					({ task }) => isAgentTask(task) && task.id === taskId && task.projectId === projectId
+				);
+				// task.json is rewritten on every status change, so its mtime is the last activity (spec/projects-and-board#project-screen RelativeAge).
+				return { task: { ...(value.task as AgentTask), updatedAt } };
+			} catch (error) {
+				return { path, error };
+			}
+		};
+		// A cold read opens every file: a few at a time, or hundreds of tasks run out of file descriptors.
+		const read: (Read | null)[] = [];
+		let next = 0;
+		await Promise.all(
+			Array.from({ length: Math.min(16, taskIds.length) }, async () => {
+				while (next < taskIds.length) {
+					const at = next++;
+					read[at] = await readTask(taskIds[at]!);
+				}
+			})
+		);
+		for (const item of read)
+			if (item && 'task' in item) snapshot.tasks.push(item.task);
+			else if (item) issue(item.path, item.error);
 	}
+	for (const path of documents.keys()) if (!visited.has(path)) documents.delete(path);
 	return snapshot;
 }
 /**

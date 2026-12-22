@@ -448,6 +448,12 @@ A tool that lags is not used, so these rules are contracts, not tuning. Each one
 
 - Main's entry bundle holds what a start needs. The TypeScript compiler, two thirds of main's code, is a chunk of its own in `out/main` that loads when the editor first needs it: Go to Definition in a script that imports a stylesheet, or an import inserted into an `.mjs` / `.mts` file.
 
+<a id="perf-workspace"></a>
+### The task list on disk
+
+- `readWorkspace` keeps the checked `project.json` and `task.json` in memory and reads a file again only when its `lstat` stamp (device, inode, size, mtime, ctime) differs, so a list of hundreds of tasks costs one `lstat` a task. A document that could not be read or is not valid is tried on every read. Every call returns its own copies.
+- What the sidebar adds to the list (`+N −M`, activity) takes the task it already has and never reads `task.json` again.
+
 <a id="perf-workers"></a>
 ### Worker pools
 

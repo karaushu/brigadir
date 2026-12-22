@@ -493,7 +493,7 @@
 	background: var(--accent-soft);
 	box-shadow: none;
 }
-/* spec/projects-and-board#pr-mode: tabs as tall as their row; the indicator is a 2 px accent line on the row's
+/* spec/pull-requests-and-ci#pr-queue: tabs as tall as their row; the indicator is a 2 px accent line on the row's
    hairline, a hovered tab shows a grey one over its whole width, the keyboard focus a ring inside the tab. */
 .segments[data-underline] {
 	align-self: stretch;

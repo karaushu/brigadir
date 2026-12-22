@@ -14,6 +14,7 @@ import {
 	mergeAllowed,
 	mergeBlock,
 	mergeControlState,
+	chapterFiles,
 	parsePRSummary,
 	summaryChecks,
 	summaryMarks,
@@ -77,6 +78,41 @@ describe('the review summary (spec/appearance#evolution-redesign)', () => {
 			check: [],
 			minutes: null,
 		});
+	});
+	it('reads the parts: known files only, each in one part (spec/pull-requests-and-ci#pr-chapters)', () => {
+		const files = ['src/a.ts', 'src/b.ts', 'x/en.json', 'y/en.json'];
+		const value = parsePRSummary(
+			JSON.stringify({
+				chapters: [
+					{
+						title: ' The model ',
+						why: 'Adds\n a field',
+						files: ['b.ts', 'src/b.ts', 'gone.ts', 'en.json'],
+					},
+					{ title: 'The screen', files: ['src/b.ts', 'src/a.ts'] },
+					{ title: '', files: ['x/en.json'] },
+					{ title: 'Nothing known', files: ['gone.ts'] },
+				],
+			}),
+			files
+		);
+		expect(value.chapters).toEqual([
+			{ title: 'The model', why: 'Adds a field', files: ['src/b.ts'] },
+			{ title: 'The screen', why: '', files: ['src/a.ts'] },
+		]);
+		const listed = files.map((path) => ({ path }));
+		expect(
+			chapterFiles(listed, value.chapters).map(({ chapter, files }) => [
+				chapter?.title ?? null,
+				files.map((file) => file.path),
+			])
+		).toEqual([
+			['The model', ['src/b.ts']],
+			['The screen', ['src/a.ts']],
+			[null, ['x/en.json', 'y/en.json']],
+		]);
+		expect(chapterFiles(listed, undefined)).toEqual([{ chapter: null, files: listed }]);
+		expect(chapterFiles([], value.chapters)).toEqual([]);
 	});
 	it('reads «what to check» on a line as well as a plain sentence (spec/appearance#evolution-redesign)', () => {
 		const value = parsePRSummary(

@@ -16,7 +16,7 @@ const node=pr=>({id:`PR_${pr.number}`,number:pr.number,title:pr.title,url:`https
  allCommits:{nodes:(pr.commitList??[]).map(commit=>({commit:{oid:commit.sha,messageHeadline:commit.subject,authoredDate:commit.at??new Date().toISOString(),author:{name:commit.author??'octo',user:person(commit.author??'octo')}}}))},
  lastCommit:{nodes:[{commit:{statusCheckRollup:{contexts:{nodes:(pr.checkRuns??[]).map(run=>({__typename:'CheckRun',name:run.name,status:run.status??'COMPLETED',conclusion:run.conclusion??'SUCCESS',detailsUrl:run.link??'https://github.com/fixture/repo/actions/runs/1',startedAt:run.startedAt??null,completedAt:run.completedAt??null,checkSuite:{workflowRun:{workflow:{name:run.workflow??'CI'}}}}))}}}}]}});
 
-// spec/pull-requests-and-ci#review-modal: writes are recorded in the state file; `writeError` fails them the way GitHub does.
+// spec/pull-requests-and-ci#review-form: writes are recorded in the state file; `writeError` fails them the way GitHub does.
 const write=async()=>{let body='';if(args.includes('--input'))for await(const chunk of process.stdin)body+=chunk.toString();const method=option('--method'),path=args[3];
  if(state.writeError)return output('',1,state.writeError);
  state.writes=[...(state.writes??[]),{method,path,body:body?JSON.parse(body):null}];

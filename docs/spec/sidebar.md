@@ -113,7 +113,7 @@ pointer travels along the rail. No stripes or borders.
 | Tile (EN label) | Glyph | Opens | Count / dot | Shortcut (macOS · Win/Linux) |
 | --- | --- | --- | --- | --- |
 | `Tasks` | `board` | the task list below (default section) | amber pill: tasks in `needs-you` | `⌃⌘1` · `Alt+1` |
-| `Pull requests` | `pr-branch` | PR list, see [Pull requests](pull-requests-and-ci.md) | accent pill: PRs waiting for your review | `⌃⌘2` · `Alt+2` |
+| `Pull requests` | `pr-branch` | the PR queue, see [Pull requests](pull-requests-and-ci.md#pr-queue) | accent pill: PRs in `Needs you` | `⌃⌘2` · `Alt+2` |
 | `Notes` | `note` | Notes screen and the notes list, see [Notes](notifications-slack-notes-and-schedules.md) | none | `⌃⌘3` · `Alt+3` |
 | `Schedules` | `schedule` | Schedules screen and list, see [Schedules](notifications-slack-notes-and-schedules.md) | dot: red — last run failed, amber — missed run waits, accent — a run is working | `⌃⌘4` · `Alt+4` |
 | `Bots` | `bots` | bots and their chats — Brigadir first — with the bot panel, see [Bots](bots.md#section) | amber pill: bots' Needs you requests; else accent dot: a setup is left unfinished | `⌃⌘5` · `Alt+5` |
@@ -128,7 +128,7 @@ pointer travels along the rail. No stripes or borders.
 - A module that is off (Pull requests, Notes, Schedules, Todo, Slack) removes its tile; the other shortcuts do not shift.
 - Clicking the open section's tile, or pressing its shortcut again, hides/shows the sidebar. Another section's tile shows
   the sidebar with that section.
-- `Pull requests` opens on all projects; a project group in the PR list narrows the board. What Tasks showed (a task or a
+- `Pull requests` shows the queue of all projects, or of the one its filter names. What Tasks showed (a task or a
   project board) is remembered and restored on return to Tasks. Opening a task from anywhere (⌘J, a notification) while
   in Pull requests switches back to Tasks.
 - Persisted: `sidebarSection` in `surface-layout.json` (`tasks` | `prs`); a missing or unknown value opens Tasks. Notes,
@@ -498,7 +498,7 @@ a `ui/MenuPopover` below it (header with title and `Esc`), focused on the checke
   for Running and Unreviewed, `--accent` for quiet runs), with a 1.5 px ring of the sidebar colour; it scales/fades in
   (`--motion-enter-time`; instant without motion). Accessible name `Filter by status · Needs you`. The dot is the
   `IconButton` `dot` prop.
-- The Pull requests section has the same button for `All · Yours · Waiting for you` (`PR filter`).
+- The Pull requests section has the same button for `All pull requests · Yours` and the project (`PR filter`).
 
 <a id="filter-behaviour"></a>
 ### Filter behaviour

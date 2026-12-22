@@ -18,7 +18,7 @@ import { ProjectIcon } from './ui/ProjectIcon';
 import { AgentsButton } from './LiveAgents';
 import s from './ProjectScreen.module.css';
 
-/* The project screen's look (spec/projects-and-board#board, spec/projects-and-board#screen-layout, spec/projects-and-board#pr-mode): title strip, toolbar, columns and task cards. ProjectScreen fills them
+/* The project screen's look (spec/projects-and-board#board, spec/projects-and-board#screen-layout, spec/pull-requests-and-ci#pr-queue): title strip, toolbar, columns and task cards. ProjectScreen fills them
    with the live board; the intro's sample window shows the same parts at rest (spec/settings-modules-and-onboarding#intro-steps, rule 17). */
 
 const statuses: Record<AgentTask['status'], MessageKey> = {
@@ -70,7 +70,7 @@ export function TitlebarTools({ locale, onSearch }: { locale: Locale; onSearch()
 		</>
 	);
 }
-/** spec/projects-and-board#pr-mode: one row of tabs and controls under the title; `tabs` first, the rest at the row's end. */
+/** spec/pull-requests-and-ci#pr-queue: one row of tabs and controls under the title; `tabs` first, the rest at the row's end. */
 export function ProjectToolbar({ tabs, children }: { tabs: ReactNode; children: ReactNode }) {
 	return (
 		<div className={s.toolbar} data-size="m" data-project-toolbar data-toast-avoid>

@@ -1,6 +1,6 @@
 # Projects, scope and the project screen
 
-A project is a folder on disk together with every git root found under it. A task picks which of those repos it works in, and it can bring extra folders from outside the project. When a project is selected and no task is open, the project screen shows the project's tasks as a board or a list, its pull requests in PR mode, proposals for the project's agent instructions, and the project icon.
+A project is a folder on disk together with every git root found under it. A task picks which of those repos it works in, and it can bring extra folders from outside the project. When a project is selected and no task is open, the project screen shows the project's tasks as a board or a list, proposals for the project's agent instructions, and the project icon.
 
 <a id="projects"></a>
 ## Projects and repos
@@ -149,15 +149,15 @@ The detail area shows the project screen when a project or `All projects` is sel
 | Part | Contents |
 | --- | --- |
 | Title strip (`ProjectTitlebar`, 48 px, the task toolbar's pill row over a half-pixel `--hair`) | The project's 20 px icon 9 px before its name, 13.5 / 600 (tooltip: the path shortened with `~`), or the board glyph and `All projects`; `Open main tree` (editor glyph, a single project only); the live agents button; a 1 × 16 `--line` rule; `Search Everywhere` |
-| Toolbar (`ProjectToolbar`, row `data-size="m"`, 52 px, 20 / 16 px sides, 8 px gaps, a half-pixel `--hair` under it) | Left: the section title 15 / 600 with its `--fg2` glyph and a 13 `--fg3` count, `Tasks N` or `Pull requests N`. The plain buttons are 500 with `--fg2` glyphs and `--fg3` counts. Tasks: the knowledge counter (when there are proposals), the `Archive` button, the `Board / List` segment, then `New task` with the shortcut hint (primary button, shown when there are tasks or a status filter is active, never on `All projects`). Pull requests: the repo picker, the `All · Yours · Waiting for you` filter, `Board / List`, then the new PR button. |
-| Knowledge strip | Under the toolbar, in the Tasks section of a single project only: cards 10 px apart, 16 / 20 px in |
-| Body | Board or list, the PR board, an empty state, or skeleton columns while loading |
+| Toolbar (`ProjectToolbar`, row `data-size="m"`, 52 px, 20 / 16 px sides, 8 px gaps, a half-pixel `--hair` under it) | Left: the section title 15 / 600 with its `--fg2` glyph and a 13 `--fg3` count, `Tasks N`. The plain buttons are 500 with `--fg2` glyphs and `--fg3` counts. Then the knowledge counter (when there are proposals), the `Archive` button, the `Board / List` segment, then `New task` with the shortcut hint (primary button, shown when there are tasks or a status filter is active, never on `All projects`). |
+| Knowledge strip | Under the toolbar, for a single project only: cards 10 px apart, 16 / 20 px in |
+| Body | Board or list, an empty state, or skeleton columns while loading |
 
 - `Open main tree` opens the project's main tree in the task window, the same as the project menu item ([Sidebar](sidebar.md#project-menu)): the Files tree, the editor and Git without a task. `All projects` has no such button, because a main tree belongs to one project.
-- The sections rail picks Tasks or Pull requests (see [Sidebar](sidebar.md)). With the Pull requests module off, the screen always shows Tasks.
-- In a window up to 1050 px wide, `Board / List` and the PR filter show glyphs with tooltips, and `New pull request` is its `+` alone (a solid primary icon button, the name as its accessible name and tooltip). The knowledge strip keeps the board's 16 px inset.
+- The screen shows tasks only; pull requests have [their own section](pull-requests-and-ci.md#pr-queue).
+- In a window up to 1050 px wide, `Board / List` shows glyphs with tooltips. The knowledge strip keeps the board's 16 px inset.
 - The `Tasks` count is the number of cards shown.
-- While `project-views.json` is being read, `Board / List` is disabled and skeleton columns appear after 150 ms. The section can still change. A failed read leaves the current view and shows the toast `Could not read the project view.` with `Retry`. A failed save rolls back and shows `Could not save the project view.`.
+- While `project-views.json` is being read, `Board / List` is disabled and skeleton columns appear after 150 ms. A failed read leaves the current view and shows the toast `Could not read the project view.` with `Retry`. A failed save rolls back and shows `Could not save the project view.`.
 
 <a id="screen-states"></a>
 ### States and rules
@@ -255,7 +255,7 @@ Deleting a completed task is done from the context menu or the Archive window, n
 - The board reads only task metadata, never a journal or git per card. `task.json` carries the provider names of model and effort, the last announced catalog, chosen deferred options, `hasStarted`, `activitySeq`, `scopeNames` and `worktreeBranch`. `updatedAt` comes from the metadata file's mtime, with no migration write. Viewing a task does not rewrite the host-owned `task.json`.
 - `project-views.json` (`ProjectViews` in `main/views.ts`, `schemaVersion: 1`) has two maps keyed by project id, with `*` for `All projects`:
   - `views`: `board` | `list`. Default: `settings.projects.defaultView`, set in Settings ▸ Appearance ▸ Tasks.
-  - `modes`: `{ tab, filter, repo? }`. `filter` is `all` | `mine` | `waiting`; `repo` is `<projectId>/<scopeId>`.
+  - `modes`: the record `*` keeps the filter of the [PR queue](pull-requests-and-ci.md#pr-queue), `{ tab, filter, project? }`: `filter` is `all` | `mine`, `project` a project id. Records of single projects are read and left as they are.
 - Corrupt or newer documents are never overwritten. Writes are serialized, and quit waits for them to finish.
 
 <a id="all-projects"></a>
@@ -273,48 +273,10 @@ Deleting a completed task is done from the context menu or the Archive window, n
 - One layout serves the whole app, so the sidebar and the boards agree.
 - The slot gives the default colour of a project icon (`projectIconColorAt`) and the board tokens `--project-0…8`. The palette avoids red, amber and the accent blue, which already mean failure, "needs you" and selection. Any two slots differ in saturation as well as hue.
 
-<a id="pr-mode"></a>
-## PR mode
-
-The Pull requests section of the project screen (and of `All projects`) shows the project's PRs as a board or list. It uses the same data and cache as the task's PR panel and makes no extra GitHub requests. With the `Pull requests` module off, the section does not exist. GitHub access, the review modal and PR actions are in [Pull requests and CI](pull-requests-and-ci.md).
-
-<a id="pr-columns"></a>
-### Columns and filter
-
-`prColumns` in `packages/core/src/pr-board.ts`:
-
-| Column | Contents | Empty hint |
-| --- | --- | --- |
-| `Draft` | Drafts, even ones with reviews | `No drafts` |
-| `Open` | Open, not draft, no review yet | `No open PRs` |
-| `In review` | Open, not draft, and either a non-author review on GitHub (`APPROVED`, `CHANGES_REQUESTED`, `COMMENTED`; a requested reviewer does not count) or a review started here: drafts, a general note or decision, or viewed files in the PR's review file. The header glyph's tooltip is `Reviewed on GitHub, or a review started here`. | `Nobody is reviewing yet` |
-| `Closed` | Merged or closed in the last 7 days | `Nothing closed in 7 days` |
-
-- In the open columns, PRs waiting for you come first, then fresher `updatedAt`. `Closed` sorts by close time.
-- The filter is `All · Yours · Waiting for you` (`ui/Segments`, row M). `Yours` means you are the author. `Waiting for you` means you were asked to review, and it shows its count. The filter persists with the mode.
-- The section count covers only `Open` + `In review` for the chosen repo. The filter does not change it.
-- No new flag marks "review started". The review modal writes `viewed: {n, of}` to the PR's review file so the card can show progress.
-
-<a id="pr-repo-picker"></a>
-### Repo picker
-
-- When more than one repo is on GitHub, `ui/RepoPicker`, the same picker as in the PR panel, sits before the filter. It shows `All repos ▾` or the chosen repo with a soft accent fill. Its menu lists `All repos` with its open-PR count, a separator, then each repo with its count; a repo without PRs shows a muted `No PRs`. The choice persists in `modes[...].repo`, and a repo that no longer exists falls back to `All repos`.
-- On `All projects` the picker covers every project's repos, labelled `project · repo`, and the root shows as just the project name.
-- A card names its repo only while the board holds more than one repo of its project and no repo is chosen. On `All projects` the project icon stays, the repo name replaces the project name, and the full name is in the icon's tooltip.
-
-<a id="pr-card"></a>
-### PR card and actions
-
-- A PR card is the same `ui` card as a task card: frame, whole-card hover. It shows state and `#N`, repo, a "waiting for you" mark, comments and checks. The title runs to two lines. Reviewers appear as avatars with their state (a requested reviewer is outlined). `Your review · N drafts · V/T viewed` appears as an accent button when a review started here. Then author, branch (`ui/BranchName`) and age. A `Task` button appears when the PR belongs to a task's branch. A closed PR has a quieter title and no checks or reviewers. The list shows the same sections as rows.
-- **Click**: the review modal opens over the project screen, without entering a task, and `Esc` returns to the board. The modal is keyed by the project's main tree and the PR, because review drafts belong to the PR. Actions that need an agent go where they already live: `Review with an agent` creates a review task, and "to the agent" on your own PR goes to the PR branch's task or a new quick task. The `Task` button opens the task. Right-click opens the PR row menu.
-- **Drag**: only `Draft → Open`, which runs "Ready for review" (`markPullRequestReadyForReview`) and then reloads. Every other drop is refused visibly, so PRs cannot be closed or merged by dragging.
-- **New PR**: in this section the toolbar's primary action is the new PR button, also on `All projects`.
-- **States**: skeleton columns while loading. Without gh or without sign-in, a GitHub glyph with `Install GitHub CLI (gh) to create pull requests.` / `Sign in with gh auth login to use GitHub.` / `GitHub status could not be read.` and `Retry`. With no PRs, `No pull requests` with `Nothing open, nothing closed in the last 7 days.`. Errors show a toast with `Retry`.
-
 <a id="pr-badge"></a>
-### PR badge on task cards
+## PR badge on task cards
 
-A task card shows a badge for its branch's PR in the meta line, before the age: state mark, `#N`, a review glyph if a review has started, and checks. Only open PRs and drafts get a badge. A task with several repos shows up to two badges, then `+N`. Clicking a badge opens the review modal over the screen (reading GitHub first if needed). If GitHub does not list that PR, the task opens with its own PR panel. Clicking the rest of the card behaves as usual.
+A task card shows a badge for its branch's PR in the meta line, before the age: state mark, `#N`, a review glyph if a review has started, and checks. Only open PRs and drafts get a badge. A task with several repos shows up to two badges, then `+N`. Clicking a badge opens the PR in the [Pull requests section](pull-requests-and-ci.md#pr-queue) (reading GitHub first if needed). If GitHub does not list that PR, the task opens with its own PR panel. Clicking the rest of the card behaves as usual.
 
 <a id="project-knowledge"></a>
 ## Project knowledge

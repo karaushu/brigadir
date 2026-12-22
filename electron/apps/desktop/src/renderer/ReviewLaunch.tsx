@@ -52,7 +52,7 @@ export type PullRequestReviewRequest = {
 	scopeId: string;
 	number: number;
 	title: string;
-	/** spec/appearance#evolution-redesign: from the review modal it is «agent suggestions in review», its own row of Customize per action. */
+	/** spec/appearance#evolution-redesign: from the Code tab it is «agent suggestions in review», its own row of Customize per action. */
 	action: 'review' | 'reviewSuggestions';
 	start(choice: ReviewChoice): Promise<boolean>;
 };

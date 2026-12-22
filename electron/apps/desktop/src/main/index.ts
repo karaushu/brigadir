@@ -5514,7 +5514,12 @@ void app.whenReady().then(async () => {
 				return result;
 			}
 			case 'create': {
-				const bot = syncSlack(await botStore.create(action.draft));
+				const created = await botStore.create(action.draft),
+					bot = syncSlack(
+						action.draft.settings
+							? await botStore.update(created.id, { settings: action.draft.settings })
+							: created
+					);
 				await triggers.templates(
 					bot,
 					action.draft.enabledTriggers ?? [],
@@ -6385,7 +6390,7 @@ void app.whenReady().then(async () => {
 		pullRequests.ask(key, ref.scopeId, ref.number, question)
 	);
 	/**
-	 * spec/pull-requests-and-ci#review-modal, spec/pull-requests-and-ci#review-with-agent, spec/tasks#task-states: agent work on a PR. `review` — a «Review #N» task in a worktree on the PR branch; the agent writes no
+	 * spec/pull-requests-and-ci#review-form, spec/pull-requests-and-ci#review-with-agent, spec/tasks#task-states: agent work on a PR. `review` — a «Review #N» task in a worktree on the PR branch; the agent writes no
 	 * code and leaves comments as drafts via pr_comment. `fix` — review drafts go as a prompt: an own PR to the task it came
 	 * from; someone else's to a fix task in a worktree on the PR branch, or without push rights on `<head>-fixes`, with a separate
 	 * PR into `<head>`. Push only through the usual confirmation (spec/pull-requests-and-ci#gh-integration).
@@ -6480,7 +6485,7 @@ void app.whenReady().then(async () => {
 			)
 			.join('\n');
 		const fixPrompt = `Address the review of pull request #${pr.number} "${pr.title}" (${pr.head} → ${pr.base}).${lines ? `\nReview comments:\n${lines}` : ''}${threadLines ? `\nOpen review threads:\n${threadLines}` : ''}\nMake the changes, run the relevant checks and commit. Do not push: the person confirms the push.`;
-		// spec/pull-requests-and-ci#review-modal: the PR's task takes the fixes in its chat, whoever opened the PR (the renderer's prOwnerTask).
+		// spec/pull-requests-and-ci#review-form: the PR's task takes the fixes in its chat, whoever opened the PR (the renderer's prOwnerTask).
 		if (mode === 'fix') {
 			const owner = (
 				await readWorkspace(

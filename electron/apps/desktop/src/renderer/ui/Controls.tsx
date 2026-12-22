@@ -342,7 +342,7 @@ export function Segments({
 	rootRef,
 }: {
 	size?: ControlSize;
-	/** spec/projects-and-board#pr-mode: tabs with an accent line under the chosen one, as tall as their row (Tasks · Pull requests on the project screen). */ underline?: boolean;
+	/** spec/pull-requests-and-ci#pr-queue: tabs with an accent line under the chosen one, as tall as their row (Tasks · Pull requests on the project screen). */ underline?: boolean;
 	/** spec/task-window#panel: the capsule fills its row and the segments share it evenly (the panel's Files · Changes · PR). */ stretch?: boolean;
 	/** Allow labels of different lengths to share a constrained row. */
 	fitLabels?: boolean;

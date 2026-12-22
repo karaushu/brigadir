@@ -167,9 +167,8 @@ import {
 	type CommitDiffSource,
 } from './commit-diffs';
 import { PRDiffView, PRFileOpening, type PRCrumb, type PROpening } from './PRDiffView';
-import { closeReview, openReview, readReview, readDetail, useReviewOpen } from './pr-review';
+import { openReview, overviewKey, readReview, readDetail } from './pr-review';
 import { PROverview } from './PROverview';
-import { PRReviewModal } from './PRReviewModal';
 import { deliverPrompt, prFixQuickTask } from './pr-agent';
 import { mergeRecords, readSessionState, sessionReads } from './session-read';
 import { BrowserPanel } from './BrowserPanel';
@@ -312,7 +311,6 @@ export function TaskView({
 	onQuickTask?(request: Omit<QuickTaskRequest, 'projectId'>): void;
 }) {
 	const { locks, error: locksError } = useScopeLocks(task);
-	const prReviewOpen = useReviewOpen(task);
 	// spec/notifications-slack-notes-and-schedules#notice-chips: the class S chips of the task view — read-only changes from the log, unavailable repos from the snapshot.
 	const contended = useMemo(
 		() =>
@@ -2052,7 +2050,7 @@ export function TaskView({
 			if (current()) prFileRequest.current = '';
 		}
 	}
-	/** spec/pull-requests-and-ci#review-modal, spec/pull-requests-and-ci#hand-to-agent: a prompt to an existing task (the task of one's own PR); its host starts if it was asleep. */
+	/** spec/pull-requests-and-ci#review-form, spec/pull-requests-and-ci#hand-to-agent: a prompt to an existing task (the task of one's own PR); its host starts if it was asleep. */
 	const deliver = deliverPrompt;
 	const openToast = (text: string, target: AgentTask) =>
 		showToast(
@@ -2067,7 +2065,7 @@ export function TaskView({
 		owner: AgentTask | null = null
 	): Promise<boolean> {
 		// spec/tasks#quick-tasks: in the main tree «To agent» is a quick task without isolation on the PR branch (it switches the tree if the tree is clean);
-		// spec/pull-requests-and-ci#review-modal: the PR's own task takes the fixes from anywhere.
+		// spec/pull-requests-and-ci#review-form: the PR's own task takes the fixes from anywhere.
 		if (mainTree && !owner) {
 			try {
 				onQuickTask?.(await prFixQuickTask(task, ref, locale));
@@ -2119,9 +2117,8 @@ export function TaskView({
 				number: ref.number,
 			});
 			const started = t(locale, 'The task «{title}» started').replace('{title}', result.task.title);
-			// spec/pull-requests-and-ci#review-with-agent: from the review modal the modal steps aside and the review task opens.
+			// spec/pull-requests-and-ci#review-with-agent: from the Code tab the review task opens at once.
 			if (suggestions) {
-				closeReview(task);
 				if (result.task.id !== task.id || result.task.projectId !== task.projectId)
 					onOpenTask(result.task);
 				showToast(started);
@@ -2307,8 +2304,6 @@ export function TaskView({
 		}));
 	}
 	/** spec/pull-requests-and-ci#pr-overview: the PR Overview is an editor tab `Overview · #421`; the document key carries the repo and the number. */
-	const overviewKey = (ref: { scopeId: string; number: number }) =>
-		`overview:${ref.number}:${ref.scopeId}/overview`;
 	const selectedOverview = selected?.startsWith('overview:')
 		? (([, number, rest]) => ({
 				number: Number(number),
@@ -2791,6 +2786,15 @@ export function TaskView({
 					target={selectedOverview}
 					locale={locale}
 					projectName={projectName}
+					code={{
+						mainTree: Boolean(mainTree),
+						onCompose: compose,
+						onDeliver: (text, to) => deliver(to, text),
+						// spec/pull-requests-and-ci#review-launch: from the Code tab it is «agent suggestions in review».
+						onAgentReview: (choice) => agentReview(selectedOverview, choice, true),
+						onOpenReview: (review) => openReviewTask(review, onOpenTask),
+						onAgentFix: (sendComments, owner) => agentFix(selectedOverview, sendComments, owner),
+					}}
 					links={{
 						openFile: (path, line, crumb) => {
 							void openPRFile(selectedOverview, path, line, crumb);
@@ -3705,29 +3709,6 @@ export function TaskView({
 					)}
 				</div>
 				{commitDialog && <CommitDialog task={task} locale={locale} agentBusy={agentBusy} />}
-				{/* spec/appearance#evolution-redesign: the review modal over the work area — opened from the PR panel footer or Overview. */}
-				{prReviewOpen && (
-					<PRReviewModal
-						key={`${prReviewOpen.scopeId}/${prReviewOpen.number}`}
-						task={task}
-						target={prReviewOpen}
-						locale={locale}
-						projectName={projectName}
-						mainTree={Boolean(mainTree)}
-						onCompose={compose}
-						onDeliver={(text, to) => deliver(to, text)}
-						// spec/appearance#evolution-redesign: from the review modal it is «agent suggestions in review».
-						onAgentReview={(choice) => agentReview(prReviewOpen, choice, true)}
-						onOpenReview={(review) => openReviewTask(review, onOpenTask)}
-						onAgentFix={(sendComments, owner) => agentFix(prReviewOpen, sendComments, owner)}
-						onResolveConflicts={async (how) => {
-							// spec/appearance#evolution-redesign: the Conflicts dialog opens in the PR branch's task; the review steps aside for it.
-							const reason = await resolveConflicts(prReviewOpen, how);
-							if (!reason) closeReview(task);
-							return reason;
-						}}
-					/>
-				)}
 				{conflictsDialog && (
 					<ConflictsDialog
 						task={task}

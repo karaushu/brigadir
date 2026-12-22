@@ -1,5 +1,5 @@
 /**
- * spec/pull-requests-and-ci#repo-picker: the repo picker of a PR list — the PR panel's header and, since spec/projects-and-board#pr-mode, the project screen's Pull requests tab.
+ * spec/pull-requests-and-ci#repo-picker: the repo picker of a PR list — the PR panel's header and, since spec/pull-requests-and-ci#pr-queue, the project screen's Pull requests tab.
  * One look in both (rule 17).
  */
 import { useRef, useState } from 'react';
@@ -34,7 +34,7 @@ export function RepoPicker({
 }: {
 	/** The host places it (the panel's header lets it shrink first, spec/pull-requests-and-ci#pr-panel). */ className?:
 		string | undefined;
-	/** A repo's name in the list when the host names it otherwise (All projects: «project · repo», spec/projects-and-board#pr-mode). */ label?:
+	/** A repo's name in the list when the host names it otherwise (All projects: «project · repo», spec/pull-requests-and-ci#pr-queue). */ label?:
 		((repo: RepoPullRequests) => string) | undefined;
 	locale: Locale;
 	projectName: string;

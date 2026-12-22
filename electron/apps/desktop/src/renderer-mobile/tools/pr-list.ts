@@ -84,5 +84,5 @@ export function prSections(
 		)
 		.map(({ group, prs }) => ({ group, items: prs.map((pr) => byPR.get(pr)!) }));
 }
-/** The task a PR belongs to (spec/remote-access-and-mobile#phone-pr-list) — one function with the project screen's PR board (spec/projects-and-board#pr-mode). */
+/** The task a PR belongs to (spec/remote-access-and-mobile#phone-pr-list) — one function with the project screen's PR board (spec/pull-requests-and-ci#pr-queue). */
 export { prTask } from '@brigadir/core';

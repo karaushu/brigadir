@@ -4,6 +4,7 @@ import {
 	reviewActions,
 	type SupervisionAction,
 	type ReviewerRow,
+	type ReviewerSettings,
 } from './pr-reviewer';
 import { isTriggerCommand, type TriggerCommand, type TriggerView } from './bot-triggers';
 import { isSlackMemberId } from './slack';
@@ -262,6 +263,7 @@ export function botWork(
 export type BotDraft = {
 	notionDatabase?: string;
 	enabledTriggers?: number[];
+	/** spec/pull-requests-and-ci#pr-queue-idle: the PR reviewer's own choices, in place before its first look at the PRs. */ settings?: ReviewerSettings;
 	name: string;
 	template: BotTemplateId;
 	instructions: string;
@@ -521,6 +523,7 @@ function isDraft(value: unknown): value is BotDraft {
 		botNameValid(value.name) &&
 		isBotTemplateId(value.template) &&
 		(value.notionDatabase === undefined || isNotionId(value.notionDatabase)) &&
+		(value.settings === undefined || isReviewerSettings(value.settings)) &&
 		(value.enabledTriggers === undefined ||
 			(Array.isArray(value.enabledTriggers) &&
 				value.enabledTriggers.every((n) => Number.isSafeInteger(n) && n >= 0 && n < 20))) &&

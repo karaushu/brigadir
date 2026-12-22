@@ -1,105 +1,147 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-	prColumn,
-	prKeyOf,
-	prPasses,
-	relativeAge,
+	closedToday,
+	reviewGroups,
 	t,
-	waitingCount,
 	type Locale,
 	type MessageKey,
-	type PRColumn,
-	type PRFilter,
+	type PRQueueGroup,
 	type WorkspaceSnapshot,
 } from '@brigadir/core';
-import type { BoardPR, useBoardPRs } from './ProjectPRs';
-import { PRFilterButton } from './SidebarFilter';
-import { usePRSectionReview } from './pr-section';
-import { SearchField } from './ui/PanelSearch';
+import type { useBoardPRs } from './ProjectPRs';
+import { NewPRButton } from './NewPRButton';
+import { PRQueueRow, queueGroupLabels, type QueueEntry } from './PRQueueRow';
+import { useBotDirectory } from './bots-data';
+import { usePRPage } from './pr-review';
+import {
+	sectionKey,
+	sectionPR,
+	sectionTask,
+	selectSectionPR,
+	setSectionFilter,
+	usePRSection,
+	type SectionPR,
+} from './pr-section';
+import { useWorkspace } from './store';
+import { IconButton } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
-import { PRStateGlyph } from './ui/PRGlyphs';
-import { ProjectIcon, projectToneStyle } from './ui/ProjectIcon';
 import { SkeletonRows } from './ui/Loading';
-import styles from './App.module.css';
+import { SearchField } from './ui/PanelSearch';
+import { MenuItem, MenuPopover, MenuSeparator } from './ui/Popover';
+import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
+import { repoName } from './ui/RepoPicker';
+import app from './App.module.css';
+import s from './SidebarPRs.module.css';
 
-const columnLabels: Partial<Record<PRColumn, MessageKey>> = {
-	draft: 'Draft (column)',
-	open: 'Open (column)',
-	review: 'In review (column)',
-};
+export type QueueGroups = { group: PRQueueGroup; entries: QueueEntry[] }[];
 
 /**
- * spec/sidebar#section-rail: the sidebar of the Pull requests section — the filter field and
- * the All · Yours · Waiting for you menu, `All pull requests`, then the projects as the task groups are drawn (rule 17), each
- * with its open PRs and drafts: the state glyph, the title, `#N · waiting for you | the column · age`. A project or `All
- * pull requests` shows the PR board; a PR row opens its review over it (spec/projects-and-board#pr-mode). The same data and cache as the board.
+ * spec/pull-requests-and-ci#pr-queue: the sidebar of the Pull requests section — the filter, `+`, the reviewer bot's line and the queue: whose turn
+ * each PR is, with the reason on its row. While the PR on the right shows its code, its files stand here instead
+ * (spec/pull-requests-and-ci#review-form).
  */
-export function SidebarPRs({
+export function SidebarPRs(props: {
+	prs: ReturnType<typeof useBoardPRs>;
+	groups: QueueGroups;
+	workspace: WorkspaceSnapshot;
+	locale: Locale;
+	colors: Map<string, number>;
+}) {
+	const selected = usePRSection((state) => state.selected);
+	return selected ? (
+		<QueueOrFiles key={sectionKey(selected)} selected={selected} {...props} />
+	) : (
+		<Queue selected={null} {...props} />
+	);
+}
+function QueueOrFiles({
+	selected,
+	...props
+}: Parameters<typeof SidebarPRs>[0] & { selected: SectionPR }) {
+	const code = usePRPage(sectionTask(selected), selected).tab === 'code';
+	return code ? (
+		<div
+			className={s.files}
+			data-sidebar-files
+			ref={(node) => usePRSection.setState({ files: node })}
+		/>
+	) : (
+		<Queue selected={selected} {...props} />
+	);
+}
+
+/** The query and the folds outlive the switch between the queue and the files. */
+const kept = { query: '', open: { drafts: false, done: false }, scroll: 0 };
+function Queue({
 	prs,
+	groups,
 	workspace,
 	locale,
 	colors,
 	selected,
-	onSelect,
-	onReview,
-}: {
-	/** The rail's read of every project's PRs (it counts what waits for you). */ prs: ReturnType<
-		typeof useBoardPRs
-	>;
-	workspace: WorkspaceSnapshot;
-	locale: Locale;
-	colors: Map<string, number>;
-	/** The board on screen: `*` for all projects, a project's id, or null when a task is open. */ selected:
-		string | null;
-	onSelect(projectId: string): void;
-	onReview(item: BoardPR): void;
-}) {
-	const [filter, setFilter] = useState<PRFilter>('all'),
-		[query, setQuery] = useState(''),
-		/** Groups flipped from their default: a project with PRs opens, one without stays folded. */
-		[flipped, setFlipped] = useState<string[]>([]);
-	const reviewing = usePRSectionReview((state) => state.item);
-	const now = Date.now();
-	// Open PRs and drafts; the closed ones live in the board's Closed column.
-	const open = useMemo(
-		() =>
-			prs.items
-				.map((item) => ({ item, column: prColumn(item.pr, item.local, now) }))
-				.filter(
-					(entry): entry is { item: BoardPR; column: PRColumn } =>
-						!!entry.column && entry.column !== 'closed'
-				),
-		[prs.items]
-	);
+}: Parameters<typeof SidebarPRs>[0] & { selected: SectionPR | null }) {
+	const [query, setQuery] = useState(kept.query),
+		[open, setOpen] = useState(kept.open),
+		list = useRef<HTMLDivElement>(null),
+		project = usePRSection((state) => state.project),
+		now = Date.now();
+	useEffect(() => {
+		kept.query = query;
+		kept.open = open;
+	}, [query, open]);
+	useEffect(() => {
+		list.current?.scrollTo({ top: kept.scroll });
+	}, []);
 	const needle = query.trim().toLowerCase();
-	const shown = open
-		.filter(({ item }) => prPasses(item.pr, filter))
-		.filter(
-			({ item }) =>
-				!needle ||
-				item.pr.title.toLowerCase().includes(needle) ||
-				String(item.pr.number).includes(needle) ||
-				item.pr.head.toLowerCase().includes(needle)
-		)
-		.sort(
-			(a, b) =>
-				Number(b.item.pr.waiting) - Number(a.item.pr.waiting) ||
-				(Date.parse(b.item.pr.updatedAt) || 0) - (Date.parse(a.item.pr.updatedAt) || 0)
-		);
-	const waiting = waitingCount(open.map(({ item }) => item.pr));
-	const groups = workspace.projects
-		.map((project) => ({
-			project,
-			rows: shown.filter(({ item }) => item.projectId === project.id),
-		}))
-		// spec/pull-requests-and-ci#project-pr-section: every project is a group, as in Tasks; with a query or a filter only those with matches.
-		.filter(({ rows }) => rows.length || (!needle && filter === 'all'));
-	const rowKey = (item: BoardPR) => `${item.projectId}/${prKeyOf(item.scopeId, item.pr.number)}`;
+	const shown = useMemo(
+		() =>
+			needle
+				? groups.flatMap(({ group, entries }) => {
+						const hits = entries.filter(
+							({ item: { pr } }) =>
+								pr.title.toLowerCase().includes(needle) ||
+								String(pr.number).includes(needle) ||
+								pr.author.toLowerCase().includes(needle) ||
+								pr.head.toLowerCase().includes(needle)
+						);
+						return hits.length ? [{ group, entries: hits }] : [];
+					})
+				: groups,
+		[groups, needle]
+	);
+	// The project's name where the queue holds several; the repo's where the project has more than one.
+	const place = (entry: QueueEntry) => {
+		const owner = workspace.projects.find((item) => item.id === entry.item.projectId)?.name ?? '',
+			repos = prs.repos.filter(
+				(repo) => repo.projectId === entry.item.projectId && repo.repository
+			),
+			repo = repos.find((item) => item.scopeId === entry.item.scopeId),
+			own = repo && repos.length > 1 ? repoName(repo, owner) : '';
+		return project || workspace.projects.length < 2
+			? own
+			: [owner, own === owner ? '' : own].filter(Boolean).join(' / ');
+	};
+	const rows = (entries: readonly QueueEntry[]) =>
+		entries.map((entry) => {
+			const pr = sectionPR(entry.item);
+			return (
+				<PRQueueRow
+					key={sectionKey(pr)}
+					entry={entry}
+					locale={locale}
+					now={now}
+					repo={place(entry)}
+					selected={!!selected && sectionKey(selected) === sectionKey(pr)}
+					open={() => selectSectionPR(pr)}
+				/>
+			);
+		});
+	const needs = groups.some(({ group }) => group === 'needs');
 	return (
 		<>
-			<div className={styles.taskFilter} data-size="m">
+			<div className={app.taskFilter} data-size="m">
 				<SearchField
-					className={styles.taskFilterField}
+					className={app.taskFilterField}
 					locale={locale}
 					label={t(locale, 'Filter pull requests')}
 					value={query}
@@ -111,121 +153,219 @@ export function SidebarPRs({
 						}
 					}}
 				/>
-				<PRFilterButton locale={locale} value={filter} waiting={waiting} onChange={setFilter} />
+				<QueueFilter locale={locale} workspace={workspace} colors={colors} />
+				<NewPRButton
+					iconOnly
+					appearance="neutral"
+					locale={locale}
+					repos={prs.repos.filter(
+						(repo) => repo.repository && (!project || repo.projectId === project)
+					)}
+					projects={workspace.projects}
+				/>
 			</div>
-			<div className={styles.allProjectsRow} data-selected={selected === '*' && !reviewing}>
-				<button
-					className={styles.allProjects}
-					aria-pressed={selected === '*' && !reviewing}
-					onClick={() => onSelect('*')}>
-					<Glyph name="pr-branch" size={14} />
-					{t(locale, 'All pull requests')}
-				</button>
-				{prs.loaded && waiting > 0 && (
-					<span
-						className={styles.sectionWaiting}
-						title={t(locale, 'Waiting for you')}
-						aria-label={`${t(locale, 'Waiting for you')} · ${waiting}`}>
-						{waiting}
-					</span>
-				)}
-			</div>
-			<div data-sidebar-list data-sidebar-prs className={styles.projectList}>
+			<ReviewerLine locale={locale} />
+			<div
+				ref={list}
+				data-sidebar-list
+				data-sidebar-prs
+				className={app.projectList}
+				onScroll={(event) => {
+					kept.scroll = event.currentTarget.scrollTop;
+				}}>
 				{!prs.loaded ? (
-					<SkeletonRows count={4} height={46} />
-				) : !groups.length ? (
-					<p className={styles.muted}>{t(locale, 'No pull requests')}</p>
+					<SkeletonRows count={5} height={66} />
+				) : needle && !shown.length ? (
+					<p className={app.muted}>{t(locale, 'No matches')}</p>
 				) : (
-					groups.map(({ project, rows }) => {
-						const shut = !rows.length !== flipped.includes(project.id),
-							mine = rows.filter(({ item }) => item.pr.waiting).length;
-						return (
-							<section key={project.id} className={styles.project} data-open={!shut}>
-								<div
-									className={styles.projectHeader}
-									style={projectToneStyle(project, colors.get(project.id) ?? 0)}
-									data-selected={(selected === project.id && !reviewing) || undefined}>
-									<button
-										className={styles.projectCollapse}
-										aria-label={`${t(locale, shut ? 'Expand project' : 'Collapse project')} · ${project.name}`}
-										title={t(locale, shut ? 'Expand project' : 'Collapse project')}
-										aria-expanded={!shut}
-										onClick={() =>
-											setFlipped((list) =>
-												list.includes(project.id)
-													? list.filter((id) => id !== project.id)
-													: [...list, project.id]
-											)
-										}>
-										<Glyph name="sidebar-chevron" size={10} />
-									</button>
-									<span className={styles.projectIconButton} aria-hidden="true">
-										<ProjectIcon project={project} slot={colors.get(project.id) ?? 0} size={22} />
-									</span>
-									<h3 title={project.path}>
-										<button
-											className={styles.projectSelect}
-											aria-pressed={selected === project.id && !reviewing}
-											onClick={() => onSelect(project.id)}>
-											{project.name}
-										</button>
-									</h3>
-									{mine > 0 ? (
-										<span
-											className={styles.sectionWaiting}
-											title={t(locale, 'Waiting for you')}
-											aria-label={`${t(locale, 'Waiting for you')} · ${mine}`}>
-											{mine}
-										</span>
-									) : (
-										<span className={styles.sectionGroupCount}>{rows.length}</span>
-									)}
-								</div>
-								<div
-									className={styles.projectDisclosure}
-									data-open={!shut}
-									inert={shut}
-									aria-hidden={shut}>
-									<div>
-										{!rows.length && (
-											<p className={styles.muted}>{t(locale, 'No pull requests')}</p>
-										)}
-										{rows.map(({ item, column }) => (
-											<button
-												key={rowKey(item)}
-												className={styles.task}
-												data-sidebar-pr={item.pr.number}
-												aria-pressed={!!reviewing && rowKey(reviewing) === rowKey(item)}
-												title={`#${item.pr.number} · ${item.pr.title}`}
-												onClick={() => onReview(item)}>
-												<PRStateGlyph pr={item.pr} size={14} />
-												<span className={styles.taskCopy}>
-													<span className={styles.taskHead}>
-														<span className={styles.taskTitle}>{item.pr.title}</span>
-													</span>
-													<small className={styles.prLine}>
-														#{item.pr.number}
-														{' · '}
-														{item.pr.waiting ? (
-															<b>{t(locale, 'Waiting for you')}</b>
-														) : (
-															t(locale, columnLabels[column]!)
-														)}
-														{' · '}
-														<time dateTime={item.pr.updatedAt}>
-															{relativeAge(locale, item.pr.updatedAt, now)}
-														</time>
-													</small>
-												</span>
-											</button>
-										))}
-									</div>
-								</div>
+					<>
+						{!needle && !needs && (
+							<section className={s.group} data-queue-group="needs">
+								<h3>
+									{t(locale, 'Needs you')} <small>0</small>
+								</h3>
+								<p className={s.none}>{t(locale, 'Nothing right now')}</p>
 							</section>
-						);
-					})
+						)}
+						{shown.map(({ group, entries }) => {
+							const folds = group === 'drafts' || group === 'done',
+								shut = folds && !needle && !open[group],
+								head = (
+									<>
+										{t(locale, queueGroupLabels[group])} <small>{entries.length}</small>
+									</>
+								),
+								today =
+									group === 'done' ? entries.filter(({ item }) => closedToday(item.pr, now)) : [],
+								earlier = group === 'done' ? entries.filter((entry) => !today.includes(entry)) : [];
+							return (
+								<section key={group} className={s.group} data-queue-group={group}>
+									<h3>
+										{folds && !needle ? (
+											<button
+												type="button"
+												aria-expanded={!shut}
+												onClick={() => setOpen((state) => ({ ...state, [group]: !state[group] }))}>
+												{head}
+												<Glyph name="sidebar-chevron" size={10} />
+											</button>
+										) : (
+											head
+										)}
+									</h3>
+									{folds ? (
+										<div
+											className={app.projectDisclosure}
+											data-open={!shut}
+											inert={shut}
+											aria-hidden={shut}>
+											<div>
+												{group === 'done' && today.length > 0 && earlier.length > 0 ? (
+													<>
+														<h4>{t(locale, 'Today')}</h4>
+														{rows(today)}
+														<h4>{t(locale, 'Earlier this week')}</h4>
+														{rows(earlier)}
+													</>
+												) : (
+													rows(entries)
+												)}
+											</div>
+										</div>
+									) : (
+										rows(entries)
+									)}
+								</section>
+							);
+						})}
+					</>
 				)}
 			</div>
+		</>
+	);
+}
+
+/** All or only yours, and one project or every one. */
+function QueueFilter({
+	locale,
+	workspace,
+	colors,
+}: {
+	locale: Locale;
+	workspace: WorkspaceSnapshot;
+	colors: Map<string, number>;
+}) {
+	const [open, setOpen] = useState(false),
+		button = useRef<HTMLButtonElement>(null),
+		{ mine, project } = usePRSection(),
+		picked = workspace.projects.find((item) => item.id === project);
+	const owners: { value: boolean; label: MessageKey; icon: 'pr-branch' | 'person' }[] = [
+		{ value: false, label: 'All pull requests', icon: 'pr-branch' },
+		{ value: true, label: 'Yours', icon: 'person' },
+	];
+	return (
+		<>
+			<IconButton
+				ref={button}
+				data-pr-filter={mine ? 'mine' : 'all'}
+				data-pr-filter-project={project ?? undefined}
+				label={[t(locale, 'PR filter'), mine ? t(locale, 'Yours') : '', picked?.name]
+					.filter(Boolean)
+					.join(' · ')}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				dot={mine || picked ? 'var(--accent)' : null}
+				onClick={() => setOpen((state) => !state)}>
+				<Glyph name="filter" size={14} />
+			</IconButton>
+			<MenuPopover
+				open={open}
+				onClose={() => setOpen(false)}
+				anchor={button}
+				side="bottom"
+				width={240}
+				label={t(locale, 'PR filter')}
+				locale={locale}
+				focus="checked">
+				{owners.map((entry) => (
+					<MenuItem
+						key={entry.label}
+						kind="radio"
+						checked={mine === entry.value}
+						icon={<Glyph name={entry.icon} size={14} />}
+						onSelect={() => setSectionFilter({ mine: entry.value })}>
+						{t(locale, entry.label)}
+					</MenuItem>
+				))}
+				{workspace.projects.length > 1 && (
+					<>
+						<MenuSeparator />
+						<MenuItem
+							kind="radio"
+							checked={!picked}
+							icon={<Glyph name="folder" size={14} />}
+							onSelect={() => setSectionFilter({ project: null })}>
+							{t(locale, 'All projects')}
+						</MenuItem>
+						{workspace.projects.map((item) => (
+							<MenuItem
+								key={item.id}
+								kind="radio"
+								checked={project === item.id}
+								icon={<ProjectIcon project={item} slot={colors.get(item.id) ?? 0} size={14} />}
+								onSelect={() => setSectionFilter({ project: item.id })}>
+								{item.name}
+							</MenuItem>
+						))}
+					</>
+				)}
+			</MenuPopover>
+		</>
+	);
+}
+
+/** spec/pull-requests-and-ci#pr-queue: the reviewer bots and what they do now; a click opens the bot. No reviewer — no line. */
+function ReviewerLine({ locale }: { locale: Locale }) {
+	const { bots } = useBotDirectory(),
+		reviewers = bots.filter((view) => view.bot.template === 'prReviewer');
+	return (
+		<>
+			{reviewers.map((view) => {
+				const watched = (view.reviews ?? []).filter(
+						(row) => reviewGroups[row.state] !== 'done' && row.state !== 'covered'
+					).length,
+					running = (view.reviews ?? []).filter(
+						(row) => row.state === 'reviewing' || row.state === 'checking'
+					).length;
+				return (
+					<button
+						key={view.bot.id}
+						type="button"
+						className={s.bot}
+						data-queue-bot={view.bot.id}
+						onClick={() => useWorkspace.getState().openBot(view.bot.id, null, 'overview')}>
+						<BotIcon bot={view.bot} slot={bots.indexOf(view)} size={22} />
+						<span>
+							<b>{view.bot.name}</b>
+							<small>
+								{view.bot.paused
+									? t(locale, 'Paused')
+									: [
+											t(locale, 'Watches: {n}').replace('{n}', watched.toLocaleString(locale)),
+											running &&
+												t(locale, 'reviews now: {n}').replace(
+													'{n}',
+													running.toLocaleString(locale)
+												),
+										]
+											.filter(Boolean)
+											.join(' · ')}
+							</small>
+						</span>
+						<Glyph name="sidebar-chevron" size={10} />
+					</button>
+				);
+			})}
 		</>
 	);
 }

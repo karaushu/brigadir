@@ -189,7 +189,7 @@ it('persists independent views serially and refuses to overwrite corrupt or futu
 		expect(await readFile(path, 'utf8')).toBe(content);
 	}
 });
-// spec/projects-and-board#pr-mode: the tab and the PR filter live beside the view in the same document; neither write drops the other.
+// spec/pull-requests-and-ci#pr-queue: the tab and the PR filter live beside the view in the same document; neither write drops the other.
 it('persists the project tab and PR filter beside the view', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-modes-'));
 	roots.push(root);

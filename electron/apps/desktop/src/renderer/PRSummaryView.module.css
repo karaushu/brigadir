@@ -1,0 +1,298 @@
+/* spec/pull-requests-and-ci#pr-summary: the agent summary on a PR page's Overview. */
+.space {
+	flex: 1;
+	min-width: 0;
+}
+.amber {
+	display: inline-flex;
+	color: var(--amber);
+}
+.accent {
+	display: inline-flex;
+	color: var(--accent);
+}
+
+/* spec/appearance#evolution-redesign: the agent summary in the step column — no band over the steps. */
+.summary {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+	min-width: 0;
+	animation: var(--motion-fade);
+}
+/* The summary header: the spark, «Summary» 13/600, the capsule and Regenerate or Stop on the right. */
+.sumHead {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 24px;
+	min-width: 0;
+	font-size: var(--text-13);
+}
+.sumHead > svg {
+	flex: none;
+	color: var(--accent);
+}
+.sumHead[data-tone='quiet'] > svg {
+	color: var(--fg3);
+}
+.sumHead b {
+	flex: none;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.sumHead > :is(button, [data-helper-capsule]) {
+	flex: none;
+	font-size: var(--text-12);
+}
+.tldr {
+	margin: 0;
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	color: var(--fg);
+}
+/* «What to check»: a tick and the sentence; a ticked one is crossed out. The spots and the ticks
+   are spaced by the column's 9 px gap. */
+.checks,
+.spots {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+}
+.spots > .row {
+	padding: 4px 6px;
+}
+.checkRow {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	min-height: 26px;
+	padding: 4px 0 0;
+	box-sizing: border-box;
+	font-size: var(--text-12-5);
+	line-height: 17px;
+	color: var(--fg);
+}
+.checkRow > input {
+	flex: none;
+	margin: 1px 0 0;
+}
+.checkRow[data-done] > span {
+	color: var(--fg3);
+	text-decoration: line-through;
+}
+.headingTail {
+	margin-left: auto;
+	font-size: var(--text-10-5);
+	font-weight: 400;
+	letter-spacing: 0;
+	color: var(--fg2);
+	white-space: nowrap;
+}
+.headingToggle {
+	margin: -2px -4px -2px auto;
+	padding: 0 4px;
+	height: 18px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	font: inherit;
+	font-size: var(--text-10-5);
+	font-weight: 400;
+	letter-spacing: 0;
+	color: var(--accent);
+	cursor: pointer;
+}
+/* spec/pull-requests-and-ci#review-form: `Accept all` right after the first toggle of the heading. */
+.headingToggle + .headingToggle {
+	margin-left: 0;
+}
+.headingToggle:disabled {
+	color: var(--fg3);
+	cursor: default;
+}
+.headingToggle:hover:not(:disabled) {
+	background: var(--segment-hover);
+	text-decoration: underline;
+}
+.headingToggle:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 0;
+}
+/* A spot: the `file:line` link on its own line, the text wrapped. */
+.spotCopy {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	line-height: 16px;
+	color: var(--fg);
+}
+.spotLink {
+	align-self: flex-start;
+	margin: 0 -2px;
+	padding: 0 2px;
+	border-radius: 3px;
+	font-family: var(--mono-family);
+	font-size: var(--text-11);
+	color: var(--accent);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	max-width: 100%;
+}
+.row:hover .spotLink {
+	background: var(--sel);
+	text-decoration: underline;
+}
+.markGap {
+	display: inline-block;
+	width: 12px;
+}
+.heading {
+	margin: 0;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 20px;
+	font-size: var(--text-11);
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--fg2);
+}
+.heading > svg {
+	color: var(--accent);
+}
+.expl {
+	margin: 0;
+	font-size: var(--text-11-5);
+	line-height: 16px;
+	color: var(--fg2);
+}
+.expl[data-tight] {
+	margin-top: -4px;
+}
+.none {
+	margin: 0;
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
+}
+.none[data-pad] {
+	padding: 0 6px;
+}
+.row {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin-left: -6px;
+	padding: 5px 6px;
+	border-radius: 8px;
+	min-width: 0;
+	font-size: var(--text-12-5);
+	line-height: 18px;
+}
+.row:hover,
+.row:focus-within {
+	background: var(--hover);
+}
+.row[data-bad] {
+	background: color-mix(in srgb, var(--red) 9%, transparent);
+}
+.rowButton {
+	position: absolute;
+	inset: 0;
+	border: 0;
+	border-radius: inherit;
+	background: transparent;
+	padding: 0;
+	cursor: default;
+}
+.rowButton:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+.rowMark {
+	flex: none;
+	display: inline-flex;
+	margin-top: 2px;
+	color: var(--fg2);
+}
+
+/* spec/pull-requests-and-ci#pr-chapters: the parts — a --card of rows, each one button over the whole row (rule 15). */
+.chapters {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	border-radius: 12px;
+	overflow: hidden;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+.chapters > li {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	padding: 11px 14px;
+}
+.chapters > li + li {
+	box-shadow: inset 0 0.5px 0 var(--hair);
+}
+.chapters > li:hover {
+	background: var(--hover);
+}
+.chapters > li:active {
+	background: var(--sel);
+}
+.chapters > li > :not(.rowButton) {
+	pointer-events: none;
+}
+.chapters > li > small {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--text-11-5);
+	line-height: 18px;
+	color: var(--fg2);
+	white-space: nowrap;
+}
+.chapterNumber {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--tint);
+	font-size: var(--text-11-5);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg2);
+}
+.chapterNumber[data-read] {
+	background: var(--green-soft);
+	color: var(--green);
+}
+.chapterCopy {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	color: var(--fg2);
+}
+.chapterCopy > .amber {
+	align-items: center;
+	gap: 5px;
+}
+.chapterCopy b {
+	font-weight: 600;
+	color: var(--fg);
+}

@@ -25,5 +25,3 @@ When the person points at something without naming it ("this", "here", "the sele
 When the task comes from a ticket, a spec or an API contract you were given or fetched (for example from Notion, Jira or Linear), save its text with save_source before you present a plan, so the reviewer of your plan reads the same version.
 
 Before your first edit, after reading the task and the code it touches, state the task's class once with set_task_class: small — one chain of steps with no contract change; medium — the task comes from a ticket or a contract, or touches the data layer, an API or migrations; large — you are going to hire workers for independent parts, or the work comes in layers that other work builds on. Its answer says what the class needs next. Call it again only when the task turns out larger or smaller.
-
-Before you start a dev server, a watcher or a script yourself, call commands_list: the person may have saved it as a project command. Start a dev server as a project command rather than in your shell: commands_run starts it in the console of this task, where the person sees it, and waits for its local address.

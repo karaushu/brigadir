@@ -100,16 +100,19 @@ it('gives a crew worker neither the plan nor the context sentence (spec/chat-tur
 	expect(brief).not.toContain('editor_state');
 });
 
-it('points every session at the saved project commands, a crew worker too (spec/search-menus-and-commands#agent-command-tools, spec/agents-and-providers#tools-awareness)', () => {
-	expect(sessionBrief(null, 'claude', { commands: true })).toBe(
-		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${planApprovalBrief}\n\n${contextBrief}\n\n${sourcesBrief}\n\n${commandsBrief}`
+it('points a Codex or CLI session at the saved project commands, a crew worker too (spec/search-menus-and-commands#agent-command-tools, spec/agents-and-providers#tools-awareness)', () => {
+	expect(sessionBrief(null, 'codex', { commands: true })).toBe(
+		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${contextBrief}\n\n${sourcesBrief}\n\n${commandsBrief}`
 	);
+	// The MCP instructions say it to a Claude session; a CLI session may not see them.
+	expect(sessionBrief(null, 'claude', { commands: true })).not.toContain(commandsBrief);
+	expect(sessionBrief(null, 'claude', { commands: true, cli: true })).toContain(commandsBrief);
 	expect(
-		sessionBrief(foreman, 'claude', { commands: true }).endsWith(
+		sessionBrief(foreman, 'codex', { commands: true }).endsWith(
 			`\n\n${contextBrief}\n\n${sourcesBrief}\n\n${commandsBrief}`
 		)
 	).toBe(true);
-	expect(sessionBrief(worker, 'claude', { commands: true })).toBe(
+	expect(sessionBrief(worker, 'codex', { commands: true })).toBe(
 		`${crewBrief(worker)}\n\n${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${commandsBrief}`
 	);
 	expect(commandsBrief).toContain('Start a dev server as a project command');

@@ -353,7 +353,7 @@ describe('spec/crew#auto-tools: the tool set of an Auto session', () => {
 			expect(brief).toContain('You do this task yourself');
 			expect(brief).toContain('hire_workers');
 			expect(brief).toContain('`Developer`');
-			expect(brief).not.toContain('You do not write code yourself');
+			expect(brief).not.toContain('You do not write code or change files yourself');
 		}
 		expect(claude).toContain('EnterPlanMode');
 		expect(codex).toContain('This app gives you');
@@ -828,7 +828,9 @@ describe('old tasks still load', () => {
 		});
 		const context = (await readCrewContext(store, task))!;
 		expect(context.role).toBe('foreman');
-		expect(sessionBrief(context, 'claude')).toContain('You do not write code yourself');
+		expect(sessionBrief(context, 'claude')).toContain(
+			'You do not write code or change files yourself'
+		);
 	});
 	it('a crew snapshot with a palette (made before Auto) still composes', async () => {
 		const { store, project } = await setup();

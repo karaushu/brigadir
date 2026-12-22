@@ -4,6 +4,7 @@ import {
 	blockedRateLimit,
 	autonomyAnswer,
 	isPlanApproval,
+	stopCardText,
 	type AutonomyLevel,
 	type AutonomySettings,
 	type RateLimitWindow,
@@ -729,7 +730,10 @@ export class Notifications {
 					.filter(Boolean)
 					.join(' ')
 			: eventKind === 'permission.requested'
-				? [request?.tool.title, t(locale, 'The agent is waiting for your permission.')]
+				? [
+						(request && stopCardText(locale, request.tool)) ?? request?.tool.title,
+						t(locale, 'The agent is waiting for your permission.'),
+					]
 						.filter(Boolean)
 						.join(' · ')
 				: eventKind === 'question.requested'
@@ -794,7 +798,10 @@ export class Notifications {
 					item(
 						request.id,
 						'permission',
-						[request.tool.title, t(locale, 'The agent is waiting for your permission.')]
+						[
+							stopCardText(locale, request.tool) ?? request.tool.title,
+							t(locale, 'The agent is waiting for your permission.'),
+						]
 							.filter(Boolean)
 							.join(' · '),
 						notificationPermissionChoices(request)

@@ -492,6 +492,12 @@ const uk = {
 	'Comment on or review pull requests and issues': 'Коментувати чи ревʼюїти pull request та issue',
 	'Send email or messages to other services': 'Надсилати пошту чи повідомлення в інші сервіси',
 	'Publish anything else outside the repository': 'Публікувати будь-що інше поза репозиторієм',
+	// spec/autonomy#stop-guard: what holds an entry, and a session without the hold.
+	'Instruction only': 'Лише інструкція',
+	'Brigadir holds common commands for these actions until you answer. Scripts and unusual commands can pass.':
+		'Brigadir затримує звичайні команди для цих дій до твоєї відповіді. Скрипти й незвичні команди можуть пройти.',
+	'Commands are not held in this session': 'Команди в цій сесії не затримуються',
+	'the stop list is only an instruction': 'стоп-список — лише інструкція',
 	// spec/autonomy#stop-ask: an entry's switch.
 	'Ask (stop list)': 'Питати',
 	Deploy: 'Деплоїти',
@@ -2234,6 +2240,8 @@ const uk = {
 	Never: 'Ніколи',
 	'macOS permission': 'Системний дозвіл',
 	Allowed: 'Дозволено',
+	'Allow in this task': 'Дозволити в цій задачі',
+	'Allowed in this task': 'Дозволено в цій задачі',
 	'Not requested yet': 'Ще не запитано',
 	'Brigadir notifications are turned off in macOS.': 'Сповіщення Бригадира вимкнено в системі.',
 	'Notifications are turned off in macOS': 'Сповіщення вимкнено в системі',

@@ -3,6 +3,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
 	emptyTaskReviewView,
 	gapCount,
+	stopCard,
+	stopCardTask,
+	stopCardTitle,
 	t,
 	workerCount,
 	type Locale,
@@ -18,7 +21,7 @@ import {
 	type AutonomyRuling,
 } from './AutonomyRow';
 import { GaugeGlyph, Glyph } from './ui/Glyph';
-import { Question } from './ui/SessionInputs';
+import { PermissionCard, Question } from './ui/SessionInputs';
 
 const row = (
 	event: AutonomyFact,
@@ -319,6 +322,55 @@ describe('a question about a stop list entry (spec/autonomy#stop-list)', () => {
 	});
 	it('a question without `stop` has no chip', () => {
 		expect(text(card(question()))).not.toContain('Stop list');
+	});
+});
+
+describe('commands Brigadir holds (spec/autonomy#stop-guard)', () => {
+	const card = (locale: Locale) =>
+		text(
+			renderToStaticMarkup(
+				<PermissionCard
+					request={{
+						id: 'p',
+						tool: {
+							id: 't',
+							name: stopCard.tool,
+							title: stopCardTitle(['Merge a pull request', 'Deploy']),
+							input: 'gh pr merge 1 && make deploy',
+						},
+						options: [
+							{ id: 'allow', name: 'Allow', kind: 'allow_once' },
+							{ ...stopCardTask, kind: 'allow_once' },
+							{ id: 'deny', name: 'Deny', kind: 'reject_once' },
+						],
+					}}
+					locale={locale}
+					disabled={false}
+					send={() => {}}
+				/>
+			)
+		);
+	it('the card names the entries and shows the whole command, in the person’s language', () => {
+		expect(card('en')).toContain('Permission: Stop list · Merge a pull request · Deploy');
+		expect(card('en')).toContain('make deploy');
+		const uk = card('uk');
+		expect(uk).toContain('Стоп-список · Злити pull request · Деплоїти');
+		expect(uk).toContain('Дозволити');
+		expect(uk).toContain('Дозволити в цій задачі');
+		expect(uk).toContain('Відмовити');
+	});
+	it('a session that is not held says so', () => {
+		const event = { kind: 'autonomy.unguarded' };
+		expect(autonomyRowText(event, 'Codex', 'en')).toBe(
+			'Commands are not held in this session the stop list is only an instruction'
+		);
+		expect(
+			text(
+				renderToStaticMarkup(
+					<AutonomyRow event={event} agent="Codex" locale="uk" open={false} onToggle={() => {}} />
+				)
+			)
+		).toContain('Команди в цій сесії не затримуються');
 	});
 });
 

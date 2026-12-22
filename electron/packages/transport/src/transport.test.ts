@@ -880,6 +880,39 @@ it.each(['claude', 'codex'] as const)(
 	}
 );
 
+it.each(['claude', 'codex'] as const)(
+	'adds the stop list guard for %s and leaves its tools alone (spec/autonomy#stop-guard)',
+	async (provider) => {
+		const transport = await start('system-prompt', {
+			provider,
+			toolGuard: { command: 'guard', env: { BRIGADIR_TASK_ID: 'task' } },
+		});
+		const calls = await wire();
+		const hooks = {
+			PreToolUse: [
+				{
+					matcher: 'Bash|PowerShell|Monitor|mcp__.*',
+					hooks: [{ type: 'command', command: 'guard', timeout: 604800 }],
+				},
+			],
+		};
+		if (provider === 'codex') {
+			expect(calls.find((item) => item.event === 'codex-config')?.params).toMatchObject({
+				hooks,
+				features: { hooks: true },
+			});
+			// The fixture has no hook trust, as an older adapter: the session opens and says it is not guarded.
+			expect(transport.toolsGuarded).toBe(false);
+		} else {
+			const options = claudeOptions(calls.find((item) => item.event === 'raw-session/new')?.params);
+			expect(options).toMatchObject({ settings: { hooks } });
+			expect(options).not.toHaveProperty('tools');
+			expect(options).not.toHaveProperty('strictMcpConfig');
+			expect(transport.toolsGuarded).toBe(true);
+		}
+	}
+);
+
 type ClaudeMeta = { _meta?: { claudeCode?: { options?: Record<string, unknown> } } };
 const claudeOptions = (params: unknown) => (params as ClaudeMeta)._meta?.claudeCode?.options;
 it('turns off Claude Code session timers on session/new (spec/agents-and-providers#session-timers)', async () => {

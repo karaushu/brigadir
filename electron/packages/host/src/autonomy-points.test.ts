@@ -121,6 +121,7 @@ async function harness(
 			current = next;
 		},
 		eligible: true,
+		granted: () => new Set(),
 		emit,
 		stopping: () => false,
 	});

@@ -13,6 +13,8 @@ import {
 	type Locale,
 	type PermissionRequest,
 	browserShowCard,
+	stopCardTask,
+	stopCardText,
 	worktreeCard,
 	worktreeCardName,
 	stopListEntryKey,
@@ -432,21 +434,30 @@ export function PermissionCard({
 	const showPage = request.tool.name === browserShowCard.tool,
 		// spec/tasks#agent-worktrees: the host's worktree card reads in the person's language too.
 		worktree = worktreeCardName(request.tool),
+		// spec/autonomy#stop-guard: the host's card for a held command.
+		stop = stopCardText(locale, request.tool),
 		head = showPage
 			? { name: t(locale, browserShowCard.title), target: '' }
 			: worktree !== null
 				? { name: t(locale, worktreeCard.title).replace('{name}', worktree), target: '' }
-				: toolHeadline(request.tool),
+				: stop
+					? {
+							name: stop,
+							target: '',
+						}
+					: toolHeadline(request.tool),
 		optionName = (option: PermissionRequest['options'][number]) =>
 			showPage && option.id === 'show'
 				? t(locale, 'Show')
 				: showPage && option.id === 'decline'
 					? t(locale, 'Decline (show the page)')
-					: worktree !== null && option.id === 'add'
+					: (worktree !== null && option.id === 'add') || (stop && option.id === 'allow')
 						? t(locale, 'Allow')
-						: worktree !== null && option.id === 'deny'
+						: (worktree !== null || stop) && option.id === 'deny'
 							? t(locale, 'Deny')
-							: option.name,
+							: stop && option.id === stopCardTask.id
+								? t(locale, stopCardTask.name)
+								: option.name,
 		primary =
 			request.options.find((option) => option.kind === 'allow_once') ??
 			request.options.find((option) => option.kind.startsWith('allow'));

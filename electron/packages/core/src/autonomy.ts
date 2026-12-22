@@ -1,5 +1,5 @@
 import { isRecord, isMainTree } from './workspace';
-import type { MessageKey } from './messages';
+import { t, type Locale, type MessageKey } from './messages';
 import type { AgentProvider } from './agent';
 /**
  * spec/autonomy: who answers each decision point of a task — the person, Brigadir (the host), the task's agent or an arbiter.
@@ -182,6 +182,11 @@ export function stopListEntryKey(entry: string): MessageKey | null {
 		(formerStopEntries as readonly string[]).includes(entry)
 		? (entry as MessageKey)
 		: null;
+}
+/** An entry as the person reads it. */
+export function stopEntryText(locale: Locale, entry: string): string {
+	const key = stopListEntryKey(entry);
+	return key ? t(locale, key) : entry;
 }
 
 /** spec/autonomy#data: Settings ▸ Autonomy. */
@@ -451,8 +456,9 @@ export const autonomyLevelName = (level: AutonomyLevel) => levelName[level];
 /** spec/autonomy#stop-list: the sentence of the brief and of a change. */
 export const stopListSentence =
 	'Before any of these actions, ask the person with ask_user and pass the entry in stop, whatever the autonomy level. ' +
-	"An action the person asked for in their own words — in their message to you or in a reply in this task's Slack thread — is already their answer: take it without asking again. " +
-	'Ask when you would go beyond what they asked: another target, another branch, or an action they did not name.';
+	"An action the person asked for in their own words — in their message to you or in a reply in this task's Slack thread — is already their answer: take it without ask_user. " +
+	'Ask when you would go beyond what they asked: another target, another branch, or an action they did not name. ' +
+	'Brigadir itself holds the plain commands it recognizes as one of these actions (gh pr merge, a git push to the default branch, a deploy) until the person allows them on a card, also when they asked for the action. A denied command is their answer: do not reach the same result another way.';
 /** spec/autonomy#stop-ask: the entries switched off follow under this line, so a broad entry does not take them back. */
 export const stopListOffSentence = 'No need to ask before:';
 const stopListBlock = (stopList: readonly StopEntry[]) => {

@@ -24,6 +24,7 @@ import { DeleteSheet, Empty, GlyphTile, GroupHead, ProjectSheet, useProjects } f
 import { Loading } from '../ui/Loading';
 import { back, leaveScreen, navigate, openSheet, useRouter } from '../router';
 import { useMobile, useOffline } from '../store';
+import { openTextLink } from '../chat/links';
 import s from './Notes.module.css';
 import screen from './Screen.module.css';
 import lists from '../ui/Groups.module.css';
@@ -395,14 +396,7 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 								if (next) note.change(next.join('\n'));
 								return;
 							}
-							const link = target.closest('a');
-							if (!link) return;
-							event.preventDefault();
-							const href = link.getAttribute('href') ?? '';
-							const task = /^brigadir:\/\/task\/([\w-]+)\/([\w-]+)$/.exec(href);
-							if (task) navigate({ screen: 'task', projectId: task[1]!, taskId: task[2]! });
-							else if (/^(https?:|mailto:)/i.test(href))
-								window.open(href, '_blank', 'noopener,noreferrer');
+							openTextLink(event);
 						}}
 						dangerouslySetInnerHTML={{ __html: html }}
 					/>

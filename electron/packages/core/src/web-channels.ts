@@ -9,7 +9,7 @@
  * quotas and the notification settings. Not the terminal's input, the browser, the simulator, the editor with edits and
  * LSP, the crew editor, settings beyond notifications, remote access and modules (spec/remote-access-and-mobile#phone).
  */
-import { ipcInvokeRows, ipcSubscribeRows, type IpcMethod } from './ipc-channels';
+import { ipcInvokeRows, ipcSubscribeRows, remoteCallRefusal, type IpcMethod } from './ipc-channels';
 import type { AppSettings } from './settings';
 import { isRecord } from './workspace';
 
@@ -37,6 +37,36 @@ const sessionCommand = (a: readonly unknown[]) =>
 	isRecord(a[1]) && webSessionCommands.has(String(a[1].kind));
 const terminalRead = (a: readonly unknown[]) =>
 	isRecord(a[1]) && webTerminalCommands.has(String(a[1].kind));
+/** spec/remote-access-and-mobile#phone-bots: a person's answers to a chat's card. `apply` saves a setting and `secret` takes a token: the computer's. */
+export const webCardAnswers: ReadonlySet<string> = new Set([
+	'reply',
+	'decline',
+	'start',
+	'cancel',
+	'joint',
+]);
+const triggerAnswers: ReadonlySet<string> = new Set(['approve', 'dismiss', 'skip', 'catchUp']);
+/** A new chat, the pause, the answer to a trigger's run; nothing that makes, sets up or deletes a bot. */
+const botAnswer = (a: readonly unknown[]) =>
+	isRecord(a[0]) &&
+	(a[0].kind === 'chat' ||
+		a[0].kind === 'pause' ||
+		(a[0].kind === 'trigger' && triggerAnswers.has(String(a[0].op))));
+/**
+ * spec/remote-access-and-mobile#phone-client-rows: the client-class rows a phone runs on the machine, and no other device — a computer that connects has
+ * a Brigadir of its own, a phone has none. A client row that is not here stays refused, whatever its decision above.
+ */
+export const webClientRows: ReadonlySet<IpcMethod> = new Set<IpcMethod>([
+	'readBots',
+	'botAction',
+	'onBotsChanged',
+	'readBrigadirChat',
+	'createBrigadirChat',
+	'sendBrigadirChat',
+	'stopBrigadirChat',
+	'answerBrigadirCard',
+	'onBrigadirEvent',
+]);
 
 export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	readLiveAgents: 'allow',
@@ -100,19 +130,20 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	undoNoteEdit: 'deny',
 	onNoteChatEvent: 'deny',
 	readBrigadirChats: 'deny',
-	readBrigadirChat: 'deny',
-	createBrigadirChat: 'deny',
-	sendBrigadirChat: 'deny',
+	// spec/remote-access-and-mobile#phone-bots: read and write in the bots' chats, answer their requests and cards; what sets up stays shut.
+	readBrigadirChat: 'allow',
+	createBrigadirChat: (a) => a[0] === null,
+	sendBrigadirChat: (a) => Array.isArray(a[2]) && a[2].length === 0,
 	readBrigadirSlashCatalog: 'deny',
-	stopBrigadirChat: 'deny',
+	stopBrigadirChat: 'allow',
 	renameBrigadirChat: 'deny',
 	archiveBrigadirChat: 'deny',
 	deleteBrigadirChat: 'deny',
 	unarchiveBrigadirChat: 'deny',
-	answerBrigadirCard: 'deny',
+	answerBrigadirCard: (a) => webCardAnswers.has(String(a[2])),
 	undoBrigadirCard: 'deny',
 	openBrigadirLink: 'deny',
-	onBrigadirEvent: 'deny',
+	onBrigadirEvent: 'allow',
 	readMemory: 'deny',
 	memoryAction: 'deny',
 	onMemoryChanged: 'deny',
@@ -131,10 +162,10 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	onVoicePanelLayout: 'deny',
 	brigadirChatMenu: 'deny',
 	onBrigadirOpenSettings: 'deny',
-	readBots: 'deny',
-	botAction: 'deny',
+	readBots: 'allow',
+	botAction: botAnswer,
 	botMenu: 'deny',
-	onBotsChanged: 'deny',
+	onBotsChanged: 'allow',
 	noteCopyMenu: 'deny',
 	noteProjectMenu: 'deny',
 	noteTaskProjectMenu: 'deny',
@@ -648,6 +679,19 @@ export function webCallRefusal(channel: string, args: readonly unknown[]): strin
 	if (access === 'allow' || access === 'guarded') return null;
 	if (typeof access === 'function' && access(args)) return null;
 	return 'Not available from a phone.';
+}
+/** What main asks for a phone's call: the rules of every remote device, but for `webClientRows`, then the phone's own. */
+export function phoneCallRefusal(channel: string, args: readonly unknown[]): string | null {
+	const row = ipcInvokeRows.get(channel);
+	return (
+		(row && webClientRows.has(row.method) ? null : remoteCallRefusal(channel)) ??
+		webCallRefusal(channel, args)
+	);
+}
+/** spec/remote-access-and-mobile#phone-client-rows: a client-class event that reaches a phone besides the remote-class ones. */
+export function webClientEvent(channel: string): boolean {
+	const row = ipcSubscribeRows.get(channel);
+	return Boolean(row && webClientRows.has(row.method));
 }
 /** Whether an event of this channel may reach a phone. */
 export function webEventAllowed(channel: string): boolean {

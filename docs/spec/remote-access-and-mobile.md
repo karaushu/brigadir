@@ -590,7 +590,8 @@ The phone is a remote control, not a development environment. It is for answerin
 | Agent usage (subscription limits) and context % in the composer                                                                                     | The note chat, tasks from a note, `Copy as file`, the note's `/` menu and list helpers |
 | Notes: the list by project, reading (Markdown preview with checkboxes), writing, a note's project, deleting                                         | Reordering to-dos, a task from a to-do, a reminder's sound                             |
 | Todo: the lists by project, to-dos with their descriptions, checking, reminders                                                                     | New schedules, editing and deleting them                                               |
-| Schedules: the list, the runs, `Run now`, `Pause`, the answer to a missed run                                                                       | Bots and the Brigadir chat, the Slack section                                          |
+| Schedules: the list, the runs, `Run now`, `Pause`, the answer to a missed run                                                                       | Making and setting up bots, their memory and archive, the Slack section                |
+| Bots: their requests, the chats with Brigadir and the bots, pause and resume                                                                        | Confirming a setting, tokens and setups in a bot's chat                                |
 
 <a id="phone-network"></a>
 
@@ -718,10 +719,15 @@ The phone is a remote control, not a development environment. It is for answerin
 | `listNotes`, `readNote`, `searchNotes`, `createNote`, `writeNote`, `setNoteProject`, `deleteNote`, `onNotesChanged`                                                                                  | `allow` ([Notes](#phone-notes)). The note chat, `noteMenu`, the note's copy, project and attach menus and `linkNoteTask` stay `deny`                                                    |
 | `todoLists`, `createTodoList`, `renameTodoList`, `setTodoListProject`, `deleteTodoList`, `addTodoItem`, `updateTodoItem`, `removeTodoItem`, `restoreTodoItem`, `moveTodoItemToList`, `onTodoChanged` | `allow` ([Todo](#phone-todo)). `placeTodoItem`, `stepTodoItem` and the menus stay `deny`                                                                                                |
 | `listSchedules`, `readScheduleRuns`, `setSchedulePaused`, `runScheduleNow`, `resolveScheduleMissed`, `onSchedulesChanged`                                                                            | `allow` ([Schedules](#phone-schedules)). `createSchedule`, `editSchedule` and `deleteSchedule` stay `deny`                                                                              |
+| `readBots`, `readBrigadirChat`, `stopBrigadirChat`, `onBotsChanged`, `onBrigadirEvent`                                                                                                               | `allow` ([Bots](#phone-bots))                                                                                                                                                           |
+| `createBrigadirChat`, `sendBrigadirChat`                                                                                                                                                             | A chat without a project; a message without attachments                                                                                                                                 |
+| `answerBrigadirCard`                                                                                                                                                                                 | Only `reply`, `decline`, `start`, `cancel`, `joint`. Not `apply` (a setting) and not `secret`                                                                                           |
+| `botAction`                                                                                                                                                                                          | Only `chat`, `pause` and `trigger` with `approve`, `dismiss`, `skip` or `catchUp`                                                                                                       |
 | `openMainTree`                                                                                                                                                                                       | `allow`: the hidden main-tree record for PR writes without a task                                                                                                                       |
 | `onRemoteMenu`, `onRemoteDialog`, `answerRemoteUi`                                                                                                                                                   | `allow`: menus and message boxes appear as sheets. Folder, file and page-dialog requests are answered `null`                                                                            |
 | Remote access, slack, appearance, layout writes, `collapseCrew`, `restartApp`                                                                                                                        | `deny`                                                                                                                                                                                  |
 
+- **The bots' rows are the one exception to the class.** <a id="phone-client-rows"></a>They are class `client`: a computer that connects talks to its own Brigadir. A phone has no Brigadir of its own, so for a phone, and for no other device, the rows named in `webClientRows` run on the machine, and the two bot events reach it. Every other `client` row stays refused for a phone, as for a computer.
 - A phone never takes control and never puts up the cover. Single-client calls are answered with no effect.
 - A phone is a device in `Devices`. Its access is equivalent to a shell through an agent: hiding ignored files is a convenience, not a security boundary.
 
@@ -749,7 +755,7 @@ The phone is a remote control, not a development environment. It is for answerin
 
 - **The app.** `renderer-mobile/app.tsx` mounts `MobileApp` on the sign-in connection and sets `window.brigadir = createDesktopBridge(...)` over the WebSocket transport. Shared renderer modules (`session-read`, `session-events`, `markdown`, `ui/`) work unchanged.
 - **Navigation is a stack in `history`.**
-  - Routes: `#/` (Home), `#/p/<project>` (and `/pr`), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`, `#/notes`, `#/notes/<note>` ([Notes](#phone-notes)), `#/todo`, `#/todo/<list>` ([Todo](#phone-todo)), and `#/schedules`, `#/schedules/<project>/<schedule>` ([Schedules](#phone-schedules)).
+  - Routes: `#/` (Home), `#/p/<project>` (and `/pr`), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`, `#/notes`, `#/notes/<note>` ([Notes](#phone-notes)), `#/todo`, `#/todo/<list>` ([Todo](#phone-todo)), `#/schedules`, `#/schedules/<project>/<schedule>` ([Schedules](#phone-schedules)), and `#/bots`, `#/bots/<bot>`, `#/bots/<bot>/<chat>` ([Bots](#phone-bots)).
   - URLs hold only opaque ids issued by main, never paths. A URL with broken `%`-encoding opens Home.
   - An open sheet is its own history entry.
   - System back (iOS edge swipe, Android button or gesture), the sheet's × (`ui/PopupClose` with `touch`: a 16 × in a 44 target with a 30 `--tint2` circle, labelled "Close"), a swipe down on the handle or header (> 25 % of the sheet height or a quick flick) and Esc from a keyboard all call `history.back()`.
@@ -776,9 +782,9 @@ The phone is a remote control, not a development environment. It is for answerin
   - The filter is the same three states (`sidebarMatches`) as a grouped sheet.
   - The first row is `{count} waiting`. It counts `needs-you` tasks across projects, including waiting crew workers. Tapping it opens the task if there is only one, and turns on the needs-you filter otherwise.
   - "+" in the header starts a new task in the last opened project, and "+" on a frame uses that frame's project.
-- **Sections.** <a id="phone-sections"></a>Under the banners, above the project frames, one row of equal tiles (`ui/SectionTiles`): `Notes`, `Schedules`, `Todo`, in the rail's order. A tile is 72 pt high on `--tint`: the section's glyph in the accent and at the end a count (notes, schedules, open to-dos), the name under them. The whole tile opens the section.
-  - A tile shows only while its module is on at the machine (`readSettings` at sign-in and at each reconnect). With no module on there is no row.
-  - An amber dot stands before the count of `Todo` while a reminder is due, and of `Schedules` while a missed run waits for an answer; a red one while a schedule's last run failed.
+- **Sections.** <a id="phone-sections"></a>Under the banners, above the project frames, equal tiles (`ui/SectionTiles`): `Notes`, `Schedules`, `Bots`, `Todo`, in the rail's order. Up to three stand in one row: a tile is 72 pt high on `--tint`, with the section's glyph in the accent, at the end a count (notes, schedules, bots, open to-dos), and the name under them. Four make two rows of two, 48 pt high, with the name beside the glyph, so no name is cut on a narrow phone. The whole tile opens the section.
+  - A tile shows only while its module is on at the machine (`readSettings` at sign-in and at each reconnect). `Bots` has no module and always shows.
+  - An amber dot stands before the count of `Todo` while a reminder is due, of `Schedules` while a missed run waits for an answer, and of `Bots` while a bot has a request for you; a red one while a schedule's last run failed.
 - **Project frames.** The chevron (30 pt, with a 44 pt target) collapses the frame. The rest of the header opens the project.
 - **Crews.** The foreman card has worker rows under it (`crewWorkerRows`, 44 pt). A foreman whose worker waits turns amber (`A worker is waiting for you`), stands in the needs-you group and passes that filter. [Crew](crew.md).
 - **Quota pill** in the header (`readQuota`/`onQuotaChanged`).
@@ -971,6 +977,31 @@ The machine's [scheduled tasks](notifications-slack-notes-and-schedules.md#sched
   - A failed action says so under the buttons: `Could not start the run.`, `Could not save the schedule.`
   - A schedule deleted elsewhere shows `The schedule was deleted`.
 - The lists follow `schedules:changed` and are read again each minute while a Schedules screen is open, so `in 25 min` stays true.
+
+<a id="phone-bots"></a>
+
+### Bots
+
+[The bots](bots.md) of the machine, Brigadir first: their requests to answer, their chats to read and write in. A bot is made, set up and deleted on the computer.
+
+- **Entry.** The `Bots` tile of [Home](#phone-sections), with the count of bots; it opens `#/bots`.
+- **Bots screen.** The nav bar: back to Home and the title `Bots`. First `Needs you · N` with the requests of all bots, then the bots: the bot's icon, its name, and the second line — `Paused`, else its latest chat's title, else `No chats yet`. States: loading rows, `Could not load bots.`, and the cached list dimmed while the machine is away.
+- **A request** is a card with the bot's icon and name, the request's title and its project or destination. It is answered in place:
+  - a question: its choices, or a field with `Reply`, and `Decline`;
+  - a proposed task: the prompt, `Decline` and `Start`;
+  - a trigger's run: `Decline` and `Start` (`Send` for a message), `Skip` and `Run once` for a missed one;
+  - a review: its PR and what it waits for; `Open task` opens the review's chat;
+  - lost access says `Continue on the computer.`
+  - A request with a chat also has `Open chat`. A refused answer says `Could not answer the request.` in the card.
+- **Bot screen** (`#/bots/<bot>`). The nav bar: back to `Bots`, the name (`Paused` under it), and "+" (`New chat`), absent while the bot is paused. Then the bot's requests, `Pause bot` / `Resume bot`, and its chats, newest first, with their age. Archived chats stay on the computer.
+- **Chat** (`#/bots/<bot>/<chat>`; `#/bots/<bot>/new` is one not made yet). The nav bar: back to the bot, the chat's title with the bot's name under it.
+  - The person's messages, the bot's text, a line per tool (`Changed a setting`), the cards and the turn's end, as in the computer's chat. The log follows the answer while it stands at its end.
+  - The bottom field sends the message; while the bot answers, its button is `Stop`. In a [joint chat](bots.md#joint-chats) a typed message can be sent meanwhile. A new chat is made by its first message. A failed one says `Could not send the message.` and stays in the field. No attachments, `/` or `@`.
+  - A paused bot has `Resume bot` in place of the field.
+  - Cards act where the action is a person's answer: a question, a proposed task, who takes a request, a joint chat's `Stop` / `Continue`, `Start task…` and `Add to Todo`. `Open task`, `Open note`, `Open list` and `Open {bot}’s chat` open the phone's screens.
+  - A setting that waits for confirmation shows its value before and after with `Cancel`; confirming it, a token, setup steps, a setup link and a trigger's draft say `Continue on the computer.`
+  - A chat deleted elsewhere shows `The chat was deleted`.
+- Links open the phone's browser, a `brigadir://task` link the task's chat.
 
 <a id="phone-connection"></a>
 

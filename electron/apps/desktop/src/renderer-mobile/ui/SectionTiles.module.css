@@ -1,4 +1,5 @@
-/* spec/remote-access-and-mobile#phone-sections: equal tiles in one row, the whole tile is the button. */
+/* spec/remote-access-and-mobile#phone-sections: equal tiles, the whole tile is the button. Up to three stand in one row; four make two rows of two, so a name
+   has room on a narrow phone, with the name beside the glyph. */
 .tiles {
 	display: grid;
 	grid-auto-flow: column;
@@ -27,6 +28,10 @@
 .tile:active {
 	background: var(--segment-press);
 }
+.tiles:has(> :nth-child(4)) {
+	grid-auto-flow: row;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .top {
 	display: flex;
 	align-items: center;
@@ -49,4 +54,21 @@
 .count {
 	font-weight: 400;
 	font-variant-numeric: tabular-nums;
+}
+/* The glyph, the name, then the dot and the count: the head's parts join the name in one line. */
+.tiles:has(> :nth-child(4)) > .tile {
+	flex-direction: row;
+	align-items: center;
+	height: 48px;
+}
+.tiles:has(> :nth-child(4)) .top {
+	display: contents;
+}
+.tiles:has(> :nth-child(4)) .top > svg {
+	order: -2;
+}
+.tiles:has(> :nth-child(4)) .name {
+	order: -1;
+	flex: 0 1 auto;
+	min-width: 0;
 }

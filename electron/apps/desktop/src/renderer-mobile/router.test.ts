@@ -165,3 +165,20 @@ describe('note sheets and leaving a deleted note (spec/remote-access-and-mobile#
 		expect(history.go).toHaveBeenLastCalledWith(-1);
 	});
 });
+
+describe('bot addresses (spec/remote-access-and-mobile#phone-bots)', () => {
+	it('writes each route as an address that reads back as the same route', () => {
+		const routes: Route[] = [
+			{ screen: 'bots' },
+			{ screen: 'bot', botId: 'brigadir' },
+			{ screen: 'bot-chat', botId: 'brigadir', chatId: null },
+			{ screen: 'bot-chat', botId: 'scout', chatId: '11111111-1111-4111-8111-111111111111' },
+		];
+		for (const route of routes) expect(router.parseRoute(router.routeHash(route))).toEqual(route);
+	});
+	it('falls back to the section for anything that is not an id', () => {
+		for (const id of ['.', 'a%2Fb', '%E0'])
+			expect([id, router.parseRoute(`#/bots/${id}`)]).toEqual([id, { screen: 'bots' }]);
+		expect(router.parseRoute('#/bots/scout/a%2Fb')).toEqual({ screen: 'bot', botId: 'scout' });
+	});
+});

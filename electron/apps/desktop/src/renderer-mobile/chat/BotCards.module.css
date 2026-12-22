@@ -1,0 +1,67 @@
+/* spec/remote-access-and-mobile#phone-bots: what a bot's card adds to the chat cards (Cards.module.css): the head with a tile, buttons that wrap. */
+.head {
+	padding-bottom: 8px;
+}
+.title {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.mark {
+	flex: none;
+	display: flex;
+	color: var(--fg2);
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+.actions > * {
+	flex: 1 1 auto;
+}
+/* The question's field and buttons; a disabled one while the answer is on its way. 16 px keeps iOS from zooming. */
+.reply {
+	flex: 1 1 100%;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.reply input {
+	flex: 1 1 100%;
+	font-size: 16px;
+}
+.reply button {
+	flex: 1 1 auto;
+}
+.before {
+	color: var(--fg2);
+}
+.line {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+.dot {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 50%;
+}
+.assignment {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 4px 0;
+}
+.speaker {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 14px;
+}
+.speaker > time {
+	font-size: 13px;
+	color: var(--fg2);
+}

@@ -19,6 +19,7 @@ const bridge = {
 	readSettings: vi.fn(),
 	listNotes: vi.fn(async () => []),
 	listSchedules: vi.fn(async () => []),
+	readBots: vi.fn(async () => ({ bots: [] })),
 	todoLists: vi.fn<() => Promise<TodoList[]>>(),
 	onSessionEvent: vi.fn(() => () => {}),
 };
@@ -39,7 +40,12 @@ const names = () => store.getState().todo?.map((item) => item.name);
 
 describe('sections', () => {
 	it('reads only the sections whose module is on', () => {
-		expect(store.getState().modules).toEqual({ notes: false, schedules: true, todo: true });
+		expect(store.getState().modules).toEqual({
+			notes: false,
+			schedules: true,
+			bots: true,
+			todo: true,
+		});
 		expect(bridge.listNotes).not.toHaveBeenCalled();
 		expect(store.getState().notes).toBeNull();
 		expect(store.getState().schedules).toEqual([]);

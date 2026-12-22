@@ -452,7 +452,7 @@ A fact is saved at once; the person sees it where it came from and can take it b
   Brigadir’s chats default to Shared. Task memory passes and Slack use Shared. Other bots’ chats default to their own layer.
   A moved entry carries a move ID and bot ID. The private document keeps the original and any replaced entry for Undo in `moves`.
 - `~/.brigadir/assistant/memory.json` ([rule 10](../../AGENTS.md)): `{schemaVersion: 1, entries: [{id, kind, text, project?, person?: {name, slackId?}, source: {kind: 'chat' | 'slack' | 'task' | 'manual', chat?, task?: {projectId, id}, turn?, permalink?, channel?}, created, updated, used?, seen, overrides?, previous?, move?, undone?: {text, removed?}}]}`. `project` is the project's id. `undone` marks a notice taken back: `removed` — a new fact, out of memory but kept for its `Undone` row (the oldest go past 200); without it — an updated fact whose old text is back. At most 1000 facts; past that a save is refused with `Memory is full. Forget some facts.`. Text that looks like a secret is refused with `This looks like a secret: secrets are never kept.`
-- Main owns the file; the renderer reads it through `memory:read` and `memory:changed` and changes it through `memory:action` (`edit`, `forget`, `undo`, `add`, `restore`, `seen`). Remote clients get none of it, as with the Brigadir chat.
+- Main owns the file; the renderer reads it through `memory:read` and `memory:changed` and changes it through `memory:action` (`edit`, `forget`, `undo`, `add`, `restore`, `seen`). Remote clients, the phone included, get none of it.
 
 <a id="later"></a>
 ## Later

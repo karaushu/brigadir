@@ -71,3 +71,27 @@ it("gives a window of another machine only this machine's client-class events, a
 	expect(device.send).toHaveBeenLastCalledWith('remote:control', { self: true });
 	expect(clients.list()).toHaveLength(2);
 });
+it("gives a phone the bots' events and no other client-class one; a computer gets none (spec/remote-access-and-mobile#phone-client-rows)", () => {
+	const clients = new Clients();
+	const make = (kind: 'computer' | 'phone') => ({
+		id: kind,
+		local: false,
+		device: { id: kind, name: kind, kind },
+		events: 'remote' as const,
+		send: vi.fn(() => true),
+		owns: () => false,
+	});
+	const phone = make('phone'),
+		computer = make('computer');
+	clients.add(phone);
+	clients.add(computer);
+	clients.broadcast('bots:changed', {});
+	clients.broadcast('brigadir:event', {});
+	clients.broadcast('memory:changed', {});
+	clients.broadcast('appearance:changed', {});
+	expect(phone.send.mock.calls.map((call) => (call as unknown[])[0])).toEqual([
+		'bots:changed',
+		'brigadir:event',
+	]);
+	expect(computer.send).not.toHaveBeenCalled();
+});

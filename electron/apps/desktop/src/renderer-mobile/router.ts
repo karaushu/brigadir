@@ -5,7 +5,8 @@
  * gave it, never a path. A project's PR segment is `#/p/<project>/pr`, a PR from its list `#/p/<project>/pr/<repo>/<number>`
  * (spec/remote-access-and-mobile#phone-pr-list). Notes are `#/notes` and `#/notes/<note>` (spec/remote-access-and-mobile#phone-notes), to-dos
  * `#/todo` and `#/todo/<list>` (spec/remote-access-and-mobile#phone-todo), schedules `#/schedules` and `#/schedules/<project>/<schedule>`
- * (spec/remote-access-and-mobile#phone-schedules). An open sheet is one more entry with
+ * (spec/remote-access-and-mobile#phone-schedules), bots `#/bots`, `#/bots/<bot>` and `#/bots/<bot>/<chat>`, `new` for a chat not
+ * made yet (spec/remote-access-and-mobile#phone-bots). An open sheet is one more entry with
  * the same address, so «back» closes it first.
  */
 import { useSyncExternalStore } from 'react';
@@ -27,6 +28,10 @@ export type Route =
 	/** spec/remote-access-and-mobile#phone-schedules: the schedules, one of a project by its id. */
 	| { screen: 'schedules' }
 	| { screen: 'schedule'; projectId: string; scheduleId: string }
+	/** spec/remote-access-and-mobile#phone-bots: the bots, one bot, its chat — null for a new one. */
+	| { screen: 'bots' }
+	| { screen: 'bot'; botId: string }
+	| { screen: 'bot-chat'; botId: string; chatId: string | null }
 	| { screen: 'tool'; projectId: string; taskId: string; tool: Tool; item?: string };
 export type Sheet =
 	| { kind: 'filter' }
@@ -95,6 +100,16 @@ export function parseRoute(hash: string): Route {
 		return id.test(parts[1] ?? '') && scheduleId.test(parts[2] ?? '')
 			? { screen: 'schedule', projectId: parts[1]!, scheduleId: parts[2]! }
 			: { screen: 'schedules' };
+	if (parts[0] === 'bots') {
+		if (!id.test(parts[1] ?? '')) return { screen: 'bots' };
+		return id.test(parts[2] ?? '')
+			? {
+					screen: 'bot-chat',
+					botId: parts[1]!,
+					chatId: parts[2] === 'new' ? null : parts[2]!,
+				}
+			: { screen: 'bot', botId: parts[1]! };
+	}
 	if (parts[0] === 'p' && id.test(parts[1] ?? '')) {
 		if (parts[2] === 'pr' && id.test(parts[3] ?? '') && prNumber.test(parts[4] ?? ''))
 			return {
@@ -146,6 +161,12 @@ export function routeHash(route: Route): string {
 			return '#/schedules';
 		case 'schedule':
 			return `#/schedules/${route.projectId}/${route.scheduleId}`;
+		case 'bots':
+			return '#/bots';
+		case 'bot':
+			return `#/bots/${route.botId}`;
+		case 'bot-chat':
+			return `#/bots/${route.botId}/${route.chatId ?? 'new'}`;
 	}
 }
 const listeners = new Set<() => void>();

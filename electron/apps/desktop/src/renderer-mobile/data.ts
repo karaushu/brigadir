@@ -19,10 +19,11 @@ export async function loadWorkspace() {
 const readers = {
 	notes: async () => ({ notes: await window.brigadir.listNotes() }),
 	schedules: async () => ({ schedules: await window.brigadir.listSchedules() }),
+	bots: async () => ({ bots: await window.brigadir.readBots() }),
 	todo: async () => ({ todo: await window.brigadir.todoLists() }),
 };
 /** The newest read of a section wins: an older answer that comes later is dropped. */
-const asked = { notes: 0, schedules: 0, todo: 0 };
+const asked = { notes: 0, schedules: 0, bots: 0, todo: 0 };
 /** To-do changes on their way: a read begun before one lands would put the old state back for a moment. */
 let writing = 0;
 async function reload(section: SectionModule) {
@@ -45,7 +46,8 @@ export async function loadSections() {
 	try {
 		const { notes, schedules, todo } = (await window.brigadir.readSettings()).settings.modules;
 		useMobile.getState().setSections({
-			modules: { notes, schedules, todo },
+			// The bots have no module: the section is always there.
+			modules: { notes, schedules, bots: true, todo },
 			...(notes ? {} : { notes: null }),
 			...(schedules ? {} : { schedules: null }),
 			...(todo ? {} : { todo: null }),
@@ -81,6 +83,11 @@ export function useMachineSync(connection: Connection) {
 		const stopSections = [
 			window.brigadir.onNotesChanged(() => void reload('notes')),
 			window.brigadir.onSchedulesChanged(() => void reload('schedules')),
+			window.brigadir.onBotsChanged((bots) => {
+				// The event carries the state: a read begun before it is older.
+				asked.bots++;
+				useMobile.getState().setSections({ bots });
+			}),
 			window.brigadir.onTodoChanged(() => void reload('todo')),
 		];
 		let refresh: ReturnType<typeof setTimeout> | undefined,
@@ -112,6 +119,7 @@ export function useMachineSync(connection: Connection) {
 				away = setTimeout(() => setLink('off'), 5000);
 			} else {
 				setLink('on');
+				useMobile.getState().setSections({ links: useMobile.getState().links + 1 });
 				void loadWorkspace();
 				void loadSections();
 				readQuota();

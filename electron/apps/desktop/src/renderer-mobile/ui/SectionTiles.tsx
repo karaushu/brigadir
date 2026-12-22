@@ -1,8 +1,9 @@
 /**
- * spec/remote-access-and-mobile#phone-sections: Home's way into the machine's other sections — one row of equal tiles, a tile per module that is on: its glyph,
+ * spec/remote-access-and-mobile#phone-sections: Home's way into the machine's other sections — equal tiles, one per module that is on: its glyph,
  * its count, a dot while something there waits for the person.
  */
 import {
+	botRequests,
 	openTodoItems,
 	scheduleState,
 	t,
@@ -22,6 +23,7 @@ import s from './SectionTiles.module.css';
 const looks: Record<SectionModule, { glyph: GlyphName; name: MessageKey; route: Route }> = {
 	notes: { glyph: 'note', name: 'Notes', route: { screen: 'notes' } },
 	schedules: { glyph: 'schedule', name: 'Schedules', route: { screen: 'schedules' } },
+	bots: { glyph: 'bots', name: 'Bots', route: { screen: 'bots' } },
 	todo: { glyph: 'todo', name: 'Todo', route: { screen: 'todo' } },
 };
 type Waits = { tone: string; label: MessageKey } | null;
@@ -38,17 +40,21 @@ export function schedulesWait(schedules: readonly ScheduleSummary[], tasks: Agen
 	return null;
 }
 export function SectionTiles({ locale }: { locale: Locale }) {
-	const { modules, notes, schedules, todo, workspace } = useMobile();
+	const { modules, notes, schedules, bots, todo, workspace } = useMobile();
 	const on = sectionModules.filter((module) => modules[module]);
 	if (!on.length) return null;
 	const counts: Record<SectionModule, number | undefined> = {
 		notes: notes?.length,
 		schedules: schedules?.length,
+		bots: bots?.bots.length,
 		todo: todo?.reduce((sum, list) => sum + openTodoItems(list).length, 0),
 	};
 	const waits: Record<SectionModule, Waits> = {
 		notes: null,
 		schedules: schedulesWait(schedules ?? [], workspace?.tasks ?? []),
+		bots: botRequests(bots?.bots ?? []).length
+			? { tone: 'var(--amber)', label: 'Needs you' }
+			: null,
 		todo: todoWaits(todo ?? []),
 	};
 	return (
@@ -76,7 +82,7 @@ export function SectionTiles({ locale }: { locale: Locale }) {
 							)}
 							<span className={s.count}>{counts[module]}</span>
 						</span>
-						<span className="ell">{t(locale, name)}</span>
+						<span className={`ell ${s.name}`}>{t(locale, name)}</span>
 					</button>
 				);
 			})}

@@ -1530,3 +1530,93 @@ test('the phone adds, checks, deletes and restores to-dos, and answers and pause
 		await work.close();
 	}
 });
+
+test('the phone talks to a bot, answers its question and its proposal, and pauses it; its settings stay on the machine @area:settings', async ({}, info) => {
+	test.setTimeout(120_000);
+	const port = await freePorts(),
+		webPort = port + 2,
+		at = await machine('studio', true, 'Nightly check');
+	const work = await launch(at, port, {
+		BRIGADIR_REMOTE_WEB_HOST: 'localhost',
+		BRIGADIR_REMOTE_WEB_PORT: String(webPort),
+		BRIGADIR_TEST_AGENT: resolve('packages/transport/fixtures/agent.mjs'),
+		BRIGADIR_FIXTURE_SCENARIO: 'bot-chat',
+	});
+	let device: Awaited<ReturnType<typeof phoneAt>> | null = null;
+	try {
+		const machineWindow = await work.firstWindow();
+		await machineWindow.evaluate(async () => {
+			await window.brigadir.setRemoteAccess(true, 'correct horse battery');
+			return window.brigadir.setRemotePhone(true);
+		});
+		device = await phoneAt(`http://localhost:${webPort}/`, info.outputPath('profile'));
+		const { page } = device;
+		await pairPhone(machineWindow, page, 'Phone Dev');
+		await page.locator('[data-signin]').click();
+		await expect(state(page)).toHaveAttribute('data-state', 'app');
+		await page.locator('[data-section="bots"]').click();
+		await page.locator('[data-bot-row="brigadir"]').click();
+		await page.getByRole('button', { name: 'New chat' }).first().click();
+
+		// The first message makes the chat; Stop ends the answer.
+		const say = async (text: string) => {
+			await page.locator('[data-comment-box] textarea').fill(text);
+			await page.locator('[data-comment-send]').click();
+		};
+		await say('fixture-hold');
+		await expect(page.locator('[data-chat]')).toContainText('Looking at the runs', {
+			timeout: 30_000,
+		});
+		await expect(page.locator('[data-bot-chat]')).not.toHaveAttribute('data-bot-chat', 'new');
+		await page.locator('[data-stop]').click();
+		await expect(page.locator('[data-bot-done]')).toHaveCount(1, { timeout: 30_000 });
+
+		// A question is answered in the chat, a proposal from the list of what waits for the person.
+		await say('fixture-ask');
+		const question = page.locator('[data-bot-card="question"]');
+		await question.getByRole('textbox').fill('release');
+		await question.getByRole('button', { name: 'Reply' }).click();
+		await expect(page.locator('[data-chat]')).toContainText('Heard:', { timeout: 30_000 });
+		await expect(question).toContainText('release');
+		await say('fixture-task');
+		await expect(page.locator('[data-bot-start]')).toBeVisible({ timeout: 30_000 });
+		await page.goBack();
+		await page.goBack();
+		const requests = page.locator('[data-bot-requests] [data-bot-card]');
+		await requests.getByRole('button', { name: 'Start' }).click();
+		await expect(requests).toHaveCount(0, { timeout: 30_000 });
+		await expect
+			.poll(() =>
+				machineWindow.evaluate(async () =>
+					(await window.brigadir.readWorkspace()).tasks.map((task) => task.title)
+				)
+			)
+			.toContain('Fix the menu import');
+
+		await page.locator('[data-bot-row="brigadir"]').click();
+		await page.locator('[data-bot-pause]').click();
+		await expect
+			.poll(() =>
+				machineWindow.evaluate(async () => (await window.brigadir.readBots()).bots[0]?.bot.paused)
+			)
+			.toBe(true);
+		// Setting a bot up and reading its memory stay on the computer.
+		const refused = (call: 'rename' | 'memory') =>
+			page.evaluate(
+				(call) =>
+					(call === 'rename'
+						? window.brigadir.botAction({ kind: 'update', id: 'brigadir', patch: { name: 'Mine' } })
+						: window.brigadir.readMemory()
+					).then(
+						() => 'allowed',
+						(error: Error) => error.message
+					),
+				call
+			);
+		expect(await refused('rename')).toContain('Not available from a phone');
+		expect(await refused('memory')).not.toBe('allowed');
+	} finally {
+		await device?.app.close();
+		await work.close();
+	}
+});

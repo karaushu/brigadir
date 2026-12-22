@@ -113,7 +113,7 @@ See also [layer rules](spec/architecture-and-platform.md#layer-rules).
 
 - **One table.** `packages/core/src/ipc-channels.ts` has one row per `DesktopBridge` method: `kind` (`invoke`,
   `subscribe`, `local`), channel, class (`remote` runs on the working machine, `client` on the machine that shows the
-  window), optional `remote: 'forbidden' | 'guarded'`, and for invokes the runtime validator. `ipcTableHash()` is
+  window; a phone may run the few of `webClientRows`), optional `remote: 'forbidden' | 'guarded'`, and for invokes the runtime validator. `ipcTableHash()` is
   part of the remote handshake.
 - **Preload** calls `createDesktopBridge` with a transport; the renderer gets named methods only. The generic
   `invoke(channel, args)` never leaves the preload. One `ipcRenderer` listener per channel fans out to subscribers.

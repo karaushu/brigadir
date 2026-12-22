@@ -9,7 +9,7 @@ import {
 	ipcTableHash,
 	normalizePairingCode,
 	remoteCallRefusal,
-	webCallRefusal,
+	phoneCallRefusal,
 	type RemoteNotice,
 } from '@brigadir/core';
 import { fromBase64Url, toBase64Url } from './base64';
@@ -100,8 +100,7 @@ async function machine(web: Partial<WebDeps> = {}): Promise<Phone> {
 		// What main's dispatch does for a device and a phone (desktop/main/dispatch.ts has its own test).
 		dispatch: async (peer, channel, args) => {
 			const refusal =
-				remoteCallRefusal(channel) ??
-				(peer.kind === 'phone' ? webCallRefusal(channel, args) : null);
+				peer.kind === 'phone' ? phoneCallRefusal(channel, args) : remoteCallRefusal(channel);
 			if (refusal) throw new Error(refusal);
 			phone.calls.push(channel);
 			const own = await phone.answer?.(channel);

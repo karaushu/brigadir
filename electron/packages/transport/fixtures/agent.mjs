@@ -264,6 +264,7 @@ connection = agent({name:'fixture'})
    return {stopReason:'end_turn'};
   }
   // spec/notifications-slack-notes-and-schedules#notes: a note's chat — the message after «The person writes:»; `edit` asks to edit the note's file and adds a line.
+  if(scenario==='bot-chat')return botChat(text,client);
   if(text.includes('\n<note>\n'))return noteChat(text,client);
   if(text.startsWith('auth')){record('auth-prompt',{text,signedOut:signedOut()});if(signedOut()){await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Failed to authenticate: OAuth session expired and could not be refreshed'}});throw RequestError.authRequired();}await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:`Signed in: ${text}`}});return {stopReason:'end_turn'};}
   if(text==='quota'){
@@ -573,6 +574,20 @@ async function backgroundMonitor(text,client){
   return {stopReason:'end_turn'};
  }
  return {stopReason:'end_turn'};
+}
+// spec/remote-access-and-mobile#phone-bots `bot-chat`: a bot's chat — `fixture-ask` asks the person, `fixture-task` proposes a task, `fixture-hold` waits for Stop.
+async function botChat(text,client){
+ const say=chunk=>update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:chunk}});
+ const call=/fixture-(ask|task|hold)/g,word=[...text.matchAll(call)].at(-1)?.[1];
+ if(word==='hold'){await say('Looking at the runs…');await new Promise(resolve=>{release=resolve;});release=undefined;return {stopReason:'cancelled'};}
+ if(!word){await say('Two checks failed since yesterday:\n\n- `e2e / linux` — a **flaky** wait\n- `unit` — a real failure in the menu import');return {stopReason:'end_turn'};}
+ const config=mcpServers.find(s=>s.name==='brigadir'),mcp=new Client({name:'fixture',version:'1.0.0'}),controller=new AbortController();release=()=>controller.abort();
+ try{
+  await mcp.connect(new StdioClientTransport({command:config.command,args:config.args,env:{...process.env,...Object.fromEntries(config.env.map(e=>[e.name,e.value]))}}));
+  const result=await mcp.callTool(word==='ask'?{name:'ask_user',arguments:{question:'Which branch should I check?'}}:{name:'create_task',arguments:{projects:['repo'],title:'Fix the menu import',prompt:'The unit check fails in the menu import. Find the cause and fix it.'}},undefined,{signal:controller.signal,timeout:600000});
+  await say(`Heard: ${result.content?.[0]?.text??''}`);return {stopReason:'end_turn'};
+ }catch(e){if(controller.signal.aborted)return {stopReason:'cancelled'};throw e;}
+ finally{await mcp.close();release=undefined;}
 }
 // spec/notifications-slack-notes-and-schedules#notes: the note chat's agent. The file comes from the prompt; `edit` asks permission, then appends a line to the note.
 async function noteChat(text,client){

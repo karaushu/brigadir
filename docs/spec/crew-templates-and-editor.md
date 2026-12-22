@@ -131,7 +131,7 @@ The product works without any own role. There is one built-in role per set of ri
 
 | Id | Name | Tree |
 | --- | --- | --- |
-| `review` | Review crew | Foreman → `Astra` (reviewer, Codex `gpt-6-astra`, high) and `Opus` (reviewer, Claude `opus`, high). This is the PR review crew; see [Pull requests and CI](pull-requests-and-ci.md). |
+| `review` | Review crew | Foreman → `Astra` (reviewer, Codex `astra`, high) and `Opus` (reviewer, Claude `opus`, high). This is the PR review crew; see [Pull requests and CI](pull-requests-and-ci.md). |
 
 The app ships no crew of developers. A tree of developers and reviewers chosen before the task is read fits the person's guess, not the task; an `Auto` task reads the task first, writes the code itself and hires only for independent parts ([Crew](crew.md#auto)). A person who knows the shape up front keeps their own crews.
 
@@ -141,7 +141,7 @@ Rules:
 
 - Built-in instructions are versioned with the code, like the foreman brief.
 - Built-in When to use lines are stored in English, given to agents in English, and shown in the interface language through the message catalog.
-- Foreman, Developer and Reviewer have no fixed model: empty `choices` means the provider's default model at launch. Senior developer, Tester, Technical writer and Security reviewer ship with a model (and the first and the last with an effort), like the nodes of the Review crew; the values are catalog ids, and a catalog without them shows the usual amber substitution (see [Choices at launch](#launch-check)).
+- Foreman, Developer and Reviewer have no fixed model: empty `choices` means the provider's default model at launch. Senior developer, Tester, Technical writer and Security reviewer ship with a model (and the first and the last with an effort), like the nodes of the Review crew; the values are catalog ids or a word for the newest model of that name, and a catalog without them shows the usual amber substitution (see [Choices at launch](#launch-check)).
 - A person **can change the provider, model and effort of every built-in role**, Senior developer and the specialists included. The name, rights, When to use and instructions stay the app's. The overlay is stored in `templates/builtin/<id>.json` as `{ schemaVersion: 1, template: { id, provider?, choices?, choiceNames? } }` and replaces the app's provider and choices whole. Saving an overlay equal to the app's values deletes the file. **Reset** in the library does that; it is offered while the role differs from the app's values. See also the built-in role overlay in [Agents and providers](agents-and-providers.md).
 - A person **can edit a built-in crew in place**: its agents, their templates, models, zones, additions and check edges. The id and the name stay the app's. The edited crew is stored whole in `templates/builtin/<id>.json` as `{ schemaVersion: 2, template }` ([Documents and older files](#schema)), a crew document under the built-in id with `builtin: true`, and stands in for the app's crew everywhere a crew is picked by id: the launch sheet, the PR review, schedules. Saving a tree equal to the app's deletes the file. **Reset** in the library does that; it is offered while the tree differs from the app's. A file that is not a valid crew, or fails `crewIssues` against the agent library, is reported as an issue and the app's crew is used. **Save as crew template** from the editor still saves a copy under a new id.
 - Deleting a built-in crew only **hides** it (`templates/builtin/hidden-crews.json`, `{ schemaVersion: 1, crews: [...] }`); its edits stay on disk. **Restore built-in crews** brings every hidden crew back, edited as it was.
@@ -247,7 +247,9 @@ JSON is validated at the persistence boundary and on import. A TypeScript type a
 
 The snapshot keeps the **requested** choices. When a worker actually starts, its host checks each requested option against the catalog of the freshly started session. It applies the valid options with `setOption` / `setMode`. It records `effectiveChoices` and `unavailableOptions` in the worker record (`crew-workers.json`), and the agent runs with the provider's default for anything it could not apply. `requestedChoices` and the snapshot are never rewritten. There is no automatic provider substitution.
 
-Before the start, the launch sheet already checks the resolved crew against each provider's catalog. Each value is checked against the options of that agent's own model, because effort levels differ per model. Every node with an unknown value is shown in amber: "Model «{model}» is unavailable in {provider} — {agent} starts with the provider default." The substitution is always visible, never silent.
+A model may be requested as **one word** (`astra`). When the catalog has no entry with exactly that value, the word stands for the newest entry whose value or name says it, by the version number in it (`offeredValue`). The Review crew names its Codex model this way, so a new Astra needs no change of the app, and a person without it gets the newest one their catalog has. `effectiveChoices` records the entry that ran; the crew editor shows it. A model a person picked is an exact value and never moves to a newer one.
+
+Before the start, the launch sheet already checks the resolved crew against each provider's catalog. Each value is checked against the options of that agent's own model, because effort levels differ per model. Every node with a value the catalog cannot resolve is shown in amber: "Model «{model}» is unavailable in {provider} — {agent} starts with the provider default." The substitution is always visible, never silent.
 
 <a id="roster"></a>
 ## Crew roster in the brief

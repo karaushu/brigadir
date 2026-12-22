@@ -12,6 +12,7 @@ import {
 	effortLevel,
 	effortRank,
 	templateFit,
+	offeredValue,
 } from './agent-options';
 import type { AgentOption } from './agent';
 it('orders only advertised options without changing labels or losing unknown options', () => {
@@ -258,4 +259,43 @@ it('ranks an effort among the levels of its model and says what work a template 
 	expect(templateFit('developer', null)).toBe('scoped');
 	expect(templateFit('reviewer', effortRank(levels, 'low'))).toBe('lead');
 	expect(templateFit('foreman', null)).toBe('lead');
+});
+it('takes a model given as one word as the newest entry of that name, and leaves every other value alone (spec/crew-templates-and-editor#launch-check)', () => {
+	const model = (...choices: [string, string][]): AgentOption => ({
+		id: 'model',
+		category: 'model',
+		name: 'Model',
+		description: null,
+		kind: 'select',
+		value: choices[0]![0],
+		choices: choices.map(([value, name]) => ({ value, name, description: null, group: null })),
+	});
+	const codex = model(
+		['gpt-6-astra', 'GPT-6 Astra'],
+		['gpt-6.3-astra', 'GPT-6.3 Astra'],
+		['gpt-6.2-astra', 'GPT-6.2 Astra'],
+		['gpt-6.4-sol', 'GPT-6.4 Sol']
+	);
+	expect(offeredValue(codex, 'astra')).toBe('gpt-6.3-astra');
+	expect(offeredValue(model(['gpt-6-astra', 'GPT-6 Astra']), 'astra')).toBe('gpt-6-astra');
+	// A model the person picked stays, also when a newer one is there; a word nothing says stays unknown.
+	expect(offeredValue(codex, 'gpt-6-astra')).toBe('gpt-6-astra');
+	expect(offeredValue(codex, 'gpt-5-astra')).toBe('gpt-5-astra');
+	expect(offeredValue(codex, 'terra')).toBe('terra');
+	expect(offeredValue(codex, undefined)).toBeUndefined();
+	// An entry that is the word itself wins; versions compare by number, and a date is no version.
+	expect(offeredValue(model(['claude-opus-5-6', 'Opus 5.6'], ['opus', 'Opus']), 'opus')).toBe(
+		'opus'
+	);
+	expect(
+		offeredValue(
+			model(
+				['claude-opus-4-20250514', 'Opus 4'],
+				['claude-opus-4-9', 'Opus 4.9'],
+				['claude-opus-4-10', 'Opus 4.10']
+			),
+			'opus'
+		)
+	).toBe('claude-opus-4-10');
+	expect(offeredValue({ ...codex, id: 'effort', category: 'effort' }, 'astra')).toBe('astra');
 });

@@ -6,6 +6,7 @@ import {
 	specWhenToUse,
 	isTesterPart,
 	isArbiterNodeId,
+	ownInstructions,
 	type CrewCompose,
 	type CrewSpec,
 	type CrewSpecAgent,
@@ -37,6 +38,15 @@ ${testsRule}
 Research: when you hand a question about the code to a subagent, do not research the same question yourself while it runs. End your message and wait: its result arrives on its own. Run it in the foreground instead when your next step depends on it. Your session lives through the whole crew, so every file you read yourself is carried by every later step; the subagent reads in its own context and returns only the answer.
 
 Rules: permissions go to the human, substantive questions from workers come to you. Never modify files yourself. Accept a part only after reading its report.`;
+/** spec/crew#pr-review-brief: the core of a foreman whose crew reviews a pull request. What to read and where the findings go is in the task's prompts. */
+const reviewForemanCore = `You are the foreman of a pull request review. You change no code. Each of your reviewers reads the whole pull request on its own; you merge what they found and leave each finding once, as the task's prompts say.
+
+- There is no plan to propose and nothing to split: start each reviewer with create_worker_task and its name. The reviewer sees nothing of this conversation, so its prompt stands on its own. Each reviewer has one task for the whole review: for another pass, after you accepted its report, call create_worker_task again with the same name.
+- Reports arrive by themselves when a reviewer finishes a turn; do not poll task_status in a loop. Read each with read_report, and accept it with accept_task once you have what you need from it.
+- Answer a reviewer's question with prompt_task and the questionId from the message. Permissions go to the human.`;
+/** spec/crew#pr-review-brief: the rules of a reviewer that reviews a pull request; they stand in for the rules of its rights, which are about a colleague's report. */
+const prReviewerRules =
+	'You review a pull request on your own and write no code. Report only something wrong in the change, with its evidence. Your findings go into your last message, in the form your task prompt asks for: there is no report of another agent to check, so do not call submit_review or approve. Do not fix things yourself.';
 const rolePlace = (agent: CrewSpecAgent, parent: CrewSpecAgent | null, parentLabel: string) => {
 	const lines = [`You are \`${agent.name}\`${parent ? `, you work for \`${parentLabel}\`` : ''}.`];
 	lines.push(
@@ -122,6 +132,13 @@ function roster(agent: CrewSpecAgent): string {
 	};
 	return `Your agents: ${agent.agents.map(describe).join(', ')}. Pass \`agent\` to create_worker_task and propose_plan. Give each part to the agent whose when-to-use line and zone fit it. ${modelLadder} Reports come to you after their checks pass. Reviewers get no part of the code.`;
 }
+/** spec/crew#pr-review-brief: the reviewers of a PR review; each reads the whole change, so there is nothing to match to a model. */
+function reviewRoster(agent: CrewSpecAgent): string {
+	const reviewers = agent.agents.map(
+		(child) => `\`${child.name}\` (${[...whenToUse(child), specModel(child)].join('; ')})`
+	);
+	return `Your reviewers: ${reviewers.join(', ')}. Pass the name as \`agent\` to create_worker_task.`;
+}
 /** spec/crew#compose: the roster of the approved crew, sent with the plan decision. */
 export function rosterBrief(spec: CrewSpec): string {
 	return roster(spec.root);
@@ -156,10 +173,25 @@ export function composeBrief(palette: CrewCompose): string {
 }
 /** Foreman or lead brief: the code core, the roster of this branch, the tools of its crew (spec/agents-and-providers#tools-awareness), then the template
  *  instructions and the node's addition (spec/crew-templates-and-editor#snapshot). */
-export function foremanBrief(spec: CrewSpec, nodeId: string, tools?: WorkspaceTools): string {
+export function foremanBrief(
+	spec: CrewSpec,
+	nodeId: string,
+	tools?: WorkspaceTools,
+	prReview = false
+): string {
 	const agent = findSpecAgent(spec.root, nodeId);
 	if (!agent || agent.role !== 'foreman') throw new Error('Not a foreman node');
 	const parent = specParent(spec.root, nodeId);
+	// spec/crew#pr-review-brief: the root of a PR review gives out no parts, so the plan, the tests and the smoke are not its business.
+	if (prReview && !parent)
+		return [
+			reviewForemanCore,
+			reviewRoster(agent),
+			agent.instructions.trim(),
+			agent.extraInstructions.trim(),
+		]
+			.filter(Boolean)
+			.join('\n\n');
 	const sections = [foremanCore];
 	if (parent)
 		sections.push(
@@ -173,20 +205,36 @@ export function foremanBrief(spec: CrewSpec, nodeId: string, tools?: WorkspaceTo
 	return sections.join('\n\n');
 }
 /** Worker `.context`: template instructions, the node's addition, and its place in the tree without models (spec/crew#worker-context). */
-export function workerContext(spec: CrewSpec, nodeId: string, tools?: WorkspaceTools): string {
+export function workerContext(
+	spec: CrewSpec,
+	nodeId: string,
+	tools?: WorkspaceTools,
+	prReview = false
+): string {
 	const agent = findSpecAgent(spec.root, nodeId);
 	if (!agent) throw new Error('Unknown crew node');
-	if (agent.role === 'foreman') return foremanBrief(spec, nodeId, tools);
+	if (agent.role === 'foreman') return foremanBrief(spec, nodeId, tools, prReview);
 	const parent = specParent(spec.root, nodeId);
 	const sections: string[] = [];
-	if (agent.instructions.trim()) sections.push(agent.instructions.trim());
+	// spec/crew#pr-review-brief: a reviewer that checks no sibling reviews the pull request itself.
+	const reviewsPR =
+		prReview &&
+		agent.role === 'reviewer' &&
+		!isArbiterNodeId(agent.id) &&
+		!parent?.agents.some((sibling) => sibling.checkedBy.includes(agent.id));
+	const instructions = reviewsPR
+		? [prReviewerRules, ownInstructions('reviewer', agent.instructions).trim()]
+				.filter(Boolean)
+				.join('\n\n')
+		: agent.instructions.trim();
+	if (instructions) sections.push(instructions);
 	if (agent.extraInstructions.trim()) sections.push(agent.extraInstructions.trim());
 	sections.push(rolePlace(agent, parent, parent?.name ?? 'the foreman'));
 	if (isArbiterNodeId(agent.id))
 		sections.push(
 			'When a dispute or a question arrives, settle it as its prompt says: rule for the open findings of a review, prompt_task with the questionId for a question. You judge only what you are given: you raise no new findings and change no files.'
 		);
-	else if (agent.role === 'reviewer')
+	else if (agent.role === 'reviewer' && !reviewsPR)
 		sections.push(
 			'When a report to check arrives, call read_report and read_diff with its reviewId, then submit_review with comments or approve. You have two rounds; after that the dispute goes to your parent.'
 		);
@@ -219,7 +267,7 @@ export function autoBrief(auto: AutoTask, options: { worktree: boolean }): strin
 	} Running the tests the project already has, as the check of your own change, stays yours.`;
 	const budget = `${auto.budget.minutes} minutes of work and ${Math.round(auto.budget.tokens / 1000)}k tokens`;
 	const sections = [
-		`You do this task yourself: read the task and the code, then write the code. Do not plan aloud for a small task: a small task, or one chain of dependent steps, you do from start to end without a plan to approve and without questions.`,
+		`You do this task yourself: read the task and the code, then write the code. The class you state with set_task_class decides whether a plan needs approval first; a small task needs none.`,
 		`You may also hire workers: agents that each take one part of the task in a worktree of their own and work at the same time as you. Hire only when the task has two or more parts that are independent (each writes its own files, and none needs another's result to start) and each part is large enough to pay for a session of its own: a worker starts with none of your context and reads the code again. You may hire at any moment of the task, not only at its start, and keep the rest of the work yourself.`,
 		// spec/crew#auto-move: a task in the project's checkout moves into a worktree when its hire is approved.
 		...(options.worktree

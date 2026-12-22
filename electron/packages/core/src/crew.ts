@@ -292,8 +292,9 @@ export const builtinCrewTemplates: readonly CrewTemplate[] = [
 					name: 'Astra',
 					template: reviewerTemplateId,
 					provider: 'codex',
-					choices: { configOptions: { model: 'gpt-6-astra', reasoning_effort: 'high' } },
-					choiceNames: { model: '6 Astra', reasoning_effort: 'High' },
+					// spec/crew-templates-and-editor#launch-check: a word, so the newest Astra of the catalog reviews.
+					choices: { configOptions: { model: 'astra', reasoning_effort: 'high' } },
+					choiceNames: { model: 'Astra', reasoning_effort: 'High' },
 				},
 				{
 					id: 'opus',

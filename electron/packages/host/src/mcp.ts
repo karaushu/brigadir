@@ -1341,7 +1341,11 @@ export function serveMcp(
 				mcpTools(role, modules.current(), review, hidden.current(), modules.slackBot?.() ?? null),
 			// spec/agents-and-providers#tools-awareness: what the agent has besides its own tools, from the modules on now and the role of the session.
 			instructions: () =>
-				toolsInstructions(role, { ...modules.current(), slackBot: modules.slackBot?.() ?? null }),
+				toolsInstructions(role, {
+					...modules.current(),
+					slackBot: modules.slackBot?.() ?? null,
+					prReview: review,
+				}),
 			subscribe: (listener) => {
 				const off = modules.subscribe(listener),
 					offHidden = hidden.subscribe(listener);

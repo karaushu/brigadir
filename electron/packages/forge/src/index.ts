@@ -439,7 +439,7 @@ export class Forge {
 			throw new ForgeError('Invalid pull request response');
 		}
 	}
-	/* spec/pull-requests-and-ci#review-modal, spec/pull-requests-and-ci#merge: writes to GitHub happen only on a person's action; each returns the error in GitHub's words. */
+	/* spec/pull-requests-and-ci#review-form, spec/pull-requests-and-ci#merge: writes to GitHub happen only on a person's action; each returns the error in GitHub's words. */
 	private slug(repository: ForgeRepository) {
 		const [owner, name] = repository.name.split('/');
 		if (!owner || !name || !/^[\w.-]+$/.test(owner) || !/^[\w.-]+$/.test(name))

@@ -19,6 +19,13 @@ One renderer, `renderer/ui/Rows.tsx`, serves both heavy surfaces: the conversati
 | Bottom alignment | `alignBottom`: a short conversation sits at the bottom of the viewport (grows bottom-up like a chat); the diff grows top-down. |
 | Companion | `RowsNav` (offsets, `scrollTo`, `scrollToOffset`, `toEnd`) lets the turn rail drive the view like a scrollbar. |
 
+<a id="streaming-cost"></a>
+**A streaming reply costs its own row, not the history.** However long the conversation is:
+
+- A chunk of the agent's text, or a change of its call, replaces only its own row (`activityProjector`). Rows before the last boundary of the log are settled and are not laid into groups or parsed again (`displayProjector`). Any other record folds the journal again; so does a subagent's own text or call.
+- Everything that reads facts and not text (the queue, cards that wait, turns, options, the crew) reads the journal without message chunks and context sizes (`factRecords`). That array stays the same object while only text streams, so nothing is computed from it again and mounted rows are not re-rendered.
+- The task view around the chat does not hold streamed records, so a chunk does not re-render it.
+
 Rule: a wrapper that lays content out at a width other than the one it occupies must not have its own size (it must not change sibling layout).
 
 <a id="find-in-view"></a>

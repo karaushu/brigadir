@@ -592,12 +592,12 @@ export type DesktopBridge = {
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey
 	): Promise<import('./pull-requests').PRReviewDraft>;
-	/** spec/projects-and-board#pr-mode: whether a review was started here for a project's PR; key — `prKeyOf(scopeId, number)`, a PR without a review file is absent. */
+	/** spec/pull-requests-and-ci#pr-queue: whether a review was started here for a project's PR; key — `prKeyOf(scopeId, number)`, a PR without a review file is absent. */
 	readPullRequestReviewStates(
 		projectId: string,
 		refs: import('./pull-requests').PRRefKey[]
 	): Promise<Record<string, import('./pr-board').PRLocalReview>>;
-	/** spec/projects-and-board#pr-mode: the modal writes «Viewed» progress into the PR's review file. */
+	/** spec/pull-requests-and-ci#pr-queue: the modal writes «Viewed» progress into the PR's review file. */
 	notePullRequestViewed(
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey,
@@ -701,7 +701,7 @@ export type DesktopBridge = {
 		ref: import('./pull-requests').PRRefKey,
 		question: import('./pull-requests').PRAgentQuestion
 	): Promise<import('./pull-requests').PRAgentAnswer>;
-	/** spec/pull-requests-and-ci#review-modal, spec/pull-requests-and-ci#review-with-agent: `created: false` — your own PR already has a task; the prompt and the count go there. */
+	/** spec/pull-requests-and-ci#review-form, spec/pull-requests-and-ci#review-with-agent: `created: false` — your own PR already has a task; the prompt and the count go there. */
 	startPullRequestAgent(
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey,
@@ -995,7 +995,7 @@ export type DesktopBridge = {
 	): Promise<{ path: string; scope: string; scopePath: string; directory?: true }[]>;
 	readLaunchSettings(projectId: string): Promise<LaunchSettings>;
 	saveProjectView(projectId: string, view: ProjectView): Promise<Record<string, ProjectView>>;
-	/** spec/projects-and-board#pr-mode: the `Tasks` / `Pull requests` tab and the PR filter of each project (`*` — All projects). */
+	/** spec/pull-requests-and-ci#pr-queue: the `Tasks` / `Pull requests` tab and the PR filter of each project (`*` — All projects). */
 	readProjectModes(): Promise<Record<string, import('./pr-board').ProjectMode>>;
 	saveProjectMode(projectId: string, mode: import('./pr-board').ProjectMode): Promise<void>;
 	/** spec/settings-modules-and-onboarding#intro: while a shortcut is being recorded the menu gives up its accelerators, so the keys reach the recorder. */

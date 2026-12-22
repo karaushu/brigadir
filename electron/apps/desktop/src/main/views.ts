@@ -12,7 +12,7 @@ type Doc = { views: Record<string, ProjectView>; modes: Record<string, ProjectMo
 const isKey = (id: string) => id === '*' || isId(id);
 /**
  * spec/projects-and-board#board: Board/List choice persists per project (and for the combined "all projects" screen under `*`).
- * spec/projects-and-board#pr-mode: beside it, the tab (Tasks / Pull requests) and the PR filter, under `modes`.
+ * spec/pull-requests-and-ci#pr-queue: beside it, under `modes`, the filter of the PR queue in the `*` record.
  */
 export class ProjectViews {
 	private writes: Promise<unknown> = Promise.resolve();

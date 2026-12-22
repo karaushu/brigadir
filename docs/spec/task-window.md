@@ -200,7 +200,7 @@ The project tree is not a plain folder tree: a project is several git roots (roo
 | --- | --- |
 | editor groups, tabs and active tab; tool tabs | `taskColumns` (two / three columns) |
 | `chatShown`, `workShown`, `panelShown`; `panel` tab and Changes mode | `sidebarWidth`, `browserWidth`, `simulatorWidth` |
-| transcript scroll, Files tree state, Changes scroll and drafts | review modal widths, `composerCapsuleCompact`, `sidebarSection` |
+| transcript scroll, Files tree state, Changes scroll and drafts | the widths of the files and comments beside a PR diff, `composerCapsuleCompact`, `sidebarSection` |
 | `widths` override of `chatWidth`, `changesWidth`, `consoleHeight` | defaults for those three widths |
 
 - **Parking, not rebuilding.** Each task's store lives in memory keyed `projectId/id`; returning reuses the same instance, so editor buffers, pages and terminals never die. The 5 most recently opened tasks are kept; a task with a composer draft, attachments, a review or comment draft, or an unsaved or saving buffer is never evicted. An evicted task first writes its surface, then its browser views are discarded, its consoles closed and its editor files released.

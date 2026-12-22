@@ -118,7 +118,7 @@ Newline-delimited JSON-RPC (`Peer`), the same framing as ACP, two-way: either si
 | --- | --- | --- |
 | `ui` | main | everything; a new UI peer displaces the previous one and starts with no terminal subscriptions |
 | `mcp` | `mcp-relay` (`stdio: true`) | MCP session handed off to the host's MCP server; outside stdio only its task's own tools such as `ask_user` |
-| `hook` | CLI hooks, terminal transport only | `cli_hook`, `cli_statusline` |
+| `hook` | the agent's hooks | `cli_hook`, `cli_statusline` in a CLI task; `guard_tool` in a GUI task ([stop list](autonomy.md#stop-guard)) |
 | `crew` | a parent foreman host | `start_agent`, `snapshot`, `status`, `command` |
 
 - **App → host methods:** `command` (a `SessionCommand`, e.g. `answerPermission`, `answerQuestion`, `decidePlan`, `submitReview`, queue and steering commands, `checkpoint`, `shutdown`, `retire`), `status`, `snapshot` (`{afterSeq}` returns only newer records; see [snapshot pages](#snapshot-pages)), `visible` (whether the task is selected in a window), `start_agent`, `save_file`, `revert_file`, `terminal` (`read`, `unwatch`, `create`, `run`, `close-consoles`, …), `background_output`, `editor_state` / `pr_state` answers.
@@ -176,7 +176,7 @@ The agent launches the native `mcp-relay` as its MCP server. It sends a `mcp` ha
 
 - The host sends PTY output to the UI only for terminals a mounted panel subscribed to with `read`; `unwatch` (panel cleanup) stops it. `exited` and `block` events always go out. Turn anchors are attached to an event only when they change. After a reconnect main repeats `read`.
 - PTY output is fed into a headless xterm with one write in flight; output arriving meanwhile is parsed and published together. The child is paused only when over 1 MiB is queued. Events are published after parsing. The headless xterm provides `read`, turn anchors and reconnect restore; a terminal that exited keeps a serialized buffer after 60 s instead of a live headless xterm.
-- CLI hooks: macOS runs `/bin/zsh -f hook.zsh` (zsh and bash send `base64(command NUL cwd)`); Linux runs `cli-relay hook` / `cli-relay statusline`. Contract: input at most 1 MiB, role `hook` with its own token, method `cli_hook` / `cli_statusline`, stdout carries only a non-empty `result`, 8 s per reply. `hook.cjs` remains only for CLIs already running. PostToolUse and Stop reply at once and snapshots run on a separate chain before `turn.completed`; UserPromptSubmit still snapshots before replying. A failed tool snapshot is journaled as `snapshot.failed`. A changed hook command can make Codex ask once to trust hooks.
+- CLI hooks: macOS runs `/bin/zsh -f hook.zsh` (zsh and bash send `base64(command NUL cwd)`); Linux runs `cli-relay hook` / `cli-relay statusline`. Contract: input at most 1 MiB, role `hook` with its own token, method `cli_hook` / `cli_statusline`, stdout carries only a non-empty `result`, 8 s per reply. `hook.zsh guard` and `cli-relay guard` call `guard_tool` for a GUI session and wait without a limit. `hook.cjs` remains only for CLIs already running. PostToolUse and Stop reply at once and snapshots run on a separate chain before `turn.completed`; UserPromptSubmit still snapshots before replying. A failed tool snapshot is journaled as `snapshot.failed`. A changed hook command can make Codex ask once to trust hooks.
 
 <a id="persistence"></a>
 ## Data and persistence

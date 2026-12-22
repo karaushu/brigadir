@@ -286,7 +286,7 @@ export class ForgeActions {
 				auth = 'error';
 				error = 'GitHub status could not be read.';
 			}
-		// spec/pull-requests-and-ci#review-modal: a PR fix task in a worktree finds the PR's repo by name — the repo id differs in a worktree.
+		// spec/pull-requests-and-ci#review-form: a PR fix task in a worktree finds the PR's repo by name — the repo id differs in a worktree.
 		const prScopeName = task.prReview
 			? (await discoverScopes(project.path)).find((item) => item.id === task.prReview!.scopeId)
 					?.name

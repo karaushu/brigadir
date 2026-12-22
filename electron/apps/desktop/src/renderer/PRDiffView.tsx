@@ -54,8 +54,8 @@ export function PRDiffView({
 		id: number;
 	} | null;
 	/** Grows with each navigation of the host: a definition still being looked up for an earlier click is dropped. */ navigation?: number;
-	/** spec/appearance#evolution-redesign: the review modal's summary markers on this file. */ summary?: PRDiff['summary'];
-	/** spec/appearance#evolution-redesign: the review modal's compact file row in place of the diff header; a function places the layout controls. */ head?:
+	/** spec/appearance#evolution-redesign: the Code tab's summary markers on this file. */ summary?: PRDiff['summary'];
+	/** spec/appearance#evolution-redesign: the Code tab's compact file row in place of the diff header; a function places the layout controls. */ head?:
 		ReactNode | ((layout: ReactNode) => ReactNode);
 	/** spec/appearance#evolution-redesign: lines a summary link lands on. */ highlight?: {
 		start: number;

@@ -62,6 +62,29 @@ const stageRank: Record<TaskPRStage, number> = {
 	merged: 7,
 };
 
+/** The facts a stage's line is written from (`taskPRStageText`). */
+export function stagePR(pr: PullRequestSummary, stage: TaskPRStage): TaskPR {
+	const since = stage === 'merged' ? pr.closedAt : pr.createdAt;
+	return {
+		number: pr.number,
+		title: pr.title,
+		base: pr.base,
+		stage,
+		checks: stage === 'merged' ? 'none' : pr.checks,
+		...(since ? { since } : {}),
+		...(stage === 'blocked'
+			? {
+					blockedBy:
+						pr.merge === 'behind'
+							? ('behind' as const)
+							: pr.reviewDecision === 'REVIEW_REQUIRED'
+								? ('review' as const)
+								: ('rule' as const),
+				}
+			: {}),
+	};
+}
+
 /**
  * spec/sidebar#pr-line: the task's recorded pull requests (`task.pullRequests`) matched by URL to the PR list of its
  * project. A PR the list does not hold has no stage: no list, no line.
@@ -78,25 +101,7 @@ export function taskPR(
 		const stage = pr ? prStage(pr) : null;
 		if (!pr || !stage) continue;
 		if (best && stageRank[best.stage] <= stageRank[stage]) continue;
-		const since = stage === 'merged' ? pr.closedAt : pr.createdAt;
-		best = {
-			number: pr.number,
-			title: pr.title,
-			base: pr.base,
-			stage,
-			checks: stage === 'merged' ? 'none' : pr.checks,
-			...(since ? { since } : {}),
-			...(stage === 'blocked'
-				? {
-						blockedBy:
-							pr.merge === 'behind'
-								? ('behind' as const)
-								: pr.reviewDecision === 'REVIEW_REQUIRED'
-									? ('review' as const)
-									: ('rule' as const),
-					}
-				: {}),
-		};
+		best = stagePR(pr, stage);
 	}
 	return best;
 }

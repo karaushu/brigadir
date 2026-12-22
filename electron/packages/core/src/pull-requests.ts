@@ -464,7 +464,7 @@ export type PRReviewDraft = {
 		at: string;
 		head?: string;
 	} | null;
-	/** spec/projects-and-board#pr-mode: the «Viewed» progress the modal recorded last; the PR card on the board shows it without fetching files. */
+	/** spec/pull-requests-and-ci#pr-queue: the «Viewed» progress the modal recorded last; the PR card on the board shows it without fetching files. */
 	viewed?: { n: number; of: number };
 	/** spec/pull-requests-and-ci#review-posting: the agent's comments that are in the PR — posted by the agent or sent by the person; the last 200. */
 	posted?: PRPostedComment[];
@@ -590,8 +590,11 @@ export type PRSummaryItem = {
 	end: number | null;
 	text: string;
 };
+/** spec/pull-requests-and-ci#pr-chapters: a logical part of the PR — its files in the order to read them. */
+export type PRChapter = { title: string; why: string; files: string[] };
 export type PRSummary = {
 	headSha: string;
+	/** The PR as a chain of parts; an older cache, or an answer without them, has none. */ chapters?: PRChapter[];
 	/** spec/appearance#evolution-redesign: the TL;DR, two or three short sentences; an older cache has none. */ headline?: string;
 	/** What changed and why. */ done: PRSummaryItem[];
 	/** Risky spots. */ watch: PRSummaryItem[];
@@ -617,11 +620,57 @@ export function isPRAgentQuestion(value: unknown): value is PRAgentQuestion {
 				value.question.length <= 8000))
 	);
 }
+/** A file belongs to the first part that names it; a part without a title or a file of the PR is dropped. */
+function parseChapters(value: unknown, files: readonly string[]): PRChapter[] {
+	const taken = new Set<string>(),
+		line = (text: unknown, limit: number) =>
+			typeof text === 'string' ? text.trim().replace(/\s+/g, ' ').slice(0, limit) : '';
+	return (Array.isArray(value) ? (value as unknown[]) : [])
+		.flatMap((item) => {
+			if (!isRecord(item) || !Array.isArray(item.files)) return [];
+			const title = line(item.title, 120);
+			if (!title) return [];
+			const own: string[] = [];
+			for (const name of item.files as unknown[]) {
+				if (typeof name !== 'string') continue;
+				const matches = files.includes(name)
+					? [name]
+					: files.filter((file) => file.endsWith(`/${name}`));
+				// A name two files share is not guessed.
+				if (matches.length !== 1 || taken.has(matches[0]!)) continue;
+				taken.add(matches[0]!);
+				own.push(matches[0]!);
+			}
+			return own.length ? [{ title, why: line(item.why, 400), files: own }] : [];
+		})
+		.slice(0, 12);
+}
+/**
+ * spec/pull-requests-and-ci#pr-chapters: the PR's files by the parts of its summary, in reading order. Files no part names (new since the
+ * summary, or left out by the agent) come last under `null`; without parts there is one group, in the order given.
+ */
+export function chapterFiles<T extends { path: string }>(
+	files: readonly T[],
+	chapters: readonly PRChapter[] | undefined
+): { chapter: PRChapter | null; files: T[] }[] {
+	const byPath = new Map(files.map((file) => [file.path, file])),
+		groups: { chapter: PRChapter | null; files: T[] }[] = [];
+	for (const chapter of chapters ?? []) {
+		const own = chapter.files.flatMap((path) => {
+			const file = byPath.get(path);
+			byPath.delete(path);
+			return file ? [file] : [];
+		});
+		if (own.length) groups.push({ chapter, files: own });
+	}
+	if (byPath.size) groups.push({ chapter: null, files: [...byPath.values()] });
+	return groups;
+}
 /** Parses the summary JSON from the agent's text; paths are PR files only, the rest of the text is not lost. */
 export function parsePRSummary(
 	text: string,
 	files: readonly string[]
-): Pick<PRSummary, 'headline' | 'done' | 'watch' | 'check' | 'minutes'> {
+): Pick<PRSummary, 'headline' | 'chapters' | 'done' | 'watch' | 'check' | 'minutes'> {
 	const known = new Set(files),
 		item = (value: unknown): PRSummaryItem | null => {
 			if (!isRecord(value) || typeof value.text !== 'string' || !value.text.trim()) return null;
@@ -644,8 +693,12 @@ export function parsePRSummary(
 		};
 	try {
 		const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-		if (isRecord(json) && (Array.isArray(json.done) || Array.isArray(json.watch))) {
-			const minutes = Number(json.minutes);
+		if (
+			isRecord(json) &&
+			(Array.isArray(json.done) || Array.isArray(json.watch) || Array.isArray(json.chapters))
+		) {
+			const minutes = Number(json.minutes),
+				chapters = parseChapters(json.chapters, files);
 			return {
 				// spec/appearance#evolution-redesign: the TL;DR of the column — two or three short sentences, one paragraph.
 				headline:
@@ -656,6 +709,7 @@ export function parsePRSummary(
 								.join(' ')
 								.slice(0, 600)
 						: '',
+				...(chapters.length ? { chapters } : {}),
 				done: (Array.isArray(json.done) ? json.done : [])
 					.map(item)
 					.filter((value): value is PRSummaryItem => value !== null)

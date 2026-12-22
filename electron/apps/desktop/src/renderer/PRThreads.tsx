@@ -27,7 +27,7 @@ const markdown = new MarkdownIt({ html: false, linkify: true, breaks: false }).u
 markdown.renderer.rules.image = (tokens, index) =>
 	markdown.utils.escapeHtml(tokens[index]?.content ?? '');
 export const PRLinkContext = createContext<((url: string) => void) | null>(null);
-/** spec/pull-requests-and-ci#review-modal: a comment's first line as plain text for a one-line row — the Markdown marks left out. */
+/** spec/pull-requests-and-ci#review-form: a comment's first line as plain text for a one-line row — the Markdown marks left out. */
 export function commentLine(text: string) {
 	const line = (text.trim().split('\n')[0] ?? '').replace(
 		/^\s*(#{1,6}\s+|>\s*|[-*+]\s+|\d+[.)]\s+)/,

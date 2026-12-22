@@ -53,7 +53,7 @@ import { openTaskPR, useTaskState } from './task-state';
 import { useWorkspace } from './store';
 import { openReview, usePRReview } from './pr-review';
 import { shownFiles, isSaving } from './pr-viewed';
-import { PRReviewFooter } from './PRReviewModal';
+import { PRReviewFooter } from './PRReviewFooter';
 import { usePullRequests } from './PullRequests';
 import { refreshFlight } from './refresh-flight';
 import { Glyph } from './ui/Glyph';
@@ -574,7 +574,7 @@ function PRListView({
 			toastError(t(locale, 'Could not open the menu.'));
 			return;
 		}
-		// spec/appearance#evolution-redesign: the review modal of this PR, as «Start review» of the panel's footer opens it.
+		// spec/appearance#evolution-redesign: the code of this PR, as «Start review» of the panel's footer opens it.
 		if (action === 'review') openReview(task, ref);
 		// spec/pull-requests-and-ci#pr-row-menu: the launch dialog, or the live review task of this PR.
 		if (action === 'agent-review' && onAgentReview)
@@ -1338,7 +1338,7 @@ function PRDetailView({
 }
 /**
  * A PR file with «Viewed» (spec/pull-requests-and-ci#pr-files): the row button spans the whole row (rule 15), the 24 px checkbox lies over its left
- * end. One look in the PR panel and in the review modal (spec/appearance#evolution-redesign, rule 17).
+ * end. One look in the PR panel and in the Code tab (spec/appearance#evolution-redesign, rule 17).
  */
 export function PRFileRow({
 	file,
@@ -1653,6 +1653,7 @@ export function AgentReviewButton({
 	number,
 	title,
 	action = 'review',
+	iconOnly = false,
 	run,
 	onOpenReview,
 }: {
@@ -1663,8 +1664,9 @@ export function AgentReviewButton({
 	repo?: string | null;
 	number: number;
 	title: string;
-	/** spec/appearance#evolution-redesign: from the review modal it is «agent suggestions in review», its own row of Customize per action. */
+	/** spec/appearance#evolution-redesign: from the Code tab it is «agent suggestions in review», its own row of Customize per action. */
 	action?: 'review' | 'reviewSuggestions';
+	/** A narrow row: the glyph alone, the name in its tooltip. */ iconOnly?: boolean;
 	run(choice: ReviewChoice): Promise<boolean>;
 	onOpenReview(review: AgentTask): void;
 }) {
@@ -1673,6 +1675,16 @@ export function AgentReviewButton({
 	);
 	if (live) {
 		const status = taskStatusLabel(live, locale);
+		if (iconOnly)
+			return (
+				<IconButton
+					data-open-review
+					label={t(locale, 'Open the review')}
+					hint={status}
+					onClick={() => onOpenReview(live)}>
+					<StatusIcon status={live.status} label={status} size={12} />
+				</IconButton>
+			);
 		return (
 			<Button data-open-review title={status} onClick={() => onOpenReview(live)}>
 				<StatusIcon status={live.status} label={status} size={12} />
@@ -1681,11 +1693,15 @@ export function AgentReviewButton({
 			</Button>
 		);
 	}
+	const launch = () => openReviewLaunch({ projectId, scopeId, number, title, action, start: run });
+	if (iconOnly)
+		return (
+			<IconButton data-agent-review label={t(locale, 'Review with an agent…')} onClick={launch}>
+				<Glyph name="generate" size={12} />
+			</IconButton>
+		);
 	return (
-		<Button
-			data-agent-review
-			aria-label={t(locale, 'Review with an agent…')}
-			onClick={() => openReviewLaunch({ projectId, scopeId, number, title, action, start: run })}>
+		<Button data-agent-review aria-label={t(locale, 'Review with an agent…')} onClick={launch}>
 			<Glyph name="generate" size={11} />
 			<span className={styles.wide}>{t(locale, 'Review with an agent…')}</span>
 			<span className={styles.narrow}>{t(locale, 'With an agent…')}</span>

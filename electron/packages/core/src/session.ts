@@ -384,6 +384,8 @@ export type SessionEvent =
 			reason: AutonomyReturnReason;
 			ref?: AutonomyRef;
 	  }
+	/** spec/autonomy#stop-guard: Brigadir cannot hold this session's commands; the stop list is only the agent's instruction. */
+	| { kind: 'autonomy.unguarded' }
 	/** spec/tasks#agent-created-tasks: `create_task` waits on a card; `task` is the created task, `null` — the person declined or the turn stopped. */
 	| { kind: 'task.proposal.requested'; proposal: TaskProposal }
 	| { kind: 'task.proposal.resolved'; id: string; task: TaskProposalResult }
@@ -1004,4 +1006,30 @@ export function waitsForPerson(inputs: PendingInputs) {
 		inputs.crewModels.length > 0 ||
 		inputs.budget !== null
 	);
+}
+/** The records a reply streams by the hundred: chunks of text and the context size after them. */
+export const isStreamedRecord = ({ event }: EventRecord) =>
+	event.kind === 'message.delta' || event.kind === 'usage.changed';
+/**
+ * spec/chat#streaming-cost: the journal without its streamed records, for everything that reads facts and not text. While only text
+ * streams the array stays the same object, so what is computed from it stays too. A journal whose last seen record is no
+ * longer in place starts over.
+ */
+export function factRecords() {
+	let seen: readonly EventRecord[] = [],
+		facts: EventRecord[] = [];
+	return (records: readonly EventRecord[]): EventRecord[] => {
+		if (records === seen) return facts;
+		const continues =
+				seen.length > 0 &&
+				records.length >= seen.length &&
+				records[seen.length - 1] === seen[seen.length - 1],
+			added = (continues ? records.slice(seen.length) : records).filter(
+				(record) => !isStreamedRecord(record)
+			);
+		if (!continues) facts = added;
+		else if (added.length) facts = [...facts, ...added];
+		seen = records;
+		return facts;
+	};
 }

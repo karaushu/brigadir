@@ -286,6 +286,7 @@ const checks: Record<string, Check> = {
 		{ point: isAutonomyPoint, reason: isAutonomyReturnReason, level: isAutonomyLevel },
 		{ ref: (v) => isAutonomyRef(v) && isRecord(v) && v.kind !== 'decision' }
 	),
+	'autonomy.unguarded': object({}),
 	'task.proposal.requested': object({ proposal: isTaskProposal }),
 	'task.proposal.resolved': object({ id: text, task: isTaskProposalResult }),
 	'turn.started': object(

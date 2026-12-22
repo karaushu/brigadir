@@ -1053,6 +1053,13 @@ export function openTaskPullRequests(task: AgentTask, scopeId: string | null) {
 	parked.set(key, store);
 	store.setState({ panel: 'prs', panelShown: true, prFilter: scopeId, prOpen: null });
 }
+/** spec/pull-requests-and-ci#pr-overview: a document of the work area by its key — a PR page opened from outside the task's window. */
+export function openTaskDocument(task: Pick<AgentTask, 'projectId' | 'id'>, selected: string) {
+	const key = `${task.projectId}/${task.id}`,
+		store = parked.get(key) ?? makeState(task as AgentTask);
+	parked.set(key, store);
+	store.setState({ selected, surface: 'diff' });
+}
 /** spec/pull-requests-and-ci#review-with-agent: a new review task opens straight on its PR. */
 export function openTaskPR(
 	task: AgentTask,

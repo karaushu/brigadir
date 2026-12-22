@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { CommentText, commentLine } from './PRThreads';
 
-// spec/pull-requests-and-ci#review-modal: a draft's one-line row shows the first line as plain text, without the marks.
+// spec/pull-requests-and-ci#review-form: a draft's one-line row shows the first line as plain text, without the marks.
 describe('commentLine', () => {
 	it('takes only the first line', () => {
 		expect(commentLine('First line\nSecond line\nThird')).toBe('First line');
@@ -36,7 +36,7 @@ describe('commentLine', () => {
 	});
 });
 
-// spec/pull-requests-and-ci#review-modal: suggestion cards and «What GitHub gets» render comment text as Markdown (GFM without raw HTML, no network images).
+// spec/pull-requests-and-ci#review-form: suggestion cards and «What GitHub gets» render comment text as Markdown (GFM without raw HTML, no network images).
 describe('CommentText', () => {
 	const render = (text: string) => renderToStaticMarkup(<CommentText text={text} />);
 

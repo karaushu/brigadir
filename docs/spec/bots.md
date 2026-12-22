@@ -799,7 +799,7 @@ the author's task fixes; GitHub holds the PR.
 ### Which PRs
 
 - Triggers (off until the person turns them on): `Review requested from you`; `PR opened` and `Ready for review`, both
-  with `Only PRs from Brigadir tasks` on. Scopes that combine: `Waiting for you` (the PR board's filter), `From
+  with `Only PRs from Brigadir tasks` on. Scopes that combine: `Waiting for you` (your review was asked), `From
   Brigadir tasks` (`task.pullRequests`), `Other pull requests` (off by default; `Authors` filter). Drafts and bot
   authors are excluded by default. Include bots opts into bot authors. Other pull requests uses the Authors filter.
 - Discovery is the [PR watch](pull-requests-and-ci.md#pr-watch) every minute while the Pull requests module is on; no
@@ -827,11 +827,11 @@ the author's task fixes; GitHub holds the PR.
   | PR | Where findings go |
   | --- | --- |
   | from a live Brigadir task | one batch to that task's agent through [Hand to the agent](pull-requests-and-ci.md#hand-to-agent) (PR, reviewed commit, locations, finding ids); private findings stay private; the task's permissions decide whether a push needs confirmation |
-  | the person's own, no live task | the person, with `Hand to the agent to fix` in the review modal |
+  | the person's own, no live task | the person, with `Hand to the agent to fix` in [Finish review](pull-requests-and-ci.md#finish-review) |
   | a teammate's | GitHub: drafts (`Save drafts`), eligible comments (`Leave a comment`), or `Request changes` |
   | a teammate with a verified Slack identity | optionally one short DM from the bot after GitHub got the feedback, including drafts the person sent |
 
-- `Request changes`: `Never` · `Ask before sending` (default; the review modal with `What GitHub gets`) ·
+- `Request changes`: `Never` · `Ask before sending` (default; `Finish review` with `What GitHub gets`) ·
   `Automatically` (only with direct posting, the global `prComments` given to the agent and the repo allowed; only for
   a verified blocking defect). When line comments are posted, the formal review is a short summary pointing to them.
 - **Re-review**: a new head queues one review of the difference from the last reviewed head (a rewritten branch: a full

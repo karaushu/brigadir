@@ -1,52 +1,39 @@
 /**
- * spec/projects-and-board#pr-mode: the project screen's «Pull requests» tab — every PR of the project's repos (or of all open projects) in Draft /
- * Open / In review / Closed, the PR badge on a task card, and the review modal over the project screen. The cards share the
- * task cards' shell (ProjectScreen.module.css, rule 17); the list is the same columns in rows.
+ * spec/pull-requests-and-ci#pr-queue: the PRs of the open projects as the queue reads them, the PR badge on a task card, and where the page of a PR in
+ * the section sends its work.
  */
 import { useEffect, useRef, useState } from 'react';
 import {
-	draftCount,
 	handedCount,
 	isOpenPR,
-	prColumns,
+	liveReviewTask,
 	prKeyOf,
 	prTask,
-	relativeAge,
 	reviewStarted,
 	t,
 	type AgentTask,
 	type ForgeAuth,
-	liveReviewTask,
 	type Locale,
-	type MessageKey,
-	type PRColumn,
-	type PRFilter,
 	type PRLocalReview,
 	type PRMenuAction,
 	type PRRefKey,
-	type ProjectView,
 	type PullRequestSummary,
 	type RepoPullRequests,
-	type WorkspaceSnapshot,
 } from '@brigadir/core';
-import { Avatar } from './ui/Avatar';
-import { BranchName } from './ui/BranchName';
-import { Button } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
-import { PRStateGlyph, PRMarkGlyph } from './ui/PRGlyphs';
-import { ProjectIcon } from './ui/ProjectIcon';
+import { PRStateGlyph } from './ui/PRGlyphs';
 import { resolveToast, showToast, toastError } from './ui/Toast';
 import { ChecksGlyph, openReviewTask } from './PullRequestPanel';
 import { openReviewLaunch, type ReviewChoice } from './ReviewLaunch';
-import { repoName } from './ui/RepoPicker';
-import { PRReviewModal } from './PRReviewModal';
-import { closeReview, openReview, useReviewOpen } from './pr-review';
+import type { PRCodeHost } from './PRCode';
+import type { OverviewLinks } from './PROverview';
 import { openTaskPR } from './task-state';
 import { deliverPrompt, prFixQuickTask } from './pr-agent';
+import { startConflicts } from './pr-conflicts';
+import { showPRTab } from './pr-review';
+import { selectSectionPR, sectionPR, sectionTask } from './pr-section';
 import { useWorkspace } from './store';
 import type { QuickTaskRequest } from './QuickTask';
-import s from './ProjectScreen.module.css';
-import links from './RelayLinks.module.css';
 import p from './ProjectPRs.module.css';
 
 export type BoardPR = {
@@ -56,7 +43,7 @@ export type BoardPR = {
 	pr: PullRequestSummary;
 	local: PRLocalReview | null;
 };
-/** A repo of the board: the main tree's repo of one project (spec/projects-and-board#pr-mode). */
+/** A repo of the board: the main tree's repo of one project (spec/pull-requests-and-ci#pr-queue). */
 export type BoardRepo = RepoPullRequests & { projectId: string };
 type BoardState = {
 	items: BoardPR[];
@@ -123,7 +110,7 @@ export function useBoardPRs(projectIds: readonly string[], enabled: boolean, loc
 			failed,
 		}));
 		const text = t(locale, 'Could not load pull requests.');
-		// spec/projects-and-board#pr-mode: one toast when reading stops working, not one a minute.
+		// spec/pull-requests-and-ci#pr-queue: one toast when reading stops working, not one a minute.
 		if (failed && !failedBefore.current)
 			toastError(text, {
 				action: {
@@ -173,363 +160,6 @@ export function mainTreeTask(projectId: string) {
 	return task;
 }
 
-export const prColumnLabels: Record<PRColumn, MessageKey> = {
-	draft: 'Draft (column)',
-	open: 'Open (column)',
-	review: 'In review (column)',
-	closed: 'Closed (column)',
-};
-const columnHints: Record<PRColumn, MessageKey> = {
-	draft: 'No drafts',
-	open: 'No open PRs',
-	review: 'Nobody is reviewing yet',
-	closed: 'Nothing closed in 7 days',
-};
-const reviewerLabel = {
-	APPROVED: 'Approved',
-	CHANGES_REQUESTED: 'Changes requested',
-	COMMENTED: 'Commented',
-	REQUESTED: 'Review requested',
-} as const;
-
-function Reviewers({ pr, locale }: { pr: PullRequestSummary; locale: Locale }) {
-	return (
-		<>
-			{pr.reviewers.flatMap((reviewer) => {
-				if (!(reviewer.state in reviewerLabel)) return [];
-				const label = t(locale, reviewerLabel[reviewer.state as keyof typeof reviewerLabel]);
-				return [
-					<span
-						key={reviewer.login}
-						className={p.reviewer}
-						data-review={reviewer.state}
-						title={`${label}: ${reviewer.login}`}>
-						<Avatar login={reviewer.login} />
-						{reviewer.state === 'APPROVED' && <Glyph name="check-pass" size={11} />}
-						{reviewer.state === 'CHANGES_REQUESTED' && <Glyph name="review-changes" size={11} />}
-						{reviewer.state === 'COMMENTED' && <Glyph name="bubble" size={11} />}
-					</span>,
-				];
-			})}
-		</>
-	);
-}
-
-/** «Your review · 2 drafts · 4/6 viewed» — the review started here, continued in the modal (spec/projects-and-board#pr-mode). */
-function YourReview({
-	local,
-	locale,
-	onClick,
-}: {
-	local: PRLocalReview;
-	locale: Locale;
-	onClick(): void;
-}) {
-	const parts = [
-		local.drafts ? draftCount(locale, local.drafts) : '',
-		local.viewed?.n
-			? t(locale, '{v}/{t} viewed')
-					.replace('{v}', String(local.viewed.n))
-					.replace('{t}', String(local.viewed.of))
-			: '',
-	].filter(Boolean);
-	return (
-		<button
-			type="button"
-			className={p.yours}
-			title={t(locale, 'Continue your review')}
-			data-your-review
-			onClick={(event) => {
-				event.stopPropagation();
-				onClick();
-			}}>
-			<Glyph name="review" size={12} />
-			{t(locale, 'Your review')}
-			{parts.length > 0 && <small>· {parts.join(' · ')}</small>}
-		</button>
-	);
-}
-
-export function PRBoard({
-	items,
-	filter,
-	view,
-	locale,
-	all,
-	workspace,
-	colors,
-	now,
-	review,
-	ready,
-	repoShown,
-}: {
-	/** spec/pull-requests-and-ci#repo-picker, spec/projects-and-board#pr-mode: the repo's name on a card only while the board holds more than one repo of its project. */
-	repoShown(item: BoardPR): boolean;
-	items: readonly BoardPR[];
-	filter: PRFilter;
-	view: ProjectView;
-	locale: Locale;
-	all: boolean;
-	workspace: WorkspaceSnapshot;
-	colors: Map<string, number>;
-	now: number;
-	review(item: BoardPR): void;
-	/** spec/projects-and-board#pr-mode: Draft → Open marks the PR ready for review. */ ready(
-		item: BoardPR
-	): Promise<void>;
-}) {
-	const columns = prColumns(items, filter, now);
-	const drag = useRef<BoardPR | null>(null),
-		ignoreClick = useRef(0),
-		[dragging, setDragging] = useState<string | null>(null),
-		[over, setOver] = useState<PRColumn | null>(null),
-		[busy, setBusy] = useState<string | null>(null);
-	const id = (item: BoardPR) => `${item.projectId}/${item.scopeId}/${item.pr.number}`;
-	const drops = (item: BoardPR | null, column: PRColumn) =>
-		!!item && item.pr.state === 'DRAFT' && column === 'open' && !busy;
-	function finishDrag() {
-		drag.current = null;
-		ignoreClick.current = performance.now() + 300;
-		setDragging(null);
-		setOver(null);
-	}
-	async function menu(item: BoardPR) {
-		let action: PRMenuAction | null;
-		const ref = { scopeId: item.scopeId, number: item.pr.number };
-		try {
-			action = await window.brigadir.pullRequestMenu(await mainTreeTask(item.projectId), ref, {
-				state: item.pr.state,
-				head: item.pr.head,
-				url: item.pr.url,
-			});
-		} catch {
-			toastError(t(locale, 'Could not open the menu.'));
-			return;
-		}
-		if (action === 'review') review(item);
-		// spec/pull-requests-and-ci#pr-row-menu: the launch dialog, or the live review task of this PR.
-		if (action === 'agent-review')
-			openReviewLaunch({
-				projectId: item.projectId,
-				scopeId: item.scopeId,
-				number: item.pr.number,
-				title: item.pr.title,
-				action: 'review',
-				start: (choice) => startAgentReview(item, locale, choice),
-			});
-		if (action === 'open-review') {
-			const review = liveReviewTask(useWorkspace.getState().workspace?.tasks ?? [], {
-				projectId: item.projectId,
-				number: item.pr.number,
-				scopeId: item.scopeId,
-			});
-			if (review) openReviewTask(review);
-		}
-		if (action === 'github')
-			void window.brigadir
-				.openPullRequestPage(item.projectId, null, item.scopeId, item.pr.number)
-				.catch(() => {});
-	}
-	return (
-		<div className={s.board} data-view={view} data-pr-board key={view}>
-			{columns.map(({ column, items: cards }) => (
-				<section
-					key={column}
-					className={s.column}
-					data-pr-column={column}
-					data-drop={over === column}
-					aria-label={t(locale, prColumnLabels[column])}
-					onDragOver={(event) => {
-						if (drops(drag.current, column)) {
-							event.preventDefault();
-							event.dataTransfer.dropEffect = 'move';
-							setOver(column);
-						} else {
-							event.dataTransfer.dropEffect = 'none';
-							setOver(null);
-						}
-					}}
-					onDragLeave={(event) => {
-						if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(null);
-					}}
-					onDrop={(event) => {
-						event.preventDefault();
-						const source = drag.current;
-						finishDrag();
-						if (!source || !drops(source, column)) return;
-						setBusy(id(source));
-						void ready(source).finally(() => setBusy(null));
-					}}>
-					<header className={s.columnHeading}>
-						<h2>
-							{t(locale, prColumnLabels[column])}
-							<span>{cards.length}</span>
-						</h2>
-						{column === 'review' && (
-							<span
-								className={p.hint}
-								role="img"
-								aria-label={t(locale, 'Reviewed on GitHub, or a review started here')}
-								title={t(locale, 'Reviewed on GitHub, or a review started here')}>
-								<Glyph name="review-info" size={12} />
-							</span>
-						)}
-						{column === 'closed' && (
-							<span className={s.limit} title={t(locale, 'Merged or closed in the last 7 days')}>
-								{t(locale, '7 days')}
-							</span>
-						)}
-					</header>
-					<div className={s.cards}>
-						{!cards.length && <div className={s.placeholder}>{t(locale, columnHints[column])}</div>}
-						{cards.map((item) => {
-							const { pr } = item,
-								closed = !isOpenPR(pr),
-								owner = prTask(workspace.tasks, item.projectId, {
-									scopeId: item.scopeId,
-									number: pr.number,
-									url: pr.url,
-								}),
-								project = workspace.projects.find((value) => value.id === item.projectId),
-								open = () => {
-									if (drag.current || performance.now() < ignoreClick.current) return;
-									review(item);
-								};
-							return (
-								<article
-									key={id(item)}
-									className={`${s.card} ${p.card}`}
-									data-board-pr={pr.number}
-									data-pr-state={pr.state}
-									data-closed={closed || undefined}
-									data-dragging={dragging === id(item)}
-									aria-busy={busy === id(item)}
-									aria-label={`#${pr.number} ${pr.title}`}
-									tabIndex={0}
-									draggable={pr.state === 'DRAFT' && !busy}
-									onDragStart={(event) => {
-										if ((event.target as HTMLElement).closest('button')) {
-											event.preventDefault();
-											return;
-										}
-										drag.current = item;
-										ignoreClick.current = Number.POSITIVE_INFINITY;
-										event.dataTransfer.effectAllowed = 'move';
-										event.dataTransfer.setData('application/x-brigadir-pr', id(item));
-										setDragging(id(item));
-									}}
-									onDragEnd={finishDrag}
-									onClick={open}
-									onContextMenu={(event) => {
-										event.preventDefault();
-										void menu(item);
-									}}
-									onKeyDown={(event) => {
-										if (event.target !== event.currentTarget) return;
-										if (event.key === 'Enter' || event.key === ' ') {
-											event.preventDefault();
-											open();
-										}
-										if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-											event.preventDefault();
-											void menu(item);
-										}
-									}}>
-									<div className={p.top}>
-										<PRStateGlyph pr={pr} size={13} />
-										<span className={p.number}>#{pr.number}</span>
-										{all && (
-											<>
-												<span className={p.projectIcon} title={project?.name}>
-													<ProjectIcon
-														className={s.dot}
-														project={project ?? { name: item.projectId }}
-														slot={colors.get(item.projectId) ?? 0}
-														size={14}
-													/>
-												</span>
-												{/* The icon names the project; its name gives way to the repo's when the project has several. */}
-												{!repoShown(item) && (
-													<span className={p.project}>{project?.name ?? ''}</span>
-												)}
-											</>
-										)}
-										{repoShown(item) && (
-											<span className={p.repo}>
-												{repoName({ name: item.repo }, project?.name ?? '')}
-											</span>
-										)}
-										<span className={p.marks}>
-											{/* Only «waits for you» here: the reviewers' decision is on their avatars below. */}
-											{!closed && pr.waiting && <PRMarkGlyph pr={pr} locale={locale} size={12} />}
-											{pr.comments > 0 && (
-												<span className={p.comments} title={t(locale, 'Comments')}>
-													<Glyph name="bubble" size={11} />
-													{pr.comments}
-												</span>
-											)}
-											{!closed && <ChecksGlyph state={pr.checks} locale={locale} />}
-										</span>
-									</div>
-									<h3 className={p.title} title={pr.title}>
-										{pr.title}
-									</h3>
-									{!closed && (pr.reviewers.length > 0 || reviewStarted(item.local)) && (
-										<div className={p.reviewers}>
-											{item.local && reviewStarted(item.local) && (
-												<YourReview
-													local={item.local}
-													locale={locale}
-													onClick={() => review(item)}
-												/>
-											)}
-											<Reviewers pr={pr} locale={locale} />
-										</div>
-									)}
-									<footer className={`${s.meta} ${p.meta}`}>
-										<span className={p.author}>
-											<Avatar login={pr.author} />
-											{pr.mine ? t(locale, 'you') : pr.author}
-										</span>
-										<span className={s.branch}>
-											<Glyph name="board-branch" size={11} />
-											<BranchName name={pr.head} />
-										</span>
-										<time dateTime={closed ? (pr.closedAt ?? pr.updatedAt) : pr.updatedAt}>
-											{relativeAge(
-												locale,
-												closed ? (pr.closedAt ?? pr.updatedAt) : pr.updatedAt,
-												now
-											)}
-										</time>
-									</footer>
-									{owner && (
-										<div className={`${links.links} ${p.links}`}>
-											<Button
-												size="s"
-												title={owner.title}
-												data-pr-task
-												onClick={(event) => {
-													event.stopPropagation();
-													useWorkspace.getState().selectTask(owner.projectId, owner.id);
-												}}>
-												<Glyph name="base-task" size={12} />
-												<span>
-													{t(locale, 'Task (link)')} <strong>{owner.title}</strong>
-												</span>
-											</Button>
-										</div>
-									)}
-								</article>
-							);
-						})}
-					</div>
-				</section>
-			))}
-		</div>
-	);
-}
-
 /** The board item of a task's PR: the list knows the PR by its address, the task by its own repo id (spec/pull-requests-and-ci#review-drafts). */
 export function taskPRItems(task: AgentTask, items: readonly BoardPR[]) {
 	return Object.values(task.pullRequests ?? {})
@@ -541,7 +171,7 @@ export function taskPRItems(task: AgentTask, items: readonly BoardPR[]) {
 		}));
 }
 
-/** spec/projects-and-board#pr-mode: the badge of a task's open PR (or draft) in the card's meta row; a click opens the review. */
+/** spec/pull-requests-and-ci#pr-queue: the badge of a task's open PR (or draft) in the card's meta row; a click opens the review. */
 export function TaskPRBadges({
 	task,
 	items,
@@ -586,15 +216,14 @@ export function TaskPRBadges({
 	);
 }
 
-/** spec/pull-requests-and-ci#review-with-agent from the project screen: the review task starts on the main tree's key and opens on its PR. */
-/** spec/pull-requests-and-ci#review-launch: a failure stays in the launch dialog, so it answers false and shows nothing itself. */
+/** spec/pull-requests-and-ci#review-with-agent from the section: the review task starts on the main tree's key and opens on its PR. A failure stays in the launch dialog, so it answers false and shows nothing itself. */
 async function startAgentReview(
-	item: BoardPR,
+	item: { projectId: string; scopeId: string; number: number },
 	locale: Locale,
 	{ where, agent, crew, notes }: ReviewChoice,
 	suggestions = false
 ): Promise<boolean> {
-	const ref = { scopeId: item.scopeId, number: item.pr.number };
+	const ref = { scopeId: item.scopeId, number: item.number };
 	try {
 		const result = await window.brigadir.startPullRequestAgent(
 			await mainTreeTask(item.projectId),
@@ -613,7 +242,7 @@ async function startAgentReview(
 		});
 		const started = t(locale, 'The task «{title}» started').replace('{title}', result.task.title),
 			open = () => useWorkspace.getState().selectTask(result.task.projectId, result.task.id);
-		// spec/pull-requests-and-ci#review-with-agent: from the review modal the review task opens at once.
+		// spec/pull-requests-and-ci#review-with-agent: from the Code tab the review task opens at once.
 		if (suggestions) {
 			open();
 			showToast(started);
@@ -625,107 +254,159 @@ async function startAgentReview(
 }
 
 /**
- * spec/projects-and-board#pr-mode: the review modal over the project screen. Its key is the main tree's hidden record, so drafts, the summary and
- * GitHub writes take the same path as from the main tree; what needs an agent goes where it lives already — a quick task, the
- * review task (spec/pull-requests-and-ci#review-with-agent), the PR's own task.
+ * spec/pull-requests-and-ci#pr-queue: where the page of a PR in the section sends its work. Its key is the main tree's hidden record, so drafts,
+ * the summary and GitHub writes take the same path as from the main tree; what needs an agent goes where it lives already — a quick
+ * task, the review task (spec/pull-requests-and-ci#review-with-agent), the PR's own task.
  */
-export function ProjectReview({
+export function sectionHost({
 	task,
 	target,
-	projectName,
 	locale,
 	quickTask,
-	closed,
 }: {
 	task: AgentTask;
 	target: PRRefKey;
-	projectName: string;
 	locale: Locale;
 	quickTask(request: QuickTaskRequest): void;
-	closed(): void;
-}) {
-	const open = useReviewOpen(task);
-	useEffect(() => {
-		openReview(task, target);
-	}, []);
-	const shown = useRef(false);
-	useEffect(() => {
-		if (open) shown.current = true;
-		else if (shown.current) closed();
-	}, [open]);
-	if (!open) return null;
-	const item: BoardPR = {
-		projectId: task.projectId,
-		scopeId: open.scopeId,
-		repo: '',
-		pr: { number: open.number } as PullRequestSummary,
-		local: null,
-	};
-	return (
-		<PRReviewModal
-			key={`${open.scopeId}/${open.number}`}
-			task={task}
-			target={open}
-			locale={locale}
-			projectName={projectName}
-			mainTree
-			onCompose={async (text, _focus, _immediate, name, after) => {
-				quickTask({
-					projectId: task.projectId,
-					scopeId: open.scopeId,
-					context: [
-						{
-							icon: 'code',
-							label: name ? name.split('/').at(-1)! : t(locale, 'Selected code'),
-							text: [name, text, after].filter(Boolean).join('\n\n'),
-						},
-					],
-				});
-				closeReview(task);
-				return true;
-			}}
-			onDeliver={(text, to) => deliverPrompt(to, text)}
-			// spec/appearance#evolution-redesign: from the review modal it is «agent suggestions in review».
-			onAgentReview={(choice) =>
-				startAgentReview(item, locale, choice, true).then((ok) => {
-					if (ok) closeReview(task);
-					return ok;
-				})
-			}
-			onOpenReview={(review) => openReviewTask(review)}
-			onAgentFix={async (sendComments, owner) => {
+}): { code: PRCodeHost; links: OverviewLinks } {
+	const openTask = (item: AgentTask) => useWorkspace.getState().selectTask(item.projectId, item.id);
+	const ask = (text: string, name?: string, after?: string) =>
+		quickTask({
+			projectId: task.projectId,
+			scopeId: target.scopeId,
+			context: [
+				{
+					icon: 'code',
+					label: name
+						? name.split('/').at(-1)!
+						: t(locale, 'PR #{n}').replace('{n}', String(target.number)),
+					text: [name, text, after].filter(Boolean).join('\n\n'),
+				},
+			],
+		});
+	return {
+		links: {
+			openFile: () => {},
+			resolveConflicts: (how) =>
+				startConflicts({ task, ref: target, how, locale, deliver: deliverPrompt, openTask }),
+			handToAgent: async (text) => {
+				const owner = prTask(
+					useWorkspace.getState().workspace?.tasks ?? [],
+					task.projectId,
+					target
+				);
+				if (!owner) {
+					ask(text);
+					return true;
+				}
 				try {
-					// spec/pull-requests-and-ci#review-modal: the PR's own task gets the fixes in its chat.
+					await deliverPrompt(owner, text);
+					showToast(t(locale, 'Handed to the agent'), {
+						label: t(locale, 'Open'),
+						run: () => openTask(owner),
+					});
+					return true;
+				} catch {
+					toastError(t(locale, 'Could not send the text to the agent.'));
+					return false;
+				}
+			},
+		},
+		code: {
+			mainTree: true,
+			onCompose: async (text, _focus, _immediate, name, after) => {
+				ask(text, name, after);
+				return true;
+			},
+			onDeliver: (text, to) => deliverPrompt(to, text),
+			onAgentReview: (choice) =>
+				startAgentReview(
+					{ projectId: task.projectId, scopeId: target.scopeId, number: target.number },
+					locale,
+					choice,
+					true
+				),
+			onOpenReview: (review) => openReviewTask(review),
+			onAgentFix: async (sendComments, owner) => {
+				try {
+					// spec/pull-requests-and-ci#finish-review: the PR's own task gets the fixes in its chat.
 					if (owner) {
 						const result = await window.brigadir.startPullRequestAgent(
 							task,
-							open,
+							target,
 							'fix',
 							sendComments
 						);
 						await deliverPrompt(result.task, result.prompt);
-						closeReview(task);
 						showToast(
 							t(locale, '{n} handed to the agent').replace(
 								'{n}',
 								handedCount(locale, result.count, result.threads ?? 0)
 							),
-							{
-								label: t(locale, 'Open'),
-								run: () =>
-									useWorkspace.getState().selectTask(result.task.projectId, result.task.id),
-							}
+							{ label: t(locale, 'Open'), run: () => openTask(result.task) }
 						);
 						return true;
 					}
-					quickTask({ projectId: task.projectId, ...(await prFixQuickTask(task, open, locale)) });
-					closeReview(task);
+					quickTask({ projectId: task.projectId, ...(await prFixQuickTask(task, target, locale)) });
 					return true;
 				} catch {
 					toastError(t(locale, 'Could not read the pull request.'));
 					return false;
 				}
-			}}
-		/>
-	);
+			},
+		},
+	};
+}
+
+/** spec/pull-requests-and-ci#pr-row-menu on a row of the queue: main builds the menu, the answer runs what the page's own buttons run. */
+export async function queueRowMenu(item: BoardPR, locale: Locale) {
+	const { pr, projectId, scopeId } = item,
+		ref = { scopeId, number: pr.number };
+	let task: AgentTask, action: PRMenuAction | null;
+	try {
+		task = await mainTreeTask(projectId);
+		action = await window.brigadir.pullRequestMenu(task, ref, {
+			state: pr.state,
+			head: pr.head,
+			url: pr.url,
+		});
+	} catch {
+		toastError(t(locale, 'Could not open the menu.'));
+		return;
+	}
+	if (action === 'review') {
+		selectSectionPR(sectionPR(item));
+		showPRTab(sectionTask(sectionPR(item)), ref, 'code');
+	}
+	if (action === 'agent-review')
+		openReviewLaunch({
+			projectId,
+			scopeId,
+			number: pr.number,
+			title: pr.title,
+			action: 'review',
+			start: (choice) =>
+				startAgentReview({ projectId, scopeId, number: pr.number }, locale, choice),
+		});
+	if (action === 'open-review') {
+		const review = liveReviewTask(useWorkspace.getState().workspace?.tasks ?? [], {
+			projectId,
+			number: pr.number,
+			scopeId,
+		});
+		if (review) openReviewTask(review);
+	}
+	if (action === 'conflicts') {
+		const reason = await startConflicts({
+			task,
+			ref,
+			how: 'manual',
+			locale,
+			deliver: deliverPrompt,
+			openTask: (value) => useWorkspace.getState().selectTask(value.projectId, value.id),
+		});
+		if (reason) toastError(reason);
+	}
+	if (action === 'github')
+		void window.brigadir.openPullRequestPage(projectId, null, scopeId, pr.number).catch(() => {});
 }

@@ -1,0 +1,559 @@
+/* spec/pull-requests-and-ci#review-form: the Code tab of a PR page — the files in their parts, the diff, the comments and the dock. */
+.root {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	font-size: var(--text-12);
+}
+.space {
+	flex: 1;
+	min-width: 0;
+}
+.accent {
+	display: inline-flex;
+	color: var(--accent);
+}
+.headingToggle {
+	margin: -2px -4px -2px auto;
+	padding: 0 4px;
+	height: 18px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	font: inherit;
+	font-size: var(--text-10-5);
+	font-weight: 400;
+	letter-spacing: 0;
+	color: var(--accent);
+	cursor: pointer;
+}
+/* spec/pull-requests-and-ci#review-form: `Accept all` right after the first toggle of the heading. */
+.headingToggle + .headingToggle {
+	margin-left: 0;
+}
+.headingToggle:disabled {
+	color: var(--fg3);
+	cursor: default;
+}
+.headingToggle:hover:not(:disabled) {
+	background: var(--segment-hover);
+	text-decoration: underline;
+}
+.headingToggle:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 0;
+}
+.fileDrop {
+	flex: none;
+	margin-right: 8px;
+	max-width: 220px;
+}
+.fileDropName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.fileDrop small {
+	color: var(--fg2);
+}
+
+/* Body: files, the diff and the column of the step. */
+.body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+}
+/* The files: 232 px, rows across the column (as in the PR panel) over a half-pixel --hair at its right. */
+.files {
+	flex: none;
+	width: var(--review-files, 232px);
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	padding: 6px 0;
+	box-shadow: inset -0.5px 0 0 var(--hair);
+	overflow: auto;
+}
+.diff {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: hidden;
+	background: var(--content);
+}
+.diffHead {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	height: 38px;
+	padding: 0 8px 0 12px;
+	box-shadow: inset 0 -0.5px 0 var(--hair);
+	font-size: var(--text-12-5);
+	white-space: nowrap;
+}
+.diffName {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 500;
+}
+.diffDir {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-family: var(--mono-family);
+	font-size: var(--text-11);
+	color: var(--fg3);
+}
+.viewed {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 24px;
+	padding: 0 6px;
+	border-radius: 6px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.viewed:hover {
+	background: var(--hover);
+	color: var(--fg);
+}
+.diff > .state {
+	margin: auto;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	color: var(--fg2);
+}
+.empty {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	padding: 24px;
+	text-align: center;
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
+}
+.files > .empty {
+	padding: 18px 8px;
+}
+.empty b {
+	font-size: var(--text-13);
+	font-weight: 600;
+	color: var(--fg);
+}
+.empty > svg {
+	margin-bottom: 2px;
+	color: var(--fg3);
+}
+.empty > button {
+	margin-top: 4px;
+}
+
+/* The column of the step. */
+/* The step's column over a half-pixel --hair at its left, 14 px in. */
+.column {
+	flex: none;
+	width: var(--review-column, 340px);
+	display: flex;
+	flex-direction: column;
+	min-height: 0;
+	box-shadow: inset 0.5px 0 0 var(--hair);
+	background: var(--win);
+}
+/* Under 720 px the comments stand in the diff's place; a place in them leads back to it. */
+.body[data-tight] > .column {
+	flex: 1;
+	width: auto;
+	min-width: 0;
+	box-shadow: none;
+}
+.body[data-tight] > .diff:not(:last-child) {
+	display: none;
+}
+.columnBody {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+	padding: 12px 14px;
+	transition: opacity var(--motion-fast) ease-out;
+}
+.columnBody[data-dim] {
+	opacity: 0.55;
+	pointer-events: none;
+}
+.heading {
+	margin: 0;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 20px;
+	font-size: var(--text-11);
+	font-weight: 600;
+	letter-spacing: 0.02em;
+	color: var(--fg2);
+}
+.heading > svg {
+	color: var(--accent);
+}
+.expl {
+	margin: 0;
+	font-size: var(--text-11-5);
+	line-height: 16px;
+	color: var(--fg2);
+}
+.expl[data-tight] {
+	margin-top: -4px;
+}
+.none {
+	margin: 0;
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
+}
+.none[data-pad] {
+	padding: 0 6px;
+}
+.inline {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+}
+.emptyComments {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 8px;
+	padding: 14px 4px;
+}
+.emptyComments b {
+	font-size: var(--text-12-5);
+	font-weight: 600;
+}
+
+/* A list row: one button over the whole row (rule 15), its actions over it on hover. */
+.rows {
+	display: flex;
+	flex-direction: column;
+}
+.row {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin-left: -6px;
+	padding: 5px 6px;
+	border-radius: 8px;
+	min-width: 0;
+	font-size: var(--text-12-5);
+	line-height: 18px;
+}
+.row:hover,
+.row:focus-within {
+	background: var(--hover);
+}
+.row[data-bad] {
+	background: color-mix(in srgb, var(--red) 9%, transparent);
+}
+.rowButton {
+	position: absolute;
+	inset: 0;
+	border: 0;
+	border-radius: inherit;
+	background: transparent;
+	padding: 0;
+	cursor: default;
+}
+.rowButton:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: -2px;
+}
+.rowMark,
+.rowCopy,
+.row > :not(.rowButton, .rowActions) {
+	pointer-events: none;
+}
+.rowMark {
+	flex: none;
+	display: inline-flex;
+	margin-top: 2px;
+	color: var(--fg2);
+}
+.rowCopy {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+}
+.rowFirst {
+	font-family: var(--mono-family);
+	font-size: var(--text-10-5);
+	line-height: 14px;
+	color: var(--fg3);
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.rowText {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	line-height: 17px;
+	color: var(--fg);
+}
+.rowActions {
+	position: relative;
+	flex: none;
+	display: none;
+	gap: 2px;
+	margin: -1px -2px -1px 0;
+	pointer-events: auto;
+}
+.row:hover .rowActions,
+.row:focus-within .rowActions {
+	display: flex;
+}
+.rowActions button {
+	width: 24px;
+	height: 24px;
+}
+.openDot {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	margin-top: 5px;
+	border-radius: 50%;
+	background: var(--amber);
+}
+
+/* A suggestion of the agent or a draft being edited: a --card of radius 12 with --card-shadow, 10 px 12 px. */
+.card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 10px 12px;
+	border-radius: 12px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+	min-width: 0;
+	animation: var(--motion-fade);
+}
+.cardHead {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-height: 20px;
+	min-width: 0;
+	font-size: var(--text-12);
+}
+.cardHead b {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--mono-family);
+	font-size: var(--text-11-5);
+	font-weight: 600;
+}
+.cardLine {
+	flex: none;
+	font-size: var(--text-11);
+	font-variant-numeric: tabular-nums;
+	color: var(--fg3);
+}
+.agentTag {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 3px;
+	height: 18px;
+	padding: 0 7px;
+	border-radius: 9px;
+	font-size: var(--text-11);
+	background: var(--accent-soft);
+	color: var(--accent);
+	white-space: nowrap;
+}
+.cardText {
+	min-width: 0;
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	overflow-wrap: anywhere;
+}
+.cardActions {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	margin-top: 4px;
+}
+textarea.cardEdit {
+	min-height: 52px;
+	resize: vertical;
+}
+
+/* The files beside the diff scroll in their own column; in the queue's place they take the sidebar. */
+.fileRows {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	overflow: auto;
+}
+.slot {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	animation: var(--motion-fade);
+}
+.slotHead {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 12px 6px 6px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+.narrowFiles {
+	flex: none;
+	display: flex;
+	padding: 6px 12px;
+	box-shadow: inset 0 -0.5px 0 var(--hair);
+}
+/* The dock: a 52 px row under a half-pixel --hair, always there while the code is read. */
+.dock {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-height: 52px;
+	box-sizing: border-box;
+	padding: 0 14px;
+	box-shadow: inset 0 0.5px 0 var(--hair);
+	background: var(--content);
+	white-space: nowrap;
+}
+.dock > small {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: var(--text-12);
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+.dockProgress {
+	flex: none;
+	display: flex;
+	width: 72px;
+}
+.dockProgress > * {
+	flex: 1;
+}
+/* spec/pull-requests-and-ci#pr-chapters: a part's name over its files — the number in a circle, the current part's in the accent. */
+.chapter {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	padding-bottom: 10px;
+}
+.chapter > h3 {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	margin: 0;
+	padding: 6px 12px 4px 10px;
+	font-size: var(--text-12-5);
+	font-weight: 600;
+}
+.chapter > h3 > small {
+	flex: none;
+	margin-left: auto;
+	font-size: var(--text-11-5);
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg3);
+}
+.chapterTitle {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.chapterNumber {
+	flex: none;
+	display: inline-grid;
+	place-items: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--tint);
+	font-size: var(--text-11);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg2);
+	transition: background-color var(--motion-fast) ease-out;
+}
+.chapterNumber[data-current] {
+	background: var(--accent);
+	color: var(--selfg);
+}
+.chapterBar {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 16px;
+	padding: 9px 16px;
+	box-shadow: inset 0 -0.5px 0 var(--hair);
+}
+.chapterBar > span {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
+	font-size: var(--text-12-5);
+	line-height: 17px;
+}
+.chapterBar b {
+	font-weight: 600;
+}
+.chapterBar small {
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.chapterViewed {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.nextName + svg {
+	transform: rotate(-90deg);
+}
+.nextName {
+	max-width: 200px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}

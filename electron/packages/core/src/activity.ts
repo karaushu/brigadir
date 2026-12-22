@@ -45,7 +45,37 @@ export type ActivityRow = { id: string } & (
 			rows: ActivityRow[];
 	  }
 );
-export function activityRows(records: EventRecord[]): ActivityRow[] {
+export function activityRows(records: readonly EventRecord[]): ActivityRow[] {
+	return foldActivity(records).rows;
+}
+/**
+ * `activityRows` over a journal that grows by appending (spec/chat#streaming-cost): a chunk of the agent's text or a change of its call
+ * touches only its own row, which is replaced by a copy; every other row keeps its object. Any other record, or a journal
+ * whose last seen record is no longer in place, folds the journal again.
+ */
+export function activityProjector() {
+	let seen: readonly EventRecord[] = [],
+		fold = foldActivity(seen),
+		result = fold.rows;
+	return (records: readonly EventRecord[]): ActivityRow[] => {
+		if (records === seen) return result;
+		let continues =
+			seen.length > 0 &&
+			records.length >= seen.length &&
+			records[seen.length - 1] === seen[seen.length - 1];
+		for (let i = seen.length; continues && i < records.length; i++)
+			continues = fold.stream(records[i]!);
+		if (!continues) fold = foldActivity(records);
+		seen = records;
+		result = fold.rows.slice();
+		return result;
+	};
+}
+/** `stream` takes one more record when it changes only a row of the agent itself; false: the journal has to be folded again. */
+function foldActivity(records: readonly EventRecord[]): {
+	rows: ActivityRow[];
+	stream(record: EventRecord): boolean;
+} {
 	const rows: ActivityRow[] = [];
 	const messages = new Map<string, ActivityRow & { kind: 'message' }>();
 	const tools = new Map<string, ActivityRow & { kind: 'tool' }>();
@@ -89,6 +119,93 @@ export function activityRows(records: EventRecord[]): ActivityRow[] {
 		if (event.kind === 'prompt.held') held.add(event.prompt.id);
 		else if (event.kind === 'prompt.steered') sent.add(event.prompt.id);
 	}
+	// Rows handed out never change: while streaming, a row is replaced by its copy before it takes the new record.
+	let streaming = false;
+	const own = <T extends ActivityRow>(row: T, sink: ActivityRow[]): T => {
+		if (!streaming) return row;
+		const copy = { ...row },
+			at = sink.lastIndexOf(row);
+		if (at >= 0) sink[at] = copy;
+		return copy;
+	};
+	const addText = (
+		record: EventRecord,
+		e: Extract<EventRecord['event'], { kind: 'message.delta' }>,
+		sink: ActivityRow[]
+	) => {
+		const content =
+			e.content.kind === 'text'
+				? e.content.text
+				: e.content.kind === 'resource'
+					? (e.content.text ?? e.content.uri)
+					: `[${e.content.kind}]`;
+		const previous = sink.at(-1),
+			owner = e.subagentId
+				? `subagent-${e.subagentId}/`
+				: e.parentId
+					? `parent-${e.parentId}/`
+					: '';
+		// A subagent's text without its own session (`parentId`) never joins the main agent's message.
+		const id = e.messageId
+			? `${e.subagentId ? '' : `${turn}/`}${owner}${e.role}/${e.messageId}`
+			: previous?.kind === 'message' &&
+				  previous.role === e.role &&
+				  (owners.get(previous.id) ?? '') === owner
+				? previous.id
+				: `message-${owner}${record.seq}`;
+		const held = messages.get(id);
+		const row: ActivityRow & { kind: 'message' } = held
+			? own(held, sink)
+			: {
+					id,
+					kind: 'message',
+					role: e.role,
+					text: '',
+					...(e.role === 'thought' ? { startedAt: Date.parse(record.at) } : {}),
+				};
+		messages.set(id, row);
+		if (!held) {
+			owners.set(id, owner);
+			sink.push(row);
+		} else if (e.role === 'thought') row.endedAt = Date.parse(record.at);
+		row.text += content;
+	};
+	const changeTool = (
+		record: EventRecord,
+		e: Extract<EventRecord['event'], { kind: 'tool.changed' }>,
+		sink: ActivityRow[]
+	) => {
+		// A background subagent's call may change after its turn ended: its id does not depend on the turn.
+		const id = e.subagentId
+			? `subagent-${e.subagentId}/tool/${e.patch.id}`
+			: `${turn}/tool/${e.patch.id}`;
+		const held = tools.get(id);
+		const row: ActivityRow & { kind: 'tool' } = held
+			? own(held, sink)
+			: {
+					id,
+					kind: 'tool',
+					startedAt: Date.parse(record.at),
+					finishedAt: null,
+					tool: { id: e.patch.id },
+				};
+		tools.set(id, row);
+		if (held) {
+			const at = activeTools.lastIndexOf(held);
+			if (at >= 0) activeTools[at] = row;
+		} else {
+			if (e.subagentId) {
+				const list = subagentTools.get(e.subagentId) ?? [];
+				list.push(row);
+				subagentTools.set(e.subagentId, list);
+			} else activeTools.push(row);
+			sink.push(row);
+		}
+		row.tool = { ...row.tool, ...e.patch };
+		if (['completed', 'failed'].includes(row.tool.status ?? '') && row.finishedAt === null)
+			row.finishedAt = Date.parse(record.at);
+		if (e.patch.content) row.contentSeq = record.seq;
+	};
 	const stays = (id: string, seq: number) => (left.get(id) ?? -1) < seq;
 	for (const record of records) {
 		const e = record.event;
@@ -166,67 +283,10 @@ export function activityRows(records: EventRecord[]): ActivityRow[] {
 				: rows;
 		if (e.kind === 'message.delta') {
 			if (e.role === 'user') continue; // ACP may echo history; the host's turn.started owns the user row.
-			const content =
-				e.content.kind === 'text'
-					? e.content.text
-					: e.content.kind === 'resource'
-						? (e.content.text ?? e.content.uri)
-						: `[${e.content.kind}]`;
-			const previous = sink.at(-1),
-				owner = e.subagentId
-					? `subagent-${e.subagentId}/`
-					: e.parentId
-						? `parent-${e.parentId}/`
-						: '';
-			// A subagent's text without its own session (`parentId`) never joins the main agent's message.
-			const id = e.messageId
-				? `${e.subagentId ? '' : `${turn}/`}${owner}${e.role}/${e.messageId}`
-				: previous?.kind === 'message' &&
-					  previous.role === e.role &&
-					  (owners.get(previous.id) ?? '') === owner
-					? previous.id
-					: `message-${owner}${record.seq}`;
-			let row = messages.get(id);
-			if (!row) {
-				row = {
-					id,
-					kind: 'message',
-					role: e.role,
-					text: '',
-					...(e.role === 'thought' ? { startedAt: Date.parse(record.at) } : {}),
-				};
-				messages.set(id, row);
-				owners.set(id, owner);
-				sink.push(row);
-			} else if (e.role === 'thought') row.endedAt = Date.parse(record.at);
-			row.text += content;
+			addText(record, e, sink);
 		}
 		if (e.kind === 'tool.changed') {
-			// A background subagent's call may change after its turn ended: its id does not depend on the turn.
-			const id = e.subagentId
-				? `subagent-${e.subagentId}/tool/${e.patch.id}`
-				: `${turn}/tool/${e.patch.id}`;
-			let row = tools.get(id);
-			if (!row) {
-				row = {
-					id,
-					kind: 'tool',
-					startedAt: Date.parse(record.at),
-					finishedAt: null,
-					tool: { id: e.patch.id },
-				};
-				if (e.subagentId) {
-					const list = subagentTools.get(e.subagentId) ?? [];
-					list.push(row);
-					subagentTools.set(e.subagentId, list);
-				} else activeTools.push(row);
-				tools.set(id, row);
-				sink.push(row);
-			}
-			row.tool = { ...row.tool, ...e.patch };
-			if (['completed', 'failed'].includes(row.tool.status ?? '') && row.finishedAt === null)
-				row.finishedAt = Date.parse(record.at);
-			if (e.patch.content) row.contentSeq = record.seq;
+			changeTool(record, e, sink);
 		}
 		if (['turn.completed', 'session.failed', 'host.stopped'].includes(e.kind))
 			closeTools(record.at);
@@ -341,7 +401,19 @@ export function activityRows(records: EventRecord[]): ActivityRow[] {
 			} else rows.push(row);
 		}
 	}
-	return rows;
+	return {
+		rows,
+		stream(record) {
+			const e = record.event;
+			if (e.kind === 'usage.changed') return true;
+			// A subagent's text and calls change the block that holds them, not a row of the log.
+			if ((e.kind !== 'message.delta' && e.kind !== 'tool.changed') || e.subagentId) return false;
+			streaming = true;
+			if (e.kind === 'tool.changed') changeTool(record, e, rows);
+			else if (e.role !== 'user') addText(record, e, rows);
+			return true;
+		},
+	};
 }
 /** spec/chat-turns-plans-and-questions#plan-row: the one-line agent plan: done count, the step in progress (else the next one) and whether steps fit as segments (12 at most). */
 export type PlanEntry = { text: string; priority: string; status: string };

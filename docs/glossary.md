@@ -223,7 +223,6 @@ Names" category of STE.
 | Project view | Вигляд проєкту | `Board` or `List`. | |
 | Board | Дошка | The project screen with columns. Only this screen. | «дошка» for crew records |
 | List | Список | | |
-| Draft · Open · In review · Closed | Чернетки · Відкриті · На ревʼю · Закриті | Columns of the PR board. One PR is `Чернетка` · `Відкритий` · `Змерджено` · `Закрито`. | |
 
 ## Chat and composer
 
@@ -495,6 +494,8 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Arbiter | Арбітр | A fresh agent session that settles a review's open findings (`fix` / `accept`) or answers a worker's question nobody answered. It raises nothing of its own. | «суддя», «третій ревʼюер» |
 | fix · accept (ruling) | виправити · прийняти | The arbiter's ruling on one open finding. | |
 | Stop list | Стоп-список | Actions the agent never takes without asking the person, at any level; the person edits it. | «чорний список», «заборони» |
+| Allow in this task | Дозволити в цій задачі | On a stop list card: the call runs, and this task's agent is not held again for the same entries. | «завжди дозволяти» |
+| Instruction only | Лише інструкція | A stop list entry whose commands Brigadir does not hold; only the agent is told. | «не працює» |
 | Add entry · Restore defaults | Додати пункт · Повернути типові | The stop list's actions. | |
 | Ask | Питати | A stop list entry's switch: off, the agent takes that action without asking. | «дозволити», «вимкнути» |
 | Decided without you | Вирішено без тебе | The pull request's section that lists the task's decisions; `decided by {agent}` / `вирішив {agent}` in a row. | «Автоматичні рішення» |
@@ -509,7 +510,14 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | All pull requests | Усі pull requests | | |
 | Filter pull requests | Фільтр pull requests | | |
 | PR open · PR draft · PR merged · PR closed | Відкритий · Чернетка · Змерджено · Закрито | The state of one PR. | |
-| Overview | Огляд | The PR page as an editor tab. | |
+| Queue | Черга | The PRs of the section by whose turn it is, in its sidebar. | «список PR», «дошка» |
+| Needs you · In progress · Waiting on others · Drafts · Done | Потрібен ти · У роботі · Чекає на інших · Чернетки · Завершено | The groups of the queue. | |
+| Stuck | Застрягло | PRs that wait on others and did not move for a day. | |
+| Overview · Code · Conversation · Checks | Огляд · Код · Розмова · Checks | The tabs of a PR page. | |
+| Reading order | Порядок читання | The parts of a PR in its summary. One of them is «частина». | «розділ», «ланцюг» |
+| Part viewed | Частину переглянуто | Marks every file of the part as viewed. | |
+| Other files | Інші файли | Files the summary put in no part. | |
+| Finish review | Завершити ревʼю | The window with the decision, the text and sending. | «Надіслати» as its name |
 | Comments · Files · Commits · Checks | Коментарі · Файли · Коміти · Checks | The PR tabs. | |
 | From · Into | Звідки · Куди | The head and base pickers of a new PR. | |
 | Ready for a PR | Готові до PR | Pushed branches without a PR. | |
@@ -528,7 +536,6 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Review notes | Нотатки для ревʼю | What every review with an agent in a project gets. | «Інструкції» |
 | Quickly | Швидко | The agent reads the PR code from git and does not switch the branch. | |
 | In a worktree | У worktree | | |
-| Your review | Твоє ревʼю | | |
 | Generate a summary | Згенерувати підсумок | The agent summary of a PR. | |
 | Resolve conflicts | Розвести конфлікт | The split button of the merge card on the PR overview. | |
 | Resolve in the dialog | Розвести в діалозі | | |

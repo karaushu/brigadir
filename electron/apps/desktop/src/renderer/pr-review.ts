@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { createStore, useStore, type StoreApi } from 'zustand';
 import { onSessionEvent } from './session-events';
+import { openTaskDocument } from './task-state';
 import {
 	requested,
 	slow,
@@ -72,15 +73,49 @@ function entry(task: Pick<AgentTask, 'projectId' | 'id'>, ref: PRRefKey) {
 	}
 	return value;
 }
+/** spec/pull-requests-and-ci#pr-overview: the tabs of a PR page. */
+export type PRTab = 'overview' | 'code' | 'conversation' | 'checks';
+/** A place in the code a link of the page leads to; `id` counts the jumps, so the same link lands again. */
+export type PRJump = { path: string; start: number | null; end: number | null; id: number };
+export type PRPageState = {
+	tab: PRTab;
+	jump: PRJump | null;
+	/** The file the Code tab showed, kept while the page shows another tab. */ path: string | null;
+};
+const firstPage: PRPageState = { tab: 'overview', jump: null, path: null };
+const pages = createStore<Record<string, PRPageState>>(() => ({}));
+let jumps = 0;
+type Key = Pick<AgentTask, 'projectId' | 'id'>;
+export const prPage = (task: Key, ref: PRRefKey) => pages.getState()[keyOf(task, ref)] ?? firstPage;
+export function usePRPage(task: Key, ref: PRRefKey): PRPageState {
+	return useStore(pages, (state) => state[keyOf(task, ref)] ?? firstPage);
+}
+/** Shows a tab of the PR's page, wherever that page is; `place` lands the Code tab on its lines. */
+export function showPRTab(
+	task: Key,
+	ref: PRRefKey,
+	tab: PRTab,
+	place?: { path: string; start?: number | null; end?: number | null }
+) {
+	pages.setState((state) => ({
+		[keyOf(task, ref)]: {
+			...(state[keyOf(task, ref)] ?? firstPage),
+			tab,
+			jump: place
+				? { path: place.path, start: place.start ?? null, end: place.end ?? null, id: ++jumps }
+				: null,
+		},
+	}));
+}
+export function keepPRPath(task: Key, ref: PRRefKey, path: string) {
+	const page = prPage(task, ref);
+	if (page.path !== path) pages.setState({ [keyOf(task, ref)]: { ...page, path } });
+}
+/** The document key of a PR page in a task's work area: it carries the repo and the number. */
+export const overviewKey = (ref: PRRefKey) => `overview:${ref.number}:${ref.scopeId}/overview`;
 /**
- * spec/appearance#evolution-redesign: which PR's review modal is open in a task. The PR panel footer and Overview open it; TaskView renders it
- * over the work area, so both entries show the same modal.
- */
-const reviewOpen = createStore<Record<string, PRRefKey | null>>(() => ({}));
-const taskOf = (task: Pick<AgentTask, 'projectId' | 'id'>) => `${task.projectId}/${task.id}`;
-/**
- * spec/task-window#detached-panel «Where things open»: a panel tab's own window has no modal of its own; `Start review` there opens
- * the main window's.
+ * spec/task-window#detached-panel «Where things open»: a panel tab's own window has no Code tab; `Start review` there opens
+ * the main window's page.
  */
 let reviewElsewhere: ((ref: PRRefKey) => void) | null = null;
 export function setReviewElsewhere(open: (ref: PRRefKey) => void) {
@@ -89,15 +124,12 @@ export function setReviewElsewhere(open: (ref: PRRefKey) => void) {
 		if (reviewElsewhere === open) reviewElsewhere = null;
 	};
 }
-export function openReview(task: Pick<AgentTask, 'projectId' | 'id'>, ref: PRRefKey) {
-	if (reviewElsewhere) return reviewElsewhere({ scopeId: ref.scopeId, number: ref.number });
-	reviewOpen.setState({ [taskOf(task)]: { scopeId: ref.scopeId, number: ref.number } });
-}
-export function closeReview(task: Pick<AgentTask, 'projectId' | 'id'>) {
-	reviewOpen.setState({ [taskOf(task)]: null });
-}
-export function useReviewOpen(task: Pick<AgentTask, 'projectId' | 'id'>): PRRefKey | null {
-	return useStore(reviewOpen, (state) => state[taskOf(task)] ?? null);
+/** spec/pull-requests-and-ci#review-form: the PR's page in the task's work area, on its Code tab. */
+export function openReview(task: AgentTask | Key, ref: PRRefKey) {
+	const target = { scopeId: ref.scopeId, number: ref.number };
+	if (reviewElsewhere) return reviewElsewhere(target);
+	showPRTab(task, target, 'code');
+	openTaskDocument(task, overviewKey(target));
 }
 /** The store of one PR outside React (unit tests). */
 export const prReviewStore = (task: Pick<AgentTask, 'projectId' | 'id'>, ref: PRRefKey) =>
@@ -210,7 +242,7 @@ export function reviewActions(task: AgentTask, ref: PRRefKey) {
 		/** spec/appearance#evolution-redesign: `Accept` on an agent's suggestion. */
 		acceptDraft: (id: string) =>
 			act(task, ref, () => window.brigadir.acceptPullRequestDraft(task, ref, id)),
-		/** spec/pull-requests-and-ci#review-modal: `Accept all` / `Drop all` over the agent's suggestions — one busy span, the writes one after another. */
+		/** spec/pull-requests-and-ci#review-form: `Accept all` / `Drop all` over the agent's suggestions — one busy span, the writes one after another. */
 		acceptDrafts: (ids: string[]) =>
 			act(task, ref, async () => {
 				let review: PRReviewDraft | undefined;

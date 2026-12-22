@@ -67,6 +67,7 @@ import {
 	formatAccelerator,
 	menuCommands,
 	idleStopped,
+	isStreamedRecord,
 	headerLabelsMinimumWidth,
 	headerLabelsTitleMinimum,
 	reviewFiles,
@@ -167,9 +168,9 @@ import {
 	type CommitDiffSource,
 } from './commit-diffs';
 import { PRDiffView, PRFileOpening, type PRCrumb, type PROpening } from './PRDiffView';
-import { closeReview, openReview, readReview, readDetail, useReviewOpen } from './pr-review';
+import { openReview, overviewKey, readReview, readDetail } from './pr-review';
+import { startConflicts } from './pr-conflicts';
 import { PROverview } from './PROverview';
-import { PRReviewModal } from './PRReviewModal';
 import { deliverPrompt, prFixQuickTask } from './pr-agent';
 import { mergeRecords, readSessionState, sessionReads } from './session-read';
 import { BrowserPanel } from './BrowserPanel';
@@ -196,13 +197,7 @@ import { useHeaderMinimum } from './header-minimum';
 import { Question, PermissionCard } from './ui/SessionInputs';
 import { PlanApprovalNotice } from './PlanApproval';
 import { SkeletonText } from './ui/Loading';
-import {
-	isPlanApproval,
-	planApprovalText,
-	isMarkdownPath,
-	isMessageKey,
-	type MessageKey,
-} from '@brigadir/core';
+import { isPlanApproval, planApprovalText, isMarkdownPath, type MessageKey } from '@brigadir/core';
 import {
 	allGroupTabs,
 	bottomGroup,
@@ -312,7 +307,6 @@ export function TaskView({
 	onQuickTask?(request: Omit<QuickTaskRequest, 'projectId'>): void;
 }) {
 	const { locks, error: locksError } = useScopeLocks(task);
-	const prReviewOpen = useReviewOpen(task);
 	// spec/notifications-slack-notes-and-schedules#notice-chips: the class S chips of the task view — read-only changes from the log, unavailable repos from the snapshot.
 	const contended = useMemo(
 		() =>
@@ -692,6 +686,7 @@ export function TaskView({
 		underChat = chatVisible && bottomUnderChat && !!bottom;
 	const fromBottom = (from: { group: string }) => !!bottom && from.group === bottom.id;
 	const setSurface = (surface: 'chat' | 'diff' | 'editor') => setTask({ surface });
+	/** spec/chat#streaming-cost: no streamed text, so a streaming reply leaves the task view alone. */
 	const [records, setRecords] = useState<EventRecord[]>([]);
 	const pending = useMemo(() => pendingInputs(records), [records]);
 	const [answering, setAnswering] = useState(false);
@@ -895,7 +890,12 @@ export function TaskView({
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		// One full read, then tails after it; a tail without a turn boundary leaves the busy state live events keep.
 		const reads = sessionReads(task, (s, after) => {
-			setRecords((current) => mergeRecords(current, s.records));
+			setRecords((current) =>
+				mergeRecords(
+					current,
+					s.records.filter((record) => !isStreamedRecord(record))
+				)
+			);
 			if ((s.records.at(-1)?.seq ?? after) >= latestLiveSeq) {
 				setQueuedReview(Boolean(s.pendingReview));
 				setConnected(s.connected);
@@ -915,9 +915,10 @@ export function TaskView({
 			if (record) {
 				latestLiveSeq = Math.max(latestLiveSeq, record.seq);
 				setConnected(record.event.kind !== 'host.stopped');
-				setRecords((current) =>
-					current.some((item) => item.seq === record.seq) ? current : [...current, record]
-				);
+				if (!isStreamedRecord(record))
+					setRecords((current) =>
+						current.some((item) => item.seq === record.seq) ? current : [...current, record]
+					);
 			} else refreshSession();
 			if (record?.event.kind === 'turn.started') {
 				setAgentBusy(true);
@@ -2052,7 +2053,7 @@ export function TaskView({
 			if (current()) prFileRequest.current = '';
 		}
 	}
-	/** spec/pull-requests-and-ci#review-modal, spec/pull-requests-and-ci#hand-to-agent: a prompt to an existing task (the task of one's own PR); its host starts if it was asleep. */
+	/** spec/pull-requests-and-ci#review-form, spec/pull-requests-and-ci#hand-to-agent: a prompt to an existing task (the task of one's own PR); its host starts if it was asleep. */
 	const deliver = deliverPrompt;
 	const openToast = (text: string, target: AgentTask) =>
 		showToast(
@@ -2067,7 +2068,7 @@ export function TaskView({
 		owner: AgentTask | null = null
 	): Promise<boolean> {
 		// spec/tasks#quick-tasks: in the main tree «To agent» is a quick task without isolation on the PR branch (it switches the tree if the tree is clean);
-		// spec/pull-requests-and-ci#review-modal: the PR's own task takes the fixes from anywhere.
+		// spec/pull-requests-and-ci#review-form: the PR's own task takes the fixes from anywhere.
 		if (mainTree && !owner) {
 			try {
 				onQuickTask?.(await prFixQuickTask(task, ref, locale));
@@ -2119,9 +2120,8 @@ export function TaskView({
 				number: ref.number,
 			});
 			const started = t(locale, 'The task «{title}» started').replace('{title}', result.task.title);
-			// spec/pull-requests-and-ci#review-with-agent: from the review modal the modal steps aside and the review task opens.
+			// spec/pull-requests-and-ci#review-with-agent: from the Code tab the review task opens at once.
 			if (suggestions) {
-				closeReview(task);
 				if (result.task.id !== task.id || result.task.projectId !== task.projectId)
 					onOpenTask(result.task);
 				showToast(started);
@@ -2139,41 +2139,7 @@ export function TaskView({
 		ref: { scopeId: string; number: number },
 		how: 'agent' | 'manual'
 	): Promise<string | null> {
-		try {
-			const result = await window.brigadir.resolvePullRequestConflicts(task, ref, how);
-			if (result.prompt) await deliver(result.task, result.prompt);
-			await useWorkspace.getState().load();
-			void readDetail(task, ref, true);
-			if (result.status === 'up-to-date') {
-				showToast(
-					t(locale, 'The PR branch already has the base. GitHub updates the state shortly.')
-				);
-				return null;
-			}
-			if (result.status === 'merged') requestForgeAction(result.task, 'push', result.scopeId);
-			// spec/appearance#evolution-redesign: the same Conflicts dialog, in the task on the PR branch.
-			else openConflictsDialog(result.task, result.scopeId);
-			if (result.task.id !== task.id || result.task.projectId !== task.projectId)
-				onOpenTask(result.task);
-			if (result.status === 'merged' || how === 'agent')
-				showToast(
-					t(
-						locale,
-						result.status === 'merged'
-							? 'The merge went through by itself: push it to update the PR.'
-							: 'The agent is resolving the conflict.'
-					)
-				);
-			return null;
-		} catch (error) {
-			const reason =
-				error instanceof Error
-					? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-					: '';
-			return reason && isMessageKey(reason)
-				? t(locale, reason)
-				: t(locale, 'Could not start resolving the conflict.');
-		}
+		return startConflicts({ task, ref, how, locale, deliver, openTask: onOpenTask });
 	}
 	/**
 	 * spec/pull-requests-and-ci#ci: a failed GitHub Actions job goes to an agent: the PR branch's task if there is one; in the main tree, a quick task on
@@ -2307,8 +2273,6 @@ export function TaskView({
 		}));
 	}
 	/** spec/pull-requests-and-ci#pr-overview: the PR Overview is an editor tab `Overview · #421`; the document key carries the repo and the number. */
-	const overviewKey = (ref: { scopeId: string; number: number }) =>
-		`overview:${ref.number}:${ref.scopeId}/overview`;
 	const selectedOverview = selected?.startsWith('overview:')
 		? (([, number, rest]) => ({
 				number: Number(number),
@@ -2791,6 +2755,15 @@ export function TaskView({
 					target={selectedOverview}
 					locale={locale}
 					projectName={projectName}
+					code={{
+						mainTree: Boolean(mainTree),
+						onCompose: compose,
+						onDeliver: (text, to) => deliver(to, text),
+						// spec/pull-requests-and-ci#review-launch: from the Code tab it is «agent suggestions in review».
+						onAgentReview: (choice) => agentReview(selectedOverview, choice, true),
+						onOpenReview: (review) => openReviewTask(review, onOpenTask),
+						onAgentFix: (sendComments, owner) => agentFix(selectedOverview, sendComments, owner),
+					}}
 					links={{
 						openFile: (path, line, crumb) => {
 							void openPRFile(selectedOverview, path, line, crumb);
@@ -3705,29 +3678,6 @@ export function TaskView({
 					)}
 				</div>
 				{commitDialog && <CommitDialog task={task} locale={locale} agentBusy={agentBusy} />}
-				{/* spec/appearance#evolution-redesign: the review modal over the work area — opened from the PR panel footer or Overview. */}
-				{prReviewOpen && (
-					<PRReviewModal
-						key={`${prReviewOpen.scopeId}/${prReviewOpen.number}`}
-						task={task}
-						target={prReviewOpen}
-						locale={locale}
-						projectName={projectName}
-						mainTree={Boolean(mainTree)}
-						onCompose={compose}
-						onDeliver={(text, to) => deliver(to, text)}
-						// spec/appearance#evolution-redesign: from the review modal it is «agent suggestions in review».
-						onAgentReview={(choice) => agentReview(prReviewOpen, choice, true)}
-						onOpenReview={(review) => openReviewTask(review, onOpenTask)}
-						onAgentFix={(sendComments, owner) => agentFix(prReviewOpen, sendComments, owner)}
-						onResolveConflicts={async (how) => {
-							// spec/appearance#evolution-redesign: the Conflicts dialog opens in the PR branch's task; the review steps aside for it.
-							const reason = await resolveConflicts(prReviewOpen, how);
-							if (!reason) closeReview(task);
-							return reason;
-						}}
-					/>
-				)}
 				{conflictsDialog && (
 					<ConflictsDialog
 						task={task}

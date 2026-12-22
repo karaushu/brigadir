@@ -189,31 +189,28 @@ test('a PR file opens as a diff tab with GitHub threads; drafts survive a failed
 			.getByRole('button', { name: /Add to review/ })
 			.click();
 		await expect(footer).toContainText('2 drafts');
-		// spec/appearance#evolution-redesign: the review goes out from the modal; Esc closes it at once and the drafts stay.
+		// spec/pull-requests-and-ci#finish-review: the review goes out from one window; Esc closes it and the drafts stay.
 		await footer.getByRole('button', { name: 'Continue review', exact: true }).click();
-		const modal = page.locator('[data-pr-review-modal="421"]');
-		await expect(modal).toBeVisible();
+		const code = page.locator('[data-pr-code="421"]'),
+			finish = page.locator('[data-pr-finish="421"]');
+		await code.locator('[data-review-finish]').click();
+		await expect(finish).toBeVisible();
 		await page.keyboard.press('Escape');
-		await expect(modal).toHaveCount(0);
+		await expect(finish).toHaveCount(0);
 		await expect(footer).toContainText('2 drafts');
-		await footer.getByRole('button', { name: 'Continue review', exact: true }).click();
-		await modal.locator('[data-review-step="3"]').click();
-		const verdict = modal.locator('[data-review-column="3"]');
+		await code.locator('[data-review-finish]').click();
 		// The agent's hint lands over the decisions; pick after it, so the click does not move.
-		await expect(verdict).toContainText('The agent suggests', { timeout: 30000 });
-		await verdict.getByRole('radio', { name: 'Request changes' }).check();
-		await expect(verdict.getByRole('radio', { name: 'Request changes' })).toBeChecked();
-		await modal.locator('[data-review-step="4"]').click();
-		await modal
+		await expect(finish).toContainText('The agent suggests', { timeout: 30000 });
+		await finish.getByRole('radio', { name: 'Request changes' }).check();
+		await expect(finish.getByRole('radio', { name: 'Request changes' })).toBeChecked();
+		await finish
 			.getByRole('textbox', { name: 'Review comment', exact: true })
 			.fill('Rule works. Two things before merge.');
-		await modal.locator('[data-review-step="5"]').click();
 		await setGh({ writeError: 'Line 27 no longer exists in the branch.' });
-		await modal.getByRole('button', { name: /Send the review/ }).click();
-		await expect(modal.locator('[data-review-column="5"]').getByRole('alert')).toContainText(
-			'The drafts are saved.'
-		);
-		await expect(modal.locator('[data-review-preview] [data-review-comment]')).toHaveCount(2);
+		await finish.locator('[data-review-send]').click();
+		await expect(finish).toContainText('The drafts are saved.');
+		await finish.locator('[data-finish-preview]').click();
+		await expect(finish.locator('[data-review-preview] [data-review-comment]')).toHaveCount(2);
 		// spec/pull-requests-and-ci#review-drafts: the drafts belong to the PR — one file in the project, not in the task.
 		const pulls = join(root, 'data/projects/project/pull-requests'),
 			file = (await readdir(pulls)).find(
@@ -221,7 +218,7 @@ test('a PR file opens as a diff tab with GitHub threads; drafts survive a failed
 			)!;
 		expect(JSON.parse(await readFile(join(pulls, file), 'utf8')).review.drafts).toHaveLength(2);
 		await setGh({ writeError: null });
-		await modal.getByRole('button', { name: /Send again/ }).click();
+		await finish.getByRole('button', { name: /Send again/ }).click();
 		await expect(
 			page.getByRole('status').filter({ hasText: 'Review sent to PR #421' })
 		).toBeVisible();
@@ -323,21 +320,14 @@ test('Overview is the PR page: summary links open the file, the agent answers un
 			(node as HTMLElement).style.maxWidth = '';
 		});
 		await overview.getByRole('button', { name: 'Generate a summary', exact: true }).click();
-		const summary = overview.getByRole('region', { name: 'Summary from the agent', exact: true });
-		await expect(summary).toContainText('What was done');
-		await expect(summary).toContainText('What to review');
-		await summary.getByRole('button', { name: 'LoyaltyRule.tsx', exact: true }).first().click();
-		await expect(
-			page.getByRole('tab', { name: 'Diff · src/loyalty/LoyaltyRule.tsx', exact: true })
-		).toHaveAttribute('aria-selected', 'true');
-		await expect(page.getByRole('status').filter({ hasText: 'From the summary' })).toContainText(
-			'lines 4–6'
-		);
-		await page.getByRole('button', { name: 'Back to Overview', exact: true }).click();
-		await expect(page.getByRole('tab', { name: 'Overview · #421', exact: true })).toHaveAttribute(
-			'aria-selected',
+		// spec/pull-requests-and-ci#pr-chapters: a part of the summary opens the code on its file, a place on its lines.
+		await overview.getByRole('button', { name: /The rule flag/ }).click();
+		const code = overview.locator('[data-pr-code="421"]');
+		await expect(code.locator('[data-pr-file="src/loyalty/rules.ts"]')).toHaveAttribute(
+			'aria-pressed',
 			'true'
 		);
+		await overview.locator('[data-pr-page-tab=conversation]').click();
 		await overview.locator('[data-commits]').click();
 		await expect(overview.getByRole('radio', { name: 'Commits', exact: true })).toBeChecked();
 		await overview.getByRole('button', { name: /loyalty: every second item free/ }).click();

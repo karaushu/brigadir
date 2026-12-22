@@ -155,7 +155,7 @@ export type PanelLocalActions = {
 		name?: string,
 		after?: string
 	): boolean | Promise<boolean>;
-	/** spec/pull-requests-and-ci#review-modal: the review modal of a pull request. */
+	/** spec/pull-requests-and-ci#review-form: the review modal of a pull request. */
 	openReview(ref: Ref): void;
 	/** spec/pull-requests-and-ci#review-launch: the launch dialog of a pull request's review by an agent. */
 	reviewLaunch(ref: Ref, title: string, action: 'review' | 'reviewSuggestions'): void;

@@ -96,6 +96,7 @@ export * from './forge';
 export * from './pull-requests';
 export * from './pr-board';
 export * from './pr-stage';
+export * from './pr-queue';
 
 export * from './knowledge';
 export * from './notes';
@@ -132,6 +133,7 @@ export * from './crew-runtime';
 export * from './crew-compose';
 export * from './auto';
 export * from './autonomy';
+export * from './stop-guard';
 export * from './arbiter';
 export * from './auto-labels';
 export * from './code-intel';

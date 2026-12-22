@@ -86,7 +86,7 @@ export type TaskActivity = {
 	subagent?: true;
 };
 /** spec/crew-templates-and-editor#snapshot: `crew` marks a foreman task and is its immutable snapshot; workers carry `crewTaskId`, `crewNodeId` and `parentTaskId`. */
-/** spec/pull-requests-and-ci#review-modal, spec/pull-requests-and-ci#review-with-agent: a task that reviews or fixes a PR: repo, number, mode and the PR base for Create PR (`<head>-fixes → <head>`). */
+/** spec/pull-requests-and-ci#review-form, spec/pull-requests-and-ci#review-with-agent: a task that reviews or fixes a PR: repo, number, mode and the PR base for Create PR (`<head>-fixes → <head>`). */
 /** spec/pull-requests-and-ci#resolve-conflicts: `conflicts` — the task that merges the base into the PR branch to resolve its conflicts. */
 export type TaskPRReview = {
 	supervised?: boolean;

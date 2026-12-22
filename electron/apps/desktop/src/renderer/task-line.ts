@@ -6,6 +6,8 @@ import {
 	findingCount,
 	browserShowCard,
 	mcpActivityTitle,
+	stopCard,
+	stopCardText,
 	t,
 	type AgentTask,
 	type Locale,
@@ -50,7 +52,11 @@ export function taskActivityText(locale: Locale, task: AgentTask): string {
 														? 'New task'
 														: 'Permission'
 											),
-									activity.kind === 'tool' ? activity.path?.split(/[\\/]/).at(-1) : activity.title,
+									activity.kind === 'tool'
+										? activity.path?.split(/[\\/]/).at(-1)
+										: ((activity.kind === 'permission'
+												? stopCardText(locale, { name: stopCard.tool, title: activity.title })
+												: null) ?? activity.title),
 								]
 									.filter(Boolean)
 									.join(' · ')

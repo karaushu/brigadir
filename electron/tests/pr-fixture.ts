@@ -327,11 +327,15 @@ export async function launchPRFixture(
 		errors,
 		task,
 		close: async () => {
+			// On Linux a task host inherits Playwright's pipe, and `close` waits for it: the host leaves once its folder is gone.
+			const left = new Promise<void>((done) => app.process().once('exit', () => done())),
+				closed = app.close();
 			try {
-				await app.close();
+				await Promise.race([left, closed]);
 			} finally {
 				await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 			}
+			await closed;
 		},
 		gh: async () => JSON.parse(await readFile(state, 'utf8')),
 		setGh: async (update) => {

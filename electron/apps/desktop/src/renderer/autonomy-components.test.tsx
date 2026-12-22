@@ -527,6 +527,20 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 				'Випускати версію',
 			]);
 		});
+		it('marks the entries only the agent is told of, while their Ask is on (spec/autonomy#stop-guard)', () => {
+			const marked = (view: ReturnType<typeof stopList>) =>
+				view.rows().map((_, index) => textOf(view.entry(index)).includes('Instruction only'));
+			expect(
+				marked(
+					stopList([
+						'Deploy',
+						'Read, change, or send secrets',
+						'Drop tables',
+						{ text: 'Drop buckets', ask: false },
+					])
+				)
+			).toEqual([false, true, true, false]);
+		});
 		it('each row has its Ask switch at the end, showing the entry’s ask', () => {
 			const view = stopList(['Deploy', { text: 'Post or reply in Slack', ask: false }]);
 			const switches = view.switches();

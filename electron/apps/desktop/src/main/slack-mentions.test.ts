@@ -318,7 +318,7 @@ async function setup(
 		await new Promise((resolve) => setTimeout(resolve, 60));
 		for (let quiet = 0; quiet < 5;) {
 			await new Promise((resolve) => setImmediate(resolve));
-			quiet = process.getActiveResourcesInfo().some((name) => /^(FS|File)/.test(name))
+			quiet = process.getActiveResourcesInfo().some((name) => /^(FS|CloseReq)/.test(name))
 				? 0
 				: quiet + 1;
 		}

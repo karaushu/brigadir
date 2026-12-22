@@ -347,7 +347,7 @@ Full builds only: macOS (DMG) and Linux (AppImage, `.deb`, `.rpm`). Each build i
 <a id="build-layout"></a>
 ### Build layout
 
-- `electron-vite build` emits `out/main`, `out/preload`, `out/renderer`; `scripts/build-services.mjs` emits `out/services` (host, workers, `node-pty`, LSP, native helpers, shell rc files, `scrcpy-server`). `out/main/index.js` bundles everything except `electron`, so the package needs no `node_modules`.
+- `electron-vite build` emits `out/main`, `out/preload`, `out/renderer`; `scripts/build-services.mjs` emits `out/services` (host, workers, `node-pty`, LSP, native helpers, shell rc files, `scrcpy-server`). `out/main` (`index.js` and the chunks it loads on demand) bundles everything except `electron`, so the package needs no `node_modules`.
 - Tool: `electron-builder` with `electron/packaging/electron-builder.config.mjs`, driven by `electron/scripts/dist.mjs`: `pnpm build`, a stage `dist/stage/app` (`out/main|preload|renderer` and a generated dependency-free `package.json`) and `dist/stage/services`, then package and verify.
 - `app.asar` holds only UI and main. `services` ships through `extraResources` outside asar (`Contents/Resources/services`, Linux `resources/services`) because `zsh`, the agent CLI and `node-pty` run helpers by path and cannot read an archive. Main resolves it in one place, `main/services-dir.ts`: `process.resourcesPath/services` when packaged, `out/services` in dev.
 - **PATH from a login shell.** Apps started from Finder get a short `PATH`; the packaged main sets `process.env.PATH` from `loginShellPath()` before starting services, and hosts, agents, git and `gh` inherit it.
@@ -442,6 +442,11 @@ A tool that lags is not used, so these rules are contracts, not tuning. Each one
 - The repo panel and lock readers (`ScopePanel`, `useScopeLocks`) reload only on records that can change repo rows, locks or `+N −M`: `session.started`, `session.failed`, `host.stopped`, `turn.started`, `turn.completed`, `checkpoint.created`, `scopes.changed`, `file.saved`, `crew.accepted`, and `null` (disconnect or task change). The list lives in `core/session.ts` (`affectsScopes`). Fallback timer: 30 s, only in a visible window. The terminal list reloads only on lifecycle and turn events.
 - Starting and stopping tasks poll `status`, never the full journal; `CrewHost.await` waits for events instead of polling.
 - Network state: local git state refreshes after turns; GitHub state (`gh`) is read on window focus, task selection, Retry, the Checks dialog and our own push/PR, never on every turn. A PR created inside the app shows at once.
+
+<a id="perf-startup"></a>
+### Startup
+
+- Main's entry bundle holds what a start needs. The TypeScript compiler, two thirds of main's code, is a chunk of its own in `out/main` that loads when the editor first needs it: Go to Definition in a script that imports a stylesheet, or an import inserted into an `.mjs` / `.mts` file.
 
 <a id="perf-workers"></a>
 ### Worker pools

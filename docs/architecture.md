@@ -194,7 +194,7 @@ Source dependencies follow the tiers above; nothing is compiled per package. The
 
 | Step | Command | Output (`apps/desktop/out/`) |
 | --- | --- | --- |
-| 1 | `electron-vite build` (`apps/desktop/electron.vite.config.ts`) | `main/index.js` (all `@brigadir/*` and the ACP SDK bundled in, `electron` external), `preload/index.cjs` (`core` bundled in), `renderer/` |
+| 1 | `electron-vite build` (`apps/desktop/electron.vite.config.ts`) | `main/index.js` and its on-demand chunks (all `@brigadir/*` and the ACP SDK bundled in, `electron` external), `preload/index.cjs` (`core` bundled in), `renderer/` |
 | 2 | `vite build -c vite.mobile.config.ts` | `renderer-mobile/` with `bundle-manifest.json` (sign-in page and app as separate entries) |
 | 3 | `node scripts/build-services.mjs` | `services/` (below) |
 

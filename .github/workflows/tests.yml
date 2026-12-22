@@ -1,0 +1,57 @@
+# Type checks and unit tests on every pull request and on main (docs/guides/testing.md, "Checks on GitHub"). No e2e.
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# A new push to a pull request replaces its running checks; every commit on main gets a full run.
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: electron
+
+jobs:
+  types:
+    name: Types
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: electron/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: electron/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+
+  unit:
+    name: Unit tests
+    # macOS: the host tests start zsh, the Keychain check and the native helpers that exist only there.
+    runs-on: macos-15
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+        with:
+          package_json_file: electron/package.json
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: electron/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      # Electron downloads its binary on first use; parallel test workers would race for it.
+      - run: pnpm --dir apps/desktop exec install-electron
+      - run: pnpm test --reporter=dot --silent

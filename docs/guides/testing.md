@@ -78,13 +78,20 @@ BRIGADIR_TEST_AGENT="$PWD/packages/transport/fixtures/agent.mjs" pnpm dev
 | --- | --- | --- |
 | Types | `pnpm typecheck` | Every change. |
 | Unit (vitest), touched code | `pnpm exec vitest run <paths> --reporter=dot --silent` | An agent working on a branch: only the tests of the code it touched. |
-| Unit (vitest), everything | `pnpm test` | Before a merge, or when a shared package changed. Builds the services first. |
+| Unit (vitest), everything | `pnpm test` | GitHub, on every pull request and on `main`; locally when a shared package changed. Builds the services first. |
 | Smoke e2e | `pnpm test:smoke` | Once per merge that changes `apps/desktop/src/main` or `packages/host`, `packages/transport` or `packages/git`. A pure UI or CSS merge runs no e2e. |
 | Area e2e | `pnpm test:area <name>` | Only when asked for. |
 | Full e2e | `pnpm test:full` | Only when asked for. |
 | Everything except e2e | `pnpm check` | `typecheck`, `test` and `build` in one go. |
 
 Run each level once. Do not rerun a suite to make it green; investigate the red test instead.
+
+### Checks on GitHub
+
+`.github/workflows/tests.yml` runs on every pull request and every push to `main`: `Types` is `pnpm typecheck` on Linux,
+`Unit tests` is `pnpm test` on macOS, because some host tests need zsh, the Keychain and macOS native helpers. It runs no
+e2e. On a branch, run only the tests of the touched code locally and leave the full unit run to these checks. A red check
+is investigated and fixed before the merge; tests are not skipped or weakened to pass it.
 
 ### vitest
 

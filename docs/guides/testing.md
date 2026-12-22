@@ -88,10 +88,11 @@ Run each level once. Do not rerun a suite to make it green; investigate the red 
 
 ### Checks on GitHub
 
-`.github/workflows/tests.yml` runs on every pull request and every push to `main`: `Types` is `pnpm typecheck` on Linux,
-`Unit tests` is `pnpm test` on macOS, because some host tests need zsh, the Keychain and macOS native helpers. It runs no
-e2e. On a branch, run only the tests of the touched code locally and leave the full unit run to these checks. A red check
-is investigated and fixed before the merge; tests are not skipped or weakened to pass it.
+`.github/workflows/tests.yml` runs on every pull request and every push to `main`: `Types` is `pnpm typecheck`,
+`Unit tests` is `pnpm test`. Both run on Linux, so unit tests must pass on macOS and Linux alike: a test that starts zsh
+needs it installed, and one about a macOS-only feature passes the platform in. It runs no e2e. On a branch, run only the
+tests of the touched code locally and leave the full unit run to these checks. A red check is investigated and fixed
+before the merge; tests are not skipped or weakened to pass it.
 
 ### vitest
 

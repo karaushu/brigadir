@@ -38,8 +38,7 @@ jobs:
 
   unit:
     name: Unit tests
-    # macOS: the host tests start zsh, the Keychain check and the native helpers that exist only there.
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
@@ -52,6 +51,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: electron/pnpm-lock.yaml
       - run: pnpm install --frozen-lockfile
+      # The terminal tests start a real /bin/zsh, which Ubuntu does not install.
+      - run: sudo apt-get update && sudo apt-get install -y zsh
       # Electron downloads its binary on first use; parallel test workers would race for it.
       - run: pnpm --dir apps/desktop exec install-electron
       - run: pnpm test --reporter=dot --silent

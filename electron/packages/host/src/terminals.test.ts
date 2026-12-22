@@ -1,28 +1,21 @@
 import { expect, it, vi } from 'vitest';
-import { mkdtemp, rm, chmod, writeFile } from 'node:fs/promises';
+import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join, dirname } from 'node:path';
-import { createRequire } from 'node:module';
+import { join, resolve } from 'node:path';
+import { preparePty } from './pty-fixture';
 import { Terminals } from './terminals';
 import type { TerminalInfo, TerminalSnapshot, TerminalEvent } from '@brigadir/core';
 it.each(['/bin/zsh', '/bin/bash'])(
 	'runs a real %s PTY, restores command output and terminates console processes',
 	async (shell) => {
-		// Published node-pty archives may omit spawn-helper's executable bit.
 		const root = await mkdtemp(join(tmpdir(), 'brigadir-pty-'));
-		const require = createRequire(import.meta.url);
-		await chmod(
-			join(
-				dirname(require.resolve('node-pty/package.json')),
-				'prebuilds',
-				`${process.platform}-${process.arch}`,
-				'spawn-helper'
-			),
-			0o755
-		);
+		await preparePty();
 		vi.stubEnv('HOME', root);
 		vi.stubEnv('ZDOTDIR', root);
 		vi.stubEnv('SHELL', shell);
+		// macOS's /etc/zshrc derives HISTFILE from ZDOTDIR, which is our wrapper's folder; elsewhere the test sets the same value.
+		if (process.platform !== 'darwin')
+			vi.stubEnv('HISTFILE', resolve('packages/host/resources/shell/.zsh_history'));
 		await writeFile(join(root, '.zshrc'), 'export BRIGADIR_PROFILE_LOADED=yes\n');
 		await writeFile(
 			join(root, '.bashrc'),
@@ -226,16 +219,7 @@ setInterval(()=>{},1000);`
 );
 it('tells a shell at its prompt from one running a command (spec/task-window-workspace#terminal-close)', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-pty-busy-'));
-	const require = createRequire(import.meta.url);
-	await chmod(
-		join(
-			dirname(require.resolve('node-pty/package.json')),
-			'prebuilds',
-			`${process.platform}-${process.arch}`,
-			'spawn-helper'
-		),
-		0o755
-	);
+	await preparePty();
 	vi.stubEnv('HOME', root);
 	vi.stubEnv('ZDOTDIR', root);
 	vi.stubEnv('SHELL', '/bin/zsh');

@@ -3,7 +3,10 @@
  * reaches a web app. A screen is `#/`, `#/p/<project>`, `#/t/<project>/<task>` and the task's tools under it (spec/remote-access-and-mobile#phone-task-tools):
  * `/changes[/<file>]`, `/pr`, `/files[/<folder>]`, `/file/<file>`, `/terminal` — a file or a folder only by the opaque id main
  * gave it, never a path. A project's PR segment is `#/p/<project>/pr`, a PR from its list `#/p/<project>/pr/<repo>/<number>`
- * (spec/remote-access-and-mobile#phone-pr-list). Notes are `#/notes` and `#/notes/<note>` (spec/remote-access-and-mobile#phone-notes). An open sheet is one more entry with
+ * (spec/remote-access-and-mobile#phone-pr-list). Notes are `#/notes` and `#/notes/<note>` (spec/remote-access-and-mobile#phone-notes), to-dos
+ * `#/todo` and `#/todo/<list>` (spec/remote-access-and-mobile#phone-todo), schedules `#/schedules` and `#/schedules/<project>/<schedule>`
+ * (spec/remote-access-and-mobile#phone-schedules), bots `#/bots`, `#/bots/<bot>` and `#/bots/<bot>/<chat>`, `new` for a chat not
+ * made yet (spec/remote-access-and-mobile#phone-bots). An open sheet is one more entry with
  * the same address, so «back» closes it first.
  */
 import { useSyncExternalStore } from 'react';
@@ -19,6 +22,16 @@ export type Route =
 	/** spec/remote-access-and-mobile#phone-notes: the notes list, one note by its id. */
 	| { screen: 'notes' }
 	| { screen: 'note'; noteId: string }
+	/** spec/remote-access-and-mobile#phone-todo: the to-do lists, one list by its id. */
+	| { screen: 'todo' }
+	| { screen: 'todo-list'; listId: string }
+	/** spec/remote-access-and-mobile#phone-schedules: the schedules, one of a project by its id. */
+	| { screen: 'schedules' }
+	| { screen: 'schedule'; projectId: string; scheduleId: string }
+	/** spec/remote-access-and-mobile#phone-bots: the bots, one bot, its chat — null for a new one. */
+	| { screen: 'bots' }
+	| { screen: 'bot'; botId: string }
+	| { screen: 'bot-chat'; botId: string; chatId: string | null }
 	| { screen: 'tool'; projectId: string; taskId: string; tool: Tool; item?: string };
 export type Sheet =
 	| { kind: 'filter' }
@@ -42,7 +55,15 @@ export type Sheet =
 	/** spec/remote-access-and-mobile#phone-notes: a note's ⋯, its project, deleting it. */
 	| { kind: 'note-actions' }
 	| { kind: 'note-project' }
-	| { kind: 'note-delete' };
+	| { kind: 'note-delete' }
+	/** spec/remote-access-and-mobile#phone-todo: a list's ⋯, its name, its project, deleting it; a to-do, its reminder, another list for it. */
+	| { kind: 'todo-actions' }
+	| { kind: 'todo-rename' }
+	| { kind: 'todo-project' }
+	| { kind: 'todo-delete' }
+	| { kind: 'todo-item'; itemId: string }
+	| { kind: 'todo-remind'; itemId: string }
+	| { kind: 'todo-move'; itemId: string };
 /** `under`: the screen «back» returns to, so the back button names where it goes (a task opened from the home says «Проєкти»). */
 type Entry = { route: Route; sheet: Sheet | null; under?: Route };
 
@@ -60,6 +81,9 @@ const decode = (part: string) => {
 };
 /** A note's id as main gives it (core `isNoteId`). */
 const noteId = /^note-[a-zA-Z0-9_-]{1,122}$/;
+/** A to-do list's and a schedule's ids (core `isTodoListId`, `isScheduleId`). */
+const listId = /^todo-[a-z0-9]{4,40}$/;
+const scheduleId = /^s_[a-z0-9]{6,24}$/;
 /** A PR's number as GitHub gives it: a positive integer, no leading zero. */
 const prNumber = /^[1-9][0-9]{0,9}$/;
 export function parseRoute(hash: string): Route {
@@ -68,6 +92,24 @@ export function parseRoute(hash: string): Route {
 		return noteId.test(parts[1] ?? '')
 			? { screen: 'note', noteId: parts[1]! }
 			: { screen: 'notes' };
+	if (parts[0] === 'todo')
+		return listId.test(parts[1] ?? '')
+			? { screen: 'todo-list', listId: parts[1]! }
+			: { screen: 'todo' };
+	if (parts[0] === 'schedules')
+		return id.test(parts[1] ?? '') && scheduleId.test(parts[2] ?? '')
+			? { screen: 'schedule', projectId: parts[1]!, scheduleId: parts[2]! }
+			: { screen: 'schedules' };
+	if (parts[0] === 'bots') {
+		if (!id.test(parts[1] ?? '')) return { screen: 'bots' };
+		return id.test(parts[2] ?? '')
+			? {
+					screen: 'bot-chat',
+					botId: parts[1]!,
+					chatId: parts[2] === 'new' ? null : parts[2]!,
+				}
+			: { screen: 'bot', botId: parts[1]! };
+	}
 	if (parts[0] === 'p' && id.test(parts[1] ?? '')) {
 		if (parts[2] === 'pr' && id.test(parts[3] ?? '') && prNumber.test(parts[4] ?? ''))
 			return {
@@ -111,6 +153,20 @@ export function routeHash(route: Route): string {
 			return '#/notes';
 		case 'note':
 			return `#/notes/${route.noteId}`;
+		case 'todo':
+			return '#/todo';
+		case 'todo-list':
+			return `#/todo/${route.listId}`;
+		case 'schedules':
+			return '#/schedules';
+		case 'schedule':
+			return `#/schedules/${route.projectId}/${route.scheduleId}`;
+		case 'bots':
+			return '#/bots';
+		case 'bot':
+			return `#/bots/${route.botId}`;
+		case 'bot-chat':
+			return `#/bots/${route.botId}/${route.chatId ?? 'new'}`;
 	}
 }
 const listeners = new Set<() => void>();
@@ -165,7 +221,7 @@ export function replaceRoute(route: Route) {
 export function back() {
 	history.back();
 }
-/** spec/remote-access-and-mobile#phone-notes: the open sheet and the screen under it go at once — a note just deleted. */
+/** spec/remote-access-and-mobile#phone-notes: the open sheet and the screen under it go at once — a note or a to-do list just deleted. */
 export function leaveScreen() {
 	history.go(current.sheet ? -2 : -1);
 }

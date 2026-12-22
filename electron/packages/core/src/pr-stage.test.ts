@@ -6,6 +6,7 @@ import {
 	taskPR,
 	taskPRAgeShown,
 	taskPRStageText,
+	tasksWithWaitingPR,
 	type TaskPR,
 } from './pr-stage';
 import type { PullRequestSummary } from './pull-requests';
@@ -256,6 +257,43 @@ describe('taskPR (spec/sidebar#pr-line)', () => {
 			ready = pr({ number: 2, url: 'https://github.com/acme/b/pull/2' });
 		const picked = taskPR(task({ a: ref(running), b: ref(ready) }), [item(running), item(ready)]);
 		expect(picked).toMatchObject({ number: 2, stage: 'ready' });
+	});
+});
+
+describe('tasksWithWaitingPR (spec/notifications-slack-notes-and-schedules#dock-badge)', () => {
+	const open = pr(),
+		refs = { root: ref(open) };
+	const ids = (tasks: AgentTask[], summary = open) =>
+		tasksWithWaitingPR(tasks, [item(summary)]).map((found) => found.id);
+	it('counts each stage that waits for the person and no other', () => {
+		for (const extra of [
+			{},
+			{ merge: 'conflict' },
+			{ checks: 'fail' },
+			{ reviewDecision: 'CHANGES_REQUESTED' },
+		] as const)
+			expect(ids([task(refs)], pr(extra))).toEqual(['t1']);
+		for (const extra of [
+			{ checks: 'pending' },
+			{ merge: 'blocked' },
+			{ state: 'DRAFT' },
+			{ state: 'MERGED' },
+			{ state: 'CLOSED' },
+		] as const)
+			expect(ids([task(refs)], pr(extra))).toEqual([]);
+	});
+	it('leaves out a running, needs-you, completed or archived task and a quiet run', () => {
+		for (const status of ['working', 'preparing', 'needs-you', 'completed'] as const)
+			expect(ids([task(refs, { status })])).toEqual([]);
+		expect(ids([task(refs, { status: 'interrupted' })])).toEqual(['t1']);
+		expect(ids([task(refs, { archived: {} } as unknown as Partial<AgentTask>)])).toEqual([]);
+		expect(ids([task(refs, { scheduleRun: { quiet: true } } as Partial<AgentTask>)])).toEqual([]);
+	});
+	it("leaves out a crew's worker while its foreman is there", () => {
+		const foreman = task({}, { id: 'foreman', crew: {} } as Partial<AgentTask>),
+			worker = task(refs, { id: 'worker', crewTaskId: 'foreman' });
+		expect(ids([foreman, worker])).toEqual([]);
+		expect(ids([worker])).toEqual(['worker']);
 	});
 });
 

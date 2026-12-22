@@ -8,6 +8,9 @@ import {
 	type RefObject,
 } from 'react';
 import {
+	autonomyLevelLine,
+	botTemplate,
+	brigadirBot,
 	defaultKeymap,
 	formatAccelerator,
 	commandShortcut,
@@ -33,6 +36,9 @@ import {
 	resolveCrew,
 	templateLookup,
 	type AgentCheck,
+	type Bot,
+	type BotTemplateId,
+	type BotsState,
 	type AgentOption,
 	type AgentTask,
 	type BoardColumn,
@@ -81,8 +87,12 @@ import {
 import { useAgentLogin } from './AuthCard';
 import { startAgentSignIn } from './agent-sign-in';
 import { geistMono, systemMono } from './typography';
-import { SidebarBrigadir } from './SidebarBrigadir';
+import { SidebarBots } from './SidebarBots';
 import { BrigadirChat } from './BrigadirChat';
+import { AutonomyFace } from './AutonomyTile';
+import { autonomyChoices, autonomyLevelName } from './autonomy-ui';
+import { botName } from './bots-data';
+import { BotIcon } from './ui/ProjectIcon';
 /** spec/settings-modules-and-onboarding#intro: the first-run intro as a live build. The window assembles itself: every choice is
  *  saved to the real settings at once, so theme, accent, sizes, code theme and layout change through the app's own tokens. */
 const steps = [
@@ -90,6 +100,7 @@ const steps = [
 	'look',
 	'agents',
 	'crew',
+	'autonomy',
 	'git',
 	'editor',
 	'tasks',
@@ -97,7 +108,7 @@ const steps = [
 	'notify',
 	'keys',
 	'remote',
-	'brigadir',
+	'bots',
 	'project',
 	'done',
 ] as const;
@@ -121,6 +132,31 @@ const crewRoles = [
 	[developerTemplateId, 'Developers'],
 	[reviewerTemplateId, 'Reviewer'],
 ] as const;
+/** spec/settings-modules-and-onboarding#intro-steps: the Bots step's sample — Brigadir and three templates as bots, named in the intro's language. */
+const sampleTemplates: readonly BotTemplateId[] = ['prReviewer', 'ciWatcher', 'dailyStandup'];
+function sampleBots(tr: Tr): BotsState {
+	const brigadir = brigadirBot(null);
+	const bots: Bot[] = [
+		brigadir,
+		...sampleTemplates.map((id) => {
+			const template = botTemplate(id);
+			return {
+				...brigadir,
+				id: `sample-${id}`,
+				name: tr(template.name),
+				template: id,
+				permissions: template.permissions,
+				icon: {
+					kind: 'lucide' as const,
+					name: template.icon.name,
+					color: template.icon.color,
+					by: 'agent' as const,
+				},
+			};
+		}),
+	];
+	return { bots: bots.map((bot) => ({ bot, chats: [], archived: [], activity: [] })) };
+}
 /** Quick picks beside «Other font…»; a quick pick shows only when the font is on this Mac. */
 const quickFonts = ['JetBrains Mono', 'Fira Code'] as const;
 /** Windows and Linux: ☰ in the sidebar strip where macOS has its traffic lights, the OS buttons over the toolbar's end (spec/architecture-and-platform#window-frame). */
@@ -336,9 +372,12 @@ export function Intro({
 		railPRs: useRef<HTMLButtonElement>(null),
 		railNotes: useRef<HTMLButtonElement>(null),
 		railSchedules: useRef<HTMLButtonElement>(null),
-		// spec/settings-modules-and-onboarding#intro-steps: the Brigadir step lights its tile.
-		railBrigadir: useRef<HTMLButtonElement>(null),
 		railTodo: useRef<HTMLButtonElement>(null),
+		railSlack: useRef<HTMLButtonElement>(null),
+		// spec/settings-modules-and-onboarding#intro-steps: the Bots step lights its tile, Autonomy and Voice theirs at the rail foot.
+		railBots: useRef<HTMLButtonElement>(null),
+		autonomy: useRef<HTMLSpanElement>(null),
+		voice: useRef<HTMLSpanElement>(null),
 	};
 	const remoteOn = Boolean(remote?.enabled) && draft?.modules.remoteAccess !== false;
 	// spec/settings-modules-and-onboarding#intro-remote: a hovered module row lights its part of the window; access turned on lights the Remote tile.
@@ -352,10 +391,8 @@ export function Intro({
 		notes: refs.railNotes,
 		schedules: refs.railSchedules,
 		todo: refs.railTodo,
-		// spec/notifications-slack-notes-and-schedules#slack: Slack has no part of the window to light.
-		slack: { current: null },
-		// spec/voice#voice-module: the sample window has no rail-foot voice tile; nothing to light.
-		voice: { current: null },
+		slack: refs.railSlack,
+		voice: refs.voice,
 	};
 	const target: RefObject<HTMLElement | null> | null =
 		step === 'modules'
@@ -366,25 +403,27 @@ export function Intro({
 				? remoteOn
 					? refs.chip
 					: null
-				: step === 'brigadir'
-					? refs.railBrigadir
-					: step === 'agents'
-						? refs.chat
-						: step === 'crew'
-							? crewFocus === 'chat'
-								? refs.chat
-								: refs.crew
-							: step === 'git'
-								? refs.changes
-								: step === 'editor'
-									? refs.editor
-									: step === 'tasks'
-										? refs.allProjects
-										: step === 'notify'
-											? refs.banner
-											: step === 'project'
-												? refs.projects
-												: null;
+				: step === 'bots'
+					? refs.railBots
+					: step === 'autonomy'
+						? refs.autonomy
+						: step === 'agents'
+							? refs.chat
+							: step === 'crew'
+								? crewFocus === 'chat'
+									? refs.chat
+									: refs.crew
+								: step === 'git'
+									? refs.changes
+									: step === 'editor'
+										? refs.editor
+										: step === 'tasks'
+											? refs.allProjects
+											: step === 'notify'
+												? refs.banner
+												: step === 'project'
+													? refs.projects
+													: null;
 	// spec/settings-modules-and-onboarding#intro: a column the step changes is lit as it stands, under the scrim's edge; a smaller part gets the accent ring 4 px out.
 	const column = target === refs.chat || target === refs.editor || target === refs.changes;
 	const [spot, setSpot] = useState<{ x: number; y: number; w: number; h: number } | null>(null);
@@ -490,6 +529,9 @@ export function Intro({
 					? 'One agent will work. You can see it in the chat.'
 					: 'Both agents are ready. The chat shows the default one.';
 	const gh = environment.check?.gh.auth;
+	const bots = sampleBots(tr);
+	const autonomyLevel =
+		draft.autonomy.level === 'custom' && !draft.autonomy.custom ? 'off' : draft.autonomy.level;
 	return (
 		<dialog
 			ref={dialog}
@@ -522,17 +564,32 @@ export function Intro({
 						notes: draft.modules.notes,
 						schedules: draft.modules.schedules,
 						todo: draft.modules.todo,
+						slack: draft.modules.slack,
 					}}
-					selected={step === 'brigadir' ? 'brigadir' : 'tasks'}
+					selected={step === 'bots' ? 'brigadir' : 'tasks'}
 					tileRefs={{
 						prs: refs.railPRs,
 						notes: refs.railNotes,
 						schedules: refs.railSchedules,
-						brigadir: refs.railBrigadir,
+						brigadir: refs.railBots,
 						todo: refs.railTodo,
+						slack: refs.railSlack,
 					}}
 					tools={
 						<>
+							{/* spec/sidebar#rail-foot: Autonomy, then Talk to Brigadir while the Voice module is on. */}
+							<span ref={refs.autonomy} className={s.foot}>
+								<IconButton label={tr('Autonomy')}>
+									<AutonomyFace level={autonomyLevel} custom={draft.autonomy.custom} />
+								</IconButton>
+							</span>
+							{draft.modules.voice && (
+								<span ref={refs.voice} className={s.foot}>
+									<IconButton label={tr('Talk to Brigadir')}>
+										<Glyph name="mic" size={18} />
+									</IconButton>
+								</span>
+							)}
 							<IconButton label={tr('Notifications')}>
 								<Glyph name="bell" size={16} />
 							</IconButton>
@@ -561,9 +618,20 @@ export function Intro({
 							<Glyph name="sidebar-toggle" size={16} />
 						</IconButton>
 					</div>
-					{/* spec/settings-modules-and-onboarding#intro-steps: the Brigadir step shows the section — its list and the example tiles. */}
-					{step === 'brigadir' ? (
-						<SidebarBrigadir locale={lang} selected={null} projects={[]} onOpen={() => {}} />
+					{/* spec/settings-modules-and-onboarding#intro-steps: the Bots step shows the section — its list and Brigadir's example tiles. */}
+					{step === 'bots' ? (
+						<SidebarBots
+							locale={lang}
+							state={bots}
+							bot={bots.bots[0]!.bot.id}
+							chat={null}
+							all={false}
+							onOpen={noop}
+							onAllBots={noop}
+							onNewBot={noop}
+							onIcon={noop}
+							onSettings={noop}
+						/>
 					) : (
 						<>
 							<div ref={refs.projects} className={s.projectsArea}>
@@ -607,7 +675,7 @@ export function Intro({
 					)}
 				</div>
 				<div className={s.content}>
-					{step === 'brigadir' ? (
+					{step === 'bots' ? (
 						<BrigadirChat
 							locale={lang}
 							chat={null}
@@ -1090,6 +1158,23 @@ export function Intro({
 							</p>
 						</Section>
 					)}
+					{/* spec/settings-modules-and-onboarding#intro-steps, spec/autonomy#levels: the global level; the gauge in the rail follows it. */}
+					{step === 'autonomy' && (
+						<Section title={tr('Autonomy')} sub={tr('Who makes the decisions in a task.')}>
+							<Choices
+								value={autonomyLevel}
+								options={autonomyChoices(draft.autonomy.custom).map((level) => ({
+									value: level,
+									label: autonomyLevelName(lang, level),
+									detail: tr(autonomyLevelLine[level]),
+								}))}
+								onChange={(level) => update({ autonomy: { ...draft.autonomy, level } })}
+							/>
+							<p className={s.note}>
+								{tr('Change it any time: the Autonomy button at the bottom left.')}
+							</p>
+						</Section>
+					)}
 					{step === 'git' && (
 						<Section
 							title={tr('Git and GitHub')}
@@ -1415,38 +1500,27 @@ export function Intro({
 					{step === 'notify' && (
 						<Section title={tr('Notifications')}>
 							<Field label={tr('When')}>
-								<div className={s.options}>
-									{(['needs-you', 'turn-ended', 'off'] as const).map((mode) => (
-										<button
-											key={mode}
-											type="button"
-											className={s.option}
-											aria-pressed={draft.notifications.mode === mode}
-											onClick={() => update({ notifications: { ...draft.notifications, mode } })}>
-											<i />
-											<span>
-												<strong>
-													{tr(
-														mode === 'needs-you'
-															? 'When you are needed'
-															: mode === 'turn-ended'
-																? 'When a turn ends'
-																: 'Never'
-													)}
-												</strong>
-												<small>
-													{tr(
-														mode === 'needs-you'
-															? 'The agent asks a question or asks for permission.'
-															: mode === 'turn-ended'
-																? 'When the agent finishes each turn.'
-																: 'Brigadir does not show notifications.'
-													)}
-												</small>
-											</span>
-										</button>
-									))}
-								</div>
+								<Choices
+									value={draft.notifications.mode}
+									options={[
+										{
+											value: 'needs-you',
+											label: tr('When you are needed'),
+											detail: tr('The agent asks a question or asks for permission.'),
+										},
+										{
+											value: 'turn-ended',
+											label: tr('When a turn ends'),
+											detail: tr('When the agent finishes each turn.'),
+										},
+										{
+											value: 'off',
+											label: tr('Never'),
+											detail: tr('Brigadir does not show notifications.'),
+										},
+									]}
+									onChange={(mode) => update({ notifications: { ...draft.notifications, mode } })}
+								/>
 							</Field>
 							{draft.notifications.mode !== 'off' && (
 								<ListCard>
@@ -1532,46 +1606,28 @@ export function Intro({
 							<RemoteStep status={remote} locale={lang} onStatus={remoteChanged} />
 						</Section>
 					)}
-					{/* spec/settings-modules-and-onboarding#intro-steps: Brigadir — what to ask it, with examples; Next turns nothing on. */}
-					{step === 'brigadir' && (
+					{/* spec/settings-modules-and-onboarding#intro-steps: Bots — Brigadir and what other bots can do; Next creates none. */}
+					{step === 'bots' && (
 						<Section
-							title={tr('Brigadir (section)')}
-							sub={tr('Ask about tasks and code, change settings or set things up — in a chat.')}>
+							title={tr('Bots')}
+							sub={tr('Chat with them, or let them watch your projects.')}>
 							<ListCard>
-								{(
-									[
-										[
-											'agents',
-											'Tasks and code',
-											'What is up with my tasks? How is the main flow built?',
-										],
-										[
-											'settings',
-											'Settings',
-											'Make the code font one size bigger. Three columns instead of two.',
-										],
-										[
-											'slack',
-											'Setups',
-											'Set up a Slack bot for me. Turn on access from my laptop.',
-										],
-									] as const
-								).map(([glyph, title, detail]) => (
+								{bots.bots.map(({ bot }, index) => (
 									<ListRow
-										key={title}
+										key={bot.id}
 										tall
 										wrap
-										lead={<Glyph name={glyph} size={16} />}
-										title={tr(title)}
-										detail={tr(detail)}
+										lead={<BotIcon bot={bot} size={22} slot={index} />}
+										title={botName(bot, lang)}
+										detail={tr(
+											index === 0
+												? 'Answers about tasks and code, changes settings, sets things up.'
+												: botTemplate(bot.template).purpose
+										)}
 									/>
 								))}
 							</ListCard>
-							<p className={s.note}>
-								{tr(
-									'The helmet in the rail opens it. In Search Everywhere, the last row asks Brigadir.'
-								)}
-							</p>
+							<p className={s.note}>{tr('Brigadir is ready. Add the others in Bots ▸ New bot…')}</p>
 						</Section>
 					)}
 					{step === 'project' && (
@@ -1701,6 +1757,35 @@ export function Intro({
 				</div>
 			</section>
 		</dialog>
+	);
+}
+/** spec/settings-modules-and-onboarding#intro-steps: a --tint card of radio rows, each with its line — `When` and the Autonomy levels. */
+function Choices<T extends string>({
+	value,
+	options,
+	onChange,
+}: {
+	value: T;
+	options: readonly { value: T; label: string; detail: string }[];
+	onChange(value: T): void;
+}) {
+	return (
+		<div className={s.options}>
+			{options.map((option) => (
+				<button
+					key={option.value}
+					type="button"
+					className={s.option}
+					aria-pressed={value === option.value}
+					onClick={() => onChange(option.value)}>
+					<i />
+					<span>
+						<strong>{option.label}</strong>
+						<small>{option.detail}</small>
+					</span>
+				</button>
+			))}
+		</div>
 	);
 }
 /** The intro's segmented control is the system `Segments` (spec/appearance#control-scale). A provider that is not usable stays in the list, switched off:

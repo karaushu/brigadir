@@ -146,35 +146,6 @@
 		0 16px 40px var(--shadow),
 		0 0 0 1px var(--sep);
 }
-.toast {
-	position: absolute;
-	z-index: 61;
-	left: 50%;
-	bottom: 20px;
-	transform: translateX(-50%);
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	padding: 11px 18px;
-	border-radius: 22px;
-	background: var(--pop);
-	-webkit-backdrop-filter: blur(30px) saturate(180%);
-	backdrop-filter: blur(30px) saturate(180%);
-	box-shadow: var(--pop-shadow);
-	font-size: 15px;
-	letter-spacing: -0.2px;
-	white-space: nowrap;
-}
-.toast > svg {
-	flex: none;
-	color: var(--green);
-}
-.toast[data-refused] {
-	color: var(--red);
-}
-.toast[data-refused] > svg {
-	color: var(--red);
-}
 .failed.failed {
 	color: var(--red);
 }

@@ -942,15 +942,16 @@ for the load. Other records and bots continue working.
   an own app).
 - Brigadir is `~/.brigadir/bots/brigadir/bot.json` for its panel, pause, visit and fold state; its chats, shared memory, setups and
   Slack stay where they are (`~/.brigadir/assistant/`, `~/.brigadir/slack/`).
-- Main owns every file; the renderer reads through `bots:read` / `bots:changed` and acts through `bots:action`. Remote
-  clients and the phone get the bots' chats as they get the Brigadir chat today.
+- Main owns every file; the renderer reads through `bots:read` / `bots:changed` and acts through `bots:action`. A computer
+  that connects has its own bots and gets none of these; the phone reads and answers this machine's:
+  [Phone bots](remote-access-and-mobile.md#phone-bots).
 
 <a id="later"></a>
 
 ## Later
 
 - GitHub webhooks for triggers instead of the minute PR list.
-- Bots on the phone web version.
+- Making, setting up and deleting bots on the phone; a phone push for a bot's request.
 - Triggers from Linear-like trackers other than Notion.
 - A dedicated `notion` glyph (the trigger UI uses `note` until then).
 - Sharing a bot with a team.

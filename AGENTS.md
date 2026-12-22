@@ -9,7 +9,7 @@ git roots. The app lives in `electron/`; its own how-tos (commands, running the 
 
 | What | Where |
 | --- | --- |
-| Specification, one file per area | [docs/spec/](docs/spec/README.md) — read the relevant area before any work |
+| Specification, one file per area | [docs/spec/](docs/spec/README.md) — read the relevant area before changing how it behaves |
 | Modules, layers and build order | [docs/architecture.md](docs/architecture.md) — dependencies point downward only; a feature never depends on another feature |
 | Interface terms | [docs/glossary.md](docs/glossary.md) — read before writing any text the user sees |
 | UI text style, English and Ukrainian | [docs/ui-copy.md](docs/ui-copy.md) — short names, direct explanations, matching `en`/`uk`, platform-neutral wording |
@@ -21,8 +21,8 @@ git roots. The app lives in `electron/`; its own how-tos (commands, running the 
 ## Document rule
 
 - The spec describes the current product. It is not a changelog or a design diary.
-- A change in behavior updates the spec first, then the code, in the same change. If the code and the spec disagree,
-  fix the spec before the code.
+- A change in behavior updates the spec first, then the code, in the same change. Where the code does not do what the
+  spec says, fix the code; if it is unclear which of the two is intended, ask.
 - History lives in git, never in docs or code comments: no dates, decision logs, superseded variants or names.
 - Code references the spec as `spec/<file>#<anchor>`, where `<file>` is a file in `docs/spec/` without `.md` and
   `<anchor>` is an `<a id="…"></a>` in it. Anchors are stable; renaming one means updating every reference. There are

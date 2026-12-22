@@ -23,6 +23,10 @@
 	font-size: 14px;
 	line-height: 1.45;
 }
+/* A card that ends with its text has no line under it. */
+.lead:last-child {
+	box-shadow: none;
+}
 .lead :global(p) {
 	margin: 0;
 }

@@ -2832,6 +2832,11 @@ const uk = {
 	'Filter to-dos': 'Фільтр справ',
 	'New list': 'Новий список',
 	'Untitled list': 'Список без назви',
+	'The list was deleted': 'Список видалено',
+	'The chat was deleted': 'Чат видалено',
+	'The bot was deleted': 'Бота видалено',
+	'Continue on the computer.': 'Продовж на компʼютері.',
+	'Undo (toast)': 'Скасувати',
 	Empty: 'Порожньо',
 	'All done': 'Усе виконано',
 	'{done} of {total} done': '{done} з {total} виконано',
@@ -2979,17 +2984,15 @@ const uk = {
 	'Fact kind': 'Вид факту',
 	'Undo (memory)': 'Скасувати',
 	'Edit (memory)': 'Змінити',
-	'Ask about tasks and code, change settings or set things up — in a chat.':
-		'Чат про задачі й код, зміна налаштувань і підключення інтеграцій.',
-	'Tasks and code': 'Задачі й код',
-	'What is up with my tasks? How is the main flow built?':
-		'Що з моїми задачами? Як побудовано основний сценарій?',
-	'Make the code font one size bigger. Three columns instead of two.':
-		'Збільш шрифт коду на 1. Три колонки замість двох.',
-	'Set up a Slack bot for me. Turn on access from my laptop.':
-		'Налаштуй Slack-бота для мене. Увімкни доступ з ноутбука.',
-	'The helmet in the rail opens it. In Search Everywhere, the last row asks Brigadir.':
-		'Відкрий «Бригадир» на бічній панелі або через пошук.',
+	'Chat with them, or let them watch your projects.':
+		'Спілкуйся з ними в чаті або доручи стежити за проєктами.',
+	'Answers about tasks and code, changes settings, sets things up.':
+		'Відповідає про задачі й код, змінює налаштування, підключає інтеграції.',
+	'Brigadir is ready. Add the others in Bots ▸ New bot…':
+		'Бригадир уже готовий. Інших можна додати в «Боти ▸ Новий бот…»',
+	'Who makes the decisions in a task.': 'Хто приймає рішення в задачі.',
+	'Change it any time: the Autonomy button at the bottom left.':
+		'Рівень можна змінити будь-коли: кнопка «Автономність» унизу ліворуч.',
 	'Could not archive the chat.': 'Не вдалося архівувати чат.',
 	'Could not delete the chat.': 'Не вдалося видалити чат.',
 	'Could not rename the chat.': 'Не вдалося перейменувати чат.',
@@ -4686,6 +4689,7 @@ const uk = {
 	Missed: 'Пропущено',
 	Paused: 'На паузі',
 	'Last run failed': 'Останній запуск упав',
+	'The schedule was deleted': 'Розклад видалено',
 	'Missed · needs your answer': 'Пропущено · чекає відповіді',
 	'Only here': 'Лише тут',
 	'Shown in Tasks': 'Показано в задачах',
@@ -5761,10 +5765,6 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Ask about {project}: «{query}»': 'Ask about {project}: “{query}”',
 	'Goes to the Keychain, not to the agent.':
 		'Stored in the system key store. The agent never receives the value.',
-	'Ask about tasks and code, change settings or set things up — in a chat.':
-		'Chat about tasks and code, change settings and connect integrations.',
-	'The helmet in the rail opens it. In Search Everywhere, the last row asks Brigadir.':
-		'Open Brigadir from the sidebar or Search Everywhere.',
 	'Got a token': 'Token saved',
 	'Asking a task': 'Asking the task’s agent',
 	'Asked a task': 'Asked the task’s agent',
@@ -6259,6 +6259,7 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Direct message (mention)': 'Direct message',
 	'People (Slack)': 'People',
 	'Undo (Slack)': 'Undo',
+	'Undo (toast)': 'Undo',
 	'Undo (memory)': 'Undo',
 	'Edit (memory)': 'Edit',
 	'User token (field)': 'User token',

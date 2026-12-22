@@ -2,7 +2,7 @@ import {
 	ipcInvokeRows,
 	remoteActiveOnly,
 	remoteCallRefusal,
-	webCallRefusal,
+	phoneCallRefusal,
 	type AppSettings,
 } from '@brigadir/core';
 import type { Client } from './clients';
@@ -20,7 +20,7 @@ export type DispatchRules = {
 /**
  * spec/architecture-and-platform#ipc-boundary, spec/remote-access-and-mobile#architecture: the one way into a handler — for the local window, a device over the gateway and a window
  * of this machine that shows another one. The table's validator runs first for each; a window of another machine sends
- * its remote-class calls there; a device never reaches a client-class or forbidden row, and its `settings:save` keeps
+ * its remote-class calls there; a device never reaches a client-class or forbidden row (a phone — the few of `webClientRows`), and its `settings:save` keeps
  * the remote access settings as they are; a phone reaches the `web` class only (spec/remote-access-and-mobile#phone-network); per-client state follows
  * only the client in control.
  */
@@ -38,8 +38,7 @@ export async function dispatchCall(
 	if (client.device) {
 		// spec/remote-access-and-mobile#phone-network: a phone reaches only the rows of the `web` class, and some of them only with certain arguments.
 		const refusal =
-			remoteCallRefusal(channel) ??
-			(client.device.kind === 'phone' ? webCallRefusal(channel, args) : null);
+			client.device.kind === 'phone' ? phoneCallRefusal(channel, args) : remoteCallRefusal(channel);
 		if (refusal) {
 			rules.refused?.(client, channel);
 			throw new Error(refusal);

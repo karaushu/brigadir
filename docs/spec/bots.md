@@ -555,7 +555,7 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 - `~/.brigadir/bots/<id>/triggers/<trigger id>.json` ([rule 10](../../AGENTS.md)): `{schemaVersion, id, name, listensTo,
 event, filters, action, rules?, runOnce, paused, draft, createdAt, baseline?, watch?}`; a scheduled task trigger points to its schedule
   (`scheduleId`) instead of holding a rule. Timed replies hold `timing` with the rule, time zone and missed policy. Runs are appended to `<trigger id>/runs.jsonl` (one journal per trigger). Each line is `{at, eventKey, outcome,
-destination?, chat?, error?, post?, approved?, edited?, held?, undone?, retry?, link?, sourceProject?, event?}`; `event` is the PR it heard about (`{repo, number, title?, url}`). Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
+destination?, chat?, error?, post?, approved?, edited?, held?, undone?, ended?, again?, summary?, retry?, link?, sourceProject?, event?}`; `event` is the PR it heard about (`{repo, number, title?, url}`). Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
   it to one line per retained run. A task whose finish has aged out keeps a small marker in the trigger folder
   so a later turn cannot fire the same trigger again. Deleting the trigger removes its folder and history.
 - Keep an invalid file as `<id>.json.invalid` until deletion. A schedule whose trigger is missing or invalid
@@ -596,6 +596,12 @@ destination?, chat?, error?, post?, approved?, edited?, held?, undone?, retry?, 
   area; the leading icon stays the task's state); it opens the chat or the trigger run. `From Slack` stays when the
   request came from Slack.
 - Tasks and the board share the Tasks filter menu. `Started by` lists each bot and `You` independently of status.
+- <a id="follow-through"></a>**To the end.** A trigger watches the task it started. A turn that fails is tried again once,
+  five seconds later, unless the bot or the trigger is paused or the bot may no longer start tasks; a sign-in failure
+  waits for the sign-in. The first finish or the second failure is the run's result (`ended`, with the agent's last words
+  as `summary`): the feed says `Finished a task`, `Tried the task again` or `Failed`, and the task's
+  [case page](#case-page) shows `Result` or `What went wrong`. A task that failed twice counts as a failed run for the
+  [safety stop](#safety-stop). A finish after that replaces the failure.
 - A bot is never shown as a foreman with tasks under it; crew workers stay inside their crew card.
 - Bot tasks follow the schedule's quiet-run policy when they come from a schedule trigger (`In Tasks: When they need
 you · Always`).
@@ -812,7 +818,7 @@ handle and workspace always show in Settings; renaming the bot in Brigadir does 
 
 Every action a bot takes is recorded with its source, outcome, time and destination in
 `~/.brigadir/bots/<id>/activity.jsonl` (`{at, kind, source, outcome, destination?, trigger?, run?, task?, chat?}`; kinds
-`posted`, `started-task`, `replied`, `asked`, `handed-over`, `checked`, `skipped`, `failed`, `remembered`). `asked` is a
+`posted`, `started-task`, `finished-task`, `retried-task`, `replied`, `asked`, `handed-over`, `checked`, `skipped`, `failed`, `remembered`). `asked` is a
 post or a task that waits for the person's approval, shown as `Asked for approval`. It feeds Recent
 activity, `View all` (grouped by day) and All bots' `While you were away`; it does not depend on an agent. The
 notification center shows a projection of it (below). Trigger runs keep their own history.
@@ -829,6 +835,16 @@ and all options in the tool's question field. A question in chat prose alone can
 The chat shows the question and a reply field. The question and
 a proposed task live while their chat tool waits. Replying or declining retires the request.
 When a turn ends its requests retire, except for independent [handoff proposals](#handoff).
+
+<a id="question-deadline"></a>
+A bot's own question waits 24 hours; its case page says until when. After that it reads `No answer in time` and the bot
+is told not to act on a guess. A question still waiting when the app stops waits again after the start, without a new
+notice: its turn is over, so the answer goes to the chat as the person's message, quoting the question, and the bot
+goes on from it. A question relayed from another bot and a choice of who takes a request end with their turn.
+
+<a id="attention-push"></a>
+A question, an approval, a missed run and lost access also reach the person's phone as a
+[push](remote-access-and-mobile.md#phone-push) while notifications are on.
 
 One live request, several views: the bot's Needs you, All bots and the notification center show the same request, and
 answering it anywhere resolves it everywhere (checked live, as center answers are).

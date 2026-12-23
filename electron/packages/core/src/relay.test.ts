@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { relayJournal, type EventRecord, type SessionEvent } from './index';
+import { lastWords, relayJournal, type EventRecord, type SessionEvent } from './index';
 it('reassembles streamed words and retains the original goal when a long journal is reduced', () => {
 	const events: SessionEvent[] = [{ kind: 'turn.started', text: 'Keep the original objective' }];
 	for (const text of ['A streamed ', 'answer split ', 'across chunks.'])
@@ -27,4 +27,25 @@ it('reassembles streamed words and retains the original goal when a long journal
 	expect(text).toContain('Original request: Keep the original objective');
 	expect(text).toContain('Result 999');
 	expect(text).not.toContain('Result 1:');
+});
+// spec/bots#follow-through
+it('takes the last message of the last turn, without subagents, in one line', () => {
+	const say = (messageId: string, text: string, more = {}): SessionEvent => ({
+		kind: 'message.delta',
+		role: 'assistant',
+		messageId,
+		content: { kind: 'text', text },
+		...more,
+	});
+	const of = (events: SessionEvent[], max?: number) =>
+		lastWords(
+			events.map((event, i) => ({ schemaVersion: 1, seq: i + 1, at: '', event })),
+			max
+		);
+	const turn: SessionEvent = { kind: 'turn.started', text: 'go' },
+		end: SessionEvent = { kind: 'turn.completed', reason: 'end_turn' };
+	const said = [turn, say('a', 'Looking.'), say('b', 'Fixed\n\nthe '), say('b', 'test.')];
+	expect(of([...said, say('c', 'sub', { subagentId: 's' }), end])).toBe('Fixed the test.');
+	expect(of([...said, end], 6)).toBe('Fixed…');
+	expect(of([...said, end, turn, end])).toBe('');
 });

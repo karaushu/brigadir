@@ -297,6 +297,8 @@ const sameChoice = (a: BrigadirChatChoice | null, b: BrigadirChatChoice) =>
 	a.model === b.model &&
 	(a.effort ?? null) === (b.effort ?? null);
 /** spec/voice#voice-agent: a voice-made chat always runs on Codex, whatever agent the Brigadir chat has in Customize per action. */
+/** spec/bots#question-deadline */
+const questionLife = 24 * 3_600_000;
 const voiceChoice: BrigadirChatChoice = { provider: 'codex', model: null };
 
 /**
@@ -315,6 +317,8 @@ export class BrigadirChats {
 			.reverse();
 	}
 	private disposed = false;
+	/** The app quits: a question with a deadline stays in the journal as waiting. */
+	private closing = false;
 	private directories = new Set<Promise<unknown>>();
 	private async ensure(path: string) {
 		if (this.disposed) throw new Error('This bot is gone.');
@@ -1373,6 +1377,7 @@ export class BrigadirChats {
 		this.deps.mcp.unregister(id);
 	}
 	closeAll() {
+		this.closing = true;
 		for (const run of this.exchanges.values()) run.controller.abort();
 		for (const id of [...this.live.keys()]) this.close(id);
 		for (const [card, wait] of this.waiting) this.answer(wait.chat, card, 'cancel');
@@ -1577,7 +1582,8 @@ export class BrigadirChats {
 			wait.request?.kind === 'question' &&
 			!(action === 'reply' && value?.trim()) &&
 			action !== 'cancel' &&
-			action !== 'decline'
+			action !== 'decline' &&
+			action !== 'expire'
 		)
 			return false;
 		if (
@@ -2167,23 +2173,30 @@ export class BrigadirChats {
 		bot?: { id: string; name: string },
 		choices?: Member[]
 	) {
-		const id = randomUUID();
+		const id = randomUUID(),
+			// A relayed question and a choice of who answers belong to a live turn elsewhere: they end with it.
+			until = bot || choices ? undefined : new Date(Date.now() + questionLife).toISOString();
 		const row = await this.card(chat, {
 			type: 'question',
 			...(choices ? { choices } : {}),
 			...(bot ? { bot } : {}),
+			...(until ? { until } : {}),
 			id,
 			question,
 			state: 'waiting',
 		});
+		const timer = until ? this.expireAt(chat, id, until) : undefined;
 		const { action, value } = await this.wait(chat, id, signal, {
 			kind: 'question',
 			...(choices ? { choices } : {}),
+			...(until ? { until } : {}),
 			id,
 			chat,
 			title: question,
 			at: row.at,
 		});
+		clearTimeout(timer);
+		if (until && this.closing) return 'declined';
 		if (!signal.aborted && action === 'reply' && value) {
 			await this.card(chat, {
 				type: 'question',
@@ -2202,9 +2215,71 @@ export class BrigadirChats {
 			...(bot ? { bot } : {}),
 			id,
 			question,
-			state: 'declined',
+			state: action === 'expire' ? 'expired' : 'declined',
 		});
+		if (action === 'expire')
+			return 'The person did not answer in time. Do not act on a guess: finish what does not depend on the answer and say what is left.';
 		return choices ? '' : 'declined';
+	}
+	private expireAt(chat: string, id: string, until: string) {
+		const timer = setTimeout(
+			() => this.answer(chat, id, 'expire'),
+			Math.max(0, Date.parse(until) - Date.now())
+		);
+		timer.unref?.();
+		return timer;
+	}
+	/**
+	 * spec/bots#question-deadline: the questions that waited when the app stopped wait again. Their turn is over, so the answer
+	 * goes to the chat as the person's message, under the question it answers.
+	 */
+	async recoverQuestions() {
+		for (const { id: chat } of (await this.list()).chats)
+			for (const card of brigadirCards(await this.rows(chat)))
+				if (
+					card.type === 'question' &&
+					card.state === 'waiting' &&
+					card.until &&
+					!this.waiting.has(card.id)
+				)
+					this.holdQuestion(chat, card, card.until);
+	}
+	private holdQuestion(
+		chat: string,
+		card: Extract<BrigadirCard, { type: 'question' }>,
+		until: string
+	) {
+		const timer = this.expireAt(chat, card.id, until);
+		const settle = async ({ action, value }: { action: string; value?: string }) => {
+			clearTimeout(timer);
+			if (this.closing) return;
+			if (action !== 'reply' || !value) {
+				await this.card(chat, { ...card, state: action === 'expire' ? 'expired' : 'declined' });
+				return;
+			}
+			try {
+				// A turn that runs now is not cut off by the answer.
+				await this.exchanges.get(chat)?.done.catch(() => {});
+				await this.send(chat, `> ${card.question.replace(/\n/g, '\n> ')}\n\n${value}`, [], true);
+			} catch {
+				this.holdQuestion(chat, card, until);
+				return;
+			}
+			await this.card(chat, { ...card, state: 'answered', reply: value });
+		};
+		this.waiting.set(card.id, {
+			chat,
+			request: {
+				kind: 'question',
+				id: card.id,
+				chat,
+				title: card.question,
+				until,
+				at: new Date(Date.parse(until) - questionLife).toISOString(),
+			},
+			resolve: (answer) => void settle(answer).catch(() => {}),
+		});
+		this.deps.attention?.();
 	}
 	private async proposeTask(
 		chat: string,

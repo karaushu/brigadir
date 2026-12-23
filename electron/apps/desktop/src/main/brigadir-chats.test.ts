@@ -1805,3 +1805,84 @@ it('isolates a participant transport, blocks writes and keeps its private events
 		start.mockRestore();
 	}
 });
+// spec/bots#question-deadline
+describe('a question with a deadline', () => {
+	const asked = async (over: Partial<BrigadirChatDeps> = {}) => {
+		const test = await setup(over);
+		const answer = test.tool('ask_user', { question: 'Which branch?\nmain or test' });
+		await test.until(async () => test.chats.requests().length > 0);
+		return { ...test, answer, id: test.chats.requests()[0]!.id };
+	};
+	it('waits again after a restart and takes the answer to the chat as the person’s message', async () => {
+		const first = await asked();
+		first.chats.closeAll();
+		await first.answer;
+		expect(await first.cards()).toMatchObject([{ state: 'declined' }]);
+		const attention = vi.fn(),
+			next = new BrigadirChats({ ...first.deps, attention });
+		await next.recoverQuestions();
+		await next.recoverQuestions();
+		expect(next.requests()).toMatchObject([
+			{ kind: 'question', id: first.id, chat: first.chat.id, until: expect.any(String) },
+		]);
+		// No second notice about the same question.
+		expect(attention.mock.calls).toEqual([[]]);
+		const send = vi.spyOn(next, 'send');
+		send.mockRejectedValueOnce(new Error('Bot paused')).mockResolvedValue(undefined);
+		expect(next.answer(first.chat.id, first.id, 'reply', 'main')).toBe(true);
+		// The bot could not take it: the question waits on.
+		await first.until(async () => next.requests().length > 0);
+		expect(next.answer(first.chat.id, first.id, 'reply', 'main')).toBe(true);
+		const card = async () => brigadirCards((await next.read(first.chat.id)).rows)[0];
+		await first.until(async () => (await card())?.type === 'question' && !!(await reply()));
+		async function reply() {
+			const value = await card();
+			return value?.type === 'question' ? value.reply : undefined;
+		}
+		expect(await card()).toMatchObject({ state: 'answered', reply: 'main' });
+		expect(send).toHaveBeenLastCalledWith(
+			first.chat.id,
+			'> Which branch?\n> main or test\n\nmain',
+			[],
+			true
+		);
+		expect(next.requests()).toEqual([]);
+		await next.recoverQuestions();
+		expect(next.requests()).toEqual([]);
+	});
+	it('expires in a live turn with a word to the bot, and after a restart without a message', async () => {
+		const live = await asked();
+		expect(live.chats.answer(live.chat.id, live.id, 'expire')).toBe(true);
+		expect(await live.answer).toMatch(/did not answer in time.*Do not act on a guess/);
+		expect(await live.cards()).toMatchObject([{ state: 'expired' }]);
+		const old = await asked();
+		old.chats.closeAll();
+		await old.answer;
+		vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 25 * 3_600_000 });
+		try {
+			const next = new BrigadirChats(old.deps),
+				send = vi.spyOn(next, 'send');
+			await next.recoverQuestions();
+			await old.until(async () => next.requests().length === 0);
+			await old.until(async () =>
+				brigadirCards((await next.read(old.chat.id)).rows).some(
+					(card) => card.type === 'question' && card.state === 'expired'
+				)
+			);
+			expect(brigadirCards((await next.read(old.chat.id)).rows)).toMatchObject([
+				{ state: 'expired' },
+			]);
+			expect(send).not.toHaveBeenCalled();
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+	it('ends with its turn when the person stops the bot', async () => {
+		const test = await asked();
+		await test.chats.stopAll();
+		expect(await test.answer).toBe('declined');
+		const next = new BrigadirChats(test.deps);
+		await next.recoverQuestions();
+		expect(next.requests()).toEqual([]);
+	});
+});

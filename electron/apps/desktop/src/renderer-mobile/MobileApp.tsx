@@ -131,9 +131,16 @@ function useOpenFromPush() {
 		if (!worker) return;
 		const take = (event: MessageEvent) => {
 			const data: unknown = event.data;
-			if (typeof data !== 'object' || data === null || (data as { t?: unknown }).t !== 'open-task')
+			if (typeof data !== 'object' || data === null) return;
+			const { t: type, key } = data as { t?: unknown; key?: unknown },
+				parts = String(key ?? '').split('/');
+			if (type === 'open-bot' && parts.length === 3 && parts[0] === 'bots' && id.test(parts[1]!)) {
+				if (!parts[2]) navigate({ screen: 'bots' });
+				else if (id.test(parts[2]))
+					navigate({ screen: 'bot-chat', botId: parts[1]!, chatId: parts[2] });
 				return;
-			const parts = String((data as { key?: unknown }).key ?? '').split('/');
+			}
+			if (type !== 'open-task') return;
 			if (parts.length !== 2 || !parts.every((part) => id.test(part))) return;
 			navigate({ screen: 'task', projectId: parts[0]!, taskId: parts[1]! });
 		};

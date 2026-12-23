@@ -155,6 +155,11 @@ export type TriggerRun = {
 	undone?: string;
 	retry?: { data: string; channel: string; thread?: string; account?: string };
 	link?: string;
+	/** How the task this run started ended, and that it was tried again once (spec/bots#follow-through). */
+	ended?: 'finished' | 'failed';
+	again?: boolean;
+	/** The last words of the task's agent, cut. */
+	summary?: string;
 };
 export type TriggerView = Omit<Trigger, 'baseline'> & {
 	stoppedAt?: string;
@@ -426,6 +431,9 @@ export function isTriggerRun(v: unknown): v is TriggerRun {
 		(v.edited === undefined || typeof v.edited === 'boolean') &&
 		(v.undone === undefined || date(v.undone)) &&
 		(v.held === undefined || v.held === 'trust' || v.held === 'limit') &&
+		(v.ended === undefined || v.ended === 'finished' || v.ended === 'failed') &&
+		(v.again === undefined || typeof v.again === 'boolean') &&
+		(v.summary === undefined || label(v.summary, 2000)) &&
 		(v.event === undefined || isSubject(v.event)) &&
 		(v.retry === undefined ||
 			(isRecord(v.retry) &&

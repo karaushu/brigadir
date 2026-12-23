@@ -210,3 +210,9 @@
 	flex-wrap: wrap;
 	gap: 6px;
 }
+/* spec/bots#question-deadline, spec/bots#follow-through: a fact under the text. */
+.note {
+	margin: 8px 0;
+	font-size: var(--text-12);
+	color: var(--fg3);
+}

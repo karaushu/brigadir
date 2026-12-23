@@ -58,6 +58,8 @@ type Context = {
 };
 const names: Record<BotActivity['kind'], MessageKey> = {
 	'started-task': 'Started a task',
+	'finished-task': 'Finished a task',
+	'retried-task': 'Tried the task again',
 	replied: 'Replied in chat',
 	failed: 'Failed',
 	remembered: 'Remembered',

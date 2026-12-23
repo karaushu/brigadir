@@ -63,7 +63,9 @@ export type BrigadirCard =
 			bot?: { id: string; name: string };
 			id: string;
 			question: string;
-			state: 'waiting' | 'answered' | 'declined';
+			state: 'waiting' | 'answered' | 'declined' | 'expired';
+			/** A question with a deadline outlives a restart (spec/bots#question-deadline). */
+			until?: string;
 			reply?: string;
 	  }
 	| {
@@ -341,6 +343,10 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 				(value.card.type !== 'question' ||
 					value.card.choices === undefined ||
 					(Array.isArray(value.card.choices) && value.card.choices.every(member))) &&
+				(value.card.type !== 'question' ||
+					value.card.until === undefined ||
+					(typeof value.card.until === 'string' &&
+						Number.isFinite(Date.parse(value.card.until)))) &&
 				(value.card.type !== 'question' ||
 					value.card.bot === undefined ||
 					(record(value.card.bot) &&

@@ -328,20 +328,20 @@ it('reads settings saved before modules existed with the browser on and the simu
 		await rm(root, { recursive: true, force: true });
 	}
 });
-it('reads agents saved before spec/pull-requests-and-ci#review-with-agent with the quick review and persists the choice', async () => {
+it('drops the place of a review from agents saved with it (spec/pull-requests-and-ci#pr-agent)', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-settings-review-'));
 	try {
-		const path = join(root, 'settings.json'),
-			{ reviewWhere: _, ...agents } = defaultAppSettings.agents;
 		await writeFile(
-			path,
-			JSON.stringify({ schemaVersion: 1, settings: { ...defaultAppSettings, agents } })
+			join(root, 'settings.json'),
+			JSON.stringify({
+				schemaVersion: 1,
+				settings: {
+					...defaultAppSettings,
+					agents: { ...defaultAppSettings.agents, reviewWhere: 'worktree' },
+				},
+			})
 		);
-		const settings = new Settings(root),
-			value = await settings.read();
-		expect(value.agents.reviewWhere).toBe('quick');
-		await settings.save({ ...value, agents: { ...value.agents, reviewWhere: 'worktree' } });
-		expect((await new Settings(root).read()).agents.reviewWhere).toBe('worktree');
+		expect((await new Settings(root).read()).agents).toEqual(defaultAppSettings.agents);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

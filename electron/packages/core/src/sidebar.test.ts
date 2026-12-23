@@ -96,6 +96,27 @@ test('shows a worker without its foreman as an ordinary task and collects every 
 	]);
 	expect(taskDescendants({ projectId: 'p', id: 'orphan' }, tasks)).toEqual([]);
 });
+test('a PR’s agent and its team are not tasks of the person; a review inside a crew is a worker as before (spec/pull-requests-and-ci#pr-agent)', async () => {
+	const { personTasks } = await import('./sidebar');
+	const { isPRAgent } = await import('./workspace');
+	const task = (id: string, extra: Partial<AgentTask> = {}): AgentTask => ({
+			id,
+			projectId: 'p',
+			title: id,
+			status: 'done',
+			...extra,
+		}),
+		prReview = { scopeId: 's', number: 7, mode: 'review' as const, base: 'main' },
+		crew = {} as NonNullable<AgentTask['crew']>;
+	const tasks = [
+		task('agent', { prReview, crew }),
+		task('tester', { crewTaskId: 'agent', crewNodeId: 't', parentTaskId: 'agent' }),
+		task('conflict', { prReview: { ...prReview, mode: 'conflicts' } }),
+		task('mine'),
+	];
+	expect(personTasks(tasks).map((item) => item.id)).toEqual(['conflict', 'mine']);
+	expect(tasks.filter(isPRAgent).map((item) => item.id)).toEqual(['agent']);
+});
 test("the board and the list take only the person's tasks; a foreman counts its live workers (spec/projects-and-board#project-screen, spec/projects-and-board#board, spec/projects-and-board#person-tasks)", async () => {
 	const { personTasks, crewWorkers, liveCrewWorkers } = await import('./sidebar');
 	const { boardSections } = await import('./board');

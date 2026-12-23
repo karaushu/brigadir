@@ -39,6 +39,7 @@ import { resolveToast, toastError, toastWarning } from './ui/Toast';
 import { useWorkspace } from './store';
 import { useCommandShortcut } from './ui/use-command-shortcut';
 import { openSectionPR, sectionPR } from './pr-section';
+import { movedToPR, useTaskPRs } from './task-pr';
 import s from './ProjectScreen.module.css';
 import {
 	BoardCard,
@@ -110,15 +111,18 @@ export function ProjectScreen({
 		() => workspace.tasks.filter((task) => all || task.projectId === projectId),
 		[workspace, projectId]
 	);
+	const prByTask = useTaskPRs((state) => state.byTask);
 	const tasks = useMemo(
 		() =>
 			personTasks(scoped, quietRuns).filter(
 				(task) =>
+					// spec/sidebar#pr-line «A task with an open PR»: the board shows what is not in Pull requests yet.
+					!movedToPR(task, prByTask) &&
 					startedByMatches(task, starter, scoped) &&
 					(sidebarMatches(task, statusFilter) ||
 						crewWorkers(task, scoped).some((worker) => sidebarMatches(worker, statusFilter)))
 			),
-		[scoped, statusFilter, quietRuns, starter]
+		[scoped, statusFilter, quietRuns, starter, prByTask]
 	);
 	// spec/crew#attention: a foreman whose worker waits for the person carries the needs-you frame and sorts with needs-you.
 	const waiting = useMemo(
@@ -342,7 +346,7 @@ export function ProjectScreen({
 				{onStarter && onStatus && (
 					<SidebarFilterButton
 						locale={locale}
-						live={personTasks(scoped, quietRuns)}
+						live={personTasks(scoped, quietRuns).filter((task) => !movedToPR(task, prByTask))}
 						value={statusFilter}
 						onChange={onStatus}
 						starter={starter}

@@ -107,6 +107,20 @@ describe('spec/crew#auto-gates', () => {
 		);
 		expect(parts[0]!.refused).toMatchObject({ code: 'overlap', part: null, worker: 'Developer' });
 	});
+	it('a part that only reads passes the size and takes no zone (spec/crew#auto-reviewers)', () => {
+		const reads = (item: { role: string }) => item.role === 'reviewer';
+		const parts = autoHireGates(
+			[
+				part('one', ['src/**'], 0, { role: 'reviewer' }),
+				part('two', ['src/**'], 0, { role: 'reviewer' }),
+				part('dev', ['src/api/**']),
+			],
+			[],
+			undefined,
+			reads
+		);
+		expect(parts.map((item) => item.refused)).toEqual([undefined, undefined, undefined]);
+	});
 	it('recomputes the verdict and drops a stale one', () => {
 		const stale = part('a', ['src/**'], 200, {
 			refused: { code: 'small', lines: 1, files: 1, message: 'x' },

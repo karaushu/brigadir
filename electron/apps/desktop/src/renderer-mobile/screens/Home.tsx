@@ -9,6 +9,7 @@ import {
 	crewWorkerRows,
 	crewWorkers,
 	formatTime,
+	isPRAgent,
 	projectColors,
 	sidebarMatches,
 	sidebarTasks,
@@ -78,7 +79,11 @@ export function projectTasks(workspace: WorkspaceSnapshot | null) {
  * card to answer is in the worker's chat, so «Чекають тебе» counts and opens the worker, not its foreman.
  */
 export function waitingTasks(tasks: readonly AgentTask[]): AgentTask[] {
-	return sidebarTasks(tasks).flatMap((task) =>
+	// spec/pull-requests-and-ci#pr-agent: the agent of a PR has no card here, but its question waits all the same.
+	return [
+		...sidebarTasks(tasks),
+		...tasks.filter((task) => isPRAgent(task) && !task.archived),
+	].flatMap((task) =>
 		task.status === 'needs-you'
 			? [task]
 			: task.crew

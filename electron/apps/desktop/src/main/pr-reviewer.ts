@@ -47,7 +47,6 @@ type Reason = {
 	decision?: boolean;
 	fixed?: number;
 	blocking?: number;
-	following?: string;
 	personal?: string;
 };
 export type Supervision = {
@@ -99,7 +98,6 @@ function state(r: Supervision, next: ReviewState) {
 export function reviewOptions(bot: Bot, r: Supervision) {
 	const s = reviewerSettings(bot);
 	return {
-		where: s.where === 'worktree' ? ('worktree' as const) : ('quick' as const),
 		crew: s.crew || null,
 		agent: bot.agent,
 		notes:
@@ -171,6 +169,8 @@ export function readVerdict(
 }
 
 function supervisionRecord(doc: Record<string, unknown>, name: string) {
+	// A record that waited for the person to let the bot follow a review: there is one agent now, so the bot waits for the next review instead.
+	if (isRecord(doc.reason) && doc.reason.state === 'offer') doc.reason.state = 'stopped';
 	const optionalString = (v: unknown) => v === undefined || typeof v === 'string';
 	const optionalBoolean = (v: unknown) => v === undefined || typeof v === 'boolean';
 	const optionalCount = (v: unknown) =>
@@ -211,7 +211,6 @@ function supervisionRecord(doc: Record<string, unknown>, name: string) {
 		!optionalString(doc.notification.author) ||
 		!optionalBoolean(doc.notification.stopped) ||
 		!optionalString(doc.reason.personal) ||
-		!optionalString(doc.reason.following) ||
 		!optionalBoolean(doc.reason.decision) ||
 		!optionalBoolean(doc.reason.extra) ||
 		!optionalBoolean(doc.reason.paused) ||
@@ -394,28 +393,23 @@ export class PRReviewer {
 			const other = this.active(repo, pr.number);
 			const live = liveReviewTask(tasks, { projectId, scopeId, number: pr.number });
 			const e: Entry = { bot: bot.id, r, pr };
-			if (!other && live?.startedBy?.bot === bot.id && previous?.reviewTaskId === live.id) {
-				const watch = (await this.d.read(live)).agentReview;
-				if (watch?.taskId !== live.id || (watch.supervisor && watch.supervisor !== bot.id)) return;
-				r.reviewTaskId = live.id;
-				r.reason.extra = true;
-				r.openFindings = previous.openFindings;
-				r.lastHandoff = previous.lastHandoff;
-				r.githubVerdict = {
-					...previous.githubVerdict,
-					viewer: pr.viewerVerdict ?? previous.githubVerdict.viewer,
-				};
-				r.notification = { ...previous.notification, stopped: false };
-				await this.d.note(live, {
-					supervisor: bot.id,
-					teammate: false,
-					watch: reviewerSettings(current).watch,
-				});
-			} else if (other || live) {
-				r.reviewTaskId = other?.r.reviewTaskId ?? live?.id ?? null;
-				const watcher = bots.find((b) => b.id === other?.bot)?.name ?? live?.startedBy?.name;
+			if (other) {
+				r.reviewTaskId = other.r.reviewTaskId;
+				const watcher = bots.find((b) => b.id === other.bot)?.name;
 				if (watcher) e.watcher = watcher;
-				state(r, other || live?.startedBy ? 'covered' : 'offer');
+				state(r, 'covered');
+			} else if (live) {
+				// The same conversation as before: what is open in it stays open.
+				if (previous?.reviewTaskId === live.id) {
+					r.openFindings = previous.openFindings;
+					r.lastHandoff = previous.lastHandoff;
+					r.githubVerdict = {
+						...previous.githubVerdict,
+						viewer: pr.viewerVerdict ?? previous.githubVerdict.viewer,
+					};
+					r.notification = { ...previous.notification, stopped: false };
+				}
+				await this.join(r, current, live);
 			}
 			this.entries.set(id, e);
 			await this.save(e);
@@ -573,30 +567,13 @@ export class PRReviewer {
 			}
 			const tasks = await this.d.tasks(),
 				task = tasks.find((t) => t.id === r.reviewTaskId && t.projectId === r.repo.projectId);
-			if (
-				a.op === 'follow' &&
-				!bot.paused &&
-				bot.permissions !== 'read' &&
-				s === 'offer' &&
-				task &&
-				!task.startedBy &&
-				!this.active(a.repo, a.number)
-			) {
-				r.reason.following = (await this.d.read(task)).agentReview?.head ?? r.latestHead;
-				await this.d.note(task, {
-					watch: true,
-					supervisor: bot.id,
-					teammate: false,
-					repository: r.repo.name,
-				});
-				state(r, 'author');
-			} else if (a.op === 'keep' && s === 'timeout') {
+			if (a.op === 'keep' && s === 'timeout') {
 				r.reason.since = time();
 				state(r, 'author');
 			} else if (a.op === 'again' && ['call', 'failed'].includes(s)) {
 				r.reason.extra = true;
 				state(r, 'queued');
-			} else if ((a.op === 'pause' || a.op === 'resume') && !['offer', 'covered'].includes(s)) {
+			} else if ((a.op === 'pause' || a.op === 'resume') && s !== 'covered') {
 				r.reason.paused = a.op === 'pause';
 				if (task)
 					await this.d.note(task, {
@@ -606,6 +583,17 @@ export class PRReviewer {
 			} else throw Error('Stale action');
 			await this.save(e);
 			await this.step(e, bot, tasks);
+		});
+	}
+	/** spec/bots#pr-reviewer-review: the PR has an agent already — the bot works in that conversation, whoever started it. */
+	private async join(r: Supervision, bot: Bot, live: AgentTask) {
+		r.reviewTaskId = live.id;
+		r.reason.extra = true;
+		await this.d.note(live, {
+			supervisor: bot.id,
+			teammate: false,
+			watch: reviewerSettings(bot).watch,
+			repository: r.repo.name,
 		});
 	}
 	private async step(e: Entry, bot: Bot, tasks: AgentTask[]) {
@@ -635,28 +623,19 @@ export class PRReviewer {
 				scopeId: r.repo.scopeId,
 				number: r.number,
 			});
-			if (live) {
-				r.reviewTaskId = live.id;
-				if (live.startedBy?.bot !== bot.id || live.triggerEvent !== r.reason.event) {
-					r.inProgress = null;
-					state(r, live.startedBy ? 'covered' : 'offer');
-					if (live.startedBy) e.watcher = live.startedBy.name ?? live.startedBy.bot;
-				}
-			}
+			if (live) await this.join(r, bot, live);
 		}
 		const task = tasks.find(
 			(t) => t.projectId === r.repo.projectId && t.id === r.reviewTaskId && !t.archived
 		);
-		if (r.reason.state === 'offer' && this.active(r.repo.name, r.number)) state(r, 'covered');
 		if (r.reason.state === 'covered') {
 			const other = this.active(r.repo.name, r.number);
 			if (other) {
 				r.reviewTaskId = other.r.reviewTaskId;
 				e.watcher = (await this.d.bots()).find((b) => b.id === other.bot)?.name ?? '';
-			} else if (!task || task.prReview?.supervised || !task.startedBy) state(r, 'stopped');
-			else e.watcher = task.startedBy.name ?? task.startedBy.bot;
+			} else state(r, 'stopped');
 		} else if (r.reviewTaskId && !task) return this.stop(e, bot, 'stopped');
-		else if (r.reason.state !== 'offer') {
+		else {
 			const s = reviewerSettings(bot);
 			const owner =
 				prTask(tasks, r.repo.projectId, {
@@ -719,7 +698,6 @@ export class PRReviewer {
 				else if (r.inProgress && task?.status === 'needs-you' && r.inProgress.head !== r.latestHead)
 					state(r, 'waiting');
 				else if (r.inProgress) state(r, r.rounds ? 'checking' : 'reviewing');
-				else if (r.reason.following === r.latestHead && !r.reviewedHead) state(r, 'author');
 				else if (r.reason.state !== 'failed') {
 					const needsHead = r.latestHead !== r.reviewedHead;
 					if (needsHead || r.reason.extra) {

@@ -12,6 +12,7 @@ import {
 	samePullRequest,
 	autonomyLevelName,
 	isTesterHireEvent,
+	isPRAgent,
 	type PRRef,
 	waitsForPerson,
 	statusAfterStop,
@@ -513,10 +514,17 @@ export async function startHost(config: HostConfig) {
 	});
 	/** spec/reviews#agent-pr: the agent that opens the task's pull requests — solo, Auto or foreman — writing code outside the main tree. */
 	const reviewsOwnPullRequests =
-		humanToolsAllowed(crew?.role ?? null) && task.readOnlyAgent !== true && !isMainTree(config.key);
+		humanToolsAllowed(crew?.role ?? null) &&
+		task.readOnlyAgent !== true &&
+		!isPRAgent(task) &&
+		!isMainTree(config.key);
 	/** spec/reviews#classes: a solo task or an Auto agent that writes code has a class; a foreman, a worker and a reviewer have none. */
 	const classTask =
-		(!crew || crew.role === 'auto') && task.readOnlyAgent !== true && !isMainTree(config.key);
+		(!crew || crew.role === 'auto') &&
+		task.readOnlyAgent !== true &&
+		// spec/pull-requests-and-ci#pr-agent: a review, an answer and a fix of a PR have no class and no plan to approve.
+		!isPRAgent(task) &&
+		!isMainTree(config.key);
 	/** spec/reviews#plan-mode: the host switches the session into its plan mode between turns while the class owes a plan. */
 	const planMode = new PlanModeLife({
 		records: () => records,
@@ -805,6 +813,7 @@ export async function startHost(config: HostConfig) {
 		humanToolsAllowed(crew?.role ?? null) &&
 		task.transport !== 'terminal' &&
 		task.readOnlyAgent !== true &&
+		!isPRAgent(task) &&
 		!isMainTree(config.key);
 	const autonomy = new AutonomyLife({
 		store,
@@ -3682,7 +3691,7 @@ export async function startHost(config: HostConfig) {
 		}
 		await beginPrompt(again);
 	}
-	// spec/pull-requests-and-ci#review-posting: the PR's repo of a review task — the main tree's repo, or its worktree's by the repo's name.
+	// spec/pull-requests-and-ci#review-posting: the PR's repo of the PR's agent — the main tree's repo, or its worktree's by the repo's name.
 	const prForge = new Forge();
 	async function reviewTarget(review: TaskPRReview): Promise<PrCommentTarget | null> {
 		const scope = (snapshots?.current.scopes ?? []).find(
@@ -3853,6 +3862,12 @@ export async function startHost(config: HostConfig) {
 				: saved;
 		}
 		// spec/pull-requests-and-ci#review-with-agent: the agent's answer in the thread of its own draft; `text` rewrites the draft.
+		if (method === 'ask_task_agent') {
+			if (!isPRAgent(task) || !isRecord(params) || typeof params.question !== 'string')
+				throw new Error('Method is not available to this task');
+			if (!ui) throw new Error('The Brigadir window is closed; ask again when it is open.');
+			return ui.request('pr_ask_task', { question: params.question });
+		}
 		if (method === 'pr_comment_reply') {
 			if (!modules.current().pullRequests) throw new Error(moduleOffMessages.pullRequests);
 			const review = task.prReview;

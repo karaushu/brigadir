@@ -1,5 +1,5 @@
 import { inTask } from './scope-select';
-import { isId, isRecord, type AgentTask } from './workspace';
+import { isId, isPRAgent, isRecord, type AgentTask } from './workspace';
 import { baseTree, type SnapshotDocument } from './changes';
 export type SidebarFilter = 'needs-you' | 'running' | 'unreviewed' | null;
 // spec/bots#bot-tasks: a worker belongs to its crew card under the starter filter too.
@@ -56,6 +56,8 @@ export function personTasks<T extends AgentTask>(tasks: readonly T[], quietRuns 
 	return tasks.filter(
 		(task) =>
 			!task.archived &&
+			// spec/pull-requests-and-ci#pr-agent: the agent of a PR lives on the PR's page.
+			!isPRAgent(task) &&
 			(quietRuns || !task.scheduleRun?.quiet) &&
 			(!task.crewTaskId || !foremen.has(`${task.projectId}/${task.crewTaskId}`))
 	);

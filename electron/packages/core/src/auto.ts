@@ -275,11 +275,14 @@ export function isTesterHire(parts: readonly Pick<AutoHirePart, 'role' | 'roleNa
 export function autoHireGates(
 	parts: readonly AutoHirePart[],
 	running: readonly { name: string; zone: readonly string[] }[],
-	minLines = autoPartMinLines
+	minLines = autoPartMinLines,
+	/** spec/crew#auto-reviewers: a part that writes nothing — no size, no zone to share. */
+	reads: (part: Pick<AutoHirePart, 'role'>) => boolean = () => false
 ): AutoHirePart[] {
 	const passed: { index: number; zone: readonly string[] }[] = [];
 	return parts.map((part, index) => {
 		const { refused: _old, ...rest } = part;
+		if (reads(part)) return rest;
 		if (!isTesterPart(part) && part.estimate.lines < minLines) {
 			const files = Math.max(part.estimate.files, 1);
 			return {

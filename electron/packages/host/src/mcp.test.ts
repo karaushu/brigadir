@@ -404,6 +404,9 @@ it('lists pr_comment only for a review task while pull requests are on (spec/set
 	expect(names(defaultModules, true)).toContain('pr_comment');
 	expect(names(defaultModules, false)).not.toContain('pr_comment');
 	expect(names({ ...defaultModules, pullRequests: false }, true)).not.toContain('pr_comment');
+	// spec/pull-requests-and-ci#pr-agent-asks: the PR's agent asks the agent of the PR's task.
+	expect(names(defaultModules, true)).toContain('ask_task_agent');
+	expect(names(defaultModules, false)).not.toContain('ask_task_agent');
 	// spec/pull-requests-and-ci#review-with-agent: the thread answer goes and comes with pr_comment.
 	expect(names(defaultModules, true)).toContain('pr_comment_reply');
 	expect(names(defaultModules, false)).not.toContain('pr_comment_reply');

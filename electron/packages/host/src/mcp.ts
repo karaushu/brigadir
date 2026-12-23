@@ -192,6 +192,8 @@ const whenToUse: Record<string, string> = {
 		'Call it when the app shows wrong or missing data, to see which request failed.',
 	pr_comment: 'Use it for each finding of your review, on the lines it is about.',
 	pr_comment_reply: 'Use it when the person answers in the thread of your draft.',
+	ask_task_agent:
+		'Use it when the reason behind the code matters and neither the code nor the pull request says it.',
 	propose_plan: 'Call it first, before you create any worker task.',
 	create_worker_task: 'Call it for each part of the approved plan, wave by wave.',
 	prompt_task: 'Use it when a part needs changes or a worker asked you a question.',
@@ -834,7 +836,7 @@ const simulatorTools: Tool[] = (
 		return text(result);
 	},
 }));
-// spec/pull-requests-and-ci#review-with-agent: a review task's agent leaves its findings as drafts of the person's review; nothing reaches GitHub without them.
+// spec/pull-requests-and-ci#review-with-agent: the PR's agent leaves its findings as drafts of the person's review; nothing reaches GitHub without them.
 const reviewTools: Tool[] = [
 	{
 		name: 'pr_comment',
@@ -861,6 +863,14 @@ const reviewTools: Tool[] = [
 			text: z.string().trim().min(1).max(65_536).optional(),
 		},
 		run: async (args, call, signal) => text(await call('pr_comment_reply', args, signal)),
+	},
+	{
+		// spec/pull-requests-and-ci#pr-agent-asks: the agent that wrote the code answers beside its own work.
+		name: 'ask_task_agent',
+		description:
+			'Ask the agent of the Brigadir task this pull request came from. It answers from its own conversation and the code, in a side session: its work is not interrupted and nothing changes. Ask one concrete question that stands on its own (name the file and the lines); it does not see this conversation. The answer says when no task made this pull request or its agent is gone.',
+		shape: { question: z.string().trim().min(1).max(8000) },
+		run: async (args, call, signal) => text(await call('ask_task_agent', args, signal)),
 	},
 ];
 const taskId = z.string().min(1).max(128);

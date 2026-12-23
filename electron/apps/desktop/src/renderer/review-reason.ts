@@ -29,8 +29,6 @@ export function reviewReason(locale: Locale, row: Row) {
 			return l('Budget reached');
 		case 'failed':
 			return l('Review failed');
-		case 'offer':
-			return l('Open the review');
 		case 'covered':
 			return l('Watched by {bot}').replace('{bot}', row.watcher ?? row.name);
 		case 'queued':

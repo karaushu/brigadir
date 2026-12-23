@@ -57,7 +57,7 @@ const decision = (permissionDecision: 'allow' | 'deny', reason?: string): HookRe
 export type StopGuardDeps = {
 	/** The data root that holds `settings.json`. */
 	root: string;
-	/** spec/autonomy#pr-comments: a review task was started to comment on its pull request. */
+	/** spec/autonomy#pr-comments: the PR's agent is there to comment on its pull request. */
 	comments: boolean;
 	/** The entries the person allowed for the whole task. */
 	granted(): ReadonlySet<string>;

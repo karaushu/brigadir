@@ -94,9 +94,19 @@ export type TaskPRReview = {
 	number: number;
 	mode: 'review' | 'fix' | 'conflicts';
 	base: string;
-	/** spec/pull-requests-and-ci#review-with-agent: the repo's name in the project (`.` for the root), so a worktree's repo id finds the task too; absent on older tasks. */
+	/** spec/pull-requests-and-ci#pr-agent: the repo's name in the project (`.` for the root), so a worktree's repo id finds the agent too; absent on older ones. */
 	repo?: string;
+	/** spec/pull-requests-and-ci#pr-agent: the PR's branch on GitHub and whether the person may push to it: how the agent's fixes reach the PR. */
+	head?: string;
+	push?: boolean;
 };
+/**
+ * spec/pull-requests-and-ci#pr-agent: the session of a pull request's agent. It is a task on disk and in the host, and never one in the
+ * lists of tasks: the PR's page shows it.
+ */
+export function isPRAgent(task: Pick<AgentTask, 'prReview' | 'crewTaskId'>): boolean {
+	return task.prReview?.mode === 'review' && !task.crewTaskId;
+}
 export type SlackThreadRef = {
 	channel: string;
 	ts: string;

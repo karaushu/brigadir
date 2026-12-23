@@ -165,7 +165,7 @@ export type CrewTurnMarker =
 	| { kind: 'zone-touched'; taskId: string; agent: string }
 	/** spec/autonomy#ci: the host hands failed CI runs of the task's pull request to its agent; `attempt` — the fix's number of the two, `pr` — its pull request. */
 	| { kind: 'ci-fix'; attempt: number; pr: number }
-	/** spec/pull-requests-and-ci#review-watch: main hands a watched PR's new commits to its review task; `from`/`to` — the reviewed and the new head. */
+	/** spec/pull-requests-and-ci#review-watch: main hands a watched PR's new commits to its agent; `from`/`to` — the reviewed and the new head. */
 	| { kind: 'pr-commits'; pr: number; from: string; to: string };
 export const crewPlanPartLimit = 64,
 	crewPlanPromptLimit = 100_000,

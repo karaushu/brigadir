@@ -53,3 +53,12 @@ export const useTaskPR = (task: Pick<AgentTask, 'projectId' | 'id'>, enabled = t
 export function taskPRWaits(task: AgentTask, byTask: ReadonlyMap<string, TaskPR>) {
 	return stageWaits(task, byTask.get(taskKey(task))?.stage);
 }
+
+/**
+ * spec/sidebar#pr-line «A task with an open PR»: its work goes on in Pull requests, so Tasks leaves it out while the PR list shows the PR. A merged
+ * PR brings it back, to be completed.
+ */
+export function movedToPR(task: AgentTask, byTask: ReadonlyMap<string, TaskPR>) {
+	const pr = byTask.get(taskKey(task));
+	return !!pr && pr.stage !== 'merged' && !task.archived && task.status !== 'completed';
+}

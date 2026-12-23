@@ -77,7 +77,6 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 			'prs:comment',
 			'prs:submit',
 			'prs:merge',
-			'prs:ask',
 			'search:peek',
 			'changes:file',
 			'commands:runs',
@@ -184,10 +183,7 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 	it('opens the main tree for a PR without a task and resolves a conflict only by the agent (spec/remote-access-and-mobile#phone-pr-list)', () => {
 		const ref = { scopeId: 'scope', number: 7 };
 		expect(webCallRefusal('main-tree:open', ['p'])).toBeNull();
-		expect(webCallRefusal('prs:resolve-conflicts', [key, ref, 'agent'])).toBeNull();
-		expect(webCallRefusal('prs:resolve-conflicts', [key, ref, 'manual'])).toBe(
-			'Not available from a phone.'
-		);
+		expect(webCallRefusal('prs:resolve-conflicts', [key, ref])).toBe('Not available from a phone.');
 	});
 	it('approves the workflows waiting on a PR from the phone, by the PR alone (spec/pull-requests-and-ci#approve-workflows)', () => {
 		const ref = { scopeId: 'scope', number: 7 };
@@ -197,21 +193,24 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 		expect(row.validate([key, ref, 1])).toBe(false);
 		expect(row.validate([key, { scopeId: 'scope' }])).toBe(false);
 	});
-	it('hands a PR to the agent to fix, or reviews it with an agent in a place (spec/remote-access-and-mobile#phone-task-tools, spec/remote-access-and-mobile#phone-pr-list)', () => {
-		const ref = { scopeId: 'scope', number: 7 };
-		expect(webCallRefusal('prs:agent-task', [key, ref, 'fix', true])).toBeNull();
-		expect(webCallRefusal('prs:agent-task', [key, ref, 'review', false, 'quick'])).toBeNull();
-		expect(webCallRefusal('prs:agent-task', [key, ref, 'review', false, 'worktree'])).toBeNull();
-		// A review without its place, or one that would hand drafts over, is not what the phone's sheet sends.
-		expect(webCallRefusal('prs:agent-task', [key, ref, 'review', true])).toBe(
-			'Not available from a phone.'
-		);
-		expect(webCallRefusal('prs:agent-task', [key, ref, 'review', true, 'quick'])).toBe(
-			'Not available from a phone.'
-		);
-		expect(webCallRefusal('prs:agent-task', [key, ref, 'fix', true, 'worktree'])).toBe(
-			'Not available from a phone.'
-		);
+	it('writes to the PR’s agent, asks it for a review or hands it the fixes, with no choice of its own (spec/remote-access-and-mobile#phone-pr-list)', () => {
+		const ref = { scopeId: 'scope', number: 7 },
+			opus = { provider: 'claude', model: 'opus', effort: null };
+		for (const args of [
+			['fix', true],
+			['review', false],
+			['ask', false, null, false, null, 'Is the queue right?'],
+		])
+			expect(webCallRefusal('prs:agent-task', [key, ref, ...args])).toBeNull();
+		for (const args of [
+			['review', true],
+			['review', false, opus],
+			['review', false, null, false, 'review'],
+			['ask', false, opus, false, null, 'Is the queue right?'],
+		])
+			expect(webCallRefusal('prs:agent-task', [key, ref, ...args])).toBe(
+				'Not available from a phone.'
+			);
 	});
 	// Security review W2 (spec/remote-access-and-mobile#phone-task-tools): the rows a phone reaches take only what its screens send.
 	it('keeps a review patch to its three fields: no drafts or other keys written into the PR draft file', () => {

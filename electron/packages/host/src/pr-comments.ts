@@ -6,7 +6,7 @@ import {
 	type PRPostedComment,
 } from '@brigadir/core';
 /**
- * spec/pull-requests-and-ci#review-posting, spec/autonomy#pr-comments: where a review task's comment goes. A confident comment, while the
+ * spec/pull-requests-and-ci#review-posting, spec/autonomy#pr-comments: where a comment of the PR's agent goes. A confident comment, while the
  * global level gives `prComments` to the agent and the PR is open, is posted to the PR at once; everything else is a draft of the person's
  * review. A post GitHub refuses becomes a draft too, and the answer says why.
  */
@@ -20,7 +20,7 @@ export type PrCommentInput = {
 };
 export type PrCommentTarget = { cwd: string; repository: ForgeRepository };
 export type PrCommentDeps = {
-	/** Who decides the review task's comments now: the global level's `prComments`. */
+	/** Who decides the comments of the PR's agent now: the global level's `prComments`. */
 	answer(): Promise<AutonomyAnswerer>;
 	/** The PR's repo checkout and its GitHub repository; null — not known (no remote, no scope). */
 	target(): Promise<PrCommentTarget | null>;

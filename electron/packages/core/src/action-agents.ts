@@ -28,6 +28,7 @@ export const isReviewerAction = (action: AgentAction): action is ReviewerAction 
 export const helperActions = [
 	'prSummary',
 	'reviewDrafts',
+	'reviewThreads',
 	'commitMessage',
 	'prText',
 	'branchName',

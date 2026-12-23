@@ -8,6 +8,7 @@ import {
 } from '@brigadir/core';
 import type { BoardPR } from './ProjectPRs';
 import { showPRTab } from './pr-review';
+import { useWorkspace } from './store';
 import { useSurfaceLayout } from './surface-layout';
 
 /** spec/pull-requests-and-ci#pr-queue: the PR on the right of the queue — of a project's main tree, whose key its review file has. */
@@ -22,7 +23,25 @@ export const usePRSection = create<{
 	/** One project, or every one. */ project: string | null;
 	mine: boolean;
 	files: HTMLElement | null;
-}>(() => ({ selected: null, asked: false, project: null, mine: false, files: null }));
+	/** The task a PR was opened from: Tasks shows it again. */ from: Pick<
+		AgentTask,
+		'projectId' | 'id'
+	> | null;
+}>(() => ({
+	selected: null,
+	asked: false,
+	project: null,
+	mine: false,
+	files: null,
+	from: null,
+}));
+/** The section stands beside no task; what was on screen comes back with Tasks. */
+function leaveTask(remember: boolean) {
+	const { selectedTask } = useWorkspace.getState();
+	if (!selectedTask) return;
+	if (remember) usePRSection.setState({ from: selectedTask });
+	useWorkspace.setState({ selectedTask: null });
+}
 
 export const sectionKey = (pr: SectionPR) => `${pr.projectId}/${prKeyOf(pr.scopeId, pr.number)}`;
 export const sectionPR = (item: Pick<BoardPR, 'projectId' | 'scopeId' | 'pr'>): SectionPR => ({
@@ -37,13 +56,21 @@ export const sectionTask = (pr: SectionPR): Pick<AgentTask, 'projectId' | 'id'> 
 });
 /** A row of the queue, an arrow of the page or a link: the PR opens on its Overview. */
 export function selectSectionPR(pr: SectionPR) {
+	leaveTask(false);
 	showPRTab(sectionTask(pr), pr, 'overview');
 	usePRSection.setState({ selected: pr });
 }
-/** From another screen (the badge of a task card): the section opens on this PR. */
+/** From another screen (the badge of a task card, a task's page): the section opens on this PR. */
 export function openSectionPR(pr: SectionPR) {
+	leaveTask(useSurfaceLayout.getState().layout.sidebarSection !== 'prs');
 	showPRTab(sectionTask(pr), pr, 'overview');
 	usePRSection.setState({ selected: pr, asked: true });
+	const store = useWorkspace.getState();
+	store.closeNotes();
+	store.closeSchedules();
+	store.closeBrigadir();
+	store.closeTodo();
+	store.closeSlack();
 	useSurfaceLayout.getState().setSection('prs');
 }
 /** The queue as the arrows walk it: what is open, in the order of the groups. */

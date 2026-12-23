@@ -42,7 +42,6 @@ import {
 	watchBrowserTabs,
 } from './browser-tabs';
 import { useSecondTick } from './ui/second-tick';
-import { openReviewTask } from './PullRequestPanel';
 import { openReviewLaunch, type ReviewChoice } from './ReviewLaunch';
 import { QuickTaskBar, type QuickTaskRequest } from './QuickTask';
 import { showToast, notify, toastError, toastWarning, resolveToast } from './ui/Toast';
@@ -61,6 +60,7 @@ import {
 	type RefObject,
 } from 'react';
 import {
+	isPRAgent,
 	type TaskProposal,
 	commandAccelerator,
 	defaultKeymap,
@@ -170,8 +170,15 @@ import {
 import { PRDiffView, PRFileOpening, type PRCrumb, type PROpening } from './PRDiffView';
 import { openReview, overviewKey, readReview, readDetail } from './pr-review';
 import { startConflicts } from './pr-conflicts';
+import { handThreads } from './pr-hand';
 import { PROverview } from './PROverview';
-import { deliverPrompt, prFixQuickTask } from './pr-agent';
+import {
+	askPRAgent,
+	deliverPrompt,
+	giveFixes,
+	openPRAgentTask,
+	reviewWithPRAgent,
+} from './pr-agent';
 import { mergeRecords, readSessionState, sessionReads } from './session-read';
 import { BrowserPanel } from './BrowserPanel';
 watchBrowserTabs();
@@ -2062,84 +2069,21 @@ export function TaskView({
 				? undefined
 				: { label: t(locale, 'Open'), run: () => onOpenTask(target) }
 		);
-	async function agentFix(
+	/** spec/pull-requests-and-ci#pr-agent: work on a PR goes to the PR's own agent from any task; a failed launch stays in its dialog. */
+	const agentReview = (
 		ref: { scopeId: string; number: number },
-		sendComments: boolean,
-		owner: AgentTask | null = null
-	): Promise<boolean> {
-		// spec/tasks#quick-tasks: in the main tree «To agent» is a quick task without isolation on the PR branch (it switches the tree if the tree is clean);
-		// spec/pull-requests-and-ci#review-form: the PR's own task takes the fixes from anywhere.
-		if (mainTree && !owner) {
-			try {
-				onQuickTask?.(await prFixQuickTask(task, ref, locale));
-				return true;
-			} catch {
-				fail('Could not read the pull request.');
-				return false;
-			}
-		}
-		try {
-			const result = await window.brigadir.startPullRequestAgent(task, ref, 'fix', sendComments);
-			void readReview(task, ref);
-			void readDetail(task, ref, true);
-			if (!result.created) await deliver(result.task, result.prompt);
-			openToast(
-				t(locale, '{n} handed to the agent').replace(
-					'{n}',
-					handedCount(locale, result.count, result.threads ?? 0)
-				),
-				result.task
-			);
-			return true;
-		} catch {
-			fail('Could not hand the fixes to the agent.');
-			return false;
-		}
-	}
-	/** spec/pull-requests-and-ci#review-launch: a failure stays in the launch dialog, so it answers false and shows nothing itself. */
-	async function agentReview(
-		ref: { scopeId: string; number: number },
-		{ where, agent, crew, notes }: ReviewChoice,
+		choice: ReviewChoice,
 		suggestions = false
-	): Promise<boolean> {
-		try {
-			const result = await window.brigadir.startPullRequestAgent(
-				task,
-				ref,
-				'review',
-				false,
-				where,
-				crew ? null : agent,
-				suggestions,
-				crew,
-				notes
-			);
-			// spec/pull-requests-and-ci#review-drafts: the new task opens the PR by the main-tree repo id; the clicked ref may carry another worktree's id.
-			openTaskPR(result.task, {
-				scopeId: result.task.prReview?.scopeId ?? ref.scopeId,
-				number: ref.number,
-			});
-			const started = t(locale, 'The task «{title}» started').replace('{title}', result.task.title);
-			// spec/pull-requests-and-ci#review-with-agent: from the Code tab the review task opens at once.
-			if (suggestions) {
-				if (result.task.id !== task.id || result.task.projectId !== task.projectId)
-					onOpenTask(result.task);
-				showToast(started);
-			} else openToast(started, result.task);
-			return true;
-		} catch {
-			return false;
-		}
-	}
+	) => reviewWithPRAgent(task, ref, locale, choice, suggestions);
 	/**
-	 * spec/pull-requests-and-ci#resolve-conflicts: «Resolve conflicts» — the base merges into the PR branch in that branch's task (or a new one). The task opens on the
-	 * merge strip; a merge that went through by itself offers push at once. Returns the refusal reason in words, or null.
+	 * spec/pull-requests-and-ci#resolve-conflicts: «Resolve conflicts» — by the PR's agent, or by hand in the task of the PR branch. Returns the refusal reason
+	 * in words, or null.
 	 */
 	async function resolveConflicts(
 		ref: { scopeId: string; number: number },
 		how: 'agent' | 'manual'
 	): Promise<string | null> {
-		return startConflicts({ task, ref, how, locale, deliver, openTask: onOpenTask });
+		return startConflicts({ task, ref, how, locale, openTask: onOpenTask });
 	}
 	/**
 	 * spec/pull-requests-and-ci#ci: a failed GitHub Actions job goes to an agent: the PR branch's task if there is one; in the main tree, a quick task on
@@ -2183,85 +2127,6 @@ export function TaskView({
 			openToast(t(locale, 'The failure is with the agent'), task);
 		} catch {
 			fail('Could not hand the failure to the agent.');
-		}
-	}
-	/** spec/pull-requests-and-ci#hand-to-agent: a reviewer's threads on one's own PR go to the PR's task as a message with an «N comments · #N» attachment. */
-	async function handThreads(
-		detail: PullRequestDetail,
-		ref: { scopeId: string; number: number },
-		threads: PRThread[]
-	) {
-		// The task's PR record may have just appeared (recordPullRequest): look the PR's task up in the fresh workspace.
-		await useWorkspace.getState().load();
-		const owner =
-			useWorkspace
-				.getState()
-				.workspace?.tasks.find(
-					(item) =>
-						item.projectId === task.projectId &&
-						item.pullRequests?.[ref.scopeId]?.number === ref.number
-				) ?? null;
-		const authors = [
-				...new Set(threads.map((thread) => thread.comments[0]?.author).filter(Boolean)),
-			].join(', '),
-			body = threads
-				.map(
-					(thread) =>
-						`- ${thread.path}:${thread.line ?? '?'}\n${thread.comments.map((comment) => `  ${comment.author}: ${comment.body.replace(/\n/g, '\n  ')}`).join('\n')}`
-				)
-				.join('\n');
-		const text = `Address the review from ${authors || 'the reviewers'} on PR #${ref.number} "${detail.summary.title}". Change the code where the comments ask for it; for the rest, draft a reply. Do not push: the person confirms the push.`;
-		if (mainTree && !owner) {
-			onQuickTask?.({
-				scopeId: ref.scopeId,
-				title: t(locale, 'Reply to the review #{n}').replace('{n}', String(ref.number)),
-				prompt: text,
-				branch: detail.summary.head,
-				context: [
-					{
-						icon: 'github',
-						label: `${commentCount(locale, threads.length)} · #${ref.number}`,
-						text: body,
-					},
-					{
-						icon: 'pr-branch',
-						label: `PR #${ref.number} · ${detail.summary.head}`,
-						text: `Pull request #${ref.number}: ${detail.summary.head} → ${detail.summary.base}.`,
-					},
-				],
-			});
-			setTask((state) => ({
-				prHanded: [...new Set([...state.prHanded, ...threads.map((thread) => thread.id)])],
-			}));
-			return;
-		}
-		try {
-			if (owner) {
-				await deliver(owner, text, {
-					name: `${commentCount(locale, threads.length)} · #${ref.number}`,
-					text: body,
-				});
-				openToast(
-					t(locale, '{n} handed to the agent').replace('{n}', commentCount(locale, threads.length)),
-					owner
-				);
-			} else {
-				for (const thread of threads)
-					await window.brigadir.addPullRequestDraft(task, ref, {
-						path: thread.path,
-						side: thread.side,
-						line: thread.line ?? 1,
-						startLine: null,
-						body: thread.comments.map((comment) => `${comment.author}: ${comment.body}`).join('\n'),
-						replyTo: thread.comments[0]!.databaseId,
-					});
-				await agentFix(ref, false);
-			}
-			setTask((state) => ({
-				prHanded: [...new Set([...state.prHanded, ...threads.map((thread) => thread.id)])],
-			}));
-		} catch {
-			fail('Could not hand the threads to the agent.');
 		}
 	}
 	function openHistoryDiff(key: string, value: FileDiff, source: CommitDiffSource) {
@@ -2375,11 +2240,14 @@ export function TaskView({
 		openTask: onOpenTask,
 		openPROverview: (ref) => setTask({ selected: overviewKey(ref), surface: 'diff' }),
 		openPRFile: (ref, path, line) => void openPRFile(ref, path, line),
-		prFix: agentFix,
+		prFix: (ref, sendComments) => giveFixes(task, ref, locale, sendComments),
 		prReview: (ref, choice) => agentReview(ref, choice),
 		prResolveConflicts: (ref, how = 'manual') =>
 			void resolveConflicts(ref, how).then((reason) => reason && toastError(reason)),
-		prHandThreads: handThreads,
+		prHandThreads: async (detail, ref, threads) => {
+			await handThreads(task, ref, detail, threads, locale);
+		},
+		prTell: (ref, text) => askPRAgent(task, ref, locale, text),
 		ciFix: (scopeId, detail, job, step, pr) => void ciFix(scopeId, detail, job, step, pr),
 	};
 	const panelData: TaskPanelData = {
@@ -2761,8 +2629,8 @@ export function TaskView({
 						onDeliver: (text, to) => deliver(to, text),
 						// spec/pull-requests-and-ci#review-launch: from the Code tab it is «agent suggestions in review».
 						onAgentReview: (choice) => agentReview(selectedOverview, choice, true),
-						onOpenReview: (review) => openReviewTask(review, onOpenTask),
-						onAgentFix: (sendComments, owner) => agentFix(selectedOverview, sendComments, owner),
+						onOpenReview: (review) => void openPRAgentTask(review),
+						onAgentFix: (sendComments) => giveFixes(task, selectedOverview, locale, sendComments),
 					}}
 					links={{
 						openFile: (path, line, crumb) => {
@@ -2775,25 +2643,9 @@ export function TaskView({
 								{ kind: 'history', scopeId: selectedOverview.scopeId, sha, id: fileId }
 							),
 						resolveConflicts: (how) => resolveConflicts(selectedOverview, how),
-						handToAgent: async (text) => {
-							const owner =
-								useWorkspace
-									.getState()
-									.workspace?.tasks.find(
-										(item) =>
-											item.projectId === task.projectId &&
-											item.pullRequests?.[selectedOverview.scopeId]?.number ===
-												selectedOverview.number
-									) ?? task;
-							try {
-								await deliver(owner, text);
-								openToast(t(locale, 'Handed to the agent'), owner);
-								return true;
-							} catch {
-								fail('Could not send the text to the agent.');
-								return false;
-							}
-						},
+						handThreads: (detail, threads) =>
+							handThreads(task, selectedOverview, detail, threads, locale),
+						tellAgent: (text) => askPRAgent(task, selectedOverview, locale, text),
 					}}
 				/>
 			) : selectedPR && !commitDiff && prFileOpening?.key === selected ? (
@@ -3302,7 +3154,17 @@ export function TaskView({
 							</span>
 						) : (
 							<TaskRepoLine
-								links={<TaskLinksChip task={task} locale={locale} open={onOpenTask} />}
+								links={
+									isPRAgent(task) && modules.pullRequests ? (
+										// spec/pull-requests-and-ci#pr-agent-column: the full view's way back to the PR.
+										<Button size="s" variant="ghost" onClick={() => void openPRAgentTask(task)}>
+											<Glyph name="pr-branch" size={11} />
+											{t(locale, 'PR #{n}').replace('{n}', String(task.prReview!.number))}
+										</Button>
+									) : (
+										<TaskLinksChip task={task} locale={locale} open={onOpenTask} />
+									)
+								}
 								status={
 									task.archived
 										? t(locale, 'in the archive')

@@ -795,7 +795,7 @@ export class SlackMentions {
 				: slackReply.taskWaiting(project, created.title)
 		);
 	}
-	/** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` — the review task in the PR's own project and repo. */
+	/** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` — the PR's agent in the PR's own project and repo. */
 	private async review(mention: Mention, url: string, notes: string | null) {
 		const start = this.deps.settings().mentions.start === 'start';
 		const result = await this.deps.reviewPullRequest!({

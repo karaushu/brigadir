@@ -12,6 +12,7 @@ import {
 	commitCount,
 	draftCount,
 	fileCount,
+	liveReviewTask,
 	handedCount,
 	layoutLimits,
 	relativeAge,
@@ -30,7 +31,6 @@ import {
 	isOpenPR,
 	type PRChapter,
 } from '@brigadir/core';
-import { prOwnerTask } from './pr-agent';
 import { keepPRPath, prReviewStore, showPRTab, usePRPage, usePRReview } from './pr-review';
 import { PRFinish, type ReviewFailure as Failure } from './PRFinish';
 import { dismissSummarySpot, generateSummary, usePRSummary } from './pr-summary';
@@ -91,12 +91,12 @@ export type PRCodeHost = {
 		after?: string
 	): Promise<boolean>;
 	onDeliver?: ((text: string, to: AgentTask) => Promise<void>) | undefined;
-	/** spec/pull-requests-and-ci#review-launch: starts the review the launch dialog describes; answers whether its task started. */
+	/** spec/pull-requests-and-ci#review-launch: starts the review the launch dialog describes; answers whether it started. */
 	onAgentReview?: ((choice: ReviewChoice) => Promise<boolean>) | undefined;
-	/** spec/pull-requests-and-ci#review-with-agent: `Open the review` — the live review task of this PR. */
+	/** spec/pull-requests-and-ci#review-with-agent: the way to the PR's agent; none — its column is on this page. */
 	onOpenReview?: ((review: AgentTask) => void) | undefined;
-	/** `owner`: the PR's task, which gets the fixes in its chat (spec/pull-requests-and-ci#review-form). */
-	onAgentFix?: ((sendComments: boolean, owner: AgentTask | null) => Promise<boolean>) | undefined;
+	/** The PR's agent gets the fixes in its chat (spec/pull-requests-and-ci#finish-review). */
+	onAgentFix?: ((sendComments: boolean) => Promise<boolean>) | undefined;
 	/** spec/pull-requests-and-ci#pr-queue: the queue's sidebar takes the files while the code is read; none — they stand beside the diff. */
 	filesSlot?: HTMLElement | null | undefined;
 };
@@ -291,20 +291,11 @@ export function PRCode({
 		setNavigation((value) => value + 1);
 		setCrumb(next);
 	};
-	const reviewTask = useMemo(
-		() =>
-			(tasks ?? [])
-				.filter(
-					(item) =>
-						item.projectId === task.projectId &&
-						item.prReview?.mode === 'review' &&
-						item.prReview.number === target.number &&
-						!item.archived
-				)
-				.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))[0] ?? null,
-		[tasks, task.projectId, target.number]
-	);
-	const owner = prOwnerTask(tasks ?? [], task.projectId, target, pr.url);
+	const reviewTask = liveReviewTask(tasks ?? [], {
+		projectId: task.projectId,
+		scopeId: target.scopeId,
+		number: target.number,
+	});
 	const github = () => {
 		void window.brigadir
 			.openPullRequestPage(task.projectId, task.id, target.scopeId, target.number)
@@ -347,7 +338,7 @@ export function PRCode({
 		if (!onAgentFix || sending || handing) return;
 		setFailure(null);
 		setHanding(true);
-		const done = await onAgentFix(review.sendComments, owner).finally(() => setHanding(false));
+		const done = await onAgentFix(review.sendComments).finally(() => setHanding(false));
 		if (done) {
 			setFinishing(false);
 			showPRTab(task, target, 'overview');
@@ -389,7 +380,7 @@ export function PRCode({
 				title={pr.title}
 				action="reviewSuggestions"
 				run={onAgentReview}
-				onOpenReview={(live) => host.onOpenReview?.(live)}
+				onOpenReview={host.onOpenReview}
 			/>
 		);
 	const failed = () => toastError(t(locale, 'Could not save the draft.'));
@@ -645,6 +636,7 @@ export function PRCode({
 									busy={busy}
 									failure={failure}
 									reviewTask={reviewTask}
+									reviewed={!!review.agentReview?.head}
 									files={files.length}
 									agentButton={agentButton()}
 									onAgentReview={onAgentReview}
@@ -758,33 +750,16 @@ export function PRCode({
 				fix={
 					onAgentFix
 						? {
-								text: owner
-									? t(locale, 'The task «{title}» gets {n}. Push only after you confirm.')
-											.replace('{title}', owner.title)
-											.replace('{n}', handedCount(locale, drafts.length, own ? threads.length : 0))
-									: own
+								text:
+									own || detail.canPush
 										? t(
 												locale,
-												'The agent of the PR task makes the fixes. Push only after you confirm.'
+												'The PR’s agent makes the fixes in its chat. Push only after you confirm.'
 											)
-										: host.mainTree
-											? t(
-													locale,
-													'A quick task «Fixes #{n}» on {branch} in the main tree: it switches the tree if it is clean. Push only after you confirm.'
-												)
-													.replace('{n}', String(target.number))
-													.replace('{branch}', pr.head)
-											: detail.canPush
-												? t(
-														locale,
-														'The agent of the task «Review #{n}» makes the fixes in a worktree on {branch}. Push only after you confirm.'
-													)
-														.replace('{n}', String(target.number))
-														.replace('{branch}', pr.head)
-												: t(
-														locale,
-														'You cannot push to {branch}. The agent opens a separate PR with the fixes, {branch}-fixes → {branch}.'
-													).replaceAll('{branch}', pr.head),
+										: t(
+												locale,
+												'You cannot push to {branch}: the fixes stay as commits in the agent’s worktree.'
+											).replace('{branch}', pr.head),
 								threads: own ? threads.length : 0,
 							}
 						: null
@@ -1239,6 +1214,7 @@ function Comments({
 	busy,
 	failure,
 	reviewTask,
+	reviewed,
 	files,
 	agentButton,
 	onAgentReview,
@@ -1257,9 +1233,10 @@ function Comments({
 	busy: boolean;
 	failure: Failure;
 	reviewTask: AgentTask | null;
+	/** The agent was asked for a review of this PR. */ reviewed: boolean;
 	files: number;
 	agentButton: ReactNode;
-	/** spec/pull-requests-and-ci#review-launch: starts the review the launch dialog describes; answers whether its task started. */
+	/** spec/pull-requests-and-ci#review-launch: starts the review the launch dialog describes; answers whether it started. */
 	onAgentReview?: ((choice: ReviewChoice) => Promise<boolean>) | undefined;
 	goTo(path: string, start: number | null): void;
 	accept(draft: PRDraft): void;
@@ -1271,8 +1248,7 @@ function Comments({
 	const [dropping, setDropping] = useState(false);
 	const total = proposals.length + yours.length,
 		running =
-			reviewTask && ['queued', 'preparing', 'working'].includes(reviewTask.status as string),
-		where = reviewTask?.launch?.isolation === 'worktree' ? 'worktree' : 'quick';
+			reviewTask && ['queued', 'preparing', 'working'].includes(reviewTask.status as string);
 	const empty = !total;
 	return (
 		<>
@@ -1286,7 +1262,7 @@ function Comments({
 					).replace('{reason}', failure.reason.replace(/\.?$/, '.'))}
 				/>
 			)}
-			{empty && !running && !reviewTask ? (
+			{empty && !running && !(reviewTask && reviewed) ? (
 				<div className={styles.emptyComments}>
 					<b>{t(locale, 'No comments yet')}</b>
 					<div className={styles.inline} data-size="s">
@@ -1360,36 +1336,29 @@ function Comments({
 							/>
 						))
 					) : running ? (
-						<Banner size="s" tone="working" title={t(locale, 'The agent is reading the PR…')} />
-					) : reviewTask ? (
-						<>
-							<Banner
-								size="s"
-								tone="done"
-								title={t(locale, 'The agent read {n} and has no suggestions.').replace(
-									'{n}',
-									fileCount(locale, files)
-								)}
-								action={
-									onAgentReview && (
-										<Button
-											variant="ghost"
-											onClick={() =>
-												void onAgentReview({ where, agent: null, crew: null, notes: '' }).then(
-													(ok) => ok || toastError(t(locale, 'Could not start the review task.'))
-												)
-											}>
-											{t(locale, 'Ask again')}
-										</Button>
-									)
-								}
-							/>
-							<p className={styles.expl} data-tight>
-								{t(locale, 'Review with an agent')} ·{' '}
-								{t(locale, where === 'quick' ? 'quickly' : 'in a worktree')}
-								{reviewTask.updatedAt ? ` · ${relativeAge(locale, reviewTask.updatedAt)}` : ''}
-							</p>
-						</>
+						<Banner size="s" tone="working" title={t(locale, 'The agent is working…')} />
+					) : reviewTask && reviewed ? (
+						<Banner
+							size="s"
+							tone="done"
+							title={t(locale, 'The agent read {n} and has no suggestions.').replace(
+								'{n}',
+								fileCount(locale, files)
+							)}
+							action={
+								onAgentReview && (
+									<Button
+										variant="ghost"
+										onClick={() =>
+											void onAgentReview({ agent: null, crew: null, notes: '' }).then(
+												(ok) => ok || toastError(t(locale, 'Could not start the review.'))
+											)
+										}>
+										{t(locale, 'Ask again')}
+									</Button>
+								)
+							}
+						/>
 					) : (
 						<div className={styles.inline} data-size="s">
 							<span className={styles.none}>{t(locale, 'Not asked.')}</span>

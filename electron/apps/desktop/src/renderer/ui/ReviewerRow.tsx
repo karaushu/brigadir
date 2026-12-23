@@ -142,11 +142,6 @@ export function ReviewerRow({
 						</>
 					)}
 					{!['call', 'timeout'].includes(state) && openButton}
-					{state === 'offer' && (
-						<Button onClick={() => run('follow')}>
-							{l('Let {bot} follow').replace('{bot}', row.name)}
-						</Button>
-					)}
 				</div>
 			)}
 			<div className={app.projectDisclosure} data-open={expanded} inert={!expanded}>

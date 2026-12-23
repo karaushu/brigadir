@@ -11,6 +11,8 @@ import {
 } from 'react';
 import {
 	type TriggerMiss,
+	type HeardEvent,
+	type PastEvents,
 	botLeave,
 	isAutonomyLevel,
 	brigadirBotId,
@@ -56,6 +58,7 @@ import { EmptyState } from './ui/EmptyState';
 import { FormRow } from './ui/FormRow';
 import { MenuItem, MenuPopover } from './ui/Popover';
 import { ScheduleEditor } from './ui/ScheduleEditor';
+import { BotIcon } from './ui/ProjectIcon';
 import { RunLine } from './ui/RunRow';
 import { GaugeGlyph } from './ui/Glyph';
 import {
@@ -606,6 +609,161 @@ function Header({ title, back, saved }: { title: string; back(): void; saved?: b
 		</div>
 	);
 }
+/** An event a trigger heard: a filter with its reason, or the check of one that fits. */
+function HeardLine({ event, value: v }: { event: HeardEvent; value: Trigger }) {
+	const { locale: l, projects, view } = useTriggers();
+	return (
+		<RunLine
+			time={new Date(event.at).toLocaleTimeString(l, {
+				hour: '2-digit',
+				minute: '2-digit',
+				hourCycle: 'h23',
+			})}
+			glyph={
+				event.miss
+					? { name: 'filter', tone: 'var(--fg3)' }
+					: { name: 'check-pass', tone: 'var(--green)' }
+			}
+			label={
+				event.pr
+					? ['#' + event.pr.number, event.pr.title].filter(Boolean).join(' · ')
+					: (projects.find((project) => project.id === event.project)?.name ??
+						triggerWhen(l, v, botName(view.bot, l)))
+			}
+			reason={[
+				event.miss ? t(l, missNames[event.miss]) : t(l, 'Would run'),
+				event.miss === 'branch' && event.pr?.branch,
+				event.miss === 'author' && event.pr && '@' + event.pr.author,
+				date(l, event.at),
+			]
+				.filter(Boolean)
+				.join(' · ')}
+			title={event.pr && t(l, 'Open PR')}
+			open={event.pr ? () => void window.brigadir.openWebLink(event.pr!.url) : undefined}
+		/>
+	);
+}
+/** spec/bots#live-rule: the rule as it stands in the editor, in words. */
+function LiveRule({ value: v, past }: { value: Trigger; past: PastEvents | null }) {
+	const { projects, bots, locale: l, view } = useTriggers(),
+		{ filters: f, action: a } = v,
+		name = botName(view.bot, l),
+		started = bots.find((b) => b.bot.id === f.startedBy);
+	const when = [
+		triggerWhen(l, v, name),
+		f.repo,
+		f.branch,
+		f.authors &&
+			`${t(l, f.authorMode === 'only' ? 'Only these people' : 'Everyone except')}: ${f.authors}`,
+		f.fromTasks && t(l, 'Only PRs from Brigadir tasks'),
+		f.project
+			?.split(',')
+			.map((id) => projects.find((project) => project.id === id)?.name ?? id)
+			.join(', '),
+		f.startedBy && (f.startedBy === 'you' ? t(l, 'You') : started && botName(started.bot, l)),
+		f.list,
+		f.tag && '#' + f.tag.replace(/^#/, ''),
+		f.channel,
+		f.phrase && `“${f.phrase}”`,
+		f.emoji,
+	];
+	const act = a.kind === 'task' ? 'tasks' : a.kind === 'post' ? postAct(a) : null,
+		leave = act && botLeave(view.bot, act);
+	const does = [
+		actionName(l, a),
+		a.kind === 'task' && projects.find((project) => project.id === a.project)?.name,
+		a.kind === 'post' && (a.target === 'thread' ? t(l, 'In the thread') : a.channel),
+		a.kind !== 'reply' &&
+			leave &&
+			t(
+				l,
+				leave === 'never'
+					? 'Not allowed in Trust'
+					: a.approval === 'ask' || leave === 'ask'
+						? 'Asks you first'
+						: 'Without asking'
+			),
+		v.runOnce && t(l, 'Run once'),
+	];
+	return (
+		<div className={s.live} data-live-rule>
+			<Glyph name={glyphs[v.listensTo]} size={14} />
+			<span>{when.filter(Boolean).join(' · ')}</span>
+			<BotIcon
+				bot={view.bot}
+				size={14}
+				slot={Math.max(
+					0,
+					bots.findIndex(({ bot }) => bot.id === view.bot.id)
+				)}
+			/>
+			<b>{does.filter(Boolean).join(' · ')}</b>
+			{!!past?.count && (
+				<>
+					<Glyph name="schedule" size={14} />
+					<span>
+						{t(l, 'On past events')} · {pastCount(l, past)}
+					</span>
+				</>
+			)}
+		</div>
+	);
+}
+/** spec/bots#past-events: the filters as they stand, over the events already heard. */
+function usePast(v: Trigger) {
+	const { view } = useTriggers(),
+		{ listensTo, event } = v,
+		id = view.bot.id,
+		filters = JSON.stringify(v.filters);
+	const [past, setPast] = useState<PastEvents | null>(null);
+	useEffect(() => {
+		if (listensTo !== 'github' && listensTo !== 'brigadir') {
+			setPast(null);
+			return;
+		}
+		let live = true;
+		const timer = setTimeout(
+			() =>
+				void window.brigadir
+					.botAction({
+						kind: 'trigger',
+						id,
+						op: 'past',
+						listensTo,
+						event,
+						filters: JSON.parse(filters) as Trigger['filters'],
+					})
+					.then((value) => live && setPast(value as PastEvents))
+					.catch(() => live && setPast(null)),
+			250
+		);
+		return () => {
+			live = false;
+			clearTimeout(timer);
+		};
+	}, [listensTo, event, filters, id]);
+	return past;
+}
+const pastCount = (l: Locale, past: PastEvents) =>
+	t(l, 'would run {n} of {count}')
+		.replace('{n}', past.matched.toLocaleString(l))
+		.replace('{count}', past.count.toLocaleString(l));
+function Past({ value: v, past }: { value: Trigger; past: PastEvents | null }) {
+	const { locale: l } = useTriggers();
+	if (!past) return null;
+	return (
+		<section className={s.past} data-past-events>
+			<h3>
+				{t(l, 'On past events')}
+				{past.count > 0 && ' · ' + pastCount(l, past)}
+			</h3>
+			{past.events.map((item) => (
+				<HeardLine key={item.key} event={item} value={v} />
+			))}
+			{!past.count && <small>{t(l, 'No events like this were heard yet.')}</small>}
+		</section>
+	);
+}
 function Conditions({ value: v }: { value: Trigger }) {
 	const { projects, bots, locale: l } = useTriggers();
 	const f = v.filters;
@@ -879,31 +1037,7 @@ function Detail({ v }: { v: TriggerView }) {
 							{t(l, 'Passed over')} · {(v.heardCount ?? v.heard.length).toLocaleString(l)}
 						</h3>
 						{v.heard.map((event) => (
-							<RunLine
-								key={event.key}
-								time={new Date(event.at).toLocaleTimeString(l, {
-									hour: '2-digit',
-									minute: '2-digit',
-									hourCycle: 'h23',
-								})}
-								glyph={{ name: 'filter', tone: 'var(--fg3)' }}
-								label={
-									event.pr
-										? ['#' + event.pr.number, event.pr.title].filter(Boolean).join(' · ')
-										: (p.projects.find((project) => project.id === event.project)?.name ??
-											triggerWhen(l, v, botName(p.view.bot, l)))
-								}
-								reason={[
-									t(l, missNames[event.miss]),
-									event.miss === 'branch' && event.pr?.branch,
-									event.miss === 'author' && event.pr && '@' + event.pr.author,
-									date(l, event.at),
-								]
-									.filter(Boolean)
-									.join(' · ')}
-								title={event.pr && t(l, 'Open PR')}
-								open={event.pr ? () => void window.brigadir.openWebLink(event.pr!.url) : undefined}
-							/>
+							<HeardLine key={event.key} event={event} value={v} />
 						))}
 					</section>
 				)}
@@ -1223,6 +1357,7 @@ function Editor({ value: v }: { value: Trigger }) {
 		{ locale: l, view } = p,
 		id = view.bot.id,
 		a = v.action;
+	const past = usePast(v);
 	const [left, setLeft] = useState<string[]>([]);
 	const touch = (key: string) => setLeft((old) => (old.includes(key) ? old : [...old, key]));
 	const showError = (key: string) => left.includes(key) || left.includes('*');
@@ -1373,6 +1508,7 @@ function Editor({ value: v }: { value: Trigger }) {
 				back={() => p.open(null)}
 			/>
 			<div className={s.form}>
+				<LiveRule value={v} past={past} />
 				<div className={s.name} data-size="m">
 					<TextInput
 						autoFocus
@@ -1938,6 +2074,7 @@ function Editor({ value: v }: { value: Trigger }) {
 						</span>
 					</FormRow>
 				)}
+				<Past value={v} past={past} />
 				{conflictWith && (
 					<div className={s.notice} data-size="s">
 						{overlapWarning(l, botName(conflictWith.bot, l), v.event)}

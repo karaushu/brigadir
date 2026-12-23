@@ -456,7 +456,9 @@ Triggers tab, and acts with the bot's permissions.
 that did it: `A bot’s pull request`, `Not from a Brigadir task`, `Another branch`, `Another author`, `Another project`,
 `Started by another bot`, `Another list`, `Another tag`. The trigger's details list them as `Passed over · N`, newest
 first, 20 rows. The record holds facts only: the time, the repo, number, title, author and branch of a PR, or the
-project; a title that looks like a secret is left out. `heard.jsonl` beside `runs.jsonl` keeps the newest 200. A repo
+project, who started the task, the list and the tags; a title that looks like a secret is left out. `heard.jsonl` beside
+`runs.jsonl` keeps the newest 200, together with the events that passed the filters (no `miss`), which
+[past events](#past-events) needs. A repo
 outside the `repo` filter, Slack messages and Notion pages are not recorded.
 
 Template replies use the first chat. Reviewer intake starts the review in the matching project. Any other GitHub template that starts tasks asks before starting them
@@ -533,6 +535,14 @@ untrusted data. Brigadir events include only the kind, identifiers and time.
   `Comma-separated; * matches any part.` Slack channels and people are picked by name and emoji by search.
   A failed save shows `Could not save the trigger.` · `Retry`; missing permission → `Scout needs
 permission to start tasks.` · `Open settings`.
+- <a id="live-rule"></a>**Live rule**: the editor opens with the rule in words, changing with every field: when it runs with
+  its filters, then what the bot does and whether it asks. The second line follows [Trust](#trust): a trigger set to act at
+  once still reads `Asks you first` when the bot must ask, and `Not allowed in Trust` when it may not act.
+  With recorded events a third line repeats their count, beside the filters that change it.
+- <a id="past-events"></a>**On past events**: for GitHub and Brigadir events the editor runs the filters as they stand over
+  the newest 50 recorded events of the chosen kind, from all bots' triggers but only from this bot's projects: `would run 3
+of 12`, then the newest 12, each `Would run` or with the filter that turns it away. It follows every change of a filter.
+  Nothing starts and nothing is posted. Without records: `No events like this were heard yet.`
 - **Overlap**: schedules are independent. A new shared-event trigger that would act on the same events as another bot's says so before creation — `Scout
 already starts a task when a task fails.` · `Open trigger` · `Create anyway`.
 

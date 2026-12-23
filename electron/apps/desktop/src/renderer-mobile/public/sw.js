@@ -9,6 +9,7 @@ const words = {
 		'needs-you': 'Чекає на тебе',
 		question: 'Питання',
 		permission: 'Дозвіл',
+		approval: 'Потрібне схвалення',
 		plan: 'План',
 		done: 'Готово',
 		app: 'Бригадир',
@@ -17,6 +18,7 @@ const words = {
 		'needs-you': 'Waiting for you',
 		question: 'Question',
 		permission: 'Permission',
+		approval: 'Approval required',
 		plan: 'Plan',
 		done: 'Done',
 		app: 'Brigadir',
@@ -75,14 +77,14 @@ self.addEventListener('push', (event) => {
 		Object.prototype.hasOwnProperty.call(text, data.type) && data.type !== 'app'
 			? text[data.type]
 			: '';
-	const key = taskKey(data.key);
+	const key = taskKey(data.key) || botAddress(data.key) ? data.key : null;
 	event.waitUntil(
 		self.registration.showNotification(title, {
 			body,
 			// One notice per task, not per title: two tasks with one name keep their own (spec/remote-access-and-mobile#phone-task-tools).
-			tag: key ? key.join('/') : title,
+			tag: key || title,
 			icon: '/icon-192.png',
-			data: key ? { key: key.join('/') } : {},
+			data: key ? { key } : {},
 		})
 	);
 });
@@ -93,15 +95,25 @@ function taskKey(value) {
 	const parts = value.split('/');
 	return parts.length === 2 && parts.every((part) => id.test(part)) ? parts : null;
 }
+/* spec/remote-access-and-mobile#phone-push: a bot's request — `bots/<bot>/<chat>`, or no chat for the list of what waits. */
+function botAddress(value) {
+	if (typeof value !== 'string') return null;
+	const [area, bot, chat, ...rest] = value.split('/');
+	if (area !== 'bots' || chat === undefined || rest.length || !id.test(bot)) return null;
+	return chat === '' ? '/#/bots' : id.test(chat) ? `/#/bots/${bot}/${chat}` : null;
+}
 self.addEventListener('notificationclick', (event) => {
 	event.notification.close();
-	const key = taskKey(event.notification.data && event.notification.data.key);
-	const address = key ? `/#/t/${key[0]}/${key[1]}` : '/';
+	const value = event.notification.data && event.notification.data.key,
+		key = taskKey(value),
+		bot = botAddress(value);
+	const address = key ? `/#/t/${key[0]}/${key[1]}` : bot || '/';
 	event.waitUntil(
 		self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
 			const open = windows[0];
 			if (!open) return self.clients.openWindow(address);
 			if (key) open.postMessage({ t: 'open-task', key: key.join('/') });
+			if (bot) open.postMessage({ t: 'open-bot', key: value });
 			return open.focus();
 		})
 	);

@@ -32,6 +32,7 @@ import {
 	type BotRequest,
 	type BotsState,
 	botLeave,
+	lastWords,
 } from '@brigadir/core';
 import { BotMemory, BrigadirMemory, memoryWords } from './brigadir-memory';
 import { BrigadirChatMcp } from './brigadir-chat-mcp';
@@ -1768,12 +1769,25 @@ const deviceNotices = new NativeNotices();
 const routedNotices = new RoutedNotices(notificationsTest?.gateway ?? deviceNotices, () =>
 	remoteAccess.activeDevice()
 );
+/** spec/bots#follow-through: a trigger's own task finished or failed. A sign-in failure waits for the sign-in, which retries it itself. */
+async function followBotTask(key: TaskKey, event: import('@brigadir/core').SessionEvent) {
+	const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
+		task = await store.task(key);
+	if (!triggerEngine || !task.startedBy?.trigger) return;
+	if (event.kind === 'session.failed') {
+		if (event.reason !== 'auth') await triggerEngine.followed(task, 'failed', event.message);
+		return;
+	}
+	await triggerEngine.followed(task, 'finished', lastWords((await sessions.read(key)).records));
+}
 function dispatchTaskTrigger(
 	key: TaskKey,
 	record: import('@brigadir/core').EventRecord,
 	kind?: import('@brigadir/core').NoticeKind
 ) {
 	const event = taskTriggerEvent(key, record, kind);
+	if (record.event.kind === 'session.failed' || event?.event === 'Task finished')
+		void followBotTask(key, record.event).catch(() => {});
 	if (event && triggerEngine)
 		void SessionStore.at(process.env.BRIGADIR_DATA_DIR)
 			.then((store) => store.task(key))
@@ -5156,9 +5170,21 @@ void app.whenReady().then(async () => {
 			});
 		return new BotMemory(shared, own);
 	}
+	/** spec/remote-access-and-mobile#phone-push: a bot waits for the person; the phone gets its name and the kind, never the text. */
+	function pushBot(bot: string, type: 'question' | 'approval' | 'needs-you', chat = '') {
+		if (appliedSettings.notifications.mode === 'off') return;
+		const name =
+			bot === brigadirBotId ? undefined : knownBots.find((item) => item.id === bot)?.name;
+		remoteAccess.pushPhones(
+			type,
+			name ?? t(currentLocale(), 'Brigadir (section)'),
+			['bots', bot, chat].join('/')
+		);
+	}
 	function attention(id: string, request?: BotRequest) {
 		botsChanged();
 		if (request && (request.kind === 'proposal' || request.kind === 'question')) {
+			pushBot(id, request.kind === 'proposal' ? 'approval' : 'question', request.chat);
 			const title =
 				id === brigadirBotId
 					? t(currentLocale(), 'Brigadir (section)')
@@ -7457,7 +7483,16 @@ void app.whenReady().then(async () => {
 		start: (key) => launches.request(key),
 		send: async (key, text) => (await sendToTask(key, text)) === 'sent',
 		record: (bot, entry) => botStore.record(bot, entry),
-		attention: (title, outcome) => {
+		// The turn's failure is journaled before its host is free again.
+		retry: async (key) => {
+			await new Promise((done) => setTimeout(done, 5_000));
+			const snapshot = await sessions.read(key);
+			if (!snapshot.connected || idleStopped(snapshot.records)) await launches.request(key);
+			await sessions.command(key, { kind: 'retryTurn' });
+		},
+		attention: (title, outcome, bot) => {
+			if (outcome !== 'Error')
+				pushBot(bot, outcome === 'Approval required' ? 'approval' : 'needs-you');
 			void noticeLog
 				.addPlain({
 					kind: outcome === 'Approval required' ? 'proposal' : 'warning',
@@ -7489,6 +7524,10 @@ void app.whenReady().then(async () => {
 		},
 	};
 	knownBots = await botStore.list();
+	for (const bot of knownBots)
+		void chatsOf(bot.id)
+			.recoverQuestions()
+			.catch(() => {});
 	await recoverBotJoints(knownBots, (id) => chatsOf(id).recoverJoints());
 	for (const bot of knownBots) {
 		if (bot.id === brigadirBotId) continue;

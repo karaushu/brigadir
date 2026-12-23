@@ -181,7 +181,13 @@ export function BotCard({
 						)
 					}
 					title={card.bot?.name ?? l('Question')}
-					note={card.state === 'declined' ? l('Declined') : undefined}
+					note={
+						card.state === 'declined'
+							? l('Declined')
+							: card.state === 'expired'
+								? l('No answer in time')
+								: undefined
+					}
 					actions={
 						card.state === 'waiting' && (
 							<fieldset className={b.reply} disabled={blocked}>

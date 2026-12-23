@@ -189,7 +189,10 @@ type Deps = {
 	start(key: TaskKey): Promise<unknown>;
 	send(key: TaskKey, text: string): Promise<boolean>;
 	record(bot: string, entry: Omit<BotActivity, 'at'>): Promise<void>;
-	attention(title: string, outcome: TriggerRun['outcome']): void;
+	attention(title: string, outcome: TriggerRun['outcome'], bot: string): void;
+	/** Starts the failed turn of a task again (spec/bots#follow-through). */ retry?(
+		task: TaskKey
+	): Promise<void>;
 	changed(): void;
 	kick(): void;
 };
@@ -456,7 +459,7 @@ export class TriggerEngine {
 			})
 			.catch(() => {});
 		if (['Approval required', 'Access lost', 'Missed', 'Error'].includes(outcome))
-			this.deps.attention(entry.rule.name, outcome);
+			this.deps.attention(entry.rule.name, outcome, bot);
 	}
 	private async schedule(rule: Trigger) {
 		if (!rule.scheduleId || rule.action.kind !== 'task') return;
@@ -681,7 +684,10 @@ export class TriggerEngine {
 			last = [...entry.runs.values()]
 				.filter((run) => run.outcome !== 'Skipped' && run.outcome !== 'Covered' && run.at > from)
 				.slice(-failuresToStop);
-		if (last.length === failuresToStop && last.every((run) => run.outcome === 'Error'))
+		if (
+			last.length === failuresToStop &&
+			last.every((run) => run.outcome === 'Error' || run.ended === 'failed')
+		)
 			await this.setPaused(bot, entry, true, iso());
 	}
 	private async store(bot: Bot, value: Trigger, old?: Trigger) {
@@ -823,6 +829,57 @@ export class TriggerEngine {
 		});
 	}
 	/** spec/bots#not-right: outside the queue, so a slow answer holds no trigger back. */
+	/**
+	 * spec/bots#follow-through: a task this engine started ended a turn. A failure gets one more try; the next one, or a finish, is the
+	 * run's result.
+	 */
+	followed(task: AgentTask, ended: 'finished' | 'failed', summary = '') {
+		const { bot: id, trigger } = task.startedBy ?? {},
+			key = task.triggerEvent;
+		if (!id || !trigger || !key) return Promise.resolve();
+		return this.serial(async () => {
+			const entry = (await this.entries(id)).get(trigger),
+				run = entry?.runs.get(key),
+				bot = (await this.deps.bots()).find((item) => item.id === id);
+			if (!bot || !entry || run?.destination?.id !== task.id || run.ended === 'finished') return;
+			const tell = (kind: 'finished-task' | 'retried-task' | 'failed', outcome: string) =>
+				this.deps
+					.record(id, {
+						kind,
+						source: 'trigger',
+						trigger,
+						run: key,
+						outcome: outcome.slice(0, 400),
+						task: ref(task),
+					})
+					.catch(() => {});
+			const words = summary ? { summary: summary.slice(0, 2000) } : {};
+			if (ended === 'finished') {
+				const { ended: _, ...rest } = run;
+				await this.note(id, entry, { ...rest, ...words, ended });
+				await tell('finished-task', summary || task.title);
+				return;
+			}
+			if (run.ended) return;
+			if (
+				!run.again &&
+				this.deps.retry &&
+				!bot.paused &&
+				!entry.rule.paused &&
+				botLeave(bot, 'tasks') !== 'never'
+			) {
+				await this.note(id, entry, { ...run, again: true });
+				await tell('retried-task', task.title);
+				const { retry } = this.deps;
+				// Not awaited: the retry's own failure comes back through this queue.
+				void retry(ref(task)).catch(() => this.followed(task, 'failed', summary));
+				return;
+			}
+			await this.note(id, entry, { ...run, ...words, ended });
+			await tell('failed', [task.title, summary].filter(Boolean).join(' · '));
+			await this.stopFailing(id, entry);
+		});
+	}
 	async propose(cmd: Extract<TriggerCommand, { op: 'correct' }>): Promise<string> {
 		const bot = (await this.deps.bots()).find((b) => b.id === cmd.id),
 			entry = (await this.entries(cmd.id)).get(cmd.trigger),
@@ -1377,7 +1434,7 @@ export class TriggerEngine {
 						if (!pages) {
 							if (!lostAt) {
 								await this.write(id, { ...rule, baseline: { ...baseline, lostAt: iso() } });
-								this.deps.attention(rule.name, 'Access lost');
+								this.deps.attention(rule.name, 'Access lost', bot.id);
 							}
 							continue;
 						}
@@ -2115,7 +2172,7 @@ export class TriggerEngine {
 						};
 						await this.write(bot.id, { ...v, baseline });
 						if (d.kind === 'ask') {
-							this.deps.attention(v.name, 'Missed');
+							this.deps.attention(v.name, 'Missed', bot.id);
 							continue;
 						}
 						for (const slot of d.skipped.slice(-20))

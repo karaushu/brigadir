@@ -9,8 +9,8 @@ import {
 } from '@brigadir/core';
 
 /**
- * spec/pull-requests-and-ci#review-watch: a review task whose switch `Watch new commits` is on reviews each new head of its PR. Main reads
- * the PR list of each watched PR's repo every minute (the panel's cached read), and hands a new head to the review task once its agent is
+ * spec/pull-requests-and-ci#review-watch: the PR's agent whose switch `Watch new commits` is on reviews each new head of its PR. Main reads
+ * the PR list of each watched PR's repo every minute (the panel's cached read), and hands a new head to the PR's agent once its agent is
  * idle: the new commits since the head it reviewed, and its comments so far so it does not repeat them.
  */
 export type ReviewWatchDeps = {
@@ -106,7 +106,7 @@ export class ReviewWatch {
 		if (watch) this.watched.set(keyOf(key), { projectId: key.projectId, id: key.id });
 		else this.watched.delete(keyOf(key));
 	}
-	/** Found once: the review tasks whose PR file has the switch on for them. */
+	/** Found once: the PR's agents whose PR file has the switch on for them. */
 	private async scan(): Promise<Map<string, TaskKey>> {
 		const found = new Map<string, TaskKey>();
 		for (const task of await this.deps.reviewTasks().catch(() => [])) {

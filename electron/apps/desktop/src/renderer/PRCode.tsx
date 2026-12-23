@@ -1351,7 +1351,7 @@ function Comments({
 										variant="ghost"
 										onClick={() =>
 											void onAgentReview({ agent: null, crew: null, notes: '' }).then(
-												(ok) => ok || toastError(t(locale, 'Could not start the review task.'))
+												(ok) => ok || toastError(t(locale, 'Could not start the review.'))
 											)
 										}>
 										{t(locale, 'Ask again')}

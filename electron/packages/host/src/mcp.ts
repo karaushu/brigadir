@@ -836,7 +836,7 @@ const simulatorTools: Tool[] = (
 		return text(result);
 	},
 }));
-// spec/pull-requests-and-ci#review-with-agent: a review task's agent leaves its findings as drafts of the person's review; nothing reaches GitHub without them.
+// spec/pull-requests-and-ci#review-with-agent: the PR's agent leaves its findings as drafts of the person's review; nothing reaches GitHub without them.
 const reviewTools: Tool[] = [
 	{
 		name: 'pr_comment',

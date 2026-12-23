@@ -1710,7 +1710,7 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && prKey(a),
 	},
-	/** spec/pull-requests-and-ci#review-watch: the PR row's `Watch new commits` switch of a review task. */
+	/** spec/pull-requests-and-ci#review-watch: the PR row's `Watch new commits` switch of the PR's agent. */
 	watchPullRequest: {
 		kind: 'invoke',
 		channel: 'prs:watch',

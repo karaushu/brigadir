@@ -1066,7 +1066,7 @@ export function markHanded(threads: readonly string[]) {
 	for (const id of threads) handedThreads.add(id);
 	for (const store of parked.values()) store.setState({ prHanded: [...handedThreads] });
 }
-/** spec/pull-requests-and-ci#review-with-agent: a new review task opens straight on its PR. */
+/** spec/pull-requests-and-ci#review-with-agent: a new agent opens straight on its PR. */
 export function openTaskPR(
 	task: AgentTask,
 	ref: { scopeId: string; number: number },

@@ -67,7 +67,7 @@ export function prTask(
 }
 
 /**
- * spec/pull-requests-and-ci#review-with-agent: the live review task of a PR — not archived, `prReview.mode = review`, the same number and repo (its id,
+ * spec/pull-requests-and-ci#review-with-agent: the live agent of a PR — not archived, `prReview.mode = review`, the same number and repo (its id,
  * or its name in the project when the PR is shown from a worktree). Several (older data): the most recently updated.
  */
 export function liveReviewTask(

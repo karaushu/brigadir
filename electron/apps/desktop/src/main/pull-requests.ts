@@ -747,7 +747,7 @@ export class PullRequests {
 		const name = (await this.scopes(projectId, taskId)).find((item) => item.id === scopeId)?.name;
 		return project.find((item) => item.name === name)?.id ?? scopeId;
 	}
-	/** spec/pull-requests-and-ci#review-with-agent: whether a review task of this PR is live — by the canonical repo id or the repo's name. */
+	/** spec/pull-requests-and-ci#review-with-agent: whether the PR's agent of this PR is live — by the canonical repo id or the repo's name. */
 	/** spec/pull-requests-and-ci#pr-agent: the PR's one agent, if it has one already. */
 	async agentOf(key: TaskKey, ref: PRRefKey): Promise<AgentTask | null> {
 		const [canonical, scopes, workspace] = await Promise.all([
@@ -1064,7 +1064,7 @@ export class PullRequests {
 			agentReview: { taskId: key.id, head, watch: false, ...options },
 		}));
 	}
-	/** spec/pull-requests-and-ci#review-watch: the switch of the review task `key`; a PR another task reviews now is not this task's to watch. */
+	/** spec/pull-requests-and-ci#review-watch: the switch of the PR's agent `key`; a PR another task reviews now is not this task's to watch. */
 	async setWatch(key: TaskKey, scopeId: string, number: number, watch: boolean) {
 		return this.change(key, scopeId, number, (draft) => {
 			const current = draft.agentReview;
@@ -1076,7 +1076,7 @@ export class PullRequests {
 			};
 		});
 	}
-	/** spec/pull-requests-and-ci#review-watch: the head the review task's agent was asked to review last, or the switch going off at a merge. */
+	/** spec/pull-requests-and-ci#review-watch: the head the PR's agent was asked to review last, or the switch going off at a merge. */
 	noteAgentReview(key: TaskKey, scopeId: string, number: number, patch: Partial<PRAgentReview>) {
 		return this.change(key, scopeId, number, (draft) => {
 			if (draft.agentReview?.taskId !== key.id) return draft;

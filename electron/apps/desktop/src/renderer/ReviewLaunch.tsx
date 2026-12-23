@@ -556,7 +556,7 @@ function ReviewLaunchDialog({
 					<p className={styles.error} role="alert">
 						{task
 							? `${t(locale, 'Could not start the review')}${error ? `: ${error}` : '.'}`
-							: t(locale, 'Could not start the review task.')}
+							: t(locale, 'Could not start the review.')}
 					</p>
 				)}
 			</form>

@@ -3691,7 +3691,7 @@ export async function startHost(config: HostConfig) {
 		}
 		await beginPrompt(again);
 	}
-	// spec/pull-requests-and-ci#review-posting: the PR's repo of a review task — the main tree's repo, or its worktree's by the repo's name.
+	// spec/pull-requests-and-ci#review-posting: the PR's repo of the PR's agent — the main tree's repo, or its worktree's by the repo's name.
 	const prForge = new Forge();
 	async function reviewTarget(review: TaskPRReview): Promise<PrCommentTarget | null> {
 		const scope = (snapshots?.current.scopes ?? []).find(

@@ -353,7 +353,7 @@ export function isPRRefKey(value: unknown): value is PRRefKey {
 /** spec/appearance#evolution-redesign: what a PR list row tells main for its right-click menu — the state, the head branch and the page. */
 export type PRMenuRow = Pick<PullRequestSummary, 'state' | 'head' | 'url'>;
 /** The menu's answer; the copies finish in main and answer null. */
-/** spec/pull-requests-and-ci#pr-row-menu: `agent-review` opens the launch dialog; `open-review` — the live review task of the PR. */
+/** spec/pull-requests-and-ci#pr-row-menu: `agent-review` opens the launch dialog; `open-review` — the live agent of the PR. */
 export type PRMenuAction = 'review' | 'agent-review' | 'open-review' | 'conflicts' | 'github';
 const prStates: readonly unknown[] = ['OPEN', 'DRAFT', 'MERGED', 'CLOSED'] satisfies PRState[];
 export function isPRMenuRow(value: unknown): value is PRMenuRow {
@@ -449,7 +449,7 @@ export type PRDraft = {
 	/** From the agent (Review with an agent, spec/pull-requests-and-ci#review-with-agent) — the spark mark. */ fromAgent?: boolean;
 	/** spec/pull-requests-and-ci#review-with-agent: the thread under an agent's draft — the person's replies and the agent's answers (never sent to GitHub). */ discussion?: PRDraftReply[];
 	/** When the agent last rewrote the draft from the thread. */ updatedByAgent?: string;
-	/** spec/pull-requests-and-ci#review-drafts: the review task that wrote an agent's draft; only it answers under the draft. */ taskId?: string;
+	/** spec/pull-requests-and-ci#review-drafts: the PR's agent that wrote an agent's draft; only it answers under the draft. */ taskId?: string;
 	/** spec/appearance#evolution-redesign: the person went through the agent's suggestion and kept it («Accept»); it moves to «Yours». */ accepted?: boolean;
 };
 export type PRDraftReply = { from: 'person' | 'agent'; body: string; at: string };
@@ -468,7 +468,7 @@ export type PRReviewDraft = {
 	viewed?: { n: number; of: number };
 	/** spec/pull-requests-and-ci#review-posting: the agent's comments that are in the PR — posted by the agent or sent by the person; the last 200. */
 	posted?: PRPostedComment[];
-	/** spec/pull-requests-and-ci#review-watch: the review task of the PR, the head its agent last reviewed, and the person's switch. */
+	/** spec/pull-requests-and-ci#review-watch: the PR's agent of the PR, the head its agent last reviewed, and the person's switch. */
 	privateFindings?: PRDraft[];
 	agentReview?: PRAgentReview | null;
 };
@@ -525,7 +525,7 @@ export function isPRPostedComment(value: unknown): value is PRPostedComment {
 /** spec/pull-requests-and-ci#review-posting: the line every comment the agent posts ends with. */
 export const agentCommentSignature = '— agent review (Brigadir)';
 /**
- * spec/pull-requests-and-ci#review-deck: what the PR row of a review task shows — its comments in the PR and its drafts that wait for the
+ * spec/pull-requests-and-ci#review-deck: what the PR row of the PR's agent shows — its comments in the PR and its drafts that wait for the
  * person, newest first. Drafts of other tasks and the person's own drafts are not the agent's.
  */
 export function agentReviewLists(

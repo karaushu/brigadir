@@ -625,7 +625,7 @@ export type DesktopBridge = {
 		ref: import('./pull-requests').PRRefKey,
 		id: string
 	): Promise<import('./pull-requests').PRReviewDraft>;
-	/** spec/pull-requests-and-ci#review-with-agent: a reply to an agent's draft — into its thread; the prompt goes to the review task. */
+	/** spec/pull-requests-and-ci#review-with-agent: a reply to an agent's draft — into its thread; the prompt goes to the PR's agent. */
 	discussPullRequestDraft(
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey,

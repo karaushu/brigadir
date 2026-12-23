@@ -29,7 +29,7 @@ export function usePRDiffActions({
 	const { busy, error, actions } = usePRReview(task, target),
 		viewer = usePullRequests()?.data?.viewer ?? null,
 		tasks = useWorkspace((state) => state.workspace?.tasks);
-	// spec/pull-requests-and-ci#review-drafts: the drafts belong to the PR; a reply under an agent's draft goes to the review task that wrote it.
+	// spec/pull-requests-and-ci#review-drafts: the drafts belong to the PR; a reply under an agent's draft goes to the PR's agent that wrote it.
 	const author = (draft: PRDraft) =>
 		draft.taskId
 			? tasks?.find(

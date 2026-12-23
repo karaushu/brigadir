@@ -72,7 +72,7 @@ export type PRDiffActions = {
 	): Promise<boolean>;
 	editDraft(draft: PRDraft, body: string): Promise<void>;
 	removeDraft(draft: PRDraft): Promise<void>;
-	/** spec/pull-requests-and-ci#review-with-agent, spec/pull-requests-and-ci#review-drafts: the reply goes to the review task the draft came from; without it the button says why it is off. */
+	/** spec/pull-requests-and-ci#review-with-agent, spec/pull-requests-and-ci#review-drafts: the reply goes to the PR's agent the draft came from; without it the button says why it is off. */
 	discuss?: ((draft: PRDraft, body: string) => Promise<boolean>) | undefined;
 	canDiscuss?: ((draft: PRDraft) => boolean) | undefined;
 	openOnGitHub(url: string): void;
@@ -459,7 +459,7 @@ export function PRDraftCard({
 										title={
 											actions.discuss && (actions.canDiscuss?.(draft) ?? true)
 												? undefined
-												: t(locale, 'The review task is gone')
+												: t(locale, 'The agent’s chat is in the archive')
 										}
 										onClick={() => setReplying(true)}>
 										<Glyph name="generate" size={11} />

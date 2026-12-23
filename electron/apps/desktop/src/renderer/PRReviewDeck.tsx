@@ -55,7 +55,7 @@ function useSwitchTextYields() {
 }
 
 /**
- * spec/pull-requests-and-ci#review-deck: the PR row of a review task's chat — what the agent left in the PR and what waits for the person,
+ * spec/pull-requests-and-ci#review-deck: the PR row of the chat of the PR's agent — what the agent left in the PR and what waits for the person,
  * with `Watch new commits` (spec/pull-requests-and-ci#review-watch). One row of the composer deck (ui/Deck, rule 17); open, two lists.
  */
 export function PRReviewDeck({

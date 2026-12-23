@@ -76,7 +76,7 @@ import styles from './PullRequestPanel.module.css';
 
 type Glyphs = Parameters<typeof Glyph>[0]['name'];
 type Ref = { scopeId: string; number: number };
-/** PR actions that live in TaskView: the Overview and diff tabs are editor documents, the review task is in the sidebar. */
+/** PR actions that live in TaskView: the Overview and diff tabs are editor documents, the agent is on the PR's page. */
 export type Actions = {
 	onOpenTask?: ((task: AgentTask) => void) | undefined;
 	onHandThreads?:
@@ -577,7 +577,7 @@ function PRListView({
 		}
 		// spec/appearance#evolution-redesign: the code of this PR, as «Start review» of the panel's footer opens it.
 		if (action === 'review') openReview(task, ref);
-		// spec/pull-requests-and-ci#pr-row-menu: the launch dialog, or the live review task of this PR.
+		// spec/pull-requests-and-ci#pr-row-menu: the launch dialog, or the live agent of this PR.
 		if (action === 'agent-review' && onAgentReview)
 			openReviewLaunch({
 				projectId: task.projectId,
@@ -875,7 +875,7 @@ function PRDetailView({
 	useEffect(() => {
 		if (detail) void window.brigadir.preparePullRequestTrees(task, target).catch(() => {});
 	}, [Boolean(detail), detail?.headSha, task.projectId, task.id, target.scopeId, target.number]);
-	// A review task hides «Review with an agent» only on the PR it reviews; any other PR opens a new review task.
+	// The PR's agent hides «Review with an agent» only on the PR it reviews; any other PR gets an agent of its own.
 	const reviewsThis = Boolean(
 		task.prReview &&
 		detail &&

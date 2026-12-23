@@ -94,7 +94,7 @@ export type PRMenuSource = {
 		number: number
 	): Promise<PullRequestDetail>;
 	readDraft(key: TaskKey, scopeId: string, number: number): Promise<PRReviewDraft>;
-	/** spec/pull-requests-and-ci#review-with-agent: whether a review task of this PR is live in the project. */
+	/** spec/pull-requests-and-ci#review-with-agent: whether the PR's agent of this PR is live in the project. */
 	agentOf(key: TaskKey, ref: PRRefKey): Promise<AgentTask | null>;
 };
 /** How long a menu waits for a PR nobody has opened yet; past it the menu shows without «Resolve conflicts…». */

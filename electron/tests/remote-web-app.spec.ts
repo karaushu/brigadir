@@ -801,7 +801,6 @@ for (const phone of phones)
 			await shot(page, 'PR1Open');
 			await pr.locator('[data-agent-review]').click();
 			const agent = page.locator('[data-pr-agent-sheet="review"]');
-			await expect(agent.locator('[data-where="quick"]')).toHaveAttribute('aria-checked', 'true');
 			await shot(page, 'PRXAgent');
 			await agent.locator('[data-pr-agent-start]').click();
 			await expect(page.locator('[data-screen="task"]')).toBeVisible({ timeout: 60_000 });

@@ -1,5 +1,5 @@
 import { ReviewerRow } from './ReviewerRow';
-import { t, type Locale, type BotRequest, type Bot } from '@brigadir/core';
+import { t, triggerAnswers, type Locale, type BotRequest, type Bot } from '@brigadir/core';
 import { Button } from './Controls';
 import { Glyph } from './Glyph';
 import { BotIcon } from './ProjectIcon';
@@ -11,7 +11,7 @@ import s from './BotRequestRow.module.css';
 export function requestAnswers(request: BotRequest, locale: Locale) {
 	const failed = () => toastError(t(locale, 'Could not answer the request.'));
 	return {
-		resolve: async (op: 'approve' | 'dismiss' | 'skip' | 'catchUp', text?: string) => {
+		resolve: async (op: 'approve' | 'dismiss' | 'skip' | 'catchUp' | 'resume', text?: string) => {
 			if (request.kind !== 'trigger') return;
 			const { bot: id, trigger, key } = request;
 			await window.brigadir
@@ -54,7 +54,8 @@ export function BotRequestRow({
 				: request.kind === 'question'
 					? t(locale, 'Question')
 					: t(locale, 'Needs you');
-	const { resolve, answer } = requestAnswers(request, locale);
+	const { resolve, answer } = requestAnswers(request, locale),
+		choice = request.kind === 'trigger' ? triggerAnswers(request) : null;
 	return (
 		<div className={s.row} data-bot-request={request.id}>
 			<button
@@ -100,20 +101,14 @@ export function BotRequestRow({
 								: 'Open chat'
 						)}
 					</Button>
-					{request.kind === 'trigger' && request.reason !== 'access' && (
+					{choice && (
 						<>
-							<Button
-								onClick={() => void resolve(request.reason === 'missed' ? 'skip' : 'dismiss')}>
-								{t(locale, request.reason === 'missed' ? 'Skip' : 'Decline')}
-							</Button>
+							<Button onClick={() => void resolve(choice.no)}>{t(locale, choice.noLabel)}</Button>
 							<Button
 								appearance="primary"
-								disabled={!!request.blocked}
-								onClick={() => void resolve(request.reason === 'missed' ? 'catchUp' : 'approve')}>
-								{t(
-									locale,
-									request.reason === 'missed' ? 'Run once' : request.message ? 'Send' : 'Start'
-								)}
+								disabled={request.kind === 'trigger' && !!request.blocked}
+								onClick={() => void resolve(choice.yes)}>
+								{t(locale, choice.yesLabel)}
 							</Button>
 						</>
 					)}

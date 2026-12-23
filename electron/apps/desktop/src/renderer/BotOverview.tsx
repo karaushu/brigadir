@@ -803,6 +803,26 @@ export function BotOverview({
 	);
 }
 // spec/bots#all-bots: local counts and requests, available even without a running agent.
+/** spec/bots#stop-all: one press pauses every bot; `Resume bots` starts again only the ones it paused. */
+function StopAll({ locale, bots }: { locale: Locale; bots: readonly BotView[] }) {
+	const running = bots.some(({ bot }) => !bot.paused),
+		stopped = bots.some(({ bot }) => bot.stopped);
+	const act = (stop: boolean) =>
+		void window.brigadir
+			.botAction({ kind: 'stopAll', stop })
+			.catch(() => toastError(t(locale, 'Could not change every bot.')));
+	return (
+		<span className={s.stopAll}>
+			{stopped && <Button onClick={() => act(false)}>{t(locale, 'Resume bots')}</Button>}
+			{running && (
+				<Button onClick={() => act(true)}>
+					<Glyph name="stop" size={12} />
+					{t(locale, 'Stop all bots')}
+				</Button>
+			)}
+		</span>
+	);
+}
 export function AllBots({ state, ...context }: Context & { state: BotsState | null }) {
 	const { locale } = context;
 	const bots = state?.bots ?? [];
@@ -829,6 +849,7 @@ export function AllBots({ state, ...context }: Context & { state: BotsState | nu
 				<span className={chat.titles}>
 					<strong>{t(locale, 'All bots')}</strong>
 				</span>
+				<StopAll locale={locale} bots={bots} />
 			</header>
 			<div className={s.scroll}>
 				<div className={s.column + ' ' + s.allColumn}>

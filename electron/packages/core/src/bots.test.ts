@@ -17,6 +17,8 @@ import {
 	type Bot,
 	type BotActivity,
 	type BotDraft,
+	botLeave,
+	dailyLimit,
 } from './bots';
 import { ipcTable, type IpcRow } from './ipc-channels';
 
@@ -457,7 +459,7 @@ describe('botPromptIntro (spec/bots#agent, rule 12)', () => {
 	it('words what each permission level allows', () => {
 		const read = bot({ permissions: 'read' });
 		expect(read).toContain('create_task is not allowed');
-		expect(read).toContain('raise your permission');
+		expect(read).toContain('change what you may do on your Trust tab');
 		const tasks = bot({ permissions: 'tasks' });
 		expect(tasks).toContain('You may start tasks in your projects with create_task');
 		expect(tasks).toContain('Ask before posting to Slack.');
@@ -521,4 +523,32 @@ it('separates active tasks from waiting and drops closed and person-blocked task
 		['queued', true],
 		['rate-limited', true],
 	]);
+});
+
+describe('trust (spec/bots#trust)', () => {
+	const scout = { ...brigadirBot(null), id: 'scout', name: 'Scout' };
+	it('takes the level’s leave unless the action has its own', () => {
+		expect(botLeave({ permissions: 'tasks' }, 'dms')).toBe('ask');
+		expect(botLeave({ permissions: 'read' }, 'tasks')).toBe('never');
+		expect(botLeave({ permissions: 'post', trust: { posts: 'ask' } }, 'posts')).toBe('ask');
+	});
+	it('drops a broken trust or limit instead of the bot, and never reads it as wider', () => {
+		const read = (extra: object) => readBot({ ...scout, ...extra }, 'scout')!;
+		expect(read({ trust: { posts: 'always' } }).trust).toBeUndefined();
+		expect(read({ trust: { steer: 'ask' } }).trust).toBeUndefined();
+		expect(dailyLimit(read({ limits: { posts: -1 } }), 'posts')).toBe(50);
+		expect(dailyLimit(read({ limits: { posts: null } }), 'posts')).toBeNull();
+		expect(read({ trust: { posts: 'auto' }, limits: { tasks: 0 } })).toMatchObject({
+			trust: { posts: 'auto' },
+			limits: { tasks: 0 },
+		});
+	});
+	it('validates the actions of the tab', () => {
+		const patch = (value: object) => isBotAction({ kind: 'update', id: 'scout', patch: value });
+		expect(patch({ trust: { dms: 'never' }, limits: { posts: 5 } })).toBe(true);
+		expect(patch({ trust: { merge: 'auto' } })).toBe(false);
+		expect(patch({ limits: { posts: 1.5 } })).toBe(false);
+		expect(isBotAction({ kind: 'stopAll', stop: true })).toBe(true);
+		expect(isBotAction({ kind: 'stopAll' })).toBe(false);
+	});
 });

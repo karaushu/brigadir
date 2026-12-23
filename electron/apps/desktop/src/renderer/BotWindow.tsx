@@ -162,7 +162,7 @@ export function BotWindow({
 			locale={locale}
 			lit={request?.tab === 'triggers' ? lit : null}
 			panel={() => save({ tab: 'triggers', open: true })}
-			settings={() => save({ tab: 'settings', open: true })}
+			settings={() => save({ tab: 'trust', open: true })}
 			setupSlack={() => onOpenSettings({ tab: 'modules', module: 'slack' })}
 			startup={() => onOpenSettings({ tab: 'language' })}
 			onOpenChat={(id) => {
@@ -234,7 +234,7 @@ export function BotWindow({
 							onOpenChat={onOpenChat}
 							onOpenSettings={onOpenSettings}
 							onOpenTask={onOpenTask}
-							onBotSettings={() => save({ tab: 'settings', open: true })}
+							onBotSettings={() => save({ tab: 'trust', open: true })}
 						/>
 					)}
 					{showPanel && (

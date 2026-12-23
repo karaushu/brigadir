@@ -554,9 +554,9 @@ it('queues the exact signed Slack message for approval, retries failed delivery 
 		event: 'Bot mentioned',
 		action,
 	};
-	await expect(h.create({ ...rule, action: { ...action, approval: 'post' } })).rejects.toThrow(
-		'Access lost'
-	);
+	h.scout.trust = { posts: 'never' };
+	await expect(h.create(rule)).rejects.toThrow('Access lost');
+	delete h.scout.trust;
 	await h.create(rule);
 	const signal = {
 		key: 'slack/C/1',
@@ -1237,4 +1237,102 @@ it('sends the text the person changed and journals the wait as asked', async () 
 		approved: true,
 		edited: true,
 	});
+});
+// spec/bots#trust
+const posting = (approval: 'ask' | 'post', target: 'channel' | 'dm' = 'channel'): Trigger => ({
+	...base,
+	action: {
+		kind: 'post',
+		target,
+		channel: target === 'dm' ? 'U12345' : '#releases',
+		approval,
+		instructions: 'say it',
+	},
+});
+async function slackHarness() {
+	const h = await harness();
+	const post = vi.fn(async (..._args: unknown[]) => 'https://acme.slack.com/archives/C1/p1');
+	Object.assign(h.deps, { slackAccount: () => 'T/U', compose: async () => 'Draft', post });
+	const settled = async (n: number) =>
+		vi.waitFor(async () => {
+			const runs = (await h.views())[0]!.runs;
+			expect(runs).toHaveLength(n);
+			expect(runs[0]!.outcome).not.toBe('Running');
+			return runs[0]!;
+		});
+	return { ...h, post, settled };
+}
+it('holds a post or a task for the person when the bot’s own leave says to ask', async () => {
+	const h = await slackHarness();
+	h.scout.trust = { posts: 'ask', tasks: 'ask' };
+	await h.create(posting('post'));
+	await h.create({ ...base, id: 'task' });
+	await h.engine.receive(event());
+	expect(await h.settled(1)).toMatchObject({ outcome: 'Approval required', held: 'trust' });
+	expect(h.post).not.toHaveBeenCalled();
+	expect((await h.engine.views('scout')).find((v) => v.id === 'task')?.runs[0]).toMatchObject({
+		outcome: 'Approval required',
+		held: 'trust',
+	});
+	expect(h.deps.start).not.toHaveBeenCalled();
+});
+it('keeps channels and people apart', async () => {
+	const h = await slackHarness();
+	h.scout.trust = { posts: 'auto', dms: 'never' };
+	await expect(h.create(posting('ask', 'dm'))).rejects.toThrow('Access lost');
+	await h.create(posting('post'));
+	await h.engine.receive(event());
+	expect(await h.settled(1)).toMatchObject({ outcome: 'Completed' });
+	expect(h.post).toHaveBeenCalledTimes(1);
+});
+// spec/bots#daily-limits
+it('asks first after the daily limit, counting only what nobody approved', async () => {
+	const h = await slackHarness();
+	h.scout.trust = { posts: 'auto' };
+	h.scout.limits = { posts: 1 };
+	await h.create(posting('post'));
+	await h.engine.receive(event('one'));
+	expect(await h.settled(1)).toMatchObject({ outcome: 'Completed' });
+	await h.engine.receive(event('two'));
+	expect(await h.settled(2)).toMatchObject({ outcome: 'Approval required', held: 'limit' });
+	await h.engine.command({
+		kind: 'trigger',
+		id: 'scout',
+		trigger: 'check',
+		op: 'approve',
+		key: 'two',
+	});
+	expect(h.post).toHaveBeenCalledTimes(2);
+	expect(await h.engine.today('scout')).toEqual({ tasks: 0, posts: 1 });
+	expect(await new TriggerEngine(h.deps).today('scout')).toEqual({ tasks: 0, posts: 1 });
+	h.scout.limits = { posts: null };
+	await h.engine.receive(event('three'));
+	expect(await h.settled(3)).toMatchObject({ outcome: 'Completed' });
+});
+// spec/bots#safety-stop
+it('pauses a trigger after three failures in a row and starts the count again on resume', async () => {
+	const h = await harness();
+	await h.create();
+	vi.mocked(h.deps.create).mockRejectedValue(Error('no worktree'));
+	const paused = async () => (await h.views())[0]!.paused;
+	await h.engine.receive(event('1'));
+	await h.engine.receive(event('2'));
+	expect(await paused()).toBe(false);
+	await h.engine.receive(event('3'));
+	expect(await paused()).toBe(true);
+	expect((await h.engine.state(h.scout)).requests).toMatchObject([
+		{ reason: 'stopped', key: 'stopped' },
+	]);
+	const command = { kind: 'trigger', id: 'scout', trigger: 'check' } as const;
+	await h.engine.command({ ...command, op: 'resume' });
+	expect((await h.engine.state(h.scout)).requests).toEqual([]);
+	await new Promise((done) => setTimeout(done, 5));
+	await h.engine.receive(event('4'));
+	expect(await paused()).toBe(false);
+	await h.engine.receive(event('5'));
+	await h.engine.receive(event('6'));
+	expect(await paused()).toBe(true);
+	await h.engine.command({ ...command, op: 'dismiss', key: 'stopped' });
+	expect((await h.engine.state(h.scout)).requests).toEqual([]);
+	expect(await paused()).toBe(true);
 });

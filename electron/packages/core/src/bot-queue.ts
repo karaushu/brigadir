@@ -149,7 +149,34 @@ export function caseRun(item: BotCase): { trigger: TriggerView; run: TriggerRun 
 		run = trigger?.runs.find((value) => value.eventKey === key);
 	return trigger && run ? { trigger, run } : null;
 }
+/** spec/bots#attention: the two answers of a trigger's request, none for lost access. */
+export function triggerAnswers(request: Extract<BotRequest, { kind: 'trigger' }>) {
+	switch (request.reason) {
+		case 'access':
+			return null;
+		case 'missed':
+			return { no: 'skip', noLabel: 'Skip', yes: 'catchUp', yesLabel: 'Run once' } as const;
+		case 'stopped':
+			return { no: 'dismiss', noLabel: 'Keep paused', yes: 'resume', yesLabel: 'Resume' } as const;
+		case 'approval':
+			return {
+				no: 'dismiss',
+				noLabel: 'Decline',
+				yes: 'approve',
+				yesLabel: request.message ? 'Send' : 'Start',
+			} as const;
+	}
+}
 export type PostAnswer = 'sent' | 'edited' | 'declined';
+/** spec/bots#earned-trust: this many answers in a row, all sent as written. */
+export const earnedAnswers = 10;
+/** The trigger still asks, and the person changed or declined none of its last messages. */
+export function earnedTrust(trigger: TriggerView): boolean {
+	if (trigger.draft || trigger.action.kind !== 'post' || trigger.action.approval !== 'ask')
+		return false;
+	const last = postAnswers(trigger, earnedAnswers);
+	return last.length === earnedAnswers && last.every((answer) => answer === 'sent');
+}
 /** spec/bots#case-page «Earlier messages»: how the person answered the trigger's last posts, the oldest first. */
 export function postAnswers(trigger: TriggerView, limit = 12): PostAnswer[] {
 	return trigger.runs

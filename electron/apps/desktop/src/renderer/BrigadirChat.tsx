@@ -288,7 +288,7 @@ export function BrigadirChat({
 			}}
 			onOpenTask={onOpenTask}
 			onBotSettings={
-				joint ? () => useWorkspace.getState().openBot(owner, chat, 'settings') : onBotSettings
+				joint ? () => useWorkspace.getState().openBot(owner, chat, 'trust') : onBotSettings
 			}
 		/>
 	);
@@ -711,7 +711,7 @@ function BrigadirCardView({
 						)}
 					</small>
 				</span>
-				{onBotSettings && <Button onClick={onBotSettings}>{t(locale, 'Bot settings')}</Button>}
+				{onBotSettings && <Button onClick={onBotSettings}>{t(locale, 'Open Trust')}</Button>}
 			</div>
 		);
 	if (card.type === 'setting') {

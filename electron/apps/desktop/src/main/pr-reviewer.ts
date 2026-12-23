@@ -30,6 +30,7 @@ import {
 	type ReviewState,
 	type TaskKey,
 	type Trigger,
+	botLeave,
 } from '@brigadir/core';
 import { reviewWatchPrompt } from './review-watch';
 
@@ -362,7 +363,7 @@ export class PRReviewer {
 				current.paused ||
 				current.template !== 'prReviewer' ||
 				!current.projects.includes(projectId) ||
-				current.permissions === 'read' ||
+				botLeave(current, 'tasks') === 'never' ||
 				!pr.headSha ||
 				!/^[-\w.]+\/[-\w.]+$/.test(repo)
 			)
@@ -679,7 +680,7 @@ export class PRReviewer {
 			}
 			if (
 				bot.paused ||
-				bot.permissions === 'read' ||
+				botLeave(bot, 'tasks') === 'never' ||
 				!bot.projects.includes(r.repo.projectId) ||
 				r.reason.paused
 			)
@@ -714,7 +715,7 @@ export class PRReviewer {
 				const title = t(this.d.locale(), 'Ready for you'),
 					body = r.repo.name.split('/').at(-1) + ' #' + pr.number;
 				if (s.needs) this.d.notice(title, body + ' · ' + pr.title);
-				if (s.dm && bot.permissions === 'post')
+				if (s.dm && botLeave(bot, 'dms') === 'auto')
 					await this.d.dm(bot, null, title + ' · ' + body).catch(() => {});
 			}
 		}
@@ -877,7 +878,7 @@ export class PRReviewer {
 			pr = e.pr!;
 		if (
 			!reviewerSettings(bot).authorDM ||
-			bot.permissions !== 'post' ||
+			botLeave(bot, 'dms') !== 'auto' ||
 			bot.paused ||
 			r.reason.paused ||
 			r.notification.author === r.latestHead

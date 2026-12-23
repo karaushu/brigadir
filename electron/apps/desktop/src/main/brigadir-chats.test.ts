@@ -1167,9 +1167,9 @@ describe('spec/bots#handoff', () => {
 		try {
 			expect(await main.tool('bots_list', {})).toEqual(await list());
 			await expect(recipient.tool('bots_list', {})).rejects.toThrow('Unknown tool');
-			expect(await recipient.tool('create_task', {})).toContain('Read-only');
+			expect(await recipient.tool('create_task', {})).toContain('Trust tab');
 			await expect(recipient.tool('send_to_task', { task: 't1', text: 'Write' })).rejects.toThrow(
-				'Read-only'
+				'may not write to tasks'
 			);
 			expect(recipient.created).toEqual([]);
 			await main.tool('bot_handoff', { bot: 'Scout', text: 'Review #418', origin: 'chat' });

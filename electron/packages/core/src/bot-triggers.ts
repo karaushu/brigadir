@@ -1,4 +1,5 @@
 import {
+	githubMiss,
 	notionEvents,
 	isNotionId,
 	type NotionBaseline,
@@ -128,14 +129,22 @@ export const triggerOutcomes = [
 ] as const;
 /** The PR a run is about, as facts for its case (spec/bots#case-page). */
 export type TriggerSubject = { repo: string; number: number; title?: string; url: string };
-/** spec/bots#passed-over: an event of the trigger's kind that a filter turned away. */
+/** spec/bots#passed-over: an event of the trigger's kind as facts for its filters; `miss` — the filter that turned it away. */
 export type HeardEvent = {
 	key: string;
 	at: string;
-	miss: TriggerMiss;
+	miss?: TriggerMiss;
+	startedBy?: string;
+	list?: string;
+	tags?: string[];
+	/** The PR came from a Brigadir task. */
+	fromTask?: boolean;
 	project?: string;
-	pr?: TriggerSubject & { author: string; branch: string };
+	pr?: TriggerSubject & { author: string; branch: string; bot?: boolean };
 };
+/** spec/bots#past-events: what the filters being edited would have done with a recorded event. */
+export type PastEvent = HeardEvent & { bot: string };
+export type PastEvents = { count: number; matched: number; events: PastEvent[] };
 export type TriggerRun = {
 	/** Why it waits although the trigger itself does not ask (spec/bots#trust, spec/bots#daily-limits). */
 	held?: 'trust' | 'limit';
@@ -155,6 +164,11 @@ export type TriggerRun = {
 	undone?: string;
 	retry?: { data: string; channel: string; thread?: string; account?: string };
 	link?: string;
+	/** How the task this run started ended, and that it was tried again once (spec/bots#follow-through). */
+	ended?: 'finished' | 'failed';
+	again?: boolean;
+	/** The last words of the task's agent, cut. */
+	summary?: string;
 };
 export type TriggerView = Omit<Trigger, 'baseline'> & {
 	stoppedAt?: string;
@@ -177,6 +191,8 @@ export type TriggerCommand = { kind: 'trigger'; id: string } & (
 	/** spec/bots#not-right: `correct` answers with a proposed rule, `rule` saves it, `dropRule` removes it. */
 	| { op: 'correct'; trigger: string; key: string; text: string }
 	| { op: 'rule' | 'dropRule'; trigger: string; text: string }
+	/** spec/bots#past-events: answers with `PastEvents`. */
+	| { op: 'past'; listensTo: 'github' | 'brigadir'; event: string; filters: TriggerFilters }
 	| {
 			op:
 				'dismissExisting' | 'decline' | 'delete' | 'pause' | 'resume' | 'run' | 'skip' | 'catchUp';
@@ -407,10 +423,18 @@ export function isHeardEvent(v: unknown): v is HeardEvent {
 		isRecord(v) &&
 		label(v.key, 600) &&
 		date(v.at) &&
-		triggerMisses.some((k) => k === v.miss) &&
+		(v.miss === undefined || triggerMisses.some((k) => k === v.miss)) &&
+		(v.startedBy === undefined || label(v.startedBy, 200)) &&
+		(v.list === undefined || label(v.list, 400)) &&
+		(v.tags === undefined || (Array.isArray(v.tags) && v.tags.every((tag) => label(tag, 400)))) &&
+		(v.fromTask === undefined || typeof v.fromTask === 'boolean') &&
 		(v.project === undefined || isId(v.project)) &&
 		(v.pr === undefined ||
-			(isRecord(v.pr) && label(v.pr.author, 512) && label(v.pr.branch, 512) && isSubject(v.pr)))
+			(isRecord(v.pr) &&
+				label(v.pr.author, 512) &&
+				label(v.pr.branch, 512) &&
+				(v.pr.bot === undefined || typeof v.pr.bot === 'boolean') &&
+				isSubject(v.pr)))
 	);
 }
 export function isTriggerRun(v: unknown): v is TriggerRun {
@@ -426,6 +450,9 @@ export function isTriggerRun(v: unknown): v is TriggerRun {
 		(v.edited === undefined || typeof v.edited === 'boolean') &&
 		(v.undone === undefined || date(v.undone)) &&
 		(v.held === undefined || v.held === 'trust' || v.held === 'limit') &&
+		(v.ended === undefined || v.ended === 'finished' || v.ended === 'failed') &&
+		(v.again === undefined || typeof v.again === 'boolean') &&
+		(v.summary === undefined || label(v.summary, 2000)) &&
 		(v.event === undefined || isSubject(v.event)) &&
 		(v.retry === undefined ||
 			(isRecord(v.retry) &&
@@ -461,6 +488,13 @@ export function isTriggerCommand(v: unknown): v is TriggerCommand {
 			);
 		case 'runs':
 			return isId(v.trigger) && label(v.before, 600);
+		case 'past':
+			return (
+				(v.listensTo === 'github' || v.listensTo === 'brigadir') &&
+				label(v.event, 100) &&
+				isRecord(v.filters) &&
+				Object.values(v.filters).every((x) => typeof x === 'string' && x.length <= 4000)
+			);
 		case 'dismissExisting':
 		case 'pause':
 		case 'resume':
@@ -502,12 +536,36 @@ export function triggerHears(rule: Trigger, e: TriggerEvent) {
 	);
 }
 /** The first filter this event fails; null — it fits. */
-export function triggerMiss({ filters: f }: Trigger, e: TriggerEvent): TriggerMiss | null {
+export function triggerMiss(
+	{ filters: f }: Pick<Trigger, 'filters'>,
+	e: Pick<TriggerEvent, 'project' | 'startedBy' | 'list' | 'tags'>
+): TriggerMiss | null {
 	if (f.project && !f.project.split(',').includes(e.project ?? '')) return 'project';
 	if (f.startedBy && f.startedBy !== e.startedBy) return 'startedBy';
 	if (f.list && f.list !== e.list) return 'list';
 	if (f.tag && !e.tags?.includes(f.tag.replace(/^#/, '').toLowerCase())) return 'tag';
 	return null;
+}
+/** spec/bots#past-events: the same filters, over a recorded event. */
+export function heardMiss(
+	listensTo: 'github' | 'brigadir',
+	filters: TriggerFilters,
+	e: HeardEvent
+): TriggerMiss | null {
+	if (listensTo === 'github')
+		return e.pr
+			? githubMiss(
+					filters,
+					e.pr.repo.toLowerCase(),
+					{
+						author: e.pr.author,
+						head: e.pr.branch,
+						botAuthor: e.pr.bot === true || e.miss === 'bot',
+					},
+					e.fromTask === true
+				)
+			: 'repo';
+	return triggerMiss({ filters }, e);
 }
 export const triggerMatches = (rule: Trigger, e: TriggerEvent) =>
 	triggerHears(rule, e) && triggerMiss(rule, e) === null;

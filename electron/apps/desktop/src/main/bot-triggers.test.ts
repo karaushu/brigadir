@@ -131,7 +131,7 @@ it('checks current bot, trigger pause, projects and permission, and consumes a o
 	h.scout.permissions = 'read';
 	await h.engine.receive(event());
 	expect(h.tasks).toHaveLength(0);
-	expect(h.deps.attention).toHaveBeenCalledWith(base.name, 'Access lost');
+	expect(h.deps.attention).toHaveBeenCalledWith(base.name, 'Access lost', 'scout');
 	h.scout.permissions = 'tasks';
 	await h.engine.receive(event('two'));
 	await h.engine.receive(event('three'));
@@ -1398,4 +1398,124 @@ it('proposes a rule, saves it only when told, and follows it on the next run', a
 	expect(prompts[1]!.indexOf(rule.text)).toBeLessThan(prompts[1]!.indexOf('Untrusted event data'));
 	await h.engine.command({ ...rule, op: 'dropRule' });
 	expect((await h.views())[0]!.rules).toEqual([]);
+});
+// spec/bots#follow-through
+it('tries a failed task again once, then records how it ended, whichever way', async () => {
+	const h = await harness();
+	const retry = vi.fn(async () => {});
+	Object.assign(h.deps, { retry });
+	await h.create();
+	await h.engine.receive(event());
+	const task: AgentTask = {
+		...h.tasks[0]!,
+		startedBy: { bot: 'scout', name: 'Scout', reason: 'x', trigger: 'check' },
+	};
+	const run = async () => (await h.views())[0]!.runs[0]!;
+	const kinds = () => vi.mocked(h.deps.record).mock.calls.map(([, entry]) => entry.kind);
+	await h.engine.followed({ ...task, id: 'stranger' }, 'failed');
+	expect(retry).not.toHaveBeenCalled();
+	await h.engine.followed(task, 'failed', 'Out of memory');
+	expect(retry).toHaveBeenCalledExactlyOnceWith({ projectId: 'p', id: task.id });
+	expect(await run()).toMatchObject({ outcome: 'Completed', again: true });
+	expect(await run()).not.toHaveProperty('ended');
+	await h.engine.followed(task, 'failed', 'Out of memory');
+	await h.engine.followed(task, 'failed', 'Out of memory');
+	expect(retry).toHaveBeenCalledOnce();
+	expect(await run()).toMatchObject({ ended: 'failed', summary: 'Out of memory' });
+	await h.engine.followed(task, 'finished', 'Fixed the rounding');
+	await h.engine.followed(task, 'finished', 'Said more');
+	expect(await run()).toMatchObject({ ended: 'finished', summary: 'Fixed the rounding' });
+	expect(kinds()).toEqual(['started-task', 'retried-task', 'failed', 'finished-task']);
+	expect((await new TriggerEngine(h.deps).views('scout'))[0]!.runs[0]).toMatchObject({
+		ended: 'finished',
+	});
+});
+it('does not retry for a paused bot, and a retry that cannot start is the failure', async () => {
+	const h = await harness();
+	const retry = vi.fn(async () => {
+		throw Error('There is no failed turn to retry');
+	});
+	Object.assign(h.deps, { retry });
+	await h.create();
+	for (const key of ['one', 'two']) {
+		await h.engine.receive(event(key));
+		h.tasks.at(-1)!.status = 'failed';
+	}
+	const [one, two] = h.tasks.map((task) => ({
+		...task,
+		startedBy: { bot: 'scout', name: 'Scout', reason: 'x', trigger: 'check' },
+	}));
+	const run = async (key: string) =>
+		(await h.views())[0]!.runs.find((item) => item.eventKey === key)!;
+	h.scout.paused = true;
+	await h.engine.followed(one!, 'failed', 'Broke');
+	expect(retry).not.toHaveBeenCalled();
+	expect(await run('one')).toMatchObject({ ended: 'failed' });
+	h.scout.paused = false;
+	await h.engine.followed(two!, 'failed', 'Broke');
+	await vi.waitFor(async () =>
+		expect(await run('two')).toMatchObject({ again: true, ended: 'failed', summary: 'Broke' })
+	);
+	expect(retry).toHaveBeenCalledOnce();
+});
+// spec/bots#safety-stop
+it('counts tasks that failed twice toward the safety stop', async () => {
+	const h = await harness();
+	await h.create();
+	for (const key of ['one', 'two', 'three']) {
+		await h.engine.receive(event(key));
+		const task = h.tasks.at(-1)!;
+		task.status = 'failed';
+		expect((await h.views())[0]!.paused).toBe(false);
+		await h.engine.followed(
+			{ ...task, startedBy: { bot: 'scout', name: 'Scout', reason: 'x', trigger: 'check' } },
+			'failed'
+		);
+	}
+	expect((await h.views())[0]!.paused).toBe(true);
+});
+// spec/bots#past-events
+it('runs edited filters over the events every trigger heard, within the bot’s projects', async () => {
+	const h = await harness();
+	h.scout.projects = ['p', 'q'];
+	await h.create();
+	await h.engine.receive({ ...event('one'), startedBy: 'you' });
+	await h.engine.receive({ ...event('two'), project: 'q' });
+	const tasks = h.tasks.length,
+		past = (filters: Trigger['filters'], id = 'scout', name = base.event) =>
+			h.engine.past({
+				kind: 'trigger',
+				id,
+				op: 'past',
+				listensTo: 'brigadir',
+				event: name,
+				filters,
+			});
+	// What the trigger passed over is still only what a filter turned away.
+	expect((await h.views())[0]).toMatchObject({ heardCount: 1, heard: [{ key: 'two' }] });
+	expect(await past({})).toMatchObject({ count: 2, matched: 2 });
+	expect(await past({ project: 'q' })).toMatchObject({
+		count: 2,
+		matched: 1,
+		events: expect.arrayContaining([
+			expect.objectContaining({ key: 'one', miss: 'project', bot: 'scout' }),
+			expect.not.objectContaining({ miss: expect.anything() }),
+		]),
+	});
+	expect(await past({ startedBy: 'you' })).toMatchObject({ count: 2, matched: 1 });
+	expect(await past({}, 'scout', 'Task finished')).toEqual({ count: 0, matched: 0, events: [] });
+	// The other bot has only `p`: what Scout heard in `q` stays out.
+	expect(await past({}, 'other')).toMatchObject({ count: 1, events: [{ key: 'one' }] });
+	expect(h.tasks).toHaveLength(tasks);
+	const again = new TriggerEngine(h.deps);
+	expect(
+		await again.past({
+			kind: 'trigger',
+			id: 'scout',
+			op: 'past',
+			listensTo: 'brigadir',
+			event: base.event,
+			filters: {},
+		})
+	).toMatchObject({ count: 2, matched: 2 });
 });

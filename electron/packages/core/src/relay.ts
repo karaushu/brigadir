@@ -108,3 +108,25 @@ export function relayJournal(records: readonly EventRecord[], limit = 48000): st
 	)?.event;
 	return `${truncated ? '[Some earlier events or long messages omitted]\nOriginal request: ' + (first?.kind === 'turn.started' ? first.text.slice(0, 4000) : '') + '\n\n' : ''}${chunks.reverse().join('\n\n')}`;
 }
+
+/** spec/bots#follow-through: what the agent said last in its last turn, one line, cut at `max`; empty when it said nothing. */
+export function lastWords(records: readonly EventRecord[], max = 2000): string {
+	let id: string | null | undefined,
+		text = '';
+	for (let i = records.length - 1; i >= 0; i--) {
+		const event = records[i]!.event;
+		if (event.kind === 'turn.started') break;
+		if (
+			event.kind !== 'message.delta' ||
+			event.role !== 'assistant' ||
+			event.content.kind !== 'text'
+		)
+			continue;
+		if (event.subagentId || event.parentId) continue;
+		if (id !== undefined && event.messageId !== id) break;
+		id = event.messageId;
+		text = event.content.text + text;
+	}
+	const line = text.trim().replace(/\s+/g, ' ');
+	return line.length > max ? `${line.slice(0, max - 1)}…` : line;
+}

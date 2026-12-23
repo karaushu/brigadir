@@ -51,6 +51,9 @@ import {
 	t,
 	triggerHears,
 	triggerMiss,
+	heardMiss,
+	type PastEvent,
+	type PastEvents,
 	triggerOverlap,
 	type AgentTask,
 	type Bot,
@@ -189,7 +192,10 @@ type Deps = {
 	start(key: TaskKey): Promise<unknown>;
 	send(key: TaskKey, text: string): Promise<boolean>;
 	record(bot: string, entry: Omit<BotActivity, 'at'>): Promise<void>;
-	attention(title: string, outcome: TriggerRun['outcome']): void;
+	attention(title: string, outcome: TriggerRun['outcome'], bot: string): void;
+	/** Starts the failed turn of a task again (spec/bots#follow-through). */ retry?(
+		task: TaskKey
+	): Promise<void>;
 	changed(): void;
 	kick(): void;
 };
@@ -380,8 +386,8 @@ export class TriggerEngine {
 		);
 		entry.lines = runs.size;
 	}
-	/** spec/bots#passed-over. A record that fails never holds the event's other triggers back. */
-	private async passOver(bot: string, entry: Entry, event: HeardEvent) {
+	/** spec/bots#passed-over, spec/bots#past-events. A record that fails never holds the event's other triggers back. */
+	private async hear(bot: string, entry: Entry, event: HeardEvent) {
 		if (entry.heard.has(event.key) || !isHeardEvent(event)) return;
 		entry.heard.set(event.key, event);
 		while (entry.heard.size > heardLimit) entry.heard.delete(entry.heard.keys().next().value!);
@@ -456,7 +462,7 @@ export class TriggerEngine {
 			})
 			.catch(() => {});
 		if (['Approval required', 'Access lost', 'Missed', 'Error'].includes(outcome))
-			this.deps.attention(entry.rule.name, outcome);
+			this.deps.attention(entry.rule.name, outcome, bot);
 	}
 	private async schedule(rule: Trigger) {
 		if (!rule.scheduleId || rule.action.kind !== 'task') return;
@@ -477,12 +483,11 @@ export class TriggerEngine {
 				: null;
 		const runs = page(entry);
 		const { baseline, ...visible } = rule;
+		const passed = [...entry.heard.values()].filter((event) => event.miss);
 		const offers = baseline?.github?.flatMap((x) => x.offer.map((o) => ({ ...o, repo: x.repo })));
 		return {
 			runCount: entry.runs.size,
-			...(entry.heard.size
-				? { heard: [...entry.heard.values()].slice(-20).reverse(), heardCount: entry.heard.size }
-				: {}),
+			...(passed.length ? { heard: passed.slice(-20).reverse(), heardCount: passed.length } : {}),
 			...visible,
 			...(baseline?.lostAt ? { lostAt: baseline.lostAt } : {}),
 			...(baseline?.stoppedAt ? { stoppedAt: baseline.stoppedAt } : {}),
@@ -681,7 +686,10 @@ export class TriggerEngine {
 			last = [...entry.runs.values()]
 				.filter((run) => run.outcome !== 'Skipped' && run.outcome !== 'Covered' && run.at > from)
 				.slice(-failuresToStop);
-		if (last.length === failuresToStop && last.every((run) => run.outcome === 'Error'))
+		if (
+			last.length === failuresToStop &&
+			last.every((run) => run.outcome === 'Error' || run.ended === 'failed')
+		)
 			await this.setPaused(bot, entry, true, iso());
 	}
 	private async store(bot: Bot, value: Trigger, old?: Trigger) {
@@ -823,6 +831,85 @@ export class TriggerEngine {
 		});
 	}
 	/** spec/bots#not-right: outside the queue, so a slow answer holds no trigger back. */
+	/**
+	 * spec/bots#follow-through: a task this engine started ended a turn. A failure gets one more try; the next one, or a finish, is the
+	 * run's result.
+	 */
+	followed(task: AgentTask, ended: 'finished' | 'failed', summary = '') {
+		const { bot: id, trigger } = task.startedBy ?? {},
+			key = task.triggerEvent;
+		if (!id || !trigger || !key) return Promise.resolve();
+		return this.serial(async () => {
+			const entry = (await this.entries(id)).get(trigger),
+				run = entry?.runs.get(key),
+				bot = (await this.deps.bots()).find((item) => item.id === id);
+			if (!bot || !entry || run?.destination?.id !== task.id || run.ended === 'finished') return;
+			const tell = (kind: 'finished-task' | 'retried-task' | 'failed', outcome: string) =>
+				this.deps
+					.record(id, {
+						kind,
+						source: 'trigger',
+						trigger,
+						run: key,
+						outcome: outcome.slice(0, 400),
+						task: ref(task),
+					})
+					.catch(() => {});
+			const words = summary ? { summary: summary.slice(0, 2000) } : {};
+			if (ended === 'finished') {
+				const { ended: _, ...rest } = run;
+				await this.note(id, entry, { ...rest, ...words, ended });
+				await tell('finished-task', summary || task.title);
+				return;
+			}
+			if (run.ended) return;
+			if (
+				!run.again &&
+				this.deps.retry &&
+				!bot.paused &&
+				!entry.rule.paused &&
+				botLeave(bot, 'tasks') !== 'never'
+			) {
+				await this.note(id, entry, { ...run, again: true });
+				await tell('retried-task', task.title);
+				const { retry } = this.deps;
+				// Not awaited: the retry's own failure comes back through this queue.
+				void retry(ref(task)).catch(() => this.followed(task, 'failed', summary));
+				return;
+			}
+			await this.note(id, entry, { ...run, ...words, ended });
+			await tell('failed', [task.title, summary].filter(Boolean).join(' · '));
+			await this.stopFailing(id, entry);
+		});
+	}
+	/**
+	 * spec/bots#past-events: the recorded events of this kind, from every bot's triggers and the bot's own projects, against
+	 * the filters the person edits. Nothing runs.
+	 */
+	async past(cmd: Extract<TriggerCommand, { op: 'past' }>): Promise<PastEvents> {
+		const bots = await this.deps.bots(),
+			bot = bots.find((item) => item.id === cmd.id);
+		if (!bot) throw Error('Missing bot');
+		const found = new Map<string, PastEvent>();
+		for (const owner of bots)
+			for (const { rule, heard } of (await this.entries(owner.id)).values())
+				if (rule.listensTo === cmd.listensTo && rule.event === cmd.event)
+					for (const event of heard.values())
+						if (permits(bot, event.project)) found.set(event.key, { ...event, bot: owner.id });
+		const events = [...found.values()]
+			.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+			.slice(0, 50)
+			.map((event) => {
+				const { miss: _, ...facts } = event,
+					miss = heardMiss(cmd.listensTo, cmd.filters, event);
+				return { ...facts, ...(miss ? { miss } : {}) };
+			});
+		return {
+			count: events.length,
+			matched: events.filter((event) => !event.miss).length,
+			events: events.slice(0, 12),
+		};
+	}
 	async propose(cmd: Extract<TriggerCommand, { op: 'correct' }>): Promise<string> {
 		const bot = (await this.deps.bots()).find((b) => b.id === cmd.id),
 			entry = (await this.entries(cmd.id)).get(cmd.trigger),
@@ -854,6 +941,7 @@ export class TriggerEngine {
 			if (!bot) throw Error('Missing bot');
 			this.listeners.set(bot.id, bot);
 			const entries = await this.entries(bot.id);
+			if (cmd.op === 'past') return;
 			const id = 'value' in cmd ? cmd.value.id : cmd.trigger;
 			const entry = entries.get(id);
 			if (cmd.op === 'dismissExisting') {
@@ -1377,7 +1465,7 @@ export class TriggerEngine {
 						if (!pages) {
 							if (!lostAt) {
 								await this.write(id, { ...rule, baseline: { ...baseline, lostAt: iso() } });
-								this.deps.attention(rule.name, 'Access lost');
+								this.deps.attention(rule.name, 'Access lost', bot.id);
 							}
 							continue;
 						}
@@ -1566,16 +1654,20 @@ export class TriggerEngine {
 								url,
 								...(title.trim() && !memorySecret(title) ? { title: title.slice(0, 240) } : {}),
 							};
-							if (miss) {
-								await this.passOver(bot.id, entry, {
-									key,
-									at,
-									miss,
-									project,
-									pr: { ...subject, author, branch: p.head },
-								});
-								continue;
-							}
+							await this.hear(bot.id, entry, {
+								key,
+								at,
+								...(miss ? { miss } : {}),
+								project,
+								...(mine ? { fromTask: true } : {}),
+								pr: {
+									...subject,
+									author,
+									branch: p.head,
+									...(p.botAuthor ? { bot: true } : {}),
+								},
+							});
+							if (miss) continue;
 							await this.deliver(
 								bot,
 								entry,
@@ -1648,15 +1740,16 @@ export class TriggerEngine {
 					}
 					if (!triggerHears(rule, e) || !(Date.parse(e.at) >= Date.parse(rule.createdAt))) continue;
 					const miss = triggerMiss(rule, e);
-					if (miss) {
-						await this.passOver(bot.id, entry, {
-							key: e.key,
-							at: e.at,
-							miss,
-							...(e.project ? { project: e.project } : {}),
-						});
-						continue;
-					}
+					await this.hear(bot.id, entry, {
+						key: e.key,
+						at: e.at,
+						...(miss ? { miss } : {}),
+						...(e.project ? { project: e.project } : {}),
+						...(e.startedBy ? { startedBy: e.startedBy } : {}),
+						...(e.list ? { list: e.list } : {}),
+						...(e.tags?.length ? { tags: e.tags } : {}),
+					});
+					if (miss) continue;
 					if (rule.action.kind === 'task' && e.chain?.includes(bot.id + '/' + rule.id)) continue;
 					await this.deliver(
 						bot,
@@ -2115,7 +2208,7 @@ export class TriggerEngine {
 						};
 						await this.write(bot.id, { ...v, baseline });
 						if (d.kind === 'ask') {
-							this.deps.attention(v.name, 'Missed');
+							this.deps.attention(v.name, 'Missed', bot.id);
 							continue;
 						}
 						for (const slot of d.skipped.slice(-20))

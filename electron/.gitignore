@@ -6,3 +6,5 @@ playwright-report/
 .runtime/
 .launch/
 dist/
+# The PTY tests give zsh this history file, as macOS does.
+packages/host/resources/shell/.zsh_history

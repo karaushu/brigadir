@@ -213,3 +213,36 @@
 	line-height: 18px;
 	overflow-wrap: anywhere;
 }
+/* spec/bots#live-rule: `when` and `what`, a glyph before each. */
+.live {
+	display: grid;
+	grid-template-columns: 16px minmax(0, 1fr);
+	align-items: start;
+	gap: 6px 8px;
+	padding: 10px 12px;
+	border-radius: var(--control-r-m);
+	background: var(--tint);
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	overflow-wrap: anywhere;
+}
+.live > :nth-child(odd) {
+	margin-top: 2px;
+}
+.live b {
+	font-weight: 600;
+}
+/* spec/bots#past-events */
+.past {
+	min-width: 0;
+}
+.past h3 {
+	margin: 4px 0;
+	font-size: var(--text-12);
+	font-weight: 600;
+	color: var(--fg2);
+}
+.past small {
+	font-size: var(--text-12);
+	color: var(--fg3);
+}

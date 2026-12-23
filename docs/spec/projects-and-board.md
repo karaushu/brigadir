@@ -246,7 +246,7 @@ A board with a column for everyone who works on tasks (`teamColumns` in `package
 
 - Completed tasks have no card: a column says how many its owner completed in the last seven days. The route and the sidebar list them.
 - On `All projects` every bot has a column. Brigadir's own column and one of a bot that no longer works in the project stand only while they have tasks.
-- Under the heading of an owner: what it may do (the person's autonomy level; a bot's permission, or `Paused`) and `Completed this week: {n}`.
+- Under the heading of an owner: what it may do (the person's autonomy level; whether a bot starts tasks, `Start tasks · Asks first`, or `Paused`) and `Completed this week: {n}`.
 - Cards sort by attention: `needs-you`, then `working`/`preparing`, `queued`, `rate-limited`/`failed`, `interrupted`, `done`. Ties go to the freshest `updatedAt`, then the title. `Backlog` sorts by freshness.
 - Without a bot of one's own, a dashed panel after the columns says what a bot does and has `New bot`.
 - The board stands 16 / 20 / 20 px in, columns 12 px apart on `--board-column` with radius 14 and 8 px inside; a column heading is 38 px over the list's 2 px top (room for the first card's ring), the name 12.5 / 600 and its count `--fg3`. A card is `--card`, radius 12, `--card-shadow`, 10 / 12 px in: an 18 px state line 11.5 `--fg2` (the state 600 in its colour), the title 13.5 / 18 500 in up to two lines 7 px under it, the description 12 / 16 `--fg2`, chips and the meta line (11 `--fg3`, the repo mono 11 `--fg2`) 9 px apart. Under the pointer the card takes `--card-hover-shadow`; dragged it drops to 40 %.

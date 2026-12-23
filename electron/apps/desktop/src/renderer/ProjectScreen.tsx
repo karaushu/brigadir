@@ -17,6 +17,7 @@ import {
 	boardColumn,
 	boardMove,
 	backlogColumn,
+	botLeave,
 	brigadirBotId,
 	handRefusal,
 	isMessageKey,
@@ -24,7 +25,6 @@ import {
 	taskSections,
 	teamColumns,
 	youColumn,
-	type BotPermissions,
 	canArchive,
 	projectColors,
 	t,
@@ -45,6 +45,7 @@ import { resolveToast, toastError, toastWarning } from './ui/Toast';
 import { useWorkspace } from './store';
 import { useCommandShortcut } from './ui/use-command-shortcut';
 import { openSectionPR, sectionPR } from './pr-section';
+import { actNames, leaveNames } from './BotTrust';
 import { botName, useBotDirectory } from './bots-data';
 import { autonomyFallback, autonomyLevelName } from './autonomy-ui';
 import { taskPRWaits, useTaskPRs } from './task-pr';
@@ -61,11 +62,6 @@ import {
 	ProjectToolbar,
 	TitlebarTools,
 } from './ProjectBoard';
-const botPermissionLabels: Record<BotPermissions, MessageKey> = {
-	read: 'Read-only',
-	tasks: 'Can start tasks',
-	post: 'Can post to Slack without asking',
-};
 export function ProjectScreen({
 	archived,
 	openArchive,
@@ -382,12 +378,9 @@ export function ProjectScreen({
 						{
 							icon: 'gauge' as const,
 							text: column.view
-								? t(
-										locale,
-										column.view.bot.paused
-											? 'Paused'
-											: botPermissionLabels[column.view.bot.permissions]
-									)
+								? column.view.bot.paused
+									? t(locale, 'Paused')
+									: `${t(locale, actNames.tasks)} · ${t(locale, leaveNames[botLeave(column.view.bot, 'tasks')])}`
 								: t(locale, 'Autonomy · {level}').replace(
 										'{level}',
 										autonomyLevelName(locale, autonomy.level)

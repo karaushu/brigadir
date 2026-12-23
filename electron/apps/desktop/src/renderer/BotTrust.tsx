@@ -41,13 +41,13 @@ export const permissionNames: Record<BotPermissions, { name: MessageKey; line: M
 		line: 'Starts tasks and posts to its Slack channels.',
 	},
 };
-const actNames: Record<BotAct, MessageKey> = {
+export const actNames: Record<BotAct, MessageKey> = {
 	tasks: 'Start tasks',
 	steer: 'Write to running tasks',
 	posts: 'Post to Slack channels',
 	dms: 'Send direct messages',
 };
-const leaveNames: Record<BotLeave, MessageKey> = {
+export const leaveNames: Record<BotLeave, MessageKey> = {
 	never: 'Not allowed',
 	ask: 'Asks first',
 	auto: 'Without asking',

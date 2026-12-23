@@ -1593,7 +1593,7 @@ const uk = {
 	'Choose a folder with code. Brigadir finds every git repository inside it.':
 		'Вибери теку з кодом для пошуку repo.',
 	'Choose a folder…': 'Вибрати теку…',
-	'Choose how you follow your tasks.': 'Дошка або список задач.',
+	'Choose how you follow your tasks.': 'Вибери, як стежити за задачами.',
 	'Code font and colors. The diff uses the same theme.':
 		'Шрифт і кольори коду в редакторі та змінах.',
 	'Completion, go to definition, problems. About 0.45 GB of memory for each project.':
@@ -5474,7 +5474,7 @@ const uk = {
 		'Бот бере задачі з беклогу й працює за власними інструкціями.',
 	'Only a backlog task can be handed to a bot.': 'Боту можна доручити лише задачу з беклогу.',
 	'This bot is paused.': 'Бота призупинено.',
-	'This bot is read-only and cannot start tasks.': 'Цей бот лише читає і не може запускати задачі.',
+	'This bot is not allowed to start tasks.': 'Цьому боту не дозволено запускати задачі.',
 	'This bot does not work in this project.': 'Цей бот не працює в цьому проєкті.',
 	'This task waits for your approval.': 'Ця задача чекає на твоє схвалення.',
 	// spec/task-window#overview

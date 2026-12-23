@@ -22,8 +22,12 @@ test('a bot takes only a backlog task it may start (spec/bots#hand-task)', () =>
 	expect(handRefusal(task('t'), bot('b'))).toBe('Only a backlog task can be handed to a bot.');
 	expect(handRefusal(backlog, bot('b', { paused: true }))).toBe('This bot is paused.');
 	expect(handRefusal(backlog, bot('b', { permissions: 'read' }))).toBe(
-		'This bot is read-only and cannot start tasks.'
+		'This bot is not allowed to start tasks.'
 	);
+	expect(handRefusal(backlog, bot('b', { trust: { tasks: 'never' } }))).toBe(
+		'This bot is not allowed to start tasks.'
+	);
+	expect(handRefusal(backlog, bot('b', { trust: { tasks: 'ask' } }))).toBeNull();
 	expect(handRefusal(backlog, bot('b', { projects: [] }))).toBe(
 		'This bot does not work in this project.'
 	);

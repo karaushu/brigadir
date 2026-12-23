@@ -599,8 +599,10 @@ A backlog task can go to a bot: by a drop on its column in the [team](projects-a
 `Hand to a bot`. Both end in one place in main (`Boards.hand`), which checks again and starts the task through the launch
 queue.
 
-- The bot must work in the task's project, not be paused, and be allowed to start tasks. Brigadir works in every project.
-  A bot that cannot take the task is listed with the reason (`handRefusal`); a drop never widens what a bot may do.
+- The bot must work in the task's project, not be paused, and not be forbidden to start tasks ([Permissions](#permissions)).
+  The person's drop is the approval: a bot that asks first takes the task, and it does not count towards the bot's daily
+  limit. Brigadir works in every project.
+  A bot that cannot take the task is listed with the reason (`handRefusal`); a drop never widens what a bot may do on its own.
 - The task records the bot in `startedBy` with the reason `Handed over from the backlog`, and the bot's activity gets the
   started task. A task without an agent role or a crew that has not started yet takes the bot's instructions as its role;
   it keeps its own agent, model and autonomy level.

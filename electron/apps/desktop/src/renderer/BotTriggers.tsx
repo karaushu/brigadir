@@ -924,7 +924,7 @@ function Detail({ v }: { v: TriggerView }) {
 										l,
 										bad && v.action.kind === 'post'
 											? 'Could not post to Slack.'
-											: r.link
+											: r.link || (r.post && r.outcome === 'Completed')
 												? 'Post to Slack'
 												: r.outcome === 'Completed'
 													? r.destination

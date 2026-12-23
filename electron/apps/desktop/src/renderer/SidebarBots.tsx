@@ -394,7 +394,9 @@ export function SidebarBots({
 									<Glyph name="bots" size={16} />
 								</span>
 								<span className={b.chatTitle}>{t(locale, 'All bots')}</span>
-								<AttentionPill label={t(locale, 'Needs you')} count={botRequests(bots).length} />
+								{list === 'bots' && (
+									<AttentionPill label={t(locale, 'Needs you')} count={botRequests(bots).length} />
+								)}
 							</button>
 						)}
 						{list === 'cases' ? (

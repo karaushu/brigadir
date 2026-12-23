@@ -21,6 +21,7 @@ const pr = (number: number, extra: Partial<PullRequestSummary> = {}) =>
 		state: 'OPEN',
 		base: 'main',
 		checks: 'pass',
+		reviewers: [],
 		merge: 'clean',
 		reviewDecision: null,
 		...extra,

@@ -622,7 +622,7 @@ export function ProjectScreen({
 						}}
 					/>
 				}
-				{!all && (tasks.length > 0 || !!statusFilter || !!starter) && (
+				{!all && (tasks.length > 0 || view === 'team' || !!statusFilter || !!starter) && (
 					<Button appearance="primary" onClick={() => newTask(false)}>
 						<Glyph name="plus" size={13} />
 						{t(locale, 'New task')}
@@ -722,7 +722,7 @@ export function ProjectScreen({
 														appearance="primary"
 														data-route-start={task.id}
 														disabled={busy.includes(task.id)}
-														onClick={() => move(task, 'you')}>
+														onClick={() => move(task, youColumn)}>
 														{t(locale, 'Start (task)')}
 													</Button>
 												</>

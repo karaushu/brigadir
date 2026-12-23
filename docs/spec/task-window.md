@@ -17,7 +17,7 @@ The task window is everything right of the sidebar while a task (or a project's 
 | Part | What it is | Spec |
 | --- | --- | --- |
 | Title strip | 48 px: title block, Commands, Agents, Search, `…`, Tools, Layout | [below](#toolbar) |
-| Chat column | transcript and composer (GUI) or the agent's CLI terminal | [Chat](chat.md), [Composer](composer.md) |
+| Chat column | the [Overview](#overview), the transcript and the composer (GUI), or the agent's CLI terminal | [Chat](chat.md), [Composer](composer.md) |
 | Work area (`Work area`) | editor groups with file, diff, terminal, browser and simulator tabs | [Task window workspace](task-window-workspace.md), [Editor](editor.md) |
 | Panel | `Files · Changes · PR`, one tab visible | [below](#panel) |
 
@@ -102,6 +102,35 @@ Order, left to right:
 - `…` (`more` glyph, a 28 px circle) appears only when something is out. Label `More · N`; when Agents are out and an agent needs the person it carries the Agents button's sign, a 6 px `--amber` dot on the glyph's corner, and the label `More · N · Needs you` (no sign while Agents are in the toolbar).
 - Menu: shared `MenuPopover`, title `More`, 250 px, section `Toolbar`, rows in toolbar order with the same glyphs and shortcuts: `Commands`, `Agents in work` with its count (opens the agents popup from `…`).
 - Keyboard: `Enter` / `Space` opens with focus on the first row; `↑ ↓ Home End` move; `Enter` / `Space` runs and closes; `Esc` or a click outside closes and focus returns to `…`, except rows that open their own surface. Hover covers the whole row.
+
+<a id="overview"></a>
+## Overview and chat
+
+The chat column has two views, `Overview` and `Chat`, switched by segments of size S over it (8 / 16 px in). The composer and the rows over it stay under both. `Overview` (`TaskOverview.tsx`) answers what the task waits for and what it did without reading the conversation.
+
+- **Which one opens.** A completed task and a `done` task with an open pull request open on the Overview, the rest on the chat (`opensOnOverview`). The view then changes only by the person: the segments, a message sent (the chat), a jump to a turn or a call (the chat). It lives with the task while the app is open.
+- **Where it is.** A task in the interface transport with something in its log. Not on a crew's worker, an agent of a pull request, a read-only agent or a CLI task: they have the conversation alone.
+- **Blocks**, in this order, each left out when it has nothing to show:
+  - `Waits for you`: what the task or its pull request waits for, with `Open chat` or `Open` (the pull request in the panel).
+  - `Who is reviewing`: the bots that watch the pull request with their state, then the people asked or heard from.
+  - `Comments`: the review threads, open ones first, with the file and line and `Resolved` or `Agent fixing`; `Open` leads to the conversation of the pull request in the panel.
+  - `What was done` (`Agent’s last words` while a turn runs): the task's `+N −M` and the agent's last answer, drawn as in the chat.
+- **On the right:** the [status](#overview-status), then the pull request: its number and base, its checks passed of all, `Open`.
+- The pull request is read as its page reads it, through the same cache. While it loads, skeleton lines stand in its blocks' place; a failed read says `Could not read the pull request.` and the rest of the page stays. A task with several pull requests shows [the one its line names](sidebar.md#pr-line).
+
+<a id="overview-status"></a>
+### Status
+
+`taskTimeline` in `packages/core/src/task-overview.ts` lists the task's way with how long each part took:
+
+| Part | From | Until |
+| --- | --- | --- |
+| `In progress` | the first turn | the pull request opened |
+| `Awaiting review` | the pull request opened | somebody other than its author reviewed or commented |
+| `In review` | that review or comment | the merge |
+| `Completed` | the completion, with its date | — |
+
+Without a pull request only the first and the last stand. A draft is still the work. A merge nobody reviewed has no `In review`. A part whose time is unknown stands without one.
 
 <a id="panel"></a>
 ## Panel: Files · Changes · PR

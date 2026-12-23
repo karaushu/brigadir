@@ -350,7 +350,8 @@ stage, one per task.
 - **A task with an open PR** stays in Tasks, in the section of its [phase](tasks.md#task-phases), and its PR has a row in
   [Pull requests](pull-requests-and-ci.md#pr-queue) too: Tasks says what the task waits for, Pull requests is where the PR is
   read and answered. The [agent of a PR](pull-requests-and-ci.md#pr-agent) has no row in Tasks.
-- A merged PR keeps its line until the person marks the task completed; the completed row stays quiet.
+- [The merge completes the task](tasks.md#merge-completes). Where it does not, a merged PR keeps its line until the person
+  marks the task completed; the completed row stays quiet.
 - **Mark completed.** A `done` task whose PR is merged shows a 24 × 24 `Mark completed` button (`check-pass`) under the
   pointer or keyboard focus, at the end of the title line. The provider glyph gives way to it, and the title truncates
   before it. The button is a sibling raised over the row button with its own hover; the row keeps its whole-row hover
@@ -553,7 +554,7 @@ Native menu with glyphs; right click, the context-menu key or Shift+F10; it acts
 | Open | `Open task` |
 | Continue | `Continue with a new agent` (stopped task whose session started; `Start task` if it never started), `Continue in a new task` (not backlog/preparing) |
 | Copy | `Duplicate task…`, `Repeat…` (Schedules module), `Show task diff` |
-| Board | `Edit task…` (unstarted backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task…`, `Pin task` / `Unpin task`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Autonomy` ▸ `As in Settings · <level>` and the levels (a GUI task that is not in the main tree, [Autonomy](autonomy.md#task-level)), `Stop` (connected, running or queued) |
+| Board | `Edit task…` (unstarted backlog), `Hand to a bot` ▸ the bots, a bot that cannot take it disabled with the reason ([Bots](bots.md#hand-task); backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task…`, `Pin task` / `Unpin task`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Autonomy` ▸ `As in Settings · <level>` and the levels (a GUI task that is not in the main tree, [Autonomy](autonomy.md#task-level)), `Stop` (connected, running or queued) |
 | End | `Archive` (`⌃⌘A`, disabled while an agent works in it or its crew), `Delete task…` |
 
 - `Duplicate task…` opens an editable launch draft with the same initial prompt, provider/transport and repo/isolation

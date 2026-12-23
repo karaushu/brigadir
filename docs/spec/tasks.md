@@ -49,7 +49,7 @@ Task-directory files: `task.json`, `events.jsonl` (normalized journal), `host.js
 | `interrupted` | Stopped by the person. |
 | `failed` | Start, preparation or agent failure. |
 | `rate-limited` | Subscription limit hit; resumes at reset. |
-| `completed` | The person marked it completed (board column / menu / swipe). Set only by the person. |
+| `completed` | The person marked it completed (menu / swipe), or [the merge of its pull request](#merge-completes) did. |
 
 Rules:
 
@@ -70,7 +70,7 @@ A phase says where a task is on its way; the state says what its agent does. It 
 | `Backlog`     | the state is `backlog`                                                                         |
 | `Completed`   | the state is `completed`                                                                       |
 | `In review`   | the task's pull request ([which one](sidebar.md#pr-line)) has a [review state](#review-states) |
-| `In progress` | everything else, a merged pull request included until the task is completed                    |
+| `In progress` | everything else                                                                                |
 
 <a id="review-states"></a>
 
@@ -85,6 +85,17 @@ GitHub has no "in review" state, so it is read from what people and bots did (`p
 | `Awaiting review`       | nobody has started; the [PR line](sidebar.md#pr-line) names whom it waits for                                                 |
 
 A started review keeps the task `In review` while its fixes are checked.
+
+<a id="merge-completes"></a>
+
+### A merge completes the task
+
+When GitHub reports the merge of a task's pull request, main moves the task to `completed` (`mergedTaskPR`, on every read of the pull requests).
+
+- The agent is `done` and no other pull request of the task is open. A task at work, stopped or failed stays as it is; it completes on the read after its turn ends.
+- Only the person's tasks: not a crew's worker, not an agent of a pull request, not an archived task.
+- Once per pull request (`mergedPR` in `task.json`): a task the person takes back stays in progress.
+- A merge older than three days completes nothing, so an old task the person left open stays open.
 
 <a id="launch-sheet"></a>
 ## New task sheet
@@ -419,7 +430,7 @@ Native menu on a sidebar card (`sidebar-menu.ts`): `Open task` | `Continue with 
 
 A worktree copy that the agent switched to a branch other than the task's own (`stage` to merge into it, say) would keep that branch checked out after the task, and git would refuse it to every other tree. A completed task does not hold such a branch: its copy is detached at the same commit (`switch --detach`; files and uncommitted changes stay). The task's own branch stays checked out.
 
-- It happens when the task moves to Completed from the board or a menu, and when a branch list of the main tree is read ([git#branch-picker](git.md#branch-picker), [git#sheet-branches](git.md#sheet-branches)), so a task completed in any other way lets go no later than the next look at the branches.
+- It happens when the task moves to Completed, and when a branch list of the main tree is read ([git#branch-picker](git.md#branch-picker), [git#sheet-branches](git.md#sheet-branches)), so a task completed in any other way lets go no later than the next look at the branches.
 - Not while the task's agent is working.
 
 <a id="remove-worktree"></a>
@@ -454,7 +465,7 @@ A removed worktree (`worktree-released.json` present, `worktree.json` absent; `S
 - Cascade: deleting a task deletes every task under it — workers (`crewTaskId`) and sub-foremen (`parentTaskId`). Each goes the same way: stop, `git worktree remove --force` in every repo plus folder removal, task data to the Trash. Same for project removal.
 - A worker whose crew no longer exists shows in the sidebar as an ordinary task so it can be opened and deleted; nothing is deleted automatically at start.
 - Branches are never deleted here; branch deletion lives in the git interface.
-- The board's Completed column has no trash: it archives (see below). Delete stays in the context menu and the Archive window.
+- The completed tasks on the project screen have no trash: they archive (see below). Delete stays in the context menu and the Archive window.
 
 <a id="archive"></a>
 ## Archive

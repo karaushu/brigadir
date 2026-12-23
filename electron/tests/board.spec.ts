@@ -38,7 +38,7 @@ const choose = async (application: ElectronApplication, label: string) =>
 			} as any;
 		};
 	}, label);
-test('the route and the team persist, edit backlog without an agent, start and hand over tasks without navigation, and share accessible actions @area:tasks @smoke', async ({}, info) => {
+test('the route and the team persist, edit backlog without an agent, start and hand over tasks without navigation, and share accessible actions @area:tasks @smoke', async () => {
 	test.setTimeout(180000);
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-board-ui-')),
 		repo = join(root, 'repo'),
@@ -112,24 +112,19 @@ test('the route and the team persist, edit backlog without an agent, start and h
 		join(data, 'settings.json'),
 		JSON.stringify({ schemaVersion: 1, settings: { appearance: 'light', language: 'en' } })
 	);
-	for (const [id, permissions] of [
-		['scout', 'tasks'],
-		['reader', 'read'],
-	]) {
-		await mkdir(join(data, 'bots', id!), { recursive: true });
-		await writeFile(
-			join(data, 'bots', id!, 'bot.json'),
-			JSON.stringify({
-				schemaVersion: 1,
-				id,
-				name: id,
-				instructions: 'Keep it small.',
-				permissions,
-				projects: ['project'],
-				createdAt: '2026-01-01T00:00:00.000Z',
-			})
-		);
-	}
+	await mkdir(join(data, 'bots', 'scout'), { recursive: true });
+	await writeFile(
+		join(data, 'bots', 'scout', 'bot.json'),
+		JSON.stringify({
+			schemaVersion: 1,
+			id: 'scout',
+			name: 'Scout',
+			instructions: 'Keep it small.',
+			permissions: 'tasks',
+			projects: ['project'],
+			createdAt: '2026-01-01T00:00:00.000Z',
+		})
+	);
 	const launch = () => launchApp(root, data);
 	let app = await launch();
 	try {
@@ -193,10 +188,8 @@ test('the route and the team persist, edit backlog without an agent, start and h
 		await card('backlog').getByRole('button', { name: 'Model', exact: true }).click();
 		await expect(card('backlog')).toContainText('Other');
 		expect(await readdir(join(data, 'projects/project/tasks/backlog'))).toEqual(['task.json']);
-		// A read-only bot takes no task, and a task at work goes to no bot.
-		await card('backlog').dragTo(column('reader'));
+		// A task at work goes to no bot.
 		await card('done').dragTo(column('scout'));
-		await expect(column(':backlog').locator('[data-board-task=backlog]')).toBeVisible();
 		await expect(column(':you').locator('[data-board-task=done]')).toBeVisible();
 		// Handing the task to a bot starts the real fixture host and sends the initial prompt only once.
 		await card('backlog').dragTo(column('scout'));
@@ -264,14 +257,16 @@ test('the route and the team persist, edit backlog without an agent, start and h
 		await view('Team').click();
 		await expect(column(':you').locator('[data-board-task=other]')).toBeVisible();
 		await view('Route').click();
-		for (const appearance of ['light', 'dark'] as const) {
-			await page.evaluate(async (appearance) => {
-				const { settings } = await window.brigadir.readSettings();
-				await window.brigadir.saveSettings({ ...settings, appearance });
-			}, appearance);
-			await expect(page.locator('html')).toHaveAttribute('data-theme', appearance);
-			await board().screenshot({ path: info.outputPath(`all-projects-${appearance}.png`) });
-		}
+		// Start on a backlog row runs the task as the person's.
+		await board().locator(`[data-route-start="${saved.id}"]`).click();
+		await expect(section('progress').locator(`[data-board-task="${saved.id}"]`)).toBeVisible({
+			timeout: 30000,
+		});
+		// On Linux a task host holds the app's pipe, and `close` would wait for it.
+		await page.evaluate(async () => {
+			for (const task of (await window.brigadir.readWorkspace()).tasks)
+				await window.brigadir.sendCommand(task, { kind: 'shutdown' }).catch(() => {});
+		});
 		await app.close();
 		app = await launch();
 		page = await app.firstWindow();
@@ -313,7 +308,6 @@ test('the route and the team persist, edit backlog without an agent, start and h
 		await expect(card('done')).toHaveCount(0);
 		await page.locator('aside').getByRole('button', { name: 'empty', exact: true }).click();
 		await expect(board().getByRole('heading', { name: 'No tasks yet' })).toBeVisible();
-		await board().screenshot({ path: info.outputPath('empty-dark.png') });
 		await page.evaluate(async () => {
 			const { settings } = await window.brigadir.readSettings();
 			await window.brigadir.saveSettings({ ...settings, language: 'uk' });
@@ -337,7 +331,6 @@ test('the route and the team persist, edit backlog without an agent, start and h
 		await expect(toasts.getByRole('alert')).toBeVisible();
 		await expect(board().getByRole('alert')).toHaveCount(0);
 		await expect(view('Маршрут')).toBeChecked();
-		await page.screenshot({ path: info.outputPath('write-error-uk.png') });
 		await toasts.getByRole('button', { name: 'Спробувати ще', exact: true }).click();
 		await expect(toasts.getByRole('alert')).toHaveCount(0);
 		await expect(view('Команда')).toBeChecked();

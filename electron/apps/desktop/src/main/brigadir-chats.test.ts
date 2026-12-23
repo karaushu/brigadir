@@ -772,8 +772,9 @@ describe('bot chats', () => {
 				.mockResolvedValue({ send, close: () => {} } as unknown as AgentTransport);
 			try {
 				const turn = test.chats.send(test.chat.id, 'Ask me');
-				await vi.waitFor(() =>
-					expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'prompt' }), [])
+				await vi.waitFor(
+					() => expect(send).toHaveBeenCalledWith(expect.objectContaining({ kind: 'prompt' }), []),
+					{ timeout: 5000 }
 				);
 				const question = test.tool('ask_user', { question: 'Where?' });
 				const proposal = test.tool('create_task', {

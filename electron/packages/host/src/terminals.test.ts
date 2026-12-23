@@ -84,7 +84,8 @@ it.each(['/bin/zsh', '/bin/bash'])(
 		} finally {
 			terminals.closeAll();
 			vi.unstubAllEnvs();
-			await rm(root, { recursive: true, force: true });
+			// The closed shell may still write its history here.
+			await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 		}
 	}
 );
@@ -130,7 +131,7 @@ it('retains real normal-buffer turn markers and does not invent alternate-screen
 		await expect.poll(async () => (await read()).anchors?.length).toBe(0);
 	} finally {
 		terminals.closeAll();
-		await rm(root, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 	}
 }, 15000);
 
@@ -152,7 +153,7 @@ it('rejects unsafe console cwd and never starts a pending create after shutdown'
 		expect(await terminals.command({ kind: 'list' })).toEqual([]);
 	} finally {
 		terminals.closeAll();
-		await rm(root, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 	}
 });
 
@@ -243,6 +244,6 @@ it('tells a shell at its prompt from one running a command (spec/task-window-wor
 	} finally {
 		await terminals.closeAll();
 		vi.unstubAllEnvs();
-		await rm(root, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 	}
 });

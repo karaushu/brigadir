@@ -1474,3 +1474,48 @@ it('counts tasks that failed twice toward the safety stop', async () => {
 	}
 	expect((await h.views())[0]!.paused).toBe(true);
 });
+// spec/bots#past-events
+it('runs edited filters over the events every trigger heard, within the bot’s projects', async () => {
+	const h = await harness();
+	h.scout.projects = ['p', 'q'];
+	await h.create();
+	await h.engine.receive({ ...event('one'), startedBy: 'you' });
+	await h.engine.receive({ ...event('two'), project: 'q' });
+	const tasks = h.tasks.length,
+		past = (filters: Trigger['filters'], id = 'scout', name = base.event) =>
+			h.engine.past({
+				kind: 'trigger',
+				id,
+				op: 'past',
+				listensTo: 'brigadir',
+				event: name,
+				filters,
+			});
+	// What the trigger passed over is still only what a filter turned away.
+	expect((await h.views())[0]).toMatchObject({ heardCount: 1, heard: [{ key: 'two' }] });
+	expect(await past({})).toMatchObject({ count: 2, matched: 2 });
+	expect(await past({ project: 'q' })).toMatchObject({
+		count: 2,
+		matched: 1,
+		events: expect.arrayContaining([
+			expect.objectContaining({ key: 'one', miss: 'project', bot: 'scout' }),
+			expect.not.objectContaining({ miss: expect.anything() }),
+		]),
+	});
+	expect(await past({ startedBy: 'you' })).toMatchObject({ count: 2, matched: 1 });
+	expect(await past({}, 'scout', 'Task finished')).toEqual({ count: 0, matched: 0, events: [] });
+	// The other bot has only `p`: what Scout heard in `q` stays out.
+	expect(await past({}, 'other')).toMatchObject({ count: 1, events: [{ key: 'one' }] });
+	expect(h.tasks).toHaveLength(tasks);
+	const again = new TriggerEngine(h.deps);
+	expect(
+		await again.past({
+			kind: 'trigger',
+			id: 'scout',
+			op: 'past',
+			listensTo: 'brigadir',
+			event: base.event,
+			filters: {},
+		})
+	).toMatchObject({ count: 2, matched: 2 });
+});

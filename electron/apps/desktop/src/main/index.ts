@@ -5642,6 +5642,7 @@ void app.whenReady().then(async () => {
 				return triggerSlack(await botStore.get(action.id))?.triggerDirectory();
 			case 'trigger': {
 				if (action.op === 'correct') return triggers.propose(action);
+				if (action.op === 'past') return triggers.past(action);
 				if ('trigger' in action && ['run', 'skip', 'catchUp'].includes(action.op)) {
 					const rule = (await triggers.views(action.id)).find((v) => v.id === action.trigger);
 					if (rule?.scheduleId && rule.action.kind === 'task') {

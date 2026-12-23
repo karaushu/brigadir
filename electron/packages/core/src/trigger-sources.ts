@@ -129,7 +129,7 @@ export type TriggerMiss = (typeof triggerMisses)[number];
 export function githubMiss(
 	f: TriggerFilters,
 	repo: string,
-	p: PR,
+	p: Pick<PR, 'author' | 'head' | 'botAuthor'>,
 	fromTask: boolean,
 	includeBots = false
 ): TriggerMiss | null {

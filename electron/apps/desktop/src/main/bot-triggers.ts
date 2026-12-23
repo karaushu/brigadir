@@ -51,6 +51,9 @@ import {
 	t,
 	triggerHears,
 	triggerMiss,
+	heardMiss,
+	type PastEvent,
+	type PastEvents,
 	triggerOverlap,
 	type AgentTask,
 	type Bot,
@@ -383,8 +386,8 @@ export class TriggerEngine {
 		);
 		entry.lines = runs.size;
 	}
-	/** spec/bots#passed-over. A record that fails never holds the event's other triggers back. */
-	private async passOver(bot: string, entry: Entry, event: HeardEvent) {
+	/** spec/bots#passed-over, spec/bots#past-events. A record that fails never holds the event's other triggers back. */
+	private async hear(bot: string, entry: Entry, event: HeardEvent) {
 		if (entry.heard.has(event.key) || !isHeardEvent(event)) return;
 		entry.heard.set(event.key, event);
 		while (entry.heard.size > heardLimit) entry.heard.delete(entry.heard.keys().next().value!);
@@ -480,12 +483,11 @@ export class TriggerEngine {
 				: null;
 		const runs = page(entry);
 		const { baseline, ...visible } = rule;
+		const passed = [...entry.heard.values()].filter((event) => event.miss);
 		const offers = baseline?.github?.flatMap((x) => x.offer.map((o) => ({ ...o, repo: x.repo })));
 		return {
 			runCount: entry.runs.size,
-			...(entry.heard.size
-				? { heard: [...entry.heard.values()].slice(-20).reverse(), heardCount: entry.heard.size }
-				: {}),
+			...(passed.length ? { heard: passed.slice(-20).reverse(), heardCount: passed.length } : {}),
 			...visible,
 			...(baseline?.lostAt ? { lostAt: baseline.lostAt } : {}),
 			...(baseline?.stoppedAt ? { stoppedAt: baseline.stoppedAt } : {}),
@@ -880,6 +882,34 @@ export class TriggerEngine {
 			await this.stopFailing(id, entry);
 		});
 	}
+	/**
+	 * spec/bots#past-events: the recorded events of this kind, from every bot's triggers and the bot's own projects, against
+	 * the filters the person edits. Nothing runs.
+	 */
+	async past(cmd: Extract<TriggerCommand, { op: 'past' }>): Promise<PastEvents> {
+		const bots = await this.deps.bots(),
+			bot = bots.find((item) => item.id === cmd.id);
+		if (!bot) throw Error('Missing bot');
+		const found = new Map<string, PastEvent>();
+		for (const owner of bots)
+			for (const { rule, heard } of (await this.entries(owner.id)).values())
+				if (rule.listensTo === cmd.listensTo && rule.event === cmd.event)
+					for (const event of heard.values())
+						if (permits(bot, event.project)) found.set(event.key, { ...event, bot: owner.id });
+		const events = [...found.values()]
+			.sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
+			.slice(0, 50)
+			.map((event) => {
+				const { miss: _, ...facts } = event,
+					miss = heardMiss(cmd.listensTo, cmd.filters, event);
+				return { ...facts, ...(miss ? { miss } : {}) };
+			});
+		return {
+			count: events.length,
+			matched: events.filter((event) => !event.miss).length,
+			events: events.slice(0, 12),
+		};
+	}
 	async propose(cmd: Extract<TriggerCommand, { op: 'correct' }>): Promise<string> {
 		const bot = (await this.deps.bots()).find((b) => b.id === cmd.id),
 			entry = (await this.entries(cmd.id)).get(cmd.trigger),
@@ -911,6 +941,7 @@ export class TriggerEngine {
 			if (!bot) throw Error('Missing bot');
 			this.listeners.set(bot.id, bot);
 			const entries = await this.entries(bot.id);
+			if (cmd.op === 'past') return;
 			const id = 'value' in cmd ? cmd.value.id : cmd.trigger;
 			const entry = entries.get(id);
 			if (cmd.op === 'dismissExisting') {
@@ -1623,16 +1654,20 @@ export class TriggerEngine {
 								url,
 								...(title.trim() && !memorySecret(title) ? { title: title.slice(0, 240) } : {}),
 							};
-							if (miss) {
-								await this.passOver(bot.id, entry, {
-									key,
-									at,
-									miss,
-									project,
-									pr: { ...subject, author, branch: p.head },
-								});
-								continue;
-							}
+							await this.hear(bot.id, entry, {
+								key,
+								at,
+								...(miss ? { miss } : {}),
+								project,
+								...(mine ? { fromTask: true } : {}),
+								pr: {
+									...subject,
+									author,
+									branch: p.head,
+									...(p.botAuthor ? { bot: true } : {}),
+								},
+							});
+							if (miss) continue;
 							await this.deliver(
 								bot,
 								entry,
@@ -1705,15 +1740,16 @@ export class TriggerEngine {
 					}
 					if (!triggerHears(rule, e) || !(Date.parse(e.at) >= Date.parse(rule.createdAt))) continue;
 					const miss = triggerMiss(rule, e);
-					if (miss) {
-						await this.passOver(bot.id, entry, {
-							key: e.key,
-							at: e.at,
-							miss,
-							...(e.project ? { project: e.project } : {}),
-						});
-						continue;
-					}
+					await this.hear(bot.id, entry, {
+						key: e.key,
+						at: e.at,
+						...(miss ? { miss } : {}),
+						...(e.project ? { project: e.project } : {}),
+						...(e.startedBy ? { startedBy: e.startedBy } : {}),
+						...(e.list ? { list: e.list } : {}),
+						...(e.tags?.length ? { tags: e.tags } : {}),
+					});
+					if (miss) continue;
 					if (rule.action.kind === 'task' && e.chain?.includes(bot.id + '/' + rule.id)) continue;
 					await this.deliver(
 						bot,

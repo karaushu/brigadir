@@ -684,7 +684,13 @@ function BrigadirCardView({
 				}
 				waiting={card.state === 'waiting'}
 				data-brigadir-card="question"
-				note={card.state === 'declined' ? t(locale, 'Declined') : null}>
+				note={
+					card.state === 'declined'
+						? t(locale, 'Declined')
+						: card.state === 'expired'
+							? t(locale, 'No answer in time')
+							: null
+				}>
 				<b className={s.questionText}>{card.question}</b>
 				{card.state === 'waiting' ? (
 					<QuestionReply

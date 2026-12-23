@@ -168,6 +168,9 @@ export type BotsOrderDoc = { schemaVersion: 1; order: string[] };
 export const botActivityKinds = [
 	'posted',
 	'started-task',
+	/** spec/bots#follow-through: a task of its trigger finished, or got its one retry. */
+	'finished-task',
+	'retried-task',
 	'replied',
 	/** spec/bots#activity: a post or a task waits for the person's approval. */
 	'asked',
@@ -196,7 +199,13 @@ export type BotActivity = {
 export type BotRequest = { id: string; at: string; title: string; project?: string } & (
 	| { kind: 'review'; row: ReviewerRow }
 	| { kind: 'proposal'; chat: string; prompt: string }
-	| { kind: 'question'; chat: string; choices?: { id: string; name: string }[] }
+	| {
+			kind: 'question';
+			chat: string;
+			choices?: { id: string; name: string }[];
+			/** When the bot stops waiting (spec/bots#question-deadline). */
+			until?: string;
+	  }
 	| {
 			kind: 'trigger';
 			bot: string;

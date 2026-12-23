@@ -4,6 +4,7 @@ import {
 	caseRun,
 	casesNeeding,
 	earnedTrust,
+	formatDateTime,
 	postAnswers,
 	relativeAge,
 	t,
@@ -109,6 +110,13 @@ function Page({
 		await work;
 		setBusy(false);
 	};
+	// spec/bots#follow-through: how the task ended, from the run that started it.
+	const result =
+		item.kind === 'task'
+			? item.view.triggers
+					?.flatMap((trigger) => trigger.runs)
+					.find((value) => value.ended && value.destination?.id === item.task.id)
+			: undefined;
 	const text =
 		original ??
 		(request?.kind === 'proposal'
@@ -238,6 +246,14 @@ function Page({
 								) : (
 									<p className={s.text}>{text}</p>
 								)}
+								{request?.kind === 'question' && request.until && (
+									<p className={s.note}>
+										{l('Waits for your answer until {time}.').replace(
+											'{time}',
+											formatDateTime(request.until)
+										)}
+									</p>
+								)}
 								{request?.kind === 'question' && (
 									<QuestionReply
 										choices={request.choices}
@@ -246,6 +262,15 @@ function Page({
 										answer={(...value) => void send(answers?.answer(...value))}
 									/>
 								)}
+							</section>
+						)}
+						{result?.summary && (
+							<section>
+								<div className={s.title} data-size="s">
+									<h2>{l(result.ended === 'failed' ? 'What went wrong' : 'Result')}</h2>
+								</div>
+								<p className={s.text}>{result.summary}</p>
+								{result.again && <p className={s.note}>{l('Tried twice.')}</p>}
 							</section>
 						)}
 						{item.kind === 'post' && (

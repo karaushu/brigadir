@@ -202,3 +202,14 @@
 .marker {
 	color: var(--amber);
 }
+/* spec/bots#not-right: a rule in full, its Remove at the end. */
+.rule {
+	display: flex;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 4px 8px;
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	overflow-wrap: anywhere;
+}

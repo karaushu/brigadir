@@ -1,0 +1,32 @@
+/* spec/bots#not-right */
+.actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+.actions small {
+	font-size: var(--text-12);
+	color: var(--fg3);
+}
+.form {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-end;
+	gap: 8px;
+	flex: 1 0 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	padding: 6px 8px 10px;
+}
+.form label {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	font-size: var(--text-12);
+}
+.form b {
+	font-weight: 600;
+	color: var(--fg2);
+}

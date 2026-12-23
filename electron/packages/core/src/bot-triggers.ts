@@ -89,6 +89,8 @@ export type Trigger = {
 	watch?: ChatWatch | SlackWatch;
 	filters: TriggerFilters;
 	action: TriggerAction;
+	/** spec/bots#not-right: the person's corrections, followed on every run. */
+	rules?: string[];
 	runOnce: boolean;
 	paused: boolean;
 	draft: boolean;
@@ -149,6 +151,8 @@ export type TriggerRun = {
 	error?: string;
 	post?: SlackPost;
 	approved?: boolean;
+	/** When the person took the sent message back (spec/bots#undo). */
+	undone?: string;
 	retry?: { data: string; channel: string; thread?: string; account?: string };
 	link?: string;
 };
@@ -170,13 +174,16 @@ export type TriggerView = Omit<Trigger, 'baseline'> & {
 export type TriggerCommand = { kind: 'trigger'; id: string } & (
 	| { op: 'create' | 'save' | 'draft'; value: Trigger; anyway?: boolean }
 	| { op: 'runs'; trigger: string; before: string }
+	/** spec/bots#not-right: `correct` answers with a proposed rule, `rule` saves it, `dropRule` removes it. */
+	| { op: 'correct'; trigger: string; key: string; text: string }
+	| { op: 'rule' | 'dropRule'; trigger: string; text: string }
 	| {
 			op:
 				'dismissExisting' | 'decline' | 'delete' | 'pause' | 'resume' | 'run' | 'skip' | 'catchUp';
 			trigger: string;
 	  }
 	| {
-			op: 'retryPost' | 'approve' | 'dismiss' | 'another' | 'send';
+			op: 'retryPost' | 'approve' | 'dismiss' | 'another' | 'send' | 'undo';
 			trigger: string;
 			key: string;
 			text?: string;
@@ -195,6 +202,13 @@ export function isTriggerTiming(v: unknown): v is TriggerTiming {
 		(v.inTasks === 'always' || v.inTasks === 'needs-you')
 	);
 }
+export const triggerRuleLimits = { count: 20, length: 400 } as const;
+/** The instructions with the person's corrections (rule 12: the frame is English, the words are the person's). */
+export function ruledInstructions(text: string, rules: readonly string[] = []): string {
+	return rules.length
+		? `${text}\n\nThe person corrected earlier results. Follow each of these rules:\n${rules.map((rule) => '- ' + rule).join('\n')}`
+		: text;
+}
 export function isTrigger(v: unknown): v is Trigger {
 	if (
 		!isRecord(v) ||
@@ -204,7 +218,11 @@ export function isTrigger(v: unknown): v is Trigger {
 		!date(v.createdAt) ||
 		typeof v.runOnce !== 'boolean' ||
 		typeof v.paused !== 'boolean' ||
-		typeof v.draft !== 'boolean'
+		typeof v.draft !== 'boolean' ||
+		(v.rules !== undefined &&
+			(!Array.isArray(v.rules) ||
+				v.rules.length > triggerRuleLimits.count ||
+				!v.rules.every((rule) => label(rule, triggerRuleLimits.length))))
 	)
 		return false;
 	const a = v.action,
@@ -406,6 +424,7 @@ export function isTriggerRun(v: unknown): v is TriggerRun {
 			(typeof v.link === 'string' && /^https:\/\/(?:[\w-]+\.)*slack\.com\//i.test(v.link))) &&
 		(v.approved === undefined || typeof v.approved === 'boolean') &&
 		(v.edited === undefined || typeof v.edited === 'boolean') &&
+		(v.undone === undefined || date(v.undone)) &&
 		(v.held === undefined || v.held === 'trust' || v.held === 'limit') &&
 		(v.event === undefined || isSubject(v.event)) &&
 		(v.retry === undefined ||
@@ -451,6 +470,12 @@ export function isTriggerCommand(v: unknown): v is TriggerCommand {
 		case 'skip':
 		case 'catchUp':
 			return isId(v.trigger);
+		case 'correct':
+			return isId(v.trigger) && label(v.key, 600) && label(v.text, 2000);
+		case 'rule':
+		case 'dropRule':
+			return isId(v.trigger) && label(v.text, triggerRuleLimits.length);
+		case 'undo':
 		case 'retryPost':
 		case 'send':
 		case 'another':
@@ -532,8 +557,20 @@ export function defaultTriggerTiming(action: TriggerAction['kind'] = 'reply'): T
 
 /** spec/bots#trigger-ui: only editable fields cross the submission boundary. */
 export function editableTrigger(v: Trigger): Trigger {
-	const { id, name, listensTo, event, filters, action, runOnce, paused, draft, createdAt, timing } =
-		v;
+	const {
+		id,
+		name,
+		listensTo,
+		event,
+		filters,
+		action,
+		rules,
+		runOnce,
+		paused,
+		draft,
+		createdAt,
+		timing,
+	} = v;
 	return {
 		schemaVersion: 1,
 		id,
@@ -542,6 +579,7 @@ export function editableTrigger(v: Trigger): Trigger {
 		event,
 		filters,
 		action,
+		...(rules?.length ? { rules } : {}),
 		runOnce,
 		paused,
 		draft,

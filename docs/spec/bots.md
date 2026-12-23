@@ -109,6 +109,7 @@ A case opens in the main area; a joint chat opens as its chat.
 - **At the side**: where the message goes, with the bot that sends it; `Earlier messages` — the trigger's last 12
   answered posts as marks (sent as written, edited, declined) with `Sent without changes: 11 of 12`; links `Open
 trigger`, `Open chat`, `Open task`. Below 760 px of the page's width the side goes under the text.
+- A message that was sent has the feed's [actions](#feed) under its text.
 - An answered case leads to the next one that needs the person; after the last one, to where entering the
   section leads.
 
@@ -206,9 +207,17 @@ Sections 3–6 show three rows, then `Show all {n}`; the expanded panel shows th
 The `All bots` row opens a 760 px column in the main area:
 
 - `Needs you · N` — every bot's requests, each row with the bot's icon and name, project and destination on one line.
-- `Since your last visit` — per bot, factual counts from the [activity](#activity) (`3 CI failures investigated · 1
-task started · 1 message posted to #releases`), each expandable into its event rows. Never a generated summary: it
-  works with the agent unavailable or out of quota. Opening All bots marks the displayed journal entries visited for the next visit.
+- <a id="feed"></a>`While you were away` — per bot, factual counts from the [activity](#activity) (`Started a task · 1 ·
+Posted a message · 3`) and its event rows, open until folded. A row of a trigger's message shows the message's text.
+  Never a generated summary: it works with the agent unavailable or out of quota. Beside a row stand its actions:
+  - <a id="undo"></a>`Delete message` — a message a trigger posted is deleted from Slack; the row then says `Deleted
+from Slack`. The trigger's history counts it as declined. A task a trigger started has `Archive task`, the ordinary
+    [archive](tasks.md#archive) with `Restore`.
+  - <a id="not-right"></a>`Not right…` — a field `What should be different?`; the bot's agent turns the answer into one
+    rule, shown in the same field to edit, and `Save rule` keeps it. Without an agent the person's own words are the
+    rule. Rules belong to the trigger (at most 20, 400 characters each), go into every later run after its
+    instructions, and stand in its [detail](#trigger-detail) as `Your rules · N` with `Remove`. Nothing is saved
+    before `Save rule`. Opening All bots marks the displayed journal entries visited for the next visit.
 - `In progress · N`, `Suggestions · N` — as in Overview, across bots.
 - After the app was closed for a while, the [return banner](#offline) on top.
 
@@ -544,9 +553,9 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 ### Delivery and storage
 
 - `~/.brigadir/bots/<id>/triggers/<trigger id>.json` ([rule 10](../../AGENTS.md)): `{schemaVersion, id, name, listensTo,
-event, filters, action, runOnce, paused, draft, createdAt, baseline?, watch?}`; a scheduled task trigger points to its schedule
+event, filters, action, rules?, runOnce, paused, draft, createdAt, baseline?, watch?}`; a scheduled task trigger points to its schedule
   (`scheduleId`) instead of holding a rule. Timed replies hold `timing` with the rule, time zone and missed policy. Runs are appended to `<trigger id>/runs.jsonl` (one journal per trigger). Each line is `{at, eventKey, outcome,
-destination?, chat?, error?, post?, approved?, edited?, held?, retry?, link?, sourceProject?, event?}`; `event` is the PR it heard about (`{repo, number, title?, url}`). Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
+destination?, chat?, error?, post?, approved?, edited?, held?, undone?, retry?, link?, sourceProject?, event?}`; `event` is the PR it heard about (`{repo, number, title?, url}`). Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
   it to one line per retained run. A task whose finish has aged out keeps a small marker in the trigger folder
   so a later turn cannot fire the same trigger again. Deleting the trigger removes its folder and history.
 - Keep an invalid file as `<id>.json.invalid` until deletion. A schedule whose trigger is missing or invalid
@@ -802,10 +811,10 @@ handle and workspace always show in Settings; renaming the bot in Brigadir does 
 ## Activity
 
 Every action a bot takes is recorded with its source, outcome, time and destination in
-`~/.brigadir/bots/<id>/activity.jsonl` (`{at, kind, source, outcome, destination?, trigger?, task?, chat?}`; kinds
+`~/.brigadir/bots/<id>/activity.jsonl` (`{at, kind, source, outcome, destination?, trigger?, run?, task?, chat?}`; kinds
 `posted`, `started-task`, `replied`, `asked`, `handed-over`, `checked`, `skipped`, `failed`, `remembered`). `asked` is a
 post or a task that waits for the person's approval, shown as `Asked for approval`. It feeds Recent
-activity, `View all` (grouped by day) and All bots' `Since your last visit`; it does not depend on an agent. The
+activity, `View all` (grouped by day) and All bots' `While you were away`; it does not depend on an agent. The
 notification center shows a projection of it (below). Trigger runs keep their own history.
 Each write keeps at most 5,000 entries. The window receives the newest 200, with counts and task references
 from the retained history. `View all` groups these by day and `Show more` loads older pages of up to 200.

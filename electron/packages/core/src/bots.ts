@@ -188,6 +188,7 @@ export type BotActivity = {
 	outcome: string;
 	destination?: string;
 	trigger?: string;
+	/** The trigger's run this row tells about, by its event key. */ run?: string;
 	task?: TaskKey;
 	chat?: string;
 };
@@ -543,6 +544,7 @@ export function isBotActivity(value: unknown): value is BotActivity {
 		text(value.outcome, 400) &&
 		(value.destination === undefined || text(value.destination, 400)) &&
 		(value.trigger === undefined || isId(value.trigger)) &&
+		(value.run === undefined || text(value.run, 600)) &&
 		(value.chat === undefined || isId(value.chat)) &&
 		(value.task === undefined ||
 			(isRecord(value.task) && isId(value.task.projectId) && isId(value.task.id)))

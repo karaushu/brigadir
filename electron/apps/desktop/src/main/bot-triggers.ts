@@ -20,7 +20,9 @@ import {
 	type ChatWatch,
 	memorySecret,
 	githubChanges,
-	githubMatches,
+	githubMiss,
+	isHeardEvent,
+	type HeardEvent,
 	reviewerSettings,
 	takesPR,
 	matchesRepo,
@@ -47,7 +49,8 @@ import {
 	nextRun,
 	noticeKind,
 	t,
-	triggerMatches,
+	triggerHears,
+	triggerMiss,
 	triggerOverlap,
 	type AgentTask,
 	type Bot,
@@ -189,7 +192,12 @@ type Pending = {
 	due: number | undefined;
 	chain: string[] | undefined;
 };
+const heardLimit = 200;
+const heardLine = (e: HeardEvent) => JSON.stringify({ schemaVersion: 1, ...e }) + '\n';
 class Entry {
+	/** spec/bots#passed-over: events a filter turned away, the oldest first. */
+	heard = new Map<string, HeardEvent>();
+	heardLines = 0;
 	runs = new Map<string, TriggerRun>();
 	lines = 0;
 	running = false;
@@ -312,6 +320,23 @@ export class TriggerEngine {
 				}
 			}
 			for (const run of runs.values()) if (run.outcome === 'Running') run.outcome = 'Error';
+			const heard = await readFile(await this.path(bot, rule.id, 'heard.jsonl'), 'utf8').catch(
+				(e) => {
+					if (missing(e)) return '';
+					throw e;
+				}
+			);
+			for (const line of heard.split('\n')) {
+				if (!line) continue;
+				entry.heardLines++;
+				try {
+					const event: unknown = JSON.parse(line);
+					if (isHeardEvent(event)) entry.heard.set(event.key, event);
+				} catch {
+					/* torn line */
+				}
+			}
+			while (entry.heard.size > heardLimit) entry.heard.delete(entry.heard.keys().next().value!);
 			await this.retain(bot, entry);
 			out.set(rule.id, entry);
 		}
@@ -340,6 +365,26 @@ export class TriggerEngine {
 			Array.from(runs.values(), runLine).join('')
 		);
 		entry.lines = runs.size;
+	}
+	/** spec/bots#passed-over. A record that fails never holds the event's other triggers back. */
+	private async passOver(bot: string, entry: Entry, event: HeardEvent) {
+		if (entry.heard.has(event.key) || !isHeardEvent(event)) return;
+		entry.heard.set(event.key, event);
+		while (entry.heard.size > heardLimit) entry.heard.delete(entry.heard.keys().next().value!);
+		try {
+			await mkdir(await this.path(bot, entry.rule.id), { recursive: true, mode: 0o700 });
+			const file = await this.path(bot, entry.rule.id, 'heard.jsonl');
+			if (entry.heardLines >= heardLimit * 2) {
+				await atomicText(file, Array.from(entry.heard.values(), heardLine).join(''));
+				entry.heardLines = entry.heard.size;
+			} else {
+				await appendFile(file, heardLine(event), { mode: 0o600 });
+				entry.heardLines++;
+			}
+		} catch (e) {
+			console.warn('Could not record a passed-over event', entry.rule.id, e);
+		}
+		this.deps.changed();
 	}
 	private async write(bot: string, rule: Trigger) {
 		if (!isTrigger(rule)) throw Error('Invalid trigger');
@@ -377,7 +422,7 @@ export class TriggerEngine {
 								? 'checked'
 								: 'replied'
 					: outcome === 'Approval required'
-						? 'checked'
+						? 'asked'
 						: 'skipped';
 		await this.deps
 			.record(bot, {
@@ -414,6 +459,9 @@ export class TriggerEngine {
 		const offers = baseline?.github?.flatMap((x) => x.offer.map((o) => ({ ...o, repo: x.repo })));
 		return {
 			runCount: entry.runs.size,
+			...(entry.heard.size
+				? { heard: [...entry.heard.values()].slice(-20).reverse(), heardCount: entry.heard.size }
+				: {}),
 			...visible,
 			...(baseline?.lostAt ? { lostAt: baseline.lostAt } : {}),
 			...(baseline?.declined ? { declined: true } : {}),
@@ -774,7 +822,14 @@ export class TriggerEngine {
 				if (run?.post && run.outcome === 'Approval required' && cmd.op === 'approve') {
 					if (v.paused || v.action.kind !== 'post' || !this.allowed(bot, v))
 						throw Error('Access lost');
-					await this.publish(bot, entry, { ...run, approved: true });
+					const text = cmd.text?.trim();
+					await this.publish(bot, entry, {
+						...run,
+						approved: true,
+						...(text && text !== run.post.text
+							? { edited: true, post: { ...run.post, text } }
+							: {}),
+					});
 					return;
 				}
 				if (
@@ -1336,9 +1391,15 @@ export class TriggerEngine {
 							}
 							const settings = reviewerSettings(bot);
 							if (reviewing && !takesPR(settings, p, mine)) continue;
-							if (!githubMatches(v.filters, repo, p, mine, !!reviewing && settings.includeBots))
-								continue;
+							const miss = githubMiss(
+								v.filters,
+								repo,
+								p,
+								mine,
+								!!reviewing && settings.includeBots
+							);
 							if (!old) {
+								if (miss) continue;
 								if (existingMatch(v.event, p)) next.offer.push({ number: p.number, url: p.url });
 								continue;
 							}
@@ -1360,6 +1421,22 @@ export class TriggerEngine {
 										: head + '-' + p.updatedAt;
 							const key = ['github', repo, p.number, v.event, identity].join('/');
 							const { number, url, author, title, checks } = p;
+							const subject = {
+								repo,
+								number,
+								url,
+								...(title.trim() && !memorySecret(title) ? { title: title.slice(0, 240) } : {}),
+							};
+							if (miss) {
+								await this.passOver(bot.id, entry, {
+									key,
+									at,
+									miss,
+									project,
+									pr: { ...subject, author, branch: p.head },
+								});
+								continue;
+							}
 							await this.deliver(
 								bot,
 								entry,
@@ -1430,8 +1507,17 @@ export class TriggerEngine {
 						);
 						continue;
 					}
-					if (!triggerMatches(rule, e) || !(Date.parse(e.at) >= Date.parse(rule.createdAt)))
+					if (!triggerHears(rule, e) || !(Date.parse(e.at) >= Date.parse(rule.createdAt))) continue;
+					const miss = triggerMiss(rule, e);
+					if (miss) {
+						await this.passOver(bot.id, entry, {
+							key: e.key,
+							at: e.at,
+							miss,
+							...(e.project ? { project: e.project } : {}),
+						});
 						continue;
+					}
 					if (rule.action.kind === 'task' && e.chain?.includes(bot.id + '/' + rule.id)) continue;
 					await this.deliver(
 						bot,
@@ -1503,6 +1589,18 @@ export class TriggerEngine {
 			at: iso(Math.max(Date.now(), afterEdit)),
 			eventKey,
 			...(payload?.sourceProject ? { sourceProject: payload.sourceProject } : {}),
+			...(payload?.github
+				? {
+						event: {
+							repo: payload.github.repo,
+							number: payload.github.number,
+							url: payload.github.url,
+							...(payload.github.title.trim() && !memorySecret(payload.github.title)
+								? { title: payload.github.title }
+								: {}),
+						},
+					}
+				: {}),
 		};
 		const finish = (outcome: TriggerRun['outcome'], details: Partial<TriggerRun> = {}) =>
 			this.append(bot.id, entry, { ...base, outcome, ...details });

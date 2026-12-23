@@ -6,8 +6,11 @@ import {
 	relativeAge,
 	setupInProgress,
 	t,
+	type BotCase,
+	type BotList,
 	type BotView,
 	type BotsState,
+	type Project,
 	type BrigadirChatMeta,
 	type BrigadirSetupState,
 	type Locale,
@@ -16,7 +19,7 @@ import {
 import { SearchField } from './ui/PanelSearch';
 import { AttentionPill } from './ui/AttentionPill';
 import { Tag } from './ui/Tag';
-import { Button, IconButton } from './ui/Controls';
+import { Button, IconButton, Segments } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { Glyph } from './ui/Glyph';
 import { SkeletonRows } from './ui/Loading';
@@ -27,6 +30,8 @@ import { useBrigadirList } from './brigadir-data';
 import styles from './App.module.css';
 import b from './SidebarBots.module.css';
 import { botName } from './bots-data';
+import { SidebarCases } from './SidebarCases';
+import type { CaseGroups } from './bot-cases';
 
 /** spec/bots#sidebar: the five most recent chats under an open bot, then `Show more`. */
 const recentChats = 5;
@@ -45,7 +50,7 @@ function setupStatus(locale: Locale, setup: BrigadirSetupState) {
 	return `${t(locale, setupNames[setup.kind])} · ${status}`;
 }
 /**
- * spec/bots#sidebar: the Bots section's list — the filter row with `+` (`New bot…`), `All bots` (with more than one bot), then a 52 px row
+ * spec/bots#sidebar: the Bots section's list — the filter row with `+` (`New bot…`), the segments `Cases · Bots`, `All bots` (with more than one bot), then a 52 px row
  * per bot (its icon, name and second line) with its chats under it when open: the five most recent, `Show more`, `In the archive`.
  * spec/bots#fold: the fold button lies over the bot's tile under the pointer or focus; ⌥-click folds or unfolds all bots.
  */
@@ -55,6 +60,12 @@ export function SidebarBots({
 	bot: selectedBot,
 	chat: selectedChat,
 	all,
+	list,
+	groups,
+	projects,
+	selectedCase,
+	onList,
+	onCase,
 	onOpen,
 	onAllBots,
 	onRequests,
@@ -67,6 +78,12 @@ export function SidebarBots({
 	bot: string | null;
 	chat: string | null;
 	all: boolean;
+	list: BotList;
+	groups: CaseGroups;
+	projects: readonly Project[];
+	selectedCase: string | null;
+	onList(list: BotList): void;
+	onCase(item: BotCase): void;
 	onOpen(bot: string, chat: string | null): void;
 	onAllBots(): void;
 	onRequests?(bot: string, chat: string | null): void;
@@ -219,6 +236,7 @@ export function SidebarBots({
 		const lit =
 			bot.id === selectedBot &&
 			!all &&
+			!selectedCase &&
 			(selectedChat === null ||
 				!open ||
 				!view.chats.concat(view.archived).some((c) => c.id === selectedChat));
@@ -332,7 +350,7 @@ export function SidebarBots({
 				<SearchField
 					className={styles.taskFilterField}
 					locale={locale}
-					label={t(locale, 'Filter bots and chats')}
+					label={t(locale, list === 'cases' ? 'Filter cases' : 'Filter bots and chats')}
 					value={query}
 					onChange={setQuery}
 					onKeyDown={(event) => {
@@ -345,6 +363,19 @@ export function SidebarBots({
 				<IconButton label={t(locale, 'New bot…')} onClick={onNewBot}>
 					<Glyph name="plus" size={14} />
 				</IconButton>
+			</div>
+			<div className={b.lists} data-size="m">
+				<Segments
+					label={t(locale, 'Show in the list')}
+					stretch
+					optionAttribute="bot-list"
+					options={[
+						{ value: 'cases', label: t(locale, 'Cases') },
+						{ value: 'bots', label: t(locale, 'Bots') },
+					]}
+					value={list}
+					onChange={(value) => onList(value === 'bots' ? 'bots' : 'cases')}
+				/>
 			</div>
 			<div data-sidebar-list data-sidebar-bots className={styles.projectList}>
 				{state?.error ? (
@@ -363,11 +394,29 @@ export function SidebarBots({
 									<Glyph name="bots" size={16} />
 								</span>
 								<span className={b.chatTitle}>{t(locale, 'All bots')}</span>
-								<AttentionPill label={t(locale, 'Needs you')} count={botRequests(bots).length} />
+								{list === 'bots' && (
+									<AttentionPill label={t(locale, 'Needs you')} count={botRequests(bots).length} />
+								)}
 							</button>
 						)}
-						{shown.map((view) => botRow(view, bots.indexOf(view)))}
-						{needle && !shown.length && <p className={styles.muted}>{t(locale, 'No matches')}</p>}
+						{list === 'cases' ? (
+							<SidebarCases
+								locale={locale}
+								bots={bots}
+								groups={groups}
+								projects={projects}
+								needle={needle}
+								selected={selectedCase}
+								open={onCase}
+							/>
+						) : (
+							<>
+								{shown.map((view) => botRow(view, bots.indexOf(view)))}
+								{needle && !shown.length && (
+									<p className={styles.muted}>{t(locale, 'No matches')}</p>
+								)}
+							</>
+						)}
 					</>
 				)}
 			</div>

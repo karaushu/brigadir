@@ -2,7 +2,6 @@ import {
 	isPRAgent,
 	draftCount,
 	findingCount,
-	relativeAge,
 	reviewGroups,
 	t,
 	taskPRStageText,
@@ -18,6 +17,7 @@ import { Glyph } from './ui/Glyph';
 import { author, ChecksGlyph } from './ui/PRRow';
 import { PRStateGlyph } from './ui/PRGlyphs';
 import { BotIcon } from './ui/ProjectIcon';
+import { QueueRow, type QueueTone } from './ui/QueueRow';
 import { reviewReason } from './review-reason';
 import s from './PRQueueRow.module.css';
 
@@ -26,7 +26,7 @@ export type QueueEntry = PRQueueEntry<BoardPR>;
 export function queueReason(
 	locale: Locale,
 	{ group, reason, item }: QueueEntry
-): { text: string; detail: string; tone: 'you' | 'good' | 'live' | 'quiet' } {
+): { text: string; detail: string; tone: QueueTone } {
 	const tone = group === 'needs' ? 'you' : group === 'progress' ? 'live' : 'quiet';
 	switch (reason.kind) {
 		case 'bot': {
@@ -126,46 +126,28 @@ export function PRQueueRow({
 		done = group === 'done',
 		at = (done && pr.closedAt) || pr.updatedAt;
 	return (
-		<button
-			type="button"
-			className={s.row}
+		<QueueRow
 			data-queue-pr={pr.number}
 			data-queue-reason={reason.kind === 'bot' ? reviewGroups[reason.row.state] : reason.kind}
-			data-done={done || undefined}
-			aria-pressed={selected}
-			title={`#${pr.number} · ${pr.title}`}
-			onContextMenu={(event) => {
-				event.preventDefault();
-				menu();
-			}}
-			onKeyDown={(event) => {
-				if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-					event.preventDefault();
-					menu();
-				}
-			}}
-			onClick={open}>
-			<QueueMark entry={entry} />
-			<span className={s.copy}>
-				<span className={s.head}>
-					<span className={s.title}>{pr.title}</span>
-					{!done && <ChecksGlyph state={pr.checks} locale={locale} size={12} />}
-				</span>
-				{!done && (
-					<span className={s.why} data-tone={why.tone}>
-						<b>{why.text}</b>
-						{why.detail && ` · ${why.detail}`}
-					</span>
-				)}
-				<small className={s.meta}>
-					<span>
-						#{pr.number} · {done ? why.text : author(locale, pr)}
-						{repo && ` · ${repo}`}
-					</span>
-					<time dateTime={at}>{relativeAge(locale, at, now)}</time>
-				</small>
-			</span>
-		</button>
+			mark={<QueueMark entry={entry} />}
+			title={pr.title}
+			hint={`#${pr.number} · ${pr.title}`}
+			trail={!done && <ChecksGlyph state={pr.checks} locale={locale} size={12} />}
+			why={done ? undefined : why}
+			meta={
+				<>
+					#{pr.number} · {done ? why.text : author(locale, pr)}
+					{repo && ` · ${repo}`}
+				</>
+			}
+			at={at}
+			now={now}
+			locale={locale}
+			done={done}
+			selected={selected}
+			open={open}
+			menu={menu}
+		/>
 	);
 }
 export const queueGroupLabels = {

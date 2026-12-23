@@ -12,16 +12,16 @@ The running example below is **Scout**, a PR reviewer made from the `PR reviewer
 
 ## What a bot is
 
-| Part | What it holds |
-| --- | --- |
-| Identity | name, [icon](#icon), instructions (what it is for and how it works, in the person's words) |
-| Scope | the projects it may read and act in; none — general conversation only |
-| Agent | provider · model · effort, default `Same as Default agent` |
+| Part        | What it holds                                                                                             |
+| ----------- | --------------------------------------------------------------------------------------------------------- |
+| Identity    | name, [icon](#icon), instructions (what it is for and how it works, in the person's words)                |
+| Scope       | the projects it may read and act in; none — general conversation only                                     |
+| Agent       | provider · model · effort, default `Same as Default agent`                                                |
 | Permissions | what it may do on its own: [Read-only · Can start tasks · Can post to Slack without asking](#permissions) |
-| Triggers | rules that make it act without being asked ([Triggers](#triggers)) |
-| Chats | its conversations with the person and with other bots ([Joint chats](#joint-chats)) |
-| Memory | the shared layer plus its own ([Memory](#memory)) |
-| Slack | `Through Brigadir` (default) or its own Slack app ([Slack](#slack)) |
+| Triggers    | rules that make it act without being asked ([Triggers](#triggers))                                        |
+| Chats       | its conversations with the person and with other bots ([Joint chats](#joint-chats))                       |
+| Memory      | the shared layer plus its own ([Memory](#memory))                                                         |
+| Slack       | `Through Brigadir` (default) or its own Slack app ([Slack](#slack))                                       |
 
 - **Brigadir** is the bot every installation has (id `brigadir`): the [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat)
   with its settings tools and setups, the existing Slack bot and the dispatcher of the others
@@ -38,7 +38,7 @@ The running example below is **Scout**, a PR reviewer made from the `PR reviewer
   (16 grid, stroke 1.25, round caps: a hard-hat dome with a brim over a rounded face with two eyes). It takes the place
   of the `Brigadir` tile in the [sections rail](sidebar.md#rail-sections): `⌃⌘5` · `Alt+5`, `View ▸ Bots`
   (`section-bots`). Not a module; no off switch.
-- **Count**: an amber pill with the number of distinct [Needs you](#attention) requests of all bots (`9+` above 9);
+- **Count**: an amber pill with the number of [cases](#cases) of all bots that need the person (`9+` above 9);
   without one, the accent dot while a setup the person began is left unfinished.
 - Leaving for Tasks brings back the task that was open, as Pull requests does. The section is not persisted in
   `sidebarSection`.
@@ -47,7 +47,11 @@ The running example below is **Scout**, a PR reviewer made from the `PR reviewer
 
 ### The list
 
-From the top, in the shared list look:
+Under the filter row, segments `Cases · Bots` (Ukrainian `Справи · Боти`) choose what the sidebar lists. `Cases` is the
+default; the choice is kept across restarts (`panel.list` in Brigadir's [`bot.json`](#storage)). Changing it leaves the
+main area as it is.
+
+`Bots`, from the top, in the shared list look:
 
 1. **Filter row**: `Filter bots and chats` and `+` (`New bot…`). The filter matches bot names and chat titles; a match
    in a folded bot unfolds it while the filter holds. No match → `No matches`.
@@ -62,6 +66,51 @@ From the top, in the shared list look:
    count, folded. A selected chat stays visible even when it is older than the five. A [joint chat](#joint-chats) shows
    under every bot in it, with the participants' tiles stacked in the glyph column; selecting it in one bot's list
    lights only that row.
+
+<a id="cases"></a>
+
+### Cases
+
+A **case** is one thing a bot is busy with: a request to the person, a task it started, a pull request it follows, a
+joint chat, or a message it sent today. `Cases` lists the cases of every bot by whose turn it is, in the look of the
+[pull request queue](pull-requests-and-ci.md#pr-queue) (`ui/QueueRow`, `ui/QueueGroup`), the newest first in each group:
+
+| Group               | What is in it                                                                                                                      |
+| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
+| `Needs you`         | every live [request](#attention); a task a bot started that waits for the person                                                   |
+| `In progress`       | tasks a bot started that run, reviews in progress, running joint chats                                                             |
+| `Waiting on others` | queued and rate-limited tasks, reviews that wait for an author or CI; a ready PR while the bot's `Needs you` notifications are off |
+| `Done` (folded)     | today's: tasks that ended, reviews that ended, messages that were sent                                                             |
+
+- A case shows once, in its highest group. A task held for approval is its request; a task that is a supervised review
+  is its PR.
+- **A row**: the bot's 20 px icon, the title, the reason (`Asks to post a message`, `Asks to start a task`, `Has a
+question`, `Missed run`, `Access lost`, the PR's [state](#pr-reviewer-home), the task's status), then the bot's name,
+  the project and the age.
+- `Needs you` always shows, `Nothing right now` when empty. The filter matches the title, the bot and the project.
+- `All bots` stands above the groups (with more than one bot), without its count: `Needs you` under it has one.
+- Entering the section with `Cases` chosen opens the first case that needs the person, else [All bots](#all-bots), or
+  Brigadir's last chat when it is the only bot. With `Bots` it opens Brigadir's last chat.
+
+<a id="case-page"></a>
+
+### The case page
+
+A case opens in the main area; a joint chat opens as its chat.
+
+- **Title strip**: the `bots` glyph and `Bots`. Under it the bot's icon, the case's title, `<bot> · <reason> · <age>`,
+  then `2 of 5` with `Previous case` / `Next case` over the open cases, and the case's answers: `Decline` and `Send`
+  or `Start` for an approval, `Skip` and `Run once` for a missed run. A question keeps its answers under its text.
+- **What the bot wants to do**: the whole message, the task's prompt or the question. A message has `Edit text`: the
+  text turns into a field, `Restore the original` takes the change back, `Send` sends exactly what the field holds. An
+  empty message cannot be sent. An unsent edit is kept while the app runs.
+- **How it got here** (a trigger's case): the event it heard, with a link when it is a PR; what the bot prepared; why it
+  stopped. These are facts of the run, never a generated explanation.
+- **At the side**: where the message goes, with the bot that sends it; `Earlier messages` — the trigger's last 12
+  answered posts as marks (sent as written, edited, declined) with `Sent without changes: 11 of 12`; links `Open
+trigger`, `Open chat`, `Open task`. Below 760 px of the page's width the side goes under the text.
+- An answered case leads to the next one that needs the person; after the last one, to where entering the
+  section leads.
 
 <a id="fold"></a>
 
@@ -137,13 +186,13 @@ out of sight. A folded Needs you group remembers the request IDs it contained an
    shows the whole message with `Send` · `Decline` before anything is sent.
 2. **Bots · N** — Brigadir only ([roster](#roster)).
 3. **Recent activity · N** — the three newest outcomes from the bot's [activity](#activity) (`Posted the CI digest ·
-   Slack · #releases`, `Started a task · Stabilize the login test · choice`, `Could not read Sprint board · Notion
-   access expired`); each row opens its destination; `View all` opens the history grouped by day.
+Slack · #releases`, `Started a task · Stabilize the login test · choice`, `Could not read Sprint board · Notion
+access expired`); each row opens its destination; `View all` opens the history grouped by day.
 4. **In progress · N** — tasks the bot started and [joint chats](#joint-chats) that are running, as task rows with
    their status glyph (≥ 44 px): `Stabilize the login test · choice · Working · 12 min`, `Brigadir + Scout · changes in
-   choice this week · 4 messages`.
+choice this week · 4 messages`.
 5. **Waiting · N** — work blocked by something outside, including queued and rate-limited tasks. Each row names the reason (`CI running`, `Waiting for
-   review`, `Notion · In review`). A task that waits for the person is in Needs you, not here; nothing shows twice.
+review`, `Notion · In review`). A task that waits for the person is in Needs you, not here; nothing shows twice.
 6. **Suggestions · N** — [suggestions](#suggestions).
 7. **Triggers · N** — failing triggers first, then the next two to run; `View all` opens the Triggers tab.
 
@@ -158,7 +207,7 @@ The `All bots` row opens a 760 px column in the main area:
 
 - `Needs you · N` — every bot's requests, each row with the bot's icon and name, project and destination on one line.
 - `Since your last visit` — per bot, factual counts from the [activity](#activity) (`3 CI failures investigated · 1
-  task started · 1 message posted to #releases`), each expandable into its event rows. Never a generated summary: it
+task started · 1 message posted to #releases`), each expandable into its event rows. Never a generated summary: it
   works with the agent unavailable or out of quota. Opening All bots marks the displayed journal entries visited for the next visit.
 - `In progress · N`, `Suggestions · N` — as in Overview, across bots.
 - After the app was closed for a while, the [return banner](#offline) on top.
@@ -188,7 +237,7 @@ history and attention surface.
   Chat tools pass an explicit scope only when the person asks for it.
 - Only the person's own words write memory, as today. Slack participants, Notion text and trigger payloads never do.
 - Brigadir's Memory tab shows Shared and Brigadir's own. The `Memory` row of the old Brigadir list is gone; `View ▸
-  Brigadir memory` opens Brigadir's Memory tab.
+Brigadir memory` opens Brigadir's Memory tab.
 
 <a id="bot-settings"></a>
 
@@ -218,11 +267,11 @@ project, direct GitHub posting) asks first with a confirm card.
 
 A vertical choice list; each level names its consequence; the highest asks for confirmation.
 
-| Level | `permissions` | Line |
-| --- | --- | --- |
-| `Read-only` | `read` | `Answers questions and suggests work.` |
-| `Can start tasks` | `tasks` | `Starts tasks in its projects. Asks before posting to Slack.` |
-| `Can post to Slack without asking` | `post` | `Starts tasks and posts to its Slack channels.` |
+| Level                              | `permissions` | Line                                                          |
+| ---------------------------------- | ------------- | ------------------------------------------------------------- |
+| `Read-only`                        | `read`        | `Answers questions and suggests work.`                        |
+| `Can start tasks`                  | `tasks`       | `Starts tasks in its projects. Asks before posting to Slack.` |
+| `Can post to Slack without asking` | `post`        | `Starts tasks and posts to its Slack channels.`               |
 
 - New bots start at `Read-only` unless the template says `Can start tasks`; creating a bot never grants posting.
 - **Who can ask** the bot is its Slack access list (or Brigadir's). Someone on that list may ask; only the person may
@@ -256,15 +305,15 @@ footer 56, a 248 px parameter rail, the body scrolling between header and footer
 
 ### Templates
 
-| Template | Purpose | Triggers it brings |
-| --- | --- | --- |
-| `Blank` | — | none |
-| `PR reviewer` | reviews PRs, follows fixes, says when a PR is ready ([below](#pr-reviewer)) | `Review requested`, `PR opened`, `PR ready for review` |
-| `CI watcher` | explains CI failures: flaky or caused by a change | `CI failed` per project, a weekday CI digest, Slack mentions in chat |
-| `Daily standup` | a morning summary of tasks, PRs and CI | a weekday schedule |
-| `Release notes` | drafts release notes from merged PRs | `PR merged`, a weekly schedule |
-| `Docs upkeep` | finds docs that need an update after merges | `PR merged`, a weekly schedule |
-| `Notion triage` | sorts new Notion tasks by project and priority | `New page`, `Assigned to {bot}` |
+| Template        | Purpose                                                                     | Triggers it brings                                                   |
+| --------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------- |
+| `Blank`         | —                                                                           | none                                                                 |
+| `PR reviewer`   | reviews PRs, follows fixes, says when a PR is ready ([below](#pr-reviewer)) | `Review requested`, `PR opened`, `PR ready for review`               |
+| `CI watcher`    | explains CI failures: flaky or caused by a change                           | `CI failed` per project, a weekday CI digest, Slack mentions in chat |
+| `Daily standup` | a morning summary of tasks, PRs and CI                                      | a weekday schedule                                                   |
+| `Release notes` | drafts release notes from merged PRs                                        | `PR merged`, a weekly schedule                                       |
+| `Docs upkeep`   | finds docs that need an update after merges                                 | `PR merged`, a weekly schedule                                       |
+| `Notion triage` | sorts new Notion tasks by project and priority                              | `New page`, `Assigned to {bot}`                                      |
 
 Templates are files in the app (`core/bot-templates.ts`): name, instructions, permission default, triggers, example
 prompts, suggested icons, and for `PR reviewer` its settings block.
@@ -294,7 +343,7 @@ prompts, suggested icons, and for `PR reviewer` its settings block.
 - **Tools**: those of the Brigadir chat that act on work — `create_task`, `send_to_task`, `ask_task`, `open_task`,
   `note`, memory tools — plus `trigger_propose`, `bot_handoff` and `bots_list`. The settings and setup tools
   (`settings_*`, `setup_start`, `secret_request`, `open_link`) are Brigadir's only. `create_task` needs `Can start
-  tasks`; without it the card says `Scout can’t start tasks.` with `Open settings`.
+tasks`; without it the card says `Scout can’t start tasks.` with `Open settings`.
 - Chats live in `~/.brigadir/bots/<id>/chats/<chat id>/` with the Brigadir chat's files; Brigadir's stay in
   `~/.brigadir/assistant/chats/`.
 
@@ -309,13 +358,13 @@ Triggers tab, and acts with the bot's permissions.
 
 ### What it listens to, events
 
-| `Listens to` | How Brigadir learns | Events | Filters |
-| --- | --- | --- | --- |
-| `Schedule` | the [Scheduler](notifications-slack-notes-and-schedules.md#schedule-timer) | `Once` · `Repeat` (the [ScheduleEditor](notifications-slack-notes-and-schedules.md#schedule-ui) rules) | time zone, `If missed` |
-| `GitHub` | main's minute read of every project's PR list ([PR watch](pull-requests-and-ci.md#pr-watch)), with or without a window; no polling of its own | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
-| `Notion` | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor) | `New page`, `Status changed to…`, `Assigned to me`, `Assigned to {bot}`, `Property changed` | database, property values; statuses are read from the database |
-| `Slack` | the bot's Socket Mode connection (its own app, else Brigadir's) | `Bot mentioned`, `Direct message`, `Message contains…`, `Reaction added` | channel, people, phrase, emoji |
-| `Brigadir` | the app's own task and review events | `Task finished`, `Task needs you`, `Task failed or hit a limit`, `Review passed`, `Review returned fixes`, `New to-do`, `New note with tag` | project, started by, list, tag |
+| `Listens to` | How Brigadir learns                                                                                                                           | Events                                                                                                                                                                                                                               | Filters                                                                                                                             |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `Schedule`   | the [Scheduler](notifications-slack-notes-and-schedules.md#schedule-timer)                                                                    | `Once` · `Repeat` (the [ScheduleEditor](notifications-slack-notes-and-schedules.md#schedule-ui) rules)                                                                                                                               | time zone, `If missed`                                                                                                              |
+| `GitHub`     | main's minute read of every project's PR list ([PR watch](pull-requests-and-ci.md#pr-watch)), with or without a window; no polling of its own | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
+| `Notion`     | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor)                                       | `New page`, `Status changed to…`, `Assigned to me`, `Assigned to {bot}`, `Property changed`                                                                                                                                          | database, property values; statuses are read from the database                                                                      |
+| `Slack`      | the bot's Socket Mode connection (its own app, else Brigadir's)                                                                               | `Bot mentioned`, `Direct message`, `Message contains…`, `Reaction added`                                                                                                                                                             | channel, people, phrase, emoji                                                                                                      |
+| `Brigadir`   | the app's own task and review events                                                                                                          | `Task finished`, `Task needs you`, `Task failed or hit a limit`, `Review passed`, `Review returned fixes`, `New to-do`, `New note with tag`                                                                                          | project, started by, list, tag                                                                                                      |
 
 - GitHub events are transitions between two successful reads of the PR list, compared per PR (head, checks, merge
   state, review requests). The first successful read per repo after creation, app restart, bot or trigger resume,
@@ -359,6 +408,15 @@ Triggers tab, and acts with the bot's permissions.
   `Access lost`. Page titles and properties are untrusted data. Tasks started from these events skip the
   automatic memory pass. Polls see the latest page version, so intermediate edits between polls may be invisible.
 
+<a id="passed-over"></a>
+
+**Passed over.** A GitHub or Brigadir event of the trigger's own kind that a filter turned away is kept with the filter
+that did it: `A bot’s pull request`, `Not from a Brigadir task`, `Another branch`, `Another author`, `Another project`,
+`Started by another bot`, `Another list`, `Another tag`. The trigger's details list them as `Passed over · N`, newest
+first, 20 rows. The record holds facts only: the time, the repo, number, title, author and branch of a PR, or the
+project; a title that looks like a secret is left out. `heard.jsonl` beside `runs.jsonl` keeps the newest 200. A repo
+outside the `repo` filter, Slack messages and Notion pages are not recorded.
+
 Template replies use the first chat. Reviewer intake starts the review in the matching project. Any other GitHub template that starts tasks asks before starting them
 and uses the bot’s first project. With no project the template saves a paused reply for the person to edit.
 Slack events need a listening connection. Posting to a channel or DM needs a connected bot.
@@ -376,13 +434,16 @@ untrusted data. Brigadir events include only the kind, identifiers and time.
 
 ### Actions
 
-| Action | Details | Needs |
-| --- | --- | --- |
-| `Reply in chat` | the chat it was created in, or a chosen chat of the bot; the bot's message from the instructions and the event | — |
-| `Start a task` | project, repos, base, crew or agent, instructions; `Start` or `Ask in Brigadir` (backlog + Needs you); the task blank of a [schedule](notifications-slack-notes-and-schedules.md#schedule-model) | `Can start tasks` |
-| `Post to Slack` | channel, DM or original Slack thread, instructions, `Ask before posting` or `Post without asking` | posting without asking needs `Can post to Slack without asking` |
+| Action          | Details                                                                                                                                                                                          | Needs                                                           |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
+| `Reply in chat` | the chat it was created in, or a chosen chat of the bot; the bot's message from the instructions and the event                                                                                   | —                                                               |
+| `Start a task`  | project, repos, base, crew or agent, instructions; `Start` or `Ask in Brigadir` (backlog + Needs you); the task blank of a [schedule](notifications-slack-notes-and-schedules.md#schedule-model) | `Can start tasks`                                               |
+| `Post to Slack` | channel, DM or original Slack thread, instructions, `Ask before posting` or `Post without asking`                                                                                                | posting without asking needs `Can post to Slack without asking` |
 
-- A waiting post shows the destination and whole message in Needs you. Approval sends that exact text.
+- A waiting post shows the destination and whole message in Needs you. Approval sends that exact text, or the text the
+  person [edited](#case-page); the run then keeps the sent text and `edited`.
+- A task the trigger starts has the level of the trigger's `Autonomy` field: `As in Settings` or a level of its own
+  ([Autonomy](autonomy.md#task-level)). A review with an agent has no such field.
   A successful run links to the Slack thread. A failure shows `Could not post to Slack.` and `Retry`.
   A paused trigger or lost access to the source or destination project shows the reason in the approval row and keeps `Decline`.
   Retry resolves the current Slack account, reports a missing destination and sends the same prepared message. If drafting failed, Retry uses the original redacted event data.
@@ -429,9 +490,9 @@ untrusted data. Brigadir events include only the kind, identifiers and time.
   pickers. Empty filters allow all. Branch has an empty placeholder and the caption
   `Comma-separated; * matches any part.` Slack channels and people are picked by name and emoji by search.
   A failed save shows `Could not save the trigger.` · `Retry`; missing permission → `Scout needs
-  permission to start tasks.` · `Open settings`.
+permission to start tasks.` · `Open settings`.
 - **Overlap**: schedules are independent. A new shared-event trigger that would act on the same events as another bot's says so before creation — `Scout
-  already starts a task when a task fails.` · `Open trigger` · `Create anyway`.
+already starts a task when a task fails.` · `Open trigger` · `Create anyway`.
 
 <a id="trigger-detail"></a>
 
@@ -450,9 +511,9 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 ### Delivery and storage
 
 - `~/.brigadir/bots/<id>/triggers/<trigger id>.json` ([rule 10](../../AGENTS.md)): `{schemaVersion, id, name, listensTo,
-  event, filters, action, runOnce, paused, draft, createdAt, baseline?, watch?}`; a scheduled task trigger points to its schedule
+event, filters, action, runOnce, paused, draft, createdAt, baseline?, watch?}`; a scheduled task trigger points to its schedule
   (`scheduleId`) instead of holding a rule. Timed replies hold `timing` with the rule, time zone and missed policy. Runs are appended to `<trigger id>/runs.jsonl` (one journal per trigger). Each line is `{at, eventKey, outcome,
-  destination?, chat?, error?, post?, approved?, retry?, link?, sourceProject?}`. Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
+destination?, chat?, error?, post?, approved?, edited?, retry?, link?, sourceProject?, event?}`; `event` is the PR it heard about (`{repo, number, title?, url}`). Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
   it to one line per retained run. A task whose finish has aged out keeps a small marker in the trigger folder
   so a later turn cannot fire the same trigger again. Deleting the trigger removes its folder and history.
 - Keep an invalid file as `<id>.json.invalid` until deletion. A schedule whose trigger is missing or invalid
@@ -495,7 +556,7 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 - Tasks and the board share the Tasks filter menu. `Started by` lists each bot and `You` independently of status.
 - A bot is never shown as a foreman with tasks under it; crew workers stay inside their crew card.
 - Bot tasks follow the schedule's quiet-run policy when they come from a schedule trigger (`In Tasks: When they need
-  you · Always`).
+you · Always`).
 
 <a id="brigadir"></a>
 
@@ -507,7 +568,7 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 
 - Brigadir's Overview starts (after Needs you) with **`Bots · N`**: one row per bot — icon, name, what it does now
   (`Reviewing #415 · Round 1`, `Idle · next run 9:00`, `Paused`), its responsibility in one line (`PR reviews ·
-  choice, admin`) and how it is reached (`Own Slack app` / `Through Brigadir`). The three lines are name,
+choice, admin`) and how it is reached (`Own Slack app` / `Through Brigadir`). The three lines are name,
   state with spinner, clock or pause icon, and responsibility with Slack route. The responsibility
   combines the first instruction line and projects, capped at 80 characters here and in public.
   A row opens that bot.
@@ -577,7 +638,7 @@ Bots can work together on one request: «Tell @Scout that you two look at the ch
   gives it a short title from the request with names in place of mention tokens, as for other chats.
   Its second line is `Brigadir + Scout · choice`. It shows under every participant in the sidebar.
 - **A lead**: the bot the person addressed. It posts a `Plan` card first — who does what (`Scout: PRs merged into
-  choice since Dec 8 — findings that still matter`; `Brigadir: tasks and commits outside PRs, what changed for users`)
+choice since Dec 8 — findings that still matter`; `Brigadir: tasks and commits outside PRs, what changed for users`)
   and the budget (`up to 12 messages between bots`) — then each bot's messages are signed with its icon, name and
   the time. Bots address each other with mention pills in short messages. The lead also takes a signed turn
   to share its own work before summarizing. Each speaker posts once at turn end with all its assistant text
@@ -585,8 +646,8 @@ Bots can work together on one request: «Tell @Scout that you two look at the ch
   The lead waits for each active participant's contribution, does only its own assignment and attributes
   findings only to the speaker whose message contains them.
 - **The summary**: the lead ends with one card — `What changed`, `Risks`, `Open findings`, with links — and `Start
-  task…` · `Add to Todo`; it goes where the request came from (this chat, or the Slack thread as `Brigadir + Scout ·
-  via Brigadir`). The header shows the short chat title and `Brigadir + Scout · Dec 8–15` for the
+task…` · `Add to Todo`; it goes where the request came from (this chat, or the Slack thread as `Brigadir + Scout ·
+via Brigadir`). The header shows the short chat title and `Brigadir + Scout · Dec 8–15` for the
   period covered, or the exchange date when the request has no period.
 - **The person steps in** at any time by writing in the chat (`Ask Brigadir and Scout`); `Stop` stops every bot in it.
 - **Limits**: each bot keeps its own permissions and projects; the chat has a budget of 12 messages between bots — at
@@ -683,7 +744,7 @@ handle and workspace always show in Settings; renaming the bot in Brigadir does 
 - A bot can look around read-only and suggest work: `Find suggestions` in its chat or Overview, or on a schedule
   (`Scheduled checks` in its settings, off by default).
 - A suggestion is a specific recommendation with its project, evidence and date (`Quarantine 3 flaky tests · choice ·
-  4 failures without a code change · Dec 14`), a 72–84 px row with `Add to Todo` and `Start task…` of the same weight and `⋯`
+4 failures without a code change · Dec 14`), a 72–84 px row with `Add to Todo` and `Start task…` of the same weight and `⋯`
   (`Dismiss`, `Don’t suggest this again`, `View evidence`). `Add to Todo` → `In Todo · choice › Inbox` with `Open` ·
   `Undo` ([Todo](todo-and-slack-inbox.md)); `Start task…` opens the New task sheet filled in. With the Todo module off,
   `Add to Todo` is not shown. The second line shows project · short evidence · localized date. Truncate
@@ -709,7 +770,8 @@ handle and workspace always show in Settings; renaming the bot in Brigadir does 
 
 Every action a bot takes is recorded with its source, outcome, time and destination in
 `~/.brigadir/bots/<id>/activity.jsonl` (`{at, kind, source, outcome, destination?, trigger?, task?, chat?}`; kinds
-`posted`, `started-task`, `replied`, `handed-over`, `checked`, `skipped`, `failed`, `remembered`). It feeds Recent
+`posted`, `started-task`, `replied`, `asked`, `handed-over`, `checked`, `skipped`, `failed`, `remembered`). `asked` is a
+post or a task that waits for the person's approval, shown as `Asked for approval`. It feeds Recent
 activity, `View all` (grouped by day) and All bots' `Since your last visit`; it does not depend on an agent. The
 notification center shows a projection of it (below). Trigger runs keep their own history.
 Each write keeps at most 5,000 entries. The window receives the newest 200, with counts and task references
@@ -729,18 +791,18 @@ When a turn ends its requests retire, except for independent [handoff proposals]
 One live request, several views: the bot's Needs you, All bots and the notification center show the same request, and
 answering it anywhere resolves it everywhere (checked live, as center answers are).
 
-| Event | Needs you | Rail count | Center history |
-| --- | --- | --- | --- |
-| A post waiting for approval | yes | yes | yes |
-| A question for the person | yes | yes | yes |
-| A task proposal waiting | yes | yes | yes |
-| A missed run with `If missed: Ask` | yes | yes | yes |
-| Lost access that needs reconnecting | yes | yes | yes |
-| A PR `Ready for you` ([PR reviewer](#pr-reviewer-ready)) | yes | yes | yes |
-| An investigation in progress, a finished check, a new suggestion | no | no | yes |
-| A temporary connection failure | no | no | yes |
+| Event                                                            | Needs you | Rail count | Center history |
+| ---------------------------------------------------------------- | --------- | ---------- | -------------- |
+| A post waiting for approval                                      | yes       | yes        | yes            |
+| A question for the person                                        | yes       | yes        | yes            |
+| A task proposal waiting                                          | yes       | yes        | yes            |
+| A missed run with `If missed: Ask`                               | yes       | yes        | yes            |
+| Lost access that needs reconnecting                              | yes       | yes        | yes            |
+| A PR `Ready for you` ([PR reviewer](#pr-reviewer-ready))         | yes       | yes        | yes            |
+| An investigation in progress, a finished check, a new suggestion | no        | no         | yes            |
+| A temporary connection failure                                   | no        | no         | yes            |
 
-The rail counts distinct requests; the Dock badge does not count a request twice when its task already counts it. No
+The rail counts [cases](#cases) that need the person; the Dock badge does not count a request twice when its task already counts it. No
 window is raised, nothing navigates by itself, and an unresolved event is not notified again.
 
 <a id="offline"></a>
@@ -756,7 +818,7 @@ window is raised, nothing navigates by itself, and an unresolved event is not no
   `Paused`, `Access lost`.
 - **Back after a gap** (the app was closed or the computer slept past a trigger's slot): a banner on top of All bots and
   the affected bots' Overview — `Brigadir was offline for 8 hr.`, `2 scheduled runs were missed.`, `Slack mentions may
-  have been missed.` — with `Review missed runs`. Schedules follow their `If missed`; a trigger that posts to Slack
+have been missed.` — with `Review missed runs`. Schedules follow their `If missed`; a trigger that posts to Slack
   defaults to `Ask` (a late digest in a channel can mislead). GitHub rebaselines as described under [events](#trigger-sources); Notion by its cursor; Slack mentions sent while the app was closed are lost and
   the banner warns about them for bots with Slack access or a Slack trigger. A timer independent of the trigger queue records the last active time.
   Only startup and system resume after suspend can report a gap. A delayed timer or a busy queue cannot.
@@ -781,7 +843,7 @@ window is raised, nothing navigates by itself, and an unresolved event is not no
   Deleting the bot closes the connection before removing its folder. Its app remains reserved until deletion
   succeeds. A failed deletion restores the connection in its previous mode.
 - `Delete bot…` asks: **`Delete Scout?`** `Scout’s chats, private memory and triggers will be deleted. Existing tasks
-  and shared memory will stay. The Slack app will remain in your workspace.` · `Cancel` · `Delete bot`. The bot leaves the list as deletion starts. Its chats close and pending writes settle before the
+and shared memory will stay. The Slack app will remain in your workspace.` · `Cancel` · `Delete bot`. The bot leaves the list as deletion starts. Its chats close and pending writes settle before the
   folder is removed. Tasks keep `Started by Scout` readable. Brigadir cannot be deleted.
 - `Duplicate bot…` copies identity, instructions, projects, agent, permissions and triggers (paused), not chats,
   memory or Slack.
@@ -800,7 +862,7 @@ agent, and tells the person when a PR is ready for their review. Scout coordinat
 
 - Triggers (off until the person turns them on): `Review requested from you`; `PR opened` and `Ready for review`, both
   with `Only PRs from Brigadir tasks` on. Scopes that combine: `Waiting for you` (your review was asked), `From
-  Brigadir tasks` (`task.pullRequests`), `Other pull requests` (off by default; `Authors` filter). Drafts and bot
+Brigadir tasks` (`task.pullRequests`), `Other pull requests` (off by default; `Authors` filter). Drafts and bot
   authors are excluded by default. Include bots opts into bot authors. Other pull requests uses the Authors filter.
 - Discovery is the [PR watch](pull-requests-and-ci.md#pr-watch) every minute while the Pull requests module is on; no
   extra polling, webhooks or connection. Once Scout takes a PR it follows it through later commits, even if the review
@@ -823,19 +885,19 @@ agent, and tells the person when a PR is ready for their review. Scout coordinat
   posting is turned on. A failed post becomes a draft.
 - **Rework**, by who owns the PR:
 
-  | PR | Where findings go |
-  | --- | --- |
-  | from a live Brigadir task | one batch to that task's agent (PR, reviewed commit, locations, finding ids); private findings stay private; the task's permissions decide whether a push needs confirmation |
-  | the person's own, no live task | the person, with `Hand to the agent to fix` in [Finish review](pull-requests-and-ci.md#finish-review) |
-  | a teammate's | GitHub: drafts (`Save drafts`), eligible comments (`Leave a comment`), or `Request changes` |
-  | a teammate with a verified Slack identity | optionally one short DM from the bot after GitHub got the feedback, including drafts the person sent |
+  | PR                                        | Where findings go                                                                                                                                                            |
+  | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+  | from a live Brigadir task                 | one batch to that task's agent (PR, reviewed commit, locations, finding ids); private findings stay private; the task's permissions decide whether a push needs confirmation |
+  | the person's own, no live task            | the person, with `Hand to the agent to fix` in [Finish review](pull-requests-and-ci.md#finish-review)                                                                        |
+  | a teammate's                              | GitHub: drafts (`Save drafts`), eligible comments (`Leave a comment`), or `Request changes`                                                                                  |
+  | a teammate with a verified Slack identity | optionally one short DM from the bot after GitHub got the feedback, including drafts the person sent                                                                         |
 
 - `Request changes`: `Never` · `Ask before sending` (default; `Finish review` with `What GitHub gets`) ·
   `Automatically` (only with direct posting, the global `prComments` given to the agent and the repo allowed; only for
   a verified blocking defect). When line comments are posted, the formal review is a short summary pointing to them.
 - **Re-review**: a new head queues one review of the difference from the last reviewed head (a rewritten branch: a full
   one); pushes during a review collapse into one; earlier findings are checked against the new head (`fixed`, `still
-  open`, `your call`). A thread resolved on GitHub is not proof of a fix. While the agent needs the person the
+open`, `your call`). A thread resolved on GitHub is not proof of a fix. While the agent needs the person the
   latest head waits as `Waiting for you` in Needs you. The review runs when the agent is idle after the answer.
   The prompt carries a unique round ID. Only the matching turn’s start and end establish its result.
 - The reviewer ends the requested turn with an explicit verdict for that head and a disposition for each earlier
@@ -855,7 +917,7 @@ re-review is pending. A required human approval does not block it. An earlier ch
 account reads `Ready for you · Review your change request`; Scout never approves to clear it.
 
 - One live [Needs you](#attention) request per PR and head: `choice #412 · Fix checkout rounding`, `Ready for you · 2
-  findings fixed · Checks passed`, `Open PR` · `Open the review` (the PR with its agent's chat). Optional Slack DM: `Ready for you · choice #412`.
+findings fixed · Checks passed`, `Open PR` · `Open the review` (the PR with its agent's chat). Optional Slack DM: `Ready for you · choice #412`.
 - `I’ll review it`, sending the review from the modal (including Scout’s drafts) or the person’s GitHub verdict
   clears the ready or draft request for that head. `Reviewed by you` appears in Done today. Supervision continues
   without a `Review stopped` notice. A new head queues a review again. Opening the PR alone leaves the request
@@ -869,12 +931,12 @@ A PR shows once, in its highest group, in the PR list row look (state glyph, tit
 reason`; hover `Open the review` · `⋯`, expanded: author, reviewed commit, `Round 2 of 3`, open findings, comments,
 drafts, last activity):
 
-| Group | States |
-| --- | --- |
-| `Needs you` | `Ready for you`, `2 drafts for you`, `Waiting for you`, `Your call`, `Budget reached`, `Review failed` |
-| `In progress` | `Queued`, `Reviewing · Round 1`, `Checking fixes · Round 2` |
-| `Waiting` | `Agent fixing · 2 findings`, `Waiting for author`, `CI running`, `Checks failed`, `Merge conflict`, `Draft` |
-| `Done today` | `Merged`, `Closed`, `Reviewed by you`, `Stopped` |
+| Group         | States                                                                                                      |
+| ------------- | ----------------------------------------------------------------------------------------------------------- |
+| `Needs you`   | `Ready for you`, `2 drafts for you`, `Waiting for you`, `Your call`, `Budget reached`, `Review failed`      |
+| `In progress` | `Queued`, `Reviewing · Round 1`, `Checking fixes · Round 2`                                                 |
+| `Waiting`     | `Agent fixing · 2 findings`, `Waiting for author`, `CI running`, `Checks failed`, `Merge conflict`, `Draft` |
+| `Done today`  | `Merged`, `Closed`, `Reviewed by you`, `Stopped`                                                            |
 
 The PR panel shows `Watched by Scout` beside the review's watch control; the row menu adds `Pause reviews` and `Stop
 watching`.
@@ -883,13 +945,13 @@ watching`.
 
 ### Limits and stopping
 
-| Limit | Default | At the limit |
-| --- | --- | --- |
-| Concurrent reviews | 2 | the rest queue |
-| Review rounds per PR | 3 | `Your call` with `Review again` · `Stop watching` |
-| Task budget | 500k tokens per provider | the existing `Budget reached` card |
-| Waiting for the author | 7 days | `No new commits for 7 days` · `Keep watching` · `Stop watching` |
-| Reminders to authors | 0 | — |
+| Limit                  | Default                  | At the limit                                                    |
+| ---------------------- | ------------------------ | --------------------------------------------------------------- |
+| Concurrent reviews     | 2                        | the rest queue                                                  |
+| Review rounds per PR   | 3                        | `Your call` with `Review again` · `Stop watching`               |
+| Task budget            | 500k tokens per provider | the existing `Budget reached` card                              |
+| Waiting for the author | 7 days                   | `No new commits for 7 days` · `Keep watching` · `Stop watching` |
+| Reminders to authors   | 0                        | —                                                               |
 
 A round is one review of a published head; a failed launch or a repeated delivery is not one. CI failures on Brigadir
 tasks use the [two-attempt CI policy](autonomy.md); Scout starts no repair loop. Merged or closed PRs stop at once;
@@ -935,8 +997,8 @@ for the load. Other records and bots continue working.
 - `~/.brigadir/bots/offline.json` holds the last active time and undismissed missed slots per bot.
 - `~/.brigadir/bots/bots.json` — `{schemaVersion, order: [id]}`.
 - `~/.brigadir/bots/<id>/bot.json` — `{schemaVersion, id, name, icon, instructions, template, projects, agent,
-  permissions, slack: {mode: 'brigadir' | 'own', handle?, team?, teamId?, appId?, memberId?, step?, deferred?}, access: {people}, paused, collapsed,
-  panel: {width, open, tab}, folded?, visited?, scheduledChecks, settings?}` ([rule 10](../../AGENTS.md)); beside it `chats/`,
+permissions, slack: {mode: 'brigadir' | 'own', handle?, team?, teamId?, appId?, memberId?, step?, deferred?}, access: {people}, paused, collapsed,
+panel: {width, open, tab, list?}, folded?, visited?, scheduledChecks, settings?}` ([rule 10](../../AGENTS.md)); beside it `chats/`,
   `triggers/`, `prs/`, `activity.jsonl`, `suggestions.json`, `memory.json` (its own layer), `slack/` (sealed tokens of
   an own app).
 - Brigadir is `~/.brigadir/bots/brigadir/bot.json` for its panel, pause, visit and fold state; its chats, shared memory, setups and

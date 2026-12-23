@@ -1165,3 +1165,76 @@ it.each(['New page', 'Status changed to…'] as const)(
 		expect(h.tasks).toHaveLength(event === 'New page' ? 1 : 2);
 	}
 );
+// spec/bots#passed-over
+it('keeps an event a filter turned away with its reason, once and across a restart', async () => {
+	const h = await harness();
+	await h.create({
+		...base,
+		listensTo: 'github',
+		event: 'CI failed',
+		filters: { branch: 'release/*' },
+	});
+	await h.engine.github('p', snapshot('pending'));
+	await h.engine.github('p', snapshot('fail'));
+	await h.engine.github('p', snapshot('fail'));
+	expect(h.tasks).toHaveLength(0);
+	const heard = [
+		expect.objectContaining({
+			miss: 'branch',
+			project: 'p',
+			pr: expect.objectContaining({ repo: 'x/y', number: 42, branch: 'dev' }),
+		}),
+	];
+	expect((await h.views())[0]).toMatchObject({ heardCount: 1, heard, runs: [] });
+	expect((await new TriggerEngine(h.deps).views('scout'))[0]?.heard).toEqual(heard);
+});
+it('names the filter of a Brigadir event and ignores events of another kind', async () => {
+	const h = await harness();
+	h.scout.projects = ['p', 'q'];
+	await h.create();
+	await h.engine.receive({ ...event(), project: 'q' });
+	await h.engine.receive({ ...event('two'), project: 'q', event: 'Task finished' });
+	expect((await h.views())[0]?.heard).toEqual([
+		expect.objectContaining({ key: 'one', miss: 'project', project: 'q' }),
+	]);
+});
+// spec/bots#case-page, spec/bots#activity
+it('sends the text the person changed and journals the wait as asked', async () => {
+	const h = await harness();
+	const post = vi.fn(async (..._args: unknown[]) => 'https://acme.slack.com/archives/C1/p1');
+	Object.assign(h.deps, {
+		slackAccount: () => 'T/U',
+		compose: async () => 'Draft',
+		post,
+	});
+	await h.create({
+		...base,
+		action: {
+			kind: 'post',
+			target: 'channel',
+			channel: '#releases',
+			approval: 'ask',
+			instructions: 'say it',
+		},
+	});
+	await h.engine.receive(event());
+	await vi.waitFor(async () => expect((await h.engine.state(h.scout)).requests).toHaveLength(1));
+	expect(h.deps.record).toHaveBeenLastCalledWith(
+		'scout',
+		expect.objectContaining({ kind: 'asked' })
+	);
+	await h.engine.command({
+		kind: 'trigger',
+		id: 'scout',
+		trigger: 'check',
+		op: 'approve',
+		key: 'one',
+		text: 'Better words',
+	});
+	expect(post).toHaveBeenCalledWith(h.scout, expect.objectContaining({ text: 'Better words' }));
+	expect((await h.views())[0]?.runs[0]).toMatchObject({
+		outcome: 'Completed',
+		approved: true,
+		edited: true,
+	});
+});

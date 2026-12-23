@@ -177,5 +177,6 @@ export * from './workspace-move';
 export * from './agent-worktree';
 export * from './voice';
 export * from './bot-triggers';
+export * from './bot-queue';
 export * from './trigger-sources';
 export * from './bot-dispatch';

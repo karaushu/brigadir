@@ -10,6 +10,8 @@ import {
 	type ComponentProps,
 } from 'react';
 import {
+	type TriggerMiss,
+	isAutonomyLevel,
 	brigadirBotId,
 	brigadirEvents,
 	githubEvents,
@@ -54,6 +56,13 @@ import { FormRow } from './ui/FormRow';
 import { MenuItem, MenuPopover } from './ui/Popover';
 import { ScheduleEditor } from './ui/ScheduleEditor';
 import { RunLine } from './ui/RunRow';
+import { GaugeGlyph } from './ui/Glyph';
+import {
+	autonomyChoices,
+	autonomyFallback,
+	autonomyGaugeShare,
+	autonomyLevelName,
+} from './autonomy-ui';
 import { showToast, toastError } from './ui/Toast';
 import { useWorkspace } from './store';
 import { botName } from './bots-data';
@@ -117,6 +126,18 @@ const actionName = (l: Locale, a: TriggerAction) =>
 					: 'Start a task'
 				: 'Reply in chat'
 	);
+/** spec/bots#passed-over */
+const missNames: Record<TriggerMiss, MessageKey> = {
+	repo: 'Another repo',
+	bot: 'A bot’s pull request',
+	fromTasks: 'Not from a Brigadir task',
+	branch: 'Another branch',
+	author: 'Another author',
+	project: 'Another project',
+	startedBy: 'Started by another bot',
+	list: 'Another list',
+	tag: 'Another tag',
+};
 const date = (l: Locale, at?: string) =>
 	at
 		? new Intl.DateTimeFormat(l, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(at))
@@ -675,6 +696,7 @@ function Detail({ v }: { v: TriggerView }) {
 								? 'Waiting'
 								: 'Active';
 	const run = () => void command(p, v, 'run');
+	const globalAutonomy = useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback;
 	const [older, setOlder] = useState<TriggerView['runs']>([]);
 	const [loading, setLoading] = useState(false);
 	const count = v.runCount ?? v.runs.length;
@@ -792,6 +814,19 @@ function Detail({ v }: { v: TriggerView }) {
 							</dd>
 							<dt>{t(l, 'Approval')}</dt>
 							<dd>{t(l, v.action.approval === 'ask' ? 'Ask in Brigadir' : 'Start')}</dd>
+							{!v.action.review && (
+								<>
+									<dt>{t(l, 'Autonomy')}</dt>
+									<dd>
+										{v.action.task.autonomy
+											? autonomyLevelName(l, v.action.task.autonomy)
+											: t(l, 'As in Settings · {level}').replace(
+													'{level}',
+													autonomyLevelName(l, globalAutonomy.level)
+												)}
+									</dd>
+								</>
+							)}
 						</>
 					) : v.action.kind === 'post' ? (
 						<PostFacts action={v.action} />
@@ -812,6 +847,40 @@ function Detail({ v }: { v: TriggerView }) {
 						<Button onClick={() => void command(p, v, 'skip')}>{t(l, 'Skip')}</Button>
 						<Button onClick={() => void command(p, v, 'catchUp')}>{t(l, 'Run once')}</Button>
 					</div>
+				)}
+				{v.heard && (
+					<section data-passed-over>
+						<h3>
+							{t(l, 'Passed over')} · {(v.heardCount ?? v.heard.length).toLocaleString(l)}
+						</h3>
+						{v.heard.map((event) => (
+							<RunLine
+								key={event.key}
+								time={new Date(event.at).toLocaleTimeString(l, {
+									hour: '2-digit',
+									minute: '2-digit',
+									hourCycle: 'h23',
+								})}
+								glyph={{ name: 'filter', tone: 'var(--fg3)' }}
+								label={
+									event.pr
+										? ['#' + event.pr.number, event.pr.title].filter(Boolean).join(' · ')
+										: (p.projects.find((project) => project.id === event.project)?.name ??
+											triggerWhen(l, v, botName(p.view.bot, l)))
+								}
+								reason={[
+									t(l, missNames[event.miss]),
+									event.miss === 'branch' && event.pr?.branch,
+									event.miss === 'author' && event.pr && '@' + event.pr.author,
+									date(l, event.at),
+								]
+									.filter(Boolean)
+									.join(' · ')}
+								title={event.pr && t(l, 'Open PR')}
+								open={event.pr ? () => void window.brigadir.openWebLink(event.pr!.url) : undefined}
+							/>
+						))}
+					</section>
 				)}
 				<h3>
 					{t(l, 'Runs')} · {count.toLocaleString(l)}
@@ -855,7 +924,7 @@ function Detail({ v }: { v: TriggerView }) {
 										l,
 										bad && v.action.kind === 'post'
 											? 'Could not post to Slack.'
-											: r.link
+											: r.link || (r.post && r.outcome === 'Completed')
 												? 'Post to Slack'
 												: r.outcome === 'Completed'
 													? r.destination
@@ -1180,6 +1249,7 @@ function Editor({ value: v }: { value: Trigger }) {
 	const key = localKey(id, v.id);
 	const project = a.kind === 'task' ? a.project : '';
 	const launch = a.kind === 'task' ? a.task.launch : undefined;
+	const globalAutonomy = useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback;
 	const [defaults, setDefaults] = useState<TaskLaunch | null>(null);
 	useEffect(() => {
 		void window.brigadir
@@ -1758,6 +1828,43 @@ function Editor({ value: v }: { value: Trigger }) {
 								});
 							}}
 						/>
+						{!a.review && a.task.transport === 'gui' && (
+							<Field
+								label="Autonomy"
+								value={a.task.autonomy ?? 'settings'}
+								icon={
+									<GaugeGlyph
+										size={14}
+										share={autonomyGaugeShare(
+											a.task.autonomy ?? globalAutonomy.level,
+											globalAutonomy.custom
+										)}
+									/>
+								}
+								options={[
+									{
+										value: 'settings',
+										label: t(l, 'As in Settings · {level}').replace(
+											'{level}',
+											autonomyLevelName(l, globalAutonomy.level)
+										),
+									},
+									...autonomyChoices(globalAutonomy.custom).map((level) => ({
+										value: level,
+										label: autonomyLevelName(l, level),
+									})),
+								]}
+								change={(value) => {
+									const { autonomy, ...task } = a.task;
+									patch({
+										action: {
+											...a,
+											task: isAutonomyLevel(value) ? { ...task, autonomy: value } : task,
+										},
+									});
+								}}
+							/>
+						)}
 						<Field
 							label="Approval"
 							value={a.approval}

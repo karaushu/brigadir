@@ -1,0 +1,209 @@
+/* spec/bots#case-page: the title strip, the case's head with its answers, then the text beside its facts. */
+.head {
+	flex: none;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px 12px;
+	padding: 20px 28px 16px;
+	border-bottom: var(--hairline) solid var(--hair);
+}
+.name {
+	flex: 1 1 280px;
+	min-width: 0;
+}
+.name h1 {
+	margin: 0;
+	font-size: var(--text-18);
+	line-height: 24px;
+	font-weight: 650;
+	letter-spacing: -0.3px;
+	overflow-wrap: anywhere;
+}
+.name p {
+	margin: 2px 0 0;
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
+}
+.name p b {
+	font-weight: 600;
+}
+.name p b[data-tone='you'] {
+	color: var(--amber);
+}
+.name p b[data-tone='good'] {
+	color: var(--green);
+}
+.name p b[data-tone='live'] {
+	color: var(--accent);
+}
+.nav,
+.answers {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+}
+.answers {
+	gap: 8px;
+}
+.nav small {
+	margin-right: 4px;
+	font-size: var(--text-12);
+	font-variant-numeric: tabular-nums;
+	color: var(--fg3);
+}
+.nav [data-case-next] svg {
+	transform: rotate(-90deg);
+}
+.body {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: 22px 28px 28px;
+	container-type: inline-size;
+	animation: var(--motion-fade);
+}
+.columns {
+	display: flex;
+	align-items: flex-start;
+	gap: 32px;
+}
+.main {
+	flex: 1;
+	min-width: 0;
+	max-width: 720px;
+	display: flex;
+	flex-direction: column;
+	gap: 26px;
+}
+.side {
+	flex: none;
+	width: 260px;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+@container (max-width: 760px) {
+	.columns {
+		flex-direction: column;
+		align-items: stretch;
+	}
+	.side {
+		width: auto;
+	}
+}
+.title {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-height: 28px;
+	margin-bottom: 8px;
+}
+.title h2 {
+	margin: 0;
+	font-size: var(--text-13);
+	line-height: 18px;
+	font-weight: 600;
+}
+.text {
+	margin: 0;
+	padding: 12px 14px;
+	border-radius: 12px;
+	background: var(--tint);
+	font-size: var(--text-14);
+	line-height: 1.5;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.text + form,
+.text + div {
+	margin-top: 10px;
+}
+.editor {
+	width: 100%;
+	box-sizing: border-box;
+	min-height: 140px;
+	resize: vertical;
+}
+.steps {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	counter-reset: step;
+}
+.steps li {
+	position: relative;
+	padding-left: 32px;
+	counter-increment: step;
+	font-size: var(--text-13);
+	line-height: 19px;
+}
+.steps li::before {
+	content: counter(step);
+	position: absolute;
+	left: 0;
+	top: 0;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--tint2);
+	font-size: var(--text-11);
+	line-height: 20px;
+	font-weight: 600;
+	text-align: center;
+	color: var(--fg2);
+}
+.steps b {
+	display: block;
+	font-weight: 500;
+}
+.steps small {
+	display: block;
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
+	overflow-wrap: anywhere;
+}
+.card {
+	padding: 12px 14px;
+	border-radius: 12px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	overflow-wrap: anywhere;
+}
+.card h3 {
+	margin: 0 0 4px;
+	font-size: var(--text-12);
+	line-height: 16px;
+	font-weight: 500;
+	color: var(--fg2);
+}
+.card p {
+	margin: 0;
+}
+.marks {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px;
+	margin: 6px 0;
+	color: var(--green);
+}
+.marks [data-answer='edited'] {
+	color: var(--amber);
+}
+.marks [data-answer='declined'] {
+	color: var(--red);
+}
+.links {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}

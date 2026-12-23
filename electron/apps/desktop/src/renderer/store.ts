@@ -58,11 +58,15 @@ type State = {
 		tab?: { tab: BotPanelTab; lit?: string | null; at: number };
 		/** spec/bots#all-bots: the All bots column is open. */
 		all?: boolean;
+		/** spec/bots#case-page: the case in the main area, in place of a chat. */
+		case?: string;
 	} | null;
 	openBrigadir(chat?: string | null, ask?: string, project?: string): void;
 	/** spec/bots#sidebar: a bot's chat (null — its first-chat screen), optionally with its panel on a tab. */
 	openBot(bot: string, chat?: string | null, tab?: BotPanelTab, lit?: string | null): void;
 	openAllBots(): void;
+	/** spec/bots#case-page: a case by its id. */
+	openCase(id: string): void;
 	/** spec/bots#memory: Brigadir with its panel on Memory. */
 	openMemory(lit?: string | null): void;
 	closeBrigadir(): void;
@@ -191,6 +195,16 @@ export const useWorkspace = create<State>((set, get) => ({
 	openAllBots: () =>
 		set((state) => ({
 			brigadir: { bot: state.brigadir?.bot ?? brigadirBotId, chat: null, all: true },
+			todo: null,
+			selectedTask: null,
+			mainTree: null,
+			notes: null,
+			schedules: null,
+			slack: null,
+		})),
+	openCase: (id) =>
+		set((state) => ({
+			brigadir: { bot: state.brigadir?.bot ?? brigadirBotId, chat: null, case: id },
 			todo: null,
 			selectedTask: null,
 			mainTree: null,

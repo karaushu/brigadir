@@ -5,6 +5,8 @@ import {
 	type NotionEvent,
 	githubEvents,
 	slackTriggerEvents,
+	triggerMisses,
+	type TriggerMiss,
 	type GithubEvent,
 	type SlackTriggerEvent,
 	type RepoBaseline,
@@ -120,7 +122,20 @@ export const triggerOutcomes = [
 	'Completed',
 	'Covered',
 ] as const;
+/** The PR a run is about, as facts for its case (spec/bots#case-page). */
+export type TriggerSubject = { repo: string; number: number; title?: string; url: string };
+/** spec/bots#passed-over: an event of the trigger's kind that a filter turned away. */
+export type HeardEvent = {
+	key: string;
+	at: string;
+	miss: TriggerMiss;
+	project?: string;
+	pr?: TriggerSubject & { author: string; branch: string };
+};
 export type TriggerRun = {
+	event?: TriggerSubject;
+	/** The person changed the text before it was sent. */
+	edited?: boolean;
 	sourceProject?: string;
 	eventKey: string;
 	at: string;
@@ -140,6 +155,8 @@ export type TriggerView = Omit<Trigger, 'baseline'> & {
 	offers?: { number: number; url: string; repo: string }[];
 	runs: TriggerRun[];
 	runCount?: number;
+	heard?: HeardEvent[];
+	heardCount?: number;
 	failed: boolean;
 	completed: boolean;
 	next?: string;
@@ -350,6 +367,27 @@ export function isTrigger(v: unknown): v is Trigger {
 		(v.listensTo === 'github' || v.listensTo === 'notion') && v.event === 'Template' && v.paused
 	);
 }
+function isSubject(v: unknown): v is TriggerSubject {
+	return (
+		isRecord(v) &&
+		label(v.repo, 512) &&
+		Number.isSafeInteger(v.number) &&
+		(v.title === undefined || label(v.title, 240)) &&
+		typeof v.url === 'string' &&
+		v.url.startsWith('https://')
+	);
+}
+export function isHeardEvent(v: unknown): v is HeardEvent {
+	return (
+		isRecord(v) &&
+		label(v.key, 600) &&
+		date(v.at) &&
+		triggerMisses.some((k) => k === v.miss) &&
+		(v.project === undefined || isId(v.project)) &&
+		(v.pr === undefined ||
+			(isRecord(v.pr) && label(v.pr.author, 512) && label(v.pr.branch, 512) && isSubject(v.pr)))
+	);
+}
 export function isTriggerRun(v: unknown): v is TriggerRun {
 	return (
 		isRecord(v) &&
@@ -360,6 +398,8 @@ export function isTriggerRun(v: unknown): v is TriggerRun {
 		(v.link === undefined ||
 			(typeof v.link === 'string' && /^https:\/\/(?:[\w-]+\.)*slack\.com\//i.test(v.link))) &&
 		(v.approved === undefined || typeof v.approved === 'boolean') &&
+		(v.edited === undefined || typeof v.edited === 'boolean') &&
+		(v.event === undefined || isSubject(v.event)) &&
 		(v.retry === undefined ||
 			(isRecord(v.retry) &&
 				label(v.retry.data, 300000) &&
@@ -408,25 +448,36 @@ export function isTriggerCommand(v: unknown): v is TriggerCommand {
 		case 'another':
 		case 'dismiss':
 		case 'approve':
-			return isId(v.trigger) && label(v.key, 600) && (v.op !== 'send' || label(v.text, 12000));
+			return (
+				isId(v.trigger) &&
+				label(v.key, 600) &&
+				(v.op !== 'send' || label(v.text, 12000)) &&
+				(v.op !== 'approve' || v.text === undefined || label(v.text, 40000))
+			);
 		default:
 			return false;
 	}
 }
-export function triggerMatches(rule: Trigger, e: TriggerEvent) {
-	const f = rule.filters;
+/** The trigger listens to this kind of event, whatever its filters say. */
+export function triggerHears(rule: Trigger, e: TriggerEvent) {
 	return (
 		!rule.watch &&
 		!rule.paused &&
 		!rule.draft &&
 		rule.listensTo === 'brigadir' &&
-		rule.event === e.event &&
-		(!f.project || f.project.split(',').includes(e.project ?? '')) &&
-		(!f.startedBy || f.startedBy === e.startedBy) &&
-		(!f.list || f.list === e.list) &&
-		(!f.tag || e.tags?.includes(f.tag.replace(/^#/, '').toLowerCase()) === true)
+		rule.event === e.event
 	);
 }
+/** The first filter this event fails; null — it fits. */
+export function triggerMiss({ filters: f }: Trigger, e: TriggerEvent): TriggerMiss | null {
+	if (f.project && !f.project.split(',').includes(e.project ?? '')) return 'project';
+	if (f.startedBy && f.startedBy !== e.startedBy) return 'startedBy';
+	if (f.list && f.list !== e.list) return 'list';
+	if (f.tag && !e.tags?.includes(f.tag.replace(/^#/, '').toLowerCase())) return 'tag';
+	return null;
+}
+export const triggerMatches = (rule: Trigger, e: TriggerEvent) =>
+	triggerHears(rule, e) && triggerMiss(rule, e) === null;
 export function triggerOverlap(a: Trigger, b: Trigger) {
 	if (
 		a.action.kind !== 'task' ||

@@ -152,3 +152,8 @@
 .bot .chat:has(.from) {
 	height: auto;
 }
+/* spec/bots#sidebar: what the list shows. */
+.lists {
+	flex: none;
+	padding: 0 12px 8px;
+}

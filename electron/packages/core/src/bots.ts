@@ -31,7 +31,10 @@ export const botPanelTabs = ['overview', 'triggers', 'memory', 'settings'] as co
 export type BotPanelTab = (typeof botPanelTabs)[number];
 /** spec/bots#main-area: the panel's width — 320–500, 400 by default. */
 export const botPanelWidth = { min: 320, max: 500, default: 400 } as const;
-export type BotPanel = { width: number; open: boolean; tab: BotPanelTab };
+/** spec/bots#sidebar: what the section's list shows; Brigadir's panel keeps the choice. */
+export const botLists = ['cases', 'bots'] as const;
+export type BotList = (typeof botLists)[number];
+export type BotPanel = { width: number; open: boolean; tab: BotPanelTab; list?: BotList };
 /** spec/bots#slack: `brigadir` — through Brigadir's app (the default); `own` — the bot's own Slack app. */
 export const botSlackSteps = [
 	'create',
@@ -139,6 +142,8 @@ export const botActivityKinds = [
 	'posted',
 	'started-task',
 	'replied',
+	/** spec/bots#activity: a post or a task waits for the person's approval. */
+	'asked',
 	'handed-over',
 	'checked',
 	'skipped',
@@ -379,6 +384,7 @@ function isPanel(value: unknown): value is BotPanel {
 		typeof value.width === 'number' &&
 		Number.isFinite(value.width) &&
 		typeof value.open === 'boolean' &&
+		(value.list === undefined || botLists.includes(value.list as BotList)) &&
 		botPanelTabs.includes(value.tab as BotPanelTab)
 	);
 }
@@ -633,6 +639,7 @@ export function isBotAction(value: unknown): value is BotAction {
 				(value.panel.width === undefined ||
 					(typeof value.panel.width === 'number' && Number.isFinite(value.panel.width))) &&
 				(value.panel.open === undefined || typeof value.panel.open === 'boolean') &&
+				(value.panel.list === undefined || botLists.includes(value.panel.list as BotList)) &&
 				(value.panel.tab === undefined || botPanelTabs.includes(value.panel.tab as BotPanelTab))
 			);
 		case 'move':

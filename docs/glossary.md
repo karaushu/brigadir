@@ -697,6 +697,8 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Bots | Боти | The rail section and its list; Brigadir is the first bot. | «Асистенти», «Агенти» (an agent runs a task) |
 | bot | бот | A named Brigadir with its own instructions, projects, permissions and triggers. Never a task or a foreman. | «асистент» |
 | All bots | Усі боти | The row and screen with every bot's requests, activity and work. | |
+| case · Cases | справа · Справи | One thing a bot is busy with; the segment beside `Bots` in the section's list. | «Інцидент», «Кейс» |
+| Passed over | Пропущені події | Events a trigger's filter turned away. | «Ігноровані» |
 | New bot… | Новий бот… | | «Створити бота» |
 | Bot icon | Іконка бота | The picker; same as the project icon's. | «Аватар» |
 | Instructions | Інструкції | What the bot is for and how it works, in the person's words. | «Хто він», «Промпт» |

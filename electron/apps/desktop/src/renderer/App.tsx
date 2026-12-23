@@ -32,7 +32,8 @@ import {
 	setupInProgress,
 	brigadirBotId,
 	botPanelWidth,
-	botRequests,
+	botCases,
+	casesNeeding,
 } from '@brigadir/core';
 import {
 	ArchiveHeaderButton,
@@ -61,6 +62,7 @@ import { AttentionPill } from './ui/AttentionPill';
 import { SidebarBots } from './SidebarBots';
 import { SuggestionActions } from './ui/SuggestionRow';
 import { AllBots } from './BotOverview';
+import { BotCase } from './BotCase';
 import { BotWindow } from './BotWindow';
 import { NewBot } from './NewBot';
 import { BotDirectory, useBots } from './bots-data';
@@ -399,6 +401,22 @@ export function App() {
 			)
 		: 0;
 	const botView = bots?.bots[botIndex] ?? null;
+	// spec/bots#cases: worked out once — the rail counts them, the sidebar lists them, the page walks them.
+	const cases = useMemo(
+			() => botCases(bots?.bots ?? [], workspace?.tasks ?? []),
+			[bots, workspace?.tasks]
+		),
+		botList = bots?.bots.find(({ bot }) => bot.id === brigadirBotId)?.bot.panel.list ?? 'cases';
+	const enterBots = useRef(() => {});
+	enterBots.current = () => {
+		const store = useWorkspace.getState(),
+			first = casesNeeding(cases)[0];
+		if (botList === 'bots') store.openBrigadir();
+		else if (first?.kind === 'joint') store.openBot(first.view.bot.id, first.chat.id);
+		else if (first) store.openCase(first.id);
+		else if ((bots?.bots.length ?? 0) > 1) store.openAllBots();
+		else store.openBrigadir();
+	};
 	const iconBot = botIcon ? bots?.bots.find((view) => view.bot.id === botIcon) : undefined;
 	// spec/settings-modules-and-onboarding#brigadir-chat-entry: `Ask Brigadir` and `Set up with Brigadir` in Settings open the section; Settings closes.
 	const brigadirOpened = useRef(brigadirRoute);
@@ -1275,7 +1293,7 @@ export function App() {
 					if (useWorkspace.getState().brigadir) setSidebarHidden((value) => !value);
 					else {
 						setSidebarHidden(false);
-						useWorkspace.getState().openBrigadir();
+						enterBots.current();
 					}
 				}
 				// spec/todo-and-slack-inbox#slack-inbox-entry: ⌃⌘7 opens Slack; there it hides and shows the sidebar.
@@ -1472,7 +1490,7 @@ export function App() {
 									}
 									counts={{
 										tasks: here.filter((item) => item.status === 'needs-you').length,
-										bots: botRequests(bots?.bots ?? []).length,
+										bots: casesNeeding(cases).length,
 										prs: railPRs.loaded ? queueNeeds(prAll) : 0,
 										slack: slackInbox.view?.waiting ?? 0,
 									}}
@@ -1499,7 +1517,7 @@ export function App() {
 											if (brigadirOpen) setSidebarHidden((value) => !value);
 											else {
 												setSidebarHidden(false);
-												openBrigadir();
+												enterBots.current();
 											}
 										} else if (id === 'slack') {
 											if (slackOpen) setSidebarHidden((value) => !value);
@@ -1566,6 +1584,20 @@ export function App() {
 											bot={botView?.bot.id ?? null}
 											chat={brigadirRoute.chat}
 											all={!!brigadirRoute.all}
+											list={botList}
+											groups={cases}
+											projects={workspace?.projects ?? []}
+											selectedCase={brigadirRoute.case ?? null}
+											onList={(list) =>
+												void window.brigadir
+													.botAction({ kind: 'panel', id: brigadirBotId, panel: { list } })
+													.catch(() => toastError(t(locale, 'Could not change the bot.')))
+											}
+											onCase={(item) =>
+												item.kind === 'joint'
+													? useWorkspace.getState().openBot(item.view.bot.id, item.chat.id)
+													: useWorkspace.getState().openCase(item.id)
+											}
 											onOpen={(bot, chat) => useWorkspace.getState().openBot(bot, chat)}
 											onAllBots={() => useWorkspace.getState().openAllBots()}
 											onRequests={(bot, chat) =>
@@ -2011,6 +2043,23 @@ export function App() {
 													onOpenChat={(id, bot) => useWorkspace.getState().openBot(bot, id)}
 												/>
 											</SuggestionActions.Provider>
+										</SurfaceBoundary>
+									) : brigadirOpen && brigadirRoute.case && bots ? (
+										<SurfaceBoundary
+											surface="project"
+											locale={locale}
+											resetKey={`case-${brigadirRoute.case}`}>
+											<BotCase
+												locale={locale}
+												bots={bots.bots}
+												groups={cases}
+												id={brigadirRoute.case}
+												projects={workspace?.projects ?? []}
+												tasks={workspace?.tasks ?? []}
+												onOpenTask={(key) =>
+													useWorkspace.getState().selectTask(key.projectId, key.id)
+												}
+											/>
 										</SurfaceBoundary>
 									) : brigadirOpen && botView ? (
 										<SurfaceBoundary

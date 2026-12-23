@@ -839,6 +839,33 @@ function Detail({ v }: { v: TriggerView }) {
 					<dt>{t(l, 'Instructions')}</dt>
 					<dd>{v.action.kind !== 'task' ? v.action.instructions : v.action.task.prompt}</dd>
 				</dl>
+				{!!v.rules?.length && (
+					<section data-trigger-rules>
+						<h3>
+							{t(l, 'Your rules')} · {v.rules.length.toLocaleString(l)}
+						</h3>
+						{v.rules.map((rule) => (
+							<div key={rule} className={s.rule} data-size="s">
+								<span>{rule}</span>
+								<Button
+									variant="ghost"
+									onClick={() =>
+										void window.brigadir
+											.botAction({
+												kind: 'trigger',
+												id: p.view.bot.id,
+												trigger: v.id,
+												op: 'dropRule',
+												text: rule,
+											})
+											.catch(() => toastError(t(l, 'Could not change the rule.')))
+									}>
+									{t(l, 'Remove')}
+								</Button>
+							</div>
+						))}
+					</section>
+				)}
 				{v.pending && (
 					<div className={s.notice} data-size="s">
 						{t(l, 'Missed')} · {date(l, v.pending)}

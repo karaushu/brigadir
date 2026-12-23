@@ -27,6 +27,7 @@ import { TextArea } from './ui/Input';
 import { BotIcon } from './ui/ProjectIcon';
 import { QuestionReply } from './ui/QuestionReply';
 import { ReviewerRow } from './ui/ReviewerRow';
+import { RunFeedback } from './ui/RunFeedback';
 import { TextLink } from './ui/TextLink';
 import { useWorkspace } from './store';
 import chat from './BrigadirChat.module.css';
@@ -246,6 +247,9 @@ function Page({
 									/>
 								)}
 							</section>
+						)}
+						{item.kind === 'post' && (
+							<RunFeedback bot={bot.id} trigger={item.trigger} run={item.run} locale={locale} />
 						)}
 						{run && (
 							<section>

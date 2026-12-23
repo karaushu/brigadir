@@ -183,11 +183,13 @@ export function postAnswers(trigger: TriggerView, limit = 12): PostAnswer[] {
 		.flatMap((run): PostAnswer[] =>
 			!run.post
 				? []
-				: run.outcome === 'Completed' && run.approved
-					? [run.edited ? 'edited' : 'sent']
-					: run.outcome === 'Skipped'
-						? ['declined']
-						: []
+				: run.undone
+					? ['declined']
+					: run.outcome === 'Completed' && run.approved
+						? [run.edited ? 'edited' : 'sent']
+						: run.outcome === 'Skipped'
+							? ['declined']
+							: []
 		)
 		.slice(0, limit)
 		.reverse();

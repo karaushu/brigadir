@@ -31,6 +31,7 @@ import {
 	type TaskKey,
 	type CIFinished,
 	type CIRunDetail,
+	slackMessageOf,
 } from '@brigadir/core';
 import { atomicJson, readDocument, safePath } from '@brigadir/persistence';
 import type { KeyVault } from '@brigadir/remote';
@@ -447,6 +448,13 @@ export class Slack {
 			/^https:\/\/(?:[\w-]+\.)*slack\.com\//i.test(link.permalink)
 			? link.permalink
 			: 'https://app.slack.com/client/' + this.teamId + '/' + target + '/' + (ts ?? '');
+	}
+	/** spec/bots#undo: a bot may delete only its own message; Slack refuses anything else. */
+	async triggerUnpost(post: SlackPost, link: string) {
+		if (this.triggerAccount() !== post.account) throw Error('Connection unavailable');
+		const at = slackMessageOf(link);
+		if (!at) throw Error('Unknown message');
+		await this.call('chat.delete', at);
 	}
 	state(): SlackState {
 		return {

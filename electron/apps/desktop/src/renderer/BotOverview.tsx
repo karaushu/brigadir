@@ -42,6 +42,8 @@ import { JointIcon, BotIcon } from './ui/ProjectIcon';
 import { toastError } from './ui/Toast';
 import { statusLabels } from './task-line';
 import { botName } from './bots-data';
+import { archiveTask } from './Archive';
+import { RunFeedback } from './ui/RunFeedback';
 import app from './App.module.css';
 import s from './BotPanel.module.css';
 import w from './BotWindow.module.css';
@@ -131,13 +133,15 @@ function Events({
 	view,
 	context,
 	days = false,
+	feedback = false,
 }: {
 	entries: BotActivity[];
 	view: BotView;
 	context: Context;
 	days?: boolean;
+	/** The feed's rows carry the text of a message and what the person can do about it. */ feedback?: boolean;
 }) {
-	const { locale, onOpenChat, onOpenTask, projects } = context;
+	const { locale, onOpenChat, onOpenTask, projects, tasks } = context;
 	const date = new Intl.DateTimeFormat(locale, { dateStyle: 'long' });
 	let previous = '';
 	return (
@@ -148,6 +152,19 @@ function Events({
 				previous = day;
 				const meta = view.chats.concat(view.archived).find((item) => item.id === entry.chat);
 				const project = projects.find((item) => item.id === entry.task?.projectId)?.name;
+				const trigger = feedback
+						? view.triggers?.find((item) => item.id === entry.trigger)
+						: undefined,
+					run = entry.run ? trigger?.runs.find((item) => item.eventKey === entry.run) : undefined,
+					task =
+						feedback && entry.kind === 'started-task' && entry.trigger
+							? tasks.find(
+									(item) =>
+										item.id === entry.task?.id &&
+										item.projectId === entry.task.projectId &&
+										!item.archived
+								)
+							: undefined;
 				const handoff = entry.kind === 'handed-over';
 				const detail = handoff
 					? [
@@ -158,13 +175,15 @@ function Events({
 							.filter(Boolean)
 							.join(' · ')
 					: [
-							entry.kind === 'remembered' ? meta?.title : entry.outcome,
+							entry.kind === 'remembered'
+								? meta?.title
+								: (run?.post?.text.replace(/\s+/g, ' ') ?? entry.outcome),
 							entry.destination ?? project,
 						]
 							.filter(Boolean)
 							.join(' · ');
 				return (
-					<div key={entry.at + '-' + i}>
+					<div key={entry.at + '-' + i} className={feedback ? s.feedRow : undefined}>
 						{heading && <h4 className={s.day}>{day}</h4>}
 						<button
 							type="button"
@@ -210,6 +229,21 @@ function Events({
 								{formatTime(entry.at)}
 							</time>
 						</button>
+						{task && (
+							<Button
+								size="s"
+								variant="ghost"
+								onClick={() =>
+									void archiveTask(task).catch(() =>
+										toastError(t(locale, 'Could not archive the task.'))
+									)
+								}>
+								{t(locale, 'Archive task')}
+							</Button>
+						)}
+						{run && trigger && (entry.kind === 'posted' || entry.kind === 'started-task') && (
+							<RunFeedback bot={view.bot.id} trigger={trigger} run={run} locale={locale} />
+						)}
 					</div>
 				);
 			})}
@@ -222,12 +256,14 @@ function History({
 	baseline = 0,
 	count,
 	days = false,
+	feedback = false,
 }: {
 	view: BotView;
 	context: Context;
 	baseline?: number;
 	count: number;
 	days?: boolean;
+	feedback?: boolean;
 }) {
 	const { locale } = context;
 	const [loaded, setLoaded] = useState<BotActivity[]>([]);
@@ -259,7 +295,7 @@ function History({
 	};
 	return (
 		<>
-			<Events context={context} view={view} entries={entries} days={days} />
+			<Events context={context} view={view} entries={entries} days={days} feedback={feedback} />
 			{!end && entries.length < count && last && (
 				<div className={s.footer} data-size="s">
 					<Button variant="ghost" disabled={loading} onClick={() => void load()}>
@@ -282,7 +318,7 @@ function Summary({
 	baseline: number;
 }) {
 	const { locale } = context;
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useState(true);
 	const at = Date.parse(view.activity[0]?.at ?? '');
 	// Acknowledging the visit clears main's counts. Keep this visit's snapshot and add new arrivals.
 	const [initial] = useState(() => ({ at, counts: view.sinceVisit }));
@@ -314,7 +350,9 @@ function Summary({
 			</FoldButton>
 			<div className={app.projectDisclosure} data-open={open} inert={!open}>
 				<div className={s.events}>
-					{open && <History context={context} view={view} baseline={baseline} count={count} />}
+					{open && (
+						<History context={context} view={view} baseline={baseline} count={count} feedback />
+					)}
 				</div>
 			</div>
 		</section>
@@ -866,7 +904,7 @@ export function AllBots({ state, ...context }: Context & { state: BotsState | nu
 							<Needs views={bots} context={context} />
 							{!!changed.length && (
 								<section>
-									<h3 className={s.day}>{t(locale, 'Since your last visit')}</h3>
+									<h3 className={s.day}>{t(locale, 'While you were away')}</h3>
 									{changed.map((view) => (
 										<Summary
 											key={view.bot.id}

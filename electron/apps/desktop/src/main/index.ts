@@ -5590,6 +5590,7 @@ void app.whenReady().then(async () => {
 			case 'slackDirectory':
 				return triggerSlack(await botStore.get(action.id))?.triggerDirectory();
 			case 'trigger': {
+				if (action.op === 'correct') return triggers.propose(action);
 				if ('trigger' in action && ['run', 'skip', 'catchUp'].includes(action.op)) {
 					const rule = (await triggers.views(action.id)).find((v) => v.id === action.trigger);
 					if (rule?.scheduleId && rule.action.kind === 'task') {
@@ -7312,6 +7313,17 @@ void app.whenReady().then(async () => {
 	}));
 	pullRequests.draftChanged = (project, scope, number) =>
 		supervisor.draftChanged(project, scope, number);
+	/** The bot's own agent for a text without tools. */
+	const botHelper = ({ agent }: Bot) => {
+		if (agent && !appliedSettings.agents.enabled[agent.provider]) throw Error('Agent disabled');
+		return {
+			provider: agent?.provider ?? appliedSettings.agents.provider,
+			model: agent?.model ?? null,
+			preferredModel: null,
+			name: null,
+			effort: agent?.effort ?? null,
+		};
+	};
 	const triggers: TriggerEngine = new TriggerEngine({
 		gaps,
 		refresh: (project, snapshot) => supervisor.refresh(project, snapshot),
@@ -7324,6 +7336,13 @@ void app.whenReady().then(async () => {
 			if (!connection) throw Error('Unavailable');
 			return connection.triggerPost(post);
 		},
+		unpost: async (bot, post, link) => {
+			const connection = triggerSlack(bot);
+			if (!connection) throw Error('Unavailable');
+			await connection.triggerUnpost(post, link);
+		},
+		proposeRule: async (bot, prompt) =>
+			(await writeHintOneShot(prompt, AbortSignal.timeout(30_000), botHelper(bot), 200)) ?? '',
 		resolvePR: async (project, scope, number) =>
 			(await pullRequests.detail(project, null, scope, number, true)).summary,
 		compose: async (bot, prompt, sharedOnly) => {
@@ -7333,8 +7352,6 @@ void app.whenReady().then(async () => {
 				await chatDeps.projects(),
 				bot.id === brigadirBotId ? null : bot.projects
 			);
-			const agent = bot.agent;
-			if (agent && !appliedSettings.agents.enabled[agent.provider]) throw Error('Agent disabled');
 			return (
 				(await writeHintOneShot(
 					[
@@ -7344,13 +7361,7 @@ void app.whenReady().then(async () => {
 						prompt,
 					].join('\n\n'),
 					AbortSignal.timeout(120000),
-					{
-						provider: agent?.provider ?? appliedSettings.agents.provider,
-						model: agent?.model ?? null,
-						preferredModel: null,
-						name: null,
-						effort: agent?.effort ?? null,
-					},
+					botHelper(bot),
 					12000,
 					110000
 				)) ?? ''

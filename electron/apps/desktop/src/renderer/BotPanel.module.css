@@ -267,3 +267,15 @@
 	gap: 6px;
 	margin-left: auto;
 }
+/* spec/bots#feed: a row and its actions beside it; the field of `Not right…` takes the next line. */
+.feedRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 2px 4px;
+}
+.feedRow > .row {
+	flex: 1 1 240px;
+	width: auto;
+	min-width: 0;
+}

@@ -1,4 +1,4 @@
-import { afterEach, expect, it } from 'vitest';
+import { afterEach, expect, it, vi } from 'vitest';
 import { mkdtemp, mkdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -161,16 +161,17 @@ it('a question the arbiter could not take goes to it again after a later change 
 	await delay(50);
 	expect(c.arb.resolved).toBe(1);
 	c.arb.release.shift()!(noArbiter);
-	await delay(50);
-	expect(c.returned()).toHaveLength(1);
+	await vi.waitFor(() => expect(c.returned()).toHaveLength(1));
+	// The return is journaled before the worker's status is written; only then can the question go again.
+	await vi.waitFor(() => expect(c.host['toArbiter'].size).toBe(0));
 	c.events.push({ kind: 'autonomy.level', level: 'full', by: 'person', scope: 'task' });
 	await c.host.arbiterHandOver();
 	await c.host.arbiterHandOver();
+	await vi.waitFor(() => expect(c.arb.resolved).toBe(2));
 	await delay(50);
 	expect(c.arb.resolved).toBe(2);
 	c.arb.release.shift()!(noArbiter);
-	await delay(50);
-	expect(c.returned()).toHaveLength(2);
+	await vi.waitFor(() => expect(c.returned()).toHaveLength(2));
 });
 
 it('at a level that keeps worker questions with the person, neither the recovery nor the hand-over sends it', async () => {

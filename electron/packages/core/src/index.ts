@@ -176,3 +176,4 @@ export * from './bot-triggers';
 export * from './bot-queue';
 export * from './trigger-sources';
 export * from './bot-dispatch';
+export * from './slack-link';

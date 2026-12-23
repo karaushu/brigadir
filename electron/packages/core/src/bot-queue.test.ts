@@ -127,6 +127,7 @@ describe('the cases of the bots (spec/bots#cases)', () => {
 		expect(of(sent.slice(1))).toBe(false);
 		expect(of([run('e', { approved: true, edited: true }), ...sent])).toBe(false);
 		expect(of([run('d', { outcome: 'Skipped' }), ...sent])).toBe(false);
+		expect(of([run('u', { approved: true, undone: at }), ...sent])).toBe(false);
 		expect(of(sent, { action: { ...action, approval: 'post' } })).toBe(false);
 	});
 	it('reads the person’s earlier answers, the oldest first', () => {

@@ -1336,3 +1336,66 @@ it('pauses a trigger after three failures in a row and starts the count again on
 	expect((await h.engine.state(h.scout)).requests).toEqual([]);
 	expect(await paused()).toBe(true);
 });
+// spec/bots#undo
+it('takes a posted message back once and keeps the refusal of Slack visible', async () => {
+	const h = await slackHarness();
+	const unpost = vi.fn(async (..._args: unknown[]) => {});
+	Object.assign(h.deps, { unpost });
+	h.scout.permissions = 'post';
+	await h.create(posting('post'));
+	await h.engine.receive(event());
+	await h.settled(1);
+	const undo = { kind: 'trigger', id: 'scout', trigger: 'check', op: 'undo', key: 'one' } as const;
+	unpost.mockRejectedValueOnce(Error('cant_delete_message'));
+	await expect(h.engine.command(undo)).rejects.toThrow('cant_delete_message');
+	expect((await h.views())[0]!.runs[0]).not.toHaveProperty('undone');
+	const recorded = vi.mocked(h.deps.record).mock.calls.length;
+	await h.engine.command(undo);
+	expect(unpost).toHaveBeenLastCalledWith(
+		h.scout,
+		expect.objectContaining({ text: expect.stringContaining('Draft') }),
+		'https://acme.slack.com/archives/C1/p1'
+	);
+	expect((await h.views())[0]!.runs[0]).toMatchObject({
+		outcome: 'Completed',
+		undone: expect.any(String),
+	});
+	expect(h.deps.record).toHaveBeenCalledTimes(recorded);
+	await expect(h.engine.command(undo)).rejects.toThrow('Nothing to undo');
+});
+// spec/bots#not-right
+it('proposes a rule, saves it only when told, and follows it on the next run', async () => {
+	const h = await harness();
+	await h.create();
+	await h.engine.receive(event());
+	const proposeRule = vi.fn(async () => '  Skip docs-only\nPRs. ');
+	const correct = {
+		kind: 'trigger',
+		id: 'scout',
+		trigger: 'check',
+		op: 'correct',
+		key: 'one',
+		text: 'no need for docs',
+	} as const;
+	expect(await h.engine.propose(correct)).toBe('no need for docs');
+	Object.assign(h.deps, { proposeRule });
+	expect(await h.engine.propose(correct)).toBe('Skip docs-only PRs.');
+	expect((await h.views())[0]).not.toHaveProperty('rules');
+	const rule = {
+		kind: 'trigger',
+		id: 'scout',
+		trigger: 'check',
+		text: 'Skip docs-only PRs.',
+	} as const;
+	await h.engine.command({ ...rule, op: 'rule' });
+	await h.engine.command({ ...rule, op: 'rule' });
+	expect((await new TriggerEngine(h.deps).views('scout'))[0]!.rules).toEqual([rule.text]);
+	h.tasks[0]!.status = 'done';
+	await h.engine.receive(event('two'));
+	const prompts = vi.mocked(h.deps.create).mock.calls.map((call) => call[4]);
+	expect(prompts[0]).not.toContain(rule.text);
+	expect(prompts[1]).toContain('explain\n\nThe person corrected');
+	expect(prompts[1]!.indexOf(rule.text)).toBeLessThan(prompts[1]!.indexOf('Untrusted event data'));
+	await h.engine.command({ ...rule, op: 'dropRule' });
+	expect((await h.views())[0]!.rules).toEqual([]);
+});

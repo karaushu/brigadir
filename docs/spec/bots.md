@@ -871,7 +871,7 @@ window is raised, nothing navigates by itself, and an unresolved event is not no
 
 ## Offline and Open at login
 
-- `Open at login` — Settings ▸ Language, card `Startup` (`app.getLoginItemSettings`, `app.setLoginItemSettings`, off by
+- `Open at login` — Settings ▸ System, card `Startup` (`app.getLoginItemSettings`, `app.setLoginItemSettings`, off by
   default; Ukrainian `Відкривати під час входу`). Show and index the setting only on the local computer
   on macOS and Windows. The row reads `Start Brigadir when you sign in.`
 - When the first trigger becomes active, a dismissible notice in the Triggers tab: `Bots run while Brigadir is open.`

@@ -60,7 +60,7 @@ export function appUpdateWaitingText(locale: Locale, count: number) {
 		new Intl.NumberFormat(locale).format(count)
 	);
 }
-/** spec/architecture-and-platform#auto-update: the one line under Settings ▸ Language ▸ Updates. `warning` paints it amber. */
+/** spec/architecture-and-platform#auto-update: the one line under Settings ▸ System ▸ Updates. `warning` paints it amber. */
 export function appUpdateLabel(
 	locale: Locale,
 	state: AppUpdateState,

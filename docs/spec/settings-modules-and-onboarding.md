@@ -13,7 +13,7 @@ Related: theme, accent, fonts and the settings form look in [Appearance](appeara
 | --- | --- | --- |
 | Appearance | `appearance` | `Appearance` (Theme, Accent), `Toolbar labels`, `Task layout`, `Tasks` ▸ `View`, typography, `Keyboard` ▸ `Keymap` |
 | Editor | `editor` | see [Editor](editor.md), [Code intelligence](editor-code-intelligence.md) |
-| Language | `language` | `Interface language` (`Follow system`, `Українська`, `English`), restart line; `Updates` card with the `Brigadir` row ([auto-update](architecture-and-platform.md#auto-update)); `Startup` card with `Open at login` ([Bots](bots.md#offline)) |
+| System | `language` | `Interface language` (`Follow system`, `Українська`, `English`), restart line; `Updates` card with the `Brigadir` row ([auto-update](architecture-and-platform.md#auto-update)); `Startup` card with `Open at login` ([Bots](bots.md#offline)) |
 | Notifications | `notifications` | `When`, `macOS permission`, `Sound` with per-slot sounds, quiet-while-viewing |
 | Agents | `agents` | `Providers`, `Agents`, `Auto`, `Reviews`, `Tasks` cards ([below](#agents-tab)) |
 | Autonomy | `autonomy` | `Level`, `Decision points`, `Stop list` ([Autonomy](autonomy.md#settings)) |

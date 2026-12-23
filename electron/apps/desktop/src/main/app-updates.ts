@@ -22,7 +22,7 @@ export type AppUpdateDeps = {
 	/** Null when `support` is `off`. */
 	driver: UpdateDriver | null;
 	releaseUrl(version: string): string | null;
-	/** Settings ▸ Language ▸ Updates ▸ «Download in the background». */
+	/** Settings ▸ System ▸ Updates ▸ «Download in the background». */
 	autoDownload(): boolean;
 	/** Agent turns that have not ended (a task `working` or `needs-you`). */
 	runningTurns(): Promise<number>;

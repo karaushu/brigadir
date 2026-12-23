@@ -181,7 +181,7 @@ Every Settings tab except `Templates` uses the same parts (`SettingsSection`, `S
 ## Languages
 
 - Two UI languages: `en` and `uk`. `settings.language`: `'system' | 'en' | 'uk'`, default `system` (`settingsLocale` picks from the OS locale).
-- `Settings ▸ Language ▸ Interface language` is a dropdown: `Follow system` / `Українська` / `English`. A dropdown, not radios, because more languages will come.
+- `Settings ▸ System ▸ Interface language` is a dropdown: `Follow system` / `Українська` / `English`. A dropdown, not radios, because more languages will come.
 - The language applies after a restart, because native menus, context menus and message boxes are built in main once. After a change the tab shows `The language will change after restart.` and `Restart`. A remote device does not get the button. Restart waits for pending writes and goes through the unsaved-files guard, and a cancelled close cancels the restart. Restart is cheap: task hosts are detached and agents keep running.
 - All visible text goes through the catalog in `packages/core/src/messages.ts`: `t(locale, key)`. The `uk` table is keyed by English text. The `english` table holds visible English where it differs from the key (for example `'Retry (turn)'` → `Retry`), so keys and stored fields never change for a new label.
 - Ukrainian plurals always have four forms (`one`, `few`, `many`, `other`) through `Intl.PluralRules('uk')`, for example `draftCount`, `commitsAhead`. Numbers and dates go through `Intl` formatters.

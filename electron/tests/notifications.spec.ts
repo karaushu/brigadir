@@ -145,7 +145,7 @@ test('notifications settings persist and live delivery follows spec/sidebar#layo
 		const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
 		await dialog.getByRole('tab', { name: 'Appearance', exact: true }).press('ArrowRight');
 		await dialog.getByRole('tab', { name: 'Editor', exact: true }).press('ArrowRight');
-		await dialog.getByRole('tab', { name: 'Language', exact: true }).press('ArrowRight');
+		await dialog.getByRole('tab', { name: 'System', exact: true }).press('ArrowRight');
 		await expect(dialog.getByRole('tab', { name: 'Notifications', exact: true })).toBeFocused();
 		await expect(dialog.getByRole('button', { name: 'When', exact: true })).toHaveText(
 			'When you are needed'

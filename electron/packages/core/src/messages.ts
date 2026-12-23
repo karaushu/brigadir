@@ -925,7 +925,7 @@ const uk = {
 	'today at {time}': 'сьогодні о {time}',
 	'yesterday at {time}': 'вчора о {time}',
 	'{date} at {time}': '{date} о {time}',
-	// spec/architecture-and-platform#auto-update: Brigadir's own updates — the menu item, Settings ▸ Language ▸ Updates and the toasts.
+	// spec/architecture-and-platform#auto-update: Brigadir's own updates — the menu item, Settings ▸ System ▸ Updates and the toasts.
 	'Check for Updates…': 'Перевірити оновлення…',
 	Updates: 'Оновлення',
 	'Download in the background': 'Завантажувати у фоні',
@@ -4403,6 +4403,7 @@ const uk = {
 	Layout: 'Макет',
 	'Work area': 'Робоча область',
 	'Show all (layout)': 'Показати все',
+	'System (settings)': 'Системне',
 	'Reset column widths': 'Скинути ширини стовпців',
 	// spec/editor#new-file: New file… — Tools, File, the Files tree's menu.
 	'New file…': 'Новий файл…',
@@ -6338,6 +6339,7 @@ const english: Partial<Record<MessageKey, string>> = {
 	'No worktrees to remove': 'No worktrees to remove',
 	'Development server': 'Development server',
 	'Show all (layout)': 'Show all',
+	'System (settings)': 'System',
 	'agent (tab)': 'agent',
 	'will click {target}': 'click {target}',
 	'will hover {target}': 'hover {target}',

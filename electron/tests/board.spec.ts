@@ -38,7 +38,7 @@ const choose = async (application: ElectronApplication, label: string) =>
 			} as any;
 		};
 	}, label);
-test('project board and list persist, edit backlog without an agent, move tasks without navigation, and share accessible actions @area:tasks @smoke', async ({}, info) => {
+test('the route and the team persist, edit backlog without an agent, start and hand over tasks without navigation, and share accessible actions @area:tasks @smoke', async ({}, info) => {
 	test.setTimeout(180000);
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-board-ui-')),
 		repo = join(root, 'repo'),
@@ -112,6 +112,24 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 		join(data, 'settings.json'),
 		JSON.stringify({ schemaVersion: 1, settings: { appearance: 'light', language: 'en' } })
 	);
+	for (const [id, permissions] of [
+		['scout', 'tasks'],
+		['reader', 'read'],
+	]) {
+		await mkdir(join(data, 'bots', id!), { recursive: true });
+		await writeFile(
+			join(data, 'bots', id!, 'bot.json'),
+			JSON.stringify({
+				schemaVersion: 1,
+				id,
+				name: id,
+				instructions: 'Keep it small.',
+				permissions,
+				projects: ['project'],
+				createdAt: '2026-01-01T00:00:00.000Z',
+			})
+		);
+	}
 	const launch = () => launchApp(root, data);
 	let app = await launch();
 	try {
@@ -120,30 +138,29 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.locator('aside').getByRole('button', { name: 'repository', exact: true }).click();
 		const board = () => page.locator('[data-project-screen]'),
-			column = (name: string) => page.locator(`[data-board-column=${name}]`),
-			card = (id: string) => page.locator(`[data-board-task="${id}"]`);
+			section = (phase: string) => page.locator(`[data-route-section=${phase}]`),
+			column = (name: string) => page.locator(`[data-board-column="${name}"]`),
+			card = (id: string) => board().locator(`[data-board-task="${id}"]`),
+			view = (name: string) => board().getByRole('radio', { name, exact: true });
 		await expect(board()).toBeVisible();
-		await expect(page.locator('[data-board-column]')).toHaveCount(3);
-		await board().getByRole('radio', { name: 'List', exact: true }).click();
-		await expect(board().locator('[data-view]')).toHaveAttribute('data-view', 'list');
+		// A project opens on the route: sections by status, the completed ones folded.
+		await expect(section('progress').locator('[data-board-task=done]')).toBeVisible();
+		await expect(card('completed')).toHaveCount(0);
+		await view('Team').click();
+		await expect(column(':you').locator('[data-board-task=done]')).toBeVisible();
+		await expect(column('scout')).toBeVisible();
 		await expect
 			.poll(
 				async () =>
 					JSON.parse(await readFile(join(data, 'project-views.json'), 'utf8').catch(() => '{}'))
 						.views?.project
 			)
-			.toBe('list');
-		await board().getByRole('radio', { name: 'Board', exact: true }).click();
+			.toBe('team');
 		// The view switch also moves by keyboard.
-		await board().getByRole('radio', { name: 'Board', exact: true }).press('ArrowRight');
-		await expect(board().getByRole('radio', { name: 'List', exact: true })).toBeChecked();
-		await board().screenshot({ path: info.outputPath('list-light.png') });
-		await board().getByRole('radio', { name: 'Board', exact: true }).click();
-		await page.waitForTimeout(270);
-		await card('backlog').hover();
-		await board().screenshot({ path: info.outputPath('board-light.png') });
+		await view('Team').press('ArrowLeft');
+		await expect(view('Route')).toBeChecked();
 		// The backlog sheet saves without creating a host, journal, or baseline.
-		await column('backlog')
+		await section('backlog')
 			.getByRole('button', { name: 'New task in backlog', exact: true })
 			.click();
 		let sheet = page.getByRole('dialog', { name: 'New task', exact: true });
@@ -171,16 +188,19 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 		await expect(card(saved.id)).toContainText('A revised intention');
 		expect(await readdir(join(data, 'projects/project/tasks', saved.id))).toEqual(['task.json']);
 		// A card's model menu uses the provider catalog and stores an override without launching.
+		await view('Team').click();
 		await choose(app, 'Other');
 		await card('backlog').getByRole('button', { name: 'Model', exact: true }).click();
 		await expect(card('backlog')).toContainText('Other');
 		expect(await readdir(join(data, 'projects/project/tasks/backlog'))).toEqual(['task.json']);
-		// Invalid drops are rejected without moving a card or opening a task.
-		await card('backlog').dragTo(column('completed'));
-		await expect(column('backlog').locator('[data-board-task=backlog]')).toBeVisible();
-		// Valid drag starts the real fixture host and sends the initial prompt only once.
-		await card('backlog').dragTo(column('progress'));
-		await expect(column('progress').locator('[data-board-task=backlog]')).toBeVisible({
+		// A read-only bot takes no task, and a task at work goes to no bot.
+		await card('backlog').dragTo(column('reader'));
+		await card('done').dragTo(column('scout'));
+		await expect(column(':backlog').locator('[data-board-task=backlog]')).toBeVisible();
+		await expect(column(':you').locator('[data-board-task=done]')).toBeVisible();
+		// Handing the task to a bot starts the real fixture host and sends the initial prompt only once.
+		await card('backlog').dragTo(column('scout'));
+		await expect(column('scout').locator('[data-board-task=backlog]')).toBeVisible({
 			timeout: 30000,
 		});
 		await expect(board()).toBeVisible();
@@ -201,10 +221,10 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 		expect(
 			session.records.find((record) => record.event.kind === 'turn.started')?.event
 		).toMatchObject({ text: 'First board prompt' });
-		expect(
-			JSON.parse(await readFile(join(data, 'projects/project/tasks/backlog/task.json'), 'utf8'))
-				.task.modelName
-		).toBe('Other');
+		const handed = JSON.parse(
+			await readFile(join(data, 'projects/project/tasks/backlog/task.json'), 'utf8')
+		).task;
+		expect(handed).toMatchObject({ modelName: 'Other', startedBy: { bot: 'scout' } });
 		await expect(card('backlog').getByLabel('Unread', { exact: true })).toBeVisible();
 		// Opening the task clears the durable watermark; returning to the board stays read.
 		await card('backlog').click();
@@ -218,80 +238,55 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 			await window.brigadir.sendCommand(key, { kind: 'prompt', text: 'Do this later' });
 		});
 		await expect(card('backlog')).toHaveAttribute('data-status', 'working');
-		// Native context actions are the keyboard equivalent of every permitted drop.
-		await choose(app, 'Mark completed');
-		await card('backlog').focus();
-		await card('backlog').press('Shift+F10');
-		await expect(column('completed').locator('[data-board-task=backlog]')).toBeVisible();
-		await expect(card('backlog')).toHaveAttribute('data-status', 'completed');
-		await expect(card('backlog')).toBeFocused();
-		await board().getByRole('radio', { name: 'List', exact: true }).click();
-		await card('backlog').dragTo(column('progress'));
-		await expect(column('progress').locator('[data-board-task=backlog]')).toBeVisible();
-		expect(
-			(
-				await page.evaluate(() =>
-					window.brigadir.readSession({ projectId: 'project', id: 'backlog' })
-				)
-			).records.filter((record) => record.event.kind === 'turn.started')
-		).toHaveLength(2);
-		expect(
-			(
-				await page.evaluate(() =>
-					window.brigadir.readSession({ projectId: 'project', id: 'backlog' })
-				)
-			).records.some((record) => record.event.kind === 'queue.paused')
-		).toBe(true);
+		// Native context actions are the keyboard equivalent of every permitted drop, and complete a task.
 		await choose(app, 'Add to backlog');
 		await card('backlog').focus();
 		await card('backlog').press('Shift+F10');
-		await expect(column('backlog').locator('[data-board-task=backlog]')).toBeVisible();
-		expect(
-			(
-				await page.evaluate(() =>
-					window.brigadir.readSession({ projectId: 'project', id: 'backlog' })
-				)
-			).connected
-		).toBe(false);
+		await expect(column(':backlog').locator('[data-board-task=backlog]')).toBeVisible();
+		await expect(card('backlog')).toBeFocused();
+		const parked = await page.evaluate(() =>
+			window.brigadir.readSession({ projectId: 'project', id: 'backlog' })
+		);
+		expect(parked.connected).toBe(false);
+		expect(parked.records.filter((record) => record.event.kind === 'turn.started')).toHaveLength(2);
+		expect(parked.records.some((record) => record.event.kind === 'queue.paused')).toBe(true);
+		await view('Route').click();
 		// Completed cards archive a single visible item; bulk archive asks once and obeys Cancel.
-		await card('completed').hover();
-		await card('completed').getByRole('button', { name: 'Archive', exact: true }).click();
+		await section('completed')
+			.getByRole('button', { name: /^Completed/ })
+			.click();
+		await section('completed').getByRole('button', { name: 'Archive', exact: true }).click();
 		await expect(card('completed')).toHaveCount(0);
 		await page.locator('aside').getByRole('button', { name: 'All projects', exact: true }).click();
 		await expect(board()).toHaveAttribute('data-project-screen', '*');
 		await expect(card('other')).toBeVisible();
 		await expect(board().getByRole('button', { name: 'New task', exact: true })).toHaveCount(0);
-		// Task state dots only; the toolbar's filter button carries its own dot.
-		await expect(
-			board().locator('[class*=dot]:not([aria-haspopup=menu] [class*=dot])')
-		).toHaveCount(4);
-		await board().getByRole('radio', { name: 'Board', exact: true }).click();
-		await page.waitForTimeout(270);
-		await expect(card('other').locator('p')).toHaveCount(0);
-		await expect(card('other').locator('[data-glyph=board-branch]')).toBeVisible();
-		await page.mouse.move(0, 0);
-		await board().screenshot({ path: info.outputPath('all-projects-light.png') });
-		await page.evaluate(async () => {
-			const { settings } = await window.brigadir.readSettings();
-			await window.brigadir.saveSettings({ ...settings, appearance: 'dark' });
-		});
-		await board().getByRole('radio', { name: 'Board', exact: true }).click();
-		await page.waitForTimeout(270);
-		await board().screenshot({ path: info.outputPath('all-projects-dark.png') });
-		await board().getByRole('radio', { name: 'List', exact: true }).click();
-		await page.waitForTimeout(270);
-		await board().screenshot({ path: info.outputPath('all-projects-list-dark.png') });
+		await view('Team').click();
+		await expect(column(':you').locator('[data-board-task=other]')).toBeVisible();
+		await view('Route').click();
+		for (const appearance of ['light', 'dark'] as const) {
+			await page.evaluate(async (appearance) => {
+				const { settings } = await window.brigadir.readSettings();
+				await window.brigadir.saveSettings({ ...settings, appearance });
+			}, appearance);
+			await expect(page.locator('html')).toHaveAttribute('data-theme', appearance);
+			await board().screenshot({ path: info.outputPath(`all-projects-${appearance}.png`) });
+		}
 		await app.close();
 		app = await launch();
 		page = await app.firstWindow();
 		await page.locator('aside').getByRole('button', { name: 'repository', exact: true }).click();
-		await expect(board().getByRole('radio', { name: 'List', exact: true })).toBeChecked();
+		await expect(view('Route')).toBeChecked();
 		await expect(card(saved.id)).toContainText('A revised intention');
 		// Bulk archive asks once, respects cancellation, and names the completed task count.
 		await choose(app, 'Mark completed');
 		await card('done').focus();
 		await card('done').press('Shift+F10');
-		await expect(column('completed').locator('[data-board-task=done]')).toBeVisible();
+		await expect(section('completed')).toBeVisible();
+		await section('completed')
+			.getByRole('button', { name: /^Completed/ })
+			.click();
+		await expect(section('completed').locator('[data-board-task=done]')).toBeVisible();
 		await app.evaluate(({ dialog }) => {
 			(globalThis as any).clearPrompts = [];
 			dialog.showMessageBox = async (...args: any[]) => {
@@ -299,7 +294,7 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 				return { response: 0, checkboxChecked: false };
 			};
 		});
-		await column('completed')
+		await section('completed')
 			.getByRole('button', { name: 'Archive the list', exact: true })
 			.click();
 		await expect(card('done')).toBeVisible();
@@ -307,12 +302,12 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 			.poll(() => app.evaluate(() => (globalThis as any).clearPrompts[0]?.message ?? ''))
 			.toContain('1 task');
 		await expect(
-			column('completed').getByRole('button', { name: 'Archive the list', exact: true })
+			section('completed').getByRole('button', { name: 'Archive the list', exact: true })
 		).toBeEnabled();
 		await app.evaluate(({ dialog }) => {
 			dialog.showMessageBox = async () => ({ response: 1, checkboxChecked: false });
 		});
-		await column('completed')
+		await section('completed')
 			.getByRole('button', { name: 'Archive the list', exact: true })
 			.click();
 		await expect(card('done')).toHaveCount(0);
@@ -327,7 +322,7 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 		app = await launch();
 		page = await app.firstWindow();
 		await page.locator('aside').getByRole('button', { name: 'repository', exact: true }).click();
-		await expect(board().getByRole('radio', { name: 'Список', exact: true })).toBeChecked();
+		await expect(view('Маршрут')).toBeChecked();
 		// A failed view write rolls back selection and its toast offers Retry, without overwriting saved preferences (spec/notifications-slack-notes-and-schedules#message-classes).
 		await app.evaluate(({ ipcMain }) => {
 			const handlers = (ipcMain as any)._invokeHandlers,
@@ -338,17 +333,14 @@ test('project board and list persist, edit backlog without an agent, move tasks 
 			});
 		});
 		const toasts = page.locator('[data-toast-region]');
-		await board().getByRole('radio', { name: 'Дошка', exact: true }).click();
+		await view('Команда').click();
 		await expect(toasts.getByRole('alert')).toBeVisible();
 		await expect(board().getByRole('alert')).toHaveCount(0);
-		await expect(board().getByRole('radio', { name: 'Список', exact: true })).toBeChecked();
+		await expect(view('Маршрут')).toBeChecked();
 		await page.screenshot({ path: info.outputPath('write-error-uk.png') });
 		await toasts.getByRole('button', { name: 'Спробувати ще', exact: true }).click();
 		await expect(toasts.getByRole('alert')).toHaveCount(0);
-		await expect(board().getByRole('radio', { name: 'Дошка', exact: true })).toBeChecked();
-		await board().getByRole('radio', { name: 'Дошка', exact: true }).click();
-		await page.waitForTimeout(270);
-		await board().screenshot({ path: info.outputPath('board-uk-dark.png') });
+		await expect(view('Команда')).toBeChecked();
 		expect(errors).toEqual([]);
 	} finally {
 		try {

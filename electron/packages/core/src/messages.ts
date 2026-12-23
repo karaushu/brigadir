@@ -5401,6 +5401,8 @@ const uk = {
 	'This task waits for your approval.': 'Ця задача чекає на твоє схвалення.',
 	// spec/task-window#overview
 	'Task view': 'Вигляд задачі',
+	'Waits for you': 'Чекає на тебе',
+	'less than a minute': 'менше хвилини',
 	'Who is reviewing': 'Хто ревʼює',
 	'What was done': 'Що зроблено',
 	'Agent’s last words': 'Останні слова агента',

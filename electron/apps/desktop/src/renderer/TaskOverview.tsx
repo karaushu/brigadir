@@ -111,16 +111,23 @@ function Page({
 				: null;
 	const threadState = (thread: PRThread) =>
 		thread.resolved ? 'Resolved' : prHanded.includes(thread.id) ? 'Agent fixing' : null;
-	const span = ({ state, from, to }: TaskMoment, phase: TaskMoment['phase']) =>
-		phase === 'completed'
-			? state === 'next'
-				? t(locale, pr ? 'After the merge' : 'Not reached yet')
-				: relativeAge(locale, from ?? undefined, now)
-			: state === 'next'
-				? t(locale, 'Not reached yet')
-				: from
-					? relativeAge(locale, from, to ? Date.parse(to) : now)
-					: '';
+	const lasted = (from: string, to: number) =>
+		to - Date.parse(from) < 60_000
+			? t(locale, 'less than a minute')
+			: relativeAge(locale, from, to);
+	const span = ({ phase, state, from, to }: TaskMoment) =>
+		state === 'next'
+			? t(locale, phase === 'completed' && pr ? 'After the merge' : 'Not reached yet')
+			: !from
+				? ''
+				: phase === 'completed'
+					? new Date(from).toLocaleString(locale, {
+							day: 'numeric',
+							month: 'short',
+							hour: '2-digit',
+							minute: '2-digit',
+						})
+					: lasted(from, to ? Date.parse(to) : now);
 	return (
 		<SummaryPage
 			data-task-overview
@@ -141,7 +148,7 @@ function Page({
 										/>
 										<span>
 											<b>{t(locale, phaseNames[moment.phase])}</b>
-											<small>{span(moment, moment.phase)}</small>
+											<small>{span(moment)}</small>
 										</span>
 									</li>
 								))}
@@ -177,7 +184,7 @@ function Page({
 					</>
 				}>
 				{waits && (
-					<SummaryBlock title={t(locale, 'Waiting for you')} data-overview="waits">
+					<SummaryBlock title={t(locale, 'Waits for you')} data-overview="waits">
 						<ListRow
 							tall
 							lead={
@@ -222,7 +229,7 @@ function Page({
 							<ListRow
 								key={login}
 								tall
-								lead={<Avatar login={login} />}
+								lead={<Avatar login={login} size="l" />}
 								title={login}
 								detail={t(locale, reviewerStates[state] ?? 'Commented')}
 							/>
@@ -270,7 +277,11 @@ function Page({
 							<ChangeCounts {...task.changeSummary} locale={locale} />
 						</p>
 					)}
-					{answer ?? <p className={s.note}>{t(locale, 'The agent has not answered yet.')}</p>}
+					{answer ? (
+						<div className={s.answer}>{answer}</div>
+					) : (
+						<p className={s.note}>{t(locale, 'The agent has not answered yet.')}</p>
+					)}
 				</section>
 			</SummaryColumns>
 		</SummaryPage>

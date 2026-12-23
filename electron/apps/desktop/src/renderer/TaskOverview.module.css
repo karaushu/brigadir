@@ -70,3 +70,7 @@
 	line-height: 18px;
 	color: var(--fg2);
 }
+/* The chat's own blocks keep 16 px on both sides for its column; here they start on the headings' line. */
+.answer {
+	margin-inline: -16px;
+}

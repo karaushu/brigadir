@@ -114,7 +114,7 @@ pointer travels along the rail. No stripes or borders.
 
 | Tile (EN label) | Glyph | Opens | Count / dot | Shortcut (macOS · Win/Linux) |
 | --- | --- | --- | --- | --- |
-| `Tasks` | `board` | the task list below (default section) | amber pill: tasks in `needs-you` | `⌃⌘1` · `Alt+1` |
+| `Tasks` | `board` | the task list below (default section) | amber pill: listed tasks in `needs-you` | `⌃⌘1` · `Alt+1` |
 | `Pull requests` | `pr-branch` | the PR queue, see [Pull requests](pull-requests-and-ci.md#pr-queue) | accent pill: PRs in `Needs you` | `⌃⌘2` · `Alt+2` |
 | `Notes` | `note` | Notes screen and the notes list, see [Notes](notifications-slack-notes-and-schedules.md) | none | `⌃⌘3` · `Alt+3` |
 | `Schedules` | `schedule` | Schedules screen and list, see [Schedules](notifications-slack-notes-and-schedules.md) | dot: red — last run failed, amber — missed run waits, accent — a run is working | `⌃⌘4` · `Alt+4` |
@@ -279,7 +279,7 @@ section with no task is not drawn.
    → unreviewed changes → the rest, newest `updatedAt` first.
 2. Then `completed` tasks: pinned first, then newest `completedAt` (falls back to `updatedAt`).
 
-Archived tasks and crew workers (whose foreman exists) are excluded (`personTasks`); quiet scheduled runs are excluded
+Archived tasks, crew workers (whose foreman exists) and the [agents of PRs](pull-requests-and-ci.md#pr-agent) are excluded (`personTasks`); quiet scheduled runs are excluded
 unless the filter's `Quiet scheduled runs` is on. There is no manual drag ordering. The PR stages come from the PR list;
 before it is read, or with the Pull requests module off, no task ranks by its PR and none is `In review`.
 
@@ -347,6 +347,9 @@ stage, one per task.
 - **Age.** A PR a day old or older ends its line with its age, right-aligned: since it was opened, or since it was
   merged. `relativeAge` as in the completed rows (`3 d`), 11 px, `--fg3`, tabular digits; it keeps its size and never
   takes a colour. The age does not change the order.
+- **A task with an open PR** stays in Tasks, in the section of its [phase](tasks.md#task-phases), and its PR has a row in
+  [Pull requests](pull-requests-and-ci.md#pr-queue) too: Tasks says what the task waits for, Pull requests is where the PR is
+  read and answered. The [agent of a PR](pull-requests-and-ci.md#pr-agent) has no row in Tasks.
 - A merged PR keeps its line until the person marks the task completed; the completed row stays quiet.
 - **Mark completed.** A `done` task whose PR is merged shows a 24 × 24 `Mark completed` button (`check-pass`) under the
   pointer or keyboard focus, at the end of the title line. The provider glyph gives way to it, and the title truncates

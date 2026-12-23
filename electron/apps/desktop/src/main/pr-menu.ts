@@ -29,7 +29,7 @@ export type PRMenuState = {
 	conflicts: boolean;
 	/** This task reviews this PR (spec/pull-requests-and-ci#review-with-agent): no agent review, as with the button. */
 	reviewsThis: boolean;
-	/** A review task of this PR is live (spec/pull-requests-and-ci#review-with-agent): «Open the review» instead of a new one. */
+	/** The PR has an agent (spec/pull-requests-and-ci#pr-agent): its chat instead of a first review. */
 	liveReview: boolean;
 };
 
@@ -57,7 +57,7 @@ export function prMenuTemplate(locale: Locale, state: PRMenuState): NativeMenuIt
 			? []
 			: [
 					state.liveReview
-						? item('open-review', 'Open the review')
+						? item('open-review', 'Open the agent’s chat')
 						: item('agent-review', 'Review with an agent…'),
 				]),
 		...(state.watch
@@ -94,8 +94,8 @@ export type PRMenuSource = {
 		number: number
 	): Promise<PullRequestDetail>;
 	readDraft(key: TaskKey, scopeId: string, number: number): Promise<PRReviewDraft>;
-	/** spec/pull-requests-and-ci#review-with-agent: whether a review task of this PR is live in the project. */
-	liveReview(key: TaskKey, ref: PRRefKey): Promise<boolean>;
+	/** spec/pull-requests-and-ci#review-with-agent: whether the PR's agent of this PR is live in the project. */
+	agentOf(key: TaskKey, ref: PRRefKey): Promise<AgentTask | null>;
 };
 /** How long a menu waits for a PR nobody has opened yet; past it the menu shows without «Resolve conflicts…». */
 export const prMenuDetailWait = 500;
@@ -142,7 +142,10 @@ export class PRMenus {
 					SessionStore.at(this.dataDir)
 						.then((store) => store.task(key))
 						.catch((): AgentTask | null => null),
-					this.source.liveReview(key, ref).catch(() => false),
+					this.source
+						.agentOf(key, ref)
+						.then(Boolean)
+						.catch(() => false),
 				])
 			: [0, false, null, false];
 		const reviewsThis = task?.prReview?.mode === 'review' && task.prReview.number === ref.number;

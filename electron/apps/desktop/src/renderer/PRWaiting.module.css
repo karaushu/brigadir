@@ -1,0 +1,26 @@
+/* spec/pull-requests-and-ci#pr-waiting: the threads of one's own PR that wait for the person, over the summary. */
+.block {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+.head {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	font-size: var(--text-13);
+}
+.head b {
+	font-weight: 600;
+}
+.head small {
+	font-size: var(--text-12);
+	color: var(--fg3);
+}
+.space {
+	flex: 1;
+	min-width: 0;
+}

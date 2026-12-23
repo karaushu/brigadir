@@ -486,7 +486,7 @@ export const slackReply = {
 		`🆕 *Task created* — ${slackEscape(project)}\n📋 Task: ${slackEscape(title)}`,
 	taskWaiting: (project: string, title: string) =>
 		`⏳ *Waiting for approval in Brigadir* — ${slackEscape(project)}\n📋 Task: ${slackEscape(title)}`,
-	/** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` of a PR whose live review task already exists. */
+	/** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` of a PR that has a live agent already. */
 	underReview: (project: string, title: string) =>
 		`🔎 *Already under review* — ${slackEscape(project)}\n📋 Task: ${slackEscape(title)}`,
 	noRepository: (repository: string) =>

@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import { prReviewState, taskPR } from './pr-stage';
-import type { PRRef, PullRequestSummary } from './pull-requests';
+import type { PRRef } from './forge';
+import type { PullRequestSummary } from './pull-requests';
 import type { ReviewerRow } from './pr-reviewer';
 import { isTaskSectionKey, taskPhase, taskSections, taskSectionKey } from './task-phase';
 import type { AgentTask } from './workspace';

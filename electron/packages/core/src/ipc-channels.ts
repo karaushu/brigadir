@@ -80,7 +80,7 @@ import { isFileId, isRepoFolderId, editorByteLimit } from './files';
 import {
 	isPRDraftInput,
 	isPRReviewEvent,
-	isPRAgentQuestion,
+	isProposalThreads,
 	isPRRefKey,
 	isPRMenuRow,
 	isCIRunsQuery,
@@ -1628,6 +1628,27 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && prKey(a),
 	},
+	readPullRequestProposals: {
+		kind: 'invoke',
+		channel: 'prs:proposals-read',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && prKey(a),
+	},
+	suggestPullRequestThreads: {
+		kind: 'invoke',
+		channel: 'prs:proposals',
+		class: 'remote',
+		arity: 3,
+		validate: (a) => a.length === 3 && prKey(a) && isProposalThreads(a[2]),
+	},
+	stopPullRequestThreads: {
+		kind: 'invoke',
+		channel: 'prs:proposals-stop',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && prKey(a),
+	},
 	acceptPullRequestDraft: {
 		kind: 'invoke',
 		channel: 'prs:draft-accept',
@@ -1649,78 +1670,53 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && prKey(a),
 	},
-	askPullRequestAgent: {
-		kind: 'invoke',
-		channel: 'prs:ask',
-		class: 'remote',
-		arity: 3,
-		validate: (a) => a.length === 3 && prKey(a) && isPRAgentQuestion(a[2]),
-	},
 	resolvePullRequestConflicts: {
 		kind: 'invoke',
 		channel: 'prs:resolve-conflicts',
 		class: 'remote',
-		arity: 3,
-		validate: (a) => a.length === 3 && prKey(a) && (a[2] === 'agent' || a[2] === 'manual'),
+		arity: 2,
+		validate: (a) => a.length === 2 && prKey(a),
 	},
 	startPullRequestAgent: {
 		kind: 'invoke',
 		channel: 'prs:agent-task',
 		class: 'remote',
-		// spec/appearance#evolution-redesign: a 7th `true` — the review was asked from step 2 of the review modal (agent suggestions in review).
-		// spec/pull-requests-and-ci#review-crew: an 8th — the library crew of this review (the Crew segment); the 7th is then `false` when it is no suggestion.
-		// spec/pull-requests-and-ci#review-launch: a 9th — the person's instructions for this review, sent only when there are some.
-		encode: ([key, ref, mode, sendComments, where, agent, suggestions, crew, notes]) =>
-			typeof notes === 'string' && notes.trim()
-				? [
-						key,
-						ref,
-						mode,
-						sendComments,
-						where ?? null,
-						agent ?? null,
-						suggestions === true,
-						crew ?? null,
-						notes,
-					]
-				: typeof crew === 'string'
-					? [key, ref, mode, sendComments, where ?? null, agent ?? null, suggestions === true, crew]
-					: suggestions === true
-						? [key, ref, mode, sendComments, where ?? null, agent ?? null, true]
-						: agent
-							? [key, ref, mode, sendComments, where ?? null, agent]
-							: where
-								? [key, ref, mode, sendComments, where]
-								: [key, ref, mode, sendComments],
-		validate: (a) =>
-			(a.length === 4 ||
-				(a.length === 5 && (a[4] === 'quick' || a[4] === 'worktree')) ||
-				(a.length === 6 &&
-					(a[4] === null || a[4] === 'quick' || a[4] === 'worktree') &&
-					isHelperRun(a[5])) ||
-				(a.length === 7 &&
-					(a[4] === null || a[4] === 'quick' || a[4] === 'worktree') &&
-					(a[5] === null || isHelperRun(a[5])) &&
-					a[6] === true &&
-					a[2] === 'review') ||
-				(a.length === 8 &&
-					(a[4] === null || a[4] === 'quick' || a[4] === 'worktree') &&
-					a[5] === null &&
-					typeof a[6] === 'boolean' &&
-					isId(a[7]) &&
-					a[2] === 'review') ||
-				(a.length === 9 &&
-					(a[4] === null || a[4] === 'quick' || a[4] === 'worktree') &&
-					(a[5] === null || isHelperRun(a[5])) &&
-					typeof a[6] === 'boolean' &&
-					(a[7] === null || (isId(a[7]) && a[5] === null)) &&
-					typeof a[8] === 'string' &&
-					a[8].trim().length > 0 &&
-					a[8].length <= reviewNotesLimit &&
-					a[2] === 'review')) &&
-			prKey(a) &&
-			(a[2] === 'review' || a[2] === 'fix') &&
-			typeof a[3] === 'boolean',
+		// The tail after `sendComments` — agent, suggestions, crew, words — goes only as far as something is chosen.
+		encode: ([key, ref, mode, sendComments, agent, suggestions, crew, notes]) => {
+			const tail = [
+				agent ?? null,
+				suggestions === true,
+				crew ?? null,
+				typeof notes === 'string' && notes.trim() ? notes : null,
+			];
+			while (tail.length && !tail.at(-1)) tail.pop();
+			return [key, ref, mode, sendComments, ...tail];
+		},
+		validate: (a) => {
+			const [, , mode, sendComments, agent = null, suggestions = false, crew = null, notes = null] =
+				a;
+			return (
+				a.length >= 4 &&
+				a.length <= 8 &&
+				prKey(a) &&
+				typeof sendComments === 'boolean' &&
+				typeof suggestions === 'boolean' &&
+				(agent === null || isHelperRun(agent)) &&
+				// spec/pull-requests-and-ci#review-crew: a crew and an agent exclude each other.
+				(crew === null || (isId(crew) && agent === null)) &&
+				(notes === null || (typeof notes === 'string' && notes.trim().length > 0)) &&
+				(mode === 'review'
+					? notes === null || (notes as string).length <= reviewNotesLimit
+					: mode === 'ask'
+						? // spec/pull-requests-and-ci#pr-agent: the person's message as it is.
+							a.length === 8 &&
+							agent === null &&
+							crew === null &&
+							typeof notes === 'string' &&
+							notes.length <= 100_000
+						: mode === 'fix' && a.length === 4)
+			);
+		},
 	},
 	readyPullRequest: {
 		kind: 'invoke',
@@ -1729,7 +1725,7 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && prKey(a),
 	},
-	/** spec/pull-requests-and-ci#review-watch: the PR row's `Watch new commits` switch of a review task. */
+	/** spec/pull-requests-and-ci#review-watch: the PR row's `Watch new commits` switch of the PR's agent. */
 	watchPullRequest: {
 		kind: 'invoke',
 		channel: 'prs:watch',

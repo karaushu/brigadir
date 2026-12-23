@@ -79,7 +79,7 @@ export const autonomyPointTable: Record<AutonomyPoint, PointRow> = {
 	},
 	ci: { choices: ['you', 'agent'], off: 'you', light: 'you', medium: 'agent', full: 'agent' },
 	budget: { choices: ['you', 'host'], off: 'you', light: 'you', medium: 'you', full: 'host' },
-	/** spec/autonomy#pr-comments: a review task's agent posts the comments it is sure of to the PR at once. */
+	/** spec/autonomy#pr-comments: the PR's agent posts the comments it is sure of to the PR at once. */
 	prComments: { choices: ['you', 'agent'], off: 'you', light: 'you', medium: 'you', full: 'agent' },
 };
 /** spec/autonomy#data: `autonomy.custom` — every point and its answer. */
@@ -266,7 +266,7 @@ export function autonomyAnswer(
 	return autonomyTable(taskAutonomyLevel(task, settings), settings.custom)[point];
 }
 /**
- * spec/autonomy#pr-comments: who decides a review task's comments — the global level's `prComments`; a review task has no level of its own
+ * spec/autonomy#pr-comments: who decides the comments of a PR's agent — the global level's `prComments`; that agent has no level of its own
  * and runs at Off for every other point, in the main tree too.
  */
 export function prCommentsAnswer(settings: AutonomySettings): AutonomyAnswerer {
@@ -503,7 +503,7 @@ export function autonomyView(task: AutonomyTask, settings: AutonomySettings): Au
 		stopList: settings.stopList.map((entry) => ({ ...entry })),
 	};
 }
-/** `prComments` is a review task's point (spec/autonomy#pr-comments): an agent that writes code is told nothing of it. */
+/** `prComments` is a point of the PR's agent (spec/autonomy#pr-comments): an agent that writes code is told nothing of it. */
 const sameTable = (a: AutonomyTable, b: AutonomyTable) =>
 	autonomyPoints.every((point) => point === 'prComments' || a[point] === b[point]);
 /** spec/autonomy#stop-ask: a switch is a change of the list as much as an entry is. */

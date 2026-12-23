@@ -171,6 +171,7 @@ The detail area shows the project screen when a project or `All projects` is sel
 ### Only the person's tasks
 
 - The board and the list share one predicate with the sidebar: `personTasks` in `core/sidebar.ts`. A worker whose foreman is in the project (`crewTaskId`) lives inside its foreman. An orphaned worker is an ordinary task. Sub-foremen and their workers carry the root's `crewTaskId` and are hidden the same way.
+- The [agent of a PR](pull-requests-and-ci.md#pr-agent) is not a task of the person's: it stands with its PR, never on the board or in the list. A task whose own PR is open is in [Pull requests](sidebar.md#pr-line) too, until the PR is merged or closed.
 - Under a status filter, a foreman stays if it or any of its workers matches. A foreman whose worker waits for the person gets the needs-you frame and sorts with needs-you (`crewNeedsYou`, see [Crew](crew.md)).
 - The card shows a helmet for a foreman and `person` for an agent. Next to the helmet is the number of live workers (`working`, `needs-you`, `preparing`), with the tooltip `Active workers`. Zero is not shown.
 - The `In progress` limit `N / M` counts every agent, workers included (`working` + `needs-you` across the scope against `agents.maxConcurrent`), and ignores the status filter. Its tooltip is `Concurrent agents`.
@@ -276,7 +277,7 @@ Deleting a completed task is done from the context menu or the Archive window, n
 <a id="pr-badge"></a>
 ## PR badge on task cards
 
-A task card shows a badge for its branch's PR in the meta line, before the age: state mark, `#N`, a review glyph if a review has started, and checks. Only open PRs and drafts get a badge. A task with several repos shows up to two badges, then `+N`. Clicking a badge opens the PR in the [Pull requests section](pull-requests-and-ci.md#pr-queue) (reading GitHub first if needed). If GitHub does not list that PR, the task opens with its own PR panel. Clicking the rest of the card behaves as usual.
+A task card shows a badge for its branch's PR in the meta line, before the age: state mark, `#N`, a review glyph if a review has started, and checks. Only open PRs and drafts get a badge. A task with several repos shows up to two badges, then `+N`. The board leaves out a task whose PR the list shows as open ([A task with an open PR](sidebar.md#pr-line)), so the badge is on a task the list has not caught up with, on the task on screen and on crew cards. Clicking a badge opens the PR in the [Pull requests section](pull-requests-and-ci.md#pr-queue) (reading GitHub first if needed). If GitHub does not list that PR, the task opens with its own PR panel. Clicking the rest of the card behaves as usual.
 
 <a id="project-knowledge"></a>
 ## Project knowledge

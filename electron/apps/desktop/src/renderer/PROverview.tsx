@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
 	checksState,
 	mergeBlock,
@@ -9,7 +9,6 @@ import {
 	t,
 	type AgentTask,
 	type Locale,
-	type PRAgentAnswer,
 	type PRRefKey,
 	type PRThread,
 	type PullRequestDetail,
@@ -24,9 +23,12 @@ import { useGitHubLimit } from './github-limit';
 import { PRCode, type PRCodeHost } from './PRCode';
 import { StartReviewButton } from './PRReviewFooter';
 import { PRSummaryView } from './PRSummaryView';
+import { PRWaiting } from './PRWaiting';
+import { usePRDiffActions } from './pr-diff-actions';
+import { ThreadAgentContext, useThreadAgent } from './pr-proposals';
 import { usePullRequests } from './PullRequests';
 import { Avatar, ChecksGlyph, CommitRow, PRStateGlyph } from './PullRequestPanel';
-import { CommentText, PRLinkContext } from './PRThreads';
+import { CommentText, FixThread, PRLinkContext, ThreadSuggestion } from './PRThreads';
 import { shownFiles } from './pr-viewed';
 import { useFitRow } from './ui/fit-row';
 import { Glyph } from './ui/Glyph';
@@ -66,7 +68,10 @@ export type OverviewLinks = {
 		crumb?: { text: string; start: number | null; end: number | null }
 	): void;
 	openCommitFile?: ((sha: string, diff: FileDiff, fileId: string) => void) | undefined;
-	handToAgent?: ((text: string) => Promise<boolean>) | undefined;
+	/** spec/pull-requests-and-ci#pr-agent: words for the PR's agent; false — nothing went. */ tellAgent?:
+		((text: string) => Promise<boolean>) | undefined;
+	/** spec/pull-requests-and-ci#hand-to-agent: review threads for the PR's agent; false — nothing went. */ handThreads?:
+		((detail: PullRequestDetail, threads: readonly PRThread[]) => Promise<boolean>) | undefined;
 	/** spec/pull-requests-and-ci#resolve-conflicts: the reason in words when it did not start; null — started. */ resolveConflicts?:
 		((how: 'agent' | 'manual') => Promise<string | null>) | undefined;
 };
@@ -82,7 +87,7 @@ const cardsNarrow = 820;
 /**
  * spec/pull-requests-and-ci#pr-overview: the page of a PR — in the Pull requests section beside the queue and in a task's work area. Tabs:
  * Overview (merge state, summary, description), Code (spec/pull-requests-and-ci#review-form), Conversation (the timeline with «Ask the
- * agent» under each comment) and Checks. The field at the foot is addressed `To the PR | To the agent`. Without `code` — a tab in a window of
+ * agent» under each comment) and Checks. The field at the foot is addressed `To the PR | To the agent`; beside the agent's own chat — only to the PR. Without `code` — a tab in a window of
  * its own — there is no Code tab, and the review opens in the main window.
  */
 export function PROverview({
@@ -93,6 +98,8 @@ export function PROverview({
 	links,
 	code,
 	nav,
+	origin,
+	agentShown = false,
 }: {
 	task: AgentTask;
 	target: PRRefKey;
@@ -101,6 +108,8 @@ export function PROverview({
 	links: OverviewLinks;
 	code?: PRCodeHost | undefined;
 	/** spec/pull-requests-and-ci#pr-queue: the previous and next PR of the queue, at the end of the header. */ nav?: ReactNode;
+	/** spec/pull-requests-and-ci#pr-overview: the way to the task that made the PR. */ origin?: ReactNode;
+	/** spec/pull-requests-and-ci#pr-agent-column: the agent's chat stands beside the page. */ agentShown?: boolean;
 }) {
 	const { detail, detailError, busy, actions, review, viewing } = usePRReview(task, target),
 		limit = useGitHubLimit(locale, detailError),
@@ -108,7 +117,6 @@ export function PROverview({
 		tab: PRTab = page.tab === 'code' && !code ? 'overview' : page.tab,
 		show = (next: PRTab) => showPRTab(task, target, next),
 		[filter, setFilter] = useState<Filter>('all');
-	const [answers, setAnswers] = useState<Record<string, PRAgentAnswer | 'loading' | 'error'>>({});
 	const entries = useMemo(() => (detail ? timeline(detail) : []), [detail]);
 	// spec/pull-requests-and-ci#ci: a merged PR — the deploy in the Merge card and on the Checks tab; a 5 s cache shares the read with the panel.
 	const mergeSha = detail?.summary.state === 'MERGED' ? (detail.mergeSha ?? null) : null,
@@ -135,7 +143,9 @@ export function PROverview({
 		if (code) showPRTab(task, target, 'code', { path, start: line, end: crumb?.end ?? line });
 		else links.openFile(path, line, crumb);
 	};
-	const pageLinks: OverviewLinks = { ...links, openFile: openCode };
+	const pageLinks: OverviewLinks = { ...links, openFile: openCode },
+		agent = useThreadAgent(task, target, detail, links.handThreads),
+		cardActions = usePRDiffActions({ task, target, locale, path: '' });
 	if (!detail)
 		return (
 			<div className={styles.page} data-pr-overview>
@@ -168,27 +178,13 @@ export function PROverview({
 			(filter === 'comments' && (entry.kind === 'thread' || entry.kind === 'comment')) ||
 			(filter === 'commits' && entry.kind === 'commits')
 	);
-	async function ask(id: string, question: { threadId: string } | { question: string }) {
-		setAnswers((value) => ({ ...value, [id]: 'loading' }));
-		try {
-			const answer = await window.brigadir.askPullRequestAgent(task, target, question);
-			setAnswers((value) => ({ ...value, [id]: answer }));
-		} catch {
-			setAnswers((value) => ({ ...value, [id]: 'error' }));
-		}
-	}
 	/** spec/notifications-slack-notes-and-schedules#message-classes: a comment GitHub did not take is a toast; the composer keeps the text. */
 	const post = async (body: string) => {
 		const done = await actions.comment(body);
 		if (!done) toastError(t(locale, 'GitHub did not accept the comment.'));
 		return done;
 	};
-	const drop = (id: string) =>
-		setAnswers((value) => {
-			const next = { ...value };
-			delete next[id];
-			return next;
-		});
+	const tell = links.tellAgent;
 	const repo = scopeRepo ? repoName(scopeRepo, projectName) : projectName;
 	const commits = detail.commits.length,
 		passed = detail.checks.filter(
@@ -203,415 +199,396 @@ export function PROverview({
 	};
 	return (
 		<PRLinkContext.Provider value={openLink}>
-			<div
-				ref={fit.boxRef}
-				className={styles.page}
-				data-pr-overview={target.number}
-				data-narrow={narrow || fit.below || undefined}>
-				<header className={styles.header}>
-					<div ref={fit.rowRef} className={styles.titleRow} data-size="m">
-						<PRStateGlyph pr={pr} />
-						<h1 title={pr.title}>{pr.title}</h1>
-						<span className={styles.number}>#{pr.number}</span>
-						<span className={styles.space} />
-						{nav}
-						{isOpenPR(pr) && tab !== 'code' && (
-							<StartReviewButton
-								locale={locale}
+			<ThreadAgentContext.Provider value={agent}>
+				<div
+					ref={fit.boxRef}
+					className={styles.page}
+					data-pr-overview={target.number}
+					data-narrow={narrow || fit.below || undefined}>
+					<header className={styles.header}>
+						<div ref={fit.rowRef} className={styles.titleRow} data-size="m">
+							<PRStateGlyph pr={pr} />
+							<h1 title={pr.title}>{pr.title}</h1>
+							<span className={styles.number}>#{pr.number}</span>
+							<span className={styles.space} />
+							{nav}
+							{isOpenPR(pr) && tab !== 'code' && (
+								<StartReviewButton
+									locale={locale}
+									task={task}
+									target={target}
+									label={review.drafts.length ? 'Continue review' : 'Start review'}
+									appearance="neutral"
+									iconOnly={narrow}
+									{...(code ? { open: () => show('code') } : {})}
+								/>
+							)}
+							<IconButton
+								label={t(locale, 'Open on GitHub')}
+								onClick={() => {
+									void window.brigadir
+										.openPullRequestPage(task.projectId, task.id, target.scopeId, target.number)
+										.catch(() => {});
+								}}>
+								<Glyph name="external" size={11} />
+							</IconButton>
+							<MergeControl
 								task={task}
 								target={target}
-								label={review.drafts.length ? 'Continue review' : 'Start review'}
-								appearance="neutral"
-								iconOnly={narrow}
-								{...(code ? { open: () => show('code') } : {})}
+								detail={detail}
+								locale={locale}
+								narrow={narrow}
+								// Overview has the same button in its Merging card.
+								resolve={tab === 'overview' ? undefined : links.resolveConflicts}
 							/>
-						)}
-						<IconButton
-							label={t(locale, 'Open on GitHub')}
-							onClick={() => {
-								void window.brigadir
-									.openPullRequestPage(task.projectId, task.id, target.scopeId, target.number)
-									.catch(() => {});
-							}}>
-							<Glyph name="external" size={11} />
-						</IconButton>
-						<MergeControl
+						</div>
+						<div className={styles.meta}>
+							<Avatar login={pr.author} />
+							<b>{pr.author}</b>
+							<span>
+								{t(locale, 'wants to merge {n} from').replace('{n}', commitWord(locale, commits))}
+							</span>
+							<code>{pr.head}</code>
+							<span>{t(locale, 'into')}</span>
+							<code>{pr.base}</code>
+							<span>· {repo}</span>
+							{origin}
+						</div>
+						<div className={styles.tabs}>
+							<Segments
+								label={t(locale, 'Pull request')}
+								tablist
+								underline
+								size="l"
+								optionAttribute="pr-page-tab"
+								value={tab}
+								onChange={(value) => show(value as PRTab)}
+								options={[
+									{ value: 'overview', label: t(locale, 'Overview') },
+									...(code
+										? [
+												{
+													value: 'code',
+													label: t(locale, 'Code'),
+													tail: files.length ? `${viewed}/${files.length}` : '',
+												},
+											]
+										: []),
+									{
+										value: 'conversation',
+										label: t(locale, 'Conversation'),
+										tail: String(unresolved || ''),
+									},
+									{
+										value: 'checks',
+										label: t(locale, 'Checks'),
+										tail: detail.checks.length ? `${passed}/${detail.checks.length}` : '',
+									},
+								]}
+							/>
+						</div>
+					</header>
+					{tab === 'code' && code ? (
+						<PRCode
+							key={`${target.scopeId}/${target.number}`}
 							task={task}
 							target={target}
-							detail={detail}
 							locale={locale}
-							narrow={narrow}
-							// Overview has the same button in its Merging card.
-							resolve={tab === 'overview' ? undefined : links.resolveConflicts}
+							projectName={projectName}
+							detail={detail}
+							host={code}
 						/>
-					</div>
-					<div className={styles.meta}>
-						<Avatar login={pr.author} />
-						<b>{pr.author}</b>
-						<span>
-							{t(locale, 'wants to merge {n} from').replace('{n}', commitWord(locale, commits))}
-						</span>
-						<code>{pr.head}</code>
-						<span>{t(locale, 'into')}</span>
-						<code>{pr.base}</code>
-						<span>· {repo}</span>
-					</div>
-					<div className={styles.tabs}>
-						<Segments
-							label={t(locale, 'Pull request')}
-							tablist
-							underline
-							size="l"
-							optionAttribute="pr-page-tab"
-							value={tab}
-							onChange={(value) => show(value as PRTab)}
-							options={[
-								{ value: 'overview', label: t(locale, 'Overview') },
-								...(code
-									? [
-											{
-												value: 'code',
-												label: t(locale, 'Code'),
-												tail: files.length ? `${viewed}/${files.length}` : '',
-											},
-										]
-									: []),
-								{
-									value: 'conversation',
-									label: t(locale, 'Conversation'),
-									tail: String(unresolved || ''),
-								},
-								{
-									value: 'checks',
-									label: t(locale, 'Checks'),
-									tail: detail.checks.length ? `${passed}/${detail.checks.length}` : '',
-								},
-							]}
-						/>
-					</div>
-				</header>
-				{tab === 'code' && code ? (
-					<PRCode
-						key={`${target.scopeId}/${target.number}`}
-						task={task}
-						target={target}
-						locale={locale}
-						projectName={projectName}
-						detail={detail}
-						host={code}
-					/>
-				) : (
-					<div className={styles.scroll} key={tab} data-pr-page={tab}>
-						{tab === 'overview' ? (
-							<div className={styles.columns}>
-								<div className={styles.main}>
-									<PRSummaryView
-										task={task}
-										target={target}
-										locale={locale}
-										detail={detail}
-										goTo={(path, start, end) =>
-											openCode(
-												path,
-												start,
-												start ? { text: '', start, end: end ?? start } : undefined
-											)
-										}
-									/>
-									{detail.body.trim() && (
-										<article className={styles.description}>
-											<div className={styles.who}>
-												<Avatar login={pr.author} />
-												<b>{pr.author}</b>
-												<small>
-													{t(locale, 'description')} · {prAge(locale, detail.createdAt)}
-												</small>
-											</div>
-											<div className={styles.text}>
-												<CommentText text={detail.body} />
-											</div>
-										</article>
-									)}
-								</div>
-								<div className={styles.cards}>
-									<section className={styles.card} aria-label={t(locale, 'Reviewers')}>
-										<h2>{t(locale, 'Reviewers')}</h2>
-										{pr.reviewers.length ? (
-											pr.reviewers.map((reviewer) => (
-												<div key={reviewer.login} className={styles.reviewer}>
-													<Avatar login={reviewer.login} />
-													{reviewer.login}
-													<span className={styles.space} />
-													<ReviewerState state={reviewer.state} locale={locale} />
+					) : (
+						<div className={styles.scroll} key={tab} data-pr-page={tab}>
+							{tab === 'overview' ? (
+								<div className={styles.columns}>
+									<div className={styles.main}>
+										<PRWaiting
+											detail={detail}
+											drafts={review.drafts}
+											locale={locale}
+											actions={cardActions}
+											open={openCode}
+										/>
+										<PRSummaryView
+											task={task}
+											target={target}
+											locale={locale}
+											detail={detail}
+											goTo={(path, start, end) =>
+												openCode(
+													path,
+													start,
+													start ? { text: '', start, end: end ?? start } : undefined
+												)
+											}
+										/>
+										{detail.body.trim() && (
+											<article className={styles.description}>
+												<div className={styles.who}>
+													<Avatar login={pr.author} />
+													<b>{pr.author}</b>
+													<small>
+														{t(locale, 'description')} · {prAge(locale, detail.createdAt)}
+													</small>
 												</div>
-											))
-										) : (
-											<p className={styles.cap}>{t(locale, 'Nobody yet')}</p>
+												<div className={styles.text}>
+													<CommentText text={detail.body} />
+												</div>
+											</article>
 										)}
-									</section>
-									<section className={styles.card} aria-label={t(locale, 'Checks')}>
-										<h2>
-											{t(locale, 'Checks')}
-											{detail.checks.length ? ` · ${passed}/${detail.checks.length}` : ''}
-										</h2>
-										{detail.checks
-											.filter((check) => check.state === 'fail' || check.state === 'pending')
-											.slice(0, 2)
-											.map((check, index) => (
-												<div key={index} className={styles.fact} data-state={check.state}>
-													<Glyph
-														name={check.state === 'fail' ? 'check-fail' : 'check-run'}
+									</div>
+									<div className={styles.cards}>
+										<section className={styles.card} aria-label={t(locale, 'Reviewers')}>
+											<h2>{t(locale, 'Reviewers')}</h2>
+											{pr.reviewers.length ? (
+												pr.reviewers.map((reviewer) => (
+													<div key={reviewer.login} className={styles.reviewer}>
+														<Avatar login={reviewer.login} />
+														{reviewer.login}
+														<span className={styles.space} />
+														<ReviewerState state={reviewer.state} locale={locale} />
+													</div>
+												))
+											) : (
+												<p className={styles.cap}>{t(locale, 'Nobody yet')}</p>
+											)}
+										</section>
+										<section className={styles.card} aria-label={t(locale, 'Checks')}>
+											<h2>
+												{t(locale, 'Checks')}
+												{detail.checks.length ? ` · ${passed}/${detail.checks.length}` : ''}
+											</h2>
+											{detail.checks
+												.filter((check) => check.state === 'fail' || check.state === 'pending')
+												.slice(0, 2)
+												.map((check, index) => (
+													<div key={index} className={styles.fact} data-state={check.state}>
+														<Glyph
+															name={check.state === 'fail' ? 'check-fail' : 'check-run'}
+															size={12}
+														/>
+														<code>{check.name}</code>
+														<small>
+															{t(locale, check.state === 'fail' ? 'check failed' : 'check running')}
+														</small>
+													</div>
+												))}
+											{passed > 0 && (
+												<p className={styles.cap}>
+													{detail.checks
+														.filter((check) => check.state === 'pass')
+														.map((check) => check.name)
+														.slice(0, 4)
+														.join(', ')}{' '}
+													{t(locale, 'checks green')}
+												</p>
+											)}
+											{!detail.checks.length &&
+												(detail.awaitingRuns?.length ? (
+													<div className={styles.fact} data-state="wait" data-awaiting-runs>
+														<Glyph name="history" size={12} />
+														{workflowsAwaiting(locale, detail.awaitingRuns.length)}
+													</div>
+												) : (
+													<p className={styles.cap}>{t(locale, 'No checks')}</p>
+												))}
+										</section>
+										<MergeCard
+											task={task}
+											target={target}
+											detail={detail}
+											locale={locale}
+											resolve={links.resolveConflicts}
+											after={after}
+										/>
+									</div>
+								</div>
+							) : tab === 'checks' ? (
+								<div className={styles.body}>
+									<div
+										className={styles.timeline}
+										data-size="s"
+										role="list"
+										aria-label={t(locale, 'Checks')}>
+										{after && (
+											<div role="listitem">
+												<button
+													type="button"
+													className={styles.event}
+													data-ci-event={after.state}
+													onClick={() => openTaskPR(task, target, 'checks')}>
+													<CIGlyph state={after.state === 'running' ? 'running' : after.state} />
+													<span>{afterLine(locale, after)}</span>
+													<span className={styles.space} />
+													<small>
+														{after.detail ? prAge(locale, after.detail.run.createdAt) : ''}
+													</small>
+												</button>
+											</div>
+										)}
+										{detail.checks.map((check, index) => (
+											<div key={index} role="listitem">
+												<div className={styles.event} data-state={check.state}>
+													<ChecksGlyph
+														state={
+															check.state === 'skipping' || check.state === 'cancel'
+																? 'none'
+																: check.state
+														}
+														locale={locale}
 														size={12}
 													/>
 													<code>{check.name}</code>
-													<small>
-														{t(locale, check.state === 'fail' ? 'check failed' : 'check running')}
-													</small>
-												</div>
-											))}
-										{passed > 0 && (
-											<p className={styles.cap}>
-												{detail.checks
-													.filter((check) => check.state === 'pass')
-													.map((check) => check.name)
-													.slice(0, 4)
-													.join(', ')}{' '}
-												{t(locale, 'checks green')}
-											</p>
-										)}
-										{!detail.checks.length &&
-											(detail.awaitingRuns?.length ? (
-												<div className={styles.fact} data-state="wait" data-awaiting-runs>
-													<Glyph name="history" size={12} />
-													{workflowsAwaiting(locale, detail.awaitingRuns.length)}
-												</div>
-											) : (
-												<p className={styles.cap}>{t(locale, 'No checks')}</p>
-											))}
-									</section>
-									<MergeCard
-										task={task}
-										target={target}
-										detail={detail}
-										locale={locale}
-										resolve={links.resolveConflicts}
-										after={after}
-									/>
-								</div>
-							</div>
-						) : tab === 'checks' ? (
-							<div className={styles.body}>
-								<div
-									className={styles.timeline}
-									data-size="s"
-									role="list"
-									aria-label={t(locale, 'Checks')}>
-									{after && (
-										<div role="listitem">
-											<button
-												type="button"
-												className={styles.event}
-												data-ci-event={after.state}
-												onClick={() => openTaskPR(task, target, 'checks')}>
-												<CIGlyph state={after.state === 'running' ? 'running' : after.state} />
-												<span>{afterLine(locale, after)}</span>
-												<span className={styles.space} />
-												<small>
-													{after.detail ? prAge(locale, after.detail.run.createdAt) : ''}
-												</small>
-											</button>
-										</div>
-									)}
-									{detail.checks.map((check, index) => (
-										<div key={index} role="listitem">
-											<div className={styles.event} data-state={check.state}>
-												<ChecksGlyph
-													state={
-														check.state === 'skipping' || check.state === 'cancel'
-															? 'none'
-															: check.state
-													}
-													locale={locale}
-													size={12}
-												/>
-												<code>{check.name}</code>
-												<small>{t(locale, checkWords[check.state])}</small>
-												<span className={styles.space} />
-												{check.link && (
-													<Button variant="ghost" onClick={() => openLink(check.link)}>
-														{t(locale, 'Log on GitHub')}
-													</Button>
-												)}
-											</div>
-										</div>
-									))}
-									{!detail.checks.length && !after && (
-										<p className={styles.hint}>
-											{detail.awaitingRuns?.length
-												? workflowsAwaiting(locale, detail.awaitingRuns.length)
-												: t(locale, 'No checks')}
-										</p>
-									)}
-								</div>
-							</div>
-						) : (
-							<div className={styles.body}>
-								<div className={styles.filterRow}>
-									<Segments
-										label={t(locale, 'Timeline')}
-										value={filter}
-										onChange={(value) => setFilter(value as Filter)}
-										options={[
-											{ value: 'all', label: t(locale, 'All') },
-											{ value: 'comments', label: t(locale, 'Comments') },
-											{ value: 'commits', label: t(locale, 'Commits') },
-										]}
-									/>
-									<span className={styles.space} />
-									{unresolved > 0 && (
-										<small className={styles.cap}>
-											{t(locale, '{n} unresolved').replace('{n}', String(unresolved))}
-										</small>
-									)}
-								</div>
-								<div
-									className={styles.timeline}
-									data-size="s"
-									role="list"
-									aria-label={t(locale, 'Timeline')}>
-									{shown.map((entry) => (
-										<div key={entry.id} role="listitem">
-											{entry.kind === 'thread' ? (
-												<ThreadEntry
-													thread={entry.thread}
-													locale={locale}
-													busy={busy}
-													answer={answers[entry.id]}
-													ask={() => {
-														void ask(entry.id, { threadId: entry.thread.id });
-													}}
-													drop={() => drop(entry.id)}
-													actions={actions}
-													own={pr.mine}
-													links={pageLinks}
-													open={() => openCode(entry.thread.path, entry.thread.line)}
-												/>
-											) : entry.kind === 'comment' ? (
-												<CommentEntry
-													author={entry.author}
-													at={entry.at}
-													body={entry.body}
-													label={entry.label}
-													locale={locale}
-													answer={answers[entry.id]}
-													ask={() => {
-														void ask(entry.id, {
-															question: `Explain this pull request comment by ${entry.author}: ${entry.body}`,
-														});
-													}}
-													drop={() => drop(entry.id)}
-													post={post}
-													links={pageLinks}
-													own={pr.mine}
-												/>
-											) : entry.kind === 'commits' ? (
-												filter === 'commits' ? (
-													<div className={styles.commits}>
-														{[...entry.commits].reverse().map((commit) => (
-															<CommitRow
-																key={commit.sha}
-																task={task}
-																target={target}
-																commit={commit}
-																locale={locale}
-																projectName={projectName}
-																open={(value, fileId) =>
-																	links.openCommitFile
-																		? links.openCommitFile(commit.sha, value, fileId)
-																		: openCode(value.file.path, null)
-																}
-															/>
-														))}
-													</div>
-												) : (
-													<button
-														type="button"
-														className={styles.event}
-														data-commits
-														title={t(locale, 'Show the commits')}
-														onClick={() => setFilter('commits')}>
-														<Glyph name="commit-dot" size={12} />
-														<span>
-															{commitWord(locale, entry.commits.length)} ·{' '}
-															<code>{entry.commits.at(-1)!.sha.slice(0, 7)}</code>{' '}
-															{entry.commits.at(-1)!.subject}
-														</span>
-														<span className={styles.space} />
-														<small>{prAge(locale, entry.at)}</small>
-													</button>
-												)
-											) : (
-												<div className={styles.event} data-state={entry.check.state}>
-													<Glyph
-														name={entry.check.state === 'fail' ? 'check-fail' : 'check-run'}
-														size={12}
-													/>
-													<span>
-														Checks · <code>{entry.check.name}</code>{' '}
-														{t(locale, entry.check.state === 'fail' ? 'failed' : 'running')}
-													</span>
+													<small>{t(locale, checkWords[check.state])}</small>
 													<span className={styles.space} />
-													{entry.check.state === 'fail' && entry.check.link && (
-														<Button
-															variant="ghost"
-															onClick={() => {
-																void window.brigadir
-																	.openPullRequestLink(
-																		task.projectId,
-																		task.id,
-																		target.scopeId,
-																		entry.check.link
-																	)
-																	.catch(() => {});
-															}}>
+													{check.link && (
+														<Button variant="ghost" onClick={() => openLink(check.link)}>
 															{t(locale, 'Log on GitHub')}
 														</Button>
 													)}
 												</div>
-											)}
-										</div>
-									))}
-									{!shown.length && <p className={styles.hint}>{t(locale, 'Nothing here yet')}</p>}
-									{Object.entries(answers)
-										.filter(([id]) => id.startsWith('question:'))
-										.map(([id, answer]) => (
-											<AgentAnswer
-												key={id}
-												answer={answer}
-												locale={locale}
-												own={pr.mine}
-												drop={() => drop(id)}
-												post={post}
-												links={pageLinks}
-											/>
+											</div>
 										))}
+										{!detail.checks.length && !after && (
+											<p className={styles.hint}>
+												{detail.awaitingRuns?.length
+													? workflowsAwaiting(locale, detail.awaitingRuns.length)
+													: t(locale, 'No checks')}
+											</p>
+										)}
+									</div>
 								</div>
-							</div>
-						)}
-						{tab !== 'checks' && (
-							<Composer
-								locale={locale}
-								busy={busy}
-								post={post}
-								ask={(question) => {
-									void ask(`question:${Date.now()}`, { question });
-									show('conversation');
-								}}
-							/>
-						)}
-					</div>
-				)}
-			</div>
+							) : (
+								<div className={styles.body}>
+									<div className={styles.filterRow}>
+										<Segments
+											label={t(locale, 'Timeline')}
+											value={filter}
+											onChange={(value) => setFilter(value as Filter)}
+											options={[
+												{ value: 'all', label: t(locale, 'All') },
+												{ value: 'comments', label: t(locale, 'Comments') },
+												{ value: 'commits', label: t(locale, 'Commits') },
+											]}
+										/>
+										<span className={styles.space} />
+										{unresolved > 0 && (
+											<small className={styles.cap}>
+												{t(locale, '{n} unresolved').replace('{n}', String(unresolved))}
+											</small>
+										)}
+									</div>
+									<div
+										className={styles.timeline}
+										data-size="s"
+										role="list"
+										aria-label={t(locale, 'Timeline')}>
+										{shown.map((entry) => (
+											<div key={entry.id} role="listitem">
+												{entry.kind === 'thread' ? (
+													<ThreadEntry
+														thread={entry.thread}
+														locale={locale}
+														busy={busy}
+														ask={tell && (() => void tell(aboutThread(entry.thread)))}
+														actions={actions}
+														open={() => openCode(entry.thread.path, entry.thread.line)}
+													/>
+												) : entry.kind === 'comment' ? (
+													<CommentEntry
+														author={entry.author}
+														at={entry.at}
+														body={entry.body}
+														label={entry.label}
+														locale={locale}
+														ask={tell && (() => void tell(aboutComment(entry.author, entry.body)))}
+													/>
+												) : entry.kind === 'commits' ? (
+													filter === 'commits' ? (
+														<div className={styles.commits}>
+															{[...entry.commits].reverse().map((commit) => (
+																<CommitRow
+																	key={commit.sha}
+																	task={task}
+																	target={target}
+																	commit={commit}
+																	locale={locale}
+																	projectName={projectName}
+																	open={(value, fileId) =>
+																		links.openCommitFile
+																			? links.openCommitFile(commit.sha, value, fileId)
+																			: openCode(value.file.path, null)
+																	}
+																/>
+															))}
+														</div>
+													) : (
+														<button
+															type="button"
+															className={styles.event}
+															data-commits
+															title={t(locale, 'Show the commits')}
+															onClick={() => setFilter('commits')}>
+															<Glyph name="commit-dot" size={12} />
+															<span>
+																{commitWord(locale, entry.commits.length)} ·{' '}
+																<code>{entry.commits.at(-1)!.sha.slice(0, 7)}</code>{' '}
+																{entry.commits.at(-1)!.subject}
+															</span>
+															<span className={styles.space} />
+															<small>{prAge(locale, entry.at)}</small>
+														</button>
+													)
+												) : (
+													<div className={styles.event} data-state={entry.check.state}>
+														<Glyph
+															name={entry.check.state === 'fail' ? 'check-fail' : 'check-run'}
+															size={12}
+														/>
+														<span>
+															Checks · <code>{entry.check.name}</code>{' '}
+															{t(locale, entry.check.state === 'fail' ? 'failed' : 'running')}
+														</span>
+														<span className={styles.space} />
+														{entry.check.state === 'fail' && entry.check.link && (
+															<Button
+																variant="ghost"
+																onClick={() => {
+																	void window.brigadir
+																		.openPullRequestLink(
+																			task.projectId,
+																			task.id,
+																			target.scopeId,
+																			entry.check.link
+																		)
+																		.catch(() => {});
+																}}>
+																{t(locale, 'Log on GitHub')}
+															</Button>
+														)}
+													</div>
+												)}
+											</div>
+										))}
+										{!shown.length && (
+											<p className={styles.hint}>{t(locale, 'Nothing here yet')}</p>
+										)}
+									</div>
+								</div>
+							)}
+							{tab !== 'checks' && (
+								<Composer
+									locale={locale}
+									busy={busy}
+									post={post}
+									ask={agentShown ? undefined : tell}
+								/>
+							)}
+						</div>
+					)}
+				</div>
+			</ThreadAgentContext.Provider>
 		</PRLinkContext.Provider>
 	);
 }
@@ -1165,29 +1142,23 @@ function ThreadEntry({
 	thread,
 	locale,
 	busy,
-	answer,
 	ask,
-	drop,
 	actions,
-	own,
-	links,
 	open,
 }: {
 	thread: PRThread;
 	locale: Locale;
 	busy: boolean;
-	answer: PRAgentAnswer | 'loading' | 'error' | undefined;
-	ask(): void;
-	drop(): void;
+	ask: (() => void) | undefined;
 	actions: ReturnType<typeof usePRReview>['actions'];
-	own: boolean;
-	links: OverviewLinks;
 	open(): void;
 }) {
 	const [first, ...replies] = thread.comments,
 		[replying, setReplying] = useState(''),
 		[composing, setComposing] = useState(false),
-		code = snippet(thread.hunk);
+		code = snippet(thread.hunk),
+		agent = useContext(ThreadAgentContext),
+		help = agent.of(thread);
 	if (!first) return null;
 	const reply = async (body: string) => {
 		const done = await actions.commentNow({
@@ -1240,6 +1211,7 @@ function ThreadEntry({
 							</div>
 						</div>
 					))}
+					<ThreadSuggestion thread={thread} locale={locale} />
 				</div>
 				{composing ? (
 					<div className={styles.inline}>
@@ -1275,14 +1247,27 @@ function ThreadEntry({
 					</div>
 				) : (
 					<div className={styles.row} data-entry-actions>
-						<Button variant="ghost" onClick={() => setComposing(true)}>
+						<FixThread thread={thread} locale={locale} />
+						<Button
+							variant="ghost"
+							onClick={() => {
+								if (help.proposal) setReplying(help.proposal.reply);
+								setComposing(true);
+							}}>
 							<Glyph name="bubble" size={11} />
 							{t(locale, 'Reply')}
 						</Button>
-						<Button variant="ghost" data-selected={answer !== undefined || undefined} onClick={ask}>
-							<Glyph name="generate" size={11} />
-							{t(locale, 'Ask the agent')}
-						</Button>
+						{((help.state === 'off' && ask) || (help.state === 'idle' && !help.handed)) && (
+							<Button
+								variant="ghost"
+								onClick={() => {
+									if (help.state === 'idle') agent.ask([thread]);
+									else ask?.();
+								}}>
+								<Glyph name="generate" size={11} />
+								{t(locale, 'Ask the agent')}
+							</Button>
+						)}
 						<Button
 							variant="ghost"
 							disabled={busy}
@@ -1294,20 +1279,6 @@ function ThreadEntry({
 						</Button>
 					</div>
 				)}
-				{answer !== undefined && (
-					<AgentAnswer
-						answer={answer}
-						locale={locale}
-						own={own}
-						drop={drop}
-						post={reply}
-						links={links}
-						use={(setReplyText) => {
-							setComposing(true);
-							setReplying(setReplyText);
-						}}
-					/>
-				)}
 			</div>
 		</div>
 	);
@@ -1318,24 +1289,14 @@ function CommentEntry({
 	body,
 	label,
 	locale,
-	answer,
 	ask,
-	drop,
-	post,
-	links,
-	own,
 }: {
 	author: string;
 	at: string;
 	body: string;
 	label?: string | undefined;
 	locale: Locale;
-	answer: PRAgentAnswer | 'loading' | 'error' | undefined;
-	ask(): void;
-	drop(): void;
-	post(body: string): Promise<boolean>;
-	links: OverviewLinks;
-	own: boolean;
+	ask: (() => void) | undefined;
 }) {
 	return (
 		<div className={styles.entry}>
@@ -1360,179 +1321,26 @@ function CommentEntry({
 				<div className={styles.text}>
 					<CommentText text={body} />
 				</div>
-				<div className={styles.row} data-entry-actions>
-					<Button variant="ghost" data-selected={answer !== undefined || undefined} onClick={ask}>
-						<Glyph name="generate" size={11} />
-						{t(locale, 'Ask the agent')}
-					</Button>
-				</div>
-				{answer !== undefined && (
-					<AgentAnswer
-						answer={answer}
-						locale={locale}
-						own={own}
-						drop={drop}
-						post={post}
-						links={links}
-					/>
-				)}
-			</div>
-		</div>
-	);
-}
-/** The agent's answer under a comment: an explanation, a reply draft or an edit. */
-function AgentAnswer({
-	answer,
-	locale,
-	own,
-	drop,
-	post,
-	links,
-	use,
-}: {
-	answer: PRAgentAnswer | 'loading' | 'error';
-	locale: Locale;
-	own: boolean;
-	drop(): void;
-	post(body: string): Promise<boolean>;
-	links: OverviewLinks;
-	use?: (text: string) => void;
-}) {
-	const [editing, setEditing] = useState(false),
-		[text, setText] = useState(typeof answer === 'object' ? answer.text : ''),
-		[busy, setBusy] = useState(false);
-	useEffect(() => {
-		if (typeof answer === 'object') setText(answer.text);
-	}, [answer]);
-	if (answer === 'loading')
-		return (
-			<div className={styles.agent} role="status">
-				<div className={styles.agentHead}>
-					<Glyph name="generate" size={11} />
-					<span>{t(locale, 'The agent is thinking…')}</span>
-				</div>
-			</div>
-		);
-	if (answer === 'error')
-		return (
-			<div className={styles.agent} data-error role="alert">
-				<div className={styles.agentHead}>
-					<Glyph name="generate" size={11} />
-					<span>{t(locale, 'The agent could not answer.')}</span>
-					<span className={styles.space} />
-					<Button variant="ghost" onClick={drop}>
-						{t(locale, 'Hide')}
-					</Button>
-				</div>
-			</div>
-		);
-	const heading = t(
-		locale,
-		answer.kind === 'reply'
-			? 'Agent · a draft reply'
-			: answer.kind === 'change'
-				? 'Agent · a change for the task'
-				: 'Agent · an explanation for you'
-	);
-	return (
-		<div className={styles.agent} data-kind={answer.kind}>
-			<div className={styles.agentHead}>
-				<Glyph name="generate" size={11} />
-				<span>{heading}</span>
-			</div>
-			{editing ? (
-				<TextArea
-					className={styles.agentEdit}
-					aria-label={heading}
-					value={text}
-					autoFocus
-					onChange={(event) => setText(event.target.value)}
-				/>
-			) : (
-				<div className={styles.agentText}>
-					<CommentText text={text} />
-				</div>
-			)}
-			<div className={styles.row}>
-				<span className={styles.space} />
-				{answer.kind === 'explanation' && (
-					<>
-						<Button variant="ghost" onClick={drop}>
-							{t(locale, 'Hide')}
-						</Button>
-						<Button
-							onClick={() => {
-								if (use) use(text);
-								else {
-									setEditing(true);
-								}
-							}}>
-							{t(locale, 'Turn into a reply')}
-						</Button>
-					</>
-				)}
-				{answer.kind === 'reply' && (
-					<>
-						<Button variant="ghost" onClick={drop}>
-							{t(locale, 'Discard')}
-						</Button>
-						<Button onClick={() => setEditing((value) => !value)}>
-							{t(locale, editing ? 'Done' : 'Edit')}
-						</Button>
-						<Button
-							appearance="primary"
-							disabled={busy || !text.trim()}
-							onClick={() => {
-								setBusy(true);
-								void post(text).then((done) => {
-									setBusy(false);
-									if (done) drop();
-								});
-							}}>
-							{t(locale, 'Send to the PR')}
-						</Button>
-					</>
-				)}
-				{answer.kind === 'change' && (
-					<>
-						<Button variant="ghost" onClick={drop}>
-							{t(locale, 'Discard')}
-						</Button>
-						<Button
-							appearance="primary"
-							disabled={busy || !links.handToAgent}
-							title={own ? undefined : t(locale, 'Only for your own PR')}
-							onClick={() => {
-								setBusy(true);
-								void links.handToAgent!(text).then((done) => {
-									setBusy(false);
-									if (done) drop();
-								});
-							}}>
+				{ask && (
+					<div className={styles.row} data-entry-actions>
+						<Button variant="ghost" onClick={ask}>
 							<Glyph name="generate" size={11} />
-							{t(locale, 'Apply')}
+							{t(locale, 'Ask the agent')}
 						</Button>
-					</>
-				)}
-				{answer.kind === 'explanation' && editing && (
-					<Button
-						appearance="primary"
-						disabled={busy || !text.trim()}
-						onClick={() => {
-							setBusy(true);
-							void post(text).then((done) => {
-								setBusy(false);
-								if (done) drop();
-							});
-						}}>
-						{t(locale, 'Send to the PR')}
-					</Button>
+					</div>
 				)}
 			</div>
 		</div>
 	);
 }
-/** The field at the bottom of Overview: `У PR` — a comment on the PR on GitHub, `Агенту` — a question about the PR whose answer only you see. */
+/** What `Ask the agent` says for the person (rule 12); the code stays as it is until they ask for a change. */
+const aboutThread = (thread: PRThread) =>
+	`Look at this review thread on ${thread.path}:${thread.line ?? '?'}. Is it right, what does it ask for, and what would you answer or change? Change nothing yet.\n${thread.comments
+		.map((comment) => `${comment.author}: ${comment.body}`)
+		.join('\n')}`;
+const aboutComment = (author: string, body: string) =>
+	`Look at this comment by ${author} on the pull request. What does it mean, and what would you answer or change? Change nothing yet.\n${body}`;
+/** The field at the foot of the page: a comment on the PR on GitHub, or a message to the PR's agent (`ask`; none — its chat is beside the page). */
 function Composer({
 	locale,
 	busy,
@@ -1542,17 +1350,15 @@ function Composer({
 	locale: Locale;
 	busy: boolean;
 	post(body: string): Promise<boolean>;
-	ask(question: string): void;
+	ask: ((text: string) => Promise<boolean>) | undefined;
 }) {
-	const [to, setTo] = useState<'pr' | 'agent'>('agent'),
+	const [chosen, setTo] = useState<'pr' | 'agent'>('agent'),
+		to = ask ? chosen : 'pr',
 		[text, setText] = useState(''),
 		input = useRef<HTMLInputElement>(null);
 	const send = async () => {
 		if (!text.trim()) return;
-		if (to === 'agent') {
-			ask(text);
-			setText('');
-		} else if (await post(text)) setText('');
+		if (await (to === 'agent' && ask ? ask(text) : post(text))) setText('');
 	};
 	// spec/pull-requests-and-ci#pr-overview: the field is the composer's glass island (ui/ComposerIsland, rule 17) floating over the
 	// page's foot — the text on top, the addressee and Send in the row under it.
@@ -1586,26 +1392,28 @@ function Composer({
 			</ComposerText>
 			<ComposerBar
 				attach={
-					<Segments
-						label={t(locale, 'Addressee')}
-						value={to}
-						onChange={(value) => {
-							setTo(value as 'pr' | 'agent');
-							input.current?.focus();
-						}}
-						options={[
-							{
-								value: 'pr',
-								label: t(locale, 'To the PR'),
-								icon: <Glyph name="github" size={11} />,
-							},
-							{
-								value: 'agent',
-								label: t(locale, 'To the agent'),
-								icon: <Glyph name="generate" size={11} />,
-							},
-						]}
-					/>
+					ask && (
+						<Segments
+							label={t(locale, 'Addressee')}
+							value={to}
+							onChange={(value) => {
+								setTo(value as 'pr' | 'agent');
+								input.current?.focus();
+							}}
+							options={[
+								{
+									value: 'pr',
+									label: t(locale, 'To the PR'),
+									icon: <Glyph name="github" size={11} />,
+								},
+								{
+									value: 'agent',
+									label: t(locale, 'To the agent'),
+									icon: <Glyph name="generate" size={11} />,
+								},
+							]}
+						/>
+					)
 				}>
 				<IconButton
 					appearance="primary"

@@ -217,6 +217,11 @@ const verbs = {
 		'Replied in the thread',
 		'Could not reply in the thread',
 	],
+	ask_task_agent: [
+		'Asking the task’s agent',
+		'Asked the task’s agent',
+		'Could not ask the task’s agent',
+	],
 	editor_state: ['Looking at your editor', 'Looked at your editor', 'Could not see your editor'],
 	editor_restart_language_servers: [
 		'Restarting the language servers',
@@ -944,6 +949,10 @@ export function mcpRow(
 		case 'pr_comment':
 			detail = code(str(a.path) ? `${a.path}:${String(a.line ?? '')}` : null);
 			text = str(a.body);
+			break;
+		case 'ask_task_agent':
+			detail = plain(firstLine(a.question));
+			text = str(a.question);
 			break;
 		case 'pr_comment_reply':
 			detail = plain(firstLine(a.body));

@@ -1,32 +1,42 @@
-import { isMessageKey, t, type AgentTask, type Locale, type PRRefKey } from '@brigadir/core';
+import {
+	isMessageKey,
+	resolveConflictsPrompt,
+	t,
+	type AgentTask,
+	type Locale,
+	type PRRefKey,
+} from '@brigadir/core';
 import { openConflictsDialog } from './task-state';
 import { requestForgeAction } from './Forge';
+import { tellPRAgent } from './pr-agent';
 import { readDetail } from './pr-review';
 import { useWorkspace } from './store';
 import { showToast } from './ui/Toast';
 
 /**
- * spec/pull-requests-and-ci#resolve-conflicts: «Resolve conflicts» — the base merges into the PR branch in that branch's task (or a new one). The task opens on the
- * merge strip; a merge that went through by itself offers push at once. Returns the refusal reason in words, or null.
+ * spec/pull-requests-and-ci#resolve-conflicts: «Resolve conflicts» — by the PR's agent in its chat, or by hand: the base merges into the PR branch in that
+ * branch's task (or a new one), which opens on the merge strip; a merge that went through by itself offers push at once. Returns the refusal
+ * reason in words, or null.
  */
 export async function startConflicts({
 	task,
 	ref,
 	how,
 	locale,
-	deliver,
 	openTask,
 }: {
 	task: AgentTask;
 	ref: PRRefKey;
 	how: 'agent' | 'manual';
 	locale: Locale;
-	deliver(task: AgentTask, prompt: string): Promise<unknown>;
 	openTask(task: AgentTask): void;
 }): Promise<string | null> {
 	try {
-		const result = await window.brigadir.resolvePullRequestConflicts(task, ref, how);
-		if (result.prompt) await deliver(result.task, result.prompt);
+		if (how === 'agent') {
+			await tellPRAgent(task, ref, locale, resolveConflictsPrompt(ref.number));
+			return null;
+		}
+		const result = await window.brigadir.resolvePullRequestConflicts(task, ref);
 		await useWorkspace.getState().load();
 		void readDetail(task, ref, true);
 		if (result.status === 'up-to-date') {
@@ -38,15 +48,8 @@ export async function startConflicts({
 		else openConflictsDialog(result.task, result.scopeId);
 		if (result.task.id !== task.id || result.task.projectId !== task.projectId)
 			openTask(result.task);
-		if (result.status === 'merged' || how === 'agent')
-			showToast(
-				t(
-					locale,
-					result.status === 'merged'
-						? 'The merge went through by itself: push it to update the PR.'
-						: 'The agent is resolving the conflict.'
-				)
-			);
+		if (result.status === 'merged')
+			showToast(t(locale, 'The merge went through by itself: push it to update the PR.'));
 		return null;
 	} catch (error) {
 		const reason =

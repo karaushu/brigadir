@@ -52,6 +52,7 @@ export function withModuleDefaults(value: unknown): unknown {
 const moduleTools: Record<string, AppModule> = {
 	pr_comment: 'pullRequests',
 	pr_comment_reply: 'pullRequests',
+	ask_task_agent: 'pullRequests',
 	pr_state: 'pullRequests',
 	note_read: 'notes',
 	note_edit: 'notes',

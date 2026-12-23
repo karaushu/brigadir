@@ -61,18 +61,6 @@ const fileName = (path: string) => path.split('/').at(-1) || path;
 const prKey = (ref: Ref, path: string) => `pr:${ref.number}:${ref.scopeId}/${path}`;
 /** The viewer of each task, kept while the window lives (spec/task-window#detached-panel «Viewer of the Changes and PR windows»). */
 const viewers = new Map<string, Viewer>();
-/**
- * spec/pull-requests-and-ci#hand-to-agent: the task that owns the PR (`task.pullRequests`), as the work area's Overview finds it;
- * the shown task when none does. The same lookup as the Overview in `TaskView.tsx`.
- */
-const prOwner = (task: AgentTask, ref: Ref) =>
-	useWorkspace
-		.getState()
-		.workspace?.tasks.find(
-			(item) =>
-				item.projectId === task.projectId && item.pullRequests?.[ref.scopeId]?.number === ref.number
-		) ?? task;
-
 /** The host methods that open what the tab shows; the viewer takes them in its own window. */
 export type DiffOpeners = Pick<
 	PanelHost,
@@ -449,29 +437,16 @@ export function DetachedDiffs({
 											send({ kind: 'prResolveConflicts', ref: active.ref, how });
 											return null;
 										},
-										handToAgent: async (text) => {
-											const owner = prOwner(task, active.ref);
-											try {
-												await deliverPrompt(owner, text);
-												showToast(
-													t(locale, 'Handed to the agent'),
-													owner.projectId === task.projectId && owner.id === task.id
-														? undefined
-														: {
-																label: t(locale, 'Open'),
-																run: () =>
-																	send({
-																		kind: 'openTask',
-																		task: { projectId: owner.projectId, id: owner.id },
-																	}),
-															}
-												);
-												return true;
-											} catch {
-												toastError(t(locale, 'Could not send the text to the agent.'));
-												return false;
-											}
+										handThreads: async (detail, threads) => {
+											send({
+												kind: 'prHandThreads',
+												ref: active.ref,
+												detail,
+												threads: [...threads],
+											});
+											return true;
 										},
+										tellAgent: (text) => request({ kind: 'prTell', ref: active.ref, text }),
 									}}
 								/>
 							) : activeDiff && !activeDiff.diff ? (

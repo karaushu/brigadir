@@ -79,6 +79,23 @@ describe('prQueueEntry (spec/pull-requests-and-ci#pr-queue)', () => {
 		expect(where(pr())).toBe('waiting:stage');
 		expect(where(pr({ waiting: true, checks: 'fail' }))).toBe('waiting:stage');
 	});
+	it('says what the PR’s agent does, with no bot around (spec/pull-requests-and-ci#pr-agent)', () => {
+		const agent = (status: string) =>
+				({
+					id: 'a1',
+					projectId: 'p1',
+					title: 'PR #7',
+					status,
+					prReview: { scopeId: 's1', number: 7, mode: 'review', base: 'main' },
+				}) as unknown as AgentTask,
+			asked = pr({ waiting: true });
+		expect(where(asked, { tasks: [agent('needs-you')] })).toBe('needs:question');
+		expect(where(asked, { tasks: [agent('working')] })).toBe('progress:agent');
+		expect(where(asked, { tasks: [agent('done')] })).toBe('needs:review');
+		expect(where(asked, { tasks: [agent('working')], reviews: [row('reviewing')] })).toBe(
+			'progress:bot'
+		);
+	});
 	it('takes the bot’s word while it works or needs you', () => {
 		const asked = pr({ waiting: true });
 		expect(where(asked, { reviews: [row('reviewing')] })).toBe('progress:bot');

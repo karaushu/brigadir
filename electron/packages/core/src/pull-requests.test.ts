@@ -21,6 +21,12 @@ import {
 	summarySpotKey,
 	summarySpots,
 	parsePRVerdictHint,
+	mergeProposals,
+	parsePRProposals,
+	proposalOf,
+	threadsForAuthor,
+	type PRThread,
+	type PullRequestSummary,
 } from './pull-requests';
 const file = (name: string, lines: number) =>
 	`diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1,${lines} @@\n${Array.from({ length: lines }, (_, index) => `+line ${index}`).join('\n')}\n`;
@@ -370,5 +376,79 @@ describe('the agent’s comments in the PR (spec/pull-requests-and-ci#review-pos
 		);
 		expect(lists.waiting.map((item) => item.id)).toEqual(['b', 'a']);
 		expect(lists.posted).toEqual([]);
+	});
+});
+
+describe('suggestions on the threads of an own PR (spec/pull-requests-and-ci#pr-proposals)', () => {
+	const thread = (id: string, authors: string[], resolved = false) =>
+			({
+				id,
+				resolved,
+				comments: authors.map((author, index) => ({ id: `${id}-${index}`, author })),
+			}) as unknown as PRThread,
+		summary = { mine: true, state: 'OPEN', author: 'me' } as PullRequestSummary,
+		threads = [thread('a', ['olena']), thread('b', ['ihor'])],
+		at = '2026-01-01T00:00:00.000Z';
+	it('a thread waits for the author until the author answers', () => {
+		const all = [
+			...threads,
+			thread('answered', ['olena', 'me']),
+			thread('again', ['olena', 'me', 'olena']),
+			thread('note', ['me']),
+			thread('done', ['olena'], true),
+		];
+		expect(threadsForAuthor({ summary, threads: all }).map((item) => item.id)).toEqual([
+			'a',
+			'b',
+			'again',
+			'note',
+		]);
+		expect(threadsForAuthor({ summary: { ...summary, mine: false }, threads: all })).toEqual([]);
+		expect(threadsForAuthor({ summary: { ...summary, state: 'MERGED' }, threads: all })).toEqual(
+			[]
+		);
+	});
+	it('reads an answer by the thread numbers and drops what names none', () => {
+		const items = parsePRProposals(
+			`Here: ${JSON.stringify({
+				threads: [
+					{ n: 2, kind: 'reply', reply: 'It is a comma.' },
+					{ n: 1, kind: 'change', text: ' Stream it. ', reply: 'Will do.' },
+					{ n: 1, kind: 'reply', text: 'twice' },
+					{ n: 7, kind: 'change', text: 'nowhere' },
+					{ n: 2 },
+				],
+			})}`,
+			threads,
+			at
+		);
+		expect(items).toEqual([
+			{
+				threadId: 'b',
+				commentId: 'b-0',
+				kind: 'reply',
+				text: 'It is a comma.',
+				reply: 'It is a comma.',
+				at,
+			},
+			{
+				threadId: 'a',
+				commentId: 'a-0',
+				kind: 'change',
+				text: 'Stream it.',
+				reply: 'Will do.',
+				at,
+			},
+		]);
+		expect(parsePRProposals('I cannot.', threads, at)).toEqual([]);
+	});
+	it('a new comment or a new head makes a suggestion old', () => {
+		const [first] = parsePRProposals('{"threads":[{"n":1,"text":"x"}]}', threads, at),
+			[second] = parsePRProposals('{"threads":[{"n":2,"text":"y"}]}', threads, at),
+			both = mergeProposals(mergeProposals(null, 'h1', [first!]), 'h1', [second!]);
+		expect(proposalOf(both, 'h1', threads[0]!)?.text).toBe('x');
+		expect(proposalOf(both, 'h1', thread('a', ['olena', 'olena']))).toBeNull();
+		expect(proposalOf(both, 'h2', threads[0]!)).toBeNull();
+		expect(mergeProposals(both, 'h2', [first!]).items).toHaveLength(1);
 	});
 });

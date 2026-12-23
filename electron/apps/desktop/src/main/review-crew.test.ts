@@ -5,7 +5,7 @@ import {
 	reviewCrewTemplateId,
 	type CrewLibrary,
 } from '@brigadir/core';
-import { resolveReviewCrew, reviewCrewPrompt, reviewGuidance } from './review-crew';
+import { hireReviewers, resolveReviewCrew, reviewGuidance, withReviewers } from './review-crew';
 
 const library: CrewLibrary = {
 	agents: [...builtinAgentTemplates],
@@ -13,7 +13,6 @@ const library: CrewLibrary = {
 	issues: [],
 	hiddenCrews: [],
 };
-const pr = { number: 7, title: 'Fix the cart', head: 'fix-cart', base: 'main' };
 
 describe('a PR review by a crew (spec/pull-requests-and-ci#review-crew)', () => {
 	it('resolves the built-in Review crew: the foreman leads Astra (Codex) and Opus (Claude)', () => {
@@ -44,23 +43,26 @@ describe('a PR review by a crew (spec/pull-requests-and-ci#review-crew)', () => 
 		};
 		expect(() => resolveReviewCrew(lonely, 'alone', 'claude')).toThrow('no reviewers');
 	});
-	it('asks the foreman for one task per reviewer, findings by line and one merged draft each', () => {
-		const crew = resolveReviewCrew(library, reviewCrewTemplateId, 'claude');
-		const quick = reviewCrewPrompt({ pr, quick: true, repo: '.', mergeBase: 'abc123', crew });
-		expect(quick).toContain('`Astra`, `Opus`');
-		expect(quick).toContain('Do not call propose_plan');
-		expect(quick).toContain('create_worker_task');
-		expect(quick).toContain('git -C . diff abc123 refs/brigadir-v2/pr/7');
-		expect(quick).toContain('`path:line — finding`');
-		expect(quick).toContain('read_report');
-		expect(quick).toContain('pr_comment');
-		expect(quick).toContain('`— Astra, Opus`');
-		// spec/pull-requests-and-ci#review-posting: the foreman marks only checked defects confident; no promise that every finding stays a draft.
-		expect(quick).toContain('Set confident only for a defect you checked');
-		expect(quick).not.toContain('as a draft comment');
-		const worktree = reviewCrewPrompt({ pr, quick: false, repo: 'api', mergeBase: 'abc123', crew });
-		expect(worktree).toContain('git -C api diff abc123 HEAD');
-		expect(worktree).not.toContain("person's branch");
+	it('has the PR’s agent hire every reviewer over the whole PR and leave each finding once', () => {
+		const { agents } = resolveReviewCrew(library, reviewCrewTemplateId, 'claude').root,
+			text = hireReviewers(agents);
+		expect(text).toContain('`Astra`, `Opus`');
+		expect(text).toContain('in one hire_workers call');
+		expect(text).toContain('do not split the files between them');
+		expect(text).toContain('word for word into each prompt');
+		expect(text).toContain('`— Astra, Opus`');
+		expect(hireReviewers([])).toBe('');
+	});
+	it('puts the reviewers before the roles the agent hires from; a role of the same name gives way', () => {
+		const { agents } = resolveReviewCrew(library, reviewCrewTemplateId, 'claude').root,
+			own = { ...agents[0]!, id: 'own', name: 'Opus' },
+			tester = { ...agents[0]!, id: 'tester', name: 'Tester' };
+		expect(withReviewers([own, tester], agents).map((role) => role.name)).toEqual([
+			'Astra',
+			'Opus',
+			'Tester',
+		]);
+		expect(withReviewers([own, tester], []).map((role) => role.name)).toEqual(['Opus', 'Tester']);
 	});
 });
 
@@ -81,23 +83,5 @@ describe('review notes and instructions in the prompt (spec/pull-requests-and-ci
 			'`git -C apps/mobile show abc123:REVIEW.md`'
 		);
 		expect(reviewGuidance(undefined, '   ', '.', 'abc123')).toBe('');
-	});
-	it('tells the foreman to pass them word for word to each reviewer', () => {
-		const crew = resolveReviewCrew(library, reviewCrewTemplateId, 'claude');
-		const prompt = reviewCrewPrompt({
-			pr,
-			quick: true,
-			repo: '.',
-			mergeBase: 'abc123',
-			crew,
-			guidance: reviewGuidance(undefined, 'Skip style.', '.', 'abc123'),
-		});
-		expect(prompt).toContain("Pass everything below word for word into each reviewer's brief");
-		expect(prompt.endsWith('Instructions from the person for this review:\nSkip style.')).toBe(
-			true
-		);
-		expect(
-			reviewCrewPrompt({ pr, quick: true, repo: '.', mergeBase: 'abc123', crew })
-		).not.toContain('word for word');
 	});
 });

@@ -6,6 +6,7 @@
  */
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+	liveReviewTask,
 	approvalCount,
 	commentCount,
 	commitCount,
@@ -18,7 +19,6 @@ import {
 	t,
 	type AgentTask,
 	type Locale,
-	type PRAgentAnswer,
 	type PRMergeMethod,
 	type PRRefKey,
 	type PRReviewDraft,
@@ -43,7 +43,7 @@ import { keyOf, loadForge, taskName, useTools } from './data';
 import { checkState, checksGlyph, checksLine, fileName, mergeLine } from './logic';
 import { mainTreeKey, usePRLists } from './prs';
 import { prTask, repoName } from './pr-list';
-import { PRAgentSheet } from './PRAgentSheet';
+import { deliver, openChat, PRAgentSheet, tellPRAgent } from './PRAgentSheet';
 import screen from '../screens/Screen.module.css';
 import sheets from '../screens/Sheets.module.css';
 import s from './PullRequest.module.css';
@@ -183,7 +183,7 @@ function PRScreen({
 		[error, setError] = useState<string | null>(null),
 		[links, setLinks] = useState<Record<string, string>>({}),
 		[replyTo, setReplyTo] = useState<PRThread | null>(null),
-		[answers, setAnswers] = useState<Record<string, PRAgentAnswer | 'asking' | 'failed'>>({}),
+		[asking, setAsking] = useState(false),
 		[approving, setApproving] = useState(false);
 	const refKey = ref ? `${ref.scopeId}#${ref.number}` : null;
 	const read = useCallback(
@@ -321,16 +321,33 @@ function PRScreen({
 			setError(message(reason));
 		}
 	};
+	/** spec/pull-requests-and-ci#pr-agent: the PR's one agent, whose chat this screen leads to. */
+	const agent = useMobile((state) =>
+		ref
+			? liveReviewTask(state.workspace?.tasks ?? [], {
+					projectId: context.projectId,
+					scopeId: ref.scopeId,
+					number: ref.number,
+				})
+			: null
+	);
 	const ask = async (thread: PRThread) => {
-		if (!ref) return;
-		setAnswers((all) => ({ ...all, [thread.id]: 'asking' }));
+		if (!ref || asking) return;
+		setAsking(true);
 		try {
-			const answer = await window.brigadir.askPullRequestAgent(await context.key(), ref, {
-				threadId: thread.id,
-			});
-			setAnswers((all) => ({ ...all, [thread.id]: answer }));
-		} catch {
-			setAnswers((all) => ({ ...all, [thread.id]: 'failed' }));
+			openChat(
+				await tellPRAgent(
+					context,
+					ref,
+					`Look at this review thread on ${thread.path}:${thread.line ?? '?'}. Is it right, what does it ask for, and what would you answer or change? Change nothing yet.\n${thread.comments
+						.map((comment) => `${comment.author}: ${comment.body}`)
+						.join('\n')}`
+				)
+			);
+		} catch (reason) {
+			setError(message(reason));
+		} finally {
+			setAsking(false);
 		}
 	};
 	return (
@@ -400,7 +417,7 @@ function PRScreen({
 								{repo && <span>· {repo}</span>}
 							</div>
 						</div>
-						{list?.owner ? (
+						{list?.owner && (
 							<Group className={s.taskRow}>
 								<SheetRow
 									icon={
@@ -431,26 +448,28 @@ function PRScreen({
 									}
 								/>
 							</Group>
-						) : (
-							list &&
-							isOpenPR(detail.summary) && (
-								<div className={s.agentReview} data-size="l">
-									<Button
-										className={s.wide}
-										data-agent-review
-										disabled={offline}
-										onClick={() => openSheet({ kind: 'pr-agent', mode: 'review' })}>
-										<Icon name="spark" size={16} className={s.spark} />
-										{t(locale, 'Review with an agent')}
-									</Button>
+						)}
+						{ref && (agent || isOpenPR(detail.summary)) && (
+							<div className={s.agentReview} data-size="l">
+								<Button
+									className={s.wide}
+									data-agent-review
+									disabled={offline && !agent}
+									onClick={() =>
+										agent ? openChat(agent) : openSheet({ kind: 'pr-agent', mode: 'review' })
+									}>
+									<Icon name="spark" size={16} className={s.spark} />
+									{t(locale, agent ? 'Agent’s chat' : 'Review with an agent')}
+								</Button>
+								{!agent && (
 									<Caption className={s.agentCaption}>
 										{t(
 											locale,
-											'This PR has no task: the agent works in a new task and leaves draft comments.'
+											'The PR gets an agent of its own: it leaves draft comments and stays in one chat.'
 										)}
 									</Caption>
-								</div>
-							)
+								)}
+							</div>
 						)}
 						<div className={s.card} data-pr-overview>
 							{checks && checks.total > 0 && (
@@ -540,7 +559,7 @@ function PRScreen({
 									<small>
 										{t(
 											locale,
-											'The agent merges {base} into the PR branch in a new task; the merge and the push are yours.'
+											'The PR’s agent merges {base} and resolves the conflict; it pushes after you agree.'
 										).replace('{base}', detail.summary.base)}
 									</small>
 								</div>
@@ -629,8 +648,7 @@ function PRScreen({
 									key={item.thread.id}
 									thread={item.thread}
 									locale={locale}
-									answer={answers[item.thread.id]}
-									disabled={offline}
+									disabled={offline || asking}
 									reply={() => setReplyTo(item.thread)}
 									ask={() => void ask(item.thread)}
 								/>
@@ -772,14 +790,12 @@ function mergeText(locale: Locale, line: ReturnType<typeof mergeLine>, detail: P
 function Thread({
 	thread,
 	locale,
-	answer,
 	disabled,
 	reply,
 	ask,
 }: {
 	thread: PRThread;
 	locale: Locale;
-	answer: PRAgentAnswer | 'asking' | 'failed' | undefined;
 	disabled: boolean;
 	reply(): void;
 	ask(): void;
@@ -816,30 +832,11 @@ function Thread({
 					{comment.body}
 				</div>
 			))}
-			{answer && (
-				<div className={s.answer} data-agent-answer>
-					<small>
-						{answer === 'asking'
-							? t(locale, 'The agent is thinking…')
-							: answer === 'failed'
-								? t(locale, 'The agent could not answer.')
-								: t(
-										locale,
-										answer.kind === 'reply'
-											? 'Agent · a draft reply'
-											: answer.kind === 'change'
-												? 'Agent · a change for the task'
-												: 'Agent · an explanation for you'
-									)}
-					</small>
-					{typeof answer === 'object' && <div>{answer.text}</div>}
-				</div>
-			)}
 			<div className={s.actions} data-size="l">
 				<Button disabled={disabled} data-thread-reply onClick={reply}>
 					{t(locale, 'Reply')}
 				</Button>
-				<Button disabled={disabled || answer === 'asking'} data-thread-ask onClick={ask}>
+				<Button disabled={disabled} data-thread-ask onClick={ask}>
 					<Icon name="spark" size={15} />
 					{t(locale, 'Ask the agent')}
 				</Button>
@@ -894,12 +891,7 @@ function ReviewSheet({
 					'fix',
 					review?.sendComments ?? false
 				);
-				// This PR's task already exists (it is this task): the prompt goes into its chat (spec/pull-requests-and-ci#review-with-agent).
-				if (!result.created && result.prompt)
-					await window.brigadir.sendCommand(
-						{ projectId: result.task.projectId, id: result.task.id },
-						{ kind: 'prompt', text: result.prompt }
-					);
+				await deliver(result);
 			} else {
 				await window.brigadir.setPullRequestReview(key, prRef, { body, event });
 				await window.brigadir.submitPullRequestReview(key, prRef);
@@ -938,7 +930,7 @@ function ReviewSheet({
 								{...(decision.event === 'COMMENT'
 									? { sub: t(locale, 'No decision') }
 									: decision.event === 'AGENT'
-										? { sub: t(locale, 'The task agent makes the fixes from the comments') }
+										? { sub: t(locale, 'The PR’s agent makes the fixes from the comments') }
 										: own
 											? {
 													sub: t(

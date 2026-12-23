@@ -161,7 +161,6 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'archiveCompletedTasks',
 				'archiveTask',
 				'askAgentToResolve',
-				'askPullRequestAgent',
 				'askQuickFollowUp',
 				'askQuickQuestion',
 				'attachAgentTemplate',

@@ -132,6 +132,7 @@ export const actionNames: Record<AgentAction, MessageKey> = {
 	conflicts: 'Resolve conflicts',
 	prSummary: 'PR summary',
 	reviewDrafts: 'Generate from the drafts',
+	reviewThreads: 'Suggestions on review threads',
 	commitMessage: 'Commit message',
 	prText: 'PR title and description',
 	branchName: 'Branch name',

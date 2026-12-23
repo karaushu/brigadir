@@ -30,7 +30,8 @@ type State = {
 	selectedTask: { projectId: string; id: string } | null;
 	load(): Promise<void>;
 	setAppearance(value: Appearance): void;
-	selectTask(projectId: string, id: string): void;
+	/** spec/pull-requests-and-ci#pr-agent: a PR's agent opens its PR; `full` — the agent's own files and changes. */
+	selectTask(projectId: string, id: string, options?: { full?: boolean }): void;
 	/** spec/tasks#quick-tasks: a repo's main tree is a hidden task record of the project; `scopeId` is the repo row it was opened from. */
 	mainTree: { task: AgentTask; scopeId: string | null } | null;
 	openMainTree(projectId: string, scopeId: string | null): Promise<AgentTask>;
@@ -103,6 +104,14 @@ function shareTasks(
 			const old = known.get(`${task.projectId}/${task.id}`);
 			return old && serialized(old) === serialized(task) ? old : task;
 		}),
+	};
+}
+/** Set by the window with the Pull requests section: opens the PR of a PR's agent; false — the task is no such agent. */
+let openAgentPR: ((task: AgentTask) => boolean) | null = null;
+export function setAgentPROpener(open: (task: AgentTask) => boolean) {
+	openAgentPR = open;
+	return () => {
+		if (openAgentPR === open) openAgentPR = null;
 	};
 }
 export const useWorkspace = create<State>((set, get) => ({
@@ -318,7 +327,13 @@ export const useWorkspace = create<State>((set, get) => ({
 		// spec/diff-and-review#diff-base: the sidebar totals and Unreviewed follow the base, so a switch re-reads the workspace.
 		if (appearance.diffBase !== before) void get().load();
 	},
-	selectTask: (projectId, id) =>
+	selectTask: (projectId, id, options) => {
+		const task = get().workspace?.tasks.find(
+			(item) => item.projectId === projectId && item.id === id
+		);
+		// spec/pull-requests-and-ci#pr-agent: a PR's agent is shown on its PR; `full` — its own files and changes.
+		if (task && !options?.full && get().appearance.modules.pullRequests && openAgentPR?.(task))
+			return;
 		set({
 			selectedProject: projectId,
 			selectedTask: { projectId, id },
@@ -328,5 +343,6 @@ export const useWorkspace = create<State>((set, get) => ({
 			brigadir: null,
 			todo: null,
 			slack: null,
-		}),
+		});
+	},
 }));

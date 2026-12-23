@@ -9,8 +9,8 @@ import {
 } from '@brigadir/core';
 
 /**
- * spec/pull-requests-and-ci#review-watch: a review task whose switch `Watch new commits` is on reviews each new head of its PR. Main reads
- * the PR list of each watched PR's repo every minute (the panel's cached read), and hands a new head to the review task once its agent is
+ * spec/pull-requests-and-ci#review-watch: the PR's agent whose switch `Watch new commits` is on reviews each new head of its PR. Main reads
+ * the PR list of each watched PR's repo every minute (the panel's cached read), and hands a new head to the PR's agent once its agent is
  * idle: the new commits since the head it reviewed, and its comments so far so it does not repeat them.
  */
 export type ReviewWatchDeps = {
@@ -55,11 +55,35 @@ export function reviewWatchPrompt(input: {
 		`Pull request #${input.pr} got new commits: ${input.from.slice(0, 12)}..${input.to.slice(0, 12)}. The new head is fetched as ${ref} in the repo ${input.repo}.`,
 		`Review only what changed since your last review: git -C ${input.repo} diff ${input.from} ${ref}. If ${input.from.slice(0, 12)} is not an ancestor of the new head, the branch was rewritten: review the whole change again (git -C ${input.repo} diff ${input.base} ${ref}).`,
 		...(input.worktree
-			? ['Your worktree stays at the commit you reviewed; read the new commits from the ref.']
+			? [
+					`Bring your worktree to the new head before you run anything in it: git -C ${input.repo} merge --ff-only ${ref}, or rebase your own commits onto it.`,
+				]
 			: []),
 		...(lines.length ? ['Your comments so far — do not repeat them:', ...lines] : []),
 		'Leave each new finding with pr_comment.',
 	].join('\n');
+}
+
+/** The findings of the PR's agent so far: what it posted and its drafts. */
+export function agentComments(review: PRReviewDraft, taskId: string) {
+	return [
+		...(review.posted ?? []).map((item) => ({ ...item, inPR: true })),
+		...review.drafts.map((item) => ({ ...item, inPR: false })),
+	].filter((item) => item.taskId === taskId);
+}
+/** spec/pull-requests-and-ci#pr-agent: `Review again` in the same conversation — what is new since the last review, else the same head once more. */
+export function reviewAgainPrompt(
+	input: Omit<Parameters<typeof reviewWatchPrompt>[0], 'from'> & { from: string | null }
+): string {
+	const first =
+		'Go through your earlier findings first: say which are fixed, which are still open and which the person should decide.';
+	if (input.from && input.from !== input.to)
+		return `${reviewWatchPrompt({ ...input, from: input.from })}\n${first}`;
+	const ref = `refs/brigadir-v2/pr/${input.pr}`,
+		read = `git -C ${input.repo} diff ${input.base} ${ref}`;
+	return input.from
+		? `Review pull request #${input.pr} again. Its head has not changed since your last review (${input.to.slice(0, 12)}). ${first} Then look at the whole change once more for what you missed: ${read}. Leave each new finding with pr_comment. Do not change code.`
+		: `Review pull request #${input.pr}. Its head is fetched as ${ref} in the repo ${input.repo}: read the change with ${read}, the changed files and the existing review threads. Leave each finding on its lines with pr_comment. Do not change code.`;
 }
 
 export class ReviewWatch {
@@ -82,7 +106,7 @@ export class ReviewWatch {
 		if (watch) this.watched.set(keyOf(key), { projectId: key.projectId, id: key.id });
 		else this.watched.delete(keyOf(key));
 	}
-	/** Found once: the review tasks whose PR file has the switch on for them. */
+	/** Found once: the PR's agents whose PR file has the switch on for them. */
 	private async scan(): Promise<Map<string, TaskKey>> {
 		const found = new Map<string, TaskKey>();
 		for (const task of await this.deps.reviewTasks().catch(() => [])) {

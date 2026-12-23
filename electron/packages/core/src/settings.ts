@@ -60,8 +60,6 @@ export type AgentDefaults = {
 	enabled: Record<AgentProviderId, boolean>;
 	isolation: 'in-place' | 'worktree';
 	/** spec/git#worktree-env: a new worktree gets the project's ignored `.env*` files; the New task sheet starts from this. */ copyEnvFiles: boolean;
-	/** spec/pull-requests-and-ci#review-with-agent: where «Review with an agent» runs — the main tree read from git, or a worktree of the PR. */ reviewWhere:
-		'quick' | 'worktree';
 	/** spec/agents-and-providers#cli-updates: `claude update` and `codex update` once a day in the background. */ updateClis: boolean;
 	/** spec/architecture-and-platform#keep-awake: the Mac does not idle-sleep while an agent works. */ keepAwake: boolean;
 	/** spec/architecture-and-platform#keep-awake: while agents keep the computer awake, the display does not idle off either; off by default. */ keepDisplayOn: boolean;
@@ -292,7 +290,6 @@ export const defaultAppSettings: AppSettings = {
 		enabled: { claude: true, codex: true },
 		isolation: 'in-place',
 		copyEnvFiles: true,
-		reviewWhere: 'quick',
 		updateClis: true,
 		keepAwake: true,
 		keepDisplayOn: false,
@@ -336,7 +333,7 @@ export const defaultAppSettings: AppSettings = {
 export function isAgentDefaults(value: unknown): value is AgentDefaults {
 	return (
 		isRecord(value) &&
-		Object.keys(value).length === 18 &&
+		Object.keys(value).length === 17 &&
 		isSimulatorDeviceLimit(value.simulatorDevices) &&
 		(value.compactionWindow === null || isCompactionWindow(value.compactionWindow)) &&
 		isTaskBudgetSetting(value.taskBudget) &&
@@ -350,7 +347,6 @@ export function isAgentDefaults(value: unknown): value is AgentDefaults {
 		typeof value.browserActAnywhere === 'boolean' &&
 		typeof value.slackPostWithoutAsking === 'boolean' &&
 		isArchiveAfterDays(value.archiveAfterDays) &&
-		(value.reviewWhere === 'quick' || value.reviewWhere === 'worktree') &&
 		typeof value.updateClis === 'boolean' &&
 		typeof value.keepAwake === 'boolean' &&
 		typeof value.keepDisplayOn === 'boolean' &&

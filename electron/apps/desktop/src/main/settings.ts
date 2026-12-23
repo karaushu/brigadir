@@ -41,7 +41,10 @@ export class Settings {
 				isRecord(value) && isRecord(value.agents)
 					? {
 							agents: {
-								...value.agents,
+								// `reviewWhere` in a file is no setting: the agent of a PR has one place (spec/pull-requests-and-ci#pr-agent).
+								...Object.fromEntries(
+									Object.entries(value.agents).filter(([key]) => key !== 'reviewWhere')
+								),
 								...(!('maxConcurrent' in value.agents) ? { maxConcurrent: null } : {}),
 								...(!('enabled' in value.agents)
 									? { enabled: { ...defaultAppSettings.agents.enabled } }
@@ -51,9 +54,6 @@ export class Settings {
 									: {}),
 								...(!('copyEnvFiles' in value.agents)
 									? { copyEnvFiles: defaultAppSettings.agents.copyEnvFiles }
-									: {}),
-								...(!('reviewWhere' in value.agents)
-									? { reviewWhere: defaultAppSettings.agents.reviewWhere }
 									: {}),
 								...(!('updateClis' in value.agents)
 									? { updateClis: defaultAppSettings.agents.updateClis }

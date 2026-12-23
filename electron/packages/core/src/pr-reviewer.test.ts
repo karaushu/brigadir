@@ -124,7 +124,7 @@ describe('spec/bots#pr-reviewer-ready', () => {
 		for (const group of ['needs', 'progress', 'waiting', 'done'] as const)
 			expect(Object.values(reviewGroups)).toContain(group);
 		expect(supervisesReview('reviewed')).toBe(true);
-		for (const state of ['merged', 'closed', 'stopped', 'covered', 'offer'] as const)
+		for (const state of ['merged', 'closed', 'stopped', 'covered'] as const)
 			expect(supervisesReview(state)).toBe(false);
 		expect(reviewGroups).toMatchObject({
 			waiting: 'needs',

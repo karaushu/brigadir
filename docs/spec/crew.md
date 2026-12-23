@@ -50,7 +50,7 @@ An Auto task is one agent that reads the task and the repo and writes the code i
 <a id="auto-tools"></a>
 ### Tools
 
-The Auto agent has its whole tool set from its first session, so the list never changes in the middle of a session (Codex does not read it again): the person's tools, `hire_workers`, `dismiss_worker`, `request_model`, and the foreman's tools for working with workers (`prompt_task`, `task_status`, `read_report`, `read_transcript`, `read_diff`, `submit_review`, `accept_task`, `post_note`, `read_notes`). It has no `propose_plan` and no `create_worker_task`: a hire is the card and starts the workers itself. The host refuses a hire until its gates pass ([Gates](#auto-gates)). A hire of testers only has no card ([Tests](#auto-tests)).
+The Auto agent has its whole tool set from its first session, so the list never changes in the middle of a session (Codex does not read it again): the person's tools, `hire_workers`, `dismiss_worker`, `request_model`, and the foreman's tools for working with workers (`prompt_task`, `task_status`, `read_report`, `read_transcript`, `read_diff`, `submit_review`, `accept_task`, `post_note`, `read_notes`). It has no `propose_plan` and no `create_worker_task`: a hire is the card and starts the workers itself. The host refuses a hire until its gates pass ([Gates](#auto-gates)). A hire of testers only has no card ([Tests](#auto-tests)). The agent of a PR also has `ask_task_agent` ([Asking the task's agent](pull-requests-and-ci.md#pr-agent-asks)).
 
 <a id="auto-brief"></a>
 ### The brief (`autoBrief`)
@@ -86,6 +86,16 @@ The host decides per part, in order (`autoHireGates`):
 - **Not independent:** the zone overlaps an earlier hireable part of the same hire (`Not independent: part {n} writes {path} too.`) or a running worker (`Not independent: {worker} already writes {path}.`). Zones overlap when the static prefix of one entry lies inside the other's (a glob counts as its directory); exact glob disjointness is not decided.
 
 A refused part stays with the agent and does not block the rest: the card shows its reason and `Hire {n}` counts the others.
+
+<a id="auto-reviewers"></a>
+### Reviewers of a PR
+
+The [agent of a PR](pull-requests-and-ci.md#pr-agent) is an Auto agent whose first job is not to write code, so it can hire reviewers besides testers and developers.
+
+- **Roles.** `task.auto.roles` carries `Reviewer` and, when a review names a crew, that crew's reviewers with their models. A crew chosen for a later review adds its reviewers to them.
+- **No card.** A `hire_workers` call that holds reviewers only starts at once like a hire of testers (`byHost: true`): they change nothing. A call that mixes them with a part that writes waits for the person.
+- **No size, no zone of its own.** The `Too small` and overlap gates do not read a reviewer's part: every reviewer reads the whole PR, at the same time as the others.
+- **The brief** (`autoBrief` with `pullRequest`) opens with the PR instead of the task: where its head is, how to bring the worktree to it, how to review, fix and push, when to ask the task's agent, and whom to hire. The rest of the Auto brief follows.
 
 <a id="auto-tests"></a>
 ### Tests are a tester's part
@@ -260,9 +270,9 @@ The **roster** (`roster`) lists each child with summary, provider · model · ef
 <a id="pr-review-brief"></a>
 ### Briefs of a PR review
 
-A crew that reviews a pull request (`prReview.mode === 'review'`, [Review by a crew](pull-requests-and-ci.md#review-crew)) splits no work, so its briefs differ. What to read and where the findings go is in the task's prompts; the briefs say nothing that contradicts them.
+Reviewers of a pull request (`prReview.mode === 'review'`, [Review by a crew](pull-requests-and-ci.md#review-crew)) split no work, so their briefs differ. What to read is in the prompt each one gets from the agent of the PR, whose own brief is [above](#auto-reviewers).
 
-- **Foreman** (`reviewForemanCore`, instead of `foremanCore`): changes no code, proposes no plan, starts each reviewer with `create_worker_task`, reads the reports, accepts them, answers questions. No plan loop, no tests rule, no checks in the running app, no model ladder and no crew tools sentence, also not in its MCP `instructions`. The roster lists each reviewer with its When to use, provider, model and effort.
+- **Foreman** of a PR review that runs as a named crew (`reviewForemanCore`, instead of `foremanCore`): changes no code, proposes no plan, starts each reviewer with `create_worker_task`, reads the reports, accepts them, answers questions. No plan loop, no tests rule, no checks in the running app, no model ladder and no crew tools sentence, also not in its MCP `instructions`. The roster lists each reviewer with its When to use, provider, model and effort.
 - **Reviewer** (`prReviewerRules`, instead of the rules of its [rights](crew-templates-and-editor.md#rights) and the check procedure): reviews on its own, reports only what is wrong with its evidence, puts the findings into its last message and calls neither `submit_review` nor `approve`. The role's own instructions and the node's addition follow as usual. A reviewer that checks a sibling keeps the usual rules.
 
 <a id="smoke"></a>

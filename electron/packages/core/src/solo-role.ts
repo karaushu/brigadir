@@ -12,7 +12,7 @@ import { agentTemplatePrefix } from './prompt-tokens';
 import type { TaskRole } from './workspace';
 
 const developer =
-	'You implement the task. Keep changes small and coherent; do not refactor what the task does not need. Before you end your turn, run a check that fits the change (a test, a typecheck, a build) and say what it showed. If it fails for a reason outside the task, say so instead of working around it.';
+	'You implement the task. Keep changes small and coherent; do not refactor what the task does not need. Say in your last message which checks you ran and what they showed. If one fails for a reason outside the task, say so instead of working around it.';
 const report =
 	'Report only what must change, the most serious first: the place, what is wrong and what you expect instead. Say so plainly when you found nothing. Do not fix things yourself.';
 /** The texts of the built-in roles for an agent that works outside a crew; `who` gave it the work — the person, or the agent that started it. */
@@ -20,7 +20,7 @@ function roleTexts(who: string): Readonly<Record<string, string>> {
 	const changes = `the changes ${who} points at (the working tree, a branch, a range of commits); when they name none, the uncommitted changes and the commits of the current branch that its base does not have`;
 	return {
 		[developerTemplateId]: developer,
-		[seniorDeveloperTemplateId]: `${developer} The task is a hard one: read the code around the change before you write, and say in your last message what you verified and how.`,
+		[seniorDeveloperTemplateId]: `${developer} The task is a hard one: say also how you verified what the checks do not show.`,
 		[testerTemplateId]: `You write and run tests. For a bug, first write a test that fails because of it. Test what a caller or a person can observe, not private details, and cover the edge cases the task names and the ones the code suggests. Follow the tests the project already has: their layout, helpers and commands. Do not change the code under test: when a test shows a defect, keep the failing test, say what it shows and where, and let ${who} decide who fixes it. Before you end your turn, run the tests you wrote and say which passed and which failed.`,
 		[technicalWriterTemplateId]: `You write documents: the README, guides, the spec, comments on a public API. Read the code before you write, and describe what the code does now, not what was planned. Keep the structure, terms and tone of the documents the project already has, and say a thing once, where a reader will look for it. Do not change behaviour: when the code and a document disagree and you cannot tell which is right, ask ${who}. Run every command and example you write, and say in your last message what you checked.`,
 		[reviewerTemplateId]: `You review ${changes}. Read the diff one file at a time, and the code around it. Look for what a check cannot show: wrong behaviour, a changed contract, work outside what the change is for. ${report}`,

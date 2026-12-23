@@ -1,5 +1,5 @@
 import { isOpenPR, recentlyClosed, type PullRequestSummary } from './pull-requests';
-import { prTask, type PRLocalReview } from './pr-board';
+import { liveReviewTask, prTask, type PRLocalReview } from './pr-board';
 import { prStage, stagePR, type TaskPR } from './pr-stage';
 import { reviewEnded, reviewGroups, type ReviewerRow } from './pr-reviewer';
 import type { AgentTask } from './workspace';
@@ -16,7 +16,7 @@ export const prQueueOrder: readonly PRQueueGroup[] = [
 /** spec/pull-requests-and-ci#pr-queue «Why»: what put the PR in its group. */
 export type PRQueueReason =
 	| { kind: 'bot'; row: ReviewerRow }
-	/** The agent of the PR's task waits for an answer, or works. */
+	/** The agent of the PR (spec/pull-requests-and-ci#pr-agent) or of its task waits for an answer, or works. */
 	| { kind: 'question'; task: AgentTask }
 	| { kind: 'agent'; task: AgentTask }
 	/** A review started here and not sent. */
@@ -85,7 +85,18 @@ export function prQueueEntry<T extends PRQueueItem>(
 	if (task?.status === 'needs-you') return entry('needs', { kind: 'question', task });
 	if (task && working.includes(task.status)) return entry('progress', { kind: 'agent', task });
 	const bot: PRQueueReason | null =
-		row && !silent.includes(row.state) ? { kind: 'bot', row } : null;
+			row && !silent.includes(row.state) ? { kind: 'bot', row } : null,
+		// What the bot says of its own review is more than «the agent works».
+		agent = bot
+			? null
+			: liveReviewTask(facts.tasks, {
+					projectId: item.projectId,
+					scopeId: item.scopeId,
+					number: pr.number,
+				});
+	if (agent?.status === 'needs-you') return entry('needs', { kind: 'question', task: agent });
+	if (agent && working.includes(agent.status))
+		return entry('progress', { kind: 'agent', task: agent });
 	const byStage: PRQueueReason = { kind: 'stage', pr: stagePR(pr, stage!) };
 	if (pr.state === 'DRAFT') return entry('drafts', byStage);
 	if (bot && row) {

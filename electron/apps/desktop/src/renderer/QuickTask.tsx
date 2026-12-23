@@ -26,6 +26,7 @@ export type QuickTaskRequest = {
 	prompt?: string;
 	context?: QuickContext[];
 	/** The PR branch: when it is not the current one, the main tree switches to it if clean. */ branch?: string;
+	/** The task did start: a closed sheet changes nothing where it was asked. */ onStarted?: () => void;
 };
 /**
  * «New quick task»: a name and a prompt with context, the agent from Settings, «<branch> · No isolation».

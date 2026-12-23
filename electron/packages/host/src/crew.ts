@@ -80,6 +80,8 @@ import {
 	autoSpec,
 	crewWorkerClosed,
 	type AutoTask,
+	type TaskPRReview,
+	isPRAgent,
 	designerTemplateId,
 	outsideTaskScopeIds,
 	worktreeScopeIds,
@@ -182,6 +184,8 @@ export type CrewContext = {
 	worktree?: boolean;
 	/** spec/crew#pr-review-brief: the crew reviews a pull request. */
 	prReview?: boolean;
+	/** spec/pull-requests-and-ci#pr-agent: the PR whose agent this Auto session is. */
+	pullRequest?: TaskPRReview;
 };
 /** Which crew role this host plays: the foreman task carries the spec, a worker points at it (spec/crew-templates-and-editor#snapshot). */
 export async function readCrewContext(
@@ -201,6 +205,7 @@ export async function readCrewContext(
 			isRoot: true,
 			auto: task.auto,
 			worktree: task.launch?.isolation === 'worktree',
+			...(isPRAgent(task) ? { prReview: true, pullRequest: task.prReview! } : {}),
 		};
 	if (task.crew)
 		return {
@@ -249,7 +254,10 @@ export function autoSpecWithReviewers(task: AgentTask): CrewSpec {
 /** The `.context` block of the first prompt in a session (spec/crew#task-type, spec/crew#worker-context); a foreman learns its crew's tools (spec/agents-and-providers#tools-awareness). */
 export function crewBrief(context: CrewContext, tools?: WorkspaceTools): string {
 	if (context.role === 'auto' && context.auto)
-		return autoBrief(context.auto, { worktree: context.worktree === true });
+		return autoBrief(context.auto, {
+			worktree: context.worktree === true,
+			...(context.pullRequest ? { pullRequest: context.pullRequest } : {}),
+		});
 	return context.node.role === 'foreman'
 		? foremanBrief(context.spec, context.node.id, tools, context.prReview)
 		: workerContext(context.spec, context.node.id, tools, context.prReview);
@@ -347,7 +355,7 @@ export type BriefOptions = {
 };
 /** Every session gets a brief: the role brief of a crew node (or the role of a solo task, spec/tasks#agent-context) first, then the checklist sentence (spec/chat-turns-plans-and-questions#checklist-tools), then for a Claude session that
  *  has no crew the plan sentence (spec/chat-turns-plans-and-questions#plan-approval: a foreman plans through `propose_plan`, spec/crew#plan), then for sessions with the person's tools the context sentence (spec/agents-and-providers#context-tools) and, with the schedules module on, the schedule sentence (spec/agents-and-providers#session-brief),
- *  then for Codex and the CLI the tools line (spec/agents-and-providers#tools-awareness: they may not show our MCP instructions to the model), then the commands sentence.
+ *  then for Codex and the CLI the tools line (spec/agents-and-providers#tools-awareness: they may not show our MCP instructions to the model), and the commands sentence.
  *  Codex cannot enter its Plan mode itself; a worker answers to its foreman. */
 export function sessionBrief(
 	context: CrewContext | null,
@@ -373,7 +381,8 @@ export function sessionBrief(
 		options.tools && (provider === 'codex' || options.cli)
 			? toolsBrief(context?.role ?? null, options.tools)
 			: '',
-		options.commands ? commandsBrief : '',
+		// spec/agents-and-providers#tools-awareness: the MCP instructions already say it to a Claude session.
+		options.commands && (provider === 'codex' || options.cli) ? commandsBrief : '',
 	]
 		.filter(Boolean)
 		.join('\n\n');

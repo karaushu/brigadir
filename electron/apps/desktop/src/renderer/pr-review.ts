@@ -255,7 +255,7 @@ export function reviewActions(task: AgentTask, ref: PRRefKey) {
 				for (const id of ids) review = await window.brigadir.removePullRequestDraft(task, ref, id);
 				return review;
 			}),
-		/** spec/pull-requests-and-ci#review-with-agent: a reply under an agent's draft — into its thread, then the prompt goes to the review task. */
+		/** spec/pull-requests-and-ci#review-with-agent: a reply under an agent's draft — into its thread, then the prompt goes to the PR's agent. */
 		discuss: (id: string, body: string, send: (prompt: string) => Promise<void>) =>
 			act(task, ref, async () => {
 				const { review, prompt } = await window.brigadir.discussPullRequestDraft(
@@ -339,7 +339,7 @@ export function usePRReview(
 			void readDetail(task, ref);
 		};
 		window.addEventListener('focus', focus);
-		// spec/pull-requests-and-ci#review-with-agent, spec/pull-requests-and-ci#review-drafts: a review task's agent adds PR drafts through pr_comment — the form
+		// spec/pull-requests-and-ci#review-with-agent, spec/pull-requests-and-ci#review-drafts: the PR's agent adds PR drafts through pr_comment — the form
 		// of any task in the project sees them after its tool call or turn.
 		const stop = onSessionEvent(({ key, record }) => {
 			if (

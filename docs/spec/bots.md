@@ -791,8 +791,8 @@ window is raised, nothing navigates by itself, and an unresolved event is not no
 ## PR reviewer
 
 The `PR reviewer` template: Scout watches pull requests, starts reviews, sends findings back to the right person or
-agent, and tells the person when a PR is ready for their review. Scout coordinates; the existing review task reviews;
-the author's task fixes; GitHub holds the PR.
+agent, and tells the person when a PR is ready for their review. Scout coordinates; the
+[agent of the PR](pull-requests-and-ci.md#pr-agent) reviews and fixes; GitHub holds the PR.
 
 <a id="pr-reviewer-intake"></a>
 
@@ -811,12 +811,11 @@ the author's task fixes; GitHub holds the PR.
 
 ### Review, comments and rework
 
-- The action is `Start a task` set to [Review with an agent](pull-requests-and-ci.md#review-with-agent): task `Review
-  #412 · Fix checkout rounding`, template `Reviewer`, `Quickly` (or `In a worktree`), `Agent` or a reviewer crew, the
-  project's review notes plus Scout's instructions, [Watch new commits](pull-requests-and-ci.md#review-watch) on,
-  budget 500k tokens per provider, `Started by Scout`. It starts in the background without taking focus. A live review
-  task of the PR comes first: Scout offers `Open the review` and, for one the person started, `Let Scout follow`.
-  Following leaves the person’s current review alone and starts with the next head.
+- The action is `Start a task` set to [Review with an agent](pull-requests-and-ci.md#review-with-agent): Scout works
+  through the PR's one agent, in the chat the person sees on the PR's page. `Agent` or a reviewer crew, the project's
+  review notes plus Scout's instructions, [Watch new commits](pull-requests-and-ci.md#review-watch) on, budget 500k
+  tokens per provider, `Started by Scout`. It starts in the background without taking focus. When the PR has an agent
+  already, Scout joins it: the work in progress ends first, and its review goes into the same chat.
 - Findings follow the [findings standard](reviews.md#findings); comments use `pr_comment` and the PR's drafts.
   `Comments`: `Save drafts` (default) or `Post confident comments`, which applies only when the global
   [`prComments`](autonomy.md) gives comments to the agent; the bot setting can only restrict it. Comments go out under
@@ -826,7 +825,7 @@ the author's task fixes; GitHub holds the PR.
 
   | PR | Where findings go |
   | --- | --- |
-  | from a live Brigadir task | one batch to that task's agent through [Hand to the agent](pull-requests-and-ci.md#hand-to-agent) (PR, reviewed commit, locations, finding ids); private findings stay private; the task's permissions decide whether a push needs confirmation |
+  | from a live Brigadir task | one batch to that task's agent (PR, reviewed commit, locations, finding ids); private findings stay private; the task's permissions decide whether a push needs confirmation |
   | the person's own, no live task | the person, with `Hand to the agent to fix` in [Finish review](pull-requests-and-ci.md#finish-review) |
   | a teammate's | GitHub: drafts (`Save drafts`), eligible comments (`Leave a comment`), or `Request changes` |
   | a teammate with a verified Slack identity | optionally one short DM from the bot after GitHub got the feedback, including drafts the person sent |
@@ -836,8 +835,8 @@ the author's task fixes; GitHub holds the PR.
   a verified blocking defect). When line comments are posted, the formal review is a short summary pointing to them.
 - **Re-review**: a new head queues one review of the difference from the last reviewed head (a rewritten branch: a full
   one); pushes during a review collapse into one; earlier findings are checked against the new head (`fixed`, `still
-  open`, `your call`). A thread resolved on GitHub is not proof of a fix. While the task needs the person the
-  latest head waits as `Waiting for you` in Needs you. The review runs when the task is idle after the answer.
+  open`, `your call`). A thread resolved on GitHub is not proof of a fix. While the agent needs the person the
+  latest head waits as `Waiting for you` in Needs you. The review runs when the agent is idle after the answer.
   The prompt carries a unique round ID. Only the matching turn’s start and end establish its result.
 - The reviewer ends the requested turn with an explicit verdict for that head and a disposition for each earlier
   finding. Missing or incomplete verdicts require another review. The review file keeps private findings sent to
@@ -856,7 +855,7 @@ re-review is pending. A required human approval does not block it. An earlier ch
 account reads `Ready for you · Review your change request`; Scout never approves to clear it.
 
 - One live [Needs you](#attention) request per PR and head: `choice #412 · Fix checkout rounding`, `Ready for you · 2
-  findings fixed · Checks passed`, `Open PR` · `Open the review`. Optional Slack DM: `Ready for you · choice #412`.
+  findings fixed · Checks passed`, `Open PR` · `Open the review` (the PR with its agent's chat). Optional Slack DM: `Ready for you · choice #412`.
 - `I’ll review it`, sending the review from the modal (including Scout’s drafts) or the person’s GitHub verdict
   clears the ready or draft request for that head. `Reviewed by you` appears in Done today. Supervision continues
   without a `Review stopped` notice. A new head queues a review again. Opening the PR alone leaves the request
@@ -894,17 +893,17 @@ watching`.
 
 A round is one review of a published head; a failed launch or a repeated delivery is not one. CI failures on Brigadir
 tasks use the [two-attempt CI policy](autonomy.md); Scout starts no repair loop. Merged or closed PRs stop at once;
-archiving the review task, `Stop watching` or removing the repo ends it; a PR back in draft waits.
+archiving the agent's chat, `Stop watching` or removing the repo ends it; a PR back in draft waits.
 A new qualifying trigger can take a stopped PR again, including a reopened PR. Redelivery of the same event
-does nothing. Stopping releases the review task to manual control with its watch off. Deleting the bot releases
-its tasks to the ordinary review watch with their current `Watch new commits` setting.
+does nothing. Stopping leaves the PR's agent to the person with its watch off. Deleting the bot leaves
+its PRs to the ordinary review watch with their current `Watch new commits` setting.
 
 <a id="pr-reviewer-settings"></a>
 
 ### Settings
 
 Groups added after Projects: **Pull requests** (`Waiting for you` on, `From Brigadir tasks` on, `Other pull
-requests` off, `Authors` `Everyone`, `Include bots` off) · **Review** (`Quickly / In a worktree`, `Agent / Crew`,
+requests` off, `Authors` `Everyone`, `Include bots` off) · **Review** (`Agent / Crew`,
 `Review notes · Edit…`, `Watch new commits` on) · **Comments** (`Save drafts / Post confident comments` as a vertical
 list, `GitHub account @andy`, with `Your autonomy settings keep comments as drafts.` · `Open Autonomy` as a
 footnote below the card when restricted) ·
@@ -917,10 +916,10 @@ stops` on). With Needs you off, ready PRs stay on the reviewer’s Overview with
 
 ### The supervision record
 
-Per bot and PR, `~/.brigadir/bots/<id>/prs/<owner>%2F<repo>-<n>.json` stores repo and number, review task id, originating task
+Per bot and PR, `~/.brigadir/bots/<id>/prs/<owner>%2F<repo>-<n>.json` stores repo and number, the id of the PR's agent, originating task
 id, latest seen head, review in progress, last head reviewed **successfully** (a cancelled turn, a failed session or a
 reviewer without a verdict is not a success), round count, open finding ids, last handoff, GitHub verdict and
-notification, the current waiting or stop reason. The review task stays the source of findings and drafts. One active
+notification, the current waiting or stop reason. The PR's agent stays the source of findings and drafts. One active
 review per repo and PR across bots. The repo includes the project and canonical scope. The current reason carries
 its time, the number of blocking findings, any head already under personal review and any pending trigger.
 Notification receipts belong to the head. The existing watch delegates supervised turns to the bot, including when

@@ -58,7 +58,10 @@ function QueueOrFiles({
 	selected,
 	...props
 }: Parameters<typeof SidebarPRs>[0] & { selected: SectionPR }) {
-	const code = usePRPage(sectionTask(selected), selected).tab === 'code';
+	const page = usePRPage(sectionTask(selected), selected).tab,
+		// The full view of the PR's agent has no files to put here: the queue leads back.
+		full = useWorkspace((state) => !!state.selectedTask),
+		code = page === 'code' && !full;
 	return code ? (
 		<div
 			className={s.files}

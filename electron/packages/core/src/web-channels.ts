@@ -240,21 +240,19 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	readPullRequestSummary: 'allow',
 	generatePullRequestSummary: 'deny',
 	stopPullRequestSummary: 'deny',
+	readPullRequestProposals: 'allow',
+	suggestPullRequestThreads: 'deny',
+	stopPullRequestThreads: 'deny',
 	acceptPullRequestDraft: 'allow',
 	writePullRequestReviewBody: 'deny',
 	suggestPullRequestVerdict: 'deny',
-	askPullRequestAgent: 'allow',
-	// spec/remote-access-and-mobile#phone-pr-list: «Розвести конфлікт» → «Доручити агенту» only; resolving by hand is the computer's merge strip and editor.
-	resolvePullRequestConflicts: (a) => a[2] === 'agent',
-	// spec/remote-access-and-mobile#phone-task-tools: «Агенту на виправлення» in the review sheet — `fix` with 4 arguments. spec/remote-access-and-mobile#phone-pr-list: «Ревʼю з
-	// агентом» of a PR without a task — `review` with exactly 5: no comments to hand over and the place, quick or a worktree;
-	// main does not save that place in the settings for a phone (a phone changes no settings, spec/remote-access-and-mobile#phone).
+	// spec/remote-access-and-mobile#phone-pr-list: a conflict on a phone goes to the PR's agent; resolving by hand is the computer's merge strip and editor.
+	resolvePullRequestConflicts: 'deny',
+	// spec/remote-access-and-mobile#phone-pr-list: a phone writes to the PR's agent, asks it for a review or hands it the fixes, with the machine's own choices.
 	startPullRequestAgent: (a) =>
-		(a.length === 4 && a[2] === 'fix') ||
-		(a.length === 5 &&
-			a[2] === 'review' &&
-			a[3] === false &&
-			(a[4] === 'quick' || a[4] === 'worktree')),
+		a.length === 4
+			? a[2] === 'fix' || (a[2] === 'review' && a[3] === false)
+			: a.length === 8 && a[2] === 'ask' && a[4] === null && a[5] === false && a[6] === null,
 	readyPullRequest: 'deny',
 	approvePullRequestRuns: 'allow',
 	watchPullRequest: 'allow',

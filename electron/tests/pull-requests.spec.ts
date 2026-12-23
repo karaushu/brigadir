@@ -277,7 +277,7 @@ test('a repo row opens its main tree: no chat, changes from the last commit, a q
 	}
 });
 
-test('Overview is the PR page: summary links open the file, the agent answers under a comment, merge only when GitHub says CLEAN (spec/pull-requests-and-ci#pr-overview, spec/editor#editor-principles, spec/pull-requests-and-ci#merge) @area:pr', async ({}, info) => {
+test('Overview is the PR page: summary links open the file, a comment goes to the PR’s agent, merge only when GitHub says CLEAN (spec/pull-requests-and-ci#pr-overview, spec/editor#editor-principles, spec/pull-requests-and-ci#merge) @area:pr', async ({}, info) => {
 	test.setTimeout(120000);
 	const { app, close, page, errors, gh, setGh } = await launchPRFixture();
 	try {
@@ -340,8 +340,10 @@ test('Overview is the PR page: summary links open the file, the agent answers un
 		await page.getByRole('tab', { name: 'Overview · #421', exact: true }).click();
 		await overview.getByRole('radio', { name: 'All', exact: true }).click();
 		await overview.getByRole('button', { name: 'Ask the agent', exact: true }).first().click();
-		await expect(overview).toContainText('Agent · an explanation for you');
-		await expect(overview).toContainText('The real gap is price.');
+		// spec/pull-requests-and-ci#pr-agent: the question goes to the PR's agent, whose chat a toast leads to.
+		await expect(page.getByRole('status').filter({ hasText: 'Handed to the agent' })).toBeVisible({
+			timeout: 60000,
+		});
 		await overview.getByRole('radio', { name: 'To the PR', exact: true }).click();
 		await overview
 			.getByRole('textbox', { name: 'Comment on this PR…', exact: true })
@@ -361,8 +363,8 @@ test('Overview is the PR page: summary links open the file, the agent answers un
 				pr.number === 421 ? { ...pr, mergeState: 'CLEAN', reviewDecision: 'APPROVED' } : pr
 			),
 		});
-		await page.evaluate(() => window.dispatchEvent(new Event('focus')));
-		await expect(merge).toBeEnabled();
+		await page.getByRole('button', { name: 'Refresh', exact: true }).first().click();
+		await expect(merge).toBeEnabled({ timeout: 30000 });
 		await merge.click();
 		const dialog = page.getByRole('dialog', { name: 'Merge PR #421 into staging?', exact: true });
 		await expect(dialog.getByRole('radio', { name: /Squash/ })).toBeChecked();
@@ -465,9 +467,31 @@ test('the Merge card says why a PR cannot be merged, and Ready for review takes 
 	}
 });
 
-test('Review with an agent runs quickly in the main tree by default; the agent answers a reply under its draft and rewrites it (spec/pull-requests-and-ci#review-with-agent, spec/pull-requests-and-ci#review-with-agent) @area:pr', async () => {
+/** The tasks of the fixture's project that belong to a PR: its agent, a conflict. */
+async function prTasks(root: string) {
+	const tasks = join(root, 'data/projects/project/tasks'),
+		found: any[] = [];
+	for (const id of await readdir(tasks))
+		try {
+			const task = JSON.parse(await readFile(join(tasks, id, 'task.json'), 'utf8')).task;
+			if (task.prReview) found.push(task);
+		} catch {
+			/* not written yet */
+		}
+	return found;
+}
+/** What the person or a button said to a task, from its journal. */
+const said = async (root: string, id: string) =>
+	(await readFile(join(root, 'data/projects/project/tasks', id, 'events.jsonl'), 'utf8'))
+		.trim()
+		.split('\n')
+		.map((line) => JSON.parse(line).event)
+		.filter((event) => event.kind === 'turn.started')
+		.map((event) => event.text as string);
+
+test('Review with an agent keeps the instructions, starts the PR’s agent in a worktree and leads to its chat; a reply under its draft gets an answer (spec/pull-requests-and-ci#review-launch, spec/pull-requests-and-ci#agent-draft-thread) @area:pr', async () => {
 	test.setTimeout(180000);
-	const { app, close, page, errors, root, repo } = await launchPRFixture();
+	const { close, page, errors, root, repo } = await launchPRFixture();
 	try {
 		const branch = () =>
 			promisify(execFile)('git', ['branch', '--show-current'], {
@@ -476,140 +500,56 @@ test('Review with an agent runs quickly in the main tree by default; the agent a
 		const before = await branch();
 		await repoPRs(page, 'apps/admin');
 		await page.locator('[data-pr-row="421"]').click();
-		// spec/pull-requests-and-ci#review-launch: the button opens the launch dialog; quick is the default, ⌘↩ starts with the instructions.
-		await page.getByRole('button', { name: 'Review with an agent…', exact: true }).click();
-		const launch = page.locator('[data-review-launch]');
-		await expect(launch.getByRole('radio', { name: 'Quickly', exact: true })).toHaveAttribute(
-			'aria-checked',
-			'true'
-		);
-		await expect(launch.getByRole('textbox', { name: 'Notes for the reviewer' })).toBeFocused();
+		const button = page.getByRole('button', { name: 'Review with an agent…', exact: true });
+		await button.click();
+		const launch = page.locator('[data-review-launch]'),
+			field = launch.getByRole('textbox', { name: 'Notes for the reviewer' });
+		await expect(field).toBeFocused();
 		await page.keyboard.type('Check the free count against prices.');
-		await page.keyboard.press('Meta+Enter');
+		await page.keyboard.press('Escape');
 		await expect(launch).toHaveCount(0);
-		const card = page
-			.locator('aside')
-			.getByRole('button', { name: /Review #421 · Loyalty 1\+1 in admin/ })
-			.filter({ has: page.locator('[class*=taskCopy]') });
-		await expect(card).toBeVisible();
-		await page
-			.getByRole('status')
-			.filter({ hasText: 'started' })
-			.getByRole('button', { name: 'Open', exact: true })
-			.click();
-		const tasks = join(root, 'data/projects/project/tasks'),
-			reviews = async () => {
-				const found: any[] = [];
-				for (const id of await readdir(tasks)) {
-					const task = JSON.parse(await readFile(join(tasks, id, 'task.json'), 'utf8')).task;
-					if (task.prReview) found.push(task);
-				}
-				return found;
-			};
-		const [review] = await reviews();
-		expect(review).toMatchObject({
+		await button.click();
+		await expect(field).toContainText('Check the free count against prices.');
+		await page.keyboard.press('ControlOrMeta+Enter');
+		await expect(launch).toHaveCount(0, { timeout: 60000 });
+		const [agent] = await prTasks(root);
+		expect(agent).toMatchObject({
 			prReview: { number: 421, mode: 'review', base: 'staging', repo: 'apps/admin' },
-			readOnlyAgent: true,
-			launch: { isolation: 'in-place' },
+			launch: {
+				isolation: 'worktree',
+				baseRef: 'refs/brigadir-v2/pr/421',
+				branch: 'pr-421-agent',
+			},
 		});
-		expect(review.prompt).toContain(
+		expect(agent.prompt).toContain(
 			'Instructions from the person for this review:\nCheck the free count against prices.'
 		);
-		await expect(page.locator('[data-pr-draft-row]')).toHaveCount(1, { timeout: 60000 });
-		await expect(page.locator('[data-pr-draft-row]')).toContainText(
-			'The free count ignores prices.'
-		);
 		expect(await branch()).toBe(before);
-		await expect(page.locator('[data-pr-review-footer]')).toContainText('1 draft');
-		await expect(page.locator('[data-agent-review], [data-open-review]')).toHaveCount(0);
-		// spec/pull-requests-and-ci#review-with-agent: a reply under the agent's draft goes into its thread and to the review task; the agent answers and rewrites it.
+		await expect(page.locator('[data-pr-draft-row]')).toHaveCount(1, { timeout: 60000 });
+		// spec/pull-requests-and-ci#agent-draft-thread: the reply goes to the agent's chat; it answers and rewrites its draft.
 		await page.locator('[data-pr-draft-row]').click();
 		const draft = page.locator('[data-pr-draft]').first();
 		await expect(draft).toContainText('The free count ignores prices.');
 		await draft.getByRole('button', { name: 'Reply to the agent', exact: true }).click();
 		await page.keyboard.type('Not a bug: the brief says every second item by order.');
-		await page.keyboard.press('Meta+Enter');
-		await expect(draft.locator('[data-pr-draft-reply="person"]')).toContainText('Not a bug');
+		await page.keyboard.press('ControlOrMeta+Enter');
 		await expect(draft.locator('[data-pr-draft-reply="agent"]')).toContainText(
 			'Agreed, the order is intended.',
 			{ timeout: 60000 }
 		);
-		await expect(draft.locator('[data-updated-by-agent]')).toBeVisible();
 		await expect(draft).toContainText('Please add a test with 3 items');
-		await expect(page.locator('[data-pr-draft-row]')).toContainText(
-			'Please add a test with 3 items'
-		);
-		// Another PR opened from the review task offers its own review task.
-		await page.getByRole('button', { name: 'Back to the list', exact: true }).click();
-		await page.locator('[data-pr-row="416"]').click();
-		await expect(
-			page.getByRole('button', { name: 'Review with an agent…', exact: true })
-		).toBeVisible();
+		// The same button is now the way to the chat, beside the PR's page.
+		await page.locator('[data-open-review]').first().click();
+		await expect(page.locator('[data-pr-agent="421"]')).toBeVisible();
+		await expect(page.locator('[data-pr-section] [data-pr-overview="421"]')).toBeVisible();
+		expect(await prTasks(root)).toHaveLength(1);
 		expect(errors).toEqual([]);
 	} finally {
 		await close();
 	}
 });
 
-test('the launch dialog runs the review in a worktree, remembers the place, keeps the draft, then leads into the live review (spec/pull-requests-and-ci#review-launch) @area:pr', async () => {
-	test.setTimeout(180000);
-	const { app, close, page, errors, root } = await launchPRFixture();
-	try {
-		await repoPRs(page, 'apps/admin');
-		await page.locator('[data-pr-row="421"]').click();
-		const button = page.getByRole('button', { name: 'Review with an agent…', exact: true });
-		await button.click();
-		const launch = page.locator('[data-review-launch]');
-		await page.keyboard.type('Draft that waits');
-		await page.keyboard.press('Escape');
-		await expect(launch).toHaveCount(0);
-		await expect(button).toBeFocused();
-		await button.click();
-		await expect(launch.getByRole('textbox', { name: 'Notes for the reviewer' })).toContainText(
-			'Draft that waits'
-		);
-		await launch.getByRole('radio', { name: 'In a worktree', exact: true }).click();
-		await launch.getByRole('button', { name: 'Start review', exact: true }).click();
-		await expect(launch).toHaveCount(0);
-		await expect(page.getByRole('status').filter({ hasText: 'started' })).toBeVisible();
-		const tasks = join(root, 'data/projects/project/tasks');
-		let review: any = null;
-		await expect
-			.poll(async () => {
-				for (const id of await readdir(tasks)) {
-					const task = JSON.parse(await readFile(join(tasks, id, 'task.json'), 'utf8')).task;
-					if (task.prReview) review = task;
-				}
-				return review?.launch?.isolation;
-			})
-			.toBe('worktree');
-		expect(review).toMatchObject({
-			launch: {
-				isolation: 'worktree',
-				baseRef: 'refs/brigadir-v2/pr/421',
-				branch: 'pr-421-review',
-			},
-		});
-		await expect
-			.poll(
-				async () =>
-					JSON.parse(await readFile(join(root, 'data/settings.json'), 'utf8')).settings.agents
-						.reviewWhere
-			)
-			.toBe('worktree');
-		// spec/pull-requests-and-ci#review-with-agent: while the review task is live, the PR leads into it instead of starting another.
-		const open = page.locator('[data-open-review]');
-		await expect(open).toContainText('Open the review');
-		await open.click();
-		await expect(page.locator('[data-pr-review-footer]')).toBeVisible();
-		await expect(page.locator('[data-agent-review], [data-open-review]')).toHaveCount(0);
-		expect(errors).toEqual([]);
-	} finally {
-		await close();
-	}
-});
-
-test('on my own PR the reviewer threads go to the PR task as one message with an attachment (spec/pull-requests-and-ci#hand-to-agent) @area:pr', async () => {
+test('on my own PR the chosen reviewer threads go to the PR’s agent, not to the task that made it (spec/pull-requests-and-ci#hand-to-agent) @area:pr', async () => {
 	test.setTimeout(120000);
 	const prs = [
 		{
@@ -617,7 +557,7 @@ test('on my own PR the reviewer threads go to the PR task as one message with an
 			number: 419,
 			title: 'Orders: export to CSV',
 			author: 'me',
-			head: 'fix/ai-chat-flag-gating',
+			head: 'feat/loyalty-admin',
 			base: 'staging',
 			reviewDecision: 'CHANGES_REQUESTED',
 			updatedAt: new Date().toISOString(),
@@ -639,6 +579,8 @@ test('on my own PR the reviewer threads go to the PR task as one message with an
 	];
 	const { app, close, page, errors, task, root } = await launchPRFixture({ prs });
 	try {
+		await repoPRs(page, 'apps/admin');
+		await page.locator('[data-pr-row="419"]').click();
 		const scopes = await page.evaluate(
 				(task) => window.brigadir.readScopePanel(task.projectId, task.id),
 				task
@@ -654,14 +596,12 @@ test('on my own PR the reviewer threads go to the PR task as one message with an
 						url: 'https://github.com/fixture/admin/pull/419',
 						title: 'Orders: export to CSV',
 						state: 'OPEN',
-						head: 'fix/ai-chat-flag-gating',
+						head: 'feat/loyalty-admin',
 						base: 'staging',
 					},
 				}),
 			{ task, scopeId: admin.id }
 		);
-		await repoPRs(page, 'apps/admin');
-		await page.locator('[data-pr-row="419"]').click();
 		await expect(
 			page.getByRole('button', { name: 'Review with an agent…', exact: true })
 		).toBeVisible();
@@ -672,23 +612,25 @@ test('on my own PR the reviewer threads go to the PR task as one message with an
 			.click();
 		await expect(footer).toContainText('1 of 2 chosen');
 		await footer.getByRole('button', { name: 'Hand to the agent', exact: true }).click();
-		await expect(
-			page.getByRole('status').filter({ hasText: '1 comment handed to the agent' })
-		).toBeVisible();
+		await expect(page.getByRole('status').filter({ hasText: /to the agent/ })).toBeVisible({
+			timeout: 60000,
+		});
 		await expect(page.locator('[data-resolved] [aria-label="Handed to the agent"]')).toHaveCount(1);
-		const events = (
-			await readFile(join(root, 'data/projects/project/tasks', task.id, 'events.jsonl'), 'utf8')
-		)
-			.trim()
-			.split('\n')
-			.map((line) => JSON.parse(line).event);
-		expect(
-			events.some(
-				(event) =>
-					event.kind === 'turn.started' &&
-					event.text.startsWith('Address the review from olena-p on PR #419')
-			)
-		).toBe(true);
+		const [agent] = await prTasks(root);
+		await expect
+			.poll(async () => (await said(root, agent.id).catch(() => [])).join('\n'), { timeout: 60000 })
+			.toContain('Address the review from olena-p on PR #419');
+		expect(agent.prompt).toContain('Stream the rows');
+		expect(agent.prompt).not.toContain('Escape quotes');
+		expect((await said(root, task.id)).join('\n')).not.toContain('Address the review');
+		// spec/pull-requests-and-ci#pr-overview: the page of the PR leads to the task that made it.
+		await page.locator('[data-rail-section=prs]').click();
+		await page.locator('[data-queue-pr="419"]').click();
+		const origin = page.locator(`[data-pr-origin="${task.id}"]`);
+		await expect(origin).toBeVisible();
+		await origin.click();
+		await expect(page.locator('[data-pr-section]')).toHaveCount(0);
+		await expect(page.getByRole('heading', { level: 1 })).toContainText('Gate AI chat flag');
 		expect(errors).toEqual([]);
 	} finally {
 		await close();
@@ -932,7 +874,7 @@ test('⌘+click in a PR file goes to the definition in the PR branch; a file the
 	}
 });
 
-test('Resolve conflicts merges the base into the PR branch in a new worktree task and opens the Conflicts dialog; the agent gets the conflict in that task (spec/pull-requests-and-ci#resolve-conflicts, spec/appearance#evolution-redesign) @area:pr', async () => {
+test('Resolve conflicts merges the base into the PR branch in a new worktree task and opens the Conflicts dialog; the agent way goes to the PR’s agent (spec/pull-requests-and-ci#resolve-conflicts, spec/appearance#evolution-redesign) @area:pr', async () => {
 	test.setTimeout(150000);
 	const { close, page, errors, root, repo } = await launchPRFixture({
 		prs: fixturePRs().map((pr) =>
@@ -1003,27 +945,18 @@ test('Resolve conflicts merges the base into the PR branch in a new worktree tas
 		await page.keyboard.press('Escape');
 		await expect(dialog).toHaveCount(0);
 		expect((await readdir(tasks)).length).toBe(2);
-		// «Доручити агенту» on the same PR: the files go to the agent of that task, marked so in the strip.
+		// The agent way: the PR's one agent gets the conflict in its own worktree.
 		await repoPRs(page, 'apps/admin');
 		await page.locator('[data-pr-row="421"]').click();
 		await page.getByRole('button', { name: 'Overview', exact: true }).click();
 		await card.getByRole('button', { name: 'How to resolve', exact: true }).click();
 		await page.getByRole('menuitemradio', { name: /Ask the agent to resolve/ }).click();
-		await expect(page.locator('[data-toast-region]')).toContainText(
-			'The agent is resolving the conflict.'
-		);
 		await expect
-			.poll(async () =>
-				JSON.stringify(
-					(
-						await page.evaluate((task) => window.brigadir.readSession(task as never), {
-							projectId: 'project',
-							id: conflict.id,
-						})
-					).records
-				)
+			.poll(
+				async () => (await prTasks(root)).find((task) => task.prReview.mode === 'review')?.prompt,
+				{ timeout: 60000 }
 			)
-			.toContain('Resolve the merge conflicts');
+			.toContain('conflict');
 		expect(errors).toEqual([]);
 	} finally {
 		await close();

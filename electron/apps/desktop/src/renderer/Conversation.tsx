@@ -583,7 +583,7 @@ export function Conversation({
 	const hostConnected = Boolean(snapshot?.connected);
 	const installing = hostConnected && installLabel(locale, adapterInstallation(facts) ?? undefined);
 	const reviewStrip = useReviewStripShown(task);
-	// spec/pull-requests-and-ci#review-deck: a review task's chat shows its PR row in the deck.
+	// spec/pull-requests-and-ci#review-deck: the chat of the PR's agent shows its PR row in the deck.
 	const prDeck =
 		useWorkspace((state) => state.appearance.modules.pullRequests) &&
 		task.prReview?.mode === 'review' &&

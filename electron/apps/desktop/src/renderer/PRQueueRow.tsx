@@ -1,4 +1,5 @@
 import {
+	isPRAgent,
 	draftCount,
 	findingCount,
 	relativeAge,
@@ -38,9 +39,17 @@ export function queueReason(
 			};
 		}
 		case 'question':
-			return { text: t(locale, 'The agent has a question'), detail: reason.task.title, tone };
+			return {
+				text: t(locale, 'The agent has a question'),
+				detail: isPRAgent(reason.task) ? '' : reason.task.title,
+				tone,
+			};
 		case 'agent':
-			return { text: t(locale, 'The agent is working'), detail: reason.task.title, tone };
+			return {
+				text: t(locale, 'The agent is working'),
+				detail: isPRAgent(reason.task) ? '' : reason.task.title,
+				tone,
+			};
 		case 'drafts':
 			return {
 				text: t(locale, 'Your review is not sent'),

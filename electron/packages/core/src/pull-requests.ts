@@ -353,7 +353,7 @@ export function isPRRefKey(value: unknown): value is PRRefKey {
 /** spec/appearance#evolution-redesign: what a PR list row tells main for its right-click menu — the state, the head branch and the page. */
 export type PRMenuRow = Pick<PullRequestSummary, 'state' | 'head' | 'url'>;
 /** The menu's answer; the copies finish in main and answer null. */
-/** spec/pull-requests-and-ci#pr-row-menu: `agent-review` opens the launch dialog; `open-review` — the live review task of the PR. */
+/** spec/pull-requests-and-ci#pr-row-menu: `agent-review` opens the launch dialog; `open-review` — the live agent of the PR. */
 export type PRMenuAction = 'review' | 'agent-review' | 'open-review' | 'conflicts' | 'github';
 const prStates: readonly unknown[] = ['OPEN', 'DRAFT', 'MERGED', 'CLOSED'] satisfies PRState[];
 export function isPRMenuRow(value: unknown): value is PRMenuRow {
@@ -449,7 +449,7 @@ export type PRDraft = {
 	/** From the agent (Review with an agent, spec/pull-requests-and-ci#review-with-agent) — the spark mark. */ fromAgent?: boolean;
 	/** spec/pull-requests-and-ci#review-with-agent: the thread under an agent's draft — the person's replies and the agent's answers (never sent to GitHub). */ discussion?: PRDraftReply[];
 	/** When the agent last rewrote the draft from the thread. */ updatedByAgent?: string;
-	/** spec/pull-requests-and-ci#review-drafts: the review task that wrote an agent's draft; only it answers under the draft. */ taskId?: string;
+	/** spec/pull-requests-and-ci#review-drafts: the PR's agent that wrote an agent's draft; only it answers under the draft. */ taskId?: string;
 	/** spec/appearance#evolution-redesign: the person went through the agent's suggestion and kept it («Accept»); it moves to «Yours». */ accepted?: boolean;
 };
 export type PRDraftReply = { from: 'person' | 'agent'; body: string; at: string };
@@ -468,7 +468,7 @@ export type PRReviewDraft = {
 	viewed?: { n: number; of: number };
 	/** spec/pull-requests-and-ci#review-posting: the agent's comments that are in the PR — posted by the agent or sent by the person; the last 200. */
 	posted?: PRPostedComment[];
-	/** spec/pull-requests-and-ci#review-watch: the review task of the PR, the head its agent last reviewed, and the person's switch. */
+	/** spec/pull-requests-and-ci#review-watch: the PR's agent of the PR, the head its agent last reviewed, and the person's switch. */
 	privateFindings?: PRDraft[];
 	agentReview?: PRAgentReview | null;
 };
@@ -525,7 +525,7 @@ export function isPRPostedComment(value: unknown): value is PRPostedComment {
 /** spec/pull-requests-and-ci#review-posting: the line every comment the agent posts ends with. */
 export const agentCommentSignature = '— agent review (Brigadir)';
 /**
- * spec/pull-requests-and-ci#review-deck: what the PR row of a review task shows — its comments in the PR and its drafts that wait for the
+ * spec/pull-requests-and-ci#review-deck: what the PR row of the PR's agent shows — its comments in the PR and its drafts that wait for the
  * person, newest first. Drafts of other tasks and the person's own drafts are not the agent's.
  */
 export function agentReviewLists(
@@ -607,18 +607,110 @@ export type PRSummary = {
 	files: number;
 	at: string;
 };
-/** The agent's answer under a comment: an explanation for you, a draft PR reply, or (own PR) a fix by the task's agent. */
-export type PRAgentAnswer = { kind: 'explanation' | 'reply' | 'change'; text: string };
-export type PRAgentQuestion = { threadId: string } | { question: string };
-export function isPRAgentQuestion(value: unknown): value is PRAgentQuestion {
+/* ── What the agent suggests on the review threads of one's own PR (spec/pull-requests-and-ci#pr-proposals) ── */
+/** `change` — the code should change, `text` says how; `reply` — a reply is enough, `text` says why. `reply` is ready to post in both. */
+export type PRProposal = {
+	threadId: string;
+	/** The last comment the agent read: a newer one in the thread makes the suggestion old. */ commentId: string;
+	kind: 'change' | 'reply';
+	text: string;
+	reply: string;
+	at: string;
+};
+/** One document per PR; a new head starts it again. */
+export type PRProposals = { headSha: string; items: PRProposal[] };
+/** Threads one call reads; the rest take another click. */
+export const proposalLimit = 12;
+export const isProposalThreads = (value: unknown): value is string[] =>
+	Array.isArray(value) &&
+	value.length > 0 &&
+	value.length <= proposalLimit &&
+	value.every((id) => typeof id === 'string' && /^[\w=-]{1,200}$/.test(id));
+/** Open threads of one's own open PR where the last word is not the person's reply. */
+export function threadsForAuthor(
+	detail: Pick<PullRequestDetail, 'summary' | 'threads'>
+): PRThread[] {
+	if (!detail.summary.mine || !isOpenPR(detail.summary)) return [];
+	return detail.threads.filter(
+		({ resolved, comments }) =>
+			!resolved &&
+			comments.length > 0 &&
+			(comments.length === 1 || comments.at(-1)!.author !== detail.summary.author)
+	);
+}
+/** The suggestion under a thread, while it is about the code and the words that are there now. */
+export function proposalOf(
+	proposals: PRProposals | null,
+	headSha: string,
+	thread: Pick<PRThread, 'id' | 'comments'>
+): PRProposal | null {
+	if (proposals?.headSha !== headSha) return null;
+	return (
+		proposals.items.find(
+			(item) => item.threadId === thread.id && item.commentId === thread.comments.at(-1)?.id
+		) ?? null
+	);
+}
+function isPRProposal(value: unknown): value is PRProposal {
 	return (
 		isRecord(value) &&
-		Object.keys(value).length === 1 &&
-		((typeof value.threadId === 'string' && /^[\w=-]{1,200}$/.test(value.threadId)) ||
-			(typeof value.question === 'string' &&
-				value.question.trim().length > 0 &&
-				value.question.length <= 8000))
+		(value.kind === 'change' || value.kind === 'reply') &&
+		['threadId', 'commentId', 'text', 'reply', 'at'].every((key) => typeof value[key] === 'string')
 	);
+}
+export const readPRProposals = (value: unknown): PRProposals | null =>
+	isRecord(value) && typeof value.headSha === 'string' && Array.isArray(value.items)
+		? { headSha: value.headSha, items: (value.items as unknown[]).filter(isPRProposal) }
+		: null;
+/** New suggestions replace the old ones of their threads; those of another head are dropped. */
+export function mergeProposals(
+	old: PRProposals | null,
+	headSha: string,
+	items: readonly PRProposal[]
+): PRProposals {
+	const fresh = new Set(items.map((item) => item.threadId));
+	return {
+		headSha,
+		items: [
+			...(old?.headSha === headSha ? old.items.filter((item) => !fresh.has(item.threadId)) : []),
+			...items,
+		],
+	};
+}
+/** The agent names a thread by its number in the question (from 1); an answer without words or about no thread is dropped. */
+export function parsePRProposals(
+	text: string,
+	threads: readonly Pick<PRThread, 'id' | 'comments'>[],
+	at: string
+): PRProposal[] {
+	let json: unknown;
+	try {
+		json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
+	} catch {
+		return [];
+	}
+	const found = new Map<string, PRProposal>(),
+		words = (value: unknown, limit: number) =>
+			typeof value === 'string' ? value.trim().slice(0, limit) : '';
+	for (const item of isRecord(json) && Array.isArray(json.threads)
+		? (json.threads as unknown[])
+		: []) {
+		if (!isRecord(item)) continue;
+		const thread = threads[Number(item.n) - 1],
+			last = thread?.comments.at(-1),
+			reply = words(item.reply, 4000),
+			why = words(item.text, 1000) || reply;
+		if (!thread || !last || !why || found.has(thread.id)) continue;
+		found.set(thread.id, {
+			threadId: thread.id,
+			commentId: last.id,
+			kind: item.kind === 'change' ? 'change' : 'reply',
+			text: why,
+			reply,
+			at,
+		});
+	}
+	return [...found.values()];
 }
 /** A file belongs to the first part that names it; a part without a title or a file of the PR is dropped. */
 function parseChapters(value: unknown, files: readonly string[]): PRChapter[] {
@@ -907,19 +999,9 @@ export function fitPatch(patch: string, budget: number): string {
 		? `${body}\nOmitted from this patch to fit the budget (${names.length} files, see "files" for their +/-): ${names.slice(0, 300).join(', ')}${names.length > 300 ? ', …' : ''}\n`
 		: body;
 }
-export function parsePRAgentAnswer(text: string, own: boolean): PRAgentAnswer {
-	try {
-		const json = JSON.parse(text.slice(text.indexOf('{'), text.lastIndexOf('}') + 1));
-		if (isRecord(json) && typeof json.text === 'string' && json.text.trim()) {
-			const kind =
-				json.kind === 'reply' || (json.kind === 'change' && own) ? json.kind : 'explanation';
-			return { kind, text: json.text.trim().slice(0, 8000) };
-		}
-	} catch {
-		/* plain text */
-	}
-	return { kind: 'explanation', text: text.trim().slice(0, 8000) };
-}
+/** spec/pull-requests-and-ci#resolve-conflicts: what `Resolve conflicts` says to the PR's agent (rule 12). */
+export const resolveConflictsPrompt = (number: number) =>
+	`Pull request #${number} conflicts with its base branch. Fetch the base, merge it into your worktree at the pull request's current head and resolve the conflicts so that what both sides meant stays. Run the checks that cover the files in conflict and commit the merge. Then tell me what you chose in each conflict; do not push before I agree.`;
 
 /**
  * Long-lived branches a merge never deletes, whatever the repository calls its default: the toggle

@@ -89,6 +89,62 @@
 	gap: 4px;
 	padding: 6px 10px 8px;
 	box-shadow: inset 0 0.5px 0 var(--hair);
+	flex-wrap: wrap;
+}
+/* spec/pull-requests-and-ci#pr-waiting: a thread in the list of an own PR stands on the list's edges, its place a link. */
+.thread[data-listed] {
+	margin: 0;
+}
+.threadPlace {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-family: var(--mono-family);
+	font-size: var(--text-11-5);
+}
+/* spec/pull-requests-and-ci#pr-proposals: the agent's words under a thread, over the row of its actions. */
+.suggestion {
+	display: flex;
+	align-items: flex-start;
+	gap: 7px;
+	padding: 7px 10px 7px 12px;
+	box-shadow: inset 0 0.5px 0 var(--hair);
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	color: var(--fg2);
+	animation: var(--motion-fade);
+}
+.suggestion > .agentAvatar {
+	margin-top: 1px;
+}
+.suggestion p {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	overflow-wrap: anywhere;
+	white-space: pre-line;
+}
+.suggestion b {
+	font-weight: 600;
+	color: var(--fg);
+}
+.suggestion > button {
+	flex: none;
+	margin: -2px 0;
+}
+.handed {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 0 6px 0 2px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+	white-space: nowrap;
+}
+.handed > svg {
+	flex: none;
+	color: var(--accent);
 }
 .shortcut {
 	font-family: var(--mono-family);

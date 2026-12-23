@@ -499,7 +499,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Add entry · Restore defaults | Додати пункт · Повернути типові | The stop list's actions. | |
 | Ask | Питати | A stop list entry's switch: off, the agent takes that action without asking. | «дозволити», «вимкнути» |
 | Decided without you | Вирішено без тебе | The pull request's section that lists the task's decisions; `decided by {agent}` / `вирішив {agent}` in a row. | «Автоматичні рішення» |
-| PR review comments | Коментарі ревʼю PR | The decision point: at Full a review task's agent posts the comments it is sure of to the PR at once. | |
+| PR review comments | Коментарі ревʼю PR | The decision point: at Full the PR's agent posts the comments it is sure of to the PR at once. | |
 | Handed over: autonomy {level} | Передано: автономність {рівень} | A card that waited for the person and went to the host or the arbiter after the level changed. | |
 
 ## Pull requests and CI
@@ -526,16 +526,18 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Approve | Схвалити | The approving verdict of a GitHub review. | «Погодити» (that is a plan) |
 | Request changes | Попросити змін | | |
 | Hand to the agent to fix | Передати агенту на виправлення | Give the review comments to the agent; nothing goes to GitHub. | |
-| Review with an agent | Ревʼю з агентом | A button that opens the launch dialog of a review task: instructions, `Quickly` or `In a worktree`, agent or crew. | |
-| Open the review | Відкрити ревʼю | The same button while a review task of the PR is live. | |
-| {n} in the PR · {n} for you | {n} у PR · {n} для тебе | The PR row of a review task's chat: the agent's comments posted to the PR, and its drafts that wait for the person. | «опубліковано», «очікують» |
+| Review with an agent | Ревʼю з агентом | A button that opens the launch dialog of a review: instructions, agent or crew. | |
+| Open the review | Відкрити ревʼю | Where a bot's request leads: the PR with its agent's chat. | |
+| The PR’s agent · Agent | Агент PR · Агент | The one agent of a PR: reviews, answers and fixes in one chat. | «ревʼюер» |
+| Agent’s chat · Open the agent’s chat | Чат агента · Відкрити чат агента | `Review with an agent…` once the PR has an agent. | |
+| Review again | Повторити ревʼю | A new review in the same chat. | |
+| Start with a new agent… | Почати з новим агентом… | Archives the chat; the next agent does not remember it. | |
+| {n} in the PR · {n} for you | {n} у PR · {n} для тебе | The PR row in the chat of the PR's agent: the agent's comments posted to the PR, and its drafts that wait for the person. | «опубліковано», «очікують» |
 | In the PR · For you | У PR · Для тебе | The two lists of the open PR row. | |
 | No comments yet | Коментарів ще немає | The PR row before the agent leaves any comment. | |
-| Watch new commits | Стежити за новими комітами | The PR row's switch: the review task reviews each new head of the PR. | «Слідкувати», «Авторевʼю» |
+| Watch new commits | Стежити за новими комітами | The PR row's switch: the PR's agent reviews each new head of the PR. | «Слідкувати», «Авторевʼю» |
 | new commits | нові коміти | The chat's service row when a watched PR gets new commits. | |
 | Review notes | Нотатки для ревʼю | What every review with an agent in a project gets. | «Інструкції» |
-| Quickly | Швидко | The agent reads the PR code from git and does not switch the branch. | |
-| In a worktree | У worktree | | |
 | Generate a summary | Згенерувати підсумок | The agent summary of a PR. | |
 | Resolve conflicts | Розвести конфлікт | The split button of the merge card on the PR overview. | |
 | Resolve in the dialog | Розвести в діалозі | | |

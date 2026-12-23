@@ -13,6 +13,17 @@
 	gap: 8px;
 	min-width: 0;
 }
+/* spec/pull-requests-and-ci#pr-agent-column: the page and its agent. */
+.frame {
+	position: relative;
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+}
+[data-narrow] .agentWord {
+	display: none;
+}
 .nav {
 	flex: none;
 	display: inline-flex;
@@ -189,4 +200,14 @@
 	align-items: center;
 	gap: 8px;
 	font-size: var(--text-12-5);
+}
+/* spec/pull-requests-and-ci#pr-overview: the task of the PR, at the end of the line under the title. */
+.origin {
+	min-width: 0;
+	max-width: 260px;
+}
+.origin span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
 }

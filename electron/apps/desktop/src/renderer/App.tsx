@@ -5,6 +5,7 @@ import { onSessionEvent } from './session-events';
 import { workspaceEventKinds } from './workspace-events';
 import { statusLabels } from './task-line';
 import { useSidebarOrder } from './use-sidebar-order';
+import { openPRAgentTask } from './pr-agent';
 import { RenameTask } from './RenameTask';
 import { AgentsProvider, AgentsButton } from './LiveAgents';
 import { RejectedKnowledge } from './Knowledge';
@@ -18,6 +19,7 @@ import { ProjectScreen } from './ProjectScreen';
 import { NotesScreen } from './NotesScreen';
 import type { NoteSelection } from './NoteEditor';
 import {
+	isPRAgent,
 	isMessageKey,
 	moveRefusal,
 	relativeAge,
@@ -128,7 +130,7 @@ import {
 	type ReadIssue,
 } from '@brigadir/core';
 import { readIssueLine, readIssuesReport } from './read-issues';
-import { slackHome, useWorkspace } from './store';
+import { setAgentPROpener, slackHome, useWorkspace } from './store';
 import { useCommandShortcut } from './ui/use-command-shortcut';
 import { TaskView } from './TaskView';
 import { NewTask } from './NewTask';
@@ -844,6 +846,8 @@ export function App() {
 				(item) => !item.archived && (quietRuns || !item.scheduleRun?.quiet)
 			) ?? [],
 		archived = archivedTasks(workspace?.tasks ?? []);
+	// spec/pull-requests-and-ci#pr-agent: the agent of a PR lives in Pull requests, not in Tasks.
+	const here = live.filter((item) => !isPRAgent(item));
 	useSidebarOrder(
 		sidebarTasks(workspace?.tasks ?? [], quietRuns, prWaits)
 			.map((task) => `${task.projectId}/${task.id}`)
@@ -877,8 +881,12 @@ export function App() {
 			// The section stands beside no task (spec/pull-requests-and-ci#pr-queue).
 			store.selectProject(taskBeforePRs.current.projectId);
 		} else {
-			const back = taskBeforePRs.current;
+			const from = usePRSection.getState().from,
+				back = taskBeforePRs.current ?? from;
 			taskBeforePRs.current = null;
+			usePRSection.setState({ from: null });
+			// The full view of a PR's agent belongs to Pull requests.
+			if (task && isPRAgent(task)) store.selectProject(task.projectId);
 			if (back?.id) {
 				if (
 					workspace?.tasks.some((item) => item.id === back.id && item.projectId === back.projectId)
@@ -888,9 +896,13 @@ export function App() {
 		}
 		useSurfaceLayout.getState().setSection(next);
 	};
-	// spec/sidebar#section-rail: Pull requests never shows a task — a task opened from elsewhere (⌘J, a notification) opens Tasks.
+	// spec/pull-requests-and-ci#pr-agent: a PR's agent opened from anywhere — a notification, ⌘J, the search — is its PR.
+	useEffect(() => setAgentPROpener(openPRAgentTask), []);
+	// spec/sidebar#section-rail: Pull requests shows no task but the full view of a PR's agent — a task opened from elsewhere (⌘J, a notification) opens Tasks.
 	useEffect(() => {
-		if (task && section === 'prs') {
+		if (task && isPRAgent(task)) {
+			if (prsModule && section !== 'prs') useSurfaceLayout.getState().setSection('prs');
+		} else if (task && section === 'prs') {
 			taskBeforePRs.current = null;
 			useSurfaceLayout.getState().setSection('tasks');
 		}
@@ -1204,6 +1216,7 @@ export function App() {
 	const isProjectCollapsed = (id: string) =>
 		(filtering ? filteredCollapsed : collapsedProjects).includes(id);
 	const matches = (item: AgentTask) =>
+		!isPRAgent(item) &&
 		startedByMatches(item, starter, live) &&
 		sidebarMatches(item, statusFilter) &&
 		(!taskFilter.trim() ||
@@ -1359,7 +1372,7 @@ export function App() {
 															: section
 									}
 									counts={{
-										tasks: needsYou.length,
+										tasks: here.filter((item) => item.status === 'needs-you').length,
 										bots: botRequests(bots?.bots ?? []).length,
 										prs: railPRs.loaded ? queueNeeds(prAll) : 0,
 										slack: slackInbox.view?.waiting ?? 0,
@@ -1519,7 +1532,7 @@ export function App() {
 													starter={starter}
 													onStarter={setStarter}
 													locale={locale}
-													live={live}
+													live={here}
 													value={statusFilter}
 													onChange={setStatusFilter}
 													quiet={
@@ -1549,10 +1562,10 @@ export function App() {
 													onChange={(value) => setTaskGrouping(value as TaskGrouping, locale)}
 												/>
 												<AttentionFilter
-													count={live.filter((item) => item.status === 'needs-you').length}
+													count={here.filter((item) => item.status === 'needs-you').length}
 													label={waitingForYouCount(
 														locale,
-														live.filter((item) => item.status === 'needs-you').length
+														here.filter((item) => item.status === 'needs-you').length
 													)}
 													on={statusFilter === 'needs-you'}
 													onToggle={() =>
@@ -2003,7 +2016,6 @@ export function App() {
 												groups={prGroups}
 												workspace={workspace}
 												locale={locale}
-												quickTask={setQuickTask}
 												search={() => setSearch('search')}
 											/>
 										</SurfaceBoundary>
@@ -2153,6 +2165,7 @@ export function App() {
 									showNew(request.projectId);
 								}}
 								started={(started) => {
+									quickTask.onStarted?.();
 									void load();
 									showToast(t(locale, 'Quick task started'), {
 										label: t(locale, 'Open'),

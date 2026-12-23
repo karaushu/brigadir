@@ -114,7 +114,10 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 		await application.evaluate(({ nativeTheme }) => {
 			nativeTheme.themeSource = 'light';
 		});
-		await page.getByRole('button', { name: /Build the Electron app/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Build the Electron app/ })
+			.click();
 		await expect(
 			page.getByRole('heading', { name: 'Build the Electron app', exact: true })
 		).toBeVisible();

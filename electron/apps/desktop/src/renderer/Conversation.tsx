@@ -2214,6 +2214,7 @@ export function Conversation({
 				<TaskOverview
 					task={task}
 					records={facts}
+					revision={linkRevision}
 					locale={locale}
 					bottomInset={dockHeight}
 					openChat={() => setTask({ chatView: 'chat' })}

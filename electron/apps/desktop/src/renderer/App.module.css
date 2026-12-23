@@ -1275,15 +1275,6 @@
 	font-size: inherit;
 	font-variant-numeric: tabular-nums;
 }
-/* spec/sidebar#task-grouping: the row under the filter. */
-.groupingRow {
-	display: flex;
-	gap: 8px;
-	align-items: center;
-	justify-content: space-between;
-	flex: none;
-	padding: 0 8px 6px;
-}
 .taskProject {
 	flex: none;
 	max-width: 38%;

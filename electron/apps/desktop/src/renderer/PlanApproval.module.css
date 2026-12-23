@@ -124,6 +124,13 @@
 	padding-left: 0;
 	padding-right: 0;
 }
+/* A plan is read as a document: air between its blocks, more before a heading. */
+.body > div > div > * + * {
+	margin-top: 8px;
+}
+.body > div > div > * + :is(h1, h2, h3, h4, h5, h6) {
+	margin-top: 16px;
+}
 .whole {
 	margin: 0 14px 8px calc(14px - var(--c-px));
 }

@@ -40,7 +40,7 @@ function copyFailed(locale: Locale, retry: () => void) {
 	});
 }
 /** The plan body: chat markdown, folded to ~210 px until `Whole plan` (spec/chat-turns-plans-and-questions#plan-approval). */
-function PlanBody({
+export function PlanBody({
 	id,
 	text,
 	task,

@@ -1560,6 +1560,26 @@ export function App() {
 														}
 													}}
 												/>
+												{/* spec/sidebar#task-grouping: by project or together, as glyphs beside the search. */}
+												<Segments
+													label={t(locale, 'Task grouping')}
+													optionAttribute="task-grouping"
+													iconOnly
+													options={[
+														{
+															value: 'project',
+															label: t(locale, 'By project'),
+															icon: <Glyph name="folder" size={14} />,
+														},
+														{
+															value: 'together',
+															label: t(locale, 'Together'),
+															icon: <Glyph name="list-bullets" size={14} />,
+														},
+													]}
+													value={grouping}
+													onChange={(value) => setTaskGrouping(value as TaskGrouping, locale)}
+												/>
 												<SidebarFilterButton
 													starter={starter}
 													onStarter={setStarter}
@@ -1581,18 +1601,16 @@ export function App() {
 												/>
 											</div>
 
-											{/* spec/sidebar#task-grouping: by project or together, and who waits for the person. */}
-											<div className={styles.groupingRow} data-size="m">
-												<Segments
-													label={t(locale, 'Task grouping')}
-													optionAttribute="task-grouping"
-													options={[
-														{ value: 'project', label: t(locale, 'By project') },
-														{ value: 'together', label: t(locale, 'Together') },
-													]}
-													value={grouping}
-													onChange={(value) => setTaskGrouping(value as TaskGrouping, locale)}
-												/>
+											<div
+												className={styles.allProjectsRow}
+												data-selected={!task && selectedProject === '*'}>
+												<button
+													className={styles.allProjects}
+													aria-pressed={!task && selectedProject === '*'}
+													onClick={() => selectProject('*')}>
+													<Glyph name="board" size={16} />
+													{t(locale, 'All projects')}
+												</button>
 												<AttentionFilter
 													count={here.filter((item) => item.status === 'needs-you').length}
 													label={waitingForYouCount(
@@ -1604,17 +1622,6 @@ export function App() {
 														setStatusFilter((value) => (value === 'needs-you' ? null : 'needs-you'))
 													}
 												/>
-											</div>
-											<div
-												className={styles.allProjectsRow}
-												data-selected={!task && selectedProject === '*'}>
-												<button
-													className={styles.allProjects}
-													aria-pressed={!task && selectedProject === '*'}
-													onClick={() => selectProject('*')}>
-													<Glyph name="board" size={16} />
-													{t(locale, 'All projects')}
-												</button>
 												<ArchiveHeaderButton
 													count={archived.length}
 													locale={locale}

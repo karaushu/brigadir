@@ -14,17 +14,9 @@
 }
 /* spec/sidebar#task-grouping: the pill as a switch; the ring shows it is on. */
 .attentionFilter {
-	flex: 0 1 auto;
-	min-width: 0;
-	padding: 0 8px;
 	border: 0;
 	font-family: inherit;
 	transition: box-shadow var(--motion-fast) ease;
-}
-.attentionFilter > span {
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
 }
 .attentionFilter:hover {
 	background: linear-gradient(var(--hover), var(--hover)), var(--amber-soft);

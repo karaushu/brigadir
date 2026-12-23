@@ -4964,8 +4964,10 @@ void app.whenReady().then(async () => {
 	handle('sidebar:selection-read', () => sidebarState.readSelection());
 	handle('sidebar:select', (value) => sidebarState.select(value));
 	handle('sidebar:crew-collapse', (id, collapsed) => sidebarState.setCrew(id, collapsed));
-	handle('sidebar:completed-read', () => sidebarState.readCompleted());
-	handle('sidebar:completed-collapse', (id, collapsed) => sidebarState.setCompleted(id, collapsed));
+	handle('sidebar:sections-read', () => sidebarState.readSections());
+	handle('sidebar:section-collapse', (key, collapsed) => sidebarState.setSection(key, collapsed));
+	handle('sidebar:grouping-read', () => sidebarState.readGrouping());
+	handle('sidebar:grouping-save', (grouping) => sidebarState.setGrouping(grouping));
 	// spec/notifications-slack-notes-and-schedules#notes: notes are plain files in `~/.brigadir/notes/`; every change goes to all windows so a list and an open note
 	// follow the agent's edits and the other window's.
 	const notesStore = sharedNotesStore();

@@ -735,9 +735,16 @@ const uk = {
 	'The worker stopped: {reason}': 'Воркер зупинився: {reason}',
 	'Collapse crew': 'Згорнути бригаду',
 	'Expand crew': 'Розгорнути бригаду',
-	'Completed · {n}': 'Завершені · {n}',
-	'Collapse completed': 'Згорнути завершені',
-	'Expand completed': 'Розгорнути завершені',
+	// spec/sidebar#task-sections: the sections of the Tasks list, their review states and the grouping.
+	'In review (section)': 'У ревʼю',
+	'Awaiting review': 'Очікує ревʼю',
+	'In review': 'В ревʼю',
+	'Collapse section': 'Згорнути секцію',
+	'Expand section': 'Розгорнути секцію',
+	'Task grouping': 'Групування задач',
+	'By project': 'За проєктами',
+	Together: 'Разом',
+	'Waiting for {name}': 'Чекає на {name}',
 	Workers: 'Воркери',
 	'Workers working now': 'Активні воркери',
 	checks: 'перевіряє',
@@ -4053,7 +4060,8 @@ const uk = {
 	'Could not read the sidebar state.': 'Не вдалося прочитати стан сайдбару.',
 	'Could not save the collapsed projects.': 'Не вдалося зберегти стан згортання проєктів.',
 	'Could not save the collapsed crews.': 'Не вдалося зберегти стан згортання бригад.',
-	'Could not save the collapsed completed tasks.': 'Не вдалося зберегти стан згортання завершених.',
+	'Could not save the collapsed sections.': 'Не вдалося зберегти стан згортання секцій.',
+	'Could not save the task grouping.': 'Не вдалося зберегти групування задач.',
 	'Could not send the message.': 'Не вдалося надіслати повідомлення.',
 	'Could not attach the selection to the chat.': 'Не вдалося прикріпити виділені рядки до чату.',
 	'Could not send the answer to the agent.': 'Не вдалося надіслати відповідь агенту.',
@@ -6173,8 +6181,8 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Could not read why this changed.': 'Could not determine why this changed.',
 	'Could not save the collapsed projects.': 'Could not save which projects are collapsed.',
 	'Could not save the collapsed crews.': 'Could not save which crews are collapsed.',
-	'Could not save the collapsed completed tasks.':
-		'Could not save whether completed tasks are collapsed.',
+	'Could not save the collapsed sections.': 'Could not save which sections are collapsed.',
+	'In review (section)': 'In review',
 	'Could not attach the selection to the chat.': 'Could not attach the selected lines to the chat.',
 	'The binary file {file} does not open in the editor.':
 		'The editor cannot open binary file {file}.',
@@ -6319,6 +6327,25 @@ export function isMessageKey(value: string): value is MessageKey {
 }
 export function t(locale: Locale, key: MessageKey): string {
 	return locale === 'uk' ? uk[key] : (english[key] ?? key);
+}
+/** spec/sidebar#task-grouping: «1 waiting for you», «1 чекає на тебе», «4 чекають на тебе» (rule 9: four uk forms). */
+export function waitingForYouCount(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count);
+	const forms =
+		locale === 'uk'
+			? {
+					one: 'чекає на тебе',
+					few: 'чекають на тебе',
+					many: 'чекають на тебе',
+					other: 'чекають на тебе',
+				}
+			: {
+					one: 'waiting for you',
+					few: 'waiting for you',
+					many: 'waiting for you',
+					other: 'waiting for you',
+				};
+	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
 }
 /** spec/appearance#evolution-redesign: «2 changed» above Customize per action; Ukrainian agrees with «дія» in four forms (rule 9). */
 export function changedActionCount(locale: Locale, count: number): string {

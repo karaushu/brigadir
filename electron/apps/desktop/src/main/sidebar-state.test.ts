@@ -111,7 +111,7 @@ test('the project and task open last persist beside the other choices and are va
 		await rm(root, { recursive: true, force: true });
 	}
 });
-test('folded completed tasks persist per project beside the other choices (spec/sidebar#completed-fold)', async () => {
+test('folded sections and the grouping persist beside the other choices (spec/sidebar#task-sections)', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'sidebar-state-'));
 	try {
 		const data = join(root, 'data'),
@@ -120,17 +120,33 @@ test('folded completed tasks persist per project beside the other choices (spec/
 		const store = await SessionStore.at(data),
 			a = await store.addProject(repo),
 			state = new SidebarState(data);
-		expect(await state.readCompleted()).toEqual([]);
+		expect(await state.readSections()).toEqual([]);
 		await state.set(a.id, true);
-		await state.setCompleted(a.id, true);
-		expect(await state.readCompleted()).toEqual([a.id]);
+		await state.setSection(`${a.id}/completed`, true);
+		expect(await state.readSections()).toEqual([`${a.id}/completed`]);
 		expect(await state.read()).toEqual([a.id]);
-		expect(() => state.setCompleted('../x', true)).toThrow('Invalid project');
-		await state.setCompleted(a.id, false);
+		await expect(state.setSection('../x/completed', true)).rejects.toThrow('Invalid section');
+		await state.setSection(`${a.id}/completed`, false);
 		expect(JSON.parse(await readFile(join(data, 'sidebar.json'), 'utf8'))).toEqual({
 			schemaVersion: 1,
 			collapsed: [a.id],
 		});
+		expect(await state.readGrouping()).toBe('project');
+		await state.setGrouping('together');
+		await state.setSection('*/review', true);
+		expect(await state.readGrouping()).toBe('together');
+		expect(JSON.parse(await readFile(join(data, 'sidebar.json'), 'utf8'))).toEqual({
+			schemaVersion: 1,
+			collapsed: [a.id],
+			grouping: 'together',
+			sectionsCollapsed: ['*/review'],
+		});
+		// A file with folded completed tasks only.
+		await writeFile(
+			join(data, 'sidebar.json'),
+			JSON.stringify({ schemaVersion: 1, collapsed: [], completedCollapsed: [a.id] })
+		);
+		expect(await state.readSections()).toEqual([`${a.id}/completed`]);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

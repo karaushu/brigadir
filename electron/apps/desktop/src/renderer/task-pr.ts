@@ -4,6 +4,7 @@ import {
 	taskPRWaits as stageWaits,
 	type AgentTask,
 	type PullRequestSummary,
+	type ReviewerRow,
 	type TaskPR,
 } from '@brigadir/core';
 
@@ -22,18 +23,21 @@ const samePR = (a: TaskPR, b: TaskPR) =>
 	a.stage === b.stage &&
 	a.checks === b.checks &&
 	a.blockedBy === b.blockedBy &&
-	a.since === b.since;
+	a.since === b.since &&
+	a.review?.state === b.review?.state &&
+	a.review?.who === b.review?.who;
 
 /** No list (module off, not read yet) → pass no items: every row loses its PR line («No list, no line»). */
 export function setTaskPRs(
 	tasks: readonly AgentTask[],
-	items: readonly { projectId: string; pr: PullRequestSummary }[]
+	items: readonly { projectId: string; pr: PullRequestSummary }[],
+	/** The bots' reviews, for the review state (spec/tasks#review-states). */ reviews: readonly ReviewerRow[] = []
 ) {
 	const before = useTaskPRs.getState().byTask,
 		next = new Map<string, TaskPR>();
 	let changed = false;
 	for (const task of tasks) {
-		const pr = items.length ? taskPR(task, items) : null;
+		const pr = items.length ? taskPR(task, items, reviews) : null;
 		if (!pr) continue;
 		const key = taskKey(task),
 			old = before.get(key);

@@ -1,5 +1,6 @@
 import { t, type Locale } from './messages';
 import type { PRChecksState, PullRequestSummary } from './pull-requests';
+import type { ReviewerRow } from './pr-reviewer';
 import { personTasks } from './sidebar';
 import type { AgentTask } from './workspace';
 
@@ -15,6 +16,12 @@ export type TaskPR = {
 	/** `blocked`: why GitHub blocks the merge — a required review, the branch behind its base, or another branch rule. */ blockedBy?:
 		'review' | 'behind' | 'rule';
 	/** spec/sidebar#pr-line «Age»: since when — the merge of a merged PR, else its opening; absent when the list does not say. */ since?: string;
+	/** spec/tasks#review-states: the PR is open for review; absent — it is not there yet, or merged. */ review?: TaskPRReviewState;
+};
+/** spec/tasks#review-states: nobody has started (`awaiting`), or somebody has. `who` — whom it waits for, or who reviews. */
+export type TaskPRReviewState = {
+	state: 'awaiting' | 'reviewing';
+	who: string | null;
 };
 
 /** spec/sidebar#pr-line «Age»: shown once the PR is older than a day. */
@@ -62,6 +69,44 @@ const stageRank: Record<TaskPRStage, number> = {
 	merged: 7,
 };
 
+/** States of a bot that has not read the pull request, or no longer follows it. */
+const botIdle: readonly string[] = [
+	'offer',
+	'queued',
+	'ci',
+	'checks',
+	'conflict',
+	'draft',
+	'covered',
+	'paused',
+	'stopped',
+	'merged',
+	'closed',
+];
+/**
+ * spec/tasks#review-states: GitHub has no «in review», so it is read from what people and bots did. A started review keeps the task
+ * there while its fixes are checked; before that the PR has to be ready to be read.
+ */
+export function prReviewState(
+	pr: PullRequestSummary,
+	reviews: readonly Pick<ReviewerRow, 'name' | 'state' | 'pr' | 'reviewed'>[] = []
+): TaskPRReviewState | null {
+	if (pr.state !== 'OPEN') return null;
+	const answered = pr.reviewers.find(
+			(reviewer) => reviewer.state !== 'REQUESTED' && reviewer.login !== pr.author
+		),
+		bot = reviews.find(
+			(row) => row.pr.url === pr.url && (row.reviewed !== null || !botIdle.includes(row.state))
+		);
+	if (answered || bot || pr.reviewDecision === 'APPROVED')
+		return { state: 'reviewing', who: answered?.login ?? bot?.name ?? null };
+	if (pr.checks === 'fail' || pr.checks === 'pending' || pr.merge === 'conflict') return null;
+	return {
+		state: 'awaiting',
+		who: pr.reviewers.find((reviewer) => reviewer.state === 'REQUESTED')?.login ?? null,
+	};
+}
+
 /** The facts a stage's line is written from (`taskPRStageText`). */
 export function stagePR(pr: PullRequestSummary, stage: TaskPRStage): TaskPR {
 	const since = stage === 'merged' ? pr.closedAt : pr.createdAt;
@@ -91,7 +136,8 @@ export function stagePR(pr: PullRequestSummary, stage: TaskPRStage): TaskPR {
  */
 export function taskPR(
 	task: AgentTask,
-	items: readonly { projectId: string; pr: PullRequestSummary }[]
+	items: readonly { projectId: string; pr: PullRequestSummary }[],
+	reviews: readonly ReviewerRow[] = []
 ): TaskPR | null {
 	let best: TaskPR | null = null;
 	for (const ref of Object.values(task.pullRequests ?? {})) {
@@ -101,7 +147,8 @@ export function taskPR(
 		const stage = pr ? prStage(pr) : null;
 		if (!pr || !stage) continue;
 		if (best && stageRank[best.stage] <= stageRank[stage]) continue;
-		best = stagePR(pr, stage);
+		const review = prReviewState(pr, reviews);
+		best = { ...stagePR(pr, stage), ...(review ? { review } : {}) };
 	}
 	return best;
 }
@@ -141,7 +188,9 @@ export function taskPRStageText(locale: Locale, pr: TaskPR): string {
 			return pr.blockedBy === 'behind'
 				? t(locale, 'Behind {base}').replace('{base}', pr.base)
 				: pr.blockedBy === 'review'
-					? t(locale, 'Review required')
+					? pr.review?.state === 'awaiting' && pr.review.who
+						? t(locale, 'Waiting for {name}').replace('{name}', pr.review.who)
+						: t(locale, 'Review required')
 					: t(locale, 'Merge blocked');
 		case 'ready':
 			return t(locale, 'Ready to merge');

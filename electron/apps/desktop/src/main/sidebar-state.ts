@@ -1,12 +1,22 @@
 import { mkdir } from 'node:fs/promises';
-import { isId, isRecord, isSidebarSelection, type SidebarSelection } from '@brigadir/core';
+import {
+	isId,
+	isRecord,
+	isSidebarSelection,
+	isTaskGrouping,
+	isTaskSectionKey,
+	taskSectionKey,
+	type SidebarSelection,
+	type TaskGrouping,
+} from '@brigadir/core';
 export { isSidebarSelection, type SidebarSelection };
 import { SessionStore, readDocument, safePath, atomicJson } from '@brigadir/persistence';
 type SidebarDocument = {
 	collapsed: string[];
 	archiveOpen: string[];
 	crewCollapsed: string[];
-	completedCollapsed: string[];
+	sectionsCollapsed: string[];
+	grouping: TaskGrouping;
 	selected: SidebarSelection | null;
 };
 const selection = (value: unknown): SidebarSelection | null => {
@@ -27,11 +37,23 @@ const ids = (value: unknown, field: string) => {
 		throw new Error(`Invalid sidebar state: ${field}`);
 	return [...new Set(value as string[])];
 };
+/** The folded sections; a file from before the sections kept only the projects with folded completed tasks. */
+const sections = (doc: Record<string, unknown>): string[] => {
+	if (doc.sectionsCollapsed === undefined)
+		return ids(doc.completedCollapsed, 'completedCollapsed').map((id) =>
+			taskSectionKey(id, 'completed')
+		);
+	const value = doc.sectionsCollapsed;
+	if (!Array.isArray(value) || value.length > 10000 || !value.every(isTaskSectionKey))
+		throw new Error('Invalid sidebar state: sectionsCollapsed');
+	return [...new Set(value)];
+};
 /**
  * Only disclosure choices persist; filters stay transient and never hide work on a fresh launch.
  * `collapsed` — projects folded in the sidebar; `archiveOpen` — projects whose «Archive · N» section is open (spec/tasks#archive, closed by default);
  * `crewCollapsed` — foreman tasks whose crew card is folded (spec/sidebar#crew-collapse): the choice outlives opening, switching and relaunch;
- * `completedCollapsed` — projects whose completed tasks are folded under «Completed · N» (spec/sidebar#completed-fold);
+ * `sectionsCollapsed` — folded sections of the Tasks list (spec/sidebar#task-sections); `grouping` — by project or together
+ * (spec/sidebar#task-grouping);
  * `selected` — the project and task open last, reopened on the next launch (spec/sidebar#open-last).
  */
 export class SidebarState {
@@ -52,7 +74,8 @@ export class SidebarState {
 				collapsed: ids(doc.collapsed, 'collapsed'),
 				archiveOpen: ids(doc.archiveOpen, 'archiveOpen'),
 				crewCollapsed: ids(doc.crewCollapsed, 'crewCollapsed'),
-				completedCollapsed: ids(doc.completedCollapsed, 'completedCollapsed'),
+				sectionsCollapsed: sections(doc),
+				grouping: isTaskGrouping(doc.grouping) ? doc.grouping : 'project',
 				selected: selection(doc.selected),
 			};
 		} catch (error) {
@@ -61,7 +84,8 @@ export class SidebarState {
 					collapsed: [],
 					archiveOpen: [],
 					crewCollapsed: [],
-					completedCollapsed: [],
+					sectionsCollapsed: [],
+					grouping: 'project',
 					selected: null,
 				};
 			throw error;
@@ -74,7 +98,8 @@ export class SidebarState {
 			collapsed: doc.collapsed,
 			...(doc.archiveOpen.length ? { archiveOpen: doc.archiveOpen } : {}),
 			...(doc.crewCollapsed.length ? { crewCollapsed: doc.crewCollapsed } : {}),
-			...(doc.completedCollapsed.length ? { completedCollapsed: doc.completedCollapsed } : {}),
+			...(doc.sectionsCollapsed.length ? { sectionsCollapsed: doc.sectionsCollapsed } : {}),
+			...(doc.grouping !== 'project' ? { grouping: doc.grouping } : {}),
 			...(doc.selected ? { selected: doc.selected } : {}),
 		});
 	}
@@ -87,15 +112,18 @@ export class SidebarState {
 	async readCrews(): Promise<string[]> {
 		return (await this.document()).crewCollapsed;
 	}
-	async readCompleted(): Promise<string[]> {
-		return (await this.document()).completedCollapsed;
+	async readSections(): Promise<string[]> {
+		return (await this.document()).sectionsCollapsed;
+	}
+	async readGrouping(): Promise<TaskGrouping> {
+		return (await this.document()).grouping;
 	}
 	async readSelection(): Promise<SidebarSelection | null> {
 		return (await this.document()).selected;
 	}
 	private change(
 		id: string,
-		field: 'collapsed' | 'archiveOpen' | 'crewCollapsed' | 'completedCollapsed',
+		field: 'collapsed' | 'archiveOpen' | 'crewCollapsed',
 		on: boolean
 	): Promise<string[]> {
 		if (!isId(id)) throw new Error(field === 'crewCollapsed' ? 'Invalid task' : 'Invalid project');
@@ -118,19 +146,10 @@ export class SidebarState {
 		return work;
 	}
 	/** The project and task open now; unchanged, nothing is written. */
-	select(value: SidebarSelection): Promise<void> {
-		this.pending++;
-		const work = this.tail
-			.catch(() => {})
-			.then(async () => {
-				const store = await SessionStore.at(this.dataDir),
-					doc = await this.document();
-				if (JSON.stringify(doc.selected) === JSON.stringify(value)) return;
-				await this.write(store, { ...doc, selected: value });
-			})
-			.finally(() => this.pending--);
-		this.tail = work;
-		return work;
+	async select(value: SidebarSelection): Promise<void> {
+		await this.update((doc) =>
+			JSON.stringify(doc.selected) === JSON.stringify(value) ? null : { ...doc, selected: value }
+		);
 	}
 	set(id: string, collapsed: boolean) {
 		return this.change(id, 'collapsed', collapsed);
@@ -141,7 +160,34 @@ export class SidebarState {
 	setCrew(id: string, collapsed: boolean) {
 		return this.change(id, 'crewCollapsed', collapsed);
 	}
-	setCompleted(id: string, collapsed: boolean) {
-		return this.change(id, 'completedCollapsed', collapsed);
+	/** One write after the others; `next` gives the changed document, or null when nothing changes. */
+	private update(next: (doc: SidebarDocument) => SidebarDocument | null): Promise<SidebarDocument> {
+		this.pending++;
+		const work = this.tail
+			.catch(() => {})
+			.then(async () => {
+				const store = await SessionStore.at(this.dataDir),
+					doc = await this.document(),
+					changed = next(doc);
+				if (changed) await this.write(store, changed);
+				return changed ?? doc;
+			})
+			.finally(() => this.pending--);
+		this.tail = work;
+		return work;
+	}
+	async setSection(key: string, collapsed: boolean): Promise<string[]> {
+		if (!isTaskSectionKey(key)) throw new Error('Invalid section');
+		const doc = await this.update((doc) => {
+			const values = new Set(doc.sectionsCollapsed);
+			if (collapsed) values.add(key);
+			else values.delete(key);
+			return { ...doc, sectionsCollapsed: [...values].sort() };
+		});
+		return doc.sectionsCollapsed;
+	}
+	async setGrouping(grouping: TaskGrouping): Promise<void> {
+		if (!isTaskGrouping(grouping)) throw new Error('Invalid grouping');
+		await this.update((doc) => (doc.grouping === grouping ? null : { ...doc, grouping }));
 	}
 }

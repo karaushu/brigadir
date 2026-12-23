@@ -59,6 +59,33 @@ Rules:
 - A GUI start that did not send a first prompt (empty or whitespace-only) and is still `queued` after `start()` becomes `done`: the host is up and the person writes next. CLI tasks keep the status their hooks report.
 - Stop on a backlog task never marks it `interrupted`: nothing was running, and the intent must stay in the backlog.
 
+<a id="task-phases"></a>
+
+### Phases
+
+A phase says where a task is on its way; the state says what its agent does. It is derived (`taskPhase` in core), never stored.
+
+| Phase         | When (first match)                                                                             |
+| ------------- | ---------------------------------------------------------------------------------------------- |
+| `Backlog`     | the state is `backlog`                                                                         |
+| `Completed`   | the state is `completed`                                                                       |
+| `In review`   | the task's pull request ([which one](sidebar.md#pr-line)) has a [review state](#review-states) |
+| `In progress` | everything else, a merged pull request included until the task is completed                    |
+
+<a id="review-states"></a>
+
+### Review states
+
+GitHub has no "in review" state, so it is read from what people and bots did (`prReviewState`). Only an open, non-draft pull request has one.
+
+| State                   | When (first match)                                                                                                            |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `In review`             | a reviewer other than the author commented, approved or requested changes, or a bot has read the pull request or reads it now |
+| — (stays `In progress`) | checks fail or run, or the pull request has conflicts: there is nothing to review yet                                         |
+| `Awaiting review`       | nobody has started; the [PR line](sidebar.md#pr-line) names whom it waits for                                                 |
+
+A started review keeps the task `In review` while its fixes are checked.
+
 <a id="launch-sheet"></a>
 ## New task sheet
 

@@ -96,6 +96,7 @@ export * from './forge';
 export * from './pull-requests';
 export * from './pr-board';
 export * from './pr-stage';
+export * from './task-phase';
 export * from './pr-queue';
 
 export * from './knowledge';

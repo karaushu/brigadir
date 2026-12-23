@@ -2140,7 +2140,7 @@ export function Glyph({
 					/>
 				</svg>
 			);
-		// spec/sidebar#completed-fold: the filled disclosure triangle after «Completed · N»; it points down, a fold turns it right.
+		// spec/sidebar#task-sections: the filled disclosure triangle after a section's name; it points down, a fold turns it right.
 		case 'sidebar-triangle':
 			return (
 				<svg

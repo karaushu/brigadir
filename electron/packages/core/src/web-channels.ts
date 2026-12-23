@@ -79,8 +79,10 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	collapseProject: 'deny',
 	readCollapsedCrews: 'allow',
 	collapseCrew: 'deny',
-	readCollapsedCompleted: 'allow',
-	collapseCompleted: 'deny',
+	readCollapsedSections: 'allow',
+	collapseSection: 'deny',
+	readTaskGrouping: 'allow',
+	saveTaskGrouping: 'deny',
 	readSelection: 'allow',
 	saveSelection: 'deny',
 	// spec/remote-access-and-mobile#phone-schedules: the schedules to follow, run, pause and answer; making, editing and deleting them stay on the computer.

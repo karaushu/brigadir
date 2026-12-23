@@ -3,7 +3,7 @@ import { mkdtemp, rm, mkdir, writeFile, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SessionStore } from '@brigadir/persistence';
-import { isBusy, type SessionSnapshot } from '@brigadir/core';
+import { isBusy, type Bot, type SessionSnapshot } from '@brigadir/core';
 vi.mock('electron', () => ({ Menu: { buildFromTemplate: () => ({ popup: () => {} }) } }));
 import { ClientUi } from './client-ui';
 import { Boards } from './boards';
@@ -137,6 +137,50 @@ it('allows only the three-column transitions, cancels before completion, and res
 	expect(sessions.read).not.toHaveBeenCalled();
 	expect(sessions.activity).toHaveBeenCalled();
 });
+it('hands a backlog task to a bot and takes it back when the start fails (spec/bots#hand-task)', async () => {
+	const { boards, store, task, launches } = await setup(),
+		bot = {
+			id: 'scout',
+			name: 'Scout',
+			instructions: 'Keep it small.',
+			projects: [task.projectId],
+			permissions: 'tasks',
+			paused: false,
+		} as Bot,
+		awaits = vi.fn(async () => false),
+		started = vi.fn();
+	boards.bots = { list: async () => [bot], awaits, started };
+	await expect(boards.hand(task, 'gone')).rejects.toThrow('This bot is gone.');
+	launches.request.mockRejectedValueOnce(new Error('No agent'));
+	await expect(boards.hand(task, 'scout')).rejects.toThrow('No agent');
+	const back = await store.task(task);
+	expect([back.status, back.startedBy, back.agentRole ?? null]).toEqual([
+		'backlog',
+		undefined,
+		null,
+	]);
+	expect(started).not.toHaveBeenCalled();
+	awaits.mockResolvedValue(true);
+	await expect(boards.hand(task, 'scout')).rejects.toThrow('This task waits for your approval.');
+	awaits.mockResolvedValue(false);
+	await boards.hand(task, 'scout');
+	const handed = await store.task(task);
+	expect(handed.startedBy).toMatchObject({ bot: 'scout', name: 'Scout' });
+	expect(handed.agentRole).toMatchObject({ templateId: 'scout', instructions: 'Keep it small.' });
+	expect(started).toHaveBeenCalledTimes(1);
+	await expect(boards.hand(task, null)).rejects.toThrow(
+		'Only a backlog task can be handed to a bot.'
+	);
+});
+it('the person starting a task a trigger proposed approves it: its bot stays', async () => {
+	const { boards, store, task, launches } = await setup();
+	const startedBy = { bot: 'scout', name: 'Scout', reason: 'CI failed' };
+	await store.updateTask(task, { startedBy });
+	boards.bots = { list: async () => [], awaits: async () => true, started: vi.fn() };
+	await boards.hand(task, null);
+	expect((await store.task(task)).startedBy).toEqual(startedBy);
+	expect(launches.request).toHaveBeenCalledTimes(1);
+});
 it('refuses overlapping moves and never writes completion if cancellation fails', async () => {
 	const { store, task, boards, sessions, setSnapshot } = await setup();
 	await store.setStatus(task, 'working');
@@ -176,16 +220,16 @@ it('persists independent views serially and refuses to overwrite corrupt or futu
 	roots.push(root);
 	const views = new ProjectViews(join(root, 'data'));
 	expect(await views.read()).toEqual({});
-	await Promise.all([views.save('a', 'list'), views.save('*', 'board'), views.save('b', 'list')]);
+	await Promise.all([views.save('a', 'team'), views.save('*', 'route'), views.save('b', 'team')]);
 	expect(await new ProjectViews(join(root, 'data')).read()).toEqual({
-		a: 'list',
-		'*': 'board',
-		b: 'list',
+		a: 'team',
+		'*': 'route',
+		b: 'team',
 	});
 	const path = join(root, 'data/project-views.json');
 	for (const content of ['{broken', '{"schemaVersion":99,"views":{}}']) {
 		await writeFile(path, content);
-		await expect(views.save('a', 'board')).rejects.toThrow();
+		await expect(views.save('a', 'route')).rejects.toThrow();
 		expect(await readFile(path, 'utf8')).toBe(content);
 	}
 });
@@ -196,12 +240,12 @@ it('persists the project tab and PR filter beside the view', async () => {
 	const views = new ProjectViews(join(root, 'data'));
 	expect(await views.readModes()).toEqual({});
 	await Promise.all([
-		views.save('a', 'list'),
+		views.save('a', 'team'),
 		views.saveMode('a', { tab: 'prs', filter: 'waiting', repo: 'a/kit' }),
 		views.saveMode('*', { tab: 'tasks', filter: 'all' }),
 	]);
 	const fresh = new ProjectViews(join(root, 'data'));
-	expect(await fresh.read()).toEqual({ a: 'list' });
+	expect(await fresh.read()).toEqual({ a: 'team' });
 	expect(await fresh.readModes()).toEqual({
 		a: { tab: 'prs', filter: 'waiting', repo: 'a/kit' },
 		'*': { tab: 'tasks', filter: 'all' },

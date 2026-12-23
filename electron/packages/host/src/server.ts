@@ -12,7 +12,9 @@ import {
 	samePullRequest,
 	autonomyLevelName,
 	isTesterHireEvent,
+	foldTaskRoute,
 	isPRAgent,
+	type TaskRoute,
 	type PRRef,
 	waitsForPerson,
 	statusAfterStop,
@@ -2116,6 +2118,7 @@ export async function startHost(config: HostConfig) {
 		{ proposal: TaskProposal; finish(task: TaskProposalResult): Promise<void> }
 	>();
 	let eventTail: Promise<unknown> = Promise.resolve();
+	let taskRoute: TaskRoute = task.route ?? {};
 	function emit(event: SessionEvent): Promise<void> {
 		const result = eventTail.then(async () => {
 			if (
@@ -2321,6 +2324,17 @@ export async function startHost(config: HostConfig) {
 					current = (await store.task(config.key)).background ?? null;
 				if (JSON.stringify(next) !== JSON.stringify(current))
 					await store.updateTask(config.key, { background: next });
+			}
+			// spec/projects-and-board#route-record: the board reads who passed the stages from the task, not from the journal.
+			const route = foldTaskRoute(taskRoute, event, (id) => {
+				const asked = records.findLast(
+					(item) => item.event.kind === 'permission.requested' && item.event.request.id === id
+				)?.event;
+				return asked?.kind === 'permission.requested' ? asked.request : undefined;
+			});
+			if (route !== taskRoute) {
+				taskRoute = route;
+				await store.updateTask(config.key, { route });
 			}
 			if (event.kind === 'pull-request.changed') {
 				const current = await store.task(config.key);

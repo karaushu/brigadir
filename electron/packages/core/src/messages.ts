@@ -832,9 +832,16 @@ const uk = {
 	'The worker stopped: {reason}': 'Воркер зупинився: {reason}',
 	'Collapse crew': 'Згорнути бригаду',
 	'Expand crew': 'Розгорнути бригаду',
-	'Completed · {n}': 'Завершені · {n}',
-	'Collapse completed': 'Згорнути завершені',
-	'Expand completed': 'Розгорнути завершені',
+	// spec/sidebar#task-sections: the sections of the Tasks list, their review states and the grouping.
+	'In review (section)': 'У ревʼю',
+	'Awaiting review': 'Очікує ревʼю',
+	'In review': 'В ревʼю',
+	'Collapse section': 'Згорнути секцію',
+	'Expand section': 'Розгорнути секцію',
+	'Task grouping': 'Групування задач',
+	'By project': 'За проєктами',
+	Together: 'Разом',
+	'Waiting for {name}': 'Чекає на {name}',
 	Workers: 'Воркери',
 	'Workers working now': 'Активні воркери',
 	checks: 'перевіряє',
@@ -1606,7 +1613,7 @@ const uk = {
 	'Choose a folder with code. Brigadir finds every git repository inside it.':
 		'Вибери теку з кодом для пошуку repo.',
 	'Choose a folder…': 'Вибрати теку…',
-	'Choose how you follow your tasks.': 'Дошка або список задач.',
+	'Choose how you follow your tasks.': 'Вибери, як стежити за задачами.',
 	'Code font and colors. The diff uses the same theme.':
 		'Шрифт і кольори коду в редакторі та змінах.',
 	'Completion, go to definition, problems. About 0.45 GB of memory for each project.':
@@ -4169,7 +4176,8 @@ const uk = {
 	'Could not read the sidebar state.': 'Не вдалося прочитати стан сайдбару.',
 	'Could not save the collapsed projects.': 'Не вдалося зберегти стан згортання проєктів.',
 	'Could not save the collapsed crews.': 'Не вдалося зберегти стан згортання бригад.',
-	'Could not save the collapsed completed tasks.': 'Не вдалося зберегти стан згортання завершених.',
+	'Could not save the collapsed sections.': 'Не вдалося зберегти стан згортання секцій.',
+	'Could not save the task grouping.': 'Не вдалося зберегти групування задач.',
 	'Could not send the message.': 'Не вдалося надіслати повідомлення.',
 	'Could not attach the selection to the chat.': 'Не вдалося прикріпити виділені рядки до чату.',
 	'Could not send the answer to the agent.': 'Не вдалося надіслати відповідь агенту.',
@@ -5452,6 +5460,54 @@ const uk = {
 	'A comment needs text or comments on lines.': 'Коментарю потрібен текст або коментарі на рядках.',
 	'PR summary': 'Підсумок PR',
 	'Summarize a PR when its review opens': 'Підсумовувати PR, коли відкривається ревʼю',
+	// spec/projects-and-board: the route and the team views.
+	Route: 'Маршрут',
+	'Team (view)': 'Команда',
+	'Plan (stage)': 'План',
+	'Work (stage)': 'Робота',
+	'Review (stage)': 'Ревʼю',
+	'PR and CI': 'PR і CI',
+	'Merge (stage)': 'Мердж',
+	'Approves: {who}': 'Схвалює: {who}',
+	'Questions: {who}': 'Питання: {who}',
+	'Disputes: {who}': 'Суперечки: {who}',
+	'CI failures: {who}': 'Збої CI: {who}',
+	'Always you': 'Завжди ти',
+	'Passed (stage)': 'Пройдено',
+	'Skipped (stage)': 'Пропущено',
+	'Not reached yet': 'Ще попереду',
+	'No findings (stage)': 'Без зауважень',
+	'Who decides · {level}': 'Хто вирішує · {level}',
+	'Start (task)': 'Почати',
+	'Hand to {bot}': 'Доручити {bot}',
+	'Hand to a bot': 'Доручити боту',
+	'Back to the backlog': 'Повернути в беклог',
+	'Start it yourself': 'Почати самостійно',
+	'This move is not allowed': 'Сюди цю задачу не перенести',
+	'This bot is gone.': 'Цього бота вже немає.',
+	'Your tasks': 'Твої задачі',
+	'Nothing in progress': 'Нічого в роботі',
+	'Autonomy · {level}': 'Автономність · {level}',
+	'Completed this week: {n}': 'Завершено за тиждень: {n}',
+	'No bots yet': 'Ботів ще немає',
+	'A bot takes tasks from the backlog and works by its own instructions.':
+		'Бот бере задачі з беклогу й працює за власними інструкціями.',
+	'Only a backlog task can be handed to a bot.': 'Боту можна доручити лише задачу з беклогу.',
+	'This bot is paused.': 'Бота призупинено.',
+	'This bot is not allowed to start tasks.': 'Цьому боту не дозволено запускати задачі.',
+	'This bot does not work in this project.': 'Цей бот не працює в цьому проєкті.',
+	'This task waits for your approval.': 'Ця задача чекає на твоє схвалення.',
+	// spec/task-window#overview
+	'Task view': 'Вигляд задачі',
+	'Waits for you': 'Чекає на тебе',
+	'less than a minute': 'менше хвилини',
+	'Who is reviewing': 'Хто ревʼює',
+	'What was done': 'Що зроблено',
+	'Agent’s last words': 'Останні слова агента',
+	'After the merge': 'Після мерджу',
+	'The agent has not answered yet.': 'Агент ще не відповів.',
+	'#{n} into {base}': '#{n} у {base}',
+	'Completed (task)': 'Завершена',
 	// spec/pull-requests-and-ci#pr-queue: PR mode on the project screen.
 	'Project tabs': 'Вкладки проєкту',
 	'Pull requests (tab)': 'Pull requests',
@@ -6276,8 +6332,8 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Could not read why this changed.': 'Could not determine why this changed.',
 	'Could not save the collapsed projects.': 'Could not save which projects are collapsed.',
 	'Could not save the collapsed crews.': 'Could not save which crews are collapsed.',
-	'Could not save the collapsed completed tasks.':
-		'Could not save whether completed tasks are collapsed.',
+	'Could not save the collapsed sections.': 'Could not save which sections are collapsed.',
+	'In review (section)': 'In review',
 	'Could not attach the selection to the chat.': 'Could not attach the selected lines to the chat.',
 	'The binary file {file} does not open in the editor.':
 		'The editor cannot open binary file {file}.',
@@ -6340,6 +6396,16 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Resolved: deleted': 'Deleted',
 	'review (conflict)': 'review',
 	'Result (merge)': 'Result',
+	'Team (view)': 'Team',
+	'Plan (stage)': 'Plan',
+	'Completed (task)': 'Completed',
+	'Work (stage)': 'Work',
+	'Review (stage)': 'Review',
+	'Merge (stage)': 'Merge',
+	'Passed (stage)': 'Passed',
+	'Skipped (stage)': 'Skipped',
+	'No findings (stage)': 'No findings',
+	'Start (task)': 'Start',
 	'Pull requests (tab)': 'Pull requests',
 	'Tasks (section)': 'Tasks',
 	'Pull requests (section)': 'Pull requests',
@@ -6423,6 +6489,25 @@ export function isMessageKey(value: string): value is MessageKey {
 }
 export function t(locale: Locale, key: MessageKey): string {
 	return locale === 'uk' ? uk[key] : (english[key] ?? key);
+}
+/** spec/sidebar#task-grouping: «1 waiting for you», «1 чекає на тебе», «4 чекають на тебе» (rule 9: four uk forms). */
+export function waitingForYouCount(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count);
+	const forms =
+		locale === 'uk'
+			? {
+					one: 'чекає на тебе',
+					few: 'чекають на тебе',
+					many: 'чекають на тебе',
+					other: 'чекають на тебе',
+				}
+			: {
+					one: 'waiting for you',
+					few: 'waiting for you',
+					many: 'waiting for you',
+					other: 'waiting for you',
+				};
+	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
 }
 /** spec/appearance#evolution-redesign: «2 changed» above Customize per action; Ukrainian agrees with «дія» in four forms (rule 9). */
 export function changedActionCount(locale: Locale, count: number): string {

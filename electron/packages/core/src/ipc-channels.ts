@@ -128,6 +128,7 @@ import { isEditorMenuState } from './editor-menu';
 import { validBranch } from './branch-name';
 import { isSwitchRequest, isCreateBranchRequest, isStashSha, isRepoPath } from './branch-switch';
 import { isSidebarSelection } from './sidebar';
+import { isTaskGrouping, isTaskSectionKey } from './task-phase';
 import { isSlashCatalogRequest } from './slash-menu';
 import { isChromeColors } from './chrome-colors';
 import { fitsUtf8 } from './utf8';
@@ -336,19 +337,33 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && isId(a[0]) && typeof a[1] === 'boolean',
 	},
-	readCollapsedCompleted: {
+	readCollapsedSections: {
 		kind: 'invoke',
-		channel: 'sidebar:completed-read',
+		channel: 'sidebar:sections-read',
 		class: 'remote',
 		arity: 0,
 		validate: (a) => a.length === 0,
 	},
-	collapseCompleted: {
+	collapseSection: {
 		kind: 'invoke',
-		channel: 'sidebar:completed-collapse',
+		channel: 'sidebar:section-collapse',
 		class: 'remote',
 		arity: 2,
-		validate: (a) => a.length === 2 && isId(a[0]) && typeof a[1] === 'boolean',
+		validate: (a) => a.length === 2 && isTaskSectionKey(a[0]) && typeof a[1] === 'boolean',
+	},
+	readTaskGrouping: {
+		kind: 'invoke',
+		channel: 'sidebar:grouping-read',
+		class: 'remote',
+		arity: 0,
+		validate: (a) => a.length === 0,
+	},
+	saveTaskGrouping: {
+		kind: 'invoke',
+		channel: 'sidebar:grouping-save',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && isTaskGrouping(a[0]),
 	},
 	readSelection: {
 		kind: 'invoke',
@@ -2490,6 +2505,13 @@ export const ipcTable = {
 		class: 'remote',
 		arity: 2,
 		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isBoardColumn(a[1]),
+	},
+	handTask: {
+		kind: 'invoke',
+		channel: 'board:hand',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isTaskKey(a[0]) && (a[1] === null || isId(a[1])),
 	},
 	taskOptionMenu: {
 		kind: 'invoke',

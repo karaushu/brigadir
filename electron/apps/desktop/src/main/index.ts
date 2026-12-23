@@ -158,7 +158,13 @@ import {
 } from './task-review';
 import { arbiterName } from '@brigadir/core';
 import { ProjectViews } from './views';
-import { isPRAgent, personTasks, prTask, type PullRequestsSnapshot } from '@brigadir/core';
+import {
+	isPRAgent,
+	mergedTaskPR,
+	personTasks,
+	prTask,
+	type PullRequestsSnapshot,
+} from '@brigadir/core';
 import {
 	isSimulatorAgentCommand,
 	commandModule,
@@ -3071,6 +3077,21 @@ async function retirePRAgents(projectId: string, { repos }: PullRequestsSnapshot
 		)
 			await boards.move(task, 'completed');
 }
+/** spec/tasks#merge-completes: a merge ends the task. Once per pull request, so a task the person moved back stays in progress. */
+async function completeMerged(projectId: string, { repos }: PullRequestsSnapshot) {
+	const prs = repos.flatMap((repo) => repo.prs),
+		{ tasks } = await readWorkspace(
+			process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
+		);
+	for (const task of tasks) {
+		const url = task.projectId === projectId ? mergedTaskPR(task, prs, Date.now()) : null;
+		if (!url || boards.isChanging(task)) continue;
+		await (
+			await SessionStore.at(process.env.BRIGADIR_DATA_DIR)
+		).updateTask(task, { mergedPR: url });
+		await boards.move(task, 'completed');
+	}
+}
 // spec/pull-requests-and-ci#pr-watch: main's minute read of every project's PR list, window or not; the triggers and the windows take it.
 const prWatch = new PRWatch({
 	enabled: () => appliedSettings.modules.pullRequests,
@@ -3084,6 +3105,7 @@ const prWatch = new PRWatch({
 	read: (projectId, snapshot) => {
 		prAttention.read(projectId, snapshot);
 		void retirePRAgents(projectId, snapshot).catch(() => {});
+		void completeMerged(projectId, snapshot).catch(() => {});
 		return triggerEngine?.github(projectId, snapshot);
 	},
 	changed: (projectId) => clients.broadcast('prs:changed', projectId),
@@ -4658,6 +4680,7 @@ void app.whenReady().then(async () => {
 	handle('project-modes:read', () => projectViews.readModes());
 	handle('project-modes:save', (id, mode) => projectViews.saveMode(id, mode));
 	handle('board:move', (key, column) => boards.move(key, column));
+	handle('board:hand', (key, bot) => boards.hand(key, bot));
 	handleClient('board:option', (client, key, kind) => boards.optionMenu(key, kind, client));
 	handle('board:edit', async (key, text, provider, transport, input, sheet?: TaskSheet) => {
 		const launch = withAutoBranch(
@@ -5032,8 +5055,10 @@ void app.whenReady().then(async () => {
 	handle('sidebar:selection-read', () => sidebarState.readSelection());
 	handle('sidebar:select', (value) => sidebarState.select(value));
 	handle('sidebar:crew-collapse', (id, collapsed) => sidebarState.setCrew(id, collapsed));
-	handle('sidebar:completed-read', () => sidebarState.readCompleted());
-	handle('sidebar:completed-collapse', (id, collapsed) => sidebarState.setCompleted(id, collapsed));
+	handle('sidebar:sections-read', () => sidebarState.readSections());
+	handle('sidebar:section-collapse', (key, collapsed) => sidebarState.setSection(key, collapsed));
+	handle('sidebar:grouping-read', () => sidebarState.readGrouping());
+	handle('sidebar:grouping-save', (grouping) => sidebarState.setGrouping(grouping));
 	// spec/notifications-slack-notes-and-schedules#notes: notes are plain files in `~/.brigadir/notes/`; every change goes to all windows so a list and an open note
 	// follow the agent's edits and the other window's.
 	const notesStore = sharedNotesStore();
@@ -7483,6 +7508,21 @@ void app.whenReady().then(async () => {
 		},
 	});
 	triggerEngine = triggers;
+	// spec/bots#hand-task
+	boards.bots = {
+		list: () => botStore.list(),
+		awaits: async (key) => triggers.awaitsApproval(await botStore.list(), key),
+		started: (bot, task) => {
+			void botStore
+				.record(bot.id, {
+					kind: 'started-task',
+					source: 'board',
+					outcome: task.title,
+					task: { projectId: task.projectId, id: task.id },
+				})
+				.catch(() => {});
+		},
+	};
 	knownBots = await botStore.list();
 	for (const bot of knownBots)
 		void chatsOf(bot.id)

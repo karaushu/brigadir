@@ -184,9 +184,12 @@ export type DesktopBridge = {
 	/** spec/sidebar#crew-collapse: foreman tasks whose crew card is folded in the sidebar; expanded by default. */
 	readCollapsedCrews(): Promise<string[]>;
 	collapseCrew(id: string, collapsed: boolean): Promise<string[]>;
-	/** spec/sidebar#completed-fold: projects whose completed tasks are folded in the sidebar; open by default. */
-	readCollapsedCompleted(): Promise<string[]>;
-	collapseCompleted(projectId: string, collapsed: boolean): Promise<string[]>;
+	/** spec/sidebar#task-sections: the folded sections of the Tasks list, `<project id or *>/<phase>`; open by default. */
+	readCollapsedSections(): Promise<string[]>;
+	collapseSection(key: string, collapsed: boolean): Promise<string[]>;
+	/** spec/sidebar#task-grouping */
+	readTaskGrouping(): Promise<import('./task-phase').TaskGrouping>;
+	saveTaskGrouping(grouping: import('./task-phase').TaskGrouping): Promise<void>;
 	/** spec/sidebar#open-last: the project (`*` — All projects) and task open last; reopened on launch. */
 	readSelection(): Promise<{ project: string; task?: string } | null>;
 	saveSelection(value: { project: string; task?: string }): Promise<void>;
@@ -1040,6 +1043,8 @@ export type DesktopBridge = {
 	): Promise<import('./remote-access').AgentLoginRelayResponse>;
 	onAgentLogin(listener: (state: import('./environment').AgentLoginState) => void): () => void;
 	moveTask(key: TaskKey, column: BoardColumn): Promise<void>;
+	/** spec/bots#hand-task: starts a backlog task for a bot; null — for the person. */
+	handTask(key: TaskKey, bot: string | null): Promise<void>;
 	taskOptionMenu(key: TaskKey, kind: 'model' | 'effort'): Promise<string | null>;
 	deleteCompletedTask(key: TaskKey): Promise<boolean>;
 	clearCompletedTasks(projectId: string | null): Promise<number>;

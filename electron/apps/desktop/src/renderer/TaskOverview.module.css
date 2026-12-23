@@ -1,0 +1,76 @@
+/* spec/task-window#overview */
+.moments,
+.facts {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.moments li,
+.facts li {
+	display: flex;
+	gap: 10px;
+	align-items: flex-start;
+	min-width: 0;
+}
+.moments li > svg {
+	flex: none;
+	margin-top: 1px;
+	color: var(--fg3);
+}
+.moments li[data-state='passed'] > svg {
+	color: var(--green);
+}
+.moments li[data-state='now'] > svg {
+	color: var(--accent);
+}
+.moments li > span {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.moments b {
+	font-size: var(--text-12-5);
+	font-weight: 500;
+	line-height: 17px;
+}
+.moments li[data-state='next'] b {
+	color: var(--fg2);
+	font-weight: 400;
+}
+.moments small {
+	min-height: 16px;
+	font-size: var(--text-12);
+	line-height: 16px;
+	color: var(--fg2);
+}
+.facts {
+	gap: 8px;
+	margin-bottom: 10px;
+	font-size: var(--text-12-5);
+	line-height: 17px;
+	color: var(--fg2);
+}
+.facts li {
+	align-items: center;
+}
+.facts li > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.waits {
+	color: var(--amber);
+}
+.note {
+	margin: 0 0 8px;
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	color: var(--fg2);
+}
+/* The chat's own blocks keep 16 px on both sides for its column; here they start on the headings' line. */
+.answer {
+	margin-inline: -16px;
+}

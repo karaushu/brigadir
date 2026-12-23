@@ -220,9 +220,12 @@ Names" category of STE.
 | Active workers | Активні воркери | The tooltip of the number next to the helmet. | |
 | A worker is waiting for you | Воркер чекає на тебе | The second line of a foreman card. | |
 | In the background · {count} | У фоні · {count} | Background commands of a task. | |
-| Project view | Вигляд проєкту | `Board` or `List`. | |
-| Board | Дошка | The project screen with columns. Only this screen. | «дошка» for crew records |
-| List | Список | | |
+| Project view | Вигляд проєкту | `Route` or `Team`. | |
+| Route | Маршрут | The project's tasks by stage: plan, work, review, PR and CI, merge. | «Пайплайн», «Етапи» |
+| Team | Команда | The project's tasks by who works on them: the person and the bots. | «Дошка», «Канбан» |
+| Your tasks | Твої задачі | The person's place in the team. | |
+| Hand to a bot | Доручити боту | Starting a backlog task for a bot. | «Призначити» |
+| Board | Дошка | The phone's project screen with its three tabs. | «дошка» for crew records |
 
 ## Chat and composer
 

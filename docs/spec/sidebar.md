@@ -11,16 +11,18 @@ requests, Notes, Schedules) and carries the global tools (notifications, Remote,
 ```
 ┌rail┬─ strip (traffic lights · toggle) ─────────┐  ← one 48 px strip, --hair hairline under rail and list
 │ ▦  │ [Filter tasks ……………………]  [≡]               │  ← text filter + «Filter by status»
+│    │ [By project|Together]    (2 waiting for you) │  ← grouping, and who waits for the person
 │ ⑂  │ ▦ All projects               ⌂3  [+📁]       │  ← 36 px row: all-projects board, archive, add project
 │ ✎  │ ──────────────────────────────────────────── │  ← --hair line over every project
 │ ◷  │ ◼ web-app                  (!2)  ⌂3   +      │  ← 40 px project header; on hover ◼ becomes ⌄
+│    │  In progress · 2                             │  ← section heading
 │    │  ! Fix kit Button focus ring        ●  ✱     │  ← task row: glyph · title · tail
 │    │    Permission · git push                     │     activity line (live tasks)
 │    │    ⑂ brigadir/kit-focus   +12 −3  #503 👁    │     tree line
 │    │ ┌ ◌ ⛑ Split kit exports          3   ⌄ ┐     │  ← crew card (soft fill), workers under the title
 │    │ │      ◌ Developer · tokens          ✱ │     │
 │    │ └─────────────────────────────────────┘     │
-│    │  Completed · 2 ▾                             │  ← fold row of the completed tasks
+│    │  Completed · 1                               │  ← section heading; the chevron shows on hover
 │    │  ✓ Migrate pnpm workspace          2h       │  ← quiet 32 px completed row
 │    │ ──────────────────────────────────────────── │
 │    │ ◼ mobile                   (!1)  ⌂4   +      │  ← collapsed project: needs-you pill, archive, «+»
@@ -176,6 +178,20 @@ Popovers from the foot open with `Popover side="right"`: 12 px right of the tile
 - `Add a project…` adds the folder to the persisted project list and selects it; adding an already listed project just
   selects it. Several open projects are the normal case, not a mode.
 
+<a id="task-grouping"></a>
+
+### Grouping: by project or together
+
+A row under the filter (M, padding `0 8px 6px`): the segments `By project` / `Together` (`Task grouping`), and at its end the amber
+pill `N waiting for you`.
+
+- `By project` (default): project groups, each with its own [sections](#task-sections).
+- `Together`: one set of sections with the tasks of every project; no project groups. A row carries its project's name in the title
+  line, before the provider glyph (11 px, `--fg3`, at most 38 % of the line). `All projects` and its `Add a project…` stay above.
+- The choice is one for the app and persists (`grouping` in `sidebar.json`).
+- `N waiting for you` counts the live tasks in `needs-you` across projects and is absent at zero. A click sets the
+  [status filter](#status-filter) `Needs you`, a second click clears it; pressed, it has an `--amber` ring.
+
 <a id="hierarchy"></a>
 ### Hierarchy
 
@@ -238,8 +254,24 @@ by the leading glyph and, for needs-you, the amber second line.
   never replay an entrance; reduced motion disables it.
 - A quiet scheduled run shown through the filter is drawn at 0.7 opacity.
 
+<a id="task-sections"></a>
+
+### Sections by phase
+
+Tasks stand in sections by their [phase](tasks.md#task-phases), in this order: `In progress`, `In review`, `Completed`, `Backlog`. A
+section with no task is not drawn.
+
+- Heading: 28 px, `{phase} · N` (12 / 600, `--fg2`) on the glyph column; the whole row is one button (`ui/FoldButton`,
+  tone `section`) with whole-row hover, `aria-expanded` and the hint `Collapse section` / `Expand section`. The chevron stays while the
+  section is folded and shows under the pointer or focus while it is open.
+- A fold is kept per project and phase, and separately for the sections of `Together` (`sectionsCollapsed` in `sidebar.json`:
+  `<project id>/<phase>` or `*/<phase>`). Sections are open by default. A filter opens every section while it is on.
+- In `Together`, `In review` splits into the two [review states](tasks.md#review-states), `Awaiting review` (`clock`) and `In review` (`eye`),
+  each on a 24 px line with its count. In a project group the split is left to the row's [PR line](#pr-line).
+- The order inside a section is the [list's order](#task-order).
+
 <a id="task-order"></a>
-### Order within a project
+### Order
 
 `sidebarTasks` (core), one predicate shared with the board:
 
@@ -249,7 +281,7 @@ by the leading glyph and, for needs-you, the amber second line.
 
 Archived tasks, crew workers (whose foreman exists) and the [agents of PRs](pull-requests-and-ci.md#pr-agent) are excluded (`personTasks`); quiet scheduled runs are excluded
 unless the filter's `Quiet scheduled runs` is on. There is no manual drag ordering. The PR stages come from the PR list;
-before it is read, or with the Pull requests module off, no task ranks by its PR.
+before it is read, or with the Pull requests module off, no task ranks by its PR and none is `In review`.
 
 <a id="activity-line"></a>
 ### Activity line
@@ -295,7 +327,7 @@ stage, one per task.
 | `failed` | the checks failed | `Checks failed` | `--amber` | `pr-branch`, `--amber` |
 | `changes` | a reviewer requested changes | `Changes requested` | `--amber` | `pr-branch`, `--amber` |
 | `checks` | checks are running | `Checks are running` | `--fg2` | `pr-branch`, `--accent` |
-| `blocked` | GitHub blocks the merge, or it is still computing the merge state while a review is required | `Behind {base}` · `Review required` · `Merge blocked` (another branch rule) | `--fg2` | `pr-branch`, `--fg2` |
+| `blocked` | GitHub blocks the merge, or it is still computing the merge state while a review is required | `Behind {base}` · `Waiting for {name}` (a review was asked of somebody who has not started) or `Review required` · `Merge blocked` (another branch rule) | `--fg2` | `pr-branch`, `--fg2` |
 | `ready` | otherwise: checks passed or none, nothing blocks it | `Ready to merge` | `--accent` | `pr-branch`, `--green` |
 
 - **Line.** `PR` and `#N` (monospace 11 px), `·`, the stage text in its colour, then the checks glyph 12 px:
@@ -315,12 +347,11 @@ stage, one per task.
 - **Age.** A PR a day old or older ends its line with its age, right-aligned: since it was opened, or since it was
   merged. `relativeAge` as in the completed rows (`3 d`), 11 px, `--fg3`, tabular digits; it keeps its size and never
   takes a colour. The age does not change the order.
-- **A task with an open PR** goes on in [Pull requests](pull-requests-and-ci.md#pr-queue): while the PR list shows its PR
-  open (`movedToPR`), the task has no row or card in Tasks and is not in its counters. The PR's row shows when its agent
-  works or asks, and the PR's page leads to the task. A merged PR brings the task back, to be marked completed; so does a
-  closed one, and a PR the list does not hold. The task on screen keeps its row, search finds any task, and the phone,
-  which has no such split, lists them all.
-- A merged PR keeps its line until the person marks the task completed; the completed row stays quiet.
+- **A task with an open PR** stays in Tasks, in the section of its [phase](tasks.md#task-phases), and its PR has a row in
+  [Pull requests](pull-requests-and-ci.md#pr-queue) too: Tasks says what the task waits for, Pull requests is where the PR is
+  read and answered. The [agent of a PR](pull-requests-and-ci.md#pr-agent) has no row in Tasks.
+- [The merge completes the task](tasks.md#merge-completes). Where it does not, a merged PR keeps its line until the person
+  marks the task completed; the completed row stays quiet.
 - **Mark completed.** A `done` task whose PR is merged shows a 24 × 24 `Mark completed` button (`check-pass`) under the
   pointer or keyboard focus, at the end of the title line. The provider glyph gives way to it, and the title truncates
   before it. The button is a sibling raised over the row button with its own hover; the row keeps its whole-row hover
@@ -407,14 +438,8 @@ unreviewed diff» (that is the separate eye on the tree line).
 <a id="done-rows"></a>
 ## Completed tasks
 
-Completed tasks come last in their group as quiet rows, not cards, under a fold row.
+Completed tasks are quiet rows, not cards, in their own [section](#task-sections).
 
-<a id="completed-fold"></a>
-- Fold row: 28 px, `Completed · N` (12 / 400, `--fg3`) starting on the glyph column, then a chevron (9 px, `--fg3`) 5 px
-  after the text; it points down while open and right while folded (`--motion-travel`). The whole row is
-  one button with whole-row hover `--hover`, `aria-expanded`, hint `Collapse completed` / `Expand completed`. Folding is
-  per project, open by default, and persists like a folded project (`completedCollapsed` in `sidebar.json`). Filters and
-  search open it for the time they are on.
 - Row: 32 px, padding `0 12px 0 15px`, gap 10, text 13.5 `--fg2`, one line with ellipsis. Content: the quiet tick (16),
   title, unread dot, archive-soon clock, completion age (`relativeAge` of `completedAt`, `--text-11`, `--fg3`, tabular
   digits). No branch, counts or provider glyph.
@@ -529,7 +554,7 @@ Native menu with glyphs; right click, the context-menu key or Shift+F10; it acts
 | Open | `Open task` |
 | Continue | `Continue with a new agent` (stopped task whose session started; `Start task` if it never started), `Continue in a new task` (not backlog/preparing) |
 | Copy | `Duplicate task…`, `Repeat…` (Schedules module), `Show task diff` |
-| Board | `Edit task…` (unstarted backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task…`, `Pin task` / `Unpin task`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Autonomy` ▸ `As in Settings · <level>` and the levels (a GUI task that is not in the main tree, [Autonomy](autonomy.md#task-level)), `Stop` (connected, running or queued) |
+| Board | `Edit task…` (unstarted backlog), `Hand to a bot` ▸ the bots, a bot that cannot take it disabled with the reason ([Bots](bots.md#hand-task); backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task…`, `Pin task` / `Unpin task`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Autonomy` ▸ `As in Settings · <level>` and the levels (a GUI task that is not in the main tree, [Autonomy](autonomy.md#task-level)), `Stop` (connected, running or queued) |
 | End | `Archive` (`⌃⌘A`, disabled while an agent works in it or its crew), `Delete task…` |
 
 - `Duplicate task…` opens an editable launch draft with the same initial prompt, provider/transport and repo/isolation
@@ -569,7 +594,7 @@ On launch the app reopens what was open last: a task (in its project), a project
 
 | File (`~/.brigadir/`) | Fields | Notes |
 | --- | --- | --- |
-| `sidebar.json` | `schemaVersion: 1`, `collapsed` (project ids), `archiveOpen`, `crewCollapsed` (foreman ids), `completedCollapsed` (project ids), `selected` | empty optional fields are not written; ids validated, ≤ 10 000 each; writes are serialised; IPC `sidebar:read`, `sidebar:collapse`, `sidebar:crew-read`, `sidebar:crew-collapse`, `sidebar:completed-read`, `sidebar:completed-collapse`, `sidebar:selection-read`, `sidebar:select`, `sidebar:archive-read`, `sidebar:archive-open` |
+| `sidebar.json` | `schemaVersion: 1`, `collapsed` (project ids), `archiveOpen`, `crewCollapsed` (foreman ids), `sectionsCollapsed` (`<project id or *>/<phase>`), `grouping` (`project` by default, `together`), `selected` | empty optional fields are not written; ids validated, ≤ 10 000 each; a file without `sectionsCollapsed` may hold `completedCollapsed` (project ids), read as folded `Completed` sections; writes are serialised; IPC `sidebar:read`, `sidebar:collapse`, `sidebar:crew-read`, `sidebar:crew-collapse`, `sidebar:sections-read`, `sidebar:section-collapse`, `sidebar:grouping-read`, `sidebar:grouping-save`, `sidebar:selection-read`, `sidebar:select`, `sidebar:archive-read`, `sidebar:archive-open` |
 | `surface-layout.json` | `sidebarWidth`, `sidebarSection` | shared with other column widths |
 | `task-reads.json` | `seen` | unread baseline |
 

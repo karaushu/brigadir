@@ -528,6 +528,19 @@ export class TriggerEngine {
 			requests: this.requests(bot, approvals, tasks),
 		};
 	}
+	/** spec/bots#hand-task: a trigger made this task and its approval still waits. */
+	async awaitsApproval(bots: readonly Bot[], key: TaskKey) {
+		for (const bot of bots)
+			for (const entry of (await this.entries(bot.id)).values())
+				for (const run of entry.runs.values())
+					if (
+						run.outcome === 'Approval required' &&
+						run.destination?.id === key.id &&
+						run.destination.projectId === key.projectId
+					)
+						return true;
+		return false;
+	}
 	requests(bot: Bot, views: TriggerView[], tasks: readonly AgentTask[]): BotRequest[] {
 		const out: BotRequest[] = [];
 		for (const v of views) {

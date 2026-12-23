@@ -15,6 +15,7 @@ export type GlyphName =
 	| 'mic'
 	| 'mic-muted'
 	| 'gauge'
+	| 'scales'
 	| 'check-queued'
 	| 'check-skipped'
 	| 'deploy'
@@ -352,6 +353,17 @@ export function Glyph({
 }) {
 	switch (name) {
 		// spec/autonomy#tile: the autonomy dial — a new drawing; a menu that cannot say the share shows it at Medium's.
+		// spec/projects-and-board#route-row: the arbiter — Lucide `scale`.
+		case 'scales':
+			return (
+				<Lucide name={name} size={size}>
+					<path d="M12 3v18" />
+					<path d="m19 8 3 8a5 5 0 0 1-6 0zV7" />
+					<path d="M3 7h1a17 17 0 0 0 8-2 17 17 0 0 0 8 2h1" />
+					<path d="m5 8 3 8a5 5 0 0 1-6 0zV7" />
+					<path d="M7 21h10" />
+				</Lucide>
+			);
 		case 'gauge':
 			return <GaugeGlyph size={size} share={share ?? 0.6} />;
 		// spec/sidebar#section-rail: Settings at the foot of the sections rail — Lucide `settings` (lucide-static 1.60.0).
@@ -2140,7 +2152,7 @@ export function Glyph({
 					/>
 				</svg>
 			);
-		// spec/sidebar#completed-fold: the filled disclosure triangle after «Completed · N»; it points down, a fold turns it right.
+		// spec/sidebar#task-sections: the filled disclosure triangle after a section's name; it points down, a fold turns it right.
 		case 'sidebar-triangle':
 			return (
 				<svg

@@ -138,6 +138,8 @@ export type TaskState = DocumentTabs & {
 	showIgnored: boolean;
 	reviewOpen: boolean;
 	whyFile: string | null;
+	/** spec/task-window#overview: the chat column shows the Overview or the conversation; null — as the task opens. */
+	chatView: 'overview' | 'chat' | null;
 	focusTurn: number | null;
 	focusTurnNumber: number | null;
 	returnToDiff: boolean;
@@ -366,6 +368,7 @@ function makeState(task: AgentTask) {
 		editorGroups: singleGroup(),
 		reviewOpen: false,
 		whyFile: null,
+		chatView: null,
 		focusTurn: null,
 		focusTurnNumber: null,
 		returnToDiff: false,

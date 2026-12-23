@@ -211,6 +211,7 @@ test('relay sheet previews/removes context, starts in a new worktree, links task
 		await expect(
 			readFile(join(data, 'projects/project/tasks', backlog.id, 'relay.json'))
 		).rejects.toThrow();
+		await page.getByRole('radio', { name: 'Team', exact: true }).click();
 		await expect(
 			page.locator(`[data-board-task="${backlog.id}"] [data-relay-links]`)
 		).toContainText('Original task');

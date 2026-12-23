@@ -11,6 +11,7 @@ import {
 	withModuleDefaults,
 	isRecord,
 	migrateHelperAgent,
+	readProjectView,
 	migrateKeymap,
 	migrateActionAgents,
 	migrateActionCrews,
@@ -195,6 +196,17 @@ export class Settings {
 				? {
 						planReviewOff: false,
 						...migrateActionCrews(migrateActionAgents(migrateHelperAgent(normalized))),
+						// spec/settings-modules-and-onboarding#settings-keys: a saved `board` or `list` opens as the route.
+						...(isRecord(normalized.projects)
+							? {
+									projects: {
+										...normalized.projects,
+										defaultView:
+											readProjectView(normalized.projects.defaultView) ??
+											normalized.projects.defaultView,
+									},
+								}
+							: {}),
 						// spec/bots#section: a key of the old Brigadir section is the Bots section's.
 						...('keymap' in normalized ? { keymap: migrateKeymap(normalized.keymap) } : {}),
 					}

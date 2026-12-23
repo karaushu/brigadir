@@ -366,7 +366,7 @@ test('done tasks show the green status mark, completed ones the quiet tick, in t
 	}
 });
 
-test('completed tasks are quiet rows under a fold row, the quiet tick, hover and archive (spec/sidebar#done-rows, spec/sidebar#completed-fold)', async () => {
+test('completed tasks are quiet rows under a fold row, the quiet tick, hover and archive (spec/sidebar#done-rows, spec/sidebar#task-sections)', async () => {
 	test.setTimeout(90000);
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-done-rows-')),
 		data = join(root, 'data'),
@@ -449,8 +449,8 @@ test('completed tasks are quiet rows under a fold row, the quiet tick, hover and
 		await expect
 			.poll(async () => (await order()).map((id) => (id?.startsWith('turn') ? 'turn' : id)))
 			.toEqual(['turn', 'turn', 'c-pinned', 'c-new', 'c-mid', 'c-old']);
-		// One fold row before the completed; it folds and unfolds them (spec/sidebar#completed-fold).
-		const fold = page.locator('aside [data-done-fold]');
+		// One fold row before the completed; it folds and unfolds them (spec/sidebar#task-sections).
+		const fold = page.locator('aside [data-section-fold=completed]');
 		await expect(fold).toHaveCount(1);
 		await expect(fold).toHaveAttribute('aria-expanded', 'true');
 		await expect(fold).toContainText('Completed · 4');

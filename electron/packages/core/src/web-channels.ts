@@ -79,8 +79,10 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	collapseProject: 'deny',
 	readCollapsedCrews: 'allow',
 	collapseCrew: 'deny',
-	readCollapsedCompleted: 'allow',
-	collapseCompleted: 'deny',
+	readCollapsedSections: 'allow',
+	collapseSection: 'deny',
+	readTaskGrouping: 'allow',
+	saveTaskGrouping: 'deny',
 	readSelection: 'allow',
 	saveSelection: 'deny',
 	// spec/remote-access-and-mobile#phone-schedules: the schedules to follow, run, pause and answer; making, editing and deleting them stay on the computer.
@@ -358,6 +360,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	// spec/remote-access-and-mobile#phone-app: «Закінчити задачу» in the task's menu. spec/remote-access-and-mobile#phone-pr-list: the phone's board moves a card to any
 	// column; the table's validator takes only a board column, and main refuses a move `boardMove` does not allow.
 	moveTask: 'allow',
+	handTask: 'allow',
 	taskOptionMenu: 'deny',
 	deleteCompletedTask: 'deny',
 	clearCompletedTasks: 'deny',

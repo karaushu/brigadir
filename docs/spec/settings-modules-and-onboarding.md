@@ -120,7 +120,7 @@ Everything the intro can change lives in `settings.json` (`schemaVersion` 1). A 
 | `autonomy.custom` | every decision point with its answer, or `null`; `null` | Autonomy ▸ `Decision points` |
 | `autonomy.stopList` | 0–32 entries `{text, ask}`, the eleven defaults with `ask: true` | Autonomy ▸ `Stop list` |
 | `editor.codeTheme` | `brigadir` \| `vscode` \| `intellij`, `brigadir` | Editor ▸ `Code theme` |
-| `projects.defaultView` | `board` \| `list`, `board` | Appearance ▸ `Tasks` ▸ `View` |
+| `projects.defaultView` | `route` \| `team`, `route` | Appearance ▸ `Tasks` ▸ `View` |
 | `keymap` | `{preset, overrides}`, `brigadir`, `{}` | Appearance ▸ `Keyboard` ▸ `Keymap` |
 | `modules` | see [Modules](#modules) | Modules |
 
@@ -232,7 +232,7 @@ The order is Welcome, Appearance, Agents, Crew, Autonomy, Git and GitHub, Editor
 | `Autonomy` | `Who makes the decisions in a task.`; the [levels](autonomy.md#levels) as radio rows with their lines — `Off`, `Light`, `Medium`, `Full`, and `Custom` once its table exists; the note `Change it any time: the Autonomy button at the bottom left.` | the `Autonomy` tile at the rail foot, its needle at the chosen level |
 | `Git and GitHub` | `Git` and `GitHub CLI` status rows (`Signed in to github.com`, `Sign in with gh auth login to use GitHub.`, `Not found. You need it for pull requests and checks.`), `Diff base` (`Task start` / `Last commit`), `Isolation for new tasks` | the Changes panel, whose header shows "since task start" / "since last commit" |
 | `Editor` | `Code theme` cards, `Font` (bundled mono, installed `JetBrains Mono` / `Fira Code`, `Other font…` opens a searchable popup of every installed mono font, each in its own face), `Size`, `Ligatures`, live code sample, `Language servers` and `Format on save` rows | editor; the window temporarily shows three columns, the chosen layout is unchanged |
-| `Tasks` | `Board` / `List` (`projects.defaultView`); the window shows the project screen in that view | `All projects` |
+| `Tasks` | `Route` / `Team` (`projects.defaultView`); the window shows the project screen in that view | `All projects` |
 | `Modules` | `ModuleList` without ⚙ | the hovered module's part of the window — its rail tile for a section, the `Talk to Brigadir` tile for `Voice` (none without hover, or while the module is off); from here on the window shows only modules that are on |
 | `Notifications` | `When` options with descriptions; when not `Never`: `Sound` row and `macOS permission` row (macOS only) with `Allow` | demo banner |
 | `Keyboard shortcuts` | `KeymapEditor`: preset `Brigadir` / `VS Code` / `IntelliJ`, every menu shortcut in sections (General, Chat, Editor, Changes, Console, Browser, View …), search by action or keys; click a shortcut to record, Esc cancels; conflicts show in the row, with `Replace` for a command conflict and only `Cancel` for a reserved key | card centred |

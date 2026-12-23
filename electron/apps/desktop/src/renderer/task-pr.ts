@@ -4,6 +4,7 @@ import {
 	taskPRWaits as stageWaits,
 	type AgentTask,
 	type PullRequestSummary,
+	type ReviewerRow,
 	type TaskPR,
 } from '@brigadir/core';
 
@@ -11,8 +12,12 @@ import {
  * spec/sidebar#pr-line: each task's PR stage, matched from the PR list App already reads for every project. It lives in a
  * store so a row re-renders only when its own stage changes; an unchanged stage keeps its object.
  */
-type TaskPRs = { byTask: ReadonlyMap<string, TaskPR> };
-export const useTaskPRs = create<TaskPRs>(() => ({ byTask: new Map() }));
+type TaskPRs = {
+	byTask: ReadonlyMap<string, TaskPR>;
+	/** The bots' reviews of these pull requests (spec/task-window#overview). */ reviews: readonly ReviewerRow[];
+};
+const noReviews: readonly ReviewerRow[] = [];
+export const useTaskPRs = create<TaskPRs>(() => ({ byTask: new Map(), reviews: noReviews }));
 
 const taskKey = (task: Pick<AgentTask, 'projectId' | 'id'>) => `${task.projectId}/${task.id}`;
 const samePR = (a: TaskPR, b: TaskPR) =>
@@ -22,18 +27,21 @@ const samePR = (a: TaskPR, b: TaskPR) =>
 	a.stage === b.stage &&
 	a.checks === b.checks &&
 	a.blockedBy === b.blockedBy &&
-	a.since === b.since;
+	a.since === b.since &&
+	a.review?.state === b.review?.state &&
+	a.review?.who === b.review?.who;
 
 /** No list (module off, not read yet) → pass no items: every row loses its PR line («No list, no line»). */
 export function setTaskPRs(
 	tasks: readonly AgentTask[],
-	items: readonly { projectId: string; pr: PullRequestSummary }[]
+	items: readonly { projectId: string; pr: PullRequestSummary }[],
+	/** The bots' reviews, for the review state (spec/tasks#review-states). */ reviews: readonly ReviewerRow[] = noReviews
 ) {
 	const before = useTaskPRs.getState().byTask,
 		next = new Map<string, TaskPR>();
 	let changed = false;
 	for (const task of tasks) {
-		const pr = items.length ? taskPR(task, items) : null;
+		const pr = items.length ? taskPR(task, items, reviews) : null;
 		if (!pr) continue;
 		const key = taskKey(task),
 			old = before.get(key);
@@ -44,6 +52,7 @@ export function setTaskPRs(
 		}
 	}
 	if (changed || next.size !== before.size) useTaskPRs.setState({ byTask: next });
+	if (useTaskPRs.getState().reviews !== reviews) useTaskPRs.setState({ reviews });
 }
 
 export const useTaskPR = (task: Pick<AgentTask, 'projectId' | 'id'>, enabled = true) =>
@@ -52,13 +61,4 @@ export const useTaskPR = (task: Pick<AgentTask, 'projectId' | 'id'>, enabled = t
 /** spec/sidebar#pr-line «Waits for the person»: not while a turn runs — the agent is on it. */
 export function taskPRWaits(task: AgentTask, byTask: ReadonlyMap<string, TaskPR>) {
 	return stageWaits(task, byTask.get(taskKey(task))?.stage);
-}
-
-/**
- * spec/sidebar#pr-line «A task with an open PR»: its work goes on in Pull requests, so Tasks leaves it out while the PR list shows the PR. A merged
- * PR brings it back, to be completed.
- */
-export function movedToPR(task: AgentTask, byTask: ReadonlyMap<string, TaskPR>) {
-	const pr = byTask.get(taskKey(task));
-	return !!pr && pr.stage !== 'merged' && !task.archived && task.status !== 'completed';
 }

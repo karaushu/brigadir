@@ -14,6 +14,7 @@ import {
 	type BotSlackView,
 	type Locale,
 	type QuickAskChoice,
+	botLeave,
 } from '@brigadir/core';
 import type { BotStore } from './bots';
 import type { BotMemory } from './brigadir-memory';
@@ -183,7 +184,7 @@ export class BotSlackConnection {
 				createTask: async (input) => {
 					if (
 						!active() ||
-						bot.permissions === 'read' ||
+						botLeave(bot, 'tasks') === 'never' ||
 						![input.projectId, ...input.alsoProjects].every((id) => bot.projects.includes(id))
 					)
 						throw new Error('Permission denied');
@@ -204,7 +205,7 @@ export class BotSlackConnection {
 					return task;
 				},
 				sendToTask: async (key, text) =>
-					active() && bot.permissions !== 'read' && bot.projects.includes(key.projectId)
+					active() && botLeave(bot, 'steer') !== 'never' && bot.projects.includes(key.projectId)
 						? this.deps.send(key, text)
 						: 'gone',
 			},
@@ -221,7 +222,8 @@ export class BotSlackConnection {
 		return this.active() && this.bot.slack.step === 'done' ? this.slack : null;
 	}
 	posting(projectId: string, origin: { appId: string; teamId: string }) {
-		const { slack, projects, permissions } = this.bot;
+		const { slack, projects } = this.bot,
+			posts = botLeave(this.bot, 'posts');
 		if (
 			!this.active() ||
 			!this.slack ||
@@ -229,10 +231,11 @@ export class BotSlackConnection {
 			slack.appId !== origin.appId ||
 			slack.teamId !== origin.teamId ||
 			!projects.includes(projectId) ||
-			permissions === 'read'
+			posts === 'never' ||
+			botLeave(this.bot, 'tasks') === 'never'
 		)
 			throw new Error('The originating bot cannot post to Slack.');
-		return { connection: this.slack, ask: permissions !== 'post' };
+		return { connection: this.slack, ask: posts !== 'auto' };
 	}
 	view(): BotSlackView {
 		const state = this.slack?.state(),

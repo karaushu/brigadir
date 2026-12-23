@@ -11,6 +11,7 @@ import {
 } from 'react';
 import {
 	type TriggerMiss,
+	botLeave,
 	isAutonomyLevel,
 	brigadirBotId,
 	brigadirEvents,
@@ -127,6 +128,7 @@ const actionName = (l: Locale, a: TriggerAction) =>
 				: 'Reply in chat'
 	);
 /** spec/bots#passed-over */
+const postAct = (a: { target: string }) => (a.target === 'dm' ? 'dms' : 'posts');
 const missNames: Record<TriggerMiss, MessageKey> = {
 	repo: 'Another repo',
 	bot: 'A bot’s pull request',
@@ -201,15 +203,11 @@ function valid(p: Props, v: Trigger) {
 		isTrigger(v) &&
 		(v.listensTo !== 'notion' || !!v.filters.database) &&
 		!missingSlack(p.view, v) &&
-		!(
-			v.action.kind === 'post' &&
-			v.action.approval === 'post' &&
-			p.view.bot.permissions !== 'post'
-		) &&
+		!(v.action.kind === 'post' && botLeave(p.view.bot, postAct(v.action)) === 'never') &&
 		(!target || allowed(target)) &&
 		(!v.filters.project || v.filters.project.split(',').every(allowed)) &&
 		!(v.timing?.rule.kind === 'once' && Date.parse(v.timing.rule.at) <= Date.now()) &&
-		!(v.action.kind === 'task' && p.view.bot.permissions === 'read')
+		!(v.action.kind === 'task' && botLeave(p.view.bot, 'tasks') === 'never')
 	);
 }
 export function TriggerProvider({
@@ -1244,7 +1242,7 @@ function Editor({ value: v }: { value: Trigger }) {
 		.filter((project) => id === brigadirBotId || view.bot.projects.includes(project.id))
 		.map((project) => ({ value: project.id, label: project.name }));
 	const conflictWith = v.draft && conflict(p, v);
-	const missing = a.kind === 'task' && view.bot.permissions === 'read';
+	const missing = a.kind === 'task' && botLeave(view.bot, 'tasks') === 'never';
 	const text = a.kind === 'task' ? a.task.prompt : a.instructions;
 	const key = localKey(id, v.id);
 	const project = a.kind === 'task' ? a.project : '';
@@ -1726,16 +1724,17 @@ function Editor({ value: v }: { value: Trigger }) {
 								{
 									value: 'post',
 									label: t(l, 'Post without asking'),
-									disabled: view.bot.permissions !== 'post',
 								},
 							]}
 							change={(value) =>
 								patch({ action: { ...a, approval: value === 'post' ? 'post' : 'ask' } })
 							}
 							under={
-								a.approval === 'post' && view.bot.permissions !== 'post'
-									? t(l, 'Can post to Slack without asking')
-									: null
+								botLeave(view.bot, postAct(a)) === 'never'
+									? t(l, 'Not allowed on the Trust tab.')
+									: a.approval === 'post' && botLeave(view.bot, postAct(a)) === 'ask'
+										? t(l, 'Asks first because of the Trust tab.')
+										: null
 							}
 						/>
 					</>

@@ -13,6 +13,7 @@ import {
 	type MessageKey,
 	type Project,
 	type ReviewerSettings as Settings,
+	botLeave,
 } from '@brigadir/core';
 import { Button, Switch, Segments, Popup, Choice, Stepper } from './ui/Controls';
 import { TextInput } from './ui/Input';
@@ -96,7 +97,7 @@ export function ReviewerSettings({
 	);
 	const viewer = view.githubViewer;
 	const account = l('Post as @{login} on GitHub').replace('{login}', viewer ?? '');
-	const slackOff = !view.slackReady || view.bot.permissions !== 'post';
+	const slackOff = !view.slackReady || botLeave(view.bot, 'dms') !== 'auto';
 	const [team, user, member] = s.verified.split('/');
 	const workspace = view.slackAccount?.split('/')[0];
 	return (

@@ -66,6 +66,9 @@ import {
 	type TriggerEvent,
 	type TriggerRun,
 	type TriggerView,
+	botLeave,
+	dailyLimit,
+	type BotLimitKind,
 } from '@brigadir/core';
 
 // spec/bots#trigger-sources. Only identifiers leave the event adapter.
@@ -222,6 +225,11 @@ function page(entry: Entry, before?: string) {
 	return runs.slice(start, start + pageSize);
 }
 const iso = (at = Date.now()) => new Date(at).toISOString();
+/** spec/bots#safety-stop */
+const failuresToStop = 3;
+/** spec/bots#trust: a post to a person and a post to a channel are separate actions. */
+const actOf = (a: Trigger['action']) =>
+	a.kind === 'task' ? 'tasks' : a.kind === 'post' ? (a.target === 'dm' ? 'dms' : 'posts') : null;
 const permits = (bot: Bot, project?: string) =>
 	!project || bot.id === brigadirBotId || bot.projects.includes(project);
 const missing = (e: unknown) => (e as NodeJS.ErrnoException)?.code === 'ENOENT';
@@ -409,6 +417,7 @@ export class TriggerEngine {
 		await this.retain(bot, entry);
 		this.deps.changed();
 		if (run.outcome === 'Running') return;
+		if (run.outcome === 'Error') await this.stopFailing(bot, entry);
 		const outcome = run.outcome;
 		const kind =
 			outcome === 'Error' || outcome === 'Access lost'
@@ -464,6 +473,7 @@ export class TriggerEngine {
 				: {}),
 			...visible,
 			...(baseline?.lostAt ? { lostAt: baseline.lostAt } : {}),
+			...(baseline?.stoppedAt ? { stoppedAt: baseline.stoppedAt } : {}),
 			...(baseline?.declined ? { declined: true } : {}),
 			...(baseline?.github?.some((x) => x.partial) ? { partial: true } : {}),
 			...(offers?.length ? { offers } : {}),
@@ -522,7 +532,7 @@ export class TriggerEngine {
 			if (v.draft) continue;
 			const paused = v.paused || bot.paused;
 			const add = (
-				reason: 'approval' | 'missed' | 'access',
+				reason: 'approval' | 'missed' | 'access' | 'stopped',
 				key: string,
 				at: string,
 				task?: TaskKey,
@@ -550,7 +560,9 @@ export class TriggerEngine {
 							? 'Approval required'
 							: reason === 'missed'
 								? 'Missed'
-								: 'Access lost'
+								: reason === 'stopped'
+									? 'Stopped after failures'
+									: 'Access lost'
 					),
 					...(task ? { task } : {}),
 					...(post
@@ -560,6 +572,7 @@ export class TriggerEngine {
 							}
 						: {}),
 				});
+			if (!bot.paused && v.stoppedAt) add('stopped', 'stopped', v.stoppedAt);
 			if (!paused && v.lostAt) add('access', 'notion', v.lostAt);
 			if (!paused && v.pending) add('missed', v.pending, v.pending);
 			for (const run of v.runs)
@@ -586,11 +599,78 @@ export class TriggerEngine {
 		return (
 			(!v.filters.project || v.filters.project.split(',').every((id) => permits(bot, id))) &&
 			(v.action.kind === 'post'
-				? v.action.approval === 'ask' || bot.permissions === 'post'
+				? botLeave(bot, actOf(v.action)!) !== 'never'
 				: v.action.kind === 'reply' ||
-					(bot.permissions !== 'read' &&
+					(botLeave(bot, 'tasks') !== 'never' &&
 						(v.action.review ? bot.projects.length > 0 : permits(bot, v.action.project))))
 		);
+	}
+	/** spec/bots#daily-limits: what the bot's triggers did today without asking. */
+	async today(bot: string): Promise<Record<BotLimitKind, number>> {
+		const day = new Date().toDateString(),
+			count = { tasks: 0, posts: 0 };
+		for (const { runs } of (await this.entries(bot)).values())
+			for (const run of runs.values())
+				if (
+					(run.outcome === 'Completed' || run.outcome === 'Running') &&
+					!run.approved &&
+					!run.eventKey.startsWith('manual/') &&
+					new Date(run.at).toDateString() === day
+				) {
+					if (run.post) count.posts++;
+					else if (run.destination) count.tasks++;
+				}
+		return count;
+	}
+	/** Whether the action waits for the person: the trigger asks, or the bot's leave or its daily limit makes it ask. */
+	private async asks(
+		bot: Bot,
+		a: Trigger['action'],
+		manual: boolean
+	): Promise<{ ask: boolean; held?: TriggerRun['held'] }> {
+		const act = actOf(a);
+		if (!act || a.kind === 'reply') return { ask: false };
+		if (a.approval === 'ask') return { ask: true };
+		if (botLeave(bot, act) === 'ask') return { ask: true, held: 'trust' };
+		const kind = act === 'tasks' ? 'tasks' : 'posts',
+			limit = dailyLimit(bot, kind);
+		return !manual && limit !== null && (await this.today(bot.id))[kind] >= limit
+			? { ask: true, held: 'limit' }
+			: { ask: false };
+	}
+	private async setPaused(bot: string, entry: Entry, paused: boolean, stoppedAt?: string) {
+		const v = entry.rule;
+		entry.reads.clear();
+		if (v.scheduleId && v.action.kind === 'task')
+			await this.deps.clock.update(v.action.project, v.scheduleId, (s) => ({
+				...s,
+				paused,
+				...(!paused ? { checkedUntil: iso() } : {}),
+			}));
+		const next = !paused && v.paused && v.listensTo === 'notion' ? resetNotion(v) : v,
+			{ stoppedAt: _, ...baseline } = next.baseline ?? {};
+		await this.write(bot, {
+			...next,
+			paused,
+			baseline: {
+				...baseline,
+				...(!paused && v.timing ? { checkedUntil: iso() } : {}),
+				...(!paused ? { failuresFrom: iso() } : {}),
+				...(stoppedAt ? { stoppedAt } : {}),
+			},
+		});
+		this.deps.kick();
+	}
+	/** spec/bots#safety-stop: failures in a row pause the trigger, so it does not fail all night. */
+	private async stopFailing(bot: string, entry: Entry) {
+		const { rule } = entry;
+		if (rule.paused || rule.watch || done(entry)) return;
+		const from = rule.baseline?.failuresFrom ?? '',
+			last = [...entry.runs.values()]
+				.filter((run) => run.outcome !== 'Skipped' && run.outcome !== 'Covered' && run.at > from)
+				.slice(-failuresToStop);
+		if (last.length === failuresToStop && last.every((run) => run.outcome === 'Error'))
+			await this.setPaused(bot, entry, true, iso());
 	}
 	private async store(bot: Bot, value: Trigger, old?: Trigger) {
 		const rule = editableTrigger(value);
@@ -710,7 +790,7 @@ export class TriggerEngine {
 				paused:
 					(item.source === 'notion' && !database) ||
 					!enabled.includes(i) ||
-					(!!item.task && (!bot.projects[0] || bot.permissions === 'read')),
+					(!!item.task && (!bot.projects[0] || botLeave(bot, 'tasks') === 'never')),
 				draft: false,
 				createdAt: iso(),
 				runOnce: false,
@@ -791,19 +871,7 @@ export class TriggerEngine {
 				const paused = cmd.op === 'pause';
 				if (!paused && v.listensTo === 'notion' && !v.filters.database)
 					throw Error('Missing database');
-				entry.reads.clear();
-				if (v.scheduleId && v.action.kind === 'task')
-					await this.deps.clock.update(v.action.project, v.scheduleId, (s) => ({
-						...s,
-						paused,
-						...(!paused ? { checkedUntil: iso() } : {}),
-					}));
-				await this.write(bot.id, {
-					...(!paused && v.paused && v.listensTo === 'notion' ? resetNotion(v) : v),
-					paused,
-					...(!paused && v.timing ? { baseline: { ...v.baseline, checkedUntil: iso() } } : {}),
-				});
-				this.deps.kick();
+				await this.setPaused(bot.id, entry, paused);
 				return;
 			}
 			if (bot.paused && cmd.op !== 'dismiss') throw Error('Bot paused');
@@ -813,6 +881,11 @@ export class TriggerEngine {
 				cmd.op === 'another' ||
 				cmd.op === 'send'
 			) {
+				// spec/bots#safety-stop: `Keep paused` answers the request; the trigger stays paused.
+				if (cmd.op === 'dismiss' && cmd.key === 'stopped' && v.baseline?.stoppedAt) {
+					await this.setPaused(bot.id, entry, true);
+					return;
+				}
 				const run = entry.runs.get(cmd.key);
 				if (cmd.op === 'dismiss' && run?.outcome === 'Approval required') {
 					await this.append(bot.id, entry, { ...run, outcome: 'Skipped' });
@@ -848,6 +921,7 @@ export class TriggerEngine {
 					await this.deps.start(run.destination);
 					await this.append(bot.id, entry, {
 						...run,
+						approved: true,
 						outcome: 'Completed',
 					});
 				} else if (run.outcome === 'Covered') {
@@ -876,9 +950,14 @@ export class TriggerEngine {
 					if (failed.post) {
 						const { error, ...rest } = failed;
 						const refreshed = { ...rest, post: { ...failed.post, account } };
-						if (failed.approved || v.action.approval === 'post')
-							await this.publish(bot, entry, refreshed);
-						else await this.append(bot.id, entry, { ...refreshed, outcome: 'Approval required' });
+						const { ask, held } = await this.asks(bot, v.action, true);
+						if (failed.approved || !ask) await this.publish(bot, entry, refreshed);
+						else
+							await this.append(bot.id, entry, {
+								...refreshed,
+								outcome: 'Approval required',
+								...(held ? { held } : {}),
+							});
 					} else if (failed.retry) {
 						await this.deliver(
 							bot,
@@ -1729,9 +1808,13 @@ export class TriggerEngine {
 								!permits(current, payload?.sourceProject)
 							)
 								await finish('Access lost');
-							else if (a.approval === 'ask') await finish('Approval required', { post: result });
-							else
-								await this.publish(current, entry, { ...base, outcome: 'Running', post: result });
+							else {
+								const { ask, held } = await this.asks(current, a, manual);
+								if (ask)
+									await finish('Approval required', { post: result, ...(held ? { held } : {}) });
+								else
+									await this.publish(current, entry, { ...base, outcome: 'Running', post: result });
+							}
 							for (const [key, pending] of entry.waiting) {
 								entry.waiting.delete(key);
 								await this.deliver(
@@ -1777,18 +1860,20 @@ export class TriggerEngine {
 				await finish('Covered', { destination: ref(existing), chat });
 				return;
 			}
+			const { ask, held } = await this.asks(bot, a, manual);
 			const task = await this.deps.create(
 				bot,
 				v,
-				a,
+				{ ...a, approval: ask ? 'ask' : 'start' },
 				eventKey,
 				a.task.prompt + data.slice(0, 100000 - a.task.prompt.length),
 				due,
 				chain,
 				payload?.slack
 			);
-			if (a.approval === 'start') await this.deps.start(ref(task));
-			await finish(a.approval === 'ask' ? 'Approval required' : 'Completed', {
+			if (!ask) await this.deps.start(ref(task));
+			await finish(ask ? 'Approval required' : 'Completed', {
+				...(held ? { held } : {}),
 				destination: ref(task),
 				...(a.chat ? { chat: a.chat } : {}),
 			});

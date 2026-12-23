@@ -3,9 +3,11 @@ import {
 	brigadirBotId,
 	caseRun,
 	casesNeeding,
+	earnedTrust,
 	postAnswers,
 	relativeAge,
 	t,
+	triggerAnswers,
 	triggerWhen,
 	type AgentTask,
 	type BotCase as Case,
@@ -17,6 +19,7 @@ import {
 } from '@brigadir/core';
 import { caseProject, caseReason, type CaseGroups } from './bot-cases';
 import { botName } from './bots-data';
+import { StopAsking } from './BotTrust';
 import { requestAnswers } from './ui/BotRequestRow';
 import { Button, IconButton } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
@@ -98,7 +101,8 @@ function Page({
 			.filter((value) => value.kind !== 'joint'),
 		at = line.findIndex((value) => value.id === item.id),
 		open = (value: Case | undefined) => value && useWorkspace.getState().openCase(value.id);
-	const answers = request && requestAnswers(request, locale);
+	const answers = request && requestAnswers(request, locale),
+		choice = request?.kind === 'trigger' ? triggerAnswers(request) : null;
 	const send = async (work: Promise<void> | undefined) => {
 		setBusy(true);
 		await work;
@@ -153,26 +157,20 @@ function Page({
 						</IconButton>
 					</span>
 				)}
-				{request?.kind === 'trigger' && request.reason !== 'access' && (
+				{choice && request?.kind === 'trigger' && (
 					<span className={s.answers}>
-						<Button
-							disabled={busy}
-							onClick={() =>
-								void send(answers?.resolve(request.reason === 'missed' ? 'skip' : 'dismiss'))
-							}>
-							{l(request.reason === 'missed' ? 'Skip' : 'Decline')}
+						<Button disabled={busy} onClick={() => void send(answers?.resolve(choice.no))}>
+							{l(choice.noLabel)}
 						</Button>
 						<Button
 							appearance="primary"
 							disabled={busy || !!request.blocked || (edited !== undefined && !edited.trim())}
 							onClick={() =>
 								void send(
-									request.reason === 'missed'
-										? answers?.resolve('catchUp')
-										: answers?.resolve('approve', edited)
+									answers?.resolve(choice.yes, choice.yes === 'approve' ? edited : undefined)
 								)
 							}>
-							{l(request.reason === 'missed' ? 'Run once' : original ? 'Send' : 'Start')}
+							{l(choice.yesLabel)}
 						</Button>
 					</span>
 				)}
@@ -194,6 +192,13 @@ function Page({
 				<div className={s.columns}>
 					<div className={s.main}>
 						{item.kind === 'review' && <ReviewerRow row={item.row} locale={locale} />}
+						{request?.kind === 'trigger' && request.reason === 'stopped' && (
+							<p className={s.text}>
+								{l(
+									'Three runs in a row failed, so the trigger is paused. Its runs show the errors.'
+								)}
+							</p>
+						)}
 						{text && (
 							<section>
 								<div className={s.title} data-size="s">
@@ -276,11 +281,17 @@ function Page({
 										<small>
 											{item.kind === 'post'
 												? relativeAge(locale, item.at)
-												: l(
-														run.run.post
-															? 'This trigger asks before posting.'
-															: 'This trigger asks before starting a task.'
-													)}
+												: run.run.held
+													? l(
+															run.run.held === 'limit'
+																? 'The bot reached its daily limit.'
+																: 'The bot’s Trust tab says to ask first.'
+														)
+													: l(
+															run.run.post
+																? 'This trigger asks before posting.'
+																: 'This trigger asks before starting a task.'
+														)}
 										</small>
 									</li>
 								</ol>
@@ -326,6 +337,9 @@ function Page({
 										)
 										.replace('{total}', history.length.toLocaleString(locale))}
 								</p>
+								{earnedTrust(run!.trigger) && (
+									<StopAsking locale={locale} bot={bot} trigger={run!.trigger} />
+								)}
 							</div>
 						)}
 						<div className={s.links} data-size="s">

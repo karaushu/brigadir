@@ -34,7 +34,7 @@ import {
 import { ProjectIcon } from './ui/ProjectIcon';
 import { toastError } from './ui/Toast';
 import { BotAgentField } from './BotAgentField';
-import { permissionNames } from './BotPanel';
+import { permissionNames } from './BotTrust';
 import { IconPicker, type IconOwner } from './ProjectIconPicker';
 import s from './NewBot.module.css';
 

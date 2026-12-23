@@ -11,6 +11,7 @@ import {
 	jointLabel,
 	promptDisplayText,
 	t,
+	triggerAnswers,
 	type BotView,
 	type BrigadirCard,
 	type JointChat,
@@ -641,8 +642,9 @@ export function BotRequestCard({
 				<b className={s.proposalTitle}>{request.title}</b>
 			</Card>
 		);
-	const missed = request.reason === 'missed';
-	const resolve = (op: 'approve' | 'dismiss' | 'skip' | 'catchUp') =>
+	const choice = triggerAnswers(request);
+	if (!choice) return null;
+	const resolve = (op: 'approve' | 'dismiss' | 'skip' | 'catchUp' | 'resume') =>
 		run(() =>
 			window.brigadir.botAction({
 				kind: 'trigger',
@@ -659,14 +661,14 @@ export function BotRequestCard({
 			note={request.blocked && l(request.blocked)}
 			actions={
 				<>
-					<Button disabled={blocked} onClick={() => resolve(missed ? 'skip' : 'dismiss')}>
-						{l(missed ? 'Skip' : 'Decline')}
+					<Button disabled={blocked} onClick={() => resolve(choice.no)}>
+						{l(choice.noLabel)}
 					</Button>
 					<Button
 						appearance="primary"
 						disabled={blocked || !!request.blocked}
-						onClick={() => resolve(missed ? 'catchUp' : 'approve')}>
-						{l(missed ? 'Run once' : request.message ? 'Send' : 'Start')}
+						onClick={() => resolve(choice.yes)}>
+						{l(choice.yesLabel)}
 					</Button>
 				</>
 			}>

@@ -217,7 +217,10 @@ export class BotStore {
 	}
 	/** spec/bots#bot-settings: every field saves at once; Brigadir's name, icon, projects and permissions are not its own to change. */
 	async update(id: string, patch: BotPatch): Promise<Bot> {
-		if (id === brigadirBotId && Object.keys(patch).some((k) => k !== 'scheduledChecks'))
+		if (
+			id === brigadirBotId &&
+			Object.keys(patch).some((k) => !['scheduledChecks', 'trust', 'limits'].includes(k))
+		)
 			throw new Error('Brigadir’s settings are in Settings.');
 		return this.edit(id, async (bot) => {
 			if (patch.name !== undefined && (await this.taken(patch.name, id)))
@@ -231,7 +234,13 @@ export class BotStore {
 				...(patch.icon !== undefined ? { icon: patch.icon } : {}),
 				...(patch.projects !== undefined ? { projects: [...new Set(patch.projects)] } : {}),
 				...(patch.agent !== undefined ? { agent: patch.agent } : {}),
-				...(patch.permissions !== undefined ? { permissions: patch.permissions } : {}),
+				// spec/bots#trust: a chosen level is the whole answer; the leaves set before it go.
+				...(patch.permissions !== undefined
+					? { permissions: patch.permissions, trust: patch.trust ?? {} }
+					: patch.trust !== undefined
+						? { trust: patch.trust }
+						: {}),
+				...(patch.limits !== undefined ? { limits: patch.limits } : {}),
 				...(patch.slack !== undefined ? { slack: { ...bot.slack, mode: patch.slack } } : {}),
 			};
 		});
@@ -270,8 +279,13 @@ export class BotStore {
 	visit(id: string, at: number) {
 		return this.edit(id, (bot) => ({ ...bot, visited: Math.max(bot.visited ?? 0, at) }));
 	}
-	pause(id: string, paused: boolean) {
-		return this.edit(id, (bot) => ({ ...bot, paused }));
+	/** `stopped` — by `Stop all bots` (spec/bots#stop-all); a pause of one bot forgets it. */
+	pause(id: string, paused: boolean, stopped = false) {
+		return this.edit(id, ({ stopped: _, ...bot }) => ({
+			...bot,
+			paused,
+			...(paused && stopped ? { stopped } : {}),
+		}));
 	}
 	/** spec/bots#fold: one bot, or every bot (⌥-click). */
 	async collapse(id: string | null, collapsed: boolean) {
@@ -314,8 +328,9 @@ export class BotStore {
 		const source = await this.get(id);
 		// The suffix stays whole: a long name gives up its end, so the name checked is the name saved.
 		const named = (n: number) => `${source.name.slice(0, 40 - ` ${n}`.length).trimEnd()} ${n}`;
+		const { stopped: _, ...rest } = source;
 		const copy: Bot = {
-			...source,
+			...rest,
 			scheduledChecks: false,
 			folded: {},
 			visited: 0,

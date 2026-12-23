@@ -27,7 +27,31 @@ export const brigadirBotId = 'brigadir';
 /** spec/bots#permissions: what the bot may do on its own, lowest first. */
 export const botPermissionLevels = ['read', 'tasks', 'post'] as const;
 export type BotPermissions = (typeof botPermissionLevels)[number];
-export const botPanelTabs = ['overview', 'triggers', 'memory', 'settings'] as const;
+/** spec/bots#trust: the actions a bot may take, each with its own leave. */
+export const botActs = ['tasks', 'steer', 'posts', 'dms'] as const;
+export type BotAct = (typeof botActs)[number];
+export const botLeaves = ['never', 'ask', 'auto'] as const;
+export type BotLeave = (typeof botLeaves)[number];
+export type BotTrust = Partial<Record<BotAct, BotLeave>>;
+const levelTrust: Record<BotPermissions, Record<BotAct, BotLeave>> = {
+	read: { tasks: 'never', steer: 'never', posts: 'ask', dms: 'never' },
+	tasks: { tasks: 'auto', steer: 'auto', posts: 'ask', dms: 'ask' },
+	post: { tasks: 'auto', steer: 'auto', posts: 'auto', dms: 'auto' },
+};
+/** What the bot may do: its own leave for the action, else what its level gives. */
+export const botLeave = (bot: Pick<Bot, 'permissions' | 'trust'>, act: BotAct): BotLeave =>
+	bot.trust?.[act] ?? levelTrust[bot.permissions][act];
+/** A message to a running task has nothing to hold it for an answer, so it has no `ask`. */
+export const actLeaves = (act: BotAct): readonly BotLeave[] =>
+	act === 'steer' ? ['never', 'auto'] : botLeaves;
+/** spec/bots#daily-limits: what a bot may do in a day without asking; null — no limit. */
+export const botLimitKinds = ['tasks', 'posts'] as const;
+export type BotLimitKind = (typeof botLimitKinds)[number];
+export type BotDailyLimits = Partial<Record<BotLimitKind, number | null>>;
+export const defaultDailyLimits: Record<BotLimitKind, number> = { tasks: 20, posts: 50 };
+export const dailyLimit = (bot: Pick<Bot, 'limits'>, kind: BotLimitKind): number | null =>
+	bot.limits?.[kind] === undefined ? defaultDailyLimits[kind] : bot.limits[kind];
+export const botPanelTabs = ['overview', 'trust', 'triggers', 'memory', 'settings'] as const;
 export type BotPanelTab = (typeof botPanelTabs)[number];
 /** spec/bots#main-area: the panel's width — 320–500, 400 by default. */
 export const botPanelWidth = { min: 320, max: 500, default: 400 } as const;
@@ -123,10 +147,13 @@ export type Bot = {
 	/** null — `Same as Default agent`. */
 	agent: HelperRun | null;
 	permissions: BotPermissions;
+	/** spec/bots#trust: leaves that differ from the level. */ trust?: BotTrust;
+	/** spec/bots#daily-limits: absent — the defaults. */ limits?: BotDailyLimits;
 	slack: BotSlack;
 	/** Slack member ids allowed to ask it besides the person. */
 	access: { people: string[] };
 	paused: boolean;
+	/** spec/bots#stop-all: paused by `Stop all bots`, so `Resume bots` starts it again. */ stopped?: boolean;
 	/** spec/bots#fold: its chats are folded in the sidebar. */
 	collapsed: boolean;
 	panel: BotPanel;
@@ -175,7 +202,7 @@ export type BotRequest = { id: string; at: string; title: string; project?: stri
 			trigger: string;
 			key: string;
 			message?: string;
-			reason: 'approval' | 'missed' | 'access';
+			reason: 'approval' | 'missed' | 'access' | 'stopped';
 			blocked?: 'Paused' | 'Access lost';
 			destination: string;
 			task?: TaskKey;
@@ -209,6 +236,7 @@ export type BotGap = {
 	runs: { trigger: string; name: string; due: number }[];
 };
 export type BotView = {
+	/** spec/bots#daily-limits: done today without asking. */ today?: Record<BotLimitKind, number>;
 	gap?: BotGap;
 	suggestions?: Suggestion[];
 	checking?: boolean;
@@ -289,6 +317,8 @@ export type BotPatch = Partial<
 		| 'projects'
 		| 'agent'
 		| 'permissions'
+		| 'trust'
+		| 'limits'
 		| 'settings'
 	>
 > & { slack?: 'brigadir' | 'own' };
@@ -338,6 +368,8 @@ export type BotAction =
 	| { kind: 'duplicate'; id: string }
 	| { kind: 'delete'; id: string }
 	| { kind: 'pause'; id: string; paused: boolean }
+	/** spec/bots#stop-all: pauses every running bot, or resumes the ones it paused. */
+	| { kind: 'stopAll'; stop: boolean }
 	/** `id` null — every bot (⌥-click). */
 	| { kind: 'collapse'; id: string | null; collapsed: boolean }
 	| { kind: 'panel'; id: string; panel: Partial<BotPanel> }
@@ -365,6 +397,25 @@ export function botNameTaken(
 ) {
 	const needle = name.trim().toLocaleLowerCase();
 	return bots.some((bot) => bot.id !== self && bot.name.trim().toLocaleLowerCase() === needle);
+}
+export function isBotTrust(value: unknown): value is BotTrust {
+	return (
+		isRecord(value) &&
+		Object.entries(value).every(
+			([act, leave]) =>
+				botActs.includes(act as BotAct) && actLeaves(act as BotAct).includes(leave as BotLeave)
+		)
+	);
+}
+export function isBotDailyLimits(value: unknown): value is BotDailyLimits {
+	return (
+		isRecord(value) &&
+		Object.entries(value).every(
+			([kind, n]) =>
+				botLimitKinds.includes(kind as BotLimitKind) &&
+				(n === null || (Number.isSafeInteger(n) && (n as number) >= 0 && (n as number) <= 1000))
+		)
+	);
 }
 export function isBotPermissions(value: unknown): value is BotPermissions {
 	return botPermissionLevels.includes(value as BotPermissions);
@@ -428,6 +479,8 @@ export function readBot(value: unknown, id: string): Bot | null {
 		projects: isIds(value.projects, botLimits.projects) ? value.projects : [],
 		agent: isHelperRun(value.agent) ? value.agent : null,
 		permissions: isBotPermissions(value.permissions) ? value.permissions : 'read',
+		...(isBotTrust(value.trust) ? { trust: value.trust } : {}),
+		...(isBotDailyLimits(value.limits) ? { limits: value.limits } : {}),
 		slack: isSlack(value.slack) ? value.slack : { mode: 'brigadir' },
 		access: {
 			people:
@@ -439,6 +492,7 @@ export function readBot(value: unknown, id: string): Bot | null {
 					: [],
 		},
 		paused: value.paused === true,
+		...(value.paused === true && value.stopped === true ? { stopped: true } : {}),
 		...(isRecord(value.folded) ? { folded: readFolds(value.folded) } : {}),
 		...(typeof value.visited === 'number' &&
 		Number.isSafeInteger(value.visited) &&
@@ -552,6 +606,8 @@ function isPatch(value: unknown): value is BotPatch {
 		'projects',
 		'agent',
 		'permissions',
+		'trust',
+		'limits',
 		'slack',
 	]);
 	return (
@@ -564,6 +620,8 @@ function isPatch(value: unknown): value is BotPatch {
 		(value.projects === undefined || isIds(value.projects, botLimits.projects)) &&
 		(value.agent === undefined || value.agent === null || isHelperRun(value.agent)) &&
 		(value.permissions === undefined || isBotPermissions(value.permissions)) &&
+		(value.trust === undefined || isBotTrust(value.trust)) &&
+		(value.limits === undefined || isBotDailyLimits(value.limits)) &&
 		(value.slack === undefined || value.slack === 'brigadir' || value.slack === 'own')
 	);
 }
@@ -628,6 +686,8 @@ export function isBotAction(value: unknown): value is BotAction {
 				overviewSections.includes(value.section as OverviewSection) &&
 				(value.requests === null || isIds(value.requests, 1000))
 			);
+		case 'stopAll':
+			return typeof value.stop === 'boolean';
 		case 'pause':
 			return id && typeof value.paused === 'boolean';
 		case 'collapse':
@@ -680,13 +740,22 @@ export function isBotsState(value: unknown): value is BotsState {
  * spec/bots#agent: the part of a bot chat's prompt that makes the Brigadir chat this bot — its name, instructions and permission level
  * (English, rule 12). The instructions are the person's words, quoted as given.
  */
-export function botPromptIntro(bot: Pick<Bot, 'name' | 'instructions' | 'permissions'>): string {
-	const can =
-		bot.permissions === 'read'
-			? 'You may answer and suggest work, but not start tasks: create_task is not allowed; when work is needed, describe the task and tell the person to raise your permission in your settings.'
-			: bot.permissions === 'tasks'
-				? 'You may start tasks in your projects with create_task. Ask before posting to Slack.'
-				: 'You may start tasks in your projects and post to your Slack channels.';
+export function botPromptIntro(
+	bot: Pick<Bot, 'name' | 'instructions' | 'permissions' | 'trust'>
+): string {
+	const posts = botLeave(bot, 'posts'),
+		tasks =
+			botLeave(bot, 'tasks') === 'never'
+				? 'You may answer and suggest work, but not start tasks: create_task is not allowed; when work is needed, describe the task and tell the person to change what you may do on your Trust tab.'
+				: 'You may start tasks in your projects with create_task.',
+		can = [
+			tasks,
+			posts === 'auto'
+				? 'You may post to your Slack channels.'
+				: posts === 'ask'
+					? 'Ask before posting to Slack.'
+					: 'You may not post to Slack on your own.',
+		].join(' ');
 	return [
 		`You are ${bot.name}, a bot in Brigadir: a named Brigadir agent with its own instructions and projects. You never edit code yourself: work on code is always a task, run by an agent. You cannot change Brigadir's settings.`,
 		bot.instructions.trim()

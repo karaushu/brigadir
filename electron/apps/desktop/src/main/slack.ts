@@ -577,7 +577,8 @@ export class Slack {
 			const expected = this.deps.own?.identity();
 			if (expected?.teamId && expected.teamId !== team) throw new SlackError('invalid_auth');
 			if (this.deps.apps) {
-				const appId = verified?.token === checked ? verified.appId : await this.identify(auth, checked);
+				const appId =
+					verified?.token === checked ? verified.appId : await this.identify(auth, checked);
 				if (this.closed || this.token?.value !== checked) return this.state();
 				if (expected?.appId && appId !== expected.appId) throw new SlackError('invalid_auth');
 				if (appId) {

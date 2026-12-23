@@ -170,7 +170,7 @@ pipeline, stored in `bot.json` as `icon`.
 
 ## The bot panel
 
-Tabs `Overview · Triggers · Memory · Settings` — M segments, 8 px from the top and sides; they stay while the panel
+Tabs `Overview · Trust · Triggers · Memory · Settings` — M segments, 8 px from the top and sides; they stay while the panel
 scrolls.
 
 <a id="overview"></a>
@@ -252,20 +252,19 @@ Groups in this order, in the Settings window's group and row look:
    connection state and `Disconnect Slack`.
 5. **Slack access** — `You · Owner` and the people allowed to ask (member IDs, `Add person`); for `Through Brigadir`
    it reads `Brigadir’s Slack access` and links there. Only people other than the owner have a Remove button.
-6. **Permissions** — the [permission](#permissions) list.
-7. Template groups — the PR reviewer puts its [settings](#pr-reviewer-settings) immediately after Projects.
-8. **Suggestions** — `Scheduled checks`, off by default.
-9. **Bot management** — `Duplicate bot…`, `Pause bot`, `Delete bot…` ([lifecycle](#lifecycle)). Brigadir has only
+6. Template groups — the PR reviewer puts its [settings](#pr-reviewer-settings) immediately after Projects.
+7. **Suggestions** — `Scheduled checks`, off by default.
+8. **Bot management** — `Duplicate bot…`, `Pause bot`, `Delete bot…` ([lifecycle](#lifecycle)). Brigadir has only
    `Pause bot` and the line `Brigadir is the main bot: it cannot be deleted.`
 
-Every field saves at once, as Settings does; a change that widens what the bot may do (a permission level up, a new
-project, direct GitHub posting) asks first with a confirm card.
+Every field saves at once, as Settings does; a change that widens what the bot may do (a new project, direct
+GitHub posting, more [trust](#trust)) asks first with a confirm card.
 
 <a id="permissions"></a>
 
 ## Permissions
 
-A vertical choice list; each level names its consequence; the highest asks for confirmation.
+A vertical choice list on the [Trust](#trust) tab; each level names its consequence; a level that allows more asks for confirmation.
 
 | Level                              | `permissions` | Line                                                          |
 | ---------------------------------- | ------------- | ------------------------------------------------------------- |
@@ -281,6 +280,40 @@ A vertical choice list; each level names its consequence; the highest asks for c
   [autonomy](autonomy.md) decide.
 - A bot cannot approve or merge a PR, bypass branch protection, resolve another reviewer's threads or raise its own
   permissions.
+
+<a id="trust"></a>
+
+### Trust
+
+The bot panel's `Trust` tab says what the bot may do and how much of it without asking:
+
+1. **Permissions** — the level. It sets every action at once and clears the separate choices.
+2. **Each action** — a popup per action. A choice that differs from the level leaves no level selected.
+
+| Action                   | What it covers                                                | `Read-only`   | `Can start tasks` | `Can post…`      |
+| ------------------------ | ------------------------------------------------------------- | ------------- | ----------------- | ---------------- |
+| `Start tasks`            | tasks from triggers, chats and Slack; reviews of the reviewer | `Not allowed` | `Without asking`  | `Without asking` |
+| `Write to running tasks` | messages to tasks from a chat or Slack                        | `Not allowed` | `Without asking`  | `Without asking` |
+| `Post to Slack channels` | a trigger's post to a channel or thread                       | `Asks first`  | `Asks first`      | `Without asking` |
+| `Send direct messages`   | a trigger's or the Slack agent's message to a person          | `Not allowed` | `Asks first`      | `Without asking` |
+
+- `Asks first` holds the action in [Needs you](#attention), whatever the trigger's own `Approval` says. `Without asking`
+  leaves the choice to the trigger. `Not allowed` refuses it: the trigger's run is `Access lost`. `Write to running
+tasks` has no `Asks first`. A task a bot proposes in a chat always waits for `Start` on its card; a review by the PR
+  reviewer starts at once unless starting tasks is not allowed.
+- <a id="earned-trust"></a>**Earned trust** — a trigger that asks before posting and whose last 10 messages the person
+  sent without changes: `Stop asking…`. After a confirmation this trigger posts without asking; the bot's other
+  triggers keep their own approval. The [case page](#case-page) offers the same under `Earlier messages`. Nothing
+  widens by itself.
+- <a id="daily-limits"></a>**Daily limits** — `Tasks a day` (20) and `Messages a day` (50), each from 0 to 200 or `No
+limit`, with the number done today. They count what the bot's triggers did without asking since local midnight; what
+  the person approved or ran by hand does not count. After the limit the trigger asks first until the next day.
+- A held run keeps the reason (`held`), and its case says which rule held it.
+- <a id="safety-stop"></a>**Safety stop** — three failed runs in a row pause the trigger and put `Stopped after
+failures` in Needs you with `Resume` and `Keep paused`. Failures before a resume do not count again.
+- Brigadir's tab has no levels and no `Write to running tasks`: its choices are for its triggers only.
+- <a id="stop-all"></a>**Stop all bots** in the title strip of [All bots](#all-bots) pauses every running bot as `Pause
+bot` does. `Resume bots` then resumes only the bots it paused.
 
 <a id="new-bot"></a>
 
@@ -434,11 +467,11 @@ untrusted data. Brigadir events include only the kind, identifiers and time.
 
 ### Actions
 
-| Action          | Details                                                                                                                                                                                          | Needs                                                           |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | --------------------------------------------------------------- |
-| `Reply in chat` | the chat it was created in, or a chosen chat of the bot; the bot's message from the instructions and the event                                                                                   | —                                                               |
-| `Start a task`  | project, repos, base, crew or agent, instructions; `Start` or `Ask in Brigadir` (backlog + Needs you); the task blank of a [schedule](notifications-slack-notes-and-schedules.md#schedule-model) | `Can start tasks`                                               |
-| `Post to Slack` | channel, DM or original Slack thread, instructions, `Ask before posting` or `Post without asking`                                                                                                | posting without asking needs `Can post to Slack without asking` |
+| Action          | Details                                                                                                                                                                                          | Needs                                             |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
+| `Reply in chat` | the chat it was created in, or a chosen chat of the bot; the bot's message from the instructions and the event                                                                                   | —                                                 |
+| `Start a task`  | project, repos, base, crew or agent, instructions; `Start` or `Ask in Brigadir` (backlog + Needs you); the task blank of a [schedule](notifications-slack-notes-and-schedules.md#schedule-model) | `Can start tasks`                                 |
+| `Post to Slack` | channel, DM or original Slack thread, instructions, `Ask before posting` or `Post without asking`                                                                                                | posting without asking needs that [leave](#trust) |
 
 - A waiting post shows the destination and whole message in Needs you. Approval sends that exact text, or the text the
   person [edited](#case-page); the run then keeps the sent text and `edited`.
@@ -513,7 +546,7 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 - `~/.brigadir/bots/<id>/triggers/<trigger id>.json` ([rule 10](../../AGENTS.md)): `{schemaVersion, id, name, listensTo,
 event, filters, action, runOnce, paused, draft, createdAt, baseline?, watch?}`; a scheduled task trigger points to its schedule
   (`scheduleId`) instead of holding a rule. Timed replies hold `timing` with the rule, time zone and missed policy. Runs are appended to `<trigger id>/runs.jsonl` (one journal per trigger). Each line is `{at, eventKey, outcome,
-destination?, chat?, error?, post?, approved?, edited?, retry?, link?, sourceProject?, event?}`; `event` is the PR it heard about (`{repo, number, title?, url}`). Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
+destination?, chat?, error?, post?, approved?, edited?, held?, retry?, link?, sourceProject?, event?}`; `event` is the PR it heard about (`{repo, number, title?, url}`). Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
   it to one line per retained run. A task whose finish has aged out keeps a small marker in the trigger folder
   so a later turn cannot fire the same trigger again. Deleting the trigger removes its folder and history.
 - Keep an invalid file as `<id>.json.invalid` until deletion. A schedule whose trigger is missing or invalid
@@ -1015,7 +1048,7 @@ for the load. Other records and bots continue working.
 - `~/.brigadir/bots/offline.json` holds the last active time and undismissed missed slots per bot.
 - `~/.brigadir/bots/bots.json` — `{schemaVersion, order: [id]}`.
 - `~/.brigadir/bots/<id>/bot.json` — `{schemaVersion, id, name, icon, instructions, template, projects, agent,
-permissions, slack: {mode: 'brigadir' | 'own', handle?, team?, teamId?, appId?, memberId?, step?, deferred?}, access: {people}, paused, collapsed,
+permissions, slack: {mode: 'brigadir' | 'own', handle?, team?, teamId?, appId?, memberId?, step?, deferred?}, access: {people}, trust?, limits?, paused, stopped?, collapsed,
 panel: {width, open, tab, list?}, folded?, visited?, scheduledChecks, settings?}` ([rule 10](../../AGENTS.md)); beside it `chats/`,
   `triggers/`, `prs/`, `activity.jsonl`, `suggestions.json`, `memory.json` (its own layer), `slack/` (sealed tokens of
   an own app).

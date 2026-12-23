@@ -261,3 +261,9 @@
 	gap: 6px;
 	padding: 8px 12px;
 }
+/* spec/bots#stop-all: at the end of the title strip. */
+.stopAll {
+	display: flex;
+	gap: 6px;
+	margin-left: auto;
+}

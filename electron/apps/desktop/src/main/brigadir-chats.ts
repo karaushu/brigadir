@@ -7,6 +7,7 @@ import {
 	summaryText,
 	type Member,
 	type JointChat,
+	botLeave,
 } from '@brigadir/core';
 import {
 	todoAddTool,
@@ -821,7 +822,7 @@ export class BrigadirChats {
 		if (action !== 'task') return false;
 		await this.checkPause();
 		const bot = await this.deps.bot?.();
-		if (bot?.permissions === 'read') {
+		if (bot && botLeave(bot, 'tasks') === 'never') {
 			await this.card(id, {
 				type: 'permission',
 				id: randomUUID(),
@@ -1659,9 +1660,9 @@ export class BrigadirChats {
 		if (live?.slackRequest && !['ask_task', 'create_task', 'ask_user'].includes(method))
 			throw Error('Unavailable for a Slack request');
 		if (bot && !botChatTools.includes(method)) throw new Error(`Unknown tool ${method}`);
-		if (bot?.permissions === 'read' && method === 'send_to_task')
-			throw Error('Read-only bots cannot steer tasks.');
-		if (bot && method === 'create_task' && bot.permissions === 'read') {
+		if (bot && botLeave(bot, 'steer') === 'never' && method === 'send_to_task')
+			throw Error('This bot may not write to tasks.');
+		if (bot && method === 'create_task' && botLeave(bot, 'tasks') === 'never') {
 			await this.card(chat, {
 				type: 'permission',
 				id: randomUUID(),
@@ -1669,7 +1670,7 @@ export class BrigadirChats {
 				name: bot.name,
 				need: 'tasks',
 			});
-			return `${bot.name} may not start tasks: its permission is Read-only. The person sees a card with Open settings; describe the task instead.`;
+			return `${bot.name} may not start tasks. The person sees a card that opens its Trust tab; describe the task instead.`;
 		}
 		switch (method) {
 			case 'bots_list':
@@ -2274,7 +2275,7 @@ export class BrigadirChats {
 		const bot = await this.deps.bot?.();
 		if (bot) {
 			const allowed = new Set((await this.deps.projects()).map((item) => item.id));
-			if (bot.permissions === 'read' || ids.some((id) => !allowed.has(id))) {
+			if (botLeave(bot, 'tasks') === 'never' || ids.some((id) => !allowed.has(id))) {
 				await this.card(chat, { ...card, state: 'declined' });
 				return `${bot.name} may no longer start this task: its permission or projects changed.`;
 			}

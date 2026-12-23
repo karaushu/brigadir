@@ -3,13 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import {
 	botLimits,
 	botNameValid,
-	botPermissionLevels,
+	botPanelTabs,
 	brigadirBotId,
 	t,
 	type AgentTask,
 	type BotPanelTab,
 	type BotPatch,
-	type BotPermissions,
 	type BotView,
 	type BrigadirChatMeta,
 	type Locale,
@@ -36,27 +35,17 @@ import { MemoryScreen } from './MemoryScreen';
 import { DeleteBotDialog } from './SidebarBots';
 import s from './BotPanel.module.css';
 import { botName } from './bots-data';
+import { BotTrust } from './BotTrust';
 
 const tabNames: Record<BotPanelTab, MessageKey> = {
 	overview: 'Overview',
+	trust: 'Trust',
 	triggers: 'Triggers',
 	memory: 'Memory',
 	settings: 'Settings',
 };
-/** spec/bots#permissions: each level's name and its consequence. */
-export const permissionNames: Record<BotPermissions, { name: MessageKey; line: MessageKey }> = {
-	read: { name: 'Read-only', line: 'Answers questions and suggests work.' },
-	tasks: {
-		name: 'Can start tasks',
-		line: 'Starts tasks in its projects. Asks before posting to Slack.',
-	},
-	post: {
-		name: 'Can post to Slack without asking',
-		line: 'Starts tasks and posts to its Slack channels.',
-	},
-};
 /**
- * spec/bots#panel: the bot panel — `Overview · Triggers · Memory · Settings` as M segments 8 px from the top and sides; they stay while
+ * spec/bots#panel: the bot panel — `Overview · Trust · Triggers · Memory · Settings` as M segments 8 px from the top and sides; they stay while
  * the panel scrolls. `wide` — the chat is hidden and the panel's content is a centred 760 px column.
  */
 export function BotPanel({
@@ -115,7 +104,7 @@ export function BotPanel({
 					tablist
 					label={t(locale, 'Bot panel')}
 					value={tab}
-					options={(['overview', 'triggers', 'memory', 'settings'] as const).map((value) => ({
+					options={botPanelTabs.map((value) => ({
 						value,
 						label: t(locale, tabNames[value]),
 						badge:
@@ -144,7 +133,9 @@ export function BotPanel({
 				</div>
 			) : (
 				<div className={s.scroll} key={tab}>
-					<div className={s.column} data-settings={tab === 'settings' || undefined}>
+					<div
+						className={s.column}
+						data-settings={tab === 'settings' || tab === 'trust' || undefined}>
 						{tab === 'overview' && (
 							<BotOverview
 								onOpenSlack={onOpenSlack}
@@ -161,6 +152,7 @@ export function BotPanel({
 							/>
 						)}
 
+						{tab === 'trust' && <BotTrust locale={locale} view={view} />}
 						{tab === 'settings' &&
 							(view.bot.id === brigadirBotId ? (
 								<BrigadirSettings locale={locale} view={view} onOpenSettings={onOpenSettings} />
@@ -281,17 +273,6 @@ function BotSettings({
 			return;
 		}
 		void save({ name: next });
-	};
-	const level = (value: BotPermissions) => botPermissionLevels.indexOf(value);
-	const permission = (value: BotPermissions) => {
-		if (value === bot.permissions) return;
-		if (level(value) > level(bot.permissions))
-			setWiden({
-				patch: { permissions: value },
-				title: t(locale, 'Let {bot} do more?').replace('{bot}', bot.name),
-				text: `${t(locale, permissionNames[value].name)}: ${t(locale, permissionNames[value].line)}`,
-			});
-		else void save({ permissions: value });
 	};
 	const free = projects.filter((project) => !bot.projects.includes(project.id));
 	return (
@@ -493,22 +474,6 @@ function BotSettings({
 					</SettingsRow>
 				</SettingsSection>
 			)}
-			<SettingsSection title={t(locale, 'Permissions')} role="radiogroup">
-				{botPermissionLevels.map((value) => (
-					<SettingsOption
-						key={value}
-						title={t(locale, permissionNames[value].name)}
-						detail={t(locale, permissionNames[value].line)}>
-						<Choice
-							type="radio"
-							name={`bot-permissions-${bot.id}`}
-							label={t(locale, permissionNames[value].name)}
-							checked={bot.permissions === value}
-							onChange={() => permission(value)}
-						/>
-					</SettingsOption>
-				))}
-			</SettingsSection>
 			<Checks locale={locale} view={view} />
 			<Management locale={locale} view={view} />
 			{widen && (

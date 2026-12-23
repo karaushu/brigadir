@@ -4,6 +4,7 @@ import {
 	brigadirBot,
 	caseRun,
 	casesNeeding,
+	earnedTrust,
 	postAnswers,
 	type AgentTask,
 	type BotRequest,
@@ -116,6 +117,17 @@ describe('the cases of the bots (spec/bots#cases)', () => {
 		expect(done?.group).toBe('done');
 		expect(done?.cases).toHaveLength(1);
 		expect(caseRun(done!.cases[0]!)?.run.eventKey).toBe('k2');
+	});
+	it('offers to stop asking only after ten unchanged messages in a row (spec/bots#earned-trust)', () => {
+		const action = { kind: 'post', target: 'channel', approval: 'ask', instructions: 'x' };
+		const of = (runs: TriggerRun[], extra = {}) =>
+			earnedTrust({ ...trigger(runs), action, draft: false, ...extra } as TriggerView);
+		const sent = Array.from({ length: 10 }, (_, i) => run('s' + i, { approved: true }));
+		expect(of(sent)).toBe(true);
+		expect(of(sent.slice(1))).toBe(false);
+		expect(of([run('e', { approved: true, edited: true }), ...sent])).toBe(false);
+		expect(of([run('d', { outcome: 'Skipped' }), ...sent])).toBe(false);
+		expect(of(sent, { action: { ...action, approval: 'post' } })).toBe(false);
 	});
 	it('reads the person’s earlier answers, the oldest first', () => {
 		expect(

@@ -189,6 +189,9 @@
 .card p {
 	margin: 0;
 }
+.card button {
+	margin-top: 8px;
+}
 .marks {
 	display: flex;
 	flex-wrap: wrap;

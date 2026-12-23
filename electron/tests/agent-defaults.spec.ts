@@ -67,7 +67,10 @@ test('agent defaults persist, load before launch choices and never rewrite exist
 				id
 			);
 		};
-		await page.getByRole('button', { name: /Existing GUI task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Existing GUI task/ })
+			.click();
 		await action('settings');
 		let dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
 		await dialog.evaluate((node) => {

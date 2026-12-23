@@ -58,7 +58,10 @@ test('composer restores on restart, flushes a quick close, preserves typing duri
 	const key = { projectId: 'project', id: 'first' };
 	try {
 		let page = await app.firstWindow();
-		await page.getByRole('button', { name: /Composer first/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Composer first/ })
+			.click();
 		let message = page.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(message).toHaveText('Saved draft');
 		await app.evaluate(({ Menu }) =>
@@ -70,7 +73,10 @@ test('composer restores on restart, flushes a quick close, preserves typing duri
 		expect(JSON.parse(await readFile(path, 'utf8')).text).toBe('Typed immediately before closing.');
 		app = await launch();
 		page = await app.firstWindow();
-		await page.getByRole('button', { name: /Composer first/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Composer first/ })
+			.click();
 		message = page.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(message).toHaveText('Typed immediately before closing.');
 		await app.evaluate(({ ipcMain }) => {
@@ -85,7 +91,10 @@ test('composer restores on restart, flushes a quick close, preserves typing duri
 				return value;
 			});
 		});
-		await page.getByRole('button', { name: /Composer second/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Composer second/ })
+			.click();
 		await message.fill('New typing wins.');
 		await expect
 			.poll(() => app.evaluate(() => typeof (globalThis as any).finishDraftRead))
@@ -99,7 +108,10 @@ test('composer restores on restart, flushes a quick close, preserves typing duri
 		await app.evaluate(() => (globalThis as any).finishDraftRead());
 		await expect(message).toHaveAttribute('aria-busy', 'false');
 		await expect(message).toHaveText('New typing wins.');
-		await page.getByRole('button', { name: /Composer first/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Composer first/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeEnabled();
 		await message.fill('First line');
@@ -219,7 +231,10 @@ test('composer formatting: list keys, ⇧Tab keeps the agent mode off list items
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Format fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Format fixture/ })
+			.click();
 		// The message already in the log: lists, code and bold; a single line break stays a break.
 		const logged = page.locator('[data-chat-message]').first();
 		await expect(logged.locator('ul > li')).toHaveCount(3);
@@ -228,7 +243,10 @@ test('composer formatting: list keys, ⇧Tab keeps the agent mode off list items
 		await expect(logged.locator('strong')).toHaveText('the shadow');
 		await expect(logged.locator('code')).toHaveText('ring');
 		expect(await logged.locator('p').first().textContent()).toBe('Please do these:');
-		await page.getByRole('button', { name: /Compose fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Compose fixture/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		const options = page.getByRole('group', { name: 'Agent options' }),
 			mode = options.getByRole('button', { name: 'Mode', exact: true });

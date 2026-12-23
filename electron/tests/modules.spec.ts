@@ -99,7 +99,10 @@ test('the browser tab sits in the work area and the browser module switches off 
 		};
 		const menuLabels = () =>
 			app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.map((item) => item.label));
-		await page.getByRole('button', { name: /Modules fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Modules fixture/ })
+			.click();
 		const toolbar = page.locator('header[aria-label="View"]');
 		const newBrowser = async () => {
 			await toolbar.locator('[data-tools-button]').click();
@@ -288,7 +291,10 @@ test('the commands module switches off whole and stops live commands (spec/setti
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Commands fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Commands fixture/ })
+			.click();
 		const toolbar = page.locator('header[aria-label="View"]'),
 			current = toolbar.getByRole('button', { name: /^Project commands · Admin dev/ });
 		await expect(current).toBeVisible();

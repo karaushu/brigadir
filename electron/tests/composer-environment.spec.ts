@@ -76,7 +76,10 @@ test('composer shows where the agent writes: isolation, branch, changes and the 
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		const key = { projectId: 'project', id: 'active' };
-		await page.getByRole('button', { name: /In-place task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /In-place task/ })
+			.click();
 		await page.evaluate(async (key) => {
 			await window.brigadir.startSession(key);
 		}, key);

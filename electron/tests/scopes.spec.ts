@@ -161,7 +161,10 @@ test('task repos live in the header and as panel roots, with honest live rights 
 		);
 		const starting = page.evaluate((task) => window.brigadir.startSession(task), other);
 		await expect(page.getByRole('dialog')).toContainText('Repo is busy');
-		await page.getByRole('button', { name: /Work despite the lock/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Work despite the lock/ })
+			.click();
 		await starting;
 		await expect(chip.locator('[data-repo-lock]')).toHaveAttribute('title', /Another writer/);
 		for (const theme of ['light', 'dark'] as const) {

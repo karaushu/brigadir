@@ -66,7 +66,10 @@ async function launch(
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
 	const l = (key: Parameters<typeof t>[1]) => t(language, key);
-	await page.getByRole('button', { name: /Steering task/ }).click();
+	await page
+		.locator('aside')
+		.getByRole('button', { name: /Steering task/ })
+		.click();
 	await page.getByRole('button', { name: l('Start'), exact: true }).click();
 	const message = page.getByRole('textbox', { name: l('Message'), exact: true });
 	await expect(message).toHaveAttribute('aria-busy', 'false');

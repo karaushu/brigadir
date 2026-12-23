@@ -67,7 +67,10 @@ test('formats on save with the project Prettier, reports a syntax error, follows
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Format fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Format fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		await page
 			.getByRole('tree', { name: 'Project files' })

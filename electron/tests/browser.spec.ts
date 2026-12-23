@@ -105,7 +105,10 @@ for (const transport of ['gui', 'terminal'] as const)
 			await app.evaluate(({ BrowserWindow }) =>
 				BrowserWindow.getAllWindows()[0]!.setSize(1600, 950)
 			);
-			await page.getByRole('button', { name: /Browser fixture/ }).click();
+			await page
+				.locator('aside')
+				.getByRole('button', { name: /Browser fixture/ })
+				.click();
 			// spec/task-window-workspace#work-area: the browser is a tab of the work area; ⇧⌘B opens one when the task has none.
 			await viewItem('Browser');
 			const panel = page.getByRole('region', { name: 'Browser', exact: true });
@@ -691,7 +694,10 @@ for (const transport of ['gui', 'terminal'] as const)
 				app.emit('activate');
 			});
 			const reopened = await app.firstWindow();
-			await reopened.getByRole('button', { name: /Browser fixture/ }).click();
+			await reopened
+				.locator('aside')
+				.getByRole('button', { name: /Browser fixture/ })
+				.click();
 			await viewItem('Browser');
 			await expect
 				.poll(() =>
@@ -720,7 +726,10 @@ for (const transport of ['gui', 'terminal'] as const)
 			expect([own.mobile, agents.mobile]).toEqual([true, false]);
 			app = await launch();
 			const restored = await app.firstWindow();
-			await restored.getByRole('button', { name: /Browser fixture/ }).click();
+			await restored
+				.locator('aside')
+				.getByRole('button', { name: /Browser fixture/ })
+				.click();
 			await viewItem('Browser');
 			const stateOf = (tab: string) =>
 				restored.evaluate(
@@ -829,7 +838,10 @@ test('browser streams: open EventSource, WebSocket and fetch stream with their m
 	try {
 		const page = await app.firstWindow();
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1600, 950));
-		await page.getByRole('button', { name: /Stream fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Stream fixture/ })
+			.click();
 		// spec/task-window-workspace#work-area: ⇧⌘B opens a browser tab in the work area.
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!

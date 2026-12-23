@@ -52,7 +52,10 @@ test('diff selection paints during the drag and keeps code stationary until rele
 	try {
 		const page = await app.firstWindow();
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
-		await page.getByRole('button', { name: /Live diff selection/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Live diff selection/ })
+			.click();
 		await refreshChanges(page);
 		const key = { projectId: 'project', id: 'task' };
 		await expect
@@ -370,7 +373,10 @@ test('selection actions and the draft stay between their code lines through scro
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Inline selection/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Inline selection/ })
+			.click();
 		await refreshChanges(page);
 		await expect
 			.poll(() =>

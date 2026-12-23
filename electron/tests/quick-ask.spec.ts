@@ -124,6 +124,7 @@ test('the popover asks a stopped task: stream, Esc and âŒ˜I again, Apply with âŒ
 		page.on('pageerror', (error) => errors.push(error.message));
 		const task = { projectId: 'project', id: 'task' };
 		await page
+			.locator('aside')
 			.getByRole('button', { name: /Make the rows constant/ })
 			.first()
 			.click();
@@ -476,6 +477,7 @@ test('quick question model capsule: the menu by provider, a limit, another sessi
 	try {
 		const page = await app.firstWindow();
 		await page
+			.locator('aside')
 			.getByRole('button', { name: /Make the rows constant/ })
 			.first()
 			.click();

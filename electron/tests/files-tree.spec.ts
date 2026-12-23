@@ -70,7 +70,10 @@ test('Files keeps ignored scopes visible and supports selection, keyboard openin
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Files first/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Files first/ })
+			.click();
 		await refreshChanges(page);
 		await expect
 			.poll(() =>
@@ -132,8 +135,14 @@ test('Files keeps ignored scopes visible and supports selection, keyboard openin
 		await expect(page.locator('[data-find-panel]')).toHaveCount(0);
 		await filter.fill('index.ts');
 		await expect(tree.getByRole('treeitem', { name: 'index.ts', exact: true })).toBeVisible();
-		await page.getByRole('button', { name: /Files second/ }).click();
-		await page.getByRole('button', { name: /Files first/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Files second/ })
+			.click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Files first/ })
+			.click();
 		await expect(filter).toHaveValue('index.ts');
 		// spec/appearance#clear-field: the × clears the field, keeps the caret in it and gives the place back to ⌘F.
 		const clear = page.getByRole('button', { name: 'Clear the field', exact: true });
@@ -269,7 +278,10 @@ test('Files preserves pointer selection and parked scroll; keyboard reveals only
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Scroll first/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Scroll first/ })
+			.click();
 		await openPanelTab(page, 'files');
 		const tree = page.getByRole('tree', { name: 'Project files' }),
 			item = (name: string) => tree.getByRole('treeitem', { name, exact: true });
@@ -331,8 +343,14 @@ test('Files preserves pointer selection and parked scroll; keyboard reveals only
 			node.scrollTop = 700;
 		});
 		await settle();
-		await page.getByRole('button', { name: /Scroll second/ }).click();
-		await page.getByRole('button', { name: /Scroll first/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Scroll second/ })
+			.click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Scroll first/ })
+			.click();
 		await expect(tree).toBeVisible();
 		await settle();
 		expect(await scroll()).toBe(before);

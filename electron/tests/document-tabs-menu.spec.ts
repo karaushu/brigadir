@@ -98,7 +98,10 @@ test('the document tab menu closes tabs in groups and copies the path @area:edit
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Tab menu fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Tab menu fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		const tree = page.getByRole('tree', { name: 'Project files' }),
 			editor = page.getByRole('textbox', { name: 'File content' }),
@@ -231,7 +234,10 @@ test('middle click closes a file or diff tab like ×; a dirty buffer still asks 
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Tabs fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Tabs fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		const tree = page.getByRole('tree', { name: 'Project files' }),
 			editor = page.getByRole('textbox', { name: 'File content' }),
@@ -346,7 +352,10 @@ test('an overflowing document strip keeps every × clickable, scrolls by wheel a
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await page.getByRole('button', { name: /Overflow fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Overflow fixture/ })
+			.click();
 		// The strip wider, as the old two-column documents were: the chat away (spec/task-window-workspace#layout-switch).
 		await openPanelTab(page, 'files');
 		const tree = page.getByRole('tree', { name: 'Project files' }),
@@ -430,7 +439,10 @@ test('Reopen closed tab brings back a file at its caret and a diff tab @area:edi
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Reopen fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Reopen fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		const tree = page.getByRole('tree', { name: 'Project files' }),
 			editor = page.getByRole('textbox', { name: 'File content' }),

@@ -174,7 +174,7 @@ describe('intro settings (spec/settings-modules-and-onboarding#settings-keys)', 
 			enabled: { claude: true, codex: true },
 			isolation: 'in-place',
 		});
-		expect(defaultAppSettings.projects).toEqual({ defaultView: 'board' });
+		expect(defaultAppSettings.projects).toEqual({ defaultView: 'route' });
 		expect(defaultAppSettings.keymap).toEqual({ preset: 'brigadir', overrides: {} });
 		expect(defaultAppSettings.onboarding).toEqual({ completedVersion: null });
 		expect(defaultAppSettings.editor.codeTheme).toBe('brigadir');
@@ -217,7 +217,7 @@ describe('intro settings (spec/settings-modules-and-onboarding#settings-keys)', 
 				editor: { ...defaultAppSettings.editor, codeTheme: 'dracula' },
 			})
 		).toBe(false);
-		expect(isAppSettings({ ...defaultAppSettings, projects: { defaultView: 'list' } })).toBe(true);
+		expect(isAppSettings({ ...defaultAppSettings, projects: { defaultView: 'team' } })).toBe(true);
 		expect(isAppSettings({ ...defaultAppSettings, projects: { defaultView: 'grid' } })).toBe(false);
 		expect(isAppSettings({ ...defaultAppSettings, onboarding: { completedVersion: 1 } })).toBe(
 			true

@@ -442,14 +442,14 @@ export function LayoutSettings({
 												value={snapshot.settings.projects.defaultView}
 												options={[
 													{
-														value: 'board',
-														label: t(locale, 'Board'),
-														icon: <Glyph name="board" size={13} />,
+														value: 'route',
+														label: t(locale, 'Route'),
+														icon: <Glyph name="list" size={13} />,
 													},
 													{
-														value: 'list',
-														label: t(locale, 'List'),
-														icon: <Glyph name="list" size={13} />,
+														value: 'team',
+														label: t(locale, 'Team (view)'),
+														icon: <Glyph name="board" size={13} />,
 													},
 												]}
 												onChange={(value) => {

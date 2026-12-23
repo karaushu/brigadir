@@ -6,14 +6,13 @@ import {
 	t,
 	taskDescription,
 	type AgentTask,
-	type BoardColumn,
 	type Locale,
 	type MessageKey,
 	type Project,
 } from '@brigadir/core';
 import { BranchName } from './ui/BranchName';
 import { Chip, IconButton, StatusIcon } from './ui/Controls';
-import { Glyph } from './ui/Glyph';
+import { Glyph, type GlyphName } from './ui/Glyph';
 import { ProjectIcon } from './ui/ProjectIcon';
 import { AgentsButton } from './LiveAgents';
 import s from './ProjectScreen.module.css';
@@ -80,45 +79,61 @@ export function ProjectToolbar({ tabs, children }: { tabs: ReactNode; children: 
 		</div>
 	);
 }
-/** The columns of the board or the sections of the list (spec/projects-and-board#board). */
-export function BoardColumns({ view, children }: { view: 'board' | 'list'; children: ReactNode }) {
-	return (
-		<div className={s.board} data-view={view}>
-			{children}
-		</div>
-	);
+/** The columns of the team (spec/projects-and-board#team). */
+export function BoardColumns({ children }: { children: ReactNode }) {
+	return <div className={s.board}>{children}</div>;
 }
-/** One column: the heading with its count, `extra` (the limit) and `action` beside it; `hint` while it holds no card. */
+/** One column: `icon`, the heading with its count, `extra` (the limit) and `action` beside it, `notes` under it; `hint` while it holds no card. */
 export function BoardColumnView({
 	column,
 	label,
+	icon,
+	notes = [],
 	count,
 	extra,
 	action,
 	hint,
+	showHint = false,
 	children,
 	...section
 }: Omit<ComponentProps<'section'>, 'children'> & {
-	column: BoardColumn;
+	column: string;
 	label: string;
+	icon?: ReactNode;
+	/** What the column's owner may do and has done, one line each. */ notes?: readonly {
+		icon: GlyphName;
+		text: string;
+	}[];
 	count: number;
 	extra?: ReactNode;
 	action?: ReactNode;
 	hint?: string | undefined;
+	/** The hint stands over the cards too: while a card is dragged. */ showHint?: boolean;
 	children: ReactNode;
 }) {
 	return (
 		<section className={s.column} data-board-column={column} aria-label={label} {...section}>
 			<header className={s.columnHeading}>
+				{icon}
 				<h2>
-					{label}
+					<b>{label}</b>
 					<span>{count}</span>
 				</h2>
 				{extra}
 				{action}
 			</header>
+			{notes.length > 0 && (
+				<ul className={s.columnNotes}>
+					{notes.map((note) => (
+						<li key={note.text}>
+							<Glyph name={note.icon} size={12} />
+							<span>{note.text}</span>
+						</li>
+					))}
+				</ul>
+			)}
 			<div className={s.cards}>
-				{!count && hint && <div className={s.placeholder}>{hint}</div>}
+				{(!count || showHint) && hint && <div className={s.placeholder}>{hint}</div>}
 				{children}
 			</div>
 		</section>
@@ -133,7 +148,7 @@ export function BoardLimit({ title, children }: { title: string; children: React
 	);
 }
 /**
- * A task card of the board and a row of the list (spec/projects-and-board#board). `selectable` says whether the model or effort chip
+ * A task card of the team (spec/projects-and-board#board-card). `selectable` says whether the model or effort chip
  * opens a menu; `actions` stand at the end of the state line, `badges` before the age, `after` under the card (relay links).
  */
 export function BoardCard({
@@ -167,11 +182,11 @@ export function BoardCard({
 	onOption?(kind: 'model' | 'effort'): void;
 }) {
 	const description = taskDescription(task);
-	// spec/projects-and-board#board: the type glyph and, beside a foreman's helmet, its live workers. The board shows it in the state line, the list before the title.
-	const mark = (size: number) => (
+	// spec/projects-and-board#board-card: the type glyph and, beside a foreman's helmet, its live workers.
+	const mark = (
 		<>
 			<i className={s.type} title={t(locale, task.crew ? 'Brigadir' : 'Agent')}>
-				<Glyph name={task.crew ? 'helmet' : 'person'} size={size} />
+				<Glyph name={task.crew ? 'helmet' : 'person'} size={13} />
 			</i>
 			{live > 0 && (
 				<small className={s.workers} title={t(locale, 'Workers working now')}>
@@ -184,7 +199,7 @@ export function BoardCard({
 	return (
 		<article className={s.card} data-board-task={task.id} data-status={task.status} {...article}>
 			<div className={s.state}>
-				{mark(13)}
+				{mark}
 				<span>
 					<StatusIcon size={13} status={task.status} label={status} />
 					{status}
@@ -196,7 +211,6 @@ export function BoardCard({
 			</div>
 			<div className={s.copy}>
 				<div className={s.heading}>
-					{mark(12)}
 					<h3 title={task.title}>{task.title}</h3>
 				</div>
 				{description && <p>{description}</p>}

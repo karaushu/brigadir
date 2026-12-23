@@ -360,6 +360,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	// spec/remote-access-and-mobile#phone-app: «Закінчити задачу» in the task's menu. spec/remote-access-and-mobile#phone-pr-list: the phone's board moves a card to any
 	// column; the table's validator takes only a board column, and main refuses a move `boardMove` does not allow.
 	moveTask: 'allow',
+	handTask: 'allow',
 	taskOptionMenu: 'deny',
 	deleteCompletedTask: 'deny',
 	clearCompletedTasks: 'deny',

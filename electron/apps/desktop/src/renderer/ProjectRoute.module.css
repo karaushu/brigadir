@@ -1,0 +1,287 @@
+/* spec/projects-and-board#route: the stages of every task. The head and the rows share one grid: the task, then five stages. */
+.table {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding-bottom: 20px;
+	--route-task: minmax(220px, 1.5fr);
+	--route-stages: minmax(540px, 4fr);
+}
+.head,
+.row {
+	display: grid;
+	grid-template-columns: var(--route-task) var(--route-stages);
+	column-gap: 16px;
+	min-width: 800px;
+	padding-inline: 20px;
+	box-sizing: border-box;
+}
+.head {
+	position: sticky;
+	z-index: 3;
+	top: 0;
+	padding-block: 12px 10px;
+	background: var(--win);
+	box-shadow: inset 0 -0.5px 0 var(--hair);
+}
+.head b {
+	display: block;
+	font-size: var(--text-12-5);
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--fg);
+}
+.head small {
+	--gauge-accent: currentColor;
+	display: flex;
+	gap: 5px;
+	align-items: center;
+	min-width: 0;
+	font-size: var(--text-11-5);
+	line-height: 16px;
+	color: var(--fg3);
+}
+.head small > svg {
+	flex: none;
+}
+.head small > span,
+.task small > span {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.headStages,
+.line {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	min-width: 0;
+}
+.headStages > div {
+	min-width: 0;
+	padding-right: 10px;
+}
+.section {
+	min-width: 800px;
+}
+.sectionHead {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	height: 36px;
+	padding: 0 16px 0 12px;
+}
+.sectionHead > button:first-child {
+	border-radius: var(--control-r-s);
+}
+.row {
+	position: relative;
+	align-items: center;
+	min-height: 60px;
+	padding-block: 8px;
+	transition: background-color var(--motion-fast) ease;
+}
+.row::before {
+	position: absolute;
+	top: 0;
+	right: 20px;
+	left: 20px;
+	height: var(--hairline);
+	background: var(--hair);
+	content: '';
+}
+.row:hover {
+	background: var(--hover);
+}
+.row[data-waits] {
+	background: var(--card-wait);
+}
+.row[aria-busy='true'] {
+	opacity: 0.45;
+}
+.task {
+	display: flex;
+	gap: 10px;
+	align-items: center;
+	min-width: 0;
+}
+.task > div {
+	flex: 1;
+	min-width: 0;
+}
+.task small {
+	display: flex;
+	gap: 5px;
+	align-items: center;
+	margin-top: 2px;
+	font-size: var(--text-12);
+	line-height: 16px;
+	color: var(--fg3);
+}
+/* The title is the row's button and covers the whole row. */
+.open {
+	display: block;
+	width: 100%;
+	height: auto;
+	padding: 0;
+	overflow: hidden;
+	border: 0;
+	background: none;
+	color: var(--fg);
+	font-size: var(--text-13-5);
+	font-weight: 500;
+	line-height: 18px;
+	text-align: left;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.open::after {
+	position: absolute;
+	inset: 0;
+	content: '';
+}
+.open:is(:hover, :active) {
+	background: none;
+}
+.open:focus-visible {
+	outline: none;
+}
+.open:focus-visible::after {
+	box-shadow: inset 0 0 0 2px var(--accent);
+}
+.unread {
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--accent);
+}
+/* spec/projects-and-board#route-row: 22 px marks on one line, a word under each. */
+.line {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.line > li {
+	position: relative;
+	min-width: 0;
+	padding-right: 10px;
+	color: var(--fg3);
+}
+.line > li + li::before {
+	position: absolute;
+	top: 10px;
+	right: calc(100% + 6px);
+	width: calc(100% - 34px);
+	height: 2px;
+	border-radius: 1px;
+	background: var(--line);
+	content: '';
+}
+.line
+	> li:is(
+		[data-state='passed'],
+		[data-state='now'],
+		[data-state='idle'],
+		[data-state='you'],
+		[data-state='failed'],
+		[data-state='stopped']
+	)::before {
+	background: color-mix(in srgb, var(--green) 55%, transparent);
+}
+.mark {
+	--gauge-accent: currentColor;
+	display: grid;
+	place-items: center;
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+}
+.line > li:is([data-state='next'], [data-state='skipped']) > .mark::after {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	box-shadow: inset 0 0 0 1.5px var(--fg3);
+	opacity: 0.6;
+	content: '';
+}
+.line > li:is([data-state='passed'], [data-state='idle']) > .mark {
+	background: color-mix(in srgb, var(--green) 16%, transparent);
+	color: var(--green);
+}
+.line > li[data-state='now'] > .mark {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.line > li[data-state='you'] > .mark {
+	background: var(--amber);
+	color: var(--win);
+}
+.line > li[data-state='failed'] > .mark {
+	background: color-mix(in srgb, var(--red) 16%, transparent);
+	color: var(--red);
+}
+.line > li[data-state='stopped'] > .mark {
+	background: var(--tint2);
+	color: var(--fg2);
+}
+.word {
+	display: block;
+	overflow: hidden;
+	margin-top: 2px;
+	min-height: 15px;
+	font-size: var(--text-11-5);
+	line-height: 15px;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.line > li[data-state='now'] > .word {
+	color: var(--accent);
+}
+.line > li[data-state='you'] > .word {
+	color: var(--amber);
+	font-weight: 500;
+}
+.line > li[data-state='failed'] > .word {
+	color: var(--red);
+}
+.srOnly {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.actions {
+	position: absolute;
+	z-index: 1;
+	top: 50%;
+	right: 20px;
+	display: flex;
+	gap: 6px;
+	transform: translateY(-50%);
+}
+/* The spinner turns while an agent is on the stage. */
+.mark > svg[data-glyph='agent-run'] {
+	animation: var(--motion-spinner);
+}
+/* A backlog row: the prompt's start, then its actions. */
+.backlog {
+	overflow: hidden;
+	padding-right: 150px;
+	color: var(--fg2);
+	font-size: var(--text-12);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+@media (max-width: 1050px) {
+	.head,
+	.row {
+		padding-inline: 16px;
+	}
+	.row::before {
+		right: 16px;
+		left: 16px;
+	}
+}

@@ -166,6 +166,67 @@
 	align-items: center;
 	white-space: nowrap;
 }
+.columnHeading h2 > b {
+	min-width: 0;
+	overflow: hidden;
+	font-weight: 600;
+	text-overflow: ellipsis;
+}
+/* spec/projects-and-board#team-columns: what the owner may do and has done. */
+.columnNotes {
+	margin: 0 8px 8px;
+	padding: 6px 8px;
+	border-radius: 8px;
+	background: var(--tint);
+	list-style: none;
+	color: var(--fg2);
+	font-size: var(--text-11-5);
+	line-height: 18px;
+}
+.columnNotes > li {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	min-width: 0;
+}
+.columnNotes svg {
+	flex: none;
+	color: var(--fg3);
+}
+.columnNotes span {
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+/* While a backlog card is dragged, a column that cannot take it steps back and says why. */
+.column[data-refuses='true'] {
+	opacity: 0.6;
+}
+.noBots {
+	flex: 1;
+	min-width: 248px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	align-items: center;
+	justify-content: center;
+	padding: 20px;
+	border-radius: 14px;
+	outline: 1px dashed var(--line2);
+	outline-offset: -1px;
+	color: var(--fg3);
+	font-size: var(--text-12);
+	line-height: 17px;
+	text-align: center;
+}
+.noBots h2 {
+	font-size: var(--text-13-5);
+	color: var(--fg);
+}
+.noBots button {
+	margin-top: 4px;
+}
 .columnHeading h2 span {
 	font-weight: 400;
 	color: var(--fg3);
@@ -383,112 +444,11 @@
 	font-size: var(--text-12);
 	color: var(--fg3);
 }
-/* spec/projects-and-board#screen-layout: the list — sections 14 px apart, rows of 56 px across, half-pixel hairs between them. */
-.board[data-view='list'] {
-	flex-direction: column;
-	gap: 14px;
-	padding-top: 10px;
-}
-.board[data-view='list'] .column {
-	flex: none;
-	min-width: 0;
-	background: transparent;
-}
-.board[data-view='list'] .column[data-drop='true'] {
-	background: var(--accent-soft);
-	padding: 0 6px 6px;
-}
-.board[data-view='list'] .columnHeading {
-	padding: 0 4px 0 12px;
-}
-.board[data-view='list'] .cards {
-	overflow: visible;
-	padding: 0;
-	gap: 2px;
-}
-.board[data-view='list'] .card {
-	display: grid;
-	grid-template-columns: 150px minmax(100px, 1fr) auto 118px;
-	align-items: center;
-	gap: 16px;
-	min-height: 56px;
-	padding: 9px 12px;
-	border-radius: 10px;
-	background: transparent;
-	box-shadow: none;
-	box-sizing: border-box;
-}
-.board[data-view='list'] .card + .card::before {
-	content: '';
-	position: absolute;
-	left: 12px;
-	right: 12px;
-	top: -1px;
-	height: var(--hairline);
-	background: var(--hair);
-}
-.board[data-view='list'] .card:hover,
-.board[data-view='list'] .card:hover + .card::before,
-.board[data-view='list'] .card:focus-visible + .card::before,
-.board[data-view='list'] .card[data-status='needs-you'] + .card::before,
-.board[data-view='list'] .card[data-crew-attention='needs-you'] + .card::before {
-	--hair: transparent;
-}
-.board[data-view='list'] .card:hover {
-	background: var(--hover);
-	box-shadow: inset 0 0 0 1px var(--line);
-}
-.board[data-view='list'] .card:focus-visible {
-	box-shadow: 0 0 0 2px var(--accent);
-}
-.board[data-view='list'] .card[data-status='needs-you'],
-.board[data-view='list'] .card[data-crew-attention='needs-you'] {
-	--hair: transparent;
-	background: var(--card-wait);
-	box-shadow: inset 0 0 0 1px var(--card-wait-line);
-}
-.board[data-view='list'] .copy,
-.board[data-view='list'] .options,
-.board[data-view='list'] .meta {
-	margin-top: 0;
-}
-.board[data-view='list'] .copy h3 {
-	-webkit-line-clamp: 1;
-}
-.board[data-view='list'] .copy p {
-	min-height: 0;
-	-webkit-line-clamp: 1;
-}
-/* The list's meta: the repo on the first line, the branch and the age under it. */
-.board[data-view='list'] .meta {
-	flex-wrap: wrap;
-	row-gap: 3px;
-	column-gap: 6px;
-}
-.board[data-view='list'] .meta > .scope {
-	flex-basis: 100%;
-	max-width: 100%;
-}
-.board[data-view='list'] .state {
-	position: relative;
-}
-.board[data-view='list'] .cardAction {
-	position: absolute;
-	right: 0;
-	top: -5px;
-	background-color: var(--card);
-}
 /* spec/appearance#loading: the waiting board stands where the board will (ui/Loading draws it; here only its place). */
 .skeleton {
 	padding: 16px 20px 20px;
 }
 @media (max-width: 1050px) {
-	.board[data-view='list'] .card {
-		grid-template-columns: 132px minmax(100px, 1fr) 150px;
-	}
-	.board[data-view='list'] .meta {
-		grid-column: 2/4;
-	}
 	.toolbar {
 		padding-inline: 16px;
 	}
@@ -573,9 +533,6 @@
 	color: var(--fg3);
 }
 
-.board[data-view='list'] .card > [data-relay-links] {
-	grid-column: 2/-1;
-}
 .card > [data-relay-links] {
 	margin-top: 9px;
 }
@@ -603,12 +560,6 @@
 }
 .heading h3 {
 	min-width: 0;
-}
-.board:not([data-view='list']) .heading > .type,
-.board:not([data-view='list']) .heading > .workers,
-.board[data-view='list'] .state > .type,
-.board[data-view='list'] .state > .workers {
-	display: none;
 }
 
 /* spec/tasks#backlog-edit: the clip of a backlog task's attachments, right before the age. */

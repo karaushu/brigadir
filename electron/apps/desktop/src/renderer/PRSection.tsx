@@ -35,7 +35,8 @@ import { useWorkspace } from './store';
 import { Button, Choice, IconButton, StatusIcon } from './ui/Controls';
 import { EmptyState } from './ui/EmptyState';
 import { Glyph } from './ui/Glyph';
-import { ListCard, ListRow } from './ui/ListCard';
+import { ListRow } from './ui/ListCard';
+import { SummaryBlock, SummaryColumns, SummaryPage } from './ui/SummaryPage';
 import { Delayed, SkeletonText } from './ui/Loading';
 import { BotIcon } from './ui/ProjectIcon';
 import { repoName } from './ui/RepoPicker';
@@ -346,7 +347,7 @@ function Idle({ prs, groups, workspace, locale }: Props) {
 		);
 	};
 	return (
-		<div className={s.idle} data-pr-idle={none ? 'none' : needs.length ? 'needs' : 'quiet'}>
+		<SummaryPage className={s.idle} data-pr-idle={none ? 'none' : needs.length ? 'needs' : 'quiet'}>
 			<header>
 				<h1>
 					{t(
@@ -375,99 +376,99 @@ function Idle({ prs, groups, workspace, locale }: Props) {
 					</div>
 				)}
 			</header>
-			<div className={s.columns}>
-				<div className={s.main}>
-					{stuck.length > 0 && (
-						<Block
-							title={t(locale, 'Stuck')}
-							note={t(locale, 'a day or more without a move')}
-							name="stuck">
-							{stuck.map((entry) => {
-								const why = queueReason(locale, entry),
-									{ pr } = entry.item;
-								return (
-									<ListRow
-										key={sectionKey(sectionPR(entry.item))}
-										tall
-										lead={<QueueMark entry={entry} size={28} />}
-										title={`${pr.title} #${pr.number}`}
-										detail={
-											<>
-												<b className={s.late}>{relativeAge(locale, pr.updatedAt, now)}</b> ·{' '}
-												{[why.text, why.detail].filter(Boolean).join(' · ')}
-											</>
-										}
-										control={<Button onClick={() => open(entry)}>{t(locale, 'Open')}</Button>}
-										onActivate={() => open(entry)}
-									/>
-								);
-							})}
-						</Block>
-					)}
-					{ready.length > 0 && (
-						<Block
-							title={t(locale, 'Ready for a PR')}
-							note={t(locale, 'pushed branches without a pull request')}
-							name="ready">
-							{ready.map(({ key, item, place }) => (
+			<SummaryColumns
+				side={
+					(progress.length > 0 || today.length > 0) && (
+						<>
+							{progress.length > 0 && (
+								<section data-idle="progress">
+									<h2>
+										{t(locale, 'In progress')} <small>{progress.length}</small>
+									</h2>
+									{progress.slice(0, 5).map((entry) => side(entry, entry.item.pr.updatedAt))}
+								</section>
+							)}
+							{today.length > 0 && (
+								<section data-idle="today">
+									<h2>{t(locale, 'Done today')}</h2>
+									{today
+										.slice(0, 5)
+										.map((entry) => side(entry, entry.item.pr.closedAt ?? entry.item.pr.updatedAt))}
+								</section>
+							)}
+						</>
+					)
+				}>
+				{stuck.length > 0 && (
+					<SummaryBlock
+						title={t(locale, 'Stuck')}
+						note={t(locale, 'a day or more without a move')}
+						data-idle="stuck">
+						{stuck.map((entry) => {
+							const why = queueReason(locale, entry),
+								{ pr } = entry.item;
+							return (
 								<ListRow
-									key={`${key.projectId}/${key.id}/${item.scope.id}`}
+									key={sectionKey(sectionPR(entry.item))}
 									tall
-									lead={
-										<span className={s.branch}>
-											<Glyph name="sidebar-branch" size={14} />
-										</span>
+									lead={<QueueMark entry={entry} size={28} />}
+									title={`${pr.title} #${pr.number}`}
+									detail={
+										<>
+											<b className={s.late}>{relativeAge(locale, pr.updatedAt, now)}</b> ·{' '}
+											{[why.text, why.detail].filter(Boolean).join(' · ')}
+										</>
 									}
-									title={<code>{item.git.branch}</code>}
-									detail={[
-										place,
-										commitCount(locale, item.git.ahead),
-										item.pushed?.at && relativeAge(locale, item.pushed.at, now),
-									]
-										.filter(Boolean)
-										.join(' · ')}
-									control={
-										<Button
-											appearance={none ? 'primary' : 'neutral'}
-											data-idle-create-pr={item.git.branch ?? ''}
-											onClick={() => createPR(key, item.scope.id)}>
-											{t(locale, 'Create PR')}
-										</Button>
-									}
+									control={<Button onClick={() => open(entry)}>{t(locale, 'Open')}</Button>}
+									onActivate={() => open(entry)}
 								/>
-							))}
-						</Block>
-					)}
-					{!reviewer && !mine && (
-						<ReviewerCard
-							locale={locale}
-							names={bots.map((view) => view.bot)}
-							projects={workspace.projects.map((item) => item.id)}
-						/>
-					)}
-				</div>
-				{(progress.length > 0 || today.length > 0) && (
-					<div className={s.side}>
-						{progress.length > 0 && (
-							<section data-idle="progress">
-								<h2>
-									{t(locale, 'In progress')} <small>{progress.length}</small>
-								</h2>
-								{progress.slice(0, 5).map((entry) => side(entry, entry.item.pr.updatedAt))}
-							</section>
-						)}
-						{today.length > 0 && (
-							<section data-idle="today">
-								<h2>{t(locale, 'Done today')}</h2>
-								{today
-									.slice(0, 5)
-									.map((entry) => side(entry, entry.item.pr.closedAt ?? entry.item.pr.updatedAt))}
-							</section>
-						)}
-					</div>
+							);
+						})}
+					</SummaryBlock>
 				)}
-			</div>
-		</div>
+				{ready.length > 0 && (
+					<SummaryBlock
+						title={t(locale, 'Ready for a PR')}
+						note={t(locale, 'pushed branches without a pull request')}
+						data-idle="ready">
+						{ready.map(({ key, item, place }) => (
+							<ListRow
+								key={`${key.projectId}/${key.id}/${item.scope.id}`}
+								tall
+								lead={
+									<span className={s.branch}>
+										<Glyph name="sidebar-branch" size={14} />
+									</span>
+								}
+								title={<code>{item.git.branch}</code>}
+								detail={[
+									place,
+									commitCount(locale, item.git.ahead),
+									item.pushed?.at && relativeAge(locale, item.pushed.at, now),
+								]
+									.filter(Boolean)
+									.join(' · ')}
+								control={
+									<Button
+										appearance={none ? 'primary' : 'neutral'}
+										data-idle-create-pr={item.git.branch ?? ''}
+										onClick={() => createPR(key, item.scope.id)}>
+										{t(locale, 'Create PR')}
+									</Button>
+								}
+							/>
+						))}
+					</SummaryBlock>
+				)}
+				{!reviewer && !mine && (
+					<ReviewerCard
+						locale={locale}
+						names={bots.map((view) => view.bot)}
+						projects={workspace.projects.map((item) => item.id)}
+					/>
+				)}
+			</SummaryColumns>
+		</SummaryPage>
 	);
 }
 function createPR(key: Ready['key'], scopeId: string) {
@@ -476,27 +477,6 @@ function createPR(key: Ready['key'], scopeId: string) {
 	if (key.id === MAIN_TREE_ID) void store.openMainTree(key.projectId, scopeId);
 	else store.selectTask(key.projectId, key.id);
 }
-function Block({
-	title,
-	note,
-	name,
-	children,
-}: {
-	title: string;
-	note: string;
-	name: string;
-	children: ReactNode;
-}) {
-	return (
-		<section data-idle={name}>
-			<h2>
-				{title} <small>{note}</small>
-			</h2>
-			<ListCard data-size="m">{children}</ListCard>
-		</section>
-	);
-}
-
 const reviewerName = 'Scout';
 /** The PR reviewer bot in one step: which PRs it reads, then on. Everything else is in the bot's own settings. */
 function ReviewerCard({

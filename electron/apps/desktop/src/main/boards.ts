@@ -3,10 +3,13 @@ import {
 	agentOptionKind,
 	boardColumn,
 	boardMove,
+	handReason,
+	handRefusal,
 	pickerMenuIcons,
 	t,
 	type AgentOption,
 	type AgentTask,
+	type Bot,
 	type BoardColumn,
 	type Locale,
 	type TaskKey,
@@ -29,6 +32,12 @@ export class Boards {
 	preparations?: import('./preparations').Preparations;
 	/** spec/notifications-slack-notes-and-schedules#slack: a task moved to Completed — Slack's «Task completed». */
 	onCompleted?: (key: TaskKey) => void;
+	/** spec/bots#hand-task: the bots a backlog task can go to; `awaits` — a trigger's task that still waits for approval. */
+	bots?: {
+		list(): Promise<Bot[]>;
+		awaits(key: TaskKey): Promise<boolean>;
+		started(bot: Bot, task: AgentTask): void;
+	};
 	private pending = new Set<string>();
 	constructor(
 		private dataDir: string | undefined,
@@ -72,6 +81,50 @@ export class Boards {
 			await this.sessions.stopForRemoval(key);
 			await store.setStatus(key, move === 'stop-complete' ? 'completed' : 'backlog');
 			if (move === 'stop-complete') this.onCompleted?.(key);
+		});
+	}
+	/**
+	 * spec/bots#hand-task: a backlog task starts for a bot — its instructions join the agent's context, the task keeps its own agent or
+	 * crew and its autonomy level. `botId` null — the person starts it. Every way in (a drop, the task menu) ends here.
+	 */
+	hand(input: TaskKey, botId: string | null) {
+		const key = { projectId: input.projectId, id: input.id };
+		return this.exclusive(key, async () => {
+			const store = await SessionStore.at(this.dataDir),
+				task = await store.task(key);
+			if (task.status !== 'backlog') throw new Error('Only a backlog task can be handed to a bot.');
+			// spec/bots#bot-triggers: a task a trigger proposed keeps its bot; starting it is the person's approval.
+			const awaits = !!(await this.bots?.awaits(key));
+			if (botId === null) {
+				if (!awaits) await store.clearStartedBy(key);
+				await this.launches.request(key);
+				return;
+			}
+			if (awaits) throw new Error('This task waits for your approval.');
+			const bot = (await this.bots?.list())?.find((item) => item.id === botId);
+			if (!bot) throw new Error('This bot is gone.');
+			const refusal = handRefusal(task, bot);
+			if (refusal) throw new Error(refusal);
+			const before = task.startedBy,
+				role = !task.crew && !task.agentRole && !task.hasStarted && !!bot.instructions.trim();
+			await store.updateTask(key, {
+				startedBy: { bot: bot.id, name: bot.name, reason: handReason },
+				...(role
+					? { agentRole: { templateId: bot.id, name: bot.name, instructions: bot.instructions } }
+					: {}),
+			});
+			try {
+				await this.launches.request(key);
+			} catch (error) {
+				// A task that did not start stays the person's.
+				if ((await store.task(key)).status === 'backlog') {
+					if (before) await store.updateTask(key, { startedBy: before });
+					else await store.clearStartedBy(key);
+					if (role) await store.updateTask(key, { agentRole: null });
+				}
+				throw error;
+			}
+			this.bots?.started(bot, task);
 		});
 	}
 	/** spec/tasks#backlog-edit: the sheet rewrites a backlog task the agent has not seen yet. `sheet.name` null — the title follows the text

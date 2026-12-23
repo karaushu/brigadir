@@ -1,5 +1,5 @@
 import { expect, test } from 'vitest';
-import { prReviewState, taskPR } from './pr-stage';
+import { mergedTaskPR, prReviewState, taskPR } from './pr-stage';
 import type { PRRef } from './forge';
 import type { PullRequestSummary } from './pull-requests';
 import type { ReviewerRow } from './pr-reviewer';
@@ -102,4 +102,25 @@ test('section keys', () => {
 	expect(isTaskSectionKey('p1/completed')).toBe(true);
 	for (const bad of ['review', '/review', 'p1/else', '../x/review', 7])
 		expect(isTaskSectionKey(bad)).toBe(false);
+});
+
+test('a merge completes the task once, when its agent is done and nothing else is open (spec/tasks#merge-completes)', () => {
+	const now = Date.parse('2026-01-02T00:00:00Z'),
+		merged = pr({ state: 'MERGED', closedAt: '2026-01-01T12:00:00Z' }),
+		own = (extra: Partial<AgentTask> = {}) =>
+			task('t', { pullRequests: { r: { url, number: 7 } as PRRef }, ...extra });
+	expect(mergedTaskPR(own(), [merged], now)).toBe(url);
+	expect(mergedTaskPR(own({ status: 'working' }), [merged], now)).toBeNull();
+	expect(mergedTaskPR(own({ mergedPR: url }), [merged], now)).toBeNull();
+	expect(mergedTaskPR(own(), [pr()], now)).toBeNull();
+	expect(mergedTaskPR(own(), [], now)).toBeNull();
+	expect(mergedTaskPR(own(), [merged], now + 5 * 86_400_000)).toBeNull();
+	const second = { url: `${url}1`, number: 71 } as PRRef;
+	expect(
+		mergedTaskPR(
+			own({ pullRequests: { r: { url, number: 7 } as PRRef, s: second } }),
+			[merged, pr({ url: `${url}1`, number: 71 })],
+			now
+		)
+	).toBeNull();
 });

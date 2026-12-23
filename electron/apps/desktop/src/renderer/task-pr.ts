@@ -12,8 +12,12 @@ import {
  * spec/sidebar#pr-line: each task's PR stage, matched from the PR list App already reads for every project. It lives in a
  * store so a row re-renders only when its own stage changes; an unchanged stage keeps its object.
  */
-type TaskPRs = { byTask: ReadonlyMap<string, TaskPR> };
-export const useTaskPRs = create<TaskPRs>(() => ({ byTask: new Map() }));
+type TaskPRs = {
+	byTask: ReadonlyMap<string, TaskPR>;
+	/** The bots' reviews of these pull requests (spec/task-window#overview). */ reviews: readonly ReviewerRow[];
+};
+const noReviews: readonly ReviewerRow[] = [];
+export const useTaskPRs = create<TaskPRs>(() => ({ byTask: new Map(), reviews: noReviews }));
 
 const taskKey = (task: Pick<AgentTask, 'projectId' | 'id'>) => `${task.projectId}/${task.id}`;
 const samePR = (a: TaskPR, b: TaskPR) =>
@@ -31,7 +35,7 @@ const samePR = (a: TaskPR, b: TaskPR) =>
 export function setTaskPRs(
 	tasks: readonly AgentTask[],
 	items: readonly { projectId: string; pr: PullRequestSummary }[],
-	/** The bots' reviews, for the review state (spec/tasks#review-states). */ reviews: readonly ReviewerRow[] = []
+	/** The bots' reviews, for the review state (spec/tasks#review-states). */ reviews: readonly ReviewerRow[] = noReviews
 ) {
 	const before = useTaskPRs.getState().byTask,
 		next = new Map<string, TaskPR>();
@@ -48,6 +52,7 @@ export function setTaskPRs(
 		}
 	}
 	if (changed || next.size !== before.size) useTaskPRs.setState({ byTask: next });
+	if (useTaskPRs.getState().reviews !== reviews) useTaskPRs.setState({ reviews });
 }
 
 export const useTaskPR = (task: Pick<AgentTask, 'projectId' | 'id'>, enabled = true) =>

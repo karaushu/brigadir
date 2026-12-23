@@ -200,7 +200,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 		tab: 'appearance',
 		section: 'Tasks',
 		label: key('View'),
-		value: (s) => key(s.projects.defaultView === 'board' ? 'Board' : 'List'),
+		value: (s) => key(s.projects.defaultView === 'route' ? 'Route' : 'Team (view)'),
 	},
 	{
 		id: 'interface-font',

@@ -271,7 +271,7 @@ export const defaultAppSettings: AppSettings = {
 	actionCrews: {},
 	planReviewOff: false,
 	modules: { ...defaultModules },
-	projects: { defaultView: 'board' },
+	projects: { defaultView: 'route' },
 	keymap: defaultKeymap,
 	onboarding: { completedVersion: null },
 	appearance: 'system',

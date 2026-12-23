@@ -2506,6 +2506,13 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isBoardColumn(a[1]),
 	},
+	handTask: {
+		kind: 'invoke',
+		channel: 'board:hand',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isTaskKey(a[0]) && (a[1] === null || isId(a[1])),
+	},
 	taskOptionMenu: {
 		kind: 'invoke',
 		channel: 'board:option',

@@ -2,7 +2,7 @@ import { t, type Locale } from './messages';
 import type { PRChecksState, PullRequestSummary } from './pull-requests';
 import type { ReviewerRow } from './pr-reviewer';
 import { personTasks } from './sidebar';
-import type { AgentTask } from './workspace';
+import { isPRAgent, type AgentTask } from './workspace';
 
 /** spec/sidebar#pr-line: what a task's pull request waits for, one per task. */
 export type TaskPRStage =
@@ -105,6 +105,30 @@ export function prReviewState(
 		state: 'awaiting',
 		who: pr.reviewers.find((reviewer) => reviewer.state === 'REQUESTED')?.login ?? null,
 	};
+}
+
+/** How long after a merge it still completes its task: a merge older than this belongs to a task the person left open. */
+const mergeCompletesFor = 3 * 86_400_000;
+/**
+ * spec/tasks#merge-completes: the merged pull request that completes the task now, or null. The agent is done, no other pull request of
+ * the task is open, and this one has not completed it before.
+ */
+export function mergedTaskPR(
+	task: AgentTask,
+	prs: readonly PullRequestSummary[],
+	now: number
+): string | null {
+	if (task.status !== 'done' || task.archived || task.crewTaskId || isPRAgent(task)) return null;
+	const own = Object.values(task.pullRequests ?? {}).map((ref) =>
+		prs.find((pr) => pr.url === ref.url)
+	);
+	if (own.some((pr) => !pr || pr.state === 'OPEN' || pr.state === 'DRAFT')) return null;
+	const last = own
+		.flatMap((pr) => (pr?.state === 'MERGED' && pr.closedAt ? [pr] : []))
+		.sort((a, b) => b.closedAt!.localeCompare(a.closedAt!))[0];
+	return last && last.url !== task.mergedPR && now - Date.parse(last.closedAt!) < mergeCompletesFor
+		? last.url
+		: null;
 }
 
 /** The facts a stage's line is written from (`taskPRStageText`). */

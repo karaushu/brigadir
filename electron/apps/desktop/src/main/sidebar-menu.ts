@@ -5,6 +5,8 @@ import { boardColumn, boardMove, type BoardColumn } from '@brigadir/core';
 import { app, shell } from 'electron';
 import { SessionStore, safePath, readWorkspace } from '@brigadir/persistence';
 import {
+	brigadirBotId,
+	handRefusal,
 	selectLocale,
 	t,
 	taskCount,
@@ -157,6 +159,21 @@ export class SidebarMenus {
 										: 'Move to in progress',
 					}))
 			: [];
+		// spec/bots#hand-task: a backlog task goes to a bot from the menu as by a drop; a bot that cannot take it says why.
+		const hands =
+			task.status === 'backlog' && !stored.crewTaskId && this.boards?.bots
+				? (await this.boards.bots.list().catch(() => []))
+						.filter((bot) => bot.id !== brigadirBotId)
+						.map((bot): NativeMenuItem => {
+							const refusal = handRefusal(stored, bot);
+							return {
+								id: `hand:${bot.id}`,
+								label: bot.name,
+								enabled: !refusal,
+								...(refusal ? { sublabel: t(this.locale(), refusal) } : {}),
+							};
+						})
+				: [];
 		// spec/crew#auto-dismiss: a worker of an Auto task can be dismissed from its row; the Auto task's host does it.
 		const autoCrew =
 			stored.crewTaskId && stored.status !== 'completed'
@@ -209,6 +226,7 @@ export class SidebarMenus {
 					? [{ id: 'edit', label: 'Edit task…' as const }]
 					: []),
 				...moves,
+				...(hands.length ? [{ id: 'hand', label: 'Hand to a bot' as const, submenu: hands }] : []),
 				...(this.labels
 					? [
 							{ id: 'rename', label: 'Rename task…' as const },
@@ -259,6 +277,10 @@ export class SidebarMenus {
 		if (action === 'edit') return 'edit';
 		if (action?.startsWith('move:')) {
 			await this.boards!.move(key, action.slice(5) as BoardColumn);
+			return null;
+		}
+		if (action?.startsWith('hand:')) {
+			await this.boards!.hand(key, action.slice(5));
 			return null;
 		}
 		if (action === 'open') return 'open';

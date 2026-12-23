@@ -1043,6 +1043,8 @@ export type DesktopBridge = {
 	): Promise<import('./remote-access').AgentLoginRelayResponse>;
 	onAgentLogin(listener: (state: import('./environment').AgentLoginState) => void): () => void;
 	moveTask(key: TaskKey, column: BoardColumn): Promise<void>;
+	/** spec/bots#hand-task: starts a backlog task for a bot; null — for the person. */
+	handTask(key: TaskKey, bot: string | null): Promise<void>;
 	taskOptionMenu(key: TaskKey, kind: 'model' | 'effort'): Promise<string | null>;
 	deleteCompletedTask(key: TaskKey): Promise<boolean>;
 	clearCompletedTasks(projectId: string | null): Promise<number>;

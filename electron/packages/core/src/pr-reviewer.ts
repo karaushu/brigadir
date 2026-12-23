@@ -1,4 +1,4 @@
-import type { Bot } from './bots';
+import { botLeave, type Bot } from './bots';
 import type { PullRequestSummary as PR } from './pull-requests';
 import { prPasses } from './pr-board';
 import { githubMatches } from './trigger-sources';
@@ -80,7 +80,7 @@ export function directComments(bot: Bot, project: string, global: string, route:
 		route === 'github' &&
 		bot.template === 'prReviewer' &&
 		!bot.paused &&
-		bot.permissions !== 'read' &&
+		botLeave(bot, 'tasks') !== 'never' &&
 		bot.projects.includes(project) &&
 		reviewerSettings(bot).direct
 	);

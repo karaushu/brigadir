@@ -74,6 +74,8 @@ import {
 	type MemoryDoc,
 	type MemoryEntry,
 	type MemorySource,
+	botLeave,
+	type BotAct,
 } from '@brigadir/core';
 import type { SlackAnswering } from './slack-answers';
 import type { MemorySave, MemorySaved } from './brigadir-memory';
@@ -1255,14 +1257,24 @@ export class SlackMentions {
 			tasks.find((task) => task.id === ref.trim()) ??
 			tasks.find((task) => task.title.toLowerCase() === ref.trim().toLowerCase());
 		try {
-			const bot = this.deps.bot;
-			if (
-				bot?.permissions === 'read' &&
-				['create_task', 'send_to_task', 'review_pr', 'dm'].includes(action.kind)
-			) {
+			const bot = this.deps.bot,
+				act = (
+					{
+						create_task: 'tasks',
+						review_pr: 'tasks',
+						send_to_task: 'steer',
+						dm: 'dms',
+					} as Partial<Record<SlackAgentStep['kind'], BotAct>>
+				)[action.kind];
+			if (bot && act && botLeave(bot, act) === 'never') {
 				await this.reply(
 					mention,
-					t(mention.language, '{bot} is read-only.').replace('{bot}', slackName(bot.name))
+					t(
+						mention.language,
+						bot.permissions === 'read' && !bot.trust
+							? '{bot} is read-only.'
+							: '{bot} may not do this.'
+					).replace('{bot}', slackName(bot.name))
 				);
 				return;
 			}
@@ -1628,8 +1640,9 @@ export class SlackMentions {
 			mention.log?.push('(a direct message from the bot goes to another person: nothing was sent)');
 			return;
 		}
-		if (mention.signal.aborted || this.deps.bot?.permissions === 'read') return;
-		if (this.deps.bot?.permissions === 'tasks' && !approved) {
+		const leave = this.deps.bot ? botLeave(this.deps.bot, 'dms') : 'auto';
+		if (mention.signal.aborted || leave === 'never') return;
+		if (leave === 'ask' && !approved) {
 			await this.buttons(
 				mention,
 				t(mention.language, 'Send a direct message to {person}?').replace(

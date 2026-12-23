@@ -27,7 +27,11 @@ function requestReason(request: Extract<BotCase, { kind: 'request' }>['request']
 		if (request.blocked) return request.blocked;
 		if (request.reason === 'approval')
 			return request.message ? 'Asks to post a message' : 'Asks to start a task';
-		return request.reason === 'missed' ? 'Missed run' : 'Access lost';
+		return request.reason === 'missed'
+			? 'Missed run'
+			: request.reason === 'stopped'
+				? 'Stopped after failures'
+				: 'Access lost';
 	}
 	return 'Needs you';
 }

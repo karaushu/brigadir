@@ -133,6 +133,31 @@ describe('BotStore (spec/bots#storage)', () => {
 		});
 		expect(await store.get(scout.id)).toMatchObject({ instructions: 'New', permissions: 'post' });
 	});
+	it('keeps the leaves and limits, and a chosen level clears the leaves (spec/bots#trust)', async () => {
+		const { store } = await setup();
+		const bot = await store.create(draft());
+		await store.update(bot.id, { trust: { posts: 'auto' }, limits: { posts: 5 } });
+		expect(await store.get(bot.id)).toMatchObject({
+			trust: { posts: 'auto' },
+			limits: { posts: 5 },
+		});
+		await store.update(bot.id, { permissions: 'read' });
+		expect(await store.get(bot.id)).toMatchObject({ trust: {}, limits: { posts: 5 } });
+		await store.update('brigadir', { trust: { posts: 'auto' }, limits: { tasks: null } });
+		expect(await store.get('brigadir')).toMatchObject({
+			trust: { posts: 'auto' },
+			limits: { tasks: null },
+		});
+		await expect(store.update('brigadir', { permissions: 'post' })).rejects.toThrow();
+	});
+	it('remembers which bots the stop paused until they are resumed (spec/bots#stop-all)', async () => {
+		const { store } = await setup();
+		const bot = await store.create(draft());
+		expect((await store.pause(bot.id, true, true)).stopped).toBe(true);
+		expect((await store.get(bot.id)).stopped).toBe(true);
+		expect(await store.pause(bot.id, false)).not.toHaveProperty('stopped');
+		expect(await store.pause(bot.id, true)).not.toHaveProperty('stopped');
+	});
 	it('pauses a bot, Brigadir included, keeping Brigadir’s identity', async () => {
 		const { store } = await setup();
 		const scout = await store.create(draft());

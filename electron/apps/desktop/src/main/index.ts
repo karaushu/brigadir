@@ -31,6 +31,7 @@ import {
 	type BotAction,
 	type BotRequest,
 	type BotsState,
+	botLeave,
 } from '@brigadir/core';
 import { BotMemory, BrigadirMemory, memoryWords } from './brigadir-memory';
 import { BrigadirChatMcp } from './brigadir-chat-mcp';
@@ -5240,7 +5241,7 @@ void app.whenReady().then(async () => {
 			if (
 				bot &&
 				(bot.paused ||
-					bot.permissions === 'read' ||
+					botLeave(bot, 'tasks') === 'never' ||
 					![input.projectId, ...input.alsoProjects].every((id) => bot.projects.includes(id)))
 			)
 				throw Error('Permission denied');
@@ -5437,6 +5438,7 @@ void app.whenReady().then(async () => {
 				]);
 				const answering = list.chats.find((chat) => chats.isBusy(chat.id))?.title;
 				const rules = await triggerEngine?.state(bot);
+				const today = await triggerEngine?.today(bot.id);
 				const supervision = reviewer?.rows(bot);
 				const account = triggerSlack(bot)?.triggerAccount();
 				const busy = botStore.iconBusy(bot.id);
@@ -5457,6 +5459,7 @@ void app.whenReady().then(async () => {
 						bot.id === brigadirBotId && slack.canPostHandoff() && slack.missingCustomize(),
 					slackListening: !!triggerSlack(bot)?.triggerListening(),
 					triggers: rules?.triggers ?? [],
+					...(today ? { today } : {}),
 					invalidTriggers: rules?.invalidTriggers ?? [],
 					requests: [
 						...chats.requests(),
@@ -5545,6 +5548,26 @@ void app.whenReady().then(async () => {
 	app.once('will-quit', () => {
 		for (const connection of botSlack.values()) void connection.close();
 	});
+	const pauseBot = async (id: string, paused: boolean, stopped = false) => {
+		await triggers.resetSources(id);
+		const bot = await botStore.pause(id, paused, stopped);
+		await triggers.listen(bot);
+		if (!bot.paused) void triggers.pollNotion(notion).catch(() => {});
+		void scheduler.kick();
+		if (bot.id === brigadirBotId) {
+			brigadirPaused = bot.paused;
+			slack.setBotPaused(bot.paused);
+			if (bot.paused) slackSessions.closeAll();
+			await Promise.all([
+				bot.paused && brigadirChats.stopAll(),
+				voiceService?.setBotPaused(bot.paused),
+			]);
+		} else {
+			syncSlack(bot);
+			if (bot.paused) await botChats.get(bot.id)?.stopAll();
+		}
+		return bot;
+	};
 	const botAction = async (action: BotAction) => {
 		if (action.kind === 'review') return reviewer?.action(action);
 		switch (action.kind) {
@@ -5643,25 +5666,19 @@ void app.whenReady().then(async () => {
 				return botStore.visit(action.id, action.at);
 			case 'activity':
 				return botStore.activity(action.id, action.before);
-			case 'pause': {
-				await triggers.resetSources(action.id);
-				const bot = await botStore.pause(action.id, action.paused);
-				await triggers.listen(bot);
-				if (!bot.paused) void triggers.pollNotion(notion).catch(() => {});
-				void scheduler.kick();
-				if (bot.id === brigadirBotId) {
-					brigadirPaused = bot.paused;
-					slack.setBotPaused(bot.paused);
-					if (bot.paused) slackSessions.closeAll();
-					await Promise.all([
-						bot.paused && brigadirChats.stopAll(),
-						voiceService?.setBotPaused(bot.paused),
-					]);
-				} else {
-					syncSlack(bot);
-					if (bot.paused) await botChats.get(bot.id)?.stopAll();
-				}
-				return bot;
+			case 'pause':
+				return pauseBot(action.id, action.paused);
+			// spec/bots#stop-all: one bot that cannot stop does not keep the others running.
+			case 'stopAll': {
+				const bots = (await botStore.list()).filter((bot) =>
+					action.stop ? !bot.paused : bot.stopped
+				);
+				const results = await Promise.allSettled(
+					bots.map((bot) => pauseBot(bot.id, action.stop, action.stop))
+				);
+				if (results.some((result) => result.status === 'rejected'))
+					throw Error('Could not change every bot');
+				return;
 			}
 			case 'collapse':
 				return botStore.collapse(action.id, action.collapsed);
@@ -7250,7 +7267,7 @@ void app.whenReady().then(async () => {
 			const mode = reviewerSettings(bot).request;
 			if (
 				bot.paused ||
-				bot.permissions === 'read' ||
+				botLeave(bot, 'tasks') === 'never' ||
 				!bot.projects.includes(task.projectId) ||
 				mode === 'never'
 			)
@@ -7274,7 +7291,7 @@ void app.whenReady().then(async () => {
 			const bot = await botStore.get(source.id);
 			if (
 				bot.paused ||
-				bot.permissions !== 'post' ||
+				botLeave(bot, 'dms') !== 'auto' ||
 				!(author ? reviewerSettings(bot).authorDM : reviewerSettings(bot).dm)
 			)
 				return;

@@ -103,6 +103,8 @@ export type Trigger = {
 		pending?: string;
 		declined?: boolean;
 		onceFrom?: string;
+		/** spec/bots#safety-stop: when failures in a row paused it. */ stoppedAt?: string;
+		/** Failures count from here: the last resume. */ failuresFrom?: string;
 	};
 };
 export type TriggerEvent = TriggerFilters & {
@@ -133,6 +135,8 @@ export type HeardEvent = {
 	pr?: TriggerSubject & { author: string; branch: string };
 };
 export type TriggerRun = {
+	/** Why it waits although the trigger itself does not ask (spec/bots#trust, spec/bots#daily-limits). */
+	held?: 'trust' | 'limit';
 	event?: TriggerSubject;
 	/** The person changed the text before it was sent. */
 	edited?: boolean;
@@ -149,6 +153,7 @@ export type TriggerRun = {
 	link?: string;
 };
 export type TriggerView = Omit<Trigger, 'baseline'> & {
+	stoppedAt?: string;
 	lostAt?: string;
 	declined?: boolean;
 	partial?: boolean;
@@ -241,6 +246,8 @@ export function isTrigger(v: unknown): v is Trigger {
 							)
 					))) ||
 			(b.onceFrom !== undefined && !date(b.onceFrom)) ||
+			(b.stoppedAt !== undefined && !date(b.stoppedAt)) ||
+			(b.failuresFrom !== undefined && !date(b.failuresFrom)) ||
 			(b.checkedUntil !== undefined && !date(b.checkedUntil)) ||
 			(b.pending !== undefined && !date(b.pending)) ||
 			(b.declined !== undefined && typeof b.declined !== 'boolean'))
@@ -399,6 +406,7 @@ export function isTriggerRun(v: unknown): v is TriggerRun {
 			(typeof v.link === 'string' && /^https:\/\/(?:[\w-]+\.)*slack\.com\//i.test(v.link))) &&
 		(v.approved === undefined || typeof v.approved === 'boolean') &&
 		(v.edited === undefined || typeof v.edited === 'boolean') &&
+		(v.held === undefined || v.held === 'trust' || v.held === 'limit') &&
 		(v.event === undefined || isSubject(v.event)) &&
 		(v.retry === undefined ||
 			(isRecord(v.retry) &&

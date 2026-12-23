@@ -25,6 +25,7 @@ import {
 import { useWorkspace } from './store';
 import { IconButton } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
+import { QueueGroup } from './ui/QueueGroup';
 import { SkeletonRows } from './ui/Loading';
 import { SearchField } from './ui/PanelSearch';
 import { MenuItem, MenuPopover, MenuSeparator } from './ui/Popover';
@@ -184,62 +185,37 @@ function Queue({
 				) : (
 					<>
 						{!needle && !needs && (
-							<section className={s.group} data-queue-group="needs">
-								<h3>
-									{t(locale, 'Needs you')} <small>0</small>
-								</h3>
-								<p className={s.none}>{t(locale, 'Nothing right now')}</p>
-							</section>
+							<QueueGroup group="needs" label={t(locale, 'Needs you')} count={0} locale={locale} />
 						)}
 						{shown.map(({ group, entries }) => {
 							const folds = group === 'drafts' || group === 'done',
-								shut = folds && !needle && !open[group],
-								head = (
-									<>
-										{t(locale, queueGroupLabels[group])} <small>{entries.length}</small>
-									</>
-								),
 								today =
 									group === 'done' ? entries.filter(({ item }) => closedToday(item.pr, now)) : [],
 								earlier = group === 'done' ? entries.filter((entry) => !today.includes(entry)) : [];
 							return (
-								<section key={group} className={s.group} data-queue-group={group}>
-									<h3>
-										{folds && !needle ? (
-											<button
-												type="button"
-												aria-expanded={!shut}
-												onClick={() => setOpen((state) => ({ ...state, [group]: !state[group] }))}>
-												{head}
-												<Glyph name="sidebar-chevron" size={10} />
-											</button>
-										) : (
-											head
-										)}
-									</h3>
-									{folds ? (
-										<div
-											className={app.projectDisclosure}
-											data-open={!shut}
-											inert={shut}
-											aria-hidden={shut}>
-											<div>
-												{group === 'done' && today.length > 0 && earlier.length > 0 ? (
-													<>
-														<h4>{t(locale, 'Today')}</h4>
-														{rows(today)}
-														<h4>{t(locale, 'Earlier this week')}</h4>
-														{rows(earlier)}
-													</>
-												) : (
-													rows(entries)
-												)}
-											</div>
-										</div>
+								<QueueGroup
+									key={group}
+									group={group}
+									label={t(locale, queueGroupLabels[group])}
+									count={entries.length}
+									locale={locale}
+									open={!folds || !!needle || open[group]}
+									toggle={
+										folds && !needle
+											? () => setOpen((state) => ({ ...state, [group]: !state[group] }))
+											: undefined
+									}>
+									{today.length > 0 && earlier.length > 0 ? (
+										<>
+											<h4>{t(locale, 'Today')}</h4>
+											{rows(today)}
+											<h4>{t(locale, 'Earlier this week')}</h4>
+											{rows(earlier)}
+										</>
 									) : (
 										rows(entries)
 									)}
-								</section>
+								</QueueGroup>
 							);
 						})}
 					</>

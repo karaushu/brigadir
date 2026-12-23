@@ -61,6 +61,7 @@ const names: Record<BotActivity['kind'], MessageKey> = {
 	remembered: 'Remembered',
 	posted: 'Posted a message',
 	'handed-over': 'Requests handed off',
+	asked: 'Asked for approval',
 	checked: 'Check completed',
 	skipped: 'Skipped',
 };
@@ -179,7 +180,16 @@ function Events({
 										: entry.trigger &&
 											useWorkspace.getState().openBot(view.bot.id, null, 'triggers', entry.trigger)
 							}>
-							<Glyph name={entry.kind === 'failed' ? 'check-fail' : 'check-pass'} size={16} />
+							<Glyph
+								name={
+									entry.kind === 'failed'
+										? 'check-fail'
+										: entry.kind === 'asked'
+											? 'clock'
+											: 'check-pass'
+								}
+								size={16}
+							/>
 							<span className={s.copy}>
 								<b>
 									{handoff

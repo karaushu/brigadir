@@ -626,6 +626,12 @@ export function Intro({
 							bot={bots.bots[0]!.bot.id}
 							chat={null}
 							all={false}
+							list="bots"
+							groups={[]}
+							projects={[]}
+							selectedCase={null}
+							onList={noop}
+							onCase={noop}
 							onOpen={noop}
 							onAllBots={noop}
 							onNewBot={noop}

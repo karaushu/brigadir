@@ -112,25 +112,40 @@ export function matchesRepo(f: TriggerFilters, repo: string) {
 		!f.repo || items(f.repo).some((x) => [repo, repo.split('/').at(-1)].includes(x.toLowerCase()))
 	);
 }
-export function githubMatches(
+/** spec/bots#passed-over: the filter that turned an event away. */
+export const triggerMisses = [
+	'repo',
+	'bot',
+	'fromTasks',
+	'branch',
+	'author',
+	'project',
+	'startedBy',
+	'list',
+	'tag',
+] as const;
+export type TriggerMiss = (typeof triggerMisses)[number];
+/** The first filter this PR fails; null — it fits. */
+export function githubMiss(
 	f: TriggerFilters,
 	repo: string,
 	p: PR,
 	fromTask: boolean,
 	includeBots = false
-) {
-	if (
-		!matchesRepo(f, repo) ||
-		(!includeBots && (p.botAuthor || /\[bot\]$/i.test(p.author))) ||
-		(f.fromTasks && !fromTask)
-	)
-		return false;
-	if (f.branch && !items(f.branch).some((x) => branchMatches(x, p.head))) return false;
+): TriggerMiss | null {
+	if (!matchesRepo(f, repo)) return 'repo';
+	if (!includeBots && (p.botAuthor || /\[bot\]$/i.test(p.author))) return 'bot';
+	if (f.fromTasks && !fromTask) return 'fromTasks';
+	if (f.branch && !items(f.branch).some((x) => branchMatches(x, p.head))) return 'branch';
 	const listed = items(f.authors).some(
 		(x) => x.replace(/^@/, '').toLowerCase() === p.author.toLowerCase()
 	);
-	return f.authorMode === 'only' ? listed : f.authorMode === 'except' ? !listed : true;
+	return (f.authorMode === 'only' && !listed) || (f.authorMode === 'except' && listed)
+		? 'author'
+		: null;
 }
+export const githubMatches = (...args: Parameters<typeof githubMiss>) =>
+	githubMiss(...args) === null;
 export function existingMatch(event: string, p: PR) {
 	if (!isOpenPR(p)) return false;
 	switch (event) {

@@ -585,6 +585,8 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
 | Layout | Макет | The toolbar switch: Chat · Work area · Panel. | |
+| All tabs | Усі вкладки | The list of the work area's tabs behind `N more` and `N tabs` in the toolbar. | |
+| Agent line | Рядок агента | The line at the bottom of a task whose chat is not on screen. | «міні-чат» |
 | Task layout | Макет задачі | `Two columns` or `Three columns`. | |
 | Two columns / Three columns | Два стовпці / Три стовпці | | «колонки» |
 | Chat as a tab / Chat as a column | Чат вкладкою / Чат стовпцем | | |

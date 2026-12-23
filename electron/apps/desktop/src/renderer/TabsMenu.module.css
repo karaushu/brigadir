@@ -1,0 +1,51 @@
+/* spec/task-window-workspace#tabs-in-the-toolbar: the button after the strip (S) or in its place (M), and its list. */
+.button {
+	flex: none;
+	gap: 6px;
+	font-variant-numeric: tabular-nums;
+}
+.dot {
+	display: inline-block;
+	flex: none;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--fg2);
+}
+.dot[data-agent] {
+	background: var(--accent);
+}
+.content {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+.search {
+	flex: none;
+	margin: 0 2px;
+}
+.row {
+	display: flex;
+	align-items: baseline;
+	gap: 8px;
+}
+.name {
+	flex: 0 1 auto;
+	min-width: 60px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.detail {
+	flex: 0 100 auto;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: var(--text-11);
+	color: var(--fg3);
+}
+.empty {
+	margin: 0;
+	padding: 8px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}

@@ -4413,6 +4413,22 @@ const uk = {
 	'Not inside .git or .brigadir': 'Не всередині .git чи .brigadir',
 	'Could not create {file}.': 'Не вдалося створити {file}.',
 	'Hide the chat': 'Сховати чат',
+	'Agent line': 'Рядок агента',
+	'Hide the agent line': 'Сховати рядок агента',
+	'The agent waits for the next message': 'Агент чекає на наступне повідомлення',
+	'Message to the agent': 'Повідомлення агенту',
+	'Write to the agent': 'Написати агенту',
+	'Add to the current turn': 'Дописати до цього турну',
+	'Or write your answer': 'Або своя відповідь',
+	'Or write what to do instead': 'Або напиши, що зробити інакше',
+	'Show requests': 'Показати запити',
+	'Hide requests': 'Сховати запити',
+	'All tabs': 'Усі вкладки',
+	'Search tabs': 'Пошук вкладок',
+	'No tabs match': 'Немає таких вкладок',
+	'{count} more (tabs)': 'ще {count}',
+	'Tab group {number}': 'Група {number}',
+	'Unsaved changes in a tab': 'Незбережені зміни у вкладці',
 	'Show the chat': 'Показати чат',
 	'Hide the work area': 'Сховати робочу область',
 	'Show the work area': 'Показати робочу область',
@@ -6340,6 +6356,7 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Development server': 'Development server',
 	'Show all (layout)': 'Show all',
 	'System (settings)': 'System',
+	'{count} more (tabs)': '{count} more',
 	'agent (tab)': 'agent',
 	'will click {target}': 'click {target}',
 	'will hover {target}': 'hover {target}',
@@ -7089,6 +7106,30 @@ export function fileCount(locale: Locale, count: number): string {
 			: ({ one: 'файл', few: 'файли', many: 'файлів', other: 'файла' }[
 					form as 'one' | 'few' | 'many' | 'other'
 				] ?? 'файла');
+	return `${new Intl.NumberFormat(locale).format(count)} ${word}`;
+}
+
+/** spec/task-window-workspace#tabs-in-the-toolbar: the tabs of a hidden work area, «5 вкладок». */
+export function tabCount(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other';
+	const word =
+		locale === 'en'
+			? count === 1
+				? 'tab'
+				: 'tabs'
+			: { one: 'вкладка', few: 'вкладки', many: 'вкладок', other: 'вкладки' }[form];
+	return `${new Intl.NumberFormat(locale).format(count)} ${word}`;
+}
+
+/** spec/task-window-workspace#agent-line: the requests that wait for the person, «3 запити». */
+export function agentRequestCount(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other';
+	const word =
+		locale === 'en'
+			? count === 1
+				? 'request'
+				: 'requests'
+			: { one: 'запит', few: 'запити', many: 'запитів', other: 'запиту' }[form];
 	return `${new Intl.NumberFormat(locale).format(count)} ${word}`;
 }
 

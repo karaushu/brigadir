@@ -1,5 +1,5 @@
-/** spec/task-window#narrow-toolbar, spec/task-window-workspace#work-area: the task toolbar is title · Commands · Agents · Search · Tools · Layout. Search, Tools and
- *  Layout always stay; when the toolbar is narrow, Commands fold and then Agents and Commands leave for «…». */
+/** spec/task-window#narrow-toolbar, spec/task-window-workspace#work-area: the task toolbar is title · Search · tabs · Commands · Agents · Tools · Layout. Search, the tabs, Tools
+ *  and Layout always stay; when the toolbar is narrow, Commands fold and then Agents and Commands leave for «…». */
 export type OverflowKey = 'agents' | 'commands';
 export type CommandsSize = 'full' | 'compact' | 'minimal';
 /** The toolbar's order, which the «…» menu keeps too. */
@@ -31,7 +31,11 @@ export type ToolbarWidths = {
 };
 /** How the toolbar is drawn beside the step: the title's minimum (180 with labels, spec/task-window#narrow-toolbar) and the Commands
  *  size the width rule already folds them to (spec/search-menus-and-commands#project-commands), so the fit measures what is drawn. */
-export type ToolbarFitOptions = { title?: number; commands?: CommandsSize };
+export type ToolbarFitOptions = {
+	title?: number;
+	commands?: CommandsSize;
+	/** The least width of the tabs (spec/task-window-workspace#tabs-in-the-toolbar); 0 or absent — there are none. */ tabs?: number;
+};
 /** The width the toolbar needs at a step. */
 export function toolbarWidth(
 	step: ToolbarStep,
@@ -42,6 +46,7 @@ export function toolbarWidth(
 	const shown = (key: OverflowKey) => present.includes(key) && !step.out.includes(key);
 	const parts = [
 		options.title ?? widths.title,
+		...(options.tabs ? [options.tabs] : []),
 		...(widths.commands && shown('commands')
 			? [widths.commands[narrower(step.commands, options.commands ?? 'full')]]
 			: []),
@@ -79,6 +84,18 @@ export const defaultToolbarWidths: ToolbarWidths = {
 	commands: { full: 141, compact: 65, minimal: 41 },
 	items: { agents: 55 },
 };
+/** The tabs' width a button gives way for (spec/task-window-workspace#tabs-in-the-toolbar); with nothing left to give way they go down to their CSS minimum. */
+export const toolbarTabsWish = 320;
+/** What the tabs' slot asks for: its tabs at their full width, `+ ▾` and the pinned Chat tab, up to the wish. The list of the tabs past
+ *  an edge does not count, or its coming would call itself back. */
+export function tabsWish(slot: HTMLElement): number {
+	const strip = slot.querySelector<HTMLElement>('[role=tablist]');
+	if (!strip) return slot.firstElementChild?.getBoundingClientRect().width ?? 0;
+	let width = 0;
+	for (const child of strip.children)
+		if (!child.matches('[data-tabs-menu]')) width += child.scrollWidth + 4;
+	return Math.min(toolbarTabsWish, width);
+}
 const order: CommandsSize[] = ['full', 'compact', 'minimal'];
 /** The narrower of two sizes: the fit and the older width rule of spec/search-menus-and-commands#project-commands both may fold Commands. */
 export function narrower(a: CommandsSize, b: CommandsSize): CommandsSize {

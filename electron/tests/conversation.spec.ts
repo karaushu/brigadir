@@ -121,7 +121,9 @@ test('creates a task, answers permission after Electron restart, and exchanges a
 		});
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
 		await page.screenshot({ animations: 'disabled', path: info.outputPath('question-dark.png') });
+		// spec/task-window-workspace#agent-line: several choices need their card, which opens over the line.
 		await hideChat(page);
+		await page.getByRole('button', { name: 'Show requests', exact: true }).click();
 		await page.getByRole('textbox', { name: 'Answer', exact: true }).focus();
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!

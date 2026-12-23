@@ -359,7 +359,7 @@ Files, diffs, History commits, PR files and a PR's Overview share one tab strip 
 
 **Tab strip** (`ui/TabStrip` `.documents`).
 
-- **Row.** It is 38 px, 7 px in on the left and 6 on the right, with a half-pixel `--hair` line below. Its height is the
+- **Row.** The first group's strip stands in the [toolbar](task-window-workspace.md#tabs-in-the-toolbar); any other's is 38 px, 7 px in on the left and 6 on the right, with a half-pixel `--hair` line below. Its height is the
   same in one group and in a grid.
 - **Pills.** Tabs are 26 px pills, radius 7, 2 px apart, 8 px in before the icon and 4 after the ×, 12 `--fg2`.
 

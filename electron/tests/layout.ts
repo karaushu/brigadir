@@ -12,6 +12,8 @@ export const showChat = (page: Page) => setColumn(page, 'chat', true);
 export const hideChat = (page: Page) => setColumn(page, 'chat', false);
 export const showPanel = (page: Page) => setColumn(page, 'panel', true);
 export const hidePanel = (page: Page) => setColumn(page, 'panel', false);
+/** spec/task-window-workspace#tabs-in-the-toolbar: the first group's tabs stand in the window's toolbar, not in the group. */
+export const headTabs = (page: Page) => page.locator('[data-toolbar-tabs]');
 export const showWorkArea = (page: Page) => setColumn(page, 'work', true);
 export const hideWorkArea = (page: Page) => setColumn(page, 'work', false);
 /**

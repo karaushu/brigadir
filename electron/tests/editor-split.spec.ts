@@ -5,7 +5,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { openPanelTab } from './layout';
+import { headTabs, openPanelTab } from './layout';
 const run = promisify(execFile);
 const desktop = resolve('apps/desktop');
 const executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
@@ -93,6 +93,7 @@ test('editor groups split, follow edits, take the focus, move tabs and close @ar
 		const tree = page.getByRole('tree', { name: 'Project files' });
 		const groups = page.locator('[data-editor-group]'),
 			focused = page.locator('[data-editor-group][data-focused=true]'),
+			head = headTabs(page),
 			passive = page.locator('[data-editor-group][data-focused=false]');
 		const tabsOf = (group: typeof groups) =>
 			group
@@ -108,11 +109,11 @@ test('editor groups split, follow edits, take the focus, move tabs and close @ar
 		await expect(groups).toHaveCount(1);
 
 		// Split right from the tab menu: b.ts stays in the first group and opens in a new focused group on the right.
-		await focused.getByRole('tab', { name: 'b.ts', exact: true }).click({ button: 'right' });
+		await head.getByRole('tab', { name: 'b.ts', exact: true }).click({ button: 'right' });
 		await choose('Split right');
 		await expect(groups).toHaveCount(2);
 		await expect.poll(() => tabsOf(focused)).toEqual(['b.ts*']);
-		await expect.poll(() => tabsOf(passive)).toEqual(['a.ts', 'b.ts*']);
+		await expect.poll(() => tabsOf(head)).toEqual(['a.ts', 'b.ts*']);
 		const boxes = await groups.evaluateAll((list) =>
 			list
 				.map((item) => item.getBoundingClientRect())
@@ -123,7 +124,7 @@ test('editor groups split, follow edits, take the focus, move tabs and close @ar
 		// The active tab of the passive group carries the grey line, the focused one the accent.
 		const line = (group: typeof groups) =>
 			group.locator('[data-active=true]').evaluate((node) => getComputedStyle(node).boxShadow);
-		expect(await line(focused)).not.toBe(await line(passive));
+		expect(await line(focused)).not.toBe(await line(head));
 		// spec/editor#indentation: the passive group shows b.ts with the same tab width as the focused one.
 		const tabSize = (group: typeof groups) =>
 			group.locator('.cm-content').evaluate((node) => getComputedStyle(node).tabSize);
@@ -147,11 +148,11 @@ test('editor groups split, follow edits, take the focus, move tabs and close @ar
 		await expect(groups.nth(1)).toHaveAttribute('data-focused', 'true');
 
 		// Split and move down from the menu bar: a.ts leaves the first group for a new one below it.
-		await groups.first().getByRole('tab', { name: 'a.ts', exact: true }).click();
+		await head.getByRole('tab', { name: 'a.ts', exact: true }).click();
 		await view('Split and move down');
 		await expect(groups).toHaveCount(3);
 		await expect.poll(() => tabsOf(focused)).toEqual(['a.ts*']);
-		await expect.poll(() => tabsOf(groups.first())).toEqual(['b.ts*']);
+		await expect.poll(() => tabsOf(head)).toEqual(['b.ts*']);
 		const down = await focused.evaluate((node) => node.getBoundingClientRect().y),
 			top = await groups.first().evaluate((node) => node.getBoundingClientRect().y);
 		expect(down).toBeGreaterThan(top);
@@ -174,7 +175,7 @@ test('editor groups split, follow edits, take the focus, move tabs and close @ar
 			page.getByRole('alert').filter({ hasText: 'There are unsaved changes.' })
 		).toHaveCount(0);
 		await expect.poll(() => tabsOf(groups.nth(1))).toEqual(['c.ts*']);
-		await expect.poll(() => tabsOf(groups.first())).toEqual(['b.ts*']);
+		await expect.poll(() => tabsOf(head)).toEqual(['b.ts*']);
 		await expect(groups.first().locator('[data-passive-editor]')).toContainText(
 			'export const shared = 2;'
 		);
@@ -182,17 +183,14 @@ test('editor groups split, follow edits, take the focus, move tabs and close @ar
 		// Unsplit all gathers every tab into one group.
 		await view('Unsplit all');
 		await expect(groups).toHaveCount(1);
-		await expect.poll(() => tabsOf(groups.first())).toEqual(['b.ts', 'c.ts*']);
+		await expect.poll(() => tabsOf(head)).toEqual(['b.ts', 'c.ts*']);
 		// The shared buffer saves once for both views; nothing is left to ask about on quit.
-		await groups.first().getByRole('tab', { name: 'b.ts', exact: true }).click();
+		await head.getByRole('tab', { name: 'b.ts', exact: true }).click();
 		await groups.first().getByRole('textbox', { name: 'File content' }).click();
 		await page.keyboard.press('Meta+s');
 		// spec/editor#document-tabs: no unsaved dot in the tab once it is saved.
 		await expect(
-			groups
-				.first()
-				.getByRole('tab', { name: 'b.ts', exact: true })
-				.getByRole('img', { name: 'Unsaved' })
+			head.getByRole('tab', { name: 'b.ts', exact: true }).getByRole('img', { name: 'Unsaved' })
 		).toHaveCount(0);
 		expect(errors).toEqual([]);
 	} finally {

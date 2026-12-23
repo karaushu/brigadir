@@ -172,6 +172,15 @@ describe('the task window in memory and in surface.json (spec/task-window-worksp
 		expect(restoredState(state(), older, apply).chatTab).toBe(true);
 		expect(isTaskSurface({ ...surface, chatTab: 'yes' })).toBe(false);
 	});
+	it('spec/task-window-workspace#agent-line: a collapsed line stays collapsed; an older file shows it', () => {
+		const surface = JSON.parse(JSON.stringify(surfaceOf(state({ agentLine: false }))));
+		expect(isTaskSurface(surface)).toBe(true);
+		expect(restoredState(state(), surface, apply).agentLine).toBe(false);
+		const { agentLine: _, ...older } = surface;
+		expect(isTaskSurface(older)).toBe(true);
+		expect(restoredState(state(), older, apply).agentLine).toBe(true);
+		expect(isTaskSurface({ ...surface, agentLine: 'no' })).toBe(false);
+	});
 	it('spec/task-window-workspace#empty-work-area: the group under the chat keeps the work area’s empty place across a restart', () => {
 		const held: EditorGroups = {
 			root: {

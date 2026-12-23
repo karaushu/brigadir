@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+	agentRequestCount,
 	botCount,
 	handedCount,
 	locationCount,
@@ -7,10 +8,20 @@ import {
 	riskyCount,
 	selectLocale,
 	subordinateCount,
+	tabCount,
 	taskCount,
 	workflowsAwaiting,
 } from './messages';
 describe('Ukrainian messages', () => {
+	it.each([
+		[1, '1 вкладка', '1 запит'],
+		[3, '3 вкладки', '3 запити'],
+		[12, '12 вкладок', '12 запитів'],
+		[1.5, '1,5 вкладки', '1,5 запиту'],
+	] as const)('counts %s tabs and requests', (count, tabs, requests) => {
+		expect(tabCount('uk', count)).toBe(tabs);
+		expect(agentRequestCount('uk', count)).toBe(requests);
+	});
 	it.each([
 		[1, '1 тригер', '1 подія'],
 		[2, '2 тригери', '2 події'],

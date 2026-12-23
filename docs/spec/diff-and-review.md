@@ -418,7 +418,7 @@ the trash (`Delete all`, no label) and `Send review` (`Attach review` in a termi
 | Rule | Detail |
 | --- | --- |
 | Visibility | Shown once the review has a comment or note, or any non-empty draft (diff, editor or general note); an empty review has no footer. Never in main-tree tasks, and hidden while the review popup is open. |
-| Placement | Belongs to the document column and never spans under Files/Changes or the workspace. With no document column on screen it sits under the chat; with neither, under the task's empty state. |
+| Placement | Belongs to the document column and never spans under Files/Changes or the workspace. With no document column on screen it sits under the chat; with neither, under the panel or the task's empty state. |
 | Counts | The summary counts added comments and notes only; `Send review` counts and is enabled only for unsent ones. |
 | Draft warning | Shown only when a draft has non-whitespace text, so unsent thoughts are never mistaken for counted ones. |
 | Compact | A chevron button (`Collapse review panel` / `Expand review panel`, `aria-expanded`, `aria-controls`) hides the note row; summary, send and warning stay. State `reviewCompact` is parked with the task; collapsing never clears the text. Expanded by default. |

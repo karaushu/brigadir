@@ -202,7 +202,9 @@ export function BotWindow({
 						columns={['chat', 'panel']}
 						taskColumns={null}
 						tabs={0}
-						unsaved={false}
+						chatDot={null}
+						agentLine={null}
+						onAgentLine={() => {}}
 						kbd={(command) => shortcut(command)}
 						onToggle={(column) => column !== 'work' && toggle(column)}
 						onShowAll={() => {

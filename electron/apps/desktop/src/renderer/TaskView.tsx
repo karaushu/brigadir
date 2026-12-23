@@ -6,6 +6,7 @@ import {
 	fitToolbar,
 	narrower,
 	toolbarSteps,
+	tabsWish,
 	type CommandsSize,
 	type OverflowKey,
 	type ToolbarWidths,
@@ -59,6 +60,7 @@ import {
 	useState,
 	type RefObject,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
 	isPRAgent,
 	type TaskProposal,
@@ -197,6 +199,10 @@ import {
 } from './panel-link';
 import editorStyles from './CodeEditor.module.css';
 import { Conversation } from './Conversation';
+import { AgentLine } from './AgentLine';
+import { agentLineView, hasAgentLine } from './agent-line';
+import { TabsMenu } from './TabsMenu';
+import { ChangeDiff } from './ChangeDiff';
 import { DiffView } from './DiffView';
 import { ReviewList } from './ReviewList';
 import { QuestionText } from './QuestionText';
@@ -220,6 +226,7 @@ import {
 	dropTab,
 	focusGroup,
 	groupCount,
+	groupLeaves,
 	moveToNextGroup,
 	openElsewhere,
 	resizeSplit,
@@ -377,6 +384,8 @@ export function TaskView({
 			panelShown,
 			chatTab,
 			chatUnread,
+			agentLine,
+			agentLineDraft,
 			toolPlace,
 			bottomUnderChat,
 			generalDraft,
@@ -389,6 +398,7 @@ export function TaskView({
 			activeEditor,
 			evictedEditors,
 			panel: storedPanel,
+			changesView,
 			mode,
 			diffPreview,
 			widths: taskWidths,
@@ -482,7 +492,8 @@ export function TaskView({
 		setToolbarWidth(Math.round(width));
 		const widths = toolbarWidths.current,
 			style = getComputedStyle(node),
-			title = node.firstElementChild as HTMLElement;
+			title = node.querySelector<HTMLElement>('[data-toolbar-title]')!,
+			tabs = node.querySelector<HTMLElement>('[data-toolbar-tabs]');
 		widths.padding = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
 		widths.gap = parseFloat(style.columnGap) || widths.gap;
 		widths.title = parseFloat(getComputedStyle(title).minWidth) || widths.title;
@@ -496,15 +507,27 @@ export function TaskView({
 			widths.commands[commands.dataset.fit as CommandsSize] =
 				commands.getBoundingClientRect().width;
 		const more = node.querySelector<HTMLElement>('[data-toolbar-more]'),
-			fixed = node.querySelector<HTMLElement>('[data-toolbar-fixed]');
+			fixed = [...node.querySelectorAll<HTMLElement>('[data-toolbar-fixed]')];
 		if (more) widths.more = more.getBoundingClientRect().width;
-		if (fixed) widths.fixed = fixed.getBoundingClientRect().width;
+		// Search beside the title, Tools and Layout at the end; one gap of them is counted by `toolbarWidth`.
+		if (fixed.length)
+			widths.fixed =
+				fixed.reduce((sum, item) => sum + item.getBoundingClientRect().width, 0) +
+				widths.gap * (fixed.length - 1);
 		// spec/task-window#narrow-toolbar: with labels the title keeps its readable 180 (spec/sidebar#layout), so buttons leave for «…» before it drops under;
 		// Commands count at the size the older width rule draws them (spec/search-menus-and-commands#project-commands).
 		const labels = toolbarLabels === 'labels' && width >= headerLabelsMinimumWidth;
 		const fit = fitToolbar(node.clientWidth, toolbarPresent, widths, {
-				title: labels ? Math.max(widths.title, headerLabelsTitleMinimum) : widths.title,
+				// Beside its tabs the title keeps a readable width, or the chat's (spec/task-window-workspace#tabs-in-the-toolbar).
+				title: tabs
+					? tabs.dataset.beside
+						? Math.max(chatNow - 18 - 2 * 28, headerLabelsTitleMinimum)
+						: headerLabelsTitleMinimum
+					: labels
+						? Math.max(widths.title, headerLabelsTitleMinimum)
+						: widths.title,
 				commands: commandsRule(labels, Math.round(width)),
+				tabs: tabs ? tabsWish(tabs) : 0,
 			}),
 			key = `${toolbarKey}:${fit.step.commands}:${fit.step.out.join(',')}:${fit.floor}`;
 		setToolbarFit((current) => (current.key === key ? current : { ...fit, key }));
@@ -531,7 +554,6 @@ export function TaskView({
 			children.disconnect();
 		};
 	}, []);
-	useLayoutEffect(() => measureToolbar.current(), [toolbarKey, toolbarLabels]);
 	// spec/task-window-workspace#layout-switch: the three Layout switches; all may go. The main tree has no chat; its work area stays without a
 	// tab and shows its empty state there (spec/task-window-workspace#empty-work-area).
 	// spec/task-window-workspace#two-columns: two columns show the work area always and no chat column; the task keeps its three switches for three columns.
@@ -575,6 +597,10 @@ export function TaskView({
 			: column === 'work'
 				? view.current?.querySelector('[data-task-documents]')
 				: changesPanel.current;
+	/** The first group's tabs stand in the toolbar (spec/task-window-workspace#tabs-in-the-toolbar): focus on one is focus in the work area. */
+	const focusIn = (column: LayoutColumn) =>
+		!!columnNode(column)?.contains(document.activeElement) ||
+		(column === 'work' && !!document.activeElement?.closest('[data-toolbar-tabs] [role=tablist]'));
 	/** spec/task-window-workspace#empty-work-area, spec/editor#new-file: Tools opened by the view — the work area turned on with no tab, ⇧⌘I. */
 	const [toolsOpen, setToolsOpen] = useState(false);
 	/** The toolbar's Tools button: where Tools and New file open when no other button asked. */
@@ -622,7 +648,7 @@ export function TaskView({
 			return;
 		}
 		const next = toggleColumn(layoutOf(current), column);
-		const inside = !next[column] && !!columnNode(column)?.contains(document.activeElement);
+		const inside = !next[column] && focusIn(column);
 		setTask({ chatShown: next.chat, workShown: next.work, panelShown: next.panel });
 		if (inside) focusSwitch(column);
 	};
@@ -666,7 +692,6 @@ export function TaskView({
 	);
 	// spec/task-window-workspace#work-area: the work area — the editor groups with files, diffs and the tools.
 	const middleShown = layoutNow.work;
-	const unsaved = editorTabs.some((model) => model.dirty);
 	const activeTab = documents.find((tab) => tab.id === activeDocument);
 	const documentSurface: 'editor' | 'diff' | 'tool' =
 		activeTab && isToolTab(activeTab) ? 'tool' : activeTab?.kind === 'diff' ? 'diff' : 'editor';
@@ -683,21 +708,43 @@ export function TaskView({
 	const chatVisible = layoutNow.chat;
 	// spec/task-window-workspace#two-columns: the chat on screen at all — its column, or in two columns its tab chosen in the first group.
 	const chatOnScreen = two ? chatInTab : chatVisible;
-	// spec/task-window-workspace#two-columns: the strip of the chat's group scrolls under the pinned Chat tab and fades at its edges.
-	const pinnedStrip = useTabStrip(chatHome?.activeDocument, '[aria-selected=true]', true);
 	// spec/task-window-workspace#empty-work-area: neither the chat nor the work area on screen — their place shows the empty state.
 	const emptyPlace = showsEmptyPlace(layoutNow);
+	// spec/task-window-workspace#one-column: the panel alone takes the whole width.
+	const panelAlone = emptyPlace && panelOpen;
 	// spec/task-window-workspace#work-area: the bottom group stands under the chat — with the work area hidden, and after a drag also
 	// beside it; the work area then shows the rest of its groups.
 	const bottom = bottomGroup(groups),
 		underChat = chatVisible && bottomUnderChat && !!bottom;
 	const fromBottom = (from: { group: string }) => !!bottom && from.group === bottom.id;
+	const workRoot = underChat && groups.root.kind === 'split' ? groups.root.first : groups.root;
+	// spec/task-window-workspace#tabs-in-the-toolbar: the first group's strip is drawn in the toolbar's slot; it scrolls under faded edges and
+	// counts the tabs past them.
+	const headGroup =
+			middleShown && !(mainTree && workTabs.length === 0) ? groupLeaves(workRoot)[0]! : null,
+		[tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null),
+		[hiddenTabs, setHiddenTabs] = useState(0);
+	// Opened, closed and renamed tabs change what the strip asks for without the toolbar resizing.
+	useLayoutEffect(
+		() => measureToolbar.current(),
+		[toolbarKey, toolbarLabels, middleShown, headGroup?.documents, tabsSlot]
+	);
+	const headStrip = useTabStrip(
+		headGroup?.activeDocument,
+		'[aria-selected=true]',
+		true,
+		setHiddenTabs
+	);
 	const setSurface = (surface: 'chat' | 'diff' | 'editor') => setTask({ surface });
 	/** spec/chat#streaming-cost: no streamed text, so a streaming reply leaves the task view alone. */
 	const [records, setRecords] = useState<EventRecord[]>([]);
 	const pending = useMemo(() => pendingInputs(records), [records]);
 	const [answering, setAnswering] = useState(false);
 	const [queuedReview, setQueuedReview] = useState(false);
+	/** spec/task-window-workspace#agent-line: the request cards opened over the line. */
+	const [requestsShown, setRequestsShown] = useState(false);
+	/** spec/task-window-workspace#one-column: the change chosen in a panel left alone. */
+	const [aloneChange, setAloneChange] = useState<string | null>(null);
 	/** spec/notifications-slack-notes-and-schedules#message-classes: a failure is its own toast that names the action and the file, not one shared line of the window. */
 	const fileName = (path: string) => path.split('/').at(-1) || path;
 	const nameOf = (id: string) => {
@@ -835,15 +882,14 @@ export function TaskView({
 	const [review, setReview] = useState<ReviewSnapshot>({ comments: [] });
 	const [reviewBusy, setReviewBusy] = useState(false);
 	const [agentBusy, setAgentBusy] = useState(false);
-	// spec/task-window-workspace#two-columns: a turn that ended while the Chat tab was not on screen leaves its accent dot until the chat is opened.
+	// spec/task-window-workspace#two-columns: a turn that ended while the chat was not on screen leaves an accent dot until the chat is opened.
 	const busyBefore = useRef(agentBusy);
 	useEffect(() => {
 		const before = busyBefore.current;
 		busyBefore.current = agentBusy;
-		if (!two) return;
 		const unread = chatUnreadAfter(chatUnread, before, agentBusy, chatOnScreen);
 		if (unread !== chatUnread) setTask({ chatUnread: unread });
-	}, [two, agentBusy, chatOnScreen, chatUnread]);
+	}, [agentBusy, chatOnScreen, chatUnread]);
 	const chatTabShows = chatTabState({
 		waiting:
 			pending.permissions.length > 0 ||
@@ -1472,7 +1518,12 @@ export function TaskView({
 				const shown = view.current?.querySelector('[data-editor-group][data-focused=true]');
 				(
 					shown?.querySelector<HTMLElement>('.cm-content') ??
-					shown?.querySelector<HTMLElement>('[role=tab][aria-selected=true]')
+					shown?.querySelector<HTMLElement>('[role=tab][aria-selected=true]') ??
+					(shown
+						? view.current?.querySelector<HTMLElement>(
+								'[data-toolbar-tabs] [role=tab][aria-selected=true]'
+							)
+						: null)
 				)?.focus();
 			})
 		);
@@ -2800,6 +2851,69 @@ export function TaskView({
 			</div>
 		);
 	};
+	/** What a tab says of itself, in a strip and in the list of all tabs. */
+	const tabFace = (tab: DocumentTab) => {
+		const buffer =
+			tab.kind === 'file' ? editorTabs.find((model) => model.document.id === tab.target) : null;
+		const overview = tab.target.startsWith('overview:') ? tab.target.split(':')[1] : null,
+			prFile = tab.target.startsWith('pr:') ? tab.target.split(':')[1] : null,
+			commit = tab.target.startsWith('history:') ? tab.target.split(':')[1] : null,
+			opening =
+				!!(prFile || overview) &&
+				prFileOpening?.key === tab.target &&
+				prFileOpening.phase !== 'failed';
+		// spec/task-window-workspace#work-area: a browser tab the agent acts on, or just acted on.
+		const agent = tab.kind === 'browser' ? browserInfo?.[tab.target]?.agent : undefined,
+			agentState = agent ? agentMark(agent, tick || Date.now()) : null,
+			tool = isToolTab(tab) ? toolTabName(locale, tab, browserInfo) : null;
+		return {
+			buffer,
+			overview,
+			agent,
+			agentState,
+			tool,
+			name: tool ?? (overview ? t(locale, 'Overview') : (tab.path.split('/').at(-1) ?? '')),
+			mark: overview || prFile ? `#${overview ?? prFile}` : commit ? `@${commit}` : undefined,
+			icon: opening ? (
+				<span
+					className={tabStripStyles.opening}
+					data-opening
+					role="img"
+					aria-label={t(locale, 'Opening…')}>
+					<Glyph name="check-run" size={12} />
+				</span>
+			) : overview ? (
+				<span className={tabStripStyles.glyph}>
+					<Glyph name="pr-branch" size={14} />
+				</span>
+			) : tab.kind === 'diff' && !prFile && !commit ? (
+				<span className={tabStripStyles.diffSign}>±</span>
+			) : isToolTab(tab) ? (
+				<span className={tabStripStyles.glyph}>
+					<Glyph
+						name={
+							agentState === 'acting' || agentState === 'waiting'
+								? 'agent-spinner'
+								: toolGlyph[tab.kind]
+						}
+						size={12}
+					/>
+				</span>
+			) : (
+				<FileIcon name={tab.path.split('/').at(-1) ?? tab.path} />
+			),
+		};
+	};
+	/** spec/task-window-workspace#tabs-in-the-toolbar: a tab chosen in the list of all tabs shows the work area with it. */
+	const showTab = (tab: DocumentTab) => {
+		runGroups((groups) => revealTab(groups, tab.id));
+		setTask({
+			workShown: true,
+			...(two
+				? { chatTab: chatHome?.documents.some((item) => item.id === tab.id) ? false : chatTab }
+				: {}),
+		});
+	};
 	const documentTabStrip = (group: EditorGroup, focused: boolean) => {
 		const shownTabs = group.documents.filter(tabOn),
 			// spec/appearance#evolution-redesign: namesakes of this strip get the folder tail that tells them apart.
@@ -2807,12 +2921,26 @@ export function TaskView({
 		// spec/task-window-workspace#two-columns: the first group of two columns starts with the pinned Chat tab; its own tabs scroll after a divider.
 		// The pinned row is the tablist then (the Chat tab is one of its tabs); its own tabs scroll in a run inside it.
 		const pinned = !!chatHome && chatHome.id === group.id,
+			// spec/task-window-workspace#tabs-in-the-toolbar: the first group's row stands in the toolbar, its own tabs in a run inside it.
+			inToolbar = headGroup?.id === group.id,
 			shownId = pinned && chatInTab ? null : group.activeDocument;
+		const tools = (
+			<StripTools
+				group={group.id}
+				locale={locale}
+				hint={shortcutHint(t(locale, 'Task tools'), 'tools')}
+				menu={toolsMenu}
+				onNew={(kind) => {
+					runGroups((groups) => focusGroup(groups, group.id));
+					void openTool(kind, 'focused');
+				}}
+			/>
+		);
 		const strip = (
 			<div
-				ref={pinned ? pinnedStrip : focused ? documentStrip : undefined}
+				ref={inToolbar ? headStrip : focused ? documentStrip : undefined}
 				className={
-					pinned
+					inToolbar
 						? `${tabStripStyles.tabs} ${tabStripStyles.run} ${tabStripStyles.fade}`
 						: `${tabStripStyles.tabs} ${tabStripStyles.documents}`
 				}
@@ -2825,7 +2953,7 @@ export function TaskView({
 						setStripTarget(null);
 				}}
 				onDrop={(event) => stripDrop(event, group)}
-				{...(pinned
+				{...(inToolbar
 					? {}
 					: {
 							role: 'tablist',
@@ -2833,22 +2961,8 @@ export function TaskView({
 							onKeyDown: documentStripKeys,
 						})}>
 				{shownTabs.map((tab, index) => {
-					const buffer =
-						tab.kind === 'file'
-							? editorTabs.find((model) => model.document.id === tab.target)
-							: null;
-					const overview = tab.target.startsWith('overview:') ? tab.target.split(':')[1] : null,
-						prFile = tab.target.startsWith('pr:') ? tab.target.split(':')[1] : null,
-						commit = tab.target.startsWith('history:') ? tab.target.split(':')[1] : null,
-						tail = tails.get(tab.id),
-						opening =
-							!!(prFile || overview) &&
-							prFileOpening?.key === tab.target &&
-							prFileOpening.phase !== 'failed';
-					// spec/task-window-workspace#work-area: a browser tab the agent acts on, or just acted on.
-					const agent = tab.kind === 'browser' ? browserInfo?.[tab.target]?.agent : undefined,
-						mark = agent ? agentMark(agent, tick || Date.now()) : null,
-						tool = isToolTab(tab) ? toolTabName(locale, tab, browserInfo) : null;
+					const { buffer, overview, agent, agentState: mark, tool, ...face } = tabFace(tab),
+						tail = tails.get(tab.id);
 					const step = agent && (agent.waiting ?? agent.acting ?? agent.step);
 					// spec/browser-and-simulator#tab-sound: a browser tab that plays sound, or that the person muted, shows the speaker.
 					const sound = tab.kind === 'browser' ? browserInfo?.[tab.target] : undefined;
@@ -2856,7 +2970,7 @@ export function TaskView({
 						<DocumentTabView
 							key={tab.id}
 							selected={shownId === tab.id}
-							name={tool ?? (overview ? t(locale, 'Overview') : (tab.path.split('/').at(-1) ?? ''))}
+							name={face.name}
 							tail={tail}
 							label={
 								tool ??
@@ -2872,35 +2986,7 @@ export function TaskView({
 									? `${t(locale, 'Agent in the browser')} · ${agentStepText(locale, step, mark === 'waiting')}`
 									: (tool ?? (overview ? `${t(locale, 'Overview')} · #${overview}` : tab.path))
 							}
-							icon={
-								opening ? (
-									<span
-										className={tabStripStyles.opening}
-										data-opening
-										role="img"
-										aria-label={t(locale, 'Opening…')}>
-										<Glyph name="check-run" size={12} />
-									</span>
-								) : overview ? (
-									<span className={tabStripStyles.glyph}>
-										<Glyph name="pr-branch" size={14} />
-									</span>
-								) : tab.kind === 'diff' && !prFile && !commit ? (
-									<span className={tabStripStyles.diffSign}>±</span>
-								) : isToolTab(tab) ? (
-									mark === 'acting' || mark === 'waiting' ? (
-										<span className={tabStripStyles.glyph}>
-											<Glyph name="agent-spinner" size={12} />
-										</span>
-									) : (
-										<span className={tabStripStyles.glyph}>
-											<Glyph name={toolGlyph[tab.kind]} size={12} />
-										</span>
-									)
-								) : (
-									<FileIcon name={tab.path.split('/').at(-1) ?? tab.path} />
-								)
-							}
+							icon={face.icon}
 							badges={
 								<>
 									{(mark === 'acting' || mark === 'waiting') && (
@@ -2915,9 +3001,7 @@ export function TaskView({
 									)}
 								</>
 							}
-							mark={
-								overview || prFile ? `#${overview ?? prFile}` : commit ? `@${commit}` : undefined
-							}
+							mark={face.mark}
 							conflict={
 								!!(buffer
 									? conflictMarked(buffer.state.doc)
@@ -3000,38 +3084,53 @@ export function TaskView({
 				{stripTarget?.group === group.id && stripTarget.index === group.documents.length && (
 					<span className={tabStripStyles.dropEnd} />
 				)}
-				<StripTools
-					group={group.id}
-					locale={locale}
-					hint={shortcutHint(t(locale, 'Task tools'), 'tools')}
-					menu={toolsMenu}
-					onNew={(kind) => {
-						runGroups((groups) => focusGroup(groups, group.id));
-						void openTool(kind, 'focused');
-					}}
-				/>
+				{!inToolbar && tools}
 			</div>
 		);
-		return pinned ? (
+		return inToolbar ? (
 			<div
-				className={`${tabStripStyles.tabs} ${tabStripStyles.documents} ${tabStripStyles.pinned}`}
+				className={`${tabStripStyles.tabs} ${tabStripStyles.documents} ${tabStripStyles.pinned} ${tabStripStyles.inToolbar}`}
 				data-size="s"
 				data-toast-avoid
 				data-group-focused={focused}
 				role="tablist"
 				aria-label={t(locale, 'Documents')}
 				onKeyDown={documentStripKeys}>
-				{chatTabNode(group, focused)}
+				{pinned && chatTabNode(group, focused)}
 				{/* spec/task-window-workspace#two-columns (chat only): no file tabs — Tools follows the Chat tab without a divider. */}
-				{group.documents.length > 0 && (
+				{pinned && group.documents.length > 0 && (
 					<span className={tabStripStyles.pinSep} aria-hidden="true" />
 				)}
 				{strip}
+				{tools}
+				{hiddenTabs > 0 && <TabsMenu locale={locale} hidden={hiddenTabs} groups={allTabs()} />}
 			</div>
 		) : (
 			strip
 		);
 	};
+	/** spec/task-window-workspace#tabs-in-the-toolbar: the work area's tabs by group, without the group under the chat. */
+	const allTabs = () =>
+		groupLeaves(workRoot)
+			.map((group) => ({
+				id: group.id,
+				rows: group.documents.filter(tabOn).map((tab) => {
+					const face = tabFace(tab),
+						slash = tab.path.lastIndexOf('/');
+					return {
+						id: tab.id,
+						name: face.name,
+						detail:
+							face.mark ?? (!isToolTab(tab) && slash > 0 ? tab.path.slice(0, slash) : undefined),
+						icon: face.icon,
+						dirty: !!face.buffer?.dirty,
+						agent: !!face.agentState,
+						shown: group.activeDocument === tab.id,
+						run: () => showTab(tab),
+					};
+				}),
+			}))
+			.filter((group) => group.rows.length > 0);
 	const passiveDocument = (group: EditorGroup) => {
 		const tab = group.documents.find((item) => item.id === group.activeDocument),
 			activate = () => runGroups((groups) => focusGroup(groups, group.id));
@@ -3085,7 +3184,9 @@ export function TaskView({
 				aria-label={t(locale, 'Editor group')}
 				data-editor-group={group.id}
 				data-focused={focused}>
-				{documentTabStrip(group, focused)}
+				{headGroup?.id === group.id
+					? tabsSlot && createPortal(documentTabStrip(group, focused), tabsSlot)
+					: documentTabStrip(group, focused)}
 				{focused && closingNotice}
 				<div
 					className={groupStyles.body}
@@ -3124,6 +3225,163 @@ export function TaskView({
 			</div>
 		);
 	};
+	/** spec/task-window-workspace#one-column: with only the panel on Changes, the file whose diff stands beside the list; the first of the list until one is chosen. */
+	const repoOrder = reposState.repos?.data?.scopes.map((scope) => scope.id) ?? [];
+	const alonePreview =
+		panelAlone && panel === 'changes' && changesView === 'diff' && !panelWindows.includes('changes')
+			? (changes?.files.find((item) => `${item.scopeId}/${item.path}` === aloneChange) ??
+				repoOrder.map((id) => changes?.files.find((item) => item.scopeId === id)).find(Boolean) ??
+				changes?.files[0] ??
+				null)
+			: null;
+	/** The panel's edge: on its left beside other columns, on its right beside its own diff. */
+	const panelHandle = (edge: 'start' | 'end') => (
+		<ResizeHandle
+			{...(edge === 'end' ? { edge } : {})}
+			label={t(locale, 'Resize files panel')}
+			value={columnWidth('changesWidth')}
+			min={200}
+			max={500}
+			onChange={(value) => resizeTask('changesWidth', value)}
+			onCommit={saveLayout}
+		/>
+	);
+	/** Tabs in the toolbar: the first group's strip, or the list of a hidden work area's tabs. */
+	const headerTabs = !!headGroup || (!middleShown && workTabs.some(tabOn));
+	const needsYou =
+		pending.permissions.length > 0 || pending.questions.length > 0 || pending.proposals.length > 0;
+	// spec/task-window-workspace#agent-line: the conversation in one line while the chat is not on screen.
+	const lineHere = !mainTree && !chatOnScreen && !needsPreparation && hasAgentLine(task),
+		lineShown = lineHere && agentLine;
+	const openChat = () => setTask({ surface: 'chat', focusComposer: true });
+	const lineView = agentLineView(locale, task, pending, {
+		running: agentBusy,
+		unread: chatUnread,
+	});
+	/** The text of the line: the question's own answer, a refusal with what to do instead, or a message into or after the turn. */
+	async function sendFromLine(text: string) {
+		try {
+			if (lineView.kind === 'question') {
+				await window.brigadir.sendCommand(task, {
+					kind: 'answerQuestion',
+					id: lineView.question.id,
+					answer: { labels: [], text },
+				});
+				return true;
+			}
+			if (lineView.kind === 'permission')
+				await window.brigadir.sendCommand(task, {
+					kind: 'answerPermission',
+					id: lineView.request.id,
+					optionId:
+						lineView.request.options.find((option) => option.kind === 'reject_once')?.id ?? null,
+				});
+			await deliverPrompt(task, text, undefined, agentBusy);
+			return true;
+		} catch {
+			fail('Could not send the message.');
+			return false;
+		}
+	}
+	const requestCards = (place: 'top' | 'line') => (
+		<div
+			className={styles.pending}
+			data-place={place}
+			role="group"
+			aria-label={t(locale, 'Needs you')}>
+			{pending.permissions.map((request) => {
+				const plan = isPlanApproval(request)
+					? planApprovalText(request, records, Number.MAX_SAFE_INTEGER)
+					: null;
+				return plan !== null && task.transport !== 'terminal' ? (
+					<PlanApprovalNotice
+						key={request.id}
+						text={plan}
+						task={task}
+						locale={locale}
+						onChat={() => setSurface('chat')}
+					/>
+				) : (
+					<PermissionCard
+						key={request.id}
+						request={request}
+						locale={locale}
+						disabled={!connected || answering}
+						send={(command) => {
+							void answer(command);
+						}}
+						// spec/task-window-workspace#two-columns: Deny · Allow · Open chat — the way back while the chat is not on screen.
+						{...(!chatOnScreen ? { onChat: () => setSurface('chat') } : {})}
+					/>
+				);
+			})}
+			{pending.questions.map((question) => (
+				<Question
+					key={question.id}
+					question={question}
+					body={
+						<QuestionText id={question.id} text={question.question} task={task} locale={locale} />
+					}
+					locale={locale}
+					disabled={!connected || answering}
+					answer={answers[question.id] ?? { labels: [], text: '' }}
+					onChange={(answer) =>
+						setTask((state) => ({ answers: { ...state.answers, [question.id]: answer } }))
+					}
+					send={(command) => {
+						void answer(command);
+					}}
+				/>
+			))}
+			{pending.proposals.map((proposal) => (
+				<TaskProposalCard
+					key={proposal.id}
+					proposal={proposal}
+					task={task}
+					locale={locale}
+					disabled={!connected}
+					onSheet={onProposal}
+				/>
+			))}
+		</div>
+	);
+	const agentLineNode = lineShown && (
+		<>
+			{lineView.kind === 'requests' && requestsShown && requestCards('line')}
+			<AgentLine
+				task={task}
+				locale={locale}
+				view={lineView}
+				draft={agentLineDraft}
+				disabled={!connected || answering}
+				requestsShown={requestsShown}
+				onDraft={(agentLineDraft) => setTask({ agentLineDraft })}
+				onAnswer={(command) => void answer(command)}
+				onSend={sendFromLine}
+				onStop={() => {
+					void window.brigadir
+						.sendCommand(task, { kind: 'cancel' })
+						.catch(() => fail('Could not stop the turn.'));
+				}}
+				onRequests={() => setRequestsShown((shown) => !shown)}
+				onChat={openChat}
+				onHide={() => {
+					setTask({ agentLine: false });
+					// The focus goes where the line comes back from (spec/task-window#hide-controls).
+					requestAnimationFrame(() =>
+						toolbar.current?.querySelector<HTMLElement>('[data-switches] [data-menu]')?.focus()
+					);
+				}}
+			/>
+		</>
+	);
+	const quickTaskBar = mainTree && (
+		<QuickTaskBar
+			locale={locale}
+			branch={treeScope?.branch ?? null}
+			open={() => onQuickTask?.({ scopeId: mainTree.scopeId ?? treeScope?.id ?? null })}
+		/>
+	);
 	const content = (
 		<section
 			ref={view}
@@ -3145,61 +3403,86 @@ export function TaskView({
 					data-pill
 					data-labels={toolbarLabels === 'labels' && wideToolbar}
 					aria-label={t(locale, 'View')}>
-					<div className={styles.title}>
-						<h1>{mainTree ? projectName : task.title}</h1>
-						{mainTree ? (
-							<span>
-								{t(locale, 'main tree')}
-								{treeScope ? ` · ${treeScope.name === '.' ? projectName : treeScope.name}` : ''}
-							</span>
-						) : (
-							<TaskRepoLine
-								links={
-									isPRAgent(task) && modules.pullRequests ? (
-										// spec/pull-requests-and-ci#pr-agent-column: the full view's way back to the PR.
-										<Button size="s" variant="ghost" onClick={() => void openPRAgentTask(task)}>
-											<Glyph name="pr-branch" size={11} />
-											{t(locale, 'PR #{n}').replace('{n}', String(task.prReview!.number))}
-										</Button>
-									) : (
-										<TaskLinksChip task={task} locale={locale} open={onOpenTask} />
-									)
-								}
-								status={
-									task.archived
-										? t(locale, 'in the archive')
-										: task.status === 'completed'
-											? t(locale, 'Completed task')
-											: task.status === 'backlog'
-												? t(locale, 'Backlog')
-												: task.status === 'failed' && task.failure === 'auth'
-													? t(locale, '{agent} sign-in needed').replace(
-															'{agent}',
-															task.provider === 'codex' ? 'Codex' : 'Claude'
-														)
-													: t(
-															locale,
-															task.status === 'rate-limited'
-																? 'Rate limited'
-																: task.status === 'preparing'
-																	? 'Preparing…'
-																	: task.status === 'working'
-																		? 'Working'
-																		: task.status === 'needs-you'
-																			? 'Needs you'
-																			: task.status === 'done'
-																				? 'Done'
-																				: task.status === 'failed'
-																					? 'Error'
-																					: task.status === 'interrupted'
-																						? 'Interrupted'
-																						: 'Queued'
-														)
-								}
-							/>
-						)}
+					<div
+						className={styles.lead}
+						data-tabs={headerTabs || undefined}
+						data-sized={(headerTabs && chatVisible && middleShown) || undefined}
+						style={
+							headerTabs && chatVisible && middleShown ? { flexBasis: chatNow - 18 } : undefined
+						}>
+						<div className={styles.title} data-toolbar-title>
+							<h1>{mainTree ? projectName : task.title}</h1>
+							{mainTree ? (
+								<span>
+									{t(locale, 'main tree')}
+									{treeScope ? ` · ${treeScope.name === '.' ? projectName : treeScope.name}` : ''}
+								</span>
+							) : (
+								<TaskRepoLine
+									links={
+										isPRAgent(task) && modules.pullRequests ? (
+											// spec/pull-requests-and-ci#pr-agent-column: the full view's way back to the PR.
+											<Button size="s" variant="ghost" onClick={() => void openPRAgentTask(task)}>
+												<Glyph name="pr-branch" size={11} />
+												{t(locale, 'PR #{n}').replace('{n}', String(task.prReview!.number))}
+											</Button>
+										) : (
+											<TaskLinksChip task={task} locale={locale} open={onOpenTask} />
+										)
+									}
+									status={
+										task.archived
+											? t(locale, 'in the archive')
+											: task.status === 'completed'
+												? t(locale, 'Completed task')
+												: task.status === 'backlog'
+													? t(locale, 'Backlog')
+													: task.status === 'failed' && task.failure === 'auth'
+														? t(locale, '{agent} sign-in needed').replace(
+																'{agent}',
+																task.provider === 'codex' ? 'Codex' : 'Claude'
+															)
+														: t(
+																locale,
+																task.status === 'rate-limited'
+																	? 'Rate limited'
+																	: task.status === 'preparing'
+																		? 'Preparing…'
+																		: task.status === 'working'
+																			? 'Working'
+																			: task.status === 'needs-you'
+																				? 'Needs you'
+																				: task.status === 'done'
+																					? 'Done'
+																					: task.status === 'failed'
+																						? 'Error'
+																						: task.status === 'interrupted'
+																							? 'Interrupted'
+																							: 'Queued'
+															)
+									}
+								/>
+							)}
+						</div>
+						<span className={styles.fixed} data-toolbar-fixed>
+							<IconButton
+								label={t(locale, 'Search Everywhere')}
+								hint={shortcutHint(t(locale, 'Search Everywhere'), 'search')}
+								onClick={onSearch}>
+								<Glyph name="search" size={15} />
+							</IconButton>
+						</span>
 					</div>
-					{/* spec/search-menus-and-commands#project-commands, spec/task-window-workspace#work-area: title · Commands · Agents · Search · Tools · Layout; Commands and Agents leave for «…». */}
+					{headerTabs && (
+						<div
+							ref={setTabsSlot}
+							className={styles.tabsSlot}
+							data-toolbar-tabs
+							data-beside={(chatVisible && middleShown) || undefined}>
+							{!middleShown && <TabsMenu locale={locale} hidden={null} groups={allTabs()} />}
+						</div>
+					)}
+					{/* spec/search-menus-and-commands#project-commands, spec/task-window-workspace#work-area: title · Search · tabs · Commands · Agents · Tools · Layout; Commands and Agents leave for «…». */}
 					{modules.commands && shownInToolbar('commands') && (
 						<CommandsButton
 							task={task}
@@ -3216,17 +3499,6 @@ export function TaskView({
 						</span>
 					)}
 					<span className={styles.fixed} data-toolbar-fixed>
-						{/* 1 × 16 px rules round Search, between the task's buttons and the window's. */}
-						{((modules.commands && shownInToolbar('commands')) || shownInToolbar('agents')) && (
-							<span className={styles.rule} aria-hidden="true" />
-						)}
-						<IconButton
-							label={t(locale, 'Search Everywhere')}
-							hint={shortcutHint(t(locale, 'Search Everywhere'), 'search')}
-							onClick={onSearch}>
-							<Glyph name="search" size={15} />
-						</IconButton>
-						<span className={styles.rule} aria-hidden="true" />
 						{moreEntries.length > 0 && (
 							<ToolbarMore
 								locale={locale}
@@ -3263,7 +3535,16 @@ export function TaskView({
 							taskColumns={mainTree ? null : taskColumns}
 							onColumns={setTaskColumns}
 							tabs={workTabs.length}
-							unsaved={unsaved}
+							chatDot={
+								lineHere &&
+								!agentLine &&
+								!two &&
+								(chatTabShows === 'waiting' || chatTabShows === 'unread')
+									? chatTabShows
+									: null
+							}
+							agentLine={lineHere ? agentLine : null}
+							onAgentLine={() => setTask({ agentLine: !agentLine })}
 							kbd={accelerator}
 							onToggle={toggleLayout}
 							onShowAll={showAll}
@@ -3271,73 +3552,8 @@ export function TaskView({
 						/>
 					</span>
 				</header>
-				{/* spec/task-window-workspace#two-columns: two columns — the same row over the document while a file, not the Chat tab, is shown. */}
-				{(!chatOnScreen || task.transport === 'terminal') &&
-					(pending.permissions.length > 0 ||
-						pending.questions.length > 0 ||
-						pending.proposals.length > 0) && (
-						<div className={styles.pending} aria-label={t(locale, 'Needs you')}>
-							{pending.permissions.map((request) => {
-								const plan = isPlanApproval(request)
-									? planApprovalText(request, records, Number.MAX_SAFE_INTEGER)
-									: null;
-								return plan !== null && task.transport !== 'terminal' ? (
-									<PlanApprovalNotice
-										key={request.id}
-										text={plan}
-										task={task}
-										locale={locale}
-										onChat={() => setSurface('chat')}
-									/>
-								) : (
-									<PermissionCard
-										key={request.id}
-										request={request}
-										locale={locale}
-										disabled={!connected || answering}
-										send={(command) => {
-											void answer(command);
-										}}
-										// spec/task-window-workspace#two-columns: Deny · Allow · Open chat — the way back while the chat is not on screen.
-										{...(!chatOnScreen ? { onChat: () => setSurface('chat') } : {})}
-									/>
-								);
-							})}
-							{pending.questions.map((question) => (
-								<Question
-									key={question.id}
-									question={question}
-									body={
-										<QuestionText
-											id={question.id}
-											text={question.question}
-											task={task}
-											locale={locale}
-										/>
-									}
-									locale={locale}
-									disabled={!connected || answering}
-									answer={answers[question.id] ?? { labels: [], text: '' }}
-									onChange={(answer) =>
-										setTask((state) => ({ answers: { ...state.answers, [question.id]: answer } }))
-									}
-									send={(command) => {
-										void answer(command);
-									}}
-								/>
-							))}
-							{pending.proposals.map((proposal) => (
-								<TaskProposalCard
-									key={proposal.id}
-									proposal={proposal}
-									task={task}
-									locale={locale}
-									disabled={!connected}
-									onSheet={onProposal}
-								/>
-							))}
-						</div>
-					)}
+				{/* spec/terminal-and-cli-agents#cli-transport: the CLI's screen does not carry the requests of Brigadir's own tools; their cards stand over it. */}
+				{chatOnScreen && task.transport === 'terminal' && needsYou && requestCards('top')}
 
 				{/* spec/notifications-slack-notes-and-schedules#repo-contention: contention is a chip in the composer and the Changes heading, not a banner; a read-only violation stays here. */}
 				<div ref={taskBody} className={styles.body} data-columns={threeColumns ? 3 : 2}>
@@ -3394,7 +3610,7 @@ export function TaskView({
 							)}
 						</>
 					)}
-					{(middleShown || emptyPlace) && (
+					{(middleShown || (emptyPlace && !panelAlone)) && (
 						<div
 							className={styles.surface}
 							data-task-documents={middleShown || undefined}
@@ -3405,7 +3621,7 @@ export function TaskView({
 								<EmptyPlace variant={mainTree ? 'main-tree' : 'task'} actions={emptyActions} />
 							) : (
 								<GroupTree
-									node={underChat && groups.root.kind === 'split' ? groups.root.first : groups.root}
+									node={workRoot}
 									locale={locale}
 									onResize={(split, ratio) =>
 										runGroups((groups) => resizeSplit(groups, split, ratio))
@@ -3413,8 +3629,9 @@ export function TaskView({
 									leaf={documentGroup}
 								/>
 							)}
-							{/* Under the document, or under the empty state with neither the chat nor the work area. */}
+							{/* Under the document, or under the empty state with no column at all. */}
 							{showReviewFooter && reviewFooter}
+							{agentLineNode}
 							{/* spec/task-window-workspace#work-area: a tab of the group under the chat dragged here brings the group back. */}
 							{underChat && (
 								<ColumnDropTarget
@@ -3425,32 +3642,22 @@ export function TaskView({
 									onDrop={() => setTask({ bottomUnderChat: false })}
 								/>
 							)}
-							{mainTree && (
-								<QuickTaskBar
-									locale={locale}
-									branch={treeScope?.branch ?? null}
-									open={() => onQuickTask?.({ scopeId: mainTree.scopeId ?? treeScope?.id ?? null })}
-								/>
-							)}
+							{quickTaskBar}
 						</div>
 					)}
 					{panelOpen && (
 						<>
-							<ResizeHandle
-								label={t(locale, 'Resize files panel')}
-								value={columnWidth('changesWidth')}
-								min={200}
-								max={500}
-								onChange={(value) => resizeTask('changesWidth', value)}
-								onCommit={saveLayout}
-							/>
+							{!panelAlone && panelHandle('start')}
 							<aside
 								ref={changesPanel}
+								data-alone={panelAlone || undefined}
+								data-beside={!!alonePreview || undefined}
 								data-task-right
 								data-menu-find={panel !== 'files' || undefined}
 								style={{
-									width: columnWidth('changesWidth'),
-									minWidth: panel === 'changes' ? (changesMinimum ?? undefined) : undefined,
+									width: panelAlone && !alonePreview ? undefined : columnWidth('changesWidth'),
+									minWidth:
+										panel === 'changes' && !panelAlone ? (changesMinimum ?? undefined) : undefined,
 								}}
 								className={styles.changes}
 								aria-label={t(locale, 'Changes')}
@@ -3519,8 +3726,21 @@ export function TaskView({
 											task={task}
 											locale={locale}
 											projectName={projectName}
-											data={panelData}
-											host={panelHost}
+											data={
+												alonePreview ? { ...panelData, activeChange: alonePreview.id } : panelData
+											}
+											host={
+												alonePreview
+													? {
+															...panelHost,
+															selectChange: setAloneChange,
+															whyChange: (fileId, key) => {
+																setAloneChange(key);
+																setTask({ whyFile: fileId });
+															},
+														}
+													: panelHost
+											}
 											onChangesHeader={setChangesHeader}
 											headerEnd={
 												canDetachPanel && (
@@ -3536,9 +3756,35 @@ export function TaskView({
 									)}
 								</SurfaceBoundary>
 							</aside>
+							{/* spec/task-window-workspace#one-column: the panel alone on Changes shows the chosen file's diff beside its list. */}
+							{alonePreview && (
+								<>
+									{panelHandle('end')}
+									<div className={styles.aloneDiff} data-panel-diff>
+										<SurfaceBoundary surface="documents" locale={locale} resetKey={alonePreview.id}>
+											<ChangeDiff
+												key={alonePreview.id}
+												task={task}
+												file={alonePreview}
+												locale={locale}
+												onOpenEditor={(fileId, line) => void openEditor(fileId, true, line)}
+												onReload={() => void load()}
+												compose={compose}
+											/>
+										</SurfaceBoundary>
+									</div>
+								</>
+							)}
 						</>
 					)}
 				</div>
+				{panelAlone && (
+					<>
+						{showReviewFooter && reviewFooter}
+						{agentLineNode}
+						{quickTaskBar}
+					</>
+				)}
 				{commitDialog && <CommitDialog task={task} locale={locale} agentBusy={agentBusy} />}
 				{conflictsDialog && (
 					<ConflictsDialog

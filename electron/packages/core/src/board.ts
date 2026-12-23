@@ -1,10 +1,16 @@
+import { brigadirBotId, type BotView } from './bots';
 import type { AgentTask, TaskStatus } from './workspace';
 /** spec/projects-and-board#board revision: three columns in work order; the same grouping serves the list. */
 export const boardColumns = ['backlog', 'progress', 'completed'] as const;
 export type BoardColumn = (typeof boardColumns)[number];
-export type ProjectView = 'board' | 'list';
+/** spec/projects-and-board#board: `route` — the stages of every task; `team` — the tasks by who runs them. */
+export const projectViews = ['route', 'team'] as const;
+export type ProjectView = (typeof projectViews)[number];
 export const isProjectView = (value: unknown): value is ProjectView =>
-	value === 'board' || value === 'list';
+	projectViews.includes(value as ProjectView);
+/** A saved view; the values of the board of statuses and its list read as `route`. */
+export const readProjectView = (value: unknown): ProjectView | null =>
+	isProjectView(value) ? value : value === 'board' || value === 'list' ? 'route' : null;
 export function boardColumn(status: TaskStatus): BoardColumn {
 	return status === 'backlog' ? 'backlog' : status === 'completed' ? 'completed' : 'progress';
 }
@@ -37,6 +43,57 @@ export function boardSections(
 		waiting(task) ? attention['needs-you'] : attention[task.status];
 	sections.progress.sort((a, b) => rank(a) - rank(b) || byActivity(a, b));
 	return sections;
+}
+/** spec/projects-and-board#team: the two columns that are not a bot's; a bot's column is its id. */
+export const backlogColumn = ':backlog';
+export const youColumn = ':you';
+export type TeamColumn = {
+	id: string;
+	view: BotView | null;
+	/** In the board's order; without the completed ones. */ tasks: AgentTask[];
+	/** Completed in the last seven days, the archived ones included. */ completed: number;
+};
+/**
+ * spec/projects-and-board#team-columns: the backlog, the person, then every bot that works in the project (`null` — in any). Brigadir and
+ * a bot without the project have a column only while they have tasks here; the tasks of a deleted bot stand under the person.
+ */
+export function teamColumns({
+	tasks,
+	bots,
+	projectId,
+	now,
+	waiting = () => false,
+}: {
+	tasks: readonly AgentTask[];
+	bots: readonly BotView[];
+	projectId: string | null;
+	now: number;
+	waiting?: (task: AgentTask) => boolean;
+}): TeamColumn[] {
+	const owner = (task: AgentTask) =>
+		bots.some(({ bot }) => bot.id === task.startedBy?.bot) ? task.startedBy!.bot : youColumn;
+	const { backlog, progress, completed } = boardSections(tasks, waiting);
+	const since = new Date(now - 7 * 86_400_000).toISOString(),
+		column = (id: string, view: BotView | null): TeamColumn => ({
+			id,
+			view,
+			tasks: progress.filter((task) => owner(task) === id),
+			completed: completed.filter(
+				(task) => owner(task) === id && (task.completedAt ?? task.updatedAt ?? '') >= since
+			).length,
+		});
+	return [
+		{ id: backlogColumn, view: null, tasks: backlog, completed: 0 },
+		column(youColumn, null),
+		...bots
+			.map((view) => column(view.bot.id, view))
+			.filter(
+				({ view, tasks }) =>
+					tasks.length > 0 ||
+					(view!.bot.id !== brigadirBotId &&
+						(projectId === null || view!.bot.projects.includes(projectId)))
+			),
+	];
 }
 /** Every allowed drop is an existing action (spec/projects-and-board#board); everything else is refused visibly. */
 export type BoardMove = 'start' | 'await-input' | 'stop-complete' | 'stop-backlog';

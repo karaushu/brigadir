@@ -2,6 +2,7 @@ import { isTaskOwnTokens, isTokenBudget, isTokenHold } from './task-tokens';
 import { isRateReset } from './rate-limit';
 import { isTaskArchive, type TaskArchive } from './archive';
 import { isPRRef, type PRRef } from './forge';
+import { isTaskRoute } from './task-route';
 import { isTaskKey, type TaskKey } from './session';
 import { isAgentOption, type AgentOption } from './agent';
 import { isTaskLaunch, isTaskPreparation, type TaskLaunch, type TaskPreparation } from './launch';
@@ -172,6 +173,8 @@ export type AgentTask = {
 	changeSummary?: { additions: number; deletions: number };
 	/** `scopeId` (spec/tasks#agent-worktrees): a checkout of the root's repo from outside the project stands for the root. */
 	taskTree?: { branch: string | null; worktree: boolean; scopeId?: string };
+	/** spec/projects-and-board#route-record: who passed its stages, kept by the host. */ route?: import('./task-route').TaskRoute;
+	/** spec/tasks#merge-completes: the pull request whose merge completed the task; it does so once. */ mergedPR?: string;
 	pinned?: boolean;
 	rateLimit?: { resetsAt: number | null } | null;
 	/** spec/agents-and-providers#sign-in-recovery: the last failure was the agent's sign-in; a new turn or session clears it. */ failure?:
@@ -388,6 +391,9 @@ export function isAgentTask(value: unknown): value is AgentTask {
 				(value.taskTree.scopeId === undefined || typeof value.taskTree.scopeId === 'string'))) &&
 		(value.crew === undefined || isCrewSpec(value.crew)) &&
 		(value.auto === undefined || isAutoTask(value.auto)) &&
+		(value.route === undefined || isTaskRoute(value.route)) &&
+		(value.mergedPR === undefined ||
+			(typeof value.mergedPR === 'string' && value.mergedPR.length <= 2048)) &&
 		(value.autonomy === undefined || value.autonomy === null || isAutonomyLevel(value.autonomy)) &&
 		(value.overBudget === undefined || typeof value.overBudget === 'boolean') &&
 		(value.reviewCrew === undefined || isCrewSpec(value.reviewCrew)) &&

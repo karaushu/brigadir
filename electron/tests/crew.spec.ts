@@ -460,8 +460,8 @@ test('shows the reviewer inside the foreman card and the check rows of both roun
 	}
 });
 
-/** spec/projects-and-board#person-tasks: the board and the list show the person's tasks; crew workers stay inside their foreman (spec/projects-and-board#project-screen, spec/projects-and-board#board). */
-test('the project board and list hide crew workers, count live ones on the foreman card and clear only what they show @area:tasks', async ({}, info) => {
+/** spec/projects-and-board#person-tasks: the project screen shows the person's tasks; crew workers stay inside their foreman (spec/projects-and-board#project-screen, spec/projects-and-board#route). */
+test('the project screen hides crew workers, counts live ones on the foreman card and clears only what it shows @area:tasks', async () => {
 	test.setTimeout(120000);
 	const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
 	const worker = (id: string, title: string, node: string, status: string, minutes: number) => ({
@@ -545,38 +545,30 @@ test('the project board and list hide crew workers, count live ones on the forem
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.locator('aside').getByRole('button', { name: 'admin', exact: true }).click();
 		const board = page.locator('[data-project-screen]'),
-			column = (name: string) => board.locator(`[data-board-column=${name}]`),
+			section = (name: string) => board.locator(`[data-route-section=${name}]`),
 			card = (id: string) => board.locator(`[data-board-task="${id}"]`);
 		const cards = async (name: string) =>
 			(
-				await column(name)
+				await section(name)
 					.locator('[data-board-task]')
 					.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-board-task')))
 			).sort();
 		await expect(card('live')).toBeVisible();
-		const shown = (id: string, title: string) => card(id).locator(`[title="${title}"]:visible`);
-		for (const view of ['Board', 'List'] as const) {
-			await board.getByRole('radio', { name: view, exact: true }).click();
-			await expect(board.locator('[data-view]')).toHaveAttribute('data-view', view.toLowerCase());
-			expect(await cards('progress')).toEqual(['live']);
-			expect(await cards('completed')).toEqual(['mine', 'orphan', 'shipped']);
-			expect(await cards('backlog')).toEqual([]);
-			await expect(column('completed').locator('h2')).toContainText('3');
-			await expect(column('progress').locator('h2')).toContainText('1');
-			// The limit counts every agent, the workers included (spec/tasks#launch-sheet): three of them hold one now.
-			await expect(column('progress').getByTitle('Concurrent agents', { exact: true })).toHaveText(
-				'3 / 4'
-			);
-			// The helmet and the number of live workers replace the worker cards (spec/projects-and-board#board).
-			await expect(shown('live', 'Brigadir').locator('[data-glyph=helmet]')).toBeVisible();
-			await expect(shown('live', 'Active workers')).toHaveText('3');
-			await expect(shown('shipped', 'Brigadir').locator('[data-glyph=helmet]')).toBeVisible();
-			await expect(shown('shipped', 'Active workers')).toHaveCount(0);
-			await expect(shown('mine', 'Agent').locator('[data-glyph=person]')).toBeVisible();
-			await expect(shown('orphan', 'Agent').locator('[data-glyph=person]')).toBeVisible();
-			await page.mouse.move(0, 0);
-			await board.screenshot({ path: info.outputPath(`${view.toLowerCase()}-light.png`) });
-		}
+		await section('completed')
+			.getByRole('button', { name: /^Completed/ })
+			.click();
+		await expect(card('mine')).toBeVisible();
+		expect(await cards('progress')).toEqual(['live']);
+		expect(await cards('completed')).toEqual(['mine', 'orphan', 'shipped']);
+		// The limit counts every agent, the workers included (spec/tasks#launch-sheet): three of them hold one now.
+		await expect(section('progress').getByTitle('Concurrent agents', { exact: true })).toHaveText(
+			'3 / 4'
+		);
+		// The team shows the same tasks of the person's: no worker has a card.
+		await board.getByRole('radio', { name: 'Team', exact: true }).click();
+		await expect(board.locator('[data-board-column=":you"] [data-board-task]')).toHaveCount(1);
+		await expect(card('live').getByTitle('Active workers', { exact: true })).toHaveText('3');
+		await board.getByRole('radio', { name: 'Route', exact: true }).click();
 		// The sidebar keeps the crew tree: the workers stay inside the foreman card (spec/crew-templates-and-editor#crew-editor).
 		const sidebarCard = page.locator('aside [data-crew-card=live]');
 		for (const id of ['wave0', 'wave1', 'logging', 'asks', 'review'])
@@ -588,24 +580,13 @@ test('the project board and list hide crew workers, count live ones on the forem
 			.click();
 		await page.getByRole('menuitemradio', { name: /^Needs you/ }).click();
 		expect(await cards('progress')).toEqual(['live']);
-		expect(await cards('completed')).toEqual([]);
+		await expect(section('completed')).toHaveCount(0);
 		await page
 			.locator('aside')
 			.getByRole('button', { name: /^Filter by status/ })
 			.click();
 		await page.getByRole('menuitemradio', { name: /^Needs you/ }).click();
-		await expect(card('mine')).toBeVisible();
-		await page.evaluate(async () => {
-			const { settings } = await window.brigadir.readSettings();
-			await window.brigadir.saveSettings({ ...settings, appearance: 'dark' });
-		});
-		await board.getByRole('radio', { name: 'Board', exact: true }).click();
-		await page.waitForTimeout(270);
-		await page.mouse.move(0, 0);
-		await board.screenshot({ path: info.outputPath('board-dark.png') });
-		await board.getByRole('radio', { name: 'List', exact: true }).click();
-		await page.waitForTimeout(270);
-		await board.screenshot({ path: info.outputPath('list-dark.png') });
+		await expect(section('completed')).toBeVisible();
 		// The bridge call behind the removed «Clear the list» button still removes the three visible tasks; the shipped foreman takes its worker, the live foreman keeps its accepted ones.
 		await app.evaluate(({ dialog }) => {
 			(globalThis as any).clearPrompts = [];
@@ -616,7 +597,8 @@ test('the project board and list hide crew workers, count live ones on the forem
 		});
 		await page.evaluate(() => window.brigadir.clearCompletedTasks(null));
 		await page.reload();
-		await expect(column('completed').locator('[data-board-task]')).toHaveCount(0);
+		await expect(card('live')).toBeVisible();
+		await expect(section('completed')).toHaveCount(0);
 		const prompt = await app.evaluate(
 			() => (globalThis as any).clearPrompts[0] as { message: string; detail: string }
 		);
@@ -634,8 +616,8 @@ test('the project board and list hide crew workers, count live ones on the forem
 	}
 });
 
-/** spec/crew#attention: a worker waiting for the person lifts needs-you onto its foreman on the board, in the list and in the sidebar. */
-test('a waiting worker marks its foreman needs-you on the board, the list and the sidebar @area:tasks', async ({}, info) => {
+/** spec/crew#attention: a worker waiting for the person lifts needs-you onto its foreman on the project screen and in the sidebar. */
+test('a waiting worker marks its foreman needs-you on the project screen and in the sidebar @area:tasks', async () => {
 	test.setTimeout(120000);
 	const at = (minutes: number) => new Date(Date.now() - minutes * 60000).toISOString();
 	const worker = (id: string, foreman: string, node: string, status: string, minutes: number) => ({
@@ -709,22 +691,17 @@ test('a waiting worker marks its foreman needs-you on the board, the list and th
 			await expect(card('live')).toBeVisible();
 		};
 		await open();
-		for (const view of ['Board', 'List']) {
-			await board.getByRole('radio', { name: view, exact: true }).click();
-			await expect(board.locator('[data-view]')).toHaveAttribute('data-view', view.toLowerCase());
-			// The foreman keeps its own state line and carries the needs-you mark of a task that waits itself.
-			await expect(card('live')).toHaveAttribute('data-crew-attention', 'needs-you');
-			await expect(card('live')).toHaveAttribute('data-status', 'done');
-			await expect(card('calm')).not.toHaveAttribute('data-crew-attention');
-			// In progress puts it among needs-you: the two waiting cards first, then the quiet ones (activity orders inside).
-			const order = await board
-				.locator('[data-board-column=progress] [data-board-task]')
-				.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-board-task')));
-			expect(order.slice(0, 2).sort()).toEqual(['blocked', 'live']);
-			expect(order.slice(2).sort()).toEqual(['calm', 'quiet']);
-			await page.mouse.move(0, 0);
-			await board.screenshot({ path: info.outputPath(`${view.toLowerCase()}-attention.png`) });
-		}
+		const waits = (id: string) => board.locator(`[data-route-row=${id}][data-waits]`);
+		await expect(waits('live')).toBeVisible();
+		await expect(waits('calm')).toHaveCount(0);
+		// In progress puts the two waiting tasks first (activity orders inside).
+		const order = await board
+			.locator('[data-route-section=progress] [data-board-task]')
+			.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-board-task')));
+		expect(order.slice(0, 2).sort()).toEqual(['blocked', 'live']);
+		await board.getByRole('radio', { name: 'Team', exact: true }).click();
+		await expect(card('live')).toHaveAttribute('data-crew-attention', 'needs-you');
+		await expect(card('calm')).not.toHaveAttribute('data-crew-attention');
 		// Sidebar (spec/sidebar#project-groups): a waiting worker marks its foreman; folding the card hides its workers.
 		await expect(aside.locator('[data-crew-card=live]')).toHaveAttribute(
 			'data-crew-attention',

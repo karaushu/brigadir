@@ -129,6 +129,7 @@ describe('taskPR (spec/sidebar#pr-line)', () => {
 		const open = pr();
 		expect(taskPR(task({ root: ref(open) }), [item(open)])).toEqual({
 			number: 7,
+			review: { state: 'awaiting', who: null },
 			title: 'Cart: totals',
 			base: 'main',
 			stage: 'ready',

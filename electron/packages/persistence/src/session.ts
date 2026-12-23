@@ -494,6 +494,8 @@ export class SessionStore {
 				| 'crew'
 				| 'auto'
 				| 'autonomy'
+				| 'route'
+				| 'mergedPR'
 				| 'overBudget'
 				| 'reviewCrew'
 				| 'crewTaskId'
@@ -556,6 +558,17 @@ export class SessionStore {
 			const { preparation, worktreeBranch, ...task } = doc.task as AgentTask;
 			void preparation;
 			void worktreeBranch;
+			if (!isAgentTask(task)) throw new Error('Invalid task');
+			await atomicJson(path, { ...doc, task });
+		});
+	}
+	/** spec/bots#hand-task: the person starts a task a bot had. */
+	async clearStartedBy(key: TaskKey): Promise<void> {
+		const path = await safePath(await this.taskDir(key), 'task.json');
+		return serialTask(path, async () => {
+			const doc = await readDocument(path);
+			const { startedBy, ...task } = doc.task as AgentTask;
+			if (!startedBy) return;
 			if (!isAgentTask(task)) throw new Error('Invalid task');
 			await atomicJson(path, { ...doc, task });
 		});

@@ -25,6 +25,8 @@ import {
 	relativeAge,
 	projectColors,
 	sidebarTasks,
+	waitingForYouCount,
+	type TaskGrouping,
 	startedByMatches,
 	sidebarMatches,
 	type SidebarFilter,
@@ -58,7 +60,7 @@ import { QuotaButton } from './Quota';
 import { SectionsRail, SettingsTile } from './SectionsRail';
 import { SidebarPRs } from './SidebarPRs';
 import { SidebarNotes } from './SidebarNotes';
-import { AttentionPill } from './ui/AttentionPill';
+import { AttentionFilter, AttentionPill } from './ui/AttentionPill';
 import { SidebarBots } from './SidebarBots';
 import { SuggestionActions } from './ui/SuggestionRow';
 import { AllBots } from './BotOverview';
@@ -79,7 +81,7 @@ import { SchedulesScreen, useSchedules } from './SchedulesScreen';
 import { loadSectionFilter, usePRSection } from './pr-section';
 import { PRSection } from './PRSection';
 import { useBoardPRs } from './ProjectPRs';
-import { movedToPR, setTaskPRs, taskPRWaits, useTaskPRs } from './task-pr';
+import { setTaskPRs, taskPRWaits, useTaskPRs } from './task-pr';
 import { SidebarFilterButton } from './SidebarFilter';
 import { announceMenuContext, useMenuContext } from './menu-context';
 import { askRemoteChip, followRemote, remoteMachine, useRemote } from './remote-store';
@@ -149,16 +151,13 @@ import { ReviewLaunchHost, openReviewNotes } from './ReviewLaunch';
 import { Kit } from './Kit';
 import { SurfaceBoundary } from './ui/ErrorBoundary';
 import { Glyph } from './ui/Glyph';
-import { StatusIcon, Button, IconButton } from './ui/Controls';
+import { StatusIcon, Button, IconButton, Segments } from './ui/Controls';
 import { useNotificationPermission } from './use-notification-permission';
 import styles from './App.module.css';
 import { setSimulatorWaiting } from './simulator-waiting';
 import { CrewCard, TaskRow } from './SidebarTasks';
-import {
-	collapseCompleted,
-	loadCollapsedCompleted,
-	useCompletedCollapse,
-} from './completed-collapse';
+import { loadSidebarSections, setTaskGrouping, useSidebarSections } from './section-collapse';
+import { TaskSections } from './TaskSections';
 import { SkeletonRows } from './ui/Loading';
 
 /** spec/sidebar#pr-line: no PR list — one stable empty list, so the stages are not recomputed each render. */
@@ -223,103 +222,6 @@ function NotificationToast({
 	}, [permission, mode, locale]);
 	return null;
 }
-/**
- * spec/sidebar#done-rows: a completed task is a quiet 30 px row, not a card: tick, title, unread dot, archive-soon clock, age. The row hovers as a whole;
- * under the pointer or focus the age gives way to the «Archive» button (its own hover), when the task can go to the archive (spec/tasks#archive).
- * The primary button fills the row and holds the text; the archive button is a sibling raised above it, so it never opens the task.
- */
-const CompletedRow = memo(function CompletedRow({
-	task,
-	archivable,
-	onMenu,
-	onOpen,
-}: {
-	task: AgentTask;
-	archivable: boolean;
-	onMenu(task: AgentTask): void;
-	onOpen(task: AgentTask): void;
-}) {
-	const locale = useWorkspace((state) => state.appearance.locale),
-		selected = useWorkspace(
-			(state) =>
-				state.selectedTask?.id === task.id && state.selectedTask.projectId === task.projectId
-		);
-	const soon = archiveSoon(
-			task,
-			useWorkspace((state) => state.appearance.archiveAfterDays) ?? defaultArchiveAfterDays,
-			Date.now()
-		),
-		statusText = t(locale, statusLabels[task.status]),
-		archiveKey = useCommandShortcut()('archive-task');
-	return (
-		<div
-			className={styles.doneRow}
-			data-done-row
-			data-selected={selected}
-			data-archivable={archivable}>
-			<button
-				type="button"
-				className={styles.doneMain}
-				data-sidebar-task={task.id}
-				data-sidebar-order={`${task.projectId}/${task.id}`}
-				data-pinned={!!task.pinned}
-				data-status={task.status}
-				title={`${task.title}${task.pinned ? ' · ' + t(locale, 'Pinned') : ''} · ${statusText}`}
-				aria-pressed={selected}
-				onClick={() => onOpen(task)}
-				onContextMenu={(event) => {
-					event.preventDefault();
-					onMenu(task);
-				}}
-				onKeyDown={(event) => {
-					if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
-						event.preventDefault();
-						onMenu(task);
-					}
-				}}>
-				<StatusIcon status={task.status} label={statusText} size={16} />
-				<span className={styles.doneTitle}>{task.title}</span>
-				{task.hasUnread && (
-					<span
-						className={styles.doneUnread}
-						aria-label={t(locale, 'Unread')}
-						title={t(locale, 'Unread')}
-					/>
-				)}
-				{soon && (
-					<TitleMark
-						icon="clock"
-						className={styles.doneSoon}
-						data-archive-soon={soon}
-						title={t(
-							locale,
-							soon === 'today' ? 'Goes to the archive today' : 'Goes to the archive tomorrow'
-						)}
-					/>
-				)}
-				<span className={styles.doneAge}>
-					{relativeAge(locale, task.completedAt ?? task.updatedAt)}
-				</span>
-				{archivable && <span className={styles.doneSlot} aria-hidden="true" />}
-			</button>
-			{archivable && (
-				<IconButton
-					size="s"
-					className={styles.doneArchive}
-					label={t(locale, 'Archive')}
-					hint={withShortcut(t(locale, 'Archive'), archiveKey)}
-					data-done-archive
-					onClick={() => {
-						void archiveTask(task).catch(() =>
-							toastError(t(locale, 'Could not archive the task.'))
-						);
-					}}>
-					<Glyph name="archive-box" size={14} />
-				</IconButton>
-			)}
-		</div>
-	);
-});
 const pcChrome = window.brigadir.chromePlatform !== 'darwin';
 export function App() {
 	const [renaming, setRenaming] = useState<AgentTask | null>(null);
@@ -459,10 +361,10 @@ export function App() {
 		[sidebarReady, setSidebarReady] = useState(false);
 	const sidebarRevision = useRef(0),
 		sidebarWrites = useRef(Promise.resolve());
-	// spec/sidebar#completed-fold: projects whose completed tasks are folded; read once, open by default.
-	const completedFolded = useCompletedCollapse((state) => state.collapsed);
+	// spec/sidebar#task-grouping: read once with the folded sections.
+	const grouping = useSidebarSections((state) => state.grouping);
 	useEffect(() => {
-		void loadCollapsedCompleted();
+		void loadSidebarSections();
 	}, []);
 	async function loadSidebar() {
 		try {
@@ -564,7 +466,10 @@ export function App() {
 		);
 	// spec/sidebar#pr-line: each row's PR stage from that same list; no list (module off, not read yet) — no line.
 	const prItems = prsModule && railPRs.loaded ? railPRs.items : noBoardPRs;
-	useEffect(() => setTaskPRs(workspace?.tasks ?? [], prItems), [workspace?.tasks, prItems]);
+	useEffect(
+		() => setTaskPRs(workspace?.tasks ?? [], prItems, prFacts.reviews),
+		[workspace?.tasks, prItems, prFacts]
+	);
 	const prByTask = useTaskPRs((state) => state.byTask);
 	const prWaits = useCallback((task: AgentTask) => taskPRWaits(task, prByTask), [prByTask]);
 	const shortcut = useCommandShortcut();
@@ -959,22 +864,13 @@ export function App() {
 				(item) => !item.archived && (quietRuns || !item.scheduleRun?.quiet)
 			) ?? [],
 		archived = archivedTasks(workspace?.tasks ?? []);
-	// spec/sidebar#pr-line «A task with an open PR»: Tasks shows what is not in Pull requests yet, and always the task on screen. A search finds the rest.
-	const inTasks = (item: AgentTask) =>
-			!isPRAgent(item) &&
-			((item.id === task?.id && item.projectId === task?.projectId) || !movedToPR(item, prByTask)),
-		here = live.filter((item) => {
-			const foreman = item.crewTaskId
-				? live.find((it) => it.projectId === item.projectId && it.id === item.crewTaskId)
-				: null;
-			return inTasks(foreman ?? item);
-		});
+	// spec/pull-requests-and-ci#pr-agent: the agent of a PR lives in Pull requests, not in Tasks.
+	const here = live.filter((item) => !isPRAgent(item));
 	useSidebarOrder(
 		sidebarTasks(workspace?.tasks ?? [], quietRuns, prWaits)
-			.filter((item) => inTasks(item))
 			.map((task) => `${task.projectId}/${task.id}`)
 			.join('|'),
-		`${route}/${sidebarHidden}/${statusFilter}/${starter}/${taskFilter}/${collapsedProjects.join(',')}/${filteredCollapsed.join(',')}`
+		`${route}/${sidebarHidden}/${grouping}/${statusFilter}/${starter}/${taskFilter}/${collapsedProjects.join(',')}/${filteredCollapsed.join(',')}`
 	);
 	const boardProject = selectedProject === '*' ? '*' : activeProject?.id;
 	/** spec/sidebar#section-rail: a section's tile or key opens it with the sidebar; the open section's own hides and shows the sidebar. */
@@ -1334,17 +1230,22 @@ export function App() {
 		[activeProject?.id, task?.id, task?.projectId, workspace, mainTree, section, prsModule]
 	);
 	useEffect(() => setFilteredCollapsed([]), [statusFilter, taskFilter, starter]);
+	const filtering = starter !== null || statusFilter !== null || !!taskFilter.trim();
 	const isProjectCollapsed = (id: string) =>
-		(starter !== null || statusFilter !== null || taskFilter.trim()
-			? filteredCollapsed
-			: collapsedProjects
-		).includes(id);
+		(filtering ? filteredCollapsed : collapsedProjects).includes(id);
 	const matches = (item: AgentTask) =>
-		(!!taskFilter.trim() || here.includes(item)) &&
+		!isPRAgent(item) &&
 		startedByMatches(item, starter, live) &&
 		sidebarMatches(item, statusFilter) &&
 		(!taskFilter.trim() ||
 			item.title.toLocaleLowerCase(locale).includes(taskFilter.trim().toLocaleLowerCase(locale)));
+	// A foreman stays listed while any of its workers matches (spec/sidebar#filter-behaviour).
+	const listed = (item: AgentTask) =>
+		matches(item) ||
+		live.some(
+			(worker) =>
+				worker.projectId === item.projectId && worker.crewTaskId === item.id && matches(worker)
+		);
 	const handleRetry = () => {
 		void load();
 	};
@@ -1680,6 +1581,30 @@ export function App() {
 												/>
 											</div>
 
+											{/* spec/sidebar#task-grouping: by project or together, and who waits for the person. */}
+											<div className={styles.groupingRow} data-size="m">
+												<Segments
+													label={t(locale, 'Task grouping')}
+													optionAttribute="task-grouping"
+													options={[
+														{ value: 'project', label: t(locale, 'By project') },
+														{ value: 'together', label: t(locale, 'Together') },
+													]}
+													value={grouping}
+													onChange={(value) => setTaskGrouping(value as TaskGrouping, locale)}
+												/>
+												<AttentionFilter
+													count={here.filter((item) => item.status === 'needs-you').length}
+													label={waitingForYouCount(
+														locale,
+														here.filter((item) => item.status === 'needs-you').length
+													)}
+													on={statusFilter === 'needs-you'}
+													onToggle={() =>
+														setStatusFilter((value) => (value === 'needs-you' ? null : 'needs-you'))
+													}
+												/>
+											</div>
 											<div
 												className={styles.allProjectsRow}
 												data-selected={!task && selectedProject === '*'}>
@@ -1709,234 +1634,179 @@ export function App() {
 												{workspace?.projects.length === 0 && (
 													<p className={styles.muted}>{t(locale, 'No projects')}</p>
 												)}
-												{workspace?.projects
-													.filter(
-														(project) =>
-															(!taskFilter.trim() && starter === null && statusFilter === null) ||
-															live.some((item) => item.projectId === project.id && matches(item))
-													)
-													.map((project) => (
-														<section
-															key={project.id}
-															className={styles.project}
-															data-open={!isProjectCollapsed(project.id)}>
-															<div
-																className={styles.projectHeader}
-																style={projectToneStyle(project, colors.get(project.id) ?? 0)}
-																data-selected={(!task && boardProject === project.id) || undefined}
-																tabIndex={0}
-																aria-label={project.name}
-																onContextMenu={(event) => {
-																	event.preventDefault();
-																	projectMenu(project.id);
-																}}
-																onKeyDown={(event) => {
-																	if (
-																		event.key === 'ContextMenu' ||
-																		(event.shiftKey && event.key === 'F10')
-																	) {
+												{workspace && grouping === 'together' && (
+													<TaskSections
+														tasks={workspace.tasks.filter(listed)}
+														all={workspace.tasks}
+														projectId={null}
+														projects={workspace.projects}
+														filtered={filtering}
+														quietRuns={quietRuns}
+														locale={locale}
+														onMenu={taskMenuStable}
+														onOpen={openTaskStable}
+													/>
+												)}
+												{workspace &&
+													grouping === 'project' &&
+													workspace.projects
+														.filter(
+															(project) =>
+																!filtering ||
+																live.some((item) => item.projectId === project.id && matches(item))
+														)
+														.map((project) => (
+															<section
+																key={project.id}
+																className={styles.project}
+																data-open={!isProjectCollapsed(project.id)}>
+																<div
+																	className={styles.projectHeader}
+																	style={projectToneStyle(project, colors.get(project.id) ?? 0)}
+																	data-selected={
+																		(!task && boardProject === project.id) || undefined
+																	}
+																	tabIndex={0}
+																	aria-label={project.name}
+																	onContextMenu={(event) => {
 																		event.preventDefault();
 																		projectMenu(project.id);
-																	}
-																}}>
-																<button
-																	className={styles.projectCollapse}
-																	disabled={!sidebarReady}
-																	aria-label={`${t(locale, isProjectCollapsed(project.id) ? 'Expand project' : 'Collapse project')} · ${project.name}`}
-																	title={t(
-																		locale,
-																		isProjectCollapsed(project.id)
-																			? 'Expand project'
-																			: 'Collapse project'
-																	)}
-																	aria-expanded={!isProjectCollapsed(project.id)}
-																	onClick={() =>
-																		collapseProject(project.id, !isProjectCollapsed(project.id))
-																	}>
-																	<Glyph name="sidebar-chevron" size={10} />
-																</button>
-																{/* spec/appearance#evolution-redesign: the icon in place of the dot; a click opens «Project icon»; a spinner while the agent picks. */}
-																<button
-																	type="button"
-																	className={styles.projectIconButton}
-																	aria-label={t(locale, 'Project icon · {project}').replace(
-																		'{project}',
-																		project.name
-																	)}
-																	title={t(locale, 'Project icon')}
-																	aria-haspopup="dialog"
-																	aria-expanded={iconPicker === project.id}
-																	data-project-icon-button={project.id}
-																	data-picking={project.iconPicking || undefined}
-																	onClick={(event) => {
-																		iconAnchor.current = event.currentTarget;
-																		setIconPicker((value) =>
-																			value === project.id ? null : project.id
-																		);
-																	}}>
-																	{project.iconPicking ? (
-																		<span className={styles.projectPicking}>
-																			<Glyph name="agent-run" size={14} />
-																		</span>
-																	) : (
-																		<ProjectIcon
-																			project={project}
-																			slot={colors.get(project.id) ?? 0}
-																			size={22}
-																		/>
-																	)}
-																</button>
-																<h3 title={project.path}>
-																	<button
-																		className={styles.projectSelect}
-																		aria-pressed={!task && !mainTree && boardProject === project.id}
-																		onClick={() => selectProject(project.id)}>
-																		{project.name}
-																	</button>
-																</h3>
-																{project.iconPicking && (
-																	<span className={styles.projectPickingText} data-icon-picking>
-																		{t(locale, 'Picking an icon…')}
-																	</span>
-																)}
-																{!project.iconPicking && (
-																	<AttentionPill
-																		count={
-																			here.filter(
-																				(item) =>
-																					item.projectId === project.id &&
-																					item.status === 'needs-you'
-																			).length
+																	}}
+																	onKeyDown={(event) => {
+																		if (
+																			event.key === 'ContextMenu' ||
+																			(event.shiftKey && event.key === 'F10')
+																		) {
+																			event.preventDefault();
+																			projectMenu(project.id);
 																		}
-																		label={t(locale, 'Needs you')}
-																	/>
-																)}
-																{/* spec/sidebar#project-groups: open or folded, the same tail — Needs you, the archive count and «New task». */}
-																{!project.iconPicking && (
-																	<>
-																		<ArchiveHeaderButton
-																			project
-																			count={
-																				archived.filter((item) => item.projectId === project.id)
-																					.length
-																			}
-																			locale={locale}
-																			onClick={() => setArchiveWindow({ projectId: project.id })}
-																		/>
-																		<IconButton
-																			size="s"
-																			hint={t(locale, 'New task')}
-																			label={`${t(locale, 'New task')} · ${project.name}`}
-																			onClick={() => showNew(project.id)}>
-																			<Glyph name="plus" size={14} />
-																		</IconButton>
-																	</>
-																)}
-															</div>
-															<div
-																className={styles.projectDisclosure}
-																data-project-disclosure={project.id}
-																data-open={!isProjectCollapsed(project.id)}
-																inert={isProjectCollapsed(project.id)}
-																aria-hidden={isProjectCollapsed(project.id)}>
-																<div>
-																	{/* spec/sidebar#completed-fold: the completed come last as quiet rows under «Completed · N», which folds them; a filter opens it. */}
-																	{sidebarTasks(
-																		workspace.tasks.filter(
-																			(item) =>
-																				item.projectId === project.id &&
-																				(matches(item) ||
-																					live.some(
-																						(worker) =>
-																							worker.crewTaskId === item.id && matches(worker)
-																					))
-																		),
-																		quietRuns,
-																		prWaits
-																	)
-																		.filter((item) => !!taskFilter.trim() || inTasks(item))
-																		.map((item, index, list) => {
-																			const done = item.status === 'completed',
-																				doneFolded =
-																					completedFolded.has(project.id) &&
-																					!taskFilter.trim() &&
-																					starter === null &&
-																					statusFilter === null;
-																			if (
-																				done &&
-																				doneFolded &&
-																				list[index - 1]?.status === 'completed'
-																			)
-																				return null;
-																			return (
-																				<Fragment key={item.id}>
-																					{done && list[index - 1]?.status !== 'completed' && (
-																						<FoldButton
-																							className={styles.doneFold}
-																							data-done-fold
-																							open={!doneFolded}
-																							title={t(
-																								locale,
-																								doneFolded
-																									? 'Expand completed'
-																									: 'Collapse completed'
-																							)}
-																							onClick={() =>
-																								collapseCompleted(project.id, !doneFolded, locale)
-																							}>
-																							{t(locale, 'Completed · {n}').replace(
-																								'{n}',
-																								new Intl.NumberFormat(locale).format(
-																									list.filter(
-																										(other) => other.status === 'completed'
-																									).length
-																								)
-																							)}
-																						</FoldButton>
-																					)}
-																					{!(done && doneFolded) && (
-																						<SwipeToArchive
-																							task={item}
-																							tasks={workspace.tasks}
-																							locale={locale}
-																							row={item.status === 'completed'}>
-																							{item.status === 'completed' ? (
-																								<CompletedRow
-																									task={item}
-																									archivable={canArchive(item, workspace.tasks)}
-																									onMenu={taskMenuStable}
-																									onOpen={openTaskStable}
-																								/>
-																							) : item.crew || item.reviewCrew ? (
-																								<CrewCard
-																									task={item}
-																									tasks={workspace.tasks}
-																									onMenu={taskMenuStable}
-																									onOpen={openTaskStable}
-																								/>
-																							) : (
-																								<TaskRow
-																									task={item}
-																									onMenu={taskMenuStable}
-																									onOpen={openTaskStable}
-																								/>
-																							)}
-																						</SwipeToArchive>
-																					)}
-																				</Fragment>
+																	}}>
+																	<button
+																		className={styles.projectCollapse}
+																		disabled={!sidebarReady}
+																		aria-label={`${t(locale, isProjectCollapsed(project.id) ? 'Expand project' : 'Collapse project')} · ${project.name}`}
+																		title={t(
+																			locale,
+																			isProjectCollapsed(project.id)
+																				? 'Expand project'
+																				: 'Collapse project'
+																		)}
+																		aria-expanded={!isProjectCollapsed(project.id)}
+																		onClick={() =>
+																			collapseProject(project.id, !isProjectCollapsed(project.id))
+																		}>
+																		<Glyph name="sidebar-chevron" size={10} />
+																	</button>
+																	{/* spec/appearance#evolution-redesign: the icon in place of the dot; a click opens «Project icon»; a spinner while the agent picks. */}
+																	<button
+																		type="button"
+																		className={styles.projectIconButton}
+																		aria-label={t(locale, 'Project icon · {project}').replace(
+																			'{project}',
+																			project.name
+																		)}
+																		title={t(locale, 'Project icon')}
+																		aria-haspopup="dialog"
+																		aria-expanded={iconPicker === project.id}
+																		data-project-icon-button={project.id}
+																		data-picking={project.iconPicking || undefined}
+																		onClick={(event) => {
+																			iconAnchor.current = event.currentTarget;
+																			setIconPicker((value) =>
+																				value === project.id ? null : project.id
 																			);
-																		})}
-																	{!workspace.tasks.some(
-																		(item) => item.projectId === project.id
-																	) && <p className={styles.muted}>{t(locale, 'No tasks')}</p>}
+																		}}>
+																		{project.iconPicking ? (
+																			<span className={styles.projectPicking}>
+																				<Glyph name="agent-run" size={14} />
+																			</span>
+																		) : (
+																			<ProjectIcon
+																				project={project}
+																				slot={colors.get(project.id) ?? 0}
+																				size={22}
+																			/>
+																		)}
+																	</button>
+																	<h3 title={project.path}>
+																		<button
+																			className={styles.projectSelect}
+																			aria-pressed={
+																				!task && !mainTree && boardProject === project.id
+																			}
+																			onClick={() => selectProject(project.id)}>
+																			{project.name}
+																		</button>
+																	</h3>
+																	{project.iconPicking && (
+																		<span className={styles.projectPickingText} data-icon-picking>
+																			{t(locale, 'Picking an icon…')}
+																		</span>
+																	)}
+																	{!project.iconPicking && (
+																		<AttentionPill
+																			count={
+																				live.filter(
+																					(item) =>
+																						item.projectId === project.id &&
+																						item.status === 'needs-you'
+																				).length
+																			}
+																			label={t(locale, 'Needs you')}
+																		/>
+																	)}
+																	{/* spec/sidebar#project-groups: open or folded, the same tail — Needs you, the archive count and «New task». */}
+																	{!project.iconPicking && (
+																		<>
+																			<ArchiveHeaderButton
+																				project
+																				count={
+																					archived.filter((item) => item.projectId === project.id)
+																						.length
+																				}
+																				locale={locale}
+																				onClick={() => setArchiveWindow({ projectId: project.id })}
+																			/>
+																			<IconButton
+																				size="s"
+																				hint={t(locale, 'New task')}
+																				label={`${t(locale, 'New task')} · ${project.name}`}
+																				onClick={() => showNew(project.id)}>
+																				<Glyph name="plus" size={14} />
+																			</IconButton>
+																		</>
+																	)}
 																</div>
-															</div>
-														</section>
-													))}
-												{(taskFilter.trim() || starter !== null || statusFilter !== null) &&
-													!live.some(matches) && (
-														<p className={styles.muted}>{t(locale, 'No matches')}</p>
-													)}
+																<div
+																	className={styles.projectDisclosure}
+																	data-project-disclosure={project.id}
+																	data-open={!isProjectCollapsed(project.id)}
+																	inert={isProjectCollapsed(project.id)}
+																	aria-hidden={isProjectCollapsed(project.id)}>
+																	<div>
+																		<TaskSections
+																			tasks={workspace.tasks.filter(
+																				(item) => item.projectId === project.id && listed(item)
+																			)}
+																			all={workspace.tasks}
+																			projectId={project.id}
+																			projects={workspace.projects}
+																			filtered={filtering}
+																			quietRuns={quietRuns}
+																			locale={locale}
+																			onMenu={taskMenuStable}
+																			onOpen={openTaskStable}
+																		/>
+																		{!workspace.tasks.some(
+																			(item) => item.projectId === project.id
+																		) && <p className={styles.muted}>{t(locale, 'No tasks')}</p>}
+																	</div>
+																</div>
+															</section>
+														))}
+												{filtering && !live.some(matches) && (
+													<p className={styles.muted}>{t(locale, 'No matches')}</p>
+												)}
 											</div>
 										</>
 									)}

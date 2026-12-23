@@ -1428,11 +1428,11 @@ del {
 .viewMini i[data-on] {
 	background: var(--accent-soft);
 }
-.viewMini[data-view='list'] i {
+.viewMini[data-view='route'] i {
 	height: 7px;
 	border-radius: 2px;
 }
-.viewMini[data-view='list'] {
+.viewMini[data-view='route'] {
 	padding: 10px 12px;
 }
 .viewMini b {

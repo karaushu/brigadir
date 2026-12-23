@@ -1250,11 +1250,49 @@
 	flex: none;
 }
 
-/* spec/sidebar#completed-fold: «Completed · N» on the glyph column with a chevron after it; the whole row is the button. */
-.doneFold {
+/* spec/sidebar#task-sections: a section's heading on the glyph column; the whole row is the button. */
+.taskSection .sectionFold {
 	width: 100%;
 	padding: 0 12px 0 15px;
 	border-radius: 0;
+}
+.taskSection + .taskSection {
+	margin-top: 4px;
+}
+/* spec/tasks#review-states: a review state's own line inside «In review» of every project together. */
+.reviewState {
+	display: flex;
+	gap: 6px;
+	align-items: center;
+	height: 24px;
+	margin: 0;
+	padding: 0 12px 0 15px;
+	color: var(--fg3);
+	font-size: var(--text-12);
+	font-weight: 400;
+}
+.reviewState > small {
+	font-size: inherit;
+	font-variant-numeric: tabular-nums;
+}
+/* spec/sidebar#task-grouping: the row under the filter. */
+.groupingRow {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	justify-content: space-between;
+	flex: none;
+	padding: 0 8px 6px;
+}
+.taskProject {
+	flex: none;
+	max-width: 38%;
+	overflow: hidden;
+	color: var(--fg3);
+	font-size: var(--text-11);
+	font-weight: 400;
+	white-space: nowrap;
+	text-overflow: ellipsis;
 }
 /* spec/sidebar#done-rows: completed tasks are quiet 32 px rows at the end of the group, under the fold row. */
 .doneRow {

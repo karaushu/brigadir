@@ -9,6 +9,13 @@ import {
 } from 'react';
 import {
 	autonomyLevelLine,
+	backlogColumn,
+	projectViews,
+	youColumn,
+	type AutonomySettings,
+	type ProjectView,
+	type TaskPhase,
+	type TaskPR,
 	botTemplate,
 	brigadirBot,
 	defaultKeymap,
@@ -41,7 +48,6 @@ import {
 	type BotsState,
 	type AgentOption,
 	type AgentTask,
-	type BoardColumn,
 	type CrewPlan,
 	type CrewSpec,
 	type AgentProviderId,
@@ -84,6 +90,9 @@ import {
 	ProjectTitlebar,
 	ProjectToolbar,
 } from './ProjectBoard';
+import { RouteHead, RouteRow, RouteSection, RouteTable } from './ProjectRoute';
+import routeStyles from './ProjectRoute.module.css';
+import { phaseLabels } from './TaskSections';
 import { useAgentLogin } from './AuthCard';
 import { startAgentSignIn } from './agent-sign-in';
 import { geistMono, systemMono } from './typography';
@@ -772,7 +781,8 @@ export function Intro({
 								</div>
 							</div>
 							<Board
-								list={draft.projects.defaultView === 'list'}
+								view={draft.projects.defaultView}
+								autonomy={{ level: autonomyLevel, custom: draft.autonomy.custom }}
 								open={step === 'tasks'}
 								prs={draft.modules.pullRequests}
 								locale={lang}
@@ -1451,7 +1461,7 @@ export function Intro({
 					{step === 'tasks' && (
 						<Section title={tr('Tasks')} sub={tr('Choose how you follow your tasks.')}>
 							<div className={s.views}>
-								{(['board', 'list'] as const).map((view) => (
+								{projectViews.map((view) => (
 									<button
 										key={view}
 										type="button"
@@ -1459,7 +1469,7 @@ export function Intro({
 										aria-pressed={draft.projects.defaultView === view}
 										onClick={() => update({ projects: { defaultView: view } })}>
 										<span className={s.viewMini} data-view={view}>
-											{view === 'board' ? (
+											{view === 'team' ? (
 												<>
 													<span>
 														<i />
@@ -1484,7 +1494,7 @@ export function Intro({
 												</span>
 											)}
 										</span>
-										{tr(view === 'board' ? 'Board' : 'List')}
+										{tr(view === 'route' ? 'Route' : 'Team (view)')}
 									</button>
 								))}
 							</div>
@@ -2587,110 +2597,112 @@ const sampleTask = (provider: AgentProviderId, tr: Tr): AgentTask => ({
 	changeSummary: { additions: 48, deletions: 3 },
 	updatedAt: sampleAt,
 });
-/** ProjectScreen «All projects» (spec/projects-and-board#board) for the Tasks step, on the project screen's own parts. */
-const boardColumnLabels: Record<BoardColumn, string> = {
-	backlog: 'Backlog',
-	progress: 'In progress',
-	completed: 'Completed',
+/** ProjectScreen «All projects» (spec/projects-and-board#project-screen) for the Tasks step, on the project screen's own parts. */
+type SampleTask = {
+	phase: TaskPhase;
+	/** Who works on it in the team view. */ bot?: true;
+	title: MessageKey;
+	text: MessageKey;
+	/** Since the last change. */ minutes: number;
+	pr?: TaskPR;
+	task: Pick<AgentTask, 'status' | 'provider'> & Partial<AgentTask>;
 };
-/** Status, provider, model, effort, branch, title, description, minutes since the last change. */
-const boardSample: [
-	BoardColumn,
-	[
-		AgentTask['status'],
-		AgentProviderId,
-		string | null,
-		string | null,
-		string | null,
-		string,
-		string,
-		number,
-	][],
-][] = [
-	[
-		'backlog',
-		[
-			[
-				'backlog',
-				'claude',
-				'Sonnet 5',
-				'medium',
-				null,
-				'Move to a pnpm workspace',
-				'Put kit and apps/* in one workspace and remove duplicate dependencies.',
-				1440,
-			],
-			[
-				'backlog',
-				'claude',
-				'Opus 5.5',
-				'high',
-				null,
-				'Dark theme for the admin',
-				'Color tokens from kit and a switch in the profile.',
-				2880,
-			],
-		],
-	],
-	[
-		'progress',
-		[
-			[
-				'needs-you',
-				'claude',
-				'Opus 5.5',
-				'high',
-				'feat/loyalty',
-				'Loyalty 1+1',
-				'A free second coffee for regular guests.',
-				3,
-			],
-			[
-				'working',
-				'claude',
-				'Opus 5.5',
-				'medium',
-				'feat/orders-csv',
-				'Orders CSV export',
-				'A button in the orders table toolbar.',
-				0,
-			],
-			[
-				'queued',
-				'codex',
-				null,
-				null,
-				null,
-				'Fix the time zone in reports',
-				'Daily reports count from UTC, not from the venue time.',
-				12,
-			],
-		],
-	],
-	[
-		'completed',
-		[
-			[
-				'completed',
-				'claude',
-				'Sonnet 5',
-				'medium',
-				'feat/menu-cdn',
-				'Menu cache on a CDN',
-				'The menu comes from a CDN and refreshes on publish.',
-				300,
-			],
-		],
-	],
+const boardSample: SampleTask[] = [
+	{
+		phase: 'progress',
+		title: 'Loyalty 1+1',
+		text: 'A free second coffee for regular guests.',
+		minutes: 3,
+		task: {
+			status: 'needs-you',
+			provider: 'claude',
+			modelName: 'Opus 5.5',
+			effortName: 'high',
+			worktreeBranch: 'feat/loyalty',
+			activity: { kind: 'plan', title: '', path: null },
+		},
+	},
+	{
+		phase: 'progress',
+		title: 'Orders CSV export',
+		text: 'A button in the orders table toolbar.',
+		minutes: 0,
+		task: {
+			status: 'working',
+			provider: 'claude',
+			modelName: 'Opus 5.5',
+			effortName: 'medium',
+			worktreeBranch: 'feat/orders-csv',
+			route: { plan: 'you' },
+		},
+	},
+	{
+		phase: 'review',
+		bot: true,
+		title: 'Fix the time zone in reports',
+		text: 'Daily reports count from UTC, not from the venue time.',
+		minutes: 12,
+		pr: {
+			number: 214,
+			title: 'Fix the time zone in reports',
+			base: 'main',
+			stage: 'checks',
+			checks: 'pending',
+		},
+		task: { status: 'done', provider: 'codex', route: { plan: 'host', review: 'passed' } },
+	},
+	{
+		phase: 'completed',
+		title: 'Menu cache on a CDN',
+		text: 'The menu comes from a CDN and refreshes on publish.',
+		minutes: 300,
+		pr: {
+			number: 209,
+			title: 'Menu cache on a CDN',
+			base: 'main',
+			stage: 'merged',
+			checks: 'none',
+		},
+		task: {
+			status: 'completed',
+			provider: 'claude',
+			modelName: 'Sonnet 5',
+			effortName: 'medium',
+			worktreeBranch: 'feat/menu-cdn',
+			route: { plan: 'you', review: 'arbiter' },
+		},
+	},
+	{
+		phase: 'backlog',
+		title: 'Move to a pnpm workspace',
+		text: 'Put kit and apps/* in one workspace and remove duplicate dependencies.',
+		minutes: 1440,
+		task: {
+			status: 'backlog',
+			provider: 'claude',
+			modelName: 'Sonnet 5',
+			effortName: 'medium',
+		},
+	},
+	{
+		phase: 'backlog',
+		title: 'Dark theme for the admin',
+		text: 'Color tokens from kit and a switch in the profile.',
+		minutes: 2880,
+		task: { status: 'backlog', provider: 'claude', modelName: 'Opus 5.5', effortName: 'high' },
+	},
 ];
+const samplePhases: TaskPhase[] = ['progress', 'review', 'completed', 'backlog'];
 function Board({
-	list,
+	view,
+	autonomy,
 	open,
 	prs,
 	locale,
 	tr,
 }: {
-	list: boolean;
+	view: ProjectView;
+	autonomy: Pick<AutonomySettings, 'level' | 'custom'>;
 	open: boolean;
 	/** The Pull requests tab, while its module is on (spec/pull-requests-and-ci#pr-queue). */ prs: boolean;
 	locale: Locale;
@@ -2705,27 +2717,39 @@ function Board({
 		query.addEventListener('change', change);
 		return () => query.removeEventListener('change', change);
 	}, []);
-	const columns = boardSample.map(([column, rows]) => ({
-		column,
-		tasks: rows.map(
-			(
-				[status, provider, model, effort, branch, title, description, minutes],
-				index
-			): AgentTask => ({
-				id: `intro-${column}-${index}`,
-				projectId: sampleProject,
-				title: tr(title),
-				prompt: tr(description),
-				status,
-				provider,
-				...(model ? { modelName: model } : {}),
-				...(effort ? { effortName: effort } : {}),
-				...(branch ? { worktreeBranch: branch } : {}),
-				updatedAt: new Date(now - minutes * 60_000).toISOString(),
-			})
-		),
+	const samples = boardSample.map(({ task, title, text, minutes, ...rest }, index) => ({
+		...rest,
+		task: {
+			...task,
+			id: `intro-${index}`,
+			projectId: sampleProject,
+			title: tr(title),
+			prompt: tr(text),
+			updatedAt: new Date(now - minutes * 60_000).toISOString(),
+		} satisfies AgentTask,
 	}));
-	const count = columns.reduce((sum, item) => sum + item.tasks.length, 0);
+	const project = { name: 'choice' },
+		watcher = { id: 'intro-bot', name: tr('CI watcher'), icon: null };
+	const team = [
+		{
+			id: backlogColumn,
+			label: tr('Backlog'),
+			icon: <Glyph name="agent-backlog" size={16} />,
+			items: samples.filter(({ phase }) => phase === 'backlog'),
+		},
+		{
+			id: youColumn,
+			label: tr('Your tasks'),
+			icon: <Glyph name="person" size={16} />,
+			items: samples.filter(({ phase, bot }) => !bot && phase === 'progress'),
+		},
+		{
+			id: watcher.id,
+			label: watcher.name,
+			icon: <BotIcon bot={watcher} slot={1} size={22} />,
+			items: samples.filter(({ bot }) => bot),
+		},
+	];
 	return (
 		<div className={s.board} data-open={open}>
 			<ProjectTitlebar title={tr('All projects')}>
@@ -2745,7 +2769,7 @@ function Board({
 								value: 'tasks',
 								label: tr('Tasks'),
 								icon: <Glyph name="base-task" size={13} />,
-								tail: String(count),
+								tail: String(samples.length),
 							},
 							...(prs
 								? [
@@ -2763,48 +2787,86 @@ function Board({
 				}>
 				<Segments
 					label={tr('Project view')}
-					value={list ? 'list' : 'board'}
+					value={view}
 					iconOnly={narrow}
 					options={[
-						{ value: 'board', label: tr('Board'), icon: <Glyph name="board" size={13} /> },
-						{ value: 'list', label: tr('List'), icon: <Glyph name="list" size={13} /> },
+						{ value: 'route', label: tr('Route'), icon: <Glyph name="list" size={13} /> },
+						{ value: 'team', label: tr('Team (view)'), icon: <Glyph name="board" size={13} /> },
 					]}
 					onChange={noop}
 				/>
 			</ProjectToolbar>
-			<BoardColumns view={list ? 'list' : 'board'} key={list ? 'list' : 'board'}>
-				{columns.map(({ column, tasks }) => (
-					<BoardColumnView
-						key={column}
-						column={column}
-						label={tr(boardColumnLabels[column])}
-						count={tasks.length}
-						action={
-							column === 'completed' && (
-								<IconButton size="s" label={tr('Archive the list')}>
-									<Glyph name="archive-box" size={13} />
-								</IconButton>
-							)
-						}>
-						{tasks.map((task) => (
-							<BoardCard
-								key={task.id}
-								task={task}
-								locale={locale}
-								all
-								project={{ name: 'choice' }}
-								slot={0}
-								now={now}
-								live={0}
-								// As on the board: a chip opens a menu where the agent has told its options — a backlog task from the
-								// catalog, a finished one from its session; a queued task has none yet.
-								selectable={() => task.status === 'backlog' || task.status === 'completed'}
-								aria-label={task.title}
-							/>
-						))}
-					</BoardColumnView>
-				))}
-			</BoardColumns>
+			{view === 'route' ? (
+				<RouteTable>
+					<RouteHead count={samples.length} autonomy={autonomy} locale={locale} />
+					{samplePhases.map((phase) => {
+						const items = samples.filter((item) => item.phase === phase);
+						return (
+							<RouteSection
+								key={phase}
+								phase={phase}
+								label={tr(phaseLabels[phase])}
+								count={items.length}
+								locale={locale}>
+								{items.map(({ task, pr, bot }) => (
+									<RouteRow
+										key={task.id}
+										task={task}
+										project={project}
+										slot={0}
+										all
+										pr={pr ?? null}
+										waits={false}
+										starter={
+											bot && {
+												name: watcher.name,
+												icon: <BotIcon bot={watcher} slot={1} size={14} />,
+											}
+										}
+										now={now}
+										locale={locale}
+										onOpen={noop}
+										onMenu={noop}
+										actions={
+											phase === 'backlog' && (
+												<Button size="s" appearance="primary">
+													{tr('Start (task)')}
+												</Button>
+											)
+										}>
+										{phase === 'backlog' && (
+											<span className={routeStyles.backlog}>{task.prompt}</span>
+										)}
+									</RouteRow>
+								))}
+							</RouteSection>
+						);
+					})}
+				</RouteTable>
+			) : (
+				<BoardColumns>
+					{team.map(({ id, label, icon, items }) => (
+						<BoardColumnView key={id} column={id} label={label} icon={icon} count={items.length}>
+							{items.map(({ task }) => (
+								<BoardCard
+									key={task.id}
+									task={task}
+									locale={locale}
+									all
+									project={project}
+									slot={0}
+									now={now}
+									live={0}
+									// As on the board: a chip opens a menu where the agent has told its options — a backlog task from the
+									// catalog, one whose turn is over from its session.
+									selectable={() => task.status === 'backlog' || task.status === 'done'}
+									aria-label={task.title}
+								/>
+							))}
+						</BoardColumnView>
+					))}
+				</BoardColumns>
+			)}
 		</div>
 	);
 }

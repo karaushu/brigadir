@@ -1,6 +1,6 @@
 # Projects, scope and the project screen
 
-A project is a folder on disk together with every git root found under it. A task picks which of those repos it works in, and it can bring extra folders from outside the project. When a project is selected and no task is open, the project screen shows the project's tasks as a board or a list, proposals for the project's agent instructions, and the project icon.
+A project is a folder on disk together with every git root found under it. A task picks which of those repos it works in, and it can bring extra folders from outside the project. When a project is selected and no task is open, the project screen shows the project's tasks by the stages of their route or by who works on them, proposals for the project's agent instructions, and the project icon.
 
 <a id="projects"></a>
 ## Projects and repos
@@ -149,54 +149,109 @@ The detail area shows the project screen when a project or `All projects` is sel
 | Part | Contents |
 | --- | --- |
 | Title strip (`ProjectTitlebar`, 48 px, the task toolbar's pill row over a half-pixel `--hair`) | The project's 20 px icon 9 px before its name, 13.5 / 600 (tooltip: the path shortened with `~`), or the board glyph and `All projects`; `Open main tree` (editor glyph, a single project only); the live agents button; a 1 × 16 `--line` rule; `Search Everywhere` |
-| Toolbar (`ProjectToolbar`, row `data-size="m"`, 52 px, 20 / 16 px sides, 8 px gaps, a half-pixel `--hair` under it) | Left: the section title 15 / 600 with its `--fg2` glyph and a 13 `--fg3` count, `Tasks N`. The plain buttons are 500 with `--fg2` glyphs and `--fg3` counts. Then the knowledge counter (when there are proposals), the `Archive` button, the `Board / List` segment, then `New task` with the shortcut hint (primary button, shown when there are tasks or a status filter is active, never on `All projects`). |
+| Toolbar (`ProjectToolbar`, row `data-size="m"`, 52 px, 20 / 16 px sides, 8 px gaps, a half-pixel `--hair` under it) | Left: the section title 15 / 600 with its `--fg2` glyph and a 13 `--fg3` count, `Tasks N`. The plain buttons are 500 with `--fg2` glyphs and `--fg3` counts. Then the knowledge counter (when there are proposals), the `Archive` button, the `Route / Team` segment, then `New task` with the shortcut hint (primary button, shown when there are tasks, on the team or while a status filter is active, never on `All projects`). |
 | Knowledge strip | Under the toolbar, for a single project only: cards 10 px apart, 16 / 20 px in |
-| Body | Board or list, an empty state, or skeleton columns while loading |
+| Body | The [route](#route) or the [team](#team), an empty state, or skeletons while loading |
 
 - `Open main tree` opens the project's main tree in the task window, the same as the project menu item ([Sidebar](sidebar.md#project-menu)): the Files tree, the editor and Git without a task. `All projects` has no such button, because a main tree belongs to one project.
 - The screen shows tasks only; pull requests have [their own section](pull-requests-and-ci.md#pr-queue).
-- In a window up to 1050 px wide, `Board / List` shows glyphs with tooltips. The knowledge strip keeps the board's 16 px inset.
-- The `Tasks` count is the number of cards shown.
-- While `project-views.json` is being read, `Board / List` is disabled and skeleton columns appear after 150 ms. A failed read leaves the current view and shows the toast `Could not read the project view.` with `Retry`. A failed save rolls back and shows `Could not save the project view.`.
+- In a window up to 1050 px wide, `Route / Team` shows glyphs with tooltips. The knowledge strip keeps the body's 16 px inset.
+- The `Tasks` count is the number of tasks of the screen, the folded completed ones included.
+- While `project-views.json` is being read, `Route / Team` is disabled and skeleton rows (columns when the team is the default) appear after 150 ms. A failed read leaves the current view and shows the toast `Could not read the project view.` with `Retry`. A failed save rolls back and shows `Could not save the project view.`.
 
 <a id="screen-states"></a>
 ### States and rules
 
 - **One state, the sidebar's.** Cards use the same status icon, status label and running predicate as the sidebar. Only the presentation is duplicated, never the source. Live progress comes from the task model, which journal events update, so the screen polls nothing.
 - **No `+N −M` on cards.** It would cost a git call per task. The unread dot comes from comparing `activitySeq` with `task-reads.json` and costs nothing.
-- **Empty state.** `No tasks yet` with a primary `New task` button and the shortcut beside it in the button's font. Under a status filter it reads `No matches` with no button. Nothing is shown until the disk has been read.
+- **Empty state.** `No tasks yet` with a primary `New task` button and the shortcut beside it in the button's font. Under a status filter it reads `No matches` with no button. The team without a filter has no empty state: its columns say what each is for. Nothing is shown until the disk has been read.
 - The status filter from the sidebar footer (and its "quiet scheduled runs" toggle) applies to the screen the same way it applies to the sidebar.
 
 <a id="person-tasks"></a>
 ### Only the person's tasks
 
-- The board and the list share one predicate with the sidebar: `personTasks` in `core/sidebar.ts`. A worker whose foreman is in the project (`crewTaskId`) lives inside its foreman. An orphaned worker is an ordinary task. Sub-foremen and their workers carry the root's `crewTaskId` and are hidden the same way.
-- The [agent of a PR](pull-requests-and-ci.md#pr-agent) is not a task of the person's: it stands with its PR, never on the board or in the list. A task whose own PR is open is in [Pull requests](sidebar.md#pr-line) too, until the PR is merged or closed.
+- The route and the team share one predicate with the sidebar: `personTasks` in `core/sidebar.ts`. A worker whose foreman is in the project (`crewTaskId`) lives inside its foreman. An orphaned worker is an ordinary task. Sub-foremen and their workers carry the root's `crewTaskId` and are hidden the same way.
+- The [agent of a PR](pull-requests-and-ci.md#pr-agent) is not a task of the person's: it stands with its PR, never on the project screen.
 - Under a status filter, a foreman stays if it or any of its workers matches. A foreman whose worker waits for the person gets the needs-you frame and sorts with needs-you (`crewNeedsYou`, see [Crew](crew.md)).
-- The card shows a helmet for a foreman and `person` for an agent. Next to the helmet is the number of live workers (`working`, `needs-you`, `preparing`), with the tooltip `Active workers`. Zero is not shown.
+- A card of the team shows a helmet for a foreman and `person` for an agent; a row of the route says `{n} working`. Next to the helmet is the number of live workers (`working`, `needs-you`, `preparing`), with the tooltip `Active workers`. Zero is not shown.
 - The `In progress` limit `N / M` counts every agent, workers included (`working` + `needs-you` across the scope against `agents.maxConcurrent`), and ignores the status filter. Its tooltip is `Concurrent agents`.
 - Whatever the board shows, the `⌘J` / `⌘⇧J` queue, the sidebar footer chips, the collapsed-project badge, the Agents tab in Search Everywhere and the live agents popup still include workers.
 
 <a id="board"></a>
-## Task board
+## Tasks on the project screen
 
-The board and the list are two views of one grouping, `boardSections` in `packages/core/src/board.ts`. The choice persists per project.
+The switch in the toolbar holds two views of the same tasks, `route` and `team`. The choice persists per project ([data](#board-data)). Neither answers for the other: the route says how far each task is and who decides next, the team says who has what.
 
+<a id="route"></a>
+### Route
+
+A table with a sticky head and a row per task (`ProjectRoute.tsx`). The head and the rows share one grid: the task, then five equal stages; under 800 px the table scrolls sideways.
+
+- **Head:** the task count over `Who decides · {level}`, then each stage's name over who answers there on the global [autonomy level](autonomy.md): `Approves`, `Questions`, `Disputes`, `CI failures` with `You`, `Brigadir`, `Agent` or `Arbiter`; merging is `Always you`.
+- **Sections** are the sidebar's [task sections](sidebar.md#task-sections) in the same order: `In progress`, `In review`, `Completed`, `Backlog`. An empty section is not shown. A section folds on its heading for as long as the screen is open; `Completed` starts folded.
+- **Section actions:** `In progress` carries the `N / M` limit, `Completed` `Archive the list`, `Backlog` the `+` (`New task in backlog`, not on `All projects`).
+
+<a id="route-stages"></a>
+### Stages
+
+`taskRoute` in `packages/core/src/task-route.ts`. The stages are `Plan`, `Work`, `Review` (the agents' review of the changes), `PR and CI` and `Merge`.
+
+| Where the task is | When (first match) |
+| --- | --- |
+| `Merge` | its pull request is ready to merge or merged |
+| `PR and CI` | it has a pull request |
+| `Plan` | its plan waits for an approval |
+| `Review` | a review of its changes runs or waits |
+| `Work` | everything else |
+
+- Stages before it are `passed`, or `skipped` when the record says nobody passed them. Stages after it are ahead.
+- The current stage shows what happens there: it waits for the person, an agent is on it, the turn ended and nothing waits, the agent stopped, or it failed. With the turn over, an open pull request is with its reviewers and checks.
+- A completed task and one with a merged pull request stand past every stage.
+
+<a id="route-record"></a>
+### Who passed a stage
+
+`task.json` keeps `route`, folded by the host from the journal (`foldTaskRoute`), so the screen reads no journal:
+
+| Field | Values |
+| --- | --- |
+| `plan` | `you`, or `host` when autonomy approved the plan |
+| `review` | `reviewing`; `passed` without open findings; `arbiter` or `you` — who settled the open ones |
+| `ci` | how many CI failures the agent took by itself |
+
+A task whose journal was written before the record has none: its passed stages stand as skipped.
+
+<a id="route-row"></a>
+### Row
+
+- 60 px. The task: status glyph, title in one line with the unread dot, and under it the project (on `All projects`), the bot that started it, the task's own autonomy level when it differs from the global one, `{n} working` for a crew, and the age.
+- The route: a 22 px mark per stage on one line and a word under it. A passed stage is green with the glyph of who passed it (`person`, `gauge` for Brigadir, `scales` for the arbiter, `bots` for the agent, a tick for nobody in particular); the current one is `--accent`, `--amber` with `!` when it waits for the person, `--red` when it failed, `--tint2` when the agent stopped; the rest are 7 px rings. The word is who passed it, or what the task does now. The whole of it is the mark's tooltip and accessible name.
+- A row that waits for the person, or whose crew or pull request does, stands on `--card-wait`.
+- A backlog row has the start of its prompt in place of the route, then `Edit` (a task that has not started) and `Start`. A completed row has `Archive`.
+- The title is the row's button and covers the row: a click opens the task, or the sheet of a backlog task that has not started. The task's context menu opens on a right click, `Shift+F10` and the menu key.
+
+<a id="team"></a>
+### Team
+
+A board with a column for everyone who works on tasks (`teamColumns` in `packages/core/src/board.ts`).
+
+<a id="team-columns"></a>
 <a id="board-columns"></a>
-### Columns
 
-| Column | Statuses | Empty hint | Header action |
-| --- | --- | --- | --- |
-| `Backlog` | `backlog` | `Deferred tasks` | `+`: `New task in backlog` (opens the launch sheet with "to backlog" preset) |
-| `In progress` | everything else | `Drop to start` | `+`: `New task`; plus the `N / M` limit |
-| `Completed` | `completed` | `Accepted tasks` | `Archive the list` (only when the column has cards) |
+| Column | Tasks | Header |
+| --- | --- | --- |
+| `Backlog` | `backlog` | `+`: `New task in backlog` |
+| `Your tasks` | the person's, and those of a bot that is gone | the `N / M` limit, `+`: `New task` |
+| each bot of the project | the ones it started or was handed | its icon and name |
 
-- The order follows the flow of work, not attention, and `⌘J` does not change with it. Inside `In progress`, cards sort by attention: `needs-you`, then `working`/`preparing`, `queued`, `rate-limited`/`failed`, `interrupted`, `done`. Ties go to the freshest `updatedAt`, then the title. `Backlog` and `Completed` sort by freshness.
+- Completed tasks have no card: a column says how many its owner completed in the last seven days. The route and the sidebar list them.
+- On `All projects` every bot has a column. Brigadir's own column and one of a bot that no longer works in the project stand only while they have tasks.
+- Under the heading of an owner: what it may do (the person's autonomy level; whether a bot starts tasks, `Start tasks · Asks first`, or `Paused`) and `Completed this week: {n}`.
+- Cards sort by attention: `needs-you`, then `working`/`preparing`, `queued`, `rate-limited`/`failed`, `interrupted`, `done`. Ties go to the freshest `updatedAt`, then the title. `Backlog` sorts by freshness.
+- Without a bot of one's own, a dashed panel after the columns says what a bot does and has `New bot`.
 - The board stands 16 / 20 / 20 px in, columns 12 px apart on `--board-column` with radius 14 and 8 px inside; a column heading is 38 px over the list's 2 px top (room for the first card's ring), the name 12.5 / 600 and its count `--fg3`. A card is `--card`, radius 12, `--card-shadow`, 10 / 12 px in: an 18 px state line 11.5 `--fg2` (the state 600 in its colour), the title 13.5 / 18 500 in up to two lines 7 px under it, the description 12 / 16 `--fg2`, chips and the meta line (11 `--fg3`, the repo mono 11 `--fg2`) 9 px apart. Under the pointer the card takes `--card-hover-shadow`; dragged it drops to 40 %.
 - Attention lives on the card: `needs-you` gets an amber ring (`--card-wait-line`) and an opaque warm fill (`--card-wait`, `--amber` at 6 %, 11 % dark, over `--card`) plus its status line, and unreviewed changes get the trailing unread dot.
-- The list runs rows of 56 px (9 / 12 px in, radius 10) under 40 px section headings, sections 14 px apart: the state in 150 px, the title and description, the chips, the repo over the branch and age in 118 px; half-pixel `--hair` lines between rows, `--hover` with a `--line` ring under the pointer.
-- An empty column or list section stays, drawn as a 56 px dashed `--line2` placeholder of radius 10 with its hint in 12 `--fg3`, because it is a drop target. The drop target is `--accent-soft` inside a 1.5 px dashed accent outline that takes no layout space.
-- The list has the same three sections and the same drag and drop.
+- An empty column stays, drawn as a 56 px dashed `--line2` placeholder of radius 10 with its hint in 12 `--fg3`, because it is a drop target. The drop target is `--accent-soft` inside a 1.5 px dashed accent outline that takes no layout space.
 - The board scrolls horizontally, and columns never collapse.
 - The word "column" never appears in visible text. A column header is the section name with its count.
 - `+` and `Archive` are quiet at rest and get a fill on hover. `All projects` has no `+` and no `New task`, because a task is created in a project.
@@ -204,30 +259,31 @@ The board and the list are two views of one grouping, `boardSections` in `packag
 <a id="board-moves"></a>
 ### Drops
 
-`boardMove(from, to)` defines every allowed drop. Main (`main/boards.ts`, `Boards.move`) validates the task key and the move. The renderer never gets write paths.
+The team's cards drag. Main validates the task key and the move (`Boards.move`, `Boards.hand` in `main/boards.ts`); the renderer never gets write paths.
 
 | From → to | Action |
 | --- | --- |
-| `Backlog` → `In progress` | Start: through the main `LaunchQueue`, the same path the launch sheet uses |
-| `Completed` → `In progress` | Nothing runs and no prompt is sent; status becomes `done` |
-| `In progress` → `Completed` | Stop, then `completed` |
-| `In progress` → `Backlog` | Stop, release the host (`stopForRemoval`), then `backlog` |
+| `Backlog` → `Your tasks` | Start: through the main `LaunchQueue`, the same path the launch sheet uses |
+| `Backlog` → a bot | [Hand the task to the bot](bots.md#hand-task) |
+| at work → `Backlog` | Stop, release the host (`stopForRemoval`), then `backlog` |
 
-- Any other drop is refused visibly: the column does not highlight and the card returns to its place. `Backlog → Completed` would finish a task no agent has seen, and `Completed → Backlog` would put a task with a journal into a state that means "no agent now".
+- While a card is dragged, every place it can go says what the drop does. A bot that cannot take a backlog task is dimmed and says why.
+- Any other drop is refused: the column does not highlight and the card returns to its place. A task at work does not change hands.
+- The task menu has the same moves, and `Mark completed` and its way back (`boardMove`): complete stops the agent, then sets `completed`; back in progress runs nothing and sends no prompt, and the status becomes `done`.
 - **Stop** cancels preparation, dequeues a queued task, pauses the prompt queue (`pausePromptQueue`), cancels the running turn and waits up to 15 s. The paused queue persists, and resuming it is the person's action. Without the pause, the queue would start its next prompt in a task that was just finished.
 - A task moved back to `Backlog` keeps its journal and baseline. Starting it again resumes. Its card reads `Backlog` instead of `Not started` (`hasStarted`).
-- Only the person sets `completed`: by a drop or a menu item. Late agent events never overwrite it. A `failed` task moved to `Completed` loses its error line, but the reason stays in the journal.
-- **A drop never navigates.** The screen stays where it is whatever the action does to the agent. A click right after a drag is swallowed (300 ms latch). Every drop has an equivalent in the task context menu, so dragging adds no capability.
+- `completed` is set by the person from a menu, or by [the merge of the task's pull request](tasks.md#merge-completes). Late agent events never overwrite it. A `failed` task moved to `Completed` loses its error line, but the reason stays in the journal.
+- **A drop never navigates.** The screen stays where it is whatever the action does to the agent. A click right after a drag is swallowed (300 ms latch). Every drop has an equivalent in the task context menu or on the route, so dragging adds no capability.
 - **Keyboard focus follows the card.** After a move from the context menu, the card that had focus gets it back in its new column, also when the move lands later than the menu action (a stop that waits for the turn, up to 16 s). If the person has focused something else meanwhile, focus stays there.
 - First prompts are serialized in the main `LaunchQueue`. A duplicate request for the same task joins the one in flight. Cancelling a lock-conflict dialog keeps the task in the backlog. Starting a worktree that is already prepared again does not repeat setup or the first prompt.
 
 <a id="board-card"></a>
 ### Card
 
-`BoardCard` (`renderer/ProjectBoard.tsx`) is both the board card and the list row (rule: one look, one component).
+`BoardCard` (`renderer/ProjectBoard.tsx`), the card of the [team](#team).
 
 1. **State line**: the type glyph (helmet or `person`) with the live worker count, the status icon and label, the unread dot, and hover actions. Labels: `Not started`, `Backlog` (a backlog task that has started before), `Queued`, `Preparing…`, `Working`, `Needs you`, `Turn completed`, `Stopped`, `Error`, `Rate limited`, `Completed`. The label stays on one line.
-2. **Title**: one line, ending in an ellipsis. In the list, the type glyph sits before the title.
+2. **Title**: up to two lines, ending in an ellipsis.
 3. **Description**: the start of the prompt, at most two lines. It is hidden when it equals the title. Empty lines are not reserved.
 4. **Model and effort chips**: `Chip` S with the provider mark (Claude in `--providerClaude`, OpenAI for Codex) and the provider's names (`modelName`, `effortName`).
 5. **Meta line**: one repo shows its name, several show a count (`3 repos`); the root shows the project name. Then the worktree branch (`ui/BranchName`, middle-truncated, never shrinking before the repos do), the attachment clip with a count for backlog tasks, the PR badges, and the relative age. On `All projects` the project icon and name replace the repos.
@@ -238,7 +294,6 @@ Hover lights the frame across the whole card and shows a grab cursor. Hover acti
 | Action | Shown on |
 | --- | --- |
 | `Edit task` | `backlog` tasks that have not started. Opens the same launch sheet, filled in and titled `Edit task`. Saving rewrites the existing `task.json`; a prompt already sent can never be edited. Clicking such a card does the same. |
-| `Archive` | `completed` tasks that can be archived (`canArchive`) |
 
 Deleting a completed task is done from the context menu or the Archive window, not the board. The main channels `board:delete` and `board:clear` still exist, and the latter opens a dialog that names the count, crew workers (`Crew workers are deleted too: {n}.`) and uncommitted worktree files. The UI does not call them. `Archive the list` opens `Archive the list… N tasks` (`Archive hides the tasks and deletes nothing.`) and archives every task in the column that can be archived, workers only together with their foreman. See [Tasks](tasks.md).
 
@@ -255,15 +310,15 @@ Deleting a completed task is done from the context menu or the Archive window, n
 
 - The board reads only task metadata, never a journal or git per card. `task.json` carries the provider names of model and effort, the last announced catalog, chosen deferred options, `hasStarted`, `activitySeq`, `scopeNames` and `worktreeBranch`. `updatedAt` comes from the metadata file's mtime, with no migration write. Viewing a task does not rewrite the host-owned `task.json`.
 - `project-views.json` (`ProjectViews` in `main/views.ts`, `schemaVersion: 1`) has two maps keyed by project id, with `*` for `All projects`:
-  - `views`: `board` | `list`. Default: `settings.projects.defaultView`, set in Settings ▸ Appearance ▸ Tasks.
+  - `views`: `route` | `team`; the values `board` and `list` read as `route`. Default: `settings.projects.defaultView`, set in Settings ▸ Appearance ▸ Tasks.
   - `modes`: the record `*` keeps the filter of the [PR queue](pull-requests-and-ci.md#pr-queue), `{ tab, filter, project? }`: `filter` is `all` | `mine`, `project` a project id. Records of single projects are read and left as they are.
 - Corrupt or newer documents are never overwritten. Writes are serialized, and quit waits for them to finish.
 
 <a id="all-projects"></a>
 ## All projects
 
-- The sidebar row `All projects` (board glyph) sits above the project list. It also holds the archive button and `Add a project…`, as separate buttons that share the row's selected background. It opens the **same** screen with the tasks of every open project: the same columns, the same `Board / List` and the same drops. This answers "who is waiting for me" across all projects.
-- Sorting runs across all projects. The project is a property of the card (its icon and name), not a grouping axis.
+- The sidebar row `All projects` (board glyph) sits above the project list. It also holds the archive button and `Add a project…`, as separate buttons that share the row's selected background. It opens the **same** screen with the tasks of every open project: the same sections and columns, the same `Route / Team` and the same drops. This answers "who is waiting for me" across all projects.
+- Sorting runs across all projects. The project is a property of the row or the card (its icon and name), not a grouping axis.
 - Only one thing is selected in the sidebar at a time. While `All projects` is shown, no project is current: no project row is highlighted, the repo panel is hidden, and `New task` (button, `⌘N`, menu item) is unavailable. The screen is left when a task or a project is selected.
 - `Archive the list` stays and acts on every project's completed tasks.
 
@@ -277,7 +332,7 @@ Deleting a completed task is done from the context menu or the Archive window, n
 <a id="pr-badge"></a>
 ## PR badge on task cards
 
-A task card shows a badge for its branch's PR in the meta line, before the age: state mark, `#N`, a review glyph if a review has started, and checks. Only open PRs and drafts get a badge. A task with several repos shows up to two badges, then `+N`. The board leaves out a task whose PR the list shows as open ([A task with an open PR](sidebar.md#pr-line)), so the badge is on a task the list has not caught up with, on the task on screen and on crew cards. Clicking a badge opens the PR in the [Pull requests section](pull-requests-and-ci.md#pr-queue) (reading GitHub first if needed). If GitHub does not list that PR, the task opens with its own PR panel. Clicking the rest of the card behaves as usual.
+A task card shows a badge for its branch's PR in the meta line, before the age: state mark, `#N`, a review glyph if a review has started, and checks. Only open PRs and drafts get a badge. A task with several repos shows up to two badges, then `+N`. Clicking a badge opens the PR in the [Pull requests section](pull-requests-and-ci.md#pr-queue) (reading GitHub first if needed). If GitHub does not list that PR, the task opens with its own PR panel. Clicking the rest of the card behaves as usual.
 
 <a id="project-knowledge"></a>
 ## Project knowledge
@@ -334,6 +389,8 @@ The project icon (`Project.icon`, `packages/core/src/project-icon.ts`) appears i
 <a id="later"></a>
 ## Later
 
+- Choosing who decides at a stage from the route, for one task.
+- The route and the team on the phone.
 - A second knowledge detector based on repeated identical tool calls (`Grep`/`Read` on the same config files), added as another `KnowledgeExchange` supplier.
 - History of generated icon variants.
 
@@ -342,8 +399,8 @@ The project icon (`Project.icon`, `packages/core/src/project-icon.ts`) appears i
 
 - Bulk actions on the project screen (stop all, merge all).
 - A separate filter or search on the project screen; the sidebar footer filter applies.
-- Custom board lanes or a `lane` field; columns come only from status.
-- A "show workers" toggle on the board.
+- Custom board lanes or a `lane` field; columns come only from who works on a task.
+- A "show workers" toggle on the project screen.
 - `+N −M` on board cards.
 - A "mark as reviewed" drop; the unread marker clears when the diff is opened.
 - Closing or merging PRs by dragging.

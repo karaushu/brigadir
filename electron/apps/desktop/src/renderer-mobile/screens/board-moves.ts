@@ -9,7 +9,6 @@ import {
 	type BoardColumn,
 	type BoardMove,
 	type MessageKey,
-	type ProjectView,
 } from '@brigadir/core';
 
 export const columnLabels: Record<BoardColumn, MessageKey> = {
@@ -53,9 +52,10 @@ export function moveVerdict(task: Pick<AgentTask, 'status'>, to: BoardColumn): M
 		confirm: (move === 'stop-complete' || move === 'stop-backlog') && agentBusy(task),
 	};
 }
+export type PhoneView = 'board' | 'list';
 /** This phone's list or board for each project (spec/remote-access-and-mobile#phone-pr-list): its own choice, never the machine's settings. */
 const viewsKey = 'brigadir.project-views';
-export function readProjectView(projectId: string): ProjectView {
+export function readProjectView(projectId: string): PhoneView {
 	try {
 		const views = JSON.parse(localStorage.getItem(viewsKey) ?? '{}') as Record<string, unknown>;
 		return views[projectId] === 'board' ? 'board' : 'list';
@@ -63,7 +63,7 @@ export function readProjectView(projectId: string): ProjectView {
 		return 'list';
 	}
 }
-export function saveProjectView(projectId: string, view: ProjectView) {
+export function saveProjectView(projectId: string, view: PhoneView) {
 	try {
 		const views = JSON.parse(localStorage.getItem(viewsKey) ?? '{}') as Record<string, unknown>;
 		if (view === 'list') delete views[projectId];

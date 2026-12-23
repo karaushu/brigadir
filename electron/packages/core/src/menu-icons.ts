@@ -214,6 +214,7 @@ export const taskMenuIcons = {
 	'move:backlog': 'agent-backlog',
 	'move:progress': 'agent-run',
 	'move:completed': 'check-pass',
+	hand: 'bots',
 	rename: 'edit',
 	pin: 'pin',
 	copy: 'copy-text',

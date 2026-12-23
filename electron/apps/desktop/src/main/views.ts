@@ -4,6 +4,7 @@ import {
 	isProjectMode,
 	isProjectView,
 	isRecord,
+	readProjectView,
 	type ProjectMode,
 	type ProjectView,
 } from '@brigadir/core';
@@ -11,7 +12,7 @@ import { SessionStore, readDocument, safePath, atomicJson } from '@brigadir/pers
 type Doc = { views: Record<string, ProjectView>; modes: Record<string, ProjectMode> };
 const isKey = (id: string) => id === '*' || isId(id);
 /**
- * spec/projects-and-board#board: Board/List choice persists per project (and for the combined "all projects" screen under `*`).
+ * spec/projects-and-board#board: Route/Team choice persists per project (and for the combined "all projects" screen under `*`).
  * spec/pull-requests-and-ci#pr-queue: beside it, under `modes`, the filter of the PR queue in the `*` record.
  */
 export class ProjectViews {
@@ -31,13 +32,15 @@ export class ProjectViews {
 			const modes = doc.modes ?? {};
 			if (
 				!isRecord(doc.views) ||
-				!Object.entries(doc.views).every(([id, view]) => isKey(id) && isProjectView(view)) ||
+				!Object.entries(doc.views).every(([id, view]) => isKey(id) && readProjectView(view)) ||
 				!isRecord(modes) ||
 				!Object.entries(modes).every(([id, mode]) => isKey(id) && isProjectMode(mode))
 			)
 				throw new Error('Invalid views');
 			return {
-				views: doc.views as Record<string, ProjectView>,
+				views: Object.fromEntries(
+					Object.entries(doc.views).map(([id, view]) => [id, readProjectView(view)!])
+				),
 				modes: modes as Record<string, ProjectMode>,
 			};
 		} catch (error) {

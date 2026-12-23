@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AgentTask, PRRef, PullRequestSummary } from '@brigadir/core';
-import { movedToPR, setTaskPRs, taskPRWaits, useTaskPRs } from './task-pr';
+import { setTaskPRs, taskPRWaits, useTaskPRs } from './task-pr';
 
 const pr = (number: number, extra: Partial<PullRequestSummary> = {}): PullRequestSummary => ({
 	number,
@@ -172,20 +172,5 @@ describe('taskPRWaits (spec/sidebar#pr-line «Waits for the person … while no 
 		expect(taskPRWaits(task('a', []), stages('checks'))).toBe(false);
 		expect(taskPRWaits(task('other', []), stages('ready'))).toBe(false);
 		expect(taskPRWaits(task('a', [], { projectId: 'p2' }), stages('ready'))).toBe(false);
-	});
-});
-
-describe('movedToPR (spec/sidebar#pr-line «A task with an open PR»)', () => {
-	it('holds while the list shows the open PR; a merged one, no list or a completed task stay in Tasks', () => {
-		const a = pr(1),
-			moved = (item: AgentTask) => movedToPR(item, useTaskPRs.getState().byTask);
-		setTaskPRs([task('a', [a])], items(a));
-		expect(moved(task('a', [a]))).toBe(true);
-		expect(moved(task('a', [a], { status: 'completed' }))).toBe(false);
-		expect(moved(task('other', []))).toBe(false);
-		setTaskPRs([task('a', [a])], items({ ...a, state: 'MERGED' }));
-		expect(moved(task('a', [a]))).toBe(false);
-		setTaskPRs([task('a', [a])], []);
-		expect(moved(task('a', [a]))).toBe(false);
 	});
 });

@@ -43,12 +43,14 @@ import styles from './App.module.css';
 export function CrewCard({
 	task,
 	tasks,
+	project,
 	onMenu,
 	onOpen,
 	preview = false,
 }: {
 	task: AgentTask;
 	tasks: readonly AgentTask[];
+	/** spec/sidebar#task-grouping: the project's name while projects are listed together. */ project?: string;
 	onMenu(task: AgentTask): void;
 	onOpen(task: AgentTask): void;
 	/** spec/settings-modules-and-onboarding#intro-steps: the intro's sample — expanded, the saved folds not read. */ preview?: boolean;
@@ -83,7 +85,15 @@ export function CrewCard({
 	const waiting = crewNeedsYou(task, tasks);
 	// spec/reviews#surfaces: a solo task with no reviewer counted now (none yet, or the last review did not start) is a plain row.
 	if (!reviewCardShown(task, rows))
-		return <TaskRow task={task} preview={preview} onMenu={onMenu} onOpen={onOpen} />;
+		return (
+			<TaskRow
+				task={task}
+				preview={preview}
+				onMenu={onMenu}
+				onOpen={onOpen}
+				{...(project ? { project } : {})}
+			/>
+		);
 	return (
 		<div
 			className={styles.crewCard}
@@ -100,6 +110,7 @@ export function CrewCard({
 					onMenu={onMenu}
 					onOpen={onOpen}
 					{...(summary ? { summary } : {})}
+					{...(project ? { project } : {})}
 					{...(reviewOnly
 						? {}
 						: {
@@ -408,6 +419,7 @@ export const TaskRow = memo(function TaskRow({
 	onOpen,
 	tail,
 	lead,
+	project,
 	summary,
 	crewAttention = false,
 	preview = false,
@@ -417,6 +429,7 @@ export const TaskRow = memo(function TaskRow({
 	onMenu(task: AgentTask): void;
 	onOpen(task: AgentTask): void;
 	tail?: React.ReactNode;
+	/** spec/sidebar#task-grouping: the project's name while projects are listed together. */ project?: string;
 	/** Before the title: the crew's helmet (spec/appearance#evolution-redesign). */ lead?: React.ReactNode;
 	/** The second line when nothing else is there: a collapsed crew's «2 working · 1 done». */ summary?: string;
 	crewAttention?: boolean;
@@ -530,6 +543,11 @@ export const TaskRow = memo(function TaskRow({
 							data-browser-live
 							title={t(locale, 'Agent in the browser')}
 						/>
+					)}
+					{project && (
+						<span className={styles.taskProject} data-task-project>
+							{project}
+						</span>
 					)}
 					{completable && <span className={styles.taskCompleteSlot} aria-hidden="true" />}
 					{tail ??

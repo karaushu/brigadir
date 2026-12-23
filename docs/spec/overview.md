@@ -105,7 +105,7 @@ These choices are fixed, and each has a reason that still guides changes:
 
 - Does a second diff need to be visible at once now that editor split groups exist? The current answer is no ([Editor](editor.md)).
 - Does ACP's `initialize` return an agent icon? If so, the agent slot should use it instead of the bundled glyph.
-- How should `needs-you` look on each surface? On a sidebar card it is an amber **fill**. On a project-board card it is an amber **border** over a warm fill, and in the board's list view an amber border plus `--amber-soft`. The sidebar and the project screen should share one vocabulary, but here the two surfaces still differ ([Sidebar](sidebar.md), [Project board](projects-and-board.md)).
+- How should `needs-you` look on each surface? On a sidebar card it is an amber **fill**. On a card of the project screen it is an amber **border** over a warm fill, and on a row of its route the warm fill alone. The sidebar and the project screen should share one vocabulary, but here the two surfaces still differ ([Sidebar](sidebar.md), [Project board](projects-and-board.md)).
 
 <a id="empirical-checks"></a>
 ## Empirical checks

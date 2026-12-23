@@ -11,7 +11,6 @@ import {
 	type AgentTask,
 	type Locale,
 	type MessageKey,
-	type ProjectView,
 } from '@brigadir/core';
 import { Button, Segments } from '../../renderer/ui/Controls';
 import { BackButton, NavBar, NavIcon } from '../ui/Nav';
@@ -22,7 +21,7 @@ import { back, openSheet, replaceRoute, useRouter } from '../router';
 import { useMobile, useOffline } from '../store';
 import { CrewCard, matchesWithCrew, openTask, projectTasks, waitingTasks } from './Home';
 import { Board, MoveSheet } from './Board';
-import { readProjectView, saveProjectView } from './board-moves';
+import { readProjectView, saveProjectView, type PhoneView } from './board-moves';
 import { PRList, RepoSheet, linkRepo, openPulls, usePRView } from '../tools/PullRequests';
 import { usePRList } from '../tools/prs';
 import { prBadge } from '../tools/pr-list';
@@ -57,7 +56,7 @@ export function Project({
 		offline = useOffline(),
 		{ sheet } = useRouter();
 	const [query, setQuery] = useState(''),
-		[view, setView] = useState<ProjectView>(() => readProjectView(projectId));
+		[view, setView] = useState<PhoneView>(() => readProjectView(projectId));
 	const project = workspace?.projects.find((item) => item.id === projectId);
 	const name = project?.name ?? '';
 	const all = useMemo(() => projectTasks(workspace)(projectId), [workspace, projectId]);

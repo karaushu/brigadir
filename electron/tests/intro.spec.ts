@@ -205,7 +205,7 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 		await settle(page);
 		await page.screenshot({ path: info.outputPath('editor.png') });
 		await intro.getByRole('button', { name: 'Next', exact: true }).click();
-		await intro.getByRole('button', { name: 'List' }).click();
+		await intro.getByRole('button', { name: 'Team' }).click();
 		await settle(page);
 		await page.screenshot({ path: info.outputPath('tasks.png') });
 		await intro.getByRole('button', { name: 'Next', exact: true }).click();
@@ -301,7 +301,7 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 			onboarding: { completedVersion: 1 },
 			agents: { transport: 'terminal', isolation: 'worktree' },
 			editor: { codeTheme: 'vscode' },
-			projects: { defaultView: 'list' },
+			projects: { defaultView: 'team' },
 			notifications: { mode: 'turn-ended' },
 		});
 		await expect(page.locator('aside').getByText('choice', { exact: true }).first()).toBeVisible();
@@ -372,7 +372,9 @@ test('Settings carry the intro choices: keymap with conflicts drives the menu, a
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await expect(page.getByRole('button', { name: /Intro fixture/ })).toBeVisible();
+		await expect(
+			page.locator('aside').getByRole('button', { name: /Intro fixture/ })
+		).toBeVisible();
 		// A settings file from before the intro means the app was used: the intro counts as seen.
 		expect(JSON.parse(await readFile(settingsFile, 'utf8')).settings.onboarding).toBeUndefined();
 		await expect(page.getByRole('dialog', { name: 'Initial setup', exact: true })).toHaveCount(0);
@@ -380,11 +382,11 @@ test('Settings carry the intro choices: keymap with conflicts drives the menu, a
 		expect(await accelerator(app, 'new-task')).toBe('CmdOrCtrl+N');
 		await clickMenu(app, 'settings');
 		const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-		await expect(dialog.getByRole('radio', { name: 'Board', exact: true })).toBeVisible();
-		await dialog.getByRole('radio', { name: 'List', exact: true }).click();
+		await expect(dialog.getByRole('radio', { name: 'Route', exact: true })).toBeVisible();
+		await dialog.getByRole('radio', { name: 'Team', exact: true }).click();
 		await expect
 			.poll(async () => JSON.parse(await readFile(settingsFile, 'utf8')).settings.projects)
-			.toEqual({ defaultView: 'list' });
+			.toEqual({ defaultView: 'team' });
 		await dialog.getByRole('button', { name: 'Code theme', exact: true }).click();
 		await dialog.getByRole('option', { name: 'VS Code', exact: true }).click();
 		await expect

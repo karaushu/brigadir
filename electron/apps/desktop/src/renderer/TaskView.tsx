@@ -3392,7 +3392,7 @@ export function TaskView({
 					ref={toolbar}
 					className={styles.toolbar}
 					data-toast-avoid
-					data-pill
+					data-toolbar
 					data-labels={toolbarLabels === 'labels' && wideToolbar}
 					aria-label={t(locale, 'View')}>
 					<div

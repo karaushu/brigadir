@@ -50,7 +50,7 @@ export function ProjectTitlebar({
 	children?: ReactNode;
 }) {
 	return (
-		<header className={s.titlebar} data-pill>
+		<header className={s.titlebar} data-toolbar>
 			<span title={hint}>{title}</span>
 			{children}
 		</header>

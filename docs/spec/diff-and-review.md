@@ -301,7 +301,7 @@ diffs in chat).
   selection, left edge where the selection starts, kept inside the visible code (4 px from the edges, never over the
   gutter), flipped above when there is no room below. It moves with the text.
 - Look: the float-bar glass `--float-bar` — a grey step off the code it floats on, so it never melts into white (or dark)
-  lines; `--float-bar-solid` under «Reduce transparency» — 32 px, radius 12, `--pop-shadow` with a 1 px accent ring at 28 %; pill S buttons 2 px apart —
+  lines; `--float-bar-solid` under «Reduce transparency» — 32 px, radius 12, `--pop-shadow` with a 1 px accent ring at 28 %; S buttons 2 px apart —
   the first action solid, the rest ghost — and the caption 11 `--fg3` on the right. Why a button is off is a 24 px `--float-bar`
   chip under it (11.5 `--fg2`). An open draft keeps the same bar in the flow above it.
 - No panel while the selection is still being made (mouse button down in code, or `Shift` held with focus in code); it
@@ -423,7 +423,7 @@ the trash (`Delete all`, no label) and `Send review` (`Attach review` in a termi
 | Draft warning | Shown only when a draft has non-whitespace text, so unsent thoughts are never mistaken for counted ones. |
 | Compact | A chevron button (`Collapse review panel` / `Expand review panel`, `aria-expanded`, `aria-controls`) hides the note row; summary, send and warning stay. State `reviewCompact` is parked with the task; collapsing never clears the text. Expanded by default. |
 | Delete all | Shown only when there are comments/notes or a non-empty general-note draft; disabled while a request runs. |
-| Look | 8 / 10 px in on the window under a half-pixel `--line`; rows M, 6 px apart. The chevron and the summary (12.5, the `zoom` glyph `--fg3`) are ghost pills, the trash a ghost circle, `Send review` solid; the note field 34 px in, the shared field. A review queued for a CLI prompt is a 40 px `--tint` band, 12.5 `--fg2`. |
+| Look | 8 / 10 px in on the window under a half-pixel `--line`; rows M, 6 px apart. The chevron and the summary (12.5, the `zoom` glyph `--fg3`) are ghost buttons, the trash a ghost icon button, `Send review` solid; the note field 34 px in, the shared field. A review queued for a CLI prompt is a 40 px `--tint` band, 12.5 `--fg2`. |
 
 <a id="send-review"></a>
 ### Sending a review

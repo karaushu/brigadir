@@ -148,7 +148,7 @@ The detail area shows the project screen when a project or `All projects` is sel
 
 | Part | Contents |
 | --- | --- |
-| Title strip (`ProjectTitlebar`, 48 px, the task toolbar's pill row over a half-pixel `--hair`) | The project's 20 px icon 9 px before its name, 13.5 / 600 (tooltip: the path shortened with `~`), or the board glyph and `All projects`; `Open main tree` (editor glyph, a single project only); the live agents button; a 1 × 16 `--line` rule; `Search Everywhere` |
+| Title strip (`ProjectTitlebar`, 48 px, the look of the task toolbar over a half-pixel `--hair`) | The project's 20 px icon 9 px before its name, 13.5 / 600 (tooltip: the path shortened with `~`), or the tasks glyph and `All projects`; `Open main tree` (editor glyph, a single project only); the live agents button; a 1 × 16 `--line` rule; `Search Everywhere` |
 | Toolbar (`ProjectToolbar`, row `data-size="m"`, 52 px, 20 / 16 px sides, 8 px gaps, a half-pixel `--hair` under it) | Left: the section title 15 / 600 with its `--fg2` glyph and a 13 `--fg3` count, `Tasks N`. The plain buttons are 500 with `--fg2` glyphs and `--fg3` counts. Then the knowledge counter (when there are proposals), the `Archive` button, the `Route / Team` segment, then `New task` with the shortcut hint (primary button, shown when there are tasks, on the team or while a status filter is active, never on `All projects`). |
 | Knowledge strip | Under the toolbar, for a single project only: cards 10 px apart, 16 / 20 px in |
 | Body | The [route](#route) or the [team](#team), an empty state, or skeletons while loading |
@@ -317,7 +317,7 @@ Deleting a completed task is done from the context menu or the Archive window, n
 <a id="all-projects"></a>
 ## All projects
 
-- The sidebar row `All projects` (board glyph) sits above the project list. It also holds the archive button and `Add a project…`, as separate buttons that share the row's selected background. It opens the **same** screen with the tasks of every open project: the same sections and columns, the same `Route / Team` and the same drops. This answers "who is waiting for me" across all projects.
+- The sidebar row `All projects` (tasks glyph) sits above the project list. It also holds the archive button and `Add a project…`, as separate buttons that share the row's selected background. It opens the **same** screen with the tasks of every open project: the same sections and columns, the same `Route / Team` and the same drops. This answers "who is waiting for me" across all projects.
 - Sorting runs across all projects. The project is a property of the row or the card (its icon and name), not a grouping axis.
 - Only one thing is selected in the sidebar at a time. While `All projects` is shown, no project is current: no project row is highlighted, the repo panel is hidden, and `New task` (button, `⌘N`, menu item) is unavailable. The screen is left when a task or a project is selected.
 - `Archive the list` stays and acts on every project's completed tasks.

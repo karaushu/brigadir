@@ -190,7 +190,7 @@ export function SelectionActions({
 		<div
 			data-selection-actions
 			data-size="s"
-			data-pill
+			data-toolbar
 			className={styles.actions}
 			// spec/appearance#evolution-redesign: pressing a button keeps the text selection it acts on (the native one in a diff, CodeMirror's).
 			onMouseDown={(event) => {
@@ -492,7 +492,7 @@ export function ReviewFooter({
 					{t(locale, 'Add note')}
 				</Button>
 			</div>
-			<div className={styles.summary} data-pill>
+			<div className={styles.summary} data-toolbar>
 				<IconButton
 					className={styles.collapse}
 					label={t(locale, compact ? 'Expand review panel' : 'Collapse review panel')}

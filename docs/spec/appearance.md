@@ -31,21 +31,21 @@ Colours exist only as semantic tokens in `renderer/tokens.css` (reference values
 | `--win` / `--content` / `--tb` | `#ffffff` | `#1e1e1e` | window, content surface and its toolbar |
 | `--sb` / `--sb-glass` | `#f2f2f5` / `rgba(242,242,245,.96)` | `#262628` / `rgba(38,38,40,.96)` | sidebar, opaque and glass |
 | `--card` / `--field` | `#ffffff` | `#2a2a2c` / `#1e1e1e` | cards, dialogs; focused field |
-| `--pop` | `rgba(255,255,255,.88)` | `rgba(48,48,50,.90)` | glass of popovers, menus, toasts and confirmations |
+| `--pop` | `rgba(255,255,255,.94)` | `rgba(48,48,50,.94)` | glass of popovers, menus, toasts and confirmations |
 | `--toast-wash` / `--toast-rim` | 12 % / 32 % | 18 % / 40 % | share of a toast kind's colour in its glass and inner rim (rim 70 % under `prefers-contrast: more`) |
 | `--glass` / `--glass-c` | `rgba(240,240,243,.76)` / `rgba(255,255,255,.80)` | `rgba(50,50,54,.66)` / `rgba(46,46,48,.82)` | glass strips and the deck / the composer island (`-solid` without blur) |
-| `--cap` | `#ffffff` | white .07 | toolbar capsule |
+| `--cap` | `--tint` | `--tint` | toolbar capsule |
 | `--sep` | `#dcdcde` | `#3a3a3c` | separators, card edges |
-| `--hair` | black .08 | white .08 | hairline inside a surface |
-| `--line` / `--line2` | black .10 / .24 | white .10 / .30 | half-pixel edge of a popover, menu separator / outline of a radio, checkbox, neutral outline button |
-| `--fg` / `--fg2` / `--fg3` | black .86 / .58 / .45 | white .90 / .60 / .44 | text levels |
+| `--hair` | black .09 | white .08 | hairline inside a surface |
+| `--line` / `--line2` | black .12 / .34 | white .12 / .30 | half-pixel edge of a popover, menu separator / outline of a radio, checkbox, neutral outline button |
+| `--fg` / `--fg2` / `--fg3` | black .86 / .63 / .58 | white .90 / .64 / .55 | text levels |
 | `--tint` / `--tint2` | black .05 / .09 | white .07 / .12 | soft fill / pressed, counters |
 | `--hover` | black .045 | white .055 | neutral hover overlay |
 | `--segment-hover` / `--segment-press` | black .045 / .09 | white .055 / .12 | hover and press layers on controls (the `--hover` and `--tint2` steps) |
 | `--solid-hover` | white .12 | white .12 | hover layer on a solid accent, amber or red fill |
 | `--segment-on` | `#ffffff` | `rgba(255,255,255,.17)` | chosen segment and a raised `Popup` (a layer in dark, so it stays lighter than the track on any surface) |
-| `--bubble` / `--hunk` | black .05 / .03 | white .08 / .035 | the person's message bubble / a diff block's ground |
-| `--amber` / `--red` / `--green` | `#a35200` / `#d70015` / `#1a7f37` | `#ff9f0a` / `#ff453a` / `#32d74b` | status colours |
+| `--bubble` / `--hunk` | black .09 / .03 | white .12 / .035 | the person's message bubble / a diff block's ground |
+| `--amber` / `--red` / `--green` | `#985000` / `#c4001a` / `#1a7f37` | `#ff9f0a` / `#ff6961` / `#32d74b` | status colours |
 | `--code` | black .04 | white .05 | code block surface |
 | `--term` | `#ffffff` | `#1e1e1e` | terminal and image-viewer surface — the window's own tone |
 | `--tray` | `--win` 70 % | black .22 | lighter tray inside a card |
@@ -58,14 +58,15 @@ Other tokens:
 
   | Token | Light | Dark | HC light | HC dark |
   | --- | --- | --- | --- | --- |
-  | `--amber-fill` | `#a35200` | `#ff9f0a` | `#8a4600` | `#ffb340` |
+  | `--amber-fill` | `#985000` | `#ff9f0a` | `#8a4600` | `#ffb340` |
   | `--on-amber` | `#ffffff` | `rgba(0,0,0,.85)` | `#ffffff` | `rgba(0,0,0,.85)` |
-  | `--red-fill` | `#d70015` | `#d4322a` | `#b3000f` | `#b52a22` |
+  | `--red-fill` | `#c4001a` | `#c9302a` | `#b3000f` | `#b52a22` |
   | `--on-red` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
 
   Soft warning and danger text is `color-mix(in srgb, var(--amber|--red) 72%, var(--fg))`.
-- Shadows: `--pop-shadow` (a half-pixel rim, `0 18px 48px -12px`) lifts every surface over the window, and `--shadow-menu` (menus and popovers), `--shadow-modal` (modals and sheets) and `--shadow-float` (toasts and floating panels) all point to it. `--card-shadow` (also `--lift`) is a card in the log or a floating card; `--comp-shadow` the composer island and the find bar; `--glass-shadow` a glass strip; `--cap-shadow` the toolbar capsule.
-- `--modal-scrim` is `rgba(0,0,0,.42)` in both themes.
+- Text levels, status colours and named accents read at ≥ 4.5 : 1 on the window and on a card. A fill under white text is a step darker than the same colour as text.
+- Shadows: `--pop-shadow` (a half-pixel rim, `0 18px 48px -12px`) lifts every surface over the window, and `--shadow-menu` (menus and popovers), `--shadow-modal` (modals and sheets) and `--shadow-float` (toasts and floating panels) all point to it. `--card-shadow` (also `--lift`) is a card in the log or a floating card; `--comp-shadow` the composer island and the find bar; `--glass-shadow` a glass strip; `--cap-shadow` the toolbar capsule (none: it is flat on `--cap`).
+- `--modal-scrim` is black .30 in light and .46 in dark.
 - `--ring-soft` is a 2 px ring of `--accent` at 55 %. It is the keyboard focus of a pill, or of a row that lights up whole. `--ring-soft-in` draws it inside a row that runs edge to edge (the panel's lists), so neighbours never cover it.
 - `--strip-h: 48px` is the window's top strip (sidebar header, task toolbar, project header, caption-button overlay). There is no other literal for it.
 - Project dots (`--project-0…8`), project icon colours (`--icon-*`), avatars, file-type colours and diff colours are fixed palettes. They never follow the accent and never use the status red, amber or the selection blue.
@@ -77,7 +78,7 @@ Other tokens:
 
 - `settings.accent`: `'system' | 'blue' | 'indigo' | 'purple' | 'pink' | 'teal' | 'yellow' | 'graphite'`. The default is `'system'`. A file without the field reads as `'system'`. Red, orange and green are not offered: they already mean "needs you", `+N` / Approve and failure / delete.
 - Picker (`ui/AccentPicker`): eight swatches in a `radiogroup`, with one Tab stop. Arrows and Home/End change the choice. Each swatch is a 26 × 26 round button with an 18 px dot, 4 px apart. The chosen swatch has a 2 px ring in its own colour behind a 2 px gap of `--win`. `system` is a conic gradient with an `--fg2` ring. There is no caption: the colour name is the tooltip and the accessible name. A choice applies at once. Fast arrow presses queue behind the current `settings.json` write, and a failed write restores the saved colour and shows the error.
-- Main sends `Appearance.accentColor` next to the OS accent `Appearance.accent` (8-hex). The renderer sets `data-accent` on `<html>`. Named accents come from `tokens.css`. Only `system` sets `--accent` inline from the OS colour.
+- Main sends `Appearance.accentColor` next to the OS accent `Appearance.accent` (8-hex). The renderer sets `data-accent` on `<html>`. Named accents come from `tokens.css`. Only `system` depends on the OS: the renderer sets the OS colour inline as `--accent-os`, and `tokens.css` steps it into `--accent` (light: 78 % with black; dark: 74 % with white) and `--accent-fill` (86 % with black, to carry white). A light OS colour, the one with dark `--selfg`, keeps its own fill and is 52 % with black as light-theme text.
 
 Accent tokens:
 
@@ -87,20 +88,20 @@ Accent tokens:
 | `--accent-fill` | fills that carry `--selfg`: primary button, switch on, checked radio/checkbox, active menu item, keyboard-chosen row |
 | `--selfg` | text and marks on `--accent-fill` |
 | `--accent-soft` | `--accent-fill` mixed at 14 % light / 20 % dark (18 % / 20 % for yellow); always computed, never a static value |
-| `--sel` | `--accent` at 13 % / 24 %: a selected row or card in a list, under `--fg` |
-| `--accent-text` | small accent text on `--card`, 22 % lighter in dark |
+| `--sel` | `--accent` at 13 % / 22 %: a selected row or card in a list, under `--fg` |
+| `--accent-text` | small accent text on `--card`, the same as `--accent` |
 
-| Accent | Light `--accent` / fill | Dark | `--selfg` |
+| Accent | Light `--accent` / fill | Dark `--accent` / fill | `--selfg` |
 | --- | --- | --- | --- |
-| blue | `#0064e1` | `#0a84ff` | white |
-| indigo | `#5856d6` | `#7d7aff` | white |
-| purple | `#9a3fc8` | `#bf5af2` | white |
-| pink | `#d0357a` | `#ee4f94` | white |
-| teal | `#0a7d93` | `#40c8e0` | white light, `rgba(0,0,0,.85)` dark |
-| yellow | `#946d00` / fill `#f5bd00` | `#f8c500` | `rgba(0,0,0,.85)` |
-| graphite | `#6e6e73` | `#8a8a8f` | white |
+| blue | `#0058c9` / `#0064e1` | `#4da3ff` / `#0a6fe0` | white |
+| indigo | `#5351cf` / `#5856d6` | `#9795ff` / `#6966d6` | white |
+| purple | `#913bbc` / `#9a3fc8` | `#ce82f5` / `#a44dd0` | white |
+| pink | `#b72f6b` / `#c93375` | `#f276ac` / `#c8427c` | white |
+| teal | `#097084` / `#0a7d93` | `#40c8e0` | white light, `rgba(0,0,0,.85)` dark |
+| yellow | `#826000` / `#f5bd00` | `#f8c500` | `rgba(0,0,0,.85)` |
+| graphite | `#636368` / `#6e6e73` | `#a4a4a8` / `#747478` | white |
 
-- Yellow is the helmet colour of the app icon. In light it has two values, because yellow text on white is unreadable (1.9 : 1) while a yellow fill under dark text reads at 11 : 1.
+- Yellow is the helmet colour of the app icon. In light it has two values, because yellow text on white is unreadable while a yellow fill under dark text reads at 11 : 1.
 - `system`: `--selfg` is white while white keeps ≥ 3 : 1 on the OS colour, otherwise dark (`accentFillNeedsDarkText`, `data-accent-text="dark"`).
 - The switch knob stays `--knob` white on any fill. The checkbox tick and the radio dot use `--selfg`.
 - A yellow selected card is told apart from the amber "needs you" card by its border and lighter fill. Light theme gives the smallest difference.
@@ -286,8 +287,8 @@ One size sets the height, padding, radius, font, icon, gap, box and switch of ev
 
 | Variant | Rest | Hover / press |
 | --- | --- | --- |
-| `solid` | fill `--ap` (neutral: `--fg` on `--win`), text `--ap-fg` (`--selfg`, `--on-amber`, `--on-red`), 500 | a light `--solid-hover` layer / `--segment-press` layer |
-| `soft` | soft fill (`--accent-soft`, `--amber-soft`, `--red-soft` = red 12 %, `--tint`), text in the appearance colour (`--accent`, `--amber`, `--red`, `--fg`); 500 except neutral | `--segment-hover` / `--segment-press` layers |
+| `solid` | fill `--ap` (neutral: `--fg` on `--win`), text `--ap-fg` (`--selfg`, `--on-amber`, `--on-red`), 600 | a light `--solid-hover` layer / `--segment-press` layer |
+| `soft` | soft fill (`--accent-soft`, `--amber-soft`, `--red-soft`, `--tint`), text in the appearance colour (`--accent`, `--amber`, `--red`, `--fg`); 500 except neutral | `--segment-hover` / `--segment-press` layers |
 | `ghost` | no fill, text in the appearance colour (neutral `--fg2`) | soft fill; press adds `--segment-hover` |
 | `outline` | no fill, 1 px inset edge in `--ap-line` at 45 % and text in `--ap-line`, 500; neutral: `--fg` on a `--line2` edge | becomes solid (`--ap` under `--ap-fg`); press adds `--segment-press` |
 
@@ -327,7 +328,7 @@ One size sets the height, padding, radius, font, icon, gap, box and switch of ev
 <a id="segments"></a>
 ### Segments
 
-- `Segments`: the container has the size height and an inner padding of 2; its radius is the segment radius + 2 (9 at M). The track is `--tint`. The chosen segment, and its sliding indicator, is `--segment-on` with `--segment-on-shadow`, its text `--fg` 500. In dark, `--segment-on` is a white 17 % layer, so the choice reads on any surface. Hover of an unchosen segment is `--segment-hover`.
+- `Segments`: the container has the size height and an inner padding of 2; its radius is the segment radius + 2 (9 at M). The track is `--tint`. The chosen segment, and its sliding indicator, is `--segment-on` with `--segment-on-shadow`, its text `--fg` 500. The chosen segment has no shadow in dark. In dark, `--segment-on` is a white 17 % layer, so the choice reads on any surface. Hover of an unchosen segment is `--segment-hover`.
 - Tab-style segments (`data-tabs`, accent) and underlined tabs (`data-underline`) keep their own selected look.
 - Labelled panel segments in the toolbar (Files / Changes / PR) use normal segment padding, not `iconOnly`.
 - The whole `Segments`, indicator and SVG children included, is `-webkit-app-region: no-drag`. `pointer-events: none` does not remove an element from Electron's native drag regions.
@@ -339,7 +340,7 @@ One size sets the height, padding, radius, font, icon, gap, box and switch of ev
 - The row declares the size (`data-size` on the header, toolbar or footer). Controls in it set none. When a row grows (text became a field, a button appeared), all its controls follow.
 - `PopupClose` has no size of its own. In a row with `data-size` it takes the row's size (sheet header and Search Everywhere L 32, Archive and crew editor M 28). In a header with only a title it is S 24. The composer options menu header declares M.
 - The composer action row is M with Send M 28. A deliberate mixed row is marked `data-row-mixed` and its reason written in the spec.
-- A pill row (`data-pill`, the task toolbar) keeps its size and takes half the control height as the radius: 28 px pills, round ghost icon buttons. Its capsule (Commands, Layout) is the row's height + 2 round parts of the row's height − 2 ([Task window](task-window.md#toolbar)).
+- A toolbar row (`data-toolbar`: the task toolbar, panel strips) keeps the size's own radius; its ghost buttons with a caption are `--fg` with 8 px sides. Its capsule (Commands, Layout) is the row's height + 2 round parts of the row's height − 2 ([Task window](task-window.md#toolbar)).
 - Text fields measure by their wrapper, not the inner `input`.
 
 <a id="one-look-one-component"></a>
@@ -350,7 +351,8 @@ One size sets the height, padding, radius, font, icon, gap, box and switch of ev
 - A second copy of the same look is moved into `ui/` in the same change.
 - Examples of shared components: `Controls` (`Button`, `IconButton`, `SplitButton`, `ChoiceButton`, `Popup`, `Segments`, `Switch`, `Stepper`, `Chip`, `Field`), `Input`, `Popover`, `PopupClose`, `ModalDialog`, `ConfirmDialog`, `DocumentDialog`, `ClearField`, `GenerateButton`, `Loading`, `ChangeCounts` (`+N −M` with tooltip, used everywhere), `NoticeChip`, `Banner`, `Toast`, `ListCard`, `OptionCard`, `SpotBadges`, `ReadOnlyDetails` (a collapsed read-only text with a turning chevron and `· read-only`: the rules of a role's rights and a template's instructions).
 - `Popup` menus use `ui/Popover`'s look (glass `--pop`, radius 12, padding 6, `--pop-shadow`, item 0 8 with radius r − 1, a `--tint` search field 36 on top of a long list), so all menus look the same. <a id="popup-list-room"></a>A `Popup` list opens towards the side with room, flips to the other edge of its trigger when it is wider than the room, and scrolls itself. A scrolling surface around the trigger never cuts it: the list leaves the scroller and is bounded by the next box that clips without scrolling (a sheet, a dialog, the window). A pinned list does not follow its trigger: it closes when a scroll or a window resize moves the trigger. `Chip` with `warning` uses the `NoticeChip` look, so there is one amber pill.
-- `ChatCard` is the log's card: `--card`, radius 14, `--card-shadow`, no frame; a 44 px head (glyph, title 13 / 600, hint 12 `--fg2`), the body 14 px in, a 48 px foot under a `--hair` line with its note in 11.5 `--fg3`; chips 24 px pills on `--tint`. A card that waits for the person rings in amber (`--card-wait-shadow`) with an `--amber-soft` head. The plan for approval and the question and permission cards wear the same frame. The crew's plan card and the hire card are `ChatCard` with a flush body (sections edge to edge under hairlines), the helmet in `--fg` and the crew at the head's right end.
+- `ChatCard` is the log's card: `--card`, radius 14, `--card-shadow`, no frame; a head 14 px in ([status tile](#status-tile), title 14 / 600 with the hint 12 `--fg2` under it), the body 14 px in, a foot of actions with its note in 11.5 `--fg3`; chips 24 px pills on `--tint`. A card that waits for the person rings in amber (`--card-wait-shadow`) with an amber tile. The plan for approval and the question and permission cards wear the same frame. The crew's plan card and the hire card are `ChatCard` with a flush body (sections edge to edge under hairlines, the foot too), the helmet on a neutral tile and the crew at the head's right end.
+- <a id="status-tile"></a>`StatusTile` says what a card is about: 34 px, radius 10, an 18 px glyph on the soft fill of its tone — `accent`, `amber` (waits for the person) or `neutral` (`--fg` on `--tint`). It starts the head of `ChatCard` and of the question, permission, model and budget cards.
 - `FoldStrip` is a decided card folded in the log: a 40 px row in a 12 px `--line` frame, the glyph (green when approved), the title 12.5 / 600, 11.5 `--fg3` notes, the time 11 tabular `--fg3` and a chevron in a 16 px slot; the whole row hovers in `--hover`, its body unfolds under a hairline. The agent's plan, the crew's plan, the hire and the passed design review fold into it.
 - `Popup` with `filled`: a chip on `--tint` (12 px, `--tint2` on hover, the accent's soft fill while open — the crew plan's agent chip), or a field popup on `--tint` instead of the raised fill (radius 8, 12.5, an accent ring while open — the new-task sheet's rail and the crew editor's inspector).
 

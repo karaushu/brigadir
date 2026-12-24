@@ -441,7 +441,7 @@ export function VoiceStrip({
 					))}
 				</div>
 			)}
-			<footer className={s.footer} data-size="m" data-pill>
+			<footer className={s.footer} data-size="m" data-toolbar>
 				<Button
 					variant="ghost"
 					className={s.mic}

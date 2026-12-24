@@ -1608,7 +1608,7 @@ export function App() {
 													className={styles.allProjects}
 													aria-pressed={!task && selectedProject === '*'}
 													onClick={() => selectProject('*')}>
-													<Glyph name="board" size={16} />
+													<Glyph name="tasks" size={16} />
 													{t(locale, 'All projects')}
 												</button>
 												<AttentionFilter

@@ -44,8 +44,8 @@ export default function ToolTerminal({ tool, locale }: { tool: ToolPatch; locale
 				brightGreen: color('--green'),
 				yellow: color('--amber'),
 				brightYellow: color('--amber'),
-				blue: color('--accent'),
-				brightBlue: color('--accent'),
+				blue: terminalColor(color('--accent')),
+				brightBlue: terminalColor(color('--accent')),
 			};
 		};
 		const terminal = new Terminal({

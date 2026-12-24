@@ -47,8 +47,8 @@ to the list, `Enter` in the field opens the first match.
 ### Tools button and menu
 
 The toolbar has one **Tools** button (`Task tools`). It is not a split button. It shows a glyph, the number of open
-tool tabs (13 / 500), an agent dot (6 px `--accent` on the glyph's top-right, ringed in `--strip-bg`) and `▾`: a pill of
-the toolbar's pill row, open in `--accent-soft` / `--accent` like Agents and `…`. The menu is a shared `ui/Popover` menu (`ToolsMenu.tsx`):
+tool tabs (13 / 500), an agent dot (6 px `--accent` on the glyph's top-right, ringed in `--strip-bg`) and `▾`: a button of
+the toolbar row, open in `--accent-soft` / `--accent` like Agents and `…`. The menu is a shared `ui/Popover` menu (`ToolsMenu.tsx`):
 
 | Item | Key | Notes |
 |---|---|---|
@@ -170,7 +170,7 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
 - **Browser.**
   - The address bar (38 px, under a hair) uses the panel color, and only the field (12.5) is tinted; Back, Forward,
     Reload and `Open in default browser` are ghost circles. The actions strip under it is 34 px on the window under a hair,
-    pill S buttons 4 px apart. The agent's bar is a 30 px accent-soft band, 12 px `--fg2`, its name 600 in the accent; the
+    S buttons 4 px apart. The agent's bar is a 30 px accent-soft band, 12 px `--fg2`, its name 600 in the accent; the
     page's notification question a 32 px `--tint` strip. A tab with no page is `New page`, with an empty address (not
     `about:blank`).
   - `Mobile` is a 390 px viewport centered in the tab with `--tint` margins. A narrower tab shows it full width. The
@@ -191,7 +191,7 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
     that device without changing the project's selection (`shutdown` carries `device`).
   - Keyboard: `→` or `Tab` moves to the row's button; `Enter` / `Space` shuts the device down; `←`, `⇧Tab`, `↑` / `↓`
     return to the list; `Esc` closes.
-  - Two strips on the window under hairs, pill S controls: the picker and the Metro chip (22 px `--tint` pill, 11.5
+  - Two strips on the window under hairs, S controls: the picker and the Metro chip (22 px `--tint` pill, 11.5
     `--fg2`, a green dot; missing — amber) in 38 px; Home, Rotate, Reload app, DevTools and `Screenshot to chat` in 34 px,
     as the browser's actions.
   - The `Metro is not running` strip is a 36 px amber S row, with `Commands…` 8 px from the edge.

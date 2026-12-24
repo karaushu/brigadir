@@ -183,6 +183,7 @@ export type GlyphName =
 	| 'lock-branch'
 	| 'board-edit'
 	| 'board'
+	| 'tasks'
 	| 'list'
 	| 'settings-notifications'
 	| 'settings-templates'
@@ -3177,6 +3178,25 @@ export function Glyph({
 						strokeWidth="1.3"
 						strokeLinecap="round"
 					/>
+				</svg>
+			);
+		// spec/sidebar#section-rail: the Tasks section — rows of tasks, each behind the circle of its state.
+		case 'tasks':
+			return (
+				<svg
+					data-glyph={name}
+					aria-hidden="true"
+					width={size}
+					height={size}
+					viewBox="0 0 16 16"
+					fill="none"
+					stroke="currentColor"
+					strokeWidth="1.3"
+					strokeLinecap="round"
+					strokeLinejoin="round">
+					<circle cx="3.8" cy="4.4" r="2.1" fill="currentColor" stroke="none" />
+					<circle cx="3.8" cy="11.6" r="1.5" />
+					<path d="M8 3.2h5.6M8 5.6h3.2M8 10.4h5.6M8 12.8h3.2" />
 				</svg>
 			);
 		// Board card: the board/list symbols.

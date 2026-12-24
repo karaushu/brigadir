@@ -22,6 +22,7 @@ import {
 	visibleTurns,
 	type MarkState,
 } from './turn-rail';
+import { terminalColor } from './terminal-color';
 import styles from './TurnRail.module.css';
 import { ChangeCounts } from './ui/ChangeCounts';
 
@@ -411,7 +412,7 @@ function usePaint(
 				rest: style.getPropertyValue('--fg3'),
 				shown: style.getPropertyValue('--fg2'),
 				active: style.getPropertyValue('--fg'),
-				running: style.getPropertyValue('--accent'),
+				running: terminalColor(style.getPropertyValue('--accent')),
 			};
 		if (node.width !== Math.round(WIDTH * scale) || node.height !== Math.round(height * scale)) {
 			node.width = Math.round(WIDTH * scale);

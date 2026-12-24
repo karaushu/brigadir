@@ -1,0 +1,19 @@
+/* spec/appearance#status-tile: 34 px, radius 10, the glyph at 18 in the state's colour on its soft fill. */
+.tile {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 34px;
+	height: 34px;
+	border-radius: 10px;
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.tile[data-status-tile='amber'] {
+	background: var(--amber-soft);
+	color: var(--amber);
+}
+.tile[data-status-tile='neutral'] {
+	background: var(--tint);
+	color: var(--fg);
+}

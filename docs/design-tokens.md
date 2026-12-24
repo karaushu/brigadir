@@ -37,27 +37,27 @@ its size from the [control scale](#control-scale), never from a local `height`, 
 | `--sb` | `#f2f2f5` | `#262628` | sidebar, opaque |
 | `--sb-glass` | `rgba(242,242,245,.96)` | `rgba(38,38,40,.96)` | sidebar glass |
 | `--card` | `#ffffff` | `#2a2a2c` | cards, dialogs; popovers under «Reduce transparency» |
-| `--pop` | `rgba(255,255,255,.88)` | `rgba(48,48,50,.9)` | glass of popovers, menus, toasts, confirmations (HC: `#ffffff` / `#303032`) |
+| `--pop` | `rgba(255,255,255,.94)` | `rgba(48,48,50,.94)` | glass of popovers, menus, toasts, confirmations (HC: `#ffffff` / `#303032`) |
 | `--toast-wash` / `--toast-rim` | `12%` / `32%` | `18%` / `40%` | share of a toast kind's colour in its glass and inner rim (HC rim: `70%`) |
 | `--glass` / `--glass-solid` | `rgba(240,240,243,.76)` / `#efeff2` | `rgba(50,50,54,.66)` / `#2b2b2e` | glass strips and the deck |
 | `--float-bar` / `--float-bar-solid` | `rgba(234,234,238,.94)` / `#eaeaee` | `rgba(58,58,62,.94)` / `#3a3a3e` | the bar over selected code and its reason chip, a step off the code surface (HC: `#e4e4e8` / `#404044`) |
 | `--glass-edge` | `rgba(255,255,255,.95)` | `rgba(255,255,255,.1)` | the top edge of a glass surface |
 | `--glass-c` / `--glass-c-solid` | `rgba(255,255,255,.8)` / `#ffffff` | `rgba(46,46,48,.82)` / `#2c2c2e` | the composer island and the find bar |
-| `--cap` | `#ffffff` | `rgba(255,255,255,.07)` | toolbar capsule |
+| `--cap` | `var(--tint)` | `var(--tint)` | toolbar capsule |
 | `--win-a` | `rgba(255,255,255,.84)` | `rgba(30,30,30,.84)` | the window colour under a fade |
-| `--bubble` | `rgba(0,0,0,.05)` | `rgba(255,255,255,.08)` | the person's message bubble |
+| `--bubble` | `rgba(0,0,0,.09)` | `rgba(255,255,255,.12)` | the person's message bubble |
 | `--hunk` | `rgba(0,0,0,.03)` | `rgba(255,255,255,.035)` | a diff block's ground |
 | `--line-current` | `rgba(0,0,0,.035)` | `rgba(255,255,255,.04)` | the code editor's caret row (high contrast .07 / .08) |
 | `--field` | `#ffffff` | `#1e1e1e` | a focused or open field |
 | `--strip-bg` | `var(--win)` | `var(--win)` | the window's top strip; the OS caption buttons follow it |
 | `--sep` | `#dcdcde` | `#3a3a3c` | separators, default borders |
-| `--hair` | `rgba(0,0,0,.08)` | `rgba(255,255,255,.08)` | hairline inside a surface |
+| `--hair` | `rgba(0,0,0,.09)` | `rgba(255,255,255,.08)` | hairline inside a surface |
 | `--hairline` | `0.5px` (1× screen: `1px`) | same | thickness of a separator drawn as its own element |
-| `--line` | `rgba(0,0,0,.1)` | `rgba(255,255,255,.1)` | half-pixel edge, menu separator (HC `.28`) |
-| `--line2` | `rgba(0,0,0,.24)` | `rgba(255,255,255,.3)` | radio and checkbox ring, neutral outline (HC `.5` / `.55`) |
+| `--line` | `rgba(0,0,0,.12)` | `rgba(255,255,255,.12)` | half-pixel edge, menu separator (HC `.28`) |
+| `--line2` | `rgba(0,0,0,.34)` | `rgba(255,255,255,.3)` | radio and checkbox ring, neutral outline (HC `.5` / `.55`) |
 | `--fg` | `rgba(0,0,0,.86)` | `rgba(255,255,255,.9)` | primary text |
-| `--fg2` | `rgba(0,0,0,.58)` | `rgba(255,255,255,.6)` | secondary text |
-| `--fg3` | `rgba(0,0,0,.45)` | `rgba(255,255,255,.44)` | tertiary text, placeholders |
+| `--fg2` | `rgba(0,0,0,.63)` | `rgba(255,255,255,.64)` | secondary text |
+| `--fg3` | `rgba(0,0,0,.58)` | `rgba(255,255,255,.55)` | tertiary text, placeholders |
 | `--tint` | `rgba(0,0,0,.05)` | `rgba(255,255,255,.07)` | soft fill, field background |
 | `--tint2` | `rgba(0,0,0,.09)` | `rgba(255,255,255,.12)` | pressed fill, counters, switch track |
 | `--hover` | `rgba(0,0,0,.045)` | `rgba(255,255,255,.055)` | neutral row hover |
@@ -66,7 +66,7 @@ its size from the [control scale](#control-scale), never from a local `height`, 
 | `--term` | `#ffffff` | `#1e1e1e` | terminal surface — the window's own tone |
 | `--knob` | `#ffffff` | `#ffffff` | switch knob on any fill |
 | `--knob-shadow` | `0 1px 2px rgba(0,0,0,.25)` | the same | the knob's lift |
-| `--modal-scrim` | `rgba(0,0,0,.42)` | `rgba(0,0,0,.42)` | modal backdrop |
+| `--modal-scrim` | `rgba(0,0,0,.3)` | `rgba(0,0,0,.46)` | modal backdrop |
 | `--qr-ink` / `--qr-paper` | `#000000` / `#ffffff` | `#000000` / `#ffffff` | the pairing QR: dark on light in every theme |
 | `--spot-scrim` | `rgba(0,0,0,.2)` | `rgba(0,0,0,.5)` | the intro spotlight's dimming (High Contrast `.36` / `.66`) |
 | `--crew-node` | `--card` | `--tint` | a node of the intro's crew tree |
@@ -78,30 +78,30 @@ its size from the [control scale](#control-scale), never from a local `height`, 
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--amber` | `#a35200` | `#ff9f0a` | warning, "needs you" |
-| `--amber-text` | `#a35200` | `#ff9f0a` | amber text and outline edge |
-| `--amber-soft` | `rgba(163,82,0,.1)` | `rgba(255,159,10,.14)` | soft warning fill |
+| `--amber` | `#985000` | `#ff9f0a` | warning, "needs you" |
+| `--amber-text` | `#985000` | `#ff9f0a` | amber text and outline edge |
+| `--amber-soft` | `rgba(163,82,0,.09)` | `rgba(255,159,10,.13)` | soft warning fill |
 | `--amber-hover` / `--amber-press` | `rgba(163,82,0,.17)` / `.25` | `rgba(255,159,10,.22)` / `.3` | hover and press on amber |
-| `--red` | `#d70015` | `#ff453a` | danger, destructive actions |
-| `--red-soft` | `rgba(215,0,21,.12)` | `rgba(255,69,58,.12)` | soft danger fill |
+| `--red` | `#c4001a` | `#ff6961` | danger, destructive actions |
+| `--red-soft` | `rgba(215,0,21,.09)` | `rgba(255,69,58,.14)` | soft danger fill |
 | `--green` | `#1a7f37` | `#32d74b` | success, added, approve |
-| `--green-soft` | `rgba(26,127,55,.1)` | `rgba(50,215,75,.14)` | soft success fill |
-| `--purple` | `#8250df` | `#bf5af2` | merged state |
-| `--purple-soft` | `rgba(130,80,223,.12)` | `rgba(191,90,242,.16)` | soft purple fill |
+| `--green-soft` | `rgba(26,127,55,.11)` | `rgba(50,215,75,.14)` | soft success fill |
+| `--purple` | `#7a3fc0` | `#d08cf7` | merged state |
+| `--purple-soft` | `rgba(130,80,223,.13)` | `rgba(208,140,247,.2)` | soft purple fill |
 
 Filled warning and danger keep at least 4.5 : 1 with their text, also with high contrast on:
 
 | Token | Light | Dark | High contrast light | High contrast dark |
 | --- | --- | --- | --- | --- |
-| `--amber-fill` | `#a35200` | `#ff9f0a` | `#8a4600` | `#ffb340` |
+| `--amber-fill` | `#985000` | `#ff9f0a` | `#8a4600` | `#ffb340` |
 | `--on-amber` | `#ffffff` | `rgba(0,0,0,.85)` | `#ffffff` | `rgba(0,0,0,.85)` |
-| `--red-fill` | `#d70015` | `#d4322a` | `#b3000f` | `#b52a22` |
+| `--red-fill` | `#c4001a` | `#c9302a` | `#b3000f` | `#b52a22` |
 | `--on-red` | `#ffffff` | `#ffffff` | `#ffffff` | `#ffffff` |
 
 ## Accent
 
 The accent comes from `settings.accent` ([Accent](spec/appearance.md#accent)). Named accents are set in
-`tokens.css`; only `system` sets `--accent` inline from the OS colour.
+`tokens.css`; only `system` reads the OS colour, set inline as `--accent-os`.
 
 | Token | Value | Use |
 | --- | --- | --- |
@@ -110,22 +110,22 @@ The accent comes from `settings.accent` ([Accent](spec/appearance.md#accent)). N
 | `--selfg` | per accent | text and marks on `--accent-fill` |
 | `--accent-opacity` | `14%` light, `20%` dark (yellow `18%` light) | strength of `--accent-soft` |
 | `--accent-soft` | `--accent-fill` mixed at `--accent-opacity` | soft selected and pressed fill |
-| `--sel-opacity` | `13%` light, `24%` dark | strength of `--sel` |
+| `--sel-opacity` | `13%` light, `22%` dark | strength of `--sel` |
 | `--sel` | `--accent` mixed at `--sel-opacity` | a selected row or card in a list, under `--fg` |
-| `--accent-text` | `--accent` light; `--accent` 78 % with white in dark | small accent text on `--card` |
+| `--accent-text` | `--accent` | small accent text on `--card` |
 | `--ring-soft` | `0 0 0 2px` `--accent` at 55 % | keyboard focus of a pill or a whole row |
 | `--ring-soft-in` | `inset 0 0 0 2px` `--accent` at 55 % | the same ring inside a full-width panel row |
 
 | `data-accent` | Light `--accent` | Light `--accent-fill` | Dark `--accent` / fill | `--selfg` |
 | --- | --- | --- | --- | --- |
-| `system` | OS colour, default `#0064e1` | = accent | OS colour, default `#0a84ff` | `#ffffff`, or `rgba(0,0,0,.85)` with `data-accent-text='dark'` |
-| `blue` | `#0064e1` | `#0064e1` | `#0a84ff` | `#ffffff` |
-| `indigo` | `#5856d6` | `#5856d6` | `#7d7aff` | `#ffffff` |
-| `purple` | `#9a3fc8` | `#9a3fc8` | `#bf5af2` | `#ffffff` |
-| `pink` | `#d0357a` | `#d0357a` | `#ee4f94` | `#ffffff` |
-| `teal` | `#0a7d93` | `#0a7d93` | `#40c8e0` | `#ffffff` light, `rgba(0,0,0,.85)` dark |
-| `yellow` | `#946d00` | `#f5bd00` | `#f8c500` | `rgba(0,0,0,.85)` |
-| `graphite` | `#6e6e73` | `#6e6e73` | `#8a8a8f` | `#ffffff` |
+| `system` | `--accent-os` 78 % with black, default OS colour `#007aff` | `--accent-os` 86 % with black | `--accent-os` 74 % with white / the light fill | `#ffffff`; with `data-accent-text='dark'` `rgba(0,0,0,.85)`, the fill `--accent-os` itself and light text at 52 % |
+| `blue` | `#0058c9` | `#0064e1` | `#4da3ff` / `#0a6fe0` | `#ffffff` |
+| `indigo` | `#5351cf` | `#5856d6` | `#9795ff` / `#6966d6` | `#ffffff` |
+| `purple` | `#913bbc` | `#9a3fc8` | `#ce82f5` / `#a44dd0` | `#ffffff` |
+| `pink` | `#b72f6b` | `#c93375` | `#f276ac` / `#c8427c` | `#ffffff` |
+| `teal` | `#097084` | `#0a7d93` | `#40c8e0` | `#ffffff` light, `rgba(0,0,0,.85)` dark |
+| `yellow` | `#826000` | `#f5bd00` | `#f8c500` | `rgba(0,0,0,.85)` |
+| `graphite` | `#636368` | `#6e6e73` | `#a4a4a8` / `#747478` | `#ffffff` |
 
 `--swatch-blue`, `--swatch-indigo`, `--swatch-purple`, `--swatch-pink`, `--swatch-teal`, `--swatch-yellow` and
 `--swatch-graphite` hold each accent's fill in the current theme for the accent picker.
@@ -171,7 +171,7 @@ One size sets every dimension of a control ([Control size scale](spec/appearance
 | `--segment-press` | `rgba(0,0,0,.09)` | `rgba(255,255,255,.12)` | pressed layer |
 | `--solid-hover` | `rgba(255,255,255,.12)` | the same | hover layer on a solid fill |
 | `--segment-on` | `#ffffff` | `rgba(255,255,255,.17)` | the chosen segment, a raised `Popup` |
-| `--segment-on-shadow` | `0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.1)` | `0 1px 2px rgba(0,0,0,.35)` | their lift |
+| `--segment-on-shadow` | `0 0 0 .5px rgba(0,0,0,.08), 0 1px 2px rgba(0,0,0,.12)` | `none` | their lift |
 
 The global `button:hover` and `button:active` rules draw these as a `background-image` layer over the button's own
 fill ([Hover](spec/appearance.md#hover)). `Segments` sets `--segment-x`, `--segment-width` and `--segment-height`
@@ -182,21 +182,21 @@ on its group to place the sliding indicator.
 | Token | Light | Dark |
 | --- | --- | --- |
 | `--shadow` | `rgba(0,0,0,.18)` | `rgba(0,0,0,.45)` |
-| `--pop-shadow` | `0 0 0 .5px rgba(0,0,0,.12), 0 18px 48px -12px rgba(0,0,0,.28), 0 2px 8px -2px rgba(0,0,0,.08)` | `0 0 0 .5px rgba(255,255,255,.12), 0 18px 48px -12px rgba(0,0,0,.75)` |
+| `--pop-shadow` | `0 0 0 .5px rgba(0,0,0,.14), 0 18px 48px -12px rgba(0,0,0,.3)` | `0 0 0 .5px rgba(255,255,255,.14), 0 18px 48px -12px rgba(0,0,0,.8)` |
 | `--shadow-menu`, `--shadow-modal`, `--shadow-float` | `var(--pop-shadow)` | same |
-| `--card-shadow`, `--lift` | `0 0 0 .5px rgba(0,0,0,.1), 0 6px 18px -6px rgba(0,0,0,.14)` | `0 0 0 .5px rgba(255,255,255,.1), 0 8px 22px -8px rgba(0,0,0,.7)` |
+| `--card-shadow`, `--lift` | `0 0 0 .5px rgba(0,0,0,.13), 0 6px 18px -6px rgba(0,0,0,.14)` | `0 0 0 .5px rgba(255,255,255,.1), 0 8px 22px -8px rgba(0,0,0,.7)` |
 | `--card-hover-shadow` | `0 0 0 1px var(--line2), 0 8px 22px -8px rgba(0,0,0,.22)` | `0 0 0 1px var(--line2), 0 8px 22px -8px rgba(0,0,0,.6)` |
 | `--board-column` | `rgba(0,0,0,.035)` (high contrast `.06`) | `rgba(255,255,255,.035)` (high contrast `.07`) |
 | `--card-wait`, `--card-wait-line` | `--amber` 6 % over `--card`; `--amber` 50 % (high contrast `--amber`) | `--amber` 11 % over `--card`; `--amber` 62 % (high contrast `--amber`) |
 | `--comp-shadow` | `0 0 0 .5px rgba(0,0,0,.1), 0 12px 32px -12px rgba(0,0,0,.2), 0 2px 6px -2px rgba(0,0,0,.06)` | `0 0 0 .5px rgba(255,255,255,.1), 0 14px 36px -12px rgba(0,0,0,.7)` |
 | `--glass-shadow` | `0 0 0 .5px rgba(0,0,0,.09), 0 12px 32px -14px rgba(0,0,0,.18)` | `0 0 0 .5px rgba(0,0,0,.7), 0 12px 32px -14px rgba(0,0,0,.7)` |
-| `--cap-shadow` | `0 0 0 .5px rgba(0,0,0,.11), 0 1px 2px rgba(0,0,0,.06)` | `inset 0 .5px 0 rgba(255,255,255,.08), 0 0 0 .5px rgba(0,0,0,.5)` |
+| `--cap-shadow` | `none` | `none` |
 | `--viewer-image-shadow` | `0 10px 40px -6px rgba(0,0,0,.35), 0 0 0 .5px var(--line)` | the same |
 | `--viewer-arrow-shadow` | `0 0 0 .5px var(--line2), 0 4px 12px -4px rgba(0,0,0,.2)` | the same |
 
 Every surface over the window — menus and popovers (`--shadow-menu`), modals and sheets (`--shadow-modal`), toasts and
 floating panels (`--shadow-float`) — lifts with `--pop-shadow`; `--card-shadow` (`--lift`) is a card in the log or a
-floating card, `--comp-shadow` the composer island, `--glass-shadow` a glass strip, `--cap-shadow` the toolbar capsule;
+floating card, `--comp-shadow` the composer island, `--glass-shadow` a glass strip, `--cap-shadow` the toolbar capsule (none: it is flat);
 `--viewer-image-shadow` and `--viewer-arrow-shadow` lift the picture and the round arrows of the image viewer.
 
 ## Typography
@@ -254,9 +254,9 @@ The code theme recolours only syntax tokens of the editor and the diff. Seven to
 
 | Token | Brigadir light | Brigadir dark | VS Code light | VS Code dark | IntelliJ light | IntelliJ dark |
 | --- | --- | --- | --- | --- | --- | --- |
-| `--syntaxKeyword` | `#9b2393` | `#fc5fa3` | `#0000ff` | `#569cd6` | `#0033b3` | `#cf8e6d` |
-| `--syntaxString` | `#c41a16` | `#fc6a5d` | `#a31515` | `#ce9178` | `#067d17` | `#6aab73` |
-| `--syntaxComment` | `#5d6c79` | `#7f8c98` | `#008000` | `#6a9955` | `#8c8c8c` | `#7a7e85` |
+| `--syntaxKeyword` | `#9b2393` | `#ff7ab2` | `#0000ff` | `#569cd6` | `#0033b3` | `#cf8e6d` |
+| `--syntaxString` | `#c41a16` | `#fc8d84` | `#a31515` | `#ce9178` | `#067d17` | `#6aab73` |
+| `--syntaxComment` | `#5d6c79` | `#94a1ad` | `#008000` | `#6a9955` | `#8c8c8c` | `#7a7e85` |
 | `--syntaxNumber` | `#1c00cf` | `#d0bf69` | `#098658` | `#b5cea8` | `#1750eb` | `#2aacb8` |
 | `--syntaxType` | `#0b4f79` | `#5dd8ff` | `#267f99` | `#4ec9b0` | `#000000` | `#bcbec4` |
 | `--syntaxFunction` | `#326d74` | `#67b7a4` | `#795e26` | `#dcdcaa` | `#00627a` | `#56a8f5` |
@@ -272,14 +272,14 @@ The code theme recolours only syntax tokens of the editor and the diff. Seven to
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| `--diffAddedBg` | `rgba(52,199,89,.1)` | `rgba(48,209,88,.11)` | added line background |
-| `--diffRemovedBg` | `rgba(255,59,48,.08)` | `rgba(255,69,58,.11)` | removed line background |
+| `--diffAddedBg` | `rgba(52,199,89,.13)` | `rgba(48,209,88,.11)` | added line background |
+| `--diffRemovedBg` | `rgba(255,59,48,.09)` | `rgba(255,69,58,.11)` | removed line background |
 | `--diffAddedGutter` | `rgba(52,199,89,.16)` | `rgba(48,209,88,.17)` | an added line's gutter |
 | `--diffRemovedGutter` | `rgba(255,59,48,.13)` | `rgba(255,69,58,.17)` | a removed line's gutter |
 | `--diffAddedWord` | `rgba(52,199,89,.3)` | `rgba(48,209,88,.3)` | a changed word on an added line |
 | `--diffRemovedWord` | `rgba(255,59,48,.24)` | `rgba(255,69,58,.3)` | a changed word on a removed line |
 | `--diffAddedFg` | `#1a7f37` | `#32d74b` | `+` sign and `+N` counts |
-| `--diffRemovedFg` | `#d70015` | `#ff453a` | `−` sign and `−N` counts |
+| `--diffRemovedFg` | `#c4001a` | `#ff6961` | `−` sign and `−N` counts |
 | `--diffGutter` | `rgba(0,0,0,.03)` | `rgba(255,255,255,.035)` | gutter background |
 
 ## Fixed palettes
@@ -303,8 +303,8 @@ identity.
 | `--find-current` / `--on-find` | `#ffc83d` / `#1b1b1f` | the current find match and its text |
 | `--introGlint` | `rgba(255,255,255,.7)` | the light over the helmet in the intro |
 | `--providerClaude` | `#d97757` | the Claude provider mark |
-| `--column-ink` / `--column-rest` / `--column-hover` | `#000000` / `0.5` / `0.85` light; `#ffffff` / `0.55` / `0.87` dark | Layout glyphs: one opaque colour with the glyph's opacity |
-| `--column-on` / `--column-off` | `0.86` / `0.45` light; `0.9` / `0.44` dark | Layout switches in the toolbar capsule: a column that is on (as `--fg`) and off (as `--fg3`) |
+| `--column-ink` / `--column-rest` / `--column-hover` | `#000000` / `0.63` / `0.85` light; `#ffffff` / `0.64` / `0.87` dark | Layout glyphs: one opaque colour with the glyph's opacity |
+| `--column-on` / `--column-off` | `0.86` / `0.58` light; `0.9` / `0.55` dark | Layout switches in the toolbar capsule: a column that is on (as `--fg`) and off (as `--fg3`) |
 | `--os-controls-right`, `--os-strip` | from the Window Controls Overlay; `--strip-h` | Windows and Linux only: room for the OS caption buttons |
 
 ## Motion

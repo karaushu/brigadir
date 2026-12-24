@@ -190,7 +190,7 @@ test('a held message waits for the agent and can be edited or removed; ⌘↩ an
 		await message.fill('second');
 		await expect(send).toHaveCount(0);
 		await expect(page.getByRole('button', { name: 'Add to queue', exact: true })).toBeVisible();
-		await message.press('Meta+Enter');
+		await message.press('ControlOrMeta+Enter');
 		await expect(deck).toContainText('Queued · 2');
 		await expect.poll(() => editorText(message)).toBe('');
 		// «Send now» in the deck moves a queued message into the hold: it leaves the deck and waits in the log.
@@ -288,7 +288,7 @@ test('without steering a message during a turn only queues: the hint and the but
 		await message.focus();
 		await page.waitForTimeout(200);
 		expect(await menuEnabled(app, 'composer-queue')).toBe(false);
-		await message.press('Meta+Enter');
+		await message.press('ControlOrMeta+Enter');
 		await expect(page.getByRole('region', { name: 'Queued messages' })).toContainText('after');
 		await expect(
 			page

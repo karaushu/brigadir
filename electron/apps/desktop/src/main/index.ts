@@ -7847,7 +7847,16 @@ void app.whenReady().then(async () => {
 						provider,
 						cwd,
 						...(process.env.BRIGADIR_TEST_AGENT
-							? { adapter: { command: process.execPath, args: [process.env.BRIGADIR_TEST_AGENT] } }
+							? {
+									adapter: {
+										command: '/usr/bin/env',
+										args: [
+											'ELECTRON_RUN_AS_NODE=1',
+											process.execPath,
+											process.env.BRIGADIR_TEST_AGENT,
+										],
+									},
+								}
 							: {}),
 					});
 					return probe

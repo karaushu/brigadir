@@ -82,7 +82,7 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		await page.getByRole('treeitem', { name: 'example.ts', exact: true }).dblclick();
 		const editor = page.getByRole('textbox', { name: 'File content' });
 		await editor.click();
-		await editor.press('Meta+a');
+		await editor.press('ControlOrMeta+a');
 		await page.keyboard.insertText('keep this edit\n');
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 		expect(await openSettings(app)).toBe('CmdOrCtrl+,');
@@ -265,15 +265,17 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		page.on('pageerror', (e) => errors.push(e.message));
 		await expect(page.locator('html')).toHaveAttribute('lang', 'uk');
 		await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+		// A restart from Settings is interactive, and even a background one leaves the focus where it was.
 		expect(
-			await app.evaluate(({ BrowserWindow }) => {
-				const window = BrowserWindow.getAllWindows()[0]!;
-				return { focusable: window.isFocusable(), focused: window.isFocused() };
-			})
-		).toEqual({ focusable: true, focused: false });
+			await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocusable())
+		).toBe(true);
+		if (process.env.BRIGADIR_BACKGROUND)
+			expect(
+				await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocused())
+			).toBe(false);
 		await openSettings(app, 'Налаштування…');
 		const ukrainian = page.getByRole('dialog', { name: 'Налаштування', exact: true });
-		await ukrainian.getByRole('tab', { name: 'Мова', exact: true }).click();
+		await ukrainian.getByRole('tab', { name: 'Системне', exact: true }).click();
 		await expect(
 			ukrainian.getByRole('button', { name: 'Мова інтерфейсу', exact: true })
 		).toHaveText('Українська');
@@ -286,10 +288,10 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		await expect(restored).toContainText('keep this edit');
 		expect(await readFile(join(root, 'example.ts'), 'utf8')).toContain('count = 1');
 		await restored.click();
-		await restored.press('Meta+s');
+		await restored.press('ControlOrMeta+s');
 		await expect.poll(() => readFile(join(root, 'example.ts'), 'utf8')).toBe('keep this edit\n');
 		await openSettings(app, 'Налаштування…');
-		await ukrainian.getByRole('tab', { name: 'Мова', exact: true }).click();
+		await ukrainian.getByRole('tab', { name: 'Системне', exact: true }).click();
 		expect(
 			await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.map((item) => item.label))
 		).toContain('Правка');
@@ -340,7 +342,7 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		);
 		await ukrainian.getByRole('button', { name: 'Спробувати ще', exact: true }).click();
 		await expect(ukrainian.getByRole('alert')).toHaveCount(0);
-		await expect(ukrainian.getByRole('button', { name: 'Тема', exact: true })).toBeVisible();
+		await expect(ukrainian.getByRole('radiogroup', { name: 'Тема', exact: true })).toBeVisible();
 		expect(errors).toEqual([]);
 	} finally {
 		await app
@@ -515,7 +517,7 @@ test('installed fonts apply per surface, keep editor history and terminal identi
 		await page.getByRole('treeitem', { name: 'example.ts', exact: true }).dblclick();
 		const editor = page.getByRole('textbox', { name: 'File content', exact: true });
 		await editor.click();
-		await editor.press('Meta+End');
+		await editor.press('ControlOrMeta+End');
 		await page.keyboard.insertText('// preserved edit\n');
 		const editorNode = await editor.elementHandle();
 		await openSettings(app);
@@ -579,22 +581,22 @@ test('installed fonts apply per surface, keep editor history and terminal identi
 		await expect.poll(async () => (await settings()).typography.editor.lineHeight).toBe(1.8);
 		// The zoom shortcut inside a settings field does not change any setting.
 		const settingsBeforeKey = await settings();
-		await lineHeight.press('Meta+=');
+		await lineHeight.press('ControlOrMeta+=');
 		expect(await settings()).toEqual(settingsBeforeKey);
 		await editorSize.focus();
 		await editorSize.press('Escape');
 		await expect(dialog).not.toBeVisible();
 		// Zoom from the editor and the menu changes the editor's size; ⌘0 resets it; history survives.
 		await editor.focus();
-		await editor.press('Meta+=');
+		await editor.press('ControlOrMeta+=');
 		await expect.poll(async () => (await settings()).typography.editor.size).toBe(17);
-		await editor.press('Meta+-');
+		await editor.press('ControlOrMeta+-');
 		await expect.poll(async () => (await settings()).typography.editor.size).toBe(16);
 		await menu('font-increase');
 		await expect.poll(async () => (await settings()).typography.editor.size).toBe(17);
-		await editor.press('Meta+0');
+		await editor.press('ControlOrMeta+0');
 		await expect.poll(async () => (await settings()).typography.editor.size).toBe(12);
-		await editor.press('Meta+z');
+		await editor.press('ControlOrMeta+z');
 		await expect(editor).not.toContainText('preserved edit');
 		// spec/task-window-workspace#work-area: a terminal tab zooms its own surface and keeps its session.
 		await menu('terminal');
@@ -606,7 +608,7 @@ test('installed fonts apply per surface, keep editor history and terminal identi
 				key
 			);
 		await terminal.locator('textarea').focus();
-		await terminal.locator('textarea').press('Meta+=');
+		await terminal.locator('textarea').press('ControlOrMeta+=');
 		await expect.poll(async () => (await settings()).typography.terminal.size).toBe(14);
 		expect(await screen!.evaluate((node) => node.isConnected)).toBe(true);
 		expect(

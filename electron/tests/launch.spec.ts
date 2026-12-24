@@ -55,6 +55,7 @@ test('launch options preserve project defaults, animate with keyboard parity, an
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.getByRole('button', { name: 'New task · repository', exact: true }).click();
 		const sheet = taskPage(page);
+		await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
 		await openLaunchOptions(sheet);
 		// spec/tasks#sheet-model: a fresh workspace has no task to learn from, so the models come from the agent probe.
 		await expect(
@@ -69,7 +70,6 @@ test('launch options preserve project defaults, animate with keyboard parity, an
 		await expect(sheet.locator('.cm-placeholder')).toHaveText(
 			'Describe the task: @ a file, an agent or someone from the crew'
 		);
-		await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
 		await sheet
 			.getByRole('textbox', { name: 'Message', exact: true })
 			.fill('Inspect the isolated workspace');

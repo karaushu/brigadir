@@ -171,6 +171,8 @@ for as a full build.
 ```sh
 # on main, with every change in
 # bump "version" in electron/apps/desktop/package.json to X.Y.Z
+# read electron/changelog/next once more as one text, order the main changes, then:
+git mv electron/changelog/next electron/changelog/X.Y.Z
 git commit -am "chore(release): X.Y.Z"
 git tag vX.Y.Z
 git push origin main vX.Y.Z
@@ -196,6 +198,8 @@ gh release upload vX.Y.Z <missing files from dist/> --repo karaushu/brigadir --c
 - `--publish` uploads the DMGs, zips, blockmaps, AppImages, `.deb` files and `latest-mac.yml` / `latest-linux.yml` /
   `latest-linux-arm64.yml` into a **draft** release; the `.rpm` files (made by nfpm) are uploaded with
   `gh release upload`. Apps see the version only after `--draft=false`, so they never meet a release with half its files.
+- `--publish` refuses while `electron/changelog/next` holds entries: they belong to the version being released. A version
+  without noticeable changes has no folder ([Changelog](../../electron/changelog/README.md)).
 - Push the tag before publishing. A draft release has no tag of its own: if the tag is missing on GitHub,
   `--draft=false` creates it on the remote `main` as it is then, which may be the previous release's commit.
 - `gh release view/edit/upload` find a draft through GitHub's GraphQL API. When the account's GraphQL limit is used up

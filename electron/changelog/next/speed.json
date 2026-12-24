@@ -1,0 +1,12 @@
+{
+	"kind": "improved",
+	"glyph": "gauge",
+	"en": {
+		"title": "Faster with long chats and many tasks",
+		"text": "Long conversations stay smooth while the agent writes, and a large task list opens sooner."
+	},
+	"uk": {
+		"title": "Швидше з довгими чатами й багатьма задачами",
+		"text": "Довгі розмови не гальмують, поки агент пише, а великий список задач відкривається швидше."
+	}
+}

@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "list",
+	"en": {
+		"title": "Task status in one place",
+		"text": "The Status tab of the panel shows what waits for you, the plan, the changes, the pull request and the tokens."
+	},
+	"uk": {
+		"title": "Стан задачі в одному місці",
+		"text": "Вкладка «Стан» у панелі показує, що чекає на тебе, план, зміни, PR і токени."
+	}
+}

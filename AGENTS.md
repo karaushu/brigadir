@@ -17,13 +17,15 @@ git roots. The app lives in `electron/`; its own how-tos (commands, running the 
 | Adding a module | [docs/guides/modules.md](docs/guides/modules.md) |
 | Testing | [docs/guides/testing.md](docs/guides/testing.md) |
 | Versions and packages | [docs/guides/releasing.md](docs/guides/releasing.md) |
+| What changed for people, by version | [electron/changelog/](electron/changelog/README.md) |
 
 ## Document rule
 
 - The spec describes the current product. It is not a changelog or a design diary.
 - A change in behavior updates the spec first, then the code, in the same change. Where the code does not do what the
   spec says, fix the code; if it is unclear which of the two is intended, ask.
-- History lives in git, never in docs or code comments: no dates, decision logs, superseded variants or names.
+- History lives in git, never in docs or code comments: no dates, decision logs, superseded variants or names. The one
+  exception is `electron/changelog/`, the changes people see in the app.
 - Code references the spec as `spec/<file>#<anchor>`, where `<file>` is a file in `docs/spec/` without `.md` and
   `<anchor>` is an `<a id="…"></a>` in it. Anchors are stable; renaming one means updating every reference. There are
   no section numbers.
@@ -95,6 +97,9 @@ Code comments refer to these as "rule N"; keep the numbering. Code paths are rel
 18. **The version always grows.** Every build handed to people gets a new version: a new feature → minor, fixes only →
     patch. Whoever builds the packages bumps `apps/desktop/package.json` in a `chore(release): X.Y.Z` commit and tags
     `vX.Y.Z`; agents in branches never touch the version ([docs/guides/releasing.md](docs/guides/releasing.md)).
+19. **A change people will notice adds a changelog entry in the same pull request:** one new file in
+    `changelog/next/`, in English and Ukrainian, or an edit of the entry already there about the same thing. Minor
+    fixes, tests, refactoring, docs and agent prompts need none ([changelog/README.md](electron/changelog/README.md)).
 
 ## UI quality
 

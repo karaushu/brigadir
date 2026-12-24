@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "task-new",
+	"en": {
+		"title": "New task on a page",
+		"text": "A new task opens as a page and keeps its draft. The agent, the place and the repos are under the text."
+	},
+	"uk": {
+		"title": "Нова задача на сторінці",
+		"text": "Нова задача відкривається сторінкою і зберігає чернетку. Агент, місце й repo стоять під текстом."
+	}
+}

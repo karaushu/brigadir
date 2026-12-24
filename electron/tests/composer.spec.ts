@@ -288,32 +288,32 @@ test('composer formatting: list keys, ⇧Tab keeps the agent mode off list items
 		await message.press('Shift+Enter');
 		await message.pressSequentially('b');
 		expect((await editorText(message)).endsWith('- [ ] a\n- [ ] b')).toBe(true);
-		await message.press('Meta+a');
+		await message.press('ControlOrMeta+a');
 		await message.press('Backspace');
 		await message.pressSequentially('```');
 		await message.press('Shift+Enter');
 		await message.pressSequentially('  - x');
 		await message.press('Shift+Enter');
 		expect(await editorText(message)).toBe('```\n  - x\n  ');
-		await message.press('Meta+a');
+		await message.press('ControlOrMeta+a');
 		await message.press('Backspace');
 		// ⌘B ⌘I ⌘E ⌘K: real keys, and the same from Edit ▸ Formatting.
 		await message.pressSequentially('word');
 		await message.press('Shift+Home');
-		await message.press('Meta+b');
+		await message.press('ControlOrMeta+b');
 		expect(await editorText(message)).toBe('**word**');
-		await message.press('Meta+b');
+		await message.press('ControlOrMeta+b');
 		expect(await editorText(message)).toBe('word');
-		await message.press('Meta+i');
+		await message.press('ControlOrMeta+i');
 		expect(await editorText(message)).toBe('*word*');
-		await message.press('Meta+i');
-		await message.press('Meta+e');
+		await message.press('ControlOrMeta+i');
+		await message.press('ControlOrMeta+e');
 		expect(await editorText(message)).toBe('`word`');
-		await message.press('Meta+e');
-		await message.press('Meta+k');
+		await message.press('ControlOrMeta+e');
+		await message.press('ControlOrMeta+k');
 		expect(await editorText(message)).toBe('[word]()');
 		expect((await editorState(message)).caret).toBe(7);
-		await message.press('Meta+a');
+		await message.press('ControlOrMeta+a');
 		await message.press('Backspace');
 		for (const id of ['format-bold', 'format-italic', 'format-code', 'format-link'])
 			await expect.poll(() => menuEnabled(id)).toBe(true);
@@ -323,7 +323,7 @@ test('composer formatting: list keys, ⇧Tab keeps the agent mode off list items
 			Menu.getApplicationMenu()!.getMenuItemById('format-bold')!.click()
 		);
 		expect(await editorText(message)).toBe('**menu**');
-		await message.press('Meta+a');
+		await message.press('ControlOrMeta+a');
 		await message.press('Backspace');
 		// A paste of `•` lines becomes items.
 		await page.evaluate(() => {
@@ -336,7 +336,7 @@ test('composer formatting: list keys, ⇧Tab keeps the agent mode off list items
 		});
 		expect(await editorText(message)).toBe('- one\n  - two\n- three');
 		// Sent with ↩: the agent gets the Markdown as typed, the log draws it as a list.
-		await message.press('Meta+a');
+		await message.press('ControlOrMeta+a');
 		await message.press('Backspace');
 		await message.pressSequentially('- x');
 		await message.press('Shift+Enter');

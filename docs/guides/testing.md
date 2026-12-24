@@ -110,8 +110,18 @@ and a host started mid-copy fails.
 ### Playwright e2e
 
 The e2e specs live in `tests/*.spec.ts` and launch the real Electron app from `apps/desktop/out/`, each with its own
-temporary data folder and Chromium profile, in background mode. `test:full` builds first; `test:smoke` and `test:area`
+temporary data folder and Chromium profile. `test:full` builds first; `test:smoke` and `test:area`
 do not, so run `pnpm build` first when the build is stale.
+
+On macOS the app runs in background mode, off the developer's screen and focus. On Linux the specs need a display of
+their own, `xvfb-run -a -s "-screen 0 1700x1100x24" pnpm test:smoke`, and the app runs there as an ordinary window.
+Linux differs in three more ways, and a spec has to hold on both systems:
+
+- A detached process inherits the descriptors Electron leaves open, so `tests/linux-main.cjs` closes them; otherwise
+  `app.close()` would wait for a task host that outlives the app on purpose.
+- The app quits with its last window, so a spec that closes it starts the app again.
+- Shortcuts are the PC ones. A spec that checks accelerators or the macOS frame sets `BRIGADIR_CHROME_PLATFORM=darwin`
+  for its app; keys are pressed as `ControlOrMeta+…`.
 
 `scripts/test-e2e.mjs` runs each mode in two lanes:
 

@@ -45,11 +45,13 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 			(e): e is [string, string] => typeof e[1] === 'string' && e[0] !== 'ELECTRON_RUN_AS_NODE'
 		)
 	);
-	const app = await electron.launch({
-		executablePath,
-		args: [desktop, `--user-data-dir=${join(root, 'profile')}`],
-		env: { ...env, BRIGADIR_DATA_DIR: join(root, 'data') },
-	});
+	const launch = () =>
+		electron.launch({
+			executablePath,
+			args: [desktop, `--user-data-dir=${join(root, 'profile')}`],
+			env: { ...env, BRIGADIR_DATA_DIR: join(root, 'data') },
+		});
+	let app = await launch();
 	try {
 		let page = await app.firstWindow();
 		const errors: string[] = [];
@@ -67,7 +69,7 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 		await expect(editor).toContainText('count = 1');
 		async function type(text: string) {
 			await editor.click();
-			await page.keyboard.press('Meta+a');
+			await page.keyboard.press('ControlOrMeta+a');
 			await page.keyboard.insertText(text);
 		}
 		// The menu and double Shift use the same file index and existing editor model.
@@ -96,7 +98,7 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 				.click()
 		);
 		await expect(editor).toContainText('// export const');
-		await editor.press('Meta+z');
+		await editor.press('ControlOrMeta+z');
 		await expect(editor).not.toContainText('// export const');
 		await type('export const count = 2;\n');
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
@@ -106,9 +108,9 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 		await expect(page.getByRole('textbox', { name: 'File content' })).toHaveCount(0);
 		await showWorkArea(page);
 		await expect(editor).toContainText('count = 2');
-		await editor.press('Meta+z');
+		await editor.press('ControlOrMeta+z');
 		await expect(editor).toContainText('count = 1');
-		await editor.press('Meta+Shift+z');
+		await editor.press('ControlOrMeta+Shift+z');
 		await expect(editor).toContainText('count = 2');
 		// Native menu navigation must retain the JS model and destroy only active DOM.
 		await app.evaluate(({ Menu }) => {
@@ -125,7 +127,7 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 			item.click();
 		});
 		await expect(editor).toContainText('count = 2');
-		await editor.press('Meta+s');
+		await editor.press('ControlOrMeta+s');
 		await expect.poll(() => readFile(join(repo, 'example.ts'), 'utf8')).toContain('count = 2');
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
 		expect(await readFile(join(repo, '.git/index'))).toEqual(index);
@@ -210,7 +212,7 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 			item.click();
 			return item.accelerator;
 		});
-		expect(accelerator).toBe('CmdOrCtrl+S');
+		expect(accelerator).toBe(process.platform === 'darwin' ? 'CmdOrCtrl+S' : 'Ctrl+S');
 		await expect.poll(() => readFile(join(repo, 'example.ts'), 'utf8')).toBe('my edit\n');
 		await type('discard this\n');
 		await writeFile(join(repo, 'example.ts'), 'reload this\n');
@@ -218,7 +220,7 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 		await page.getByRole('button', { name: 'Reload', exact: true }).click();
 		await expect(editor).toContainText('reload this');
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeDisabled();
-		await editor.press('Meta+f');
+		await editor.press('ControlOrMeta+f');
 		await page.getByRole('textbox', { name: 'Find', exact: true }).fill('reload');
 		// spec/editor#editor-chrome: the floating panel — › opens the replace row, Esc closes the card.
 		const findPanel = page.getByRole('search', { name: 'Find in file' });
@@ -232,6 +234,7 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 		// spec/task-window-workspace#restore-window: closing the window (the app stays) asks nothing — the dirty buffer goes to
 		// drafts/ and the reopened window has the same unsaved text, still unsaved.
+		const closed = process.platform === 'darwin' ? null : app.waitForEvent('close');
 		await app.evaluate(({ dialog, BrowserWindow }) => {
 			dialog.showMessageBox = async (...args: any[]) => {
 				(globalThis as any).closeWarning = args[1];
@@ -239,14 +242,21 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 			};
 			BrowserWindow.getAllWindows()[0]!.close();
 		});
-		await expect
-			.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length))
-			.toBe(0);
-		expect(await app.evaluate(() => (globalThis as any).closeWarning ?? null)).toBeNull();
+		if (process.platform === 'darwin') {
+			await expect
+				.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length))
+				.toBe(0);
+			expect(await app.evaluate(() => (globalThis as any).closeWarning ?? null)).toBeNull();
+			const reopened = app.waitForEvent('window');
+			await app.evaluate(({ app }) => app.emit('activate'));
+			page = await reopened;
+		} else {
+			// Elsewhere the app quits with its last window; the next start opens it as it was.
+			await closed;
+			app = await launch();
+			page = await app.firstWindow();
+		}
 		expect(await readFile(join(repo, 'example.ts'), 'utf8')).toBe('reload this\n');
-		const reopened = app.waitForEvent('window');
-		await app.evaluate(({ app }) => app.emit('activate'));
-		page = await reopened;
 		page.on('pageerror', (e) => errors.push(e.message));
 		editor = page.getByRole('textbox', { name: 'File content' });
 		await expect(editor).toContainText('protect this');
@@ -265,7 +275,7 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 		expect(Date.now() - start).toBeLessThan(3000);
 		await expect(page.getByText('Large file. Plain text mode.', { exact: true })).toBeVisible();
 		expect(await page.locator('.cm-line').count()).toBeLessThan(200);
-		await editor.press('Meta+End');
+		await editor.press('ControlOrMeta+End');
 		await page.keyboard.insertText('last edit');
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 		for (const theme of ['light', 'dark'] as const) {
@@ -363,7 +373,7 @@ test('clean buffers past the LRU limit leave memory but keep their tab, place an
 			if (i === 0) await page.locator('.cm-line', { hasText: 'v0_5 ' }).click();
 			if (i === 1) {
 				await editor.click();
-				await page.keyboard.press('Meta+End');
+				await page.keyboard.press('ControlOrMeta+End');
 				await page.keyboard.insertText('dirty edit');
 			}
 		}
@@ -474,17 +484,17 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 		await expect(editor).toContainText('omega', { timeout: 8000 });
 		await expect(added).toHaveCount(2, { timeout: 1500 });
 		await editor.click();
-		await editor.press('Meta+z');
+		await editor.press('ControlOrMeta+z');
 		await expect(editor).not.toContainText('omega');
 		await expect(mark).toContainText('•');
 		expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('omega\n' + base + 'delta\n');
-		await editor.press('Meta+s');
+		await editor.press('ControlOrMeta+s');
 		await expect.poll(() => readFile(join(repo, 'a.txt'), 'utf8')).toBe(cur);
 		await expect(mark).not.toContainText('•');
 
 		// After «Keep mine» the base is the disk text, so undo back to the old text is a change to save, not a silent stale buffer.
 		await editor.click();
-		await page.keyboard.press('Meta+Home');
+		await page.keyboard.press('ControlOrMeta+Home');
 		await page.keyboard.insertText('mine ');
 		await expect(mark).toContainText('•');
 		await disk('disk\nbeta\ngamma\ndelta\n');
@@ -492,17 +502,17 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 		await page.getByRole('button', { name: 'Keep mine', exact: true }).click();
 		await expect(banner).toHaveCount(0);
 		await expect(mark).toContainText('•');
-		await editor.press('Meta+z');
+		await editor.press('ControlOrMeta+z');
 		await expect(editor).not.toContainText('mine');
 		await expect(editor).toContainText('alpha');
 		await expect(mark).toContainText('•');
-		await editor.press('Meta+s');
+		await editor.press('ControlOrMeta+s');
 		await expect.poll(() => readFile(join(repo, 'a.txt'), 'utf8')).toBe(cur);
 		await expect(mark).not.toContainText('•');
 
 		// A conflict goes away by itself when the disk holds the buffer's text again.
 		await editor.click();
-		await page.keyboard.press('Meta+Home');
+		await page.keyboard.press('ControlOrMeta+Home');
 		await page.keyboard.insertText('mine ');
 		await disk('other\nbeta\ngamma\ndelta\n');
 		await expect(banner).toBeVisible({ timeout: 8000 });
@@ -512,7 +522,7 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 		expect(await text()).toBe('mine alpha\nbeta\ngamma\ndelta\n');
 		// The disk back at the text the buffer was read from also ends the conflict (the buffer stays dirty against it).
 		await editor.click();
-		await page.keyboard.press('Meta+End');
+		await page.keyboard.press('ControlOrMeta+End');
 		await page.keyboard.insertText('x');
 		await expect(mark).toContainText('•');
 		await disk('other\nbeta\ngamma\ndelta\n');
@@ -525,7 +535,7 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 		await tree.getByRole('treeitem', { name: 'windows.txt', exact: true }).dblclick();
 		await expect(editor).toContainText('three');
 		await editor.click();
-		await page.keyboard.press('Meta+ArrowDown');
+		await page.keyboard.press('ControlOrMeta+End');
 		await page.evaluate(() => {
 			const target = document.querySelector('[data-font-surface=editor] .cm-content')!;
 			const data = new DataTransfer();
@@ -535,7 +545,7 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 			);
 		});
 		await expect(editor).toContainText('pasted b');
-		await page.keyboard.press('Meta+s');
+		await page.keyboard.press('ControlOrMeta+s');
 		await expect.poll(() => readFile(join(repo, 'windows.txt'), 'utf8')).toContain('pasted b');
 		expect(await readFile(join(repo, 'windows.txt'), 'utf8')).toBe(
 			'one\r\ntwo\r\nthree\r\npasted a\r\npasted b\r\n'
@@ -545,7 +555,7 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 		await tree.getByRole('treeitem', { name: 'unix.txt', exact: true }).dblclick();
 		await expect(editor).toContainText('two');
 		await editor.click();
-		await page.keyboard.press('Meta+ArrowDown');
+		await page.keyboard.press('ControlOrMeta+End');
 		await page.evaluate(() => {
 			const target = document.querySelector('[data-font-surface=editor] .cm-content')!;
 			const data = new DataTransfer();
@@ -555,7 +565,7 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 			);
 		});
 		await expect(editor).toContainText('windows');
-		await page.keyboard.press('Meta+s');
+		await page.keyboard.press('ControlOrMeta+s');
 		await expect.poll(() => readFile(join(repo, 'unix.txt'), 'utf8')).toContain('windows');
 		expect(await readFile(join(repo, 'unix.txt'), 'utf8')).toBe('one\ntwo\nfrom\nwindows\n');
 
@@ -564,7 +574,7 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 		// The caret moves by a transaction that asks for it to be scrolled into view (what ArrowUp does), not by 150 key presses: a window
 		// in the background does not scroll on keys. The check is the caret line's box against the scroller's box, not a key count.
 		await editor.click();
-		await page.keyboard.press('Meta+ArrowDown');
+		await page.keyboard.press('ControlOrMeta+End');
 		await editor.evaluate((node) => {
 			const view = (
 				node as unknown as {
@@ -606,7 +616,7 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 		// A disk-versus-buffer comparison belongs to the conflict it was opened for: Reload and Keep mine end it.
 		for (const choice of ['Reload', 'Keep mine']) {
 			await editor.click();
-			await page.keyboard.press('Meta+Home');
+			await page.keyboard.press('ControlOrMeta+Home');
 			await page.keyboard.insertText('mine ');
 			long[0] = `disk ${choice}`;
 			await writeFile(join(repo, 'long.txt'), long.join('\n') + '\n');
@@ -620,7 +630,7 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 			await page.getByRole('button', { name: choice, exact: true }).click();
 			await expect(page.getByRole('alert')).toHaveCount(0);
 			await expect(comparison).toHaveCount(0);
-			if (choice === 'Keep mine') await editor.press('Meta+s');
+			if (choice === 'Keep mine') await editor.press('ControlOrMeta+s');
 			await expect
 				.poll(() => readFile(join(repo, 'long.txt'), 'utf8'))
 				.toContain(choice === 'Keep mine' ? 'mine disk' : `disk ${choice}`);

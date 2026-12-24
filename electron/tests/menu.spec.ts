@@ -54,7 +54,8 @@ test('menu availability follows focus, sidebar commands work and document shortc
 	const app = await electron.launch({
 		executablePath,
 		args: [desktop, `--user-data-dir=${join(root, 'profile')}`],
-		env: { ...env, BRIGADIR_DATA_DIR: data },
+		// The macOS frame and its keys on any host; the Windows and Linux ones are the tests below.
+		env: { ...env, BRIGADIR_DATA_DIR: data, BRIGADIR_CHROME_PLATFORM: 'darwin' },
 	});
 	try {
 		const page = await app.firstWindow(),
@@ -196,14 +197,14 @@ test('menu availability follows focus, sidebar commands work and document shortc
 		await page.getByRole('treeitem', { name: 'first.ts', exact: true }).dblclick();
 		let editor = page.getByRole('textbox', { name: 'File content', exact: true });
 		await editor.focus();
-		await editor.press('Meta+End');
+		await editor.press('ControlOrMeta+End');
 		await page.keyboard.insertText('// retained draft\n');
 		await expect.poll(() => enabled('editor-save')).toBe(true);
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!.getMenuItemById('history-undo')!.click()
 		);
 		await expect(editor).not.toContainText('retained draft');
-		await editor.press('Meta+Shift+z');
+		await editor.press('ControlOrMeta+Shift+z');
 		await expect(editor).toContainText('retained draft');
 		await page.getByRole('treeitem', { name: 'second.ts', exact: true }).dblclick();
 		await editor.focus();
@@ -235,25 +236,29 @@ test('menu availability follows focus, sidebar commands work and document shortc
 		await editor.focus();
 		await action('document-previous');
 		await expect(editor).toContainText('retained draft');
-		// spec/search-menus-and-commands#menu-glyphs: every item of every menu-bar menu carries its glyph as a template image; the menu titles have none.
-		await expect
-			.poll(() =>
-				app.evaluate(({ Menu }) => !!Menu.getApplicationMenu()?.getMenuItemById('settings')?.icon)
-			)
-			.toBe(true);
-		expect(
-			await app.evaluate(({ Menu }) => {
-				const bare = (items: Electron.MenuItem[]): string[] =>
-					items.flatMap((item) => [
-						...(item.type === 'separator' ||
-						(item.icon as Electron.NativeImage | undefined)?.isTemplateImage()
-							? []
-							: [item.label || item.role || '?']),
-						...(item.submenu ? bare(item.submenu.items) : []),
-					]);
-				return Menu.getApplicationMenu()!.items.flatMap((menu) => bare(menu.submenu?.items ?? []));
-			})
-		).toEqual([]);
+		// spec/search-menus-and-commands#menu-glyphs: every item of every menu-bar menu carries its glyph as a template image; the menu titles have none. Only macOS has template images.
+		if (process.platform === 'darwin') {
+			await expect
+				.poll(() =>
+					app.evaluate(({ Menu }) => !!Menu.getApplicationMenu()?.getMenuItemById('settings')?.icon)
+				)
+				.toBe(true);
+			expect(
+				await app.evaluate(({ Menu }) => {
+					const bare = (items: Electron.MenuItem[]): string[] =>
+						items.flatMap((item) => [
+							...(item.type === 'separator' ||
+							(item.icon as Electron.NativeImage | undefined)?.isTemplateImage()
+								? []
+								: [item.label || item.role || '?']),
+							...(item.submenu ? bare(item.submenu.items) : []),
+						]);
+					return Menu.getApplicationMenu()!.items.flatMap((menu) =>
+						bare(menu.submenu?.items ?? [])
+					);
+				})
+			).toEqual([]);
+		}
 		const menu = await app.evaluate(({ Menu }) => {
 			const read = (items: Electron.MenuItem[]): unknown[] =>
 				items.map((item) => ({

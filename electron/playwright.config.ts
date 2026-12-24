@@ -1,7 +1,11 @@
+import './tests/linux';
 import { defineConfig } from '@playwright/test';
-// These tests share a desktop with the developer. Never claim keyboard focus.
-process.env.BRIGADIR_BACKGROUND = '1';
-process.env.BRIGADIR_DISPLAY = 'secondary';
+// These tests share a desktop with the developer. Never claim keyboard focus. On Linux they run on a virtual display of their own
+// (docs/guides/testing.md), where a window that is not in front neither paints nor takes focus.
+if (process.platform !== 'linux') {
+	process.env.BRIGADIR_BACKGROUND = '1';
+	process.env.BRIGADIR_DISPLAY = 'secondary';
+}
 // spec/settings-modules-and-onboarding#intro: a fresh data dir would open the intro over every test; tests/intro.spec.ts turns it back on.
 process.env.BRIGADIR_SKIP_INTRO = '1';
 // spec/git#pull: no background fetch in e2e; a spec that needs it sets BRIGADIR_REMOTE_WATCH=1 for its app.

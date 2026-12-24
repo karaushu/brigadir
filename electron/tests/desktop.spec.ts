@@ -55,26 +55,28 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 	});
 	try {
 		const page = await application.firstWindow();
-		await expect
-			.poll(() =>
-				application.evaluate(({ BrowserWindow, screen }) => {
-					const window = BrowserWindow.getAllWindows()[0]!;
-					const second = screen
-						.getAllDisplays()
-						.find((display) => display.id !== screen.getPrimaryDisplay().id);
-					const bounds = window.getBounds();
-					return {
-						focused: window.isFocused(),
-						focusable: window.isFocusable(),
-						placed: second
-							? screen.getDisplayMatching(bounds).id === second.id &&
-								bounds.x >= second.workArea.x &&
-								bounds.y >= second.workArea.y
-							: !window.isVisible(),
-					};
-				})
-			)
-			.toEqual({ focused: false, focusable: false, placed: true });
+		// A background launch only (playwright.config.ts): the window stays off the developer's screen and focus.
+		if (process.env.BRIGADIR_BACKGROUND)
+			await expect
+				.poll(() =>
+					application.evaluate(({ BrowserWindow, screen }) => {
+						const window = BrowserWindow.getAllWindows()[0]!;
+						const second = screen
+							.getAllDisplays()
+							.find((display) => display.id !== screen.getPrimaryDisplay().id);
+						const bounds = window.getBounds();
+						return {
+							focused: window.isFocused(),
+							focusable: window.isFocusable(),
+							placed: second
+								? screen.getDisplayMatching(bounds).id === second.id &&
+									bounds.x >= second.workArea.x &&
+									bounds.y >= second.workArea.y
+								: !window.isVisible(),
+						};
+					})
+				)
+				.toEqual({ focused: false, focusable: false, placed: true });
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await expect(
@@ -84,9 +86,8 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 		const newTask = page.getByRole('button', { name: 'New task · acme', exact: true });
 		await newTask.click();
 		const sheet = taskPage(page);
-		await openLaunchOptions(sheet);
-		await expect(sheet).toBeVisible();
 		await expect(sheet.getByRole('textbox', { name: 'Message' })).toBeFocused();
+		await openLaunchOptions(sheet);
 		await sheet
 			.getByRole('textbox', { name: 'Message' })
 			.fill('Fix the focus ring on the Button in Safari.');
@@ -887,13 +888,12 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 			systemPreferences.emit('accent-color-changed', {}, systemPreferences.getAccentColor());
 			return systemPreferences.getAccentColor();
 		});
+		// A desktop without an accent of its own gets Brigadir's from tokens.css: nothing is set over it.
 		await expect
 			.poll(() =>
-				page.evaluate(() =>
-					getComputedStyle(document.documentElement).getPropertyValue('--accent-os')
-				)
+				page.evaluate(() => document.documentElement.style.getPropertyValue('--accent-os'))
 			)
-			.toBe(`#${nativeAccent.slice(0, 6)}`);
+			.toBe(nativeAccent ? `#${nativeAccent.slice(0, 6)}` : '');
 		// Reach the real registered handlers with real Electron frame objects, including a child frame.
 		await page.evaluate(() => {
 			const frame = document.createElement('iframe');

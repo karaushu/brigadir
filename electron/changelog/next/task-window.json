@@ -1,6 +1,6 @@
 {
 	"kind": "new",
-	"main": true,
+	"main": 3,
 	"glyph": "layout-two-panel",
 	"en": {
 		"title": "New task window",

@@ -1,6 +1,6 @@
 {
 	"kind": "new",
-	"main": true,
+	"main": 6,
 	"glyph": "mobile",
 	"en": {
 		"title": "New phone version",

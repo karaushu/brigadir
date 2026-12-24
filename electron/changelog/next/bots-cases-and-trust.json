@@ -1,6 +1,6 @@
 {
 	"kind": "new",
-	"main": true,
+	"main": 5,
 	"glyph": "bots",
 	"en": {
 		"title": "Bots: cases and trust",

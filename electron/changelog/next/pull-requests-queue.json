@@ -1,6 +1,6 @@
 {
 	"kind": "new",
-	"main": true,
+	"main": 4,
 	"glyph": "pr-branch",
 	"en": {
 		"title": "Pull requests as a queue",

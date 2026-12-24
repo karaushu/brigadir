@@ -1,6 +1,6 @@
 {
 	"kind": "new",
-	"main": true,
+	"main": 2,
 	"glyph": "tasks",
 	"en": {
 		"title": "Tasks by stage",

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-	relativeAge,
+	editedAgo,
 	t,
 	type Locale,
 	type NoteDocument,
@@ -12,30 +12,26 @@ import { SearchField } from './ui/PanelSearch';
 import { IconButton } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { Glyph } from './ui/Glyph';
-import { ProjectIcon, projectToneStyle } from './ui/ProjectIcon';
-import { SidebarGroup } from './SidebarGroup';
+import { ListGroup, ListRow } from './ui/SectionList';
 import { toastError } from './ui/Toast';
 import { SkeletonRows } from './ui/Loading';
 import styles from './App.module.css';
 
 /**
  * spec/sidebar#section-rail: the sidebar of the Notes section — the filter field and New note,
- * then the notes in `SidebarGroup`s as the tasks are drawn (rule 17): `No project` first, then each project with notes, its header ending
- * with `New note` in that project. A row is the
- * task row: the note glyph, the title, «edited … · N tasks». A row opens the note on the Notes screen; its menu and the
+ * then the notes in the sections' groups (spec/sidebar#section-list): `No project` first, then each project, its heading ending with
+ * `New note` in that project. A row says how much of its checklist is done, one line of the text and when it changed. A row opens the note on the Notes screen; its menu and the
  * delete confirmation are the screen's (spec/notifications-slack-notes-and-schedules#notes).
  */
 export function SidebarNotes({
 	locale,
 	projects,
-	colors,
 	selected,
 	onOpen,
 	onCreateTask,
 }: {
 	locale: Locale;
 	projects: Project[];
-	colors: Map<string, number>;
 	selected: string | null;
 	onOpen(id: string): void;
 	onCreateTask(note: NoteDocument): void;
@@ -132,17 +128,10 @@ export function SidebarNotes({
 					groups.map(({ id, project, rows }) => {
 						const name = project?.name ?? t(locale, 'No project');
 						return (
-							<SidebarGroup
+							<ListGroup
 								key={id || '-'}
 								locale={locale}
 								name={name}
-								glyph="note"
-								icon={
-									project && (
-										<ProjectIcon project={project} slot={colors.get(project.id) ?? 0} size={22} />
-									)
-								}
-								tone={project && projectToneStyle(project, colors.get(project.id) ?? 0)}
 								title={project?.path}
 								count={rows.length}
 								action={
@@ -161,28 +150,20 @@ export function SidebarNotes({
 								onFold={() => fold(id)}
 								data-notes-group={id || 'none'}>
 								{rows.map((note) => (
-									<button
+									<ListRow
 										key={note.id}
-										className={styles.task}
-										data-sidebar-note={note.id}
-										aria-pressed={note.id === selected}
+										glyph="note"
 										title={note.title || t(locale, 'Untitled note')}
-										onClick={() => onOpen(note.id)}
-										onContextMenu={(event) => {
-											event.preventDefault();
-											void menu(note);
-										}}>
-										<span className={styles.noteGlyph}>
-											<Glyph name="note" size={15} />
-										</span>
-										<span className={styles.taskCopy}>
-											<span className={styles.taskHead}>
-												<span className={styles.taskTitle}>
-													{note.title || t(locale, 'Untitled note')}
-												</span>
-											</span>
-											<small className={styles.prLine}>
-												<time dateTime={note.updatedAt}>{relativeAge(locale, note.updatedAt)}</time>
+										state={
+											note.checks &&
+											t(locale, '{done} of {total} done')
+												.replace('{done}', String(note.checks.done))
+												.replace('{total}', String(note.checks.total))
+										}
+										text={note.excerpt}
+										note={
+											<>
+												<time dateTime={note.updatedAt}>{editedAgo(locale, note.updatedAt)}</time>
 												{note.tasks > 0 && (
 													<span title={t(locale, 'Tasks from this note')}>
 														{' · '}
@@ -190,11 +171,18 @@ export function SidebarNotes({
 														{note.tasks}
 													</span>
 												)}
-											</small>
-										</span>
-									</button>
+											</>
+										}
+										selected={note.id === selected}
+										data-sidebar-note={note.id}
+										onClick={() => onOpen(note.id)}
+										onContextMenu={(event) => {
+											event.preventDefault();
+											void menu(note);
+										}}
+									/>
 								))}
-							</SidebarGroup>
+							</ListGroup>
 						);
 					})
 				)}

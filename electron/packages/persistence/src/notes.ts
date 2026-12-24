@@ -4,6 +4,7 @@ import {
 	isNoteMeta,
 	isRecord,
 	newNoteId,
+	noteBrief,
 	noteMaxBytes,
 	noteTaskLine,
 	noteTitle,
@@ -86,6 +87,7 @@ export class NotesStore {
 			updatedAt: info.mtime.toISOString(),
 			tasks: meta.tasks.length,
 			taskKeys: meta.tasks.map((task) => `${task.projectId}/${task.taskId}`),
+			...noteBrief(text),
 		};
 	}
 	private async ids() {

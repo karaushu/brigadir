@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	filterNotes,
+	noteBrief,
 	isNoteId,
 	isNoteMeta,
 	newNoteId,
@@ -58,6 +59,28 @@ const note = (id: string, title: string, project: string | null = null): NoteSum
 	taskKeys: [],
 });
 const ids = (notes: readonly NoteSummary[]) => notes.map((item) => item.id);
+describe('what the list says of a note (spec/notifications-slack-notes-and-schedules#notes-entry)', () => {
+	it('counts the checkboxes and names the first open one', () => {
+		expect(
+			noteBrief(
+				'# План\n\nВступ\n\n- [x] Кошик\n- [ ] **Сторінка** [повернень](https://x.dev)\n[] Safari'
+			)
+		).toEqual({ checks: { done: 1, total: 3 }, excerpt: 'Сторінка повернень' });
+	});
+	it('takes the first text that is not the title, a heading, a table or code', () => {
+		expect(noteBrief('# План\n## Далі\n```\n- [ ] код\n```\n| a |\n---\n1. Перше')).toEqual({
+			excerpt: 'Перше',
+		});
+		expect(noteBrief('Ідеї\n\n(x) одне')).toEqual({ excerpt: 'одне' });
+	});
+	it('falls back to the text when every checkbox is done', () => {
+		expect(noteBrief('# План\nВступ\n- [X] a')).toEqual({
+			checks: { done: 1, total: 1 },
+			excerpt: 'Вступ',
+		});
+	});
+	it('says nothing of an empty note', () => expect(noteBrief('# Лише назва\n')).toEqual({}));
+});
 describe('the notes a filter shows (spec/remote-access-and-mobile#phone-notes)', () => {
 	const notes = [
 		note('note-a', 'Checkout після релізу'),

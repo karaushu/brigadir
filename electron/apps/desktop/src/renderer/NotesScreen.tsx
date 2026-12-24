@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
+	editedAgo,
+	noteBrief,
 	noteTitle,
 	projectColors,
 	t,
@@ -18,7 +20,7 @@ import { ProjectIcon } from './ui/ProjectIcon';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { showToast, toastError } from './ui/Toast';
 import { useCommandShortcut } from './ui/use-command-shortcut';
-import { ProjectTitlebar } from './ProjectBoard';
+import { ScreenHead } from './ui/ScreenHead';
 import { NoteChat } from './NoteChat';
 import { ResizeHandle } from './ui/ResizeHandle';
 import { useSurfaceLayout } from './surface-layout';
@@ -31,9 +33,8 @@ import {
 	type NoteTaskInfo,
 } from './NoteEditor';
 import { SelectionActions, SelectionFloat } from './ui/ReviewControls';
-import { taskStatusLabel } from './ProjectBoard';
+import { taskStatusLabel, TitlebarTools } from './ProjectBoard';
 import editorStyles from './CodeEditor.module.css';
-import { AgentsButton } from './LiveAgents';
 import { renderNote, toggleInText } from './note-markdown';
 import { markdownDocumentClass } from './MarkdownPreview';
 import { MarkdownStill } from './MarkdownBlock';
@@ -176,7 +177,7 @@ function useNoteText(id: string | null, locale: Locale) {
 	);
 	return { doc, text, save, change, flush };
 }
-/** spec/notifications-slack-notes-and-schedules#notes: the open note and its chat — the body of the Notes screen; the list is the sidebar's. */
+/** spec/notifications-slack-notes-and-schedules#notes: the open note under its head and the note's chat — the body of the Notes screen; the list is the sidebar's. */
 export function NotesBody({
 	locale,
 	projects,
@@ -185,6 +186,7 @@ export function NotesBody({
 	tasks,
 	onCreateTask,
 	onOpenTask,
+	onSearch,
 }: {
 	locale: Locale;
 	projects: Project[];
@@ -194,6 +196,7 @@ export function NotesBody({
 	/** spec/notifications-slack-notes-and-schedules#notes: the sheet for the whole note (`part` null) or its selected lines. */
 	onCreateTask(note: NoteDocument, part: NoteSelection | null): void;
 	onOpenTask(projectId: string, taskId: string): void;
+	onSearch(): void;
 }) {
 	const notes = useNotes(),
 		[view, setView] = useState<'code' | 'side' | 'preview'>('code'),
@@ -305,240 +308,262 @@ export function NotesBody({
 	const doc = note.doc;
 	const title = doc ? noteTitle(note.text) || t(locale, 'Untitled note') : '';
 	const owner = doc ? project(doc.project) : undefined;
+	const listed = shown.find((item) => item.id === open);
+	const checks = doc ? noteBrief(note.text).checks : undefined;
 	return (
-		<div className={s.body} ref={bodyRef} data-notes-body data-chat={chatOpen}>
-			{notes && !notes.length ? (
-				<div className={s.empty}>
-					<Glyph name="note" size={28} />
-					<h1>{t(locale, 'No notes yet')}</h1>
-					<Button size="l" appearance="primary" onClick={() => void create()}>
-						<Glyph name="plus" size={13} />
-						{t(locale, 'New note')}
-					</Button>
-				</div>
-			) : doc && open ? (
-				<>
-					<section className={s.note} aria-label={title} ref={noteRef}>
-						<header className={s.noteHead} data-size="s">
-							<span className={s.noteTitle}>{title}</span>
+		<>
+			<ScreenHead
+				title={
+					doc && open
+						? title
+						: tooLarge
+							? listed!.title || t(locale, 'Untitled note')
+							: t(locale, 'Notes')
+				}
+				tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}
+				facts={
+					doc &&
+					open && (
+						<>
 							<Button
 								size="s"
+								variant="ghost"
 								className={s.pick}
-								data-none={!owner || undefined}
 								title={t(locale, 'Note project')}
 								onClick={(event) => void pickProject(open, event.currentTarget)}>
 								{owner && (
-									<ProjectIcon project={owner} slot={colors.get(owner.id) ?? 0} size={14} />
+									<ProjectIcon project={owner} slot={colors.get(owner.id) ?? 0} size={16} />
 								)}
 								<span>{owner?.name ?? t(locale, 'No project')}</span>
 								<Glyph name="chevron-down" size={10} />
 							</Button>
-							<span className={s.saved} role="status">
-								{note.save === 'saving'
-									? t(locale, 'Saving…')
-									: note.save === 'saved' && !chatOpen
-										? t(locale, 'Saved')
-										: ''}
+							<span role="status">
+								{[
+									note.save === 'saving'
+										? t(locale, 'Saving…')
+										: editedAgo(locale, listed?.updatedAt ?? doc.updatedAt),
+									checks &&
+										t(locale, '{done} of {total} done')
+											.replace('{done}', String(checks.done))
+											.replace('{total}', String(checks.total)),
+								]
+									.filter(Boolean)
+									.join(' · ')}
 							</span>
-							<span className={s.gap} />
-							<IconButton
-								size="s"
-								label={t(locale, 'Copy note')}
-								onClick={(event) => void copyNote(open, event.currentTarget)}>
-								<Glyph name="copy" size={14} />
-							</IconButton>
-							{/* spec/notifications-slack-notes-and-schedules#notes: with the chat open the header is narrow — Create task is its glyph, «Saved» goes. */}
-							{chatOpen ? (
-								<IconButton
-									size="s"
-									label={t(locale, 'Create task')}
-									onClick={() => onCreateTask({ ...doc, text: note.text }, null)}>
-									<Glyph name="task-new" size={14} />
-								</IconButton>
-							) : (
-								<Button size="s" onClick={() => onCreateTask({ ...doc, text: note.text }, null)}>
-									<Glyph name="task-new" size={13} />
-									{t(locale, 'Create task')}
-								</Button>
-							)}
-							<Segments
-								size="s"
-								label={t(locale, 'Note text')}
-								value={view}
-								iconOnly
-								options={[
-									{
-										value: 'code',
-										label: t(locale, 'Code'),
-										icon: <Glyph name="code" size={14} />,
-									},
-									{
-										value: 'side',
-										label: t(locale, 'Side by side'),
-										icon: <Glyph name="md-side" size={14} />,
-									},
-									{
-										value: 'preview',
-										label: t(locale, 'Preview'),
-										icon: <Glyph name="md-preview" size={14} />,
-									},
-								]}
-								onChange={(value) => setView(value as 'code' | 'side' | 'preview')}
-							/>
-							<IconButton
-								size="s"
-								label={t(locale, chatOpen ? 'Hide chat' : 'Show chat')}
-								hint={withShortcut(t(locale, chatOpen ? 'Hide chat' : 'Show chat'), chatShortcut)}
-								aria-pressed={chatOpen}
-								onClick={() => setChatOpen((value) => !value)}>
-								<Glyph name="chat" size={14} />
-							</IconButton>
-							<IconButton
-								size="s"
-								label={t(locale, 'Note actions')}
-								onClick={() => void menu(open)}>
-								<Glyph name="more" size={14} />
-							</IconButton>
-						</header>
-						<div className={s.views} data-view={view}>
-							{view !== 'preview' && (
-								<NoteEditor
-									noteId={open}
-									locale={locale}
-									text={note.text}
-									label={t(locale, 'Note text')}
-									empty={t(locale, 'Write a note in Markdown')}
-									gone={t(locale, 'Task deleted')}
-									selectionHost={selectionHost}
-									selectionEnd={selection?.endLine ?? null}
-									tasks={taskInfo}
-									tasksKey={tasksKey}
-									onChange={note.change}
-									onSelection={setSelection}
-									onOpenTask={onOpenTask}
-								/>
-							)}
-							{view !== 'code' && (
-								<div
-									className={s.preview}
-									onClickCapture={(event) => {
-										const mark = (event.target as HTMLElement).closest<HTMLInputElement>(
-											'input[data-note-line]'
-										);
-										if (mark) {
-											event.preventDefault();
-											const next = toggleInText(
-												note.text.split('\n'),
-												Number(mark.dataset.noteLine) - 1
-											);
-											if (next) note.change(next.join('\n'));
-											return;
-										}
-										const link = (event.target as HTMLElement).closest('a');
-										const match = link
-											?.getAttribute('href')
-											?.match(/^brigadir:\/\/task\/([\w-]+)\/([\w-]+)$/);
-										if (!link) return;
-										event.preventDefault();
-										if (match) onOpenTask(match[1]!, match[2]!);
-									}}>
-									<MarkdownStill html={renderNote(note.text)} className={markdownDocumentClass} />
-								</div>
-							)}
-						</div>
-						{selection &&
-							createPortal(
-								<div className={editorStyles.annotation}>
-									<SelectionFloat start={() => selectionStartRect(noteRef.current)}>
-										<SelectionActions
-											locale={locale}
-											label={`${title} · ${selection.startLine === selection.endLine ? selection.startLine : `${selection.startLine}–${selection.endLine}`}`}
-											onTask={() => {
-												const part = selection;
-												collapseSelection(noteRef.current);
-												setSelection(null);
-												onCreateTask({ ...doc, text: note.text }, part);
-											}}
-											onCompose={() => {
-												// spec/notifications-slack-notes-and-schedules#note-tasks: the selected lines go into the note's chat as a quote.
-												const lines = note.text
-													.split('\n')
-													.slice(selection.startLine - 1, selection.endLine);
-												collapseSelection(noteRef.current);
-												setSelection(null);
-												setChatOpen(true);
-												setQuote((current) => ({
-													id: (current?.id ?? 0) + 1,
-													text: lines.join('\n'),
-												}));
-											}}
-											onDismiss={() => setSelection(null)}
-										/>
-									</SelectionFloat>
-								</div>,
-								selectionHost
-							)}
-					</section>
-					{chatOpen && (
-						<ResizeHandle
-							label={t(locale, 'Resize chat')}
-							value={chatWidth}
-							min={300}
-							max={chatMax}
-							onChange={(value) => useSurfaceLayout.getState().resize('noteChatWidth', value)}
-							onCommit={() => useSurfaceLayout.getState().save()}
-						/>
-					)}
-					{chatOpen && (
-						<NoteChat
-							key={doc.id}
-							width={chatWidth}
-							note={doc}
-							text={note.text}
-							locale={locale}
-							defaultProvider={provider}
-							quote={quote}
-							onHide={() => setChatOpen(false)}
-							onLines={(from, to) => {
-								if (revealLines(noteRef.current, from, to)) return;
-								setView('side');
-								requestAnimationFrame(() => revealLines(noteRef.current, from, to));
-							}}
-						/>
-					)}
-				</>
-			) : (
-				<div className={s.empty} data-note-too-large={tooLarge || undefined}>
-					{notes && (
-						<>
-							<Glyph name="note" size={28} />
-							<h1>{t(locale, tooLarge ? 'The note is too large to open' : 'Select a note')}</h1>
 						</>
-					)}
-				</div>
-			)}
-			{deleting && (
-				<ConfirmDialog
-					title={t(locale, 'Delete the note?')}
-					locale={locale}
-					action={t(locale, 'Delete')}
-					danger
-					error={t(locale, 'Could not delete the note.')}
-					cancel={() => setDeleting(null)}
-					confirm={async () => {
-						await window.brigadir.deleteNote(deleting);
-						if (deleting === open) onSelect(null);
-						setDeleting(null);
-					}}>
-					<p>
-						<b>
-							{notes?.find((item) => item.id === deleting)?.title || t(locale, 'Untitled note')}
-						</b>
-					</p>
-					<p>{t(locale, 'The note and its chat will be deleted. Tasks from it stay.')}</p>
-				</ConfirmDialog>
-			)}
-		</div>
+					)
+				}>
+				{doc && open && (
+					<>
+						<Segments
+							label={t(locale, 'Note text')}
+							value={view}
+							iconOnly
+							options={[
+								{
+									value: 'code',
+									label: t(locale, 'Code'),
+									icon: <Glyph name="code" size={14} />,
+								},
+								{
+									value: 'side',
+									label: t(locale, 'Side by side'),
+									icon: <Glyph name="md-side" size={14} />,
+								},
+								{
+									value: 'preview',
+									label: t(locale, 'Preview'),
+									icon: <Glyph name="md-preview" size={14} />,
+								},
+							]}
+							onChange={(value) => setView(value as 'code' | 'side' | 'preview')}
+						/>
+						<Button
+							title={t(locale, 'Create task')}
+							aria-label={t(locale, 'Create task')}
+							onClick={() => onCreateTask({ ...doc, text: note.text }, null)}>
+							<Glyph name="task-new" size={14} />
+							<span data-head-label>{t(locale, 'Create task')}</span>
+						</Button>
+						<IconButton
+							variant="soft"
+							label={t(locale, 'Copy note')}
+							onClick={(event) => void copyNote(open, event.currentTarget)}>
+							<Glyph name="copy" size={15} />
+						</IconButton>
+						<IconButton
+							variant="soft"
+							label={t(locale, chatOpen ? 'Hide chat' : 'Show chat')}
+							hint={withShortcut(t(locale, chatOpen ? 'Hide chat' : 'Show chat'), chatShortcut)}
+							aria-pressed={chatOpen}
+							onClick={() => setChatOpen((value) => !value)}>
+							<Glyph name="chat" size={15} />
+						</IconButton>
+						<IconButton
+							variant="soft"
+							label={t(locale, 'Note actions')}
+							onClick={() => void menu(open)}>
+							<Glyph name="more" size={15} />
+						</IconButton>
+					</>
+				)}
+			</ScreenHead>
+			<div className={s.body} ref={bodyRef} data-notes-body data-chat={chatOpen}>
+				{notes && !notes.length ? (
+					<div className={s.empty}>
+						<Glyph name="note" size={28} />
+						<h1>{t(locale, 'No notes yet')}</h1>
+						<Button size="l" appearance="primary" onClick={() => void create()}>
+							<Glyph name="plus" size={13} />
+							{t(locale, 'New note')}
+						</Button>
+					</div>
+				) : doc && open ? (
+					<>
+						<section className={s.note} aria-label={title} ref={noteRef}>
+							<div className={s.views} data-view={view}>
+								{view !== 'preview' && (
+									<NoteEditor
+										noteId={open}
+										locale={locale}
+										text={note.text}
+										label={t(locale, 'Note text')}
+										empty={t(locale, 'Write a note in Markdown')}
+										gone={t(locale, 'Task deleted')}
+										selectionHost={selectionHost}
+										selectionEnd={selection?.endLine ?? null}
+										tasks={taskInfo}
+										tasksKey={tasksKey}
+										onChange={note.change}
+										onSelection={setSelection}
+										onOpenTask={onOpenTask}
+									/>
+								)}
+								{view !== 'code' && (
+									<div
+										className={s.preview}
+										onClickCapture={(event) => {
+											const mark = (event.target as HTMLElement).closest<HTMLInputElement>(
+												'input[data-note-line]'
+											);
+											if (mark) {
+												event.preventDefault();
+												const next = toggleInText(
+													note.text.split('\n'),
+													Number(mark.dataset.noteLine) - 1
+												);
+												if (next) note.change(next.join('\n'));
+												return;
+											}
+											const link = (event.target as HTMLElement).closest('a');
+											const match = link
+												?.getAttribute('href')
+												?.match(/^brigadir:\/\/task\/([\w-]+)\/([\w-]+)$/);
+											if (!link) return;
+											event.preventDefault();
+											if (match) onOpenTask(match[1]!, match[2]!);
+										}}>
+										<MarkdownStill
+											html={renderNote(note.text)}
+											className={`${markdownDocumentClass} ${s.doc}`}
+										/>
+									</div>
+								)}
+							</div>
+							{selection &&
+								createPortal(
+									<div className={editorStyles.annotation}>
+										<SelectionFloat start={() => selectionStartRect(noteRef.current)}>
+											<SelectionActions
+												locale={locale}
+												label={`${title} · ${selection.startLine === selection.endLine ? selection.startLine : `${selection.startLine}–${selection.endLine}`}`}
+												onTask={() => {
+													const part = selection;
+													collapseSelection(noteRef.current);
+													setSelection(null);
+													onCreateTask({ ...doc, text: note.text }, part);
+												}}
+												onCompose={() => {
+													// spec/notifications-slack-notes-and-schedules#note-tasks: the selected lines go into the note's chat as a quote.
+													const lines = note.text
+														.split('\n')
+														.slice(selection.startLine - 1, selection.endLine);
+													collapseSelection(noteRef.current);
+													setSelection(null);
+													setChatOpen(true);
+													setQuote((current) => ({
+														id: (current?.id ?? 0) + 1,
+														text: lines.join('\n'),
+													}));
+												}}
+												onDismiss={() => setSelection(null)}
+											/>
+										</SelectionFloat>
+									</div>,
+									selectionHost
+								)}
+						</section>
+						{chatOpen && (
+							<ResizeHandle
+								label={t(locale, 'Resize chat')}
+								value={chatWidth}
+								min={300}
+								max={chatMax}
+								onChange={(value) => useSurfaceLayout.getState().resize('noteChatWidth', value)}
+								onCommit={() => useSurfaceLayout.getState().save()}
+							/>
+						)}
+						{chatOpen && (
+							<NoteChat
+								key={doc.id}
+								width={chatWidth}
+								note={doc}
+								text={note.text}
+								locale={locale}
+								defaultProvider={provider}
+								quote={quote}
+								onHide={() => setChatOpen(false)}
+								onLines={(from, to) => {
+									if (revealLines(noteRef.current, from, to)) return;
+									setView('side');
+									requestAnimationFrame(() => revealLines(noteRef.current, from, to));
+								}}
+							/>
+						)}
+					</>
+				) : (
+					<div className={s.empty} data-note-too-large={tooLarge || undefined}>
+						{notes && (
+							<>
+								<Glyph name="note" size={28} />
+								<h1>{t(locale, tooLarge ? 'The note is too large to open' : 'Select a note')}</h1>
+							</>
+						)}
+					</div>
+				)}
+				{deleting && (
+					<ConfirmDialog
+						title={t(locale, 'Delete the note?')}
+						locale={locale}
+						action={t(locale, 'Delete')}
+						danger
+						error={t(locale, 'Could not delete the note.')}
+						cancel={() => setDeleting(null)}
+						confirm={async () => {
+							await window.brigadir.deleteNote(deleting);
+							if (deleting === open) onSelect(null);
+							setDeleting(null);
+						}}>
+						<p>
+							<b>
+								{notes?.find((item) => item.id === deleting)?.title || t(locale, 'Untitled note')}
+							</b>
+						</p>
+						<p>{t(locale, 'The note and its chat will be deleted. Tasks from it stay.')}</p>
+					</ConfirmDialog>
+				)}
+			</div>
+		</>
 	);
 }
 /**
@@ -566,12 +591,6 @@ export function NotesScreen({
 }) {
 	return (
 		<section className={s.screen} aria-label={t(locale, 'Notes')} data-notes-screen>
-			<ProjectTitlebar title={t(locale, 'Notes')}>
-				<AgentsButton />
-				<IconButton label={t(locale, 'Search Everywhere')} onClick={onSearch}>
-					<Glyph name="search" size={15} />
-				</IconButton>
-			</ProjectTitlebar>
 			<NotesBody
 				locale={locale}
 				projects={projects}
@@ -580,6 +599,7 @@ export function NotesScreen({
 				tasks={tasks}
 				onCreateTask={onCreateTask}
 				onOpenTask={onOpenTask}
+				onSearch={onSearch}
 			/>
 		</section>
 	);

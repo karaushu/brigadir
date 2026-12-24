@@ -12,6 +12,7 @@ export type NoteMeta = {
 	tasks: NoteTaskLink[];
 };
 /** One row of the notes list. `title` is empty when the note has no text yet — the UI shows `Untitled note`. */
+export type NoteChecks = { done: number; total: number };
 export type NoteSummary = {
 	id: string;
 	title: string;
@@ -20,6 +21,10 @@ export type NoteSummary = {
 	tasks: number;
 	/** The tasks made from the note, `<projectId>/<taskId>`: a task shows «From the note» by them (spec/notifications-slack-notes-and-schedules#notes). */
 	taskKeys: string[];
+	/** The note's checkboxes, when it has any (spec/notifications-slack-notes-and-schedules#notes-entry). */
+	checks?: NoteChecks;
+	/** One line of the note under its title in the list: the first open checkbox, else the first text. */
+	excerpt?: string;
 	/** Over `noteMaxBytes`, written outside the app: listed, titled from its start, not opened (spec/notifications-slack-notes-and-schedules#note-file). */
 	tooLarge?: true;
 };
@@ -45,6 +50,43 @@ export function noteTitle(text: string): string {
 		.replace(/[*_`]/g, '')
 		.trim();
 	return plain.length > 120 ? `${plain.slice(0, 119)}…` : plain;
+}
+const plainLine = (line: string) =>
+	line
+		.replace(/^\s*(?:#{1,6}|>|[-*+]|\d{1,9}[.)])\s+/, '')
+		.replace(/^\([ xX]?\)\s+/, '')
+		.replace(/!?\[([^\]]*)\]\([^)]*\)/g, '$1')
+		.replace(/[*_`]/g, '')
+		.trim();
+/**
+ * spec/notifications-slack-notes-and-schedules#notes-entry: what the list says of a note — its checkboxes done and in all, and one line: the
+ * first open checkbox, else the first text that is not the title, a heading or code.
+ */
+export function noteBrief(text: string): { checks?: NoteChecks; excerpt?: string } {
+	const title = noteTitle(text);
+	let done = 0,
+		total = 0,
+		fenced = false,
+		open = '',
+		first = '';
+	for (const line of text.split('\n')) {
+		if (/^\s*(```|~~~)/.test(line)) {
+			fenced = !fenced;
+			continue;
+		}
+		if (fenced) continue;
+		const check = /^\s*(?:(?:[-*+]|\d{1,9}[.)])\s+)?\[([ xX]?)\](?:\s+(.*))?$/.exec(line);
+		if (check) {
+			total++;
+			if (/x/i.test(check[1]!)) done++;
+			else open ||= plainLine(check[2] ?? '');
+		} else if (!first && !/^\s*#{1,6}\s/.test(line) && !/^\s*(\||-{3,}\s*$)/.test(line)) {
+			const plain = plainLine(line);
+			if (plain && plain !== title) first = plain;
+		}
+	}
+	const excerpt = (open || first).slice(0, 160);
+	return { ...(total && { checks: { done, total } }), ...(excerpt && { excerpt }) };
 }
 /** `Copy as file` (spec/notifications-slack-notes-and-schedules#note-file): the note's title as a file name that every system can hold. */
 export function noteFileName(text: string, untitled: string): string {

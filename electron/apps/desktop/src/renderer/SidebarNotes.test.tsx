@@ -35,7 +35,6 @@ const render = () =>
 		<SidebarNotes
 			locale="en"
 			projects={projects}
-			colors={new Map()}
 			selected={null}
 			onOpen={() => {}}
 			onCreateTask={() => {}}
@@ -72,8 +71,18 @@ describe('spec/notifications-slack-notes-and-schedules#notes-entry the Notes sid
 			{ id: 'docs', notes: [], plus: true },
 		]);
 		const docs = html.split('<section').find((part) => part.includes('data-notes-group="docs"'))!;
-		expect(docs).toMatch(/GroupCount[^"]*">0</);
+		expect(docs).toMatch(/count[^"]*">0</);
 		expect(docs).toContain('New note · Docs');
+	});
+	it('says how much of the checklist is done and one line of the note', () => {
+		hoisted.notes = [
+			{
+				...note('n1', 'Checkout totals', 'shop'),
+				checks: { done: 2, total: 4 },
+				excerpt: 'Returns page',
+			},
+		];
+		expect(render()).toMatch(/<b>2 of 4 done<\/b> · Returns page/);
 	});
 	it('shows No project only when it has notes', () => {
 		hoisted.notes = [note('n1', 'Checkout totals', 'shop')];

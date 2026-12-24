@@ -11,6 +11,7 @@ import {
 	type MergeState,
 	type MessageKey,
 } from '@brigadir/core';
+import { acceptBoth, assemble, initialPicks, merge3, mergeLines, mergeText } from '@brigadir/diff';
 import { mergeEnded, useTaskState } from './task-state';
 import { useForge } from './Forge';
 import { gitErrorText } from './git-errors';
@@ -18,9 +19,8 @@ import { MergeView } from './MergeView';
 import { ModalDialog } from './ui/ModalDialog';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { Banner } from './ui/Banner';
-import { FileListBox } from './ui/FileListBox';
 import { BranchName } from './ui/BranchName';
-import { Button, Choice, IconButton } from './ui/Controls';
+import { Button, Choice, IconButton, Segments } from './ui/Controls';
 import { GenerateButton } from './ui/GenerateButton';
 import { FileIcon } from './ui/FileIcon';
 import { Glyph } from './ui/Glyph';
@@ -29,7 +29,7 @@ import styles from './ConflictsDialog.module.css';
 
 /**
  * spec/appearance#evolution-redesign, spec/git#conflicts: the Conflicts dialog of one repo — every conflicted file with its state and actions
- * (`Accept yours` / `Accept theirs` / `Merge…` / ✦, `Keep` / `Delete` for a file deleted on one side), bulk accept of the
+ * (a switch `Yours` / `Theirs` / `Both`, `Merge…` / ✦, `Keep` / `Delete` for a file deleted on one side), bulk accept of the
  * selected, the agent on the click of ✦ only, `Abort merge…` and `Continue`, which commits the merge (or continues the
  * rebase) once every file is resolved and every agent result accepted. `Merge…` opens the three columns over it.
  */
@@ -131,6 +131,7 @@ export function ConflictsDialog({
 	const [state, setState] = useState<MergeState | null>(null),
 		[failed, setFailed] = useState(false),
 		[working, setWorking] = useState<Set<string>>(new Set()),
+		[both, setBoth] = useState<Set<string>>(new Set()),
 		[selected, setSelected] = useState<Set<string>>(new Set()),
 		[abort, setAbort] = useState(Boolean(abortFirst)),
 		[continuing, setContinuing] = useState(false);
@@ -212,10 +213,27 @@ export function ConflictsDialog({
 				setWorking((old) => new Set([...old].filter((path) => !paths.includes(path))));
 		}
 	}
-	const take = (path: string, side: 'ours' | 'theirs') =>
+	/** A side, or both: yours, then theirs in every conflict place, as `Accept both` in the merge view. A file that already has a side
+	 *  goes back to its conflict first, since git takes a side only of an unresolved file. */
+	const take = (path: string, side: Side) =>
 		act(
 			[path],
-			() => window.brigadir.resolveConflict(task, scopeId, path, side),
+			async () => {
+				if (state?.conflicts.find((file) => file.path === path)?.resolved)
+					await window.brigadir.reopenConflict(task, scopeId, path);
+				if (side !== 'both') {
+					setBoth((old) => new Set([...old].filter((item) => item !== path)));
+					return window.brigadir.resolveConflict(task, scopeId, path, side);
+				}
+				const next = await window.brigadir.applyConflict(
+					task,
+					scopeId,
+					path,
+					bothSides(await window.brigadir.readConflictTexts(task, scopeId, path))
+				);
+				setBoth((old) => new Set([...old, path]));
+				return next;
+			},
 			'Could not resolve the conflict in {file}.',
 			path
 		);
@@ -338,20 +356,12 @@ export function ConflictsDialog({
 				top={64}
 				data-conflicts-dialog
 				note={where}
-				headerExtra={
-					<GenerateButton
-						label={
-							selected.size
-								? t(locale, 'Resolve {n} with the agent').replace('{n}', String(selected.size))
-								: t(locale, 'Resolve with the agent')
-						}
-						disabled={running || !agentTargets.length}
-						onClick={() => void askAgent(selected.size ? agentTargets : null)}
-					/>
-				}
 				footer={
 					<>
-						<Button disabled={!state || running || continuing} onClick={() => setAbort(true)}>
+						<Button
+							variant="ghost"
+							disabled={!state || running || continuing}
+							onClick={() => setAbort(true)}>
 							{t(locale, rebase ? 'Abort rebase…' : 'Abort merge…')}
 						</Button>
 						<span className={styles.progress} role="status" data-conflicts-progress>
@@ -372,6 +382,17 @@ export function ConflictsDialog({
 								}`
 							)}
 						</span>
+						{!progress?.canContinue && (
+							<GenerateButton
+								label={
+									selected.size
+										? t(locale, 'Resolve {n} with the agent').replace('{n}', String(selected.size))
+										: t(locale, 'Resolve with the agent')
+								}
+								disabled={running || !agentTargets.length}
+								onClick={() => void askAgent(selected.size ? agentTargets : null)}
+							/>
+						)}
 						<Button
 							appearance="primary"
 							disabled={!progress?.canContinue || continuing}
@@ -433,6 +454,17 @@ export function ConflictsDialog({
 						}
 					/>
 				)}
+				{state && !running && !agentFailed.length && open.length > 0 && (
+					<Banner
+						tone="warning"
+						title={t(
+							locale,
+							rebase
+								? 'The rebase stopped. Pick a side or hand it to the agent.'
+								: 'The merge stopped. Pick a side or hand it to the agent.'
+						)}
+					/>
+				)}
 				{failed && !state && (
 					<p className={styles.empty} role="alert">
 						{t(locale, 'Could not read the conflicts.')}{' '}
@@ -440,7 +472,7 @@ export function ConflictsDialog({
 					</p>
 				)}
 				{state && (
-					<FileListBox role="list" aria-label={t(locale, 'Conflicts')} className={styles.list}>
+					<div role="list" aria-label={t(locale, 'Conflicts')} className={styles.list}>
 						<div className={styles.head} data-size="s">
 							<Choice
 								type="checkbox"
@@ -479,6 +511,7 @@ export function ConflictsDialog({
 								from={state.from}
 								locale={locale}
 								selected={selected.has(file.path)}
+								both={both.has(file.path)}
 								busy={working.has(file.path) || (running && conflictRowState(file) === 'running')}
 								lockAll={continuing}
 								onSelect={() => {
@@ -496,7 +529,7 @@ export function ConflictsDialog({
 								agentOff={running || !text(file)}
 							/>
 						))}
-					</FileListBox>
+					</div>
 				)}
 				{abort && state && (
 					<ConfirmDialog
@@ -543,12 +576,23 @@ export function ConflictsDialog({
 	}
 }
 
+type Side = 'ours' | 'theirs' | 'both';
+function bothSides({ base, ours, theirs }: { base: string; ours: string; theirs: string }) {
+	const merge = merge3(mergeLines(base), mergeLines(ours), mergeLines(theirs)),
+		picks = initialPicks(merge, true).map((pick, index) =>
+			merge.chunks[index]!.kind === 'conflict' ? acceptBoth(merge.chunks[index]!) : pick
+		),
+		text = mergeText(assemble(merge, picks).lines, !ours || ours.endsWith('\n'));
+	return ours.includes('\r\n') ? text.replace(/\r?\n/g, '\r\n') : text;
+}
+
 function ConflictRow({
 	file,
 	into,
 	from,
 	locale,
 	selected,
+	both,
 	selectable,
 	busy,
 	lockAll,
@@ -565,11 +609,12 @@ function ConflictRow({
 	from: string;
 	locale: Locale;
 	selected: boolean;
+	/** The person took both sides of this file in the open dialog. */ both: boolean;
 	selectable: boolean;
 	busy: boolean;
 	lockAll: boolean;
 	onSelect(): void;
-	take(side: 'ours' | 'theirs'): void;
+	take(side: Side): void;
 	accept(): void;
 	reopen(): void;
 	merge(): void;
@@ -577,7 +622,32 @@ function ConflictRow({
 	agentOff: boolean;
 }) {
 	const row = conflictRowState(file),
-		off = busy || lockAll;
+		off = busy || lockAll,
+		// The side a resolved file was given: it stays in the switch, so another one is a click away.
+		side: Side | null = !file.resolved
+			? null
+			: both && file.resolution === 'merged'
+				? 'both'
+				: file.resolution === 'yours'
+					? 'ours'
+					: file.resolution === 'theirs'
+						? 'theirs'
+						: null,
+		sides = row === 'failed' || (row === 'open' && !file.deleted) || !!side,
+		canMerge = !file.binary && !file.deleted && row !== 'running' && row !== 'resolved';
+	const choice = (
+		<Segments
+			label={`${t(locale, 'Which side to keep')} · ${shortName(file.path)}`}
+			disabled={off}
+			value={side ?? ''}
+			options={[
+				{ value: 'ours', label: t(locale, 'Side: yours') },
+				{ value: 'theirs', label: t(locale, 'Side: theirs') },
+				...(file.binary ? [] : [{ value: 'both', label: t(locale, 'Both sides') }]),
+			]}
+			onChange={(value) => take(value as Side)}
+		/>
+	);
 	const status: ReactNode =
 		row === 'resolved' ? (
 			<span className={styles.status} data-tone="done">
@@ -650,18 +720,33 @@ function ConflictRow({
 				<span className={styles.noBox} />
 			)}
 			<FileIcon name={shortName(file.path)} />
-			<span className={styles.name}>{shortName(file.path)}</span>
-			<span className={styles.dir}>{folderOf(file.path)}</span>
-			{status}
+			<div className={styles.two}>
+				<span className={styles.name}>
+					{canMerge ? (
+						<button type="button" className={styles.open} disabled={off} onClick={merge}>
+							{shortName(file.path)}
+						</button>
+					) : (
+						shortName(file.path)
+					)}
+				</span>
+				<span className={styles.second}>
+					{status}
+					{folderOf(file.path) && <span className={styles.dir}>{folderOf(file.path)}</span>}
+				</span>
+			</div>
 			<div className={styles.actions} data-size="s">
 				{row === 'resolved' ? (
-					<IconButton
-						className={styles.back}
-						label={t(locale, 'Back to the conflict')}
-						disabled={off}
-						onClick={reopen}>
-						<Glyph name="undo" size={12} />
-					</IconButton>
+					<>
+						<IconButton
+							className={styles.back}
+							label={t(locale, 'Back to the conflict')}
+							disabled={off}
+							onClick={reopen}>
+							<Glyph name="undo" size={12} />
+						</IconButton>
+						{side && choice}
+					</>
 				) : row === 'running' ? null : row === 'review' ? (
 					<Button disabled={off} onClick={accept}>
 						{t(locale, 'Accept')}
@@ -683,13 +768,8 @@ function ConflictRow({
 					</>
 				) : (
 					<>
-						<Button disabled={off} onClick={() => take('ours')}>
-							{t(locale, 'Accept yours')}
-						</Button>
-						<Button disabled={off} onClick={() => take('theirs')}>
-							{t(locale, 'Accept theirs')}
-						</Button>
 						<Button
+							variant="ghost"
 							disabled={off || Boolean(file.binary)}
 							title={file.binary ? t(locale, 'The file is not text: accept one side.') : undefined}
 							onClick={merge}>
@@ -701,6 +781,7 @@ function ConflictRow({
 							onClick={agent}>
 							<Glyph name="generate" size={12} />
 						</IconButton>
+						{sides && choice}
 					</>
 				)}
 			</div>

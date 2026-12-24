@@ -8,17 +8,25 @@
 	min-height: 0;
 }
 .name {
-	font: var(--text-12) var(--mono-family);
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font: 500 var(--text-12-5) / 18px var(--mono-family);
 }
-/* The search field: 28, radius 8, --field, an accent ring while focused. */
+.create {
+	max-width: 100%;
+	min-width: 0;
+}
+/* The search field: 32, radius 8, --field, an accent ring while focused. */
 .search {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	height: 28px;
+	height: 32px;
 	flex: none;
-	margin: 0 2px 4px;
-	padding: 0 8px;
+	margin: 0 2px 6px;
+	padding: 0 10px;
 	border-radius: var(--control-r-m);
 	background: var(--field, var(--tint));
 	color: var(--fg2);
@@ -37,6 +45,10 @@
 	font: inherit;
 	font-size: var(--text-13);
 	outline: none;
+}
+/* The app's own clear button stands there. */
+.search > input::-webkit-search-cancel-button {
+	display: none;
 }
 .search > input::placeholder {
 	color: var(--fg3);

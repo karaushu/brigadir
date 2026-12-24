@@ -2549,6 +2549,23 @@ const uk = {
 	'reset time unknown': 'час скидання невідомий',
 	'updated just now': 'оновлено щойно',
 	'updated {time} ago': 'оновлено {time} тому',
+	'default (branch)': 'типова',
+	'{commits} not pushed': '{commits} не відправлено',
+	'{commits} behind': '{commits} позаду',
+	'Find or create': 'Знайти або створити',
+	'Merge {branch}': 'Змерджити {branch}',
+	'into {branch}': 'у {branch}',
+	'The merge stopped. Pick a side or hand it to the agent.':
+		'Мердж зупинився. Вибери бік або віддай агенту.',
+	'The rebase stopped. Pick a side or hand it to the agent.':
+		'Rebase зупинився. Вибери бік або віддай агенту.',
+	'Which side to keep': 'Який бік лишити',
+	'Both sides': 'Обидва',
+	'Commit {files}': 'Закомітити {files}',
+	'Include {file}': 'Додати {file} до коміту',
+	'Several commits': 'Кілька комітів',
+	'Split by hand': 'Поділити вручну',
+	'One commit': 'Один коміт',
 	'Signed in with an API key. There is no subscription limit here.':
 		'Вхід через API-ключ. Ліміту підписки тут немає.',
 	'Subscription limits: {summary}': 'Ліміти підписки: {summary}',
@@ -7277,6 +7294,15 @@ export function editedAgo(locale: Locale, at: string, now: number = Date.now()):
 	return Date.parse(at) > now - 60_000
 		? t(locale, 'edited just now')
 		: t(locale, 'edited {time} ago').replace('{time}', relativeAge(locale, at, now));
+}
+/** «updated 5 min ago»: a branch's line in the picker and the merge dialog. */
+export function updatedAgo(locale: Locale, at: number, now: number = Date.now()): string {
+	return at > now - 60_000
+		? t(locale, 'updated just now')
+		: t(locale, 'updated {time} ago').replace(
+				'{time}',
+				relativeAge(locale, new Date(at).toISOString(), now)
+			);
 }
 export function relativeAge(
 	locale: Locale,

@@ -69,9 +69,14 @@ it('lists local branches with upstream counts, remote ones without a local twin,
 		behind: 2,
 		ahead: 0,
 		upstream: 'origin/staging',
+		isDefault: false,
 	});
+	expect(branches.find((branch) => branch.name === 'staging')!.updatedAt).toBeGreaterThan(
+		Date.now() - 3_600_000
+	);
 	expect(branches.find((branch) => branch.name === 'main')).toMatchObject({
 		current: true,
+		isDefault: true,
 		worktree: null,
 	});
 	expect(branches.find((branch) => branch.name === 'held')?.worktree).toBe(join(dir, 'wt'));

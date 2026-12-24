@@ -283,6 +283,19 @@
 	letter-spacing: 0.4px;
 	color: var(--fg3);
 }
+.item[data-roomy] {
+	min-height: 48px;
+	gap: 12px;
+	padding: 5px 10px;
+}
+.item[data-roomy] .label > small {
+	font-size: var(--text-12);
+}
+.endTick {
+	display: inline-flex;
+	flex: none;
+	color: var(--green);
+}
 .item:focus-visible {
 	outline: none;
 }
@@ -301,9 +314,11 @@
 	background: var(--accent-fill);
 	color: var(--selfg);
 }
-.items:not([data-keyboard]) .item:not(:disabled):hover :is(.tick, .icon, .tail, .kbd, small),
-.item:not(:disabled):focus-visible :is(.tick, .icon, .tail, .kbd, small),
-.items[data-keyboard] .item:not(:disabled):focus :is(.tick, .icon, .tail, .kbd, small) {
+.items:not([data-keyboard])
+	.item:not(:disabled):hover
+	:is(.tick, .endTick, .icon, .tail, .kbd, small),
+.item:not(:disabled):focus-visible :is(.tick, .endTick, .icon, .tail, .kbd, small),
+.items[data-keyboard] .item:not(:disabled):focus :is(.tick, .endTick, .icon, .tail, .kbd, small) {
 	color: var(--selfg);
 }
 /* A status line among the rows (spec/remote-access-and-mobile#module-and-settings: «Connected via LAN» in the window chip's menu): the row's look, no action. */

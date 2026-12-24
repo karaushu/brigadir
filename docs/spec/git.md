@@ -48,9 +48,12 @@ States:
 <a id="commit-dialog"></a>
 ## Commit dialog
 
-A modal (`CommitDialog`, width 640, shared `ui/ModalDialog` with Esc) that splits the task's uncommitted changes into one or more commits ("baskets").
+A modal (`CommitDialog`, shared `ui/ModalDialog` with Esc) that splits the task's uncommitted changes into one or more commits ("baskets").
 
-Look: the files in a 222 px `ui/FileListBox` on the left (a 30 px head, 26 px rows 12.5 edge to edge, the basket mark a 17 px `--tint` tag, mono 10); the commits 12 px to its right as `--card` cards of radius 12 with `--card-shadow` (6 / 8 / 10 / 10 px, parts 8 px apart; the active one ringed 1.5 px accent, an empty one amber), the message a `--tint` field 12.5 / 18, files as 24 px `--tint` chips of radius 7, `New commit` and `drop files here` 34 px targets with a dashed 1 px `--line2`.
+It has two forms over the same baskets:
+
+- **Short**, 520 wide, while every repo has exactly one commit. The message is a `--tint` field of radius 10 (13 / 19); under it `Generate message` with the agent of this run and, at the end of the row, `Several commits`; then the changed files as 48 px rows edge to edge: a checkbox that puts the file in the commit or leaves it out, the name 13 / 500 over its folder 12 `--fg2`, `+N −M` at the end. The row whose diff is open is on `--sel`. With several repos, `Generate messages` and `Several commits` stand above them, and each repo has its name, `✦`, its own message and its files: one commit per repo. The main button names the files: `Commit {files}`.
+- **Several commits**, 780 wide, as soon as a repo has a second commit, or by `Several commits ▸ Split by hand`. The files stand in a 288 px `ui/FileListBox` on the left (44 px rows of two lines with `+N −M` and the basket mark, a 17 px `--tint` tag, mono 10), the commits 12 px to its right as `--card` cards of radius 12 with `--card-shadow` (the active one ringed 1.5 px accent, an empty one amber), files as 24 px `--tint` chips of radius 7, `New commit` and `drop files here` 34 px targets with a dashed 1 px `--line2`. While every repo still has one commit, `One commit` in the header goes back to the short form.
 
 <a id="commit-dialog-entry"></a>
 ### Entry points
@@ -71,8 +74,9 @@ Pure model in `@brigadir/core` `commit-baskets.ts`.
 - Moving a file to another repo's basket is refused (drop target marked `no`, hint `Only commits of {repo}`).
 - After a preview refresh, new files land in the first basket of their repo; vanished files disappear.
 - `×` on a file chip removes it from all baskets (`Leave out of the commit`; stored as `aside` in task state). It is not committed and does not come back on the next preview read until moved into a basket. The footer then says `1 commit · {files} not in a commit`.
-- An empty basket is skipped with a note (`{commit} is empty and will be skipped`); `Commit {n}` counts only non-empty baskets.
-- Interaction: drag chips and list rows between baskets; dropping on `New commit` creates a basket; clicking a file opens a popover with its diff (`commits:file`) whose header has a basket picker.
+- An empty basket is skipped with a note (`{commit} is empty and will be skipped`; no note for the only commit of the short form); in the several-commits form `Commit {n}` counts only non-empty baskets.
+- In the short form the row's checkbox does what `×` does: off is `aside`, on puts the file back in the repo's commit.
+- Interaction in the several-commits form: drag chips and list rows between baskets; dropping on `New commit` creates a basket; in both forms clicking a file opens a popover with its diff (`commits:file`), whose header has a basket picker in this form.
 - Keys inside the dialog: `⌘↩` — `Commit {n}`; `⌘M` — `Move to` for the selection; `⌘Z` — undo the agent's proposal.
 
 <a id="commit-sequence"></a>
@@ -95,7 +99,7 @@ Not available: committing during an agent turn (`Wait for the agent to finish be
 ### Messages and splitting with the agent
 
 - Each basket has an editable message. `✦` in a basket and `Generate messages` (fills only empty ones) run the one-shot message generator over the tree `HEAD` + that basket's files. Generation runs only on click; a failure (`Could not generate the commit message.`) leaves any typed text usable.
-- `Split with the agent` (click only): a one-shot call of the helper model (same path as [branch naming](#agent-branch-names); English prompt), longer timeout than a name because it reads the whole diff. The answer is JSON `{commits:[{repo,message,reason,files}]}`.
+- `Split with the agent` (click only; in `Several commits` of the short form, in the header of the other): a one-shot call of the helper model (same path as [branch naming](#agent-branch-names); English prompt), longer timeout than a name because it reads the whole diff. The answer is JSON `{commits:[{repo,message,reason,files}]}`.
   - While running: banner `{agent} is splitting the changes into commits…` with `Stop` (cancels the call); baskets stay editable.
   - Validation: unknown or already named files are ignored; files of a repo the agent did not name go into its last basket for that repo.
   - The proposal replaces the baskets; the banner's `Undo` (and `⌘Z`) restores the previous ones. Failure: `Could not split the changes.` with `Split again`.
@@ -164,10 +168,10 @@ The header search (`⌘F`, magnifier) in `History` searches git across the whole
 <a id="merge"></a>
 ## Merge a branch
 
-`Merge…` sits to the right of the `Diff / History` tabs and opens the dialog `Merge a branch` (Esc in the header) on the shared dialog card (`ui/ModalDialog` styles), 500 wide: captions 11 / 600 `--fg3`, `Into` and the search 30 px `--tint` fields of radius 8 (the branch mono 12), the branches a `--card` list of radius 10 under the field with menu rows of 28 px.
+`Merge…` sits to the right of the `Diff / History` tabs and opens the dialog `Merge a branch` (Esc in the header) on the shared dialog card (`ui/ModalDialog` styles), 460 wide: a 32 px `--tint` search, under it the branches as 48 px rows of two lines like the [branch picker](#branch-picker)'s. The chosen branch replaces them as a 40 px row on `--sel`; a click on it takes the choice back.
 
-- `Into` is the current branch of the repo, marked `current`, and cannot be changed (another target would need a checkout of the task's tree).
-- `What to merge` opens immediately with focus in `Search branches`; the list is split into `Recent` and `Remote branches`, each row says when the branch was updated. After a choice a summary appears: commits, files and expected conflicts (predicted with `git merge-tree --write-tree`, the tree is not touched). `Merge` is disabled until a source is chosen; `Already up to date` when nothing would come.
+- The header says where it goes: `into {branch} · {repo}`, and after a choice the title is `Merge {branch}`. The target is the current branch of the repo and cannot be changed (another target would need a checkout of the task's tree).
+- The dialog opens immediately with focus in `Search branches`; the list is split into `Recent` and `Remote branches`, each row says when the branch was updated. After a choice a summary appears: commits, files and expected conflicts (predicted with `git merge-tree --write-tree`, the tree is not touched). `Merge` is disabled until a source is chosen; `Already up to date` when nothing would come.
 - `Merge…` is enabled only for a repo that is in the task (`inTask`), because only those hold a lock and pass the write policy; otherwise the reason `Add the repo to the task before merging.`
 - Refusals: tracked uncommitted changes (`Commit or stash the changes before merging.`), agent working (`Wait for the agent to finish before merging.`), another merge in progress (`A merge is already in progress.`), target other than the current branch (`Merge into the current branch only.`).
 - A worktree task merges into its own copy of the repo. An external repo stays in place, so merging into it from a worktree task asks first: `Merge into a repo outside the worktree?`, naming the repo and its full `~` path, with `The task runs in a worktree, but this repo stays in place: the merge writes to your working tree.` and footer actions `Merge here` / `Cancel` (Esc in addition, not instead).
@@ -197,18 +201,19 @@ The header search (`⌘F`, magnifier) in `History` searches git across the whole
 <a id="conflicts-dialog"></a>
 ### Conflicts dialog
 
-`ConflictsDialog` (`ui/ModalDialog` 640, Esc; open state `conflictsDialog` in task state). Rows are `ui/FileListBox` (shared with the commit dialog), hover covers the whole row: a 36 px `--hunk` head, then rows of at least 38 px edge to edge with a half-pixel `--hair` between them, the name 13 and its folder 11.5 `--fg3`, the state 12 (a 7 px amber dot for a conflict) and S actions.
+`ConflictsDialog` (`ui/ModalDialog` 640, Esc; open state `conflictsDialog` in task state). While files wait for a side, an amber banner says `The merge stopped. Pick a side or hand it to the agent.` (`The rebase stopped. …`). Under a 32 px head the rows are 52 px edge to edge and hover as a whole: the name 13 / 500, under it the state 12 (a 7 px amber dot for a conflict) and the folder 12 `--fg3`, the actions at the end. A click on a text file's row opens the merge view.
 
 | Row kind | Actions |
 | --- | --- |
-| Text conflict | `Accept yours` / `Accept theirs`, `Merge…` (texts up to 2 MB), `✦` (`Resolve with the agent`) |
-| Binary | `Merge…` disabled with `The file is not text: accept one side.` |
+| Text conflict | `Merge…` (texts up to 2 MB), `✦` (`Resolve with the agent`), segments `Yours / Theirs / Both` |
+| Binary | `Merge…` disabled with `The file is not text: accept one side.`, segments `Yours / Theirs` |
 | Modified / deleted | `Keep the file` / `Delete the file` |
 | Agent result | `Resolved by the agent · review` + `Accept` (counts as resolved only after `Accept`; sets `resolution: merged`) |
-| Resolved (hover or focus) | `Back to the conflict` |
+| Resolved | `Back to the conflict` on hover or focus; the segments stay on a file that was given a side, and another segment changes it |
 
+- `Both` puts yours, then theirs into every conflict place, as `Accept both` in the merge view, and applies the changes that do not conflict. It is recorded as `merged`; the segment shows it while the dialog is open.
 - Checkboxes → `{n} selected` with `Accept yours` / `Accept theirs` for the selection.
-- Footer: `Abort merge…` / `Abort rebase…` (confirm dialog with the SHA it returns to, the number of resolved files and agent results that will be lost); status `{n} of {m} resolved · {n} to review` / `Waiting for the agent` / ✓ `All {n} resolved`; `Continue`.
+- Footer: `Abort merge…` / `Abort rebase…` (confirm dialog with the SHA it returns to, the number of resolved files and agent results that will be lost); status `{n} of {m} resolved · {n} to review` / `Waiting for the agent` / ✓ `All {n} resolved`; `Resolve with the agent` (or `Resolve {n} with the agent` for the selection) until all is resolved; `Continue`.
 - `Continue`: merge — `git commit --no-edit` (only when no unresolved files remain in the index); rebase — `git rebase --continue` with `GIT_EDITOR=true`. If the next rebase commit stops with conflicts, the dialog stays with the new list (`The next commit stopped with conflicts.`).
 - Toasts: `Merged {from} into {into}.` with `Push`; abort — `Merge aborted. The tree is back to <sha>.`
 - Only the person creates the merge commit; it is never made automatically after the agent resolves.
@@ -232,7 +237,7 @@ The header search (`⌘F`, magnifier) in `History` searches git across the whole
 
 Only on the person's explicit request; nothing resolves conflicts automatically.
 
-- `✦` in the dialog header (all or selected), in a row, or in the merge view calls `askAgentToResolve(paths)`: a separate turn in the same task with an English prompt — resolve the markers, keep the intent of both sides, run checks, and do not commit (no `git add`, `git commit`, `git merge --continue`). Only text conflicts; the files become `pending`.
+- `Resolve with the agent` in the dialog footer (all or selected), `✦`, in a row or in the merge view calls `askAgentToResolve(paths)`: a separate turn in the same task with an English prompt — resolve the markers, keep the intent of both sides, run checks, and do not commit (no `git add`, `git commit`, `git merge --continue`). Only text conflicts; the files become `pending`.
 - While the turn runs those rows show `Resolving…`; other files stay workable (Abort and Continue wait). A banner `{agent} is resolving {files}…` offers `Stop` (cancels the turn; unfinished files return to normal).
 - Markers left → `Agent failed` and a banner with `Try again`.
 - No markers → `Resolved by the agent · review`. The merge view loads the agent's text into Result (`fromResult`), marks each chunk with `✦`, and the hover explains the choice from the text itself (`Kept yours.` / `Kept theirs.` / `Kept both…` / `Wrote its own version…`); `Undo` restores the base with conflicts.
@@ -250,7 +255,7 @@ Only on the person's explicit request; nothing resolves conflicts automatically.
 ### Branch picker
 
 - In the Repo section without a task and in the main tree, the branch name in a repo's second line is a button that looks like text at rest; on hover it gets a fill and a chevron, tooltip `Switch branch · <repo>`. In a task repo the branch is not a button (in a worktree it belongs to the task).
-- The picker (`BranchPicker`, `ui/Popover`, title `Branch · <repo>`, Esc) has `Search branches` and groups `Local branches` / `Remote branches`. The current branch has a check and `current`; local branches show `↓N` / `↑N` against upstream. A remote branch with a local pair is not duplicated. A branch checked out in another worktree stays selectable: its second line in amber says `Checked out in the worktree of {task}.` (or `Checked out in another worktree.`). At the bottom: `New branch…`.
+- The picker (`BranchPicker`, `ui/Popover`, title `Branch · <repo>`, Esc) is 360 wide and has a 32 px search `Find or create` and groups `Local branches` / `Remote branches`. A branch is a 48 px row: the branch glyph, its name mono 12.5 / 500 and a quiet second line 12 with what is known of it: `current`, `default`, `{commits} not pushed` / `{commits} behind` its upstream, else when it was updated. The current branch has a green check at the end. A remote branch with a local pair is not duplicated. A branch checked out in another worktree stays selectable: its second line in amber says `Checked out in the worktree of {task}.` (or `Checked out in another worktree.`). In the footer: `New branch…` with the searched name; `↩` in the search does the same when no branch matches.
 - Opening reads local refs immediately; `fetch --prune origin` runs in the background at most once a minute per repo and refreshes the list.
 - Keyboard: Tab to the branch button, ↩/Space opens, arrows and ↩ in search, Esc steps back, then closes and returns focus.
 
@@ -311,7 +316,7 @@ All confirmations are dialogs with Esc in the header. IPC `main-tree:stashes`, `
 <a id="sheet-branches"></a>
 ## Branch and pull at task start (no isolation)
 
-On the New task page with isolation off, the worktree fields are replaced by a `Branch` group (`SheetBranches`): one row per selected git repo, `Branch of {repo}`, with the same list as the picker (search, groups, tails, worktree branches with the amber line, `New branch…`).
+On the New task page with isolation off, the worktree fields are replaced by a `Branch` group (`SheetBranches`): one row per selected git repo, `Branch of {repo}`, with a list of the picker's branches (search, groups, `current` and `↓N ↑N` at the end of a row, worktree branches with the amber line, `New branch…`).
 
 - Default is the current branch; the choice is not remembered for the project (`launch.switches`).
 - `New branch…` stays in the list whatever the search, and the search text becomes the new branch's name (as in the picker).

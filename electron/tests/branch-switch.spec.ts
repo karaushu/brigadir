@@ -87,7 +87,7 @@ test('the repo root switches the main tree: dirty step, stash and restore, the G
 		await expect(button).toHaveText('main');
 		await button.click();
 		await expect(picker(page)).toHaveAttribute('data-branch-picker', 'list');
-		await expect(picker(page).locator('[data-branch=staging]')).toContainText('↓2');
+		await expect(picker(page).locator('[data-branch=staging]')).toContainText('2 commits behind');
 		await expect(picker(page).getByRole('menuitemradio', { name: 'main' })).toHaveAttribute(
 			'aria-checked',
 			'true'

@@ -92,8 +92,11 @@ export function CommitDialog({
 		[invalid, setInvalid] = useState<Set<string>>(new Set()),
 		[moveOpen, setMoveOpen] = useState(false),
 		[drag, setDrag] = useState<{ files: BasketFile[]; over: string | null } | null>(null),
-		[peek, setPeek] = useState<{ scopeId: string; path: string } | null>(null);
+		[peek, setPeek] = useState<{ scopeId: string; path: string } | null>(null),
+		[several, setSeveral] = useState(false),
+		[splitMenu, setSplitMenu] = useState(false);
 	const moveButton = useRef<HTMLButtonElement>(null),
+		splitButton = useRef<HTMLButtonElement>(null),
 		peekAnchor = useRef<HTMLElement | null>(null),
 		mounted = useRef(true),
 		request = useRef(0);
@@ -204,6 +207,14 @@ export function CommitDialog({
 	}, [preview]);
 	const scopeName = (id: string) => scopes.find((scope) => scope.id === id)?.name ?? '';
 	const multi = scopes.length > 1;
+	// spec/git#commit-dialog: one commit per repo is the short form; the baskets side by side come with a second commit or by hand.
+	const oneEach = scopes.every(
+			(scope) => shown.filter((basket) => basket.scopeId === scope.id).length === 1
+		),
+		wide = several || !oneEach;
+	/** What a line of the footer calls a commit: its mark, or in the short form its repo. */
+	const nameOf = (id: string) =>
+		wide ? label(id) : scopeName(shown.find((basket) => basket.id === id)?.scopeId ?? '');
 	const totals = useMemo(() => {
 		let additions = 0,
 			deletions = 0;
@@ -378,17 +389,19 @@ export function CommitDialog({
 	const selection = selectedFiles(),
 		selectionScopes = new Set(selection.map((file) => file.scopeId));
 	const order = shown.filter((basket) => basket.files.length).map((basket) => label(basket.id));
-	const remaining = plan.map((basket) => label(basket.id));
+	const remaining = plan.map((basket) => nameOf(basket.id));
 	const retry = failedRun
-		? remaining.length === 1
-			? t(locale, 'Retry {commit}').replace('{commit}', remaining[0]!)
-			: remaining.length === 2
-				? t(locale, 'Retry {first} and {last}')
-						.replace('{first}', remaining[0]!)
-						.replace('{last}', remaining[1]!)
-				: t(locale, 'Retry {first}–{last}')
-						.replace('{first}', remaining[0]!)
-						.replace('{last}', remaining.at(-1)!)
+		? !wide && !multi
+			? t(locale, 'Retry')
+			: remaining.length === 1
+				? t(locale, 'Retry {commit}').replace('{commit}', remaining[0]!)
+				: remaining.length === 2
+					? t(locale, 'Retry {first} and {last}')
+							.replace('{first}', remaining[0]!)
+							.replace('{last}', remaining[1]!)
+					: t(locale, 'Retry {first}–{last}')
+							.replace('{first}', remaining[0]!)
+							.replace('{last}', remaining.at(-1)!)
 		: null;
 	const runIndex = run ? run.order.findIndex((id) => run.steps[id]?.state === 'running') : -1;
 	const doneCount = run
@@ -405,7 +418,7 @@ export function CommitDialog({
 					.replace('{total}', String(run!.order.length))}
 			</span>
 		);
-	else if (failedRun)
+	else if (failedRun && (wide || multi))
 		note = (
 			<span className={styles.note} data-tone="error">
 				<Glyph name="toast-error" size={12} />
@@ -415,11 +428,11 @@ export function CommitDialog({
 					.replace('{commit}', remaining[0] ?? '')}
 			</span>
 		);
-	else if (invalid.size && missing.length)
+	else if (invalid.size && missing.length && (wide || multi))
 		note = (
 			<span className={styles.note} data-tone="error">
 				<Glyph name="toast-error" size={12} />
-				{t(locale, '{commit} needs a message').replace('{commit}', label(missing[0]!.id))}
+				{t(locale, '{commit} needs a message').replace('{commit}', nameOf(missing[0]!.id))}
 				<GenerateButton
 					label={t(locale, 'Generate missing')}
 					onClick={() => void generate(missing.map((basket) => basket.id))}
@@ -435,16 +448,17 @@ export function CommitDialog({
 				{t(locale, 'Wait for the agent to finish before committing')}
 			</span>
 		);
-	else if (skipped.length)
+	else if (skipped.length && (wide || multi))
 		note = (
 			<span className={styles.note} data-tone="warning">
 				<Glyph name="review-warning" size={12} />
 				{t(locale, '{commit} is empty and will be skipped').replace(
 					'{commit}',
-					label(skipped[0]!.id)
+					nameOf(skipped[0]!.id)
 				)}
 			</span>
 		);
+	else if (!wide) note = null;
 	else if (plan.length)
 		note = (
 			<span className={styles.note}>
@@ -468,16 +482,83 @@ export function CommitDialog({
 								.replace('{last}', order.at(-1) ?? '')}
 			</span>
 		);
-	const header = (
+	const canSplit = !split && !commitUndo && !running,
+		splitOff = !preview || !totals.count || generating.size > 0;
+	const generateHelper = (one: boolean) => (
+		<HelperSplit
+			locale={locale}
+			state={helper}
+			label={t(locale, one ? 'Generate message' : 'Generate messages')}
+			title={one ? undefined : t(locale, 'Generate the empty messages')}
+			disabled={
+				running ||
+				!!generating.size ||
+				!baskets.some((basket) => basket.files.length && (one || !basket.message.trim()))
+			}
+			onClick={() =>
+				void generate(
+					baskets
+						.filter((basket) => basket.files.length && (one || !basket.message.trim()))
+						.map((basket) => basket.id)
+				)
+			}
+		/>
+	);
+	// The short form's row under the message: who writes it, and the way to several commits.
+	const tools = (
+		<div className={styles.tools} data-size="s">
+			{generateHelper(!multi)}
+			<span className={styles.grow} />
+			{!running && (
+				<IconButton
+					ref={splitButton}
+					label={t(locale, 'Several commits')}
+					disabled={!preview || !totals.count}
+					aria-haspopup="menu"
+					onClick={() => setSplitMenu(true)}>
+					<Glyph name="split" size={15} />
+				</IconButton>
+			)}
+			<MenuPopover
+				open={splitMenu}
+				onClose={() => setSplitMenu(false)}
+				anchor={splitButton}
+				label={t(locale, 'Several commits')}
+				locale={locale}
+				size="s"
+				align="end"
+				width={260}>
+				<MenuItem
+					icon={<Glyph name="generate" size={12} />}
+					disabled={!canSplit || splitOff}
+					description={t(locale, '{agent} proposes commits from the diff. You can undo.').replace(
+						'{agent}',
+						agent
+					)}
+					onSelect={() => void splitWithAgent()}>
+					{t(locale, 'Split with the agent')}
+				</MenuItem>
+				<MenuItem icon={<Glyph name="split" size={12} />} onSelect={() => setSeveral(true)}>
+					{t(locale, 'Split by hand')}
+				</MenuItem>
+			</MenuPopover>
+		</div>
+	);
+	const header = wide && (
 		<>
-			{!split && !commitUndo && !running && (
+			{several && oneEach && !running && (
+				<IconButton label={t(locale, 'One commit')} onClick={() => setSeveral(false)}>
+					<Glyph name="list" size={14} />
+				</IconButton>
+			)}
+			{canSplit && (
 				<GenerateButton
 					label={t(locale, 'Split with the agent')}
 					title={t(locale, '{agent} proposes commits from the diff. You can undo.').replace(
 						'{agent}',
 						agent
 					)}
-					disabled={!preview || !totals.count || generating.size > 0}
+					disabled={splitOff}
 					onClick={() => void splitWithAgent()}
 				/>
 			)}
@@ -487,35 +568,30 @@ export function CommitDialog({
 					{t(locale, 'Generating {n} messages…').replace('{n}', String(generating.size))}
 				</span>
 			) : (
-				!running && (
-					<HelperSplit
-						locale={locale}
-						state={helper}
-						label={t(locale, 'Generate messages')}
-						title={t(locale, 'Generate the empty messages')}
-						disabled={!baskets.some((basket) => basket.files.length && !basket.message.trim())}
-						onClick={() =>
-							void generate(
-								baskets
-									.filter((basket) => basket.files.length && !basket.message.trim())
-									.map((basket) => basket.id)
-							)
-						}
-					/>
-				)
+				!running && generateHelper(false)
 			)}
 		</>
 	);
-	const commitLabel = retry ?? t(locale, 'Commit {n}').replace('{n}', String(plan.length));
+	const commitLabel =
+		retry ??
+		(wide
+			? t(locale, 'Commit {n}').replace('{n}', String(plan.length))
+			: t(locale, 'Commit {files}').replace(
+					'{files}',
+					fileCount(
+						locale,
+						plan.reduce((sum, basket) => sum + basket.files.length, 0)
+					)
+				));
 	const peekFile = peek ? files.get(fileKey(peek.scopeId, peek.path)) : undefined;
 	return (
 		<ModalDialog
 			title={t(locale, 'Commit')}
 			locale={locale}
 			close={close}
-			width={640}
+			width={wide ? 780 : 520}
 			top={64}
-			data-commit-dialog
+			data-commit-dialog={wide ? 'several' : 'one'}
 			note={
 				<>
 					{fileCount(locale, totals.count)} ·{' '}
@@ -544,7 +620,7 @@ export function CommitDialog({
 			}}
 			footer={
 				<>
-					{note ?? <span className={styles.note} />}
+					{(wide && note) || <span className={styles.note} />}
 					<Button disabled={!committable || !forge} onClick={() => commit(true)}>
 						{t(locale, 'Commit and push')}
 					</Button>
@@ -615,12 +691,49 @@ export function CommitDialog({
 			{preview && !totals.count && !shown.length && (
 				<p className={styles.empty}>{t(locale, 'No changes')}</p>
 			)}
-			{(totals.count > 0 || shown.length > 0) && (
+			{!wide && (totals.count > 0 || shown.length > 0) && (
+				<div className={styles.short}>
+					{multi && tools}
+					{shown.map((basket) => (
+						<ShortCommit
+							key={basket.id}
+							basket={basket}
+							label={label(basket.id)}
+							locale={locale}
+							repo={multi ? scopeName(basket.scopeId) : null}
+							paths={scopes.find((scope) => scope.id === basket.scopeId)?.files ?? []}
+							files={files}
+							peeked={peek?.scopeId === basket.scopeId ? peek.path : null}
+							step={run?.steps[basket.id]}
+							running={running}
+							invalid={invalid.has(basket.id)}
+							generating={generating.has(basket.id)}
+							tools={multi ? null : tools}
+							setMessage={(value) => setMessage(basket.id, value)}
+							generate={() => void generate([basket.id])}
+							include={(path, on) => {
+								if (on) return void move(basket.id, [{ scopeId: basket.scopeId, path }]);
+								const next = new Set(aside);
+								next.add(fileKey(basket.scopeId, path));
+								edit(takeOut(baskets, [{ scopeId: basket.scopeId, path }]), next);
+							}}
+							peek={(path, anchor) => {
+								peekAnchor.current = anchor;
+								setPeek({ scopeId: basket.scopeId, path });
+							}}
+							askAgent={(output) => askAgent(basket, output)}
+						/>
+					))}
+					{note && <div className={styles.shortNote}>{note}</div>}
+				</div>
+			)}
+			{wide && (totals.count > 0 || shown.length > 0) && (
 				<div className={styles.two}>
 					<FileList
 						locale={locale}
 						scopes={scopes}
 						preview={preview}
+						files={files}
 						multi={multi}
 						baskets={baskets}
 						activeId={activeId}
@@ -753,6 +866,7 @@ export function CommitDialog({
 					baskets={baskets.filter((basket) => basket.scopeId === peek.scopeId)}
 					current={basketOf(baskets, peek.scopeId, peek.path)?.id ?? null}
 					label={label}
+					movable={wide}
 					disabled={running}
 					moveTo={(id) => move(id, [{ scopeId: peek.scopeId, path: peek.path }])}
 					close={() => setPeek(null)}
@@ -765,6 +879,7 @@ function FileList({
 	locale,
 	scopes,
 	preview,
+	files,
 	multi,
 	baskets,
 	activeId,
@@ -782,6 +897,7 @@ function FileList({
 	locale: Locale;
 	scopes: ReturnType<typeof basketScopes>;
 	preview: CommitPreview | null;
+	files: Map<string, CommitFile & { scopeId: string }>;
 	multi: boolean;
 	baskets: CommitBasket[];
 	activeId: string | null;
@@ -888,9 +1004,9 @@ function FileList({
 											}
 										}}>
 										<FileIcon name={shortName(path)} />
-										<span className={styles.name}>{shortName(path)}</span>
-										<span className={styles.dir}>{folder(path)}</span>
+										<FileName path={path} />
 									</button>
+									<Counts file={files.get(key)} locale={locale} />
 									{basket ? (
 										<span className={styles.tag} data-on={basket.id === activeId || undefined}>
 											{label(basket.id)}
@@ -907,6 +1023,219 @@ function FileList({
 				);
 			})}
 		</FileListBox>
+	);
+}
+/** The state of a commit in a run, or while its message is written. */
+function commitStatus(
+	locale: Locale,
+	step: CommitStep | undefined,
+	running: boolean,
+	generating: boolean
+): ReactNode {
+	return step?.state === 'done' ? (
+		<span className={styles.status}>
+			<Glyph name="tick" size={11} />
+			<code>{step.sha?.slice(0, 7)}</code>
+		</span>
+	) : step?.state === 'skipped' ? (
+		<span className={styles.status}>{t(locale, 'Skipped')}</span>
+	) : step?.state === 'running' ? (
+		<span className={styles.status} role="status">
+			<Glyph name="agent-spinner" size={11} />
+			{t(locale, 'Committing…')}
+		</span>
+	) : step?.state === 'waiting' && running ? (
+		<span className={styles.status}>
+			<Glyph name="clock" size={11} />
+			{t(locale, 'Waiting')}
+		</span>
+	) : step?.state === 'failed' ? (
+		<span className={styles.status} data-tone="error">
+			<Glyph name="toast-error" size={11} />
+			{t(locale, 'Hook failed')}
+		</span>
+	) : generating ? (
+		<span className={styles.status} role="status">
+			{t(locale, 'Generating…')}
+		</span>
+	) : null;
+}
+function FileName({ path }: { path: string }) {
+	return (
+		<span className={styles.fileName}>
+			<span className={styles.name}>{shortName(path)}</span>
+			{folder(path) && <span className={styles.dir}>{folder(path)}</span>}
+		</span>
+	);
+}
+function Counts({ file, locale }: { file: CommitFile | undefined; locale: Locale }) {
+	return file?.diff ? (
+		<ChangeCounts
+			additions={file.diff.additions}
+			deletions={file.diff.deletions}
+			locale={locale}
+			split
+		/>
+	) : null;
+}
+/** spec/git#commit-dialog: the short form — a repo's one commit: its message and the changed files, each with a box that puts it in. */
+function ShortCommit({
+	basket,
+	label,
+	locale,
+	repo,
+	paths,
+	files,
+	peeked,
+	step,
+	running,
+	invalid,
+	generating,
+	tools,
+	setMessage,
+	generate,
+	include,
+	peek,
+	askAgent,
+}: {
+	basket: CommitBasket;
+	label: string;
+	locale: Locale;
+	/** The repo's name when the task has several. */ repo: string | null;
+	paths: string[];
+	files: Map<string, CommitFile & { scopeId: string }>;
+	/** The file whose diff is open. */ peeked: string | null;
+	step: CommitStep | undefined;
+	running: boolean;
+	invalid: boolean;
+	generating: boolean;
+	tools: ReactNode;
+	setMessage(value: string): void;
+	generate(): void;
+	include(path: string, on: boolean): void;
+	peek(path: string, anchor: HTMLElement): void;
+	askAgent(output: string): void;
+}) {
+	const done = step?.state === 'done' || step?.state === 'skipped',
+		locked = running || done,
+		rows = done ? basket.files : paths,
+		status = commitStatus(locale, step, running, generating);
+	return (
+		<section className={styles.shortCommit} aria-label={repo ?? undefined} data-basket={label}>
+			{(repo || status) && (
+				<div className={styles.shortHead} data-size="s" data-scope={basket.scopeId}>
+					{repo && <b>{repo}</b>}
+					<span className={styles.grow} />
+					{status ??
+						(repo && (
+							<IconButton
+								label={t(locale, 'Generate message')}
+								hint={`${t(locale, 'Generate message')} · ${repo}`}
+								disabled={!basket.files.length || running}
+								onClick={generate}>
+								<Glyph name="generate" size={12} />
+							</IconButton>
+						))}
+				</div>
+			)}
+			<TextArea
+				className={styles.shortMessage}
+				data-one={!repo || undefined}
+				aria-label={repo ? `${t(locale, 'Commit message')} · ${repo}` : t(locale, 'Commit message')}
+				aria-invalid={invalid || undefined}
+				aria-busy={generating || undefined}
+				data-invalid={invalid || undefined}
+				placeholder={t(locale, 'Commit message')}
+				value={basket.message}
+				disabled={locked || generating}
+				rows={1}
+				onChange={(event) => setMessage(event.target.value)}
+			/>
+			{invalid && (
+				<p className={styles.line} data-tone="error">
+					<Glyph name="toast-error" size={11} />
+					{t(locale, 'Write a message or generate one.')}
+				</p>
+			)}
+			{basket.reason && (
+				<p className={styles.line}>
+					<Glyph name="why" size={11} />
+					{basket.reason}
+				</p>
+			)}
+			{step?.state === 'failed' && step.output && (
+				<HookOutput locale={locale} output={step.output} askAgent={askAgent} />
+			)}
+			{tools}
+			<div
+				role="list"
+				aria-label={t(locale, 'Files')}
+				className={styles.shortFiles}
+				onKeyDown={(event) => {
+					if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+					const all = [...event.currentTarget.querySelectorAll<HTMLElement>('[data-file-open]')],
+						index = all.indexOf(document.activeElement as HTMLElement);
+					if (index < 0) return;
+					event.preventDefault();
+					all[(index + (event.key === 'ArrowDown' ? 1 : -1) + all.length) % all.length]?.focus();
+				}}>
+				{rows.map((path) => {
+					const on = basket.files.includes(path);
+					return (
+						<div
+							key={path}
+							role="listitem"
+							className={styles.file}
+							data-roomy
+							data-selected={peeked === path || undefined}
+							data-off={!on || undefined}>
+							<Choice
+								type="checkbox"
+								label={t(locale, 'Include {file}').replace('{file}', path)}
+								checked={on}
+								disabled={locked}
+								onChange={() => include(path, !on)}
+							/>
+							<button
+								type="button"
+								className={styles.fileOpen}
+								data-file-open
+								title={path}
+								disabled={!files.has(fileKey(basket.scopeId, path))}
+								onClick={(event) => peek(path, event.currentTarget.parentElement!)}
+								onKeyDown={(event) => {
+									if (event.key === ' ' && !locked) {
+										event.preventDefault();
+										include(path, !on);
+									}
+								}}>
+								<FileName path={path} />
+							</button>
+							<Counts file={files.get(fileKey(basket.scopeId, path))} locale={locale} />
+						</div>
+					);
+				})}
+			</div>
+		</section>
+	);
+}
+function HookOutput({
+	locale,
+	output,
+	askAgent,
+}: {
+	locale: Locale;
+	output: string;
+	askAgent(output: string): void;
+}) {
+	return (
+		<div className={styles.output} data-tone="error">
+			<Glyph name="toast-error" size={11} />
+			<pre tabIndex={0}>{output}</pre>
+			<Button className={styles.lineAction} onClick={() => askAgent(output)}>
+				{t(locale, 'Ask the agent')}
+			</Button>
+		</div>
 	);
 }
 function BasketCard({
@@ -1000,33 +1329,7 @@ function BasketCard({
 					<ChangeCounts additions={additions} deletions={deletions} locale={locale} split />
 				)}
 				<span className={styles.grow} />
-				{step?.state === 'done' ? (
-					<span className={styles.status}>
-						<Glyph name="tick" size={11} />
-						<code>{step.sha?.slice(0, 7)}</code>
-					</span>
-				) : step?.state === 'skipped' ? (
-					<span className={styles.status}>{t(locale, 'Skipped')}</span>
-				) : step?.state === 'running' ? (
-					<span className={styles.status} role="status">
-						<Glyph name="agent-spinner" size={11} />
-						{t(locale, 'Committing…')}
-					</span>
-				) : step?.state === 'waiting' && running ? (
-					<span className={styles.status}>
-						<Glyph name="clock" size={11} />
-						{t(locale, 'Waiting')}
-					</span>
-				) : failed ? (
-					<span className={styles.status} data-tone="error">
-						<Glyph name="toast-error" size={11} />
-						{t(locale, 'Hook failed')}
-					</span>
-				) : generating ? (
-					<span className={styles.status} role="status">
-						{t(locale, 'Generating…')}
-					</span>
-				) : (
+				{commitStatus(locale, step, running, generating) ?? (
 					<>
 						<IconButton
 							label={t(locale, 'Generate message')}
@@ -1120,13 +1423,7 @@ function BasketCard({
 				</p>
 			)}
 			{failed && step?.output && (
-				<div className={styles.output} data-tone="error">
-					<Glyph name="toast-error" size={11} />
-					<pre tabIndex={0}>{step.output}</pre>
-					<Button className={styles.lineAction} onClick={() => askAgent(step.output!)}>
-						{t(locale, 'Ask the agent')}
-					</Button>
-				</div>
+				<HookOutput locale={locale} output={step.output} askAgent={askAgent} />
 			)}
 			<MenuPopover
 				open={menu}
@@ -1166,6 +1463,7 @@ function DiffPeek({
 	baskets,
 	current,
 	label,
+	movable,
 	disabled,
 	moveTo,
 	close,
@@ -1178,6 +1476,7 @@ function DiffPeek({
 	baskets: CommitBasket[];
 	current: string | null;
 	label(id: string): string;
+	/** The short form has one commit per repo: nothing to choose from. */ movable: boolean;
 	disabled: boolean;
 	moveTo(id: string): void;
 	close(): void;
@@ -1229,16 +1528,18 @@ function DiffPeek({
 				)
 			}
 			headerExtra={
-				<Button
-					ref={pick}
-					className={styles.picker}
-					disabled={disabled}
-					aria-haspopup="menu"
-					aria-label={`${t(locale, 'Commit')} · ${current ? label(current) : t(locale, 'Not in a commit')}`}
-					onClick={() => setPicker(true)}>
-					{current ? label(current) : '—'}
-					<Glyph name="chevron-down" size={10} />
-				</Button>
+				movable && (
+					<Button
+						ref={pick}
+						className={styles.picker}
+						disabled={disabled}
+						aria-haspopup="menu"
+						aria-label={`${t(locale, 'Commit')} · ${current ? label(current) : t(locale, 'Not in a commit')}`}
+						onClick={() => setPicker(true)}>
+						{current ? label(current) : '—'}
+						<Glyph name="chevron-down" size={10} />
+					</Button>
+				)
 			}
 			width={420}
 			size="s"

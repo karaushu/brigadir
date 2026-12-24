@@ -4,6 +4,7 @@ import {
 	FETCH_FAILED,
 	localName,
 	commitCount,
+	updatedAgo,
 	fileCount,
 	t,
 	uncommittedCount,
@@ -41,6 +42,21 @@ export function branchTail(locale: Locale, branch: SwitchBranch) {
 			.filter(Boolean)
 			.join(' ') || undefined
 	);
+}
+/** spec/git#branch-picker: the quiet second line of a branch — what it is and how it stands against its upstream. */
+export function branchLine(locale: Locale, branch: SwitchBranch) {
+	const facts = [
+		branch.current ? t(locale, 'current') : '',
+		branch.isDefault ? t(locale, 'default (branch)') : '',
+		branch.ahead
+			? t(locale, '{commits} not pushed').replace('{commits}', commitCount(locale, branch.ahead))
+			: '',
+		branch.behind
+			? t(locale, '{commits} behind').replace('{commits}', commitCount(locale, branch.behind))
+			: '',
+	].filter(Boolean);
+	if (!branch.ahead && !branch.behind) facts.push(updatedAgo(locale, branch.updatedAt));
+	return facts.join(' · ');
 }
 export function worktreeReason(locale: Locale, branch: SwitchBranch) {
 	return branch.worktreeTask
@@ -300,10 +316,11 @@ export function BranchPicker({
 			<MenuItem
 				kind="radio"
 				keepOpen
+				roomy
+				icon={<Glyph name="sidebar-branch" size={15} />}
 				checked={branch.current}
 				disabled={!!held || busy}
-				tail={branchTail(locale, branch)}
-				description={branch.worktree ? worktreeReason(locale, branch) : undefined}
+				description={branch.worktree ? worktreeReason(locale, branch) : branchLine(locale, branch)}
 				warning={!!branch.worktree}
 				data-branch={branch.name}
 				onSelect={() => pick(branch)}>
@@ -321,7 +338,7 @@ export function BranchPicker({
 				returnFocus={returnFocus}
 				label={title}
 				locale={locale}
-				width={320}
+				width={360}
 				side="top"
 				className={styles.picker}
 				data-branch-picker={step.kind}
@@ -360,7 +377,7 @@ export function BranchPicker({
 									ref={search}
 									type="search"
 									aria-label={t(locale, 'Search branches')}
-									placeholder={t(locale, 'Search branches')}
+									placeholder={t(locale, held ? 'Search branches' : 'Find or create')}
 									value={query}
 									onChange={(event) => setQuery(event.target.value)}
 									onKeyDown={(event) => {
@@ -380,7 +397,7 @@ export function BranchPicker({
 							</label>
 							<MenuList label="Branch" before={search}>
 								{/* The popover opens at once and places itself by its first height: the rows hold it from the start. */}
-								{!data && <SkeletonRows count={6} height={28} single delay={0} />}
+								{!data && <SkeletonRows count={6} height={48} single delay={0} />}
 								{local.length > 0 && <MenuSection>{t(locale, 'Local branches')}</MenuSection>}
 								{local.map(row)}
 								{remote.length > 0 && <MenuSection>{t(locale, 'Remote branches')}</MenuSection>}
@@ -388,25 +405,16 @@ export function BranchPicker({
 								{data && !local.length && !remote.length && (
 									<p className={styles.empty}>{t(locale, 'No branches match')}</p>
 								)}
-								{!held && data && (
-									<>
-										<MenuSeparator />
-										<MenuItem
-											keepOpen
-											icon={<Glyph name="plus" size={12} />}
-											disabled={busy}
-											onSelect={newBranch}>
-											{t(locale, 'New branch…')}
-											{query.trim() && (
-												<>
-													{' '}
-													<code className={styles.name}>{query.trim()}</code>
-												</>
-											)}
-										</MenuItem>
-									</>
-								)}
 							</MenuList>
+							{!held && data && (
+								<div className={styles.footer} data-size="s">
+									<Button className={styles.create} disabled={busy} onClick={newBranch}>
+										<Glyph name="plus" size={12} />
+										{t(locale, 'New branch…')}
+										{query.trim() && <code className={styles.name}>{query.trim()}</code>}
+									</Button>
+								</div>
+							)}
 						</>
 					)}
 					{step.kind === 'dirty' && data && (

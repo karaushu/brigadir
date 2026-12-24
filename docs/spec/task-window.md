@@ -133,7 +133,7 @@ Blocks, in this order, each but the way, `Plan` and `Details` left out when it h
 - `Pull request`: number and base, its state (`--accent` when it waits for the person) and checks passed of all; a click opens [its page](#panel-pr).
 - `Who is reviewing`: the bots that watch the pull request with their state, then the people asked or heard from.
 - `Open comments`: the threads not resolved, with the file and line and `Agent fixing` for one handed over; a click opens the comments of the pull request.
-- `Details`: `Started by` (the bot, Slack or you; not on a crew's worker), `Autonomy` (the level in force; not on a CLI task) and `Spent` (the text of the [token counter](composer.md#task-usage), once there are tokens).
+- `Details`: `Started by` (the bot, Slack or you; not on a crew's worker), `Autonomy` (the [task's own level](autonomy.md#task-level), changed here; not on a worker, a read-only agent or a CLI task) and `Spent` (the text of the [token counter](composer.md#task-usage), once there are tokens).
 
 The pull request is read as its page reads it, through the same cache. While it loads, skeleton lines stand in place of its reviewers and comments; a failed read says `Could not read the pull request.` and the rest stays. A task with several pull requests shows [the one its line names](sidebar.md#pr-line). A panel that takes the whole window keeps the blocks up to 720 px wide, centred; the narrowest one (≤ 244 px) leaves out the rows' marks.
 

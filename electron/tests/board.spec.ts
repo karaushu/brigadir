@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { openAllProjects } from './repos';
 import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -250,7 +251,7 @@ test('the route and the team persist, edit backlog without an agent, start and h
 			.click();
 		await section('completed').getByRole('button', { name: 'Archive', exact: true }).click();
 		await expect(card('completed')).toHaveCount(0);
-		await page.locator('aside').getByRole('button', { name: 'All projects', exact: true }).click();
+		await openAllProjects(page);
 		await expect(board()).toHaveAttribute('data-project-screen', '*');
 		await expect(card('other')).toBeVisible();
 		await expect(board().getByRole('button', { name: 'New task', exact: true })).toHaveCount(0);

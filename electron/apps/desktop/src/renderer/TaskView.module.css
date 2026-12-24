@@ -138,6 +138,11 @@
 	box-shadow: inset 0.5px 0 0 var(--line);
 	background: var(--content);
 }
+/* An open menu of a narrow panel reaches over the chat, so the panel stands above it meanwhile. */
+.changes:has([aria-expanded='true'][aria-haspopup]) {
+	position: relative;
+	z-index: 3;
+}
 /* spec/task-window-workspace#one-column: the panel alone fills the window; on Changes the diff of the chosen file fills it beside the list. */
 .changes[data-alone] {
 	flex: 1;

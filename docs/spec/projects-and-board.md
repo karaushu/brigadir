@@ -8,7 +8,7 @@ A project is a folder on disk together with every git root found under it. A tas
 - A **project** (`Project` in `packages/core/src/workspace.ts`) has `id`, `name` and `path`, plus project-level data: `icon`, `iconPick`, `commands`, `simulator`, `pullRequestBases`, `formatter` and `reviewNotes` ([Project review notes](pull-requests-and-ci.md#review-notes)). Its data lives in `~/.brigadir/projects/<id>/` (`project.json`, `workspace.json`, `knowledge.json`, `icon.png`).
 - The unit of work is a set of **repos** (internally `Scope`, `scopeId`, `scopes`), not a single repository. The UI always says `Repo` / `Repos` (`1 repo`, `2 repos`). The internal names stay in IPC, JSON and JSONL for compatibility.
 - The project title shows the path with only the current user's home directory shortened to `~`, and the full path goes in a tooltip. Stored paths are never shortened. Desktop adds `homeDirectory` to the workspace snapshot only for display.
-- `Add a project…` is the folder-plus button in the sidebar's `All projects` row. The project context menu has `New task`, `Ask about the project…` ([project chat](settings-modules-and-onboarding.md#project-chat)), `Open main tree`, `Project knowledge…`, `Project icon…`, `Review notes…`, `Reveal in Finder`, `Copy path` and `Remove project…`. `Remove project…` moves the project's data folder to the Trash.
+- `Add a project…` is the last row of the sidebar's project list. The project context menu has `New task`, `Ask about the project…` ([project chat](settings-modules-and-onboarding.md#project-chat)), `Open main tree`, `Project knowledge…`, `Project icon…`, `Review notes…`, `Reveal in Finder`, `Copy path` and `Remove project…`. `Remove project…` moves the project's data folder to the Trash.
 
 <a id="repo-discovery"></a>
 ### Discovery
@@ -317,7 +317,7 @@ Deleting a completed task is done from the context menu or the Archive window, n
 <a id="all-projects"></a>
 ## All projects
 
-- The sidebar row `All projects` (board glyph) sits above the project list. It also holds the archive button and `Add a project…`, as separate buttons that share the row's selected background. It opens the **same** screen with the tasks of every open project: the same sections and columns, the same `Route / Team` and the same drops. This answers "who is waiting for me" across all projects.
+- The rail's `Tasks` tile (board glyph) or `⌃⌘1`, with Tasks open, leads here from a task or a project ([Sidebar](sidebar.md#all-projects)). It opens the **same** screen with the tasks of every open project: the same sections and columns, the same `Route / Team` and the same drops. This answers "who is waiting for me" across all projects.
 - Sorting runs across all projects. The project is a property of the row or the card (its icon and name), not a grouping axis.
 - Only one thing is selected in the sidebar at a time. While `All projects` is shown, no project is current: no project row is highlighted, the repo panel is hidden, and `New task` (button, `⌘N`, menu item) is unavailable. The screen is left when a task or a project is selected.
 - `Archive the list` stays and acts on every project's completed tasks.

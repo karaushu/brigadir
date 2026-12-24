@@ -509,7 +509,7 @@ Settings ▸ Agents ▸ Tasks ▸ `Archive completed`: `Never`, `After 1 day`, `
 <a id="archive-window"></a>
 ### Archive window
 
-Opened by: View ▸ `Archive…` `⌥⌘A` (Windows/Linux `Alt+Shift+A`); the archive button in the sidebar header next to `All projects` (count of the whole archive, hidden when empty); the mini button in a project row (that project's count, hidden at 0); the `Archive N` button in the project screen toolbar left of Board / List (the project, or all on All projects); a Search Everywhere group `In the archive` (only for a typed query, under live tasks; `↩` opens read-only, `⌘↩` restores; data from `archiveSearch` in `core`).
+Opened by: View ▸ `Archive…` `⌥⌘A` (Windows/Linux `Alt+Shift+A`); the mini button in a project row (that project's count, hidden at 0); the `Archive N` button in the project screen toolbar left of Board / List (the project, or all on All projects); a Search Everywhere group `In the archive` (only for a typed query, under live tasks; `↩` opens read-only, `⌘↩` restores; data from `archiveSearch` in `core`).
 
 - Modal over the window, `min(880, 100vw − 48) × min(600, 100vh − 80)`, `PopupClose`; the window colour, radius 14, `--pop-shadow`. The header is 52 px under a half-pixel hair, the footer 40 px over one (11.5 `--fg3`, `Delete all` a red ghost pill); an action's error is a 30 px red band under the header.
 - Header: the `Tasks · Branches · Worktrees` segment (the window's accessible name stays `Archive`; [Branches and worktrees](#branch-cleanup)), search `Search the archive: title, prompt, branch` (focused), a filled project popup 170 wide (`All projects` or one, with ✓, opens below), segments `All` / `Manually` / `Auto`.

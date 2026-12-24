@@ -25,7 +25,6 @@ import {
 	relativeAge,
 	projectColors,
 	sidebarTasks,
-	waitingForYouCount,
 	type TaskGrouping,
 	startedByMatches,
 	sidebarMatches,
@@ -60,7 +59,7 @@ import { QuotaButton } from './Quota';
 import { SectionsRail, SettingsTile } from './SectionsRail';
 import { SidebarPRs } from './SidebarPRs';
 import { SidebarNotes } from './SidebarNotes';
-import { AttentionFilter, AttentionPill } from './ui/AttentionPill';
+import { AttentionPill } from './ui/AttentionPill';
 import { SidebarBots } from './SidebarBots';
 import { SuggestionActions } from './ui/SuggestionRow';
 import { AllBots } from './BotOverview';
@@ -885,6 +884,12 @@ export function App() {
 			setSidebarHidden(false);
 			if (next === section) return;
 		}
+		// spec/sidebar#all-projects: the tile of the open Tasks leads to the board of all projects; there it hides the sidebar as any tile does.
+		if (next === section && next === 'tasks' && (task || selectedProject !== '*')) {
+			selectProject('*');
+			setSidebarHidden(false);
+			return;
+		}
 		if (next === section) {
 			setSidebarHidden((value) => !value);
 			return;
@@ -1601,39 +1606,6 @@ export function App() {
 												/>
 											</div>
 
-											<div
-												className={styles.allProjectsRow}
-												data-selected={!task && selectedProject === '*'}>
-												<button
-													className={styles.allProjects}
-													aria-pressed={!task && selectedProject === '*'}
-													onClick={() => selectProject('*')}>
-													<Glyph name="board" size={16} />
-													{t(locale, 'All projects')}
-												</button>
-												<AttentionFilter
-													count={here.filter((item) => item.status === 'needs-you').length}
-													label={waitingForYouCount(
-														locale,
-														here.filter((item) => item.status === 'needs-you').length
-													)}
-													on={statusFilter === 'needs-you'}
-													onToggle={() =>
-														setStatusFilter((value) => (value === 'needs-you' ? null : 'needs-you'))
-													}
-												/>
-												<ArchiveHeaderButton
-													count={archived.length}
-													locale={locale}
-													onClick={() => setArchiveWindow({ projectId: null })}
-												/>
-												<IconButton
-													size="s"
-													label={t(locale, 'Add a project…')}
-													onClick={addProject}>
-													<Glyph name="folder-plus" size={14} />
-												</IconButton>
-											</div>
 											<div data-sidebar-list className={styles.projectList}>
 												<NotificationToast locale={locale} mode={appearance.notificationMode} />
 												<AppUpdateToasts locale={locale} />
@@ -1766,7 +1738,6 @@ export function App() {
 																	{!project.iconPicking && (
 																		<>
 																			<ArchiveHeaderButton
-																				project
 																				count={
 																					archived.filter((item) => item.projectId === project.id)
 																						.length
@@ -1814,6 +1785,13 @@ export function App() {
 												{filtering && !live.some(matches) && (
 													<p className={styles.muted}>{t(locale, 'No matches')}</p>
 												)}
+												{/* spec/sidebar#add-project */}
+												<div className={styles.leadRow} data-quiet>
+													<button className={styles.leadRowButton} onClick={addProject}>
+														<Glyph name="folder-plus" size={16} />
+														{t(locale, 'Add a project…')}
+													</button>
+												</div>
 											</div>
 										</>
 									)}

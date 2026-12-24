@@ -6,11 +6,12 @@ import {
 	planLinesLabel,
 	relativeAge,
 	t,
-	taskAutonomyLevel,
+	isMainTree,
 	taskPlan,
 	taskPRStageText,
 	taskTimeline,
 	type AgentTask,
+	type AutonomyLevel,
 	type EventRecord,
 	type Locale,
 	type MessageKey,
@@ -20,7 +21,8 @@ import {
 	type TaskPlan,
 	type TaskPR,
 } from '@brigadir/core';
-import { autonomyFallback, autonomyLevelName } from './autonomy-ui';
+import { AutonomyPopup } from './AutonomyPopup';
+import { autonomyFallback } from './autonomy-ui';
 import { counterText, useTaskTokens } from './TaskUsage';
 import { useWorkspace } from './store';
 import { reviewReason } from './review-reason';
@@ -380,34 +382,55 @@ function Facts({ task, locale }: Pick<Props, 'task' | 'locale'>) {
 	const from = task.startedBy
 		? (task.startedBy.name ?? task.startedBy.bot)
 		: t(locale, task.slackThread ? 'Slack' : 'You');
-	const facts: [MessageKey, string][] = [
-		...(task.crewTaskId ? [] : [['Started by', from] as [MessageKey, string]]),
-		...(task.transport === 'terminal'
-			? []
-			: [
-					['Autonomy', autonomyLevelName(locale, taskAutonomyLevel(task, settings))] as [
-						MessageKey,
-						string,
-					],
-				]),
-		...(tokens.sum.providers.length
-			? [['Spent', counterText(locale, tokens).text] as [MessageKey, string]]
-			: []),
-	];
+	// spec/autonomy#levels: a worker runs at its crew's level, a read-only agent, a CLI task and a main tree at Off.
+	const own =
+		!task.crewTaskId && !task.readOnlyAgent && !isMainTree(task) && task.transport !== 'terminal';
+	const [failed, setFailed] = useState(false);
+	const setLevel = (level: AutonomyLevel | null) => {
+		setFailed(false);
+		void window.brigadir.setAutonomy(level, task).then(
+			() => {},
+			() => setFailed(true)
+		);
+	};
 	return (
 		<section data-status="facts">
 			<h2>{t(locale, 'Details')}</h2>
 			<dl className={s.facts}>
-				{facts.map(([name, value]) => (
-					<div key={name}>
-						<dt>{t(locale, name)}</dt>
-						<dd title={value}>{value}</dd>
+				{!task.crewTaskId && <Fact name="Started by" value={from} locale={locale} />}
+				{own && (
+					<div data-size="s">
+						<dt>{t(locale, 'Autonomy')}</dt>
+						<dd>
+							<AutonomyPopup
+								locale={locale}
+								level={task.autonomy ?? null}
+								global={settings}
+								noGit={!!task.launch && !task.launch.scopes.some((scope) => scope.name === '.')}
+								disabled={!!task.archived}
+								onChange={setLevel}
+							/>
+						</dd>
 					</div>
-				))}
+				)}
+				{tokens.sum.providers.length > 0 && (
+					<Fact name="Spent" value={counterText(locale, tokens).text} locale={locale} />
+				)}
 			</dl>
+			{failed && (
+				<p className={s.note} role="alert">
+					{t(locale, 'The level could not be changed.')}
+				</p>
+			)}
 		</section>
 	);
 }
+const Fact = ({ name, value, locale }: { name: MessageKey; value: string; locale: Locale }) => (
+	<div>
+		<dt>{t(locale, name)}</dt>
+		<dd title={value}>{value}</dd>
+	</div>
+);
 
 function Page(props: Props & Pull) {
 	const { task, locale, files } = props;

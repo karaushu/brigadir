@@ -6518,25 +6518,6 @@ export function isMessageKey(value: string): value is MessageKey {
 export function t(locale: Locale, key: MessageKey): string {
 	return locale === 'uk' ? uk[key] : (english[key] ?? key);
 }
-/** spec/sidebar#task-grouping: «1 waiting for you», «1 чекає на тебе», «4 чекають на тебе» (rule 9: four uk forms). */
-export function waitingForYouCount(locale: Locale, count: number): string {
-	const form = new Intl.PluralRules(locale).select(count);
-	const forms =
-		locale === 'uk'
-			? {
-					one: 'чекає на тебе',
-					few: 'чекають на тебе',
-					many: 'чекають на тебе',
-					other: 'чекають на тебе',
-				}
-			: {
-					one: 'waiting for you',
-					few: 'waiting for you',
-					many: 'waiting for you',
-					other: 'waiting for you',
-				};
-	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
-}
 /** spec/appearance#evolution-redesign: «2 changed» above Customize per action; Ukrainian agrees with «дія» in four forms (rule 9). */
 export function changedActionCount(locale: Locale, count: number): string {
 	const form = new Intl.PluralRules(locale).select(count);

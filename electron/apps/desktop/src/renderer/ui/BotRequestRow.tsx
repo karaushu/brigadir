@@ -65,7 +65,7 @@ export function BotRequestRow({
 				className={s.main}
 				onClick={open}
 				title={request.kind === 'proposal' ? request.prompt : request.title}>
-				<Glyph name={request.kind === 'question' ? 'question' : 'base-task'} size={16} />
+				<Glyph name={request.kind === 'question' ? 'question' : 'tasks'} size={16} />
 				<span>
 					<b>{request.title}</b>
 					{request.kind === 'trigger' && request.message && (

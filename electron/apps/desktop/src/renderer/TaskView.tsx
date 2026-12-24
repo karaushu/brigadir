@@ -49,6 +49,7 @@ import { openReviewLaunch, type ReviewChoice } from './ReviewLaunch';
 import { QuickTaskBar, type QuickTaskRequest } from './QuickTask';
 import { showToast, notify, toastError, toastWarning, resolveToast } from './ui/Toast';
 import { restartLanguageServers } from './code-intel';
+import { ModalDialog } from './ui/ModalDialog';
 import { PopupClose } from './ui/PopupClose';
 import { CliAttachments } from './ui/AttachmentChips';
 import {
@@ -1841,17 +1842,6 @@ export function TaskView({
 			stop();
 		};
 	}, [task.id, task.projectId, terminalTabs]);
-	const reviewDialog = useRef<HTMLDialogElement>(null);
-	useEffect(() => {
-		if (!reviewOpen) return;
-		const previous = document.activeElement,
-			dialog = reviewDialog.current;
-		dialog?.showModal();
-		return () => {
-			dialog?.close();
-			if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
-		};
-	}, [reviewOpen]);
 	// spec/reviews#surfaces: the reviewer agents' comments are threads in the diff, not the person's review to send.
 	const reviewSummary = reviewFiles(
 		{ ...review, comments: review.comments.filter((comment) => !comment.review) },
@@ -3874,23 +3864,28 @@ export function TaskView({
 				/>
 			)}
 			{reviewOpen && (
-				<dialog
-					ref={reviewDialog}
-					className={styles.reviewDialog}
-					aria-label={t(locale, 'Review')}
-					onCancel={(event) => {
-						event.preventDefault();
-						setTask({ reviewOpen: false });
-					}}>
-					<header data-size="s">
-						<Glyph name="comment" size={15} />
-						<h2>{t(locale, 'Review comments')}</h2>
-						<small>
-							{commentCount(locale, reviewSummary.count)} ·{' '}
-							{fileCount(locale, reviewSummary.fileCount)}
-						</small>
-						<PopupClose locale={locale} close={() => setTask({ reviewOpen: false })} />
-					</header>
+				<ModalDialog
+					locale={locale}
+					title={t(locale, 'Review comments')}
+					icon={<Glyph name="comment" size={14} />}
+					note={`${commentCount(locale, reviewSummary.count)} · ${fileCount(locale, reviewSummary.fileCount)}`}
+					width={620}
+					top={64}
+					close={() => setTask({ reviewOpen: false })}
+					data-review-comments
+					footer={
+						(reviewSummary.count > 0 || Boolean(generalDraft.trim())) && (
+							<>
+								<span className={styles.reviewHint}>
+									↑↓ {t(locale, 'Select result')} · {formatAccelerator('Enter')}{' '}
+									{t(locale, 'Open result')}
+								</span>
+								<Button disabled={reviewBusy} onClick={() => void deleteReview()}>
+									<Glyph name="trash" /> {t(locale, 'Delete all')}
+								</Button>
+							</>
+						)
+					}>
 					<ReviewList
 						task={task}
 						locale={locale}
@@ -3927,24 +3922,7 @@ export function TaskView({
 									);
 						}}
 					/>
-					{(reviewSummary.count > 0 || Boolean(generalDraft.trim())) && (
-						<div className={styles.reviewActions} data-size="s">
-							<span>
-								↑↓ {t(locale, 'Select result')} · {formatAccelerator('Enter')}{' '}
-								{t(locale, 'Open result')}
-							</span>
-							{(reviewSummary.count > 0 || Boolean(generalDraft.trim())) && (
-								<Button
-									disabled={reviewBusy}
-									onClick={() => {
-										void deleteReview();
-									}}>
-									<Glyph name="trash" /> {t(locale, 'Delete all')}
-								</Button>
-							)}
-						</div>
-					)}
-				</dialog>
+				</ModalDialog>
 			)}
 		</section>
 	);

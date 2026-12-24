@@ -581,6 +581,7 @@ The phone is a remote control, not a development environment. It is for answerin
 | On the phone                                                                                                                                        | Not on the phone                                                                       |
 | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Home (the sidebar), project task list and board, project PR list                                                                                    | Terminal input                                                                         |
+| The coordinators of the projects and of all projects                                                                                                |                                                                                        |
 | Chat with every interaction: questions, permissions, plans, crew questions, agent-proposed tasks, steering and queue, stop, retry, photos and files | Embedded browser and simulator                                                         |
 | New task (project, text, model, effort)                                                                                                             | Editor with edits or LSP, crew editor                                                  |
 | Changes and read-only diffs                                                                                                                         | Settings other than notifications, theme and sign-out                                  |
@@ -720,8 +721,9 @@ The phone is a remote control, not a development environment. It is for answerin
 | `todoLists`, `createTodoList`, `renameTodoList`, `setTodoListProject`, `deleteTodoList`, `addTodoItem`, `updateTodoItem`, `removeTodoItem`, `restoreTodoItem`, `moveTodoItemToList`, `onTodoChanged` | `allow` ([Todo](#phone-todo)). `placeTodoItem`, `stepTodoItem` and the menus stay `deny`                                                                                                |
 | `listSchedules`, `readScheduleRuns`, `setSchedulePaused`, `runScheduleNow`, `resolveScheduleMissed`, `onSchedulesChanged`                                                                            | `allow` ([Schedules](#phone-schedules)). `createSchedule`, `editSchedule` and `deleteSchedule` stay `deny`                                                                              |
 | `readBots`, `readBrigadirChat`, `stopBrigadirChat`, `onBotsChanged`, `onBrigadirEvent`                                                                                                               | `allow` ([Bots](#phone-bots))                                                                                                                                                           |
+| `openCoordinator`, `lookAtCoordinator`, `readCoordinatorWork`, `readCoordinatorSummary`, `writeCoordinatorSummary`                                                                                   | `allow` ([Coordinator](coordinator.md#coordinator-phone))                                                                                                                               |
 | `createBrigadirChat`, `sendBrigadirChat`                                                                                                                                                             | A chat without a project; a message without attachments                                                                                                                                 |
-| `answerBrigadirCard`                                                                                                                                                                                 | Only `reply`, `decline`, `start`, `cancel`, `joint`. Not `apply` (a setting) and not `secret`                                                                                           |
+| `answerBrigadirCard`                                                                                                                                                                                 | Only `reply`, `decline`, `start`, `cancel`, `joint`. Not `apply` (a setting) and not `secret`. `cancel` also undoes an order of tasks |
 | `botAction`                                                                                                                                                                                          | Only `chat`, `pause` and `trigger` with `approve`, `dismiss`, `skip` or `catchUp`                                                                                                       |
 | `openMainTree`                                                                                                                                                                                       | `allow`: the hidden main-tree record for PR writes without a task                                                                                                                       |
 | `onRemoteMenu`, `onRemoteDialog`, `answerRemoteUi`                                                                                                                                                   | `allow`: menus and message boxes appear as sheets. Folder, file and page-dialog requests are answered `null`                                                                            |
@@ -755,7 +757,7 @@ The phone is a remote control, not a development environment. It is for answerin
 
 - **The app.** `renderer-mobile/app.tsx` mounts `MobileApp` on the sign-in connection and sets `window.brigadir = createDesktopBridge(...)` over the WebSocket transport. Shared renderer modules (`session-read`, `session-events`, `markdown`, `ui/`) work unchanged.
 - **Navigation is a stack in `history`.**
-  - Routes: `#/` (Home), `#/prs`, `#/more` ([Tabs](#phone-tabs)), `#/p/<project>` (and `/pr`), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`, `#/notes`, `#/notes/<note>` ([Notes](#phone-notes)), `#/todo`, `#/todo/<list>` ([Todo](#phone-todo)), `#/schedules`, `#/schedules/<project>/<schedule>` ([Schedules](#phone-schedules)), and `#/bots`, `#/bots/<bot>`, `#/bots/<bot>/<chat>` ([Bots](#phone-bots)).
+  - Routes: `#/` (Home), `#/prs`, `#/more` ([Tabs](#phone-tabs)), `#/p/<project>` (and `/pr`, `/coordinator`), `#/coordinator` ([Coordinator](coordinator.md#coordinator-phone)), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`, `#/notes`, `#/notes/<note>` ([Notes](#phone-notes)), `#/todo`, `#/todo/<list>` ([Todo](#phone-todo)), `#/schedules`, `#/schedules/<project>/<schedule>` ([Schedules](#phone-schedules)), and `#/bots`, `#/bots/<bot>`, `#/bots/<bot>/<chat>` ([Bots](#phone-bots)).
   - URLs hold only opaque ids issued by main, never paths. A URL with broken `%`-encoding opens Home.
   - An open sheet is its own history entry.
   - System back (iOS edge swipe, Android button or gesture), the sheet's × (`ui/PopupClose` with `touch`: a 16 × in a 44 target with a 30 `--tint2` circle, labelled "Close"), a swipe down on the handle or header (> 25 % of the sheet height or a quick flick) and Esc from a keyboard all call `history.back()`.
@@ -783,7 +785,7 @@ The phone is a remote control, not a development environment. It is for answerin
 
 ### Home and project
 
-- **Home is the sidebar.** The title `All projects` with the filter and "+" at its right, and under it the machine chip and the quota pill.
+- **Home is the sidebar.** The title `All projects` with the filter and "+" at its right, and under it the machine chip, the quota pill and the segments `Coordinator | Tasks`. `Coordinator` is [the overview of all projects](coordinator.md#coordinator-phone); the rest here is `Tasks`.
   - Tasks are ordered by `sidebarTasks`, and done tasks are quiet rows under a line.
   - The filter is the same three states (`sidebarMatches`) as a grouped sheet.
   - The first row is `{count} waiting`. It counts `needs-you` tasks across projects, including waiting crew workers. Tapping it opens the task if there is only one, and turns on the needs-you filter otherwise.
@@ -795,8 +797,8 @@ The phone is a remote control, not a development environment. It is for answerin
   - Amber below 25 %, red at 0 %.
   - Opening the sheet calls `refreshQuota`.
 - **Project screen.**
-  - Segments `Tasks N | PR N ●` (`ui/Segments` L with `tail` numbers). The `badge` dot appears when a PR waits for your review.
-  - Switching segments replaces the history entry, so back goes Home from either one.
+  - Segments `Coordinator | Tasks N | PR N ●` (`ui/Segments` L with `tail` numbers). `Coordinator` is [the project's coordinator](coordinator.md#coordinator-phone). The `badge` dot appears when a PR waits for your review.
+  - Switching segments replaces the history entry, so back goes Home from any of them.
   - The PR count covers open PRs of all the project's repos (`readPullRequests(project, null)`).
   - Tasks are listed by state group.
 - **Board.**
@@ -881,7 +883,7 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
   - **A failed check** offers `Log on GitHub` (the phone's browser, `readPullRequestLinkUrl`) and `Ask the agent`. The latter sends an English prompt to the task chat to read `gh run view --log-failed` and fix it, and returns to the chat.
   - **Comments.** Unresolved threads show `file:line` and the code line, followed by general comments.
     - `Reply` turns the bottom field into a reply (`commentPullRequestNow` with `replyTo`).
-    - `Ask the agent` calls `askPullRequestAgent`, and the agent's text answer appears under the thread.
+    - `Ask the agent` hands the thread to the [PR's agent](pull-requests-and-ci.md#pr-agent), and its chat opens (`PRAgentSheet`).
     - The bottom field posts a general comment (`commentPullRequest`) and uses the composer look (`chat/CommentBox`).
   - **Review sheet.** Options are `Comment (review)` / Approve / Request changes / `The task agent makes the fixes from the comments`, plus a general comment and the list of line drafts (read-only). Sending calls `setPullRequestReview` (only `body`, `event`, `sendComments`) and then `submitPullRequestReview`.
     - The fix option calls `startPullRequestAgent(…, 'fix', …)`. If the PR's task already exists, the prompt goes to its chat.

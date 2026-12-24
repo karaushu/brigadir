@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t, type AgentLoginState, type Locale } from '@brigadir/core';
 import { Button } from './ui/Controls';
 import { TextInput } from './ui/Input';
+import { ChatCard } from './ui/ChatCard';
 import { Glyph } from './ui/Glyph';
 import { notify } from './ui/Toast';
 import s from './AuthCard.module.css';
@@ -37,20 +38,6 @@ export function useAgentLogin(provider: Provider): AgentLoginState {
 		};
 	}, [provider]);
 	return state;
-}
-function Spinner() {
-	return (
-		<svg
-			className={s.spin}
-			aria-hidden="true"
-			width="14"
-			height="14"
-			viewBox="0 0 16 16"
-			fill="none">
-			<circle cx="8" cy="8" r="6" stroke="var(--accent)" strokeWidth="1.6" opacity=".25" />
-			<path d="M8 2a6 6 0 0 1 6 6" stroke="var(--accent)" strokeWidth="1.6" strokeLinecap="round" />
-		</svg>
-	);
 }
 function Done() {
 	return (
@@ -147,104 +134,113 @@ export function AuthCard({
 			<Glyph name="chevron-down" size={9} />
 		</Button>
 	);
-	return (
-		<div
-			className={s.card}
-			data-auth-card={embedded ? 'popover' : 'log'}
-			data-embedded={embedded || undefined}
-			data-state={waiting ? 'waiting' : relogin ? 'relogin' : 'failed'}
-			role={embedded ? undefined : 'alert'}>
-			<span className={s.icon} data-waiting={waiting || undefined}>
-				{waiting ? <Spinner /> : <Glyph name="agent-key" size={14} />}
-			</span>
-			<div className={s.body}>
-				<div className={s.head}>
-					<strong>
-						{waiting
-							? t(locale, 'Waiting for the sign-in in the browser…')
-							: t(locale, '{agent} asks you to sign in again').replace('{agent}', name)}
-					</strong>
-					<small>{provider === 'claude' ? t(locale, 'Claude Code · subscription') : 'Codex'}</small>
-				</div>
-				<p>
-					{waiting
-						? t(
-								locale,
-								'The browser opened the {agent} sign-in page. Once you sign in, the message goes to the agent by itself.'
-							).replace('{agent}', name)
-						: t(
-								locale,
-								startup
-									? 'The subscription sign-in expired and did not renew, so the agent did not start. After you sign in, it starts again.'
-									: 'The subscription sign-in expired and did not renew, so the message did not reach the agent. After you sign in, Brigadir sends it again.'
-							)}
-				</p>
-				{codeOpen && (
-					<form
-						className={s.code}
-						data-size="m"
-						onSubmit={(event) => {
-							event.preventDefault();
-							submit();
-						}}>
-						<label htmlFor="auth-code">{t(locale, 'Code from the page')}</label>
-						<TextInput
-							id="auth-code"
-							className={s.codeInput}
-							autoFocus
-							autoComplete="off"
-							spellCheck={false}
-							value={code}
-							onChange={(event) => setCode(event.target.value)}
-						/>
-						<Button type="submit" appearance="primary" disabled={!code.trim()}>
-							{t(locale, 'Sign in')}
-						</Button>
-					</form>
-				)}
+	const text = (
+		<>
+			<p>
+				{waiting
+					? t(
+							locale,
+							'The browser opened the {agent} sign-in page. Once you sign in, the message goes to the agent by itself.'
+						).replace('{agent}', name)
+					: t(
+							locale,
+							startup
+								? 'The subscription sign-in expired and did not renew, so the agent did not start. After you sign in, it starts again.'
+								: 'The subscription sign-in expired and did not renew, so the message did not reach the agent. After you sign in, Brigadir sends it again.'
+						)}
+			</p>
+			{codeOpen && (
+				<form
+					className={s.code}
+					data-size="m"
+					onSubmit={(event) => {
+						event.preventDefault();
+						submit();
+					}}>
+					<label htmlFor="auth-code">{t(locale, 'Code from the page')}</label>
+					<TextInput
+						id="auth-code"
+						className={s.codeInput}
+						autoFocus
+						autoComplete="off"
+						spellCheck={false}
+						value={code}
+						onChange={(event) => setCode(event.target.value)}
+					/>
+					<Button type="submit" appearance="primary" disabled={!code.trim()}>
+						{t(locale, 'Sign in')}
+					</Button>
+				</form>
+			)}
+			{open && !waiting && <pre className={s.detail}>{detail}</pre>}
+		</>
+	);
+	const actions = waiting ? (
+		<>
+			{login.url && (
+				<Button
+					variant="ghost"
+					className={s.link}
+					onClick={() => {
+						void reopenAgentLogin(provider, login.url).catch(() => {});
+					}}>
+					<Glyph name="external" size={12} />
+					{t(locale, 'Open the page again')}
+				</Button>
+			)}
+			{provider === 'claude' && !codeOpen && (
+				<Button variant="ghost" className={s.link} onClick={() => setCodeOpen(true)}>
+					{t(locale, 'Enter the code')}
+				</Button>
+			)}
+			<Button
+				variant="ghost"
+				onClick={() => {
+					void window.brigadir.cancelAgentLogin(provider).catch(() => {});
+				}}>
+				{t(locale, 'Cancel')}
+			</Button>
+		</>
+	) : (
+		<>
+			<Button disabled={retryDisabled} onClick={onRetry}>
+				{t(locale, 'Try again')}
+			</Button>
+			<Button appearance="primary" onClick={signIn}>
+				{t(locale, 'Sign in to {agent}…').replace('{agent}', name)}
+			</Button>
+		</>
+	);
+	const state = waiting ? 'waiting' : relogin ? 'relogin' : 'failed';
+	if (embedded)
+		return (
+			<div className={s.embedded} data-auth-card="popover" data-state={state}>
+				{text}
 				<div className={s.actions} data-size="m">
-					{waiting ? (
-						<>
-							{login.url && (
-								<Button
-									variant="ghost"
-									className={s.link}
-									onClick={() => {
-										void reopenAgentLogin(provider, login.url).catch(() => {});
-									}}>
-									<Glyph name="external" size={12} />
-									{t(locale, 'Open the page again')}
-								</Button>
-							)}
-							{provider === 'claude' && !codeOpen && (
-								<Button variant="ghost" className={s.link} onClick={() => setCodeOpen(true)}>
-									{t(locale, 'Enter the code')}
-								</Button>
-							)}
-							<Button
-								variant="ghost"
-								onClick={() => {
-									void window.brigadir.cancelAgentLogin(provider).catch(() => {});
-								}}>
-								{t(locale, 'Cancel')}
-							</Button>
-						</>
-					) : (
-						<>
-							<Button appearance="primary" onClick={signIn}>
-								{t(locale, 'Sign in to {agent}…').replace('{agent}', name)}
-							</Button>
-							<Button disabled={retryDisabled} onClick={onRetry}>
-								{t(locale, 'Try again')}
-							</Button>
-							<span className={s.space} />
-							{details}
-						</>
-					)}
+					{!waiting && details}
+					<span className={s.space} />
+					{actions}
 				</div>
-				{open && !waiting && <pre className={s.detail}>{detail}</pre>}
 			</div>
-		</div>
+		);
+	return (
+		<ChatCard
+			role="alert"
+			data-auth-card="log"
+			data-state={state}
+			data-size="m"
+			glyph={waiting ? 'agent-spinner' : 'agent-key'}
+			waiting={!waiting}
+			title={
+				waiting
+					? t(locale, 'Waiting for the sign-in in the browser…')
+					: t(locale, '{agent} asks you to sign in again').replace('{agent}', name)
+			}
+			hint={provider === 'claude' ? t(locale, 'Claude Code · subscription') : 'Codex'}
+			note={!waiting && details}
+			actions={actions}>
+			<div className={s.text}>{text}</div>
+		</ChatCard>
 	);
 }
 /** spec/agents-and-providers#sign-in-recovery: a sign-in card the conversation went past — the retry that followed it, or only the fact. */

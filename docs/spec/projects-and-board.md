@@ -1,6 +1,6 @@
 # Projects, scope and the project screen
 
-A project is a folder on disk together with every git root found under it. A task picks which of those repos it works in, and it can bring extra folders from outside the project. When a project is selected and no task is open, the project screen shows the project's tasks by the stages of their route or by who works on them, proposals for the project's agent instructions, and the project icon.
+A project is a folder on disk together with every git root found under it. A task picks which of those repos it works in, and it can bring extra folders from outside the project. When a project is selected and no task is open, the project screen shows its [coordinator](coordinator.md), or the project's tasks by the stages of their route or by who works on them, proposals for the project's agent instructions, and the project icon.
 
 <a id="projects"></a>
 ## Projects and repos
@@ -8,7 +8,7 @@ A project is a folder on disk together with every git root found under it. A tas
 - A **project** (`Project` in `packages/core/src/workspace.ts`) has `id`, `name` and `path`, plus project-level data: `icon`, `iconPick`, `commands`, `simulator`, `pullRequestBases`, `formatter` and `reviewNotes` ([Project review notes](pull-requests-and-ci.md#review-notes)). Its data lives in `~/.brigadir/projects/<id>/` (`project.json`, `workspace.json`, `knowledge.json`, `icon.png`).
 - The unit of work is a set of **repos** (internally `Scope`, `scopeId`, `scopes`), not a single repository. The UI always says `Repo` / `Repos` (`1 repo`, `2 repos`). The internal names stay in IPC, JSON and JSONL for compatibility.
 - The project title shows the path with only the current user's home directory shortened to `~`, and the full path goes in a tooltip. Stored paths are never shortened. Desktop adds `homeDirectory` to the workspace snapshot only for display.
-- `Add a project…` is the last row of the sidebar's project list. The project context menu has `New task`, `Ask about the project…` ([project chat](settings-modules-and-onboarding.md#project-chat)), `Open main tree`, `Project knowledge…`, `Project icon…`, `Review notes…`, `Reveal in Finder`, `Copy path` and `Remove project…`. `Remove project…` moves the project's data folder to the Trash.
+- `Add a project…` is the last row of the sidebar's project list. The project context menu has `New task`, `Coordinator` ([its view](coordinator.md#coordinator-view)), `Open main tree`, `Project knowledge…`, `Project icon…`, `Review notes…`, `Reveal in Finder`, `Copy path` and `Remove project…`. `Remove project…` moves the project's data folder to the Trash.
 
 <a id="repo-discovery"></a>
 ### Discovery
@@ -149,22 +149,22 @@ The detail area shows the project screen when a project or `All projects` is sel
 | Part | Contents |
 | --- | --- |
 | Title strip (`ProjectTitlebar`, 48 px, the look of the task toolbar over a half-pixel `--hair`) | The project's 20 px icon 9 px before its name, 13.5 / 600 (tooltip: the path shortened with `~`), or the tasks glyph and `All projects`; `Open main tree` (editor glyph, a single project only); the live agents button; a 1 × 16 `--line` rule; `Search Everywhere` |
-| Toolbar (`ProjectToolbar`, row `data-size="m"`, 52 px, 20 / 16 px sides, 8 px gaps, a half-pixel `--hair` under it) | Left: the section title 15 / 600 with its `--fg2` glyph and a 13 `--fg3` count, `Tasks N`. The plain buttons are 500 with `--fg2` glyphs and `--fg3` counts. Then the knowledge counter (when there are proposals), the `Archive` button, the `Route / Team` segment, then `New task` with the shortcut hint (primary button, shown when there are tasks, on the team or while a status filter is active, never on `All projects`). |
+| Toolbar (`ProjectToolbar`, row `data-size="m"`, 52 px, 20 / 16 px sides, 8 px gaps, a half-pixel `--hair` under it) | Left: the section title 15 / 600 with its `--fg2` glyph and a 13 `--fg3` count, `Tasks N`. The plain buttons are 500 with `--fg2` glyphs and `--fg3` counts. Then the knowledge counter (when there are proposals), the `Archive` button, the `Coordinator / Route / Team` segment, then `New task` with the shortcut hint (primary button, shown when there are tasks, on the team or while a status filter is active, never on `All projects`). |
 | Knowledge strip | Under the toolbar, for a single project only: cards 10 px apart, 16 / 20 px in |
-| Body | The [route](#route) or the [team](#team), an empty state, or skeletons while loading |
+| Body | The [coordinator](coordinator.md), the [route](#route) or the [team](#team), an empty state, or skeletons while loading |
 
 - `Open main tree` opens the project's main tree in the task window, the same as the project menu item ([Sidebar](sidebar.md#project-menu)): the Files tree, the editor and Git without a task. `All projects` has no such button, because a main tree belongs to one project.
 - The screen shows tasks only; pull requests have [their own section](pull-requests-and-ci.md#pr-queue).
-- In a window up to 1050 px wide, `Route / Team` shows glyphs with tooltips. The knowledge strip keeps the body's 16 px inset.
+- In a window up to 1050 px wide, the switch shows glyphs with tooltips. The knowledge strip keeps the body's 16 px inset.
 - The `Tasks` count is the number of tasks of the screen, the folded completed ones included.
-- While `project-views.json` is being read, `Route / Team` is disabled and skeleton rows (columns when the team is the default) appear after 150 ms. A failed read leaves the current view and shows the toast `Could not read the project view.` with `Retry`. A failed save rolls back and shows `Could not save the project view.`.
+- While `project-views.json` is being read, the switch is disabled and skeleton rows (columns when the team is the default) appear after 150 ms. A failed read leaves the current view and shows the toast `Could not read the project view.` with `Retry`. A failed save rolls back and shows `Could not save the project view.`.
 
 <a id="screen-states"></a>
 ### States and rules
 
 - **One state, the sidebar's.** Cards use the same status icon, status label and running predicate as the sidebar. Only the presentation is duplicated, never the source. Live progress comes from the task model, which journal events update, so the screen polls nothing.
 - **No `+N −M` on cards.** It would cost a git call per task. The unread dot comes from comparing `activitySeq` with `task-reads.json` and costs nothing.
-- **Empty state.** `No tasks yet` with a primary `New task` button and the shortcut beside it in the button's font. Under a status filter it reads `No matches` with no button. The team without a filter has no empty state: its columns say what each is for. Nothing is shown until the disk has been read.
+- **Empty state.** `No tasks yet` (`ui/EmptyState` with the Tasks glyph) and a primary `New task` button with the shortcut in its tooltip. Under a status filter it reads `No matches` with no button. The team without a filter has no empty state: its columns say what each is for. Nothing is shown until the disk has been read.
 - The status filter from the sidebar footer (and its "quiet scheduled runs" toggle) applies to the screen the same way it applies to the sidebar.
 
 <a id="person-tasks"></a>
@@ -180,7 +180,7 @@ The detail area shows the project screen when a project or `All projects` is sel
 <a id="board"></a>
 ## Tasks on the project screen
 
-The switch in the toolbar holds two views of the same tasks, `route` and `team`. The choice persists per project ([data](#board-data)). Neither answers for the other: the route says how far each task is and who decides next, the team says who has what.
+The switch in the toolbar holds the [coordinator](coordinator.md) and two views of the same tasks, `route` and `team`. The choice persists per project ([data](#board-data)). None answers for the other: the coordinator says what needs the person and takes work, the route says how far each task is and who decides next, the team says who has what.
 
 <a id="route"></a>
 ### Route
@@ -310,7 +310,7 @@ Deleting a completed task is done from the context menu or the Archive window, n
 
 - The board reads only task metadata, never a journal or git per card. `task.json` carries the provider names of model and effort, the last announced catalog, chosen deferred options, `hasStarted`, `activitySeq`, `scopeNames` and `worktreeBranch`. `updatedAt` comes from the metadata file's mtime, with no migration write. Viewing a task does not rewrite the host-owned `task.json`.
 - `project-views.json` (`ProjectViews` in `main/views.ts`, `schemaVersion: 1`) has two maps keyed by project id, with `*` for `All projects`:
-  - `views`: `route` | `team`; the values `board` and `list` read as `route`. Default: `settings.projects.defaultView`, set in Settings ▸ Appearance ▸ Tasks.
+  - `views`: `coordinator` | `route` | `team`; the values `board` and `list` read as `route`. Default: `settings.projects.defaultView` (`route` | `team`), set in Settings ▸ Appearance ▸ Tasks.
   - `modes`: the record `*` keeps the filter of the [PR queue](pull-requests-and-ci.md#pr-queue), `{ tab, filter, project? }`: `filter` is `all` | `mine`, `project` a project id. Records of single projects are read and left as they are.
 - Corrupt or newer documents are never overwritten. Writes are serialized, and quit waits for them to finish.
 
@@ -352,7 +352,7 @@ Brigadir notices when agents in **different tasks** ask the person the same ques
 ### Proposal card
 
 - The strip sits under the screen's toolbar in both views, for a single project's Tasks section, and not on `All projects`. With proposals present, the toolbar shows a knowledge button with their count. Clicking it expands the first card. Its context menu, and the project context menu's `Project knowledge…`, open `Rejected proposals` (a sheet with `Restore`, S buttons).
-- A card is `--card`, radius 14, `--card-shadow`; its head 12 / 12 / 12 / 14 px in with the `--fg2` glyph, the title 13.5 / 600, the question 12.5 `--fg2`, the note 12 `--fg3`. Expanded, `Show text` turns into an accent-soft `Collapse` and the body stands 42 px in, parts 10 px apart. The rejected-proposals sheet and the file dialog hang under the title strip: 500 wide, the window colour, radius 14 at the bottom, a 46 px head and rows of 44 px between half-pixel hairs.
+- A card is `--card`, radius 14, `--card-shadow`; its head 12 / 12 / 12 / 14 px in with the `--fg2` glyph, the title 13.5 / 600, the question 12.5 `--fg2`, the note 12 `--fg3`. Expanded, `Show text` turns into an accent-soft `Collapse` and the body stands 42 px in, parts 10 px apart. The rejected proposals and the file dialog are the shared dialog (`ui/ModalDialog`), the rows 44 px between half-pixel hairs.
 - **Collapsed**: `Repeated question · N tasks`, the question, the line `Add the answer to the project instructions so future tasks can use it.`, then `Show text`, `Reject` and `Add`. `Add` on a collapsed card expands it and never writes blind.
 - **Expanded**:
   - `Destination`: a filled repo popup (root by default) and an editable `Instruction file` (default `CLAUDE.md`), `At the end of the file` (`· New file` when it does not exist).

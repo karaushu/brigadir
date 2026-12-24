@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "helmet",
+	"en": {
+		"title": "Coordinators for your projects",
+		"text": "A chat for each project and one for all, also on the phone. It splits work into tasks, sets their order, brings questions and plans, and tells what changed."
+	},
+	"uk": {
+		"title": "Координатори для твоїх проєктів",
+		"text": "Чат для кожного проєкту й один для всіх, також на телефоні. Ділить роботу на задачі, задає порядок, приносить питання й плани та каже, що змінилося."
+	}
+}

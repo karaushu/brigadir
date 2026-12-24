@@ -1,0 +1,228 @@
+/* spec/coordinator#coordinator-phone: `Now` as a card over the chat, the chat's first words, the overview's cards. */
+.now {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	margin: 0 20px 8px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+	overflow: hidden;
+}
+/* Unfolded it takes the chat's place and scrolls by itself. */
+.now[data-open] {
+	flex: 1 1 auto;
+	min-height: 0;
+}
+.now[data-open] + * {
+	display: none;
+}
+.nowHead {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	width: 100%;
+	min-height: 48px;
+	padding: 0 14px;
+	font-size: 15px;
+	font-weight: 500;
+	text-align: left;
+}
+.nowHead:active {
+	background: var(--segment-press);
+}
+.nowHead > b {
+	font-size: 16px;
+	font-weight: 600;
+}
+.nowHead > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	font-variant-numeric: tabular-nums;
+}
+.nowHead > span[data-kind='waiting'] {
+	font-weight: 600;
+	color: var(--amber-text);
+}
+.nowHead > i {
+	display: flex;
+	margin-left: auto;
+	color: var(--fg3);
+	transition: transform var(--motion-fast) var(--motion-ease);
+}
+.nowHead[aria-expanded='true'] > i {
+	transform: rotate(180deg);
+}
+.nowList {
+	flex: 1 1 auto;
+	min-height: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+}
+.intro {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 12px;
+	padding: 16px 0 12px;
+	text-align: center;
+}
+.mark {
+	display: flex;
+	padding: 12px;
+	border-radius: 16px;
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.intro h2 {
+	font-size: 20px;
+	font-weight: 600;
+	text-wrap: balance;
+}
+.examples {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	margin-top: 4px;
+}
+.examples > button {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 56px;
+	padding: 8px 14px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+	text-align: left;
+}
+.examples > button:active {
+	background-image: linear-gradient(var(--segment-press), var(--segment-press));
+}
+.examples > button:disabled {
+	opacity: 0.45;
+}
+.examples svg {
+	flex: none;
+	color: var(--accent);
+}
+.examples b {
+	display: block;
+	font-size: 15px;
+	font-weight: 500;
+}
+.examples small {
+	display: block;
+	font-size: 13px;
+	color: var(--fg2);
+}
+.unopened {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	color: var(--fg2);
+}
+.overview {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding: 12px 20px 16px;
+}
+.head small {
+	display: block;
+	margin-bottom: 4px;
+	font-size: 13px;
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+.head h2 {
+	font-size: 20px;
+	line-height: 26px;
+	font-weight: 600;
+	text-wrap: balance;
+}
+.head p {
+	margin-top: 4px;
+	font-size: 15px;
+	line-height: 21px;
+	color: var(--fg2);
+}
+.project {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	width: 100%;
+	padding: 14px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+	text-align: left;
+}
+.project[data-waits] {
+	box-shadow: var(--card-wait-shadow);
+}
+.project:active {
+	background-image: linear-gradient(var(--segment-press), var(--segment-press));
+}
+.project > :first-child {
+	flex: none;
+}
+.project > span:nth-child(2) {
+	flex: 1 1 auto;
+	min-width: 0;
+	font-size: 14px;
+	line-height: 20px;
+	color: var(--fg2);
+	overflow-wrap: anywhere;
+}
+.project strong {
+	display: block;
+	font-size: 16px;
+	font-weight: 600;
+	color: var(--fg);
+}
+.project b {
+	font-weight: 600;
+	color: var(--fg);
+}
+.project em {
+	flex: none;
+	min-width: 22px;
+	height: 22px;
+	padding: 0 6px;
+	border-radius: 11px;
+	background: var(--amber);
+	color: var(--win);
+	font-size: 13px;
+	font-style: normal;
+	font-weight: 600;
+	line-height: 22px;
+	text-align: center;
+	font-variant-numeric: tabular-nums;
+}
+.spoken {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+/* The tab bar under it has the home indicator's inset already. */
+.ask.ask {
+	padding-bottom: 0;
+}
+.whole {
+	padding: 0 12px;
+}
+.failed {
+	padding: 0 22px;
+	font-size: 13px;
+	color: var(--red);
+}

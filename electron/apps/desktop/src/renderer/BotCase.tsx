@@ -29,9 +29,10 @@ import { BotIcon } from './ui/ProjectIcon';
 import { QuestionReply } from './ui/QuestionReply';
 import { ReviewerRow } from './ui/ReviewerRow';
 import { RunFeedback } from './ui/RunFeedback';
+import { ScreenHead } from './ui/ScreenHead';
 import { TextLink } from './ui/TextLink';
+import { TitlebarTools } from './ProjectBoard';
 import { useWorkspace } from './store';
-import chat from './BrigadirChat.module.css';
 import w from './BotWindow.module.css';
 import s from './BotCase.module.css';
 
@@ -51,6 +52,7 @@ type Props = {
 	projects: readonly Project[];
 	tasks: readonly AgentTask[];
 	onOpenTask(key: TaskKey): void;
+	onSearch(): void;
 };
 /** spec/bots#case-page: a case in the main area. One that was answered leads to the next that needs the person. */
 export function BotCase({ id, groups, ...props }: Props) {
@@ -78,6 +80,7 @@ function Page({
 	projects,
 	tasks,
 	onOpenTask,
+	onSearch,
 }: Omit<Props, 'id'> & { item: Case }) {
 	const l = (key: Parameters<typeof t>[1]) => t(locale, key),
 		{ bot } = item.view,
@@ -128,22 +131,20 @@ function Page({
 					: task?.prompt);
 	return (
 		<section className={w.window} aria-label={item.title} data-bot-case-page={item.id}>
-			<header className={chat.head} data-size="m">
-				<Glyph name="bots" size={16} />
-				<span className={chat.titles}>
-					<strong>{l('Bots')}</strong>
-				</span>
-			</header>
-			<div className={s.head} data-size="m">
-				<BotIcon bot={bot} slot={bots.indexOf(item.view)} size={36} />
-				<div className={s.name}>
-					<h1>{item.title}</h1>
-					<p>
-						{botName(bot, locale)} · <b data-tone={why.tone}>{why.text}</b>
-						{project && ` · ${project}`}
-						{item.at && ` · ${relativeAge(locale, item.at)}`}
-					</p>
-				</div>
+			{/* spec/appearance#screen-head: the case is the screen's head — whose it is and why it waits are its facts. */}
+			<ScreenHead
+				title={item.title}
+				facts={
+					<>
+						<BotIcon bot={bot} slot={bots.indexOf(item.view)} size={16} />
+						<span className={s.facts}>
+							{botName(bot, locale)} · <b data-tone={why.tone}>{why.text}</b>
+							{project && ` · ${project}`}
+							{item.at && ` · ${relativeAge(locale, item.at)}`}
+						</span>
+					</>
+				}
+				tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}>
 				{at >= 0 && line.length > 1 && (
 					<span className={s.nav}>
 						<small>
@@ -167,7 +168,7 @@ function Page({
 					</span>
 				)}
 				{choice && request?.kind === 'trigger' && (
-					<span className={s.answers}>
+					<>
 						<Button disabled={busy} onClick={() => void send(answers?.resolve(choice.no))}>
 							{l(choice.noLabel)}
 						</Button>
@@ -181,10 +182,10 @@ function Page({
 							}>
 							{l(choice.yesLabel)}
 						</Button>
-					</span>
+					</>
 				)}
 				{request?.kind === 'proposal' && (
-					<span className={s.answers}>
+					<>
 						<Button disabled={busy} onClick={() => void send(answers?.answer('decline'))}>
 							{l('Decline')}
 						</Button>
@@ -194,9 +195,9 @@ function Page({
 							onClick={() => void send(answers?.answer('start'))}>
 							{l('Start')}
 						</Button>
-					</span>
+					</>
 				)}
-			</div>
+			</ScreenHead>
 			<div className={s.body}>
 				<div className={s.columns}>
 					<div className={s.main}>

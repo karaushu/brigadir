@@ -38,6 +38,7 @@ import { Icon } from '../ui/Icon';
 import { Loading } from '../ui/Loading';
 import { CommentBox } from '../chat/CommentBox';
 import { back, navigate, openSheet, useRouter } from '../router';
+import { errorText } from '../error-text';
 import { useMobile, useOffline } from '../store';
 import { keyOf, loadForge, taskName, useTools } from './data';
 import { checkState, checksGlyph, checksLine, fileName, mergeLine } from './logic';
@@ -48,7 +49,6 @@ import screen from '../screens/Screen.module.css';
 import sheets from '../screens/Sheets.module.css';
 import s from './PullRequest.module.css';
 
-const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
 /** The task's PR: the one main recorded for its branch, else the one the forge read found. */
 function usePRRef(task: AgentTask): {
 	ref: PRRefKey | null;
@@ -201,7 +201,7 @@ function PRScreen({
 				if (draft) setReview(draft);
 				setError(null);
 			} catch (reason) {
-				setError(message(reason));
+				setError(errorText(locale, reason, 'The PR could not be read.'));
 			}
 		},
 		[refKey, context]
@@ -258,7 +258,7 @@ function PRScreen({
 			await read(true);
 			return true;
 		} catch (reason) {
-			setError(message(reason));
+			setError(errorText(locale, reason));
 			return false;
 		}
 	};
@@ -318,7 +318,7 @@ function PRScreen({
 			if (context.taskId) back();
 			else navigate({ screen: 'task', projectId: chat.projectId, taskId: chat.id });
 		} catch (reason) {
-			setError(message(reason));
+			setError(errorText(locale, reason));
 		}
 	};
 	/** spec/pull-requests-and-ci#pr-agent: the PR's one agent, whose chat this screen leads to. */
@@ -345,7 +345,7 @@ function PRScreen({
 				)
 			);
 		} catch (reason) {
-			setError(message(reason));
+			setError(errorText(locale, reason));
 		} finally {
 			setAsking(false);
 		}
@@ -385,7 +385,10 @@ function PRScreen({
 					<p className={screen.empty}>{searched ? t(locale, 'No pull request') : ''}</p>
 				) : !detail ? (
 					error ? (
-						<p className={screen.empty}>{error}</p>
+						<div className={screen.empty} role="alert">
+							<p>{error}</p>
+							<Button onClick={() => void read(true)}>{t(locale, 'Retry')}</Button>
+						</div>
 					) : (
 						<Loading locale={locale} label={t(locale, 'Reading the PR from GitHub…')} />
 					)
@@ -898,7 +901,7 @@ function ReviewSheet({
 			done();
 			back();
 		} catch (reason) {
-			setError(message(reason));
+			setError(errorText(locale, reason));
 		} finally {
 			setSending(false);
 		}

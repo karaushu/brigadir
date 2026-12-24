@@ -9,6 +9,12 @@
 .row {
 	padding: 5px 20px;
 }
+/* spec/coordinator#coordinator-phone: a card brought into view needs no frame round its row. */
+.log :global([data-focused-row='true']):has([data-decision]) {
+	background: none;
+	box-shadow: none;
+	outline: none;
+}
 /* The person's message: a --bubble at the right, as on the computer (ui/ChatCard). */
 .user {
 	width: fit-content;

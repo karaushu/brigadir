@@ -32,6 +32,7 @@ import {
 	layoutLimits,
 	setupInProgress,
 	brigadirBotId,
+	isCoordinatorChat,
 	botPanelWidth,
 	botCases,
 	casesNeeding,
@@ -149,6 +150,7 @@ import { CommandEditorHost, useCommandEditor } from './ProjectCommands';
 import { ReviewLaunchHost, openReviewNotes } from './ReviewLaunch';
 import { Kit } from './Kit';
 import { SurfaceBoundary } from './ui/ErrorBoundary';
+import { EmptyState } from './ui/EmptyState';
 import { Glyph } from './ui/Glyph';
 import { StatusIcon, Button, IconButton, Segments } from './ui/Controls';
 import { useNotificationPermission } from './use-notification-permission';
@@ -326,6 +328,18 @@ export function App() {
 		if (brigadirRoute && brigadirRoute !== brigadirOpened.current) setSettings(false);
 		brigadirOpened.current = brigadirRoute;
 	}, [brigadirRoute]);
+	// spec/coordinator#coordinator-view: a coordinator's chat asked for from anywhere opens on its project's screen.
+	const coordinatorChat = isCoordinatorChat(brigadirRoute?.chat) ? brigadirRoute!.chat! : null;
+	useEffect(() => {
+		if (!coordinatorChat) return;
+		void window.brigadir.readBrigadirChat(coordinatorChat).then(
+			({ meta }) => {
+				if (useWorkspace.getState().brigadir?.chat === coordinatorChat)
+					useWorkspace.getState().openCoordinator(meta.project ?? '*');
+			},
+			() => {}
+		);
+	}, [coordinatorChat]);
 	/** spec/sidebar#rail-sections: the tile's dot — a setup the person began and left unfinished. */
 	const brigadirDot =
 		!!brigadirList?.setups.some(setupInProgress) ||
@@ -1015,6 +1029,13 @@ export function App() {
 	handlers.current = { openTask, taskMenu };
 	const openTaskStable = useCallback((task: AgentTask) => handlers.current.openTask(task), []),
 		taskMenuStable = useCallback((task: AgentTask) => handlers.current.taskMenu(task), []);
+	/** Settings on a tab, at a module or a setting a chat's card names. */
+	const openSettingsAt = (target: { tab: SettingsTab; setting?: string; module?: 'slack' }) => {
+		setSettingsTarget(
+			target.module ? { module: target.module } : target.setting ? { setting: target.setting } : {}
+		);
+		setSettings(target.tab);
+	};
 	const projectMenu = (id: string) => {
 		void window.brigadir
 			.projectMenu(id)
@@ -1033,8 +1054,8 @@ export function App() {
 					}
 				}
 				if (action === 'new-task') showNew(id);
-				// spec/settings-modules-and-onboarding#project-chat
-				if (action === 'ask') useWorkspace.getState().openBrigadir(null, undefined, id);
+				// spec/coordinator#coordinator-view
+				if (action === 'coordinator') useWorkspace.getState().openCoordinator(id);
 				if (action === 'main-tree') await useWorkspace.getState().openMainTree(id, null);
 				if (action === 'removed') setNewProject(null);
 				await load();
@@ -1922,9 +1943,12 @@ export function App() {
 									{taskPage ? (
 										taskPage
 									) : error ? (
-										<div role="alert" className={styles.empty}>
-											<h1>{t(locale, 'Some data could not be read.')}</h1>
-											<Button onClick={handleRetry}>{t(locale, 'Retry')}</Button>
+										<div role="alert" className={styles.failed}>
+											<EmptyState
+												glyph="review-warning"
+												title={t(locale, 'Some data could not be read.')}>
+												<Button onClick={handleRetry}>{t(locale, 'Retry')}</Button>
+											</EmptyState>
 										</div>
 									) : todoOpen && workspace ? (
 										<SurfaceBoundary surface="project" locale={locale} resetKey="todo">
@@ -1960,6 +1984,7 @@ export function App() {
 											<SuggestionActions.Provider value={suggestionActions}>
 												<AllBots
 													locale={locale}
+													onSearch={() => setSearch('search')}
 													state={bots}
 													tasks={workspace?.tasks ?? []}
 													projects={workspace?.projects ?? []}
@@ -1977,6 +2002,7 @@ export function App() {
 											resetKey={`case-${brigadirRoute.case}`}>
 											<BotCase
 												locale={locale}
+												onSearch={() => setSearch('search')}
 												bots={bots.bots}
 												groups={cases}
 												id={brigadirRoute.case}
@@ -2004,11 +2030,11 @@ export function App() {
 														bots={bots?.bots ?? []}
 														onOpenBot={(id, chat) => useWorkspace.getState().openBot(id, chat)}
 														locale={locale}
+														onSearch={() => setSearch('search')}
 														view={botView}
 														slot={botIndex}
 														chat={brigadirRoute.bot === botView.bot.id ? brigadirRoute.chat : null}
 														ask={brigadirRoute.ask ?? null}
-														scope={brigadirRoute.chat ? null : (brigadirRoute.project ?? null)}
 														request={brigadirRoute.tab ?? null}
 														project={activeProject?.name ?? workspace?.projects[0]?.name ?? null}
 														projects={workspace?.projects ?? []}
@@ -2029,16 +2055,7 @@ export function App() {
 															if (owner === brigadirBotId) openBrigadir(chat, ask);
 															else useWorkspace.getState().openBot(owner, chat);
 														}}
-														onOpenSettings={(target) => {
-															setSettingsTarget(
-																target.module
-																	? { module: target.module }
-																	: target.setting
-																		? { setting: target.setting }
-																		: {}
-															);
-															setSettings(target.tab);
-														}}
+														onOpenSettings={openSettingsAt}
 														onOpenTask={(key) =>
 															useWorkspace.getState().selectTask(key.projectId, key.id)
 														}
@@ -2154,28 +2171,22 @@ export function App() {
 												onStatus={setStatusFilter}
 												quietRuns={quietRuns}
 												prs={railPRs}
+												onOpenSettings={openSettingsAt}
 											/>
 										</SurfaceBoundary>
 									) : (
-										<div className={styles.empty}>
-											<Glyph name="folder" size={44} />
-											<h1>
-												{t(locale, workspace?.projects.length ? 'Select a task' : 'No projects')}
-											</h1>
-											<p>
-												{t(
-													locale,
-													workspace?.projects.length
-														? 'No task is selected.'
-														: 'The workspace is empty.'
-												)}
-											</p>
+										<EmptyState
+											glyph={workspace?.projects.length ? 'tasks' : 'folder'}
+											title={t(
+												locale,
+												workspace?.projects.length ? 'Select a task' : 'No projects'
+											)}>
 											<Button
 												appearance="primary"
 												onClick={() => (activeProject ? showNew(activeProject.id) : addProject())}>
 												{t(locale, activeProject ? 'New task' : 'Open a project…')}
 											</Button>
-										</div>
+										</EmptyState>
 									)}
 									<RemoteWindowState locale={locale} part="card" />
 									<RemoteDialogs locale={locale} />

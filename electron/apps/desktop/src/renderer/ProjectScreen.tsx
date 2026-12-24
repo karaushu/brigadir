@@ -11,7 +11,7 @@ import { KnowledgePanel } from './Knowledge';
 import { SidebarFilterButton } from './SidebarFilter';
 import { startedByMatches } from '@brigadir/core';
 import { RelayLinks } from './RelayLinks';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
 	agentOptionKind,
 	boardColumn,
@@ -32,12 +32,14 @@ import {
 	type Locale,
 	type MessageKey,
 	type ProjectView,
+	type SettingsTab,
 	type WorkspaceSnapshot,
 } from '@brigadir/core';
 import { TaskPRBadges, type BoardPR, type useBoardPRs } from './ProjectPRs';
 import { openTaskPR } from './task-state';
 import { Button, IconButton, Segments } from './ui/Controls';
 import { ArchiveScreenButton, archiveTask } from './Archive';
+import { EmptyState } from './ui/EmptyState';
 import { Glyph } from './ui/Glyph';
 import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
 import { SkeletonBoard } from './ui/Loading';
@@ -50,6 +52,8 @@ import { botName, useBotDirectory } from './bots-data';
 import { autonomyFallback, autonomyLevelName } from './autonomy-ui';
 import { taskPRWaits, useTaskPRs } from './task-pr';
 import { phaseLabels } from './TaskSections';
+import { AllCoordinator } from './AllCoordinator';
+import { CoordinatorView } from './CoordinatorView';
 import { RouteHead, RouteRow, RouteSection, RouteTable } from './ProjectRoute';
 import routeStyles from './ProjectRoute.module.css';
 import s from './ProjectScreen.module.css';
@@ -59,6 +63,7 @@ import {
 	BoardColumns,
 	BoardLimit,
 	ProjectTitlebar,
+	ProjectSectionTitle,
 	ProjectToolbar,
 	TitlebarTools,
 } from './ProjectBoard';
@@ -79,7 +84,10 @@ export function ProjectScreen({
 	onStatus,
 	quietRuns = false,
 	prs,
+	onOpenSettings,
 }: {
+	/** A setting that a card in the coordinator's chat names. */
+	onOpenSettings(target: { tab: SettingsTab; setting?: string; module?: 'slack' }): void;
 	/** spec/notifications-slack-notes-and-schedules#schedules: quiet scheduled runs show only with the sidebar filter's «Quiet scheduled runs». */ quietRuns?: boolean;
 	/** The rail's read of every project's PRs: a card shows its task's open one. */ prs: ReturnType<
 		typeof useBoardPRs
@@ -150,11 +158,28 @@ export function ProjectScreen({
 			() => projectColors(workspace.projects.map((item) => item.id)),
 			[workspace.projects]
 		);
+	/** spec/coordinator#coordinator-view: this project's coordinator was asked for (its menu, Search Everywhere). */
+	const asked = useWorkspace((state) =>
+		state.coordinator?.project === projectId ? state.coordinator : null
+	);
+	const slotOf = useCallback((id: string) => colors.get(id) ?? 0, [colors]);
 	const [view, setView] = useState<ProjectView>('route'),
 		[ready, setReady] = useState(false),
 		[busy, setBusy] = useState<string[]>([]),
 		[limit, setLimit] = useState<number | null>(null),
 		[now, setNow] = useState(Date.now());
+	// spec/coordinator#coordinator-view: every task of the person's, whatever the status filter says.
+	const coordinates = view === 'coordinator' && (all || !!project),
+		mine = useMemo(() => personTasks(scoped, quietRuns), [scoped, quietRuns]),
+		prOf = useCallback(
+			(task: AgentTask) => prByTask.get(`${task.projectId}/${task.id}`) ?? null,
+			[prByTask]
+		),
+		waits = useCallback(
+			(task: AgentTask) =>
+				(!!task.crew && crewNeedsYou(task, scoped)) || taskPRWaits(task, prByTask),
+			[scoped, prByTask]
+		);
 	const drag = useRef<AgentTask | null>(null),
 		ignoreClick = useRef(0),
 		[dragged, setDragged] = useState<AgentTask | null>(null),
@@ -182,7 +207,11 @@ export function ProjectScreen({
 			if (active.current) {
 				/* spec/settings-modules-and-onboarding#settings-keys */ savedView.current =
 					views[projectId] ?? settings.projects.defaultView;
-				setView(savedView.current);
+				setView(
+					useWorkspace.getState().coordinator?.project === projectId
+						? 'coordinator'
+						: savedView.current
+				);
 				setReady(true);
 				resolveToast(t(locale, 'Could not read the project view.'));
 			}
@@ -232,6 +261,12 @@ export function ProjectScreen({
 			}
 		}
 	}
+	useEffect(() => {
+		if (!asked || !ready) return;
+		if (savedView.current !== 'coordinator') void changeView('coordinator');
+		else setView('coordinator');
+		if (!asked.ask && !asked.task) useWorkspace.setState({ coordinator: null });
+	}, [asked, ready]);
 	const review = (item: BoardPR) => openSectionPR(sectionPR(item));
 	/**
 	 * spec/pull-requests-and-ci#pr-queue: a task's PR badge clicked before GitHub was read — read it now and open the PR's page; a PR GitHub does not list (another account, a deleted repo) opens in the task's own PR panel instead.
@@ -246,6 +281,15 @@ export function ProjectScreen({
 		if (scopeId && ref) openTaskPR(task, { scopeId, number: ref.number });
 		useWorkspace.getState().selectTask(task.projectId, task.id);
 	}
+	/** spec/coordinator#coordinator-now: the page of the pull request a task waits with. */
+	const openPR = (task: AgentTask) => {
+		const number = prByTask.get(`${task.projectId}/${task.id}`)?.number,
+			url = Object.values(task.pullRequests ?? {}).find((ref) => ref.number === number)?.url,
+			item = prs.items.find((value) => value.projectId === task.projectId && value.pr.url === url);
+		if (item) review(item);
+		else if (url) void reviewTaskPR(task, url);
+		else open(task);
+	};
 	async function action(
 		id: string,
 		operation: () => Promise<unknown>,
@@ -559,14 +603,8 @@ export function ProjectScreen({
 			</ProjectTitlebar>
 			{/* spec/projects-and-board#screen-layout: the row names the section with its count. */}
 			<ProjectToolbar
-				tabs={
-					<h2 className={s.sectionTitle} data-project-section="tasks">
-						<Glyph name="base-task" size={15} />
-						{t(locale, 'Tasks (section)')}
-						<span className={s.sectionCount}>{String(tasks.length)}</span>
-					</h2>
-				}>
-				{!all && knowledgeCount > 0 && (
+				tabs={<ProjectSectionTitle locale={locale} count={(coordinates ? mine : tasks).length} />}>
+				{!all && !coordinates && knowledgeCount > 0 && (
 					<Button
 						aria-label={t(locale, 'Project knowledge')}
 						onClick={() => setKnowledgeExpand((value) => value + 1)}
@@ -585,7 +623,7 @@ export function ProjectScreen({
 					</Button>
 				)}
 				<ArchiveScreenButton count={archived} locale={locale} onClick={openArchive} />
-				{onStarter && onStatus && (
+				{!coordinates && onStarter && onStatus && (
 					<SidebarFilterButton
 						locale={locale}
 						live={personTasks(scoped, quietRuns)}
@@ -603,6 +641,11 @@ export function ProjectScreen({
 						iconOnly={narrow}
 						disabled={!ready}
 						options={[
+							{
+								value: 'coordinator',
+								label: t(locale, 'Coordinator'),
+								icon: <Glyph name="helmet" size={13} />,
+							},
 							{ value: 'route', label: t(locale, 'Route'), icon: <Glyph name="list" size={13} /> },
 							{
 								value: 'team',
@@ -615,7 +658,7 @@ export function ProjectScreen({
 						}}
 					/>
 				}
-				{!all && (tasks.length > 0 || view === 'team' || !!statusFilter || !!starter) && (
+				{!all && (tasks.length > 0 || view !== 'route' || !!statusFilter || !!starter) && (
 					<Button appearance="primary" onClick={() => newTask(false)}>
 						<Glyph name="plus" size={13} />
 						{t(locale, 'New task')}
@@ -623,7 +666,7 @@ export function ProjectScreen({
 					</Button>
 				)}
 			</ProjectToolbar>
-			{!all && (
+			{!all && !coordinates && (
 				<KnowledgePanel
 					projectId={projectId}
 					projectName={project?.name ?? projectId}
@@ -637,25 +680,59 @@ export function ProjectScreen({
 			{!ready ? (
 				<SkeletonBoard
 					className={s.skeleton}
-					view={view === 'route' ? 'list' : 'board'}
+					view={view === 'team' ? 'board' : 'list'}
 					label={t(locale, 'Tasks (section)')}
 					columns={(['progress', 'review', 'backlog'] as const).map((phase) =>
 						t(locale, phaseLabels[phase])
 					)}
 				/>
+			) : coordinates && !project ? (
+				<AllCoordinator
+					projects={workspace.projects}
+					tasks={mine}
+					slotOf={slotOf}
+					prOf={prOf}
+					waits={waits}
+					ready={prs.loaded}
+					now={now}
+					narrow={narrow}
+					locale={locale}
+					onOpenPR={openPR}
+					onOpenSettings={onOpenSettings}
+				/>
+			) : coordinates && project ? (
+				<CoordinatorView
+					key={projectId}
+					project={project}
+					projects={workspace.projects}
+					locale={locale}
+					tasks={mine}
+					prOf={prOf}
+					waits={waits}
+					now={now}
+					narrow={narrow}
+					ask={asked?.ask ?? null}
+					onAsked={() => useWorkspace.setState({ coordinator: null })}
+					show={asked?.task ?? null}
+					onShown={() => useWorkspace.setState({ coordinator: null })}
+					ready={prs.loaded}
+					onOpen={open}
+					onMenu={taskMenu}
+					onOpenPR={openPR}
+					onShowAll={() => void changeView('route')}
+					onOpenSettings={onOpenSettings}
+					onOpenTask={(task) => useWorkspace.getState().selectTask(task.projectId, task.id)}
+				/>
 			) : !tasks.length && (view === 'route' || !!statusFilter || !!starter) ? (
-				<div className={s.empty}>
-					<Glyph name="chat" size={44} />
-					<h1>{t(locale, statusFilter || starter ? 'No matches' : 'No tasks yet')}</h1>
+				<EmptyState
+					glyph="tasks"
+					title={t(locale, statusFilter || starter ? 'No matches' : 'No tasks yet')}>
 					{!all && !statusFilter && !starter && (
-						<div>
-							<Button appearance="primary" onClick={() => newTask(false)}>
-								{t(locale, 'New task')}
-							</Button>
-							{newTaskKey && <kbd>{newTaskKey}</kbd>}
-						</div>
+						<Button appearance="primary" title={newTaskKey} onClick={() => newTask(false)}>
+							{t(locale, 'New task')}
+						</Button>
 					)}
-				</div>
+				</EmptyState>
 			) : view === 'route' ? (
 				<RouteTable>
 					<RouteHead count={tasks.length} autonomy={autonomy} locale={locale} />

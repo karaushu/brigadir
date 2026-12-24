@@ -1,6 +1,6 @@
 import { useBotDirectory } from './bots-data';
 import { agentFailure, installLabel } from './agent-install';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
 	jointLabel,
 	formatTime,
@@ -23,6 +23,7 @@ import {
 	type SettingsTab,
 } from '@brigadir/core';
 import { brigadirCardValueText, brigadirPlaceLabel, settingLocation } from '@brigadir/core';
+import { OrderCardRow, TasksCardView } from './TasksCard';
 import { Button, IconButton } from './ui/Controls';
 import { Glyph, type GlyphName } from './ui/Glyph';
 import { SetupSteps, SecretCard } from './ui/SetupCards';
@@ -39,6 +40,9 @@ import { toastError } from './ui/Toast';
 import { chatLogLinkClick, chatMenuMouseDown, openChatMenu } from './chat-menu';
 import { useBrigadirChat, useBrigadirMemory } from './brigadir-data';
 import { toolTitle, turns, type Turn } from './brigadir-turns';
+import { coordinatorExamples } from './coordinator-words';
+import { DecisionCardView } from './DecisionCard';
+import { FoldedMarkdown } from './FoldedMarkdown';
 import { MemoryNotice } from './MemoryNotice';
 import { useWorkspace } from './store';
 import { ReminderChip } from './TodoChips';
@@ -71,14 +75,6 @@ export const brigadirExamples = (
 		: []),
 	{ glyph: 'remote', text: 'Turn on access from my laptop' },
 ];
-/** spec/settings-modules-and-onboarding#project-chat: a project chat's three tiles, all about that project. */
-export const projectChatExamples = (
-	project: string
-): { glyph: GlyphName; text: MessageKey; project: string }[] => [
-	{ glyph: 'search', text: 'How is the main flow built in {project}?', project },
-	{ glyph: 'history', text: 'What changed in {project} this week?', project },
-	{ glyph: 'agents', text: 'What is up with my tasks in {project}?', project },
-];
 /** spec/composer#chat-composer: the Brigadir chat's `@` — every project's tasks and the projects; no files. */
 const brigadirMentions: ChatMentions = {
 	tasksOf: null,
@@ -94,8 +90,11 @@ export function BrigadirChat({
 	locale,
 	chat,
 	ask,
+	onAsked,
 	project,
-	scope,
+	coordinator: coordinates = null,
+	collapsed,
+	footer,
 	projects,
 	onOpenChat,
 	onOpenSettings,
@@ -118,17 +117,23 @@ export function BrigadirChat({
 	chat: string | null;
 	/** A message to send in a new chat once the screen is up (Search Everywhere's `Ask Brigadir`). */
 	ask: string | null;
+	/** `ask` was taken; the owner drops it, so the same words can be asked again. */
+	onAsked?(): void;
 	/** A project's name for the example tiles. */
 	project: string | null;
-	/** spec/settings-modules-and-onboarding#project-chat: the project a new chat is about (its id); an open chat's comes from its meta. */
-	scope: string | null;
+	/** spec/coordinator#coordinator-chat: the project whose coordinator this is, or `all` projects; its permanent chat is `chat`. */
+	coordinator?: Project | 'all' | null;
+	/** spec/coordinator#all-projects: only the last exchange in a line and the composer; a message or the line's button opens the chat. */
+	collapsed?: { onOpen(): void };
+	/** What stands after the last turn (spec/coordinator#while-away). */ footer?: ReactNode;
 	projects: readonly Project[];
 	onOpenChat(id: string | null, ask?: string): void;
 	onOpenSettings(target: { tab: SettingsTab; setting?: string; module?: 'slack' }): void;
 	onOpenTask(task: { projectId: string; id: string }): void;
 }) {
 	const { rows, busy, title, project: chatProject } = useBrigadirChat(chat),
-		ownId = chat ? chatProject : scope,
+		coordinator = coordinates === 'all' ? null : coordinates,
+		ownId = coordinator?.id ?? (chat ? chatProject : null),
 		slot = ownId ? projects.findIndex((item) => item.id === ownId) : -1,
 		// A removed project's chat goes on as a plain one.
 		own = slot >= 0 ? projects[slot]! : null,
@@ -168,16 +173,42 @@ export function BrigadirChat({
 				entry={entry}
 				locale={locale}
 				bot={privateMemory?.entries.includes(entry) ? owner : null}
-				onOpen={(id) => useWorkspace.getState().openBot(owner, chat, 'memory', id)}
+				onOpen={(id) =>
+					useWorkspace.getState().openBot(owner, coordinates ? null : chat, 'memory', id)
+				}
 			/>
 		));
+	// spec/coordinator#coordinator-chat: until the first message the tiles stand over the cards.
+	const intro = !!coordinates && !!rows && !rows.some((row) => row.kind === 'prompt'),
+		// An answered decision changes its card in place; the log stays where the person reads.
+		grown = (rows ?? []).filter(
+			(row) => row.kind !== 'card' || row.card.type !== 'decision' || row.card.state === 'waiting'
+		).length;
+	/** The last exchange in one line, for the collapsed chat. */
+	const lastSaid = useMemo(() => {
+		const turn = collapsed && all.findLast((item) => item.prompt),
+			line = (value: string) =>
+				value
+					.replace(/[#*_`>]+/g, '')
+					.replace(/\s+/g, ' ')
+					.trim()
+					.slice(0, 200);
+		return turn
+			? {
+					ask: line(turn.prompt?.text ?? ''),
+					answer: line(
+						turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).at(-1) ?? ''
+					),
+				}
+			: null;
+	}, [all, !collapsed]);
 	const cards = useMemo(
 		() => new Map(brigadirCards(rows ?? []).map((card) => [card.id, card])),
 		[rows]
 	);
 	useEffect(() => {
-		log.current?.scrollTo({ top: log.current.scrollHeight });
-	}, [rows?.length, bot?.slack.mode, bot?.slack.step, bot?.slack.deferred, slack?.replace]);
+		if (!intro) log.current?.scrollTo({ top: log.current.scrollHeight });
+	}, [grown, intro, bot?.slack.mode, bot?.slack.step, bot?.slack.deferred, slack?.replace]);
 	// spec/composer#chat-composer: `/` lists the agent's commands (from disk until it announces them) and the chat's own tools; `@` every
 	// project's tasks and the projects.
 	const events = useMemo(
@@ -197,7 +228,7 @@ export function BrigadirChat({
 		if (made.current) return made.current;
 		const id = bot
 			? ((await window.brigadir.botAction({ kind: 'chat', id: bot.id })) as { id: string }).id
-			: (await window.brigadir.createBrigadirChat(own?.id ?? null)).id;
+			: (await window.brigadir.createBrigadirChat(null)).id;
 		made.current = id;
 		onOpenChat(id);
 		return id;
@@ -215,6 +246,7 @@ export function BrigadirChat({
 		try {
 			const id = await ensureChat();
 			await window.brigadir.sendBrigadirChat(id, message, attachments);
+			collapsed?.onOpen();
 		} catch {
 			setDraft(message);
 			toastError(t(locale, 'Could not send the message.'));
@@ -223,9 +255,11 @@ export function BrigadirChat({
 	// `Ask Brigadir: «…»` opens the section with the query: a new chat takes it as its first message.
 	const asked = useRef<string | null>(null);
 	useEffect(() => {
+		if (!ask) asked.current = null;
 		if (!ask || asked.current === ask) return;
 		asked.current = ask;
 		void start(ask);
+		onAsked?.();
 	}, [ask]);
 	const send = (attachments: string[]) => {
 		if (busy && !joint) return;
@@ -296,7 +330,8 @@ export function BrigadirChat({
 		<section
 			className={s.screen}
 			data-bot-chat={bare || undefined}
-			aria-label={bot?.name ?? t(locale, 'Brigadir (section)')}
+			data-collapsed={!!collapsed || undefined}
+			aria-label={bot?.name ?? t(locale, coordinates ? 'Coordinator' : 'Brigadir (section)')}
 			data-brigadir-chat={chat ?? ''}>
 			{!bare && (
 				<header className={s.head} data-size="m">
@@ -327,7 +362,23 @@ export function BrigadirChat({
 					</Button>
 				</header>
 			)}
-			{!chat && setup ? (
+			{collapsed ? (
+				lastSaid && (
+					<div className={s.last}>
+						<span>
+							{lastSaid.ask && (
+								<>
+									{t(locale, 'You')}: {lastSaid.ask}
+								</>
+							)}
+							{lastSaid.answer && <b>{lastSaid.answer}</b>}
+						</span>
+						<Button size="s" appearance="primary" variant="ghost" onClick={collapsed.onOpen}>
+							{t(locale, 'Whole conversation')}
+						</Button>
+					</div>
+				)
+			) : !chat && setup ? (
 				<div ref={log} className={`${n.log} ${s.log}`} role="log">
 					<div className={s.column}>{setup}</div>
 				</div>
@@ -360,19 +411,9 @@ export function BrigadirChat({
 					<span className={s.mark}>
 						<Glyph name="helmet-chat" size={26} />
 					</span>
-					{own ? (
-						<h2 className={s.about}>
-							{t(locale, 'Ask about')}
-							<span>
-								<ProjectIcon project={own} slot={slot} size={20} />
-								{own.name}
-							</span>
-						</h2>
-					) : (
-						<h2>{t(locale, 'Brigadir (section)')}</h2>
-					)}
+					<h2>{t(locale, 'Brigadir (section)')}</h2>
 					<div className={s.examples}>
-						{(own ? projectChatExamples(own.name) : brigadirExamples(project)).map((item) => {
+						{brigadirExamples(project).map((item) => {
 							const text = t(locale, item.text).replace('{project}', item.project ?? '');
 							return (
 								<button
@@ -403,7 +444,47 @@ export function BrigadirChat({
 							() => toastError(t(locale, 'Could not run the menu action.'))
 						)
 					}>
-					<div className={s.column}>
+					<div className={s.column} data-intro={intro || undefined}>
+						{intro && (
+							<div className={s.intro} data-coordinator-intro>
+								<span className={s.mark}>
+									<Glyph name="helmet" size={26} />
+								</span>
+								<h2>
+									{coordinator
+										? t(locale, 'Coordinator of {project}').replace('{project}', coordinator.name)
+										: t(locale, 'Coordinator of all projects')}
+								</h2>
+								<p>
+									{t(
+										locale,
+										'Knows all tasks, PRs and agents of this project. Assign work, ask how things stand or change the order. Agents in tasks write the code.'
+									)}
+								</p>
+								<div className={s.examples} data-columns={coordinator ? '2' : '1'}>
+									{coordinatorExamples.map((item) => (
+										<button
+											key={item.text}
+											type="button"
+											className={s.example}
+											disabled={paused}
+											onClick={() => {
+												if (!item.draft) return void start(t(locale, item.text));
+												setDraft(`${t(locale, item.draft)} `);
+												document
+													.querySelector<HTMLElement>('[data-brigadir-chat] [data-prompt]')
+													?.focus();
+											}}>
+											<Glyph name={item.glyph} size={15} />
+											<span>
+												<b>{t(locale, item.text)}</b>
+												<small>{t(locale, item.hint)}</small>
+											</span>
+										</button>
+									))}
+								</div>
+							</div>
+						)}
 						{all.map((turn, index) => (
 							<div key={turn.prompt?.seq ?? `p${index}`} className={n.turn}>
 								{turn.prompt && (
@@ -458,6 +539,7 @@ export function BrigadirChat({
 									noticesOf(turn)}
 							</div>
 						))}
+						{footer}
 						{setup}
 						{busy && (
 							<div className={n.tool} data-status="working">
@@ -499,25 +581,36 @@ export function BrigadirChat({
 						onChange={setDraft}
 						interruptible={!!joint}
 						placeholder={
-							joint
-								? t(locale, 'Ask {bot}').replace(
-										'{bot}',
-										new Intl.ListFormat(locale, { type: 'conjunction' }).format(
-											joint.members.map((m) => m.name)
-										)
+							coordinates
+								? t(
+										locale,
+										coordinator
+											? 'Assign work, ask, change the order'
+											: 'Ask about any project or assign work'
 									)
-								: bot
-									? t(locale, 'Ask {bot}').replace('{bot}', bot.name)
-									: own
-										? t(locale, 'Ask about {project}').replace('{project}', own.name)
-										: t(locale, 'Ask about tasks, code or settings')
+								: joint
+									? t(locale, 'Ask {bot}').replace(
+											'{bot}',
+											new Intl.ListFormat(locale, { type: 'conjunction' }).format(
+												joint.members.map((m) => m.name)
+											)
+										)
+									: bot
+										? t(locale, 'Ask {bot}').replace('{bot}', bot.name)
+										: own
+											? t(locale, 'Ask about {project}').replace('{project}', own.name)
+											: t(locale, 'Ask about tasks, code or settings')
 						}
 						busy={busy && !!chat}
 						onSend={send}
 						onStop={() => chat && void window.brigadir.stopBrigadirChat(chat)}
 						holder={chat ? { chat: 'brigadir', id: chat } : undefined}
 						onNeedHolder={async () => ({ chat: 'brigadir' as const, id: await ensureChat() })}
-						mentions={{ ...brigadirMentions, bot: owner }}
+						mentions={
+							coordinates
+								? { ...brigadirMentions, tasksOf: coordinator?.id ?? null, projects: !coordinator }
+								: { ...brigadirMentions, bot: owner }
+						}
 						slash={slash}
 					/>
 				)}
@@ -574,6 +667,8 @@ function BrigadirCardView({
 				act={(action) => onAnswer(card.id, 'joint', action)}
 			/>
 		) : null;
+	if (card.type === 'decision')
+		return <DecisionCardView card={card} locale={locale} onOpenTask={onOpenTask} />;
 	if (card.type === 'handoff') {
 		const slot = directory.bots.findIndex((v) => v.bot.id === card.bot);
 		const bot = directory.bots[slot]?.bot ?? { id: card.bot, name: card.name, icon: null };
@@ -593,7 +688,7 @@ function BrigadirCardView({
 					className={s.card}
 					data-brigadir-card="handoff"
 					actions={open}>
-					<HandoffAnswer text={card.text} locale={locale} />
+					<FoldedMarkdown text={card.text} locale={locale} />
 				</ChatCard>
 			);
 		const detail = card.result
@@ -855,6 +950,19 @@ function BrigadirCardView({
 				</Button>
 			</div>
 		);
+	if (card.type === 'tasks')
+		return (
+			<TasksCardView card={card} locale={locale} onAnswer={onAnswer} onOpenTask={onOpenTask} />
+		);
+	if (card.type === 'order')
+		return (
+			<OrderCardRow
+				card={card}
+				locale={locale}
+				onUndo={() => onUndo(card.id)}
+				onOpenTask={onOpenTask}
+			/>
+		);
 	return (
 		<ChatCard
 			className={s.card}
@@ -889,53 +997,6 @@ function BrigadirCardView({
 			<b className={s.taskTitle}>{card.title}</b>
 			<p className={s.taskPrompt}>{card.prompt}</p>
 		</ChatCard>
-	);
-}
-
-function HandoffAnswer({ text, locale }: { text: string; locale: Locale }) {
-	const ref = useRef<HTMLDivElement>(null);
-	const [expanded, setExpanded] = useState(false);
-	const [long, setLong] = useState(false);
-	useEffect(() => {
-		const node = ref.current;
-		if (!node) return;
-		// Markdown paragraphs and list items add spacing. Fold at a line boundary.
-		const measure = () => {
-			const height = 6 * parseFloat(getComputedStyle(node).lineHeight);
-			const long = node.scrollHeight > height + 1;
-			setLong(long);
-			if (!long) {
-				node.style.removeProperty('--fold-height');
-				return;
-			}
-			const top = node.getBoundingClientRect().top;
-			const range = document.createRange();
-			range.selectNodeContents(node);
-			const crossing = Array.from(range.getClientRects()).find(
-				(rect) => rect.top < top + height && rect.bottom > top + height && rect.height < height / 2
-			);
-			node.style.setProperty('--fold-height', (crossing ? crossing.top - top : height) + 'px');
-		};
-		const observer = new ResizeObserver(measure);
-		observer.observe(node);
-		measure();
-		return () => observer.disconnect();
-	}, [text]);
-	return (
-		<>
-			<div ref={ref} className={n.text + ' ' + s.handoffAnswer} data-folded={!expanded}>
-				<MarkdownStill html={markdown.render(text)} />
-			</div>
-			{long && (
-				<Button
-					appearance="primary"
-					variant="ghost"
-					aria-expanded={expanded}
-					onClick={() => setExpanded(!expanded)}>
-					{t(locale, expanded ? 'Show less' : 'Show more')}
-				</Button>
-			)}
-		</>
 	);
 }
 

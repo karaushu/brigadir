@@ -15,6 +15,7 @@ import { PullRequestsScreen } from './screens/PullRequests';
 import { TabBar, tabOf } from './ui/TabBar';
 import { useQueueRead } from './tools/queue';
 import { Project } from './screens/Project';
+import { CoordinatorChatScreen } from './screens/Coordinator';
 import { Task } from './screens/Task';
 import { Tool } from './screens/Tool';
 import { NoteScreen, NotesScreen } from './screens/Notes';
@@ -73,6 +74,8 @@ function Screens({ locale }: { locale: Locale }) {
 			<MoreScreen locale={locale} />
 		) : route.screen === 'project' ? (
 			<Project projectId={route.projectId} tab={route.tab} locale={locale} />
+		) : route.screen === 'coordinator' ? (
+			<CoordinatorChatScreen locale={locale} />
 		) : route.screen === 'pr' ? (
 			<ProjectPullRequest
 				projectId={route.projectId}

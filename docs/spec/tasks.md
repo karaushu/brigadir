@@ -15,6 +15,7 @@ A task is stored as `projects/<projectId>/tasks/<taskId>/task.json` (`{schemaVer
 | `launch` (`TaskLaunch`) | `isolation` (`in-place` \| `worktree`), `branch`, `branchAuto`, `baseRef`, `setupCommand`, `copyEnvFiles`, `scopes[]` (`ScopeChoice`: `id`, `name`, `kind`, `selected`, `path`, `worktreeOf`), and for in-place starts `switches[]` / `pull[]`. |
 | `preparation` | `{state: 'preparing' \| 'failed' \| 'ready', step, error?}` while/after the workspace is prepared. |
 | `blockedBy` | Task keys holding the locks this queued task waits for. |
+| `after` | `{id, title}` of the task this backlog task [starts after](coordinator.md#task-order), or `null`. |
 | `launchOptions`, `modelName`, `effortName` | Model/effort/mode picked before start; applied with `setOption` before the first prompt. |
 | `attachments[]` | Attachments of a backlog or new task sent with the first prompt. |
 | `hasStarted` | The journal has a `turn.started`. |
@@ -335,7 +336,7 @@ Shown at launch (and when a busy repo is chosen), before anything starts. Title 
 | `Work despite the lock` | Override for this one launch. Both tasks write to one repo; their diffs mix; both show the contention marker. |
 | `Cancel` / `Esc` | Nothing starts; focus returns. |
 
-- Look: the New bot sheet's family — 8 px under the window's top strip, the window's colour, radius 14, `--pop-shadow`; a 48 px header (the amber warning glyph, the title 13 / 600, `Esc`) and a 56 px footer under hairlines. The owners read 13 / 20 with the repo in mono. The options are `--tint` cards of radius 10 (9 / 12 inside, 6 apart, 12.5 / 600 title over 11.5 / 16 `--fg2`), the whole card `--tint2` under the pointer; the override's glyph is amber.
+- Look: the shared dialog (`ui/ModalDialog`) with the amber warning glyph before its name. The owners read 13 / 20 with the repo in mono. The options are `--tint` cards of radius 10 (9 / 12 inside, 6 apart, 12.5 / 600 title over 11.5 / 16 `--fg2`), the whole card `--tint2` under the pointer; the override's glyph is amber.
 - There is no "don't ask again": this is the one place where a silent default is dangerous.
 - While an override lasts, the repo is **contended**: both tasks carry the amber contention chip in the composer footer and the repo group header ([Notice chips](notifications-slack-notes-and-schedules.md)); the scope heading shows the lock marker with its owners.
 
@@ -418,7 +419,7 @@ Clicking a repo row in the sidebar opens the project's main working tree for tha
 
 Every "send to agent" without a task (editor selection, PR comments, the field `New quick task in {branch}…` at the bottom of the main tree, `⌘N` there) opens the `New quick task` sheet: name and prompt (`What should the agent do?`) prefilled with context chips, the agent from Settings, `No isolation`. `More options…` opens the full New task sheet. After start the person stays in the main tree; the task appears as a sidebar card with an `Open` toast. Locks apply as for any in-place task.
 
-Look: the sheet is the New bot sheet's family (the window's colour, radius 14, `--pop-shadow`, 460 wide) with a 48 px header and a 56 px footer under hairlines; the name a 32 px field, the prompt a `--tint` box of radius 10 (at least 76 px) with context chips as 26 px pills on the window's colour, the facts 22 px `--tint` tags of radius 6. The field under the main tree is a 40 px band under a hairline, 12.5 `--fg2`, `--hover` under the pointer, the branch 11.5 `--fg3` after an amber branch glyph.
+Look: the sheet is the shared dialog (`ui/ModalDialog`), 460 wide; the name a 32 px field, the prompt a `--tint` box of radius 10 (at least 76 px) with context chips as 26 px pills on the window's colour, the facts 22 px `--tint` tags of radius 6. The field under the main tree is a 40 px band under a hairline, 12.5 `--fg2`, `--hover` under the pointer, the branch 11.5 `--fg3` after an amber branch glyph.
 
 PR branch ≠ current branch: if the main tree is clean, the quick task fetches the PR branch and `git switch`es to it, and the sheet says so; if dirty, the sheet offers a worktree from `origin/<head>`. The person can also switch the main tree's branch from the repo row picker ([Git](git.md)).
 

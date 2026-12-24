@@ -1,52 +1,21 @@
-/* spec/bots#case-page: the title strip, the case's head with its answers, then the text beside its facts. */
-.head {
-	flex: none;
-	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 10px 12px;
-	padding: 20px 28px 16px;
-	border-bottom: var(--hairline) solid var(--hair);
-}
-.name {
-	flex: 1 1 280px;
-	min-width: 0;
-}
-.name h1 {
-	margin: 0;
-	font-size: var(--text-18);
-	line-height: 24px;
-	font-weight: 650;
-	letter-spacing: -0.3px;
-	overflow-wrap: anywhere;
-}
-.name p {
-	margin: 2px 0 0;
-	font-size: var(--text-12);
-	line-height: 17px;
-	color: var(--fg2);
-}
-.name p b {
+/* spec/bots#case-page: the screen's head (ui/ScreenHead) with the case's answers, then the text beside its facts. */
+.facts b {
 	font-weight: 600;
 }
-.name p b[data-tone='you'] {
+.facts b[data-tone='you'] {
 	color: var(--amber);
 }
-.name p b[data-tone='good'] {
+.facts b[data-tone='good'] {
 	color: var(--green);
 }
-.name p b[data-tone='live'] {
+.facts b[data-tone='live'] {
 	color: var(--accent);
 }
-.nav,
-.answers {
+.nav {
 	flex: none;
 	display: inline-flex;
 	align-items: center;
 	gap: 4px;
-}
-.answers {
-	gap: 8px;
 }
 .nav small {
 	margin-right: 4px;
@@ -61,7 +30,7 @@
 	flex: 1;
 	min-height: 0;
 	overflow: auto;
-	padding: 22px 28px 28px;
+	padding: 22px 24px 28px;
 	container-type: inline-size;
 	animation: var(--motion-fade);
 }

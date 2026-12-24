@@ -142,8 +142,8 @@ pointer travels along the rail. No stripes or borders.
   Empty sections show one sentence and one action (`No notes yet` · `New note`, `No schedules` · `New schedule`,
   `No pull requests`). The section's `+` action sits in its filter row.
 - <a id="section-list"></a>A section list (Notes, Schedules, Todo, Slack) is `ui/SectionList`. `ListGroup`: a 32 px heading, no lines between the groups — the name 12 / 600 `--fg2` 14 px in, an avatar before it where the group is a person's, its count `--fg3`, the group's action at the end; the whole heading folds the group and hovers in `--hover`, the chevron shows on hover, on focus and while the group is folded. `ListRow`: edge to edge, 8 / 13 px in — a 20 px [status tile](appearance.md#status-tile) (accent when chosen) or a person's 22 px avatar, the title 13 / 500 with quiet words after it where they help, a line in 12 `--fg2` that starts with the state in 600, a line in 11.5 `--fg3`; hover `--hover`, chosen `--sel`. A row may end its title's line with a 7 px amber dot (something there waits for the person) or with a 14 px mark, which size S actions replace on hover or focus.
-- The Notes, Schedules, Todo and Slack screens have a [screen head](appearance.md#screen-head) with the live agents and
-  Search Everywhere behind a rule at its end. The Brigadir chat's strip ends with `Open Settings` and `New chat`. An
+- The Notes, Schedules, Todo, Slack and Bots screens have a [screen head](appearance.md#screen-head) with the live agents and
+  Search Everywhere behind a rule at its end. The Brigadir chat's head has `Open Settings` and `New chat`. An
   empty screen is the section's glyph (22, `--fg3`), the title 13 / 600 and its action.
 - Notes has no «All notes» row (the right side always shows one note).
 
@@ -217,7 +217,7 @@ Collapse state is persisted per project (`collapsed` in `sidebar.json`) and outl
 ### Project context menu
 
 Right click, the context-menu key or Shift+F10 on a header opens a native menu (with glyphs):
-`New task`, `Ask about the project…`, `Open main tree`, `Project knowledge…`, `Project icon…`, `Review notes…`, `Show in file manager`, `Copy path`, —,
+`New task`, `Coordinator`, `Open main tree`, `Project knowledge…`, `Project icon…`, `Review notes…`, `Show in file manager`, `Copy path`, —,
 `Remove project…`. `Open main tree` opens the project's main working tree, as the button in the project screen's title
 strip does (see [Projects](projects-and-board.md#screen-layout)).
 

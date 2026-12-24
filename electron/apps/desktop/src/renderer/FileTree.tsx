@@ -66,7 +66,7 @@ export function FileTree({
 	scopes: Scope[];
 	refreshControl: ReactNode;
 	changeCount: number;
-	openChanges(): void;
+	/** spec/task-window#files-roots: a click on a root's `+N −M`. */ openChanges(): void;
 	open(id: string, path?: string): void;
 	/** spec/task-window#detached-panel: the last control of the header row — the separate-window button. */
 	headerEnd?: ReactNode;
@@ -456,6 +456,7 @@ export function FileTree({
 						/>
 					) : row.kind === 'repo' ? (
 						<PanelRepoRoot
+							onCounts={openChanges}
 							scope={row.scope}
 							expanded={expanded.has(row.folder)}
 							onToggle={() => {

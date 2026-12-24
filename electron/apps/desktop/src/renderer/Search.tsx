@@ -189,6 +189,12 @@ function remember(item: Recent) {
 /** Text options stay as set for the rest of the run (spec/search-menus-and-commands#search-tabs). */
 let textOptions: TextSearchOptions = { ...defaultTextSearchOptions };
 
+/** `Ask the coordinator…` opens the project's coordinator, `Ask Brigadir…` a new chat; either sends the query. */
+function openBrigadirRow(row: { query: string; project?: string | undefined }) {
+	const store = useWorkspace.getState();
+	if (row.project) store.openCoordinator(row.project, { ask: row.query });
+	else store.openBrigadir(null, row.query);
+}
 export function Search({
 	mode,
 	initialQuery = '',
@@ -537,7 +543,7 @@ export function Search({
 	const askBrigadir = () => {
 		if (quick || !query.trim()) return;
 		group('brigadir', t(locale, 'Brigadir (section)'));
-		// spec/settings-modules-and-onboarding#project-chat: with a project open, its quick chat comes first.
+		// spec/coordinator#coordinator-view: with a project open, its coordinator comes first.
 		if (commandProject)
 			push({ kind: 'brigadir', key: 'b/project', query: query.trim(), project: commandProject.id });
 		push({ kind: 'brigadir', key: 'b/ask', query: query.trim() });
@@ -742,7 +748,7 @@ export function Search({
 				close();
 			} else if (row.kind === 'brigadir') {
 				close();
-				useWorkspace.getState().openBrigadir(null, row.query, row.project);
+				openBrigadirRow(row);
 			} else if (row.kind === 'action') {
 				remember({ kind: 'action', id: row.action.id });
 				close();
@@ -816,7 +822,7 @@ export function Search({
 				openSettings(row.setting.tab, { setting: row.setting.id });
 			} else if (row.kind === 'brigadir') {
 				close();
-				useWorkspace.getState().openBrigadir(null, row.query, row.project);
+				openBrigadirRow(row);
 			} else await runOption(row.option, true);
 		} catch {
 			fail();
@@ -955,10 +961,10 @@ export function Search({
 			return own
 				? two(
 						<ProjectIcon project={own} slot={slot} size={28} />,
-						t(locale, 'Ask about {project}: «{query}»')
+						t(locale, 'Ask the coordinator of {project}: «{query}»')
 							.replace('{project}', own.name)
 							.replace('{query}', row.query),
-						t(locale, 'a quick chat in this project')
+						t(locale, 'Coordinator')
 					)
 				: two(
 						<StatusTile glyph="helmet-chat" size="m" />,

@@ -3148,11 +3148,62 @@ const uk = {
 	'Turn on access from my laptop': 'Увімкни доступ з ноутбука',
 	'Ask Brigadir: «{query}»': 'Спитати Бригадира: «{query}»',
 	'Ask Brigadir': 'Спитати Бригадира',
-	'Ask about the project…': 'Спитати про проєкт…',
-	'Ask about': 'Спитати про',
 	'Ask about {project}': 'Спитай про {project}',
-	'Ask about {project}: «{query}»': 'Спитати про {project}: «{query}»',
-	'a quick chat in this project': 'швидкий чат у цьому проєкті',
+	Coordinator: 'Координатор',
+	'Coordinator of {project}': 'Координатор {project}',
+	'Knows all tasks, PRs and agents of this project. Assign work, ask how things stand or change the order. Agents in tasks write the code.':
+		'Знає всі задачі, PR і агентів цього проєкту. Доручи роботу, спитай про стан або зміни порядок. Код пишуть агенти в задачах.',
+	'What is happening now?': 'Що зараз відбувається?',
+	'All tasks in short': 'Коротко про всі задачі',
+	'What should come first?': 'Що робити першим?',
+	'Order and dependencies': 'Порядок і залежності',
+	'Split the work into tasks': 'Розбий роботу на задачі',
+	'Describe the goal, get a plan': 'Опиши мету, решту запропонує',
+	'Split this work into tasks:': 'Розбий цю роботу на задачі:',
+	'What do you decide yourself?': 'Що ти вирішуєш сам?',
+	'By the autonomy level': 'За рівнем автономності',
+	'Assign work, ask, change the order': 'Доручи, спитай, зміни порядок',
+	'Ask the coordinator of {project}: «{query}»': 'Спитати координатора {project}: «{query}»',
+	'Could not open the coordinator.': 'Не вдалося відкрити координатора.',
+	'View plan': 'Переглянути план',
+	'Coordinator of all projects': 'Координатор усіх проєктів',
+	'Ask about any project or assign work': 'Спитай про будь-який проєкт або доручи роботу',
+	'Whole conversation': 'Уся розмова',
+	'Updated {time}': 'Оновлено {time}',
+	'Give the coordinator work, and it will hand it to the agents.':
+		'Доручи роботу координатору, і він передасть її агентам.',
+	'Waits for you:': 'Чекає на тебе:',
+	'In progress:': 'У роботі:',
+	'Completed today:': 'Завершено сьогодні:',
+	'Merge #{n}…': 'Змерджити #{n}…',
+	'The agent asks': 'Питання агента',
+	'The pull request needs you': 'PR чекає на тебе',
+	'And {n} more': 'І ще {n}',
+	'Proposing tasks': 'Пропонує задачі',
+	'Proposed tasks': 'Запропонував задачі',
+	'Could not propose tasks': 'Задачі не запропоновано',
+	'Setting the order of tasks': 'Задає порядок задач',
+	'Set the order of tasks': 'Задав порядок задач',
+	'Could not set the order of tasks': 'Порядок задач не задано',
+	'After «{title}»': 'Після «{title}»',
+	'Do not wait for another task': 'Не чекати іншої задачі',
+	'Which tasks to create?': 'Які задачі створити?',
+	'Could not create': 'Не вдалося створити',
+	'Not created': 'Не створено',
+	'Starts now': 'Почнеться одразу',
+	'Waits in the backlog': 'Чекатиме в беклозі',
+	'Task «{title}» no longer waits': 'Задача «{title}» більше не чекає',
+	'«{title}» starts after «{first}»': '«{title}» почнеться після «{first}»',
+	'Could not undo the order.': 'Не вдалося скасувати порядок.',
+	'The same files': 'Ті самі файли',
+	'Which goes first?': 'Що перше?',
+	'Which should go first: «{one}» or «{two}»? They change the same files.':
+		'Що робити першим: «{one}» чи «{two}»? Вони змінюють ті самі файли.',
+	'Decided without you': 'Вирішено без тебе',
+	'Completed today': 'Завершено сьогодні',
+	'The agent withdrew the question': 'Агент відкликав питання',
+	'The agent withdrew the plan': 'Агент відкликав план',
+	'A worker waits for you': 'На тебе чекає воркер',
 	'What changed in {project} this week?': 'Що змінилось у {project} за тиждень?',
 	'Set up with Brigadir': 'Налаштувати з Бригадиром',
 	Undone: 'Повернуто',
@@ -5157,7 +5208,6 @@ const uk = {
 	'the foreman is waiting for you': 'бригадир чекає на тебе',
 	'unavailable (machine)': 'недоступна',
 	working: 'працює',
-	'{count} waiting': '{count} чекають',
 	'{device} · passkey': '{device} · ключ входу',
 	'{machine} is asleep or unreachable': '{machine} спить або недоступна',
 	'{machine} is on and awake': '{machine} увімкнена й не спить',
@@ -6052,7 +6102,7 @@ const english: Partial<Record<MessageKey, string>> = {
 	'How many simulators run at once.': 'Maximum concurrent simulators.',
 	'Toggle done': 'Toggle completion',
 	'Ask Brigadir: «{query}»': 'Ask Brigadir: “{query}”',
-	'Ask about {project}: «{query}»': 'Ask about {project}: “{query}”',
+	'Ask the coordinator of {project}: «{query}»': 'Ask the coordinator of {project}: “{query}”',
 	'Goes to the Keychain, not to the agent.':
 		'Stored in the system key store. The agent never receives the value.',
 	'Got a token': 'Token saved',
@@ -6830,6 +6880,71 @@ export function sectionCount(
 	};
 	const word = locale === 'uk' ? forms[kind][form] : count === 1 ? kind : `${kind}s`;
 	return `${new Intl.NumberFormat(locale).format(count)} ${word}`;
+}
+/** spec/coordinator#propose-tasks: `Create 2 tasks`, four forms for uk. */
+export function createTasksLabel(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other',
+		forms: Record<typeof form, string> =
+			locale === 'uk'
+				? { one: 'задачу', few: 'задачі', many: 'задач', other: 'задачі' }
+				: { one: 'task', few: 'tasks', many: 'tasks', other: 'tasks' };
+	return `${locale === 'uk' ? 'Створити' : 'Create'} ${new Intl.NumberFormat(locale).format(count)} ${forms[form]}`;
+}
+/** spec/coordinator#all-projects: how many projects wait for the person, in the app's own words; four forms for uk. */
+export function coordinatorHeadline(locale: Locale, waiting: number): string {
+	if (!waiting) return locale === 'uk' ? 'Нічого не чекає на тебе' : 'Nothing waits for you';
+	const n = new Intl.NumberFormat(locale).format(waiting),
+		form = new Intl.PluralRules(locale).select(waiting) as 'one' | 'few' | 'many' | 'other';
+	const forms: Record<typeof form, string> =
+		locale === 'uk'
+			? {
+					one: `${n} проєкт чекає на тебе`,
+					few: `${n} проєкти чекають на тебе`,
+					many: `${n} проєктів чекають на тебе`,
+					other: `${n} проєкту чекають на тебе`,
+				}
+			: {
+					one: `${n} project waits for you`,
+					few: `${n} projects wait for you`,
+					many: `${n} projects wait for you`,
+					other: `${n} projects wait for you`,
+				};
+	return forms[form];
+}
+/** spec/coordinator#coordinator-view: the strip's counts — waiting, in progress, completed today; four forms for uk. */
+export function coordinatorCount(
+	locale: Locale,
+	kind: 'waiting' | 'working' | 'completed',
+	count: number
+): string {
+	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other',
+		forms: Record<typeof kind, Record<typeof form, string>> = locale === 'uk'
+			? {
+					waiting: { one: 'чекає', few: 'чекають', many: 'чекають', other: 'чекають' },
+					working: { one: 'у роботі', few: 'у роботі', many: 'у роботі', other: 'у роботі' },
+					completed: {
+						one: 'завершена',
+						few: 'завершені',
+						many: 'завершено',
+						other: 'завершено',
+					},
+				}
+			: {
+					waiting: { one: 'waits', few: 'wait', many: 'wait', other: 'wait' },
+					working: {
+						one: 'in progress',
+						few: 'in progress',
+						many: 'in progress',
+						other: 'in progress',
+					},
+					completed: {
+						one: 'completed',
+						few: 'completed',
+						many: 'completed',
+						other: 'completed',
+					},
+				};
+	return `${new Intl.NumberFormat(locale).format(count)} ${forms[kind][form]}`;
 }
 export function taskCount(locale: Locale, count: number): string {
 	const form = new Intl.PluralRules(locale).select(count);

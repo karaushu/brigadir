@@ -10,6 +10,10 @@ import { TaskLabels } from './task-labels';
 import { NoteChats } from './note-chats';
 import { dispatcher, type Dispatcher } from './bot-dispatch';
 import { recoverBotJoints } from './joint-chat';
+import { Coordinators } from './coordinator';
+import { CoordinatorSummaries } from './coordinator-summary';
+import { CoordinatorWorks } from './coordinator-work';
+import { TaskOrder } from './task-order';
 import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
 import {
 	todoAddTool,
@@ -47,7 +51,9 @@ import { TodoStore } from './todo-store';
 import { TodoReminders, type FiredReminder, type ReminderDelivery } from './todo-reminders';
 import { mergeNoteText } from './note-merge';
 import {
+	baseTree,
 	type AgentTask,
+	type CoordinatorFacts,
 	type NotesChange,
 	type NoteChatChoice,
 	agentRelayLimits,
@@ -358,7 +364,13 @@ import {
 	startVoiceSample,
 } from '@brigadir/transport';
 import { execFile } from 'node:child_process';
-import { listRefs, discoverScopes, readRelayDiff } from '@brigadir/git';
+import {
+	changedFiles,
+	readSnapshots,
+	listRefs,
+	discoverScopes,
+	readRelayDiff,
+} from '@brigadir/git';
 import {
 	fitWindowBounds,
 	panelWindowMinimum,
@@ -1635,6 +1647,16 @@ async function nameBranch(title: string, prompt: string, signal: AbortSignal) {
 	if (!target || quotaExhausted(quota.read(), target.provider)) return '';
 	return writeBranchWords(branchNamePrompt(title, prompt), signal, target);
 }
+/** spec/coordinator#all-projects: the Helper agent writes the overview's text; a disabled provider or an exhausted window — none. */
+const coordinatorSummaries = new CoordinatorSummaries({
+	...(process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}),
+	language: () => (currentLocale() === 'uk' ? 'Ukrainian' : 'English'),
+	write: async (prompt, signal) => {
+		const target = await ghostTarget(signal, null);
+		if (!target || quotaExhausted(quota.read(), target.provider)) return null;
+		return writeHintOneShot(prompt, signal, target, 12_000, 90_000);
+	},
+});
 /** spec/appearance#evolution-redesign: the hint model picks the project icon; a disabled provider or an exhausted window — no pick. */
 const projectIcons = new ProjectIcons({
 	...(process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}),
@@ -1855,7 +1877,10 @@ const notifications = new Notifications({
 		if (input.kind === 'turn-ended') memoryPass(input.task);
 		void slackTaskNotice(input.kind, input.task, request ?? null, input.read);
 	},
-	pendingChanged: () => noticeLog.pendingChanged(),
+	pendingChanged: () => {
+		noticeLog.pendingChanged();
+		coordinators?.changed();
+	},
 });
 // spec/notifications-slack-notes-and-schedules#dock-badge: the tasks whose PR waits for the person count in the Dock badge.
 const prAttention = new PRAttention({
@@ -2408,11 +2433,13 @@ async function createSlackTask(
 		...(launchOptions.length ? { launchOptions } : {}),
 		title: input.title,
 		...(input.thread ? { slackThread: input.thread } : {}),
+		...(input.backlog?.after ? { after: input.backlog.after } : {}),
 		...(startedBy ? { startedBy } : {}),
 		...(attachments.length ? { attachments } : {}),
 	});
 	clients.broadcast('session:event', { key: task, record: null });
-	if (input.start) await launches.request(task);
+	if (input.backlog) void taskOrder.check().catch(() => {});
+	else if (input.start) await launches.request(task);
 	else
 		void noticeLog
 			.addTask({
@@ -2975,6 +3002,9 @@ const makeSlackSessions = () =>
 const slackSessions = makeSlackSessions();
 // spec/composer-steering-queue-and-ghost#quick-question: a quick question from a selection — a separate session of the task's provider, streamed to the window.
 let brigadirMcp: BrigadirChatMcp;
+/** spec/coordinator#coordinator-decisions: set once the Brigadir chats exist. */
+let coordinators: Coordinators | undefined;
+let coordinatorWorks: CoordinatorWorks | undefined;
 const quickAsks = new QuickAsks({
 	guard: (check, signal) => brigadirMcp.guard(check, signal),
 	dataDir: process.env.BRIGADIR_DATA_DIR,
@@ -3282,8 +3312,20 @@ const boards = new Boards(
 	}
 );
 boards.preparations = preparations;
+/** spec/coordinator#task-order: tasks that start after other ones. */
+const taskOrder = new TaskOrder({
+	tasks: async () => (await sessions.workspace()).tasks,
+	save: async (task, after) => {
+		const key = { projectId: task.projectId, id: task.id };
+		await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).updateTask(key, { after });
+		clients.broadcast('session:event', { key, record: null });
+	},
+	start: (task) => launches.request(task),
+});
+sidebarMenus.order = taskOrder;
 // spec/notifications-slack-notes-and-schedules#slack: «Task completed» in Slack; a quiet scheduled run that closed itself is not news.
 boards.onCompleted = (key) => {
+	void taskOrder.check().catch(() => {});
 	// spec/tasks#foreign-branch-release: the copy lets go of a branch other than the task's own.
 	void mainTrees.release(key).catch(() => {});
 	if (!appliedSettings.modules.slack || slack.state().state === 'off') return;
@@ -5265,7 +5307,12 @@ void app.whenReady().then(async () => {
 				)
 			).projects.map(({ id, name, path }) => ({ id, name, path })),
 		openProject: () => visibleProject,
-		facts: () => brigadirFacts(),
+		facts: (project) => brigadirFacts(project ? [project] : undefined),
+		order: async (task, after, expected) => {
+			const set = await taskOrder.set(task, after, expected);
+			return { title: set.task.title, before: set.before, after: set.after };
+		},
+		work: (project) => coordinatorWorks!.text(project ?? '*'),
 		// spec/composer#chat-composer: the chat's files and images live in `assistant/chats/<id>/`.
 		attachments: async (chat, ids) =>
 			new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).resolve(
@@ -5313,6 +5360,19 @@ void app.whenReady().then(async () => {
 					thread: null,
 					alsoProjects: input.alsoProjects,
 					...(input.baseRef ? { baseRef: input.baseRef } : {}),
+					...(input.start === false
+						? {
+								backlog: {
+									after: input.after
+										? await (
+												await SessionStore.at(process.env.BRIGADIR_DATA_DIR)
+											)
+												.task(input.after)
+												.then(({ id, title }) => ({ id, title }))
+										: null,
+								},
+							}
+						: {}),
 				},
 				bot,
 				input.handedOff && bot
@@ -5382,6 +5442,48 @@ void app.whenReady().then(async () => {
 			: undefined,
 	};
 	const brigadirChats = new BrigadirChats(chatDeps);
+	coordinatorWorks = new CoordinatorWorks({
+		tasks: async () => (await sessions.workspace()).tasks,
+		files: async (task) => {
+			const doc = await readSnapshots(await SessionStore.at(process.env.BRIGADIR_DATA_DIR), task);
+			if (!doc) return null;
+			const files: string[] = [],
+				folders: Record<string, string> = {};
+			for (const scope of doc.scopes) {
+				if (scope.available === false) continue;
+				const before = baseTree(doc, scope.id, task.changeBase),
+					after = doc.checkpoints
+						.findLast((point) => point.trees.some((tree) => tree.scopeId === scope.id))
+						?.trees.find((tree) => tree.scopeId === scope.id);
+				// A scope's id is its folder's; the repo is the same in every copy.
+				const repo = scope.kind === 'root' ? 'root' : scope.name;
+				folders[repo] = scope.path;
+				if (before && after && before.tree !== after.tree)
+					for (const file of await changedFiles(scope, before.tree, after.tree))
+						files.push(`${repo}\0${file.path}`);
+			}
+			return { files, folders };
+		},
+		records: async (task, afterSeq) => (await sessions.read(task, afterSeq)).records,
+		orders: () => brigadirChats.orders(),
+	});
+	void taskOrder.check().catch(() => {});
+	coordinators = new Coordinators({
+		chats: brigadirChats,
+		pending: () =>
+			notifications.pendingNotices().map(({ id, task, title }) => ({
+				task,
+				title,
+				request: decodeURIComponent(id.slice(id.lastIndexOf('/') + 1)),
+			})),
+		records: async (task) => {
+			const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR);
+			const found = await store.task(task).catch(() => null);
+			// A worker's question stands on its foreman's card in Now, not in the chat.
+			if (!found || found.crewTaskId) return null;
+			return (await sessions.read(task)).records;
+		},
+	});
 	/** The bots as last read, for what must answer at once (the agent a bot chat runs). */
 	let knownBots: Bot[] = [];
 	const botChats = new Map<string, BrigadirChats>();
@@ -6027,6 +6129,13 @@ void app.whenReady().then(async () => {
 	handle('brigadir:list', () => brigadirChats.list());
 	handle('brigadir:read', async (id: string) => (await chatsFor(id)).read(id));
 	handle('brigadir:create', (project: string | null) => brigadirChats.create(project));
+	handle('brigadir:coordinator', (project: string) => coordinators!.open(project));
+	handle('coordinator:look', (scope: string, facts: CoordinatorFacts) =>
+		coordinatorSummaries.look(scope, facts)
+	);
+	handle('coordinator:work', (scope: string) => coordinatorWorks!.read(scope));
+	handle('coordinator:last', () => coordinatorSummaries.last());
+	handle('coordinator:summary', (facts: CoordinatorFacts) => coordinatorSummaries.summary(facts));
 	handle('brigadir:send', async (id: string, text: string, attachments: string[]) => {
 		// The answer streams by `brigadir:event`; the call returns once the message is on its way. Attachments that are gone or over
 		// the limits refuse the message, so the window keeps its draft.
@@ -6054,10 +6163,13 @@ void app.whenReady().then(async () => {
 	handle('brigadir:delete', async (id: string) => (await chatsFor(id)).remove(id));
 	handle(
 		'brigadir:answer',
-		async (chat: string, card: string, action: string, value: string | null) =>
-			action === 'joint' && value
-				? (await chatsFor(chat)).jointAction(chat, card, value)
-				: (await chatsFor(chat)).answer(chat, card, action, value ?? undefined)
+		async (chat: string, card: string, action: string, value: string | null) => {
+			const chats = await chatsFor(chat);
+			if (action === 'joint' && value) return chats.jointAction(chat, card, value);
+			// spec/coordinator#task-order: `Undo` of an order, also from a phone.
+			if (action === 'cancel' && (await chats.undoOrder(chat, card))) return true;
+			return chats.answer(chat, card, action, value ?? undefined);
+		}
 	);
 	handle('brigadir:undo', async (chat: string, card: string) =>
 		(await chatsFor(chat)).undo(chat, card)
@@ -7435,7 +7547,8 @@ void app.whenReady().then(async () => {
 			const chats = chatsOf(id);
 			const list = (await chats.list()).chats;
 			if (chat && chat !== 'first') {
-				if (!list.some((c) => c.id === chat)) throw Error('Missing chat');
+				if (!list.some((c) => c.id === chat) && !(await chats.exists(chat)))
+					throw Error('Missing chat');
 				return chat;
 			}
 			return list.at(-1)?.id ?? (await chats.create()).id;

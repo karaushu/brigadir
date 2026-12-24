@@ -1,0 +1,258 @@
+/**
+ * spec/remote-access-and-mobile#phone-bots, spec/coordinator#coordinator-phone: a conversation with Brigadir, a bot or a coordinator — the
+ * computer chat's journal as rows, its cards, and the field with Send and Stop.
+ */
+import { useCallback, useMemo, useState, type ReactNode } from 'react';
+import {
+	brigadirCards,
+	promptDisplayText,
+	t,
+	type BrigadirCard,
+	type JointChat,
+	type Locale,
+} from '@brigadir/core';
+import { Button, StatusIcon } from '../../renderer/ui/Controls';
+import { Glyph } from '../../renderer/ui/Glyph';
+import { Rows } from '../../renderer/ui/Rows';
+import { markdown } from '../../renderer/markdown';
+import { agentFailure, installLabel } from '../../renderer/agent-install';
+import type { useBrigadirChat } from '../../renderer/brigadir-data';
+import { toolTitle, turns, type Part } from '../../renderer/brigadir-turns';
+import { Loading } from '../ui/Loading';
+import { useMobile, useOffline } from '../store';
+import { BotCard } from './BotCards';
+import { CommentBox } from './CommentBox';
+import { openTextLink } from './links';
+import s from '../screens/Bots.module.css';
+import screen from '../screens/Screen.module.css';
+import c from './Chat.module.css';
+
+type Row =
+	| { id: string; kind: 'prompt'; text: string }
+	| { id: string; kind: 'part'; part: Exclude<Part, { kind: 'card' }> }
+	| { id: string; kind: 'card'; card: BrigadirCard }
+	| { id: string; kind: 'busy'; text: string }
+	| { id: string; kind: 'node'; node: ReactNode };
+const seconds = (ms: number) => `${Math.max(1, Math.round(ms / 1000))}s`;
+function Answer({ text }: { text: string }) {
+	const html = useMemo(() => markdown.render(text), [text]);
+	return <div className={c.answer} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+export function Conversation({
+	chatId,
+	chat,
+	owner,
+	joint,
+	title,
+	placeholder,
+	disabled = false,
+	first,
+	intro,
+	footer,
+	show = null,
+	draft,
+	tabbed = false,
+	locale,
+	send: post,
+}: {
+	/** null — a chat its first message makes. */ chatId: string | null;
+	chat: ReturnType<typeof useBrigadirChat>;
+	/** The bot whose pause counts. */ owner: string;
+	joint?: JointChat | undefined;
+	/** The chat's title, for a joint chat's summary. */ title: string;
+	placeholder: string;
+	disabled?: boolean;
+	/** In place of the log while there is no chat. */ first?: ReactNode;
+	/** Over the log until the person writes. */ intro?: ReactNode;
+	/** After the last turn. */ footer?: ReactNode;
+	/** The card to bring into view; a new object each time. */ show?: { card: string } | null;
+	draft?: { text: string } | null;
+	/** The tab bar stands under it. */ tabbed?: boolean;
+	locale: Locale;
+	/** Sends the message; a refused one stays in the field. */ send(text: string): Promise<void>;
+}) {
+	const state = useMobile((value) => value.bots),
+		workspace = useMobile((value) => value.workspace),
+		offline = useOffline(),
+		paused = state?.bots.find((item) => item.bot.id === owner)?.bot.paused ?? false;
+	const [error, setError] = useState<'send' | 'bot' | null>(null);
+	const rows = useMemo((): Row[] => {
+		if (!chat.rows) return [];
+		const cards = new Map(brigadirCards(chat.rows).map((card) => [card.id, card]));
+		const { tasks = [], projects = [] } = workspace ?? {},
+			bots = (state?.bots ?? []).map((item) => item.bot);
+		const answers: Row[] = turns(chat.rows).flatMap((turn): Row[] => [
+			...(turn.prompt
+				? [
+						{
+							id: `p${turn.prompt.seq}`,
+							kind: 'prompt' as const,
+							text: promptDisplayText(
+								turn.prompt.text,
+								turn.prompt.attachments ?? [],
+								tasks,
+								[],
+								projects,
+								bots
+							),
+						},
+					]
+				: []),
+			...turn.parts.flatMap((part): Row[] => {
+				if (part.kind === 'card') {
+					const card = cards.get(part.id);
+					return card ? [{ id: `card-${card.id}`, kind: 'card', card }] : [];
+				}
+				if (part.kind === 'tool' && !toolTitle(locale, part)) return [];
+				if (part.kind === 'row' && part.row.kind !== 'done' && part.row.kind !== 'failed')
+					return [];
+				return [{ id: part.key, kind: 'part', part }];
+			}),
+		]);
+		// The first words stand until the person writes, over the cards that already wait.
+		const out: Row[] = [
+			...(intro && !chat.rows.some((row) => row.kind === 'prompt')
+				? [{ id: 'intro', kind: 'node' as const, node: intro }]
+				: []),
+			...answers,
+		];
+		if (chat.busy)
+			out.push({
+				id: 'busy',
+				kind: 'busy',
+				text: installLabel(locale, chat.rows.at(-1)) ?? t(locale, 'Working'),
+			});
+		if (footer) out.push({ id: 'footer', kind: 'node', node: footer });
+		return out;
+	}, [chat.rows, chat.busy, workspace, state, locale, intro, footer]);
+	const render = useCallback(
+		(row: Row) => (
+			<div className={c.row}>
+				{row.kind === 'prompt' ? (
+					<div className={c.user} data-user-message>
+						{row.text}
+					</div>
+				) : row.kind === 'card' ? (
+					<BotCard card={row.card} chat={chatId!} joint={joint} title={title} locale={locale} />
+				) : row.kind === 'node' ? (
+					row.node
+				) : row.kind === 'busy' ? (
+					<div className={s.foot} role="status">
+						<StatusIcon status="working" label={t(locale, 'Working')} size={16} />
+						{row.text}
+					</div>
+				) : row.part.kind === 'text' ? (
+					<Answer text={row.part.text} />
+				) : row.part.kind === 'tool' ? (
+					<div className={s.foot} data-bot-tool={row.part.status}>
+						<Glyph
+							name={
+								row.part.status === 'completed'
+									? 'tick'
+									: row.part.status === 'failed'
+										? 'agent-failed'
+										: 'agent-run'
+							}
+							size={14}
+						/>
+						{toolTitle(locale, row.part)}
+					</div>
+				) : row.part.kind === 'row' && row.part.row.kind === 'done' ? (
+					<div className={s.foot} data-bot-done>
+						{t(locale, row.part.row.stopped ? 'Stopped' : 'Done')} ·{' '}
+						{seconds(row.part.row.milliseconds)}
+					</div>
+				) : row.part.kind === 'row' && row.part.row.kind === 'failed' ? (
+					<div className={s.foot} data-failed role="alert">
+						<Glyph name="agent-failed" size={14} />
+						{agentFailure(locale, row.part.row.message)}
+					</div>
+				) : null}
+			</div>
+		),
+		[locale, chatId, joint, title]
+	);
+	const send = async (text: string) => {
+		setError(null);
+		try {
+			await post(text);
+			return true;
+		} catch {
+			setError('send');
+			return false;
+		}
+	};
+	const [shows, setShows] = useState(0),
+		[shown, setShown] = useState(show);
+	if (show !== shown) {
+		setShown(show);
+		setShows(shows + 1);
+	}
+	return (
+		<>
+			{/* A link never navigates the app away: that would end the signed-in page. */}
+			<div className={c.log} data-chat onClick={openTextLink}>
+				{!chatId ? (
+					first
+				) : chat.rows ? (
+					<Rows
+						rows={rows}
+						render={render}
+						label={t(locale, 'Chat')}
+						alignBottom
+						followOutput
+						estimatedHeight={54}
+						bottomInset={7}
+						locale={locale}
+						{...(show ? { targetId: `card-${show.card}`, targetKey: shows } : {})}
+					/>
+				) : (
+					!offline && <Loading locale={locale} />
+				)}
+			</div>
+			{error && (
+				<p className={s.composeError} role="alert">
+					{t(
+						locale,
+						error === 'send' ? 'Could not send the message.' : 'Could not change the bot.'
+					)}
+				</p>
+			)}
+			<div className={screen.bottom} data-clear data-tabbed={tabbed || undefined}>
+				{paused ? (
+					<div className={screen.bottomAction} data-size="xl">
+						<Button
+							disabled={offline}
+							onClick={() => {
+								setError(null);
+								void window.brigadir
+									.botAction({ kind: 'pause', id: owner, paused: false })
+									.catch(() => setError('bot'));
+							}}>
+							{t(locale, 'Resume bot')}
+						</Button>
+					</div>
+				) : (
+					<CommentBox
+						locale={locale}
+						disabled={offline || disabled}
+						label="Send"
+						placeholder={placeholder}
+						stop={
+							chat.busy && chatId
+								? {
+										steers: !!joint,
+										run: () => void window.brigadir.stopBrigadirChat(chatId).catch(() => {}),
+									}
+								: undefined
+						}
+						draft={draft ?? null}
+						replyTo={null}
+						cancelReply={() => {}}
+						send={send}
+					/>
+				)}
+			</div>
+		</>
+	);
+}

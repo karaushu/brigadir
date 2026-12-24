@@ -102,6 +102,7 @@ const page = (id: string) =>
 			id={id}
 			projects={[]}
 			tasks={tasks}
+			onSearch={() => {}}
 			onOpenTask={() => {}}
 		/>
 	);

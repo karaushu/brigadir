@@ -22,12 +22,17 @@ export { todoRemindOf };
 import type { Dispatcher, HandoffTools } from './bot-dispatch';
 import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
 import { statSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { MemorySave, MemorySaved } from './brigadir-memory';
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicJson, readDocument, safePath } from '@brigadir/persistence';
-import { brigadirChatTools, botChatTools, botDroppedTools } from '@brigadir/host/brigadir-tools';
+import {
+	brigadirChatTools,
+	botChatTools,
+	botDroppedTools,
+	coordinatorTools,
+} from '@brigadir/host/brigadir-tools';
 import {
 	AgentTransport,
 	failureMessage,
@@ -53,6 +58,18 @@ import {
 	brigadirChatFollowUp,
 	brigadirChatPrompt,
 	brigadirChatTitle,
+	coordinatorChatId,
+	coordinatorHistory,
+	decisionCards,
+	chosenTasks,
+	isAllCoordinatorChat,
+	proposedAfter,
+	type OrderCard,
+	type ProposedTask,
+	type TaskAfter,
+	type TasksCard,
+	isCoordinatorChat,
+	type DecisionCard,
 	setupInProgress,
 	brigadirChatLimits,
 	changeSetting,
@@ -133,7 +150,9 @@ export type BrigadirChatDeps = {
 	/** The project the window shows, the chat's working directory. */
 	openProject(): string | null;
 	/** Brigadir's tasks as the Slack agent gets them, and the tasks to find by id or title. */
-	facts(): Promise<{ text: string; tasks: { projectId: string; id: string; title: string }[] }>;
+	facts(
+		/** Only this project's tasks (a coordinator). */ project?: string
+	): Promise<{ text: string; tasks: { projectId: string; id: string; title: string }[] }>;
 	choice(): BrigadirChatChoice;
 	today(): string;
 	createTask(input: {
@@ -145,7 +164,17 @@ export type BrigadirChatDeps = {
 		title: string;
 		prompt: string;
 		baseRef: string | null;
+		/** False — the task stays in the backlog, to start by itself `after` another one or by the person. */ start?: boolean;
+		after?: TaskKey | null;
 	}): Promise<TaskKey>;
+	/** spec/coordinator#task-order: sets what a backlog task waits for; what it waited for before. `expected` — only while it is this. */
+	order?(
+		task: TaskKey,
+		after: TaskKey | null,
+		expected?: TaskAfter | null
+	): Promise<{ title: string; before: TaskAfter | null; after: TaskAfter | null }>;
+	/** spec/coordinator#shared-files: what a coordinator is told besides the tasks. */
+	work?(project: string | null): Promise<string>;
 	sendToTask(task: TaskKey, text: string): Promise<string>;
 	askTask(
 		task: TaskKey,
@@ -228,6 +257,7 @@ function collectAnswer(events: AgentEvent[], handoff: boolean) {
 	return answer.trim() || null;
 }
 type Live = {
+	/** The agent session went on from the journal's. */ resumed?: boolean;
 	joint?: JointTurn;
 	output?: AgentEvent[];
 	restricted?: boolean;
@@ -351,6 +381,8 @@ export class BrigadirChats {
 		const names = await readdir(join(this.deps.root, 'chats')).catch(() => [] as string[]);
 		const all: BrigadirChatMeta[] = [];
 		for (const name of names) {
+			// spec/coordinator#coordinator-chat: a coordinator's chat lives on its project's screen, not in the list.
+			if (isCoordinatorChat(name)) continue;
 			const meta = await this.meta(name).catch(() => null);
 			if (meta) all.push(meta);
 		}
@@ -454,6 +486,50 @@ export class BrigadirChats {
 		await this.broadcastList();
 		return meta;
 	}
+	// ---------- the coordinators' chats ----------
+	/** spec/coordinator#coordinator-chat: the project's permanent chat; the first call makes it. */
+	async coordinator(project: string): Promise<BrigadirChatMeta> {
+		const id = coordinatorChatId(project, (text) =>
+				createHash('sha256').update(text).digest('hex')
+			),
+			known = await this.meta(id).catch(() => null);
+		if (known) return known;
+		// `*`: the coordinator of all projects.
+		const owner =
+			project === '*'
+				? { name: 'All projects' }
+				: (await this.deps.projects()).find((item) => item.id === project);
+		if (!owner) throw new Error('This project is gone.');
+		const now = new Date().toISOString(),
+			meta: BrigadirChatMeta = {
+				id,
+				title: brigadirChatTitle(owner.name),
+				createdAt: now,
+				updatedAt: now,
+				archived: false,
+				...(project === '*' ? {} : { project }),
+			};
+		await this.writeMeta(meta);
+		return meta;
+	}
+	/** The coordinators' chats made so far. */
+	async coordinators(): Promise<BrigadirChatMeta[]> {
+		const names = await readdir(join(this.deps.root, 'chats')).catch(() => [] as string[]),
+			metas = await Promise.all(
+				names.filter(isCoordinatorChat).map((name) => this.meta(name).catch(() => null))
+			);
+		return metas.filter((meta) => meta !== null);
+	}
+	async decisions(chat: string): Promise<DecisionCard[]> {
+		await this.writes.get(chat)?.catch(() => {});
+		return decisionCards(await this.rows(chat));
+	}
+	async postDecision(chat: string, card: DecisionCard) {
+		await this.card(chat, card);
+	}
+	async exists(id: string) {
+		return !!(await this.meta(id).catch(() => null));
+	}
 	// Serialize the Helper's title with exchange checkpoints so neither can restore stale metadata.
 	private updateMeta(id: string, change: (meta: BrigadirChatMeta) => BrigadirChatMeta) {
 		const work = (this.writes.get(id) ?? Promise.resolve())
@@ -470,10 +546,16 @@ export class BrigadirChats {
 		this.writes.set(id, work);
 		return work;
 	}
+	/** spec/coordinator#coordinator-chat: the permanent chat keeps its name and place. */
+	private keepsCoordinator(id: string) {
+		if (isCoordinatorChat(id)) throw new Error('A coordinator’s chat is permanent.');
+	}
 	async rename(id: string, title: string) {
+		this.keepsCoordinator(id);
 		await this.updateMeta(id, (meta) => ({ ...meta, title: brigadirChatTitle(title) }));
 	}
 	async archive(id: string) {
+		this.keepsCoordinator(id);
 		if (this.exchanges.has(id)) await this.stop(id);
 		this.close(id);
 		await this.updateMeta(id, (meta) => ({ ...meta, archived: true }));
@@ -483,6 +565,7 @@ export class BrigadirChats {
 		await this.updateMeta(id, (meta) => ({ ...meta, archived: false }));
 	}
 	async remove(id: string) {
+		this.keepsCoordinator(id);
 		if (this.exchanges.has(id)) await this.stop(id);
 		this.close(id);
 		await this.writes.get(id)?.catch(() => {});
@@ -885,7 +968,8 @@ export class BrigadirChats {
 			? (await this.readAttachments(id, attachmentIds)).map((item) => item.attachment)
 			: [];
 		const joint = this.deps.dispatcher?.joint;
-		if (joint && !meta.voice && (meta.joint || message.includes('@'))) {
+		// spec/coordinator#coordinator-chat: a joint chat would take the permanent chat over.
+		if (joint && !meta.voice && !isCoordinatorChat(id) && (meta.joint || message.includes('@'))) {
 			const owner = (await this.deps.bot?.())?.id ?? brigadirBotId;
 			const others = addresses(
 				message,
@@ -1105,7 +1189,15 @@ export class BrigadirChats {
 					? this.startServer(chat, rows, projects)
 					: this.start(chat, choice, rows, restricted ? [] : scope ? [scope] : projects));
 			const bot = await this.deps.bot?.();
-			const facts = await this.deps.facts().catch(() => ({ text: '', tasks: [] }));
+			// A removed project's coordinator goes on as a plain chat.
+			const coordinates = isAllCoordinatorChat(id) || (!!scope && isCoordinatorChat(id));
+			const facts = await this.deps
+				.facts(coordinates ? scope?.id : undefined)
+				.catch(() => ({ text: '', tasks: [] }));
+			const work = coordinates
+				? ((await this.deps.work?.(scope?.id ?? null).catch(() => '')) ?? '')
+				: '';
+			if (work) facts.text = `${facts.text}\nThe order and shared files:\n${work}`;
 			// spec/composer#chat-composer: task and project pills become their names and ids; attachments go as blocks where their pills stand.
 			const said = mentionNamesText(
 				text,
@@ -1144,6 +1236,9 @@ export class BrigadirChats {
 							projects.find((item) => item.id === this.deps.openProject())?.name ??
 							null,
 						...(scope ? { scoped: true } : {}),
+						...(coordinates
+							? { coordinator: { history: chat.resumed ? '' : coordinatorHistory(rows) } }
+							: {}),
 						projects: (scope ? [scope] : projects).map(({ name, path }) => ({ name, path })),
 						facts: facts.text,
 						settings: bot ? '' : settingsRegistryText(this.deps.settings()),
@@ -1259,7 +1354,13 @@ export class BrigadirChats {
 				this.live.get(chat.id) === chat
 					? this.tool(chat.id, method, params, signal)
 					: Promise.reject(new Error('Chat closed')),
-			chat.joint || chat.restricted ? replyDrop : this.deps.bot ? botDroppedTools : [],
+			chat.joint || chat.restricted
+				? replyDrop
+				: this.deps.bot
+					? botDroppedTools
+					: isCoordinatorChat(chat.id)
+						? []
+						: coordinatorTools,
 			chat.joint?.tool
 		);
 		const access =
@@ -1281,25 +1382,33 @@ export class BrigadirChats {
 		const additionalDirectories = projects
 			.filter((item) => item.path !== cwd && available(item))
 			.map((item) => item.path);
-		const transport = await AgentTransport.start({
-			provider: choice.provider,
-			cwd,
-			signal: chat.controller.signal,
-			mcpServers: [mcp],
-			...(additionalDirectories.length ? { additionalDirectories } : {}),
-			...(this.deps.adapter ? { adapter: this.deps.adapter } : {}),
-			...(resume ? { resumeSessionId: resume } : {}),
-			requestPermission: async (request) => this.permission(request),
-			...access,
-			preapprove: (request) => {
-				if (access && ['execute', 'read', 'search', 'list'].includes(request.tool.category ?? ''))
-					return null;
-				const call = mcpCall(request.tool);
-				return call?.server === 'brigadir'
-					? (request.options.find((option) => option.kind === 'allow_once')?.id ?? null)
-					: null;
-			},
-			onEvent: (event) => this.event(chat, event),
+		const open = (resume: string | undefined) =>
+			AgentTransport.start({
+				provider: choice.provider,
+				cwd,
+				signal: chat.controller.signal,
+				mcpServers: [mcp],
+				...(additionalDirectories.length ? { additionalDirectories } : {}),
+				...(this.deps.adapter ? { adapter: this.deps.adapter } : {}),
+				...(resume ? { resumeSessionId: resume } : {}),
+				requestPermission: async (request) => this.permission(request),
+				...access,
+				preapprove: (request) => {
+					if (access && ['execute', 'read', 'search', 'list'].includes(request.tool.category ?? ''))
+						return null;
+					const call = mcpCall(request.tool);
+					return call?.server === 'brigadir'
+						? (request.options.find((option) => option.kind === 'allow_once')?.id ?? null)
+						: null;
+				},
+				onEvent: (event) => this.event(chat, event),
+			});
+		chat.resumed = !!resume;
+		const transport = await open(resume).catch((error) => {
+			// spec/coordinator#coordinator-agent: the chat outlives its sessions; one that is gone gives way to a new one.
+			if (!resume || !isCoordinatorChat(chat.id) || chat.controller.signal.aborted) throw error;
+			chat.resumed = false;
+			return open(undefined);
 		});
 		chat.transport = transport;
 		chat.choice = choice;
@@ -1628,8 +1737,21 @@ export class BrigadirChats {
 			}
 		});
 	}
+	/** spec/coordinator#task-order: the task waits for what it waited for before; false — this is no order to undo. */
+	async undoOrder(chat: string, card: string): Promise<boolean> {
+		const found = brigadirCards(await this.rows(chat)).find((item) => item.id === card);
+		if (found?.type !== 'order' || found.state !== 'done' || !this.deps.order) return false;
+		await this.deps.order(
+			found.task,
+			found.before && { projectId: found.task.projectId, id: found.before.id },
+			found.after
+		);
+		await this.card(chat, { ...found, state: 'undone' });
+		return true;
+	}
 	/** `Undo` on a setting card: the old value goes back while the setting still has the new one. */
 	async undo(chat: string, card: string) {
+		if (await this.undoOrder(chat, card)) return;
 		const found = brigadirCards(await this.rows(chat)).find((item) => item.id === card);
 		if (found?.type !== 'setting' || found.state !== 'done') throw new Error('Nothing to undo');
 		const settings = this.deps.settings();
@@ -1903,6 +2025,10 @@ export class BrigadirChats {
 			}
 			case 'create_task':
 				return this.proposeTask(chat, args, signal);
+			case 'propose_tasks':
+				return this.proposeTasks(chat, args, signal);
+			case 'task_after':
+				return this.orderTask(chat, str('task'), str('after') || null, str('reason'));
 			case 'send_to_task':
 				return this.deps.sendToTask(await this.taskOf(str('task')), str('text'));
 			case 'ask_task':
@@ -2334,6 +2460,140 @@ export class BrigadirChats {
 		void approval.catch(() => {});
 		await handoff.proposed?.();
 		return 'Proposed. The task waits for approval in Brigadir. Continue without waiting.';
+	}
+	/** spec/coordinator#propose-tasks: a split on one card; the person picks what to create. */
+	private async proposeTasks(chat: string, args: Record<string, unknown>, signal: AbortSignal) {
+		if (!isCoordinatorChat(chat)) throw new Error('Only a coordinator proposes several tasks.');
+		const projects = await this.deps.projects(),
+			own = (await this.meta(chat))?.project,
+			named = typeof args.project === 'string' ? args.project.trim().toLowerCase() : '',
+			project = projects.find((item) =>
+				own ? item.id === own : item.id === args.project || item.name.toLowerCase() === named
+			);
+		if (!project)
+			throw new Error(
+				`Name the project. Projects: ${projects.map((item) => item.name).join(', ')}`
+			);
+		const items: ProposedTask[] = [],
+			asked = Array.isArray(args.tasks) ? args.tasks.filter(isRecord) : [];
+		for (const item of asked) {
+			const title = String(item.title ?? '').slice(0, 80),
+				after = typeof item.after === 'string' ? item.after.trim() : '',
+				earlier = items.findIndex((one) => one.title.toLowerCase() === after.toLowerCase());
+			let first: number | TaskAfter | undefined;
+			if (after && earlier >= 0) first = earlier;
+			else if (after) {
+				const key = await this.taskOf(after);
+				if (key.projectId !== project.id) throw new Error(`${after} is a task of another project.`);
+				const found = (await this.deps.facts()).tasks.find((one) => one.id === key.id);
+				first = { id: key.id, title: found?.title ?? after };
+			}
+			items.push({
+				title,
+				prompt: String(item.prompt ?? ''),
+				start: item.start === 'backlog' ? 'backlog' : 'now',
+				chosen: item.optional !== true,
+				...(first !== undefined ? { after: first } : {}),
+				...(typeof item.note === 'string' && item.note.trim()
+					? { note: item.note.trim().slice(0, 300) }
+					: {}),
+			});
+		}
+		if (!items.length) throw new Error('Name at least one task.');
+		const card: TasksCard = {
+			type: 'tasks',
+			id: randomUUID(),
+			project: project.name,
+			title: String(args.title ?? '').slice(0, 120),
+			items,
+			state: 'proposed',
+		};
+		const row = await this.card(chat, card);
+		const { action, value } = await this.wait(chat, card.id, signal, {
+			kind: 'proposal',
+			chat,
+			id: card.id,
+			title: card.title,
+			project: card.project,
+			prompt: items.map((item) => `- ${item.title}`).join('\n'),
+			at: row.at,
+		});
+		const chosen = chosenTasks(card, value);
+		if (action !== 'start' || signal.aborted || !chosen.length) {
+			await this.card(chat, { ...card, state: 'declined' });
+			return 'declined';
+		}
+		await this.checkPause();
+		signal.throwIfAborted();
+		const origin = await this.meta(chat);
+		// One after another: a later task may wait for an earlier one.
+		for (const index of chosen) {
+			const item = items[index]!,
+				after = proposedAfter(items, index, chosen),
+				first =
+					typeof after === 'number'
+						? items[after]!.task
+						: after && { ...after, projectId: project.id };
+			try {
+				item.task = await this.deps.createTask({
+					...(origin ? { chat: origin } : {}),
+					projectId: project.id,
+					alsoProjects: [],
+					title: item.title,
+					prompt: item.prompt,
+					baseRef: null,
+					// A task whose first one could not be created waits in the backlog for the person.
+					start: item.start === 'now' && after === null,
+					after: first ? { projectId: first.projectId, id: first.id } : null,
+				});
+			} catch {
+				item.failed = true;
+			}
+		}
+		await this.card(chat, {
+			...card,
+			items: items.map((item, index) => ({ ...item, chosen: chosen.includes(index) })),
+			state: 'created',
+		});
+		return {
+			created: items.flatMap((item) =>
+				item.task ? [{ id: item.task.id, title: item.title }] : []
+			),
+			failed: items.flatMap((item) => (item.failed ? [item.title] : [])),
+			notChosen: items.flatMap((item, index) => (chosen.includes(index) ? [] : [item.title])),
+		};
+	}
+	/** spec/coordinator#task-order: a backlog task starts after another one, or no longer waits; the card has `Undo`. */
+	private async orderTask(chat: string, ref: string, after: string | null, reason: string) {
+		if (!isCoordinatorChat(chat) || !this.deps.order)
+			throw new Error('Only a coordinator sets the order of tasks.');
+		const task = await this.taskOf(ref),
+			own = (await this.meta(chat))?.project;
+		if (own && task.projectId !== own) throw new Error('This task is of another project.');
+		const set = await this.deps.order(task, after ? await this.taskOf(after) : null);
+		if ((set.before?.id ?? null) === (set.after?.id ?? null)) return 'already so';
+		await this.card(chat, {
+			type: 'order',
+			id: randomUUID(),
+			at: new Date().toISOString(),
+			task,
+			title: set.title,
+			after: set.after,
+			before: set.before,
+			reason: reason.slice(0, 300),
+			state: 'done',
+		});
+		return set.after
+			? `«${set.title}» starts by itself after «${set.after.title}» is completed.`
+			: `«${set.title}» no longer waits; it stays in the backlog.`;
+	}
+	/** The orders set in the coordinators' chats, in their latest state. */
+	async orders(): Promise<{ chat: string; card: OrderCard }[]> {
+		const found: { chat: string; card: OrderCard }[] = [];
+		for (const { id } of await this.coordinators())
+			for (const card of brigadirCards(await this.rows(id)))
+				if (card.type === 'order') found.push({ chat: id, card });
+		return found;
 	}
 	private async approveTask(
 		chat: string,

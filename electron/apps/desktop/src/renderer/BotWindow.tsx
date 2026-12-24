@@ -13,11 +13,13 @@ import {
 	type Project,
 	type SettingsTab,
 } from '@brigadir/core';
-import { Button } from './ui/Controls';
+import { Button, IconButton } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { jointLabel } from '@brigadir/core';
 import { JointIcon, BotIcon } from './ui/ProjectIcon';
 import { ResizeHandle } from './ui/ResizeHandle';
+import { ScreenHead } from './ui/ScreenHead';
+import { TitlebarTools } from './ProjectBoard';
 
 import { toastError } from './ui/Toast';
 import { useCommandShortcut } from './ui/use-command-shortcut';
@@ -26,15 +28,14 @@ import { FindSuggestions } from './ui/SuggestionRow';
 import { TriggerProvider } from './BotTriggers';
 import { BotPanel } from './BotPanel';
 import { LayoutSwitch } from './LayoutSwitch';
-import chat from './BrigadirChat.module.css';
 import s from './BotWindow.module.css';
 import { botName } from './bots-data';
 
 /** spec/bots#main-area: the chat column hidden by the person, per bot, for this run of the app. */
 const chatHidden = new Set<string>();
 /**
- * spec/bots#main-area: a bot's window — the 48 px title strip over the chat and the panel (the bot's 20 px icon, the chat's title, the bot's
- * name under it, `New chat`, the layout control), the Brigadir chat's log and composer, and the bot panel with `ui/ResizeHandle` on its left
+ * spec/bots#main-area: a bot's window — the screen's head over the chat and the panel (the chat's title, the bot's icon and name under it, `New chat`,
+ * `Open Settings` in Brigadir's, the layout control), the Brigadir chat's log and composer, and the bot panel with `ui/ResizeHandle` on its left
  * edge (320–500, `Home` = 320, `End` = 500). Width, visibility and tab are the bot's (`bot.json`).
  */
 export function BotWindow({
@@ -45,7 +46,6 @@ export function BotWindow({
 	slot,
 	chat: chatId,
 	ask,
-	scope,
 	request,
 	project,
 	projects,
@@ -55,6 +55,7 @@ export function BotWindow({
 	onOpenSettings,
 	onOpenTask,
 	onIcon,
+	onSearch,
 }: {
 	locale: Locale;
 	bots: readonly BotView[];
@@ -63,7 +64,6 @@ export function BotWindow({
 	slot: number;
 	chat: string | null;
 	ask: string | null;
-	scope: string | null;
 	/** A tab the panel opens on once (`Bot settings`, `Brigadir memory`). */
 	request: { tab: BotPanelTab; lit?: string | null; at: number } | null;
 	project: string | null;
@@ -74,6 +74,7 @@ export function BotWindow({
 	onOpenSettings(target: { tab: SettingsTab; setting?: string; module?: 'slack' }): void;
 	onOpenTask(task: { projectId: string; id: string }): void;
 	onIcon(anchor: HTMLElement | null): void;
+	onSearch(): void;
 }) {
 	const { bot } = view,
 		shortcut = useCommandShortcut();
@@ -172,17 +173,19 @@ export function BotWindow({
 			}}
 			onOpenTask={onOpenTask}>
 			<section className={s.window} aria-label={name} data-bot-window={bot.id}>
-				<header className={`${chat.head} ${s.strip}`} data-size="m">
-					{meta?.joint ? (
-						<JointIcon members={meta.joint.members} bots={bots} />
-					) : (
-						<BotIcon bot={bot} size={20} slot={slot} />
-					)}
-					<span className={`${chat.titles} ${s.titles}`}>
-						<strong>{title}</strong>
-						{second && <small>{second}</small>}
-					</span>
-					<span className={s.gap} />
+				<ScreenHead
+					title={title}
+					facts={
+						<>
+							{meta?.joint ? (
+								<JointIcon members={meta.joint.members} bots={bots} />
+							) : (
+								<BotIcon bot={bot} size={16} slot={slot} />
+							)}
+							<span>{second ?? t(locale, 'Bots')}</span>
+						</>
+					}
+					tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}>
 					{!meta?.joint && showChat && (
 						<FindSuggestions
 							locale={locale}
@@ -191,10 +194,17 @@ export function BotWindow({
 						/>
 					)}
 					{(chatId || bot.id === brigadirBotId) && (
-						<Button variant="ghost" onClick={() => onOpenChat(null)}>
+						<Button onClick={() => onOpenChat(null)}>
 							<Glyph name="plus" size={13} />
-							{t(locale, 'New chat')}
+							<span data-head-label>{t(locale, 'New chat')}</span>
 						</Button>
+					)}
+					{bot.id === brigadirBotId && (
+						<IconButton
+							label={t(locale, 'Open Settings')}
+							onClick={() => onOpenSettings({ tab: 'appearance' })}>
+							<Glyph name="settings" size={16} />
+						</IconButton>
 					)}
 					<LayoutSwitch
 						locale={locale}
@@ -215,7 +225,7 @@ export function BotWindow({
 						onReset={() => save({ width: botPanelWidth.default })}
 						onColumns={() => {}}
 					/>
-				</header>
+				</ScreenHead>
 				<div className={s.body} data-bot-split={(showChat && showPanel) || undefined}>
 					{showChat && (
 						<BrigadirChat
@@ -231,7 +241,6 @@ export function BotWindow({
 							chat={chatId}
 							ask={ask}
 							project={exampleProject}
-							scope={scope}
 							projects={projects}
 							onOpenChat={onOpenChat}
 							onOpenSettings={onOpenSettings}

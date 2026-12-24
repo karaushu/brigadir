@@ -40,6 +40,7 @@ import type { Sessions } from './sessions';
 import type { Files } from './files';
 import type { Browsers } from './browser';
 import type { LaunchQueue } from './launch-queue';
+import type { TaskOrder } from './task-order';
 import type { TaskArchives } from './task-archive';
 import { personMoveRefusal } from './move-worktree';
 const name = (key: TaskKey) => `${key.projectId}/${key.id}`;
@@ -48,6 +49,8 @@ export class SidebarMenus {
 	boards?: Boards;
 	preparations?: Preparations;
 	archives?: TaskArchives;
+	/** spec/coordinator#task-order: a backlog task that starts after another one. */
+	order?: Pick<TaskOrder, 'set'>;
 	/** spec/notifications-slack-notes-and-schedules#schedules: whether the schedules module is on — the task menu then offers `Repeat…`. */
 	schedules: () => boolean = () => false;
 	/** spec/autonomy#task-level: the global level the task menu's `As in Settings` names, and the one command that changes a task's level. */
@@ -228,6 +231,9 @@ export class SidebarMenus {
 					? [{ id: 'edit', label: 'Edit task…' as const }]
 					: []),
 				...moves,
+				...(this.order && task.status === 'backlog' && task.after
+					? [{ id: 'unwait', label: 'Do not wait for another task' as const }]
+					: []),
 				...(hands.length ? [{ id: 'hand', label: 'Hand to a bot' as const, submenu: hands }] : []),
 				...(this.labels
 					? [
@@ -275,6 +281,10 @@ export class SidebarMenus {
 		if (action === 'pin') return this.act(key, task.pinned ? 'unpin' : 'pin', client);
 		if (action === 'relay') return 'relay';
 		if (action === 'edit') return 'edit';
+		if (action === 'unwait') {
+			await this.order!.set(key, null);
+			return null;
+		}
 		if (action?.startsWith('move:')) {
 			await this.boards!.move(key, action.slice(5) as BoardColumn);
 			return null;
@@ -462,15 +472,22 @@ export class SidebarMenus {
 		id: string,
 		client: Client
 	): Promise<
-		'new-task' | 'ask' | 'main-tree' | 'knowledge' | 'icon' | 'review-notes' | 'removed' | null
+		| 'new-task'
+		| 'coordinator'
+		| 'main-tree'
+		| 'knowledge'
+		| 'icon'
+		| 'review-notes'
+		| 'removed'
+		| null
 	> {
 		const project = await (await SessionStore.at(this.dataDir)).project(id);
 		const action = await this.choose(
 			client,
 			[
 				{ id: 'new-task', label: 'New task' },
-				// spec/settings-modules-and-onboarding#project-chat: a quick read-only chat about this project in the Brigadir section.
-				{ id: 'ask', label: 'Ask about the project…' },
+				// spec/coordinator#coordinator-view
+				{ id: 'coordinator', label: 'Coordinator' },
 				// spec/task-window#repo-line: the main tree's way in; the sidebar has no Repos block.
 				{ id: 'main-tree', label: 'Open main tree' },
 				{ id: 'knowledge', label: 'Project knowledge…' },
@@ -487,7 +504,7 @@ export class SidebarMenus {
 		);
 		if (
 			action === 'new-task' ||
-			action === 'ask' ||
+			action === 'coordinator' ||
 			action === 'main-tree' ||
 			action === 'knowledge' ||
 			action === 'icon' ||

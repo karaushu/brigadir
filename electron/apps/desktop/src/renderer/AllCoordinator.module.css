@@ -1,0 +1,183 @@
+/* spec/coordinator#all-projects: the overview, 860 px at most, and the chat, 400 px, beside it once it is open. */
+.view {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+}
+.main {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+.scroll {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	padding: 28px 24px 20px;
+}
+.column {
+	width: min(100%, 860px);
+	margin: 0 auto;
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+.head small {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	margin-bottom: 8px;
+	font-size: var(--text-12);
+	color: var(--fg3);
+	font-variant-numeric: tabular-nums;
+}
+.head h2 {
+	margin: 0;
+	font-size: var(--text-20);
+	line-height: 28px;
+	font-weight: 600;
+	letter-spacing: -0.3px;
+	text-wrap: balance;
+}
+.head p {
+	margin: 6px 0 0;
+	font-size: var(--text-13-5);
+	line-height: 20px;
+	color: var(--fg2);
+	text-wrap: pretty;
+}
+.rows {
+	flex: none;
+	overflow: hidden;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+.row {
+	position: relative;
+	display: flex;
+	align-items: flex-start;
+	gap: 14px;
+	padding: 14px 16px;
+	transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.row + .row {
+	box-shadow: inset 0 0.5px 0 var(--hair);
+}
+.row[data-waits] {
+	background: var(--card-wait);
+}
+.row:hover {
+	background: linear-gradient(var(--hover), var(--hover)), var(--card);
+}
+.row[data-waits]:hover {
+	background: linear-gradient(var(--hover), var(--hover)), var(--card-wait);
+}
+.row > :first-child {
+	flex: none;
+}
+.words {
+	flex: 1;
+	min-width: 0;
+}
+.words > div {
+	display: flex;
+	align-items: baseline;
+	flex-wrap: wrap;
+	gap: 0 9px;
+}
+/* The project's name is the row's button and covers the row; the actions stand above it. */
+.open {
+	height: auto;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--fg);
+	font: inherit;
+	font-size: var(--text-13-5);
+	font-weight: 600;
+	line-height: 20px;
+}
+.open::after {
+	position: absolute;
+	inset: 0;
+	content: '';
+}
+.open:is(:hover, :active) {
+	background: none;
+}
+.open:focus-visible {
+	outline: none;
+}
+.open:focus-visible::after {
+	box-shadow: inset 0 0 0 2px var(--accent);
+}
+.words small {
+	font-size: var(--text-12);
+	color: var(--fg3);
+	font-variant-numeric: tabular-nums;
+}
+.words small b {
+	font-weight: 600;
+	color: var(--amber);
+}
+.words p {
+	margin: 2px 0 0;
+	font-size: var(--text-13);
+	line-height: 19px;
+	color: var(--fg2);
+	overflow-wrap: anywhere;
+}
+.words p b {
+	font-weight: 600;
+	color: var(--fg);
+}
+.actions {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 148px;
+}
+.ask {
+	flex: none;
+	display: flex;
+}
+.chat {
+	flex: none;
+	width: 400px;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	box-shadow: inset 0.5px 0 0 var(--hair);
+}
+.chat > header {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 44px;
+	box-sizing: border-box;
+	padding: 0 12px 0 16px;
+	box-shadow: inset 0 -0.5px 0 var(--hair);
+}
+.chat > header > strong {
+	flex: 1;
+	font-size: var(--text-13);
+	font-weight: 600;
+}
+.chat > header > svg {
+	color: var(--accent);
+}
+@media (max-width: 1050px) {
+	.chat {
+		flex: 1;
+		width: auto;
+	}
+	.actions {
+		width: auto;
+	}
+}

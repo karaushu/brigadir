@@ -434,8 +434,7 @@
 	white-space: nowrap;
 }
 /* spec/chat-turns-plans-and-questions#question-card: the crew's question waits as an amber plate — the service row on the amber's soft
-   fill with a 1-px amber ring at 40 %, radius 9. Once the person may answer it is a waiting log card (radius 12, --card-wait-shadow):
-   the row is its 32-px amber head, the body 10 / 12 / 12 with the note 12 / 16 in --fg2. */
+   fill with a 1-px amber ring at 40 %, radius 9. Once the person may answer it is a waiting ui/ChatCard. */
 .question {
 	margin: 0 16px 6px;
 	border: 0;
@@ -449,20 +448,11 @@
 	border-radius: 0;
 	background: transparent;
 }
-.question[data-escalated='true'] {
-	border-radius: 12px;
-	background: var(--card);
-	box-shadow: var(--card-wait-shadow);
-}
-.question[data-escalated='true'] > .service {
-	min-height: 32px;
-	background: var(--amber-soft);
-}
 .escalation {
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
-	padding: 10px 12px 12px;
+	align-self: stretch;
 }
 .escalation p {
 	margin: 0;

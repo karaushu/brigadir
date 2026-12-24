@@ -200,7 +200,7 @@ The project tree is not a plain folder tree: a project is several git roots (roo
 - A task whose folder is no repo gets a plain root first: the project name and `—` for the branch, no actions.
 - Roots collapse with their chevron, a click or `← / →`; the collapsed state is remembered in the task state, separately for Files and Changes.
 - `Add folder…` is the last row (tasks only, not the main tree).
-- A root row (`ui/RepoRoot`) runs across the panel, 7 / 12 / 7 / 10 px, 4 px under the row above: a 16 px `--fg3` chevron (pointing right when folded), the name 13 / 600 and `+N −M` mono 11 at the end; `…` stands after the counts on hover, focus or while open and takes no room at rest. The second line, 16 px and 22 px in, is the branch 11 `--fg3` and its marks at the end. A repo outside the task has its name 500 `--fg2` and `+`.
+- A root row (`ui/RepoRoot`) runs across the panel, 7 / 12 / 7 / 10 px, 4 px under the row above: a 16 px `--fg3` chevron (pointing right when folded), the name 13 / 600 and `+N −M` mono 11 at the end (in Files a click on it opens Changes); `…` stands after the counts on hover, focus or while open and takes no room at rest. The second line, 16 px and 22 px in, is the branch 11 `--fg3` and its marks at the end. A repo outside the task has its name 500 `--fg2` and `+`.
 - A row that is a scope boundary shows its kind (`sub` submodule, `⑂` worktree, `⧉` separate repo) and its branch with the branch glyph as 16 px `--tint` tags, mono 10 `--fg2`, radius 5, the branch at most 150 px.
 
 <a id="files-visibility"></a>

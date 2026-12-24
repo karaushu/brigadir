@@ -303,6 +303,21 @@ export type DesktopBridge = {
 	readBrigadirChat(id: string): Promise<import('./brigadir-chat').BrigadirChatState>;
 	/** spec/settings-modules-and-onboarding#project-chat: `project` — a chat about that project; null — about everything. */
 	createBrigadirChat(project: string | null): Promise<import('./brigadir-chat').BrigadirChatMeta>;
+	/** spec/coordinator#coordinator-chat: the project's permanent chat; `*` — the chat of all projects. */
+	openCoordinator(project: string): Promise<import('./brigadir-chat').BrigadirChatMeta>;
+	/** spec/coordinator#while-away: the person looks at this coordinator now (`*` — all projects); what they saw the last time. */
+	lookAtCoordinator(
+		scope: string,
+		facts: import('./coordinator-summary').CoordinatorFacts
+	): Promise<import('./coordinator-summary').CoordinatorLook | null>;
+	/** spec/coordinator#shared-files, spec/coordinator#decided-itself: of one project, or `*`. */
+	readCoordinatorWork(scope: string): Promise<import('./coordinator-work').CoordinatorWork>;
+	/** spec/coordinator#all-projects: the last written overview. */
+	readCoordinatorSummary(): Promise<import('./coordinator-summary').CoordinatorSummaryState | null>;
+	/** The overview for these facts; null — the agent is off, out of quota or gave nothing. */
+	writeCoordinatorSummary(
+		facts: import('./coordinator-summary').CoordinatorFacts
+	): Promise<import('./coordinator-summary').CoordinatorSummaryState | null>;
 	/** `attachments`: ids of the chat's own attachments whose tokens stand in `text` (spec/composer#chat-composer). */
 	sendBrigadirChat(id: string, text: string, attachments: string[]): Promise<void>;
 	/** spec/composer#chat-composer: what the Brigadir chat's agent will see in `/`, read from disk, with the chat's own tools. */
@@ -1102,7 +1117,14 @@ export type DesktopBridge = {
 	projectMenu(
 		id: string
 	): Promise<
-		'new-task' | 'ask' | 'main-tree' | 'knowledge' | 'icon' | 'review-notes' | 'removed' | null
+		| 'new-task'
+		| 'coordinator'
+		| 'main-tree'
+		| 'knowledge'
+		| 'icon'
+		| 'review-notes'
+		| 'removed'
+		| null
 	>;
 	copyText(text: string): Promise<void>;
 	/** spec/terminal-and-cli-agents#console-links: the system clipboard's text for Paste in the console; the page may not read it itself. */

@@ -17,6 +17,7 @@ import {
 } from '@brigadir/core';
 import { Button, ChoiceButton, Popup } from './ui/Controls';
 import { TextInput } from './ui/Input';
+import { Banner } from './ui/Banner';
 import { Glyph } from './ui/Glyph';
 import { ClearField } from './ui/ClearField';
 import { ChangeCounts } from './ui/ChangeCounts';
@@ -347,29 +348,32 @@ export function BranchPicker({
 					{step.kind === 'list' && (
 						<>
 							{held && (
-								<div className={styles.note} role="status">
-									<Glyph name="scope-lock" size={12} />
-									<span>
-										{t(
-											locale,
-											'The task {task} is working in {repo} without isolation. You can switch the branch once it stops.'
-										)
-											.replace('{task}', held.title)
-											.replace('{repo}', repo.name)}
-									</span>
-								</div>
-							)}
-							{held && (
-								<div className={styles.noteAction} data-size="s">
-									<Button
-										size="s"
-										onClick={() => {
-											useWorkspace.getState().selectTask(held.projectId, held.id);
-											onClose();
-										}}>
-										{t(locale, 'Open task')}
-									</Button>
-								</div>
+								<Banner
+									wrap
+									tone="warning"
+									className={styles.note}
+									glyph={<Glyph name="scope-lock" size={13} />}
+									title={
+										<>
+											{t(
+												locale,
+												'The task {task} is working in {repo} without isolation. You can switch the branch once it stops.'
+											)
+												.replace('{task}', held.title)
+												.replace('{repo}', repo.name)}
+										</>
+									}
+									action={
+										<Button
+											size="s"
+											onClick={() => {
+												useWorkspace.getState().selectTask(held.projectId, held.id);
+												onClose();
+											}}>
+											{t(locale, 'Open task')}
+										</Button>
+									}
+								/>
 							)}
 							<label className={styles.search} data-idle={!!held || undefined}>
 								<Glyph name="search" size={12} />
@@ -419,13 +423,17 @@ export function BranchPicker({
 					)}
 					{step.kind === 'dirty' && data && (
 						<>
-							<div className={styles.note} role="status">
-								<Glyph name="review-warning" size={14} />
-								<span>
-									<strong>{uncommittedCount(locale, data.dirty.length)}</strong> · {repo.name}.{' '}
-									{t(locale, 'Git won’t switch the branch while they are in the tree.')}
-								</span>
-							</div>
+							<Banner
+								wrap
+								tone="warning"
+								className={styles.note}
+								title={
+									<>
+										<strong>{uncommittedCount(locale, data.dirty.length)}</strong> · {repo.name}.{' '}
+										{t(locale, 'Git won’t switch the branch while they are in the tree.')}
+									</>
+								}
+							/>
 							<ul className={styles.files}>
 								{data.dirty.slice(0, 8).map((file) => (
 									<li key={file.path}>

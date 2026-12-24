@@ -142,6 +142,32 @@ export function RouteLine({
 		</ol>
 	);
 }
+/** spec/coordinator#coordinator-now: the same route as five bars, for a narrow row; its words are the name of the image. */
+export function RouteBars({
+	task,
+	pr,
+	waits,
+	locale,
+}: {
+	task: AgentTask;
+	pr: TaskPR | null;
+	waits: boolean;
+	locale: Locale;
+}) {
+	const steps = taskRoute(task, pr, waits),
+		label = steps
+			.map((step) =>
+				[t(locale, stages[step.stage].label), t(locale, stateWords[step.state])].join(': ')
+			)
+			.join(' · ');
+	return (
+		<span className={s.bars} role="img" aria-label={label} title={label}>
+			{steps.map((step) => (
+				<i key={step.stage} data-state={step.state} />
+			))}
+		</span>
+	);
+}
 /** The table's head: the stages and who decides at each on the global level. */
 export function RouteHead({
 	count,

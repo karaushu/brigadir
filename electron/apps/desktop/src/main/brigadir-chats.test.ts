@@ -291,6 +291,162 @@ it('keeps archived chats apart and restores them', async () => {
 	expect((await test.chats.list()).chats.map((chat) => chat.id)).toEqual([test.chat.id]);
 });
 
+it('keeps one permanent coordinator chat per project, out of the list (spec/coordinator#coordinator-chat)', async () => {
+	const { chats, chat } = await setup();
+	const meta = await chats.coordinator('p1');
+	expect(meta).toMatchObject({ id: 'coordinator-p1', title: 'b2c', project: 'p1' });
+	expect(await chats.coordinator('p1')).toEqual(meta);
+	expect((await chats.list()).chats.map((item) => item.id)).toEqual([chat.id]);
+	expect((await chats.coordinators()).map((item) => item.id)).toEqual([meta.id]);
+	await expect(chats.archive(meta.id)).rejects.toThrow('permanent');
+	await expect(chats.rename(meta.id, 'x')).rejects.toThrow('permanent');
+	await expect(chats.remove(meta.id)).rejects.toThrow('permanent');
+	await expect(chats.coordinator('gone')).rejects.toThrow('gone');
+	const all = await chats.coordinator('*');
+	expect(all.id).toBe('coordinator-all-projects');
+	expect(all.project).toBeUndefined();
+	await expect(chats.archive(all.id)).rejects.toThrow('permanent');
+	const card = {
+		type: 'decision' as const,
+		id: 't1:4',
+		task: { projectId: 'p1', id: 't1' },
+		title: 'ATT',
+		request: 'r1',
+		ask: 'plan' as const,
+		plan: '# Plan',
+		approve: null,
+		state: 'waiting' as const,
+	};
+	await chats.postDecision(meta.id, card);
+	await chats.postDecision(meta.id, { ...card, state: 'answered', approved: true });
+	expect(await chats.decisions(meta.id)).toEqual([{ ...card, state: 'answered', approved: true }]);
+});
+
+it('creates the checked tasks of a split, each after the one it waits for (spec/coordinator#propose-tasks)', async () => {
+	let count = 0;
+	const created: Record<string, unknown>[] = [];
+	const { chats, chat, tool } = await setup({
+		createTask: async (input) => {
+			created.push(input);
+			if (input.title === 'Broken') throw new Error('no space');
+			return { projectId: input.projectId, id: `n${++count}` };
+		},
+	});
+	await expect(tool('propose_tasks', { title: 'x', tasks: [] })).rejects.toThrow('coordinator');
+	const { id } = await chats.coordinator('p1');
+	const call = (
+		chats as unknown as {
+			tool(chat: string, method: string, params: unknown, signal: AbortSignal): Promise<unknown>;
+		}
+	).tool(
+		id,
+		'propose_tasks',
+		{
+			title: 'Discounts',
+			tasks: [
+				{ title: 'Rules', prompt: 'r' },
+				{ title: 'Skipped', prompt: 's', after: 'rules', optional: true },
+				{ title: 'Cart', prompt: 'c', after: 'Skipped', note: 'later' },
+				{ title: 'Broken', prompt: 'b' },
+				{ title: 'Letter', prompt: 'l', after: 't1', start: 'backlog' },
+				{ title: 'Orphan', prompt: 'o', after: 'Broken' },
+			],
+		},
+		new AbortController().signal
+	);
+	const card = async () => brigadirCards((await chats.read(id)).rows)[0];
+	await vi.waitFor(async () => expect(await card()).toMatchObject({ state: 'proposed' }));
+	expect(chats.answer(id, (await card())!.id, 'start')).toBe(true);
+	expect(await call).toEqual({
+		created: [
+			{ id: 'n1', title: 'Rules' },
+			{ id: 'n2', title: 'Cart' },
+			{ id: 'n3', title: 'Letter' },
+			{ id: 'n4', title: 'Orphan' },
+		],
+		failed: ['Broken'],
+		notChosen: ['Skipped'],
+	});
+	expect(created.map(({ title, start, after }) => [title, start, after])).toEqual([
+		['Rules', true, null],
+		['Cart', false, { projectId: 'p1', id: 'n1' }],
+		['Broken', true, null],
+		['Letter', false, { projectId: 'p1', id: 't1' }],
+		['Orphan', false, null],
+	]);
+	expect(await card()).toMatchObject({ state: 'created', items: { 1: { chosen: false } } });
+	expect(chat.id).not.toBe(id);
+});
+it('sets an order with a card that takes it back (spec/coordinator#task-order)', async () => {
+	const order = vi.fn(async (_task: unknown, after: { id: string } | null) => ({
+		title: 'ATT',
+		before: null,
+		after: after && { id: after.id, title: 'First' },
+	}));
+	const { chats } = await setup({
+		order,
+		facts: async () => ({
+			text: '',
+			tasks: [
+				{ projectId: 'p1', id: 't1', title: 'ATT' },
+				{ projectId: 'p1', id: 't2', title: 'First' },
+			],
+		}),
+	});
+	const { id } = await chats.coordinator('p1');
+	expect(
+		await (
+			chats as unknown as {
+				tool(chat: string, method: string, params: unknown, signal: AbortSignal): Promise<unknown>;
+			}
+		).tool(
+			id,
+			'task_after',
+			{ task: 'ATT', after: 't2', reason: 'why' },
+			new AbortController().signal
+		)
+	).toContain('after «First»');
+	const { chat, card } = (await chats.orders())[0]!;
+	expect(chat).toBe(id);
+	expect(card).toMatchObject({ state: 'done', reason: 'why', after: { id: 't2' } });
+	expect(await chats.undoOrder(id, card.id)).toBe(true);
+	expect(await chats.undoOrder(id, card.id)).toBe(false);
+	expect(order).toHaveBeenLastCalledWith({ projectId: 'p1', id: 't1' }, null, {
+		id: 't2',
+		title: 'First',
+	});
+	expect((await chats.orders())[0]!.card.state).toBe('undone');
+	await expect(chats.undo(id, card.id)).rejects.toThrow('Nothing to undo');
+});
+
+it('goes on in a new session with the end of the chat when the old one is gone (spec/coordinator#coordinator-agent)', async () => {
+	const fixture = fileURLToPath(
+		new URL('../../../../packages/transport/fixtures/agent.mjs', import.meta.url)
+	);
+	const root = await mkdtemp(join(tmpdir(), 'brigadir-coordinator-'));
+	roots.push(root);
+	const facts = vi.fn(async () => ({ text: '', tasks: [] })),
+		// This agent cannot resume a session at all.
+		adapter = (wire: string) => ({
+			command: process.execPath,
+			args: [fixture, 'no-load', join(root, wire)],
+		}),
+		projects = async () => [{ id: 'p1', name: 'b2c', path: root }];
+	const first = await setup({ root, facts, projects, adapter: adapter('1') });
+	const { id } = await first.chats.coordinator('p1');
+	await first.chats.send(id, 'what is up @b2c');
+	first.chats.closeAll();
+	expect(facts).toHaveBeenCalledWith('p1');
+	const second = await setup({ root, facts, projects, adapter: adapter('2') });
+	await second.chats.send(id, 'and now');
+	second.chats.closeAll();
+	const rows = (await second.chats.read(id)).rows;
+	expect(rows.filter((row) => row.kind === 'failed')).toEqual([]);
+	expect(await readFile(join(root, '2'), 'utf8')).toContain(
+		'Earlier in this chat:\\nPerson: what is up @b2c'
+	);
+});
+
 it('sends attachments in their places and names task and project pills for the tools (spec/composer#chat-composer)', async () => {
 	const fixture = fileURLToPath(
 		new URL('../../../../packages/transport/fixtures/agent.mjs', import.meta.url)

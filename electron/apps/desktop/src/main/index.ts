@@ -343,6 +343,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { EnvironmentCheckService, loginShellPath } from './environment';
 import { CliUpdates } from './cli-updates';
 import { AppUpdates, updateSupport, type UpdateDriver } from './app-updates';
+import { WhatsNew } from './whats-new';
 import { appBundle, createUpdateDriver, macDeveloperId } from './app-updater';
 import { releasePage, releasesRepo, type AppUpdateSupport } from '@brigadir/core';
 import desktopManifest from '../../package.json';
@@ -632,6 +633,11 @@ const taskReads = new TaskReads(process.env.BRIGADIR_DATA_DIR);
 const projectViews = new ProjectViews(process.env.BRIGADIR_DATA_DIR);
 const layout = new Layout(process.env.BRIGADIR_DATA_DIR);
 const settings = new Settings(process.env.BRIGADIR_DATA_DIR);
+const whatsNew = new WhatsNew(process.env.BRIGADIR_DATA_DIR, {
+	current: app.getVersion(),
+	packaged: app.isPackaged,
+	firstRun: async () => (await settings.read()).onboarding.completedVersion === null,
+});
 let appliedSettings = structuredClone(defaultAppSettings);
 let shortcutRecording = false;
 // spec/architecture-and-platform#window-frame: Windows and Linux wear the OS buttons in our strip and open the app menu from ☰; BRIGADIR_CHROME_PLATFORM previews that on a Mac.
@@ -8412,6 +8418,8 @@ void app.whenReady().then(async () => {
 		}
 		return appUpdates.download();
 	});
+	handle('whats-new:read', () => whatsNew.read());
+	handle('whats-new:shown', () => whatsNew.mark());
 	handle('app-update:install', () => appUpdates.install());
 	handle('app-update:cancel-restart', () => appUpdates.cancelRestart());
 	handleClient('app:open-at-login', (client, value: boolean | null) =>
@@ -8660,6 +8668,14 @@ void app.whenReady().then(async () => {
 				void appUpdates.check(true);
 			},
 		};
+		const whatsNewItem: Electron.MenuItemConstructorOptions = {
+			id: 'whats-new',
+			label: t(locale, 'What’s new'),
+			...menuIcon(appMenuIcons['whats-new']),
+			click: () => {
+				if (!menuFocus().context.modal) dispatchWindowAction('workspace:action', 'whats-new');
+			},
+		};
 		const introItem: Electron.MenuItemConstructorOptions = {
 			id: 'intro',
 			label: t(locale, 'Show the intro again…'),
@@ -8690,6 +8706,7 @@ void app.whenReady().then(async () => {
 								submenu: [
 									about,
 									updatesItem,
+									whatsNewItem,
 									{ type: 'separator' },
 									...settingsItems,
 									introItem,
@@ -8861,7 +8878,7 @@ void app.whenReady().then(async () => {
 							{
 								id: 'help',
 								label: t(locale, 'Help'),
-								submenu: [introItem, { type: 'separator' }, updatesItem, about],
+								submenu: [introItem, { type: 'separator' }, updatesItem, whatsNewItem, about],
 							} as Electron.MenuItemConstructorOptions,
 						]
 					: []),

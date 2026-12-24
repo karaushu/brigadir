@@ -203,7 +203,7 @@ The agent launches the native `mcp-relay` as its MCP server. It sends a `mcp` ha
   settings.json            app settings (all sections)
   sidebar.json  task-reads.json  task-labels.json  project-views.json
   recent-projects.json  surface-layout.json  launch-queue.json  scope-locks.json
-  pr-suggestions.json  quota-view.json  cli-updates.json  project-icon-asks.json
+  pr-suggestions.json  quota-view.json  cli-updates.json  whats-new.json  project-icon-asks.json
   notifications.jsonl      notification center log
   run/                     host sockets, app-<pid>.lock, scope-locks.guard (0700)
   logs/renderer.jsonl      renderer error log
@@ -436,6 +436,14 @@ Brigadir updates itself from the GitHub Releases of its public repository, so th
 
 - `electron/changelog/` holds what changed for the person who uses the app, one JSON file per change: `next/` for changes not released yet, `X.Y.Z/` for a released version. An entry has a kind (`new`, `improved`, `fixed`), a glyph, a title and a text in English and Ukrainian, and `main` for the few changes that define the version (`ChangeEntry`, `core/changelog.ts`).
 - A release renames `next/` to its version; publishing is refused while `next/` holds entries. Minor fixes have no entry. The rules for writing one: [electron/changelog/README.md](../../electron/changelog/README.md).
+
+<a id="whats-new"></a>
+### What's new after an update
+
+- `renderer/WhatsNew.tsx` shows the [changelog](#changelog) entries bundled with the build, in the interface language. It is a `ui/ModalDialog`, 680 wide, in the middle of the window: the 84 px helmet with the version 22 / 28 700, the main changes as `--tint` cards of radius 12 in two columns (a `StatusTile`, the title 14/600, the text 13/18 `--fg2`), then `Also new` (`New features` without main changes), `Improvements` and `Fixes` as `ListCard` rows. An older version follows under a `--hair` line with its name 14/600.
+- **After an update** it opens by itself in the app's own window, once, with every version after the last one shown. Closing it writes the running version to `whats-new.json`; a quit before that shows it again. An update without entries opens nothing. A data folder used before the app kept this file counts as an update; a new installation (`onboarding.completedVersion` is `null`) starts from its own version. An older copy on the same data does not take the mark back.
+- **From the menu**, `What’s new` under `Check for Updates…` shows every version up to the running one.
+- A development build never opens it by itself and writes nothing; from the menu it also shows `next/` as `Next version`. A window of a remote machine does not open it by itself.
 
 <a id="performance"></a>
 ## Performance rules and limits

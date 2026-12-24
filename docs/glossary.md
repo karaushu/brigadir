@@ -783,6 +783,8 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Help | Довідка | | |
 | Updates | Оновлення | Brigadir's own updates, not the agents' CLIs. | |
 | Check for Updates… | Перевірити оновлення… | Menu item that checks the releases now. | |
+| What’s new | Що нового | The window with the changes of a version, after an update and from the menu. | «Чейнжлог», «Список змін» |
+| Next version | Наступна версія | Changes that are not released yet, in a development build. | |
 | Download in the background | Завантажувати у фоні | Setting: a new version downloads itself; checking always happens. | |
 | Restart to update | Перезапустити й оновити | Installs a downloaded version; waits for running turns. | |
 | Download update | Завантажити оновлення | Shown when the build cannot install by itself. | |

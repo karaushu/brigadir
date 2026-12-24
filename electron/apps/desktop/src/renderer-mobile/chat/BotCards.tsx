@@ -2,11 +2,12 @@
  * spec/remote-access-and-mobile#phone-bots: what a bot shows and asks on the phone — the cards of its chat and the requests that wait for the person. A
  * person's answer acts here; a setting to confirm, a token and a setup are finished on the computer.
  */
-import { useState, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import {
 	botRequests,
 	brigadirCardValueText,
 	brigadirPlaceLabel,
+	createTasksLabel,
 	formatTime,
 	jointLabel,
 	promptDisplayText,
@@ -14,17 +15,23 @@ import {
 	triggerAnswers,
 	type BotView,
 	type BrigadirCard,
+	type DecisionCard,
 	type JointChat,
 	type Locale,
 	type MessageKey,
+	type QuestionAnswer,
+	type SessionCommand,
 	type TaskKey,
+	type TasksCard,
 } from '@brigadir/core';
-import { Button } from '../../renderer/ui/Controls';
+import { decisionOutcome, orderText, proposedLine } from '../../renderer/coordinator-words';
+import { Button, Choice } from '../../renderer/ui/Controls';
 import { Glyph, type GlyphName } from '../../renderer/ui/Glyph';
 import { BotIcon, JointIcon } from '../../renderer/ui/ProjectIcon';
 import { QuestionReply } from '../../renderer/ui/QuestionReply';
 import { botName } from '../../renderer/bots-data';
 import { markdown } from '../../renderer/markdown';
+import { Question } from '../../renderer/ui/SessionInputs';
 import { reviewReason } from '../../renderer/review-reason';
 import { ReminderChip } from '../../renderer/TodoChips';
 import { navigate } from '../router';
@@ -142,6 +149,201 @@ function Prompt({ text, locale }: { text: string; locale: Locale }) {
 	);
 }
 
+/** spec/coordinator#coordinator-decisions: what a task asks; the answer goes to the task's agent. */
+function Decision({ card, locale }: { card: DecisionCard; locale: Locale }) {
+	const [answer, setAnswer] = useState<QuestionAnswer>({ labels: [], text: '' }),
+		[whole, setWhole] = useState(false),
+		[sent, setSent] = useState(false),
+		{ blocked, failed, run } = useAnswer();
+	// The answer was taken, but nothing came of it (the agent was not there): the card can be answered again.
+	useEffect(() => {
+		if (!sent) return;
+		const timer = setTimeout(() => setSent(false), 10_000);
+		return () => clearTimeout(timer);
+	}, [sent]);
+	const send = (command: SessionCommand) =>
+		run(async () => {
+			await window.brigadir.sendCommand(card.task, command);
+			setSent(true);
+		});
+	if (card.state !== 'waiting')
+		return (
+			<button
+				type="button"
+				className={b.outcome}
+				data-decision={card.id}
+				data-state={card.state}
+				onClick={() => openTask(card.task)}>
+				<Glyph name={card.state === 'withdrawn' ? 'undo' : 'check-pass'} size={16} />
+				<span>
+					<b>{decisionOutcome(card, locale)}</b>
+					<small>
+						{card.ask === 'question' ? `${card.title} · ${card.question.question}` : card.title}
+					</small>
+				</span>
+			</button>
+		);
+	const open = <Button onClick={() => openTask(card.task)}>{t(locale, 'Open task')}</Button>;
+	if (card.ask === 'question')
+		return (
+			<div data-decision={card.id} data-state="waiting">
+				<Question
+					touch
+					title={card.title}
+					question={card.question}
+					body={<Markdown text={card.question.question} />}
+					locale={locale}
+					disabled={blocked || sent}
+					answer={answer}
+					onChange={setAnswer}
+					send={send}
+				/>
+				{failed && (
+					<p className={b.failed} role="alert">
+						{t(locale, 'Could not send the answer to the agent.')}
+					</p>
+				)}
+				<button type="button" className={s.whole} onClick={() => openTask(card.task)}>
+					{t(locale, 'Open task')}
+				</button>
+			</div>
+		);
+	return (
+		<div data-decision={card.id} data-state="waiting">
+			<Card
+				kind="decision"
+				locale={locale}
+				failed={failed}
+				icon={<Mark name="plan-document" tone="var(--amber)" />}
+				title={card.title}
+				hint={t(locale, 'Plan for approval')}
+				actions={
+					<>
+						{open}
+						{card.approve && (
+							<Button
+								appearance="primary"
+								disabled={blocked || sent}
+								onClick={() =>
+									send({
+										kind: 'answerPermission',
+										id: card.request,
+										optionId: card.approve!.optionId,
+										...(card.approve!.returnMode ? { returnMode: card.approve!.returnMode } : {}),
+									})
+								}>
+								{t(locale, 'Approve plan')}
+							</Button>
+						)}
+					</>
+				}>
+				<div className={b.plan} data-folded={(!whole && long(card.plan)) || undefined}>
+					<Markdown text={card.plan} />
+				</div>
+				{long(card.plan) && (
+					<button
+						type="button"
+						className={s.whole}
+						aria-expanded={whole}
+						onClick={() => setWhole(!whole)}>
+						{t(locale, whole ? 'Show less' : 'Show more')}
+					</button>
+				)}
+			</Card>
+		</div>
+	);
+}
+/** spec/coordinator#propose-tasks: a split of the work; the person checks what to create. */
+function Tasks({
+	card,
+	locale,
+	blocked,
+	failed,
+	answer,
+}: {
+	card: TasksCard;
+	locale: Locale;
+	blocked: boolean;
+	failed: boolean;
+	answer(action: 'start' | 'decline', value?: string): void;
+}) {
+	const proposed = card.state === 'proposed',
+		[chosen, setChosen] = useState<ReadonlySet<number>>(
+			() => new Set(card.items.flatMap((item, index) => (item.chosen ? [index] : [])))
+		);
+	return (
+		<Card
+			kind="tasks"
+			locale={locale}
+			failed={failed}
+			icon={<Mark name="tasks" {...(proposed ? { tone: 'var(--amber)' } : {})} />}
+			title={proposed ? t(locale, 'Which tasks to create?') : card.title}
+			hint={proposed ? undefined : card.project}
+			note={card.state === 'declined' ? t(locale, 'Declined') : undefined}
+			actions={
+				proposed && (
+					<>
+						<Button disabled={blocked} onClick={() => answer('decline')}>
+							{t(locale, 'Decline')}
+						</Button>
+						<Button
+							appearance="primary"
+							disabled={blocked || !chosen.size}
+							onClick={() => answer('start', [...chosen].sort((a, b) => a - b).join(','))}>
+							{createTasksLabel(locale, chosen.size)}
+						</Button>
+					</>
+				)
+			}>
+			{proposed && <p className={b.about}>{`${card.title} · ${card.project}`}</p>}
+			<ul className={b.tasks} data-size="l">
+				{card.items.map((item, index) => {
+					const words = (
+						<span>
+							<b>{item.title}</b>
+							<small data-failed={item.failed || undefined}>
+								{proposed || item.task
+									? proposedLine(card, index, locale)
+									: t(locale, item.failed ? 'Could not create' : 'Not created')}
+							</small>
+						</span>
+					);
+					return (
+						<li key={index}>
+							{proposed ? (
+								<label>
+									<Choice
+										type="checkbox"
+										label={item.title}
+										checked={chosen.has(index)}
+										onChange={(event) => {
+											const next = new Set(chosen);
+											if (event.target.checked) next.add(index);
+											else next.delete(index);
+											setChosen(next);
+										}}
+									/>
+									{words}
+								</label>
+							) : item.task ? (
+								<button type="button" onClick={() => openTask(item.task!)}>
+									<Glyph name="check-pass" size={18} />
+									{words}
+								</button>
+							) : (
+								<div>
+									<Glyph name={item.failed ? 'check-fail' : 'check-skipped'} size={18} />
+									{words}
+								</div>
+							)}
+						</li>
+					);
+				})}
+			</ul>
+		</Card>
+	);
+}
+
 /** spec/remote-access-and-mobile#phone-bots: one card of a chat in its latest state. */
 export function BotCard({
 	card,
@@ -169,9 +371,33 @@ export function BotCard({
 		<Button onClick={() => openTask(task)}>{l('Open task')}</Button>
 	);
 	switch (card.type) {
-		// spec/coordinator#later: coordinators are not on the phone; what a task asks is answered in the task.
 		case 'decision':
-			return null;
+			return <Decision card={card} locale={locale} />;
+		case 'tasks':
+			return (
+				<Tasks card={card} locale={locale} failed={failed} blocked={blocked} answer={answer} />
+			);
+		// spec/coordinator#task-order
+		case 'order':
+			return (
+				<Card
+					{...common}
+					icon={<Mark name={card.state === 'undone' ? 'undo' : 'check-pass'} />}
+					title={orderText(card, locale)}
+					note={card.state === 'undone' ? l('Undone') : undefined}
+					actions={
+						<>
+							{card.state === 'done' && (
+								<Button disabled={blocked} onClick={() => answer('cancel')}>
+									{l('Undo (toast)')}
+								</Button>
+							)}
+							{taskButton(card.task)}
+						</>
+					}>
+					{card.reason || null}
+				</Card>
+			);
 		case 'question':
 			return (
 				<Card

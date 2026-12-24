@@ -40,6 +40,7 @@ import { toastError } from './ui/Toast';
 import { chatLogLinkClick, chatMenuMouseDown, openChatMenu } from './chat-menu';
 import { useBrigadirChat, useBrigadirMemory } from './brigadir-data';
 import { toolTitle, turns, type Turn } from './brigadir-turns';
+import { coordinatorExamples } from './coordinator-words';
 import { DecisionCardView } from './DecisionCard';
 import { FoldedMarkdown } from './FoldedMarkdown';
 import { MemoryNotice } from './MemoryNotice';
@@ -73,23 +74,6 @@ export const brigadirExamples = (
 			]
 		: []),
 	{ glyph: 'remote', text: 'Turn on access from my laptop' },
-];
-/** spec/coordinator#coordinator-chat: the coordinator's four tiles; `draft` — the text waits in the composer for the goal. */
-export const coordinatorExamples: {
-	glyph: GlyphName;
-	text: MessageKey;
-	hint: MessageKey;
-	draft?: MessageKey;
-}[] = [
-	{ glyph: 'activity', text: 'What is happening now?', hint: 'All tasks in short' },
-	{ glyph: 'list', text: 'What should come first?', hint: 'Order and dependencies' },
-	{
-		glyph: 'plus',
-		text: 'Split the work into tasks',
-		hint: 'Describe the goal, get a plan',
-		draft: 'Split this work into tasks:',
-	},
-	{ glyph: 'gauge', text: 'What do you decide yourself?', hint: 'By the autonomy level' },
 ];
 /** spec/composer#chat-composer: the Brigadir chat's `@` — every project's tasks and the projects; no files. */
 const brigadirMentions: ChatMentions = {

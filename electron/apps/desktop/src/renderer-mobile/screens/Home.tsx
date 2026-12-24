@@ -18,7 +18,7 @@ import {
 	type Locale,
 	type WorkspaceSnapshot,
 } from '@brigadir/core';
-import { Button } from '../../renderer/ui/Controls';
+import { Button, Segments } from '../../renderer/ui/Controls';
 import { NavIcon, TitleBar } from '../ui/Nav';
 import { MachineChip, QuotaPill } from '../ui/Header';
 import {
@@ -34,11 +34,14 @@ import { Icon } from '../ui/Icon';
 import { SwipeRow } from '../ui/Swipe';
 import { navigate, openSheet } from '../router';
 import { useMobile } from '../store';
+import { openProject, opensCoordinator, rememberCoordinator } from '../tools/coordinator';
+import { AllProjects } from './Coordinator';
 import { PushCard } from './Push';
 import { retryLink } from '../data';
 import { useConnection } from '../context';
 import { Loading } from '../ui/Loading';
 import s from './Screen.module.css';
+import p from './Project.module.css';
 
 const collapsedKey = 'brigadir.collapsed';
 function readCollapsed(): string[] {
@@ -146,7 +149,8 @@ export function Home({ locale }: { locale: Locale }) {
 		syncedAt = useMobile((state) => state.syncedAt),
 		lastProject = useMobile((state) => state.lastProject);
 	const connection = useConnection();
-	const [collapsed, setCollapsed] = useState(readCollapsed);
+	const [collapsed, setCollapsed] = useState(readCollapsed),
+		[coordinates, setCoordinates] = useState(() => opensCoordinator('*'));
 	const offline = link === 'off';
 	const tasksOf = useMemo(() => projectTasks(workspace), [workspace]);
 	const colors = useMemo(
@@ -172,12 +176,14 @@ export function Home({ locale }: { locale: Locale }) {
 				title={t(locale, 'All projects')}
 				right={
 					<>
-						<NavIcon
-							icon="filter"
-							label={t(locale, 'Filter by status')}
-							dot={filter ? 'var(--accent)' : null}
-							onClick={() => openSheet({ kind: 'filter' })}
-						/>
+						{!coordinates && (
+							<NavIcon
+								icon="filter"
+								label={t(locale, 'Filter by status')}
+								dot={filter ? 'var(--accent)' : null}
+								onClick={() => openSheet({ kind: 'filter' })}
+							/>
+						)}
 						<NavIcon
 							icon="plus"
 							label={t(locale, 'New task')}
@@ -203,100 +209,123 @@ export function Home({ locale }: { locale: Locale }) {
 					/>
 				)}
 			</div>
-			<div className={s.scroll}>
-				<div className={s.stack} data-home>
-					{offline ? (
-						<Banner
-							data="offline"
-							icon={<Icon name="moon" size={20} className={s.bannerIcon} />}
-							title={t(locale, '{machine} is asleep or unreachable').replace('{machine}', machine)}
-							sub={`${
-								syncedAt
-									? t(locale, 'Data as of {time}.').replace('{time}', formatTime(syncedAt))
-									: ''
-							} ${t(locale, 'Actions are unavailable.')}`.trim()}
-							action={
-								<Button
-									size="l"
-									className={s.bannerAction}
-									data-retry
-									onClick={() => void retryLink(connection)}>
-									{t(locale, 'Retry (link)')}
-								</Button>
-							}
-						/>
-					) : (
-						<>
-							<PushCard locale={locale} />
-							{waiting.length > 0 && (
-								<AttentionBanner
-									count={waiting.length}
-									kinds={waitingKinds(locale, waiting)}
-									locale={locale}
-									onClick={() =>
-										waiting.length === 1
-											? openTask(waiting[0]!)
-											: useMobile.getState().setFilter('needs-you')
-									}
-								/>
-							)}
-						</>
-					)}
-					<div className={offline ? s.dim : s.frames}>
-						{(workspace?.projects ?? []).map((project) => {
-							const all = tasksOf(project.id),
-								live = all.filter((task) => task.status !== 'completed'),
-								shownTasks = live.filter((task) =>
-									matchesWithCrew(task, workspace?.tasks ?? [], filter)
-								),
-								done = filter ? [] : all.filter((task) => task.status === 'completed');
-							if (filter && !shownTasks.length) return null;
-							return (
-								<ProjectFrame
-									key={project.id}
-									name={project.name}
-									color={`var(--project-${colors.get(project.id) ?? 0})`}
-									count={live.length}
-									waiting={waiting.filter((task) => task.projectId === project.id).length}
-									collapsed={collapsed.includes(project.id)}
-									locale={locale}
-									onToggle={() => toggle(project.id)}
-									onOpen={() => navigate({ screen: 'project', projectId: project.id })}
-									newDisabled={offline}
-									onNew={() => newTask(project.id)}>
-									{shownTasks.map((task) => (
-										<CrewCard
-											key={task.id}
-											task={task}
-											tasks={workspace?.tasks ?? []}
-											locale={locale}
-										/>
-									))}
-									{done.length > 0 && (
-										<>
-											{shownTasks.length > 0 && <QuietSeparator />}
-											{done.map((task) => (
-												<SwipeRow
-													key={task.id}
-													task={task}
-													tasks={workspace?.tasks ?? []}
-													locale={locale}
-													row>
-													<QuietRow task={task} locale={locale} onOpen={openTask} />
-												</SwipeRow>
-											))}
-										</>
-									)}
-								</ProjectFrame>
-							);
-						})}
-						{workspace && !workspace.projects.length && (
-							<p className={s.empty}>{t(locale, 'No projects')}</p>
+			<div className={s.views} data-size="l">
+				<Segments
+					size="l"
+					className={p.wide}
+					label={t(locale, 'All projects')}
+					value={coordinates ? 'coordinator' : 'tasks'}
+					options={[
+						{ value: 'coordinator', label: t(locale, 'Coordinator') },
+						{ value: 'tasks', label: t(locale, 'Tasks') },
+					]}
+					onChange={(value) => {
+						rememberCoordinator('*', value === 'coordinator');
+						setCoordinates(value === 'coordinator');
+					}}
+				/>
+			</div>
+			{coordinates ? (
+				<AllProjects locale={locale} />
+			) : (
+				<div className={s.scroll}>
+					<div className={s.stack} data-home>
+						{offline ? (
+							<Banner
+								data="offline"
+								icon={<Icon name="moon" size={20} className={s.bannerIcon} />}
+								title={t(locale, '{machine} is asleep or unreachable').replace(
+									'{machine}',
+									machine
+								)}
+								sub={`${
+									syncedAt
+										? t(locale, 'Data as of {time}.').replace('{time}', formatTime(syncedAt))
+										: ''
+								} ${t(locale, 'Actions are unavailable.')}`.trim()}
+								action={
+									<Button
+										size="l"
+										className={s.bannerAction}
+										data-retry
+										onClick={() => void retryLink(connection)}>
+										{t(locale, 'Retry (link)')}
+									</Button>
+								}
+							/>
+						) : (
+							<>
+								<PushCard locale={locale} />
+								{waiting.length > 0 && (
+									<AttentionBanner
+										count={waiting.length}
+										kinds={waitingKinds(locale, waiting)}
+										locale={locale}
+										onClick={() =>
+											waiting.length === 1
+												? openTask(waiting[0]!)
+												: useMobile.getState().setFilter('needs-you')
+										}
+									/>
+								)}
+							</>
 						)}
-						{!workspace && !offline && <Loading locale={locale} />}
+						<div className={offline ? s.dim : s.frames}>
+							{(workspace?.projects ?? []).map((project) => {
+								const all = tasksOf(project.id),
+									live = all.filter((task) => task.status !== 'completed'),
+									shownTasks = live.filter((task) =>
+										matchesWithCrew(task, workspace?.tasks ?? [], filter)
+									),
+									done = filter ? [] : all.filter((task) => task.status === 'completed');
+								if (filter && !shownTasks.length) return null;
+								return (
+									<ProjectFrame
+										key={project.id}
+										name={project.name}
+										color={`var(--project-${colors.get(project.id) ?? 0})`}
+										count={live.length}
+										waiting={waiting.filter((task) => task.projectId === project.id).length}
+										collapsed={collapsed.includes(project.id)}
+										locale={locale}
+										onToggle={() => toggle(project.id)}
+										onOpen={() => openProject(project.id)}
+										newDisabled={offline}
+										onNew={() => newTask(project.id)}>
+										{shownTasks.map((task) => (
+											<CrewCard
+												key={task.id}
+												task={task}
+												tasks={workspace?.tasks ?? []}
+												locale={locale}
+											/>
+										))}
+										{done.length > 0 && (
+											<>
+												{shownTasks.length > 0 && <QuietSeparator />}
+												{done.map((task) => (
+													<SwipeRow
+														key={task.id}
+														task={task}
+														tasks={workspace?.tasks ?? []}
+														locale={locale}
+														row>
+														<QuietRow task={task} locale={locale} onOpen={openTask} />
+													</SwipeRow>
+												))}
+											</>
+										)}
+									</ProjectFrame>
+								);
+							})}
+							{workspace && !workspace.projects.length && (
+								<p className={s.empty}>{t(locale, 'No projects')}</p>
+							)}
+							{!workspace && !offline && <Loading locale={locale} />}
+						</div>
 					</div>
 				</div>
-			</div>
+			)}
 		</div>
 	);
 }

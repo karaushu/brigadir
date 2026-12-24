@@ -138,6 +138,11 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 			['brigadir:create', [null]],
 			['brigadir:send', ['chat', 'Hello', []]],
 			['brigadir:stop', ['chat']],
+			['brigadir:coordinator', ['*']],
+			['coordinator:look', ['*', []]],
+			['coordinator:work', ['project']],
+			['coordinator:last', []],
+			['coordinator:summary', [[]]],
 			...['reply', 'decline', 'start', 'cancel', 'joint'].map((action): [string, unknown[]] => [
 				'brigadir:answer',
 				['chat', 'card', action, 'x'],

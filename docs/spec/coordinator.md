@@ -123,10 +123,18 @@ A card with what changed since the person last looked at this coordinator: tasks
 - A look is the view opening or the window coming back to the front, and leaving either. What was seen last is kept per coordinator in `~/.brigadir/coordinator.json`, with the text of the overview. Tasks completed up to a week ago count, so the night does not hide them.
 - The card is made from the states of the tasks, without an agent. It stays for an hour, also after a visit to one of its tasks.
 
-<a id="later"></a>
-## Later
+<a id="coordinator-phone"></a>
+## On the phone
 
-- The coordinator on the phone.
+The same coordinators on the [phone](remote-access-and-mobile.md#phone): one chat, the same cards and the same lists, whichever device they are read on.
+
+- **A project** opens on three segments, `Coordinator | Tasks N | PR N`. The coordinator has the chat with its tiles until the first message, and the field; the header keeps `New task`. The address is `#/p/<project>/coordinator`.
+- **`Now`** is a card over the chat: how many tasks wait and are in progress. A tap unfolds [the list](#coordinator-now) in the chat's place, and the field stays. `Answer` and `View plan` fold it and bring the card into view, `Merge…` and `Open PR` open the task's pull request, `Show all` switches to `Tasks`.
+- **Home** has two segments, `Coordinator | Tasks`. The coordinator is the [overview of all projects](#all-projects): the headline, [what changed](#while-away), a card per project with the number that waits, and the decisions made without the person. A tap on a card opens the project's coordinator. A message from the field at the foot, or `Whole conversation`, opens the chat as a screen of its own, `#/coordinator`.
+- Home and each project open on the segment chosen last on this phone, `Tasks` at first.
+- **Cards.** A question and a plan are answered in place, and the answer goes to the task's agent. A split of the work is chosen and created, and an order has `Undo`. A tap on an answered decision opens its task.
+- A coordinator's chat opened from the bots' requests or a notification leads to these screens.
+- The overview's words are written in the machine's language. A look on the phone counts as a look for [While you were away](#while-away); the app coming back to the screen is one.
 
 <a id="non-goals"></a>
 ## Non-goals

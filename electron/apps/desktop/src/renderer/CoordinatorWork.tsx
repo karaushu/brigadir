@@ -11,7 +11,7 @@ import {
 	type TaskOverlap,
 } from '@brigadir/core';
 import { autonomyRowText } from './AutonomyRow';
-import { orderText } from './TasksCard';
+import { orderText } from './coordinator-words';
 import { Button } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { toastError } from './ui/Toast';
@@ -46,10 +46,12 @@ export function useCoordinatorWork(scope: string, tasks: readonly AgentTask[]) {
 export function SharedFiles({
 	overlaps,
 	locale,
+	size = 's',
 	onAdvise,
 }: {
 	overlaps: readonly TaskOverlap[];
 	locale: Locale;
+	/** `l` — the phone's buttons. */ size?: 's' | 'l';
 	onAdvise?: ((overlap: TaskOverlap) => void) | undefined;
 }) {
 	if (!overlaps.length) return null;
@@ -61,7 +63,7 @@ export function SharedFiles({
 					key={overlap.tasks.map((task) => task.id).join('/')}
 					className={s.row}
 					data-coordinator-overlap
-					data-size="s"
+					data-size={size}
 					title={overlap.files.join('\n')}>
 					<Glyph name="review-warning" size={15} />
 					<span>
@@ -76,7 +78,7 @@ export function SharedFiles({
 						</small>
 					</span>
 					{onAdvise && (
-						<Button size="s" onClick={() => onAdvise(overlap)}>
+						<Button size={size} onClick={() => onAdvise(overlap)}>
 							{t(locale, 'Which goes first?')}
 						</Button>
 					)}
@@ -89,11 +91,13 @@ export function SharedFiles({
 export function DecidedList({
 	decided,
 	locale,
+	size = 's',
 	projectName,
 	onOpenTask,
 }: {
 	decided: readonly CoordinatorDecision[];
 	locale: Locale;
+	/** `l` — the phone's buttons. */ size?: 's' | 'l';
 	projectName?(id: string): string;
 	onOpenTask(task: TaskKey): void;
 }) {
@@ -119,7 +123,10 @@ export function DecidedList({
 									locale
 								);
 				return (
-					<div key={order?.id ?? `${task.id}/${item.at}/${index}`} className={s.row} data-size="s">
+					<div
+						key={order?.id ?? `${task.id}/${item.at}/${index}`}
+						className={s.row}
+						data-size={size}>
 						<Glyph name={cancelled ? 'undo' : 'gauge'} size={15} />
 						<span>
 							<button type="button" className={s.open} onClick={() => onOpenTask(task)}>
@@ -137,9 +144,9 @@ export function DecidedList({
 						</span>
 						{order && item.kind === 'order' && !cancelled && (
 							<Button
-								size="s"
+								size={size}
 								onClick={() =>
-									void window.brigadir.undoBrigadirCard(item.chat, order.id).then(
+									void window.brigadir.answerBrigadirCard(item.chat, order.id, 'cancel', null).then(
 										() => setUndone((known) => new Set(known).add(order.id)),
 										() => toastError(t(locale, 'Could not undo the order.'))
 									)
@@ -151,7 +158,7 @@ export function DecidedList({
 				);
 			})}
 			{!all && decided.length > shownLimit && (
-				<Button size="s" variant="ghost" onClick={() => setAll(true)}>
+				<Button size={size} variant="ghost" onClick={() => setAll(true)}>
 					{t(locale, 'Show all')}
 				</Button>
 			)}

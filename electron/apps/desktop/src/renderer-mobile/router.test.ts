@@ -239,3 +239,14 @@ describe('bot addresses (spec/remote-access-and-mobile#phone-bots)', () => {
 		expect(router.parseRoute('#/bots/scout/a%2Fb')).toEqual({ screen: 'bot', botId: 'scout' });
 	});
 });
+
+it('opens a project on its coordinator and the conversation about all projects (spec/coordinator#coordinator-phone)', () => {
+	const routes: [string, Route][] = [
+		['#/p/shop/coordinator', { screen: 'project', projectId: 'shop', tab: 'coordinator' }],
+		['#/coordinator', { screen: 'coordinator' }],
+	];
+	for (const [hash, route] of routes) {
+		expect(router.parseRoute(hash)).toEqual(route);
+		expect(router.routeHash(route)).toBe(hash);
+	}
+});

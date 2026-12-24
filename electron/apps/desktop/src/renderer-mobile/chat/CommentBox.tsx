@@ -2,7 +2,7 @@
  * spec/remote-access-and-mobile#phone-task-tools, spec/remote-access-and-mobile#phone-bots: the PR's comment box and a bot chat's field — the phone composer's island (`ui/Island`, rule 17) in one
  * row: the field and Send (Stop while the bot answers). A reply to a thread says whom it answers and can be let go of with ×.
  */
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { t, type Locale, type MessageKey } from '@brigadir/core';
 import { Icon } from '../ui/Icon';
 import { Glyph } from '../../renderer/ui/Glyph';
@@ -18,6 +18,7 @@ export function CommentBox({
 	cancelReply,
 	label = 'Send the comment',
 	stop,
+	draft,
 	send,
 }: {
 	locale: Locale;
@@ -27,6 +28,9 @@ export function CommentBox({
 	label?: MessageKey;
 	/** The bot answers: the button stops it. With `steers` a typed message can go meanwhile. */
 	stop?: { steers: boolean; run(): void } | undefined;
+	/** Text to go on with, put in the field with the cursor after it; a new object each time. */ draft?: {
+		text: string;
+	} | null;
 	/** The author a reply answers; null — a comment on the PR. */
 	replyTo: string | null;
 	cancelReply(): void;
@@ -34,6 +38,12 @@ export function CommentBox({
 }) {
 	const [text, setText] = useState(''),
 		[sending, setSending] = useState(false);
+	const field = useRef<HTMLTextAreaElement>(null);
+	useEffect(() => {
+		if (!draft) return;
+		setText(draft.text);
+		field.current?.focus();
+	}, [draft]);
 	const filled = text.trim().length > 0;
 	return (
 		<div className={`${c.wrap} ${s.foot}`} data-comment-box data-reply={replyTo ?? undefined}>
@@ -48,6 +58,7 @@ export function CommentBox({
 					</button>
 				)}
 				<textarea
+					ref={field}
 					className={`${c.field} ${s.field}`}
 					rows={1}
 					value={text}

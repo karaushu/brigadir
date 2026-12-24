@@ -65,3 +65,23 @@
 	font-size: var(--text-12);
 	color: var(--fg3);
 }
+/* spec/coordinator#coordinator-phone: a row is a 44 target with the reason under the title. */
+:root[data-touch] .card > header {
+	font-size: 13px;
+}
+:root[data-touch] .card > button {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr);
+	gap: 0 10px;
+	min-height: 44px;
+	padding: 6px 8px;
+	font-size: 15px;
+}
+:root[data-touch] .card > button:hover:not(:active) {
+	background: none;
+}
+:root[data-touch] .card > button > small {
+	grid-column: 2;
+	margin: 0;
+	font-size: 13px;
+}

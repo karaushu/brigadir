@@ -409,7 +409,8 @@ connection = agent({name:'fixture'})
   }
   if(text==='plan'||text==='plan-codex'||text.startsWith('I did not approve the plan.')||text.startsWith('I edited your plan.')||planReviewed||asked&&text.includes('present the plan for approval again')) {
    record('plan-prompt',text);
-   const plan0='# Keep the focus ring in Safari\n\n## Context\n`Button.module.css` sets `outline: none`.\n\n## Changes\n1. Add the `--focus-ring` token.\n2. Use `:focus-visible` in `Button.module.css`.\n3. Test that Tab keeps the ring.\n\n## Checks\n- `pnpm --filter kit test`\n- Safari: Tab through the story.\n- Firefox: the ring stays.\n- Chrome: the ring stays.';
+   // `BRIGADIR_FIXTURE_PLAN`: a file with another plan, to look at a page of plan blocks in the running app (spec/chat-turns-plans-and-questions#plan-blocks).
+   const plan0=process.env.BRIGADIR_FIXTURE_PLAN?readFileSync(process.env.BRIGADIR_FIXTURE_PLAN,'utf8'):'# Keep the focus ring in Safari\n\n## Context\n`Button.module.css` sets `outline: none`.\n\n## Changes\n1. Add the `--focus-ring` token.\n2. Use `:focus-visible` in `Button.module.css`.\n3. Test that Tab keeps the ring.\n\n## Checks\n- `pnpm --filter kit test`\n- Safari: Tab through the story.\n- Firefox: the ring stays.\n- Chrome: the ring stays.';
    const plan=planReviewed?plan0.replace('3. Test that Tab keeps the ring.','3. Test that Tab keeps the ring.\n4. Firefox: Tab keeps the ring too.'):plan0;
    const codex=text==='plan-codex';
    if(codex)await update(client,{sessionUpdate:'plan_update',plan:{type:'markdown',planId:'plan-1',content:plan}});

@@ -843,7 +843,7 @@ The pull requests of every project in the computer's [queue](pull-requests-and-c
 - **Every "needs you" can be answered on the phone.**
   - Questions are answered with `answerQuestion`.
   - Permissions are answered with `answerPermission`.
-  - The agent's plan approval is a permission card (`PermissionCard` `body` shows `planApprovalText` as chat Markdown), and `plan.document` shows the document.
+  - The agent's plan approval is a permission card (`PermissionCard`) whose body is the [plan's page](chat-turns-plans-and-questions.md#plan-page) with [comments and answers](chat-turns-plans-and-questions.md#plan-notes); with notes, `Send edits · N` takes the place of the agent's options. `plan.document` shows the document.
   - The foreman's plan is answered with `decidePlan`.
   - A crew worker's question shows "waiting for the foreman" — "waiting for the agent" in a task that leads no named crew — until it escalates. After that it becomes a question card without `Skip` (`skip` prop) answered with `answerCrewQuestion`. `pendingInputs` counts `crew.question.escalated`.
   - A task proposed by an agent shows `Decline` / `Create`.

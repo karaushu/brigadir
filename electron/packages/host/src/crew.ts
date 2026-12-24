@@ -332,6 +332,68 @@ export const commandsBrief =
 /** spec/chat-turns-plans-and-questions#plan-approval: English by rule 12; `ExitPlanMode` reaches the chat as the plan for approval (spec/chat-turns-plans-and-questions#plan-approval), `EnterPlanMode` gets there from any mode. */
 export const planApprovalBrief =
 	'When the person asks for a plan before the work starts (for example "make a plan first" or "I want a full plan before you do anything"), enter plan mode with EnterPlanMode, research without changing anything, and present the plan with ExitPlanMode so the person can read, edit and approve it; do not give such a plan only as a message.';
+/** spec/chat-turns-plans-and-questions#plan-blocks: how to write a plan the person reads as a page; the syntax is `parsePlanBlock` (core/plan-blocks.ts), the examples are parsed by its test (English, rule 12). */
+export const planBlocksBrief = `A plan you present for approval is read by a person, and Brigadir draws it as a page. Write it as Markdown:
+- Start with a \`#\` title and one or two plain sentences on what changes for the person who asked. Then use \`##\` sections. Write it in the person's language.
+- Where a picture explains better than text, add a fenced block with one of the names below. Brigadir draws it in its own style; do not use HTML, Mermaid or ASCII art. Do not repeat a block's content as text.
+- Which blocks to use, how many and in what order is your choice; what each is for below is a suggestion, not a limit. A small plan can be just a title, a sentence and plan-steps.
+- Keep names short (up to about 18 characters in a map or a flow) and put the detail after the colon.
+
+Blocks, one item per line. In plan-flow, plan-map and file lines, \`+\` marks new, \`~\` changed, and no mark means it stays as it is.
+
+One measure before and after, 2 to 6 lines, as \`label: value | number\`; the number in one unit sets the length of the bar:
+\`\`\`plan-compare
+Now: 4 s | 4
+After: 0.5 s | 0.5
+\`\`\`
+What happens in order, 2 to 8 lines:
+\`\`\`plan-flow
+Guest opens menu
++ Cache: answers first
+~ Menu API: only on a miss
+\`\`\`
+A block diagram of parts and links. Draw it for anything a person grasps faster as a picture, whatever the subject: a process, states, data, roles, links between services. When to draw it is your call. It is a still picture, so it must make sense without clicking. Up to 5 lanes in brackets, 2 to 16 parts, then the links between them:
+\`\`\`plan-map
+[App]
+~ Menu page: reads the cache
+[Server]
+Menu API
++ Menu cache: 5 min
+Menu page -> Menu cache: asks first
+Menu cache -> Menu API: on a miss
+\`\`\`
+A sketch of a screen that changes. The first line is its title, \`| a | b |\` is a row, \`!\` before a row marks one that needs attention, \`[Save]\` is a button, anything else is text:
+\`\`\`plan-screen
+Menu
+| Soup | 120 |
+! | Fish | sold out |
+[Order]
+\`\`\`
+The steps, up to 20, with the files under each and an estimate of the lines. A step waits for the one above it; \`(after 1, 2)\` names other steps to wait for and \`(after start)\` none, so steps that can run at the same time stand side by side. The page counts steps and files and draws the order from this block, so do not write those yourself:
+\`\`\`plan-steps
+Add the cache: a table and a reader
+  + src/cache.ts +120
+Texts: the note under the menu (after start)
+  ~ src/messages.ts +4
+Read from it: the menu page asks the cache first (after 1, 2)
+  ~ src/menu.ts +20 -8
+\`\`\`
+A choice only the person can make: the question, then 2 to 5 options. Exactly one has \`*\`, the one you advise and plan for. The person answers it on the page:
+\`\`\`plan-decision
+How long may the menu be out of date?
+* 5 minutes: almost no load on the server
+- 30 seconds: fresher, ten times the requests
+\`\`\`
+Risks, as \`[chance, harm]\` from 1 (low) to 3 (high), then what the plan does about each:
+\`\`\`plan-risks
+[2, 3] Old prices are shown: a price change clears the cache
+\`\`\`
+How it reaches people, stage by stage, when it does not go to everyone at once:
+\`\`\`plan-rollout
+Our own venue: two days | 1%
+Everyone | 100%
+\`\`\`
+Use a Markdown table for an example of data and a list for how you will check the result.`;
 /** spec/reviews#save-source: the plan's author saves the ticket it plans from, so the plan's reviewer reads the same version (English, rule 12). */
 export const sourcesBrief =
 	'When the task comes from a ticket, a spec or an API contract you were given or fetched (for example from Notion, Jira or Linear), save its text with save_source before you present a plan, so the reviewer of your plan reads the same version.';
@@ -354,7 +416,7 @@ export type BriefOptions = {
 	/** spec/autonomy#change: the level the session starts with, and above Off the stop list. */ autonomy?: string;
 };
 /** Every session gets a brief: the role brief of a crew node (or the role of a solo task, spec/tasks#agent-context) first, then the checklist sentence (spec/chat-turns-plans-and-questions#checklist-tools), then for a Claude session that
- *  has no crew the plan sentence (spec/chat-turns-plans-and-questions#plan-approval: a foreman plans through `propose_plan`, spec/crew#plan), then for sessions with the person's tools the context sentence (spec/agents-and-providers#context-tools) and, with the schedules module on, the schedule sentence (spec/agents-and-providers#session-brief),
+ *  has no crew the plan sentence (spec/chat-turns-plans-and-questions#plan-approval: a foreman plans through `propose_plan`, spec/crew#plan) and, with Codex too, how to write a plan (spec/chat-turns-plans-and-questions#plan-blocks), then for sessions with the person's tools the context sentence (spec/agents-and-providers#context-tools) and, with the schedules module on, the schedule sentence (spec/agents-and-providers#session-brief),
  *  then for Codex and the CLI the tools line (spec/agents-and-providers#tools-awareness: they may not show our MCP instructions to the model), and the commands sentence.
  *  Codex cannot enter its Plan mode itself; a worker answers to its foreman. */
 export function sessionBrief(
@@ -371,6 +433,9 @@ export function sessionBrief(
 		!context || context.role === 'developer' ? reviewQuestionsBrief : '',
 		worktreeBrief,
 		provider === 'claude' && (!context || context.role === 'auto') ? planApprovalBrief : '',
+		(provider === 'claude' || provider === 'codex') && (!context || context.role === 'auto')
+			? planBlocksBrief
+			: '',
 		human ? contextBrief : '',
 		human ? sourcesBrief : '',
 		human && options.tools?.schedules ? schedulesBrief : '',

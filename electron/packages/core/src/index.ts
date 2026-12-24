@@ -130,6 +130,7 @@ export * from './crew';
 export * from './task-review';
 export * from './task-sources';
 export * from './task-class';
+export * from './plan-blocks';
 export * from './plan-mode';
 export * from './role-models';
 export * from './solo-role';

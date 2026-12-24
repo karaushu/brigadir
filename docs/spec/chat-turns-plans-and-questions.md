@@ -197,9 +197,9 @@ A plan the agent writes in plan mode, so the person can read it, edit it and app
 1. **What counts.** A permission request with `tool.category === 'switch_mode'` (`isPlanApproval`). The plan text is the tool's text `content`, else the last plan document of the session before the request that was not removed (`planApprovalText`). `rawInput` (for example `planFilePath`) is never read. A `switch_mode` permission without any text stays an ordinary permission card.
 2. **Plan documents.** The transport declares `clientCapabilities.plan` and maps `plan_update` kind `markdown` → `plan.document {planId, text}`, kind `items` → `plan.changed {entries}` (the step checklist, as `plan`), and `plan_removed` → `plan.removed`. Kind `file` is not shown. While the agent writes a plan without a request, the transcript shows a `Plan · <agent> is writing…` card at the place of that `planId`'s first `plan.document`, updated in place.
 3. **Card.** It takes the request's place in the chat, at the width of the conversation column.
-   - Frame: the log card (radius 14) with the amber ring of a card that waits (`--card-wait-shadow`) and an `--amber-soft` 44 px header.
-   - Header: the document glyph in amber, `Plan for approval`, `<agent> is waiting for approval`, `edited in the editor` in accent when it applies, and `Open in editor` on the right.
-   - Body: the chat's Markdown renderer, folded to about 210 px with a fade, plus `Whole plan · N lines` / `Collapse plan`.
+   - Frame: the log's card that waits, `ui/ChatCard` ([One look, one component](appearance.md#one-look-one-component)). The card of a plan still being written is the same card without the ring, with a spinner in its tile.
+   - Header: the document glyph on an amber [status tile](appearance.md#status-tile), `Plan for approval`, under it `<agent> is waiting for approval` or, in accent, `edited in the editor`, and `Open plan` on the right.
+   - Body: a plan with a [plan block](#plan-blocks) as the [plan's page](#plan-page), folded to about 400 px so that its numbers and the decision show; any other plan in the chat's Markdown renderer, folded to about 210 px. Both fade, with `Whole plan · N lines` / `Collapse plan` under them.
    - From the second revision on, a bar over the body switches `Changes · Plan` (see [Changes between revisions](#plan-revisions)).
    - Above the footer, the [plan review](reviews.md#plan-surfaces) line: the saved sources as chips and the review's state (reading, findings and gaps as links that expand the strip, passed).
    - Footer: the file name of the plan copy, `Plan further…` and a split `Approve plan` button whose chevron (`How to approve`) lists the agent's options. `Approve plan` stays available while the plan review runs or has open findings; approving ends the review ([The loop on a plan](reviews.md#plan-loop)).
@@ -212,9 +212,9 @@ A plan the agent writes in plan mode, so the person can read it, edit it and app
    - Codex: the `Plan` collaboration does not change the session mode, so the words never match and `Approve plan` sends `implement_plan` (`allow_once`) with `returnMode`. The agent does not leave the mode within the turn, so the host cancels the return.
    - The macOS notification's `Allow` on a plan request stays `allow_once`.
 5. **Plan further…** opens the field `What should change in the plan?` (`⌘↩ send · Esc cancel`, `Cancel`, `Send to the agent`). <a id="plan-answer"></a>It sends one command, a `prompt` with `answersPlan` and the English text `planFeedbackPrompt(text)`: the host answers the request with the first `reject_once` (else the first `reject_*`) and puts the text in front of the queue, so it is the agent's next turn whatever was queued before. An answer to a plan never waits behind older queued messages: they would run first, and the answer would reach the agent after a later plan was already approved. With no plan waiting any more, the text is an ordinary message.
-6. **Open in editor** writes a copy of the plan into the task folder, `plans/<slug>-<hash8>.md`. The slug comes from the first heading or line: ASCII, at most 60 characters, `plan` as fallback. The hash is the first 8 hex characters of the request id's SHA-256. There is one file per request, never overwritten. The copy opens as a normal editor tab in code view. Main reads and writes it as a `plan` resource, which is writable with no lock and no snapshot, because it is app data, not the work tree. The agent's own plan file is never touched. If opening fails, an error toast offers `Retry`.
-7. **Edited in the editor.** While the request is live, the card polls the copy every 1.5 s and on window focus. When the copy differs (`samePlanText` ignores line endings and trailing blanks), the header shows `edited in the editor` and `Approve plan` becomes `Send edits`. That sends `planEditsPrompt(copy)` the same way as `Plan further…` ([one command, in front of the queue](#plan-answer)); it gives the agent the whole edited text and asks it to present the plan again. A plan the agent has not seen can never be approved.
-8. **After the answer** the card folds into a row with a chevron that expands the plan read-only, with the same `Changes · Plan` bar from the second revision on; `Open in editor` stays.
+6. **Open plan** writes a copy of the plan into the task folder, `plans/<slug>-<hash8>.md`. The slug comes from the first heading or line: ASCII, at most 60 characters, `plan` as fallback. The hash is the first 8 hex characters of the request id's SHA-256. There is one file per request, never overwritten. The copy opens as an editor tab in `Preview`, where it is the [plan's page](#plan-page); `Code` and `Side by side` edit its Markdown. Main reads and writes it as a `plan` resource, which is writable with no lock and no snapshot, because it is app data, not the work tree. The agent's own plan file is never touched. If opening fails, an error toast offers `Retry`.
+7. **Edited in the editor.** While the request is live, the card polls the copy every 1.5 s and on window focus. When the copy differs (`samePlanText` ignores line endings and trailing blanks), the header shows `edited in the editor` and `Approve plan` becomes `Send edits`, as it does for [notes](#plan-notes). That sends `planEditsPrompt(copy)` the same way as `Plan further…` ([one command, in front of the queue](#plan-answer)); it gives the agent the whole edited text and asks it to present the plan again. A plan the agent has not seen can never be approved.
+8. **After the answer** the card folds into a row with a chevron that expands the plan read-only, with the same `Changes · Plan` bar from the second revision on; `Open plan` stays.
    - Approved: `The plan is approved · <mode>`. The mode is the actual mode after approval (`planApprovedMode`): within the approval turn, `returnMode` if the session reached it, else the first mode after the plan's own. Its name comes from `availableModes`, else the mode option. With no transition there is no mode.
    - Rejected: `Plan in revision`, plus the person's own words recovered from the feedback prompt (`planPromptFeedback`).
 9. **Sidebar.** A task with such a request shows `Plan for approval` in place of the permission line.
@@ -230,6 +230,50 @@ A plan the agent writes in plan mode, so the person can read it, edit it and app
 13. **Approval by Brigadir.** At Full [autonomy](autonomy.md#plan) the host approves the plan when its review ends `passed` or the arbiter settled it; the folded card reads `The plan is approved by Brigadir · <mode>`. A plan with no plan review waits for the person.
 
 There is no global `⌘↩` for `Approve plan`, because it would collide with the composer. Shortcuts exist only inside the `Plan further…` field.
+
+<a id="plan-blocks"></a>
+
+### Plan blocks
+
+A plan is Markdown. Where a picture explains better than text, the agent adds a fenced code block with a `plan-…` name, and the app draws it with its own components (`core/plan-blocks.ts`, `plan-visual.ts`), so every plan looks the same and follows the theme. The agent never sends HTML or styles. A block with an unknown name or a line that does not fit its syntax stays an ordinary code block, and the plan stays readable as Markdown anywhere else.
+
+| Block           | Shows                                                         | Syntax, one item per line                                                                                          |
+| --------------- | ------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| `plan-compare`  | One measure before and after, as bars                         | `Label: value \| number`, 2–6 lines                                                                                |
+| `plan-flow`     | What happens in order                                         | `Name: note`, 2–8 lines                                                                                            |
+| `plan-map`      | Parts and the links between them, as a block diagram in lanes | `[Lane]`, under it `Name: note`; links `A -> B: label`. Up to 5 lanes, 2–16 parts, 1–30 links                      |
+| `plan-screen`   | A sketch of a screen                                          | A title, then rows `\| a \| b \|`, a row that needs attention `! \| a \| b \|`, a button `[Label]`, any other text |
+| `plan-steps`    | The steps with their files                                    | `Title: note (after 1, 2)`, up to 20; indented under it `+ path +180 -20`                                          |
+| `plan-decision` | A choice for the person                                       | The question, then `* Option: note` for the one the agent advises (exactly one) and `- Option: note`, 2–5 options  |
+| `plan-risks`    | Risks on a grid of chance and harm                            | `[chance, harm] Risk: what the plan does`, each 1–3                                                                |
+| `plan-rollout`  | Who gets it, stage by stage                                   | `Stage: note \| 10%`, 2–6 lines                                                                                    |
+
+- **Marks.** In `plan-flow`, `plan-map` and file lines `+` is new (green), `~` is changed (amber), no mark is unchanged. A legend names the marks a drawing uses, so colour is never alone.
+- **Steps.** A step waits for the one above it; `(after 1, 2)` names others and `(after start)` none. When some steps can run at the same time, `Order` draws them in groups. When the files have line counts and lie in more than one folder, `New lines by folder` shows where the work is. Both come from this block; the agent does not write them.
+- **The map is a still drawing.** Nothing in it is clicked or hovered. A narrow box draws a map of up to three lanes from top to bottom; a wider one scrolls sideways. A screen reader hears the links as text.
+- **No `style` attributes** in the markup: the phone's page refuses them ([Phone network](remote-access-and-mobile.md#phone-network)).
+- **What the agent is told.** `planBlocksBrief` in the [session brief](agents-and-providers.md#session-brief) of a Claude or Codex session that presents its plan to the person (a task without a crew, an Auto agent): start with a title and one or two plain sentences, write in the person's language, keep a small plan small. Which blocks to use is the agent's choice; the brief gives examples, not limits. That holds for the map too: it may show anything a person grasps faster as a picture. A test parses every example of the brief.
+
+<a id="plan-page"></a>
+
+### The plan's page
+
+`PlanView` draws a plan the same way in the card, in the tab of the plan copy and on the phone.
+
+1. **Order.** The title and the opening text; under them the numbers of the plan — steps, files, risks, decisions, those that are not zero, counted from the blocks; then the sections with a decision; then the other sections in the plan's order. A section starts at a heading of the first or second level.
+2. **The tab.** The plan copy opens in `Preview` with the page at a document's width. Beside the code (`Side by side`) the sections keep the order of the text. While the plan waits, a bar under the tab holds `<agent> is waiting for approval` and `Approve plan` with the agent's options, or `Send edits`; after the answer the bar goes and the page is read-only.
+3. **Read-only places** (the folded card, the plan under the checklist, a plan the agent is still writing) show the same page without comments; its decisions show the advised option. The [changes view](#plan-revisions) draws a block whole, before and after.
+
+<a id="plan-notes"></a>
+
+### Notes on a plan
+
+While a plan waits and the agent offers a way to reject it, the person can answer on the page itself.
+
+1. **Comment on a section.** The comment button in a section's header opens a field under it (`⌘↩` adds, `Esc` cancels). The comment stays under the header; the same button edits it, and an empty text removes it.
+2. **Answer a decision.** The advised option is chosen at the start. Another choice is a note; the advised one is not, because the plan already follows it.
+3. **Sending.** With at least one note `Approve plan` becomes `Send edits · N`, in the card, in the tab and on the phone. It sends one [`answersPlan` prompt](#plan-answer): the notes as a list in `planFeedbackPrompt`, or, when the copy was edited too, the edited text with the notes after it in `planEditsPrompt`.
+4. **Where they live.** In the window's memory by request (`plan-notes.ts`), shared by the card and the tab; they are cleared when sent. The phone keeps its own.
 
 <a id="plan-revisions"></a>
 ### Changes between plan revisions

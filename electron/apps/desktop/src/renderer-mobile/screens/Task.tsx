@@ -35,6 +35,7 @@ import { BackButton, NavBar, NavIcon, NavState } from '../ui/Nav';
 import { back, navigate, openSheet, type Route } from '../router';
 import { useMobile, useOffline } from '../store';
 import { renderChatRow, type ChatRow } from '../chat/ChatRows';
+import { PlanCard } from '../chat/PlanCard';
 import { CrewPlanCard } from '../chat/CrewPlanCard';
 import { CrewQuestionCard } from '../chat/CrewQuestionCard';
 import { leadsCrew } from '../../renderer/worker-row';
@@ -278,19 +279,12 @@ export function Task({
 			setRetrying(false);
 		}
 	};
-	const planBody = (request: PermissionRequest) => {
-		if (!isPlanApproval(request)) return undefined;
+	const planText = (request: PermissionRequest) => {
+		if (!isPlanApproval(request)) return null;
 		const at = records.find(
-				(r) => r.event.kind === 'permission.requested' && r.event.request.id === request.id
-			),
-			text = at ? planApprovalText(request, records, at.seq) : null;
-		return text ? (
-			<div
-				className={cards.planText}
-				data-plan-text
-				dangerouslySetInnerHTML={{ __html: markdown.render(text) }}
-			/>
-		) : undefined;
+			(r) => r.event.kind === 'permission.requested' && r.event.request.id === request.id
+		);
+		return at ? planApprovalText(request, records, at.seq) : null;
 	};
 	/** spec/chat-turns-plans-and-questions#question-card: the question's Markdown, the card's look as the plan's (cards.planText). */
 	const questionBody = (text: string) => (
@@ -320,26 +314,37 @@ export function Task({
 					/>
 				),
 			});
-		for (const request of pending.permissions)
+		for (const request of pending.permissions) {
+			const plan = planText(request),
+				since = Date.parse(
+					records.find(
+						(r) => r.event.kind === 'permission.requested' && r.event.request.id === request.id
+					)?.at ?? ''
+				);
 			cards_.push({
 				id: `permission-${request.id}`,
 				kind: 'card',
-				card: (
+				card: plan ? (
+					<PlanCard
+						request={request}
+						text={plan}
+						locale={locale}
+						disabled={offline}
+						send={send}
+						since={since}
+					/>
+				) : (
 					<PermissionCard
 						touch
 						request={request}
-						body={planBody(request)}
 						locale={locale}
 						disabled={offline}
 						send={(command) => void send(command)}
-						since={Date.parse(
-							records.find(
-								(r) => r.event.kind === 'permission.requested' && r.event.request.id === request.id
-							)?.at ?? ''
-						)}
+						since={since}
 					/>
 				),
 			});
+		}
 		for (const question of pending.crewQuestions)
 			cards_.push({
 				id: `crew-question-${question.id}`,

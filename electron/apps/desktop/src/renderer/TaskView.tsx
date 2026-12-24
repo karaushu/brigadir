@@ -212,10 +212,13 @@ import { QuestionText } from './QuestionText';
 import { useHeaderMinimum } from './header-minimum';
 import { Question, PermissionCard } from './ui/SessionInputs';
 import { PlanApprovalNotice } from './PlanApproval';
+import type { WaitingPlan } from './PlanBar';
 import { SkeletonText } from './ui/Loading';
 import {
 	opensOnStatus,
 	isPlanApproval,
+	planApproveChoice,
+	providerName,
 	planApprovalText,
 	isMarkdownPath,
 	type MessageKey,
@@ -848,8 +851,10 @@ export function TaskView({
 		setAnswering(true);
 		try {
 			await window.brigadir.sendCommand(task, command);
+			return true;
 		} catch {
 			fail('Could not send the answer to the agent.');
+			return false;
 		} finally {
 			setAnswering(false);
 		}
@@ -2659,6 +2664,25 @@ export function TaskView({
 			}}
 		/>
 	);
+	/** spec/chat-turns-plans-and-questions#plan-page: what the plan's tab answers; nothing once the request is resolved. */
+	const waitingPlan = (id: string | undefined): WaitingPlan | undefined => {
+		const request = id ? pending.permissions.find((item) => item.id === id) : undefined;
+		if (!request || !isPlanApproval(request) || task.transport === 'terminal') return undefined;
+		const seq = records.findLast(
+				(record) =>
+					record.event.kind === 'permission.requested' && record.event.request.id === request.id
+			)?.seq,
+			text = seq === undefined ? null : planApprovalText(request, records, seq);
+		if (seq === undefined || text === null) return undefined;
+		return {
+			request,
+			text,
+			choice: planApproveChoice(request, records, seq),
+			agent: task.provider ? providerName(task.provider) : '',
+			disabled: !connected || answering,
+			send: answer,
+		};
+	};
 	const liveDocument = (
 		<SurfaceBoundary surface="documents" locale={locale} resetKey={activeDocument ?? ''}>
 			{documentSurface === 'tool' ? null : documentSurface === 'editor' ? (
@@ -2672,6 +2696,7 @@ export function TaskView({
 						changed={changed}
 						onReviewChanged={reloadReview}
 						onCompose={compose}
+						plan={waitingPlan(activeBuffer.document.plan)}
 					/>
 				) : evictedActive ? (
 					<SkeletonText lines={12} />

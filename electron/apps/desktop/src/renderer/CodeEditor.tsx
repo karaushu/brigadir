@@ -64,6 +64,7 @@ import { findPanel, findSpec, findStatus, openFind, setFind } from './editor-fin
 import { changeMap } from './editor-map';
 import { FindPanel } from './ui/FindPanel';
 import {
+	planRejectOption,
 	type ProjectIndent,
 	isMarkdownPath,
 	isPackageJsonPath,
@@ -100,6 +101,8 @@ import {
 	type PreviewFind,
 } from './MarkdownPreview';
 import { markdownViewTokens } from './markdown-view';
+import { PlanBar, type WaitingPlan } from './PlanBar';
+import { planNotesOf, setPlanNotes, usePlanNotes } from './plan-notes';
 import { newMarkdownView, withMarkdownView, type MarkdownView } from './task-state';
 import { Button, IconButton, Segments } from './ui/Controls';
 import styles from './CodeEditor.module.css';
@@ -178,6 +181,7 @@ export function CodeEditor({
 	changed,
 	onReviewChanged,
 	onCompose,
+	plan,
 }: {
 	model: EditorModel;
 	task: AgentTask;
@@ -192,6 +196,8 @@ export function CodeEditor({
 		name?: string,
 		after?: string
 	): Promise<boolean>;
+	/** spec/chat-turns-plans-and-questions#plan-page: the request this plan's copy answers, while it waits. */
+	plan?: WaitingPlan | undefined;
 }) {
 	const typography = useSurfaceFont('editor');
 	// spec/editor#change-marks: the gutter follows the base setting (spec/diff-and-review#diff-base) and asks main again when it changes.
@@ -375,6 +381,9 @@ export function CodeEditor({
 		() => (markdownDoc && viewMode !== 'code' ? markdownViewTokens(previewText) : null),
 		[markdownDoc, viewMode === 'code', previewText]
 	);
+	const planId = model.document.plan,
+		planNotes = usePlanNotes(planNotesOf(planId ?? '')),
+		canNote = Boolean(plan && planRejectOption(plan.request));
 	const [find, setPreviewFind] = useState<PreviewFind | null>(null);
 	// spec/editor#editor-chrome: CodeMirror shows an empty panel host; the floating find panel is portalled into it.
 	const [findHost, setFindHost] = useState<HTMLElement | null>(null);
@@ -1778,11 +1787,24 @@ export function CodeEditor({
 							onScroll={followPreview}
 							onOpenLine={(line) => (viewMode === 'side' ? placeCode(line) : setView('code', line))}
 							find={find}
+							plan={
+								planId
+									? {
+											lift: viewMode === 'preview',
+											...(canNote
+												? { notes: planNotes, onNotes: (notes) => setPlanNotes(planId, notes) }
+												: {}),
+										}
+									: undefined
+							}
 						/>
 					)}
 				</div>
 			) : (
 				<div ref={parent} className={styles.mount} />
+			)}
+			{plan && (
+				<PlanBar plan={plan} text={previewText} current={() => model.text()} locale={locale} />
 			)}
 			<EditorReview
 				menu={reviewMenu}

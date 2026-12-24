@@ -2,11 +2,10 @@ import { shortcutHint } from './ui/shortcut-hint';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	formatTime,
-	planAllowOptions,
-	planEditsPrompt,
 	planFeedbackPrompt,
 	planLineCount,
 	planLinesLabel,
+	planNoteLines,
 	planRejectOption,
 	planTitle,
 	providerName,
@@ -16,6 +15,7 @@ import {
 	type Locale,
 	type PermissionRequest,
 	type PlanApproveChoice,
+	type PlanNotes,
 	type PlanRevisionBase,
 	type SessionCommand,
 } from '@brigadir/core';
@@ -23,12 +23,23 @@ import { planChangeView, type PlanChangeView } from '@brigadir/diff';
 import { allChangesLabel, PlanChanges, PlanRevisionBar } from './PlanChanges';
 import { markdown, MarkdownBlock } from './MarkdownBlock';
 import { openTaskEditor } from './task-state';
-// spec/editor#markdown-views: the plan copy opens to be edited, so in Code view (a line opens the code), not in the preview a new .md gets.
-import { Button, IconButton, SplitButton } from './ui/Controls';
+import {
+	clearPlanNotes,
+	planAnswerPrompt,
+	planNotesOf,
+	sendEditsLabel,
+	setPlanNotes,
+	usePlanNotes,
+} from './plan-notes';
+import { ApprovePlanButton } from './PlanBar';
+import { PlanView, planVisuals } from './PlanView';
+import type { MarkdownTokens } from './markdown';
+import { Button, IconButton } from './ui/Controls';
 import { TextArea } from './ui/Input';
+import { ChatCard } from './ui/ChatCard';
+import { StatusTile } from './ui/StatusTile';
 import { Glyph } from './ui/Glyph';
 import { FoldStrip, FoldTime } from './ui/FoldStrip';
-import { MenuItem, MenuPopover } from './ui/Popover';
 import { toastError } from './ui/Toast';
 import styles from './PlanApproval.module.css';
 import { PlanReviewLine } from './TaskReview';
@@ -39,7 +50,9 @@ function copyFailed(locale: Locale, retry: () => void) {
 		action: { label: t(locale, 'Retry'), run: retry },
 	});
 }
-/** The plan body: chat markdown, folded to ~210 px until `Whole plan` (spec/chat-turns-plans-and-questions#plan-approval). */
+/**
+ * The plan body, folded until `Whole plan` (spec/chat-turns-plans-and-questions#plan-approval): the plan's page when it has a plan block, else chat markdown.
+ */
 export function PlanBody({
 	id,
 	text,
@@ -47,6 +60,8 @@ export function PlanBody({
 	locale,
 	revision,
 	folded,
+	notes,
+	onNotes,
 }: {
 	id: string;
 	text: string;
@@ -54,19 +69,32 @@ export function PlanBody({
 	locale: Locale;
 	revision: number;
 	folded: boolean;
+	notes?: PlanNotes | undefined;
+	onNotes?: ((notes: PlanNotes) => void) | undefined;
 }) {
 	const tokens = useMemo(() => markdown.parse(text, {}), [text]),
-		html = useMemo(() => markdown.renderer.render(tokens, markdown.options, {}), [tokens]);
+		visual = useMemo(() => planVisuals(tokens).length > 0, [tokens]),
+		html = useMemo(
+			() => (visual ? '' : markdown.renderer.render(tokens, markdown.options, {})),
+			[tokens, visual]
+		);
+	const block = (html: string, tokens: MarkdownTokens, key?: string) => (
+		<MarkdownBlock
+			rowId={key ? `${id}-${key}` : id}
+			html={html}
+			tokens={tokens}
+			locale={locale}
+			task={task}
+			revision={revision}
+		/>
+	);
 	return (
-		<div className={styles.body} data-folded={folded}>
-			<MarkdownBlock
-				rowId={id}
-				html={html}
-				tokens={tokens}
-				locale={locale}
-				task={task}
-				revision={revision}
-			/>
+		<div className={styles.body} data-folded={folded} data-visual={visual || undefined}>
+			{visual ? (
+				<PlanView tokens={tokens} locale={locale} render={block} notes={notes} onNotes={onNotes} />
+			) : (
+				block(html, tokens)
+			)}
 		</div>
 	);
 }
@@ -99,6 +127,8 @@ function RevisionBody({
 	setWhole,
 	foldable,
 	tag,
+	notes,
+	onNotes,
 }: {
 	id: string;
 	text: string;
@@ -113,6 +143,8 @@ function RevisionBody({
 	setWhole(whole: boolean): void;
 	foldable: boolean;
 	tag: React.ReactNode;
+	notes?: PlanNotes | undefined;
+	onNotes?: ((notes: PlanNotes) => void) | undefined;
 }) {
 	const lines = planLineCount(text),
 		long = mode === 'changes' ? view.shownLines > 10 : lines > 10;
@@ -148,6 +180,8 @@ function RevisionBody({
 					locale={locale}
 					revision={revision}
 					folded={foldable && !whole && long}
+					notes={notes}
+					onNotes={onNotes}
 				/>
 			)}
 			{foldable && long && mode === 'changes' && (
@@ -194,7 +228,7 @@ function RevisionBody({
  * spec/chat-turns-plans-and-questions#plan-approval: the plan for approval as a card in the chat. `Approve plan` answers with the agent's option for the mode
  * the session had before the plan, else `allow_once` asking the host for that mode back; the chevron lists its
  * `allow_*` options as they are, `Plan further…` rejects and queues what to change, and a copy edited
- * in the editor turns `Approve plan` into `Send edits`.
+ * in the editor, a comment or another answer turns `Approve plan` into `Send edits` (#plan-notes).
  */
 export function PlanApproval({
 	request,
@@ -219,20 +253,21 @@ export function PlanApproval({
 	send(command: SessionCommand): Promise<boolean>;
 }) {
 	const agent = task.provider ? providerName(task.provider) : '',
-		approve = choice?.option ?? null,
-		allow = planAllowOptions(request),
 		reject = planRejectOption(request);
 	const [whole, setWhole] = useState(false),
 		[copy, setCopy] = useState<string | null>(null),
 		[path, setPath] = useState<string | null>(null);
-	const [feedback, setFeedback] = useState<string | null>(null),
-		[menu, setMenu] = useState(false);
-	const root = useRef<HTMLElement>(null),
-		toggle = useRef<HTMLButtonElement>(null),
-		field = useRef<HTMLTextAreaElement>(null);
+	const [feedback, setFeedback] = useState<string | null>(null);
+	const field = useRef<HTMLTextAreaElement>(null);
 	const edited = copy !== null && !samePlanText(copy, text),
 		lines = planLineCount(text),
 		changes = useRevision(text, base);
+	const stored = usePlanNotes(planNotesOf(request.id)),
+		blocks = useMemo(() => planVisuals(markdown.parse(text, {})), [text]),
+		written = planNoteLines(stored, blocks),
+		// Without a way to reject there is nowhere to send a note.
+		notes = reject ? stored : undefined,
+		onNotes = (next: PlanNotes) => setPlanNotes(request.id, next);
 	// The copy is compared while the request lives; the poll is a stat in main and stops with the card.
 	useEffect(() => {
 		let alive = true;
@@ -264,24 +299,14 @@ export function PlanApproval({
 			.openPlanFile(task, request.id, text)
 			.then((document) => {
 				setPath(document.path);
-				return openTaskEditor(task, document, 1);
+				return openTaskEditor(task, document);
 			})
 			.catch(() => copyFailed(locale, open));
-	};
-	// spec/chat-turns-plans-and-questions#plan-approval: an option from the chevron is the person's own choice and asks for no mode back.
-	const answer = (optionId: string, returnMode?: string | null) => {
-		setMenu(false);
-		void send({
-			kind: 'answerPermission',
-			id: request.id,
-			optionId,
-			...(returnMode ? { returnMode } : {}),
-		});
 	};
 	const rejectWith = async (prompt: string) => {
 		if (!reject) return;
 		// spec/chat-turns-plans-and-questions#plan-answer: one command — the host rejects the plan and runs the text before anything queued.
-		await send({ kind: 'prompt', text: prompt, answersPlan: true });
+		if (await send({ kind: 'prompt', text: prompt, answersPlan: true })) clearPlanNotes(request.id);
 	};
 	const submitFeedback = () => {
 		const value = feedback?.trim();
@@ -290,38 +315,28 @@ export function PlanApproval({
 		void rejectWith(planFeedbackPrompt(value));
 	};
 	return (
-		<section
-			ref={root}
-			className={styles.card}
+		<ChatCard
+			waiting
+			flush
+			glyph="plan-document"
+			title={t(locale, 'Plan for approval')}
+			hint={
+				edited ? (
+					<span className={styles.edited}>{t(locale, 'edited in the editor')}</span>
+				) : (
+					agent && t(locale, '{agent} is waiting for approval').replace('{agent}', agent)
+				)
+			}
+			aside={
+				<Button size="m" onClick={open}>
+					<Glyph name="external" size={12} />
+					{t(locale, 'Open plan')}
+				</Button>
+			}
+			role="region"
 			aria-label={t(locale, 'Plan for approval')}
 			data-plan-approval={request.id}
-			data-waiting
 			data-edited={edited || undefined}>
-			<header className={styles.head} data-size="m">
-				<span className={styles.wait} aria-hidden="true" />
-				<Glyph name="plan-document" size={14} />
-				<strong>{t(locale, 'Plan for approval')}</strong>
-				{edited ? (
-					<span className={styles.badge}>{t(locale, 'edited in the editor')}</span>
-				) : (
-					agent && (
-						<small className={styles.hint}>
-							{t(locale, '{agent} is waiting for approval').replace('{agent}', agent)}
-						</small>
-					)
-				)}
-				<span className={styles.space} />
-				<Button
-					className={styles.open}
-					title={t(locale, 'Open {file} in the editor').replace(
-						'{file}',
-						path?.split('/').at(-1) ?? '.md'
-					)}
-					onClick={open}>
-					<Glyph name="external" size={12} />
-					{t(locale, 'Open in editor')}
-				</Button>
-			</header>
 			{changes.view ? (
 				<RevisionBody
 					id={`plan-approval-${request.id}`}
@@ -337,6 +352,8 @@ export function PlanApproval({
 					setWhole={setWhole}
 					foldable
 					tag={<span className={styles.badge}>{t(locale, 'Rewritten')}</span>}
+					notes={notes}
+					onNotes={onNotes}
 				/>
 			) : (
 				<>
@@ -347,6 +364,8 @@ export function PlanApproval({
 						locale={locale}
 						revision={revision}
 						folded={!whole && lines > 10}
+						notes={notes}
+						onNotes={onNotes}
 					/>
 					{lines > 10 && (
 						<Button
@@ -415,60 +434,30 @@ export function PlanApproval({
 							{t(locale, 'Plan further…')}
 						</Button>
 					)}
-					{edited
+					{edited || written.length > 0
 						? reject && (
 								<Button
 									appearance="primary"
 									disabled={disabled}
 									onClick={() => {
-										if (copy) void rejectWith(planEditsPrompt(copy));
+										const prompt = planAnswerPrompt(text, copy, written);
+										if (prompt) void rejectWith(prompt);
 									}}>
-									{t(locale, 'Send edits')}
+									{sendEditsLabel(locale, written.length)}
 								</Button>
 							)
-						: approve && (
-								<SplitButton
-									appearance="primary"
+						: choice && (
+								<ApprovePlanButton
+									request={request}
+									choice={choice}
+									locale={locale}
 									disabled={disabled}
-									onClick={() => answer(approve.id, choice?.returnMode)}
-									second={
-										allow.length > 1
-											? {
-													label: t(locale, 'How to approve'),
-													ref: toggle,
-													expanded: menu,
-													onClick: () => setMenu((value) => !value),
-												}
-											: undefined
-									}
-									menu={
-										<MenuPopover
-											open={menu}
-											onClose={() => setMenu(false)}
-											anchor={toggle}
-											side="top"
-											align="end"
-											width={330}
-											label={t(locale, 'How to approve')}
-											title={t(locale, 'How to approve · the agent’s options')}
-											locale={locale}>
-											{allow.map((option) => (
-												<MenuItem
-													key={option.id}
-													kind="radio"
-													checked={option.id === approve.id}
-													onSelect={() => answer(option.id)}>
-													{option.name}
-												</MenuItem>
-											))}
-										</MenuPopover>
-									}>
-									{t(locale, 'Approve plan')}
-								</SplitButton>
+									send={(command) => void send(command)}
+								/>
 							)}
 				</footer>
 			)}
-		</section>
+		</ChatCard>
 	);
 }
 
@@ -506,7 +495,7 @@ export function PlanApprovalSummary({
 	const openFile = () => {
 		void window.brigadir
 			.openPlanFile(task, request.id, text)
-			.then((document) => openTaskEditor(task, document, 1))
+			.then((document) => openTaskEditor(task, document))
 			.catch(() => copyFailed(locale, openFile));
 	};
 	const openCopy = (event: React.MouseEvent) => {
@@ -558,7 +547,7 @@ export function PlanApprovalSummary({
 			<span className={styles.title}>{planTitle(text)}</span>
 			{approved && mode && <small className={styles.mode}>· {mode}</small>}
 			<FoldTime at={at} />
-			<IconButton size="s" label={t(locale, 'Open in editor')} onClick={openCopy}>
+			<IconButton size="s" label={t(locale, 'Open plan')} onClick={openCopy}>
 				<Glyph name="external" size={12} />
 			</IconButton>
 		</FoldStrip>
@@ -620,16 +609,18 @@ export function PlanDocument({
 }) {
 	const agent = task.provider ? providerName(task.provider) : '';
 	return (
-		<section className={styles.card} aria-label={t(locale, 'Plan')} data-plan-document={planId}>
-			<header className={styles.head} data-size="m">
-				<span className={styles.spinner} aria-hidden="true" />
-				<strong>{t(locale, 'Plan')}</strong>
-				{agent && (
-					<small className={styles.hint}>
-						{t(locale, '{agent} is writing…').replace('{agent}', agent)}
-					</small>
-				)}
-			</header>
+		<ChatCard
+			flush
+			glyph="plan-document"
+			icon={
+				<StatusTile>
+					<span className={styles.spinner} />
+				</StatusTile>
+			}
+			title={t(locale, 'Plan')}
+			hint={agent && t(locale, '{agent} is writing…').replace('{agent}', agent)}
+			aria-label={t(locale, 'Plan')}
+			data-plan-document={planId}>
 			<PlanBody
 				id={`plan-document-${planId}`}
 				text={text}
@@ -638,7 +629,7 @@ export function PlanDocument({
 				revision={revision}
 				folded={planLineCount(text) > 10}
 			/>
-		</section>
+		</ChatCard>
 	);
 }
 
@@ -657,7 +648,7 @@ export function PlanApprovalNotice({
 	const agent = task.provider ? providerName(task.provider) : '';
 	return (
 		<div className={styles.notice} data-plan-approval-notice>
-			<span className={styles.wait} aria-hidden="true" />
+			<StatusTile glyph="plan-document" tone="amber" size="s" />
 			<strong>{t(locale, 'Plan for approval')}</strong>
 			<span className={styles.title}>{planTitle(text)}</span>
 			{agent && (

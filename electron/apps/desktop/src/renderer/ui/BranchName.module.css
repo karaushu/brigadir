@@ -27,6 +27,9 @@
 	direction: rtl;
 	text-align: left;
 }
+.tail[data-whole] {
+	flex: none;
+}
 .tailText {
 	direction: ltr;
 	unicode-bidi: isolate;

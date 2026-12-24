@@ -126,7 +126,7 @@ export function runView(
 				? { name: 'agent-failed' as const, tone: 'var(--red)' }
 				: status === 'working' || status === 'preparing' || status === 'queued'
 					? { name: 'agent-run' as const, tone: 'var(--accent)' }
-					: status === 'needs-you'
+					: status === 'needs-you' || status === 'interrupted' || status === 'rate-limited'
 						? { name: 'agent-permission' as const, tone: 'var(--amber)' }
 						: {
 								name: 'agent-completed' as const,
@@ -150,6 +150,10 @@ export function runView(
 						completed: 'Completed (task)',
 						done: 'Turn completed',
 						working: 'Working',
+						interrupted: 'Interrupted',
+						'rate-limited': 'Rate limited',
+						queued: 'Queued',
+						backlog: 'Backlog',
 					} as Record<string, MessageKey>
 				)[task.status] ?? 'Working'
 			)

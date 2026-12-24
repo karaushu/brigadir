@@ -105,6 +105,10 @@
 	align-items: center;
 	margin-left: 4px;
 }
+/* `N tabs` alone asks for its own width, so the title is not cut beside free space. */
+.tabsSlot[data-folded] {
+	flex-basis: 120px;
+}
 .tabsSlot [draggable='true'] {
 	-webkit-app-region: no-drag;
 }

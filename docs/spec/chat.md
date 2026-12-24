@@ -190,7 +190,7 @@ Header (26 px, full column width, the tool row's look): chevron · group glyph (
 | --- | --- |
 | Count | `toolCallCount`; en `1 tool call` / `21 tool calls`, uk four forms (`виклик / виклики / викликів / виклику`). |
 | Mix | `toolMixText`. Calls without a name (Codex) count but are not named; no names at all — no mix. An MCP call counts by its action words (`toolGroupName`), not `mcp__…`. |
-| File chips | Edit/Write diffs give `dir/…/name +N −M` chips (`lineChangeCount`, `chipDirectory`); several edits of one file sum into one chip that opens the latest. Up to two chips, then `N more files` (`moreFileCount`). A chip opens the file's current diff in Changes (as `Open current diff`); the group stays as it is. |
+| File chips | Edit/Write diffs give `dir/…/name +N −M` chips (`lineChangeCount`, `chipDirectory`); several edits of one file sum into one chip that opens the latest. Up to two chips, then `N more files` (`moreFileCount`). In a column under 440 px the mix, the folders and the counts leave: one chip with the file's name and the rest as `N more files`. A chip opens the file's current diff in Changes (as `Open current diff`); the group stays as it is. |
 | Errors | `toolErrorCount` — calls with status `failed`; `interrupted` is not an error. |
 | Time | `toolGroupDuration`: the sum of the calls' own durations (a running call counts to now; the header ticks once a second from a shared timer). Not first-to-last wall time, which would include model thinking. |
 

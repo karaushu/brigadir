@@ -294,7 +294,7 @@ export function MergeDialog({
 				</p>
 			)}
 			<footer className={styles.footer}>
-				<Button variant="ghost" onClick={close} disabled={busy}>
+				<Button onClick={close} disabled={busy}>
 					{t(locale, 'Cancel')}
 				</Button>
 				{step === 'pick' ? (

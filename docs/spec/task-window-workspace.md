@@ -38,7 +38,7 @@ in any group.
   too narrow for that, the title gives way first.
 - The strip asks for the width of its tabs, up to 320 px. Below 200 px `+ ▾` leaves it (Tools opens the same things). Where nothing is open the title takes its place.
 
-**All tabs.** While the work area is hidden, `N tabs` stands in the strip's place, with an accent dot when the agent acts
+**All tabs.** While the work area is hidden, `N tabs` stands in the strip's place at its own width, with an accent dot when the agent acts
 in one of them, else a `--fg2` dot when one is unsaved. It opens a list: a search field and every tab of the work area, with its icon, its folder and its
 unsaved dot. With several groups a section per group. A choice shows the work area with that tab. `↓` goes from the field
 to the list, `Enter` in the field opens the first match.

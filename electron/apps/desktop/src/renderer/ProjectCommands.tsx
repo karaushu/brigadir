@@ -1,12 +1,4 @@
-import {
-	useCallback,
-	useEffect,
-	useId,
-	useLayoutEffect,
-	useRef,
-	useState,
-	type FormEvent,
-} from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
 	commandDirectory,
 	commandFolder,
@@ -41,13 +33,12 @@ import {
 	showTaskTool,
 	useTaskState,
 } from './task-state';
-import { Button, Choice, IconButton } from './ui/Controls';
+import { Button, IconButton, Switch } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { SegmentGroup, SegmentPart } from './ui/SegmentGroup';
 import { TextArea, TextInput } from './ui/Input';
-import { PopupClose } from './ui/PopupClose';
+import { ModalDialog } from './ui/ModalDialog';
 import { Popover } from './ui/Popover';
-import { usePresence } from './ui/use-presence';
 import { toastError } from './ui/Toast';
 import s from './ProjectCommands.module.css';
 /** spec/search-menus-and-commands#project-commands: a saved command and the console tab that runs it in this task, if any. */
@@ -493,7 +484,7 @@ function CommandsMenu({
 								onClick={() => show(row)}>
 								<span>
 									<b>{row.command.name}</b>
-									<small>{row.command.repo || project.name}</small>
+									{row.command.repo && <small>{row.command.repo}</small>}
 								</span>
 								<code>{row.command.command}</code>
 							</button>
@@ -515,7 +506,7 @@ function CommandsMenu({
 							{row.state === 'failed' && <span className={s.exit}>exit {row.run?.exitCode}</span>}
 							{alive(row.state) ? (
 								<IconButton
-									className={s.action}
+									variant="soft"
 									label={t(locale, 'Stop {name}').replace('{name}', row.command.name)}
 									hint={t(locale, 'Stop')}
 									onClick={() =>
@@ -527,8 +518,8 @@ function CommandsMenu({
 								</IconButton>
 							) : (
 								<IconButton
-									className={s.action}
-									data-run
+									variant="soft"
+									className={s.run}
 									label={t(locale, 'Run {name}').replace('{name}', row.command.name)}
 									hint={t(locale, 'Run')}
 									onClick={() => {
@@ -568,17 +559,11 @@ function CommandsMenu({
 
 /** spec/search-menus-and-commands#project-commands: name, line, repo and a folder inside it; the path under the folder is where the command starts in this task. */
 export function CommandEditorHost({ locale }: { locale: Locale }) {
-	const request = useCommandEditor((state) => state.request),
-		[shown, setShown] = useState(request);
-	const present = usePresence(!!request);
-	useEffect(() => {
-		if (request) setShown(request);
-	}, [request]);
-	return present && shown ? (
+	const request = useCommandEditor((state) => state.request);
+	return request ? (
 		<CommandEditor
-			key={`${shown.projectId}/${shown.command?.id ?? 'new'}/${shown.line ?? ''}/${shown.draft ? JSON.stringify(shown.draft) : ''}`}
-			request={shown}
-			open={!!request}
+			key={`${request.projectId}/${request.command?.id ?? 'new'}/${request.line ?? ''}/${request.draft ? JSON.stringify(request.draft) : ''}`}
+			request={request}
 			locale={locale}
 			close={() => useCommandEditor.getState().close()}
 		/>
@@ -586,21 +571,18 @@ export function CommandEditorHost({ locale }: { locale: Locale }) {
 }
 function CommandEditor({
 	request,
-	open,
 	locale,
 	close,
 }: {
 	request: EditorRequest;
-	open: boolean;
 	locale: Locale;
 	close(): void;
 }) {
 	const project = useWorkspace((state) =>
 		state.workspace?.projects.find((item) => item.id === request.projectId)
 	);
-	const dialog = useRef<HTMLDialogElement>(null),
-		first = useRef<HTMLInputElement>(null),
-		returnFocus = useRef<Element | null>(document.activeElement);
+	const first = useRef<HTMLInputElement>(null),
+		form = useId();
 	const filled = request.command ?? request.draft;
 	const [name, setName] = useState(filled?.name ?? ''),
 		[line, setLine] = useState(
@@ -666,25 +648,6 @@ function CommandEditor({
 			active = false;
 		};
 	}, [request.projectId, project?.path]);
-	useLayoutEffect(() => {
-		const node = dialog.current!;
-		if (open) {
-			node.showModal();
-			first.current?.focus();
-		} else {
-			node.close();
-			requestAnimationFrame(() => {
-				const target = returnFocus.current;
-				if (
-					!document.querySelector('dialog[open]') &&
-					target instanceof HTMLElement &&
-					target.isConnected
-				)
-					target.focus({ preventScroll: true });
-			});
-		}
-		return () => node.close();
-	}, [open]);
 	const directory = commandFolder(folder),
 		valid =
 			isCommandName(name) &&
@@ -748,20 +711,42 @@ function CommandEditor({
 	}
 	const title = t(locale, request.command ? 'Edit command' : 'New command');
 	return (
-		<dialog
-			ref={dialog}
-			className={s.editor}
-			aria-label={title}
-			onCancel={(event) => {
-				event.preventDefault();
-				close();
-			}}>
-			<header>
-				<h2>{title}</h2>
-				<span>{project?.name}</span>
-				<PopupClose locale={locale} close={close} />
-			</header>
-			<form onSubmit={(event) => void submit(event, false)}>
+		<ModalDialog
+			title={title}
+			note={project?.name}
+			locale={locale}
+			close={close}
+			width={600}
+			initialFocus={first}
+			footer={
+				<>
+					{request.command && (
+						<Button
+							appearance="danger"
+							className={s.delete}
+							disabled={saving}
+							onClick={() => void remove()}>
+							{t(locale, 'Delete')}
+						</Button>
+					)}
+					<Button disabled={saving} onClick={close}>
+						{t(locale, 'Cancel')}
+					</Button>
+					<Button type="submit" form={form} disabled={!valid || saving}>
+						{t(locale, 'Save')}
+					</Button>
+					{request.task && (
+						<Button
+							appearance="primary"
+							disabled={!valid || saving}
+							onClick={() => void submit(null, true)}>
+							<Glyph name="command-play" size={9} />
+							{t(locale, 'Save and run')}
+						</Button>
+					)}
+				</>
+			}>
+			<form id={form} className={s.editor} onSubmit={(event) => void submit(event, false)}>
 				<label>
 					<span>{t(locale, 'Name')}</span>
 					<TextInput
@@ -852,46 +837,21 @@ function CommandEditor({
 				</p>
 				{/* spec/search-menus-and-commands#agent-command-tools: agents of every task run and stop this command without a permission card. */}
 				<label className={s.agentRuns}>
-					<Choice
-						type="checkbox"
+					<span>{t(locale, 'Agents can run it without confirmation')}</span>
+					<Switch
 						label={t(locale, 'Agents can run it without confirmation')}
 						checked={agentRuns}
 						disabled={saving}
-						onChange={(event) => setAgentRuns(event.target.checked)}
+						onChange={setAgentRuns}
 					/>
-					<span>{t(locale, 'Agents can run it without confirmation')}</span>
 				</label>
 				{error && (
 					<p role="alert" className={s.error}>
 						{error}
 					</p>
 				)}
-				<footer>
-					{request.command && (
-						<Button appearance="danger" disabled={saving} onClick={() => void remove()}>
-							{t(locale, 'Delete')}
-						</Button>
-					)}
-					<span />
-					<Button type="button" disabled={saving} onClick={close}>
-						{t(locale, 'Cancel')}
-					</Button>
-					<Button type="submit" disabled={!valid || saving}>
-						{t(locale, 'Save')}
-					</Button>
-					{request.task && (
-						<Button
-							appearance="primary"
-							type="button"
-							disabled={!valid || saving}
-							onClick={() => void submit(null, true)}>
-							<Glyph name="command-play" size={9} />
-							{t(locale, 'Save and run')}
-						</Button>
-					)}
-				</footer>
 			</form>
-		</dialog>
+		</ModalDialog>
 	);
 }
 /** spec/search-menus-and-commands#package-scripts: the scripts of the repo's `package.json` files, a group per file when there are several. */

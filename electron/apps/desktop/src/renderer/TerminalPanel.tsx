@@ -629,7 +629,7 @@ export default function TerminalPanel({
 			data-font-surface="terminal"
 			aria-label={t(locale, role === 'console' ? 'Console' : 'Agent')}>
 			{role === 'console' && selected?.run && (
-				<header data-size="s">
+				<header data-size="m">
 					{selected?.run && (
 						<div className={styles.runActions}>
 							<code title={selected.run.line}>{selected.run.line}</code>
@@ -651,6 +651,7 @@ export default function TerminalPanel({
 								<>
 									{selected.run.commandId && commandsOn && (
 										<IconButton
+											variant="soft"
 											label={t(locale, 'Restart')}
 											title={withShortcut(t(locale, 'Restart'), shortcut('command-run'))}
 											onClick={() => {
@@ -660,6 +661,7 @@ export default function TerminalPanel({
 										</IconButton>
 									)}
 									<IconButton
+										variant="soft"
 										label={t(locale, 'Stop')}
 										title={withShortcut(t(locale, 'Stop'), shortcut('command-stop'))}
 										onClick={() => {
@@ -673,6 +675,7 @@ export default function TerminalPanel({
 							) : (
 								commandsOn && (
 									<IconButton
+										variant="soft"
 										className={styles.run}
 										label={t(locale, 'Run again')}
 										title={t(locale, 'Run again')}

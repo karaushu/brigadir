@@ -78,7 +78,7 @@ export function RemoteSettings({
 	if (remoteMachine) return <ThisMachine locale={locale} open={open} paired={paired} />;
 	return (
 		<>
-			<div className={styles.parts} data-size="s">
+			<div className={styles.parts} data-size="m">
 				<Segments
 					tablist
 					label={t(locale, 'Remote')}
@@ -390,7 +390,7 @@ function ThisMachine({
 					</>
 				}>
 				{deviceRows(true)}
-				<div className={styles.actions} data-size="s">
+				<div className={styles.actions} data-size="m">
 					<Button size="s" disabled={busy} onClick={() => setDialog('pair')} data-remote-add>
 						<Glyph name="plus" size={14} />
 						{t(locale, 'Add device')}
@@ -612,7 +612,7 @@ function OtherMachines({ locale }: { locale: Locale }) {
 							/>
 						);
 					})}
-					<div className={styles.actions} data-size="s">
+					<div className={styles.actions} data-size="m">
 						{newMachine('s')}
 					</div>
 				</SettingsSection>
@@ -1086,7 +1086,8 @@ function PhoneSection({
 					onChange={(on) => void run(() => window.brigadir.setRemotePhone(on))}
 				/>
 			</SettingsRow>
-			<SettingsRow label={t(locale, 'Steps')}>
+			<div className={styles.stepsRow} role="group" aria-label={t(locale, 'Steps')}>
+				<span aria-hidden="true">{t(locale, 'Steps')}</span>
 				<ol className={styles.steps} data-remote-phone-steps>
 					<PhoneStep locale={locale} n={1} done={paired}>
 						{t(locale, 'Install Tailscale on the phone and sign in to the same tailnet.')}{' '}
@@ -1135,7 +1136,7 @@ function PhoneSection({
 						{after}
 					</PhoneStep>
 				</ol>
-			</SettingsRow>
+			</div>
 			{phone.enabled && (
 				<div className={styles.actions} data-size="s">
 					<Button

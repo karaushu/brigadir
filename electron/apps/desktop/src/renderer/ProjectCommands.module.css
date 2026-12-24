@@ -45,7 +45,7 @@
 	font-variant-numeric: tabular-nums;
 }
 .control [data-run],
-.action.action.action[data-run] {
+.run.run {
 	color: var(--green);
 }
 .glyph {
@@ -67,7 +67,7 @@
 	color: var(--red);
 }
 .glyph[data-state='done'] {
-	color: var(--fg2);
+	color: var(--green);
 }
 .dot {
 	width: 7px;
@@ -83,21 +83,20 @@
 	overflow: auto;
 	min-height: 0;
 }
-/* spec/search-menus-and-commands#project-commands: a row is 44 high, radius 8: the state glyph in a 16 box at the name's line, the name 13 with
-   its repo in mono 10.5 --fg3, the line in mono 11 --fg2, then the port, the exit code and a 26 Run or Stop. */
+/* spec/search-menus-and-commands#project-commands: a row is 48 high, radius 10: the state glyph in a 16 box, the name 13 / 500 with
+   its repo, the line in mono 11.5 --fg2, then the port, the exit code and a 28 Run or Stop. */
 .row {
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	min-height: 44px;
-	padding: 5px 6px 5px 8px;
-	border-radius: 8px;
+	min-height: 48px;
+	box-sizing: border-box;
+	padding: 5px 8px 5px 10px;
+	border-radius: 10px;
 }
 .row > .glyph {
-	align-self: flex-start;
 	width: 16px;
 	height: 16px;
-	margin-top: 3px;
 }
 /* spec/search-menus-and-commands#command-editor: a row the menu focused on opening (a click) stays quiet; the keyboard ring and the pointer tint it. */
 .row:hover,
@@ -128,7 +127,7 @@
 	line-height: 17px;
 }
 .rowMain b {
-	font-weight: 400;
+	font-weight: 500;
 	font-size: var(--text-13);
 	white-space: nowrap;
 	overflow: hidden;
@@ -136,8 +135,8 @@
 }
 .rowMain small {
 	flex: none;
-	font: 10.5px var(--mono-family);
-	color: var(--fg3);
+	font-size: var(--text-12);
+	color: var(--fg2);
 }
 .rowMain code {
 	display: block;
@@ -145,28 +144,19 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font: 11px / 15px var(--mono-family);
+	font: var(--text-11-5) / 16px var(--mono-family);
 	color: var(--fg2);
 }
-/* The port: a 22 px accent-soft pill in mono 11 / 500 (the shared primary soft button, a pill here). */
+/* The port opens the address: the shared primary soft button in mono. */
 .port.port {
-	height: 22px;
-	padding: 0 9px;
-	border-radius: 11px;
-	font: 500 11px var(--mono-family);
+	padding: 0 8px;
+	font: 500 var(--text-11-5) var(--mono-family);
 }
 .exit {
 	flex: none;
 	margin-right: 2px;
-	font: 11px var(--mono-family);
+	font: var(--text-11-5) var(--mono-family);
 	color: var(--red);
-}
-.action.action {
-	width: 26px;
-	height: 26px;
-}
-.action.action:not([data-run]) {
-	color: var(--fg2);
 }
 .empty {
 	display: flex;
@@ -208,56 +198,24 @@
 }
 .item:hover,
 .item:focus-visible {
-	background: var(--accent-fill);
-	color: var(--selfg);
+	background: var(--hover);
 }
 .hint {
 	margin-left: auto;
 	padding-right: 8px;
 	font-size: var(--text-12);
 	letter-spacing: 0.4px;
-	color: var(--fg3);
+	color: var(--fg2);
 }
 
-/* spec/search-menus-and-commands#command-editor: the modal card of the shared dialogs (ui/ModalDialog's look) — --card, radius 14,
-   --shadow-modal; a 48 px head (13.5 / 600, the project 12 --fg3, Esc) over a half-pixel hair, fields 14 px apart 14 / 20 px in,
-   a 56 px foot under a hair. */
+/* spec/search-menus-and-commands#command-editor: the form in the shared modal (ui/ModalDialog), fields 16 px apart. */
 .editor {
-	width: min(600px, calc(100vw - 32px));
-	padding: 0;
-	color: var(--fg);
-	background: var(--card);
-	border: 0;
-	border-radius: 14px;
-	box-shadow: var(--shadow-modal);
-}
-.editor::backdrop {
-	background: var(--modal-scrim);
-}
-.editor > header {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 48px;
-	box-sizing: border-box;
-	padding: 8px 10px 8px 16px;
-	box-shadow: inset 0 -0.5px 0 var(--hair);
-}
-.editor h2 {
-	margin: 0;
-	font-size: var(--text-13-5);
-	font-weight: 600;
-}
-.editor > header > span {
-	flex: 1;
-	font-size: var(--text-12);
-	color: var(--fg3);
-}
-.editor form {
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
-	padding: 14px 20px 0;
+	gap: 16px;
+}
+.delete {
+	margin-right: auto;
 }
 /* Captions 12 / 500 --fg2 on a 22 px line, the field 6 px under. */
 .editor label,
@@ -319,7 +277,7 @@
 .group {
 	margin: 0;
 	padding: 4px 8px 2px;
-	font: var(--text-10) var(--mono-family);
+	font: var(--text-11-5) var(--mono-family);
 	color: var(--fg2);
 }
 /* spec/search-menus-and-commands#command-editor: the command line and the folder are mono a step under the field's text, as code is. */
@@ -369,16 +327,16 @@
 .editor label.agentRuns {
 	flex-direction: row;
 	align-items: center;
-	gap: 8px;
-	min-height: 24px;
-	font-size: var(--text-12-5);
-	font-weight: 400;
+	gap: 12px;
+	min-height: 28px;
+	font-size: var(--text-13);
+	font-weight: 500;
 	color: var(--fg);
 }
-.editor label.agentRuns input {
-	width: var(--c-box);
+.editor label.agentRuns > span {
+	flex: 1;
 }
-/* spec/search-menus-and-commands#command-editor: while it saves the whole row is inert, its text dims with the box. */
+/* spec/search-menus-and-commands#command-editor: while it saves the whole row is inert, its text dims with the switch. */
 .editor label.agentRuns:has(:disabled) > span {
 	opacity: var(--control-disabled);
 }
@@ -386,19 +344,6 @@
 	margin: -8px 0 0;
 	color: var(--red);
 	font-size: var(--text-12);
-}
-.editor footer {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 56px;
-	box-sizing: border-box;
-	margin: 2px -20px 0;
-	padding: 0 14px 0 20px;
-	box-shadow: inset 0 0.5px 0 var(--hair);
-}
-.editor footer > span {
-	flex: 1;
 }
 @media (prefers-reduced-motion: reduce) {
 	.glyph[data-state='starting'] svg {

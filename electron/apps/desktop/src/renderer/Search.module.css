@@ -1,7 +1,7 @@
 /* spec/search-menus-and-commands#search-tabs: Search Everywhere. The modal keeps its top
-   (64 px), the tab strip sits under the field, Text widens to 1000 with the preview on the right. */
+   (64 px), the segments sit under the field, Text widens to 1000 with the preview on the right. */
 .dialog {
-	width: min(640px, calc(100vw - 32px));
+	width: min(760px, calc(100vw - 32px));
 	max-height: calc(100vh - 96px);
 	margin: 64px auto auto;
 	padding: 0;
@@ -31,7 +31,7 @@
 }
 .dialog[data-tab='text'] {
 	width: min(1000px, calc(100vw - 32px));
-	height: min(596px, calc(100vh - 96px));
+	height: min(640px, calc(100vh - 96px));
 }
 .dialog::backdrop {
 	background: var(--modal-scrim);
@@ -43,34 +43,26 @@
 		backdrop-filter: none;
 	}
 }
-/* A 52 px head: the field 36 high, radius 10, the query 15; Esc follows the row's height. */
+/* A 56 px head: the query itself at 16 on the modal's own ground, Esc at its end. */
 .dialog header {
 	flex: none;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	height: 52px;
-	padding: 0 10px 0 12px;
-	--c-h: 36px;
-	--c-r: 10px;
+	height: 56px;
+	padding: 0 12px 0 20px;
 }
 .dialog header > svg {
 	flex: none;
 	color: var(--fg2);
 }
-/* spec/appearance#control-scale: the query is a system field of size L (32): --tint, no border, an inset 2 px --accent ring while it is focused. */
 .query {
-	composes: frame from './ui/Input.module.css';
 	flex: 1;
 	min-width: 0;
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	height: var(--c-h);
-	padding: 0 9px 0 11px;
-	border-radius: var(--c-r);
-	background: var(--tint);
-	font-size: var(--text-15);
+	gap: 12px;
+	font-size: var(--text-16);
 	letter-spacing: -0.2px;
 }
 .query > svg {
@@ -86,54 +78,12 @@
 	min-width: 50px;
 }
 
-/* Tabs under the field: 26 px pills, the soft --sel and --accent on the chosen one (spec/search-menus-and-commands#search-modal),
-   --tint and --fg under the pointer; a half-pixel hair under the row. */
+/* The tabs under the field: the shared segments over the whole width, a half-pixel hair under the row. */
 .tabs {
 	flex: none;
 	display: flex;
-	align-items: center;
-	gap: 2px;
-	padding: 0 10px 8px;
+	padding: 0 12px 12px;
 	box-shadow: inset 0 -0.5px 0 var(--hair);
-	--c-h: 26px;
-	--c-r: 13px;
-	--c-px: 10px;
-	--c-fs: var(--text-12-5);
-}
-.tabs button {
-	display: flex;
-	align-items: center;
-	gap: var(--c-gap);
-	height: var(--c-h);
-	padding: 0 var(--c-px);
-	border-radius: var(--c-r);
-	color: var(--fg2);
-	font-size: var(--c-fs);
-	white-space: nowrap;
-}
-.tabs button:hover,
-.tabs button[data-zero='true']:hover {
-	background-color: var(--tint);
-	background-image: none;
-	color: var(--fg);
-}
-.tabs button[aria-selected='true'] {
-	background-color: var(--sel);
-	color: var(--accent);
-	font-weight: 500;
-}
-.tabs button[data-zero='true']:not([aria-selected='true']) {
-	color: var(--fg3);
-}
-.tabCount {
-	color: var(--fg3);
-	font-size: var(--text-11);
-	font-weight: 400;
-	font-variant-numeric: tabular-nums;
-}
-.tabs button[aria-selected='true'] .tabCount {
-	color: inherit;
-	opacity: 0.75;
 }
 
 /* Rows: hover moves the selection (spec/search-menus-and-commands#search-tabs), so the fill is the selection over the whole row. */
@@ -143,9 +93,9 @@
 	flex-direction: column;
 	gap: 0;
 	min-height: 0;
-	max-height: min(440px, calc(100vh - 236px));
+	max-height: min(560px, calc(100vh - 252px));
 	overflow: auto;
-	padding: 6px;
+	padding: 8px;
 }
 /* An empty list (no recent on an empty «All») leaves no strip between the tabs and the footer (rule 15). */
 .results:empty {
@@ -160,11 +110,11 @@
 	width: 100%;
 	min-width: 0;
 	text-align: left;
-	gap: 9px;
-	min-height: 28px;
-	padding: 4px 10px 4px 8px;
+	gap: 12px;
+	min-height: 46px;
+	padding: 5px 12px;
 	border: 0;
-	border-radius: 8px;
+	border-radius: 10px;
 	background: transparent;
 	background-image: none;
 	color: var(--fg);
@@ -175,13 +125,9 @@
 .results > section > button:hover {
 	background-image: none;
 }
-.results > button > svg,
-.results > button > span[data-state] {
-	flex: none;
-}
 .results > button > svg {
+	flex: none;
 	color: var(--fg2);
-	width: 16px;
 }
 /* spec/appearance#evolution-redesign: the chosen result is the soft --sel under the row's own colours, as a selected list row. */
 .results > button[aria-selected='true'],
@@ -195,48 +141,35 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.title strong,
-.textHead strong {
-	font-weight: 700;
-}
 .title[data-mono] {
 	font: var(--text-12-5) var(--mono-family);
 	letter-spacing: 0;
 }
-/* The row's end: 11.5 --fg3, a path mono 11; a shortcut 12 --fg3. */
+/* The row's second line: 12 --fg2; a shortcut or a value at the end 12 --fg2. */
 .results small {
-	flex: none;
-	max-width: 42%;
+	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	padding-left: 12px;
-	color: var(--fg3);
-	font-size: var(--text-11-5);
+	color: var(--fg2);
+	font-size: var(--text-12);
 	letter-spacing: 0;
-}
-.results small[data-mono] {
-	font-family: var(--mono-family);
-	font-size: var(--text-11);
 }
 .results kbd {
 	flex: none;
 	min-width: 30px;
 	text-align: right;
-	color: var(--fg3);
+	color: var(--fg2);
 	font: inherit;
 	font-size: var(--text-12);
 	font-variant-numeric: tabular-nums;
 	letter-spacing: 0.4px;
 }
-.dim {
-	color: var(--fg3);
-}
 .english {
-	color: var(--fg3);
-	font-size: var(--text-11-5);
+	color: var(--fg2);
+	font-size: var(--text-12);
 }
-.english strong {
+.english mark {
 	color: var(--fg);
 }
 /* A repo's chip: 15 px, radius 4, 10 --fg2 in a half-pixel --line2. */
@@ -254,31 +187,16 @@
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: 1px;
 }
-.column small {
-	max-width: none;
-}
-.results > button[data-two='true'] {
-	align-items: flex-start;
-	min-height: 42px;
-}
-.results > button[data-two='true'] > svg,
-.results > button[data-two='true'] > .prIcon {
-	margin-top: 2px;
-}
-.textHead {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	min-width: 0;
-}
-.textHead > span {
+.column > .title {
 	flex: none;
-	font: var(--text-12) var(--mono-family);
+	font-weight: 500;
+	line-height: 18px;
+	white-space: pre;
 }
-.textHead > small {
-	margin-left: auto;
+.column > small {
+	line-height: 16px;
 }
 .code {
 	min-width: 0;
@@ -290,61 +208,27 @@
 }
 .results mark,
 .source mark {
-	background: color-mix(in srgb, var(--accent) 22%, transparent);
+	background: var(--amber-soft);
 	color: inherit;
 	border-radius: 3px;
-	padding: 0 1px;
-	font-weight: 600;
-}
-.prIcon {
-	flex: none;
-	display: flex;
-}
-.state {
-	flex: none;
-	font-size: var(--text-10-5);
-	padding: 0 7px;
-	line-height: 18px;
-	border-radius: 9px;
-	color: var(--green);
-	background: var(--green-soft);
-}
-.state[data-state='DRAFT'] {
-	color: var(--fg2);
-	background: var(--tint);
-}
-.state[data-state='MERGED'] {
-	color: var(--purple);
-	background: var(--purple-soft);
-}
-.state[data-state='CLOSED'] {
-	color: var(--red);
-	background: var(--red-soft);
-}
-/* The PR panel's «waiting for you» dot (ui/PRGlyphs), on the title's line. */
-.waiting {
-	flex: none;
-	display: flex;
-	margin-top: 5px;
 }
 
-/* Group headers of «All», PR and Actions: 26 px, 11 / 600 --fg3; «More N» a 22 px accent pill with its own hover. */
+/* Group headers of «All», PR and Actions: 12 / 600 --fg2; «More N» an accent text button with its own hover. */
 .group {
 	display: flex;
 	align-items: center;
 	gap: 6px;
 	flex: none;
-	height: 26px;
-	padding: 4px 4px 0 8px;
+	height: 34px;
+	padding: 8px 6px 0 12px;
 	box-sizing: border-box;
-	color: var(--fg3);
-	font-size: var(--text-11);
+	color: var(--fg2);
+	font-size: var(--text-12);
 	font-weight: 600;
-	letter-spacing: 0.06px;
-	--c-h: 22px;
-	--c-r: 11px;
+	--c-h: 24px;
+	--c-r: 7px;
 	--c-px: 8px;
-	--c-fs: var(--text-11-5);
+	--c-fs: var(--text-12);
 }
 .groupCount {
 	font-weight: 400;
@@ -479,10 +363,10 @@
 }
 /* A match: 26 px, radius 7, the line number mono 11 --fg3 in 22 px, the code mono 12. */
 .results[data-tab='text'] > button {
-	min-height: 26px;
+	min-height: 28px;
 	padding: 0 8px 0 10px;
-	gap: 8px;
-	border-radius: 7px;
+	gap: 10px;
+	border-radius: 8px;
 }
 .line {
 	flex: none;
@@ -669,18 +553,18 @@
 	font-size: var(--text-12);
 	color: var(--fg3);
 }
-/* The foot: 34 px under a half-pixel hair, hints 11 --fg3 12 px apart, the count at the end. */
+/* The foot: 42 px under a half-pixel hair, hints 12 --fg2 16 px apart, the count at the end. */
 .dialog footer {
 	flex: none;
 	display: flex;
 	flex-wrap: wrap;
-	gap: 4px 12px;
+	gap: 4px 16px;
 	box-shadow: inset 0 0.5px 0 var(--hair);
-	min-height: 34px;
+	min-height: 42px;
 	box-sizing: border-box;
-	padding: 9px 14px;
-	color: var(--fg3);
-	font-size: var(--text-11);
+	padding: 12px 20px;
+	color: var(--fg2);
+	font-size: var(--text-12);
 	white-space: nowrap;
 	align-items: center;
 }
@@ -691,7 +575,7 @@
 /* spec/search-menus-and-commands#project-commands: the Commands tab — name, line, repo and state. */
 .results > button[data-command='true'] > b {
 	flex: none;
-	font-weight: 400;
+	font-weight: 500;
 	font-size: var(--text-13);
 	white-space: nowrap;
 }
@@ -701,7 +585,7 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font: var(--text-11-5) var(--mono-family);
+	font: var(--text-12) var(--mono-family);
 	color: var(--fg2);
 }
 /* Without a task only the name dims; the row keeps its fill, glyph and line. */
@@ -710,9 +594,6 @@
 }
 .results > button[data-command='true'][aria-disabled='true'] > b {
 	color: var(--fg3);
-}
-.results > button[data-command='true'] strong {
-	font-weight: 700;
 }
 .results > button[data-command='true'] > span[aria-hidden='true'] {
 	flex: none;

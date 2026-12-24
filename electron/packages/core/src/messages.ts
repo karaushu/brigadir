@@ -2329,6 +2329,7 @@ const uk = {
 	Automatic: 'Автоматично',
 	Manual: 'Вручну',
 	Agent: 'Агент',
+	'Add agent': 'Додати агента',
 	'Task type': 'Тип задачі',
 	Start: 'Запустити',
 	Delete: 'Видалити',

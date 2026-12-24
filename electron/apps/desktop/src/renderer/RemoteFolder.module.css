@@ -11,11 +11,11 @@
 	display: flex;
 	align-items: center;
 	gap: 2px;
-	height: 28px;
+	height: 32px;
 	box-sizing: border-box;
 	padding: 0 4px;
 	overflow: hidden;
-	border-radius: 7px;
+	border-radius: 9px;
 	background: var(--tint);
 }
 .step {
@@ -30,11 +30,11 @@
 	flex: none;
 	display: inline-flex;
 	align-items: center;
-	height: 22px;
-	min-height: 22px;
-	padding: 0 6px;
+	height: 24px;
+	min-height: 24px;
+	padding: 0 7px;
 	border: 0;
-	border-radius: 5px;
+	border-radius: 7px;
 	background: transparent;
 	box-shadow: none;
 	color: var(--fg2);
@@ -59,12 +59,12 @@
 	display: flex;
 	flex-direction: column;
 	gap: 1px;
-	/* Eight and a half rows of 28: the half row says the list scrolls. */
-	height: 252px;
+	/* Eight and a half rows of 32: the half row says the list scrolls. */
+	height: 288px;
 	box-sizing: border-box;
 	padding: 4px;
 	overflow-y: auto;
-	border-radius: 10px;
+	border-radius: 12px;
 	/* The list lies on the dialog's own card, inside a half-pixel line. */
 	box-shadow: inset 0 0 0 0.5px var(--line);
 	outline: none;
@@ -80,10 +80,10 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	min-height: 28px;
+	min-height: 32px;
 	box-sizing: border-box;
-	padding: 0 6px 0 8px;
-	border-radius: 6px;
+	padding: 0 8px 0 10px;
+	border-radius: 8px;
 	font-size: var(--text-13);
 	color: var(--fg);
 	cursor: default;
@@ -121,8 +121,8 @@
 }
 .meta {
 	flex: none;
-	font-size: var(--text-11-5);
-	color: var(--fg3);
+	font-size: var(--text-12);
+	color: var(--fg2);
 	white-space: nowrap;
 }
 .chevron {
@@ -137,7 +137,7 @@
 }
 .hint {
 	font-size: var(--text-12);
-	line-height: 16px;
+	line-height: 17px;
 	color: var(--fg2);
 	overflow-wrap: anywhere;
 }

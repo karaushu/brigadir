@@ -10,19 +10,17 @@
 .glyph[data-tile] {
 	width: 32px;
 	height: 32px;
-	border-radius: 8px;
-	background: var(--segment-on);
-	box-shadow: var(--segment-on-shadow);
-	color: var(--fg2);
+	border-radius: 9px;
+	background: var(--accent-soft);
+	color: var(--accent);
 }
 /* «No machines yet» and «New machine…»: the same plate as a dashed outline. */
 .glyph[data-dashed] {
 	box-sizing: border-box;
 	background: transparent;
-	box-shadow: none;
 	outline: 1px dashed var(--line2);
 	outline-offset: -1px;
-	color: var(--fg3);
+	color: var(--fg2);
 }
 /* In a menu row: 7 px at the glyph's bottom right, ringed in the popover. */
 .dot {

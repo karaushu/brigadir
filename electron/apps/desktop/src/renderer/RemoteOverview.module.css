@@ -36,8 +36,8 @@
 	font-weight: 600;
 }
 .node small {
-	font-size: var(--text-11-5);
-	color: var(--fg3);
+	font-size: var(--text-12);
+	color: var(--fg2);
 }
 .link {
 	position: relative;

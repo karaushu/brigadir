@@ -68,78 +68,16 @@
 	flex: 1;
 }
 
-/* spec/appearance#control-scale: the command's row is S controls in 34 px, 0 8 0 14, a half-pixel hair under it, on the window. */
+/* spec/appearance#control-scale: the command's row is M controls in 42 px, 0 10 0 16, a half-pixel hair under it, on the window. */
 .panel > header {
-	height: 34px;
+	height: 42px;
 	box-sizing: border-box;
-	padding: 0 8px 0 14px;
+	padding: 0 10px 0 16px;
 	gap: 2px;
 	border-bottom: 0;
 	box-shadow: inset 0 -0.5px 0 var(--hair);
 	background: var(--content);
 	overflow: hidden;
-}
-.tabs {
-	display: flex;
-	align-items: center;
-	gap: 2px;
-	flex: 1;
-	min-width: 0;
-	overflow: auto;
-	scrollbar-width: none;
-	overscroll-behavior-x: contain;
-}
-/* spec/task-window#tab-strips: no scrollbar over the console tabs; the strip scrolls by wheel, trackpad and to the shown tab. */
-.tabs::-webkit-scrollbar {
-	display: none;
-}
-/* Console tab (spec/terminal-and-cli-agents#console, spec/search-menus-and-commands#project-commands): a tab is an S control; accent-soft when shown (the system's selected), the close mark only on hover or the shown tab. */
-.tab {
-	display: flex;
-	align-items: center;
-	flex: none;
-	max-width: 210px;
-	height: var(--control-h-s);
-	border-radius: var(--control-r-s);
-	color: var(--fg2);
-	transition:
-		background-color var(--motion-fast) ease,
-		color var(--motion-fast) ease;
-}
-.tab:hover {
-	background: var(--tint);
-}
-.tab[data-selected='true'] {
-	background: var(--accent-soft);
-	color: var(--accent);
-}
-.tab > button:first-child {
-	min-width: 0;
-	max-width: 170px;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	background-color: transparent;
-}
-.tab > button:first-child > [data-glyph='console'] {
-	flex: none;
-}
-.tab > button:last-child {
-	opacity: 0;
-	color: var(--fg3);
-}
-/* The name and × are one tab: their hovers meet square, only the tab's outer corners are round. */
-.tab > button:first-child {
-	border-top-right-radius: 0;
-	border-bottom-right-radius: 0;
-}
-.tab > button:last-child {
-	border-top-left-radius: 0;
-	border-bottom-left-radius: 0;
-}
-.tab:hover > button:last-child,
-.tab[data-selected='true'] > button:last-child,
-.tab > button:last-child:focus-visible {
-	opacity: 1;
 }
 .failure[data-failed='true'] {
 	background: color-mix(in srgb, var(--red) 10%, transparent);
@@ -195,23 +133,21 @@
 .runActions {
 	display: flex;
 	align-items: center;
-	gap: 2px;
+	gap: 6px;
+	flex: 1;
 	min-width: 0;
-	margin-left: auto;
 }
 .runActions > code {
+	flex: 1;
 	min-width: 0;
-	max-width: 240px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	margin-right: 6px;
-	font: var(--text-11) var(--mono-family);
-	color: var(--fg3);
+	font: var(--text-12) var(--mono-family);
+	color: var(--fg2);
 }
 .port {
-	margin-right: 2px;
-	font: 500 var(--text-11) var(--mono-family);
+	font: 500 var(--text-12) var(--mono-family);
 }
 .run svg {
 	color: var(--green);
@@ -223,15 +159,6 @@
 .failure[data-stopped='true'] > span {
 	color: var(--fg2);
 }
-.runActions::after {
-	content: '';
-	width: 1px;
-	height: 16px;
-	margin: 0 2px 0 6px;
-	background: var(--line);
-	flex: none;
-}
-
 /* spec/terminal-and-cli-agents#console-links: the hint under the pointer over a link while ⌘ is held. */
 .linkTip {
 	position: fixed;

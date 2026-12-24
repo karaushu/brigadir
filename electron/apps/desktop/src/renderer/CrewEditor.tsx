@@ -28,6 +28,7 @@ import {
 	crewAgentCountLabel,
 	crewLevelCountLabel,
 	subordinateCount,
+	isMessageKey,
 	t,
 	type AgentOption,
 	type AgentProvider,
@@ -41,6 +42,9 @@ import {
 import { crewLabel } from './Crew';
 import { ReadOnlyDetails } from './ui/ReadOnlyDetails';
 import { Glyph } from './ui/Glyph';
+import { StatusTile } from './ui/StatusTile';
+import { roleTile } from './role-guide';
+import { SettingsRow, SettingsSection } from './SettingsForm';
 import { effortOptions } from './ui/EffortIcon';
 import { optionChoices } from './ui/OptionIcon';
 import { Button, Chip, IconButton, Popup, PopupMarks, Segments } from './ui/Controls';
@@ -48,15 +52,14 @@ import { TextArea, TextInput } from './ui/Input';
 import { PopupClose } from './ui/PopupClose';
 import styles from './CrewEditor.module.css';
 import { MenuItem, MenuPopover, MenuSeparator } from './ui/Popover';
-/** Crew tree geometry (spec/crew-templates-and-editor#crew-editor): root 180×32, nodes 104×46, 10 px between nodes, 100 px between levels. */
-const NODE_W = 104,
-	NODE_H = 46,
-	ROOT_W = 180,
-	ROOT_H = 32,
+/** Crew tree geometry (spec/crew-templates-and-editor#editor-tree): cards 54 high in one column 10 apart, 34 further in at each level, one right edge. */
+const NODE_H = 54,
 	GAP = 10,
-	LEVEL = 100,
-	TOP = 8,
-	ROOT_BUS = 30;
+	INDENT = 34,
+	NODE_W = 348,
+	SLOT_H = 32,
+	/** Between the cards and the first check line, and between two lines. */
+	LANE = 18;
 type Placed = {
 	agent: CrewAgent;
 	x: number;
@@ -67,66 +70,28 @@ type Placed = {
 	parent: CrewAgent | null;
 	slot?: boolean;
 };
-function layout(root: CrewAgent): { nodes: Placed[]; width: number; height: number } {
-	const nodes: Placed[] = [];
-	// A subtree is as wide as its children row; a root row also holds the «+ Agent» slot.
-	const width = (agent: CrewAgent, isRoot: boolean): number => {
-		const children = agent.agents ?? [];
-		const own = isRoot ? ROOT_W : NODE_W;
-		const row =
-			children.reduce((sum, child) => sum + width(child, false), 0) +
-			(children.length - 1) * GAP +
-			(isRoot ? GAP + NODE_W : 0);
-		return Math.max(own, row);
+function layout(root: CrewAgent): { nodes: Placed[]; right: number; height: number } {
+	const nodes: Placed[] = [],
+		right = INDENT + NODE_W + Math.max(0, crewDepth(root) - 1) * INDENT;
+	let y = 2;
+	const place = (agent: CrewAgent, depth: number, parent: CrewAgent | null) => {
+		const x = depth * INDENT;
+		nodes.push({ agent, x, y, w: right - x, h: NODE_H, depth, parent });
+		y += NODE_H + GAP;
+		for (const child of agent.agents ?? []) place(child, depth + 1, agent);
 	};
-	const place = (
-		agent: CrewAgent,
-		x: number,
-		depth: number,
-		parent: CrewAgent | null,
-		isRoot: boolean
-	) => {
-		const total = width(agent, isRoot),
-			own = isRoot ? ROOT_W : NODE_W,
-			h = isRoot ? ROOT_H : NODE_H;
-		nodes.push({
-			agent,
-			x: x + (total - own) / 2,
-			y: TOP + (isRoot ? 0 : ROOT_H + ROOT_BUS + 28 + (depth - 1) * LEVEL),
-			w: own,
-			h,
-			depth,
-			parent,
-		});
-		const children = agent.agents ?? [];
-		const rowWidth =
-			children.reduce((sum, child) => sum + width(child, false), 0) +
-			(children.length - 1) * GAP +
-			(isRoot ? GAP + NODE_W : 0);
-		let cursor = x + (total - rowWidth) / 2;
-		for (const child of children) {
-			const w = width(child, false);
-			place(child, cursor, depth + 1, agent, false);
-			cursor += w + GAP;
-		}
-		if (isRoot)
-			nodes.push({
-				agent: { id: '+slot', name: '+', template: null },
-				x: cursor,
-				y: TOP + ROOT_H + ROOT_BUS + 28,
-				w: NODE_W,
-				h: NODE_H,
-				depth: 1,
-				parent: agent,
-				slot: true,
-			});
-	};
-	place(root, 4, 0, null, true);
-	return {
-		nodes,
-		width: Math.max(...nodes.map((node) => node.x + node.w)) + 4,
-		height: Math.max(...nodes.map((node) => node.y + node.h)) + 40,
-	};
+	place(root, 0, null);
+	nodes.push({
+		agent: { id: '+slot', name: '+', template: null },
+		x: INDENT,
+		y,
+		w: NODE_W,
+		h: SLOT_H,
+		depth: 1,
+		parent: root,
+		slot: true,
+	});
+	return { nodes, right, height: y + SLOT_H + 2 };
 }
 export type CrewEditorProps = {
 	template: CrewTemplate;
@@ -340,12 +305,20 @@ export function CrewEditor({
 			</MenuItem>
 		</>
 	);
-	const providerGlyph = (node: CrewAgent): ReactNode => {
-		const role = crewAgentRole(node, lookup, node.id === template.root.id);
-		if (role === 'foreman') return <Glyph name="helmet" size={11} />;
-		const p =
-			node.provider ?? (node.template ? lookup(node.template)?.provider : undefined) ?? 'claude';
-		return <Glyph name={p === 'codex' ? 'openai' : 'claude'} size={11} />;
+	const nodeProvider = (node: CrewAgent): AgentProvider =>
+		node.provider ?? (node.template ? lookup(node.template)?.provider : undefined) ?? 'claude';
+	const providerGlyph = (node: CrewAgent): ReactNode => (
+		<Glyph name={nodeProvider(node) === 'codex' ? 'openai' : 'claude'} size={11} />
+	);
+	/** The tile of the node's role; a lead's is the foreman's (spec/crew-templates-and-editor#editor-tree). */
+	const nodeTile = (node: CrewAgent) => {
+		const role = crewAgentRole(node, lookup, node.id === template.root.id),
+			source = node.template ? lookup(node.template) : undefined;
+		return roleTile(source && source.role === role ? source : { id: '', role, builtin: false });
+	};
+	const whenToUse = (node: CrewAgent) => {
+		const line = crewWhenToUse(node, lookup) ?? '';
+		return isMessageKey(line) ? t(locale, line) : line;
 	};
 	const nodeModel = (node: CrewAgent) => {
 		const source = node.template ? lookup(node.template) : undefined;
@@ -471,8 +444,7 @@ export function CrewEditor({
 			setBusy(false);
 		}
 	}
-	/** Amber dashed path from the checker down, across and up into the checked node (crew tree geometry). */
-	// Every check edge gets its own lane below the row (6 px apart) and its × sits to the right of the target's drop, spaced per incoming edge: two edges never overlap their handles.
+	/** Amber dashed path from the checker's right edge out, along its own lane and back into the checked card. */
 	const edgeList = useMemo(
 		() =>
 			placed.nodes.flatMap((target) =>
@@ -493,14 +465,15 @@ export function CrewEditor({
 			),
 			lane = index < 0 ? edgeList.length : index,
 			incoming = index < 0 ? (target.agent.checkedBy?.length ?? 0) : edgeList[index]!.incoming;
-		const y = Math.max(target.y, checker.y) + NODE_H + 30 + lane * 6,
-			from = checker.x + checker.w / 2,
-			to = target.x + target.w / 2 + 10;
+		const x = placed.right + LANE * (lane + 1),
+			from = checker.y + NODE_H / 2 - 6,
+			to = target.y + NODE_H / 2 + 6 + incoming * 8,
+			turn = from > to ? -8 : 8;
 		return {
-			d: `M${from} ${checker.y + checker.h} V ${y} H ${to} V ${target.y + target.h + 2}`,
-			mid: { x: to + Math.sign(from - to || 1) * (18 + incoming * 20), y },
-			from,
-			to,
+			d: `M${placed.right} ${from} H ${x - 8} Q ${x} ${from} ${x} ${from + turn} V ${to - turn} Q ${x} ${to} ${x - 8} ${to} H ${placed.right + 3}`,
+			x,
+			from: Math.min(from, to),
+			to: Math.max(from, to),
 		};
 	};
 	const previewEdge = (() => {
@@ -521,6 +494,8 @@ export function CrewEditor({
 			return source.checkedBy?.includes(target.id) ? null : edgePath(target.id, source.id);
 		return null;
 	})();
+	// A place for every check line, and one for the line a drag previews.
+	const width = placed.right + LANE * (edgeList.length + 1) + 12;
 	const depth = crewDepth(template.root),
 		count = crewAgents(template.root).length - 1;
 	const siblings = parent?.agents ?? [],
@@ -544,8 +519,15 @@ export function CrewEditor({
 				}
 				close();
 			}}>
-			<header className={styles.header} data-size="m">
-				<span className={styles.title}>{t(locale, 'Crew')}</span>
+			<header className={styles.header} data-size="l">
+				<div className={styles.title}>
+					<strong>{t(locale, 'Crew')}</strong>
+					<small data-crew-summary>
+						{t(locale, 'Foreman').toLocaleLowerCase(locale)} + {crewAgentCountLabel(locale, count)}{' '}
+						· {crewLevelCountLabel(locale, depth)}
+						{oneOff && ` · ${t(locale, template.builtin ? 'built-in' : 'own')}`}
+					</small>
+				</div>
 				<TextInput
 					aria-label={`${t(locale, 'Crew')} · ${t(locale, 'Name')}`}
 					className={styles.crewName}
@@ -555,17 +537,7 @@ export function CrewEditor({
 					disabled={!oneOff && template.builtin}
 					onChange={(event) => change({ ...template, name: event.target.value })}
 				/>
-				{oneOff && (
-					<small className={styles.cap}>
-						{t(locale, 'Crew').toLocaleLowerCase(locale)} ·{' '}
-						{template.builtin ? t(locale, 'built-in') : t(locale, 'own')}
-					</small>
-				)}
 				<span className={styles.space} />
-				<small className={styles.cap} data-crew-summary>
-					{t(locale, 'Foreman').toLocaleLowerCase(locale)} + {crewAgentCountLabel(locale, count)} ·{' '}
-					{crewLevelCountLabel(locale, depth)}
-				</small>
 				<PopupClose locale={locale} close={close} />
 			</header>
 			<div className={styles.body}>
@@ -577,54 +549,33 @@ export function CrewEditor({
 							setAddTarget(null);
 						}
 					}}>
-					<div
-						className={styles.canvas}
-						style={{ width: placed.width, height: placed.height + edgeList.length * 6 }}>
-						<svg
-							className={styles.wires}
-							width={placed.width}
-							height={placed.height + edgeList.length * 6}
-							aria-hidden="true">
+					<div className={styles.canvas} style={{ width, height: placed.height }}>
+						<svg className={styles.wires} width={width} height={placed.height} aria-hidden="true">
 							<defs>
 								<marker
 									id="crew-arrow"
 									markerWidth="7"
 									markerHeight="7"
-									refX="3.5"
-									refY="6"
+									refX="7"
+									refY="3.5"
 									orient="auto">
-									<path d="M0,7 L3.5,0 L7,7 Z" fill="var(--amber)" />
+									<path d="M0,0 L7,3.5 L0,7 Z" fill="var(--amber)" />
 								</marker>
 							</defs>
 							{placed.nodes
-								.filter(
-									(node) =>
-										(node.agent.agents?.length || node.agent.id === template.root.id) && !node.slot
-								)
+								.filter((node) => node.parent)
 								.map((node) => {
-									const children = placed.nodes.filter((child) => child.parent === node.agent);
-									if (!children.length) return null;
-									const cx = node.x + node.w / 2,
-										bottom = node.y + node.h,
-										bus = children[0]!.y - 28,
-										xs = children.map((child) => child.x + child.w / 2);
-									const lead = node.agent.id !== template.root.id;
+									const from = placed.nodes.find((item) => item.agent === node.parent)!,
+										x = from.x + 17,
+										y = node.y + node.h / 2;
 									return (
-										<g
+										<path
 											key={node.agent.id}
-											stroke={lead ? 'var(--accent)' : 'var(--fg3)'}
+											d={`M${x} ${from.y + from.h} V ${y - 8} Q ${x} ${y} ${x + 8} ${y} H ${node.x}`}
+											stroke={from.depth ? 'var(--accent)' : 'var(--line)'}
 											fill="none"
-											strokeWidth="1">
-											<path d={`M${cx} ${bottom} V ${bus}`} />
-											<path d={`M${Math.min(cx, ...xs)} ${bus} H ${Math.max(cx, ...xs)}`} />
-											{children.map((child) => (
-												<path
-													key={child.agent.id}
-													d={`M${child.x + child.w / 2} ${bus} V ${child.y}`}
-													strokeDasharray={child.slot ? '3 3' : undefined}
-												/>
-											))}
-										</g>
+											strokeDasharray={node.slot ? '3 3' : undefined}
+										/>
 									);
 								})}
 							{placed.nodes.flatMap((target) =>
@@ -665,11 +616,7 @@ export function CrewEditor({
 									<div
 										key={`handle-${checkerId}-${target.agent.id}`}
 										className={styles.edgeHit}
-										style={{
-											left: Math.min(edge.from, edge.to),
-											top: edge.mid.y - 12,
-											width: Math.abs(edge.to - edge.from),
-										}}>
+										style={{ left: edge.x - 12, top: edge.from, height: edge.to - edge.from }}>
 										<IconButton
 											size="s"
 											appearance="warning"
@@ -677,15 +624,6 @@ export function CrewEditor({
 											className={styles.edgeRemove}
 											data-crew-edge-remove={`${checkerId}-${target.agent.id}`}
 											label={`${t(locale, 'Remove check')} · ${crewLabel(locale, checker?.name ?? '')} → ${crewLabel(locale, target.agent.name)}`}
-											style={{
-												left:
-													Math.min(
-														Math.max(edge.mid.x, Math.min(edge.from, edge.to) + 12),
-														Math.max(edge.from, edge.to) - 12
-													) -
-													Math.min(edge.from, edge.to) -
-													12,
-											}}
 											onClick={() => change(removeCrewCheck(template, target.agent.id, checkerId))}>
 											<Glyph name="close" size={9} />
 										</IconButton>
@@ -696,10 +634,12 @@ export function CrewEditor({
 						{placed.nodes.map((node) => {
 							if (node.slot)
 								return (
-									<div key="slot" className={styles.slotWrap} style={{ left: node.x, top: node.y }}>
-										<button
-											type="button"
-											className={styles.slot}
+									<div
+										key="slot"
+										className={styles.slot}
+										data-size="l"
+										style={{ left: node.x, top: node.y }}>
+										<Button
 											data-crew-add-slot
 											aria-haspopup="menu"
 											aria-expanded={addTarget === template.root.id}
@@ -711,22 +651,29 @@ export function CrewEditor({
 												);
 											}}>
 											<Glyph name="plus" size={12} />
-											<span>{t(locale, 'Agent')}</span>
-										</button>
+											{t(locale, 'Add agent')}
+										</Button>
 									</div>
 								);
 							const role = crewAgentRole(node.agent, lookup, node.depth === 0),
 								isSelected = selected === node.agent.id,
 								source = node.agent.template ? lookup(node.agent.template) : undefined,
 								children = node.agent.agents?.length ?? 0;
+							const templateName = source ? crewLabel(locale, source.name) : t(locale, 'Agent'),
+								model = nodeModel(node.agent);
+							// spec/crew-templates-and-editor#editor-tree: what the agent is for; its role, when the name says another thing.
 							const sub = [
-								role === 'foreman' && node.depth > 0
-									? crewLabel(locale, 'Foreman')
-									: source
-										? crewLabel(locale, source.name)
-										: t(locale, 'Agent'),
-								nodeModel(node.agent),
-								role === 'foreman' && children ? subordinateCount(locale, children) : '',
+								node.depth === 0
+									? t(locale, 'Splits the work, accepts the parts')
+									: role === 'foreman'
+										? crewLabel(locale, 'Foreman')
+										: templateName !== crewLabel(locale, node.agent.name)
+											? templateName
+											: whenToUse(node.agent),
+								node.agent.zone?.join(', ') ?? '',
+								role === 'foreman' && node.depth > 0 && children
+									? subordinateCount(locale, children)
+									: '',
 							]
 								.filter(Boolean)
 								.join(' · ');
@@ -738,7 +685,7 @@ export function CrewEditor({
 										left: node.x,
 										top: node.y,
 										width: node.w,
-										height: node.h + (node.depth > 0 ? 26 : 0),
+										height: node.h,
 									}}
 									onPointerEnter={() => setHover(node.agent.id)}
 									onPointerLeave={() =>
@@ -749,6 +696,7 @@ export function CrewEditor({
 										className={styles.node}
 										data-crew-node={node.agent.id}
 										data-root={node.depth === 0}
+										data-adds={node.depth > 0 && role !== 'reviewer'}
 										data-role={role}
 										data-selected={isSelected}
 										data-dragging={dragging === node.agent.id}
@@ -784,25 +732,18 @@ export function CrewEditor({
 											setAddTarget(null);
 										}}
 										title={crewName(node.agent.name)}>
-										<span className={styles.nodeTitle}>
-											{providerGlyph(node.agent)}
+										<StatusTile size="m" {...nodeTile(node.agent)} />
+										<span className={styles.nodeText}>
 											<strong>{crewLabel(locale, node.agent.name)}</strong>
-											{node.depth === 0 && (
-												<>
-													<span className={styles.space} />
-													<Glyph
-														name={
-															(node.agent.provider ?? source?.provider ?? 'claude') === 'codex'
-																? 'openai'
-																: 'claude'
-														}
-														size={12}
-													/>
-													<code>{nodeModel(node.agent)}</code>
-												</>
-											)}
+											{sub && <small>{sub}</small>}
 										</span>
-										{node.depth > 0 && <span className={styles.nodeSub}>{sub}</span>}
+										<span className={styles.nodeModel}>
+											<Glyph
+												name={nodeProvider(node.agent) === 'codex' ? 'openai' : 'claude'}
+												size={12}
+											/>
+											{model}
+										</span>
 									</button>
 									{node.depth > 0 &&
 										(hover === node.agent.id || isSelected || addTarget === node.agent.id) &&
@@ -824,7 +765,7 @@ export function CrewEditor({
 														current === node.agent.id ? null : node.agent.id
 													);
 												}}>
-												<Glyph name="plus" size={10} />
+												<Glyph name="plus" size={11} />
 											</IconButton>
 										)}
 								</div>
@@ -865,7 +806,8 @@ export function CrewEditor({
 							</p>
 						) : (
 							<>
-								<div className={styles.row}>
+								<div className={styles.head} data-size="l">
+									<StatusTile {...nodeTile(agent)} />
 									<TextInput
 										ref={nameInput}
 										aria-label={t(locale, 'Name')}
@@ -890,210 +832,211 @@ export function CrewEditor({
 											}
 										}}
 									/>
-									<Popup
-										filled
-										align="end"
-										label={t(locale, 'Agent templates')}
-										disabled={busy || isLead || isRoot}
-										value={agent.template ?? ''}
-										{...(isLead || isRoot
-											? {
-													icon: <Glyph name="helmet" size={10} />,
-													displayValue: crewLabel(locale, 'Foreman'),
-												}
-											: !resolvedTemplate || resolvedTemplate.builtin
-												? // The empty slot of a built-in stays in the list; the closed popup shows the name alone.
-													{ icon: false }
-												: {})}
-										options={[
-											...library.agents
-												.filter((item) => item.role !== 'foreman')
-												.map((item) => ({
-													value: item.id,
-													label: crewLabel(locale, item.name),
-													// spec/crew-templates-and-editor#editor-inspector: names stand in one column; a built-in keeps the edit glyph's slot empty.
-													icon: item.builtin ? (
-														<span className={styles.glyphSlot} />
-													) : (
-														<Glyph name="edit" size={10} />
-													),
-												})),
-											{
-												value: '',
-												label: t(locale, 'Empty agent…'),
-												icon: <span className={styles.glyphSlot} />,
-											},
-										]}
-										onChange={(value) =>
-											change(updateCrewAgent(template, agent.id, { template: value || null }))
-										}
-									/>
-									{isLead && (
-										<small className={styles.cap} title={t(locale, 'has subordinates')}>
-											{t(locale, 'has subordinates')}
-										</small>
-									)}
 								</div>
-								<div className={styles.row}>
-									<span className={styles.label}>{t(locale, 'Provider')}</span>
-									<Segments
+								<SettingsSection label={t(locale, 'Provider')}>
+									<SettingsRow
+										label={t(locale, 'Role')}
+										{...(isLead ? { hint: t(locale, 'has subordinates') } : {})}>
+										<Popup
+											filled
+											align="end"
+											label={t(locale, 'Agent templates')}
+											disabled={busy || isLead || isRoot}
+											value={agent.template ?? ''}
+											{...(isLead || isRoot
+												? {
+														icon: <Glyph name="helmet" size={10} />,
+														displayValue: crewLabel(locale, 'Foreman'),
+													}
+												: !resolvedTemplate || resolvedTemplate.builtin
+													? // The empty slot of a built-in stays in the list; the closed popup shows the name alone.
+														{ icon: false }
+													: {})}
+											options={[
+												...library.agents
+													.filter((item) => item.role !== 'foreman')
+													.map((item) => ({
+														value: item.id,
+														label: crewLabel(locale, item.name),
+														// spec/crew-templates-and-editor#editor-inspector: names stand in one column; a built-in keeps the edit glyph's slot empty.
+														icon: item.builtin ? (
+															<span className={styles.glyphSlot} />
+														) : (
+															<Glyph name="edit" size={10} />
+														),
+													})),
+												{
+													value: '',
+													label: t(locale, 'Empty agent…'),
+													icon: <span className={styles.glyphSlot} />,
+												},
+											]}
+											onChange={(value) =>
+												change(updateCrewAgent(template, agent.id, { template: value || null }))
+											}
+										/>
+									</SettingsRow>
+									<SettingsRow
 										label={t(locale, 'Provider')}
-										value={provider}
-										options={[
-											{ value: 'claude', label: 'Claude', icon: <Glyph name="claude" size={11} /> },
-											{ value: 'codex', label: 'Codex', icon: <Glyph name="openai" size={11} /> },
-										]}
-										onChange={(value) =>
-											change(
-												updateCrewAgent(template, agent.id, {
-													provider:
-														value === (resolvedTemplate?.provider ?? 'claude') && !agent.provider
-															? undefined
-															: (value as AgentProvider),
-													choices: undefined,
-													choiceNames: undefined,
-												})
-											)
-										}
-									/>
-									{agent.provider && <small className={styles.cap}>{t(locale, 'own')}</small>}
-								</div>
-								<div className={styles.row}>
-									<span className={styles.label}>{t(locale, 'Model')}</span>
-									{modelOption ? (
-										<Popup
-											filled
-											align="end"
-											label={t(locale, 'Model')}
-											disabled={busy}
-											value={String(effective(modelOption.id).value ?? '')}
-											displayValue={
-												choiceLabel(modelOption.id, resolvedTemplate?.choiceNames) ??
-												t(locale, 'from the catalog')
-											}
-											options={
-												modelOption.kind === 'select'
-													? modelOption.choices.map((choice) => ({
-															value: choice.value,
-															label: choice.name,
-														}))
-													: []
-											}
-											onChange={(value) => setChoice(modelOption.id, value)}
-										/>
-									) : (
-										<span
-											className={styles.dim}
-											title={t(locale, 'the catalog appears after the first launch')}>
-											{Object.values({
-												...resolvedTemplate?.choiceNames,
-												...agent.choiceNames,
-											})[0] ?? t(locale, 'the catalog appears after the first launch')}
-										</span>
-									)}
-									{modelOption && effective(modelOption.id).own && (
-										<small className={styles.cap}>{t(locale, 'own')}</small>
-									)}
-								</div>
-								{/* spec/agents-and-providers#catalog: effort is its own row, the same popup as the model, with the level's icon. */}
-								{effortOption && (
-									<div className={styles.row}>
-										<span className={styles.label}>{t(locale, 'Effort')}</span>
-										<Popup
-											filled
-											align="end"
-											label={t(locale, 'Effort')}
-											disabled={busy}
-											value={String(effective(effortOption.id).value ?? '')}
-											displayValue={
-												choiceLabel(effortOption.id, resolvedTemplate?.choiceNames) ?? '—'
-											}
-											options={
-												effortOption.kind === 'select' ? effortOptions(effortOption.choices) : []
-											}
-											onChange={(value) => setChoice(effortOption.id, value)}
-										/>
-										{effective(effortOption.id).own && (
-											<small className={styles.cap}>{t(locale, 'own')}</small>
-										)}
-									</div>
-								)}
-								{modeOption && (
-									<div className={styles.row}>
-										<span className={styles.label}>{t(locale, 'Mode')}</span>
-										<Popup
-											filled
-											align="end"
-											label={t(locale, 'Mode')}
-											disabled={busy}
-											value={String(effective(modeOption.id).value ?? '')}
-											displayValue={
-												choiceLabel(modeOption.id, resolvedTemplate?.choiceNames) ??
-												t(locale, 'from the catalog')
-											}
-											options={
-												modeOption.kind === 'select'
-													? optionChoices('mode', modeOption.choices)
-													: []
-											}
-											onChange={(value) => setChoice(modeOption.id, value)}
-										/>
-									</div>
-								)}
-								{!isRoot && (
-									<div className={styles.row}>
-										<span className={styles.label}>{t(locale, 'Zone')}</span>
-										<TextInput
-											aria-label={t(locale, 'Zone')}
-											className={styles.zone}
-											placeholder={
-												parent?.zone?.length || parent !== template.root
-													? t(locale, 'parent zone')
-													: t(locale, 'whole project · name folders')
-											}
-											value={(agent.zone ?? []).join(', ')}
-											disabled={busy}
-											onChange={(event) => {
-												const zone = event.target.value
-													.split(',')
-													.map((item) => item.trim())
-													.filter(Boolean);
+										{...(agent.provider ? { hint: t(locale, 'own') } : {})}>
+										<Segments
+											label={t(locale, 'Provider')}
+											value={provider}
+											options={[
+												{
+													value: 'claude',
+													label: 'Claude',
+													icon: <Glyph name="claude" size={11} />,
+												},
+												{ value: 'codex', label: 'Codex', icon: <Glyph name="openai" size={11} /> },
+											]}
+											onChange={(value) =>
 												change(
 													updateCrewAgent(template, agent.id, {
-														zone: zone.length ? zone : undefined,
-													})
-												);
-											}}
-										/>
-									</div>
-								)}
-								{/* spec/crew-templates-and-editor#roster: the line the parent picks this agent by; the role's line shows as the placeholder. */}
-								{!isRoot && (
-									<div className={styles.row}>
-										<span className={styles.label}>{t(locale, 'When to use')}</span>
-										<TextInput
-											aria-label={t(locale, 'When to use')}
-											className={styles.summary}
-											placeholder={
-												(agent.template ? lookup(agent.template)?.whenToUse : undefined) ||
-												t(locale, 'One line, in English.')
-											}
-											maxLength={crewWhenToUseLimit}
-											value={agent.whenToUse ?? ''}
-											disabled={busy}
-											onChange={(event) =>
-												change(
-													updateCrewAgent(template, agent.id, {
-														whenToUse: event.target.value.replace(/[\r\n]+/g, ' ') || undefined,
+														provider:
+															value === (resolvedTemplate?.provider ?? 'claude') && !agent.provider
+																? undefined
+																: (value as AgentProvider),
+														choices: undefined,
+														choiceNames: undefined,
 													})
 												)
 											}
 										/>
-									</div>
+									</SettingsRow>
+									<SettingsRow
+										label={t(locale, 'Model')}
+										{...(modelOption && effective(modelOption.id).own
+											? { hint: t(locale, 'own') }
+											: {})}>
+										{modelOption ? (
+											<Popup
+												filled
+												align="end"
+												label={t(locale, 'Model')}
+												disabled={busy}
+												value={String(effective(modelOption.id).value ?? '')}
+												displayValue={
+													choiceLabel(modelOption.id, resolvedTemplate?.choiceNames) ??
+													t(locale, 'from the catalog')
+												}
+												options={
+													modelOption.kind === 'select'
+														? modelOption.choices.map((choice) => ({
+																value: choice.value,
+																label: choice.name,
+															}))
+														: []
+												}
+												onChange={(value) => setChoice(modelOption.id, value)}
+											/>
+										) : (
+											<span
+												className={styles.dim}
+												title={t(locale, 'the catalog appears after the first launch')}>
+												{Object.values({
+													...resolvedTemplate?.choiceNames,
+													...agent.choiceNames,
+												})[0] ?? t(locale, 'the catalog appears after the first launch')}
+											</span>
+										)}
+									</SettingsRow>
+									{/* spec/agents-and-providers#catalog: effort is its own row, the same popup as the model, with the level's icon. */}
+									{effortOption && (
+										<SettingsRow
+											label={t(locale, 'Effort')}
+											{...(effective(effortOption.id).own ? { hint: t(locale, 'own') } : {})}>
+											<Popup
+												filled
+												align="end"
+												label={t(locale, 'Effort')}
+												disabled={busy}
+												value={String(effective(effortOption.id).value ?? '')}
+												displayValue={
+													choiceLabel(effortOption.id, resolvedTemplate?.choiceNames) ?? '—'
+												}
+												options={
+													effortOption.kind === 'select' ? effortOptions(effortOption.choices) : []
+												}
+												onChange={(value) => setChoice(effortOption.id, value)}
+											/>
+										</SettingsRow>
+									)}
+									{modeOption && (
+										<SettingsRow label={t(locale, 'Mode')}>
+											<Popup
+												filled
+												align="end"
+												label={t(locale, 'Mode')}
+												disabled={busy}
+												value={String(effective(modeOption.id).value ?? '')}
+												displayValue={
+													choiceLabel(modeOption.id, resolvedTemplate?.choiceNames) ??
+													t(locale, 'from the catalog')
+												}
+												options={
+													modeOption.kind === 'select'
+														? optionChoices('mode', modeOption.choices)
+														: []
+												}
+												onChange={(value) => setChoice(modeOption.id, value)}
+											/>
+										</SettingsRow>
+									)}
+								</SettingsSection>
+								{!isRoot && (
+									<>
+										{/* spec/crew-templates-and-editor#roster: the line the parent picks this agent by; the role's line shows as the placeholder. */}
+										<label className={styles.field} data-size="l">
+											<span>{t(locale, 'When to use')}</span>
+											<TextInput
+												aria-label={t(locale, 'When to use')}
+												placeholder={
+													(agent.template ? lookup(agent.template)?.whenToUse : undefined) ||
+													t(locale, 'One line, in English.')
+												}
+												maxLength={crewWhenToUseLimit}
+												value={agent.whenToUse ?? ''}
+												disabled={busy}
+												onChange={(event) =>
+													change(
+														updateCrewAgent(template, agent.id, {
+															whenToUse: event.target.value.replace(/[\r\n]+/g, ' ') || undefined,
+														})
+													)
+												}
+											/>
+										</label>
+										<label className={styles.field} data-size="l">
+											<span>{t(locale, 'Zone')}</span>
+											<TextInput
+												aria-label={t(locale, 'Zone')}
+												className={styles.zone}
+												placeholder={
+													parent?.zone?.length || parent !== template.root
+														? t(locale, 'parent zone')
+														: t(locale, 'whole project · name folders')
+												}
+												value={(agent.zone ?? []).join(', ')}
+												disabled={busy}
+												onChange={(event) => {
+													const zone = event.target.value
+														.split(',')
+														.map((item) => item.trim())
+														.filter(Boolean);
+													change(
+														updateCrewAgent(template, agent.id, {
+															zone: zone.length ? zone : undefined,
+														})
+													);
+												}}
+											/>
+										</label>
+									</>
 								)}
 								{!isRoot && agentRole !== 'reviewer' && (
-									<div className={styles.row} data-align="start">
-										<span className={styles.label}>{t(locale, 'Subordinates')}</span>
+									<div className={styles.field}>
+										<span>{t(locale, 'Subordinates')}</span>
 										<div className={styles.chips}>
 											{(agent.agents ?? []).map((child) => (
 												<Chip key={child.id} tone="selected" onClick={() => setSelected(child.id)}>
@@ -1121,8 +1064,8 @@ export function CrewEditor({
 									</div>
 								)}
 								{!isRoot && (
-									<div className={styles.row} data-align="start">
-										<span className={styles.label}>{t(locale, 'Checked by')}</span>
+									<div className={styles.field}>
+										<span>{t(locale, 'Checked by')}</span>
 										<div className={styles.chips}>
 											{(agent.checkedBy ?? []).map((id) => {
 												const checker = siblings.find((item) => item.id === id);
@@ -1172,81 +1115,82 @@ export function CrewEditor({
 										)}
 									</p>
 								)}
-								<hr className={styles.sep} />
-								{/* spec/crew-templates-and-editor#editor-inspector: the rules of the node's rights come before its role's instructions. */}
-								{!isRoot && !isLead && crewRightsInstructions[agentRole] && (
-									<ReadOnlyDetails
-										locale={locale}
-										title={t(
-											locale,
-											agentRole === 'reviewer'
-												? 'Rules of every checker'
-												: 'Rules of every developer'
-										)}
-										text={crewRightsInstructions[agentRole]}
-									/>
-								)}
-								{(resolvedTemplate?.instructions.trim() || isRoot || isLead) && (
-									<ReadOnlyDetails
-										locale={locale}
-										open={instructionsOpen}
-										onToggle={setInstructionsOpen}
-										title={t(locale, 'Template instructions «{name}»').replace(
-											'{name}',
-											crewLabel(
-												locale,
-												(isLead || isRoot ? lookup(foremanTemplateId) : resolvedTemplate)?.name ??
-													''
-											)
-										)}
-										text={
-											(isLead || isRoot ? lookup(foremanTemplateId) : resolvedTemplate)
-												?.instructions ||
-											t(locale, 'Instructions here add to the briefing, they do not replace it.')
-										}
-									/>
-								)}
-								<div className={styles.row}>
-									<span className={styles.group}>
+
+								<label className={styles.field}>
+									<span>
 										{t(locale, 'Additionally for {name}').replace(
 											'{name}',
 											crewLabel(locale, agent.name)
 										)}
+										<small>
+											{isRoot
+												? t(
+														locale,
+														'Instructions here add to the briefing, they do not replace it.'
+													)
+												: t(locale, 'only this agent')}
+										</small>
 									</span>
-									<span className={styles.space} />
-									<small className={styles.cap}>
-										{isRoot
-											? t(locale, 'Instructions here add to the briefing, they do not replace it.')
-											: t(locale, 'only this agent')}
-									</small>
+									<TextArea
+										rows={2}
+										aria-label={t(locale, 'Additionally for {name}').replace(
+											'{name}',
+											crewLabel(locale, agent.name)
+										)}
+										className={styles.extra}
+										placeholder={t(
+											locale,
+											'What this agent does differently from the template. In English.'
+										)}
+										value={agent.extraInstructions ?? ''}
+										disabled={busy}
+										onChange={(event) =>
+											change(
+												updateCrewAgent(template, agent.id, {
+													extraInstructions: event.target.value || undefined,
+												})
+											)
+										}
+									/>
+								</label>
+								<div className={styles.readOnly}>
+									{/* spec/crew-templates-and-editor#editor-inspector: the rules of the node's rights come before its role's instructions. */}
+									{!isRoot && !isLead && crewRightsInstructions[agentRole] && (
+										<ReadOnlyDetails
+											locale={locale}
+											title={t(
+												locale,
+												agentRole === 'reviewer'
+													? 'Rules of every checker'
+													: 'Rules of every developer'
+											)}
+											text={crewRightsInstructions[agentRole]}
+										/>
+									)}
+									{(resolvedTemplate?.instructions.trim() || isRoot || isLead) && (
+										<ReadOnlyDetails
+											locale={locale}
+											open={instructionsOpen}
+											onToggle={setInstructionsOpen}
+											title={t(locale, 'Template instructions «{name}»').replace(
+												'{name}',
+												crewLabel(
+													locale,
+													(isLead || isRoot ? lookup(foremanTemplateId) : resolvedTemplate)?.name ??
+														''
+												)
+											)}
+											text={
+												(isLead || isRoot ? lookup(foremanTemplateId) : resolvedTemplate)
+													?.instructions ||
+												t(locale, 'Instructions here add to the briefing, they do not replace it.')
+											}
+										/>
+									)}
 								</div>
-								<TextArea
-									rows={2}
-									aria-label={t(locale, 'Additionally for {name}').replace(
-										'{name}',
-										crewLabel(locale, agent.name)
-									)}
-									className={styles.extra}
-									placeholder={t(
-										locale,
-										'What this agent does differently from the template. In English.'
-									)}
-									value={agent.extraInstructions ?? ''}
-									disabled={busy}
-									onChange={(event) =>
-										change(
-											updateCrewAgent(template, agent.id, {
-												extraInstructions: event.target.value || undefined,
-											})
-										)
-									}
-								/>
 								{!isRoot && (
-									<div className={styles.row}>
+									<div className={styles.actions} data-size="m">
 										<Button
-											size="s"
-											appearance="primary"
-											variant="ghost"
 											disabled={busy}
 											onClick={() => {
 												void (isLead ? saveBranch() : saveAgentTemplate());
@@ -1255,9 +1199,8 @@ export function CrewEditor({
 										</Button>
 										<span className={styles.space} />
 										<Button
-											size="s"
 											appearance="danger"
-											variant="ghost"
+											variant="soft"
 											disabled={busy}
 											onClick={() => remove(agent.id)}>
 											{t(

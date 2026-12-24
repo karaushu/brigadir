@@ -74,7 +74,9 @@ import {
 } from './ProjectCommands';
 import { usePullRequests } from './PullRequests';
 import { menuContextBeforeModal } from './menu-context';
-import { StatusIcon, SwitchMark } from './ui/Controls';
+import { Segments, StatusIcon, SwitchMark } from './ui/Controls';
+import { StatusTile, type StatusTone } from './ui/StatusTile';
+import { Tag, type TagTone } from './ui/Tag';
 import { PRMarkGlyph, PRStateGlyph } from './ui/PRGlyphs';
 import { Glyph } from './ui/Glyph';
 import { ProjectIcon } from './ui/ProjectIcon';
@@ -96,6 +98,25 @@ const statusLabels: Record<AgentTask['status'], MessageKey> = {
 	failed: 'Error',
 	backlog: 'Backlog',
 	completed: 'Completed task',
+};
+const statusTones: Partial<Record<AgentTask['status'], StatusTone>> = {
+	'rate-limited': 'amber',
+	'needs-you': 'amber',
+	preparing: 'accent',
+	working: 'accent',
+	failed: 'red',
+};
+const prTones: Record<PRHit['pr']['state'], StatusTone> = {
+	OPEN: 'green',
+	DRAFT: 'neutral',
+	MERGED: 'purple',
+	CLOSED: 'red',
+};
+const prTags: Record<PRHit['pr']['state'], TagTone> = {
+	OPEN: 'green',
+	DRAFT: 'neutral',
+	MERGED: 'purple',
+	CLOSED: 'red',
 };
 export type SearchMode = 'all' | 'quick' | 'commands' | 'text' | 'actions';
 /** spec/search-menus-and-commands#project-commands: a command row, or one of the two rows a typed line adds. */
@@ -833,7 +854,7 @@ export function Search({
 		) : (
 			<>
 				{value.slice(0, at)}
-				<strong>{value.slice(at, at + length)}</strong>
+				<mark>{value.slice(at, at + length)}</mark>
 				{value.slice(at + length)}
 			</>
 		);
@@ -850,7 +871,7 @@ export function Search({
 			cursor = next + 1;
 		}
 		return [...value].map((char, index) =>
-			points.has(index) ? <strong key={index}>{char}</strong> : char
+			points.has(index) ? <mark key={index}>{char}</mark> : char
 		);
 	};
 	const marks = (value: string, ranges: [number, number][]) => {
@@ -863,149 +884,118 @@ export function Search({
 		out.push(value.slice(at));
 		return out;
 	};
-	// The PR panel's state glyph (rule 17); the wrapper only places it in the row.
-	const prIcon = (state: PRHit['pr']['state']) => (
-		<span className={styles.prIcon}>
-			<PRStateGlyph pr={{ state }} />
-		</span>
+	/** The row's tile, its name over what tells it apart, and the row's end. */
+	const two = (
+		lead: ReactNode,
+		title: ReactNode,
+		sub: ReactNode,
+		end?: ReactNode,
+		mono = false
+	) => (
+		<>
+			{lead}
+			<span className={styles.column}>
+				<span className={styles.title} data-mono={mono || undefined}>
+					{title}
+				</span>
+				{sub && <small>{sub}</small>}
+			</span>
+			{end}
+		</>
 	);
 	function rowBody(row: Row): ReactNode {
 		if (row.kind === 'archived')
-			return (
-				<>
-					<Glyph name="archive-box" size={14} />
-					<span className={styles.title}>{strong(row.task.title)}</span>
-					<small>{`${t(locale, 'in the archive {when}').replace('{when}', archiveWhen(locale, row.task.archived!.at, Date.now()))} · ${projectName(row.task.projectId)}`}</small>
-				</>
+			return two(
+				<StatusTile glyph="archive-box" tone="neutral" size="m" />,
+				strong(row.task.title),
+				`${projectName(row.task.projectId)} · ${t(locale, 'in the archive {when}').replace('{when}', archiveWhen(locale, row.task.archived!.at, Date.now()))}`
 			);
 		if (row.kind === 'task')
-			return (
-				<>
+			return two(
+				<StatusTile tone={statusTones[row.task.status] ?? 'neutral'} size="m">
 					<StatusIcon
 						status={row.task.status}
 						label={t(locale, statusLabels[row.task.status])}
 						size={14}
 					/>
-					<span className={styles.title}>{strong(row.task.title)}</span>
-					<small>{`${t(locale, statusLabels[row.task.status])} · ${projectName(row.task.projectId)}`}</small>
-				</>
+				</StatusTile>,
+				strong(row.task.title),
+				`${projectName(row.task.projectId)} · ${t(locale, statusLabels[row.task.status])}`
 			);
 		if (row.kind === 'file') {
 			const dir = row.entry.path.includes('/')
 				? row.entry.path.slice(0, row.entry.path.lastIndexOf('/'))
 				: '';
-			return (
-				<>
-					<Glyph name="search-file" size={13} />
-					<span className={styles.title} data-mono>
-						{fuzzy(row.entry.name)}
-					</span>
-					<small data-mono>{dir || (row.entry.scope === '.' ? '' : row.entry.scope)}</small>
-					{row.entry.scope && row.entry.scope !== '.' && row.entry.scope !== fileProjectName && (
-						<span className={styles.chip}>{row.entry.scope}</span>
-					)}
-				</>
+			return two(
+				<StatusTile glyph="search-file" tone="neutral" size="m" />,
+				fuzzy(row.entry.name),
+				dir || (row.entry.scope === '.' ? fileProjectName : row.entry.scope),
+				row.entry.scope && row.entry.scope !== '.' && row.entry.scope !== fileProjectName && (
+					<Tag>{row.entry.scope}</Tag>
+				)
 			);
 		}
 		if (row.kind === 'action')
-			return (
+			return two(
+				<StatusTile glyph="search-action" tone="neutral" size="m" />,
 				<>
-					<Glyph name="search-action" size={14} />
-					<span className={styles.title}>
-						{row.action.matchedEnglish ? row.action.label : strong(row.action.label)}
-						{row.action.matchedEnglish && (
-							<span className={styles.english}> {strong(row.action.english)}</span>
-						)}
-					</span>
-					<small>{row.action.group}</small>
-					{row.action.shortcut && <kbd>{row.action.shortcut}</kbd>}
-				</>
-			);
-		if (row.kind === 'brigadir' && row.project) {
-			const slot = workspace?.projects.findIndex((item) => item.id === row.project) ?? -1,
-				own = slot >= 0 ? workspace!.projects[slot]! : null;
-			if (own)
-				return (
-					<>
-						<ProjectIcon project={own} slot={slot} size={14} />
-						<span className={styles.title}>
-							{t(locale, 'Ask about {project}: «{query}»')
-								.replace('{project}', own.name)
-								.replace('{query}', row.query)}
-						</span>
-						<small>{t(locale, 'a quick chat in this project')}</small>
-						<kbd>↩</kbd>
-					</>
-				);
-		}
-		if (row.kind === 'brigadir')
-			return (
-				<>
-					<Glyph name="helmet-chat" size={14} />
-					<span className={styles.title}>
-						{t(locale, 'Ask Brigadir: «{query}»').replace('{query}', row.query)}
-					</span>
-					<kbd>↩</kbd>
-				</>
-			);
-		if (row.kind === 'setting')
-			return (
-				<>
-					<Glyph name="search-setting" size={14} />
-					<span className={styles.title}>{strong(row.setting.label)}</span>
-					<small>{row.setting.path}</small>
-					{row.setting.toggle !== null ? (
-						<SwitchMark
-							checked={row.setting.toggle}
-							label={t(locale, row.setting.toggle ? 'On' : 'Off')}
-						/>
-					) : (
-						row.setting.value && <kbd>{row.setting.value}</kbd>
+					{row.action.matchedEnglish ? row.action.label : strong(row.action.label)}
+					{row.action.matchedEnglish && (
+						<span className={styles.english}> {strong(row.action.english)}</span>
 					)}
-				</>
+				</>,
+				row.action.group,
+				row.action.shortcut && <kbd>{row.action.shortcut}</kbd>
+			);
+		if (row.kind === 'brigadir') {
+			const slot = row.project
+					? (workspace?.projects.findIndex((item) => item.id === row.project) ?? -1)
+					: -1,
+				own = slot >= 0 ? workspace!.projects[slot]! : null;
+			return own
+				? two(
+						<ProjectIcon project={own} slot={slot} size={28} />,
+						t(locale, 'Ask about {project}: «{query}»')
+							.replace('{project}', own.name)
+							.replace('{query}', row.query),
+						t(locale, 'a quick chat in this project')
+					)
+				: two(
+						<StatusTile glyph="helmet-chat" size="m" />,
+						t(locale, 'Ask Brigadir: «{query}»').replace('{query}', row.query),
+						null
+					);
+		}
+		if (row.kind === 'setting')
+			return two(
+				<StatusTile glyph="search-setting" tone="neutral" size="m" />,
+				strong(row.setting.label),
+				row.setting.path,
+				row.setting.toggle !== null ? (
+					<SwitchMark
+						checked={row.setting.toggle}
+						label={t(locale, row.setting.toggle ? 'On' : 'Off')}
+					/>
+				) : (
+					row.setting.value && <kbd>{row.setting.value}</kbd>
+				)
 			);
 		if (row.kind === 'pr') {
 			const { pr } = row.hit;
-			if (tab === 'prs')
-				return (
-					<>
-						{prIcon(pr.state)}
-						<span className={styles.column}>
-							<span className={styles.title}>
-								<span className={styles.dim}>#{pr.number}</span> {strong(pr.title)}
-							</span>
-							<small>
-								{[
-									pr.mine ? t(locale, 'you') : pr.author,
-									prAge(locale, pr.updatedAt),
-									row.hit.repo === '.' ? projectName(project?.id ?? '') : row.hit.repo,
-								].join(' · ')}
-							</small>
-						</span>
-						{pr.waiting && (
-							<span className={styles.waiting}>
-								<PRMarkGlyph pr={pr} locale={locale} />
-							</span>
-						)}
-						<span className={styles.state} data-state={pr.state}>
-							{prStateText(locale, pr)}
-						</span>
-					</>
-				);
-			return (
+			return two(
+				<StatusTile tone={prTones[pr.state]} size="m">
+					<PRStateGlyph pr={{ state: pr.state }} />
+				</StatusTile>,
+				strong(pr.title),
+				[
+					`#${pr.number}`,
+					pr.mine ? t(locale, 'you') : pr.author,
+					prAge(locale, pr.updatedAt),
+					row.hit.repo === '.' ? projectName(project?.id ?? '') : row.hit.repo,
+				].join(' · '),
 				<>
-					{prIcon(pr.state)}
-					<span className={styles.title}>
-						<span className={styles.dim}>#{pr.number}</span> {strong(pr.title)}
-					</span>
-					<small>
-						{[
-							pr.mine ? t(locale, 'you') : pr.author,
-							prAge(locale, pr.updatedAt),
-							row.hit.repo === '.' ? projectName(project?.id ?? '') : row.hit.repo,
-							prStateText(locale, pr).toLocaleLowerCase(),
-						].join(' · ')}
-					</small>
+					{pr.waiting && <PRMarkGlyph pr={pr} locale={locale} />}
+					<Tag tone={prTags[pr.state]}>{prStateText(locale, pr)}</Tag>
 				</>
 			);
 		}
@@ -1018,30 +1008,16 @@ export function Search({
 						<code className={styles.code}>{marks(match.text, match.ranges)}</code>
 					</>
 				);
-			return (
-				<>
-					<Glyph name="search-file" size={13} />
-					<span className={styles.column}>
-						<span className={styles.textHead}>
-							<span data-mono>
-								{match.path.split('/').at(-1)}
-								<span className={styles.dim}>:{match.line}</span>
-							</span>
-							<small data-mono>
-								{match.path.includes('/') ? match.path.slice(0, match.path.lastIndexOf('/')) : ''}
-							</small>
-						</span>
-						<code className={styles.code}>
-							{marks(
-								match.text.trimStart(),
-								match.ranges.map(([a, b]): [number, number] => {
-									const cut = match.text.length - match.text.trimStart().length;
-									return [a - cut, b - cut];
-								})
-							)}
-						</code>
-					</span>
-				</>
+			const cut = match.text.length - match.text.trimStart().length;
+			return two(
+				<StatusTile glyph="search-file" tone="neutral" size="m" />,
+				marks(
+					match.text.trimStart(),
+					match.ranges.map(([a, b]): [number, number] => [a - cut, b - cut])
+				),
+				`${match.path.split('/').at(-1)}:${match.line}${match.path.includes('/') ? ` · ${match.path.slice(0, match.path.lastIndexOf('/'))}` : ''}`,
+				undefined,
+				true
 			);
 		}
 		const { option } = row;
@@ -1091,11 +1067,6 @@ export function Search({
 				aria-selected={active === index}
 				aria-disabled={disabled || undefined}
 				data-kind={row.kind}
-				data-two={
-					(row.kind === 'pr' && tab === 'prs') ||
-					(row.kind === 'text' && tab !== 'text') ||
-					undefined
-				}
 				data-command={command || undefined}
 				data-file={row.kind === 'file' || undefined}
 				data-archived={row.kind === 'archived' || undefined}
@@ -1199,7 +1170,6 @@ export function Search({
 				t(locale, 'Options')
 		);
 	if (!quick) hints.push(formatAccelerator('Tab') + ' ' + t(locale, 'Switch tab'));
-	hints.push(formatAccelerator('Escape') + ' ' + t(locale, 'Close'));
 	const fileCount = new Set(text.matches.map((match) => match.path)).size;
 	const textStatus = invalidPattern
 		? t(locale, 'Invalid regular expression')
@@ -1369,7 +1339,7 @@ export function Search({
 			onKeyDown={onKeyDown}>
 			<header data-size="l">
 				<div className={styles.query}>
-					<Glyph name="search" size={14} />
+					<Glyph name="search" size={16} />
 					<TextInput
 						embedded
 						ref={input}
@@ -1389,28 +1359,26 @@ export function Search({
 				<PopupClose locale={locale} close={close} />
 			</header>
 			{!quick && (
-				<div role="tablist" aria-label={t(locale, 'Search')} className={styles.tabs} data-size="s">
-					{shown.map((value) => {
-						const count =
-							(tab === 'all' && query.trim()) || value === tab ? counts[value] : undefined;
-						return (
-							<button
-								key={value}
-								type="button"
-								role="tab"
-								tabIndex={-1}
-								aria-selected={tab === value}
-								data-zero={count === '0' || undefined}
-								onClick={() => switchTab(value)}>
-								{t(locale, searchTabLabels[value])}
-								{count && (
-									<span className={styles.tabCount} aria-hidden="true">
-										{count}
-									</span>
-								)}
-							</button>
-						);
-					})}
+				<div className={styles.tabs} data-size="m">
+					<Segments
+						tablist
+						keepFocus
+						stretch
+						fitLabels
+						label={t(locale, 'Search')}
+						controls={listId}
+						value={tab}
+						options={shown.map((value) => {
+							const count =
+								(tab === 'all' && query.trim()) || value === tab ? counts[value] : undefined;
+							return {
+								value,
+								label: t(locale, searchTabLabels[value]),
+								...(count ? { tail: count } : {}),
+							};
+						})}
+						onChange={(value) => switchTab(value as SearchTab)}
+					/>
 				</div>
 			)}
 			{tab === 'text' && (
@@ -1442,14 +1410,14 @@ export function Search({
 			{noFileTarget && !project ? (
 				<p className={styles.empty}>{t(locale, 'Select a project')}</p>
 			) : noFileTarget ? (
-				<SkeletonRows count={8} height={34} />
+				<SkeletonRows count={8} height={46} />
 			) : tab === 'commands' && !task ? (
 				<>
 					{<p className={styles.notice}>{t(locale, 'Open a task to run a command')}</p>}
 					{list}
 				</>
 			) : tab === 'files' && filesLoading && files.query !== query && !files.entries.length ? (
-				<SkeletonRows count={8} height={34} />
+				<SkeletonRows count={8} height={46} />
 			) : searched ? (
 				<div className={styles.nothing}>
 					<strong>

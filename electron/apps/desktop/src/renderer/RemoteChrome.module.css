@@ -98,7 +98,7 @@
 	gap: 8px;
 	margin-top: 10px;
 }
-/* «Working now»: a --tint block of radius 12, its caption 11 / 600 --fg3. */
+/* «Working now»: a --tint block of radius 12, its caption 12 / 600 --fg2. */
 .runs {
 	display: flex;
 	flex-direction: column;
@@ -116,10 +116,7 @@
 }
 .runs > span:first-child {
 	margin-bottom: 2px;
-	font-size: var(--text-11);
 	font-weight: 600;
-	letter-spacing: 0.2px;
-	color: var(--fg3);
 }
 .runs b {
 	font-weight: 500;
@@ -156,13 +153,13 @@
 	width: 380px;
 	box-sizing: border-box;
 	padding: 18px 18px 16px;
-	border-radius: 14px;
+	border-radius: 16px;
 	background: var(--card);
 	box-shadow: var(--pop-shadow);
 }
 .takenCard > b {
-	font-size: var(--text-14);
-	line-height: 19px;
+	font-size: var(--text-15);
+	line-height: 20px;
 	font-weight: 600;
 }
 .takenCard > span {

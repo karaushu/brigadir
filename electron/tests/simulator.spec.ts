@@ -114,11 +114,8 @@ test('the simulator column starts a device, shows its screen and sends touches (
 		await expect(panel).toBeVisible();
 		await expect(panel.getByText('iPhone 17 Pro is off')).toBeVisible();
 		await page.screenshot({ animations: 'disabled', path: info.outputPath('simulator-off.png') });
-		// spec/task-window-workspace#tool-tab-look: the device picker is a ghost trigger in the strip; its list marks the chosen device with ✓.
+		// spec/task-window-workspace#tool-tab-look: the device picker's list marks the chosen device with ✓.
 		const picker = panel.getByRole('button', { name: 'Simulator', exact: true });
-		expect(await picker.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe(
-			'rgba(0, 0, 0, 0)'
-		);
 		await picker.click();
 		const chosen = page.getByRole('option', { name: /iPhone 17 Pro/, selected: true });
 		await expect(chosen.locator('svg').first()).toBeVisible();

@@ -7,6 +7,13 @@
 	min-height: 0;
 	background: var(--content);
 	position: relative;
+	container-type: inline-size;
+}
+/* A narrow group keeps the camera and drops its words. */
+@container (max-width: 500px) {
+	.words {
+		display: none;
+	}
 }
 .panel form,
 .panel > header,
@@ -79,7 +86,6 @@
 	gap: 6px;
 	background: var(--tint);
 	box-shadow: inset 0 -0.5px 0 var(--hair);
-	--c-ghost-r: 50%;
 }
 .agentBar[data-page-ask] > svg {
 	color: var(--fg2);
@@ -217,31 +223,36 @@
 	font-size: var(--text-12);
 }
 
-/* spec/task-window-workspace#tool-tab-look: the address strip is 38 px on the panel's own colour under a hair, 6 px in; Back,
-   Forward, Reload and «Open in default browser» are ghost circles, only the field (12.5) is tinted. */
+/* spec/task-window-workspace#tool-tab-look: the address strip is 46 px on the panel's own colour under a hair, 10 px in, L controls;
+   Back, Forward, Reload and «Open in default browser» are ghost, only the field (13) is tinted, a globe leads it. */
 .panel form {
-	height: 38px;
-	padding: 0 6px;
+	height: 46px;
+	padding: 0 10px;
 	gap: 2px;
 	border-bottom: 0;
 	box-shadow: inset 0 -0.5px 0 var(--hair);
 	background: none;
-	--c-ghost-r: 50%;
 }
 .panel form input {
-	font-size: var(--text-12-5);
+	font-size: var(--text-13);
 }
 /* The address takes the strip's free width; with the machine's tag (spec/remote-access-and-mobile#browser-from-device) the field is a wrapper round the input. */
 .address {
 	flex: 1;
 	min-width: 0;
-	margin: 0 4px;
+	margin: 0 6px;
 }
-/* The actions strip: 34 px on the window under a hair, 0 6 0 8, pill S buttons 4 px apart. */
+.globe {
+	display: flex;
+	flex: none;
+	margin-right: 4px;
+	color: var(--fg2);
+}
+/* The actions strip: 42 px on the window under a hair, 10 px in, M controls 6 px apart. */
 .panel > header {
-	height: 34px;
-	padding: 0 6px 0 8px;
-	gap: 4px;
+	height: 42px;
+	padding: 0 10px;
+	gap: 6px;
 	border-bottom: 0;
 	box-shadow: inset 0 -0.5px 0 var(--hair);
 	background: var(--content);

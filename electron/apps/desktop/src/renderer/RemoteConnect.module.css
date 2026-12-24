@@ -1,15 +1,15 @@
-/* spec/remote-access-and-mobile#module-and-settings: the machine list (rows of 48 with a 32 px raised tile), the password under the chosen row,
+/* spec/remote-access-and-mobile#module-and-settings: the machine list (rows of 52 with a 32 px tile), the password under the chosen row,
    the code cells. */
 .list {
 	display: flex;
 	flex-direction: column;
 	gap: 2px;
 }
-/* The chosen machine: one --sel fill over its row and what opens under it. */
+/* The chosen machine: one --tint fill over its row and what opens under it. */
 .entry[data-open] {
-	padding-bottom: 12px;
-	border-radius: 10px;
-	background: var(--sel);
+	padding-bottom: 14px;
+	border-radius: 12px;
+	background: var(--tint);
 }
 .row {
 	position: relative;
@@ -17,9 +17,9 @@
 	align-items: center;
 	gap: 10px;
 	width: 100%;
-	min-height: 48px;
+	min-height: 52px;
 	padding: 6px 10px;
-	border-radius: 9px;
+	border-radius: 12px;
 	text-align: left;
 	transition: background-color var(--motion-fast) ease;
 }
@@ -41,7 +41,7 @@
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
-	gap: 2px;
+	gap: 1px;
 }
 .two b {
 	overflow: hidden;
@@ -54,9 +54,9 @@
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: var(--text-11-5);
-	line-height: 15px;
-	color: var(--fg3);
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
 }
 .row[data-muted] .two b {
 	color: var(--fg2);
@@ -64,14 +64,14 @@
 .status {
 	flex: none;
 	font-size: var(--text-12);
-	color: var(--fg3);
+	color: var(--fg2);
 }
 .chevron {
 	flex: none;
 	display: inline-flex;
 	color: var(--fg3);
 }
-/* Under the chosen row, in line with its name: the password, or why it cannot connect (a block of radius 9 in amber or red). */
+/* Under the chosen row, in line with its name: the password, or why it cannot connect (a block of radius 10 in amber or red). */
 .block {
 	display: flex;
 	flex-direction: column;
@@ -81,7 +81,7 @@
 .block[data-tone] {
 	margin: 2px 12px 0 52px;
 	padding: 10px 12px;
-	border-radius: 9px;
+	border-radius: 10px;
 }
 .block[data-tone='amber'] {
 	background: var(--amber-soft);
@@ -124,8 +124,8 @@
 .hint,
 .hintError {
 	font-size: var(--text-12);
-	line-height: 16px;
-	color: var(--fg3);
+	line-height: 17px;
+	color: var(--fg2);
 }
 .hintError {
 	color: var(--red);
@@ -150,11 +150,11 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 6px 8px 3px;
-	font-size: var(--text-11-5);
+	min-height: 28px;
+	padding: 0 10px;
+	font-size: var(--text-12);
 	font-weight: 600;
-	letter-spacing: 0.2px;
-	color: var(--fg3);
+	color: var(--fg2);
 }
 .spin {
 	display: inline-flex;
@@ -168,7 +168,7 @@
 	align-items: flex-start;
 	gap: 8px;
 	padding: 10px 12px;
-	border-radius: 9px;
+	border-radius: 10px;
 	background: var(--amber-soft);
 	font-size: var(--text-12-5);
 	line-height: 18px;
@@ -178,7 +178,7 @@
 	margin-top: 1px;
 	color: var(--amber);
 }
-/* The code: 8 cells 34 × 44 of radius 9, a 14 px gap between the halves; red after a wrong code, struck out once expired. */
+/* The code: 8 cells 40 × 48 of radius 10, a 14 px gap between the halves; red after a wrong code, struck out once expired. */
 .code {
 	display: flex;
 	align-items: center;
@@ -187,15 +187,15 @@
 	padding: 4px 0;
 }
 .code input {
-	width: 34px;
-	height: 44px;
+	width: 40px;
+	height: 48px;
 	padding: 0;
 	border: 0;
-	border-radius: 9px;
+	border-radius: 10px;
 	background: var(--tint);
 	text-align: center;
 	text-transform: uppercase;
-	font: 600 20px var(--mono-family);
+	font: 600 22px var(--mono-family);
 	color: var(--fg);
 	caret-color: var(--accent);
 	outline: none;
@@ -232,7 +232,7 @@
 }
 .big > b {
 	margin-top: 6px;
-	font-size: var(--text-14);
+	font-size: var(--text-15);
 	font-weight: 600;
 }
 .big > span:last-child {

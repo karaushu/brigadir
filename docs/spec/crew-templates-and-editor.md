@@ -275,12 +275,12 @@ Each child is described as `` `Name` (when to use: …; Provider · model · eff
 <a id="crew-editor"></a>
 ## Crew editor
 
-`CrewEditor` (`apps/desktop/src/renderer/CrewEditor.tsx`) is a modal dialog. The tree with connectors is on the left, on a dotted background. The inspector for the selected node is on the right. It opens from **Set up…** on the launch sheet (as a one-off crew, mounted over the sheet so the sheet's draft is kept), from **Edit…** in Settings ▸ Templates, and for the crew of a running foreman (see [Crew](crew.md)).
+`CrewEditor` (`apps/desktop/src/renderer/CrewEditor.tsx`) is a modal dialog. The agents are a column of cards with connectors on the left. The inspector for the selected node is on the right. It opens from **Set up…** on the launch sheet (as a one-off crew, mounted over the sheet so the sheet's draft is kept), from **Edit…** in Settings ▸ Templates, and for the crew of a running foreman (see [Crew](crew.md)).
 
 <a id="editor-header-footer"></a>
 ### Header and footer
 
-- **Header** (row size M): `Crew`, the editable crew name (≤ 80 chars; locked for a built-in crew edited from the library, whose name is the app's), and the summary `foreman + N agents · M levels` (plural forms through `crewAgentCountLabel` / `crewLevelCountLabel`). For a one-off crew it also shows `crew · own` or `crew · built-in`. It ends with the shared Esc close (`ui/PopupClose`).
+- **Header** (row size L, 64 px): `Crew` 15 / 600 with the summary under it, then the editable crew name (≤ 80 chars; locked for a built-in crew edited from the library, whose name is the app's). The summary is `foreman + N agents · M levels` (plural forms through `crewAgentCountLabel` / `crewLevelCountLabel`). For a one-off crew it ends with `own` or `built-in`. It ends with the shared Esc close (`ui/PopupClose`).
 - **Esc** closes an open popup first, then the editor.
 - **Footer** (row size M): the first issue as a localized line, or the save error. Then **Save as crew template**, **Cancel** and **Done**. **Done** and **Save as crew template** are disabled while `crewIssues` is non-empty.
 - **Done** returns the edited tree. From the launch sheet it becomes a one-off crew: the sheet shows `<name> · own`, and `task:create` sends `{ template }`. From the library it saves the template; a built-in crew is saved as its edit (see [Built-in templates](#builtin-templates)).
@@ -291,32 +291,33 @@ Each child is described as `` `Name` (when to use: …; Provider · model · eff
 
 | Element | Behaviour |
 | --- | --- |
-| Geometry | Root 180×32 (a pill); nodes 104×46 (cards of radius 10 on `--card` with a half-pixel `--line2` edge and a small lift); 10 px between nodes; 100 px between levels. Each subtree is as wide as its row of children. The tree stands on `--tint` with `--line2` dots every 16 px. |
-| Root node | One line: helmet glyph, name, then the provider glyph and model in mono |
-| Agent node | Provider glyph and name; second line: template name (or `Foreman` for a lead, `Agent` for an empty agent) · model · `N subordinates` for a lead (4 plural forms in Ukrainian). A reviewer has a 1 px amber ring; the selected node a 2 px accent ring. |
-| Lead | Carries the helmet glyph, because it is the foreman of its branch |
-| Delegation lines | Solid, from parent to each child. Lines from the root use `--fg3`; lines from a lead use the accent colour. The legend reads "delegates and accepts". |
-| Check edges | Amber dashed line with an arrow from the checker to the checked node. Each edge gets its own lane below the row (6 px apart). The legend reads "up to 2 review rounds, then escalation to the lead". |
-| `+ Agent` | Dashed slot at the end of the foreman's row of children |
-| `+` under a node | Appears on hover or selection, never on reviewers. It adds a subordinate. Hovering a node shows only this `+`; the card itself gets no hover fill. Pressing still has its state. |
+| Geometry | Cards 54 high, radius 12, in one column in tree order, 10 px apart. Each level starts 34 px further in; all cards end on one right edge, and the foreman's agents are 348 wide. The column stands on `--content`. |
+| Root node | The same card: the helmet tile, the name, "Splits the work, accepts the parts", the provider glyph and the model |
+| Agent node | The 28 px tile of its role in the role's tone (the [role guide](#agent-cards)), the name 13 / 600, and under it 12 `--fg2`: the role when the name says another thing, else the role's When to use; then the zone, and `N subordinates` for a lead (4 plural forms in Ukrainian). The provider glyph and the model are at the end. The selected node has a 2 px accent ring. |
+| Lead | Carries the helmet tile, because it is the foreman of its branch |
+| Delegation lines | Solid, from under the parent's tile down and into each child's left side. Lines from the root use `--line`; lines from a lead use the accent colour. The legend reads "delegates and accepts". |
+| Check edges | Amber dashed line with an arrow, from the checker's right side out, along the column and into the checked card. Each edge has its own lane to the right of the cards (18 px apart). The legend reads "up to 2 review rounds, then escalation to the lead". |
+| `+ Add agent` | A button under the last card, in line with the foreman's own agents, on a dashed line |
+| `+` on a node | At the card's right end; appears on hover or selection, never on reviewers. It adds a subordinate. |
 | Depth warning | Beyond 2 levels: "More than two levels. Each level adds a context handoff." |
 | Hint | "Drag an agent onto an agent to add a check." |
 | Selection | The first agent is selected when the editor opens. Clicking empty canvas clears the selection, and the inspector then shows "Select an agent in the tree". |
 
-**Add agent popup** (opened from `+ Agent`, the node `+` or the Subordinates `+`; titled "Agent templates"): first the built-ins in the library's order (Developer, Senior developer, Tester, Technical writer, Reviewer, Designer, Security reviewer), then Foreman with the tail "For a branch", each with its provider glyph. Then the person's own templates, with the pencil glyph and the model as the tail. Then **Empty agent…**. The popup does not use the words "built-in" or "own"; the pencil glyph marks the difference. Picking an item adds the node at once under a unique name (`Developer`, `Developer 2`, …), selects it and focuses the inspector's name field with the text selected, so the node can be renamed straight away. Pressing Esc while the name is empty removes that new node.
+**Add agent popup** (opened from `+ Add agent`, the node `+` or the Subordinates `+`; titled "Agent templates"): first the built-ins in the library's order (Developer, Senior developer, Tester, Technical writer, Reviewer, Designer, Security reviewer), then Foreman with the tail "For a branch", each with its provider glyph. Then the person's own templates, with the pencil glyph and the model as the tail. Then **Empty agent…**. The popup does not use the words "built-in" or "own"; the pencil glyph marks the difference. Picking an item adds the node at once under a unique name (`Developer`, `Developer 2`, …), selects it and focuses the inspector's name field with the text selected, so the node can be renamed straight away. Pressing Esc while the name is empty removes that new node.
 
-**Checks by drag.** Drag a reviewer onto a developer, or a developer onto a reviewer, among the children of one parent. While dragging over a valid target, a preview edge is drawn in the resulting direction: the same amber dashed line at 45 % opacity. An impossible pair gets no preview, and dropping it shows an error. A pair under different leads shows "Could not add the check: the agents are under different leads." To remove an edge, use the × on its horizontal segment (visible on hover) or the × on the checker's chip in **Checked by**.
+**Checks by drag.** Drag a reviewer onto a developer, or a developer onto a reviewer, among the children of one parent. While dragging over a valid target, a preview edge is drawn in the resulting direction: the same amber dashed line at 45 % opacity. An impossible pair gets no preview, and dropping it shows an error. A pair under different leads shows "Could not add the check: the agents are under different leads." To remove an edge, use the × on the middle of its line (visible on hover) or the × on the checker's chip in **Checked by**.
 
 <a id="editor-inspector"></a>
 ### Inspector
 
-The inspector is 376 px wide, with row size M. Its rows, top to bottom:
+The inspector is 400 px wide, its parts 16 px apart: the node's [tile](appearance.md#status-tile) with the name, a card of [settings rows](appearance.md#settings-form) from Role to Mode, then fields and chips under their names. Top to bottom:
 
 | Row | Behaviour |
 | --- | --- |
-| Name | Editable title (weight 600, ≤ 80 chars). Next to it is the agent template popup (non-foreman templates only): built-ins first with an empty glyph slot so the names align, then own templates with the pencil glyph, then **Empty agent…**. The current value has a ✓ (`PopupMarks`); a closed popup on a built-in shows the name only. Changing the template changes only what the node has not overridden. For a lead or the root the popup is locked to **Foreman**; a lead also shows the caption `has subordinates`. |
-| Provider | `Claude` \| `Codex` segments. If the node picks a provider other than the template's, that is its own override (caption `own`), and the node's choices are cleared. |
-| Model, Effort, Mode | The same catalog-driven popups as the composer and the launch sheet. The effort list belongs to the node's chosen model, and changing the model drops an effort that model lacks. Values inherited from the template are shown as they are; a node override is captioned `own`. If the provider catalog is not known yet, the template's `choiceNames` are shown dimmed with "the catalog appears after the first launch". |
+| Name | Editable title (weight 600, ≤ 80 chars). |
+| Role | The agent template popup (non-foreman templates only): built-ins first with an empty glyph slot so the names align, then own templates with the pencil glyph, then **Empty agent…**. The current value has a ✓ (`PopupMarks`); a closed popup on a built-in shows the name only. Changing the template changes only what the node has not overridden. For a lead or the root the popup is locked to **Foreman**; a lead also shows the hint `has subordinates`. |
+| Provider | `Claude` \| `Codex` segments. If the node picks a provider other than the template's, that is its own override (hint `own`), and the node's choices are cleared. |
+| Model, Effort, Mode | The same catalog-driven popups as the composer and the launch sheet. The effort list belongs to the node's chosen model, and changing the model drops an effort that model lacks. Values inherited from the template are shown as they are; a node override has the hint `own`. If the provider catalog is not known yet, the template's `choiceNames` are shown dimmed with "the catalog appears after the first launch". |
 | Zone | Mono field, comma-separated paths. The placeholder is `parent zone` under a lead or when the parent has a zone, else `whole project · name folders`. |
 | When to use | One-line English field (≤ 240 chars; line breaks become spaces). Its placeholder is the template's `whenToUse` when there is one, so the inherited text is visible; otherwise "One line, in English." |
 | Subordinates | Chips (clicking one selects that node), `none` when empty, and a square 24 px `+` chip. Not shown for reviewers. |
@@ -330,7 +331,7 @@ The inspector is 376 px wide, with row size M. Its rows, top to bottom:
 - **Root inspector**: name, template (locked to Foreman), provider, model, effort, mode, template instructions and the addition. It has no zone (the root owns the whole project), no When to use and no Checked by. The caption says these instructions add to the briefing and do not replace it. For a running foreman the root shows only "The foreman is already working: its settings stay."
 - **Catalog source**: the editor and the library call `readProviderCatalog` (IPC `templates:catalog`). Main probes the provider in a temporary directory. If that fails, it falls back to the catalog of the latest task of that provider in this workspace. A failed probe is retried after 5 minutes.
 - While a save is in flight, every field is disabled.
-- The editor is a sheet on the window's colour (radius 14, `--pop-shadow`): a 48 px header and a 56 px footer under hairlines, the title 15/600. Small text is 11.5 px (captions, labels in an 84 px column, notes) or 11 px (the node's second line, the legend); the issue line is 12. Fields, popups, segments, buttons and chips use the shared `ui/` components at their own sizes; the editor adds no local copies.
+- The editor is a sheet of radius 16 with `--pop-shadow`, at most 1040 × 760: a 64 px header and a 56 px footer under hairlines, the inspector on `--win`. Small text (hints, notes, the legend, the issue line) is 12. Fields, popups, segments, buttons and chips use the shared `ui/` components at their own sizes; the editor adds no local copies.
 
 <a id="editor-operations"></a>
 ### Editor operations

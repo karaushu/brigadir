@@ -29,7 +29,11 @@
 	font-family: var(--ui-family);
 	font-weight: 400;
 }
-.results button {
+.results section > button {
+	gap: 9px;
+	min-height: 28px;
+	padding: 4px 10px 4px 8px;
+	border-radius: 8px;
 	font-family: var(--editor-family, ui-monospace);
 	font-size: var(--text-12);
 }

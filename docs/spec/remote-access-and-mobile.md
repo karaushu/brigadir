@@ -311,7 +311,7 @@ The tooltip is the system `title`.
   - `menu:run`, `window:reload`, ☰, the frame colours and the field's system menu act on the window that invoked them.
 - **Closing with unsaved buffers.** The device sends `remote:closing`, and the machine has that window flush its surfaces and drafts (`surface:flush`, hot exit). Buffers hot exit could not keep show the normal "There are unsaved edits." dialog on the device (`Keep editing` · `Discard edits`).
 - **Renderer crash.** It behaves as for a local window: one reload per minute, and a second crash shows `Reload window` · `Close window` on the device.
-- **Shared components**: `ui/ModalDialog` (the dialog shell), `MenuInfo` in `ui/Popover`, `TextInput tail` (a count inside the field), `ConfirmDialog error`, `ui/MachineGlyph` (as a 32 px raised `tile` in the Connect list and Settings) and `ui/MachineTag`. Dialogs opened from settings render through a portal into `body`.
+- **Shared components**: `ui/ModalDialog` (the dialog shell), `MenuInfo` in `ui/Popover`, `TextInput tail` (a count inside the field), `ConfirmDialog error`, `ui/MachineGlyph` (as a 32 px `--accent-soft` `tile` in the Connect list and Settings) and `ui/MachineTag`. Dialogs opened from settings render through a portal into `body`.
 
 <a id="client-ui-seam"></a>
 
@@ -662,8 +662,8 @@ The phone is a remote control, not a development environment. It is for answerin
 - **Binding.** CI = lv_cat(`brigadir-web-pair-1`, origin). TLS ends at Tailscale and there is no client certificate, so CPace is bound to the origin and the passkey registration to the same WebSocket.
 - **Steps**: `pair-hello` → `pair-a` → `pair-b` → `pair-confirm` → `pair-register` (passkey creation options) → the person taps `Create a passkey` (Safari needs this gesture) → `pair-credential` (within 2 min; carries an optional `device` name) → verification → name confirmation on the machine (fingerprint = SHA-256 of the credential id) → the device is recorded with `kind: 'phone'` → `paired`.
   <a id="phone-pairing-qr"></a>
-- **The pairing QR.** While the phone listener runs (`phone.listening` with a known `host`), `Add a device` shows a phone row under an open code: a QR of `https://<host>/#pair=<code>`, then `On a phone` and `Scan it with the camera: Brigadir opens with the code filled in.` with the address in monospace.
-  - The QR is 112 px: dark modules on a light plate in both themes (`--qr-ink` on `--qr-paper`, radius 8), a quiet zone of 4 modules, error correction M, byte mode. The encoder is `core/qr.ts`.
+- **The pairing QR.** While the phone listener runs (`phone.listening` with a known `host`), `Add a device` shows a phone block over an open code: a QR of `https://<host>/#pair=<code>`, then `On a phone` and `Scan it with the camera: Brigadir opens with the code filled in.` with the address in monospace.
+  - The QR is 168 px: dark modules on a light plate in both themes (`--qr-ink` on `--qr-paper`, radius 10), a quiet zone of 4 modules, error correction M, byte mode. The encoder is `core/qr.ts`.
   - It shows only beside an open code. `New code` redraws it with the new code; an expired code, the exhausted window and the confirmation step show none, and it is never drawn when the phone listener is off.
   - It carries nothing a typed code does not already reveal: the address is the one `Steps` shows, and the code is the one printed beside it, valid as long as it is, with the same 5 tries.
   - The code travels in the fragment. A browser never sends a fragment in a request, so neither Tailscale, the listener nor a log sees it, and `Referrer-Policy: no-referrer` keeps it out of other sites.

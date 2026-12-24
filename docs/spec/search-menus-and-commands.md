@@ -174,17 +174,17 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
 <a id="search-modal"></a>
 ### Modal layout and keyboard
 
-- The modal is `min(640px, 100vw − 32px)` wide and sits 64 px below the top of the window, not centered. Slow text results then add rows at the bottom while the field stays still.
+- The modal is `min(760px, 100vw − 32px)` wide and sits 64 px below the top of the window, not centered. Slow text results then add rows at the bottom while the field stays still.
 - The Text tab widens it to 1000 (list 410 on the left, preview on the right), animated with the `--motion` token.
 - The modal is the popover glass (`--pop` with blur), radius 14, `--pop-shadow`. All colors come from semantic tokens.
-- **Header.** 52 px: the shared `ui/Input` field 36 high with radius 10 and the query at 15, and a borderless `PopupClose` Esc button in place of a close icon. Clicking the button or pressing Escape closes the search and returns focus. The button's accessible name is translated.
+- **Header.** 56 px: the search glyph, the query at 16 with no field drawn round it, and a borderless `PopupClose` Esc button in place of a close icon. Clicking the button or pressing Escape closes the search and returns focus. The button's accessible name is translated.
 - **Tab strip** under the field: `All · Agents · Files · Text · PR · Commands · Actions`.
   - Each tab has a match counter, and a tab with zero matches is dimmed. On All every tab shows its count; on other tabs only the selected one does.
   - PR and Commands disappear entirely when their modules are off (`visibleSearchTabs`), and `Tab` skips them.
-  - Tabs are 26 px pills, 12.5, counts 11 `--fg3`; the row has a half-pixel `--hair` under it. Selected tab: `--sel` with `--accent` text at 500. Hovered tab: `--tint` with `--fg` text.
-- Rows are 28 px (42 with two lines) of radius 8 with 16 px glyphs; the row's end is 11.5 `--fg3` (paths mono 11), shortcuts 12 `--fg3`. Group captions are 26 px, 11 / 600 `--fg3`. The footer is 34 px over a half-pixel hair, hints 11 `--fg3`. Text: a 40 px options row (24 px toggles of radius 7, accent on `--sel` when on), matches 26 px of radius 7 (line mono 11 `--fg3`, code mono 12), file heads 26 px, the preview on the window colour with a 34 px head and 19 px lines.
+  - The strip is the shared `ui/Segments` across the whole width, the count after each name.
+- Rows are at least 46 px, radius 10. The found part of a name is marked on `--amber-soft`. The row's end is 12 `--fg2`, a path mono. Group captions are 34 px, 12 / 600 `--fg2`. The footer is 42 px over a half-pixel hair, hints 12 `--fg2`. Text: an options row of toggles, matches 28 px of radius 8 (line number and code mono 12), file heads, the preview on the window colour with a 34 px head and 19 px lines.
 - **Accessibility.** The input is a combobox with a listbox and `aria-activedescendant`. Arrows keep focus in the field. Matches are highlighted in JSX and never inserted as HTML.
-- **Hover equals selection over the whole row** (both lines), filled with `--sel`. More N, text options and fields have their own hover. More N hovers with 12 % accent.
+- **Hover covers the whole row** (both lines) in `--hover`; the selected row is filled with `--sel`. More N, text options and fields have their own hover. More N hovers with 12 % accent.
 - **Keys:**
   - `⇥`/`⇧⇥` switch tabs from the field. Elsewhere Shift-Tab and the buttons keep native focus navigation.
   - `↑↓` move between rows. `↩` runs the main action and `⌘↩` the second one, depending on the row type. Enter on the Esc button never opens a result.
@@ -215,9 +215,8 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
   - With a query: groups in the fixed order `Agents · Files · Actions · PR · Commands · Text` (`allGroups`), with up to 3 rows each (`allGroupLimit`). The group header shows the name, the count and `More N →`, which opens the group's tab with the same query. Empty groups disappear. Settings sit inside Actions. Text comes last because it arrives last: its rows are added below and nothing above moves. Code lines in All have their leading indent removed.
   - Empty query: **Recently opened** shows up to 6 tasks, files, PRs and actions opened from search during this run of the app, newest first. It lives in renderer memory and is never written to disk. Tasks that need you or are working fill the remaining slots. With no recents and no live tasks, the list has no padding.
 - **Rows:**
-  - The task status glyph is 14 px.
+  - Every row but a line of code and a project command starts with a 28 px [status tile](appearance.md#status-tile): a task's status, a PR's state, a file's or an action's glyph. The name 13 / 500 is on the first line, the place it belongs to 12 `--fg2` on the second.
   - An archived task's name stays `--fg2`, even when the row is selected.
-  - The repo chip is 15 px with an inner hairline.
   - The root repo `.` is shown under the project's name.
 
 <a id="search-text"></a>
@@ -302,7 +301,7 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
 ### Commands menu
 
 - A `ui/Popover`, 420 wide, with the header `Commands` and the note `· <project>`, and Esc ([Esc rule](appearance.md)).
-- **Rows.** 44 high, radius 8, 10 px gaps: the state glyph in a 16 px box at the name's line, the name 13 with the repo (or the project name) in mono 10.5 `--fg3`, the line in mono 11 `--fg2`, a `:N` port chip (a 22 px `--accent-soft` pill, mono 11 / 500 `--accent`) or `exit N` (mono 11 `--red`), and a 26 px ▶/■ button (▶ `--green`, ■ `--fg2`). Clicking a row shows its console tab, or runs a command that has not been run yet.
+- **Rows.** 48 high, radius 10, 10 px gaps: the state glyph in a 16 px box (a finished command's in `--green`), the name 13 / 500 with its repo 12 `--fg2` (a command of the root repo names none), the line in mono 11.5 `--fg2`, the `:N` port as a soft primary button or `exit N` (mono 11.5 `--red`), and a soft ▶/■ button (▶ `--green`, ■ `--fg2`). Clicking a row shows its console tab, or runs a command that has not been run yet.
 - Rows take `--hover` on hover and under `:has(:focus-visible)`, never `:focus-within`. A menu opened by a click therefore highlights only the hovered row, and a menu opened from the keyboard highlights the first row with its focus ring.
 - **Right-click** opens a native menu (`commands:menu`). Its set of items is fixed; items that do not apply are disabled: Run/Stop · Restart · Show in console · Open in browser · Edit… · Duplicate · Delete. Glyphs come from `commandMenuIcons`.
 - **Footer.** Over a half-pixel `--line`: `New command…` as a menu row with its shortcut 12 `--fg3`. When the project has no commands: `No commands`, a `pnpm run dev` example and a primary `Add command…` button.
@@ -322,17 +321,17 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
 <a id="command-editor"></a>
 ### Command editor
 
-- A modal sheet, 600 px wide, in the shared dialog's look (`--card`, radius 14, a 48 px head with the project 12 `--fg3` after the title 13.5 / 600 and Esc, a 56 px foot, both under half-pixel hairs). Fields are 14 px apart, 14 / 20 px in, captions 12 / 500 `--fg2`. Focus goes to `Name` on every open.
+- The shared modal (`ui/ModalDialog`), 600 px wide, with the project beside the title. Fields are 16 px apart, captions 12 / 500 `--fg2`. Focus goes to `Name` on every open.
 - **Fields:**
   - `Name`.
   - `Command`: monospace 12.5 / 18, two lines, 54 px tall, with a `Scripts ▾` button on its label row (see [package scripts](#package-scripts)).
   - `Repo`: `Button` M per project root, with the repo name in monospace 11.5 / 500.
   - `Folder inside the repo` (optional). Under it, a 26 px line `In this task` (11.5 `--fg3`, the path mono `--fg2`) shows the path where the command will start in this task (`worktree/…` when isolated). Without a task, it shows the path from the project.
-  - A checkbox `Agents can run it without confirmation` (`agentRuns`, off by default).
+  - A switch `Agents can run it without confirmation` (`agentRuns`, off by default).
 - **Buttons:** `Delete` (existing commands only, `appearance="danger"`), `Cancel`, `Save`, `Save and run` (only with a task).
 - A folder that leaves the repo (`..`) disables Save.
 - Errors appear as a line above the footer and name the action (`Could not save the command.`, `Could not run «name».`).
-- While saving, the whole checkbox row dims.
+- While saving, the whole switch row dims.
 - The shared `Choice` checkbox and radio show a `--fg2` ring when their `label` row is hovered.
 
 <a id="agent-command-tools"></a>

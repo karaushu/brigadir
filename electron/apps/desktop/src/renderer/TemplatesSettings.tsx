@@ -3,16 +3,8 @@ import {
 	catalogOptions,
 	selectOption,
 	builtinAgentCustomized,
-	designerTemplateId,
-	developerTemplateId,
 	effortRank,
-	foremanTemplateId,
-	reviewerTemplateId,
 	roleModelPick,
-	securityReviewerTemplateId,
-	seniorDeveloperTemplateId,
-	technicalWriterTemplateId,
-	testerTemplateId,
 	templateFit,
 	builtinCrewTemplates,
 	starterCrewTemplate,
@@ -44,7 +36,8 @@ import { Glyph } from './ui/Glyph';
 import { LevelDots } from './ui/LevelDots';
 import { ReadOnlyDetails } from './ui/ReadOnlyDetails';
 import { OptionCard } from './ui/OptionCard';
-import { StatusTile, type StatusTone } from './ui/StatusTile';
+import { StatusTile } from './ui/StatusTile';
+import { roleGuide, roleTile } from './role-guide';
 import { SettingsRow, SettingsSection } from './SettingsForm';
 import { MenuItem, MenuPopover, MenuSeparator } from './ui/Popover';
 import { effortOptions } from './ui/EffortIcon';
@@ -54,72 +47,6 @@ import styles from './TemplatesSettings.module.css';
 import { SkeletonText } from './ui/Loading';
 type Selection = { kind: 'agent' | 'crew'; id: string };
 /** SettingsTemplates (spec/crew-templates-and-editor#template-library): master-detail library. Built-ins duplicate only; own templates edit in place and save on change. */
-/** spec/crew-templates-and-editor#agent-cards: the role guide — the app's advice for each built-in role (spec/crew#model-ladder), no model named (rule 7). */
-const roleGuide: readonly {
-	id: string;
-	name: string;
-	glyph:
-		'helmet' | 'code' | 'review' | 'check-pass' | 'note' | 'settings-appearance' | 'scope-lock';
-	tone: StatusTone;
-	hint: MessageKey;
-}[] = [
-	{
-		id: foremanTemplateId,
-		name: 'Foreman',
-		tone: 'amber',
-		glyph: 'helmet',
-		hint: 'Strongest · Medium',
-	},
-	{
-		id: developerTemplateId,
-		name: 'Developer',
-		tone: 'accent',
-		glyph: 'code',
-		hint: 'Faster · Medium',
-	},
-	{
-		id: seniorDeveloperTemplateId,
-		name: 'Senior developer',
-		tone: 'accent',
-		glyph: 'code',
-		hint: 'Strong · High',
-	},
-	{
-		id: reviewerTemplateId,
-		name: 'Reviewer',
-		tone: 'teal',
-		glyph: 'review',
-		hint: "Author's model or stronger",
-	},
-	{
-		id: testerTemplateId,
-		name: 'Tester',
-		tone: 'green',
-		glyph: 'check-pass',
-		hint: 'Faster · Medium',
-	},
-	{
-		id: technicalWriterTemplateId,
-		name: 'Technical writer',
-		tone: 'neutral',
-		glyph: 'note',
-		hint: 'Faster · Medium',
-	},
-	{
-		id: designerTemplateId,
-		name: 'Designer',
-		tone: 'purple',
-		glyph: 'settings-appearance',
-		hint: "Author's model or stronger",
-	},
-	{
-		id: securityReviewerTemplateId,
-		name: 'Security reviewer',
-		tone: 'red',
-		glyph: 'scope-lock',
-		hint: 'Strong · High',
-	},
-];
 /** spec/crew-templates-and-editor#library-list: the provider glyph and the catalog name of the model for a role; nothing for a provider that is off or has no such model. */
 function RolePicks({
 	id,
@@ -407,17 +334,6 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 				{crewDepth(item.root) > 1 && ` · ${crewLevelCountLabel(locale, crewDepth(item.root))}`}
 			</OptionCard>
 		));
-	/** A role's tile: the role guide's for a built-in one, the glyph of its rights for an own one. */
-	const roleTile = (item: AgentTemplate) => {
-		const guide = item.builtin ? roleGuide.find((role) => role.id === item.id) : undefined;
-		return guide
-			? { glyph: guide.glyph, tone: guide.tone }
-			: item.role === 'foreman'
-				? { glyph: 'helmet' as const, tone: 'amber' as const }
-				: item.role === 'reviewer'
-					? { glyph: 'review' as const, tone: 'teal' as const }
-					: { glyph: 'code' as const, tone: 'accent' as const };
-	};
 	const providerOff = (item: AgentTemplate) =>
 		roleProviderOff(locale, item, enabledProviders, defaultProvider);
 	// spec/crew-templates-and-editor#agent-cards: a built-in card is the role guide; an own one shows the model it names. Both carry the role's When to use.

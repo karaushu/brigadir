@@ -141,6 +141,24 @@ export function RemotePair({
 			seconds = Math.floor((left % 60000) / 1000);
 		body = (
 			<>
+				{phoneHost && pairing.code && (
+					<div className={styles.phone} data-remote-pair-qr>
+						<QrCode
+							text={phonePairingUrl(phoneHost, pairing.code)}
+							size={168}
+							label={t(locale, 'Pairing QR')}
+						/>
+						<div className={styles.phoneText}>
+							<b>{t(locale, 'On a phone')}</b>
+							<span>
+								{t(locale, 'Scan it with the camera: Brigadir opens with the code filled in.')}
+							</span>
+							<span className={styles.mono} data-small>
+								{phoneHost}
+							</span>
+						</div>
+					</div>
+				)}
 				{how}
 				<BigCode code={pairing.code} />
 				<div className={styles.timer}>
@@ -161,24 +179,6 @@ export function RemotePair({
 					</span>
 					{t(locale, 'Waiting for a device…')}
 				</div>
-				{phoneHost && pairing.code && (
-					<div className={styles.phone} data-remote-pair-qr>
-						<QrCode
-							text={phonePairingUrl(phoneHost, pairing.code)}
-							size={112}
-							label={t(locale, 'Pairing QR')}
-						/>
-						<div className={styles.phoneText}>
-							<b>{t(locale, 'On a phone')}</b>
-							<span>
-								{t(locale, 'Scan it with the camera: Brigadir opens with the code filled in.')}
-							</span>
-							<span className={styles.mono} data-small>
-								{phoneHost}
-							</span>
-						</div>
-					</div>
-				)}
 				{/* A wrong code spent a try (five in all, spec/remote-access-and-mobile#architecture). */}
 				{pairing.attemptsLeft < 5 && (
 					<p className={styles.tries} role="alert">
@@ -188,7 +188,7 @@ export function RemotePair({
 			</>
 		);
 		footer = (
-			<Button variant="ghost" disabled={busy} onClick={fresh}>
+			<Button disabled={busy} onClick={fresh}>
 				<Glyph name="refresh" size={14} />
 				{t(locale, 'New code')}
 			</Button>
@@ -228,7 +228,7 @@ export function RemotePair({
 		);
 		footer = (
 			<>
-				<Button variant="ghost" appearance="danger" disabled={busy} onClick={() => confirm(false)}>
+				<Button variant="soft" appearance="danger" disabled={busy} onClick={() => confirm(false)}>
 					{t(locale, 'Decline')}
 				</Button>
 				<Button
@@ -263,7 +263,7 @@ export function RemotePair({
 			title={t(locale, 'Add a device')}
 			locale={locale}
 			close={stop}
-			width={440}
+			width={480}
 			top={120}
 			data-remote-pair
 			footer={footer}>

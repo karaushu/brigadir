@@ -39,14 +39,6 @@
 .warn {
 	color: var(--amber-text);
 }
-/* spec/notifications-slack-notes-and-schedules#slack: the setup steps of `@ mentions in Slack` under its card, in the footnote's type. */
-.steps {
-	margin: 0;
-	padding-left: 16px;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
 .error,
 .errorText,
 .hintError {
@@ -77,8 +69,8 @@
 	align-items: center;
 	justify-content: flex-end;
 	gap: 8px;
-	min-height: 40px;
-	padding: 5px 12px;
+	min-height: 44px;
+	padding: 8px 14px;
 }
 .nameField {
 	width: 200px;
@@ -99,8 +91,8 @@
 	display: flex;
 	align-items: center;
 	gap: 10px;
-	min-height: 40px;
-	padding: 6px 8px 6px 12px;
+	min-height: 48px;
+	padding: 6px 10px 6px 14px;
 	transition: background-color var(--motion-fast) ease;
 }
 .device:hover {
@@ -120,14 +112,14 @@
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	font-weight: 500;
 }
 .two small {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 	color: var(--fg2);
 }
 .two small[data-warning] {
@@ -136,12 +128,12 @@
 .live {
 	display: inline-flex;
 	align-items: center;
-	height: 16px;
-	padding: 0 5px;
-	border-radius: 4px;
+	height: 18px;
+	padding: 0 6px;
+	border-radius: 6px;
 	background: var(--accent-soft);
 	color: var(--accent-text);
-	font-size: var(--text-10);
+	font-size: var(--text-11);
 	font-weight: 500;
 }
 /* spec/remote-access-and-mobile#remote-button: the two parts' switch at the start of the popup (size S). */
@@ -173,9 +165,6 @@
 	gap: 12px;
 	padding: 12px;
 }
-.empty .two b {
-	font-size: var(--text-12);
-}
 .wrap {
 	white-space: normal !important;
 	line-height: 1.4;
@@ -186,8 +175,8 @@
 	align-items: center;
 	justify-content: space-between;
 	gap: 8px;
-	min-height: 40px;
-	padding: 6px 8px 6px 12px;
+	min-height: 44px;
+	padding: 8px 10px 8px 14px;
 }
 /* «Log» under the card: an accent link, the size of an S control, with its glyph. */
 /* `Log` follows the sentence (the form's footnote gives every span the rest of the row). */
@@ -196,7 +185,6 @@
 }
 .linkSlot {
 	flex: 1;
-	margin-left: -16px;
 }
 .link {
 	display: inline-flex;
@@ -205,7 +193,7 @@
 	height: 24px;
 	padding: 0 8px;
 	border-radius: 6px;
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 	color: var(--accent-text);
 }
 .link:hover {
@@ -219,9 +207,9 @@
 	align-items: flex-start;
 	gap: 8px;
 	padding: 8px 10px;
-	border-radius: 8px;
+	border-radius: 10px;
 	background: var(--amber-soft);
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 	line-height: 1.45;
 	color: var(--fg);
 }
@@ -235,7 +223,7 @@
 }
 /* Dialogs: Change password, the log. */
 .label {
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 	color: var(--fg2);
 }
 .label[data-gap] {
@@ -251,7 +239,7 @@
 }
 .hint,
 .hintError {
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 	line-height: 1.45;
 	color: var(--fg2);
 }
@@ -269,14 +257,14 @@
 }
 .journal th {
 	padding: 0 10px 6px 0;
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 	font-weight: 400;
 	text-align: left;
 	color: var(--fg2);
 }
 .journal td {
 	padding: 6px 10px 6px 0;
-	border-top: 1px solid var(--sep);
+	border-top: 0.5px solid var(--hair);
 	vertical-align: top;
 }
 .journal td:nth-child(1) {
@@ -289,7 +277,7 @@
 	font-weight: 500;
 }
 .journal td:nth-child(4) {
-	font-size: var(--text-11);
+	font-size: var(--text-12);
 	color: var(--fg2);
 	white-space: nowrap;
 }
@@ -300,8 +288,18 @@
 	color: var(--red);
 }
 /* spec/remote-access-and-mobile#tailscale-guidance: the phone's steps — an 18 px mark with the number, or ✓ once the machine sees it
-   done; a done step's text is quieter. Step 3 carries the command and its Copy in a row of S. */
+   done; a done step's text is quieter; under their caption across the card. Step 3 carries the command and its Copy in a row of S. */
+.stepsRow {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 11px 14px 13px;
+	font-size: var(--text-13);
+	line-height: 18px;
+	font-weight: 500;
+}
 .steps {
+	font-weight: 400;
 	display: flex;
 	flex-direction: column;
 	gap: 8px;
@@ -363,6 +361,6 @@
 	border-radius: var(--c-r);
 	box-sizing: border-box;
 	background: var(--tint);
-	font-size: calc(10.5px * var(--ui-scale));
+	font-size: var(--text-11-5);
 	white-space: nowrap;
 }

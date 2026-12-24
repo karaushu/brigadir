@@ -3,7 +3,7 @@ import s from './MachineGlyph.module.css';
 
 /**
  * spec/remote-access-and-mobile#networking, spec/remote-access-and-mobile#remote-button: a paired computer's glyph with what is known of it — a green dot (answers, its window open), a
- * grey one (does not answer), a turning mark (checking). `tile` is the 32 px raised plate of a list row (Settings ▸ Remote, the
+ * grey one (does not answer), a turning mark (checking). `tile` is the 32 px --accent-soft plate of a list row (Settings ▸ Remote, the
  * list «Connect»); bare, it is the 14 px icon of a menu row (the «Remote» chip's popover).
  */
 export function MachineGlyph({

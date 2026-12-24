@@ -181,9 +181,10 @@ test('project commands run from the toolbar and Search Everywhere as console tab
 		await editor.getByLabel('Name').fill('Seed DB');
 		await editor.getByLabel('Command').fill('echo seeded');
 		// spec/search-menus-and-commands#agent-command-tools: the agents' mark is set where the command is made.
-		const agents = editor.getByRole('checkbox', { name: 'Agents can run it without confirmation' });
+		const agents = editor.getByRole('switch', { name: 'Agents can run it without confirmation' });
 		await expect(agents).not.toBeChecked();
-		await agents.check();
+		await agents.click();
+		await expect(agents).toBeChecked();
 		await page.screenshot({ animations: 'disabled', path: info.outputPath('editor.png') });
 		await editor.getByRole('button', { name: 'Save', exact: true }).click();
 		await expect(editor).toHaveCount(0);

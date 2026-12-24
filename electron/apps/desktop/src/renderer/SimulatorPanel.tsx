@@ -318,12 +318,11 @@ export function SimulatorPanel({ task, locale }: { task: AgentTask; locale: Loca
 	};
 	return (
 		<section data-simulator="true" className={styles.panel} aria-label={t(locale, 'Simulator')}>
-			<div className={styles.strip} data-size="s" data-toolbar>
+			<div className={styles.strip} data-size="m" data-toolbar>
 				{device ? (
-					// A ghost trigger in the strip; the list marks the chosen device with ✓.
+					// The list marks the chosen device with ✓.
 					<PopupMarks.Provider value>
 						<Popup
-							ghost
 							label={t(locale, 'Simulator')}
 							value={device.id}
 							options={deviceOptions}
@@ -383,7 +382,7 @@ export function SimulatorPanel({ task, locale }: { task: AgentTask; locale: Loca
 						</span>
 					))}
 			</div>
-			<div className={styles.strip} data-size="s" data-toolbar>
+			<div className={styles.strip} data-size="m" data-toolbar>
 				<IconButton
 					disabled={!live}
 					label={t(locale, 'Home')}

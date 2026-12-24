@@ -459,7 +459,7 @@ export function BrowserPanel({
 			className={styles.panel}
 			aria-label={t(locale, 'Browser')}>
 			<form
-				data-size="m"
+				data-size="l"
 				onSubmit={(event) => {
 					event.preventDefault();
 					editingAddress.current = false;
@@ -502,7 +502,13 @@ export function BrowserPanel({
 									/>
 								),
 							}
-						: {})}
+						: {
+								lead: (
+									<span className={styles.globe}>
+										<Glyph name="globe" size={14} />
+									</span>
+								),
+							})}
 					value={addressFocused ? url : displayAddress(url)}
 					onFocus={() => setAddressFocused(true)}
 					onBlur={() => setAddressFocused(false)}
@@ -521,9 +527,10 @@ export function BrowserPanel({
 					</IconButton>
 				)}
 			</form>
-			<header data-size="s" data-toolbar>
+			<header data-size="m" data-toolbar>
 				<Button
-					variant="ghost"
+					appearance="primary"
+					variant="soft"
 					aria-pressed={event?.state.picking ?? false}
 					onClick={() => {
 						void command({ kind: 'pick' });
@@ -574,9 +581,13 @@ export function BrowserPanel({
 					<Glyph name="network" size={13} />
 					{networkErrors > 0 && <span>{networkErrors}</span>}
 				</IconButton>
-				<Button variant="ghost" title={t(locale, 'Screenshot to chat')} onClick={screenshot}>
+				<Button
+					variant="ghost"
+					aria-label={t(locale, 'Screenshot to chat')}
+					title={t(locale, 'Screenshot to chat')}
+					onClick={screenshot}>
 					<Glyph name="camera" size={13} />
-					{t(locale, 'Screenshot to chat')}
+					<span className={styles.words}>{t(locale, 'Screenshot to chat')}</span>
 				</Button>
 				{/* spec/remote-access-and-mobile#client-ui-seam: in a window of another machine a local page has neither DevTools nor «Open in default
 				    browser» — no empty «…». */}

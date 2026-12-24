@@ -158,8 +158,8 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
 <a id="tool-tab-look"></a>
 ### Tool tab details
 
-- **Console.** The command row (line mono 11 `--fg3`, port a mono 11 / 500 accent-soft button, Restart, Stop, a 1 × 16
-  `--line` rule) is 34 px on the window, `0 8 0 14`, a half-pixel hair under it. The output below it uses `--term`, 10 / 14 /
+- **Console.** The command row (line mono 12 `--fg2` across the free width, port a mono 12 / 500 accent-soft button, soft
+  Restart and Stop) is 42 px on the window, M controls, `0 10 0 16`, a half-pixel hair under it. The output below it uses `--term`, 10 / 14 /
   12 px in. Strips above and below the output (`Exit N · name`, `Stopped manually…`, `Session ended`, `Stop this terminal
   process?`) are S rows of at least 36 px: 14 px left inset, last button 8 px from the right edge, 12.5 px text; amber, a
   failed command red 10 % with red text, a stopped one quiet under a half-pixel `--line`. Their `×` is a square soft S
@@ -168,9 +168,10 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
   dark `#1e1e1e` — the window's own tone) in the xterm theme and behind it. The host answers the CLI's `OSC 11` with the same color
   (`terminal-colors.ts`).
 - **Browser.**
-  - The address bar (38 px, under a hair) uses the panel color, and only the field (12.5) is tinted; Back, Forward,
-    Reload and `Open in default browser` are ghost circles. The actions strip under it is 34 px on the window under a hair,
-    S buttons 4 px apart. The agent's bar is a 30 px accent-soft band, 12 px `--fg2`, its name 600 in the accent; the
+  - The address bar (46 px, L controls, under a hair) uses the panel color, and only the field (13, a globe leads it) is
+    tinted; Back, Forward, Reload and `Open in default browser` are ghost. The actions strip under it is 42 px on the window
+    under a hair, M controls 6 px apart, `Select element` a soft primary button. In a tab narrower than 500 px
+    `Screenshot to chat` keeps only its glyph. The agent's bar is a 30 px accent-soft band, 12 px `--fg2`, its name 600 in the accent; the
     page's notification question a 32 px `--tint` strip. A tab with no page is `New page`, with an empty address (not
     `about:blank`).
   - `Mobile` is a 390 px viewport centered in the tab with `--tint` margins. A narrower tab shows it full width. The
@@ -185,14 +186,14 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
     `data:`) show in full. A focused field (click, `⌘L`, new tab) shows the full address and selects it. Enter without a
     scheme adds `http://`. No lock glyph is drawn (`displayAddress`, `browser-tabs.ts`).
 - **Simulator.**
-  - The device picker is a ghost `Popup` trigger: `tint` on hover and while open, no ring, and ✓ by the selected device.
+  - The device picker is a `Popup` with ✓ by the selected device.
     Groups are `iOS` / `Android`.
   - A running device shows a green dot. Its row ends with a 24 px `quit` button (`Shut down <device>`) that shuts down
     that device without changing the project's selection (`shutdown` carries `device`).
   - Keyboard: `→` or `Tab` moves to the row's button; `Enter` / `Space` shuts the device down; `←`, `⇧Tab`, `↑` / `↓`
     return to the list; `Esc` closes.
-  - Two strips on the window under hairs, S controls: the picker and the Metro chip (22 px `--tint` pill, 11.5
-    `--fg2`, a green dot; missing — amber) in 38 px; Home, Rotate, Reload app, DevTools and `Screenshot to chat` in 34 px,
+  - Two strips on the window under hairs, M controls: the picker and the Metro chip (24 px, `--tint`, 12
+    `--fg2`, a green dot; missing — amber) in 46 px; Home, Rotate, Reload app, DevTools and `Screenshot to chat` in 42 px,
     as the browser's actions.
   - The `Metro is not running` strip is a 36 px amber S row, with `Commands…` 8 px from the edge.
 - **PR file tab.** The `From the summary…` / `Definition of…` breadcrumb is a 34 px accent-soft S row, 14 px in.

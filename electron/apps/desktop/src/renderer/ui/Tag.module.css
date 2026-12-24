@@ -32,6 +32,10 @@
 	background: var(--red-soft);
 	color: var(--red);
 }
+.tag[data-tag='purple'] {
+	background: var(--purple-soft);
+	color: var(--purple);
+}
 /* Closed without a fix — answered or accepted — reads quieter than the other tags. */
 .tag[data-tag='quiet'] {
 	color: var(--fg3);

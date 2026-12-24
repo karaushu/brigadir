@@ -192,7 +192,7 @@ let textOptions: TextSearchOptions = { ...defaultTextSearchOptions };
 /** `Ask the coordinator…` opens the project's coordinator, `Ask Brigadir…` a new chat; either sends the query. */
 function openBrigadirRow(row: { query: string; project?: string | undefined }) {
 	const store = useWorkspace.getState();
-	if (row.project) store.openCoordinator(row.project, row.query);
+	if (row.project) store.openCoordinator(row.project, { ask: row.query });
 	else store.openBrigadir(null, row.query);
 }
 export function Search({

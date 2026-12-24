@@ -220,8 +220,6 @@ it('persists independent views serially and refuses to overwrite corrupt or futu
 	roots.push(root);
 	const views = new ProjectViews(join(root, 'data'));
 	expect(await views.read()).toEqual({});
-	// spec/coordinator#coordinator-view: `All projects` has no coordinator.
-	await expect(views.save('*', 'coordinator')).rejects.toThrow();
 	await Promise.all([views.save('a', 'team'), views.save('*', 'route'), views.save('b', 'team')]);
 	expect(await new ProjectViews(join(root, 'data')).read()).toEqual({
 		a: 'team',

@@ -36,9 +36,17 @@ const prefix = 'coordinator-';
 /** spec/coordinator#coordinator-chat: a coordinator's chat is told by its id. */
 export const isCoordinatorChat = (id: string | null | undefined): boolean =>
 	!!id?.startsWith(prefix);
-/** The chat id of a project's coordinator; `hash` stands in for a project id a chat id cannot hold. */
+/** The chat of the coordinator of all projects (spec/coordinator#all-projects). */
+const allProjects = 'all-projects';
+/** The chat id of a project's coordinator, `*` — of all projects; `hash` stands in for a project id a chat id cannot hold. */
 export const coordinatorChatId = (project: string, hash: (text: string) => string): string =>
-	prefix + (/^[a-z0-9-]{1,52}$/.test(project) ? project : hash(project).slice(0, 40));
+	prefix +
+	(project === '*'
+		? allProjects
+		: /^[a-z0-9-]{1,52}$/.test(project) && project !== allProjects
+			? project
+			: hash(project).slice(0, 40));
+export const isAllCoordinatorChat = (id: string): boolean => id === prefix + allProjects;
 
 const decisionId = (task: TaskKey, seq: number) => `${task.id}:${seq}`;
 /** A plan on a card: enough to read it; the whole of it is in the task. */
@@ -158,13 +166,13 @@ function decisionLine(card: Extract<BrigadirCard, { type: 'decision' }>): string
 		: `The person ${card.approved ? 'approved' : 'sent back'} the plan of the task «${card.title}».`;
 }
 /** The words that make a Brigadir chat a coordinator (English, rule 12). */
-export const coordinatorIntro = (project: string): string =>
-	`You are the coordinator of the project ${project} in Brigadir, in one permanent chat with the person. You know the project's tasks, pull requests and agents. You take work, split it into tasks and give it to agents, watch the order of tasks, and say what needs the person. You never write code yourself and never merge: agents in tasks write code, and merging is always the person's.`;
+export const coordinatorIntro = (project: string | null): string =>
+	`You are the coordinator of ${project === null ? "all the person's projects" : `the project ${project}`} in Brigadir, in one permanent chat with the person. You know ${project === null ? 'the tasks, pull requests and agents of every project, and how the projects depend on each other' : "the project's tasks, pull requests and agents"}. You take work, split it into tasks and give it to agents, watch the order of tasks, and say what needs the person. You never write code yourself and never merge: agents in tasks write code, and merging is always the person's.`;
 export const coordinatorRules = [
 	'- Start with the outcome or with what needs the person. Call tasks by their titles, never by ids.',
 	'- For work of more than one step, first say in a few lines how you would split it and in what order, then call create_task once per part. Each task must stand on its own: its prompt says the goal, the place in the code and when it is done.',
 	'- Before a new task, compare it with the open ones. When two of them change the same files, say so and advise which goes first.',
-	"- The agents' questions and plans for approval reach the person as cards in this chat, and their answers go straight to the agents. Do not ask them again; give your advice when asked.",
+	"- The agents' questions and plans for approval reach the person as cards in the chat of the project's coordinator, and their answers go straight to the agents. Do not ask them again; give your advice when asked.",
 ];
 
 export type CoordinatorNow = {
@@ -178,10 +186,11 @@ export function coordinatorNow(
 	tasks: readonly AgentTask[],
 	prOf: (task: AgentTask) => TaskPR | null | undefined,
 	waits: (task: AgentTask) => boolean,
-	now: number
+	now: number,
+	/** `completedToday` starts here; midnight by default. */
+	completedFrom = new Date(now).setHours(0, 0, 0, 0)
 ): CoordinatorNow {
-	const midnight = new Date(now).setHours(0, 0, 0, 0),
-		of = (phase: TaskPhase) =>
+	const of = (phase: TaskPhase) =>
 			sections.find((section) => section.phase === phase)?.tasks ?? ([] as AgentTask[]),
 		waiting = (task: AgentTask) => task.status === 'needs-you' || waits(task),
 		sections = taskSections(tasks, prOf, true, waits),
@@ -191,7 +200,7 @@ export function coordinatorNow(
 		inProgress: open.filter((task) => !waiting(task)),
 		next: of('backlog'),
 		completedToday: of('completed').filter(
-			(task) => !!task.completedAt && Date.parse(task.completedAt) >= midnight
+			(task) => !!task.completedAt && Date.parse(task.completedAt) >= completedFrom
 		),
 	};
 }

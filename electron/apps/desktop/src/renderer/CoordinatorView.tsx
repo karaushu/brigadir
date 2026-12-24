@@ -15,7 +15,9 @@ import {
 	type SettingsTab,
 	type TaskPR,
 } from '@brigadir/core';
+import { AwayCard } from './AwayCard';
 import { BrigadirChat } from './BrigadirChat';
+import { lookFacts, useAway } from './coordinator-facts';
 import { showDecision } from './DecisionCard';
 import { RouteBars } from './ProjectRoute';
 import { useBotDirectory } from './bots-data';
@@ -48,6 +50,9 @@ export function CoordinatorView({
 	projects,
 	ask,
 	onAsked,
+	show,
+	onShown,
+	ready,
 	narrow,
 	onOpenSettings,
 	onOpenTask,
@@ -58,6 +63,9 @@ export function CoordinatorView({
 	/** A message to send once the chat is there. */
 	ask: string | null;
 	onAsked(): void;
+	/** The task whose waiting card to bring into view. */ show: string | null;
+	onShown(): void;
+	/** The pull requests are read, so what waits is known. */ ready: boolean;
 	narrow: boolean;
 	onOpenSettings(target: { tab: SettingsTab; setting?: string; module?: 'slack' }): void;
 	onOpenTask(task: { projectId: string; id: string }): void;
@@ -82,6 +90,18 @@ export function CoordinatorView({
 			[rows]
 		),
 		parts = useMemo(() => coordinatorNow(tasks, prOf, waits, now), [tasks, prOf, waits, now]);
+	const shown = show ? waiting.find((card) => card.task.id === show) : undefined;
+	useEffect(() => {
+		if (!shown) return;
+		const frame = requestAnimationFrame(() => showDecision(shown.id));
+		onShown();
+		return () => cancelAnimationFrame(frame);
+	}, [shown?.id]);
+	const facts = useMemo(
+			() => lookFacts([project], tasks, prOf, waits, now),
+			[project, tasks, prOf, waits, now]
+		),
+		away = useAway(project.id, facts, ready);
 	const list = (
 		<NowList
 			{...rest}
@@ -125,6 +145,11 @@ export function CoordinatorView({
 						chat={chat}
 						ask={ask}
 						onAsked={onAsked}
+						footer={
+							away && (
+								<AwayCard {...away} locale={locale} now={now} onOpen={(task) => onOpenTask(task)} />
+							)
+						}
 						project={project.name}
 						projects={projects}
 						paused={!!bots.find(({ bot }) => bot.id === brigadirBotId)?.bot.paused}

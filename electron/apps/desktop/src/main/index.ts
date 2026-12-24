@@ -11,6 +11,7 @@ import { NoteChats } from './note-chats';
 import { dispatcher, type Dispatcher } from './bot-dispatch';
 import { recoverBotJoints } from './joint-chat';
 import { Coordinators } from './coordinator';
+import { CoordinatorSummaries } from './coordinator-summary';
 import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
 import {
 	todoAddTool,
@@ -49,6 +50,7 @@ import { TodoReminders, type FiredReminder, type ReminderDelivery } from './todo
 import { mergeNoteText } from './note-merge';
 import {
 	type AgentTask,
+	type CoordinatorFacts,
 	type NotesChange,
 	type NoteChatChoice,
 	agentRelayLimits,
@@ -1636,6 +1638,16 @@ async function nameBranch(title: string, prompt: string, signal: AbortSignal) {
 	if (!target || quotaExhausted(quota.read(), target.provider)) return '';
 	return writeBranchWords(branchNamePrompt(title, prompt), signal, target);
 }
+/** spec/coordinator#all-projects: the Helper agent writes the overview's text; a disabled provider or an exhausted window — none. */
+const coordinatorSummaries = new CoordinatorSummaries({
+	...(process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}),
+	language: () => (currentLocale() === 'uk' ? 'Ukrainian' : 'English'),
+	write: async (prompt, signal) => {
+		const target = await ghostTarget(signal, null);
+		if (!target || quotaExhausted(quota.read(), target.provider)) return null;
+		return writeHintOneShot(prompt, signal, target, 12_000, 90_000);
+	},
+});
 /** spec/appearance#evolution-redesign: the hint model picks the project icon; a disabled provider or an exhausted window — no pick. */
 const projectIcons = new ProjectIcons({
 	...(process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}),
@@ -6050,6 +6062,11 @@ void app.whenReady().then(async () => {
 	handle('brigadir:read', async (id: string) => (await chatsFor(id)).read(id));
 	handle('brigadir:create', (project: string | null) => brigadirChats.create(project));
 	handle('brigadir:coordinator', (project: string) => coordinators!.open(project));
+	handle('coordinator:look', (scope: string, facts: CoordinatorFacts) =>
+		coordinatorSummaries.look(scope, facts)
+	);
+	handle('coordinator:last', () => coordinatorSummaries.last());
+	handle('coordinator:summary', (facts: CoordinatorFacts) => coordinatorSummaries.summary(facts));
 	handle('brigadir:send', async (id: string, text: string, attachments: string[]) => {
 		// The answer streams by `brigadir:event`; the call returns once the message is on its way. Attachments that are gone or over
 		// the limits refuse the message, so the window keeps its draft.

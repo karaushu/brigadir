@@ -302,6 +302,10 @@ it('keeps one permanent coordinator chat per project, out of the list (spec/coor
 	await expect(chats.rename(meta.id, 'x')).rejects.toThrow('permanent');
 	await expect(chats.remove(meta.id)).rejects.toThrow('permanent');
 	await expect(chats.coordinator('gone')).rejects.toThrow('gone');
+	const all = await chats.coordinator('*');
+	expect(all.id).toBe('coordinator-all-projects');
+	expect(all.project).toBeUndefined();
+	await expect(chats.archive(all.id)).rejects.toThrow('permanent');
 	const card = {
 		type: 'decision' as const,
 		id: 't1:4',

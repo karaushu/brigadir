@@ -3155,6 +3155,19 @@ const uk = {
 	'Ask the coordinator of {project}: «{query}»': 'Спитати координатора {project}: «{query}»',
 	'Could not open the coordinator.': 'Не вдалося відкрити координатора.',
 	'View plan': 'Переглянути план',
+	'Coordinator of all projects': 'Координатор усіх проєктів',
+	'Ask about any project or assign work': 'Спитай про будь-який проєкт або доручи роботу',
+	'Whole conversation': 'Уся розмова',
+	'Updated {time}': 'Оновлено {time}',
+	'Give the coordinator work, and it will hand it to the agents.':
+		'Доручи роботу координатору, і він передасть її агентам.',
+	'Waits for you:': 'Чекає на тебе:',
+	'In progress:': 'У роботі:',
+	'Completed today:': 'Завершено сьогодні:',
+	'Merge #{n}…': 'Змерджити #{n}…',
+	'The agent asks': 'Питання агента',
+	'The pull request needs you': 'PR чекає на тебе',
+	'And {n} more': 'І ще {n}',
 	'Completed today': 'Завершено сьогодні',
 	'The agent withdrew the question': 'Агент відкликав питання',
 	'The agent withdrew the plan': 'Агент відкликав план',
@@ -6830,6 +6843,27 @@ export function sectionCount(
 	};
 	const word = locale === 'uk' ? forms[kind][form] : count === 1 ? kind : `${kind}s`;
 	return `${new Intl.NumberFormat(locale).format(count)} ${word}`;
+}
+/** spec/coordinator#all-projects: how many projects wait for the person, in the app's own words; four forms for uk. */
+export function coordinatorHeadline(locale: Locale, waiting: number): string {
+	if (!waiting) return locale === 'uk' ? 'Нічого не чекає на тебе' : 'Nothing waits for you';
+	const n = new Intl.NumberFormat(locale).format(waiting),
+		form = new Intl.PluralRules(locale).select(waiting) as 'one' | 'few' | 'many' | 'other';
+	const forms: Record<typeof form, string> =
+		locale === 'uk'
+			? {
+					one: `${n} проєкт чекає на тебе`,
+					few: `${n} проєкти чекають на тебе`,
+					many: `${n} проєктів чекають на тебе`,
+					other: `${n} проєкту чекають на тебе`,
+				}
+			: {
+					one: `${n} project waits for you`,
+					few: `${n} projects wait for you`,
+					many: `${n} projects wait for you`,
+					other: `${n} projects wait for you`,
+				};
+	return forms[form];
 }
 /** spec/coordinator#coordinator-view: the strip's counts — waiting, in progress, completed today; four forms for uk. */
 export function coordinatorCount(

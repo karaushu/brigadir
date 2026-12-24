@@ -149,7 +149,7 @@ The detail area shows the project screen when a project or `All projects` is sel
 | Part | Contents |
 | --- | --- |
 | Title strip (`ProjectTitlebar`, 48 px, the look of the task toolbar over a half-pixel `--hair`) | The project's 20 px icon 9 px before its name, 13.5 / 600 (tooltip: the path shortened with `~`), or the tasks glyph and `All projects`; `Open main tree` (editor glyph, a single project only); the live agents button; a 1 × 16 `--line` rule; `Search Everywhere` |
-| Toolbar (`ProjectToolbar`, row `data-size="m"`, 52 px, 20 / 16 px sides, 8 px gaps, a half-pixel `--hair` under it) | Left: the section title 15 / 600 with its `--fg2` glyph and a 13 `--fg3` count, `Tasks N`. The plain buttons are 500 with `--fg2` glyphs and `--fg3` counts. Then the knowledge counter (when there are proposals), the `Archive` button, the `Coordinator / Route / Team` segment (`Route / Team` on `All projects`), then `New task` with the shortcut hint (primary button, shown when there are tasks, on the team or while a status filter is active, never on `All projects`). |
+| Toolbar (`ProjectToolbar`, row `data-size="m"`, 52 px, 20 / 16 px sides, 8 px gaps, a half-pixel `--hair` under it) | Left: the section title 15 / 600 with its `--fg2` glyph and a 13 `--fg3` count, `Tasks N`. The plain buttons are 500 with `--fg2` glyphs and `--fg3` counts. Then the knowledge counter (when there are proposals), the `Archive` button, the `Coordinator / Route / Team` segment, then `New task` with the shortcut hint (primary button, shown when there are tasks, on the team or while a status filter is active, never on `All projects`). |
 | Knowledge strip | Under the toolbar, for a single project only: cards 10 px apart, 16 / 20 px in |
 | Body | The [coordinator](coordinator.md), the [route](#route) or the [team](#team), an empty state, or skeletons while loading |
 
@@ -310,7 +310,7 @@ Deleting a completed task is done from the context menu or the Archive window, n
 
 - The board reads only task metadata, never a journal or git per card. `task.json` carries the provider names of model and effort, the last announced catalog, chosen deferred options, `hasStarted`, `activitySeq`, `scopeNames` and `worktreeBranch`. `updatedAt` comes from the metadata file's mtime, with no migration write. Viewing a task does not rewrite the host-owned `task.json`.
 - `project-views.json` (`ProjectViews` in `main/views.ts`, `schemaVersion: 1`) has two maps keyed by project id, with `*` for `All projects`:
-  - `views`: `coordinator` (never for `*`) | `route` | `team`; the values `board` and `list` read as `route`. Default: `settings.projects.defaultView` (`route` | `team`), set in Settings ▸ Appearance ▸ Tasks.
+  - `views`: `coordinator` | `route` | `team`; the values `board` and `list` read as `route`. Default: `settings.projects.defaultView` (`route` | `team`), set in Settings ▸ Appearance ▸ Tasks.
   - `modes`: the record `*` keeps the filter of the [PR queue](pull-requests-and-ci.md#pr-queue), `{ tab, filter, project? }`: `filter` is `all` | `mine`, `project` a project id. Records of single projects are read and left as they are.
 - Corrupt or newer documents are never overwritten. Writes are serialized, and quit waits for them to finish.
 

@@ -333,8 +333,8 @@ export function App() {
 		if (!coordinatorChat) return;
 		void window.brigadir.readBrigadirChat(coordinatorChat).then(
 			({ meta }) => {
-				if (meta.project && useWorkspace.getState().brigadir?.chat === coordinatorChat)
-					useWorkspace.getState().openCoordinator(meta.project);
+				if (useWorkspace.getState().brigadir?.chat === coordinatorChat)
+					useWorkspace.getState().openCoordinator(meta.project ?? '*');
 			},
 			() => {}
 		);

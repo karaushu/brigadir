@@ -3488,6 +3488,7 @@ export function TaskView({
 							ref={setTabsSlot}
 							className={styles.tabsSlot}
 							data-toolbar-tabs
+							data-folded={!middleShown || undefined}
 							data-beside={(chatVisible && middleShown) || undefined}>
 							{!middleShown && <TabsMenu locale={locale} groups={allTabs()} />}
 						</div>

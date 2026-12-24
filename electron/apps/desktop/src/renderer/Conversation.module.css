@@ -588,6 +588,7 @@
 /* spec/chat-turns-plans-and-questions#plan-row, spec/appearance#evolution-redesign: the agent plan is a quiet row like a tool call — «Plan» 500, the count mono,
    the segments, the current step; «Whole plan · N lines» on the right. */
 .planRow {
+	container-type: inline-size;
 	margin: 0 16px 8px;
 	font-size: var(--text-13);
 }
@@ -977,9 +978,11 @@
 }
 /* spec/chat-turns-plans-and-questions#plan-row: `Whole plan` after the checklist's status, the button of the plan card; it opens the plan under the row. */
 .planWhole {
-	flex: 0 1 auto;
-	min-width: 0;
+	flex: none;
 	margin-left: auto;
-	overflow: hidden;
-	text-overflow: ellipsis;
+}
+@container (max-width: 440px) {
+	.planRow > summary > :is(.planSegments, .planBar, .planDone) {
+		display: none;
+	}
 }

@@ -506,6 +506,7 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'add_folder',
 			// spec/todo-and-slack-inbox#todo-agent-tools: Todo is on by default.
 			'todo_add',
+			'todo_suggest',
 			'todo_remind',
 			'todo_lists',
 			'commands_list',
@@ -552,6 +553,7 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'add_folder',
 			// spec/todo-and-slack-inbox#todo-agent-tools: Todo is on by default.
 			'todo_add',
+			'todo_suggest',
 			'todo_remind',
 			'todo_lists',
 			'commands_list',
@@ -611,6 +613,7 @@ it('takes the tools of a module switched off out of the list and tells open sess
 			'add_folder',
 			// spec/todo-and-slack-inbox#todo-agent-tools: Todo is on by default.
 			'todo_add',
+			'todo_suggest',
 			'todo_remind',
 			'todo_lists',
 			'console_list',
@@ -760,7 +763,7 @@ it("gives crew workers the browser, the simulator, the project commands and the 
 });
 
 it('serves the to-do tools to the root agent of a task while Todo is on, never to crew workers (spec/todo-and-slack-inbox#todo-agent-tools, spec/agents-and-providers#tools-awareness)', async () => {
-	const todo = ['todo_add', 'todo_remind', 'todo_lists'];
+	const todo = ['todo_add', 'todo_suggest', 'todo_remind', 'todo_lists'];
 	const names = (role: CrewProcessRole | null, modules: AppModules = defaultModules) =>
 		(mcpTools(role, modules).list.tools as { name: string }[]).map((tool) => tool.name);
 	for (const role of [null, 'foreman', 'auto'] as const) {
@@ -781,6 +784,7 @@ it('serves the to-do tools to the root agent of a task while Todo is on, never t
 	const tool = (name: string) => listed.find((item) => item.name === name)!;
 	expect(tool('todo_lists').annotations).toEqual({ readOnlyHint: true });
 	expect(tool('todo_add').annotations).toBeUndefined();
+	expect(tool('todo_suggest').annotations).toBeUndefined();
 	expect(tool('todo_remind').annotations).toBeUndefined();
 	// The description says when: a reminder for the person, not work for an agent later.
 	expect(tool('todo_add').description).toContain('create_task');
@@ -813,13 +817,18 @@ it('serves the to-do tools to the root agent of a task while Todo is on, never t
 			['todo_remind', { item: 'item-1' }],
 			['todo_lists', {}],
 		]);
+		// An offer goes to the host too: it says what the person sees, and the to-do is on no list yet.
+		const offer = { title: 'Call Olena', remind: { at: '2026-12-17T11:00' } };
+		mcp.send(request(5, 'tools/call', { name: 'todo_suggest', arguments: offer }));
+		await mcp.reply(5);
+		expect(calls.at(-1)).toEqual(['todo_suggest', offer]);
 		value = { ...defaultModules, todo: false };
 		mcp.send(request(4, 'tools/call', { name: 'todo_add', arguments: args }));
 		expect(JSON.parse(await mcp.reply(4)).result).toEqual({
 			content: [{ type: 'text', text: 'Todo is off in Settings.' }],
 			isError: true,
 		});
-		expect(calls).toHaveLength(3);
+		expect(calls).toHaveLength(4);
 	} finally {
 		await mcp.close();
 	}

@@ -56,7 +56,7 @@ What the project is doing, from the task model and the pull request list the win
 
 | Section | Tasks | A row |
 | --- | --- | --- |
-| `Needs you` | wait for the person: an open request, a worker of the crew that waits, or a [pull request that waits](sidebar.md#pr-line) | on `--card-wait`: state, title, what it waits for, and a button |
+| `Needs you` | wait for the person: an open request, a worker of the crew that waits, or a [pull request that waits](sidebar.md#pr-line) | on `--card-wait`: state, title, what it waits for, and a button. After them the project's [due to-dos](todo-and-slack-inbox.md#todo-reminder): title, why it is due and the list, with `Done` and `Snooze · 10 min` under them |
 | `In progress` | the rest of the sidebar's `In progress` and `In review` | state, title, what happens now, and the five [stages](projects-and-board.md#route-stages) as bars |
 | `The same files` | pairs of tasks that change the [same files](#shared-files) | both titles, the files, and `Which goes first?` |
 | `Next` | the backlog, five at most, then `Show all`, which opens the route | title, and `After «{title}»` when it [waits for another task](#task-order) |
@@ -64,7 +64,8 @@ What the project is doing, from the task model and the pull request list the win
 | `Decided without you` | today's [decisions](#decided-itself) | what was decided, the task, the time, and `Undo` for an order |
 
 - The button of a waiting row is `Answer` or `View plan` while the task's decision card waits in the chat, and brings the card into view; `Merge…` for a pull request that is ready, and `Open PR` for one with conflicts, failed checks or requested changes, both on the pull request's page, where the [merge card](pull-requests-and-ci.md#merge-card) asks; `Open task` for the rest.
-- A click on a row opens the task, or the sheet of a backlog task that has not started; the context menu is the task's.
+- A click on a row opens the task, the to-do on its list, or the sheet of a backlog task that has not started; the context menu is the task's.
+- Due to-dos count as waiting in the strip and on the phone. They come from the lists of this project while the Todo module is on.
 - With no tasks at all the list says `No tasks yet`.
 
 <a id="propose-tasks"></a>
@@ -109,6 +110,7 @@ Today's decisions the person was not asked about, the newest first, five and the
 
 - **The headline** says the main point and a sentence under it adds to it. `Updated {time}` stands over them while the words are the agent's.
 - **A row per project** on one card, waiting projects first, on `--card-wait`: the project's icon and name, how many tasks wait, are in progress and were completed today, and the main point. A project where nothing waits, runs or was completed today has no row. A click on the row opens the project's coordinator.
+- **`Due to-dos`** stand over the projects: those of every list, also without a project, with the project's name. While no project waits, the window's own headline counts them: `2 to-dos wait for you`.
 - **Buttons of a row**: for the first two tasks that wait, `Answer` or `View plan`, which open the project's coordinator at that card, `Merge #N…` or `Open PR #N` with the pull request's page, and `Open task` for the rest. A row where nothing waits has `Open project`.
 - **The words** are written by the [Helper agent](agents-and-providers.md#helper-agent) in the interface language from facts the window already has: titles, states, what a task waits for, the pull request's stage. They are asked for only while the overview is open and the facts changed: three seconds after the last change and once a minute at most, never by a timer. The last text is kept, so equal facts never ask again.
 - Words that no longer fit the facts are not shown. Until new ones come, and when the agent is off, out of quota or gives nothing usable, the window says it itself: how many projects wait, and the titles of the tasks.
@@ -130,7 +132,7 @@ The same coordinators on the [phone](remote-access-and-mobile.md#phone): one cha
 
 - **A project** opens on three segments, `Coordinator | Tasks N | PR N`. The coordinator has the chat with its tiles until the first message, and the field; the header keeps `New task`. The address is `#/p/<project>/coordinator`.
 - **`Now`** is a card over the chat: how many tasks wait and are in progress. A tap unfolds [the list](#coordinator-now) in the chat's place, and the field stays. `Answer` and `View plan` fold it and bring the card into view, `Merge…` and `Open PR` open the task's pull request, `Show all` switches to `Tasks`.
-- **Home** has two segments, `Coordinator | Tasks`. The coordinator is the [overview of all projects](#all-projects): the headline, [what changed](#while-away), a card per project with the number that waits, and the decisions made without the person. A tap on a card opens the project's coordinator. A message from the field at the foot, or `Whole conversation`, opens the chat as a screen of its own, `#/coordinator`.
+- **Home** has two segments, `Coordinator | Tasks`. The coordinator is the [overview of all projects](#all-projects): the headline, [what changed](#while-away), the due to-dos, a card per project with the number that waits, and the decisions made without the person. A tap on a card opens the project's coordinator. A message from the field at the foot, or `Whole conversation`, opens the chat as a screen of its own, `#/coordinator`.
 - Home and each project open on the segment chosen last on this phone, `Tasks` at first.
 - **Cards.** A question and a plan are answered in place, and the answer goes to the task's agent. A split of the work is chosen and created, and an order has `Undo`. A tap on an answered decision opens its task.
 - A coordinator's chat opened from the bots' requests or a notification leads to these screens.

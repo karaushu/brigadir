@@ -6,7 +6,7 @@
  * (spec/remote-access-and-mobile#phone-pr-list), its coordinator `#/p/<project>/coordinator` and the conversation about all
  * projects `#/coordinator` (spec/coordinator#coordinator-phone). The other tabs are `#/prs`, `#/bots` and `#/more`
  * (spec/remote-access-and-mobile#phone-tabs). Notes are `#/notes` and `#/notes/<note>` (spec/remote-access-and-mobile#phone-notes), to-dos
- * `#/todo` and `#/todo/<list>` (spec/remote-access-and-mobile#phone-todo), schedules `#/schedules` and `#/schedules/<project>/<schedule>`
+ * `#/todo`, `#/todo/today`, `#/todo/<list>` and `#/todo/<list>/<to-do>`, which opens its sheet (spec/remote-access-and-mobile#phone-todo), schedules `#/schedules` and `#/schedules/<project>/<schedule>`
  * (spec/remote-access-and-mobile#phone-schedules), bots `#/bots`, `#/bots/<bot>` and `#/bots/<bot>/<chat>`, `new` for a chat not
  * made yet (spec/remote-access-and-mobile#phone-bots). An open sheet is one more entry with
  * the same address, so «back» closes it first.
@@ -32,7 +32,8 @@ export type Route =
 	| { screen: 'note'; noteId: string }
 	/** spec/remote-access-and-mobile#phone-todo: the to-do lists, one list by its id. */
 	| { screen: 'todo' }
-	| { screen: 'todo-list'; listId: string }
+	| { screen: 'todo-today' }
+	| { screen: 'todo-list'; listId: string; itemId?: string }
 	/** spec/remote-access-and-mobile#phone-schedules: the schedules, one of a project by its id. */
 	| { screen: 'schedules' }
 	| { screen: 'schedule'; projectId: string; scheduleId: string }
@@ -94,6 +95,7 @@ const decode = (part: string) => {
 const noteId = /^note-[a-zA-Z0-9_-]{1,122}$/;
 /** A to-do list's and a schedule's ids (core `isTodoListId`, `isScheduleId`). */
 const listId = /^todo-[a-z0-9]{4,40}$/;
+const todoItemId = /^item-[a-z0-9]{4,40}$/;
 const scheduleId = /^s_[a-z0-9]{6,24}$/;
 /** A PR's number as GitHub gives it: a positive integer, no leading zero. */
 const prNumber = /^[1-9][0-9]{0,9}$/;
@@ -108,8 +110,12 @@ export function parseRoute(hash: string): Route {
 			: { screen: 'notes' };
 	if (parts[0] === 'todo')
 		return listId.test(parts[1] ?? '')
-			? { screen: 'todo-list', listId: parts[1]! }
-			: { screen: 'todo' };
+			? {
+					screen: 'todo-list',
+					listId: parts[1]!,
+					...(todoItemId.test(parts[2] ?? '') ? { itemId: parts[2]! } : {}),
+				}
+			: { screen: parts[1] === 'today' ? 'todo-today' : 'todo' };
 	if (parts[0] === 'schedules')
 		return id.test(parts[1] ?? '') && scheduleId.test(parts[2] ?? '')
 			? { screen: 'schedule', projectId: parts[1]!, scheduleId: parts[2]! }
@@ -176,7 +182,9 @@ export function routeHash(route: Route): string {
 		case 'todo':
 			return '#/todo';
 		case 'todo-list':
-			return `#/todo/${route.listId}`;
+			return `#/todo/${route.listId}${route.itemId ? `/${route.itemId}` : ''}`;
+		case 'todo-today':
+			return '#/todo/today';
 		case 'schedules':
 			return '#/schedules';
 		case 'schedule':

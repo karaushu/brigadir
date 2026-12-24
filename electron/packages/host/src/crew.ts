@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import {
 	autonomyNameParts,
+	todoOfferRule,
 	approvedSpec,
 	arbiterBranchSlug,
 	arbiterTaskTitle,
@@ -340,7 +341,8 @@ export const subagentBrief =
 	"Your subagents run on their own model, chosen for searching and reading. Give them work whose mistakes are cheap to spot: finding files, reading logs and long output, running tests. Keep code edits and decisions yourself, and check a subagent's answer against the code before you act on it.";
 /** spec/agents-and-providers#session-brief, spec/todo-and-slack-inbox#todo-agent-tools: a reminder for the person is a to-do with a reminder, not a schedule. */
 export const todoBrief =
-	'When the person asks you to remind them of something they will do themselves (for example "remind me tomorrow at 11:00 to look at the PR"), add a to-do with todo_add and remind: Brigadir reminds them at that time, also when this session is closed. A schedule is for work an agent does later.';
+	'When the person asks you to remind them of something they will do themselves (for example "remind me tomorrow at 11:00 to look at the PR"), add a to-do with todo_add and remind: Brigadir reminds them at that time, also when this session is closed. A schedule is for work an agent does later. For "remind me when it is merged" pass when instead of remind. ' +
+	todoOfferRule;
 /** What the brief of a session knows: `commands` — the module is on and the project has saved commands (spec/search-menus-and-commands#agent-command-tools); `tools` — the
  *  modules on (spec/agents-and-providers#tools-awareness); `cli` — the agent runs in the terminal (spec/terminal-and-cli-agents#cli-start). */
 export type BriefOptions = {

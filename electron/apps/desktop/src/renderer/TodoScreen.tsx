@@ -1,4 +1,5 @@
 import {
+	Fragment,
 	useCallback,
 	useEffect,
 	useMemo,
@@ -19,11 +20,16 @@ import {
 	todoListName,
 	todoReminderDue,
 	todoReminderPresets,
+	todoEventText,
+	todoToday,
 	todoWhenLabel,
+	type AgentTask,
 	type Locale,
 	type Project,
 	type TodoItem,
 	type TodoItemMenuChoice,
+	type MessageKey,
+	type TodoEvent,
 	type TodoList,
 	type TodoRemind,
 } from '@brigadir/core';
@@ -42,19 +48,30 @@ import { markdown, textLinks } from './markdown';
 import { patchTodoList, takeFreshTodoList, useTodoLists } from './todo-data';
 import { moveTodoList, newTodoList, TodoDeleteDialog } from './SidebarTodo';
 import { ReminderPopover } from './TodoReminder';
-import { ReminderChip, SourceChip } from './TodoChips';
-import { localTimeZone } from './todo-remind';
+import { ChatCardChip } from './ui/ChatCard';
+import { ReminderChip, SourceChip, TaskChip, WhenChip } from './TodoChips';
+import { localTimeZone, todoDraft } from './todo-remind';
 import s from './TodoScreen.module.css';
 
 /** What `Make a task` hands the launch sheet: the title, the description as the prompt and the list's project. */
-export type TodoTaskSeed = { title: string; prompt: string; project: string | null };
+export type TodoTaskSeed = {
+	title: string;
+	prompt: string;
+	project: string | null;
+	/** The to-do the task is for: it gets the link (spec/todo-and-slack-inbox#todo-task). */
+	from?: { list: string; item: string };
+};
+/** What a to-do has for a reminder: a time, or an event to wait for (spec/todo-and-slack-inbox#todo-event). */
+export type TodoReminderValue = { remind: TodoRemind } | { on: TodoEvent };
+const reminderPatch = (value: TodoReminderValue | null) => value ?? { remind: null };
 /** spec/todo-and-slack-inbox#todo-item: a done item stays in place this long, so a second click takes it back. */
 const DONE_DELAY = 1000;
 const isField = (target: EventTarget | null) =>
 	target instanceof HTMLElement && !!target.closest('input:not([type=checkbox]),textarea');
 /**
  * spec/todo-and-slack-inbox#todo-entry: the Todo screen — the open list: its name (click to rename) over its project and `3 of 8 done`, `…`;
- * `Add a to-do` on top; the open items in the person's order as one card; `Done` with its count under them, folded. `Select a list` / `No lists yet` · `New list` when none is open.
+ * `Add a to-do` on top; the open items in the person's order as one card; `Done` with its count under them, folded. With no list
+ * open it is `Today` (spec/todo-and-slack-inbox#todo-today), or `No lists yet` · `New list`.
  */
 export function TodoScreen({
 	locale,
@@ -62,11 +79,19 @@ export function TodoScreen({
 	selected,
 	focus,
 	onSelect,
+	tasks,
+	pullRequests,
+	onOpenTask,
 	onMakeTask,
 	onSearch,
 }: {
 	locale: Locale;
 	projects: Project[];
+	/** The workspace's tasks: the state of a to-do's task, the tasks a reminder may wait for. */
+	tasks: readonly AgentTask[];
+	/** The Pull requests module is on. */
+	pullRequests: boolean;
+	onOpenTask(projectId: string, id: string): void;
 	selected: string | null;
 	/** spec/todo-and-slack-inbox#todo-reminder: a reminder's banner or center row asks for this item (`at` tells two asks apart). */
 	focus?: { item: string; at: number } | null | undefined;
@@ -86,14 +111,18 @@ export function TodoScreen({
 			aria-label={t(locale, 'Todo')}
 			data-todo-screen
 			data-todo-list={list?.id}>
-			{list ? (
+			{lists?.length && (list || !selected) ? (
 				<TodoListView
-					key={list.id}
+					key={list?.id ?? 'today'}
 					locale={locale}
+					lists={lists}
 					list={list}
 					projects={projects}
+					tasks={tasks}
+					pullRequests={pullRequests}
 					focus={focus ?? null}
-					onClose={() => onSelect(null)}
+					onSelect={onSelect}
+					onOpenTask={onOpenTask}
 					onMakeTask={onMakeTask}
 					onSearch={onSearch}
 				/>
@@ -103,21 +132,19 @@ export function TodoScreen({
 						title={t(locale, 'Todo')}
 						tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}
 					/>
-					{!lists ? (
+					{!lists || lists.length ? (
 						<div className={s.scroll}>
 							<div className={s.column}>
 								<SkeletonRows count={5} height={34} />
 							</div>
 						</div>
-					) : !lists.length ? (
+					) : (
 						<EmptyState glyph="todo" title={t(locale, 'No lists yet')}>
 							<Button appearance="primary" onClick={() => void newTodoList(locale, onSelect)}>
 								<Glyph name="plus" size={13} />
 								{t(locale, 'New list')}
 							</Button>
 						</EmptyState>
-					) : (
-						<EmptyState glyph="todo" title={t(locale, 'Select a list')} />
 					)}
 				</>
 			)}
@@ -126,33 +153,51 @@ export function TodoScreen({
 }
 
 type Drop = { id: string; side: 'before' | 'after' };
+const todayParts = [
+	['due', 'Overdue (to-dos)'],
+	['today', 'Today'],
+	['soon', 'Next 7 days'],
+	['waiting', 'Waiting for an event'],
+] as const satisfies readonly (readonly [string, MessageKey])[];
 
+/** One list, or, with `list` null, `Today`: the to-dos of every list by when they come. The rows, their keys and actions are the same. */
 function TodoListView({
 	locale,
+	lists,
 	list,
 	projects,
+	tasks,
+	pullRequests,
 	focus,
-	onClose,
+	onSelect,
+	onOpenTask,
 	onMakeTask,
 	onSearch,
 }: {
 	locale: Locale;
-	list: TodoList;
+	lists: TodoList[];
+	list: TodoList | null;
 	projects: Project[];
+	tasks: readonly AgentTask[];
+	pullRequests: boolean;
 	focus: { item: string; at: number } | null;
-	onClose(): void;
+	onSelect(id: string | null): void;
+	onOpenTask(projectId: string, id: string): void;
 	onMakeTask(seed: TodoTaskSeed): void;
 	onSearch(): void;
 }) {
 	const [selectedItem, setSelectedItem] = useState<string | null>(null),
 		[editing, setEditing] = useState<string | null>(null),
-		[settling, setSettling] = useState<ReadonlySet<string>>(new Set()),
+		/** The items just checked, as they were: they keep their place for a second. */
+		[settling, setSettling] = useState<ReadonlyMap<string, TodoItem>>(new Map()),
 		[doneOpen, setDoneOpen] = useState(false),
-		[renaming, setRenaming] = useState(() => takeFreshTodoList(list.id)),
+		[renaming, setRenaming] = useState(() => !!list && takeFreshTodoList(list.id)),
 		[deleting, setDeleting] = useState(false),
 		[dragging, setDragging] = useState<string | null>(null),
 		[drop, setDrop] = useState<Drop | null>(null),
 		[draft, setDraft] = useState(''),
+		/** spec/todo-and-slack-inbox#todo-when: the words of a time the person left in the text. */
+		[kept, setKept] = useState<string | null>(null),
 		/** spec/todo-and-slack-inbox#todo-reminder: the item whose `Custom…` is open (kept while it closes). */
 		[reminder, setReminder] = useState<{ id: string; open: boolean } | null>(null),
 		/** A repeating item checked: struck for a second, then it stays open with its next time. */
@@ -162,7 +207,7 @@ function TodoListView({
 		chipRef = useRef<HTMLButtonElement>(null),
 		timers = useRef(new Map<string, ReturnType<typeof setTimeout>>()),
 		/** spec/todo-and-slack-inbox#todo-item: ⌘Z while the list is open brings back what ⌫ deleted. */
-		undo = useRef<{ item: TodoItem; index: number }[]>([]),
+		undo = useRef<{ list: string; item: TodoItem; index: number }[]>([]),
 		/** Items added on this screen: an empty title deletes such an item. */
 		fresh = useRef(new Set<string>()),
 		reminderAnchor = useRef<HTMLElement | null>(null);
@@ -174,8 +219,8 @@ function TodoListView({
 	}, []);
 	// spec/todo-and-slack-inbox#todo-reminder: a reminder's banner or center row selects its item.
 	useEffect(() => {
-		if (!focus || !list.items.some((item) => item.id === focus.item)) return;
-		const item = list.items.find((one) => one.id === focus.item)!;
+		const item = focus && list?.items.find((one) => one.id === focus.item);
+		if (!focus || !item) return;
 		if (item.done) setDoneOpen(true);
 		setSelectedItem(focus.item);
 		requestAnimationFrame(() => {
@@ -185,17 +230,54 @@ function TodoListView({
 			listRef.current?.focus({ preventScroll: true });
 		});
 	}, [focus?.at]);
-	const project = projects.find((item) => item.id === list.project),
+	/** The list an item stands on, and the item as it is now. */
+	const ownerOf = (id: string) =>
+			list ?? lists.find((one) => one.items.some((item) => item.id === id)) ?? null,
+		itemOf = (id: string | null) =>
+			id === null ? null : (ownerOf(id)?.items.find((item) => item.id === id) ?? null);
+	const project = projects.find((item) => item.id === list?.project),
 		colors = useMemo(() => projectColors(projects.map((item) => item.id)), [projects]),
 		shortcut = useCommandShortcut();
-	const open = list.items.filter((item) => !item.done || settling.has(item.id)),
-		done = doneTodoItems(list).filter((item) => !settling.has(item.id));
+	const today = list
+		? null
+		: todoToday(
+				settling.size
+					? lists.map((one) => ({
+							...one,
+							items: one.items.map((item) => settling.get(item.id) ?? item),
+						}))
+					: lists,
+				Date.now()
+			);
+	const parts = (
+			today
+				? todayParts.map(([id, label]) => ({
+						id,
+						label,
+						items: today[id].flatMap((entry) => itemOf(entry.item.id) ?? []),
+					}))
+				: [
+						{
+							id: 'open',
+							label: null,
+							items: list!.items.filter((item) => !item.done || settling.has(item.id)),
+						},
+					]
+		).filter((part) => part.items.length),
+		open = parts.flatMap((part) => part.items),
+		done = list ? doneTodoItems(list).filter((item) => !settling.has(item.id)) : [];
 	const reachable = [...open, ...(doneOpen ? done : [])].map((item) => item.id);
-	const current = list.items.find((item) => item.id === selectedItem) ?? null;
+	const current = itemOf(selectedItem);
 	const focusList = () => listRef.current?.focus({ preventScroll: true });
 	const fail = () => toastError(t(locale, 'Could not save the to-do.'));
+	const update = (id: string, patch: Parameters<typeof window.brigadir.updateTodoItem>[2]) => {
+		const owner = ownerOf(id);
+		return owner
+			? window.brigadir.updateTodoItem(owner.id, id, patch)
+			: Promise.reject(new Error('The to-do is gone.'));
+	};
 	const patchItem = (id: string, patch: Partial<TodoItem>) =>
-		patchTodoList(list.id, (value) => ({
+		patchTodoList(ownerOf(id)?.id ?? '', (value) => ({
 			...value,
 			items: value.items.map((item) => (item.id === id ? { ...item, ...patch } : item)),
 		}));
@@ -208,13 +290,13 @@ function TodoListView({
 		if (timer) clearTimeout(timer);
 		timers.current.delete(item.id);
 		if (next) {
-			setSettling((value) => new Set(value).add(item.id));
+			setSettling((value) => new Map(value).set(item.id, item));
 			timers.current.set(
 				item.id,
 				setTimeout(() => {
 					timers.current.delete(item.id);
 					setSettling((value) => {
-						const rest = new Set(value);
+						const rest = new Map(value);
 						rest.delete(item.id);
 						return rest;
 					});
@@ -222,11 +304,11 @@ function TodoListView({
 			);
 		} else
 			setSettling((value) => {
-				const rest = new Set(value);
+				const rest = new Map(value);
 				rest.delete(item.id);
 				return rest;
 			});
-		void window.brigadir.updateTodoItem(list.id, item.id, { done: next }).catch(fail);
+		void update(item.id, { done: next }).catch(fail);
 	};
 	const doneRepeating = async (item: TodoItem, before: TodoRemind) => {
 		setStriking((value) => new Set(value).add(item.id));
@@ -240,7 +322,7 @@ function TodoListView({
 			DONE_DELAY
 		);
 		try {
-			const after = await window.brigadir.updateTodoItem(list.id, item.id, { done: true });
+			const after = await update(item.id, { done: true });
 			if (!after?.remind) return;
 			showToast(
 				t(locale, 'Next · {when}').replace(
@@ -249,8 +331,7 @@ function TodoListView({
 				),
 				{
 					label: t(locale, 'Undo'),
-					run: () =>
-						void window.brigadir.updateTodoItem(list.id, item.id, { remind: before }).catch(fail),
+					run: () => void update(item.id, { remind: before }).catch(fail),
 				}
 			);
 		} catch {
@@ -258,16 +339,16 @@ function TodoListView({
 		}
 	};
 	/** Sets (or, with null, removes) the item's reminder at once and in main. */
-	const putRemind = (item: TodoItem, remind: TodoRemind | null) => {
-		patchTodoList(list.id, (value) => ({
+	const putReminder = (item: TodoItem, reminder: TodoReminderValue | null) => {
+		patchTodoList(ownerOf(item.id)?.id ?? '', (value) => ({
 			...value,
 			items: value.items.map((one) => {
 				if (one.id !== item.id) return one;
-				const { remind: _old, ...rest } = one;
-				return remind ? { ...rest, remind } : rest;
+				const { remind: _old, on: _on, ...rest } = one;
+				return { ...rest, ...reminder };
 			}),
 		}));
-		return window.brigadir.updateTodoItem(list.id, item.id, { remind }).catch(() => {
+		return update(item.id, reminderPatch(reminder)).catch(() => {
 			fail();
 			return null;
 		});
@@ -282,20 +363,21 @@ function TodoListView({
 			...(item.remind?.sound !== undefined ? { sound: item.remind.sound } : {}),
 			firedAt: null,
 		};
-		void putRemind(item, remind);
+		void putReminder(item, { remind });
 		showToast(t(locale, 'Reminder set · {when}').replace('{when}', when(at)));
 	};
 	/** `Snooze` ▸: this one time moves; `Undo` brings the due reminder back. */
 	const snooze = (item: TodoItem, at: number) => {
 		const before = item.remind;
 		if (!before) return;
-		void putRemind(item, snoozeTodoRemind(before, at));
+		const back = { remind: before, ...(item.on ? { on: item.on } : {}) };
+		void putReminder(item, { remind: snoozeTodoRemind(before, at) });
 		const today = new Date(at).toDateString() === new Date().toDateString();
 		showToast(
 			today
 				? t(locale, 'Snoozed till {time}').replace('{time}', when(at))
 				: t(locale, 'Snoozed · {when}').replace('{when}', when(at)),
-			{ label: t(locale, 'Undo'), run: () => void putRemind(item, before) }
+			{ label: t(locale, 'Undo'), run: () => void putReminder(item, back) }
 		);
 	};
 	const openReminder = (item: TodoItem) => {
@@ -308,20 +390,22 @@ function TodoListView({
 	const fold = (item: TodoItem, value: boolean) => {
 		if (!item.description || item.open === value) return;
 		patchItem(item.id, { open: value });
-		void window.brigadir.updateTodoItem(list.id, item.id, { open: value }).catch(fail);
+		void update(item.id, { open: value }).catch(fail);
 	};
 	const remove = async (item: TodoItem, quiet = false) => {
 		const index = reachable.indexOf(item.id);
-		const next = reachable[index + 1] ?? reachable[index - 1] ?? null;
-		patchTodoList(list.id, (value) => ({
+		const next = reachable[index + 1] ?? reachable[index - 1] ?? null,
+			owner = ownerOf(item.id);
+		if (!owner) return;
+		patchTodoList(owner.id, (value) => ({
 			...value,
 			items: value.items.filter((one) => one.id !== item.id),
 		}));
 		if (selectedItem === item.id) setSelectedItem(next);
 		try {
-			const removed = await window.brigadir.removeTodoItem(list.id, item.id);
+			const removed = await window.brigadir.removeTodoItem(owner.id, item.id);
 			if (!removed || quiet) return;
-			undo.current.push(removed);
+			undo.current.push({ list: owner.id, ...removed });
 			showToast(t(locale, 'To-do deleted'), {
 				label: t(locale, 'Undo'),
 				run: () => void restore(),
@@ -333,23 +417,38 @@ function TodoListView({
 	const restore = async () => {
 		const last = undo.current.pop();
 		if (!last) return;
-		await window.brigadir.restoreTodoItem(list.id, last.item, last.index).catch(fail);
+		await window.brigadir.restoreTodoItem(last.list, last.item, last.index).catch(fail);
 		setSelectedItem(last.item.id);
 	};
 	const step = (item: TodoItem, delta: -1 | 1) => {
+		// `Today` is ordered by time.
+		if (!list) return;
 		const items = stepTodoItem(list.items, item.id, delta);
 		if (!items) return;
 		patchTodoList(list.id, (value) => ({ ...value, items }));
 		void window.brigadir.stepTodoItem(list.id, item.id, delta).catch(fail);
 	};
 	const add = async () => {
-		const title = draft.trim();
+		const text = draft.trim(),
+			{ title, remind } = todoDraft(draft, kept);
 		if (!title) return;
 		setDraft('');
+		setKept(null);
 		try {
-			fresh.current.add(await window.brigadir.addTodoItem(list.id, title, ''));
+			if (list) fresh.current.add(await window.brigadir.addTodoItem(list.id, title, '', remind));
+			else {
+				const added = await window.brigadir.addTodo(title, remind);
+				fresh.current.add(added.itemId);
+				// Without a time of its own it is not on Today: the toast says where it went.
+				showToast(
+					t(locale, 'Added to {target}').replace('{target}', () =>
+						todoListName(locale, { name: added.listName })
+					),
+					{ label: t(locale, 'Open list'), run: () => onSelect(added.listId) }
+				);
+			}
 		} catch {
-			setDraft(title);
+			setDraft(text);
 			fail();
 		}
 	};
@@ -368,13 +467,15 @@ function TodoListView({
 			...(!item.description && description.trim() ? { open: true } : {}),
 		};
 		patchItem(item.id, patch);
-		void window.brigadir.updateTodoItem(list.id, item.id, patch).catch(fail);
+		void update(item.id, patch).catch(fail);
 	};
 	const moveToList = async (item: TodoItem, x: number | null, y: number | null) => {
-		const target = await window.brigadir.todoListPickMenu(list.id, x, y);
+		const owner = ownerOf(item.id);
+		if (!owner) return;
+		const target = await window.brigadir.todoListPickMenu(owner.id, x, y);
 		if (target)
 			await window.brigadir
-				.moveTodoItemToList(list.id, item.id, target)
+				.moveTodoItemToList(owner.id, item.id, target)
 				.catch(() => toastError(t(locale, 'Could not move the to-do.')));
 	};
 	const menu = async (item: TodoItem, x: number | null, y: number | null) => {
@@ -382,7 +483,7 @@ function TodoListView({
 		const action: TodoItemMenuChoice | null = await window.brigadir.todoItemMenu(
 			x,
 			y,
-			!item.remind || item.done ? 'none' : todoReminderDue(item) ? 'due' : 'set'
+			(!item.remind && !item.on) || item.done ? 'none' : todoReminderDue(item) ? 'due' : 'set'
 		);
 		const presets = todoReminderPresets();
 		if (action === 'remind-hour') remindAt(item, presets.hour);
@@ -390,19 +491,22 @@ function TodoListView({
 		else if (action === 'remind-tomorrow') remindAt(item, presets.tomorrow);
 		else if (action === 'remind-monday') remindAt(item, presets.monday);
 		else if (action === 'remind-custom') openReminder(item);
-		else if (action === 'remind-remove') void putRemind(item, null);
+		else if (action === 'remind-remove') void putReminder(item, null);
 		else if (action === 'snooze-10') snooze(item, Date.now() + 10 * 60_000);
 		else if (action === 'snooze-hour') snooze(item, Date.now() + 60 * 60_000);
 		else if (action === 'snooze-tomorrow') snooze(item, presets.tomorrow);
 		else if (action === 'edit') setEditing(item.id);
 		else if (action === 'delete') void remove(item);
 		else if (action === 'move') void moveToList(item, x, y);
-		else if (action === 'task')
+		else if (action === 'task') {
+			const owner = ownerOf(item.id);
 			onMakeTask({
 				title: item.title,
 				prompt: item.description || item.title,
-				project: list.project,
+				project: owner?.project ?? null,
+				...(owner ? { from: { list: owner.id, item: item.id } } : {}),
 			});
+		}
 	};
 	const moveSelection = (delta: -1 | 1) => {
 		if (!reachable.length) return;
@@ -475,7 +579,7 @@ function TodoListView({
 			target = drop;
 		setDragging(null);
 		setDrop(null);
-		if (!id || !target || target.id === id) return;
+		if (!list || !id || !target || target.id === id) return;
 		const openIds = list.items
 			.filter((item) => !item.done && item.id !== id)
 			.map((item) => item.id);
@@ -486,16 +590,24 @@ function TodoListView({
 		patchTodoList(list.id, (value) => ({ ...value, items }));
 		void window.brigadir.placeTodoItem(list.id, id, before).catch(fail);
 	};
-	const name = todoListName(locale, list);
+	const name = list ? todoListName(locale, list) : t(locale, 'Today'),
+		typed = todoDraft(draft, kept);
 	const row = (item: TodoItem) => (
 		<TodoRow
 			key={item.id}
 			locale={locale}
 			item={item}
+			list={list ? null : ownerOf(item.id)}
+			task={
+				item.task &&
+				tasks.find((one) => one.projectId === item.task!.projectId && one.id === item.task!.id)
+			}
+			onOpenList={onSelect}
+			onOpenTask={onOpenTask}
 			struck={striking.has(item.id)}
 			selected={item.id === selectedItem}
 			editing={item.id === editing}
-			draggable={!item.done && !editing}
+			draggable={!!list && !item.done && !editing}
 			drop={drop?.id === item.id ? drop.side : null}
 			onSelect={() => setSelectedItem(item.id)}
 			onToggle={() => toggle(item)}
@@ -527,49 +639,55 @@ function TodoListView({
 			<ScreenHead
 				title={name}
 				heading={
-					<HeadName
-						name={list.name}
-						untitled={t(locale, 'Untitled list')}
-						label={t(locale, 'Name')}
-						hint={t(locale, 'Rename…')}
-						renaming={renaming}
-						onRenaming={setRenaming}
-						onName={(value) =>
-							void window.brigadir
-								.renameTodoList(list.id, value)
-								.catch(() => toastError(t(locale, 'Could not rename the list.')))
-						}
-					/>
+					list && (
+						<HeadName
+							name={list.name}
+							untitled={t(locale, 'Untitled list')}
+							label={t(locale, 'Name')}
+							hint={t(locale, 'Rename…')}
+							renaming={renaming}
+							onRenaming={setRenaming}
+							onName={(value) =>
+								void window.brigadir
+									.renameTodoList(list.id, value)
+									.catch(() => toastError(t(locale, 'Could not rename the list.')))
+							}
+						/>
+					)
 				}
 				facts={
-					<>
-						<HeadPick
-							ref={chipRef}
-							title={t(locale, 'List project')}
-							icon={
-								project && (
-									<ProjectIcon project={project} slot={colors.get(project.id) ?? 0} size={16} />
-								)
-							}
-							onClick={(event) => void moveTodoList(locale, list.id, event.currentTarget)}>
-							{project?.name ?? t(locale, 'No project')}
-						</HeadPick>
-						<span>{todoCountsLine(locale, list)}</span>
-					</>
+					list && (
+						<>
+							<HeadPick
+								ref={chipRef}
+								title={t(locale, 'List project')}
+								icon={
+									project && (
+										<ProjectIcon project={project} slot={colors.get(project.id) ?? 0} size={16} />
+									)
+								}
+								onClick={(event) => void moveTodoList(locale, list.id, event.currentTarget)}>
+								{project?.name ?? t(locale, 'No project')}
+							</HeadPick>
+							<span>{todoCountsLine(locale, list)}</span>
+						</>
+					)
 				}
 				tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}>
-				<IconButton
-					variant="soft"
-					label={t(locale, 'List actions')}
-					onClick={async () => {
-						const action = await window.brigadir.todoListMenu(list.id);
-						if (action === 'rename') setRenaming(true);
-						else if (action === 'delete') setDeleting(true);
-						else if (action === 'project')
-							await moveTodoList(locale, list.id, chipRef.current ?? undefined);
-					}}>
-					<Glyph name="more" size={16} />
-				</IconButton>
+				{list && (
+					<IconButton
+						variant="soft"
+						label={t(locale, 'List actions')}
+						onClick={async () => {
+							const action = await window.brigadir.todoListMenu(list.id);
+							if (action === 'rename') setRenaming(true);
+							else if (action === 'delete') setDeleting(true);
+							else if (action === 'project')
+								await moveTodoList(locale, list.id, chipRef.current ?? undefined);
+						}}>
+						<Glyph name="more" size={16} />
+					</IconButton>
+				)}
 			</ScreenHead>
 			<div className={s.scroll}>
 				<div className={s.column}>
@@ -592,6 +710,7 @@ function TodoListView({
 								if (event.key === 'Escape') {
 									event.preventDefault();
 									setDraft('');
+									setKept(null);
 									focusList();
 								}
 								if (event.key === 'ArrowDown' && !draft) {
@@ -601,6 +720,14 @@ function TodoListView({
 								}
 							}}
 						/>
+						{typed.remind && (
+							<WhenChip
+								locale={locale}
+								size="s"
+								remind={typed.remind}
+								onKeep={() => setKept(typed.words)}
+							/>
+						)}
 						<kbd className={s.key} data-when="rest" aria-hidden="true">
 							{shortcut('todo-add')}
 						</kbd>
@@ -620,7 +747,22 @@ function TodoListView({
 						onDragLeave={(event) => {
 							if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop(null);
 						}}>
-						{open.length > 0 && <ListCard>{open.map(row)}</ListCard>}
+						{parts.map((part) => (
+							<Fragment key={part.id}>
+								{part.label && (
+									<h2 className={s.part} data-todo-part={part.id}>
+										{t(locale, part.label)}
+										<small>{new Intl.NumberFormat(locale).format(part.items.length)}</small>
+									</h2>
+								)}
+								<ListCard>{part.items.map(row)}</ListCard>
+							</Fragment>
+						))}
+						{today && !parts.length && (
+							<EmptyState glyph="clock" title={t(locale, 'Nothing for today')}>
+								{t(locale, 'To-dos with a reminder are shown here.')}
+							</EmptyState>
+						)}
 						{done.length > 0 && (
 							<>
 								<button
@@ -648,37 +790,44 @@ function TodoListView({
 					</div>
 				</div>
 			</div>
-			{reminder && list.items.some((item) => item.id === reminder.id) && (
+			{reminder && itemOf(reminder.id) && (
 				<ReminderPopover
 					key={reminder.id}
 					open={reminder.open}
 					onClose={() => setReminder((value) => value && { ...value, open: false })}
 					anchor={reminderAnchor}
 					locale={locale}
-					item={list.items.find((item) => item.id === reminder.id)!}
-					onSave={(remind) => {
-						const item = list.items.find((one) => one.id === reminder.id)!;
+					item={itemOf(reminder.id)!}
+					project={ownerOf(reminder.id)?.project ?? null}
+					projects={projects}
+					tasks={tasks}
+					pullRequests={pullRequests}
+					onSave={(value) => {
+						const item = itemOf(reminder.id);
 						setReminder({ id: reminder.id, open: false });
-						void putRemind(item, remind);
+						if (!item) return;
+						void putReminder(item, value);
 						showToast(
-							t(locale, 'Reminder set · {when}').replace('{when}', when(Date.parse(remind.at)))
+							t(locale, 'Reminder set · {when}').replace('{when}', () =>
+								'on' in value ? todoEventText(locale, value.on) : when(Date.parse(value.remind.at))
+							)
 						);
 					}}
 					onRemove={() => {
-						const item = list.items.find((one) => one.id === reminder.id)!;
+						const item = itemOf(reminder.id);
 						setReminder({ id: reminder.id, open: false });
-						void putRemind(item, null);
+						if (item) void putReminder(item, null);
 					}}
 				/>
 			)}
-			{deleting && (
+			{list && deleting && (
 				<TodoDeleteDialog
 					locale={locale}
 					list={list}
 					close={() => setDeleting(false)}
 					deleted={() => {
 						setDeleting(false);
-						onClose();
+						onSelect(null);
 					}}
 				/>
 			)}
@@ -694,6 +843,10 @@ function TodoListView({
 function TodoRow({
 	locale,
 	item,
+	list,
+	task,
+	onOpenList,
+	onOpenTask,
 	struck,
 	selected,
 	editing,
@@ -714,6 +867,12 @@ function TodoRow({
 }: {
 	locale: Locale;
 	item: TodoItem;
+	/** On `Today`: the list the to-do stands on, a chip that opens it. */
+	list: TodoList | null;
+	/** The task made from it; undefined — none, or it is gone. */
+	task: AgentTask | undefined;
+	onOpenList(id: string): void;
+	onOpenTask(projectId: string, id: string): void;
 	/** A repeating item just checked: struck for a second while it moves to its next time. */
 	struck: boolean;
 	selected: boolean;
@@ -829,6 +988,26 @@ function TodoRow({
 								</span>
 							)}
 						</button>
+						{list && (
+							<ChatCardChip
+								size="s"
+								title={t(locale, 'Open list')}
+								data-todo-of={list.id}
+								onClick={() => onOpenList(list.id)}>
+								<Glyph name="todo" size={11} />
+								<span>{todoListName(locale, list)}</span>
+							</ChatCardChip>
+						)}
+						{item.task && (
+							<TaskChip
+								locale={locale}
+								size="s"
+								link={item.task}
+								task={task}
+								byAgent={item.done && item.doneBy === 'agent'}
+								onOpen={() => onOpenTask(item.task!.projectId, item.task!.id)}
+							/>
+						)}
 						{chip}
 					</div>
 					{hasDescription && (
@@ -875,13 +1054,7 @@ function TodoRow({
 							<Glyph name="more" size={14} />
 						</IconButton>
 					</span>
-					{item.remind && !item.done && !struck && (
-						<ReminderChip
-							locale={locale}
-							item={item as TodoItem & { remind: TodoRemind }}
-							onOpen={onReminder}
-						/>
-					)}
+					{!struck && <ReminderChip locale={locale} item={item} onOpen={onReminder} />}
 				</div>
 			)}
 		</div>

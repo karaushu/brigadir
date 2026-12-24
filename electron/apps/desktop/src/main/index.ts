@@ -19,7 +19,8 @@ import {
 	todoAddTool,
 	todoListsTool,
 	todoProjectOf,
-	todoRemindOf,
+	todoSuggestTool,
+	todoToolReminder,
 	todoRemindTool,
 	type TodoToolStore,
 } from './todo-tools';
@@ -48,6 +49,7 @@ import {
 } from './bot-triggers';
 import type { TriggerEvent } from '@brigadir/core';
 import { TodoStore } from './todo-store';
+import { TodoLinks } from './todo-links';
 import { TodoReminders, type FiredReminder, type ReminderDelivery } from './todo-reminders';
 import { mergeNoteText } from './note-merge';
 import {
@@ -135,7 +137,7 @@ import { ScopeControls } from './scope-controls';
 import { LaunchLocks } from './launch-locks';
 import { searchProjectFiles } from './project-files';
 import { readChatSlashCatalog, readSlashCatalog } from './slash-catalog';
-import { botChatTools, brigadirChatTools } from '@brigadir/host/brigadir-tools';
+import { botChatTools, brigadirChatTools, noteDroppedTools } from '@brigadir/host/brigadir-tools';
 import { LaunchSettingsStore, unattendedBaseRef } from './launch-settings';
 import { Preparations } from './preparations';
 import { withAutoBranch, branchNamePrompt } from '@brigadir/core';
@@ -207,6 +209,12 @@ import {
 	type TodoItemMenuChoice,
 	type TodoItem,
 	type TodoItemPatch,
+	type TodoOffer,
+	type TodoRemind,
+	type TodoTaskLink,
+	isTodoTool,
+	newTodoRemind,
+	todoEventText,
 	type TodoList,
 	type EditorMenuState,
 	type MenuContext,
@@ -1259,35 +1267,44 @@ const sessions = new Sessions(
 		if (method === 'pr_ask_task' && isRecord(params) && typeof params.question === 'string')
 			return askPRTask(key, params.question);
 		// spec/todo-and-slack-inbox#todo-agent-tools: the person's to-dos; `todo_add` without a project goes to the task's.
-		if (method === 'todo_add' || method === 'todo_remind' || method === 'todo_lists') {
+		if (isTodoTool(method)) {
 			if (!appliedSettings.modules.todo) throw new Error(moduleOffMessages.todo);
 			const args = isRecord(params) ? params : {},
 				str = (name: string) => (typeof args[name] === 'string' ? args[name] : '');
+			const workspace = await readWorkspace(
+				process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
+			);
 			const store = todoTools(),
-				projects = (
-					await readWorkspace(
-						process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
-					)
-				).projects.map(({ id, name }) => ({ id, name }));
+				projects = workspace.projects.map(({ id, name }) => ({ id, name }));
+			/** `when` of this task, or of another one by its id or name. */
+			const reminder = (from: Record<string, unknown>) =>
+				todoToolReminder(from, async (ref) => {
+					const name = ref?.toLowerCase(),
+						own = workspace.tasks.filter((task) => task.projectId === key.projectId),
+						task = ref
+							? (own.find((task) => task.id === ref) ??
+								own.find((task) => task.title.trim().toLowerCase() === name) ??
+								workspace.tasks.find((task) => task.id === ref))
+							: own.find((task) => task.id === key.id);
+					if (!task) throw new Error(`No task «${ref ?? key.id}». Call tasks_list for the ids.`);
+					return task;
+				});
 			if (method === 'todo_lists') return todoListsTool(store, projects, str('project') || null);
-			if (method === 'todo_remind')
-				return todoRemindTool(
-					store,
-					str('item'),
-					str('at') ? todoRemindOf(args.at, args.repeat, args.sound) : null
-				);
+			if (method === 'todo_remind') return todoRemindTool(store, str('item'), await reminder(args));
 			const project = str('project')
 				? todoProjectOf(projects, str('project'))
 				: (projects.find((item) => item.id === key.projectId) ?? null);
-			const remind = isRecord(args.remind)
-				? todoRemindOf(args.remind.at, args.remind.repeat, args.remind.sound)
-				: null;
+			// spec/todo-and-slack-inbox#todo-offer: the conversation draws the card from this very call.
+			if (method === 'todo_suggest') return todoSuggestTool(args, 'task', project).text;
 			return (
 				await todoAddTool(store, project, {
 					title: str('title'),
 					description: str('description'),
 					list: str('list') || null,
-					remind,
+					reminder: await reminder({
+						...(isRecord(args.remind) ? args.remind : {}),
+						when: args.when,
+					}),
 				})
 			).text;
 		}
@@ -1916,8 +1933,8 @@ function todoTools(): TodoToolStore {
 		enabled: () => appliedSettings.modules.todo,
 		addItem: async (input) => (await sharedTodoStore()).addItem(input),
 		lists: async () => (await sharedTodoStore()).lists(),
-		setRemind: async (listId, itemId, remind) =>
-			(await sharedTodoStore()).updateItem(listId, itemId, { remind }),
+		setRemind: async (listId, itemId, reminder) =>
+			(await sharedTodoStore()).updateItem(listId, itemId, reminder ?? { remind: null, on: null }),
 	};
 }
 let todoStoreOnce: Promise<TodoStore> | undefined;
@@ -1931,6 +1948,8 @@ const sharedTodoStore = () =>
 			slack.inbox?.viewChanged();
 			// spec/todo-and-slack-inbox#todo-reminder: any list change re-arms the reminders' timer.
 			void todoReminders.kick();
+			// A new wait or link may be over already: its task is completed, its pull request merged.
+			void todoLinks.check().catch(() => {});
 		},
 		() => t(currentLocale(), 'Inbox')
 	));
@@ -1938,6 +1957,11 @@ const sharedTodoStore = () =>
 function openTodo(target: { list: string; item: string }) {
 	dispatchWindowAction('todo:open', target);
 }
+const todoLinks = new TodoLinks({
+	store: sharedTodoStore,
+	enabled: () => appliedSettings.modules.todo,
+	tasks: async () => (await sessions.workspace()).tasks,
+});
 /** spec/todo-and-slack-inbox#todo-reminder: the reminders' timer; started once the app is ready. */
 const todoReminders = new TodoReminders({
 	store: {
@@ -1975,11 +1999,17 @@ async function deliverReminder(delivery: ReminderDelivery) {
 				item: reminder.item.id,
 			})
 			.catch(() => {});
-	const slot = appliedSettings.notifications.sounds.reminder;
+	const slot = appliedSettings.notifications.sounds.reminder,
+		/** spec/remote-access-and-mobile#phone-push: the phones hear of it whether or not this computer is in front of the person. */
+		push = (title: string, key: string) => {
+			if (appliedSettings.notifications.mode !== 'off')
+				remoteAccess.pushPhones('reminder', title, key);
+		};
 	if (delivery.kind === 'missed') {
 		const first = reminders[0]!,
 			titles = reminders.map((reminder) => reminder.item.title);
 		slack.post({ kind: 'remindersMissed', titles }, null);
+		push(remindersMissedCount(locale, reminders.length), 'todo//');
 		await notifications.reminder(
 			{
 				id: 'reminder/missed',
@@ -1999,6 +2029,7 @@ async function deliverReminder(delivery: ReminderDelivery) {
 	}
 	const { list, item } = delivery.reminder,
 		sound = item.remind?.sound === undefined ? slot : item.remind.sound;
+	push(item.title, `todo/${list.id}/${item.id}`);
 	slack.post(
 		{
 			kind: 'reminder',
@@ -2021,7 +2052,10 @@ async function deliverReminder(delivery: ReminderDelivery) {
 		{
 			id: `reminder/${item.id}`,
 			title: item.title,
-			body: where(delivery.reminder),
+			// spec/todo-and-slack-inbox#todo-event: what the to-do waited for goes first.
+			body: item.on?.outcome
+				? `${todoEventText(locale, item.on)} · ${where(delivery.reminder)}`
+				: where(delivery.reminder),
 			done: t(locale, 'Done (to-do)'),
 			snooze: t(locale, 'Snooze · 10 min'),
 		},
@@ -3142,6 +3176,9 @@ const prWatch = new PRWatch({
 		prAttention.read(projectId, snapshot);
 		void retirePRAgents(projectId, snapshot).catch(() => {});
 		void completeMerged(projectId, snapshot).catch(() => {});
+		void todoLinks
+			.check({ project: projectId, prs: snapshot.repos.flatMap((repo) => repo.prs) })
+			.catch(() => {});
 		return triggerEngine?.github(projectId, snapshot);
 	},
 	changed: (projectId) => clients.broadcast('prs:changed', projectId),
@@ -3325,6 +3362,7 @@ const taskOrder = new TaskOrder({
 sidebarMenus.order = taskOrder;
 // spec/notifications-slack-notes-and-schedules#slack: «Task completed» in Slack; a quiet scheduled run that closed itself is not news.
 boards.onCompleted = (key) => {
+	void todoLinks.check().catch(() => {});
 	void taskOrder.check().catch(() => {});
 	// spec/tasks#foreign-branch-release: the copy lets go of a branch other than the task's own.
 	void mainTrees.release(key).catch(() => {});
@@ -4504,7 +4542,10 @@ void app.whenReady().then(async () => {
 			botsChanged();
 		}
 		// spec/todo-and-slack-inbox#todo-reminder: switched on, missed reminders come back; off, the timer stops arming.
-		if (todoChanged) void todoReminders.kick();
+		if (todoChanged) {
+			void todoReminders.kick();
+			void todoLinks.check().catch(() => {});
+		}
 		if (modulesChanged) for (const listener of chatModuleListeners) listener();
 		if (keymapChanged || modulesChanged || authorChanged || columnsChanged) rebuildMenu?.();
 		if (keymapChanged || modulesChanged) syncVoiceShortcut();
@@ -5135,6 +5176,27 @@ void app.whenReady().then(async () => {
 					).projects.find((item) => item.id === project)?.path ?? null)
 				: null,
 		send: (event) => clients.broadcast('notes:chat-event', event),
+		// spec/todo-and-slack-inbox#todo-offer: the note's agent may offer a to-do, and has no other tool of Brigadir's.
+		tools: async (id) =>
+			appliedSettings.modules.todo
+				? brigadirMcp.register(
+						`note-${id}`,
+						async (method, params) => {
+							if (method !== 'todo_suggest') throw new Error(`Unknown tool ${method}`);
+							if (!appliedSettings.modules.todo) throw new Error(moduleOffMessages.todo);
+							const args = isRecord(params) ? params : {};
+							return todoSuggestTool(
+								args,
+								'note',
+								typeof args.project === 'string'
+									? todoProjectOf(await workspaceProjects(), args.project)
+									: null
+							).text;
+						},
+						noteDroppedTools
+					)
+				: null,
+		closed: (id) => brigadirMcp.unregister(`note-${id}`),
 		changed: (id) => notesChanged({ id, kind: 'written' }),
 		// spec/composer#chat-composer: the chat's files and images live in `notes/<id>/`; a task pill goes as the task's summary.
 		attachments: async (id, ids) =>
@@ -6375,9 +6437,34 @@ void app.whenReady().then(async () => {
 		(await todoStore).setProject(id, project)
 	);
 	handle('todo:delete-list', async (id: string) => (await todoStore).deleteList(id));
-	handle('todo:add-item', async (id: string, title: string, description: string) =>
-		(await todoStore).createItem(id, title, description)
+	handle(
+		'todo:add-item',
+		async (id: string, title: string, description: string, remind: TodoRemind | null) =>
+			(await todoStore).createItem(id, title, description, null, remind ? { remind } : {})
 	);
+	const addTodoTo = async (input: Omit<Parameters<TodoStore['addItem']>[0], 'list' | 'source'>) =>
+		(await todoStore).addItem({ list: null, source: null, ...input });
+	handle('todo:add', (title: string, remind: TodoRemind | null) =>
+		addTodoTo({ project: null, title, description: '', ...(remind ? { remind } : {}) })
+	);
+	handle('todo:add-offer', async (offer: TodoOffer) => {
+		const known = (await workspaceProjects()).some((project) => project.id === offer.project),
+			at = offer.remind ? Date.parse(offer.remind.at) : 0;
+		return addTodoTo({
+			project: known ? offer.project : null,
+			title: offer.title,
+			description: offer.description,
+			offer: offer.key,
+			...(offer.remind && at > Date.now()
+				? {
+						remind: newTodoRemind(offer.remind, Intl.DateTimeFormat().resolvedOptions().timeZone),
+					}
+				: {}),
+		});
+	});
+	handle('todo:link-task', async (id: string, item: string, task: TodoTaskLink) => {
+		await (await todoStore).linkTask(id, item, task);
+	});
 	handle('todo:update-item', async (id: string, item: string, patch: TodoItemPatch) =>
 		(await todoStore).updateItem(id, item, patch)
 	);
@@ -7883,6 +7970,8 @@ void app.whenReady().then(async () => {
 	powerMonitor.on('unlock-screen', () => void scheduler.kick());
 	// spec/todo-and-slack-inbox#todo-reminder: the reminders' timer passes on start, on wake and on unlock as the schedules' does.
 	void todoReminders.start();
+	// spec/todo-and-slack-inbox#todo-task: a task may have ended while the app was quit.
+	void todoLinks.check().catch(() => {});
 	app.on('will-quit', () => todoReminders.stop());
 	powerMonitor.on('resume', () => void todoReminders.kick());
 	powerMonitor.on('unlock-screen', () => void todoReminders.kick());

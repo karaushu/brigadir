@@ -59,4 +59,21 @@ describe('spec/todo-and-slack-inbox#todo-entry the Todo sidebar', () => {
 		expect(home!.html).toContain('1 of 2 done');
 		expect(release!.html).not.toContain('aria-label="Reminder"');
 	});
+	it('has Today over the lists, with what is due or comes today (spec/todo-and-slack-inbox#todo-today)', () => {
+		const show = () =>
+			renderToStaticMarkup(
+				<SidebarTodo locale="en" projects={[project]} selected={null} onOpen={() => {}} />
+			).split('<section')[0]!;
+		const remind = { at, timeZone: 'Europe/Kyiv', repeat: null, firedAt: at };
+		hoisted.lists = [
+			list('home', null, [item('a', { remind })]),
+			list('release', 'shop', [item('b', { remind }), item('c')]),
+		];
+		expect(show()).toContain('data-sidebar-todo-today');
+		expect(show()).toContain('2 to-dos');
+		hoisted.lists = [list('home', null, [item('c')])];
+		expect(show()).toContain('Nothing for today');
+		hoisted.lists = [];
+		expect(show()).not.toContain('data-sidebar-todo-today');
+	});
 });

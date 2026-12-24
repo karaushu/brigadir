@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "helmet",
+	"en": {
+		"title": "To-dos and agents work together",
+		"text": "A to-do shows the state of its task and is checked when the task is completed. Agents offer to-dos from a conversation."
+	},
+	"uk": {
+		"title": "Справи й агенти разом",
+		"text": "Справа показує стан своєї задачі й закривається, коли задачу завершено. Агенти пропонують справи з розмови."
+	}
+}

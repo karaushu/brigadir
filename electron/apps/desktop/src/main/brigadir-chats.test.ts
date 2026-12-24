@@ -514,7 +514,8 @@ it('adds a to-do with a card and lists the lists; nothing while Todo is off (spe
 			enabled: () => on,
 			addItem: (input) => store.addItem(input),
 			lists: () => store.lists(),
-			setRemind: (listId, itemId, remind) => store.updateItem(listId, itemId, { remind }),
+			setRemind: (listId, itemId, reminder) =>
+				store.updateItem(listId, itemId, reminder ?? { remind: null }),
 		},
 	});
 	expect(
@@ -533,8 +534,20 @@ it('adds a to-do with a card and lists the lists; nothing while Todo is off (spe
 	await expect(test.tool('todo_add', { title: 'x', project: 'nope' })).rejects.toThrow(
 		'No project nope'
 	);
+	// spec/todo-and-slack-inbox#todo-offer: a card, and nothing on a list until the person adds it.
+	expect(
+		await test.tool('todo_suggest', { title: 'Відповісти клієнту', project: 'B2C' })
+	).toContain('It is not on a list');
+	const offered = (await test.cards()).at(-1);
+	expect(offered).toMatchObject({
+		type: 'todo-offer',
+		offer: { title: 'Відповісти клієнту', description: '' },
+		project: 'b2c',
+	});
+	expect((await store.lists()).flatMap((list) => list.items)).toHaveLength(1);
 	on = false;
 	await expect(test.tool('todo_add', { title: 'x' })).rejects.toThrow('Todo is off');
+	await expect(test.tool('todo_suggest', { title: 'x' })).rejects.toThrow('Todo is off');
 });
 
 it('runs a project chat in that project only; a removed project leaves a plain chat (spec/settings-modules-and-onboarding#project-chat)', async () => {

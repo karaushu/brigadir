@@ -5,6 +5,7 @@
 import {
 	activityProjector,
 	activityRows,
+	isTodoOfferCall,
 	subagentView,
 	toolRuns,
 	type ActivityRow,
@@ -16,6 +17,8 @@ import {
 	type TurnStatus,
 } from '@brigadir/core';
 import { markdown, type MarkdownTokens } from './markdown';
+/** spec/todo-and-slack-inbox#todo-offer: an offered to-do is a card of its own, so it ends a run of calls as a message does. */
+const inRun = (row: ActivityRow) => row.kind === 'tool' && !isTodoOfferCall(row.tool);
 export type ToolRow = Extract<ActivityRow, { kind: 'tool' }>;
 export type ThoughtRow = Extract<ActivityRow, { kind: 'message' }>;
 /** spec/chat#tool-groups: tool calls in a row, with the thoughts between them; `tools` are the calls only. */
@@ -137,7 +140,7 @@ function displayOf(cache: MarkdownCache) {
 					: [row];
 			}),
 			(row) =>
-				row.kind === 'tool'
+				row.kind === 'tool' && inRun(row)
 					? 'tool'
 					: row.kind === 'message' && row.role === 'thought'
 						? 'thought'
@@ -158,7 +161,7 @@ function displayOf(cache: MarkdownCache) {
 		closes: (row: ActivityRow) =>
 			row.kind === 'message'
 				? row.role === 'user' || (row.role === 'assistant' && blocks(row.id, row.text).length > 0)
-				: row.kind !== 'tool',
+				: !inRun(row),
 		/** Drops the answers the log no longer has. */
 		prune() {
 			for (const id of cache.keys()) if (!seen.has(id)) cache.delete(id);

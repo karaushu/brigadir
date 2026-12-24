@@ -39,7 +39,16 @@ import { isProjectView, isBoardColumn } from './board';
 import { isBranchDeleteRequest, isDeletedBranch, isWorktreeRemoveRequest } from './branch-cleanup';
 import { isProjectMode } from './pr-board';
 import { isNoteId, isNoteText } from './notes';
-import { isTodoItem, isTodoItemId, isTodoItemPatch, isTodoListId, todoLimits } from './todo';
+import {
+	isTodoItem,
+	isTodoItemId,
+	isTodoItemPatch,
+	isTodoListId,
+	isTodoTaskLink,
+	todoLimits,
+} from './todo';
+import { isTodoOffer } from './todo-offer';
+import { isTodoRemind } from './todo-reminder';
 import { isReviewPoint, isTaskReviewChoice } from './task-review';
 import { isScheduleDraft, isScheduleId } from './schedules';
 import { noteChatLimits } from './note-chat';
@@ -524,12 +533,36 @@ export const ipcTable = {
 		kind: 'invoke',
 		channel: 'todo:add-item',
 		class: 'remote',
-		arity: 3,
+		arity: 4,
 		validate: (a) =>
-			a.length === 3 &&
+			a.length === 4 &&
 			isTodoListId(a[0]) &&
 			todoText(a[1], todoLimits.title) &&
-			todoText(a[2], todoLimits.description),
+			todoText(a[2], todoLimits.description) &&
+			(a[3] === null || isTodoRemind(a[3])),
+	},
+	addTodo: {
+		kind: 'invoke',
+		channel: 'todo:add',
+		class: 'remote',
+		arity: 2,
+		validate: (a) =>
+			a.length === 2 && todoText(a[0], todoLimits.title) && (a[1] === null || isTodoRemind(a[1])),
+	},
+	addTodoOffer: {
+		kind: 'invoke',
+		channel: 'todo:add-offer',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && isTodoOffer(a[0]),
+	},
+	linkTodoTask: {
+		kind: 'invoke',
+		channel: 'todo:link-task',
+		class: 'remote',
+		arity: 3,
+		validate: (a) =>
+			a.length === 3 && isTodoListId(a[0]) && isTodoItemId(a[1]) && isTodoTaskLink(a[2]),
 	},
 	updateTodoItem: {
 		kind: 'invoke',

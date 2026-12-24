@@ -1,6 +1,6 @@
 /**
  * spec/remote-access-and-mobile#phone-todo: the machine's to-do lists on the phone — the lists by project with their filter, one list to add to and check,
- * a to-do's text, reminder and list in sheets. The order, a task from a to-do and a reminder's sound stay on the computer.
+ * a to-do's text, reminder and list in sheets; `Today` over them, the to-dos of every list by when they come. The order, a task from a to-do and a reminder's sound stay on the computer.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -14,26 +14,35 @@ import {
 	todoListMatches,
 	todoListName,
 	todoReminderDue,
-	todoReminderLabel,
+	todoChip,
+	todoCount,
+	todoEventKinds,
 	todoReminderPresets,
+	todoToday,
 	todoWhenLabel,
+	type AgentTask,
 	type Locale,
+	type TodoEventKind,
 	type TodoItem,
 	type TodoList,
 	type TodoRemind,
 	type TodoRepeat,
 } from '@brigadir/core';
-import { Button, Choice } from '../../renderer/ui/Controls';
+import { Button, Choice, Segments } from '../../renderer/ui/Controls';
 import { Glyph } from '../../renderer/ui/Glyph';
 import { StatusTile } from '../../renderer/ui/StatusTile';
-import { SourceChip } from '../../renderer/TodoChips';
+import { SourceChip, TaskChip, WhenChip } from '../../renderer/TodoChips';
+import { eventLabels, targetValue, useTodoTargets } from '../../renderer/todo-event';
+import type { TodoReminderValue } from '../../renderer/TodoScreen';
 import {
 	clockOf,
 	instantOf,
 	localTimeZone,
 	reminderClock,
 	repeatLabels,
+	todoDraft,
 } from '../../renderer/todo-remind';
+import { statusLabels } from '../../renderer/task-line';
 import { BackButton, NavBar, NavIcon, TitleBar } from '../ui/Nav';
 import { Group, RowIcon, Sheet, SheetRow } from '../ui/Sheet';
 import {
@@ -119,6 +128,7 @@ export function TodoScreen({ locale }: { locale: Locale }) {
 					</p>
 				)}
 				<div className={offline ? `${lists.groups} ${screen.dim}` : lists.groups}>
+					{!!todo?.length && !needle && <TodayGroup lists={todo} locale={locale} />}
 					{groups.map(({ id, project, items }) => {
 						const name = project?.name ?? t(locale, 'No project');
 						return (
@@ -174,11 +184,58 @@ export function TodoScreen({ locale }: { locale: Locale }) {
 	);
 }
 
+/** spec/todo-and-slack-inbox#todo-today: `Today` over the lists, with how many to-dos are due or come today. */
+function TodayGroup({ lists, locale }: { lists: readonly TodoList[]; locale: Locale }) {
+	const { due, today } = todoToday(lists, Date.now()),
+		count = due.length + today.length;
+	return (
+		<Group flat>
+			<SheetRow
+				icon={
+					<StatusTile glyph="clock" tone={due.length ? 'amber' : count ? 'accent' : 'neutral'} />
+				}
+				title={t(locale, 'Today')}
+				sub={
+					<>
+						{due.length > 0 && (
+							<>
+								<b className={s.due}>{t(locale, 'Reminder')}</b>
+								{' · '}
+							</>
+						)}
+						{count ? todoCount(locale, count) : t(locale, 'Nothing for today')}
+					</>
+				}
+				chevron
+				data={{ 'todo-today': '' }}
+				onClick={() => navigate({ screen: 'todo-today' })}
+			/>
+		</Group>
+	);
+}
+const todayParts = [
+	['due', 'Overdue (to-dos)'],
+	['today', 'Today'],
+	['soon', 'Next 7 days'],
+	['waiting', 'Waiting for an event'],
+] as const;
 /** spec/todo-and-slack-inbox#todo-item: a checked to-do stays struck in its place this long before it goes under `Done · N`. */
 const doneDelay = 1000;
-type Notice = { text: string; undo(): void };
+type Notice = { text: string; label: 'Undo (toast)' | 'Open list'; run(): void };
+const noTasks: AgentTask[] = [];
+const taskOf = (tasks: readonly AgentTask[], { task }: TodoItem) =>
+	task && tasks.find((one) => one.projectId === task.projectId && one.id === task.id);
 
-export function TodoListScreen({ listId, locale }: { listId: string; locale: Locale }) {
+/** One list, or, with `listId` null, `Today`: the to-dos of every list by when they come (spec/todo-and-slack-inbox#todo-today). */
+export function TodoListScreen({
+	listId,
+	itemId,
+	locale,
+}: {
+	listId: string | null;
+	itemId?: string | undefined;
+	locale: Locale;
+}) {
 	const todo = useMobile((state) => state.todo),
 		patchTodo = useMobile((state) => state.patchTodo),
 		{ projects } = useProjects(),
@@ -187,9 +244,18 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 	// Deleted here, the list still shows until the screen has left; deleted elsewhere, the screen says so.
 	const leaving = useRef<TodoList | null>(null);
 	const list = todo?.find((item) => item.id === listId) ?? leaving.current;
+	const tasks = useMobile((state) => state.workspace?.tasks ?? noTasks);
+	const ownerOf = (id: string) =>
+			listId === null
+				? (todo?.find((one) => one.items.some((item) => item.id === id)) ?? null)
+				: list,
+		itemOf = (id: string) => ownerOf(id)?.items.find((item) => item.id === id);
 	const [failed, setFailed] = useState(false),
 		[doneOpen, setDoneOpen] = useState(false),
-		[held, setHeld] = useState<ReadonlySet<string>>(new Set()),
+		/** The to-dos just checked, as they were: they keep their place for a second. */
+		[held, setHeld] = useState<ReadonlyMap<string, TodoItem>>(new Map()),
+		/** spec/todo-and-slack-inbox#todo-when: the words of a time the person left in the text. */
+		[kept, setKept] = useState<string | null>(null),
 		[notice, setNotice] = useState<Notice | null>(null);
 	const timers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
 	useEffect(() => {
@@ -201,8 +267,19 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 		const timer = setTimeout(() => setNotice(null), 6000);
 		return () => clearTimeout(timer);
 	}, [notice]);
-	const write = async <T,>(send: () => Promise<T>, change?: (list: TodoList) => TodoList) => {
-		const result = await writeTodo(send, change && (() => patchTodo(listId, change)));
+	const target = itemId && itemOf(itemId) ? itemId : null;
+	useEffect(() => {
+		// spec/remote-access-and-mobile#phone-todo: the address of a to-do opens its sheet once; «back» closes it and stays in the list.
+		if (target) openSheet({ kind: 'todo-item', itemId: target });
+	}, [target]);
+	/** `of` — the list the change is about: the screen's own, or on `Today` the item's. */
+	const write = async <T,>(
+		send: (list: string) => Promise<T>,
+		change?: (list: TodoList) => TodoList,
+		of = listId
+	) => {
+		if (of === null) return null;
+		const result = await writeTodo(() => send(of), change && (() => patchTodo(of, change)));
 		setFailed(!result);
 		return result;
 	};
@@ -213,25 +290,28 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 	const release = (id: string) => {
 		clearTimeout(timers.current.get(id));
 		timers.current.delete(id);
-		setHeld((value) => new Set([...value].filter((one) => one !== id)));
+		setHeld((value) => new Map([...value].filter(([one]) => one !== id)));
 	};
-	const hold = (id: string) => {
-		clearTimeout(timers.current.get(id));
-		setHeld((value) => new Set(value).add(id));
+	const hold = (item: TodoItem) => {
+		clearTimeout(timers.current.get(item.id));
+		setHeld((value) => new Map(value).set(item.id, item));
 		timers.current.set(
-			id,
-			setTimeout(() => release(id), doneDelay)
+			item.id,
+			setTimeout(() => release(item.id), doneDelay)
 		);
 	};
 	const toggle = async (item: TodoItem) => {
 		const done = !item.done,
-			before = item.remind;
+			before = item.remind,
+			of = ownerOf(item.id)?.id ?? null;
 		if (done && before?.repeat) {
 			if (held.has(item.id)) return;
 			// It stays open and moves to its next time: struck for the second, as on the computer.
-			hold(item.id);
-			const after = await write(() =>
-				window.brigadir.updateTodoItem(listId, item.id, { done: true })
+			hold(item);
+			const after = await write(
+				(list) => window.brigadir.updateTodoItem(list, item.id, { done: true }),
+				undefined,
+				of
 			);
 			const next = after?.value?.remind;
 			if (next)
@@ -240,55 +320,70 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 						'{when}',
 						todoWhenLabel(locale, Date.parse(next.at), Date.now())
 					),
-					undo: () =>
-						void write(() => window.brigadir.updateTodoItem(listId, item.id, { remind: before })),
+					label: 'Undo (toast)',
+					run: () =>
+						void write(
+							(list) => window.brigadir.updateTodoItem(list, item.id, { remind: before }),
+							undefined,
+							of
+						),
 				});
 			return;
 		}
-		if (done) hold(item.id);
+		if (done) hold(item);
 		else release(item.id);
 		await write(
-			() => window.brigadir.updateTodoItem(listId, item.id, { done }),
-			patchItem(item.id, { done, doneAt: done ? new Date().toISOString() : null })
+			(list) => window.brigadir.updateTodoItem(list, item.id, { done }),
+			patchItem(item.id, { done, doneAt: done ? new Date().toISOString() : null }),
+			of
 		);
 	};
 	const save = (item: TodoItem, title: string, description: string) => {
 		const patch = { title: title.trim() || item.title, description: description.trim() };
 		if (patch.title === item.title && patch.description === item.description) return;
 		void write(
-			() => window.brigadir.updateTodoItem(listId, item.id, patch),
-			patchItem(item.id, patch)
+			(list) => window.brigadir.updateTodoItem(list, item.id, patch),
+			patchItem(item.id, patch),
+			ownerOf(item.id)?.id
 		);
 	};
-	const remind = (item: TodoItem, value: TodoRemind | null) => {
+	const remind = (item: TodoItem, value: TodoReminderValue | null) => {
 		back();
 		void write(
-			() => window.brigadir.updateTodoItem(listId, item.id, { remind: value }),
+			(list) => window.brigadir.updateTodoItem(list, item.id, value ?? { remind: null }),
 			(list) => ({
 				...list,
 				items: list.items.map((one) => {
 					if (one.id !== item.id) return one;
-					const { remind: _old, ...rest } = one;
-					return value ? { ...rest, remind: value } : rest;
+					const { remind: _old, on: _on, ...rest } = one;
+					return { ...rest, ...value };
 				}),
-			})
+			}),
+			ownerOf(item.id)?.id
 		);
 	};
 	const remove = async (item: TodoItem) => {
 		back();
+		const of = ownerOf(item.id)?.id ?? null;
 		const removed = await write(
-			() => window.brigadir.removeTodoItem(listId, item.id),
-			(list) => ({ ...list, items: list.items.filter((one) => one.id !== item.id) })
+			(list) => window.brigadir.removeTodoItem(list, item.id),
+			(list) => ({ ...list, items: list.items.filter((one) => one.id !== item.id) }),
+			of
 		);
 		const last = removed?.value;
 		if (last)
 			setNotice({
 				text: t(locale, 'To-do deleted'),
-				undo: () =>
-					void write(() => window.brigadir.restoreTodoItem(listId, last.item, last.index)),
+				label: 'Undo (toast)',
+				run: () =>
+					void write(
+						(list) => window.brigadir.restoreTodoItem(list, last.item, last.index),
+						undefined,
+						of
+					),
 			});
 	};
-	if (!list)
+	if (!list && (listId !== null || !todo))
 		return (
 			<div className={screen.screen} data-screen="todo-list">
 				<NavBar
@@ -302,29 +397,59 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 				)}
 			</div>
 		);
-	const name = todoListName(locale, list),
-		project = projects.find((item) => item.id === list.project),
-		open = list.items.filter((item) => !item.done || held.has(item.id)),
-		done = doneTodoItems(list).filter((item) => !held.has(item.id));
-	const current =
-		sheet && 'itemId' in sheet ? list.items.find((item) => item.id === sheet.itemId) : undefined;
+	const name = list ? todoListName(locale, list) : t(locale, 'Today'),
+		project = projects.find((item) => item.id === list?.project),
+		done = list ? doneTodoItems(list).filter((item) => !held.has(item.id)) : [];
+	const today =
+			!list &&
+			todoToday(
+				(todo ?? []).map((one) => ({
+					...one,
+					items: one.items.map((item) => held.get(item.id) ?? item),
+				})),
+				Date.now()
+			),
+		parts = (
+			today
+				? todayParts.map(([id, label]) => ({
+						id,
+						label,
+						items: today[id].flatMap((entry) => itemOf(entry.item.id) ?? []),
+					}))
+				: [
+						{
+							id: 'open',
+							label: null,
+							items: list!.items.filter((item) => !item.done || held.has(item.id)),
+						},
+					]
+		).filter((part) => part.items.length);
+	const current = sheet && 'itemId' in sheet ? itemOf(sheet.itemId) : undefined,
+		currentList = current ? ownerOf(current.id) : null;
 	const row = (item: TodoItem) => (
 		<TodoRow
 			key={item.id}
 			item={item}
 			struck={item.done || held.has(item.id)}
+			of={list ? null : ownerOf(item.id)}
+			task={taskOf(tasks, item)}
 			locale={locale}
 			toggle={() => void toggle(item)}
 		/>
 	);
 	return (
-		<div className={screen.screen} data-screen="todo-list" data-todo-list={list.id}>
+		<div
+			className={screen.screen}
+			data-screen={list ? 'todo-list' : 'todo-today'}
+			data-todo-list={list?.id}>
 			<NavBar
 				left={<BackButton label={t(locale, 'Todo')} locale={locale} onClick={back} />}
 				title={name}
-				sub={`${project?.name ?? t(locale, 'No project')} · ${todoCountsLine(locale, list)}`}
+				{...(list
+					? { sub: `${project?.name ?? t(locale, 'No project')} · ${todoCountsLine(locale, list)}` }
+					: {})}
 				right={
-					offline ? undefined : (
+					offline || !list ? undefined : (
 						<NavIcon
 							icon="more"
 							label={t(locale, 'List actions')}
@@ -340,7 +465,17 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 			)}
 			<div className={screen.scroll}>
 				<div className={offline ? `${s.items} ${screen.dim}` : s.items} inert={offline}>
-					{open.length > 0 && <div role="list">{open.map(row)}</div>}
+					{parts.map((part) => (
+						<section key={part.id} data-todo-part={part.id}>
+							{part.label && <GroupHead name={t(locale, part.label)} count={part.items.length} />}
+							<div role="list">{part.items.map(row)}</div>
+						</section>
+					))}
+					{today && !parts.length && (
+						<Empty glyph="clock" title={t(locale, 'Nothing for today')}>
+							{t(locale, 'To-dos with a reminder are shown here.')}
+						</Empty>
+					)}
 					{done.length > 0 && (
 						<>
 							<button
@@ -366,25 +501,53 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 					max={todoLimits.title}
 					locale={locale}
 					data={{ 'data-todo-add': '' }}
-					add={async (title) =>
-						(await write(() => window.brigadir.addTodoItem(listId, title, ''))) !== null
-					}
+					over={(text) => {
+						const { words, remind } = todoDraft(text, kept);
+						return (
+							remind && (
+								<div className={s.when}>
+									<WhenChip locale={locale} remind={remind} onKeep={() => setKept(words)} />
+								</div>
+							)
+						);
+					}}
+					add={async (text) => {
+						const { title, remind } = todoDraft(text, kept);
+						if (!title) return false;
+						setKept(null);
+						if (listId !== null)
+							return (
+								(await write((list) => window.brigadir.addTodoItem(list, title, '', remind))) !==
+								null
+							);
+						const added = await writeTodo(() => window.brigadir.addTodo(title, remind));
+						setFailed(!added);
+						if (added)
+							setNotice({
+								text: t(locale, 'Added to {target}').replace('{target}', () =>
+									todoListName(locale, { name: added.value.listName })
+								),
+								label: 'Open list',
+								run: () => navigate({ screen: 'todo-list', listId: added.value.listId }),
+							});
+						return !!added;
+					}}
 				/>
 			)}
 			{notice && (
 				<Toast
 					data={{ 'data-todo-notice': '' }}
 					action={{
-						label: t(locale, 'Undo (toast)'),
+						label: t(locale, notice.label),
 						run: () => {
 							setNotice(null);
-							notice.undo();
+							notice.run();
 						},
 					}}>
 					{notice.text}
 				</Toast>
 			)}
-			{sheet?.kind === 'todo-actions' && (
+			{list && sheet?.kind === 'todo-actions' && (
 				<Sheet label={t(locale, 'List actions')} title={name} locale={locale} close={back}>
 					<Group>
 						<SheetRow
@@ -425,20 +588,20 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 					</Group>
 				</Sheet>
 			)}
-			{sheet?.kind === 'todo-rename' && (
+			{list && sheet?.kind === 'todo-rename' && (
 				<RenameSheet
 					initial={list.name}
 					locale={locale}
 					save={(value) => {
 						if (value !== list.name)
 							void write(
-								() => window.brigadir.renameTodoList(listId, value),
+								(id) => window.brigadir.renameTodoList(id, value),
 								(before) => ({ ...before, name: value })
 							);
 					}}
 				/>
 			)}
-			{sheet?.kind === 'todo-project' && (
+			{list && sheet?.kind === 'todo-project' && (
 				<ProjectSheet
 					label={t(locale, 'List project')}
 					locale={locale}
@@ -446,14 +609,14 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 					value={list.project}
 					choose={(value) =>
 						void write(
-							() => window.brigadir.setTodoListProject(listId, value),
+							(id) => window.brigadir.setTodoListProject(id, value),
 							(before) => ({ ...before, project: value })
 						)
 					}
 					data={(id) => ({ 'todo-project-choice': id })}
 				/>
 			)}
-			{sheet?.kind === 'todo-delete' && (
+			{list && sheet?.kind === 'todo-delete' && (
 				<DeleteSheet
 					title={t(locale, 'Delete the list?')}
 					text={t(locale, 'The list and its items are deleted.')}
@@ -462,7 +625,7 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 					run={async () => {
 						leaving.current = list;
 						try {
-							await window.brigadir.deleteTodoList(listId);
+							await window.brigadir.deleteTodoList(list.id);
 						} catch (reason) {
 							leaving.current = null;
 							throw reason;
@@ -479,16 +642,34 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 				<ItemSheet
 					key={current.id}
 					item={current}
+					task={taskOf(tasks, current)}
+					of={list ? null : currentList}
 					movable={(todo?.length ?? 0) > 1}
 					locale={locale}
 					save={(title, description) => save(current, title, description)}
 					remove={() => void remove(current)}
+					answer={
+						offline
+							? undefined
+							: (what) => {
+									if (what === 'snooze')
+										return void (
+											current.remind &&
+											remind(current, {
+												remind: snoozeTodoRemind(current.remind, Date.now() + 600_000),
+											})
+										);
+									back();
+									void toggle(current);
+								}
+					}
 				/>
 			)}
 			{current && sheet?.kind === 'todo-remind' && (
 				<ReminderSheet
 					key={current.id}
 					item={current}
+					project={currentList?.project ?? null}
 					locale={locale}
 					put={(value) => remind(current, value)}
 				/>
@@ -501,7 +682,7 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 					close={back}>
 					<Group>
 						{(todo ?? [])
-							.filter((item) => item.id !== listId)
+							.filter((item) => item.id !== currentList?.id)
 							.map((item) => (
 								<SheetRow
 									key={item.id}
@@ -514,11 +695,12 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 									onClick={() => {
 										back();
 										void write(
-											() => window.brigadir.moveTodoItemToList(listId, current.id, item.id),
+											(from) => window.brigadir.moveTodoItemToList(from, current.id, item.id),
 											(before) => ({
 												...before,
 												items: before.items.filter((one) => one.id !== current.id),
-											})
+											}),
+											currentList?.id
 										);
 									}}
 								/>
@@ -534,14 +716,20 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 function TodoRow({
 	item,
 	struck,
+	of,
+	task,
 	locale,
 	toggle,
 }: {
 	item: TodoItem;
 	struck: boolean;
+	/** On `Today`: the list the to-do stands on. */ of: TodoList | null;
+	task: AgentTask | undefined;
 	locale: Locale;
 	toggle(): void;
 }) {
+	const chip = struck ? null : todoChip(locale, item, Date.now()),
+		byAgent = item.done && item.doneBy === 'agent';
 	return (
 		<div
 			role="listitem"
@@ -562,18 +750,23 @@ function TodoRow({
 				onClick={() => openSheet({ kind: 'todo-item', itemId: item.id })}>
 				<span className={s.title}>{item.title}</span>
 				{item.description && <span className={s.description}>{item.description}</span>}
-				{item.source && (
+				{of && <span className={s.description}>{todoListName(locale, of)}</span>}
+				{(item.source || (item.task && (task || byAgent))) && (
 					<span className={s.chips}>
-						<SourceChip locale={locale} source={item.source} />
+						{item.task && (
+							<TaskChip locale={locale} link={item.task} task={task} byAgent={byAgent} />
+						)}
+						{item.source && <SourceChip locale={locale} source={item.source} />}
 					</span>
 				)}
 			</button>
-			{item.remind && !struck && (
+			{chip && (
 				<span
 					className={s.remind}
-					data-todo-reminder={todoReminderDue(item) ? 'due' : 'set'}
+					data-todo-reminder={chip.due ? 'due' : 'set'}
+					data-event={item.on ? '' : undefined}
 					aria-hidden="true">
-					{todoReminderLabel(locale, item as TodoItem & { remind: TodoRemind }, Date.now())}
+					{chip.text}
 				</span>
 			)}
 		</div>
@@ -630,16 +823,23 @@ function RenameSheet({
 /** Title and description, saved as the sheet goes — by ×, a swipe, «back» or a row that opens another sheet. */
 function ItemSheet({
 	item,
+	task,
+	of,
 	movable,
 	locale,
 	save,
 	remove,
+	answer,
 }: {
 	item: TodoItem;
+	task: AgentTask | undefined;
+	/** On `Today`: its list, a row that opens it. */ of: TodoList | null;
 	movable: boolean;
 	locale: Locale;
 	save(title: string, description: string): void;
 	remove(): void;
+	/** Left out while the machine cannot be reached. */ answer?:
+		((what: 'done' | 'snooze') => void) | undefined;
 }) {
 	const [title, setTitle] = useState(item.title),
 		[description, setDescription] = useState(item.description);
@@ -659,7 +859,8 @@ function ItemSheet({
 			leave.current();
 		};
 	}, []);
-	const source = item.source;
+	const source = item.source,
+		chip = todoChip(locale, item, Date.now());
 	return (
 		<Sheet label={t(locale, 'To-do actions')} title={item.title} locale={locale} close={back}>
 			<div className={sheets.form} data-todo-sheet>
@@ -684,7 +885,38 @@ function ItemSheet({
 						onChange={(event) => setDescription(event.target.value)}
 					/>
 				</label>
+				{/* A due to-do is answered at once: what a reminder's push opens (spec/remote-access-and-mobile#phone-push). */}
+				{answer && todoReminderDue(item) && (
+					<div className={s.answers} data-size="xl">
+						<Button appearance="primary" data-todo-answer="done" onClick={() => answer('done')}>
+							{t(locale, 'Done (to-do)')}
+						</Button>
+						<Button data-todo-answer="snooze" onClick={() => answer('snooze')}>
+							{t(locale, 'Snooze · 10 min')}
+						</Button>
+					</div>
+				)}
 				<Group className={sheets.flush}>
+					{of && (
+						<SheetRow
+							icon={<StatusTile glyph="todo" tone="neutral" />}
+							title={t(locale, 'Open list')}
+							sub={todoListName(locale, of)}
+							data={{ 'todo-open-list': '' }}
+							onClick={() => navigate({ screen: 'todo-list', listId: of.id })}
+						/>
+					)}
+					{task && (
+						<SheetRow
+							icon={<StatusTile glyph="task-new" tone="neutral" />}
+							title={t(locale, 'Open task')}
+							sub={`${task.title} · ${t(locale, statusLabels[task.status])}`}
+							data={{ 'todo-open-task': '' }}
+							onClick={() =>
+								navigate({ screen: 'task', projectId: task.projectId, taskId: task.id })
+							}
+						/>
+					)}
 					{source && (
 						<SheetRow
 							icon={<StatusTile glyph="slack" tone="neutral" />}
@@ -697,15 +929,7 @@ function ItemSheet({
 						<SheetRow
 							icon={<StatusTile glyph="clock" tone="neutral" />}
 							title={t(locale, 'Remind Me')}
-							{...(item.remind
-								? {
-										sub: todoReminderLabel(
-											locale,
-											item as TodoItem & { remind: TodoRemind },
-											Date.now()
-										),
-									}
-								: {})}
+							{...(chip ? { sub: chip.text } : {})}
 							chevron
 							data={{ 'todo-remind': '' }}
 							onClick={() => openSheet({ kind: 'todo-remind', itemId: item.id })}
@@ -744,13 +968,35 @@ function ItemSheet({
 /** Presets for a to-do without a reminder, `Snooze` while it is due, then a date, a time and the repeat in the system's pickers. */
 function ReminderSheet({
 	item,
+	project,
 	locale,
 	put,
 }: {
 	item: TodoItem;
+	/** The list's project; null — a task of any project fits the event. */ project: string | null;
 	locale: Locale;
-	put(value: TodoRemind | null): void;
+	put(value: TodoReminderValue | null): void;
 }) {
+	const tasks = useMobile((state) => state.workspace?.tasks ?? noTasks),
+		prs = useMobile((state) => state.modules.prs),
+		{ projects } = useProjects(),
+		ids = useMemo(() => projects.map((one) => one.id), [projects]);
+	const wait = item.on && !item.on.outcome ? item.on : undefined;
+	const [by, setBy] = useState(wait ? 'event' : 'time'),
+		[picked, setPicked] = useState<TodoEventKind>(wait?.event ?? 'pr-merged'),
+		[chosen, setChosen] = useState(wait ? targetValue(wait.target) : '');
+	const kinds: readonly TodoEventKind[] = prs ? todoEventKinds : ['task-completed'],
+		event = kinds.includes(picked) ? picked : 'task-completed',
+		targets = useTodoTargets({
+			open: by === 'event',
+			event,
+			project,
+			projects: ids,
+			tasks,
+			prs,
+			chosen: item.on,
+		}),
+		target = targets.find((one) => one.value === chosen);
 	const before = item.remind,
 		presets = useMemo(() => todoReminderPresets(), []);
 	const [at, setAt] = useState(() => {
@@ -821,8 +1067,8 @@ function ReminderSheet({
 								title={preset.label}
 								data={{ 'todo-preset': preset.id }}
 								onClick={() =>
-									put(
-										before
+									put({
+										remind: before
 											? snoozeTodoRemind(
 													before,
 													preset.id === 'ten'
@@ -831,42 +1077,77 @@ function ReminderSheet({
 															? Date.now() + 60 * 60_000
 															: preset.ms
 												)
-											: make(preset.ms, null)
-									)
+											: make(preset.ms, null),
+									})
 								}
 							/>
 						))}
 					</Group>
 				)}
-				<Group className={sheets.flush}>
-					<label className={s.when}>
-						<span className={sheets.selectLabel}>{t(locale, 'Time')}</span>
-						<input
-							type="datetime-local"
-							value={at}
-							aria-invalid={past || undefined}
-							data-todo-at
-							onChange={(event) => setAt(event.target.value)}
+				<div data-size="xl">
+					<Segments
+						label={t(locale, 'Reminder')}
+						stretch
+						options={[
+							{ value: 'time', label: t(locale, 'At a time') },
+							{ value: 'event', label: t(locale, 'On an event') },
+						]}
+						value={by}
+						onChange={setBy}
+					/>
+				</div>
+				{by === 'event' ? (
+					<Group className={sheets.flush}>
+						<Pick
+							label={t(locale, 'Event')}
+							value={event}
+							options={kinds.map((value) => ({ value, label: t(locale, eventLabels[value]) }))}
+							data={{ 'data-todo-event': '' }}
+							onChange={(value) => setPicked(value as TodoEventKind)}
 						/>
-					</label>
-					<label className={sheets.select}>
-						<span className={sheets.selectLabel}>{t(locale, 'Repeat (field)')}</span>
-						<span>{t(locale, repeatLabels[repeat])}</span>
-						<Icon name="chev" size={16} className={sheets.selectChevron} />
-						<select
-							aria-label={t(locale, 'Repeat (field)')}
+						<Pick
+							label={t(locale, event === 'task-completed' ? 'Task' : 'Task or PR')}
+							value={target ? chosen : ''}
+							placeholder={t(
+								locale,
+								targets.length
+									? 'Choose… (reminder)'
+									: event === 'task-completed'
+										? 'No open tasks'
+										: 'No open tasks or PRs'
+							)}
+							options={targets}
+							data={{ 'data-todo-target': '' }}
+							onChange={setChosen}
+						/>
+					</Group>
+				) : (
+					<Group className={sheets.flush}>
+						<label className={s.at}>
+							<span className={sheets.selectLabel}>{t(locale, 'Time')}</span>
+							<input
+								type="datetime-local"
+								value={at}
+								aria-invalid={past || undefined}
+								data-todo-at
+								onChange={(event) => setAt(event.target.value)}
+							/>
+						</label>
+						<Pick
+							label={t(locale, 'Repeat (field)')}
 							value={repeat}
-							data-todo-repeat
-							onChange={(event) => setRepeat(event.target.value as typeof repeat)}>
-							{(Object.keys(repeatLabels) as (keyof typeof repeatLabels)[]).map((value) => (
-								<option key={value} value={value}>
-									{t(locale, repeatLabels[value])}
-								</option>
-							))}
-						</select>
-					</label>
-				</Group>
-				{past && (
+							options={(Object.keys(repeatLabels) as (keyof typeof repeatLabels)[]).map(
+								(value) => ({
+									value,
+									label: t(locale, repeatLabels[value]),
+								})
+							)}
+							data={{ 'data-todo-repeat': '' }}
+							onChange={(value) => setRepeat(value as typeof repeat)}
+						/>
+					</Group>
+				)}
+				{by === 'time' && past && (
 					<p className={sheets.error} role="alert">
 						{t(locale, 'Pick a time in the future.')}
 					</p>
@@ -875,14 +1156,28 @@ function ReminderSheet({
 					<Button
 						appearance="primary"
 						className={sheets.wide}
-						disabled={instant === null || past}
+						disabled={by === 'event' ? !target : instant === null || past}
 						data-todo-remind-save
-						onClick={() =>
-							instant !== null && put(make(instant, repeat === 'never' ? null : repeat))
-						}>
+						onClick={() => {
+							const sound = item.remind?.sound ?? wait?.sound;
+							if (by === 'time')
+								return (
+									instant !== null &&
+									put({ remind: make(instant, repeat === 'never' ? null : repeat) })
+								);
+							if (target)
+								put({
+									on: {
+										event,
+										project: target.project,
+										target: target.target,
+										...(sound !== undefined ? { sound } : {}),
+									},
+								});
+						}}>
 						{t(locale, 'Save')}
 					</Button>
-					{before && (
+					{(before || item.on) && (
 						<Button className={sheets.wide} data-todo-remind-remove onClick={() => put(null)}>
 							{t(locale, 'Remove Reminder')}
 						</Button>
@@ -890,5 +1185,44 @@ function ReminderSheet({
 				</div>
 			</div>
 		</Sheet>
+	);
+}
+/** A row with a value the system's own picker changes. */
+function Pick({
+	label,
+	value,
+	options,
+	placeholder,
+	data,
+	onChange,
+}: {
+	label: string;
+	value: string;
+	options: readonly { value: string; label: string }[];
+	/** Shown, and offered as nothing chosen, until there is a value. */ placeholder?: string;
+	data: Record<`data-${string}`, string>;
+	onChange(value: string): void;
+}) {
+	return (
+		<label className={sheets.select}>
+			<span className={sheets.selectLabel}>{label}</span>
+			<span className="ell">
+				{options.find((option) => option.value === value)?.label ?? placeholder}
+			</span>
+			<Icon name="chev" size={16} className={sheets.selectChevron} />
+			<select
+				aria-label={label}
+				value={value}
+				disabled={!options.length}
+				{...data}
+				onChange={(event) => onChange(event.target.value)}>
+				{placeholder !== undefined && !value && <option value="">{placeholder}</option>}
+				{options.map((option) => (
+					<option key={option.value} value={option.value}>
+						{option.label}
+					</option>
+				))}
+			</select>
+		</label>
 	);
 }

@@ -21,7 +21,9 @@ import {
 	waitReason,
 } from './coordinator-facts';
 import { overviewRows, projectWords, type OverviewRow } from './coordinator-words';
+import { NowSection } from './CoordinatorNow';
 import { DecidedList, useCoordinatorWork } from './CoordinatorWork';
+import { DueTodoRow, useDueTodos } from './DueTodos';
 import { useBotDirectory } from './bots-data';
 import { useWorkspace } from './store';
 import { Button } from './ui/Controls';
@@ -87,7 +89,11 @@ export function AllCoordinator({
 			() => lookFacts(projects, tasks, prOf, waits, now),
 			[projects, tasks, prOf, waits, now]
 		),
-		away = useAway('*', seen, ready);
+		away = useAway('*', seen, ready),
+		todos = useDueTodos(
+			'*',
+			useWorkspace((state) => state.appearance.modules.todo)
+		);
 	const open = (task: { projectId: string; id: string }) =>
 		useWorkspace.getState().selectTask(task.projectId, task.id);
 	const waiting = rows.filter((row) => row.parts.needsYou.length).length;
@@ -120,7 +126,7 @@ export function AllCoordinator({
 								<h2>
 									{written?.summary.title ??
 										(rows.length
-											? coordinatorHeadline(locale, waiting)
+											? coordinatorHeadline(locale, waiting, todos.length)
 											: t(locale, 'Nothing in progress'))}
 								</h2>
 								{written?.summary.text ? (
@@ -141,6 +147,30 @@ export function AllCoordinator({
 									projectName={(id) => projects.find((project) => project.id === id)?.name ?? ''}
 									onOpen={open}
 								/>
+							)}
+							{todos.length > 0 && (
+								<div>
+									<NowSection
+										size="s"
+										label={t(locale, 'Due to-dos')}
+										count={todos.length}
+										locale={locale}
+										waits>
+										{todos.map((entry) => (
+											<DueTodoRow
+												key={entry.item.id}
+												entry={entry}
+												size="s"
+												locale={locale}
+												where={projects.find((project) => project.id === entry.list.project)?.name}
+												onOpen={() =>
+													useWorkspace.getState().openTodo(entry.list.id, entry.item.id)
+												}
+												onFailed={() => toastError(t(locale, 'Could not save the to-do.'))}
+											/>
+										))}
+									</NowSection>
+								</div>
 							)}
 							{rows.length > 0 && (
 								<div className={s.rows}>

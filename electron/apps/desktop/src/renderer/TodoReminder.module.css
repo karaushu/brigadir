@@ -1,10 +1,17 @@
 /* spec/todo-and-slack-inbox#todo-reminder: `Custom…` — 300 px, the calendar on top (month name and ‹ ›), then the Time, Repeat and Sound rows
-   (ui/FormRow), the footer under a half-pixel line reaching the popover's edges. Layout only; the controls keep their own look (rule 17). */
+   (ui/FormRow), the footer under a half-pixel line reaching the popover's edges; in a low window the rows scroll above it. Layout only; the controls keep their own look (rule 17). */
 .body {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
-	padding: 2px 2px 4px;
+	min-height: 0;
+	overflow: hidden auto;
+	margin: 0 -4px;
+	padding: 2px 6px 4px;
+	--form-label-width: 86px;
+}
+.body > * {
+	flex: none;
 }
 .calendar {
 	display: flex;
@@ -31,6 +38,7 @@
 }
 .footer {
 	display: flex;
+	flex: none;
 	align-items: center;
 	gap: 8px;
 	margin: 6px -6px -6px;

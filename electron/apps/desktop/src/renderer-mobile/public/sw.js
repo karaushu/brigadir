@@ -12,6 +12,7 @@ const words = {
 		approval: 'Потрібне схвалення',
 		plan: 'План',
 		done: 'Готово',
+		reminder: 'Нагадування',
 		app: 'Бригадир',
 	},
 	en: {
@@ -21,6 +22,7 @@ const words = {
 		approval: 'Approval required',
 		plan: 'Plan',
 		done: 'Done',
+		reminder: 'Reminder',
 		app: 'Brigadir',
 	},
 };
@@ -77,7 +79,7 @@ self.addEventListener('push', (event) => {
 		Object.prototype.hasOwnProperty.call(text, data.type) && data.type !== 'app'
 			? text[data.type]
 			: '';
-	const key = taskKey(data.key) || botAddress(data.key) ? data.key : null;
+	const key = taskKey(data.key) || botAddress(data.key) || todoAddress(data.key) ? data.key : null;
 	event.waitUntil(
 		self.registration.showNotification(title, {
 			body,
@@ -102,18 +104,28 @@ function botAddress(value) {
 	if (area !== 'bots' || chat === undefined || rest.length || !id.test(bot)) return null;
 	return chat === '' ? '/#/bots' : id.test(chat) ? `/#/bots/${bot}/${chat}` : null;
 }
+/* spec/remote-access-and-mobile#phone-push: a to-do's reminder — `todo/<list>/<to-do>`, both empty for several missed ones at once. */
+function todoAddress(value) {
+	if (typeof value !== 'string') return null;
+	const [area, list, item, ...rest] = value.split('/');
+	if (area !== 'todo' || item === undefined || rest.length) return null;
+	if (!list && !item) return '/#/todo/today';
+	return id.test(list) && id.test(item) ? `/#/todo/${list}/${item}` : null;
+}
 self.addEventListener('notificationclick', (event) => {
 	event.notification.close();
 	const value = event.notification.data && event.notification.data.key,
 		key = taskKey(value),
-		bot = botAddress(value);
-	const address = key ? `/#/t/${key[0]}/${key[1]}` : bot || '/';
+		bot = botAddress(value),
+		todo = todoAddress(value);
+	const address = key ? `/#/t/${key[0]}/${key[1]}` : bot || todo || '/';
 	event.waitUntil(
 		self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
 			const open = windows[0];
 			if (!open) return self.clients.openWindow(address);
 			if (key) open.postMessage({ t: 'open-task', key: key.join('/') });
 			if (bot) open.postMessage({ t: 'open-bot', key: value });
+			if (todo) open.postMessage({ t: 'open-todo', key: value });
 			return open.focus();
 		})
 	);

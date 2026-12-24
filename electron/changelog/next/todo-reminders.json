@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "clock",
+	"en": {
+		"title": "Smarter reminders",
+		"text": "Write the time right in the to-do, or wait for a merged PR, a completed task or failed CI. Reminders also reach your phone."
+	},
+	"uk": {
+		"title": "Розумніші нагадування",
+		"text": "Напиши час просто у справі або чекай, поки зіллють PR, завершиться задача чи впаде CI. Нагадування приходять і на телефон."
+	}
+}

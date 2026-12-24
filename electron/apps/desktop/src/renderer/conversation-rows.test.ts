@@ -437,3 +437,24 @@ it('an ended reading row has no find text; an open one keeps its text (spec/chat
 	// The same row with no records at hand keeps its text too.
 	expect(conversationSearchText(eventRow(started), context)).not.toBe('');
 });
+it('an offered to-do is a card of its own and ends the group of calls (spec/todo-and-slack-inbox#todo-offer)', () => {
+	const tool = (seq: number, name: string, input: object) =>
+		record(seq, {
+			kind: 'tool.changed',
+			patch: { id: `t${seq}`, name, status: 'completed', input: JSON.stringify(input) },
+		});
+	const rows = (middle: string) =>
+		displayRows(
+			[
+				record(1, { kind: 'turn.started', text: 'Go' }),
+				tool(2, 'Bash', { command: 'ls' }),
+				tool(3, 'Bash', { command: 'pwd' }),
+				tool(4, middle, { title: 'Call Olena' }),
+				tool(5, 'Bash', { command: 'ls' }),
+				tool(6, 'Bash', { command: 'pwd' }),
+			],
+			new Map()
+		).filter((row) => row.kind.startsWith('tool'));
+	expect(rows('Bash')).toHaveLength(1);
+	expect(rows('mcp__brigadir__todo_suggest')).toHaveLength(3);
+});

@@ -714,7 +714,9 @@ export function App() {
 			| undefined
 		>();
 	/** spec/todo-and-slack-inbox#todo-item: `Make a task` — the sheet with the to-do's title and description. */
-	const [todoSheet, setTodoSheet] = useState<{ name: string; prompt: string } | undefined>();
+	const [todoSheet, setTodoSheet] = useState<
+		{ name: string; prompt: string; from?: TodoTaskSeed['from'] } | undefined
+	>();
 	const showNew = (id: string, backlog = false) => {
 		setNewWhen('now');
 		setTodoSheet(undefined);
@@ -799,7 +801,7 @@ export function App() {
 		const projectId = seed.project ?? (await window.brigadir.noteTaskProjectMenu());
 		if (!projectId) return;
 		showNew(projectId);
-		setTodoSheet({ name: seed.title.slice(0, 80), prompt: seed.prompt });
+		setTodoSheet({ name: seed.title.slice(0, 80), prompt: seed.prompt, from: seed.from });
 	};
 	const suggestionActions = {
 		todo: appearance.modules.todo,
@@ -1329,6 +1331,15 @@ export function App() {
 							noteSheet.after
 						)
 						.catch(() => toastError(t(locale, 'Could not save the note. Changes are kept.')));
+				// spec/todo-and-slack-inbox#todo-task: the to-do shows the task's state and is checked when it is completed.
+				if (todoSheet?.from)
+					await window.brigadir
+						.linkTodoTask(todoSheet.from.list, todoSheet.from.item, {
+							projectId: task.projectId,
+							id: task.id,
+							title: task.title.slice(0, 500),
+						})
+						.catch(() => toastError(t(locale, 'Could not link the task to the to-do.')));
 				await load();
 				/* spec/tasks#agent-created-tasks: a task from a proposal leaves you in the chat it came from; its row there opens it. */ if (
 					proposalSheet
@@ -1957,6 +1968,9 @@ export function App() {
 												projects={workspace.projects}
 												selected={todoRoute.list}
 												focus={todoRoute.focus}
+												tasks={workspace.tasks}
+												pullRequests={appearance.modules.pullRequests}
+												onOpenTask={openNoteTask}
 												onSelect={(id) => openTodo(id)}
 												onMakeTask={(seed) => void todoTask(seed)}
 												onSearch={() => setSearch('search')}

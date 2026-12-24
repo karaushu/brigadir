@@ -7,6 +7,7 @@ import { memoryRules } from './brigadir-memory';
 import { isUserQuestion } from './session';
 import { coordinatorIntro, coordinatorRules } from './coordinator';
 import { isOrderCard, isTasksCard } from './coordinator-work';
+import { isTodoOffer, todoOfferRule } from './todo-offer';
 
 /**
  * spec/settings-modules-and-onboarding#brigadir-chat: the Brigadir chat — the rail section's chats with Brigadir's own agent. Each chat is
@@ -119,6 +120,15 @@ export type BrigadirCard =
 			project: string | null;
 			/** spec/todo-and-slack-inbox#todo-chat-tools: the reminder it was added with, for the card's chip. */
 			remind?: import('./todo-reminder').TodoRemind;
+			/** spec/todo-and-slack-inbox#todo-event: what it was added to wait for. */
+			on?: import('./todo-event').TodoEvent;
+	  }
+	/** spec/todo-and-slack-inbox#todo-offer: a to-do the agent offers; it is on no list until the person adds it. */
+	| {
+			type: 'todo-offer';
+			id: string;
+			offer: import('./todo-offer').TodoOffer;
+			/** The project's name. */ project: string | null;
 	  }
 	/** A note the agent saved; `Open note` shows it on the Notes screen. */
 	| { type: 'note'; id: string; note: string; title: string; project: string | null }
@@ -333,6 +343,7 @@ const cardTypes = new Set([
 	'note',
 	'event',
 	'todo',
+	'todo-offer',
 	'permission',
 	'trigger',
 	'covered',
@@ -382,6 +393,7 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 				(value.card.type !== 'decision' || validDecision(value.card)) &&
 				(value.card.type !== 'tasks' || isTasksCard(value.card)) &&
 				(value.card.type !== 'order' || isOrderCard(value.card)) &&
+				(value.card.type !== 'todo-offer' || isTodoOffer(value.card.offer)) &&
 				(value.card.type !== 'handoff' ||
 					((value.card.answer === undefined || typeof value.card.answer === 'boolean') &&
 						(value.card.result === undefined ||
@@ -549,7 +561,8 @@ export function brigadirChatPrompt(input: {
 			: []),
 		...(input.todo && !bot
 			? [
-					"- A to-do for the person (something they must do, not an agent): todo_add, in the list they name or the project's latest list; «remind me at 17:00 to …» is todo_add with remind. A reminder on a to-do already there: todo_remind. To see their lists and what is open: todo_lists.",
+					"- A to-do for the person (something they must do, not an agent): todo_add, in the list they name or the project's latest list; «remind me at 17:00 to …» is todo_add with remind, «remind me when its PR is merged» is todo_add with when. A reminder on a to-do already there: todo_remind. To see their lists and what is open: todo_lists.",
+					`- ${todoOfferRule}`,
 				]
 			: []),
 		'- Only what a tool returned happened: never say a setting changed, a task was made or a token connected before the tool said so. When a tool fails, say so in one line and what to do.',

@@ -1,7 +1,12 @@
 import { randomUUID } from 'node:crypto';
 import { appendFile, readFile, realpath, stat } from 'node:fs/promises';
 import { basename, isAbsolute, join, normalize, relative, sep } from 'node:path';
-import { AgentTransport, failureMessage, type AdapterCommand } from '@brigadir/transport';
+import {
+	AgentTransport,
+	failureMessage,
+	type AdapterCommand,
+	type McpCommand,
+} from '@brigadir/transport';
 import type { NotesStore } from '@brigadir/persistence';
 import {
 	attachmentToken,
@@ -45,6 +50,9 @@ export type NoteChatDeps = {
 	attach?(note: string, input: AttachmentInput): Promise<PromptAttachment>;
 	/** spec/composer#chat-composer: the summary a task pill becomes when the message goes, as the task composer's `@task`; null — the task is gone. */
 	taskSummary?(task: string): Promise<{ name: string; text: string } | null>;
+	/** The MCP server of the note's agent, null — none; `closed` — its session is over. */
+	tools?(note: string): Promise<McpCommand | null>;
+	closed?(note: string): void;
 	adapter?: AdapterCommand | undefined;
 	idleMs?: number;
 };
@@ -89,6 +97,8 @@ type Chat = {
 	/** The note's text as the agent may write it: its path and the real path (/var and /private/var on macOS). */
 	files: string[];
 	stopped: boolean;
+	/** Its agent can offer to-dos (spec/todo-and-slack-inbox#todo-offer). */
+	offers: boolean;
 };
 const writeKinds = new Set(['allow_once', 'allow_always']);
 const sameChoice = (a: NoteChatChoice | null, b: NoteChatChoice) =>
@@ -231,6 +241,7 @@ export class NoteChats {
 				controller: new AbortController(),
 				files: [...new Set([file, await realpath(file).catch(() => file)])],
 				stopped: false,
+				offers: false,
 			};
 			this.chats.set(id, chat);
 		}
@@ -266,6 +277,7 @@ export class NoteChats {
 							file,
 							project: note.project && project ? note.project : null,
 							first: fresh,
+							offers: chat.offers,
 						}),
 					},
 					[
@@ -329,6 +341,8 @@ export class NoteChats {
 			started.event.kind === 'session.started'
 				? started.event.sessionId
 				: undefined;
+		const tools = (await this.deps.tools?.(chat.id)) ?? null;
+		chat.offers = !!tools;
 		const transport = await AgentTransport.start({
 			provider: choice.provider,
 			cwd: project ?? notes,
@@ -336,6 +350,7 @@ export class NoteChats {
 			...(project ? { additionalDirectories: [notes] } : {}),
 			...(this.deps.adapter ? { adapter: this.deps.adapter } : {}),
 			...(resume ? { resumeSessionId: resume } : {}),
+			...(tools ? { mcpServers: [tools] } : {}),
 			requestPermission: async (request) => this.permission(chat, request),
 			onEvent: (event) => this.event(chat, event),
 		});
@@ -393,6 +408,7 @@ export class NoteChats {
 		clearTimeout(chat.timer);
 		chat.controller.abort();
 		chat.transport?.close();
+		this.deps.closed?.(id);
 	}
 	closeAll() {
 		for (const id of [...this.chats.keys()]) this.close(id);

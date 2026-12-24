@@ -182,7 +182,7 @@ Steering that cuts off a call still being generated: if `session/prompt` of a tu
 
 Any run of two or more consecutive tool calls folds into one group (`toolRuns` in `core/tool-groups.ts`): Bash, Read, Grep, Edit/Write, failed calls and the running one. Thoughts between calls are inside; a thought at either edge stays out. A single call is a plain row (no "1 tool call" wrapper).
 
-A group is closed by anything else: an agent message (agent text between calls always stays visible in the log), a user message, a permission or question card, a plan, crew events, a subagent block, the turn footer.
+A group is closed by anything else: an agent message (agent text between calls always stays visible in the log), a user message, a permission or question card, a plan, a [to-do the agent offers](todo-and-slack-inbox.md#todo-offer), crew events, a subagent block, the turn footer.
 
 Header (26 px, full column width, the tool row's look): chevron · group glyph (working glyph while a call runs) · count `21 tool calls` · mix in 12 `--fg3` by provider tool name, most frequent first, up to four then `+N` (`14 Bash · 5 Read · 2 Grep`) · file chips · `1 error` in red · spacer · time.
 

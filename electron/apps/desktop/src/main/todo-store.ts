@@ -12,6 +12,7 @@ import {
 	isTodoListId,
 	newTodoItemId,
 	newTodoListId,
+	offeredTodo,
 	pickTodoList,
 	placeTodoItem,
 	sortTodoLists,
@@ -21,8 +22,11 @@ import {
 	todoRemindAfterDone,
 	type TodoChange,
 	type TodoRemind,
+	type TodoEvent,
 	type TodoItem,
 	type TodoItemPatch,
+	type TodoOutcome,
+	type TodoTaskLink,
 	type TodoList,
 	type TodoSource,
 } from '@brigadir/core';
@@ -151,7 +155,7 @@ export class TodoStore {
 		title: string,
 		description: string,
 		source: TodoSource | null,
-		remind?: TodoRemind
+		extra: Pick<TodoItem, 'remind' | 'on' | 'offer'>
 	): TodoItem {
 		const trimmed = description.trim();
 		return {
@@ -164,7 +168,7 @@ export class TodoStore {
 			open: !!trimmed,
 			createdAt: this.now().toISOString(),
 			source,
-			...(remind ? { remind } : {}),
+			...extra,
 		};
 	}
 	/** A new item at the top of the open items (the add field is on top); its id. */
@@ -173,13 +177,13 @@ export class TodoStore {
 		title: string,
 		description: string,
 		source: TodoSource | null = null,
-		remind?: TodoRemind
+		extra: Pick<TodoItem, 'remind' | 'on' | 'offer'> = {}
 	): Promise<string> {
 		let created: TodoList;
 		return this.edit(listId, (list) => {
 			created = list;
 			if (list.items.length >= todoLimits.items) throw new Error('The list is full.');
-			const item = this.newItem(title, description, source, remind);
+			const item = this.newItem(title, description, source, extra);
 			return { list: { ...list, items: [item, ...list.items] }, result: item.id };
 		}).then((id) => {
 			this.onCreated?.(id, created);
@@ -199,20 +203,31 @@ export class TodoStore {
 		source: TodoSource | null;
 		/** spec/todo-and-slack-inbox#todo-chat-tools: `todo_add`'s `remind`. */
 		remind?: TodoRemind;
+		/** spec/todo-and-slack-inbox#todo-event: what it waits for instead. */
+		on?: TodoEvent;
+		/** spec/todo-and-slack-inbox#todo-offer: an offer added once already answers with that to-do. */
+		offer?: string;
 	}): Promise<{ listId: string; listName: string; project: string | null; itemId: string }> {
 		// One add at a time picks or makes the list, so two adds into a missing list make it once.
 		return this.serial('add', async () => {
+			const lists = await this.lists(),
+				made = input.offer ? offeredTodo(lists, input.offer) : null;
+			if (made)
+				return {
+					listId: made.list.id,
+					listName: made.list.name,
+					project: made.list.project,
+					itemId: made.item.id,
+				};
 			const name = input.list?.trim() ? clip(input.list.trim(), todoLimits.name) : null;
 			const found =
-				pickTodoList(await this.lists(), input.project, name) ??
+				pickTodoList(lists, input.project, name) ??
 				(await this.createList(input.project, name ?? this.inboxName()));
-			const itemId = await this.createItem(
-				found.id,
-				input.title,
-				input.description,
-				input.source,
-				input.remind
-			);
+			const itemId = await this.createItem(found.id, input.title, input.description, input.source, {
+				...(input.remind ? { remind: input.remind } : {}),
+				...(input.on ? { on: input.on } : {}),
+				...(input.offer ? { offer: input.offer } : {}),
+			});
 			return { listId: found.id, listName: found.name, project: found.project, itemId };
 		});
 	}
@@ -236,18 +251,86 @@ export class TodoStore {
 					? { done: patch.done, doneAt: patch.done ? this.now().toISOString() : null }
 					: {}),
 			};
+			if (patch.done !== undefined && patch.done !== before.done) {
+				const { doneBy: _by, ...rest } = item;
+				item = rest;
+			}
 			if (patch.remind !== undefined) {
-				const { remind: _old, ...rest } = item;
-				item = patch.remind ? { ...rest, remind: patch.remind } : rest;
+				const { remind: _old, on, ...rest } = item;
+				// A time takes the place of a wait; a wait that is over stays, to say why the reminder went off (`Snooze`).
+				item = patch.remind
+					? { ...rest, ...(on?.outcome ? { on } : {}), remind: patch.remind }
+					: rest;
 			}
-			if (patch.done === true && !before.done && item.remind) {
-				const { remind, ...rest } = item;
-				const next = todoRemindAfterDone(remind, this.now().getTime());
-				item = next ? { ...rest, done: false, remind: next } : rest;
+			if (patch.on !== undefined) {
+				const { on: _old, ...rest } = item;
+				if (patch.on) {
+					const { remind: _time, ...plain } = rest;
+					item = { ...plain, on: patch.on };
+				} else item = rest;
 			}
+			if (patch.done === true && !before.done) item = this.finished(item);
 			const items = [...list.items];
 			items[index] = item;
 			return { list: { ...list, items }, result: item };
+		});
+	}
+	/** A checked item: its reminder and its wait go; a repeating reminder moves to its next time and the item stays open. */
+	private finished(item: TodoItem): TodoItem {
+		const { remind, on: _on, ...rest } = item;
+		const next = remind ? todoRemindAfterDone(remind, this.now().getTime()) : null;
+		return next ? { ...rest, done: false, remind: next } : rest;
+	}
+	/** spec/todo-and-slack-inbox#todo-task: `Make a task` made this task from the item; null when the item is gone. */
+	linkTask(listId: string, itemId: string, task: TodoTaskLink): Promise<TodoItem | null> {
+		return this.changeItem(listId, itemId, (item) => ({ ...item, task }));
+	}
+	/** spec/todo-and-slack-inbox#todo-task: the item's task is completed: it is checked, once, and says that an agent did it. */
+	completeByTask(listId: string, itemId: string) {
+		return this.changeItem(listId, itemId, (item) => {
+			if (!item.task || item.task.settled) return null;
+			const task = { ...item.task, settled: true as const };
+			if (item.done) return { ...item, task };
+			const done = this.finished({
+				...item,
+				task,
+				done: true,
+				doneAt: this.now().toISOString(),
+			});
+			return done.done ? { ...done, doneBy: 'agent' } : done;
+		});
+	}
+	/** spec/todo-and-slack-inbox#todo-event: the wait is over: from now on it is an ordinary reminder whose time has come. */
+	endWait(listId: string, itemId: string, outcome: TodoOutcome) {
+		return this.changeItem(listId, itemId, (item) =>
+			item.done || !item.on || item.on.outcome
+				? null
+				: {
+						...item,
+						on: { ...item.on, outcome },
+						remind: {
+							at: this.now().toISOString(),
+							timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+							repeat: null,
+							...(item.on.sound !== undefined ? { sound: item.on.sound } : {}),
+							firedAt: null,
+						},
+					}
+		);
+	}
+	/** One item changed in its list's turn; null from `change` leaves it as it is. */
+	private changeItem(
+		listId: string,
+		itemId: string,
+		change: (item: TodoItem) => TodoItem | null
+	): Promise<TodoItem | null> {
+		return this.edit(listId, (list) => {
+			const index = list.items.findIndex((item) => item.id === itemId),
+				item = index < 0 ? null : change(list.items[index]!);
+			return {
+				list: item ? { ...list, items: list.items.with(index, item) } : null,
+				result: item,
+			};
 		});
 	}
 	/**

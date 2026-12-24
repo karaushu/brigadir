@@ -240,6 +240,26 @@
 .actions:focus-within {
 	opacity: 1;
 }
+/* spec/todo-and-slack-inbox#todo-today: a part of Today — its name and count over its card. */
+.part {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 32px;
+	margin: 0 0 2px;
+	font-size: var(--text-13);
+	font-weight: 600;
+	color: var(--fg);
+}
+:not(.part) + .part {
+	margin-top: 14px;
+}
+.part small {
+	font-size: var(--text-12-5);
+	font-weight: 400;
+	color: var(--fg3);
+	font-variant-numeric: tabular-nums;
+}
 /* `Done` and its count: the whole line folds the done items. */
 .doneHead {
 	all: unset;

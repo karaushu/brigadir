@@ -5839,6 +5839,43 @@ const uk = {
 	'Reminder (event)': 'Нагадування',
 	'A to-do’s reminder went off.': 'Настав час нагадування справи.',
 	'The to-do is gone.': 'Справи вже немає.',
+	// spec/todo-and-slack-inbox#todo-event: a reminder that waits for something to happen.
+	'the PR': 'PR',
+	'Task completed (reminder)': 'задачу завершено',
+	'Task is gone (reminder)': 'задачі вже немає',
+	'{pr} merged (reminder)': '{pr} злито',
+	'{pr} closed (reminder)': '{pr} закрито',
+	'CI failed · {pr}': 'CI впав · {pr}',
+	'When the task is completed': 'Коли завершиться задача',
+	'When {pr} is merged': 'Коли зіллють {pr}',
+	'When CI fails · {pr}': 'Коли впаде CI · {pr}',
+	'At a time': 'За часом',
+	'On an event': 'За подією',
+	'A PR is merged': 'PR злито',
+	'A task is completed': 'Задачу завершено',
+	'CI fails': 'Впав CI',
+	'Task or PR': 'Задача або PR',
+	'Choose… (reminder)': 'Вибери…',
+	'No open tasks': 'Відкритих задач немає',
+	'No open tasks or PRs': 'Відкритих задач і PR немає',
+	'Open pull requests': 'Відкриті PR',
+	// spec/todo-and-slack-inbox#todo-today
+	'Overdue (to-dos)': 'Настав час',
+	'Next 7 days': 'Наступні 7 днів',
+	'Waiting for an event': 'Чекають на подію',
+	'Nothing for today': 'На сьогодні нічого немає',
+	'To-dos with a reminder are shown here.': 'Тут зʼявляються справи з нагадуваннями.',
+	'Due to-dos': 'Справи, яким настав час',
+	// spec/todo-and-slack-inbox#todo-when
+	'Reminder · {when}': 'Нагадування · {when}',
+	'Leave the time in the text': 'Залишити час у тексті',
+	// spec/todo-and-slack-inbox#todo-task, spec/todo-and-slack-inbox#todo-offer
+	'Done by agent': 'Зроблено агентом',
+	'Could not link the task to the to-do.': 'Не вдалося повʼязати задачу зі справою.',
+	'Added to Todo': 'Додано в Todo',
+	'Suggesting a to-do': 'Пропонує справу',
+	'Suggested a to-do': 'Запропонував справу',
+	'Could not suggest the to-do': 'Справу не запропоновано',
 	'Setting a reminder': 'Ставлю нагадування',
 	'Set a reminder': 'Поставив нагадування',
 	'Could not set the reminder': 'Не вдалося поставити нагадування',
@@ -6599,6 +6636,12 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Remove (reminder)': 'Remove',
 	'Reminder (sound)': 'Reminder',
 	'Reminder (event)': 'Reminder',
+	'Task completed (reminder)': 'task completed',
+	'Task is gone (reminder)': 'the task is gone',
+	'Choose… (reminder)': 'Choose…',
+	'{pr} merged (reminder)': '{pr} merged',
+	'{pr} closed (reminder)': '{pr} closed',
+	'Overdue (to-dos)': 'Due now',
 	'Bot token (field)': 'Bot token',
 	'App-level token (field)': 'App-level token',
 	'This week (row)': 'This week',
@@ -6874,7 +6917,13 @@ export function createTasksLabel(locale: Locale, count: number): string {
 	return `${locale === 'uk' ? 'Створити' : 'Create'} ${new Intl.NumberFormat(locale).format(count)} ${forms[form]}`;
 }
 /** spec/coordinator#all-projects: how many projects wait for the person, in the app's own words; four forms for uk. */
-export function coordinatorHeadline(locale: Locale, waiting: number): string {
+export function coordinatorHeadline(locale: Locale, waiting: number, todos = 0): string {
+	if (!waiting && todos) {
+		const count = todoCount(locale, todos);
+		return locale === 'uk'
+			? `${count} ${ukForm(todos, { one: 'чекає', few: 'чекають', many: 'чекають', other: 'чекають' })} на тебе`
+			: `${count} ${todos === 1 ? 'waits' : 'wait'} for you`;
+	}
 	if (!waiting) return locale === 'uk' ? 'Нічого не чекає на тебе' : 'Nothing waits for you';
 	const n = new Intl.NumberFormat(locale).format(waiting),
 		form = new Intl.PluralRules(locale).select(waiting) as 'one' | 'few' | 'many' | 'other';
@@ -7189,6 +7238,12 @@ export function locationCount(locale: Locale, count: number): string {
 }
 const ukForm = (count: number, forms: { one: string; few: string; many: string; other: string }) =>
 	(forms as Record<string, string>)[new Intl.PluralRules('uk').select(count)] ?? forms.many;
+/** spec/todo-and-slack-inbox#todo-today: «1 справа», «2 справи», «5 справ». */
+export function todoCount(locale: Locale, count: number): string {
+	const number = new Intl.NumberFormat(locale).format(count);
+	if (locale === 'en') return `${number} ${count === 1 ? 'to-do' : 'to-dos'}`;
+	return `${number} ${ukForm(count, { one: 'справа', few: 'справи', many: 'справ', other: 'справи' })}`;
+}
 /** spec/todo-and-slack-inbox#todo-reminder: `3 reminders missed` — «3 нагадування пропущено», «5 нагадувань пропущено». */
 export function remindersMissedCount(locale: Locale, count: number): string {
 	const number = new Intl.NumberFormat(locale).format(count);

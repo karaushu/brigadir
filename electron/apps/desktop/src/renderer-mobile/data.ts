@@ -26,7 +26,7 @@ const readers = {
 const asked = { notes: 0, schedules: 0, bots: 0, todo: 0 };
 /** To-do changes on their way: a read begun before one lands would put the old state back for a moment. */
 let writing = 0;
-async function reload(section: SectionModule) {
+export async function reload(section: SectionModule) {
 	if (!useMobile.getState().modules[section]) return;
 	const turn = ++asked[section];
 	try {

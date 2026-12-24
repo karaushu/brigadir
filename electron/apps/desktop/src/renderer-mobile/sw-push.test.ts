@@ -36,9 +36,22 @@ it('opens a task, a bot’s chat or the list of what waits, and nothing a push m
 	expect(await tap('bots/scout/')).toBe('/#/bots');
 	// A project may be called `bots`.
 	expect(await tap('bots/scout')).toBe('/#/t/bots/scout');
-	for (const key of ['bots/../x', 'bots/scout/a/b', 'other/scout/x', 'bots//'])
+	// A to-do's reminder opens the to-do; several missed ones, Today. A project may be called `todo` too.
+	expect(await tap('todo/todo-ab12/item-cd34')).toBe('/#/todo/todo-ab12/item-cd34');
+	expect(await tap('todo//')).toBe('/#/todo/today');
+	expect(await tap('todo/fix')).toBe('/#/t/todo/fix');
+	for (const key of [
+		'bots/../x',
+		'bots/scout/a/b',
+		'other/scout/x',
+		'bots//',
+		'todo/x/',
+		'todo/../x',
+	])
 		expect(await tap(key)).toBe('/');
 	windows.push({ postMessage: post, focus: async () => {} });
 	await tap('bots/scout/chat-1');
 	expect(post).toHaveBeenCalledExactlyOnceWith({ t: 'open-bot', key: 'bots/scout/chat-1' });
+	await tap('todo/todo-ab12/item-cd34');
+	expect(post).toHaveBeenLastCalledWith({ t: 'open-todo', key: 'todo/todo-ab12/item-cd34' });
 });

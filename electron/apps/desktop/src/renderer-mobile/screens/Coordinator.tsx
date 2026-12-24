@@ -14,9 +14,11 @@ import {
 	type Locale,
 	type Project,
 	type TaskKey,
+	type TodoEntry,
 } from '@brigadir/core';
 import { AwayCard } from '../../renderer/AwayCard';
-import { NowList } from '../../renderer/CoordinatorNow';
+import { NowList, NowSection } from '../../renderer/CoordinatorNow';
+import { DueTodoRow, dueTodos } from '../../renderer/DueTodos';
 import { DecidedList, useCoordinatorWork } from '../../renderer/CoordinatorWork';
 import { useBrigadirChat } from '../../renderer/brigadir-data';
 import {
@@ -140,6 +142,8 @@ function CoordinatorTalk({
 		/>
 	);
 }
+const openTodo = ({ list, item }: TodoEntry) =>
+	navigate({ screen: 'todo-list', listId: list.id, itemId: item.id });
 function Unopened({ retry, locale }: { retry(): void; locale: Locale }) {
 	return (
 		<div className={s.unopened} role="alert" data-size="l">
@@ -167,9 +171,15 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 			[project, tasks, prOf, waits, now]
 		),
 		away = useAway(project.id, facts, ready),
-		work = useCoordinatorWork(project.id, tasks);
+		work = useCoordinatorWork(project.id, tasks),
+		lists = useMobile((state) => state.todo),
+		todos = useMemo(() => dueTodos(lists, project.id), [lists, project.id]);
 	const counts = [
-		{ kind: 'waiting' as const, count: parts.needsYou.length, status: 'needs-you' as const },
+		{
+			kind: 'waiting' as const,
+			count: parts.needsYou.length + todos.length,
+			status: 'needs-you' as const,
+		},
 		{ kind: 'working' as const, count: parts.inProgress.length, status: 'working' as const },
 		{
 			kind: 'completed' as const,
@@ -213,6 +223,8 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 							size="l"
 							locale={locale}
 							parts={parts}
+							todos={todos}
+							onOpenTodo={openTodo}
 							work={work}
 							prOf={prOf}
 							waits={waits}
@@ -290,7 +302,9 @@ export function AllProjects({ locale }: { locale: Locale }) {
 		);
 	const written = useCoordinatorSummary(facts, ready && !offline),
 		away = useAway('*', seen, ready),
-		work = useCoordinatorWork('*', tasks);
+		work = useCoordinatorWork('*', tasks),
+		lists = useMobile((state) => state.todo),
+		todos = useMemo(() => dueTodos(lists, '*'), [lists]);
 	const nameOf = (id: string) => projects.find((project) => project.id === id)?.name ?? '',
 		waiting = rows.filter((row) => row.parts.needsYou.length).length;
 	return (
@@ -304,7 +318,7 @@ export function AllProjects({ locale }: { locale: Locale }) {
 						<h2>
 							{written?.summary.title ??
 								(rows.length
-									? coordinatorHeadline(locale, waiting)
+									? coordinatorHeadline(locale, waiting, todos.length)
 									: t(locale, 'Nothing in progress'))}
 						</h2>
 						{(written?.summary.text || !rows.length) && (
@@ -316,6 +330,26 @@ export function AllProjects({ locale }: { locale: Locale }) {
 					</header>
 					{away && (
 						<AwayCard {...away} locale={locale} now={now} projectName={nameOf} onOpen={openTask} />
+					)}
+					{todos.length > 0 && (
+						<NowSection
+							size="l"
+							label={t(locale, 'Due to-dos')}
+							count={todos.length}
+							locale={locale}
+							waits>
+							{todos.map((entry) => (
+								<DueTodoRow
+									key={entry.item.id}
+									entry={entry}
+									size="l"
+									locale={locale}
+									where={nameOf(entry.list.project ?? '') || undefined}
+									onOpen={() => openTodo(entry)}
+									onFailed={() => {}}
+								/>
+							))}
+						</NowSection>
 					)}
 					{rows.map((row) => (
 						<ProjectCard

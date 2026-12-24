@@ -35,6 +35,9 @@
 .section[data-waits] h3 {
 	color: var(--amber);
 }
+.section[data-waits] .row > svg:first-child {
+	color: var(--amber);
+}
 .row {
 	position: relative;
 	display: flex;
@@ -119,6 +122,15 @@
 	z-index: 1;
 	flex: none;
 	align-self: center;
+	display: flex;
+	gap: 6px;
+}
+.row[data-under] {
+	flex-wrap: wrap;
+}
+.row[data-under] > .action {
+	flex-basis: 100%;
+	padding-left: 25px;
 }
 /* spec/coordinator#coordinator-phone: the phone's text; a tap has no hover. */
 :root[data-touch] .list {

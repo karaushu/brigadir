@@ -46,6 +46,7 @@ import { FoldedMarkdown } from './FoldedMarkdown';
 import { MemoryNotice } from './MemoryNotice';
 import { useWorkspace } from './store';
 import { ReminderChip } from './TodoChips';
+import { TodoOfferCard } from './TodoOffer';
 import n from './NoteChat.module.css';
 import s from './BrigadirChat.module.css';
 
@@ -903,11 +904,15 @@ function BrigadirCardView({
 						{card.project ? `${card.project} › ` : ''}
 						{card.listName || t(locale, 'Untitled list')}
 					</small>
-					{card.remind && (
+					{(card.remind || card.on) && (
 						<span className={s.todoReminder}>
 							<ReminderChip
 								locale={locale}
-								item={{ done: false, remind: card.remind }}
+								item={{
+									done: false,
+									...(card.remind ? { remind: card.remind } : {}),
+									...(card.on ? { on: card.on } : {}),
+								}}
 								hint="Open list"
 								onOpen={() => useWorkspace.getState().openTodo(card.list, card.item)}
 							/>
@@ -919,6 +924,8 @@ function BrigadirCardView({
 				</Button>
 			</div>
 		);
+	if (card.type === 'todo-offer')
+		return <TodoOfferCard offer={card.offer} project={card.project} locale={locale} />;
 	if (card.type === 'event')
 		return (
 			<div className={s.setting} data-brigadir-card="event" data-tone={card.tone} data-size="m">

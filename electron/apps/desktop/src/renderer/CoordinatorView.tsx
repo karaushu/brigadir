@@ -16,6 +16,7 @@ import { useWorkspace } from './store';
 import { BrigadirChat } from './BrigadirChat';
 import { NowList, type NowProps } from './CoordinatorNow';
 import { useCoordinatorWork } from './CoordinatorWork';
+import { useDueTodos } from './DueTodos';
 import { lookFacts, useAway } from './coordinator-facts';
 import { showDecision } from './DecisionCard';
 import { useBotDirectory } from './bots-data';
@@ -85,7 +86,12 @@ export function CoordinatorView({
 			[project, tasks, prOf, waits, now]
 		),
 		away = useAway(project.id, facts, ready);
-	const work = useCoordinatorWork(project.id, tasks);
+	const work = useCoordinatorWork(project.id, tasks),
+		todos = useDueTodos(
+			project.id,
+			useWorkspace((state) => state.appearance.modules.todo)
+		),
+		needs = parts.needsYou.length + todos.length;
 	const list = (
 		<NowList
 			work={work}
@@ -99,6 +105,9 @@ export function CoordinatorView({
 			}
 			{...rest}
 			parts={parts}
+			todos={todos}
+			onOpenTodo={({ list, item }) => useWorkspace.getState().openTodo(list.id, item.id)}
+			onTodoFailed={() => toastError(t(locale, 'Could not save the to-do.'))}
 			decisionOf={(task) => waiting.find((card) => card.task.id === task.id)}
 			onDecision={(card) => {
 				setUnfolded(false);
@@ -112,9 +121,7 @@ export function CoordinatorView({
 				<div className={s.strip} data-size="s">
 					<span>
 						{[
-							parts.needsYou.length > 0 && (
-								<b key="you">{coordinatorCount(locale, 'waiting', parts.needsYou.length)}</b>
-							),
+							needs > 0 && <b key="you">{coordinatorCount(locale, 'waiting', needs)}</b>,
 							parts.inProgress.length > 0 &&
 								coordinatorCount(locale, 'working', parts.inProgress.length),
 							parts.completedToday.length > 0 &&

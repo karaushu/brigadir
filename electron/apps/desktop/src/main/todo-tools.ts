@@ -1,6 +1,14 @@
 import {
 	isSoundName,
 	isTodoRepeat,
+	isRecord,
+	todoEventAgentText,
+	todoEventKinds,
+	todoOfferFrom,
+	type AgentTask,
+	type TodoEvent,
+	type TodoEventKind,
+	type TodoOffer,
 	newTodoRemind,
 	todoListsText,
 	todoRemindText,
@@ -21,12 +29,53 @@ export type TodoToolStore = {
 		description: string;
 		source: null;
 		remind?: TodoRemind;
+		on?: TodoEvent;
 	}): Promise<{ listId: string; listName: string; project: string | null; itemId: string }>;
 	lists(): Promise<TodoList[]>;
-	/** `todo_remind` — sets, changes or (null) removes an item's reminder. */
-	setRemind(listId: string, itemId: string, remind: TodoRemind | null): Promise<unknown>;
+	/** `todo_remind` — sets, changes or (null) removes an item's reminder, by a time or by an event. */
+	setRemind(listId: string, itemId: string, reminder: TodoToolReminder | null): Promise<unknown>;
 };
 export type TodoToolProject = { id: string; name: string };
+/** A time, or an event to wait for (spec/todo-and-slack-inbox#todo-event). */
+export type TodoToolReminder = { remind: TodoRemind } | { on: TodoEvent };
+const reminderText = (reminder: TodoToolReminder) =>
+	'on' in reminder ? todoEventAgentText(reminder.on) : todoRemindText(reminder.remind, false);
+/** The reminder in a tool's arguments: `when` — an event of a task (`task` names it), else `at`; null — neither. */
+export async function todoToolReminder(
+	args: Record<string, unknown>,
+	task: (ref: string | null) => Promise<Pick<AgentTask, 'projectId' | 'id' | 'title'>>
+): Promise<TodoToolReminder | null> {
+	if (isRecord(args.when)) {
+		const event = args.when.event as TodoEventKind;
+		if (!todoEventKinds.includes(event))
+			throw new Error('when.event takes pr-merged, task-completed or ci-failed.');
+		const target = await task(
+			typeof args.when.task === 'string' && args.when.task.trim() ? args.when.task.trim() : null
+		);
+		return {
+			on: {
+				event,
+				project: target.projectId,
+				target: { kind: 'task', id: target.id, title: target.title.slice(0, 500) },
+			},
+		};
+	}
+	return args.at ? { remind: todoRemindOf(args.at, args.repeat, args.sound) } : null;
+}
+/** `todo_suggest`: the offer behind the card; throws what the agent should fix. */
+export function todoSuggestTool(
+	args: Record<string, unknown>,
+	key: string,
+	project: TodoToolProject | null
+): { offer: TodoOffer; text: string } {
+	if (isRecord(args.remind)) todoRemindOf(args.remind.at, args.remind.repeat, undefined);
+	const offer = todoOfferFrom(args, key, project?.id ?? null);
+	if (!offer) throw new Error('title is empty or too long.');
+	return {
+		offer,
+		text: `Offered «${offer.title}» (${project?.name ?? 'No project'}). It is not on a list: the person sees a card and decides.`,
+	};
+}
 
 /** A reminder from the agent's arguments — `at` ISO (a local time is the computer's), in the future; `sound` a sound's name or `none`. */
 export function todoRemindOf(at: unknown, repeat: unknown, sound: unknown): TodoRemind {
@@ -66,7 +115,12 @@ export function todoProjectOf(
 export async function todoAddTool(
 	store: TodoToolStore,
 	project: TodoToolProject | null,
-	input: { title: string; description: string; list: string | null; remind: TodoRemind | null }
+	input: {
+		title: string;
+		description: string;
+		list: string | null;
+		reminder: TodoToolReminder | null;
+	}
 ) {
 	if (!input.title.trim()) throw new Error('title is empty.');
 	const added = await store.addItem({
@@ -75,11 +129,11 @@ export async function todoAddTool(
 		title: input.title,
 		description: input.description,
 		source: null,
-		...(input.remind ? { remind: input.remind } : {}),
+		...input.reminder,
 	});
 	return {
 		added,
-		text: `Added to ${added.listName || 'Untitled list'} (${project?.name ?? 'No project'})${input.remind ? `, ${todoRemindText(input.remind, false)}` : ''}.`,
+		text: `Added to ${added.listName || 'Untitled list'} (${project?.name ?? 'No project'})${input.reminder ? `, ${reminderText(input.reminder)}` : ''}.`,
 	};
 }
 
@@ -87,7 +141,7 @@ export async function todoAddTool(
 export async function todoRemindTool(
 	store: TodoToolStore,
 	item: string,
-	remind: TodoRemind | null
+	remind: TodoToolReminder | null
 ): Promise<string> {
 	const lists = await store.lists(),
 		wanted = item.trim().toLowerCase(),
@@ -112,7 +166,7 @@ export async function todoRemindTool(
 	const { list, item: target } = found[0]!;
 	await store.setRemind(list.id, target.id, remind);
 	return remind
-		? `Reminder on «${target.title}»: ${todoRemindText(remind, false)}.`
+		? `Reminder on «${target.title}»: ${reminderText(remind)}.`
 		: `Removed the reminder of «${target.title}».`;
 }
 

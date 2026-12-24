@@ -2,7 +2,7 @@
  * One line at the foot of a list (spec/remote-access-and-mobile#phone-todo): Return or the button adds it and keeps the field and the
  * keyboard for the next one; words that were not saved come back.
  */
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { t, type Locale } from '@brigadir/core';
 import { Icon } from './Icon';
 import s from './Island.module.css';
@@ -12,12 +12,16 @@ export function LineField({
 	max,
 	locale,
 	add,
+	over,
 	data,
 }: {
 	label: string;
 	max: number;
 	locale: Locale;
 	add(text: string): Promise<boolean>;
+	/** Over the field: what the words being typed mean (a to-do's time). */ over?: (
+		text: string
+	) => ReactNode;
 	data: Record<`data-${string}`, string>;
 }) {
 	const [draft, setDraft] = useState('');
@@ -34,6 +38,7 @@ export function LineField({
 					if (!ok) setDraft((value) => value || text);
 				});
 			}}>
+			{over?.(draft)}
 			<div className={s.island} data-line>
 				<input
 					className={s.input}

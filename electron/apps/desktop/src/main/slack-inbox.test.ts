@@ -112,8 +112,10 @@ async function setup(
 		todo?: boolean;
 		reply?: boolean;
 		agent?: (prompt: string) => SlackInboxAgentResult;
+		/** How long a conversation must be quiet before the agent reads it. */ quietMs?: number;
 	} = {}
 ) {
+	const quietMs = options.quietMs ?? 5;
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-slack-inbox-'));
 	roots.push(root);
 	const { api, calls, search, history } = fakeApi(),
@@ -156,7 +158,7 @@ async function setup(
 			changed: (view) => views.push(view.waiting),
 			now: () => now,
 			summaryDelayMs: 10,
-			quietMs: 5,
+			quietMs,
 		});
 	const inbox = make();
 	disposers.push(() => inbox.dispose());
@@ -178,7 +180,7 @@ async function setup(
 		make,
 		setNow: (value: number) => (now = value),
 		settle: async () => {
-			await new Promise((resolve) => setTimeout(resolve, 30));
+			await new Promise((resolve) => setTimeout(resolve, quietMs + 25));
 			await inbox.settled();
 		},
 	};
@@ -256,7 +258,8 @@ describe('SlackInbox (spec/todo-and-slack-inbox#slack-inbox)', () => {
 		expect([again.answered, again.unread, again.agentState]).toEqual([true, 0, 'done']);
 	});
 	it('a DM’s day is one conversation; a burst gets one call of the agent', async () => {
-		const test = await setup();
+		// Longer than a slow machine takes between the burst's messages.
+		const test = await setup({ quietMs: 500 });
 		for (const [minute, text] of [
 			[1, 'привіт'],
 			[2, 'глянь PR з цінами'],

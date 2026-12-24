@@ -1,0 +1,13 @@
+{
+	"kind": "new",
+	"main": 4,
+	"glyph": "pr-branch",
+	"en": {
+		"title": "Pull requests as a queue",
+		"text": "The list starts with the ones that need you and gives the reason. The code, the conversation and the review are on one page."
+	},
+	"uk": {
+		"title": "PR як черга",
+		"text": "Список починається з тих, де потрібен ти, і називає причину. Код, розмова й ревʼю на одній сторінці."
+	}
+}

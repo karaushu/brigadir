@@ -8,6 +8,7 @@ import { cp, mkdir, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { join, relative } from 'node:path';
 import {
+	checkChangelog,
 	builderConfig,
 	pngIcon,
 	releasesRepo,
@@ -22,6 +23,7 @@ const publish = args.includes('--publish');
 if (publish) {
 	try {
 		releasesRepo({ publishing: true });
+		checkChangelog();
 	} catch (error) {
 		console.error(error instanceof Error ? error.message : String(error));
 		process.exit(1);

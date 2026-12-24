@@ -1,0 +1,13 @@
+{
+	"kind": "new",
+	"main": 1,
+	"glyph": "settings-appearance",
+	"en": {
+		"title": "New look",
+		"text": "Clearer text, calmer colors and the same cards and lists in every section, from Settings to Slack."
+	},
+	"uk": {
+		"title": "Новий вигляд",
+		"text": "Чіткіший текст, спокійніші кольори й однакові картки та списки в усіх розділах, від налаштувань до Slack."
+	}
+}

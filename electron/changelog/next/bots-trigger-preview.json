@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "schedule",
+	"en": {
+		"title": "Bot triggers show their rule",
+		"text": "The trigger editor states the rule in words and tries GitHub and Brigadir triggers on past events."
+	},
+	"uk": {
+		"title": "Тригери ботів показують правило",
+		"text": "Редактор описує правило словами, а тригери GitHub і Brigadir перевіряє на минулих подіях."
+	}
+}

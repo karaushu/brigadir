@@ -50,6 +50,7 @@ export * from './change-count';
 export * from './date-time';
 export * from './cli-updates';
 export * from './app-updates';
+export * from './changelog';
 export * from './keep-awake';
 
 export * from './settings';

@@ -118,11 +118,11 @@
 	text-overflow: ellipsis;
 }
 
-/* spec/composer#capsule-segments, in the composer's agent row: no box round them — each segment is a --tint chip of its own at the row's
-   height and radius (M 28 / 8, 9 px sides, 4 px apart), 12 px --fg2 with the model in --fg, no `·` between them; hover and open --tint2 under
-   --fg. ▾ is a narrow chip in --fg3 after the last segment. The capsule elsewhere (the Helper agent, a quick question) stays one box. */
+/* spec/composer#capsule-segments, in the composer's agent row: no box round them and no fill at rest — each segment is a chip of its own at the
+   row's height and radius (M 28 / 8, 9 px sides, 2 px apart), 12 px --fg2 with the model in --fg, no `·` between them; hover --hover under --fg,
+   the open one --tint2. ▾ is a narrow chip in --fg3 after the last segment. The capsule elsewhere (the Helper agent, a quick question) stays one box. */
 :global([data-composer-bar]) .capsule {
-	gap: 4px;
+	gap: 2px;
 	padding: 0;
 	background: none;
 	font-size: var(--text-12);
@@ -135,7 +135,6 @@
 	height: var(--c-h);
 	min-width: var(--c-h);
 	padding: 0 9px;
-	background-color: var(--tint);
 	border-radius: var(--c-r);
 }
 :global([data-composer-bar]) .entry[data-option-kind='model'] button {
@@ -146,7 +145,7 @@
 	height: 13px;
 }
 :global([data-composer-bar]) .capsule button:not(:disabled):hover {
-	background-color: var(--tint2);
+	background-color: var(--hover);
 }
 :global([data-composer-bar]) .capsule button[aria-expanded='true'],
 :global([data-composer-bar]) .compact.compact[aria-expanded='true'] {

@@ -3180,7 +3180,7 @@ export function Glyph({
 					/>
 				</svg>
 			);
-		// spec/sidebar#section-rail: the Tasks section — rows of tasks, each behind the circle of its state.
+		// spec/sidebar#section-rail: the Tasks section — a clipboard with a ticked job on it.
 		case 'tasks':
 			return (
 				<svg
@@ -3194,9 +3194,9 @@ export function Glyph({
 					strokeWidth="1.3"
 					strokeLinecap="round"
 					strokeLinejoin="round">
-					<circle cx="3.8" cy="4.4" r="2.1" fill="currentColor" stroke="none" />
-					<circle cx="3.8" cy="11.6" r="1.5" />
-					<path d="M8 3.2h5.6M8 5.6h3.2M8 10.4h5.6M8 12.8h3.2" />
+					<path d="M5.6 3.2H4.7A1.7 1.7 0 0 0 3 4.9v7.3a1.7 1.7 0 0 0 1.7 1.7h6.6a1.7 1.7 0 0 0 1.7-1.7V4.9a1.7 1.7 0 0 0-1.7-1.7h-.9" />
+					<rect x="5.6" y="1.9" width="4.8" height="2.6" rx="1" />
+					<path d="M5.7 9.3l1.6 1.6 3-3.4" />
 				</svg>
 			);
 		// Board card: the board/list symbols.

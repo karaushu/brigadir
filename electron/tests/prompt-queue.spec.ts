@@ -53,7 +53,10 @@ test('composer edits a durable queue, parks it across restart, pauses failures a
 		let page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Prompt queue fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Prompt queue fixture/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		let message = page.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(page.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0);
@@ -129,7 +132,10 @@ test('composer edits a durable queue, parks it across restart, pauses failures a
 		app = await launch();
 		page = await app.firstWindow();
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Prompt queue fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Prompt queue fixture/ })
+			.click();
 		message = page.getByRole('textbox', { name: 'Message', exact: true });
 		queue = page.getByRole('region', { name: 'Queued messages' });
 		await expect(queue.getByRole('listitem')).toHaveCount(3);

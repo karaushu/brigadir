@@ -54,7 +54,10 @@ test('activity shows a real tool diff and opens turn chips at their own checkpoi
 	let app = await launch();
 	try {
 		let page = await app.firstWindow();
-		await page.getByRole('button', { name: /Fix the Button focus ring/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Fix the Button focus ring/ })
+			.click();
 		async function checkpoint(id: number) {
 			await refreshChanges(page);
 			await expect
@@ -132,7 +135,10 @@ test('activity shows a real tool diff and opens turn chips at their own checkpoi
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 800));
-		await page.getByRole('button', { name: /Fix the Button focus ring/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Fix the Button focus ring/ })
+			.click();
 		const preview = page.getByRole('log', { name: 'Tool diff · Button.module.css', exact: true });
 		await expect(preview).toContainText('outline: none');
 		await expect(preview).toContainText('outline: 2px solid');
@@ -323,7 +329,10 @@ test('activity navigates grouped and virtual tools, parks collapse state and kee
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Activity navigation fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Activity navigation fixture/ })
+			.click();
 		const log = page.getByRole('log', { name: 'Conversation' });
 		const action = async (label: string) => {
 			await app.evaluate(({ Menu }, label) => {

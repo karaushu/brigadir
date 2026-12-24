@@ -80,7 +80,10 @@ test('completes a function with parentheses, pairs brackets, closes tags and fol
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Typing fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Typing fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		await page
 			.getByRole('tree', { name: 'Project files' })

@@ -23,7 +23,7 @@ export function AttentionPill({ count, label }: { count: number; label: string }
 		</span>
 	);
 }
-/** The same amber pill as a switch with its words, `4 waiting for you`: pressed, the list shows only those (spec/sidebar#task-grouping). */
+/** The same amber pill as a switch, named `4 waiting for you`: pressed, the list shows only those (spec/sidebar#task-grouping). */
 export function AttentionFilter({
 	count,
 	label,
@@ -42,9 +42,11 @@ export function AttentionFilter({
 			className={`${styles.projectAttention} ${styles.attentionFilter}`}
 			data-attention-filter
 			aria-pressed={on}
+			aria-label={label}
 			title={label}
 			onClick={onToggle}>
-			<span>{label}</span>
+			<Glyph name="sidebar-needs-mark" size={11} />
+			{count}
 		</button>
 	);
 }

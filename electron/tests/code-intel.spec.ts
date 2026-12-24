@@ -86,7 +86,10 @@ test('goes to definitions, completes, hovers, lists references, shows problems a
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Code intel fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Code intel fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		const tree = page.getByRole('tree', { name: 'Project files' });
 		await tree.getByRole('treeitem', { name: 'b.ts', exact: true }).dblclick();

@@ -74,7 +74,10 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		let page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Settings fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Settings fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		await page.getByRole('treeitem', { name: 'example.ts', exact: true }).dblclick();
 		const editor = page.getByRole('textbox', { name: 'File content' });
@@ -297,7 +300,10 @@ test('settings persist theme and restart language, retain dirty edits and match 
 				options?.callback?.();
 			};
 		});
-		await page.getByRole('button', { name: /Settings fixture/ }).click({ button: 'right' });
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Settings fixture/ })
+			.click({ button: 'right' });
 		await expect
 			.poll(() => app.evaluate(() => (globalThis as any).localizedMenu))
 			.toContain('Видалити задачу…');
@@ -352,7 +358,10 @@ test('accent swatches apply live, move by keyboard, keep the choice on failed sa
 		let page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Accent fixture task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Accent fixture task/ })
+			.click();
 		const html = page.locator('html');
 		await openSettings(app);
 		const dialog = page.getByRole('dialog', { name: 'Settings', exact: true }),
@@ -426,7 +435,10 @@ test('toolbar labels apply live, keep the preference when a narrow window drops 
 			const window = BrowserWindow.getAllWindows()[0]!;
 			window.setSize(1280, window.getSize()[1]!);
 		});
-		await page.getByRole('button', { name: /A readable task title/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /A readable task title/ })
+			.click();
 		const toolbar = page.locator('header[data-labels]');
 		await openSettings(app);
 		const dialog = page.getByRole('dialog', { name: 'Settings', exact: true }),
@@ -464,7 +476,10 @@ test('toolbar labels apply live, keep the preference when a narrow window drops 
 		app = await launch();
 		page = await app.firstWindow();
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /A readable task title/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /A readable task title/ })
+			.click();
 		await expect(page.locator('header[data-labels]')).toHaveAttribute('data-labels', 'true');
 		expect(errors).toEqual([]);
 	} finally {
@@ -486,7 +501,10 @@ test('installed fonts apply per surface, keep editor history and terminal identi
 			(await page.evaluate(() => window.brigadir.readSettings())).settings;
 		const menu = (id: string) =>
 			app.evaluate(({ Menu }, id) => Menu.getApplicationMenu()!.getMenuItemById(id)!.click(), id);
-		await page.getByRole('button', { name: /Typography fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Typography fixture/ })
+			.click();
 		const initial = await page.evaluate(() => window.brigadir.readAppearance());
 		expect(initial.fonts?.fonts.map((font) => font.family)).toContain('Menlo');
 		await openPanelTab(page, 'files');

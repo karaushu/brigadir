@@ -107,7 +107,10 @@ test('the task window opens as it was closed: groups, tabs, widths, panel, hot e
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 900)
 		);
-		await page.getByRole('button', { name: /Surface fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Surface fixture/ })
+			.click();
 		// A diff to keep: b.ts changed after the first snapshot.
 		await refreshChanges(page);
 		await expect
@@ -329,7 +332,10 @@ test('the first frame of the task is already the restored layout @area:shell', a
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 900)
 		);
-		await page.getByRole('button', { name: /Paint fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Paint fixture/ })
+			.click();
 		// Not the default: a new task opens without the panel (spec/task-window-workspace#layout-switch) and with the shared chat width.
 		await openPanelTab(page, 'files');
 		// The chat has a width (and its handle) beside the work area, which comes with its first tab (spec/task-window-workspace#empty-work-area).
@@ -453,7 +459,10 @@ test('mixed documents keep drafts and keyboard navigation across task switches @
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Documents first/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Documents first/ })
+			.click();
 		await page.getByRole('textbox', { name: 'Message', exact: true }).fill('Keep the chat draft.');
 		await refreshChanges(page);
 		await expect
@@ -508,10 +517,16 @@ test('mixed documents keep drafts and keyboard navigation across task switches @
 		await expect(compact).toHaveAttribute('aria-expanded', 'false');
 		await expect(note).toBeHidden();
 		await expect(page.getByRole('button', { name: 'Add note', exact: true })).toBeHidden();
-		await page.getByRole('button', { name: /Documents second/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Documents second/ })
+			.click();
 		// spec/task-window-workspace#layout-switch: the second task's work area is on screen too, with no tabs of its own.
 		await expect(tabs.getByRole('tab')).toHaveCount(0);
-		await page.getByRole('button', { name: /Documents first/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Documents first/ })
+			.click();
 		await expect(tabs.getByRole('tab')).toHaveCount(2);
 		await expect(diff).toBeVisible();
 		await expect(compact).toHaveAttribute('aria-expanded', 'false');
@@ -562,7 +577,10 @@ test('mixed documents keep drafts and keyboard navigation across task switches @
 			'Keep the chat draft.'
 		);
 		// Another task opens with its own layout: a new one has no panel (spec/task-window-workspace#layout-switch).
-		await page.getByRole('button', { name: /Documents second/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Documents second/ })
+			.click();
 		await expect(page.locator('[data-task-chat]')).toBeVisible();
 		await expect(page.getByRole('complementary', { name: 'Changes', exact: true })).toHaveCount(0);
 		expect(errors).toEqual([]);
@@ -573,7 +591,10 @@ test('mixed documents keep drafts and keyboard navigation across task switches @
 			env: { ...env, BRIGADIR_DATA_DIR: data },
 		});
 		const reopened = await app.firstWindow();
-		await reopened.getByRole('button', { name: /Documents first/ }).click();
+		await reopened
+			.locator('aside')
+			.getByRole('button', { name: /Documents first/ })
+			.click();
 		await expect(reopened.locator('[data-columns="3"]')).toBeVisible();
 		await expect(reopened.getByRole('radio', { name: 'Chat', exact: true })).toHaveCount(0);
 	} finally {
@@ -748,7 +769,10 @@ test('task chrome preserves drafts and panel state per task; Search Everywhere t
 		const composer = page.getByRole('textbox', { name: 'Message', exact: true });
 		await composer.fill('Also check the disabled Button.');
 		// spec/task-window-workspace#layout-switch: each task keeps its own Layout; another task opens without the panel and gets it, this one comes back without.
-		await page.getByRole('button', { name: /Review the API changes/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Review the API changes/ })
+			.click();
 		await expect(page.getByRole('complementary', { name: 'Changes', exact: true })).toHaveCount(0);
 		await showPanel(page);
 		await expect(page.getByRole('complementary', { name: 'Changes', exact: true })).toHaveCount(1);

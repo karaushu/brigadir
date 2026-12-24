@@ -100,7 +100,10 @@ test('chat links: bare and Markdown URLs open the system browser, paths and code
 				(globalThis as any).openedExternal.push(url);
 			};
 		});
-		await page.getByRole('button', { name: /Chat links fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Chat links fixture/ })
+			.click();
 		const log = page.getByRole('log', { name: 'Conversation' });
 		// The path links settle after the existence check; the screenshots wait for them.
 		await expect(log.getByRole('button', { name: 'src/foo.ts:3', exact: true })).toHaveCount(1);
@@ -193,7 +196,10 @@ test('chat links: a path tail opens its file, a folder shows in Files @area:chat
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Chat folders fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Chat folders fixture/ })
+			.click();
 		const log = page.getByRole('log', { name: 'Conversation' }),
 			header = log.getByRole('button', { name: 'Header/index.tsx:2', exact: true }),
 			folder = log.getByRole('button', { name: 'docs/domains/dashboard', exact: true });
@@ -278,7 +284,10 @@ for (const browserModule of [true, false])
 					(globalThis as any).openedExternal.push(url);
 				};
 			});
-			await page.getByRole('button', { name: /Local links fixture/ }).click();
+			await page
+				.locator('aside')
+				.getByRole('button', { name: /Local links fixture/ })
+				.click();
 			const log = page.getByRole('log', { name: 'Conversation' }),
 				panel = page.getByRole('region', { name: 'Browser', exact: true }),
 				url = page.url();
@@ -361,7 +370,10 @@ test('transcript links verified project paths and tool targets, preserves dirty 
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /File links fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /File links fixture/ })
+			.click();
 		const log = page.getByRole('log', { name: 'Conversation' }),
 			plain = log.getByRole('button', { name: 'src/plain.ts:5', exact: true });
 		await expect(plain).toHaveCount(2);
@@ -461,7 +473,10 @@ test('a failed file open is a toast with the file, Retry, ×2 and Esc; no sticky
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Toasts fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Toasts fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		const tree = page.getByRole('tree', { name: 'Project files' }),
 			region = page.locator('[data-toast-region]');
@@ -581,7 +596,10 @@ for (const module of [true, false])
 					(globalThis as any).openedExternal.push(url);
 				};
 			});
-			await page.getByRole('button', { name: /Links fixture/ }).click();
+			await page
+				.locator('aside')
+				.getByRole('button', { name: /Links fixture/ })
+				.click();
 			const log = page.getByRole('log', { name: 'Conversation' }),
 				opened = () => app.evaluate(() => (globalThis as any).openedExternal as string[]);
 			const tabs = page.getByRole('tablist', { name: 'Pull request', exact: true });
@@ -683,7 +701,10 @@ test('console menu: a PR link opens in the PR panel (spec/terminal-and-cli-agent
 				state.options?.callback?.();
 				state.menu = null;
 			}, label);
-		await page.getByRole('button', { name: /Console links fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Console links fixture/ })
+			.click();
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!.getMenuItemById('terminal')!.click()
 		);

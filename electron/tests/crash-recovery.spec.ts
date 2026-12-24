@@ -88,7 +88,10 @@ test('a console that throws leaves the chat and the panel working and shows agai
 	const root = await fixture();
 	const { app, page } = await launch(root, { crash: 'console' });
 	try {
-		await page.getByRole('button', { name: /Crash fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Crash fixture/ })
+			.click();
 		// spec/task-window-workspace#work-area: ⇧⌘Y opens a terminal tab of the work area.
 		await app.evaluate(
 			({ Menu }, label) =>
@@ -147,7 +150,9 @@ test('the window screen reloads the window and its details disclose the stack @a
 		await page.waitForTimeout(300);
 		await page.screenshot({ animations: 'disabled', path: info.outputPath('window-details.png') });
 		await crash.getByRole('button', { name: 'Reload the window' }).click();
-		await expect(page.getByRole('button', { name: /Crash fixture/ })).toBeVisible();
+		await expect(
+			page.locator('aside').getByRole('button', { name: /Crash fixture/ })
+		).toBeVisible();
 		await expect(crash).toHaveCount(0);
 	} finally {
 		await app.close();
@@ -159,13 +164,19 @@ test('a task window that throws keeps the sidebar; the next task opens @area:she
 	const root = await fixture();
 	const { app, page } = await launch(root, { crash: 'task' });
 	try {
-		await page.getByRole('button', { name: /Crash fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Crash fixture/ })
+			.click();
 		const crash = page.locator('[data-crash="task"]');
 		await expect(crash.getByRole('heading', { name: 'Task window error' })).toBeVisible();
 		await themes(app, page, (theme) =>
 			page.screenshot({ animations: 'disabled', path: info.outputPath(`task-${theme}.png`) })
 		);
-		await page.getByRole('button', { name: /Other task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Other task/ })
+			.click();
 		await expect(crash).toHaveCount(0);
 		await expect(page.getByRole('textbox', { name: 'Message' })).toBeVisible();
 	} finally {
@@ -179,7 +190,10 @@ test('the browser and the panel fall in their own columns @area:shell @serial', 
 		const root = await fixture();
 		const { app, page } = await launch(root, { crash: surface });
 		try {
-			await page.getByRole('button', { name: /Crash fixture/ }).click();
+			await page
+				.locator('aside')
+				.getByRole('button', { name: /Crash fixture/ })
+				.click();
 			// spec/task-window-workspace#work-area: the browser falls in its tab of the work area; the panel in the panel.
 			if (surface === 'browser')
 				await app.evaluate(({ Menu }) =>
@@ -230,7 +244,10 @@ test('a chunk the build no longer has reloads the window once, then explains @ar
 		if (/^TerminalPanel-.*\.js$/.test(file)) await rm(join(assets, file));
 	const { app, page } = await launch(root, { app: copy });
 	try {
-		await page.getByRole('button', { name: /Crash fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Crash fixture/ })
+			.click();
 		await app.evaluate(
 			({ Menu }, label) =>
 				Menu.getApplicationMenu()!
@@ -245,7 +262,10 @@ test('a chunk the build no longer has reloads the window once, then explains @ar
 			)
 			.toBe(1);
 		await page.waitForLoadState('load');
-		await page.getByRole('button', { name: /Crash fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Crash fixture/ })
+			.click();
 		if (!(await page.locator('[data-tool=terminal]').count()))
 			await app.evaluate(
 				({ Menu }, label) =>
@@ -269,7 +289,9 @@ test('a lost renderer process reloads the window on its own @area:shell @serial'
 	const root = await fixture();
 	const { app, page } = await launch(root);
 	try {
-		await expect(page.getByRole('button', { name: /Crash fixture/ })).toBeVisible();
+		await expect(
+			page.locator('aside').getByRole('button', { name: /Crash fixture/ })
+		).toBeVisible();
 		await app.evaluate(({ webContents }) =>
 			webContents
 				.getAllWebContents()

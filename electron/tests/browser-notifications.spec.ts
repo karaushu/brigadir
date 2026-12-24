@@ -68,7 +68,10 @@ test('spec/browser-and-simulator#notifications: the page asks in the strip, the 
 	try {
 		const page = await app.firstWindow();
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1600, 950));
-		await page.getByRole('button', { name: /Notify fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Notify fixture/ })
+			.click();
 		await page.evaluate(() =>
 			window.brigadir.terminalCommand({ projectId: 'project', id: 'task' }, { kind: 'list' })
 		);

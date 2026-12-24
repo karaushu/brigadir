@@ -95,7 +95,10 @@ test('the packaged app starts its host and helpers from Contents/Resources/servi
 				{ timeout: 15000 }
 			)
 			.toBe(true);
-		await page.getByRole('button', { name: /Packaged fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Packaged fixture/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		await expect(page.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0, {
 			timeout: 30000,

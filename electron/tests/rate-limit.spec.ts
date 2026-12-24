@@ -51,7 +51,10 @@ test('structured quota blocks composer, preserves draft and FIFO, resets once an
 		let page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Quota fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Quota fixture/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		let message = page.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(message).toHaveAttribute('aria-busy', 'false');
@@ -148,7 +151,10 @@ test('structured quota blocks composer, preserves draft and FIFO, resets once an
 		app = await launch();
 		page = await app.firstWindow();
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Quota fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Quota fixture/ })
+			.click();
 		message = page.getByRole('textbox', { name: 'Повідомлення', exact: true });
 		await expect(message).toBeDisabled();
 		banner = page.locator('[data-rate-chip]');

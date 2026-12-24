@@ -174,7 +174,10 @@ test('calls in a row fold into one group: count · tools · file chip · errors 
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 800));
-		await page.getByRole('button', { name: /Fix kit Button focus ring/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Fix kit Button focus ring/ })
+			.click();
 		const log = page.getByRole('log', { name: 'Conversation' }),
 			groups = log.locator('[data-tool-group]');
 		await expect(groups).toHaveCount(2);
@@ -612,7 +615,10 @@ test('a subagent is its own block on its launch place: header, live call or answ
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 800));
-		await page.getByRole('button', { name: /Map the demo repo/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Map the demo repo/ })
+			.click();
 		const log = page.getByRole('log', { name: 'Conversation' }),
 			blocks = log.locator('[data-subagent]');
 		await expect(blocks).toHaveCount(4);

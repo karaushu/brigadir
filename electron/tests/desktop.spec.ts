@@ -114,11 +114,17 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 		await application.evaluate(({ nativeTheme }) => {
 			nativeTheme.themeSource = 'light';
 		});
-		await page.getByRole('button', { name: /Build the Electron app/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Build the Electron app/ })
+			.click();
 		await expect(
 			page.getByRole('heading', { name: 'Build the Electron app', exact: true })
 		).toBeVisible();
-		await page.getByRole('button', { name: /Another project task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Another project task/ })
+			.click();
 		await expect(
 			page.getByRole('heading', { name: 'Another project task', exact: true })
 		).toBeVisible();
@@ -127,7 +133,10 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				.getByRole('complementary', { name: 'Projects', exact: true })
 				.getByRole('button', { pressed: true })
 		).toHaveCount(1);
-		await page.getByRole('button', { name: /Build the Electron app/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Build the Electron app/ })
+			.click();
 		expect(
 			await page.evaluate(() => ({
 				node: typeof (window as unknown as { require?: unknown }).require,
@@ -489,6 +498,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'readPullRequestFiles',
 				'readPullRequestLinkUrl',
 				'readPullRequestPageUrl',
+				'readPullRequestProposals',
 				'readPullRequestReview',
 				'readPullRequestReviewStates',
 				'readPullRequestSummary',
@@ -656,12 +666,14 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'stopConflictAgent',
 				'stopNoteChat',
 				'stopPullRequestSummary',
+				'stopPullRequestThreads',
 				'stopQuickQuestion',
 				'stopRelaySummary',
 				'stopRemotePairing',
 				'stopTaskReview',
 				'submitAgentLoginCode',
 				'submitPullRequestReview',
+				'suggestPullRequestThreads',
 				'suggestPullRequestVerdict',
 				'summarizeRelay',
 				'surfaceFlushed',

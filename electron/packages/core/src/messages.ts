@@ -5512,6 +5512,8 @@ const uk = {
 	'Agent’s last words': 'Останні слова агента',
 	'After the merge': 'Після мерджу',
 	'The agent has not answered yet.': 'Агент ще не відповів.',
+	'This task has no plan.': 'У цій задачі немає плану.',
+	'Steps done: {n}': 'Виконано кроків: {n}',
 	'#{n} into {base}': '#{n} у {base}',
 	'Completed (task)': 'Завершена',
 	// spec/pull-requests-and-ci#pr-queue: PR mode on the project screen.

@@ -98,6 +98,7 @@ test('Markdown shows rendered in the editor and the diff, keeps the place and to
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page
+			.locator('aside')
 			.getByRole('button', { name: /Markdown docs/ })
 			.first()
 			.click();

@@ -77,7 +77,10 @@ test('a task host survives app.close and exits when its data dir is deleted @are
 	let pid = 0;
 	try {
 		const page = await app.firstWindow();
-		await page.getByRole('button', { name: /Orphan fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Orphan fixture/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		await expect(page.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0);
 		await expect(page.getByRole('textbox', { name: 'Message', exact: true })).toHaveAttribute(
@@ -130,7 +133,10 @@ test('an idle host stops unnoticed and the next message resumes the same session
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Idle fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Idle fixture/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		const message = page.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(page.getByRole('button', { name: 'Start', exact: true })).toHaveCount(0);
@@ -141,8 +147,11 @@ test('an idle host stops unnoticed and the next message resumes the same session
 		// The selected task never stops; another task selected, it stops after the (shortened) idle time like Stop, status kept.
 		await page.waitForTimeout(3000);
 		expect((await journal()).at(-1)!.event.kind).not.toBe('host.stopped');
-		await page.getByRole('button', { name: /Other task/ }).click();
-		await expect(page.getByRole('button', { name: /Other task/ })).toHaveAttribute(
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Other task/ })
+			.click();
+		await expect(page.locator('aside').getByRole('button', { name: /Other task/ })).toHaveAttribute(
 			'aria-pressed',
 			'true'
 		);
@@ -157,12 +166,14 @@ test('an idle host stops unnoticed and the next message resumes the same session
 				)
 			)
 			.toBe(false);
-		await expect(page.getByRole('button', { name: /Idle fixture/ })).toHaveAttribute(
-			'data-status',
-			'done'
-		);
+		await expect(
+			page.locator('aside').getByRole('button', { name: /Idle fixture/ })
+		).toHaveAttribute('data-status', 'done');
 		// Opening the task starts nothing and shows no recovery banner; the composer stays usable.
-		await page.getByRole('button', { name: /Idle fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Idle fixture/ })
+			.click();
 		await expect(message).toBeEnabled();
 		await expect(page.getByRole('log')).toContainText('world');
 		await page.waitForTimeout(1000);

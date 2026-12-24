@@ -290,7 +290,10 @@ test('CLI launch names the provider, restores Resume, and handles pending/error/
 				return {};
 			});
 		});
-		await page.getByRole('button', { name: /CLI fresh/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /CLI fresh/ })
+			.click();
 		const stage = page.locator('[data-agent-launch]');
 		// Pending: no action until the terminal list answers.
 		await expect(stage).toBeVisible();
@@ -302,7 +305,10 @@ test('CLI launch names the provider, restores Resume, and handles pending/error/
 		await expect(stage.getByRole('alert')).toBeVisible();
 		await stage.getByRole('button', { name: 'Retry', exact: true }).click();
 		await expect(stage.getByRole('button', { name: 'Start Codex', exact: true })).toBeVisible();
-		await page.getByRole('button', { name: /CLI saved/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /CLI saved/ })
+			.click();
 		// A saved session offers Resume with the task's provider.
 		const resume = stage.getByRole('button', { name: 'Resume Claude Code', exact: true });
 		await expect(resume).toBeVisible();
@@ -376,7 +382,10 @@ test('a new CLI task that main is starting shows Starting, then its agent termin
 				agentId = item.id;
 			};
 		});
-		await page.getByRole('button', { name: /CLI new/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /CLI new/ })
+			.click();
 		const stage = page.locator('[data-agent-launch]');
 		await expect(stage).toBeVisible();
 		await expect(stage.getByRole('button')).toHaveCount(0);

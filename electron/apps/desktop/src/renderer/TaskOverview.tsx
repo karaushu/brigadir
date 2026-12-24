@@ -1,8 +1,11 @@
-import type { ReactNode } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import {
 	checksState,
+	planLineCount,
+	planLinesLabel,
 	relativeAge,
 	t,
+	taskPlan,
 	taskPRStageText,
 	taskTimeline,
 	type AgentTask,
@@ -13,11 +16,13 @@ import {
 	type PRThread,
 	type PullRequestDetail,
 	type TaskMoment,
+	type TaskPlan,
 	type TaskPR,
 } from '@brigadir/core';
 import { reviewReason } from './review-reason';
 import { usePRReview } from './pr-review';
 import { commentLine } from './PRThreads';
+import { PlanBody } from './PlanApproval';
 import { Avatar, ChecksGlyph } from './PullRequestPanel';
 import { taskActivityText } from './task-line';
 import { taskPRWaits, useTaskPR, useTaskPRs } from './task-pr';
@@ -35,6 +40,7 @@ type Props = {
 	task: AgentTask;
 	records: readonly EventRecord[];
 	locale: Locale;
+	/** The work tree's state, for the links in the plan. */ revision: number;
 	/** The agent's last words, as the chat draws them. */ answer: ReactNode;
 	/** The composer floats over the page's end. */ bottomInset: number;
 	openChat(): void;
@@ -75,23 +81,86 @@ const reviewerStates: Record<string, MessageKey> = {
 	CHANGES_REQUESTED: 'Changes requested',
 };
 
-function Page({
-	task,
-	records,
-	locale,
-	answer,
-	bottomInset,
-	openChat,
-	pr,
-	refKey,
-	detail,
-	failed = false,
-}: Props & {
-	pr: TaskPR | null;
-	refKey: PRRefKey | null;
-	detail: PullRequestDetail | null;
-	failed?: boolean;
-}) {
+const planStates: Partial<Record<TaskPlan['state'], MessageKey>> = {
+	waiting: 'Plan for approval',
+	approved: 'The plan is approved',
+	revision: 'Plan in revision',
+};
+/** spec/task-window#overview-plan: always there; a click opens the whole plan in place. */
+function Plan({ task, records, locale, revision }: Props) {
+	const plan = useMemo(() => taskPlan(records), [records]),
+		[open, setOpen] = useState(false),
+		toggle = () => setOpen((value) => !value);
+	if (!plan)
+		return (
+			<section data-overview="plan">
+				<h2>{t(locale, 'Plan')}</h2>
+				<p className={s.note}>{t(locale, 'This task has no plan.')}</p>
+			</section>
+		);
+	const state = planStates[plan.state];
+	return (
+		<SummaryBlock title={t(locale, 'Plan')} data-overview="plan">
+			<ListRow
+				tall
+				lead={
+					<ListLead>
+						<Glyph name={plan.state === 'steps' ? 'plan' : 'plan-document'} size={15} />
+					</ListLead>
+				}
+				title={plan.title}
+				detail={
+					plan.state === 'steps'
+						? t(locale, 'Steps done: {n}').replace('{n}', `${plan.done}/${plan.total}`)
+						: [state && t(locale, state), planLinesLabel(locale, planLineCount(plan.text))]
+								.filter(Boolean)
+								.join(' · ')
+				}
+				control={
+					<Button disclosure aria-expanded={open} onClick={toggle}>
+						{t(locale, open ? 'Collapse plan' : 'Open')}
+					</Button>
+				}
+				onActivate={toggle}
+				below={
+					open && (
+						<div className={s.plan}>
+							<PlanBody
+								id={`overview-plan-${task.id}`}
+								text={plan.text}
+								task={task}
+								locale={locale}
+								revision={revision}
+								folded={false}
+							/>
+						</div>
+					)
+				}
+			/>
+		</SummaryBlock>
+	);
+}
+
+function Page(
+	props: Props & {
+		pr: TaskPR | null;
+		refKey: PRRefKey | null;
+		detail: PullRequestDetail | null;
+		failed?: boolean;
+	}
+) {
+	const {
+		task,
+		records,
+		locale,
+		answer,
+		bottomInset,
+		openChat,
+		pr,
+		refKey,
+		detail,
+		failed = false,
+	} = props;
 	const [{ prHanded }] = useTaskState(task),
 		{ byTask, reviews } = useTaskPRs();
 	const url = refKey && task.pullRequests?.[refKey.scopeId]?.url,
@@ -205,6 +274,7 @@ function Page({
 						/>
 					</SummaryBlock>
 				)}
+				<Plan {...props} />
 				{failed && (
 					<p className={s.note} role="status">
 						{t(locale, 'Could not read the pull request.')}

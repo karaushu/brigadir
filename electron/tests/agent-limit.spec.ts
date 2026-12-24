@@ -73,7 +73,10 @@ test('concurrency limit queues starts beyond the limit, survives restart, promot
 				id
 			);
 		};
-		await page.getByRole('button', { name: /Holder task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Holder task/ })
+			.click();
 		await action('settings');
 		const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
 		await dialog.getByRole('tab', { name: 'Agents', exact: true }).click();
@@ -100,7 +103,7 @@ test('concurrency limit queues starts beyond the limit, survives restart, promot
 		const form = page.getByRole('dialog', { name: 'New task', exact: true });
 		await form.getByRole('textbox', { name: 'Message', exact: true }).fill('Second prompt');
 		await form.getByRole('button', { name: 'Start', exact: true }).click();
-		const second = page.getByRole('button', { name: /Second prompt/ });
+		const second = page.locator('aside').getByRole('button', { name: /Second prompt/ });
 		await expect(second).toHaveAttribute('aria-pressed', 'true');
 		await expect(
 			page.getByRole('status').filter({ hasText: 'Waiting for a free slot.' })
@@ -128,15 +131,24 @@ test('concurrency limit queues starts beyond the limit, survives restart, promot
 		app = await launch();
 		page = await app.firstWindow();
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Second prompt/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Second prompt/ })
+			.click();
 		await expect(
 			page.getByRole('status').filter({ hasText: 'Waiting for a free slot.' })
 		).toBeVisible();
-		await page.getByRole('button', { name: /Holder task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Holder task/ })
+			.click();
 		await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
 		await page.getByRole('button', { name: 'Stop', exact: true }).click();
 		// The freed slot promotes the queued task, which receives its stored first prompt.
-		await page.getByRole('button', { name: /Second prompt/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Second prompt/ })
+			.click();
 		await expect(page.getByRole('log')).toContainText('world', { timeout: 30000 });
 		await expect(page.getByRole('log')).toContainText('Second prompt');
 		expect(JSON.parse(await readFile(join(data, 'launch-queue.json'), 'utf8')).queue).toEqual([]);

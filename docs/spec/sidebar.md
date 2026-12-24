@@ -10,9 +10,8 @@ requests, Notes, Schedules) and carries the global tools (notifications, Remote,
 
 ```
 ┌rail┬─ strip (traffic lights · toggle) ─────────┐  ← one 48 px strip, --hair hairline under rail and list
-│ ▦  │ [Filter tasks ……………………]  [≡]               │  ← text filter + «Filter by status»
-│    │ [By project|Together]    (2 waiting for you) │  ← grouping, and who waits for the person
-│ ⑂  │ ▦ All projects               ⌂3  [+📁]       │  ← 36 px row: all-projects board, archive, add project
+│ ▦  │ [Filter tasks ………………]  [▭|☰]  [≡]          │  ← text filter, grouping, «Filter by status»
+│ ⑂  │ ▦ All projects         (!2)  ⌂3  [+📁]       │  ← 36 px row: all-projects board, waiting, archive, add project
 │ ✎  │ ──────────────────────────────────────────── │  ← --hair line over every project
 │ ◷  │ ◼ web-app                  (!2)  ⌂3   +      │  ← 40 px project header; on hover ◼ becomes ⌄
 │    │  In progress · 2                             │  ← section heading
@@ -171,10 +170,11 @@ Popovers from the foot open with `Popover side="right"`: 12 px right of the tile
 - `Filter tasks` — shared `ui/SearchField`, always visible. `View ▸ Filter tasks` (`⌥⌘⇧F`, command `sidebar-filter`;
   `Ctrl+Alt+Shift+T` on Windows/Linux) shows the sidebar and focuses and selects the field. In the field, Esc clears the
   text; Esc on an empty field moves focus to the main area. `⌘F` stays the find of the focused surface.
-- `Filter by status` button beside it — see [Status filter](#status-filter).
+- [Task grouping](#task-grouping) and the `Filter by status` button beside it — see [Status filter](#status-filter).
 - `All projects` row, 36 px, margin `2px 8px 10px`, radius 8, glyph 16, text 13.5 / 500, its tail 6 px from the row's right
   edge: whole-row hover `--hover`, selected `--sel` while the all-projects board is open.
-  Its tail: the archive counter (opens the Archive window for all projects) and `Add a project…` (folder-plus).
+  Its tail: the [waiting pill](#task-grouping), the archive counter (opens the Archive window for all
+  projects) and `Add a project…` (folder-plus).
 - `Add a project…` adds the folder to the persisted project list and selects it; adding an already listed project just
   selects it. Several open projects are the normal case, not a mode.
 
@@ -182,15 +182,17 @@ Popovers from the foot open with `Popover side="right"`: 12 px right of the tile
 
 ### Grouping: by project or together
 
-A row under the filter (M, padding `0 8px 6px`): the segments `By project` / `Together` (`Task grouping`), and at its end the amber
-pill `N waiting for you`.
+Two glyph segments in the filter row, between the field and `Filter by status` (`Task grouping`): `folder` for `By project`,
+`list-bullets` for `Together`; the names are their tooltips and accessible names. The field takes the rest of the row, also at
+the sidebar's smallest width.
 
 - `By project` (default): project groups, each with its own [sections](#task-sections).
 - `Together`: one set of sections with the tasks of every project; no project groups. A row carries its project's name in the title
   line, before the provider glyph (11 px, `--fg3`, at most 38 % of the line). `All projects` and its `Add a project…` stay above.
 - The choice is one for the app and persists (`grouping` in `sidebar.json`).
-- `N waiting for you` counts the live tasks in `needs-you` across projects and is absent at zero. A click sets the
-  [status filter](#status-filter) `Needs you`, a second click clears it; pressed, it has an `--amber` ring.
+- The waiting pill in the `All projects` row is the amber mark and a count, named `N waiting for you`. It counts the live tasks in
+  `needs-you` across projects and is absent at zero. A click sets the [status filter](#status-filter) `Needs you`, a second
+  click clears it; pressed, it has an `--amber` ring.
 
 <a id="hierarchy"></a>
 ### Hierarchy

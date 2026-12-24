@@ -61,7 +61,10 @@ test('console opens without an agent, parks output and closes its real PTY @area
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Terminal fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Terminal fixture/ })
+			.click();
 		// spec/task-window-workspace#work-area: ⇧⌘Y opens a terminal tab in the work area when the task has none.
 		const viewItem = (label: string) =>
 			app.evaluate(
@@ -408,7 +411,10 @@ test('the console grid stays inside its area at every window height (spec/termin
 	const app = await launch(root, data, shell(root));
 	try {
 		const page = await app.firstWindow();
-		await page.getByRole('button', { name: /Fit fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Fit fixture/ })
+			.click();
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!
 				.items.find((item) => item.label === 'View')!
@@ -535,7 +541,10 @@ test('execute output uses one read-only terminal, bounded tail, measured duratio
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setSize(1280, 1000)
 		);
-		await page.getByRole('button', { name: /Tool terminal fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Tool terminal fixture/ })
+			.click();
 		const log = page.getByRole('log', { name: 'Conversation' }),
 			failed = log.locator('details').filter({ has: page.locator('summary [title="pnpm test"]') });
 		await expect(failed).toHaveAttribute('open', '');

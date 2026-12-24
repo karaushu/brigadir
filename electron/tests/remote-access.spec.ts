@@ -27,7 +27,9 @@ test('pairs a device by code, connects it, covers the machine and revokes it @ar
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(`studio: ${error.message}`));
 		client.on('pageerror', (error) => errors.push(`ThinkPad: ${error.message}`));
-		await expect(page.getByRole('button', { name: /Remote fixture task/ })).toBeVisible();
+		await expect(
+			page.locator('aside').getByRole('button', { name: /Remote fixture task/ })
+		).toBeVisible();
 		// spec/appearance#evolution-redesign: with access off there is no Remote button in the bar.
 		const chip = page.locator('[data-remote-chip="idle"] button');
 		await expect(chip).toHaveCount(0);
@@ -179,7 +181,9 @@ test('the remote access module switches off whole @area:settings', async () => {
 	const app = await launch(at, await freePorts());
 	try {
 		const page = await app.firstWindow();
-		await expect(page.getByRole('button', { name: /Module fixture/ })).toBeVisible();
+		await expect(
+			page.locator('aside').getByRole('button', { name: /Module fixture/ })
+		).toBeVisible();
 		expect(
 			await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('connect'))
 		).toBeNull();
@@ -346,7 +350,9 @@ test('the machine asks the device to show its menus, dialogs and folders, and ta
 		await expect(box).toContainText('Remote fixture task');
 		await box.getByRole('button', { name: 'Cancel', exact: true }).click();
 		await expect(box).toHaveCount(0);
-		await expect(page.getByRole('button', { name: /Remote fixture task/ })).toBeVisible();
+		await expect(
+			page.locator('aside').getByRole('button', { name: /Remote fixture task/ })
+		).toBeVisible();
 
 		// The chip's «Choose a folder on studio…»: the folder browser of the machine, «New folder…», then a project.
 		await remote.locator('[data-remote-chip] button').first().click();

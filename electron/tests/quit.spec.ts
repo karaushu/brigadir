@@ -85,7 +85,10 @@ async function cleanup(root: string) {
 /** Streams one turn and opens a console, so a host, its client and a PTY exist before the quit. */
 async function use(app: ElectronApplication) {
 	const page = await app.firstWindow();
-	await page.getByRole('button', { name: /Quit fixture/ }).click();
+	await page
+		.locator('aside')
+		.getByRole('button', { name: /Quit fixture/ })
+		.click();
 	await page.getByRole('button', { name: 'Start', exact: true }).click();
 	const message = page.getByRole('textbox', { name: 'Message', exact: true });
 	await expect(message).toHaveAttribute('aria-busy', 'false');
@@ -146,7 +149,9 @@ for (const how of ['SIGTERM', 'app.quit'] as const) {
 			const reopened = app.waitForEvent('window');
 			await app.evaluate(({ app }) => app.emit('activate'));
 			const page = await reopened;
-			await expect(page.getByRole('button', { name: /Quit fixture/ })).toBeVisible();
+			await expect(
+				page.locator('aside').getByRole('button', { name: /Quit fixture/ })
+			).toBeVisible();
 			const elapsed = await quit(app, how);
 			expect(log.join('')).not.toContain('[quit]');
 			expect(elapsed, log.join('')).toBeLessThan(5000);

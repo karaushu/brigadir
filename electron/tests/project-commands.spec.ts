@@ -76,7 +76,10 @@ test('project commands run from the toolbar and Search Everywhere as console tab
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Commands fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Commands fixture/ })
+			.click();
 		const toolbar = page
 			.getByRole('banner', { name: 'View' })
 			.or(page.locator('header[aria-label="View"]'));

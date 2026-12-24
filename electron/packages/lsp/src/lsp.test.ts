@@ -209,6 +209,18 @@ async function fakeIntel(
 }
 
 describe('code intel with a fake server', () => {
+	it('resolves an item of a list the server forgot through a new list (spec/editor-code-intelligence#typescript-features)', async () => {
+		const intel = await fakeIntel('stale-list');
+		const root = await project({ 'a.php': '<?php\n  al' });
+		const file = join(root, 'a.php');
+		await intel.open('task', file, root, '<?php\n  al');
+		const list = await intel.completion('task', file, 0, 10, { kind: 'invoked' });
+		const item = list!.items.find((entry) => entry.label === 'alpha')!;
+		expect(await intel.resolveCompletion('task', file, 0, list!.list, item.id)).toEqual({
+			detail: 'alpha of list 2',
+			edits: [],
+		});
+	});
 	it('syncs incremental changes, rejects stale versions and forwards problems', async () => {
 		const problems: [string, CodeProblem[]][] = [];
 		const intel = await fakeIntel('normal', problems);
@@ -459,6 +471,8 @@ describe('fallback by name', () => {
 	});
 });
 
+/** The real servers on a busy machine: the app's own limits drop a slow answer, which here would read as a missing one. */
+const patientLimits = { start: 60_000, request: 30_000, completion: 30_000 };
 describe('bundled TypeScript server', () => {
 	it('auto-imports a runnable relative path in a standalone Node ESM file', async () => {
 		const require = createRequire(resolve('packages/lsp/package.json'));
@@ -475,6 +489,7 @@ describe('bundled TypeScript server', () => {
 				tsserver: join(dirname(require.resolve('typescript/package.json')), 'lib/tsserver.js'),
 			},
 			node: process.execPath,
+			limits: patientLimits,
 			searchPath: '',
 			fallback: noFallback,
 			onProblems() {},
@@ -512,6 +527,7 @@ describe('bundled TypeScript server', () => {
 		const intel = new CodeIntel({
 			typescript: { cli, tsserver },
 			node: process.execPath,
+			limits: patientLimits,
 			searchPath: '',
 			fallback: noFallback,
 			onProblems: (_owner, absolute, _version, list) => {
@@ -600,6 +616,7 @@ describe('bundled TypeScript server', () => {
 		const intel = new CodeIntel({
 			typescript: { cli, tsserver },
 			node: process.execPath,
+			limits: patientLimits,
 			searchPath: '',
 			installPollMs: 40,
 			fallback: noFallback,
@@ -637,6 +654,7 @@ describe('bundled TypeScript server', () => {
 		const intel = new CodeIntel({
 			typescript: { cli, tsserver },
 			node: process.execPath,
+			limits: patientLimits,
 			searchPath: '',
 			fallback: noFallback,
 			onProblems: () => {},

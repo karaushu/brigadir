@@ -140,7 +140,7 @@ it('deletes its session after an answer and after a cancel, without waiting for 
 	const cwd = await mkdtemp(join(tmpdir(), 'brigadir-one-shot-delete-'));
 	try {
 		const events = async (log: string) => {
-			for (let attempt = 0; attempt < 40; attempt++) {
+			for (let attempt = 0; attempt < 200; attempt++) {
 				const lines = await readFile(log, 'utf8').then(
 					(text) =>
 						text
@@ -174,8 +174,7 @@ it('deletes its session after an answer and after a cancel, without waiting for 
 			sessionId: 'fixture-session',
 		});
 		const cancelled = join(cwd, 'cancelled.jsonl'),
-			controller = new AbortController(),
-			started = Date.now();
+			controller = new AbortController();
 		const pending = oneShotText({
 			cwd,
 			prompt: 'hold',
@@ -185,9 +184,16 @@ it('deletes its session after an answer and after a cancel, without waiting for 
 				args: [resolve('packages/transport/fixtures/agent.mjs'), 'normal', cancelled],
 			},
 		});
-		setTimeout(() => controller.abort(), 300);
-		await expect(pending).rejects.toThrow('cancelled');
-		expect(Date.now() - started).toBeLessThan(2000);
+		// Handled at once: a failed start must not become an unhandled rejection during the wait.
+		const outcome = expect(pending).rejects.toThrow('cancelled');
+		// The cancel comes mid-turn: once the agent has the prompt, however long its process took to start.
+		await expect
+			.poll(() => readFile(cancelled, 'utf8').catch(() => ''))
+			.toContain('"event":"prompt"');
+		const stopped = Date.now();
+		controller.abort();
+		await outcome;
+		expect(Date.now() - stopped).toBeLessThan(2000);
 		expect((await events(cancelled)).some((line) => line.event === 'delete')).toBe(true);
 		// An agent without `sessionCapabilities.delete` is not asked.
 		const kept = join(cwd, 'kept.jsonl');

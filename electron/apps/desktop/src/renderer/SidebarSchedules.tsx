@@ -5,15 +5,17 @@ import {
 	t,
 	type AgentTask,
 	type Locale,
+	type MessageKey,
 	type Project,
+	type ScheduleState,
 	type ScheduleSummary,
 } from '@brigadir/core';
-import { useSchedules } from './SchedulesScreen';
-import { stateGlyph, stateText } from './schedule-view';
+import { useScheduleEdit, useSchedules } from './SchedulesScreen';
+import { nextText, runView, stateGlyph, stateText } from './schedule-view';
 import { SearchField } from './ui/PanelSearch';
 import { Button, IconButton } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
-import { ProjectIcon, projectToneStyle } from './ui/ProjectIcon';
+import { ListGroup, ListRow } from './ui/SectionList';
 import { MenuItem, MenuPopover } from './ui/Popover';
 import { toastError } from './ui/Toast';
 import { SkeletonRows } from './ui/Loading';
@@ -21,16 +23,23 @@ import styles from './App.module.css';
 import s from './SidebarSchedules.module.css';
 
 type Filter = 'all' | 'active' | 'paused';
+/** The groups in the order a person looks: what waits, what runs, what is to come, what stands. */
+const scheduleGroups: { id: string; name: MessageKey; states: ScheduleState[] }[] = [
+	{ id: 'needs-you', name: 'Needs you', states: ['ask', 'failed'] },
+	{ id: 'running', name: 'Running now (schedule)', states: ['running'] },
+	{ id: 'scheduled', name: 'Scheduled (group)', states: ['scheduled'] },
+	{ id: 'paused', name: 'Paused', states: ['paused'] },
+	{ id: 'done', name: 'Completed', states: ['done'] },
+];
 /**
  * spec/notifications-slack-notes-and-schedules#schedules: the sidebar of the Schedules section — the filter with All · Active ·
- * Paused, `All schedules · N`, then each project's schedules as the task rows are drawn (rule 17): the state's glyph, the
- * name, «rule · state». Hover covers the row (rule 15) and raises Run now · Pause · ⋯ over it.
+ * Paused, `All schedules · N`, then the schedules grouped by state (spec/sidebar#section-list): when it runs next and how the last run
+ * went, then «rule · project». Hover covers the row (rule 15) and raises Run now · Pause · ⋯ over it.
  */
 export function SidebarSchedules({
 	locale,
 	projects,
 	tasks,
-	colors,
 	selected,
 	onSelect,
 	onNew,
@@ -38,7 +47,6 @@ export function SidebarSchedules({
 	locale: Locale;
 	projects: Project[];
 	tasks: AgentTask[];
-	colors: Map<string, number>;
 	selected: { projectId: string; id: string } | 'all' | null;
 	onSelect(schedule: { projectId: string; id: string } | 'all'): void;
 	onNew(): void;
@@ -57,8 +65,14 @@ export function SidebarSchedules({
 				item.name.toLowerCase().includes(needle) ||
 				item.task.prompt.toLowerCase().includes(needle))
 	);
-	const groups = projects
-		.map((project) => ({ project, rows: shown.filter((item) => item.projectId === project.id) }))
+	const names = new Map(projects.map((project) => [project.id, project.name]));
+	const groups = scheduleGroups
+		.map((group) => ({
+			...group,
+			rows: shown.filter(
+				(item) => names.has(item.projectId) && group.states.includes(scheduleState(item, tasks))
+			),
+		}))
 		.filter((group) => group.rows.length);
 	return (
 		<>
@@ -130,59 +144,36 @@ export function SidebarSchedules({
 				) : !groups.length ? (
 					<p className={styles.muted}>{t(locale, 'No matches')}</p>
 				) : (
-					groups.map(({ project, rows }) => {
-						const shut = collapsed.includes(project.id),
-							toggle = () =>
+					groups.map(({ id, name, rows }) => (
+						<ListGroup
+							key={id}
+							locale={locale}
+							name={t(locale, name)}
+							count={rows.length}
+							shut={collapsed.includes(id)}
+							onFold={() =>
 								setCollapsed((list) =>
-									shut ? list.filter((item) => item !== project.id) : [...list, project.id]
-								);
-						return (
-							<section key={project.id} className={styles.project} data-open={!shut}>
-								<div
-									className={styles.projectHeader}
-									style={projectToneStyle(project, colors.get(project.id) ?? 0)}>
-									<button
-										className={styles.projectCollapse}
-										aria-label={`${t(locale, shut ? 'Expand project' : 'Collapse project')} · ${project.name}`}
-										aria-expanded={!shut}
-										onClick={toggle}>
-										<Glyph name="sidebar-chevron" size={10} />
-									</button>
-									<span className={styles.projectIconButton} aria-hidden="true">
-										<ProjectIcon project={project} slot={colors.get(project.id) ?? 0} size={22} />
-									</span>
-									<h3 title={project.path}>
-										<button className={styles.projectSelect} aria-expanded={!shut} onClick={toggle}>
-											{project.name}
-										</button>
-									</h3>
-									<span className={styles.sectionGroupCount}>{rows.length}</span>
-								</div>
-								<div
-									className={styles.projectDisclosure}
-									data-open={!shut}
-									inert={shut}
-									aria-hidden={shut}>
-									<div>
-										{rows.map((item) => (
-											<ScheduleRow
-												key={item.id}
-												locale={locale}
-												schedule={item}
-												tasks={tasks}
-												selected={
-													selected !== 'all' &&
-													selected?.projectId === item.projectId &&
-													selected.id === item.id
-												}
-												onOpen={() => onSelect({ projectId: item.projectId, id: item.id })}
-											/>
-										))}
-									</div>
-								</div>
-							</section>
-						);
-					})
+									list.includes(id) ? list.filter((item) => item !== id) : [...list, id]
+								)
+							}
+							data-schedule-group={id}>
+							{rows.map((item) => (
+								<ScheduleRow
+									key={`${item.projectId}/${item.id}`}
+									locale={locale}
+									schedule={item}
+									project={names.get(item.projectId)!}
+									tasks={tasks}
+									selected={
+										selected !== 'all' &&
+										selected?.projectId === item.projectId &&
+										selected.id === item.id
+									}
+									onOpen={() => onSelect({ projectId: item.projectId, id: item.id })}
+								/>
+							))}
+						</ListGroup>
+					))
 				)}
 			</div>
 		</>
@@ -192,12 +183,14 @@ export function SidebarSchedules({
 function ScheduleRow({
 	locale,
 	schedule,
+	project,
 	tasks,
 	selected,
 	onOpen,
 }: {
 	locale: Locale;
 	schedule: ScheduleSummary;
+	/** Its project's name. */ project: string;
 	tasks: AgentTask[];
 	selected: boolean;
 	onOpen(): void;
@@ -205,72 +198,94 @@ function ScheduleRow({
 	const [menu, setMenu] = useState(false);
 	const more = useRef<HTMLButtonElement>(null);
 	const state = scheduleState(schedule, tasks),
-		{ tone } = stateGlyph[state],
-		// spec/notifications-slack-notes-and-schedules#schedules: a once waiting for its time shows the clock.
-		glyph =
-			state === 'scheduled' && schedule.rule.kind === 'once' ? 'clock' : stateGlyph[state].glyph;
+		last = schedule.lastRun && runView(locale, schedule.lastRun, schedule, tasks),
+		// A run that went well says so by its mark; the words are for one that did not happen.
+		result =
+			last?.glyph.name === 'check-skipped' &&
+			`${last.label[0]!.toLocaleLowerCase(locale)}${last.label.slice(1)}`;
 	const fail = () => toastError(t(locale, 'Could not start the run.'));
 	const { projectId, id } = schedule;
 	return (
-		<div className={s.row} data-state={state} data-sidebar-schedule={id}>
-			<button
-				className={styles.task}
-				aria-pressed={selected}
+		<>
+			<ListRow
+				glyph={state === 'paused' ? 'pause' : schedule.rule.kind === 'once' ? 'clock' : 'schedule'}
+				tone={
+					state === 'ask'
+						? 'amber'
+						: state === 'failed'
+							? 'red'
+							: state === 'running'
+								? 'accent'
+								: 'neutral'
+				}
 				title={schedule.name}
+				dim={schedule.paused}
+				waiting={state === 'ask'}
+				state={stateText(locale, state, schedule)}
+				stateTone={
+					state === 'ask'
+						? 'amber'
+						: state === 'failed'
+							? 'red'
+							: state === 'running'
+								? 'accent'
+								: undefined
+				}
+				text={
+					state === 'scheduled'
+						? result
+							? t(locale, 'last time: {result}').replace('{result}', result)
+							: undefined
+						: state === 'failed'
+							? nextText(locale, schedule)
+							: undefined
+				}
+				note={[
+					schedule.botTrigger && t(locale, 'By {bot}').replace('{bot}', schedule.botTrigger.name),
+					schedule.rule.kind === 'once'
+						? t(locale, 'Once')
+						: describeRule(locale, schedule.rule, schedule.timeZone),
+					project,
+				]
+					.filter(Boolean)
+					.join(' · ')}
+				mark={
+					state === 'ask' || state === 'failed' || state === 'running'
+						? { name: stateGlyph[state].glyph, tone: stateGlyph[state].tone }
+						: last?.glyph
+				}
+				selected={selected}
+				data-sidebar-schedule={id}
+				data-state={state}
 				onClick={onOpen}
 				onContextMenu={(event) => {
 					event.preventDefault();
 					setMenu(true);
-				}}>
-				<span className={styles.noteGlyph} style={{ color: tone }}>
-					<Glyph name={glyph} size={14} />
-				</span>
-				<span className={styles.taskCopy}>
-					<span className={`${styles.taskHead} ${s.head}`}>
-						<span className={styles.taskTitle} data-paused={schedule.paused || undefined}>
-							{schedule.name}
-						</span>
-					</span>
-					<small className={styles.prLine}>
-						{schedule.botTrigger &&
-							t(locale, 'By {bot}').replace('{bot}', schedule.botTrigger.name) + ' · '}
-						{describeRule(locale, schedule.rule, schedule.timeZone)}
-						{' · '}
-						<span
-							style={
-								state === 'scheduled' || state === 'done' || state === 'paused'
-									? undefined
-									: { color: tone }
+				}}
+				actions={
+					<>
+						<IconButton
+							label={t(locale, 'Run now')}
+							onClick={() => void window.brigadir.runScheduleNow(projectId, id).catch(fail)}>
+							<Glyph name="resume" size={12} />
+						</IconButton>
+						<IconButton
+							label={t(locale, schedule.paused ? 'Resume (schedule)' : 'Pause')}
+							onClick={() =>
+								void window.brigadir.setSchedulePaused(projectId, id, !schedule.paused).catch(fail)
 							}>
-							{stateText(locale, state, schedule)}
-						</span>
-					</small>
-				</span>
-			</button>
-			<span className={s.actions}>
-				<IconButton
-					size="s"
-					label={t(locale, 'Run now')}
-					onClick={() => void window.brigadir.runScheduleNow(projectId, id).catch(fail)}>
-					<Glyph name="resume" size={12} />
-				</IconButton>
-				<IconButton
-					size="s"
-					label={t(locale, schedule.paused ? 'Resume (schedule)' : 'Pause')}
-					onClick={() =>
-						void window.brigadir.setSchedulePaused(projectId, id, !schedule.paused).catch(fail)
-					}>
-					<Glyph name={schedule.paused ? 'schedule' : 'pause'} size={12} />
-				</IconButton>
-				<IconButton
-					ref={more}
-					size="s"
-					label={t(locale, 'More')}
-					aria-expanded={menu}
-					onClick={() => setMenu(true)}>
-					<Glyph name="more" size={12} />
-				</IconButton>
-			</span>
+							<Glyph name={schedule.paused ? 'schedule' : 'pause'} size={12} />
+						</IconButton>
+						<IconButton
+							ref={more}
+							label={t(locale, 'More')}
+							aria-expanded={menu}
+							onClick={() => setMenu(true)}>
+							<Glyph name="more" size={12} />
+						</IconButton>
+					</>
+				}
+			/>
 			<MenuPopover
 				open={menu}
 				onClose={() => setMenu(false)}
@@ -290,10 +305,15 @@ function ScheduleRow({
 					}>
 					{t(locale, schedule.paused ? 'Resume (schedule)' : 'Pause')}
 				</MenuItem>
-				<MenuItem icon={<Glyph name="edit" size={14} />} onSelect={onOpen}>
+				<MenuItem
+					icon={<Glyph name="edit" size={14} />}
+					onSelect={() => {
+						onOpen();
+						useScheduleEdit.setState({ id });
+					}}>
 					{t(locale, 'Edit schedule…')}
 				</MenuItem>
 			</MenuPopover>
-		</div>
+		</>
 	);
 }

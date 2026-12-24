@@ -29,6 +29,7 @@ export function ListRow({
 	wrap,
 	onActivate,
 	onHover,
+	open,
 	line,
 }: {
 	lead?: ReactNode | undefined;
@@ -44,6 +45,8 @@ export function ListRow({
 	/** The second line wraps instead of ending in «…». */ wrap?: boolean | undefined;
 	onActivate?: (() => void) | undefined;
 	onHover?: ((inside: boolean) => void) | undefined;
+	/** The row opens something: a button over the whole of it with this name; `control` stands above it. */ open?:
+		{ label: string; run(): void } | undefined;
 	/** Data attributes of the row line, for tests and styles. */ line?: Record<
 		`data-${string}`,
 		string | boolean | undefined
@@ -63,11 +66,12 @@ export function ListRow({
 				data-tall={tall || undefined}
 				data-compact={compact || undefined}
 				data-dim={dim || undefined}
-				data-interactive={onActivate ? true : undefined}
+				data-interactive={onActivate || open ? true : undefined}
 				onClick={activate}
 				onMouseEnter={onHover && (() => onHover(true))}
 				onMouseLeave={onHover && (() => onHover(false))}
 				{...line}>
+				{open && <button className={s.open} aria-label={open.label} onClick={open.run} />}
 				{lead}
 				<span className={s.name} data-wrap={wrap || undefined}>
 					<span className={s.title}>{title}</span>

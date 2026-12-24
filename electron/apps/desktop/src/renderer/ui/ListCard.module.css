@@ -49,6 +49,20 @@
 .line[data-interactive]:active {
 	background-color: var(--tint2);
 }
+/* The button of a row that opens something lies over it; what stands at the row's end is raised above. */
+.open {
+	all: unset;
+	position: absolute;
+	inset: 0;
+}
+.open:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--accent);
+}
+.open ~ button,
+.open ~ :not(.name) button {
+	position: relative;
+	z-index: 1;
+}
 /* The lead mark: a 32 px raised tile of radius 8 (--segment-on, its shadow) with the 16 px glyph in --fg2. */
 .lead {
 	display: grid;

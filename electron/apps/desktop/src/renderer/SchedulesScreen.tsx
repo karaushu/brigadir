@@ -1,11 +1,12 @@
-import { RunLine, runStyles } from './ui/RunRow';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { create } from 'zustand';
 import {
 	describeRule,
 	formatSlot,
+	projectColors,
 	scheduleState,
 	t,
+	upcomingRuns,
 	type AgentTask,
 	type Locale,
 	type Project,
@@ -13,18 +14,23 @@ import {
 	type ScheduleSummary,
 } from '@brigadir/core';
 import { Button, IconButton, Segments, Switch } from './ui/Controls';
-import { TextInput } from './ui/Input';
+import { TextArea, TextInput } from './ui/Input';
 import { Glyph } from './ui/Glyph';
 import { ProjectIcon } from './ui/ProjectIcon';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { MenuItem, MenuPopover } from './ui/Popover';
-import { ScheduleEditor, type ScheduleTiming } from './ui/ScheduleEditor';
+import { missedHints, ScheduleEditor, type ScheduleTiming } from './ui/ScheduleEditor';
 import { showToast, toastError } from './ui/Toast';
 import s from './SchedulesScreen.module.css';
 import { SkeletonText } from './ui/Loading';
 import { EmptyState } from './ui/EmptyState';
-import { ProjectTitlebar, TitlebarTools } from './ProjectBoard';
-import { nextText, runsByDay, runView, stateGlyph, stateText } from './schedule-view';
+import { ScreenHead } from './ui/ScreenHead';
+import { ModalDialog } from './ui/ModalDialog';
+import { ListRow } from './ui/ListCard';
+import { StatusTile } from './ui/StatusTile';
+import { SummaryBlock, SummaryColumns, SummaryFact, SummaryPage } from './ui/SummaryPage';
+import { TitlebarTools } from './ProjectBoard';
+import { nextText, runView, stateGlyph, stateText } from './schedule-view';
 
 /** spec/notifications-slack-notes-and-schedules#schedules: every schedule, one shared read kept fresh by `schedules:changed` and a minute's tick; null until the first read. */
 const useScheduleList = create<{ list: ScheduleSummary[] | null }>(() => ({ list: null }));
@@ -58,9 +64,9 @@ export function useSchedules() {
 	return useScheduleList((state) => state.list);
 }
 /**
- * spec/notifications-slack-notes-and-schedules#schedules: the main area of the Schedules section. A schedule — its header with Run
- * now · Pause · Edit, the facts, the prompt and the runs by day; Edit opens the editor as a column on the right, every
- * change saved at once. `All schedules` — the table of every schedule with its switch.
+ * spec/notifications-slack-notes-and-schedules#schedule-ui: the main area of the Schedules section. A schedule — its head with Run
+ * now · Pause · Edit, what runs or waits now, what the agent does and the runs, with short facts beside them; Edit opens the
+ * dialog. `All schedules` — the table of every schedule with its switch.
  */
 export function SchedulesScreen({
 	locale,
@@ -88,70 +94,35 @@ export function SchedulesScreen({
 			: (schedules?.find(
 					(item) => item.projectId === selected.projectId && item.id === selected.id
 				) ?? null);
-	// spec/sidebar#section-rail: the section's title strip — its name, the live agents and search — over the schedule or the table.
-	const titlebar = (
-		<ProjectTitlebar title={t(locale, 'Schedules')}>
-			<TitlebarTools locale={locale} onSearch={onSearch} />
-		</ProjectTitlebar>
-	);
+	const tools = <TitlebarTools locale={locale} onSearch={onSearch} plain />;
 	if (!schedules)
 		return (
 			<>
-				{titlebar}
+				<ScreenHead title={t(locale, 'Schedules')} tools={tools} />
 				<SkeletonText lines={8} />
 			</>
 		);
-	if (!schedules.length)
-		return (
-			<>
-				{titlebar}
-				<ScheduleTable
-					locale={locale}
-					schedules={schedules}
-					projects={projects}
-					tasks={tasks}
-					onSelect={onSelect}
-					onNew={onNew}
-				/>
-			</>
-		);
-	if (selected !== 'all' && !schedule)
-		return (
-			<>
-				{titlebar}
-				<EmptyState glyph="schedule" title={t(locale, 'No schedules')}>
-					<Button appearance="primary" onClick={onNew}>
-						<Glyph name="plus" size={13} />
-						{t(locale, 'New schedule')}
-					</Button>
-				</EmptyState>
-			</>
-		);
 	return schedule ? (
-		<>
-			{titlebar}
-			<ScheduleView
-				key={`${schedule.projectId}/${schedule.id}`}
-				locale={locale}
-				schedule={schedule}
-				projects={projects}
-				tasks={tasks}
-				onOpenTask={onOpenTask}
-				onGone={() => onSelect('all')}
-			/>
-		</>
+		<ScheduleView
+			key={`${schedule.projectId}/${schedule.id}`}
+			locale={locale}
+			schedule={schedule}
+			projects={projects}
+			tasks={tasks}
+			tools={tools}
+			onOpenTask={onOpenTask}
+			onGone={() => onSelect('all')}
+		/>
 	) : (
-		<>
-			{titlebar}
-			<ScheduleTable
-				locale={locale}
-				schedules={schedules}
-				projects={projects}
-				tasks={tasks}
-				onSelect={onSelect}
-				onNew={onNew}
-			/>
-		</>
+		<ScheduleTable
+			locale={locale}
+			schedules={schedules}
+			projects={projects}
+			tasks={tasks}
+			tools={tools}
+			onSelect={onSelect}
+			onNew={onNew}
+		/>
 	);
 }
 
@@ -160,6 +131,7 @@ function ScheduleTable({
 	schedules,
 	projects,
 	tasks,
+	tools,
 	onSelect,
 	onNew,
 }: {
@@ -167,6 +139,7 @@ function ScheduleTable({
 	schedules: ScheduleSummary[];
 	projects: Project[];
 	tasks: AgentTask[];
+	tools: ReactNode;
 	onSelect(schedule: { projectId: string; id: string }): void;
 	onNew(): void;
 }) {
@@ -175,27 +148,27 @@ function ScheduleTable({
 		(item) => filter === 'all' || (filter === 'paused') === item.paused
 	);
 	const active = schedules.filter((item) => !item.paused).length;
+	const colors = useMemo(() => projectColors(projects.map((item) => item.id)), [projects]);
 	return (
 		<section className={s.screen} aria-label={t(locale, 'All schedules')}>
-			<header className={s.header} data-size="s">
-				<Glyph name="schedule" size={14} />
-				<h1>{t(locale, 'All schedules')}</h1>
-				<span className={s.spacer} />
-				<Segments
-					label={t(locale, 'Filter schedules')}
-					options={[
-						{ value: 'all', label: t(locale, 'All'), tail: String(schedules.length) },
-						{ value: 'active', label: t(locale, 'Active'), tail: String(active) },
-						{
-							value: 'paused',
-							label: t(locale, 'Paused'),
-							tail: String(schedules.length - active),
-						},
-					]}
-					value={filter}
-					onChange={(value) => setFilter(value as typeof filter)}
-				/>
-			</header>
+			<ScreenHead title={t(locale, 'All schedules')} tools={tools}>
+				{schedules.length > 0 && (
+					<Segments
+						label={t(locale, 'Filter schedules')}
+						options={[
+							{ value: 'all', label: t(locale, 'All'), tail: String(schedules.length) },
+							{ value: 'active', label: t(locale, 'Active'), tail: String(active) },
+							{
+								value: 'paused',
+								label: t(locale, 'Paused'),
+								tail: String(schedules.length - active),
+							},
+						]}
+						value={filter}
+						onChange={(value) => setFilter(value as typeof filter)}
+					/>
+				)}
+			</ScreenHead>
 			{/* spec/notifications-slack-notes-and-schedules#schedules: no schedule yet — the glyph, the name and New schedule, as the list's own. */}
 			{!schedules.length ? (
 				<EmptyState glyph="schedule" title={t(locale, 'No schedules')}>
@@ -222,7 +195,7 @@ function ScheduleTable({
 						.map(({ project, rows }) => (
 							<div key={project.id} role="rowgroup">
 								<div className={s.group}>
-									<ProjectIcon project={project} slot={0} size={16} />
+									<ProjectIcon project={project} slot={colors.get(project.id) ?? 0} size={16} />
 									{project.name}
 								</div>
 								{rows.map((item) => {
@@ -285,11 +258,16 @@ function ScheduleTable({
 	);
 }
 
+/** The schedule whose editor is open: the screen's `Edit` and the row's `Edit schedule…`. */
+export const useScheduleEdit = create<{ id: string | null }>(() => ({ id: null }));
+const monthMs = 30 * 24 * 3_600_000;
+
 function ScheduleView({
 	locale,
 	schedule,
 	projects,
 	tasks,
+	tools,
 	onOpenTask,
 	onGone,
 }: {
@@ -297,18 +275,16 @@ function ScheduleView({
 	schedule: ScheduleSummary;
 	projects: Project[];
 	tasks: AgentTask[];
+	tools: ReactNode;
 	onOpenTask(projectId: string, id: string): void;
 	onGone(): void;
 }) {
-	const [editing, setEditing] = useState(false),
-		[runs, setRuns] = useState<ScheduleRun[] | null>(null),
+	const [runs, setRuns] = useState<ScheduleRun[] | null>(null),
 		[menu, setMenu] = useState(false),
-		[deleting, setDeleting] = useState(false),
-		[name, setName] = useState(schedule.name);
-	const more = useRef<HTMLButtonElement>(null),
-		save = useRef<ReturnType<typeof setTimeout> | null>(null),
-		// spec/notifications-slack-notes-and-schedules#schedules: Undo in the toast puts back the schedule as it was before this round of edits.
-		before = useRef(schedule);
+		[deleting, setDeleting] = useState(false);
+	const editing = useScheduleEdit((state) => state.id === schedule.id),
+		closeEdit = () => useScheduleEdit.setState({ id: null });
+	const more = useRef<HTMLButtonElement>(null);
 	const { projectId, id } = schedule;
 	useEffect(() => {
 		let active = true;
@@ -320,121 +296,158 @@ function ScheduleView({
 			active = false;
 		};
 	}, [projectId, id, schedule.lastRun?.at, schedule.checkedUntil]);
+	// Another schedule opens without the editor of this one.
+	useEffect(() => closeEdit, []);
 	const state = scheduleState(schedule, tasks),
-		project = projects.find((item) => item.id === projectId);
-	const write = (timing: ScheduleTiming, nextName = name) => {
-		if (save.current) clearTimeout(save.current);
-		save.current = setTimeout(() => {
-			const old = before.current;
-			void window.brigadir
-				.editSchedule(projectId, id, {
-					name: nextName.trim() || schedule.name,
-					timeZone: timing.timeZone,
-					rule: timing.rule,
-					missed: timing.missed,
-					inTasks: timing.inTasks,
-					task: schedule.task,
-				})
-				.then(() =>
-					showToast(t(locale, 'Schedule saved'), {
-						label: t(locale, 'Undo'),
-						run: () => {
-							setName(old.name);
-							setTiming({
-								rule: old.rule,
-								timeZone: old.timeZone,
-								missed: old.missed,
-								inTasks: old.inTasks,
-							});
-							void window.brigadir
-								.editSchedule(projectId, id, {
-									name: old.name,
-									timeZone: old.timeZone,
-									rule: old.rule,
-									missed: old.missed,
-									inTasks: old.inTasks,
-									task: old.task,
-								})
-								.catch(() => toastError(t(locale, 'Could not save the schedule.')));
-						},
-					})
-				)
-				.catch(() => toastError(t(locale, 'Could not save the schedule.')));
-		}, 600);
-	};
-	const [timing, setTiming] = useState<ScheduleTiming>({
-		rule: schedule.rule,
-		timeZone: schedule.timeZone,
-		missed: schedule.missed,
-		inTasks: schedule.inTasks,
-	});
-	const byDay = useMemo(
-		() => runsByDay(locale, runs ?? [], schedule.timeZone),
-		[runs, locale, schedule.timeZone]
-	);
+		project = projects.find((item) => item.id === projectId),
+		colors = useMemo(() => projectColors(projects.map((item) => item.id)), [projects]);
 	const act = (work: Promise<unknown>) =>
 		void work.catch(() => toastError(t(locale, 'Could not start the run.')));
-	const agent = schedule.task.provider === 'codex' ? 'Codex' : 'Claude';
+	const agent = schedule.task.provider === 'codex' ? 'Codex' : 'Claude',
+		worktree = schedule.task.launch?.isolation === 'worktree';
+	const running =
+		state === 'running' && schedule.lastRun?.taskId
+			? tasks.find((item) => item.projectId === projectId && item.id === schedule.lastRun!.taskId)
+			: undefined;
+	// How the finished runs of the last 30 days went; one still going has no result yet.
+	const finished = (runs ?? []).filter(
+			(run) =>
+				Date.parse(run.due) > Date.now() - monthMs &&
+				!(running && run.taskId === running.id) &&
+				run.status !== 'missed' &&
+				run.status !== 'skipped'
+		),
+		clean = finished.filter((run) => !runView(locale, run, schedule, tasks).failed);
 	return (
 		<section className={s.screen} aria-label={schedule.name}>
-			<header className={s.header} data-size="s">
-				<Glyph name={schedule.rule.kind === 'once' ? 'clock' : 'schedule'} size={14} />
-				<h1>
-					{schedule.name}
-					<small>{describeRule(locale, schedule.rule, schedule.timeZone)}</small>
-				</h1>
-				<span className={s.spacer} />
-				<Button onClick={() => act(window.brigadir.runScheduleNow(projectId, id))}>
+			<ScreenHead
+				title={schedule.name}
+				tools={tools}
+				facts={
+					<>
+						{project && (
+							<ProjectIcon project={project} slot={colors.get(project.id) ?? 0} size={16} />
+						)}
+						<span>
+							{[project?.name, describeRule(locale, schedule.rule, schedule.timeZone), agent]
+								.filter(Boolean)
+								.join(' · ')}
+						</span>
+					</>
+				}>
+				<Button
+					aria-label={t(locale, 'Run now')}
+					title={t(locale, 'Run now')}
+					onClick={() => act(window.brigadir.runScheduleNow(projectId, id))}>
 					<Glyph name="resume" size={13} />
-					{t(locale, 'Run now')}
+					<span data-head-label>{t(locale, 'Run now')}</span>
 				</Button>
 				<Button
+					aria-label={t(locale, schedule.paused ? 'Resume (schedule)' : 'Pause')}
+					title={t(locale, schedule.paused ? 'Resume (schedule)' : 'Pause')}
 					onClick={() => act(window.brigadir.setSchedulePaused(projectId, id, !schedule.paused))}>
 					<Glyph name={schedule.paused ? 'schedule' : 'pause'} size={13} />
-					{t(locale, schedule.paused ? 'Resume (schedule)' : 'Pause')}
+					<span data-head-label>{t(locale, schedule.paused ? 'Resume (schedule)' : 'Pause')}</span>
 				</Button>
-				<Button aria-pressed={editing} onClick={() => setEditing((value) => !value)}>
+				<Button
+					aria-label={t(locale, 'Edit')}
+					title={t(locale, 'Edit')}
+					onClick={() => useScheduleEdit.setState({ id })}>
 					<Glyph name="edit" size={13} />
-					{t(locale, 'Edit')}
+					<span data-head-label>{t(locale, 'Edit')}</span>
 				</Button>
 				<IconButton
 					ref={more}
+					variant="soft"
 					label={t(locale, 'More')}
 					aria-expanded={menu}
 					onClick={() => setMenu(true)}>
-					<Glyph name="more" size={14} />
+					<Glyph name="more" size={15} />
 				</IconButton>
-				<MenuPopover
-					open={menu}
-					onClose={() => setMenu(false)}
-					anchor={more}
-					label={schedule.name}
-					locale={locale}
-					align="end">
-					{schedule.lastRun?.taskId && (
-						<MenuItem
-							icon={<Glyph name="chat" size={14} />}
-							onSelect={() => onOpenTask(projectId, schedule.lastRun!.taskId!)}>
-							{t(locale, 'Open last run')}
-						</MenuItem>
-					)}
+			</ScreenHead>
+			<MenuPopover
+				open={menu}
+				onClose={() => setMenu(false)}
+				anchor={more}
+				label={schedule.name}
+				locale={locale}
+				align="end">
+				{schedule.lastRun?.taskId && (
 					<MenuItem
-						icon={<Glyph name="trash" size={14} />}
-						danger
-						onSelect={() => setDeleting(true)}>
-						{t(locale, 'Delete schedule…')}
+						icon={<Glyph name="chat" size={14} />}
+						onSelect={() => onOpenTask(projectId, schedule.lastRun!.taskId!)}>
+						{t(locale, 'Open last run')}
 					</MenuItem>
-				</MenuPopover>
-			</header>
-			<div className={s.body}>
-				<div className={s.main}>
-					{schedule.pendingMissed && (
-						<div className={s.ask} role="alert" data-size="s">
-							<Glyph name="check-skipped" size={14} />
-							<span>{t(locale, 'Missed · needs your answer')}</span>
-							<span className={s.spacer} />
+				)}
+				<MenuItem icon={<Glyph name="trash" size={14} />} danger onSelect={() => setDeleting(true)}>
+					{t(locale, 'Delete schedule…')}
+				</MenuItem>
+			</MenuPopover>
+			<SummaryPage className={s.page}>
+				<SummaryColumns
+					side={
+						<>
+							<section>
+								<h2>{t(locale, 'When (schedule)')}</h2>
+								<SummaryFact
+									mark={<Glyph name={schedule.paused ? 'pause' : 'clock'} size={14} />}
+									title={
+										schedule.paused || !schedule.nextRun
+											? stateText(locale, schedule.paused ? 'paused' : 'done', schedule)
+											: formatSlot(locale, schedule.nextRun, schedule.timeZone)
+									}
+									note={
+										!schedule.paused && schedule.nextRun ? t(locale, 'next run (fact)') : undefined
+									}
+								/>
+								<SummaryFact
+									wrap
+									mark={<Glyph name="check-skipped" size={14} />}
+									title={t(locale, 'If missed')}
+									note={t(locale, missedHints[schedule.missed])}
+								/>
+							</section>
+							<section>
+								<h2>{t(locale, 'Where and how')}</h2>
+								<SummaryFact
+									mark={<Glyph name="sidebar-branch" size={14} />}
+									title={worktree ? 'Worktree' : t(locale, 'No isolation')}
+									note={t(locale, 'Isolation')}
+								/>
+								<SummaryFact
+									mark={<Glyph name="tasks" size={14} />}
+									title={t(locale, 'In Tasks')}
+									note={t(locale, schedule.inTasks === 'always' ? 'Always' : 'When they need you')}
+								/>
+							</section>
+							{finished.length > 0 && (
+								<section>
+									<h2>{t(locale, 'Last 30 days')}</h2>
+									<SummaryFact
+										mark={
+											<Glyph
+												name={clean.length === finished.length ? 'check-pass' : 'agent-failed'}
+												size={14}
+											/>
+										}
+										title={t(locale, '{ok} of {total} without errors')
+											.replace('{ok}', String(clean.length))
+											.replace('{total}', String(finished.length))}
+									/>
+								</section>
+							)}
+						</>
+					}>
+					{schedule.pendingMissed ? (
+						<div className={s.now} data-waiting role="alert">
+							<StatusTile glyph="schedule" tone="amber" />
+							<span>
+								<b>{t(locale, 'Missed · needs your answer')}</b>
+								<small>
+									{formatSlot(locale, schedule.pendingMissed.latest, schedule.timeZone)}
+								</small>
+							</span>
 							<Button
-								appearance="warning"
 								onClick={() => act(window.brigadir.resolveScheduleMissed(projectId, id, 'skip'))}>
 								{t(locale, 'Skip')}
 							</Button>
@@ -444,92 +457,69 @@ function ScheduleView({
 								{t(locale, 'Run now')}
 							</Button>
 						</div>
-					)}
-					<div className={s.facts}>
-						<span style={{ color: stateGlyph[state].tone }}>
-							<Glyph name={stateGlyph[state].glyph} size={13} />
-							{stateText(locale, state, schedule)}
-						</span>
-						{project && (
-							<span>
-								<ProjectIcon project={project} slot={0} size={16} />
-								<b>{project.name}</b>
-							</span>
-						)}
-						<span>
-							{t(locale, 'Agent')} <b>{agent}</b>
-						</span>
-						<span>
-							{t(locale, 'Isolation')}{' '}
-							<b>
-								{schedule.task.launch?.isolation === 'worktree'
-									? 'Worktree'
-									: t(locale, 'No isolation')}
-							</b>
-						</span>
-					</div>
-					<div className={s.prompt}>{schedule.task.prompt}</div>
-					{runs && !runs.length ? (
-						<div className={s.empty} data-small>
-							<Glyph name="schedule" size={28} />
-							<h2>{t(locale, 'No runs yet')}</h2>
-							{schedule.nextRun && (
-								<p>
-									{t(locale, 'First run: {when}').replace(
-										'{when}',
-										formatSlot(locale, schedule.nextRun, schedule.timeZone)
-									)}
-								</p>
-							)}
-						</div>
 					) : (
-						<>
-							<h2 className={s.section}>
-								{t(locale, 'Runs · {n}').replace('{n}', String(runs?.length ?? 0))}
-							</h2>
-							<div className={s.runs}>
-								{byDay.map(({ day, rows }) => (
-									<div key={day}>
-										<div className={s.day}>{day}</div>
-										{rows.map((run, index) => (
-											<RunRow
-												key={`${run.due}-${index}`}
-												locale={locale}
-												run={run}
-												schedule={schedule}
-												tasks={tasks}
-												onOpenTask={onOpenTask}
-											/>
-										))}
-									</div>
-								))}
+						running && (
+							<div className={s.now} role="status">
+								<StatusTile glyph="schedule" />
+								<span>
+									<b>{t(locale, 'Running now (schedule)')}</b>
+									<small>{running.title}</small>
+								</span>
+								<Button appearance="primary" onClick={() => onOpenTask(projectId, running.id)}>
+									{t(locale, 'Open task')}
+								</Button>
 							</div>
-						</>
+						)
 					)}
-				</div>
-				{editing && (
-					<aside className={s.edit} aria-label={t(locale, 'Edit')} data-size="m">
-						<TextInput
-							aria-label={t(locale, 'Name')}
-							value={name}
-							maxLength={120}
-							onChange={(event) => {
-								setName(event.currentTarget.value);
-								write(timing, event.currentTarget.value);
-							}}
-						/>
-						<ScheduleEditor
-							locale={locale}
-							value={timing}
-							allowOnce={schedule.rule.kind === 'once'}
-							onChange={(next, valid) => {
-								setTiming(next);
-								if (valid) write(next);
-							}}
-						/>
-					</aside>
-				)}
-			</div>
+					<section>
+						<h2>{t(locale, 'What the agent does')}</h2>
+						<div className={s.prompt}>{schedule.task.prompt}</div>
+					</section>
+					{runs && !runs.length ? (
+						<section>
+							<h2>{t(locale, 'Runs')}</h2>
+							<div className={s.empty}>
+								<Glyph name="schedule" size={22} />
+								<b>{t(locale, 'No runs yet')}</b>
+								{schedule.nextRun && (
+									<p>
+										{t(locale, 'First run: {when}').replace(
+											'{when}',
+											formatSlot(locale, schedule.nextRun, schedule.timeZone)
+										)}
+									</p>
+								)}
+							</div>
+						</section>
+					) : (
+						runs && (
+							<SummaryBlock title={t(locale, 'Runs')} note={runs.length}>
+								{runs.map((run, index) => (
+									<RunRow
+										key={`${run.due}-${index}`}
+										locale={locale}
+										run={run}
+										schedule={schedule}
+										tasks={tasks}
+										onOpenTask={onOpenTask}
+									/>
+								))}
+							</SummaryBlock>
+						)
+					)}
+				</SummaryColumns>
+			</SummaryPage>
+			{editing && (
+				<ScheduleDialog
+					locale={locale}
+					schedule={schedule}
+					close={closeEdit}
+					onDelete={() => {
+						closeEdit();
+						setDeleting(true);
+					}}
+				/>
+			)}
 			{deleting && (
 				<ConfirmDialog
 					title={t(locale, 'Delete the schedule?')}
@@ -553,6 +543,137 @@ function ScheduleView({
 	);
 }
 
+/**
+ * spec/notifications-slack-notes-and-schedules#schedule-edit: the schedule's name, what the agent does and when, in one dialog; nothing changes
+ * until `Save` (⌘↩), and the toast's Undo puts back the schedule as it was.
+ */
+function ScheduleDialog({
+	locale,
+	schedule,
+	close,
+	onDelete,
+}: {
+	locale: Locale;
+	schedule: ScheduleSummary;
+	close(): void;
+	onDelete(): void;
+}) {
+	const { projectId, id } = schedule;
+	const [name, setName] = useState(schedule.name),
+		[prompt, setPrompt] = useState(schedule.task.prompt),
+		[timing, setTiming] = useState<ScheduleTiming>({
+			rule: schedule.rule,
+			timeZone: schedule.timeZone,
+			missed: schedule.missed,
+			inTasks: schedule.inTasks,
+		}),
+		[valid, setValid] = useState(true),
+		[saving, setSaving] = useState(false);
+	const field = useRef<HTMLInputElement>(null),
+		label = useId();
+	const ready = valid && !saving && !!name.trim() && !!prompt.trim();
+	const before = {
+		name: schedule.name,
+		timeZone: schedule.timeZone,
+		rule: schedule.rule,
+		missed: schedule.missed,
+		inTasks: schedule.inTasks,
+		task: schedule.task,
+	};
+	const failed = () => toastError(t(locale, 'Could not save the schedule.'));
+	const save = async () => {
+		if (!ready) return;
+		setSaving(true);
+		try {
+			await window.brigadir.editSchedule(projectId, id, {
+				...timing,
+				name: name.trim(),
+				task: { ...schedule.task, prompt: prompt.trim() },
+			});
+			close();
+			showToast(t(locale, 'Schedule saved'), {
+				label: t(locale, 'Undo'),
+				run: () => void window.brigadir.editSchedule(projectId, id, before).catch(failed),
+			});
+		} catch {
+			setSaving(false);
+			failed();
+		}
+	};
+	const next = valid ? upcomingRuns(timing.rule, timing.timeZone, Date.now(), 1)[0] : undefined;
+	return (
+		<ModalDialog
+			title={t(locale, 'Edit the schedule')}
+			locale={locale}
+			close={close}
+			width={860}
+			top="center"
+			initialFocus={field}
+			data-schedule-dialog
+			onKeyDown={(event) => {
+				if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+					event.preventDefault();
+					void save();
+				}
+			}}
+			footer={
+				<>
+					<span className={s.next}>
+						{next !== undefined && (
+							<>
+								<Glyph name="clock" size={14} />
+								{t(locale, 'Next run: {when}').replace(
+									'{when}',
+									formatSlot(locale, next, timing.timeZone)
+								)}
+							</>
+						)}
+					</span>
+					<Button size="l" appearance="danger" onClick={onDelete}>
+						{t(locale, 'Delete')}
+					</Button>
+					<Button size="l" appearance="primary" disabled={!ready} onClick={() => void save()}>
+						{t(locale, 'Save')}
+					</Button>
+				</>
+			}>
+			<div className={s.form}>
+				<div className={s.what}>
+					<label htmlFor={`${label}-name`}>{t(locale, 'Name')}</label>
+					<TextInput
+						ref={field}
+						id={`${label}-name`}
+						size="l"
+						value={name}
+						maxLength={120}
+						onChange={(event) => setName(event.currentTarget.value)}
+					/>
+					<label htmlFor={`${label}-prompt`}>{t(locale, 'What the agent does')}</label>
+					<TextArea
+						id={`${label}-prompt`}
+						className={s.promptField}
+						value={prompt}
+						onChange={(event) => setPrompt(event.currentTarget.value)}
+					/>
+				</div>
+				<div className={s.when}>
+					<span>{t(locale, 'When (schedule)')}</span>
+					<ScheduleEditor
+						locale={locale}
+						value={timing}
+						allowOnce={schedule.rule.kind === 'once'}
+						cards
+						onChange={(value, ok) => {
+							setTiming(value);
+							setValid(ok);
+						}}
+					/>
+				</div>
+			</div>
+		</ModalDialog>
+	);
+}
+
 function RunRow({
 	locale,
 	run,
@@ -566,57 +687,58 @@ function RunRow({
 	tasks: AgentTask[];
 	onOpenTask(projectId: string, id: string): void;
 }) {
-	const { task, time, glyph, label, reason, failed } = runView(locale, run, schedule, tasks);
+	const { task, glyph, label, reason, failed } = runView(locale, run, schedule, tasks);
 	const quiet = task?.scheduleRun?.quiet;
-	const tag = task?.scheduleRun ? (
-		<span
-			className={quiet ? s.quiet : s.tag}
-			title={t(locale, quiet ? 'Not shown in Tasks: finished without changes' : 'Shown in Tasks')}>
-			{quiet ? (
-				t(locale, 'Only here')
-			) : (
-				<>
-					<Glyph name="tasks" size={11} />
-					{t(locale, 'In Tasks')}
-				</>
-			)}
-		</span>
-	) : null;
-	// spec/notifications-slack-notes-and-schedules#schedules: a failed run offers Retry on hover — a new run now, raised over the row's open button.
-	const retry = failed ? (
-		<Button
-			size="s"
-			className={runStyles.retry}
-			onClick={(event) => {
-				event.stopPropagation();
-				void window.brigadir
-					.runScheduleNow(schedule.projectId, schedule.id)
-					.catch(() => toastError(t(locale, 'Could not start the run.')));
-			}}>
-			{t(locale, 'Retry')}
-		</Button>
-	) : null;
+	// The task's own name says something only when it is not the schedule's with its time.
+	const detail = [label, task?.title.startsWith(schedule.name) ? '' : reason].filter(Boolean);
 	return (
-		<RunLine
-			time={time}
-			glyph={glyph}
-			label={label}
-			reason={reason}
-			tail={
+		<ListRow
+			tall
+			lead={
+				<span className={s.result} style={{ color: glyph.tone }}>
+					<Glyph name={glyph.name} size={16} />
+				</span>
+			}
+			title={formatSlot(locale, run.due, schedule.timeZone)}
+			detail={detail.join(' · ')}
+			line={{ 'data-run': run.status, 'data-run-task': task?.id }}
+			open={
+				task && {
+					label: `${t(locale, 'Open task')} · ${task.title}`,
+					run: () => onOpenTask(schedule.projectId, task.id),
+				}
+			}
+			control={
 				<>
-					{tag}
-					{retry}
+					{/* spec/notifications-slack-notes-and-schedules#schedule-ui: a failed run offers Retry — a new run now. */}
+					{failed && (
+						<Button
+							onClick={() =>
+								void window.brigadir
+									.runScheduleNow(schedule.projectId, schedule.id)
+									.catch(() => toastError(t(locale, 'Could not start the run.')))
+							}>
+							{t(locale, 'Retry')}
+						</Button>
+					)}
+					{task?.scheduleRun && (
+						<span
+							className={quiet ? s.quiet : s.tag}
+							title={t(
+								locale,
+								quiet ? 'Not shown in Tasks: finished without changes' : 'Shown in Tasks'
+							)}>
+							{!quiet && <Glyph name="tasks" size={11} />}
+							{t(locale, quiet ? 'Only here' : 'In Tasks')}
+						</span>
+					)}
+					{task && (
+						<span className={s.chevron} aria-hidden="true">
+							<Glyph name="intro-chevron" size={12} />
+						</span>
+					)}
 				</>
 			}
-			missed={run.status !== 'started' && !failed}
-			bad={run.status === 'failed-to-start'}
-			{...(task
-				? {
-						task: task.id,
-						open: () => onOpenTask(schedule.projectId, task.id),
-						title: t(locale, 'Open task') + ' · ' + task.title,
-					}
-				: {})}
 		/>
 	);
 }

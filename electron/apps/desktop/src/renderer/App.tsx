@@ -1591,7 +1591,6 @@ export function App() {
 											locale={locale}
 											projects={workspace.projects}
 											tasks={workspace.tasks}
-											colors={colors}
 											selected={task ? null : schedulesRoute.schedule}
 											onSelect={(schedule) => openSchedules(schedule)}
 											onNew={() => newSchedule()}

@@ -362,7 +362,7 @@ One size sets the height, padding, radius, font, icon, gap, box and switch of ev
 - `FoldStrip` is a decided card folded in the log: a 40 px row in a 12 px `--line` frame, the glyph (green when approved), the title 12.5 / 600, 11.5 `--fg3` notes, the time 11 tabular `--fg3` and a chevron in a 16 px slot; the whole row hovers in `--hover`, its body unfolds under a hairline. The agent's plan, the crew's plan, the hire and the passed design review fold into it.
 - `Popup` with `filled`: a chip on `--tint` (12 px, `--tint2` on hover, the accent's soft fill while open — the crew plan's agent chip), or a field popup (radius 8, 12.5, an accent ring while open — the new task page's settings and the crew editor's inspector).
 
-- <a id="summary-page"></a>`SummaryPage` is a page of facts: titled blocks of `ListCard` rows on the left (up to 720 px, 26 px apart), short facts in 280 px on the right 36 px further, 28 / 32 px in; under 760 px one column. The [Pull requests section with nothing chosen](pull-requests-and-ci.md#pr-queue-idle) uses both sides; a task's [Status](task-window.md#panel-status) is one column of the blocks in the panel, 16 / 12 px in.
+- <a id="summary-page"></a>`SummaryPage` is a page of facts: titled blocks of `ListCard` rows on the left (up to 720 px, 26 px apart), short facts in 280 px on the right 36 px further, 28 / 32 px in; under 760 px one column. A side fact (`SummaryFact`) is a mark, a 12.5 / 500 line and a 12 `--fg2` line under it; it is a button when it leads somewhere. The [Pull requests section with nothing chosen](pull-requests-and-ci.md#pr-queue-idle) uses both sides; a task's [Status](task-window.md#panel-status) is one column of the blocks in the panel, 16 / 12 px in.
 
 <a id="split-button"></a>
 ### Split button

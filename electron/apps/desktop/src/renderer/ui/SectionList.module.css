@@ -117,12 +117,27 @@
 	flex-direction: column;
 	gap: 2px;
 }
-.copy > span {
+.copy > :not(.line),
+.title {
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
+.line {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.line[data-dim] {
+	color: var(--fg2);
+}
+.mark {
+	flex: none;
+	display: inline-flex;
+}
 .title {
+	flex: 1;
+	min-width: 0;
 	font-size: var(--text-13);
 	line-height: 18px;
 	font-weight: 500;
@@ -156,6 +171,36 @@
 .note svg {
 	vertical-align: -1.5px;
 	margin-right: 3px;
+}
+/* The actions rise over the title's end on hover or focus: the title ends before them, the mark gives them its place. */
+.wrap {
+	position: relative;
+}
+.actions {
+	position: absolute;
+	top: 5px;
+	right: 8px;
+	display: none;
+	align-items: center;
+	gap: 2px;
+}
+.wrap:is(:hover, :focus-within) .actions {
+	display: inline-flex;
+}
+.wrap:is(:hover, :focus-within) .line {
+	padding-right: 74px;
+}
+.wrap:is(:hover, :focus-within) .mark {
+	display: none;
+}
+.wrap:hover > .row:not([aria-pressed='true']) {
+	background: var(--hover);
+}
+.row[data-waiting]:not([aria-pressed='true']) {
+	background: var(--amber-soft);
+}
+.wrap:hover > .row[data-waiting]:not([aria-pressed='true']) {
+	background: color-mix(in srgb, var(--amber) 18%, transparent);
 }
 @media (prefers-reduced-motion: reduce) {
 	.fold,

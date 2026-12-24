@@ -141,10 +141,10 @@ pointer travels along the rail. No stripes or borders.
   22 px tile in the project icon's place.
   Empty sections show one sentence and one action (`No notes yet` · `New note`, `No schedules` · `New schedule`,
   `No pull requests`). The section's `+` action sits in its filter row.
-- <a id="section-list"></a>A section list (Notes) is `ui/SectionList`. `ListGroup`: a 32 px heading, no lines between the groups — the name 12 / 600 `--fg2` 14 px in, its count `--fg3`, the group's action at the end; the whole heading folds the group and hovers in `--hover`, the chevron shows on hover, on focus and while the group is folded. `ListRow`: edge to edge, 8 / 13 px in — a 20 px [status tile](appearance.md#status-tile) (accent when chosen), the title 13 / 500, a line in 12 `--fg2` that starts with the state in 600, a line in 11.5 `--fg3`; hover `--hover`, chosen `--sel`.
-- The Notes screen has a [screen head](appearance.md#screen-head) with the live agents and Search Everywhere behind a rule at its end.
+- <a id="section-list"></a>A section list (Notes, Schedules) is `ui/SectionList`. `ListGroup`: a 32 px heading, no lines between the groups — the name 12 / 600 `--fg2` 14 px in, its count `--fg3`, the group's action at the end; the whole heading folds the group and hovers in `--hover`, the chevron shows on hover, on focus and while the group is folded. `ListRow`: edge to edge, 8 / 13 px in — a 20 px [status tile](appearance.md#status-tile) (accent when chosen), the title 13 / 500, a line in 12 `--fg2` that starts with the state in 600, a line in 11.5 `--fg3`; hover `--hover`, chosen `--sel`. A row may end its title's line with a 14 px mark, which size S actions replace on hover or focus.
+- The Notes and Schedules screens have a [screen head](appearance.md#screen-head) with the live agents and Search Everywhere behind a rule at its end.
 - The section's screen opens under a 48 px title strip with the live agents and Search Everywhere at its end, a 1 × 16 rule
-  between them, as the project screen has (Schedules, Todo, Slack); a list's or a conversation's own buttons stand before
+  between them, as the project screen has (Todo, Slack); a list's or a conversation's own buttons stand before
   them behind one more rule. The Brigadir chat's strip ends with `Open Settings` and `New chat`. An empty screen is the
   section's glyph (22, `--fg3`; the Slack section's on a 44 px `--tint` tile), the title 13 / 600 and its action.
 - Notes has no «All notes» row (the right side always shows one note).

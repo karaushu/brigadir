@@ -102,7 +102,8 @@ environment. Host and transport process tests start the built services (`host.cj
 
 A test waits for a condition, never for a guess of how long the work takes: `expect.poll` and `vi.waitFor` give up after
 10 s (`vitest.config.ts`, `vitest.setup.ts`) and return as soon as the condition holds. Wait for the last step the test
-then checks, not for an earlier one, and stop what still writes to a temporary folder before deleting it.
+then checks, not for an earlier one, and stop what still writes to a temporary folder before deleting it. A process
+may take a moment to stop, so `vitest.setup.ts` retries `rm` of a folder made directly in the system's temporary folder.
 
 Do not run a build and tests at the same time: the build copies native modules (`node-pty`) that the host tests load,
 and a host started mid-copy fails.

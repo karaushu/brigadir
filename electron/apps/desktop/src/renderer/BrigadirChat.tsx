@@ -1,6 +1,6 @@
 import { useBotDirectory } from './bots-data';
 import { agentFailure, installLabel } from './agent-install';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
 	jointLabel,
 	formatTime,
@@ -107,7 +107,9 @@ export function BrigadirChat({
 	ask,
 	onAsked,
 	project,
-	coordinator = null,
+	coordinator: coordinates = null,
+	collapsed,
+	footer,
 	projects,
 	onOpenChat,
 	onOpenSettings,
@@ -134,14 +136,18 @@ export function BrigadirChat({
 	onAsked?(): void;
 	/** A project's name for the example tiles. */
 	project: string | null;
-	/** spec/coordinator#coordinator-chat: the project whose coordinator this is; its permanent chat is `chat`. */
-	coordinator?: Project | null;
+	/** spec/coordinator#coordinator-chat: the project whose coordinator this is, or `all` projects; its permanent chat is `chat`. */
+	coordinator?: Project | 'all' | null;
+	/** spec/coordinator#all-projects: only the last exchange in a line and the composer; a message or the line's button opens the chat. */
+	collapsed?: { onOpen(): void };
+	/** What stands after the last turn (spec/coordinator#while-away). */ footer?: ReactNode;
 	projects: readonly Project[];
 	onOpenChat(id: string | null, ask?: string): void;
 	onOpenSettings(target: { tab: SettingsTab; setting?: string; module?: 'slack' }): void;
 	onOpenTask(task: { projectId: string; id: string }): void;
 }) {
 	const { rows, busy, title, project: chatProject } = useBrigadirChat(chat),
+		coordinator = coordinates === 'all' ? null : coordinates,
 		ownId = coordinator?.id ?? (chat ? chatProject : null),
 		slot = ownId ? projects.findIndex((item) => item.id === ownId) : -1,
 		// A removed project's chat goes on as a plain one.
@@ -183,16 +189,34 @@ export function BrigadirChat({
 				locale={locale}
 				bot={privateMemory?.entries.includes(entry) ? owner : null}
 				onOpen={(id) =>
-					useWorkspace.getState().openBot(owner, coordinator ? null : chat, 'memory', id)
+					useWorkspace.getState().openBot(owner, coordinates ? null : chat, 'memory', id)
 				}
 			/>
 		));
 	// spec/coordinator#coordinator-chat: until the first message the tiles stand over the cards.
-	const intro = !!coordinator && !!rows && !rows.some((row) => row.kind === 'prompt'),
+	const intro = !!coordinates && !!rows && !rows.some((row) => row.kind === 'prompt'),
 		// An answered decision changes its card in place; the log stays where the person reads.
 		grown = (rows ?? []).filter(
 			(row) => row.kind !== 'card' || row.card.type !== 'decision' || row.card.state === 'waiting'
 		).length;
+	/** The last exchange in one line, for the collapsed chat. */
+	const lastSaid = useMemo(() => {
+		const turn = collapsed && all.findLast((item) => item.prompt),
+			line = (value: string) =>
+				value
+					.replace(/[#*_`>]+/g, '')
+					.replace(/\s+/g, ' ')
+					.trim()
+					.slice(0, 200);
+		return turn
+			? {
+					ask: line(turn.prompt?.text ?? ''),
+					answer: line(
+						turn.parts.flatMap((part) => (part.kind === 'text' ? [part.text] : [])).at(-1) ?? ''
+					),
+				}
+			: null;
+	}, [all, !collapsed]);
 	const cards = useMemo(
 		() => new Map(brigadirCards(rows ?? []).map((card) => [card.id, card])),
 		[rows]
@@ -237,6 +261,7 @@ export function BrigadirChat({
 		try {
 			const id = await ensureChat();
 			await window.brigadir.sendBrigadirChat(id, message, attachments);
+			collapsed?.onOpen();
 		} catch {
 			setDraft(message);
 			toastError(t(locale, 'Could not send the message.'));
@@ -320,7 +345,8 @@ export function BrigadirChat({
 		<section
 			className={s.screen}
 			data-bot-chat={bare || undefined}
-			aria-label={bot?.name ?? t(locale, coordinator ? 'Coordinator' : 'Brigadir (section)')}
+			data-collapsed={!!collapsed || undefined}
+			aria-label={bot?.name ?? t(locale, coordinates ? 'Coordinator' : 'Brigadir (section)')}
 			data-brigadir-chat={chat ?? ''}>
 			{!bare && (
 				<header className={s.head} data-size="m">
@@ -351,7 +377,23 @@ export function BrigadirChat({
 					</Button>
 				</header>
 			)}
-			{!chat && setup ? (
+			{collapsed ? (
+				lastSaid && (
+					<div className={s.last}>
+						<span>
+							{lastSaid.ask && (
+								<>
+									{t(locale, 'You')}: {lastSaid.ask}
+								</>
+							)}
+							{lastSaid.answer && <b>{lastSaid.answer}</b>}
+						</span>
+						<Button size="s" appearance="primary" variant="ghost" onClick={collapsed.onOpen}>
+							{t(locale, 'Whole conversation')}
+						</Button>
+					</div>
+				)
+			) : !chat && setup ? (
 				<div ref={log} className={`${n.log} ${s.log}`} role="log">
 					<div className={s.column}>{setup}</div>
 				</div>
@@ -424,7 +466,9 @@ export function BrigadirChat({
 									<Glyph name="helmet" size={26} />
 								</span>
 								<h2>
-									{t(locale, 'Coordinator of {project}').replace('{project}', coordinator.name)}
+									{coordinator
+										? t(locale, 'Coordinator of {project}').replace('{project}', coordinator.name)
+										: t(locale, 'Coordinator of all projects')}
 								</h2>
 								<p>
 									{t(
@@ -432,7 +476,7 @@ export function BrigadirChat({
 										'Knows all tasks, PRs and agents of this project. Assign work, ask how things stand or change the order. Agents in tasks write the code.'
 									)}
 								</p>
-								<div className={s.examples} data-columns="2">
+								<div className={s.examples} data-columns={coordinator ? '2' : '1'}>
 									{coordinatorExamples.map((item) => (
 										<button
 											key={item.text}
@@ -510,6 +554,7 @@ export function BrigadirChat({
 									noticesOf(turn)}
 							</div>
 						))}
+						{footer}
 						{setup}
 						{busy && (
 							<div className={n.tool} data-status="working">
@@ -551,8 +596,13 @@ export function BrigadirChat({
 						onChange={setDraft}
 						interruptible={!!joint}
 						placeholder={
-							coordinator
-								? t(locale, 'Assign work, ask, change the order')
+							coordinates
+								? t(
+										locale,
+										coordinator
+											? 'Assign work, ask, change the order'
+											: 'Ask about any project or assign work'
+									)
 								: joint
 									? t(locale, 'Ask {bot}').replace(
 											'{bot}',
@@ -572,8 +622,8 @@ export function BrigadirChat({
 						holder={chat ? { chat: 'brigadir', id: chat } : undefined}
 						onNeedHolder={async () => ({ chat: 'brigadir' as const, id: await ensureChat() })}
 						mentions={
-							coordinator
-								? { ...brigadirMentions, tasksOf: coordinator.id, projects: false }
+							coordinates
+								? { ...brigadirMentions, tasksOf: coordinator?.id ?? null, projects: !coordinator }
 								: { ...brigadirMentions, bot: owner }
 						}
 						slash={slash}

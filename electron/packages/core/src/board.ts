@@ -8,7 +8,7 @@ export const taskViews = ['route', 'team'] as const;
 export type TaskView = (typeof taskViews)[number];
 export const isTaskView = (value: unknown): value is TaskView =>
 	taskViews.includes(value as TaskView);
-/** spec/coordinator#coordinator-view: a single project has its coordinator too. */
+/** spec/coordinator#coordinator-view: the project screen has its coordinator too. */
 export const projectViews = ['coordinator', ...taskViews] as const;
 export type ProjectView = (typeof projectViews)[number];
 export const isProjectView = (value: unknown): value is ProjectView =>

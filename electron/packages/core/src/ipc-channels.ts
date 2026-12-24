@@ -44,6 +44,7 @@ import { isReviewPoint, isTaskReviewChoice } from './task-review';
 import { isScheduleDraft, isScheduleId } from './schedules';
 import { noteChatLimits } from './note-chat';
 import { brigadirChatLimits } from './brigadir-chat';
+import { isCoordinatorFacts } from './coordinator-summary';
 import { isMemoryAction } from './brigadir-memory';
 import { isBotAction } from './bots';
 import {
@@ -710,7 +711,30 @@ export const ipcTable = {
 		channel: 'brigadir:coordinator',
 		class: 'client',
 		arity: 1,
-		validate: (a) => a.length === 1 && isId(a[0]),
+		validate: (a) => a.length === 1 && (a[0] === '*' || isId(a[0])),
+	},
+	// spec/coordinator#while-away
+	lookAtCoordinator: {
+		kind: 'invoke',
+		channel: 'coordinator:look',
+		class: 'client',
+		arity: 2,
+		validate: (a) => a.length === 2 && (a[0] === '*' || isId(a[0])) && isCoordinatorFacts(a[1]),
+	},
+	// spec/coordinator#all-projects: the last text at once; the text for these facts once the agent wrote it.
+	readCoordinatorSummary: {
+		kind: 'invoke',
+		channel: 'coordinator:last',
+		class: 'client',
+		arity: 0,
+		validate: (a) => a.length === 0,
+	},
+	writeCoordinatorSummary: {
+		kind: 'invoke',
+		channel: 'coordinator:summary',
+		class: 'client',
+		arity: 1,
+		validate: (a) => a.length === 1 && isCoordinatorFacts(a[0]),
 	},
 	sendBrigadirChat: {
 		kind: 'invoke',
@@ -2358,8 +2382,7 @@ export const ipcTable = {
 		channel: 'project-views:save',
 		class: 'remote',
 		arity: 2,
-		validate: (a) =>
-			a.length === 2 && isProjectView(a[1]) && (a[0] === '*' ? a[1] !== 'coordinator' : isId(a[0])),
+		validate: (a) => a.length === 2 && isProjectView(a[1]) && (a[0] === '*' || isId(a[0])),
 	},
 	readProjectModes: {
 		kind: 'invoke',

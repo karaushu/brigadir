@@ -491,8 +491,8 @@ export function brigadirChatPrompt(input: {
 	return [
 		bot
 			? botPromptIntro(bot)
-			: input.coordinator && input.project
-				? coordinatorIntro(cut(input.project, 200))
+			: input.coordinator
+				? coordinatorIntro(input.scoped && input.project ? cut(input.project, 200) : null)
 				: "You are Brigadir's own agent in its Brigadir chat. The person asks you about their tasks and code in any project, asks for work, or asks to change Brigadir itself (its settings, a Slack bot, remote access). Answer, look things up read-only, or act with Brigadir's tools.",
 		input.scoped && input.project
 			? `This chat is about the project ${cut(input.project, 200)} — this directory. Answer about it and read only its files; other projects are not part of this chat.`

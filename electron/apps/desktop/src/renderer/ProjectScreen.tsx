@@ -51,6 +51,7 @@ import { botName, useBotDirectory } from './bots-data';
 import { autonomyFallback, autonomyLevelName } from './autonomy-ui';
 import { taskPRWaits, useTaskPRs } from './task-pr';
 import { phaseLabels } from './TaskSections';
+import { AllCoordinator } from './AllCoordinator';
 import { CoordinatorView } from './CoordinatorView';
 import { RouteHead, RouteRow, RouteSection, RouteTable } from './ProjectRoute';
 import routeStyles from './ProjectRoute.module.css';
@@ -159,13 +160,14 @@ export function ProjectScreen({
 	const asked = useWorkspace((state) =>
 		state.coordinator?.project === projectId ? state.coordinator : null
 	);
+	const slotOf = useCallback((id: string) => colors.get(id) ?? 0, [colors]);
 	const [view, setView] = useState<ProjectView>('route'),
 		[ready, setReady] = useState(false),
 		[busy, setBusy] = useState<string[]>([]),
 		[limit, setLimit] = useState<number | null>(null),
 		[now, setNow] = useState(Date.now());
 	// spec/coordinator#coordinator-view: every task of the person's, whatever the status filter says.
-	const coordinates = view === 'coordinator' && !!project,
+	const coordinates = view === 'coordinator' && (all || !!project),
 		mine = useMemo(() => personTasks(scoped, quietRuns), [scoped, quietRuns]),
 		prOf = useCallback(
 			(task: AgentTask) => prByTask.get(`${task.projectId}/${task.id}`) ?? null,
@@ -261,7 +263,7 @@ export function ProjectScreen({
 		if (!asked || !ready) return;
 		if (savedView.current !== 'coordinator') void changeView('coordinator');
 		else setView('coordinator');
-		if (!asked.ask) useWorkspace.setState({ coordinator: null });
+		if (!asked.ask && !asked.task) useWorkspace.setState({ coordinator: null });
 	}, [asked, ready]);
 	const review = (item: BoardPR) => openSectionPR(sectionPR(item));
 	/**
@@ -643,15 +645,11 @@ export function ProjectScreen({
 						iconOnly={narrow}
 						disabled={!ready}
 						options={[
-							...(all
-								? []
-								: [
-										{
-											value: 'coordinator',
-											label: t(locale, 'Coordinator'),
-											icon: <Glyph name="helmet" size={13} />,
-										},
-									]),
+							{
+								value: 'coordinator',
+								label: t(locale, 'Coordinator'),
+								icon: <Glyph name="helmet" size={13} />,
+							},
 							{ value: 'route', label: t(locale, 'Route'), icon: <Glyph name="list" size={13} /> },
 							{
 								value: 'team',
@@ -692,7 +690,21 @@ export function ProjectScreen({
 						t(locale, phaseLabels[phase])
 					)}
 				/>
-			) : coordinates ? (
+			) : coordinates && !project ? (
+				<AllCoordinator
+					projects={workspace.projects}
+					tasks={mine}
+					slotOf={slotOf}
+					prOf={prOf}
+					waits={waits}
+					ready={prs.loaded}
+					now={now}
+					narrow={narrow}
+					locale={locale}
+					onOpenPR={openPR}
+					onOpenSettings={onOpenSettings}
+				/>
+			) : coordinates && project ? (
 				<CoordinatorView
 					key={projectId}
 					project={project}
@@ -705,6 +717,9 @@ export function ProjectScreen({
 					narrow={narrow}
 					ask={asked?.ask ?? null}
 					onAsked={() => useWorkspace.setState({ coordinator: null })}
+					show={asked?.task ?? null}
+					onShown={() => useWorkspace.setState({ coordinator: null })}
+					ready={prs.loaded}
 					onOpen={open}
 					onMenu={taskMenu}
 					onOpenPR={openPR}

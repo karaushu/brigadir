@@ -56,6 +56,7 @@ import {
 	coordinatorChatId,
 	coordinatorHistory,
 	decisionCards,
+	isAllCoordinatorChat,
 	isCoordinatorChat,
 	type DecisionCard,
 	setupInProgress,
@@ -472,7 +473,11 @@ export class BrigadirChats {
 			),
 			known = await this.meta(id).catch(() => null);
 		if (known) return known;
-		const owner = (await this.deps.projects()).find((item) => item.id === project);
+		// `*`: the coordinator of all projects.
+		const owner =
+			project === '*'
+				? { name: 'All projects' }
+				: (await this.deps.projects()).find((item) => item.id === project);
 		if (!owner) throw new Error('This project is gone.');
 		const now = new Date().toISOString(),
 			meta: BrigadirChatMeta = {
@@ -481,7 +486,7 @@ export class BrigadirChats {
 				createdAt: now,
 				updatedAt: now,
 				archived: false,
-				project,
+				...(project === '*' ? {} : { project }),
 			};
 		await this.writeMeta(meta);
 		return meta;
@@ -1163,9 +1168,10 @@ export class BrigadirChats {
 					? this.startServer(chat, rows, projects)
 					: this.start(chat, choice, rows, restricted ? [] : scope ? [scope] : projects));
 			const bot = await this.deps.bot?.();
-			const coordinates = !!scope && isCoordinatorChat(id);
+			// A removed project's coordinator goes on as a plain chat.
+			const coordinates = isAllCoordinatorChat(id) || (!!scope && isCoordinatorChat(id));
 			const facts = await this.deps
-				.facts(coordinates ? scope.id : undefined)
+				.facts(coordinates ? scope?.id : undefined)
 				.catch(() => ({ text: '', tasks: [] }));
 			// spec/composer#chat-composer: task and project pills become their names and ids; attachments go as blocks where their pills stand.
 			const said = mentionNamesText(

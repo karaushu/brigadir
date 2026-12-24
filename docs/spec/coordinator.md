@@ -1,11 +1,11 @@
 # Coordinator
 
-Each project has a coordinator: an agent that knows the project's tasks, pull requests and agents, and one permanent chat with it. It is the first view of the [project screen](projects-and-board.md#board), beside `Route` and `Team`. The person gives it work, asks how things stand and answers what the tasks wait for, without opening each task. The coordinator never writes code: agents in tasks do.
+Each project has a coordinator: an agent that knows the project's tasks, pull requests and agents, and one permanent chat with it. One more coordinator knows [all projects](#all-projects). It is the first view of the [project screen](projects-and-board.md#board), beside `Route` and `Team`. The person gives it work, asks how things stand and answers what the tasks wait for, without opening each task. The coordinator never writes code: agents in tasks do.
 
 <a id="coordinator-view"></a>
 ## The view
 
-`CoordinatorView.tsx`, in the body of the project screen when its switch stands on `Coordinator`. `All projects` has no coordinator and no such segment.
+`CoordinatorView.tsx`, in the body of the project screen when its switch stands on `Coordinator`. On `All projects` the same segment shows the [overview of all projects](#all-projects).
 
 - The [chat](#coordinator-chat) in the middle, 680 px at most, and [Now](#coordinator-now) on the right, 348 px behind a half-pixel `--hair`.
 - In a window up to 1050 px wide, `Now` is a strip over the chat: how many tasks wait for the person, are in progress and were completed today, and the button `Now`, which unfolds the same list between the strip and the chat.
@@ -64,10 +64,30 @@ What the project is doing, from the task model and the pull request list the win
 - A click on a row opens the task, or the sheet of a backlog task that has not started; the context menu is the task's.
 - With no tasks at all the list says `No tasks yet`.
 
+<a id="all-projects"></a>
+## All projects
+
+`AllCoordinator.tsx`, the `Coordinator` segment of `All projects`: an overview, 860 px at most, and one more permanent chat, `coordinator-all-projects`.
+
+- **The headline** says the main point and a sentence under it adds to it. `Updated {time}` stands over them while the words are the agent's.
+- **A row per project** on one card, waiting projects first, on `--card-wait`: the project's icon and name, how many tasks wait, are in progress and were completed today, and the main point. A project where nothing waits, runs or was completed today has no row. A click on the row opens the project's coordinator.
+- **Buttons of a row**: for the first two tasks that wait, `Answer` or `View plan`, which open the project's coordinator at that card, `Merge #N…` or `Open PR #N` with the pull request's page, and `Open task` for the rest. A row where nothing waits has `Open project`.
+- **The words** are written by the [Helper agent](agents-and-providers.md#helper-agent) in the interface language from facts the window already has: titles, states, what a task waits for, the pull request's stage. They are asked for only while the overview is open and the facts changed: three seconds after the last change and once a minute at most, never by a timer. The last text is kept, so equal facts never ask again.
+- Words that no longer fit the facts are not shown. Until new ones come, and when the agent is off, out of quota or gives nothing usable, the window says it itself: how many projects wait, and the titles of the tasks.
+- **The chat** is collapsed under the overview: the last exchange in one line with `Whole conversation`, and the composer, `Ask about any project or assign work`. A sent message or the button opens it on the right, 400 px, with `Conversation` and `Esc` in its header; in a window up to 1050 px wide it takes the overview's place. Its agent gets the tasks of every project, and `@` lists tasks and projects. It has no decision cards: they stand with their projects.
+
+<a id="while-away"></a>
+## While you were away
+
+A card with what changed since the person last looked at this coordinator: tasks that began to wait first, then the completed ones, five at most and `And {n} more`. A click on a row opens the task.
+
+- It is shown after an hour or more away, at the end of a project's chat and under the headline of `All projects`, where each row names its project.
+- A look is the view opening or the window coming back to the front, and leaving either. What was seen last is kept per coordinator in `~/.brigadir/coordinator.json`, with the text of the overview. Tasks completed up to a week ago count, so the night does not hide them.
+- The card is made from the states of the tasks, without an agent. It stays for an hour, also after a visit to one of its tasks.
+
 <a id="later"></a>
 ## Later
 
-- A coordinator of all projects: a summary written after events, a row per project, and what changed while the person was away.
 - A task that starts after another one, a warning when two tasks change the same files, and a list of what the coordinator decided itself, with `Undo`.
 - Several tasks proposed on one card.
 - The coordinator on the phone.

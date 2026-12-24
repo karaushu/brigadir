@@ -59,9 +59,9 @@ type State = {
 		case?: string;
 	} | null;
 	openBrigadir(chat?: string | null, ask?: string): void;
-	/** spec/coordinator#coordinator-view: the project's screen on its coordinator; `ask` — a message to send there. */
-	coordinator: { project: string; ask?: string; at: number } | null;
-	openCoordinator(project: string, ask?: string): void;
+	/** spec/coordinator#coordinator-view: the project's screen on its coordinator; `ask` — a message to send there, `task` — whose card to show. */
+	coordinator: { project: string; ask?: string; task?: string; at: number } | null;
+	openCoordinator(project: string, wants?: { ask?: string; task?: string }): void;
 	/** spec/bots#sidebar: a bot's chat (null — its first-chat screen), optionally with its panel on a tab. */
 	openBot(bot: string, chat?: string | null, tab?: BotPanelTab, lit?: string | null): void;
 	openAllBots(): void;
@@ -160,9 +160,9 @@ export const useWorkspace = create<State>((set, get) => ({
 			slack: null,
 		})),
 	coordinator: null,
-	openCoordinator: (project, ask) => {
+	openCoordinator: (project, wants) => {
 		get().selectProject(project);
-		set({ coordinator: { project, at: Date.now(), ...(ask ? { ask } : {}) } });
+		set({ coordinator: { project, at: Date.now(), ...wants } });
 	},
 	openBrigadir: (chat, ask) =>
 		set((state) => ({

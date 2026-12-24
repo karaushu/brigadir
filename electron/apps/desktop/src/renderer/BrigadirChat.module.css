@@ -167,15 +167,18 @@
 	color: var(--fg2);
 	text-wrap: pretty;
 }
+.examples[data-columns='1'] {
+	grid-template-columns: minmax(0, 1fr);
+}
 .examples[data-columns='2'] {
 	grid-template-columns: repeat(2, minmax(0, 1fr));
 }
-.examples[data-columns='2'] .example {
+.examples[data-columns] .example {
 	flex-direction: row;
 	gap: 10px;
 	min-height: 60px;
 }
-.examples[data-columns='2'] .example > svg {
+.examples[data-columns] .example > svg {
 	flex: none;
 	margin-top: 2px;
 }
@@ -438,4 +441,35 @@
 }
 .summary ul {
 	padding-left: 18px;
+}
+
+/* spec/coordinator#all-projects: the collapsed chat — the last exchange in one line over the composer. */
+.last {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: min(calc(100% - 40px), 860px);
+	box-sizing: border-box;
+	margin: 0 auto;
+	padding: 0 6px;
+	font-size: var(--text-12);
+	color: var(--fg3);
+}
+.last > span {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.last b {
+	margin-left: 8px;
+	font-weight: 400;
+	color: var(--fg);
+}
+.screen[data-collapsed] {
+	min-height: auto;
+}
+.screen[data-collapsed] .compose {
+	width: min(calc(100% - 40px), 880px);
 }

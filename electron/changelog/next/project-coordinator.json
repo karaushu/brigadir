@@ -2,11 +2,11 @@
 	"kind": "new",
 	"glyph": "helmet",
 	"en": {
-		"title": "A coordinator for every project",
-		"text": "One permanent chat knows all tasks of the project. Agents' questions and plans arrive there, and you answer without opening each task."
+		"title": "Coordinators for your projects",
+		"text": "Each project and all of them together have a permanent chat that knows the tasks. Agents' questions and plans come there, with what changed while you were away."
 	},
 	"uk": {
-		"title": "Координатор у кожному проєкті",
-		"text": "Один постійний чат знає всі задачі проєкту. Туди приходять питання й плани агентів, і відповісти можна, не відкриваючи кожну задачу."
+		"title": "Координатори для твоїх проєктів",
+		"text": "Кожен проєкт і всі разом мають постійний чат, що знає задачі. Туди приходять питання й плани агентів, а також зміни, поки тебе не було."
 	}
 }

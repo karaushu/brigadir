@@ -135,6 +135,7 @@ export type WorkspaceAction =
 	| 'ask-agent'
 	| 'language-servers-restart'
 	| 'intro'
+	| 'whats-new'
 	| 'settings-templates'
 	| 'relay'
 	| 'open-project'

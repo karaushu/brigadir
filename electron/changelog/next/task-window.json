@@ -1,7 +1,7 @@
 {
 	"kind": "new",
 	"main": 3,
-	"glyph": "layout-two-panel",
+	"glyph": "desktop",
 	"en": {
 		"title": "New task window",
 		"text": "Tabs stand in the title bar. With the chat hidden, one line shows what the agent does and lets you answer it."

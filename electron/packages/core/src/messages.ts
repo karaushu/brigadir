@@ -946,6 +946,13 @@ const uk = {
 	'{date} at {time}': '{date} о {time}',
 	// spec/architecture-and-platform#auto-update: Brigadir's own updates — the menu item, Settings ▸ System ▸ Updates and the toasts.
 	'Check for Updates…': 'Перевірити оновлення…',
+	// spec/architecture-and-platform#whats-new
+	'What’s new': 'Що нового',
+	'Next version': 'Наступна версія',
+	'Also new': 'Ще нове',
+	'New features': 'Нові можливості',
+	Improvements: 'Покращення',
+	'No changes to show': 'Немає змін',
 	Updates: 'Оновлення',
 	'Download in the background': 'Завантажувати у фоні',
 	'Restart to update': 'Перезапустити й оновити',

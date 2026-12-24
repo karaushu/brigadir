@@ -113,11 +113,11 @@ Keys that live outside the menu bar:
 ### Menu structure
 
 - **macOS:** Brigadir · File · Edit · Editor · Navigate · Diff · Browser · Simulator · Console · View · Window.
-  - The app menu contains About Brigadir, Check for Updates… ([auto-update](architecture-and-platform.md#auto-update)), Settings… `⌘,`, Templates…, Show the intro again…, Services, Hide/Hide Others/Show All and Quit.
+  - The app menu contains About Brigadir, Check for Updates… ([auto-update](architecture-and-platform.md#auto-update)), What’s new ([after an update](architecture-and-platform.md#whats-new)), Settings… `⌘,`, Templates…, Show the intro again…, Services, Hide/Hide Others/Show All and Quit.
   - File starts with Open a project… and then Open Recent (recent projects).
 - **Windows/Linux:** there is no app menu.
   - File ends with Settings…, Templates… and Exit Brigadir (Ctrl+Q).
-  - Help holds the intro, Check for Updates… and About.
+  - Help holds the intro, Check for Updates…, What’s new and About.
   - Window has Minimize and an unkeyed Close. Ctrl+W belongs to Close tab, and the window closes the system way (Alt+F4).
   - The menu opens from a ☰ button in the window frame ([window frame](architecture-and-platform.md)).
 - The Browser and Simulator menus disappear when their modules are off ([Modules](settings-modules-and-onboarding.md)).

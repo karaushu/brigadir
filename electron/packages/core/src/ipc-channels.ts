@@ -2431,6 +2431,21 @@ export const ipcTable = {
 		arity: 0,
 		validate: (a) => a.length === 0,
 	},
+	// spec/architecture-and-platform#whats-new
+	readWhatsNew: {
+		kind: 'invoke',
+		channel: 'whats-new:read',
+		class: 'client',
+		arity: 0,
+		validate: (a) => a.length === 0,
+	},
+	markWhatsNewShown: {
+		kind: 'invoke',
+		channel: 'whats-new:shown',
+		class: 'client',
+		arity: 0,
+		validate: (a) => a.length === 0,
+	},
 	onAppUpdate: { kind: 'subscribe', channel: 'app-update:changed', class: 'client' },
 	openAtLogin: {
 		kind: 'invoke',

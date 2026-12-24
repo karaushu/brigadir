@@ -5197,7 +5197,6 @@ const uk = {
 	'the foreman is waiting for you': 'бригадир чекає на тебе',
 	'unavailable (machine)': 'недоступна',
 	working: 'працює',
-	'{count} waiting': '{count} чекають',
 	'{device} · passkey': '{device} · ключ входу',
 	'{machine} is asleep or unreachable': '{machine} спить або недоступна',
 	'{machine} is on and awake': '{machine} увімкнена й не спить',

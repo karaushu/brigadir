@@ -3,7 +3,8 @@
  * reaches a web app. A screen is `#/`, `#/p/<project>`, `#/t/<project>/<task>` and the task's tools under it (spec/remote-access-and-mobile#phone-task-tools):
  * `/changes[/<file>]`, `/pr`, `/files[/<folder>]`, `/file/<file>`, `/terminal` — a file or a folder only by the opaque id main
  * gave it, never a path. A project's PR segment is `#/p/<project>/pr`, a PR from its list `#/p/<project>/pr/<repo>/<number>`
- * (spec/remote-access-and-mobile#phone-pr-list). The other tabs are `#/prs`, `#/bots` and `#/more`
+ * (spec/remote-access-and-mobile#phone-pr-list), its coordinator `#/p/<project>/coordinator` and the conversation about all
+ * projects `#/coordinator` (spec/coordinator#coordinator-phone). The other tabs are `#/prs`, `#/bots` and `#/more`
  * (spec/remote-access-and-mobile#phone-tabs). Notes are `#/notes` and `#/notes/<note>` (spec/remote-access-and-mobile#phone-notes), to-dos
  * `#/todo` and `#/todo/<list>` (spec/remote-access-and-mobile#phone-todo), schedules `#/schedules` and `#/schedules/<project>/<schedule>`
  * (spec/remote-access-and-mobile#phone-schedules), bots `#/bots`, `#/bots/<bot>` and `#/bots/<bot>/<chat>`, `new` for a chat not
@@ -13,13 +14,16 @@
 import { useSyncExternalStore } from 'react';
 
 export type Tool = 'changes' | 'pr' | 'files' | 'file' | 'terminal';
+export type ProjectTab = 'pr' | 'coordinator';
 export type Route =
 	| { screen: 'home' }
 	/** spec/remote-access-and-mobile#phone-tabs: the pull requests of every project, and the rest of the phone's sections. */
 	| { screen: 'prs' }
 	| { screen: 'more' }
-	/** spec/remote-access-and-mobile#phone-pr-list: `pr` — the project's PR segment; the tasks' segment has no part of its own. */
-	| { screen: 'project'; projectId: string; tab?: 'pr' }
+	/** The project's segment: `pr` (spec/remote-access-and-mobile#phone-pr-list) or `coordinator` (spec/coordinator#coordinator-phone); the tasks' one has no part of its own. */
+	| { screen: 'project'; projectId: string; tab?: ProjectTab }
+	/** spec/coordinator#coordinator-phone: the conversation with the coordinator of all projects. */
+	| { screen: 'coordinator' }
 	/** spec/remote-access-and-mobile#phone-pr-list: a PR from the project's list, in the main tree's context — the repo's opaque id and the number. */
 	| { screen: 'pr'; projectId: string; scopeId: string; number: number }
 	| { screen: 'task'; projectId: string; taskId: string }
@@ -97,6 +101,7 @@ export function parseRoute(hash: string): Route {
 	const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode);
 	if (parts[0] === 'prs') return { screen: 'prs' };
 	if (parts[0] === 'more') return { screen: 'more' };
+	if (parts[0] === 'coordinator') return { screen: 'coordinator' };
 	if (parts[0] === 'notes')
 		return noteId.test(parts[1] ?? '')
 			? { screen: 'note', noteId: parts[1]! }
@@ -127,8 +132,8 @@ export function parseRoute(hash: string): Route {
 				scopeId: parts[3]!,
 				number: Number(parts[4]),
 			};
-		return parts[2] === 'pr'
-			? { screen: 'project', projectId: parts[1]!, tab: 'pr' }
+		return parts[2] === 'pr' || parts[2] === 'coordinator'
+			? { screen: 'project', projectId: parts[1]!, tab: parts[2] }
 			: { screen: 'project', projectId: parts[1]! };
 	}
 	if (parts[0] === 't' && id.test(parts[1] ?? '') && id.test(parts[2] ?? '')) {
@@ -154,6 +159,8 @@ export function routeHash(route: Route): string {
 			return '#/prs';
 		case 'more':
 			return '#/more';
+		case 'coordinator':
+			return '#/coordinator';
 		case 'project':
 			return `#/p/${route.projectId}${route.tab ? `/${route.tab}` : ''}`;
 		case 'pr':

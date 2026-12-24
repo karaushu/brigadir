@@ -1,10 +1,11 @@
 /**
- * spec/remote-access-and-mobile#phone, spec/remote-access-and-mobile#phone-app, spec/remote-access-and-mobile#phone-pr-list: a project — the segments «Задачі N |
- * PR N ●»; the tasks as a list (search, groups by state, completed tasks as quiet rows) or as the board, by this phone's
+ * spec/remote-access-and-mobile#phone, spec/remote-access-and-mobile#phone-app, spec/remote-access-and-mobile#phone-pr-list: a project — the segments «Координатор |
+ * Задачі N | PR N ●»; the coordinator (spec/coordinator#coordinator-phone); the tasks as a list (search, groups by state, completed tasks as quiet rows) or as the board, by this phone's
  * choice for the project; the project's PRs; «Нова задача» under the tasks.
  */
 import { useMemo, useState } from 'react';
 import {
+	coordinatorCount,
 	crewNeedsYou,
 	t,
 	taskCount,
@@ -17,9 +18,11 @@ import { BackButton, NavBar, NavIcon } from '../ui/Nav';
 import { QuietRow } from '../ui/Cards';
 import { Icon } from '../ui/Icon';
 import { SwipeRow } from '../ui/Swipe';
-import { back, openSheet, replaceRoute, useRouter } from '../router';
+import { back, openSheet, replaceRoute, useRouter, type ProjectTab } from '../router';
 import { useMobile, useOffline } from '../store';
 import { CrewCard, matchesWithCrew, openTask, projectTasks, waitingTasks } from './Home';
+import { rememberCoordinator } from '../tools/coordinator';
+import { ProjectCoordinator } from './Coordinator';
 import { Board, MoveSheet } from './Board';
 import { readProjectView, saveProjectView, type PhoneView } from './board-moves';
 import { PRList, RepoSheet, linkRepo, openPulls, usePRView } from '../tools/PullRequests';
@@ -48,7 +51,7 @@ export function Project({
 	locale,
 }: {
 	projectId: string;
-	tab: 'pr' | undefined;
+	tab: ProjectTab | undefined;
 	locale: Locale;
 }) {
 	const workspace = useMobile((state) => state.workspace),
@@ -80,7 +83,8 @@ export function Project({
 	});
 	const open = all.filter((task) => task.status !== 'completed').length,
 		waiting = waitingTasks(tasks).filter((task) => task.projectId === projectId).length;
-	const pr = tab === 'pr';
+	const pr = tab === 'pr',
+		coordinates = tab === 'coordinator';
 	const toggle = () => {
 		const next = view === 'board' ? 'list' : 'board';
 		saveProjectView(projectId, next);
@@ -92,14 +96,14 @@ export function Project({
 		<div
 			className={s.screen}
 			data-screen="project"
-			data-project-tab={pr ? 'pr' : 'tasks'}
+			data-project-tab={tab ?? 'tasks'}
 			data-view={view}>
 			<NavBar
 				left={<BackButton label={t(locale, 'Projects')} locale={locale} onClick={back} />}
 				title={name}
 				sub={[
 					taskCount(locale, open),
-					...(waiting ? [t(locale, '{count} waiting').replace('{count}', String(waiting))] : []),
+					...(waiting ? [coordinatorCount(locale, 'waiting', waiting)] : []),
 				].join(' · ')}
 				line={false}
 				right={
@@ -109,6 +113,13 @@ export function Project({
 							label={t(locale, 'Open on GitHub')}
 							disabled={!linkRepo(prs?.value ?? null, prRepo)}
 							onClick={() => openPulls(projectId, linkRepo(prs?.value ?? null, prRepo))}
+						/>
+					) : coordinates ? (
+						<NavIcon
+							icon="plus"
+							label={t(locale, 'New task')}
+							disabled={offline}
+							onClick={() => openSheet({ kind: 'new', projectId })}
 						/>
 					) : (
 						<>
@@ -132,8 +143,10 @@ export function Project({
 					size="l"
 					className={p.wide}
 					label={name}
-					value={pr ? 'pr' : 'tasks'}
+					fitLabels
+					value={tab ?? 'tasks'}
 					options={[
+						{ value: 'coordinator', label: t(locale, 'Coordinator') },
 						{
 							value: 'tasks',
 							label: t(locale, 'Tasks'),
@@ -152,13 +165,14 @@ export function Project({
 							),
 						},
 					]}
-					onChange={(value) =>
-						replaceRoute(
-							value === 'pr'
-								? { screen: 'project', projectId, tab: 'pr' }
-								: { screen: 'project', projectId }
-						)
-					}
+					onChange={(value) => {
+						if (value !== 'pr') rememberCoordinator(projectId, value === 'coordinator');
+						replaceRoute({
+							screen: 'project',
+							projectId,
+							...(value === 'pr' || value === 'coordinator' ? { tab: value } : {}),
+						});
+					}}
 				/>
 			</div>
 			{pr ? (
@@ -166,6 +180,8 @@ export function Project({
 					<div className={p.line} />
 					<PRList projectId={projectId} projectName={name} entry={prs} locale={locale} />
 				</>
+			) : coordinates ? (
+				project && <ProjectCoordinator key={projectId} project={project} locale={locale} />
 			) : view === 'board' ? (
 				<Board
 					projectId={projectId}
@@ -223,7 +239,7 @@ export function Project({
 					</div>
 				</div>
 			)}
-			{!pr && (
+			{!tab && (
 				<div className={s.bottom}>
 					<div className={s.bottomAction} data-size="xl">
 						<Button

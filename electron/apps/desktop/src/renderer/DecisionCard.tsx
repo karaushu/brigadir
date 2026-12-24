@@ -7,6 +7,7 @@ import {
 	type SessionCommand,
 	type TaskKey,
 } from '@brigadir/core';
+import { decisionOutcome } from './coordinator-words';
 import { FoldedMarkdown } from './FoldedMarkdown';
 import { MarkdownStill, markdown } from './MarkdownBlock';
 import { Button } from './ui/Controls';
@@ -59,14 +60,7 @@ export function DecisionCardView({
 	const open = <Button onClick={() => onOpenTask(card.task)}>{t(locale, 'Open task')}</Button>;
 	if (card.state !== 'waiting') {
 		const withdrawn = card.state === 'withdrawn',
-			outcome = withdrawn
-				? t(
-						locale,
-						card.ask === 'plan' ? 'The agent withdrew the plan' : 'The agent withdrew the question'
-					)
-				: card.ask === 'plan'
-					? t(locale, card.approved ? 'Plan approved' : 'Plan sent back')
-					: (card.reply ?? t(locale, 'Skipped')),
+			outcome = decisionOutcome(card, locale),
 			about = card.ask === 'question' ? `${card.title} · ${card.question.question}` : card.title;
 		return (
 			<div className={chat.link} data-decision={card.id} data-state={card.state} data-size="m">

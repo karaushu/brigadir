@@ -86,3 +86,19 @@
 	z-index: 1;
 	flex: none;
 }
+/* spec/coordinator#coordinator-phone: the phone's text; a tap has no hover. */
+:root[data-touch] .section h3 {
+	font-size: 14px;
+}
+:root[data-touch] .row b,
+:root[data-touch] .open {
+	font-size: 15px;
+	line-height: 20px;
+}
+:root[data-touch] .row small {
+	font-size: 13px;
+	line-height: 18px;
+}
+:root[data-touch] .row:hover:not(:active) {
+	background: none;
+}

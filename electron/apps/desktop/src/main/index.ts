@@ -6163,10 +6163,13 @@ void app.whenReady().then(async () => {
 	handle('brigadir:delete', async (id: string) => (await chatsFor(id)).remove(id));
 	handle(
 		'brigadir:answer',
-		async (chat: string, card: string, action: string, value: string | null) =>
-			action === 'joint' && value
-				? (await chatsFor(chat)).jointAction(chat, card, value)
-				: (await chatsFor(chat)).answer(chat, card, action, value ?? undefined)
+		async (chat: string, card: string, action: string, value: string | null) => {
+			const chats = await chatsFor(chat);
+			if (action === 'joint' && value) return chats.jointAction(chat, card, value);
+			// spec/coordinator#task-order: `Undo` of an order, also from a phone.
+			if (action === 'cancel' && (await chats.undoOrder(chat, card))) return true;
+			return chats.answer(chat, card, action, value ?? undefined);
+		}
 	);
 	handle('brigadir:undo', async (chat: string, card: string) =>
 		(await chatsFor(chat)).undo(chat, card)

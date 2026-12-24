@@ -3,11 +3,9 @@ import {
 	brigadirBotId,
 	coordinatorCount,
 	coordinatorHeadline,
-	coordinatorNow,
 	formatTime,
 	t,
 	type AgentTask,
-	type CoordinatorNow,
 	type Locale,
 	type Project,
 	type SettingsTab,
@@ -22,6 +20,7 @@ import {
 	useCoordinatorSummary,
 	waitReason,
 } from './coordinator-facts';
+import { overviewRows, projectWords, type OverviewRow } from './coordinator-words';
 import { DecidedList, useCoordinatorWork } from './CoordinatorWork';
 import { useBotDirectory } from './bots-data';
 import { useWorkspace } from './store';
@@ -32,7 +31,6 @@ import { ProjectIcon } from './ui/ProjectIcon';
 import { toastError } from './ui/Toast';
 import s from './AllCoordinator.module.css';
 
-type Row = { project: Project; slot: number; parts: CoordinatorNow };
 /**
  * spec/coordinator#all-projects: the coordinator of all projects — an overview with a row per project, and its permanent chat, which opens
  * beside the overview.
@@ -75,26 +73,10 @@ export function AllCoordinator({
 			active = false;
 		};
 	}, []);
-	const rows = useMemo(() => {
-			const all = projects.map((project): Row => ({
-				project,
-				slot: slotOf(project.id),
-				parts: coordinatorNow(
-					tasks.filter((task) => task.projectId === project.id),
-					prOf,
-					waits,
-					now
-				),
-			}));
-			// What waits comes first; a project where nothing happens stays out of the overview.
-			return [
-				...all.filter((row) => row.parts.needsYou.length),
-				...all.filter(
-					({ parts }) =>
-						!parts.needsYou.length && (parts.inProgress.length || parts.completedToday.length)
-				),
-			];
-		}, [projects, tasks, prOf, waits, now, slotOf]),
+	const rows = useMemo(
+			() => overviewRows(projects, tasks, slotOf, prOf, waits, now),
+			[projects, tasks, prOf, waits, now, slotOf]
+		),
 		facts = useMemo(
 			() => rows.map(({ project, parts }) => projectFacts(project, parts, prOf)),
 			[rows, prOf]
@@ -218,7 +200,7 @@ export function ProjectRow({
 	prOf,
 	locale,
 	onOpenPR,
-}: Row & {
+}: OverviewRow & {
 	words: { lead: string; text: string } | null;
 	prOf(task: AgentTask): TaskPR | null;
 	locale: Locale;
@@ -226,16 +208,7 @@ export function ProjectRow({
 }) {
 	const { needsYou, inProgress, completedToday } = parts,
 		store = useWorkspace.getState,
-		titles = (tasks: readonly AgentTask[]) =>
-			new Intl.ListFormat(locale, { type: 'conjunction' }).format(
-				tasks.slice(0, 2).map((task) => `«${task.title}»`)
-			),
-		own = needsYou.length
-			? { lead: t(locale, 'Waits for you:'), text: titles(needsYou) }
-			: inProgress.length
-				? { lead: t(locale, 'In progress:'), text: titles(inProgress) }
-				: { lead: t(locale, 'Completed today:'), text: titles(completedToday) },
-		{ lead, text } = words ?? own;
+		{ lead, text } = projectWords(parts, words, locale);
 	const action = (task: AgentTask, first: boolean): ReactNode => {
 		const pr = prOf(task),
 			why = waitReason(task, pr),

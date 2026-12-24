@@ -69,10 +69,16 @@ export function Question({
 				<StatusTile glyph="agent-question" tone="amber" />
 				{touch ? (
 					<span className={styles.heading}>
-						<strong>{question.header || t(locale, 'Question')}</strong>
-						{(question.header || waited) && (
+						<strong>{title || question.header || t(locale, 'Question')}</strong>
+						{(title || question.header || waited) && (
 							<small>
-								{[question.header && t(locale, 'Question'), waited].filter(Boolean).join(' · ')}
+								{[
+									(title || question.header) && t(locale, 'Question'),
+									title && question.header,
+									waited,
+								]
+									.filter(Boolean)
+									.join(' · ')}
 							</small>
 						)}
 					</span>

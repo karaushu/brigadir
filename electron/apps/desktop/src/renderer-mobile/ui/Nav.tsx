@@ -1,10 +1,11 @@
 /**
- * spec/remote-access-and-mobile#phone-app: the phone's navigation bar, its «back», the icon buttons (`ui/IconButton` in L), the large
- * title. Android: the back arrow without its label, the title on the left, ⋮ for ….
+ * spec/remote-access-and-mobile#phone-nav: the phone's two headers. A tab and a section have a large title with their
+ * actions at its right; everything under them has the bar — «back», the title over one quiet line, the actions.
  */
-import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { t, type Locale } from '@brigadir/core';
 import { IconButton } from '../../renderer/ui/Controls';
+import { Glyph, type GlyphName } from '../../renderer/ui/Glyph';
 import { Icon, type IconName } from './Icon';
 import s from './Nav.module.css';
 
@@ -18,54 +19,36 @@ export function NavBar({
 }: {
 	left?: ReactNode;
 	title?: ReactNode;
-	sub?: ReactNode;
+	/** Where it belongs and what it does now; a state in it is a `NavState`. */ sub?: ReactNode;
 	right?: ReactNode;
-	line?: boolean;
+	/** The hairline under the bar; off when segments follow it. */ line?: boolean;
 }) {
-	// The title sits between the two side slots and never under them: centred, it keeps the wider slot's width clear on
-	// both sides (iOS); on Android it starts after «back» and ends before the icons.
-	const bar = useRef<HTMLElement>(null),
-		start = useRef<HTMLSpanElement>(null),
-		end = useRef<HTMLSpanElement>(null);
-	useLayoutEffect(() => {
-		const node = bar.current;
-		if (!node || title === undefined) return;
-		const measure = () => {
-			const l = start.current?.offsetWidth ?? 0,
-				r = end.current?.offsetWidth ?? 0;
-			node.style.setProperty('--nav-start', `${l}px`);
-			node.style.setProperty('--nav-end', `${r}px`);
-			node.style.setProperty('--nav-side', `${Math.max(l, r)}px`);
-		};
-		measure();
-		const observer = new ResizeObserver(measure);
-		if (start.current) observer.observe(start.current);
-		if (end.current) observer.observe(end.current);
-		return () => observer.disconnect();
-	}, [title === undefined]);
 	return (
-		<header
-			ref={bar}
-			className={s.bar}
-			data-line={line || undefined}
-			data-size="l"
-			style={{ '--nav-side': '92px' } as CSSProperties}>
-			<span ref={start} className={s.slot}>
-				{left}
-			</span>
-			{title !== undefined && (
-				<div className={s.title}>
-					<b className="ell">{title}</b>
-					{sub !== undefined && <small className="ell">{sub}</small>}
-				</div>
-			)}
-			<span className={s.space} />
-			<span ref={end} className={s.slot}>
-				{right}
-			</span>
+		<header className={s.bar} data-line={line || undefined} data-size="l">
+			{left}
+			<div className={s.title}>
+				{title !== undefined && <b className="ell">{title}</b>}
+				{sub !== undefined && <small className="ell">{sub}</small>}
+			</div>
+			{right}
 		</header>
 	);
 }
+/** The state at the start of the bar's second line, in its own colour. */
+export function NavState({
+	tone,
+	children,
+}: {
+	tone: 'accent' | 'amber' | 'red' | 'green' | 'neutral';
+	children: ReactNode;
+}) {
+	return (
+		<span className={s.state} data-tone={tone}>
+			{children}
+		</span>
+	);
+}
+/** `label` names where it leads, for a screen reader: on the screen the chevron is enough. */
 export function BackButton({
 	label,
 	locale,
@@ -82,39 +65,50 @@ export function BackButton({
 			aria-label={`${t(locale, 'Back')}: ${label}`}
 			onClick={onClick}
 			data-back>
-			{android ? <Icon name="arrow" size={22} /> : <Icon name="back" size={20} />}
-			{!android && <span className={`ell ${s.backLabel}`}>{label}</span>}
+			<Icon name={android ? 'arrow' : 'back'} size={20} />
 		</button>
 	);
 }
 export function NavIcon({
 	icon,
+	glyph,
 	label,
 	onClick,
-	quiet = false,
+	on,
 	dot,
 	disabled,
+	data,
 }: {
-	icon: IconName;
+	icon?: IconName;
+	/** In place of `icon`: a glyph of the computer's set. */ glyph?: GlyphName;
 	label: string;
 	onClick(): void;
-	/** A secondary action in --fg2; otherwise the accent. */ quiet?: boolean;
+	/** A mode this button turns on: in the accent while it is on. */ on?: boolean;
 	dot?: string | null;
 	disabled?: boolean;
+	data?: Record<`data-${string}`, string>;
 }) {
 	return (
 		<IconButton
 			label={label}
-			appearance={quiet ? 'neutral' : 'primary'}
+			appearance="neutral"
 			className={s.icon}
-			data-quiet={quiet || undefined}
 			disabled={disabled}
+			{...(on === undefined ? {} : { 'aria-pressed': on })}
 			{...(dot === undefined ? {} : { dot })}
+			{...data}
 			onClick={onClick}>
-			<Icon name={android && icon === 'more' ? 'vmore' : icon} size={22} />
+			{glyph && <Glyph name={glyph} size={20} />}
+			{icon && <Icon name={android && icon === 'more' ? 'vmore' : icon} size={20} />}
 		</IconButton>
 	);
 }
-export function LargeTitle({ children }: { children: ReactNode }) {
-	return <h1 className={s.large}>{children}</h1>;
+/** The head of a tab and of a section: a large title, its actions at the right. */
+export function TitleBar({ title, right }: { title: string; right?: ReactNode }) {
+	return (
+		<header className={s.large} data-size="l">
+			<h1 className="ell">{title}</h1>
+			{right}
+		</header>
+	);
 }

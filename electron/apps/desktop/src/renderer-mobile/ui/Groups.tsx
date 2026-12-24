@@ -41,34 +41,18 @@ export function groupByProject<T>(
 export function ProjectDot({ slot }: { slot: number }) {
 	return <i className={s.dot} style={{ background: `var(--project-${slot})` }} />;
 }
-/** The section's glyph on a 30 pt tile, as a row's icon. */
-export function GlyphTile({ name, tone }: { name: GlyphName; tone?: string }) {
-	return (
-		<RowIcon>
-			<span style={{ display: 'flex', color: tone }}>
-				<Glyph name={name} size={18} />
-			</span>
-		</RowIcon>
-	);
-}
 export function GroupHead({
 	name,
-	slot,
-	glyph,
 	count,
 	add,
 }: {
 	name: string;
-	/** The project's color; null — «No project», which shows `glyph`. */
-	slot: number | null;
-	glyph: GlyphName;
 	count: number;
 	add?: { label: string; disabled: boolean; run(): void; data: Record<`data-${string}`, string> };
 }) {
 	return (
 		<div className={s.head}>
-			{slot === null ? <Glyph name={glyph} size={14} /> : <ProjectDot slot={slot} />}
-			<span className="ell">{name}</span>
+			<h2 className="ell">{name}</h2>
 			<span className={s.headCount}>{count}</span>
 			<span className={s.space} />
 			{add && (

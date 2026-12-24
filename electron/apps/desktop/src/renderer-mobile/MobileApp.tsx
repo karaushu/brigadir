@@ -10,6 +10,10 @@ import { useMachineSync } from './data';
 import { navigate, openSheet, useRouter, type Route } from './router';
 import { useMobile, type ThemeChoice } from './store';
 import { Home } from './screens/Home';
+import { MoreScreen } from './screens/More';
+import { PullRequestsScreen } from './screens/PullRequests';
+import { TabBar, tabOf } from './ui/TabBar';
+import { useQueueRead } from './tools/queue';
 import { Project } from './screens/Project';
 import { Task } from './screens/Task';
 import { Tool } from './screens/Tool';
@@ -60,8 +64,14 @@ const screenKey = (route: Route) =>
 function Screens({ locale }: { locale: Locale }) {
 	const { route, sheet } = useRouter();
 	useRemoteUi();
+	useQueueRead();
+	const tab = tabOf(route);
 	const screen =
-		route.screen === 'project' ? (
+		route.screen === 'prs' ? (
+			<PullRequestsScreen locale={locale} />
+		) : route.screen === 'more' ? (
+			<MoreScreen locale={locale} />
+		) : route.screen === 'project' ? (
 			<Project projectId={route.projectId} tab={route.tab} locale={locale} />
 		) : route.screen === 'pr' ? (
 			<ProjectPullRequest
@@ -103,9 +113,10 @@ function Screens({ locale }: { locale: Locale }) {
 		);
 	return (
 		<>
-			<div key={screenKey(route)} className={s.enter}>
+			<div key={screenKey(route)} className={s.enter} data-tabbed={tab ? '' : undefined}>
 				{screen}
 			</div>
+			{tab && <TabBar active={tab} locale={locale} />}
 			{sheet?.kind === 'filter' && <FilterSheet locale={locale} />}
 			{sheet?.kind === 'machine' && (
 				<MachineSheet locale={locale} openTheme={() => openSheet({ kind: 'theme' })} />

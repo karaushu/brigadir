@@ -12,6 +12,19 @@
 	inset: 0;
 	animation: screen-in var(--motion-enter-time) var(--motion-ease) backwards;
 }
+/* spec/remote-access-and-mobile#phone-tabs: a tab takes another's place, it does not come from the side; the bar stands under its screen. */
+.enter[data-tabbed] {
+	bottom: calc(60px + var(--safe-bottom));
+	animation-name: tab-in;
+}
+:global(:root[data-keyboard]) .enter[data-tabbed] {
+	bottom: 0;
+}
+@keyframes tab-in {
+	from {
+		opacity: 0;
+	}
+}
 @keyframes screen-in {
 	from {
 		opacity: 0;

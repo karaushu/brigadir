@@ -1,6 +1,6 @@
 /**
- * spec/remote-access-and-mobile#phone, spec/remote-access-and-mobile#phone-app: the home is the sidebar — the machine chip and the quota in the
- * header with the filter and «+», «Усі проєкти», «Чекають тебе · N», the projects in frames with their cards and the quiet
+ * spec/remote-access-and-mobile#phone, spec/remote-access-and-mobile#phone-app: the home is the sidebar — «All projects» with the filter and
+ * «+», the machine and the quota under it, what waits for the person, the projects in frames with their cards and the quiet
  * rows of completed tasks.
  */
 import { useMemo, useState } from 'react';
@@ -19,7 +19,7 @@ import {
 	type WorkspaceSnapshot,
 } from '@brigadir/core';
 import { Button } from '../../renderer/ui/Controls';
-import { NavBar, NavIcon, LargeTitle } from '../ui/Nav';
+import { NavIcon, TitleBar } from '../ui/Nav';
 import { MachineChip, QuotaPill } from '../ui/Header';
 import {
 	AttentionBanner,
@@ -35,7 +35,6 @@ import { SwipeRow } from '../ui/Swipe';
 import { navigate, openSheet } from '../router';
 import { useMobile } from '../store';
 import { PushCard } from './Push';
-import { SectionTiles } from '../ui/SectionTiles';
 import { retryLink } from '../data';
 import { useConnection } from '../context';
 import { Loading } from '../ui/Loading';
@@ -169,31 +168,12 @@ export function Home({ locale }: { locale: Locale }) {
 	const newTask = (projectId: string | null) => openSheet({ kind: 'new', projectId });
 	return (
 		<div className={s.screen} data-screen="home">
-			<NavBar
-				line={false}
-				left={
-					<>
-						<MachineChip
-							machine={machine}
-							link={link}
-							locale={locale}
-							onClick={() => openSheet({ kind: 'machine' })}
-						/>
-						{!offline && (
-							<QuotaPill
-								quota={quota}
-								shown={shown}
-								locale={locale}
-								onClick={() => openSheet({ kind: 'quota' })}
-							/>
-						)}
-					</>
-				}
+			<TitleBar
+				title={t(locale, 'All projects')}
 				right={
 					<>
 						<NavIcon
 							icon="filter"
-							quiet
 							label={t(locale, 'Filter by status')}
 							dot={filter ? 'var(--accent)' : null}
 							onClick={() => openSheet({ kind: 'filter' })}
@@ -207,7 +187,22 @@ export function Home({ locale }: { locale: Locale }) {
 					</>
 				}
 			/>
-			<LargeTitle>{t(locale, 'All projects')}</LargeTitle>
+			<div className={s.machine}>
+				<MachineChip
+					machine={machine}
+					link={link}
+					locale={locale}
+					onClick={() => openSheet({ kind: 'machine' })}
+				/>
+				{!offline && (
+					<QuotaPill
+						quota={quota}
+						shown={shown}
+						locale={locale}
+						onClick={() => openSheet({ kind: 'quota' })}
+					/>
+				)}
+			</div>
 			<div className={s.scroll}>
 				<div className={s.stack} data-home>
 					{offline ? (
@@ -247,7 +242,6 @@ export function Home({ locale }: { locale: Locale }) {
 							)}
 						</>
 					)}
-					<SectionTiles locale={locale} />
 					<div className={offline ? s.dim : s.frames}>
 						{(workspace?.projects ?? []).map((project) => {
 							const all = tasksOf(project.id),

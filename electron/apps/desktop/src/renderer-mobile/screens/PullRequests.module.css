@@ -1,0 +1,25 @@
+/* spec/remote-access-and-mobile#phone-prs: the queue's groups and why a PR stands in one. */
+.groups {
+	display: flex;
+	flex-direction: column;
+	padding-bottom: 16px;
+}
+.banner {
+	padding: 6px 20px 4px;
+}
+.failed {
+	flex: none;
+	color: var(--red);
+}
+.why {
+	font-weight: 600;
+}
+.why[data-tone='you'] {
+	color: var(--amber-text);
+}
+.why[data-tone='good'] {
+	color: var(--green);
+}
+.why[data-tone='live'] {
+	color: var(--accent);
+}

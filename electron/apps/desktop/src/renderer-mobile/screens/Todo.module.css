@@ -1,44 +1,45 @@
 /* spec/remote-access-and-mobile#phone-todo: a list's to-dos, the folded done ones, the reminder's date. */
 .due {
+	font-weight: 600;
+	color: var(--amber-text);
+}
+/* The reminder's time at the row's end, amber once it went off. */
+.remind {
 	flex: none;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-	background: var(--amber);
+	max-width: 40%;
+	padding: 15px 20px 0 0;
+	font-size: 13px;
+	line-height: 20px;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg3);
+	pointer-events: none;
+}
+.remind[data-todo-reminder='due'] {
+	color: var(--amber-text);
 }
 .items {
-	padding-bottom: calc(80px + var(--safe-bottom));
+	padding: 8px 0 24px;
 }
 .item {
 	position: relative;
 	display: flex;
 	align-items: flex-start;
-	padding-left: 6px;
-}
-/* The line between rows starts under the text. */
-.item + .item::before {
-	content: '';
-	position: absolute;
-	top: 0;
-	left: 54px;
-	right: 0;
-	height: var(--hairline);
-	background: var(--line);
+	padding-left: 9px;
 }
 .item:has(> .open:active) {
 	background: var(--segment-press);
 }
-/* 24 pt of the box in a 44 pt target. */
+/* 22 pt of the box in a 44 pt target. */
 .check {
 	flex: none;
 	display: flex;
 	align-items: center;
 	justify-content: center;
 	width: 44px;
-	height: 48px;
+	height: 50px;
 }
 .check > input {
-	--c-box: 24px;
+	--c-box: 22px;
 	border-radius: 7px;
 }
 .open {
@@ -48,14 +49,14 @@
 	align-items: flex-start;
 	gap: 3px;
 	min-width: 0;
-	min-height: 48px;
-	padding: 13px 16px 12px 4px;
+	min-height: 50px;
+	padding: 15px 16px 13px 3px;
 	text-align: left;
 }
 .title {
-	font-size: 16px;
-	line-height: 22px;
-	letter-spacing: -0.3px;
+	font-size: 15px;
+	font-weight: 500;
+	line-height: 20px;
 	overflow-wrap: anywhere;
 	transition: color var(--motion-fast) var(--motion-ease);
 }
@@ -68,8 +69,8 @@
 	-webkit-box-orient: vertical;
 	-webkit-line-clamp: 2;
 	overflow: hidden;
-	font-size: 14px;
-	line-height: 19px;
+	font-size: 13px;
+	line-height: 18px;
 	color: var(--fg2);
 	overflow-wrap: anywhere;
 }

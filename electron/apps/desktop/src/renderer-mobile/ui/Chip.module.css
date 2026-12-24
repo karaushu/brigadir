@@ -1,15 +1,15 @@
-/* A 44 target around a 34 pill — the terminal's command tabs
+/* A 44 target around a 34 chip — the terminal's command tabs
    (spec/remote-access-and-mobile#phone-task-tools) and the PR list's filter (spec/remote-access-and-mobile#phone-pr-list). */
 .row {
 	flex: none;
 	display: flex;
 	gap: 6px;
-	padding: 4px 14px 8px;
+	padding: 4px 18px;
 	overflow-x: auto;
 	scrollbar-width: none;
 }
 .row[data-line] {
-	border-bottom: 0.5px solid var(--sep);
+	border-bottom: var(--hairline) solid var(--hair);
 }
 .chip {
 	position: relative;
@@ -25,7 +25,7 @@
 	gap: 6px;
 	height: 34px;
 	padding: 0 12px;
-	border-radius: 17px;
+	border-radius: 9px;
 	background: var(--tint);
 	font-size: 14px;
 	white-space: nowrap;

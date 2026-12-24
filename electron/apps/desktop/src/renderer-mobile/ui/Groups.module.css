@@ -2,23 +2,22 @@
 .groups {
 	display: flex;
 	flex-direction: column;
-	gap: 4px;
-	padding-bottom: calc(40px + var(--safe-bottom));
+	padding-bottom: calc(24px + var(--safe-bottom));
 }
-/* A group's head: the project's dot (the section's glyph for «No project»), the name, the count, «+» with its 44 target. */
+/* A group's head: the name, the count, «+» with its 44 target. */
 .head {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 6px;
 	height: 44px;
-	padding: 6px 4px 0 20px;
+	padding: 6px 12px 0 20px;
 	font-size: 13px;
 	font-weight: 600;
-	letter-spacing: -0.1px;
 	color: var(--fg2);
 }
-.head > svg {
-	flex: none;
+.head > h2 {
+	margin: 0;
+	font: inherit;
 }
 .headCount {
 	font-weight: 400;
@@ -34,8 +33,8 @@
 	justify-content: center;
 	width: 44px;
 	height: 44px;
-	border-radius: 22px;
-	color: var(--accent);
+	border-radius: 11px;
+	color: var(--fg2);
 }
 .headNew:active:not(:disabled) {
 	background: var(--segment-press);
@@ -54,7 +53,7 @@
 	color: var(--accent);
 }
 .error {
-	margin: 0 16px 6px;
+	margin: 0 20px 6px;
 	font-size: 13px;
 	color: var(--red);
 }

@@ -1,7 +1,7 @@
 /**
  * spec/remote-access-and-mobile#phone-task-tools: the task's changes for reading — the file list with marks and `+N −M`, then one file's
  * diff in the computer's rows (`diffRows`, `ui/DiffCode`, unwrapped until «Wrap lines») in the shared row engine (`ui/Rows`, rule 6),
- * «Попередній / Наступний» file below. Edits go to the agent in the chat.
+ * the previous and the next file in the bar. Edits go to the agent in the chat.
  */
 import { useEffect, useMemo, useState } from 'react';
 import {
@@ -9,21 +9,18 @@ import {
 	t,
 	type AgentTask,
 	type ChangedFile,
-	type ChangesSnapshot,
 	type FileDiff,
 	type Locale,
 	type SyntaxToken,
 } from '@brigadir/core';
 import { DiffCode } from '../../renderer/ui/DiffCode';
-import { Button } from '../../renderer/ui/Controls';
 import { Rows } from '../../renderer/ui/Rows';
 import { diffRows, noExpansion } from '../../renderer/diff-rows';
 import { lineTokens } from '../../renderer/syntax';
 import { BackButton, NavBar, NavIcon } from '../ui/Nav';
 import { Counts } from '../ui/Cards';
 import { ChangeMark, FileRow } from '../ui/FileRow';
-import { Group, Caption } from '../ui/Sheet';
-import { Icon } from '../ui/Icon';
+import { Caption, SectionHead } from '../ui/Sheet';
 import { back, navigate, replaceRoute } from '../router';
 import { useChanges, keyOf } from './data';
 import { diffHunks, fileFolder, fileMark, fileName } from './logic';
@@ -39,13 +36,6 @@ const total = (files: readonly ChangedFile[]) =>
 		}),
 		{ additions: 0, deletions: 0 }
 	);
-/** Where a file lies in the project (`kit/src/Button`): a repo other than the root leads its folder. */
-function placeOf(snapshot: ChangesSnapshot, file: ChangedFile): string {
-	const scope = snapshot.scopes.find((item) => item.id === file.scopeId),
-		folder = fileFolder(file.path);
-	const lead = scope && scope.kind !== 'root' ? scope.name : '';
-	return [lead, folder].filter(Boolean).join('/') || '/';
-}
 export function changesBase(task: AgentTask) {
 	return task.launch?.baseRef.replace(/^origin\//, '') ?? null;
 }
@@ -54,58 +44,54 @@ export function ChangesList({ task, locale }: { task: AgentTask; locale: Locale 
 		snapshot = entry?.value ?? null;
 	const files = snapshot?.files ?? [];
 	const sum = total(files),
-		base = changesBase(task),
-		repos = new Set(files.map((file) => file.scopeId)),
-		repo =
-			repos.size === 1 ? snapshot?.scopes.find((scope) => repos.has(scope.id))?.name : undefined;
+		base = changesBase(task);
+	// The repos in the snapshot's order, each with its own files.
+	const repos = (snapshot?.scopes ?? [])
+		.map((scope) => ({ scope, files: files.filter((file) => file.scopeId === scope.id) }))
+		.filter((repo) => repo.files.length);
 	return (
 		<div className={screen.screen} data-screen="tool" data-tool="changes">
 			<NavBar
 				left={<BackButton label={t(locale, 'Chat')} locale={locale} onClick={back} />}
 				title={t(locale, 'Changes')}
-				sub={task.title}
+				sub={
+					files.length ? (
+						<>
+							{fileCount(locale, files.length)}
+							{' · '}
+							<Counts additions={sum.additions} deletions={sum.deletions} />
+							{base && ` · ${t(locale, 'from (base)')} ${base}`}
+						</>
+					) : (
+						task.title
+					)
+				}
 			/>
 			<div className={screen.scroll}>
-				{snapshot && files.length > 0 && (
-					<div className={s.summary} data-changes-summary>
-						<span>{fileCount(locale, files.length)}</span>
-						<Counts additions={sum.additions} deletions={sum.deletions} />
-						{base && (
-							<>
-								<span>· {t(locale, 'from (base)')}</span>
-								<span className="mono">{base}</span>
-							</>
-						)}
-						<span className={s.space} />
-						{repo && <span className="ell">{repo}</span>}
-					</div>
-				)}
-				{snapshot && files.length > 0 && (
-					<Group className={s.files}>
-						{files.map((file) => {
-							return (
-								<FileRow
-									key={file.id}
-									lead={<ChangeMark mark={fileMark(file)} />}
-									title={fileName(file.path)}
-									sub={<span className="mono">{placeOf(snapshot, file)}</span>}
-									tail={<Counts additions={file.additions} deletions={file.deletions} />}
-									chevron
-									data={{ 'changed-file': file.path }}
-									onClick={() =>
-										navigate({
-											screen: 'tool',
-											projectId: task.projectId,
-											taskId: task.id,
-											tool: 'changes',
-											item: file.id,
-										})
-									}
-								/>
-							);
-						})}
-					</Group>
-				)}
+				{repos.map(({ scope, files }) => (
+					<section key={scope.id} aria-label={scope.name} data-changes-repo={scope.id}>
+						<SectionHead count={files.length}>{scope.name}</SectionHead>
+						{files.map((file) => (
+							<FileRow
+								key={file.id}
+								lead={<ChangeMark mark={fileMark(file)} />}
+								title={fileName(file.path)}
+								sub={fileFolder(file.path) || '/'}
+								tail={<Counts additions={file.additions} deletions={file.deletions} />}
+								data={{ 'changed-file': file.path }}
+								onClick={() =>
+									navigate({
+										screen: 'tool',
+										projectId: task.projectId,
+										taskId: task.id,
+										tool: 'changes',
+										item: file.id,
+									})
+								}
+							/>
+						))}
+					</section>
+				))}
 				{snapshot && !files.length && <p className={screen.empty}>{t(locale, 'No changes')}</p>}
 				{!snapshot && entry?.error && (
 					// spec/remote-access-and-mobile#remote-button: a translated line; the host's own words stay in the tooltip.
@@ -212,18 +198,38 @@ export function ChangeDiff({
 				sub={
 					shown ? (
 						<>
-							{entry?.value ? placeOf(entry.value, shown) : fileFolder(shown.path) || '/'} · +
-							{shown.additions} −{shown.deletions}
+							{index >= 0 &&
+								`${t(locale, '{n} of {total}')
+									.replace('{n}', String(index + 1))
+									.replace('{total}', String(files.length))} · `}
+							<Counts additions={shown.additions} deletions={shown.deletions} />
+							{fileFolder(shown.path) && ` · ${fileFolder(shown.path)}`}
 						</>
 					) : undefined
 				}
 				right={
-					<NavIcon
-						icon="wrap"
-						label={t(locale, 'Wrap lines')}
-						quiet={!wrap}
-						onClick={() => setWrap((value) => !value)}
-					/>
+					<>
+						<NavIcon
+							icon="wrap"
+							label={t(locale, 'Wrap lines')}
+							on={wrap}
+							onClick={() => setWrap((value) => !value)}
+						/>
+						<NavIcon
+							glyph="find-previous"
+							label={t(locale, 'Previous (file)')}
+							disabled={index <= 0}
+							data={{ 'data-diff-prev': '' }}
+							onClick={() => go(index - 1)}
+						/>
+						<NavIcon
+							glyph="find-next"
+							label={t(locale, 'Next (file)')}
+							disabled={index < 0 || index >= files.length - 1}
+							data={{ 'data-diff-next': '' }}
+							onClick={() => go(index + 1)}
+						/>
+					</>
 				}
 			/>
 			<div className={s.diff} data-diff data-wrap={wrap || undefined}>
@@ -243,7 +249,7 @@ export function ChangeDiff({
 						role="list"
 						followOutput={false}
 						label={t(locale, 'Changes')}
-						estimatedHeight={19}
+						estimatedHeight={22}
 						measurementKey={wrap ? 'wrap' : 'nowrap'}
 						minWidth={wrap ? 0 : widest * 7.6 + 64}
 						locale={locale}
@@ -269,37 +275,6 @@ export function ChangeDiff({
 						}
 					/>
 				)}
-			</div>
-			<div className={screen.bottom} data-line>
-				<div className={s.pager} data-size="l">
-					<Button
-						appearance="primary"
-						variant="ghost"
-						disabled={index <= 0}
-						data-diff-prev
-						onClick={() => go(index - 1)}>
-						<Icon name="back" />
-						{t(locale, 'Previous (file)')}
-					</Button>
-					<span className={s.space} />
-					<span className={s.position}>
-						{index >= 0
-							? t(locale, '{n} of {total}')
-									.replace('{n}', String(index + 1))
-									.replace('{total}', String(files.length))
-							: ''}
-					</span>
-					<span className={s.space} />
-					<Button
-						appearance="primary"
-						variant="ghost"
-						disabled={index < 0 || index >= files.length - 1}
-						data-diff-next
-						onClick={() => go(index + 1)}>
-						{t(locale, 'Next (file)')}
-						<Icon name="chevr" />
-					</Button>
-				</div>
 			</div>
 		</div>
 	);

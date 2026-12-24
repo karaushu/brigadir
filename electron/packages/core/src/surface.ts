@@ -57,6 +57,8 @@ export type TaskSurface = {
 	bottomUnderChat: boolean;
 	/** spec/task-window-workspace#two-columns: two columns show the pinned Chat tab in the first group; absent (an older file) — the chat. */
 	chatTab?: boolean;
+	/** spec/task-window-workspace#agent-line: the agent line is not collapsed; absent (an older file) — it is not. */
+	agentLine?: boolean;
 };
 export type SurfaceDocument = { schemaVersion: typeof surfaceSchemaVersion; surface: TaskSurface };
 
@@ -177,7 +179,8 @@ export function isTaskSurface(value: unknown): value is TaskSurface {
 		['diff', 'history', 'turns'].includes(String(panel.mode)) &&
 		(value.toolPlace === 'focused' || value.toolPlace === 'bottom') &&
 		typeof value.bottomUnderChat === 'boolean' &&
-		(value.chatTab === undefined || typeof value.chatTab === 'boolean')
+		(value.chatTab === undefined || typeof value.chatTab === 'boolean') &&
+		(value.agentLine === undefined || typeof value.agentLine === 'boolean')
 	);
 }
 /**

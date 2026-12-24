@@ -1551,14 +1551,7 @@ export function CodeEditor({
 		value,
 		label,
 		hint: value === 'side' && !previewOff ? label : viewHint(label),
-		icon: (
-			<>
-				<span className={styles.viewIcon}>
-					<Glyph name={glyph} size={14} />
-				</span>
-				<span className={styles.viewLabel}>{label}</span>
-			</>
-		),
+		icon: <Glyph name={glyph} size={14} />,
 	});
 	const symbol =
 		model.syntaxDoc === model.state.doc

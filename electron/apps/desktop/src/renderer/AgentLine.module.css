@@ -1,0 +1,118 @@
+/* spec/task-window-workspace#agent-line: one row under the work area, --win under a half-pixel --hair, 48 px at least, controls M.
+   In a narrow place the field goes under the text; the chevron stays in the first row's corner. */
+.line {
+	position: relative;
+	flex: none;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px 10px;
+	min-height: 48px;
+	box-sizing: border-box;
+	padding: 10px 46px 10px 14px;
+	background: var(--win);
+	box-shadow: inset 0 0.5px 0 var(--hair);
+	font-size: var(--text-13);
+	color: var(--fg);
+}
+.lead {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 100%;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px 10px;
+}
+/* The text opens the chat: hover and focus cover the glyph and the words together. */
+.text {
+	min-width: 0;
+	min-height: var(--c-h);
+	margin-left: -6px;
+	padding: 0 6px;
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	border: 0;
+	border-radius: var(--control-r-m);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: left;
+}
+.text:hover {
+	background: var(--hover);
+}
+.text:active {
+	background: var(--tint2);
+}
+.text:focus-visible {
+	outline: none;
+	box-shadow: var(--ring-soft);
+}
+.glyph {
+	display: inline-flex;
+	flex: none;
+	color: var(--fg2);
+}
+.glyph[data-state='running'] {
+	color: var(--accent);
+}
+.glyph[data-state='waiting'] {
+	color: var(--amber);
+}
+.glyph[data-state='unread'] {
+	color: var(--green);
+}
+.glyph[data-state='failed'] {
+	color: var(--red);
+}
+.name {
+	min-width: 0;
+	display: flex;
+	align-items: baseline;
+	gap: 7px;
+}
+.name > strong {
+	min-width: 0;
+	font-weight: 600;
+	line-height: 18px;
+	overflow-wrap: anywhere;
+}
+.name > code {
+	min-width: 0;
+	max-width: 360px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+.actions:empty {
+	display: none;
+}
+.reply {
+	flex: 1 1 240px;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+}
+.field {
+	flex: 1;
+	min-width: 0;
+}
+.space {
+	flex: 1;
+}
+.hide {
+	position: absolute;
+	top: 10px;
+	right: 10px;
+}

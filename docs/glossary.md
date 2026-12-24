@@ -585,6 +585,8 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
 | Layout | Макет | The toolbar switch: Chat · Work area · Panel. | |
+| All tabs | Усі вкладки | The list of the work area's tabs behind `N tabs` in the toolbar while the work area is hidden. | |
+| Agent line | Рядок агента | The line at the bottom of a task whose chat is not on screen. | «міні-чат» |
 | Task layout | Макет задачі | `Two columns` or `Three columns`. | |
 | Two columns / Three columns | Два стовпці / Три стовпці | | «колонки» |
 | Chat as a tab / Chat as a column | Чат вкладкою / Чат стовпцем | | |
@@ -726,7 +728,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Watched by {bot} | Стежить {bot} | A PR whose review a bot follows. | |
 | Pause bot · Resume bot · Delete bot… | Призупинити бота · Відновити бота · Видалити бота… | | |
 | Matches {n} open PRs now | Зараз підходить {n} відкритий PR · підходять {n} відкриті PR · підходить {n} відкритих PR · підходить {n} відкритого PR | The trigger editor's live line; four forms (rule 9). | |
-| Open at login | Відкривати під час входу | Settings ▸ Language ▸ Startup. | «Автозапуск» |
+| Open at login | Відкривати під час входу | Settings ▸ System ▸ Startup. | «Автозапуск» |
 
 ## Search
 
@@ -748,7 +750,8 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 |---|---|---|---|
 | Settings | Налаштування | | |
 | General · Appearance · Agents · Editor · Notifications · Modules · Keyboard · Templates | Загальні · Вигляд · Агенти · Редактор · Сповіщення · Модулі · Клавіші · Шаблони | The settings tabs. | |
-| Language | Мова | | |
+| Language | Мова | The card in Settings ▸ System. | |
+| System | Системне | The Settings section: interface language, updates, start at login. | «Мова» for the whole section |
 | Follow system | Як у системі | | |
 | Theme / Light / Dark | Тема / Світла / Темна | | |
 | Interface | Інтерфейс | The font and text size of the whole app. | |

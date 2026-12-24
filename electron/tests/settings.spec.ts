@@ -133,14 +133,14 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		await dialog.getByRole('tab', { name: 'Appearance', exact: true }).press('ArrowRight');
 		await expect(dialog.getByRole('tab', { name: 'Editor', exact: true })).toBeFocused();
 		await dialog.getByRole('tab', { name: 'Editor', exact: true }).press('ArrowRight');
-		await expect(dialog.getByRole('tab', { name: 'Language', exact: true })).toBeFocused();
+		await expect(dialog.getByRole('tab', { name: 'System', exact: true })).toBeFocused();
 		expect(
 			await dialog.getByRole('tablist').evaluate((node) => {
 				const indicator = node.querySelector('span[aria-hidden]')!;
 				return getComputedStyle(indicator).transitionDuration;
 			})
 		).not.toBe('0s');
-		await dialog.getByRole('tab', { name: 'Language', exact: true }).press('Home');
+		await dialog.getByRole('tab', { name: 'System', exact: true }).press('Home');
 		await expect(dialog.getByRole('tab', { name: 'Appearance', exact: true })).toHaveAttribute(
 			'aria-selected',
 			'true'
@@ -157,7 +157,7 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		await dialog.getByRole('tab', { name: 'Agents', exact: true }).press('ArrowLeft');
 		await expect(dialog.getByRole('tab', { name: 'Notifications', exact: true })).toBeFocused();
 		await dialog.getByRole('tab', { name: 'Notifications', exact: true }).press('ArrowLeft');
-		await expect(dialog.getByRole('tab', { name: 'Language', exact: true })).toBeFocused();
+		await expect(dialog.getByRole('tab', { name: 'System', exact: true })).toBeFocused();
 		await expect
 			.poll(() =>
 				page.evaluate(() => (window as any).settingsMotion.some((y: number) => y > 0 && y < 64))
@@ -178,13 +178,13 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		}
 		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 		await openSettings(app);
-		await dialog.getByRole('tab', { name: 'Language', exact: true }).click();
+		await dialog.getByRole('tab', { name: 'System', exact: true }).click();
 		await expect(dialog.getByRole('button', { name: 'Restart', exact: true })).toBeVisible();
 		await choose('Interface language', 'English');
 		await expect(dialog.getByRole('button', { name: 'Restart', exact: true })).toHaveCount(0);
 		await choose('Interface language', 'Українська');
 		await page.emulateMedia({ reducedMotion: 'reduce' });
-		await dialog.getByRole('tab', { name: 'Language', exact: true }).press('Home');
+		await dialog.getByRole('tab', { name: 'System', exact: true }).press('Home');
 		expect(
 			await dialog
 				.getByRole('tablist')
@@ -204,7 +204,7 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		await dialog.getByRole('tab', { name: 'Agents', exact: true }).press('ArrowLeft');
 		await expect(dialog.getByRole('tab', { name: 'Notifications', exact: true })).toBeFocused();
 		await dialog.getByRole('tab', { name: 'Notifications', exact: true }).press('ArrowLeft');
-		await expect(dialog.getByRole('tab', { name: 'Language', exact: true })).toBeFocused();
+		await expect(dialog.getByRole('tab', { name: 'System', exact: true })).toBeFocused();
 		// Intercept native confirmation and relaunch only: all persistence/quit guards remain real.
 		// spec/task-window-workspace#restore-window: a restart with an unsaved buffer asks nothing (hot exit) — «Keep editing» here would hold it.
 		const relaunchMarker = join(root, 'relaunch.json');

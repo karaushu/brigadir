@@ -169,7 +169,7 @@ test('project commands run from the toolbar and Search Everywhere as console tab
 			.toBe(5173);
 		await page.getByRole('tab', { name: 'Admin dev', exact: true }).click();
 		await page
-			.locator('[data-editor-group]:has([data-tool=terminal]) [role=tablist]')
+			.locator('[role=tablist]:has([data-tool=terminal])')
 			.first()
 			.screenshot({ animations: 'disabled', path: info.outputPath('console-strip.png') });
 		await page.screenshot({ animations: 'disabled', path: info.outputPath('console-failed.png') });

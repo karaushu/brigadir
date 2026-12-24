@@ -553,7 +553,8 @@ export type SwitchOption = {
 	icon: ReactNode;
 	checked: boolean;
 	hint?: string;
-	/** A count beside the glyph (a hidden work area's tabs, spec/task-window-workspace#layout-switch). */ tail?: ReactNode;
+	/** A dot on the glyph's corner: what the hidden thing has to say (spec/task-window-workspace#layout-switch). */ dot?:
+		'waiting' | 'unread';
 };
 export function Switches({
 	label,
@@ -592,7 +593,9 @@ export function Switches({
 					title={option.hint ?? option.label}
 					onClick={() => onToggle(option.value)}>
 					{option.icon}
-					{option.tail !== undefined && <span className={s.switchTail}>{option.tail}</span>}
+					{option.dot && (
+						<span className={s.switchDot} data-state={option.dot} aria-hidden="true" />
+					)}
 				</button>
 			))}
 			{menu && (

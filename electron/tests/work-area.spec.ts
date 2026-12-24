@@ -12,7 +12,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { hidePanel, hideWorkArea, openPanelTab, showPanel, showWorkArea } from './layout';
+import { headTabs, hidePanel, hideWorkArea, openPanelTab, showPanel, showWorkArea } from './layout';
 const run = promisify(execFile);
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
@@ -161,7 +161,7 @@ test('Layout: three switches, ⌘1–⌘3 in View ▸ Layout, all may go, the pa
 		await viewMenu(app, ['Layout', 'Show all']);
 		for (const column of ['chat', 'work', 'panel'])
 			await expect(switchOf(page, column)).toHaveAttribute('aria-checked', 'true');
-		// A hidden work area carries the count of its tabs.
+		// A hidden work area leaves the list of its tabs in the toolbar.
 		await openPanelTab(page, 'files');
 		await page
 			.getByRole('tree', { name: 'Project files' })
@@ -170,7 +170,7 @@ test('Layout: three switches, ⌘1–⌘3 in View ▸ Layout, all may go, the pa
 		await expect(page.getByRole('tab', { name: 'a.ts', exact: true })).toBeVisible();
 		await switchOf(page, 'work').click();
 		await expect(page.locator('[data-work-area]')).toHaveCount(0);
-		await expect(switchOf(page, 'work').locator('[data-layout-count]')).toHaveText('1');
+		await expect(page.locator('[data-tabs-menu]')).toHaveText('1 tab');
 		// ▾: the three with ticks, Show all, Reset column widths.
 		await page.locator('[data-switches] [data-menu]').click();
 		const menu = page.getByRole('menu', { name: 'Layout', exact: true });
@@ -308,7 +308,7 @@ test('Tools: terminals and browsers are tabs of the groups; where they open; ⇧
 		).toHaveAttribute('aria-checked', 'true');
 		await tools.getByRole('menuitem', { name: /New terminal/ }).click();
 		await expect(groups).toHaveCount(1);
-		await expect(groups.first().locator('[data-tool=terminal]')).toHaveCount(1);
+		await expect(headTabs(page).locator('[data-tool=terminal]')).toHaveCount(1);
 		await expect(page.locator('[data-tools-button]')).toContainText('1');
 		// In the bottom group: the group is made under the whole area.
 		await page.locator('[data-tools-button]').click();
@@ -325,7 +325,7 @@ test('Tools: terminals and browsers are tabs of the groups; where they open; ⇧
 		await page.locator('[data-tools-button]').click();
 		await expect(tools.getByText('Open · 2')).toBeVisible();
 		await tools.locator('[data-tool-tab]').first().click();
-		await expect(groups.first().locator('[data-tool=terminal] [role=tab]')).toHaveAttribute(
+		await expect(headTabs(page).locator('[data-tool=terminal] [role=tab]')).toHaveAttribute(
 			'aria-selected',
 			'true'
 		);
@@ -333,10 +333,10 @@ test('Tools: terminals and browsers are tabs of the groups; where they open; ⇧
 		await groups
 			.nth(1)
 			.locator('[data-tool=terminal] [role=tab]')
-			.dragTo(groups.first().getByRole('tablist'));
+			.dragTo(headTabs(page).getByRole('tablist'));
 		await expect(groups).toHaveCount(1);
-		await expect(groups.first().locator('[data-tool=terminal]')).toHaveCount(2);
-		await expect(groups.first().getByRole('tab', { name: 'a.ts', exact: true })).toBeVisible();
+		await expect(headTabs(page).locator('[data-tool=terminal]')).toHaveCount(2);
+		await expect(headTabs(page).getByRole('tab', { name: 'a.ts', exact: true })).toBeVisible();
 		// ⇧⌘Y goes to the last terminal tab, it does not open another.
 		await viewMenu(app, ['Terminal']);
 		await expect(page.locator('[data-tool=terminal]')).toHaveCount(2);
@@ -409,7 +409,7 @@ test('a new task opens without the panel; the bottom group dragged under the cha
 		// Dropped: the whole group stands under the chat, the work area keeps the file; the tab is not dim any more.
 		await expect(underChat.locator('[data-tool=terminal]')).toHaveCount(1);
 		await expect(groups).toHaveCount(1);
-		await expect(groups.first().getByRole('tab', { name: 'a.ts', exact: true })).toBeVisible();
+		await expect(headTabs(page).getByRole('tab', { name: 'a.ts', exact: true })).toBeVisible();
 		await expect(page.locator('[data-document-tab][data-dragging]')).toHaveCount(0);
 		await expect(page.locator('[data-column-drop]')).toHaveCount(0);
 		// It stays there with the work area hidden, as the menu item made it (spec/task-window-workspace#work-area).
@@ -429,7 +429,7 @@ test('a new task opens without the panel; the bottom group dragged under the cha
 			.dblclick();
 		await hidePanel(page);
 		await expect(groups).toHaveCount(1);
-		await expect(groups.first().getByRole('tab', { name: 'a.ts', exact: true })).toBeVisible();
+		await expect(headTabs(page).getByRole('tab', { name: 'a.ts', exact: true })).toBeVisible();
 		await expect(underChat.locator('[data-tool=terminal]')).toHaveCount(1);
 		// Dragged back over the work area: its lower half is the zone «Work area»; the group returns under the file.
 		const work = (await page.locator('[data-work-area]').boundingBox())!;
@@ -601,7 +601,7 @@ test('browser tabs: two live pages, the agent works in its own tab, the bar and 
 		// spec/task-window-workspace#work-area: a menu over the page — the page's picture stands in place of the native view.
 		const agentGroup = page.locator('[data-editor-group]:has([data-browser-tab])').first();
 		const shownBefore = (await views()).length;
-		await agentGroup.locator('[data-strip-tools]').click();
+		await page.locator('[data-strip-tools]').first().click();
 		await expect(page.getByRole('menu', { name: 'Task tools', exact: true })).toBeVisible();
 		await expect(agentGroup.locator('img[alt="Page snapshot"]')).toHaveAttribute(
 			'src',
@@ -739,7 +739,7 @@ test('an empty work area is never shown: the last tab hides it, the task shows i
 		const reopened = page.getByRole('menu', { name: 'Task tools', exact: true });
 		await expect(reopened).toBeVisible();
 		await reopened.getByRole('menuitem', { name: /New terminal/ }).click();
-		await expect(page.locator('[data-work-area] [data-tool=terminal]')).toHaveCount(1);
+		await expect(headTabs(page).locator('[data-tool=terminal]')).toHaveCount(1);
 		await expect(page.locator('[data-switch="work"]')).toHaveAttribute('aria-checked', 'true');
 	} finally {
 		await app.close();

@@ -393,6 +393,41 @@ export function InputCard({
 		</section>
 	);
 }
+/** A permission in the person's words: its headline, the names of its options and the one that stands first. */
+export function permissionCopy(locale: Locale, request: PermissionRequest) {
+	// spec/browser-and-simulator#background: the host's own «Needs you» request of `browser_show` reads in the person's language.
+	const showPage = request.tool.name === browserShowCard.tool,
+		// spec/tasks#agent-worktrees: the host's worktree card reads in the person's language too.
+		worktree = worktreeCardName(request.tool),
+		// spec/autonomy#stop-guard: the host's card for a held command.
+		stop = stopCardText(locale, request.tool),
+		head = showPage
+			? { name: t(locale, browserShowCard.title), target: '' }
+			: worktree !== null
+				? { name: t(locale, worktreeCard.title).replace('{name}', worktree), target: '' }
+				: stop
+					? {
+							name: stop,
+							target: '',
+						}
+					: toolHeadline(request.tool),
+		optionName = (option: PermissionRequest['options'][number]) =>
+			showPage && option.id === 'show'
+				? t(locale, 'Show')
+				: showPage && option.id === 'decline'
+					? t(locale, 'Decline (show the page)')
+					: (worktree !== null && option.id === 'add') || (stop && option.id === 'allow')
+						? t(locale, 'Allow')
+						: (worktree !== null || stop) && option.id === 'deny'
+							? t(locale, 'Deny')
+							: stop && option.id === stopCardTask.id
+								? t(locale, stopCardTask.name)
+								: option.name,
+		primary =
+			request.options.find((option) => option.kind === 'allow_once') ??
+			request.options.find((option) => option.kind.startsWith('allow'));
+	return { head, optionName, primary };
+}
 export function PermissionCard({
 	request,
 	locale,
@@ -430,37 +465,7 @@ export function PermissionCard({
 		: [];
 	// One line «⚠ Permission: Write  apps/admin/…/flags.ts», the agent's options under it, the first «allow once» primary.
 	// The raw input shows only when the title names no target; «Reject» only when the agent gives no reject option of its own.
-	// spec/browser-and-simulator#background: the host's own «Needs you» request of `browser_show` reads in the person's language.
-	const showPage = request.tool.name === browserShowCard.tool,
-		// spec/tasks#agent-worktrees: the host's worktree card reads in the person's language too.
-		worktree = worktreeCardName(request.tool),
-		// spec/autonomy#stop-guard: the host's card for a held command.
-		stop = stopCardText(locale, request.tool),
-		head = showPage
-			? { name: t(locale, browserShowCard.title), target: '' }
-			: worktree !== null
-				? { name: t(locale, worktreeCard.title).replace('{name}', worktree), target: '' }
-				: stop
-					? {
-							name: stop,
-							target: '',
-						}
-					: toolHeadline(request.tool),
-		optionName = (option: PermissionRequest['options'][number]) =>
-			showPage && option.id === 'show'
-				? t(locale, 'Show')
-				: showPage && option.id === 'decline'
-					? t(locale, 'Decline (show the page)')
-					: (worktree !== null && option.id === 'add') || (stop && option.id === 'allow')
-						? t(locale, 'Allow')
-						: (worktree !== null || stop) && option.id === 'deny'
-							? t(locale, 'Deny')
-							: stop && option.id === stopCardTask.id
-								? t(locale, stopCardTask.name)
-								: option.name,
-		primary =
-			request.options.find((option) => option.kind === 'allow_once') ??
-			request.options.find((option) => option.kind.startsWith('allow'));
+	const { head, optionName, primary } = permissionCopy(locale, request);
 	return (
 		<section
 			className={`${styles.question} ${styles.permission}`}

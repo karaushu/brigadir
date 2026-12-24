@@ -2,12 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
 	t,
 	type AgentTask,
-	type ChangedFile,
 	type ChangesSnapshot,
 	type FileDiff,
 	type Locale,
 	type PanelFeed,
-	type ReviewSnapshot,
 } from '@brigadir/core';
 import { setDetachedViewer, useTaskState } from './task-state';
 import { useWorkspace } from './store';
@@ -20,6 +18,7 @@ import {
 } from './commit-diffs';
 import type { PanelHost, PanelWireAction } from './panel-actions';
 import type { TaskPanelData } from './TaskPanel';
+import { ChangeDiff } from './ChangeDiff';
 import { DiffView } from './DiffView';
 import { PRDiffView, PRFileOpening, type PRCrumb, type PROpening } from './PRDiffView';
 import { PROverview } from './PROverview';
@@ -393,7 +392,10 @@ export function DetachedDiffs({
 										task={task}
 										file={activeFile}
 										locale={locale}
-										send={send}
+										onOpenEditor={(fileId, line) =>
+											send({ kind: 'openChange', fileId, line: line ?? null })
+										}
+										onReload={() => send({ kind: 'reload' })}
 										compose={compose}
 									/>
 								) : (
@@ -502,98 +504,5 @@ export function DetachedDiffs({
 				</div>
 			)}
 		</div>
-	);
-}
-
-/** A change of the task: its diff with syntax and review comments, read here as the work area reads it. */
-function ChangeDiff({
-	task,
-	file,
-	locale,
-	send,
-	compose,
-}: {
-	task: AgentTask;
-	file: ChangedFile;
-	locale: Locale;
-	send(action: PanelWireAction): void;
-	compose(
-		text: string,
-		focus?: boolean,
-		immediate?: boolean,
-		name?: string,
-		after?: string
-	): Promise<boolean>;
-}) {
-	const [diff, setDiff] = useState<FileDiff | null>(null);
-	const [review, setReview] = useState<ReviewSnapshot>({ comments: [] });
-	const reviewRequest = useRef(0);
-	const reloadReview = async () => {
-		const request = ++reviewRequest.current;
-		try {
-			const value = await window.brigadir.readReview(task, file.id);
-			if (request === reviewRequest.current) setReview(value);
-		} catch {
-			if (request === reviewRequest.current)
-				toastError(t(locale, 'Could not read the review comments.'));
-		}
-	};
-	useEffect(() => {
-		let live = true;
-		void window.brigadir.readFileDiff(task, file.id).then(
-			(value) => {
-				if (!live) return;
-				setDiff(value);
-				if (!value.binary && !value.tooLarge && !value.file.gitlink)
-					void window.brigadir.readFileSyntax(task, value.file.id).then(
-						(syntax) => {
-							if (live)
-								setDiff((current) => (current === value ? { ...value, ...syntax } : current));
-						},
-						() => {}
-					);
-			},
-			() => {
-				if (live)
-					toastError(
-						t(locale, 'Could not read the changes in {file}.').replace(
-							'{file}',
-							fileName(file.path)
-						)
-					);
-			}
-		);
-		void reloadReview();
-		const stop = window.brigadir.onReviewChanged((key) => {
-			if (key.projectId === task.projectId && key.id === task.id) void reloadReview();
-		});
-		return () => {
-			live = false;
-			reviewRequest.current++;
-			stop();
-		};
-	}, [task.projectId, task.id, file.id]);
-	if (!diff) return <SkeletonText lines={12} />;
-	return (
-		<DiffView
-			diff={diff}
-			locale={locale}
-			task={task}
-			onOpenEditor={(line) =>
-				send({ kind: 'openChange', fileId: diff.file.id, line: line ?? null })
-			}
-			onRevert={() => {
-				void window.brigadir.revertFile(task, diff.file.id).then(
-					() => send({ kind: 'reload' }),
-					() =>
-						toastError(
-							t(locale, 'Could not revert {file}.').replace('{file}', fileName(diff.file.path))
-						)
-				);
-			}}
-			comments={review.comments}
-			onReviewChanged={reloadReview}
-			onCompose={compose}
-		/>
 	);
 }

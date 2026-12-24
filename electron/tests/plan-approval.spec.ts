@@ -101,9 +101,9 @@ test('a plan for approval reads as a card, opens as .md, sends edits and feedbac
 		await expect(
 			page.getByRole('tab', { name: /keep-the-focus-ring-in-safari-[0-9a-f]{8}\.md/ })
 		).toBeVisible();
-		// spec/task-window-workspace#layout-switch: the chat hides with its Layout switch; the request stays as a row over the work area.
+		// spec/task-window-workspace#layout-switch: the chat hides with its Layout switch; the agent line leads back to it.
 		await hideChat(page);
-		const notice = page.locator('[data-plan-approval-notice]');
+		const notice = page.locator('[data-agent-line]');
 		await expect(notice).toContainText('Plan for approval');
 		const key = await page.evaluate(async () => {
 			const task = (await window.brigadir.readWorkspace()).tasks[0]!;
@@ -116,7 +116,7 @@ test('a plan for approval reads as a card, opens as .md, sends edits and feedbac
 			'- Chrome: the ring stays.\n- Edge: the ring stays.'
 		);
 		await writeFile(join(plans, file!), edited);
-		await notice.getByRole('button', { name: 'Back to chat' }).click();
+		await notice.getByRole('button', { name: 'Open chat', exact: true }).click();
 		await expect(card.getByText('edited in the editor')).toBeVisible({ timeout: 10000 });
 		await expect(card.getByRole('button', { name: 'Approve plan' })).toHaveCount(0);
 		await card.getByRole('button', { name: 'Send edits' }).click();

@@ -636,26 +636,28 @@
 .switches > button[aria-checked='false'] > svg[data-column='true'] {
 	opacity: var(--column-off);
 }
-/* A hidden work area with its tab count: the glyph and the number, 8 / 7 px sides. */
-.switches > button:has(> .switchTail) {
-	gap: 4px;
-	padding: 0 8px 0 7px;
-}
 /* ▾: 18 wide, --fg3. */
 .switches > button[data-menu] {
 	min-width: 18px;
 	width: 18px;
 	color: var(--fg3);
 }
-.switchTail {
-	margin-left: -2px;
-	font-size: var(--text-11);
-	font-weight: 600;
-	font-variant-numeric: tabular-nums;
-	color: var(--fg2);
+.switches > button {
+	position: relative;
 }
-.switchTail [data-unsaved] {
-	color: var(--amber);
+.switchDot {
+	position: absolute;
+	top: 4px;
+	right: 4px;
+	width: 6px;
+	height: 6px;
+	border-radius: 50%;
+	background: var(--accent);
+	box-shadow: 0 0 0 1.5px var(--strip-bg);
+	pointer-events: none;
+}
+.switchDot[data-state='waiting'] {
+	background: var(--amber);
 }
 
 /* ── Popup (dropdown): a raised button the height of its size (spec/appearance#fields) ─────────────────── */

@@ -146,10 +146,10 @@ Packaged builds check GitHub Releases for updates.
 - **Ad-hoc macOS builds, `.deb` and `.rpm`** notify you and open the release page for manual installation.
 - **Development builds** do not check for updates.
 
-Manage updates in **Settings ▸ Language ▸ Updates**. **Check for Updates…** is also in the Brigadir menu on macOS
+Manage updates in **Settings ▸ System ▸ Updates**. **Check for Updates…** is also in the Brigadir menu on macOS
 and Help on Linux.
 
-<img src="docs/assets/readme/settings-language.webp" width="560" alt="Settings ▸ Language: the interface language and the Updates card with Download in the background and Check now">
+<img src="docs/assets/readme/settings-language.webp" width="560" alt="Settings ▸ System: the interface language and the Updates card with Download in the background and Check now">
 
 ## Install
 

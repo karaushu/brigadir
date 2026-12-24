@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import {
+	headTabs,
 	hideChat,
 	hidePanel,
 	hideWorkArea,
@@ -183,16 +184,13 @@ test('the task window opens as it was closed: groups, tabs, widths, panel, hot e
 		await expect.poll(chatWidth).toBe(before + 40);
 		await openPanelTab(page, 'files');
 		const tabsOf = (index: number) =>
-			groups()
-				.nth(index)
-				.getByRole('tab')
-				.evaluateAll((list) =>
-					list.map(
-						(item) =>
-							// spec/editor#document-tabs: an unsaved tab shows a dot named «Unsaved» in the ×'s place.
-							`${(item.textContent ?? '').replace(/\s+/g, ' ').trim()}${item.querySelector('[aria-label=Unsaved]') ? ' •' : ''}${item.getAttribute('aria-selected') === 'true' ? '*' : ''}`
-					)
-				);
+			(index ? groups().nth(index) : headTabs(page)).getByRole('tab').evaluateAll((list) =>
+				list.map(
+					(item) =>
+						// spec/editor#document-tabs: an unsaved tab shows a dot named «Unsaved» in the ×'s place.
+						`${(item.textContent ?? '').replace(/\s+/g, ' ').trim()}${item.querySelector('[aria-label=Unsaved]') ? ' •' : ''}${item.getAttribute('aria-selected') === 'true' ? '*' : ''}`
+				)
+			);
 		const topTabs = await tabsOf(0),
 			bottomTabs = await tabsOf(1);
 		expect(topTabs).toHaveLength(2);
@@ -268,7 +266,7 @@ test('the task window opens as it was closed: groups, tabs, widths, panel, hot e
 		await expect(groups().nth(1).locator('[data-tool=terminal]')).toHaveCount(1);
 		await expect(groups().nth(1).locator('[data-role=console]')).toBeVisible();
 		// The unsaved buffer: the same text, still dirty, and undo takes the edit back.
-		await groups().nth(0).getByRole('tab').nth(0).click();
+		await headTabs(page).getByRole('tab').nth(0).click();
 		await expect(editor()).toContainText('// unsaved line');
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 		await page.screenshot({ path: info.outputPath('after.png') });

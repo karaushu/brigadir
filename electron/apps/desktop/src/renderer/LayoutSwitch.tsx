@@ -18,8 +18,8 @@ const columnNames = { two: 'Two columns', three: 'Three columns' } as const;
 /**
  * spec/task-window-workspace#layout-switch: Layout, last in the task toolbar — the chat, the work area and the panel, each its own switch (a flat
  * capsule, the state is the glyph's fill), and ▾ with the same three, Show all and Reset column widths. Every switch
- * turns off, all three too (the task then shows its empty state); a hidden work area carries its tab count
- * (amber with an unsaved tab, as spec/task-window#layout-overview). spec/task-window-workspace#empty-work-area: a task's empty work area is off, and turning it on opens Tools.
+ * turns off, all three too (the task then shows its empty state); the chat's switch carries a dot for a hidden
+ * chat whose agent line is collapsed (spec/task-window-workspace#agent-line). spec/task-window-workspace#empty-work-area: a task's empty work area is off, and turning it on opens Tools.
  * spec/task-window-workspace#two-columns-controls: in two columns it is one switch with the glyph of the current layout (the panel's column filled
  * while the panel shows) that toggles the panel, and ▾ with Two / Three columns, Panel ⌘3, Reset column widths. Three
  * columns' ▾ gets the same radios.
@@ -30,7 +30,9 @@ export function LayoutSwitch({
 	columns,
 	taskColumns,
 	tabs,
-	unsaved,
+	chatDot,
+	agentLine,
+	onAgentLine,
 	kbd,
 	onToggle,
 	onShowAll,
@@ -43,7 +45,11 @@ export function LayoutSwitch({
 	/** spec/task-window-workspace#two-columns: the app's two / three columns; null — the main tree, which has no chat and no choice. */
 	taskColumns: TaskColumns | null;
 	tabs: number;
-	unsaved: boolean;
+	/** The state of a chat out of sight with its agent line collapsed; null — nothing to say. */
+	chatDot: 'waiting' | 'unread' | null;
+	/** spec/task-window-workspace#agent-line: its check item; null — the chat is on screen, or there is no chat. */
+	agentLine: boolean | null;
+	onAgentLine(): void;
 	kbd(command: string): string | undefined;
 	onToggle(column: LayoutColumn): void;
 	onShowAll(): void;
@@ -81,7 +87,11 @@ export function LayoutSwitch({
 							]
 						: columns.map((column) => ({
 								value: column,
-								label: t(locale, names[column][0]),
+								label: `${t(locale, names[column][0])}${
+									column === 'chat' && chatDot
+										? ` · ${t(locale, chatDot === 'waiting' ? 'Needs you' : 'Unread')}`
+										: ''
+								}`,
 								hint: hint(column),
 								checked: layout[column],
 								icon: (
@@ -90,15 +100,7 @@ export function LayoutSwitch({
 										size={16}
 									/>
 								),
-								...(column === 'work' && count
-									? {
-											tail: (
-												<span data-unsaved={unsaved || undefined} data-layout-count>
-													{count}
-												</span>
-											),
-										}
-									: {}),
+								...(column === 'chat' && chatDot ? { dot: chatDot } : {}),
 							}))
 				}
 				menu={{
@@ -165,6 +167,16 @@ export function LayoutSwitch({
 							{t(locale, names[column][0])}
 						</MenuItem>
 					))
+				)}
+				{agentLine !== null && (
+					<MenuItem
+						kind="check"
+						checked={agentLine}
+						data-layout-item="agent-line"
+						icon={<Glyph name="chat" size={14} />}
+						onSelect={onAgentLine}>
+						{t(locale, 'Agent line')}
+					</MenuItem>
 				)}
 				<MenuSeparator />
 				{!two && <MenuItem onSelect={onShowAll}>{t(locale, 'Show all (layout)')}</MenuItem>}

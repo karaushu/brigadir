@@ -36,6 +36,8 @@ import { PlanView, planVisuals } from './PlanView';
 import type { MarkdownTokens } from './markdown';
 import { Button, IconButton } from './ui/Controls';
 import { TextArea } from './ui/Input';
+import { ChatCard } from './ui/ChatCard';
+import { StatusTile } from './ui/StatusTile';
 import { Glyph } from './ui/Glyph';
 import { FoldStrip, FoldTime } from './ui/FoldStrip';
 import { toastError } from './ui/Toast';
@@ -256,8 +258,7 @@ export function PlanApproval({
 		[copy, setCopy] = useState<string | null>(null),
 		[path, setPath] = useState<string | null>(null);
 	const [feedback, setFeedback] = useState<string | null>(null);
-	const root = useRef<HTMLElement>(null),
-		field = useRef<HTMLTextAreaElement>(null);
+	const field = useRef<HTMLTextAreaElement>(null);
 	const edited = copy !== null && !samePlanText(copy, text),
 		lines = planLineCount(text),
 		changes = useRevision(text, base);
@@ -314,32 +315,28 @@ export function PlanApproval({
 		void rejectWith(planFeedbackPrompt(value));
 	};
 	return (
-		<section
-			ref={root}
-			className={styles.card}
-			aria-label={t(locale, 'Plan for approval')}
-			data-plan-approval={request.id}
-			data-waiting
-			data-edited={edited || undefined}>
-			<header className={styles.head} data-size="m">
-				<span className={styles.wait} aria-hidden="true" />
-				<Glyph name="plan-document" size={14} />
-				<strong>{t(locale, 'Plan for approval')}</strong>
-				{edited ? (
-					<span className={styles.badge}>{t(locale, 'edited in the editor')}</span>
+		<ChatCard
+			waiting
+			flush
+			glyph="plan-document"
+			title={t(locale, 'Plan for approval')}
+			hint={
+				edited ? (
+					<span className={styles.edited}>{t(locale, 'edited in the editor')}</span>
 				) : (
-					agent && (
-						<small className={styles.hint}>
-							{t(locale, '{agent} is waiting for approval').replace('{agent}', agent)}
-						</small>
-					)
-				)}
-				<span className={styles.space} />
-				<Button className={styles.open} onClick={open}>
+					agent && t(locale, '{agent} is waiting for approval').replace('{agent}', agent)
+				)
+			}
+			aside={
+				<Button size="m" onClick={open}>
 					<Glyph name="external" size={12} />
 					{t(locale, 'Open plan')}
 				</Button>
-			</header>
+			}
+			role="region"
+			aria-label={t(locale, 'Plan for approval')}
+			data-plan-approval={request.id}
+			data-edited={edited || undefined}>
 			{changes.view ? (
 				<RevisionBody
 					id={`plan-approval-${request.id}`}
@@ -460,7 +457,7 @@ export function PlanApproval({
 							)}
 				</footer>
 			)}
-		</section>
+		</ChatCard>
 	);
 }
 
@@ -612,16 +609,18 @@ export function PlanDocument({
 }) {
 	const agent = task.provider ? providerName(task.provider) : '';
 	return (
-		<section className={styles.card} aria-label={t(locale, 'Plan')} data-plan-document={planId}>
-			<header className={styles.head} data-size="m">
-				<span className={styles.spinner} aria-hidden="true" />
-				<strong>{t(locale, 'Plan')}</strong>
-				{agent && (
-					<small className={styles.hint}>
-						{t(locale, '{agent} is writing…').replace('{agent}', agent)}
-					</small>
-				)}
-			</header>
+		<ChatCard
+			flush
+			glyph="plan-document"
+			icon={
+				<StatusTile>
+					<span className={styles.spinner} />
+				</StatusTile>
+			}
+			title={t(locale, 'Plan')}
+			hint={agent && t(locale, '{agent} is writing…').replace('{agent}', agent)}
+			aria-label={t(locale, 'Plan')}
+			data-plan-document={planId}>
 			<PlanBody
 				id={`plan-document-${planId}`}
 				text={text}
@@ -630,7 +629,7 @@ export function PlanDocument({
 				revision={revision}
 				folded={planLineCount(text) > 10}
 			/>
-		</section>
+		</ChatCard>
 	);
 }
 
@@ -649,7 +648,7 @@ export function PlanApprovalNotice({
 	const agent = task.provider ? providerName(task.provider) : '';
 	return (
 		<div className={styles.notice} data-plan-approval-notice>
-			<span className={styles.wait} aria-hidden="true" />
+			<StatusTile glyph="plan-document" tone="amber" size="s" />
 			<strong>{t(locale, 'Plan for approval')}</strong>
 			<span className={styles.title}>{planTitle(text)}</span>
 			{agent && (

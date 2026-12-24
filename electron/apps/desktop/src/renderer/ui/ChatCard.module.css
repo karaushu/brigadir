@@ -51,6 +51,10 @@
 	font-size: calc(11.5px * var(--ui-scale));
 	color: var(--fg3);
 }
+/* A button there keeps its focus ring. */
+.aside:has(> button) {
+	overflow: visible;
+}
 .heading > strong {
 	font-size: var(--text-14);
 	font-weight: 600;

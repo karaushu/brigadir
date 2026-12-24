@@ -25,7 +25,8 @@ import {
 } from '@brigadir/core';
 import { Button, Choice } from '../../renderer/ui/Controls';
 import { Glyph } from '../../renderer/ui/Glyph';
-import { ReminderChip, SourceChip } from '../../renderer/TodoChips';
+import { StatusTile } from '../../renderer/ui/StatusTile';
+import { SourceChip } from '../../renderer/TodoChips';
 import {
 	clockOf,
 	instantOf,
@@ -33,12 +34,11 @@ import {
 	reminderClock,
 	repeatLabels,
 } from '../../renderer/todo-remind';
-import { BackButton, NavBar, NavIcon } from '../ui/Nav';
+import { BackButton, NavBar, NavIcon, TitleBar } from '../ui/Nav';
 import { Group, RowIcon, Sheet, SheetRow } from '../ui/Sheet';
 import {
 	DeleteSheet,
 	Empty,
-	GlyphTile,
 	groupByProject,
 	GroupHead,
 	ProjectSheet,
@@ -46,6 +46,7 @@ import {
 } from '../ui/Groups';
 import { Icon } from '../ui/Icon';
 import { Loading } from '../ui/Loading';
+import { LineField } from '../ui/LineField';
 import { Toast } from '../ui/Toast';
 import { back, leaveScreen, navigate, openSheet, useRouter } from '../router';
 import { useMobile, useOffline } from '../store';
@@ -55,9 +56,16 @@ import screen from './Screen.module.css';
 import sheets from './Sheets.module.css';
 import lists from '../ui/Groups.module.css';
 
+/** Amber — a reminder went off, blue — something to do, grey — nothing left. */
+const listTone = (list: TodoList) =>
+	list.items.some(todoReminderDue)
+		? 'amber'
+		: list.items.some((item) => !item.done)
+			? 'accent'
+			: 'neutral';
 export function TodoScreen({ locale }: { locale: Locale }) {
 	const todo = useMobile((state) => state.todo),
-		{ projects, colors } = useProjects(),
+		{ projects } = useProjects(),
 		offline = useOffline();
 	const [query, setQuery] = useState(''),
 		[error, setError] = useState(false);
@@ -83,8 +91,7 @@ export function TodoScreen({ locale }: { locale: Locale }) {
 	};
 	return (
 		<div className={screen.screen} data-screen="todo">
-			<NavBar
-				left={<BackButton label={t(locale, 'Projects')} locale={locale} onClick={back} />}
+			<TitleBar
 				title={t(locale, 'Todo')}
 				right={
 					<NavIcon
@@ -118,8 +125,6 @@ export function TodoScreen({ locale }: { locale: Locale }) {
 							<section key={id || '-'} aria-label={name} data-todo-group={id || 'none'}>
 								<GroupHead
 									name={name}
-									slot={project ? (colors.get(id) ?? 0) : null}
-									glyph="todo"
 									count={items.length}
 									add={{
 										label: t(locale, 'New list'),
@@ -128,17 +133,22 @@ export function TodoScreen({ locale }: { locale: Locale }) {
 										data: { 'data-todo-new': id || 'none' },
 									}}
 								/>
-								<Group>
+								<Group flat>
 									{items.map((list) => (
 										<SheetRow
 											key={list.id}
-											icon={<GlyphTile name="todo" />}
+											icon={<StatusTile glyph="todo" tone={listTone(list)} />}
 											title={todoListName(locale, list)}
-											sub={todoCountsLine(locale, list)}
-											tail={
-												list.items.some(todoReminderDue) ? (
-													<i className={s.due} role="img" aria-label={t(locale, 'Reminder')} />
-												) : undefined
+											sub={
+												<>
+													{list.items.some(todoReminderDue) && (
+														<>
+															<b className={s.due}>{t(locale, 'Reminder')}</b>
+															{' · '}
+														</>
+													)}
+													{todoCountsLine(locale, list)}
+												</>
 											}
 											data={{ 'todo-row': list.id }}
 											onClick={() => navigate({ screen: 'todo-list', listId: list.id })}
@@ -312,26 +322,17 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 			<NavBar
 				left={<BackButton label={t(locale, 'Todo')} locale={locale} onClick={back} />}
 				title={name}
-				sub={project?.name ?? t(locale, 'No project')}
+				sub={`${project?.name ?? t(locale, 'No project')} · ${todoCountsLine(locale, list)}`}
 				right={
 					offline ? undefined : (
 						<NavIcon
 							icon="more"
-							quiet
 							label={t(locale, 'List actions')}
 							onClick={() => openSheet({ kind: 'todo-actions' })}
 						/>
 					)
 				}
 			/>
-			{!offline && (
-				<AddField
-					locale={locale}
-					add={async (title) =>
-						(await write(() => window.brigadir.addTodoItem(listId, title, ''))) !== null
-					}
-				/>
-			)}
 			{failed && (
 				<p className={lists.error} role="alert">
 					{t(locale, 'Could not save the to-do.')}
@@ -359,6 +360,17 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 					)}
 				</div>
 			</div>
+			{!offline && (
+				<LineField
+					label={t(locale, 'Add a to-do')}
+					max={todoLimits.title}
+					locale={locale}
+					data={{ 'data-todo-add': '' }}
+					add={async (title) =>
+						(await write(() => window.brigadir.addTodoItem(listId, title, ''))) !== null
+					}
+				/>
+			)}
 			{notice && (
 				<Toast
 					data={{ 'data-todo-notice': '' }}
@@ -493,7 +505,7 @@ export function TodoListScreen({ listId, locale }: { listId: string; locale: Loc
 							.map((item) => (
 								<SheetRow
 									key={item.id}
-									icon={<GlyphTile name="todo" />}
+									icon={<StatusTile glyph="todo" tone="neutral" />}
 									title={todoListName(locale, item)}
 									sub={
 										projects.find((one) => one.id === item.project)?.name ?? t(locale, 'No project')
@@ -550,46 +562,21 @@ function TodoRow({
 				onClick={() => openSheet({ kind: 'todo-item', itemId: item.id })}>
 				<span className={s.title}>{item.title}</span>
 				{item.description && <span className={s.description}>{item.description}</span>}
-				{(item.source || (item.remind && !struck)) && (
+				{item.source && (
 					<span className={s.chips}>
-						{item.remind && !struck && (
-							<ReminderChip locale={locale} item={item as TodoItem & { remind: TodoRemind }} />
-						)}
-						{item.source && <SourceChip locale={locale} source={item.source} />}
+						<SourceChip locale={locale} source={item.source} />
 					</span>
 				)}
 			</button>
+			{item.remind && !struck && (
+				<span
+					className={s.remind}
+					data-todo-reminder={todoReminderDue(item) ? 'due' : 'set'}
+					aria-hidden="true">
+					{todoReminderLabel(locale, item as TodoItem & { remind: TodoRemind }, Date.now())}
+				</span>
+			)}
 		</div>
-	);
-}
-/** Return adds the to-do and keeps the field and the keyboard for the next one. */
-function AddField({ locale, add }: { locale: Locale; add(title: string): Promise<boolean> }) {
-	const [draft, setDraft] = useState('');
-	return (
-		<form
-			className={screen.search}
-			onSubmit={(event) => {
-				event.preventDefault();
-				const title = draft.trim();
-				if (!title) return;
-				setDraft('');
-				void add(title).then((ok) => {
-					// The words come back when they were not saved and nothing newer was typed.
-					if (!ok) setDraft((value) => value || title);
-				});
-			}}>
-			<Icon name="plus" size={18} />
-			<input
-				value={draft}
-				maxLength={todoLimits.title}
-				enterKeyHint="done"
-				autoCapitalize="sentences"
-				aria-label={t(locale, 'Add a to-do')}
-				placeholder={t(locale, 'Add a to-do')}
-				data-todo-add
-				onChange={(event) => setDraft(event.target.value)}
-			/>
-		</form>
 	);
 }
 function RenameSheet({
@@ -700,7 +687,7 @@ function ItemSheet({
 				<Group className={sheets.flush}>
 					{source && (
 						<SheetRow
-							icon={<GlyphTile name="slack" />}
+							icon={<StatusTile glyph="slack" tone="neutral" />}
 							title={t(locale, 'Open in Slack')}
 							sub={`${source.channel} · ${source.author}`}
 							onClick={() => window.open(source.permalink, '_blank', 'noopener,noreferrer')}
@@ -708,7 +695,7 @@ function ItemSheet({
 					)}
 					{!item.done && (
 						<SheetRow
-							icon={<GlyphTile name="clock" />}
+							icon={<StatusTile glyph="clock" tone="neutral" />}
 							title={t(locale, 'Remind Me')}
 							{...(item.remind
 								? {
@@ -726,7 +713,7 @@ function ItemSheet({
 					)}
 					{movable && (
 						<SheetRow
-							icon={<GlyphTile name="todo" />}
+							icon={<StatusTile glyph="todo" tone="neutral" />}
 							title={t(locale, 'Move to list…')}
 							chevron
 							data={{ 'todo-move': '' }}

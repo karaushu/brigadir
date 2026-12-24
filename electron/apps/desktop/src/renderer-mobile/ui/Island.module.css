@@ -1,0 +1,59 @@
+/* spec/remote-access-and-mobile#phone-chat: the card a person writes in, at the foot of a screen, and its square send button. */
+.foot {
+	flex: none;
+	padding: 6px 12px calc(10px + var(--safe-bottom));
+}
+.island {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	border-radius: 16px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+	transition: box-shadow var(--motion-fast) var(--motion-ease);
+}
+.island[data-line] {
+	flex-direction: row;
+	align-items: center;
+	gap: 4px;
+	padding: 5px 5px 5px 8px;
+}
+.input {
+	flex: 1 1 auto;
+	min-width: 0;
+	height: 44px;
+	padding: 0 8px;
+	border: 0;
+	outline: none;
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 16px;
+}
+/* The island is the field: no ring of its own while typing. */
+.island .input:focus-visible {
+	outline: none;
+}
+.input::placeholder {
+	color: var(--fg3);
+}
+.send {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 44px;
+	height: 44px;
+	border-radius: 12px;
+	background: var(--accent-fill);
+	color: var(--selfg);
+	transition: transform var(--motion-fast) var(--motion-ease);
+}
+.send[data-idle] {
+	background: var(--tint);
+	color: var(--fg3);
+}
+.send:active:not(:disabled) {
+	background-image: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2));
+	transform: scale(0.94);
+}

@@ -10,7 +10,8 @@ import {
 } from '@brigadir/core';
 import { queueRowMenu, type useBoardPRs } from './ProjectPRs';
 import { NewPRButton } from './NewPRButton';
-import { PRQueueRow, queueGroupLabels, type QueueEntry } from './PRQueueRow';
+import { PRQueueRow, type QueueEntry } from './PRQueueRow';
+import { queueGroupLabels } from './pr-queue-view';
 import { useBotDirectory } from './bots-data';
 import { usePRPage } from './pr-review';
 import {

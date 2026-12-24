@@ -185,6 +185,10 @@
 	gap: 14px;
 	padding: 4px 16px 0;
 }
+.form:has(> .prompt) {
+	flex: 1 0 auto;
+	padding: 0;
+}
 .flush.flush {
 	margin: 0;
 }
@@ -214,12 +218,6 @@
 .selectChevron {
 	flex: none;
 	color: var(--fg2);
-}
-.projectDot {
-	flex: none;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
 }
 .field {
 	display: flex;
@@ -253,10 +251,6 @@
 	height: 44px;
 	padding: 0 12px;
 }
-.segments.segments {
-	display: flex;
-	width: 100%;
-}
 .error.error {
 	padding: 0 2px;
 	color: var(--red);
@@ -277,4 +271,93 @@
 .switchTail {
 	display: flex;
 	margin: -6px 0;
+}
+/* New task: the project at the title, the text over the whole page, the choices and Start at its foot. */
+.project {
+	position: relative;
+	flex: 0 1 auto;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	height: 40px;
+	padding: 0 12px;
+	border-radius: 11px;
+	background: var(--tint);
+	font-size: 15px;
+	font-weight: 500;
+}
+.project > svg {
+	flex: none;
+	color: var(--fg2);
+}
+.project:active,
+.pick:active {
+	background: var(--segment-press);
+}
+.project > select,
+.pick > select {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	opacity: 0;
+	font-size: 16px;
+}
+.prompt {
+	flex: 1 1 auto;
+	min-height: 66px;
+	padding: 18px 20px;
+	border: 0;
+	outline: none;
+	resize: none;
+	background: transparent;
+	color: var(--fg);
+	font: inherit;
+	font-size: 16px;
+	line-height: 24px;
+}
+.prompt::placeholder {
+	color: var(--fg3);
+}
+/* The caret marks the field; a ring round the whole page would not. */
+:global(html[data-touch]) .prompt:focus-visible {
+	outline: none;
+}
+.choices {
+	flex: none;
+	padding: 6px 0;
+	box-shadow: inset 0 var(--hairline) 0 var(--hair);
+}
+.pick {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 13px;
+	min-height: 52px;
+	padding: 6px 20px;
+}
+.pick > svg {
+	flex: none;
+	color: var(--fg2);
+}
+.pick > span {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.pick small {
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--fg2);
+}
+.pick b {
+	font-size: 14px;
+	font-weight: 500;
+	line-height: 19px;
+}
+.start {
+	flex: none;
+	padding: 10px 16px 14px;
+	box-shadow: inset 0 var(--hairline) 0 var(--hair);
 }

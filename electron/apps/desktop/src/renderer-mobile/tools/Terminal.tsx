@@ -13,13 +13,14 @@ import {
 	t,
 	type AgentTask,
 	type Locale,
+	type MessageKey,
 	type TerminalInfo,
 	type TerminalSnapshot,
 } from '@brigadir/core';
 import { terminalColor } from '../../renderer/terminal-color';
 import { Button } from '../../renderer/ui/Controls';
 import { Chip, ChipRow } from '../ui/Chip';
-import { BackButton, NavBar } from '../ui/Nav';
+import { BackButton, NavBar, NavState } from '../ui/Nav';
 import { Caption } from '../ui/Sheet';
 import { Icon } from '../ui/Icon';
 import { back } from '../router';
@@ -66,7 +67,7 @@ function Output({ task, id }: { task: AgentTask; id: string }) {
 				cols: 40,
 				rows: 20,
 				scrollback: 10000,
-				fontFamily: "ui-monospace, 'SF Mono', Menlo, monospace",
+				fontFamily: getComputedStyle(document.documentElement).getPropertyValue('--mono-family'),
 				fontSize: 12,
 				// 12 / 18 in the design: the cell of a 12 px mono is about 14.4 px high.
 				lineHeight: 1.25,
@@ -196,6 +197,17 @@ function Output({ task, id }: { task: AgentTask; id: string }) {
 		</div>
 	);
 }
+const nameOf = (run: TerminalInfo) => run.run?.name ?? run.title;
+const stateLook: Record<
+	NonNullable<ReturnType<typeof runState>>,
+	{ word: MessageKey; tone: 'accent' | 'green' | 'red' | 'neutral' }
+> = {
+	starting: { word: 'Starting', tone: 'accent' },
+	running: { word: 'Running (command)', tone: 'accent' },
+	done: { word: 'Done', tone: 'green' },
+	failed: { word: 'Error', tone: 'red' },
+	stopped: { word: 'Stopped (command)', tone: 'neutral' },
+};
 export function Terminal({ task, locale }: { task: AgentTask; locale: Locale }) {
 	const [runs, setRuns] = useState<TerminalInfo[] | null>(null),
 		[chosen, setChosen] = useState<string | null>(null);
@@ -219,15 +231,32 @@ export function Terminal({ task, locale }: { task: AgentTask; locale: Locale }) 
 			clearInterval(timer);
 		};
 	}, [task.projectId, task.id]);
-	const shown = runs?.find((run) => run.id === chosen) ?? runs?.[0] ?? null;
+	const shown = runs?.find((run) => run.id === chosen) ?? runs?.[0] ?? null,
+		state = shown && runState(shown);
 	return (
 		<div className={screen.screen} data-screen="tool" data-tool="terminal">
 			<NavBar
 				left={<BackButton label={t(locale, 'Chat')} locale={locale} onClick={back} />}
-				title={t(locale, 'Terminal')}
-				sub={t(locale, 'output only')}
+				title={shown ? nameOf(shown) : t(locale, 'Terminal')}
+				sub={
+					state ? (
+						<>
+							<NavState tone={stateLook[state].tone}>
+								{state === 'failed' && shown?.exitCode
+									? `exit ${shown.exitCode}`
+									: t(locale, stateLook[state].word)}
+							</NavState>
+							{state === 'running' &&
+								shown?.run?.port &&
+								` · ${t(locale, 'port {port}').replace('{port}', String(shown.run.port))}`}
+							{` · ${t(locale, 'output only')}`}
+						</>
+					) : (
+						t(locale, 'output only')
+					)
+				}
 			/>
-			{runs && runs.length > 0 && (
+			{runs && runs.length > 1 && (
 				<ChipRow role="tablist" label={t(locale, 'Terminal')} line>
 					{runs.map((run) => {
 						const state = runState(run);
@@ -236,10 +265,10 @@ export function Terminal({ task, locale }: { task: AgentTask; locale: Locale }) 
 								key={run.id}
 								role="tab"
 								selected={run.id === shown?.id}
-								data={{ 'terminal-tab': run.run?.name ?? run.title }}
+								data={{ 'terminal-tab': nameOf(run) }}
 								onClick={() => setChosen(run.id)}>
 								{(state === 'running' || state === 'starting') && <i className={s.dot} />}
-								{run.run?.name ?? run.title}
+								{nameOf(run)}
 								{run.exited && run.exitCode !== 0 && run.exitCode !== null && (
 									<small>exit {run.exitCode}</small>
 								)}

@@ -19,13 +19,14 @@
 	flex-direction: column;
 	max-height: calc(100% - var(--safe-top) - 44px);
 	padding-bottom: var(--safe-bottom);
-	border-radius: 22px 22px 0 0;
+	border-radius: 18px 18px 0 0;
 	/* The popover's glass (--pop), as every menu of the computer. */
 	background: var(--pop);
 	-webkit-backdrop-filter: blur(30px) saturate(180%);
 	backdrop-filter: blur(30px) saturate(180%);
 	box-shadow: var(--pop-shadow);
 	outline: none;
+	--gutter: 16px;
 	animation: sheet-rise var(--motion-travel) var(--motion-ease) backwards;
 	transition: transform var(--motion-travel) var(--motion-ease);
 }
@@ -34,6 +35,29 @@
 }
 .sheet[data-tall] {
 	max-height: none;
+}
+.sheet[data-page] {
+	--gutter: 20px;
+	top: 0;
+	max-height: none;
+	padding-top: var(--safe-top);
+	border-radius: 0;
+	background: var(--win);
+	-webkit-backdrop-filter: none;
+	backdrop-filter: none;
+	box-shadow: none;
+}
+.sheet[data-page] .grab {
+	display: none;
+}
+.sheet[data-page] .head {
+	height: 56px;
+	padding: 0 12px 0 4px;
+	gap: 4px;
+	box-shadow: inset 0 calc(-1 * var(--hairline)) 0 var(--hair);
+}
+.sheet[data-page] .head > b {
+	font-size: 16px;
 }
 .grip {
 	flex: none;
@@ -56,7 +80,7 @@
 }
 .head > b {
 	flex: 1 1 auto;
-	font-size: 17px;
+	font-size: 16px;
 	font-weight: 600;
 }
 .headTwo {
@@ -83,10 +107,15 @@
 }
 .group {
 	flex: none;
-	margin: 0 16px;
+	margin: 0 var(--gutter);
 	border-radius: 12px;
 	background: var(--tint);
 	overflow: hidden;
+}
+.group[data-flat] {
+	margin: 0;
+	border-radius: 0;
+	background: none;
 }
 .row {
 	position: relative;
@@ -97,10 +126,24 @@
 	min-height: 56px;
 	padding: 8px 16px;
 	font-size: 16px;
-	letter-spacing: -0.3px;
 }
 .group > .row {
 	min-height: 52px;
+}
+.group[data-flat] > .row {
+	padding: 9px var(--gutter);
+	font-size: 15px;
+	line-height: 20px;
+	letter-spacing: inherit;
+}
+.group[data-flat] > .row:has(.two > small) {
+	min-height: 62px;
+}
+.group[data-flat] > .row > .two > span {
+	font-weight: 500;
+}
+.group[data-flat] > .row::before {
+	content: none;
 }
 /* The line between rows starts under the text: 58 after a row icon, 16 without. */
 .row + .row::before {
@@ -131,7 +174,7 @@ button.row:disabled {
 	justify-content: center;
 	width: 30px;
 	height: 30px;
-	border-radius: 8px;
+	border-radius: 9px;
 	/* spec/remote-access-and-mobile#remote-button (canvas `.xp14-p-ri`): a raised tile on the group's `--tint`. */
 	background: var(--card);
 	box-shadow: 0 0 0 0.5px var(--hair);
@@ -149,16 +192,30 @@ button.row:disabled {
 	gap: 1px;
 	min-width: 0;
 }
+.two > * {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
 .two small {
 	font-size: 13px;
+	line-height: 18px;
 	color: var(--fg2);
+}
+.tail {
+	flex: none;
+	display: flex;
+	align-items: center;
+	font-size: 13px;
+	font-variant-numeric: tabular-nums;
+	color: var(--fg3);
 }
 .chevron {
 	flex: none;
 	color: var(--fg3);
 }
 .caption {
-	padding: 0 16px;
+	padding: 0 var(--gutter);
 	font-size: 13px;
 	color: var(--fg2);
 }
@@ -166,13 +223,16 @@ button.row:disabled {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 14px 16px 6px;
+	margin: 0;
+	padding: 16px var(--gutter) 4px;
 	font-size: 13px;
+	line-height: 18px;
 	font-weight: 600;
 	color: var(--fg2);
 }
 .section > span {
 	font-weight: 400;
+	color: var(--fg3);
 }
 @keyframes sheet-rise {
 	from {

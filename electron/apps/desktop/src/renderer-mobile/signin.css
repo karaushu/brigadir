@@ -1,17 +1,16 @@
 @import '../renderer/tokens.css';
 
 /* spec/remote-access-and-mobile#phone-app: the sign-in page — its screens, logo, code cells, state pages, buttons, fields
-   and rows. One side margin of 16. */
+   and rows: what it is at the left from the top, the action at the foot. One side margin of 28. */
 html,
 body {
 	height: 100%;
 	margin: 0;
 	background: var(--win);
 	color: var(--fg);
-	font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+	font-family: var(--ui-family);
 	font-size: 15px;
-	line-height: 1.34;
-	letter-spacing: -0.1px;
+	line-height: 1.4;
 	-webkit-text-size-adjust: 100%;
 	-webkit-tap-highlight-color: transparent;
 }
@@ -34,14 +33,13 @@ body {
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	gap: 14px;
-	padding: 28px 16px 20px;
-	text-align: center;
+	align-items: flex-start;
+	gap: 18px;
+	padding: 56px 28px 24px;
 	overflow-y: auto;
 }
 .page.name {
-	padding: 40px 16px 12px;
+	padding: 40px 28px 12px;
 }
 #root[data-state='pair'] .page {
 	padding-bottom: 16px;
@@ -53,56 +51,39 @@ body {
 	flex: 1 1 auto;
 	min-height: 0;
 }
-.gap70 {
-	flex: none;
-	height: 70px;
-}
-.gap50 {
-	flex: none;
-	height: 50px;
-}
-.gap20 {
-	flex: none;
-	height: 20px;
-}
-/* The app icon: the accent falling from a lighter top, a squircle of 22 %, a half-pixel inner light and --card-shadow. */
-.logo {
+/* What the page is about: the glyph on the accent's soft tile, as `ui/StatusTile` at a page's size. */
+.logo,
+.badge {
 	flex: none;
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	border-radius: 22%;
-	background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 82%, #fff), var(--accent));
-	color: #fff;
-	box-shadow:
-		inset 0 0 0 0.5px rgba(255, 255, 255, 0.25),
-		var(--card-shadow);
+	width: 56px;
+	height: 56px;
+	border-radius: 16px;
+	background: var(--accent-soft);
+	color: var(--accent);
 }
-.logo.s72 {
-	width: 72px;
-	height: 72px;
-}
-.logo.s84 {
-	width: 84px;
-	height: 84px;
+.badge {
+	background: var(--tint);
+	color: var(--fg2);
 }
 .brand {
 	font-size: 28px;
 	font-weight: 700;
-	letter-spacing: -0.6px;
-	line-height: 1.18;
+	letter-spacing: -0.4px;
+	line-height: 34px;
 }
-/* The machine and how it is reached: a 30 px --tint pill, the name in --fg. */
+/* The machine and how it is reached: a 30 px --tint chip, the name in --fg. */
 .where {
 	display: inline-flex;
 	align-items: center;
 	gap: 6px;
 	height: 30px;
 	padding: 0 12px 0 10px;
-	border-radius: 15px;
+	border-radius: 9px;
 	background: var(--tint);
 	font-size: 15px;
-	letter-spacing: -0.2px;
 	color: var(--fg2);
 }
 .whereName {
@@ -124,23 +105,19 @@ body {
 .head {
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	gap: 6px;
+	gap: 10px;
 }
 .head h1 {
-	max-width: 330px;
 	margin: 0;
 	font-size: 28px;
 	font-weight: 700;
-	letter-spacing: -0.6px;
-	line-height: 1.18;
+	letter-spacing: -0.4px;
+	line-height: 34px;
 }
 .head p {
-	max-width: 320px;
 	margin: 0;
 	font-size: 16px;
-	line-height: 1.38;
-	letter-spacing: -0.3px;
+	line-height: 23px;
 	color: var(--fg2);
 }
 .cap {
@@ -149,7 +126,6 @@ body {
 	font-size: 13px;
 	line-height: 1.45;
 	color: var(--fg2);
-	max-width: 320px;
 }
 .cap.left {
 	align-self: stretch;
@@ -188,7 +164,7 @@ button {
 	gap: 8px;
 	height: 44px;
 	padding: 0 16px;
-	border-radius: 12px;
+	border-radius: 11px;
 	background: var(--tint);
 	font-size: 15px;
 	font-weight: 500;
@@ -197,16 +173,16 @@ button {
 }
 .btn.xl {
 	height: 50px;
-	border-radius: 25px;
-	font-size: 17px;
+	border-radius: 13px;
+	font-size: 16px;
 	font-weight: 600;
-	letter-spacing: -0.3px;
 }
 .btn.solid {
-	background: var(--accent);
+	background: var(--accent-fill);
 	color: var(--selfg);
 }
 .btn.ghost {
+	align-self: center;
 	background: transparent;
 	color: var(--accent);
 }
@@ -230,6 +206,7 @@ button {
 .codeBox {
 	position: relative;
 	flex: none;
+	align-self: stretch;
 }
 .codeInput {
 	position: absolute;
@@ -247,9 +224,10 @@ button {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 37px;
-	height: 52px;
-	border-radius: 11px;
+	flex: 1 1 0;
+	min-width: 0;
+	height: 56px;
+	border-radius: 12px;
 	background: var(--tint);
 	font-family: var(--mono-family);
 	font-size: 22px;
@@ -273,7 +251,7 @@ button {
 }
 .code8 > i {
 	display: block;
-	width: 6px;
+	width: 4px;
 }
 .caret {
 	display: inline-block;
@@ -318,8 +296,7 @@ button {
 	background: var(--tint);
 	color: var(--fg);
 	font: inherit;
-	font-size: 17px;
-	letter-spacing: -0.3px;
+	font-size: 16px;
 }
 .fld:focus,
 .fld:focus-visible {
@@ -327,17 +304,6 @@ button {
 	box-shadow:
 		inset 0 0 0 2px var(--accent),
 		0 0 0 4px var(--accent-soft);
-}
-.badge {
-	flex: none;
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 76px;
-	height: 76px;
-	border-radius: 38px;
-	background: var(--tint);
-	color: var(--fg2);
 }
 .grp {
 	align-self: stretch;
@@ -358,7 +324,6 @@ button {
 	min-height: 60px;
 	padding: 8px 16px;
 	font-size: 16px;
-	letter-spacing: -0.3px;
 }
 /* The line starts under the text: 58 after a step's icon, 36 after a check's ring. */
 .srow + .srow::before {
@@ -400,9 +365,9 @@ button {
 	color: var(--accent);
 }
 .ic2.mini {
-	background: var(--accent);
+	background: var(--accent-soft);
 	box-shadow: none;
-	color: #fff;
+	color: var(--accent);
 }
 .two {
 	flex: 1 1 auto;
@@ -413,6 +378,5 @@ button {
 }
 .two small {
 	font-size: 13px;
-	letter-spacing: -0.1px;
 	color: var(--fg2);
 }

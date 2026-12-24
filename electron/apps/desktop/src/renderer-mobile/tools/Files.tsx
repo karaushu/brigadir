@@ -4,8 +4,9 @@
  * Folders and files are reached only by the ids main handed out, never by a path the phone names.
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { t, type AgentTask, type FileEntry, type Locale } from '@brigadir/core';
+import { MAIN_TREE_ID, t, type AgentTask, type FileEntry, type Locale } from '@brigadir/core';
 import { BackButton, NavBar, NavIcon } from '../ui/Nav';
+import { Counts } from '../ui/Cards';
 import { ChangeMark, FileRow } from '../ui/FileRow';
 import { Icon } from '../ui/Icon';
 import { back, navigate, replaceRoute } from '../router';
@@ -124,26 +125,27 @@ export function Files({
 					<Icon
 						name={entry.kind === 'directory' ? 'folder' : 'file'}
 						size={20}
-						className={entry.kind === 'directory' ? s.folder : s.file}
+						className={s.file}
 					/>
 				}
 				title={entry.name}
-				{...(sub !== undefined
-					? { sub: <span className="mono">{sub}</span> }
-					: change
-						? {
-								sub: (
-									<span className="mono">
-										{entry.status === 'added' || entry.status === 'untracked'
-											? t(locale, 'new (file)')
-											: `+${change.additions} −${change.deletions}`}
-									</span>
-								),
-							}
-						: {})}
-				tail={mark ? <ChangeMark mark={mark} /> : undefined}
+				{...(sub !== undefined ? { sub } : {})}
+				tail={
+					mark && (
+						<>
+							{change && (change.additions > 0 || change.deletions > 0) && (
+								<Counts additions={change.additions} deletions={change.deletions} />
+							)}
+							<ChangeMark mark={mark} />
+						</>
+					)
+				}
 				chevron={entry.kind === 'directory'}
-				data={{ 'file-entry': entry.name, kind: entry.kind }}
+				data={{
+					'file-entry': entry.name,
+					kind: entry.kind,
+					...(entry.status ? { status: entry.status } : {}),
+				}}
 				onClick={() => open(entry)}
 			/>
 		);
@@ -151,13 +153,23 @@ export function Files({
 	return (
 		<div className={screen.screen} data-screen="tool" data-tool="files">
 			<NavBar
-				left={<BackButton label={t(locale, 'Chat')} locale={locale} onClick={back} />}
+				left={
+					<BackButton
+						label={t(locale, task.id === MAIN_TREE_ID ? 'More' : 'Chat')}
+						locale={locale}
+						onClick={back}
+					/>
+				}
 				title={t(locale, 'Files')}
-				sub={`${repo} · ${t(locale, 'view only')}`}
+				sub={[
+					repo,
+					changed > 0
+						? t(locale, '{count} changed').replace('{count}', String(changed))
+						: t(locale, 'view only'),
+				].join(' · ')}
 				right={
 					<NavIcon
 						icon="search"
-						quiet
 						label={t(locale, 'Search files')}
 						onClick={() => setQuery((value) => (value === null ? '' : null))}
 					/>
@@ -177,8 +189,8 @@ export function Files({
 					/>
 				</label>
 			) : (
-				<div className={s.crumbs} data-crumbs>
-					{folder ? (
+				folder && (
+					<div className={s.crumbs} data-crumbs>
 						<button
 							type="button"
 							className={s.root}
@@ -193,42 +205,31 @@ export function Files({
 							}>
 							<Icon name="folder" size={15} />
 						</button>
-					) : (
-						<>
-							<Icon name="folder" size={15} />
-							<b className="ell">{project?.name ?? ''}</b>
-						</>
-					)}
-					{path.map((crumb, i) => (
-						<span key={crumb.id ?? i} className={s.crumb}>
-							{i > 0 && <Icon name="chevr" size={12} />}
-							{i === path.length - 1 ? (
-								<b className="ell">{crumb.name}</b>
-							) : (
-								<button
-									type="button"
-									className="ell"
-									onClick={() =>
-										replaceRoute({
-											screen: 'tool',
-											projectId: task.projectId,
-											taskId: task.id,
-											tool: 'files',
-											item: crumb.id!,
-										})
-									}>
-									{crumb.name}
-								</button>
-							)}
-						</span>
-					))}
-					<span className={s.space} />
-					{changed > 0 && (
-						<span className={s.changed}>
-							{t(locale, '{count} changed').replace('{count}', String(changed))}
-						</span>
-					)}
-				</div>
+						{path.map((crumb, i) => (
+							<span key={crumb.id ?? i} className={s.crumb}>
+								{i > 0 && <Icon name="chevr" size={12} />}
+								{i === path.length - 1 ? (
+									<b className="ell">{crumb.name}</b>
+								) : (
+									<button
+										type="button"
+										className="ell"
+										onClick={() =>
+											replaceRoute({
+												screen: 'tool',
+												projectId: task.projectId,
+												taskId: task.id,
+												tool: 'files',
+												item: crumb.id!,
+											})
+										}>
+										{crumb.name}
+									</button>
+								)}
+							</span>
+						))}
+					</div>
+				)
 			)}
 			<div className={screen.scroll}>
 				<div className={s.list} data-files>

@@ -1,78 +1,116 @@
-/* spec/remote-access-and-mobile#phone-schedules: a schedule's actions, facts, prompt and runs. */
+/* spec/remote-access-and-mobile#phone-schedules: a schedule's state, actions, prompt and runs. */
+.state {
+	font-weight: 600;
+}
+.state[data-tone='amber'] {
+	color: var(--amber-text);
+}
+.state[data-tone='red'] {
+	color: var(--red);
+}
+.state[data-tone='accent'] {
+	color: var(--accent);
+}
 .body {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	padding: 14px 16px 0;
-}
-.flush.flush {
-	margin: 0;
+	gap: 16px;
+	padding: 16px 20px 0;
 }
 .ask {
 	display: flex;
 	flex-direction: column;
-	gap: 12px;
-	padding: 14px;
-	border-radius: 12px;
-	background: var(--amber-soft);
+	gap: 14px;
+	padding: 16px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-wait-shadow);
 }
-.ask > b {
+.askHead {
 	display: flex;
 	align-items: center;
-	gap: 8px;
-	font-size: 15px;
-	font-weight: 600;
-	letter-spacing: -0.2px;
+	gap: 12px;
 }
-.ask > b > svg {
-	flex: none;
-	color: var(--amber);
+.askHead > span:last-child {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.askHead b {
+	font-size: 16px;
+	font-weight: 600;
+	line-height: 21px;
+}
+.askHead small {
+	font-size: 14px;
+	line-height: 19px;
+	color: var(--fg2);
 }
 /* Two buttons share the line; words too long for it (Ukrainian on a narrow phone) put them under each other. */
 .actions {
 	display: flex;
 	flex-wrap: wrap;
-	gap: 8px;
+	gap: 10px;
 }
 .actions > * {
-	flex: 1 1 auto;
+	flex: 1 1 0;
+	min-width: max-content;
 }
 .error {
 	font-size: 13px;
 	color: var(--red);
 }
-.fact {
-	max-width: 60%;
-	color: var(--fg2);
+.part {
+	display: flex;
+	flex-direction: column;
+	gap: 9px;
+}
+.part > h2 {
+	margin: 0;
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+}
+.body + .part {
+	padding: 22px 20px calc(24px + var(--safe-bottom));
 }
 .promptCard {
-	padding: 12px 16px;
+	padding: 12px 14px;
 	border-radius: 12px;
 	background: var(--tint);
 	font-size: 15px;
-	line-height: 1.45;
+	line-height: 21px;
 }
-.runs {
-	padding: 12px 0 calc(40px + var(--safe-bottom));
-}
-.heading {
-	padding: 12px 16px 0;
-	font-size: 17px;
-	font-weight: 600;
-	letter-spacing: -0.3px;
-}
-.time {
-	flex: none;
-	font-size: 15px;
+.facts {
+	font-size: 13px;
+	line-height: 18px;
 	color: var(--fg2);
-	font-variant-numeric: tabular-nums;
+}
+.day {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+.day + .day {
+	margin-top: 6px;
+}
+.card {
+	--gutter: 14px;
+	overflow: hidden;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+.result {
+	flex: none;
+	display: flex;
 }
 .none {
 	display: flex;
 	flex-direction: column;
 	align-items: center;
 	gap: 4px;
-	padding: 32px 16px calc(40px + var(--safe-bottom));
+	padding: 32px 20px calc(24px + var(--safe-bottom));
 	color: var(--fg2);
 	text-align: center;
 }

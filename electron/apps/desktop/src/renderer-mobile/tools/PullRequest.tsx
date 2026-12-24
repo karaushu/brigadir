@@ -361,7 +361,6 @@ function PRScreen({
 						<>
 							<NavIcon
 								icon="link"
-								quiet
 								label={t(locale, 'Open on GitHub')}
 								disabled={!links.page}
 								onClick={() =>

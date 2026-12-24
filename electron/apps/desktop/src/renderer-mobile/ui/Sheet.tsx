@@ -18,6 +18,7 @@ export function Sheet({
 	children,
 	tall = false,
 	top,
+	page,
 }: {
 	label: string;
 	title?: ReactNode;
@@ -26,8 +27,9 @@ export function Sheet({
 	locale: Locale;
 	close(): void;
 	children: ReactNode;
-	/** A sheet that fills the screen below `top` (New task at 54, Review at 70). */ tall?: boolean;
+	/** A sheet that fills the screen below `top` (Review at 70). */ tall?: boolean;
 	top?: number;
+	/** The whole screen on its own ground: × first, the title, then this (New task). */ page?: ReactNode;
 }) {
 	const sheet = useRef<HTMLDivElement>(null),
 		drag = useRef<{ y: number; at: number; dy: number } | null>(null);
@@ -77,6 +79,7 @@ export function Sheet({
 				tabIndex={-1}
 				className={s.sheet}
 				data-tall={tall || undefined}
+				data-page={page !== undefined || undefined}
 				data-sheet
 				{...(top === undefined ? {} : { style: { top } })}>
 				<div
@@ -87,6 +90,7 @@ export function Sheet({
 					onPointerCancel={end}>
 					<div className={s.grab} aria-hidden="true" />
 					<div className={s.head} data-size="l">
+						{page !== undefined && <PopupClose locale={locale} close={close} touch />}
 						{icon}
 						{title !== undefined &&
 							(sub !== undefined ? (
@@ -97,7 +101,7 @@ export function Sheet({
 							) : (
 								<b className="ell">{title}</b>
 							))}
-						<PopupClose locale={locale} close={close} touch />
+						{page ?? <PopupClose locale={locale} close={close} touch />}
 					</div>
 				</div>
 				<div className={s.body}>{children}</div>
@@ -105,15 +109,21 @@ export function Sheet({
 		</div>
 	);
 }
-/** Rows on a tint card with 16 on each side. */
+/** Rows on a tint card in a sheet; `flat` — a screen's list: rows from edge to edge on its own ground, no lines. */
 export function Group({
 	children,
 	className,
+	flat = false,
 }: {
 	children: ReactNode;
 	className?: string | undefined;
+	flat?: boolean;
 }) {
-	return <div className={className ? `${s.group} ${className}` : s.group}>{children}</div>;
+	return (
+		<div className={className ? `${s.group} ${className}` : s.group} data-flat={flat || undefined}>
+			{children}
+		</div>
+	);
 }
 /** The whole row is the button (rule 15); an icon in a 30 box, a title and a second line, a tail. */
 export function SheetRow({
@@ -150,7 +160,7 @@ export function SheetRow({
 				<span>{title}</span>
 				{sub !== undefined && <small>{sub}</small>}
 			</span>
-			{tail}
+			{tail !== undefined && <span className={s.tail}>{tail}</span>}
 			{chevron && (
 				<svg
 					className={s.chevron}
@@ -209,9 +219,9 @@ export function Caption({
 }
 export function SectionHead({ children, count }: { children: ReactNode; count?: ReactNode }) {
 	return (
-		<div className={s.section}>
+		<h2 className={s.section}>
 			{children}
 			{count !== undefined && <span>{count}</span>}
-		</div>
+		</h2>
 	);
 }

@@ -124,6 +124,7 @@ describe('note sheets and leaving a deleted note (spec/remote-access-and-mobile#
 				route: { screen: 'note', noteId: 'note-opened' },
 				sheet: null,
 				under: { screen: 'home' },
+				depth: 1,
 			},
 			'',
 			'#/notes/note-opened'
@@ -145,6 +146,7 @@ describe('note sheets and leaving a deleted note (spec/remote-access-and-mobile#
 				route: { screen: 'note', noteId: 'note-opened' },
 				sheet: { kind: 'note-delete' },
 				under: { screen: 'home' },
+				depth: 2,
 			},
 			'',
 			'#/notes/note-opened'
@@ -163,6 +165,61 @@ describe('note sheets and leaving a deleted note (spec/remote-access-and-mobile#
 		});
 		router.leaveScreen();
 		expect(history.go).toHaveBeenLastCalledWith(-1);
+	});
+});
+
+describe('the tabs (spec/remote-access-and-mobile#phone-tabs)', () => {
+	const home = { route: { screen: 'home' }, sheet: null, depth: 0 };
+	const over = (route: Route, depth: number, sheet: Sheet | null = null) => ({
+		route,
+		sheet,
+		under: { screen: 'home' },
+		depth,
+	});
+	const at = (state: unknown) => {
+		popstate!({ state });
+		for (const call of Object.values(history)) call.mockClear();
+	};
+	it('writes each tab as an address that reads back as the same route', () => {
+		for (const route of [{ screen: 'prs' }, { screen: 'more' }] as Route[])
+			expect(router.parseRoute(router.routeHash(route))).toEqual(route);
+	});
+	it('opens a tab over Home and puts the next one in its place', () => {
+		at(home);
+		router.openTab({ screen: 'prs' });
+		expect(history.pushState).toHaveBeenCalledExactlyOnceWith(
+			over({ screen: 'prs' }, 1),
+			'',
+			'#/prs'
+		);
+		router.openTab({ screen: 'more' });
+		expect(history.pushState).toHaveBeenCalledTimes(1);
+		expect(history.replaceState).toHaveBeenCalledExactlyOnceWith(
+			over({ screen: 'more' }, 1),
+			'',
+			'#/more'
+		);
+		router.openTab({ screen: 'home' });
+		expect(history.go).toHaveBeenCalledExactlyOnceWith(-1);
+	});
+	it('steps back to the tab’s entry from a section under More before it opens another tab', () => {
+		at(over({ screen: 'notes' }, 2));
+		router.openTab({ screen: 'bots' });
+		expect(history.go).toHaveBeenCalledExactlyOnceWith(-1);
+		expect(history.replaceState).not.toHaveBeenCalled();
+		popstate!({ state: over({ screen: 'more' }, 1) });
+		expect(history.replaceState).toHaveBeenCalledExactlyOnceWith(
+			over({ screen: 'bots' }, 1),
+			'',
+			'#/bots'
+		);
+	});
+	it('does nothing for the tab that is open', () => {
+		at(over({ screen: 'bots' }, 1));
+		router.openTab({ screen: 'bots' });
+		expect(history.pushState).not.toHaveBeenCalled();
+		expect(history.replaceState).not.toHaveBeenCalled();
+		expect(history.go).not.toHaveBeenCalled();
 	});
 });
 

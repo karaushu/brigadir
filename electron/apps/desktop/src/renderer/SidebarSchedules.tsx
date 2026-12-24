@@ -5,13 +5,11 @@ import {
 	t,
 	type AgentTask,
 	type Locale,
-	type MessageKey,
 	type Project,
-	type ScheduleState,
 	type ScheduleSummary,
 } from '@brigadir/core';
 import { useScheduleEdit, useSchedules } from './SchedulesScreen';
-import { nextText, runView, stateGlyph, stateText } from './schedule-view';
+import { nextText, runView, scheduleGroups, stateGlyph, stateText } from './schedule-view';
 import { SearchField } from './ui/PanelSearch';
 import { Button, IconButton } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
@@ -23,14 +21,6 @@ import styles from './App.module.css';
 import s from './SidebarSchedules.module.css';
 
 type Filter = 'all' | 'active' | 'paused';
-/** The groups in the order a person looks: what waits, what runs, what is to come, what stands. */
-const scheduleGroups: { id: string; name: MessageKey; states: ScheduleState[] }[] = [
-	{ id: 'needs-you', name: 'Needs you', states: ['ask', 'failed'] },
-	{ id: 'running', name: 'Running now (schedule)', states: ['running'] },
-	{ id: 'scheduled', name: 'Scheduled (group)', states: ['scheduled'] },
-	{ id: 'paused', name: 'Paused', states: ['paused'] },
-	{ id: 'done', name: 'Completed', states: ['done'] },
-];
 /**
  * spec/notifications-slack-notes-and-schedules#schedules: the sidebar of the Schedules section — the filter with All · Active ·
  * Paused, `All schedules · N`, then the schedules grouped by state (spec/sidebar#section-list): when it runs next and how the last run

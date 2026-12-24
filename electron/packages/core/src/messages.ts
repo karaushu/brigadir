@@ -5228,6 +5228,12 @@ const uk = {
 		'Поза домом потрібен Tailscale на обох компʼютерах.',
 	// spec/remote-access-and-mobile#phone-pr-list: the phone's project PR list and board.
 	'All (PRs)': 'Усі',
+	'This phone': 'Цей телефон',
+	'Running (command)': 'Працює',
+	'Stopped (command)': 'Зупинено',
+	'port {port}': 'порт {port}',
+	'Not saved': 'Не збережено',
+	'Of any project': 'Будь-якого проєкту',
 	'Release to refresh': 'Відпусти, щоб оновити',
 	'Refreshing from GitHub…': 'Оновлюю з GitHub…',
 	'PRs could not be read.': 'Не вдалося прочитати PR.',
@@ -5612,6 +5618,7 @@ const uk = {
 	// spec/pull-requests-and-ci#pr-queue: PR mode on the project screen.
 	'Project tabs': 'Вкладки проєкту',
 	'Pull requests (tab)': 'Pull requests',
+	'PR (tab)': 'PR',
 	'PR filter': 'Фільтр PR',
 	// spec/sidebar#section-rail: the section rail.
 	Sections: 'Розділи',
@@ -6515,6 +6522,9 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Skipped (stage)': 'Skipped',
 	'No findings (stage)': 'No findings',
 	'Start (task)': 'Start',
+	'Running (command)': 'Running',
+	'Stopped (command)': 'Stopped',
+	'PR (tab)': 'PR',
 	'Pull requests (tab)': 'Pull requests',
 	'Tasks (section)': 'Tasks',
 	'Pull requests (section)': 'Pull requests',
@@ -6776,6 +6786,22 @@ export function botCount(locale: Locale, kind: 'trigger' | 'event', count: numbe
 	return new Intl.NumberFormat(locale).format(count) + ' ' + unit;
 }
 
+/** spec/remote-access-and-mobile#phone-sections: how much a section of the phone holds — «6 нотаток», «1 розклад», «5 справ»; four forms for uk. */
+export function sectionCount(
+	locale: Locale,
+	kind: 'note' | 'schedule' | 'item' | 'agent',
+	count: number
+): string {
+	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other';
+	const forms: Record<typeof kind, Record<typeof form, string>> = {
+		note: { one: 'нотатка', few: 'нотатки', many: 'нотаток', other: 'нотатки' },
+		schedule: { one: 'розклад', few: 'розклади', many: 'розкладів', other: 'розкладу' },
+		item: { one: 'справа', few: 'справи', many: 'справ', other: 'справи' },
+		agent: { one: 'агент', few: 'агенти', many: 'агентів', other: 'агента' },
+	};
+	const word = locale === 'uk' ? forms[kind][form] : count === 1 ? kind : `${kind}s`;
+	return `${new Intl.NumberFormat(locale).format(count)} ${word}`;
+}
 export function taskCount(locale: Locale, count: number): string {
 	const form = new Intl.PluralRules(locale).select(count);
 	const forms =

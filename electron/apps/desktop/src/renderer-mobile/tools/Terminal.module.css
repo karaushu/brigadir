@@ -13,7 +13,7 @@
 }
 .output {
 	position: absolute;
-	inset: 10px 0 0 16px;
+	inset: 14px 0 0 20px;
 }
 .output :global(.xterm-viewport) {
 	background: var(--term) !important;
@@ -25,7 +25,7 @@
 	left: 50%;
 	bottom: 14px;
 	transform: translateX(-50%);
-	border-radius: 22px;
+	border-radius: 11px;
 	background: var(--sheet);
 	box-shadow: 0 6px 20px var(--shadow);
 }
@@ -33,5 +33,5 @@
 	flex: 1 1 auto;
 }
 .caption {
-	padding: 12px 16px 6px;
+	padding: 12px 20px 10px;
 }

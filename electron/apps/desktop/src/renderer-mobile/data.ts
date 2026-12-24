@@ -44,10 +44,11 @@ export const loadSchedules = () => reload('schedules');
  */
 export async function loadSections() {
 	try {
-		const { notes, schedules, todo } = (await window.brigadir.readSettings()).settings.modules;
+		const { notes, schedules, todo, pullRequests } = (await window.brigadir.readSettings()).settings
+			.modules;
 		useMobile.getState().setSections({
 			// The bots have no module: the section is always there.
-			modules: { notes, schedules, bots: true, todo },
+			modules: { notes, schedules, bots: true, todo, prs: pullRequests },
 			...(notes ? {} : { notes: null }),
 			...(schedules ? {} : { schedules: null }),
 			...(todo ? {} : { todo: null }),

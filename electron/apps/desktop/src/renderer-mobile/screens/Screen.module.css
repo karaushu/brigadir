@@ -20,7 +20,14 @@
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
-	padding: 0 16px calc(40px + var(--safe-bottom));
+	padding: 10px 20px calc(24px + var(--safe-bottom));
+}
+.machine {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	padding: 0 20px;
 }
 .frames {
 	display: flex;
@@ -56,8 +63,9 @@
 	flex-direction: column;
 	gap: 14px;
 	padding: 16px;
-	border-radius: 16px;
-	background: var(--tint);
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
 	font-size: 14px;
 }
 .pushHead {
@@ -79,7 +87,6 @@
 .pushText b {
 	font-size: 15px;
 	font-weight: 600;
-	letter-spacing: -0.2px;
 }
 .pushText small {
 	font-size: 13px;
@@ -97,19 +104,14 @@
 	z-index: 20;
 	flex: none;
 	padding-bottom: var(--safe-bottom);
-	background: var(--glass);
-	-webkit-backdrop-filter: blur(30px) saturate(180%);
-	backdrop-filter: blur(30px) saturate(180%);
-	box-shadow: inset 0 0.5px 0 var(--line);
+	background: var(--win);
+	box-shadow: inset 0 var(--hairline) 0 var(--hair);
 }
 .bottom[data-clear] {
-	background: transparent;
-	-webkit-backdrop-filter: none;
-	backdrop-filter: none;
 	box-shadow: none;
 }
 .bottomAction {
-	padding: 8px 16px;
+	padding: 10px 20px;
 }
 .bottomAction > button {
 	width: 100%;
@@ -118,14 +120,13 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	height: 42px;
-	margin: 8px 16px 6px;
+	height: 44px;
+	margin: 4px 20px 6px;
 	padding: 0 12px;
-	border-radius: 12px;
+	border-radius: 11px;
 	background: var(--tint);
 	color: var(--fg);
-	font-size: 17px;
-	letter-spacing: -0.3px;
+	font-size: 16px;
 }
 /* Typing: the field keeps its --tint, the accent ring and a soft halo round it. */
 .search:focus-within {
@@ -154,17 +155,16 @@
 .groups {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	padding: 0 16px calc(20px);
+	gap: 8px;
+	padding: 0 20px calc(20px);
 }
 .groupHead {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	padding: 10px 4px 2px;
+	padding: 10px 0 0;
 	font-size: 13px;
 	font-weight: 600;
-	letter-spacing: -0.1px;
 	color: var(--fg2);
 }
 .groupHead > span {

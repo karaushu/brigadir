@@ -9,6 +9,20 @@ export function panelShortcut(
 ): { panel: PanelTab; panelShown: boolean } {
 	return { panel: value, panelShown: !(current.shown && current.panel === value) };
 }
+/**
+ * spec/task-window#panel-status: a task that opens on the Overview opens the panel on Status, once while the app is open. The
+ * panel stays hidden for a person who hid it on Status, and on PR when something led to a pull request.
+ */
+export function opensStatus(current: {
+	panel: PanelTab;
+	panelShown: boolean;
+	statusOpened: boolean;
+}): boolean {
+	return (
+		!current.statusOpened &&
+		(current.panelShown ? current.panel !== 'prs' : current.panel !== 'status')
+	);
+}
 /** spec/task-window-workspace#layout-switch: anything that puts a document on screen (a new tab, another active tab, a diff or a file chosen as the surface)
  *  shows the work area first; a patch that sets the switch itself decides. */
 export function opensEditor(

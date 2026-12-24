@@ -35,7 +35,7 @@ import {
 import { markdown, MarkdownBlock } from './MarkdownBlock';
 import { QuestionText } from './QuestionText';
 import {
-	isPRAgent,
+	hasOverview,
 	opensOnOverview,
 	providerName,
 	memoryNotices,
@@ -490,10 +490,9 @@ export function Conversation({
 	const [openedOn] = useState<'overview' | 'chat'>(() =>
 		opensOnOverview(task) ? 'overview' : 'chat'
 	);
-	const hasOverview =
-			!task.crewTaskId && !task.readOnlyAgent && !isPRAgent(task) && rows.length > 0,
+	const withOverview = hasOverview(task) && rows.length > 0,
 		overview =
-			hasOverview &&
+			withOverview &&
 			(chatView ?? openedOn) === 'overview' &&
 			// A jump to a turn or a call lands in the conversation.
 			focusTurn === null &&
@@ -2190,7 +2189,7 @@ export function Conversation({
 					</Button>
 				</div>
 			)}
-			{hasOverview && (
+			{withOverview && (
 				<div className={styles.views} data-size="s">
 					<Segments
 						tablist

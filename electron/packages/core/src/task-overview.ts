@@ -4,8 +4,11 @@ import { isPlanApproval, planApprovalText, planTitle } from './plan-approval';
 import type { EventRecord } from './session';
 import type { PullRequestDetail } from './pull-requests';
 import type { TaskPR } from './pr-stage';
-import type { AgentTask } from './workspace';
+import { isPRAgent, type AgentTask } from './workspace';
 
+/** spec/task-window#overview: a crew's worker, an agent of a pull request and a read-only agent have the conversation alone. */
+export const hasOverview = (task: AgentTask): boolean =>
+	!task.crewTaskId && !task.readOnlyAgent && !isPRAgent(task);
 /** spec/task-window#overview: a finished task and one with an open pull request open on the Overview, the rest on the chat. */
 export function opensOnOverview(task: AgentTask): boolean {
 	return (

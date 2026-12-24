@@ -226,6 +226,7 @@ type Tracked = {
 	store: Store;
 	timer: ReturnType<typeof setTimeout> | undefined;
 	ready: boolean;
+	/** The file is read and applied, or could not be read. */ read: Promise<void>;
 	written: string | null;
 	unsubscribe: () => void;
 };
@@ -344,6 +345,7 @@ export function trackSurface(task: TaskKey, store: Store, apply: Apply) {
 		store,
 		timer: undefined,
 		ready: false,
+		read: Promise.resolve(),
 		written: null,
 		unsubscribe: () => {},
 	};
@@ -358,7 +360,7 @@ export function trackSurface(task: TaskKey, store: Store, apply: Apply) {
 		const surface = ahead.read.surface;
 		store.setState((state) => restoredState(state, surface, apply));
 	}
-	void (async () => {
+	entry.read = (async () => {
 		const read = ahead
 			? ahead.done
 				? ahead.read
@@ -374,6 +376,9 @@ export function trackSurface(task: TaskKey, store: Store, apply: Apply) {
 		entry.written = JSON.stringify(surfaceOf(store.getState()));
 	})();
 }
+/** Resolves once the task's stored surface, if any, is in its store. */
+export const surfaceRead = (task: TaskKey): Promise<void> =>
+	tracked.get(keyOf(task))?.read ?? Promise.resolve();
 /** The store leaves the window (its slot went to a newer task): its surface is written first. */
 export async function untrackSurface(key: string) {
 	const entry = tracked.get(key);

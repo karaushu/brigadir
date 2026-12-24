@@ -194,7 +194,6 @@ function StatusPage({
 	return (
 		<SummaryPage className={s.status} data-task-status>
 			<section data-overview="status">
-				<h2>{t(locale, 'Status')}</h2>
 				<ol className={s.moments}>
 					{moments.map((moment) => (
 						<li key={moment.phase} data-state={moment.state}>

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { opensEditor, panelShortcut } from './panel-visibility';
+import { opensEditor, opensStatus, panelShortcut } from './panel-visibility';
 describe('the panel and the work area (spec/task-window-workspace#layout-switch)', () => {
 	it('⇧⌘E / ⇧⌘D / ⇧⌘P open the panel on their tab; the same key again hides it', () => {
 		expect(panelShortcut({ panel: 'files', shown: false }, 'changes')).toEqual({
@@ -14,6 +14,18 @@ describe('the panel and the work area (spec/task-window-workspace#layout-switch)
 			panel: 'changes',
 			panelShown: false,
 		});
+	});
+	it('Status opens once, not over a pull request and not for a person who hid it', () => {
+		const opens = (
+			panel: 'status' | 'changes' | 'prs',
+			panelShown: boolean,
+			statusOpened = false
+		) => opensStatus({ panel, panelShown, statusOpened });
+		expect(opens('changes', false)).toBe(true);
+		expect(opens('changes', true)).toBe(true);
+		expect(opens('changes', true, true)).toBe(false);
+		expect(opens('prs', true)).toBe(false);
+		expect(opens('status', false)).toBe(false);
 	});
 	it('a document put on screen shows the work area; the switch itself decides its own patch', () => {
 		expect(opensEditor({ surface: 'diff' }, 0)).toBe(true);

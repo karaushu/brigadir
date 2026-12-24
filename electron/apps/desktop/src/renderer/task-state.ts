@@ -144,7 +144,7 @@ export type TaskState = DocumentTabs & {
 	focusTurnNumber: number | null;
 	returnToDiff: boolean;
 	changeRange: ChangeRange | null;
-	/** spec/task-window-workspace#layout-switch: the Layout switches — the chat, the work area and the panel (Files · Changes · PR). The chat and the work area
+	/** spec/task-window-workspace#layout-switch: the Layout switches — the chat, the work area and the panel (Status · Files · Changes · PR). The chat and the work area
 	 *  are never both off (the setter keeps one). spec/task-window-workspace#empty-work-area: a work area without tabs is off — a new task shows only the chat.
 	 *  spec/task-window-workspace#restore-window keeps the three per task on disk. */
 	chatShown: boolean;
@@ -208,6 +208,7 @@ export type TaskState = DocumentTabs & {
 	/** File tabs whose clean buffer the LRU dropped (editor-buffers.ts); activating one reads the file again. */
 	evictedEditors: Map<string, EvictedEditor>;
 	panel: PanelTab;
+	/** spec/task-window#panel-status: the panel already opened on Status by itself. */ statusOpened: boolean;
 	selected: string | null;
 	filter: string;
 	mode: string;
@@ -406,6 +407,7 @@ function makeState(task: AgentTask) {
 		activeEditor: null,
 		evictedEditors: new Map(),
 		panel: 'changes',
+		statusOpened: false,
 		commandCurrent: null,
 		commentDraft: null,
 		surface: 'chat',

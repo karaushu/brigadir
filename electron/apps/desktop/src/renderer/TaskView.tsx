@@ -28,7 +28,8 @@ import { TextInput } from './ui/Input';
 import { useTabStrip } from './ui/use-tab-strip';
 import { ResizeHandle } from './ui/ResizeHandle';
 import { useSurfaceLayout } from './surface-layout';
-import { panelShortcut, type PanelTab } from './panel-visibility';
+import { opensStatus, panelShortcut, type PanelTab } from './panel-visibility';
+import { surfaceRead } from './task-surface';
 import { TaskStatus } from './TaskOverview';
 import { LayoutSwitch } from './LayoutSwitch';
 import { ToolsButton, ToolsMenu, toolGlyph, toolTabName, useAgentOnTools } from './ToolsMenu';
@@ -205,7 +206,14 @@ import { useHeaderMinimum } from './header-minimum';
 import { Question, PermissionCard } from './ui/SessionInputs';
 import { PlanApprovalNotice } from './PlanApproval';
 import { SkeletonText } from './ui/Loading';
-import { isPlanApproval, planApprovalText, isMarkdownPath, type MessageKey } from '@brigadir/core';
+import {
+	hasOverview,
+	opensOnOverview,
+	isPlanApproval,
+	planApprovalText,
+	isMarkdownPath,
+	type MessageKey,
+} from '@brigadir/core';
 import {
 	allGroupTabs,
 	bottomGroup,
@@ -548,6 +556,22 @@ export function TaskView({
 	};
 	const layoutNow = two ? twoColumnsLayout(storedLayout) : storedLayout;
 	const panelOpen = layoutNow.panel;
+	// spec/task-window#panel-status: once the stored panel is in the state, so the file read does not undo it.
+	useLayoutEffect(() => {
+		if (mainTree || !hasOverview(task) || !opensOnOverview(task)) return;
+		let here = true;
+		void surfaceRead(task).then(() => {
+			if (here)
+				setTask((state) =>
+					opensStatus(state)
+						? { panel: 'status', panelShown: true, statusOpened: true }
+						: { statusOpened: true }
+				);
+		});
+		return () => {
+			here = false;
+		};
+	}, [task.projectId, task.id]);
 	/** The choice now, for handlers registered once (the menu bar's actions). */
 	const twoNow = () =>
 		!mainTree && (useWorkspace.getState().appearance.taskColumns ?? 'three') === 'two';

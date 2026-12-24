@@ -74,6 +74,7 @@ import { RemoteFacts, RemoteScheme } from './RemoteOverview';
 import { listeningParts } from './remote-text';
 import { remoteMachine, setRemoteStatus } from './remote-store';
 import helmet from './assets/intro-helmet.png';
+import { ThemePicker } from './ui/ThemePicker';
 import s from './Intro.module.css';
 import { ComposerBar, ComposerIsland, ComposerText } from './ui/ComposerIsland';
 import { ComposerOptions } from './ComposerOptions';
@@ -88,6 +89,7 @@ import {
 	BoardColumnView,
 	BoardColumns,
 	ProjectTitlebar,
+	ProjectSectionTitle,
 	ProjectToolbar,
 } from './ProjectBoard';
 import { RouteHead, RouteRow, RouteSection, RouteTable } from './ProjectRoute';
@@ -374,7 +376,6 @@ export function Intro({
 		commands: useRef<HTMLSpanElement>(null),
 		browser: useRef<HTMLElement>(null),
 		simulator: useRef<HTMLElement>(null),
-		pullRequests: useRef<HTMLElement>(null),
 		chip: useRef<HTMLSpanElement>(null),
 		// spec/sidebar#section-rail: the rail's sections the Modules step lights.
 		railTasks: useRef<HTMLButtonElement>(null),
@@ -697,31 +698,78 @@ export function Intro({
 					) : (
 						<>
 							<div className={s.toolbar}>
-								<strong>{project ? tr('Orders export') : tr('Brigadir')}</strong>
-								<span>{project ? project.name : tr('this is how a task looks')}</span>
-								{showModules && (
-									<span className={s.toolbarTools}>
-										{draft.modules.commands && (
-											<span ref={refs.commands} className={s.command} data-size="m">
-												{/* spec/task-window#toolbar (rule 17): the toolbar's command capsule, `dev ▾ │ ▶`. */}
-												<SegmentGroup>
-													<SegmentPart wide>
-														<Glyph name="command-play" size={10} />
-														<b>dev</b>
-														<Glyph name="chevron-down" size={9} />
-													</SegmentPart>
-													<SegmentPart data-run>
-														<Glyph name="command-play" size={12} />
-													</SegmentPart>
-												</SegmentGroup>
-											</span>
-										)}
+								<span className={s.toolbarHead} data-columns={columns}>
+									<span>
+										<strong>{project ? tr('Orders export') : tr('Brigadir')}</strong>
+										<small>{project ? project.name : tr('this is how a task looks')}</small>
+									</span>
+									<Glyph name="search" size={15} />
+								</span>
+								{/* spec/task-window-workspace#tabs-in-the-toolbar: the work area's tabs stand in the toolbar — the pinned chat in two columns, the file, the browser and the simulator. */}
+								<span className={s.tabs}>
+									{columns !== 3 && (
+										<>
+											<code className={s.tab} data-on>
+												<Glyph
+													name={draft.agents.transport === 'terminal' ? 'console' : 'chat'}
+													size={13}
+												/>
+												{draft.agents.transport === 'terminal' && step !== 'crew'
+													? 'CLI'
+													: tr('Chat')}
+											</code>
+											<i className={s.tabSep} aria-hidden="true" />
+										</>
+									)}
+									<code className={s.tab} data-on={columns === 3 || undefined}>
+										<Glyph name="code" size={13} />
+										date-time.ts
+										{columns === 3 && <Glyph name="close" size={9} />}
+									</code>
+									{/* spec/settings-modules-and-onboarding#intro-remote: the browser and the simulator open as tabs of the work area. */}
+									{showModules && draft.modules.browser && (
+										<code ref={refs.browser} className={s.tab}>
+											<Glyph name="browser" size={13} />
+											localhost:5173
+										</code>
+									)}
+									{showModules && draft.modules.simulator && (
+										<code ref={refs.simulator} className={s.tab}>
+											<Glyph name="simulator" size={13} />
+											iPhone 17
+										</code>
+									)}
+								</span>
+								<span className={s.toolbarTools}>
+									{showModules && draft.modules.commands && (
+										<span ref={refs.commands} className={s.command} data-size="m">
+											{/* spec/task-window#toolbar (rule 17): the toolbar's command capsule, `dev ▾ │ ▶`. */}
+											<SegmentGroup>
+												<SegmentPart wide>
+													<Glyph name="command-play" size={10} />
+													<b>dev</b>
+													<Glyph name="chevron-down" size={9} />
+												</SegmentPart>
+												<SegmentPart data-run>
+													<Glyph name="command-play" size={12} />
+												</SegmentPart>
+											</SegmentGroup>
+										</span>
+									)}
+									<span className={s.toolMenu}>
+										<Glyph name="activity" size={16} />0
+									</span>
+									{showModules && (
 										<span className={s.toolMenu}>
 											<Glyph name="tools" size={16} />
 											<Glyph name="chevron-down" size={10} />
 										</span>
+									)}
+									<span className={s.layoutSwitch}>
+										<Glyph name="layout-three" size={15} />
+										<Glyph name="chevron-down" size={9} />
 									</span>
-								)}
+								</span>
 							</div>
 							<div className={s.grid} data-columns={columns}>
 								<div ref={refs.chat} className={s.column}>
@@ -732,51 +780,22 @@ export function Intro({
 										providers={crewProviders}
 										locale={lang}
 										tr={tr}
-										tabbed={columns !== 3}
 									/>
 								</div>
 								<div ref={refs.editor} className={s.column} data-editor>
-									<h4>
-										{/* The work area's tab strip: the file, then the browser and simulator tabs. */}
-										<code className={s.tab} data-on>
-											<Glyph name="code" size={13} />
-											date-time.ts
-											<Glyph name="close" size={9} />
-										</code>
-										{/* spec/settings-modules-and-onboarding#intro-remote: the browser and the simulator open as tabs of the work area. */}
-										{showModules && draft.modules.browser && (
-											<code ref={refs.browser} className={s.tab}>
-												<Glyph name="browser" size={13} />
-												localhost:5173
-											</code>
-										)}
-										{showModules && draft.modules.simulator && (
-											<code ref={refs.simulator} className={s.tab}>
-												<Glyph name="simulator" size={13} />
-												iPhone 17
-											</code>
-										)}
+									<h4 data-path>
+										<span>src/lib/</span>date-time.ts
 									</h4>
 									<Code ligatures={draft.typography.editor.ligatures} />
 								</div>
 								<div ref={refs.changes} className={s.column}>
-									<Changes
-										base={draft.editor.diffBase}
-										crew={step === 'crew'}
-										panel={
-											showModules
-												? { pr: draft.modules.pullRequests, ref: refs.pullRequests }
-												: undefined
-										}
-										tr={tr}
-									/>
+									<Changes base={draft.editor.diffBase} crew={step === 'crew'} tr={tr} />
 								</div>
 							</div>
 							<Board
 								view={draft.projects.defaultView}
 								autonomy={{ level: autonomyLevel, custom: draft.autonomy.custom }}
 								open={step === 'tasks'}
-								prs={draft.modules.pullRequests}
 								locale={lang}
 								tr={tr}
 							/>
@@ -879,22 +898,11 @@ export function Intro({
 							title={tr('Appearance')}
 							sub={tr('Look at the window: it changes as you choose.')}>
 							<Field label={tr('Theme')}>
-								<div className={s.cards}>
-									{(['system', 'light', 'dark'] as const).map((value) => (
-										<button
-											key={value}
-											type="button"
-											className={s.themeCard}
-											aria-pressed={draft.appearance === value}
-											onClick={() => update({ appearance: value })}>
-											<span className={s.preview}>
-												<Mini palette={value === 'dark' ? 'dark' : 'light'} />
-												{value === 'system' && <Mini palette="dark" half />}
-											</span>
-											{tr(value === 'system' ? 'System' : value === 'light' ? 'Light' : 'Dark')}
-										</button>
-									))}
-								</div>
+								<ThemePicker
+									locale={lang}
+									value={draft.appearance}
+									onChange={(appearance) => update({ appearance })}
+								/>
 							</Field>
 							{/* Accent and Text size side by side. */}
 							<div className={s.pair}>
@@ -2071,18 +2079,6 @@ function Field({
 		</div>
 	);
 }
-/** The theme card's preview: a small window in that palette's own tokens (tokens.css `[data-palette]`). */
-function Mini({ palette, half = false }: { palette: 'light' | 'dark'; half?: boolean }) {
-	return (
-		<span className={s.mini} data-palette={palette} data-half={half}>
-			<i />
-			<span>
-				<b />
-				<b />
-			</span>
-		</span>
-	);
-}
 /** Environment check state beside a row. */
 function EnvIcon({ state, size = 16 }: { state: EnvState; size?: number }) {
 	return (
@@ -2411,7 +2407,6 @@ function Chat({
 	providers,
 	locale,
 	tr,
-	tabbed = false,
 }: {
 	terminal: boolean;
 	provider: 'claude' | 'codex';
@@ -2419,26 +2414,9 @@ function Chat({
 	providers: CrewProviders;
 	locale: Locale;
 	tr: Tr;
-	/** spec/task-window-workspace#two-columns: two columns — the chat is the pinned first tab of the work area, a file tab after the divider. */
-	tabbed?: boolean;
 }) {
 	return (
 		<>
-			{tabbed ? (
-				<h4 data-tabbed>
-					<code className={s.tab} data-on>
-						<Glyph name={terminal ? 'console' : 'chat'} size={13} />
-						{terminal ? 'CLI' : tr('Chat')}
-					</code>
-					<i className={s.tabSep} aria-hidden="true" />
-					<code className={s.tab}>
-						<Glyph name="code" size={13} />
-						date-time.ts
-					</code>
-				</h4>
-			) : (
-				<h4>{terminal && !crew ? 'CLI' : tr('Chat')}</h4>
-			)}
 			<div className={s.crewChat} data-hidden={!crew}>
 				<p className={s.ask}>{tr('Add a CSV export for orders')}</p>
 				{crew === 'chat' && <SampleBrief providers={providers} locale={locale} tr={tr} />}
@@ -2507,52 +2485,36 @@ function Chat({
 		</>
 	);
 }
-function Changes({
-	base,
-	crew,
-	panel,
-	tr,
-}: {
-	base: 'task' | 'head';
-	crew: boolean;
-	/** spec/settings-modules-and-onboarding#intro-remote: from the Modules step on, the panel's Files · Changes · PR, PR only while its module is on. */ panel?:
-		{ pr: boolean; ref: RefObject<HTMLElement | null> } | undefined;
-	tr: Tr;
-}) {
+function Changes({ base, crew, tr }: { base: 'task' | 'head'; crew: boolean; tr: Tr }) {
 	return (
 		<>
-			{panel ? (
-				<h4>
-					<span className={s.panelSeg}>
-						<b>{tr('Files')}</b>
-						<b data-on>{tr('Changes')}</b>
-						{panel.pr && <b ref={panel.ref}>PR</b>}
-					</span>
-					<small className={s.sum}>
-						{base === 'task' ? (
-							<>
-								<ins>+128</ins> <del>−41</del>
-							</>
-						) : (
-							<>
-								<ins>+12</ins> <del>−3</del>
-							</>
-						)}
-					</small>
-				</h4>
-			) : (
-				<h4>
-					{tr('Changes')}
-					<small className={s.roll}>
-						<b data-on={base === 'task'}>
-							{tr('since task start')} · <ins>+128</ins> <del>−41</del>
-						</b>
-						<b data-on={base === 'head'}>
-							{tr('since last commit')} · <ins>+12</ins> <del>−3</del>
-						</b>
-					</small>
-				</h4>
-			)}
+			{/* spec/task-window#panel: the panel's own tabs, a capsule over its width. */}
+			<h4 data-panel>
+				<span className={s.panelSeg}>
+					<b>
+						<Glyph name="activity" size={12} />
+						{tr('Status')}
+					</b>
+					<b>
+						<Glyph name="folder" size={12} />
+						{tr('Files')}
+					</b>
+					<b data-on>
+						<Glyph name="diff" size={12} />
+						{tr('Changes')}
+					</b>
+				</span>
+			</h4>
+			<h4>
+				<small className={s.roll}>
+					<b data-on={base === 'task'}>
+						{tr('since task start')} · <ins>+128</ins> <del>−41</del>
+					</b>
+					<b data-on={base === 'head'}>
+						{tr('since last commit')} · <ins>+12</ins> <del>−3</del>
+					</b>
+				</small>
+			</h4>
 			<div className={s.diff} data-dim={crew}>
 				<p className={s.file}>
 					<b>orders/export.ts</b>
@@ -2689,14 +2651,12 @@ function Board({
 	view,
 	autonomy,
 	open,
-	prs,
 	locale,
 	tr,
 }: {
 	view: TaskView;
 	autonomy: Pick<AutonomySettings, 'level' | 'custom'>;
 	open: boolean;
-	/** The Pull requests tab, while its module is on (spec/pull-requests-and-ci#pr-queue). */ prs: boolean;
 	locale: Locale;
 	tr: Tr;
 }) {
@@ -2749,34 +2709,7 @@ function Board({
 					<Glyph name="search" size={15} />
 				</IconButton>
 			</ProjectTitlebar>
-			<ProjectToolbar
-				tabs={
-					<Segments
-						underline
-						tablist
-						label={tr('Project tabs')}
-						value="tasks"
-						options={[
-							{
-								value: 'tasks',
-								label: tr('Tasks'),
-								icon: <Glyph name="base-task" size={13} />,
-								tail: String(samples.length),
-							},
-							...(prs
-								? [
-										{
-											value: 'prs',
-											label: tr('Pull requests (tab)'),
-											icon: <Glyph name="pr-branch" size={13} />,
-											tail: '',
-										},
-									]
-								: []),
-						]}
-						onChange={noop}
-					/>
-				}>
+			<ProjectToolbar tabs={<ProjectSectionTitle locale={locale} count={samples.length} />}>
 				<Segments
 					label={tr('Project view')}
 					value={view}

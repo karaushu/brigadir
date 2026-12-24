@@ -60,31 +60,9 @@
 	font-size: var(--text-12);
 	color: var(--fg2);
 }
-/* The amber note: dirty tree, a task holding the repo — a radius 10 band, 12.5 / 18. */
+/* The amber banner (ui/Banner): a dirty tree, a task holding the repo. */
 .note {
-	display: flex;
-	align-items: flex-start;
-	gap: 8px;
 	margin: 0 2px 8px;
-	padding: 10px 12px;
-	border-radius: 10px;
-	background: var(--amber-soft);
-	color: var(--fg);
-	font-size: var(--text-12-5);
-	line-height: 18px;
-}
-.note > svg {
-	flex: none;
-	margin-top: 1px;
-	color: var(--amber);
-}
-.note strong {
-	font-weight: 600;
-}
-.noteAction {
-	display: flex;
-	margin: -2px 0 6px;
-	padding-left: 28px;
 }
 .files {
 	display: flex;

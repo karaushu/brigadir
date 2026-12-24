@@ -469,8 +469,8 @@ Entry points: `Send review` in the footer, and **View ▸ Submit** `⌘↩` whil
 <a id="review-popup"></a>
 ## Review comments popup
 
-The footer summary opens a dialog (620 px wide, 48 px from the top, height by content, list scrolls within ~408 px):
-header with the comment glyph, `Review comments`, the summary and `PopupClose` (Esc).
+The footer summary opens the shared dialog (`ui/ModalDialog`, 620 px wide, 64 px from the top, height by content, the list
+scrolls): header with the comment glyph, `Review comments`, the summary and `PopupClose` (Esc).
 
 - Grouped by repo in the Changes panel's order (repo name, branch, file count; `Unknown repository` keeps comments of a
   repo no longer present). One row per file: file name + directory, a direction badge (`Diff` for a changed file,

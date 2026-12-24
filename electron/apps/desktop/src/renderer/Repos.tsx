@@ -329,19 +329,35 @@ export function RepoCounts({
 	additions,
 	deletions,
 	locale,
+	onOpen,
 }: {
 	additions: number;
 	deletions: number;
 	locale: Locale;
+	onOpen?: (() => void) | undefined;
 }) {
 	if (!additions && !deletions) return null;
-	return (
+	const counts = (
 		<ChangeCounts
 			additions={additions}
 			deletions={deletions}
 			locale={locale}
 			className={styles.counts}
 		/>
+	);
+	return onOpen ? (
+		<button
+			type="button"
+			className={styles.countsButton}
+			aria-label={t(locale, 'Open Changes')}
+			onClick={(event) => {
+				event.stopPropagation();
+				onOpen();
+			}}>
+			{counts}
+		</button>
+	) : (
+		counts
 	);
 }
 /** spec/git#pull: ↑N to push and ↓N to pull — from the forge where there is one, else from the repo's own read. */
@@ -1200,6 +1216,7 @@ export function PanelRepoRoot({
 	rowRef,
 	notices,
 	lock = true,
+	onCounts,
 }: {
 	scope: RepoScope;
 	expanded: boolean;
@@ -1209,6 +1226,8 @@ export function PanelRepoRoot({
 		'name' | 'expanded' | 'toggleLabel' | 'onToggle' | 'branch'
 	>;
 	rowRef?: (node: HTMLDivElement | null) => void;
+	/** spec/task-window#files-roots: a click on `+N −M` (the Files tab opens Changes). */ onCounts?:
+		(() => void) | undefined;
 	/** Chips of the repo's state at the end of the second line: unavailable, contended (spec/notifications-slack-notes-and-schedules#repo-contention, spec/notifications-slack-notes-and-schedules#notice-chips). */ notices?: ReactNode;
 	/** spec/notifications-slack-notes-and-schedules#notice-chips: false where `notices` already carries the repo's mixed changes (the ContentionChip). */ lock?: boolean;
 }) {
@@ -1255,7 +1274,12 @@ export function PanelRepoRoot({
 				kind={scope.kind === 'submodule' ? t(locale, 'Submodule') : undefined}
 				counts={
 					outside ? undefined : (
-						<RepoCounts additions={scope.additions} deletions={scope.deletions} locale={locale} />
+						<RepoCounts
+							additions={scope.additions}
+							deletions={scope.deletions}
+							locale={locale}
+							onOpen={onCounts}
+						/>
 					)
 				}
 				actions={

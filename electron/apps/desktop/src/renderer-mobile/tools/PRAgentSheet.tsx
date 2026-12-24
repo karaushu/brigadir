@@ -22,17 +22,13 @@ import { Glyph } from '../../renderer/ui/Glyph';
 import { Caption, Group, RowIcon, Sheet, SheetRow } from '../ui/Sheet';
 import { Icon } from '../ui/Icon';
 import { back, navigate } from '../router';
+import { errorText } from '../error-text';
 import { useMobile, useOffline } from '../store';
 import { loadPRList } from './prs';
 import type { PRContext } from './PullRequest';
 import sheets from '../screens/Sheets.module.css';
 import s from './PullRequest.module.css';
 
-const message = (error: unknown) =>
-	(error instanceof Error ? error.message : String(error)).replace(
-		/^Error invoking remote method '[^']+': (Error: )?/,
-		''
-	);
 /** A new agent starts with the message; the one that is there gets it in its chat. */
 export async function deliver(
 	work: Awaited<ReturnType<typeof window.brigadir.startPullRequestAgent>>
@@ -134,7 +130,7 @@ export function PRAgentSheet({
 			// The sheet's entry becomes the chat: «back» from it leads to the PR, as after any other step forward.
 			openChat(task);
 		} catch (reason) {
-			setError(message(reason));
+			setError(errorText(locale, reason));
 		} finally {
 			setBusy(false);
 		}

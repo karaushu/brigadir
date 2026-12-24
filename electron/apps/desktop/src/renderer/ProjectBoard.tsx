@@ -88,6 +88,16 @@ export function ProjectToolbar({ tabs, children }: { tabs: ReactNode; children: 
 		</div>
 	);
 }
+/** spec/projects-and-board#screen-layout: the toolbar's first item names the section with its count. */
+export function ProjectSectionTitle({ locale, count }: { locale: Locale; count: number }) {
+	return (
+		<h2 className={s.sectionTitle} data-project-section="tasks">
+			<Glyph name="tasks" size={15} />
+			{t(locale, 'Tasks (section)')}
+			<span className={s.sectionCount}>{String(count)}</span>
+		</h2>
+	);
+}
 /** The columns of the team (spec/projects-and-board#team). */
 export function BoardColumns({ children }: { children: ReactNode }) {
 	return <div className={s.board}>{children}</div>;

@@ -881,7 +881,7 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
   - **A failed check** offers `Log on GitHub` (the phone's browser, `readPullRequestLinkUrl`) and `Ask the agent`. The latter sends an English prompt to the task chat to read `gh run view --log-failed` and fix it, and returns to the chat.
   - **Comments.** Unresolved threads show `file:line` and the code line, followed by general comments.
     - `Reply` turns the bottom field into a reply (`commentPullRequestNow` with `replyTo`).
-    - `Ask the agent` calls `askPullRequestAgent`, and the agent's text answer appears under the thread.
+    - `Ask the agent` hands the thread to the [PR's agent](pull-requests-and-ci.md#pr-agent), and its chat opens (`PRAgentSheet`).
     - The bottom field posts a general comment (`commentPullRequest`) and uses the composer look (`chat/CommentBox`).
   - **Review sheet.** Options are `Comment (review)` / Approve / Request changes / `The task agent makes the fixes from the comments`, plus a general comment and the list of line drafts (read-only). Sending calls `setPullRequestReview` (only `body`, `event`, `sendComments`) and then `submitPullRequestReview`.
     - The fix option calls `startPullRequestAgent(…, 'fix', …)`. If the PR's task already exists, the prompt goes to its chat.

@@ -15,6 +15,7 @@ import { Button, Popup } from './ui/Controls';
 import { TextInput, TextArea } from './ui/Input';
 import { Glyph } from './ui/Glyph';
 import { GenerateButton } from './ui/GenerateButton';
+import { ModalDialog } from './ui/ModalDialog';
 import { PopupClose } from './ui/PopupClose';
 import { DiffCode } from './ui/DiffCode';
 import { usePresence } from './ui/use-presence';
@@ -681,34 +682,10 @@ function KnowledgeDialog({
 	close(): void;
 	children: ReactNode;
 }) {
-	const dialog = useRef<HTMLDialogElement>(null),
-		previous = useRef<Element | null>(null);
-	useEffect(() => {
-		const element = dialog.current!;
-		if (open) {
-			previous.current = document.activeElement;
-			element.showModal();
-		} else element.close();
-		return () => {
-			element.close();
-			if (previous.current instanceof HTMLElement && previous.current.isConnected)
-				previous.current.focus({ preventScroll: true });
-		};
-	}, [open]);
+	if (!open) return null;
 	return (
-		<dialog
-			ref={dialog}
-			className={s.dialog}
-			aria-label={title}
-			onCancel={(event) => {
-				event.preventDefault();
-				close();
-			}}>
-			<header>
-				<h2 title={hint}>{title}</h2>
-				<PopupClose locale={locale} close={close} />
-			</header>
-			{children}
-		</dialog>
+		<ModalDialog locale={locale} title={title} titleHint={hint} width={500} divided close={close}>
+			<div className={s.sheet}>{children}</div>
+		</ModalDialog>
 	);
 }

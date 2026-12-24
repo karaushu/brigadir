@@ -95,7 +95,7 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 			(await intro.getByRole('button', { name: 'Get started', exact: true }).boundingBox())!.height
 		).toBe(40);
 		await intro.getByRole('button', { name: 'Get started', exact: true }).click();
-		await intro.getByRole('button', { name: 'Dark', exact: true }).click();
+		await intro.getByRole('radio', { name: 'Dark', exact: true }).click();
 		// The card grows in from 94 %: measure it once it stands.
 		await settle(page);
 		expect(

@@ -1,4 +1,4 @@
-/* spec/bots#sidebar: a bot row is 52 px — the 22 px tile on the glyph column, the name 13.5 over the second line 12; the whole
+/* spec/bots#sidebar: a bot row is 52 px — the 22 px tile on the glyph column, the name 13 / 500 over the second line 12; the whole
    row hovers and selects (rule 15) through the stretched select button of the project header. */
 [data-sidebar-bots] .bot[data-open] {
 	padding-bottom: 0;
@@ -35,14 +35,13 @@
 .copy > button {
 	display: flex;
 	flex-direction: column;
-	gap: 3px;
+	gap: 2px;
 	min-height: 0;
 }
 .name {
-	font-size: var(--text-13-5);
+	font-size: var(--text-13);
 	line-height: 18px;
-	font-weight: 400;
-	letter-spacing: -0.1px;
+	font-weight: 500;
 	color: var(--fg);
 	overflow: hidden;
 	text-overflow: ellipsis;
@@ -107,24 +106,6 @@
 	color: var(--fg2);
 }
 
-.all {
-	align-items: center;
-	height: 40px;
-	padding: 0 12px;
-	gap: 10px;
-	box-shadow: inset 0 0.5px 0 var(--hair);
-}
-.all .chatTitle {
-	font-size: var(--text-13-5);
-	font-weight: 500;
-}
-.allTile {
-	display: inline-flex;
-	color: var(--fg2);
-}
-.all[aria-pressed='true'] .allTile {
-	color: var(--accent);
-}
 .attention {
 	margin-right: -10px;
 	align-self: flex-start;

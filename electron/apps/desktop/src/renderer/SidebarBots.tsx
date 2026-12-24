@@ -385,19 +385,19 @@ export function SidebarBots({
 				) : (
 					<>
 						{bots.length > 1 && !needle && (
-							<button
-								className={`${styles.task} ${b.all}`}
-								data-bots-all
-								aria-pressed={all}
-								onClick={onAllBots}>
-								<span className={b.allTile}>
-									<Glyph name="bots" size={16} />
-								</span>
-								<span className={b.chatTitle}>{t(locale, 'All bots')}</span>
+							<div className={styles.leadRow} data-selected={all}>
+								<button
+									className={styles.leadRowButton}
+									data-bots-all
+									aria-pressed={all}
+									onClick={onAllBots}>
+									<Glyph name="bots" size={14} />
+									{t(locale, 'All bots')}
+								</button>
 								{list === 'bots' && (
 									<AttentionPill label={t(locale, 'Needs you')} count={botRequests(bots).length} />
 								)}
-							</button>
+							</div>
 						)}
 						{list === 'cases' ? (
 							<SidebarCases

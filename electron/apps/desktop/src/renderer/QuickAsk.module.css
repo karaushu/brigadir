@@ -382,40 +382,16 @@
 	height: var(--hairline);
 	background: var(--line);
 }
-/* A permission inside the popover: an --amber-soft card of radius 10, 8 / 10 px in; the tool mono 11.5 --fg2. */
+/* A permission inside the popover: the log's waiting card (ui/ChatCard), 12 px in. */
 .permission {
-	display: flex;
-	flex-direction: column;
-	gap: 8px;
 	margin: 6px 12px 8px;
-	padding: 8px 10px;
-	border: 0;
-	border-radius: 10px;
-	background: var(--amber-soft);
 }
-.permission > header {
+.permissionActions {
+	flex: 1;
 	display: flex;
-	align-items: center;
-	gap: 7px;
-	padding: 0;
-	background: none;
-	font-size: var(--text-12-5);
-}
-.permission > header > strong {
-	font-weight: 600;
-}
-.permission > header > span {
-	font: var(--text-11-5) var(--mono-family);
-	color: var(--fg2);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.permission > footer {
-	display: flex;
-	gap: 6px;
-	padding: 0;
 	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
 }
 @media (prefers-reduced-motion: reduce) {
 	.popover {

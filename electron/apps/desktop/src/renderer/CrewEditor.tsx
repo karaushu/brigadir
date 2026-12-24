@@ -320,6 +320,10 @@ export function CrewEditor({
 		const line = crewWhenToUse(node, lookup) ?? '';
 		return isMessageKey(line) ? t(locale, line) : line;
 	};
+	const roleLine = (node: CrewAgent) => {
+		const line = (node.template && lookup(node.template)?.whenToUse) || '';
+		return isMessageKey(line) ? t(locale, line) : line;
+	};
 	const nodeModel = (node: CrewAgent) => {
 		const source = node.template ? lookup(node.template) : undefined;
 		const key = Object.keys({
@@ -991,10 +995,7 @@ export function CrewEditor({
 											<span>{t(locale, 'When to use')}</span>
 											<TextInput
 												aria-label={t(locale, 'When to use')}
-												placeholder={
-													(agent.template ? lookup(agent.template)?.whenToUse : undefined) ||
-													t(locale, 'One line, in English.')
-												}
+												placeholder={roleLine(agent) || t(locale, 'One line, in English.')}
 												maxLength={crewWhenToUseLimit}
 												value={agent.whenToUse ?? ''}
 												disabled={busy}

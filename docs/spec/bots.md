@@ -98,8 +98,8 @@ question`, `Missed run`, `Access lost`, the PR's [state](#pr-reviewer-home), the
 
 A case opens in the main area; a joint chat opens as its chat.
 
-- **Title strip**: the `bots` glyph and `Bots`. Under it the bot's icon, the case's title, `<bot> · <reason> · <age>`,
-  then `2 of 5` with `Previous case` / `Next case` over the open cases, and the case's answers: `Decline` and `Send`
+- **Head**: the [screen head](appearance.md#screen-head) with the case's title; its facts are the bot's icon and
+  `<bot> · <reason> · <age>`; then `2 of 5` with `Previous case` / `Next case` over the open cases, and the case's answers: `Decline` and `Send`
   or `Start` for an approval, `Skip` and `Run once` for a missed run. A question keeps its answers under its text.
 - **What the bot wants to do**: the whole message, the task's prompt or the question. A message has `Edit text`: the
   text turns into a field, `Restore the original` takes the change back, `Send` sends exactly what the field holds. An
@@ -133,8 +133,8 @@ trigger`, `Open chat`, `Open task`. Below 760 px of the page's width the side go
 
 At the reference size 1368 × 860: rail 48 · sidebar 280 (220–480) · chat (flexible, transcript ≤ 680) · bot panel 400.
 
-- **Title strip** (48 px over the chat and the panel): the bot's 20 px icon, the chat's title (13.5 / 600), the second
-  line — the bot's name, `choice · Scout` for a chat bound to a project, `Brigadir + Scout · choice` for a joint chat
+- **Head** (over the chat and the panel): the [screen head](appearance.md#screen-head) with the chat's title; its facts
+  are the bot's icon and the bot's name, `choice · Scout` for a chat bound to a project, `Brigadir + Scout · choice` for a joint chat
   (its tiles stacked) — then `New chat` and the task window's layout control with `Chat` and `Panel`.
 - **Chat**: the Brigadir chat's log and cards (`ui/ChatCard`), the [chat composer](composer.md#chat-composer) with the
   placeholder `Ask <bot>`.
@@ -204,7 +204,8 @@ Sections 3–6 show three rows, then `Show all {n}`; the expanded panel shows th
 
 ### All bots
 
-The `All bots` row opens a 760 px column in the main area:
+The `All bots` row opens a 760 px column in the main area under a [screen head](appearance.md#screen-head) with the title
+`All bots` and `Stop all`:
 
 - `Needs you · N` — every bot's requests, each row with the bot's icon and name, project and destination on one line.
 - <a id="feed"></a>`While you were away` — per bot, factual counts from the [activity](#activity) (`Started a task · 1 ·

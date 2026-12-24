@@ -1,48 +1,6 @@
-/* spec/tasks#quick-tasks: the «New quick task» sheet and the bar under the main tree. The sheet is the new-task sheet's family: the
-   window's colour, radius 14, --pop-shadow; a 48-px header and a 56-px footer under hairlines, the body 4 / 16 / 12 with 10 between rows. */
-.sheet {
-	width: 460px;
-	max-width: calc(100vw - 32px);
-	margin: 70px auto auto;
-	padding: 0;
-	box-sizing: border-box;
-	border: 0;
-	border-radius: 14px;
-	background: var(--win);
-	color: var(--fg);
-	box-shadow: var(--pop-shadow);
-	display: flex;
-	flex-direction: column;
-	gap: 10px;
-}
-.sheet > :not(.header):not(.footer) {
-	margin-inline: 16px;
-}
-.sheet:not([open]) {
-	display: none;
-}
-.sheet::backdrop {
-	background: transparent;
-}
-.header {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 48px;
-	box-sizing: border-box;
-	margin-bottom: -6px;
-	padding: 0 10px 0 16px;
-	box-shadow: inset 0 -0.5px 0 var(--hair);
-}
-.header > svg {
-	flex: none;
+/* spec/tasks#quick-task: the «New quick task» dialog (ui/ModalDialog) and the bar under the main tree. */
+.sign {
 	color: var(--accent);
-}
-.header h2 {
-	flex: 1;
-	margin: 0;
-	font-size: var(--text-13);
-	font-weight: 600;
 }
 .title.title {
 	height: 32px;
@@ -148,26 +106,6 @@
 .fact[data-provider='claude'] > svg {
 	color: var(--providerClaude);
 }
-.note {
-	display: flex;
-	align-items: flex-start;
-	gap: 8px;
-	margin: 0;
-	padding: 8px 10px;
-	border-radius: 9px;
-	background: var(--amber-soft);
-	font-size: var(--text-12);
-	line-height: 17px;
-}
-.note > svg {
-	flex: none;
-	margin-top: 2px;
-	color: var(--amber);
-}
-.note code {
-	font-family: var(--mono-family);
-	font-size: var(--text-11-5);
-}
 .error {
 	margin: 0;
 	padding: 8px 10px;
@@ -175,16 +113,6 @@
 	background: var(--red-soft);
 	font-size: var(--text-12);
 	line-height: 17px;
-}
-.footer {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 56px;
-	box-sizing: border-box;
-	margin-top: 2px;
-	padding: 0 16px 0 10px;
-	box-shadow: inset 0 0.5px 0 var(--hair);
 }
 .space {
 	flex: 1;

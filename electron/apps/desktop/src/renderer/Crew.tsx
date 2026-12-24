@@ -789,23 +789,7 @@ export function CrewEventRow({
 	if (e.kind === 'crew.note')
 		return (
 			<div className={styles.service} data-crew-row="note">
-				<svg width="12" height="12" viewBox="0 0 16 16" fill="none" aria-hidden="true">
-					<rect
-						x="3"
-						y="2.4"
-						width="10"
-						height="11.2"
-						rx="1.6"
-						stroke="currentColor"
-						strokeWidth="1.2"
-					/>
-					<path
-						d="M5.6 6h4.8M5.6 8.6h4.8M5.6 11.2h3"
-						stroke="currentColor"
-						strokeWidth="1.2"
-						strokeLinecap="round"
-					/>
-				</svg>
+				<Glyph name="note" size={12} />
 				<small>{t(locale, 'note')}</small>
 				<span className={styles.label}>
 					<span>{name(e.note.author)} · </span>
@@ -1279,21 +1263,27 @@ export function CrewQuestionRow({
 }) {
 	const [answer, setAnswer] = useState('');
 	const escalated = question.state === 'escalated';
-	return (
-		<div className={styles.question} data-crew-row="question" data-escalated={escalated}>
-			<div className={styles.service}>
-				<Glyph name="question" size={12} />
-				<small>{t(locale, 'question')}</small>
-				<span className={styles.label}>
-					<span>{crewLabel(locale, question.agent)} · </span>
-					{question.question}
-				</span>
-				{!escalated && (
-					<small>{t(locale, foreman ? 'waiting for the foreman' : 'waiting for the agent')}</small>
-				)}
-			</div>
-			{escalated && (
-				<div className={styles.escalation} data-size="m">
+	if (escalated)
+		return (
+			<ChatCard
+				data-crew-row="question"
+				data-escalated="true"
+				data-size="m"
+				glyph="question"
+				waiting
+				title={question.question}
+				hint={crewLabel(locale, question.agent)}
+				actions={
+					<Button
+						appearance="primary"
+						disabled={disabled || !answer.trim()}
+						onClick={() =>
+							send({ kind: 'answerCrewQuestion', id: question.id, answer: answer.trim() })
+						}>
+						{t(locale, 'Submit answer')}
+					</Button>
+				}>
+				<div className={styles.escalation}>
 					<p>{t(locale, 'The foreman did not answer in five minutes. You can answer for it.')}</p>
 					{question.options.length > 0 && (
 						<div className={styles.options}>
@@ -1317,16 +1307,20 @@ export function CrewQuestionRow({
 						disabled={disabled}
 						onChange={(event) => setAnswer(event.target.value)}
 					/>
-					<Button
-						appearance="primary"
-						disabled={disabled || !answer.trim()}
-						onClick={() =>
-							send({ kind: 'answerCrewQuestion', id: question.id, answer: answer.trim() })
-						}>
-						{t(locale, 'Submit answer')}
-					</Button>
 				</div>
-			)}
+			</ChatCard>
+		);
+	return (
+		<div className={styles.question} data-crew-row="question" data-escalated="false">
+			<div className={styles.service}>
+				<Glyph name="question" size={12} />
+				<small>{t(locale, 'question')}</small>
+				<span className={styles.label}>
+					<span>{crewLabel(locale, question.agent)} · </span>
+					{question.question}
+				</span>
+				<small>{t(locale, foreman ? 'waiting for the foreman' : 'waiting for the agent')}</small>
+			</div>
 		</div>
 	);
 }

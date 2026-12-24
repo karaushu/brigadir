@@ -29,6 +29,7 @@ import {
 import { MarkdownBlock, markdown } from './MarkdownBlock';
 import { TextArea } from './ui/Input';
 import { Button } from './ui/Controls';
+import { ChatCard } from './ui/ChatCard';
 import { Glyph } from './ui/Glyph';
 import { NoticeLabel } from './ui/NoticeChip';
 import { ComposerOptions, type CapsuleModelGroup } from './ComposerOptions';
@@ -796,26 +797,32 @@ function Permission({ thread, locale }: { thread: QuickThread; locale: Locale })
 		void window.brigadir.answerQuickPermission(thread.id, request.id, option).catch(() => {});
 	};
 	return (
-		<div className={styles.permission} data-quick-permission data-size="s">
-			<header>
-				<strong>{t(locale, 'Permission')}</strong>
-				<span>{request.tool.title ?? request.tool.name ?? ''}</span>
-			</header>
-			<footer>
-				{request.options.map((option, index) => (
-					<Button
-						key={option.id}
-						appearance={
-							index === request.options.findIndex((item) => item.kind.startsWith('allow'))
-								? 'primary'
-								: 'neutral'
-						}
-						onClick={() => answer(option.id)}>
-						{option.name}
-					</Button>
-				))}
-			</footer>
-		</div>
+		<ChatCard
+			className={styles.permission}
+			data-quick-permission="true"
+			data-size="s"
+			glyph="agent-permission"
+			waiting
+			title={t(locale, 'Permission')}
+			hint={request.tool.title ?? request.tool.name ?? ''}
+			actions={
+				<div className={styles.permissionActions}>
+					{request.options.map((option, index) => (
+						<Button
+							key={option.id}
+							appearance={
+								index === request.options.findIndex((item) => item.kind.startsWith('allow'))
+									? 'primary'
+									: 'neutral'
+							}
+							onClick={() => answer(option.id)}>
+							{option.name}
+						</Button>
+					))}
+				</div>
+			}>
+			{null}
+		</ChatCard>
 	);
 }
 /** spec/composer-steering-queue-and-ghost#quick-question: the log row of a quick question that changed files; the whole row opens the task diff on its range. */

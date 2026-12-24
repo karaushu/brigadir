@@ -20,82 +20,34 @@
 .badge span {
 	font-size: var(--text-10-5);
 }
-/* spec/pull-requests-and-ci#from-into: New pull request and Push are sheets under the window's strip — the --card of radius 14 at the
-   bottom, --shadow-modal, 16 px in; the header line 13 / 600 with Esc, the footer a row of M under a half-pixel --hair. */
-.dialog {
-	position: fixed;
-	inset: var(--strip-h) 0 auto;
-	margin: 0 auto;
-	box-sizing: border-box;
-	width: min(560px, calc(100vw - 32px));
-	max-height: calc(100vh - 68px);
-	padding: 14px 16px 12px;
-	border: 0;
-	border-radius: 0 0 14px 14px;
-	background: var(--card);
-	color: var(--fg);
-	box-shadow: var(--shadow-modal);
-	overflow: auto;
-	font-size: var(--text-12-5);
-	line-height: 18px;
-}
-.dialog[open] {
+/* spec/pull-requests-and-ci#new-pr-dialog: what New pull request, Push (ui/ModalDialog) and Checks (ui/Popover) hold: rows 12 px apart. */
+.content {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
+	font-size: var(--text-12-5);
+	line-height: 18px;
 }
-.dialog[data-kind='push'] {
-	width: min(420px, calc(100vw - 32px));
+.content p {
+	margin: 0;
 }
-/* Checks is a popover by its badge: the glass of radius 12 with --pop-shadow, 8 px in. */
-.dialog[data-kind='checks'] {
-	width: min(400px, calc(100vw - 32px));
-	padding: 10px 8px 8px;
-	border-radius: 12px;
-	background: var(--pop);
-	-webkit-backdrop-filter: blur(20px) saturate(1.8);
-	backdrop-filter: blur(20px) saturate(1.8);
-	box-shadow: var(--pop-shadow);
-	gap: 8px;
-}
-.dialog::backdrop {
-	background: var(--modal-scrim);
-}
-.dialog header {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 24px;
-}
-.dialog h2 {
-	font-size: var(--text-13);
-	font-weight: 600;
+.space {
 	flex: 1;
-	margin: 0;
 }
-.dialog p {
-	margin: 0;
+/* The Checks popover: its content 8 px in, its actions a row of M under a half-pixel --hair. */
+.checksContent {
+	padding: 0 8px;
 }
-.dialog footer {
+.popoverFooter {
 	display: flex;
 	align-items: center;
 	justify-content: flex-end;
 	gap: 6px;
-	margin: 2px -16px 0;
-	padding: 12px 16px 0;
+	margin-top: 8px;
+	padding: 8px 8px 2px;
 	box-shadow: inset 0 0.5px 0 var(--hair);
 }
-.dialog[data-kind='checks'] footer {
-	margin: 2px -8px 0;
-	padding: 8px 8px 0;
-}
-.dialog footer > span {
-	flex: 1;
-}
-.dialog footer button {
-	white-space: nowrap;
-}
-.dialog .field {
+.content .field {
 	display: flex;
 	flex-direction: column;
 	gap: 4px;
@@ -115,7 +67,7 @@
 	gap: 8px;
 }
 /* spec/pull-requests-and-ci#ci-segment: five lines of a description; the field grows by its handle. */
-.dialog .description {
+.content .description {
 	height: 114px;
 	min-height: 114px;
 	resize: vertical;
@@ -185,7 +137,7 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-.dialog summary {
+.content summary {
 	font-size: var(--text-12);
 	color: var(--fg2);
 	cursor: pointer;
@@ -249,12 +201,12 @@
 .disclosure {
 	align-self: flex-start;
 }
-.dialog .disclosure.disclosure[data-variant] {
+.content .disclosure.disclosure[data-variant] {
 	font-size: var(--text-12);
 	color: var(--fg2);
 }
 /* spec/pull-requests-and-ci#ci-segment: a disclosure, not a toggle — open, it keeps the ghost look; only the chevron turns. */
-.dialog .disclosure.disclosure[data-variant][aria-expanded='true']:not(:disabled) {
+.content .disclosure.disclosure[data-variant][aria-expanded='true']:not(:disabled) {
 	background-color: transparent;
 	color: var(--fg2);
 }
@@ -281,9 +233,6 @@
 .reveal > div {
 	min-height: 0;
 	overflow: hidden;
-}
-.dialog[data-kind='checks']::backdrop {
-	background: transparent;
 }
 @media (prefers-reduced-motion: reduce) {
 	.reveal,

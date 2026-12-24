@@ -590,7 +590,7 @@ Visual specifics of the crew surfaces:
 - the plan card is the log's card (`ui/ChatCard`: no border, `--card-shadow`, radius 14, half-pixel `--hair` lines between header, crew, parts and footer); the foreman's brief inside it is chat Markdown at 13/20;
 - the part's agent chip is a shared filled `Popup chip`: `--tint` pill, size S 24, 12 px, width from the value, no chevron; list marks the agent with ✓ (`PopupMarks`); the amber's soft fill and an amber ring mark a difference;
 - small text (`assigned to`, `edited`, crew members' templates and models, `N parts`) is 11.5 in `--fg3`, files and zone mono 11, scope tags 10.5; crew service plates are the log's service rows (28 px, `3px 10px`, radius 9, `--tint`, 12/17 in `--fg` with 11.5 quiet words in `--fg3`), stacked 6 px apart;
-- the worker question plate: while it waits for the foreman, the service row on `--amber-soft` with a 1 px amber ring at 40 %, radius 9; once the person may answer, a waiting log card (radius 12, `--card-wait-shadow`) with the row as its 32 px amber head, the note 12/16 `--fg2`, `Submit answer` word-wide under the field.
+- the worker question plate: while it waits for the foreman, the service row on `--amber-soft` with a 1 px amber ring at 40 %, radius 9; once the person may answer, a waiting log card (`ui/ChatCard`): the question as its title, the worker under it, the note 12/16 `--fg2`, the options and the field in the body, `Submit answer` in its foot.
 
 <a id="files"></a>
 ## Files on disk

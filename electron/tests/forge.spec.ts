@@ -264,7 +264,7 @@ test('GitHub dialogs review real pushes, keep PR drafts on failure and refresh c
 			const values: number[] = [];
 			for (let i = 0; i < 6; i++) {
 				await new Promise(requestAnimationFrame);
-				const dialog = document.querySelector('dialog[open]');
+				const dialog = document.querySelector('[data-forge-dialog="checks"]');
 				if (dialog) values.push(Number(getComputedStyle(dialog).opacity));
 			}
 			return values;

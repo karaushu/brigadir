@@ -58,11 +58,20 @@ export function ProjectTitlebar({
 }
 /** The title strip's right end (rule 17): the live agents, a 1 × 16 rule and Search Everywhere — the project screen and the Schedules,
  *  Todo and Slack sections (spec/sidebar#section-rail). */
-export function TitlebarTools({ locale, onSearch }: { locale: Locale; onSearch(): void }) {
+export function TitlebarTools({
+	locale,
+	onSearch,
+	plain = false,
+}: {
+	locale: Locale;
+	onSearch(): void;
+	/** Without the rule between them: a screen's head has its own before both (spec/appearance#screen-head). */
+	plain?: boolean;
+}) {
 	return (
 		<>
 			<AgentsButton />
-			<span className={s.rule} aria-hidden="true" />
+			{!plain && <span className={s.rule} aria-hidden="true" />}
 			<IconButton label={t(locale, 'Search Everywhere')} onClick={onSearch}>
 				<Glyph name="search" size={15} />
 			</IconButton>

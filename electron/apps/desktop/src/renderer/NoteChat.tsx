@@ -313,9 +313,8 @@ export function NoteChat({
 			aria-label={t(locale, 'Chat about the note')}
 			data-note-chat={note.id}>
 			<header className={s.head} data-size="s">
-				<Glyph name="chat" size={14} />
-				<span>{t(locale, 'Chat')}</span>
-				<small>· {t(locale, 'about this note')}</small>
+				<h2>{t(locale, 'Chat about the note')}</h2>
+				<small>{t(locale, 'sees only this note')}</small>
 				<span className={s.gap} />
 				<IconButton size="s" label={t(locale, 'Hide chat')} onClick={onHide}>
 					<Glyph name="layout-panel-off" size={14} />

@@ -4962,7 +4962,7 @@ const uk = {
 	'From the note': 'З нотатки',
 	'Open the task': 'Відкрити задачу',
 	'Task deleted': 'Задачу видалено',
-	'Chat about the note': 'Чат нотатки',
+	'Chat about the note': 'Чат про нотатку',
 	'Delete note…': 'Видалити нотатку…',
 	'Delete the note?': 'Видалити нотатку?',
 	'The note and its chat will be deleted. Tasks from it stay.':
@@ -4981,7 +4981,9 @@ const uk = {
 	'Tasks from this note': 'Задачі з цієї нотатки',
 	'Hide chat': 'Сховати чат',
 	'Show chat': 'Показати чат',
-	'about this note': 'про цю нотатку',
+	'sees only this note': 'бачить лише її',
+	'edited just now': 'змінено щойно',
+	'edited {time} ago': 'змінено {time} тому',
 	'Chat about this note': 'Чат про цю нотатку',
 	'Edited the note': 'Змінив нотатку',
 	'Saved to the note': 'Збережено в нотатці',
@@ -7244,6 +7246,12 @@ export function reviewRemovalScope(locale: Locale, files: number, hasNote: boole
 }
 
 /** Short relative age for cards and lists (spec/projects-and-board#project-screen RelativeAge): `now`, minutes, hours, days. */
+/** «edited 5 min ago»: a note's line in the list and under its title. */
+export function editedAgo(locale: Locale, at: string, now: number = Date.now()): string {
+	return Date.parse(at) > now - 60_000
+		? t(locale, 'edited just now')
+		: t(locale, 'edited {time} ago').replace('{time}', relativeAge(locale, at, now));
+}
 export function relativeAge(
 	locale: Locale,
 	at: string | undefined,

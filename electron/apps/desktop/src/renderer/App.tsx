@@ -1600,7 +1600,6 @@ export function App() {
 										<SidebarNotes
 											locale={locale}
 											projects={workspace.projects}
-											colors={colors}
 											selected={notesRoute.note}
 											onOpen={(id) => openNotes(id)}
 											onCreateTask={(note) => void noteTask(note, null)}

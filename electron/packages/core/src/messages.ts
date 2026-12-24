@@ -3663,6 +3663,7 @@ const uk = {
 	'Prepares replies, you send them': 'Готує відповіді, надсилаєш ти',
 	'Nothing — for your information': 'Нічого — до відома',
 	'By {date}': 'До {date}',
+	'Due {date}': 'Термін: {date}',
 	'Suggested to-do': 'Пропонована справа',
 	'Added to {target}': 'Додано в {target}',
 	'Undo (Slack)': 'Скасувати',

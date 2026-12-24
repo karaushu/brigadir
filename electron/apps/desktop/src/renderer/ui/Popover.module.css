@@ -255,13 +255,12 @@
 .label {
 	flex: 1;
 	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 }
 .label > small {
+	display: block;
+	margin-top: 2px;
 	font-size: var(--text-11);
 	color: var(--fg2);
 	white-space: normal;

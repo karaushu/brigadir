@@ -284,7 +284,7 @@ Settings.`
   (icon). The body is a [page of facts](appearance.md#summary-page).
 - **In `Needs reply`** the page starts with an amber card: `Olena is waiting for your answer`, one or two lines from the
   agent on what they want, and `Reply` (the reply field, as `R`).
-- **Beside the messages**: `What they want` — `By Friday, Dec 4` when the messages name a date and, outside `Needs reply`,
+- **Beside the messages**: `What they want` — `Due Friday, Dec 4` when the messages name a date and, outside `Needs reply`,
   the ask or `Nothing — for your information`; then the to-do — the agent's suggestion or `Add to Todo` alone (`In Todo ·
   b2c › Inbox` once added).
 - **The messages**: the person's own in the accent bubble; the message that asks lit; a day separator when a thread

@@ -98,9 +98,9 @@ export function slackRowTime(locale: Locale, ts: string, now = Date.now()): stri
 	if (day === addDays(today, -1)) return t(locale, 'Yesterday');
 	return new Intl.DateTimeFormat(locale, { month: 'short', day: 'numeric' }).format(at(day));
 }
-/** `By Friday, Dec 4` — the reader's `What they want`. */
+/** `Due Friday, Dec 4` — the reader's `What they want`. */
 export function slackDue(locale: Locale, due: string): string {
-	return t(locale, 'By {date}').replace('{date}', slackDayName(locale, due));
+	return t(locale, 'Due {date}').replace('{date}', slackDayName(locale, due));
 }
 /** `By Fri` — a row's chip. */
 export function slackDueShort(locale: Locale, due: string): string {

@@ -1897,6 +1897,7 @@ export function NewTask({
 												label={t(locale, 'Agent')}
 												changed={provider !== own.provider}
 												locale={locale}
+												stacked
 												tail={<QuotaButton locale={locale} placement="below" />}>
 												<Segments
 													label={t(locale, 'Agent')}

@@ -2715,6 +2715,11 @@ function Board({
 					value={view}
 					iconOnly={narrow}
 					options={[
+						{
+							value: 'coordinator',
+							label: tr('Coordinator'),
+							icon: <Glyph name="helmet" size={13} />,
+						},
 						{ value: 'route', label: tr('Route'), icon: <Glyph name="list" size={13} /> },
 						{ value: 'team', label: tr('Team (view)'), icon: <Glyph name="board" size={13} /> },
 					]}

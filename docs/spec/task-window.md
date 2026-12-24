@@ -1,6 +1,6 @@
 # Task window
 
-The task window is everything right of the sidebar while a task (or a project's main tree) is open: one 48 px title strip with the toolbar, and a body of up to three columns — the chat, the work area and the panel (`Status · Files · Changes · PR`). All of its surface state belongs to the task, survives switching tasks and projects, and is written to disk per task. Columns never collapse or switch layout because the window got narrow; they give way to their minimums and then the body scrolls sideways.
+The task window is everything right of the sidebar while a task (or a project's main tree) is open: one 48 px title strip with the toolbar, and a body of up to three columns — the chat, the work area and the panel (`Status · Files · Changes`). All of its surface state belongs to the task, survives switching tasks and projects, and is written to disk per task. Columns never collapse or switch layout because the window got narrow; they give way to their minimums and then the body scrolls sideways.
 
 <a id="selection"></a>
 ## Selection and parallel work
@@ -16,15 +16,15 @@ The task window is everything right of the sidebar while a task (or a project's 
 
 | Part | What it is | Spec |
 | --- | --- | --- |
-| Title strip | 48 px: title block, Commands, Agents, Search, `…`, Tools, Layout | [below](#toolbar) |
-| Chat column | the [Overview](#overview), the transcript and the composer (GUI), or the agent's CLI terminal | [Chat](chat.md), [Composer](composer.md) |
+| Title strip | 48 px: title block, Search, the work area's tabs, Commands, Agents, `…`, Tools, Layout | [below](#toolbar) |
+| Chat column | the transcript and the composer (GUI), or the agent's CLI terminal | [Chat](chat.md), [Composer](composer.md) |
 | Work area (`Work area`) | editor groups with file, diff, terminal, browser and simulator tabs | [Task window workspace](task-window-workspace.md), [Editor](editor.md) |
-| Panel | `Status · Files · Changes · PR`, one tab visible | [below](#panel) |
+| Panel | `Status · Files · Changes`, one tab visible, or a [pull request](#panel-pr) | [below](#panel) |
 
 - `Two columns` / `Three columns` (`appearance.taskColumns`, default `three`): in three columns the chat is its own column; in two columns there is no chat column and the chat is the pinned first tab of the work area. The main tree has no chat and ignores the choice.
 - The `Layout` switch (last in the toolbar) turns the chat, the work area and the panel on and off independently: `View ▸ Layout ▸ Chat ⌘1`, `Work area ⌘2`, `Panel ⌘3`, `Show all`, `Reset column widths`. It is the only visibility control for columns; there is no separate right-side toggle or editor toggle. Details, defaults and the empty state: [Task window workspace](task-window-workspace.md).
 - A task without a remembered layout opens with `defaultTaskLayout` `{ chat: true, work: true, panel: false }`; a work area without tabs is hidden, so a new task shows the chat alone. The main tree opens with the work area and the panel (`firstTaskLayout(true)`) and has only those two switches.
-- While the work area is hidden its switch shows the number of open tabs, with a dot when one is unsaved. Anything that puts a document on screen (a new tab, another active tab, a diff or file chosen as the surface) shows the work area first (`opensEditor`); closing a tab does not.
+- While the work area is hidden, `N tabs` in the toolbar lists its tabs ([Tabs in the toolbar](task-window-workspace.md#tabs-in-the-toolbar)). A column left alone takes the whole width. While the chat is not on screen, the [agent line](task-window-workspace.md#agent-line) at the bottom stands in for it. Anything that puts a document on screen (a new tab, another active tab, a diff or file chosen as the surface) shows the work area first (`opensEditor`); closing a tab does not.
 - **The window width never changes the layout.** Narrowing the window does not hide a column, collapse one to zero or switch two/three columns; see [Width rules](#width-rules).
 
 <a id="hide-controls"></a>
@@ -49,9 +49,10 @@ Order, left to right:
 | Item | Notes |
 | --- | --- |
 | Title block | `h1` task title, 13 / 600, `min-width` 70, ellipsis, 12 px clear of the buttons; 2 px under it the second line, 11 / 14 ([repo line](#repo-line)). Main tree: project name, then `main tree · <repo>` |
+| `Search Everywhere` (`⇧⌘K`) · rule | a 28 px circle in `--fg2`, then a 1 × 16 `--line` rule while the tabs follow; with the chat as a column beside the work area the title and Search take the chat's width and the columns' border stands in the rule's place |
+| Tabs | the first group's tab strip, or `N tabs` while the work area is hidden, taking the free width ([Tabs in the toolbar](task-window-workspace.md#tabs-in-the-toolbar)) |
 | Commands | project commands capsule (`ui/SegmentGroup`), [Search, menus and commands](search-menus-and-commands.md) |
 | `Agents in work` | 4 px further from the capsule. `activity` glyph and count, a 28 px pill in `--fg`, 13 / 500. Someone waiting: a 6 px `--amber` dot at the glyph's top-right, ringed 1.5 px in `--strip-bg`; the button stays neutral; open: `accent-soft` / `accent`. Popup: [Tasks](tasks.md) |
-| rule · `Search Everywhere` (`⇧⌘K`) · rule | 1 × 16 `--line` rules, 3 px off their neighbours; the first only when Commands or Agents show. Search is a 28 px circle in `--fg2` |
 | `…` | only when a button left the toolbar ([narrow toolbar](#narrow-toolbar)) |
 | Tools | `Task tools` menu, `⇧⌘I`, [Task window workspace](task-window-workspace.md) |
 | `Layout` | three switches and `▾`, 4 px further from Tools |
@@ -87,7 +88,7 @@ Order, left to right:
 <a id="narrow-toolbar"></a>
 ### Narrow toolbar and `…`
 
-`renderer/toolbar-overflow.ts`. Only Commands and Agents can leave; the title, Search, Tools and Layout always stay.
+`renderer/toolbar-overflow.ts`. Only Commands and Agents can leave; the title, Search, the tabs, Tools and Layout always stay.
 
 | Step | Commands | Out |
 | --- | --- | --- |
@@ -97,41 +98,48 @@ Order, left to right:
 | 4 | minimal (state glyph and chevron) | Agents |
 | 5 | — | Agents, Commands |
 
-- The title shrinks to its minimum (70, or 180 with labels) before any step. Buttons that are absent (module off, no agents) take no step.
+- The title shrinks to its minimum (70, or 180 with labels) before any step. Beside tabs it keeps 180, or the width of the chat column, and the tabs ask for their own width up to 320 (`tabsWish`); with nothing left to give way both shrink, down to the list of all tabs and a title of 70. Buttons that are absent (module off, no agents) take no step.
 - The step is the first whose measured width fits (`fitToolbar`); every shown button is measured, a button that left keeps its last measure, unmeasured ones use `defaultToolbarWidths`. Only the step depends on the width, so there is no feedback loop.
 - `…` (`more` glyph, a 28 px circle) appears only when something is out. Label `More · N`; when Agents are out and an agent needs the person it carries the Agents button's sign, a 6 px `--amber` dot on the glyph's corner, and the label `More · N · Needs you` (no sign while Agents are in the toolbar).
 - Menu: shared `MenuPopover`, title `More`, 250 px, section `Toolbar`, rows in toolbar order with the same glyphs and shortcuts: `Commands`, `Agents in work` with its count (opens the agents popup from `…`).
 - Keyboard: `Enter` / `Space` opens with focus on the first row; `↑ ↓ Home End` move; `Enter` / `Space` runs and closes; `Esc` or a click outside closes and focus returns to `…`, except rows that open their own surface. Hover covers the whole row.
 
-<a id="overview"></a>
-## Overview and chat
+<a id="panel"></a>
+## Panel: Status · Files · Changes
 
-The chat column has two views, `Overview` and `Chat`, switched by segments of size S over it (8 / 16 px in). The composer and the rows over it stay under both. `Overview` (`TaskOverview.tsx`) answers what the task waits for and what it did without reading the conversation.
+- One panel, three tabs, exactly one visible, or a [pull request's page](#panel-pr); task state `panel: 'status' | 'files' | 'changes' | 'prs'`, default `changes`. `Status` is not on a main tree, which is no task. The page exists only with the Pull requests module; a stored `prs` with the module off shows Changes and returns with the module.
+- **Tabs:** a `Segments` tablist capsule (row M 28) stretched over the panel width, 8 px from its top and sides, no line under it; each segment has a 12 px glyph and its name (the name alone when the capsule's row is ≤ 230 px), `Changes` has the changed file count as a `--fg3` tail; every segment carries `data-panel-tab`. Keys `← → Home End` as in any `Segments`.
+- **Open / hide:** `Show files` `⇧⌘E`, `Show changes` `⇧⌘D`, `Pull requests` `⇧⌘P` open the panel on that tab or page; the same key while the panel shows it hides it (`panelShortcut`). `Panel ⌘3` in `Layout` toggles it. `Esc` inside the panel hides it unless a nested control (search, popup, field) consumed it; focus then goes to the Panel switch.
+- Background is the window color `--content`; a half-pixel `--line` is drawn over its left edge (no layout pixels). Every list of the panel (tree, changed files, commits, turns) runs its rows edge to edge: hover `--hover` over the whole row, the chosen row `--sel` under `--fg`, the keyboard ring `--ring-soft-in` inside the row.
+- **Width:** `changesWidth`, 200–500, default 400 (the whole window when it is [the only column](task-window-workspace.md#one-column)); handle `Resize files panel`. On `Changes` the panel never goes narrower than its header on one line (`useHeaderMinimum`, measured while the panel is ≤ 360 px; past it the header scrolls sideways). On a narrow panel (< 300 px) the PR header uses short captions; accessible names stay full.
+- **Refresh:** `Create snapshot and refresh changes` (refresh glyph) stands in the filter rows of Files and Changes and sends the `checkpoint` command; it is not in the toolbar.
+- The Changes tab (Diff / History / Turns modes, base chip, roots, commit strip) is specified in [Diff and review](diff-and-review.md) and [Git](git.md); a pull request's page in [Pull requests and CI](pull-requests-and-ci.md).
+- Diffs open as work-area tabs, not inside the panel; opening the file from a diff opens a neighbouring tab instead of replacing the diff. The same tab engine serves both column choices.
 
-- **Which one opens.** A completed task and a `done` task with an open pull request open on the Overview, the rest on the chat (`opensOnOverview`). The view then changes only by the person: the segments, a message sent (the chat), a jump to a turn or a call (the chat). It lives with the task while the app is open.
-- **Where it is.** A task in the interface transport with something in its log. Not on a crew's worker, an agent of a pull request, a read-only agent or a CLI task: they have the conversation alone.
-- **Blocks**, in this order, each but `Plan` left out when it has nothing to show:
-  - `Waits for you`: what the task or its pull request waits for, with `Open chat` or `Open` (the pull request in the panel).
-  - `Plan`: [the task's plan](#overview-plan), always there.
-  - `Who is reviewing`: the bots that watch the pull request with their state, then the people asked or heard from.
-  - `Comments`: the review threads, open ones first, with the file and line and `Resolved` or `Agent fixing`; `Open` leads to the conversation of the pull request in the panel.
-  - `What was done` (`Agent’s last words` while a turn runs): the task's `+N −M` and the agent's last answer, drawn as in the chat.
-- **One column** as wide as the composer under it and on the same line. The [status](#panel-status) stands in the panel.
-- The pull request is read as its page reads it, through the same cache. While it loads, skeleton lines stand in its blocks' place; a failed read says `Could not read the pull request.` and the rest of the page stays. A task with several pull requests shows [the one its line names](sidebar.md#pr-line).
+<a id="panel-status"></a>
+### Status
 
-<a id="overview-plan"></a>
-### Plan in the Overview
+`TaskStatus.tsx`: what the task waits for, how far it is and what it did, beside the chat. A fact stands in one place only; the agent's words stay in the chat. It has no window of its own and no shortcut.
 
-One row with the plan's title, its answer (`Plan for approval`, `The plan is approved`, `Plan in revision`) and its number of lines. A click anywhere on the row, or its `Open`, shows the whole plan under it as the chat draws it, read-only; `Collapse plan` or a second click folds it. A plan is approved or answered in the chat. `taskPlan` in `packages/core/src/task-overview.ts` picks it from the task's log:
+**It opens by itself** for a completed task and a `done` task with an open pull request (`opensOnStatus`), once while the app is open. Not when the panel shows a pull request, not when the person hid the panel on `Status`, and not for a crew's worker, an agent of a pull request or a read-only agent.
 
-1. The last [plan for approval](chat-turns-plans-and-questions.md#plan-approval), foreman's [plan card](chat-turns-plans-and-questions.md#crew-plan-card) or plan document the agent did not remove. A foreman's plan reads as its summary and its parts, with the person's edits.
-2. With none, the agent's last [checklist](chat-turns-plans-and-questions.md#plan-row): the row names the current step and the steps done (`Steps done: 2/5`), the list marks each done one with ✓ and the current one with →.
-3. With neither, the line `This task has no plan.`
+Blocks, in this order, each but the way, `Plan` and `Details` left out when it has nothing to show:
 
-<a id="overview-status"></a>
+- `Waits for you`: the agent's question, plan or permission. It is answered in the chat, and the row says so.
+- [The task's way](#task-way), without a title. While a turn runs, its current part also says what the agent does now, in the words of the [activity line](sidebar.md#activity-line).
+- `Plan`: [the task's plan](#status-plan) with the steps done.
+- `Changes`: changed files and the task's `+N −M`; a click opens the Changes tab.
+- `Pull request`: number and base, its state (`--accent` when it waits for the person) and checks passed of all; a click opens [its page](#panel-pr).
+- `Who is reviewing`: the bots that watch the pull request with their state, then the people asked or heard from.
+- `Open comments`: the threads not resolved, with the file and line and `Agent fixing` for one handed over; a click opens the comments of the pull request.
+- `Details`: `Started by` (the bot, Slack or you; not on a crew's worker), `Autonomy` (the level in force; not on a CLI task) and `Spent` (the text of the [token counter](composer.md#task-usage), once there are tokens).
+
+The pull request is read as its page reads it, through the same cache. While it loads, skeleton lines stand in place of its reviewers and comments; a failed read says `Could not read the pull request.` and the rest stays. A task with several pull requests shows [the one its line names](sidebar.md#pr-line). A panel that takes the whole window keeps the blocks up to 720 px wide, centred; the narrowest one (≤ 244 px) leaves out the rows' marks.
+
+<a id="task-way"></a>
 ### The task's way
 
-`taskTimeline` in `packages/core/src/task-overview.ts` lists the task's way with how long each part took:
+`taskTimeline` in `packages/core/src/task-status.ts` lists the task's way with how long each part took:
 
 | Part | From | Until |
 | --- | --- | --- |
@@ -142,29 +150,24 @@ One row with the plan's title, its answer (`Plan for approval`, `The plan is app
 
 Without a pull request only the first and the last stand. A draft is still the work. A merge nobody reviewed has no `In review`. A part whose time is unknown stands without one.
 
-<a id="panel"></a>
-## Panel: Status · Files · Changes · PR
+<a id="status-plan"></a>
+### Plan in Status
 
-- One panel, four tabs, exactly one visible; task state `panel: 'status' | 'files' | 'changes' | 'prs'`, default `changes`. `Status` is not on a main tree, which is no task. `PR` exists only with the Pull requests module; a stored `prs` with the module off shows Changes and returns with the module.
-- **Tabs:** a `Segments` tablist capsule (row M 28) stretched over the panel width, 8 px from its top and sides, no line under it; each segment has a 12 px glyph and its name, `Changes` has the changed file count as a `--fg3` tail; every segment carries `data-panel-tab`. Keys `← → Home End` as in any `Segments`.
-- **Open / hide:** `Show files` `⇧⌘E`, `Show changes` `⇧⌘D`, `Pull requests` `⇧⌘P` open the panel on that tab; the same key while the panel shows that tab hides it (`panelShortcut`). `Panel ⌘3` in `Layout` toggles it. `Esc` inside the panel hides it unless a nested control (search, popup, field) consumed it; focus then goes to the Panel switch.
-- Background is the window color `--content`; a half-pixel `--line` is drawn over its left edge (no layout pixels). Every list of the panel (tree, changed files, commits, turns) runs its rows edge to edge: hover `--hover` over the whole row, the chosen row `--sel` under `--fg`, the keyboard ring `--ring-soft-in` inside the row.
-- **Width:** `changesWidth`, 200–500, default 400; handle `Resize files panel`. On `Changes` the panel never goes narrower than its header on one line (`useHeaderMinimum`, measured while the panel is ≤ 360 px; past it the header scrolls sideways). On a narrow panel (< 300 px) the PR header uses short captions; accessible names stay full.
-- **Refresh:** `Create snapshot and refresh changes` (refresh glyph) stands in the filter rows of Files and Changes and sends the `checkpoint` command; it is not in the toolbar.
-- The Changes tab (Diff / History / Turns modes, base chip, roots, commit strip) is specified in [Diff and review](diff-and-review.md) and [Git](git.md); the PR tab in [Pull requests and CI](pull-requests-and-ci.md).
-- Diffs open as work-area tabs, not inside the panel; opening the file from a diff opens a neighbouring tab instead of replacing the diff. The same tab engine serves both column choices.
+One row with the plan's title, its answer (`Plan for approval`, `The plan is approved`, `Plan in revision`) and the steps done of the checklist the agent wrote after it (`Steps done: 2/5`), or its number of lines while there is none. A click anywhere on the row shows the whole plan under it as the chat draws it, read-only; a second click folds it. A plan is approved or answered in the chat. `taskPlan` in `packages/core/src/task-status.ts` picks it from the task's log:
 
-<a id="panel-status"></a>
-### Status
+1. The last [plan for approval](chat-turns-plans-and-questions.md#plan-approval), foreman's [plan card](chat-turns-plans-and-questions.md#crew-plan-card) or plan document the agent did not remove. A foreman's plan reads as its summary and its parts, with the person's edits.
+2. With none, the agent's last [checklist](chat-turns-plans-and-questions.md#plan-row): the row names the current step and the steps done, the list marks each done one with ✓ and the current one with →.
+3. With neither, the line `This task has no plan.`
 
-The first tab, beside the Overview and the chat alike: [the task's way](#overview-status), then its pull request — number and base, checks passed of all, `Open`. It stays in the panel: it has no window of its own and no shortcut.
+<a id="panel-pr"></a>
+### A pull request in the panel
 
-A task that opens [on the Overview](#overview) opens the panel on `Status`, once while the app is open. The panel stays as it is when it shows `PR`, and hidden when the person hid it on `Status`.
+The task's pull requests ([PR panel](pull-requests-and-ci.md#pr-panel)) have no tab: every pull request has its place in the [Pull requests section](pull-requests-and-ci.md#pr-queue), and the task's own stands in `Status`. The page shows over the tabs' place with none of them chosen, and any tab leads away from it. It opens from `Status`, a repo's PR counter, a link to a pull request and `View ▸ Pull requests` `⇧⌘P`.
 
 <a id="detached-panel"></a>
 ### Panel tab in a separate window
 
-Each panel tab but `Status` can move to a window of its own, so Files, Changes and PR can sit beside the task window or on another display.
+Each panel tab but `Status`, and the pull requests' page, can move to a window of its own, so Files, Changes and PR can sit beside the task window or on another display.
 
 - **Button.** The last control of each tab's header row is `Open in a separate window` (glyph `window-out`, an S icon button of the row): in Files after `Show ignored files`, in Changes after the mode's last control (in every mode, not while the header is the search field), in PR after `Open on GitHub` of the list and of an open pull request. The same row in the separate window has `Return to the main window` in its place. The remote window and the phone have neither (`remote: 'forbidden'`).
 - **One window per tab,** up to three. A tab is in its window or in the panel, never both. `Open in a separate window` on a tab that is already out shows its window.

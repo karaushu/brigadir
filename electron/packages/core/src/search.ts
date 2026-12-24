@@ -123,7 +123,7 @@ export type SettingsTab = (typeof settingsTabs)[number];
 const settingsTabLabels: Record<SettingsTab, MessageKey> = {
 	appearance: 'Appearance',
 	editor: 'Editor',
-	language: 'Language',
+	language: 'System (settings)',
 	notifications: 'Notifications',
 	agents: 'Agents',
 	autonomy: 'Autonomy',

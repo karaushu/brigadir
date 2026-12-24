@@ -147,7 +147,7 @@ Validation: title 1–1000 chars, body ≤100 000; the URL returned by `gh` must
 <a id="pr-panel"></a>
 ## PR panel
 
-The right part of the task window has tabs `Status · Files · Changes · PR` ([Task window](task-window.md)); `PR` is `View ▸ Pull requests` `⇧⌘P`. Width 200–500 px. Header: 44 px, S controls 2 px apart, 8 px in on the left and 6 on the right, a half-pixel `--hair` below. Order: segment `Pull requests · CI`, repo picker, space, `New PR` (a plus), search icon (`⌘F`; the open field `Find a PR` takes the space after the segment), `Refresh`, GitHub. Narrow: ≤300 px the first segment reads `PR` (`ui/Segments` prop `short`, container query); ≤230 px the repo picker hides; actions stay inside down to 200 px.
+The task's pull requests in the right part of the task window, [a page without a tab](task-window.md#panel-pr): from `Status`, a repo counter or `View ▸ Pull requests` `⇧⌘P`. Width 200–500 px. Header: 44 px, S controls 2 px apart, 8 px in on the left and 6 on the right, a half-pixel `--hair` below. Order: segment `Pull requests · CI`, repo picker, space, `New PR` (a plus), search icon (`⌘F`; the open field `Find a PR` takes the space after the segment), `Refresh`, GitHub. Narrow: ≤300 px the first segment reads `PR` (`ui/Segments` prop `short`, container query); ≤230 px the repo picker hides; actions stay inside down to 200 px.
 
 Without an open task, clicking a repo counter opens the main tree of that repo ([Projects](projects-and-board.md)).
 

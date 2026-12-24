@@ -6,7 +6,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
-import { openPanelTab } from './layout';
+import { headTabs, openPanelTab } from './layout';
 const run = promisify(execFile);
 const desktop = resolve('apps/desktop');
 const executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
@@ -191,7 +191,7 @@ test('⌘+click or F4 on a diff line opens the editor at that line @area:diff', 
 		});
 		const groups = page.locator('[data-editor-group]');
 		await expect(groups).toHaveCount(2);
-		await groups.first().getByRole('tab', { name: 'Diff · a.ts', exact: true }).click();
+		await headTabs(page).getByRole('tab', { name: 'Diff · a.ts', exact: true }).click();
 		await expect(groups.first()).toHaveAttribute('data-focused', 'true');
 		await expect(log).toContainText('CHANGED_100');
 		await page.getByRole('button', { name: 'Open in editor · new:98', exact: true }).focus();

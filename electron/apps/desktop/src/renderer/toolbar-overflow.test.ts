@@ -34,6 +34,14 @@ it('counts the fixed group and «…» only when a button is out', () => {
 	const last = toolbarSteps(all).at(-1)!;
 	expect(toolbarWidth(last, all, widths)).toBe(28 + 70 + 28 + 200 + 8 * 2);
 });
+it('keeps the least width of the tabs before a button leaves (spec/task-window-workspace#tabs-in-the-toolbar)', () => {
+	const [full] = toolbarSteps(all);
+	expect(toolbarWidth(full!, all, widths, { tabs: 200 })).toBe(
+		toolbarWidth(full!, all, widths) + 200 + 8
+	);
+	expect(fitToolbar(520, all, widths).step.commands).toBe('full');
+	expect(fitToolbar(520, all, widths, { tabs: 200 }).step.out).toEqual(['agents', 'commands']);
+});
 it('picks the first step that fits; the floor is the last step, whatever the width', () => {
 	expect(fitToolbar(2000, all, widths).step).toEqual({ commands: 'full', out: [] });
 	expect(fitToolbar(460, all, widths).step).toEqual({ commands: 'compact', out: [] });

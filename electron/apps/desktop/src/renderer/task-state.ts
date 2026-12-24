@@ -151,7 +151,11 @@ export type TaskState = DocumentTabs & {
 	/** spec/task-window-workspace#two-columns: two columns — the pinned Chat tab is the one the work area's first group shows (a group without a tab
 	 *  shows the chat anyway). Kept in three columns too, so switching back and forth keeps the place. */
 	chatTab: boolean;
-	/** spec/task-window-workspace#two-columns: a turn ended while the Chat tab was not on screen; the tab carries an accent dot until it is opened. */
+	/** spec/task-window-workspace#agent-line: the line under the work area while the chat is not on screen; false — collapsed. */
+	agentLine: boolean;
+	/** The text of its field, kept until it is sent. */
+	agentLineDraft: string;
+	/** spec/task-window-workspace#chat-tab-state: a turn ended while the chat was not on screen; its tab or switch carries an accent dot until it is opened. */
 	chatUnread: boolean;
 	/** spec/task-window-workspace#work-area: where Tools opens a new terminal, browser or the simulator; remembered for the task. */
 	toolPlace: 'focused' | 'bottom';
@@ -377,6 +381,8 @@ function makeState(task: AgentTask) {
 		workShown: mainTree,
 		panelShown: firstTaskLayout(mainTree).panel,
 		chatTab: true,
+		agentLine: true,
+		agentLineDraft: '',
 		chatUnread: false,
 		toolPlace: 'focused',
 		bottomUnderChat: false,

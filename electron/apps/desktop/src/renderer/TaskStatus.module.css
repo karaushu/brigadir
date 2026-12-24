@@ -2,12 +2,16 @@
 .page {
 	display: flex;
 	flex-direction: column;
-	gap: 24px;
-	padding: 16px 12px;
-	/* The panel alone takes the window (spec/task-window-workspace#layout-switch): the rows stay as wide as the chat's column. */
-	width: 100%;
-	max-width: var(--conversation-column-width);
-	margin-inline: auto;
+	gap: 16px;
+	/* The panel alone takes the window (spec/task-window-workspace#one-column): the blocks keep the page's 720 px. */
+	padding: 16px max(12px, calc((100% - 720px) / 2));
+	overflow-wrap: anywhere;
+}
+/* The narrowest panel: a row's words need the mark's place. */
+@container (max-width: 220px) {
+	.lead {
+		display: none;
+	}
 }
 .moments {
 	display: flex;
@@ -84,6 +88,10 @@
 }
 .waits {
 	color: var(--amber);
+}
+/* As the task's line in the sidebar (spec/sidebar#pr-line). */
+.ready {
+	color: var(--accent);
 }
 .note {
 	margin: 0 0 8px;

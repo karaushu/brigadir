@@ -263,9 +263,9 @@ test('spec/browser-and-simulator#background the agent works with the browser of 
 		expect(thawed.text).toMatch(/textbox "Name" = "Ada"/);
 		expect(await parked()).toMatchObject({ views: 1 });
 		// The person opens the task: the same page, in the same state, without a reload. The agent's tab did not
-		// show the hidden work area (spec/task-window-workspace#empty-work-area): its switch counts the tab, and the person turns it on.
+		// show the hidden work area (spec/task-window-workspace#empty-work-area): the toolbar counts the tab, and the person turns it on.
 		await back.click();
-		await expect(page.locator('[data-switch="work"] [data-layout-count]')).toHaveText('1');
+		await expect(page.locator('[data-tabs-menu]')).toHaveText('1 tab');
 		await showWorkArea(page);
 		await expect
 			.poll(() =>
@@ -294,7 +294,8 @@ test('spec/browser-and-simulator#background the agent works with the browser of 
 		const once = call('browser_act', { action: 'click', label: 'Save' });
 		const card = page.locator('[data-permission-id]').filter({ hasText: 'Act on preview.test' });
 		await expect(card).toBeVisible();
-		expect(await card.getByRole('button').allTextContents()).toEqual([
+		// spec/task-window-workspace#agent-line: the chat is hidden, so the request stands in the agent line; its text opens the chat.
+		expect((await card.getByRole('button').allTextContents()).slice(1)).toEqual([
 			'Allow once',
 			'Allow in this task',
 			'Allow for domain',
@@ -320,7 +321,10 @@ test('spec/browser-and-simulator#background the agent works with the browser of 
 			.locator('[data-permission-id]')
 			.filter({ hasText: 'The agent needs the page on screen' });
 		await expect(request).toBeVisible();
-		expect(await request.getByRole('button').allTextContents()).toEqual(['Show', 'Decline']);
+		expect((await request.getByRole('button').allTextContents()).slice(1)).toEqual([
+			'Show',
+			'Decline',
+		]);
 		await request.screenshot({ animations: 'disabled', path: info.outputPath('show-request.png') });
 		await request.getByRole('button', { name: 'Show', exact: true }).click();
 		expect(await shown).toMatchObject({

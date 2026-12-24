@@ -59,7 +59,7 @@ type Tab = (typeof sections)[number];
 const sectionLabels = {
 	appearance: 'Appearance',
 	editor: 'Editor',
-	language: 'Language',
+	language: 'System (settings)',
 	notifications: 'Notifications',
 	agents: 'Agents',
 	autonomy: 'Autonomy',
@@ -306,7 +306,7 @@ export function LayoutSettings({
 												: value === 'editor'
 													? 'settings-editor'
 													: value === 'language'
-														? 'settings-language'
+														? 'desktop'
 														: value === 'notifications'
 															? 'settings-notifications'
 															: value === 'templates'

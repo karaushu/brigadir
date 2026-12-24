@@ -105,10 +105,11 @@ const planStates: Partial<Record<TaskPlan['state'], MessageKey>> = {
 	approved: 'The plan is approved',
 	revision: 'Plan in revision',
 };
-const Lead = ({ name }: { name: GlyphName }) => (
-	<ListLead>
-		<Glyph name={name} size={15} />
-	</ListLead>
+/** A row's mark; the narrowest panel leaves it out. */
+const Lead = ({ children }: { children: ReactNode }) => (
+	<span className={s.lead}>
+		<ListLead>{children}</ListLead>
+	</span>
 );
 /** The keyboard's way into a row that opens with a click anywhere on it; the row's name tells what opens. */
 const Go = ({ label, onClick }: { label: string; onClick(): void }) => (
@@ -134,7 +135,11 @@ function Plan({ task, records, locale, revision }: Props) {
 		<SummaryBlock title={t(locale, 'Plan')} data-status="plan">
 			<ListRow
 				tall
-				lead={<Lead name={plan.state === 'steps' ? 'plan' : 'plan-document'} />}
+				lead={
+					<Lead>
+						<Glyph name={plan.state === 'steps' ? 'plan' : 'plan-document'} size={15} />
+					</Lead>
+				}
 				title={plan.title}
 				detail={[
 					state && t(locale, state),
@@ -254,18 +259,20 @@ function PullBlocks({
 						tall
 						lead={
 							checks.length ? (
-								<ListLead>
+								<Lead>
 									<ChecksGlyph state={checksState(checks)} locale={locale} />
-								</ListLead>
+								</Lead>
 							) : (
-								<Lead name="pr-branch" />
+								<Lead>
+									<Glyph name="pr-branch" size={15} />
+								</Lead>
 							)
 						}
 						title={t(locale, '#{n} into {base}')
 							.replace('{n}', String(pr.number))
 							.replace('{base}', pr.base)}
 						detail={[
-							<span key="stage" className={taskPRWaits(task, byTask) ? s.waits : undefined}>
+							<span key="stage" className={taskPRWaits(task, byTask) ? s.ready : undefined}>
 								{taskPRStageText(locale, pr)}
 							</span>,
 							checks.length > 0 &&
@@ -313,7 +320,11 @@ function PullBlocks({
 							<ListRow
 								key={thread.id}
 								tall
-								lead={<Lead name={handed ? 'agent-run' : 'bubble'} />}
+								lead={
+									<Lead>
+										<Glyph name={handed ? 'agent-run' : 'bubble'} size={15} />
+									</Lead>
+								}
 								title={commentLine(thread.comments[0]?.body ?? '')}
 								detail={[
 									handed && t(locale, 'Agent fixing'),
@@ -373,6 +384,7 @@ function Facts({ task, locale }: Pick<Props, 'task' | 'locale'>) {
 function Page(props: Props & Pull) {
 	const { task, locale, files } = props;
 	const [, setTask] = useTaskState(task);
+	const changed = !!files || !!task.changeSummary?.additions || !!task.changeSummary?.deletions;
 	const showChanges = () => setTask({ panel: 'changes', panelShown: true });
 	return (
 		<SummaryPage className={s.page} data-task-status>
@@ -382,11 +394,11 @@ function Page(props: Props & Pull) {
 						tall
 						wrap
 						lead={
-							<ListLead>
+							<Lead>
 								<span className={s.waits}>
 									<Glyph name="sidebar-needs-mark" size={16} />
 								</span>
-							</ListLead>
+							</Lead>
 						}
 						title={taskActivityText(locale, task)}
 						detail={t(locale, 'Answer in the chat')}
@@ -395,10 +407,14 @@ function Page(props: Props & Pull) {
 			)}
 			<Way {...props} />
 			<Plan {...props} />
-			{task.changeSummary && (
+			{task.changeSummary && changed && (
 				<SummaryBlock title={t(locale, 'Changes')} data-status="changes">
 					<ListRow
-						lead={<Lead name="diff" />}
+						lead={
+							<Lead>
+								<Glyph name="diff" size={15} />
+							</Lead>
+						}
 						title={
 							<span className={s.changes}>
 								{!!files && <span>{fileCount(locale, files)}</span>}

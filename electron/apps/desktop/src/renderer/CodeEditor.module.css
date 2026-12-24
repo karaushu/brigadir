@@ -150,34 +150,10 @@
 	cursor: pointer;
 }
 
-/* spec/editor#markdown-views: Markdown views. «Code | Side by side | Preview» with labels; a narrow editor keeps the icons.
+/* spec/editor#markdown-views: Markdown views. «Code | Side by side | Preview» as icons.
    Side by side halves the column; Preview keeps the code's search panel, not its text. */
 .viewSwitch {
 	flex: none;
-}
-.viewSwitch .viewIcon {
-	display: none;
-}
-/* spec/appearance#control-scale: the shared icon-only segment is a square; here it carries a label next to the glyph until the editor is narrow. */
-.viewSwitch.viewSwitch[data-icon-only='true'] > button {
-	width: auto;
-	min-width: calc(var(--c-h) - 4px);
-	padding: 0 calc(var(--c-px) - 2px);
-}
-.viewSwitch .viewIcon > svg {
-	display: block;
-}
-@container (max-width: 440px) {
-	.viewSwitch .viewIcon {
-		display: inline-flex;
-	}
-	.viewSwitch .viewLabel {
-		display: none;
-	}
-	.viewSwitch.viewSwitch[data-icon-only='true'] > button {
-		width: calc(var(--c-h) - 4px);
-		padding: 0;
-	}
 }
 .markdownLayout {
 	flex: 1;

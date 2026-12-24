@@ -19,7 +19,29 @@ Column geometry, the title strip and narrow-window rules are in [Task window](ta
   height work like those of any other group. A tool tab can be dragged into another group, next to a file.
 - A tab shows the same tool content that a dedicated column used to show: the browser's address and action bars, the
   terminal grid, the simulator device.
-- Group tab strips are 38 px high (the shared tab strip component, see [Editor](editor.md#document-tabs)).
+- Group tab strips are 38 px high (the shared tab strip component, see [Editor](editor.md#document-tabs)). The first
+  group's strip stands in the toolbar instead ([below](#tabs-in-the-toolbar)).
+
+<a id="tabs-in-the-toolbar"></a>
+### Tabs in the toolbar
+
+The tab strip of the work area's **first group** is drawn in the toolbar, between Search and the commands, so the task
+has one row over its content instead of two. Only the place differs: its tabs drag, split, close and take the keyboard as
+in any group.
+
+- The first group is the leftmost, topmost one of the work area as shown (without the group under the chat). Every
+  other group keeps its strip over its own document.
+- The strip has no hairline of its own. Tabs that do not fit scroll sideways under faded edges ([tab strips](task-window.md#tab-strips)), and `+ ▾` stands after them and never scrolls
+  away. In two columns the pinned `Chat` tab and its divider stand before them.
+- With the chat as a column beside the work area, the title and Search take the chat's width, so the tabs start over the
+  work area; a half-pixel `--line` continues the border between the two up to the top of the window. When the toolbar is
+  too narrow for that, the title gives way first.
+- The strip asks for the width of its tabs, up to 320 px. Below 200 px `+ ▾` leaves it (Tools opens the same things). Where nothing is open the title takes its place.
+
+**All tabs.** While the work area is hidden, `N tabs` stands in the strip's place, with an accent dot when the agent acts
+in one of them, else a `--fg2` dot when one is unsaved. It opens a list: a search field and every tab of the work area, with its icon, its folder and its
+unsaved dot. With several groups a section per group. A choice shows the work area with that tab. `↓` goes from the field
+to the list, `Enter` in the field opens the first match.
 
 <a id="tools-menu"></a>
 ### Tools button and menu
@@ -42,8 +64,9 @@ the toolbar's pill row, open in `--accent-soft` / `--accent` like Agents and `�
   and open a new one when none exists. `⇧⌘Y` is disabled in the project's main tree, which has no task terminal.
 - The toolbar has no separate Console, Browser or Simulator buttons.
 - On Windows and Linux, browser DevTools uses `F12`, because `Ctrl+Shift+I` opens Tools.
-- Toolbar order: task name · commands · agents · search · `Tools ▾` · `Layout`. The overflow `…` holds only commands
-  and agents. At the 820 px minimum window width it appears only when a command name is long.
+- Toolbar order: task name · search · the [tabs](#tabs-in-the-toolbar) · commands · agents · `Tools ▾` · `Layout`. The
+  overflow `…` holds only commands and agents. The controls of the whole task stand at the right end, apart from the
+  chat and the tabs, because they belong to neither.
 
 <a id="browser-tabs"></a>
 ### Browser tabs and the agent
@@ -187,8 +210,9 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
 |---|---|
 | Glyph | A window frame with two dividers. The switch's own column is filled when it is on. The fill and the glyph's strength show the state; the switch itself has no on look |
 | Glyph color | One opaque color with opacity on the whole glyph (`--column-ink`). In the capsule a column that is on is `--column-on` (.86 light, .9 dark, as `--fg`), one that is off `--column-off` (.45 / .44, as `--fg3`). Elsewhere (menus) the glyph rests at .5 / .55 and takes .85 / .87 on hover. The fill sits under the frame, and a column that is on takes over its adjacent dividers (no light seams) |
-| Any column may go | Chat, work area and panel each turn off, and all three can be off together. With neither the chat nor the work area visible, the task shows its [empty state](#empty-state) |
-| Hidden work area | Its switch shows the number of its tabs, 11 / 600 `--fg2` 2 px after the glyph (sides 7 / 8). The number is amber when a tab has unsaved changes |
+| Any column may go | Chat, work area and panel each turn off, and all three can be off together. One column left takes the whole width ([below](#one-column)); with none the task shows its [empty state](#empty-state) |
+| Hidden work area | Its tabs stay reachable from [`N tabs`](#tabs-in-the-toolbar) in the toolbar |
+| Hidden chat | While the [agent line](#agent-line) is collapsed, the chat's switch carries a 6 px dot: amber when the agent waits for the person, accent for a turn not yet seen |
 | Empty work area | Turning it on opens Tools instead ([below](#empty-work-area)) |
 | `▾` | 18 px wide, `--fg3`, below the 24 px target size (marked `data-allow-small`) |
 | Main tree | Only two switches, `Work area` and `Panel`. Both turn off |
@@ -197,7 +221,7 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
   The Projects and tasks screen (`Workspace`) and `Kit` use `⇧⌘1` / `⇧⌘2`. On the Notes screen `⌘1` is the note's chat.
 - **`▾` menu:** `Two columns` / `Three columns` (radios with fixed `layout-two` / `layout-three` glyphs), a separator,
   `Chat ⌘1`, `Work area ⌘2` (with `· N` when hidden) and `Panel ⌘3` as check items, a separator, `Show all` and
-  `Reset column widths`.
+  `Reset column widths`. While the chat is not on screen the check item [`Agent line`](#agent-line) stands after the columns.
 - `Show all` turns on all three columns. Without work-area tabs it shows the chat and the panel only.
 - `Reset column widths` resets the task's own widths and the default widths.
 - The switch replaces the editor button, the right-side toggle, the two-column `Chat / Editor` segment and the old
@@ -220,9 +244,9 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
 <a id="panel-tabs"></a>
 ### Panel tabs
 
-`Status · Files · Changes · PR` live in the panel header, not the toolbar. They are a full-width `Segments` capsule above the
+`Status · Files · Changes` live in the panel header, not the toolbar. They are a full-width `Segments` capsule above the
 panel's mode header (`Changes / History / Turns`, `Pull requests · CI`). `Changes` carries the number of changed files.
-`⇧⌘E` (Show files), `⇧⌘D` (Show changes) and `⇧⌘P` (Pull requests) open the panel on their tab. Pressing the same key
+`⇧⌘E` (Show files), `⇧⌘D` (Show changes) and `⇧⌘P` (Pull requests, a page without a tab) open the panel on theirs. Pressing the same key
 again hides the panel. See [Task window](task-window.md) for the panel itself.
 
 <a id="empty-work-area"></a>
@@ -234,10 +258,10 @@ shown (`fitWorkArea`, run after every change in `renderer/task-state.ts`).
 
 | Event | Result |
 |---|---|
-| Last work-area tab closed | The work area hides and the chat takes the width. Nothing else comes back: with the chat and the panel off, the task shows its empty state |
+| Last work-area tab closed | The work area hides and the columns left take the width. Nothing else comes back: with the chat and the panel off, the task shows its empty state |
 | Task restored with no work-area tabs, or a new task | Opens with the work area hidden |
 | Person opens something | The work area shows again. This covers a file from the tree, Search Everywhere / `⌘P`, a diff from the panel, a terminal, browser or simulator from Tools or its shortcut, go to definition (`⌘+click`), a link from the chat and `New file…` |
-| Agent adds a tab (its browser tab, or a command tab started in the background) | The tab joins a group. A hidden work area **stays hidden** and its switch shows the tab count |
+| Agent adds a tab (its browser tab, or a command tab started in the background) | The tab joins a group. A hidden work area **stays hidden** and `N tabs` in the toolbar counts it |
 | Work area switched on with no tabs (switch, `⌘2`, `View ▸ Layout ▸ Work area`) | Opens the Tools menu under the toolbar's `Tools` button (`opensToolsInstead`). The chosen item shows the work area with that tab, and `Esc` keeps it hidden |
 | Last tab closed while a group stands under the chat | One empty group above the bottom group holds the place. The work area hides, and the next file opens in that group. A bottom group dragged back takes that place |
 
@@ -245,19 +269,19 @@ shown (`fitWorkArea`, run after every change in `renderer/task-state.ts`).
 - `Select a file` remains only in the panel's diff list (files exist but none is selected) and in the tab of a disabled
   module. A group with no tabs disappears, so there is never an empty group among other groups.
 - **Review panel.** When the work area is not visible (empty or switched off), a non-empty review stands under the chat.
-  With neither the chat nor the work area visible, it stands under the task's empty state. It never disappears. See
+  With neither the chat nor the work area visible, it stands under the panel or the task's empty state. It never
+  disappears. See
   [Diff and review](diff-and-review.md).
 - **Main tree.** A work area with no tabs is **not** hidden. It shows the [empty state](#empty-state) (variant
   `main-tree`). The panel keeps its usual width, and the quick-task field (`New quick task`) stays at the bottom of the
-  work area. The work-area switch only toggles it (no Tools menu), and when it is off the same empty state holds its
-  place.
+  work area. The work-area switch only toggles it (no Tools menu). When it is off, the panel takes the whole width; with
+  the panel off too the same empty state holds the place. The quick-task field stays at the bottom in both.
 
 <a id="empty-state"></a>
 ### Empty state
 
 One component (`renderer/EmptyPlace.tsx`, rows `ui/ActionRow`) is used in two places: the main tree's work area without
-tabs (`main-tree`), and a task with both the chat and the work area off (`task`, which also applies when everything is
-off). Its layout:
+tabs (`main-tree`), and a task or a main tree with the chat, the work area and the panel all off. Its layout:
 
 - the helmet glyph, 44 px, `--fg3`, on `--win`;
 - 16 px below it, a 248 px column of M rows (28 px, radius 8). Each row has a 14 px `--fg2` glyph, 9 px before a 13 px
@@ -269,9 +293,51 @@ off). Its layout:
 | `task` | `Show the chat` `⌘1` (the chat column glyph) · `New file…` `⌥⌘N` · `Open Quickly…` `⌘P` |
 | `main-tree` | `New file…` `⌥⌘N` · `Open Quickly…` `⌘P` · `New browser` `⇧⌘B` (only with the browser module on) |
 
-Each row runs the same command as its menu item. `New file…` opens its popover next to the row. An enabled panel stands
-beside the empty state at its usual width. Turning off the last column loses nothing: groups, tabs and widths come back
+Each row runs the same command as its menu item. `New file…` opens its popover next to the row. Turning off the last
+column loses nothing: groups, tabs and widths come back
 with the first column turned on, and `surface.json` keeps "all off" across a restart.
+
+<a id="one-column"></a>
+### One column
+
+A column left alone takes the whole width; the toolbar stays as it is.
+
+- **Only the chat.** The transcript and the composer at their usual reading width, centred.
+- **Only the panel.** Files, History, Turns and PR stretch over the window. `Changes` with files shows the list at the
+  panel's width and, beside it, the **diff of the chosen file**, the first one at first, with its review comments; the
+  edge between them drags as the panel's does. Choosing a file there changes the diff in place and does not bring the
+  work area back. Everything else that opens (a file, a PR file, `Open in editor`) opens in the work area, as usual.
+
+<a id="agent-line"></a>
+## Agent line
+
+While the chat is not on screen, one line at the bottom keeps the conversation in reach (`AgentLine.tsx`). It stands under
+the work area, so the panel keeps its height beside it, and under the window with only the panel. It is shown in a task
+in both column choices; the main tree, an archived task and a task whose agent has not started have none.
+
+From left to right: the state's glyph, what the agent does, its answer buttons, a one-line field, Send, and a chevron
+that collapses the line. `--win` under a half-pixel `--hair`, at least 48 px, controls M, 14 px in; in a narrow window the
+field goes to a second row.
+
+| State | Text | Buttons | Field |
+|---|---|---|---|
+| Working | the current action, as on the sidebar card | `Stop` | Goes into the running turn, as `Enter` in the composer |
+| Asks for permission | `Permission: …` with the command or the file | the agent's options, its first "allow once" primary | Denies the request, then sends the text |
+| Asks a question | the question | its options, up to three short ones | The own answer, where the question takes one |
+| Several requests, or one that needs room (a question with many or long options or several choices, a proposed task) | `Needs you · N requests` | `Show requests` | — |
+| A plan for approval | `Plan for approval` | `Open chat` | — |
+| Finished, not seen yet | `Done` | `Open chat` | Next message |
+| Failed, interrupted, rate limited | the state, as in the title | `Open chat` | Next message |
+| Nothing new | `The agent waits for the next message` | — | Next message |
+
+- `Show requests` opens the request cards over the line, the same ones the chat shows; `Hide requests` closes them.
+- The permission keys of the `View` menu work on the line as on a card.
+- `Enter` sends. The text stays with the task until it is sent, and after a failure.
+- A click on the text opens the chat.
+- An agent in the CLI takes no messages from here: its line has no field, and requests stay as cards, under the toolbar
+  while its terminal is on screen.
+- Collapsed, the line leaves its state on the Chat tab ([two columns](#chat-tab-state)) or on the chat's switch in `Layout`. The
+  check item `Agent line` in `Layout ▾` brings it back. The choice is kept per task (`agentLine`).
 
 <a id="restore-window"></a>
 ## Reopening the window as it was closed
@@ -291,6 +357,7 @@ Each task stores its window in `surface.json` in the task folder (`main/surface.
 | `toolPlace` | `focused` / `bottom` (Tools ▸ Where to open) |
 | `bottomUnderChat` | Bottom group under the chat |
 | `chatTab` | Two columns: the pinned Chat tab is shown (absent means it is shown) |
+| `agentLine` | The [agent line](#agent-line) is not collapsed (absent means it is not) |
 
 | Tab `kind` | Stored |
 |---|---|
@@ -409,10 +476,9 @@ The main tree has no chat and ignores the setting.
 | `waiting` (agent needs the person) | Amber `agent-permission` glyph and amber dot |
 | `unread` (a turn ended while the chat was not on screen) | Accent dot; cleared when the chat is shown (`chatUnreadAfter`) |
 
-An agent request that arrives while a file is shown appears as a row above the document, the same one used when the
-chat is hidden: `Deny` · `Allow` · `Open chat`. `Open chat` also appears in three columns when the chat is hidden.
-The band under the toolbar has 12 / 18 / 14 px padding and a half-pixel `--hair` under it; its cards stand 12 px apart,
-at most 760 wide.
+An agent request that arrives while a file is shown is answered from the [agent line](#agent-line), as when the chat is
+hidden. The band of its request cards has 12 / 18 / 14 px padding and a half-pixel `--hair` on the side of the document;
+the cards stand 12 px apart, at most 760 wide.
 
 <a id="two-columns-controls"></a>
 ### Controls in two columns
@@ -420,8 +486,8 @@ at most 760 wide.
 - `Layout` is one switch showing the current layout glyph, plus `▾`. The glyph toggles the panel, like `⌘3`; `▾` opens
   the menu. The glyph is `layout-two-panel` (panel column filled) when the panel is open and `layout-two` when it is
   hidden.
-- Menu: `Two columns` / `Three columns`, separator, `Panel ⌘3` (check item; its glyph follows the panel state), separator,
-  `Reset column widths`. `View ▸ Layout` mirrors this and keeps Chat, Work area and Show all hidden with their keys
+- Menu: `Two columns` / `Three columns`, separator, `Panel ⌘3` (check item; its glyph follows the panel state), `Agent
+  line` while a file is shown, separator, `Reset column widths`. `View ▸ Layout` mirrors this and keeps Chat, Work area and Show all hidden with their keys
   working (`acceleratorWorksWhenHidden`).
 - Shortcuts (`twoColumnsShortcut`):
   - `⌘1` always selects the Chat tab, and pressing it again does not hide it.

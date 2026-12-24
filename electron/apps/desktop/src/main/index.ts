@@ -8390,7 +8390,7 @@ void app.whenReady().then(async () => {
 	handle('environment:check', () => environment.check());
 	handle('cli-updates:read', () => cliUpdates.status());
 	handle('cli-updates:check', () => cliUpdates.checkNow());
-	// spec/architecture-and-platform#auto-update: Settings ▸ Language ▸ Updates and the update toasts.
+	// spec/architecture-and-platform#auto-update: Settings ▸ System ▸ Updates and the update toasts.
 	handle('app-update:read', () => appUpdates.status());
 	handle('app-update:check', () => appUpdates.check(true));
 	handle('app-update:download', async () => {

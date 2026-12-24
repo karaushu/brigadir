@@ -57,6 +57,57 @@
 	line-height: 14px;
 	letter-spacing: 0.06px;
 }
+/* spec/task-window#toolbar: the title and Search. With tabs they take their own width, or the chat's while the chat is a column beside
+   the work area — then the columns' border goes on up through the strip. Without tabs they take what is free. */
+.lead {
+	position: relative;
+	align-self: stretch;
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+}
+.lead[data-tabs] {
+	flex: 0 1 auto;
+	min-width: 126px;
+	max-width: 340px;
+	padding-right: 8px;
+}
+.lead[data-sized] {
+	flex-shrink: 0.05;
+	max-width: none;
+}
+.lead[data-tabs]::after {
+	content: '';
+	position: absolute;
+	right: 0;
+	top: 50%;
+	width: 1px;
+	height: 16px;
+	margin-top: -8px;
+	background: var(--line);
+}
+.lead[data-sized]::after {
+	top: 0;
+	height: 100%;
+	margin-top: 0;
+	background: none;
+	box-shadow: inset 0.5px 0 0 var(--line);
+}
+/* spec/task-window-workspace#tabs-in-the-toolbar: the free width of the toolbar; the window is dragged by what the tabs leave of it. */
+.tabsSlot {
+	align-self: stretch;
+	container: toolbar-tabs / inline-size;
+	flex: 1 1 320px;
+	min-width: 76px;
+	display: flex;
+	align-items: center;
+	margin-left: 4px;
+}
+.tabsSlot [draggable='true'] {
+	-webkit-app-region: no-drag;
+}
 .separator {
 	width: 1px;
 	height: 20px;
@@ -87,11 +138,36 @@
 	box-shadow: inset 0.5px 0 0 var(--line);
 	background: var(--content);
 }
+/* spec/task-window-workspace#one-column: the panel alone fills the window; on Changes the diff of the chosen file fills it beside the list. */
+.changes[data-alone] {
+	flex: 1;
+	width: auto;
+	box-shadow: none;
+}
+.changes[data-alone][data-beside] {
+	flex: 0 1 auto;
+}
+.aloneDiff {
+	position: relative;
+	flex: 1 1 360px;
+	min-width: 360px;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	box-shadow: inset 0.5px 0 0 var(--line);
+}
 /* spec/task-window#panel: the Status · Files · Changes capsule, 8 px from the panel's edges, no line under it. */
 .panelTabs {
 	display: flex;
 	flex: none;
 	padding: 8px 8px 0;
+	container: panel-tabs / inline-size;
+}
+/* spec/task-window#panel: on the narrowest panel the names stand without their glyphs. */
+@container panel-tabs (max-width: 230px) {
+	.panelTabs button > svg {
+		display: none;
+	}
 }
 .changes header {
 	display: flex;
@@ -163,7 +239,7 @@
 }
 
 /* spec/task-window-workspace#two-columns: the Needs you band under the toolbar — 12 / 18 / 14 padding, cards 12 apart and at most 760 wide,
-   a half-pixel --hair under it. */
+   a half-pixel --hair under it. Over the agent line (spec/task-window-workspace#agent-line) the hair is on top. */
 .pending {
 	max-height: 280px;
 	overflow: auto;
@@ -174,6 +250,10 @@
 	gap: 12px;
 	padding: 12px 18px 14px;
 	box-shadow: inset 0 -0.5px 0 var(--hair);
+}
+.pending[data-place='line'] {
+	max-height: 50%;
+	box-shadow: inset 0 0.5px 0 var(--hair);
 }
 .pending > * {
 	box-sizing: border-box;

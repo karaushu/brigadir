@@ -1468,7 +1468,7 @@ test('settings', async () => {
 		await openTask(page, 'Add cart totals');
 		const modules = await settingsTab(app, page, 'Modules');
 		console.log('settings-modules', await shot(page, 'settings-modules', { clip: modules.clip }));
-		const language = await settingsTab(app, page, 'Language');
+		const language = await settingsTab(app, page, 'System');
 		const panel = language.dialog.getByRole('tabpanel');
 		await expect(panel).toContainText('Updates');
 		// Does the Updates card fit the fixed-height tab without clipping or a scroll?

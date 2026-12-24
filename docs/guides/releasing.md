@@ -214,7 +214,7 @@ The full behavior is in [Auto-update](../spec/architecture-and-platform.md#auto-
 
 - Packaged apps check a minute after start, every 6 hours, and on **Check for Updates…** (Brigadir menu on macOS, Help
   on Windows and Linux). Development builds never check.
-- A Developer ID macOS app and an AppImage download a newer version in the background (Settings ▸ Language ▸ Updates
+- A Developer ID macOS app and an AppImage download a newer version in the background (Settings ▸ System ▸ Updates
   ▸ `Download in the background`) and show `Brigadir X.Y.Z is ready` with `Restart to update`; the update also installs
   on quit. An ad-hoc macOS app, a `.deb` and an `.rpm` only announce the version and open its release page.
 - Nothing installs while an agent turn runs: a restart waits for the turns, a quit leaves the update for the next one.

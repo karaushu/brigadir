@@ -206,12 +206,19 @@ export async function composeForPRAgent(
 export async function deliverPrompt(
 	target: Pick<AgentTask, 'projectId' | 'id'>,
 	text: string,
-	attachment?: { name: string; text: string }
+	attachment?: { name: string; text: string },
+	/** Into the running turn, as Enter in the composer (spec/composer-steering-queue-and-ghost#steering). */
+	steer = false
 ) {
 	const ids = attachment
 			? [(await window.brigadir.createAttachment(target, { kind: 'text', ...attachment })).id]
 			: undefined,
-		command = { kind: 'prompt' as const, text, ...(ids ? { attachmentIds: ids } : {}) };
+		command = {
+			kind: 'prompt' as const,
+			text,
+			...(ids ? { attachmentIds: ids } : {}),
+			...(steer ? { steer: true as const } : {}),
+		};
 	try {
 		await window.brigadir.sendCommand(target, command);
 	} catch {

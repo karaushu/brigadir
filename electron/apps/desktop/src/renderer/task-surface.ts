@@ -46,6 +46,7 @@ const persisted = [
 	'toolPlace',
 	'bottomUnderChat',
 	'chatTab',
+	'agentLine',
 	'widths',
 	'changeRange',
 	'terminalRestored',
@@ -138,6 +139,7 @@ export function surfaceOf(state: TaskState, places = false): TaskSurface {
 		toolPlace: state.toolPlace,
 		bottomUnderChat: state.bottomUnderChat,
 		chatTab: state.chatTab,
+		agentLine: state.agentLine,
 	};
 }
 /**
@@ -202,6 +204,7 @@ export function restoredState(
 		toolPlace: surface.toolPlace,
 		bottomUnderChat: surface.bottomUnderChat,
 		chatTab: surface.chatTab ?? true,
+		agentLine: surface.agentLine ?? true,
 		...(range ? { changeRange: range } : {}),
 	};
 }

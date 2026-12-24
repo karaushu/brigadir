@@ -13,7 +13,7 @@ Related: theme, accent, fonts and the settings form look in [Appearance](appeara
 | --- | --- | --- |
 | Appearance | `appearance` | `Appearance` (Theme, Accent), `Toolbar labels`, `Task layout`, `Tasks` ▸ `View`, typography, `Keyboard` ▸ `Keymap` |
 | Editor | `editor` | see [Editor](editor.md), [Code intelligence](editor-code-intelligence.md) |
-| Language | `language` | `Interface language` (`Follow system`, `Українська`, `English`), restart line; `Updates` card with the `Brigadir` row ([auto-update](architecture-and-platform.md#auto-update)); `Startup` card with `Open at login` ([Bots](bots.md#offline)) |
+| System | `language` | `Interface language` (`Follow system`, `Українська`, `English`), restart line; `Updates` card with the `Brigadir` row ([auto-update](architecture-and-platform.md#auto-update)); `Startup` card with `Open at login` ([Bots](bots.md#offline)) |
 | Notifications | `notifications` | `When`, `macOS permission`, `Sound` with per-slot sounds, quiet-while-viewing |
 | Agents | `agents` | `Providers`, `Agents`, `Auto`, `Reviews`, `Tasks` cards ([below](#agents-tab)) |
 | Autonomy | `autonomy` | `Level`, `Decision points`, `Stop list` ([Autonomy](autonomy.md#settings)) |
@@ -166,7 +166,7 @@ Module-specific effects:
 
 | Module off | Effect |
 | --- | --- |
-| `pullRequests` | No PR counter on the repo row (the repo row still opens the main tree); no PR section or `PR` segment, the panel shows `Changes`; no `Pull requests` items or shortcuts; PR overview and PR file tabs close (review drafts and summaries stay on disk); no GitHub list or PR requests and no refresh on focus; PR IPC answers `Pull requests are off in Settings.`; no PR MCP tools; a review task stays a normal task with chat and worktree, and its PR parts are hidden. `Create PR` and the task's PR state are part of the task's git flow and stay. |
+| `pullRequests` | No PR counter on the repo row (the repo row still opens the main tree); no PR section or PR page of the panel, which shows `Changes`; no `Pull requests` items or shortcuts; PR overview and PR file tabs close (review drafts and summaries stay on disk); no GitHub list or PR requests and no refresh on focus; PR IPC answers `Pull requests are off in Settings.`; no PR MCP tools; a review task stays a normal task with chat and worktree, and its PR parts are hidden. `Create PR` and the task's PR state are part of the task's git flow and stay. |
 | `commands` | No command button in the task toolbar; Search Everywhere has no Commands tab and `⌥⌘R` opens nothing; the four `File` items (`Project commands…`, run, stop and new command) and their shortcuts are gone; **running commands stop** like `Stop` (`SIGINT`, 3 s, `SIGTERM`) without a confirmation, and their console tabs keep the output until closed (with `Stop` but no restart or run again); the simulator's "Metro is not running" warning has no `Commands…` button; the command list in `project.json` stays. |
 | `browser`, `simulator` | See [Browser and simulator](browser-and-simulator.md). |
 | `remoteAccess`, `notes`, `schedules`, `slack` | See [Remote access](remote-access-and-mobile.md) and [Notes, schedules, Slack](notifications-slack-notes-and-schedules.md). |

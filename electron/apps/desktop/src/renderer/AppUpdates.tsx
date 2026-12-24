@@ -115,7 +115,7 @@ export function AppUpdateToasts({ locale }: { locale: Locale }) {
 	return null;
 }
 /**
- * spec/architecture-and-platform#auto-update: Settings ▸ Language ▸ Updates — the background download switch, one button that follows the
+ * spec/architecture-and-platform#auto-update: Settings ▸ System ▸ Updates — the background download switch, one button that follows the
  * state («Check now», «Download update», «Restart to update», «Cancel restart») and the status line under them.
  */
 export function AppUpdateRow({

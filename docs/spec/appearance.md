@@ -181,7 +181,7 @@ Every Settings tab except `Templates` uses the same parts (`SettingsSection`, `S
 ## Languages
 
 - Two UI languages: `en` and `uk`. `settings.language`: `'system' | 'en' | 'uk'`, default `system` (`settingsLocale` picks from the OS locale).
-- `Settings ▸ Language ▸ Interface language` is a dropdown: `Follow system` / `Українська` / `English`. A dropdown, not radios, because more languages will come.
+- `Settings ▸ System ▸ Interface language` is a dropdown: `Follow system` / `Українська` / `English`. A dropdown, not radios, because more languages will come.
 - The language applies after a restart, because native menus, context menus and message boxes are built in main once. After a change the tab shows `The language will change after restart.` and `Restart`. A remote device does not get the button. Restart waits for pending writes and goes through the unsaved-files guard, and a cancelled close cancels the restart. Restart is cheap: task hosts are detached and agents keep running.
 - All visible text goes through the catalog in `packages/core/src/messages.ts`: `t(locale, key)`. The `uk` table is keyed by English text. The `english` table holds visible English where it differs from the key (for example `'Retry (turn)'` → `Retry`), so keys and stored fields never change for a new label.
 - Ukrainian plurals always have four forms (`one`, `few`, `many`, `other`) through `Intl.PluralRules('uk')`, for example `draftCount`, `commitsAhead`. Numbers and dates go through `Intl` formatters.
@@ -354,7 +354,7 @@ One size sets the height, padding, radius, font, icon, gap, box and switch of ev
 - `FoldStrip` is a decided card folded in the log: a 40 px row in a 12 px `--line` frame, the glyph (green when approved), the title 12.5 / 600, 11.5 `--fg3` notes, the time 11 tabular `--fg3` and a chevron in a 16 px slot; the whole row hovers in `--hover`, its body unfolds under a hairline. The agent's plan, the crew's plan, the hire and the passed design review fold into it.
 - `Popup` with `filled`: a chip on `--tint` (12 px, `--tint2` on hover, the accent's soft fill while open — the crew plan's agent chip), or a field popup on `--tint` instead of the raised fill (radius 8, 12.5, an accent ring while open — the new-task sheet's rail and the crew editor's inspector).
 
-- <a id="summary-page"></a>`SummaryPage` is a page of facts: titled blocks of `ListCard` rows on the left (up to 720 px, 26 px apart), short facts in 280 px on the right 36 px further, 28 / 32 px in; under 760 px one column. The [Pull requests section with nothing chosen](pull-requests-and-ci.md#pr-queue-idle) uses both sides; a task's [Overview](task-window.md#overview) is one column of the blocks on the composer's line, and the panel's [Status](task-window.md#panel-status) only the short facts, 16 px in.
+- <a id="summary-page"></a>`SummaryPage` is a page of facts: titled blocks of `ListCard` rows on the left (up to 720 px, 26 px apart), short facts in 280 px on the right 36 px further, 28 / 32 px in; under 760 px one column. The [Pull requests section with nothing chosen](pull-requests-and-ci.md#pr-queue-idle) uses both sides; a task's [Status](task-window.md#panel-status) is one column of the blocks in the panel, 16 / 12 px in.
 
 <a id="split-button"></a>
 ### Split button

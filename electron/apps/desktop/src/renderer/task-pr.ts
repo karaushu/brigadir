@@ -14,7 +14,7 @@ import {
  */
 type TaskPRs = {
 	byTask: ReadonlyMap<string, TaskPR>;
-	/** The bots' reviews of these pull requests (spec/task-window#overview). */ reviews: readonly ReviewerRow[];
+	/** The bots' reviews of these pull requests (spec/task-window#panel-status). */ reviews: readonly ReviewerRow[];
 };
 const noReviews: readonly ReviewerRow[] = [];
 export const useTaskPRs = create<TaskPRs>(() => ({ byTask: new Map(), reviews: noReviews }));

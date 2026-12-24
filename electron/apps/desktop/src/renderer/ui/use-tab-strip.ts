@@ -20,6 +20,7 @@ export function useTabStrip(
 	selector = '[aria-selected=true]',
 	fade = false
 ) {
+	const latest = useRef<(instant?: boolean) => void>(() => {});
 	const strip = useRef<HTMLElement | null>(null),
 		detach = useRef<(() => void) | null>(null);
 	const ref = useCallback(
@@ -36,8 +37,15 @@ export function useTabStrip(
 				if (value) node.dataset.fade = value;
 				else delete node.dataset.fade;
 			};
-			// The tabs' widths change with their counts and the strip's with the row: both move the edges.
-			const sizes = fade ? new ResizeObserver(edges) : null,
+			// The tabs' widths change with their counts and the strip's with the row: both move the edges. A strip that got narrower
+			// (its neighbours came in, the window shrank) keeps the active tab in view; one the person scrolled stays where it is.
+			let width = node.clientWidth;
+			const resized = () => {
+				if (node.clientWidth < width) latest.current(true);
+				width = node.clientWidth;
+				edges();
+			};
+			const sizes = fade ? new ResizeObserver(resized) : null,
 				children = fade
 					? new MutationObserver(() => {
 							for (const child of node.children) sizes?.observe(child);
@@ -73,7 +81,7 @@ export function useTabStrip(
 		},
 		[fade]
 	);
-	useLayoutEffect(() => {
+	const reveal = (instant = false) => {
 		const node = strip.current,
 			marked = node?.querySelector<HTMLElement>(selector),
 			item = node && marked ? stripItem(node, marked) : null;
@@ -87,8 +95,10 @@ export function useTabStrip(
 					? Math.min(tab.right - box.right, tab.left - box.left)
 					: 0;
 		if (!shift) return;
-		const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+		const smooth = !instant && !matchMedia('(prefers-reduced-motion: reduce)').matches;
 		node.scrollTo({ left: node.scrollLeft + shift, behavior: smooth ? 'smooth' : 'auto' });
-	}, [active, selector]);
+	};
+	latest.current = reveal;
+	useLayoutEffect(() => reveal(), [active, selector]);
 	return ref;
 }

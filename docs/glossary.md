@@ -855,6 +855,8 @@ not decline. Tools of other servers are not translated: `server · tool`, as the
 | `read_notes` | Reading the crew log · Читає записи бригади | Read the crew log · Прочитав записи бригади | Could not read the crew log · Записи бригади не прочитано |
 | `ask_user` | Asking you · Питає тебе | Asked you · Спитав тебе | Could not ask you · Питання тобі не надіслано |
 | `create_task` | Proposing a task · Пропонує задачу | Proposed a task · Запропонував задачу | Could not propose a task · Задачу не запропоновано |
+| `propose_tasks` | Proposing tasks · Пропонує задачі | Proposed tasks · Запропонував задачі | Could not propose tasks · Задачі не запропоновано |
+| `task_after` | Setting the order of tasks · Задає порядок задач | Set the order of tasks · Задав порядок задач | Could not set the order of tasks · Порядок задач не задано |
 | `add_folder` | Adding a folder · Додає теку | Added a folder · Додав теку | Could not add the folder · Теку не додано |
 | `browser_open` | Opening the page · Відкриває сторінку | Opened the page · Відкрив сторінку | Could not open the page · Сторінку не відкрито |
 | `browser_read` | Reading the page · Читає сторінку | Read the page · Прочитав сторінку | Could not read the page · Сторінку не прочитано |

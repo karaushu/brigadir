@@ -343,6 +343,7 @@ One typed list in `core/settings-registry.ts` describes every setting a person c
 | `watch {task, kinds}` | this chat hears of the task's events: `ci` (a check run ends), `merged` (its PR merges), `done` (a turn ends or the task completes); each kind once | `watching` |
 | `unwatch {task?}` | stops watching the task, or every task without one | `stopped` or `nothing was watched` |
 
+- A [coordinator](coordinator.md#coordinator-agent) also has `propose_tasks` and `task_after`.
 - The tools are served by main (`main/brigadir-chat-mcp.ts`): the agent spawns the same `mcp-relay` a task's agent does, with a token of its chat, on `~/.brigadir/run/brigadir-chat.sock` (`/tmp/brigadir.<uid>/` when that path is too long for a socket). The tool list and JSON-RPC are the host's (`serveToolSet`), so the schemas and errors read as a task's do. Brigadir's tools never show the agent's own permission card. A task is found by its id or exact title from the task list.
 
 - A pasted secret never enters the conversation, the journal, a log or the agent's context; the card shows `Token in key store` once it is sealed.

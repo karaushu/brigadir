@@ -6,6 +6,7 @@ import { slackUserEvents, slackUserScopes } from './slack-inbox';
 import { memoryRules } from './brigadir-memory';
 import { isUserQuestion } from './session';
 import { coordinatorIntro, coordinatorRules } from './coordinator';
+import { isOrderCard, isTasksCard } from './coordinator-work';
 
 /**
  * spec/settings-modules-and-onboarding#brigadir-chat: the Brigadir chat — the rail section's chats with Brigadir's own agent. Each chat is
@@ -33,6 +34,8 @@ export const brigadirPlaceLabel = (place: string) => place.split(' ▸ ').slice(
 export type BrigadirCard =
 	| import('./joint-chat').JointCard
 	| import('./coordinator').DecisionCard
+	| import('./coordinator-work').TasksCard
+	| import('./coordinator-work').OrderCard
 	| {
 			type: 'dispatch';
 			id: string;
@@ -334,6 +337,8 @@ const cardTypes = new Set([
 	'trigger',
 	'covered',
 	'decision',
+	'tasks',
+	'order',
 ]);
 export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 	if (!record(value) || !Number.isSafeInteger(value.seq) || typeof value.at !== 'string')
@@ -375,6 +380,8 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 						typeof value.card.bot.id === 'string' &&
 						typeof value.card.bot.name === 'string')) &&
 				(value.card.type !== 'decision' || validDecision(value.card)) &&
+				(value.card.type !== 'tasks' || isTasksCard(value.card)) &&
+				(value.card.type !== 'order' || isOrderCard(value.card)) &&
 				(value.card.type !== 'handoff' ||
 					((value.card.answer === undefined || typeof value.card.answer === 'boolean') &&
 						(value.card.result === undefined ||

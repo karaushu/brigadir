@@ -310,6 +310,8 @@ export type DesktopBridge = {
 		scope: string,
 		facts: import('./coordinator-summary').CoordinatorFacts
 	): Promise<import('./coordinator-summary').CoordinatorLook | null>;
+	/** spec/coordinator#shared-files, spec/coordinator#decided-itself: of one project, or `*`. */
+	readCoordinatorWork(scope: string): Promise<import('./coordinator-work').CoordinatorWork>;
 	/** spec/coordinator#all-projects: the last written overview. */
 	readCoordinatorSummary(): Promise<import('./coordinator-summary').CoordinatorSummaryState | null>;
 	/** The overview for these facts; null — the agent is off, out of quota or gave nothing. */

@@ -27,7 +27,12 @@ import type { MemorySave, MemorySaved } from './brigadir-memory';
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { atomicJson, readDocument, safePath } from '@brigadir/persistence';
-import { brigadirChatTools, botChatTools, botDroppedTools } from '@brigadir/host/brigadir-tools';
+import {
+	brigadirChatTools,
+	botChatTools,
+	botDroppedTools,
+	coordinatorTools,
+} from '@brigadir/host/brigadir-tools';
 import {
 	AgentTransport,
 	failureMessage,
@@ -56,7 +61,13 @@ import {
 	coordinatorChatId,
 	coordinatorHistory,
 	decisionCards,
+	chosenTasks,
 	isAllCoordinatorChat,
+	proposedAfter,
+	type OrderCard,
+	type ProposedTask,
+	type TaskAfter,
+	type TasksCard,
 	isCoordinatorChat,
 	type DecisionCard,
 	setupInProgress,
@@ -153,7 +164,17 @@ export type BrigadirChatDeps = {
 		title: string;
 		prompt: string;
 		baseRef: string | null;
+		/** False — the task stays in the backlog, to start by itself `after` another one or by the person. */ start?: boolean;
+		after?: TaskKey | null;
 	}): Promise<TaskKey>;
+	/** spec/coordinator#task-order: sets what a backlog task waits for; what it waited for before. `expected` — only while it is this. */
+	order?(
+		task: TaskKey,
+		after: TaskKey | null,
+		expected?: TaskAfter | null
+	): Promise<{ title: string; before: TaskAfter | null; after: TaskAfter | null }>;
+	/** spec/coordinator#shared-files: what a coordinator is told besides the tasks. */
+	work?(project: string | null): Promise<string>;
 	sendToTask(task: TaskKey, text: string): Promise<string>;
 	askTask(
 		task: TaskKey,
@@ -1173,6 +1194,10 @@ export class BrigadirChats {
 			const facts = await this.deps
 				.facts(coordinates ? scope?.id : undefined)
 				.catch(() => ({ text: '', tasks: [] }));
+			const work = coordinates
+				? ((await this.deps.work?.(scope?.id ?? null).catch(() => '')) ?? '')
+				: '';
+			if (work) facts.text = `${facts.text}\nThe order and shared files:\n${work}`;
 			// spec/composer#chat-composer: task and project pills become their names and ids; attachments go as blocks where their pills stand.
 			const said = mentionNamesText(
 				text,
@@ -1329,7 +1354,13 @@ export class BrigadirChats {
 				this.live.get(chat.id) === chat
 					? this.tool(chat.id, method, params, signal)
 					: Promise.reject(new Error('Chat closed')),
-			chat.joint || chat.restricted ? replyDrop : this.deps.bot ? botDroppedTools : [],
+			chat.joint || chat.restricted
+				? replyDrop
+				: this.deps.bot
+					? botDroppedTools
+					: isCoordinatorChat(chat.id)
+						? []
+						: coordinatorTools,
 			chat.joint?.tool
 		);
 		const access =
@@ -1709,6 +1740,15 @@ export class BrigadirChats {
 	/** `Undo` on a setting card: the old value goes back while the setting still has the new one. */
 	async undo(chat: string, card: string) {
 		const found = brigadirCards(await this.rows(chat)).find((item) => item.id === card);
+		if (found?.type === 'order' && found.state === 'done' && this.deps.order) {
+			await this.deps.order(
+				found.task,
+				found.before && { projectId: found.task.projectId, id: found.before.id },
+				found.after
+			);
+			await this.card(chat, { ...found, state: 'undone' });
+			return;
+		}
 		if (found?.type !== 'setting' || found.state !== 'done') throw new Error('Nothing to undo');
 		const settings = this.deps.settings();
 		const now = changeSetting(settings, found.key, found.after);
@@ -1981,6 +2021,10 @@ export class BrigadirChats {
 			}
 			case 'create_task':
 				return this.proposeTask(chat, args, signal);
+			case 'propose_tasks':
+				return this.proposeTasks(chat, args, signal);
+			case 'task_after':
+				return this.orderTask(chat, str('task'), str('after') || null, str('reason'));
 			case 'send_to_task':
 				return this.deps.sendToTask(await this.taskOf(str('task')), str('text'));
 			case 'ask_task':
@@ -2412,6 +2456,140 @@ export class BrigadirChats {
 		void approval.catch(() => {});
 		await handoff.proposed?.();
 		return 'Proposed. The task waits for approval in Brigadir. Continue without waiting.';
+	}
+	/** spec/coordinator#propose-tasks: a split on one card; the person picks what to create. */
+	private async proposeTasks(chat: string, args: Record<string, unknown>, signal: AbortSignal) {
+		if (!isCoordinatorChat(chat)) throw new Error('Only a coordinator proposes several tasks.');
+		const projects = await this.deps.projects(),
+			own = (await this.meta(chat))?.project,
+			named = typeof args.project === 'string' ? args.project.trim().toLowerCase() : '',
+			project = projects.find((item) =>
+				own ? item.id === own : item.id === args.project || item.name.toLowerCase() === named
+			);
+		if (!project)
+			throw new Error(
+				`Name the project. Projects: ${projects.map((item) => item.name).join(', ')}`
+			);
+		const items: ProposedTask[] = [],
+			asked = Array.isArray(args.tasks) ? args.tasks.filter(isRecord) : [];
+		for (const item of asked) {
+			const title = String(item.title ?? '').slice(0, 80),
+				after = typeof item.after === 'string' ? item.after.trim() : '',
+				earlier = items.findIndex((one) => one.title.toLowerCase() === after.toLowerCase());
+			let first: number | TaskAfter | undefined;
+			if (after && earlier >= 0) first = earlier;
+			else if (after) {
+				const key = await this.taskOf(after);
+				if (key.projectId !== project.id) throw new Error(`${after} is a task of another project.`);
+				const found = (await this.deps.facts()).tasks.find((one) => one.id === key.id);
+				first = { id: key.id, title: found?.title ?? after };
+			}
+			items.push({
+				title,
+				prompt: String(item.prompt ?? ''),
+				start: item.start === 'backlog' ? 'backlog' : 'now',
+				chosen: item.optional !== true,
+				...(first !== undefined ? { after: first } : {}),
+				...(typeof item.note === 'string' && item.note.trim()
+					? { note: item.note.trim().slice(0, 300) }
+					: {}),
+			});
+		}
+		if (!items.length) throw new Error('Name at least one task.');
+		const card: TasksCard = {
+			type: 'tasks',
+			id: randomUUID(),
+			project: project.name,
+			title: String(args.title ?? '').slice(0, 120),
+			items,
+			state: 'proposed',
+		};
+		const row = await this.card(chat, card);
+		const { action, value } = await this.wait(chat, card.id, signal, {
+			kind: 'proposal',
+			chat,
+			id: card.id,
+			title: card.title,
+			project: card.project,
+			prompt: items.map((item) => `- ${item.title}`).join('\n'),
+			at: row.at,
+		});
+		const chosen = chosenTasks(card, value);
+		if (action !== 'start' || signal.aborted || !chosen.length) {
+			await this.card(chat, { ...card, state: 'declined' });
+			return 'declined';
+		}
+		await this.checkPause();
+		signal.throwIfAborted();
+		const origin = await this.meta(chat);
+		// One after another: a later task may wait for an earlier one.
+		for (const index of chosen) {
+			const item = items[index]!,
+				after = proposedAfter(items, index, chosen),
+				first =
+					typeof after === 'number'
+						? items[after]!.task
+						: after && { ...after, projectId: project.id };
+			try {
+				item.task = await this.deps.createTask({
+					...(origin ? { chat: origin } : {}),
+					projectId: project.id,
+					alsoProjects: [],
+					title: item.title,
+					prompt: item.prompt,
+					baseRef: null,
+					// A task whose first one could not be created waits in the backlog for the person.
+					start: item.start === 'now' && after === null,
+					after: first ? { projectId: first.projectId, id: first.id } : null,
+				});
+			} catch {
+				item.failed = true;
+			}
+		}
+		await this.card(chat, {
+			...card,
+			items: items.map((item, index) => ({ ...item, chosen: chosen.includes(index) })),
+			state: 'created',
+		});
+		return {
+			created: items.flatMap((item) =>
+				item.task ? [{ id: item.task.id, title: item.title }] : []
+			),
+			failed: items.flatMap((item) => (item.failed ? [item.title] : [])),
+			notChosen: items.flatMap((item, index) => (chosen.includes(index) ? [] : [item.title])),
+		};
+	}
+	/** spec/coordinator#task-order: a backlog task starts after another one, or no longer waits; the card has `Undo`. */
+	private async orderTask(chat: string, ref: string, after: string | null, reason: string) {
+		if (!isCoordinatorChat(chat) || !this.deps.order)
+			throw new Error('Only a coordinator sets the order of tasks.');
+		const task = await this.taskOf(ref),
+			own = (await this.meta(chat))?.project;
+		if (own && task.projectId !== own) throw new Error('This task is of another project.');
+		const set = await this.deps.order(task, after ? await this.taskOf(after) : null);
+		if ((set.before?.id ?? null) === (set.after?.id ?? null)) return 'already so';
+		await this.card(chat, {
+			type: 'order',
+			id: randomUUID(),
+			at: new Date().toISOString(),
+			task,
+			title: set.title,
+			after: set.after,
+			before: set.before,
+			reason: reason.slice(0, 300),
+			state: 'done',
+		});
+		return set.after
+			? `«${set.title}» starts by itself after «${set.after.title}» is completed.`
+			: `«${set.title}» no longer waits; it stays in the backlog.`;
+	}
+	/** The orders set in the coordinators' chats, in their latest state. */
+	async orders(): Promise<{ chat: string; card: OrderCard }[]> {
+		const found: { chat: string; card: OrderCard }[] = [];
+		for (const { id } of await this.coordinators())
+			for (const card of brigadirCards(await this.rows(id)))
+				if (card.type === 'order') found.push({ chat: id, card });
+		return found;
 	}
 	private async approveTask(
 		chat: string,

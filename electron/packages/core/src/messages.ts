@@ -3168,6 +3168,27 @@ const uk = {
 	'The agent asks': 'Питання агента',
 	'The pull request needs you': 'PR чекає на тебе',
 	'And {n} more': 'І ще {n}',
+	'Proposing tasks': 'Пропонує задачі',
+	'Proposed tasks': 'Запропонував задачі',
+	'Could not propose tasks': 'Задачі не запропоновано',
+	'Setting the order of tasks': 'Задає порядок задач',
+	'Set the order of tasks': 'Задав порядок задач',
+	'Could not set the order of tasks': 'Порядок задач не задано',
+	'After «{title}»': 'Після «{title}»',
+	'Do not wait for another task': 'Не чекати іншої задачі',
+	'Which tasks to create?': 'Які задачі створити?',
+	'Could not create': 'Не вдалося створити',
+	'Not created': 'Не створено',
+	'Starts now': 'Почнеться одразу',
+	'Waits in the backlog': 'Чекатиме в беклозі',
+	'Task «{title}» no longer waits': 'Задача «{title}» більше не чекає',
+	'«{title}» starts after «{first}»': '«{title}» почнеться після «{first}»',
+	'Could not undo the order.': 'Не вдалося скасувати порядок.',
+	'The same files': 'Ті самі файли',
+	'Which goes first?': 'Що перше?',
+	'Which should go first: «{one}» or «{two}»? They change the same files.':
+		'Що робити першим: «{one}» чи «{two}»? Вони змінюють ті самі файли.',
+	'Decided without you': 'Вирішено без тебе',
 	'Completed today': 'Завершено сьогодні',
 	'The agent withdrew the question': 'Агент відкликав питання',
 	'The agent withdrew the plan': 'Агент відкликав план',
@@ -6843,6 +6864,15 @@ export function sectionCount(
 	};
 	const word = locale === 'uk' ? forms[kind][form] : count === 1 ? kind : `${kind}s`;
 	return `${new Intl.NumberFormat(locale).format(count)} ${word}`;
+}
+/** spec/coordinator#propose-tasks: `Create 2 tasks`, four forms for uk. */
+export function createTasksLabel(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other',
+		forms: Record<typeof form, string> =
+			locale === 'uk'
+				? { one: 'задачу', few: 'задачі', many: 'задач', other: 'задачі' }
+				: { one: 'task', few: 'tasks', many: 'tasks', other: 'tasks' };
+	return `${locale === 'uk' ? 'Створити' : 'Create'} ${new Intl.NumberFormat(locale).format(count)} ${forms[form]}`;
 }
 /** spec/coordinator#all-projects: how many projects wait for the person, in the app's own words; four forms for uk. */
 export function coordinatorHeadline(locale: Locale, waiting: number): string {

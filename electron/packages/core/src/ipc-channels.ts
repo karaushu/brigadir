@@ -721,6 +721,14 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && (a[0] === '*' || isId(a[0])) && isCoordinatorFacts(a[1]),
 	},
+	// spec/coordinator#shared-files, spec/coordinator#decided-itself
+	readCoordinatorWork: {
+		kind: 'invoke',
+		channel: 'coordinator:work',
+		class: 'client',
+		arity: 1,
+		validate: (a) => a.length === 1 && (a[0] === '*' || isId(a[0])),
+	},
 	// spec/coordinator#all-projects: the last text at once; the text for these facts once the agent wrote it.
 	readCoordinatorSummary: {
 		kind: 'invoke',

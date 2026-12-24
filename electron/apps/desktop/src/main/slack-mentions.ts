@@ -100,6 +100,8 @@ export type SlackTaskInput = {
 	alsoProjects: string[];
 	/** The branch the agent named to start from (`master`, `origin/release`); `null` — the project's base. */
 	baseRef?: string | null;
+	/** spec/coordinator#propose-tasks: without a start and without a notice — the person has just chosen it; `after` — the task it waits for. */
+	backlog?: { after: { id: string; title: string } | null };
 };
 /** spec/notifications-slack-notes-and-schedules#slack-agent: `review_pr` — the PR link and what to check, plus the Slack side of a task. */
 export type SlackReviewInput = Pick<SlackTaskInput, 'context' | 'start' | 'thread'> & {

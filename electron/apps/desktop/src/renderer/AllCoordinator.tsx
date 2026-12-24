@@ -22,6 +22,7 @@ import {
 	useCoordinatorSummary,
 	waitReason,
 } from './coordinator-facts';
+import { DecidedList, useCoordinatorWork } from './CoordinatorWork';
 import { useBotDirectory } from './bots-data';
 import { useWorkspace } from './store';
 import { Button } from './ui/Controls';
@@ -98,7 +99,8 @@ export function AllCoordinator({
 			() => rows.map(({ project, parts }) => projectFacts(project, parts, prOf)),
 			[rows, prOf]
 		);
-	const written = useCoordinatorSummary(facts, ready),
+	const work = useCoordinatorWork('*', tasks),
+		written = useCoordinatorSummary(facts, ready),
 		seen = useMemo(
 			() => lookFacts(projects, tasks, prOf, waits, now),
 			[projects, tasks, prOf, waits, now]
@@ -172,6 +174,12 @@ export function AllCoordinator({
 									))}
 								</div>
 							)}
+							<DecidedList
+								decided={work?.decided ?? []}
+								locale={locale}
+								projectName={(id) => projects.find((project) => project.id === id)?.name ?? ''}
+								onOpenTask={open}
+							/>
 						</div>
 					</div>
 					{chat && !talking && (

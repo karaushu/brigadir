@@ -23,6 +23,7 @@ import {
 	type SettingsTab,
 } from '@brigadir/core';
 import { brigadirCardValueText, brigadirPlaceLabel, settingLocation } from '@brigadir/core';
+import { OrderCardRow, TasksCardView } from './TasksCard';
 import { Button, IconButton } from './ui/Controls';
 import { Glyph, type GlyphName } from './ui/Glyph';
 import { SetupSteps, SecretCard } from './ui/SetupCards';
@@ -964,6 +965,19 @@ function BrigadirCardView({
 					{card.opened ? t(locale, 'Open again') : card.label}
 				</Button>
 			</div>
+		);
+	if (card.type === 'tasks')
+		return (
+			<TasksCardView card={card} locale={locale} onAnswer={onAnswer} onOpenTask={onOpenTask} />
+		);
+	if (card.type === 'order')
+		return (
+			<OrderCardRow
+				card={card}
+				locale={locale}
+				onUndo={() => onUndo(card.id)}
+				onOpenTask={onOpenTask}
+			/>
 		);
 	return (
 		<ChatCard

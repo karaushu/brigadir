@@ -9,6 +9,7 @@ import {
 	brigadirChatServed,
 	brigadirChatTools,
 	brigadirOnlyTools,
+	coordinatorTools,
 	serveBrigadirChat,
 	type McpCall,
 } from './brigadir-tools';
@@ -85,6 +86,15 @@ describe('Brigadir-only tools (spec/bots#agent)', () => {
 		])
 			expect(bot).toContain(name);
 		expect(bot).toEqual(brigadir.filter((name) => !brigadirOnlyTools.includes(name)));
+	});
+	it('keep the tools of a coordinator out of every other chat, with Brigadir’s own instructions', async () => {
+		for (const name of coordinatorTools) {
+			expect(names(brigadirChatServed(defaultModules, coordinatorTools))).not.toContain(name);
+			expect(botDroppedTools).toContain(name);
+		}
+		const { request } = await session(coordinatorTools);
+		const init = await request('initialize', { protocolVersion: '2025-06-18' });
+		expect(init.result?.instructions).toBe(brigadirChatInstructions);
 	});
 	it('do not leak between cached lists: the drop is part of the cache key', () => {
 		const bot = brigadirChatServed(defaultModules, brigadirOnlyTools);

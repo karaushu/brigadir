@@ -291,6 +291,61 @@ it('keeps archived chats apart and restores them', async () => {
 	expect((await test.chats.list()).chats.map((chat) => chat.id)).toEqual([test.chat.id]);
 });
 
+it('keeps one permanent coordinator chat per project, out of the list (spec/coordinator#coordinator-chat)', async () => {
+	const { chats, chat } = await setup();
+	const meta = await chats.coordinator('p1');
+	expect(meta).toMatchObject({ id: 'coordinator-p1', title: 'b2c', project: 'p1' });
+	expect(await chats.coordinator('p1')).toEqual(meta);
+	expect((await chats.list()).chats.map((item) => item.id)).toEqual([chat.id]);
+	expect((await chats.coordinators()).map((item) => item.id)).toEqual([meta.id]);
+	await expect(chats.archive(meta.id)).rejects.toThrow('permanent');
+	await expect(chats.rename(meta.id, 'x')).rejects.toThrow('permanent');
+	await expect(chats.remove(meta.id)).rejects.toThrow('permanent');
+	await expect(chats.coordinator('gone')).rejects.toThrow('gone');
+	const card = {
+		type: 'decision' as const,
+		id: 't1:4',
+		task: { projectId: 'p1', id: 't1' },
+		title: 'ATT',
+		request: 'r1',
+		ask: 'plan' as const,
+		plan: '# Plan',
+		approve: null,
+		state: 'waiting' as const,
+	};
+	await chats.postDecision(meta.id, card);
+	await chats.postDecision(meta.id, { ...card, state: 'answered', approved: true });
+	expect(await chats.decisions(meta.id)).toEqual([{ ...card, state: 'answered', approved: true }]);
+});
+
+it('goes on in a new session with the end of the chat when the old one is gone (spec/coordinator#coordinator-agent)', async () => {
+	const fixture = fileURLToPath(
+		new URL('../../../../packages/transport/fixtures/agent.mjs', import.meta.url)
+	);
+	const root = await mkdtemp(join(tmpdir(), 'brigadir-coordinator-'));
+	roots.push(root);
+	const facts = vi.fn(async () => ({ text: '', tasks: [] })),
+		// This agent cannot resume a session at all.
+		adapter = (wire: string) => ({
+			command: process.execPath,
+			args: [fixture, 'no-load', join(root, wire)],
+		}),
+		projects = async () => [{ id: 'p1', name: 'b2c', path: root }];
+	const first = await setup({ root, facts, projects, adapter: adapter('1') });
+	const { id } = await first.chats.coordinator('p1');
+	await first.chats.send(id, 'what is up @b2c');
+	first.chats.closeAll();
+	expect(facts).toHaveBeenCalledWith('p1');
+	const second = await setup({ root, facts, projects, adapter: adapter('2') });
+	await second.chats.send(id, 'and now');
+	second.chats.closeAll();
+	const rows = (await second.chats.read(id)).rows;
+	expect(rows.filter((row) => row.kind === 'failed')).toEqual([]);
+	expect(await readFile(join(root, '2'), 'utf8')).toContain(
+		'Earlier in this chat:\\nPerson: what is up @b2c'
+	);
+});
+
 it('sends attachments in their places and names task and project pills for the tools (spec/composer#chat-composer)', async () => {
 	const fixture = fileURLToPath(
 		new URL('../../../../packages/transport/fixtures/agent.mjs', import.meta.url)

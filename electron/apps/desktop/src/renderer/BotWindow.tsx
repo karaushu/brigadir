@@ -45,7 +45,6 @@ export function BotWindow({
 	slot,
 	chat: chatId,
 	ask,
-	scope,
 	request,
 	project,
 	projects,
@@ -63,7 +62,6 @@ export function BotWindow({
 	slot: number;
 	chat: string | null;
 	ask: string | null;
-	scope: string | null;
 	/** A tab the panel opens on once (`Bot settings`, `Brigadir memory`). */
 	request: { tab: BotPanelTab; lit?: string | null; at: number } | null;
 	project: string | null;
@@ -231,7 +229,6 @@ export function BotWindow({
 							chat={chatId}
 							ask={ask}
 							project={exampleProject}
-							scope={scope}
 							projects={projects}
 							onOpenChat={onOpenChat}
 							onOpenSettings={onOpenSettings}

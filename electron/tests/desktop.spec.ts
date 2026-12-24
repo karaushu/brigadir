@@ -390,6 +390,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'openBrigadirLink',
 				'openCode',
 				'openCommitFile',
+				'openCoordinator',
 				'openDiffFile',
 				'openFileTerminal',
 				'openMainTree',

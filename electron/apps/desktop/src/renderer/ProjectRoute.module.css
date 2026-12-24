@@ -225,6 +225,32 @@
 	background: var(--tint2);
 	color: var(--fg2);
 }
+/* Five 3 px bars, one per stage. */
+.bars {
+	display: grid;
+	grid-template-columns: repeat(5, minmax(0, 1fr));
+	gap: 3px;
+}
+.bars > i {
+	height: 3px;
+	border-radius: 2px;
+	background: var(--tint2);
+}
+.bars > i:is([data-state='passed'], [data-state='idle']) {
+	background: var(--green);
+}
+.bars > i[data-state='now'] {
+	background: var(--accent);
+}
+.bars > i[data-state='you'] {
+	background: var(--amber);
+}
+.bars > i[data-state='failed'] {
+	background: var(--red);
+}
+.bars > i[data-state='stopped'] {
+	background: var(--fg3);
+}
 .word {
 	display: block;
 	overflow: hidden;

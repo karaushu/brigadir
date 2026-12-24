@@ -7,7 +7,7 @@ import {
 	terminalFontWeights,
 	type AppSettings,
 } from './settings';
-import { projectViews, type ProjectView } from './board';
+import { taskViews, type TaskView } from './board';
 import { taskColumnChoices } from './task-layout';
 import { chatFontSize, codeFontSize, interfaceFontSize } from './typography';
 import type { Locale } from './messages';
@@ -88,9 +88,9 @@ export const settingEdits: readonly SettingEdit[] = [
 	{
 		key: 'projects.defaultView',
 		id: 'tasks-view',
-		kind: oneOf(projectViews),
+		kind: oneOf(taskViews),
 		get: (s) => s.projects.defaultView,
-		set: (s, v) => ({ ...s, projects: { ...s.projects, defaultView: v as ProjectView } }),
+		set: (s, v) => ({ ...s, projects: { ...s.projects, defaultView: v as TaskView } }),
 	},
 	{
 		key: 'interfaceFont.size',

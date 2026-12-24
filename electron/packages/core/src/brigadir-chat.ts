@@ -4,6 +4,8 @@ import { t, type Locale, type MessageKey } from './messages';
 import { isAttachmentList, type PromptAttachment } from './attachments';
 import { slackUserEvents, slackUserScopes } from './slack-inbox';
 import { memoryRules } from './brigadir-memory';
+import { isUserQuestion } from './session';
+import { coordinatorIntro, coordinatorRules } from './coordinator';
 
 /**
  * spec/settings-modules-and-onboarding#brigadir-chat: the Brigadir chat — the rail section's chats with Brigadir's own agent. Each chat is
@@ -30,6 +32,7 @@ export const brigadirCardValueText = (locale: Locale, value: BrigadirCardValue) 
 export const brigadirPlaceLabel = (place: string) => place.split(' ▸ ').slice(-2).join(' ▸ ');
 export type BrigadirCard =
 	| import('./joint-chat').JointCard
+	| import('./coordinator').DecisionCard
 	| {
 			type: 'dispatch';
 			id: string;
@@ -292,6 +295,24 @@ function validJointCard(c: Record<string, unknown>) {
 			return true;
 	}
 }
+function validDecision(c: Record<string, unknown>) {
+	return (
+		record(c.task) &&
+		typeof c.task.projectId === 'string' &&
+		typeof c.task.id === 'string' &&
+		typeof c.title === 'string' &&
+		typeof c.request === 'string' &&
+		['waiting', 'answered', 'withdrawn'].includes(String(c.state)) &&
+		(c.ask === 'question'
+			? isUserQuestion(c.question) && (c.reply == null || typeof c.reply === 'string')
+			: c.ask === 'plan' &&
+				typeof c.plan === 'string' &&
+				(c.approve === null ||
+					(record(c.approve) &&
+						typeof c.approve.optionId === 'string' &&
+						(c.approve.returnMode === null || typeof c.approve.returnMode === 'string'))))
+	);
+}
 const cardTypes = new Set([
 	'joint-message',
 	'joint-plan',
@@ -312,6 +333,7 @@ const cardTypes = new Set([
 	'permission',
 	'trigger',
 	'covered',
+	'decision',
 ]);
 export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 	if (!record(value) || !Number.isSafeInteger(value.seq) || typeof value.at !== 'string')
@@ -352,6 +374,7 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 					(record(value.card.bot) &&
 						typeof value.card.bot.id === 'string' &&
 						typeof value.card.bot.name === 'string')) &&
+				(value.card.type !== 'decision' || validDecision(value.card)) &&
 				(value.card.type !== 'handoff' ||
 					((value.card.answer === undefined || typeof value.card.answer === 'boolean') &&
 						(value.card.result === undefined ||
@@ -458,6 +481,8 @@ export function brigadirChatPrompt(input: {
 	voice?: boolean;
 	/** spec/settings-modules-and-onboarding#memory-recall: the `Memory` block; absent — no memory tools. */
 	memory?: string | undefined;
+	/** spec/coordinator#coordinator-agent: the chat is the project's coordinator; `history` — the end of the conversation the session does not know. */
+	coordinator?: { history: string };
 	/** spec/bots#agent: a bot's chat — its name, instructions and permissions; no settings and no setups. */
 	bot?: Pick<import('./bots').Bot, 'name' | 'instructions' | 'permissions'>;
 }): string {
@@ -466,7 +491,9 @@ export function brigadirChatPrompt(input: {
 	return [
 		bot
 			? botPromptIntro(bot)
-			: "You are Brigadir's own agent in its Brigadir chat. The person asks you about their tasks and code in any project, asks for work, or asks to change Brigadir itself (its settings, a Slack bot, remote access). Answer, look things up read-only, or act with Brigadir's tools.",
+			: input.coordinator && input.project
+				? coordinatorIntro(cut(input.project, 200))
+				: "You are Brigadir's own agent in its Brigadir chat. The person asks you about their tasks and code in any project, asks for work, or asks to change Brigadir itself (its settings, a Slack bot, remote access). Answer, look things up read-only, or act with Brigadir's tools.",
 		input.scoped && input.project
 			? `This chat is about the project ${cut(input.project, 200)} — this directory. Answer about it and read only its files; other projects are not part of this chat.`
 			: input.project
@@ -493,7 +520,9 @@ export function brigadirChatPrompt(input: {
 					memoryRules,
 				]
 			: []),
+		...(input.coordinator?.history ? [`Earlier in this chat:\n${input.coordinator.history}`] : []),
 		'How to work:',
+		...(input.coordinator ? coordinatorRules : []),
 		'- Answer from the tasks above when they tell enough. Otherwise find it yourself: read the code and run commands that only read (git log, git show, gh pr list, gh run list, gh run view). Never tell the person to check what you can check. You may not edit files or run anything that changes state: such commands are declined.',
 		...(bot
 			? []

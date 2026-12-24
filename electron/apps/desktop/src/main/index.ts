@@ -10,6 +10,7 @@ import { TaskLabels } from './task-labels';
 import { NoteChats } from './note-chats';
 import { dispatcher, type Dispatcher } from './bot-dispatch';
 import { recoverBotJoints } from './joint-chat';
+import { Coordinators } from './coordinator';
 import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
 import {
 	todoAddTool,
@@ -1855,7 +1856,10 @@ const notifications = new Notifications({
 		if (input.kind === 'turn-ended') memoryPass(input.task);
 		void slackTaskNotice(input.kind, input.task, request ?? null, input.read);
 	},
-	pendingChanged: () => noticeLog.pendingChanged(),
+	pendingChanged: () => {
+		noticeLog.pendingChanged();
+		coordinators?.changed();
+	},
 });
 // spec/notifications-slack-notes-and-schedules#dock-badge: the tasks whose PR waits for the person count in the Dock badge.
 const prAttention = new PRAttention({
@@ -2975,6 +2979,8 @@ const makeSlackSessions = () =>
 const slackSessions = makeSlackSessions();
 // spec/composer-steering-queue-and-ghost#quick-question: a quick question from a selection — a separate session of the task's provider, streamed to the window.
 let brigadirMcp: BrigadirChatMcp;
+/** spec/coordinator#coordinator-decisions: set once the Brigadir chats exist. */
+let coordinators: Coordinators | undefined;
 const quickAsks = new QuickAsks({
 	guard: (check, signal) => brigadirMcp.guard(check, signal),
 	dataDir: process.env.BRIGADIR_DATA_DIR,
@@ -5265,7 +5271,7 @@ void app.whenReady().then(async () => {
 				)
 			).projects.map(({ id, name, path }) => ({ id, name, path })),
 		openProject: () => visibleProject,
-		facts: () => brigadirFacts(),
+		facts: (project) => brigadirFacts(project ? [project] : undefined),
 		// spec/composer#chat-composer: the chat's files and images live in `assistant/chats/<id>/`.
 		attachments: async (chat, ids) =>
 			new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).resolve(
@@ -5382,6 +5388,22 @@ void app.whenReady().then(async () => {
 			: undefined,
 	};
 	const brigadirChats = new BrigadirChats(chatDeps);
+	coordinators = new Coordinators({
+		chats: brigadirChats,
+		pending: () =>
+			notifications.pendingNotices().map(({ id, task, title }) => ({
+				task,
+				title,
+				request: decodeURIComponent(id.slice(id.lastIndexOf('/') + 1)),
+			})),
+		records: async (task) => {
+			const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR);
+			const found = await store.task(task).catch(() => null);
+			// A worker's question stands on its foreman's card in Now, not in the chat.
+			if (!found || found.crewTaskId) return null;
+			return (await sessions.read(task)).records;
+		},
+	});
 	/** The bots as last read, for what must answer at once (the agent a bot chat runs). */
 	let knownBots: Bot[] = [];
 	const botChats = new Map<string, BrigadirChats>();
@@ -6027,6 +6049,7 @@ void app.whenReady().then(async () => {
 	handle('brigadir:list', () => brigadirChats.list());
 	handle('brigadir:read', async (id: string) => (await chatsFor(id)).read(id));
 	handle('brigadir:create', (project: string | null) => brigadirChats.create(project));
+	handle('brigadir:coordinator', (project: string) => coordinators!.open(project));
 	handle('brigadir:send', async (id: string, text: string, attachments: string[]) => {
 		// The answer streams by `brigadir:event`; the call returns once the message is on its way. Attachments that are gone or over
 		// the limits refuse the message, so the window keeps its draft.
@@ -7435,7 +7458,8 @@ void app.whenReady().then(async () => {
 			const chats = chatsOf(id);
 			const list = (await chats.list()).chats;
 			if (chat && chat !== 'first') {
-				if (!list.some((c) => c.id === chat)) throw Error('Missing chat');
+				if (!list.some((c) => c.id === chat) && !(await chats.exists(chat)))
+					throw Error('Missing chat');
 				return chat;
 			}
 			return list.at(-1)?.id ?? (await chats.create()).id;

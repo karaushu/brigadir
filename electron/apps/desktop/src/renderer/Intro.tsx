@@ -10,10 +10,10 @@ import {
 import {
 	autonomyLevelLine,
 	backlogColumn,
-	projectViews,
+	taskViews,
 	youColumn,
 	type AutonomySettings,
-	type ProjectView,
+	type TaskView,
 	type TaskPhase,
 	type TaskPR,
 	botTemplate,
@@ -689,7 +689,6 @@ export function Intro({
 							chat={null}
 							ask={null}
 							project={project?.name ?? null}
-							scope={null}
 							projects={[]}
 							onOpenChat={() => {}}
 							onOpenSettings={() => {}}
@@ -1454,7 +1453,7 @@ export function Intro({
 					{step === 'tasks' && (
 						<Section title={tr('Tasks')} sub={tr('Choose how you follow your tasks.')}>
 							<div className={s.views}>
-								{projectViews.map((view) => (
+								{taskViews.map((view) => (
 									<button
 										key={view}
 										type="button"
@@ -2694,7 +2693,7 @@ function Board({
 	locale,
 	tr,
 }: {
-	view: ProjectView;
+	view: TaskView;
 	autonomy: Pick<AutonomySettings, 'level' | 'custom'>;
 	open: boolean;
 	/** The Pull requests tab, while its module is on (spec/pull-requests-and-ci#pr-queue). */ prs: boolean;

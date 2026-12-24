@@ -22,7 +22,7 @@ export { todoRemindOf };
 import type { Dispatcher, HandoffTools } from './bot-dispatch';
 import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
 import { statSync } from 'node:fs';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import type { MemorySave, MemorySaved } from './brigadir-memory';
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -53,6 +53,11 @@ import {
 	brigadirChatFollowUp,
 	brigadirChatPrompt,
 	brigadirChatTitle,
+	coordinatorChatId,
+	coordinatorHistory,
+	decisionCards,
+	isCoordinatorChat,
+	type DecisionCard,
 	setupInProgress,
 	brigadirChatLimits,
 	changeSetting,
@@ -133,7 +138,9 @@ export type BrigadirChatDeps = {
 	/** The project the window shows, the chat's working directory. */
 	openProject(): string | null;
 	/** Brigadir's tasks as the Slack agent gets them, and the tasks to find by id or title. */
-	facts(): Promise<{ text: string; tasks: { projectId: string; id: string; title: string }[] }>;
+	facts(
+		/** Only this project's tasks (a coordinator). */ project?: string
+	): Promise<{ text: string; tasks: { projectId: string; id: string; title: string }[] }>;
 	choice(): BrigadirChatChoice;
 	today(): string;
 	createTask(input: {
@@ -228,6 +235,7 @@ function collectAnswer(events: AgentEvent[], handoff: boolean) {
 	return answer.trim() || null;
 }
 type Live = {
+	/** The agent session went on from the journal's. */ resumed?: boolean;
 	joint?: JointTurn;
 	output?: AgentEvent[];
 	restricted?: boolean;
@@ -351,6 +359,8 @@ export class BrigadirChats {
 		const names = await readdir(join(this.deps.root, 'chats')).catch(() => [] as string[]);
 		const all: BrigadirChatMeta[] = [];
 		for (const name of names) {
+			// spec/coordinator#coordinator-chat: a coordinator's chat lives on its project's screen, not in the list.
+			if (isCoordinatorChat(name)) continue;
 			const meta = await this.meta(name).catch(() => null);
 			if (meta) all.push(meta);
 		}
@@ -454,6 +464,46 @@ export class BrigadirChats {
 		await this.broadcastList();
 		return meta;
 	}
+	// ---------- the coordinators' chats ----------
+	/** spec/coordinator#coordinator-chat: the project's permanent chat; the first call makes it. */
+	async coordinator(project: string): Promise<BrigadirChatMeta> {
+		const id = coordinatorChatId(project, (text) =>
+				createHash('sha256').update(text).digest('hex')
+			),
+			known = await this.meta(id).catch(() => null);
+		if (known) return known;
+		const owner = (await this.deps.projects()).find((item) => item.id === project);
+		if (!owner) throw new Error('This project is gone.');
+		const now = new Date().toISOString(),
+			meta: BrigadirChatMeta = {
+				id,
+				title: brigadirChatTitle(owner.name),
+				createdAt: now,
+				updatedAt: now,
+				archived: false,
+				project,
+			};
+		await this.writeMeta(meta);
+		return meta;
+	}
+	/** The coordinators' chats made so far. */
+	async coordinators(): Promise<BrigadirChatMeta[]> {
+		const names = await readdir(join(this.deps.root, 'chats')).catch(() => [] as string[]),
+			metas = await Promise.all(
+				names.filter(isCoordinatorChat).map((name) => this.meta(name).catch(() => null))
+			);
+		return metas.filter((meta) => meta !== null);
+	}
+	async decisions(chat: string): Promise<DecisionCard[]> {
+		await this.writes.get(chat)?.catch(() => {});
+		return decisionCards(await this.rows(chat));
+	}
+	async postDecision(chat: string, card: DecisionCard) {
+		await this.card(chat, card);
+	}
+	async exists(id: string) {
+		return !!(await this.meta(id).catch(() => null));
+	}
 	// Serialize the Helper's title with exchange checkpoints so neither can restore stale metadata.
 	private updateMeta(id: string, change: (meta: BrigadirChatMeta) => BrigadirChatMeta) {
 		const work = (this.writes.get(id) ?? Promise.resolve())
@@ -470,10 +520,16 @@ export class BrigadirChats {
 		this.writes.set(id, work);
 		return work;
 	}
+	/** spec/coordinator#coordinator-chat: the permanent chat keeps its name and place. */
+	private keepsCoordinator(id: string) {
+		if (isCoordinatorChat(id)) throw new Error('A coordinator’s chat is permanent.');
+	}
 	async rename(id: string, title: string) {
+		this.keepsCoordinator(id);
 		await this.updateMeta(id, (meta) => ({ ...meta, title: brigadirChatTitle(title) }));
 	}
 	async archive(id: string) {
+		this.keepsCoordinator(id);
 		if (this.exchanges.has(id)) await this.stop(id);
 		this.close(id);
 		await this.updateMeta(id, (meta) => ({ ...meta, archived: true }));
@@ -483,6 +539,7 @@ export class BrigadirChats {
 		await this.updateMeta(id, (meta) => ({ ...meta, archived: false }));
 	}
 	async remove(id: string) {
+		this.keepsCoordinator(id);
 		if (this.exchanges.has(id)) await this.stop(id);
 		this.close(id);
 		await this.writes.get(id)?.catch(() => {});
@@ -885,7 +942,8 @@ export class BrigadirChats {
 			? (await this.readAttachments(id, attachmentIds)).map((item) => item.attachment)
 			: [];
 		const joint = this.deps.dispatcher?.joint;
-		if (joint && !meta.voice && (meta.joint || message.includes('@'))) {
+		// spec/coordinator#coordinator-chat: a joint chat would take the permanent chat over.
+		if (joint && !meta.voice && !isCoordinatorChat(id) && (meta.joint || message.includes('@'))) {
 			const owner = (await this.deps.bot?.())?.id ?? brigadirBotId;
 			const others = addresses(
 				message,
@@ -1105,7 +1163,10 @@ export class BrigadirChats {
 					? this.startServer(chat, rows, projects)
 					: this.start(chat, choice, rows, restricted ? [] : scope ? [scope] : projects));
 			const bot = await this.deps.bot?.();
-			const facts = await this.deps.facts().catch(() => ({ text: '', tasks: [] }));
+			const coordinates = !!scope && isCoordinatorChat(id);
+			const facts = await this.deps
+				.facts(coordinates ? scope.id : undefined)
+				.catch(() => ({ text: '', tasks: [] }));
 			// spec/composer#chat-composer: task and project pills become their names and ids; attachments go as blocks where their pills stand.
 			const said = mentionNamesText(
 				text,
@@ -1144,6 +1205,9 @@ export class BrigadirChats {
 							projects.find((item) => item.id === this.deps.openProject())?.name ??
 							null,
 						...(scope ? { scoped: true } : {}),
+						...(coordinates
+							? { coordinator: { history: chat.resumed ? '' : coordinatorHistory(rows) } }
+							: {}),
 						projects: (scope ? [scope] : projects).map(({ name, path }) => ({ name, path })),
 						facts: facts.text,
 						settings: bot ? '' : settingsRegistryText(this.deps.settings()),
@@ -1281,25 +1345,33 @@ export class BrigadirChats {
 		const additionalDirectories = projects
 			.filter((item) => item.path !== cwd && available(item))
 			.map((item) => item.path);
-		const transport = await AgentTransport.start({
-			provider: choice.provider,
-			cwd,
-			signal: chat.controller.signal,
-			mcpServers: [mcp],
-			...(additionalDirectories.length ? { additionalDirectories } : {}),
-			...(this.deps.adapter ? { adapter: this.deps.adapter } : {}),
-			...(resume ? { resumeSessionId: resume } : {}),
-			requestPermission: async (request) => this.permission(request),
-			...access,
-			preapprove: (request) => {
-				if (access && ['execute', 'read', 'search', 'list'].includes(request.tool.category ?? ''))
-					return null;
-				const call = mcpCall(request.tool);
-				return call?.server === 'brigadir'
-					? (request.options.find((option) => option.kind === 'allow_once')?.id ?? null)
-					: null;
-			},
-			onEvent: (event) => this.event(chat, event),
+		const open = (resume: string | undefined) =>
+			AgentTransport.start({
+				provider: choice.provider,
+				cwd,
+				signal: chat.controller.signal,
+				mcpServers: [mcp],
+				...(additionalDirectories.length ? { additionalDirectories } : {}),
+				...(this.deps.adapter ? { adapter: this.deps.adapter } : {}),
+				...(resume ? { resumeSessionId: resume } : {}),
+				requestPermission: async (request) => this.permission(request),
+				...access,
+				preapprove: (request) => {
+					if (access && ['execute', 'read', 'search', 'list'].includes(request.tool.category ?? ''))
+						return null;
+					const call = mcpCall(request.tool);
+					return call?.server === 'brigadir'
+						? (request.options.find((option) => option.kind === 'allow_once')?.id ?? null)
+						: null;
+				},
+				onEvent: (event) => this.event(chat, event),
+			});
+		chat.resumed = !!resume;
+		const transport = await open(resume).catch((error) => {
+			// spec/coordinator#coordinator-agent: the chat outlives its sessions; one that is gone gives way to a new one.
+			if (!resume || !isCoordinatorChat(chat.id) || chat.controller.signal.aborted) throw error;
+			chat.resumed = false;
+			return open(undefined);
 		});
 		chat.transport = transport;
 		chat.choice = choice;

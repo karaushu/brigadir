@@ -169,6 +169,9 @@ export function BotCard({
 		<Button onClick={() => openTask(task)}>{l('Open task')}</Button>
 	);
 	switch (card.type) {
+		// spec/coordinator#later: coordinators are not on the phone; what a task asks is answered in the task.
+		case 'decision':
+			return null;
 		case 'question':
 			return (
 				<Card

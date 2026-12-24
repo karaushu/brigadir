@@ -36,7 +36,7 @@ export function CommentBox({
 		[sending, setSending] = useState(false);
 	const filled = text.trim().length > 0;
 	return (
-		<div className={c.wrap} data-comment-box data-reply={replyTo ?? undefined}>
+		<div className={`${c.wrap} ${s.foot}`} data-comment-box data-reply={replyTo ?? undefined}>
 			<div className={`${island.island} ${s.island}`} data-line>
 				{replyTo && (
 					<button

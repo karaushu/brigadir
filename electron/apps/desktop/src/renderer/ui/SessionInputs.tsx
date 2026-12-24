@@ -22,6 +22,46 @@ import {
 import { Badge, Button, Choice, Segments } from './Controls';
 import { StatusTile } from './StatusTile';
 import styles from './SessionInputs.module.css';
+/** One choice of a list, each a row with its consequence: the model question, a plan's decision (spec/chat-turns-plans-and-questions#plan-blocks). */
+export function RadioOptions({
+	label,
+	name,
+	rows,
+	selected,
+	disabled,
+	onSelect,
+}: {
+	label: string;
+	name: string;
+	rows: readonly { key: string; name: string; note?: ReactNode; tag?: ReactNode }[];
+	selected: string | null;
+	disabled: boolean;
+	onSelect(key: string): void;
+}) {
+	return (
+		<div className={styles.options} role="radiogroup" aria-label={label}>
+			{rows.map((row) => (
+				<label key={row.key} className={styles.questionOption} data-selected={selected === row.key}>
+					<Choice
+						type="radio"
+						name={name}
+						label={row.name}
+						disabled={disabled}
+						checked={selected === row.key}
+						onChange={() => onSelect(row.key)}
+					/>
+					<span>
+						<strong>
+							{row.name}
+							{row.tag}
+						</strong>
+						{row.note && <span className={styles.description}>{row.note}</span>}
+					</span>
+				</label>
+			))}
+		</div>
+	);
+}
 export function Question({
 	question,
 	locale,
@@ -305,27 +345,14 @@ export function ModelQuestion({
 							{group.rows === null ? (
 								loadingText
 							) : (
-								<div className={styles.options} role="radiogroup" aria-label={group.label}>
-									{group.rows.map((row) => (
-										<label
-											key={row.key}
-											className={styles.questionOption}
-											data-selected={selected === row.key}>
-											<Choice
-												type="radio"
-												name={radios}
-												label={row.name}
-												disabled={disabled}
-												checked={selected === row.key}
-												onChange={() => onSelect(row.key)}
-											/>
-											<span>
-												<strong>{row.name}</strong>
-												{row.note && <span className={styles.description}>{row.note}</span>}
-											</span>
-										</label>
-									))}
-								</div>
+								<RadioOptions
+									label={group.label}
+									name={radios}
+									disabled={disabled}
+									selected={selected}
+									rows={group.rows}
+									onSelect={onSelect}
+								/>
 							)}
 						</div>
 					) : null
@@ -465,9 +492,11 @@ export function PermissionCard({
 	touch = false,
 	since,
 	body,
+	answer,
 	onChat,
 }: {
 	/** spec/chat-turns-plans-and-questions#checklist-tools on the phone: the agent's plan in place of the edit's first lines, read before «Approve plan». */ body?: ReactNode;
+	/** spec/chat-turns-plans-and-questions#plan-notes: the answer in place of the agent's options, while the plan has notes to send. */ answer?: ReactNode;
 	/** spec/task-window-workspace#two-columns: the request over a file in two columns ends with `Open chat`, the way back to the Chat tab. */
 	onChat?: () => void;
 	request: PermissionRequest;
@@ -531,7 +560,8 @@ export function PermissionCard({
 			)}
 			{request.tool.input && !head.target && <pre>{request.tool.input}</pre>}
 			<div className={styles.actions} data-size={touch ? 'l' : 'm'}>
-				{request.options.map((option) => (
+				{answer}
+				{(answer ? [] : request.options).map((option) => (
 					<Button
 						key={option.id}
 						appearance={
@@ -546,7 +576,7 @@ export function PermissionCard({
 						{optionName(option)}
 					</Button>
 				))}
-				{!request.options.some((option) => option.kind.startsWith('reject')) && (
+				{!answer && !request.options.some((option) => option.kind.startsWith('reject')) && (
 					<Button
 						disabled={disabled}
 						onClick={() => send({ kind: 'answerPermission', id: request.id, optionId: null })}>

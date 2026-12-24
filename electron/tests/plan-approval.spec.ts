@@ -97,7 +97,7 @@ test('a plan for approval reads as a card, opens as .md, sends edits and feedbac
 		}
 
 		// The copy opens in the editor; while the chat is hidden the request stays a row with a way back.
-		await card.getByRole('button', { name: 'Open in editor' }).click();
+		await card.getByRole('button', { name: 'Open plan' }).click();
 		await expect(
 			page.getByRole('tab', { name: /keep-the-focus-ring-in-safari-[0-9a-f]{8}\.md/ })
 		).toBeVisible();

@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react';
-import { externalLink, t, type AgentTask, type Locale } from '@brigadir/core';
+import { externalLink, t, type AgentTask, type Locale, type PlanNotes } from '@brigadir/core';
 import { MarkdownBlock } from './MarkdownBlock';
+import { PlanView } from './PlanView';
 import { markdown, type MarkdownTokens } from './markdown';
 import { openTaskEditor, revealTaskFolder } from './task-state';
 import { readFileLinksQueued } from './file-link-queue';
@@ -106,6 +107,7 @@ export function MarkdownPreview({
 	onOpenLine,
 	find,
 	onMatches,
+	plan,
 }: {
 	tokens: MarkdownTokens;
 	newFile?: boolean;
@@ -119,6 +121,8 @@ export function MarkdownPreview({
 	onOpenLine?: (line: number) => void;
 	find?: PreviewFind | null;
 	onMatches?: (count: number) => void;
+	/** spec/chat-turns-plans-and-questions#plan-page: a plan's copy shows as the plan's page. `lift` is off beside the code, where the order is the text's. */
+	plan?: { notes?: PlanNotes; onNotes?(notes: PlanNotes): void; lift: boolean } | undefined;
 }) {
 	const own = useRef<HTMLDivElement | null>(null);
 	const html = useMemo(() => markdown.renderer.render(tokens, markdown.options, {}), [tokens]);
@@ -215,6 +219,18 @@ export function MarkdownPreview({
 			registry.delete('md-find-current');
 		};
 	}, [html, find]);
+	const block = (html: string, tokens: MarkdownTokens, id: string, className?: string) => (
+		<MarkdownBlock
+			rowId={id}
+			fold={false}
+			html={html}
+			tokens={tokens}
+			locale={locale}
+			task={task}
+			revision={0}
+			{...(className ? { className } : {})}
+		/>
+	);
 	return (
 		<div
 			ref={setRoot}
@@ -261,16 +277,19 @@ export function MarkdownPreview({
 					})
 					.catch(() => {});
 			}}>
-			<MarkdownBlock
-				rowId={rowId}
-				fold={false}
-				html={html}
-				tokens={tokens}
-				locale={locale}
-				task={task}
-				revision={0}
-				className={styles.doc}
-			/>
+			{plan ? (
+				<PlanView
+					page
+					tokens={tokens}
+					locale={locale}
+					lift={plan.lift}
+					notes={plan.notes}
+					onNotes={plan.onNotes}
+					render={(html, tokens, key) => block(html, tokens, `${rowId}-${key}`)}
+				/>
+			) : (
+				block(html, tokens, rowId, styles.doc)
+			)}
 		</div>
 	);
 }

@@ -110,6 +110,13 @@
 .body[data-folded='true'] {
 	max-height: 210px;
 }
+/* A page with drawings shows its numbers and the decision before the fold. */
+.body[data-visual][data-folded='true'] {
+	max-height: 400px;
+}
+.body[data-visual] {
+	padding: 12px 16px 14px;
+}
 .body[data-folded='true']::after {
 	content: '';
 	position: absolute;

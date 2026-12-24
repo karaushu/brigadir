@@ -49,8 +49,8 @@ export type TaskSurface = {
 	columns: { chat: boolean; work: boolean; panel: boolean };
 	/** The chat and the panel columns and the bottom group under the chat (spec/task-window-workspace#work-area), px. */
 	widths: SurfaceWidths;
-	/** The panel's tab (Files · Changes · PR) and the Changes mode. */
-	panel: { tab: 'changes' | 'files' | 'prs'; mode: 'diff' | 'history' | 'turns' };
+	/** The panel's tab (Status · Files · Changes · PR) and the Changes mode. */
+	panel: { tab: 'status' | 'changes' | 'files' | 'prs'; mode: 'diff' | 'history' | 'turns' };
 	/** «Where to open» of Tools (spec/task-window-workspace#work-area). */
 	toolPlace: 'focused' | 'bottom';
 	/** The bottom group stands under the chat while the work area is hidden (spec/task-window-workspace#work-area). */
@@ -173,7 +173,7 @@ export function isTaskSurface(value: unknown): value is TaskSurface {
 		count(widths.panel, 8000) &&
 		count(widths.bottom, 8000) &&
 		isRecord(panel) &&
-		['changes', 'files', 'prs'].includes(String(panel.tab)) &&
+		['status', 'changes', 'files', 'prs'].includes(String(panel.tab)) &&
 		['diff', 'history', 'turns'].includes(String(panel.mode)) &&
 		(value.toolPlace === 'focused' || value.toolPlace === 'bottom') &&
 		typeof value.bottomUnderChat === 'boolean' &&

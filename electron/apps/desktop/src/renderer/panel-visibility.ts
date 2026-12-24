@@ -1,5 +1,7 @@
-/** spec/task-window-workspace#layout-switch: the panel (Files · Changes · PR) — its tabs stand in its own header, its switch is the third of Layout. */
-export type PanelTab = 'changes' | 'files' | 'prs';
+import type { PanelTab as WindowTab } from '@brigadir/core';
+
+/** spec/task-window-workspace#layout-switch: the panel (Status · Files · Changes · PR) — its tabs stand in its own header, its switch is the third of Layout. */
+export type PanelTab = 'status' | WindowTab;
 /** ⇧⌘E / ⇧⌘D / ⇧⌘P: open the panel on that tab; the same key again while it shows that tab hides the panel. */
 export function panelShortcut(
 	current: { panel: PanelTab; shown: boolean },

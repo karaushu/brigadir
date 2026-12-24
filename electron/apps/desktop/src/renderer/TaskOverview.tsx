@@ -33,7 +33,7 @@ import { ChangeCounts } from './ui/ChangeCounts';
 import { Glyph, type GlyphName } from './ui/Glyph';
 import { ListLead, ListRow } from './ui/ListCard';
 import { SkeletonText } from './ui/Loading';
-import { SummaryBlock, SummaryColumns, SummaryPage } from './ui/SummaryPage';
+import { SummaryBlock, SummaryPage } from './ui/SummaryPage';
 import s from './TaskOverview.module.css';
 
 type Props = {
@@ -45,22 +45,43 @@ type Props = {
 	/** The composer floats over the page's end. */ bottomInset: number;
 	openChat(): void;
 };
-/** spec/task-window#overview: what waits, who reviews, the comments and what was done, before the conversation. */
-export function TaskOverview(props: Props) {
-	const { task } = props,
-		pr = useTaskPR(task);
+type Pull = {
+	pr: TaskPR | null;
+	refKey: PRRefKey | null;
+	detail: PullRequestDetail | null;
+	failed?: boolean;
+};
+type ReadProps = { task: AgentTask; children: (pull: Pull) => ReactNode };
+/** The pull request the task's line names, read once for the Overview and the panel's Status (one cache). */
+function TaskPull({ task, children }: ReadProps) {
+	const pr = useTaskPR(task);
 	const entries = Object.entries(task.pullRequests ?? {});
 	const [scopeId, ref] =
 		entries.find(([, item]) => item.number === pr?.number) ?? entries.at(-1) ?? [];
 	return scopeId && ref ? (
-		<WithPR {...props} pr={pr} refKey={{ scopeId, number: ref.number }} />
+		<ReadPull task={task} pr={pr} refKey={{ scopeId, number: ref.number }}>
+			{children}
+		</ReadPull>
 	) : (
-		<Page {...props} pr={null} refKey={null} detail={null} />
+		children({ pr: null, refKey: null, detail: null })
 	);
 }
-function WithPR(props: Props & { pr: TaskPR | null; refKey: PRRefKey }) {
-	const { detail, detailError } = usePRReview(props.task, props.refKey);
-	return <Page {...props} detail={detail} failed={!!detailError && !detail} />;
+function ReadPull({
+	task,
+	pr,
+	refKey,
+	children,
+}: ReadProps & { pr: TaskPR | null; refKey: PRRefKey }) {
+	const { detail, detailError } = usePRReview(task, refKey);
+	return children({ pr, refKey, detail, failed: !!detailError && !detail });
+}
+/** spec/task-window#overview: what waits, who reviews, the comments and what was done, before the conversation. */
+export function TaskOverview(props: Props) {
+	return <TaskPull task={props.task}>{(pull) => <Page {...props} {...pull} />}</TaskPull>;
+}
+/** spec/task-window#panel-status: the panel's Status tab — the task's way and its pull request. */
+export function TaskStatus(props: Pick<Props, 'task' | 'records' | 'locale'>) {
+	return <TaskPull task={props.task}>{(pull) => <StatusPage {...props} {...pull} />}</TaskPull>;
 }
 
 const phaseNames: Record<TaskMoment['phase'], MessageKey> = {
@@ -141,45 +162,18 @@ function Plan({ task, records, locale, revision }: Props) {
 	);
 }
 
-function Page(
-	props: Props & {
-		pr: TaskPR | null;
-		refKey: PRRefKey | null;
-		detail: PullRequestDetail | null;
-		failed?: boolean;
-	}
-) {
-	const {
-		task,
-		records,
-		locale,
-		answer,
-		bottomInset,
-		openChat,
-		pr,
-		refKey,
-		detail,
-		failed = false,
-	} = props;
-	const [{ prHanded }] = useTaskState(task),
-		{ byTask, reviews } = useTaskPRs();
-	const url = refKey && task.pullRequests?.[refKey.scopeId]?.url,
-		bots = reviews.filter((row) => row.pr.url === url),
-		people = detail?.summary.reviewers ?? [],
-		threads = [...(detail?.threads ?? [])].sort((a, b) => Number(a.resolved) - Number(b.resolved)),
-		started = records.find((record) => record.event.kind === 'turn.started')?.at ?? null,
+function StatusPage({
+	task,
+	records,
+	locale,
+	pr,
+	refKey,
+	detail,
+}: Pick<Props, 'task' | 'records' | 'locale'> & Pull) {
+	const started = records.find((record) => record.event.kind === 'turn.started')?.at ?? null,
 		moments = taskTimeline(task, started, pr, detail),
 		now = Date.now(),
 		checks = detail?.checks ?? [];
-	const openPR = (tab?: 'comments' | 'checks') => refKey && openTaskPR(task, refKey, tab);
-	const waits =
-		task.status === 'needs-you'
-			? { title: taskActivityText(locale, task), act: openChat, label: 'Open chat' as const }
-			: pr && taskPRWaits(task, byTask)
-				? { title: taskPRStageText(locale, pr), act: () => openPR(), label: 'Open' as const }
-				: null;
-	const threadState = (thread: PRThread) =>
-		thread.resolved ? 'Resolved' : prHanded.includes(thread.id) ? 'Agent fixing' : null;
 	const lasted = (from: string, to: number) =>
 		to - Date.parse(from) < 60_000
 			? t(locale, 'less than a minute')
@@ -198,60 +192,91 @@ function Page(
 						})
 					: lasted(from, to ? Date.parse(to) : now);
 	return (
+		<SummaryPage className={s.status} data-task-status>
+			<section data-overview="status">
+				<h2>{t(locale, 'Status')}</h2>
+				<ol className={s.moments}>
+					{moments.map((moment) => (
+						<li key={moment.phase} data-state={moment.state}>
+							<Glyph
+								name={moment.state === 'passed' ? 'check-pass' : momentGlyphs[moment.phase]}
+								size={15}
+							/>
+							<span>
+								<b>{t(locale, phaseNames[moment.phase])}</b>
+								<small>{span(moment)}</small>
+							</span>
+						</li>
+					))}
+				</ol>
+			</section>
+			{pr && refKey && (
+				<section data-overview="pr">
+					<h2>{t(locale, 'Pull request')}</h2>
+					<ul className={s.facts}>
+						<li>
+							<Glyph name="pr-branch" size={14} />
+							<span>
+								{t(locale, '#{n} into {base}')
+									.replace('{n}', String(pr.number))
+									.replace('{base}', pr.base)}
+							</span>
+						</li>
+						{checks.length > 0 && (
+							<li>
+								<ChecksGlyph state={checksState(checks)} locale={locale} />
+								<span>
+									{t(locale, 'Checks')} {checks.filter(({ state }) => state === 'pass').length}/
+									{checks.length}
+								</span>
+							</li>
+						)}
+					</ul>
+					<div data-size="s">
+						<Button onClick={() => openTaskPR(task, refKey)}>{t(locale, 'Open')}</Button>
+					</div>
+				</section>
+			)}
+		</SummaryPage>
+	);
+}
+
+function Page(props: Props & Pull) {
+	const {
+		task,
+		records,
+		locale,
+		answer,
+		bottomInset,
+		openChat,
+		pr,
+		refKey,
+		detail,
+		failed = false,
+	} = props;
+	const [{ prHanded }] = useTaskState(task),
+		{ byTask, reviews } = useTaskPRs();
+	const url = refKey && task.pullRequests?.[refKey.scopeId]?.url,
+		bots = reviews.filter((row) => row.pr.url === url),
+		people = detail?.summary.reviewers ?? [],
+		threads = [...(detail?.threads ?? [])].sort((a, b) => Number(a.resolved) - Number(b.resolved));
+	const openPR = (tab?: 'comments') => refKey && openTaskPR(task, refKey, tab);
+	const waits =
+		task.status === 'needs-you'
+			? { title: taskActivityText(locale, task), act: openChat, label: 'Open chat' as const }
+			: pr && taskPRWaits(task, byTask)
+				? { title: taskPRStageText(locale, pr), act: () => openPR(), label: 'Open' as const }
+				: null;
+	const threadState = (thread: PRThread) =>
+		thread.resolved ? 'Resolved' : prHanded.includes(thread.id) ? 'Agent fixing' : null;
+	return (
 		<SummaryPage
+			className={s.page}
 			data-task-overview
 			role="tabpanel"
 			aria-label={t(locale, 'Overview')}
 			style={{ paddingBottom: bottomInset + 24 }}>
-			<SummaryColumns
-				side={
-					<>
-						<section data-overview="status">
-							<h2>{t(locale, 'Status')}</h2>
-							<ol className={s.moments}>
-								{moments.map((moment) => (
-									<li key={moment.phase} data-state={moment.state}>
-										<Glyph
-											name={moment.state === 'passed' ? 'check-pass' : momentGlyphs[moment.phase]}
-											size={15}
-										/>
-										<span>
-											<b>{t(locale, phaseNames[moment.phase])}</b>
-											<small>{span(moment)}</small>
-										</span>
-									</li>
-								))}
-							</ol>
-						</section>
-						{pr && refKey && (
-							<section data-overview="pr">
-								<h2>{t(locale, 'Pull request')}</h2>
-								<ul className={s.facts}>
-									<li>
-										<Glyph name="pr-branch" size={14} />
-										<span>
-											{t(locale, '#{n} into {base}')
-												.replace('{n}', String(pr.number))
-												.replace('{base}', pr.base)}
-										</span>
-									</li>
-									{checks.length > 0 && (
-										<li>
-											<ChecksGlyph state={checksState(checks)} locale={locale} />
-											<span>
-												{t(locale, 'Checks')}{' '}
-												{checks.filter(({ state }) => state === 'pass').length}/{checks.length}
-											</span>
-										</li>
-									)}
-								</ul>
-								<div data-size="s">
-									<Button onClick={() => openPR()}>{t(locale, 'Open')}</Button>
-								</div>
-							</section>
-						)}
-					</>
-				}>
+			<div className={s.column}>
 				{waits && (
 					<SummaryBlock title={t(locale, 'Waits for you')} data-overview="waits">
 						<ListRow
@@ -353,7 +378,7 @@ function Page(
 						<p className={s.note}>{t(locale, 'The agent has not answered yet.')}</p>
 					)}
 				</section>
-			</SummaryColumns>
+			</div>
 		</SummaryPage>
 	);
 }

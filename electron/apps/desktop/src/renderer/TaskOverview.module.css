@@ -1,4 +1,21 @@
-/* spec/task-window#overview */
+/* spec/task-window#overview: one column on the line of the composer under it (Conversation.module.css `.composer`). */
+.page {
+	padding-inline: 20px;
+}
+.column {
+	display: flex;
+	flex-direction: column;
+	gap: 26px;
+	max-width: calc(var(--conversation-column-width) - 24px);
+	margin-inline: auto;
+}
+/* spec/task-window#panel-status */
+.status {
+	display: flex;
+	flex-direction: column;
+	gap: 24px;
+	padding: 16px;
+}
 .moments,
 .facts {
 	display: flex;

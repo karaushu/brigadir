@@ -35,7 +35,7 @@ import type { EditorModel } from './editor-model';
 import { evictBuffers, restoreBuffer, touchBuffer, type EvictedEditor } from './editor-buffers';
 import { keepCommitDiff, type CommitDiffEntry } from './commit-diffs';
 import { readSessionState } from './session-read';
-import { opensEditor } from './panel-visibility';
+import { opensEditor, type PanelTab } from './panel-visibility';
 import { draftsOf, trackSurface, untrackSurface } from './task-surface';
 import type { RowsPosition } from './ui/Rows';
 import { useLayoutEffect, useMemo, useReducer, useRef, useSyncExternalStore } from 'react';
@@ -207,7 +207,7 @@ export type TaskState = DocumentTabs & {
 	activeEditor: string | null;
 	/** File tabs whose clean buffer the LRU dropped (editor-buffers.ts); activating one reads the file again. */
 	evictedEditors: Map<string, EvictedEditor>;
-	panel: 'changes' | 'files' | 'prs';
+	panel: PanelTab;
 	selected: string | null;
 	filter: string;
 	mode: string;

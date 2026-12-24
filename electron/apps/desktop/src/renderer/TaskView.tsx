@@ -29,6 +29,7 @@ import { useTabStrip } from './ui/use-tab-strip';
 import { ResizeHandle } from './ui/ResizeHandle';
 import { useSurfaceLayout } from './surface-layout';
 import { panelShortcut, type PanelTab } from './panel-visibility';
+import { TaskStatus } from './TaskOverview';
 import { LayoutSwitch } from './LayoutSwitch';
 import { ToolsButton, ToolsMenu, toolGlyph, toolTabName, useAgentOnTools } from './ToolsMenu';
 import { tabStripStyles } from './ui/TabStrip';
@@ -451,7 +452,11 @@ export function TaskView({
 	);
 	const modules = useWorkspace((state) => state.appearance.modules);
 	// spec/settings-modules-and-onboarding#module-off: with pull requests off a stored `prs` panel shows Changes and comes back with the module, like the browser column.
-	const panel = storedPanel === 'prs' && !modules.pullRequests ? 'changes' : storedPanel;
+	// spec/task-window#panel-status: a main tree is no task, so it has no status.
+	const panel =
+		(storedPanel === 'prs' && !modules.pullRequests) || (storedPanel === 'status' && mainTree)
+			? 'changes'
+			: storedPanel;
 	// spec/diff-and-review#diff-base: switching the base re-reads the changes and the open diff.
 	const settingsBase = useWorkspace((state) => state.appearance.diffBase),
 		diffBase = mainTree ? ('head' as const) : settingsBase;
@@ -3460,7 +3465,7 @@ export function TaskView({
 										hidePanel();
 									}
 								}}>
-								{/* spec/task-window-workspace#layout-switch, spec/task-window#panel: Files · Changes · PR — the panel's own tabs, a capsule over its width. */}
+								{/* spec/task-window-workspace#layout-switch, spec/task-window#panel: Status · Files · Changes · PR — the panel's own tabs, a capsule over its width. */}
 								<div className={styles.panelTabs} data-size="m" data-toast-avoid>
 									<Segments
 										tablist
@@ -3470,6 +3475,15 @@ export function TaskView({
 										value={panel}
 										onChange={(value) => setTask({ panel: value as PanelTab })}
 										options={[
+											...(mainTree
+												? []
+												: [
+														{
+															value: 'status',
+															label: t(locale, 'Status'),
+															icon: <Glyph name="activity" size={12} />,
+														},
+													]),
 											{
 												value: 'files',
 												label: t(locale, 'Files'),
@@ -3497,7 +3511,9 @@ export function TaskView({
 									/>
 								</div>
 								<SurfaceBoundary surface="panel" locale={locale} resetKey={panel}>
-									{panelWindows.includes(panel) ? (
+									{panel === 'status' ? (
+										<TaskStatus task={task} records={records} locale={locale} />
+									) : panelWindows.includes(panel) ? (
 										// spec/task-window#detached-panel: the tab is in a window of its own; here it says so and offers the way back.
 										<PanelEmpty
 											glyph="window-out"

@@ -7,7 +7,7 @@ Work in the workspace repositories as they are. If you create a git worktree you
 A plan you present for approval is read by a person, and Brigadir draws it as a page. Write it as Markdown:
 - Start with a `#` title and one or two plain sentences on what changes for the person who asked. Then use `##` sections. Write it in the person's language.
 - Where a picture explains better than text, add a fenced block with one of the names below. Brigadir draws it in its own style; do not use HTML, Mermaid or ASCII art. Do not repeat a block's content as text.
-- Use only the blocks that help. A small plan is a title, a sentence and plan-steps.
+- Which blocks to use, how many and in what order is your choice; what each is for below is a suggestion, not a limit. A small plan can be just a title, a sentence and plan-steps.
 - Keep names short (up to about 18 characters in a map or a flow) and put the detail after the colon.
 
 Blocks, one item per line. In plan-flow, plan-map and file lines, `+` marks new, `~` changed, and no mark means it stays as it is.
@@ -23,7 +23,7 @@ Guest opens menu
 + Cache: answers first
 ~ Menu API: only on a miss
 ```
-A block diagram of parts and links. Draw it when the logic is hard to follow, when several APIs or services talk to each other, or when there are many steps that touch different parts; leave it out otherwise. It is a still picture, so it must make sense without clicking. Up to 5 lanes in brackets, 2 to 16 parts, then the links between them:
+A block diagram of parts and links. Draw it for anything a person grasps faster as a picture, whatever the subject: a process, states, data, roles, links between services. When to draw it is your call. It is a still picture, so it must make sense without clicking. Up to 5 lanes in brackets, 2 to 16 parts, then the links between them:
 ```plan-map
 [App]
 ~ Menu page: reads the cache

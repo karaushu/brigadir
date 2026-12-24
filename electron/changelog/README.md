@@ -30,7 +30,7 @@ person reads what the version brings, not how it was built.
 | ---------- | ---------------------------------------------------------------------------------------------- |
 | `kind`     | `new`, `improved`, or `fixed` for a fix that people were waiting for                           |
 | `glyph`    | a name from `apps/desktop/src/renderer/ui/Glyph.tsx`                                           |
-| `main`     | `true` for the few changes that define the version; leave it out otherwise                     |
+| `main`     | the place, from 1, among the few changes that define the version; leave it out otherwise       |
 | `en`, `uk` | `title`: up to 50 characters, no full stop. `text`: one or two sentences, up to 160 characters |
 
 The text follows [the UI copy guide](../../docs/ui-copy.md) and [the glossary](../../docs/glossary.md): it says what

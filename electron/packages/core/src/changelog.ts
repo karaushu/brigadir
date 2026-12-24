@@ -4,8 +4,8 @@ export type ChangeKind = 'new' | 'improved' | 'fixed';
 export type ChangeText = { title: string; text: string };
 export type ChangeEntry = {
 	kind: ChangeKind;
-	/** One of the few changes that define the version. */
-	main?: boolean;
+	/** The place, from 1, among the few changes that define the version. */
+	main?: number;
 	/** A `GlyphName` of the renderer. */
 	glyph: string;
 	en: ChangeText;
@@ -29,7 +29,7 @@ export function isChangeEntry(value: unknown): value is ChangeEntry {
 		isRecord(value) &&
 		Object.keys(value).every((key) => ['kind', 'main', 'glyph', 'en', 'uk'].includes(key)) &&
 		changeKinds.includes(value.kind as ChangeKind) &&
-		(value.main === undefined || typeof value.main === 'boolean') &&
+		(value.main === undefined || (Number.isSafeInteger(value.main) && Number(value.main) >= 1)) &&
 		typeof value.glyph === 'string' &&
 		isText(value.en) &&
 		isText(value.uk)

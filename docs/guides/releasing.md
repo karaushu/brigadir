@@ -171,7 +171,7 @@ for as a full build.
 ```sh
 # on main, with every change in
 # bump "version" in electron/apps/desktop/package.json to X.Y.Z
-# read electron/changelog/next once more as one text, mark the main changes, then:
+# read electron/changelog/next once more as one text, order the main changes, then:
 git mv electron/changelog/next electron/changelog/X.Y.Z
 git commit -am "chore(release): X.Y.Z"
 git tag vX.Y.Z

@@ -32,6 +32,7 @@ import {
 	layoutLimits,
 	setupInProgress,
 	brigadirBotId,
+	isCoordinatorChat,
 	botPanelWidth,
 	botCases,
 	casesNeeding,
@@ -325,6 +326,18 @@ export function App() {
 		if (brigadirRoute && brigadirRoute !== brigadirOpened.current) setSettings(false);
 		brigadirOpened.current = brigadirRoute;
 	}, [brigadirRoute]);
+	// spec/coordinator#coordinator-view: a coordinator's chat asked for from anywhere opens on its project's screen.
+	const coordinatorChat = isCoordinatorChat(brigadirRoute?.chat) ? brigadirRoute!.chat! : null;
+	useEffect(() => {
+		if (!coordinatorChat) return;
+		void window.brigadir.readBrigadirChat(coordinatorChat).then(
+			({ meta }) => {
+				if (meta.project && useWorkspace.getState().brigadir?.chat === coordinatorChat)
+					useWorkspace.getState().openCoordinator(meta.project);
+			},
+			() => {}
+		);
+	}, [coordinatorChat]);
 	/** spec/sidebar#rail-sections: the tile's dot — a setup the person began and left unfinished. */
 	const brigadirDot =
 		!!brigadirList?.setups.some(setupInProgress) ||
@@ -1012,6 +1025,13 @@ export function App() {
 	handlers.current = { openTask, taskMenu };
 	const openTaskStable = useCallback((task: AgentTask) => handlers.current.openTask(task), []),
 		taskMenuStable = useCallback((task: AgentTask) => handlers.current.taskMenu(task), []);
+	/** Settings on a tab, at a module or a setting a chat's card names. */
+	const openSettingsAt = (target: { tab: SettingsTab; setting?: string; module?: 'slack' }) => {
+		setSettingsTarget(
+			target.module ? { module: target.module } : target.setting ? { setting: target.setting } : {}
+		);
+		setSettings(target.tab);
+	};
 	const projectMenu = (id: string) => {
 		void window.brigadir
 			.projectMenu(id)
@@ -1030,8 +1050,8 @@ export function App() {
 					}
 				}
 				if (action === 'new-task') showNew(id);
-				// spec/settings-modules-and-onboarding#project-chat
-				if (action === 'ask') useWorkspace.getState().openBrigadir(null, undefined, id);
+				// spec/coordinator#coordinator-view
+				if (action === 'coordinator') useWorkspace.getState().openCoordinator(id);
 				if (action === 'main-tree') await useWorkspace.getState().openMainTree(id, null);
 				if (action === 'removed') setNewProject(null);
 				await load();
@@ -2004,7 +2024,6 @@ export function App() {
 														slot={botIndex}
 														chat={brigadirRoute.bot === botView.bot.id ? brigadirRoute.chat : null}
 														ask={brigadirRoute.ask ?? null}
-														scope={brigadirRoute.chat ? null : (brigadirRoute.project ?? null)}
 														request={brigadirRoute.tab ?? null}
 														project={activeProject?.name ?? workspace?.projects[0]?.name ?? null}
 														projects={workspace?.projects ?? []}
@@ -2025,16 +2044,7 @@ export function App() {
 															if (owner === brigadirBotId) openBrigadir(chat, ask);
 															else useWorkspace.getState().openBot(owner, chat);
 														}}
-														onOpenSettings={(target) => {
-															setSettingsTarget(
-																target.module
-																	? { module: target.module }
-																	: target.setting
-																		? { setting: target.setting }
-																		: {}
-															);
-															setSettings(target.tab);
-														}}
+														onOpenSettings={openSettingsAt}
 														onOpenTask={(key) =>
 															useWorkspace.getState().selectTask(key.projectId, key.id)
 														}
@@ -2150,6 +2160,7 @@ export function App() {
 												onStatus={setStatusFilter}
 												quietRuns={quietRuns}
 												prs={railPRs}
+												onOpenSettings={openSettingsAt}
 											/>
 										</SurfaceBoundary>
 									) : (

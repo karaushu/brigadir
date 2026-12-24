@@ -74,7 +74,8 @@ export class ProjectViews {
 		return write;
 	}
 	async save(projectId: string, view: ProjectView) {
-		if (!isKey(projectId) || !isProjectView(view)) throw new Error('Invalid view');
+		if (!isKey(projectId) || !isProjectView(view) || (projectId === '*' && view === 'coordinator'))
+			throw new Error('Invalid view');
 		return (await this.write((doc) => ({ ...doc, views: { ...doc.views, [projectId]: view } })))
 			.views;
 	}

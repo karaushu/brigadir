@@ -220,7 +220,9 @@ Names" category of STE.
 | Active workers | Активні воркери | The tooltip of the number next to the helmet. | |
 | A worker is waiting for you | Воркер чекає на тебе | The second line of a foreman card. | |
 | In the background · {count} | У фоні · {count} | Background commands of a task. | |
-| Project view | Вигляд проєкту | `Route` or `Team`. | |
+| Project view | Вигляд проєкту | `Coordinator`, `Route` or `Team`. | |
+| Coordinator | Координатор | The agent that knows a project's tasks and its permanent chat; it assigns work and never writes code. | «Бригадир» (Brigadir itself or a crew's foreman), «Менеджер» |
+| Now | Зараз | The coordinator's list: what waits for the person, runs, is next and was completed today. | «Статус» |
 | Route | Маршрут | The project's tasks by stage: plan, work, review, PR and CI, merge. | «Пайплайн», «Етапи» |
 | Team | Команда | The project's tasks by who works on them: the person and the bots. | «Дошка», «Канбан» |
 | Your tasks | Твої задачі | The person's place in the team. | |

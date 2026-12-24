@@ -135,6 +135,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	// spec/remote-access-and-mobile#phone-bots: read and write in the bots' chats, answer their requests and cards; what sets up stays shut.
 	readBrigadirChat: 'allow',
 	createBrigadirChat: (a) => a[0] === null,
+	openCoordinator: 'deny',
 	sendBrigadirChat: (a) => Array.isArray(a[2]) && a[2].length === 0,
 	readBrigadirSlashCatalog: 'deny',
 	stopBrigadirChat: 'allow',

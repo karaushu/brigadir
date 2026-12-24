@@ -51,7 +51,6 @@ type State = {
 		bot: string;
 		chat: string | null;
 		ask?: string;
-		project?: string;
 		/** spec/bots#panel: the panel opens on this tab once (`Bot settings`, `Brigadir memory`); `lit` — the memory entry `Open memory` came for. */
 		tab?: { tab: BotPanelTab; lit?: string | null; at: number };
 		/** spec/bots#all-bots: the All bots column is open. */
@@ -59,7 +58,10 @@ type State = {
 		/** spec/bots#case-page: the case in the main area, in place of a chat. */
 		case?: string;
 	} | null;
-	openBrigadir(chat?: string | null, ask?: string, project?: string): void;
+	openBrigadir(chat?: string | null, ask?: string): void;
+	/** spec/coordinator#coordinator-view: the project's screen on its coordinator; `ask` — a message to send there. */
+	coordinator: { project: string; ask?: string; at: number } | null;
+	openCoordinator(project: string, ask?: string): void;
 	/** spec/bots#sidebar: a bot's chat (null — its first-chat screen), optionally with its panel on a tab. */
 	openBot(bot: string, chat?: string | null, tab?: BotPanelTab, lit?: string | null): void;
 	openAllBots(): void;
@@ -157,7 +159,12 @@ export const useWorkspace = create<State>((set, get) => ({
 			todo: null,
 			slack: null,
 		})),
-	openBrigadir: (chat, ask, project) =>
+	coordinator: null,
+	openCoordinator: (project, ask) => {
+		get().selectProject(project);
+		set({ coordinator: { project, at: Date.now(), ...(ask ? { ask } : {}) } });
+	},
+	openBrigadir: (chat, ask) =>
 		set((state) => ({
 			brigadir: {
 				bot: brigadirBotId,
@@ -168,7 +175,6 @@ export const useWorkspace = create<State>((set, get) => ({
 							: null
 						: chat,
 				...(ask ? { ask } : {}),
-				...(project ? { project } : {}),
 			},
 			todo: null,
 			selectedTask: null,

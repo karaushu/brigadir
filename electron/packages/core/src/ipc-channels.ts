@@ -704,6 +704,14 @@ export const ipcTable = {
 		arity: 1,
 		validate: (a) => a.length === 1 && (a[0] === null || isId(a[0])),
 	},
+	// spec/coordinator#coordinator-chat: the project's permanent chat, made on the first call; its decision cards are brought up to date.
+	openCoordinator: {
+		kind: 'invoke',
+		channel: 'brigadir:coordinator',
+		class: 'client',
+		arity: 1,
+		validate: (a) => a.length === 1 && isId(a[0]),
+	},
 	sendBrigadirChat: {
 		kind: 'invoke',
 		channel: 'brigadir:send',
@@ -2350,7 +2358,8 @@ export const ipcTable = {
 		channel: 'project-views:save',
 		class: 'remote',
 		arity: 2,
-		validate: (a) => a.length === 2 && (a[0] === '*' || isId(a[0])) && isProjectView(a[1]),
+		validate: (a) =>
+			a.length === 2 && isProjectView(a[1]) && (a[0] === '*' ? a[1] !== 'coordinator' : isId(a[0])),
 	},
 	readProjectModes: {
 		kind: 'invoke',

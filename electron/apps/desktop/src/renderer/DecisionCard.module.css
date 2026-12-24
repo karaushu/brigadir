@@ -1,0 +1,7 @@
+/* spec/coordinator#coordinator-decisions: the task's question or plan in the log; ui/SessionInputs keeps the card's look. */
+.card {
+	margin: 2px 0 0;
+}
+.card > section {
+	margin-inline: 0;
+}

@@ -34,7 +34,11 @@ export function Question({
 	touch = false,
 	skip = true,
 	body,
+	title,
+	aside,
 }: {
+	/** spec/coordinator#coordinator-decisions: who asks, in place of the word `Question`, which goes under it. */ title?: string;
+	/** The head's right end: a button. */ aside?: ReactNode;
 	/** spec/chat-turns-plans-and-questions#question-card: the question as Markdown, rendered by the caller (the chat's MarkdownBlock, the phone's card Markdown); plain text without it. */ body?: ReactNode;
 	/** «Skip»: a crew question on the phone (spec/crew#attention) has no skip — the worker waits for an answer. */ skip?: boolean;
 	/** spec/remote-access-and-mobile#phone-app: the phone's card — each option a card of 56, 44 buttons that share the footer, no key hint. */ touch?: boolean;
@@ -74,8 +78,12 @@ export function Question({
 					</span>
 				) : (
 					<span className={styles.heading}>
-						<strong>{t(locale, 'Question')}</strong>
-						{question.header && <small>{question.header}</small>}
+						<strong>{title ?? t(locale, 'Question')}</strong>
+						{(title || question.header) && (
+							<small>
+								{[title && t(locale, 'Question'), question.header].filter(Boolean).join(' · ')}
+							</small>
+						)}
 					</span>
 				)}
 				{/* spec/autonomy#stop-list: a question about a stop list entry says so; it reaches the person at every level. */}
@@ -91,6 +99,7 @@ export function Question({
 					</Badge>
 				)}
 				{waited && !touch && <span className={styles.waited}>{waited}</span>}
+				{aside}
 			</header>
 			{body ? <div className={styles.text}>{body}</div> : <h3>{question.question}</h3>}
 			<div className={styles.options}>

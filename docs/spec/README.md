@@ -10,6 +10,8 @@ today, one file per area. Start with [Overview](overview.md).
 - [Projects and board](projects-and-board.md): projects as sets of git roots (monorepo scope, repo selection, custom
   and external folders, read-only scope, project knowledge, project icon) and the project screen with the task board,
   the all-projects board and PR mode.
+- [Coordinator](coordinator.md): the agent that knows a project's tasks, its permanent chat on the project screen, the
+  cards with what the tasks ask the person, and `Now`, the list of what waits, runs and is next.
 - [Tasks](tasks.md): task model and states, launch sheet and fast start, isolation and worktree preparation, locks and
   conflicts, backlog, relay to a new task, live agents popup, worktree cleanup, archive with its old branches and worktrees, agent-created tasks and quick
   tasks from the main tree.

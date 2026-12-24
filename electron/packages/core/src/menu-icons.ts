@@ -240,7 +240,7 @@ export const commandMenuIcons = {
 /** A project row of the sidebar. */
 export const projectMenuIcons = {
 	'new-task': 'task-new',
-	ask: 'helmet-chat',
+	coordinator: 'helmet-chat',
 	'main-tree': 'editor',
 	knowledge: 'knowledge',
 	icon: 'image',

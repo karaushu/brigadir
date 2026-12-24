@@ -462,15 +462,22 @@ export class SidebarMenus {
 		id: string,
 		client: Client
 	): Promise<
-		'new-task' | 'ask' | 'main-tree' | 'knowledge' | 'icon' | 'review-notes' | 'removed' | null
+		| 'new-task'
+		| 'coordinator'
+		| 'main-tree'
+		| 'knowledge'
+		| 'icon'
+		| 'review-notes'
+		| 'removed'
+		| null
 	> {
 		const project = await (await SessionStore.at(this.dataDir)).project(id);
 		const action = await this.choose(
 			client,
 			[
 				{ id: 'new-task', label: 'New task' },
-				// spec/settings-modules-and-onboarding#project-chat: a quick read-only chat about this project in the Brigadir section.
-				{ id: 'ask', label: 'Ask about the project…' },
+				// spec/coordinator#coordinator-view
+				{ id: 'coordinator', label: 'Coordinator' },
 				// spec/task-window#repo-line: the main tree's way in; the sidebar has no Repos block.
 				{ id: 'main-tree', label: 'Open main tree' },
 				{ id: 'knowledge', label: 'Project knowledge…' },
@@ -487,7 +494,7 @@ export class SidebarMenus {
 		);
 		if (
 			action === 'new-task' ||
-			action === 'ask' ||
+			action === 'coordinator' ||
 			action === 'main-tree' ||
 			action === 'knowledge' ||
 			action === 'icon' ||

@@ -24,7 +24,7 @@ import {
 	type NotificationPreferences,
 } from './notifications';
 import { defaultKeymap, isKeymapSettings, type KeymapSettings } from './keymap';
-import { isProjectView, type ProjectView } from './board';
+import { isTaskView, type TaskView } from './board';
 import { defaultTaskColumns, isTaskColumns, type TaskColumns } from './task-layout';
 import { defaultModules, isAppModules, type AppModules } from './modules';
 import { defaultSlackSettings, isSlackSettings, type SlackSettings } from './slack';
@@ -140,7 +140,7 @@ export function isEditorSettings(value: unknown): value is EditorSettings {
 	);
 }
 /** spec/settings-modules-and-onboarding#settings-keys: `projects.defaultView` for projects without a saved view; `onboarding.completedVersion` null shows the intro. */
-export type ProjectDefaults = { defaultView: ProjectView };
+export type ProjectDefaults = { defaultView: TaskView };
 export type OnboardingState = { completedVersion: number | null };
 export const onboardingVersion = 1;
 /** spec/composer-steering-queue-and-ghost#ghost-headless, spec/appearance#evolution-redesign: the Helper agent — who writes every short one-off text (summaries, commit and PR texts, branch
@@ -387,7 +387,7 @@ export function isAppSettings(value: unknown): value is AppSettings {
 		isAppModules(value.modules) &&
 		isRecord(value.projects) &&
 		Object.keys(value.projects).length === 1 &&
-		isProjectView(value.projects.defaultView) &&
+		isTaskView(value.projects.defaultView) &&
 		isKeymapSettings(value.keymap) &&
 		isRecord(value.onboarding) &&
 		Object.keys(value.onboarding).length === 1 &&

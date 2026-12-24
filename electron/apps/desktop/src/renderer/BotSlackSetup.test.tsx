@@ -89,7 +89,6 @@ it('shows setup only in the selected bot’s own chats, including before its fir
 					slack={{ state: 'Offline', enabled: true }}
 					ask={null}
 					project={null}
-					scope={null}
 					projects={[]}
 					onOpenChat={() => {}}
 					onOpenSettings={() => {}}

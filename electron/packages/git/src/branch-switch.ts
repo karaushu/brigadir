@@ -35,6 +35,8 @@ export async function switchBranches(
 		'%(upstream:short)',
 		'%(upstream:track,nobracket)',
 		'%(worktreepath)',
+		'%(committerdate:unix)',
+		'%(symref:short)',
 	].join(FIELD);
 	const [out, current, here] = await Promise.all([
 		gitText(path, [
@@ -50,8 +52,10 @@ export async function switchBranches(
 	]);
 	const local: SwitchBranch[] = [],
 		remote: SwitchBranch[] = [];
+	const heads = new Set<string>();
 	for (const line of out.split('\n')) {
-		const [ref, name, upstream, track, worktree] = line.split(FIELD);
+		const [ref, name, upstream, track, worktree, time, symref] = line.split(FIELD);
+		if (ref?.endsWith('/HEAD') && symref) heads.add(symref);
 		if (!ref || !name || ref.endsWith('/HEAD')) continue;
 		const isRemote = ref.startsWith('refs/remotes/'),
 			ahead = Number(/ahead (\d+)/.exec(track ?? '')?.[1] ?? 0),
@@ -70,8 +74,12 @@ export async function switchBranches(
 			gone: track === 'gone',
 			worktree: elsewhere,
 			worktreeTask: null,
+			updatedAt: Number(time) * 1000,
+			isDefault: false,
 		});
 	}
+	for (const branch of [...local, ...remote])
+		branch.isDefault = heads.has(branch.remote ? branch.name : (branch.upstream ?? ''));
 	const names = new Set(local.map((branch) => branch.name));
 	return {
 		current: current || null,

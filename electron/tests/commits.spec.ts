@@ -164,12 +164,12 @@ test('commit strip is one row that opens the dialog, which generates explicitly,
 		// A stale review fails before any commit; the dialog reads the list again and the next Commit takes it.
 		await writeFile(join(repo, 'task.txt'), 'baseline\ntask change\nnew edit\n');
 		const failures = await alerts.count();
-		await dialog.getByRole('button', { name: 'Commit 1' }).click();
+		await dialog.getByRole('button', { name: 'Commit 2 files' }).click();
 		await expect.poll(() => alerts.count()).toBeGreaterThan(failures);
 		expect(await git('log', '-1', '--format=%s')).toBe('Initial');
 		await expect(message).toHaveValue('Commit: reviewed text\n\nIncludes the earlier change.');
 		await expect(basket).toContainText('+3');
-		await dialog.getByRole('button', { name: 'Commit 1' }).click();
+		await dialog.getByRole('button', { name: 'Commit 2 files' }).click();
 		await expect(dialog).toHaveCount(0);
 		await expect
 			.poll(() => git('log', '-1', '--format=%B'))
@@ -221,10 +221,11 @@ test('commit dialog splits with the agent, moves a file and commits the baskets 
 		await expect(dialog.locator('[data-basket]')).toHaveCount(1);
 		await expect(basket('C1').getByRole('textbox')).toHaveValue('Printer labels');
 		await expect(basket('C1').getByRole('listitem')).toHaveCount(3);
-		await expect(dialog.getByRole('button', { name: 'Commit 1' })).toBeEnabled();
+		await expect(dialog.getByRole('button', { name: 'Commit 3 files' })).toBeEnabled();
 		await page.screenshot({ path: info.outputPath('commit-dialog-first.png') });
 		// The agent proposes one commit per file (the fixture); Undo (⌘Z) brings the person's basket back.
-		await dialog.getByRole('button', { name: 'Split with the agent' }).click();
+		await dialog.getByRole('button', { name: 'Several commits' }).click();
+		await page.getByRole('menuitem', { name: /^Split with the agent/ }).click();
 		await expect(dialog.locator('[data-basket]')).toHaveCount(3);
 		await expect(basket('C2').getByRole('textbox')).toHaveValue('Update b.txt');
 		await expect(basket('C2')).toContainText('Only b.txt changes here.');
@@ -233,7 +234,8 @@ test('commit dialog splits with the agent, moves a file and commits the baskets 
 		await page.keyboard.press('ControlOrMeta+z');
 		await expect(dialog.locator('[data-basket]')).toHaveCount(1);
 		await expect(basket('C1').getByRole('textbox')).toHaveValue('Printer labels');
-		await dialog.getByRole('button', { name: 'Split with the agent' }).click();
+		await dialog.getByRole('button', { name: 'Several commits' }).click();
+		await page.getByRole('menuitem', { name: /^Split with the agent/ }).click();
 		await expect(dialog.locator('[data-basket]')).toHaveCount(3);
 		// b.txt joins C1 through «Move 1 to»; C2 is left empty and is skipped.
 		await dialog.getByRole('checkbox', { name: 'Select b.txt' }).check();

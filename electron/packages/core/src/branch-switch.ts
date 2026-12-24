@@ -13,6 +13,8 @@ export type SwitchBranch = {
 	upstream: string | null;
 	gone: boolean;
 	worktree: string | null;
+	/** The time of its last commit, ms. */ updatedAt: number;
+	/** The remote's default branch, or the local one that follows it. */ isDefault: boolean;
 	/** The task whose worktree holds the branch, when it is one of ours. */ worktreeTask:
 		string | null;
 };

@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import {
 	commitCount,
 	fileCount,
-	relativeAge,
+	updatedAgo,
 	t,
 	type AgentTask,
 	type BranchList,
@@ -152,8 +152,11 @@ export function MergeDialog({
 						onPointerMove={() => setActive(offset + index)}
 						onMouseDown={(event) => event.preventDefault()}
 						onClick={() => void pick(branch)}>
-						<span>{branch.name}</span>
-						<small>{relativeAge(locale, new Date(branch.updatedAt).toISOString())}</small>
+						<Glyph name="sidebar-branch" size={15} />
+						<span>
+							<b>{branch.name}</b>
+							<small>{updatedAgo(locale, branch.updatedAt)}</small>
+						</span>
 					</div>
 				))}
 			</>
@@ -176,22 +179,22 @@ export function MergeDialog({
 				<h2 id="merge-title">
 					{t(
 						locale,
-						step === 'confirm' ? 'Merge into a repo outside the worktree?' : 'Merge a branch'
-					)}
+						step === 'confirm'
+							? 'Merge into a repo outside the worktree?'
+							: from
+								? 'Merge {branch}'
+								: 'Merge a branch'
+					).replace('{branch}', from ?? '')}
+					<span className={styles.note}>
+						{step === 'confirm'
+							? repoName
+							: `${t(locale, 'into {branch}').replace('{branch}', into)} · ${repoName}`}
+					</span>
 				</h2>
-				<span className={styles.repo}>{repoName}</span>
 				<PopupClose locale={locale} close={close} />
 			</header>
 			{step === 'pick' && (
 				<div className={styles.body}>
-					<label className={styles.label}>{t(locale, 'Into')}</label>
-					<div className={styles.fixed} aria-readonly="true">
-						<span>{into}</span>
-						<small>{t(locale, 'current')}</small>
-					</div>
-					<label className={styles.label} htmlFor="merge-search">
-						{t(locale, 'What to merge')}
-					</label>
 					{from && !query ? (
 						<button
 							type="button"
@@ -201,6 +204,7 @@ export function MergeDialog({
 								setPreview(null);
 								setSearchFocus((value) => value + 1);
 							}}>
+							<Glyph name="sidebar-branch" size={15} />
 							<span>{from}</span>
 							<Glyph name="close" size={10} />
 						</button>
@@ -215,6 +219,7 @@ export function MergeDialog({
 									aria-expanded="true"
 									aria-controls="merge-branches"
 									aria-activedescendant={flat.length ? `merge-branch-${active}` : undefined}
+									aria-label={t(locale, 'What to merge')}
 									placeholder={t(locale, 'Search branches')}
 									value={query}
 									onChange={(event) => {
@@ -289,7 +294,7 @@ export function MergeDialog({
 				</p>
 			)}
 			<footer className={styles.footer}>
-				<Button onClick={close} disabled={busy}>
+				<Button variant="ghost" onClick={close} disabled={busy}>
 					{t(locale, 'Cancel')}
 				</Button>
 				{step === 'pick' ? (

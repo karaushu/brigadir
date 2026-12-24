@@ -63,10 +63,66 @@
 	color: var(--fg3);
 	font-size: var(--text-12-5);
 }
-/* spec/git#commit-dialog: the files in a 222 px box on the left, the commits 12 px to their right. */
+/* spec/git#commit-dialog, the short form: a repo's message over its files, whose rows run edge to edge of the dialog. */
+.short {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	margin-bottom: -10px;
+}
+.shortCommit {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+}
+.shortHead,
+.tools {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.shortHead b {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-12);
+	font-weight: 600;
+	color: var(--fg2);
+}
+.shortMessage {
+	min-height: 40px;
+	max-height: 200px;
+	resize: none;
+	field-sizing: content;
+	padding: 10px 12px;
+	border-radius: 10px;
+	font-size: var(--text-13);
+	line-height: 19px;
+}
+.shortMessage[data-one] {
+	min-height: 84px;
+}
+.shortMessage[data-invalid] {
+	box-shadow: inset 0 0 0 1.5px var(--red);
+}
+.shortFiles {
+	display: flex;
+	flex-direction: column;
+	margin: 0 -18px;
+}
+.shortNote {
+	display: flex;
+	padding-bottom: 6px;
+}
+.short .file {
+	padding: 0 18px;
+}
+/* The baskets: the files in a 288 px box on the left, the commits 12 px to their right. */
 .two {
 	display: grid;
-	grid-template-columns: 222px minmax(0, 1fr);
+	grid-template-columns: 288px minmax(0, 1fr);
 	gap: 12px;
 	align-items: start;
 }
@@ -112,15 +168,16 @@
 	font-size: var(--text-10-5);
 	color: var(--fg3);
 }
-/* A row across the box, 26 px, 12.5 (rule 15: it hovers whole — its open button covers the row, the checkbox stays above it). */
+/* A row of two lines, 44 px, 13 / 500 over its folder (rule 15: it hovers whole — its open button covers the row, the checkbox stays above it). */
 .file {
 	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	height: 26px;
+	height: 44px;
+	flex: none;
 	padding: 0 8px 0 10px;
-	font-size: var(--text-12-5);
+	font-size: var(--text-13);
 	color: var(--fg);
 	min-width: 0;
 }
@@ -143,6 +200,9 @@
 	gap: 8px;
 	cursor: default;
 }
+.fileOpen:hover {
+	background: none;
+}
 .fileOpen::after {
 	content: '';
 	position: absolute;
@@ -151,9 +211,19 @@
 .fileOpen:focus-visible::after {
 	box-shadow: var(--ring-soft-in);
 }
+.file[data-roomy] {
+	gap: 10px;
+	height: 48px;
+}
+.fileName {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
 .name {
-	flex: none;
-	max-width: 62%;
+	font-weight: 500;
+	line-height: 18px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
@@ -162,13 +232,12 @@
 	color: var(--fg3);
 }
 .dir {
-	flex: 1;
-	min-width: 0;
+	line-height: 16px;
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;
-	color: var(--fg3);
-	font-size: var(--text-11);
+	color: var(--fg2);
+	font-size: var(--text-12);
 }
 /* The basket mark C1…Cn: accent on the active basket, green once committed, red when its commit failed. */
 .tag {

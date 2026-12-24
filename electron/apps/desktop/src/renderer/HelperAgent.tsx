@@ -390,7 +390,7 @@ export function HelperSplit({
 	state: ReturnType<typeof useHelperRun>;
 	disabled?: boolean;
 	label: string;
-	title?: string;
+	title?: string | undefined;
 	onClick(): void;
 	children?: ReactNode;
 }) {

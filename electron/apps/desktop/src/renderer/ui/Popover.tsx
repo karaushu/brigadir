@@ -666,6 +666,7 @@ export function MenuItem({
 	danger = false,
 	hands = false,
 	keepOpen = false,
+	roomy = false,
 	keyshortcuts,
 	title,
 	onSelect,
@@ -685,6 +686,7 @@ export function MenuItem({
 	danger?: boolean;
 	/** The row opens its own surface, so focus does not go back to the anchor. */ hands?: boolean;
 	keepOpen?: boolean;
+	/** A tall row of two lines with the check at its end (spec/git#branch-picker). */ roomy?: boolean;
 	keyshortcuts?: string | undefined;
 	title?: string | undefined;
 	onSelect(): void;
@@ -706,6 +708,7 @@ export function MenuItem({
 				tabIndex={-1}
 				className={s.item}
 				data-danger={danger || undefined}
+				data-roomy={roomy || undefined}
 				onPointerMove={(event) => {
 					if (document.activeElement !== event.currentTarget)
 						event.currentTarget.focus({ preventScroll: true });
@@ -715,9 +718,11 @@ export function MenuItem({
 					if (!keepOpen) close('select');
 					onSelect();
 				}}>
-				<span className={s.tick} aria-hidden="true">
-					{checked && <Glyph name="tick" size={11} />}
-				</span>
+				{!roomy && (
+					<span className={s.tick} aria-hidden="true">
+						{checked && <Glyph name="tick" size={11} />}
+					</span>
+				)}
 				{icon && <span className={s.icon}>{icon}</span>}
 				<span className={s.label}>
 					{children}
@@ -725,6 +730,11 @@ export function MenuItem({
 				</span>
 				{tail !== undefined && <span className={s.tail}>{tail}</span>}
 				{kbd && <kbd className={s.kbd}>{kbd}</kbd>}
+				{roomy && checked && (
+					<span className={s.endTick} aria-hidden="true">
+						<Glyph name="check-pass" size={14} />
+					</span>
+				)}
 			</button>
 			{reason && <p className={s.reason}>{reason}</p>}
 		</>

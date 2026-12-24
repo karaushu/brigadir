@@ -165,7 +165,7 @@ test('a merge stopped with conflicts walks the Conflicts dialog and the three co
 		await dark(false);
 
 		// A side for a whole file; the file deleted on the other side is kept.
-		await row('notes.md').getByRole('button', { name: 'Accept theirs', exact: true }).click();
+		await row('notes.md').getByRole('radio', { name: 'Theirs', exact: true }).click();
 		await expect(row('notes.md')).toContainText('Theirs');
 		await row('gone.ts').getByRole('button', { name: 'Keep the file', exact: true }).click();
 		await expect(row('gone.ts')).toContainText('Kept');
@@ -237,7 +237,7 @@ test('a merge stopped with conflicts walks the Conflicts dialog and the three co
 		await expect(row('notes.md')).toContainText('1 conflict');
 		await expect(resume).toBeDisabled();
 		expect(await readFile(join(repo, 'notes.md'), 'utf8')).toContain('<<<<<<<');
-		await row('notes.md').getByRole('button', { name: 'Accept yours', exact: true }).click();
+		await row('notes.md').getByRole('radio', { name: 'Yours', exact: true }).click();
 		await expect(row('notes.md')).toContainText('Yours');
 		await expect(progress).toHaveText('All 3 resolved');
 

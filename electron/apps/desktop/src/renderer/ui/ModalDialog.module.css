@@ -1,5 +1,5 @@
-/* spec/appearance#dialogs: a modal card — --card, radius 14, --pop-shadow; a 48 header (14/600 and Esc, rule 14) over a hairline,
-   a 13/18 body 16 18 18, a 56 footer under a hairline. Width and the distance from the top come from the caller. */
+/* spec/appearance#dialogs: a modal card — --card, radius 14, --pop-shadow; a 48 header (14/600 and Esc, rule 14) without a line,
+   a 13/18 body 4 18 18, a 56 footer under a hairline. Width and the distance from the top come from the caller. */
 .dialog {
 	width: min(var(--modal-w, 460px), calc(100vw - 48px));
 	max-height: calc(100vh - var(--modal-top, 96px) - 24px);
@@ -28,7 +28,9 @@
 	gap: 8px;
 	min-height: 48px;
 	box-sizing: border-box;
-	padding: 8px 10px 8px 18px;
+	padding: 10px 10px 6px 18px;
+}
+.dialog:is([data-large], [data-divided]) .header {
 	box-shadow: inset 0 -0.5px 0 var(--hair);
 }
 .header:has(> .back) {
@@ -68,7 +70,7 @@
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
-	padding: 16px 18px 18px;
+	padding: 4px 18px 18px;
 	font-size: var(--text-13);
 	line-height: 18px;
 }
@@ -138,7 +140,11 @@
 	white-space: normal;
 	line-height: 17px;
 }
+.dialog[data-divided] .header {
+	padding: 8px 10px 8px 18px;
+}
 .dialog[data-divided] .body {
 	display: block;
+	padding-top: 16px;
 	overscroll-behavior: contain;
 }

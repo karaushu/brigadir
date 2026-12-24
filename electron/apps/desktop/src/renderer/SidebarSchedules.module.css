@@ -1,39 +1,4 @@
-/* spec/notifications-slack-notes-and-schedules#schedules, canvas R3: a schedule row is the task row (rule 17); its Run now · Pause · ⋯ rise over it on hover or focus,
-   above the row's stretched button (rule 15), S 20 in the title line. A paused name is fg2. */
-.row {
-	position: relative;
-}
-.actions {
-	position: absolute;
-	top: 3px;
-	right: 6px;
-	z-index: 1;
-	display: none;
-	align-items: center;
-	gap: 2px;
-}
-.row:hover .actions,
-.row:focus-within .actions {
-	display: inline-flex;
-}
-.actions > button {
-	width: 20px;
-	height: 20px;
-}
-/* The title ends before the risen actions: three 20 px buttons, 2 px gaps and 6 px from the edge, less the row's 12 px right
-   padding, plus a 4 px gap — the ellipsis, not the buttons, takes the end of a long name. */
-.row:is(:hover, :focus-within) .head {
-	padding-right: 62px;
-}
-.row [data-paused] {
-	color: var(--fg2);
-}
-.row[data-state='ask'] > button:not([aria-pressed='true']) {
-	background: var(--amber-soft);
-}
-.row[data-state='ask'] > button:not([aria-pressed='true']):hover {
-	background: color-mix(in srgb, var(--amber) 18%, transparent);
-}
+/* spec/notifications-slack-notes-and-schedules#schedule-ui: the list without schedules. */
 .empty {
 	display: flex;
 	flex-direction: column;

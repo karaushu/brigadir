@@ -63,6 +63,10 @@ export function ListRow({
 	stateTone,
 	text,
 	note,
+	mark,
+	actions,
+	dim,
+	waiting,
 	selected,
 	onClick,
 	onContextMenu,
@@ -75,13 +79,19 @@ export function ListRow({
 	stateTone?: 'accent' | 'amber' | 'red' | undefined;
 	text?: string | undefined;
 	note?: ReactNode;
+	/** At the end of the title's line: how the last run went. */ mark?:
+		{ name: GlyphName; tone: string } | undefined;
+	/** Size S buttons that take the mark's place on hover and focus. */ actions?: ReactNode;
+	/** The title in --fg2: a paused schedule. */ dim?: boolean;
+	/** The row waits for the person: a soft amber ground. */ waiting?: boolean;
 	selected: boolean;
 	onClick(): void;
 	onContextMenu?: MouseEventHandler<HTMLButtonElement>;
 } & { [key: `data-${string}`]: string | undefined }) {
-	return (
+	const row = (
 		<button
 			className={s.row}
+			data-waiting={waiting || undefined}
 			aria-pressed={selected}
 			title={title}
 			onClick={onClick}
@@ -89,7 +99,14 @@ export function ListRow({
 			{...data}>
 			<StatusTile size="xs" glyph={glyph} tone={selected && tone === 'neutral' ? 'accent' : tone} />
 			<span className={s.copy}>
-				<span className={s.title}>{title}</span>
+				<span className={s.line} data-dim={dim || undefined}>
+					<span className={s.title}>{title}</span>
+					{mark && (
+						<span className={s.mark} style={{ color: mark.tone }}>
+							<Glyph name={mark.name} size={14} />
+						</span>
+					)}
+				</span>
 				{(state || text) && (
 					<span className={s.text}>
 						{state && <b data-tone={stateTone}>{state}</b>}
@@ -100,5 +117,15 @@ export function ListRow({
 				{note && <span className={s.note}>{note}</span>}
 			</span>
 		</button>
+	);
+	return actions ? (
+		<div className={s.wrap}>
+			{row}
+			<span className={s.actions} data-size="s">
+				{actions}
+			</span>
+		</div>
+	) : (
+		row
 	);
 }

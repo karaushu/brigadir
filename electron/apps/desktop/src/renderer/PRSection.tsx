@@ -36,7 +36,7 @@ import { Button, Choice, IconButton, StatusIcon } from './ui/Controls';
 import { EmptyState } from './ui/EmptyState';
 import { Glyph } from './ui/Glyph';
 import { ListRow } from './ui/ListCard';
-import { SummaryBlock, SummaryColumns, SummaryPage } from './ui/SummaryPage';
+import { SummaryBlock, SummaryColumns, SummaryFact, SummaryPage } from './ui/SummaryPage';
 import { Delayed, SkeletonText } from './ui/Loading';
 import { BotIcon } from './ui/ProjectIcon';
 import { repoName } from './ui/RepoPicker';
@@ -329,21 +329,13 @@ function Idle({ prs, groups, workspace, locale }: Props) {
 	const side = (entry: QueueEntry, at: string) => {
 		const why = queueReason(locale, entry);
 		return (
-			<button
+			<SummaryFact
 				key={sectionKey(sectionPR(entry.item))}
-				type="button"
-				className={s.fact}
-				onClick={() => open(entry)}>
-				<QueueMark entry={entry} />
-				<span>
-					<b>
-						{why.text} · #{entry.item.pr.number}
-					</b>
-					<small>
-						{entry.item.pr.title} · {relativeAge(locale, at, now)}
-					</small>
-				</span>
-			</button>
+				mark={<QueueMark entry={entry} />}
+				title={`${why.text} · #${entry.item.pr.number}`}
+				note={`${entry.item.pr.title} · ${relativeAge(locale, at, now)}`}
+				onClick={() => open(entry)}
+			/>
 		);
 	};
 	return (

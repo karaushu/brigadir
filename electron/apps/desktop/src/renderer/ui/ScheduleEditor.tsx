@@ -1,4 +1,4 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useId, useMemo, useState, type ReactNode } from 'react';
 import {
 	clockMinutes,
 	describeRule,
@@ -20,6 +20,7 @@ import {
 import { Button, Popup, Segments, Stepper, Switch } from './Controls';
 import { TextInput } from './Input';
 import { Glyph } from './Glyph';
+import { OptionCard } from './OptionCard';
 import { FormRow } from './FormRow';
 import s from './ScheduleEditor.module.css';
 
@@ -88,8 +89,18 @@ const cronProblem: Record<string, MessageKey> = {
 	syntax: 'Use numbers, *, lists, ranges and steps.',
 };
 
+export const missedHints: Record<ScheduleMissed, MessageKey> = {
+	'catch-up': 'Catches up once on wake or start, if the slot was within 24 h.',
+	skip: 'Only writes «Skipped» to the history.',
+	ask: 'Asks in Notifications: run once or skip.',
+};
+const missedChoices = [
+	{ value: 'catch-up', label: 'Catch up', glyph: 'resume' },
+	{ value: 'skip', label: 'Skip', glyph: 'check-skipped' },
+	{ value: 'ask', label: 'Ask (missed)', glyph: 'bell' },
+] as const;
 /**
- * spec/notifications-slack-notes-and-schedules#schedules: one editor for the sheet's popover and the schedule screen's column —
+ * spec/notifications-slack-notes-and-schedules#schedules: one editor for the sheet's popover and the schedule's dialog —
  * Once | Repeat, the rule's own fields, the time zone, the rule in words with the next three slots, «If missed» and «In
  * Tasks». Rows are M (rule 16). `onChange` reports the timing and whether it can be saved.
  */
@@ -101,6 +112,7 @@ export function ScheduleEditor({
 	allowOnce = true,
 	showInTasks = true,
 	eventLabel = false,
+	cards = false,
 }: {
 	locale: Locale;
 	value: ScheduleTiming;
@@ -109,8 +121,10 @@ export function ScheduleEditor({
 	/** The schedule screen keeps a repeating schedule repeating; the sheet's «Later» is a once. */ allowOnce?: boolean;
 	showInTasks?: boolean;
 	eventLabel?: boolean;
+	/** The dialog has room: «If missed» as option cards, «In Tasks» as a switch. */ cards?: boolean;
 }) {
-	const { rule, timeZone } = value;
+	const { rule, timeZone } = value,
+		missedName = useId();
 	const [cronDraft, setCronDraft] = useState(rule.kind === 'cron' ? rule.expr : '');
 	const kind = kindOf(rule),
 		today = useMemo(() => {
@@ -457,50 +471,72 @@ export function ScheduleEditor({
 					</small>
 				)}
 			</div>
-			<hr className={s.separator} />
-			{row(
-				'If missed',
-				<Segments
-					size="m"
-					stretch
-					label={t(locale, 'If missed')}
-					options={[
-						{
-							value: 'catch-up',
-							label: t(locale, 'Catch up'),
-							hint: t(locale, 'Catches up once on wake or start, if the slot was within 24 h.'),
-						},
-						{
-							value: 'skip',
-							label: t(locale, 'Skip'),
-							hint: t(locale, 'Only writes «Skipped» to the history.'),
-						},
-						{
-							value: 'ask',
-							label: t(locale, 'Ask (missed)'),
-							hint: t(locale, 'Asks in Notifications: run once or skip.'),
-						},
-					]}
-					value={value.missed}
-					onChange={(missed) => emit({ missed: missed as ScheduleMissed })}
-				/>
+			{cards ? (
+				<>
+					<div className={s.missed} role="radiogroup" aria-label={t(locale, 'If missed')}>
+						<span aria-hidden="true">{t(locale, 'If missed')}</span>
+						{missedChoices.map((item) => (
+							<OptionCard
+								key={item.value}
+								name={missedName}
+								glyph={item.glyph}
+								title={t(locale, item.label)}
+								description={t(locale, missedHints[item.value])}
+								checked={value.missed === item.value}
+								onChange={() => emit({ missed: item.value })}
+							/>
+						))}
+					</div>
+					{showInTasks && rule.kind !== 'once' && (
+						<div className={s.inTasks}>
+							<span>
+								{t(locale, 'Every run is listed in Tasks')}
+								<small>{t(locale, 'Off: only the runs that need you')}</small>
+							</span>
+							<Switch
+								label={t(locale, 'Every run is listed in Tasks')}
+								checked={value.inTasks === 'always'}
+								onChange={(on: boolean) => emit({ inTasks: on ? 'always' : 'needs-you' })}
+							/>
+						</div>
+					)}
+				</>
+			) : (
+				<>
+					<hr className={s.separator} />
+					{row(
+						'If missed',
+						<Segments
+							size="m"
+							stretch
+							label={t(locale, 'If missed')}
+							options={missedChoices.map((item) => ({
+								value: item.value,
+								label: t(locale, item.label),
+								hint: t(locale, missedHints[item.value]),
+							}))}
+							value={value.missed}
+							onChange={(missed) => emit({ missed: missed as ScheduleMissed })}
+						/>
+					)}
+					{showInTasks &&
+						rule.kind !== 'once' &&
+						row(
+							'In Tasks',
+							<Segments
+								size="m"
+								stretch
+								label={t(locale, 'In Tasks')}
+								options={[
+									{ value: 'needs-you', label: t(locale, 'When they need you') },
+									{ value: 'always', label: t(locale, 'Always') },
+								]}
+								value={value.inTasks}
+								onChange={(inTasks) => emit({ inTasks: inTasks as ScheduleInTasks })}
+							/>
+						)}
+				</>
 			)}
-			{showInTasks &&
-				rule.kind !== 'once' &&
-				row(
-					'In Tasks',
-					<Segments
-						size="m"
-						stretch
-						label={t(locale, 'In Tasks')}
-						options={[
-							{ value: 'needs-you', label: t(locale, 'When they need you') },
-							{ value: 'always', label: t(locale, 'Always') },
-						]}
-						value={value.inTasks}
-						onChange={(inTasks) => emit({ inTasks: inTasks as ScheduleInTasks })}
-					/>
-				)}
 		</div>
 	);
 }

@@ -14,6 +14,39 @@ export function SummaryColumns({ side, children }: { side?: ReactNode; children:
 		</div>
 	);
 }
+/** A short fact of the side column: a mark, what it is and a quiet line under it; with `onClick` the whole fact is a button. */
+export function SummaryFact({
+	mark,
+	title,
+	note,
+	wrap = false,
+	onClick,
+}: {
+	mark: ReactNode;
+	title: ReactNode;
+	note?: ReactNode;
+	/** The lines wrap instead of ending in «…». */ wrap?: boolean;
+	onClick?: () => void;
+}) {
+	const body = (
+		<>
+			{mark}
+			<span>
+				<b>{title}</b>
+				{note && <small>{note}</small>}
+			</span>
+		</>
+	);
+	return onClick ? (
+		<button type="button" className={s.fact} onClick={onClick}>
+			{body}
+		</button>
+	) : (
+		<div className={s.fact} data-wrap={wrap || undefined}>
+			{body}
+		</div>
+	);
+}
 /** A titled block of rows. */
 export function SummaryBlock({
 	title,

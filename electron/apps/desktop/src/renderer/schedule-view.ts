@@ -139,7 +139,7 @@ export function runView(
 					{
 						'needs-you': 'Needs you',
 						failed: 'Error',
-						completed: 'Completed',
+						completed: 'Completed (task)',
 						done: 'Turn completed',
 						working: 'Working',
 					} as Record<string, MessageKey>

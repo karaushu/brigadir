@@ -63,7 +63,7 @@ One `AgentTransport` owns exactly one adapter process and one session; the host 
 <a id="transport-modes"></a>
 ### GUI and Terminal modes
 
-The transport is a property of the task (`agents.transport`: `gui` | `terminal`, overridable on the New task sheet). GUI runs the ACP adapter; Terminal runs the provider's own CLI TUI in a PTY with hooks and is deliberately thinner. A live session cannot switch modes. Details: [agents in the CLI](terminal-and-cli-agents.md).
+The transport is a property of the task (`agents.transport`: `gui` | `terminal`, overridable on the New task page). GUI runs the ACP adapter; Terminal runs the provider's own CLI TUI in a PTY with hooks and is deliberately thinner. A live session cannot switch modes. Details: [agents in the CLI](terminal-and-cli-agents.md).
 
 <a id="providers"></a>
 ## Providers
@@ -71,7 +71,7 @@ The transport is a property of the task (`agents.transport`: `gui` | `terminal`,
 | Aspect | Rule |
 | --- | --- |
 | Values | `AgentTask.provider`: `claude` \| `codex`; a `task.json` without the field reads as `claude`. |
-| Default | Settings ▸ Agents: `agents.provider` (default `claude`); `agents.enabled` says which providers are offered (at least one). The New task sheet overrides per task. |
+| Default | Settings ▸ Agents: `agents.provider` (default `claude`); `agents.enabled` says which providers are offered (at least one). The New task page overrides per task. |
 | Immutability | A live session cannot change provider; the host gets it as `--provider` with every launch path. |
 | Crew | A worker's provider comes from its role in the crew; one host process still runs one agent ([crew templates](crew-templates-and-editor.md)). |
 | Missing binary | A start error with a hint; the provider is never auto-picked by which binaries exist. |
@@ -292,7 +292,7 @@ Rules that follow and are implemented:
 
 | Metric | Where |
 | --- | --- |
-| Remaining share of each subscription window + reset time | Quota button (sections rail foot and New task sheet) |
+| Remaining share of each subscription window + reset time | Quota button (sections rail foot and New task page) |
 | Context of the session, % | Composer context ring: amber > 70%, red > 90%; click shows figures and `Continue in a new task` ([composer](composer.md)) |
 | Tokens a task used, per provider, against its budget | composer environment line, sidebar card, `Task usage` popover ([task tokens](#task-tokens)) |
 | What the account's remaining share did while a task ran | foot of the `Task usage` popover ([quota while a task ran](#task-quota-span)) |
@@ -381,7 +381,7 @@ A failed read (the endpoint often answers 429) keeps the last values with their 
 <a id="quota-display"></a>
 ### Quota display
 
-- **Quota button** (`QuotaButton`): at the foot of the sections rail (30 px rings with the provider glyph inside, percent under) and on the New task sheet next to the agent choice. One gauge per provider that has a live window; a provider signed in with an API key is listed but has no gauge. Hover opens, click pins the `Subscription limits` popover (shared Popover with Esc).
+- **Quota button** (`QuotaButton`): at the foot of the sections rail (30 px rings with the provider glyph inside, percent under) and on the New task page next to the agent choice. One gauge per provider that has a live window; a provider signed in with an API key is listed but has no gauge. Hover opens, click pins the `Subscription limits` popover (shared Popover with Esc).
 - **Popover:** a block per provider with plan and data age (`updated just now` / `updated {time} ago`); a row per window — `5-hour limit`, `Weekly · all models`, `Weekly · {model}` (Codex: as many rows as its plan has windows) — with percent `left`, bar and reset phrase (`resets in {time}` for short windows, `resets {day}, {time}` for weekly, `reset time unknown`). API key: `Signed in with an API key. There is no subscription limit here.`
 - **Tone** (`quotaTone`): normal from 25% left; amber below 25%; red below 10% or when exhausted (`Limit reached`). `allowed_warning` does not change colour by itself.
 - **Stale** after 1 hour without new data (`QUOTA_STALE_MS`): rows dimmed, age amber.
@@ -405,7 +405,7 @@ A failed read (the endpoint often answers 429) keeps the last values with their 
 
 - `probeAgentCatalog` (main, once per app run per provider) starts a session in a temporary folder with no prompt, records `session.started` options and modes, then sets each model in turn with `session/set_config_option` and stores the options the provider answers: `ProviderCatalog.byModel[model] = AgentOption[]`. Timeout 30 s; a model the provider refuses gets no entry.
 - `templates:catalog` prefers the probe (cached for the run); a task's stored catalog is a fallback only when the probe fails. A failed probe is forgotten after 5 min (sign-in or CLI install needs no restart). `Check now` in CLI updates also forgets catalogs.
-- `catalogOptions(catalog, model)` (`byModel[model] ?? options`) is the one source for the New task sheet, crew editor, template editor, crew roster warnings and `task:create` validation.
+- `catalogOptions(catalog, model)` (`byModel[model] ?? options`) is the one source for the New task page, crew editor, template editor, crew roster warnings and `task:create` validation.
 
 Observed per-model differences (why `byModel` exists): Claude Haiku has no effort; Codex `*-luna` lacks `ultra`, some older models stop at `xhigh`; the provider's current effort is not always the first level (Codex lists `Low` first but sets `High`).
 

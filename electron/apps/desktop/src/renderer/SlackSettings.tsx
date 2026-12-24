@@ -609,7 +609,7 @@ function MentionsSection({
 }
 
 /**
- * spec/notifications-slack-notes-and-schedules#slack: the agent of a task made from Slack — the New task sheet's Agent · Model · Effort popups
+ * spec/notifications-slack-notes-and-schedules#slack: the agent of a task made from Slack — the New task page's Agent · Model · Effort popups
  * (rule 17), with `Same as Default agent` first. Null is the app's Default agent with its catalog's own model.
  */
 function AgentRow({

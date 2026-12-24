@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { seedOwnCrew } from './fixtures/own-crew';
 import { defaultAppSettings } from '../packages/core/src/settings';
+import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 /** The app's agent defaults with what the test picks: Codex in the terminal. Every other key keeps its default. */
 const chosenAgents = { ...defaultAppSettings.agents, provider: 'codex', transport: 'terminal' };
 const desktop = resolve('apps/desktop'),
@@ -163,10 +164,13 @@ test('agent defaults persist, load before launch choices and never rewrite exist
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		await dialog.getByRole('button', { name: 'Close', exact: true }).click();
 		await action('new-task');
-		let form = page.getByRole('dialog', { name: 'New task', exact: true });
+		let form = taskPage(page);
+		await openLaunchOptions(form);
 		await expect(form.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
-		await expect(form.getByRole('button', { name: 'Agent', exact: true })).toHaveText('Codex');
-		await expect(form.getByRole('radio', { name: 'CLI', exact: true })).toBeChecked();
+		await expect(launchOptions(form).getByRole('radio', { name: 'Codex' })).toBeChecked();
+		await expect(
+			launchOptions(form).getByRole('radio', { name: 'CLI', exact: true })
+		).toBeChecked();
 		// Use real task persistence, then prevent the launch handoff so no provider runs.
 		await app.evaluate(({ ipcMain }) => {
 			const handlers = (ipcMain as any)._invokeHandlers,
@@ -176,9 +180,8 @@ test('agent defaults persist, load before launch choices and never rewrite exist
 				throw new Error('Fixture stops after task persistence');
 			});
 		});
-		await form.getByRole('button', { name: 'Agent', exact: true }).click();
-		await form.getByRole('option', { name: 'Claude', exact: true }).click();
-		await form.getByRole('radio', { name: 'GUI', exact: true }).click();
+		await launchOptions(form).getByRole('radio', { name: 'Claude' }).click();
+		await launchOptions(form).getByRole('radio', { name: 'GUI', exact: true }).click();
 		await form.getByRole('textbox', { name: 'Message', exact: true }).fill('Per-task override');
 		await form.getByRole('textbox', { name: 'Task name', exact: true }).fill('Cart flow rework');
 		await form.getByRole('button', { name: 'Start', exact: true }).click();
@@ -202,7 +205,7 @@ test('agent defaults persist, load before launch choices and never rewrite exist
 		});
 		expect(JSON.parse(await readFile(settingsFile, 'utf8')).settings.agents).toEqual(chosenAgents);
 		expect(await readFile(join(dir, 'task.json'), 'utf8')).toBe(existing);
-		await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await form.getByRole('button', { name: 'Close', exact: true }).click();
 		const saved = await readFile(settingsFile, 'utf8');
 		await writeFile(settingsFile, '{invalid');
 		await action('new-task');
@@ -211,9 +214,12 @@ test('agent defaults persist, load before launch choices and never rewrite exist
 		await form.screenshot({ animations: 'disabled', path: info.outputPath('launch-error.png') });
 		await writeFile(settingsFile, saved);
 		await form.getByRole('button', { name: 'Retry', exact: true }).click();
-		await expect(form.getByRole('button', { name: 'Agent', exact: true })).toHaveText('Codex');
-		await expect(form.getByRole('radio', { name: 'CLI', exact: true })).toBeChecked();
-		await form.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await openLaunchOptions(form);
+		await expect(launchOptions(form).getByRole('radio', { name: 'Codex' })).toBeChecked();
+		await expect(
+			launchOptions(form).getByRole('radio', { name: 'CLI', exact: true })
+		).toBeChecked();
+		await form.getByRole('button', { name: 'Close', exact: true }).click();
 		await page.evaluate(async () => {
 			const { settings } = await window.brigadir.readSettings();
 			await window.brigadir.saveSettings({ ...settings, language: 'uk' });
@@ -348,10 +354,11 @@ test("sheet picks the first catalog model, offers the model's effort levels and 
 			errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		await page.getByRole('button', { name: 'New task · repo', exact: true }).click();
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
 		// p. 1: no «Default model» of ours; the first catalog entry is chosen.
-		const model = sheet.getByRole('button', { name: 'Model', exact: true }),
-			effort = sheet.getByRole('button', { name: 'Effort', exact: true });
+		const model = launchOptions(sheet).getByRole('button', { name: 'Model', exact: true }),
+			effort = launchOptions(sheet).getByRole('button', { name: 'Effort', exact: true });
 		await expect(model).toContainText('Fixture', { timeout: 30000 });
 		await model.click();
 		await expect(page.getByRole('listbox', { name: 'Model' }).getByRole('option')).toHaveText([
@@ -376,12 +383,12 @@ test("sheet picks the first catalog model, offers the model's effort levels and 
 		await page.getByRole('option', { name: 'Low', exact: true }).click();
 		await expect(effort).toContainText('Low');
 		// The mode and the other model options are popups of the same kind; Fast mode is an On | Off switch.
-		const mode = sheet.getByRole('button', { name: 'Mode', exact: true });
+		const mode = launchOptions(sheet).getByRole('button', { name: 'Mode', exact: true });
 		await mode.click();
 		await expect(page.getByRole('listbox', { name: 'Mode' }).getByRole('option')).toHaveCount(5);
 		await page.getByRole('option', { name: 'Plan', exact: true }).click();
 		await expect(mode).toContainText('Plan');
-		const fast = sheet.getByRole('radiogroup', { name: 'Fast mode', exact: true });
+		const fast = launchOptions(sheet).getByRole('radiogroup', { name: 'Fast mode', exact: true });
 		await expect(fast.getByRole('radio', { name: 'Off', exact: true })).toHaveAttribute(
 			'aria-checked',
 			'true'
@@ -393,17 +400,23 @@ test("sheet picks the first catalog model, offers the model's effort levels and 
 		);
 		// spec/tasks#isolation: a project without a git repository starts where Settings ▸ Agents says, even for Auto in the GUI;
 		// the worktree fields exist only for Worktree.
-		const branchField = sheet.getByRole('textbox', { name: 'Branch name', exact: true });
-		await expect(sheet.getByRole('radio', { name: 'No isolation', exact: true })).toHaveAttribute(
-			'aria-checked',
-			'true'
-		);
+		const branchField = launchOptions(sheet).getByRole('textbox', {
+			name: 'Branch name',
+			exact: true,
+		});
+		await expect(
+			launchOptions(sheet).getByRole('radio', { name: 'No isolation', exact: true })
+		).toHaveAttribute('aria-checked', 'true');
 		await expect(branchField).toBeHidden();
-		await expect(sheet.getByRole('button', { name: 'Base ref', exact: true })).toBeHidden();
-		await sheet.getByRole('radio', { name: 'Worktree', exact: true }).click();
+		await expect(
+			launchOptions(sheet).getByRole('button', { name: 'Base ref', exact: true })
+		).toBeHidden();
+		await launchOptions(sheet).getByRole('radio', { name: 'Worktree', exact: true }).click();
 		await expect(branchField).toBeVisible();
-		await expect(sheet.getByRole('button', { name: 'Base ref', exact: true })).toBeVisible();
-		await sheet.getByRole('radio', { name: 'No isolation', exact: true }).click();
+		await expect(
+			launchOptions(sheet).getByRole('button', { name: 'Base ref', exact: true })
+		).toBeVisible();
+		await launchOptions(sheet).getByRole('radio', { name: 'No isolation', exact: true }).click();
 		await expect(branchField).toBeHidden();
 		await sheet
 			.getByRole('textbox', { name: 'Message', exact: true })
@@ -480,13 +493,16 @@ test("sheet picks the first catalog model, offers the model's effort levels and 
 		await settings.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(settings).toHaveCount(0);
 		await page.getByRole('button', { name: 'New task · repo', exact: true }).click();
-		await sheet.getByRole('button', { name: 'Crew', exact: true }).click();
-		await sheet
+		await openLaunchOptions(sheet);
+		await launchOptions(sheet).getByRole('button', { name: 'Crew', exact: true }).click();
+		await launchOptions(sheet)
 			.getByRole('listbox', { name: 'Crew' })
 			.getByRole('option', { name: /^Crew \d/ })
 			.click();
-		await expect(sheet.locator('[data-crew-roster] [title="Reviewer · Lite"]')).toHaveCount(1);
-		await sheet.getByRole('button', { name: 'Cancel' }).click();
+		await expect(
+			launchOptions(sheet).locator('[data-crew-roster] [title="Reviewer · Lite"]')
+		).toHaveCount(1);
+		await sheet.getByRole('button', { name: 'Close' }).click();
 		await expect(sheet).toHaveCount(0);
 		// Reset returns the provider defaults and removes the file.
 		await app.evaluate(({ BrowserWindow }) => {

@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 const env = Object.fromEntries(
@@ -159,13 +160,11 @@ test('the route and the team persist, edit backlog without an agent, start and h
 		await section('backlog')
 			.getByRole('button', { name: 'New task in backlog', exact: true })
 			.click();
-		let sheet = page.getByRole('dialog', { name: 'New task', exact: true });
-		await expect(sheet.getByRole('button', { name: 'Add to backlog' })).toHaveAttribute(
-			'aria-pressed',
-			'true'
-		);
+		let sheet = taskPage(page);
+		await openLaunchOptions(sheet);
+		await expect(sheet.getByRole('button', { name: 'Add to backlog', exact: true })).toBeVisible();
 		await sheet.getByRole('textbox', { name: 'Message', exact: true }).fill('A saved intention');
-		await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+		await sheet.getByRole('button', { name: 'Add to backlog', exact: true }).click();
 		await expect(sheet).toHaveCount(0);
 		const saved = await page.evaluate(async () =>
 			(await window.brigadir.readWorkspace()).tasks.find(
@@ -175,7 +174,7 @@ test('the route and the team persist, edit backlog without an agent, start and h
 		expect(await readdir(join(data, 'projects/project/tasks', saved.id))).toEqual(['task.json']);
 		await card(saved.id).focus();
 		await card(saved.id).press('Enter');
-		sheet = page.getByRole('dialog', { name: 'Edit task', exact: true });
+		sheet = taskPage(page, 'Edit task');
 		await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toHaveText(
 			'A saved intention'
 		);
@@ -349,7 +348,7 @@ test('the route and the team persist, edit backlog without an agent, start and h
 	}
 });
 
-// spec/tasks#backlog-edit: the backlog task's sheet is the new task sheet — name, model, attachments (⌘V), the .md description import — and
+// spec/tasks#backlog-edit: the backlog task's sheet is the new task page — name, model, attachments (⌘V), the .md description import — and
 // Start task saves and starts it; the image reaches the agent with the first prompt, and the card shows the clip.
 test('edits a backlog task with a model and a pasted image, imports a .md description and starts it with the attachment @area:tasks @serial', async ({}, info) => {
 	test.setTimeout(120000);
@@ -419,13 +418,14 @@ test('edits a backlog task with a model and a pasted image, imports a .md descri
 		const card = page.locator('[data-board-task="backlog"]');
 		await expect(card).toBeVisible();
 		await card.click();
-		let sheet = page.getByRole('dialog', { name: 'Edit task', exact: true });
+		let sheet = taskPage(page, 'Edit task');
+		await openLaunchOptions(sheet);
 		await expect(sheet).toBeVisible();
 		const message = sheet.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(message).toHaveText('Drop the legacy checkout');
 		// The name and the model are there in the edit sheet too.
 		await sheet.getByRole('textbox', { name: 'Task name', exact: true }).fill('Legacy checkout');
-		const model = sheet.getByRole('button', { name: 'Model', exact: true });
+		const model = launchOptions(sheet).getByRole('button', { name: 'Model', exact: true });
 		await expect(model).toBeEnabled({ timeout: 20000 });
 		await model.click();
 		await page.getByRole('option', { name: 'Other', exact: true }).click();
@@ -485,13 +485,16 @@ test('edits a backlog task with a model and a pasted image, imports a .md descri
 		await page
 			.locator('[data-project-screen]')
 			.screenshot({ path: info.outputPath('backlog-card-light.png') });
-		// The sheet opens again with the name, the model and the tile; Start task stands where the backlog toggle is.
+		// The sheet opens again with the name, the model and the tile; Start task stands beside Save.
 		await card.click();
-		sheet = page.getByRole('dialog', { name: 'Edit task', exact: true });
+		sheet = taskPage(page, 'Edit task');
 		await expect(sheet.getByRole('textbox', { name: 'Task name', exact: true })).toHaveValue(
 			'Legacy checkout'
 		);
-		await expect(sheet.getByRole('button', { name: 'Model', exact: true })).toContainText('Other', {
+		await openLaunchOptions(sheet);
+		await expect(
+			launchOptions(sheet).getByRole('button', { name: 'Model', exact: true })
+		).toContainText('Other', {
 			timeout: 20000,
 		});
 		await expect(sheet.locator('[data-mention-image] img')).toHaveCount(1);
@@ -544,8 +547,8 @@ test('edits a backlog task with a model and a pasted image, imports a .md descri
 	}
 });
 
-// spec/tasks#backlog-edit: a new task's sheet keeps pasted images in a draft; Save moves them into the task, Cancel drops the draft.
-test('a new backlog task takes its pasted image from the sheet draft; a cancelled sheet leaves no draft @area:tasks @serial', async () => {
+// spec/tasks#backlog-edit: a new task's sheet keeps pasted images in a draft; closing the page keeps it, creating the task moves the images into it.
+test('a new backlog task takes its pasted image from the draft that outlives the closed page @area:tasks @serial', async () => {
 	test.setTimeout(90000);
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-backlog-new-')),
 		repo = join(root, 'repo'),
@@ -597,7 +600,7 @@ test('a new backlog task takes its pasted image from the sheet draft; a cancelle
 				.locator('[data-board-column=backlog]')
 				.getByRole('button', { name: 'New task in backlog', exact: true })
 				.click();
-			const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
+			const sheet = taskPage(page);
 			await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toBeEditable();
 			return sheet;
 		};
@@ -605,16 +608,15 @@ test('a new backlog task takes its pasted image from the sheet draft; a cancelle
 		await paste(sheet);
 		await expect(sheet.locator('[data-mention-image] img')).toHaveCount(1);
 		expect((await readdir(join(data, 'drafts/project'))).length).toBe(1);
-		await sheet.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(sheet).toHaveCount(0);
-		await expect
-			.poll(async () => (await readdir(join(data, 'drafts/project')).catch(() => [])).length)
-			.toBe(0);
+		expect((await readdir(join(data, 'drafts/project'))).length).toBe(1);
 		sheet = await open();
+		await expect(sheet.locator('[data-mention-image] img')).toHaveCount(1);
 		await sheet.getByRole('textbox', { name: 'Message', exact: true }).fill('Later with a picture');
 		await paste(sheet);
 		await expect(sheet.locator('[data-mention-image] img')).toHaveCount(1);
-		await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+		await sheet.getByRole('button', { name: 'Add to backlog', exact: true }).click();
 		await expect(sheet).toHaveCount(0);
 		const task = await page.evaluate(async () =>
 			(await window.brigadir.readWorkspace()).tasks.find((item) =>

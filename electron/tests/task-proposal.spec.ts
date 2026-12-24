@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { taskPage } from './new-task';
 const desktop = resolve('apps/desktop');
 const executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 const env = Object.fromEntries(
@@ -167,7 +168,7 @@ test('a task the agent proposes waits as a card, and is created, opened in the s
 		);
 		await expect(card).toBeVisible({ timeout: 30000 });
 		await card.getByRole('button', { name: 'Task options…' }).click();
-		const sheet = page.getByRole('dialog', { name: 'New task' });
+		const sheet = taskPage(page);
 		await expect(sheet.getByRole('textbox', { name: 'Task name' })).toHaveValue(
 			'Docs for the endpoint'
 		);
@@ -176,8 +177,8 @@ test('a task the agent proposes waits as a card, and is created, opened in the s
 		);
 		await expect(sheet.locator('[data-proposal-source]')).toContainText(source.title);
 		await sheet.screenshot({ path: info.outputPath('task-proposal-sheet.png') });
-		// The proposal asked for the backlog, so the sheet starts there; `Save` creates the task.
-		await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+		// The proposal asked for the backlog, so the sheet starts there; the main button creates the task.
+		await sheet.getByRole('button', { name: 'Add to backlog', exact: true }).click();
 		await expect(page.locator('[data-task-proposal-summary="created"]')).toHaveCount(2, {
 			timeout: 20000,
 		});

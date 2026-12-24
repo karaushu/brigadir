@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 test('sidebar native menus target the clicked row and safely remove task/project data @area:tasks @serial', async () => {
@@ -176,11 +177,8 @@ test('sidebar native menus target the clicked row and safely remove task/project
 		await expect(page.getByRole('alert')).toHaveCount(0);
 		await project.click({ button: 'right' });
 		await choose('New task');
-		await expect(page.getByRole('dialog', { name: 'New task', exact: true })).toBeVisible();
-		await page
-			.getByRole('dialog', { name: 'New task', exact: true })
-			.getByRole('button', { name: 'Cancel', exact: true })
-			.click();
+		await expect(taskPage(page)).toBeVisible();
+		await taskPage(page).getByRole('button', { name: 'Close', exact: true }).click();
 		await project.focus();
 		await project.press('Shift+F10');
 		await choose('Show in file manager');

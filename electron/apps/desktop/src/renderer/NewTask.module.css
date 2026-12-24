@@ -1,92 +1,263 @@
-.error {
-	margin-top: 12px;
-	color: var(--red);
-	font-size: var(--text-12);
-	overflow-wrap: anywhere;
+/* spec/tasks#new-task-page: the page of a new or edited task in the main area — the title strip, the card in the middle and, when asked for, the settings at the right. */
+.page {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	animation: arrive var(--motion-enter-time) var(--motion-ease);
 }
-
+@keyframes arrive {
+	from {
+		opacity: 0;
+	}
+}
+.pageTitle {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+.pageTitle > svg {
+	flex: none;
+	color: var(--fg2);
+}
+.pageTitle > small {
+	font-size: var(--text-12);
+	font-weight: 400;
+	color: var(--fg3);
+}
+.columns {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	container-type: inline-size;
+}
+/* The card stands a little above the middle; a taller one starts at the top and the column scrolls. */
+.center {
+	flex: 1;
+	min-width: 0;
+	overflow: auto;
+	display: flex;
+	padding: 24px 24px 10vh;
+}
+.column {
+	width: 100%;
+	max-width: 780px;
+	margin: auto;
+}
+.question {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px 10px;
+	margin: 0 0 18px 4px;
+	font-size: var(--text-20);
+	font-weight: 600;
+	line-height: 28px;
+}
+.question > div {
+	max-width: 100%;
+	font-weight: 500;
+}
+.settings {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+}
+.text {
+	position: relative;
+	padding: 14px 16px 4px;
+	cursor: text;
+}
+.name {
+	width: 100%;
+	box-sizing: border-box;
+	margin: 0 0 6px;
+	padding: 0;
+	border: 0;
+	outline: none;
+	background: none;
+	color: var(--fg);
+	font: 600 var(--text-15) / 22px var(--ui-family);
+}
+.name::placeholder {
+	color: var(--fg3);
+	font-weight: 500;
+}
+.text :global(.cm-editor) {
+	background: transparent;
+}
+.text :global(.cm-editor.cm-focused) {
+	outline: none;
+}
+.text :global(.cm-scroller) {
+	max-height: 40vh;
+	overflow: auto;
+	font: calc(13.5px * var(--ui-scale)) / calc(21px * var(--ui-scale)) var(--ui-family);
+}
+.text :global(.cm-content) {
+	min-height: 84px;
+	padding: 0;
+	caret-color: var(--fg);
+	color: var(--fg);
+}
+.text :global(.cm-line) {
+	padding: 0;
+}
+.text :global(.cm-placeholder) {
+	color: var(--fg3);
+}
+/* spec/tasks#new-task-start: the rule of a later or repeated start, a line of the card above its buttons. */
+.schedule {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	padding: 6px 10px 0;
+}
+.schedule > small {
+	margin-left: 6px;
+	font-size: var(--text-12);
+	color: var(--fg3);
+}
+.whenField {
+	min-width: 0;
+}
+.whenField > span {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	text-align: left;
+}
+.whenField[data-invalid] {
+	box-shadow: inset 0 0 0 1px var(--red);
+}
+.chipsRow {
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	min-width: 0;
+}
+.chipsRow > div {
+	min-width: 0;
+	max-width: 240px;
+}
+/* The last chip, the autonomy, gives way first; the model keeps its name. */
+.chipsRow > div:not(:last-child) {
+	flex: none;
+}
+/* spec/tasks#new-task-summary: the card's foot, under its rounded corners. */
+.cells {
+	display: flex;
+	overflow: hidden;
+	border-top: 0.5px solid var(--hair);
+	border-radius: 0 0 20px 20px;
+}
+.under {
+	margin: 12px 4px 0;
+	font-size: var(--text-12);
+	color: var(--fg3);
+}
 .loading,
 .loadError {
-	margin: 0;
-	padding: 10px 16px;
+	margin: 12px 4px 0;
 	font-size: var(--text-12);
-}
-.loading {
-	color: var(--fg2);
 }
 .loadError button {
 	margin-top: 8px;
 }
-
-.details {
-	display: grid;
-	grid-template-rows: 0fr;
-	transition: grid-template-rows var(--motion-travel) var(--motion-ease);
-}
-.details[data-open='true'] {
-	grid-template-rows: 1fr;
-}
-.details > div {
-	overflow: hidden;
-	min-height: 0;
-}
-.settings {
-	padding: 14px 0 0;
-	border: 0;
-	margin: 0;
-	min-width: 0;
+.error {
+	margin: 12px 4px 0;
+	color: var(--red);
 	font-size: var(--text-12);
+	overflow-wrap: anywhere;
 }
-.setting {
+/* spec/tasks#new-task-settings: every setting at once, a column of its own that scrolls by itself. */
+.panel {
+	flex: none;
+	width: 340px;
+	box-sizing: border-box;
+	overflow: auto;
+	padding: 14px 16px 24px 20px;
+	border-left: 0.5px solid var(--hair);
+	background: var(--sb);
+	animation: slide var(--motion-enter-time) var(--motion-ease);
+}
+@keyframes slide {
+	from {
+		opacity: 0;
+		transform: translateX(12px);
+	}
+}
+.panelHead {
 	display: flex;
 	align-items: center;
-	gap: 12px;
-	margin: 10px 0;
+	justify-content: space-between;
+	min-height: 28px;
+	margin-bottom: 12px;
 }
-.setting > span {
-	width: 120px;
-	flex: none;
-	color: var(--fg2);
+.panelHead > h2 {
+	margin: 0;
+	font-size: var(--text-13);
+	font-weight: 600;
 }
-.setting > input {
-	flex: 1;
-	min-width: 0;
+/* Beside a wide sidebar there is no room for both: the settings go under the card in one scrolling column. */
+@container (max-width: 760px) {
+	.allSettings {
+		display: none;
+	}
 }
-.scope,
-.scopeHeader {
-	display: grid;
-	grid-template-columns: minmax(0, 1fr) 95px 115px;
-	align-items: center;
-	gap: 8px;
-	min-height: 30px;
+@media (max-width: 1000px) {
+	.columns {
+		display: block;
+		overflow: auto;
+	}
+	.center {
+		overflow: visible;
+		padding-bottom: 24px;
+	}
+	.panel {
+		width: auto;
+		overflow: visible;
+		border-left: 0;
+		border-top: 0.5px solid var(--hair);
+	}
 }
-.scopeHeader {
-	color: var(--fg3);
-	font-size: var(--text-10);
-}
-.scope input {
-	justify-self: center;
-	accent-color: var(--accent-fill);
-}
-.scope code {
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-/* spec/tasks#sheet-rail: the rail's small text is 11 on 15 px lines in --fg3. */
 .caption {
+	margin: 18px 0 0;
 	color: var(--fg3);
 	font-size: var(--text-11);
 	line-height: 15px;
-	margin-top: 14px;
-	margin-bottom: 0;
 }
-/* spec/tasks#sheet-rail: without git, the reason worktree is impossible is red, 6 px under the fields. */
+/* spec/tasks#new-task-settings: without git, the reason a worktree is impossible is red, 6 px under the switch. */
 .caption[role='alert'] {
 	margin-top: 6px;
 	color: var(--red);
 }
-
-/* spec/tasks#relay: where the sheet comes from — a 26-px band on the accent's soft fill, radius 8, 12 / 16. */
+.inherited {
+	margin: 0 0 12px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.crewHint {
+	margin: 6px 0 0;
+	font-size: var(--text-12);
+	line-height: 16px;
+	color: var(--fg2);
+}
+.crewRoster {
+	margin: 8px 0 0;
+}
+/* spec/tasks#sheet-base-ref: git refs and the setup command are mono 11.5. */
+.ref.ref {
+	font-family: var(--mono-family);
+	font-size: var(--text-11-5);
+}
+/* spec/tasks#relay: where the page comes from — a 26-px band on the accent's soft fill, radius 8, 12 / 16. */
 .relay {
 	display: flex;
 	gap: 7px;
@@ -113,19 +284,7 @@
 	text-overflow: ellipsis;
 	white-space: nowrap;
 }
-
-/* spec/tasks#sheet-rail: the crew row with its popup and `Set up…`; the roster indented 52px under the row. */
-.crewRoster {
-	margin: 0 0 10px 52px;
-}
-/* spec/crew-templates-and-editor#editor-inspector: a warning wraps under its text, the glyph on the first line. spec/tasks#sheet-rail:
-   11 on 15 px lines, as the rail's other small text. */
-.crewHint {
-	margin: 6px 0 0;
-	font-size: var(--text-11);
-	line-height: 15px;
-	color: var(--fg2);
-}
+/* spec/crew-templates-and-editor#editor-inspector: a warning wraps under its text, the glyph on the first line. */
 .crewWarning {
 	display: flex;
 	align-items: flex-start;
@@ -139,79 +298,7 @@
 	flex: none;
 	margin-top: 2px;
 }
-
-/* spec/crew#compose: «Set up…» stands under the Crew popup with the same 6 px as the rail's other stacked controls.
-   spec/tasks#sheet-rail: it spans the rail, as the popup over it. */
-[data-crew-row] > button {
-	width: 100%;
-	justify-content: center;
-	margin-top: 6px;
-}
-/* With «на місці» the branch and base ref do not disappear but dim (spec/tasks#sheet-layout). */
-/* spec/tasks#isolation: without isolation there are no worktree fields — the rows collapse rather than dim (revises spec/tasks#sheet-layout). */
-.worktree {
-	display: grid;
-	grid-template-rows: 0fr;
-	/* The single column must not grow to the content's nowrap width: a long branch would push the rail's controls out. */
-	grid-template-columns: minmax(0, 1fr);
-	opacity: 0;
-	transition:
-		grid-template-rows var(--motion-travel) var(--motion-ease),
-		opacity var(--motion-enter-time) var(--motion-ease);
-}
-.worktree[data-open='true'] {
-	grid-template-rows: 1fr;
-	opacity: 1;
-}
-/* The 6 px above the rows sit inside the clip, so they close with the row instead of animating a margin. */
-.worktreeBody > :first-child {
-	margin-top: 6px;
-}
-/* Collapsed clips; expanded releases overflow after the animation — otherwise the `від` list would be clipped. */
-.worktreeBody {
-	min-height: 0;
-	overflow: hidden;
-	transition: overflow 0s;
-	transition-behavior: allow-discrete;
-}
-.worktree[data-open='true'] > .worktreeBody {
-	overflow: visible;
-	transition-delay: var(--motion-travel);
-}
-.fromRow {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	margin-top: 6px;
-}
-.fromRow > span {
-	flex: none;
-	font-size: var(--text-12);
-	color: var(--fg2);
-}
-/* Branch, base ref and setup command span the rail. */
-.fromRow > div {
-	flex: 1;
-	min-width: 0;
-}
-.worktreeBody > .ref {
-	display: block;
-	width: 100%;
-	box-sizing: border-box;
-}
-/* spec/tasks#sheet-rail: git refs and the setup command are mono 11.5 — the branch
-   field, the setup field (its placeholder too) and the base ref, closed and in its list. */
-.ref.ref {
-	font-family: var(--mono-family);
-	font-size: var(--text-11-5);
-}
-.fromRow button[aria-haspopup] > span {
-	font: var(--text-11-5) var(--mono-family);
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-
-/* spec/tasks#sheet-repos: repos and folders are a row of chips, not a table. */
+/* spec/tasks#sheet-repos: repos and folders are a row of chips, mono 11; «Add folder…» is a chip with no fill and a 1-px --line2 ring. */
 .chips {
 	display: flex;
 	flex-wrap: wrap;
@@ -221,8 +308,6 @@
 	font-size: inherit;
 	color: var(--fg2);
 }
-/* spec/tasks#sheet-rail: the repo chips are mono 11; «Add folder…» is a chip of the row with no fill, a 1-px --line2 ring and the
-   interface font 11.5, --hover under the pointer. */
 .chips code {
 	font: var(--text-11) var(--mono-family);
 }
@@ -234,7 +319,6 @@
 .chips .addFolder:not(:disabled):hover {
 	background-color: var(--hover);
 }
-/* spec/notifications-slack-notes-and-schedules#message-classes T*: a failed «Add folder…» stays under the chips until the next attempt. */
 .fieldError {
 	margin: 6px 0 0;
 	color: var(--red);
@@ -242,173 +326,23 @@
 	line-height: 15px;
 	overflow-wrap: anywhere;
 }
-
-/* spec/tasks#sheet-layout: the prompt has no box; the left column reads as a document. The hint row is 11.5 / 16 in --fg3. */
-.mentionHint {
-	display: flex;
-	align-items: center;
-	gap: 5px;
-	margin-top: 10px;
-	font-size: calc(11.5px * var(--ui-scale));
-	line-height: 16px;
-	color: var(--fg3);
-}
-.at {
-	flex: none;
-	font-size: var(--text-12);
-	line-height: 1;
-}
-
-/* spec/tasks#sheet-footer, spec/appearance#control-scale: the backlog toggle is a size M button (aria-pressed draws the chosen state). */
-.backlog {
-	margin-right: auto;
-}
-.crewRoster.crewRoster {
-	margin: 8px 0 0;
-}
-.setupCommand.setupCommand {
-	margin-top: 6px;
-}
-/* spec/git#worktree-env: the switch and its name are one target; the name toggles too. spec/tasks#sheet-rail: the row
-   is 24 px, 12.5, its hover a `--hover` field of radius 7 reaching 6 px past the rail's column; the switch S stands flush with the fields
-   above. */
-.envRow {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 24px;
-	margin: 8px -6px 0;
-	padding: 0 6px;
-	border-radius: var(--control-r-s);
-	font-size: calc(12.5px * var(--ui-scale));
-	color: var(--fg);
-	cursor: default;
-	transition: background-color var(--motion-fast) var(--motion-ease);
-}
-.envRow:hover {
-	background: var(--hover);
-}
-.envRow > button[role='switch'] {
-	margin: 0 -6px;
-}
-.inherited {
-	margin: 0 0 12px;
-	font-size: var(--text-11);
-	color: var(--fg2);
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-
-/* spec/tasks#backlog-edit: «+», the mention hint and the paste hint in one row, 8 px apart; «+» stands 6 px out so its glyph lines up with the text.
-   spec/tasks#sheet-rail: the row follows the text at once (11 `--fg2`, `@` 12), it wraps on a narrow
-   sheet; the column's empty rest under it focuses the text. */
-.left {
-	position: relative;
-}
-.mentionHint[data-attachable] {
-	flex-wrap: wrap;
-	gap: 2px 8px;
-}
-.hintGroup {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	min-width: 0;
-	white-space: nowrap;
-}
-.hintGroup svg {
-	flex: none;
-}
-.attach {
-	margin: 0 -2px 0 -4px;
-}
 .attachError {
 	margin: 6px 0 0;
 	font-size: var(--text-11-5);
 	color: var(--red);
 }
-/* spec/composer#paste: the composer's drop zone, over the text column under the sheet's header; the rail and the footer take no drop. */
-.dropZone {
-	position: absolute;
-	inset: 8px;
-	z-index: 4;
-	border-radius: var(--control-r-xl);
-	background: var(--card);
-	pointer-events: none;
-	opacity: 0;
-	visibility: hidden;
-	transition:
-		opacity var(--motion-fast) ease,
-		visibility 0s linear var(--motion-fast);
-}
-.left[data-drop-over] > .dropZone {
-	opacity: 1;
-	visibility: visible;
-	transition: opacity var(--motion-fast) ease;
-}
-.dropZone > div {
-	position: absolute;
-	inset: 0;
-	border-radius: var(--control-r-xl);
-	border: 1.5px dashed var(--accent);
-	background: var(--accent-soft);
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 4px;
-}
-.dropZone span {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-size: var(--text-13);
-	font-weight: 600;
-	color: var(--fg);
-}
-.dropZone span > svg {
-	flex: none;
-	color: var(--accent);
-}
-.dropZone small {
-	font-size: var(--text-11);
-	color: var(--fg2);
-}
-@media (prefers-reduced-motion: reduce) {
-	.dropZone,
-	.left[data-drop-over] > .dropZone {
-		transition: none;
-	}
-}
-/* spec/tasks#backlog-edit: «Почати задачу» in the edit sheet takes the backlog toggle's place and look; it is an action, not a toggle. */
-.startNow {
-	margin-right: auto;
-}
-/* spec/crew-templates-and-editor#editor-inspector: the crew list's glyph slot, as wide as its widest glyph (generate 11), so every name starts in one column. */
 .crewGlyph {
 	display: inline-flex;
 	justify-content: center;
 	width: 11px;
 	flex: none;
 }
-
-/* spec/notifications-slack-notes-and-schedules#schedules: the When field — the rule in words, full width like the rail's popups; red ring while the rule can't run. */
-.whenField {
-	width: 100%;
-	justify-content: flex-start;
-}
-.whenField > span {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	text-align: left;
-}
-.whenField[data-invalid] {
-	box-shadow: inset 0 0 0 1px var(--red);
-}
-/* spec/notifications-slack-notes-and-schedules#schedules: in the sheet's popover the editor stands 12 px from its edges (6 + 6). */
 .timing {
 	padding: 0 6px 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.page,
+	.panel {
+		animation: none;
+	}
 }

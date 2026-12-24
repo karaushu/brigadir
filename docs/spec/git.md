@@ -311,7 +311,7 @@ All confirmations are dialogs with Esc in the header. IPC `main-tree:stashes`, `
 <a id="sheet-branches"></a>
 ## Branch and pull at task start (no isolation)
 
-In the New task sheet with isolation off, the worktree fields are replaced by a `Branch` group (`SheetBranches`): one row per selected git repo, `Branch of {repo}`, with the same list as the picker (search, groups, tails, worktree branches with the amber line, `New branch…`).
+On the New task page with isolation off, the worktree fields are replaced by a `Branch` group (`SheetBranches`): one row per selected git repo, `Branch of {repo}`, with the same list as the picker (search, groups, tails, worktree branches with the amber line, `New branch…`).
 
 - Default is the current branch; the choice is not remembered for the project (`launch.switches`).
 - `New branch…` stays in the list whatever the search, and the search text becomes the new branch's name (as in the picker).
@@ -365,7 +365,7 @@ In the New task sheet with isolation off, the worktree fields are replaced by a 
 - Conflict resolution without the person asking (by the foreman, a worker or automatically) and an automatic merge commit after the agent resolves.
 - A standalone three-pane resolver window or a `⌘G` merge popup.
 - Pulling silently on fetch, rebase/merge of a diverged branch from the pull chip, rebase, cherry-pick or branch deletion in the main-tree Git menu.
-- `Bring the changes` as the default for a dirty switch; discard from the New task sheet.
+- `Bring the changes` as the default for a dirty switch; discard from the New task page.
 - Symlinking `.env` files, copying all ignored files, or a per-project list of paths to copy.
 - A separate model for branch names; generating the branch name while typing.
 - `git commit --only -- <paths>` or staging basket files from the working tree.

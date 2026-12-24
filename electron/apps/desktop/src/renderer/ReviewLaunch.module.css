@@ -1,4 +1,4 @@
-/* spec/pull-requests-and-ci#review-launch: the field on a tint plate on top (the New task sheet's prompt), the project notes row, then the M rows. */
+/* spec/pull-requests-and-ci#review-launch: the field on a tint plate on top (the New task page's prompt), the project notes row, then the M rows. */
 .form {
 	display: flex;
 	flex-direction: column;

@@ -10,6 +10,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { showChat, hideChat } from './layout';
+import { taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 const env = Object.fromEntries(
@@ -89,10 +90,9 @@ test('menu availability follows focus, sidebar commands work and document shortc
 		expect(await enabled('editor-save')).toBe(false);
 		expect(await enabled('terminal-new')).toBe(false);
 		await action('new-task');
-		const newTask = page.getByRole('dialog', { name: 'New task', exact: true });
+		const newTask = taskPage(page);
 		await expect(newTask).toBeVisible();
-		await expect.poll(() => enabled('new-task')).toBe(false);
-		await newTask.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await newTask.getByRole('button', { name: 'Close', exact: true }).click();
 		await page
 			.locator('aside')
 			.getByRole('button', { name: /First waiting task/ })

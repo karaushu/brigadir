@@ -6,6 +6,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath =
 		process.env.BRIGADIR_TEST_EXECUTABLE ??
@@ -291,10 +292,10 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 		await intro.getByRole('button', { name: 'Done', exact: true }).click();
 		await settle(page);
 		await page.screenshot({ path: info.outputPath('done.png') });
-		// «New task ⌘N» closes the intro and opens the new task sheet for the first project.
+		// «New task ⌘N» closes the intro and opens the new task page for the first project.
 		await intro.getByRole('button', { name: /^New task/ }).click();
 		await expect(intro).toHaveCount(0);
-		await expect(page.getByRole('dialog', { name: 'New task' })).toBeVisible();
+		await expect(taskPage(page)).toBeVisible();
 		await page.keyboard.press('Escape');
 		const saved = JSON.parse(await readFile(settingsFile, 'utf8')).settings;
 		expect(saved).toMatchObject({

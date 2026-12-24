@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { openPanelTab } from './layout';
 import { openRepos, reposPopover } from './repos';
+import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 const env = Object.fromEntries(
@@ -481,8 +482,8 @@ test('a folder joins a running task from the panel roots and through add_folder 
 	}
 });
 
-/** spec/notifications-slack-notes-and-schedules#message-classes (class T): in the New task sheet a failed «Add folder…» is a line under the chips, not swallowed. */
-test('a failed Add folder in the New task sheet says so under the chips @area:tasks', async () => {
+/** spec/notifications-slack-notes-and-schedules#message-classes (class T): in the New task page a failed «Add folder…» is a line under the chips, not swallowed. */
+test('a failed Add folder in the New task page says so under the chips @area:tasks', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-sheet-folder-')),
 		repo = join(root, 'repository'),
 		data = join(root, 'data');
@@ -504,8 +505,9 @@ test('a failed Add folder in the New task sheet says so under the chips @area:ta
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!.getMenuItemById('new-task')!.click()
 		);
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
-		const add = sheet.getByRole('button', { name: 'Add folder…', exact: true });
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
+		const add = launchOptions(sheet).getByRole('button', { name: 'Add folder…', exact: true });
 		await expect(add).toBeVisible();
 		await app.evaluate(({ dialog }) => {
 			dialog.showOpenDialog = async () => {

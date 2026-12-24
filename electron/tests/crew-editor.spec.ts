@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { ownCrew, seedOwnCrew } from './fixtures/own-crew';
+import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 /** The crew editor from «Set up…» (CrewTree, CrewAddAgent) and the Templates library tab (SettingsTemplates). */
@@ -36,13 +37,14 @@ test('builds a crew in the editor, saves it as a template and manages the librar
 		page.on('pageerror', (e) => errors.push(e.message));
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		await page.getByRole('button', { name: 'New task · repo' }).click();
-		const sheet = page.getByRole('dialog');
-		await sheet.getByRole('button', { name: 'Crew', exact: true }).click();
-		await sheet
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
+		await launchOptions(sheet).getByRole('button', { name: 'Crew', exact: true }).click();
+		await launchOptions(sheet)
 			.getByRole('listbox', { name: 'Crew' })
 			.getByRole('option', { name: /^Crew \d/ })
 			.click();
-		await sheet.getByRole('button', { name: 'Set up…' }).click();
+		await launchOptions(sheet).getByRole('button', { name: 'Set up…' }).click();
 		const editor = page.getByRole('dialog', { name: 'Crew' });
 		await expect(editor).toBeVisible();
 		// CrewTree: root + one developer selected, inspector shows its fields.
@@ -158,11 +160,11 @@ test('builds a crew in the editor, saves it as a template and manages the librar
 		await expect(inspector.getByRole('textbox', { name: 'When to use' })).toHaveCount(0);
 		await editor.getByRole('button', { name: 'Done' }).click();
 		await expect(editor).toHaveCount(0);
-		await expect(sheet.locator('[data-crew-roster]')).toContainText('Designer');
-		await expect(sheet.getByRole('button', { name: 'Crew', exact: true })).toContainText(
-			'Front + Design'
-		);
-		await sheet.getByRole('button', { name: 'Cancel' }).click();
+		await expect(launchOptions(sheet).locator('[data-crew-roster]')).toContainText('Designer');
+		await expect(
+			launchOptions(sheet).getByRole('button', { name: 'Crew', exact: true })
+		).toContainText('Front + Design');
+		await sheet.getByRole('button', { name: 'Close' }).click();
 		// Settings ▸ Templates: groups, own template with the pencil, duplicate a built-in, delete the copy, import/export exist.
 		await app.evaluate(({ BrowserWindow }) => {
 			BrowserWindow.getAllWindows()[0]!.webContents.send('workspace:action', 'settings-templates');

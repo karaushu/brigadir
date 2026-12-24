@@ -437,7 +437,7 @@ Note-only helpers (`note-markdown.ts`); the file stays ordinary GitHub-style Mar
 ### Tasks from a note
 
 - `Create task` in the header takes the whole note; a selection shows the shared selection panel with `Create task` and `To composer` ([Selection panel](diff-and-review.md#selection-panel)). `To composer` opens the note's chat and puts the selected lines as a Markdown quote (`> …`) before the typed text, focus at the end.
-- The New task sheet gets the `note` prop: title from the first line, text = the selection verbatim or the whole note, the whole note attached as removable context, banner `From the note <title> · <lines>`. A note without a project first asks for the task's project with a native project menu.
+- The New task page gets the `note` prop: title from the first line, text = the selection verbatim or the whole note, the whole note attached as removable context, banner `From the note <title> · <lines>`. A note without a project first asks for the task's project with a native project menu.
 - Link back: under the selection (or at the end) the note gets a plain line `→ [<task title>](brigadir://task/<projectId>/<taskId>)`; editor and Preview draw it as a chip (22 tall, radius 11, `--tint`, 11.5: task glyph, the title 500, `· state` in `--fg3` — `--accent` while working, `--amber` when it needs the person — and its status glyph) with the task's live state (`Backlog`, `Working`, `Needs you`, `Turn completed`, `Completed`, `Task deleted`); a click opens the task. The task shows `From the note <title>` in its header and card; a click opens the note.
 
 <a id="schedules"></a>
@@ -511,9 +511,9 @@ IPC: `schedules:list`, `schedules:create`, `schedules:edit`, `schedules:delete`,
 
 ### Where a schedule is made
 
-- New task sheet: group `When` first in the rail — `Now · Later · Repeat`; the rule field opens the editor in a 340 px popover beside it (on its left when the window has no room on the right), the editor 12 px from the popover's edges; the main button becomes `Schedule`; caption `Each run starts a new task.` (Repeat) or `Starts once at this time.` (Later). Not offered when editing a task or relaying.
-- Task menu `Repeat…` (after `Duplicate task…`) — a copy of the task in the sheet with `When = Repeat`.
-- `File ▸ New schedule…` and `New schedule` in the section open the sheet with `When = Repeat`.
+- New task page: `Later` and `Repeat` stand in the start button's menu and in `All settings` ▸ `When` ([Start](tasks.md#new-task-start)). The rule in words is a line of the card; it opens the editor in a 340 px popover, the editor 12 px from the popover's edges, and `×` returns to a start now. The main button becomes `Schedule`; `Repeat` says `Each run starts a new task.` beside the rule. Not offered when editing a task or relaying.
+- Task menu `Repeat…` (after `Duplicate task…`) — a copy of the task on the page with `When = Repeat`.
+- `File ▸ New schedule…` and `New schedule` in the section open the page with `When = Repeat`.
 - Agent: `create_task` with `start: 'schedule'` and `schedule: {rule, timeZone, missed}`. The card `New task` shows the rule description and `Each run starts a new task.`, buttons `Decline` and `Schedule` (no sheet option); the schedule exists only after the click, and the card folds into `Schedule created` with `Open schedule`. The blank takes only prompt, agent, repos and isolation. The session brief points the agent here for anything to do later, and a Claude session has no timers of its own ([session timers](agents-and-providers.md#session-timers)).
 - The quick task has no schedule: `More options…` opens the sheet.
 

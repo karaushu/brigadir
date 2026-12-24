@@ -1200,6 +1200,33 @@ const uk = {
 	'Preparation failed': 'Підготовка не вдалася',
 	'Launch options': 'Параметри запуску',
 	Isolation: 'Ізоляція',
+	'The agent works in its own copy. Your branch does not change.':
+		'Агент працює у власній копії. Твоя branch не змінюється.',
+	'The agent writes straight into your project folder.': 'Агент пише просто в теку проєкту.',
+	'From (branch)': 'Від branch',
+	'Own copy from {ref}': 'Власна копія від {ref}',
+	'Own copy': 'Власна копія',
+	'In the project folder': 'У теці проєкту',
+	'The draft is kept': 'Чернетка зберігається',
+	'What do we do in': 'Що робимо в',
+	'The task in': 'Задача в',
+	'Describe the task: @ a file, an agent or someone from the crew':
+		'Опиши задачу: @ файл, агент або хтось із бригади',
+	'All settings': 'Усі налаштування',
+	'Reset changes': 'Скинути зміни',
+	'How to start': 'Як почати',
+	'The agent gets to work at once.': 'Агент одразу береться до роботи.',
+	'You start it when you have time.': 'Запустиш, коли буде час.',
+	'Once, at the time you choose.': 'Один раз у вибраний час.',
+	'Who does it': 'Хто робить',
+	'Where it works': 'Де працює',
+	'None chosen': 'Нічого не вибрано',
+	'Files and images can be pasted or dragged in.':
+		'Файли й зображення можна вставити або перетягнути.',
+	'⌘↩ starts the task. Files and images can be pasted or dragged in.':
+		'{shortcut} запускає задачу. Файли й зображення можна вставити або перетягнути.',
+	'Where it works and the repos are remembered for the project. The rest is for this task only.':
+		'Де працює задача і вибрані repo запамʼятовуються для проєкту. Решта лише для цієї задачі.',
 	'No isolation': 'Без ізоляції',
 	Worktree: 'Worktree',
 	'Branch name': 'Назва branch',
@@ -5984,6 +6011,9 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Who reviews': 'Who',
 	'PR merged (event)': 'PR merged',
 	'Repeat (schedule)': 'Repeat',
+	'From (branch)': 'From',
+	'⌘↩ starts the task. Files and images can be pasted or dragged in.':
+		'{shortcut} starts the task. Files and images can be pasted or dragged in.',
 	'Schedule (verb)': 'Schedule',
 	'Repeat (field)': 'Repeat',
 	'No runs (schedule)': 'No runs',

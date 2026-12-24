@@ -58,7 +58,7 @@ const glyphs = {
 const thumbnails = new Map<string, Promise<string>>();
 
 /**
- * spec/tasks#sheet-layout: the prompt of the New task sheet. The text goes to the agent as typed: a file mention is its path, a crew node
+ * spec/tasks#sheet-layout: the prompt of the New task page. The text goes to the agent as typed: a file mention is its path, a crew node
  * its template's English name; an attachment stands in the text as a token the agent gets as a block in its place.
  * spec/composer#mentions: the `@` menu has the composer's tabs, `All · Files · Crew · Agents`; `/` (spec/composer#slash-menu) — its groups as tabs.
  */

@@ -7,7 +7,7 @@ import {
 } from '@brigadir/core';
 /**
  * spec/pull-requests-and-ci#review-crew: the review dialog's `Who` lists only crews of reviewers — a crew whose every agent below the root reads
- * and writes no code. A crew with developers or leads is a crew for a task, picked on the New task sheet.
+ * and writes no code. A crew with developers or leads is a crew for a task, picked on the New task page.
  */
 export function reviewerCrews(library: Pick<CrewLibrary, 'agents' | 'crews'>): CrewTemplate[] {
 	const lookup = templateLookup(library.agents);

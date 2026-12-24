@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { openPanelTab } from './layout';
+import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 const run = promisify(execFile);
 const desktop = resolve('apps/desktop');
 const executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
@@ -49,7 +50,10 @@ test('a panel tab in its own window opens files in the main window and returns @
 		await page.getByRole('button', { name: 'Add a project…' }).click();
 		await page.getByRole('button', { name: 'New task · repository' }).click();
 		await page.getByRole('textbox', { name: 'Message', exact: true }).fill('hello');
-		await page.getByRole('radio', { name: 'No isolation', exact: true }).click();
+		await openLaunchOptions(taskPage(page));
+		await launchOptions(taskPage(page))
+			.getByRole('radio', { name: 'No isolation', exact: true })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		await expect(page.getByRole('log')).toContainText('world', { timeout: 20000 });
 		key = await page.evaluate(async () => {

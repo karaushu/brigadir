@@ -472,7 +472,7 @@ describe('the task field and the commands (spec/autonomy#data, spec/autonomy#cha
 			false
 		);
 	});
-	it("the New task sheet carries the task's own level (spec/autonomy#task-level)", () => {
+	it("the New task page carries the task's own level (spec/autonomy#task-level)", () => {
 		const args = (sheet: unknown) => [
 			'p',
 			'Do it',

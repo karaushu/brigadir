@@ -155,7 +155,7 @@
 	--lift: 0 0 0 0.5px rgba(255, 255, 255, 0.1), 0 8px 22px -8px rgba(0, 0, 0, 0.7);
 	--segment-hover: rgba(255, 255, 255, 0.055);
 	--segment-press: rgba(255, 255, 255, 0.12);
-	/* spec/appearance#segments: a light layer over the track, not a solid grey, so on a lighter surface (the New task sheet's
+	/* spec/appearance#segments: a light layer over the track, not a solid grey, so on a lighter surface (the New task page's
 	   column, popovers) it stays a step lighter than the track instead of melting in. */
 	--segment-on: rgba(255, 255, 255, 0.17);
 	--segment-on-shadow: none;

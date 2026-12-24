@@ -406,7 +406,7 @@ const refreshMentions = StateEffect.define<null>();
 type Open = { trigger: MentionTrigger; left: number; top: number };
 
 /**
- * spec/tasks#sheet-layout, spec/composer#mentions: one editor for the prompt of the New task sheet and the task composer — CodeMirror with Markdown
+ * spec/tasks#sheet-layout, spec/composer#mentions: one editor for the prompt of the New task page and the task composer — CodeMirror with Markdown
  * typeset, mention pills and the `@` (and, in the composer, `/`) menu with tabs. The caller owns the sources (`groups`),
  * what a pick inserts (`onPick`) and how tokens show (`find`); the hook owns the text, the trigger and the keys of the menu.
  */

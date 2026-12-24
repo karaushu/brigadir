@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { editorText } from './editor-text';
+import { taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 test('concurrency limit queues starts beyond the limit, survives restart, promotes with the stored prompt and the composer offers ghost suggestions @area:chat', async ({}, info) => {
@@ -100,7 +101,7 @@ test('concurrency limit queues starts beyond the limit, survives restart, promot
 		await message.press('Enter');
 		await expect(page.getByRole('button', { name: 'Stop', exact: true })).toBeVisible();
 		await page.getByRole('button', { name: 'New task · repository', exact: true }).click();
-		const form = page.getByRole('dialog', { name: 'New task', exact: true });
+		const form = taskPage(page);
 		await form.getByRole('textbox', { name: 'Message', exact: true }).fill('Second prompt');
 		await form.getByRole('button', { name: 'Start', exact: true }).click();
 		const second = page.locator('aside').getByRole('button', { name: /Second prompt/ });

@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { addToBacklog, launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 test('relay sheet previews/removes context, starts in a new worktree, links tasks and tolerates summary failure @area:tasks', async ({}, info) => {
@@ -94,7 +95,8 @@ test('relay sheet previews/removes context, starts in a new worktree, links task
 			);
 		};
 		await relay();
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
 		await expect(sheet.getByText('Continuation of', { exact: false })).toContainText(
 			'Original task'
 		);
@@ -132,9 +134,9 @@ test('relay sheet previews/removes context, starts in a new worktree, links task
 		await expect(sheet.locator('pre')).toContainText('+a new file');
 		await sheet.getByRole('button', { name: /Task diff/ }).click();
 		await sheet.getByRole('textbox', { name: 'Message', exact: true }).fill('Continue the UI work');
-		await sheet.getByRole('radio', { name: 'Worktree', exact: true }).click();
+		await launchOptions(sheet).getByRole('radio', { name: 'Worktree', exact: true }).click();
 		await expect(sheet.getByText('As in Original task', { exact: true })).toBeVisible();
-		const branch = await sheet
+		const branch = await launchOptions(sheet)
 			.getByRole('textbox', { name: 'Branch name', exact: true })
 			.inputValue();
 		expect(branch).not.toBe(source.launch?.branch);
@@ -197,8 +199,7 @@ test('relay sheet previews/removes context, starts in a new worktree, links task
 		await sheet
 			.getByRole('textbox', { name: 'Message', exact: true })
 			.fill('Continuation without stale context');
-		await sheet.getByRole('button', { name: 'Add to backlog', exact: true }).click();
-		await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+		await addToBacklog(sheet);
 		await expect(sheet).toHaveCount(0);
 		const backlog = (await page.evaluate(() => window.brigadir.readWorkspace())).tasks.find(
 			(task) => task.prompt === 'Continuation without stale context'

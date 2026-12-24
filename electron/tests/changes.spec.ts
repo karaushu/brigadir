@@ -8,6 +8,7 @@ import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { openPanelTab, showChat } from './layout';
+import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 const run = promisify(execFile);
 const desktop = resolve('apps/desktop');
 const executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
@@ -53,7 +54,10 @@ test('host snapshots drive immutable diffs, explicit modes, draft parking and re
 		await page.getByRole('button', { name: 'New task · repository' }).click();
 		await page.getByRole('textbox', { name: 'Message', exact: true }).fill('hello');
 		// spec/tasks#isolation: an Auto task in the GUI starts in a worktree; this test edits the project's own tree.
-		await page.getByRole('radio', { name: 'No isolation', exact: true }).click();
+		await openLaunchOptions(taskPage(page));
+		await launchOptions(taskPage(page))
+			.getByRole('radio', { name: 'No isolation', exact: true })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		await expect(page.getByRole('log')).toContainText('world', { timeout: 20000 });
 		key = await page.evaluate(async () => {

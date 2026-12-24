@@ -11,6 +11,7 @@ import {
 	menuAction,
 	openRemoteSettings,
 } from './remote-fixture';
+import { taskPage } from './new-task';
 // spec/remote-access-and-mobile#architecture, spec/remote-access-and-mobile#module-and-settings: the working machine turns access on with a password and shows a code; the device pairs by the code,
 // connects with the password and gets a window of the working machine; the machine's own window is covered until
 // «Take back»; the device sees that control was taken; revoking the device closes its connection.
@@ -387,10 +388,10 @@ test('the machine asks the device to show its menus, dialogs and folders, and ta
 			remote.locator('aside').getByRole('button', { name: 'new-project', exact: true })
 		).toBeVisible();
 
-		// Files of the device dropped and pasted into a new task sheet of the machine: attachments there.
+		// Files of the device dropped and pasted into a new task page of the machine: attachments there.
 		await remote.locator('aside').getByRole('button', { name: 'repo', exact: true }).click();
 		await remote.evaluate(() => window.brigadir.dispatchWorkspaceAction('new-task'));
-		const sheet = remote.getByRole('dialog', { name: 'New task', exact: true });
+		const sheet = taskPage(remote);
 		await expect(sheet).toBeVisible();
 		const png = await device.evaluate(({ nativeImage }) =>
 			nativeImage

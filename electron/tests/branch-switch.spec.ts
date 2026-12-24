@@ -7,6 +7,7 @@ import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { openPanelTab } from './layout';
 import { openMainTree } from './repos';
+import { addToBacklog, launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 const run = promisify(execFile),
@@ -156,10 +157,11 @@ test('a task without isolation switches its branch before the agent starts (spec
 		{ app, page } = await launch(root, data);
 	try {
 		await page.getByRole('button', { name: 'New task · repo', exact: true }).click();
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
 		await expect(sheet).toBeVisible();
-		await sheet.getByRole('radio', { name: 'No isolation' }).click();
-		const row = sheet.locator('[data-sheet-branch]').first();
+		await launchOptions(sheet).getByRole('radio', { name: 'No isolation' }).click();
+		const row = launchOptions(sheet).locator('[data-sheet-branch]').first();
 		await expect(row.getByRole('button', { name: /Branch of repo/ })).toContainText('main');
 		await row.getByRole('button', { name: /Branch of repo/ }).click();
 		await page.getByRole('option', { name: 'staging' }).click();
@@ -172,8 +174,7 @@ test('a task without isolation switches its branch before the agent starts (spec
 			return settings.scopes.length;
 		});
 		expect(launchSwitches).toBeGreaterThan(0);
-		await sheet.getByRole('button', { name: 'Add to backlog' }).click();
-		await sheet.getByRole('button', { name: 'Save' }).click();
+		await addToBacklog(sheet);
 		await expect(sheet).toHaveCount(0);
 		const task = await page.evaluate(async () => {
 			const tasks = (await window.brigadir.readWorkspace()).tasks;
@@ -212,13 +213,13 @@ test('the background fetch shows ↓N beside ↑N; ↓N pulls, the sheet pulls b
 		await git(repo, 'commit', '-qm', 'Mine');
 		// The sheet: staying on a branch behind origin pulls before the start, unless turned off.
 		await page.getByRole('button', { name: 'New task · repo', exact: true }).click();
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
-		await sheet.getByRole('radio', { name: 'No isolation' }).click();
-		const line = sheet.locator('[data-pull-line]');
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
+		await launchOptions(sheet).getByRole('radio', { name: 'No isolation' }).click();
+		const line = launchOptions(sheet).locator('[data-pull-line]');
 		await expect(line).toContainText('Before the start, repo pulls 1 commit from origin.');
 		await expect(line.getByRole('switch', { name: 'Pull before the start' })).toBeChecked();
-		await sheet.getByRole('button', { name: 'Add to backlog' }).click();
-		await sheet.getByRole('button', { name: 'Save' }).click();
+		await addToBacklog(sheet);
 		await expect(sheet).toHaveCount(0);
 		const saved = await page.evaluate(
 			async () =>

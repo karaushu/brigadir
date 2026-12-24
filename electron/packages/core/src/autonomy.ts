@@ -552,7 +552,7 @@ export function autonomyNotice(told: AutonomyView, now: AutonomyView): string {
 
 /**
  * spec/autonomy#worktree: a level that runs the task in a worktree and needs a Git repository — Medium, Full, or a Custom table where the
- * agent opens the pull request. The New task sheet switches `Isolation` by it; a running task without one moves.
+ * agent opens the pull request. The New task page switches `Isolation` by it; a running task without one moves.
  */
 export function autonomyNeedsWorktree(level: AutonomyLevel, custom: AutonomyTable | null): boolean {
 	if (level === 'medium' || level === 'full') return true;

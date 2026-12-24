@@ -116,6 +116,7 @@ do not, so run `pnpm build` first when the build is stale.
 
 On macOS the app runs in background mode, off the developer's screen and focus. On Linux the specs need a display of
 their own, `xvfb-run -a -s "-screen 0 1700x1100x24" pnpm test:smoke`, and the app runs there as an ordinary window.
+Such a display draws in software, so `BRIGADIR_E2E_WORKERS=1` keeps the frame-time budgets below meaningful.
 Linux differs in three more ways, and a spec has to hold on both systems:
 
 - A detached process inherits the descriptors Electron leaves open, so `tests/linux-main.cjs` closes them; otherwise

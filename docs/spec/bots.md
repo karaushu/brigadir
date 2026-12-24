@@ -328,7 +328,7 @@ bot` does. `Resume bots` then resumes only the bots it paused.
 
 ## New bot
 
-`New bot…` (the filter row's `+`, `File ▸ New bot…`) opens a sheet in the New task sheet's look: 780 wide, 640 high when space allows, header 52,
+`New bot…` (the filter row's `+`, `File ▸ New bot…`) opens a sheet: 780 wide, 640 high when space allows, header 52,
 footer 56, a 248 px parameter rail, the body scrolling between header and footer; it reflows under 600 px.
 
 - **Header** (`data-size="l"`): the name field (`Bot name`) and `Esc` ([rule 14](../../AGENTS.md)).
@@ -824,7 +824,7 @@ handle and workspace always show in Settings; renaming the bot in Brigadir does 
 - A suggestion is a specific recommendation with its project, evidence and date (`Quarantine 3 flaky tests · choice ·
 4 failures without a code change · Dec 14`), a 72–84 px row with `Add to Todo` and `Start task…` of the same weight and `⋯`
   (`Dismiss`, `Don’t suggest this again`, `View evidence`). `Add to Todo` → `In Todo · choice › Inbox` with `Open` ·
-  `Undo` ([Todo](todo-and-slack-inbox.md)); `Start task…` opens the New task sheet filled in. With the Todo module off,
+  `Undo` ([Todo](todo-and-slack-inbox.md)); `Start task…` opens the New task page filled in. With the Todo module off,
   `Add to Todo` is not shown. The second line shows project · short evidence · localized date. Truncate
   evidence to keep the date visible. `View evidence` keeps the full text.
 - A suggestion is not repeated while a matching task or to-do exists; a dismissed one comes back only with new evidence.

@@ -8,6 +8,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { defaultAppSettings as defaultSettings } from '../packages/core/src/settings';
 import { seedOwnCrew } from './fixtures/own-crew';
+import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string,
 	fixtureAgent = resolve('packages/transport/fixtures/agent.mjs');
@@ -144,15 +145,18 @@ test('launches a crew from the sheet, confirms the plan card and shows workers a
 		page.on('pageerror', (e) => errors.push(e.message));
 		await page.emulateMedia({ reducedMotion: 'no-preference' });
 		await page.getByRole('button', { name: 'New task · repo' }).click();
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
 		await expect(sheet).toBeVisible();
 		// spec/tasks#sheet-rail: `Crew` is the rail's first group, on `Auto`; there is no type segment. This test takes the person's own crew.
 		await expect(sheet.getByRole('radio', { name: 'Brigadir' })).toHaveCount(0);
-		await expect(sheet.locator('[data-crew-row]')).toBeVisible();
-		await expect(sheet.getByRole('button', { name: 'Crew', exact: true })).toContainText('Auto');
-		await expect(sheet.locator('[data-role-row]')).toBeVisible();
-		await sheet.getByRole('button', { name: 'Crew', exact: true }).click();
-		const list = sheet.getByRole('listbox', { name: 'Crew' });
+		await expect(launchOptions(sheet).locator('[data-crew-row]')).toBeVisible();
+		await expect(
+			launchOptions(sheet).getByRole('button', { name: 'Crew', exact: true })
+		).toContainText('Auto');
+		await expect(launchOptions(sheet).locator('[data-role-row]')).toBeVisible();
+		await launchOptions(sheet).getByRole('button', { name: 'Crew', exact: true }).click();
+		const list = launchOptions(sheet).getByRole('listbox', { name: 'Crew' });
 		// `Auto`, the built-in Review crew and the seeded own crew; no built-in crew of developers.
 		await expect(list.getByRole('option')).toHaveCount(3);
 		await expect(list.getByRole('option').first()).toHaveText('Auto');
@@ -168,14 +172,16 @@ test('launches a crew from the sheet, confirms the plan card and shows workers a
 			});
 		}
 		await list.getByRole('option', { name: /^Crew \d/ }).click();
-		await expect(sheet.getByRole('button', { name: 'Crew', exact: true })).toContainText('Crew');
-		const roster = sheet.locator('[data-crew-roster]');
+		await expect(
+			launchOptions(sheet).getByRole('button', { name: 'Crew', exact: true })
+		).toContainText('Crew');
+		const roster = launchOptions(sheet).locator('[data-crew-roster]');
 		await expect(roster).toContainText('Foreman');
 		await expect(roster).toContainText('Developer 1');
 		await expect(roster).toContainText('Reviewer');
-		await expect(sheet.getByRole('button', { name: 'Set up…' })).toBeEnabled();
+		await expect(launchOptions(sheet).getByRole('button', { name: 'Set up…' })).toBeEnabled();
 		// The fixture repo has no remote: base the foreman worktree on the local branch.
-		await sheet.getByRole('button', { name: 'Base ref' }).click();
+		await launchOptions(sheet).getByRole('button', { name: 'Base ref' }).click();
 		await page.getByRole('option', { name: 'main', exact: true }).click();
 		await sheet
 			.getByRole('textbox', { name: 'Message' })
@@ -408,14 +414,15 @@ test('shows the reviewer inside the foreman card and the check rows of both roun
 			errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		await page.getByRole('button', { name: 'New task · repo' }).click();
-		const sheet = page.getByRole('dialog');
-		await sheet.getByRole('button', { name: 'Crew', exact: true }).click();
-		await sheet
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
+		await launchOptions(sheet).getByRole('button', { name: 'Crew', exact: true }).click();
+		await launchOptions(sheet)
 			.getByRole('listbox', { name: 'Crew' })
 			.getByRole('option', { name: /^Crew \d/ })
 			.click();
-		await expect(sheet.locator('[data-crew-roster]')).toContainText('Reviewer');
-		await sheet.getByRole('button', { name: 'Base ref' }).click();
+		await expect(launchOptions(sheet).locator('[data-crew-roster]')).toContainText('Reviewer');
+		await launchOptions(sheet).getByRole('button', { name: 'Base ref' }).click();
 		await page.getByRole('option', { name: 'main', exact: true }).click();
 		await sheet
 			.getByRole('textbox', { name: 'Message' })

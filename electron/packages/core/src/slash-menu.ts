@@ -5,7 +5,7 @@ import { isId, isRecord } from './workspace';
 /**
  * spec/composer#slash-menu: the `/` menu, apart from any text surface. The trigger is a function of the text and the caret, the
  * entries are a function of what the disk, the agent and the task log say. The task composer and the prompt editor
- * of the New task sheet use both; neither knows the other's DOM.
+ * of the New task page use both; neither knows the other's DOM.
  */
 
 /** A command or a skill as it lies on disk or as the agent announced it (`available_commands_update`, spec/agents-and-providers#transport). */
@@ -247,7 +247,7 @@ export function matchSlash(
 		.slice(0, limit)
 		.map((item) => item.entry);
 }
-/** What the composer asks main for: a task's catalog, or a project's from the New task sheet. */
+/** What the composer asks main for: a task's catalog, or a project's from the New task page. */
 export type SlashCatalogRequest = {
 	projectId: string;
 	provider: AgentProvider;

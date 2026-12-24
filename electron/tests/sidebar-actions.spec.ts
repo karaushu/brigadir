@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { addToBacklog, launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 const env = Object.fromEntries(
@@ -153,17 +154,20 @@ test('sidebar actions duplicate an editable draft, open the clicked diff and con
 		await row().focus();
 		await row().press('Shift+F10');
 		await choose('Duplicate task…');
-		let sheet = page.getByRole('dialog', { name: 'New task', exact: true });
+		let sheet = taskPage(page);
+		await openLaunchOptions(sheet);
 		await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toHaveText(
 			'Original task prompt'
 		);
-		await expect(sheet.getByRole('radio', { name: 'Worktree', exact: true })).toBeChecked();
-		await expect(sheet.getByRole('textbox', { name: 'Branch name', exact: true })).not.toHaveValue(
-			'brigadir/original-task-prompt'
-		);
-		await expect(sheet.getByRole('button', { name: 'Base ref', exact: true })).toContainText(
-			'main'
-		);
+		await expect(
+			launchOptions(sheet).getByRole('radio', { name: 'Worktree', exact: true })
+		).toBeChecked();
+		await expect(
+			launchOptions(sheet).getByRole('textbox', { name: 'Branch name', exact: true })
+		).not.toHaveValue('brigadir/original-task-prompt');
+		await expect(
+			launchOptions(sheet).getByRole('button', { name: 'Base ref', exact: true })
+		).toContainText('main');
 		for (const theme of ['light', 'dark'] as const) {
 			await app.evaluate(({ nativeTheme }, theme) => {
 				nativeTheme.themeSource = theme;
@@ -180,12 +184,8 @@ test('sidebar actions duplicate an editable draft, open the clicked diff and con
 		await row().click({ button: 'right' });
 		await choose('Duplicate task…');
 		await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
-		await sheet.getByRole('button', { name: 'Add to backlog', exact: true }).click();
-		await expect(
-			sheet.getByRole('button', { name: 'Add to backlog', exact: true })
-		).toHaveAttribute('aria-pressed', 'true');
 		await sheet.getByRole('textbox', { name: 'Message', exact: true }).fill('Edited duplicate');
-		await sheet.getByRole('button', { name: 'Save', exact: true }).click();
+		await addToBacklog(sheet);
 		await expect(sheet).toHaveCount(0);
 		const copy = (await page.evaluate(() => window.brigadir.readWorkspace())).tasks.find(
 			(task) => task.prompt === 'Edited duplicate'
@@ -199,9 +199,7 @@ test('sidebar actions duplicate an editable draft, open the clicked diff and con
 		).toEqual([]);
 		await page.locator(`[data-sidebar-task="${copy.id}"]`).click({ button: 'right' });
 		await choose('Duplicate task…');
-		await expect(
-			sheet.getByRole('button', { name: 'Add to backlog', exact: true })
-		).toHaveAttribute('aria-pressed', 'true');
+		await expect(sheet.getByRole('button', { name: 'Add to backlog', exact: true })).toBeVisible();
 		await sheet.press('Escape');
 		await row().click({ button: 'right' });
 		await choose('Continue with a new agent');
@@ -246,7 +244,7 @@ test('sidebar actions duplicate an editable draft, open the clicked diff and con
 		expect(uk).toContain('Показати зміни');
 		await writeFile(info.outputPath('menu-uk.json'), JSON.stringify(uk, null, 2));
 		await choose('Дублювати…');
-		sheet = page.getByRole('dialog', { name: 'Нова задача', exact: true });
+		sheet = taskPage(page, 'Нова задача');
 		await expect(sheet.getByRole('textbox', { name: 'Повідомлення', exact: true })).toHaveText(
 			'Original task prompt'
 		);
@@ -389,7 +387,7 @@ test('manual names and pins persist without changing prompts; native actions, fo
 		await expect(dialog).not.toBeVisible();
 		await three.press('Shift+F10');
 		await choose('Edit task…');
-		const edit = page.getByRole('dialog', { name: 'Edit task', exact: true });
+		const edit = taskPage(page, 'Edit task');
 		await expect(edit).toBeVisible();
 		await edit.getByRole('textbox', { name: 'Message', exact: true }).fill('Edited backlog prompt');
 		await edit.getByRole('button', { name: 'Save', exact: true }).click();

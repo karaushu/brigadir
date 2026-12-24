@@ -5,6 +5,7 @@ import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
+import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 const env = Object.fromEntries(
@@ -53,16 +54,21 @@ test('launch options preserve project defaults, animate with keyboard parity, an
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await page.getByRole('button', { name: 'New task · repository', exact: true }).click();
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
 		// spec/tasks#sheet-model: a fresh workspace has no task to learn from, so the models come from the agent probe.
-		await expect(sheet.getByRole('button', { name: 'Model', exact: true })).toBeVisible({
+		await expect(
+			launchOptions(sheet).getByRole('button', { name: 'Model', exact: true })
+		).toBeVisible({
 			timeout: 30000,
 		});
 		await expect(sheet.getByRole('textbox', { name: 'Task name', exact: true })).toHaveAttribute(
 			'placeholder',
 			'Task name (optional)'
 		);
-		await expect(sheet.locator('.cm-placeholder')).toHaveText('Write a message… (optional)');
+		await expect(sheet.locator('.cm-placeholder')).toHaveText(
+			'Describe the task: @ a file, an agent or someone from the crew'
+		);
 		await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
 		await sheet
 			.getByRole('textbox', { name: 'Message', exact: true })
@@ -70,10 +76,10 @@ test('launch options preserve project defaults, animate with keyboard parity, an
 		await expect(
 			sheet.getByRole('complementary', { name: 'Launch options', exact: true })
 		).toBeVisible();
-		await sheet.getByRole('radio', { name: 'Worktree', exact: true }).click();
-		await sheet.getByRole('button', { name: 'Base ref', exact: true }).click();
+		await launchOptions(sheet).getByRole('radio', { name: 'Worktree', exact: true }).click();
+		await launchOptions(sheet).getByRole('button', { name: 'Base ref', exact: true }).click();
 		await page.getByRole('option', { name: 'main', exact: true }).click();
-		const branch = sheet.getByRole('textbox', { name: 'Branch name', exact: true });
+		const branch = launchOptions(sheet).getByRole('textbox', { name: 'Branch name', exact: true });
 		/* spec/git#agent-branch-names: the empty field is an auto name; the task name does not fill it. */ await expect(
 			branch
 		).toHaveValue('');
@@ -85,13 +91,13 @@ test('launch options preserve project defaults, animate with keyboard parity, an
 		await branch.fill('кирилиця');
 		await expect(sheet.getByRole('button', { name: 'Start', exact: true })).toBeDisabled();
 		await branch.fill('brigadir/ui-worktree');
-		await sheet
+		await launchOptions(sheet)
 			.getByRole('textbox', { name: 'Setup command', exact: true })
 			.fill(
 				'echo setup-started; if test ! -f attempt; then touch attempt; sleep 30; fi; echo setup-finished'
 			);
 		/* spec/git#worktree-env: «Copy .env» starts on, from Settings ▸ Editor ▸ Git. */ await expect(
-			sheet.getByRole('switch', { name: 'Copy .env', exact: true })
+			launchOptions(sheet).getByRole('switch', { name: 'Copy .env', exact: true })
 		).toHaveAttribute('aria-checked', 'true');
 		for (const theme of ['light', 'dark'] as const) {
 			await app.evaluate(({ nativeTheme }, theme) => {
@@ -158,21 +164,24 @@ test('launch options preserve project defaults, animate with keyboard parity, an
 		expect(await page.evaluate((task) => window.brigadir.readPreparationLog(task), task)).toBe(log);
 		await page.getByRole('button', { name: 'New task · repository', exact: true }).click();
 		await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
+		await openLaunchOptions(sheet);
 		/* spec/tasks#isolation: a new Auto task in the GUI of a git project starts in a worktree, not the last choice. */ await expect(
-			sheet.getByRole('radio', { name: 'Worktree', exact: true })
+			launchOptions(sheet).getByRole('radio', { name: 'Worktree', exact: true })
 		).toBeChecked();
-		await expect(sheet.getByRole('button', { name: 'Base ref', exact: true })).toContainText(
-			'main'
-		);
+		await expect(
+			launchOptions(sheet).getByRole('button', { name: 'Base ref', exact: true })
+		).toContainText('main');
 		await expect(branch).not.toHaveValue('brigadir/ui-worktree');
-		const copyEnv = sheet.getByRole('switch', { name: 'Copy .env', exact: true });
+		const copyEnv = launchOptions(sheet).getByRole('switch', { name: 'Copy .env', exact: true });
 		await expect(copyEnv).toHaveAttribute('aria-checked', 'true');
-		await sheet.locator('[data-copy-env] > span').click();
+		await copyEnv.click();
 		await expect(copyEnv).toHaveAttribute('aria-checked', 'false');
 		/* spec/git#agent-branch-names: Start with the empty field — the agent names the branch at preparation. */ await expect(
 			branch
 		).toHaveValue('');
-		await sheet.getByRole('textbox', { name: 'Setup command', exact: true }).fill('');
+		await launchOptions(sheet)
+			.getByRole('textbox', { name: 'Setup command', exact: true })
+			.fill('');
 		await sheet.getByRole('textbox', { name: 'Message', exact: true }).fill('Name the route');
 		await sheet.getByRole('button', { name: 'Start', exact: true }).click();
 		await expect(sheet).toHaveCount(0);

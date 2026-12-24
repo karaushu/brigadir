@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { showChat, hideChat } from './layout';
+import { taskPage } from './new-task';
 const desktop = resolve('apps/desktop');
 const executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 const env = Object.fromEntries(
@@ -200,9 +201,7 @@ test('creates a task, answers permission after Electron restart, and exchanges a
 		).toBe(true);
 		await page.evaluate((key) => window.brigadir.sendCommand(key, { kind: 'shutdown' }), key);
 		await page.getByRole('button', { name: 'New task · repository' }).click();
-		await expect(
-			page.getByRole('dialog', { name: 'New task', exact: true }).locator('.cm-placeholder')
-		).toBeVisible();
+		await expect(taskPage(page).locator('.cm-placeholder')).toBeVisible();
 		await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeEnabled();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		await expect

@@ -49,18 +49,23 @@ import {
 	type PromptAttachment,
 	type TaskSheet,
 	type TaskProposal,
+	type Project,
 } from '@brigadir/core';
-import { Button, Chip, IconButton, Popup, PopupMarks, Segments, Switch } from './ui/Controls';
 import {
-	Sheet,
-	SheetBody,
-	SheetColumns,
-	SheetMain,
-	SheetRail,
-	SheetGroup,
-	SheetLabel,
-	SheetFooter,
-} from './ui/Sheet';
+	Button,
+	Chip,
+	IconButton,
+	Popup,
+	PopupMarks,
+	Segments,
+	SplitButton,
+	Switch,
+} from './ui/Controls';
+import { ComposerBar, ComposerDropZone, ComposerIsland } from './ui/ComposerIsland';
+import { PopupClose } from './ui/PopupClose';
+import { ProjectIcon } from './ui/ProjectIcon';
+import { ProjectTitlebar } from './ProjectBoard';
+import { LaunchCell, LaunchRow, LaunchSection } from './NewTaskParts';
 import { SheetBranches, type SheetSwitches } from './SheetBranches';
 import { commitFirst } from './BranchPicker';
 import { AutonomyPopup } from './AutonomyPopup';
@@ -68,7 +73,7 @@ import { Glyph } from './ui/Glyph';
 import { autonomyNeedsWorktree, type AutonomyLevel } from '@brigadir/core';
 import { autonomyFallback } from './autonomy-ui';
 import { OptionIcon, optionChoices } from './ui/OptionIcon';
-import { Popover } from './ui/Popover';
+import { MenuItem, MenuPopover, Popover } from './ui/Popover';
 import { ScheduleEditor, type ScheduleTiming } from './ui/ScheduleEditor';
 import { describeRule, type Schedule } from '@brigadir/core';
 import { useWorkspace } from './store';
@@ -95,9 +100,15 @@ function initialTiming(when: When, now = Date.now()): ScheduleTiming {
 
 /** spec/tasks#sheet-rail: a git ref in a list is mono 11.5, as in the field. */
 const refStyle = { fontFamily: 'var(--mono-family)', fontSize: 'var(--text-11-5)' };
+/** spec/tasks#new-task-draft: what the person left on the page, per project, while the window lives. */
+type KeptDraft = { text: string; name: string; attachments: PromptAttachment[]; id: string };
+const keptDrafts = new Map<string, KeptDraft>();
 export function NewTask({
 	projectId,
 	projectName,
+	projects,
+	projectSlots,
+	onProject,
 	locale,
 	close,
 	created,
@@ -115,6 +126,12 @@ export function NewTask({
 	/** The sheet made a schedule instead of a task. */ scheduled?(schedule: Schedule): void;
 	projectId: string;
 	projectName: string;
+	/** The projects the page can switch to; the text goes along. */ projects?: Project[];
+	/** The colour slots of their icons, as in the sidebar. */ projectSlots?: ReadonlyMap<
+		string,
+		number
+	>;
+	onProject?(id: string): void;
 	locale: Locale;
 	backlog?: boolean;
 	editing?: AgentTask;
@@ -147,6 +164,8 @@ export function NewTask({
 		[summaryPending, setSummaryPending] = useState(false);
 	const relayId = useRef<string | null>(null),
 		loadRevision = useRef(0);
+	const plainNew = !editing && !relaySource && !duplicateSource && !proposal && !note && !seed;
+	const [draft] = useState(() => (plainNew ? keptDrafts.get(projectId) : undefined));
 	const [transport, setTransport] = useState<'gui' | 'terminal'>('gui');
 	const [text, setText] = useState(
 		editing?.prompt ??
@@ -154,6 +173,7 @@ export function NewTask({
 			duplicateSource?.title ??
 			note?.prompt ??
 			seed?.prompt ??
+			draft?.text ??
 			''
 	);
 	const [backlog, setBacklog] = useState(initialBacklog || !!editing);
@@ -223,7 +243,7 @@ export function NewTask({
 			? manualTitle(editing)
 			: duplicateSource
 				? manualTitle(duplicateSource)
-				: (note?.name ?? seed?.name ?? '')
+				: (note?.name ?? seed?.name ?? draft?.name ?? '')
 	);
 	// spec/agents-and-providers#catalog: a pick is kept with the provider (and every other option with the model) it was made for, so a switch falls back to the catalog without an effect.
 	const [modelPick, setModelPick] = useState<{ provider: string; value: string } | null>(null),
@@ -237,14 +257,21 @@ export function NewTask({
 		[settingsError, setSettingsError] = useState(false);
 	const mounted = useRef(false),
 		prompt = useRef<PromptEditorHandle>(null),
-		form = useRef<HTMLFormElement>(null);
+		form = useRef<HTMLFormElement>(null),
+		startRoot = useRef<HTMLSpanElement>(null);
+	const [panel, setPanel] = useState(false),
+		[startMenu, setStartMenu] = useState(false),
+		[base, setBase] = useState<{
+			launch: TaskLaunch;
+			provider: 'claude' | 'codex';
+			transport: 'gui' | 'terminal';
+		} | null>(null);
 	const [error, setError] = useState('');
 	const [launch, setLaunch] = useState<TaskLaunch | null>(null),
-		[expanded, setExpanded] = useState(!!duplicateSource),
 		[branchEdited, setBranchEdited] = useState(
 			!!editing?.launch?.branch && !editing.launch.branchAuto
 		);
-	const draftId = useRef(crypto.randomUUID());
+	const draftId = useRef(draft?.id ?? crypto.randomUUID());
 	// spec/git#main-tree-branches: branches to switch to before the start, per repo; never remembered for the project.
 	const [switches, setSwitches] = useState<SheetSwitches>(() =>
 		Object.fromEntries((editing?.launch?.switches ?? []).map((item) => [item.scopeId, item]))
@@ -266,18 +293,27 @@ export function NewTask({
 			? { projectId: editing.projectId, id: editing.id }
 			: { projectId, id: draftId.current, draft: true }
 	).current;
-	const [attachments, setAttachments] = useState<PromptAttachment[]>(editing?.attachments ?? []),
+	const [attachments, setAttachments] = useState<PromptAttachment[]>(
+			editing?.attachments ?? draft?.attachments ?? []
+		),
 		[attachError, setAttachError] = useState(''),
 		[dropOver, setDropOver] = useState(false),
 		[attaching, setAttaching] = useState(false);
 	const attachmentsRef = useRef(attachments);
 	attachmentsRef.current = attachments;
-	const draftUsed = useRef(false),
+	const draftUsed = useRef(!!draft?.attachments.length),
 		adopted = useRef(false),
+		moved = useRef(false),
+		done = useRef(false),
+		left = useRef<KeptDraft | null>(null),
 		noteAttached = useRef(false);
 	// spec/git#agent-branch-names: an empty field is an auto name — the agent names the branch at preparation, the name from the text holds its place.
 	const branch = branchEdited ? (launch?.branch ?? '') : '';
-	const dialog = useRef<HTMLDialogElement>(null);
+	// What stays when the page closes: read by the unmount, so it is always the last render's.
+	left.current =
+		plainNew && (text.trim() || name.trim() || attachments.length)
+			? { text, name, attachments, id: draftId.current }
+			: null;
 	const crewTemplate: CrewTemplate | undefined =
 		oneOff ??
 		(brigadir
@@ -372,7 +408,7 @@ export function NewTask({
 	};
 	// spec/tasks#sheet-model: asking the agent takes a moment on a cold workspace — the chip waits in place.
 	const askingModels = !(provider in catalogs);
-	// spec/tasks#backlog-edit: the edit sheet is the new task sheet — name, model, effort and the rest until the task starts. A relay keeps its source's.
+	// spec/tasks#backlog-edit: the edit sheet is the new task page — name, model, effort and the rest until the task starts. A relay keeps its source's.
 	const canName = !relay;
 	const canAttach = !relaySource;
 	// spec/tasks#backlog-edit: the edited task's model and options come back once the provider's catalog is there.
@@ -642,30 +678,34 @@ export function NewTask({
 				settings.agents.transport;
 			setSettingsIsolation(defaults.isolation);
 			setProjectGit(defaults.scopes.some((scope) => scope.name === '.'));
-			setLaunch(
-				proposed?.launch ??
+			// spec/tasks#isolation: a new Auto task in the GUI starts in a worktree; a CLI task where Settings ▸ Agents says.
+			const own: TaskLaunch = {
+					...defaults,
+					isolation:
+						startTransport === 'gui'
+							? guiIsolation(defaults.scopes, defaults.isolation)
+							: defaults.isolation,
+					branch: '',
+				},
+				startLaunch =
+					proposed?.launch ??
 					draft?.launch ??
 					editing?.launch ??
-					(duplicateSource?.launch
-						? { ...duplicateSource.launch, branch: '' }
-						: // spec/tasks#isolation: a new Auto task in the GUI starts in a worktree; a CLI task where Settings ▸ Agents says.
-							{
-								...defaults,
-								isolation:
-									startTransport === 'gui'
-										? guiIsolation(defaults.scopes, defaults.isolation)
-										: defaults.isolation,
-								branch: '',
-							})
-			);
-			setEnabledProviders(settings.agents.enabled);
-			setProvider(
-				proposed?.provider ??
+					(duplicateSource?.launch ? { ...duplicateSource.launch, branch: '' } : own),
+				startProvider =
+					proposed?.provider ??
 					draft?.source.provider ??
 					editing?.provider ??
 					duplicateSource?.provider ??
-					settings.agents.provider
-			);
+					settings.agents.provider;
+			setLaunch(startLaunch);
+			setBase({
+				launch: own,
+				provider: settings.agents.provider,
+				transport: settings.agents.transport,
+			});
+			setEnabledProviders(settings.agents.enabled);
+			setProvider(startProvider);
 			setTransport(startTransport);
 			setReady(true);
 		} catch {
@@ -678,16 +718,23 @@ export function NewTask({
 		mounted.current = true;
 		void loadDefaults();
 		const previous = document.activeElement;
-		const element = dialog.current;
-		element?.showModal();
 		return () => {
 			mounted.current = false;
 			loadRevision.current++;
 			if (relayId.current) void window.brigadir.discardRelay(relayId.current).catch(() => {});
-			if (draftUsed.current && !adopted.current)
+			const kept = !adopted.current && !done.current ? left.current : null;
+			if (kept && !moved.current) keptDrafts.set(projectId, kept);
+			else if (plainNew) keptDrafts.delete(projectId);
+			if (draftUsed.current && !adopted.current && !kept?.attachments.length)
 				void window.brigadir.discardAttachmentDraft(owner).catch(() => {});
-			element?.close();
-			if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
+			// Only when the focus went with the page: a click elsewhere has already moved it.
+			const now = document.activeElement;
+			if (
+				(!now || now === document.body) &&
+				previous instanceof HTMLElement &&
+				previous.isConnected
+			)
+				previous.focus();
 		};
 	}, []);
 	// Focus only after React has enabled the fieldset in the committed DOM — and not over a field the person already
@@ -700,9 +747,30 @@ export function NewTask({
 		});
 		return () => cancelAnimationFrame(frame);
 	}, [ready]);
-	async function submit(startNow = false, toBacklog = false) {
-		const backlog = initialBacklogOr(toBacklog);
-		if (busy || !ready || !launch || (summaryPending && selection.summary && !backlog && !startNow))
+	// `Esc` leaves the page; a menu, a list or a dialog over it takes the key first.
+	const leave = useRef(close);
+	leave.current = () => {
+		if (!busy) close();
+	};
+	useEffect(() => {
+		const key = (event: KeyboardEvent) => {
+			if (event.key !== 'Escape' || event.defaultPrevented) return;
+			if (document.querySelector('dialog[open], [popover]:popover-open')) return;
+			leave.current();
+		};
+		window.addEventListener('keydown', key);
+		return () => window.removeEventListener('keydown', key);
+	}, []);
+	async function submit(how?: 'start' | 'backlog') {
+		// In an edit `start` saves and starts; a new task's menu names the way, the button follows where the page was opened from.
+		const startNow = !!editing && how === 'start',
+			toBacklog = editing || !how ? backlog : how === 'backlog';
+		if (
+			busy ||
+			!ready ||
+			!launch ||
+			(summaryPending && selection.summary && !toBacklog && !startNow)
+		)
 			return;
 		if (launch.isolation === 'worktree' && branchEdited && !validBranch(branch)) {
 			setError(t(locale, 'Enter a valid ASCII branch name.'));
@@ -711,7 +779,7 @@ export function NewTask({
 		setBusy(true);
 		setError('');
 		try {
-			if (scheduling && !editing && !relay) {
+			if (scheduling && how !== 'backlog' && !editing && !relay) {
 				// spec/notifications-slack-notes-and-schedules#schedules: the blank — this sheet's arguments to `task:create`; every run takes an auto branch of its own.
 				const { branchAuto: _a, switches: _s, pull: _p, ...base } = launch;
 				const choices = [
@@ -746,6 +814,8 @@ export function NewTask({
 						...(autonomyShown && autonomy ? { autonomy } : {}),
 					},
 				});
+				done.current = true;
+				if (plainNew) keptDrafts.delete(projectId);
 				scheduled?.(schedule);
 				close();
 				return;
@@ -805,7 +875,7 @@ export function NewTask({
 						text,
 						provider,
 						transport,
-						backlog,
+						backlog: toBacklog,
 						launch: options,
 						selection,
 					})
@@ -826,7 +896,7 @@ export function NewTask({
 							text,
 							crewProvider,
 							brigadir ? 'gui' : sheetTransport,
-							backlog,
+							toBacklog,
 							options,
 							// spec/crew#auto: a GUI task that is not a named crew's is an Auto task; a CLI task is one agent.
 							brigadir
@@ -842,11 +912,13 @@ export function NewTask({
 				await window.brigadir
 					.adoptProposedTask(proposal.source, proposal.proposal.id, task)
 					.catch(() => {});
+			done.current = true;
+			if (plainNew) keptDrafts.delete(projectId);
 			await created(task);
 			// One launch path (spec/projects-and-board#project-screen rule 6): main starts the agent and delivers the stored prompt, now or when a slot frees (spec/tasks#launch-sheet).
 			// spec/tasks#backlog-edit: «Почати задачу» in the edit sheet saves and starts the same way.
 			try {
-				if (!backlog || startNow) await window.brigadir.startSession(task);
+				if (!toBacklog || startNow) await window.brigadir.startSession(task);
 			} catch {
 				/* Startup failures are journaled and shown in the selected task. */
 			}
@@ -855,9 +927,6 @@ export function NewTask({
 			setError(String(error));
 			setBusy(false);
 		}
-	}
-	function initialBacklogOr(toBacklog: boolean) {
-		return backlog || toBacklog;
 	}
 	// The editor is a second modal above the sheet: the sheet stays mounted, so its dialog stays open and its draft survives.
 	// spec/tasks#sheet-layout: the «Бригада» group of the `@` menu is only for the «Бригадир» type. The token is the node's English name.
@@ -924,168 +993,997 @@ export function NewTask({
 					: current
 		);
 	}
-	// spec/tasks#sheet-rail: every list of the sheet ticks its value; a closed popup hovers whole.
+	// spec/tasks#new-task-settings: what the person changed on this page, against the project's own launch settings.
+	const own = {
+		launch: base?.launch,
+		provider: base?.provider ?? provider,
+		transport: base?.transport ?? transport,
+	};
+	const changedAgent = provider !== own.provider || !!modelPick || Object.keys(picks).length > 0,
+		changedWho = brigadir || !!chosenRole,
+		changedPlace =
+			!!launch &&
+			!!own.launch &&
+			(launch.isolation !== own.launch.isolation ||
+				launch.baseRef !== own.launch.baseRef ||
+				launch.setupCommand !== own.launch.setupCommand ||
+				(launch.copyEnvFiles === true) !== (own.launch.copyEnvFiles === true) ||
+				branchEdited ||
+				Object.keys(switches).length > 0),
+		scopeKey = (value: TaskLaunch | undefined) =>
+			(value?.scopes ?? [])
+				.filter((scope) => scope.selected)
+				.map((scope) => scope.id)
+				.sort()
+				.join('\n'),
+		changedRepos = !!launch && !!own.launch && scopeKey(launch) !== scopeKey(own.launch),
+		changedAny =
+			changedAgent ||
+			changedWho ||
+			changedPlace ||
+			changedRepos ||
+			!!autonomy ||
+			transport !== own.transport;
+	const resetChanges = () => {
+		if (!base) return;
+		setOneOff(null);
+		setGoneCrew(null);
+		setCrewTemplateId(autoCrewId);
+		setRoleId(null);
+		setRoleSeed(null);
+		setAutonomyLevel(null);
+		setProvider(base.provider);
+		setTransport(base.transport);
+		setModelPick(null);
+		setPicks({});
+		setBranchEdited(false);
+		setSwitches({});
+		setPullOff(new Set());
+		setLaunch(base.launch);
+	};
+	const pickWhen = (next: When) => {
+		setWhen(next);
+		if (next !== 'now' && (next === 'later') !== (timing.rule.kind === 'once')) {
+			setTiming(initialTiming(next));
+			setTimingValid(true);
+		}
+		if (next !== 'now') setBacklog(false);
+	};
+	const canSchedule = schedulesModule && !editing && !relay,
+		blocked =
+			busy ||
+			!ready ||
+			(launch?.isolation === 'worktree' &&
+				((branchEdited && !validBranch(branch)) ||
+					!launch.scopes.some((scope) => scope.name === '.'))),
+		summaryBlocks = summaryPending && selection.summary;
+	const crewPopup = (
+		<Popup
+			filled
+			label={t(locale, 'Crew')}
+			align="end"
+			value={
+				!brigadir || sheetTransport === 'terminal'
+					? autoCrewId
+					: oneOff
+						? 'one-off'
+						: (crewTemplate?.id ?? '')
+			}
+			{...(oneOff && brigadir
+				? {
+						displayValue: `${crewLabel(locale, oneOff.name)} · ${t(locale, 'own')}`,
+					}
+				: brigadir && crewTemplate?.builtin
+					? // The empty slot of a built-in stays in the list; the closed popup shows the name alone.
+						{ icon: false }
+					: {})}
+			groups={{ crews: { label: t(locale, 'Crews') } }}
+			options={[
+				{
+					value: autoCrewId,
+					label: t(locale, 'Auto'),
+					icon: (
+						<span className={styles.crewGlyph}>
+							<Glyph name="generate" size={11} />
+						</span>
+					),
+				},
+				// spec/crew-templates-and-editor#editor-inspector: one column of names, a built-in keeps the slot empty.
+				...(library?.crews ?? []).map((item) => ({
+					value: item.id,
+					label: crewLabel(locale, item.name),
+					icon: (
+						<span className={styles.crewGlyph}>
+							{item.builtin ? null : <Glyph name="edit" size={10} />}
+						</span>
+					),
+					tail: crewTemplateTail(locale, item),
+					group: 'crews',
+				})),
+			]}
+			onChange={chooseCrew}
+			// spec/tasks#backlog-edit: an edited task keeps its crew; a CLI task is one agent.
+			disabled={!library || !!editing || sheetTransport === 'terminal'}
+		/>
+	);
+	const autonomyPopup = (
+		<AutonomyPopup
+			locale={locale}
+			level={autonomy}
+			global={globalAutonomy}
+			noGit={noGit}
+			disabled={!launch}
+			onChange={chooseAutonomy}
+		/>
+	);
+	const rolePopup = (
+		<Popup
+			filled
+			align="end"
+			label={t(locale, 'Role')}
+			value={chosenRole ?? ''}
+			options={[
+				{
+					value: '',
+					label: t(locale, 'No role'),
+					icon: <Glyph name="person" size={13} />,
+				},
+				...roles.map((item) => ({
+					value: item.id,
+					label: crewLabel(locale, item.name),
+					icon: <Glyph name={soloRoleChecks(item) ? 'review' : 'code'} size={13} />,
+				})),
+				...(goneRole?.agentRole
+					? [
+							{
+								value: goneRole.agentRole.templateId,
+								label: crewLabel(locale, goneRole.agentRole.name),
+								icon: <Glyph name={goneRole.readOnlyAgent ? 'review' : 'code'} size={13} />,
+							},
+						]
+					: []),
+			]}
+			onChange={(value) => pickRole(value || null)}
+		/>
+	);
+	const agentName = (value: 'claude' | 'codex') => (value === 'claude' ? 'Claude' : 'Codex'),
+		agents = (['claude', 'codex'] as const).filter(
+			(value) => enabledProviders[value] || value === provider
+		);
+	// The model chip under the text also switches the agent: its other providers stand after the models.
+	const modelPopup = (withAgents: boolean) =>
+		canName && askingModels ? (
+			<Popup
+				filled
+				disabled
+				align="end"
+				label={t(locale, 'Model')}
+				value=""
+				displayValue={<Spinner size={10} />}
+				options={[]}
+				onChange={() => {}}
+			/>
+		) : canName && (models.length > 0 || withAgents) ? (
+			<Popup
+				filled
+				align={withAgents ? 'start' : 'end'}
+				label={t(locale, 'Model')}
+				value={models.length ? model : `agent:${provider}`}
+				groups={{
+					models: { label: agentName(provider) },
+					agents: { label: t(locale, 'Agent') },
+				}}
+				options={[
+					...models.map((choice) => ({
+						value: choice.value,
+						label: choice.name,
+						group: 'models',
+						...(withAgents
+							? { icon: <Glyph name={provider === 'claude' ? 'claude' : 'openai'} size={13} /> }
+							: {}),
+					})),
+					...(withAgents
+						? agents
+								.filter((value) => value !== provider || !models.length)
+								.map((value) => ({
+									value: `agent:${value}`,
+									label: agentName(value),
+									group: 'agents',
+									icon: <Glyph name={value === 'claude' ? 'claude' : 'openai'} size={13} />,
+								}))
+						: []),
+				]}
+				onChange={(value) => {
+					if (value.startsWith('agent:')) setProvider(value.slice(6) as 'claude' | 'codex');
+					else setModelPick({ provider, value });
+				}}
+			/>
+		) : null;
+	const optionName = (option: (typeof launchSelects)[number]) => {
+		const kind = agentOptionKind(option);
+		return kind === 'effort'
+			? t(locale, 'Effort')
+			: kind === 'mode'
+				? t(locale, 'Mode')
+				: option.name;
+	};
+	const optionPopup = (option: (typeof launchSelects)[number]) => (
+		<Popup
+			filled
+			key={option.id}
+			align="end"
+			label={optionName(option)}
+			value={picked(option) ?? option.value}
+			options={optionChoices(agentOptionKind(option), option.choices)}
+			onChange={(next) =>
+				setPicks((current) => ({ ...current, [option.id]: { provider, model, value: next } }))
+			}
+		/>
+	);
+	const effort = launchSelects.find((option) => agentOptionKind(option) === 'effort');
+	const whoRows = (
+		<>
+			{!relay && (
+				<LaunchRow label={t(locale, 'Crew')} changed={brigadir} locale={locale} data-crew-row>
+					{crewPopup}
+				</LaunchRow>
+			)}
+			{sheetTransport === 'terminal' && !brigadir && (
+				<p className={styles.crewHint}>{t(locale, 'A CLI task runs one agent.')}</p>
+			)}
+			{goneCrew && !brigadir && (
+				<p className={styles.crewHint} role="status" data-crew-gone>
+					{t(locale, 'Crew “{name}” was deleted.').replace('{name}', crewLabel(locale, goneCrew))}
+				</p>
+			)}
+			{brigadir && (
+				<>
+					<Button disabled={!library || !crewTemplate} onClick={() => setEditorOpen(true)}>
+						{t(locale, 'Set up…')}
+					</Button>
+					{crewSpec && (
+						<div className={styles.crewRoster}>
+							<CrewRoster
+								spec={crewSpec}
+								locale={locale}
+								unavailable={unavailable.map((agent) => agent.id)}
+							/>
+						</div>
+					)}
+					{unavailable.map((agent) => (
+						<p key={agent.id} className={styles.crewWarning} role="status">
+							<Glyph name="review-warning" size={11} />
+							{t(
+								locale,
+								'Model «{model}» is unavailable in {provider} — {agent} starts with the provider default.'
+							)
+								.replace('{model}', crewModel(agent) ?? '')
+								.replace('{provider}', agent.provider === 'claude' ? 'Claude' : 'Codex')
+								.replace('{agent}', crewLabel(locale, agent.name))}
+						</p>
+					))}
+				</>
+			)}
+			{!brigadir && canRole && (
+				<LaunchRow label={t(locale, 'Role')} changed={!!chosenRole} locale={locale} data-role-row>
+					{rolePopup}
+				</LaunchRow>
+			)}
+		</>
+	);
+	const isolationControl = launch && (
+		<Segments
+			label={t(locale, 'Isolation')}
+			value={launch.isolation}
+			options={[
+				{ value: 'in-place', label: t(locale, 'No isolation') },
+				{ value: 'worktree', label: t(locale, 'Worktree') },
+			]}
+			onChange={(value) => setLaunch({ ...launch, isolation: value as TaskLaunch['isolation'] })}
+		/>
+	);
+	const placeRows = launch && (
+		<fieldset disabled={!!editing && launchLocked(editing)} className={styles.settings}>
+			<LaunchRow
+				label={t(locale, 'Isolation')}
+				changed={!!own.launch && launch.isolation !== own.launch.isolation}
+				locale={locale}
+				stacked>
+				{isolationControl}
+			</LaunchRow>
+			<p className={styles.crewHint}>
+				{t(
+					locale,
+					launch.isolation === 'worktree'
+						? 'The agent works in its own copy. Your branch does not change.'
+						: 'The agent writes straight into your project folder.'
+				)}
+			</p>
+			{launch.isolation === 'worktree' && !launch.scopes.some((scope) => scope.name === '.') && (
+				<p role="alert" className={styles.caption}>
+					{t(locale, 'A Git repository is required for worktree isolation.')}
+				</p>
+			)}
+			{/* spec/tasks#isolation: the worktree fields exist only for a worktree, the branch of each repo only without one. */}
+			{launch.isolation === 'worktree' ? (
+				<>
+					<LaunchRow
+						label={t(locale, 'From (branch)')}
+						changed={!!own.launch && launch.baseRef !== own.launch.baseRef}
+						locale={locale}
+						data-mono>
+						<Popup
+							filled
+							align="end"
+							search={{
+								placeholder: t(locale, 'Search branches'),
+								empty: t(locale, 'No branches match'),
+								clear: t(locale, 'Clear the field'),
+							}}
+							label={t(locale, 'Base ref')}
+							value={launch.baseRef}
+							options={[...(refs.includes(launch.baseRef) ? [] : [launch.baseRef]), ...refs].map(
+								(ref) => ({ value: ref, label: ref, labelStyle: refStyle })
+							)}
+							onChange={(value) => setLaunch({ ...launch, baseRef: value })}
+						/>
+					</LaunchRow>
+					<LaunchRow label={t(locale, 'Branch name')} changed={branchEdited} locale={locale}>
+						<TextInput
+							className={styles.ref}
+							aria-label={t(locale, 'Branch name')}
+							placeholder={t(locale, 'brigadir/auto')}
+							value={branch}
+							onChange={(event) => {
+								setBranchEdited(!!event.target.value);
+								setLaunch({ ...launch, branch: event.target.value });
+							}}
+						/>
+					</LaunchRow>
+					<LaunchRow
+						label={t(locale, 'Setup command')}
+						changed={!!own.launch && launch.setupCommand !== own.launch.setupCommand}
+						locale={locale}>
+						<TextInput
+							className={styles.ref}
+							aria-label={t(locale, 'Setup command')}
+							placeholder={t(locale, 'Setup command')}
+							value={launch.setupCommand}
+							onChange={(event) => setLaunch({ ...launch, setupCommand: event.target.value })}
+						/>
+					</LaunchRow>
+					{/* spec/git#worktree-env: starts from Settings ▸ Editor ▸ Git; the choice belongs to this task. */}
+					<LaunchRow
+						label={t(locale, 'Copy .env')}
+						changed={
+							!!own.launch && (launch.copyEnvFiles === true) !== (own.launch.copyEnvFiles === true)
+						}
+						locale={locale}
+						data-copy-env>
+						<Switch
+							label={t(locale, 'Copy .env')}
+							checked={launch.copyEnvFiles === true}
+							onChange={(copyEnvFiles) => setLaunch({ ...launch, copyEnvFiles })}
+						/>
+					</LaunchRow>
+				</>
+			) : (
+				<SheetBranches
+					projectId={projectId}
+					projectName={projectName}
+					locale={locale}
+					scopes={launch.scopes.filter(
+						(scope) => scope.selected && scope.kind !== 'folder' && scope.kind !== 'external'
+					)}
+					value={switches}
+					onChange={setSwitches}
+					pullOff={pullOff}
+					onPullOff={(id, off) =>
+						setPullOff((current) => {
+							const next = new Set(current);
+							if (off) next.add(id);
+							else next.delete(id);
+							return next;
+						})
+					}
+					onCommitFirst={(scopeId) => {
+						const scope = launch.scopes.find((item) => item.id === scopeId);
+						void submit('backlog').then(() =>
+							commitFirst({
+								projectId,
+								scopeId,
+								name: scope?.name === '.' ? projectName : (scope?.name ?? ''),
+							})
+						);
+					}}
+				/>
+			)}
+		</fieldset>
+	);
+	const repoRows = launch && (
+		<fieldset disabled={!!editing && launchLocked(editing)} className={styles.settings}>
+			<div className={styles.chips}>
+				{scopeChips.map((scope) => (
+					<Chip
+						key={scope.id}
+						tone={scope.selected ? 'selected' : 'normal'}
+						fresh={scope.id === freshScope}
+						aria-pressed={scope.selected}
+						aria-label={`${scope.selected ? t(locale, 'Remove from the task…') : t(locale, 'Add to the task')} · ${scope.name === '.' ? projectName : scope.name}`}
+						onClick={() => toggleScope(scope.id)}>
+						<Glyph
+							name={
+								scope.kind === 'folder' || scope.kind === 'external'
+									? 'folder'
+									: scope.selected
+										? 'close'
+										: 'plus'
+							}
+							size={10}
+						/>
+						<code>{scope.name === '.' ? projectName : scope.name}</code>
+						{scope.kind === 'folder' && <small>{t(locale, 'no git')}</small>}
+					</Chip>
+				))}
+				{/* spec/tasks#sheet-rail: a chip of the row, dashed. */}
+				<Chip
+					className={styles.addFolder}
+					onClick={() => {
+						void addFolder();
+					}}>
+					<Glyph name="folder-plus" size={10} />
+					{t(locale, 'Add folder…')}
+				</Chip>
+			</div>
+			{folderError && (
+				<p className={styles.fieldError} role="alert">
+					{t(locale, 'The folder could not be added.')}
+				</p>
+			)}
+		</fieldset>
+	);
+	const selectedScopes = (launch?.scopes ?? [])
+			.filter((scope) => scope.selected)
+			.map((scope) => (scope.name === '.' ? projectName : scope.name)),
+		whoValue = relay
+			? relay.source.title
+			: brigadir
+				? crewLabel(locale, (oneOff ?? crewTemplate)?.name ?? '')
+				: sheetTransport === 'terminal'
+					? `${agentName(provider)} · CLI`
+					: [
+							t(locale, 'Auto'),
+							role
+								? crewLabel(locale, role.name)
+								: goneRole?.agentRole
+									? crewLabel(locale, goneRole.agentRole.name)
+									: null,
+						]
+							.filter(Boolean)
+							.join(' · '),
+		placeValue =
+			launch?.isolation === 'worktree'
+				? launch.baseRef
+					? t(locale, 'Own copy from {ref}').replace('{ref}', launch.baseRef)
+					: t(locale, 'Own copy')
+				: t(locale, 'In the project folder');
+	// spec/tasks#new-task-page: a page of the main area; the sidebar beside it stays in use.
 	return (
 		<PopupMarks.Provider value>
-			<Sheet
-				ref={dialog}
-				aria-label={t(locale, editing ? 'Edit task' : 'New task')}
-				close={() => {
-					if (!busy) close();
-				}}>
-				<form
-					ref={form}
-					onSubmit={(event) => {
-						event.preventDefault();
-						void submit();
-					}}>
-					<SheetBody
-						locale={locale}
-						close={close}
-						disabled={busy || !ready}
-						titleId="new-task-title"
-						title={t(locale, editing ? 'Edit task' : 'New task')}
-						project={projectName}
-						nameField={
-							canName
-								? {
-										'aria-label': t(locale, 'Task name'),
-										placeholder: t(locale, 'Task name (optional)'),
-										value: name,
-										onChange: (event) => setName(event.target.value),
-									}
-								: undefined
-						}
-						error={
-							error && (
-								<>
-									{t(locale, 'The request failed.')} {error}
-								</>
-							)
-						}>
-						<SheetColumns>
-							<SheetMain
-								className={styles.left}
+			<section
+				className={styles.page}
+				data-new-task
+				aria-label={t(locale, editing ? 'Edit task' : 'New task')}>
+				<ProjectTitlebar
+					title={
+						<span className={styles.pageTitle}>
+							<Glyph name="edit" size={14} />
+							{t(locale, editing ? 'Edit task' : 'New task')}
+							{plainNew && <small>{t(locale, 'The draft is kept')}</small>}
+						</span>
+					}>
+					<PopupClose locale={locale} close={close} />
+				</ProjectTitlebar>
+				<div className={styles.columns}>
+					<div className={styles.center}>
+						<div className={styles.column}>
+							<h1 className={styles.question} data-size="l">
+								<span>{t(locale, editing || relay ? 'The task in' : 'What do we do in')}</span>
+								{plainNew && projects && projects.length > 1 && onProject ? (
+									<Popup
+										filled
+										label={t(locale, 'Project')}
+										value={projectId}
+										icon={false}
+										options={projects.map((project) => ({
+											value: project.id,
+											label: project.name,
+											icon: (
+												<ProjectIcon
+													project={project}
+													slot={projectSlots?.get(project.id) ?? 0}
+													size={18}
+												/>
+											),
+										}))}
+										// An attached file lies in this project's draft: the text moves to another project, a file does not.
+										disabled={busy || attachments.length > 0}
+										onChange={(id) => {
+											if (id === projectId) return;
+											// A project with a draft of its own opens it; this one then stays here.
+											if ((text.trim() || name.trim()) && !keptDrafts.has(id)) {
+												keptDrafts.set(id, {
+													text,
+													name,
+													attachments: [],
+													id: crypto.randomUUID(),
+												});
+												moved.current = true;
+											}
+											onProject(id);
+										}}
+									/>
+								) : (
+									<b>{projectName}</b>
+								)}
+							</h1>
+							<ComposerIsland
+								ref={form}
+								className={styles.island}
 								data-drop-over={dropOver || undefined}
 								{...dropHandlers}
-								onMouseDown={(event) => {
-									// spec/tasks#sheet-rail: the text does not fill the column; its empty rest still puts the caret in it.
-									if (event.target !== event.currentTarget || busy || !ready) return;
+								onSubmit={(event) => {
 									event.preventDefault();
-									prompt.current?.focus();
+									void submit();
 								}}>
-								{relay && (
-									<div className={styles.relay}>
-										<Glyph name="relay" size={12} />
-										<span>
-											{t(locale, 'Continuation of')} <strong>{relay.source.title}</strong>
-										</span>
-									</div>
-								)}
-								{note && (
-									<div className={styles.relay} data-note-source>
-										<Glyph name="note" size={12} />
-										<span>
-											{t(locale, 'From the note')} <strong>{note.title}</strong>
-											{note.range ? ` · ${note.range}` : ''}
-										</span>
-									</div>
-								)}
-								{proposal && (
-									<div className={styles.relay} data-proposal-source>
-										<Glyph name="task-new" size={12} />
-										<span>
-											{t(locale, 'Proposed in')} <strong>{proposal.source.title}</strong>
-										</span>
-									</div>
-								)}
-								<PromptEditor
-									ref={prompt}
-									value={text}
-									onChange={setText}
-									locale={locale}
-									ariaLabel={t(locale, 'Message')}
-									placeholder={t(locale, 'Write a message… (optional)')}
-									crew={crewMentions}
-									slash={slash}
-									searchFiles={(query) => window.brigadir.searchProjectFiles(projectId, query)}
-									onSubmit={() => form.current?.requestSubmit()}
-									disabled={busy || !ready}
-									{...(canAttach
-										? {
-												attachments: {
-													owner,
-													items: attachments,
-													onRemove: (id) =>
-														setAttachments((current) => current.filter((item) => item.id !== id)),
-													onPaste: pasteFiles,
-												},
-											}
-										: {})}
-								/>
-								<div className={styles.mentionHint} data-attachable={canAttach || undefined}>
-									{canAttach && (
-										<IconButton
-											size="s"
-											className={styles.attach}
-											label={t(locale, 'Attach files')}
-											// spec/tasks#sheet-rail: the «+» tooltip is the name, and the limits on a line under it.
-											hint={`${t(locale, 'Attach files')}\n${t(locale, 'Up to 10 files, 8 MB total; images up to 4 MB.')}`}
-											disabled={busy || !ready || attaching}
-											onClick={(event) => {
-												void openAttachMenu(event.currentTarget);
-											}}>
-											<Glyph name="plus" size={14} />
-										</IconButton>
-									)}
-									<span className={styles.hintGroup}>
-										<span aria-hidden="true" className={styles.at}>
-											@
-										</span>
-										<span>{t(locale, 'file, agent or someone from the crew')}</span>
-									</span>
-									{canAttach && (
-										<>
-											<span aria-hidden="true">·</span>
-											<span className={styles.hintGroup}>
-												<Glyph name="image" size={11} />
-												<span>{shortcutHint(locale, '⌘V or drag: images and files')}</span>
-											</span>
-										</>
-									)}
-								</div>
-								{attachError && (
-									<p role="alert" className={styles.attachError}>
-										{attachError}
-									</p>
-								)}
-								{/* spec/composer#paste: the composer's drop zone over the text column, below the sheet's header. */}
 								{canAttach && (
-									<div className={styles.dropZone} aria-hidden="true">
-										<div>
-											<span>
-												<Glyph name="drop" size={14} />
-												{t(locale, 'Release to attach')}
-											</span>
-											<small>{t(locale, 'Up to 10 files, 8 MB together; images up to 4 MB')}</small>
-										</div>
-									</div>
-								)}
-								{relay && (
-									<RelayChips
-										draft={relay}
-										selection={selection}
-										setSelection={setSelection}
-										locale={locale}
-										onPending={setSummaryPending}
+									<ComposerDropZone
+										title={t(locale, 'Release to attach')}
+										note={t(locale, 'Up to 10 files, 8 MB together; images up to 4 MB')}
 									/>
 								)}
-							</SheetMain>
-							<SheetRail label={t(locale, 'Launch options')}>
-								{/* spec/notifications-slack-notes-and-schedules#schedules: first in the rail — Now · Later · Repeat; the rule opens the editor. */}
-								{schedulesModule && !editing && !relay && (
-									<SheetGroup data-when-row>
-										<SheetLabel>{t(locale, 'When')}</SheetLabel>
+								<fieldset disabled={busy || !ready} className={styles.settings}>
+									<div
+										className={styles.text}
+										onMouseDown={(event) => {
+											// The empty rest under the text still puts the caret in it.
+											if (event.target !== event.currentTarget || busy || !ready) return;
+											event.preventDefault();
+											prompt.current?.focus();
+										}}>
+										{relay && (
+											<div className={styles.relay}>
+												<Glyph name="relay" size={12} />
+												<span>
+													{t(locale, 'Continuation of')} <strong>{relay.source.title}</strong>
+												</span>
+											</div>
+										)}
+										{note && (
+											<div className={styles.relay} data-note-source>
+												<Glyph name="note" size={12} />
+												<span>
+													{t(locale, 'From the note')} <strong>{note.title}</strong>
+													{note.range ? ` · ${note.range}` : ''}
+												</span>
+											</div>
+										)}
+										{proposal && (
+											<div className={styles.relay} data-proposal-source>
+												<Glyph name="task-new" size={12} />
+												<span>
+													{t(locale, 'Proposed in')} <strong>{proposal.source.title}</strong>
+												</span>
+											</div>
+										)}
+
+										{canName && (
+											<input
+												className={styles.name}
+												aria-label={t(locale, 'Task name')}
+												placeholder={t(locale, 'Task name (optional)')}
+												value={name}
+												onChange={(event) => setName(event.target.value)}
+											/>
+										)}
+										<PromptEditor
+											ref={prompt}
+											value={text}
+											onChange={setText}
+											locale={locale}
+											ariaLabel={t(locale, 'Message')}
+											placeholder={t(
+												locale,
+												'Describe the task: @ a file, an agent or someone from the crew'
+											)}
+											crew={crewMentions}
+											slash={slash}
+											searchFiles={(query) => window.brigadir.searchProjectFiles(projectId, query)}
+											onSubmit={() => form.current?.requestSubmit()}
+											disabled={busy || !ready}
+											{...(canAttach
+												? {
+														attachments: {
+															owner,
+															items: attachments,
+															onRemove: (id) =>
+																setAttachments((current) =>
+																	current.filter((item) => item.id !== id)
+																),
+															onPaste: pasteFiles,
+														},
+													}
+												: {})}
+										/>
+
+										{attachError && (
+											<p role="alert" className={styles.attachError}>
+												{attachError}
+											</p>
+										)}
+										{relay && (
+											<RelayChips
+												draft={relay}
+												selection={selection}
+												setSelection={setSelection}
+												locale={locale}
+												onPending={setSummaryPending}
+											/>
+										)}
+									</div>
+									{/* spec/notifications-slack-notes-and-schedules#schedules: a later or repeated start stands in the card as its rule. */}
+									{scheduling && (
+										<div className={styles.schedule} data-size="m" data-when-row>
+											<Button
+												ref={whenField}
+												aria-haspopup="dialog"
+												aria-expanded={timingOpen}
+												opensPopover
+												className={styles.whenField}
+												data-invalid={!timingValid || undefined}
+												onClick={() => setTimingOpen(true)}>
+												<Glyph name={when === 'later' ? 'clock' : 'schedule'} size={13} />
+												<span>{describeRule(locale, timing.rule, timing.timeZone)}</span>
+												<Glyph name="chevron-down" size={9} />
+											</Button>
+											<IconButton label={t(locale, 'Start now')} onClick={() => pickWhen('now')}>
+												<Glyph name="close" size={11} />
+											</IconButton>
+											{when === 'repeat' && (
+												<small>{t(locale, 'Each run starts a new task.')}</small>
+											)}
+											<Popover
+												open={timingOpen}
+												onClose={() => setTimingOpen(false)}
+												anchor={whenField}
+												label={t(locale, 'Schedule')}
+												locale={locale}
+												side="bottom"
+												width={340}
+												overflow="visible">
+												<div className={styles.timing}>
+													<ScheduleEditor
+														locale={locale}
+														value={timing}
+														allowOnce
+														onChange={(next, valid) => {
+															setTiming(next);
+															setTimingValid(valid);
+															setWhen(next.rule.kind === 'once' ? 'later' : 'repeat');
+														}}
+													/>
+												</div>
+											</Popover>
+										</div>
+									)}
+									<ComposerBar
+										attach={
+											canAttach && (
+												<IconButton
+													label={t(locale, 'Attach files')}
+													// spec/tasks#sheet-rail: the «+» tooltip is the name, and the limits on a line under it.
+													hint={`${t(locale, 'Attach files')}\n${t(locale, 'Up to 10 files, 8 MB total; images up to 4 MB.')}`}
+													disabled={busy || !ready || attaching}
+													onClick={(event) => {
+														void openAttachMenu(event.currentTarget);
+													}}>
+													<Glyph name="plus" size={14} />
+												</IconButton>
+											)
+										}
+										options={
+											<div className={styles.chipsRow}>
+												{!brigadir && modelPopup(true)}
+												{!brigadir && canName && models.length > 0 && effort && optionPopup(effort)}
+												{autonomyShown && autonomyPopup}
+											</div>
+										}>
+										<Button
+											variant="ghost"
+											aria-pressed={panel}
+											aria-controls="new-task-settings"
+											data-all-settings
+											onClick={() => setPanel((shown) => !shown)}>
+											<Glyph name="settings" size={14} />
+											<span className={styles.allSettings}>{t(locale, 'All settings')}</span>
+										</Button>
+										{editing ? (
+											<>
+												<Button
+													data-start-now
+													disabled={blocked}
+													onClick={() => {
+														void submit('start');
+													}}>
+													<Glyph name="resume" size={11} />
+													{t(locale, 'Start task')}
+												</Button>
+												<Button appearance="primary" type="submit" disabled={blocked}>
+													{t(locale, 'Save')}
+												</Button>
+											</>
+										) : (
+											<SplitButton
+												rootRef={startRoot}
+												appearance="primary"
+												type="submit"
+												disabled={
+													blocked ||
+													(summaryBlocks && !backlog && !scheduling) ||
+													(scheduling && (!timingValid || !text.trim()))
+												}
+												second={{
+													label: t(locale, 'How to start'),
+													expanded: startMenu,
+													disabled: blocked,
+													onClick: () => setStartMenu((shown) => !shown),
+												}}
+												menu={
+													<MenuPopover
+														open={startMenu}
+														onClose={() => setStartMenu(false)}
+														anchor={startRoot}
+														label={t(locale, 'How to start')}
+														locale={locale}
+														align="end"
+														width={300}>
+														<MenuItem
+															icon={<Glyph name="resume" size={14} />}
+															description={t(locale, 'The agent gets to work at once.')}
+															disabled={summaryBlocks}
+															onSelect={() => {
+																if (scheduling) {
+																	pickWhen('now');
+																	return;
+																}
+																void submit('start');
+															}}>
+															{t(locale, 'Start now')}
+														</MenuItem>
+														<MenuItem
+															icon={<Glyph name="archive-box" size={14} />}
+															description={t(locale, 'You start it when you have time.')}
+															onSelect={() => {
+																if (scheduling) setWhen('now');
+																void submit('backlog');
+															}}>
+															{t(locale, 'Add to backlog')}
+														</MenuItem>
+														{canSchedule && (
+															<MenuItem
+																icon={<Glyph name="clock" size={14} />}
+																description={t(locale, 'Once, at the time you choose.')}
+																onSelect={() => pickWhen('later')}>
+																{t(locale, 'Later')}
+															</MenuItem>
+														)}
+														{canSchedule && (
+															<MenuItem
+																icon={<Glyph name="schedule" size={14} />}
+																description={t(locale, 'Each run starts a new task.')}
+																onSelect={() => pickWhen('repeat')}>
+																{t(locale, 'Repeat (schedule)')}
+															</MenuItem>
+														)}
+													</MenuPopover>
+												}>
+												{t(
+													locale,
+													scheduling
+														? 'Schedule (verb)'
+														: backlog
+															? 'Add to backlog'
+															: busy
+																? 'Starting…'
+																: 'Start'
+												)}
+											</SplitButton>
+										)}
+									</ComposerBar>
+									<div className={styles.cells}>
+										<LaunchCell
+											glyph={brigadir ? 'helmet' : 'generate'}
+											label={t(locale, 'Who does it')}
+											value={whoValue}
+											changed={changedWho}
+											disabled={!!relay}
+											locale={locale}
+											data-cell="who">
+											{whoRows}
+										</LaunchCell>
+										<LaunchCell
+											glyph="pr-branch"
+											label={t(locale, 'Where it works')}
+											value={placeValue}
+											changed={changedPlace}
+											disabled={!launch}
+											locale={locale}
+											data-cell="place">
+											{placeRows}
+										</LaunchCell>
+										<LaunchCell
+											glyph="folder"
+											label={t(locale, 'Repos and folders')}
+											value={selectedScopes.join(', ') || t(locale, 'None chosen')}
+											changed={changedRepos}
+											disabled={!launch}
+											locale={locale}
+											data-cell="repos">
+											{repoRows}
+										</LaunchCell>
+									</div>
+								</fieldset>
+							</ComposerIsland>
+							{loading ? (
+								<div className={styles.loading}>
+									<SkeletonText lines={2} />
+								</div>
+							) : (
+								!settingsError &&
+								!editing && (
+									<p className={styles.under}>
+										{scheduling || backlog
+											? t(locale, 'Files and images can be pasted or dragged in.')
+											: shortcutHint(
+													locale,
+													'⌘↩ starts the task. Files and images can be pasted or dragged in.'
+												)}
+									</p>
+								)
+							)}
+							{error && (
+								<p role="alert" className={styles.error}>
+									{t(locale, 'The request failed.')} {error}
+								</p>
+							)}
+							{settingsError && (
+								<div className={`${styles.error} ${styles.loadError}`}>
+									<p role="alert">{t(locale, 'The settings could not be loaded.')}</p>
+									<Button
+										onClick={() => {
+											void loadDefaults();
+										}}>
+										{t(locale, 'Retry')}
+									</Button>
+								</div>
+							)}
+						</div>
+					</div>
+					{panel && (
+						<aside
+							id="new-task-settings"
+							className={styles.panel}
+							aria-label={t(locale, 'Launch options')}
+							data-size="m">
+							<fieldset disabled={busy || !ready} className={styles.settings}>
+								<header className={styles.panelHead}>
+									<h2>{t(locale, 'All settings')}</h2>
+									{changedAny && !editing && !relay && (
+										<Button variant="ghost" size="s" onClick={resetChanges}>
+											{t(locale, 'Reset changes')}
+										</Button>
+									)}
+								</header>
+								{relay && (
+									<p className={styles.inherited}>
+										{t(locale, 'As in')} {relay.source.title}
+									</p>
+								)}
+								<LaunchSection title={t(locale, 'Who does it')}>
+									{whoRows}
+									{!brigadir && (
+										<>
+											<LaunchRow
+												label={t(locale, 'Agent')}
+												changed={provider !== own.provider}
+												locale={locale}
+												tail={<QuotaButton locale={locale} placement="below" />}>
+												<Segments
+													label={t(locale, 'Agent')}
+													value={provider}
+													options={agents.map((value) => ({
+														value,
+														label: agentName(value),
+														icon: (
+															<Glyph name={value === 'claude' ? 'claude' : 'openai'} size={13} />
+														),
+													}))}
+													onChange={(value) => setProvider(value as 'claude' | 'codex')}
+												/>
+											</LaunchRow>
+											{canName && (askingModels || models.length > 0) && (
+												<LaunchRow label={t(locale, 'Model')} changed={!!modelPick} locale={locale}>
+													{modelPopup(false)}
+												</LaunchRow>
+											)}
+											{canName &&
+												models.length > 0 &&
+												launchSelects.map((option) => (
+													<LaunchRow
+														key={option.id}
+														label={optionName(option)}
+														changed={!!picked(option)}
+														locale={locale}
+														data-sheet-toggle={isToggle(option) ? option.id : undefined}>
+														{isToggle(option) ? (
+															<Segments
+																label={option.name}
+																value={picked(option) ?? option.value}
+																options={toggleChoices(option).map((choice) => ({
+																	value: choice.value,
+																	label: choice.name,
+																	icon: (
+																		<OptionIcon
+																			kind="fast"
+																			choice={choice}
+																			choices={option.choices}
+																		/>
+																	),
+																}))}
+																onChange={(next) =>
+																	setPicks((current) => ({
+																		...current,
+																		[option.id]: { provider, model, value: next },
+																	}))
+																}
+															/>
+														) : (
+															optionPopup(option)
+														)}
+													</LaunchRow>
+												))}
+										</>
+									)}
+									{autonomyShown && (
+										<LaunchRow
+											label={t(locale, 'Autonomy')}
+											changed={!!autonomy}
+											locale={locale}
+											data-autonomy-row>
+											{autonomyPopup}
+										</LaunchRow>
+									)}
+									{!brigadir && !checking && (
+										<LaunchRow
+											label={t(locale, 'Transport')}
+											changed={transport !== own.transport}
+											locale={locale}>
+											<Segments
+												label={t(locale, 'Transport')}
+												value={transport}
+												options={[
+													{ value: 'gui', label: 'GUI' },
+													{ value: 'terminal', label: 'CLI' },
+												]}
+												onChange={(value) => chooseTransport(value as 'gui' | 'terminal')}
+											/>
+										</LaunchRow>
+									)}
+								</LaunchSection>
+								<LaunchSection title={t(locale, 'Where it works')}>{placeRows}</LaunchSection>
+								<LaunchSection title={t(locale, 'Repos and folders')}>{repoRows}</LaunchSection>
+								{canSchedule && (
+									<LaunchSection title={t(locale, 'When')}>
 										<Segments
 											label={t(locale, 'When')}
 											options={[
@@ -1094,607 +1992,21 @@ export function NewTask({
 												{ value: 'repeat', label: t(locale, 'Repeat (schedule)') },
 											]}
 											value={when}
-											onChange={(value) => {
-												const next = value as When;
-												setWhen(next);
-												if (
-													next !== 'now' &&
-													(next === 'later') !== (timing.rule.kind === 'once')
-												) {
-													setTiming(initialTiming(next));
-													setTimingValid(true);
-												}
-												if (next !== 'now') setBacklog(false);
-											}}
+											onChange={(value) => pickWhen(value as When)}
 										/>
-										{scheduling && (
-											<>
-												<Button
-													ref={whenField}
-													className={styles.whenField}
-													aria-haspopup="dialog"
-													aria-expanded={timingOpen}
-													opensPopover
-													data-invalid={!timingValid || undefined}
-													onClick={() => setTimingOpen(true)}>
-													<Glyph name={when === 'later' ? 'clock' : 'schedule'} size={13} />
-													<span>{describeRule(locale, timing.rule, timing.timeZone)}</span>
-													<Glyph name="chevron-down" size={9} />
-												</Button>
-												{when !== 'later' && (
-													<p className={styles.crewHint}>
-														{t(locale, 'Each run starts a new task.')}
-													</p>
-												)}
-												<Popover
-													open={timingOpen}
-													onClose={() => setTimingOpen(false)}
-													anchor={whenField}
-													label={t(locale, 'Schedule')}
-													locale={locale}
-													side="right"
-													width={340}
-													overflow="visible">
-													<div className={styles.timing}>
-														<ScheduleEditor
-															locale={locale}
-															value={timing}
-															allowOnce
-															onChange={(next, valid) => {
-																setTiming(next);
-																setTimingValid(valid);
-																setWhen(next.rule.kind === 'once' ? 'later' : 'repeat');
-															}}
-														/>
-													</div>
-												</Popover>
-											</>
-										)}
-									</SheetGroup>
+									</LaunchSection>
 								)}
-								{/* spec/tasks#relay: the relay's parameters come from the source task — the rail says where from. */}
-								{relay && (
-									<p className={styles.inherited}>
-										{t(locale, 'As in')} {relay.source.title}
-									</p>
-								)}
-								{/* spec/tasks#sheet-rail: `Crew` is the first group — `Auto` first, then the library's crews. A CLI task is one agent; a relay continues its source's. */}
-								{!relay && (
-									<SheetGroup data-crew-row>
-										<div data-sheet-label-row data-size="s">
-											<SheetLabel>{t(locale, 'Crew')}</SheetLabel>
-											{brigadir && <QuotaButton locale={locale} placement="below" />}
-										</div>
-										{/* spec/crew-templates-and-editor#editor-inspector: the chosen crew is ticked. */}
-										<PopupMarks.Provider value>
-											<Popup
-												filled
-												label={t(locale, 'Crew')}
-												align="end"
-												value={
-													!brigadir || sheetTransport === 'terminal'
-														? autoCrewId
-														: oneOff
-															? 'one-off'
-															: (crewTemplate?.id ?? '')
-												}
-												{...(oneOff && brigadir
-													? {
-															displayValue: `${crewLabel(locale, oneOff.name)} · ${t(locale, 'own')}`,
-														}
-													: brigadir && crewTemplate?.builtin
-														? // The empty slot of a built-in stays in the list; the closed popup shows the name alone.
-															{ icon: false }
-														: {})}
-												groups={{ crews: { label: t(locale, 'Crews') } }}
-												options={[
-													{
-														value: autoCrewId,
-														label: t(locale, 'Auto'),
-														icon: (
-															<span className={styles.crewGlyph}>
-																<Glyph name="generate" size={11} />
-															</span>
-														),
-													},
-													// spec/crew-templates-and-editor#editor-inspector: one column of names, a built-in keeps the slot empty.
-													...(library?.crews ?? []).map((item) => ({
-														value: item.id,
-														label: crewLabel(locale, item.name),
-														icon: (
-															<span className={styles.crewGlyph}>
-																{item.builtin ? null : <Glyph name="edit" size={10} />}
-															</span>
-														),
-														tail: crewTemplateTail(locale, item),
-														group: 'crews',
-													})),
-												]}
-												onChange={chooseCrew}
-												// spec/tasks#backlog-edit: an edited task keeps its crew; a CLI task is one agent.
-												disabled={!library || !!editing || sheetTransport === 'terminal'}
-											/>
-										</PopupMarks.Provider>
-										{sheetTransport === 'terminal' && !brigadir && (
-											<p className={styles.crewHint}>{t(locale, 'A CLI task runs one agent.')}</p>
-										)}
-										{goneCrew && !brigadir && (
-											<p className={styles.crewHint} role="status" data-crew-gone>
-												{t(locale, 'Crew “{name}” was deleted.').replace(
-													'{name}',
-													crewLabel(locale, goneCrew)
-												)}
-											</p>
-										)}
-										{brigadir && (
-											<>
-												<Button
-													disabled={!library || !crewTemplate}
-													onClick={() => setEditorOpen(true)}>
-													{t(locale, 'Set up…')}
-												</Button>
-												{crewSpec && (
-													<div className={styles.crewRoster}>
-														<CrewRoster
-															spec={crewSpec}
-															locale={locale}
-															unavailable={unavailable.map((agent) => agent.id)}
-														/>
-													</div>
-												)}
-												{unavailable.map((agent) => (
-													<p key={agent.id} className={styles.crewWarning} role="status">
-														<Glyph name="review-warning" size={11} />
-														{t(
-															locale,
-															'Model «{model}» is unavailable in {provider} — {agent} starts with the provider default.'
-														)
-															.replace('{model}', crewModel(agent) ?? '')
-															.replace(
-																'{provider}',
-																agent.provider === 'claude' ? 'Claude' : 'Codex'
-															)
-															.replace('{agent}', crewLabel(locale, agent.name))}
-													</p>
-												))}
-											</>
-										)}
-									</SheetGroup>
-								)}
-								{/* spec/autonomy#task-level: `Autonomy` under `Crew` — `As in Settings · <level>`, then the levels. */}
-								{autonomyShown && (
-									<SheetGroup data-autonomy-row>
-										<div data-sheet-label-row data-size="s">
-											<SheetLabel>{t(locale, 'Autonomy')}</SheetLabel>
-										</div>
-										<AutonomyPopup
-											locale={locale}
-											level={autonomy}
-											global={globalAutonomy}
-											noGit={noGit}
-											disabled={!launch}
-											onChange={chooseAutonomy}
-										/>
-									</SheetGroup>
-								)}
-								{brigadir ? null : (
-									<>
-										{/* spec/tasks#sheet-role: the template the agent works as; «No role» is an agent with no role text. */}
-										{canRole && (
-											<SheetGroup data-role-row>
-												<SheetLabel>{t(locale, 'Role')}</SheetLabel>
-												<Popup
-													filled
-													align="end"
-													label={t(locale, 'Role')}
-													value={chosenRole ?? ''}
-													options={[
-														{
-															value: '',
-															label: t(locale, 'No role'),
-															icon: <Glyph name="person" size={13} />,
-														},
-														...roles.map((item) => ({
-															value: item.id,
-															label: crewLabel(locale, item.name),
-															icon: (
-																<Glyph name={soloRoleChecks(item) ? 'review' : 'code'} size={13} />
-															),
-														})),
-														...(goneRole?.agentRole
-															? [
-																	{
-																		value: goneRole.agentRole.templateId,
-																		label: crewLabel(locale, goneRole.agentRole.name),
-																		icon: (
-																			<Glyph
-																				name={goneRole.readOnlyAgent ? 'review' : 'code'}
-																				size={13}
-																			/>
-																		),
-																	},
-																]
-															: []),
-													]}
-													onChange={(value) => pickRole(value || null)}
-												/>
-											</SheetGroup>
-										)}
-										<SheetGroup>
-											<div data-sheet-label-row data-size="s">
-												<SheetLabel>{t(locale, 'Agent')}</SheetLabel>
-												<QuotaButton locale={locale} placement="below" />
-											</div>
-											<Popup
-												filled
-												align="end"
-												label={t(locale, 'Agent')}
-												value={provider}
-												options={[
-													{
-														value: 'claude',
-														label: t(locale, 'Claude'),
-														icon: <Glyph name="claude" />,
-													},
-													{
-														value: 'codex',
-														label: t(locale, 'Codex'),
-														icon: <Glyph name="openai" />,
-													},
-												].filter(
-													(option) =>
-														enabledProviders[option.value as 'claude' | 'codex'] ||
-														option.value === provider
-												)}
-												onChange={(value) => setProvider(value as 'claude' | 'codex')}
-											/>
-											{canName && askingModels && (
-												<Popup
-													filled
-													disabled
-													align="end"
-													label={t(locale, 'Model')}
-													value=""
-													displayValue={<Spinner size={10} />}
-													options={[]}
-													onChange={() => {}}
-												/>
-											)}
-											{canName && models.length > 0 && (
-												<Popup
-													filled
-													align="end"
-													label={t(locale, 'Model')}
-													value={model}
-													options={models.map((choice) => ({
-														value: choice.value,
-														label: choice.name,
-													}))}
-													onChange={(value) => setModelPick({ provider, value })}
-												/>
-											)}
-											{/* spec/agents-and-providers#catalog: effort, mode and the model's other options — the same popup as the model, with an icon in the button and in the list. */}
-											{canName &&
-												models.length > 0 &&
-												launchSelects
-													.filter((option) => !isToggle(option))
-													.map((option) => {
-														const kind = agentOptionKind(option),
-															value = picked(option) ?? option.value,
-															choice =
-																option.choices.find((item) => item.value === value)?.name ?? value;
-														return (
-															<Popup
-																filled
-																key={option.id}
-																align="end"
-																label={
-																	kind === 'effort'
-																		? t(locale, 'Effort')
-																		: kind === 'mode'
-																			? t(locale, 'Mode')
-																			: option.name
-																}
-																value={value}
-																{...(kind === 'effort' || kind === 'mode'
-																	? {}
-																	: { displayValue: `${option.name} · ${choice}` })}
-																options={optionChoices(kind, option.choices)}
-																onChange={(next) =>
-																	setPicks((current) => ({
-																		...current,
-																		[option.id]: { provider, model, value: next },
-																	}))
-																}
-															/>
-														);
-													})}
-										</SheetGroup>
-										{canName &&
-											models.length > 0 &&
-											launchSelects.filter(isToggle).map((option) => (
-												<SheetGroup key={option.id} data-sheet-toggle={option.id}>
-													<SheetLabel>{option.name}</SheetLabel>
-													<Segments
-														label={option.name}
-														value={picked(option) ?? option.value}
-														options={toggleChoices(option).map((choice) => ({
-															value: choice.value,
-															label: choice.name,
-															icon: (
-																<OptionIcon kind="fast" choice={choice} choices={option.choices} />
-															),
-														}))}
-														onChange={(next) =>
-															setPicks((current) => ({
-																...current,
-																[option.id]: { provider, model, value: next },
-															}))
-														}
-													/>
-												</SheetGroup>
-											))}
-										{!checking && (
-											<SheetGroup>
-												<SheetLabel>{t(locale, 'Transport')}</SheetLabel>
-												<Segments
-													label={t(locale, 'Transport')}
-													value={transport}
-													options={[
-														{ value: 'gui', label: 'GUI' },
-														{ value: 'terminal', label: 'CLI' },
-													]}
-													onChange={(value) => chooseTransport(value as 'gui' | 'terminal')}
-												/>
-											</SheetGroup>
-										)}
-									</>
-								)}
-								{launch && (
-									<fieldset
-										disabled={!!editing && launchLocked(editing)}
-										className={styles.settings}>
-										<SheetGroup>
-											<SheetLabel>{t(locale, 'Isolation')}</SheetLabel>
-											<Segments
-												label={t(locale, 'Isolation')}
-												value={launch.isolation}
-												options={[
-													{ value: 'in-place', label: t(locale, 'No isolation') },
-													{ value: 'worktree', label: t(locale, 'Worktree') },
-												]}
-												onChange={(value) =>
-													setLaunch({ ...launch, isolation: value as TaskLaunch['isolation'] })
-												}
-											/>
-											{/* spec/tasks#sheet-layout: the branch and base ref do not disappear but dim — the rail does not jump. */}
-											{/* spec/tasks#isolation: worktree fields exist only for worktree — without isolation they are absent; they come and go by collapsing. */}
-											<div
-												className={styles.worktree}
-												data-open={launch.isolation === 'worktree'}
-												inert={launch.isolation !== 'worktree'}
-												aria-hidden={launch.isolation !== 'worktree'}>
-												<div className={styles.worktreeBody}>
-													<TextInput
-														className={styles.ref}
-														aria-label={t(locale, 'Branch name')}
-														placeholder={t(locale, 'brigadir/auto')}
-														value={branch}
-														onChange={(event) => {
-															setBranchEdited(!!event.target.value);
-															setLaunch({ ...launch, branch: event.target.value });
-														}}
-													/>
-													<div className={styles.fromRow}>
-														<span>{t(locale, 'from')}</span>
-														<Popup
-															filled
-															align="end"
-															search={{
-																placeholder: t(locale, 'Search branches'),
-																empty: t(locale, 'No branches match'),
-																clear: t(locale, 'Clear the field'),
-															}}
-															label={t(locale, 'Base ref')}
-															value={launch.baseRef}
-															options={[
-																...(refs.includes(launch.baseRef) ? [] : [launch.baseRef]),
-																...refs,
-															].map((ref) => ({ value: ref, label: ref, labelStyle: refStyle }))}
-															onChange={(value) => setLaunch({ ...launch, baseRef: value })}
-														/>
-													</div>
-													<TextInput
-														className={`${styles.ref} ${styles.setupCommand}`}
-														aria-label={t(locale, 'Setup command')}
-														placeholder={t(locale, 'Setup command')}
-														value={launch.setupCommand}
-														onChange={(event) =>
-															setLaunch({ ...launch, setupCommand: event.target.value })
-														}
-													/>
-													{/* spec/git#worktree-env: starts from Settings ▸ Editor ▸ Git; the choice belongs to this task. */}
-													<label className={styles.envRow} data-copy-env data-size="s">
-														<Switch
-															label={t(locale, 'Copy .env')}
-															checked={launch.copyEnvFiles === true}
-															onChange={(copyEnvFiles) => setLaunch({ ...launch, copyEnvFiles })}
-														/>
-														<span>{t(locale, 'Copy .env')}</span>
-													</label>
-												</div>
-											</div>
-											{launch.isolation === 'worktree' &&
-												!launch.scopes.some((scope) => scope.name === '.') && (
-													<p role="alert" className={styles.caption}>
-														{t(locale, 'A Git repository is required for worktree isolation.')}
-													</p>
-												)}
-											{/* spec/git#main-tree-branches: without isolation, the branch of each git repo of the task stands in place of the worktree fields; it collapses with the same motion. */}
-											<div
-												className={styles.worktree}
-												data-open={launch.isolation === 'in-place'}
-												inert={launch.isolation !== 'in-place'}
-												aria-hidden={launch.isolation !== 'in-place'}>
-												<div className={styles.worktreeBody}>
-													{launch.isolation === 'in-place' && (
-														<SheetBranches
-															projectId={projectId}
-															projectName={projectName}
-															locale={locale}
-															scopes={launch.scopes.filter(
-																(scope) =>
-																	scope.selected &&
-																	scope.kind !== 'folder' &&
-																	scope.kind !== 'external'
-															)}
-															value={switches}
-															onChange={setSwitches}
-															pullOff={pullOff}
-															onPullOff={(id, off) =>
-																setPullOff((current) => {
-																	const next = new Set(current);
-																	if (off) next.add(id);
-																	else next.delete(id);
-																	return next;
-																})
-															}
-															onCommitFirst={(scopeId) => {
-																const scope = launch.scopes.find((item) => item.id === scopeId);
-																void submit(false, true).then(() =>
-																	commitFirst({
-																		projectId,
-																		scopeId,
-																		name: scope?.name === '.' ? projectName : (scope?.name ?? ''),
-																	})
-																);
-															}}
-														/>
-													)}
-												</div>
-											</div>
-										</SheetGroup>
-										{!!scopeChips.length && (
-											<SheetGroup>
-												<SheetLabel>{t(locale, 'Repos and folders')}</SheetLabel>
-												<div className={styles.chips}>
-													{scopeChips.map((scope) => (
-														<Chip
-															key={scope.id}
-															tone={scope.selected ? 'selected' : 'normal'}
-															fresh={scope.id === freshScope}
-															aria-pressed={scope.selected}
-															aria-label={`${scope.selected ? t(locale, 'Remove from the task…') : t(locale, 'Add to the task')} · ${scope.name === '.' ? projectName : scope.name}`}
-															onClick={() => toggleScope(scope.id)}>
-															<Glyph
-																name={
-																	scope.kind === 'folder' || scope.kind === 'external'
-																		? 'folder'
-																		: scope.selected
-																			? 'close'
-																			: 'plus'
-																}
-																size={10}
-															/>
-															<code>{scope.name === '.' ? projectName : scope.name}</code>
-															{scope.kind === 'folder' && <small>{t(locale, 'no git')}</small>}
-														</Chip>
-													))}
-													{/* spec/tasks#sheet-rail: a chip of the row, dashed. */}
-													<Chip
-														className={styles.addFolder}
-														onClick={() => {
-															void addFolder();
-														}}>
-														<Glyph name="folder-plus" size={10} />
-														{t(locale, 'Add folder…')}
-													</Chip>
-												</div>
-												{folderError && (
-													<p className={styles.fieldError} role="alert">
-														{t(locale, 'The folder could not be added.')}
-													</p>
-												)}
-											</SheetGroup>
-										)}
-										<p className={styles.caption}>
-											{t(locale, 'Launch settings are saved for this project.')}
-										</p>
-									</fieldset>
-								)}
-							</SheetRail>
-						</SheetColumns>
-					</SheetBody>
-					{loading && (
-						<div className={styles.loading}>
-							<SkeletonText lines={2} />
-						</div>
+								<p className={styles.caption}>
+									{t(
+										locale,
+										'Where it works and the repos are remembered for the project. The rest is for this task only.'
+									)}
+								</p>
+							</fieldset>
+						</aside>
 					)}
-					{settingsError && (
-						<div className={`${styles.error} ${styles.loadError}`}>
-							<p role="alert">{t(locale, 'The settings could not be loaded.')}</p>
-							<Button
-								onClick={() => {
-									void loadDefaults();
-								}}>
-								{t(locale, 'Retry')}
-							</Button>
-						</div>
-					)}
-					{/* spec/tasks#sheet-footer: the backlog is a toggle. The plus puts the task there, the cross takes it out; the label is the same in both states. */}
-					<SheetFooter>
-						{!editing && !scheduling && (
-							<Button
-								className={styles.backlog}
-								aria-pressed={backlog}
-								disabled={busy}
-								onClick={() => setBacklog((value) => !value)}>
-								<Glyph name={backlog ? 'close' : 'plus'} size={11} />
-								{t(locale, 'Add to backlog')}
-							</Button>
-						)}
-						{/* spec/tasks#backlog-edit: in the edit sheet «Почати задачу» stands where the backlog toggle is; it saves and starts. */}
-						{editing && (
-							<Button
-								className={styles.startNow}
-								data-start-now
-								disabled={
-									busy ||
-									!ready ||
-									(launch?.isolation === 'worktree' &&
-										((branchEdited && !validBranch(branch)) ||
-											!launch.scopes.some((scope) => scope.name === '.')))
-								}
-								onClick={() => {
-									void submit(true);
-								}}>
-								<Glyph name="resume" size={11} />
-								{t(locale, 'Start task')}
-							</Button>
-						)}
-						<Button onClick={close} disabled={busy}>
-							{t(locale, 'Cancel')}
-						</Button>
-						<Button
-							appearance="primary"
-							type="submit"
-							disabled={
-								busy ||
-								!ready ||
-								(summaryPending && selection.summary && !backlog && !scheduling) ||
-								(scheduling && (!timingValid || !text.trim())) ||
-								(launch?.isolation === 'worktree' &&
-									((branchEdited && !validBranch(branch)) ||
-										!launch.scopes.some((scope) => scope.name === '.')))
-							}>
-							{t(
-								locale,
-								scheduling ? 'Schedule (verb)' : backlog ? 'Save' : busy ? 'Starting…' : 'Start'
-							)}
-						</Button>
-					</SheetFooter>
-				</form>
-			</Sheet>
+				</div>
+			</section>
 			{editorOpen && library && crewTemplate && (
 				<CrewEditor
 					key={crewTemplate.id}

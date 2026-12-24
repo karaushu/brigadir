@@ -7,7 +7,7 @@ The composer is the glass "island" at the bottom of a task's chat column: a floa
 
 | Part | Content |
 | --- | --- |
-| Text | CodeMirror editor shared with the New task sheet (`useMentionEditor`, `renderer/mention-editor.tsx`) |
+| Text | CodeMirror editor shared with the New task page (`useMentionEditor`, `renderer/mention-editor.tsx`) |
 | Agent row (`ComposerBar`) | paperclip (Attach files) and the agent capsule on the left; stretch; context ring and Send/Stop on the right |
 | Environment line (`ComposerEnvironment`, the island's `footer`, under the card) | Worktree or branch, `+N −M`, base, repo count, class S notice chips, token counter |
 | Drop zone (`ComposerDropZone`) | Overlay over the card, shown only while a file is dragged over the island |
@@ -29,7 +29,7 @@ The [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat-entry) and 
 | Chat | Groups | A pick | The agent receives |
 | --- | --- | --- | --- |
 | Bots including Brigadir | **Bots** — the other bots, tail = responsibility · **Projects** — every project, tail = its folder · **Tasks** — every project's tasks that are not archived and not crew members, newest first, tail = project | `@[bot:<id>]` / `@[project:<id>]` / `@[task:<id>]` pill with icon | a bot starts a [joint chat](bots.md#joint-chats). In an ordinary chat, the task as `the task "<title>" (id <id>, project "<name>")`, the project as `the project "<name>" (folder "<path>")` (`mentionNamesText`), so `open_task`, `send_to_task` and `ask_task` can name it; a task or project that is gone stays its id |
-| Note, with a project | **Files** — the project's files and folders from its main tree (the New task sheet's search, `searchProjectFiles`; up to 8) · **Tasks** — the project's tasks, tail = state | a file or folder: an attachment (File / Directory reference, `notes:chat-attach-file`, the path must stay inside the main tree); a task: `@[task:<id>]` pill | the reference as in the task composer; the task as its [summary](#agent-blocks) in its place, built when the message goes; a task that is gone stays its id |
+| Note, with a project | **Files** — the project's files and folders from its main tree (the New task page's search, `searchProjectFiles`; up to 8) · **Tasks** — the project's tasks, tail = state | a file or folder: an attachment (File / Directory reference, `notes:chat-attach-file`, the path must stay inside the main tree); a task: `@[task:<id>]` pill | the reference as in the task composer; the task as its [summary](#agent-blocks) in its place, built when the message goes; a task that is gone stays its id |
 | Note, without a project | **Tasks** — every project's tasks, tail = project | `@[task:<id>]` pill | the task's summary |
 
 - **`/` menu** as in the task composer: `/` as the first character lists the agent's built-in commands, anywhere its skills, custom commands and MCP tools, and the action **Attach files**; known names are marked in the text and in the log. Before the agent announces its commands the list is read from disk (**Preliminary list. Agent not started.**): the agent of the chat's next message (`brigadir:slash`; the note chat's model capsule says which for `notes:chat-slash`) with the working folder's commands and skills — the open project's main tree (else the first project's) for the Brigadir chat, the note's project (else the notes folder) for the note chat. The MCP tools are the chat's own: Brigadir's chat tools (`settings_find` … `open_task`) in the Brigadir chat, none in the note chat. The agent's announced list (`commands.changed`, journaled in the chat even before its first answer) replaces the disk's. No agent command is left out: ACP carries no flag that tells which need a task, and a command that would write is declined by the chat's [permissions](settings-modules-and-onboarding.md#brigadir-chat-session). The browser and simulator screenshots are not offered: they take a task's own tab.
@@ -167,7 +167,7 @@ unless it has a budget: then it reads `0 tokens`, so the budget popup is within 
 <a id="text-editor"></a>
 ## Text editor
 
-- CodeMirror, the same editor as the New task sheet prompt (`useMentionEditor`). Font 13 / 20, padding `12px 10px 0 16px`, two lines high when empty (min 52 px), grows to 240 px, then scrolls inside.
+- CodeMirror, the same editor as the New task page prompt (`useMentionEditor`). Font 13 / 20, padding `12px 10px 0 16px`, two lines high when empty (min 52 px), grows to 240 px, then scrolls inside.
 - Placeholder teaches the keys: `{send} send · {newline} new line · @ files · / commands`, keys from the keymap helper (`formatAccelerator`): `↩` / `⇧↩` on macOS, `Enter` / `Shift+Enter` on other platforms. While the agent works the placeholder describes steering (see [steering](composer-steering-queue-and-ghost.md)). While a plan waits for approval it reads `Ask about the plan or say what to change` (see [Chat while the plan waits](chat-turns-plans-and-questions.md#plan-chat)).
 - A ghost suggestion is the placeholder text with a `Tab` key cap after it (17 px, radius 5, `--tint` with a 0.5 px `--line2` frame, 500 10.5 `--fg3`); `Tab` takes it only when the menu is closed and the text is empty.
 
@@ -186,7 +186,7 @@ unless it has a budget: then it reads `0 tokens`, so the budget popup is within 
 <a id="formatting"></a>
 ## Rich formatted input
 
-The text stays Markdown and the agent receives exactly what was typed. There are no widgets: everything is text commands (`renderer/composer-format.ts`) and decorations of the same editor, so it works identically in the composer and the New task sheet.
+The text stays Markdown and the agent receives exactly what was typed. There are no widgets: everything is text commands (`renderer/composer-format.ts`) and decorations of the same editor, so it works identically in the composer and the New task page.
 
 **Continuation (`⇧↩`)**
 
@@ -318,7 +318,7 @@ Queued prompts, attachments without a place under a reply, and the CLI context s
 - Keys while open: `Tab` / `⇧Tab` next/previous tab (cyclic), `↑` / `↓` row (scrolled into view), `↩` pick (does not send), Esc closes for this `@` only (a new `@` reopens). Typing goes into the text and filters all tabs. DOM focus stays in the text (`aria-autocomplete="list"`, `aria-controls`, `aria-activedescendant`). Row hover moves the active row across the full width; tab hover `--tint`.
 - Look: shared `ui/MentionMenu` — group captions 24 tall, 11/600 `--fg3`; rows 28 tall, radius 7, 13 px (file names mono 12), the glyph in a 16 px `--fg2` column, active row on `--accent`, 11.5 px `--fg3` tail. In the composer it opens above the island from the text's left edge (left 10 px), width `min(360px, island − 20)`, with tabs `min(400px, island − 20)`; appears with `--motion-fade`.
 - Height: the list scrolls under fixed tabs, `max-height` = the smaller of 280 px and the room the window leaves on the growing side (above the island: up to 56 px from the window top; below the caret in the sheet: to the window bottom minus 12), never below 96 px; re-measured on list and window changes. Long names truncate only after the description tail has shrunk.
-- The New task sheet uses the same menu below the caret with tabs **All · Files · Crew · Agents**, no tasks or models; a folder mention there is the text `@<path>/` with a folder pill. See [Tasks](tasks.md).
+- The New task page uses the same menu below the caret with tabs **All · Files · Crew · Agents**, no tasks or models; a folder mention there is the text `@<path>/` with a folder pill. See [Tasks](tasks.md).
 
 <a id="slash-menu"></a>
 ## `/` menu
@@ -363,7 +363,7 @@ Sources:
 - Word boundaries: up to whitespace; surrounding brackets, quotes and sentence punctuation are excluded (`(/deep-review).` marks `/deep-review`). Paths, `a/b`, inline code and code blocks stay text.
 - A list that arrives later marks existing text without rebuilding the editor (the list key is part of `findKey`).
 - Tooltip: `<name> · <kind>` (skill, slash command, MCP tool, MCP server) and the description; for a built-in a third line **Only at the start of a message.**
-- Applies in the composer, the New task sheet prompt and the person's messages in the log (`userMarkdown.renderer.rules.text`; the first word is the start of the message's first text token). Implementation: `slashIndex` / `slashWords` in `packages/core/src/slash-menu.ts`; CodeMirror `Decoration.mark` with class `.command` (`useSlashWords` in `slash-menu-items.ts`). The agent receives the same text.
+- Applies in the composer, the New task page prompt and the person's messages in the log (`userMarkdown.renderer.rules.text`; the first word is the start of the message's first text token). Implementation: `slashIndex` / `slashWords` in `packages/core/src/slash-menu.ts`; CodeMirror `Decoration.mark` with class `.command` (`useSlashWords` in `slash-menu-items.ts`). The agent receives the same text.
 
 <a id="selection-to-chat"></a>
 ## Editor and diff selection to chat
@@ -395,7 +395,7 @@ The queue deck (and the background commands deck) share `ui/Deck`, a glass sheet
 ## Later
 
 - `@` and `/` buttons in the agent row.
-- Agent templates in the New task sheet's `@` menu.
+- Agent templates in the New task page's `@` menu.
 - The template's own model for the subagent a mention starts.
 - `@` pick of a file open in the editor with a selection attaches it with that line range, shown in the menu before picking.
 - `⌫` on a list marker removes the marker; `Tab` inside a code block inserts 2 spaces.

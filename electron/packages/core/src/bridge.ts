@@ -1260,7 +1260,7 @@ export type DesktopBridge = {
 	onWorkspaceAction(listener: (action: WorkspaceAction) => void): () => void;
 	/** spec/composer#slash-menu: a menu action run from the app itself (the `/` menu's actions); it reaches the same listeners as a menu-bar click. */
 	dispatchWorkspaceAction(action: WorkspaceAction): void;
-	/** spec/composer#slash-menu: what the agent will see in `/`, read from disk: a task's (its tree, crew role, PR review) or a project's for the New task sheet. */
+	/** spec/composer#slash-menu: what the agent will see in `/`, read from disk: a task's (its tree, crew role, PR review) or a project's for the New task page. */
 	readSlashCatalog(request: {
 		projectId: string;
 		provider: 'claude' | 'codex';

@@ -14,7 +14,7 @@ import { AutonomyPopup } from './AutonomyPopup';
 import { NewTask } from './NewTask';
 
 /**
- * spec/autonomy#worktree, spec/autonomy#task-level: the New task sheet's `Autonomy` group and the `Isolation` it switches. NewTask is called
+ * spec/autonomy#worktree, spec/autonomy#task-level: the New task page's `Autonomy` group and the `Isolation` it switches. NewTask is called
  * as a plain function with a small hooks harness in place of React's (the vitest environment has no DOM), as autonomy-components.test.tsx
  * does; the bridge answers the sheet's reads.
  */
@@ -87,6 +87,8 @@ function walk(node: ReactNode, out: El[] = []): El[] {
 		out.push(node as El);
 		const props = node.props as Props;
 		walk(props.children, out);
+		// The card's button row takes the agent's chips as `options` (`ComposerBar`).
+		if (isValidElement(props.options)) walk(props.options, out);
 	}
 	return out;
 }
@@ -147,6 +149,8 @@ function sheet(props: { editing?: AgentTask; duplicateSource?: AgentTask; git?: 
 		brigadir: bridge(props.git ?? true),
 		setTimeout,
 		clearTimeout,
+		addEventListener: () => {},
+		removeEventListener: () => {},
 	});
 	vi.stubGlobal('document', { activeElement: null });
 	vi.stubGlobal('requestAnimationFrame', () => 0);

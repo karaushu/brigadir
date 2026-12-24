@@ -59,7 +59,7 @@ export type AgentDefaults = {
 	maxConcurrent: number | null;
 	enabled: Record<AgentProviderId, boolean>;
 	isolation: 'in-place' | 'worktree';
-	/** spec/git#worktree-env: a new worktree gets the project's ignored `.env*` files; the New task sheet starts from this. */ copyEnvFiles: boolean;
+	/** spec/git#worktree-env: a new worktree gets the project's ignored `.env*` files; the New task page starts from this. */ copyEnvFiles: boolean;
 	/** spec/agents-and-providers#cli-updates: `claude update` and `codex update` once a day in the background. */ updateClis: boolean;
 	/** spec/architecture-and-platform#keep-awake: the Mac does not idle-sleep while an agent works. */ keepAwake: boolean;
 	/** spec/architecture-and-platform#keep-awake: while agents keep the computer awake, the display does not idle off either; off by default. */ keepDisplayOn: boolean;

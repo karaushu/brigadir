@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string,
 	env = Object.fromEntries(
@@ -364,8 +365,8 @@ test('subscription limits show in the sidebar footer and the launch rail with on
 		// The same component in the launch rail opens the same popover.
 		// A retained popover exit ends by unmounting, which aborts its transition: wait for settled, not fulfilled.
 		await page.getByRole('button', { name: 'New task · repository', exact: true }).click();
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
-		await expect(sheet).toBeVisible();
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
 		await sheet.evaluate((node) =>
 			Promise.allSettled(document.getAnimations().map((a) => a.finished))
 		);

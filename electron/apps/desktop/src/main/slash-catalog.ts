@@ -269,7 +269,7 @@ async function crewRole(store: SessionStore, task: AgentTask): Promise<CrewProce
 	return node ? crewProcessRole(node.role, false) : null;
 }
 
-/** A task's catalog (its working tree, role and PR review) or, from the New task sheet, a project's. */
+/** A task's catalog (its working tree, role and PR review) or, from the New task page, a project's. */
 export async function readSlashCatalog(
 	store: SessionStore,
 	request: SlashCatalogRequest,

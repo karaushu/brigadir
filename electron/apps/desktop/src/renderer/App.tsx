@@ -257,6 +257,7 @@ export function App() {
 		selectedTask,
 		selectedProject,
 		selectProject,
+		projectVisits,
 		load,
 		setAppearance,
 		mainTree,
@@ -852,6 +853,24 @@ export function App() {
 		(item) => item.id === selectedTask?.id && item.projectId === selectedTask.projectId
 	);
 	const launchProject = workspace?.projects.find((project) => project.id === newProject);
+	// spec/tasks#new-task-page: going anywhere else closes the page; its draft stays for the next time.
+	const place = [
+			selectedTask,
+			projectVisits,
+			mainTree,
+			notesRoute,
+			schedulesRoute,
+			brigadirRoute,
+			todoRoute,
+			slackRoute,
+		],
+		lastPlace = useRef({ place, newProject });
+	useEffect(() => {
+		const last = lastPlace.current;
+		lastPlace.current = { place, newProject };
+		if (newProject && last.newProject === newProject && place.some((at, i) => at !== last.place[i]))
+			setNewProject(null);
+	}, [...place, newProject]);
 	const activeProject =
 		workspace?.projects.find((project) => project.id === (task?.projectId ?? selectedProject)) ??
 		(selectedProject === '*' ? undefined : workspace?.projects[0]);
@@ -1254,6 +1273,55 @@ export function App() {
 	const handleRetry = () => {
 		void load();
 	};
+	const taskPage = launchProject && (
+		<NewTask
+			key={`${launchProject.id}/${newWhen}/${newBacklog}/${editing?.id ?? duplicateSource?.id ?? relaySource?.id ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? todoSheet?.name ?? 'new'}`}
+			backlog={newBacklog}
+			{...(duplicateSource ? { duplicateSource } : {})}
+			{...(relaySource ? { relaySource } : {})}
+			{...(proposalSheet ? { proposal: proposalSheet } : {})}
+			{...(noteSheet ? { note: noteSheet } : {})}
+			{...(todoSheet ? { seed: todoSheet } : {})}
+			{...(editing ? { editing } : {})}
+			when={newWhen}
+			scheduled={(schedule) => {
+				setNewProject(null);
+				setDuplicateSource(undefined);
+				openSchedules({ projectId: schedule.projectId, id: schedule.id });
+			}}
+			projectId={launchProject.id}
+			projectName={launchProject.name}
+			projects={workspace?.projects ?? []}
+			projectSlots={colors}
+			onProject={setNewProject}
+			locale={locale}
+			close={() => setNewProject(null)}
+			created={async (task) => {
+				// spec/notifications-slack-notes-and-schedules#notes: the link back goes into the note, under the lines the task came from.
+				if (noteSheet)
+					await window.brigadir
+						.linkNoteTask(
+							noteSheet.id,
+							{ projectId: task.projectId, id: task.id, title: task.title },
+							noteSheet.after
+						)
+						.catch(() => toastError(t(locale, 'Could not save the note. Changes are kept.')));
+				await load();
+				/* spec/tasks#agent-created-tasks: a task from a proposal leaves you in the chat it came from; its row there opens it. */ if (
+					proposalSheet
+				) {
+				} else if (noteSheet || todoSheet) {
+					// The person stays in the note or the list.
+				} else if (task.status === 'backlog') selectProject(task.projectId);
+				else useWorkspace.getState().selectTask(task.projectId, task.id);
+				setNewProject(null);
+				setEditing(undefined);
+				setProposalSheet(undefined);
+				setNoteSheet(undefined);
+				setTodoSheet(undefined);
+			}}
+		/>
+	);
 	const content = (
 		<AgentsProvider locale={locale}>
 			<ForgeProvider
@@ -1833,7 +1901,8 @@ export function App() {
 									)}
 								</aside>
 								<main className={styles.content} tabIndex={-1}>
-									{!task &&
+									{!taskPage &&
+										!task &&
 										!boardProject &&
 										!notesOpen &&
 										!schedulesOpen &&
@@ -1850,7 +1919,9 @@ export function App() {
 												</IconButton>
 											</header>
 										)}
-									{error ? (
+									{taskPage ? (
+										taskPage
+									) : error ? (
 										<div role="alert" className={styles.empty}>
 											<h1>{t(locale, 'Some data could not be read.')}</h1>
 											<Button onClick={handleRetry}>{t(locale, 'Retry')}</Button>
@@ -2205,54 +2276,6 @@ export function App() {
 										label: t(locale, 'Open'),
 										run: () => openTask(started),
 									});
-								}}
-							/>
-						)}
-						{launchProject && (
-							<NewTask
-								key={`${launchProject.id}/${editing?.id ?? duplicateSource?.id ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? 'new'}`}
-								backlog={newBacklog}
-								{...(duplicateSource ? { duplicateSource } : {})}
-								{...(relaySource ? { relaySource } : {})}
-								{...(proposalSheet ? { proposal: proposalSheet } : {})}
-								{...(noteSheet ? { note: noteSheet } : {})}
-								{...(todoSheet ? { seed: todoSheet } : {})}
-								{...(editing ? { editing } : {})}
-								when={newWhen}
-								scheduled={(schedule) => {
-									setNewProject(null);
-									setDuplicateSource(undefined);
-									openSchedules({ projectId: schedule.projectId, id: schedule.id });
-								}}
-								projectId={launchProject.id}
-								projectName={launchProject.name}
-								locale={locale}
-								close={() => setNewProject(null)}
-								created={async (task) => {
-									// spec/notifications-slack-notes-and-schedules#notes: the link back goes into the note, under the lines the task came from.
-									if (noteSheet)
-										await window.brigadir
-											.linkNoteTask(
-												noteSheet.id,
-												{ projectId: task.projectId, id: task.id, title: task.title },
-												noteSheet.after
-											)
-											.catch(() =>
-												toastError(t(locale, 'Could not save the note. Changes are kept.'))
-											);
-									await load();
-									/* spec/tasks#agent-created-tasks: a task from a proposal leaves you in the chat it came from; its row there opens it. */ if (
-										proposalSheet
-									) {
-									} else if (noteSheet || todoSheet) {
-										// The person stays in the note or the list.
-									} else if (task.status === 'backlog') selectProject(task.projectId);
-									else useWorkspace.getState().selectTask(task.projectId, task.id);
-									setNewProject(null);
-									setEditing(undefined);
-									setProposalSheet(undefined);
-									setNoteSheet(undefined);
-									setTodoSheet(undefined);
 								}}
 							/>
 						)}

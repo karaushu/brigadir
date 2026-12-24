@@ -75,7 +75,7 @@ Order, left to right:
 - **`+N ▾` popover:** header `k/n` (repos in the task / repos of the project); repos outside the task are grey with `+` (`Add to the task`); an external folder without git shows `—` for the branch; an unavailable folder is a pale row with `Remove from the task…` disabled. A repo's PR counter stands in the popover row and in the panel root; a repo with the task's open PR shows that PR instead.
 - Hit targets are at least 24 px high even where the visual pill is smaller (negative margins keep the row height).
 - State words: `Queued`, `Preparing…`, `Working`, `Needs you`, `Done`, `Error`, `Interrupted`, `Rate limited`, `{agent} sign-in needed`, `Backlog`, `Completed task`, `in the archive`.
-- The main tree opens from the project's sidebar menu, `Open main tree`; its repos and branches change through the panel roots. Default repos for new tasks are what the `New task` sheet remembers (`launchSettings.save`), see [Tasks](tasks.md).
+- The main tree opens from the project's sidebar menu, `Open main tree`; its repos and branches change through the panel roots. Default repos for new tasks are what the `New task` page remembers (`launchSettings.save`), see [Tasks](tasks.md).
 
 <a id="toolbar-labels"></a>
 ### Toolbar labels setting

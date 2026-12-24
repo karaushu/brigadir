@@ -661,7 +661,7 @@ export class Files {
 	async search(key: TaskKey, query: string, showIgnored = false, folders = false) {
 		const index = await this.index(key, showIgnored);
 		const needle = query.toLocaleLowerCase().trim();
-		// The same order as the `@` menu of the New task sheet: a match in the file name before one only in its folders (spec/composer#mention-menu).
+		// The same order as the `@` menu of the New task page: a match in the file name before one only in its folders (spec/composer#mention-menu).
 		const score = (path: string) => fuzzy(path.toLocaleLowerCase(), needle) ?? Infinity;
 		const directories = folders
 			? index.directories.map(({ name, path, scope }): FileEntry & { scope: string } => ({

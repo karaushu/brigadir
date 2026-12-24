@@ -159,7 +159,7 @@ export class JournalCache {
 }
 /**
  * The last `session.started` of a task journal, scanning back from the end: only lines that contain the marker are
- * parsed (APP-05: the New task sheet needs the modes of the latest session, not the history). A marker inside a
+ * parsed (APP-05: the New task page needs the modes of the latest session, not the history). A marker inside a
  * message is escaped in JSON, and every candidate is validated, so only a real record counts.
  */
 export async function lastSessionStart(

@@ -3,6 +3,7 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
+import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop');
 const executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 
@@ -79,21 +80,22 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 		await expect(
 			page.locator('aside').getByRole('heading', { name: 'acme', exact: true })
 		).toBeVisible();
-		// New Task is a modal sheet. Opening/cancelling it must keep the task view
-		// and its selection, and the provider menu must not dismiss the sheet.
+		// Closing the New task page brings the task view and its selection back.
 		const newTask = page.getByRole('button', { name: 'New task · acme', exact: true });
 		await newTask.click();
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true });
+		const sheet = taskPage(page);
+		await openLaunchOptions(sheet);
 		await expect(sheet).toBeVisible();
 		await expect(sheet.getByRole('textbox', { name: 'Message' })).toBeFocused();
 		await sheet
 			.getByRole('textbox', { name: 'Message' })
 			.fill('Fix the focus ring on the Button in Safari.');
-		await sheet.getByRole('button', { name: 'Agent', exact: true }).click();
-		await sheet.getByRole('option', { name: 'Codex', exact: true }).click();
-		await expect(sheet.getByRole('button', { name: 'Agent', exact: true })).toHaveText('Codex');
-		await sheet.getByRole('radio', { name: 'CLI', exact: true }).click();
-		await expect(sheet.getByRole('radio', { name: 'CLI', exact: true })).toBeChecked();
+		await launchOptions(sheet).getByRole('radio', { name: 'Codex' }).click();
+		await expect(launchOptions(sheet).getByRole('radio', { name: 'Codex' })).toBeChecked();
+		await launchOptions(sheet).getByRole('radio', { name: 'CLI', exact: true }).click();
+		await expect(
+			launchOptions(sheet).getByRole('radio', { name: 'CLI', exact: true })
+		).toBeChecked();
 		await sheet.getByRole('textbox', { name: 'Message' }).focus();
 		await application.evaluate(({ nativeTheme }) => {
 			nativeTheme.themeSource = 'light';
@@ -728,7 +730,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 		const composer = page.getByRole('textbox', { name: 'Message', exact: true });
 		await composer.fill('Keep this unsent task draft.');
 		await newTask.click();
-		await sheet.getByRole('button', { name: 'Cancel', exact: true }).click();
+		await sheet.getByRole('button', { name: 'Close', exact: true }).click();
 		await expect(composer).toHaveText('Keep this unsent task draft.');
 		await composer.fill('');
 		await page.evaluate(() => {

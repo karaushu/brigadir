@@ -27,7 +27,7 @@ const MENU_TOP_RESERVE = 56,
 
 /**
  * spec/tasks#sheet-layout: the menu `@` and `/` open while typing — the popup organ of the rail (padding 4, radius 7,
- * 12 px rows, the active row on `--accent`, a 10 px `--fg2` tail). The prompt editor of the New task sheet and
+ * 12 px rows, the active row on `--accent`, a 10 px `--fg2` tail). The prompt editor of the New task page and
  * the task composer (spec/composer#mention-menu) share it. Focus stays in the text: the pointer only moves the active row and picks.
  * spec/composer#mentions: with two sources or more the menu has segment tabs on top, `All` first; `Tab` / `⇧Tab` switch them.
  */

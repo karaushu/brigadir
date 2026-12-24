@@ -26,6 +26,8 @@ type State = {
 	appearance: Appearance;
 	error: boolean;
 	selectedProject: string | null;
+	/** Grows with every `selectProject`, so choosing the open project again is still a navigation (spec/tasks#new-task-page). */
+	projectVisits: number;
 	selectProject(id: string): void;
 	selectedTask: { projectId: string; id: string } | null;
 	load(): Promise<void>;
@@ -140,6 +142,7 @@ export const useWorkspace = create<State>((set, get) => ({
 	error: false,
 	selectedTask: null,
 	selectedProject: null,
+	projectVisits: 0,
 	mainTree: null,
 	notes: null,
 	schedules: null,
@@ -147,8 +150,9 @@ export const useWorkspace = create<State>((set, get) => ({
 	todo: null,
 	slack: null,
 	selectProject: (id) =>
-		set({
+		set((state) => ({
 			selectedProject: id,
+			projectVisits: state.projectVisits + 1,
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
@@ -156,7 +160,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			brigadir: null,
 			todo: null,
 			slack: null,
-		}),
+		})),
 	openBrigadir: (chat, ask, project) =>
 		set((state) => ({
 			brigadir: {

@@ -222,7 +222,7 @@ export function EditorSettings({
 						}}
 					/>
 				</SettingsRow>
-				{/* spec/git#worktree-env: the default of «Copy .env» in the New task sheet. */}
+				{/* spec/git#worktree-env: the default of «Copy .env» in the New task page. */}
 				<SettingsRow
 					label={t(locale, 'Copy .env')}
 					hint={t(locale, 'Ignored .env files go into a new worktree.')}>

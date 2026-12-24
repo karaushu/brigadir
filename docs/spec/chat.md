@@ -332,7 +332,7 @@ A code-lines pill (`Progress.tsx:61-68 · new` from a diff, `src/a.ts:12-20` fro
 
 - A diff path is named inside its repo and resolved by the same lookup as chat file links (including tails).
 - Line numbers are taken from the pill name as is, even if the file changed since.
-- Fallback to the attachment text sheet: the old side (`· old`), a file that is gone or ambiguous, and drafts of the new-task sheet. Pills without lines open the attachment text sheet.
+- Fallback to the attachment text sheet: the old side (`· old`), a file that is gone or ambiguous, and drafts of the new task page. Pills without lines open the attachment text sheet.
 
 <a id="images"></a>
 ## Images in messages

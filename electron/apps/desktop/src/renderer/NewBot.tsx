@@ -54,7 +54,7 @@ const dataUrl = (png: Uint8Array) =>
 		reader.readAsDataURL(new Blob([png as BlobPart], { type: 'image/png' }));
 	});
 /**
- * spec/bots#new-bot: `New bot…` — a sheet in the New task sheet's look (780 wide, header 52, footer 56, a 248 px rail): the name and `Esc`
+ * spec/bots#new-bot: `New bot…` — a sheet (780 wide, header 52, footer 56, a 248 px rail): the name and `Esc`
  * in the header; `Template`, `Instructions` and the template's triggers (off) on the left; `Icon`, `Projects`, `Agent`, `Permissions` and
  * `Slack` in the rail; `Cancel` · `Create bot`. Switching templates asks before it replaces edited instructions.
  */

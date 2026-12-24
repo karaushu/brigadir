@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { createRequire } from 'node:module';
 import { editorText } from './editor-text';
+import { taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
 const put = async (path: string, text: string) => {
@@ -200,8 +201,8 @@ test('/ opens anywhere in the text, lists skills and MCP tools before the agent 
 	}
 });
 
-// spec/composer#slash-menu: the prompt editor of the New task sheet has the same `/` menu, from the same disk list.
-test('/ in the New task sheet lists the skills of the chosen agent @area:chat', async () => {
+// spec/composer#slash-menu: the prompt editor of the New task page has the same `/` menu, from the same disk list.
+test('/ in the New task page lists the skills of the chosen agent @area:chat', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-slash-sheet-')),
 		repo = join(root, 'repo'),
 		data = join(root, 'data'),
@@ -266,7 +267,7 @@ test('/ in the New task sheet lists the skills of the chosen agent @area:chat', 
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!.getMenuItemById('new-task')!.click()
 		);
-		const sheet = page.getByRole('dialog', { name: 'New task', exact: true }),
+		const sheet = taskPage(page),
 			editor = sheet.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(editor).toBeFocused();
 		await page.keyboard.type('Fix it with /probe');

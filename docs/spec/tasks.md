@@ -16,7 +16,7 @@ A task is stored as `projects/<projectId>/tasks/<taskId>/task.json` (`{schemaVer
 | `preparation` | `{state: 'preparing' \| 'failed' \| 'ready', step, error?}` while/after the workspace is prepared. |
 | `blockedBy` | Task keys holding the locks this queued task waits for. |
 | `launchOptions`, `modelName`, `effortName` | Model/effort/mode picked before start; applied with `setOption` before the first prompt. |
-| `attachments[]` | Backlog/sheet attachments sent with the first prompt. |
+| `attachments[]` | Attachments of a backlog or new task sent with the first prompt. |
 | `hasStarted` | The journal has a `turn.started`. |
 | `continuesTaskId` | Relay source (one-way link, see [Relay](#relay)). |
 | `originTaskId` | The task whose agent proposed this one with `create_task`. |
@@ -98,43 +98,68 @@ When GitHub reports the merge of a task's pull request, main moves the task to `
 - A merge older than three days completes nothing, so an old task the person left open stays open.
 
 <a id="launch-sheet"></a>
-## New task sheet
+## New task page
 
-One sheet (`NewTask.tsx`) serves New task, Edit task… (backlog), Duplicate task…, Continue in a new task, schedule creation a bot suggestion (project, title and evidence), and "Task options…" from an agent proposal. It is an in-app modal with the shared `PopupClose` (`Esc`) in the header; footer actions keep their own buttons.
+One page (`NewTask.tsx`) serves New task, Edit task… (backlog), Duplicate task…, Continue in a new task, schedule creation, a bot suggestion (project, title and evidence), a task from a note or a to-do, and "Task options…" from an agent proposal.
+
+<a id="new-task-page"></a>
+### The page
+
+- It fills the main area; the sidebar beside it stays in use. It is not a modal: going anywhere else (a task, a project, a section) closes it, and closing it shows what stood there before.
+- `Esc` (the shared `PopupClose` at the end of the title strip, or the key) closes the page. An open menu, list or dialog takes the key first; while the task is being created the key does nothing.
+- The title strip is the project screen's, 48 px: the edit glyph, `New task` or `Edit task`, and for a plain new task `The draft is kept` in `--fg3`.
+
+<a id="new-task-draft"></a>
+### The draft
+
+- A plain new task keeps its text, name and attachments when the page closes, one draft per project, until the task is created or the window closes. The next `New task` in that project opens on it. The settings are not part of the draft.
+- An edit, a duplicate, a continuation, a proposal, a note and a to-do open on their own text and leave no draft.
+- Choosing another project carries the text and the name there; a project with a draft of its own opens that one, and this draft stays with its project. While files are attached the project does not change: they lie in this project's draft.
 
 <a id="sheet-layout"></a>
 ### Layout
 
-- The sheet hangs 8 px under the window's top strip on the window's colour: radius 14, `--pop-shadow`, no frame; a 52 px header and a 56 px footer under half-pixel hairlines. Two columns, 780 px wide (below 600 px the rail follows the prompt in one scrolling column). Left: task name and prompt, 14 / 16 px in. Right: a 248 px parameter rail on the window's colour behind a half-pixel `--hair`, grouped with 14 px gaps, 12 px top and 14 px bottom padding. The header and the footer stay in place: when the sheet is taller than the window, the two columns between them scroll, each on its own.
-- Header: the task name field in place of a heading (a 30 px `--tint` field of radius 8, 13.5 / 600, placeholder `Task name (optional)`), the project name (12 `--fg2`) and `Esc`. The dialog is named for screen readers through `aria-label`. What kind of task it is comes from the rail's `Crew` group ([Parameter rail](#sheet-rail)).
-- Prompt: the shared CodeMirror prompt editor, borderless, 13.5 / 21 like the composer, at least 84 px. Placeholder `Write a message… (optional)`. Markdown is rendered in place; markers hide except on the caret line. `@` inserts mentions (files of selected repos and folders, crew nodes when a named crew is chosen, agents `Claude` / `Codex`), shown as pills; mentions go to the agent as paths or English template names ([Composer](composer.md)). The hint row `+ · @ · ⌘V` sits right under the text; clicking the empty rest of the column puts the caret in the text.
-- A task can be created with only a name (backlog) or only a prompt.
-- Focus opens in the prompt.
+- The middle: a 780 px column at most. The heading `What do we do in` with the project after it (20 / 600), a popup of all projects with their icons when there is more than one; `The task in` with the project's name for an edit and a continuation.
+- Under it the composer's island ([Composer](composer.md#island)). Top to bottom: where the task comes from (a band for a continuation, a note, a proposal), the task name (15 / 600, no box, placeholder `Task name (optional)`), the prompt, the rule of a later or repeated start, the row of buttons, the [summary](#new-task-summary).
+- Prompt: the shared CodeMirror prompt editor, 13.5 / 21, at least 84 px, growing to 40% of the window and scrolling inside. Markdown is rendered in place; markers hide except on the caret line. `@` inserts mentions (files of selected repos and folders, crew nodes when a named crew is chosen, agents `Claude` / `Codex`), shown as pills; mentions go to the agent as paths or English template names ([Composer](composer.md)).
+- The row of buttons, M 28: `+` ([Attachments](#sheet-attachments)), the model, the effort, the autonomy, then at the right `All settings` and the [start button](#new-task-start). The model's popup lists the chosen agent's models and, under `Agent`, the other enabled agent. A named crew has no model and effort of its own here.
+- A line under the card says which key starts the task and that files can be pasted or dropped. Errors stand there too.
+- A task can be created with only a name (backlog) or only a prompt. Focus opens in the prompt.
+
+<a id="new-task-summary"></a>
+### The summary
+
+Three equal cells at the foot of the card say what happens after the start. Each opens its own settings in a popover and says `changed` in the accent when they differ from the project's.
+
+| Cell | Says | Opens |
+| --- | --- | --- |
+| `Who does it` | `Auto`, `Auto · <role>`, the crew's name, `<agent> · CLI`, or the source task of a continuation (closed there) | Crew, its setup and members, role |
+| `Where it works` | `Own copy from <ref>` or `In the project folder` | Isolation and its fields |
+| `Repos and folders` | The names of the selected ones | The chips |
+
+<a id="new-task-settings"></a>
+### All settings
 
 <a id="sheet-rail"></a>
-### Parameter rail
+`All settings` opens a 340 px column at the right of the page with every setting at once; below a 1000 px window it stands under the card. A setting is one row: its name on the left, its control at the right end. A 5 px accent dot stands before a setting that differs from the project's own; `Reset changes` returns all of them. The controls are the same as in the summary's popovers.
 
-The first group (after `When`) is `Crew`: a popup with `Auto` first, then under the label `Crews` the library's crews (the built-in `Review crew` and the person's own, own ones with the edit glyph and their size tail), ticked with `PopupMarks`. Hover covers the whole popup button. The choice is not remembered ([Choosing the crew](crew.md#launch)).
-
-Groups under `Auto`:
-
-| Group | Controls |
+| Section | Rows |
 | --- | --- |
-| `Crew` | `Auto` ([Auto](crew.md#auto)). Disabled on `Auto` while `Transport` is `CLI`, with the hint `A CLI task runs one agent.` |
-| `Autonomy` | Popup: `As in Settings · <level>` first, then the levels ([Autonomy](autonomy.md#task-level)). Not shown while `Transport` is `CLI`. |
-| `Role` | Role popup: `No role` first, then the agent templates ([Role](#sheet-role)). |
-| `Agent` | Provider popup, model popup (same control family), effort and mode, Fast mode; the subscription limits button sits right of the group label. |
-| `Transport` | `GUI` \| `CLI`. |
-| `Isolation` | Segment `No isolation` \| `Worktree` (data value `in-place` / `worktree`). Worktree only: `Branch name` (empty = auto, placeholder `brigadir/auto`), `from` + `Base ref`, `Copy .env`, `Setup command`. No isolation only: a `Branch` group per git repo (current branch, switchable before start; pull and dirty-tree handling, see [Git](git.md)). |
+| `Who does it` | `Crew`: `Auto` ([Auto](crew.md#auto)) first, then under the label `Crews` the library's crews (the built-in `Review crew` and the person's own, own ones with the edit glyph and their size tail). Disabled on `Auto` while `Transport` is `CLI`, with the hint `A CLI task runs one agent.` |
+| | `Role`: `No role` first, then the agent templates ([Role](#sheet-role)). |
+| | `Agent` (a segment, with the subscription limits button), `Model`, effort, mode, Fast mode and the agent's other options. |
+| | `Autonomy`: `As in Settings · <level>` first, then the levels ([Autonomy](autonomy.md#task-level)). Not shown while `Transport` is `CLI`. |
+| | `Transport`: `GUI` \| `CLI`. |
+| `Where it works` | `Isolation`: `No isolation` \| `Worktree` (data value `in-place` / `worktree`) with one line on what it means. Worktree only: `From` (the base ref), `Branch name` (empty = auto, placeholder `brigadir/auto`), `Setup command`, `Copy .env`. No isolation only: a `Branch` group per git repo (current branch, switchable before start; pull and dirty-tree handling, see [Git](git.md)). |
 | `Repos and folders` | Chip row (see [Repos](#sheet-repos)). |
+| `When` | `Now` \| `Later` \| `Repeat` ([Start](#new-task-start)); not for an edit and a continuation. |
 
-A named crew replaces `Role`, `Agent` and `Transport` with the crew under the popup (`Set up…`, the crew tree with provider marks and models); a crew always runs in the GUI. Choosing a crew switches isolation to `Worktree`. Details: [Crew templates](crew-templates-and-editor.md).
+A named crew replaces `Role`, `Agent`, its options and `Transport` with the crew under the popup (`Set up…`, the crew tree with provider marks and models); a crew always runs in the GUI. Choosing a crew switches isolation to `Worktree`. The choice is not remembered ([Choosing the crew](crew.md#launch)). Details: [Crew templates](crew-templates-and-editor.md).
 
-- Worktree fields expand and collapse with the shared disclosure motion; values persist while the sheet is open.
 - Starting isolation: `Worktree` for `Auto` on GUI, for a named crew (hiring and crews need a worktree, [Isolation](#isolation)) and for a task whose autonomy lets the agent open the pull request ([Autonomy](autonomy.md#worktree)); for `CLI` it comes from `agents.isolation` (Settings ▸ Agents). It is never the last choice in the project.
-- Repos, isolation, base ref, setup command and `.env` copying are remembered per project (`workspace.json`); the caption `Saves launch settings for this project.` says so. The branch is generated per task and never becomes a default. The crew is not remembered; a `crewTemplateId` that older data keeps in `launchDefaults` is ignored and dropped on the next save.
-- Rail labels: 11.5 / 500 `--fg2` on an 18 px line, 6 px above the control; git refs (branch, setup command, base ref) are mono 11.5. Controls use the shared `ui/` sizes; rail popups are filled field popups (`--tint`, radius 8, 12.5, an accent ring while open), open `align="end"` and show `PopupMarks` (✓).
-- A project with no git repo shows `A Git repository is required for worktree isolation.` in red under the fields.
+- Repos, isolation, base ref, setup command and `.env` copying are remembered per project (`workspace.json`); a caption at the column's end says so. The branch is generated per task and never becomes a default. The crew is not remembered; a `crewTemplateId` that older data keeps in `launchDefaults` is ignored and dropped on the next save.
+- Git refs (branch, setup command, base ref) are mono 11.5. Popups are filled field popups and show `PopupMarks` (✓).
+- A project with no git repo shows `A Git repository is required for worktree isolation.` in red under the isolation.
 
 <a id="sheet-role"></a>
 ### Role
@@ -142,14 +167,14 @@ A named crew replaces `Role`, `Agent` and `Transport` with the crew under the po
 An `Auto` task can give its agent a **role**: an agent template from the library, so a task that is only documents, only tests or only a look at a screen goes to a specialist without a crew.
 
 - The popup lists `No role` (the default: an agent with no role text), then every template of the library that is not a foreman, built-in ones first, in the library's order. Each item carries the template's glyph: code for one that writes, review for a checker.
-- Picking a template that has a provider sets the sheet's provider, model and effort to the template's; the person can change them after. A template without a provider, or with a provider turned off in Settings ▸ Agents, leaves the sheet's agent as it is. `No role` changes nothing.
+- Picking a template that has a provider sets the page's provider, model and effort to the template's; the person can change them after. A template without a provider, or with a provider turned off in Settings ▸ Agents, leaves the page's agent as it is. `No role` changes nothing.
 - A checker (a template with reviewer rights) writes no code: the task gets `readOnlyAgent`, takes no repo lock and runs in the GUI, so `Transport` is not offered. It hires nobody (it gets no `auto`, and an Auto task edited to a checker's role runs as a solo checker) and reports what it found to the person.
-- The role is a snapshot (`agentRole`): the task never reads the library again. It is not remembered for the project: the next sheet opens with `No role`. Edit task… and Duplicate task… open with the task's role. In the edit sheet a role whose template is gone stays chosen by its name; a duplicate of such a task opens with `No role`.
+- The role is a snapshot (`agentRole`): the task never reads the library again. It is not remembered for the project: the next page opens with `No role`. Edit task… and Duplicate task… open with the task's role. In the edit page a role whose template is gone stays chosen by its name; a duplicate of such a task opens with `No role`.
 - Schedules and Continue in a new task have no role control.
 - The role text goes to the agent in the session brief ([What the agent is told](#agent-context)).
 
 <a id="sheet-model"></a>
-### Model and effort on the sheet
+### Model and effort
 
 - The model popup lists exactly the provider's catalog (first item selected); there is no synthetic `Default` item. The catalog is the same as for crews and the backlog card (`templates:catalog`).
 - If no task taught the catalog yet, the app probes the agent (`probeAgentCatalog`): starts the transport in a temporary folder, reads `session.started`, closes it — no prompt, task or journal. The result is cached for the app run; a failed probe is forgotten after five minutes. While loading, the same popup is shown disabled with `Loading…`; if the agent never answers, the control disappears.
@@ -172,23 +197,28 @@ A searchable popup, not a text field. List: `for-each-ref refs/heads refs/remote
 <a id="sheet-attachments"></a>
 ### Attachments
 
-`+` ▸ `Attach files…`, `⌘V` and drag from Finder onto the left column (the rail and footer do not accept drops). Same paste kind detection, main-side path (`attachment:paste`, `attachment:paths`) and limits as the composer: **10 attachments, 8 MB total, images up to 4 MB**. Attachments render as pills/thumbnails inside the text. `+` ▸ `Description from a .md file…` inserts the text of a `.md`/`.markdown` file (≤ 1 MB) at the caret, once — the file is not linked or attached.
+`+` ▸ `Attach files…`, `⌘V` and drag from Finder onto the card (the settings column does not accept drops). Same paste kind detection, main-side path (`attachment:paste`, `attachment:paths`) and limits as the composer: **10 attachments, 8 MB total, images up to 4 MB**. Attachments render as pills/thumbnails inside the text. `+` ▸ `Description from a .md file…` inserts the text of a `.md`/`.markdown` file (≤ 1 MB) at the caret, once — the file is not linked or attached.
 
-Storage: for a task that does not exist yet, files go to `drafts/<projectId>/<draftId>/attachments/`; `Start`/`Save` moves them into the task (`rename`), `Cancel` deletes the draft, leftovers are removed at app start. Task attachments live in `attachments/<id>/` with metadata in `task.json` `attachments[]`. An attachment removed in the edit sheet leaves the list; its file stays until the task is deleted.
+Storage: for a task that does not exist yet, files go to `drafts/<projectId>/<draftId>/attachments/`; creating the task moves them into the task (`rename`). Closing the page keeps the files of a [kept draft](#new-task-draft) and deletes any other; leftovers are removed at app start. Task attachments live in `attachments/<id>/` with metadata in `task.json` `attachments[]`. An attachment removed in the edit page leaves the list; its file stays until the task is deleted.
 
 <a id="sheet-footer"></a>
-### Footer
+<a id="new-task-start"></a>
+### Start
 
-| Sheet | Left | Right |
-| --- | --- | --- |
-| New task | `Add to backlog` toggle pill (`+` off, `×` on; label never changes) | `Cancel`, primary `Start` (`Save` when the toggle is on; `Starting…` while busy) |
-| Edit task (backlog) | `Start task` (saves, then starts) | `Cancel`, `Save` |
-| Schedule | — | `Cancel`, `Schedule` |
+A split button. Its main part starts the task (`Start`, `Starting…` while busy); it reads `Add to backlog` when the page was opened to add one, and `Schedule` when a time is set. Its menu `How to start`:
+
+| Item | What it does |
+| --- | --- |
+| `Start now` | Starts at once. With a time set, removes the time instead. |
+| `Add to backlog` | Creates the task without starting it. |
+| `Later`, `Repeat` | Put the rule in words on its own line of the card; the line opens the schedule editor and `×` returns to a start now ([Schedules](notifications-slack-notes-and-schedules.md#schedules)). Not for an edit and a continuation. |
+
+An edited backlog task has two buttons instead: `Start task` (saves, then starts) and the primary `Save`.
 
 <a id="fast-start"></a>
 ## Fast start
 
-`⌘N` (File ▸ New task) or `+` on a project opens the sheet with focus in the prompt; typing and `↩` starts an `Auto` task with the project's defaults. Nothing on the sheet lengthens this path: every rail value is pre-filled. Prompt templates are not a feature: `/command` text is passed to the agent, which runs its own custom commands.
+`⌘N` (File ▸ New task) or `+` on a project opens the page with focus in the prompt; typing and `⌘↩` starts an `Auto` task with the project's defaults, `↩` is a new line. Nothing on the page lengthens this path: every setting is pre-filled. Prompt templates are not a feature: `/command` text is passed to the agent, which runs its own custom commands.
 
 <a id="branch-names"></a>
 ## Branch names
@@ -208,7 +238,7 @@ Storage: for a task that does not exist yet, files go to `drafts/<projectId>/<dr
 
 A worktree task's root is used by the host, files, editor, terminals and snapshots. Managed nested copies keep the source scope's kind; other nested worktrees are not discovered as scopes.
 
-- An `Auto` task on GUI starts in `Worktree` on the sheet when the project has a git repository: hiring workers needs one, since workers start from the task's branch ([Auto](crew.md#auto-isolation)). A project without one starts from Settings ▸ Agents ▸ `Isolation`. The person may pick `No isolation`; when such a task hires, the host moves it into a worktree first, with its own changes ([Moving into a worktree](#worktree-move)). A CLI task starts from Settings ▸ Agents ▸ `Isolation`.
+- An `Auto` task on GUI starts in `Worktree` on the page when the project has a git repository: hiring workers needs one, since workers start from the task's branch ([Auto](crew.md#auto-isolation)). A project without one starts from Settings ▸ Agents ▸ `Isolation`. The person may pick `No isolation`; when such a task hires, the host moves it into a worktree first, with its own changes ([Moving into a worktree](#worktree-move)). A CLI task starts from Settings ▸ Agents ▸ `Isolation`.
 
 <a id="worktree-preparation"></a>
 ### Worktree preparation
@@ -305,7 +335,7 @@ Shown at launch (and when a busy repo is chosen), before anything starts. Title 
 | `Work despite the lock` | Override for this one launch. Both tasks write to one repo; their diffs mix; both show the contention marker. |
 | `Cancel` / `Esc` | Nothing starts; focus returns. |
 
-- Look: the new-task sheet's family — 8 px under the window's top strip, the window's colour, radius 14, `--pop-shadow`; a 48 px header (the amber warning glyph, the title 13 / 600, `Esc`) and a 56 px footer under hairlines. The owners read 13 / 20 with the repo in mono. The options are `--tint` cards of radius 10 (9 / 12 inside, 6 apart, 12.5 / 600 title over 11.5 / 16 `--fg2`), the whole card `--tint2` under the pointer; the override's glyph is amber.
+- Look: the New bot sheet's family — 8 px under the window's top strip, the window's colour, radius 14, `--pop-shadow`; a 48 px header (the amber warning glyph, the title 13 / 600, `Esc`) and a 56 px footer under hairlines. The owners read 13 / 20 with the repo in mono. The options are `--tint` cards of radius 10 (9 / 12 inside, 6 apart, 12.5 / 600 title over 11.5 / 16 `--fg2`), the whole card `--tint2` under the pointer; the override's glyph is amber.
 - There is no "don't ask again": this is the one place where a silent default is dangerous.
 - While an override lasts, the repo is **contended**: both tasks carry the amber contention chip in the composer footer and the repo group header ([Notice chips](notifications-slack-notes-and-schedules.md)); the scope heading shows the lock marker with its owners.
 
@@ -319,8 +349,8 @@ Shown at launch (and when a busy repo is chosen), before anything starts. Title 
 <a id="backlog"></a>
 ## Backlog
 
-- `Add to backlog` on the sheet saves the task as `backlog`. Nothing is initialized; the tree snapshot is taken at `Start task`, as for any task. A backlog task holds no lock and no concurrency slot.
-- `Start task` (card menu, board, edit sheet) runs the same launch path as New task from the stored state (prompt, options, repos, crew, attachments) — there is no second launch code. An empty stored prompt is not delivered and never clears what the person typed in the composer. The composer of a task that has not run shows the stored prompt; it empties once the host takes that prompt — as the first turn, or into the prompt queue when the turn has to wait (a [move to a worktree](autonomy.md#worktree) first, a held workspace).
+- `Add to backlog` on the page saves the task as `backlog`. Nothing is initialized; the tree snapshot is taken at `Start task`, as for any task. A backlog task holds no lock and no concurrency slot.
+- `Start task` (card menu, board, edit page) runs the same launch path as New task from the stored state (prompt, options, repos, crew, attachments) — there is no second launch code. An empty stored prompt is not delivered and never clears what the person typed in the composer. The composer of a task that has not run shows the stored prompt; it empties once the host takes that prompt — as the first turn, or into the prompt queue when the turn has to wait (a [move to a worktree](autonomy.md#worktree) first, a held workspace).
 - Empty-task cleanup (`prompt` empty) never removes a backlog task.
 - Only the person creates backlog tasks; crew workers are never in the backlog.
 - The project screen shows backlog as its own last section, after recent tasks, outside the `⌘J` attention queue; the sidebar has no backlog chip — the card itself (open outline) carries it. See [Projects and board](projects-and-board.md), [Sidebar](sidebar.md).
@@ -328,18 +358,18 @@ Shown at launch (and when a busy repo is chosen), before anything starts. Title 
 <a id="backlog-edit"></a>
 ### Editing a backlog task
 
-- `Edit task…` exists only for a backlog task the agent has not seen (`!hasStarted`). It opens the same sheet with the stored manual title, model, options (`launchOptions`) and attachments; saving writes the same `task.json` and validates options against the chosen model's catalog. An empty name returns to the auto title.
+- `Edit task…` exists only for a backlog task the agent has not seen (`!hasStarted`). It opens the same page with the stored manual title, model, options (`launchOptions`) and attachments; saving writes the same `task.json` and validates options against the chosen model's catalog. An empty name returns to the auto title.
 - After a workspace preparation the launch settings (isolation, branches, repos) stay as they were prepared and dim. A failed preparation without isolation changed nothing, so it locks nothing: the settings stay editable, and saving changed ones forgets that preparation, so the next start prepares anew.
 - First prompt: the host adds the task's `attachments[]` to the first prompt together with relay attachments — GUI as ACP blocks (`image`, `attached_context` with a file link), CLI as `<attached_image>` / `<attached_context>`. A task with no text but with attachments still sends a first prompt. Total with relay ≤ 10.
 - A backlog card with attachments shows a paperclip with a count (board, list, sidebar second line); it disappears after start.
-- `Duplicate task…` opens the sheet seeded from the source (name, prompt, repos, crew) but does not copy attachments.
+- `Duplicate task…` opens the page seeded from the source (name, prompt, repos, crew) but does not copy attachments.
 
 <a id="relay"></a>
 ## Continue in a new task
 
 A new task that starts with the knowledge of a previous one. Entry points: the stopped-task banner (next to `Continue with a new agent`, a different action: same task, new agent), the task context menu (`Continue in a new task`), the archived-task strip, and File ▸ `Continue in a new task` (menu item without a shortcut). Not offered for `backlog` or `preparing` tasks (a backlog task has no journal).
 
-- The sheet opens with launch options inherited (shown `As in X`) and always a **new** branch, plus two removable chips: `Task summary` and `Task diff`, each with a short token estimate (`≈ 4.2k`, chars / 4, no context percentage). A total line sits under the chips.
+- The page opens with launch options inherited (shown `As in X`) and always a **new** branch, plus two removable chips: `Task summary` and `Task diff`, each with a short token estimate (`≈ 4.2k`, chars / 4, no context percentage). A total line sits under the chips.
 - Summary: generated only after an explicit continuation, by a disposable ACP call without tools/MCP/fs, with timeout, cancel and output bounds (`relayJournal` caps input). A crew worker's summary is its ready report (no model call). Failure is visible (`The summary could not be generated. You can start without it.` + `Generate again`) and never blocks the start.
 - Diff: a snapshot-tree diff against the source task's baseline (includes new files). Default is `--stat` plus up to 20 file links; `Full patch` adds the patch (shortened to the attachment limit with a notice).
 - Delivery: attachments go as `.context` blocks with English framing; the person's text is sent as typed. GUI sends `ResourceLink`s only for regular files that exist in the **new** task's tree; CLI uses `additionalContext`. The initial prompt is not rewritten; later turns and reconnects do not repeat the handoff. Text assets and `relay.json` are written before the task is queued.
@@ -388,7 +418,7 @@ Clicking a repo row in the sidebar opens the project's main working tree for tha
 
 Every "send to agent" without a task (editor selection, PR comments, the field `New quick task in {branch}…` at the bottom of the main tree, `⌘N` there) opens the `New quick task` sheet: name and prompt (`What should the agent do?`) prefilled with context chips, the agent from Settings, `No isolation`. `More options…` opens the full New task sheet. After start the person stays in the main tree; the task appears as a sidebar card with an `Open` toast. Locks apply as for any in-place task.
 
-Look: the sheet is the new-task sheet's family (the window's colour, radius 14, `--pop-shadow`, 460 wide) with a 48 px header and a 56 px footer under hairlines; the name a 32 px field, the prompt a `--tint` box of radius 10 (at least 76 px) with context chips as 26 px pills on the window's colour, the facts 22 px `--tint` tags of radius 6. The field under the main tree is a 40 px band under a hairline, 12.5 `--fg2`, `--hover` under the pointer, the branch 11.5 `--fg3` after an amber branch glyph.
+Look: the sheet is the New bot sheet's family (the window's colour, radius 14, `--pop-shadow`, 460 wide) with a 48 px header and a 56 px footer under hairlines; the name a 32 px field, the prompt a `--tint` box of radius 10 (at least 76 px) with context chips as 26 px pills on the window's colour, the facts 22 px `--tint` tags of radius 6. The field under the main tree is a 40 px band under a hairline, 12.5 `--fg2`, `--hover` under the pointer, the branch 11.5 `--fg3` after an amber branch glyph.
 
 PR branch ≠ current branch: if the main tree is clean, the quick task fetches the PR branch and `git switch`es to it, and the sheet says so; if dirty, the sheet offers a worktree from `origin/<head>`. The person can also switch the main tree's branch from the repo row picker ([Git](git.md)).
 
@@ -655,7 +685,6 @@ The log reads as usual; above the composer a strip `The task is in the archive. 
 - Copying attachments with `Duplicate task…`.
 - A role for scheduled tasks and for Continue in a new task; the role shown in the task header.
 - Bounded snapshot history for the main tree (it currently grows with every save, up to two checkpoints each).
-- The new task composer as a non-modal draft in the central area instead of a sheet.
 
 <a id="non-goals"></a>
 ## Non-goals

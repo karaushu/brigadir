@@ -528,7 +528,7 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
 A task at Medium or Full runs in a worktree: its pull request needs a branch of its own, and its work does not sit in
 the person's checkout.
 
-- **At the start.** The New task sheet switches `Isolation` to `Worktree` when the task's level is Medium, Full, or a
+- **At the start.** The New task page switches `Isolation` to `Worktree` when the task's level is Medium, Full, or a
   Custom table where `pullRequest` is `Agent`, as it does for `Auto` ([Parameter rail](tasks.md#sheet-rail)): when the
   level is picked, and when an edit or a duplicate opens with such a level and `No isolation`. An edit whose launch
   settings are locked ([Backlog edit](tasks.md#backlog-edit)) keeps its isolation: the move below covers it at run time.
@@ -573,7 +573,7 @@ the person's checkout.
 
 ## A task's own level
 
-- **The New task sheet** has the group `Autonomy` under `Crew`: a popup with the header `Autonomy` and `Esc`
+- **The New task page** has `Autonomy` in the card and in `All settings` ([Settings](tasks.md#new-task-settings)): a popup with the header `Autonomy` and `Esc`
   (`ui/PopupClose`, rule 14) whose first item is `As in Settings · <level>` — the level the task gets
   ([Worktree](#worktree)) — then the levels (Custom when the table exists). Not remembered per project. Schedules have
   the same group; Continue in a new task takes the task's level.

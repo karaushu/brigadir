@@ -112,7 +112,7 @@ Names" category of STE.
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
 | Backlog | Беклог | A saved task whose agent has not started. | |
-| Add to backlog | У беклог | The switch in the new task sheet footer. | |
+| Add to backlog | У беклог | In the start button's menu on the new task page. | |
 | Start task | Почати задачу | Start a backlog task. | |
 | Queued | У черзі | The task waits for a repo lock or a free agent slot. | |
 | Working | Працює | | |
@@ -144,9 +144,9 @@ Names" category of STE.
 | Remove worktree | Прибрати worktree | Removes a worktree folder and keeps its branch. | |
 | Also delete on origin | Видалити й на origin | | |
 | Description | Опис | The start of the prompt on a task card; also the description of a PR. | |
-| Task name | Назва задачі | The placeholder of the title field in the new task sheet. | |
+| Task name | Назва задачі | The placeholder of the title field in the new task page. | |
 
-### New task sheet
+### New task page
 
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
@@ -343,7 +343,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | New role / New crew | Нова роль / Нова бригада | The `+ ▾` items of the role library. | «Новий агент», «Новий профіль» |
 | Instructions | Інструкції | A role's optional short text in English, beyond the rules of its rights. | «промпт» |
 | When to use | Коли брати | A role's one line, in English, by which the Auto agent, a foreman and the person pick it. | «Спеціалізація», «Опис» |
-| Role / No role | Роль / Без ролі | A profile in the library: provider, model, effort, rights, When to use, optional instructions. What an Auto task hires a part with (a worker row is `{role} · {part}`), what a task without a crew gives its agent on the New task sheet. | «шаблон», «профіль», «персона» |
+| Role / No role | Роль / Без ролі | A profile in the library: provider, model, effort, rights, When to use, optional instructions. What an Auto task hires a part with (a worker row is `{role} · {part}`), what a task without a crew gives its agent on the New task page. | «шаблон», «профіль», «персона» |
 | Roles | Ролі | The library's group of roles in Settings ▸ Templates. | «Агенти» |
 | Rights | Права | What a role may do: the tool set of a developer, a checker or a foreman. | «дозволи» |
 | Zone | Зона | The files an agent owns. | |

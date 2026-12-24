@@ -156,7 +156,7 @@ Two read-only MCP tools (`readOnlyHint`), available to every role (solo, foreman
 <a id="transport"></a>
 ### Transport is a task property
 
-- `task.transport` is `gui` (ACP, chat) or `terminal` (CLI TUI in a PTY). It is chosen on the New task sheet in the **Transport** segment (GUI / CLI). The default for new tasks is Settings ▸ Agents ▸ **Launch in** (GUI / Terminal), stored as `agents.transport` with default `gui`. Quick tasks use the default too.
+- `task.transport` is `gui` (ACP, chat) or `terminal` (CLI TUI in a PTY). It is chosen on the New task page in the **Transport** segment (GUI / CLI). The default for new tasks is Settings ▸ Agents ▸ **Launch in** (GUI / Terminal), stored as `agents.transport` with default `gui`. Quick tasks use the default too.
 - A launched task keeps its transport for life. An ACP session cannot become a PTY or the other way round.
 - In a CLI task the chat column is the agent's terminal, full height, with only the attachment shelf above it. Files, diff, editor, review comments, scope locks, crew, queue, notifications and the Turns panel work the same in both modes. Only the conversation moves into the TUI.
 - **Why the CLI mode exists.** The CLI offers what the ACP adapter does not: `/` commands, permission modes on `⇧⇥`, plan mode, `--resume` and image paste. A TUI also needs height, so the mode takes the column rather than a console tab.

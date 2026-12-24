@@ -19,13 +19,16 @@ return when it is switched on.
 - **Rail tile** `Todo` under `Brigadir`, glyph `todo` (a checkbox with a tick beside two lines), `⌃⌘6` · `Alt+6`,
   `View ▸ Todo` (`section-todo`); see [Sidebar](sidebar.md#rail-sections). No count pill.
 - **Its list** (the shared list look): filter row `Filter to-dos` (list names and item text) with `New list` (`+`), then
-  lists grouped like notes — `No project` first, then each project with lists, each group folding by its name. Row: the
-  `todo` glyph, the list name (`Untitled list` when empty), second line `3 of 8 done` (`Empty` with no items, `All done`
+  lists grouped like notes in the [section list](sidebar.md#section-list) — `No project` first, then each project with
+  lists, each group folding by its heading. Row: the `todo` tile, the list name (`Untitled list` when empty), an amber dot
+  while a reminder in it is due, second line `3 of 8 done` (`Empty` with no items, `All done`
   when every item is done). Context menu: `Rename…`, `Move to project…`, `Delete…` (`Delete the list?`, «The list and
   its items are deleted.»). ↑↓/↩.
-- **Its screen** (the main area): the open list — header with the list's name (click to rename), the project chip and
-  `…`; the add field `Add a to-do` on top (a new item goes to the top of the open items); the open items in the person's
-  order; `Done · N` under them, folded, the most recently done first. `Select a list` / `No lists yet` · `New list` when none is open.
+- **Its screen** (the main area): the open list under a [screen head](appearance.md#screen-head) — the list's name (click to
+  rename), under it the project (click to choose another) and `3 of 8 done`, and `…` at the end. Then a 760 px column: the
+  add field `Add a to-do` as a card of its own with its key at the end (`⌘N`, `↩` while it is typed; a new item goes to
+  the top of the open items); the open items in the person's order as the rows of one card; `Done` with its count under
+  them, the whole line folding a card of the done items, folded at first, the most recently done first. `Select a list` / `No lists yet` · `New list` when none is open.
 
 - On the phone the lists are read, checked and changed without the keyboard's part: [Phone Todo](remote-access-and-mobile.md#phone-todo).
 
@@ -36,7 +39,8 @@ return when it is switched on.
 A bot suggestion adds the title and evidence to the project’s Inbox, creating it as needed. Open selects that
 item and Undo removes only the item added by the suggestion.
 
-- **Row**: a checkbox, the title, and — when the item has a description — a chevron right after the title. The title
+- **Row**: a checkbox, the title 13.5 / 500, the source chip, and at the row's end the reminder's chip. On hover `Edit
+  to-do`, `Remind Me…` (not on a done item) and `…` stand before that chip. When the item has a description, a chevron stands right after the title. The title
   (with its chevron) folds and unfolds the description; the chevron turns 90° with the disclosure motion. A new item
   with a description starts unfolded; the fold state is kept per item. A web address in the title is a link, by the
   same rule as in the chat ([chat#web-links](chat.md#web-links)): a click on it opens the address in the system browser
@@ -44,8 +48,8 @@ item and Undo removes only the item added by the suggestion.
 - **Description**: optional Markdown under the title, indented to the title. Click (or `↩` on a selected item) edits the
   title and description in place; `Esc` or a click elsewhere saves; an empty title deletes a new item.
 - **Source chip** for an item that came from Slack: the Slack glyph, `#channel · <person>` (a direct message: the person's name alone in place of `#channel`) and the time of the message;
-  a click opens the message in Slack (its permalink).
-- **Done**: the checkbox strikes the title, the row moves to `Done · N` after 1 s (unchecking within that second keeps
+  a click opens the message in Slack (its permalink). It stands after the title, folded or not.
+- **Done**: the checkbox strikes the title, the row moves to `Done` after 1 s (unchecking within that second keeps
   it in place). Done items keep their descriptions.
 - **Context menu** (and `…` on hover): `Edit`, `Make a task` (the launch sheet with the title as the task title, the
   description as the prompt and the list's project; a list without a project asks which project, as a note does),
@@ -73,7 +77,7 @@ apart from the to-do lists.
   `Default · Glass` first (the `Reminder` slot of Settings ▸ Notifications), then `None`, then the sounds by name;
   choosing a sound plays it, as in Settings. Footer: `Remove` (when it has one) and `Save`. A time in the past
   refuses `Save` with `Pick a time in the future.` under the time.
-- **Chip** on the row after the title (and the source chip): the `clock` glyph (`schedule` for a repeating one) and the time — `17:00` today,
+- **Chip** at the row's end: the `clock` glyph (`schedule` for a repeating one) and the time — `17:00` today,
   `Tomorrow 9:00`, `Mon 9:00` within the week, `Dec 12, 9:00` later; a repeating one `Every day 9:00`, `Weekdays
 9:00`, `Every Mon 9:00`, `Every month, 12th 9:00`; a sound other than the default adds the `bell` glyph. A click
   opens `Custom…`. A reminder that has gone off and is not done is **due**: the chip turns amber and reads `Due ·
@@ -88,7 +92,7 @@ apart from the to-do lists.
     A reminder is set by the person on purpose, so it ignores both `When` pickers of Settings ▸ Notifications and the
     mute rule, as the CI bell does. Focus / Do Not Disturb hides the banner; the sound still plays.
 - **Done and snooze**: checking a due or waiting item clears its reminder; unchecking does not bring it back. A
-  repeating item does not go to `Done · N`: the check strikes it for 1 s, records `doneAt`, unchecks it and moves the
+  repeating item does not go to `Done`: the check strikes it for 1 s, records `doneAt`, unchecks it and moves the
   reminder to its next time, with the toast `Next · Tomorrow 9:00` and `Undo`. `Snooze` (banner, Slack, or the item's
   menu while due: `Snooze` ▸ `10 minutes`, `1 hour`, `Tomorrow · 9:00`, `Custom…`) moves this one time only; a
   repeating reminder then keeps its rule.

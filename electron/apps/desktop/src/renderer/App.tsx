@@ -1539,7 +1539,6 @@ export function App() {
 										<SidebarTodo
 											locale={locale}
 											projects={workspace.projects}
-											colors={colors}
 											selected={todoRoute.list}
 											onOpen={(id) => openTodo(id)}
 										/>

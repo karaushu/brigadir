@@ -13,11 +13,10 @@ import { SearchField } from './ui/PanelSearch';
 import { IconButton } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { Glyph } from './ui/Glyph';
-import { ProjectIcon, projectToneStyle } from './ui/ProjectIcon';
 import { SkeletonRows } from './ui/Loading';
 import { toastError } from './ui/Toast';
 import { RenameDialog } from './RenameTask';
-import { SidebarGroup } from './SidebarGroup';
+import { ListGroup, ListRow } from './ui/SectionList';
 import { addTodoListToCache, markFreshTodoList, useTodoLists } from './todo-data';
 import styles from './App.module.css';
 
@@ -79,18 +78,16 @@ export function TodoDeleteDialog({
 /**
  * spec/todo-and-slack-inbox#todo-entry: the sidebar of the Todo section in the shared list look (rule 17) — `Filter to-dos` (list names and item
  * text) with `New list`, then the lists grouped as notes are: `No project` first, then each project with lists, each group folding by its
- * name. A row: the `todo` glyph, the name, `3 of 8 done`; its menu renames, moves to a project or deletes.
+ * heading. A row: the `todo` tile, the name, an amber dot while a reminder is due, `3 of 8 done`; its menu renames, moves to a project or deletes.
  */
 export function SidebarTodo({
 	locale,
 	projects,
-	colors,
 	selected,
 	onOpen,
 }: {
 	locale: Locale;
 	projects: Project[];
-	colors: Map<string, number>;
 	selected: string | null;
 	onOpen(id: string | null): void;
 }) {
@@ -159,53 +156,31 @@ export function SidebarTodo({
 						const shut = !needle && collapsed.includes(id),
 							name = project?.name ?? t(locale, 'No project');
 						return (
-							<SidebarGroup
+							<ListGroup
 								key={id || '-'}
 								locale={locale}
 								name={name}
-								glyph="todo"
-								icon={
-									project ? (
-										<ProjectIcon project={project} slot={colors.get(project.id) ?? 0} size={22} />
-									) : undefined
-								}
-								tone={project ? projectToneStyle(project, colors.get(project.id) ?? 0) : undefined}
 								title={project?.path}
 								count={rows.length}
 								shut={shut}
 								onFold={() => fold(id, shut)}>
 								{rows.map((list) => (
-									<button
+									<ListRow
 										key={list.id}
-										className={styles.task}
-										data-sidebar-todo-list={list.id}
-										aria-pressed={list.id === selected}
+										glyph="todo"
 										title={todoListName(locale, list)}
+										text={todoCountsLine(locale, list)}
+										dot={list.items.some(todoReminderDue) ? t(locale, 'Reminder') : undefined}
+										selected={list.id === selected}
+										data-sidebar-todo-list={list.id}
 										onClick={() => onOpen(list.id)}
 										onContextMenu={(event) => {
 											event.preventDefault();
 											void menu(list, event.currentTarget);
-										}}>
-										<span className={styles.noteGlyph}>
-											<Glyph name="todo" size={14} />
-										</span>
-										<span className={styles.taskCopy}>
-											<span className={styles.taskHead}>
-												<span className={styles.taskTitle}>{todoListName(locale, list)}</span>
-												{list.items.some(todoReminderDue) && (
-													<span
-														className={styles.unread}
-														data-tone="amber"
-														role="img"
-														aria-label={t(locale, 'Reminder')}
-													/>
-												)}
-											</span>
-											<small className={styles.prLine}>{todoCountsLine(locale, list)}</small>
-										</span>
-									</button>
+										}}
+									/>
 								))}
-							</SidebarGroup>
+							</ListGroup>
 						);
 					})
 				)}

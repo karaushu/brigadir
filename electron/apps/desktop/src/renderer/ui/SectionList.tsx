@@ -64,6 +64,7 @@ export function ListRow({
 	text,
 	note,
 	mark,
+	dot,
 	actions,
 	dim,
 	waiting,
@@ -81,6 +82,7 @@ export function ListRow({
 	note?: ReactNode;
 	/** At the end of the title's line: how the last run went. */ mark?:
 		{ name: GlyphName; tone: string } | undefined;
+	/** An amber dot after the title: what waits for the person here. */ dot?: string | undefined;
 	/** Size S buttons that take the mark's place on hover and focus. */ actions?: ReactNode;
 	/** The title in --fg2: a paused schedule. */ dim?: boolean;
 	/** The row waits for the person: a soft amber ground. */ waiting?: boolean;
@@ -101,6 +103,7 @@ export function ListRow({
 			<span className={s.copy}>
 				<span className={s.line} data-dim={dim || undefined}>
 					<span className={s.title}>{title}</span>
+					{dot && <span className={s.dot} role="img" aria-label={dot} />}
 					{mark && (
 						<span className={s.mark} style={{ color: mark.tone }}>
 							<Glyph name={mark.name} size={14} />

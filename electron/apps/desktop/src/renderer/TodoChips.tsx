@@ -57,15 +57,17 @@ const sourceTime = (ts: string) => {
 export function SourceChip({
 	locale,
 	source,
+	size,
 	onOpen,
 }: {
 	locale: Locale;
 	source: TodoSource;
+	/** `s` — in a row's title line. */ size?: 's';
 	onOpen?: () => void;
 }) {
 	const time = sourceTime(source.ts);
 	return (
-		<ChatCardChip title={t(locale, 'Open in Slack')} onClick={onOpen}>
+		<ChatCardChip size={size} title={t(locale, 'Open in Slack')} onClick={onOpen}>
 			<Glyph name="slack" size={11} />
 			<b>{source.channel}</b>
 			{` · ${source.author}`}

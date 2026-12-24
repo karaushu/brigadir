@@ -131,6 +131,13 @@
 .line[data-dim] {
 	color: var(--fg2);
 }
+.dot {
+	flex: none;
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--amber);
+}
 .mark {
 	flex: none;
 	display: inline-flex;

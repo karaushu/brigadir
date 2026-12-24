@@ -28,7 +28,7 @@ import { usePRReview } from './pr-review';
 import { commentLine } from './PRThreads';
 import { PlanBody } from './PlanApproval';
 import { Avatar, ChecksGlyph } from './PullRequestPanel';
-import { taskActivityText } from './task-line';
+import { cardTree, taskActivityText } from './task-line';
 import { taskPRWaits, useTaskPR, useTaskPRs } from './task-pr';
 import { openTaskPR, useTaskState } from './task-state';
 import { Chevron, IconButton } from './ui/Controls';
@@ -225,6 +225,34 @@ function Way({
 				))}
 			</ol>
 		</section>
+	);
+}
+
+/** Until there is a pull request: the branch the task works on, and whether it is in a worktree of its own. */
+function Branch({ task, locale }: Pick<Props, 'task' | 'locale'>) {
+	const tree = cardTree(locale, task),
+		base = tree?.worktree && !tree.scopeId ? task.launch?.baseRef : undefined;
+	if (!tree) return null;
+	return (
+		<SummaryBlock title={t(locale, 'Branch')} data-status="branch">
+			<ListRow
+				tall
+				wrap
+				lead={
+					<Lead>
+						<Glyph name={tree.worktree ? 'sidebar-worktree' : 'sidebar-branch'} size={15} />
+					</Lead>
+				}
+				title={tree.branch ?? t(locale, 'Detached HEAD')}
+				detail={
+					tree.worktree
+						? [t(locale, 'Worktree'), base && `${t(locale, 'from')} ${base}`]
+								.filter(Boolean)
+								.join(' · ')
+						: t(locale, 'No isolation, in the project folder')
+				}
+			/>
+		</SummaryBlock>
 	);
 }
 
@@ -426,7 +454,7 @@ function Page(props: Props & Pull) {
 					/>
 				</SummaryBlock>
 			)}
-			<PullBlocks {...props} />
+			{props.refKey ? <PullBlocks {...props} /> : <Branch task={task} locale={locale} />}
 			<Facts task={task} locale={locale} />
 		</SummaryPage>
 	);

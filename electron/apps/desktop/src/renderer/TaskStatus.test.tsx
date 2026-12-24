@@ -31,6 +31,15 @@ it('says what the agent does while a turn runs, and what waits when it asks (spe
 	expect(asking).toContain('data-status="waits"');
 	expect(asking.match(/Which currency\?/g)).toHaveLength(1);
 });
+it('names the branch and where it is while there is no pull request', () => {
+	const own = draw({ taskTree: { branch: 'brigadir/cart', worktree: true } });
+	expect(own).toContain('brigadir/cart');
+	expect(own).toContain('Worktree');
+	expect(draw({ taskTree: { branch: 'main', worktree: false } })).toContain(
+		'No isolation, in the project folder'
+	);
+	expect(draw()).not.toContain('data-status="branch"');
+});
 it('names the changed files and who started the task; a worker has no starter, a CLI task no autonomy', () => {
 	expect(draw()).toContain('2 files');
 	expect(draw({ startedBy: { bot: 'scout', name: 'Scout' } })).toContain('Scout');

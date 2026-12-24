@@ -5524,6 +5524,7 @@ const uk = {
 	'less than a minute': 'менше хвилини',
 	'Who is reviewing': 'Хто ревʼює',
 	'After the merge': 'Після мерджу',
+	'No isolation, in the project folder': 'Без ізоляції, у папці проєкту',
 	'Open plan': 'Відкрити план',
 	'Open pull request': 'Відкрити pull request',
 	'Open comments': 'Відкриті коментарі',

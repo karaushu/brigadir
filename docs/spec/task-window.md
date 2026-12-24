@@ -129,6 +129,7 @@ Blocks, in this order, each but the way, `Plan` and `Details` left out when it h
 - [The task's way](#task-way), without a title. While a turn runs, its current part also says what the agent does now, in the words of the [activity line](sidebar.md#activity-line).
 - `Plan`: [the task's plan](#status-plan) with the steps done.
 - `Changes`: changed files and the task's `+N −M`; a click opens the Changes tab.
+- `Branch`, until there is a pull request: the branch the task works on, then `Worktree · from {base}` or `No isolation, in the project folder`. Not in a folder without Git.
 - `Pull request`: number and base, its state (`--accent` when it waits for the person) and checks passed of all; a click opens [its page](#panel-pr).
 - `Who is reviewing`: the bots that watch the pull request with their state, then the people asked or heard from.
 - `Open comments`: the threads not resolved, with the file and line and `Agent fixing` for one handed over; a click opens the comments of the pull request.

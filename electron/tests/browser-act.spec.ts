@@ -84,7 +84,10 @@ test('browser_act: the agent clicks, types, submits, selects and goes back; pass
 	try {
 		const page = await app.firstWindow();
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1600, 950));
-		await page.getByRole('button', { name: /Act fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Act fixture/ })
+			.click();
 		// The task host starts on the first command to it.
 		await page.evaluate(() =>
 			window.brigadir.terminalCommand({ projectId: 'project', id: 'task' }, { kind: 'list' })

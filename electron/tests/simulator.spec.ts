@@ -98,7 +98,10 @@ test('the simulator column starts a device, shows its screen and sends touches (
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900));
-		await page.getByRole('button', { name: /Simulator fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Simulator fixture/ })
+			.click();
 		const toolbar = page.locator('header[aria-label="View"]');
 		// spec/task-window-workspace#work-area: ⇧⌘M opens the simulator tab in the work area.
 		await app.evaluate(({ Menu }) =>
@@ -294,7 +297,10 @@ test('the simulator column without devices says there are none and checks again 
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /No devices/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /No devices/ })
+			.click();
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!
 				.items.find((item) => item.label === 'View')!

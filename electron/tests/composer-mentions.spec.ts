@@ -155,7 +155,10 @@ test('composer @ menu has tabs, picks become pills in the text and reach the age
 						}
 			);
 		});
-		await page.getByRole('button', { name: /Mentions/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Mentions/ })
+			.click();
 		// The chat as wide as it stood alone before the work area (spec/task-window-workspace#layout-switch): the work area and the panel away.
 		await hideWorkArea(page);
 		await hidePanel(page);

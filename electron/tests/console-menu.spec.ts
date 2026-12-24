@@ -106,7 +106,10 @@ test('the console copies its selection, opens links on ⌘-click and has a nativ
 			});
 		const copied = () => app.evaluate(() => (globalThis as any).copied as string[]);
 
-		await page.getByRole('button', { name: /Console menu fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Console menu fixture/ })
+			.click();
 		// spec/task-window-workspace#work-area: ⇧⌘Y opens a terminal tab in the work area.
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!

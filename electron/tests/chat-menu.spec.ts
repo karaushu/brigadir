@@ -158,7 +158,10 @@ test('the chat context menu copies text, links, paths, code, images and whole me
 			}, label);
 		};
 		const copied = () => app.evaluate(() => (globalThis as any).copied as string | undefined);
-		await page.getByRole('button', { name: /Chat menu fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Chat menu fixture/ })
+			.click();
 		const log = page.getByRole('log', { name: 'Conversation' }),
 			path = log.getByRole('button', { name: 'src/foo.ts:3', exact: true });
 		await expect(path).toHaveCount(1);

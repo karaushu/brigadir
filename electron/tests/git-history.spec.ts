@@ -600,7 +600,10 @@ test('line author and file history follow the Git root that owns the file @area:
 		const page: Page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Line author/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Line author/ })
+			.click();
 		await refreshChanges(page);
 		await expect
 			.poll(() =>

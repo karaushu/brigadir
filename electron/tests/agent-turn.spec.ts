@@ -55,7 +55,10 @@ async function launch(scenario: string, extra: Record<string, string> = {}) {
 	const page = await app.firstWindow();
 	const errors: string[] = [];
 	page.on('pageerror', (error) => errors.push(error.message));
-	await page.getByRole('button', { name: /Background task/ }).click();
+	await page
+		.locator('aside')
+		.getByRole('button', { name: /Background task/ })
+		.click();
 	await page.getByRole('button', { name: 'Start', exact: true }).click();
 	const message = page.getByRole('textbox', { name: 'Message', exact: true });
 	await expect(message).toHaveAttribute('aria-busy', 'false');

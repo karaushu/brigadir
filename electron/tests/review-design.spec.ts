@@ -58,7 +58,10 @@ test('review groups repositories and file routes, jumps to notes, and removes on
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Review design fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Review design fixture/ })
+			.click();
 		// An empty review has no panel.
 		await hideChat(page);
 		await expect(page.locator('[data-review-footer]')).toHaveCount(0);

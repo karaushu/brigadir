@@ -93,7 +93,10 @@ test('menu availability follows focus, sidebar commands work and document shortc
 		await expect(newTask).toBeVisible();
 		await expect.poll(() => enabled('new-task')).toBe(false);
 		await newTask.getByRole('button', { name: 'Cancel', exact: true }).click();
-		await page.getByRole('button', { name: /First waiting task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /First waiting task/ })
+			.click();
 		await action('needs-next');
 		await expect(
 			page.getByRole('heading', { name: 'Second waiting task', exact: true })
@@ -224,7 +227,10 @@ test('menu availability follows focus, sidebar commands work and document shortc
 		await action('close-task');
 		await expect(page.locator('[data-project-screen]')).toBeVisible();
 		expect(await readFile(join(repo, 'first.ts'), 'utf8')).not.toContain('retained draft');
-		await page.getByRole('button', { name: /First waiting task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /First waiting task/ })
+			.click();
 		await hideChat(page);
 		await editor.focus();
 		await action('document-previous');
@@ -407,7 +413,10 @@ test('Windows: ☰, F10 and a lone Alt open the app menu; no app-named menu; PC 
 		await page.waitForTimeout(300);
 		expect((await popups()).length).toBe(3);
 		// The task window: the sidebar toggle hints the PC shortcut and still hides the sidebar.
-		await page.getByRole('button', { name: /Fix kit Button focus ring/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Fix kit Button focus ring/ })
+			.click();
 		const hide = page.getByRole('button', { name: 'Hide sidebar', exact: true });
 		await expect(hide).toHaveAttribute('title', /Ctrl\+Shift\+S/);
 		await hide.click();
@@ -447,7 +456,10 @@ test('Linux wears the Windows frame and spells every shortcut in PC words: task 
 		expect(await accelerator(app, 'turns')).toBe('Alt+Shift+U');
 		// spec/editor#reopen-closed-tab: Ctrl+Shift+T reopens a closed tab, as in browsers and VS Code.
 		expect(await accelerator(app, 'reopen-tab')).toBe('Ctrl+Shift+T');
-		await page.getByRole('button', { name: /Fix kit Button focus ring/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Fix kit Button focus ring/ })
+			.click();
 		await expect.poll(() => macGlyphs(page)).toEqual([]);
 		const commands = page.locator('[data-quick-commands] > button').first();
 		await expect(commands).toHaveAttribute('title', /Ctrl\+Shift\+R$/);

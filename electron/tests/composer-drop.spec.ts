@@ -72,7 +72,10 @@ test('files dropped from Finder or pasted from a Finder copy attach and reach th
 			return nativeImage.createFromBitmap(bitmap, { width, height }).toPNG().toString('base64');
 		});
 		await writeFile(join(repo, 'shot.png'), Buffer.from(png, 'base64'));
-		await page.getByRole('button', { name: /Drop fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Drop fixture/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		const message = page.getByRole('textbox', { name: 'Message', exact: true }),
 			form = page.locator('form:has([aria-label="Message"])'),
@@ -251,7 +254,10 @@ test('pasting a clipboard image attaches it and sends it to the agent; text past
 			];
 			return bytes.toString('base64');
 		});
-		await page.getByRole('button', { name: /Paste fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Paste fixture/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		const message = page.getByRole('textbox', { name: 'Message', exact: true }),
 			shelf = page.locator('form [data-attachments]'),
@@ -436,7 +442,10 @@ test('a sent message shows its images as shelf tiles that open the window-wide v
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 800));
-		await page.getByRole('button', { name: /Images fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Images fixture/ })
+			.click();
 		const messages = page.locator('[data-attachments][class*="log"]'),
 			first = messages.first(),
 			tiles = first.locator('button');
@@ -508,7 +517,10 @@ test('a sent message shows its images as shelf tiles that open the window-wide v
 		// An image gone from the task data is «unavailable» on its tile and in the viewer.
 		await rm(join(dir, 'attachments', created[1]!.id, 'image.png'));
 		await page.reload();
-		await page.getByRole('button', { name: /Images fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Images fixture/ })
+			.click();
 		const missing = page
 			.locator('[data-attachments][class*="log"]')
 			.first()

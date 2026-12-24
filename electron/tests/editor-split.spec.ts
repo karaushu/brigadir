@@ -88,7 +88,10 @@ test('editor groups split, follow edits, take the focus, move tabs and close @ar
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Split fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Split fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		const tree = page.getByRole('tree', { name: 'Project files' });
 		const groups = page.locator('[data-editor-group]'),

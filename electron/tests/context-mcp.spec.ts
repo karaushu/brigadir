@@ -156,7 +156,10 @@ test('editor_state and pr_state tell the agent what the person is looking at @ar
 		page.on('pageerror', (error) => errors.push(error.message));
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1440, 900));
 		const key = { projectId: 'project', id: 'task' };
-		await page.getByRole('button', { name: /Context fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Context fixture/ })
+			.click();
 		await refreshChanges(page);
 		await expect
 			.poll(() =>

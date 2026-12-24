@@ -108,7 +108,10 @@ test('the editor context menu follows the click and runs the editor actions (spe
 		const page = await app.firstWindow(),
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Editor menu/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Editor menu/ })
+			.click();
 		await refreshChanges(page);
 		await expect
 			.poll(() =>

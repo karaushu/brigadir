@@ -134,7 +134,10 @@ test('notifications settings persist and live delivery follows spec/sidebar#layo
 				id
 			);
 		};
-		await page.getByRole('button', { name: /Notify fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Notify fixture/ })
+			.click();
 		await expect(card()).not.toHaveAttribute('data-attention', /./);
 		await expect(
 			page
@@ -279,7 +282,10 @@ test('notifications settings persist and live delivery follows spec/sidebar#layo
 		await expect.poll(async () => (await log()).shown.length).toBe(1);
 		await expect(card()).toHaveAttribute('data-attention', 'needs-you');
 		// spec/crew#attention: while the person looks elsewhere, the waiting row flashes again on each beat (30 s, here 600 ms).
-		await page.getByRole('button', { name: /Other task/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Other task/ })
+			.click();
 		await expect(card()).toHaveAttribute('data-attention-beat', '1');
 		await expect(card()).toHaveAttribute('data-attention-beat', '0');
 		await card().click();
@@ -324,16 +330,18 @@ test('notifications settings persist and live delivery follows spec/sidebar#layo
 		expect(state.sounds).toEqual(['Basso', 'Ping', 'Tink']);
 		await expect(page.getByRole('button', { name: 'Stop', exact: true })).toHaveCount(0);
 		// Open selects the task and clears its group; the badge counts pending tasks.
-		await page.getByRole('button', { name: /Other task/ }).click();
-		await expect(page.getByRole('button', { name: /Other task/ })).toHaveAttribute(
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Other task/ })
+			.click();
+		await expect(page.locator('aside').getByRole('button', { name: /Other task/ })).toHaveAttribute(
 			'aria-pressed',
 			'true'
 		);
 		await act(1, 'open');
-		await expect(page.getByRole('button', { name: /Notify fixture/ })).toHaveAttribute(
-			'aria-pressed',
-			'true'
-		);
+		await expect(
+			page.locator('aside').getByRole('button', { name: /Notify fixture/ })
+		).toHaveAttribute('aria-pressed', 'true');
 		expect((await log()).removedGroups).toEqual(['project/task']);
 		// Leave a permission pending across restart: the journal must not re-notify, but the badge is seeded.
 		await message.fill('permission');
@@ -350,7 +358,10 @@ test('notifications settings persist and live delivery follows spec/sidebar#layo
 		app = await launch();
 		page = await app.firstWindow();
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Notify fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Notify fixture/ })
+			.click();
 		await expect(page.getByRole('heading', { name: 'Write example' })).toBeVisible();
 		await expect.poll(async () => (await log()).badges.at(-1)).toBe(1);
 		expect((await log()).shown).toHaveLength(0);

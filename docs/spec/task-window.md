@@ -111,13 +111,23 @@ The chat column has two views, `Overview` and `Chat`, switched by segments of si
 
 - **Which one opens.** A completed task and a `done` task with an open pull request open on the Overview, the rest on the chat (`opensOnOverview`). The view then changes only by the person: the segments, a message sent (the chat), a jump to a turn or a call (the chat). It lives with the task while the app is open.
 - **Where it is.** A task in the interface transport with something in its log. Not on a crew's worker, an agent of a pull request, a read-only agent or a CLI task: they have the conversation alone.
-- **Blocks**, in this order, each left out when it has nothing to show:
+- **Blocks**, in this order, each but `Plan` left out when it has nothing to show:
   - `Waits for you`: what the task or its pull request waits for, with `Open chat` or `Open` (the pull request in the panel).
+  - `Plan`: [the task's plan](#overview-plan), always there.
   - `Who is reviewing`: the bots that watch the pull request with their state, then the people asked or heard from.
   - `Comments`: the review threads, open ones first, with the file and line and `Resolved` or `Agent fixing`; `Open` leads to the conversation of the pull request in the panel.
   - `What was done` (`Agent’s last words` while a turn runs): the task's `+N −M` and the agent's last answer, drawn as in the chat.
 - **On the right:** the [status](#overview-status), then the pull request: its number and base, its checks passed of all, `Open`.
 - The pull request is read as its page reads it, through the same cache. While it loads, skeleton lines stand in its blocks' place; a failed read says `Could not read the pull request.` and the rest of the page stays. A task with several pull requests shows [the one its line names](sidebar.md#pr-line).
+
+<a id="overview-plan"></a>
+### Plan in the Overview
+
+One row with the plan's title, its answer (`Plan for approval`, `The plan is approved`, `Plan in revision`) and its number of lines. A click anywhere on the row, or its `Open`, shows the whole plan under it as the chat draws it, read-only; `Collapse plan` or a second click folds it. A plan is approved or answered in the chat. `taskPlan` in `packages/core/src/task-overview.ts` picks it from the task's log:
+
+1. The last [plan for approval](chat-turns-plans-and-questions.md#plan-approval), foreman's [plan card](chat-turns-plans-and-questions.md#crew-plan-card) or plan document the agent did not remove. A foreman's plan reads as its summary and its parts, with the person's edits.
+2. With none, the agent's last [checklist](chat-turns-plans-and-questions.md#plan-row): the row names the current step and the steps done (`Steps done: 2/5`), the list marks each done one with ✓ and the current one with →.
+3. With neither, the line `This task has no plan.`
 
 <a id="overview-status"></a>
 ### Status

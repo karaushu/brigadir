@@ -73,7 +73,10 @@ test('the find panel floats over the code with its counter, keys, errors and rep
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Find fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Find fixture/ })
+			.click();
 		await hideChat(page);
 		await refreshChanges(page);
 		await app.evaluate(({ Menu }) =>

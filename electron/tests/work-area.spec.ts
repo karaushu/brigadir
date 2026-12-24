@@ -96,7 +96,10 @@ test('Layout: three switches, ⌘1–⌘3 in View ▸ Layout, all may go, the pa
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 900)
 		);
-		await page.getByRole('button', { name: /Work area fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Work area fixture/ })
+			.click();
 		// A new task shows the chat; the panel is one switch away (spec/task-window-workspace#layout-switch) and the work area comes with its first tab
 		// (spec/task-window-workspace#empty-work-area).
 		await expect(switchOf(page, 'chat')).toHaveAttribute('aria-checked', 'true');
@@ -193,9 +196,15 @@ test('Layout: three switches, ⌘1–⌘3 in View ▸ Layout, all may go, the pa
 		await expect(page.locator('[data-panel-tab=files]')).toHaveAttribute('aria-selected', 'true');
 		// The layout belongs to the task: another task opens with its own, the first comes back as it was.
 		await switchOf(page, 'chat').click();
-		await page.getByRole('button', { name: /Other fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Other fixture/ })
+			.click();
 		await expect(switchOf(page, 'chat')).toHaveAttribute('aria-checked', 'true');
-		await page.getByRole('button', { name: /Work area fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Work area fixture/ })
+			.click();
 		await expect(switchOf(page, 'chat')).toHaveAttribute('aria-checked', 'false');
 		await viewMenu(app, ['Layout', 'Show all']);
 		// Rule 16: the toolbar is one row of M.
@@ -225,7 +234,10 @@ test('the chat widens until the work area is at its 400 px, no 900 ceiling, and 
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setContentSize(2400, 900)
 		);
-		await page.getByRole('button', { name: /Work area fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Work area fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		await page
 			.getByRole('tree', { name: 'Project files' })
@@ -276,7 +288,10 @@ test('Tools: terminals and browsers are tabs of the groups; where they open; ⇧
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 900)
 		);
-		await page.getByRole('button', { name: /Work area fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Work area fixture/ })
+			.click();
 		await showPanel(page);
 		await openPanelTab(page, 'files');
 		await page
@@ -347,7 +362,10 @@ test('a new task opens without the panel; the bottom group dragged under the cha
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setContentSize(1280, 800)
 		);
-		await page.getByRole('button', { name: /Work area fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Work area fixture/ })
+			.click();
 		// spec/task-window-workspace#layout-switch: no panel — a 1280 window does not scroll sideways; no tabs, no work area (spec/task-window-workspace#empty-work-area).
 		await expect(switchOf(page, 'chat')).toHaveAttribute('aria-checked', 'true');
 		await expect(switchOf(page, 'work')).toHaveAttribute('aria-checked', 'false');
@@ -449,7 +467,10 @@ test('browser tabs: two live pages, the agent works in its own tab, the bar and 
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 900)
 		);
-		await page.getByRole('button', { name: /Work area fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Work area fixture/ })
+			.click();
 		const groups = page.locator('[data-work-area] [data-editor-group]');
 		// The person's browser: ⇧⌘B opens a tab (none yet), the address takes the focus.
 		await viewMenu(app, ['Browser']);
@@ -607,7 +628,10 @@ test('an empty work area is never shown: the last tab hides it, the task shows i
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 900)
 		);
-		await page.getByRole('button', { name: /Work area fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Work area fixture/ })
+			.click();
 		const chat = page.locator('[data-task-chat]'),
 			body = page.locator('[data-columns]'),
 			work = page.locator('[data-work-area]');
@@ -730,7 +754,10 @@ test('New file…: ⌥⌘N, a path with new folders, the file opens in the work 
 		await app.evaluate(({ BrowserWindow }) =>
 			BrowserWindow.getAllWindows()[0]!.setContentSize(1600, 900)
 		);
-		await page.getByRole('button', { name: /Work area fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Work area fixture/ })
+			.click();
 		await expect(page.locator('[data-switch="work"]')).toHaveAttribute('aria-checked', 'false');
 		// File ▸ New file… is ⌥⌘N; Tools has it first.
 		expect((await appMenu(app, ['File', 'New file…'])).accelerator).toBe('CmdOrCtrl+Alt+N');

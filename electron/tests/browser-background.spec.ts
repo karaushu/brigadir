@@ -118,8 +118,8 @@ test('spec/browser-and-simulator#background the agent works with the browser of 
 	try {
 		const page = await app.firstWindow();
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1600, 950));
-		const front = page.getByRole('button', { name: /Front task/ }),
-			back = page.getByRole('button', { name: /Background agent/ });
+		const front = page.locator('aside').getByRole('button', { name: /Front task/ }),
+			back = page.locator('aside').getByRole('button', { name: /Background agent/ });
 		await front.click();
 		await expect(front).toHaveAttribute('aria-pressed', 'true');
 		// The host of the background task starts on the first command to it.

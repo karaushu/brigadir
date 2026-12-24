@@ -1,3 +1,7 @@
+import { planSummary, type PlanEntry } from './activity';
+import type { CrewPlanPart } from './crew-runtime';
+import { isPlanApproval, planApprovalText, planTitle } from './plan-approval';
+import type { EventRecord } from './session';
 import type { PullRequestDetail } from './pull-requests';
 import type { TaskPR } from './pr-stage';
 import type { AgentTask } from './workspace';
@@ -91,4 +95,104 @@ export function taskTimeline(
 				]),
 		last,
 	];
+}
+
+/** spec/task-window#overview-plan: the plan a task goes by, as Markdown to read. */
+export type TaskPlan = {
+	title: string;
+	text: string;
+	/** `draft` — a document or a request nobody answered; `steps` — the agent's checklist, when it wrote no plan. */
+	state: 'waiting' | 'approved' | 'revision' | 'draft' | 'steps';
+	/** Of `steps`. */ done?: number;
+	total?: number;
+};
+const crewPlanText = (summary: string, parts: readonly CrewPlanPart[]) =>
+	[
+		summary.trim(),
+		...parts.map((part) => `## ${part.title}\n\n**${part.agent}**\n\n${part.prompt.trim()}`),
+	]
+		.filter(Boolean)
+		.join('\n\n');
+const stepsText = (entries: readonly PlanEntry[]) =>
+	entries
+		.map(({ status, text }) => {
+			const mark = status === 'completed' ? '✓ ' : status === 'in_progress' ? '→ ' : '';
+			return `1. ${mark}${text.replace(/\s*\n\s*/g, ' ')}`;
+		})
+		.join('\n');
+
+/** spec/task-window#overview-plan: the last plan presented or written in the session, else its last checklist, else null. */
+export function taskPlan(records: readonly EventRecord[]): TaskPlan | null {
+	type Found = TaskPlan & { id: string; allow?: readonly string[]; summary?: string };
+	let plan: Found | null = null,
+		steps: readonly PlanEntry[] = [];
+	for (const { seq, event } of records)
+		switch (event.kind) {
+			case 'permission.requested': {
+				if (!isPlanApproval(event.request)) break;
+				const text = planApprovalText(event.request, records, seq);
+				if (text)
+					plan = {
+						id: event.request.id,
+						title: planTitle(text),
+						text,
+						state: 'waiting',
+						allow: event.request.options
+							.filter((option) => option.kind.startsWith('allow'))
+							.map((option) => option.id),
+					};
+				break;
+			}
+			case 'permission.resolved':
+				if (plan?.allow && plan.id === event.id)
+					plan.state =
+						event.optionId !== null && plan.allow.includes(event.optionId)
+							? 'approved'
+							: 'revision';
+				break;
+			case 'crew.plan.requested': {
+				const text = crewPlanText(event.plan.summary, event.plan.parts);
+				plan = {
+					id: event.plan.id,
+					title: planTitle(text),
+					text,
+					state: 'waiting',
+					summary: event.plan.summary,
+				};
+				break;
+			}
+			case 'crew.plan.resolved':
+				if (plan?.summary !== undefined && plan.id === event.id) {
+					plan.state = event.approved ? 'approved' : 'revision';
+					if (event.parts) plan.text = crewPlanText(plan.summary, event.parts);
+				}
+				break;
+			case 'plan.document':
+				if (event.text.trim())
+					plan = {
+						id: event.planId,
+						title: planTitle(event.text),
+						text: event.text,
+						state: 'draft',
+					};
+				break;
+			case 'plan.removed':
+				if (plan?.state === 'draft' && plan.id === event.planId) plan = null;
+				break;
+			case 'plan.changed':
+				steps = event.entries;
+				break;
+			case 'host.stopped':
+				if (plan?.state === 'waiting') plan.state = 'draft';
+		}
+	if (plan) return { title: plan.title, text: plan.text, state: plan.state };
+	if (!steps.length) return null;
+	const { done, total, current, next } = planSummary(steps);
+	return {
+		title: current ?? next ?? steps.at(-1)!.text,
+		text: stepsText(steps),
+		state: 'steps',
+		done,
+		total,
+	};
 }

@@ -53,7 +53,10 @@ test('creates a task, answers permission after Electron restart, and exchanges a
 		app = await launch();
 		page = await app.firstWindow();
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /permission/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /permission/ })
+			.click();
 		await expect(page.getByRole('heading', { name: 'Write example' })).toBeVisible();
 		expect(JSON.parse(await readFile(hostPath, 'utf8')).instance).toBe(before.instance);
 		await expect(page.getByRole('button', { name: 'Allow', exact: true })).toBeEnabled();
@@ -283,7 +286,10 @@ test('virtualizes 10,000 rows and preserves a transcript with a newer schema @ar
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		const start = Date.now();
-		await page.getByRole('button', { name: /Long conversation/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Long conversation/ })
+			.click();
 		await expect(page.getByRole('log')).toContainText('Row 10000');
 		expect(Date.now() - start).toBeLessThan(3000);
 		expect(await page.locator('[data-row-id]').count()).toBeLessThan(100);
@@ -378,7 +384,10 @@ test('scrolling up through rows not measured yet keeps the visible text in place
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Tall conversation/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Tall conversation/ })
+			.click();
 		const log = page.getByRole('log', { name: 'Conversation' });
 		await expect(log).toContainText('Answer 80');
 		const jumps = await log.evaluate(async (node) => {

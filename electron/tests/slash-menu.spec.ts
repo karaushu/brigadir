@@ -98,7 +98,10 @@ test('/ opens anywhere in the text, lists skills and MCP tools before the agent 
 	});
 	try {
 		const page = await app.firstWindow();
-		await page.getByRole('button', { name: /Fresh slash/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Fresh slash/ })
+			.click();
 		const message = page.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(message).toHaveAttribute('aria-busy', 'false');
 		const slash = page.getByRole('listbox', { name: 'Slash commands' }),
@@ -154,7 +157,10 @@ test('/ opens anywhere in the text, lists skills and MCP tools before the agent 
 			).records.some((record) => record.event.kind === 'turn.started')
 		).toBe(false);
 		// After `commands.changed` the agent's list replaces the disk's and the note goes; its built-in commands only start a message.
-		await page.getByRole('button', { name: /Started slash/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Started slash/ })
+			.click();
 		await expect(message).toHaveAttribute('aria-busy', 'false');
 		await message.click();
 		await message.pressSequentially('then /');
@@ -248,7 +254,10 @@ test('/ in the New task sheet lists the skills of the chosen agent @area:chat', 
 	});
 	try {
 		const page = await app.firstWindow();
-		await page.getByRole('button', { name: /Sheet slash/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Sheet slash/ })
+			.click();
 		await expect
 			.poll(() =>
 				app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('new-task')!.enabled)
@@ -341,7 +350,10 @@ test('a long / list fits the window, scrolls inside and follows the arrow keys @
 	try {
 		const page = await app.firstWindow();
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1100, 600));
-		await page.getByRole('button', { name: /Fresh slash/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Fresh slash/ })
+			.click();
 		const message = page.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(message).toHaveAttribute('aria-busy', 'false');
 		await message.click();
@@ -461,7 +473,10 @@ test('known commands and skills are marked in the composer text and in the log, 
 	});
 	try {
 		const page = await app.firstWindow();
-		await page.getByRole('button', { name: /Marked slash/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Marked slash/ })
+			.click();
 		const message = page.getByRole('textbox', { name: 'Message', exact: true });
 		await expect(message).toHaveAttribute('aria-busy', 'false');
 		const marks = message.locator('[data-slash-command]');

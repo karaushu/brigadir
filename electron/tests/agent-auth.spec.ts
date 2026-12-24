@@ -60,7 +60,10 @@ test('an expired sign-in is a card with an in-app sign-in, code, failure and a r
 		const page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
-		await page.getByRole('button', { name: /Auth fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Auth fixture/ })
+			.click();
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
 		const message = page.getByRole('textbox', { name: 'Message', exact: true }),
 			log = page.getByRole('log', { name: 'Conversation' }),

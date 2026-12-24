@@ -54,7 +54,10 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 		let page = await app.firstWindow();
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
-		await page.getByRole('button', { name: /Editor fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /Editor fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		await page
 			.getByRole('tree', { name: 'Project files' })
@@ -334,7 +337,10 @@ test('clean buffers past the LRU limit leave memory but keep their tab, place an
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.setSize(1280, 820));
-		await page.getByRole('button', { name: /LRU fixture/ }).click();
+		await page
+			.locator('aside')
+			.getByRole('button', { name: /LRU fixture/ })
+			.click();
 		await openPanelTab(page, 'files');
 		const tree = page.getByRole('tree', { name: 'Project files' }),
 			editor = page.getByRole('textbox', { name: 'File content' });

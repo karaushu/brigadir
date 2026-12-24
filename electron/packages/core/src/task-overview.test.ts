@@ -1,6 +1,7 @@
 import { expect, test } from 'vitest';
 import type { TaskPR } from './pr-stage';
-import { opensOnOverview, taskTimeline } from './task-overview';
+import type { EventRecord, SessionEvent } from './session';
+import { opensOnOverview, taskPlan, taskTimeline } from './task-overview';
 import type { AgentTask } from './workspace';
 
 const task = (extra: Partial<AgentTask> = {}): AgentTask => ({
@@ -68,4 +69,75 @@ test('a task opens on the Overview when its work is with the reviewers or over (
 	expect(opensOnOverview(task({ pullRequests: open }))).toBe(true);
 	expect(opensOnOverview(task({ pullRequests: open, status: 'working' }))).toBe(false);
 	expect(opensOnOverview(task({ status: 'completed' }))).toBe(true);
+});
+
+const log = (...events: unknown[]) =>
+	events.map((event, seq) => ({ seq, at: at(10), event: event as SessionEvent })) as EventRecord[];
+const asked = (id: string, text: string | null) => ({
+	kind: 'permission.requested',
+	request: {
+		id,
+		tool: { category: 'switch_mode', content: text ? [{ kind: 'text', text }] : [] },
+		options: [
+			{ id: 'yes', name: 'Yes', kind: 'allow_once' },
+			{ id: 'no', name: 'No', kind: 'reject_once' },
+		],
+	},
+});
+const answered = (id: string, optionId: string | null) => ({
+	kind: 'permission.resolved',
+	id,
+	optionId,
+});
+test('the overview shows the last plan presented, with its answer', () => {
+	const first = [asked('a', '# Cart\n\nOne'), answered('a', 'no')];
+	expect(taskPlan(log(...first))).toMatchObject({ title: 'Cart', state: 'revision' });
+	const second = [...first, asked('b', '# Cart v2')];
+	expect(taskPlan(log(...second))).toMatchObject({ title: 'Cart v2', state: 'waiting' });
+	expect(taskPlan(log(...second, answered('b', 'yes')))).toEqual({
+		title: 'Cart v2',
+		text: '# Cart v2',
+		state: 'approved',
+	});
+	expect(taskPlan(log(...second, { kind: 'host.stopped' }))?.state).toBe('draft');
+});
+test('a plan document is a plan until the agent removes it, and the request takes it over', () => {
+	const document = { kind: 'plan.document', planId: 'd', text: '# Draft' };
+	expect(taskPlan(log(document))).toMatchObject({ title: 'Draft', state: 'draft' });
+	expect(taskPlan(log(document, { kind: 'plan.removed', planId: 'd' }))).toBeNull();
+	expect(taskPlan(log(document, asked('a', null), answered('a', 'yes')))).toMatchObject({
+		text: '# Draft',
+		state: 'approved',
+	});
+});
+test('a foreman’s plan reads with the parts the person approved', () => {
+	const part = { id: '1', title: 'API', agent: 'Dev', prompt: 'Build it', files: [], scopes: [] };
+	const plan = { id: 'c', summary: 'Split the cart', parts: [part] };
+	const resolved = {
+		kind: 'crew.plan.resolved',
+		id: 'c',
+		approved: true,
+		parts: [{ ...part, title: 'Cart API' }],
+	};
+	const read = taskPlan(log({ kind: 'crew.plan.requested', plan }, resolved));
+	expect(read?.state).toBe('approved');
+	expect(read?.text).toBe('Split the cart\n\n## Cart API\n\n**Dev**\n\nBuild it');
+});
+test('without a plan the checklist stands in for it, and with neither there is none', () => {
+	const entries = [
+		{ text: 'Read', priority: 'medium', status: 'completed' },
+		{ text: 'Build', priority: 'medium', status: 'in_progress' },
+		{ text: 'Test', priority: 'medium', status: 'pending' },
+	];
+	expect(taskPlan(log({ kind: 'plan.changed', entries }))).toEqual({
+		title: 'Build',
+		text: '1. ✓ Read\n1. → Build\n1. Test',
+		state: 'steps',
+		done: 1,
+		total: 3,
+	});
+	expect(taskPlan(log(asked('a', '# Cart'), { kind: 'plan.changed', entries }))).toMatchObject({
+		title: 'Cart',
+	});
+	expect(taskPlan(log())).toBeNull();
 });

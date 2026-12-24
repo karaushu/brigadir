@@ -31,7 +31,7 @@ import { mergeRecords, sessionReads } from '../../renderer/session-read';
 import { displayProjector } from '../../renderer/conversation-rows';
 import { markdown } from '../../renderer/markdown';
 import { statusLabels } from '../../renderer/task-line';
-import { BackButton, NavBar, NavIcon } from '../ui/Nav';
+import { BackButton, NavBar, NavIcon, NavState } from '../ui/Nav';
 import { back, navigate, openSheet, type Route } from '../router';
 import { useMobile, useOffline } from '../store';
 import { renderChatRow, type ChatRow } from '../chat/ChatRows';
@@ -138,6 +138,13 @@ export function stateLine(
 	if (crewWaits) return t(locale, 'A worker is waiting for you').toLocaleLowerCase(locale);
 	if (task.status === 'working' || task.status === 'preparing') return t(locale, 'working');
 	return t(locale, statusLabels[task.status]).toLocaleLowerCase(locale);
+}
+/** The colour of the header's state: amber — the person's turn, red — an error, the accent — at work. */
+function stateTone(task: AgentTask, limited: boolean, crewWaits: boolean) {
+	if (limited || crewWaits || task.status === 'rate-limited' || task.status === 'needs-you')
+		return 'amber';
+	if (task.status === 'failed') return 'red';
+	return task.status === 'working' || task.status === 'preparing' ? 'accent' : 'neutral';
 }
 /** «Назад» names the screen it returns to (spec/remote-access-and-mobile#phone-chat): the project, the home («Проєкти») or the task under a worker. */
 export function backLabel(locale: Locale, under: Route | undefined, tasks: readonly AgentTask[]) {
@@ -423,7 +430,8 @@ export function Task({
 			</div>
 		);
 	const crewWaits = task.status !== 'needs-you' && crewNeedsYou(task, workspace?.tasks ?? []);
-	const head = `${project?.name ?? ''} · ${stateLine(locale, task, Boolean(limit), crewWaits)}`;
+	const line = stateLine(locale, task, Boolean(limit), crewWaits),
+		head = `${project?.name ?? ''} · ${line}`;
 	const limitMinutes = limit
 		? limit.resetsAt === null
 			? 0
@@ -434,13 +442,29 @@ export function Task({
 			<NavBar
 				left={<BackButton label={backTo} locale={locale} onClick={back} />}
 				title={task.title}
-				sub={head}
+				sub={
+					<>
+						<NavState tone={stateTone(task, Boolean(limit), crewWaits)}>
+							{line.charAt(0).toLocaleUpperCase(locale) + line.slice(1)}
+						</NavState>
+						{project && ` · ${project.name}`}
+					</>
+				}
 				right={
-					<NavIcon
-						icon="more"
-						label={t(locale, 'Task menu')}
-						onClick={() => openSheet({ kind: 'menu' })}
-					/>
+					<>
+						{task.changeSummary && (
+							<NavIcon
+								glyph="review-changes"
+								label={t(locale, 'Changes')}
+								onClick={() => navigate({ screen: 'tool', projectId, taskId, tool: 'changes' })}
+							/>
+						)}
+						<NavIcon
+							icon="more"
+							label={t(locale, 'Task menu')}
+							onClick={() => openSheet({ kind: 'menu' })}
+						/>
+					</>
 				}
 			/>
 			<div

@@ -1,0 +1,45 @@
+/* spec/remote-access-and-mobile#phone-more: the machine's card over the tiles. */
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	padding: 6px 20px 0;
+}
+.machine {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	min-height: 60px;
+	padding: 12px 14px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+.machine:active {
+	background-image: linear-gradient(var(--segment-press), var(--segment-press));
+}
+.machine > svg {
+	flex: none;
+	color: var(--fg3);
+}
+.two {
+	flex: 1 1 auto;
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+.two b {
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+}
+.two small {
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--fg2);
+}
+.failed {
+	font-size: 13px;
+	color: var(--red);
+}

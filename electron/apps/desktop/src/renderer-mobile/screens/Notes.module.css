@@ -2,14 +2,19 @@
 .tasks {
 	display: inline-flex;
 	align-items: center;
-	gap: 2px;
+	gap: 3px;
+	margin-right: 8px;
 }
-/* Under the segments: saving, or a save that failed with Retry. */
+.checks {
+	font-weight: 600;
+}
+/* Under the bar: a save that failed, with Retry. */
 .save {
+	flex: none;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding-top: 8px;
+	padding: 8px 20px 0;
 	font-size: 13px;
 	color: var(--fg3);
 }
@@ -27,31 +32,39 @@
 }
 /* The note's own marks: a checkbox or a radio at the start of an item toggles its line. */
 .preview :is(input[type='checkbox'], input[type='radio']) {
-	width: 18px;
-	height: 18px;
-	margin: 0 8px 0 0;
-	vertical-align: -3px;
-	accent-color: var(--accent);
+	width: 20px;
+	height: 20px;
+	margin: 0 12px 0 0;
+	vertical-align: -4px;
+	accent-color: var(--accent-fill);
+}
+.preview li:has(> input[data-note-line], > p > input[data-note-line]) {
+	padding: 8px 0;
+}
+/* Done: struck, as in a to-do list. */
+.preview li:has(> input[data-note-line]:checked, > p > input[data-note-line]:checked) {
+	color: var(--fg3);
+	text-decoration: line-through;
 }
 .preview li:has(> input[data-note-line]),
 .preview li:has(> p > input[data-note-line]) {
 	list-style: none;
 	margin-left: -22px;
 }
-/* The text, as typed: the whole screen under the segments, above the keyboard. */
+/* The text, as typed: the whole screen under the bar, above the keyboard. */
 .field {
 	flex: 1 1 auto;
 	min-height: 0;
 	width: 100%;
-	padding: 14px 16px calc(24px + var(--safe-bottom));
+	padding: 18px 20px calc(24px + var(--safe-bottom));
 	border: 0;
 	outline: none;
 	resize: none;
 	background: transparent;
 	color: var(--fg);
 	font: inherit;
-	font-size: 15px;
-	line-height: 22px;
+	font-size: 16px;
+	line-height: 24px;
 }
 :root[data-keyboard] .field {
 	padding-bottom: 16px;

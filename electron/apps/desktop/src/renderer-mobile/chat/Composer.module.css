@@ -1,5 +1,5 @@
-/* The phone's glass island (the computer's composer at the phone's scale, spec/remote-access-and-mobile#phone-chat): the queue as a deck
-   behind it, the field, the row of 44 targets with 36 px circles, the branch line under it. */
+/* The phone's composer (spec/remote-access-and-mobile#phone-chat): the island of `ui/Island`, the queue as a deck behind it, the field,
+   the row of 44 targets, the branch line under it. */
 .wrap {
 	position: relative;
 	display: flex;
@@ -15,11 +15,10 @@
 	box-sizing: border-box;
 	margin: 0 10px -14px;
 	padding: 9px 4px 22px 14px;
-	border-radius: 18px 18px 0 0;
+	border-radius: 14px 14px 0 0;
 	background: var(--tint);
 	box-shadow: inset 0 0 0 0.5px var(--line);
 	font-size: 15px;
-	letter-spacing: -0.2px;
 }
 .queueText {
 	flex: 1 1 auto;
@@ -48,19 +47,9 @@
 .now:active {
 	background: var(--segment-press);
 }
-.island {
-	position: relative;
-	display: flex;
-	flex-direction: column;
+.pad {
 	gap: 2px;
-	padding: 10px 8px 6px;
-	border-radius: 24px;
-	background: var(--glass-c);
-	-webkit-backdrop-filter: blur(24px) saturate(180%);
-	backdrop-filter: blur(24px) saturate(180%);
-	box-shadow:
-		inset 0 0.5px 0 var(--glass-edge),
-		var(--comp-shadow);
+	padding: 12px 6px 6px;
 }
 .thumbs {
 	display: flex;
@@ -115,7 +104,7 @@
 .field {
 	min-height: 30px;
 	max-height: 160px;
-	padding: 4px 8px 2px;
+	padding: 0 10px 2px;
 	border: 0;
 	outline: none;
 	resize: none;
@@ -124,11 +113,10 @@
 	font: inherit;
 	font-size: 16px;
 	line-height: 22px;
-	letter-spacing: -0.3px;
 	field-sizing: content;
 }
 /* The island is the field: no ring of its own while typing. */
-.island .field:focus-visible {
+.wrap .field:focus-visible {
 	outline: none;
 }
 .field::placeholder {
@@ -144,30 +132,17 @@
 	flex: 1 1 auto;
 	min-width: 0;
 }
-/* «+»: a 36 px --tint circle in its 44 target. */
-.circle {
-	position: relative;
-	isolation: isolate;
+.attach {
 	flex: none;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
 	width: 44px;
 	height: 44px;
-	border-radius: 22px;
+	border-radius: 12px;
 	color: var(--fg2);
 }
-.circle::before {
-	content: '';
-	position: absolute;
-	z-index: -1;
-	inset: 4px;
-	border-radius: 18px;
-	background: var(--tint);
-}
-.circle:active::before {
-	background: var(--segment-press);
-}
+.attach:active,
 .model:active {
 	background: var(--segment-press);
 }
@@ -184,8 +159,9 @@
 	align-items: center;
 	gap: 5px;
 	height: 44px;
-	padding: 0 9px;
-	border-radius: 22px;
+	margin-right: 4px;
+	padding: 0 10px;
+	border-radius: 12px;
 	font-size: 13px;
 	color: var(--fg);
 	white-space: nowrap;
@@ -196,37 +172,6 @@
 .model > svg:last-child {
 	margin-left: 3px;
 	color: var(--fg2);
-}
-/* Send and Stop: a 36 px accent circle in its 44 target. */
-.send {
-	position: relative;
-	isolation: isolate;
-	flex: none;
-	display: inline-flex;
-	align-items: center;
-	justify-content: center;
-	width: 44px;
-	height: 44px;
-	border-radius: 22px;
-	color: var(--selfg);
-	transition: transform var(--motion-fast) ease;
-}
-.send::before {
-	content: '';
-	position: absolute;
-	z-index: -1;
-	inset: 4px;
-	border-radius: 18px;
-	background: var(--accent-fill);
-}
-.send[data-idle] {
-	opacity: 0.35;
-}
-.send:active:not(:disabled)::before {
-	background-image: linear-gradient(rgba(0, 0, 0, 0.2), rgba(0, 0, 0, 0.2));
-}
-.send:active:not(:disabled) {
-	transform: scale(0.94);
 }
 /* Under the island: the branch line, --fg3, a 44 target. */
 .branch {
@@ -306,7 +251,6 @@
 	min-height: 50px;
 	padding: 8px 16px;
 	font-size: 16px;
-	letter-spacing: -0.3px;
 }
 .item + .item::before {
 	content: '';

@@ -1,6 +1,6 @@
 /**
  * spec/composer-steering-queue-and-ghost#steering, spec/remote-access-and-mobile#phone-app: the phone's composer — the queue's row with
- * «Надіслати зараз», the field, «+» (camera, photo, file), the context %, the model chip, Send / Stop, and under it the task's
+ * «Надіслати зараз», the field, the paperclip (camera, photo, file), the context %, the model chip, Send / Stop, and under it the task's
  * branch `⑂ гілка +N −M від база` (a tap opens Changes) or the limit's chip. A tap on Send during a turn sends into it; a long
  * press offers «Надіслати зараз» / «В чергу».
  */
@@ -19,6 +19,7 @@ import { Glyph } from '../../renderer/ui/Glyph';
 import { Counts } from '../ui/Cards';
 import { Icon } from '../ui/Icon';
 import { Spinner } from '../ui/Loading';
+import island from '../ui/Island.module.css';
 import s from './Composer.module.css';
 
 type Picked = { attachment: PromptAttachment; url: string };
@@ -217,7 +218,7 @@ export function Composer({
 					)}
 				</div>
 			)}
-			<div className={s.island}>
+			<div className={`${island.island} ${s.pad}`}>
 				{(picked.length > 0 || uploading > 0) && (
 					<div className={s.thumbs} data-thumbs>
 						{picked.map((item) => (
@@ -277,12 +278,12 @@ export function Composer({
 				<div className={s.row}>
 					<button
 						type="button"
-						className={s.circle}
+						className={s.attach}
 						aria-label={t(locale, 'Add a photo or file')}
 						aria-expanded={menu === 'attach'}
 						disabled={disabled}
 						onClick={() => setMenu('attach')}>
-						<Icon name="plus" size={22} />
+						<Glyph name="paperclip" size={19} />
 					</button>
 					<span className={s.space} />
 					{context !== null && (
@@ -307,7 +308,7 @@ export function Composer({
 					{stop ? (
 						<button
 							type="button"
-							className={s.send}
+							className={island.send}
 							aria-label={t(locale, 'Stop')}
 							data-stop
 							disabled={disabled}
@@ -317,7 +318,7 @@ export function Composer({
 					) : (
 						<button
 							type="button"
-							className={s.send}
+							className={island.send}
 							data-idle={!filled || undefined}
 							aria-label={t(locale, busy && !steers ? 'Add to queue' : 'Send')}
 							aria-haspopup={busy ? 'menu' : undefined}
@@ -344,7 +345,7 @@ export function Composer({
 								if (long) return;
 								void submit(steers || !busy || planWaiting);
 							}}>
-							<Icon name="up" size={20} />
+							<Glyph name="send-plane" size={19} />
 						</button>
 					)}
 				</div>

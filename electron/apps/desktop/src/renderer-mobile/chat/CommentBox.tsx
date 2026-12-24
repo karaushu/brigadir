@@ -1,10 +1,12 @@
 /**
- * spec/remote-access-and-mobile#phone-task-tools, spec/remote-access-and-mobile#phone-bots: the PR's comment box and a bot chat's field — the phone composer's island (`Composer.module.css`, rule 17) in one
+ * spec/remote-access-and-mobile#phone-task-tools, spec/remote-access-and-mobile#phone-bots: the PR's comment box and a bot chat's field — the phone composer's island (`ui/Island`, rule 17) in one
  * row: the field and Send (Stop while the bot answers). A reply to a thread says whom it answers and can be let go of with ×.
  */
 import { useState } from 'react';
 import { t, type Locale, type MessageKey } from '@brigadir/core';
 import { Icon } from '../ui/Icon';
+import { Glyph } from '../../renderer/ui/Glyph';
+import island from '../ui/Island.module.css';
 import c from './Composer.module.css';
 import s from './CommentBox.module.css';
 
@@ -34,12 +36,12 @@ export function CommentBox({
 		[sending, setSending] = useState(false);
 	const filled = text.trim().length > 0;
 	return (
-		<div className={c.wrap} data-comment-box data-reply={replyTo ?? undefined}>
-			<div className={`${c.island} ${s.island}`}>
+		<div className={`${c.wrap} ${s.foot}`} data-comment-box data-reply={replyTo ?? undefined}>
+			<div className={`${island.island} ${s.island}`} data-line>
 				{replyTo && (
 					<button
 						type="button"
-						className={`${c.circle} ${s.cancel}`}
+						className={c.attach}
 						aria-label={t(locale, 'Cancel the reply')}
 						onClick={cancelReply}>
 						<Icon name="x2" size={20} />
@@ -57,7 +59,7 @@ export function CommentBox({
 				{stop && !(stop.steers && filled) ? (
 					<button
 						type="button"
-						className={c.send}
+						className={island.send}
 						aria-label={t(locale, 'Stop')}
 						data-stop
 						disabled={disabled}
@@ -67,7 +69,7 @@ export function CommentBox({
 				) : (
 					<button
 						type="button"
-						className={c.send}
+						className={island.send}
 						data-idle={!filled || undefined}
 						aria-label={t(locale, label)}
 						disabled={disabled || sending || !filled}
@@ -78,7 +80,7 @@ export function CommentBox({
 								.then((ok) => ok && setText(''))
 								.finally(() => setSending(false));
 						}}>
-						<Icon name="up" size={20} />
+						<Glyph name="send-plane" size={19} />
 					</button>
 				)}
 			</div>

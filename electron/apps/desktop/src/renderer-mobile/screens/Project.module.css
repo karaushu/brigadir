@@ -1,7 +1,7 @@
 /* spec/remote-access-and-mobile#phone-pr-list: the segments «Задачі N | PR N ●» under the header, the hairline over the PR list. */
 .segments {
 	flex: none;
-	padding: 0 16px 8px;
+	padding: 0 20px 8px;
 }
 .wide.wide {
 	display: flex;

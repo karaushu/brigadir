@@ -14,13 +14,14 @@ import {
 	type NoteDocument,
 	type NoteSummary,
 } from '@brigadir/core';
-import { Button, Segments } from '../../renderer/ui/Controls';
+import { Button } from '../../renderer/ui/Controls';
+import { StatusTile } from '../../renderer/ui/StatusTile';
 import { Glyph } from '../../renderer/ui/Glyph';
 import { renderNote, toggleInText } from '../../renderer/note-markdown';
-import { BackButton, NavBar, NavIcon } from '../ui/Nav';
+import { BackButton, NavBar, NavIcon, NavState, TitleBar } from '../ui/Nav';
 import { Group, RowIcon, Sheet, SheetRow } from '../ui/Sheet';
 import { Icon } from '../ui/Icon';
-import { DeleteSheet, Empty, GlyphTile, GroupHead, ProjectSheet, useProjects } from '../ui/Groups';
+import { DeleteSheet, Empty, GroupHead, ProjectSheet, useProjects } from '../ui/Groups';
 import { Loading } from '../ui/Loading';
 import { back, leaveScreen, navigate, openSheet, useRouter } from '../router';
 import { useMobile, useOffline } from '../store';
@@ -45,22 +46,41 @@ async function createNote(project: string | null, locale: Locale): Promise<strin
 	}
 }
 
-/** «edited 5 min ago · ✎ 2»: when it changed, and the tasks made from it. */
-function NoteLine({ note, locale }: { note: NoteSummary; locale: Locale }) {
+const openChecks = (note: NoteSummary) =>
+	note.checks !== undefined && note.checks.done < note.checks.total;
+/** «2 of 4 · returns page»: the checkboxes and a line of the note; none of them — no second line. */
+function noteLine(note: NoteSummary, locale: Locale) {
+	const { checks, excerpt } = note;
+	if (!checks && !excerpt) return {};
+	return {
+		sub: (
+			<>
+				{checks && (
+					<b className={s.checks}>
+						{t(locale, '{n} of {total}')
+							.replace('{n}', String(checks.done))
+							.replace('{total}', String(checks.total))}
+					</b>
+				)}
+				{checks && excerpt && ' · '}
+				{excerpt}
+			</>
+		),
+	};
+}
+/** When it changed, and how many tasks were made from it. */
+function NoteTail({ note, locale }: { note: NoteSummary; locale: Locale }) {
 	return (
 		<>
-			<time dateTime={note.updatedAt}>{relativeAge(locale, note.updatedAt)}</time>
 			{note.tasks > 0 && (
-				<>
-					{' · '}
-					<span
-						className={s.tasks}
-						aria-label={`${t(locale, 'Tasks from this note')}: ${note.tasks}`}>
-						<Glyph name="task-new" size={11} />
-						{note.tasks}
-					</span>
-				</>
+				<span
+					className={s.tasks}
+					aria-label={`${t(locale, 'Tasks from this note')}: ${note.tasks}`}>
+					<Glyph name="task-new" size={12} />
+					{note.tasks}
+				</span>
 			)}
+			<time dateTime={note.updatedAt}>{relativeAge(locale, note.updatedAt)}</time>
 		</>
 	);
 }
@@ -89,7 +109,7 @@ export function NotesScreen({ locale }: { locale: Locale }) {
 			clearTimeout(timer);
 		};
 	}, [needle, notes, offline]);
-	const { projects, colors } = useProjects();
+	const { projects } = useProjects();
 	const groups = useMemo(
 		() => noteGroups(filterNotes(notes ?? [], needle, found), projects),
 		[notes, needle, found, projects]
@@ -100,8 +120,7 @@ export function NotesScreen({ locale }: { locale: Locale }) {
 	};
 	return (
 		<div className={screen.screen} data-screen="notes">
-			<NavBar
-				left={<BackButton label={t(locale, 'Projects')} locale={locale} onClick={back} />}
+			<TitleBar
 				title={t(locale, 'Notes')}
 				right={
 					<NavIcon
@@ -138,8 +157,6 @@ export function NotesScreen({ locale }: { locale: Locale }) {
 								data-notes-group={group.id || 'none'}>
 								<GroupHead
 									name={name}
-									slot={group.project ? (colors.get(group.project.id) ?? 0) : null}
-									glyph="note"
 									count={group.notes.length}
 									add={{
 										label: t(locale, 'New note'),
@@ -148,13 +165,16 @@ export function NotesScreen({ locale }: { locale: Locale }) {
 										data: { 'data-note-new': group.id || 'none' },
 									}}
 								/>
-								<Group>
+								<Group flat>
 									{group.notes.map((note) => (
 										<SheetRow
 											key={note.id}
-											icon={<GlyphTile name="note" />}
+											icon={
+												<StatusTile glyph="note" tone={openChecks(note) ? 'accent' : 'neutral'} />
+											}
 											title={untitled(locale, note.title)}
-											sub={<NoteLine note={note} locale={locale} />}
+											{...noteLine(note, locale)}
+											tail={<NoteTail note={note} locale={locale} />}
 											data={{ noteRow: note.id }}
 											onClick={() => navigate({ screen: 'note', noteId: note.id })}
 										/>
@@ -311,49 +331,51 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 	return (
 		<div className={screen.screen} data-screen="note" data-note={noteId}>
 			<NavBar
-				line={false}
 				left={<BackButton label={t(locale, 'Notes')} locale={locale} onClick={back} />}
 				title={doc ? title : t(locale, 'Notes')}
 				{...(doc
 					? {
 							sub:
-								note.save === 'saving' ? `${projectName} · ${t(locale, 'Saving…')}` : projectName,
+								note.save === 'saved' ? (
+									`${projectName} · ${relativeAge(locale, doc.updatedAt)}`
+								) : (
+									<>
+										{projectName}
+										{' · '}
+										<NavState tone={note.save === 'failed' ? 'red' : 'neutral'}>
+											{t(locale, note.save === 'failed' ? 'Not saved' : 'Saving…')}
+										</NavState>
+									</>
+								),
 						}
 					: {})}
 				right={
 					doc && !offline ? (
-						<NavIcon
-							icon="more"
-							quiet
-							label={t(locale, 'Note actions')}
-							onClick={() => openSheet({ kind: 'note-actions' })}
-						/>
+						<>
+							{editable && (
+								<NavIcon
+									{...(shown === 'text' ? { icon: 'eye' as const } : { glyph: 'edit' as const })}
+									label={t(locale, shown === 'text' ? 'Preview' : 'Edit')}
+									onClick={() => setView(shown === 'text' ? 'preview' : 'text')}
+								/>
+							)}
+							<NavIcon
+								icon="more"
+								label={t(locale, 'Note actions')}
+								onClick={() => openSheet({ kind: 'note-actions' })}
+							/>
+						</>
 					) : undefined
 				}
 			/>
-			{doc && !doc.tooLarge && (
-				<div className={files.segments} data-size="l">
-					<Segments
-						size="l"
-						className={files.wideSegments}
-						label={t(locale, 'View')}
-						options={[
-							{ value: 'preview', label: t(locale, 'Preview') },
-							{ value: 'text', label: t(locale, 'Text'), disabled: !editable },
-						]}
-						value={shown}
-						onChange={(value) => setView(value as 'preview' | 'text')}
-					/>
-					{note.save === 'failed' && (
-						<div className={s.save} data-note-save="failed" role="alert">
-							<span className={s.failed}>
-								{t(locale, 'Could not save the note. Changes are kept.')}
-							</span>
-							<button type="button" className={s.retry} onClick={() => void note.flush()}>
-								{t(locale, 'Retry')}
-							</button>
-						</div>
-					)}
+			{note.save === 'failed' && (
+				<div className={s.save} data-note-save="failed" role="alert">
+					<span className={s.failed}>
+						{t(locale, 'Could not save the note. Changes are kept.')}
+					</span>
+					<button type="button" className={s.retry} onClick={() => void note.flush()}>
+						{t(locale, 'Retry')}
+					</button>
 				</div>
 			)}
 			{note.state.kind === 'loading' ? (

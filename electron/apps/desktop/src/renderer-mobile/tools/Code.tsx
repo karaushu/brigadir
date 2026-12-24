@@ -57,7 +57,7 @@ const phoneTheme = EditorView.theme({
 	},
 	'.cm-gutters': { border: '0', background: 'var(--win)', color: 'var(--fg3)' },
 	'.cm-lineNumbers .cm-gutterElement': {
-		minWidth: '26px',
+		minWidth: '36px',
 		padding: '0 10px 0 0',
 		fontVariantNumeric: 'tabular-nums',
 	},
@@ -187,38 +187,28 @@ export function Code({
 	return (
 		<div className={screen.screen} data-screen="tool" data-tool="file">
 			<NavBar
-				line={!markdownView}
 				left={
 					<BackButton label={parent?.name ?? t(locale, 'Files')} locale={locale} onClick={back} />
 				}
 				title={name}
 				sub={`${folder || entry?.scopeName || ''}${folder || entry?.scopeName ? ' · ' : ''}${t(locale, 'view only')}`}
 				right={
-					markdownView ? undefined : (
+					<>
+						{markdownView && (
+							<NavIcon
+								{...(view === 'code' ? { icon: 'eye' as const } : { glyph: 'code' as const })}
+								label={t(locale, view === 'code' ? 'Preview' : 'Code')}
+								onClick={() => setView(view === 'code' ? 'preview' : 'code')}
+							/>
+						)}
 						<NavIcon
 							icon="more"
-							quiet
 							label={t(locale, 'File actions')}
 							onClick={() => openSheet({ kind: 'file-actions' })}
 						/>
-					)
+					</>
 				}
 			/>
-			{markdownView && (
-				<div className={s.segments}>
-					<Segments
-						size="l"
-						className={s.wideSegments}
-						label={t(locale, 'View')}
-						options={[
-							{ value: 'code', label: t(locale, 'Code') },
-							{ value: 'preview', label: t(locale, 'Preview') },
-						]}
-						value={view}
-						onChange={(value) => setView(value as 'code' | 'preview')}
-					/>
-				</div>
-			)}
 			{error ? (
 				// spec/remote-access-and-mobile#remote-button: a translated line; the host's own words stay in the tooltip.
 				<p className={screen.empty} title={error}>

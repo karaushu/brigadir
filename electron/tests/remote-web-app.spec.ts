@@ -1278,18 +1278,19 @@ for (const phone of phones)
 			await files.locator('[data-file-entry="README.md"]').click();
 			await expect(code.locator('[data-markdown] h2')).toHaveText('Usage');
 			await shot(page, 'w2-markdown');
-			await code.getByRole('radio', { name: /Code|Код/ }).click();
+			await code.getByRole('button', { name: /^(Code|Код)$/ }).click();
 			await expect(code.locator('[data-code]')).toContainText('## Usage');
 			await page.goBack();
 			await page.goBack();
 
 			expect(violations).toEqual([]);
 
-			// The terminal: the command's tab and its output, nothing to type into.
+			// The terminal: the command's output, nothing to type into.
 			await page.locator('[data-screen="task"] header button[aria-label]').last().click();
 			await menu.locator('[data-menu="terminal"]').click();
 			const terminal = page.locator('[data-tool="terminal"]');
-			await expect(terminal.locator('[data-terminal-tab]')).toHaveCount(1);
+			// One run: its name is in the header, the tabs are for several.
+			await expect(terminal.locator('[data-terminal-tab]')).toHaveCount(0);
 			await expect(terminal.locator('[data-terminal-output]')).toContainText('phone output two', {
 				timeout: 30_000,
 			});
@@ -1484,6 +1485,7 @@ test('the phone adds, checks, deletes and restores to-dos, and answers and pause
 			JSON.parse(await readFile(join(at.data, 'todo/todo-aaaa.json'), 'utf8')).list.items.map(
 				(item: { title: string; done: boolean }) => [item.title, item.done]
 			);
+		await page.locator('[data-tab="more"]').click();
 		await page.locator('[data-section="todo"]').click();
 		await page.locator('[data-todo-row="todo-aaaa"]').click();
 		await page.locator('[data-todo-add]').fill('From the phone');
@@ -1505,7 +1507,10 @@ test('the phone adds, checks, deletes and restores to-dos, and answers and pause
 			JSON.parse(await readFile(join(schedule, 'schedule.json'), 'utf8')).schedule;
 		await page.locator('[data-section="schedules"]').click();
 		await page.locator('[data-schedule-row="s_aaaaaa1"]').click();
-		await page.locator('[data-schedule-missed]').getByRole('button').first().click();
+		await page
+			.locator('[data-schedule-missed]')
+			.getByRole('button', { name: /^(Skip|Пропустити)$/ })
+			.click();
 		await expect.poll(async () => (await saved()).pendingMissed).toBeUndefined();
 		await page.locator('[data-schedule-pause]').click();
 		await expect.poll(async () => (await saved()).paused).toBe(true);
@@ -1548,7 +1553,7 @@ test('the phone talks to a bot, answers its question and its proposal, and pause
 		await pairPhone(machineWindow, page, 'Phone Dev');
 		await page.locator('[data-signin]').click();
 		await expect(state(page)).toHaveAttribute('data-state', 'app');
-		await page.locator('[data-section="bots"]').click();
+		await page.locator('[data-tab="bots"]').click();
 		await page.locator('[data-bot-row="brigadir"]').click();
 		await page.getByRole('button', { name: 'New chat' }).first().click();
 

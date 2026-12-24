@@ -1,77 +1,44 @@
-/* spec/remote-access-and-mobile#phone-sections: equal tiles, the whole tile is the button. Up to three stand in one row; four make two rows of two, so a name
-   has room on a narrow phone, with the name beside the glyph. */
+/* spec/remote-access-and-mobile#phone-sections: two tiles in a row, the whole tile is the button. */
 .tiles {
 	display: grid;
-	grid-auto-flow: column;
-	grid-auto-columns: minmax(0, 1fr);
-	gap: 8px;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 12px;
 }
 .tile {
 	display: flex;
 	flex-direction: column;
 	justify-content: space-between;
-	gap: 8px;
+	gap: 10px;
 	min-width: 0;
-	height: 72px;
-	padding: 11px 12px;
-	border-radius: 12px;
-	background: var(--tint);
-	font-size: 15px;
-	font-weight: 500;
-	letter-spacing: -0.2px;
-	text-align: left;
+	height: 112px;
+	padding: 14px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
 	transition: background-color var(--motion-fast) var(--motion-ease);
 }
-.tile:hover {
-	background: var(--tint2);
+/* The last of an odd number takes the row. */
+.tile:last-child:nth-child(odd) {
+	grid-column: span 2;
 }
-.tile:active {
-	background: var(--segment-press);
+.tile:active:not(:disabled) {
+	background-image: linear-gradient(var(--segment-press), var(--segment-press));
 }
-.tiles:has(> :nth-child(4)) {
-	grid-auto-flow: row;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+.tile:disabled {
+	opacity: 0.45;
 }
-.top {
+.two {
 	display: flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--fg2);
-}
-.top > svg {
-	flex: none;
-	color: var(--accent);
-}
-.space {
-	flex: 1 1 auto;
-}
-.dot {
-	flex: none;
-	width: 8px;
-	height: 8px;
-	border-radius: 50%;
-}
-.count {
-	font-weight: 400;
-	font-variant-numeric: tabular-nums;
-}
-/* The glyph, the name, then the dot and the count: the head's parts join the name in one line. */
-.tiles:has(> :nth-child(4)) > .tile {
-	flex-direction: row;
-	align-items: center;
-	height: 48px;
-}
-.tiles:has(> :nth-child(4)) .top {
-	display: contents;
-}
-.tiles:has(> :nth-child(4)) .top > svg {
-	order: -2;
-}
-.tiles:has(> :nth-child(4)) .name {
-	order: -1;
-	flex: 1 1 0;
+	flex-direction: column;
 	min-width: 0;
 }
-.tiles:has(> :nth-child(4)) .space {
-	display: none;
+.two b {
+	font-size: 15px;
+	font-weight: 600;
+	line-height: 20px;
+}
+.two small {
+	font-size: 12.5px;
+	line-height: 17px;
+	color: var(--fg2);
 }

@@ -29,6 +29,14 @@ export const stateGlyph: Record<
 	paused: { glyph: 'pause', tone: 'var(--fg3)' },
 	done: { glyph: 'agent-completed', tone: 'var(--fg3)' },
 };
+/** The groups in the order a person looks: what waits, what runs, what is to come, what stands. */
+export const scheduleGroups: { id: string; name: MessageKey; states: ScheduleState[] }[] = [
+	{ id: 'needs-you', name: 'Needs you', states: ['ask', 'failed'] },
+	{ id: 'running', name: 'Running now (schedule)', states: ['running'] },
+	{ id: 'scheduled', name: 'Scheduled (group)', states: ['scheduled'] },
+	{ id: 'paused', name: 'Paused', states: ['paused'] },
+	{ id: 'done', name: 'Completed', states: ['done'] },
+];
 /** «in 25 min» within the hour, else the slot — the list's and the table's «Next run». */
 export function nextText(locale: Locale, schedule: ScheduleSummary, now = Date.now()) {
 	if (!schedule.nextRun) return '';

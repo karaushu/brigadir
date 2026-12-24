@@ -6,10 +6,11 @@ import { useState } from 'react';
 import { botRequests, relativeAge, t, type BotView, type Locale } from '@brigadir/core';
 import { Button } from '../../renderer/ui/Controls';
 import { BotIcon, JointIcon } from '../../renderer/ui/ProjectIcon';
+import { StatusTile } from '../../renderer/ui/StatusTile';
 import { botName } from '../../renderer/bots-data';
-import { BackButton, NavBar, NavIcon } from '../ui/Nav';
+import { BackButton, NavBar, NavIcon, NavState, TitleBar } from '../ui/Nav';
 import { Group, RowIcon, SectionHead, SheetRow } from '../ui/Sheet';
-import { Empty, GlyphTile } from '../ui/Groups';
+import { Empty } from '../ui/Groups';
 import { Loading } from '../ui/Loading';
 import { BotRequestCard } from '../chat/BotCards';
 import { back, navigate } from '../router';
@@ -40,24 +41,17 @@ export function BotsScreen({ locale }: { locale: Locale }) {
 	const bots = state?.bots ?? [];
 	return (
 		<div className={screen.screen} data-screen="bots">
-			<NavBar
-				left={<BackButton label={t(locale, 'Projects')} locale={locale} onClick={back} />}
-				title={t(locale, 'Bots')}
-			/>
+			<TitleBar title={t(locale, 'Bots')} />
 			<div className={screen.scroll}>
 				<div className={offline ? `${lists.groups} ${screen.dim}` : lists.groups}>
 					<Requests views={bots} locale={locale} />
 					{bots.length > 0 && (
 						<section className={s.list}>
-							<Group>
+							<Group flat>
 								{bots.map((view, slot) => (
 									<SheetRow
 										key={view.bot.id}
-										icon={
-											<RowIcon>
-												<BotIcon bot={view.bot} slot={slot} size={28} />
-											</RowIcon>
-										}
+										icon={<BotIcon bot={view.bot} slot={slot} size={36} />}
 										title={botName(view.bot, locale)}
 										sub={
 											view.bot.paused
@@ -66,7 +60,6 @@ export function BotsScreen({ locale }: { locale: Locale }) {
 													? view.chats[0].title || t(locale, 'New chat')
 													: t(locale, 'No chats yet')
 										}
-										chevron
 										data={{ 'bot-row': view.bot.id }}
 										onClick={() => navigate({ screen: 'bot', botId: view.bot.id })}
 									/>
@@ -106,7 +99,7 @@ export function BotScreen({ botId, locale }: { botId: string; locale: Locale }) 
 			<NavBar
 				left={nav}
 				title={botName(bot, locale)}
-				{...(bot.paused ? { sub: t(locale, 'Paused') } : {})}
+				{...(bot.paused ? { sub: <NavState tone="neutral">{t(locale, 'Paused')}</NavState> } : {})}
 				right={
 					!bot.paused &&
 					!offline && <NavIcon icon="plus" label={t(locale, 'New chat')} onClick={newChat} />
@@ -138,7 +131,7 @@ export function BotScreen({ botId, locale }: { botId: string; locale: Locale }) 
 					{chats.length ? (
 						<section aria-label={t(locale, 'Chats')}>
 							<SectionHead>{t(locale, 'Chats')}</SectionHead>
-							<Group>
+							<Group flat>
 								{chats.map((chat) => (
 									<SheetRow
 										key={chat.id}
@@ -148,7 +141,7 @@ export function BotScreen({ botId, locale }: { botId: string; locale: Locale }) 
 													<JointIcon members={chat.joint.members} bots={state!.bots} />
 												</RowIcon>
 											) : (
-												<GlyphTile name="bubble" />
+												<StatusTile glyph="bubble" tone="neutral" />
 											)
 										}
 										title={chat.title || t(locale, 'New chat')}
@@ -160,7 +153,6 @@ export function BotScreen({ botId, locale }: { botId: string; locale: Locale }) 
 												{relativeAge(locale, chat.updatedAt)}
 											</time>
 										}
-										chevron
 										data={{ 'bot-chat-row': chat.id }}
 										onClick={() => navigate({ screen: 'bot-chat', botId, chatId: chat.id })}
 									/>

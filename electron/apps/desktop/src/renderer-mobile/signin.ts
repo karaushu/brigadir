@@ -101,8 +101,7 @@ function show(
 	root.dataset.state = state;
 	root.replaceChildren(element('div', { className: `page ${layout}` }, ...children));
 }
-const logo = (size: 72 | 84) =>
-	element('div', { className: `logo s${size}` }, icon('helmet', size === 84 ? 52 : 45));
+const logo = () => element('div', { className: 'logo' }, icon('helmet', 32));
 const head = (title: string, sub?: string) =>
 	element(
 		'div',
@@ -174,8 +173,7 @@ function openLogin(error: string | null = null) {
 	show(
 		'signin',
 		'centre',
-		element('span', { className: 'gap70' }),
-		logo(84),
+		logo(),
 		element('div', { className: 'brand' }, t(locale, 'Brigadir')),
 		element(
 			'div',
@@ -292,8 +290,7 @@ function statePage(
 	show(
 		state,
 		'state',
-		element('span', { className: 'gap50' }),
-		element('div', { className: 'badge' }, icon(glyph, 36)),
+		element('div', { className: 'badge' }, icon(glyph, 28)),
 		head(title, text),
 		...extra,
 		space(),
@@ -505,7 +502,7 @@ function openPairing(error: string | null = null, typed = '') {
 	show(
 		'pair',
 		'centre',
-		logo(72),
+		logo(),
 		head(say('Brigadir on {machine}', { machine: machineName() })),
 		box,
 		error ? caption(error, 'error') : null,
@@ -558,8 +555,7 @@ function pair(code: string) {
 				show(
 					'pair-wait',
 					'state',
-					element('span', { className: 'gap50' }),
-					element('div', { className: 'badge' }, icon('machine', 36)),
+					element('div', { className: 'badge' }, icon('machine', 28)),
 					head(
 						say('Confirm this phone on {machine}.', { machine }),
 						say('Brigadir on {machine} asks whether to add this phone.', { machine })
@@ -695,8 +691,7 @@ function openInstall() {
 	show(
 		'install',
 		'centre',
-		element('span', { className: 'gap20' }),
-		logo(72),
+		logo(),
 		head(
 			say('Add Brigadir to the Home Screen'),
 			say('Only then can iPhone show notifications when an agent is waiting for you.')

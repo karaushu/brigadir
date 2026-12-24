@@ -92,49 +92,61 @@ test('Open Recent reuses canonical projects, reports missing paths and survives 
 			repo,
 			other,
 		]);
-		const closeWindow = async () => {
+		if (process.platform === 'darwin') {
+			const closeWindow = async () => {
+				await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
+				await expect
+					.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length))
+					.toBe(0);
+				expect(await enabled('new-task')).toBe(false);
+				expect(await enabled('editor-save')).toBe(false);
+				expect(await enabled('open-project')).toBe(true);
+				expect(await enabled('settings')).toBe(true);
+			};
+			await closeWindow();
+			let next = app.waitForEvent('window');
+			await click('settings');
+			page = await next;
+			await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible();
+			await page.keyboard.press('Escape');
+			await expect(page.getByRole('dialog')).toHaveCount(0);
+			await closeWindow();
+			next = app.waitForEvent('window');
+			await click('recent-project-0');
+			page = await next;
+			await expect(page.locator('[data-project-screen=saved]')).toBeVisible();
+			await closeWindow();
+			next = app.waitForEvent('window');
+			await click('search');
+			page = await next;
+			await expect(page.getByRole('dialog')).toBeVisible();
+			await page.keyboard.press('Escape');
+			await closeWindow();
+			next = app.waitForEvent('window');
+			await click('kit-route');
+			page = await next;
+			await expect.poll(() => page.evaluate(() => location.hash)).toBe('#kit');
+			await click('workspace-route');
+			await expect(page.locator('[data-app-sidebar]')).toBeVisible();
+			await closeWindow();
+			await app.evaluate(({ dialog }, path) => {
+				dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
+			}, repo);
+			next = app.waitForEvent('window');
+			await click('open-project');
+			page = await next;
+			await expect(page.locator('[data-project-screen=saved]')).toBeVisible();
+		} else {
+			// Elsewhere the app quits with its last window; the next start has the same projects and recent paths.
+			const closed = app.waitForEvent('close');
 			await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.close());
-			await expect
-				.poll(() => app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length))
-				.toBe(0);
-			expect(await enabled('new-task')).toBe(false);
-			expect(await enabled('editor-save')).toBe(false);
-			expect(await enabled('open-project')).toBe(true);
-			expect(await enabled('settings')).toBe(true);
-		};
-		await closeWindow();
-		let next = app.waitForEvent('window');
-		await click('settings');
-		page = await next;
-		await expect(page.getByRole('dialog', { name: 'Settings', exact: true })).toBeVisible();
-		await page.keyboard.press('Escape');
-		await expect(page.getByRole('dialog')).toHaveCount(0);
-		await closeWindow();
-		next = app.waitForEvent('window');
-		await click('recent-project-0');
-		page = await next;
-		await expect(page.locator('[data-project-screen=saved]')).toBeVisible();
-		await closeWindow();
-		next = app.waitForEvent('window');
-		await click('search');
-		page = await next;
-		await expect(page.getByRole('dialog')).toBeVisible();
-		await page.keyboard.press('Escape');
-		await closeWindow();
-		next = app.waitForEvent('window');
-		await click('kit-route');
-		page = await next;
-		await expect.poll(() => page.evaluate(() => location.hash)).toBe('#kit');
-		await click('workspace-route');
-		await expect(page.locator('[data-app-sidebar]')).toBeVisible();
-		await closeWindow();
-		await app.evaluate(({ dialog }, path) => {
-			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
-		}, repo);
-		next = app.waitForEvent('window');
-		await click('open-project');
-		page = await next;
-		await expect(page.locator('[data-project-screen=saved]')).toBeVisible();
+			await closed;
+			app = await launch();
+			page = await app.firstWindow();
+			page.on('pageerror', (error) => errors.push(error.message));
+			await click('recent-project-0');
+			await expect(page.locator('[data-project-screen=saved]')).toBeVisible();
+		}
 		expect((await page.evaluate(() => window.brigadir.readWorkspace())).projects).toHaveLength(2);
 		// Missing recent paths keep their entry and offer the native picker. Cancelling changes no metadata.
 		await rm(other, { recursive: true });

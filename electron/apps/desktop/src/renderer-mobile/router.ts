@@ -3,7 +3,8 @@
  * reaches a web app. A screen is `#/`, `#/p/<project>`, `#/t/<project>/<task>` and the task's tools under it (spec/remote-access-and-mobile#phone-task-tools):
  * `/changes[/<file>]`, `/pr`, `/files[/<folder>]`, `/file/<file>`, `/terminal` — a file or a folder only by the opaque id main
  * gave it, never a path. A project's PR segment is `#/p/<project>/pr`, a PR from its list `#/p/<project>/pr/<repo>/<number>`
- * (spec/remote-access-and-mobile#phone-pr-list). Notes are `#/notes` and `#/notes/<note>` (spec/remote-access-and-mobile#phone-notes), to-dos
+ * (spec/remote-access-and-mobile#phone-pr-list). The other tabs are `#/prs`, `#/bots` and `#/more`
+ * (spec/remote-access-and-mobile#phone-tabs). Notes are `#/notes` and `#/notes/<note>` (spec/remote-access-and-mobile#phone-notes), to-dos
  * `#/todo` and `#/todo/<list>` (spec/remote-access-and-mobile#phone-todo), schedules `#/schedules` and `#/schedules/<project>/<schedule>`
  * (spec/remote-access-and-mobile#phone-schedules), bots `#/bots`, `#/bots/<bot>` and `#/bots/<bot>/<chat>`, `new` for a chat not
  * made yet (spec/remote-access-and-mobile#phone-bots). An open sheet is one more entry with
@@ -14,6 +15,9 @@ import { useSyncExternalStore } from 'react';
 export type Tool = 'changes' | 'pr' | 'files' | 'file' | 'terminal';
 export type Route =
 	| { screen: 'home' }
+	/** spec/remote-access-and-mobile#phone-tabs: the pull requests of every project, and the rest of the phone's sections. */
+	| { screen: 'prs' }
+	| { screen: 'more' }
 	/** spec/remote-access-and-mobile#phone-pr-list: `pr` — the project's PR segment; the tasks' segment has no part of its own. */
 	| { screen: 'project'; projectId: string; tab?: 'pr' }
 	/** spec/remote-access-and-mobile#phone-pr-list: a PR from the project's list, in the main tree's context — the repo's opaque id and the number. */
@@ -63,9 +67,12 @@ export type Sheet =
 	| { kind: 'todo-delete' }
 	| { kind: 'todo-item'; itemId: string }
 	| { kind: 'todo-remind'; itemId: string }
-	| { kind: 'todo-move'; itemId: string };
+	| { kind: 'todo-move'; itemId: string }
+	/** spec/remote-access-and-mobile#phone-more: whose files to open. */
+	| { kind: 'files-project' };
 /** `under`: the screen «back» returns to, so the back button names where it goes (a task opened from the home says «Проєкти»). */
-type Entry = { route: Route; sheet: Sheet | null; under?: Route };
+/** `depth`: how many entries lie under this one, down to the home at 0. */
+type Entry = { route: Route; sheet: Sheet | null; under?: Route; depth?: number };
 
 const id = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
 const tools: readonly Tool[] = ['changes', 'pr', 'files', 'file', 'terminal'];
@@ -88,6 +95,8 @@ const scheduleId = /^s_[a-z0-9]{6,24}$/;
 const prNumber = /^[1-9][0-9]{0,9}$/;
 export function parseRoute(hash: string): Route {
 	const parts = hash.replace(/^#\/?/, '').split('/').filter(Boolean).map(decode);
+	if (parts[0] === 'prs') return { screen: 'prs' };
+	if (parts[0] === 'more') return { screen: 'more' };
 	if (parts[0] === 'notes')
 		return noteId.test(parts[1] ?? '')
 			? { screen: 'note', noteId: parts[1]! }
@@ -141,6 +150,10 @@ export function routeHash(route: Route): string {
 	switch (route.screen) {
 		case 'home':
 			return '#/';
+		case 'prs':
+			return '#/prs';
+		case 'more':
+			return '#/more';
 		case 'project':
 			return `#/p/${route.projectId}${route.tab ? `/${route.tab}` : ''}`;
 		case 'pr':
@@ -186,16 +199,52 @@ export function startRouter() {
 	const home: Route = { screen: 'home' };
 	if (route.screen !== 'home') {
 		history.replaceState({ route: home, sheet: null } satisfies Entry, '', '#/');
-		history.pushState({ route, sheet: null, under: home } satisfies Entry, '', routeHash(route));
+		history.pushState(
+			{ route, sheet: null, under: home, depth: 1 } satisfies Entry,
+			'',
+			routeHash(route)
+		);
 	} else history.replaceState({ route, sheet: null } satisfies Entry, '', '#/');
-	publish(route.screen === 'home' ? { route, sheet: null } : { route, sheet: null, under: home });
+	publish(
+		route.screen === 'home' ? { route, sheet: null } : { route, sheet: null, under: home, depth: 1 }
+	);
 	addEventListener('popstate', (event) => {
 		publish(isEntry(event.state) ? event.state : { route: parseRoute(location.hash), sheet: null });
+		const tab = nextTab;
+		nextTab = null;
+		if (tab) openTab(tab);
 	});
+}
+const depthOf = (entry: Entry) => entry.depth ?? 0;
+/** The tab a tap chose while the browser steps back to the tabs' own entry. */
+let nextTab: Route | null = null;
+/**
+ * spec/remote-access-and-mobile#phone-tabs: a tab opens over the home and takes the place of the tab before it, so the system
+ * «back» goes from any tab to the tasks, and from the tasks out of the app — however many tabs were tried.
+ */
+export function openTab(route: Route) {
+	const depth = depthOf(current);
+	if (routeHash(route) === routeHash(current.route) && !current.sheet) return;
+	if (route.screen === 'home') {
+		if (depth) history.go(-depth);
+	} else if (depth === 0) navigate(route);
+	else if (depth === 1) {
+		const entry: Entry = { route, sheet: null, under: { screen: 'home' }, depth: 1 };
+		history.replaceState(entry, '', routeHash(route));
+		publish(entry);
+	} else {
+		nextTab = route;
+		history.go(1 - depth);
+	}
 }
 export function navigate(route: Route) {
 	// Over a sheet or not, the entry under the new screen is the current one.
-	const entry: Entry = { route, sheet: null, under: current.route };
+	const entry: Entry = {
+		route,
+		sheet: null,
+		under: current.route,
+		depth: depthOf(current) + (current.sheet ? 0 : 1),
+	};
 	// A sheet that leads to another screen (the task menu → Changes) leaves its own entry behind: replace it.
 	if (current.sheet) history.replaceState(entry, '', routeHash(route));
 	else history.pushState(entry, '', routeHash(route));
@@ -206,6 +255,7 @@ export function openSheet(sheet: Sheet) {
 		route: current.route,
 		sheet,
 		...(current.under ? { under: current.under } : {}),
+		depth: depthOf(current) + (current.sheet ? 0 : 1),
 	};
 	if (current.sheet) history.replaceState(entry, '', routeHash(current.route));
 	else history.pushState(entry, '', routeHash(current.route));
@@ -213,7 +263,12 @@ export function openSheet(sheet: Sheet) {
 }
 /** The same screen with another item (the next file of the diff): the entry is replaced, «back» still goes to the list. */
 export function replaceRoute(route: Route) {
-	const entry: Entry = { route, sheet: null, ...(current.under ? { under: current.under } : {}) };
+	const entry: Entry = {
+		route,
+		sheet: null,
+		...(current.under ? { under: current.under } : {}),
+		depth: depthOf(current),
+	};
 	history.replaceState(entry, '', routeHash(route));
 	publish(entry);
 }

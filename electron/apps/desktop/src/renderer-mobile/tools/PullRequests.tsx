@@ -145,18 +145,7 @@ export function PRList({
 	const empty = snapshot && !loading && counts.all === 0 && !view.closed && !view.query.trim();
 	return (
 		<div ref={pull.scroller} className={screen.scroll} data-pr-list={loading ? 'loading' : 'list'}>
-			{pull.state !== 'idle' && (
-				<div className={s.pull} data-pull={pull.state} style={{ height: pull.height }}>
-					{pull.state === 'refresh' ? (
-						<StatusIcon status="working" label={t(locale, 'Refreshing from GitHub…')} size={24} />
-					) : (
-						<Icon name="arrowdn" size={20} />
-					)}
-					<span>
-						{t(locale, pull.state === 'refresh' ? 'Refreshing from GitHub…' : 'Release to refresh')}
-					</span>
-				</div>
-			)}
+			<PullHint pull={pull} locale={locale} />
 			<div className={s.top} data-dim={loading || undefined}>
 				<div className={s.searchRow} data-size="l">
 					<label className={s.field}>
@@ -496,7 +485,7 @@ export function RepoSheet({
  * Pull to refresh: at the top of the list a drag down shows «Release to refresh»; a release past 58 reads
  * past main's cache and shows «Refreshing from GitHub…» until it answers. Touch events, so the list's own scroll stays native.
  */
-function usePull(refresh: () => Promise<void>) {
+export function usePull(refresh: () => Promise<void>) {
 	const scroller = useRef<HTMLDivElement>(null),
 		[height, setHeight] = useState(0),
 		[busy, setBusy] = useState(false),
@@ -552,4 +541,19 @@ function usePull(refresh: () => Promise<void>) {
 		height,
 		state: busy ? ('refresh' as const) : height > 0 ? ('pull' as const) : ('idle' as const),
 	};
+}
+export function PullHint({ pull, locale }: { pull: ReturnType<typeof usePull>; locale: Locale }) {
+	if (pull.state === 'idle') return null;
+	return (
+		<div className={s.pull} data-pull={pull.state} style={{ height: pull.height }}>
+			{pull.state === 'refresh' ? (
+				<StatusIcon status="working" label={t(locale, 'Refreshing from GitHub…')} size={24} />
+			) : (
+				<Icon name="arrowdn" size={20} />
+			)}
+			<span>
+				{t(locale, pull.state === 'refresh' ? 'Refreshing from GitHub…' : 'Release to refresh')}
+			</span>
+		</div>
+	);
 }

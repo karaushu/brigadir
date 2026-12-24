@@ -1,127 +1,96 @@
-/* The phone's navigation bar, its back button, icon buttons and large title. */
+/* spec/remote-access-and-mobile#phone-nav: the bar of a screen and the large title of a tab. */
 .bar {
 	position: relative;
 	z-index: 5;
 	flex: none;
 	display: flex;
 	align-items: center;
-	height: 44px;
-	padding: 0 5px;
+	gap: 2px;
+	min-height: 56px;
+	padding: 4px 8px 4px 4px;
 	background: var(--win);
 }
-/* With a line under it (the task and its tools), the bar is glass over what scrolls under it. */
 .bar[data-line] {
-	background: var(--glass);
-	-webkit-backdrop-filter: blur(30px) saturate(180%);
-	backdrop-filter: blur(30px) saturate(180%);
-	box-shadow: inset 0 -0.5px 0 var(--line);
+	box-shadow: inset 0 calc(-1 * var(--hairline)) 0 var(--hair);
 }
-/* «back» on one side, the icons on the other: each a slot of its content's width. */
-.slot {
-	flex: none;
-	display: flex;
-	align-items: center;
-	min-width: 0;
-}
-.slot:empty {
-	display: none;
-}
-/* Centred, clear of both slots by the wider one's width (NavBar measures them); it ellipsizes in what is left. */
 .title {
-	position: absolute;
-	left: calc(5px + var(--nav-side) + 4px);
-	right: calc(5px + var(--nav-side) + 4px);
-	top: 0;
-	bottom: 0;
+	flex: 1 1 auto;
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	text-align: center;
-	pointer-events: none;
+	min-width: 0;
+	/* Without «back» the title keeps the screen's margin. */
+	padding-left: 12px;
+}
+.back + .title {
+	padding-left: 0;
 }
 .title b {
-	max-width: 100%;
-	font-size: 17px;
+	font-size: 16px;
 	font-weight: 600;
-	letter-spacing: -0.3px;
+	line-height: 21px;
 }
 .title small {
-	max-width: 100%;
-	font-size: 12px;
+	font-size: 12.5px;
+	line-height: 17px;
 	color: var(--fg2);
 }
-.space {
-	flex: 1 1 auto;
-	min-width: 0;
+.state {
+	font-weight: 600;
+}
+.state[data-tone='accent'] {
+	color: var(--accent);
+}
+.state[data-tone='amber'] {
+	color: var(--amber-text);
+}
+.state[data-tone='red'] {
+	color: var(--red);
+}
+.state[data-tone='green'] {
+	color: var(--green);
 }
 .back {
-	position: relative;
-	z-index: 2;
+	flex: none;
 	display: inline-flex;
 	align-items: center;
-	gap: 5px;
+	justify-content: center;
+	width: 44px;
 	height: 44px;
-	padding: 0 6px 0 10px;
-	border-radius: 10px;
-	color: var(--accent);
-	font-size: 17px;
-	letter-spacing: -0.3px;
+	border-radius: 11px;
+	color: var(--fg);
 }
 .back:active {
 	background: var(--segment-press);
 }
-.backLabel {
-	max-width: 84px;
+.icon.icon[data-variant='ghost'] {
+	color: var(--fg);
 }
-.bar .icon {
-	position: relative;
-	z-index: 2;
-}
-.bar .icon[data-variant='ghost'][data-appearance='primary'] {
+.icon.icon[data-variant='ghost'][aria-pressed='true'] {
 	color: var(--accent);
 }
-.bar .icon:active:not(:disabled) {
+.icon.icon:active:not(:disabled) {
 	background-color: var(--segment-press);
 	background-image: none;
 }
-.bar .icon > span[aria-hidden] {
-	top: 10px;
-	right: 10px;
-	width: 7px;
-	height: 7px;
-	box-shadow: 0 0 0 2px var(--win);
+/* The dot's ring is the bar's own ground. */
+.icon.icon {
+	--dot-inset: 9px;
+	--dot-size: 8px;
+	--dot-ring: var(--win);
 }
 .large {
 	flex: none;
 	display: flex;
-	align-items: baseline;
-	gap: 10px;
+	align-items: center;
+	gap: 4px;
+	min-height: 58px;
+	padding: 8px 12px 6px 20px;
+}
+.large > h1 {
+	flex: 1 1 auto;
 	margin: 0;
-	padding: 2px 16px 12px;
-	font-size: 32px;
+	font-size: 28px;
 	font-weight: 700;
-	letter-spacing: -0.6px;
-	line-height: 1.34;
-}
-
-/* Android: the arrow without a label, the title on the left in 18/500, the icons in --fg. */
-:global(html[data-platform='android']) .back {
-	width: 48px;
-	justify-content: center;
-	padding: 0;
-	color: var(--fg);
-}
-:global(html[data-platform='android']) .title {
-	left: calc(5px + var(--nav-start, 48px) + 4px);
-	right: calc(5px + var(--nav-end, 88px) + 4px);
-	align-items: flex-start;
-	text-align: left;
-}
-:global(html[data-platform='android']) .title b {
-	font-size: 18px;
-	font-weight: 500;
-}
-:global(html[data-platform='android']) .bar .icon[data-appearance='primary'] {
-	color: var(--fg);
+	line-height: 34px;
+	letter-spacing: -0.4px;
 }

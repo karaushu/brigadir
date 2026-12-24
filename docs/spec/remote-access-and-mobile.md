@@ -619,7 +619,7 @@ The phone is a remote control, not a development environment. It is for answerin
 - **Hosts and origins.** `Host` (and `X-Forwarded-Host`, if present) must be the machine name, or the response is 421. WebSocket requires `Origin: https://<name>`, or the response is 403.
 - **Methods and paths.** GET and HEAD are allowed. POST is allowed only for `/session`. The WebSocket paths are `/ws` (sign-in and session) and `/ws/pair` (pairing, only while the pairing window is open).
 - **Headers on every response:**
-  - CSP `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self' wss://<name>; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
+  - CSP `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self' wss://<name>; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
   - `nosniff`;
   - `Referrer-Policy: no-referrer`;
   - COOP and CORP `same-origin`;
@@ -640,7 +640,7 @@ The phone is a remote control, not a development environment. It is for answerin
   - `app.ts` is the app.
   - `core` and `remote` are side-effect free in this build, so the channel table and screens stay in the app chunk.
   - If the bundle is missing, the reason says `The phone bundle is not built (out/renderer-mobile).`
-- **What is served before sign-in:** only the sign-in page and what it statically imports, plus `sw.js`, the PWA manifest and the icon.
+- **What is served before sign-in:** only the sign-in page, what it statically imports and its fonts, plus `sw.js`, the PWA manifest and the icon.
 - **Session cookie.** Everything else needs the cookie `__Host-brigadir` (`Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/`, 1 h).
   - `POST /session` (same `Origin`) issues it in exchange for a one-time ticket (60 s) from the already authenticated WebSocket.
   - The cookie is valid only while that phone is signed in. Revocation or turning access off ends it at once.
@@ -670,7 +670,7 @@ The phone is a remote control, not a development environment. It is for answerin
   - The sign-in page reads `#pair=` before it draws and removes it from the address at once (`history.replaceState` to `/`), so it stays in neither the history nor a Home Screen bookmark. A value that is not 8 characters after `normalizePairingCode` is ignored.
   - With a code from the QR, the page opens the pairing step with the cells filled and `Pair` enabled, even on a phone that is already paired, because the scan asks for pairing. `Pair` is still a tap, and from there the steps are those of a typed code.
 - **If declined**, the phone keeps a passkey with no record, and the page calls `PublicKeyCredential.signalUnknownCredential` where it exists.
-- **Phone UI.**
+- **Phone UI.** A page with one task: a 56 pt tile with the glyph, a large title at the left, and the actions at the foot of the screen.
   - Eight cells sit over one `one-time-code` field, and `Pair` is enabled at the eighth character.
   - A wrong code turns the cells red and shows the tries left.
   - A match turns them green and shows `Phone name` and `Create a passkey`.
@@ -755,39 +755,42 @@ The phone is a remote control, not a development environment. It is for answerin
 
 - **The app.** `renderer-mobile/app.tsx` mounts `MobileApp` on the sign-in connection and sets `window.brigadir = createDesktopBridge(...)` over the WebSocket transport. Shared renderer modules (`session-read`, `session-events`, `markdown`, `ui/`) work unchanged.
 - **Navigation is a stack in `history`.**
-  - Routes: `#/` (Home), `#/p/<project>` (and `/pr`), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`, `#/notes`, `#/notes/<note>` ([Notes](#phone-notes)), `#/todo`, `#/todo/<list>` ([Todo](#phone-todo)), `#/schedules`, `#/schedules/<project>/<schedule>` ([Schedules](#phone-schedules)), and `#/bots`, `#/bots/<bot>`, `#/bots/<bot>/<chat>` ([Bots](#phone-bots)).
+  - Routes: `#/` (Home), `#/prs`, `#/more` ([Tabs](#phone-tabs)), `#/p/<project>` (and `/pr`), `#/p/<project>/pr/<repo>/<number>`, `#/t/<project>/<task>`, the task tools `…/changes`, `…/changes/<file id>`, `…/pr`, `…/files`, `…/files/<folder id>`, `…/file/<file id>` and `…/terminal`, `#/notes`, `#/notes/<note>` ([Notes](#phone-notes)), `#/todo`, `#/todo/<list>` ([Todo](#phone-todo)), `#/schedules`, `#/schedules/<project>/<schedule>` ([Schedules](#phone-schedules)), and `#/bots`, `#/bots/<bot>`, `#/bots/<bot>/<chat>` ([Bots](#phone-bots)).
   - URLs hold only opaque ids issued by main, never paths. A URL with broken `%`-encoding opens Home.
   - An open sheet is its own history entry.
   - System back (iOS edge swipe, Android button or gesture), the sheet's × (`ui/PopupClose` with `touch`: a 16 × in a 44 target with a 30 `--tint2` circle, labelled "Close"), a swipe down on the handle or header (> 25 % of the sheet height or a quick flick) and Esc from a keyboard all call `history.back()`.
-  - The back label names where it leads (`under`): `Projects`, or the project name.
+  - The back button is a chevron alone; its accessible name says where it leads (`under`): `Back: Projects`, or the project name.
+- **Tabs.** <a id="phone-tabs"></a>A bar at the foot of the screen (`ui/TabBar`) with `Tasks`, `PR`, `Bots` and `More`. `PR` shows only while the pull request module is on at the machine.
+  - The bar stands on the four tabs and on the lists of [More](#phone-more): Notes, Todo and Schedules, where `More` stays selected. A task, a project, a PR, a note, a list, a schedule and a bot take the whole screen. It hides while the keyboard is open.
+  - `PR` carries the number of pull requests that need you (`queueNeeds`, `9+` above nine). `Bots` carries an amber dot while a bot has a request for you, `More` the dot of the section that waits (red for a failed schedule, amber for a missed run or a due reminder).
+  - A tab opens over Home and replaces the tab before it, so system back goes from any tab to Home and from Home out of the app.
+- **Headers.** <a id="phone-nav"></a>A tab and a section have a large title (28 / 700) with their actions at its right (`TitleBar`). Every screen under them has the bar (`NavBar`, 56 pt): back, the title over one quiet line, and up to three icon actions. When the line has a state, it leads the line in its own colour (`NavState`): accent for work, amber for your turn, red for an error. An icon that turns a mode on is in the accent while it is on.
 - **Touch scale.**
-  - `:root[data-touch]` redefines sizes L and XL of the control scale: L = 44 / padding 16 / radius 12 / text 15 / weight 500, and XL = 50 / 18 / 25 (a pill) / 17 / 600 (`--c-fw`). See [Control sizes](appearance.md).
+  - `:root[data-touch]` redefines sizes L and XL of the control scale: L = 44 / padding 16 / radius 11 / text 15 / weight 500, and XL = 50 / 18 / 13 / 16 / 600 (`--c-fw`). See [Control sizes](appearance.md).
   - `ui/Button`, `IconButton`, `Switch` and `Segments` are the same components with `data-size="l"`/`"xl"`. A switch in an L row follows the row.
   - There is no hover (`@media (hover: none)`). A pressed state (`--segment-press`) covers the same area.
-  - One 16 pt side gutter on every screen.
-- **Mobile-only parts** are in `renderer-mobile/ui/`, one component each: nav bar, bottom sheet, sheet row, section tile, group head, task card and quiet row, project frame, machine chip, quota pill, banner, phone composer, `FileRow`, `Chip`. The sheet is the computer's popover glass (`--pop` with a 30 px blur, radius 22, `--pop-shadow`) over `--modal-scrim`; the nav bar with a line under it and the bottom bar are `--glass` with the same blur. Mobile-only tokens (`--sheet`, `--swipe-archive`) are in `renderer-mobile/mobile.css`. Task states use `ui/StatusIcon`. `Avatar`, `PRGlyphs` and `DiffCode` (`wrap`) are shared from `renderer/ui`.
+  - One 20 pt side gutter on every screen, 16 pt inside a sheet.
+  - The accent is Brigadir's blue, whatever the machine's accent is.
+- **Mobile-only parts** are in `renderer-mobile/ui/`, one component each: tab bar, nav bar, bottom sheet, sheet row, section tile, group head, task card and quiet row, project frame, machine chip, quota pill, banner, the input island (`Island`), the field that adds a line (`LineField`), `FileRow`, `Chip`. Rows of a list lie on the screen itself with a hairline between them; cards (a task, a request, a missed run) have the card's face and shadow; `StatusTile` colours a row's glyph by its state. The sheet is the computer's popover glass (`--pop` with a 30 px blur, radius 18, `--pop-shadow`) over `--modal-scrim`; the nav bar is the screen's own ground with a hairline, the tab bar is `--sb`. Mobile-only tokens (`--sheet`, `--swipe-archive`) are in `renderer-mobile/mobile.css`. Task states use `ui/StatusIcon`. `Avatar`, `PRGlyphs` and `DiffCode` (`wrap`) are shared from `renderer/ui`.
 - **iOS keyboard.**
   - The app fills the visual viewport (`visualViewport` → `--vv-top`, `--vv-height`). The header stays put, and the composer and sticky sheet footers sit above the keyboard.
   - While the keyboard is open (`data-keyboard`), the safe-area bottom padding is removed.
   - Pinch-zoom is left alone.
 - **Theme and language.** The theme is per phone (`System`/`Light`/`Dark`, `localStorage`). The language is the phone's.
-- **Phone settings** are in the machine sheet: `Notifications on this phone`, theme, `Sign out on this phone`, and the version line `Brigadir {version} on {machine}.` (from `welcome.version`).
+- **Phone settings** are in [More](#phone-more) and in the machine sheet: `Notifications on this phone`, theme, `Sign out on this phone`, and the version line `Brigadir {version} on {machine}.` (from `welcome.version`).
 
 <a id="phone-home"></a>
 
 ### Home and project
 
-- **Home is the sidebar.**
+- **Home is the sidebar.** The title `All projects` with the filter and "+" at its right, and under it the machine chip and the quota pill.
   - Tasks are ordered by `sidebarTasks`, and done tasks are quiet rows under a line.
   - The filter is the same three states (`sidebarMatches`) as a grouped sheet.
   - The first row is `{count} waiting`. It counts `needs-you` tasks across projects, including waiting crew workers. Tapping it opens the task if there is only one, and turns on the needs-you filter otherwise.
   - "+" in the header starts a new task in the last opened project, and "+" on a frame uses that frame's project.
-- **Sections.** <a id="phone-sections"></a>Under the banners, above the project frames, equal tiles (`ui/SectionTiles`): `Notes`, `Schedules`, `Bots`, `Todo`, in the rail's order. Up to three stand in one row: a tile is 72 pt high on `--tint`, with the section's glyph in the accent, at the end a count (notes, schedules, bots, open to-dos), and the name under them. Four make two rows of two, 48 pt high, with the name beside the glyph, so no name is cut on a narrow phone. The whole tile opens the section.
-  - A tile shows only while its module is on at the machine (`readSettings` at sign-in and at each reconnect). `Bots` has no module and always shows.
-  - An amber dot stands before the count of `Todo` while a reminder is due, of `Schedules` while a missed run waits for an answer, and of `Bots` while a bot has a request for you; a red one while a schedule's last run failed.
 - **Project frames.** The chevron (30 pt, with a 44 pt target) collapses the frame. The rest of the header opens the project.
 - **Crews.** The foreman card has worker rows under it (`crewWorkerRows`, 44 pt). A foreman whose worker waits turns amber (`A worker is waiting for you`), stands in the needs-you group and passes that filter. [Crew](crew.md).
-- **Quota pill** in the header (`readQuota`/`onQuotaChanged`).
+- **Quota pill** beside the machine chip (`readQuota`/`onQuotaChanged`).
   - It shows one window per provider: `displayWindow` by default, and the window picked in the limits sheet otherwise, stored per phone.
   - Amber below 25 %, red at 0 %.
   - Opening the sheet calls `refreshQuota`.
@@ -808,6 +811,28 @@ The phone is a remote control, not a development environment. It is for answerin
 - **Card swipe.** A task card or quiet row swiped left reveals the [row actions](tasks.md#row-actions) the phone runs (`phoneRowActions`), 84 pt each: `Complete` (green) and `Archive` (grey) in progress with the agent idle, `Archive` for a backlog or completed task. There is no swipe while the agent works or waits. An action runs when tapped, not at the end of the gesture. The actions are not drawn at rest. The other row actions stay on the computer.
 - **`Complete task`** in the task menu follows the same rule: it is absent while an agent works in or under the task, or while a turn runs.
 
+<a id="phone-prs"></a>
+
+### PR tab
+
+The pull requests of every project in the computer's [queue](pull-requests-and-ci.md#pr-queue): `prQueue` with the same groups and the same reasons (`pr-queue-view`).
+
+- The title `Pull requests`, the search `Find a PR` (as in the [project's list](#phone-pr-list)), then the groups with their counts.
+- A row: a tile in the colour of the reason, the title, the reason with `#N · project · repo` (the repo only when its name differs from the project's), and the age at the end. The whole row opens the PR in the main tree's context.
+- The lists are the ones the project's PR segment reads, so both share one read. They are read once after sign-in, for the tab's count; pull to refresh reads GitHub again. There is no polling.
+- States: loading rows, `No open PRs`, `Nothing found` for a search without matches, the banner `GitHub is not connected on {machine}` with Retry, an error banner over the list that stays, and the cached list dimmed while the machine is away.
+
+<a id="phone-more"></a>
+
+### More
+
+- **The machine** is a card on top: its name, and under it how many agents work and what is left of the limits, or the link's state. It opens the machine sheet.
+- **Sections.** <a id="phone-sections"></a>Equal tiles two in a row (`ui/SectionTiles`): `Notes`, `Schedules`, `Todo`, `Files`. A tile has the section's glyph, its name and how much is there (`4 notes`, `3 schedules`, open to-dos as `4 items`). The whole tile opens the section.
+  - A tile shows only while its module is on at the machine (`readSettings` at sign-in and at each reconnect).
+  - When something waits, the tile says it in place of the count and its glyph takes the colour: a red `Last run failed`, an amber `Missed`, an amber `Reminder`.
+  - `Files` opens the main tree of a project (`openMainTree`) on the [Files](#phone-task-tools) screen. With several projects a sheet asks which one; with one its name stands on the tile. It is disabled while the machine is away. A failure says `The folder could not be read.`
+- **This phone**: `Notifications` with a switch (absent where the phone has no Web Push), `Limits` opens the limits sheet, `Theme` the theme sheet.
+
 <a id="phone-chat"></a>
 
 ### Task chat and composer
@@ -826,14 +851,15 @@ The phone is a remote control, not a development environment. It is for answerin
   - A queued row has `Send now` (`steerQueuedPrompt`).
 - **Retry.** `Retry` appears on the last `session.failed` (`retryTurn`). A stopped agent starts first.
 - **Composer** ([Composer](composer.md)).
-  - "+" offers `Take photo`, `Choose photo` and `Choose file` (`<input type=file>` → `uploadAttachment`). A thumbnail shows a spinner while the upload runs and an error under it if it fails. The same file can be picked twice.
+  - The paperclip offers `Take photo`, `Choose photo` and `Choose file` (`<input type=file>` → `uploadAttachment`). A thumbnail shows a spinner while the upload runs and an error under it if it fails. The same file can be picked twice.
   - The model chip opens the model and effort sheet (`setOption`).
   - Context % comes from `usage.changed`.
   - The field grows by `scrollHeight` up to 160.
   - The branch row `⑂ branch +N −M from base` uses normal text in `--fg3` and opens Changes.
   - At the subscription limit, the chip `Limit · 42 min` and the limit sheet use `formatDuration`.
 - **Links.** `http(s)` and `mailto` links open a new tab or the system browser. A task file path (`src/app.ts:12` or absolute) opens the code screen through `searchFiles`. Anything else does nothing.
-- **New task** is a sheet: project, text, model (the provider's catalogue), effort. `Start` calls `createTask` with the project's last launch parameters (`readLaunchSettings`).
+- **The header** has the title, the task's state and the project, and at the right `Changes` (when the task has any) and the task menu.
+- **New task** is a page over the screen: the project in its header, the text over the whole width, then `Model` (the provider's catalogue) and `Effort` as rows with what is chosen, each opening the phone's own picker, and `Start` at the foot. `Start` calls `createTask` with the project's last launch parameters (`readLaunchSettings`).
 
 <a id="phone-task-tools"></a>
 
@@ -842,12 +868,12 @@ The phone is a remote control, not a development environment. It is for answerin
 The task menu is a bottom sheet with Changes (`N files · +N −M` from `readChanges`), `Pull request` (`#N · Checks N/M` from the `readForge` cache) and Files (`repo · {count} changed`). The terminal is also reached from the task.
 
 - **Changes.** The phone uses `readChanges` with the same diff base and range as desktop ([Diff and review](diff-and-review.md)).
-  - The header reads `N files +N −M · from base · repo`. Rows are `FileRow` with M/A/D and `+N −M`.
+  - The header reads `N files · +N −M · from base`. The files are grouped by repo in the snapshot's order. Rows are `FileRow` with M/A/D, the name, the folder and `+N −M`.
 - **Diff.**
   - The data comes from `readFileDiff`, then `readFileSyntax`, with rows from `diffRows` in unified mode with 3 context lines. Each collapsed region shows as an `@@ −a,b +c,d @@` band.
   - Each line is `ui/DiffCode`: one number (the new one, or the old one for deletions), the sign and word-diff `spans`.
   - Wrapping is off by default and toggles from the header.
-  - Previous and Next replace the history entry, so back returns to the list.
+  - Previous and Next stand in the header, whose second line says `2 of 4`. They replace the history entry, so back returns to the list.
 - **Pull request** ([Pull requests](pull-requests-and-ci.md)).
   - **Which PR.** The task's PR comes from `task.pullRequests` (the first scope). If there is none, `readForge` finds it by branch.
   - **Data.** `readPullRequestDetail` is fresh on open and after every write, together with `readPullRequestReview`.
@@ -867,7 +893,7 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
     - A disabled merge does not open the sheet.
   - **🔗** opens the PR page on GitHub (`readPullRequestPageUrl`).
 - **Files** ([Editor](editor.md)).
-  - The tree comes from `listFiles` folder by folder, with breadcrumbs, M/A marks from the tree `status` and `+N −M` from `readChanges`. The magnifier calls `searchFiles`. Paths are relative to the task tree.
+  - The tree comes from `listFiles` folder by folder, with breadcrumbs inside a folder, M/A marks from the tree `status` and `+N −M` from `readChanges`. The magnifier calls `searchFiles`. Paths are relative to the task tree.
   - Folders replace the history entry, so back goes to the chat. A file is its own entry.
 - **Code.**
   - The text comes from `peekFile`, colours from `readEditorSyntax` and the machine's code theme.
@@ -875,9 +901,9 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
   - Gutter change marks come from this file's diff: green for added lines, blue for changed ones.
   - ⋯ offers `Copy path`.
   - A large file (`large`) shows plain text with no colours and no Markdown preview.
-- **Markdown** uses `Code | Preview` segments. The preview is the chat Markdown renderer (no raw HTML, no remote images), and links open the phone's browser.
+- **Markdown** opens as the preview, and an icon in the header switches it to the code and back. The preview is the chat Markdown renderer (no raw HTML, no remote images), and links open the phone's browser.
 - **Terminal.**
-  - Tabs are the project's command runs (`readCommandRuns`; this starts nothing).
+  - The header names the command run and its state (`Running · port 5173`, `Done`, `exit 1`). With more than one run, a row of tabs switches between them (`readCommandRuns`; this starts nothing).
   - Output comes from a `terminalCommand read` snapshot plus `terminal:event`, in xterm.js with `disableStdin` and the WebGL renderer. There is no input field. `To the end` appears when scrolled up.
   - Watches are counted per client: main sends `unwatch` to the host only when no client watches.
   - A reload, crash or close of a machine window releases only that window's watches (`TerminalWatchers.forget`, `sessions.unwatchAll(keep)`).
@@ -914,7 +940,7 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
   - Recently closed PRs are quiet rows without line 3.
 - **PR screen from the list.** It is the same PR screen in the **main tree** context, as the desktop PR panel without a task: reads use `taskId: null`, and writes use the hidden main-tree record created by `openMainTree`.
   - A PR recorded on a project task shows a task row at the top that opens the task's chat.
-  - Under it stands the [PR's agent](pull-requests-and-ci.md#pr-agent): `Agent’s chat` opens its conversation as a task's screen; without one, `Review with an agent` opens a sheet that names the agent (the machine's default provider and model), starts it (`startPullRequestAgent(…, 'review', false)`) and opens its chat. `Ask the agent` on a review thread sends the thread there. It has no card on [Home](#phone-sections), but its question is counted in `Waiting for you`.
+  - Under it stands the [PR's agent](pull-requests-and-ci.md#pr-agent): `Agent’s chat` opens its conversation as a task's screen; without one, `Review with an agent` opens a sheet that names the agent (the machine's default provider and model), starts it (`startPullRequestAgent(…, 'review', false)`) and opens its chat. `Ask the agent` on a review thread sends the thread there. It has no card on [Home](#phone-home), but its question is counted in `Waiting for you`.
   - A conflict with base (`mergeBlock` `conflicts`) offers only resolution by the PR's agent: the resolve prompt goes to its chat.
 
 <a id="phone-notes"></a>
@@ -923,17 +949,17 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
 
 The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-entry)) to read and write on the phone. The note chat and tasks from a note stay on the computer.
 
-- **Entry.** The `Notes` tile of [Home](#phone-sections), with the count of notes; it opens `#/notes`.
-- **Notes screen.** The nav bar: back to Home, the title `Notes`, and "+" (`New note`, a note without a project).
+- **Entry.** The `Notes` tile of [More](#phone-sections); it opens `#/notes`.
+- **Notes screen.** The title `Notes` and "+" (`New note`, a note without a project).
   - Under it, the search field `Filter notes`. Titles match at once, and `searchNotes` adds the notes whose text matches 120 ms after the last key, as on the computer; an empty field shows the whole list.
-  - Notes are grouped as on the computer: `No project` first (a note whose project is not in the workspace counts as one), then each project with notes in Home's order. A group head is the project's dot and name (the `No project` head has the note glyph) and ends with "+" (44 pt, `New note · <project>`), which creates a note in that project and opens it.
-  - A row is a `SheetRow` card: a 30 pt tile with the note glyph, the title (`Untitled note` when empty), and the second line `edited {time} · N tasks` (the tasks part only when there are any). The whole row opens the note.
+  - Notes are grouped as on the computer: `No project` first (a note whose project is not in the workspace counts as one), then each project with notes in Home's order. A group head is the project's name with the count and ends with "+" (44 pt, `New note · <project>`), which creates a note in that project and opens it.
+  - A row: a tile with the note glyph, blue while the note has open checkboxes; the title (`Untitled note` when empty); the second line with the checkboxes (`2 of 4`) and the note's first line, whichever it has; at the end the number of tasks made from it and when it changed. The whole row opens the note.
   - The list follows `notes:changed`. States: loading rows, `No notes yet` with `New note` (XL), `No matches` for a search without matches, and while the machine is away the cached list dimmed, with no "+".
-- **Note screen** (`#/notes/<note>`). The nav bar: back to `Notes`, the title (`Untitled note` when empty) with the project name (or `No project`) under it, and ⋯.
-  - Under the bar, `Preview | Text` segments (`ui/Segments` L). A note opens in Preview, an empty one in Text. The choice is not remembered.
+- **Note screen** (`#/notes/<note>`). The nav bar: back to `Notes`, the title (`Untitled note` when empty) with the project name (or `No project`) and when it changed under it, an icon that switches between the preview and the text, and ⋯.
+  - A note opens in Preview, an empty one in Text. The choice is not remembered.
   - **Preview** is the note's own renderer (`renderNote`: line breaks as typed, no raw HTML, no remote images). Checkboxes and radios toggle their line in the text, as on the computer. A link `brigadir://task/<project>/<task>` opens the task's chat; `http(s)` and `mailto` open the phone's browser; anything else does nothing. An empty note shows `Empty note` with `Write`, which switches to Text.
   - **Text** is a plain `<textarea>` at 15 / 22 over the whole screen, above the keyboard (`--vv-height`), with the system's spelling and autocapitalisation. Markdown helpers, the `/` menu and the list helpers are the computer's only.
-  - **Saving** follows the computer ([concurrent changes](notifications-slack-notes-and-schedules.md#note-concurrent)): 500 ms after the last edit, one save at a time, each with the file text its edit started from, so main merges a file changed elsewhere and the field takes the merged text. A save also runs when the screen closes or the app goes to the background (`visibilitychange`). While a save waits or runs, the nav bar's second line adds `· Saving…`; nothing in the text moves. A failed save puts `Could not save the note. Changes are kept.` with `Retry` under the segments, and the text stays.
+  - **Saving** follows the computer ([concurrent changes](notifications-slack-notes-and-schedules.md#note-concurrent)): 500 ms after the last edit, one save at a time, each with the file text its edit started from, so main merges a file changed elsewhere and the field takes the merged text. A save also runs when the screen closes or the app goes to the background (`visibilitychange`). While a save waits or runs, the nav bar's second line says `Saving…` in place of the time; nothing in the text moves. A failed save says `Not saved` there and puts `Could not save the note. Changes are kept.` with `Retry` under the bar, and the text stays.
   - **Changes from elsewhere** (the computer, its note chat, a Slack append) re-read the note when none of the phone's edits waits or saves.
   - **⋯ sheet**: `Project` (its sub-line is the current project) opens the project sheet, `Copy Markdown` puts the text on the clipboard, and `Delete note…` (danger) asks in a sheet `Delete the note?` with `The note and its chat will be deleted. Tasks from it stay.` and `Cancel` / `Delete`. After deleting, the screen goes back to the list.
   - **Project sheet**: `No project`, then the workspace's projects with their dots; the current one is checked. Picking calls `setNoteProject` and closes the sheet.
@@ -947,13 +973,13 @@ The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-en
 
 The machine's to-do lists ([Todo](todo-and-slack-inbox.md#todo)) to check, add to and change on the phone.
 
-- **Entry.** The `Todo` tile of [Home](#phone-sections), with the count of open to-dos of all lists; it opens `#/todo`.
-- **Lists screen.** The nav bar: back to Home, the title `Todo`, and "+" (`New list`, without a project). Under it the search field `Filter to-dos` (list names and item text), then the lists grouped as notes are, each group's head with its "+" (`New list · <project>`).
-  - A row: the `todo` glyph on a tile, the list's name, `3 of 8 done` under it, and an amber dot at the end while one of its reminders is due. Lists keep their place while their items change.
+- **Entry.** The `Todo` tile of [More](#phone-sections); it opens `#/todo`.
+- **Lists screen.** The title `Todo` and "+" (`New list`, without a project). Under it the search field `Filter to-dos` (list names and item text), then the lists grouped as notes are, each group's head with its "+" (`New list · <project>`).
+  - A row: the `todo` glyph on a tile (blue while something is open, amber while a reminder is due, else grey), the list's name, and `3 of 8 done` under it, after an amber `Reminder` while one is due. Lists keep their place while their items change.
   - A new list opens at once with the `Rename the list` sheet over it. States: loading rows, `No lists yet` with `New list` (XL), `No matches`, and while the machine is away the cached lists dimmed, with no "+".
-- **List screen** (`#/todo/<list>`). The nav bar: back to `Todo`, the list's name with the project name (or `No project`) under it, and ⋯.
-  - The field `Add a to-do` stays under the bar. Return adds the to-do to the top of the open ones and keeps the field and the keyboard for the next one.
-  - A row: a 24 pt checkbox in a 44 pt target, then the title, two lines of the description in `--fg2`, and the source and reminder chips (the computer's chips and words). A tap on anything but the checkbox opens the to-do's sheet.
+- **List screen** (`#/todo/<list>`). The nav bar: back to `Todo`, the list's name with the project name (or `No project`) and `3 of 8 done` under it, and ⋯.
+  - The field `Add a to-do` stays at the foot of the screen, over the keyboard. Return adds the to-do to the top of the open ones and keeps the field and the keyboard for the next one.
+  - A row: a 24 pt checkbox in a 44 pt target, then the title, two lines of the description in `--fg2`, the source chip, and the reminder's time at the end, amber once it is due. A tap on anything but the checkbox opens the to-do's sheet.
   - Checking follows the computer: the title is struck, the row moves under `Done · N` after 1 s, and unchecking within that second keeps it in place. `Done · N` is folded and stays so until tapped. A repeating to-do is struck for the second and stays open with its next time; a bar `Next · Tomorrow 9:00` with `Undo` says so.
   - A change shows at once and is confirmed by `todo:changed`; a failed one goes back, and `Could not save the to-do.` stands under the field.
   - A list deleted elsewhere shows `The list was deleted`.
@@ -968,12 +994,12 @@ The machine's to-do lists ([Todo](todo-and-slack-inbox.md#todo)) to check, add t
 
 The machine's [scheduled tasks](notifications-slack-notes-and-schedules.md#schedules) to follow and to steer. A schedule is made, edited and deleted on the computer.
 
-- **Entry.** The `Schedules` tile of [Home](#phone-sections), with the count of schedules; it opens `#/schedules`.
-- **Schedules screen.** The nav bar: back to Home and the title `Schedules`. The schedules by project in Home's order; a row has the state's glyph on a tile, the name, a chevron, and the second line `rule · state` in the computer's words (`Weekdays at 09:00 · in 25 min`), the state amber while a missed run waits for an answer and red after a failed run. States: loading rows, `No schedules`, and the cached list dimmed while the machine is away.
-- **Schedule screen** (`#/schedules/<project>/<schedule>`). The nav bar: back to `Schedules`, the name with the rule under it.
-  - A missed run that waits (`If missed` — `Ask`) is a card on top: `Missed · needs your answer` with `Skip` and `Run once`.
-  - `Run now` and `Pause` / `Resume` (L, side by side), then the facts in a group: the state with its glyph (not while the card says it), the project, the agent, the isolation; then the prompt, folded to six lines with `Whole prompt`.
-  - `Runs · N` by day: the result's glyph and name, the reason or the task's title under it, the time at the end. A run with a task opens its chat.
+- **Entry.** The `Schedules` tile of [More](#phone-sections); it opens `#/schedules`.
+- **Schedules screen.** The title `Schedules`, then the computer's groups by state (`scheduleGroups`: `Needs you`, `Running now`, `Scheduled`, `Paused`, `Completed`) with their counts. A row has the glyph on a tile in the state's colour, the name, the second line `rule · project` led by the state unless it is scheduled, and the next run at the end (`in 25 min`). States: loading rows, `No schedules`, and the cached list dimmed while the machine is away.
+- **Schedule screen** (`#/schedules/<project>/<schedule>`). The nav bar: back to `Schedules`, the name, and under it the state (unless it is scheduled), the rule and the project.
+  - A missed run that waits (`If missed` — `Ask`) is a card on top: `Missed · needs your answer` with `Run once` and `Skip`.
+  - `Run now` and `Pause` / `Resume` (L, side by side), then `What the agent does`: the prompt, folded to six lines with `Whole prompt`, and under it the agent, the isolation and the next run.
+  - `Runs` by day in a card: the result's glyph and name, the reason or the task's title under it, the time at the end. A run with a task opens its chat.
   - A failed action says so under the buttons: `Could not start the run.`, `Could not save the schedule.`
   - A schedule deleted elsewhere shows `The schedule was deleted`.
 - The lists follow `schedules:changed` and are read again each minute while a Schedules screen is open, so `in 25 min` stays true.
@@ -984,8 +1010,8 @@ The machine's [scheduled tasks](notifications-slack-notes-and-schedules.md#sched
 
 [The bots](bots.md) of the machine, Brigadir first: their requests to answer, their chats to read and write in. A bot is made, set up and deleted on the computer.
 
-- **Entry.** The `Bots` tile of [Home](#phone-sections), with the count of bots; it opens `#/bots`.
-- **Bots screen.** The nav bar: back to Home and the title `Bots`. First `Needs you · N` with the requests of all bots, then the bots: the bot's icon, its name, and the second line — `Paused`, else its latest chat's title, else `No chats yet`. States: loading rows, `Could not load bots.`, and the cached list dimmed while the machine is away.
+- **Entry.** The `Bots` [tab](#phone-tabs), `#/bots`.
+- **Bots screen.** The title `Bots`. First `Needs you · N` with the requests of all bots, then the bots: the bot's icon, its name, and the second line — `Paused`, else its latest chat's title, else `No chats yet`. States: loading rows, `Could not load bots.`, and the cached list dimmed while the machine is away.
 - **A request** is a card with the bot's icon and name, the request's title and its project or destination. It is answered in place:
   - a question: its choices, or a field with `Reply`, and `Decline`;
   - a proposed task: the prompt, `Decline` and `Start`;

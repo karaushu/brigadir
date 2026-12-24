@@ -25,6 +25,8 @@ test('creates a task, answers permission after Electron restart, and exchanges a
 			env: {
 				...env,
 				BRIGADIR_DATA_DIR: join(root, 'data'),
+				// One set of keys on any host.
+				BRIGADIR_CHROME_PLATFORM: 'darwin',
 				BRIGADIR_TEST_AGENT: resolve('packages/transport/fixtures/agent.mjs'),
 			},
 		});

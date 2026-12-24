@@ -21,6 +21,7 @@
 	/* spec/diff-and-review#diff-look: each number is a 36 px column, right-aligned 8 px off its edge, a size under the code,
 	   --fg3, tabular; the gutter takes a fill only on an added or removed line. The sign is 16 px, in the line's colour. */
 	display: flex;
+	justify-content: flex-end;
 	min-width: 36px;
 	padding: 0 8px 0 0;
 	color: var(--fg3);

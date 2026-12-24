@@ -37,7 +37,7 @@ export function Question({
 }: {
 	/** spec/chat-turns-plans-and-questions#question-card: the question as Markdown, rendered by the caller (the chat's MarkdownBlock, the phone's card Markdown); plain text without it. */ body?: ReactNode;
 	/** «Skip»: a crew question on the phone (spec/crew#attention) has no skip — the worker waits for an answer. */ skip?: boolean;
-	/** spec/remote-access-and-mobile#phone-app: the phone's card — 52 rows, 44 buttons that share the footer, no key hint. */ touch?: boolean;
+	/** spec/remote-access-and-mobile#phone-app: the phone's card — each option a card of 56, 44 buttons that share the footer, no key hint. */ touch?: boolean;
 	question: UserQuestion;
 	locale: Locale;
 	disabled: boolean;
@@ -62,15 +62,22 @@ export function Question({
 			data-touch={touch || undefined}
 			aria-label={t(locale, 'Question')}>
 			<header>
+				<StatusTile glyph="agent-question" tone="amber" />
 				{touch ? (
-					<Glyph name="agent-question" size={16} />
+					<span className={styles.heading}>
+						<strong>{question.header || t(locale, 'Question')}</strong>
+						{(question.header || waited) && (
+							<small>
+								{[question.header && t(locale, 'Question'), waited].filter(Boolean).join(' · ')}
+							</small>
+						)}
+					</span>
 				) : (
-					<StatusTile glyph="agent-question" tone="amber" />
+					<span className={styles.heading}>
+						<strong>{t(locale, 'Question')}</strong>
+						{question.header && <small>{question.header}</small>}
+					</span>
 				)}
-				<span className={styles.heading}>
-					<strong>{t(locale, 'Question')}</strong>
-					{question.header && <small>{question.header}</small>}
-				</span>
 				{/* spec/autonomy#stop-list: a question about a stop list entry says so; it reaches the person at every level. */}
 				{question.stop && (
 					<Badge danger>
@@ -83,7 +90,7 @@ export function Question({
 						)}
 					</Badge>
 				)}
-				{waited && <span className={styles.waited}>{waited}</span>}
+				{waited && !touch && <span className={styles.waited}>{waited}</span>}
 			</header>
 			{body ? <div className={styles.text}>{body}</div> : <h3>{question.question}</h3>}
 			<div className={styles.options}>
@@ -502,19 +509,16 @@ export function PermissionCard({
 			data-touch={touch || undefined}
 			aria-label={t(locale, 'Permission')}>
 			<h3 className={styles.permissionHead} title={request.tool.title ?? undefined}>
-				{touch ? (
-					<Glyph name="agent-permission" size={16} />
-				) : (
-					<StatusTile glyph="agent-permission" tone="amber" />
-				)}
+				<StatusTile glyph="agent-permission" tone="amber" />
 				<span className={styles.heading}>
 					<strong>
 						{t(locale, 'Permission')}
 						{head.name ? `: ${head.name}` : ''}
 					</strong>
-					{head.target && !touch && <span className={styles.target}>{head.target}</span>}
+					{touch
+						? waited && <small>{waited}</small>
+						: head.target && <span className={styles.target}>{head.target}</span>}
 				</span>
-				{waited && <span className={styles.waited}>{waited}</span>}
 			</h3>
 			{touch && head.target && <p className={styles.permissionPath}>{head.target}</p>}
 			{body}

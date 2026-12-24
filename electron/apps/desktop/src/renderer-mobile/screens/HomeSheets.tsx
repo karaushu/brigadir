@@ -2,7 +2,7 @@
  * spec/remote-access-and-mobile#phone-app: the sheets of the home — the filter by state, the machine (link,
  * notifications, theme, signing out), the subscription limits, a new task.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import {
 	agentOptionKind,
 	catalogOptions,
@@ -23,9 +23,10 @@ import {
 	type ProviderCatalog,
 	type SidebarFilter,
 } from '@brigadir/core';
-import { Button, StatusIcon, Switch, Segments } from '../../renderer/ui/Controls';
+import { Button, StatusIcon, Switch } from '../../renderer/ui/Controls';
 import { Glyph } from '../../renderer/ui/Glyph';
 import { Caption, Group, RowIcon, Sheet, SheetRow } from '../ui/Sheet';
+import { ProjectDot } from '../ui/Groups';
 import { Icon } from '../ui/Icon';
 import { percent, quotaLevel, shownWindow } from '../ui/Header';
 import { back, navigate } from '../router';
@@ -92,19 +93,32 @@ export function FilterSheet({ locale }: { locale: Locale }) {
 		</Sheet>
 	);
 }
+/** This phone's notifications: `on` is null while the answer is on its way. */
+export function usePush() {
+	const connection = useConnection();
+	const [on, setOn] = useState<boolean | null>(null);
+	useEffect(() => {
+		void pushSubscription().then(
+			(value) => setOn(Boolean(value)),
+			() => setOn(false)
+		);
+	}, []);
+	const set = (next: boolean) => {
+		setOn(null);
+		void (next ? turnPushOn(connection) : turnPushOff(connection).then(() => false)).then(
+			(value) => setOn(Boolean(value)),
+			() => setOn(!next)
+		);
+	};
+	return { offered: pushSupported() && Boolean(connection.welcome.push), on, set };
+}
 export function MachineSheet({ locale, openTheme }: { locale: Locale; openTheme(): void }) {
 	const connection = useConnection();
 	const machine = useMobile((state) => state.machine),
 		link = useMobile((state) => state.link),
 		rtt = useMobile((state) => state.rtt),
 		theme = useMobile((state) => state.theme);
-	const [push, setPush] = useState<boolean | null>(null);
-	useEffect(() => {
-		void pushSubscription().then(
-			(value) => setPush(Boolean(value)),
-			() => setPush(false)
-		);
-	}, []);
+	const push = usePush();
 	const linkTitle =
 		link === 'off'
 			? t(locale, 'Unavailable (machine)')
@@ -129,7 +143,7 @@ export function MachineSheet({ locale, openTheme }: { locale: Locale; openTheme(
 					].join(' · ')}
 					data={{ link }}
 				/>
-				{pushSupported() && connection.welcome.push && (
+				{push.offered && (
 					<SheetRow
 						icon={
 							<RowIcon>
@@ -142,17 +156,9 @@ export function MachineSheet({ locale, openTheme }: { locale: Locale; openTheme(
 							<span data-size="l" className={s.switchTail}>
 								<Switch
 									label={t(locale, 'Notifications')}
-									checked={Boolean(push)}
-									disabled={push === null}
-									onChange={(on) => {
-										setPush(null);
-										void (
-											on ? turnPushOn(connection) : turnPushOff(connection).then(() => false)
-										).then(
-											(value) => setPush(Boolean(value)),
-											() => setPush(!on)
-										);
-									}}
+									checked={Boolean(push.on)}
+									disabled={push.on === null}
+									onChange={push.set}
 								/>
 							</span>
 						}
@@ -196,7 +202,7 @@ export function MachineSheet({ locale, openTheme }: { locale: Locale; openTheme(
 		</Sheet>
 	);
 }
-const themeName = (locale: Locale, theme: ThemeChoice) =>
+export const themeName = (locale: Locale, theme: ThemeChoice) =>
 	t(locale, theme === 'system' ? 'Follow system' : theme === 'light' ? 'Light' : 'Dark');
 export function ThemeSheet({ locale }: { locale: Locale }) {
 	const theme = useMobile((state) => state.theme);
@@ -394,94 +400,74 @@ export function NewTaskSheet({
 			title={t(locale, 'New task')}
 			locale={locale}
 			close={back}
-			tall
-			top={54}>
+			page={
+				<label className={s.project}>
+					<ProjectDot slot={colors.get(projectId) ?? 0} />
+					<span className="ell">{project?.name}</span>
+					<Icon name="chev" size={14} />
+					<select
+						aria-label={t(locale, 'Project')}
+						value={projectId}
+						onChange={(event) => setProjectId(event.target.value)}>
+						{projects.map((item) => (
+							<option key={item.id} value={item.id}>
+								{item.name}
+							</option>
+						))}
+					</select>
+				</label>
+			}>
 			<div className={s.form} data-new-task>
-				<Group className={s.flush}>
-					<label className={s.select}>
-						<span className={s.selectLabel}>{t(locale, 'Project')}</span>
-						<i
-							className={s.projectDot}
-							style={{ background: `var(--project-${colors.get(projectId) ?? 0})` }}
-						/>
-						<span>{project?.name}</span>
-						<Icon name="chev" size={16} className={s.selectChevron} />
-						<select
-							aria-label={t(locale, 'Project')}
-							value={projectId}
-							onChange={(event) => setProjectId(event.target.value)}>
-							{projects.map((item) => (
-								<option key={item.id} value={item.id}>
-									{item.name}
-								</option>
-							))}
-						</select>
-					</label>
-				</Group>
-				<div className={s.field}>
-					<label className={s.fieldLabel} htmlFor="new-task-text">
-						{t(locale, 'What to do')}
-					</label>
-					<textarea
-						id="new-task-text"
-						className={s.text}
-						value={text}
-						data-new-task-text
-						onChange={(event) => setText(event.target.value)}
-					/>
-				</div>
-				{models.length > 0 && (
-					<Group className={s.flush}>
-						<label className={s.select}>
-							<span className={s.selectLabel}>{t(locale, 'Model')}</span>
-							<Glyph name={provider === 'claude' ? 'claude' : 'openai'} size={14} />
-							<span>{modelName}</span>
-							<Icon name="chev" size={16} className={s.selectChevron} />
-							<select
-								aria-label={t(locale, 'Model')}
-								value={`${provider}/${chosenModel ?? ''}`}
-								onChange={(event) => {
-									const [nextProvider, ...rest] = event.target.value.split('/');
-									setProvider(nextProvider as AgentProvider);
-									setModel(rest.join('/'));
-									setEffort(null);
-								}}>
-								{models.map((item) => (
-									<option
-										key={`${item.provider}/${item.value}`}
-										value={`${item.provider}/${item.value}`}>
-										{item.provider === 'claude' ? 'Claude' : 'Codex'} · {item.name}
-									</option>
-								))}
-							</select>
-						</label>
-					</Group>
-				)}
-				{effortOption && (
-					<div className={s.field}>
-						<span className={s.fieldLabel}>{t(locale, 'Effort')}</span>
-						<Segments
-							size="l"
-							className={s.segments}
-							label={t(locale, 'Effort')}
-							value={chosenEffort ?? ''}
-							options={effortOption.choices.map((choice) => ({
-								value: choice.value,
-								label: choice.name,
-							}))}
-							onChange={setEffort}
-						/>
-					</div>
-				)}
+				<textarea
+					className={s.prompt}
+					value={text}
+					aria-label={t(locale, 'What to do')}
+					placeholder={t(locale, 'What to do')}
+					data-new-task-text
+					onChange={(event) => setText(event.target.value)}
+				/>
+			</div>
+			<div className={s.choices}>
 				{error !== null && (
 					<Caption className={s.error}>
 						{/* spec/remote-access-and-mobile#remote-button: a translated line; the host's own words stay in the tooltip. */}
 						<span title={error || undefined}>{t(locale, 'The task could not be created.')}</span>
 					</Caption>
 				)}
+				{models.length > 0 && (
+					<PickRow
+						icon={<Glyph name={provider === 'claude' ? 'claude' : 'openai'} size={18} />}
+						name={t(locale, 'Model')}
+						shown={modelName}
+						value={`${provider}/${chosenModel ?? ''}`}
+						options={models.map((item) => ({
+							value: `${item.provider}/${item.value}`,
+							name: `${item.provider === 'claude' ? 'Claude' : 'Codex'} · ${item.name}`,
+						}))}
+						onChange={(value) => {
+							const [nextProvider, ...rest] = value.split('/');
+							setProvider(nextProvider as AgentProvider);
+							setModel(rest.join('/'));
+							setEffort(null);
+						}}
+					/>
+				)}
+				{effortOption && (
+					<PickRow
+						icon={<Glyph name="effort" size={18} />}
+						name={t(locale, 'Effort')}
+						shown={
+							effortOption.choices.find((choice) => choice.value === chosenEffort)?.name ??
+							chosenEffort ??
+							''
+						}
+						value={chosenEffort ?? ''}
+						options={effortOption.choices}
+						onChange={setEffort}
+					/>
+				)}
 			</div>
-			<span className={s.space} />
-			<div className={s.footer} data-size="xl">
+			<div className={s.start} data-size="xl">
 				<Button
 					appearance="primary"
 					className={s.wide}
@@ -492,5 +478,39 @@ export function NewTaskSheet({
 				</Button>
 			</div>
 		</Sheet>
+	);
+}
+/** What it is over what is chosen; the whole row opens the phone's own picker. */
+function PickRow({
+	icon,
+	name,
+	shown,
+	value,
+	options,
+	onChange,
+}: {
+	icon: ReactNode;
+	name: string;
+	shown: string;
+	value: string;
+	options: readonly { value: string; name: string }[];
+	onChange(value: string): void;
+}) {
+	return (
+		<label className={s.pick}>
+			{icon}
+			<span>
+				<small>{name}</small>
+				<b className="ell">{shown}</b>
+			</span>
+			<Icon name="chevr" size={14} />
+			<select aria-label={name} value={value} onChange={(event) => onChange(event.target.value)}>
+				{options.map((option) => (
+					<option key={option.value} value={option.value}>
+						{option.name}
+					</option>
+				))}
+			</select>
+		</label>
 	);
 }

@@ -1,17 +1,17 @@
 /*
  * spec/remote-access-and-mobile#phone-app: the phone's base — the desktop's tokens (tokens.css) and three of its own, the touch scale of the control
- * system (spec/appearance#control-scale) and the body: 15 px text, one side margin of 16 for every screen.
+ * system (spec/appearance#control-scale) and the body: 15 px text, one side margin (--gutter): 20 on a screen, 16 in a sheet.
  */
 @import '../renderer/tokens.css';
 
 :root[data-touch] {
 	--safe-top: env(safe-area-inset-top, 0px);
 	--safe-bottom: env(safe-area-inset-bottom, 0px);
-	--gutter: 16px;
-	/* spec/appearance#control-scale in touch sizes: L 44 (rows, buttons, fields), XL 50 (the sheet's main action, a pill). */
+	--gutter: 20px;
+	/* spec/appearance#control-scale in touch sizes: L 44 (rows, buttons, fields), XL 50 (the sheet's main action). */
 	--control-h-l: 44px;
 	--control-px-l: 16px;
-	--control-r-l: 12px;
+	--control-r-l: 11px;
 	--control-fs-l: 15px;
 	--control-icon-l: 20px;
 	--control-gap-l: 8px;
@@ -21,8 +21,8 @@
 	--control-seg-r-l: 8px;
 	--control-h-xl: 50px;
 	--control-px-xl: 18px;
-	--control-r-xl: 25px;
-	--control-fs-xl: 17px;
+	--control-r-xl: 13px;
+	--control-fs-xl: 16px;
 	--control-icon-xl: 20px;
 	--control-gap-xl: 8px;
 	--control-seg-r-xl: 10px;
@@ -30,7 +30,7 @@
 	/* spec/remote-access-and-mobile#phone-task-tools: the diff's text (`ui/DiffCode`) at the phone's scale; the computer sets these from its typography. */
 	--diff-family: var(--mono-family);
 	--diff-size: 12.5px;
-	--diff-line: 19px;
+	--diff-line: 22px;
 	--diff-ligatures: none;
 }
 /* The keyboard covers the home indicator: no safe-area inset left between the keyboard and the composer or a sheet. */
@@ -46,7 +46,7 @@
 	--c-fw-solid: 600;
 }
 /* Tokens the computer has no use for: a solid face for what lies on the sheet, the swipe's archive (iOS gray). The sheet
-   itself, its scrim and the bottom bar are the computer's glass (--pop, --modal-scrim, --glass). */
+   itself, its scrim are the computer's (--pop, --modal-scrim). */
 :root[data-touch] {
 	--swipe-archive: #8e8e93;
 	--sheet: #ffffff;
@@ -68,10 +68,10 @@ html[data-touch] body {
 	-webkit-tap-highlight-color: transparent;
 }
 html[data-touch] body {
-	font-family: -apple-system, 'SF Pro Text', system-ui, sans-serif;
+	font-family: var(--ui-family);
 	font-size: 15px;
-	line-height: 1.34;
-	letter-spacing: -0.1px;
+	line-height: 1.4;
+	letter-spacing: normal;
 }
 html[data-touch] #root {
 	height: 100%;
@@ -115,12 +115,12 @@ html[data-touch] button[data-variant='solid']:active:not(:disabled) {
 html[data-touch] button[data-variant]:disabled {
 	opacity: 0.45;
 }
-/* Segments and the switch in the touch look: a 38 px --tint track of radius 10, 34 px segments of radius 8, the raised one
+/* Segments and the switch in the touch look: a 40 px --tint track of radius 10, 34 px segments of radius 8, the raised one
    on --segment-on and its shadow as on the computer. */
 html[data-touch] [role='radiogroup'][data-size='l'] {
 	--c-seg-r: 8px;
-	height: 38px;
-	padding: 2px;
+	height: 40px;
+	padding: 3px;
 	gap: 2px;
 }
 html[data-touch] [role='radiogroup'][data-size='l'] > button {

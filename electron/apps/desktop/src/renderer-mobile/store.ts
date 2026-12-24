@@ -53,7 +53,7 @@ type State = {
 	syncedAt: number | null;
 	quota: QuotaSnapshot | null;
 	/** spec/remote-access-and-mobile#phone-sections: the machine's modules that have a section here, and what each holds while it is on (null — not read yet). */
-	modules: Record<SectionModule, boolean>;
+	modules: Record<SectionModule | 'prs', boolean>;
 	notes: NoteSummary[] | null;
 	schedules: ScheduleSummary[] | null;
 	bots: BotsState | null;
@@ -87,7 +87,7 @@ export const useMobile = create<State>((set, get) => ({
 	workspace: null,
 	syncedAt: null,
 	quota: null,
-	modules: { notes: false, schedules: false, bots: false, todo: false },
+	modules: { notes: false, schedules: false, bots: false, todo: false, prs: false },
 	notes: null,
 	schedules: null,
 	bots: null,

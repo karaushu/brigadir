@@ -1,15 +1,4 @@
-import {
-	isPRAgent,
-	draftCount,
-	findingCount,
-	reviewGroups,
-	t,
-	taskPRStageText,
-	type Locale,
-	type MessageKey,
-	type PRQueueEntry,
-	type PRQueueGroup,
-} from '@brigadir/core';
+import { reviewGroups, type Locale, type PRQueueEntry } from '@brigadir/core';
 import type { BoardPR } from './ProjectPRs';
 import { useBotDirectory } from './bots-data';
 import { Avatar } from './ui/Avatar';
@@ -17,60 +6,11 @@ import { Glyph } from './ui/Glyph';
 import { author, ChecksGlyph } from './ui/PRRow';
 import { PRStateGlyph } from './ui/PRGlyphs';
 import { BotIcon } from './ui/ProjectIcon';
-import { QueueRow, type QueueTone } from './ui/QueueRow';
-import { reviewReason } from './review-reason';
+import { QueueRow } from './ui/QueueRow';
+import { queueReason } from './pr-queue-view';
 import s from './PRQueueRow.module.css';
 
 export type QueueEntry = PRQueueEntry<BoardPR>;
-/** spec/pull-requests-and-ci#pr-queue «Why»: the reason in words and its colour. */
-export function queueReason(
-	locale: Locale,
-	{ group, reason, item }: QueueEntry
-): { text: string; detail: string; tone: QueueTone } {
-	const tone = group === 'needs' ? 'you' : group === 'progress' ? 'live' : 'quiet';
-	switch (reason.kind) {
-		case 'bot': {
-			const { row } = reason,
-				said = ['fixing', 'drafts'].includes(row.state) || !row.open;
-			return {
-				text: reviewReason(locale, row),
-				detail: said ? '' : findingCount(locale, row.open),
-				tone: row.state === 'ready' ? 'good' : tone,
-			};
-		}
-		case 'question':
-			return {
-				text: t(locale, 'The agent has a question'),
-				detail: isPRAgent(reason.task) ? '' : reason.task.title,
-				tone,
-			};
-		case 'agent':
-			return {
-				text: t(locale, 'The agent is working'),
-				detail: isPRAgent(reason.task) ? '' : reason.task.title,
-				tone,
-			};
-		case 'drafts':
-			return {
-				text: t(locale, 'Your review is not sent'),
-				detail: reason.count ? draftCount(locale, reason.count) : '',
-				tone,
-			};
-		case 'review':
-			return { text: t(locale, 'Waiting for your review'), detail: '', tone };
-		case 'closed':
-			return { text: t(locale, 'Closed'), detail: '', tone };
-		case 'stage': {
-			// Someone else's PR that GitHub would merge: the merge is its author's.
-			const foreign = reason.pr.stage === 'ready' && !item.pr.mine;
-			return {
-				text: foreign ? t(locale, 'Waiting for author') : taskPRStageText(locale, reason.pr),
-				detail: foreign ? taskPRStageText(locale, reason.pr) : '',
-				tone: reason.pr.stage === 'ready' && item.pr.mine ? 'good' : tone,
-			};
-		}
-	}
-}
 /** Who moves the PR now: the bot, the agent, or its author. */
 export function QueueMark({ entry, size = 20 }: { entry: QueueEntry; size?: 20 | 28 }) {
 	const { bots } = useBotDirectory(),
@@ -150,10 +90,3 @@ export function PRQueueRow({
 		/>
 	);
 }
-export const queueGroupLabels = {
-	needs: 'Needs you',
-	progress: 'In progress',
-	waiting: 'Waiting on others',
-	drafts: 'Drafts',
-	done: 'Done (PRs)',
-} as const satisfies Record<PRQueueGroup, MessageKey>;

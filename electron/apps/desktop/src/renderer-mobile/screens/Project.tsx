@@ -106,7 +106,6 @@ export function Project({
 					pr ? (
 						<NavIcon
 							icon="link"
-							quiet
 							label={t(locale, 'Open on GitHub')}
 							disabled={!linkRepo(prs?.value ?? null, prRepo)}
 							onClick={() => openPulls(projectId, linkRepo(prs?.value ?? null, prRepo))}
@@ -115,13 +114,11 @@ export function Project({
 						<>
 							<NavIcon
 								icon={view === 'board' ? 'list' : 'board'}
-								quiet
 								label={`${t(locale, 'Project view')}: ${t(locale, view === 'board' ? 'List' : 'Board').toLocaleLowerCase(locale)}`}
 								onClick={toggle}
 							/>
 							<NavIcon
 								icon="filter"
-								quiet
 								label={t(locale, 'Filter by status')}
 								dot={filter ? 'var(--accent)' : null}
 								onClick={() => openSheet({ kind: 'filter' })}

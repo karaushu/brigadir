@@ -718,23 +718,16 @@ export function TaskView({
 		underChat = chatVisible && bottomUnderChat && !!bottom;
 	const fromBottom = (from: { group: string }) => !!bottom && from.group === bottom.id;
 	const workRoot = underChat && groups.root.kind === 'split' ? groups.root.first : groups.root;
-	// spec/task-window-workspace#tabs-in-the-toolbar: the first group's strip is drawn in the toolbar's slot; it scrolls under faded edges and
-	// counts the tabs past them.
+	// spec/task-window-workspace#tabs-in-the-toolbar: the first group's strip is drawn in the toolbar's slot; it scrolls under faded edges.
 	const headGroup =
 			middleShown && !(mainTree && workTabs.length === 0) ? groupLeaves(workRoot)[0]! : null,
-		[tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null),
-		[hiddenTabs, setHiddenTabs] = useState(0);
+		[tabsSlot, setTabsSlot] = useState<HTMLElement | null>(null);
 	// Opened, closed and renamed tabs change what the strip asks for without the toolbar resizing.
 	useLayoutEffect(
 		() => measureToolbar.current(),
 		[toolbarKey, toolbarLabels, middleShown, headGroup?.documents, tabsSlot]
 	);
-	const headStrip = useTabStrip(
-		headGroup?.activeDocument,
-		'[aria-selected=true]',
-		true,
-		setHiddenTabs
-	);
+	const headStrip = useTabStrip(headGroup?.activeDocument, '[aria-selected=true]', true);
 	const setSurface = (surface: 'chat' | 'diff' | 'editor') => setTask({ surface });
 	/** spec/chat#streaming-cost: no streamed text, so a streaming reply leaves the task view alone. */
 	const [records, setRecords] = useState<EventRecord[]>([]);
@@ -3103,7 +3096,6 @@ export function TaskView({
 				)}
 				{strip}
 				{tools}
-				{hiddenTabs > 0 && <TabsMenu locale={locale} hidden={hiddenTabs} groups={allTabs()} />}
 			</div>
 		) : (
 			strip
@@ -3479,7 +3471,7 @@ export function TaskView({
 							className={styles.tabsSlot}
 							data-toolbar-tabs
 							data-beside={(chatVisible && middleShown) || undefined}>
-							{!middleShown && <TabsMenu locale={locale} hidden={null} groups={allTabs()} />}
+							{!middleShown && <TabsMenu locale={locale} groups={allTabs()} />}
 						</div>
 					)}
 					{/* spec/search-menus-and-commands#project-commands, spec/task-window-workspace#work-area: title · Search · tabs · Commands · Agents · Tools · Layout; Commands and Agents leave for «…». */}

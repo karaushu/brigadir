@@ -16,16 +16,14 @@ export type TabsMenuRow = {
 	run(): void;
 };
 /**
- * spec/task-window-workspace#tabs-in-the-toolbar: every tab of the work area behind one button — `N more` after a strip that
- * hides tabs past its edges, `N tabs` in the place of a hidden work area.
+ * spec/task-window-workspace#tabs-in-the-toolbar: every tab of a hidden work area behind one button in
+ * the strip's place.
  */
 export function TabsMenu({
 	locale,
-	hidden,
 	groups,
 }: {
 	locale: Locale;
-	/** Tabs out of the strip's view; null — the work area itself is hidden. */ hidden: number | null;
 	groups: { id: string; rows: TabsMenuRow[] }[];
 }) {
 	const [open, setOpen] = useState(false),
@@ -45,21 +43,12 @@ export function TabsMenu({
 				),
 			}))
 			.filter((group) => group.rows.length > 0);
-	const text =
-		hidden === null
-			? tabCount(locale, rows.length)
-			: t(locale, '{count} more (tabs)').replace(
-					'{count}',
-					new Intl.NumberFormat(locale).format(hidden)
-				);
-	const note =
-		hidden !== null
-			? null
-			: agent
-				? t(locale, 'Agent in the browser')
-				: dirty
-					? t(locale, 'Unsaved changes in a tab')
-					: null;
+	const text = tabCount(locale, rows.length);
+	const note = agent
+		? t(locale, 'Agent in the browser')
+		: dirty
+			? t(locale, 'Unsaved changes in a tab')
+			: null;
 	const close = () => {
 		setOpen(false);
 		setQuery('');
@@ -72,10 +61,10 @@ export function TabsMenu({
 		<>
 			<Button
 				ref={anchor}
-				size={hidden === null ? 'm' : 's'}
-				variant={hidden === null ? 'soft' : 'ghost'}
+				size="m"
+				variant="soft"
 				className={styles.button}
-				data-tabs-menu={hidden === null ? 'all' : 'more'}
+				data-tabs-menu
 				aria-label={`${text}${note ? ` · ${note}` : ''}`}
 				title={t(locale, 'All tabs')}
 				aria-haspopup="dialog"

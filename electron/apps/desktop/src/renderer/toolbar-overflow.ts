@@ -86,14 +86,12 @@ export const defaultToolbarWidths: ToolbarWidths = {
 };
 /** The tabs' width a button gives way for (spec/task-window-workspace#tabs-in-the-toolbar); with nothing left to give way they go down to their CSS minimum. */
 export const toolbarTabsWish = 320;
-/** What the tabs' slot asks for: its tabs at their full width, `+ ▾` and the pinned Chat tab, up to the wish. The list of the tabs past
- *  an edge does not count, or its coming would call itself back. */
+/** What the tabs' slot asks for: its tabs at their full width, `+ ▾` and the pinned Chat tab, up to the wish. */
 export function tabsWish(slot: HTMLElement): number {
 	const strip = slot.querySelector<HTMLElement>('[role=tablist]');
 	if (!strip) return slot.firstElementChild?.getBoundingClientRect().width ?? 0;
 	let width = 0;
-	for (const child of strip.children)
-		if (!child.matches('[data-tabs-menu]')) width += child.scrollWidth + 4;
+	for (const child of strip.children) width += child.scrollWidth + 4;
 	return Math.min(toolbarTabsWish, width);
 }
 const order: CommandsSize[] = ['full', 'compact', 'minimal'];

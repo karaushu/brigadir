@@ -432,13 +432,17 @@
 }
 
 /* ——— spec/task-window-workspace#tabs-in-the-toolbar: the first group's row in the task toolbar. ———
-   No height or hairline of its own: the toolbar has both. `+ ▾` and `N more` follow the run and never scroll. */
+   No height or hairline of its own: the toolbar has both. `+ ▾` follows the run and never scrolls. */
 .documents.inToolbar {
 	flex: 1;
 	min-width: 0;
 	height: 100%;
 	padding: 0;
 	box-shadow: none;
+}
+/* The gaps between the tabs scroll them too, they do not drag the window. */
+.inToolbar > .run {
+	-webkit-app-region: no-drag;
 }
 .inToolbar > :not(.run) {
 	flex: none;

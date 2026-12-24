@@ -295,7 +295,7 @@ Right-click on code, or `⇧F10` from the keyboard, opens a native menu built in
 | `Preview` | `md-preview` | the rendered document only |
 
 - It uses the shared `Segments` component: hover over the whole segment, ←/→ to switch. Tooltips include the shortcut (`Code · ⇧⌘V`); `Side by side` shows only its name.
-- When the editor column is narrower than 440 px, the labels hide and the glyphs remain, with the same accessible names.
+- The segments are icons only at every width, as in the diff's layout switch; their names are in the tooltips and accessible names.
 - In `Side by side` the side you scroll leads, and the other moves to the same source line. Preview blocks carry `data-line` from markdown-it's token map.
 
 **Preview rendering.**

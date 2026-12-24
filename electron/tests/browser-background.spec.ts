@@ -265,7 +265,7 @@ test('spec/browser-and-simulator#background the agent works with the browser of 
 		// The person opens the task: the same page, in the same state, without a reload. The agent's tab did not
 		// show the hidden work area (spec/task-window-workspace#empty-work-area): the toolbar counts the tab, and the person turns it on.
 		await back.click();
-		await expect(page.locator('[data-tabs-menu=all]')).toHaveText('1 tab');
+		await expect(page.locator('[data-tabs-menu]')).toHaveText('1 tab');
 		await showWorkArea(page);
 		await expect
 			.poll(() =>

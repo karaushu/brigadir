@@ -1,4 +1,4 @@
-/* spec/task-window-workspace#tabs-in-the-toolbar: the button after the strip (S) or in its place (M), and its list. */
+/* spec/task-window-workspace#tabs-in-the-toolbar: the button in the strip's place, and its list. */
 .button {
 	flex: none;
 	gap: 6px;

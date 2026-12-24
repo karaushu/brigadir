@@ -170,7 +170,7 @@ test('Layout: three switches, ⌘1–⌘3 in View ▸ Layout, all may go, the pa
 		await expect(page.getByRole('tab', { name: 'a.ts', exact: true })).toBeVisible();
 		await switchOf(page, 'work').click();
 		await expect(page.locator('[data-work-area]')).toHaveCount(0);
-		await expect(page.locator('[data-tabs-menu=all]')).toHaveText('1 tab');
+		await expect(page.locator('[data-tabs-menu]')).toHaveText('1 tab');
 		// ▾: the three with ticks, Show all, Reset column widths.
 		await page.locator('[data-switches] [data-menu]').click();
 		const menu = page.getByRole('menu', { name: 'Layout', exact: true });

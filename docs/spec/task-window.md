@@ -50,7 +50,7 @@ Order, left to right:
 | --- | --- |
 | Title block | `h1` task title, 13 / 600, `min-width` 70, ellipsis, 12 px clear of the buttons; 2 px under it the second line, 11 / 14 ([repo line](#repo-line)). Main tree: project name, then `main tree · <repo>` |
 | `Search Everywhere` (`⇧⌘K`) · rule | a 28 px circle in `--fg2`, then a 1 × 16 `--line` rule while the tabs follow; with the chat as a column beside the work area the title and Search take the chat's width and the columns' border stands in the rule's place |
-| Tabs | the first group's tab strip and `All tabs`, taking the free width ([Tabs in the toolbar](task-window-workspace.md#tabs-in-the-toolbar)) |
+| Tabs | the first group's tab strip, or `N tabs` while the work area is hidden, taking the free width ([Tabs in the toolbar](task-window-workspace.md#tabs-in-the-toolbar)) |
 | Commands | project commands capsule (`ui/SegmentGroup`), [Search, menus and commands](search-menus-and-commands.md) |
 | `Agents in work` | 4 px further from the capsule. `activity` glyph and count, a 28 px pill in `--fg`, 13 / 500. Someone waiting: a 6 px `--amber` dot at the glyph's top-right, ringed 1.5 px in `--strip-bg`; the button stays neutral; open: `accent-soft` / `accent`. Popup: [Tasks](tasks.md) |
 | `…` | only when a button left the toolbar ([narrow toolbar](#narrow-toolbar)) |

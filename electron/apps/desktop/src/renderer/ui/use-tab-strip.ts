@@ -18,13 +18,9 @@ function stripItem(strip: HTMLElement, node: HTMLElement) {
 export function useTabStrip(
 	active: string | null | undefined,
 	selector = '[aria-selected=true]',
-	fade = false,
-	/** How many tabs stand past an edge (`N more`, spec/task-window-workspace#tabs-in-the-toolbar); with `fade`. */
-	onHidden?: (count: number) => void
+	fade = false
 ) {
 	const latest = useRef<(instant?: boolean) => void>(() => {});
-	const hidden = useRef(onHidden);
-	hidden.current = onHidden;
 	const strip = useRef<HTMLElement | null>(null),
 		detach = useRef<(() => void) | null>(null);
 	const ref = useCallback(
@@ -40,16 +36,6 @@ export function useTabStrip(
 				const value = start && end ? 'both' : start ? 'start' : end ? 'end' : null;
 				if (value) node.dataset.fade = value;
 				else delete node.dataset.fade;
-				if (!hidden.current) return;
-				// A tab counts as hidden once less than half of it shows.
-				const box = node.getBoundingClientRect();
-				let count = 0;
-				for (const child of node.querySelectorAll('[data-document-tab]')) {
-					const tab = child.getBoundingClientRect(),
-						seen = Math.min(tab.right, box.right) - Math.max(tab.left, box.left);
-					if (seen < tab.width / 2) count++;
-				}
-				hidden.current(count);
 			};
 			// The tabs' widths change with their counts and the strip's with the row: both move the edges. A strip that got narrower
 			// (its neighbours came in, the window shrank) keeps the active tab in view; one the person scrolled stays where it is.

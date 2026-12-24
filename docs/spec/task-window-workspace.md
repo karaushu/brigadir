@@ -31,17 +31,15 @@ in any group.
 
 - The first group is the leftmost, topmost one of the work area as shown (without the group under the chat). Every
   other group keeps its strip over its own document.
-- The strip has no hairline of its own. Its tabs scroll under faded edges, and `+ ▾` stands after them and never scrolls
+- The strip has no hairline of its own. Tabs that do not fit scroll sideways under faded edges ([tab strips](task-window.md#tab-strips)), and `+ ▾` stands after them and never scrolls
   away. In two columns the pinned `Chat` tab and its divider stand before them.
 - With the chat as a column beside the work area, the title and Search take the chat's width, so the tabs start over the
   work area; a half-pixel `--line` continues the border between the two up to the top of the window. When the toolbar is
   too narrow for that, the title gives way first.
-- The strip asks for the width of its tabs, up to 320 px. Below 200 px `+ ▾` leaves it (Tools opens the same things), and at
-  the narrowest only `N more` is left. Where nothing is open the title takes its place.
+- The strip asks for the width of its tabs, up to 320 px. Below 200 px `+ ▾` leaves it (Tools opens the same things). Where nothing is open the title takes its place.
 
-**All tabs.** `N more` stands after `+ ▾` while N tabs are scrolled out of view. While the work area is hidden, `N tabs`
-stands in the strip's place, with an accent dot when the agent acts in one of them, else a `--fg2` dot when one is
-unsaved. Both open the same list: a search field and every tab of the work area, with its icon, its folder and its
+**All tabs.** While the work area is hidden, `N tabs` stands in the strip's place, with an accent dot when the agent acts
+in one of them, else a `--fg2` dot when one is unsaved. It opens a list: a search field and every tab of the work area, with its icon, its folder and its
 unsaved dot. With several groups a section per group. A choice shows the work area with that tab. `↓` goes from the field
 to the list, `Enter` in the field opens the first match.
 

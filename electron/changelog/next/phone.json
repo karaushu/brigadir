@@ -1,0 +1,13 @@
+{
+	"kind": "new",
+	"main": true,
+	"glyph": "mobile",
+	"en": {
+		"title": "New phone version",
+		"text": "Tabs at the bottom, pull requests of all projects, project files and full-page task creation."
+	},
+	"uk": {
+		"title": "Нова версія для телефона",
+		"text": "Вкладки внизу, pull requests усіх проєктів, файли проєкту й нова задача на всю сторінку."
+	}
+}

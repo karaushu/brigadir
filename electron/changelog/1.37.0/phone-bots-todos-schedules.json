@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "mobile",
+	"en": {
+		"title": "Bots, to-dos and schedules on the phone",
+		"text": "The phone shows what bots wait for, to-do lists and schedules. You can answer, check off and run them there."
+	},
+	"uk": {
+		"title": "Боти, справи й розклади на телефоні",
+		"text": "Телефон показує, на що чекають боти, списки справ і розклади. Там само можна відповісти, позначити чи запустити."
+	}
+}

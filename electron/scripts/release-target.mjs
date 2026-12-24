@@ -3,7 +3,7 @@
 // `repo=<owner>/<repo>`. Needs no installed dependencies.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { releasesRepo, workspace } from '../packaging/electron-builder.config.mjs';
+import { checkChangelog, releasesRepo, workspace } from '../packaging/electron-builder.config.mjs';
 
 const tag = process.argv[2] ?? '';
 try {
@@ -14,6 +14,7 @@ try {
 		throw new Error(
 			`The tag ${JSON.stringify(tag)} is not v${version}, the version of apps/desktop/package.json. Tag the chore(release) commit that sets the version.`
 		);
+	checkChangelog();
 	const { owner, repo } = releasesRepo({ publishing: true });
 	console.log(`repo=${owner}/${repo}`);
 } catch (error) {

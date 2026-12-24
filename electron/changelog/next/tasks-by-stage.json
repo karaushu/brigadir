@@ -1,0 +1,13 @@
+{
+	"kind": "new",
+	"main": true,
+	"glyph": "tasks",
+	"en": {
+		"title": "Tasks by stage",
+		"text": "The sidebar groups tasks by status. The project screen shows the route of each task and who works on it: you or a bot."
+	},
+	"uk": {
+		"title": "Задачі за етапами",
+		"text": "Сайдбар групує задачі за станом. Екран проєкту показує маршрут кожної задачі й хто над нею працює: ти чи бот."
+	}
+}

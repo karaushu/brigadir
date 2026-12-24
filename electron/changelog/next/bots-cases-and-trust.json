@@ -1,0 +1,13 @@
+{
+	"kind": "new",
+	"main": true,
+	"glyph": "bots",
+	"en": {
+		"title": "Bots: cases and trust",
+		"text": "Everything that waits for your decision is in one queue. For each action you choose if the bot asks first, and set daily limits."
+	},
+	"uk": {
+		"title": "Боти: справи й довіра",
+		"text": "Усе, що чекає на твоє рішення, в одній черзі. Для кожної дії можна вибрати, чи бот питає, і задати денні ліміти."
+	}
+}

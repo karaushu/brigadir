@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "agent-permission",
+	"en": {
+		"title": "Stop before risky commands",
+		"text": "Brigadir holds a merge, a deploy and other stop-list commands it recognizes until you allow them."
+	},
+	"uk": {
+		"title": "Зупинка перед ризикованими командами",
+		"text": "Brigadir затримує мердж, деплой та інші розпізнані команди стоп-листа, доки ти не дозволиш."
+	}
+}

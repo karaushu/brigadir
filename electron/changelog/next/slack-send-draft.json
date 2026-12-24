@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "slack",
+	"en": {
+		"title": "Send a Slack draft at once",
+		"text": "A prepared reply goes to Slack with one click, without editing."
+	},
+	"uk": {
+		"title": "Чернетка в Slack одним кліком",
+		"text": "Підготовлену відповідь можна надіслати в Slack одразу, без редагування."
+	}
+}

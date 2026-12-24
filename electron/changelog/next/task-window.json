@@ -1,0 +1,13 @@
+{
+	"kind": "new",
+	"main": true,
+	"glyph": "layout-two-panel",
+	"en": {
+		"title": "New task window",
+		"text": "Tabs stand in the title bar. With the chat hidden, one line shows what the agent does and lets you answer it."
+	},
+	"uk": {
+		"title": "Нове вікно задачі",
+		"text": "Вкладки стоять у рядку заголовка. Коли чат приховано, один рядок показує, що робить агент, і дає йому відповісти."
+	}
+}

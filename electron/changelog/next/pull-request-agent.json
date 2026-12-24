@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "chat",
+	"en": {
+		"title": "One agent per pull request",
+		"text": "Reviews, questions, fixes and conflicts go to one chat beside the pull request."
+	},
+	"uk": {
+		"title": "Один агент на PR",
+		"text": "Ревʼю, питання, виправлення й конфлікти йдуть в один чат поруч із PR."
+	}
+}

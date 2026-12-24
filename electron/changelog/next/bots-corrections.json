@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "undo",
+	"en": {
+		"title": "Correct and undo what a bot did",
+		"text": "Tell a bot what was not right, and it proposes a rule for next time. You can delete its message or archive its task."
+	},
+	"uk": {
+		"title": "Виправити й скасувати дію бота",
+		"text": "Скажи боту, що було не так, і він запропонує правило на майбутнє. Його повідомлення можна видалити, а задачу архівувати."
+	}
+}

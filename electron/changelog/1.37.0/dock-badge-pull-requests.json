@@ -1,0 +1,12 @@
+{
+	"kind": "improved",
+	"glyph": "bell",
+	"en": {
+		"title": "Pull requests in the Dock badge",
+		"text": "The badge also counts tasks whose pull request waits for you: a merge, conflicts, failed checks or requested changes."
+	},
+	"uk": {
+		"title": "Pull requests у лічильнику на іконці",
+		"text": "Лічильник рахує й задачі, чий PR чекає на тебе: мердж, конфлікти, помилки checks або запит на зміни."
+	}
+}

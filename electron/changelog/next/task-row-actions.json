@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "pin",
+	"en": {
+		"title": "Actions on a swipe",
+		"text": "Move a task in the sidebar to the left to pin, complete, archive or delete it."
+	},
+	"uk": {
+		"title": "Дії свайпом",
+		"text": "Посунь задачу в сайдбарі ліворуч, щоб закріпити, завершити, архівувати чи видалити її."
+	}
+}

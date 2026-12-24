@@ -431,6 +431,12 @@ Brigadir updates itself from the GitHub Releases of its public repository, so th
 - The version is `version` in `apps/desktop/package.json`, currently `1.0.0`. Every build handed to people gets a new semver version: any new feature → minor (`1.X+1.0`), fixes only → patch (`1.X.Y+1`), decided from `git log v<previous>..HEAD` (`feat` vs `fix`). Whoever builds packages bumps it in a `chore(release): X.Y.Z` commit on the main branch and tags `vX.Y.Z`; agents in branches never change it.
 - About Brigadir shows the app version (`app.setAboutPanelOptions({ applicationVersion: app.getVersion() })`); the build number is `dev` in the dev copy and the commit count in packages.
 
+<a id="changelog"></a>
+### Changelog
+
+- `electron/changelog/` holds what changed for the person who uses the app, one JSON file per change: `next/` for changes not released yet, `X.Y.Z/` for a released version. An entry has a kind (`new`, `improved`, `fixed`), a glyph, a title and a text in English and Ukrainian, and `main` for the few changes that define the version (`ChangeEntry`, `core/changelog.ts`).
+- A release renames `next/` to its version; publishing is refused while `next/` holds entries. Minor fixes have no entry. The rules for writing one: [electron/changelog/README.md](../../electron/changelog/README.md).
+
 <a id="performance"></a>
 ## Performance rules and limits
 

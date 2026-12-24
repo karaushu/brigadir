@@ -1,7 +1,7 @@
 // spec/architecture-and-platform#packaging: electron-builder configuration for the release build. `scripts/dist.mjs` stages the app and calls
 // `builderConfig()`; nothing here reads the dev runtime of `scripts/desktop-runtime.mjs` (spec/architecture-and-platform#macos-package).
 import { execFileSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const packaging = dirname(fileURLToPath(import.meta.url));
@@ -52,6 +52,15 @@ export function releasesRepo({ publishing = false } = {}) {
 			`apps/desktop/package.json: "releases" is still the placeholder ${releasesPlaceholder}. Set it to the public releases repository before publishing (docs/guides/releasing.md).`
 		);
 	return { owner: match[1], repo: match[2], placeholder: value === releasesPlaceholder };
+}
+/** spec/architecture-and-platform#changelog: a release takes every entry of `changelog/next` into its version's folder. */
+export function checkChangelog() {
+	const next = join(workspace, 'changelog/next');
+	const left = existsSync(next) ? readdirSync(next).filter((name) => name.endsWith('.json')) : [];
+	if (left.length)
+		throw new Error(
+			`changelog/next still holds ${left.length} entries. Rename it to the version being released (docs/guides/releasing.md).`
+		);
 }
 /**
  * spec/architecture-and-platform#auto-update: GitHub Releases of the public releases repository. electron-builder writes `app-update.yml` into the

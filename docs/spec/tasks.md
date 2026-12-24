@@ -49,7 +49,7 @@ Task-directory files: `task.json`, `events.jsonl` (normalized journal), `host.js
 | `interrupted` | Stopped by the person. |
 | `failed` | Start, preparation or agent failure. |
 | `rate-limited` | Subscription limit hit; resumes at reset. |
-| `completed` | The person marked it completed (menu / swipe), or [the merge of its pull request](#merge-completes) did. |
+| `completed` | The person marked it completed (menu / [row actions](#row-actions)), or [the merge of its pull request](#merge-completes) did. |
 
 Rules:
 
@@ -512,7 +512,7 @@ Hide finished tasks without losing anything.
 <a id="archive-actions"></a>
 ### Archiving and restoring
 
-- Archivable (`canArchive`): status in `done`, `completed`, `interrupted`, `failed`, `backlog`; not in the launch queue; no descendant `working`, `needs-you`, `preparing`, `queued`, `rate-limited`; not the main tree. Otherwise the menu item and shortcut are disabled (`Cannot archive while the agent is working.`) and the swipe does nothing.
+- Archivable (`canArchive`): status in `done`, `completed`, `interrupted`, `failed`, `backlog`; not in the launch queue; no descendant `working`, `needs-you`, `preparing`, `queued`, `rate-limited`; not the main tree. Otherwise the menu item and shortcut are disabled (`Cannot archive while the agent is working.`) and the [row actions](#row-actions) have neither Archive nor Mark completed.
 - Archiving takes the task with its descendants, stops the host (`stopForRemoval`) and the task browser; journal, snapshots and drafts stay; nothing goes to the Trash; no confirmation.
 - Worktree: clean → removed like `Remove worktree…` (`worktree: 'removed'`); with uncommitted changes → **kept** (`worktree: 'kept'`, `uncommitted: N`, amber mark in the row); no worktree → `'none'`.
 - Restore (`Restore`, `Restore from archive`) clears `archived` on the task and descendants and restores each status. The worktree is not recreated immediately; normal preparation recreates it when the task continues (branch from `worktree-released.json`).
@@ -524,9 +524,38 @@ Entry points:
 | --- | --- |
 | File ▸ `Archive task` | `⌃⌘A` (Windows/Linux `Ctrl+Alt+Shift+A`); always in the menu bar, disabled without an archivable open task |
 | Card menu | `Archive ⌃⌘A` before `Delete task…` |
-| Sidebar swipe | Two-finger swipe left on a card (`swipeAction`): completed/backlog → archive (accent); in progress with no agent at work (`done`, `interrupted`, `failed`, not queued, no busy descendant) → complete (`--green`, `boards.move(key, 'completed')`). Partial swipe reveals the 92 px action; its label is dimmed and slightly smaller until the swipe reaches 92 px, then it is armed (full opacity and size). The action runs at gesture end when the swipe reached 92 px or ended in a flick (> 0.11 px/ms over its last 80 ms, at least 24 px). Past 140 px the card follows at a quarter of the distance instead of stopping. Working/waiting/preparing/queued/rate-limited: no swipe. |
+| Sidebar row | A swipe or a drag to the left shows the task's [row actions](#row-actions), with Archive among them when the task can go |
 | Board Completed column | Header `Archive the list` (native dialog with the count: "Keeps tasks and history. Removes clean worktrees; preserves uncommitted changes."), per-card archive button (no question) |
 | Toast | Bottom of the sidebar, 10 px from its edges and 14 px from the bottom, 6 s, in the shared toast's look (`ui/ToastCard`: the popover glass, radius 14, one line): `«<title>» is in the archive` or `“<title>” completed`, with `Restore` (undo; for complete it moves the task back to in progress → `done`) |
+
+<a id="row-actions"></a>
+### Row actions
+
+A sidebar row or crew card moved to the left opens round buttons beside it (`rowActions` in `core`, `TaskSwipe`). They are
+the [task menu](sidebar.md#task-menu)'s own actions under the same names; nothing runs until one is clicked.
+
+| Task | Buttons, left to right |
+| --- | --- |
+| Backlog | `Start task`, `Pin task`, `Archive`, `Delete task…` |
+| In progress, no agent at work (`done`, `interrupted`, `failed`) | `Pin task`, `Mark completed`, `Archive`, `Delete task…` |
+| Agent at work or waiting (`working`, `needs-you`, `preparing`, `queued`) | `Pin task`, `Stop` |
+| `rate-limited`, or an agent works in a task under it | `Pin task` |
+| Completed | `Move to in progress`, `Archive`, `Delete task…` |
+
+- **Ways in.** Two fingers left on a trackpad, or a press and drag to the left with the mouse. A drag starts after 6 px and
+  only when it is more sideways than vertical, so a click still opens the task. The keyboard's way to the same actions is the task
+  menu.
+- **Open or closed.** At the end of the gesture the row stays open when it passed half the buttons' width or ended in a
+  flick to the left (> 0.11 px/ms over the last 80 ms, at least 24 px); otherwise it slides back. Past the buttons it follows
+  at a quarter of the distance, up to 15 px.
+- **Closing.** One row is open at a time. A click on the moved row, a press anywhere else, `Esc`, a move to the right and any of the
+  buttons close it. The click that closes it does not open the task.
+- **Look.** `IconButton` M, `shape="round"`, 6 px apart, 12 px from the edge: `Start task`, `Mark completed` and
+  `Move to in progress` primary, `Delete task…` danger, the rest neutral; glyphs from the menu, except `command-play` for `Start task` and `resume` for `Move to in progress`; a pinned task's button is pressed and says `Unpin task`. The
+  buttons slide in with the row over the sidebar's own background.
+- **Undo.** Mark completed and Archive show the toast with `Restore`. Delete asks first, in the same dialog as the
+  menu, which offers Archive. A failure is an error toast.
+- Main checks `Stop` again: a task with nothing to stop keeps its status.
 
 <a id="auto-archive"></a>
 ### Auto-archive

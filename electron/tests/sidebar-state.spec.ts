@@ -463,9 +463,6 @@ test('completed tasks are quiet rows under a fold row, the quiet tick, hover and
 		await expect(fold).toHaveAttribute('aria-expanded', 'true');
 		await expect(page.locator('aside [data-done-row]')).toHaveCount(4);
 		const box = async (selector: string) => (await page.locator(selector).first().boundingBox())!;
-		// The swipe action of a row takes the row's radius (spec/sidebar#done-rows).
-		await expect(page.locator('aside [data-swipe=c-mid]')).toHaveAttribute('data-row', 'true');
-		await expect(page.locator('aside [data-swipe=turn-a]')).not.toHaveAttribute('data-row');
 		// The tick lines up with the card's mark.
 		expect(Math.round((await box('aside [data-done-row] [role=img]')).x)).toBe(
 			Math.round((await box('aside [data-sidebar-task=turn-a] [role=img]')).x)

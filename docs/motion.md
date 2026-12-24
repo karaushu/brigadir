@@ -62,7 +62,7 @@ The three entrance tokens run for `--motion-enter-time` with `--motion-ease` and
 | Review cards | `ui/ReviewControls.module.css`: actions and drafts use `--motion-reveal` (opacity and clip, the card stays in place); the general note animates `height` over `--motion-travel` with `interpolate-size` |
 | Sidebar reorder | `use-sidebar-order.ts`: rows slide to their new place with the Web Animations API over `--motion-travel` and `--motion-ease-move` |
 | Sidebar attention | `App.module.css`: a 400 ms `ease` wave, the glyph and dot from scale 0.95, the needs-you amber and rings |
-| Archive swipe | `Archive.tsx`: the action label is dimmed until armed; a flick (> 0.11 px/ms, ≥ 24 px) completes; past 140 px the card follows at a quarter |
+| Row actions | `TaskSwipe.tsx`: the row follows the pointer, then settles open or closed by `translate` over `--motion-travel`; the buttons slide with it; past them the row follows at a quarter |
 | Turn rail | `TurnRail.tsx` reads `--motion-fast`; the hover card moves by `transform`, the thumb widens by `clip-path` |
 | Spinners | `brigadir-spin` in `tokens.css` through `--motion-spinner` / `--motion-spinner-ticks`; skeleton pulse 1.4 s in `ui/Loading.module.css` |
 

@@ -164,6 +164,10 @@
 .iconButton[data-variant='ghost']:not([data-shape='auto']) {
 	border-radius: var(--c-ghost-r);
 }
+/* spec/tasks#row-actions: a circle at any size and variant. */
+.iconButton.iconButton[data-shape='round'] {
+	border-radius: 50%;
+}
 /* spec/sidebar#status-filter: a dot over the glyph's top-right corner, ringed in the surface so it reads apart from the glyph. */
 .iconButton[data-dot] {
 	position: relative;

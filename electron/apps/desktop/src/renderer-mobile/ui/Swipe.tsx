@@ -1,16 +1,21 @@
 /**
- * spec/remote-access-and-mobile#phone-task-tools (spec/tasks#archive-actions): a card swiped left shows its action — Complete for a task in work whose
- * agent is idle, Archive for a completed one, nothing while the agent works or waits (core `swipeAction`, the same rule
- * as the computer's trackpad swipe). The action runs on a tap, not at the end of the swipe: a finger is less exact than a
- * trackpad, and the phone has no undo toast. A vertical drag stays the list's scroll.
+ * spec/remote-access-and-mobile#phone-task-tools (spec/tasks#row-actions): a card swiped left shows its actions — Complete and Archive for a task in work
+ * whose agent is idle, Archive for a backlog or completed one, nothing while the agent works or waits. An action runs on a
+ * tap, not at the end of the swipe. A vertical drag stays the list's scroll.
  */
 import { useRef, useState, type ReactNode } from 'react';
-import { swipeAction, t, type AgentTask, type Locale } from '@brigadir/core';
+import {
+	phoneRowActions,
+	t,
+	type AgentTask,
+	type Locale,
+	type PhoneRowAction,
+} from '@brigadir/core';
 import { Icon } from './Icon';
 import { useOffline } from '../store';
 import s from './Swipe.module.css';
 
-const width = 84;
+const actionWidth = 84;
 export function SwipeRow({
 	task,
 	tasks,
@@ -26,15 +31,16 @@ export function SwipeRow({
 }) {
 	// The machine is away: the cached cards open read-only, and nothing to swipe — the action could not reach it.
 	const offline = useOffline(),
-		action = offline ? null : swipeAction(task, tasks);
+		actions = offline ? [] : phoneRowActions(task, tasks),
+		width = actions.length * actionWidth;
 	const [offset, setOffset] = useState(0),
 		[dragging, setDragging] = useState(false),
 		[busy, setBusy] = useState(false),
 		drag = useRef<{ x: number; y: number; from: number; moved: boolean } | null>(null),
 		swallow = useRef(false);
-	if (!action) return <>{children}</>;
+	if (!actions.length) return <>{children}</>;
 	const close = () => setOffset(0);
-	const run = async () => {
+	const run = async (action: PhoneRowAction) => {
 		setBusy(true);
 		try {
 			const key = { projectId: task.projectId, id: task.id };
@@ -98,17 +104,21 @@ export function SwipeRow({
 				event.preventDefault();
 				event.stopPropagation();
 			}}>
-			<button
-				type="button"
-				className={s.action}
-				data-swipe-action={action}
-				tabIndex={offset > 0 ? 0 : -1}
-				aria-hidden={offset === 0 || undefined}
-				disabled={busy}
-				onClick={() => void run()}>
-				<Icon name={action === 'complete' ? 'tick' : 'archive'} size={20} />
-				{t(locale, action === 'complete' ? 'Complete' : 'Archive')}
-			</button>
+			<div className={s.actions} aria-hidden={offset === 0 || undefined}>
+				{actions.map((action) => (
+					<button
+						key={action}
+						type="button"
+						className={s.action}
+						data-swipe-action={action}
+						tabIndex={offset > 0 ? 0 : -1}
+						disabled={busy}
+						onClick={() => void run(action)}>
+						<Icon name={action === 'complete' ? 'tick' : 'archive'} size={20} />
+						{t(locale, action === 'complete' ? 'Complete' : 'Archive')}
+					</button>
+				))}
+			</div>
 			<div
 				className={s.content}
 				data-dragging={dragging || undefined}

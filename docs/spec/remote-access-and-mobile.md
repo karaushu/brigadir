@@ -330,7 +330,7 @@ Goal: no call from a device opens anything on the working machine's screen.
   - Items with `reveal` and extra separators are not sent to devices.
   - The device's main validates the template (at most 64 items, known glyphs only, roles only `cut`/`copy`/`paste`/`selectAll`). It shows a native menu over the machine window, writes `copy` items to its own clipboard and returns the `id`.
   - Role items use the device's own words, so Paste is never mislabelled.
-  - Menus that read machine data are class `remote`: `task:menu`, `project:menu`, `board:option`, `files:menu`, `editor:menu`, `documents:tab-menu`, `activity:turn-menu`, `commands:menu`. Menus without machine data stay `client`: `chat:menu`, `terminal:menu`, `sheet:attach-menu` and ☰.
+  - Menus that read machine data are class `remote`: `task:menu`, `task:row-action`, `project:menu`, `board:option`, `files:menu`, `editor:menu`, `documents:tab-menu`, `activity:turn-menu`, `commands:menu`. Menus without machine data stay `client`: `chat:menu`, `terminal:menu`, `sheet:attach-menu` and ☰.
 - **`showMessageBox` → `ui/ModalDialog`** in the machine window (`remote:dialog {kind: 'box'}`).
   - The message is the title, the details are paragraphs, and the buttons form the footer: Cancel on the left and the first button on the right.
   - The default button is primary, a destructive button is `danger`, focus starts on Cancel and Esc gives `cancelId`.
@@ -808,7 +808,7 @@ The phone is a remote control, not a development environment. It is for answerin
   - A long press (500 ms) lifts a card. Hovering over another column's tab switches the page, and a hint under the finger says what will happen.
   - A forbidden target is dimmed and explained in red. The rules are the same `boardMove` as on desktop.
   - Moving a task whose agent works or waits out of In progress asks for confirmation in a sheet.
-- **Card swipe.** A task card or quiet row swiped left reveals one 84 pt action, chosen by `swipeAction`: `Complete` (green; in progress, agent idle) or `Archive` (grey; completed). There is no swipe while the agent works or waits. The action runs when tapped, not at the end of the gesture. The action is not drawn at rest.
+- **Card swipe.** A task card or quiet row swiped left reveals the [row actions](tasks.md#row-actions) the phone runs (`phoneRowActions`), 84 pt each: `Complete` (green) and `Archive` (grey) in progress with the agent idle, `Archive` for a backlog or completed task. There is no swipe while the agent works or waits. An action runs when tapped, not at the end of the gesture. The actions are not drawn at rest. The other row actions stay on the computer.
 - **`Complete task`** in the task menu follows the same rule: it is absent while an agent works in or under the task, or while a turn runs.
 
 <a id="phone-prs"></a>

@@ -208,6 +208,7 @@ describe('table rows of R2 (spec/remote-access-and-mobile#client-ui-seam)', () =
 	it('classes the menus that read the machine as remote and validates the new rows', () => {
 		for (const method of [
 			'taskMenu',
+			'taskRowAction',
 			'projectMenu',
 			'taskOptionMenu',
 			'fileMenu',

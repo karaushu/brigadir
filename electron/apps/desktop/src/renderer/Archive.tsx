@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { create } from 'zustand';
 import { ProjectIcon } from './ui/ProjectIcon';
 import {
@@ -14,7 +14,6 @@ import {
 	keptWorktreeLabel,
 	fileCount,
 	projectColors,
-	swipeAction,
 	formatAccelerator,
 	t,
 	withShortcut,
@@ -100,13 +99,13 @@ function restoreTask(task: TaskKey, title: string, locale: Locale) {
 		})
 	);
 }
-/** Archive by hand: the same path for the menu, ⌃⌘A and the swipe; the toast offers Restore. */
+/** Archive by hand: the same path for the menu, ⌃⌘A and the row actions; the toast offers Restore. */
 export async function archiveTask(task: AgentTask) {
 	await window.brigadir.archiveTask(key(task));
 	showArchiveToast(task);
 	await useWorkspace.getState().load();
 }
-/** spec/tasks#archive-actions: the swipe completes a task in progress — the board's path; the toast's Restore moves it back into progress (Done). */
+/** spec/tasks#archive-actions: Mark completed beside the row — the board's path; the toast's Restore moves it back into progress (Done). */
 export async function completeTask(task: AgentTask) {
 	await window.brigadir.moveTask(key(task), 'completed');
 	showArchiveToast(task, 'complete');
@@ -121,103 +120,6 @@ function reopenTask(task: TaskKey, locale: Locale) {
 export async function restoreTasks(tasks: readonly TaskKey[]) {
 	await window.brigadir.restoreTasks(tasks.map(key));
 	await useWorkspace.getState().load();
-}
-
-/* ── Swipe two fingers left over a card (spec/tasks#archive): partial shows the action, full archives ── */
-const swipeWidth = 92,
-	swipeMax = 140,
-	swipeEndMs = 160,
-	/** A flick: px per ms over the last 80 ms of the gesture (spec/tasks#archive). */
-	flickSpeed = 0.11,
-	flickWindowMs = 80,
-	/** A flick still has to be a swipe: shorter than this it is a stray touch. */
-	flickMin = 24;
-/** Past the end the card follows at a quarter of the distance instead of stopping. */
-function damped(raw: number) {
-	return raw <= swipeMax ? raw : swipeMax + (raw - swipeMax) * 0.25;
-}
-/** `row`: the child is a completed task's quiet row (spec/sidebar#done-rows), the action takes its radius. */
-export function SwipeToArchive({
-	task,
-	tasks,
-	locale,
-	children,
-	row = false,
-}: {
-	task: AgentTask;
-	tasks: readonly AgentTask[];
-	locale: Locale;
-	children: ReactNode;
-	row?: boolean;
-}) {
-	const [offset, setOffset] = useState(0),
-		[settling, setSettling] = useState(false),
-		current = useRef(0),
-		samples = useRef<{ at: number; dx: number }[]>([]),
-		timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-	const action = swipeAction(task, tasks);
-	useEffect(() => () => clearTimeout(timer.current), []);
-	const end = () => {
-		const recent = samples.current.filter(
-				({ at }) => at >= (samples.current.at(-1)?.at ?? 0) - flickWindowMs
-			),
-			span = recent.length > 1 ? recent.at(-1)!.at - recent[0]!.at : 0,
-			speed = span > 0 ? recent.slice(1).reduce((sum, { dx }) => sum + dx, 0) / span : 0;
-		const reached =
-			current.current >= swipeWidth || (current.current >= flickMin && speed > flickSpeed);
-		samples.current = [];
-		setSettling(true);
-		current.current = 0;
-		setOffset(reached ? swipeMax : 0);
-		if (reached && action)
-			void (action === 'complete' ? completeTask : archiveTask)(task)
-				.then(() => {
-					if (action === 'complete') {
-						setSettling(true);
-						setOffset(0);
-					}
-				})
-				.catch(() => {
-					setOffset(0);
-					toastError(
-						t(
-							locale,
-							action === 'complete' ? 'Could not complete the task.' : 'Could not archive the task.'
-						)
-					);
-				});
-	};
-	return (
-		<div
-			className={s.swipe}
-			data-swipe={task.id}
-			data-row={row || undefined}
-			data-swiping={offset > 0 || undefined}
-			data-settling={settling || undefined}
-			data-armed={offset >= swipeWidth || undefined}
-			onWheel={(event) => {
-				if (!action || Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
-				const next = Math.max(0, Math.min(swipeMax * 3, current.current + event.deltaX));
-				current.current = next;
-				samples.current = [
-					...samples.current.slice(-15),
-					{ at: event.timeStamp, dx: event.deltaX },
-				];
-				setSettling(false);
-				setOffset(damped(next));
-				clearTimeout(timer.current);
-				timer.current = setTimeout(end, swipeEndMs);
-			}}
-			onTransitionEnd={() => setSettling(false)}>
-			<div className={s.swipeAction} aria-hidden="true" data-swipe-action={action ?? undefined}>
-				<span>
-					<Glyph name={action === 'complete' ? 'agent-idle' : 'archive-box'} size={16} />
-					{t(locale, action === 'complete' ? 'Complete' : 'Archive')}
-				</span>
-			</div>
-			{offset > 0 ? <div style={{ translate: `${-offset}px 0` }}>{children}</div> : children}
-		</div>
-	);
 }
 
 /** The mini button (spec/tasks#archive): the archive's count, on a project's row in the sidebar; there is none while the archive is empty. */

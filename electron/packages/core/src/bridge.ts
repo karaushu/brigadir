@@ -1073,6 +1073,11 @@ export type DesktopBridge = {
 		| 'move'
 		| null
 	>;
+	/** spec/tasks#row-actions: one action of the task menu run from the row; Delete asks first and may archive instead. */
+	taskRowAction(
+		key: TaskKey,
+		action: import('./archive').TaskRowAction
+	): Promise<'deleted' | 'archived' | null>;
 	/** spec/tasks#archive: archive by hand; Restore takes tasks back with their statuses; delete from the Archive window after its own dialog. */
 	archiveTask(key: TaskKey): Promise<import('./archive').TaskArchive>;
 	archiveCompletedTasks(projectId: string | null): Promise<number>;

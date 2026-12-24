@@ -12,7 +12,7 @@ import {
 } from '@brigadir/core';
 import { CompletedRow } from './CompletedRow';
 import { CrewCard, TaskRow } from './SidebarTasks';
-import { SwipeToArchive } from './Archive';
+import { TaskSwipe } from './TaskSwipe';
 import { collapseSection, useSidebarSections } from './section-collapse';
 import { taskPRWaits, useTaskPRs } from './task-pr';
 import { FoldButton } from './ui/FoldButton';
@@ -65,12 +65,7 @@ export function TaskSections({
 	const row = (item: AgentTask) => {
 		const place = projectId === null ? { project: names.get(item.projectId) ?? '' } : {};
 		return (
-			<SwipeToArchive
-				key={`${item.projectId}/${item.id}`}
-				task={item}
-				tasks={all}
-				locale={locale}
-				row={item.status === 'completed'}>
+			<TaskSwipe key={`${item.projectId}/${item.id}`} task={item} tasks={all} locale={locale}>
 				{item.status === 'completed' ? (
 					<CompletedRow
 						task={item}
@@ -84,7 +79,7 @@ export function TaskSections({
 				) : (
 					<TaskRow task={item} onMenu={onMenu} onOpen={onOpen} {...place} />
 				)}
-			</SwipeToArchive>
+			</TaskSwipe>
 		);
 	};
 	return sections.map(({ phase, tasks: items }) => {

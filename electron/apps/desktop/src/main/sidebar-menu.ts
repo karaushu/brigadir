@@ -19,6 +19,8 @@ import {
 	defaultKeymap,
 	menuCommands,
 	type KeymapSettings,
+	stoppableStatuses,
+	type TaskRowAction,
 	type AgentTask,
 	type TaskKey,
 	type MessageKey,
@@ -245,9 +247,7 @@ export class SidebarMenus {
 							},
 						]),
 				...(autonomy ? [{ id: 'autonomy', label: 'Autonomy' as const, submenu: autonomy }] : []),
-				...(connected ||
-				['working', 'needs-you', 'preparing'].includes(task.status) ||
-				this.launches.isQueued(key)
+				...(connected || stoppableStatuses.includes(task.status) || this.launches.isQueued(key)
 					? [{ id: 'stop', label: 'Stop' as const }]
 					: []),
 				...(autoCrew ? [{ id: 'dismiss', label: 'Dismiss worker' as const }] : []),
@@ -272,7 +272,7 @@ export class SidebarMenus {
 		}
 		if (action === 'duplicate' || action === 'diff' || action === 'repeat') return action;
 		if (action === 'rename') return 'rename';
-		if (action === 'pin') await this.labels!.pin(key, !task.pinned);
+		if (action === 'pin') return this.act(key, task.pinned ? 'unpin' : 'pin', client);
 		if (action === 'relay') return 'relay';
 		if (action === 'edit') return 'edit';
 		if (action?.startsWith('move:')) {
@@ -305,22 +305,40 @@ export class SidebarMenus {
 			await this.launches.request(key);
 			return 'open';
 		}
-		if (action === 'stop') {
-			if (await this.preparations?.cancel(key)) return null;
-			if (!(await this.launches.dequeue(key))) {
-				if (connected && task.transport !== 'terminal')
-					await this.sessions.command(key, { kind: 'pausePromptQueue' });
-				await this.sessions.stopForRemoval(key);
-				await store.setStatus(key, 'interrupted');
-			}
+		if (action === 'stop' || action === 'delete') return this.act(key, action, client);
+		return null;
+	}
+	/** spec/tasks#row-actions: the menu's actions that main runs itself, from the menu and from the buttons beside a row. */
+	async act(
+		key: TaskKey,
+		action: TaskRowAction,
+		client: Client
+	): Promise<'deleted' | 'archived' | null> {
+		if (action === 'pin' || action === 'unpin') {
+			await this.labels?.pin(key, action === 'pin');
+			return null;
 		}
 		if (action === 'delete') {
-			const removed = await this.remove(client, key.projectId, key, true, false, false, archivable);
+			const archivable = this.archives ? await this.archives.can(key) : false,
+				removed = await this.remove(client, key.projectId, key, true, false, false, archivable);
 			if (removed === 'archive') {
 				await this.archives!.archive(key);
 				return 'archived';
 			}
-			if (removed) return 'deleted';
+			return removed ? 'deleted' : null;
+		}
+		const store = await SessionStore.at(this.dataDir),
+			task = await store.task(key),
+			{ connected } = await this.sessions.activity(key);
+		// The row may be behind: a turn that ended meanwhile has nothing to stop, and the task keeps its status.
+		if (!connected && !stoppableStatuses.includes(task.status) && !this.launches.isQueued(key))
+			return null;
+		if (await this.preparations?.cancel(key)) return null;
+		if (!(await this.launches.dequeue(key))) {
+			if (connected && task.transport !== 'terminal')
+				await this.sessions.command(key, { kind: 'pausePromptQueue' });
+			await this.sessions.stopForRemoval(key);
+			await store.setStatus(key, 'interrupted');
 		}
 		return null;
 	}

@@ -58,16 +58,40 @@ export function canArchive(
 	if (task.archived || task.id === MAIN_TREE_ID || busy(task) || queued(task)) return false;
 	return !taskDescendants(task, tasks).some((item) => busy(item) || queued(item));
 }
-/** What the sidebar swipe does to a card (spec/tasks#archive-actions): Archive a completed or backlog task, Complete one in progress with no agent at work; null when the swipe does nothing. */
-export type SwipeAction = 'archive' | 'complete';
-export function swipeAction(
+/** spec/tasks#row-actions: the buttons beside a sidebar row moved to the left, in their order. */
+export type RowAction = 'start' | 'reopen' | 'pin' | 'complete' | 'stop' | 'archive' | 'delete';
+export function rowActions(
 	task: AgentTask,
 	tasks: readonly AgentTask[],
 	queued: (key: TaskKey) => boolean = () => false
-): SwipeAction | null {
-	if (!canArchive(task, tasks, queued)) return null;
-	return task.status === 'completed' || task.status === 'backlog' ? 'archive' : 'complete';
+): RowAction[] {
+	if (task.archived || task.id === MAIN_TREE_ID) return [];
+	if (canArchive(task, tasks, queued))
+		return task.status === 'backlog'
+			? ['start', 'pin', 'archive', 'delete']
+			: task.status === 'completed'
+				? ['reopen', 'archive', 'delete']
+				: ['pin', 'complete', 'archive', 'delete'];
+	return stoppableStatuses.includes(task.status) || queued(task) ? ['pin', 'stop'] : ['pin'];
 }
+/** The statuses `Stop` ends, in the task menu and beside the row. */
+export const stoppableStatuses: readonly TaskStatus[] = [
+	'working',
+	'needs-you',
+	'preparing',
+	'queued',
+];
+/** spec/remote-access-and-mobile#phone-task-tools: the row actions the phone's card swipe has. */
+export type PhoneRowAction = Extract<RowAction, 'complete' | 'archive'>;
+export const phoneRowActions = (task: AgentTask, tasks: readonly AgentTask[]): PhoneRowAction[] =>
+	rowActions(task, tasks).filter(
+		(action): action is PhoneRowAction => action === 'complete' || action === 'archive'
+	);
+/** What main does for a row itself (`taskRowAction`); the rest are board moves and the archive. */
+export const taskRowActions = ['pin', 'unpin', 'stop', 'delete'] as const;
+export type TaskRowAction = (typeof taskRowActions)[number];
+export const isTaskRowAction = (value: unknown): value is TaskRowAction =>
+	taskRowActions.includes(value as TaskRowAction);
 /** Archived tasks the person sees as rows: a worker archived with its foreman lives inside the foreman, newest first. */
 export function archivedTasks<T extends AgentTask>(tasks: readonly T[]): T[] {
 	const foremen = new Set(

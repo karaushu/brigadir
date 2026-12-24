@@ -40,7 +40,6 @@ import {
 	ArchiveHeaderButton,
 	ArchiveToast,
 	ArchiveWindow,
-	SwipeToArchive,
 	archiveTask,
 	showArchiveToast,
 } from './Archive';

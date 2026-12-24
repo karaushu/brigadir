@@ -13,6 +13,7 @@
  * the part a remote client may not change.
  */
 import type { DesktopBridge } from './bridge';
+import { isTaskRowAction } from './archive';
 import { isAppSettings, isHelperAgent, isHelperRun } from './settings';
 import { isAgentAction, isCrewAction, isActionCrew } from './action-agents';
 /** spec/appearance#evolution-redesign: an optional last argument — the capsule's one-time Helper agent. */
@@ -2584,6 +2585,13 @@ export const ipcTable = {
 		class: 'remote',
 		arity: 1,
 		validate: (a) => a.length === 1 && isTaskKey(a[0]),
+	},
+	taskRowAction: {
+		kind: 'invoke',
+		channel: 'task:row-action',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isTaskRowAction(a[1]),
 	},
 	archiveTask: {
 		kind: 'invoke',

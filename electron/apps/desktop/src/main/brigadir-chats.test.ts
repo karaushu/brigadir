@@ -437,7 +437,10 @@ it('runs a project chat in that project only; a removed project leaves a plain c
 describe('voice-made chats (spec/voice#voice-session, #voice-agent, #voice-transport)', () => {
 	const THREAD = 'thread-new';
 	/** A fake `codex app-server` the test plays line by line (packages/transport/fixtures/app-server-relay.mjs). */
-	async function voiceSetup(prepare?: (peer: AppServerPeer) => void) {
+	async function voiceSetup(
+		prepare?: (peer: AppServerPeer) => void,
+		over: Partial<BrigadirChatDeps> = {}
+	) {
 		const peer = await AppServerPeer.listen();
 		prepare?.(peer);
 		vi.stubEnv('BRIGADIR_APP_SERVER_PORT', peer.env().BRIGADIR_APP_SERVER_PORT!);
@@ -448,6 +451,7 @@ describe('voice-made chats (spec/voice#voice-session, #voice-agent, #voice-trans
 			// Customize per action has Claude for the Brigadir chat: a voice-made chat still runs on Codex.
 			choice: () => ({ provider: 'claude', model: null }),
 			codex: () => peer.command,
+			...over,
 		});
 		cleanupVoice.push(async () => {
 			test.chats.closeAll();
@@ -595,9 +599,20 @@ describe('voice-made chats (spec/voice#voice-session, #voice-agent, #voice-trans
 		expect((await test.chats.read(chat.id)).meta.title).toContain('add a note');
 	});
 	it('a turn the voice hands over runs as the chat’s turn: busy, the tool rows, the answer and its end', async () => {
-		const test = await voiceSetup((peer) => realtime(peer));
+		// A slow check before the phrase is logged does not let the turn's rows go ahead of it.
+		let slow = false;
+		const test = await voiceSetup((peer) => realtime(peer), {
+			paused: async () => {
+				if (slow) {
+					slow = false;
+					await new Promise((done) => setTimeout(done, 300));
+				}
+				return false;
+			},
+		});
 		const chat = await test.chats.create(null, true);
 		await test.chats.voiceStart(chat.id, { sdp: 'o', voice: null, prompt: 'p' });
+		slow = true;
 		test.peer.notify('thread/realtime/transcript/done', {
 			threadId: THREAD,
 			role: 'user',

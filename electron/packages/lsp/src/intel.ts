@@ -31,6 +31,7 @@ import {
 } from './servers';
 import * as convert from './convert';
 import { esmImportEdits } from './import-edits';
+import { requestCancelled, RpcError } from './rpc';
 export type FoundLocation = convert.RawLocation & { byName: boolean };
 export type FoundLocations = { locations: FoundLocation[]; source: CodeSource; truncated: boolean };
 /** What the fallback needs from the app: same-language files of the owner's project and the syntax worker. */
@@ -79,7 +80,7 @@ type Doc = {
 	language: string | null;
 	mirror: TextMirror;
 	entry: Entry | null;
-	completion: { list: number; raw: Record<string, unknown>[] } | null;
+	completion: { list: number; offset: number; raw: Record<string, unknown>[] } | null;
 };
 export class StaleVersionError extends Error {
 	constructor() {
@@ -557,12 +558,44 @@ export class CodeIntel {
 		);
 		if (doc.mirror.version !== version) return null;
 		const list = ++this.lists;
-		doc.completion = { list, raw: result.raw };
+		doc.completion = { list, offset, raw: result.raw };
 		return {
 			list,
 			items,
 			incomplete: result.incomplete,
 		};
+	}
+	/**
+	 * spec/editor-code-intelligence#typescript-features: tsserver forgets the auto-imports of a list when its project changes after it, and refuses to
+	 * resolve them. The list is asked for again at the same place and the same item of the new one is resolved.
+	 */
+	private async resolveItem(server: LanguageServer, doc: Doc, raw: Record<string, unknown>) {
+		const { version } = doc.mirror,
+			offset = doc.completion!.offset,
+			resolve = (item: Record<string, unknown>) =>
+				server.request<Record<string, unknown> | null>('completionItem/resolve', item);
+		try {
+			return await resolve(raw);
+		} catch (error) {
+			if (!(error instanceof RpcError) || error.code === requestCancelled) return undefined;
+		}
+		const value = await this.ask(
+			server,
+			'textDocument/completion',
+			{
+				textDocument: { uri: doc.uri },
+				position: doc.mirror.position(offset),
+				context: { triggerKind: 1 },
+			},
+			this.limits.completion
+		);
+		if (!value || doc.mirror.version !== version) return undefined;
+		const same = convert
+			.completions(doc.mirror, value, offset, doc.language)
+			.raw.find(
+				(item) => item.label === raw.label && item.kind === raw.kind && item.detail === raw.detail
+			);
+		return same ? await resolve(same).catch(() => undefined) : undefined;
 	}
 	async resolveCompletion(
 		owner: string,
@@ -577,7 +610,7 @@ export class CodeIntel {
 		const server = await this.server(doc, 'completion');
 		if (!server) return null;
 		const value = server.capabilities.completionProvider?.resolveProvider
-			? await this.ask<Record<string, unknown>>(server, 'completionItem/resolve', raw)
+			? await this.resolveItem(server, doc, raw)
 			: raw;
 		if (!value || doc.mirror.version !== version) return null;
 		const documentation = convert.markdown(value.documentation).slice(0, codeLimits.hover);

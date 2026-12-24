@@ -13,6 +13,9 @@ const log = process.argv[3] ?? process.env.BRIGADIR_FIXTURE_LOG;
 const record = (event, params) => { if (log) appendFileSync(log, JSON.stringify({ event, params }) + '\n'); };
 let connection;
 let release;
+// A cancel may come while the turn still gets to its wait: it is kept for that wait, until the turn ends.
+let cancelled=false;
+const untilCancel=async()=>{if(!cancelled)await new Promise(resolve=>{release=resolve;});release=undefined;};
 let fixtureUsed=0;
 let quotaRejected=false;let autoAccept=false;
 // spec/agents-and-providers#sign-in-recovery: signed out while BRIGADIR_TEST_AUTH_FILE does not exist — a prompt starting with `auth` (or `auth-startup`, the session itself) answers `authRequired` after the CLI's own text.
@@ -101,7 +104,7 @@ connection = agent({name:'fixture'})
   if(planModes&&params.configId==='mode')syncMode(params.value);
   return {configOptions:options};
  })
- .onNotification(methods.agent.session.cancel, (message) => {const sessionId=message?.params?.sessionId??message?.sessionId;if(sessionId&&sessionId!=='fixture-session'){record('cancel',{sessionId});process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'session/update',params:{sessionId:'fixture-session',update:{sessionUpdate:'subagent_update',sessionId,state:{state:'idle',stopReason:'cancelled'}}}})+'\n');return;}record('cancel',{}); release?.();})
+ .onNotification(methods.agent.session.cancel, (message) => {const sessionId=message?.params?.sessionId??message?.sessionId;if(sessionId&&sessionId!=='fixture-session'){record('cancel',{sessionId});process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'session/update',params:{sessionId:'fixture-session',update:{sessionUpdate:'subagent_update',sessionId,state:{state:'idle',stopReason:'cancelled'}}}})+'\n');return;}record('cancel',{}); if(release)release();else cancelled=true;})
  .onRequest('_session/steering',params=>params,async({params,client})=>{
   const text=params.prompt.map(item=>item.type==='text'?item.text:'').join('');record('steer',{text,meta:params._meta});
   // codex-acp with no running turn starts its own; Claude answers promptRequired.
@@ -127,13 +130,13 @@ connection = agent({name:'fixture'})
   else setTimeout(()=>{void finish();},Number(process.env.BRIGADIR_FIXTURE_ADOPTED_MS||100));
   return {outcome:'startedNewTurn'};
  })
- .onRequest(methods.agent.session.prompt, async ({params,client}) => {
+ .onRequest(methods.agent.session.prompt, async ({params,client}) => {try{
   // The brief every session carries (spec/chat-turns-plans-and-questions#checklist-tools) is context, not the prompt the scenarios match on; `prompt-blocks` keeps it.
   const text=params.prompt.filter(item=>!(item.type==='text'&&item.text.startsWith('<attached_context name="Brigadir brief"'))).map(item=>item.type==='text'?item.text:'').join(''); record('prompt',text); record('prompt-blocks',params.prompt);
   if(text.startsWith('Quick question'))return quickQuestion(text,client);
   // spec/agents-and-providers#budget-reached: `spend N` — the context grows by N and the result reports N new input tokens (10×N cache reads). Modes: `slow` waits
   // 1.5 s mid-turn, `hold` waits for a cancel, `over` reports 2×N at the end (the estimate ran low), `steer` waits up to 3 s for a steer, `fail` fails the turn.
-  {const spend=/^spend (\d+)((?: (?:slow|hold|over|steer|fail))*)$/.exec(text);if(spend){const n=Number(spend[1]),modes=spend[2].trim().split(' ');fixtureUsed+=n;await update(client,{sessionUpdate:'usage_update',used:fixtureUsed,size:10000000});if(modes.includes('slow'))await new Promise(r=>setTimeout(r,1500));if(modes.includes('fail'))throw new Error('Fixture turn failed');if(modes.includes('hold')){await new Promise(resolve=>{release=resolve;});release=undefined;return {stopReason:'cancelled'};}let said=`spent ${n}`;if(modes.includes('steer')){const heard=await new Promise(resolve=>{steerWaiter=resolve;setTimeout(()=>resolve(null),3000);});steerWaiter=undefined;said=heard===null?said:`heard: ${heard}`;}await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:said}});const input=modes.includes('over')?n*2:n;return {stopReason:'end_turn',usage:{inputTokens:input,outputTokens:0,cachedReadTokens:n*10,cachedWriteTokens:0,totalTokens:input+n*10}};}}
+  {const spend=/^spend (\d+)((?: (?:slow|hold|over|steer|fail))*)$/.exec(text);if(spend){const n=Number(spend[1]),modes=spend[2].trim().split(' ');fixtureUsed+=n;await update(client,{sessionUpdate:'usage_update',used:fixtureUsed,size:10000000});if(modes.includes('slow'))await new Promise(r=>setTimeout(r,1500));if(modes.includes('fail'))throw new Error('Fixture turn failed');if(modes.includes('hold')){await untilCancel();return {stopReason:'cancelled'};}let said=`spent ${n}`;if(modes.includes('steer')){const heard=await new Promise(resolve=>{steerWaiter=resolve;setTimeout(()=>resolve(null),3000);});steerWaiter=undefined;said=heard===null?said:`heard: ${heard}`;}await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:said}});const input=modes.includes('over')?n*2:n;return {stopReason:'end_turn',usage:{inputTokens:input,outputTokens:0,cachedReadTokens:n*10,cachedWriteTokens:0,totalTokens:input+n*10}};}}
   // spec/chat-turns-plans-and-questions#agent-started-turns: a prompt while the agent's own turn runs joins that turn; the turn answers it at its end.
   if(agentHold){const hold=agentHold;agentHold=null;return new Promise(answer=>hold({text,answer}));}
   if(agentTurns&&text==='background')return backgroundTurn(client);
@@ -216,7 +219,7 @@ connection = agent({name:'fixture'})
    const own=/^Check task (\S+) of `[^`]*` \(reviewId (\S+), (first read|closure check)\)/.exec(script);
    if(own){const file=/^- (\S+) [A-Z]/m.exec(script)?.[1];const title=script.split('\n')[1]??'';const finding=/^- id (\S+) \(/m.exec(script)?.[1];
     // spec/crew#reviewer: a task titled «hold the verdict» — the first reviewer to read a check holds it until its turn is cancelled; the check sent again is answered.
-    if(/hold the verdict/i.test(title)){let first=true;try{mkdirSync(join(tmpdir(),`brigadir-fixture-hold-${own[2]}`));}catch{first=false;}if(first){record('held',{reviewId:own[2]});await new Promise(resolve=>{release=resolve;});release=undefined;return {stopReason:'cancelled'};}}
+    if(/hold the verdict/i.test(title)){let first=true;try{mkdirSync(join(tmpdir(),`brigadir-fixture-hold-${own[2]}`));}catch{first=false;}if(first){record('held',{reviewId:own[2]});await untilCancel();return {stopReason:'cancelled'};}}
     // spec/reviews#reviewer-questions: a task titled «ask the author» — the first read asks the task's agent first (`unanswered`: a question nobody answers).
     const ask=own[3]==='first read'&&/ask the author/i.test(title)?`@call ask_foreman {"question":"${/unanswered/i.test(title)?'Nobody answers this: ':''}Is out/result.txt meant to stay?"}\n`:'';
     // spec/reviews#no-result: a task titled «no verdict» — the reviewer ends every turn of the check with words and no verdict.
@@ -228,7 +231,7 @@ connection = agent({name:'fixture'})
    // The first call names another task with the real questionId: the host refuses it, and the answer goes to the reviewer.
    if(asked)script=`@call prompt_task {"taskId":"another-task","text":"Not for you.","questionId":"${asked[1]}"}\n@call prompt_task {"taskId":"${asked[2]}","text":"Yes, it stays: the person asked for it.","questionId":"${asked[1]}"}`;
    const check=/^Check task (\S+) of `[^`]*` \(reviewId (\S+), round (\d) of \d\)/.exec(script);
-   if(check&&/hold the verdict/.test(script.split('\n')[1]??'')){await new Promise(resolve=>{release=resolve;});release=undefined;return {stopReason:'cancelled'};}
+   if(check&&/hold the verdict/.test(script.split('\n')[1]??'')){await untilCancel();return {stopReason:'cancelled'};}
    if(check){const file=/^- (\S+) [A-Z]/m.exec(script)?.[1];const dispute=/dispute/i.test(script.split('\n')[1]??'');const comment=file&&(check[3]==='1'||dispute);
     script=comment?`@call submit_review {"taskId":"${check[1]}","reviewId":"${check[2]}","comments":[{"path":"${file}","start":1,"end":1,"text":"Round ${check[3]}: say hello instead"}]}`:`@call approve {"taskId":"${check[1]}","reviewId":"${check[2]}"}`;}
    // spec/smoke-run#limit: the host's ask for the smoke report is answered with one, every flow unchecked.
@@ -336,7 +339,7 @@ connection = agent({name:'fixture'})
   if(text==='exit') process.exit(7);
   if(text==='limit-known'||text==='limit-unknown'||text==='limit-warning') {
    await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'Quota fixture ready'}});
-   await new Promise(resolve=>{release=resolve;});release=undefined;
+   await untilCancel();
    await update(client,{sessionUpdate:'usage_update',used:1,size:100,_meta:{'_claude/rateLimit':{status:text==='limit-warning'?'allowed_warning':'rejected',rateLimitType:'five_hour',...(text==='limit-unknown'?{}:{resetsAt:(Date.now()+Number(process.env.BRIGADIR_FIXTURE_RESET_MS||1500))/1000})}}});
    if(text!=='limit-warning'){quotaRejected=true;throw new Error('Fixture quota rejection');}
    return {stopReason:'end_turn'};
@@ -345,8 +348,8 @@ connection = agent({name:'fixture'})
   if(text.startsWith('sh ')){const command=text.slice(3).split('\n')[0].split('<attached_context')[0];const id=`sh-${Date.now()}`;await update(client,{sessionUpdate:'tool_call',toolCallId:id,title:'Terminal',kind:'execute',status:'in_progress',rawInput:{command},_meta:{claudeCode:{toolName:'Bash'}}});let output='';try{output=execFileSync('/bin/sh',['-c',command],{cwd:process.cwd(),encoding:'utf8',env:{...process.env,GIT_AUTHOR_NAME:'Agent',GIT_AUTHOR_EMAIL:'agent@example.invalid',GIT_COMMITTER_NAME:'Agent',GIT_COMMITTER_EMAIL:'agent@example.invalid'}});}catch(error){output=String(error.message);}await update(client,{sessionUpdate:'tool_call_update',toolCallId:id,status:'completed'});await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:output||'ok'}});return {stopReason:'end_turn'};}
   // spec/tasks#agent-worktrees: `worktree-add <branch> <path>` — the agent makes a worktree of its own with a shell tool, as Claude's Bash does.
   if(text.startsWith('worktree-add ')){const [,branch,path]=text.split(' ');const command=`git worktree add -q -b ${branch} ${path}`;await update(client,{sessionUpdate:'tool_call',toolCallId:'worktree-add',title:command,kind:'execute',status:'in_progress',rawInput:{command},_meta:{claudeCode:{toolName:'Bash'}}});execFileSync('git',['worktree','add','-q','-b',branch,path],{cwd:process.cwd()});await update(client,{sessionUpdate:'tool_call_update',toolCallId:'worktree-add',status:'completed'});return {stopReason:'end_turn'};}
-  if(text==='tool-hold'){await update(client,{sessionUpdate:'tool_call',toolCallId:'edit-live',title:'Edit',kind:'edit',status:'in_progress',locations:[{path:join(process.cwd(),'file.txt')}]});await new Promise(resolve=>{release=resolve;});release=undefined;return {stopReason:'cancelled'};}
-  if(text==='hold') { await new Promise(resolve=>{release=resolve;}); return {stopReason:'cancelled'}; }
+  if(text==='tool-hold'){await update(client,{sessionUpdate:'tool_call',toolCallId:'edit-live',title:'Edit',kind:'edit',status:'in_progress',locations:[{path:join(process.cwd(),'file.txt')}]});await untilCancel();return {stopReason:'cancelled'};}
+  if(text==='hold') { await untilCancel(); return {stopReason:'cancelled'}; }
   // spec/chat-turns-plans-and-questions#question-card: `question markdown` asks in Markdown — emphasis, code and a list, as Claude writes its questions.
   if(text==='question'||text==='question markdown') {
    const config=mcpServers.find(s=>s.name==='brigadir');
@@ -459,7 +462,7 @@ connection = agent({name:'fixture'})
   }
   await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'world'}});
   return {stopReason:'end_turn'};
- })
+ }finally{cancelled=false;}})
  .connect(ndJsonStream(Writable.toWeb(process.stdout),Readable.toWeb(process.stdin)));
 await connection.closed;
 
@@ -514,7 +517,7 @@ async function quickQuestion(text,client){
  if(question==='quota retry' && options.find(option=>option.id==='model')?.currentValue!=='other'){await update(client,{sessionUpdate:'usage_update',used:1,size:100,_meta:{'_claude/rateLimit':{status:'rejected',rateLimitType:'five_hour',resetsAt:Math.round(Date.now()/1000)+48*60}}});throw new Error('Fixture subscription limit');}
  const say=chunk=>update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:chunk}});
  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
- if(/hold/.test(question)){await say('Thinking about ');await new Promise(resolve=>{release=resolve;});release=undefined;return {stopReason:'cancelled'};}
+ if(/hold/.test(question)){await say('Thinking about ');await untilCancel();return {stopReason:'cancelled'};}
  if(/edit|permission/.test(question)){
   await update(client,{sessionUpdate:'tool_call',toolCallId:'quick-edit',title:`Edit ${path}`,kind:'edit',status:'pending',locations:[{path:full}]});
   if(/permission/.test(question)){
@@ -581,7 +584,7 @@ async function backgroundMonitor(text,client){
 async function botChat(text,client){
  const say=chunk=>update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:chunk}});
  const call=/fixture-(ask|task|hold)/g,word=[...text.matchAll(call)].at(-1)?.[1];
- if(word==='hold'){await say('Looking at the runs…');await new Promise(resolve=>{release=resolve;});release=undefined;return {stopReason:'cancelled'};}
+ if(word==='hold'){await say('Looking at the runs…');await untilCancel();return {stopReason:'cancelled'};}
  if(!word){await say('Two checks failed since yesterday:\n\n- `e2e / linux` — a **flaky** wait\n- `unit` — a real failure in the menu import');return {stopReason:'end_turn'};}
  const config=mcpServers.find(s=>s.name==='brigadir'),mcp=new Client({name:'fixture',version:'1.0.0'}),controller=new AbortController();release=()=>controller.abort();
  try{

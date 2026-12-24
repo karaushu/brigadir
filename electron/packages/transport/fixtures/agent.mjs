@@ -13,8 +13,8 @@ const log = process.argv[3] ?? process.env.BRIGADIR_FIXTURE_LOG;
 const record = (event, params) => { if (log) appendFileSync(log, JSON.stringify({ event, params }) + '\n'); };
 let connection;
 let release;
-// A cancel may come while the turn still gets to its wait: it is kept for that wait, until the turn ends.
-let cancelled=false;
+// A cancel may come while the turn still gets to its wait: it is kept for that wait, until the turn ends. One between turns is ignored, as by a real agent.
+let cancelled=false,turns=0;
 const untilCancel=async()=>{if(!cancelled)await new Promise(resolve=>{release=resolve;});release=undefined;};
 let fixtureUsed=0;
 let quotaRejected=false;let autoAccept=false;
@@ -104,7 +104,7 @@ connection = agent({name:'fixture'})
   if(planModes&&params.configId==='mode')syncMode(params.value);
   return {configOptions:options};
  })
- .onNotification(methods.agent.session.cancel, (message) => {const sessionId=message?.params?.sessionId??message?.sessionId;if(sessionId&&sessionId!=='fixture-session'){record('cancel',{sessionId});process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'session/update',params:{sessionId:'fixture-session',update:{sessionUpdate:'subagent_update',sessionId,state:{state:'idle',stopReason:'cancelled'}}}})+'\n');return;}record('cancel',{}); if(release)release();else cancelled=true;})
+ .onNotification(methods.agent.session.cancel, (message) => {const sessionId=message?.params?.sessionId??message?.sessionId;if(sessionId&&sessionId!=='fixture-session'){record('cancel',{sessionId});process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'session/update',params:{sessionId:'fixture-session',update:{sessionUpdate:'subagent_update',sessionId,state:{state:'idle',stopReason:'cancelled'}}}})+'\n');return;}record('cancel',{}); if(release)release();else if(turns)cancelled=true;})
  .onRequest('_session/steering',params=>params,async({params,client})=>{
   const text=params.prompt.map(item=>item.type==='text'?item.text:'').join('');record('steer',{text,meta:params._meta});
   // codex-acp with no running turn starts its own; Claude answers promptRequired.
@@ -130,7 +130,7 @@ connection = agent({name:'fixture'})
   else setTimeout(()=>{void finish();},Number(process.env.BRIGADIR_FIXTURE_ADOPTED_MS||100));
   return {outcome:'startedNewTurn'};
  })
- .onRequest(methods.agent.session.prompt, async ({params,client}) => {try{
+ .onRequest(methods.agent.session.prompt, async ({params,client}) => {turns++;try{
   // The brief every session carries (spec/chat-turns-plans-and-questions#checklist-tools) is context, not the prompt the scenarios match on; `prompt-blocks` keeps it.
   const text=params.prompt.filter(item=>!(item.type==='text'&&item.text.startsWith('<attached_context name="Brigadir brief"'))).map(item=>item.type==='text'?item.text:'').join(''); record('prompt',text); record('prompt-blocks',params.prompt);
   if(text.startsWith('Quick question'))return quickQuestion(text,client);
@@ -462,7 +462,7 @@ connection = agent({name:'fixture'})
   }
   await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'world'}});
   return {stopReason:'end_turn'};
- }finally{cancelled=false;}})
+ }finally{if(!--turns)cancelled=false;}})
  .connect(ndJsonStream(Writable.toWeb(process.stdout),Readable.toWeb(process.stdin)));
 await connection.closed;
 

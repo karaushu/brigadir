@@ -44,7 +44,7 @@ Task-directory files: `task.json`, `events.jsonl` (normalized journal), `host.js
 | `queued` | Waits for a concurrency slot or a scope lock (`blockedBy`). Never means "started without a prompt". Sidebar line: `Waiting for the repo` when lock-blocked. |
 | `preparing` | Worktree or in-place preparation runs (`preparation.step`). |
 | `working` | A turn runs. |
-| `needs-you` | A permission, a question, a plan or a task proposal waits for the person. The most important state: it is never hidden. |
+| `needs-you` | A permission, a question, a plan, a task proposal or a [crew merge stopped at a conflict](crew.md#open-merge) waits for the person. The most important state: it is never hidden. |
 | `done` | The turn ended; the host may still be alive and waits for the person. |
 | `interrupted` | Stopped by the person. |
 | `failed` | Start, preparation or agent failure. |

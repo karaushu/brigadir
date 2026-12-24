@@ -489,7 +489,8 @@ export class BrigadirChats {
 		await rm(await this.dir(id), { recursive: true, force: true });
 		await this.broadcastList();
 	}
-	private append(id: string, row: BrigadirChatEntry) {
+	/** A row keeps the place of its call; `ready` runs in that place, and `false` leaves the row out. */
+	private append(id: string, row: BrigadirChatEntry, ready?: () => Promise<boolean>) {
 		const work = (this.writes.get(id) ?? Promise.resolve())
 			.catch(() => {})
 			.then(async () => {
@@ -500,7 +501,7 @@ export class BrigadirChats {
 					at: new Date().toISOString(),
 				} as BrigadirChatRow;
 				const directory = await this.dir(id);
-				if (this.disposed) return full;
+				if (this.disposed || (ready && !(await ready()))) return full;
 				await this.ensure(directory);
 				await appendFile(
 					await safePath(this.deps.root, 'chats', id, 'events.jsonl'),
@@ -1518,23 +1519,32 @@ export class BrigadirChats {
 	}
 	private async voicePhrase(id: string, text: string) {
 		const said = text.trim().slice(0, brigadirChatLimits.message);
-		if (!said || (await this.deps.paused?.())) return;
-		const meta = await this.meta(id);
-		if (!meta) return;
-		await this.writeMeta({
-			...meta,
-			...(meta.title ? {} : { title: brigadirChatTitle(said) }),
-			updatedAt: new Date().toISOString(),
+		if (!said) return;
+		// The phrase takes its place in the log before the turn it starts: that turn's rows may already be on their way.
+		let logged = false,
+			unnamed = false;
+		void this.append(id, { kind: 'prompt', text: said, choice: voiceChoice }, async () => {
+			if (await this.deps.paused?.()) return false;
+			const meta = await this.meta(id);
+			unnamed = !!meta && !meta.title;
+			return (logged = !!meta);
 		});
-		if (!meta.title)
+		await this.updateMeta(id, (meta) =>
+			logged
+				? {
+						...meta,
+						...(meta.title ? {} : { title: brigadirChatTitle(said) }),
+						updatedAt: new Date().toISOString(),
+					}
+				: meta
+		);
+		if (logged && unnamed)
 			void this.deps
 				.title?.(said)
 				.then(async (title) => {
 					if (title) await this.rename(id, title);
 				})
 				.catch(() => {});
-		await this.append(id, { kind: 'prompt', text: said, choice: voiceChoice });
-		void this.broadcastList();
 	}
 	/** spec/voice#voice-session: the voice handed work to the agent — a turn as if the person had typed it. */
 	private async voiceTurn(chat: Live, finished: Promise<void>): Promise<boolean> {

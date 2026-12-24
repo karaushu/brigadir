@@ -1,4 +1,4 @@
-import { Snapshots } from '@brigadir/git';
+import { Snapshots, releaseMergeHold } from '@brigadir/git';
 import { spawn } from 'node:child_process';
 import { open, access } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -533,6 +533,8 @@ export class Sessions {
 								: await snapshots.capture(
 										command.kind === 'quickAsk' ? `quick-${command.phase}` : 'refresh'
 									);
+				// spec/crew#open-merge: the person finished or aborted the merge while no host runs.
+				await releaseMergeHold(store, key, snapshots.current.scopes);
 				if (revision !== snapshots.scopeRevision) await writer.append({ kind: 'scopes.changed' });
 				if (
 					point &&

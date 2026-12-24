@@ -2,6 +2,7 @@ import { spawn } from 'node:child_process';
 import { access, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
+	isGitScope,
 	isRecord,
 	type ConflictFile,
 	type ConflictResolution,
@@ -15,7 +16,13 @@ import {
 import { atomicJson, readDocument, safePath, type SessionStore } from '@brigadir/persistence';
 import { git, gitText } from './command';
 import { resolveBranch } from './history';
-import { gitPath, squashInProgress, unmergedNames, unmergedStages } from './merge';
+import {
+	gitPath,
+	hasUnmergedPaths,
+	squashInProgress,
+	unmergedNames,
+	unmergedStages,
+} from './merge';
 
 /**
  * spec/git#merge: merging a branch into the current branch of a task's repo.
@@ -94,6 +101,35 @@ export async function rememberMerge(
 		schemaVersion: 1,
 		merges,
 	});
+}
+
+/** spec/crew#open-merge: a merge or a crew squash of one of these repos is not committed or aborted yet. A repo git cannot read counts as open. */
+export async function mergeOpen(scopes: readonly Scope[]): Promise<boolean> {
+	for (const scope of scopes)
+		if (
+			isGitScope(scope) &&
+			scope.available !== false &&
+			((await mergeInProgress(scope).catch(() => true)) ||
+				(await hasUnmergedPaths(scope.path).catch(() => true)))
+		)
+			return true;
+	return false;
+}
+/**
+ * spec/crew#open-merge: once the person finished or aborted the merge, the task stops waiting for it. Runs outside a turn only.
+ * A `sync` task gets its next status from the foreman's host.
+ */
+export async function releaseMergeHold(
+	store: SessionStore,
+	key: TaskKey,
+	scopes: readonly Scope[]
+): Promise<boolean> {
+	const { mergeHold: hold, status } = await store.task(key);
+	if (!hold || (await mergeOpen(scopes))) return false;
+	await store.updateTask(key, { mergeHold: null });
+	if (hold.by === 'accept' && hold.after && status === 'needs-you')
+		await store.setStatus(key, hold.after);
+	return true;
 }
 
 /** Like `git`, but the exit code is a result, not an error: `merge-tree` and `merge` report a conflict with code 1. */

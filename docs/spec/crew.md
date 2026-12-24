@@ -551,9 +551,18 @@ A node with `agents` is a **lead**: its host runs with `BRIGADIR_ROLE=lead`, the
   - sidebar: the foreman card's header takes the `needs-you` fill, expanded or collapsed; worker rows have no fill, the amber stays in their icon.
   - It clears by itself when no worker waits.
 - **Auto:** a waiting hire card or model question sets the Auto task `needs-you`. A worker over its budget is `needs-you` in its own row only: the card keeps its fill and sort place (`crewNeedsYou` leaves it out), since the agent goes on with its own work.
-- **Foreman status:** `needs-you` on a waiting plan; a foreman turn that ends with a worker's question unanswered ends `needs-you` instead of `done` (it relayed the question to the person); answering it outside a turn clears it if nothing else waits. During a turn the question is the foreman's, not the person's. A conflicted `accept_task` also sets `needs-you`.
+- **Foreman status:** `needs-you` on a waiting plan; a foreman turn that ends with a worker's question unanswered ends `needs-you` instead of `done` (it relayed the question to the person); answering it outside a turn clears it if nothing else waits. During a turn the question is the foreman's, not the person's. A conflicted `accept_task` also sets `needs-you`, and it stays while the merge is open ([Open merge](#open-merge)).
 - **Notification** `A worker is waiting for your answer.` with sound and Dock badge at the end of such a turn or on escalation (once), closed by the answer.
 - **Repeated flash:** a sidebar row (task, foreman or worker) in `needs-you` repeats the attention flash every 30 s until the person has seen it (task selected in a focused window); after a restart repeats run for tasks already waiting, without the first flash. Notifications are not repeated.
+
+<a id="open-merge"></a>
+### Open merge
+
+A crew merge that stopped at a conflict — an `accept_task` squash in the foreman's or lead's tree, or a [sync before a part](#parts) in the worker's — waits for the person until it is finished or aborted, whatever turns run meanwhile.
+
+- `task.json` keeps `mergeHold`: `by` (`accept` / `sync`) and `after` — the status the task returns to when the merge is the only thing that waits; `null` when something else waits too or the person stopped the turn.
+- A turn that ends while the merge is open leaves the task `needs-you` instead of `done`; so does a host that stopped under the turn. During a turn the task is `working`; a turn the person stopped is `interrupted`. Resolved files do not end the wait: only the commit does.
+- Whether the merge is open is read from git, so a merge finished or aborted in a terminal counts too. Every checkpoint outside a turn looks, with or without a running host: once no merge is open, `mergeHold` goes and an `accept` task in `needs-you` returns to `after`. A `sync` task gets its status from the foreman's host, which starts or withdraws the part.
 
 <a id="stop-delete"></a>
 ## Stop and delete

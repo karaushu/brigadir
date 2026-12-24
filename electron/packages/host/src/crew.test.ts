@@ -810,6 +810,13 @@ it('a merge conflict inside the branch stops at the lead: needs-you, no branch r
 		'out/shared.txt',
 	]);
 	await until(async () => ((await store.task(leadKey)).status === 'needs-you' ? true : undefined));
+	await until(async () => {
+		const records = (await store.journal(leadKey)).records;
+		const last = records.findLast((r) => ['turn.started', 'turn.completed'].includes(r.event.kind));
+		return last?.event.kind === 'turn.completed' && last.seq > conflict.seq ? true : undefined;
+	});
+	// spec/crew#open-merge: the lead's turn ended and the merge is still the person's.
+	expect((await store.task(leadKey)).status).toBe('needs-you');
 	// spec/crew#accept: a squash leaves no MERGE_HEAD; the generated message waits in SQUASH_MSG and git-merge.json names the worker's branch.
 	const leadPath = (await store.projectForTask(leadKey)).path,
 		gitFile = async (name: string) =>
@@ -851,6 +858,21 @@ it('a merge conflict inside the branch stops at the lead: needs-you, no branch r
 			(r) => r.event.kind === 'turn.started' && r.event.crew?.kind === 'branch-report'
 		)
 	).toBe(false);
+	// Another turn of the lead does not hide the open merge; the person's commit ends the wait.
+	const lead = await connectHost((await readIdentity(store, leadKey))!);
+	cleanup.push(async () => lead.close());
+	await call(lead, 'hello');
+	expect(await store.task(leadKey)).toMatchObject({
+		status: 'needs-you',
+		mergeHold: { by: 'accept', after: 'done' },
+	});
+	await writeFile(join(leadPath, 'out/shared.txt'), 'a and b\n');
+	await git(leadPath, 'add', 'out/shared.txt');
+	await lead.command({ kind: 'checkpoint' });
+	expect((await store.task(leadKey)).status).toBe('needs-you');
+	await git(leadPath, 'commit', '-q', '--no-edit');
+	await lead.command({ kind: 'checkpoint' });
+	expect(await store.task(leadKey)).toMatchObject({ status: 'done', mergeHold: null });
 	await client.command({ kind: 'shutdown' });
 	await until(async () =>
 		(await client.snapshot().catch(() => null)) === null ? true : undefined
@@ -1052,6 +1074,7 @@ it('a conflict bringing the crew tree into a member waits for the human; the par
 		'@call create_worker_task {"agent":"A","title":"A again","prompt":"x"}'
 	);
 	expect(text).toMatch(/waits for the human/);
+	expect((await store.task(aKey)).mergeHold).toEqual({ by: 'sync', after: null });
 	// «Finish merge»: the resolved file committed with the merge message; the held part starts by itself.
 	await writeFile(join(aPath, 'shared.txt'), 'mine and two\n');
 	await git(aPath, 'add', 'shared.txt');

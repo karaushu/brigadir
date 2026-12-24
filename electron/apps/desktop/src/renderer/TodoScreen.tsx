@@ -10,11 +10,12 @@ import {
 import {
 	doneTodoItems,
 	externalLink,
-	formatTime,
 	placeTodoItem,
+	projectColors,
 	snoozeTodoRemind,
 	stepTodoItem,
 	t,
+	todoCountsLine,
 	todoListName,
 	todoReminderDue,
 	todoReminderPresets,
@@ -28,12 +29,13 @@ import {
 } from '@brigadir/core';
 import { Button, Choice, IconButton } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
-import { HeaderChip } from './ui/HeaderChip';
-import { ChatCardChip } from './ui/ChatCard';
+import { HeadName, HeadPick, ScreenHead } from './ui/ScreenHead';
+import { ListCard } from './ui/ListCard';
+import { useCommandShortcut } from './ui/use-command-shortcut';
 import { EmptyState } from './ui/EmptyState';
 import { SkeletonRows } from './ui/Loading';
 import { showToast, toastError } from './ui/Toast';
-import { ProjectTitlebar, TitlebarTools } from './ProjectBoard';
+import { TitlebarTools } from './ProjectBoard';
 import { ProjectIcon } from './ui/ProjectIcon';
 import { MarkdownStill } from './MarkdownBlock';
 import { markdown, textLinks } from './markdown';
@@ -50,10 +52,9 @@ export type TodoTaskSeed = { title: string; prompt: string; project: string | nu
 const DONE_DELAY = 1000;
 const isField = (target: EventTarget | null) =>
 	target instanceof HTMLElement && !!target.closest('input:not([type=checkbox]),textarea');
-/** The Slack message's time, `14:20`, from its timestamp. */
 /**
- * spec/todo-and-slack-inbox#todo-entry: the Todo screen — the open list: its name (click to rename), its project chip and `…`; `Add a to-do` on top;
- * the open items in the person's order; `Done · N` under them, folded. `Select a list` / `No lists yet` · `New list` when none is open.
+ * spec/todo-and-slack-inbox#todo-entry: the Todo screen — the open list: its name (click to rename) over its project and `3 of 8 done`, `…`;
+ * `Add a to-do` on top; the open items in the person's order as one card; `Done` with its count under them, folded. `Select a list` / `No lists yet` · `New list` when none is open.
  */
 export function TodoScreen({
 	locale,
@@ -98,15 +99,10 @@ export function TodoScreen({
 				/>
 			) : (
 				<>
-					<ProjectTitlebar
-						title={
-							<span className={s.title}>
-								<Glyph name="todo" size={16} />
-								<span className={s.name}>{t(locale, 'Todo')}</span>
-							</span>
-						}>
-						<TitlebarTools locale={locale} onSearch={onSearch} />
-					</ProjectTitlebar>
+					<ScreenHead
+						title={t(locale, 'Todo')}
+						tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}
+					/>
 					{!lists ? (
 						<div className={s.scroll}>
 							<div className={s.column}>
@@ -189,7 +185,9 @@ function TodoListView({
 			listRef.current?.focus({ preventScroll: true });
 		});
 	}, [focus?.at]);
-	const project = projects.find((item) => item.id === list.project);
+	const project = projects.find((item) => item.id === list.project),
+		colors = useMemo(() => projectColors(projects.map((item) => item.id)), [projects]),
+		shortcut = useCommandShortcut();
 	const open = list.items.filter((item) => !item.done || settling.has(item.id)),
 		done = doneTodoItems(list).filter((item) => !settling.has(item.id));
 	const reachable = [...open, ...(doneOpen ? done : [])].map((item) => item.id);
@@ -526,49 +524,42 @@ function TodoListView({
 	);
 	return (
 		<>
-			<ProjectTitlebar
-				title={
-					<span className={s.title}>
-						<Glyph name="todo" size={16} />
-						{renaming ? (
-							<NameField
-								locale={locale}
-								initial={list.name}
-								onDone={(value) => {
-									setRenaming(false);
-									if (value !== null && value.trim() !== list.name)
-										void window.brigadir
-											.renameTodoList(list.id, value)
-											.catch(() => toastError(t(locale, 'Could not rename the list.')));
-								}}
-							/>
-						) : (
-							<button
-								type="button"
-								className={s.name}
-								data-untitled={!list.name.trim() || undefined}
-								title={t(locale, 'Rename…')}
-								onClick={() => setRenaming(true)}>
-								{name}
-							</button>
-						)}
-						<span className={s.chip}>
-							<HeaderChip
-								ref={chipRef}
-								filled
-								title={t(locale, 'List project')}
-								onClick={(event) => void moveTodoList(locale, list.id, event.currentTarget)}>
-								{project ? (
-									<ProjectIcon project={project} slot={0} size={16} />
-								) : (
-									<Glyph name="folder" size={11} />
-								)}
-								{project?.name ?? t(locale, 'No project')}
-							</HeaderChip>
-						</span>
-					</span>
-				}>
+			<ScreenHead
+				title={name}
+				heading={
+					<HeadName
+						name={list.name}
+						untitled={t(locale, 'Untitled list')}
+						label={t(locale, 'Name')}
+						hint={t(locale, 'Rename…')}
+						renaming={renaming}
+						onRenaming={setRenaming}
+						onName={(value) =>
+							void window.brigadir
+								.renameTodoList(list.id, value)
+								.catch(() => toastError(t(locale, 'Could not rename the list.')))
+						}
+					/>
+				}
+				facts={
+					<>
+						<HeadPick
+							ref={chipRef}
+							title={t(locale, 'List project')}
+							icon={
+								project && (
+									<ProjectIcon project={project} slot={colors.get(project.id) ?? 0} size={16} />
+								)
+							}
+							onClick={(event) => void moveTodoList(locale, list.id, event.currentTarget)}>
+							{project?.name ?? t(locale, 'No project')}
+						</HeadPick>
+						<span>{todoCountsLine(locale, list)}</span>
+					</>
+				}
+				tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}>
 				<IconButton
+					variant="soft"
 					label={t(locale, 'List actions')}
 					onClick={async () => {
 						const action = await window.brigadir.todoListMenu(list.id);
@@ -577,11 +568,9 @@ function TodoListView({
 						else if (action === 'project')
 							await moveTodoList(locale, list.id, chipRef.current ?? undefined);
 					}}>
-					<Glyph name="more" size={15} />
+					<Glyph name="more" size={16} />
 				</IconButton>
-				<span className={s.rule} aria-hidden="true" />
-				<TitlebarTools locale={locale} onSearch={onSearch} />
-			</ProjectTitlebar>
+			</ScreenHead>
 			<div className={s.scroll}>
 				<div className={s.column}>
 					<form
@@ -590,7 +579,7 @@ function TodoListView({
 							event.preventDefault();
 							void add();
 						}}>
-						<Glyph name="plus" size={14} />
+						<Glyph name="plus" size={16} />
 						<input
 							ref={addRef}
 							className={s.addInput}
@@ -612,7 +601,10 @@ function TodoListView({
 								}
 							}}
 						/>
-						<kbd className={s.enter} aria-hidden="true">
+						<kbd className={s.key} data-when="rest" aria-hidden="true">
+							{shortcut('todo-add')}
+						</kbd>
+						<kbd className={s.key} data-when="typing" aria-hidden="true">
 							↩
 						</kbd>
 					</form>
@@ -628,7 +620,7 @@ function TodoListView({
 						onDragLeave={(event) => {
 							if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDrop(null);
 						}}>
-						{open.map(row)}
+						{open.length > 0 && <ListCard>{open.map(row)}</ListCard>}
 						{done.length > 0 && (
 							<>
 								<button
@@ -640,16 +632,16 @@ function TodoListView({
 										setDoneOpen((value) => !value);
 										focusList();
 									}}>
+									{t(locale, 'Done (to-do)')}
+									<small>{new Intl.NumberFormat(locale).format(done.length)}</small>
 									<span className={s.chevron} data-open={doneOpen}>
-										<Glyph name="sidebar-chevron" size={10} />
+										<Glyph name="sidebar-chevron" size={12} />
 									</span>
-									{t(locale, 'Done · {n}').replace(
-										'{n}',
-										new Intl.NumberFormat(locale).format(done.length)
-									)}
 								</button>
-								<div className={s.disclosure} data-open={doneOpen} inert={!doneOpen}>
-									<div>{done.map(row)}</div>
+								<div className={s.disclosure} data-card data-open={doneOpen} inert={!doneOpen}>
+									<div>
+										<ListCard>{done.map(row)}</ListCard>
+									</div>
 								</div>
 							</>
 						)}
@@ -694,56 +686,10 @@ function TodoListView({
 	);
 }
 
-/** The header's name being typed: ↩ or a click elsewhere keeps it, Esc puts the old one back. */
-function NameField({
-	locale,
-	initial,
-	onDone,
-}: {
-	locale: Locale;
-	initial: string;
-	onDone(value: string | null): void;
-}) {
-	const [value, setValue] = useState(initial),
-		ref = useRef<HTMLInputElement>(null),
-		ended = useRef(false);
-	useEffect(() => {
-		ref.current?.focus();
-		ref.current?.select();
-	}, []);
-	const end = (result: string | null) => {
-		if (ended.current) return;
-		ended.current = true;
-		onDone(result);
-	};
-	return (
-		<input
-			ref={ref}
-			className={s.nameInput}
-			value={value}
-			maxLength={120}
-			placeholder={t(locale, 'Untitled list')}
-			aria-label={t(locale, 'Name')}
-			onChange={(event) => setValue(event.target.value)}
-			onBlur={() => end(value)}
-			onKeyDown={(event) => {
-				if (event.key === 'Enter') {
-					event.preventDefault();
-					end(value);
-				}
-				if (event.key === 'Escape') {
-					event.preventDefault();
-					end(null);
-				}
-			}}
-		/>
-	);
-}
-
 /**
  * spec/todo-and-slack-inbox#todo-item: one to-do — the checkbox, the title with its chevron right after it when there is a description (the title folds
- * and unfolds it; the chevron turns with the disclosure motion), the Markdown description indented to the title, the Slack source chip, and on
- * hover the drag handle and `…`. The whole row hovers and is selected (rule 15).
+ * and unfolds it; the chevron turns with the disclosure motion), the Slack source chip, the Markdown description under them; at the row's
+ * end the reminder and, on hover, the edit, reminder and menu buttons before it. The whole row hovers and is selected (rule 15).
  */
 function TodoRow({
 	locale,
@@ -795,13 +741,12 @@ function TodoRow({
 	const titleParts = useMemo(() => textLinks(item.title), [item.title]);
 	const source = item.source;
 	const chip = source && (
-		<span className={s.source}>
-			<SourceChip
-				locale={locale}
-				source={source}
-				onOpen={() => void window.brigadir.openWebLink(source.permalink)}
-			/>
-		</span>
+		<SourceChip
+			locale={locale}
+			source={source}
+			size="s"
+			onOpen={() => void window.brigadir.openWebLink(source.permalink)}
+		/>
 	);
 	return (
 		<div
@@ -831,7 +776,7 @@ function TodoRow({
 			}}>
 			{draggable && (
 				<span className={s.handle} title={t(locale, 'Drag to reorder')} aria-hidden="true">
-					<Glyph name="list" size={12} />
+					<Glyph name="list" size={10} />
 				</span>
 			)}
 			<Choice
@@ -883,21 +828,10 @@ function TodoRow({
 									<Glyph name="sidebar-chevron" size={10} />
 								</span>
 							)}
-							{source && hasDescription && !item.open && (
-								<span className={s.mini} title={t(locale, 'Open in Slack')}>
-									<Glyph name="slack" size={11} />
-								</span>
-							)}
 						</button>
-						{item.remind && !item.done && !struck && (
-							<ReminderChip
-								locale={locale}
-								item={item as TodoItem & { remind: TodoRemind }}
-								onOpen={onReminder}
-							/>
-						)}
+						{chip}
 					</div>
-					{hasDescription ? (
+					{hasDescription && (
 						<div className={s.disclosure} data-open={item.open} inert={!item.open}>
 							<div>
 								<div
@@ -915,27 +849,40 @@ function TodoRow({
 									}}>
 									<MarkdownStill html={html} />
 								</div>
-								{chip}
 							</div>
 						</div>
-					) : (
-						chip
 					)}
 				</div>
 			)}
 			{!editing && (
-				<span className={s.more}>
-					<IconButton
-						size="s"
-						label={t(locale, 'To-do actions')}
-						tabIndex={-1}
-						onClick={(event) => {
-							const box = event.currentTarget.getBoundingClientRect();
-							onMenu(box.left, box.bottom + 4);
-						}}>
-						<Glyph name="more" size={14} />
-					</IconButton>
-				</span>
+				<div className={s.end} data-size="s">
+					<span className={s.actions}>
+						<IconButton label={t(locale, 'Edit to-do')} tabIndex={-1} onClick={onEdit}>
+							<Glyph name="edit" size={14} />
+						</IconButton>
+						{!item.done && (
+							<IconButton label={t(locale, 'Remind Me…')} tabIndex={-1} onClick={onReminder}>
+								<Glyph name="clock" size={14} />
+							</IconButton>
+						)}
+						<IconButton
+							label={t(locale, 'To-do actions')}
+							tabIndex={-1}
+							onClick={(event) => {
+								const box = event.currentTarget.getBoundingClientRect();
+								onMenu(box.left, box.bottom + 4);
+							}}>
+							<Glyph name="more" size={14} />
+						</IconButton>
+					</span>
+					{item.remind && !item.done && !struck && (
+						<ReminderChip
+							locale={locale}
+							item={item as TodoItem & { remind: TodoRemind }}
+							onOpen={onReminder}
+						/>
+					)}
+				</div>
 			)}
 		</div>
 	);

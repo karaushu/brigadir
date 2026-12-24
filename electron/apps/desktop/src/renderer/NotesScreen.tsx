@@ -20,7 +20,7 @@ import { ProjectIcon } from './ui/ProjectIcon';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { showToast, toastError } from './ui/Toast';
 import { useCommandShortcut } from './ui/use-command-shortcut';
-import { ScreenHead } from './ui/ScreenHead';
+import { HeadPick, ScreenHead } from './ui/ScreenHead';
 import { NoteChat } from './NoteChat';
 import { ResizeHandle } from './ui/ResizeHandle';
 import { useSurfaceLayout } from './surface-layout';
@@ -325,18 +325,16 @@ export function NotesBody({
 					doc &&
 					open && (
 						<>
-							<Button
-								size="s"
-								variant="ghost"
-								className={s.pick}
+							<HeadPick
 								title={t(locale, 'Note project')}
+								icon={
+									owner && (
+										<ProjectIcon project={owner} slot={colors.get(owner.id) ?? 0} size={16} />
+									)
+								}
 								onClick={(event) => void pickProject(open, event.currentTarget)}>
-								{owner && (
-									<ProjectIcon project={owner} slot={colors.get(owner.id) ?? 0} size={16} />
-								)}
-								<span>{owner?.name ?? t(locale, 'No project')}</span>
-								<Glyph name="chevron-down" size={10} />
-							</Button>
+								{owner?.name ?? t(locale, 'No project')}
+							</HeadPick>
 							<span role="status">
 								{[
 									note.save === 'saving'

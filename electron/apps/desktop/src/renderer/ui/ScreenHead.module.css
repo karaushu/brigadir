@@ -30,7 +30,8 @@
 	gap: 4px;
 }
 .copy h1 {
-	margin: 0;
+	margin: 0 -6px;
+	padding: 0 6px;
 	font-size: var(--text-20);
 	line-height: 26px;
 	font-weight: 700;
@@ -60,6 +61,53 @@
 	min-width: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
+}
+.pick {
+	max-width: 240px;
+	margin-left: -6px;
+	padding: 0 6px;
+	color: var(--fg2);
+	font-weight: 400;
+}
+.pick > span {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.pick > svg:last-child {
+	color: var(--fg3);
+}
+/* A name that is renamed by a click (rule 15: the hover is the whole name). */
+.name,
+.nameInput {
+	all: unset;
+	box-sizing: border-box;
+	max-width: 100%;
+	margin: 0 -6px;
+	padding: 0 6px;
+	border-radius: 6px;
+	-webkit-app-region: no-drag;
+}
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	vertical-align: top;
+	transition: background-color var(--motion-fast) var(--motion-ease);
+}
+.name:hover {
+	background: var(--hover);
+}
+.name:focus-visible {
+	box-shadow: inset 0 0 0 2px var(--accent);
+}
+.name[data-untitled] {
+	color: var(--fg2);
+}
+.nameInput {
+	width: 360px;
+	background: var(--field);
+	box-shadow: inset 0 0 0 1px var(--accent);
 }
 .actions,
 .tools {

@@ -151,6 +151,12 @@ export function isTaskRole(value: unknown): value is TaskRole {
 		value.instructions.length <= 110_000
 	);
 }
+/** spec/crew#open-merge: `after` — the status the task returns to when only the merge waits for the person; null — something else waits too. */
+export type MergeHold = { by: 'accept' | 'sync'; after: 'done' | 'interrupted' | null };
+export const isMergeHold = (value: unknown): value is MergeHold =>
+	isRecord(value) &&
+	(value.by === 'accept' || value.by === 'sync') &&
+	(value.after === null || value.after === 'done' || value.after === 'interrupted');
 export type AgentTask = {
 	/** spec/tasks#archive: in the archive; absent — a live task. */ archived?: TaskArchive;
 	/** spec/tasks#archive: when the person marked it completed. */ completedAt?: string;
@@ -160,6 +166,7 @@ export type AgentTask = {
 	/** spec/autonomy#task-level: the task's own autonomy level; null or absent — it follows the global one. */ autonomy?:
 		import('./autonomy').AutonomyLevel | null;
 	/** spec/crew#auto-budget: a hired worker went over its budget and waits for the person; its next turn clears it. */ overBudget?: boolean;
+	/** spec/crew#open-merge: a crew merge stopped at a conflict in this task's tree; null or absent — none. */ mergeHold?: MergeHold | null;
 	/** spec/reviews#reviewer-sessions: the reviewers of the task's own changes, as a crew whose root is the task's agent. */ reviewCrew?: CrewSpec;
 	crewTaskId?: string;
 	crewNodeId?: string;
@@ -396,6 +403,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
 			(typeof value.mergedPR === 'string' && value.mergedPR.length <= 2048)) &&
 		(value.autonomy === undefined || value.autonomy === null || isAutonomyLevel(value.autonomy)) &&
 		(value.overBudget === undefined || typeof value.overBudget === 'boolean') &&
+		(value.mergeHold === undefined || value.mergeHold === null || isMergeHold(value.mergeHold)) &&
 		(value.reviewCrew === undefined || isCrewSpec(value.reviewCrew)) &&
 		(value.crewTaskId === undefined || isId(value.crewTaskId)) &&
 		(value.crewNodeId === undefined || isId(value.crewNodeId)) &&

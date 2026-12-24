@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "plan-document",
+	"en": {
+		"title": "Plans with diagrams and numbers",
+		"text": "The agent's plan opens as a page: numbers and decisions first, then diagrams and steps. Choose another option or comment on a section."
+	},
+	"uk": {
+		"title": "Плани зі схемами й числами",
+		"text": "План агента відкривається сторінкою: спершу числа й рішення, далі схеми та кроки. Можна вибрати інший варіант або прокоментувати розділ."
+	}
+}

@@ -145,7 +145,7 @@ const menuItemEnabled = (app: ElectronApplication, id: string) =>
 	app.evaluate(({ Menu }, id) => Menu.getApplicationMenu()!.getMenuItemById(id)?.enabled, id);
 const sidebar = (page: Page) => page.getByRole('complementary', { name: 'Projects', exact: true });
 
-test('archive by menu, ⌃⌘A, swipe and the delete sheet; the section, the toast and Restore; the window with search, filters and delete (spec/tasks#archive) @area:tasks', async () => {
+test('archive by menu, ⌃⌘A, the row actions and the delete sheet; the section, the toast and Restore; the window with search, filters and delete (spec/tasks#archive) @area:tasks', async () => {
 	test.setTimeout(120000);
 	const old = (days: number) => new Date(Date.now() - days * day).toISOString();
 	const { root, app, page, task } = await fixture('archive', [
@@ -234,15 +234,15 @@ test('archive by menu, ⌃⌘A, swipe and the delete sheet; the section, the toa
 		);
 		await expect(card('Task two')).toHaveCount(0);
 		expect((await task('two')).archived).toMatchObject({ status: 'completed' });
-		// Two fingers left over a card: a short swipe springs back, a full one archives a completed task (spec/tasks#archive-actions: a task in progress is completed instead).
+		// Two fingers left over a card show its buttons (spec/tasks#row-actions): a short swipe springs back, a full one stays open.
 		const swipe = card('Swipe task');
 		await swipe.hover();
 		await page.mouse.wheel(40, 0);
-		await expect(bar.locator('[data-swipe][data-swiping=true]')).toHaveCount(1);
-		await expect(bar.locator('[data-swipe][data-swiping=true]')).toHaveCount(0);
-		await expect(swipe).toBeVisible();
+		await expect(bar.locator('[data-swipe][data-moved]')).toHaveCount(1);
+		await expect(bar.locator('[data-swipe][data-moved]')).toHaveCount(0);
 		await swipe.hover();
 		for (let step = 0; step < 4; step++) await page.mouse.wheel(40, 0);
+		await bar.locator('[data-swipe][data-open] [data-row-action=archive]').click();
 		await expect(swipe).toHaveCount(0);
 		await expect.poll(async () => (await task('swipe')).archived?.status).toBe('completed');
 		// The window from the project row's mini button: this project, search, Manual/Auto, preview, multi-select, delete.
@@ -358,9 +358,9 @@ test('archive by menu, ⌃⌘A, swipe and the delete sheet; the section, the toa
 	}
 });
 
-test('the swipe completes a task in progress with Restore in the toast, archives a completed one and does nothing over a queued one (spec/tasks#archive-actions) @area:tasks', async () => {
+test('a drag to the left opens the row actions of the task: complete with Restore, archive, pin, stop and delete (spec/tasks#row-actions) @area:tasks', async () => {
 	test.setTimeout(90000);
-	const { root, app, page, task } = await fixture('swipe-complete', [
+	const { root, app, page, task } = await fixture('row-actions', [
 		{ id: 'done', title: 'Done task', status: 'done' },
 		{ id: 'stopped', title: 'Stopped task', status: 'interrupted' },
 		{
@@ -375,49 +375,70 @@ test('the swipe completes a task in progress with Restore in the toast, archives
 		const errors: string[] = [];
 		page.on('pageerror', (e) => errors.push(e.message));
 		const bar = sidebar(page),
-			toast = bar.locator('[data-archive-toast]');
-		const card = (title: string) => bar.locator('[data-sidebar-task]', { hasText: title });
-		const swipe = async (title: string) => {
-			await card(title).hover();
-			for (let step = 0; step < 4; step++) await page.mouse.wheel(40, 0);
+			toast = bar.locator('[data-archive-toast]'),
+			open = bar.locator('[data-swipe][data-open]');
+		const card = (title: string) => bar.locator('[data-sidebar-task]', { hasText: title }),
+			button = (id: string, action: string) =>
+				bar.locator(`[data-swipe="${id}"][data-open] [data-row-action=${action}]`),
+			actions = () =>
+				open
+					.locator('[data-row-action]')
+					.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.rowAction));
+		const drag = async (title: string) => {
+			const box = (await card(title).boundingBox())!,
+				y = box.y + 14;
+			await page.mouse.move(box.x + 200, y);
+			await page.mouse.down();
+			await page.mouse.move(box.x + 30, y, { steps: 6 });
+			await page.mouse.up();
+			await expect(open).toHaveCount(1);
 		};
 		await expect(card('Busy task')).toBeVisible();
-		// A task in progress with no agent at work: the green Complete action, then the task moves to Completed.
-		await card('Done task').hover();
-		await page.mouse.wheel(40, 0);
-		const action = bar.locator('[data-swipe][data-swiping=true] [data-swipe-action]');
-		await expect(action).toHaveAttribute('data-swipe-action', 'complete');
-		await expect(action).toContainText('Complete');
-		await expect(action.locator('[data-glyph=agent-idle]')).toHaveCount(1);
-		await expect(action).toHaveCSS('background-color', 'rgb(26, 127, 55)');
-		await expect(bar.locator('[data-swipe][data-swiping=true]')).toHaveCount(0);
+		// The drag neither opens the task nor runs anything; Esc and a click on the moved row close it.
+		await drag('Done task');
+		expect(await actions()).toEqual(['pin', 'complete', 'archive', 'delete']);
+		await expect(card('Done task')).toHaveAttribute('aria-pressed', 'false');
 		expect((await task('done')).status).toBe('done');
-		await swipe('Done task');
+		await page.keyboard.press('Escape');
+		await expect(open).toHaveCount(0);
+		await drag('Done task');
+		await card('Done task').click({ position: { x: 180, y: 14 } });
+		await expect(open).toHaveCount(0);
+		await expect(card('Done task')).toHaveAttribute('aria-pressed', 'false');
+		// Complete, and Restore puts it back into progress as Done.
+		await drag('Done task');
+		await button('done', 'complete').click();
 		await expect.poll(async () => (await task('done')).status).toBe('completed');
-		expect((await task('done')).archived).toBeUndefined();
-		await expect(toast).toContainText('“Done task” completed');
 		await expect(toast).toHaveAttribute('data-archive-toast', 'complete');
-		// Restore puts it back into progress as Done, like dragging it out of Completed on the board.
 		await toast.getByRole('button', { name: 'Restore' }).click();
 		await expect.poll(async () => (await task('done')).status).toBe('done');
-		await expect(toast).toHaveCount(0);
-		await expect(card('Done task')).toBeVisible();
-		// Stopped is in progress too.
-		await swipe('Stopped task');
-		await expect.poll(async () => (await task('stopped')).status).toBe('completed');
-		// A completed task still goes to the archive.
-		await swipe('Finished task');
-		await expect(card('Finished task')).toHaveCount(0);
+		// One row is open at a time.
+		await drag('Stopped task');
+		await drag('Finished task');
+		expect(await actions()).toEqual(['reopen', 'archive', 'delete']);
+		await button('finished', 'archive').click();
 		await expect.poll(async () => (await task('finished')).archived?.status).toBe('completed');
-		await expect(toast).toContainText('«Finished task» is in the archive');
 		await expect(toast).toHaveAttribute('data-archive-toast', 'archive');
-		// No action while the task waits for a launch (a working agent is covered by the unit test: the app reconciles a stale working status on disk at start).
-		await card('Busy task').hover();
-		for (let step = 0; step < 4; step++) await page.mouse.wheel(40, 0);
-		await expect(bar.locator('[data-swipe][data-swiping=true]')).toHaveCount(0);
-		await expect(card('Busy task')).toBeVisible();
-		expect((await task('busy')).status).toBe('queued');
-		expect((await task('busy')).archived).toBeUndefined();
+		// Pin turns into Unpin.
+		await drag('Stopped task');
+		await button('stopped', 'pin').click();
+		await expect(card('Stopped task')).toHaveAttribute('data-pinned', 'true');
+		await drag('Stopped task');
+		await expect(button('stopped', 'pin')).toHaveAccessibleName('Unpin task');
+		// Delete asks first, and only then deletes.
+		await app.evaluate(() => ((globalThis as any).response = 2));
+		await button('stopped', 'delete').click();
+		await expect.poll(() => app.evaluate(() => (globalThis as any).confirmations.length)).toBe(1);
+		await expect(card('Stopped task')).toBeVisible();
+		await app.evaluate(() => ((globalThis as any).response = 1));
+		await drag('Stopped task');
+		await button('stopped', 'delete').click();
+		await expect(card('Stopped task')).toHaveCount(0);
+		// A task that waits for a launch can only be pinned or stopped.
+		await drag('Busy task');
+		expect(await actions()).toEqual(['pin', 'stop']);
+		await button('busy', 'stop').click();
+		await expect.poll(async () => (await task('busy')).status).toBe('interrupted');
 		expect(errors).toEqual([]);
 	} finally {
 		await app.close();

@@ -177,3 +177,26 @@ it('deletes the rest of the archive when one task cannot be deleted, and skips t
 	expect((await store.task(stuck)).archived).toBeTruthy();
 	expect((await store.task(live)).archived).toBeUndefined();
 }, 30000);
+it('stops, pins and deletes from the row as the menu does (spec/tasks#row-actions)', async () => {
+	const { store, isolated, menus } = await setup();
+	const task = await isolated('Row', 'brigadir/row'),
+		pins: boolean[] = [];
+	menus.labels = { pin: async (_key: unknown, value: boolean) => void pins.push(value) } as never;
+	await menus.act(task, 'pin', local);
+	await menus.act(task, 'unpin', local);
+	expect(pins).toEqual([true, false]);
+	// Nothing runs: the row was behind, and the task keeps its status.
+	await store.setStatus(task, 'done');
+	await menus.act(task, 'stop', local);
+	expect((await store.task(task)).status).toBe('done');
+	await store.setStatus(task, 'working');
+	await menus.act(task, 'stop', local);
+	expect((await store.task(task)).status).toBe('interrupted');
+	electron.response = 0;
+	expect(await menus.act(task, 'delete', local)).toBeNull();
+	expect(await exists(await store.taskDir(task))).toBe(true);
+	electron.response = 1;
+	expect(await menus.act(task, 'delete', local)).toBe('deleted');
+	expect(electron.dialogs).toHaveLength(2);
+	expect(await exists(await store.taskDir(task))).toBe(false);
+}, 30000);

@@ -15,7 +15,8 @@ import {
 	canArchive,
 	isTaskArchive,
 	keptWorktreeLabel,
-	swipeAction,
+	phoneRowActions,
+	rowActions,
 	taskBranch,
 	unstampedCompleted,
 } from './archive';
@@ -56,13 +57,15 @@ describe('task archive (spec/tasks#archive)', () => {
 		expect(canArchive(task('main-tree'), [])).toBe(false);
 		expect(canArchive(task('a', { archived: archive(now) }), [])).toBe(false);
 	});
-	it('swipes by the board column: archive a completed or backlog task, complete one in progress with no agent at work (spec/tasks#archive-actions)', () => {
-		for (const status of ['completed', 'backlog'] as const)
-			expect(swipeAction(task('a', { status }), [])).toBe('archive');
+	it('offers the row actions of the state (spec/tasks#row-actions)', () => {
+		const of = (status: AgentTask['status']) => rowActions(task('a', { status }), []);
+		expect(of('backlog')).toEqual(['start', 'pin', 'archive', 'delete']);
 		for (const status of ['done', 'interrupted', 'failed'] as const)
-			expect(swipeAction(task('a', { status }), [])).toBe('complete');
-		for (const status of ['working', 'needs-you', 'preparing', 'queued', 'rate-limited'] as const)
-			expect(swipeAction(task('a', { status }), [])).toBeNull();
+			expect(of(status)).toEqual(['pin', 'complete', 'archive', 'delete']);
+		for (const status of ['working', 'needs-you', 'preparing', 'queued'] as const)
+			expect(of(status)).toEqual(['pin', 'stop']);
+		expect(of('rate-limited')).toEqual(['pin']);
+		expect(of('completed')).toEqual(['reopen', 'archive', 'delete']);
 		const foreman = task('f', { crew: {} as never }),
 			worker = task('w', {
 				crewTaskId: 'f',
@@ -70,12 +73,17 @@ describe('task archive (spec/tasks#archive)', () => {
 				parentTaskId: 'f',
 				status: 'working',
 			});
-		expect(swipeAction(foreman, [foreman, worker])).toBeNull();
-		expect(swipeAction(foreman, [foreman, { ...worker, status: 'done' }])).toBe('complete');
-		expect(swipeAction(task('a'), [], (key) => key.id === 'a')).toBeNull();
-		expect(swipeAction(task('a', { status: 'completed' }), [], (key) => key.id === 'a')).toBeNull();
-		expect(swipeAction(task('main-tree'), [])).toBeNull();
-		expect(swipeAction(task('a', { archived: archive(now) }), [])).toBeNull();
+		expect(rowActions(foreman, [foreman, worker])).toEqual(['pin']);
+		expect(rowActions(foreman, [foreman, { ...worker, status: 'done' }])).toContain('complete');
+		expect(rowActions(task('a'), [], (key) => key.id === 'a')).toEqual(['pin', 'stop']);
+		expect(rowActions(task('main-tree'), [])).toEqual([]);
+		expect(rowActions(task('a', { archived: archive(now) }), [])).toEqual([]);
+	});
+	it('gives the phone only Complete and Archive (spec/remote-access-and-mobile#phone-task-tools)', () => {
+		expect(phoneRowActions(task('a', { status: 'done' }), [])).toEqual(['complete', 'archive']);
+		expect(phoneRowActions(task('a', { status: 'completed' }), [])).toEqual(['archive']);
+		expect(phoneRowActions(task('a', { status: 'backlog' }), [])).toEqual(['archive']);
+		expect(phoneRowActions(task('a', { status: 'working' }), [])).toEqual([]);
 	});
 	it('keeps archived tasks out of the sidebar, the board and the list', () => {
 		const tasks = [task('live'), task('old', { archived: archive(now) })];

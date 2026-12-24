@@ -370,7 +370,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	discardAttachmentDraft: 'allow',
 	renameTask: 'deny',
 	taskMenu: 'deny',
-	// spec/remote-access-and-mobile#phone-task-tools: the swipe «Архівувати» on a completed task's card; main refuses a task whose agent works (`canArchive`).
+	taskRowAction: 'deny',
+	// spec/remote-access-and-mobile#phone-task-tools: «Архівувати» in a card's swipe; main refuses a task whose agent works (`canArchive`).
 	archiveTask: 'allow',
 	archiveCompletedTasks: 'deny',
 	restoreTasks: 'deny',

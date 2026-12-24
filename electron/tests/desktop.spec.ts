@@ -684,6 +684,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'takeRemoteControl',
 				'taskMenu',
 				'taskOptionMenu',
+				'taskRowAction',
 				'terminalCommand',
 				'terminalMenu',
 				'testAttentionMs',

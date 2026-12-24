@@ -1,4 +1,4 @@
-/* spec/tasks#archive: the sidebar section, the header button, the toast, the swipe, the window. */
+/* spec/tasks#archive: the sidebar section, the header button, the toast, the window. */
 
 /* ── Header button «Archive · N» between All projects and Add a project ── */
 .headerButton {
@@ -24,69 +24,6 @@
 	white-space: nowrap;
 	text-overflow: ellipsis;
 	display: block;
-}
-
-/* ── Swipe two fingers left over a card ── */
-.swipe {
-	position: relative;
-}
-.swipe > .swipeAction {
-	position: absolute;
-	inset: 0;
-	display: none;
-	justify-content: flex-end;
-	border-radius: 10px;
-	background: var(--accent);
-	color: #fff;
-	overflow: hidden;
-}
-.swipe[data-swiping='true'] > .swipeAction {
-	display: flex;
-}
-.swipe > .swipeAction[data-swipe-action='complete'] {
-	background: var(--green);
-}
-:root[data-theme='dark'] .swipe > .swipeAction[data-swipe-action='complete'] {
-	color: rgba(0, 0, 0, 0.85);
-} /* the dark green is light: white text would be 1.9:1, the same dark ink as --on-amber */
-.swipeAction > span {
-	width: 92px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 3px;
-	font-size: var(--text-11);
-	font-weight: 500;
-	/* spec/tasks#archive: dimmed and a little smaller until the swipe reaches the action, then armed. */
-	opacity: 0.6;
-	scale: 0.92;
-	transition:
-		opacity var(--motion-fast) ease,
-		scale var(--motion-nudge) var(--motion-ease);
-}
-.swipe[data-armed] .swipeAction > span {
-	opacity: 1;
-	scale: 1;
-}
-@media (prefers-reduced-motion: reduce) {
-	.swipeAction > span {
-		scale: none;
-	}
-}
-.swipe[data-swiping='true'] > :last-child {
-	background-color: var(--sb);
-	border-radius: 0 10px 10px 0;
-}
-/* spec/sidebar#done-rows: a completed task is a 30 px row with radius 8, its swipe action too */
-.swipe[data-row] > .swipeAction {
-	border-radius: 8px;
-}
-.swipe[data-row][data-swiping='true'] > :last-child {
-	border-radius: 0 8px 8px 0;
-}
-.swipe[data-settling='true'] > :last-child {
-	transition: translate var(--motion-travel) var(--motion-ease);
 }
 
 /* The card clock is ui/TitleMark. */

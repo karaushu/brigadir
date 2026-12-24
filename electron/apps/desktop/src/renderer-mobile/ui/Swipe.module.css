@@ -1,4 +1,4 @@
-/* The card moves left over its action, 84 wide, the action's colour under it (spec/tasks#archive-actions). */
+/* The card moves left over its actions, 84 wide each (spec/tasks#row-actions). */
 .swipe {
 	position: relative;
 	overflow: hidden;
@@ -8,11 +8,12 @@
 .swipe[data-row] {
 	border-radius: 10px;
 }
-.action {
+.actions {
 	position: absolute;
-	top: 0;
-	right: 0;
-	bottom: 0;
+	inset: 0 0 0 auto;
+	display: flex;
+}
+.action {
 	width: 84px;
 	display: flex;
 	flex-direction: column;
@@ -24,8 +25,8 @@
 	font-size: 12px;
 	font-weight: 500;
 }
-/* At rest the action is not drawn: under the card's rounded corners its colour would show through the edge's smoothing. */
-.swipe:not([data-open], [data-dragging]) > .action {
+/* At rest the actions are not drawn: under the card's rounded corners their colour would show through the edge's smoothing. */
+.swipe:not([data-open], [data-dragging]) > .actions {
 	visibility: hidden;
 	/* …once the card has slid back over it. */
 	transition: visibility 0s linear var(--motion-travel);

@@ -1354,7 +1354,7 @@ for (const phone of phones)
 			);
 			await expect(page.locator('[data-screen="task"][data-task="task"]')).toBeVisible();
 
-			// The card's swipe (spec/tasks#archive-actions on the phone): left shows «Завершити» for the idle task; a tap completes it.
+			// The card's swipe (spec/remote-access-and-mobile#phone-task-tools): left shows «Завершити» and «Архівувати» for the idle task; a tap completes it.
 			await page.locator('[data-back]').click();
 			const swipe = page.locator('[data-swipe="task"]');
 			await expect(swipe).toBeVisible();

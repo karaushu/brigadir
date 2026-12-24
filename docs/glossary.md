@@ -128,7 +128,7 @@ Names" category of STE.
 | Completed | Завершені | A board column and list section. One task in it is «Завершена». | «Закінчені», «Готові» |
 | Mark completed | Позначити завершеною | | |
 | Move to in progress | Перенести у роботу | | |
-| Complete | Завершити | The swipe action on a sidebar card. | |
+| Complete | Завершити | The swipe action on a phone task card. | |
 | Pin task / Unpin task | Закріпити задачу / Відкріпити задачу | | |
 | Delete task | Видалити задачу | Delete the task, its worktree, and its change snapshots. Crew workers go with it. | |
 | Clear the list | Очистити список | Delete the shown tasks of the Completed column. | |

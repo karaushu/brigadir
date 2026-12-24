@@ -245,8 +245,8 @@ by the leading glyph and, for needs-you, the amber second line.
 - The second lines are 12 / 16, 3 px apart, and run the full width of the row, under the tail: the tail lives in the
   title line only.
 - Native `title` of the row: `{title} · Pinned · {status}`.
-- Click opens the task; right click / context-menu key / Shift+F10 opens the [task menu](#task-menu). All actions address
-  the clicked row, not the current selection.
+- Click opens the task; right click / context-menu key / Shift+F10 opens the [task menu](#task-menu); a swipe or a
+  drag to the left shows the [row actions](tasks.md#row-actions). All actions address the clicked row, not the current selection.
 - Rows are memoised per task, locale and selection; a workspace reload keeps unchanged task objects.
 - Reordering animates retained rows only (`useSidebarOrder`, FLIP with `--motion-travel` and `--motion-ease-move`); new, filtered or disclosed rows
   never replay an entrance; reduced motion disables it.
@@ -353,7 +353,7 @@ stage, one per task.
 - **Mark completed.** A `done` task whose PR is merged shows a 24 × 24 `Mark completed` button (`check-pass`) under the
   pointer or keyboard focus, at the end of the title line. The provider glyph gives way to it, and the title truncates
   before it. The button is a sibling raised over the row button with its own hover; the row keeps its whole-row hover
-  under it. A click marks the task completed as the board and the swipe do, and the toast offers Restore.
+  under it. A click marks the task completed as the board and the row actions do, and the toast offers Restore.
   On a crew card the button stands left of the collapse chevron, after the worker count (`1 ✓ ⌄`): the chevron
   keeps the card's edge and both stay clickable.
 
@@ -445,7 +445,7 @@ Completed tasks are quiet rows, not cards, in their own [section](#task-sections
   24 × 24 `Archive` button with its own hover (hint `Archive · ⌃⌘A`); it is absent when the task cannot be archived. The
   archive button is a sibling raised over the row button, so it never opens the task.
 - Selected (task open): `--sel`, text `--fg`; the row does not grow.
-- Click opens; right click opens the task menu; a swipe archives (see [Archive](tasks.md)).
+- Click opens; right click opens the task menu; a swipe or a drag to the left shows the [row actions](tasks.md#row-actions).
 - A completed foreman or Auto task is the same row; its workers are not listed.
 - Filters and search show completed tasks as these rows too.
 

@@ -1,0 +1,23 @@
+/* spec/tasks#row-actions: the row moves left, its buttons slide in with it from the right edge. */
+.swipe {
+	position: relative;
+	touch-action: pan-y;
+}
+/* Only sideways: a folded crew's deck stands out under its card. */
+.swipe[data-moved] {
+	overflow-x: clip;
+}
+.swipe[data-dragging] {
+	user-select: none;
+}
+.actions {
+	position: absolute;
+	inset: 0 0 0 auto;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	padding: 0 12px 0 10px;
+}
+.swipe[data-settling] > * {
+	transition: translate var(--motion-travel) var(--motion-ease);
+}

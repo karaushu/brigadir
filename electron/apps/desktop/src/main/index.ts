@@ -4636,6 +4636,7 @@ void app.whenReady().then(async () => {
 		clients.broadcast('session:event', { key, record: null });
 	});
 	handleClient('task:menu', (client, key) => sidebarMenus.task(key, client));
+	handleClient('task:row-action', (client, key, action) => sidebarMenus.act(key, action, client));
 	// spec/tasks#archive: archive by hand (⌃⌘A, swipe, the Archive window), restore, delete from the Archive window, the sidebar sections.
 	// spec/browser-and-simulator#sim-own-device: the task's copy goes once the archive is written, also when its host had stopped already.
 	handle('archive:task', async (key) => {

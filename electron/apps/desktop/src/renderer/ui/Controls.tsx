@@ -144,8 +144,8 @@ export function IconButton({
 	/** spec/remote-access-and-mobile#remote-button: the link is being restored — an amber spinner on an amber plate in place of the glyph, no dot, no
 	 *  action. `aria-disabled`, not `disabled`, so the hint still shows on hover. */ lost?: boolean;
 	/** Tooltip in place of the label, e.g. with its shortcut; the accessible name stays the label. */ hint?: string;
-	/** Square h × h; `auto` only where the design has a chevron or a caption next to the glyph. */ shape?:
-		'square' | 'auto';
+	/** Square h × h; `round` is a circle (spec/tasks#row-actions); `auto` only where the design has a chevron or a caption next to the glyph. */ shape?:
+		'square' | 'round' | 'auto';
 	/** spec/sidebar#status-filter: a dot over the glyph's top-right corner in this colour (a CSS colour); `null` keeps the slot so it fades out. */ dot?:
 		string | null;
 }) {

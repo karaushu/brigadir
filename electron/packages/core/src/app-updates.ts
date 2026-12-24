@@ -107,3 +107,22 @@ export function appUpdateLabel(
 		}
 	}
 }
+/** Numeric `x.y.z` with an optional pre-release; anything else compares as text. */
+export function compareVersions(a: string, b: string): number {
+	const parse = (value: string) => {
+		const [core = '', pre = ''] = value.replace(/^v/, '').split('-', 2);
+		return { parts: core.split('.').map((part) => Number(part)), pre };
+	};
+	const x = parse(a),
+		y = parse(b);
+	for (let index = 0; index < Math.max(x.parts.length, y.parts.length); index++) {
+		const left = x.parts[index] ?? 0,
+			right = y.parts[index] ?? 0;
+		if (Number.isNaN(left) || Number.isNaN(right)) return a.localeCompare(b);
+		if (left !== right) return left < right ? -1 : 1;
+	}
+	if (x.pre === y.pre) return 0;
+	if (!x.pre) return 1;
+	if (!y.pre) return -1;
+	return x.pre < y.pre ? -1 : 1;
+}

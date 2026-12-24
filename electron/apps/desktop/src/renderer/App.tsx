@@ -82,6 +82,7 @@ import { useBoardPRs } from './ProjectPRs';
 import { setTaskPRs, taskPRWaits, useTaskPRs } from './task-pr';
 import { SidebarFilterButton } from './SidebarFilter';
 import { announceMenuContext, useMenuContext } from './menu-context';
+import { WhatsNew, useWhatsNew } from './WhatsNew';
 import { askRemoteChip, followRemote, remoteMachine, useRemote } from './remote-store';
 import { RemoteDialogs } from './RemoteDialogs';
 import {
@@ -485,6 +486,7 @@ export function App() {
 			})
 			.catch(() => {});
 	}, []);
+	const [whatsNew, openWhatsNew, closeWhatsNew] = useWhatsNew();
 	const [settings, setSettings] = useState<false | SettingsTab>(false),
 		[settingsTarget, setSettingsTarget] = useState<{
 			setting?: string;
@@ -649,6 +651,7 @@ export function App() {
 			if (action === 'connect' && useWorkspace.getState().appearance.modules.remoteAccess)
 				if (!askRemoteChip()) setConnect({});
 			if (action === 'intro') setIntro(true);
+			if (action === 'whats-new') openWhatsNew();
 			if (action === 'settings-templates') setSettings('templates');
 			if (
 				action === 'search' ||
@@ -1382,6 +1385,7 @@ export function App() {
 								}}
 							/>
 						)}
+						{whatsNew && <WhatsNew locale={locale} versions={whatsNew} close={closeWhatsNew} />}
 						{search && (
 							<Search
 								mode={search.mode}

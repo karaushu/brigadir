@@ -1022,6 +1022,9 @@ export type DesktopBridge = {
 	downloadAppUpdate(): Promise<import('./app-updates').AppUpdateState>;
 	installAppUpdate(): Promise<import('./app-updates').AppUpdateState>;
 	cancelAppUpdateRestart(): Promise<import('./app-updates').AppUpdateState>;
+	/** spec/architecture-and-platform#whats-new: which changes this copy has not shown yet; the second call records them as shown. */
+	readWhatsNew(): Promise<import('./changelog').WhatsNewState>;
+	markWhatsNewShown(): Promise<void>;
 	onAppUpdate(listener: (state: import('./app-updates').AppUpdateState) => void): () => void;
 	/** spec/architecture-and-platform#keep-awake: agents working now and whether main holds the Mac awake; the line under «Mac sleep». */
 	openAtLogin(value: boolean | null): Promise<boolean | null>;

@@ -375,6 +375,7 @@ export const appMenuIcons = {
 	about: 'review-info',
 	// spec/architecture-and-platform#auto-update: Brigadir ▸ Check for Updates… (Help on Windows and Linux).
 	'check-updates': 'refresh',
+	'whats-new': 'star',
 	settings: 'search-setting',
 	'settings-templates': 'settings-templates',
 	intro: 'helmet',

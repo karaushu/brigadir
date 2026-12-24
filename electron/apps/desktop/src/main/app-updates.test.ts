@@ -1,12 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { AppUpdateState, AppUpdateSupport } from '@brigadir/core';
-import {
-	AppUpdates,
-	compareVersions,
-	hostNeedsReplacing,
-	updateSupport,
-	type UpdateDriver,
-} from './app-updates';
+import { compareVersions, type AppUpdateState, type AppUpdateSupport } from '@brigadir/core';
+import { AppUpdates, hostNeedsReplacing, updateSupport, type UpdateDriver } from './app-updates';
 
 type World = {
 	updates: AppUpdates;

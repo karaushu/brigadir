@@ -49,7 +49,7 @@ export type TaskSurface = {
 	columns: { chat: boolean; work: boolean; panel: boolean };
 	/** The chat and the panel columns and the bottom group under the chat (spec/task-window-workspace#work-area), px. */
 	widths: SurfaceWidths;
-	/** The panel's tab (Status · Files · Changes · PR) and the Changes mode. */
+	/** The panel's tab (Status · Files · Changes, `prs` — a pull request's page) and the Changes mode. */
 	panel: { tab: 'status' | 'changes' | 'files' | 'prs'; mode: 'diff' | 'history' | 'turns' };
 	/** «Where to open» of Tools (spec/task-window-workspace#work-area). */
 	toolPlace: 'focused' | 'bottom';

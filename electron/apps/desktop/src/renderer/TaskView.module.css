@@ -87,7 +87,7 @@
 	box-shadow: inset 0.5px 0 0 var(--line);
 	background: var(--content);
 }
-/* spec/task-window#panel: the Files · Changes · PR capsule, 8 px from the panel's edges, no line under it. */
+/* spec/task-window#panel: the Status · Files · Changes capsule, 8 px from the panel's edges, no line under it. */
 .panelTabs {
 	display: flex;
 	flex: none;

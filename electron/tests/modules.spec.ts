@@ -179,13 +179,13 @@ test('the browser tab sits in the work area and the browser module switches off 
 		await rm(root, { recursive: true, force: true });
 	}
 });
-// spec/settings-modules-and-onboarding#module-off: Pull requests switch off whole — repo counters, the PR segment, the View item, the Overview tab and GitHub reads.
+// spec/settings-modules-and-onboarding#module-off: Pull requests switch off whole — repo counters, the PR page of the panel, the View item, the Overview tab and GitHub reads.
 test('the pull requests module switches off whole and comes back (spec/settings-modules-and-onboarding#module-off) @area:settings', async ({}, info) => {
 	test.setTimeout(120000);
 	const { app, page, errors } = await launchPRFixture();
 	try {
 		// spec/appearance#evolution-redesign: the repo counters are in the header's «Repos k/n» popover.
-		const segment = page.locator('[data-panel-tab=prs]');
+		const panelPage = page.locator('[data-task-right][data-panel=prs]');
 		await repoPRs(page, 'apps/admin');
 		await page.locator('[data-pr-row="421"]').click();
 		await page.getByRole('button', { name: 'Overview', exact: true }).click();
@@ -195,7 +195,7 @@ test('the pull requests module switches off whole and comes back (spec/settings-
 		await toggleModule(app, page, 'Pull requests', false);
 		await expect((await openRepos(page)).locator('[data-repo-prs]')).toHaveCount(0);
 		await page.keyboard.press('Escape');
-		await expect(segment).toHaveCount(0);
+		await expect(panelPage).toHaveCount(0);
 		await expect(overview).toHaveCount(0);
 		await expect(page.locator('[data-panel-tab=changes]')).toHaveAttribute('aria-selected', 'true');
 		await expect.poll(() => menuItem(app, 'pull-requests')).toBe(false);
@@ -209,7 +209,7 @@ test('the pull requests module switches off whole and comes back (spec/settings-
 		await toggleModule(app, page, 'Pull requests', true);
 		await expect((await repoRow(page, 'apps/admin')).locator('[data-repo-prs]')).toBeVisible();
 		await page.keyboard.press('Escape');
-		await expect(segment).toHaveAttribute('aria-selected', 'true');
+		await expect(panelPage).toBeVisible();
 		await expect.poll(() => menuItem(app, 'pull-requests')).toBe(true);
 		expect(errors).toEqual([]);
 	} finally {

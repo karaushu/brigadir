@@ -1,23 +1,15 @@
-/* spec/task-window#overview: one column on the line of the composer under it (Conversation.module.css `.composer`). */
-.page {
-	padding-inline: 20px;
-}
-.column {
-	display: flex;
-	flex-direction: column;
-	gap: 26px;
-	max-width: calc(var(--conversation-column-width) - 24px);
-	margin-inline: auto;
-}
 /* spec/task-window#panel-status */
-.status {
+.page {
 	display: flex;
 	flex-direction: column;
 	gap: 24px;
-	padding: 16px;
+	padding: 16px 12px;
+	/* The panel alone takes the window (spec/task-window-workspace#layout-switch): the rows stay as wide as the chat's column. */
+	width: 100%;
+	max-width: var(--conversation-column-width);
+	margin-inline: auto;
 }
-.moments,
-.facts {
+.moments {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
@@ -25,8 +17,7 @@
 	padding: 0;
 	list-style: none;
 }
-.moments li,
-.facts li {
+.moments li {
 	display: flex;
 	gap: 10px;
 	align-items: flex-start;
@@ -64,19 +55,32 @@
 	color: var(--fg2);
 }
 .facts {
+	display: flex;
+	flex-direction: column;
 	gap: 8px;
-	margin-bottom: 10px;
+	margin: 0;
 	font-size: var(--text-12-5);
 	line-height: 17px;
+}
+.facts > div {
+	display: flex;
+	flex-wrap: wrap;
+	column-gap: 12px;
+	justify-content: space-between;
+}
+.facts dt {
 	color: var(--fg2);
 }
-.facts li {
-	align-items: center;
-}
-.facts li > span {
+.facts dd {
+	min-width: 0;
+	margin: 0;
 	overflow: hidden;
 	text-overflow: ellipsis;
-	white-space: nowrap;
+}
+.changes {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 0 8px;
 }
 .waits {
 	color: var(--amber);
@@ -87,11 +91,7 @@
 	line-height: 18px;
 	color: var(--fg2);
 }
-/* The chat's own blocks keep 16 px on both sides for its column; here they start on the headings' line. */
-.answer {
-	margin-inline: -16px;
-}
-/* spec/task-window#overview-plan: the whole plan under its row, inside the row's card. */
+/* spec/task-window#status-plan: the whole plan under its row, inside the row's card. */
 .plan {
 	padding-bottom: 8px;
 	border-top: 0.5px solid var(--hair);

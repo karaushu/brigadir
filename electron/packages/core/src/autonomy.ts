@@ -252,7 +252,10 @@ export type AutonomyTask = {
 };
 /** spec/autonomy#levels: the task's own level when set, else the global one; a CLI task and a main-tree task run at Off, and so does
  *  Custom before its table exists (spec/autonomy#data). */
-export function taskAutonomyLevel(task: AutonomyTask, settings: AutonomySettings): AutonomyLevel {
+export function taskAutonomyLevel(
+	task: AutonomyTask,
+	settings: Pick<AutonomySettings, 'level' | 'custom'>
+): AutonomyLevel {
 	if (task.transport === 'terminal' || isMainTree(task)) return 'off';
 	const level = task.autonomy ?? settings.level;
 	return level === 'custom' && !settings.custom ? 'off' : level;

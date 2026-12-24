@@ -1,6 +1,6 @@
 import type { PanelTab as WindowTab } from '@brigadir/core';
 
-/** spec/task-window-workspace#layout-switch: the panel (Status · Files · Changes · PR) — its tabs stand in its own header, its switch is the third of Layout. */
+/** spec/task-window-workspace#layout-switch: the panel (Status · Files · Changes, and a pull request's page) — its tabs stand in its own header, its switch is the third of Layout. */
 export type PanelTab = 'status' | WindowTab;
 /** ⇧⌘E / ⇧⌘D / ⇧⌘P: open the panel on that tab; the same key again while it shows that tab hides the panel. */
 export function panelShortcut(
@@ -10,7 +10,7 @@ export function panelShortcut(
 	return { panel: value, panelShown: !(current.shown && current.panel === value) };
 }
 /**
- * spec/task-window#panel-status: a task that opens on the Overview opens the panel on Status, once while the app is open. The
+ * spec/task-window#panel-status: a task in review or completed (`opensOnStatus`) opens the panel on Status, once while the app is open. The
  * panel stays hidden for a person who hid it on Status, and on PR when something led to a pull request.
  */
 export function opensStatus(current: {

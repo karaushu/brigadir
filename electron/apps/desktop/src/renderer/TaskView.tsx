@@ -30,7 +30,7 @@ import { ResizeHandle } from './ui/ResizeHandle';
 import { useSurfaceLayout } from './surface-layout';
 import { opensStatus, panelShortcut, type PanelTab } from './panel-visibility';
 import { surfaceRead } from './task-surface';
-import { TaskStatus } from './TaskOverview';
+import { TaskStatus } from './TaskStatus';
 import { LayoutSwitch } from './LayoutSwitch';
 import { ToolsButton, ToolsMenu, toolGlyph, toolTabName, useAgentOnTools } from './ToolsMenu';
 import { tabStripStyles } from './ui/TabStrip';
@@ -207,8 +207,7 @@ import { Question, PermissionCard } from './ui/SessionInputs';
 import { PlanApprovalNotice } from './PlanApproval';
 import { SkeletonText } from './ui/Loading';
 import {
-	hasOverview,
-	opensOnOverview,
+	opensOnStatus,
 	isPlanApproval,
 	planApprovalText,
 	isMarkdownPath,
@@ -558,7 +557,7 @@ export function TaskView({
 	const panelOpen = layoutNow.panel;
 	// spec/task-window#panel-status: once the stored panel is in the state, so the file read does not undo it.
 	useLayoutEffect(() => {
-		if (mainTree || !hasOverview(task) || !opensOnOverview(task)) return;
+		if (mainTree || !opensOnStatus(task)) return;
 		let here = true;
 		void surfaceRead(task).then(() => {
 			if (here)
@@ -3476,6 +3475,7 @@ export function TaskView({
 							<aside
 								ref={changesPanel}
 								data-task-right
+								data-panel={panel}
 								data-menu-find={panel !== 'files' || undefined}
 								style={{
 									width: columnWidth('changesWidth'),
@@ -3489,7 +3489,7 @@ export function TaskView({
 										hidePanel();
 									}
 								}}>
-								{/* spec/task-window-workspace#layout-switch, spec/task-window#panel: Status · Files · Changes · PR — the panel's own tabs, a capsule over its width. */}
+								{/* spec/task-window-workspace#layout-switch, spec/task-window#panel: Status · Files · Changes — the panel's own tabs, a capsule over its width. A pull request's page has no tab: none is chosen while it shows. */}
 								<div className={styles.panelTabs} data-size="m" data-toast-avoid>
 									<Segments
 										tablist
@@ -3521,22 +3521,18 @@ export function TaskView({
 												...(changes?.files.length ? { tail: String(changes.files.length) } : {}),
 												hint: shortcutHint(t(locale, 'Changes'), 'diff'),
 											},
-											...(modules.pullRequests
-												? [
-														{
-															value: 'prs',
-															label: 'PR',
-															icon: <Glyph name="pr-branch" size={12} />,
-															hint: shortcutHint(t(locale, 'Pull requests'), 'pull-requests'),
-														},
-													]
-												: []),
 										]}
 									/>
 								</div>
 								<SurfaceBoundary surface="panel" locale={locale} resetKey={panel}>
 									{panel === 'status' ? (
-										<TaskStatus task={task} records={records} locale={locale} />
+										<TaskStatus
+											task={task}
+											records={records}
+											locale={locale}
+											revision={records.at(-1)?.seq ?? 0}
+											files={changes?.files.length ?? null}
+										/>
 									) : panelWindows.includes(panel) ? (
 										// spec/task-window#detached-panel: the tab is in a window of its own; here it says so and offers the way back.
 										<PanelEmpty

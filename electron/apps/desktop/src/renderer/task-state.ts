@@ -138,13 +138,11 @@ export type TaskState = DocumentTabs & {
 	showIgnored: boolean;
 	reviewOpen: boolean;
 	whyFile: string | null;
-	/** spec/task-window#overview: the chat column shows the Overview or the conversation; null — as the task opens. */
-	chatView: 'overview' | 'chat' | null;
 	focusTurn: number | null;
 	focusTurnNumber: number | null;
 	returnToDiff: boolean;
 	changeRange: ChangeRange | null;
-	/** spec/task-window-workspace#layout-switch: the Layout switches — the chat, the work area and the panel (Status · Files · Changes · PR). The chat and the work area
+	/** spec/task-window-workspace#layout-switch: the Layout switches — the chat, the work area and the panel (Status · Files · Changes). The chat and the work area
 	 *  are never both off (the setter keeps one). spec/task-window-workspace#empty-work-area: a work area without tabs is off — a new task shows only the chat.
 	 *  spec/task-window-workspace#restore-window keeps the three per task on disk. */
 	chatShown: boolean;
@@ -369,7 +367,6 @@ function makeState(task: AgentTask) {
 		editorGroups: singleGroup(),
 		reviewOpen: false,
 		whyFile: null,
-		chatView: null,
 		focusTurn: null,
 		focusTurnNumber: null,
 		returnToDiff: false,

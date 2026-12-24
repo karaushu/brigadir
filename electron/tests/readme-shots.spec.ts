@@ -16,7 +16,7 @@ import type { SessionEvent } from '../packages/core/src/session';
 import type { AgentOption } from '../packages/core/src/agent';
 import type { CrewReportSummary } from '../packages/core/src/crew-runtime';
 import { settle } from './settle';
-import { hideChat, hidePanel, openPanelTab, showChat } from './layout';
+import { hideChat, hidePanel, openPanelTab, openPullRequests, showChat } from './layout';
 import { refreshChanges } from './refresh-changes';
 import { repoPRs } from './repos';
 
@@ -1370,7 +1370,7 @@ test('pull request', async () => {
 	try {
 		await openTask(page, 'Add cart totals');
 		await hideChat(page);
-		await openPanelTab(page, 'prs');
+		await openPullRequests(app, page);
 		await page.locator('[data-pr-row="42"]').click();
 		await page.getByRole('button', { name: 'Overview', exact: true }).click();
 		await expect(page.locator('[data-pr-overview="42"]')).toContainText('postal code');

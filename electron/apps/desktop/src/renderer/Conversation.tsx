@@ -35,8 +35,6 @@ import {
 import { markdown, MarkdownBlock } from './MarkdownBlock';
 import { QuestionText } from './QuestionText';
 import {
-	hasOverview,
-	opensOnOverview,
 	providerName,
 	memoryNotices,
 	agentSlashCommands,
@@ -202,7 +200,6 @@ import {
 	type ToolGroupRow,
 	type ToolRow,
 } from './conversation-rows';
-import { TaskOverview } from './TaskOverview';
 import { takesComposerText } from './composer-seed';
 import { SkeletonText } from './ui/Loading';
 export { displayRows, type MarkdownCache };
@@ -315,7 +312,6 @@ export function Conversation({
 			composerLoaded,
 			composerRevision,
 			attachments,
-			chatView,
 			focusTurn,
 			returnToDiff,
 			positions,
@@ -486,25 +482,6 @@ export function Conversation({
 		});
 	}, [rows, turns]);
 	const railControl = useRef<TurnRailControl | null>(null);
-	// spec/task-window#overview: the view the task opened on stays until the person changes it, so a state change never swaps the page.
-	const [openedOn] = useState<'overview' | 'chat'>(() =>
-		opensOnOverview(task) ? 'overview' : 'chat'
-	);
-	const withOverview = hasOverview(task) && rows.length > 0,
-		overview =
-			withOverview &&
-			(chatView ?? openedOn) === 'overview' &&
-			// A jump to a turn or a call lands in the conversation.
-			focusTurn === null &&
-			!activityTarget;
-	useEffect(() => {
-		if (focusTurn !== null || activityTarget) setTask({ chatView: 'chat' });
-	}, [focusTurn, activityTarget, setTask]);
-	const answer = useMemo(() => {
-		const last = rows.findLast((row) => row.kind === 'markdown'),
-			id = last?.id.slice(0, last.id.lastIndexOf('/') + 1);
-		return id ? rows.filter((row) => row.kind === 'markdown' && row.id.startsWith(id)) : [];
-	}, [rows]);
 	const lastTurn = facts.findLast((r) =>
 		['turn.started', 'turn.completed', 'session.failed', 'host.stopped'].includes(r.event.kind)
 	);
@@ -882,7 +859,6 @@ export function Conversation({
 		)
 			return;
 		setSubmittedAt(Date.now());
-		setTask({ chatView: 'chat' });
 		try {
 			const prepared = await editor.prepare(text);
 			if (!prepared) return;
@@ -2189,41 +2165,7 @@ export function Conversation({
 					</Button>
 				</div>
 			)}
-			{withOverview && (
-				<div className={styles.views} data-size="s">
-					<Segments
-						tablist
-						label={t(locale, 'Task view')}
-						value={overview ? 'overview' : 'chat'}
-						options={[
-							{ value: 'overview', label: t(locale, 'Overview') },
-							{ value: 'chat', label: t(locale, 'Chat') },
-						]}
-						onChange={(view) =>
-							setTask({
-								chatView: view as 'overview' | 'chat',
-								focusTurn: null,
-								activityTarget: null,
-							})
-						}
-					/>
-				</div>
-			)}
-			{overview ? (
-				<TaskOverview
-					task={task}
-					records={facts}
-					revision={linkRevision}
-					locale={locale}
-					bottomInset={dockHeight}
-					openChat={() => setTask({ chatView: 'chat' })}
-					answer={
-						answer.length
-							? answer.map((row) => <Fragment key={row.id}>{render(row)}</Fragment>)
-							: null
-					}
-				/>
-			) : logRows.length ? (
+			{logRows.length ? (
 				<Rows
 					alignBottom
 					bottomInset={dockHeight}

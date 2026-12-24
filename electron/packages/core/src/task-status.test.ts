@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { TaskPR } from './pr-stage';
 import type { EventRecord, SessionEvent } from './session';
-import { opensOnOverview, taskPlan, taskTimeline } from './task-overview';
+import { opensOnStatus, taskPlan, taskTimeline } from './task-status';
 import type { AgentTask } from './workspace';
 
 const task = (extra: Partial<AgentTask> = {}): AgentTask => ({
@@ -39,7 +39,7 @@ const detail = (comments: ReturnType<typeof comment>[], closedAt: string | null 
 const line = (...input: Parameters<typeof taskTimeline>) =>
 	taskTimeline(...input).map(({ phase, state, from, to }) => [phase, state, from, to]);
 
-test('a review starts with the first word of somebody else (spec/task-window#overview-status)', () => {
+test('a review starts with the first word of somebody else (spec/task-window#task-way)', () => {
 	expect(line(task(), at(11), pr(), detail([comment('me', at(12))]))).toEqual([
 		['progress', 'passed', at(11), at(10)],
 		['awaiting', 'now', at(10), null],
@@ -65,10 +65,10 @@ test('without a pull request only the work and the end stand; an unreviewed merg
 });
 test('a task opens on the Overview when its work is with the reviewers or over (spec/task-window#overview)', () => {
 	const open = { r: { number: 7, url: '', title: '', state: 'OPEN' as const, head: '', base: '' } };
-	expect(opensOnOverview(task())).toBe(false);
-	expect(opensOnOverview(task({ pullRequests: open }))).toBe(true);
-	expect(opensOnOverview(task({ pullRequests: open, status: 'working' }))).toBe(false);
-	expect(opensOnOverview(task({ status: 'completed' }))).toBe(true);
+	expect(opensOnStatus(task())).toBe(false);
+	expect(opensOnStatus(task({ pullRequests: open }))).toBe(true);
+	expect(opensOnStatus(task({ pullRequests: open, status: 'working' }))).toBe(false);
+	expect(opensOnStatus(task({ status: 'completed' }))).toBe(true);
 });
 
 const log = (...events: unknown[]) =>

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test';
+import { expect, type ElectronApplication, type Page } from '@playwright/test';
 /**
  * spec/task-window-workspace#layout-switch: the task window's Layout switches. Tests say what they need — the chat on screen, or
  * the chat away.
@@ -18,7 +18,14 @@ export const hideWorkArea = (page: Page) => setColumn(page, 'work', false);
  * spec/task-window-workspace#layout-switch: a new task opens without the panel. A test that needs a panel tab shows the panel and picks
  * the tab, as a person does with the panel switch.
  */
-export async function openPanelTab(page: Page, tab: 'files' | 'changes' | 'prs') {
+export async function openPanelTab(page: Page, tab: 'files' | 'changes') {
 	await showPanel(page);
 	await page.locator(`[data-panel-tab=${tab}]`).click();
+}
+/** spec/task-window#panel-pr: the pull requests' page has no tab; `View ▸ Pull requests` opens it in the panel. */
+export async function openPullRequests(app: ElectronApplication, page: Page) {
+	await app.evaluate(({ Menu }) =>
+		Menu.getApplicationMenu()?.getMenuItemById('pull-requests')?.click()
+	);
+	await expect(page.locator('[data-task-right]')).toHaveAttribute('data-panel', 'prs');
 }

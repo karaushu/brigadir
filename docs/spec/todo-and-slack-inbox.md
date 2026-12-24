@@ -218,31 +218,34 @@ all.
 
 - **Rail tile** `Slack` under `Todo`, glyph `slack`, `⌃⌘7` · `Alt+7`, `View ▸ Slack` (`section-slack`). Present while
   the Slack module is on.
-- **Sidebar** (the shared list look): the filter row `Filter conversations` (people, channels, the agent's line and the
-  messages) with `Refresh`; `All`; group `Inbox` — `Needs reply` (amber count), `Waiting on them`, `FYI`, `Snoozed`
-  (quiet counts), `Done`; group `People` — people with a conversation in `Needs reply` or `Waiting on them`, and every
-  VIP, avatar with its badge, the name, a star for a VIP and the count of their open conversations; context menu `Mark
-as VIP` / `Remove from VIP` (VIPs come first in `People` and in `Person` order); group `In the archive` — one row per
-  month older than 30 days, folded. Opening the section shows `Needs reply`.
-- **The list** (400 px beside the sidebar): its head — the folder's name (a person's,
-  a month's) and the sort button; the period — `Today`, `Yesterday`, `7 days`, `30 days` and a calendar button that
-  picks one day (the picked day shows as its own segment, `Thu, Nov 26`; days with conversations have a dot, days older
-  than 30 days lead to the archive); the type chips `All`, `DMs`, `Mentions`, `Threads`, `Groups`, each with its count
-  in the period. Under them the **day card**: for a single day `Today · 15 conversations · 4 waiting` with the first
-  `Worth knowing` line and `Summary ›`; for `7 days` the same of this week. The card opens the summary in the reader.
-  Then the rows, grouped under `Today`, `Yesterday`, `Sat, Nov 28` when `Group by day` is on.
-- **Sort** (menu with `Esc`): `Newest`, `Longest waiting` (the oldest unanswered first), `Person`, `Channel`; the
-  switch `Group by day`. `Needs reply` sorts `Longest waiting` by default, the other folders `Newest`. The period, the
-  type, the sort and the switch are kept per folder in the window.
-- **A row**: the avatar of the newest author with the badge (amber dot — `Needs reply`, green tick — answered, none —
-  the rest), the name (first name), then quiet `Direct message`, `#b2c thread`, `#release` or `Group: Olena, Ihor`;
-  the time on the right; the agent's line (what is asked, else what it is about; the last message before the agent
-  answers); chips when there are: `12 new`, `By Fri`, `In Todo · b2c › Inbox`, `Snoozed till 9:00`, `You promised`.
-  A snoozed row has its avatar dimmed. ↑↓ move through the rows, the selected one opens in the reader.
-- **Done on the row**: on hover or keyboard focus a row shows a small icon button `Done` (glyph `tick`) in place of
-  its time, raised above the row with its own hover; in `Done` it is `Undo Done` (glyph `undo`); an archive month's rows
-  have none. A click is `E` on that row: the toast `Marked done` with `Undo`, and the next row opens when this one was
-  open.
+- **Sidebar** (352 px, the shared list look): the filter row `Filter conversations` (people, channels, the agent's line
+  and the messages) with the filter menu and `Refresh`; under it `Inbox` · `People` · `Archive`; then the conversations
+  in the [section list](sidebar.md#section-list), each group folding by its heading with its count. A fold made by hand
+  is kept in the window; while the filter has text every group with a match stands open. Opening the section shows
+  `Inbox`.
+  - `Inbox`: the **summary card** — `Today · 4 waiting` (`all answered`) over the first `Worth knowing` line; for one
+    picked day that day, for `7 days` this week. It opens the summary in the reader and stays lit while it is there.
+    Then the folders that have conversations: `Needs reply` and `Waiting on them` open; `FYI`, `Snoozed`, `Done` folded.
+  - `People`: a group a person — everyone with a conversation in `Needs reply` or `Waiting on them` and every VIP, VIPs
+    first with a star, then by name; the avatar with its badge before the name. A person's group holds their
+    conversations but the snoozed ones, each conversation once: with its newest author, else with a VIP who wrote in
+    it. A VIP with nothing open is folded. The heading's context menu: `Mark as VIP` / `Remove from VIP`.
+  - `Archive`: one group per month older than 30 days, folded; opening a month reads it and folds the other one.
+- **Filter menu** (with `Esc`, stays open while things are picked): `Period` — `Today`, `Yesterday`, `7 days`,
+  `30 days` (the default) and `Pick a day` with the calendar (days with conversations have a dot, days older than 30
+  days lead to the archive); `Conversation types` — `All`, `DMs`, `Mentions`, `Threads`, `Groups`; `Sort` — `Longest
+  waiting` (the default: in `Needs reply` the oldest unanswered first, elsewhere the newest first), `Newest`, `Person`,
+  `Channel`; the switch `Group by day` (a day's name over its rows). `Archive` has no period. The choice is kept for
+  `Inbox`, `People` and `Archive` apart, in the window. A period or a type that hides conversations shows as a chip over
+  the list (`7 days · DMs`); a click on it shows all again.
+- **A row**: the avatar of the newest author with the badge (amber dot — `Needs reply`, green — answered, none — the
+  rest), the first name, then quiet `Direct message`, `#b2c thread`, `#release` or `Group: Olena, Ihor`; the line — `12
+  new` in the accent, then what is asked, else what it is about (the last message before the agent answers); under it the
+  time and, when there are: `By Fri` in amber, `Snoozed till 9:00`, `You promised`, `In Todo · b2c › Inbox`. A snoozed
+  row's name is quiet. ↑↓ move through the rows of the open groups, the selected one opens in the reader.
+- **Done on the row**: on hover or keyboard focus a row shows a small icon button `Done` (glyph `tick`) at the end of its
+  first line; in `Done` it is `Undo Done` (glyph `undo`); an archive month's rows have none. A click is `E` on that row:
+  the toast `Marked done` with `Undo`, and the next row of the same group opens when this one was open.
 - **A row's menu** (native): `Done` (`Undo Done` in `Done`); `Snooze` ▸ `Later today · 17:00` (before 16:00),
   `Tomorrow · 9:00`, `Monday · 9:00`, `Pick a date…` (the calendar at the row), or `Wake up` for a snoozed row;
   `Mark as read` / `Mark as unread`; `Add to Todo` (`Open in Todo` once added; neither with the Todo module off); `Open in
@@ -255,13 +258,14 @@ Done` when all are done), `Snooze`, `Mark as read` (`Mark as unread` when all ar
   not in Todo yet); `E`, `S`, `T` and `⇧⌘U` act on all of them, and so does the menu of a selected row (`Done · 3`,
   `Snooze · 3`, `Mark as read · 3`, `Add to Todo · 3`). One toast with `Undo` for all: `3 marked done`, `Snoozed till
 tomorrow 9:00 · 3`, `3 added to Todo`; read and unread have no toast. The selection lasts while its rows are in the
-  list; another folder, person or month clears it.
-- **The reader**: the open conversation, or the summary of the day or week the card opened. Nothing open: `Select a
-conversation`. An empty folder: its glyph and `Nothing to answer` (`Needs reply`), `Nothing snoozed`, `Nothing here`;
-  a filter with nothing: `No matches`.
-- **No user token**: the reader shows the Slack glyph, `Connect your Slack account`, `Set up with Brigadir` (a new
-  Brigadir chat with `Connect my Slack account for mentions`) and `Open Slack settings`; the sidebar shows its folders
-  dimmed, with no counts.
+  list; going to `Inbox`, `People`, `Archive` or another month clears it.
+- **The reader** (the main area, under a [screen head](appearance.md#screen-head)): the open conversation, or the summary
+  of the day or week the card opened. Nothing open: `Nothing to answer` in `Inbox` when nobody waits, else `Select a
+  conversation`; an empty list: `Nothing here`; a filter with nothing: `No matches`.
+- **No user token**: the main area shows the Slack tile, `Slack with only what is yours`, what the section does in one
+  line and three facts (`Reads your direct messages, mentions and threads`, `Keeps the messages only on this computer`,
+  `Prepares replies, you send them`), `Set up with Brigadir` (a new Brigadir chat with `Connect my Slack account for
+  mentions`) and `Open Slack settings`; the sidebar's controls are dimmed over an empty list.
 - IPC: `slack-inbox:read`, `slack-inbox:changed`, `slack-inbox:opened`, `slack-inbox:refresh`,
   `slack-inbox:messages`, `slack-inbox:seen`, `slack-inbox:month`, `slack-inbox:done`, `slack-inbox:snooze`,
   `slack-inbox:dismiss`, `slack-inbox:todo`, `slack-inbox:untodo`, `slack-inbox:reply`, `slack-inbox:unsend`, `slack-inbox:draft`,
@@ -274,16 +278,20 @@ Settings.`
 
 ### A conversation
 
-- **Header**: the author's avatar and full name, the folder chip (`Needs reply`, `Waiting on them`, `FYI`, `Snoozed`,
-  `Done`), the second line `Direct message · 12 messages today` (`#b2c thread · 4 replies`); on the right `Open in
-Slack` (icon), `Snooze`, `Done` and `Add to Todo` (`In Todo · b2c › Inbox` once added).
-- `What they want` — one or two lines from the agent, or `Nothing — for your information`; a date the messages name is
-  shown as `By Friday, Dec 4`.
+- **Head**: what the conversation is about (the agent's line; the author's name before the agent answers); under it the
+  author's avatar, the folder chip (`Needs reply`, `Waiting on them`, `FYI`, `Snoozed`, `Done`) and `Olena Kovalenko ·
+  Direct message · 12 messages today` (`#b2c thread · 4 replies`); on the right `Snooze`, `Done` and `Open in Slack`
+  (icon). The body is a [page of facts](appearance.md#summary-page).
+- **In `Needs reply`** the page starts with an amber card: `Olena is waiting for your answer`, one or two lines from the
+  agent on what they want, and `Reply` (the reply field, as `R`).
+- **Beside the messages**: `What they want` — `By Friday, Dec 4` when the messages name a date and, outside `Needs reply`,
+  the ask or `Nothing — for your information`; then the to-do — the agent's suggestion or `Add to Todo` alone (`In Todo ·
+  b2c › Inbox` once added).
 - **The messages**: the person's own in the accent bubble; the message that asks lit; a day separator when a thread
   spans days. Two or more short acknowledgements in a row (`ок`, `дякую`, a reaction-like emoji, at most 12 characters
   each) fold into one quiet line `3 short replies · ок, дякую, 👍` that unfolds on a click.
 - **Suggestion**: when something is asked, the agent proposes a to-do — `Suggested to-do`, its title, the target
-  `b2c › Release 1.15` — with `Dismiss` and `Add to Todo`. A dismissed suggestion does not come back.
+  `b2c › Release 1.15` — with `Add to Todo` and `Dismiss`. A dismissed suggestion does not come back.
 - **Snooze** (menu with `Esc`): `Later today · 17:00` (before 16:00), `Tomorrow · 9:00`, `Monday · 9:00`, `Pick a
 date…` (the calendar, 9:00 of that day). The toast `Snoozed till tomorrow 9:00` has `Undo`.
 - **Done** moves it to `Done`; the toast `Marked done` has `Undo`.
@@ -299,9 +307,10 @@ date…` (the calendar, 9:00 of that day). The toast `Snoozed till tomorrow 9:00
   `Sent · moved to Waiting on them` names the folder; `Undo` deletes the message from Slack with `chat.delete` while
   the toast is up). While sending the field and `Send` are disabled with a spinner; a failed send keeps the text and
   says `Could not send to Slack.`
-- **Draft by Brigadir**: for a conversation in `Needs reply` the agent's answer carries a short draft in the language of
-  the conversation and the person's tone; it shows above the field with `Use` (puts it into the field) and `Rewrite`
-  (a new draft). It is never sent without the person.
+- **Draft reply** (`by Brigadir, not sent yet`): for a conversation in `Needs reply` the agent's answer carries a short
+  draft in the language of the conversation and the person's tone; it stands under the messages with `Send` (sends it as
+  it is, with the same toast and `Undo`; what is typed in the field stays), `Edit` (puts it into the field) and
+  `Rewrite` (a new draft). It is never sent without the person. Without `chat:write` it is not shown.
 - **No permission**: a token without `chat:write` shows, in place of the field, `Replying needs the chat:write
 permission.` with `Reinstall Slack app` (opens the Slack settings popup).
 
@@ -320,8 +329,8 @@ while the Slack section is open ([rule 11](../../AGENTS.md)); a letter key does 
 ### Day and week summaries
 
 - **Day** (`Today`, `Sunday, Nov 29`): the counts (`15 conversations`, `4 waiting`, `9 answered`, `21 you wrote`);
-  `People` — a row of avatars, each with a badge: green tick — answered, amber dot — still waiting, the count of their
-  conversations on hover; `Asked of you` — each open ask with the person's avatar and badge, the line, the place and
+  `People` beside the page — each with a badge (green — answered, amber — still waiting) and the count of their
+  conversations; `Asked of you` — each open ask with the person's avatar and badge, the line, the place and
   `Add to Todo`, a click opens the conversation; `You did` — what the person wrote that day, grouped by thread
   (`Answered Olena in #b2c`, `Posted in #release`); `Worth knowing` — 3–6 lines on decisions, releases, incidents and
   questions. Summaries are built when the day has a new message and the section is open (a minute after it), on the

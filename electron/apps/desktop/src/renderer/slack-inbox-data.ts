@@ -4,12 +4,15 @@ import {
 	addDays,
 	dayKey,
 	dayStart,
+	slackConversationMatches,
+	slackInPeriod,
+	slackSorted,
 	slackTsMs,
 	t,
 	weekKey,
 	type Locale,
 	type MessageKey,
-	type SlackConversation,
+	type SlackConversationRow,
 	type SlackFolder,
 	type SlackInboxView,
 	type SlackPeriod,
@@ -137,72 +140,168 @@ export const slackFolders: readonly {
 ];
 export const slackFolderName = (locale: Locale, folder: SlackFolder) =>
 	t(locale, slackFolders.find((item) => item.folder === folder)!.name);
-/** A place's key in the window's options. */
-export function slackPlaceKey(place: SlackPlace): string {
-	switch (place.kind) {
-		case 'all':
-			return 'all';
-		case 'folder':
-			return `folder:${place.folder}`;
-		case 'person':
-			return `person:${place.user}`;
-		case 'month':
-			return `month:${place.month}`;
-	}
-}
-export function samePlace(a: SlackPlace, b: SlackPlace) {
-	return slackPlaceKey(a) === slackPlaceKey(b);
-}
-/** The rows of a place before its period and type: `All` is every folder but Snoozed; a person — their conversations. */
-export function slackPlaceRows<T extends SlackConversation>(
-	rows: readonly T[],
-	place: SlackPlace
-): T[] {
-	switch (place.kind) {
-		case 'all':
-			return rows.filter((row) => row.folder !== 'snoozed');
-		case 'folder':
-			return rows.filter((row) => row.folder === place.folder);
-		case 'person':
-			return rows.filter((row) => row.authors.includes(place.user));
-		case 'month':
-			return [...rows];
-	}
-}
 export type SlackListOptions = {
 	period: SlackPeriod;
 	type: SlackTypeFilter;
 	sort: SlackSort;
 	group: boolean;
 };
-/** spec/todo-and-slack-inbox#slack-inbox-entry: `Needs reply` sorts `Longest waiting`, the rest `Newest`; a person shows 7 days. */
-export function slackDefaultOptions(place: SlackPlace): SlackListOptions {
-	return {
-		period: place.kind === 'person' ? { kind: 'week' } : { kind: 'today' },
-		type: 'all',
-		sort: place.kind === 'folder' && place.folder === 'reply' ? 'waiting' : 'newest',
-		group: true,
-	};
-}
+/** spec/todo-and-slack-inbox#slack-inbox-entry: everything of the last 30 days, `Longest waiting` first in `Needs reply`. */
+export const slackDefaultOptions = (): SlackListOptions => ({
+	period: { kind: 'month' },
+	type: 'all',
+	sort: 'waiting',
+	group: false,
+});
 /**
- * The section's own state for the window, not the disk: the filter's text, the period, type, sort and grouping of each place, the reply
- * text typed into each conversation.
+ * The section's own state for the window, not the disk: the filter's text, the period, type, sort and grouping of `Inbox`, `People` and
+ * `Archive`, the groups folded or unfolded by hand, the reply typed into each conversation, and the sidebar's list the screen draws into.
  */
 export const useSlackUi = create<{
 	query: string;
-	options: Record<string, SlackListOptions>;
+	options: Partial<Record<SlackPlace['kind'], SlackListOptions>>;
+	folded: Record<string, boolean>;
 	replies: Record<string, string>;
-}>(() => ({ query: '', options: {}, replies: {} }));
-export function slackOptions(place: SlackPlace, all: Record<string, SlackListOptions>) {
-	return all[slackPlaceKey(place)] ?? slackDefaultOptions(place);
+	slot: HTMLElement | null;
+}>(() => ({ query: '', options: {}, folded: {}, replies: {}, slot: null }));
+export function slackOptions(
+	place: SlackPlace,
+	all: Partial<Record<SlackPlace['kind'], SlackListOptions>>
+) {
+	return all[place.kind] ?? slackDefaultOptions();
 }
 export function setSlackOptions(place: SlackPlace, patch: Partial<SlackListOptions>) {
 	useSlackUi.setState((state) => ({
 		options: {
 			...state.options,
-			[slackPlaceKey(place)]: { ...slackOptions(place, state.options), ...patch },
+			[place.kind]: { ...slackOptions(place, state.options), ...patch },
 		},
 	}));
+}
+
+/* ——— the list's groups ——— */
+export type SlackGroup = {
+	id: string;
+	name: string;
+	count: number;
+	shut: boolean;
+	rows: SlackConversationRow[];
+	/** `People`: the group is this person's. */ person?: string;
+	/** `Archive`: the group is this month's (read-only). */ month?: string;
+	/** The month is being read. */ loading?: boolean;
+};
+/** `Longest waiting` orders what waits for the person; the rest of the group follows, the newest first. */
+function sorted(
+	rows: readonly SlackConversationRow[],
+	options: SlackListOptions,
+	view: SlackInboxView,
+	name: (id: string) => string
+) {
+	if (options.sort !== 'waiting') return slackSorted(rows, options.sort, name, view.vip);
+	const waits = (row: SlackConversationRow) => row.folder === 'reply';
+	return [
+		...slackSorted(rows.filter(waits), 'waiting', name),
+		...slackSorted(
+			rows.filter((row) => !waits(row)),
+			'newest',
+			name
+		),
+	];
+}
+/**
+ * spec/todo-and-slack-inbox#slack-inbox-entry: the list as groups — `Inbox`: the folders that have conversations, `FYI`, `Snoozed` and `Done`
+ * folded at first; `People`: who has a conversation in `Needs reply` or `Waiting on them` and every VIP, VIPs first, a VIP with nothing
+ * open folded; `Archive`: the months, the open one with its rows. While something is typed into the filter the groups with matches stand open.
+ */
+export function slackGroups({
+	locale,
+	view,
+	place,
+	month,
+	options,
+	query,
+	folded,
+	now = Date.now(),
+}: {
+	locale: Locale;
+	view: SlackInboxView;
+	place: SlackPlace;
+	/** The rows of the open archive month; null while they are read. */ month:
+		SlackConversationRow[] | null;
+	options: SlackListOptions;
+	query: string;
+	folded: Record<string, boolean>;
+	now?: number;
+}): SlackGroup[] {
+	const name = (id: string) => view.people[id] ?? id,
+		typed = !!query.trim();
+	const pick = (rows: readonly SlackConversationRow[]) =>
+		sorted(
+			rows.filter(
+				(row) =>
+					(options.type === 'all' || row.type === options.type) &&
+					slackConversationMatches(row, name, query)
+			),
+			options,
+			view,
+			name
+		);
+	if (place.kind === 'archive')
+		return view.archive.map((item) => {
+			const open = place.month === item.month,
+				rows = open && month ? pick(month) : [];
+			return {
+				id: `month:${item.month}`,
+				name: slackMonthLabel(locale, item.month),
+				count: open && month ? rows.length : item.conversations,
+				shut: !open,
+				rows,
+				month: item.month,
+				loading: open && !month,
+			};
+		});
+	const shown = pick(view.conversations.filter((row) => slackInPeriod(row, options.period, now))),
+		group = (
+			id: string,
+			title: string,
+			rows: SlackConversationRow[],
+			shut: boolean,
+			person?: string
+		): SlackGroup => ({
+			id,
+			name: title,
+			count: rows.length,
+			shut: typed ? false : (folded[id] ?? shut),
+			rows,
+			...(person ? { person } : {}),
+		});
+	if (place.kind === 'inbox')
+		return slackFolders
+			.map(({ folder }) =>
+				group(
+					folder,
+					slackFolderName(locale, folder),
+					shown.filter((row) => row.folder === folder),
+					folder !== 'reply' && folder !== 'waiting'
+				)
+			)
+			.filter((item) => item.rows.length);
+	const active = (row: SlackConversationRow) => row.folder === 'reply' || row.folder === 'waiting',
+		people = new Set([...view.vip, ...view.conversations.filter(active).map((row) => row.author)]);
+	// A conversation stands once: with its newest author, else with a VIP who wrote in it.
+	const owner = (row: SlackConversationRow) =>
+		people.has(row.author) ? row.author : row.authors.find((id) => view.vip.includes(id));
+	return [...people]
+		.sort(
+			(a, b) =>
+				Number(view.vip.includes(b)) - Number(view.vip.includes(a)) ||
+				name(a).localeCompare(name(b))
+		)
+		.map((user) => {
+			const rows = shown.filter((row) => row.folder !== 'snoozed' && owner(row) === user);
+			return group(`person:${user}`, name(user), rows, !rows.some(active), user);
+		})
+		.filter((item) => item.rows.length || !typed);
 }
 export function setSlackReply(key: string, text: string) {
 	useSlackUi.setState((state) => ({ replies: { ...state.replies, [key]: text } }));

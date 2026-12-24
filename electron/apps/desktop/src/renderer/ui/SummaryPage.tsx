@@ -1,5 +1,7 @@
 import type { ComponentProps, ReactNode } from 'react';
+import type { GlyphName } from './Glyph';
 import { ListCard } from './ListCard';
+import { StatusTile } from './StatusTile';
 import s from './SummaryPage.module.css';
 
 /** spec/appearance#summary-page (rule 17): the page of a pull request section with nothing chosen and a task's Status. */
@@ -44,6 +46,39 @@ export function SummaryFact({
 	) : (
 		<div className={s.fact} data-wrap={wrap || undefined}>
 			{body}
+		</div>
+	);
+}
+/** What the page is about now, over its blocks: a tile, one line in 14 / 600 with a quiet one under it, and what to do; amber while it waits for the person. */
+export function SummaryNow({
+	glyph,
+	title,
+	note,
+	waiting = false,
+	wrap = false,
+	children,
+	...rest
+}: {
+	glyph: GlyphName;
+	title: ReactNode;
+	note?: ReactNode;
+	waiting?: boolean;
+	/** The quiet line wraps instead of ending in «…». */ wrap?: boolean;
+	/** The buttons. */ children?: ReactNode;
+} & { [key: `data-${string}`]: string | boolean | undefined }) {
+	return (
+		<div
+			className={s.now}
+			data-waiting={waiting || undefined}
+			data-wrap={wrap || undefined}
+			role={waiting ? 'alert' : 'status'}
+			{...rest}>
+			<StatusTile glyph={glyph} tone={waiting ? 'amber' : 'accent'} />
+			<span>
+				<b>{title}</b>
+				{note && <small>{note}</small>}
+			</span>
+			{children}
 		</div>
 	);
 }

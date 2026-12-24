@@ -1,55 +1,20 @@
-/* spec/todo-and-slack-inbox#slack-inbox-entry: the Slack section — its sidebar (folders, people, the archive) and its main area: the list
-   (400 px) and the reader (a conversation, a day's or a week's summary). */
+/* spec/todo-and-slack-inbox#slack-inbox-entry: the Slack section — its sidebar (the filter, the places, the conversations) and its reader
+   (a conversation, a day's or a week's summary). */
 
 /* ——— Sidebar ——— */
-/* One-line rows: the glyph, the name and the count on one centre line; the avatar's badge is ringed in the sidebar's colour. */
-.folder {
-	align-items: center;
-	--avatar-ring: var(--sb);
-}
-.folder[aria-pressed='true'] {
-	--avatar-ring: color-mix(in srgb, var(--accent) 12%, var(--sb));
-}
-.folder:disabled {
-	cursor: default;
-}
-.folder > :global([data-avatar]) {
+.places {
 	flex: none;
+	padding: 0 8px 8px;
 }
-.quietCount {
-	position: relative;
-	z-index: 1;
+.active {
 	flex: none;
-	font-size: var(--text-11-5);
-	font-weight: 500;
+	padding: 0 8px 8px;
+}
+.active svg:last-child {
 	color: var(--fg3);
-	font-variant-numeric: tabular-nums;
-}
-/* Needs reply's count: an 18 px amber pill, as the rail's. */
-.pill {
-	position: relative;
-	z-index: 1;
-	flex: none;
-	min-width: 18px;
-	height: 18px;
-	box-sizing: border-box;
-	padding: 0 5px;
-	border-radius: 9px;
-	background: var(--amber-fill);
-	color: var(--on-amber);
-	font-size: var(--text-11);
-	font-weight: 700;
-	line-height: 18px;
-	text-align: center;
-	font-variant-numeric: tabular-nums;
-}
-.personName {
-	display: inline-flex;
-	align-items: center;
-	gap: 5px;
-	min-width: 0;
 }
 .star {
+	position: relative;
 	display: inline-flex;
 	flex: none;
 	color: var(--amber);
@@ -60,425 +25,90 @@
 	pointer-events: none;
 }
 
-/* ——— Main area ——— */
-.head > strong {
-	flex: none;
-	max-width: 40%;
-}
-.head > small {
-	min-width: 0;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
-}
-.tools {
-	flex: none;
-	margin-left: auto;
-	display: flex;
-	align-items: center;
-	gap: 4px;
-	padding-left: 2px;
-}
-/* The 1 × 16 rule before the live agents, as before search. */
-.rule {
-	width: 1px;
-	height: 16px;
-	flex: none;
-	margin: 0 3px;
-	background: var(--line);
-}
-.gap {
-	flex: 1;
-}
-.split {
-	flex: 1;
-	min-height: 0;
-	display: flex;
-}
-
-/* The list: 400 px; its divider is a hairline over its right edge, no width of its own. */
 .list {
-	position: relative;
-	width: 400px;
-	flex: none;
 	display: flex;
 	flex-direction: column;
-	min-height: 0;
-	--avatar-ring: var(--win);
-}
-.list::after {
-	content: '';
-	position: absolute;
-	top: 0;
-	bottom: 0;
-	right: 0;
-	width: 0.5px;
-	background: var(--line);
-	pointer-events: none;
-	z-index: 7;
-}
-.listHead {
-	padding-left: 20px;
-}
-.listHead > strong {
-	min-width: 0;
-}
-.period {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	padding: 12px 12px 4px;
-}
-.period > [role='radiogroup'] {
-	flex: 1;
-	min-width: 0;
-}
-.types {
-	display: flex;
-	padding: 6px 10px;
-}
-/* The day card: a card that opens the day's or the week's summary; lit while the reader shows it. */
-.dayCard {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 10px;
-	flex: none;
-	margin: 6px 12px 8px;
-	padding: 10px 10px 10px 14px;
-	border: 0;
-	border-radius: 12px;
-	background: var(--card);
-	box-shadow: var(--card-shadow);
-	color: var(--fg);
-	font: inherit;
-	text-align: left;
-	transition: background-color var(--motion-fast) ease;
-}
-.dayCard:hover {
-	background-image: linear-gradient(var(--hover), var(--hover));
-}
-.dayCard:active {
-	background-image: linear-gradient(var(--tint2), var(--tint2));
-}
-.dayCard[aria-pressed='true'] {
-	background: var(--sel);
-	box-shadow: none;
-}
-.dayCard:focus-visible {
-	outline: none;
-	box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-.dayCardText {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 3px;
-}
-.dayCardHead {
-	font-size: var(--text-13);
-	line-height: 18px;
-	color: var(--fg2);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.dayCardHead > b {
-	font-weight: 600;
-	color: var(--fg);
-}
-.amber {
-	color: var(--amber);
-	font-weight: 500;
-}
-.dayCardLine {
-	font-size: var(--text-12);
-	line-height: 16px;
-	color: var(--fg3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.dayCardMore {
-	display: flex;
-	align-items: center;
-	gap: 3px;
-	flex: none;
-	font-size: var(--text-12);
-	font-weight: 500;
-	color: var(--fg2);
-}
-.dayCard[aria-pressed='true'] .dayCardMore {
-	color: var(--accent);
-}
-
-/* The rows: the whole row hovers and selects (rule 15), radius 10, 2 apart. */
-.rows {
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	padding: 0 8px 8px;
-}
-.rowGroup {
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
 }
 .dayHead {
-	height: 28px;
-	display: flex;
-	align-items: flex-end;
-	padding: 0 12px 6px;
-	box-sizing: border-box;
+	padding: 6px 14px 2px;
 	font-size: var(--text-11-5);
 	font-weight: 600;
 	color: var(--fg3);
 }
-.rowGroup:first-child > .dayHead {
-	height: 22px;
-}
-.row {
-	position: relative;
-	width: 100%;
+/* The summary card: opens the day's or the week's summary; lit while the reader shows it. */
+.dayCard {
 	display: flex;
-	align-items: flex-start;
-	gap: 11px;
-	padding: 10px 12px 11px;
+	align-items: center;
+	gap: 10px;
+	margin: 0 8px 6px;
+	padding: 8px 10px;
 	border: 0;
 	border-radius: 10px;
-	background: transparent;
+	background: var(--tint);
 	color: var(--fg);
 	font: inherit;
 	text-align: left;
-	flex: none;
-	transition: background-color var(--motion-fast) ease;
+	transition: background-color var(--motion-fast) var(--motion-ease);
 }
-/* spec/todo-and-slack-inbox#slack-inbox-entry: a row is its button and, raised above it, `Done` in place of the time (rule 15): the row
-   keeps its hover while the pointer is on `Done`. */
-.rowItem {
-	position: relative;
-}
-.rowItem:hover > .row {
-	background: var(--hover);
-}
-.rowItem > .row:active {
+.dayCard:hover {
 	background: var(--tint2);
 }
-.row[aria-current='true'],
-.rowItem:hover > .row[aria-current='true'] {
+.dayCard[aria-pressed='true'] {
 	background: var(--sel);
-	--avatar-ring: color-mix(in srgb, var(--accent) 12%, var(--win));
 }
-.rowDone {
-	position: absolute;
-	top: 7px;
-	right: 8px;
-	z-index: 1;
-	display: none;
-}
-.rowItem:hover > .rowDone,
-.rowItem:has(> .row:focus-visible) > .rowDone,
-.rowDone:focus-within {
-	display: flex;
-}
-.rowItem:hover .rowTime,
-.rowItem:has(> .row:focus-visible) .rowTime,
-.rowItem:has(> .rowDone:focus-within) .rowTime {
-	visibility: hidden;
-}
-.row:focus-visible {
+.dayCard:focus-visible {
 	outline: none;
-	box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+	box-shadow: inset 0 0 0 2px var(--accent);
 }
-.row > :global([data-avatar]) {
-	flex: none;
-	margin-top: 1px;
-}
-.row[data-snoozed] > :global([data-avatar]) {
-	opacity: 0.45;
-}
-.rowBody {
+.dayCard > span:not([data-status-tile]) {
 	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-}
-.rowHead {
-	display: flex;
-	align-items: baseline;
-	height: 18px;
-	font-size: var(--text-13-5);
-	line-height: 18px;
-	letter-spacing: -0.1px;
-}
-.rowName {
-	flex: none;
-	white-space: nowrap;
-}
-.row[data-unread] .rowName {
-	font-weight: 600;
-}
-.rowWhere {
-	flex: 1;
-	min-width: 0;
-	margin-left: 4px;
-	color: var(--fg3);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.rowTime {
-	flex: none;
-	margin-left: 8px;
-	font-size: var(--text-11);
-	color: var(--fg3);
-	font-variant-numeric: tabular-nums;
-}
-.row[data-unread] .rowTime {
-	color: var(--fg2);
-}
-.rowLine {
-	margin-top: 3px;
-	font-size: var(--text-12-5);
-	line-height: 17px;
-	color: var(--fg2);
-	white-space: nowrap;
-	overflow: hidden;
-	text-overflow: ellipsis;
-}
-.row[data-unread] .rowLine {
-	color: var(--fg);
-}
-.row[data-snoozed] .rowLine {
-	color: var(--fg3);
-}
-.rowChips {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 4px;
-	margin-top: 7px;
-}
-/* A row's chip: 22 px on the tint, radius 11; `12 new` in the accent, a due date in amber. */
-.chip {
-	display: inline-flex;
-	align-items: center;
-	gap: 4px;
-	height: 22px;
-	box-sizing: border-box;
-	padding: 0 8px;
-	border: 0;
-	border-radius: 11px;
-	background: var(--tint);
-	color: var(--fg2);
-	font: inherit;
-	font-size: var(--text-11);
-	white-space: nowrap;
-}
-.chip[data-tone='accent'] {
-	background: var(--accent-soft);
-	color: var(--accent);
-	font-weight: 600;
-}
-.chip[data-tone='amber'] {
-	background: var(--amber-soft);
-	color: var(--amber);
-	font-weight: 500;
-}
-
-/* ——— The reader ——— */
-.reader {
-	container: slack-reader / inline-size;
-	flex: 1;
-	min-width: 0;
-	min-height: 0;
-	display: flex;
-	flex-direction: column;
-	--avatar-ring: var(--win);
-}
-.readerHead {
-	padding-left: 14px;
-}
-/* A narrow reader keeps the name whole: Snooze and Done show their glyphs alone, their names stay in the tooltip. */
-@container slack-reader (width < 760px) {
-	.label {
-		display: none;
-	}
-}
-.readerHead > :global([data-avatar]) {
-	flex: none;
-	margin-right: 6px;
-}
-.titles {
 	min-width: 0;
 	display: flex;
 	flex-direction: column;
 	gap: 1px;
 }
-.titleLine {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-}
-.titleLine > strong {
-	min-width: 0;
-}
-.titles > small {
-	font-size: var(--text-11-5);
-	line-height: 14px;
-	white-space: nowrap;
+.dayCard :is(b, small) {
 	overflow: hidden;
 	text-overflow: ellipsis;
+	white-space: nowrap;
 }
-.readerBody {
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	padding: 20px 24px 12px;
-}
-.readerColumn {
-	max-width: 620px;
-	margin: 0 auto;
-	display: flex;
-	flex-direction: column;
-}
-.scroll {
-	flex: 1;
-	min-height: 0;
-	overflow: auto;
-	display: flex;
-	flex-direction: column;
-}
-/* What they want: a card, the due date's chip after the text. */
-.want {
-	padding: 12px 16px 14px;
-	border-radius: 12px;
-	background: var(--card);
-	box-shadow: var(--card-shadow);
-}
-.want > small {
-	display: block;
-	margin-bottom: 6px;
-	font-size: var(--text-11-5);
-	line-height: 15px;
+.dayCard b {
+	font-size: var(--text-12-5);
+	line-height: 17px;
 	font-weight: 600;
+}
+.dayCard small {
+	font-size: var(--text-12);
+	line-height: 16px;
+	color: var(--fg2);
+}
+.dayCard > svg {
+	flex: none;
 	color: var(--fg3);
 }
-.want > p {
-	margin: 0;
-	font-size: var(--text-13-5);
-	line-height: 22px;
+
+/* ——— The reader ——— */
+.screen,
+.reader {
+	flex: 1;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	--avatar-ring: var(--content);
 }
-.due {
-	display: inline-flex;
-	margin-left: 6px;
-	vertical-align: 1px;
+/* `Add to Todo`, or where it went, and `Dismiss` of the agent's suggestion. */
+.todoActions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	margin-top: 6px;
 }
 .messages {
 	display: flex;
 	flex-direction: column;
-	margin-top: 6px;
+	margin-top: -4px;
 }
 .separator {
 	display: flex;
@@ -578,49 +208,13 @@
 .acksWords {
 	color: var(--fg3);
 }
-.suggestion {
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	margin-top: 22px;
-	padding: 12px 14px;
-	border-radius: 12px;
-	background: var(--card);
-	box-shadow: var(--card-shadow);
-	font-size: var(--text-12-5);
-}
-.suggestion > svg {
-	flex: none;
-	color: var(--fg2);
-}
-.suggestionText {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-}
-.suggestionText small {
-	font-size: var(--text-11);
-	color: var(--fg3);
-}
-.suggestionText small + b + small {
-	font-size: var(--text-11-5);
-}
-.suggestionText b {
-	font-size: var(--text-13-5);
-	font-weight: 500;
-}
-
-/* The reply zone, pinned to the reader's foot over a fade into the window. */
+/* The reply zone, pinned to the reader's foot, as wide as the page's left column. */
 .composeZone {
 	flex: none;
-	padding: 6px 24px 16px;
-	background: linear-gradient(to bottom, transparent, var(--win) 14px);
+	padding: 6px 32px 16px;
 }
 .composeColumn {
-	max-width: 620px;
-	margin: 0 auto;
+	max-width: 720px;
 }
 .field {
 	display: block;
@@ -650,41 +244,27 @@
 	font-size: var(--text-11);
 	opacity: 0.72;
 }
-.draftDeck {
-	margin: 0 14px;
-}
 .draft {
+	padding: 14px;
+	border-radius: 12px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+.draft p {
+	margin: 0;
+	font-size: var(--text-13);
+	line-height: 20px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.draftActions {
 	display: flex;
-	flex-direction: column;
-	gap: 3px;
-	padding: 2px 6px 6px 10px;
-}
-.draftHead {
-	display: flex;
-	align-items: center;
-	gap: 6px;
-	font-size: var(--text-12);
-	color: var(--fg2);
-}
-.draftHead > b {
-	font-weight: 600;
-}
-.draftText {
-	font-size: var(--text-12-5);
-	line-height: 18px;
-	color: var(--fg2);
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 12px;
 }
 
 /* ——— Summaries ——— */
-/* A 720 px column, 24 from the top. */
-.column {
-	flex: none;
-	display: flex;
-	flex-direction: column;
-	width: min(calc(100% - 48px), 720px);
-	margin: 0 auto;
-	padding: 24px 0 32px;
-}
 /* The counts: the number (22 / 600) over its word (12 --fg2), 30 apart. */
 .stats {
 	display: flex;
@@ -709,95 +289,10 @@
 .stats b[data-amber] {
 	color: var(--amber);
 }
-.section {
-	display: flex;
-	align-items: baseline;
-	gap: 8px;
-	margin: 26px 0 10px;
-	font-size: var(--text-12-5);
-	font-weight: 600;
-	color: var(--fg);
-}
-.section small {
-	font-size: var(--text-11);
-	font-weight: 400;
-	color: var(--fg3);
-}
-.people {
-	display: flex;
-	flex-wrap: wrap;
-	gap: 14px;
-}
-.person {
-	width: 54px;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 6px;
-	padding: 6px 0;
-	border-radius: 10px;
+.legend {
+	margin: 6px 0 0;
 	font-size: var(--text-11-5);
-	color: var(--fg2);
-}
-.person > span:last-child {
-	max-width: 100%;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-/* An ask: the row opens its conversation (the button covers the row, rule 15); `Add to Todo` sits above it. The rows bleed 12 px past
-   the column so the text lines up with the headings. */
-.ask {
-	position: relative;
-	display: flex;
-	align-items: center;
-	gap: 12px;
-	min-height: 52px;
-	box-sizing: border-box;
-	margin: 0 -12px 2px;
-	padding: 8px 12px;
-	border-radius: 10px;
-}
-.ask:hover {
-	background: var(--hover);
-}
-.ask:has(button.askOpen:active) {
-	background: var(--tint2);
-}
-.ask > :not(.askOpen) {
-	position: relative;
-	z-index: 1;
-}
-.askOpen {
-	flex: 1;
-	min-width: 0;
-	display: flex;
-	flex-direction: column;
-	gap: 2px;
-	padding: 0;
-	border: 0;
-	background: transparent;
-	color: var(--fg);
-	font: inherit;
-	font-size: var(--text-13-5);
-	line-height: 19px;
-	text-align: left;
-}
-button.askOpen::after {
-	content: '';
-	position: absolute;
-	inset: 0;
-	border-radius: inherit;
-}
-button.askOpen:focus-visible {
-	outline: none;
-}
-.ask:has(button.askOpen:focus-visible) {
-	box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
-}
-.askOpen small {
-	font-size: var(--text-11-5);
-	line-height: 15px;
+	line-height: 16px;
 	color: var(--fg3);
 }
 .bullets {
@@ -820,15 +315,12 @@ button.askOpen:focus-visible {
 	gap: 8px;
 	min-height: 40px;
 	box-sizing: border-box;
-	margin: 22px 0 0;
+	margin: 0;
 	padding: 6px 8px 6px 12px;
 	border-radius: 10px;
 	background: var(--tint);
 	font-size: var(--text-12-5);
 	color: var(--fg2);
-}
-.composeColumn > .note {
-	margin: 0;
 }
 .note > svg {
 	flex: none;
@@ -836,4 +328,38 @@ button.askOpen:focus-visible {
 }
 .note > button {
 	margin-left: 4px;
+}
+
+/* ——— No user token ——— */
+.connect {
+	width: min(460px, calc(100% - 48px));
+	margin: auto;
+	padding: 24px 0 64px;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 14px;
+}
+.connect h2 {
+	margin: 4px 0 0;
+	font-size: var(--text-20);
+	line-height: 26px;
+	font-weight: 700;
+	letter-spacing: -0.2px;
+}
+.connect p {
+	margin: 0 0 4px;
+	font-size: var(--text-13-5);
+	line-height: 21px;
+	color: var(--fg2);
+}
+.connectMark {
+	display: inline-flex;
+	color: var(--green);
+}
+.connectActions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-top: 4px;
 }

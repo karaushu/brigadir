@@ -10,21 +10,17 @@ import {
 	type SetStateAction,
 	type RefObject,
 } from 'react';
+import { createPortal } from 'react-dom';
 import {
-	addDays,
 	dayKey,
 	formatAccelerator,
-	slackConversationMatches,
-	slackInPeriod,
 	slackInboxCount,
 	slackIsAck,
 	slackPlain,
-	slackSorted,
 	slackTextPieces,
 	slackTsMs,
 	t,
 	weekDays,
-	weekKey,
 	type Locale,
 	type SlackConversationRow,
 	type SlackDayRow,
@@ -32,33 +28,39 @@ import {
 	type SlackInboxMessage,
 	type SlackInboxTarget,
 	type SlackInboxView,
-	type SlackPeriod,
 	type SlackRowMenu,
 	type SlackRowMenuChoice,
-	type SlackSort,
 	type SlackTodoRef,
-	type SlackTypeFilter,
 	type SlackWeekRow,
 	type WorkspaceAction,
 } from '@brigadir/core';
-import { Button, IconButton, Segments, SwitchMark } from './ui/Controls';
+import { Button, IconButton } from './ui/Controls';
 import { Avatar } from './ui/Avatar';
 import { ChatCardChip } from './ui/ChatCard';
 import { ComposerBar, ComposerIsland, ComposerText } from './ui/ComposerIsland';
-import { DayPicker, type DayMark } from './ui/DayPicker';
-import { Deck } from './ui/Deck';
-import { Glyph, type GlyphName } from './ui/Glyph';
+import { DayPicker } from './ui/DayPicker';
+import { Glyph } from './ui/Glyph';
 import { EmptyState } from './ui/EmptyState';
 import { PanelEmpty } from './ui/PanelEmpty';
 import { MenuItem, MenuPopover, MenuSeparator } from './ui/Popover';
-import { Spinner, SkeletonRows, SkeletonText } from './ui/Loading';
+import { Spinner, SkeletonText } from './ui/Loading';
 import { Tag, type TagTone } from './ui/Tag';
 import { notify, toastError } from './ui/Toast';
 import { useWorkspace, type SlackPlace } from './store';
 import { firstName, slackBadge } from './SidebarSlack';
+import { rowLine, SlackList, slackWhere, targetText } from './SlackList';
+import { ScreenHead } from './ui/ScreenHead';
+import { StatusTile } from './ui/StatusTile';
+import { ListCard, ListRow } from './ui/ListCard';
+import {
+	SummaryBlock,
+	SummaryColumns,
+	SummaryFact,
+	SummaryNow,
+	SummaryPage,
+} from './ui/SummaryPage';
 import { TitlebarTools } from './ProjectBoard';
 import {
-	setSlackOptions,
 	setSlackReply,
 	slackClock,
 	slackDayHeader,
@@ -66,69 +68,23 @@ import {
 	slackDayName,
 	slackDayShort,
 	slackDue,
-	slackDueShort,
 	slackFolderName,
-	slackFolders,
-	slackMonthLabel,
 	slackOptions,
-	slackPlaceKey,
-	slackPlaceRows,
+	slackGroups,
 	slackRange,
-	slackRowTime,
 	slackSnoozeTimes,
 	slackSnoozedText,
 	slackTime,
 	slackWeekLabel,
 	useSlackUi,
-	type SlackListOptions,
 } from './slack-inbox-data';
-import n from './BrigadirChat.module.css';
 import s from './SlackInbox.module.css';
 
 type Row = SlackConversationRow;
-/** spec/todo-and-slack-inbox#slack-inbox-to-todo: `b2c › Release 1.15`; a list without a project is `No project › …`. */
-const targetText = (locale: Locale, project: string | null, list: string) =>
-	`${project ?? t(locale, 'No project')} › ${list}`;
 const isField = (target: EventTarget | null) =>
 	target instanceof HTMLElement && !!target.closest('input,textarea,select,[contenteditable=true]');
-/** `Direct message`, `Group: Olena, Ihor`, `#b2c thread`, `#release`. */
-export function slackWhere(locale: Locale, row: Row, name: (id: string) => string): string {
-	const channel = `#${(row.channelName ?? row.channel).replace(/^#/, '')}`;
-	switch (row.type) {
-		case 'dm':
-			return t(locale, 'Direct message (mention)');
-		case 'group': {
-			const others = row.authors.filter((id) => id !== row.author);
-			return t(locale, 'Group: {names}').replace(
-				'{names}',
-				(others.length ? others : row.authors).map((id) => firstName(name(id))).join(', ')
-			);
-		}
-		case 'thread':
-			return t(locale, '{channel} thread').replace('{channel}', channel);
-		default:
-			return channel;
-	}
-}
-/** A row's line: what is asked, else what it is about, else its last message before the agent answers. */
-const rowLine = (row: Row) =>
-	row.agent?.ask ?? row.agent?.summary ?? (slackPlain(row.text).split('\n')[0] || '');
 const folderTone = (folder: SlackFolder): TagTone =>
 	folder === 'reply' ? 'amber' : folder === 'done' ? 'green' : 'neutral';
-const periodValue = (period: SlackPeriod) =>
-	period.kind === 'day' ? `day:${period.day}` : period.kind;
-/** The day card's summary: a single day, or this week for `7 days`; none for `30 days`. */
-function cardTarget(period: SlackPeriod, now: number): SlackInboxTarget | null {
-	const today = dayKey(now);
-	if (period.kind === 'today') return { kind: 'day', day: today };
-	if (period.kind === 'yesterday') return { kind: 'day', day: addDays(today, -1) };
-	if (period.kind === 'day') return { kind: 'day', day: period.day };
-	if (period.kind === 'week') return { kind: 'week', week: weekKey(today) };
-	return null;
-}
-const sameTarget = (a: SlackInboxTarget | null, b: SlackInboxTarget | null) =>
-	!!a && !!b && JSON.stringify(a) === JSON.stringify(b);
-
 /** What the open conversation's reader can do — the section's keys and menu items act through it. */
 type ReaderActions = {
 	done(): void;
@@ -140,8 +96,8 @@ type ReaderActions = {
 };
 
 /**
- * spec/todo-and-slack-inbox#slack-inbox-entry: the Slack section's main area — the list (400 px: the place's name and sort, the period, the type
- * chips, the day card, the rows) and the reader (a conversation, a day's or a week's summary). With no user token, `Connect your Slack account`.
+ * spec/todo-and-slack-inbox#slack-inbox-entry: the Slack section's main area — the reader (a conversation, a day's or a week's summary, a selection)
+ * — and the list, drawn into the sidebar: what is open, what is selected and the keys belong to both. With no user token, how to connect.
  */
 export function SlackInboxScreen({
 	locale,
@@ -171,48 +127,37 @@ export function SlackInboxScreen({
 			useSlackUi((state) => state.options)
 		),
 		name = (id: string) => view?.people[id] ?? id;
+	const folded = useSlackUi((state) => state.folded),
+		slot = useSlackUi((state) => state.slot);
 	// spec/todo-and-slack-inbox#slack-inbox-files: a month of the archive is read when it opens.
-	const [month, setMonth] = useState<{ month: string; rows: Row[] | null } | null>(null);
+	const openMonth = place.kind === 'archive' ? place.month : null,
+		[month, setMonth] = useState<{ month: string; rows: Row[] } | null>(null);
 	useEffect(() => {
-		if (place.kind !== 'month') return;
+		if (!openMonth) return;
 		let live = true;
-		setMonth({ month: place.month, rows: null });
-		void window.brigadir.slackInboxMonth(place.month).then(
-			(rows) => live && setMonth({ month: place.month, rows }),
-			() => live && setMonth({ month: place.month, rows: [] })
+		void window.brigadir.slackInboxMonth(openMonth).then(
+			(rows) => live && setMonth({ month: openMonth, rows }),
+			() => live && setMonth({ month: openMonth, rows: [] })
 		);
 		return () => {
 			live = false;
 		};
-	}, [place.kind === 'month' ? place.month : null]);
-	const archived = place.kind === 'month';
-	const source = archived
-		? month?.month === place.month
-			? month.rows
-			: null
-		: (view?.conversations ?? null);
-	const list = useMemo(() => {
-		if (!source) return null;
-		const base = slackPlaceRows(source, place),
-			inPeriod = archived ? base : base.filter((row) => slackInPeriod(row, options.period, now)),
-			found = inPeriod.filter((row) => slackConversationMatches(row, name, query));
-		const counts: Record<SlackTypeFilter, number> = {
-			all: found.length,
-			dm: found.filter((row) => row.type === 'dm').length,
-			mention: found.filter((row) => row.type === 'mention').length,
-			thread: found.filter((row) => row.type === 'thread').length,
-			group: found.filter((row) => row.type === 'group').length,
-		};
-		const typed = options.type === 'all' ? found : found.filter((row) => row.type === options.type);
-		const rows = slackSorted(typed, options.sort, name, view?.vip ?? []);
-		const many = archived || options.period.kind === 'week' || options.period.kind === 'month';
-		return { rows, counts, grouped: options.group && many, empty: !base.length };
-	}, [source, slackPlaceKey(place), options, query, view?.vip, view?.people]);
-	const rows = list?.rows ?? [];
+	}, [openMonth]);
+	const archived = place.kind === 'archive',
+		monthRows = month && month.month === openMonth ? month.rows : null;
+	const groups = useMemo(
+		() =>
+			view?.connected
+				? slackGroups({ locale, view, place, month: monthRows, options, query, folded })
+				: [],
+		[locale, view, place.kind, monthRows, openMonth, options, query, folded]
+	);
+	/** What the arrows and a ⇧-range go through: the rows on screen, in order. */
+	const rows = groups.flatMap((group) => (group.shut ? [] : group.rows));
 	const openRow =
 		open?.kind === 'conversation'
-			? (source?.find((row) => row.key === open.key) ??
-				view?.conversations.find((row) => row.key === open.key) ??
+			? (view?.conversations.find((row) => row.key === open.key) ??
+				monthRows?.find((row) => row.key === open.key) ??
 				null)
 			: null;
 	const actions = useRef<ReaderActions | null>(null),
@@ -225,7 +170,7 @@ export function SlackInboxScreen({
 		anchor: string;
 		focus: string;
 	} | null>(null);
-	useEffect(() => setSelection(null), [slackPlaceKey(place)]);
+	useEffect(() => setSelection(null), [place.kind, openMonth]);
 	const pickedRows = selection ? rows.filter((row) => selection.keys.includes(row.key)) : [],
 		picked = pickedRows.length >= 2 ? pickedRows : null;
 	useEffect(() => {
@@ -305,7 +250,12 @@ export function SlackInboxScreen({
 	const leave = (key: string) => leaveMany([key]);
 	const leaveMany = (keys: readonly string[]) => {
 		setSelection(null);
-		if (place.kind === 'folder' && (place.folder === 'done' || place.folder === 'snoozed')) return;
+		// The next one of the same group: with Needs reply empty there is nothing left to answer, and nothing opens.
+		const group = groups.find(
+				(item) => !item.shut && item.rows.some((row) => keys.includes(row.key))
+			),
+			rows = group?.rows ?? [];
+		if (group?.id === 'done' || group?.id === 'snoozed') return;
 		const last = Math.max(...keys.map((key) => rows.findIndex((row) => row.key === key))),
 			next =
 				rows.slice(last + 1).find((row) => !keys.includes(row.key)) ??
@@ -462,69 +412,33 @@ export function SlackInboxScreen({
 		act(action);
 	};
 
-	const head = (glyph: GlyphName) => (
-		<header className={`${n.head} ${s.head}`} data-size="m">
-			<Glyph name={glyph} size={16} />
-			<strong>{t(locale, 'Slack (section)')}</strong>
-			<span className={s.tools}>
-				<TitlebarTools locale={locale} onSearch={onSearch} />
-			</span>
-		</header>
+	const head = (
+		<ScreenHead
+			title={t(locale, 'Slack (section)')}
+			tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}
+		/>
 	);
 	if (!view)
 		return (
 			<section
-				className={n.screen}
+				className={s.screen}
 				aria-label={t(locale, 'Slack (section)')}
 				data-slack-screen="loading">
-				{head('slack')}
-				{error ? (
-					<PanelEmpty title={t(locale, 'Could not read Slack.')} />
-				) : (
-					<div className={s.split}>
-						<div className={s.list}>
-							<SkeletonRows count={5} height={60} />
-						</div>
-					</div>
-				)}
+				{head}
+				{error && <PanelEmpty title={t(locale, 'Could not read Slack.')} />}
 			</section>
 		);
 	if (!view.connected)
-		// spec/todo-and-slack-inbox#slack-inbox-entry: no user token — the Slack glyph, the title, two ways to connect.
 		return (
 			<section
-				className={n.screen}
+				className={s.screen}
 				aria-label={t(locale, 'Slack (section)')}
 				data-slack-screen="connect">
-				{head('slack')}
-				<EmptyState tile glyph="slack" title={t(locale, 'Connect your Slack account')}>
-					<Button
-						appearance="primary"
-						onClick={() =>
-							useWorkspace
-								.getState()
-								.openBrigadir(null, t(locale, 'Connect my Slack account for mentions'))
-						}
-						data-slack-brigadir>
-						<Glyph name="helmet-chat" size={13} />
-						{t(locale, 'Set up with Brigadir')}
-					</Button>
-					<Button onClick={onOpenSettings} data-slack-settings>
-						{t(locale, 'Open Slack settings')}
-					</Button>
-				</EmptyState>
+				{head}
+				<ConnectSlack locale={locale} onOpenSettings={onOpenSettings} />
 			</section>
 		);
 
-	const title =
-		place.kind === 'all'
-			? t(locale, 'All')
-			: place.kind === 'folder'
-				? slackFolderName(locale, place.folder)
-				: place.kind === 'person'
-					? name(place.user)
-					: slackMonthLabel(locale, place.month);
-	const card = archived ? null : cardTarget(options.period, now);
 	let reader: ReactNode;
 	if (picked)
 		reader = (
@@ -562,32 +476,22 @@ export function SlackInboxScreen({
 			/>
 		);
 	else {
-		const folder = place.kind === 'folder' ? place.folder : null,
-			empty =
-				list && !list.rows.length
-					? query.trim()
-						? { glyph: 'search' as const, title: t(locale, 'No matches') }
-						: folder === 'reply'
-							? { glyph: 'tick' as const, title: t(locale, 'Nothing to answer') }
-							: folder === 'snoozed'
-								? { glyph: 'clock' as const, title: t(locale, 'Nothing snoozed') }
-								: {
-										glyph: (slackFolders.find((item) => item.folder === folder)?.glyph ??
-											'slack') as GlyphName,
-										title: t(locale, 'Nothing here'),
-									}
-					: null;
+		const empty = groups.some((group) => group.rows.length)
+			? null
+			: query.trim()
+				? { glyph: 'search' as const, title: t(locale, 'No matches') }
+				: { glyph: 'slack' as const, title: t(locale, 'Nothing here') };
+		// Every ask is answered: that is said instead of asking to pick a conversation.
+		const clear = place.kind === 'inbox' && !view.waiting && !query.trim();
 		reader = (
 			<section
 				className={s.reader}
 				aria-label={t(locale, 'Conversation')}
 				data-slack-reader="empty">
-				<header className={`${n.head} ${s.head}`} data-size="m">
-					<span className={s.tools}>
-						<TitlebarTools locale={locale} onSearch={onSearch} />
-					</span>
-				</header>
-				{empty ? (
+				{head}
+				{clear ? (
+					<PanelEmpty glyph="tick" title={t(locale, 'Nothing to answer')} />
+				) : empty && !archived ? (
 					<PanelEmpty glyph={empty.glyph} title={empty.title} />
 				) : (
 					<PanelEmpty title={t(locale, 'Select a conversation')} />
@@ -597,7 +501,7 @@ export function SlackInboxScreen({
 	}
 	return (
 		<section
-			className={n.screen}
+			className={s.screen}
 			aria-label={t(locale, 'Slack (section)')}
 			data-slack-screen={open?.kind ?? 'list'}
 			data-slack-item={(!!openRow || !!picked) && !archived ? 'true' : undefined}
@@ -610,30 +514,36 @@ export function SlackInboxScreen({
 			}
 			data-slack-many={picked ? 'true' : undefined}
 			onKeyDown={onKeyDown}>
-			<div className={s.split}>
-				<SlackList
-					locale={locale}
-					view={view}
-					place={place}
-					title={title}
-					options={options}
-					list={list}
-					open={open}
-					card={card}
-					now={now}
-					name={name}
-					picked={picked ? picked.map((row) => row.key) : null}
-					onPlace={onPlace}
-					onOpen={(target) => {
-						setSelection(null);
-						onOpen(target);
-					}}
-					onRow={clickRow}
-					onRowMenu={(row, event) => void rowMenu(row, event)}
-					onRowDone={(row) => void rowDone(row)}
-				/>
-				{reader}
-			</div>
+			{slot &&
+				createPortal(
+					<SlackList
+						locale={locale}
+						view={view}
+						groups={groups}
+						byDay={options.group}
+						period={place.kind === 'inbox' ? options.period : null}
+						open={open}
+						now={now}
+						name={name}
+						picked={picked ? picked.map((row) => row.key) : null}
+						onFold={(group) => {
+							if (group.month)
+								return onPlace({ kind: 'archive', month: group.shut ? group.month : null }, open);
+							useSlackUi.setState((state) => ({
+								folded: { ...state.folded, [group.id]: !group.shut },
+							}));
+						}}
+						onOpen={(target) => {
+							setSelection(null);
+							onOpen(target);
+						}}
+						onRow={clickRow}
+						onRowMenu={(row, event) => void rowMenu(row, event)}
+						onRowDone={(row) => void rowDone(row)}
+					/>,
+					slot
+				)}
+			{reader}
 			<SnoozeMenu
 				locale={locale}
 				open={pickFor ? 'day' : null}
@@ -652,434 +562,6 @@ export function SlackInboxScreen({
 				}}
 			/>
 		</section>
-	);
-}
-
-/* ——— the list ——— */
-function SlackList({
-	locale,
-	view,
-	place,
-	title,
-	options,
-	list,
-	open,
-	card,
-	now,
-	name,
-	picked,
-	onPlace,
-	onOpen,
-	onRow,
-	onRowMenu,
-	onRowDone,
-}: {
-	locale: Locale;
-	view: SlackInboxView;
-	place: SlackPlace;
-	title: string;
-	options: SlackListOptions;
-	list: { rows: Row[]; counts: Record<SlackTypeFilter, number>; grouped: boolean } | null;
-	open: SlackInboxTarget | null;
-	card: SlackInboxTarget | null;
-	now: number;
-	name(id: string): string;
-	/** The rows of a selection of two and more, else null. */
-	picked: readonly string[] | null;
-	onPlace(place: SlackPlace, open?: SlackInboxTarget | null): void;
-	onOpen(open: SlackInboxTarget | null): void;
-	onRow(row: Row, event: MouseEvent<HTMLButtonElement>): void;
-	onRowMenu(row: Row, event: MouseEvent<HTMLElement>): void;
-	onRowDone(row: Row): void;
-}) {
-	const archived = place.kind === 'month',
-		today = dayKey(now),
-		sortButton = useRef<HTMLButtonElement>(null),
-		calendarButton = useRef<HTMLButtonElement>(null),
-		[menu, setMenu] = useState<'sort' | 'calendar' | null>(null);
-	const sorts: { value: SlackSort; label: string }[] = [
-		{ value: 'newest', label: t(locale, 'Newest') },
-		{ value: 'waiting', label: t(locale, 'Longest waiting') },
-		{ value: 'person', label: t(locale, 'Person (sort)') },
-		{ value: 'channel', label: t(locale, 'Channel (sort)') },
-	];
-	const periods = [
-		{ value: 'today', label: t(locale, 'Today') },
-		{ value: 'yesterday', label: t(locale, 'Yesterday') },
-		{ value: 'week', label: t(locale, '7 days') },
-		{ value: 'month', label: t(locale, '30 days') },
-		...(options.period.kind === 'day'
-			? [{ value: periodValue(options.period), label: slackDayShort(locale, options.period.day) }]
-			: []),
-	];
-	const types: { value: SlackTypeFilter; label: string }[] = [
-		{ value: 'all', label: t(locale, 'All') },
-		{ value: 'dm', label: t(locale, 'DMs') },
-		{ value: 'mention', label: t(locale, 'Mentions') },
-		{ value: 'thread', label: t(locale, 'Threads') },
-		{ value: 'group', label: t(locale, 'Groups') },
-	];
-	// spec/todo-and-slack-inbox#slack-inbox-entry: days with conversations have a dot; days older than 30 days lead to the archive.
-	const busy = useMemo(
-		() => new Set(view.conversations.map((row) => dayKey(slackTsMs(row.ts)))),
-		[view.conversations]
-	);
-	const oldest = addDays(today, -30);
-	const marks = (day: string): DayMark =>
-		day > today ? null : day < oldest ? 'archive' : busy.has(day) ? 'dot' : null;
-	const pickDay = (day: string) => {
-		setMenu(null);
-		if (day < oldest) return onPlace({ kind: 'month', month: day.slice(0, 7) });
-		setSlackOptions(place, {
-			period:
-				day === today
-					? { kind: 'today' }
-					: day === addDays(today, -1)
-						? { kind: 'yesterday' }
-						: { kind: 'day', day },
-		});
-	};
-	const cardRow = (() => {
-		if (!card) return null;
-		if (card.kind === 'day') {
-			const day = view.days.find((item) => item.day === card.day);
-			return {
-				label: slackDayLabel(locale, card.day, now),
-				conversations: day?.conversations ?? 0,
-				waiting: day?.waiting ?? 0,
-				line: day?.file?.summary?.worth[0] ?? null,
-			};
-		}
-		if (card.kind === 'week') {
-			const week = view.weeks.find((item) => item.week === card.week);
-			return {
-				label: week ? slackWeekLabel(locale, week, now) : t(locale, 'This week (row)'),
-				conversations: week?.conversations ?? 0,
-				waiting: week?.waiting ?? 0,
-				line: week?.file?.lines[0] ?? null,
-			};
-		}
-		return null;
-	})();
-	const groups: { day: string | null; rows: Row[] }[] = [];
-	for (const row of list?.rows ?? []) {
-		const day = list?.grouped ? dayKey(slackTsMs(row.ts)) : null,
-			last = groups[groups.length - 1];
-		if (last && last.day === day) last.rows.push(row);
-		else groups.push({ day, rows: [row] });
-	}
-	const sortLabel = sorts.find((item) => item.value === options.sort)?.label ?? '';
-	return (
-		<section className={s.list} aria-label={t(locale, 'Conversations')} data-slack-list>
-			<header className={`${n.head} ${s.listHead}`} data-size="m">
-				<strong>{title}</strong>
-				<span className={s.gap} />
-				<Button
-					ref={sortButton}
-					variant="ghost"
-					opensPopover
-					aria-haspopup="menu"
-					aria-expanded={menu === 'sort'}
-					onClick={() => setMenu(menu === 'sort' ? null : 'sort')}
-					data-slack-sort>
-					<Glyph name="filter" size={13} />
-					{sortLabel}
-					<Glyph name="chevron-down" size={10} />
-				</Button>
-				<MenuPopover
-					open={menu === 'sort'}
-					onClose={() => setMenu(null)}
-					anchor={sortButton}
-					locale={locale}
-					label={t(locale, 'Sort')}
-					align="end"
-					size="s"
-					focus="checked">
-					{sorts.map((item) => (
-						<MenuItem
-							key={item.value}
-							kind="radio"
-							checked={options.sort === item.value}
-							onSelect={() => setSlackOptions(place, { sort: item.value })}
-							data-slack-sort-item={item.value}>
-							{item.label}
-						</MenuItem>
-					))}
-					<MenuSeparator />
-					<MenuItem
-						keepOpen
-						tail={<SwitchMark checked={options.group} label={t(locale, 'Group by day')} />}
-						onSelect={() => setSlackOptions(place, { group: !options.group })}
-						data-slack-group-by-day>
-						{t(locale, 'Group by day')}
-					</MenuItem>
-				</MenuPopover>
-			</header>
-			{!archived && (
-				<div className={s.period} data-size="m">
-					<Segments
-						label={t(locale, 'Period')}
-						stretch
-						options={periods}
-						value={periodValue(options.period)}
-						optionAttribute="slack-period"
-						onChange={(value) =>
-							setSlackOptions(place, {
-								period: value.startsWith('day:')
-									? { kind: 'day', day: value.slice(4) }
-									: ({ kind: value } as SlackPeriod),
-							})
-						}
-					/>
-					<IconButton
-						ref={calendarButton}
-						label={t(locale, 'Pick a day')}
-						opensPopover
-						aria-haspopup="dialog"
-						aria-expanded={menu === 'calendar'}
-						onClick={() => setMenu(menu === 'calendar' ? null : 'calendar')}
-						data-slack-calendar>
-						<Glyph name="calendar" size={15} />
-					</IconButton>
-					<DayPicker
-						open={menu === 'calendar'}
-						onClose={() => setMenu(null)}
-						anchor={calendarButton}
-						locale={locale}
-						label={t(locale, 'Pick a day')}
-						align="end"
-						value={
-							options.period.kind === 'today'
-								? today
-								: options.period.kind === 'yesterday'
-									? addDays(today, -1)
-									: options.period.kind === 'day'
-										? options.period.day
-										: null
-						}
-						today={today}
-						marks={marks}
-						disabled={(day) => day > today}
-						quick={[
-							{ label: t(locale, 'Today'), day: today },
-							{ label: t(locale, 'Yesterday'), day: addDays(today, -1) },
-						]}
-						onPick={pickDay}
-					/>
-				</div>
-			)}
-			<div className={s.types} data-size="s">
-				<Segments
-					label={t(locale, 'Conversation types')}
-					tabs
-					tablist
-					options={types.map((item) => ({
-						value: item.value,
-						label: item.label,
-						...(item.value === 'all' || !list ? {} : { tail: String(list.counts[item.value]) }),
-					}))}
-					value={options.type}
-					optionAttribute="slack-type"
-					onChange={(value) => setSlackOptions(place, { type: value as SlackTypeFilter })}
-				/>
-			</div>
-			{card && cardRow && (
-				<button
-					type="button"
-					className={s.dayCard}
-					aria-pressed={sameTarget(open, card)}
-					onClick={() => onOpen(card)}
-					data-slack-day-card={card.kind}>
-					<span className={s.dayCardText}>
-						<span className={s.dayCardHead}>
-							<b>{cardRow.label}</b>
-							{' · '}
-							{slackInboxCount(locale, 'conversation', cardRow.conversations).text}
-							{' · '}
-							{cardRow.waiting ? (
-								<span className={s.amber}>
-									{slackInboxCount(locale, 'waiting', cardRow.waiting).text}
-								</span>
-							) : (
-								t(locale, 'all answered')
-							)}
-						</span>
-						{cardRow.line && <span className={s.dayCardLine}>{cardRow.line}</span>}
-					</span>
-					<span className={s.dayCardMore}>
-						{t(locale, 'Summary')}
-						<Glyph name="tree-right" size={10} />
-					</span>
-				</button>
-			)}
-			<div className={s.rows} role="list" data-slack-rows>
-				{!list ? (
-					<SkeletonRows count={4} height={60} />
-				) : (
-					groups.map((group, index) => (
-						<div key={group.day ?? index} role="presentation" className={s.rowGroup}>
-							{group.day && (
-								<div className={s.dayHead} role="presentation">
-									{slackDayHeader(locale, group.day, now)}
-								</div>
-							)}
-							{group.rows.map((row) => (
-								<ConversationRow
-									key={row.key}
-									locale={locale}
-									view={view}
-									row={row}
-									now={now}
-									name={name}
-									selected={
-										picked
-											? picked.includes(row.key)
-											: open?.kind === 'conversation' && open.key === row.key
-									}
-									picked={!!picked?.includes(row.key)}
-									archived={archived}
-									onClick={(event) => onRow(row, event)}
-									onMenu={(event) => onRowMenu(row, event)}
-									onDone={() => onRowDone(row)}
-								/>
-							))}
-						</div>
-					))
-				)}
-			</div>
-		</section>
-	);
-}
-
-/** A chip of a row or a header: `12 new` (accent), `By Fri` (amber), `In Todo · b2c › Inbox`, `Snoozed till 9:00`, `You promised`. */
-function RowChip({
-	glyph,
-	tone,
-	children,
-	onClick,
-}: {
-	glyph?: GlyphName;
-	tone?: 'accent' | 'amber';
-	children: ReactNode;
-	onClick?: () => void;
-}) {
-	const body = (
-		<>
-			{glyph && <Glyph name={glyph} size={12} />}
-			{children}
-		</>
-	);
-	return onClick ? (
-		<button type="button" className={s.chip} data-tone={tone} onClick={onClick}>
-			{body}
-		</button>
-	) : (
-		<span className={s.chip} data-tone={tone}>
-			{body}
-		</span>
-	);
-}
-
-/**
- * spec/todo-and-slack-inbox#slack-inbox-entry: a row — the newest author's avatar and badge, the first name and the place, the time, the line, the
- * chips. Its button covers the row (rule 15); on hover or keyboard focus `Done` (`Undo Done` in Done) stands in place of the time, raised above
- * it with its own hover; an archive month's row has none. `picked` — part of a selection of several rows.
- */
-function ConversationRow({
-	locale,
-	view,
-	row,
-	now,
-	name,
-	selected,
-	picked,
-	archived,
-	onClick,
-	onMenu,
-	onDone,
-}: {
-	locale: Locale;
-	view: SlackInboxView;
-	row: Row;
-	now: number;
-	name(id: string): string;
-	selected: boolean;
-	picked: boolean;
-	archived: boolean;
-	onClick(event: MouseEvent<HTMLButtonElement>): void;
-	onMenu(event: MouseEvent<HTMLElement>): void;
-	onDone(): void;
-}) {
-	const snoozed = row.folder === 'snoozed' && !!row.snoozed,
-		chips: ReactNode[] = [];
-	if (row.unread > 0)
-		chips.push(
-			<RowChip key="new" tone="accent">
-				{slackInboxCount(locale, 'new', row.unread).text}
-			</RowChip>
-		);
-	if (row.agent?.due)
-		chips.push(
-			<RowChip key="due" tone="amber" glyph="clock">
-				{slackDueShort(locale, row.agent.due)}
-			</RowChip>
-		);
-	if (view.todo && row.todo)
-		chips.push(
-			<RowChip key="todo" glyph="todo">
-				{t(locale, 'In Todo · {target}').replace(
-					'{target}',
-					targetText(locale, row.todo.project, row.todo.listName)
-				)}
-			</RowChip>
-		);
-	if (snoozed)
-		chips.push(
-			<RowChip key="snoozed" glyph="clock">
-				{slackSnoozedText(locale, row.snoozed!, now)}
-			</RowChip>
-		);
-	if (row.agent?.promised && row.folder === 'waiting')
-		chips.push(
-			<RowChip key="promised" glyph="agent-hourglass">
-				{t(locale, 'You promised')}
-			</RowChip>
-		);
-	const done = row.folder === 'done',
-		doneLabel = t(locale, done ? 'Undo Done' : 'Done');
-	return (
-		<div role="listitem" className={s.rowItem} onContextMenu={onMenu}>
-			<button
-				type="button"
-				className={s.row}
-				aria-current={selected || undefined}
-				data-picked={picked || undefined}
-				data-slack-row={row.key}
-				data-unread={row.unread > 0 || undefined}
-				data-snoozed={snoozed || undefined}
-				onClick={onClick}>
-				<Avatar login={row.author} name={name(row.author)} size="xxl" badge={slackBadge(row)} />
-				<span className={s.rowBody}>
-					<span className={s.rowHead}>
-						<span className={s.rowName}>{firstName(name(row.author))}</span>
-						<span className={s.rowWhere}>· {slackWhere(locale, row, name)}</span>
-						<span className={s.rowTime}>{slackRowTime(locale, row.ts, now)}</span>
-					</span>
-					<span className={s.rowLine}>{rowLine(row)}</span>
-					{chips.length > 0 && <span className={s.rowChips}>{chips}</span>}
-				</span>
-			</button>
-			{!archived && (
-				<span className={s.rowDone} data-size="s">
-					<IconButton
-						label={doneLabel}
-						onClick={onDone}
-						data-slack-row-done={done ? 'undo' : 'done'}>
-						<Glyph name={done ? 'undo' : 'tick'} size={13} />
-					</IconButton>
-				</span>
-			)}
-		</div>
 	);
 }
 
@@ -1349,11 +831,10 @@ function SelectionReader({
 			className={s.reader}
 			aria-label={t(locale, 'Conversations')}
 			data-slack-reader="selection">
-			<header className={`${n.head} ${s.head}`} data-size="m">
-				<span className={s.tools}>
-					<TitlebarTools locale={locale} onSearch={onSearch} />
-				</span>
-			</header>
+			<ScreenHead
+				title={t(locale, 'Slack (section)')}
+				tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}
+			/>
 			<EmptyState
 				tile
 				glyph="select-all"
@@ -1490,7 +971,10 @@ function ConversationReader({
 		[snooze, setSnooze] = useState<SnoozeOpen>(null),
 		snoozeButton = useRef<HTMLButtonElement>(null),
 		field = useRef<HTMLTextAreaElement>(null),
-		send = useRef<() => void>(() => {});
+		reply = useReply(locale, view, row, {
+			sent: (message) => setMessages((list) => (list ? [...list, message] : list)),
+			unsent: (ts) => setMessages((list) => (list ? list.filter((item) => item.ts !== ts) : list)),
+		});
 	// spec/todo-and-slack-inbox#slack-inbox-conversation: its messages are read from Slack when it opens; opening marks them read.
 	useEffect(() => {
 		let live = true;
@@ -1528,9 +1012,10 @@ function ConversationReader({
 			if (!archived) markRead(locale, [row.key], row.unread > 0);
 		},
 		reply: () => field.current?.focus(),
-		send: () => send.current(),
+		send: () => void reply.submit(),
 	});
 	const agent = row.agent,
+		waits = !archived && row.folder === 'reply',
 		want = agent
 			? (agent.ask ?? t(locale, 'Nothing — for your information'))
 			: row.agentState === 'pending'
@@ -1540,50 +1025,51 @@ function ConversationReader({
 		!archived && view.todo && agent?.todo && row.suggestion === 'open' && !row.todo
 			? agent.todo
 			: null;
-	const where = slackWhere(locale, row, name),
-		count = messages?.length ?? row.count,
+	const count = messages?.length ?? row.count,
 		day = dayKey(slackTsMs(row.ts)),
-		second =
+		size =
 			row.type === 'dm' || row.type === 'group'
 				? day === dayKey(Date.now())
-					? `${where} · ${t(locale, '{count} today').replace('{count}', slackInboxCount(locale, 'message', count).text)}`
-					: `${where} · ${slackDayShort(locale, day)} · ${slackInboxCount(locale, 'message', count).text}`
-				: `${where} · ${slackInboxCount(locale, 'reply', Math.max(0, count - 1)).text}`;
-	const lit = agent?.ask && messages ? askingMessage(messages, view.me) : null;
-	const reinstall = !archived && !view.canReply;
+					? t(locale, '{count} today').replace(
+							'{count}',
+							slackInboxCount(locale, 'message', count).text
+						)
+					: `${slackDayShort(locale, day)} · ${slackInboxCount(locale, 'message', count).text}`
+				: slackInboxCount(locale, 'reply', Math.max(0, count - 1)).text;
+	const lit = agent?.ask && messages ? askingMessage(messages, view.me) : null,
+		draft = waits && view.canReply ? row.draft : null,
+		rewriting = view.building.includes(row.key);
 	return (
 		<section
 			className={s.reader}
 			aria-label={t(locale, 'Conversation')}
 			data-slack-reader="conversation"
 			data-slack-conversation={row.key}>
-			<header className={`${n.head} ${s.head} ${s.readerHead}`} data-size="m">
-				<Avatar login={row.author} name={name(row.author)} size="l" />
-				<span className={s.titles}>
-					<span className={s.titleLine}>
-						<strong>{name(row.author)}</strong>
+			<ScreenHead
+				title={agent?.summary || name(row.author)}
+				facts={
+					<>
+						<Avatar login={row.author} name={name(row.author)} size="m" />
 						{archived ? (
 							<Tag tone="quiet">{t(locale, 'Archived · read-only')}</Tag>
 						) : (
 							<Tag tone={folderTone(row.folder)}>{slackFolderName(locale, row.folder)}</Tag>
 						)}
-					</span>
-					<small>{second}</small>
-				</span>
-				<span className={s.gap} />
-				{row.permalink && (
-					<IconButton
-						label={t(locale, 'Open in Slack')}
-						onClick={() => void window.brigadir.openWebLink(row.permalink!).catch(() => {})}
-						data-slack-open>
-						<Glyph name="external" size={14} />
-					</IconButton>
-				)}
+						<span>
+							{[
+								...(agent?.summary ? [name(row.author)] : []),
+								slackWhere(locale, row, name),
+								size,
+							].join(' · ')}
+						</span>
+					</>
+				}
+				tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}>
 				{!archived && (
 					<>
 						<Button
 							ref={snoozeButton}
-							variant="ghost"
+							variant="soft"
 							opensPopover
 							aria-haspopup="menu"
 							aria-expanded={snooze !== null}
@@ -1591,130 +1077,209 @@ function ConversationReader({
 							title={t(locale, 'Snooze')}
 							onClick={() => setSnooze(snooze ? null : 'menu')}
 							data-slack-snooze>
-							<Glyph name="clock" size={13} />
-							<span className={s.label}>{t(locale, 'Snooze')}</span>
+							<Glyph name="clock" size={14} />
+							<span data-head-label>{t(locale, 'Snooze')}</span>
 						</Button>
 						<Button
-							variant="ghost"
+							variant="soft"
 							disabled={row.folder === 'done'}
 							aria-label={t(locale, 'Done')}
 							title={t(locale, 'Done')}
 							onClick={() => void finish()}
 							data-slack-done>
-							<Glyph name="tick" size={13} />
-							<span className={s.label}>{t(locale, 'Done')}</span>
+							<Glyph name="tick" size={14} />
+							<span data-head-label>{t(locale, 'Done')}</span>
 						</Button>
 					</>
 				)}
-				<TodoAction locale={locale} row={row} todo={view.todo} />
-				<span className={s.tools}>
-					<span className={s.rule} aria-hidden="true" />
-					<TitlebarTools locale={locale} onSearch={onSearch} />
-				</span>
-				<SnoozeMenu
-					locale={locale}
-					open={snooze}
-					onOpen={setSnooze}
-					anchor={snoozeButton}
-					onSnooze={(until) => void snoozeTo(until)}
-				/>
-			</header>
-			<div className={s.readerBody}>
-				<div className={s.readerColumn}>
-					<div className={s.want} data-slack-want>
-						<small>{t(locale, 'What they want')}</small>
-						<p>
-							{want ?? <SkeletonText lines={1} />}
-							{agent?.due && (
-								<span className={s.due}>
-									<ChatCardChip>
-										<Glyph name="clock" size={12} />
-										{slackDue(locale, agent.due)}
-									</ChatCardChip>
-								</span>
-							)}
-						</p>
-					</div>
-					<div className={s.messages} data-slack-messages>
-						{!messages ? (
-							<SkeletonText lines={4} />
-						) : (
-							threadPieces(messages).map((piece) =>
-								piece.kind === 'day' ? (
-									<div key={`day:${piece.day}`} className={s.separator}>
-										<span>{slackDayHeader(locale, piece.day)}</span>
-									</div>
-								) : piece.kind === 'acks' && !unfolded.includes(piece.id) ? (
-									<button
-										key={`acks:${piece.id}`}
-										type="button"
-										className={s.acks}
-										aria-expanded={false}
-										onClick={() => setUnfolded((list) => [...list, piece.id])}
-										data-slack-acks>
-										<Glyph name="tree-right" size={10} />
-										<span>{slackInboxCount(locale, 'ack', piece.messages.length).text}</span>
-										<span className={s.acksWords}>
-											·{' '}
-											{piece.messages.map((message) => slackPlain(message.text).trim()).join(', ')}
-										</span>
-									</button>
-								) : (
-									(piece.kind === 'acks' ? piece.messages : [piece.message]).map((message) => (
-										<Message
-											key={message.ts}
-											locale={locale}
-											view={view}
-											message={message}
-											lit={message.ts === lit}
+				{row.permalink && (
+					<IconButton
+						variant="soft"
+						label={t(locale, 'Open in Slack')}
+						onClick={() => void window.brigadir.openWebLink(row.permalink!).catch(() => {})}
+						data-slack-open>
+						<Glyph name="external" size={14} />
+					</IconButton>
+				)}
+			</ScreenHead>
+			<SnoozeMenu
+				locale={locale}
+				open={snooze}
+				onOpen={setSnooze}
+				anchor={snoozeButton}
+				onSnooze={(until) => void snoozeTo(until)}
+			/>
+			<SummaryPage>
+				<SummaryColumns
+					side={
+						<>
+							{(!waits || agent?.due) && (
+								<section data-slack-want>
+									<h2>{t(locale, 'What they want')}</h2>
+									{!waits && (
+										<SummaryFact
+											wrap
+											mark={<Glyph name="review-info" size={14} />}
+											title={want ?? <SkeletonText lines={1} />}
 										/>
-									))
-								)
-							)
-						)}
-					</div>
-					{suggestion && (
-						<div className={s.suggestion} data-size="m" data-slack-suggestion>
-							<Glyph name="helmet-chat" size={16} />
-							<div className={s.suggestionText}>
-								<small>{t(locale, 'Suggested to-do')}</small>
-								<b>{suggestion.title}</b>
-								{row.target && (
-									<small>→ {targetText(locale, row.target.project, row.target.list)}</small>
-								)}
-							</div>
-							<Button
-								variant="ghost"
-								onClick={() => void window.brigadir.slackInboxDismiss(row.key).catch(fail)}
-								data-slack-dismiss>
-								{t(locale, 'Dismiss')}
-							</Button>
-							<TodoAction locale={locale} row={row} todo={view.todo} primary />
-						</div>
+									)}
+									{agent?.due && (
+										<SummaryFact
+											mark={<Glyph name="clock" size={14} />}
+											title={slackDue(locale, agent.due)}
+										/>
+									)}
+								</section>
+							)}
+							{view.todo && (
+								<section data-slack-suggestion={suggestion ? true : undefined}>
+									<h2>{t(locale, suggestion ? 'Suggested to-do' : 'Todo')}</h2>
+									{suggestion && (
+										<SummaryFact
+											wrap
+											mark={<Glyph name="todo" size={14} />}
+											title={suggestion.title}
+											note={
+												row.target && `→ ${targetText(locale, row.target.project, row.target.list)}`
+											}
+										/>
+									)}
+									<div className={s.todoActions} data-size="s">
+										<TodoAction locale={locale} row={row} todo />
+										{suggestion && (
+											<Button
+												variant="ghost"
+												onClick={() => void window.brigadir.slackInboxDismiss(row.key).catch(fail)}
+												data-slack-dismiss>
+												{t(locale, 'Dismiss')}
+											</Button>
+										)}
+									</div>
+								</section>
+							)}
+						</>
+					}>
+					{waits && (
+						<SummaryNow
+							glyph="slack"
+							waiting
+							wrap
+							title={t(locale, '{name} is waiting for your answer').replace(
+								'{name}',
+								firstName(name(row.author))
+							)}
+							note={want ?? <SkeletonText lines={1} />}
+							data-slack-want>
+							{view.canReply && (
+								<Button
+									size="l"
+									appearance="primary"
+									onClick={() => field.current?.focus()}
+									data-slack-answer>
+									{t(locale, 'Reply')}
+								</Button>
+							)}
+						</SummaryNow>
 					)}
-				</div>
-			</div>
+					<section>
+						<h2>{t(locale, 'Conversation')}</h2>
+						<div className={s.messages} data-slack-messages>
+							{!messages ? (
+								<SkeletonText lines={4} />
+							) : (
+								threadPieces(messages).map((piece) =>
+									piece.kind === 'day' ? (
+										<div key={`day:${piece.day}`} className={s.separator}>
+											<span>{slackDayHeader(locale, piece.day)}</span>
+										</div>
+									) : piece.kind === 'acks' && !unfolded.includes(piece.id) ? (
+										<button
+											key={`acks:${piece.id}`}
+											type="button"
+											className={s.acks}
+											aria-expanded={false}
+											onClick={() => setUnfolded((list) => [...list, piece.id])}
+											data-slack-acks>
+											<Glyph name="tree-right" size={10} />
+											<span>{slackInboxCount(locale, 'ack', piece.messages.length).text}</span>
+											<span className={s.acksWords}>
+												·{' '}
+												{piece.messages
+													.map((message) => slackPlain(message.text).trim())
+													.join(', ')}
+											</span>
+										</button>
+									) : (
+										(piece.kind === 'acks' ? piece.messages : [piece.message]).map((message) => (
+											<Message
+												key={message.ts}
+												locale={locale}
+												view={view}
+												message={message}
+												lit={message.ts === lit}
+											/>
+										))
+									)
+								)
+							)}
+						</div>
+					</section>
+					{draft && (
+						<section data-slack-draft>
+							<h2>
+								{t(locale, 'Draft reply')} <small>{t(locale, 'by Brigadir, not sent yet')}</small>
+							</h2>
+							<div className={s.draft}>
+								<p>{draft}</p>
+								<div className={s.draftActions} data-size="m">
+									<Button
+										appearance="primary"
+										disabled={reply.sending || rewriting}
+										aria-busy={reply.sending || undefined}
+										onClick={() => void reply.submit(draft)}
+										data-slack-send-draft>
+										{t(locale, 'Send')}
+									</Button>
+									<Button
+										disabled={reply.sending}
+										onClick={() => {
+											setSlackReply(row.key, draft);
+											field.current?.focus();
+										}}
+										data-slack-use-draft>
+										<Glyph name="edit" size={13} />
+										{t(locale, 'Edit (draft)')}
+									</Button>
+									<Button
+										variant="ghost"
+										disabled={rewriting || reply.sending}
+										aria-busy={rewriting || undefined}
+										onClick={() =>
+											void window.brigadir
+												.slackInboxDraft(row.key)
+												.catch(() => toastError(t(locale, 'Could not write a draft.')))
+										}
+										data-slack-rewrite>
+										{rewriting ? <Spinner size={12} /> : <Glyph name="refresh" size={13} />}
+										{t(locale, 'Rewrite')}
+									</Button>
+								</div>
+							</div>
+						</section>
+					)}
+				</SummaryColumns>
+			</SummaryPage>
 			{!archived && (
 				<div className={s.composeZone}>
 					<div className={s.composeColumn}>
-						{reinstall ? (
+						{view.canReply ? (
+							<ReplyBox locale={locale} view={view} row={row} field={field} reply={reply} />
+						) : (
 							<p className={s.note} data-size="s" data-slack-no-reply>
 								<Glyph name="toast-warning" size={13} />
 								{t(locale, 'Replying needs the chat:write permission.')}
 								<Button onClick={onOpenSettings}>{t(locale, 'Reinstall Slack app')}</Button>
 							</p>
-						) : (
-							<ReplyBox
-								locale={locale}
-								view={view}
-								row={row}
-								field={field}
-								send={send}
-								onSent={(message) => setMessages((list) => (list ? [...list, message] : list))}
-								onUnsent={(ts) =>
-									setMessages((list) => (list ? list.filter((item) => item.ts !== ts) : list))
-								}
-							/>
 						)}
 					</div>
 				</div>
@@ -1771,35 +1336,19 @@ function Message({
 	);
 }
 
-/**
- * spec/todo-and-slack-inbox#slack-inbox-reply: the reply field in the composer island (rule 17) — `Reply to Olena…` / `Reply in thread…`, `Send ⌘↩`;
- * above it `Draft by Brigadir` with `Use` and `Rewrite`. Sending: the field and Send disabled with a spinner; sent: the toast names the folder
- * the conversation moved to, `Undo` deletes the message; a failure keeps the text.
- */
-function ReplyBox({
-	locale,
-	view,
-	row,
-	field,
-	send,
-	onSent,
-	onUnsent,
-}: {
-	locale: Locale;
-	view: SlackInboxView;
-	row: Row;
-	field: RefObject<HTMLTextAreaElement | null>;
-	send: RefObject<() => void>;
-	onSent(message: SlackInboxMessage): void;
-	onUnsent(ts: string): void;
-}) {
+/** The reply of a conversation: what the field holds and sending it (`Send` of the field, ⌘↩, `Send` of the draft). */
+function useReply(
+	locale: Locale,
+	view: SlackInboxView,
+	row: Row,
+	{ sent, unsent }: { sent(message: SlackInboxMessage): void; unsent(ts: string): void }
+) {
 	const text = useSlackUi((state) => state.replies[row.key] ?? ''),
 		[sending, setSending] = useState(false),
-		busy = useRef(false),
-		rewriting = view.building.includes(row.key),
-		name = (id: string) => view.people[id] ?? id;
-	const submit = async () => {
-		const body = text.trim();
+		busy = useRef(false);
+	/** Sends the draft it is given as it is, else what the field holds. */
+	const submit = async (draft?: string) => {
+		const body = (draft ?? text).trim();
 		// ⌘↩ reaches both the field and its menu item: one send.
 		if (!body || busy.current) return;
 		busy.current = true;
@@ -1813,10 +1362,11 @@ function ReplyBox({
 			toastError(t(locale, 'Could not send to Slack.'));
 			return;
 		}
-		setSlackReply(row.key, '');
+		// A draft sent as it is leaves what is typed in the field.
+		if (draft === undefined) setSlackReply(row.key, '');
 		busy.current = false;
 		setSending(false);
-		onSent({ ts, user: view.me ?? '', text: body });
+		sent({ ts, user: view.me ?? '', text: body });
 		// The toast names the folder the conversation is in now.
 		const fresh = await window.brigadir.readSlackInbox().catch(() => null),
 			folder = fresh?.conversations.find((item) => item.key === row.key)?.folder ?? row.folder;
@@ -1829,107 +1379,88 @@ function ReplyBox({
 					label: t(locale, 'Undo (Slack)'),
 					run: () =>
 						void window.brigadir.slackInboxUnsend(row.key, ts).then(
-							() => onUnsent(ts),
+							() => unsent(ts),
 							() => toastError(t(locale, 'Could not change the conversation.'))
 						),
 				},
 			}
 		);
 	};
-	send.current = () => void submit();
-	const draft = row.folder === 'reply' ? row.draft : null;
-	const thread = row.type === 'thread' || row.type === 'mention';
+	return { text, sending, submit };
+}
+/**
+ * spec/todo-and-slack-inbox#slack-inbox-reply: the reply field in the composer island (rule 17) — `Reply to Olena…` / `Reply in thread…`, `Send ⌘↩`.
+ * Sending: the field and Send disabled with a spinner; sent: the toast names the folder the conversation moved to, `Undo` deletes the
+ * message; a failure keeps the text.
+ */
+function ReplyBox({
+	locale,
+	view,
+	row,
+	field,
+	reply,
+}: {
+	locale: Locale;
+	view: SlackInboxView;
+	row: Row;
+	field: RefObject<HTMLTextAreaElement | null>;
+	reply: ReturnType<typeof useReply>;
+}) {
+	const name = (id: string) => view.people[id] ?? id,
+		thread = row.type === 'thread' || row.type === 'mention';
 	return (
-		<>
-			{draft && (
-				<Deck className={s.draftDeck}>
-					<div className={s.draft} data-slack-draft>
-						<span className={s.draftHead} data-size="s">
-							<Glyph name="helmet-chat" size={13} />
-							<b>{t(locale, 'Draft by Brigadir')}</b>
-							<span className={s.gap} />
-							<Button
-								appearance="primary"
-								variant="ghost"
-								disabled={sending}
-								onClick={() => {
-									setSlackReply(row.key, draft);
-									field.current?.focus();
-								}}
-								data-slack-use-draft>
-								{t(locale, 'Use (draft)')}
-							</Button>
-							<Button
-								variant="ghost"
-								disabled={rewriting}
-								aria-busy={rewriting || undefined}
-								onClick={() =>
-									void window.brigadir
-										.slackInboxDraft(row.key)
-										.catch(() => toastError(t(locale, 'Could not write a draft.')))
-								}
-								data-slack-rewrite>
-								{rewriting && <Spinner size={11} />}
-								{t(locale, 'Rewrite')}
-							</Button>
-						</span>
-						<span className={s.draftText}>{draft}</span>
-					</div>
-				</Deck>
-			)}
-			<ComposerIsland
-				onSubmit={(event) => {
-					event.preventDefault();
-					void submit();
-				}}>
-				<ComposerText>
-					<textarea
-						ref={field}
-						className={s.field}
-						rows={2}
-						value={text}
-						disabled={sending}
-						aria-label={t(locale, 'Reply (field)')}
-						placeholder={
-							thread
-								? t(locale, 'Reply in thread…')
-								: t(locale, 'Reply to {name}…').replace('{name}', firstName(name(row.author)))
+		<ComposerIsland
+			onSubmit={(event) => {
+				event.preventDefault();
+				void reply.submit();
+			}}>
+			<ComposerText>
+				<textarea
+					ref={field}
+					className={s.field}
+					rows={2}
+					value={reply.text}
+					disabled={reply.sending}
+					aria-label={t(locale, 'Reply (field)')}
+					placeholder={
+						thread
+							? t(locale, 'Reply in thread…')
+							: t(locale, 'Reply to {name}…').replace('{name}', firstName(name(row.author)))
+					}
+					data-slack-reply-field
+					onChange={(event) => setSlackReply(row.key, event.target.value)}
+					onKeyDown={(event) => {
+						if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+							event.preventDefault();
+							void reply.submit();
+						} else if (event.key === 'Escape') {
+							event.preventDefault();
+							event.currentTarget.blur();
 						}
-						data-slack-reply-field
-						onChange={(event) => setSlackReply(row.key, event.target.value)}
-						onKeyDown={(event) => {
-							if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
-								event.preventDefault();
-								void submit();
-							} else if (event.key === 'Escape') {
-								event.preventDefault();
-								event.currentTarget.blur();
-							}
-						}}
-					/>
-				</ComposerText>
-				<ComposerBar attach={null}>
-					<Button
-						type="submit"
-						appearance="primary"
-						disabled={!text.trim() || sending}
-						aria-busy={sending || undefined}
-						data-slack-send>
-						{sending ? (
-							<>
-								<Spinner size={12} />
-								{t(locale, 'Sending…')}
-							</>
-						) : (
-							<>
-								{t(locale, 'Send')}
-								<kbd className={s.kbd}>{formatAccelerator('CmdOrCtrl+Enter')}</kbd>
-							</>
-						)}
-					</Button>
-				</ComposerBar>
-			</ComposerIsland>
-		</>
+					}}
+				/>
+			</ComposerText>
+			<ComposerBar attach={null}>
+				<Button
+					type="submit"
+					appearance="primary"
+					disabled={!reply.text.trim() || reply.sending}
+					aria-busy={reply.sending || undefined}
+					data-slack-send>
+					{reply.sending ? (
+						<>
+							<Spinner size={12} />
+							{t(locale, 'Sending…')}
+						</>
+					) : (
+						<>
+							{t(locale, 'Send')}
+							<kbd className={s.kbd}>{formatAccelerator('CmdOrCtrl+Enter')}</kbd>
+						</>
+					)}
+				</Button>
+			</ComposerBar>
+		</ComposerIsland>
 	);
 }
 
@@ -2024,25 +1555,20 @@ function SummaryReader({
 			aria-label={label}
 			data-slack-reader={target.kind}
 			data-slack-summary-of={target.kind === 'day' ? target.day : target.week}>
-			<header className={`${n.head} ${s.head}`} data-size="m">
-				<Glyph name="calendar" size={16} />
-				<strong>{label}</strong>
-				<small>{sub.join(' · ')}</small>
-				<span className={s.gap} />
+			<ScreenHead
+				title={label}
+				facts={<span>{sub.join(' · ')}</span>}
+				tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}>
 				<Button
-					variant="ghost"
+					variant="soft"
 					disabled={refreshing}
 					onClick={() => void refresh()}
 					data-slack-refresh-screen>
-					<Glyph name="refresh" size={13} />
-					{t(locale, 'Refresh')}
+					<Glyph name="refresh" size={14} />
+					<span data-head-label>{t(locale, 'Refresh')}</span>
 				</Button>
-				<span className={s.tools}>
-					<span className={s.rule} aria-hidden="true" />
-					<TitlebarTools locale={locale} onSearch={onSearch} />
-				</span>
-			</header>
-			<div className={s.scroll}>{body}</div>
+			</ScreenHead>
+			<SummaryPage>{body}</SummaryPage>
 		</section>
 	);
 }
@@ -2107,19 +1633,35 @@ function AskRow({
 	onOpen(): void;
 }) {
 	return (
-		<div className={s.ask} data-size="s" data-slack-ask={row.key}>
-			<Avatar
-				login={row.author}
-				name={view.people[row.author] ?? row.author}
-				size="xl"
-				badge={slackBadge(row)}
-			/>
-			<button type="button" className={s.askOpen} onClick={onOpen}>
-				{line}
-				<small>{sub}</small>
-			</button>
-			<TodoAction locale={locale} row={row} todo={view.todo} />
-		</div>
+		<ListRow
+			tall
+			lead={
+				<Avatar
+					login={row.author}
+					name={view.people[row.author] ?? row.author}
+					size="xl"
+					badge={slackBadge(row)}
+				/>
+			}
+			title={line}
+			detail={sub}
+			open={{ label: line, run: onOpen }}
+			control={<TodoAction locale={locale} row={row} todo={view.todo} />}
+			line={{ 'data-slack-ask': row.key }}
+		/>
+	);
+}
+/** A heading over short lines: `You did`, `Worth knowing`, the week's lines. */
+function Lines({ title, lines }: { title: string; lines: readonly string[] }) {
+	return (
+		<section>
+			<h2>{title}</h2>
+			<ul className={s.bullets}>
+				{lines.map((line, index) => (
+					<li key={index}>{line}</li>
+				))}
+			</ul>
+		</section>
 	);
 }
 function Stats({
@@ -2177,92 +1719,77 @@ function DayBody({
 	for (const row of [...rows].reverse())
 		people.set(row.author, [...(people.get(row.author) ?? []), row]);
 	return (
-		<div className={s.column} data-slack-day={day.day}>
-			<Stats
-				locale={locale}
-				items={[
-					['conversation', day.conversations],
-					['waiting', day.waiting],
-					['answered', day.answered],
-					['wrote', day.wrote],
-				]}
-			/>
-			{people.size > 0 && (
-				<>
-					<div className={s.section}>
-						{t(locale, 'People (Slack)')}
-						<small>{t(locale, 'green — answered, amber — waiting')}</small>
-					</div>
-					<div className={s.people}>
-						{[...people].map(([id, own]) => (
-							<div key={id} className={s.person}>
-								<Avatar
-									login={id}
-									name={name(id)}
-									size="xxxl"
-									badge={
-										own.some((row) => row.folder === 'reply')
-											? 'waiting'
-											: own.some((row) => row.answered)
-												? 'answered'
-												: null
-									}
-									label={`${name(id)} · ${slackInboxCount(locale, 'conversation', own.length).text}`}
-								/>
-								<span>{firstName(name(id))}</span>
-							</div>
-						))}
-					</div>
-				</>
-			)}
-			{asks.length > 0 && (
-				<>
-					<div className={s.section}>{t(locale, 'Asked of you')}</div>
-					{asks.map(({ row, line }) => (
-						<AskRow
-							key={row.key}
-							locale={locale}
-							view={view}
-							row={row}
-							line={line}
-							sub={`${slackWhere(locale, row, name)} · ${slackClock(locale, row.ts)}`}
-							onOpen={() => onOpen({ kind: 'conversation', key: row.key })}
-						/>
-					))}
-				</>
-			)}
-			{summary && summary.did.length > 0 && (
-				<>
-					<div className={s.section}>{t(locale, 'You did')}</div>
-					<ul className={s.bullets}>
-						{summary.did.map((line, index) => (
-							<li key={index}>{line}</li>
-						))}
-					</ul>
-				</>
-			)}
-			{summary && summary.worth.length > 0 && (
-				<>
-					<div className={s.section}>{t(locale, 'Worth knowing')}</div>
-					<ul className={s.bullets}>
-						{summary.worth.map((line, index) => (
-							<li key={index}>{line}</li>
-						))}
-					</ul>
-				</>
-			)}
-			{(day.conversations > 0 || day.wrote > 0 || building) && (
-				<SummaryState
+		<div data-slack-day={day.day}>
+			<SummaryColumns
+				side={
+					people.size > 0 && (
+						<section>
+							<h2>{t(locale, 'People (Slack)')}</h2>
+							{[...people].map(([id, own]) => {
+								const waits = own.some((row) => row.folder === 'reply');
+								return (
+									<SummaryFact
+										key={id}
+										mark={
+											<Avatar
+												login={id}
+												name={name(id)}
+												size="xl"
+												badge={
+													waits ? 'waiting' : own.some((row) => row.answered) ? 'answered' : null
+												}
+											/>
+										}
+										title={name(id)}
+										note={slackInboxCount(locale, 'conversation', own.length).text}
+									/>
+								);
+							})}
+							<p className={s.legend}>{t(locale, 'green — answered, amber — waiting')}</p>
+						</section>
+					)
+				}>
+				<Stats
 					locale={locale}
-					building={building}
-					state={day.file?.state ?? 'none'}
-					made={!!summary}
-					onRetry={onRetry}
+					items={[
+						['conversation', day.conversations],
+						['waiting', day.waiting],
+						['answered', day.answered],
+						['wrote', day.wrote],
+					]}
 				/>
-			)}
-			{!day.conversations && !day.wrote && !building && (
-				<PanelEmpty glyph="slack" title={t(locale, 'Nothing here')} />
-			)}
+				{asks.length > 0 && (
+					<SummaryBlock title={t(locale, 'Asked of you')}>
+						{asks.map(({ row, line }) => (
+							<AskRow
+								key={row.key}
+								locale={locale}
+								view={view}
+								row={row}
+								line={line}
+								sub={`${slackWhere(locale, row, name)} · ${slackClock(locale, row.ts)}`}
+								onOpen={() => onOpen({ kind: 'conversation', key: row.key })}
+							/>
+						))}
+					</SummaryBlock>
+				)}
+				{!!summary?.did.length && <Lines title={t(locale, 'You did')} lines={summary.did} />}
+				{!!summary?.worth.length && (
+					<Lines title={t(locale, 'Worth knowing')} lines={summary.worth} />
+				)}
+				{(day.conversations > 0 || day.wrote > 0 || building) && (
+					<SummaryState
+						locale={locale}
+						building={building}
+						state={day.file?.state ?? 'none'}
+						made={!!summary}
+						onRetry={onRetry}
+					/>
+				)}
+				{!day.conversations && !day.wrote && !building && (
+					<PanelEmpty glyph="slack" title={t(locale, 'Nothing here')} />
+				)}
+			</SummaryColumns>
 		</div>
 	);
 }
@@ -2290,49 +1817,94 @@ function WeekBody({
 			return row.folder === 'reply' && day >= week.from && day <= week.to;
 		});
 	return (
-		<div className={s.column} data-slack-week={week.week}>
-			<Stats
-				locale={locale}
-				items={[
-					['conversation', week.conversations],
-					['waiting', week.waiting],
-					['answered', days.reduce((sum, day) => sum + day.answered, 0)],
-					['wrote', days.reduce((sum, day) => sum + day.wrote, 0)],
-				]}
-			/>
-			{week.file?.lines.length ? (
-				<>
-					<div className={s.section}>{slackWeekLabel(locale, week)}</div>
-					<ul className={s.bullets}>
-						{week.file.lines.map((line, index) => (
-							<li key={index}>{line}</li>
+		<div data-slack-week={week.week}>
+			<SummaryColumns>
+				<Stats
+					locale={locale}
+					items={[
+						['conversation', week.conversations],
+						['waiting', week.waiting],
+						['answered', days.reduce((sum, day) => sum + day.answered, 0)],
+						['wrote', days.reduce((sum, day) => sum + day.wrote, 0)],
+					]}
+				/>
+				{!!week.file?.lines.length && (
+					<Lines title={slackWeekLabel(locale, week)} lines={week.file.lines} />
+				)}
+				<SummaryState
+					locale={locale}
+					building={building}
+					state={week.file?.state ?? 'none'}
+					made={!!week.file?.lines.length}
+					onRetry={onRetry}
+				/>
+				{waiting.length > 0 && (
+					<SummaryBlock title={t(locale, 'Still waiting')}>
+						{waiting.map((row) => (
+							<AskRow
+								key={row.key}
+								locale={locale}
+								view={view}
+								row={row}
+								line={rowLine(row)}
+								sub={`${firstName(name(row.author))} · ${slackWhere(locale, row, name)} · ${slackDayHeader(locale, dayKey(slackTsMs(row.ts)))}`}
+								onOpen={() => onOpen({ kind: 'conversation', key: row.key })}
+							/>
 						))}
-					</ul>
-				</>
-			) : null}
-			<SummaryState
-				locale={locale}
-				building={building}
-				state={week.file?.state ?? 'none'}
-				made={!!week.file?.lines.length}
-				onRetry={onRetry}
-			/>
-			{waiting.length > 0 && (
-				<>
-					<div className={s.section}>{t(locale, 'Still waiting')}</div>
-					{waiting.map((row) => (
-						<AskRow
-							key={row.key}
-							locale={locale}
-							view={view}
-							row={row}
-							line={rowLine(row)}
-							sub={`${firstName(name(row.author))} · ${slackWhere(locale, row, name)} · ${slackDayHeader(locale, dayKey(slackTsMs(row.ts)))}`}
-							onOpen={() => onOpen({ kind: 'conversation', key: row.key })}
-						/>
-					))}
-				</>
-			)}
+					</SummaryBlock>
+				)}
+			</SummaryColumns>
+		</div>
+	);
+}
+
+/** spec/todo-and-slack-inbox#slack-inbox-entry: no user token — what the section does, in three facts, and two ways to connect. */
+function ConnectSlack({ locale, onOpenSettings }: { locale: Locale; onOpenSettings(): void }) {
+	return (
+		<div className={s.connect}>
+			<StatusTile glyph="slack" />
+			<h2>{t(locale, 'Slack with only what is yours')}</h2>
+			<p>
+				{t(
+					locale,
+					'Brigadir finds who waits for you and drafts the replies. Nothing is sent without your click.'
+				)}
+			</p>
+			<ListCard>
+				{(
+					[
+						'Reads your direct messages, mentions and threads',
+						'Keeps the messages only on this computer',
+						'Prepares replies, you send them',
+					] as const
+				).map((line) => (
+					<ListRow
+						key={line}
+						lead={
+							<span className={s.connectMark}>
+								<Glyph name="tick" size={14} />
+							</span>
+						}
+						title={t(locale, line)}
+					/>
+				))}
+			</ListCard>
+			<div className={s.connectActions} data-size="l">
+				<Button
+					appearance="primary"
+					onClick={() =>
+						useWorkspace
+							.getState()
+							.openBrigadir(null, t(locale, 'Connect my Slack account for mentions'))
+					}
+					data-slack-brigadir>
+					<Glyph name="helmet-chat" size={14} />
+					{t(locale, 'Set up with Brigadir')}
+				</Button>
+				<Button onClick={onOpenSettings} data-slack-settings>
+					{t(locale, 'Open Slack settings')}
+				</Button>
+			</div>
 		</div>
 	);
 }

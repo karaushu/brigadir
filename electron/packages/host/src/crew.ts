@@ -1454,6 +1454,7 @@ export class CrewHost {
 			part,
 		});
 		if (sync.conflicts.length) {
+			await store.updateTask(key, { mergeHold: { by: 'sync', after: null } });
 			await store.setStatus(key, 'needs-you');
 			this.watchMerges();
 			return {

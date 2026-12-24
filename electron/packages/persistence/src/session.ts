@@ -497,6 +497,7 @@ export class SessionStore {
 				| 'route'
 				| 'mergedPR'
 				| 'overBudget'
+				| 'mergeHold'
 				| 'reviewCrew'
 				| 'crewTaskId'
 				| 'crewNodeId'

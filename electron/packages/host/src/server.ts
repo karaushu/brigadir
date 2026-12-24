@@ -119,7 +119,9 @@ import {
 	isMainTree,
 } from '@brigadir/core';
 import {
+	mergeOpen,
 	readOnlyChanges,
+	releaseMergeHold,
 	watchScopes,
 	Snapshots,
 	worktreeOfRoot,
@@ -2019,6 +2021,38 @@ export async function startHost(config: HostConfig) {
 		}
 		return { reply: null };
 	}
+	/** spec/crew#open-merge: in turn with the events, so a turn that starts meanwhile keeps its own status. */
+	function releaseMerge(): Promise<boolean> {
+		const result = eventTail.then(async () => {
+			if (busy || !snapshots) return false;
+			return releaseMergeHold(store, config.key, snapshots.current.scopes).catch(() => false);
+		});
+		eventTail = result;
+		return result;
+	}
+	/** spec/crew#open-merge: the status an event leaves, with a crew merge that is still open. */
+	async function statusWithMerge(event: SessionEvent, status: typeof task.status) {
+		const { mergeHold: hold, status: before } = await store.task(config.key);
+		if (event.kind === 'crew.accepted') {
+			// During a turn its end decides what the merge holds back.
+			const after = !busy && (before === 'done' || before === 'interrupted') ? before : null;
+			await store.updateTask(config.key, { mergeHold: { by: 'accept', after } });
+			return status;
+		}
+		if (!hold || status === 'working') return status;
+		if (snapshots && !(await mergeOpen(snapshots.current.scopes))) {
+			await store.updateTask(config.key, { mergeHold: null });
+			return status;
+		}
+		// A turn the person stopped stays `interrupted`; any other end leaves the merge to them.
+		const after =
+			status === 'done' || (status === 'interrupted' && event.kind !== 'turn.completed')
+				? status
+				: null;
+		if (after !== hold.after)
+			await store.updateTask(config.key, { mergeHold: { by: hold.by, after } });
+		return after ? 'needs-you' : status;
+	}
 	/** spec/diff-and-review#diff-base: `headMoved` — the watcher saw a commit, reset or checkout; the base of `head` moved even when the tree did not. */
 	async function checkpoint(
 		reason: Parameters<Snapshots['capture']>[0],
@@ -2033,7 +2067,9 @@ export async function startHost(config: HostConfig) {
 			scopeIds,
 			...(discover === false ? { discover } : {}),
 		});
-		if (headMoved || revision !== snapshots?.scopeRevision) await emit({ kind: 'scopes.changed' });
+		const released = await releaseMerge();
+		if (released || headMoved || revision !== snapshots?.scopeRevision)
+			await emit({ kind: 'scopes.changed' });
 		if (captured && captured.id !== lastCheckpoint) {
 			await emit({ kind: 'checkpoint.created', checkpoint: captured.id });
 			lastCheckpoint = captured.id;
@@ -2251,6 +2287,7 @@ export async function startHost(config: HostConfig) {
 					rateLimit: blockedRateLimit(nextLimits, Number.NEGATIVE_INFINITY),
 				});
 			}
+			if (status) status = await statusWithMerge(event, status);
 			// spec/crew#auto-budget: the person's next turn on a worker over its budget takes the part over; the budget is not checked again.
 			// A turn the agent began on its own is not the person's.
 			if (
@@ -4817,10 +4854,14 @@ export async function startHost(config: HostConfig) {
 			if (queue.prompts.length && !queue.paused && !quotaBlocked())
 				await emit({ kind: 'queue.paused' });
 			if (!['backlog', 'completed'].includes(task.status)) {
-				await store.setStatus(
-					config.key,
-					quotaBlocked() ? 'rate-limited' : statusAfterStop(pendingInputs(records))
-				);
+				const left = quotaBlocked() ? 'rate-limited' : statusAfterStop(pendingInputs(records)),
+					{ mergeHold: hold } = await store.task(config.key);
+				// spec/crew#open-merge: the snapshots are not open yet; the first checkpoint releases a merge finished meanwhile.
+				if (hold)
+					await store.updateTask(config.key, {
+						mergeHold: { by: hold.by, after: left === 'interrupted' ? left : null },
+					});
+				await store.setStatus(config.key, hold && left === 'interrupted' ? 'needs-you' : left);
 				await store.updateTask(config.key, { activitySeq: records.at(-1)!.seq });
 			}
 		}

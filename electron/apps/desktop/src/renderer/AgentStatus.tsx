@@ -11,6 +11,7 @@ export function AgentStatus({
 	checking,
 	failed = false,
 	refresh,
+	row = false,
 }: {
 	agent: AgentCheck | undefined;
 	locale: Locale;
@@ -18,15 +19,19 @@ export function AgentStatus({
 	/** The check itself failed: «Not checked» and Check instead of an endless «Searching…». */
 	failed?: boolean;
 	refresh(): void;
+	/** In a settings row: the status stands under the name, the buttons before the switch, the install command under the row. */
+	row?: boolean;
 }) {
 	if (!agent) {
 		const { state, text } = agentStatus(locale, agent, { failed, checking });
 		return state === 'failed' ? (
-			<span className={styles.wrap} data-agent-status="failed">
+			<span className={styles.wrap} data-row={row || undefined} data-agent-status="failed">
 				<span className={styles.status} data-state="failed">
 					{text}
 				</span>
-				<Button onClick={refresh}>{t(locale, 'Check')}</Button>
+				<span className={styles.actions}>
+					<Button onClick={refresh}>{t(locale, 'Check')}</Button>
+				</span>
 			</span>
 		) : (
 			<span className={styles.status} data-state="checking">
@@ -34,18 +39,28 @@ export function AgentStatus({
 			</span>
 		);
 	}
-	return <AgentStatusLine agent={agent} locale={locale} checking={checking} refresh={refresh} />;
+	return (
+		<AgentStatusLine
+			agent={agent}
+			locale={locale}
+			checking={checking}
+			refresh={refresh}
+			row={row}
+		/>
+	);
 }
 function AgentStatusLine({
 	agent,
 	locale,
 	checking,
 	refresh,
+	row,
 }: {
 	agent: AgentCheck;
 	locale: Locale;
 	checking: boolean;
 	refresh(): void;
+	row: boolean;
 }) {
 	const [hint, setHint] = useState(false),
 		login = useAgentLogin(agent.provider),
@@ -56,30 +71,34 @@ function AgentStatusLine({
 	}, [login.phase, login.at]); // eslint-disable-line react-hooks/exhaustive-deps
 	const { state, text } = agentStatus(locale, agent, { waiting });
 	return (
-		<span className={styles.wrap} data-agent-status={state}>
+		<span className={styles.wrap} data-row={row || undefined} data-agent-status={state}>
 			<span className={styles.status} data-state={state}>
 				{text}
 			</span>
-			{state === 'missing' && (
-				<Button onClick={() => setHint((value) => !value)}>{t(locale, 'How to install')}</Button>
-			)}
-			{state === 'login' &&
-				(waiting ? (
-					<Button
-						onClick={() => {
-							void window.brigadir.cancelAgentLogin(agent.provider).catch(() => {});
-						}}>
-						{t(locale, 'Cancel')}
-					</Button>
-				) : (
-					<Button onClick={() => startAgentSignIn(agent.provider, locale)}>
-						{t(locale, 'Sign in…')}
-					</Button>
-				))}
 			{state !== 'ready' && (
-				<Button disabled={checking} onClick={refresh}>
-					{t(locale, 'Check')}
-				</Button>
+				<span className={styles.actions}>
+					{state === 'missing' && (
+						<Button onClick={() => setHint((value) => !value)}>
+							{t(locale, 'How to install')}
+						</Button>
+					)}
+					{state === 'login' &&
+						(waiting ? (
+							<Button
+								onClick={() => {
+									void window.brigadir.cancelAgentLogin(agent.provider).catch(() => {});
+								}}>
+								{t(locale, 'Cancel')}
+							</Button>
+						) : (
+							<Button appearance="primary" onClick={() => startAgentSignIn(agent.provider, locale)}>
+								{t(locale, 'Sign in…')}
+							</Button>
+						))}
+					<Button disabled={checking} onClick={refresh}>
+						{t(locale, 'Check')}
+					</Button>
+				</span>
 			)}
 			{hint && state === 'missing' && (
 				<code className={styles.hint}>{installCommands[agent.provider]}</code>

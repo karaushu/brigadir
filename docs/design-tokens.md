@@ -88,6 +88,8 @@ its size from the [control scale](#control-scale), never from a local `height`, 
 | `--green-soft` | `rgba(26,127,55,.11)` | `rgba(50,215,75,.14)` | soft success fill |
 | `--purple` | `#7a3fc0` | `#d08cf7` | merged state |
 | `--purple-soft` | `rgba(130,80,223,.13)` | `rgba(208,140,247,.2)` | soft purple fill |
+| `--teal` | `#0b6e75` | `#67d4c0` | a kind's tile ([status tile](spec/appearance.md#status-tile)) |
+| `--teal-soft` | `rgba(11,110,117,.12)` | `rgba(103,212,192,.18)` | soft teal fill |
 
 Filled warning and danger keep at least 4.5 : 1 with their text, also with high contrast on:
 

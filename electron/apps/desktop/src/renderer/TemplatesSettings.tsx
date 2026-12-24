@@ -20,8 +20,10 @@ import {
 	crewRightsInstructions,
 	crewWhenToUseLimit,
 	isMessageKey,
+	crewAgentCountLabel,
 	crewAgents,
 	crewDepth,
+	crewLevelCountLabel,
 	crewIssues,
 	duplicateCrewTemplate,
 	templateLookup,
@@ -34,14 +36,16 @@ import {
 	type MessageKey,
 	type ProviderCatalog,
 } from '@brigadir/core';
-import { crewLabel, crewTemplateTail } from './Crew';
+import { crewLabel } from './Crew';
 import { CrewEditor } from './CrewEditor';
-import { Button, IconButton, Popup, Segments, Switch } from './ui/Controls';
+import { Button, Chip, IconButton, Popup, Segments, Switch } from './ui/Controls';
 import { TextArea, TextInput } from './ui/Input';
 import { Glyph } from './ui/Glyph';
 import { LevelDots } from './ui/LevelDots';
 import { ReadOnlyDetails } from './ui/ReadOnlyDetails';
 import { OptionCard } from './ui/OptionCard';
+import { StatusTile, type StatusTone } from './ui/StatusTile';
+import { SettingsRow, SettingsSection } from './SettingsForm';
 import { MenuItem, MenuPopover, MenuSeparator } from './ui/Popover';
 import { effortOptions } from './ui/EffortIcon';
 import { optionChoices } from './ui/OptionIcon';
@@ -56,64 +60,64 @@ const roleGuide: readonly {
 	name: string;
 	glyph:
 		'helmet' | 'code' | 'review' | 'check-pass' | 'note' | 'settings-appearance' | 'scope-lock';
-	strength: number;
+	tone: StatusTone;
 	hint: MessageKey;
 }[] = [
 	{
 		id: foremanTemplateId,
 		name: 'Foreman',
+		tone: 'amber',
 		glyph: 'helmet',
-		strength: 3,
-		hint: 'Strongest model · Medium',
+		hint: 'Strongest · Medium',
 	},
 	{
 		id: developerTemplateId,
 		name: 'Developer',
+		tone: 'accent',
 		glyph: 'code',
-		strength: 1,
-		hint: 'Faster model · Medium',
+		hint: 'Faster · Medium',
 	},
 	{
 		id: seniorDeveloperTemplateId,
 		name: 'Senior developer',
+		tone: 'accent',
 		glyph: 'code',
-		strength: 2,
-		hint: 'Strong model · High',
+		hint: 'Strong · High',
 	},
 	{
 		id: reviewerTemplateId,
 		name: 'Reviewer',
+		tone: 'teal',
 		glyph: 'review',
-		strength: 2,
 		hint: "Author's model or stronger",
 	},
 	{
 		id: testerTemplateId,
 		name: 'Tester',
+		tone: 'green',
 		glyph: 'check-pass',
-		strength: 1,
-		hint: 'Faster model · Medium',
+		hint: 'Faster · Medium',
 	},
 	{
 		id: technicalWriterTemplateId,
 		name: 'Technical writer',
+		tone: 'neutral',
 		glyph: 'note',
-		strength: 1,
-		hint: 'Faster model · Medium',
+		hint: 'Faster · Medium',
 	},
 	{
 		id: designerTemplateId,
 		name: 'Designer',
+		tone: 'purple',
 		glyph: 'settings-appearance',
-		strength: 2,
 		hint: "Author's model or stronger",
 	},
 	{
 		id: securityReviewerTemplateId,
 		name: 'Security reviewer',
+		tone: 'red',
 		glyph: 'scope-lock',
-		strength: 2,
-		hint: 'Strong model · High',
+		hint: 'Strong · High',
 	},
 ];
 /** spec/crew-templates-and-editor#library-list: the provider glyph and the catalog name of the model for a role; nothing for a provider that is off or has no such model. */
@@ -379,28 +383,41 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 	};
 	// A template chosen from elsewhere (a new one, a duplicate, an import) comes into view in the list.
 	useEffect(() => {
-		listItems.current
-			?.querySelector('[data-checked], [data-active="true"]')
-			?.scrollIntoView({ block: 'nearest' });
+		listItems.current?.querySelector('[data-checked]')?.scrollIntoView({ block: 'nearest' });
 	}, [selected?.kind, selected?.id, library?.agents.length, library?.crews.length]);
-	const crewRows = (items: CrewTemplate[]) =>
-		items.map((item) => {
-			const active = selected?.kind === 'crew' && selected.id === item.id;
-			return (
-				<button
-					key={item.id}
-					type="button"
-					role="option"
-					aria-selected={active}
-					className={styles.item}
-					data-active={active}
-					onClick={() => setSelected({ kind: 'crew', id: item.id })}>
-					<span>{crewLabel(locale, item.name)}</span>
-					{!item.builtin && <Glyph name="edit" size={11} />}
-					<small>{crewTemplateTail(locale, item)}</small>
-				</button>
-			);
-		});
+	const crewCards = (items: CrewTemplate[]) =>
+		items.map((item) => (
+			<OptionCard
+				key={item.id}
+				name="crew-template"
+				radio={false}
+				list
+				checked={selected?.kind === 'crew' && selected.id === item.id}
+				disabled={disabled}
+				glyph="settings-agents"
+				tone="purple"
+				title={crewLabel(locale, item.name)}
+				{...(item.builtin ? {} : { mark: <Glyph name="edit" size={11} /> })}
+				description={crewAgents(item.root)
+					.slice(1)
+					.map((agent) => crewLabel(locale, agent.name))
+					.join(', ')}
+				onChange={() => setSelected({ kind: 'crew', id: item.id })}>
+				{crewAgentCountLabel(locale, crewAgents(item.root).length - 1)}
+				{crewDepth(item.root) > 1 && ` · ${crewLevelCountLabel(locale, crewDepth(item.root))}`}
+			</OptionCard>
+		));
+	/** A role's tile: the role guide's for a built-in one, the glyph of its rights for an own one. */
+	const roleTile = (item: AgentTemplate) => {
+		const guide = item.builtin ? roleGuide.find((role) => role.id === item.id) : undefined;
+		return guide
+			? { glyph: guide.glyph, tone: guide.tone }
+			: item.role === 'foreman'
+				? { glyph: 'helmet' as const, tone: 'amber' as const }
+				: item.role === 'reviewer'
+					? { glyph: 'review' as const, tone: 'teal' as const }
+					: { glyph: 'code' as const, tone: 'accent' as const };
+	};
 	const providerOff = (item: AgentTemplate) =>
 		roleProviderOff(locale, item, enabledProviders, defaultProvider);
 	// spec/crew-templates-and-editor#agent-cards: a built-in card is the role guide; an own one shows the model it names. Both carry the role's When to use.
@@ -417,18 +434,14 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 					list
 					checked={selected?.kind === 'agent' && selected.id === item.id}
 					disabled={disabled}
-					glyph={
-						guide?.glyph ??
-						(item.role === 'foreman' ? 'helmet' : item.role === 'reviewer' ? 'review' : 'code')
-					}
+					{...roleTile(item)}
 					title={crewLabel(locale, item.name)}
 					{...(item.builtin ? {} : { mark: <Glyph name="edit" size={11} /> })}
 					description={templateWork(locale, item)}
 					onChange={() => setSelected({ kind: 'agent', id: item.id })}>
 					{guide ? (
 						<>
-							<LevelDots count={3} filled={guide.strength} label={t(locale, guide.hint)} />
-							{t(locale, guide.hint)}
+							<span>{t(locale, guide.hint)}</span>
 							{/* The model each enabled provider has for this work, by its catalog name. */}
 							<RolePicks id={item.id} enabled={enabledProviders} catalogs={catalogs} />
 							{off && (
@@ -460,13 +473,17 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 		<div className={styles.root} data-templates>
 			<div className={styles.list}>
 				<div ref={listItems} className={styles.items}>
-					<div className={styles.groupTitle}>{t(locale, 'Roles')}</div>
+					<div className={styles.groupTitle}>
+						{t(locale, 'Roles')} <span>{library?.agents.length}</span>
+					</div>
 					<div className={styles.cards} role="radiogroup" aria-label={t(locale, 'Roles')}>
 						{library && agentCards(library.agents)}
 					</div>
-					<div className={styles.groupTitle}>{t(locale, 'Crews')}</div>
-					<div className={styles.rows} role="listbox" aria-label={t(locale, 'Crews')} data-size="s">
-						{library && crewRows(library.crews)}
+					<div className={styles.groupTitle}>
+						{t(locale, 'Crews')} <span>{library?.crews.length}</span>
+					</div>
+					<div className={styles.cards} role="radiogroup" aria-label={t(locale, 'Crews')}>
+						{library && crewCards(library.crews)}
 					</div>
 				</div>
 				<div className={styles.listFooter} data-size="s">
@@ -546,16 +563,14 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 				{!library && !error && <SkeletonText lines={6} />}
 				{agent && (
 					<>
-						<div className={styles.head} data-size="s">
-							<Glyph
-								name={
-									agent.role === 'foreman' ? 'helmet' : provider === 'codex' ? 'openai' : 'claude'
-								}
-								size={16}
-							/>
-							<strong>{crewLabel(locale, agent.name)}</strong>
-							{agent.builtin && <span className={styles.tag}>{t(locale, 'built-in')}</span>}
-							<span className={styles.space} />
+						<div className={styles.head}>
+							<StatusTile {...roleTile(agent)} />
+							<span>
+								<strong>{crewLabel(locale, agent.name)}</strong>
+								{agent.builtin && <small>{t(locale, 'built-in')}</small>}
+							</span>
+						</div>
+						<div className={styles.buttons} data-size="m">
 							{customized && (
 								<Button disabled={disabled} onClick={reset}>
 									{t(locale, 'Reset')}
@@ -572,42 +587,48 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 								{t(locale, 'Export…')}
 							</Button>
 						</div>
-						<fieldset className={styles.group} disabled={disabled}>
-							<div className={styles.row} data-size="s">
-								<span className={styles.label}>{t(locale, 'Name')}</span>
-								<TextInput
-									aria-label={t(locale, 'Name')}
-									disabled={agent.builtin}
-									value={crewLabel(locale, agent.name)}
-									maxLength={80}
-									onChange={(event) =>
-										saveAgent({ ...agent, name: event.target.value || agent.name })
-									}
-								/>
-							</div>
-							{/* spec/crew-templates-and-editor#template-library: the line the Auto agent, a foreman and the person pick the role by; a built-in's is the app's, translated and locked like its name. */}
-							<div className={styles.row} data-size="s">
-								<span className={styles.label}>{t(locale, 'When to use')}</span>
-								<TextInput
-									aria-label={t(locale, 'When to use')}
-									className={styles.whenToUse}
-									readOnly={agent.builtin}
-									value={
-										agent.builtin && agent.whenToUse && isMessageKey(agent.whenToUse)
-											? t(locale, agent.whenToUse)
-											: (agent.whenToUse ?? '')
-									}
-									maxLength={crewWhenToUseLimit}
-									placeholder={t(locale, 'One line, in English.')}
-									onChange={(event) => {
-										const { whenToUse: _, ...rest } = agent;
-										const line = event.target.value.replace(/[\r\n]+/g, ' ');
-										saveAgent(line ? { ...rest, whenToUse: line } : rest);
-									}}
-								/>
-							</div>
-							<div className={styles.row} data-size="s">
-								<span className={styles.label}>{t(locale, 'Provider')}</span>
+						<label className={styles.field} data-size="l">
+							<span>{t(locale, 'Name')}</span>
+							<TextInput
+								aria-label={t(locale, 'Name')}
+								disabled={disabled || agent.builtin}
+								value={crewLabel(locale, agent.name)}
+								maxLength={80}
+								onChange={(event) =>
+									saveAgent({ ...agent, name: event.target.value || agent.name })
+								}
+							/>
+						</label>
+						{/* spec/crew-templates-and-editor#template-library: the line the Auto agent, a foreman and the person pick the role by; a built-in's is the app's, translated and locked like its name. */}
+						<label className={styles.field} data-size="l">
+							<span>{t(locale, 'When to use')}</span>
+							<TextInput
+								aria-label={t(locale, 'When to use')}
+								disabled={disabled}
+								readOnly={agent.builtin}
+								value={
+									agent.builtin && agent.whenToUse && isMessageKey(agent.whenToUse)
+										? t(locale, agent.whenToUse)
+										: (agent.whenToUse ?? '')
+								}
+								maxLength={crewWhenToUseLimit}
+								placeholder={t(locale, 'One line, in English.')}
+								onChange={(event) => {
+									const { whenToUse: _, ...rest } = agent;
+									const line = event.target.value.replace(/[\r\n]+/g, ' ');
+									saveAgent(line ? { ...rest, whenToUse: line } : rest);
+								}}
+							/>
+						</label>
+						<SettingsSection label={t(locale, 'Provider')} disabled={disabled}>
+							<SettingsRow
+								label={t(locale, 'Provider')}
+								warning
+								hint={
+									providerOff(agent) ? (
+										<span data-provider-off>{providerOff(agent)}</span>
+									) : undefined
+								}>
 								<Segments
 									label={t(locale, 'Provider')}
 									value={provider}
@@ -634,82 +655,65 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 										})
 									}
 								/>
-							</div>
-							{providerOff(agent) && (
-								<div className={styles.row} data-size="s">
-									<span className={styles.label} />
-									<small className={styles.off} data-provider-off>
-										{providerOff(agent)}
-									</small>
-								</div>
-							)}
-							<div className={styles.row} data-size="s">
-								<span className={styles.label}>{t(locale, 'Model')}</span>
+							</SettingsRow>
+							<SettingsRow label={t(locale, 'Model')}>
 								{option('model') ? (
-									<>
-										<Popup
-											label={t(locale, 'Model')}
-											value={String(agent.choices?.configOptions?.[option('model')!.id] ?? '')}
-											displayValue={
-												agent.choiceNames?.[option('model')!.id] ?? t(locale, 'from the catalog')
-											}
-											options={option('model')!.choices.map((choice) => ({
-												value: choice.value,
-												label: choice.name,
-											}))}
-											onChange={(value) => setChoice(option('model')!.id, value)}
-										/>
-										<small className={styles.cap}>{t(locale, 'from the catalog')}</small>
-									</>
+									<Popup
+										fit
+										align="end"
+										label={t(locale, 'Model')}
+										value={String(agent.choices?.configOptions?.[option('model')!.id] ?? '')}
+										displayValue={
+											agent.choiceNames?.[option('model')!.id] ?? t(locale, 'from the catalog')
+										}
+										options={option('model')!.choices.map((choice) => ({
+											value: choice.value,
+											label: choice.name,
+										}))}
+										onChange={(value) => setChoice(option('model')!.id, value)}
+									/>
 								) : (
 									<small className={styles.dim}>
 										{Object.values(agent.choiceNames ?? {})[0] ??
 											t(locale, 'the catalog appears after the first launch')}
 									</small>
 								)}
-							</div>
+							</SettingsRow>
 							{option('effort') && (
-								<div className={styles.row} data-size="s">
-									<span className={styles.label}>{t(locale, 'Effort')}</span>
-									<Popup
-										label={t(locale, 'Effort')}
-										value={String(agent.choices?.configOptions?.[option('effort')!.id] ?? '')}
-										displayValue={agent.choiceNames?.[option('effort')!.id] ?? '—'}
-										options={effortOptions(option('effort')!.choices)}
-										onChange={(value) => setChoice(option('effort')!.id, value)}
-									/>
-									{rank && rank.index >= 0 && (
-										<LevelDots
-											count={rank.count}
-											filled={rank.index + 1}
-											{...(rank.high >= 0 ? { warnFrom: rank.high + 1 } : {})}
-											label={agent.choiceNames?.[option('effort')!.id] ?? ''}
+								<SettingsRow
+									label={t(locale, 'Effort')}
+									warning
+									hint={
+										pastHigh
+											? t(locale, 'An effort above High costs about as much as a stronger model.')
+											: undefined
+									}>
+									<span className={styles.effort}>
+										{rank && rank.index >= 0 && (
+											<LevelDots
+												count={rank.count}
+												filled={rank.index + 1}
+												{...(rank.high >= 0 ? { warnFrom: rank.high + 1 } : {})}
+												label={agent.choiceNames?.[option('effort')!.id] ?? ''}
+											/>
+										)}
+										<Popup
+											fit
+											align="end"
+											label={t(locale, 'Effort')}
+											value={String(agent.choices?.configOptions?.[option('effort')!.id] ?? '')}
+											displayValue={agent.choiceNames?.[option('effort')!.id] ?? '—'}
+											options={effortOptions(option('effort')!.choices)}
+											onChange={(value) => setChoice(option('effort')!.id, value)}
 										/>
-									)}
-								</div>
+									</span>
+								</SettingsRow>
 							)}
-							{pastHigh && (
-								<div className={styles.row} data-size="s">
-									<span className={styles.label} />
-									<small className={styles.warn}>
-										{t(locale, 'An effort above High costs about as much as a stronger model.')}
-									</small>
-								</div>
-							)}
-							<div className={styles.row} data-size="s">
-								<span className={styles.label}>{t(locale, 'Best for')}</span>
-								<span className={styles.fits}>
-									{fits.map((item) => (
-										<span key={item.fit} data-fit={item.fit === fit || undefined}>
-											{t(locale, item.label)}
-										</span>
-									))}
-								</span>
-							</div>
 							{option('mode') && (
-								<div className={styles.row} data-size="s">
-									<span className={styles.label}>{t(locale, 'Mode')}</span>
+								<SettingsRow label={t(locale, 'Mode')}>
 									<Popup
+										fit
+										align="end"
 										label={t(locale, 'Mode')}
 										disabled={agent.builtin}
 										value={String(agent.choices?.configOptions?.[option('mode')!.id] ?? '')}
@@ -719,16 +723,28 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 										options={optionChoices('mode', option('mode')!.choices)}
 										onChange={(value) => setChoice(option('mode')!.id, value)}
 									/>
-								</div>
+								</SettingsRow>
 							)}
-						</fieldset>
+						</SettingsSection>
+						<SettingsSection title={t(locale, 'Best for')} plain>
+							<span className={styles.fits}>
+								{fits.map((item) => (
+									<span key={item.fit} data-fit={item.fit === fit || undefined}>
+										<Chip still {...(item.fit === fit ? { tone: 'selected' as const } : {})}>
+											{t(locale, item.label)}
+										</Chip>
+									</span>
+								))}
+							</span>
+						</SettingsSection>
 						{agent.role !== 'foreman' && (
-							<fieldset
-								className={styles.group}
-								disabled={disabled || agent.builtin}
-								data-read-only={agent.builtin || undefined}>
-								<div className={styles.row} data-size="s">
-									<span className={styles.label}>{t(locale, 'Rights')}</span>
+							<SettingsSection title={t(locale, 'Rights')} disabled={disabled || agent.builtin}>
+								<SettingsRow
+									label={t(locale, 'Checker')}
+									hint={t(
+										locale,
+										'writes no code · read_report · read_diff · submit_review · approve on the agents it checks'
+									)}>
 									<Switch
 										label={t(locale, 'Checker')}
 										checked={agent.role === 'reviewer'}
@@ -737,67 +753,61 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 											saveAgent({ ...agent, role: value ? 'reviewer' : 'developer' })
 										}
 									/>
-									<div className={styles.rights}>
-										<span>{t(locale, 'Checker')}</span>
-										<small>
-											{t(
-												locale,
-												'writes no code · read_report · read_diff · submit_review · approve on the agents it checks'
-											)}
-										</small>
-									</div>
-								</div>
-							</fieldset>
+								</SettingsRow>
+							</SettingsSection>
 						)}
 						{/* spec/crew-templates-and-editor#template-library: the rules of the rights come first, read-only and collapsed; then the role's own
 						    instructions. A built-in with none of its own (Developer, Reviewer) shows the rules alone; a foreman's rules are its brief. */}
 						{(crewRightsInstructions[agent.role] ||
 							!agent.builtin ||
 							agent.instructions.trim()) && (
-							<fieldset
-								className={`${styles.group} ${styles.instructionsGroup}`}
-								disabled={disabled}>
-								<div className={styles.row} data-size="s">
-									<span className={styles.label}>{t(locale, 'Instructions')}</span>
-									<small className={styles.cap}>
-										{t(locale, 'in English: who you are, not what to do')}
-									</small>
+							<SettingsSection
+								title={t(locale, 'Instructions')}
+								disabled={disabled}
+								plain
+								footnote={t(locale, 'in English: who you are, not what to do')}>
+								<div className={styles.instructionsGroup} data-size="m">
+									{crewRightsInstructions[agent.role] && (
+										<ReadOnlyDetails
+											key={agent.role}
+											locale={locale}
+											title={t(
+												locale,
+												agent.role === 'reviewer'
+													? 'Rules of every checker'
+													: 'Rules of every developer'
+											)}
+											text={crewRightsInstructions[agent.role]}
+										/>
+									)}
+									{(!agent.builtin || agent.instructions.trim()) && (
+										// A built-in's role reads in full (and copies): read-only, not a dimmed disabled field.
+										<TextArea
+											aria-label={t(locale, 'Instructions')}
+											className={styles.instructions}
+											readOnly={agent.builtin}
+											value={agent.instructions}
+											placeholder={t(locale, 'Optional')}
+											onChange={(event) =>
+												saveAgent({ ...agent, instructions: event.target.value })
+											}
+										/>
+									)}
 								</div>
-								{crewRightsInstructions[agent.role] && (
-									<ReadOnlyDetails
-										key={agent.role}
-										locale={locale}
-										className={styles.rules}
-										title={t(
-											locale,
-											agent.role === 'reviewer'
-												? 'Rules of every checker'
-												: 'Rules of every developer'
-										)}
-										text={crewRightsInstructions[agent.role]}
-									/>
-								)}
-								{(!agent.builtin || agent.instructions.trim()) && (
-									// A built-in's role reads in full (and copies): read-only, not a dimmed disabled field.
-									<TextArea
-										aria-label={t(locale, 'Instructions')}
-										className={styles.instructions}
-										readOnly={agent.builtin}
-										value={agent.instructions}
-										placeholder={t(locale, 'Optional')}
-										onChange={(event) => saveAgent({ ...agent, instructions: event.target.value })}
-									/>
-								)}
-							</fieldset>
+							</SettingsSection>
 						)}
 					</>
 				)}
 				{crew && library && (
 					<>
-						<div className={styles.head} data-size="s">
-							<strong>{crewLabel(locale, crew.name)}</strong>
-							{crew.builtin && <span className={styles.tag}>{t(locale, 'built-in')}</span>}
-							<span className={styles.space} />
+						<div className={styles.head}>
+							<StatusTile glyph="settings-agents" tone="purple" />
+							<span>
+								<strong>{crewLabel(locale, crew.name)}</strong>
+								{crew.builtin && <small>{t(locale, 'built-in')}</small>}
+							</span>
+						</div>
+						<div className={styles.buttons} data-size="m">
 							{/* spec/crew-templates-and-editor#builtin-templates: an edited built-in crew goes back to the app's tree. */}
 							{builtinCrewCustomized(crew) && (
 								<Button
@@ -825,23 +835,19 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 								{t(locale, 'Export…')}
 							</Button>
 						</div>
-						<div className={styles.group}>
-							<div className={styles.row} data-size="s">
-								<span className={styles.label}>{t(locale, 'Agents')}</span>
-								<span className={styles.value}>
-									{crewAgents(crew.root)
-										.slice(1)
-										.map((item) => crewLabel(locale, item.name))
-										.join(', ')}
-								</span>
-							</div>
-							<div className={styles.row} data-size="s">
-								<span className={styles.label}>
-									{t(locale, 'Levels: {n}').replace(': {n}', '')}
-								</span>
+						<SettingsSection label={t(locale, 'Agents')}>
+							<SettingsRow
+								label={t(locale, 'Agents')}
+								text={crewAgents(crew.root)
+									.slice(1)
+									.map((item) => crewLabel(locale, item.name))
+									.join(', ')}>
+								{null}
+							</SettingsRow>
+							<SettingsRow label={t(locale, 'Levels: {n}').replace(': {n}', '')}>
 								<span className={styles.value}>{crewDepth(crew.root)}</span>
-							</div>
-						</div>
+							</SettingsRow>
+						</SettingsSection>
 					</>
 				)}
 				{error && (

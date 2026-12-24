@@ -87,16 +87,20 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		await expect(page.getByRole('button', { name: 'Save', exact: true })).toBeEnabled();
 		expect(await openSettings(app)).toBe('CmdOrCtrl+,');
 		const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
-		await expect(dialog.getByRole('button', { name: 'Theme', exact: true })).toHaveText('Light');
+		const themeOption = (name: string) =>
+			dialog
+				.getByRole('radiogroup', { name: 'Theme', exact: true })
+				.getByRole('radio', { name, exact: true });
 		async function choose(label: string, option: string) {
 			await dialog.getByRole('button', { name: label, exact: true }).click();
 			await dialog.getByRole('option', { name: option, exact: true }).click();
 		}
+		await expect(themeOption('Light')).toBeChecked();
 		for (const [option, theme] of [
 			['Dark', 'dark'],
 			['Light', 'light'],
 		] as const) {
-			await choose('Theme', option);
+			await themeOption(option).click();
 			await expect(page.locator('html')).toHaveAttribute('data-theme', theme);
 			expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe(theme);
 			await dialog.screenshot({
@@ -104,17 +108,17 @@ test('settings persist theme and restart language, retain dirty edits and match 
 				path: info.outputPath(`appearance-${theme}.png`),
 			});
 		}
-		await choose('Theme', 'System');
+		await themeOption('System').click();
 		await expect
 			.poll(() => app.evaluate(({ nativeTheme }) => nativeTheme.themeSource))
 			.toBe('system');
 		// Failed writes leave both the visible choice and the applied native theme intact.
 		await failNextSave(app);
-		await choose('Theme', 'Dark');
+		await themeOption('Dark').click();
 		await expect(dialog.getByRole('alert')).toHaveText('The settings could not be saved.');
-		await expect(dialog.getByRole('button', { name: 'Theme', exact: true })).toHaveText('System');
+		await expect(themeOption('System')).toBeChecked();
 		expect(await app.evaluate(({ nativeTheme }) => nativeTheme.themeSource)).toBe('system');
-		await choose('Theme', 'Dark');
+		await themeOption('Dark').click();
 		await expect(dialog.getByRole('alert')).toHaveCount(0);
 		// Verify the moving indicator and interrupt it, instead of testing only the final colour.
 		await page.emulateMedia({ reducedMotion: 'no-preference' });

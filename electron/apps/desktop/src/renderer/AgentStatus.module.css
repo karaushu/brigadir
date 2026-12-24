@@ -5,6 +5,29 @@
 	flex-wrap: wrap;
 	min-width: 0;
 }
+.actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+/* spec/appearance#settings-form: in a settings row the parts take the row's own places. */
+.wrap[data-row] {
+	display: contents;
+}
+.wrap[data-row] > .status {
+	line-height: 17px;
+}
+.wrap[data-row] > .actions {
+	grid-area: actions;
+	margin-left: 12px;
+}
+.wrap[data-row] > .hint {
+	grid-area: below;
+	margin-top: 8px;
+}
+.status[data-state='ready'] {
+	color: var(--green);
+}
 .status {
 	font-size: var(--text-12);
 	color: var(--fg2);

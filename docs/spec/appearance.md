@@ -43,7 +43,7 @@ Colours exist only as semantic tokens in `renderer/tokens.css` (reference values
 | `--hover` | black .045 | white .055 | neutral hover overlay |
 | `--segment-hover` / `--segment-press` | black .045 / .09 | white .055 / .12 | hover and press layers on controls (the `--hover` and `--tint2` steps) |
 | `--solid-hover` | white .12 | white .12 | hover layer on a solid accent, amber or red fill |
-| `--segment-on` | `#ffffff` | `rgba(255,255,255,.17)` | chosen segment and a raised `Popup` (a layer in dark, so it stays lighter than the track on any surface) |
+| `--segment-on` | `#ffffff` | `rgba(255,255,255,.17)` | chosen segment (a layer in dark, so it stays lighter than the track on any surface) |
 | `--bubble` / `--hunk` | black .09 / .03 | white .12 / .035 | the person's message bubble / a diff block's ground |
 | `--amber` / `--red` / `--green` | `#985000` / `#c4001a` / `#1a7f37` | `#ff9f0a` / `#ff6961` / `#32d74b` | status colours |
 | `--code` | black .04 | white .05 | code block surface |
@@ -71,10 +71,15 @@ Other tokens:
 - `--strip-h: 48px` is the window's top strip (sidebar header, task toolbar, project header, caption-button overlay). There is no other literal for it.
 - Project dots (`--project-0…8`), project icon colours (`--icon-*`), avatars, file-type colours and diff colours are fixed palettes. They never follow the accent and never use the status red, amber or the selection blue.
 
+<a id="theme-picker"></a>
+### Theme picker
+
+`Settings ▸ Appearance ▸ Theme` is `ui/ThemePicker`: `Light`, `Dark` and `System` as three pictures side by side, 14 px apart. A picture is a small window in that palette (`data-palette`): the sidebar, a line of text and a line in the accent, 84 px high, radius 10; `System` shows both palettes split by a slanted edge. The name (12.5) stands under it, at 600 when chosen; the chosen picture has a 2 px `--accent-fill` ring, hover darkens its rim. The three are one `radiogroup` with one Tab stop; arrows and Home/End move the choice, and a choice applies at once.
+
 <a id="accent"></a>
 ## Accent
 
-`Settings ▸ Appearance ▸ Appearance ▸ Accent` sits right under `Theme`.
+`Settings ▸ Appearance ▸ Accent` sits right under `Theme`.
 
 - `settings.accent`: `'system' | 'blue' | 'indigo' | 'purple' | 'pink' | 'teal' | 'yellow' | 'graphite'`. The default is `'system'`. A file without the field reads as `'system'`. Red, orange and green are not offered: they already mean "needs you", `+N` / Approve and failure / delete.
 - Picker (`ui/AccentPicker`): eight swatches in a `radiogroup`, with one Tab stop. Arrows and Home/End change the choice. Each swatch is a 26 × 26 round button with an 18 px dot, 4 px apart. The chosen swatch has a 2 px ring in its own colour behind a 2 px gap of `--win`. `system` is a conic gradient with an `--fg2` ring. There is no caption: the colour name is the tooltip and the accessible name. A choice applies at once. Fast arrow presses queue behind the current `settings.json` write, and a failed write restores the saved colour and shows the error.
@@ -168,15 +173,15 @@ Accent tokens:
 <a id="settings-form"></a>
 ## Settings form look
 
-Every Settings tab except `Templates` uses the same parts (`SettingsSection`, `SettingsRow` in `renderer/SettingsForm.tsx`):
+Every Settings tab uses the same parts (`SettingsSection`, `SettingsRow` in `renderer/SettingsForm.tsx`):
 
-- a section title (13 / 600 `--fg`, 7 px above the card), then a `--tint` card of radius 10 whose rows are split by half-pixel `--line` separators 12 px from its sides, then an optional line under the card (12 / 16 `--fg3`, 8 px under it; amber for a warning);
-- a row is 40 px or more, 8 / 12 px in, text 13 / 16 at row size S (`data-size="s"`): the label on the left, the control at the right end, a hint under the label in 11.5 / 15 `--fg3`. A row with a line beside its control (`text`: a switch's sentence, a provider's status) puts the label in a 150 px column, the line and its hint after it, the control still at the right end;
-- radio options (`Task layout`, `Toolbar labels`) are rows of the same card: the 16 px radio, an optional 18 px glyph (accent when chosen), the title 13 / 18 (500 when chosen) and its description in 11.5 `--fg3`, 10 / 12 px in;
-- popups are as wide as their value (at most 280), their menu never narrower than 200; numbers use the one `Stepper` at the row size, a unit after it in 12 `--fg2`; controls on the card are raised (`--segment-on` with its shadow), the agent capsule of `Helper agent` and `Customize per action` too;
+- a section title (13 / 600 `--fg`, 9 px above the card; buttons that act on the whole section stand at the end of its line), then a `--card` card of radius 12 with `--card-shadow` whose rows are split by half-pixel `--hair` lines from edge to edge, then an optional line under the card (12 / 17 `--fg3`, 9 px under it; amber for a warning). A `plain` section has no card: its control draws itself (the theme's pictures, the autonomy level);
+- a row is 44 px or more, 8 / 14 px in, at row size M (`data-size="m"`): the label (13 / 18 at 500) on the left, the lines under it (a status or a switch's sentence, then the hint) in 12 / 17 `--fg2`, the control at the right end in the middle of the row. A row may start with a 28 px [status tile](#status-tile);
+- radio options (`Task layout`, `Toolbar labels`) are rows of the same card: the 16 px radio, an optional 18 px glyph (accent when chosen), the title 13 / 18 at 500 and its description in 12 `--fg2`, 8 / 14 px in;
+- popups are as wide as their value (at most 280), their menu never narrower than 200; numbers use the one `Stepper` at the row size, a unit after it in 12 `--fg2`; the agent capsule of `Helper agent` and `Customize per action` has the popup's `--tint`;
 - no static explanations. Under a control or a card there are only statuses, errors and warnings, and warnings are amber.
 
-`ui/Controls` `Stepper` is the only number field: the value in a raised field (`--segment-on`, 44 px or more, 8 px in), then − and + (26 px each) in one raised capsule split by a half-pixel `--line`, 6 px apart. Typed digits stay a draft until Enter or blur, so a partial "1" of "16" is never clamped or saved. Arrow keys and the ▲▼ buttons act at once. Esc cancels the draft without closing the dialog.
+`ui/Controls` `Stepper` is the only number field: one `--tint` capsule with − (26 px), the value (36 px; 96 for a text value) and + (26 px); keyboard focus rings the capsule. Typed digits stay a draft until Enter or blur, so a partial "1" of "16" is never clamped or saved. Arrow keys and the ▲▼ buttons act at once. Esc cancels the draft without closing the dialog.
 
 <a id="i18n"></a>
 ## Languages
@@ -311,8 +316,8 @@ One size sets the height, padding, radius, font, icon, gap, box and switch of ev
 ### Fields
 
 - `select`, `TextInput`, `TextArea`, `Stepper` and `Field`: a `--tint` fill without a border, and a `--segment-hover` hover layer. Focus is a 2 px `--accent` inset ring on `--field`. `data-invalid` / `aria-invalid` is a 1 px `--red` inset ring, and the error text stays text. Focus never changes the field size.
-- `Popup` is a raised button: `--segment-on` with `--segment-on-shadow`, a `--fg3` chevron, the `--hover` layer under the pointer; open and keyboard focus add `--ring-soft` around it. A `chip` popup (the composer's) has no fill: hover `--hover`, open `--tint2`. A `ghost` popup has no fill: hover `--hover`, open `--accent-soft` under `--accent`.
-- `Stepper`: the value in its own `--tint` field (48 wide, 100 for a text value), then − and + (24 each) in one `--tint` capsule, 6 apart; focus rings the value only.
+- `Popup` is a button on `--tint` with a `--fg3` chevron, `--tint2` under the pointer; open and keyboard focus add `--ring-soft` around it. A `chip` popup (the composer's) has no fill: hover `--hover`, open `--tint2`. A `ghost` popup has no fill: hover `--hover`, open `--accent-soft` under `--accent`.
+- `Stepper`: − (26), the value and + (26) in one `--tint` capsule; focus rings the capsule ([Settings form look](#settings-form)).
 - A composite field (composer, comment draft) lights its outer container. The inner input adds no second ring. `textarea` resize is off.
 - The xterm hidden textarea, code text and web page fields in the built-in browser are not styled.
 
@@ -352,9 +357,9 @@ One size sets the height, padding, radius, font, icon, gap, box and switch of ev
 - Examples of shared components: `Controls` (`Button`, `IconButton`, `SplitButton`, `ChoiceButton`, `Popup`, `Segments`, `Switch`, `Stepper`, `Chip`, `Field`), `Input`, `Popover`, `PopupClose`, `ModalDialog`, `ConfirmDialog`, `DocumentDialog`, `ClearField`, `GenerateButton`, `Loading`, `ChangeCounts` (`+N −M` with tooltip, used everywhere), `NoticeChip`, `Banner`, `Toast`, `ListCard`, `OptionCard`, `SpotBadges`, `ReadOnlyDetails` (a collapsed read-only text with a turning chevron and `· read-only`: the rules of a role's rights and a template's instructions).
 - `Popup` menus use `ui/Popover`'s look (glass `--pop`, radius 12, padding 6, `--pop-shadow`, item 0 8 with radius r − 1, a `--tint` search field 36 on top of a long list), so all menus look the same. <a id="popup-list-room"></a>A `Popup` list opens towards the side with room, flips to the other edge of its trigger when it is wider than the room, and scrolls itself. A scrolling surface around the trigger never cuts it: the list leaves the scroller and is bounded by the next box that clips without scrolling (a sheet, a dialog, the window). A pinned list does not follow its trigger: it closes when a scroll or a window resize moves the trigger. `Chip` with `warning` uses the `NoticeChip` look, so there is one amber pill.
 - `ChatCard` is the log's card: `--card`, radius 14, `--card-shadow`, no frame; a head 14 px in ([status tile](#status-tile), title 14 / 600 with the hint 12 `--fg2` under it), the body 14 px in, a foot of actions with its note in 11.5 `--fg3`; chips 24 px pills on `--tint`. A card that waits for the person rings in amber (`--card-wait-shadow`) with an amber tile. The plan for approval and the question and permission cards wear the same frame. The crew's plan card and the hire card are `ChatCard` with a flush body (sections edge to edge under hairlines, the foot too), the helmet on a neutral tile and the crew at the head's right end.
-- <a id="status-tile"></a>`StatusTile` says what a card is about: 34 px, radius 10, an 18 px glyph on the soft fill of its tone — `accent`, `amber` (waits for the person) or `neutral` (`--fg` on `--tint`). It starts the head of `ChatCard` and of the question, permission, model and budget cards.
+- <a id="status-tile"></a>`StatusTile` says what a card or a row is about: a glyph on the soft fill of its tone — `accent`, `amber` (waits for the person), `neutral` (`--fg` on `--tint`), or `green`, `red`, `purple`, `teal` where the tile names a kind. Sizes: `l` 34 px, radius 10, glyph 18 (the head of `ChatCard` and of the question, permission, model and budget cards); `m` 28 px, radius 8, glyph 15 (a settings row: a provider, a module); `s` 24 px, radius 6, glyph 14 (a role or a crew in Templates).
 - `FoldStrip` is a decided card folded in the log: a 40 px row in a 12 px `--line` frame, the glyph (green when approved), the title 12.5 / 600, 11.5 `--fg3` notes, the time 11 tabular `--fg3` and a chevron in a 16 px slot; the whole row hovers in `--hover`, its body unfolds under a hairline. The agent's plan, the crew's plan, the hire and the passed design review fold into it.
-- `Popup` with `filled`: a chip on `--tint` (12 px, `--tint2` on hover, the accent's soft fill while open — the crew plan's agent chip), or a field popup on `--tint` instead of the raised fill (radius 8, 12.5, an accent ring while open — the new task page's settings and the crew editor's inspector).
+- `Popup` with `filled`: a chip on `--tint` (12 px, `--tint2` on hover, the accent's soft fill while open — the crew plan's agent chip), or a field popup (radius 8, 12.5, an accent ring while open — the new task page's settings and the crew editor's inspector).
 
 - <a id="summary-page"></a>`SummaryPage` is a page of facts: titled blocks of `ListCard` rows on the left (up to 720 px, 26 px apart), short facts in 280 px on the right 36 px further, 28 / 32 px in; under 760 px one column. The [Pull requests section with nothing chosen](pull-requests-and-ci.md#pr-queue-idle) uses both sides; a task's [Status](task-window.md#panel-status) is one column of the blocks in the panel, 16 / 12 px in.
 

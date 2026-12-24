@@ -50,6 +50,8 @@
 	--amber-press: rgba(163, 82, 0, 0.25);
 	--purple: #7a3fc0;
 	--purple-soft: rgba(130, 80, 223, 0.13);
+	--teal: #0b6e75;
+	--teal-soft: rgba(11, 110, 117, 0.12);
 	--green-soft: rgba(26, 127, 55, 0.11);
 	--red-soft: rgba(215, 0, 21, 0.09);
 	--shadow: rgba(0, 0, 0, 0.18);
@@ -165,6 +167,8 @@
 	--amber-press: rgba(255, 159, 10, 0.3);
 	--purple: #d08cf7;
 	--purple-soft: rgba(208, 140, 247, 0.2);
+	--teal: #67d4c0;
+	--teal-soft: rgba(103, 212, 192, 0.18);
 	--green-soft: rgba(50, 215, 75, 0.14);
 	--red-soft: rgba(255, 69, 58, 0.14);
 	--shadow: rgba(0, 0, 0, 0.45);

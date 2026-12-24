@@ -484,6 +484,8 @@ export function Kit({ locale }: { locale: Locale }) {
 								'green-soft',
 								'purple',
 								'purple-soft',
+								'teal',
+								'teal-soft',
 							]}
 						/>
 					)}
@@ -892,7 +894,7 @@ export function Kit({ locale }: { locale: Locale }) {
 				</Spec>
 				<Spec
 					title={msg('Popup')}
-					note={msg('A raised seg-on button; open and focused — a soft accent ring around it.')}>
+					note={msg('A tinted button; open and focused — a soft accent ring around it.')}>
 					{() => {
 						const popup = (props: { disabled?: boolean } = {}) => (
 							<Popup

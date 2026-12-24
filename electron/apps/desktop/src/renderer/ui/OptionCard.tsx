@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Choice } from './Controls';
 import { Glyph } from './Glyph';
+import { StatusTile, type StatusTone } from './StatusTile';
 import s from './OptionCard.module.css';
 
 type Glyphs = Parameters<typeof Glyph>[0]['name'];
@@ -19,6 +20,7 @@ export function OptionCard({
 	radio = true,
 	mark,
 	list = false,
+	tone = 'accent',
 	children,
 }: {
 	name: string;
@@ -32,8 +34,10 @@ export function OptionCard({
 	radio?: boolean;
 	/** A sign at the end of the title line: the pencil of an own template. */
 	mark?: ReactNode;
-	/** spec/crew-templates-and-editor#agent-cards: a card of a list — no fill at rest, --hover, --sel when chosen; the sign stands in its own column. */
+	/** spec/crew-templates-and-editor#agent-cards: a card of a list — no fill at rest, --hover, --sel when chosen; the sign is a tile. */
 	list?: boolean;
+	/** The tile's colour in a list. */
+	tone?: StatusTone;
 	/** A line under the description: a meter, a hint. */
 	children?: ReactNode;
 }) {
@@ -54,11 +58,7 @@ export function OptionCard({
 					onChange={onChange}
 				/>
 			</span>
-			{list && (
-				<span className={s.sign}>
-					<Glyph name={glyph} size={13} />
-				</span>
-			)}
+			{list && <StatusTile glyph={glyph} tone={tone} size="s" />}
 			<span className={s.copy}>
 				<b>
 					{!list && <Glyph name={glyph} size={13} />}

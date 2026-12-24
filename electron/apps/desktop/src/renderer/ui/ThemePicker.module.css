@@ -1,0 +1,79 @@
+/* spec/appearance#theme-picker: three pictures side by side, 14 apart, 84 high; the name 12.5 under each. The chosen one has a 2 px accent ring. */
+.group {
+	display: flex;
+	gap: 14px;
+}
+.theme.theme {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 7px;
+	padding: 0;
+	border-radius: 10px;
+	background: none;
+	color: var(--fg);
+	font-size: var(--text-12-5);
+	line-height: 18px;
+}
+.theme[aria-checked='true'] {
+	font-weight: 600;
+}
+.theme:focus-visible {
+	outline: none;
+}
+.picture {
+	position: relative;
+	width: 100%;
+	height: 84px;
+	border-radius: 10px;
+	overflow: hidden;
+	box-shadow: 0 0 0 1px var(--line);
+	transition: box-shadow var(--motion-fast) var(--motion-ease);
+}
+.theme:not(:disabled):hover .picture {
+	box-shadow: 0 0 0 1px var(--line2);
+}
+.theme:not(:disabled):active .picture {
+	box-shadow: 0 0 0 2px var(--line2);
+}
+.theme[aria-checked='true'] .picture.picture {
+	box-shadow: 0 0 0 2px var(--accent-fill);
+}
+.theme:focus-visible .picture.picture {
+	box-shadow:
+		0 0 0 2px var(--accent-fill),
+		0 0 0 5px color-mix(in srgb, var(--accent) 40%, transparent);
+}
+.window {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	background: var(--win);
+}
+.window > i {
+	width: 28%;
+	background: var(--sb);
+}
+.window > span {
+	flex: 1;
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 12px;
+}
+.window b {
+	width: 60%;
+	height: 6px;
+	border-radius: 3px;
+	background: var(--fg3);
+}
+.window b[data-accent] {
+	width: 40%;
+	background: var(--accent);
+}
+/* `System`: the dark window covers the right part behind a slanted edge. */
+.window + .window {
+	clip-path: polygon(58% 0, 100% 0, 100% 100%, 42% 100%);
+}

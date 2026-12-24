@@ -162,8 +162,7 @@ export function AppUpdateRow({
 						};
 	return (
 		<SettingsRow
-			label={t(locale, 'Brigadir')}
-			text={name}
+			label={name}
 			{...(label
 				? { hint: <span data-app-update-status>{label.text}</span>, warning: label.warning }
 				: {})}>

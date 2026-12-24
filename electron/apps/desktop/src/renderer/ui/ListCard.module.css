@@ -1,11 +1,12 @@
 /* spec/settings-modules-and-onboarding#intro-remote, rule 17: the card of rows the intro started with (agents, Git, editor and notification switches, modules,
-   remote access) and Settings ▸ Modules and ▸ Remote share — a --tint card, radius 10, rows apart by a half-pixel --line 12 from its sides.
+   remote access) and Settings ▸ Modules and ▸ Remote share — the settings card (spec/appearance#settings-form): --card with --card-shadow, radius 12, rows apart by a hairline.
    A row: lead marks, a name with a second line, a control. */
 .list {
 	align-self: stretch;
-	border-radius: 10px;
+	border-radius: 12px;
 	overflow: hidden;
-	background: var(--tint);
+	background: var(--card);
+	box-shadow: var(--card-shadow);
 }
 .row {
 	position: relative;
@@ -16,10 +17,10 @@
 	position: absolute;
 	z-index: 1;
 	top: 0;
-	left: 12px;
-	right: 12px;
+	left: 0;
+	right: 0;
 	height: var(--hairline);
-	background: var(--line);
+	background: var(--hair);
 	pointer-events: none;
 }
 .row[data-off='true'] {
@@ -29,11 +30,11 @@
 	display: flex;
 	align-items: center;
 	gap: 12px;
-	padding: 8px 12px;
-	min-height: 40px;
+	padding: 8px 14px;
+	min-height: 44px;
 }
 .line[data-tall] {
-	min-height: 56px;
+	min-height: 50px;
 }
 .line[data-compact] {
 	padding: 6px 8px 6px 12px;
@@ -77,9 +78,9 @@
 	line-height: 18px;
 }
 .name small {
-	font-size: var(--text-11-5);
-	line-height: 15px;
-	color: var(--fg3);
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
 	overflow: hidden;
 	text-overflow: ellipsis;
 	white-space: nowrap;

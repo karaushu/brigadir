@@ -186,16 +186,8 @@
 .card[data-tone='reached'] {
 	color: var(--red);
 }
-/* spec/settings-modules-and-onboarding#agents-tab: `Task budget` — a popup per provider, its name before it while two are on. */
+/* spec/settings-modules-and-onboarding#agents-tab: `Task budget` — a popup per provider, its glyph before the value while two are on. */
 .settings {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
-	gap: 8px 16px;
-}
-.settingsProvider {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	color: var(--fg2);
+	gap: 8px;
 }

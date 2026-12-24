@@ -175,7 +175,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 	{
 		id: 'theme',
 		tab: 'appearance',
-		section: 'Appearance',
+		section: null,
 		label: key('Theme'),
 		value: (s) =>
 			key(s.appearance === 'system' ? 'System' : s.appearance === 'light' ? 'Light' : 'Dark'),
@@ -442,7 +442,7 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 		id: 'cli-updates',
 		tab: 'agents',
 		section: 'Providers',
-		label: key('CLI updates'),
+		label: key('Update CLIs in the background'),
 		toggle: {
 			get: (s) => s.agents.updateClis,
 			set: (s, updateClis) => ({ agents: { ...s.agents, updateClis } }),
@@ -482,8 +482,8 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 	{
 		id: 'keep-awake',
 		tab: 'agents',
-		section: 'Agents',
-		label: key('Mac sleep'),
+		section: 'Mac sleep',
+		label: key('Keep the Mac awake while agents work'),
 		toggle: {
 			get: (s) => s.agents.keepAwake,
 			set: (s, keepAwake) => ({ agents: { ...s.agents, keepAwake } }),
@@ -492,8 +492,8 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 	{
 		id: 'keep-display-on',
 		tab: 'agents',
-		section: 'Agents',
-		label: key('Display'),
+		section: 'Mac sleep',
+		label: key('Keep the display on while agents work'),
 		toggle: {
 			get: (s) => s.agents.keepDisplayOn,
 			set: (s, keepDisplayOn) => ({ agents: { ...s.agents, keepDisplayOn } }),
@@ -502,8 +502,8 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 	{
 		id: 'prompt-suggestion',
 		tab: 'agents',
-		section: 'Agents',
-		label: key('Prompt suggestion'),
+		section: 'Prompt suggestion',
+		label: key('Suggest the next prompt'),
 		toggle: {
 			get: (s) => s.suggestNextPrompt,
 			set: (_, suggestNextPrompt) => ({ suggestNextPrompt }),

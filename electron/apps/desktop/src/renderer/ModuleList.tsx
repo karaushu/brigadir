@@ -10,7 +10,8 @@ import {
 } from '@brigadir/core';
 import { IconButton, Switch } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
-import { ListCard, ListLead, ListRow } from './ui/ListCard';
+import { ListCard, ListRow } from './ui/ListCard';
+import { StatusTile } from './ui/StatusTile';
 import s from './ModuleList.module.css';
 type GlyphName = ComponentProps<typeof Glyph>['name'];
 /** spec/settings-modules-and-onboarding#intro-remote: each module's mark, name and second line — one list in the intro's Modules step and Settings ▸ Modules. */
@@ -124,12 +125,8 @@ export function ModuleList({
 						key={module}
 						tall
 						dim={!on}
-						line={{ 'data-module': module, 'data-size': 's' }}
-						lead={
-							<ListLead>
-								<Glyph name={row.glyph} size={16} />
-							</ListLead>
-						}
+						line={{ 'data-module': module, 'data-size': 'm' }}
+						lead={<StatusTile glyph={row.glyph} tone={on ? 'accent' : 'neutral'} size="m" />}
 						title={name}
 						detail={detail}
 						onActivate={still ? undefined : () => toggle(!on)}

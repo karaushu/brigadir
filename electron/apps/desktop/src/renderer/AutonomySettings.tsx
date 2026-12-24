@@ -65,8 +65,8 @@ export function AutonomySettings({
 	};
 	return (
 		<>
-			<SettingsSection title={t(locale, 'Level')} disabled={busy}>
-				<div className={styles.level} data-size="s" data-settings-row={t(locale, 'Level')}>
+			<SettingsSection title={t(locale, 'Level')} disabled={busy} plain>
+				<div className={styles.level} data-size="m" data-settings-row={t(locale, 'Level')}>
 					<Segments
 						stretch
 						label={t(locale, 'Autonomy')}
@@ -86,8 +86,10 @@ export function AutonomySettings({
 			<SettingsSection title={t(locale, 'Decision points')} disabled={busy}>
 				{autonomyPoints.map((point) => (
 					<SettingsRow key={point} label={t(locale, autonomyPointLabel[point])}>
-						<span className={styles.answer} data-autonomy-point={point}>
+						<span data-autonomy-point={point}>
 							<Popup
+								fit
+								align="end"
 								label={t(locale, autonomyPointLabel[point])}
 								value={shown[point]}
 								options={autonomyPointTable[point].choices.map((value) => ({
@@ -166,36 +168,30 @@ function StopList({
 		<SettingsSection
 			title={t(locale, 'Stop list')}
 			disabled={busy}
-			footnote={
+			actions={
 				<>
-					<div className={styles.note}>
-						{t(
-							locale,
-							'Brigadir holds common commands for these actions until you answer. Scripts and unusual commands can pass.'
-						)}
-					</div>
-					<div className={styles.actions} data-size="s">
-						<Button
-							appearance="primary"
-							variant="ghost"
-							disabled={busy || list.length >= stopListLimits.entries || editing === list.length}
-							onClick={() => edit(list.length)}>
-							{t(locale, 'Add entry')}
-						</Button>
-						<Button
-							appearance="primary"
-							variant="ghost"
-							disabled={busy || restored}
-							onClick={() => {
-								open.current = null;
-								setEditing(null);
-								void save(defaultStopEntries());
-							}}>
-							{t(locale, 'Restore defaults')}
-						</Button>
-					</div>
+					<Button
+						variant="ghost"
+						disabled={busy || restored}
+						onClick={() => {
+							open.current = null;
+							setEditing(null);
+							void save(defaultStopEntries());
+						}}>
+						{t(locale, 'Restore defaults')}
+					</Button>
+					<Button
+						disabled={busy || list.length >= stopListLimits.entries || editing === list.length}
+						onClick={() => edit(list.length)}>
+						<Glyph name="plus" size={11} />
+						{t(locale, 'Add entry')}
+					</Button>
 				</>
-			}>
+			}
+			footnote={t(
+				locale,
+				'Brigadir holds common commands for these actions until you answer. Scripts and unusual commands can pass.'
+			)}>
 			{[...list, ...(editing === list.length ? [{ text: '', ask: true }] : [])].map(
 				(entry, index) =>
 					editing === index ? (

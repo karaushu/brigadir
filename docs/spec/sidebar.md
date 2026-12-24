@@ -112,7 +112,7 @@ pointer travels along the rail. No stripes or borders.
 
 | Tile (EN label) | Glyph | Opens | Count / dot | Shortcut (macOS · Win/Linux) |
 | --- | --- | --- | --- | --- |
-| `Tasks` | `board` | the task list below (default section) | amber pill: listed tasks in `needs-you` | `⌃⌘1` · `Alt+1` |
+| `Tasks` | `tasks` | the task list below (default section) | amber pill: listed tasks in `needs-you` | `⌃⌘1` · `Alt+1` |
 | `Pull requests` | `pr-branch` | the PR queue, see [Pull requests](pull-requests-and-ci.md#pr-queue) | accent pill: PRs in `Needs you` | `⌃⌘2` · `Alt+2` |
 | `Notes` | `note` | Notes screen and the notes list, see [Notes](notifications-slack-notes-and-schedules.md) | none | `⌃⌘3` · `Alt+3` |
 | `Schedules` | `schedule` | Schedules screen and list, see [Schedules](notifications-slack-notes-and-schedules.md) | dot: red — last run failed, amber — missed run waits, accent — a run is working | `⌃⌘4` · `Alt+4` |

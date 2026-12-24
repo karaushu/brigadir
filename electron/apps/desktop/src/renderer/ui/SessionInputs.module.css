@@ -37,6 +37,13 @@
 	font-size: var(--text-10);
 	white-space: nowrap;
 }
+/* The head's name and what it is about: side by side on the phone, one under the other on the desktop. */
+.heading {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+}
 .question h3 {
 	font-size: var(--text-13);
 	font-weight: 500;
@@ -164,84 +171,84 @@
 	font-weight: 600;
 	color: var(--fg);
 }
-.permission > .permissionHead > span {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-	font: var(--text-12) var(--mono-family);
-	color: var(--fg);
-}
 .permission .actions {
 	justify-content: flex-start;
 }
 
 /* spec/chat-turns-plans-and-questions#question-card, spec/appearance#evolution-redesign: on the desktop the waiting card is the log's
-   card — radius 14, an amber ring (--card-wait-shadow), a 44-px amber-soft head; the options a 10-px list in a --line frame;
-   the actions a 48-px foot under a hairline. */
+   card — radius 14, an amber ring (--card-wait-shadow), a head with the amber tile; the options are --tint rows 6 apart, the chosen one on
+   --sel; the own answer and the buttons share the foot. */
 .question:not([data-touch]) {
-	padding: 0;
+	padding: 14px;
+	gap: 12px;
 	border: 0;
 	border-radius: 14px;
 	box-shadow: var(--card-wait-shadow);
 }
+.question:not([data-touch]) > :not(header, .permissionHead) {
+	margin-inline: 0;
+}
 .question:not([data-touch]) > header,
 .permission:not([data-touch]) > .permissionHead {
-	gap: 8px;
-	min-height: 44px;
-	box-sizing: border-box;
-	padding: 10px 12px 8px 14px;
+	gap: 12px;
+	padding: 0;
 	border-bottom: 0;
+	background: none;
 	font-size: var(--text-13);
 }
-.question:not([data-touch]) > header > svg {
-	flex: none;
+.question:not([data-touch]) .heading {
+	flex: 1 1 auto;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 1px;
 }
-.question:not([data-touch]) > header strong {
-	font-size: var(--text-13);
+.question:not([data-touch]) .heading > strong {
+	font-size: var(--text-14);
 	font-weight: 600;
+	line-height: 1.4;
 }
-.question:not([data-touch]) > header small {
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
+.question:not([data-touch]) .heading > small {
 	padding: 0;
 	border-radius: 0;
 	background: none;
 	color: var(--fg2);
 	font-size: var(--text-12);
+	white-space: normal;
 }
 .question:not([data-touch]) .waited {
+	flex: none;
 	color: var(--amber);
 	font-size: calc(11.5px * var(--ui-scale));
 	font-variant-numeric: tabular-nums;
 }
 .question:not([data-touch]) h3,
 .question:not([data-touch]) > .text {
-	margin-top: 2px;
 	font-size: calc(13.5px * var(--ui-scale));
 	font-weight: 500;
 	line-height: 20px;
 }
 .question:not([data-touch]) .options {
+	gap: 6px;
 	border: 0;
-	border-radius: 10px;
-	background: transparent;
-	box-shadow: inset 0 0 0 0.5px var(--line);
+	border-radius: 0;
+	background: none;
+	overflow: visible;
 }
 .question:not([data-touch]) .questionOption {
 	align-items: flex-start;
 	gap: 10px;
 	padding: 8px 12px;
+	border-top: 0;
+	border-radius: 9px;
+	background: var(--tint);
 	font-size: var(--text-13);
 	line-height: 18px;
 }
-.question:not([data-touch]) .questionOption + .questionOption {
-	border-top: 0;
-	box-shadow: inset 0 0.5px 0 var(--hair);
-}
 .question:not([data-touch]) .questionOption:not([data-selected='true']):not(:has(:disabled)):hover {
-	background: var(--hover);
+	background: var(--tint2);
+}
+.question:not([data-touch]) .questionOption[data-selected='true'] {
+	background: var(--sel);
 }
 .question:not([data-touch]) .questionOption > input {
 	margin-top: 1px;
@@ -250,27 +257,32 @@
 	font-size: var(--text-12);
 	line-height: 17px;
 }
-.question:not([data-touch]) > .actions {
-	min-height: 48px;
-	box-sizing: border-box;
-	margin: 2px 0 0;
-	padding: 8px 10px 10px 14px;
-	box-shadow: inset 0 0.5px 0 var(--hair);
+.question .ownField {
+	flex: 1 1 180px;
+	min-width: 0;
+	min-height: var(--c-h);
+	max-height: 150px;
+	padding: 4px 10px;
+	line-height: 20px;
+	field-sizing: content;
 }
 .question:not([data-touch]) .footHint {
 	color: var(--fg3);
 	font-size: calc(11.5px * var(--ui-scale));
 }
-.permission:not([data-touch]) > .permissionHead > span:not(.waited) {
+.question:not([data-touch]) .ownField + .footHint {
+	margin: 0 4px;
+}
+.permission .target {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font: calc(11.5px * var(--ui-scale)) / 1.45 var(--mono-family);
 	color: var(--fg2);
-	font-size: calc(11.5px * var(--ui-scale));
 }
 .permission:not([data-touch]) .actions {
 	justify-content: flex-end;
-}
-.permission:not([data-touch]) > .permissionHead + .actions {
-	margin-top: -10px;
-	box-shadow: none;
 }
 .question:not([data-touch]) pre {
 	border-radius: 10px;

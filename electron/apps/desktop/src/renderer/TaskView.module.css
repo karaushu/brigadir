@@ -12,7 +12,7 @@
 	flex-direction: column;
 }
 /* spec/task-window#toolbar: 48 high on the window's colour, 4 px between controls, 18 px before the title and 10 after the last control, a
-   half-pixel --hair under it on the line of the sidebar strip's. A pill row (data-pill): pill buttons, round icon buttons. */
+   half-pixel --hair under it on the line of the sidebar strip's. A toolbar row (data-toolbar): its controls keep the radius of their size. */
 .toolbar {
 	position: relative;
 	z-index: 6;

@@ -1,5 +1,4 @@
-/* spec/appearance#one-look-one-component: a card of the log lifts off it — no frame, the --card-shadow, a 14-px radius; a hairline
-   parts the foot. The task proposal (spec/tasks#agent-created-tasks) and the review proposal
+/* spec/appearance#one-look-one-component: a card of the log lifts off it — no frame, the --card-shadow, a 14-px radius. The task proposal (spec/tasks#agent-created-tasks) and the review proposal
    (spec/reviews#strip) are this card. */
 .card {
 	position: relative;
@@ -10,37 +9,38 @@
 	box-shadow: var(--card-shadow);
 	overflow: hidden;
 }
-/* A card that waits for the person: a 1-px amber ring and an amber-soft head. */
+/* A card that waits for the person: a 1-px amber ring and an amber tile. */
 .card[data-waiting] {
 	box-shadow: var(--card-wait-shadow);
 }
 .head {
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 12px;
 	min-width: 0;
-	min-height: 44px;
 	box-sizing: border-box;
-	padding: 10px 12px 8px 14px;
+	padding: 14px 14px 8px;
 	font-size: var(--text-13);
 }
-.card[data-waiting] > .head {
-	background-color: var(--amber-soft);
+.card > .head:last-child {
+	padding-bottom: 14px;
 }
 .head > svg {
 	flex: none;
 	color: var(--accent);
 }
-.card[data-waiting] > .head > svg {
-	color: var(--amber);
-}
-.head[data-plain] > svg {
-	color: var(--fg);
+/* The title and, under it, the hint. */
+.heading {
+	flex: 1 1 auto;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 1px;
 }
 /* The head's right end: glyphs and a count in 11.5 --fg3 (the crew plan's crew, the hire's total). */
 .aside {
-	flex: 0 1 auto;
-	min-width: 0;
+	flex: none;
+	max-width: 50%;
 	margin-left: auto;
 	display: inline-flex;
 	align-items: center;
@@ -51,22 +51,14 @@
 	font-size: calc(11.5px * var(--ui-scale));
 	color: var(--fg3);
 }
-.head:has(.aside) > strong {
-	flex: 0 1 auto;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.head:has(.aside) .aside {
-	flex: none;
-}
-.head > strong {
-	flex: none;
-	font-size: var(--text-13);
+.heading > strong {
+	font-size: var(--text-14);
 	font-weight: 600;
+	line-height: 1.4;
 	color: var(--fg);
+	overflow-wrap: anywhere;
 }
-/* The waiting state is the ring and the head's tint; the dot stays for assistive order only. */
+/* The waiting state is the ring and the tile's tint; the dot stays for assistive order only. */
 .wait {
 	display: none;
 }
@@ -84,7 +76,7 @@
 	flex-direction: column;
 	align-items: flex-start;
 	gap: 6px;
-	padding: 6px 14px 12px;
+	padding: 4px 14px 10px;
 }
 /* A flush body: its sections run edge to edge and draw their own insets and hairlines. */
 .body[data-flush] {
@@ -172,10 +164,12 @@
 	min-width: 0;
 	min-height: 48px;
 	box-sizing: border-box;
-	padding: 8px 10px 10px 14px;
-	box-shadow: inset 0 0.5px 0 var(--hair);
+	padding: 8px 14px 14px;
 	font-size: var(--text-12);
 	color: var(--fg2);
+}
+.body[data-flush] + .foot {
+	box-shadow: inset 0 0.5px 0 var(--hair);
 }
 .note {
 	flex: 1;

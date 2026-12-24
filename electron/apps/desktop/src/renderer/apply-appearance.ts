@@ -51,17 +51,17 @@ export function useApplyAppearance(appearance: Appearance) {
 		if (ui.family)
 			document.documentElement.style.setProperty('--ui-family', interfaceFamily(ui.family));
 		else document.documentElement.style.removeProperty('--ui-family');
-		// spec/appearance#accent: a named accent comes from tokens.css; only `system` paints the macOS colour inline.
+		// spec/appearance#accent: a named accent comes from tokens.css; `system` derives its colours from the OS one, set inline as --accent-os.
 		const accentColor = appearance.accentColor ?? 'system';
 		document.documentElement.dataset.accent = accentColor;
 		if (accentColor === 'system' && /^[a-fA-F0-9]{8}$/.test(appearance.accent)) {
 			const accent = `#${appearance.accent.slice(0, 6)}`;
-			document.documentElement.style.setProperty('--accent', accent);
+			document.documentElement.style.setProperty('--accent-os', accent);
 			document.documentElement.dataset.accentText = accentFillNeedsDarkText(appearance.accent)
 				? 'dark'
 				: 'light';
 		} else {
-			document.documentElement.style.removeProperty('--accent');
+			document.documentElement.style.removeProperty('--accent-os');
 			delete document.documentElement.dataset.accentText;
 		}
 	}, [appearance]);

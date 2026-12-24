@@ -576,7 +576,7 @@ function RunRow({
 				t(locale, 'Only here')
 			) : (
 				<>
-					<Glyph name="board" size={11} />
+					<Glyph name="tasks" size={11} />
 					{t(locale, 'In Tasks')}
 				</>
 			)}

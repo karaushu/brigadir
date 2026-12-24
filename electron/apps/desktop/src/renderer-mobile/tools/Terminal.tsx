@@ -44,8 +44,8 @@ function theme() {
 		brightGreen: color('--green'),
 		yellow: color('--amber'),
 		brightYellow: color('--amber'),
-		blue: color('--accent'),
-		brightBlue: color('--accent'),
+		blue: terminalColor(color('--accent')),
+		brightBlue: terminalColor(color('--accent')),
 		brightBlack: color('--fg2'),
 	};
 }

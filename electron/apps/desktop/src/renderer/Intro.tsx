@@ -818,7 +818,7 @@ export function Intro({
 			/>
 			{/* Hello: the helmet drops, the name rises letter by letter. */}
 			<section className={s.hello} data-open={step === 'hello'} aria-hidden={step !== 'hello'}>
-				<Button variant="ghost" data-pill className={s.escape} onClick={skip}>
+				<Button variant="ghost" data-toolbar className={s.escape} onClick={skip}>
 					{tr('Skip')}
 					<kbd>esc</kbd>
 				</Button>
@@ -837,7 +837,7 @@ export function Intro({
 				<Button
 					size="xl"
 					appearance="primary"
-					data-pill
+					data-toolbar
 					className={s.start}
 					onClick={() => go('look')}>
 					{tr('Get started')}
@@ -869,7 +869,7 @@ export function Intro({
 							<i key={item} data-on={item === step} data-done={i + 1 < index} />
 						))}
 					</div>
-					<Button variant="ghost" data-pill className={s.escape} onClick={skip}>
+					<Button variant="ghost" data-toolbar className={s.escape} onClick={skip}>
 						{tr('Skip')}
 						<kbd>esc</kbd>
 					</Button>

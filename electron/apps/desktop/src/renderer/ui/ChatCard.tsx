@@ -1,9 +1,10 @@
 import type { HTMLAttributes, ReactNode } from 'react';
-import { Glyph, type GlyphName } from './Glyph';
+import { type GlyphName } from './Glyph';
+import { StatusTile } from './StatusTile';
 import s from './ChatCard.module.css';
 /**
- * spec/appearance#one-look-one-component: a card in the log — a head with a glyph, a title and a muted hint, a body and a foot with a note and
- * actions. `waiting` rings the card in amber and tints its head: it waits for the person (rule 17).
+ * spec/appearance#one-look-one-component: a card in the log — a head with a status tile, a title and a muted hint under it, a body and a foot with a note and
+ * actions. `waiting` rings the card in amber, its tile too: it waits for the person (rule 17).
  */
 export function ChatCard({
 	glyph,
@@ -39,11 +40,15 @@ export function ChatCard({
 	}) {
 	return (
 		<section {...rest} className={`${s.card} ${className}`} data-waiting={waiting || undefined}>
-			<header className={s.head} data-plain={plainGlyph || undefined}>
+			<header className={s.head}>
 				{waiting && <span className={s.wait} aria-hidden="true" />}
-				{icon ?? <Glyph name={glyph} size={14} />}
-				<strong>{title}</strong>
-				{hint && <small className={s.hint}>{hint}</small>}
+				{icon ?? (
+					<StatusTile glyph={glyph} tone={waiting ? 'amber' : plainGlyph ? 'neutral' : 'accent'} />
+				)}
+				<span className={s.heading}>
+					<strong>{title}</strong>
+					{hint && <small className={s.hint}>{hint}</small>}
+				</span>
 				{aside && <span className={s.aside}>{aside}</span>}
 			</header>
 			{children != null && (

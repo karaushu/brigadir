@@ -43,15 +43,13 @@
 		0 0 0 4px var(--accent-soft),
 		var(--comp-shadow);
 }
-/* spec/composer#agent-row: the row is M — attach, the agent's chips, the context and the Send circle are all 28, pills (half the height as radius). */
+/* spec/composer#agent-row: the row is M — attach, the agent's chips, the context and Send are all 28 with the size's own radius. */
 .bar {
-	--c-r: calc(var(--c-h) / 2);
-	--c-ghost-r: 50%;
 	display: flex;
 	flex-wrap: nowrap;
 	align-items: center;
-	gap: 2px;
-	padding: 6px 10px 8px 8px;
+	gap: 4px;
+	padding: 6px 10px 10px;
 	min-width: 0;
 }
 .bar > small {

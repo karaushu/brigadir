@@ -20,6 +20,7 @@ import {
 	stopListEntryKey,
 } from '@brigadir/core';
 import { Badge, Button, Choice, Segments } from './Controls';
+import { StatusTile } from './StatusTile';
 import styles from './SessionInputs.module.css';
 export function Question({
 	question,
@@ -61,9 +62,15 @@ export function Question({
 			data-touch={touch || undefined}
 			aria-label={t(locale, 'Question')}>
 			<header>
-				{touch ? <Glyph name="agent-question" size={16} /> : <Glyph name="question" size={14} />}
-				<strong>{t(locale, 'Question')}</strong>
-				{question.header && <small>{question.header}</small>}
+				{touch ? (
+					<Glyph name="agent-question" size={16} />
+				) : (
+					<StatusTile glyph="agent-question" tone="amber" />
+				)}
+				<span className={styles.heading}>
+					<strong>{t(locale, 'Question')}</strong>
+					{question.header && <small>{question.header}</small>}
+				</span>
 				{/* spec/autonomy#stop-list: a question about a stop list entry says so; it reaches the person at every level. */}
 				{question.stop && (
 					<Badge danger>
@@ -110,8 +117,8 @@ export function Question({
 						</span>
 					</label>
 				))}
-				{/* spec/chat-turns-plans-and-questions#question-card: the own answer is the list's last row, a circle (or box) and the field, accent while it holds text. */}
-				{question.allowsFreeText && (
+				{/* spec/chat-turns-plans-and-questions#question-card: on the phone the own answer is the list's last row, a circle (or box) and the field, accent while it holds text. */}
+				{touch && question.allowsFreeText && (
 					<label
 						className={`${styles.questionOption} ${styles.ownAnswer}`}
 						data-selected={Boolean(answer.text.trim())}
@@ -138,6 +145,18 @@ export function Question({
 				)}
 			</div>
 			<footer className={styles.actions} data-size={touch ? 'l' : 'm'}>
+				{/* On the desktop it is a field in the foot, one row with the buttons. */}
+				{!touch && question.allowsFreeText && (
+					<TextArea
+						className={styles.ownField}
+						rows={1}
+						aria-label={t(locale, 'Answer')}
+						placeholder={t(locale, 'Your answer…')}
+						value={answer.text}
+						disabled={disabled}
+						onChange={(e) => onChange({ ...answer, text: e.target.value })}
+					/>
+				)}
 				{/* One option: the key that answers; several options: how many are chosen. «Skip» has no key. */}
 				{touch ? null : question.allowsMultiple && chosen > 0 ? (
 					<small className={styles.footHint}>
@@ -150,6 +169,7 @@ export function Question({
 				) : null}
 				{skip && (
 					<Button
+						variant={touch ? 'soft' : 'ghost'}
 						disabled={disabled}
 						onClick={() => send({ kind: 'answerQuestion', id: question.id, answer: null })}>
 						{t(locale, 'Skip')}
@@ -223,7 +243,7 @@ export function ModelQuestion({
 		loadingText = <p className={styles.description}>{t(locale, 'Loading models…')}</p>;
 	return (
 		<InputCard
-			glyph="question"
+			glyph="agent-question"
 			title={title}
 			hint={part}
 			{...(since !== undefined ? { since } : {})}
@@ -348,7 +368,7 @@ export function ModelQuestion({
 	);
 }
 /**
- * spec/chat-turns-plans-and-questions#budget-card: a card of the question family — the amber band and frame of `Question`, any body, actions at the
+ * spec/chat-turns-plans-and-questions#budget-card: a card of the question family — the amber tile and frame of `Question`, any body, actions at the
  * foot. The budget question and the model question are this card (rule 17).
  */
 export function InputCard({
@@ -381,9 +401,11 @@ export function InputCard({
 	return (
 		<section {...data} className={styles.question} aria-label={label} onKeyDown={onKeyDown}>
 			<header>
-				<Glyph name={glyph} size={14} />
-				<strong>{title}</strong>
-				{hint && <small>{hint}</small>}
+				<StatusTile glyph={glyph} tone="amber" />
+				<span className={styles.heading}>
+					<strong>{title}</strong>
+					{hint && <small>{hint}</small>}
+				</span>
 				{waited && <span className={styles.waited}>{waited}</span>}
 			</header>
 			{children}
@@ -480,12 +502,18 @@ export function PermissionCard({
 			data-touch={touch || undefined}
 			aria-label={t(locale, 'Permission')}>
 			<h3 className={styles.permissionHead} title={request.tool.title ?? undefined}>
-				<Glyph name="agent-permission" size={touch ? 16 : 15} />
-				<strong>
-					{t(locale, 'Permission')}
-					{head.name ? `: ${head.name}` : ''}
-				</strong>
-				{head.target && !touch && <span>{head.target}</span>}
+				{touch ? (
+					<Glyph name="agent-permission" size={16} />
+				) : (
+					<StatusTile glyph="agent-permission" tone="amber" />
+				)}
+				<span className={styles.heading}>
+					<strong>
+						{t(locale, 'Permission')}
+						{head.name ? `: ${head.name}` : ''}
+					</strong>
+					{head.target && !touch && <span className={styles.target}>{head.target}</span>}
+				</span>
 				{waited && <span className={styles.waited}>{waited}</span>}
 			</h3>
 			{touch && head.target && <p className={styles.permissionPath}>{head.target}</p>}

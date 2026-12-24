@@ -50,9 +50,9 @@ Why the overlay: a fixed strip under the log cut the conversation with a hard li
 <a id="agent-row"></a>
 ### Agent row
 
-- All controls are size M (28) pills: attach, the capsule's chips, context ring, Send/Stop. Padding `6px 10px 8px 8px`, 2 px apart; Stop and Send 6 px apart. The row has `flex-wrap: nowrap` and never wraps; the capsule [squeezes](#capsule-squeeze) instead.
+- All controls are size M (28) with its radius, 8: attach, the capsule's chips, context ring, Send/Stop. Padding `6px 10px 10px`, 4 px apart; Stop and Send 6 px apart. The row has `flex-wrap: nowrap` and never wraps; the capsule [squeezes](#capsule-squeeze) instead.
 - Attach is an `IconButton` with the 15 px `paperclip` glyph, labelled **Attach files**, title **Up to 10 files, 8 MB total. Images up to 4 MB.**
-- Send and Stop are M 28 circles (Send glyph 13, Stop 11). Idle: Send only. While the agent works: Stop is primary while the field is empty; with text, Stop turns neutral (`--tint2`) and Send stands beside it (with steering, Send offers **Send now** / **To the queue**; see [steering](composer-steering-queue-and-ghost.md)).
+- Send and Stop are M 28 squares (Send glyph 13, Stop 11). Idle: Send only. While the agent works: Stop is primary while the field is empty; with text, Stop turns neutral (`--tint2`) and Send stands beside it (with steering, Send offers **Send now** / **To the queue**; see [steering](composer-steering-queue-and-ghost.md)).
 - Send is disabled while a rate limit is active, the draft is not loaded yet, the agent is not connected and not idle, the text and attachments are empty, a command is being sent, or the session is resuming.
 
 <a id="environment-footer"></a>
@@ -83,7 +83,7 @@ The capsule shows and changes the agent's session options (`ComposerOptions`). T
 
 - Order (`orderAgentOptions`): model · effort · mode · fast · other options in the agent's order. Kind detection (`agentOptionKind`) uses the option's category, else its id: effort is `thought_level`, `effort`, `reasoning_effort`, `thinking_level`; fast is `fast`, `fast-mode`, `fast_mode`.
 - Legacy ACP modes (`session/set_mode`) are added as a mode option only when `configOptions` has no mode option.
-- Shape in the composer's agent row: each segment is a chip of its own at the row's height (M 28, radius 14, 9 px sides, 6 px between glyph and label, 2 px apart), 12 px `--fg2` with the model in `--fg`; hover `--hover` under `--fg`; the segment that opened the menu is `--tint2` under `--fg`. A ▾ chip (20 wide, `--fg3`) ends the capsule (opens the menu on the first section; its title lists all values). Elsewhere (the Helper agent, a quick question) the capsule is one `--tint` pill at row height with segments of 24 inside, separated by a `--fg3` `·`, text 11.5 px; segment hover `--tint2`, the open segment accent. Segment tooltip: `<option name>: <value>`.
+- Shape in the composer's agent row: each segment is a chip of its own at the row's height (M 28, radius 8, 9 px sides, 6 px between glyph and label, 2 px apart) with no fill at rest, 12 px `--fg2` with the model in `--fg`; hover `--hover` under `--fg`; the segment that opened the menu is `--tint2` under `--fg`. A ▾ chip (20 wide, `--fg3`) ends the capsule (opens the menu on the first section; its title lists all values). Elsewhere (the Helper agent, a quick question) the capsule is one `--tint` box at row height with segments of 24 inside, separated by a `--fg3` `·`, text 11.5 px; segment hover `--tint2`, the open segment accent. Segment tooltip: `<option name>: <value>`.
 - Glyphs: provider glyph 11 (13 in the composer's row; Claude, OpenAI for Codex, a person otherwise) before the model; effort disk 14 (`ui/OptionIcon`); mode and other options 12; Fast arrows in `--amber`. Unknown effort values get a neutral glyph, not an invented strength.
 
 What is shown as a segment (`capsuleShows`); every option always stays in the menu:

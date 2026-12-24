@@ -78,7 +78,7 @@ export function SectionsRail({
 			strip={strip}
 			sections={
 				<>
-					{tile('tasks', t(locale, 'Tasks (section)'), 'section-tasks', 'board', {
+					{tile('tasks', t(locale, 'Tasks (section)'), 'section-tasks', 'tasks', {
 						count: counts?.tasks ?? 0,
 						tone: 'amber',
 					})}

@@ -531,7 +531,7 @@ export function ProjectScreen({
 				title={
 					<span className={s.titleName}>
 						{all ? (
-							<Glyph name="board" size={16} />
+							<Glyph name="tasks" size={16} />
 						) : (
 							project && (
 								<ProjectIcon project={project} slot={colors.get(projectId) ?? 0} size={20} />

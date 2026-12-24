@@ -1,4 +1,4 @@
-/* spec/task-window-workspace#tools-menu (canvas v4 .b-tbtn): Tools — the glyph, the count, ▾; a pill of the toolbar's pill row, open in the
+/* spec/task-window-workspace#tools-menu (canvas v4 .b-tbtn): Tools — the glyph, the count, ▾; a button of the toolbar row, open in the
    selected accent-soft / accent like Agents and «…». The agent's dot sits on the glyph's top-right corner. */
 .tools.tools {
 	position: relative;

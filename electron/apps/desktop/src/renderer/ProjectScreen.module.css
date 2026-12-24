@@ -6,7 +6,7 @@
 	flex: 1;
 }
 /* spec/projects-and-board#screen-layout: the window header — the project's icon and name, then the main tree, agents and search
-   as the task toolbar's pill row (`data-pill`), on the strip colour over a half-pixel hair. */
+   as the task toolbar (`data-toolbar`), on the strip colour over a half-pixel hair. */
 .titlebar {
 	position: relative;
 	z-index: 6;

@@ -253,7 +253,7 @@ Each time the agent presents the plan again, the card shows what changed since t
 
 The Foreman's proposed split appears as a card in its chat at the place of `crew.plan.requested`, at the width of the conversation column. It is not a modal, so `Esc` only cancels a prompt edit. The orchestration flow (`propose_plan`, a crew snapshot with a palette, attention) is described in [Crew](crew.md).
 
-- **Card.** The log's card (`ui/ChatCard`: radius 14, `--card-shadow`, a 44 px head, a 48 px foot under a hairline); the brief, the crew and each part are sections of its body, edge to edge under half-pixel `--hair` lines.
+- **Card.** The log's card (`ui/ChatCard`: radius 14, `--card-shadow`, a head with the status tile, a foot of actions under a hairline); the brief, the crew and each part are sections of its body, edge to edge under half-pixel `--hair` lines.
 - **Header.** The helmet glyph in `--fg`, `The foreman proposes a split`, and at the right end the provider glyphs of the crew and `crew <name> · N agents` (four Ukrainian plural forms) in 11.5 `--fg3`. Below the header comes the Foreman's full summary, 13 / 20 in the primary colour.
 - **Part = brief section.** A 20 px numbered circle (11 / 500 on `--tint`), a title that is always a field (`ui/TextInput`, 26 px, radius 7, 12.5 / 600, max 80 characters), `assigned to` (11.5 `--fg3`) and the agent chip — a filled `Popup` chip: 24 px on `--tint`, 12 px, `--tint2` on hover, the accent's soft fill while open — with a popover of the node's children. Below that are the files in monospace 11 and the scope tags (16 px `--tint` capsules, 10.5 `--fg3`), then the worker **prompt** (12.5 / 19, secondary colour) folded to two lines, with `Whole prompt` / `Collapse prompt`.
 - **Editing a prompt in place.** Hovering lays `--tint` 8 px round the whole prompt (radius 9) and shows `Edit prompt` at its top right on `--card` with the card shadow, and a click turns the text into a field. `⌘↩` (shown as `Done ⌘↩`) closes the edit and `Esc` restores the text from before it.
@@ -318,15 +318,15 @@ A question is a **tool call**, not text in the turn. The agent calls the Brigadi
 
 | Part | Look |
 | --- | --- |
-| Card | Body `--card`; the amber ring of a waiting card (`--card-wait-shadow`: `--amber` 45 %, `--amber` itself with High Contrast); radius 14; no padding of its own. Content below the header has 14 px side insets, 10 px between blocks |
-| Header strip | `--amber-soft`, 44 px, padding 10 × 12 × 8 × 14, no line under it. It holds the glyph, `Question` (13 / 600), the `header` (12 `--fg2`) and on the right `waiting <age>` (11.5 `--amber`, shown after one minute) |
+| Card | Body `--card`; the amber ring of a waiting card (`--card-wait-shadow`: `--amber` 42 %, `--amber` itself with High Contrast); radius 14; padding 14, 12 px between blocks |
+| Head | The amber [status tile](appearance.md#status-tile), `Question` (14 / 600) with the `header` under it (12 `--fg2`), and on the right `waiting <age>` (11.5 `--amber`, shown after one minute) |
 | Question | Markdown, 13.5 / 20, weight 500 (see below) |
-| Options | **One list**: a 0.5 px `--line` frame, radius 10, no fill; rows 8 × 12 px, 13 / 18, separated by `--hair` lines. Hover is `--hover` over the whole row, description included; selected is `--accent-soft`. The last row's fill reaches the list border |
+| Options | Rows of their own on `--tint`, 6 px apart, radius 9, 8 × 12 px, 13 / 18. Hover is `--tint2` over the whole row, description included; selected is `--sel` |
 | Radio / checkbox | Empty state: a 1.5 px `--fg2` ring with no fill. Option description: 12 / 17 `--fg2` |
-| Own answer | The last row of the list: a field with placeholder `Your answer…` (`--fg2`) and a radio or checkbox that is checked while the field has text |
-| Footer | 48 px under a `--hair` line, padding 8 × 10 × 10 × 14. Hint (11.5 `--fg3`): `{key} to answer`, or `{n} selected` when several are chosen. `Skip` and `Submit answer` are 11 px buttons on `--tint` with no border, hover `--fg` 11 %. `Submit answer` stays the primary (`--accent-fill`) button at 45 % opacity until the answer is valid, never grey |
+| Own answer | A field in the footer row, before the buttons, with placeholder `Your answer…`; it grows with its text. On the phone it is the last row of the list, with a radio or checkbox that is checked while the field has text |
+| Footer | One row: the own answer, the hint (11.5 `--fg3`: `{key} to answer`, or `{n} selected` when several are chosen), `Skip` (ghost) and `Submit answer` (primary, the system's disabled look until the answer is valid, never grey) |
 
-- The amber lives only in the header strip and the ring, so the "needs you" signal is where the eye looks, and text and controls sit on surfaces their tokens were chosen for. The **permission card** (strip with `Permission` and the tool and the path mono 11.5 `--fg2`, the agent's options right-aligned below; decided, it folds into a `--tint` plate of radius 10, 9 / 14 px in: the call mono 11.5/18 `--fg2` in up to three lines with the whole call as its tooltip, `Resolved` 11.5 `--fg3` at the right end) and the **crew question row** (strip with the question, then the escalated answer) belong to the same family.
+- The amber lives only in the tile and the ring, so the "needs you" signal is where the eye looks, and text and controls sit on surfaces their tokens were chosen for. The **permission card** (the tile, `Permission` and the tool with the path under it in mono 11.5 `--fg2`, the agent's options right-aligned below; decided, it folds into a `--tint` plate of radius 10, 9 / 14 px in: the call mono 11.5/18 `--fg2` in up to three lines with the whole call as its tooltip, `Resolved` 11.5 `--fg3` at the right end) and the **crew question row** (the question, then the escalated answer) belong to the same family.
 - **Markdown.** On desktop the question text renders with the chat's `MarkdownBlock` (`QuestionText`: code, bold, lists, links, code highlighting and task file links); `Question` takes a ready `body`, like `PermissionCard`, and falls back to plain text without one. The phone renders it with its card Markdown, in task questions and escalated worker questions. Blocks within one question are 6 px apart. Option labels and descriptions stay plain text.
 - **After resolution** the card collapses to the plain-text line `<question> · Resolved`, a 40 px strip in a 12 px `--line` frame, 12.5 `--fg2`. The `question.resolved` row shows the answer, `labels · text`, or `No answer`. One-line summaries (the resolved line, the sidebar activity, the crew question row) stay plain text.
 - On the phone the card uses touch sizes (52 px rows, 44 px buttons) and no key hint. A crew question on the phone has no `Skip`, because the worker waits for an answer.
@@ -334,7 +334,7 @@ A question is a **tool call**, not text in the turn. The agent calls the Brigadi
 <a id="budget-card"></a>
 ### Budget question card
 
-The question of a task that [reached its token budget](agents-and-providers.md#budget-reached), in the chat at the place of `budget.reached` while it waits. Same family as the question card (amber header strip and border; `ui/ChatCard` look):
+The question of a task that [reached its token budget](agents-and-providers.md#budget-reached), in the chat at the place of `budget.reached` while it waits. Same family as the question card (the amber tile and ring):
 
 | Part | Look |
 | --- | --- |

@@ -856,7 +856,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 			.toBe(1);
 		expect(
 			await page.evaluate(() =>
-				getComputedStyle(document.documentElement).getPropertyValue('--accent')
+				getComputedStyle(document.documentElement).getPropertyValue('--accent-os')
 			)
 		).toBe('#ff6600');
 		expect(
@@ -870,7 +870,9 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 		await publishAppearance({ dark: false, accent: '00cc66ff', locale: 'en' });
 		await expect
 			.poll(() =>
-				page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent'))
+				page.evaluate(() =>
+					getComputedStyle(document.documentElement).getPropertyValue('--accent-os')
+				)
 			)
 			.toBe('#00cc66');
 		expect(
@@ -885,7 +887,9 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 		});
 		await expect
 			.poll(() =>
-				page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--accent'))
+				page.evaluate(() =>
+					getComputedStyle(document.documentElement).getPropertyValue('--accent-os')
+				)
 			)
 			.toBe(`#${nativeAccent.slice(0, 6)}`);
 		// Reach the real registered handlers with real Electron frame objects, including a child frame.

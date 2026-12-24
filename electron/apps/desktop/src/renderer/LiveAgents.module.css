@@ -1,4 +1,4 @@
-/* spec/task-window#toolbar (canvas v4 .b-tbtn): the pulse and the count, a pill of the toolbar's pill row in --fg. */
+/* spec/task-window#toolbar (canvas v4 .b-tbtn): the pulse and the count, a button of the toolbar row in --fg. */
 .trigger {
 	-webkit-app-region: no-drag;
 	gap: 6px;

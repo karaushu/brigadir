@@ -974,10 +974,10 @@ it('a reviewer’s question the crew developer leaves unanswered goes to the per
 }, 240_000);
 
 /** The reviewer's task of the review that `client` runs, once the crew created it. */
-async function reviewerOf(client: HostClient, task: TaskKey, name = 'Reviewer') {
+async function reviewerOf(client: HostClient, task: TaskKey) {
 	const created = await find(
 		client,
-		(r) => r.event.kind === 'crew.worker.created' && r.event.name === name
+		(r) => r.event.kind === 'crew.worker.created' && r.event.name === 'Reviewer'
 	);
 	return { projectId: task.projectId, id: (created.event as { taskId: string }).taskId };
 }
@@ -1019,10 +1019,11 @@ it('a check whose reviewer turn was cancelled goes to the reviewer again (spec/c
 	await own.command({ kind: 'cancel' });
 	const read = await find(client, (r) => r.event.kind === 'task-review.findings', 90_000);
 	expect(read.event).toMatchObject({ findings: 1, reviewers: ['Reviewer'] });
-	const turns = (await journalOf(store, key)).filter(
-		(r) => r.event.kind === 'turn.started' && r.event.text.startsWith('Check task')
+	// The first read went out twice; the closure check may have started too by now.
+	const reads = (await journalOf(store, key)).filter(
+		(r) => r.event.kind === 'turn.started' && /^Check task .*first read\)/.test(r.event.text)
 	);
-	expect(turns).toHaveLength(2);
+	expect(reads).toHaveLength(2);
 
 	// The reviewer's host dies in the middle of a check: a new host of the reviewer gets it.
 	const dead = await setup('hold the verdict');
@@ -1067,28 +1068,28 @@ it('a restart between the verdicts of two reviewers keeps the first one’s find
 		instructions: '',
 		guidance: '',
 	});
-	const keys = [
-		await reviewerOf(first.client, task),
-		await reviewerOf(first.client, task, 'Second'),
-	];
 	// One reviewer holds its read; the other's verdict is in.
 	await holding(log);
 	const runs = join(await store.taskDir(task), 'crew-reviews.json');
-	await until(async () => {
-		const doc = JSON.parse(await readFile(runs, 'utf8').catch(() => '{"reviews":[]}'));
-		return doc.reviews.some((run: { verdicts: unknown[] }) => run.verdicts.length === 1)
-			? true
-			: undefined;
+	const heldId = await until(async () => {
+		const doc: {
+			reviews: { reviewerNodeIds: string[]; verdicts: { reviewerNodeId: string }[] }[];
+		} = JSON.parse(await readFile(runs, 'utf8').catch(() => '{"reviews":[]}'));
+		const round = doc.reviews.find((item) => item.verdicts.length === 1);
+		return round?.reviewerNodeIds.find((id) => id !== round.verdicts[0]!.reviewerNodeId);
 	});
 	first.child.kill('SIGKILL');
 	await new Promise((done) => first.child.once('exit', done));
 	const client = (await launchHost(store, task, ['crew', log])).client;
-	// The held reviewer's turn is cancelled; its check goes out again and it answers.
-	for (const key of keys) {
-		const own = await connectHost((await readIdentity(store, key))!);
-		cleanup.push(async () => own.close());
-		await own.command({ kind: 'cancel' });
-	}
+	// The held reviewer's turn is cancelled; its check goes out again and it answers. The other one is left alone: its host stops once the round is over.
+	const created = await find(
+		client,
+		(r) => r.event.kind === 'crew.worker.created' && r.event.nodeId === heldId
+	);
+	const held = { projectId: task.projectId, id: (created.event as { taskId: string }).taskId };
+	const own = await connectHost((await readIdentity(store, held))!);
+	cleanup.push(async () => own.close());
+	await own.command({ kind: 'cancel' });
 	const batch = await find(
 		client,
 		(r) => r.event.kind === 'turn.started' && !!r.event.review,
@@ -1174,7 +1175,10 @@ it('an ended review’s reviewer gives up its worktree and branch, keeping its t
 	const plain = await leftover();
 	// The reviewer's host, still holding its read, stops first.
 	await until(async () => ((await gone(plain.repo, plain.tree)) ? true : undefined), 60_000);
-	expect((await plain.store.task(plain.key)).worktreeBranch).toBeUndefined();
+	// The task's record follows once the worktree and the branch are gone.
+	await until(async () =>
+		(await plain.store.task(plain.key)).worktreeBranch === undefined ? true : undefined
+	);
 	// Someone's edit in the reviewer's worktree keeps the worktree and its branch.
 	const edited = await leftover((tree) => writeFile(join(tree.path, 'notes.txt'), 'mine\n'));
 	await find(edited.client, (r) => r.event.kind === 'session.started');

@@ -7,32 +7,13 @@ import {
 	type TaskKey,
 	type TasksCard,
 } from '@brigadir/core';
+import { orderText, proposedLine } from './coordinator-words';
 import { ChatCard } from './ui/ChatCard';
 import { Button, Choice } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import chat from './BrigadirChat.module.css';
 import s from './TasksCard.module.css';
 
-/** When a proposed task starts, in the app's words, and the agent's note after it. */
-function proposedLine(card: TasksCard, index: number, locale: Locale): string {
-	const item = card.items[index]!,
-		first = typeof item.after === 'number' ? card.items[item.after]!.title : item.after?.title;
-	return [
-		first !== undefined
-			? t(locale, 'After «{title}»').replace('{title}', () => first)
-			: t(
-					locale,
-					item.start === 'backlog'
-						? 'Waits in the backlog'
-						: card.state === 'created'
-							? 'Started'
-							: 'Starts now'
-				),
-		item.note,
-	]
-		.filter(Boolean)
-		.join(' · ');
-}
 /** spec/coordinator#propose-tasks: a split of the work; the person checks what to create. */
 export function TasksCardView({
 	card,
@@ -122,15 +103,6 @@ export function TasksCardView({
 			</ul>
 		</ChatCard>
 	);
-}
-/** What an order card says, also in the list of decisions. */
-export function orderText(card: OrderCard, locale: Locale): string {
-	const { after } = card;
-	return after
-		? t(locale, '«{title}» starts after «{first}»')
-				.replace('{title}', () => card.title)
-				.replace('{first}', () => after.title)
-		: t(locale, 'Task «{title}» no longer waits').replace('{title}', () => card.title);
 }
 /** spec/coordinator#task-order: an order the coordinator set, in one row with `Undo`. */
 export function OrderCardRow({

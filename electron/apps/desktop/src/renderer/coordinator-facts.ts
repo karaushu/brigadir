@@ -78,6 +78,9 @@ export const lookFacts = (
 			prOf
 		)
 	);
+/** The person sees the view: the window is in front, or the phone's screen shows it. */
+const attended = () =>
+	document.hasFocus() || (document.documentElement.dataset.touch !== undefined && !document.hidden);
 type Away = { since: string; changes: AwayChange[] };
 /** What was told lately: a visit to one of its tasks does not take the list away. */
 const told = new Map<string, Away & { at: number }>(),
@@ -110,14 +113,18 @@ export function useAway(scope: string, facts: CoordinatorFacts, ready: boolean) 
 			);
 		const came = () => look(true),
 			left = () => look(false);
-		if (document.hasFocus()) came();
+		// A phone tells of the app going to the back by its visibility.
+		const turned = () => (document.hidden ? left() : came());
+		if (attended()) came();
 		window.addEventListener('focus', came);
 		window.addEventListener('blur', left);
+		document.addEventListener('visibilitychange', turned);
 		return () => {
 			active = false;
 			window.removeEventListener('focus', came);
 			window.removeEventListener('blur', left);
-			if (document.hasFocus()) left();
+			document.removeEventListener('visibilitychange', turned);
+			if (attended()) left();
 		};
 	}, [scope, ready]);
 	return away;

@@ -1737,18 +1737,22 @@ export class BrigadirChats {
 			}
 		});
 	}
+	/** spec/coordinator#task-order: the task waits for what it waited for before; false — this is no order to undo. */
+	async undoOrder(chat: string, card: string): Promise<boolean> {
+		const found = brigadirCards(await this.rows(chat)).find((item) => item.id === card);
+		if (found?.type !== 'order' || found.state !== 'done' || !this.deps.order) return false;
+		await this.deps.order(
+			found.task,
+			found.before && { projectId: found.task.projectId, id: found.before.id },
+			found.after
+		);
+		await this.card(chat, { ...found, state: 'undone' });
+		return true;
+	}
 	/** `Undo` on a setting card: the old value goes back while the setting still has the new one. */
 	async undo(chat: string, card: string) {
+		if (await this.undoOrder(chat, card)) return;
 		const found = brigadirCards(await this.rows(chat)).find((item) => item.id === card);
-		if (found?.type === 'order' && found.state === 'done' && this.deps.order) {
-			await this.deps.order(
-				found.task,
-				found.before && { projectId: found.task.projectId, id: found.before.id },
-				found.after
-			);
-			await this.card(chat, { ...found, state: 'undone' });
-			return;
-		}
 		if (found?.type !== 'setting' || found.state !== 'done') throw new Error('Nothing to undo');
 		const settings = this.deps.settings();
 		const now = changeSetting(settings, found.key, found.after);

@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { AgentTask, CoordinatorNow, DecisionCard, TaskPR } from '@brigadir/core';
-import { NowList } from './CoordinatorView';
+import { NowList } from './CoordinatorNow';
 
 const task = (id: string, extra: Partial<AgentTask> = {}): AgentTask => ({
 	id,

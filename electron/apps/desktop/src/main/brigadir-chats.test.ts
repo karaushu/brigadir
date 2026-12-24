@@ -409,7 +409,8 @@ it('sets an order with a card that takes it back (spec/coordinator#task-order)',
 	const { chat, card } = (await chats.orders())[0]!;
 	expect(chat).toBe(id);
 	expect(card).toMatchObject({ state: 'done', reason: 'why', after: { id: 't2' } });
-	await chats.undo(id, card.id);
+	expect(await chats.undoOrder(id, card.id)).toBe(true);
+	expect(await chats.undoOrder(id, card.id)).toBe(false);
 	expect(order).toHaveBeenLastCalledWith({ projectId: 'p1', id: 't1' }, null, {
 		id: 't2',
 		title: 'First',

@@ -65,3 +65,102 @@
 	font-size: 13px;
 	color: var(--fg2);
 }
+/* spec/coordinator#coordinator-decisions: an answered decision is a quiet row that opens its task. */
+.outcome {
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	width: 100%;
+	min-height: 44px;
+	padding: 10px 14px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+	text-align: left;
+}
+.outcome:active {
+	background-image: linear-gradient(var(--segment-press), var(--segment-press));
+}
+.outcome > svg {
+	flex: none;
+	margin-top: 2px;
+	color: var(--green);
+}
+.outcome[data-state='withdrawn'] > svg {
+	color: var(--fg3);
+}
+.outcome > span {
+	flex: 1;
+	min-width: 0;
+}
+.outcome b {
+	display: block;
+	font-size: 15px;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}
+.outcome small {
+	display: block;
+	font-size: 13px;
+	color: var(--fg2);
+	overflow-wrap: anywhere;
+}
+.failed {
+	padding: 8px 4px 0;
+	font-size: 13px;
+	color: var(--red);
+}
+.plan[data-folded] {
+	max-height: 180px;
+	overflow: hidden;
+	mask-image: linear-gradient(black 70%, transparent);
+}
+/* spec/coordinator#propose-tasks: the whole row switches the check mark or opens the task. */
+.about {
+	margin-bottom: 4px;
+	font-size: 13px;
+	color: var(--fg2);
+}
+.tasks {
+	margin: 0 -8px;
+	padding: 0;
+	list-style: none;
+}
+.tasks > li > * {
+	display: flex;
+	align-items: flex-start;
+	gap: 12px;
+	width: 100%;
+	min-height: 44px;
+	padding: 8px;
+	border-radius: 10px;
+	text-align: left;
+}
+.tasks > li > :is(label, button):active {
+	background: var(--segment-press);
+}
+.tasks > li > * > :first-child {
+	flex: none;
+	margin-top: 1px;
+}
+.tasks > li > button > svg {
+	color: var(--green);
+}
+.tasks > li > div > svg {
+	color: var(--fg3);
+}
+.tasks b {
+	display: block;
+	font-size: 15px;
+	font-weight: 500;
+	line-height: 20px;
+}
+.tasks small {
+	display: block;
+	font-size: 13px;
+	line-height: 18px;
+	color: var(--fg2);
+}
+.tasks small[data-failed] {
+	color: var(--red);
+}

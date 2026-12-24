@@ -27,8 +27,13 @@ import { EmptyState } from './ui/EmptyState';
 import { ScreenHead } from './ui/ScreenHead';
 import { ModalDialog } from './ui/ModalDialog';
 import { ListRow } from './ui/ListCard';
-import { StatusTile } from './ui/StatusTile';
-import { SummaryBlock, SummaryColumns, SummaryFact, SummaryPage } from './ui/SummaryPage';
+import {
+	SummaryBlock,
+	SummaryColumns,
+	SummaryFact,
+	SummaryNow,
+	SummaryPage,
+} from './ui/SummaryPage';
 import { TitlebarTools } from './ProjectBoard';
 import { nextText, runView, stateGlyph, stateText } from './schedule-view';
 
@@ -439,14 +444,11 @@ function ScheduleView({
 						</>
 					}>
 					{schedule.pendingMissed ? (
-						<div className={s.now} data-waiting role="alert">
-							<StatusTile glyph="schedule" tone="amber" />
-							<span>
-								<b>{t(locale, 'Missed · needs your answer')}</b>
-								<small>
-									{formatSlot(locale, schedule.pendingMissed.latest, schedule.timeZone)}
-								</small>
-							</span>
+						<SummaryNow
+							glyph="schedule"
+							waiting
+							title={t(locale, 'Missed · needs your answer')}
+							note={formatSlot(locale, schedule.pendingMissed.latest, schedule.timeZone)}>
 							<Button
 								onClick={() => act(window.brigadir.resolveScheduleMissed(projectId, id, 'skip'))}>
 								{t(locale, 'Skip')}
@@ -456,19 +458,17 @@ function ScheduleView({
 								onClick={() => act(window.brigadir.resolveScheduleMissed(projectId, id, 'run'))}>
 								{t(locale, 'Run now')}
 							</Button>
-						</div>
+						</SummaryNow>
 					) : (
 						running && (
-							<div className={s.now} role="status">
-								<StatusTile glyph="schedule" />
-								<span>
-									<b>{t(locale, 'Running now (schedule)')}</b>
-									<small>{running.title}</small>
-								</span>
+							<SummaryNow
+								glyph="schedule"
+								title={t(locale, 'Running now (schedule)')}
+								note={running.title}>
 								<Button appearance="primary" onClick={() => onOpenTask(projectId, running.id)}>
 									{t(locale, 'Open task')}
 								</Button>
-							</div>
+							</SummaryNow>
 						)
 					)}
 					<section>

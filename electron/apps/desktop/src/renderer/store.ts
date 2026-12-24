@@ -9,18 +9,14 @@ import {
 	type AgentTask,
 	type BotPanelTab,
 	type Appearance,
-	type SlackFolder,
 	type SlackInboxTarget,
 	type WorkspaceSnapshot,
 } from '@brigadir/core';
-/** spec/todo-and-slack-inbox#slack-inbox-entry: what the Slack section's list shows — `All`, a folder, a person or an archive month. */
+/** spec/todo-and-slack-inbox#slack-inbox-entry: what the Slack section's list shows — the folders, the people or the archive with a month open. */
 export type SlackPlace =
-	| { kind: 'all' }
-	| { kind: 'folder'; folder: SlackFolder }
-	| { kind: 'person'; user: string }
-	| { kind: 'month'; month: string };
-/** Opening the section shows `Needs reply`. */
-export const slackHome: SlackPlace = { kind: 'folder', folder: 'reply' };
+	{ kind: 'inbox' } | { kind: 'people' } | { kind: 'archive'; month: string | null };
+/** Opening the section shows the inbox. */
+export const slackHome: SlackPlace = { kind: 'inbox' };
 type State = {
 	workspace: WorkspaceSnapshot | null;
 	appearance: Appearance;

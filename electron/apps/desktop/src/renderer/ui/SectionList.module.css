@@ -108,6 +108,7 @@
 	background: var(--sel);
 }
 .row:focus-visible {
+	outline: none;
 	box-shadow: inset 0 0 0 2px var(--accent);
 }
 .copy {
@@ -148,6 +149,24 @@
 	font-size: var(--text-13);
 	line-height: 18px;
 	font-weight: 500;
+}
+/* Where it is, after the title; the ring of an avatar's badge is the row's own colour. */
+.title small {
+	font: inherit;
+	font-weight: 400;
+	color: var(--fg2);
+}
+.row {
+	--avatar-ring: var(--sb);
+}
+.row[aria-pressed='true'] {
+	--avatar-ring: color-mix(in srgb, var(--accent) 12%, var(--sb));
+}
+.note b {
+	font-weight: 600;
+}
+.note b[data-tone='amber'] {
+	color: var(--amber);
 }
 .text {
 	font-size: var(--text-12);
@@ -196,6 +215,10 @@
 }
 .wrap:is(:hover, :focus-within) .line {
 	padding-right: 74px;
+}
+/* One button takes less of the title. */
+.wrap:has(> .actions > :only-child):is(:hover, :focus-within) .line {
+	padding-right: 24px;
 }
 .wrap:is(:hover, :focus-within) .mark {
 	display: none;

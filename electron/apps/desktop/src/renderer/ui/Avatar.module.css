@@ -71,3 +71,13 @@
 	background: var(--green);
 	color: var(--avatar-fg);
 }
+/* On an avatar of 22 or less the mark is a plain 8 px dot, so the initials stay readable. */
+.avatar:is([data-size='s'], [data-size='m'], [data-size='l']) > .badge {
+	right: -2px;
+	bottom: -2px;
+	width: 8px;
+	height: 8px;
+}
+.avatar:is([data-size='s'], [data-size='m'], [data-size='l']) > .badge > svg {
+	display: none;
+}

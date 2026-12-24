@@ -1201,15 +1201,6 @@
 	color: var(--fg3);
 	font-variant-numeric: tabular-nums;
 }
-.noteGlyph {
-	display: inline-flex;
-	flex: none;
-	margin-top: 1px;
-	color: var(--fg2);
-}
-.task[aria-pressed='true'] > .noteGlyph {
-	color: var(--accent);
-}
 /* spec/notifications-slack-notes-and-schedules#notes-entry: a chosen note keeps its grey glyph on the selection. */
 .prLine {
 	font-size: var(--text-11);

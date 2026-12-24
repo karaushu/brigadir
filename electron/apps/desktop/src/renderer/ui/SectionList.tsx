@@ -1,4 +1,4 @@
-import type { MouseEventHandler, ReactNode } from 'react';
+import type { MouseEvent, MouseEventHandler, ReactNode } from 'react';
 import { t, type Locale } from '@brigadir/core';
 import { Glyph, type GlyphName } from './Glyph';
 import { StatusTile, type StatusTone } from './StatusTile';
@@ -12,9 +12,12 @@ export function ListGroup({
 	name,
 	title,
 	count,
+	lead,
+	mark,
 	action,
 	shut,
 	onFold,
+	onContextMenu,
 	children,
 	...data
 }: {
@@ -22,14 +25,26 @@ export function ListGroup({
 	name: string;
 	/** The name's tooltip: a project's folder. */ title?: string | undefined;
 	count?: number | undefined;
+	/** Before the name: a person's avatar. */ lead?: ReactNode;
+	/** After the name: a person's star. */ mark?: ReactNode;
 	action?: ReactNode;
 	shut: boolean;
 	onFold(): void;
+	onContextMenu?: () => void;
 	children: ReactNode;
 } & { [key: `data-${string}`]: string | undefined }) {
 	return (
 		<section className={s.group} data-open={!shut} {...data}>
-			<div className={s.head}>
+			<div
+				className={s.head}
+				onContextMenu={
+					onContextMenu &&
+					((event) => {
+						event.preventDefault();
+						onContextMenu();
+					})
+				}>
+				{lead}
 				<h3 title={title}>
 					<button
 						aria-label={`${t(locale, shut ? 'Expand project' : 'Collapse project')} · ${name}`}
@@ -38,6 +53,7 @@ export function ListGroup({
 						{name}
 					</button>
 				</h3>
+				{mark}
 				{count !== undefined && <span className={s.count}>{count}</span>}
 				<span className={s.chevron} aria-hidden="true">
 					<Glyph name="sidebar-chevron" size={10} />
@@ -52,13 +68,15 @@ export function ListGroup({
 	);
 }
 /**
- * spec/sidebar#section-list: a row of a section's list — a 20 px tile, the title, what it is about (`state` in bold before the text) and the
+ * spec/sidebar#section-list: a row of a section's list — a 20 px tile or an avatar, the title, what it is about (`state` in bold before the text) and the
  * quiet line under them.
  */
 export function ListRow({
 	glyph,
+	lead,
 	tone = 'neutral',
 	title,
+	aside,
 	state,
 	stateTone,
 	text,
@@ -73,9 +91,11 @@ export function ListRow({
 	onContextMenu,
 	...data
 }: {
-	glyph: GlyphName;
+	/** What the row is, on its tile. */ glyph?: GlyphName;
+	/** In place of the tile: a person's avatar. */ lead?: ReactNode;
 	tone?: StatusTone;
 	title: string;
+	/** Quiet words after the title: where a conversation is. */ aside?: string | undefined;
 	state?: string | null | undefined;
 	stateTone?: 'accent' | 'amber' | 'red' | undefined;
 	text?: string | undefined;
@@ -87,7 +107,7 @@ export function ListRow({
 	/** The title in --fg2: a paused schedule. */ dim?: boolean;
 	/** The row waits for the person: a soft amber ground. */ waiting?: boolean;
 	selected: boolean;
-	onClick(): void;
+	onClick(event: MouseEvent<HTMLButtonElement>): void;
 	onContextMenu?: MouseEventHandler<HTMLButtonElement>;
 } & { [key: `data-${string}`]: string | undefined }) {
 	const row = (
@@ -99,10 +119,20 @@ export function ListRow({
 			onClick={onClick}
 			onContextMenu={onContextMenu}
 			{...data}>
-			<StatusTile size="xs" glyph={glyph} tone={selected && tone === 'neutral' ? 'accent' : tone} />
+			{lead ??
+				(glyph && (
+					<StatusTile
+						size="xs"
+						glyph={glyph}
+						tone={selected && tone === 'neutral' ? 'accent' : tone}
+					/>
+				))}
 			<span className={s.copy}>
 				<span className={s.line} data-dim={dim || undefined}>
-					<span className={s.title}>{title}</span>
+					<span className={s.title}>
+						{title}
+						{aside && <small> {aside}</small>}
+					</span>
 					{dot && <span className={s.dot} role="img" aria-label={dot} />}
 					{mark && (
 						<span className={s.mark} style={{ color: mark.tone }}>

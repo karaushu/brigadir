@@ -100,3 +100,38 @@ button.fact:hover {
 .fact[data-wrap] :is(b, small) {
 	white-space: normal;
 }
+.now {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding: 14px 16px;
+	border-radius: 12px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+.now[data-waiting] {
+	box-shadow: var(--card-wait-shadow);
+}
+.now > span:not([data-status-tile]) {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.now b {
+	font-size: var(--text-14);
+	line-height: 20px;
+	font-weight: 600;
+}
+.now small {
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	color: var(--fg2);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.now[data-wrap] small {
+	white-space: normal;
+}

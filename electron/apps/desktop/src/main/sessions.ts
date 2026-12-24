@@ -72,6 +72,7 @@ export class Sessions {
 	private consoleClose: Promise<void> | null = null;
 	/** Terminals the renderer has read and not unwatched, per task: a reconnected host hears them again (TUI-02). */
 	private watching = new Map<string, Set<string>>();
+	private owners = new Map<string, Promise<void>>();
 	/**
 	 * spec/architecture-and-platform#auto-update: the running app version when hosts of another version are replaced (packaged builds); null in
 	 * development. A host started from an older bundle hears `retire` on attach and stops at its next turn boundary; the next
@@ -427,6 +428,34 @@ export class Sessions {
 		}
 		throw new Error('Host startup timed out');
 	}
+	/** A task without a host is written by this process: writers of one task wait for each other instead of failing on the owner lock. */
+	private async own(store: SessionStore, key: TaskKey) {
+		const id = `${key.projectId}/${key.id}`,
+			helper = join(this.services, 'process-owner'),
+			previous = this.owners.get(id) ?? Promise.resolve();
+		let finish!: () => void;
+		const turn = new Promise<void>((resolve) => (finish = resolve));
+		this.owners.set(id, turn);
+		const done = () => {
+			finish();
+			if (this.owners.get(id) === turn) this.owners.delete(id);
+		};
+		await previous;
+		try {
+			await reclaimAbsentOwner(store, key, helper);
+			const release = await acquireOwner(store, key, helper);
+			return async () => {
+				try {
+					await release();
+				} finally {
+					done();
+				}
+			};
+		} catch (error) {
+			done();
+			throw error;
+		}
+	}
 	async command(key: TaskKey, command: SessionCommand) {
 		const client = await this.attach(key);
 		if (client) return client.command(command);
@@ -466,8 +495,7 @@ export class Sessions {
 			throw new Error('Host is not connected');
 		const store = await SessionStore.at(this.dataDir);
 		await store.task(key);
-		await reclaimAbsentOwner(store, key, join(this.services, 'process-owner'));
-		const release = await acquireOwner(store, key, join(this.services, 'process-owner'));
+		const release = await this.own(store, key);
 		try {
 			const writer = await store.writer(key);
 			try {
@@ -592,8 +620,7 @@ export class Sessions {
 		if (client) return client.revertFile(fileId, range);
 		const store = await SessionStore.at(this.dataDir);
 		await store.task(key);
-		await reclaimAbsentOwner(store, key, join(this.services, 'process-owner'));
-		const release = await acquireOwner(store, key, join(this.services, 'process-owner'));
+		const release = await this.own(store, key);
 		try {
 			const writer = await store.writer(key);
 			try {
@@ -614,8 +641,7 @@ export class Sessions {
 		if (client) return client.saveFile(request);
 		const store = await SessionStore.at(this.dataDir);
 		await store.task(key);
-		await reclaimAbsentOwner(store, key, join(this.services, 'process-owner'));
-		const release = await acquireOwner(store, key, join(this.services, 'process-owner'));
+		const release = await this.own(store, key);
 		try {
 			const writer = await store.writer(key);
 			try {

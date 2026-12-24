@@ -96,3 +96,15 @@ it('a CLI task, a checker and a main-tree task journal no start row, whatever th
 		await journalStartLevel(store, { ...main, autonomy: 'full' });
 		expect(await levelRows(store, main)).toEqual([]);
 	}));
+
+it('writers of a task without a host wait for each other instead of failing on the owner lock', () =>
+	withStore(async (store, projectId) => {
+		const task = await store.createTask(projectId, 'Two writers', 'claude');
+		const sessions = new Sessions(store.root, resolve('apps/desktop/out/services'), vi.fn());
+		await Promise.all(
+			(['light', 'medium', 'full'] as const).map((level) =>
+				sessions.command(task, { kind: 'setAutonomy', level })
+			)
+		);
+		expect(await levelRows(store, task)).toHaveLength(3);
+	}));

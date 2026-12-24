@@ -15,6 +15,7 @@ A task is stored as `projects/<projectId>/tasks/<taskId>/task.json` (`{schemaVer
 | `launch` (`TaskLaunch`) | `isolation` (`in-place` \| `worktree`), `branch`, `branchAuto`, `baseRef`, `setupCommand`, `copyEnvFiles`, `scopes[]` (`ScopeChoice`: `id`, `name`, `kind`, `selected`, `path`, `worktreeOf`), and for in-place starts `switches[]` / `pull[]`. |
 | `preparation` | `{state: 'preparing' \| 'failed' \| 'ready', step, error?}` while/after the workspace is prepared. |
 | `blockedBy` | Task keys holding the locks this queued task waits for. |
+| `after` | `{id, title}` of the task this backlog task [starts after](coordinator.md#task-order), or `null`. |
 | `launchOptions`, `modelName`, `effortName` | Model/effort/mode picked before start; applied with `setOption` before the first prompt. |
 | `attachments[]` | Attachments of a backlog or new task sent with the first prompt. |
 | `hasStarted` | The journal has a `turn.started`. |

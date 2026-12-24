@@ -28,6 +28,9 @@ export const statusLabels: Record<AgentTask['status'], MessageKey> = {
 };
 export function taskActivityText(locale: Locale, task: AgentTask): string {
 	const activity = task.activity;
+	// spec/coordinator#task-order
+	if (task.status === 'backlog' && task.after)
+		return t(locale, 'After «{title}»').replace('{title}', () => task.after!.title);
 	return activity?.kind === 'permission' && activity.title === browserShowCard.title
 		? `${t(locale, 'Permission')} · ${t(locale, browserShowCard.title)}`
 		: activity?.kind === 'review'

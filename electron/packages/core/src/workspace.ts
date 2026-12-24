@@ -1,3 +1,4 @@
+import { isTaskAfter } from './coordinator-work';
 import { isTaskOwnTokens, isTokenBudget, isTokenHold } from './task-tokens';
 import { isRateReset } from './rate-limit';
 import { isTaskArchive, type TaskArchive } from './archive';
@@ -230,6 +231,8 @@ export type AgentTask = {
 	launch?: TaskLaunch;
 	preparation?: TaskPreparation;
 	blockedBy?: TaskKey[];
+	/** spec/coordinator#task-order: a backlog task starts by itself once this one is completed; null or absent — it waits for the person. */ after?:
+		import('./coordinator-work').TaskAfter | null;
 	/** spec/agents-and-providers#task-tokens: this task's own tokens, kept by its host. */ tokens?: import('./task-tokens').TaskOwnTokens;
 	/** spec/agents-and-providers#task-budget: tokens per provider for the task and its members; absent — no limit (old tasks). */ tokenBudget?: import('./task-tokens').TokenBudget;
 	/** spec/agents-and-providers#budget-reached: the root's hold while the budget question waits or after `finish` / `stop`; members read it here. */ tokenHold?:
@@ -359,6 +362,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
 			(Array.isArray(value.blockedBy) &&
 				value.blockedBy.length <= 512 &&
 				value.blockedBy.every(isTaskKey))) &&
+		(value.after === undefined || value.after === null || isTaskAfter(value.after)) &&
 		(value.scopeNames === undefined ||
 			(Array.isArray(value.scopeNames) &&
 				value.scopeNames.length <= 512 &&

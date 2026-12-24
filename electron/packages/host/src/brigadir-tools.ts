@@ -153,6 +153,38 @@ export const brigadirChatTools: readonly Tool[] = [
 		'Use it for new work no task covers. The prompt must be complete on its own.'
 	),
 	tool(
+		'propose_tasks',
+		'Propose several tasks at once: one card with a check mark per task and one button; waits for the person. project: its name, only in the chat of all projects. title: what the split is for, in the language of the person. after: the title of an earlier task of this list, or the id of an open task; the task then starts by itself once that one is completed. start: backlog when it should wait for the person. note: one short line for the person, such as when it starts or why. optional: true leaves it unchecked. Returns what was created, or declined.',
+		{
+			project: z.string().trim().min(1).max(200).optional(),
+			title: z.string().trim().min(1).max(120),
+			tasks: z
+				.array(
+					z.object({
+						title: z.string().trim().min(1).max(80),
+						prompt: z.string().trim().min(1).max(20000),
+						after: z.string().trim().min(1).max(200).optional(),
+						start: z.enum(['now', 'backlog']).optional(),
+						note: z.string().trim().max(300).optional(),
+						optional: z.boolean().optional(),
+					})
+				)
+				.min(1)
+				.max(12),
+		},
+		'Use it for work of more than one part. Every prompt must be complete on its own.'
+	),
+	tool(
+		'task_after',
+		'Let a backlog task start by itself once another task of the same project is completed; without after it stops waiting and stays in the backlog. reason: one short sentence for the person, in their language.',
+		{
+			task,
+			after: z.string().trim().min(1).max(200).optional(),
+			reason: z.string().trim().min(1).max(300),
+		},
+		'Use it when the person asks for an order of tasks or agrees to the one you advised.'
+	),
+	tool(
 		'send_to_task',
 		"Send a message to another task's agent, as the person would from that task's composer.",
 		{ task, text: z.string().trim().min(1).max(12000) },
@@ -308,6 +340,8 @@ export const brigadirOnlyTools: readonly string[] = [
 	'secret_request',
 	'open_link',
 ];
+/** spec/coordinator#coordinator-agent: only a coordinator has these. */
+export const coordinatorTools: readonly string[] = ['propose_tasks', 'task_after'];
 /** spec/bots#agent: a bot's chat acts on work only — tasks, notes and memory. Everything else the Brigadir chat has is not served to it. */
 export const botChatTools: readonly string[] = [
 	'watch',
@@ -371,7 +405,8 @@ export function serveBrigadirChat(
 		socket,
 		{
 			tools: () => brigadirChatServed(modules.current(), drop, joint),
-			instructions: () => (drop.length ? botChatInstructions : brigadirChatInstructions),
+			instructions: () =>
+				drop.includes('settings_set') ? botChatInstructions : brigadirChatInstructions,
 			subscribe: (listener) => modules.subscribe(listener),
 		},
 		call

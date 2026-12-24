@@ -27,8 +27,9 @@ A [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat) bound to the
 
 The [Brigadir chat agent](settings-modules-and-onboarding.md#brigadir-chat-session) with its tools and its read-only rights, in the project's main tree, without the folders of other projects.
 
-- Its prompt says that it coordinates this project: it breaks work into tasks (`create_task`), writes to the agents of tasks (`send_to_task`), asks them (`ask_task`), and says what to do first and why. It never writes code and never merges; merging is the person's. It answers with the outcome first and names tasks by their titles.
-- It gets the project's tasks only, refreshed with each message.
+- Its prompt says that it coordinates this project: it breaks work into tasks ([`propose_tasks`](#propose-tasks), `create_task` for a single one), sets their [order](#task-order) (`task_after`), writes to the agents of tasks (`send_to_task`), asks them (`ask_task`), and says what to do first and why. It never writes code and never merges; merging is the person's. It answers with the outcome first and names tasks by their titles.
+- It gets the project's tasks only, refreshed with each message, with the tasks that start after other ones and the [files that several tasks change](#shared-files).
+- `propose_tasks` and `task_after` are served to coordinators only.
 - A session that starts anew (after a restart that could not resume, or another agent in Customize per action) gets the end of the conversation: the last 20 messages and answered decisions, 8 000 characters at most.
 
 <a id="coordinator-decisions"></a>
@@ -57,12 +58,49 @@ What the project is doing, from the task model and the pull request list the win
 | --- | --- | --- |
 | `Needs you` | wait for the person: an open request, a worker of the crew that waits, or a [pull request that waits](sidebar.md#pr-line) | on `--card-wait`: state, title, what it waits for, and a button |
 | `In progress` | the rest of the sidebar's `In progress` and `In review` | state, title, what happens now, and the five [stages](projects-and-board.md#route-stages) as bars |
-| `Next` | the backlog, five at most, then `Show all`, which opens the route | title |
+| `The same files` | pairs of tasks that change the [same files](#shared-files) | both titles, the files, and `Which goes first?` |
+| `Next` | the backlog, five at most, then `Show all`, which opens the route | title, and `After «{title}»` when it [waits for another task](#task-order) |
 | `Completed today` | completed since midnight | title and the pull request's number |
+| `Decided without you` | today's [decisions](#decided-itself) | what was decided, the task, the time, and `Undo` for an order |
 
 - The button of a waiting row is `Answer` or `View plan` while the task's decision card waits in the chat, and brings the card into view; `Merge…` for a pull request that is ready, and `Open PR` for one with conflicts, failed checks or requested changes, both on the pull request's page, where the [merge card](pull-requests-and-ci.md#merge-card) asks; `Open task` for the rest.
 - A click on a row opens the task, or the sheet of a backlog task that has not started; the context menu is the task's.
 - With no tasks at all the list says `No tasks yet`.
+
+<a id="propose-tasks"></a>
+## Several tasks on one card
+
+`propose_tasks {project?, title, tasks}` shows a split of the work on one card (`tasks`), up to 12 tasks, and waits for the person as `create_task` does. `project` is needed in the chat of all projects only.
+
+- The card asks `Which tasks to create?`, with what the split is for and the project. A row has a check mark, the title and when it starts (`Starts now`, `After «{title}»`, `Waits in the backlog`) with the agent's note. The whole row switches the check mark; the prompt is its tooltip. A task the agent marked optional is unchecked at first.
+- `Create N tasks` creates the checked ones, one after another, each as a [task from a chat](settings-modules-and-onboarding.md#brigadir-chat-tools): its own worktree, the agent of the Slack and chat tasks. `Decline` creates none. In the notification center the proposal is started with the first choice.
+- `after` names an earlier task of the list or an open task of the project. When the earlier task is unchecked, what that one waited for takes its place; when it could not be created, the task stays in the backlog.
+- Then the card is titled with the split, and a row opens its task or says `Not created` or `Could not create`. The agent hears which are which.
+
+<a id="task-order"></a>
+## Order of tasks
+
+A backlog task can start by itself once another task of its project is completed, by the person or by [the merge of its pull request](tasks.md#merge-completes). `task.after` holds the first task's id and title.
+
+- The coordinator sets it with `task_after {task, after?, reason}` when the person asks for an order or agrees to one, or with `after` of a proposed task. Without `after` the task no longer waits and stays in the backlog. Only a backlog task can wait; a circle, a completed task and a task of another project are refused.
+- The chat gets a row (`order`): `«B» starts after «A»`, the reason, `Undo` and `Open task`. `Undo` puts back what the task waited for before, while the order is still the one on the card.
+- The task's line in the lists is `After «{title}»`. The person starts it at any time as any backlog task, or chooses `Do not wait for another task` in its menu.
+- `TaskOrder` (`main/task-order.ts`) looks when a task is completed, when an order changes and when the app starts. The start goes through the [launch queue](tasks.md#launch-queue). When the first task is gone or archived without being completed, only the wait ends.
+
+<a id="shared-files"></a>
+## Tasks that change the same files
+
+- Two open tasks of a project that changed the same file, each in its own copy of the repo, stand in [Now](#coordinator-now) as a pair with the files' names (all paths in the tooltip). `Which goes first?` asks the coordinator about them.
+- The files are the difference between each task's first and last [snapshot](diff-and-review.md#snapshot-engine), for the 20 open tasks changed last. Crew workers are not compared, and neither are tasks in one folder: the [lock](tasks.md#locks) speaks of those.
+- It is read when the view opens, after the tasks change, and for each message to the coordinator.
+
+<a id="decided-itself"></a>
+## Decided without you
+
+Today's decisions the person was not asked about, the newest first, five and then `Show all`, in `Now` and under the overview of all projects, where each names its project.
+
+- What [autonomy decided](autonomy.md#decisions) in the tasks, in the words of its [row](autonomy.md#rows). A click opens the task: it is changed there.
+- Orders the coordinators set, with [`Undo`](#task-order).
 
 <a id="all-projects"></a>
 ## All projects
@@ -88,8 +126,6 @@ A card with what changed since the person last looked at this coordinator: tasks
 <a id="later"></a>
 ## Later
 
-- A task that starts after another one, a warning when two tasks change the same files, and a list of what the coordinator decided itself, with `Undo`.
-- Several tasks proposed on one card.
 - The coordinator on the phone.
 
 <a id="non-goals"></a>

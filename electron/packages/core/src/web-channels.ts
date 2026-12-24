@@ -137,6 +137,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	createBrigadirChat: (a) => a[0] === null,
 	openCoordinator: 'deny',
 	lookAtCoordinator: 'deny',
+	readCoordinatorWork: 'deny',
 	readCoordinatorSummary: 'deny',
 	writeCoordinatorSummary: 'deny',
 	sendBrigadirChat: (a) => Array.isArray(a[2]) && a[2].length === 0,

@@ -9,6 +9,9 @@ import {
 	taskPRWaits,
 	type AgentTask,
 	type CoordinatorNow,
+	type CoordinatorWork,
+	type TaskKey,
+	type TaskOverlap,
 	type DecisionCard,
 	type Locale,
 	type Project,
@@ -16,7 +19,9 @@ import {
 	type TaskPR,
 } from '@brigadir/core';
 import { AwayCard } from './AwayCard';
+import { useWorkspace } from './store';
 import { BrigadirChat } from './BrigadirChat';
+import { DecidedList, SharedFiles, useCoordinatorWork } from './CoordinatorWork';
 import { lookFacts, useAway } from './coordinator-facts';
 import { showDecision } from './DecisionCard';
 import { RouteBars } from './ProjectRoute';
@@ -102,8 +107,18 @@ export function CoordinatorView({
 			[project, tasks, prOf, waits, now]
 		),
 		away = useAway(project.id, facts, ready);
+	const work = useCoordinatorWork(project.id, tasks);
 	const list = (
 		<NowList
+			work={work}
+			onOpenTask={onOpenTask}
+			onAdvise={(overlap) =>
+				useWorkspace.getState().openCoordinator(project.id, {
+					ask: t(locale, 'Which should go first: «{one}» or «{two}»? They change the same files.')
+						.replace('{one}', () => overlap.tasks[0].title)
+						.replace('{two}', () => overlap.tasks[1].title),
+				})
+			}
 			{...rest}
 			parts={parts}
 			decisionOf={(task) => waiting.find((card) => card.task.id === task.id)}
@@ -179,12 +194,18 @@ export function NowList({
 	onMenu,
 	onOpenPR,
 	onShowAll,
+	work,
+	onOpenTask = () => {},
+	onAdvise,
 }: Omit<NowProps, 'tasks' | 'now'> & {
 	parts: CoordinatorNow;
 	/** The task's card that waits in the chat. */ decisionOf(
 		task: AgentTask
 	): DecisionCard | undefined;
 	onDecision(card: DecisionCard): void;
+	work?: CoordinatorWork | null;
+	onOpenTask?(task: TaskKey): void;
+	/** Asks the coordinator which of the two goes first. */ onAdvise?(overlap: TaskOverlap): void;
 }) {
 	const { needsYou, inProgress, next, completedToday } = parts;
 	const row = (task: AgentTask, line: ReactNode, extra: { action?: ReactNode; bars?: boolean }) => (
@@ -244,7 +265,9 @@ export function NowList({
 			? `#${pr.number} · ${taskPRStageText(locale, pr)}`
 			: taskActivityText(locale, task);
 	};
-	if (![needsYou, inProgress, next, completedToday].some((items) => items.length))
+	if (
+		![needsYou, inProgress, next, completedToday, work?.decided ?? []].some((items) => items.length)
+	)
 		return <p className={s.empty}>{t(locale, 'No tasks yet')}</p>;
 	return (
 		<div className={s.list}>
@@ -254,6 +277,7 @@ export function NowList({
 			<NowSection label={t(locale, 'In progress')} count={inProgress.length} locale={locale}>
 				{inProgress.map((task) => row(task, nowText(task), { bars: true }))}
 			</NowSection>
+			<SharedFiles overlaps={work?.overlaps ?? []} locale={locale} onAdvise={onAdvise} />
 			<NowSection
 				label={t(locale, 'Next')}
 				count={next.length}
@@ -265,7 +289,9 @@ export function NowList({
 						</Button>
 					)
 				}>
-				{next.slice(0, nextLimit).map((task) => row(task, null, {}))}
+				{next
+					.slice(0, nextLimit)
+					.map((task) => row(task, task.after ? taskActivityText(locale, task) : null, {}))}
 			</NowSection>
 			<NowSection
 				label={t(locale, 'Completed today')}
@@ -276,10 +302,11 @@ export function NowList({
 					return row(task, pr && `#${pr.number}`, {});
 				})}
 			</NowSection>
+			<DecidedList decided={work?.decided ?? []} locale={locale} onOpenTask={onOpenTask} />
 		</div>
 	);
 }
-function NowSection({
+export function NowSection({
 	label,
 	count,
 	locale,

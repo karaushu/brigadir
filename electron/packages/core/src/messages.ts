@@ -2951,6 +2951,18 @@ const uk = {
 	'Write to the agent…': 'Напиши агенту…',
 	'updated by the agent': 'оновлено агентом',
 	'The agent’s chat is in the archive': 'Чат агента в архіві',
+	'New (plan)': 'Нове',
+	'Changes (plan)': 'Змінюється',
+	'Stays (plan)': 'Без змін',
+	'Order (plan)': 'Порядок',
+	'Harm (plan)': 'Шкода',
+	'Chance (plan)': 'Імовірність',
+	'New lines by folder': 'Нові рядки за теками',
+	'Steps in one group run at the same time.': 'Кроки в одній групі виконуються одночасно.',
+	'the agent advises': 'радить агент',
+	'Comment on “{section}”': 'Коментувати «{section}»',
+	'What should change here?': 'Що тут змінити?',
+	'Send edits · {n}': 'Надіслати правки · {n}',
 	'Plan for approval': 'План на погодження',
 	'{agent} is waiting for approval': '{agent} чекає погодження',
 	'{agent} is writing…': '{agent} пише…',
@@ -2979,7 +2991,6 @@ const uk = {
 	'The plan copy could not be opened.': 'Копію плану не вдалося відкрити.',
 	'Reject the plan and tell the agent what to change':
 		'Відхилити план і сказати агенту, що змінити',
-	'Open {file} in the editor': 'Відкрити {file} у редакторі',
 	'Approve plan': 'Погодити',
 	'The plan is approved': 'План погоджено',
 	'Back to chat': 'До чату',
@@ -3663,6 +3674,7 @@ const uk = {
 	'Prepares replies, you send them': 'Готує відповіді, надсилаєш ти',
 	'Nothing — for your information': 'Нічого — до відома',
 	'By {date}': 'До {date}',
+	'Due {date}': 'Термін: {date}',
 	'Suggested to-do': 'Пропонована справа',
 	'Added to {target}': 'Додано в {target}',
 	'Undo (Slack)': 'Скасувати',
@@ -6613,6 +6625,12 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Result (merge)': 'Result',
 	'Team (view)': 'Team',
 	'Plan (stage)': 'Plan',
+	'New (plan)': 'New',
+	'Changes (plan)': 'Changes',
+	'Stays (plan)': 'Stays',
+	'Order (plan)': 'Order',
+	'Harm (plan)': 'Harm',
+	'Chance (plan)': 'Chance',
 	'Completed (task)': 'Completed',
 	'Work (stage)': 'Work',
 	'Review (stage)': 'Review',
@@ -7672,6 +7690,29 @@ export function planSplitLabel(locale: Locale, parts: number, agents: number): s
 	return `${planPartCountLabel(locale, parts)} ${locale === 'en' ? 'for' : 'для'} ${number} ${word}`;
 }
 /** spec/chat-turns-plans-and-questions#plan-approval: `18 рядків` / `18 lines`, four uk forms. */
+/** spec/chat-turns-plans-and-questions#plan-page: the word under a number at the top of a plan; four forms for uk (rule 9). */
+export function planTotalLabel(
+	locale: Locale,
+	kind: 'steps' | 'files' | 'risks' | 'decisions',
+	count: number
+): string {
+	const words = {
+		en: {
+			steps: ['step', 'steps', 'steps', 'steps'],
+			files: ['file', 'files', 'files', 'files'],
+			risks: ['risk', 'risks', 'risks', 'risks'],
+			decisions: ['decision', 'decisions', 'decisions', 'decisions'],
+		},
+		uk: {
+			steps: ['крок', 'кроки', 'кроків', 'кроку'],
+			files: ['файл', 'файли', 'файлів', 'файлу'],
+			risks: ['ризик', 'ризики', 'ризиків', 'ризику'],
+			decisions: ['рішення', 'рішення', 'рішень', 'рішення'],
+		},
+	}[locale][kind];
+	const at = ['one', 'few', 'many', 'other'].indexOf(new Intl.PluralRules(locale).select(count));
+	return words[at] ?? words[3]!;
+}
 export function planLinesLabel(locale: Locale, count: number): string {
 	const form = new Intl.PluralRules(locale).select(count);
 	const word =

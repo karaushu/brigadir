@@ -750,7 +750,13 @@ export function BotOverview({
 								<small title={status}>
 									<Glyph
 										name={
-											bot.paused ? 'pause' : info.state === 'active' ? 'agent-spinner' : 'clock'
+											bot.paused
+												? 'pause'
+												: item.requests?.length
+													? 'agent-permission'
+													: info.state === 'active'
+														? 'agent-spinner'
+														: 'clock'
 										}
 										size={12}
 									/>

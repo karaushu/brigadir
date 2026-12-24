@@ -1,6 +1,4 @@
-/* spec/chat-turns-plans-and-questions#plan-approval: the plan for approval. */
-/* spec/appearance#evolution-redesign: a card of the log lifts off it — no frame, the --card-shadow, a 14-px radius; a 44-px head and
-   a 48-px foot under a hairline. The plan that waits for approval rings in amber and tints its head (ui/ChatCard's look). */
+/* spec/chat-turns-plans-and-questions#plan-approval: the plan for approval is ui/ChatCard; `card` is the same frame without a head, for the plan read in the chat. */
 .card {
 	position: relative;
 	margin: 0 16px 16px;
@@ -10,50 +8,10 @@
 	box-shadow: var(--card-shadow);
 	overflow: hidden;
 }
-.card[data-waiting] {
-	box-shadow: var(--card-wait-shadow);
-}
-.head {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-width: 0;
-	min-height: 44px;
-	box-sizing: border-box;
-	padding: 8px 10px 8px 14px;
-	font-size: var(--text-13);
-}
-.card[data-waiting] > .head {
-	background: var(--amber-soft);
-}
-.head > svg {
-	flex: none;
-	color: var(--accent);
-}
-.card[data-waiting] > .head > svg {
-	color: var(--amber);
-}
-.head > strong {
-	flex: none;
-	font-size: var(--text-13);
-	font-weight: 600;
-	color: var(--fg);
-}
-.wait {
-	flex: none;
-	width: 7px;
-	height: 7px;
-	border-radius: 50%;
-	background: var(--amber);
-}
-/* In the card the waiting is the ring and the head's tint. */
-.card .wait {
-	display: none;
-}
 .spinner {
 	flex: none;
-	width: 11px;
-	height: 11px;
+	width: 16px;
+	height: 16px;
 	box-sizing: border-box;
 	border: 1.6px solid var(--accent-soft);
 	border-top-color: var(--accent);
@@ -83,24 +41,12 @@
 	font-weight: 600;
 	white-space: nowrap;
 }
-/* «edited in the editor» in the head is the head's accent hint. */
-.head > .badge {
-	height: auto;
-	padding: 0;
-	background: none;
+.edited {
 	color: var(--accent);
-	font-size: var(--text-12);
-	font-weight: 400;
 }
 .space {
 	flex: 1;
 	min-width: 8px;
-}
-.open {
-	flex: none;
-}
-.open > svg {
-	margin-right: 5px;
 }
 .body {
 	position: relative;
@@ -109,6 +55,13 @@
 }
 .body[data-folded='true'] {
 	max-height: 210px;
+}
+/* A page with drawings shows its numbers and the decision before the fold. */
+.body[data-visual][data-folded='true'] {
+	max-height: 400px;
+}
+.body[data-visual] {
+	padding: 12px 16px 14px;
 }
 .body[data-folded='true']::after {
 	content: '';
@@ -132,6 +85,7 @@
 	margin-top: 16px;
 }
 .whole {
+	align-self: flex-start;
 	margin: 0 14px 8px calc(14px - var(--c-px));
 }
 /* spec/chat-turns-plans-and-questions#plan-revisions: `All changes` on the left, `Whole plan` on the right. */
@@ -223,11 +177,11 @@
 	border: 0;
 	border-radius: 12px;
 	box-shadow: 0 0 0 1px var(--card-wait-ring);
-	background: var(--amber-soft);
+	background: var(--card);
 }
 .notice > strong {
 	flex: none;
-	font-size: var(--text-12);
+	font-size: var(--text-13);
 	font-weight: 600;
 	color: var(--fg);
 }

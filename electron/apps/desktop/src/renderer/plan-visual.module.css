@@ -1,0 +1,540 @@
+/* spec/chat-turns-plans-and-questions#plan-blocks: the plan's visual blocks. A block fits the box it stands in (card, tab, phone) by container queries. */
+.block {
+	container-type: inline-size;
+	margin: 4px 0 12px;
+	font-size: var(--text-13);
+	line-height: 1.45;
+	color: var(--fg);
+}
+.block p {
+	margin: 0;
+	color: var(--fg2);
+}
+.block strong,
+.block b {
+	font-weight: 600;
+}
+.number {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--tint2);
+	color: var(--fg);
+	font-size: var(--text-11);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.number[data-risk] {
+	background: var(--amber-fill);
+	color: var(--on-amber);
+}
+.block .caption {
+	margin: 16px 0 8px;
+	font-size: var(--text-12);
+	font-weight: 600;
+	color: var(--fg2);
+}
+.block .hint {
+	margin-top: 8px;
+	font-size: var(--text-12);
+}
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 4px 14px;
+	margin-top: 10px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.legend > span {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+}
+.legend > span::before {
+	content: '';
+	width: 8px;
+	height: 8px;
+	border-radius: 3px;
+	background: var(--fg3);
+}
+.legend > [data-mark='new']::before {
+	background: var(--green);
+}
+.legend > [data-mark='changed']::before {
+	background: var(--amber);
+}
+/* Was and will be. */
+.compare {
+	display: grid;
+	gap: 10px;
+}
+.compare > div {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	gap: 4px 10px;
+	align-items: baseline;
+}
+.compare > div > span {
+	color: var(--fg2);
+}
+.compare > div > b {
+	font-size: var(--text-16);
+}
+.compare i {
+	grid-column: 1 / -1;
+	display: block;
+	height: 10px;
+}
+.compare i > svg {
+	display: block;
+	min-width: 5px;
+	height: 100%;
+	border-radius: 0 4px 4px 0;
+	background: var(--line2);
+}
+.compare i > svg[data-last],
+.size i > svg,
+.rollout i > svg {
+	background: var(--accent);
+}
+/* One after another. */
+.flow {
+	display: flex;
+	align-items: stretch;
+}
+.flowNode {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	justify-content: center;
+	gap: 2px;
+	min-width: 0;
+	padding: 10px 6px;
+	border-radius: 11px;
+	background: var(--tint);
+	text-align: center;
+	overflow-wrap: anywhere;
+}
+.flowNode > span {
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.flowNode[data-mark='new'] {
+	background: var(--green-soft);
+}
+.flowNode[data-mark='changed'] {
+	background: var(--amber-soft);
+}
+.next {
+	display: flex;
+	flex: none;
+	align-items: center;
+	justify-content: center;
+	width: 18px;
+	color: var(--fg3);
+}
+/* The map: a still drawing, by lanes. */
+.map {
+	overflow-x: auto;
+}
+.map svg {
+	display: block;
+	max-width: 100%;
+	height: auto;
+}
+.map[data-width='narrow'] svg {
+	max-width: 420px;
+}
+/* A wide drawing shrinks to the page a little; past that its text would be too small, so it scrolls. */
+.map svg[data-columns='3'] {
+	min-width: 500px;
+}
+.map svg[data-columns='4'] {
+	min-width: 670px;
+}
+.map svg[data-columns='5'] {
+	min-width: 840px;
+}
+.map svg[data-columns='6'] {
+	max-width: none;
+}
+.maps[data-both] > .map[data-width='narrow'] {
+	display: none;
+}
+.map text {
+	fill: var(--fg);
+	font-family: inherit;
+	font-size: 13px;
+}
+.lane {
+	fill: var(--tint);
+}
+.map .laneLabel,
+.map .nodeNote,
+.map .edgeLabel {
+	fill: var(--fg2);
+	font-size: 12px;
+	font-weight: 400;
+}
+.map .edgeLabel[data-halo] {
+	paint-order: stroke;
+	stroke: var(--plan-ground, var(--card));
+	stroke-width: 5px;
+}
+.edge {
+	fill: none;
+	stroke: var(--line2);
+	stroke-width: 1.5;
+}
+.edge[data-back] {
+	stroke-dasharray: 5 4;
+}
+.arrow {
+	fill: var(--fg3);
+}
+.node > rect {
+	fill: var(--card);
+	stroke: var(--line2);
+}
+.node > text {
+	font-weight: 600;
+}
+.node[data-mark='new'] > rect {
+	stroke: var(--green);
+}
+.node[data-mark='changed'] > rect {
+	stroke: var(--amber);
+}
+/* A sketch of a screen; nothing in it is a control. */
+.screen {
+	border-radius: 11px;
+	background: var(--card);
+	box-shadow: 0 0 0 1px var(--line);
+	overflow: hidden;
+}
+.screenHead {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	min-height: 30px;
+	padding: 0 12px;
+	border-bottom: 1px solid var(--hair);
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.screenHead > i {
+	width: 7px;
+	height: 7px;
+	border-radius: 50%;
+	background: var(--tint2);
+}
+.screenHead > span {
+	margin-left: 7px;
+}
+.screenBody {
+	display: flex;
+	flex-direction: column;
+	padding: 10px 12px 12px;
+}
+.row {
+	display: grid;
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	gap: 10px;
+	padding: 7px 8px;
+	border-top: 1px solid var(--hair);
+	overflow-wrap: anywhere;
+}
+.row:first-child {
+	border-top: 0;
+}
+.row > span:last-child:not(:first-child) {
+	text-align: right;
+}
+.row[data-warn] {
+	border-color: transparent;
+	border-radius: 7px;
+	background: var(--amber-soft);
+}
+.row[data-warn] > span:last-child {
+	color: var(--amber-text);
+}
+.drawnButton {
+	align-self: flex-end;
+	margin-top: 10px;
+	padding: 5px 12px;
+	border-radius: 7px;
+	background: var(--accent-fill);
+	color: var(--selfg);
+	font-weight: 600;
+}
+/* Steps, their files, their order and their size. */
+.block .steps,
+.block .riskList {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.steps > li {
+	display: flex;
+	gap: 10px;
+	margin: 0;
+	padding: 9px 0;
+	border-top: 1px solid var(--hair);
+}
+.steps > li:first-child {
+	border-top: 0;
+	padding-top: 2px;
+}
+.steps > li > div,
+.riskList > li > div {
+	flex: 1;
+	min-width: 0;
+}
+.file {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	margin-top: 5px;
+	font: var(--text-12) var(--mono-family);
+}
+.file > svg {
+	flex: none;
+	color: var(--fg3);
+}
+.file[data-mark='new'] > svg {
+	color: var(--green);
+}
+.file[data-mark='changed'] > svg {
+	color: var(--amber);
+}
+.block .file > code,
+.block .size code {
+	min-width: 0;
+	padding: 0;
+	background: none;
+	font: inherit;
+	overflow-wrap: anywhere;
+}
+.file > code {
+	margin-right: auto;
+}
+.added {
+	flex: none;
+	color: var(--green);
+}
+.removed {
+	flex: none;
+	color: var(--red);
+}
+.order {
+	display: flex;
+	gap: 6px;
+}
+.order > div {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	gap: 6px;
+	min-width: 0;
+}
+.order > div > span {
+	display: flex;
+	flex: 1;
+	align-items: center;
+	gap: 7px;
+	min-width: 0;
+	min-height: 36px;
+	padding: 5px 8px;
+	border-radius: 8px;
+	background: var(--accent-soft);
+	font-size: var(--text-12);
+	line-height: 1.3;
+}
+.order b {
+	min-width: 0;
+	font-weight: 500;
+	overflow-wrap: anywhere;
+}
+.size {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	gap: 7px 8px;
+}
+.size > div {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: center;
+	font: var(--text-12) var(--mono-family);
+}
+.size i {
+	display: block;
+	height: 12px;
+}
+.size i > svg {
+	display: block;
+	min-width: 4px;
+	height: 100%;
+	border-radius: 0 4px 4px 0;
+}
+.size b {
+	text-align: right;
+	font-weight: 500;
+}
+/* Risks by chance and harm. */
+.risks {
+	display: grid;
+	grid-template-columns: 200px minmax(0, 1fr);
+	gap: 22px;
+	align-items: center;
+}
+.matrix {
+	display: grid;
+	grid-template-columns: 16px minmax(0, 1fr);
+	gap: 4px 6px;
+	font-size: var(--text-11);
+	color: var(--fg3);
+	text-align: center;
+}
+.matrix > span:first-child {
+	writing-mode: vertical-rl;
+	transform: rotate(180deg);
+}
+.matrix > span:last-child {
+	grid-column: 2;
+}
+.matrix > div {
+	display: grid;
+	grid-template-columns: repeat(3, minmax(0, 1fr));
+	gap: 2px;
+}
+.matrix i {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 2px;
+	min-height: 38px;
+	border-radius: 6px;
+	font-style: normal;
+	background: color-mix(in srgb, var(--amber) 6%, transparent);
+}
+.matrix i[data-level='2'] {
+	background: color-mix(in srgb, var(--amber) 12%, transparent);
+}
+.matrix i[data-level='3'] {
+	background: color-mix(in srgb, var(--amber) 19%, transparent);
+}
+.matrix i[data-level='4'] {
+	background: color-mix(in srgb, var(--amber) 27%, transparent);
+}
+.matrix i[data-level='5'] {
+	background: color-mix(in srgb, var(--amber) 36%, transparent);
+}
+.riskList {
+	display: grid;
+	gap: 10px;
+}
+.riskList > li {
+	display: flex;
+	gap: 10px;
+	margin: 0;
+}
+/* Who gets it, stage by stage. */
+.rollout {
+	display: flex;
+	gap: 16px;
+}
+.rollout > div {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	align-items: center;
+	gap: 2px;
+	min-width: 0;
+	text-align: center;
+}
+.rollout i {
+	display: flex;
+	align-items: flex-end;
+	height: 110px;
+	margin: 4px 0 6px;
+}
+.rollout i > svg {
+	min-height: 3px;
+	border-radius: 4px 4px 0 0;
+}
+.rollout span {
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+/* A decision where it cannot be answered: the changes view. */
+.block .stillDecision > ul {
+	margin: 6px 0 0;
+	padding: 0;
+	list-style: none;
+}
+.stillDecision li {
+	margin: 0;
+	padding: 6px 10px;
+	border-radius: 8px;
+}
+.stillDecision li[data-advised] {
+	background: var(--accent-soft);
+}
+.stillDecision em {
+	margin-left: 8px;
+	font-size: var(--text-12);
+	font-style: normal;
+	color: var(--accent);
+}
+.stillDecision li > span {
+	display: block;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+@container (max-width: 520px) {
+	.flow {
+		flex-direction: column;
+	}
+	.flowNode {
+		flex: none;
+		flex-direction: row;
+		align-items: baseline;
+		justify-content: space-between;
+		gap: 12px;
+		padding: 10px 12px;
+		text-align: left;
+	}
+	.flowNode > span {
+		text-align: right;
+	}
+	.next {
+		width: auto;
+		height: 16px;
+		transform: rotate(90deg);
+	}
+	.maps[data-both] > .map[data-width='narrow'] {
+		display: block;
+	}
+	.maps[data-both] > .map[data-width='wide'] {
+		display: none;
+	}
+	.order {
+		flex-direction: column;
+	}
+	.order > div {
+		flex-direction: row;
+	}
+	.risks {
+		grid-template-columns: minmax(0, 1fr);
+		gap: 14px;
+	}
+}

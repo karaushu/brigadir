@@ -314,7 +314,7 @@ Right-click on code, or `⇧F10` from the keyboard, opens a native menu built in
 - A new `.md` tab opens in `Preview`.
 - An open at a specific line (⌘+click in a diff, a search result, a definition, the line author) opens `Code`.
 - `Open in editor` from a diff takes the diff's view: `Preview` from a change preview, `Code` from code.
-- The plan copy for approval opens in `Code`, and so does a file with conflict markers, because the conflict strip and side buttons live only in code.
+- The plan copy for approval opens in `Preview` as the [plan's page](chat-turns-plans-and-questions.md#plan-page). A file with conflict markers opens in `Code`, because the conflict strip and side buttons live only in code.
 - The view belongs to the tab (`markdownViews` in task state, keyed by document ID). It survives buffer eviction and is not written to disk.
 - A large file stays in `Code`, and the switch is disabled with `The file is too large for the preview`.
 

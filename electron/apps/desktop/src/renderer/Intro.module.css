@@ -934,7 +934,7 @@ del {
 }
 .body {
 	margin: 0 -22px;
-	padding: 0 22px;
+	padding: 0 22px 2px;
 	overflow-y: auto;
 	min-height: 0;
 }
@@ -2141,6 +2141,9 @@ del {
 /* spec/appearance#control-scale: the wrapper of the intro's Segments takes no box; a wide field stretches the group and splits it evenly. */
 .seg {
 	display: contents;
+}
+.field > .seg {
+	font-weight: 400;
 }
 .field[data-wide='true'] > .seg > [role='radiogroup'] {
 	align-self: stretch;

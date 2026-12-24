@@ -408,6 +408,7 @@
 }
 /* spec/chat#tool-groups, spec/appearance#evolution-redesign: calls in a row under one head; open, they stand on a hairline guide. */
 .toolGroup {
+	container-type: inline-size;
 	margin: 0 16px 8px;
 	font-size: var(--text-13);
 }
@@ -470,6 +471,22 @@
 	flex: none;
 	color: var(--fg3);
 	font-size: var(--text-12);
+}
+.groupMore[data-narrow] {
+	display: none;
+}
+@container (max-width: 440px) {
+	.groupDot,
+	.groupMix,
+	.groupFileDir,
+	.groupFile > :not(strong),
+	.groupFile ~ .groupFile,
+	.groupMore:not([data-narrow]) {
+		display: none;
+	}
+	.groupMore[data-narrow] {
+		display: inline;
+	}
 }
 .groupErrors {
 	flex: none;
@@ -571,6 +588,7 @@
 /* spec/chat-turns-plans-and-questions#plan-row, spec/appearance#evolution-redesign: the agent plan is a quiet row like a tool call — «Plan» 500, the count mono,
    the segments, the current step; «Whole plan · N lines» on the right. */
 .planRow {
+	container-type: inline-size;
 	margin: 0 16px 8px;
 	font-size: var(--text-13);
 }
@@ -960,5 +978,11 @@
 }
 /* spec/chat-turns-plans-and-questions#plan-row: `Whole plan` after the checklist's status, the button of the plan card; it opens the plan under the row. */
 .planWhole {
+	flex: none;
 	margin-left: auto;
+}
+@container (max-width: 440px) {
+	.planRow > summary > :is(.planSegments, .planBar, .planDone) {
+		display: none;
+	}
 }

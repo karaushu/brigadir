@@ -763,8 +763,10 @@ describe('voice-made chats (spec/voice#voice-session, #voice-agent, #voice-trans
 		expect(text).not.toContain('One moment');
 		expect(text).not.toContain('unhandled');
 		expect(text).not.toContain('some/new/notification');
-		// The chat is named from the first phrase, like a typed one.
-		expect((await test.chats.read(chat.id)).meta.title).toContain('add a note');
+		// The chat is named from the first phrase, like a typed one; the name is written after the row.
+		await vi.waitFor(async () =>
+			expect((await test.chats.read(chat.id)).meta.title).toContain('add a note')
+		);
 	});
 	it('a turn the voice hands over runs as the chat’s turn: busy, the tool rows, the answer and its end', async () => {
 		// A slow check before the phrase is logged does not let the turn's rows go ahead of it.

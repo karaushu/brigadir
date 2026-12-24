@@ -16,7 +16,7 @@ import {
 	type Project,
 	type ProjectIcon as Icon,
 } from '@brigadir/core';
-import { Button, Chip, Popup, PopupMarks, Segments, Switch } from './ui/Controls';
+import { Button, Chip, Popup, PopupMarks, Switch } from './ui/Controls';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { Glyph, type GlyphName } from './ui/Glyph';
 import { TextArea } from './ui/Input';
@@ -421,9 +421,8 @@ export function NewBot({
 								</SheetGroup>
 								<SheetGroup>
 									<SheetLabel>{t(locale, 'Slack')}</SheetLabel>
-									<Segments
-										fitLabels
-										stretch
+									<Popup
+										filled
 										label={t(locale, 'Slack')}
 										value={slack}
 										options={[

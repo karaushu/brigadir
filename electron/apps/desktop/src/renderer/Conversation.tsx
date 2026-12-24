@@ -3043,6 +3043,12 @@ function ToolGroup({
 							{moreFileCount(locale, summary.files.length - 2)}
 						</small>
 					)}
+					{/* spec/chat#tool-groups: a narrow column shows one file by name and counts the rest. */}
+					{summary.files.length > 1 && (
+						<small className={styles.groupMore} data-narrow>
+							{moreFileCount(locale, summary.files.length - 1)}
+						</small>
+					)}
 					{summary.errors > 0 && (
 						<span className={styles.groupErrors}>
 							<Glyph name="tool-error" size={10} />

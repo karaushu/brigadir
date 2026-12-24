@@ -46,6 +46,8 @@ type Resource = {
 	kind: 'file' | 'directory';
 	external?: string;
 	plan?: true;
+	/** The request whose plan the copy holds. */
+	request?: string;
 	/** spec/reviews#plan-surfaces: a saved source opens like a plan copy, from the task's `sources` folder. */
 	folder?: 'plans' | 'sources';
 };
@@ -195,7 +197,10 @@ export class Files {
 		} catch (error) {
 			if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error;
 		}
-		return this.read(key, this.register({ key, root, path, kind: 'file', plan: true }));
+		return this.read(
+			key,
+			this.register({ key, root, path, kind: 'file', plan: true, request: requestId })
+		);
 	}
 	/** spec/reviews#plan-surfaces: a source the task's agent saved (`save_source`), opened as an ordinary editor tab like a plan copy. */
 	async source(key: TaskKey, sourceId: string): Promise<EditorDocument> {
@@ -913,6 +918,7 @@ export class Files {
 				path: tildePath(join(resource.root, resource.path)),
 				locked: false,
 				readOnly: !resource.plan,
+				...(resource.request ? { plan: resource.request } : {}),
 			};
 		}
 		const content = await readProjectFile(resource.root, resource.path);

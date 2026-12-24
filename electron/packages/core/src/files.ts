@@ -63,6 +63,8 @@ export type EditorDocument = FileContent & {
 	path: string;
 	locked: boolean;
 	readOnly?: boolean;
+	/** The request whose plan this copy holds (spec/chat-turns-plans-and-questions#plan-page): its preview is the plan's page. */
+	plan?: string;
 };
 /** Node-to-host request only. Renderer APIs accept registered opaque IDs. */
 /** `afterTurn` (spec/editor#save-during-turn): during a turn the host holds the save and writes it when the turn ends instead of refusing. */

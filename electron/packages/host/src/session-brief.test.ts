@@ -1,5 +1,7 @@
 import { it, expect } from 'vitest';
 import {
+	parsePlanBlock,
+	planBlockKinds,
 	autoSpec,
 	builtinAgentTemplates,
 	crewPalette,
@@ -18,6 +20,7 @@ import {
 	sourcesBrief,
 	crewBrief,
 	planApprovalBrief,
+	planBlocksBrief,
 	subagentBrief,
 	sessionBrief,
 	schedulesBrief,
@@ -67,10 +70,10 @@ const worker: CrewContext = {
 
 it('gives a session without a crew the checklist sentence, Claude the plan sentence, and both the context sentence (spec/chat-turns-plans-and-questions#checklist-tools, spec/chat-turns-plans-and-questions#plan-approval, spec/agents-and-providers#context-tools)', () => {
 	expect(sessionBrief(null, 'codex')).toBe(
-		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${contextBrief}\n\n${sourcesBrief}`
+		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${planBlocksBrief}\n\n${contextBrief}\n\n${sourcesBrief}`
 	);
 	expect(sessionBrief(null, 'claude')).toBe(
-		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${planApprovalBrief}\n\n${contextBrief}\n\n${sourcesBrief}`
+		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${planApprovalBrief}\n\n${planBlocksBrief}\n\n${contextBrief}\n\n${sourcesBrief}`
 	);
 });
 
@@ -102,7 +105,7 @@ it('gives a crew worker neither the plan nor the context sentence (spec/chat-tur
 
 it('points a Codex or CLI session at the saved project commands, a crew worker too (spec/search-menus-and-commands#agent-command-tools, spec/agents-and-providers#tools-awareness)', () => {
 	expect(sessionBrief(null, 'codex', { commands: true })).toBe(
-		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${contextBrief}\n\n${sourcesBrief}\n\n${commandsBrief}`
+		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${planBlocksBrief}\n\n${contextBrief}\n\n${sourcesBrief}\n\n${commandsBrief}`
 	);
 	// The MCP instructions say it to a Claude session; a CLI session may not see them.
 	expect(sessionBrief(null, 'claude', { commands: true })).not.toContain(commandsBrief);
@@ -132,11 +135,23 @@ it('tells every session, a crew worker too, not to create worktrees of its own (
 	expect(worktreeBrief).toContain('git worktree add');
 });
 
+it('teaches a plan with examples of every block that the app draws, to sessions that present a plan to the person (spec/chat-turns-plans-and-questions#plan-blocks)', () => {
+	const shown = [...planBlocksBrief.matchAll(/^```(plan-\w+)\n([\s\S]*?)^```$/gm)].map(
+		([, info, text]) => parsePlanBlock(info!, text!)?.kind
+	);
+	expect(shown.toSorted()).toEqual([...planBlockKinds].toSorted());
+	for (const provider of ['claude', 'codex'] as const) {
+		expect(sessionBrief(null, provider)).toContain(planBlocksBrief);
+		expect(sessionBrief(foreman, provider)).not.toContain(planBlocksBrief);
+		expect(sessionBrief(worker, provider)).not.toContain(planBlocksBrief);
+	}
+});
+
 const allOn = { browser: true, simulator: true, commands: true };
 it('names the tools in the brief of Codex and the CLI only, built from the modules that are on (spec/agents-and-providers#tools-awareness)', () => {
 	expect(sessionBrief(null, 'claude', { tools: allOn })).not.toContain('browser_open');
 	expect(sessionBrief(null, 'codex', { tools: allOn })).toBe(
-		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${contextBrief}\n\n${sourcesBrief}\n\n${toolsBrief(null, allOn)}`
+		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${planBlocksBrief}\n\n${contextBrief}\n\n${sourcesBrief}\n\n${toolsBrief(null, allOn)}`
 	);
 	expect(sessionBrief(null, 'claude', { tools: allOn, cli: true })).toContain(
 		toolsBrief(null, allOn)
@@ -149,7 +164,7 @@ it('names the tools in the brief of Codex and the CLI only, built from the modul
 	// spec/terminal-and-cli-agents#agent-console-tools: with every module off the brief still names the console.
 	const none = { browser: false, simulator: false, commands: false };
 	expect(sessionBrief(null, 'codex', { tools: none })).toBe(
-		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${contextBrief}\n\n${sourcesBrief}\n\n${toolsBrief(null, none)}`
+		`${checklistBrief}\n\n${reviewQuestionsBrief}\n\n${worktreeBrief}\n\n${planBlocksBrief}\n\n${contextBrief}\n\n${sourcesBrief}\n\n${toolsBrief(null, none)}`
 	);
 	expect(toolsBrief(null, none)).toBe(
 		'This app gives you the console of this task (console_list, console_read).'

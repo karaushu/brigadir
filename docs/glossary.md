@@ -291,7 +291,9 @@ Names" category of STE.
 | Plan for approval | План на погодження | The plan an agent in Plan mode sends before work. | |
 | Approve plan | Погодити | The main action of the plan for approval. | «Схвалити» (that is the PR review verdict) |
 | Plan further… | Планувати далі… | Reject the plan with text about what to change. | |
-| Send edits | Надіслати правки | Replaces `Approve plan` when the user edited the plan. | |
+| Send edits | Надіслати правки | Replaces `Approve plan` when the user edited the plan, commented on it or chose another answer; `· N` counts the notes. | |
+| Open plan | Відкрити план | Opens the plan as a page in its own tab. | |
+| the agent advises | радить агент | Marks the option of a plan's decision that the plan follows. | |
 | Plan approved / Plan rejected | План погоджено / План відхилено | | |
 | Plan sent back | План повернуто | The end of a turn whose plan went back for revision; not an interruption. | «Перервано» |
 | Revision | Ревізія | One version of a plan for approval; the agent makes a new one after `Plan further…`. | «версія» |

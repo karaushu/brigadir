@@ -2,6 +2,8 @@ import s from './BranchName.module.css';
 
 /** How many characters of the end stay when the name is squeezed: `fix/justeat-int…-support-toggle`. */
 const TAIL = 15;
+/** A name this short (`main`, `develop`) is never cut: its halves would say nothing. */
+const WHOLE = 8;
 
 /**
  * spec/appearance#evolution-redesign, spec/composer#agent-capsule: a branch in full, prefix included (`fix/`, `features/`), in the row's own font. When it does
@@ -22,7 +24,8 @@ export function BranchName({
 	const slash = name.indexOf('/'),
 		prefix = slash > 0 && slash < name.length - 1 ? name.slice(0, slash + 1) : '',
 		rest = name.slice(prefix.length),
-		cut = Math.min(TAIL, Math.floor(rest.length / 2)),
+		whole = !prefix && rest.length <= WHOLE,
+		cut = whole ? rest.length : Math.min(TAIL, Math.floor(rest.length / 2)),
 		middle = rest.slice(0, rest.length - cut),
 		tail = rest.slice(rest.length - cut);
 	return (
@@ -37,7 +40,7 @@ export function BranchName({
 					{middle}
 				</span>
 			)}
-			<span className={s.tail} data-branch-tail>
+			<span className={s.tail} data-branch-tail data-whole={whole || undefined}>
 				<bdi className={s.tailText}>{tail}</bdi>
 			</span>
 		</span>

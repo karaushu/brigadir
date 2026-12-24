@@ -1,0 +1,160 @@
+/* spec/chat-turns-plans-and-questions#plan-page: a plan as a page. The card, the tab and the phone share it; the tab adds a document's measure. */
+.plan {
+	container-type: inline-size;
+	display: flex;
+	flex-direction: column;
+	gap: 18px;
+	min-width: 0;
+}
+.plan[data-page] {
+	--plan-ground: var(--content);
+	box-sizing: border-box;
+	max-width: 780px;
+	margin: 0 auto;
+	padding: 26px 32px 48px;
+	gap: 30px;
+}
+.section {
+	min-width: 0;
+}
+.section[data-decides] {
+	padding: 10px 14px 14px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: 0 0 0 1px var(--card-wait-ring);
+}
+.head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	margin-bottom: 6px;
+}
+.head h1,
+.head h2 {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	font-size: var(--text-14);
+	font-weight: 600;
+	line-height: 1.35;
+	color: var(--fg);
+	overflow-wrap: anywhere;
+}
+.head h1 {
+	font-size: var(--text-16);
+}
+[data-page] .head h1 {
+	font-size: var(--text-24);
+	font-weight: 700;
+	line-height: 1.2;
+}
+[data-page] .head h2 {
+	font-size: var(--text-16);
+}
+.space {
+	flex: 1;
+}
+.comment {
+	flex: none;
+	color: var(--fg3);
+}
+.head .comment[data-noted] {
+	color: var(--accent);
+}
+.writing,
+.noted {
+	margin: 0 0 10px;
+	padding: 10px;
+	border-radius: 10px;
+	background: var(--accent-soft);
+}
+.writing {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.writing textarea {
+	box-sizing: border-box;
+	width: 100%;
+}
+.noted {
+	font-size: var(--text-13);
+	line-height: 1.45;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.actions {
+	display: flex;
+	justify-content: flex-end;
+	gap: 6px;
+}
+.body {
+	min-width: 0;
+}
+.body > div > :first-child:not(ul, ol) {
+	padding-left: 0;
+	padding-right: 0;
+}
+.body p {
+	max-width: 68ch;
+}
+.section:first-child:not([data-decides]) > .body p {
+	color: var(--fg2);
+}
+[data-page] .section:first-child:not([data-decides]) > .body > div > div > p {
+	font-size: var(--text-15);
+	line-height: 1.5;
+}
+.decision > strong {
+	display: block;
+	margin-bottom: 8px;
+	font-size: var(--text-13-5);
+	font-weight: 500;
+	line-height: 1.45;
+}
+.advised {
+	margin-left: 8px;
+	font-weight: 500;
+	color: var(--accent);
+}
+.totals {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 10px 0;
+	margin: 12px 0 0;
+}
+.totals > div {
+	flex: 0 0 auto;
+	min-width: 72px;
+	padding: 0 18px;
+	border-left: 1px solid var(--hair);
+}
+.totals > div:first-child {
+	padding-left: 0;
+	border-left: 0;
+}
+.totals dd {
+	margin: 0;
+	font-size: var(--text-20);
+	font-weight: 600;
+	line-height: 1.2;
+	color: var(--fg);
+}
+.totals [data-total='decisions'] dd {
+	color: var(--amber);
+}
+.totals dt {
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+@container (max-width: 420px) {
+	.totals > div {
+		flex: 1 1 0;
+		min-width: 0;
+		padding: 0 10px;
+	}
+	.totals > div:first-child {
+		padding-left: 0;
+	}
+}

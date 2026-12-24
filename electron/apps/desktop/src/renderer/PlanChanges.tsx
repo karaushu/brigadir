@@ -9,6 +9,7 @@ import {
 } from '@brigadir/core';
 import type { PlanChange, PlanChangeView } from '@brigadir/diff';
 import { MarkdownBlock, markdown, type MarkdownTokens } from './MarkdownBlock';
+import { planVisualTokens } from './PlanView';
 import { ChangeCounts } from './ui/ChangeCounts';
 import { DiffFold } from './ui/DiffCode';
 import { Segments } from './ui/Controls';
@@ -22,7 +23,7 @@ const INS = '',
 const noTokens = [] as unknown as MarkdownTokens;
 
 /** One block's markup: its Markdown rendered alone, changed words marked, inside a frame that carries the change. */
-export function planBlockHtml(item: PlanChange) {
+export function planBlockHtml(item: PlanChange, locale: Locale, id: string) {
 	const source =
 		item.change === 'changed'
 			? item.words
@@ -39,8 +40,8 @@ export function planBlockHtml(item: PlanChange) {
 					)
 					.join('')
 			: item.block.text;
-	const html = markdown
-		.render(source)
+	const html = markdown.renderer
+		.render(planVisualTokens(markdown.parse(source, {}), locale, id), markdown.options, {})
 		.replaceAll(INS, '<ins>')
 		.replaceAll(INS_END, '</ins>')
 		.replaceAll(DEL, '<del>')
@@ -74,14 +75,17 @@ export function PlanChanges({
 			| { kind: 'html'; html: string }
 			| { kind: 'fold'; id: string; label: string; lines: number; sections: boolean }
 		)[] = [];
+		// Drawings point at their arrowheads by id, so each block gets its own.
+		let mark = 0;
 		const add = (html: string) => {
 			const last = out.at(-1);
 			if (last?.kind === 'html') last.html += html;
 			else out.push({ kind: 'html', html });
 		};
 		for (const part of view.parts) {
-			if (part.kind === 'block') add(planBlockHtml(part.item));
-			else if (opened.has(part.id)) part.items.forEach((item) => add(planBlockHtml(item)));
+			if (part.kind === 'block') add(planBlockHtml(part.item, locale, `${id}-${mark++}`));
+			else if (opened.has(part.id))
+				part.items.forEach((item) => add(planBlockHtml(item, locale, `${id}-${mark++}`)));
 			else {
 				const names = part.names?.map((name) => name ?? t(locale, 'Introduction'));
 				out.push({
@@ -96,7 +100,7 @@ export function PlanChanges({
 			}
 		}
 		return out;
-	}, [view, opened, locale]);
+	}, [view, opened, locale, id]);
 	return (
 		<div className={styles.body} data-folded={folded} data-plan-changes>
 			{runs.map((run, index) =>

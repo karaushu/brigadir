@@ -1,6 +1,7 @@
-/* spec/notifications-slack-notes-and-schedules#schedules: label column 70 px, rows M 28 (rule 16), the summary on --tint. Layout only;
+/* spec/notifications-slack-notes-and-schedules#schedules: label column 84 px, rows M 28 (rule 16), the summary on --tint. Layout only;
    the controls keep their own look (rule 17). */
 .editor {
+	--form-label-width: 84px;
 	container-type: inline-size;
 	display: flex;
 	flex-direction: column;

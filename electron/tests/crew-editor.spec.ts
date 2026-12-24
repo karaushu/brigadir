@@ -174,13 +174,15 @@ test('builds a crew in the editor, saves it as a template and manages the librar
 			'aria-selected',
 			'true'
 		);
-		// spec/crew-templates-and-editor#agent-cards: roles are cards of one radio group, crews are rows.
+		// spec/crew-templates-and-editor#agent-cards: roles are cards of one radio group, crews of another.
 		const agents = settings.getByRole('radiogroup', { name: 'Roles' }),
-			crews = settings.getByRole('listbox', { name: 'Crews' });
+			crews = settings.getByRole('radiogroup', { name: 'Crews' });
 		await expect(agents.getByRole('radio')).toHaveCount(8);
 		// The built-in Review crew and the person's crew, saved in place as «Front + Design».
-		await expect(crews.getByRole('option')).toHaveCount(2);
-		await expect(crews.getByRole('option', { name: /Front \+ Design/ })).toContainText('4');
+		await expect(crews.getByRole('radio')).toHaveCount(2);
+		await expect(
+			crews.locator('[data-option-card]').filter({ hasText: 'Front + Design' })
+		).toContainText('4');
 		await agents
 			.locator('[data-option-card]')
 			.filter({ has: page.getByRole('radio', { name: 'Reviewer', exact: true }) })

@@ -23,14 +23,13 @@ export function AutoSettings({
 	return (
 		<SettingsSection title={t(locale, 'Auto')} disabled={busy}>
 			<SettingsRow
-				label={t(locale, 'Models')}
+				label={t(locale, 'Any catalog model')}
 				hint={t(
 					locale,
 					auto.anyModel
 						? 'On: the agent picks a model for a part without asking.'
 						: 'Off: for a model outside the roles the agent asks first.'
-				)}
-				text={t(locale, 'Any catalog model')}>
+				)}>
 				<span className={styles.inline} data-auto-any-model>
 					<Switch
 						label={t(locale, 'Any catalog model')}

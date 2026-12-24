@@ -1277,6 +1277,13 @@ export function Stepper({
 			data-size={size}
 			data-disabled={disabled}
 			data-automatic={automaticLabel !== undefined || undefined}>
+			<button
+				type="button"
+				aria-label={decreaseLabel}
+				disabled={disabled || value <= min}
+				onClick={() => commit(value - step)}>
+				−
+			</button>
 			<TextInput
 				embedded
 				type={automaticLabel || fractional ? 'text' : 'number'}
@@ -1316,22 +1323,13 @@ export function Stepper({
 					else commit(n);
 				}}
 			/>
-			<span>
-				<button
-					type="button"
-					aria-label={decreaseLabel}
-					disabled={disabled || value <= min}
-					onClick={() => commit(value - step)}>
-					−
-				</button>
-				<button
-					type="button"
-					aria-label={increaseLabel}
-					disabled={disabled || value >= max}
-					onClick={() => commit(value + step)}>
-					+
-				</button>
-			</span>
+			<button
+				type="button"
+				aria-label={increaseLabel}
+				disabled={disabled || value >= max}
+				onClick={() => commit(value + step)}>
+				+
+			</button>
 		</div>
 	);
 }
@@ -1380,6 +1378,7 @@ export function Chip({
 	tone = 'normal',
 	square = false,
 	fresh = false,
+	still = false,
 	className = '',
 	...props
 }: ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -1389,16 +1388,22 @@ export function Chip({
 	/** spec/crew-templates-and-editor#editor-inspector: a chip that is only a glyph (the «+» of a chip row) is square. */ square?: boolean;
 	/** spec/tasks#worktree-preparation: a chip just added carries an accent ring;
 	 * the caller drops it after ~2 s and the ring fades. */ fresh?: boolean;
+	/** A chip that only says something (`Best for` in Templates): the same pill, not a button. */ still?: boolean;
 }) {
+	const look = {
+		className: `${tone === 'warning' ? notice.chip : s.chip} ${className}`,
+		'data-size': 's',
+		'data-square': square || undefined,
+		'data-fresh': fresh || undefined,
+	};
+	if (still)
+		return (
+			<span {...look} data-tone={tone === 'normal' ? undefined : tone}>
+				{children}
+			</span>
+		);
 	return (
-		<button
-			type="button"
-			{...props}
-			className={`${tone === 'warning' ? notice.chip : s.chip} ${className}`}
-			data-size="s"
-			data-tone={tone}
-			data-square={square || undefined}
-			data-fresh={fresh || undefined}>
+		<button type="button" {...props} {...look} data-tone={tone}>
 			{children}
 		</button>
 	);

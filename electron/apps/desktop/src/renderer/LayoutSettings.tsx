@@ -16,6 +16,7 @@ import {
 	type ArchiveAfterDays,
 	type AppSettings,
 	type Locale,
+	type MessageKey,
 	type SettingsSnapshot,
 } from '@brigadir/core';
 import { useSurfaceLayout } from './surface-layout';
@@ -38,6 +39,8 @@ import {
 	type ModuleSettingsTarget,
 } from './ModuleSettings';
 import { AccentPicker } from './ui/AccentPicker';
+import { StatusTile } from './ui/StatusTile';
+import { ThemePicker } from './ui/ThemePicker';
 import { SettingsOption, SettingsRow, SettingsSection } from './SettingsForm';
 import { AutoSettings } from './AutoSettings';
 import { AutonomySettings } from './AutonomySettings';
@@ -56,6 +59,17 @@ const sections = [
 	'modules',
 ] as const;
 type Tab = (typeof sections)[number];
+/** spec/settings-modules-and-onboarding#settings-window: the line under a section's name — what it holds. */
+const sectionLines = {
+	appearance: 'Theme, buttons, layout and fonts',
+	editor: 'Diff base, code, indentation and Git',
+	language: 'Language, updates and startup',
+	notifications: 'What to tell you about, and the sound',
+	agents: 'Who works, and by which rules',
+	autonomy: 'What the agent decides, and what it asks about',
+	templates: 'Roles and crews for large tasks',
+	modules: 'A module that is off leaves the app',
+} as const satisfies Record<Tab, MessageKey>;
 const sectionLabels = {
 	appearance: 'Appearance',
 	editor: 'Editor',
@@ -219,9 +233,9 @@ export function LayoutSettings({
 			clearTimeout(timer);
 		};
 	}, [snapshot !== null, highlight, tab]);
-	// spec/settings-modules-and-onboarding#module-settings-popup (revises spec/remote-access-and-mobile#module-and-settings): no Remote tab — eight sections, 30 high on a 32 px step; spec/architecture-and-platform#packaging: no client-only copy either.
+	// spec/settings-modules-and-onboarding#module-settings-popup (revises spec/remote-access-and-mobile#module-and-settings): no Remote tab — eight sections, 34 high on a 36 px step; spec/architecture-and-platform#packaging: no client-only copy either.
 	const visible: readonly Tab[] = sections;
-	const tabStep = 32;
+	const tabStep = 36;
 	// The popup goes with its module: turned off (here or elsewhere) it closes.
 	const moduleOn = moduleSettings
 		? (snapshot?.settings.modules[moduleSettings.module] ?? false)
@@ -255,7 +269,10 @@ export function LayoutSettings({
 			<PopupMarks.Provider value={true}>
 				{/* spec/settings-modules-and-onboarding#settings-window: the page's header comes first in the DOM, so `Esc` is the window's first focus; the section list sits on the left. */}
 				<header className={styles.head}>
-					<span className={styles.headTitle}>{t(locale, sectionLabels[tab])}</span>
+					<span className={styles.headText}>
+						<span className={styles.headTitle}>{t(locale, sectionLabels[tab])}</span>
+						<span className={styles.headLine}>{t(locale, sectionLines[tab])}</span>
+					</span>
 					<PopupClose locale={locale} close={close} />
 				</header>
 				<nav className={styles.nav}>
@@ -356,24 +373,17 @@ export function LayoutSettings({
 						<>
 							{tab === 'appearance' ? (
 								<>
+									<SettingsSection title={t(locale, 'Theme')} plain>
+										<ThemePicker
+											locale={locale}
+											disabled={busy}
+											value={snapshot.settings.appearance}
+											onChange={(appearance) => {
+												void update({ appearance });
+											}}
+										/>
+									</SettingsSection>
 									<SettingsSection label={t(locale, 'Appearance')}>
-										<SettingsRow label={t(locale, 'Theme')}>
-											<Popup
-												label={t(locale, 'Theme')}
-												disabled={busy}
-												value={snapshot.settings.appearance}
-												options={(['system', 'light', 'dark'] as const).map((value) => ({
-													value,
-													label: t(
-														locale,
-														value === 'system' ? 'System' : value === 'light' ? 'Light' : 'Dark'
-													),
-												}))}
-												onChange={(value) => {
-													void update({ appearance: value as AppSettings['appearance'] });
-												}}
-											/>
-										</SettingsRow>
 										<SettingsRow label={t(locale, 'Accent')}>
 											<AccentPicker
 												locale={locale}
@@ -550,8 +560,16 @@ export function LayoutSettings({
 												<SettingsRow
 													key={provider}
 													label={name}
+													lead={
+														<StatusTile
+															glyph={provider === 'claude' ? 'claude' : 'openai'}
+															tone={provider === 'claude' ? 'amber' : 'neutral'}
+															size="m"
+														/>
+													}
 													text={
 														<AgentStatus
+															row
 															agent={found}
 															locale={locale}
 															checking={environment.checking}
@@ -724,7 +742,9 @@ export function LayoutSettings({
 												decreaseLabel={`${t(locale, 'Max concurrent')} · ${t(locale, 'Decrease')}`}
 											/>
 										</SettingsRow>
-										{/* spec/architecture-and-platform#keep-awake: no idle sleep while an agent works, and the display on with its own switch; the lid behaves as usual. */}
+									</SettingsSection>
+									{/* spec/architecture-and-platform#keep-awake: no idle sleep while an agent works, and the display on with its own switch; the lid behaves as usual. */}
+									<SettingsSection title={t(locale, 'Mac sleep')} disabled={busy}>
 										<KeepAwakeRow
 											settings={snapshot.settings}
 											locale={locale}
@@ -733,9 +753,10 @@ export function LayoutSettings({
 												void update(patch);
 											}}
 										/>
+									</SettingsSection>
+									<SettingsSection title={t(locale, 'Prompt suggestion')} disabled={busy}>
 										<SettingsRow
-											label={t(locale, 'Prompt suggestion')}
-											text={t(locale, 'Suggest the next prompt')}
+											label={t(locale, 'Suggest the next prompt')}
 											hint={t(locale, 'Written by the helper agent.')}>
 											<Switch
 												label={t(locale, 'Suggest the next prompt')}

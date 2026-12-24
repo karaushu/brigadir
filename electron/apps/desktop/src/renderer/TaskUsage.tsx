@@ -132,6 +132,7 @@ export function BudgetPopup({
 	value,
 	disabled,
 	label,
+	mark = false,
 	onChange,
 }: {
 	locale: Locale;
@@ -139,6 +140,7 @@ export function BudgetPopup({
 	value: number | undefined;
 	disabled: boolean;
 	label?: string;
+	/** The provider's glyph before the value, where two providers stand side by side. */ mark?: boolean;
 	onChange(value: number | null): void;
 }) {
 	return (
@@ -149,6 +151,9 @@ export function BudgetPopup({
 			}
 			disabled={disabled}
 			fit
+			icon={
+				mark ? <Glyph name={provider === 'claude' ? 'claude' : 'openai'} size={12} /> : undefined
+			}
 			value={value === undefined ? noLimit : String(value)}
 			options={[
 				{ value: noLimit, label: t(locale, 'No limit') },

@@ -45,8 +45,7 @@ export function KeepAwakeRow({
 	return (
 		<>
 			<SettingsRow
-				label={t(locale, 'Mac sleep')}
-				text={name}
+				label={name}
 				hint={
 					<span className={styles.hintLines} data-keep-awake-hint>
 						{working && <span data-keep-awake-status>{working}</span>}
@@ -72,8 +71,7 @@ export function KeepAwakeRow({
 				</span>
 			</SettingsRow>
 			<SettingsRow
-				label={t(locale, 'Display')}
-				text={displayName}
+				label={displayName}
 				hint={t(locale, 'While the display is on, the screen does not lock by itself.')}>
 				<span className={styles.inline} data-keep-display-on>
 					<Switch

@@ -298,7 +298,7 @@ test('Settings ▸ Agents: «CLI updates» checks now, records what changed and 
 						)
 					: [];
 			};
-		await expect(row.getByRole('switch', { name: 'Update in the background' })).toBeChecked();
+		await expect(row.getByRole('switch', { name: 'Update CLIs in the background' })).toBeChecked();
 		await check.click();
 		await expect.poll(outcomes).toEqual(['claude:current', 'codex:updated']);
 		await expect(status).toContainText('0.160.0');
@@ -312,7 +312,7 @@ test('Settings ▸ Agents: «CLI updates» checks now, records what changed and 
 		await expect.poll(outcomes).toEqual(['claude:failed', 'codex:current']);
 		await expect(check).toBeEnabled();
 		// The switch is saved.
-		await row.getByRole('switch', { name: 'Update in the background' }).click();
+		await row.getByRole('switch', { name: 'Update CLIs in the background' }).click();
 		await expect
 			.poll(
 				async () =>

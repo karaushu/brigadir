@@ -480,7 +480,7 @@ Slack side sessions log the failure in main and keep local error details out of 
 | --- | --- |
 | What | `claude update` and `codex update` — the CLIs' own commands, found on the login-shell PATH, enabled providers only. The CLI knows how it was installed. |
 | When | First check a minute after launch, then hourly; runs only if 24 h passed since the last check. Status in `<data>/cli-updates.json` (`{schemaVersion: 1, status: {checkedAt, results}}`). |
-| Switch | Settings ▸ Agents row `CLI updates`: `Update in the background` (`agents.updateClis`, default on). It overrides Claude Code's own `autoUpdates: false`. |
+| Switch | Settings ▸ Agents ▸ `Providers` ▸ `Update CLIs in the background` (`agents.updateClis`, default on). It overrides Claude Code's own `autoUpdates: false`. |
 | `Check now` | Ignores the switch and the 24 h gate; also refreshes the ACP adapters; afterwards re-reads agent status (versions) and forgets model catalogs so new models appear without restart. |
 | Status line | `Not checked yet`, `Checking…` (button disabled), `Checked {time} · no new versions`, `{agent} updated to {version}` (comma-separated), amber `Could not update {agent}`; time as today / yesterday / date. Command output goes to the main log only. No toasts or notifications. |
 | Running agents | Keep their version; the new one applies on their next start. Brigadir never restarts agents for an update. |

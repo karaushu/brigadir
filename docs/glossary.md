@@ -767,8 +767,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Customize per action | Налаштувати для кожної дії | Pick an agent per action. | |
 | Same as Default agent / Same as Helper agent | Як типовий агент / Як помічник | | |
 | One-off texts | Разові тексти | | |
-| CLI updates | Оновлення CLI | | |
-| Update in the background | Оновлювати у фоні | | |
+| Update CLIs in the background | Оновлювати CLI у фоні | | |
 | Check now | Перевірити зараз | | |
 | Keep awake | Без сну | Keep the computer awake while agents work. | |
 | Concurrent agents | Одночасних агентів | How many agents run at the same time. | |

@@ -7,23 +7,35 @@ Related: theme, accent, fonts and the settings form look in [Appearance](appeara
 <a id="settings-window"></a>
 ## Settings window
 
-`LayoutSettings` (renderer) is a modal `<dialog>` opened with `⌘,` (`Settings…`). A list of sections on the left (the sidebar's colour) carries the `Settings` title and `Ask Brigadir` at its foot; the page on the right has a header with the section's name and `Esc` (`ui/PopupClose`).
+`LayoutSettings` (renderer) is a modal `<dialog>` opened with `⌘,` (`Settings…`). A list of sections on the left (the sidebar's colour) carries the `Settings` title and `Ask Brigadir` at its foot; the page on the right has a header with the section's name, a line on what it holds, and `Esc` (`ui/PopupClose`).
 
 | Section | Key | Contents |
 | --- | --- | --- |
-| Appearance | `appearance` | `Appearance` (Theme, Accent), `Toolbar labels`, `Task layout`, `Tasks` ▸ `View`, typography, `Keyboard` ▸ `Keymap` |
+| Appearance | `appearance` | `Theme` ([three pictures](appearance.md#theme-picker)), `Accent`, `Toolbar labels`, `Task layout`, `Tasks` ▸ `View`, typography, `Keyboard` ▸ `Keymap` |
 | Editor | `editor` | see [Editor](editor.md), [Code intelligence](editor-code-intelligence.md) |
-| System | `language` | `Interface language` (`Follow system`, `Українська`, `English`), restart line; `Updates` card with the `Brigadir` row ([auto-update](architecture-and-platform.md#auto-update)); `Startup` card with `Open at login` ([Bots](bots.md#offline)) |
+| System | `language` | `Interface language` (`Follow system`, `Українська`, `English`), restart line; `Updates` card with `Download in the background` ([auto-update](architecture-and-platform.md#auto-update)); `Startup` card with `Open at login` ([Bots](bots.md#offline)) |
 | Notifications | `notifications` | `When`, `macOS permission`, `Sound` with per-slot sounds, quiet-while-viewing |
 | Agents | `agents` | `Providers`, `Agents`, `Auto`, `Reviews`, `Tasks` cards ([below](#agents-tab)) |
 | Autonomy | `autonomy` | `Level`, `Decision points`, `Stop list` ([Autonomy](autonomy.md#settings)) |
 | Templates | `templates` | see [Crew templates](crew-templates-and-editor.md) |
 | Modules | `modules` | the module list ([below](#modules)) |
 
-- The window is one size for every section, 880 × 720 (`min(…, 100vw − 48px)` × `min(…, 100vh − 48px)`), radius 14 on `--win` with `--pop-shadow`, so switching sections never moves or resizes it; a taller page scrolls. Form sections are a 588 px column in the middle of the page (20 / 24 / 28 px in, sections 22 apart); `Templates` (list and editor) and `Modules` (the module list) take the whole width.
-- The section list is 188 px on `--sb` with a half-pixel `--line` on its right edge, 10 px in: `Settings` (15 / 600) on a 52 px line, then the eight sections as a vertical `tablist` (`aria-orientation="vertical"`): 30 px rows of radius 8, 2 px apart, a 16 px glyph in an 18 px column 9 px before the name (13). Hover `--hover`, pressed `--tint2`; the chosen section sits on a `--sel` indicator that slides between rows (`--motion-travel`) at 500 with an accent glyph. Up/Down (and Left/Right), Home and End move the choice and the focus together; only the chosen section is a Tab stop.
-- `Ask Brigadir` is the list's last row, at its foot: 30 px, radius 8, `--tint` (hover `--tint2`), the helmet glyph in the accent.
-- The page's header is 52 px over a half-pixel `--hair`: the section's name (15 / 600) 28 px in, `Esc` at the right end. It comes first in the window's order, so `Esc` takes the focus when Settings opens; Tab goes on to the chosen section. Popovers, the keymap dialog and module popups inside the window keep their own headers.
+- The window is one size for every section, 900 × 720 (`min(…, 100vw − 48px)` × `min(…, 100vh − 48px)`), radius 14 on `--win` with `--pop-shadow`, so switching sections never moves or resizes it; a taller page scrolls. A page is 12 / 28 / 24 px in, its sections 20 apart, their cards as wide as the page, on the same left edge as the section's name. `Templates` (list and editor) runs edge to edge under a half-pixel `--hair`.
+- The section list is 212 px on `--sb` with a half-pixel `--line` on its right edge, 12 / 8 px in: `Settings` (15 / 700), then the eight sections as a vertical `tablist` (`aria-orientation="vertical"`): 34 px rows of radius 8, 2 px apart, a 16 px glyph 10 px before the name (13). Hover `--hover`, pressed `--tint2`; the chosen section sits on a `--sel` indicator that slides between rows (`--motion-travel`) at 600 with an accent glyph. Up/Down (and Left/Right), Home and End move the choice and the focus together; only the chosen section is a Tab stop.
+- `Ask Brigadir` is the list's last row, at its foot: 34 px, radius 8, `--tint` (hover `--tint2`), the helmet glyph in the accent.
+- The page's header is the section's name (20 / 26 at 700) with its line under it (12.5 `--fg2`), 28 px in, `Esc` at the right end. It comes first in the window's order, so `Esc` takes the focus when Settings opens; Tab goes on to the chosen section. Popovers, the keymap dialog and module popups inside the window keep their own headers.
+
+  | Section | Line |
+  | --- | --- |
+  | Appearance | Theme, buttons, layout and fonts |
+  | Editor | Diff base, code, indentation and Git |
+  | System | Language, updates and startup |
+  | Notifications | What to tell you about, and the sound |
+  | Agents | Who works, and by which rules |
+  | Autonomy | What the agent decides, and what it asks about |
+  | Templates | Roles and crews for large tasks |
+  | Modules | A module that is off leaves the app |
+
 - The window loads the settings on open. While loading it shows skeleton rows. If the read fails it shows `The settings could not be loaded.` and `Retry`. A failed save shows `The settings could not be saved.` inline.
 - While a save is in flight the form is `<fieldset disabled>`. `useKeepFocusWhileBusy` (`ui/keep-focus.ts`) gives focus back to the control that started the save once the form is enabled again, unless focus has moved elsewhere. A `ui/Popover` waits for its disabled trigger before it returns focus. This keeps Tab order and Esc working across saves.
 - Search Everywhere can open Settings at a row: the tab opens, the row (`data-settings-row`) scrolls to the centre and is lit with `--accent-soft` for 1.5 s. `initialTab: 'remote'` opens `Modules` with the remote access popup.
@@ -32,13 +44,13 @@ Related: theme, accent, fonts and the settings form look in [Appearance](appeara
 <a id="no-captions"></a>
 ### No explanatory captions
 
-Settings sections have no static explanations under cards or controls. Only these are shown:
+Settings sections have no static explanations under cards or controls. Only these are shown, besides the one line under the section's name in the header:
 
 - **States and statuses**, e.g. `Prettier 3.9.5`, "Prettier not found", the found simulator tools.
 - **Errors and warnings**: a sound that failed to play, a missing font, unreadable formatters, the language restart line. Warnings use amber.
 - **Option descriptions in radio groups** (`Toolbar labels`, `Task layout`), because they are the content of the choice.
 - **Module second lines** in `Modules` and the overview and facts in the remote access popup. A module is turned on once and rarely, and its name does not say what will disappear or what opens to the network.
-- A one-line scope hint on a few rows, e.g. `Default agent` ("New tasks, Review with an agent, Agent fixes it, resolving conflicts."), `Prompt suggestion` ("Written by the helper agent.") and `Archive completed`.
+- A one-line scope hint on a few rows, e.g. `Default agent` ("New tasks, Review with an agent, Agent fixes it, resolving conflicts."), `Suggest the next prompt` ("Written by the helper agent.") and `Archive completed`.
 
 Why: the removed text repeated the control's name or described mechanics nobody needs in order to choose. Any new explanation must fit one of the categories above.
 
@@ -58,7 +70,7 @@ Why: the removed text repeated the control's name or described mechanics nobody 
 - A sound plays as soon as it is picked. There is no ▶ button.
 - **Startup:** On macOS and Windows the local window reads Open at login from the operating system on entry and focus.
 - **Language restart:** the restart line sits inside the language card, under the picker, and only when the chosen language differs from the running one. It reads `The language will change after restart.` with a `Restart` button. A device window never restarts the working machine, so it has no button there.
-- Section headings belong to the group below them: 22 px above, 7 px below.
+- Section headings belong to the group below them: 20 px above, 9 px below.
 - Code font defaults: terminal 13 px × 1.0, diff 11 px × 1.6, editor 12 px × 1.6. Line height is size × multiplier, rounded to a whole pixel. All sizes are 8–24.
 - Fractional steppers (`Line height`, `Scroll speed`) are text fields that use the interface language's decimal separator (`1.0` in English, `1,0` in Ukrainian). Either separator is accepted on input. Integer steppers stay `number` inputs.
 - A popup menu is never narrower than its button (`min-width: max(200px, 100%)` in the shared `Popup`). It is at most 300 px tall and scrolls beyond that.
@@ -66,11 +78,11 @@ Why: the removed text repeated the control's name or described mechanics nobody 
 <a id="row-hover"></a>
 ### Rows with a switch: one target
 
-A settings row (`SettingsRow`, and the `Rights` row in Templates) whose control is a switch is hovered and pressed as a whole: the label on the left, the switch, the text beside it, the hint under it and the empty space.
+A settings row (`SettingsRow`, and the `Rights` row in Templates) whose control is a switch is hovered and pressed as a whole: the label on the left, the lines under it, the switch and the empty space.
 
 | State | Look |
 | --- | --- |
-| Hover | `--hover` fill on the whole row, reaching the separator and the card corners (radius 10 on first and last rows) |
+| Hover | `--hover` fill on the whole row, reaching the separator and the card corners (radius 12 on first and last rows) |
 | Pressed | `--tint2`; toggles on release |
 | Keyboard focus | the global focus ring on the switch plus the row's hover fill; Space toggles |
 | Disabled (e.g. the last enabled provider) | no hover, no press, same look (it does not dim: it is disabled during every save and would flicker) |
@@ -85,9 +97,11 @@ A settings row (`SettingsRow`, and the `Rights` row in Templates) whose control 
 
 | Card | Rows |
 | --- | --- |
-| `Providers` | `Claude Code`, `Codex`: switch + `AgentStatus` (found / sign-in state, `Sign in…`, `Check`, `How to install`); `CliUpdatesRow` |
-| `Agents` | `Default agent` (Claude / Codex segments), `Helper agent` capsule, `Subagent model` (Claude catalog models, first item `Same as the agent`; shown while Claude is on; caption "Claude's own subagents search and read on this model."), `Compaction window` (`Agent's default`, `100k`, `200k`, `400k`; caption "New sessions compact their context when it reaches this many tokens."), `Task budget` (one popup per enabled provider, each named by its provider when two are on: `No limit`, `500k`, `1m`, `2m`, `5m`, `10m`; caption "A task pauses and asks when its agents use this many tokens. New tasks only."; [task budget](agents-and-providers.md#task-budget)), `Customize per action` rows (groups `Tasks`, `Reviews`, `One-off texts`, `Slack`; `Reviews` holds `Plan review`, `Code reviews` and `Arbiter`, whose inherited entry is `Auto` — [who reviews](reviews.md#who), [the arbiter](autonomy.md#arbiter-who); `Plan review` also has `Off`), `Launch in` (`GUI` / `Terminal`), `Isolation for CLI tasks` (`No isolation` / `Worktree`), `Max concurrent` (0 = `Unlimited`, up to 99), `Keep awake` and `Display` rows, `Prompt suggestion` |
-| `Auto` | `Models` ▸ `Any catalog model` (switch; caption `Off: for a model outside the roles the agent asks first.` / `On: the agent picks a model for a part without asking.`), `Part budget` (minutes and thousands of tokens, steppers; caption `A worker over its budget stops and asks.`) — [Auto](crew.md#auto) |
+| `Providers` | `Claude Code`, `Codex`: the provider's glyph on a 28 px tile, the name with its `AgentStatus` under it (found, sign-in or ready in green), `Sign in…` (filled), `Check` or `How to install`, then the switch; the install command unfolds under the row. `Update CLIs in the background` (`CliUpdatesRow`): `Check now` and the switch |
+| `Agents` | `Default agent` (Claude / Codex segments), `Helper agent` capsule, `Subagent model` (Claude catalog models, first item `Same as the agent`; shown while Claude is on; caption "Claude's own subagents search and read on this model."), `Compaction window` (`Agent's default`, `100k`, `200k`, `400k`; caption "New sessions compact their context when it reaches this many tokens."), `Task budget` (one popup per enabled provider, each with its provider's glyph when two are on: `No limit`, `500k`, `1m`, `2m`, `5m`, `10m`; caption "A task pauses and asks when its agents use this many tokens. New tasks only."; [task budget](agents-and-providers.md#task-budget)), `Customize per action` rows (groups `Tasks`, `Reviews`, `One-off texts`, `Slack`; `Reviews` holds `Plan review`, `Code reviews` and `Arbiter`, whose inherited entry is `Auto` — [who reviews](reviews.md#who), [the arbiter](autonomy.md#arbiter-who); `Plan review` also has `Off`), `Launch in` (`GUI` / `Terminal`), `Isolation for CLI tasks` (`No isolation` / `Worktree`), `Max concurrent` (0 = `Unlimited`, up to 99) |
+| `Keep awake` | `Keep the computer awake while agents work`, `Keep the display on while agents work` ([keep awake](architecture-and-platform.md#keep-awake)) |
+| `Prompt suggestion` | `Suggest the next prompt` |
+| `Auto` | `Any catalog model` (switch; caption `Off: for a model outside the roles the agent asks first.` / `On: the agent picks a model for a part without asking.`), `Part budget` (minutes and thousands of tokens, steppers; caption `A worker over its budget stops and asks.`) — [Auto](crew.md#auto) |
 | `Reviews` | `Small task limit` (files and changed lines, steppers; caption `A small task that grows past this gets a mid-task review.`) — [tripwire](reviews.md#tripwire); `Smoke run limit` (minutes, stepper; caption `At the time limit, the run stops. The agent prepares a report.`) — [the limit](smoke-run.md#limit) |
 | `Tasks` | `Archive completed` (`Never`, after 1 / 3 / 7 / 30 days) |
 
@@ -95,7 +109,7 @@ A settings row (`SettingsRow`, and the `Rights` row in Templates) whose control 
 - `Default agent` and `Launch in` are the global defaults for New task. The sheet reads the saved choice before it shows its controls. If the read fails it shows an error and `Retry`, never a silent fallback. The sheet can override both for one task without changing the default. Live and stored tasks never change when the default changes.
 - `Helper agent` uses the same `ComposerOptions` capsule as the `Customize per action` rows: provider glyph · model · effort glyph · effort · chevron, with a menu headed `Helper agent` and `Esc`. The menu lists the enabled providers' groups, then `Effort`. It has no `Same as …` option. Choosing an item saves it and keeps the menu open (`locked={false}`). Esc closes only the menu and returns focus to the capsule.
 - An effort list that does not fit in segments (more than three levels) gets an `Effort` row of its own above the list.
-- Status buttons in a row use the row's size (M), per [one row, one height](appearance.md).
+- Status buttons in a row use the row's size (M, as every row of the form), per [one row, one height](appearance.md).
 
 <a id="settings-keys"></a>
 ## Stored settings introduced by onboarding

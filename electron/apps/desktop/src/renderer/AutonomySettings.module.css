@@ -1,30 +1,24 @@
-/* spec/autonomy#settings (canvas A2): `Level` — the segments across the card, the level's line under them. */
+/* spec/autonomy#settings (canvas A2): `Level` — the segments across the page without a card, the level's line under them. */
 .level {
 	display: flex;
 	flex-direction: column;
 	align-items: stretch;
-	gap: 8px;
-	padding: 12px;
+	gap: 9px;
 }
 .line {
-	font-size: var(--text-11-5);
-	line-height: 15px;
+	font-size: var(--text-12);
+	line-height: 17px;
 	color: var(--fg3);
 }
-/* `Decision points`: every popup takes at least the width of the longest answer, so the column reads as one. */
-.answer {
-	display: grid;
-	min-width: 104px;
-}
-/* `Stop list`: a row of 36 — the entry's text (a button over the whole row: a click edits it), `Delete` on the row's hover and the `Ask`
+/* `Stop list`: a row of 38 — the entry's text (a button over the whole row: a click edits it), `Delete` on the row's hover and the `Ask`
    switch at the end. */
 .stop {
 	position: relative;
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	min-height: 36px;
-	padding: 6px 8px 6px 12px;
+	min-height: 38px;
+	padding: 6px 14px;
 	font-size: var(--text-13);
 	line-height: 16px;
 	transition: background-color var(--motion-fast) var(--motion-ease);
@@ -97,9 +91,6 @@
 	line-height: 15px;
 	color: var(--fg3);
 }
-.note {
-	padding: 0 4px 4px;
-}
 /* The entry's `Ask` switch at the row's end, above the text's button with its own hover (rule 15). */
 .ask {
 	position: relative;
@@ -110,12 +101,4 @@
 .field {
 	flex: 1;
 	min-width: 0;
-}
-/* `Add entry` at the start, `Restore defaults` at the end, under the card. */
-.actions {
-	flex: 1;
-	display: flex;
-	justify-content: space-between;
-	align-items: center;
-	padding: 2px 4px 0;
 }

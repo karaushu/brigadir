@@ -592,9 +592,9 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 
 | Card             | Rows                                                                                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------- |
-| `Level`          | segments `Off · Light · Medium · Full`, and `Custom` while the table is edited                          |
+| `Level`          | segments `Off · Light · Medium · Full` across the page without a card, `Custom` while the table is edited, and the level's line under them |
 | `Decision points` | one row per [point](#points): its name, and a popup of its choices (`You`, `Brigadir`, `Agent`, `Arbiter`) showing the chosen level's answer |
-| `Stop list`      | one row per entry: its text, editable in place, and its [`Ask`](#stop-ask) switch at the end; `Delete` on the row's hover. An entry the host does not [hold](#stop-guard), with `Ask` on, reads `Instruction only` before the switch. Under the card: `Brigadir holds common commands for these actions until you answer. Scripts and unusual commands can pass.` `Add entry` (switch on), `Restore defaults` (the defaults, every switch on) |
+| `Stop list`      | one row per entry: its text, editable in place, and its [`Ask`](#stop-ask) switch at the end; `Delete` on the row's hover. An entry the host does not [hold](#stop-guard), with `Ask` on, reads `Instruction only` before the switch. Under the card: `Brigadir holds common commands for these actions until you answer. Scripts and unusual commands can pass.` At the end of the title's line: `Restore defaults` (the defaults, every switch on), `Add entry` (switch on) |
 
 - A popup changed away from the chosen level's column makes the level `Custom`, and the table is saved as it stands.
   Picking a preset again keeps the Custom table for later; the popups then show the preset's column.

@@ -187,6 +187,9 @@ export function NotificationSettings({
 						<SettingsRow label={t(locale, slotLabels[slot])} key={slot} wide>
 							<Popup
 								label={t(locale, slotLabels[slot])}
+								icon={
+									<Glyph name={preferences.sounds[slot] ? 'speaker' : 'speaker-muted'} size={13} />
+								}
 								disabled={
 									busy ||
 									(slot !== 'reminder' && preferences.soundMode === 'off') ||

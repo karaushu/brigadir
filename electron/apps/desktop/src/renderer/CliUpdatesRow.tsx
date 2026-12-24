@@ -47,15 +47,14 @@ export function CliUpdatesRow({
 		};
 	}, []); // eslint-disable-line react-hooks/exhaustive-deps
 	const label = status ? cliUpdateLabel(locale, status) : null,
-		name = t(locale, 'Update in the background');
+		name = t(locale, 'Update CLIs in the background');
 	return (
 		<SettingsRow
-			label={t(locale, 'CLI updates')}
-			text={name}
+			label={name}
 			{...(label
 				? { hint: <span data-cli-update-status>{label.text}</span>, warning: label.warning }
 				: {})}>
-			{/* spec/agents-and-providers#cli-updates: the sentence beside the label, then «Check now» and the switch at the right end. */}
+			{/* spec/agents-and-providers#cli-updates: «Check now» and the switch at the right end. */}
 			<span className={`${styles.inline} ${styles.wideGap}`} data-cli-updates>
 				<Button
 					disabled={!status || status.running}

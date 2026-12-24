@@ -161,7 +161,13 @@ describe('spec/search-menus-and-commands#search-tabs Search Everywhere', () => {
 			})
 		).toBeNull();
 		expect(toggleSetting('theme', settings)).toBeNull();
-		expect(settingLocation('keep-awake', 'uk')).toMatchObject({ tab: 'agents', section: 'Агенти' });
+		expect(settingLocation('keep-awake', 'uk')).toMatchObject({
+			tab: 'agents',
+			section: 'Без сну',
+		});
+		expect(searchSettings('без сну', settings, 'uk').map((item) => item.id)).toContain(
+			'keep-awake'
+		);
 	});
 	it('finds the three rows of Settings ▸ Autonomy: Level, Decision points, Stop list (spec/autonomy#settings)', () => {
 		const settings = {

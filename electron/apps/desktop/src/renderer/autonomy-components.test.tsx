@@ -455,9 +455,9 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 			)!;
 			const render = () => {
 				const elements = call('stop-list', child.type as (props: Props) => ReactNode, child.props);
-				// The section's footnote holds `Add entry` and `Restore defaults`.
+				// The section's title line holds `Add entry` and `Restore defaults`.
 				const section = elements[0]!;
-				return [...elements, ...walk(section.props.footnote as ReactNode)];
+				return [...elements, ...walk(section.props.actions as ReactNode)];
 			};
 			let elements = render();
 			const view = {

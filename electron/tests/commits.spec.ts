@@ -168,7 +168,7 @@ test('commit strip is one row that opens the dialog, which generates explicitly,
 		await expect.poll(() => alerts.count()).toBeGreaterThan(failures);
 		expect(await git('log', '-1', '--format=%s')).toBe('Initial');
 		await expect(message).toHaveValue('Commit: reviewed text\n\nIncludes the earlier change.');
-		await expect(basket).toContainText('+3');
+		await expect(basket.getByRole('listitem').filter({ hasText: 'task.txt' })).toContainText('+2');
 		await dialog.getByRole('button', { name: 'Commit 2 files' }).click();
 		await expect(dialog).toHaveCount(0);
 		await expect

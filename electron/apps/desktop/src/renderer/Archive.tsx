@@ -220,17 +220,15 @@ export function SwipeToArchive({
 	);
 }
 
-/** The mini button (spec/tasks#archive): the archive's count, in the sidebar header and on a project's row; there is none while the archive is empty. */
+/** The mini button (spec/tasks#archive): the archive's count, on a project's row in the sidebar; there is none while the archive is empty. */
 export function ArchiveHeaderButton({
 	count,
 	locale,
 	onClick,
-	project = false,
 }: {
 	count: number;
 	locale: Locale;
 	onClick(): void;
-	project?: boolean;
 }) {
 	const shortcut = useCommandShortcut()('archive');
 	if (!count) return null;
@@ -243,7 +241,7 @@ export function ArchiveHeaderButton({
 			hint={withShortcut(label, shortcut)}
 			label={`${label} · ${count}`}
 			data-archive-button
-			data-archive-scope={project ? 'project' : 'all'}
+			data-archive-scope="project"
 			onClick={onClick}>
 			<Glyph name="archive-box" size={15} />
 			<span>{count}</span>

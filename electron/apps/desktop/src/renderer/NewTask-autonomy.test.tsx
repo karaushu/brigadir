@@ -10,6 +10,7 @@ import {
 	type TaskLaunch,
 } from '@brigadir/core';
 import { Popup, Segments } from './ui/Controls';
+import { AutonomyPopup } from './AutonomyPopup';
 import { NewTask } from './NewTask';
 
 /**
@@ -184,7 +185,10 @@ function sheet(props: { editing?: AgentTask; duplicateSource?: AgentTask; git?: 
 			return view;
 		},
 		autonomy: () =>
-			elements.find((el) => el.type === Popup && el.props.label === t('en', 'Autonomy')),
+			elements
+				.filter((el) => el.type === AutonomyPopup)
+				.flatMap((el) => walk(AutonomyPopup(el.props as Parameters<typeof AutonomyPopup>[0])))
+				.find((el) => el.type === Popup),
 		isolation: () =>
 			elements.find((el) => el.type === Segments && el.props.label === t('en', 'Isolation')),
 		options: () =>

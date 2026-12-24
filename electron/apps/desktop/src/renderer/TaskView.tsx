@@ -29,7 +29,9 @@ import { TextInput } from './ui/Input';
 import { useTabStrip } from './ui/use-tab-strip';
 import { ResizeHandle } from './ui/ResizeHandle';
 import { useSurfaceLayout } from './surface-layout';
-import { panelShortcut, type PanelTab } from './panel-visibility';
+import { opensStatus, panelShortcut, type PanelTab } from './panel-visibility';
+import { surfaceRead } from './task-surface';
+import { TaskStatus } from './TaskStatus';
 import { LayoutSwitch } from './LayoutSwitch';
 import { ToolsButton, ToolsMenu, toolGlyph, toolTabName, useAgentOnTools } from './ToolsMenu';
 import { tabStripStyles } from './ui/TabStrip';
@@ -210,7 +212,13 @@ import { useHeaderMinimum } from './header-minimum';
 import { Question, PermissionCard } from './ui/SessionInputs';
 import { PlanApprovalNotice } from './PlanApproval';
 import { SkeletonText } from './ui/Loading';
-import { isPlanApproval, planApprovalText, isMarkdownPath, type MessageKey } from '@brigadir/core';
+import {
+	opensOnStatus,
+	isPlanApproval,
+	planApprovalText,
+	isMarkdownPath,
+	type MessageKey,
+} from '@brigadir/core';
 import {
 	allGroupTabs,
 	bottomGroup,
@@ -461,7 +469,11 @@ export function TaskView({
 	);
 	const modules = useWorkspace((state) => state.appearance.modules);
 	// spec/settings-modules-and-onboarding#module-off: with pull requests off a stored `prs` panel shows Changes and comes back with the module, like the browser column.
-	const panel = storedPanel === 'prs' && !modules.pullRequests ? 'changes' : storedPanel;
+	// spec/task-window#panel-status: a main tree is no task, so it has no status.
+	const panel =
+		(storedPanel === 'prs' && !modules.pullRequests) || (storedPanel === 'status' && mainTree)
+			? 'changes'
+			: storedPanel;
 	// spec/diff-and-review#diff-base: switching the base re-reads the changes and the open diff.
 	const settingsBase = useWorkspace((state) => state.appearance.diffBase),
 		diffBase = mainTree ? ('head' as const) : settingsBase;
@@ -565,6 +577,22 @@ export function TaskView({
 	};
 	const layoutNow = two ? twoColumnsLayout(storedLayout) : storedLayout;
 	const panelOpen = layoutNow.panel;
+	// spec/task-window#panel-status: once the stored panel is in the state, so the file read does not undo it.
+	useLayoutEffect(() => {
+		if (mainTree || !opensOnStatus(task)) return;
+		let here = true;
+		void surfaceRead(task).then(() => {
+			if (here)
+				setTask((state) =>
+					opensStatus(state)
+						? { panel: 'status', panelShown: true, statusOpened: true }
+						: { statusOpened: true }
+				);
+		});
+		return () => {
+			here = false;
+		};
+	}, [task.projectId, task.id]);
 	/** The choice now, for handlers registered once (the menu bar's actions). */
 	const twoNow = () =>
 		!mainTree && (useWorkspace.getState().appearance.taskColumns ?? 'three') === 'two';
@@ -3645,6 +3673,7 @@ export function TaskView({
 								data-alone={panelAlone || undefined}
 								data-beside={!!alonePreview || undefined}
 								data-task-right
+								data-panel={panel}
 								data-menu-find={panel !== 'files' || undefined}
 								style={{
 									width: panelAlone && !alonePreview ? undefined : columnWidth('changesWidth'),
@@ -3659,7 +3688,7 @@ export function TaskView({
 										hidePanel();
 									}
 								}}>
-								{/* spec/task-window-workspace#layout-switch, spec/task-window#panel: Files · Changes · PR — the panel's own tabs, a capsule over its width. */}
+								{/* spec/task-window-workspace#layout-switch, spec/task-window#panel: Status · Files · Changes — the panel's own tabs, a capsule over its width. A pull request's page has no tab: none is chosen while it shows. */}
 								<div className={styles.panelTabs} data-size="m" data-toast-avoid>
 									<Segments
 										tablist
@@ -3669,6 +3698,15 @@ export function TaskView({
 										value={panel}
 										onChange={(value) => setTask({ panel: value as PanelTab })}
 										options={[
+											...(mainTree
+												? []
+												: [
+														{
+															value: 'status',
+															label: t(locale, 'Status'),
+															icon: <Glyph name="activity" size={12} />,
+														},
+													]),
 											{
 												value: 'files',
 												label: t(locale, 'Files'),
@@ -3682,21 +3720,19 @@ export function TaskView({
 												...(changes?.files.length ? { tail: String(changes.files.length) } : {}),
 												hint: shortcutHint(t(locale, 'Changes'), 'diff'),
 											},
-											...(modules.pullRequests
-												? [
-														{
-															value: 'prs',
-															label: 'PR',
-															icon: <Glyph name="pr-branch" size={12} />,
-															hint: shortcutHint(t(locale, 'Pull requests'), 'pull-requests'),
-														},
-													]
-												: []),
 										]}
 									/>
 								</div>
 								<SurfaceBoundary surface="panel" locale={locale} resetKey={panel}>
-									{panelWindows.includes(panel) ? (
+									{panel === 'status' ? (
+										<TaskStatus
+											task={task}
+											records={records}
+											locale={locale}
+											revision={records.at(-1)?.seq ?? 0}
+											files={changes?.files.length ?? null}
+										/>
+									) : panelWindows.includes(panel) ? (
 										// spec/task-window#detached-panel: the tab is in a window of its own; here it says so and offers the way back.
 										<PanelEmpty
 											glyph="window-out"

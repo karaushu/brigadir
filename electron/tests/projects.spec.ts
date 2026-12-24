@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test } from '@playwright/test';
+import { openAllProjects } from './repos';
 import { mkdtemp, mkdir, readFile, writeFile, rm, symlink, realpath } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -64,8 +65,7 @@ test('Open Recent reuses canonical projects, reports missing paths and survives 
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, alias);
 		const addProject = page.getByRole('button', { name: 'Add a project…', exact: true });
-		await page.getByRole('button', { name: 'All projects', exact: true }).focus();
-		await page.keyboard.press('Tab');
+		await addProject.focus();
 		await expect(addProject).toBeFocused();
 		await page.keyboard.press('Enter');
 		await expect
@@ -152,7 +152,7 @@ test('Open Recent reuses canonical projects, reports missing paths and survives 
 			repo,
 			other,
 		]);
-		await page.getByRole('button', { name: 'All projects', exact: true }).click();
+		await openAllProjects(page);
 		for (const theme of ['light', 'dark'] as const) {
 			await app.evaluate(({ nativeTheme }, theme) => {
 				nativeTheme.themeSource = theme;

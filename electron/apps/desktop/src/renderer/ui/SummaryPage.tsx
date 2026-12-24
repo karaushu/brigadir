@@ -2,7 +2,7 @@ import type { ComponentProps, ReactNode } from 'react';
 import { ListCard } from './ListCard';
 import s from './SummaryPage.module.css';
 
-/** spec/appearance#summary-page (rule 17): the page of a pull request section with nothing chosen and a task's Overview. */
+/** spec/appearance#summary-page (rule 17): the page of a pull request section with nothing chosen and a task's Status. */
 export function SummaryPage({ className = '', ...props }: ComponentProps<'div'>) {
 	return <div {...props} className={`${s.page} ${className}`} />;
 }

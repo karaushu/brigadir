@@ -175,11 +175,9 @@ export function SidebarSlack({
 					<SkeletonRows count={4} height={36} />
 				) : (
 					<>
-						<div
-							className={styles.allProjectsRow}
-							data-selected={connected && place.kind === 'all'}>
+						<div className={styles.leadRow} data-selected={connected && place.kind === 'all'}>
 							<button
-								className={styles.allProjects}
+								className={styles.leadRowButton}
 								aria-pressed={connected && place.kind === 'all'}
 								disabled={!connected || undefined}
 								data-slack-place="all"

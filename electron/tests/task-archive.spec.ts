@@ -178,12 +178,8 @@ test('archive by menu, ⌃⌘A, swipe and the delete sheet; the section, the toa
 		const card = (title: string) => bar.locator('[data-sidebar-task]', { hasText: title });
 		await expect(card('Task one')).toBeVisible();
 		await expect(card('Archived alpha')).toHaveCount(0);
-		// No archive section in the task list: the count sits on mini buttons (all projects, the project row) and on the project screen.
+		// No archive section in the task list: the count sits on mini buttons (the project row) and on the project screen.
 		await expect(bar.locator('[data-archive-section]')).toHaveCount(0);
-		await expect(bar.locator('[data-archive-scope=all]')).toHaveAttribute(
-			'aria-label',
-			'Archive · 4'
-		);
 		await expect(bar.locator('[data-archive-scope=project]')).toHaveAttribute(
 			'aria-label',
 			'Archive · 4'
@@ -296,11 +292,8 @@ test('archive by menu, ⌃⌘A, swipe and the delete sheet; the section, the toa
 		await expect(access(join(root, 'data/projects/project/tasks/a2'))).rejects.toThrow();
 		await page.keyboard.press('Escape');
 		await expect(win).toHaveCount(0);
-		// ⌥⌘A from the menu bar and the header button open the window on every project.
+		// ⌥⌘A from the menu bar opens the window on every project.
 		await clickMenuItem(app, 'archive');
-		await expect(win).toBeVisible();
-		await page.keyboard.press('Escape');
-		await bar.locator('[data-archive-scope=all]').click();
 		await expect(win).toBeVisible();
 		await win.getByRole('button', { name: 'Close' }).click();
 		await expect(win).toHaveCount(0);

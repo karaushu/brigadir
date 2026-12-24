@@ -1,5 +1,5 @@
 /* spec/editor#editor-groups, spec/task-window-workspace#work-area, spec/task-window-workspace#layout-switch: one tab strip (rule 17) — the editor groups' strips, the work area's tool tabs and the
-   panel's Files · Changes · PR. spec/appearance#evolution-redesign: the groups' strips are pills (`.documents`); the panel's
+   panel's Status · Files · Changes. spec/appearance#evolution-redesign: the groups' strips are pills (`.documents`); the panel's
    tabs keep their own look. */
 .tabs {
 	display: flex;

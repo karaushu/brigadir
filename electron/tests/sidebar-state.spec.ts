@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test } from '@playwright/test';
+import { openAllProjects } from './repos';
 import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -117,7 +118,7 @@ test('sidebar filters use global snapshot counts and project disclosures persist
 			)
 			.toBe(false);
 		await counts('Unreviewed', '1');
-		await sidebar().getByRole('button', { name: 'All projects', exact: true }).click();
+		await openAllProjects(page);
 		await expect(page.locator('[data-board-task]')).toHaveCount(4);
 		await filter().focus();
 		await page.keyboard.press('Enter');
@@ -649,14 +650,12 @@ test('the last open project and task reopen on launch (spec/sidebar#open-last) @
 			'true'
 		);
 		// All projects reopens as All projects.
-		await page.locator('aside').getByRole('button', { name: 'All projects', exact: true }).click();
+		await openAllProjects(page);
 		await expect.poll(selected).toEqual({ project: '*' });
 		await app.close();
 		app = await launch();
 		page = await app.firstWindow();
-		await expect(
-			page.locator('aside').getByRole('button', { name: 'All projects', exact: true })
-		).toHaveAttribute('aria-pressed', 'true');
+		await expect(page.locator('[data-project-screen="*"]')).toBeVisible();
 		// A task that is gone falls back to its project's board.
 		await page.locator('aside [data-sidebar-task=three]').click();
 		await expect.poll(selected).toEqual({ project: 'second', task: 'three' });

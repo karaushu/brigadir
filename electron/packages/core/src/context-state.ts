@@ -90,7 +90,7 @@ export type ContextReport = {
 	groups?: ContextReportGroup[];
 	panel: {
 		shown: boolean;
-		tab: 'changes' | 'files' | 'prs';
+		tab: 'status' | 'changes' | 'files' | 'prs';
 		changesView: 'diff' | 'history' | 'turns';
 	};
 	/** The PR of the panel; `panel: false` — none is open there, this is the PR of the active tab (spec/agents-and-providers#editor-state). */
@@ -244,7 +244,7 @@ export function isContextReport(value: unknown): value is ContextReport {
 	if (
 		!isRecord(panel) ||
 		typeof panel.shown !== 'boolean' ||
-		!oneOf(panel.tab, ['changes', 'files', 'prs'] as const) ||
+		!oneOf(panel.tab, ['status', 'changes', 'files', 'prs'] as const) ||
 		!oneOf(panel.changesView, ['diff', 'history', 'turns'] as const)
 	)
 		return false;

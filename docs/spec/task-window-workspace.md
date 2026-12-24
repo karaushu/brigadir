@@ -244,9 +244,9 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
 <a id="panel-tabs"></a>
 ### Panel tabs
 
-`Files · Changes · PR` live in the panel header, not the toolbar. They are a full-width `Segments` capsule above the
+`Status · Files · Changes` live in the panel header, not the toolbar. They are a full-width `Segments` capsule above the
 panel's mode header (`Changes / History / Turns`, `Pull requests · CI`). `Changes` carries the number of changed files.
-`⇧⌘E` (Show files), `⇧⌘D` (Show changes) and `⇧⌘P` (Pull requests) open the panel on their tab. Pressing the same key
+`⇧⌘E` (Show files), `⇧⌘D` (Show changes) and `⇧⌘P` (Pull requests, a page without a tab) open the panel on theirs. Pressing the same key
 again hides the panel. See [Task window](task-window.md) for the panel itself.
 
 <a id="empty-work-area"></a>

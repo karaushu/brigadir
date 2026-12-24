@@ -354,8 +354,8 @@
 	);
 }
 
-/* «All projects» — 30 px, the whole row hovers and selects, the archive counter and «Add a project…» above it. */
-.allProjectsRow {
+/* The first row of a section's list, or `Add a project…` under the projects: the whole row hovers and selects. */
+.leadRow {
 	position: relative;
 	display: flex;
 	align-items: center;
@@ -367,20 +367,28 @@
 	border-radius: 8px;
 	transition: background-color var(--motion-fast) ease;
 }
-.allProjectsRow:hover {
+.leadRow:hover {
 	background: var(--hover);
 }
-.allProjectsRow[data-selected='true'] {
+.leadRow[data-selected='true'] {
 	background: var(--sel);
 }
-.allProjectsRow > :not(.allProjects) {
+.leadRow > :not(.leadRowButton) {
 	position: relative;
 	z-index: 1;
 }
-.allProjects:hover {
+/* `Add a project…` under the list: quiet beside the names of the projects. */
+.leadRow[data-quiet] {
+	margin-top: 8px;
+}
+.leadRow[data-quiet] > .leadRowButton {
+	font-weight: 400;
+	color: var(--fg2);
+}
+.leadRowButton:hover {
 	background: transparent;
 }
-.allProjects {
+.leadRowButton {
 	display: flex;
 	align-items: center;
 	gap: 10px;
@@ -393,7 +401,7 @@
 	font-size: var(--text-13-5);
 	font-weight: 500;
 }
-.allProjects::after {
+.leadRowButton::after {
 	content: '';
 	position: absolute;
 	inset: 0;

@@ -106,9 +106,9 @@ export function SidebarSchedules({
 					))}
 				</MenuPopover>
 			</div>
-			<div className={styles.allProjectsRow} data-selected={selected === 'all'}>
+			<div className={styles.leadRow} data-selected={selected === 'all'}>
 				<button
-					className={styles.allProjects}
+					className={styles.leadRowButton}
 					aria-pressed={selected === 'all'}
 					onClick={() => onSelect('all')}>
 					<Glyph name="schedule" size={14} />

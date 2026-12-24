@@ -83,7 +83,7 @@ Names" category of STE.
 |---|---|---|---|
 | Project | Проєкт | A folder with one or more repos. | |
 | Projects | Проєкти | | |
-| All projects | Усі проєкти | A sidebar row and a board with tasks of every open project. | |
+| All projects | Усі проєкти | The project screen with tasks of every open project; the rail's `Tasks` opens it. | |
 | Task | Задача | One unit of agent work. | «завдання», «тікет» |
 | Agent | Агент | | |
 | Provider | Провайдер | Claude, Codex, and the next ones. | |

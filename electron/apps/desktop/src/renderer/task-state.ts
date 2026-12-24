@@ -35,7 +35,7 @@ import type { EditorModel } from './editor-model';
 import { evictBuffers, restoreBuffer, touchBuffer, type EvictedEditor } from './editor-buffers';
 import { keepCommitDiff, type CommitDiffEntry } from './commit-diffs';
 import { readSessionState } from './session-read';
-import { opensEditor } from './panel-visibility';
+import { opensEditor, type PanelTab } from './panel-visibility';
 import { draftsOf, trackSurface, untrackSurface } from './task-surface';
 import type { RowsPosition } from './ui/Rows';
 import { useLayoutEffect, useMemo, useReducer, useRef, useSyncExternalStore } from 'react';
@@ -138,13 +138,11 @@ export type TaskState = DocumentTabs & {
 	showIgnored: boolean;
 	reviewOpen: boolean;
 	whyFile: string | null;
-	/** spec/task-window#overview: the chat column shows the Overview or the conversation; null — as the task opens. */
-	chatView: 'overview' | 'chat' | null;
 	focusTurn: number | null;
 	focusTurnNumber: number | null;
 	returnToDiff: boolean;
 	changeRange: ChangeRange | null;
-	/** spec/task-window-workspace#layout-switch: the Layout switches — the chat, the work area and the panel (Files · Changes · PR). The chat and the work area
+	/** spec/task-window-workspace#layout-switch: the Layout switches — the chat, the work area and the panel (Status · Files · Changes). The chat and the work area
 	 *  are never both off (the setter keeps one). spec/task-window-workspace#empty-work-area: a work area without tabs is off — a new task shows only the chat.
 	 *  spec/task-window-workspace#restore-window keeps the three per task on disk. */
 	chatShown: boolean;
@@ -211,7 +209,8 @@ export type TaskState = DocumentTabs & {
 	activeEditor: string | null;
 	/** File tabs whose clean buffer the LRU dropped (editor-buffers.ts); activating one reads the file again. */
 	evictedEditors: Map<string, EvictedEditor>;
-	panel: 'changes' | 'files' | 'prs';
+	panel: PanelTab;
+	/** spec/task-window#panel-status: the panel already opened on Status by itself. */ statusOpened: boolean;
 	selected: string | null;
 	filter: string;
 	mode: string;
@@ -372,7 +371,6 @@ function makeState(task: AgentTask) {
 		editorGroups: singleGroup(),
 		reviewOpen: false,
 		whyFile: null,
-		chatView: null,
 		focusTurn: null,
 		focusTurnNumber: null,
 		returnToDiff: false,
@@ -412,6 +410,7 @@ function makeState(task: AgentTask) {
 		activeEditor: null,
 		evictedEditors: new Map(),
 		panel: 'changes',
+		statusOpened: false,
 		commandCurrent: null,
 		commentDraft: null,
 		surface: 'chat',

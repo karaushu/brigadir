@@ -366,7 +366,7 @@
 	padding: 12px 8px 4px;
 }
 /* The tab strip is an icon-only Segments whose icons carry the labels. spec/pull-requests-and-ci#pr-detail: it fills
-   the row and the four tabs share it evenly (`stretch`), as Files · Changes · PR above it. */
+   the row and the four tabs share it evenly (`stretch`), as Status · Files · Changes above it. */
 .tabs > div[data-icon-only] > button {
 	width: auto;
 	padding: 0 4px;

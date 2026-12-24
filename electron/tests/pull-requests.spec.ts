@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import { launchPRFixture, fixturePRs } from './pr-fixture';
-import { openPanelTab } from './layout';
+import { openPanelTab, openPullRequests } from './layout';
 import { openMainTree, openRepos, repoPRs, repoRow, reposPopover } from './repos';
 
 test('repo rows count PRs without words, the PR panel groups them and a PR opens with its tabs (spec/pull-requests-and-ci#repo-counter, spec/projects-and-board#projects) @area:pr', async () => {
@@ -31,7 +31,7 @@ test('repo rows count PRs without words, the PR panel groups them and a PR opens
 			'true'
 		);
 		await page.keyboard.press('Escape');
-		await expect(page.locator('[data-panel-tab=prs]')).toHaveAttribute('aria-selected', 'true');
+		await expect(page.locator('[data-task-right]')).toHaveAttribute('data-panel', 'prs');
 		const list = page.getByRole('list', { name: 'Pull requests', exact: true });
 		await expect(page.locator('[data-repo-picker]')).toHaveAccessibleName('Repo · apps/admin');
 		// spec/pull-requests-and-ci#repo-picker: one repo in the list — no repo name on the rows.
@@ -88,9 +88,9 @@ test('repo rows count PRs without words, the PR panel groups them and a PR opens
 
 test('the PR list names the repo on each row while it holds several, and the header picker narrows it to one (spec/pull-requests-and-ci#repo-picker) @area:pr', async () => {
 	test.setTimeout(120000);
-	const { close, page, errors } = await launchPRFixture();
+	const { app, close, page, errors } = await launchPRFixture();
 	try {
-		await openPanelTab(page, 'prs');
+		await openPullRequests(app, page);
 		const list = page.getByRole('list', { name: 'Pull requests', exact: true }),
 			picker = page.locator('[data-repo-picker]');
 		// kit and apps/admin in one list — the name leads the second line.
@@ -993,7 +993,7 @@ test('the PR tab has «+ PR» and a card of a pushed branch; the main tree makes
 		// A commit on the current branch, pushed from the terminal; no task.
 		await commitAndPush(admin, 'src/features/ai/gate.ts', 'Gate the AI chat behind its flag');
 		await openMainTree(app, page, 'choice');
-		await openPanelTab(page, 'prs');
+		await openPullRequests(app, page);
 		const panel = page.locator('[data-pr-panel="list"]'),
 			button = panel.locator('[data-new-pr]'),
 			card = panel.locator('[data-new-pr-card]');

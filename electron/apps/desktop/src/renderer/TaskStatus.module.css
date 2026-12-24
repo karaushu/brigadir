@@ -1,6 +1,19 @@
-/* spec/task-window#overview */
-.moments,
-.facts {
+/* spec/task-window#panel-status */
+.page {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	/* The panel alone takes the window (spec/task-window-workspace#one-column): the blocks keep the page's 720 px. */
+	padding: 16px max(12px, calc((100% - 720px) / 2));
+	overflow-wrap: anywhere;
+}
+/* The narrowest panel: a row's words need the mark's place. */
+@container (max-width: 220px) {
+	.lead {
+		display: none;
+	}
+}
+.moments {
 	display: flex;
 	flex-direction: column;
 	gap: 12px;
@@ -8,8 +21,7 @@
 	padding: 0;
 	list-style: none;
 }
-.moments li,
-.facts li {
+.moments li {
 	display: flex;
 	gap: 10px;
 	align-items: flex-start;
@@ -47,22 +59,38 @@
 	color: var(--fg2);
 }
 .facts {
+	display: flex;
+	flex-direction: column;
 	gap: 8px;
-	margin-bottom: 10px;
+	margin: 0;
 	font-size: var(--text-12-5);
 	line-height: 17px;
+}
+.facts > div {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	column-gap: 12px;
+	justify-content: space-between;
+}
+.facts dt {
 	color: var(--fg2);
 }
-.facts li {
-	align-items: center;
+.facts dd {
+	min-width: 0;
+	margin: 0;
 }
-.facts li > span {
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
+.changes {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 0 8px;
 }
 .waits {
 	color: var(--amber);
+}
+/* As the task's line in the sidebar (spec/sidebar#pr-line). */
+.ready {
+	color: var(--accent);
 }
 .note {
 	margin: 0 0 8px;
@@ -70,11 +98,7 @@
 	line-height: 18px;
 	color: var(--fg2);
 }
-/* The chat's own blocks keep 16 px on both sides for its column; here they start on the headings' line. */
-.answer {
-	margin-inline: -16px;
-}
-/* spec/task-window#overview-plan: the whole plan under its row, inside the row's card. */
+/* spec/task-window#status-plan: the whole plan under its row, inside the row's card. */
 .plan {
 	padding-bottom: 8px;
 	border-top: 0.5px solid var(--hair);

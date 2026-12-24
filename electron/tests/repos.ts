@@ -35,3 +35,9 @@ export async function openMainTree(app: ElectronApplication, page: Page, project
 	await page.locator(`aside [aria-label="${project}"]`).first().dispatchEvent('contextmenu');
 	await expect(page.locator('[data-task-main]')).toBeVisible();
 }
+/** spec/sidebar#all-projects: the screen of all projects, from the rail's `Tasks` tile (on that screen the tile would hide the sidebar). */
+export async function openAllProjects(page: Page) {
+	const screen = page.locator('[data-project-screen="*"]');
+	if (!(await screen.isVisible())) await page.locator('[data-rail-section=tasks]').click();
+	await expect(screen).toBeVisible();
+}

@@ -1,7 +1,7 @@
 import { expect, test } from 'vitest';
 import type { TaskPR } from './pr-stage';
 import type { EventRecord, SessionEvent } from './session';
-import { opensOnOverview, taskPlan, taskTimeline } from './task-overview';
+import { opensOnStatus, taskPlan, taskTimeline } from './task-status';
 import type { AgentTask } from './workspace';
 
 const task = (extra: Partial<AgentTask> = {}): AgentTask => ({
@@ -39,7 +39,7 @@ const detail = (comments: ReturnType<typeof comment>[], closedAt: string | null 
 const line = (...input: Parameters<typeof taskTimeline>) =>
 	taskTimeline(...input).map(({ phase, state, from, to }) => [phase, state, from, to]);
 
-test('a review starts with the first word of somebody else (spec/task-window#overview-status)', () => {
+test('a review starts with the first word of somebody else (spec/task-window#task-way)', () => {
 	expect(line(task(), at(11), pr(), detail([comment('me', at(12))]))).toEqual([
 		['progress', 'passed', at(11), at(10)],
 		['awaiting', 'now', at(10), null],
@@ -63,12 +63,13 @@ test('without a pull request only the work and the end stand; an unreviewed merg
 		line(completed, at(10), pr({ stage: 'merged' }), detail([], at(14))).map(([phase]) => phase)
 	).toEqual(['progress', 'awaiting', 'completed']);
 });
-test('a task opens on the Overview when its work is with the reviewers or over (spec/task-window#overview)', () => {
+test('a task opens on Status when its work is with the reviewers or over (spec/task-window#panel-status)', () => {
 	const open = { r: { number: 7, url: '', title: '', state: 'OPEN' as const, head: '', base: '' } };
-	expect(opensOnOverview(task())).toBe(false);
-	expect(opensOnOverview(task({ pullRequests: open }))).toBe(true);
-	expect(opensOnOverview(task({ pullRequests: open, status: 'working' }))).toBe(false);
-	expect(opensOnOverview(task({ status: 'completed' }))).toBe(true);
+	expect(opensOnStatus(task())).toBe(false);
+	expect(opensOnStatus(task({ pullRequests: open }))).toBe(true);
+	expect(opensOnStatus(task({ pullRequests: open, status: 'working' }))).toBe(false);
+	expect(opensOnStatus(task({ status: 'completed' }))).toBe(true);
+	expect(opensOnStatus(task({ status: 'completed', crewTaskId: 'lead' }))).toBe(false);
 });
 
 const log = (...events: unknown[]) =>
@@ -89,7 +90,7 @@ const answered = (id: string, optionId: string | null) => ({
 	id,
 	optionId,
 });
-test('the overview shows the last plan presented, with its answer', () => {
+test('Status shows the last plan presented, with its answer', () => {
 	const first = [asked('a', '# Cart\n\nOne'), answered('a', 'no')];
 	expect(taskPlan(log(...first))).toMatchObject({ title: 'Cart', state: 'revision' });
 	const second = [...first, asked('b', '# Cart v2')];
@@ -138,6 +139,14 @@ test('without a plan the checklist stands in for it, and with neither there is n
 	});
 	expect(taskPlan(log(asked('a', '# Cart'), { kind: 'plan.changed', entries }))).toMatchObject({
 		title: 'Cart',
+		done: 1,
+		total: 3,
+	});
+	// A checklist from before the plan does not count its steps.
+	expect(taskPlan(log({ kind: 'plan.changed', entries }, asked('a', '# Cart')))).toEqual({
+		title: 'Cart',
+		text: '# Cart',
+		state: 'waiting',
 	});
 	expect(taskPlan(log())).toBeNull();
 });

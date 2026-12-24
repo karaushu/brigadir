@@ -507,7 +507,7 @@ Two read-only tools of the `brigadir` server, input schema `{}`. The agent pulls
 - **File:** view `editor` or `markdown-preview`; `repo` (the task git root whose path is the longest prefix) and `repoPath` when that root is not the work folder; `cursor` `line:column` (1-based), `cursors` when there are several carets; `selections` — up to 16 non-empty ranges each with `lines`, `from`, `to`, `text`; visible lines; `dirty`; line count.
 - **Diff:** `repo` (always), path, `source` (`changes`, `history`, `commit`, `pr`), base (`task` — task start, `head` — last commit, `turns N–M`, or the commit/PR label), view `unified` / `split`, visible lines, selected diff lines with side (`old` / `new`) and text, `selection.changed` (ranges that are changes on that side) and `selection.kind` (`added`, `removed`, `context`, `mixed`).
 - **Held diff selection.** The renderer remembers the last diff selection per file even after focus moves to the composer or CLI console; a new selection replaces it; a click in the diff, Esc, a comment or closing the tab clears it; it survives diff remounts. The visible highlight still disappears when focus leaves the diff.
-- **Right panel:** shown or not, tab `changes` / `files` / `prs`.
+- **Right panel:** shown or not, tab `status` / `changes` / `files` / `prs`.
 
 <a id="pr-state"></a>
 ### `pr_state`

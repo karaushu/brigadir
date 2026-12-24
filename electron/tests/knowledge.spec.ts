@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test, type ElectronApplication } from '@playwright/test';
+import { openAllProjects } from './repos';
 import { mkdtemp, mkdir, writeFile, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -261,7 +262,7 @@ test('project knowledge mines real questions, reviews before writes, preserves e
 			.poll(async () => (await logs()).filter((item) => item.event === 'prompt').length)
 			.toBe(beforeCalls + 1);
 		const held = (await logs()).filter((item) => item.event === 'prompt').at(-1)!.pid;
-		await page.locator('aside').getByRole('button', { name: 'All projects', exact: true }).click();
+		await openAllProjects(page);
 		await expect
 			.poll(async () =>
 				(await logs()).some((item) => item.event === 'terminated' && item.pid === held)

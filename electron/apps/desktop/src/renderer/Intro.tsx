@@ -369,7 +369,6 @@ export function Intro({
 		chat: useRef<HTMLDivElement>(null),
 		editor: useRef<HTMLDivElement>(null),
 		changes: useRef<HTMLDivElement>(null),
-		allProjects: useRef<HTMLDivElement>(null),
 		banner: useRef<HTMLDivElement>(null),
 		projects: useRef<HTMLDivElement>(null),
 		commands: useRef<HTMLSpanElement>(null),
@@ -378,6 +377,7 @@ export function Intro({
 		pullRequests: useRef<HTMLElement>(null),
 		chip: useRef<HTMLSpanElement>(null),
 		// spec/sidebar#section-rail: the rail's sections the Modules step lights.
+		railTasks: useRef<HTMLButtonElement>(null),
 		railPRs: useRef<HTMLButtonElement>(null),
 		railNotes: useRef<HTMLButtonElement>(null),
 		railSchedules: useRef<HTMLButtonElement>(null),
@@ -427,7 +427,7 @@ export function Intro({
 									: step === 'editor'
 										? refs.editor
 										: step === 'tasks'
-											? refs.allProjects
+											? refs.railTasks
 											: step === 'notify'
 												? refs.banner
 												: step === 'project'
@@ -577,6 +577,7 @@ export function Intro({
 					}}
 					selected={step === 'bots' ? 'brigadir' : 'tasks'}
 					tileRefs={{
+						tasks: refs.railTasks,
 						prs: refs.railPRs,
 						notes: refs.railNotes,
 						schedules: refs.railSchedules,
@@ -650,14 +651,6 @@ export function Intro({
 					) : (
 						<>
 							<div ref={refs.projects} className={s.projectsArea}>
-								<div
-									ref={refs.allProjects}
-									className={s.allProjects}
-									data-active={step === 'tasks'}>
-									<Glyph name="tasks" size={14} />
-									<span>{tr('All projects')}</span>
-									<Glyph name="folder" size={15} />
-								</div>
 								<div className={s.projects}>
 									{project ? (
 										<>

@@ -150,7 +150,7 @@ half-pixel `--hair` under it.
 - **Narrow panel.** Below 360 px the chip shows only its glyph; above that, while the full row does not fit, its name
   shortens with an ellipsis before the row scrolls, so the row's last control stays in view. On the Diff tab the panel never gets narrower than its
   one-row header measured in the app (font and locale change it); the minimum is the widest header among the modes
-  already opened, and an open search field does not change it. Files and PR tabs keep a 200 px minimum.
+  already opened, and an open search field does not change it. Files and the PR page keep a 200 px minimum.
 - **Overflow.** When the header is wider than the panel, the row scrolls horizontally (wheel or trackpad, no visible
   scrollbar, the shared `ui/use-tab-strip` behaviour); controls never shrink or overlap. The open search field spans the
   whole header and does not scroll.

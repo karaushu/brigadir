@@ -63,14 +63,10 @@ import {
 } from './ui/Sheet';
 import { SheetBranches, type SheetSwitches } from './SheetBranches';
 import { commitFirst } from './BranchPicker';
-import { Glyph, GaugeGlyph } from './ui/Glyph';
+import { AutonomyPopup } from './AutonomyPopup';
+import { Glyph } from './ui/Glyph';
 import { autonomyNeedsWorktree, type AutonomyLevel } from '@brigadir/core';
-import {
-	autonomyChoices,
-	autonomyFallback,
-	autonomyGaugeShare,
-	autonomyLevelName,
-} from './autonomy-ui';
+import { autonomyFallback } from './autonomy-ui';
 import { OptionIcon, optionChoices } from './ui/OptionIcon';
 import { Popover } from './ui/Popover';
 import { ScheduleEditor, type ScheduleTiming } from './ui/ScheduleEditor';
@@ -99,8 +95,6 @@ function initialTiming(when: When, now = Date.now()): ScheduleTiming {
 
 /** spec/tasks#sheet-rail: a git ref in a list is mono 11.5, as in the field. */
 const refStyle = { fontFamily: 'var(--mono-family)', fontSize: 'var(--text-11-5)' };
-/** spec/autonomy#task-level: the popup's value of `As in Settings` — the task follows the global level. */
-const autonomySettingsValue = 'settings';
 export function NewTask({
 	projectId,
 	projectName,
@@ -414,11 +408,6 @@ export function NewTask({
 	// spec/autonomy#worktree: a level whose pull request is the agent's runs in a worktree (one rule with the host, `autonomyNeedsWorktree`).
 	const levelNeedsWorktree = (level: AutonomyLevel | null) =>
 		autonomyNeedsWorktree(level ?? globalAutonomy.level, globalAutonomy.custom);
-	// spec/autonomy#worktree: `As in Settings` names the level the task gets — Custom before its table runs as Off, and without a git
-	// repository a level that needs a worktree runs at Light (its move fails).
-	const globalLevel: AutonomyLevel =
-			globalAutonomy.level === 'custom' && !globalAutonomy.custom ? 'off' : globalAutonomy.level,
-		settingsLevel: AutonomyLevel = noGit && levelNeedsWorktree(null) ? 'light' : globalLevel;
 	function pickRole(id: string | null) {
 		setRoleId(id);
 		const template = roles.find((item) => item.id === id);
@@ -572,8 +561,7 @@ export function NewTask({
 		!launchFixed && !noGit && levelNeedsWorktree(level) && current.isolation !== 'worktree'
 			? { ...current, isolation: 'worktree' as const }
 			: null;
-	const chooseAutonomy = (value: string) => {
-		const level = value === autonomySettingsValue ? null : (value as AutonomyLevel);
+	const chooseAutonomy = (level: AutonomyLevel | null) => {
 		setAutonomyLevel(level);
 		const isolated = launch && isolateForLevel(level, launch);
 		if (isolated) setLaunch(isolated);
@@ -1279,48 +1267,14 @@ export function NewTask({
 										<div data-sheet-label-row data-size="s">
 											<SheetLabel>{t(locale, 'Autonomy')}</SheetLabel>
 										</div>
-										<PopupMarks.Provider value>
-											<Popup
-												filled
-												label={t(locale, 'Autonomy')}
-												align="end"
-												value={autonomy ?? autonomySettingsValue}
-												header={{ title: t(locale, 'Autonomy'), locale }}
-												options={[
-													{
-														value: autonomySettingsValue,
-														label: t(locale, 'As in Settings · {level}').replace(
-															'{level}',
-															autonomyLevelName(locale, settingsLevel)
-														),
-														icon: (
-															<GaugeGlyph
-																size={14}
-																share={autonomyGaugeShare(settingsLevel, globalAutonomy.custom)}
-															/>
-														),
-													},
-													...autonomyChoices(globalAutonomy.custom).map((level) => ({
-														value: level,
-														label: autonomyLevelName(locale, level),
-														icon: (
-															<GaugeGlyph
-																size={14}
-																share={autonomyGaugeShare(level, globalAutonomy.custom)}
-															/>
-														),
-														...(noGit && levelNeedsWorktree(level)
-															? {
-																	disabled: true,
-																	description: t(locale, 'Needs a Git repository.'),
-																}
-															: {}),
-													})),
-												]}
-												onChange={chooseAutonomy}
-												disabled={!launch}
-											/>
-										</PopupMarks.Provider>
+										<AutonomyPopup
+											locale={locale}
+											level={autonomy}
+											global={globalAutonomy}
+											noGit={noGit}
+											disabled={!launch}
+											onChange={chooseAutonomy}
+										/>
 									</SheetGroup>
 								)}
 								{brigadir ? null : (

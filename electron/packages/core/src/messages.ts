@@ -5519,15 +5519,18 @@ const uk = {
 	'This bot is not allowed to start tasks.': 'Цьому боту не дозволено запускати задачі.',
 	'This bot does not work in this project.': 'Цей бот не працює в цьому проєкті.',
 	'This task waits for your approval.': 'Ця задача чекає на твоє схвалення.',
-	// spec/task-window#overview
-	'Task view': 'Вигляд задачі',
+	// spec/task-window#panel-status
 	'Waits for you': 'Чекає на тебе',
 	'less than a minute': 'менше хвилини',
 	'Who is reviewing': 'Хто ревʼює',
-	'What was done': 'Що зроблено',
-	'Agent’s last words': 'Останні слова агента',
 	'After the merge': 'Після мерджу',
-	'The agent has not answered yet.': 'Агент ще не відповів.',
+	'No isolation, in the project folder': 'Без ізоляції, у папці проєкту',
+	'Open plan': 'Відкрити план',
+	'Open pull request': 'Відкрити pull request',
+	'Open comments': 'Відкриті коментарі',
+	'Open the comments': 'Відкрити коментарі',
+	'Answer in the chat': 'Відповідь чекають у чаті',
+	Spent: 'Витрачено',
 	'This task has no plan.': 'У цій задачі немає плану.',
 	'Steps done: {n}': 'Виконано кроків: {n}',
 	'#{n} into {base}': '#{n} у {base}',
@@ -6514,25 +6517,6 @@ export function isMessageKey(value: string): value is MessageKey {
 }
 export function t(locale: Locale, key: MessageKey): string {
 	return locale === 'uk' ? uk[key] : (english[key] ?? key);
-}
-/** spec/sidebar#task-grouping: «1 waiting for you», «1 чекає на тебе», «4 чекають на тебе» (rule 9: four uk forms). */
-export function waitingForYouCount(locale: Locale, count: number): string {
-	const form = new Intl.PluralRules(locale).select(count);
-	const forms =
-		locale === 'uk'
-			? {
-					one: 'чекає на тебе',
-					few: 'чекають на тебе',
-					many: 'чекають на тебе',
-					other: 'чекають на тебе',
-				}
-			: {
-					one: 'waiting for you',
-					few: 'waiting for you',
-					many: 'waiting for you',
-					other: 'waiting for you',
-				};
-	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
 }
 /** spec/appearance#evolution-redesign: «2 changed» above Customize per action; Ukrainian agrees with «дія» in four forms (rule 9). */
 export function changedActionCount(locale: Locale, count: number): string {

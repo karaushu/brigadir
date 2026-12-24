@@ -513,11 +513,6 @@
 .conversation > .error {
 	padding-inline: max(20px, calc((100% - var(--conversation-column-width)) / 2 + 20px));
 }
-/* spec/task-window#overview: Overview · Chat over the column. */
-.views {
-	flex: none;
-	padding: 8px 16px;
-}
 .returnLink {
 	width: 100%;
 	max-width: var(--conversation-column-width);

@@ -577,7 +577,7 @@ the person's checkout.
   (`ui/PopupClose`, rule 14) whose first item is `As in Settings · <level>` — the level the task gets
   ([Worktree](#worktree)) — then the levels (Custom when the table exists). Not remembered per project. Schedules have
   the same group; Continue in a new task takes the task's level.
-- **A running task:** the task context menu's `Board` group has `Autonomy` with the same items as radio items
+- **An existing task:** `Details` of the panel's [Status](task-window.md#panel-status) has the same popup, and the task context menu's `Board` group has `Autonomy` with the same items as radio items
   ([Task context menu](sidebar.md#task-menu)).
 - **Where the level shows:** the chat's first row of a task with its own level reads `autonomy <level>`, from the
   `autonomy.level` with `start: true` journaled when the task was created (a CLI task, a checker and a main-tree task

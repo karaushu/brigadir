@@ -343,7 +343,7 @@ export function Segments({
 }: {
 	size?: ControlSize;
 	/** spec/pull-requests-and-ci#pr-queue: tabs with an accent line under the chosen one, as tall as their row (Tasks · Pull requests on the project screen). */ underline?: boolean;
-	/** spec/task-window#panel: the capsule fills its row and the segments share it evenly (the panel's Files · Changes · PR). */ stretch?: boolean;
+	/** spec/task-window#panel: the capsule fills its row and the segments share it evenly (the panel's tabs). */ stretch?: boolean;
 	/** Allow labels of different lengths to share a constrained row. */
 	fitLabels?: boolean;
 	/** Each segment carries `data-<optionAttribute>="<value>"` — a stable hook for the host and the tests (`data-panel-tab`). */ optionAttribute?: string;

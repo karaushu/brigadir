@@ -11,10 +11,9 @@ requests, Notes, Schedules) and carries the global tools (notifications, Remote,
 ```
 ┌rail┬─ strip (traffic lights · toggle) ─────────┐  ← one 48 px strip, --hair hairline under rail and list
 │ ▦  │ [Filter tasks ………………]  [▭|☰]  [≡]          │  ← text filter, grouping, «Filter by status»
-│ ⑂  │ ▦ All projects         (!2)  ⌂3  [+📁]       │  ← 36 px row: all-projects board, waiting, archive, add project
-│ ✎  │ ──────────────────────────────────────────── │  ← --hair line over every project
-│ ◷  │ ◼ web-app                  (!2)  ⌂3   +      │  ← 40 px project header; on hover ◼ becomes ⌄
-│    │  In progress · 2                             │  ← section heading
+│ ⑂  │ ──────────────────────────────────────────── │  ← --hair line over every project
+│ ✎  │ ◼ web-app                  (!2)  ⌂3   +      │  ← 40 px project header; on hover ◼ becomes ⌄
+│ ◷  │  In progress · 2                             │  ← section heading
 │    │  ! Fix kit Button focus ring        ●  ✱     │  ← task row: glyph · title · tail
 │    │    Permission · git push                     │     activity line (live tasks)
 │    │    ⑂ brigadir/kit-focus   +12 −3  #503 👁    │     tree line
@@ -51,9 +50,9 @@ Everything in the list stands on one grid, so nothing looks shifted (measured fr
 
 | Line | Value |
 | --- | --- |
-| Content edge | 12 px from both edges; rounded controls (filter field, `All projects`, the crew card) start 8 px in |
-| Glyph column | centre at 23 px: `All projects`, the project tile, task, completed and crew glyphs |
-| Text column | 41 px: project names, task titles, `All projects`, completed titles; `Completed · N` starts on the glyph column (15 px) |
+| Content edge | 12 px from both edges; rounded controls (filter field, `Add a project…`, the crew card) start 8 px in |
+| Glyph column | centre at 23 px: `Add a project…`, the project tile, task, completed and crew glyphs |
+| Text column | 41 px: project names, task titles, `Add a project…`, completed titles; `Completed · N` starts on the glyph column (15 px) |
 | Right edge | every trailing glyph ends 12 px from the right edge: provider, `+`, archive, age, `Filter by status`; inside the crew card everything trailing (count, chevron glyph, worker providers) ends 11 px from the card's edge |
 | Project header | 40 px, the 22 px tile centred: 9 px above and below |
 
@@ -127,7 +126,9 @@ pointer travels along the rail. No stripes or borders.
 - Shortcuts are `View` menu items (commands `section-tasks`, `section-prs`, `notes`, `schedules`, `section-bots`, `section-todo`, `section-slack`); ☰ on Windows/Linux has
   the same items.
 - A module that is off (Pull requests, Notes, Schedules, Todo, Slack) removes its tile; the other shortcuts do not shift.
-- Clicking the open section's tile, or pressing its shortcut again, hides/shows the sidebar. Another section's tile shows
+- <a id="all-projects"></a>`Tasks` also leads to [all projects](projects-and-board.md#all-projects): with Tasks open, its tile or shortcut shows
+  their screen in place of a task or one project's screen. The sidebar has no row for it.
+- Clicking the open section's tile, or pressing its shortcut again (for `Tasks`, on the screen of all projects), hides/shows the sidebar. Another section's tile shows
   the sidebar with that section.
 - `Pull requests` shows the queue of all projects, or of the one its filter names. What Tasks showed (a task or a
   project board) is remembered and restored on return to Tasks. Opening a task from anywhere (⌘J, a notification) while
@@ -164,17 +165,15 @@ Popovers from the foot open with `Popover side="right"`: 12 px right of the tile
 ## Tasks section
 
 <a id="filter-row"></a>
-### Filter row and «All projects»
+### Filter row
 
 - The row is M (28 px, `data-size="m"`), padding `0 8px 6px`, the same in every section.
 - `Filter tasks` — shared `ui/SearchField`, always visible. `View ▸ Filter tasks` (`⌥⌘⇧F`, command `sidebar-filter`;
   `Ctrl+Alt+Shift+T` on Windows/Linux) shows the sidebar and focuses and selects the field. In the field, Esc clears the
   text; Esc on an empty field moves focus to the main area. `⌘F` stays the find of the focused surface.
 - [Task grouping](#task-grouping) and the `Filter by status` button beside it — see [Status filter](#status-filter).
-- `All projects` row, 36 px, margin `2px 8px 10px`, radius 8, glyph 16, text 13.5 / 500, its tail 6 px from the row's right
-  edge: whole-row hover `--hover`, selected `--sel` while the all-projects board is open.
-  Its tail: the [waiting pill](#task-grouping), the archive counter (opens the Archive window for all
-  projects) and `Add a project…` (folder-plus).
+- <a id="add-project"></a>`Add a project…` (folder-plus) is the last row under the list, in both groupings: 36 px, radius 8, 13.5 / 400 `--fg2`, hover over the
+  whole row.
 - `Add a project…` adds the folder to the persisted project list and selects it; adding an already listed project just
   selects it. Several open projects are the normal case, not a mode.
 
@@ -188,11 +187,8 @@ the sidebar's smallest width.
 
 - `By project` (default): project groups, each with its own [sections](#task-sections).
 - `Together`: one set of sections with the tasks of every project; no project groups. A row carries its project's name in the title
-  line, before the provider glyph (11 px, `--fg3`, at most 38 % of the line). `All projects` and its `Add a project…` stay above.
+  line, before the provider glyph (11 px, `--fg3`, at most 38 % of the line).
 - The choice is one for the app and persists (`grouping` in `sidebar.json`).
-- The waiting pill in the `All projects` row is the amber mark and a count, named `N waiting for you`. It counts the live tasks in
-  `needs-you` across projects and is absent at zero. A click sets the [status filter](#status-filter) `Needs you`, a second
-  click clears it; pressed, it has an `--amber` ring.
 
 <a id="hierarchy"></a>
 ### Hierarchy
@@ -207,7 +203,7 @@ ordinary task. Repos are not parents of tasks (a task spans several repos), so t
 | --- | --- |
 | Group | no frame and no fill: a half-pixel `--hair` line over every project across the full width, 8 px under the last row of an open project, none under a collapsed one; the last project, collapsed, has the same line under it; rows and their hover run edge to edge |
 | Header | 40 px, padding `0 7px 0 12px`, gap 7, name 14 / 600 `--fg`. The name button stretches over the whole header, so the empty space opens the project board too; whole-row hover `--hover` |
-| Selected header | `--sel` when that project's board is open and no task is (the same fill as `All projects`); hover does not remove it. Opening a task removes it: there is one selection in the sidebar |
+| Selected header | `--sel` when that project's board is open and no task is ; hover does not remove it. Opening a task removes it: there is one selection in the sidebar |
 | Project tile | 22 px, radius 6 (`ProjectIcon` size 22) |
 | Chevron | no chevron at rest. Under the pointer anywhere on the header, or with keyboard focus on it, the tile shows the chevron in its place: the `Expand project` / `Collapse project` button lies over the tile, drawn as the tile's own tone (`--project-tone` 16 %) with the chevron in the tone, and fades in with `--motion-fast`; the glyph rotates −90° when collapsed (`--motion-travel`). A click on the tile folds the project |
 | Project icon | the picker opens from `Project icon…` in the project menu, or with Enter on the tile's own button (`Project icon · {project}`), which keyboard focus still reaches; while the agent picks, a spinner stands in the tile and `Picking an icon…` replaces the archive counter and `+`. See [Project icon](projects-and-board.md) |
@@ -506,7 +502,7 @@ scroll or resize before the second elapses cancels the timer. Untruncated rows n
 
 - Selection is the soft fill alone — `--sel` — with no accent border (the 1 px border stays transparent, so sizes do not
   change). Selection wins over every other row fill.
-- There is one selection in the sidebar: a task row, a project header (its board) or `All projects`.
+- There is one selection in the sidebar: a task row, or a project header (its board); neither while the screen of all projects is open.
 - Hover covers the same area as selection (whole row, including the empty space); nested buttons sit above with their
   own hover; rows reach both edges of the list with no empty padding beside them.
 

@@ -4,17 +4,21 @@ import { isPlanApproval, planApprovalText, planTitle } from './plan-approval';
 import type { EventRecord } from './session';
 import type { PullRequestDetail } from './pull-requests';
 import type { TaskPR } from './pr-stage';
-import type { AgentTask } from './workspace';
+import { isPRAgent, type AgentTask } from './workspace';
 
-/** spec/task-window#overview: a finished task and one with an open pull request open on the Overview, the rest on the chat. */
-export function opensOnOverview(task: AgentTask): boolean {
+/**
+ * spec/task-window#panel-status: a finished task and one with an open pull request open with the panel on Status; a crew's
+ * worker, an agent of a pull request and a read-only agent do not.
+ */
+export function opensOnStatus(task: AgentTask): boolean {
+	if (task.crewTaskId || task.readOnlyAgent || isPRAgent(task)) return false;
 	return (
 		task.status === 'completed' ||
 		(task.status === 'done' &&
 			Object.values(task.pullRequests ?? {}).some((ref) => ref.state === 'OPEN'))
 	);
 }
-/** spec/task-window#overview-status: a line of the Status list; `next` — still ahead. */
+/** spec/task-window#task-way: a line of the Status list; `next` — still ahead. */
 export type TaskMoment = {
 	phase: 'progress' | 'awaiting' | 'reviewing' | 'completed';
 	state: 'passed' | 'now' | 'next';
@@ -25,7 +29,7 @@ const earliest = (times: readonly (string | undefined | null)[]) =>
 	times.filter((at): at is string => !!at && Number.isFinite(Date.parse(at))).sort()[0] ?? null;
 
 /**
- * spec/task-window#overview-status: work until the pull request opened, waiting until somebody else said something in it, review
+ * spec/task-window#task-way: work until the pull request opened, waiting until somebody else said something in it, review
  * until the merge. Without a pull request only the work and the end stand.
  */
 export function taskTimeline(
@@ -97,13 +101,13 @@ export function taskTimeline(
 	];
 }
 
-/** spec/task-window#overview-plan: the plan a task goes by, as Markdown to read. */
+/** spec/task-window#status-plan: the plan a task goes by, as Markdown to read. */
 export type TaskPlan = {
 	title: string;
 	text: string;
 	/** `draft` — a document or a request nobody answered; `steps` — the agent's checklist, when it wrote no plan. */
 	state: 'waiting' | 'approved' | 'revision' | 'draft' | 'steps';
-	/** Of `steps`. */ done?: number;
+	/** The agent's checklist: of `steps`, or written after the plan. */ done?: number;
 	total?: number;
 };
 const crewPlanText = (summary: string, parts: readonly CrewPlanPart[]) =>
@@ -121,26 +125,28 @@ const stepsText = (entries: readonly PlanEntry[]) =>
 		})
 		.join('\n');
 
-/** spec/task-window#overview-plan: the last plan presented or written in the session, else its last checklist, else null. */
+/** spec/task-window#status-plan: the last plan presented or written in the session, else its last checklist, else null. */
 export function taskPlan(records: readonly EventRecord[]): TaskPlan | null {
 	type Found = TaskPlan & { id: string; allow?: readonly string[]; summary?: string };
 	let plan: Found | null = null,
-		steps: readonly PlanEntry[] = [];
+		steps: readonly PlanEntry[] = [],
+		/** The checklist came after the plan, so it counts its steps. */ follows = false;
 	for (const { seq, event } of records)
 		switch (event.kind) {
 			case 'permission.requested': {
 				if (!isPlanApproval(event.request)) break;
 				const text = planApprovalText(event.request, records, seq);
-				if (text)
-					plan = {
-						id: event.request.id,
-						title: planTitle(text),
-						text,
-						state: 'waiting',
-						allow: event.request.options
-							.filter((option) => option.kind.startsWith('allow'))
-							.map((option) => option.id),
-					};
+				if (!text) break;
+				follows = false;
+				plan = {
+					id: event.request.id,
+					title: planTitle(text),
+					text,
+					state: 'waiting',
+					allow: event.request.options
+						.filter((option) => option.kind.startsWith('allow'))
+						.map((option) => option.id),
+				};
 				break;
 			}
 			case 'permission.resolved':
@@ -152,6 +158,7 @@ export function taskPlan(records: readonly EventRecord[]): TaskPlan | null {
 				break;
 			case 'crew.plan.requested': {
 				const text = crewPlanText(event.plan.summary, event.plan.parts);
+				follows = false;
 				plan = {
 					id: event.plan.id,
 					title: planTitle(text),
@@ -168,26 +175,34 @@ export function taskPlan(records: readonly EventRecord[]): TaskPlan | null {
 				}
 				break;
 			case 'plan.document':
-				if (event.text.trim())
-					plan = {
-						id: event.planId,
-						title: planTitle(event.text),
-						text: event.text,
-						state: 'draft',
-					};
+				if (!event.text.trim()) break;
+				follows = follows && plan?.id === event.planId;
+				plan = {
+					id: event.planId,
+					title: planTitle(event.text),
+					text: event.text,
+					state: 'draft',
+				};
 				break;
 			case 'plan.removed':
 				if (plan?.state === 'draft' && plan.id === event.planId) plan = null;
 				break;
 			case 'plan.changed':
 				steps = event.entries;
+				follows = true;
 				break;
 			case 'host.stopped':
 				if (plan?.state === 'waiting') plan.state = 'draft';
 		}
-	if (plan) return { title: plan.title, text: plan.text, state: plan.state };
-	if (!steps.length) return null;
 	const { done, total, current, next } = planSummary(steps);
+	if (plan)
+		return {
+			title: plan.title,
+			text: plan.text,
+			state: plan.state,
+			...(follows && total ? { done, total } : {}),
+		};
+	if (!steps.length) return null;
 	return {
 		title: current ?? next ?? steps.at(-1)!.text,
 		text: stepsText(steps),

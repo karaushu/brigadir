@@ -1,4 +1,5 @@
 import { _electron as electron, expect, test } from '@playwright/test';
+import { openAllProjects } from './repos';
 import { mkdtemp, mkdir, writeFile, rm, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -182,7 +183,7 @@ test('opt-in next-prompt hints consume one disposable call, cancel the process o
 		await composer.focus();
 		await page.keyboard.press('Escape');
 		await expect(composer).not.toHaveAttribute('data-ghost', 'generated');
-		await page.locator('aside').getByRole('button', { name: 'All projects', exact: true }).click();
+		await openAllProjects(page);
 		await row.click();
 		await page.waitForTimeout(700);
 		await expect(composer).not.toHaveAttribute('data-ghost', 'generated');
@@ -195,7 +196,7 @@ test('opt-in next-prompt hints consume one disposable call, cancel the process o
 			.poll(async () => (await events()).filter((event) => event.event === 'prompt').length)
 			.toBe(4);
 		const switching = (await events()).filter((event) => event.event === 'prompt').at(-1)!.pid;
-		await page.locator('aside').getByRole('button', { name: 'All projects', exact: true }).click();
+		await openAllProjects(page);
 		await expect
 			.poll(async () =>
 				(await events()).some((event) => event.event === 'terminated' && event.pid === switching)

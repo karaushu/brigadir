@@ -137,16 +137,57 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
-	padding: 0 10px 0 18px;
+	padding: 0 10px 0 0;
 	box-shadow: inset 0 -0.5px 0 var(--hair);
 }
 .toolbar strong {
 	font-size: var(--text-13);
 	font-weight: 600;
 }
-.toolbar span {
-	font-size: var(--text-12);
+.toolbar small {
+	font-size: var(--text-11-5);
 	color: var(--fg2);
+}
+/* spec/task-window#toolbar: the task's name over what it is about, search at the chat column's end; the tabs stand over the work area. */
+.toolbarHead {
+	flex: none;
+	align-self: stretch;
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	min-width: 0;
+	box-sizing: border-box;
+	padding: 0 10px 0 18px;
+	box-shadow: inset -0.5px 0 0 var(--line);
+	color: var(--fg2);
+}
+.toolbarHead[data-columns='3'] {
+	width: calc(100% * 0.85 / 3);
+}
+.toolbarHead > span {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+}
+.toolbarHead :is(strong, small) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.toolbarHead strong {
+	color: var(--fg);
+}
+.toolbarHead > svg {
+	flex: none;
+}
+.tabs {
+	flex: 1 1 0;
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 4px;
+	overflow: hidden;
 }
 .grid {
 	flex: 1;
@@ -196,35 +237,20 @@
 	font-weight: 500;
 	color: var(--fg);
 }
-.column h4 code {
-	height: 26px;
-	padding: 0 8px;
-	border-radius: 7px;
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
+/* The path of the open file: its folder in --fg2, the name 500. */
+.column h4[data-path] {
+	padding: 0 14px;
+	gap: 0;
+}
+.column h4[data-path] > span {
 	font-weight: 400;
-	font-size: var(--text-12);
-	color: var(--fg2);
-	font-family: var(--ui-family);
-}
-/* The chosen tab: --tint2, 500, --fg; its × in --fg3. */
-.column h4 code[data-on] {
-	background: var(--tint2);
-	font-weight: 500;
-	color: var(--fg);
-}
-.column h4 code > svg {
-	flex: none;
 	color: var(--fg2);
 }
-.column h4 code > svg:last-child:not(:first-child) {
-	margin: 0 -1px 0 4px;
-	color: var(--fg3);
-}
-/* spec/task-window-workspace#two-columns: in three columns the chat column has no strip — the conversation starts at the top. */
-.column:first-child > h4:not([data-tabbed]) {
-	display: none;
+/* The panel's tabs stand without a line; the row under them has one. */
+.column h4[data-panel] {
+	height: 44px;
+	padding: 0 8px;
+	box-shadow: none;
 }
 /* Chat: GUI, CLI or the foreman's chat */
 .gui,
@@ -242,9 +268,6 @@
 		opacity 0.45s ease,
 		transform 0.55s var(--motion-ease),
 		filter 0.45s ease;
-}
-.column > h4[data-tabbed] ~ :is(.gui, .cli, .crewChat) {
-	top: 38px;
 }
 .gui[data-hidden='true'],
 .crewChat[data-hidden='true'] {
@@ -1021,6 +1044,7 @@ del {
 .field > .themes,
 .field > .views,
 .field > .cards,
+.field > [role='radiogroup'],
 .field > .options {
 	align-self: stretch;
 }
@@ -1043,56 +1067,18 @@ del {
 	display: flex;
 	gap: 12px;
 }
-.themeCard {
-	flex: 1;
-	min-width: 0;
-	height: auto;
-	display: flex;
-	flex-direction: column;
-	align-items: center;
-	gap: 7px;
-	padding: 0;
-	border-radius: 10px;
-	background: none;
-	font-size: var(--text-12);
-	color: var(--fg);
-}
-/* spec/settings-modules-and-onboarding#intro-steps: a choice tile — the preview on a half-pixel --line2, a 1 px --fg3 frame under the pointer,
-   the chosen one a 2 px accent ring behind a 2 px --win gap with its caption 500. */
-.preview {
-	position: relative;
-	width: 100%;
-	height: 64px;
-	border-radius: 10px;
-	box-shadow: 0 0 0 0.5px var(--line2);
-	overflow: hidden;
-	transition: box-shadow 0.26s ease;
-}
-.themeCard[aria-pressed='true'] .preview {
-	box-shadow:
-		0 0 0 2px var(--win),
-		0 0 0 4px var(--accent);
-}
-/* spec/settings-modules-and-onboarding#intro-steps: a card with a preview hovers by its frame in --fg3, without the shared button layer, which would fill
-   the caption under the preview too; the chosen card keeps its accent frame. */
-.themeCard:is(:hover, :active),
 .layoutCard:is(:hover, :active) {
 	background-image: none;
-}
-.themeCard:hover:not([aria-pressed='true']) .preview,
-.layoutCard:hover:not([aria-pressed='true']) {
-	box-shadow: 0 0 0 1px var(--fg3);
 }
 .layoutCard:hover:not([aria-pressed='true']) {
 	box-shadow: inset 0 0 0 1px var(--fg3);
 }
-:is(.themeCard, .theme, .view)[aria-pressed='true'] {
+:is(.theme, .view)[aria-pressed='true'] {
 	font-weight: 500;
 }
-:is(.themeCard, .theme, .view, .layoutCard):focus-visible {
+:is(.theme, .view, .layoutCard):focus-visible {
 	outline: none;
 }
-.themeCard:focus-visible .preview,
 .theme:focus-visible > [data-swatches],
 .view:focus-visible > .viewMini {
 	outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
@@ -1101,51 +1087,6 @@ del {
 .layoutCard:focus-visible {
 	outline: 2px solid color-mix(in srgb, var(--accent) 55%, transparent);
 	outline-offset: 2px;
-}
-.mini {
-	position: absolute;
-	inset: 0;
-	display: flex;
-	background: var(--win);
-}
-.mini > i {
-	width: 30%;
-	background: var(--sb);
-	box-shadow: inset -1px 0 0 var(--sep);
-}
-.mini > span {
-	flex: 1;
-	padding: 12px 0 0 10%;
-	display: flex;
-	flex-direction: column;
-	gap: 6px;
-}
-.mini b {
-	height: 4px;
-	width: 57%;
-	border-radius: 2px;
-	background: var(--fg3);
-}
-.mini b + b {
-	width: 40%;
-}
-/* The lower bar: a 10 px --tint2 block at the foot of the preview. */
-.mini > span::after {
-	content: '';
-	margin-top: 10px;
-	width: 66%;
-	height: 10px;
-	border-radius: 4px;
-	background: var(--tint2);
-}
-.mini[data-half='true'] {
-	clip-path: polygon(58% 0, 100% 0, 100% 100%, 30% 100%);
-}
-.mini[data-half='true'] > i {
-	box-shadow: none;
-}
-.mini[data-half='true'] b {
-	display: block;
 }
 /* A task layout card: --tint, radius 11, 9 / 10 in, the glyph on a 34 px --card tile; chosen — --accent-soft in a 1.5 px accent ring. */
 .layoutCard {
@@ -2205,12 +2146,12 @@ del {
 	align-self: stretch;
 }
 /* spec/settings-modules-and-onboarding#intro-remote: the modules in the window from the Modules step on — the project command and «Tools» in the toolbar,
-   the browser and simulator tabs beside the file, Files · Changes · PR over the changes. */
+   the browser and simulator tabs beside the file. */
 .toolbar .toolbarTools {
-	margin-left: auto;
+	flex: none;
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	gap: 4px;
 	font-size: var(--text-13);
 	color: var(--fg);
 }
@@ -2247,20 +2188,51 @@ del {
 	border-radius: 14px;
 	color: var(--fg2);
 }
-.toolbar .toolMenu > svg:last-child {
+/* spec/task-window-workspace#layout-switch: the layout capsule at the toolbar's end. */
+.layoutSwitch {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 28px;
+	margin-left: 4px;
+	padding: 0 9px;
+	border-radius: 9px;
+	background: var(--tint);
+	color: var(--fg);
+}
+.layoutSwitch > svg:last-child {
 	color: var(--fg3);
 }
-.column h4 code.tab {
+.toolbar .toolMenu > svg:last-child:not(:first-child) {
+	color: var(--fg3);
+}
+.tab {
 	flex: none;
+	height: 28px;
+	padding: 0 9px;
+	border-radius: 8px;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
 	white-space: nowrap;
+	font-family: var(--ui-family);
+	font-size: var(--text-12);
+	color: var(--fg2);
 	animation: rise 0.5s var(--motion-ease) both;
 }
-/* spec/task-window-workspace#two-columns: the pinned Chat tab of two columns — the chosen tab in the text colour, a divider before the file tabs. */
-.column h4 code.tab[data-on] {
+/* The chosen tab: --tint2, 500, --fg; its × in --fg3. */
+.tab[data-on] {
+	background: var(--tint2);
+	font-weight: 500;
+	color: var(--fg);
 	animation: none;
 }
-.column h4[data-tabbed] {
-	gap: 6px;
+.tab > svg {
+	flex: none;
+}
+.tab > svg:last-child:not(:first-child) {
+	margin-left: 4px;
+	color: var(--fg3);
 }
 .tabSep {
 	flex: none;
@@ -2283,7 +2255,7 @@ del {
 .layoutCard[aria-pressed='true'] .layoutGlyph {
 	color: var(--accent);
 }
-/* The panel's Files · Changes · PR in the sample: the stretched capsule of the task panel, 24 px segments in a 2 px --tint track. */
+/* The panel's Status · Files · Changes in the sample: the stretched capsule of the task panel, 24 px segments in a 2 px --tint track. */
 .panelSeg {
 	flex: 1;
 	display: flex;
@@ -2299,6 +2271,8 @@ del {
 	display: flex;
 	align-items: center;
 	justify-content: center;
+	gap: 5px;
+	min-width: 0;
 	border-radius: 7px;
 	font-size: var(--text-12);
 	font-weight: 500;
@@ -2308,21 +2282,6 @@ del {
 	background: var(--segment-on);
 	color: var(--fg);
 	box-shadow: var(--segment-on-shadow);
-}
-.sum {
-	margin-left: 8px;
-	font-weight: 400;
-	font-size: var(--text-11);
-	color: var(--fg2);
-	letter-spacing: 0;
-}
-.sum ins {
-	color: var(--green);
-	text-decoration: none;
-}
-.sum del {
-	color: var(--red);
-	text-decoration: none;
 }
 /* spec/settings-modules-and-onboarding#intro-remote, spec/sidebar#section-rail: the Remote tile at the foot of the rail, where RemoteChrome places it; it rises in once access is on. */
 /* spec/sidebar#rail-foot: a foot tile the spotlight measures. */

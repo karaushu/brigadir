@@ -98,6 +98,20 @@
 	font-weight: 500;
 	white-space: nowrap;
 }
+.countsButton {
+	all: unset;
+	position: relative;
+	z-index: 1;
+	margin: -3px -5px;
+	padding: 3px 5px;
+	border-radius: 6px;
+}
+.countsButton:hover {
+	background: var(--tint2);
+}
+.countsButton:focus-visible {
+	box-shadow: var(--ring-soft);
+}
 .counts {
 	flex: none;
 	font-family: var(--mono-family);

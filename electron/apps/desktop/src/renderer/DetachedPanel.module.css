@@ -4,7 +4,7 @@
 	display: flex;
 	flex-direction: column;
 	overflow: hidden;
-	background: var(--bg);
+	background: var(--win);
 	color: var(--fg);
 }
 /* spec/architecture-and-platform#window-frame: the strip drags the window; macOS keeps room for its traffic lights, Windows and Linux for ☰ and the OS buttons. */
@@ -74,7 +74,7 @@
 	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	background: var(--bg);
+	background: var(--win);
 }
 .editorBody {
 	flex: 1;

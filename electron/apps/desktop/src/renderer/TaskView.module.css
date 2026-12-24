@@ -431,73 +431,11 @@
 	color: var(--fg3);
 }
 
-/* spec/diff-and-review#review-popup: «Review comments» on the popover glass (ui/Popover), radius 12: a 42 px header under a hair
-   (the glyph --fg2, the name 13 / 600, the summary 12 --fg3, Esc on the right), a 44 px footer 11.5 --fg3. */
-.reviewDialog {
-	composes: popover from './ui/Popover.module.css';
-	width: min(620px, calc(100vw - 48px));
-	min-width: 0;
-	height: auto;
-	max-height: calc(100vh - 76px);
-	inset: var(--strip-h) auto auto 50%;
-	transform: translateX(-50%);
-	margin: 0;
-	padding: 0;
-	z-index: auto;
-	overflow: hidden;
-	transition: none;
-}
-.reviewDialog[open] {
-	display: flex;
-	flex-direction: column;
-}
-.reviewDialog::backdrop {
-	background: var(--modal-scrim);
-}
-.reviewDialog > header {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 42px;
-	box-sizing: border-box;
-	padding: 0 8px 0 14px;
-	box-shadow: inset 0 -0.5px 0 var(--hair);
-	flex: none;
-}
-.reviewDialog > header > svg {
-	color: var(--fg2);
-	flex: none;
-}
-.reviewDialog h2 {
-	font-size: var(--text-13);
-	font-weight: 600;
-}
-.reviewDialog > header small {
-	color: var(--fg3);
-	font-size: var(--text-12);
-}
-.reviewDialog > header > :last-child {
-	margin-left: auto;
-}
-.reviewActions {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	justify-content: space-between;
-	min-height: 44px;
-	box-sizing: border-box;
-	padding: 0 8px 0 14px;
-	box-shadow: inset 0 0.5px 0 var(--hair);
-	flex: none;
-}
-.reviewActions span {
+/* spec/diff-and-review#review-popup: the keys in the footer of «Review comments» (ui/ModalDialog). */
+.reviewHint {
+	flex: 1;
 	color: var(--fg3);
 	font-size: var(--text-11-5);
-}
-.reviewActions button {
-	display: flex;
-	gap: 5px;
-	align-items: center;
 }
 
 .files h3 {

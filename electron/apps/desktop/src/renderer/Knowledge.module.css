@@ -237,67 +237,19 @@
 	color: var(--red);
 	overflow-wrap: anywhere;
 }
-/* spec/projects-and-board#screen-layout: the rejected proposals and a file hang from under the window header — window colour,
-   radius 14 at the bottom, --pop-shadow; a 46 px head under a half-pixel hair, rows of 44 px between hairs, 16 px in. */
-.dialog {
-	position: fixed;
-	inset: var(--strip-h) 0 auto;
-	margin: 0 auto;
-	box-sizing: border-box;
-	width: min(500px, calc(100vw - 32px));
-	max-height: calc(100vh - 68px);
-	padding: 0 0 8px;
-	border: 0;
-	border-radius: 0 0 14px 14px;
-	background: var(--win);
-	color: var(--fg);
-	box-shadow: var(--pop-shadow);
-	overflow: auto;
-	font-size: var(--text-13);
-	line-height: 18px;
-}
-.dialog[open] {
-	display: flex;
-	flex-direction: column;
-}
-.dialog::backdrop {
-	background: var(--modal-scrim);
-}
-.dialog header {
-	flex: none;
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	height: 46px;
-	padding: 0 12px 0 16px;
-	box-shadow: inset 0 -0.5px 0 var(--hair);
-}
-.dialog h2 {
-	font-size: var(--text-13-5);
-	font-weight: 600;
-	flex: 1;
+/* spec/projects-and-board#screen-layout: the rejected proposals and a file in the shared dialog — rows of 44 px between hairs. */
+.sheet > p {
 	margin: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.dialog > p {
-	margin: 0;
-	padding: 13px 16px 5px;
 	color: var(--fg3);
 }
-.dialog > p[role='alert'] {
+.sheet > p[role='alert'] {
 	color: var(--red);
-}
-.dialog > [role='status'] {
-	padding: 8px 16px 0;
 }
 .rejected {
 	display: flex;
 	align-items: center;
 	gap: 12px;
 	min-height: 44px;
-	padding: 0 12px 0 16px;
 	box-sizing: border-box;
 }
 .rejected + .rejected {
@@ -309,7 +261,7 @@
 	overflow-wrap: anywhere;
 }
 .file {
-	padding: 12px 16px 8px;
+	padding: 0;
 	font: var(--text-12)/19px var(--mono-family);
 	white-space: pre-wrap;
 	overflow-wrap: anywhere;

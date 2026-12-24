@@ -2145,7 +2145,7 @@ export function TriggerCard({
 		};
 		return (
 			<ChatCard
-				glyph="base-task"
+				glyph="tasks"
 				title={t(l, 'A task already covers this.')}
 				actions={
 					<div className={s.buttons} data-size="s">

@@ -21,6 +21,7 @@ import s from './ModalDialog.module.css';
  */
 export function ModalDialog({
 	title,
+	titleHint,
 	locale,
 	close,
 	back,
@@ -43,6 +44,8 @@ export function ModalDialog({
 	/** spec/appearance#dialogs: a hairline under a 12/16 header with a 13/600 name that wraps, a 16 px body
 	 *  that scrolls, a 12/16 footer; the window's side gutter is 32. Rename and the document viewer. */ divided?: boolean;
 	title: string;
+	/** The title's tooltip: a file's full path (spec/projects-and-board#screen-layout). */ titleHint?:
+		string | undefined;
 	/** A sign before the name: the file's icon in the merge view (spec/appearance#evolution-redesign). */ icon?: ReactNode;
 	/** A dim second part after the name (spec/git#commit-dialog: the commit dialog's file count and +N −M). */ note?: ReactNode;
 	/** Controls in the header before `Esc`, of the header's size (rule 16). */ headerExtra?: ReactNode;
@@ -112,7 +115,7 @@ export function ModalDialog({
 						<Glyph name="back" size={14} />
 					</IconButton>
 				)}
-				<h2 id={label}>
+				<h2 id={label} title={titleHint}>
 					{icon && <span className={s.icon}>{icon}</span>}
 					{title}
 					{note && <span className={s.note}>{note}</span>}

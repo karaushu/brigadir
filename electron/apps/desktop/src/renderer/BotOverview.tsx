@@ -36,6 +36,8 @@ import { Button, StatusGlyph } from './ui/Controls';
 import { FoldButton } from './ui/FoldButton';
 import { Banner } from './ui/Banner';
 import { EmptyState } from './ui/EmptyState';
+import { ScreenHead } from './ui/ScreenHead';
+import { TitlebarTools } from './ProjectBoard';
 import { SkeletonRows } from './ui/Loading';
 import { Glyph } from './ui/Glyph';
 import { JointIcon, BotIcon } from './ui/ProjectIcon';
@@ -47,7 +49,6 @@ import { RunFeedback } from './ui/RunFeedback';
 import app from './App.module.css';
 import s from './BotPanel.module.css';
 import w from './BotWindow.module.css';
-import chat from './BrigadirChat.module.css';
 
 type Context = {
 	locale: Locale;
@@ -863,7 +864,11 @@ function StopAll({ locale, bots }: { locale: Locale; bots: readonly BotView[] })
 		</span>
 	);
 }
-export function AllBots({ state, ...context }: Context & { state: BotsState | null }) {
+export function AllBots({
+	state,
+	onSearch,
+	...context
+}: Context & { state: BotsState | null; onSearch(): void }) {
 	const { locale } = context;
 	const bots = state?.bots ?? [];
 	const work = botWork(bots, context.tasks);
@@ -884,13 +889,11 @@ export function AllBots({ state, ...context }: Context & { state: BotsState | nu
 		!work.some((item) => !item.waiting);
 	return (
 		<section className={w.window} aria-label={t(locale, 'All bots')} data-bots-all-screen>
-			<header className={chat.head} data-size="m">
-				<Glyph name="bots" size={16} />
-				<span className={chat.titles}>
-					<strong>{t(locale, 'All bots')}</strong>
-				</span>
+			<ScreenHead
+				title={t(locale, 'All bots')}
+				tools={<TitlebarTools locale={locale} onSearch={onSearch} plain />}>
 				<StopAll locale={locale} bots={bots} />
-			</header>
+			</ScreenHead>
 			<div className={s.scroll}>
 				<div className={s.column + ' ' + s.allColumn}>
 					{!state ? (

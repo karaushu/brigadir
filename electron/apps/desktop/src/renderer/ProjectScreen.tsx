@@ -39,6 +39,7 @@ import { TaskPRBadges, type BoardPR, type useBoardPRs } from './ProjectPRs';
 import { openTaskPR } from './task-state';
 import { Button, IconButton, Segments } from './ui/Controls';
 import { ArchiveScreenButton, archiveTask } from './Archive';
+import { EmptyState } from './ui/EmptyState';
 import { Glyph } from './ui/Glyph';
 import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
 import { SkeletonBoard } from './ui/Loading';
@@ -62,6 +63,7 @@ import {
 	BoardColumns,
 	BoardLimit,
 	ProjectTitlebar,
+	ProjectSectionTitle,
 	ProjectToolbar,
 	TitlebarTools,
 } from './ProjectBoard';
@@ -601,13 +603,7 @@ export function ProjectScreen({
 			</ProjectTitlebar>
 			{/* spec/projects-and-board#screen-layout: the row names the section with its count. */}
 			<ProjectToolbar
-				tabs={
-					<h2 className={s.sectionTitle} data-project-section="tasks">
-						<Glyph name="base-task" size={15} />
-						{t(locale, 'Tasks (section)')}
-						<span className={s.sectionCount}>{String((coordinates ? mine : tasks).length)}</span>
-					</h2>
-				}>
+				tabs={<ProjectSectionTitle locale={locale} count={(coordinates ? mine : tasks).length} />}>
 				{!all && !coordinates && knowledgeCount > 0 && (
 					<Button
 						aria-label={t(locale, 'Project knowledge')}
@@ -728,18 +724,15 @@ export function ProjectScreen({
 					onOpenTask={(task) => useWorkspace.getState().selectTask(task.projectId, task.id)}
 				/>
 			) : !tasks.length && (view === 'route' || !!statusFilter || !!starter) ? (
-				<div className={s.empty}>
-					<Glyph name="chat" size={44} />
-					<h1>{t(locale, statusFilter || starter ? 'No matches' : 'No tasks yet')}</h1>
+				<EmptyState
+					glyph="tasks"
+					title={t(locale, statusFilter || starter ? 'No matches' : 'No tasks yet')}>
 					{!all && !statusFilter && !starter && (
-						<div>
-							<Button appearance="primary" onClick={() => newTask(false)}>
-								{t(locale, 'New task')}
-							</Button>
-							{newTaskKey && <kbd>{newTaskKey}</kbd>}
-						</div>
+						<Button appearance="primary" title={newTaskKey} onClick={() => newTask(false)}>
+							{t(locale, 'New task')}
+						</Button>
 					)}
-				</div>
+				</EmptyState>
 			) : view === 'route' ? (
 				<RouteTable>
 					<RouteHead count={tasks.length} autonomy={autonomy} locale={locale} />

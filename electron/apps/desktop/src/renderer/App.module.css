@@ -212,26 +212,11 @@
 .titlebar button {
 	-webkit-app-region: no-drag;
 }
-.empty {
+.failed {
 	flex: 1;
+	min-height: 0;
 	display: flex;
 	flex-direction: column;
-	align-items: center;
-	justify-content: center;
-	gap: 13px;
-	padding: 40px;
-}
-.empty > svg {
-	color: var(--fg3);
-}
-.empty h1 {
-	font-size: var(--text-15);
-	font-weight: 600;
-}
-.empty p {
-	font-size: var(--text-11);
-	line-height: 1.5;
-	color: var(--fg2);
 }
 /* spec/architecture-and-platform#read-issues: an amber card 12 px in from the main area's edges, a half-pixel amber line
    inside, radius 12. */

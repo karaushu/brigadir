@@ -164,7 +164,7 @@ The detail area shows the project screen when a project or `All projects` is sel
 
 - **One state, the sidebar's.** Cards use the same status icon, status label and running predicate as the sidebar. Only the presentation is duplicated, never the source. Live progress comes from the task model, which journal events update, so the screen polls nothing.
 - **No `+N −M` on cards.** It would cost a git call per task. The unread dot comes from comparing `activitySeq` with `task-reads.json` and costs nothing.
-- **Empty state.** `No tasks yet` with a primary `New task` button and the shortcut beside it in the button's font. Under a status filter it reads `No matches` with no button. The team without a filter has no empty state: its columns say what each is for. Nothing is shown until the disk has been read.
+- **Empty state.** `No tasks yet` (`ui/EmptyState` with the Tasks glyph) and a primary `New task` button with the shortcut in its tooltip. Under a status filter it reads `No matches` with no button. The team without a filter has no empty state: its columns say what each is for. Nothing is shown until the disk has been read.
 - The status filter from the sidebar footer (and its "quiet scheduled runs" toggle) applies to the screen the same way it applies to the sidebar.
 
 <a id="person-tasks"></a>
@@ -352,7 +352,7 @@ Brigadir notices when agents in **different tasks** ask the person the same ques
 ### Proposal card
 
 - The strip sits under the screen's toolbar in both views, for a single project's Tasks section, and not on `All projects`. With proposals present, the toolbar shows a knowledge button with their count. Clicking it expands the first card. Its context menu, and the project context menu's `Project knowledge…`, open `Rejected proposals` (a sheet with `Restore`, S buttons).
-- A card is `--card`, radius 14, `--card-shadow`; its head 12 / 12 / 12 / 14 px in with the `--fg2` glyph, the title 13.5 / 600, the question 12.5 `--fg2`, the note 12 `--fg3`. Expanded, `Show text` turns into an accent-soft `Collapse` and the body stands 42 px in, parts 10 px apart. The rejected-proposals sheet and the file dialog hang under the title strip: 500 wide, the window colour, radius 14 at the bottom, a 46 px head and rows of 44 px between half-pixel hairs.
+- A card is `--card`, radius 14, `--card-shadow`; its head 12 / 12 / 12 / 14 px in with the `--fg2` glyph, the title 13.5 / 600, the question 12.5 `--fg2`, the note 12 `--fg3`. Expanded, `Show text` turns into an accent-soft `Collapse` and the body stands 42 px in, parts 10 px apart. The rejected proposals and the file dialog are the shared dialog (`ui/ModalDialog`), the rows 44 px between half-pixel hairs.
 - **Collapsed**: `Repeated question · N tasks`, the question, the line `Add the answer to the project instructions so future tasks can use it.`, then `Show text`, `Reject` and `Add`. `Add` on a collapsed card expands it and never writes blind.
 - **Expanded**:
   - `Destination`: a filled repo popup (root by default) and an editable `Instruction file` (default `CLAUDE.md`), `At the end of the file` (`· New file` when it does not exist).

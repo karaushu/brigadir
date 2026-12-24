@@ -9,7 +9,8 @@ import {
 } from '@brigadir/core';
 import { Button } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
-import { PopupClose } from './ui/PopupClose';
+import { Banner } from './ui/Banner';
+import { ModalDialog } from './ui/ModalDialog';
 import { TextInput } from './ui/Input';
 import styles from './QuickTask.module.css';
 import { primaryKey } from './ui/primary-key';
@@ -45,9 +46,7 @@ export function QuickTask({
 	more(request: QuickTaskRequest): void;
 	started(task: AgentTask): void;
 }) {
-	const dialog = useRef<HTMLDialogElement>(null),
-		prompt = useRef<HTMLTextAreaElement>(null),
-		previous = useRef<Element | null>(null);
+	const prompt = useRef<HTMLTextAreaElement>(null);
 	const [title, setTitle] = useState(request.title ?? ''),
 		[text, setText] = useState(request.prompt ?? ''),
 		[context, setContext] = useState(request.context ?? []);
@@ -61,9 +60,6 @@ export function QuickTask({
 	const [busy, setBusy] = useState(false),
 		[error, setError] = useState('');
 	useEffect(() => {
-		previous.current = document.activeElement;
-		dialog.current!.showModal();
-		prompt.current?.focus();
 		let active = true;
 		void Promise.all([
 			window.brigadir.readSettings(),
@@ -94,9 +90,6 @@ export function QuickTask({
 				);
 		return () => {
 			active = false;
-			dialog.current?.close();
-			const node = previous.current;
-			if (node instanceof HTMLElement && node.isConnected) node.focus({ preventScroll: true });
 		};
 	}, []);
 	// The PR branch is not the current one: a clean tree switches, a dirty one offers a worktree on the PR branch.
@@ -141,12 +134,16 @@ export function QuickTask({
 		}
 	}
 	return (
-		<dialog
-			ref={dialog}
-			className={styles.sheet}
-			aria-labelledby="quick-task-title"
-			onCancel={(event) => {
-				event.preventDefault();
+		<ModalDialog
+			locale={locale}
+			title={t(locale, 'New quick task')}
+			icon={
+				<span className={styles.sign}>
+					<Glyph name="generate" size={13} />
+				</span>
+			}
+			initialFocus={prompt}
+			close={() => {
 				if (!busy) close();
 			}}
 			onKeyDown={(event) => {
@@ -157,17 +154,29 @@ export function QuickTask({
 					event.preventDefault();
 					void start();
 				}
-			}}>
-			<header className={styles.header}>
-				<Glyph name="generate" size={13} />
-				<h2 id="quick-task-title">{t(locale, 'New quick task')}</h2>
-				<PopupClose
-					locale={locale}
-					close={() => {
-						if (!busy) close();
-					}}
-				/>
-			</header>
+			}}
+			footer={
+				<>
+					<Button
+						variant="ghost"
+						disabled={busy}
+						onClick={() => more({ ...request, title, prompt: text, context })}>
+						{t(locale, 'More options…')}
+					</Button>
+					<span className={styles.space} />
+					<span className={styles.enter} aria-hidden="true">
+						{formatAccelerator('Enter')}
+					</span>
+					<Button
+						appearance="primary"
+						disabled={busy || !agent || !launch || (!text.trim() && !context.length)}
+						onClick={() => {
+							void start();
+						}}>
+						{t(locale, busy ? 'Working…' : 'Start')}
+					</Button>
+				</>
+			}>
 			<TextInput
 				size="l"
 				className={styles.title}
@@ -228,54 +237,38 @@ export function QuickTask({
 				)}
 			</div>
 			{switching && (
-				<p className={styles.note} role="status">
-					<Glyph name="review-warning" size={13} />
-					<span>
-						{t(
-							locale,
-							worktree
-								? 'The main tree has uncommitted changes on {current}, so the task gets a worktree on {branch}.'
-								: 'The main tree switches from {current} to {branch}: the working tree is clean. The branch stays after the task.'
-						)
-							.split(/(\{current\}|\{branch\})/)
-							.map((part, index) =>
-								part === '{current}' ? (
-									<code key={index}>{branch!.current ?? '—'}</code>
-								) : part === '{branch}' ? (
-									<code key={index}>{branch!.branch}</code>
-								) : (
-									part
-								)
-							)}
-					</span>
-				</p>
+				<Banner
+					wrap
+					size="s"
+					tone="warning"
+					title={
+						<>
+							{t(
+								locale,
+								worktree
+									? 'The main tree has uncommitted changes on {current}, so the task gets a worktree on {branch}.'
+									: 'The main tree switches from {current} to {branch}: the working tree is clean. The branch stays after the task.'
+							)
+								.split(/(\{current\}|\{branch\})/)
+								.map((part, index) =>
+									part === '{current}' ? (
+										<code key={index}>{branch!.current ?? '—'}</code>
+									) : part === '{branch}' ? (
+										<code key={index}>{branch!.branch}</code>
+									) : (
+										part
+									)
+								)}
+						</>
+					}
+				/>
 			)}
 			{error && (
 				<p className={styles.error} role="alert">
 					{error}
 				</p>
 			)}
-			<footer className={styles.footer} data-size="l">
-				<Button
-					variant="ghost"
-					disabled={busy}
-					onClick={() => more({ ...request, title, prompt: text, context })}>
-					{t(locale, 'More options…')}
-				</Button>
-				<span className={styles.space} />
-				<span className={styles.enter} aria-hidden="true">
-					{formatAccelerator('Enter')}
-				</span>
-				<Button
-					appearance="primary"
-					disabled={busy || !agent || !launch || (!text.trim() && !context.length)}
-					onClick={() => {
-						void start();
-					}}>
-					{t(locale, busy ? 'Working…' : 'Start')}
-				</Button>
-			</footer>
-		</dialog>
+		</ModalDialog>
 	);
 }
 /** The field under the main tree: «New quick task in <branch>…» opens the sheet (spec/tasks#quick-tasks). */

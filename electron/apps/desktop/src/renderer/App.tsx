@@ -150,6 +150,7 @@ import { CommandEditorHost, useCommandEditor } from './ProjectCommands';
 import { ReviewLaunchHost, openReviewNotes } from './ReviewLaunch';
 import { Kit } from './Kit';
 import { SurfaceBoundary } from './ui/ErrorBoundary';
+import { EmptyState } from './ui/EmptyState';
 import { Glyph } from './ui/Glyph';
 import { StatusIcon, Button, IconButton, Segments } from './ui/Controls';
 import { useNotificationPermission } from './use-notification-permission';
@@ -1942,9 +1943,12 @@ export function App() {
 									{taskPage ? (
 										taskPage
 									) : error ? (
-										<div role="alert" className={styles.empty}>
-											<h1>{t(locale, 'Some data could not be read.')}</h1>
-											<Button onClick={handleRetry}>{t(locale, 'Retry')}</Button>
+										<div role="alert" className={styles.failed}>
+											<EmptyState
+												glyph="review-warning"
+												title={t(locale, 'Some data could not be read.')}>
+												<Button onClick={handleRetry}>{t(locale, 'Retry')}</Button>
+											</EmptyState>
 										</div>
 									) : todoOpen && workspace ? (
 										<SurfaceBoundary surface="project" locale={locale} resetKey="todo">
@@ -1980,6 +1984,7 @@ export function App() {
 											<SuggestionActions.Provider value={suggestionActions}>
 												<AllBots
 													locale={locale}
+													onSearch={() => setSearch('search')}
 													state={bots}
 													tasks={workspace?.tasks ?? []}
 													projects={workspace?.projects ?? []}
@@ -1997,6 +2002,7 @@ export function App() {
 											resetKey={`case-${brigadirRoute.case}`}>
 											<BotCase
 												locale={locale}
+												onSearch={() => setSearch('search')}
 												bots={bots.bots}
 												groups={cases}
 												id={brigadirRoute.case}
@@ -2024,6 +2030,7 @@ export function App() {
 														bots={bots?.bots ?? []}
 														onOpenBot={(id, chat) => useWorkspace.getState().openBot(id, chat)}
 														locale={locale}
+														onSearch={() => setSearch('search')}
 														view={botView}
 														slot={botIndex}
 														chat={brigadirRoute.bot === botView.bot.id ? brigadirRoute.chat : null}
@@ -2168,25 +2175,18 @@ export function App() {
 											/>
 										</SurfaceBoundary>
 									) : (
-										<div className={styles.empty}>
-											<Glyph name="folder" size={44} />
-											<h1>
-												{t(locale, workspace?.projects.length ? 'Select a task' : 'No projects')}
-											</h1>
-											<p>
-												{t(
-													locale,
-													workspace?.projects.length
-														? 'No task is selected.'
-														: 'The workspace is empty.'
-												)}
-											</p>
+										<EmptyState
+											glyph={workspace?.projects.length ? 'tasks' : 'folder'}
+											title={t(
+												locale,
+												workspace?.projects.length ? 'Select a task' : 'No projects'
+											)}>
 											<Button
 												appearance="primary"
 												onClick={() => (activeProject ? showNew(activeProject.id) : addProject())}>
 												{t(locale, activeProject ? 'New task' : 'Open a project…')}
 											</Button>
-										</div>
+										</EmptyState>
 									)}
 									<RemoteWindowState locale={locale} part="card" />
 									<RemoteDialogs locale={locale} />

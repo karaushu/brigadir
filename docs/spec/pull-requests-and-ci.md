@@ -88,7 +88,7 @@ Disabled-state reasons (all shown at once, never only the first): `No origin rem
 <a id="new-pr-dialog"></a>
 ### The `New pull request` dialog
 
-A sheet under the window strip (like `New task`): `--card`, radius 14 at the bottom, `--shadow-modal`, 16 px in; the title 13 / 600 with `Esc`, labels 11.5 / 600 `--fg2`, the repo line mono 11.5, gh's errors red mono 12.5; the footer `data-size="m"` under a half-pixel `--hair`. `Push commits` is the same sheet; `Checks` is a glass popover by its badge (radius 12, `--pop-shadow`).
+The shared dialog (`ui/ModalDialog`): labels 11.5 / 600 `--fg2`, the repo line mono 11.5, gh's errors red mono 12.5. `Push commits` is the same dialog; `Checks` is a [popover](appearance.md#popover-shell) (`ui/Popover`, 400 wide) by the control that opened it.
 
 1. Repo line, then the `From → Into` row ([pickers](#from-into)).
 2. `Title`, `Description` (114 px, resizable) with `Generate` (S row) — one-off call of the `Helper agent`, with an on-the-spot model capsule; prompt in English. Default text follows `From` until edited: the task's own branch → task title + prompt + diff stats; another branch or the main tree → commits of the pair (one commit: its subject and body; several: the branch name in words and the list of subjects). Generation failure: `The description could not be generated. You can edit it and create the PR.`

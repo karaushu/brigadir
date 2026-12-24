@@ -67,6 +67,7 @@ describe('spec/bots#overview', () => {
 	it('shows distinct requests and factual counts since the visit, without waiting work', () => {
 		const html = renderToStaticMarkup(
 			<AllBots
+				onSearch={() => {}}
 				{...props}
 				state={{ bots: [view, { ...view, bot: brigadirBot(null), activity: [] }] }}
 			/>
@@ -85,7 +86,9 @@ describe('spec/bots#overview', () => {
 			startedTasks: [{ projectId: 'p', id: 'a' }],
 			sinceVisit: { replied: 420, failed: 1 },
 		};
-		const html = renderToStaticMarkup(<AllBots {...props} state={{ bots: [historical] }} />);
+		const html = renderToStaticMarkup(
+			<AllBots onSearch={() => {}} {...props} state={{ bots: [historical] }} />
+		);
 		expect(html).toContain('Replied in chat · 420');
 		expect(html).toContain('data-bot-task="a"');
 	});
@@ -149,7 +152,9 @@ describe('spec/bots#overview', () => {
 	});
 	it('renders the localized failure state', () => {
 		expect(
-			renderToStaticMarkup(<AllBots {...props} locale="uk" state={{ error: true, bots: [] }} />)
+			renderToStaticMarkup(
+				<AllBots onSearch={() => {}} {...props} locale="uk" state={{ error: true, bots: [] }} />
+			)
 		).toContain('Не вдалося завантажити ботів.');
 	});
 });
@@ -185,7 +190,9 @@ it('shows a running joint chat even on an empty Overview and only once across bo
 			)
 		).toContain('Review changes');
 	expect(
-		renderToStaticMarkup(<AllBots {...props} state={{ bots }} />).match(/Review changes/g)
+		renderToStaticMarkup(<AllBots onSearch={() => {}} {...props} state={{ bots }} />).match(
+			/Review changes/g
+		)
 	).toHaveLength(1);
 });
 it('shows a ready PR once with both destinations in each language', () => {
@@ -319,6 +326,7 @@ it('shows suggestions on both surfaces, hides Todo actions when off and excludes
 			<SuggestionActions.Provider value={{ todo, start: () => {} }}>
 				<BotOverview {...context} view={data} onTriggers={() => {}} wide={false} />
 				<AllBots
+					onSearch={() => {}}
 					{...context}
 					tasks={[{ id: 'a', title, projectId: 'p', status: 'working' }]}
 					state={{ bots: [data] }}
@@ -342,6 +350,7 @@ it('aggregates only the affected bots in the offline banner', () => {
 	};
 	const html = renderToStaticMarkup(
 		<AllBots
+			onSearch={() => {}}
 			{...props}
 			state={{
 				bots: [
@@ -365,6 +374,7 @@ it('keeps runs from distinct offline intervals in separate banners', () => {
 	};
 	const html = renderToStaticMarkup(
 		<AllBots
+			onSearch={() => {}}
 			{...props}
 			state={{
 				bots: [

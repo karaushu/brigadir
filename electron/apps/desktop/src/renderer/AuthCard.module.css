@@ -1,55 +1,16 @@
-/* spec/agents-and-providers#sign-in-recovery: the sign-in card — waiting, the code, done. The log card's frame (ui/ChatCard): no border,
-   --card-shadow, radius 14; the key in a 30-px amber-soft circle, 12 px from the text. */
-.card {
-	margin: 0 16px 16px;
-	display: flex;
-	gap: 12px;
-	padding: 14px 14px 12px;
-	border: 0;
-	border-radius: 14px;
-	background: var(--card);
-	box-shadow: var(--card-shadow);
-	color: var(--fg);
-}
-.icon {
-	display: flex;
-	align-items: center;
-	justify-content: center;
-	width: 30px;
-	height: 30px;
-	flex: none;
-	border-radius: 50%;
-	background: var(--amber-soft);
-	color: var(--amber);
-}
-.icon[data-waiting] {
-	background: var(--accent-soft);
-}
-.body {
-	flex: 1;
-	min-width: 0;
+/* spec/agents-and-providers#sign-in-recovery: what the sign-in card holds; in the log it is a ui/ChatCard, in the composer chip's popover the
+   text and the actions alone (the popover's header already names the agent). */
+.text,
+.embedded {
+	align-self: stretch;
 	display: flex;
 	flex-direction: column;
-}
-/* The title line is as tall as the circle; the text tucks 4 px under it. */
-.head {
-	display: flex;
-	align-items: center;
-	gap: 8px;
-	min-height: 30px;
-}
-.head strong {
-	font-size: var(--text-13-5);
-	line-height: 19px;
-	font-weight: 600;
+	min-width: 0;
 	color: var(--fg);
 }
-.head small {
-	font-size: var(--text-11-5);
-	color: var(--fg3);
-}
-.body p {
-	margin: -4px 0 0;
+.text p,
+.embedded p {
+	margin: 0;
 	font-size: var(--text-13);
 	line-height: 19px;
 	color: var(--fg2);
@@ -63,12 +24,9 @@
 .space {
 	flex: 1;
 }
-/* spec/appearance#control-scale: the links are M ghost buttons like the Buttons beside them; the outer ones pull their text onto the card's padding line. */
-.actions > .link:first-child {
+/* `Details` pulls its text onto the card's padding line. */
+.link[aria-expanded] {
 	margin-left: calc(var(--c-px) * -1);
-}
-.actions > .link:last-child {
-	margin-right: calc(var(--c-px) * -1);
 }
 .link:not([aria-expanded]) svg {
 	color: var(--fg2);
@@ -106,10 +64,6 @@
 	flex: 1;
 	font-family: var(--mono-family);
 }
-.spin {
-	animation: var(--motion-spinner);
-	transform-origin: 50% 50%;
-}
 .row {
 	margin: 0 16px 12px;
 	display: flex;
@@ -127,19 +81,4 @@
 }
 .done {
 	color: var(--green);
-}
-/* spec/notifications-slack-notes-and-schedules#notice-chips: inside the chip's popover — no card frame; the popover header already names the agent. */
-.card[data-embedded] {
-	margin: 0;
-	padding: 0;
-	border: 0;
-	border-radius: 0;
-	background: transparent;
-	box-shadow: none;
-}
-.card[data-embedded] > .icon {
-	display: none;
-}
-.card[data-embedded] .head strong {
-	display: none;
 }

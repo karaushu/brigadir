@@ -454,9 +454,8 @@ describe('voice-made chats (spec/voice#voice-session, #voice-agent, #voice-trans
 			...over,
 		});
 		cleanupVoice.push(async () => {
-			test.chats.closeAll();
-			// Closing ends a live voice with `voice.closed`, appended a moment later: let it land before the folder goes.
-			await new Promise((done) => setTimeout(done, 100));
+			// Waits for the chats' writes, so none lands in the folder while it goes.
+			await test.chats.dispose();
 			await peer.close();
 			vi.unstubAllEnvs();
 		});

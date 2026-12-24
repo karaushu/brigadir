@@ -100,6 +100,10 @@ before the merge; tests are not skipped or weakened to pass it.
 environment. Host and transport process tests start the built services (`host.cjs` and the relays), so run
 `pnpm build:services` once before running them on their own; `pnpm test` does this for you.
 
+A test waits for a condition, never for a guess of how long the work takes: `expect.poll` and `vi.waitFor` give up after
+10 s (`vitest.config.ts`, `vitest.setup.ts`) and return as soon as the condition holds. Wait for the last step the test
+then checks, not for an earlier one, and stop what still writes to a temporary folder before deleting it.
+
 Do not run a build and tests at the same time: the build copies native modules (`node-pty`) that the host tests load,
 and a host started mid-copy fails.
 

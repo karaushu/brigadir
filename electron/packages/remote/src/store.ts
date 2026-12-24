@@ -359,6 +359,10 @@ export class MachineList {
 		this.machines = this.machines.filter((item) => item.id !== id);
 		await this.save();
 	}
+	/** Resolves once every change asked for so far is on disk, or failed. */
+	async settled(): Promise<void> {
+		await this.writes;
+	}
 	private save() {
 		const write = this.writes.then(() =>
 			this.files.write('machines.json', { machines: this.machines })

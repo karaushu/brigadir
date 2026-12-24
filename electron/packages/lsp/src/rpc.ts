@@ -8,6 +8,8 @@ export type RpcMessage = {
 	result?: unknown;
 	error?: { code: number; message: string; data?: unknown };
 };
+/** LSP's code of a request the client gave up on: timed out or aborted. */
+export const requestCancelled = -32800;
 export class RpcError extends Error {
 	constructor(
 		readonly code: number,
@@ -107,7 +109,7 @@ export class RpcConnection {
 				if (!this.pending.delete(id)) return;
 				clearTimeout(timer);
 				this.notify('$/cancelRequest', { id });
-				reject(new RpcError(-32800, reason));
+				reject(new RpcError(requestCancelled, reason));
 			};
 			const timer = setTimeout(() => cancel('Request timed out'), timeout);
 			signal?.addEventListener('abort', () => cancel('Request cancelled'), { once: true });

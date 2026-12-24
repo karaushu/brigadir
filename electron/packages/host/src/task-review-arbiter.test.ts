@@ -348,7 +348,14 @@ async function disputed(
 	await s.verdict(2, 'disputed');
 }
 const reading = async (s: Setup) =>
-	vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('reading'));
+	vi.waitFor(() => {
+		expect(s.doc().review!.arbiter?.state).toBe('reading');
+		// The round is written first, then journaled, then its session opens.
+		expect(s.arb.opened).toHaveLength(
+			s.events('task-review.arbiter').filter((event) => event.state === 'started').length
+		);
+		expect(s.arb.opened.length).toBeGreaterThan(0);
+	});
 
 describe('open findings of a code review go to the arbiter (spec/autonomy#disputes)', () => {
 	it('the closure check’s open findings start the arbiter’s round when the level gives it codeDisputes', async () => {

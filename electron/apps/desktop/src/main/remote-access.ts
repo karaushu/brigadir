@@ -813,7 +813,14 @@ export class RemoteAccess {
 				},
 				session: () => this.publishSessions(),
 				control: () => this.publishSessions(),
-				machine: (record: MachineRecord) => void machines.put(record),
+				machine: (record: MachineRecord) =>
+					void machines
+						.put(record)
+						.catch((error: unknown) =>
+							this.deps.log(
+								`remote: machines: ${error instanceof Error ? error.message : String(error)}`
+							)
+						),
 			},
 			this.deps.log
 		);
@@ -1063,6 +1070,7 @@ export class RemoteAccess {
 		this.browse(false);
 		await this.mdns.close();
 		await this.gateway.close();
+		await (await this.machines)?.settled();
 	}
 }
 /** What of the interfaces matters for reaching a machine: the external addresses, in order. */

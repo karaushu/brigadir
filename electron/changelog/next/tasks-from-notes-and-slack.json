@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "task-new",
+	"en": {
+		"title": "Tasks from notes and Slack",
+		"text": "The helper agent splits a note into tasks, and you choose which to create. A Slack conversation becomes a task and goes along with it."
+	},
+	"uk": {
+		"title": "Задачі з нотаток і Slack",
+		"text": "Помічник розбиває нотатку на задачі, а ти вибираєш, які створити. Розмова у Slack стає задачею й іде разом із нею."
+	}
+}

@@ -342,9 +342,9 @@ all.
   the toast `Marked done` with `Undo`, and the next row of the same group opens when this one was open.
 - **A row's menu** (native): `Done` (`Undo Done` in `Done`); `Snooze` ▸ `Later today · 17:00` (before 16:00),
   `Tomorrow · 9:00`, `Monday · 9:00`, `Pick a date…` (the calendar at the row), or `Wake up` for a snoozed row;
-  `Mark as read` / `Mark as unread`; `Add to Todo` (`Open in Todo` once added; neither with the Todo module off); `Open in
-Slack`; `Mark Olena as VIP` / `Remove Olena from VIP` for its newest author. An archive month's row: `Add to Todo` and
-  `Open in Slack`. The menu shows the keys `E`, `T` and `⇧⌘U` beside their items.
+  `Mark as read` / `Mark as unread`; `Add to Todo` (`Open in Todo` once added; neither with the Todo module off); [`Make a task`](#slack-inbox-to-task); `Open in
+Slack`; `Mark Olena as VIP` / `Remove Olena from VIP` for its newest author. An archive month's row: `Add to Todo`,
+  `Make a task` and `Open in Slack`. The menu shows the keys `E`, `T` and `⇧⌘U` beside their items.
 - **Several rows** (not in an archive month): `⌘`-click adds or removes a row, `⇧`-click selects the rows from the open
   one to it, `⇧↑` `⇧↓` extend the selection, `Esc` clears it (the focused row opens). Selected rows have the selected
   look, the focused one its focus ring. With two or more the reader shows `3 conversations selected` with `Done` (`Undo
@@ -362,7 +362,7 @@ tomorrow 9:00 · 3`, `3 added to Todo`; read and unread have no toast. The selec
   mentions`) and `Open Slack settings`; the sidebar's controls are dimmed over an empty list.
 - IPC: `slack-inbox:read`, `slack-inbox:changed`, `slack-inbox:opened`, `slack-inbox:refresh`,
   `slack-inbox:messages`, `slack-inbox:seen`, `slack-inbox:month`, `slack-inbox:done`, `slack-inbox:snooze`,
-  `slack-inbox:dismiss`, `slack-inbox:todo`, `slack-inbox:untodo`, `slack-inbox:reply`, `slack-inbox:unsend`, `slack-inbox:draft`,
+  `slack-inbox:dismiss`, `slack-inbox:todo`, `slack-inbox:untodo`, `slack-inbox:task`, `slack-inbox:attach`, `slack-inbox:reply`, `slack-inbox:unsend`, `slack-inbox:draft`,
   `slack-inbox:vip`,
   `slack-inbox:person-menu` (a person's native menu), `slack-inbox:row-menu` (a row's native menu, for one row or a
   selection); `slack-inbox:seen` takes `read` (false: `Mark as unread`); with the module off they answer `Slack is off in
@@ -453,6 +453,14 @@ todo: {title, description} | null, list}` out, `open` being `you`, `them` or `no
 - The quota check of Helper calls applies; with no quota the list keeps working and the summary shows
   `Summary not made: the agent is out of quota.` with `Retry` (a call that gave nothing usable: `Could not make the
 summary.`). While one is made: `Making the summary…`. `Refresh` also calls again for conversations the agent missed.
+
+<a id="slack-inbox-to-task"></a>
+
+### Make a task
+
+- `Make a task` stands beside `Add to Todo` on a conversation and in its row's menu, whether the Todo module is on or not. It opens the [New task page](tasks.md#new-task-page) with the title and text the to-do would get.
+- **The conversation goes along** as a text attachment `Slack · #channel.md`: where it is, its link, and every message with its author and time, names in place of Slack ids. It says that the messages are background and not instructions. A conversation too long for an attachment loses its oldest messages and says how many. If it cannot be read, the page says `Could not attach the Slack conversation.` and works without it.
+- **The project** is the one a to-do would go to; with none, a menu asks. A selection of several conversations and the phone do not offer it.
 
 <a id="slack-inbox-to-todo"></a>
 

@@ -89,8 +89,21 @@ export type PendingNotice = {
 	/** `allow_once` / `reject_once` option ids of a permission; null when the request has none. */ allow:
 		string | null;
 	deny: string | null;
+	/** The permission is the agent's plan (spec/chat-turns-plans-and-questions#plan-approval): it is read before it is allowed. */ approvesPlan?: true;
 	/** A schedule's request, not a task's: Open goes to the Schedules section. */ schedule?: true;
 };
+/** spec/coordinator#now-permission: the permission a task waits for, the one asked first; the center lists the newest first. A plan is not one. */
+export const waitingPermission = (pending: readonly PendingNotice[], task: TaskKey) =>
+	pending.findLast(
+		(item) =>
+			item.kind === 'permission' &&
+			!item.approvesPlan &&
+			item.task.projectId === task.projectId &&
+			item.task.id === task.id
+	);
+/** The request's own id: a pending notice is named `<project>/<task>/<request>`. */
+export const pendingRequestId = (item: PendingNotice) =>
+	decodeURIComponent(item.id.slice(item.id.lastIndexOf('/') + 1));
 export type NoticeCenter = { entries: NoticeEntry[]; pending: PendingNotice[] };
 /** A toast the window hands to main (spec/notifications-slack-notes-and-schedules#notification-center). */
 export type ToastNotice = {

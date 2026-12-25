@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	closedToday,
+	laterChoice,
 	reviewGroups,
 	t,
 	type Locale,
@@ -76,7 +77,7 @@ function QueueOrFiles({
 }
 
 /** The query and the folds outlive the switch between the queue and the files. */
-const kept = { query: '', open: { drafts: false, done: false }, scroll: 0 };
+const kept = { query: '', open: { later: false, drafts: false, done: false }, scroll: 0 };
 function Queue({
 	prs,
 	groups,
@@ -138,7 +139,7 @@ function Queue({
 					repo={place(entry)}
 					selected={!!selected && sectionKey(selected) === sectionKey(pr)}
 					open={() => selectSectionPR(pr)}
-					menu={() => void queueRowMenu(entry.item, locale)}
+					menu={() => void queueRowMenu(entry.item, locale, laterChoice(entry))}
 				/>
 			);
 		});
@@ -189,7 +190,7 @@ function Queue({
 							<QueueGroup group="needs" label={t(locale, 'Needs you')} count={0} locale={locale} />
 						)}
 						{shown.map(({ group, entries }) => {
-							const folds = group === 'drafts' || group === 'done',
+							const folds = group === 'later' || group === 'drafts' || group === 'done',
 								today =
 									group === 'done' ? entries.filter(({ item }) => closedToday(item.pr, now)) : [],
 								earlier = group === 'done' ? entries.filter((entry) => !today.includes(entry)) : [];

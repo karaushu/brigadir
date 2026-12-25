@@ -101,7 +101,7 @@ When GitHub reports the merge of a task's pull request, main moves the task to `
 <a id="launch-sheet"></a>
 ## New task page
 
-One page (`NewTask.tsx`) serves New task, Edit task… (backlog), Duplicate task…, Continue in a new task, schedule creation, a bot suggestion (project, title and evidence), a task from a note or a to-do, and "Task options…" from an agent proposal.
+One page (`NewTask.tsx`) serves New task, Edit task… (backlog), Duplicate task…, Continue in a new task, schedule creation, a bot suggestion (project, title and evidence), a task from a note, a to-do or a [Slack conversation](todo-and-slack-inbox.md#slack-inbox-to-task), and "Task options…" from an agent proposal.
 
 <a id="new-task-page"></a>
 ### The page

@@ -39,6 +39,7 @@ import { isProjectView, isBoardColumn } from './board';
 import { isBranchDeleteRequest, isDeletedBranch, isWorktreeRemoveRequest } from './branch-cleanup';
 import { isProjectMode } from './pr-board';
 import { isNoteId, isNoteText } from './notes';
+import { isTasksCard } from './coordinator-work';
 import {
 	isTodoItem,
 	isTodoItemId,
@@ -1083,6 +1084,36 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && isAttachmentOwner(a[0]) && isNoteId(a[1]),
 	},
+	splitNote: {
+		kind: 'invoke',
+		channel: 'notes:split',
+		class: 'remote',
+		arity: 3,
+		validate: (a) => a.length === 3 && isNoteId(a[0]) && isId(a[1]) && isNoteText(a[2]),
+	},
+	createNoteTasks: {
+		kind: 'invoke',
+		channel: 'notes:create-tasks',
+		class: 'remote',
+		arity: 4,
+		validate: (a) =>
+			a.length === 4 &&
+			isNoteId(a[0]) &&
+			isId(a[1]) &&
+			isRecord(a[2]) &&
+			isId(a[2].id) &&
+			isTasksCard(a[2]) &&
+			a[2].state === 'proposed' &&
+			Array.isArray(a[3]) &&
+			a[3].length > 0 &&
+			a[3].length <= (a[2].items as unknown[]).length &&
+			a[3].every(
+				(index) =>
+					Number.isSafeInteger(index) &&
+					index >= 0 &&
+					index < ((a[2] as Record<string, unknown>).items as unknown[]).length
+			),
+	},
 	linkNoteTask: {
 		kind: 'invoke',
 		channel: 'notes:link-task',
@@ -1567,6 +1598,13 @@ export const ipcTable = {
 			Number.isSafeInteger(a[3]) &&
 			(a[2] as number) >= 0 &&
 			(a[2] as number) <= (a[3] as number),
+	},
+	putOffPullRequest: {
+		kind: 'invoke',
+		channel: 'prs:later',
+		class: 'remote',
+		arity: 3,
+		validate: (a) => a.length === 3 && isId(a[0]) && isPRRefKey(a[1]) && typeof a[2] === 'boolean',
 	},
 	pullRequestMenu: {
 		kind: 'invoke',
@@ -4232,6 +4270,20 @@ export const ipcTable = {
 		class: 'remote',
 		arity: 1,
 		validate: (a) => a.length === 1 && isSlackConversationKey(a[0]),
+	},
+	slackInboxTask: {
+		kind: 'invoke',
+		channel: 'slack-inbox:task',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && isSlackConversationKey(a[0]),
+	},
+	attachSlackConversation: {
+		kind: 'invoke',
+		channel: 'slack-inbox:attach',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isAttachmentOwner(a[0]) && isSlackConversationKey(a[1]),
 	},
 	slackInboxUndoTodo: {
 		kind: 'invoke',

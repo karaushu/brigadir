@@ -92,6 +92,8 @@ export type SlackTaskInput = {
 	prompt: string;
 	/** The thread above the mention as plain text — the task's text attachment; `null` for a mention outside a thread. */
 	context: string | null;
+	/** The attachment's name; a Slack thread's by default. */
+	contextName?: string;
 	/** `New task: Start` — starts now; `Ask in Brigadir` — waits in the backlog with a notice. */
 	start: boolean;
 	/** `null` — a task from the Brigadir chat, with no Slack thread. */

@@ -7,11 +7,14 @@ import {
 	type AutonomyLevel,
 	type AutonomyTable,
 	type LaunchSettings,
+	type Schedule,
 	type TaskLaunch,
 } from '@brigadir/core';
 import { Popup, Segments } from './ui/Controls';
 import { AutonomyPopup } from './AutonomyPopup';
+import { ComposerIsland } from './ui/ComposerIsland';
 import { NewTask } from './NewTask';
+import { scheduleDraft } from './schedule-save';
 
 /**
  * spec/autonomy#worktree, spec/autonomy#task-level: the New task page's `Autonomy` group and the `Isolation` it switches. NewTask is called
@@ -124,7 +127,7 @@ const taskWith = (autonomy: AutonomyLevel | null, git = true): AgentTask =>
 		},
 	}) as unknown as AgentTask;
 
-function bridge(git: boolean) {
+function bridge(git: boolean, more: Record<string, (...args: never[]) => Promise<unknown>> = {}) {
 	const answers: Record<string, () => Promise<unknown>> = {
 		readSettings: async () => ({ settings: defaultAppSettings }),
 		readLaunchSettings: async () => launchSettings(git),
@@ -132,6 +135,7 @@ function bridge(git: boolean) {
 		readBaseRefs: async () => [],
 		readProviderCatalog: async () => null,
 		readSlashCatalog: async () => ({ commands: [], skills: [] }),
+		...(more as Record<string, () => Promise<unknown>>),
 	};
 	// Any other call of the sheet waits: nothing in these cases needs its answer.
 	return new Proxy(
@@ -143,10 +147,18 @@ function bridge(git: boolean) {
 }
 
 /** One sheet: renders run their effects; `settle` lets the bridge answer and renders again. */
-function sheet(props: { editing?: AgentTask; duplicateSource?: AgentTask; git?: boolean } = {}) {
+function sheet(
+	props: {
+		editing?: AgentTask;
+		duplicateSource?: AgentTask;
+		schedule?: Schedule;
+		git?: boolean;
+		bridge?: Parameters<typeof bridge>[1];
+	} = {}
+) {
 	hooks.current = hooks.fresh();
 	vi.stubGlobal('window', {
-		brigadir: bridge(props.git ?? true),
+		brigadir: bridge(props.git ?? true, props.bridge),
 		setTimeout,
 		clearTimeout,
 		addEventListener: () => {},
@@ -168,6 +180,12 @@ function sheet(props: { editing?: AgentTask; duplicateSource?: AgentTask; git?: 
 			created: async () => {},
 			...(props.editing ? { editing: props.editing } : {}),
 			...(props.duplicateSource ? { duplicateSource: props.duplicateSource } : {}),
+			...(props.schedule
+				? {
+						when: 'repeat' as const,
+						rescheduling: { schedule: props.schedule, draft: scheduleDraft(props.schedule) },
+					}
+				: {}),
 		});
 		hooks.pending.splice(0).forEach((run) => run());
 		return walk(tree);
@@ -361,5 +379,75 @@ describe('the sheet’s Autonomy (spec/autonomy#task-level, spec/autonomy#worktr
 		const view = await sheet({ duplicateSource: taskWith('full', false), git: true }).settle();
 		expect(view.autonomy()!.props.value).toBe('full');
 		expect(view.options().some((option) => option.disabled)).toBe(false);
+	});
+});
+
+describe('a schedule on the page (spec/notifications-slack-notes-and-schedules#schedule-launch)', () => {
+	const schedule = (task: Partial<Schedule['task']> = {}): Schedule => ({
+		id: 'nightly',
+		projectId: 'p',
+		name: 'Nightly check',
+		createdAt: '2026-12-01T00:00:00.000Z',
+		paused: false,
+		timeZone: 'Europe/Kyiv',
+		rule: { kind: 'weekly', days: [1, 2, 3, 4, 5, 6, 7], times: ['02:00'] },
+		missed: 'skip',
+		inTasks: 'always',
+		checkedUntil: '2026-12-01T00:00:00.000Z',
+		task: {
+			prompt: 'Run the tests',
+			provider: 'codex',
+			transport: 'gui',
+			crew: { auto: true },
+			autonomy: 'light',
+			launch: {
+				isolation: 'in-place',
+				branch: '',
+				baseRef: 'main',
+				setupCommand: '',
+				scopes: [{ id: 'web', name: 'web', selected: true }],
+			},
+			...task,
+		},
+	});
+	const saved = async (item: Schedule, change: (view: ReturnType<typeof sheet>) => void) => {
+		const editSchedule = vi.fn(async (_project: string, _id: string, draft: unknown) => draft);
+		const view = await sheet({ schedule: item, bridge: { editSchedule } }).settle();
+		change(view);
+		view.render();
+		const form = view.elements.find((el) => el.type === ComposerIsland)!;
+		(form.props.onSubmit as (event: { preventDefault(): void }) => void)({
+			preventDefault: () => {},
+		});
+		await tick();
+		expect(editSchedule).toHaveBeenCalledOnce();
+		expect(editSchedule.mock.calls[0]!.slice(0, 2)).toEqual(['p', 'nightly']);
+		return editSchedule.mock.calls[0]![2] as Schedule;
+	};
+	it('opens with what the schedule holds and saves only what changed', async () => {
+		const item = schedule(),
+			draft = await saved(item, (view) =>
+				(view.isolation()!.props.onChange as (value: string) => void)('worktree')
+			);
+		expect(draft).toEqual({
+			...scheduleDraft(item),
+			task: {
+				...item.task,
+				launch: {
+					...item.task.launch,
+					isolation: 'worktree',
+					// The project's other repo is offered, not chosen.
+					scopes: [
+						{ id: 'web', name: 'web', selected: true },
+						{ id: 'root', name: '.', selected: false },
+					],
+				},
+			},
+		});
+	});
+	it('keeps the one agent of a schedule that has no crew', async () => {
+		const { crew: _crew, ...one } = schedule().task;
+		const draft = await saved({ ...schedule(), task: one }, () => {});
+		expect(draft.task).not.toHaveProperty('crew');
 	});
 });

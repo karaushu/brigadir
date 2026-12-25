@@ -261,8 +261,26 @@ export function sectionHost({
 	};
 }
 
+/** spec/pull-requests-and-ci#pr-later: main keeps it and says that the list changed, so every window and the phone move the row. */
+async function putOffPR(item: BoardPR, on: boolean, locale: Locale) {
+	try {
+		await window.brigadir.putOffPullRequest(
+			item.projectId,
+			{ scopeId: item.scopeId, number: item.pr.number },
+			on
+		);
+	} catch {
+		toastError(t(locale, 'Could not put the pull request off.'));
+		return;
+	}
+	if (on)
+		showToast(t(locale, 'Put off until tomorrow or new commits'), {
+			label: t(locale, 'Undo (toast)'),
+			run: () => void putOffPR(item, false, locale),
+		});
+}
 /** spec/pull-requests-and-ci#pr-row-menu on a row of the queue: main builds the menu, the answer runs what the page's own buttons run. */
-export async function queueRowMenu(item: BoardPR, locale: Locale) {
+export async function queueRowMenu(item: BoardPR, locale: Locale, later?: 'offer' | 'on') {
 	const { pr, projectId, scopeId } = item,
 		ref = { scopeId, number: pr.number };
 	let task: AgentTask, action: PRMenuAction | null;
@@ -272,6 +290,7 @@ export async function queueRowMenu(item: BoardPR, locale: Locale) {
 			state: pr.state,
 			head: pr.head,
 			url: pr.url,
+			...(later ? { later } : {}),
 		});
 	} catch {
 		toastError(t(locale, 'Could not open the menu.'));
@@ -301,6 +320,8 @@ export async function queueRowMenu(item: BoardPR, locale: Locale) {
 		});
 		if (reason) toastError(reason);
 	}
+	if (action === 'later') void putOffPR(item, true, locale);
+	if (action === 'not-later') void putOffPR(item, false, locale);
 	if (action === 'github')
 		void window.brigadir.openPullRequestPage(projectId, null, scopeId, pr.number).catch(() => {});
 }

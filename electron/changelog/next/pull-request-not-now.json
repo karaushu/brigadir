@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "clock",
+	"en": {
+		"title": "Not now for a pull request",
+		"text": "A pull request leaves the ones that need you until tomorrow or until it gets new commits."
+	},
+	"uk": {
+		"title": "«Не зараз» для PR",
+		"text": "PR зникає з тих, що потребують тебе, до завтра або до нових комітів."
+	}
+}

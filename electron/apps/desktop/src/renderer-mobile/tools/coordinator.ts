@@ -58,8 +58,7 @@ export function useCoordinatorTasks(projectId: string | null) {
 	const prOf = useCallback((task: AgentTask) => prs.get(keyOf(task)) ?? null, [prs]),
 		waits = useCallback(
 			(task: AgentTask) =>
-				(!!task.crew && crewNeedsYou(task, every)) ||
-				taskPRWaits(task, prs.get(keyOf(task))?.stage),
+				(!!task.crew && crewNeedsYou(task, every)) || taskPRWaits(task, prs.get(keyOf(task))),
 			[every, prs]
 		);
 	// The bots' section is always there, so its mark says that the modules are read.

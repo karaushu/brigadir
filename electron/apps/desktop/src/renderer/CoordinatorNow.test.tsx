@@ -1,6 +1,13 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { AgentTask, CoordinatorNow, DecisionCard, TaskPR, TodoEntry } from '@brigadir/core';
+import type {
+	AgentTask,
+	CoordinatorNow,
+	DecisionCard,
+	PendingNotice,
+	TaskPR,
+	TodoEntry,
+} from '@brigadir/core';
 import { NowList } from './CoordinatorNow';
 
 const task = (id: string, extra: Partial<AgentTask> = {}): AgentTask => ({
@@ -22,7 +29,8 @@ const show = (
 	parts: Partial<CoordinatorNow>,
 	prs: Record<string, TaskPR> = {},
 	decisions: Record<string, DecisionCard> = {},
-	todos: TodoEntry[] = []
+	todos: TodoEntry[] = [],
+	permissions: Record<string, PendingNotice> = {}
 ) =>
 	renderToStaticMarkup(
 		<NowList
@@ -31,6 +39,7 @@ const show = (
 			prOf={(item) => prs[item.id] ?? null}
 			waits={(item) => !!prs[item.id]}
 			decisionOf={(item) => decisions[item.id]}
+			permissionOf={(item) => permissions[item.id]}
 			onDecision={() => {}}
 			onOpen={() => {}}
 			onMenu={() => {}}
@@ -60,6 +69,24 @@ it('gives each waiting task the button that answers it (spec/coordinator#coordin
 	expect(button(show({ needsYou: [task('a')] }, { a: pr(4, 'ready') }))).toBe('Merge…');
 	expect(button(show({ needsYou: [task('a')] }, { a: pr(4, 'failed') }))).toBe('Open PR');
 	expect(button(show({ needsYou: [task('a', { status: 'needs-you' })] }))).toBe('Open task');
+});
+it('answers a permission on the row, only with one-time answers (spec/coordinator#now-permission)', () => {
+	const asked = (extra: Partial<PendingNotice> = {}): PendingNotice => ({
+			id: 'p1/a/r1',
+			at: 1,
+			kind: 'permission',
+			task: { projectId: 'p1', id: 'a' },
+			title: 'Task a',
+			body: 'npm test',
+			allow: 'once',
+			deny: 'no',
+			...extra,
+		}),
+		row = (item: PendingNotice) =>
+			show({ needsYou: [task('a', { status: 'needs-you' })] }, {}, {}, [], { a: item });
+	expect(row(asked())).toMatch(/npm test.*>Allow<.*>Deny</);
+	expect(row(asked({ deny: null }))).not.toContain('>Deny<');
+	expect(row(asked({ allow: null }))).toContain('>Open task<');
 });
 it('shows only the sections that have tasks, and five of the backlog', () => {
 	expect(show({})).toContain('No tasks yet');

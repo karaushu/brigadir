@@ -14,6 +14,73 @@ import { Glyph } from './ui/Glyph';
 import chat from './BrigadirChat.module.css';
 import s from './TasksCard.module.css';
 
+/** The rows of a split: a check mark each while it is offered, then what became of each task. */
+export function ProposedTasks({
+	card,
+	locale,
+	chosen,
+	onChosen,
+	disabled = false,
+	flush = false,
+	onOpenTask,
+}: {
+	card: TasksCard;
+	locale: Locale;
+	chosen: ReadonlySet<number>;
+	onChosen(chosen: ReadonlySet<number>): void;
+	disabled?: boolean;
+	/** No line over the first row: the dialog's header has its own. */ flush?: boolean;
+	onOpenTask(task: TaskKey): void;
+}) {
+	const proposed = card.state === 'proposed';
+	return (
+		<ul className={s.tasks} data-flush={flush || undefined}>
+			{card.items.map((item, index) => {
+				const words = (
+					<span>
+						<b>{item.title}</b>
+						<small data-failed={item.failed || undefined}>
+							{proposed || item.task
+								? proposedLine(card, index, locale)
+								: t(locale, item.failed ? 'Could not create' : 'Not created')}
+						</small>
+					</span>
+				);
+				return (
+					<li key={index}>
+						{proposed ? (
+							<label title={item.prompt}>
+								<Choice
+									type="checkbox"
+									label={item.title}
+									checked={chosen.has(index)}
+									disabled={disabled}
+									onChange={(event) => {
+										const next = new Set(chosen);
+										if (event.target.checked) next.add(index);
+										else next.delete(index);
+										onChosen(next);
+									}}
+								/>
+								{words}
+							</label>
+						) : item.task ? (
+							<button type="button" onClick={() => onOpenTask(item.task!)}>
+								<Glyph name="check-pass" size={14} />
+								{words}
+							</button>
+						) : (
+							<div>
+								<Glyph name={item.failed ? 'check-fail' : 'check-skipped'} size={14} />
+								{words}
+							</div>
+						)}
+					</li>
+				);
+			})}
+		</ul>
+	);
+}
 /** spec/coordinator#propose-tasks: a split of the work; the person checks what to create. */
 export function TasksCardView({
 	card,
@@ -57,50 +124,13 @@ export function TasksCardView({
 					</>
 				)
 			}>
-			<ul className={s.tasks}>
-				{card.items.map((item, index) => {
-					const words = (
-						<span>
-							<b>{item.title}</b>
-							<small data-failed={item.failed || undefined}>
-								{proposed || item.task
-									? proposedLine(card, index, locale)
-									: t(locale, item.failed ? 'Could not create' : 'Not created')}
-							</small>
-						</span>
-					);
-					return (
-						<li key={index}>
-							{proposed ? (
-								<label title={item.prompt}>
-									<Choice
-										type="checkbox"
-										label={item.title}
-										checked={chosen.has(index)}
-										onChange={(event) => {
-											const next = new Set(chosen);
-											if (event.target.checked) next.add(index);
-											else next.delete(index);
-											setChosen(next);
-										}}
-									/>
-									{words}
-								</label>
-							) : item.task ? (
-								<button type="button" onClick={() => onOpenTask(item.task!)}>
-									<Glyph name="check-pass" size={14} />
-									{words}
-								</button>
-							) : (
-								<div>
-									<Glyph name={item.failed ? 'check-fail' : 'check-skipped'} size={14} />
-									{words}
-								</div>
-							)}
-						</li>
-					);
-				})}
-			</ul>
+			<ProposedTasks
+				card={card}
+				locale={locale}
+				chosen={chosen}
+				onChosen={setChosen}
+				onOpenTask={onOpenTask}
+			/>
 		</ChatCard>
 	);
 }

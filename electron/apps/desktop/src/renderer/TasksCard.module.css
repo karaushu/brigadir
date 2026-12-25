@@ -9,6 +9,9 @@
 .tasks > li {
 	box-shadow: inset 0 0.5px 0 var(--hair);
 }
+.tasks[data-flush] > li:first-child {
+	box-shadow: none;
+}
 .tasks > li > * {
 	display: flex;
 	align-items: center;

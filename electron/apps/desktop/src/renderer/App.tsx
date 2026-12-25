@@ -14,7 +14,7 @@ import { PullRequestsProvider } from './PullRequests';
 import { CIWatchEvents } from './CIRuns';
 import { NotificationBell, NotificationCenterEvents } from './NotificationCenter';
 import { LockConflict } from './LockConflict';
-import type { LaunchConflict, TaskProposal } from '@brigadir/core';
+import type { LaunchConflict, Schedule, ScheduleDraft, TaskProposal } from '@brigadir/core';
 import { ProjectScreen } from './ProjectScreen';
 import { NotesScreen } from './NotesScreen';
 import type { NoteSelection } from './NoteEditor';
@@ -83,6 +83,7 @@ import { useBoardPRs } from './ProjectPRs';
 import { setTaskPRs, taskPRWaits, useTaskPRs } from './task-pr';
 import { SidebarFilterButton } from './SidebarFilter';
 import { announceMenuContext, useMenuContext } from './menu-context';
+import { NoteSplitDialog, type NoteSplitSource } from './NoteSplit';
 import { WhatsNew, useWhatsNew } from './WhatsNew';
 import { askRemoteChip, followRemote, remoteMachine, useRemote } from './remote-store';
 import { RemoteDialogs } from './RemoteDialogs';
@@ -702,6 +703,7 @@ export function App() {
 		[proposalSheet, setProposalSheet] = useState<
 			{ source: AgentTask; proposal: TaskProposal } | undefined
 		>(),
+		[noteSplit, setNoteSplit] = useState<NoteSplitSource | null>(null),
 		[noteSheet, setNoteSheet] = useState<
 			| {
 					id: string;
@@ -715,13 +717,18 @@ export function App() {
 		>();
 	/** spec/todo-and-slack-inbox#todo-item: `Make a task` — the sheet with the to-do's title and description. */
 	const [todoSheet, setTodoSheet] = useState<
-		{ name: string; prompt: string; from?: TodoTaskSeed['from'] } | undefined
+		{ name: string; prompt: string; from?: TodoTaskSeed['from']; slack?: string } | undefined
+	>();
+	/** spec/notifications-slack-notes-and-schedules#schedule-launch: the page edits this schedule. */
+	const [rescheduling, setRescheduling] = useState<
+		{ schedule: Schedule; draft: ScheduleDraft } | undefined
 	>();
 	const showNew = (id: string, backlog = false) => {
 		setNewWhen('now');
 		setTodoSheet(undefined);
 		setNoteSheet(undefined);
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setProposalSheet(undefined);
 		setRelaySource(undefined);
 		setEditing(undefined);
@@ -743,6 +750,7 @@ export function App() {
 	};
 	const editTask = (task: AgentTask) => {
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setProposalSheet(undefined);
 		setRelaySource(undefined);
 		setEditing(task);
@@ -752,6 +760,7 @@ export function App() {
 	// spec/tasks#agent-created-tasks: «Open in the sheet…» on the card of a task the agent proposed.
 	const proposalTask = (task: AgentTask, proposal: TaskProposal) => {
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setRelaySource(undefined);
 		setEditing(undefined);
 		setProposalSheet({ source: task, proposal });
@@ -778,6 +787,7 @@ export function App() {
 					.map((line) => line.replace(/^\s*(#{1,6}|[-*+]|\d+\.)\s+/, '').trim())
 					.find(Boolean) ?? '';
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setProposalSheet(undefined);
 		setRelaySource(undefined);
 		setEditing(undefined);
@@ -796,12 +806,35 @@ export function App() {
 		setNewBacklog(false);
 		setNewProject(projectId);
 	};
+	// spec/notifications-slack-notes-and-schedules#note-split: a note without a project asks where the tasks go, as one task does.
+	const splitNote = async (note: NoteDocument) => {
+		const projectId = note.project ?? (await window.brigadir.noteTaskProjectMenu());
+		if (!projectId) return;
+		setNoteSplit({
+			id: note.id,
+			title: note.title || t(locale, 'Untitled note'),
+			text: note.text,
+			projectId,
+		});
+	};
 	// spec/todo-and-slack-inbox#todo-item: a to-do of a list without a project asks where the task goes, as a note does.
 	const todoTask = async (seed: TodoTaskSeed) => {
 		const projectId = seed.project ?? (await window.brigadir.noteTaskProjectMenu());
 		if (!projectId) return;
 		showNew(projectId);
 		setTodoSheet({ name: seed.title.slice(0, 80), prompt: seed.prompt, from: seed.from });
+	};
+	// spec/todo-and-slack-inbox#slack-inbox-to-task: the conversation's task; without a project of its own it asks where it goes.
+	const slackTask = async (key: string) => {
+		try {
+			const seed = await window.brigadir.slackInboxTask(key),
+				projectId = seed.project ?? (await window.brigadir.noteTaskProjectMenu());
+			if (!projectId) return;
+			showNew(projectId);
+			setTodoSheet({ name: seed.title.slice(0, 80), prompt: seed.prompt, slack: key });
+		} catch {
+			toastError(t(locale, 'Could not read Slack.'));
+		}
 	};
 	const suggestionActions = {
 		todo: appearance.modules.todo,
@@ -821,6 +854,7 @@ export function App() {
 	const relayTask = (task: AgentTask) => {
 		if (['backlog', 'preparing'].includes(task.status)) return;
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setProposalSheet(undefined);
 		setEditing(undefined);
 		setRelaySource(task);
@@ -888,6 +922,7 @@ export function App() {
 		lastPlace.current = { place, newProject };
 		if (newProject && last.newProject === newProject && place.some((at, i) => at !== last.place[i]))
 			setNewProject(null);
+		if (!newProject) setRescheduling(undefined);
 	}, [...place, newProject]);
 	const activeProject =
 		workspace?.projects.find((project) => project.id === (task?.projectId ?? selectedProject)) ??
@@ -1300,7 +1335,7 @@ export function App() {
 	};
 	const taskPage = launchProject && (
 		<NewTask
-			key={`${launchProject.id}/${newWhen}/${newBacklog}/${editing?.id ?? duplicateSource?.id ?? relaySource?.id ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? todoSheet?.name ?? 'new'}`}
+			key={`${launchProject.id}/${newWhen}/${newBacklog}/${rescheduling?.schedule.id ?? editing?.id ?? duplicateSource?.id ?? relaySource?.id ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? todoSheet?.slack ?? todoSheet?.name ?? 'new'}`}
 			backlog={newBacklog}
 			{...(duplicateSource ? { duplicateSource } : {})}
 			{...(relaySource ? { relaySource } : {})}
@@ -1308,10 +1343,12 @@ export function App() {
 			{...(noteSheet ? { note: noteSheet } : {})}
 			{...(todoSheet ? { seed: todoSheet } : {})}
 			{...(editing ? { editing } : {})}
+			{...(rescheduling ? { rescheduling } : {})}
 			when={newWhen}
 			scheduled={(schedule) => {
 				setNewProject(null);
 				setDuplicateSource(undefined);
+				setRescheduling(undefined);
 				openSchedules({ projectId: schedule.projectId, id: schedule.id });
 			}}
 			projectId={launchProject.id}
@@ -1414,6 +1451,18 @@ export function App() {
 									void load();
 									if (projectId) useWorkspace.getState().selectProject(projectId);
 									if (newTask && projectId) showNew(projectId);
+								}}
+							/>
+						)}
+						{noteSplit && (
+							<NoteSplitDialog
+								source={noteSplit}
+								locale={locale}
+								close={() => setNoteSplit(null)}
+								created={() => void load()}
+								onOpenTask={(task) => {
+									setNoteSplit(null);
+									openNoteTask(task.projectId, task.id);
 								}}
 							/>
 						)}
@@ -1636,6 +1685,7 @@ export function App() {
 											selected={notesRoute.note}
 											onOpen={(id) => openNotes(id)}
 											onCreateTask={(note) => void noteTask(note, null)}
+											onSplit={(note) => void splitNote(note)}
 										/>
 									) : section === 'prs' && workspace ? (
 										<SidebarPRs
@@ -1991,6 +2041,7 @@ export function App() {
 													setSettings('modules');
 												}}
 												onSearch={() => setSearch('search')}
+												onMakeTask={(key) => void slackTask(key)}
 											/>
 										</SurfaceBoundary>
 									) : brigadirOpen && brigadirRoute.all ? (
@@ -2091,6 +2142,11 @@ export function App() {
 												onSelect={(schedule) => openSchedules(schedule)}
 												onOpenTask={(projectId, id) => openScheduleTask(projectId, id)}
 												onNew={() => newSchedule()}
+												onLaunch={(schedule, draft) => {
+													showNew(schedule.projectId);
+													setRescheduling({ schedule, draft });
+													setNewWhen(draft.rule.kind === 'once' ? 'later' : 'repeat');
+												}}
 												onSearch={() => setSearch('search')}
 											/>
 										</SurfaceBoundary>
@@ -2104,6 +2160,7 @@ export function App() {
 												onSearch={() => setSearch('search')}
 												tasks={workspace.tasks}
 												onCreateTask={(note, part) => void noteTask(note, part)}
+												onSplit={(note) => void splitNote(note)}
 												onOpenTask={openNoteTask}
 											/>
 										</SurfaceBoundary>

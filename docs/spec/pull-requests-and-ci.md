@@ -498,7 +498,7 @@ Right click, ContextMenu key or `⇧F10` on a list row → native menu built by 
 
 | PR | Items |
 | --- | --- |
-| Open | `Start review…` / `Continue review…`; `Review with an agent…` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts…` (only with a conflict and push access); separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
+| Open | `Start review…` / `Continue review…`; `Review with an agent…` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts…` (only with a conflict and push access); on a row of the queue [`Not now` or `Bring back`](#pr-later); separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
 | Merged / closed | `Open on GitHub`, `Copy link`, `Copy branch name` |
 
 Conflict state comes from PR details: known → immediate; otherwise the menu waits ≤0.5 s, then omits `Resolve conflicts…`. Copy goes to the clipboard of the machine showing the menu ([Remote access](remote-access-and-mobile.md)).
@@ -524,6 +524,7 @@ The rail's `Pull requests` (`⌃⌘2`): the queue in the sidebar, the [page](#pr
 | `Needs you` | The PR's agent or the agent of its task waits for an answer; the reviewer bot asks for a decision; a review started here with drafts or text; your PR with a conflict, failed checks, requested changes, behind its base, or ready to merge; another's PR that waits for your review |
 | `In progress` | The PR's agent or the agent of its task works; the reviewer bot reads, checks or waits for fixes |
 | `Waiting on others` | The rest of the open ones, including another's PR with a conflict or failed checks even when your review was asked |
+| `Not now` | PRs [put off](#pr-later) out of `Needs you`, folded |
 | `Drafts` | Draft PRs, folded, unless an agent works on one or asks |
 | `Done` | Merged or closed in the last 7 days, folded: `Today`, then `Earlier this week` |
 
@@ -535,6 +536,14 @@ The rail's `Pull requests` (`⌃⌘2`): the queue in the sidebar, the [page](#pr
 - While the page shows `Code`, its files stand in the queue's place ([Code tab](#review-form)).
 - Everything that needs an agent goes to the [PR's agent](#pr-agent) in its column. Drafts are keyed by the project's main tree and the PR ([Drafts](#review-drafts)), so the section and every task show the same ones.
 - States: skeleton rows while loading. Without gh or without sign-in, a GitHub glyph with `Install GitHub CLI (gh) to create pull requests.` / `Sign in with gh auth login to use GitHub.` / `GitHub status could not be read.` and `Retry`.
+
+<a id="pr-later"></a>
+### Not now
+
+- `Not now` in the menu of a row of `Needs you` puts the PR off until 5:00 tomorrow, or until someone pushes to it, whichever comes first. The toast `Put off until tomorrow or new commits` has `Undo`; `Bring back` in the row's menu ends it at once.
+- Meanwhile it stands in `Not now` with its usual reason and does not wait for the person anywhere: not in the rail counter, the [task's row](sidebar.md#pr-line), the coordinator's [`Now`](coordinator.md#coordinator-now) or the [Dock badge](notifications-slack-notes-and-schedules.md#dock-badge), on the phone too. The phone shows the group and does not put off.
+- A question of the PR's or the task's agent is not put off: the row is in `Needs you` while it waits.
+- Kept by the PR's address in `pr-later.json` of the data folder, `{until, head}`; main marks the PR in every list it hands out. GitHub is not told.
 
 <a id="pr-queue-idle"></a>
 ### Nothing needs you

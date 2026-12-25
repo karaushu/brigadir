@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "check-pass",
+	"en": {
+		"title": "Allow an agent right from Now",
+		"text": "A coordinator's list has Allow and Deny beside a waiting task, on the computer and the phone. The phone can also stop a running command."
+	},
+	"uk": {
+		"title": "Дозвіл агенту просто із «Зараз»",
+		"text": "У списку координатора «Дозволити» й «Відмовити» стоять біля задачі, на компʼютері й телефоні. З телефона можна зупинити команду."
+	}
+}

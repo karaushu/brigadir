@@ -29,7 +29,9 @@ import {
 	slackPlain,
 	slackThreadKey,
 	slackTodoList,
+	slackConversationText,
 	slackTodoOf,
+	type SlackTaskSeed,
 	slackTsMs,
 	slackWeekAnswer,
 	slackWeekPrompt,
@@ -1219,10 +1221,7 @@ export class SlackInbox {
 				kind: 'slack',
 				permalink: item.permalink ?? '',
 				// spec/todo-and-slack-inbox#todo-file: `#channel`, or the DM's person — shown as is on the to-do.
-				channel:
-					item.type === 'dm' || item.type === 'group'
-						? this.name(item.author)
-						: `#${(item.channelName ?? item.channel).replace(/^#/, '')}`,
+				channel: this.place(item),
 				author: this.name(item.author),
 				ts: item.ts,
 				mention: item.mention,
@@ -1239,6 +1238,38 @@ export class SlackInbox {
 		await this.putConv({ ...this.conv(key), todo: ref });
 		this.changed();
 		return ref;
+	}
+	/** `#channel`, or the DM's person. */
+	private place(item: Pick<SlackConversation, 'type' | 'author' | 'channel' | 'channelName'>) {
+		return item.type === 'dm' || item.type === 'group'
+			? this.name(item.author)
+			: `#${(item.channelName ?? item.channel).replace(/^#/, '')}`;
+	}
+	/** spec/todo-and-slack-inbox#slack-inbox-to-task: the title and text of a task from the conversation, and the project it belongs to. */
+	async taskSeed(key: string): Promise<SlackTaskSeed> {
+		await this.load();
+		const item = this.find(key),
+			made = slackTodoOf({ agent: item.agent, text: item.text, permalink: item.permalink });
+		return {
+			project: await this.projectOf(item, await this.deps.projects().catch(() => [])),
+			title: made.title,
+			prompt: [made.title, made.description].filter(Boolean).join('\n\n'),
+		};
+	}
+	/** The whole conversation as the text of the task's attachment. */
+	async taskContext(key: string): Promise<{ name: string; text: string }> {
+		await this.load();
+		const item = this.find(key),
+			where = this.place(item),
+			messages = await this.messagesOf(key, true);
+		return {
+			name: `Slack · ${where}`.slice(0, 190) + '.md',
+			text: slackConversationText({
+				where,
+				permalink: item.permalink,
+				messages: this.lines(messages),
+			}),
+		};
 	}
 	/** `Undo` of the toast: the to-do goes, the conversation offers `Add to Todo` again. */
 	async undoTodo(key: string): Promise<void> {

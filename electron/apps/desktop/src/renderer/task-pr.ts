@@ -28,6 +28,7 @@ const samePR = (a: TaskPR, b: TaskPR) =>
 	a.checks === b.checks &&
 	a.blockedBy === b.blockedBy &&
 	a.since === b.since &&
+	a.later === b.later &&
 	a.review?.state === b.review?.state &&
 	a.review?.who === b.review?.who;
 
@@ -60,5 +61,5 @@ export const useTaskPR = (task: Pick<AgentTask, 'projectId' | 'id'>, enabled = t
 
 /** spec/sidebar#pr-line «Waits for the person»: not while a turn runs — the agent is on it. */
 export function taskPRWaits(task: AgentTask, byTask: ReadonlyMap<string, TaskPR>) {
-	return stageWaits(task, byTask.get(taskKey(task))?.stage);
+	return stageWaits(task, byTask.get(taskKey(task)));
 }

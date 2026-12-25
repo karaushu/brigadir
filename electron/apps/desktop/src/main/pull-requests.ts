@@ -21,6 +21,7 @@ import {
 	prKeyOf,
 	type PRLocalReview,
 	type PRRefKey,
+	repoOfScope,
 	fitPatch,
 	githubRepository,
 	pullRequestLink,
@@ -61,6 +62,7 @@ import {
 	type PRAgentReview,
 	type PRPostedComment,
 } from '@brigadir/core';
+import { PRLaterStore } from './pr-later';
 import type { Changes } from './changes';
 import { findPRDefinition } from './pr-definition';
 
@@ -98,6 +100,7 @@ export class PullRequests {
 	private cache = new Map<string, { at: number; value: Promise<unknown> }>();
 	/** spec/pull-requests-and-ci#github-limit: the last list of each GitHub repo, answered while a background read is held or the limit stops reads. */
 	private lists = new Map<string, RepoList>();
+	private readonly later: PRLaterStore;
 	private allowance = { points: backgroundShare, at: Date.now() };
 	/**
 	 * Whether a background read that cost `cost` last time fits the share. A read that fits takes that cost at once, so repos read side by side
@@ -196,7 +199,9 @@ export class PullRequests {
 			provider: 'claude',
 			locale: 'en',
 		})
-	) {}
+	) {
+		this.later = new PRLaterStore(dataDir);
+	}
 	private cached<T>(
 		id: string,
 		ttl: number,
@@ -306,7 +311,18 @@ export class PullRequests {
 				}
 			})
 		);
-		return { auth, viewer, repos: await this.labeled(projectId, scopes, joined(repos)) };
+		return this.later.mark({
+			auth,
+			viewer,
+			repos: await this.labeled(projectId, scopes, joined(repos)),
+		});
+	}
+	/** spec/pull-requests-and-ci#pr-later: `ref` is a PR of the project's own list. */
+	async putOff(projectId: string, ref: PRRefKey, on: boolean): Promise<void> {
+		const { repos } = await this.list(projectId, null),
+			pr = repoOfScope(repos, ref.scopeId)?.prs.find((item) => item.number === ref.number);
+		if (!pr) throw new Error('Pull request not found.');
+		await this.later.set(pr, on);
 	}
 	/**
 	 * spec/pull-requests-and-ci#repo-picker: a repo from outside the project is named by the Brigadir project whose repository it is (a worktree of

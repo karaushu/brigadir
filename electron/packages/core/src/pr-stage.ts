@@ -1,5 +1,5 @@
 import { t, type Locale } from './messages';
-import type { PRChecksState, PullRequestSummary } from './pull-requests';
+import { putOff, type PRChecksState, type PullRequestSummary } from './pull-requests';
 import type { ReviewerRow } from './pr-reviewer';
 import { personTasks } from './sidebar';
 import { isPRAgent, type AgentTask } from './workspace';
@@ -17,6 +17,7 @@ export type TaskPR = {
 		'review' | 'behind' | 'rule';
 	/** spec/sidebar#pr-line «Age»: since when — the merge of a merged PR, else its opening; absent when the list does not say. */ since?: string;
 	/** spec/tasks#review-states: the PR is open for review; absent — it is not there yet, or merged. */ review?: TaskPRReviewState;
+	/** spec/pull-requests-and-ci#pr-later: put off, so it does not wait for the person. */ later?: true;
 };
 /** spec/tasks#review-states: nobody has started (`awaiting`), or somebody has. `who` — whom it waits for, or who reviews. */
 export type TaskPRReviewState = {
@@ -51,11 +52,15 @@ export function prStage(pr: PullRequestSummary): TaskPRStage | null {
 export const prWaitsForPerson = (stage: TaskPRStage | null | undefined) =>
 	stage === 'ready' || stage === 'conflict' || stage === 'failed' || stage === 'changes';
 
-/** spec/sidebar#pr-line «Waits for the person»: not while a turn runs — the agent is on it. */
+/** spec/sidebar#pr-line «Waits for the person»: not while a turn runs — the agent is on it — nor while the person put the PR off. */
 export const taskPRWaits = (
 	task: Pick<AgentTask, 'status'>,
-	stage: TaskPRStage | null | undefined
-) => task.status !== 'working' && task.status !== 'preparing' && prWaitsForPerson(stage);
+	pr: Pick<TaskPR, 'stage' | 'later'> | null | undefined
+) =>
+	task.status !== 'working' &&
+	task.status !== 'preparing' &&
+	!pr?.later &&
+	prWaitsForPerson(pr?.stage);
 
 /** spec/sidebar#pr-line «Which PR»: the one that waits for the person first, then the rest in this order. */
 const stageRank: Record<TaskPRStage, number> = {
@@ -164,15 +169,21 @@ export function taskPR(
 	reviews: readonly ReviewerRow[] = []
 ): TaskPR | null {
 	let best: TaskPR | null = null;
+	// A PR put off speaks only when the task has no other.
+	const rank = (pr: TaskPR) => stageRank[pr.stage] + (pr.later ? 10 : 0);
 	for (const ref of Object.values(task.pullRequests ?? {})) {
 		const pr = items.find(
 			(item) => item.projectId === task.projectId && item.pr.url === ref.url
 		)?.pr;
 		const stage = pr ? prStage(pr) : null;
 		if (!pr || !stage) continue;
-		if (best && stageRank[best.stage] <= stageRank[stage]) continue;
-		const review = prReviewState(pr, reviews);
-		best = { ...stagePR(pr, stage), ...(review ? { review } : {}) };
+		const review = prReviewState(pr, reviews),
+			found: TaskPR = {
+				...stagePR(pr, stage),
+				...(review ? { review } : {}),
+				...(putOff(pr) ? { later: true } : {}),
+			};
+		if (!best || rank(found) < rank(best)) best = found;
 	}
 	return best;
 }
@@ -189,7 +200,7 @@ export function tasksWithWaitingPR(
 		(task) =>
 			task.status !== 'completed' &&
 			task.status !== 'needs-you' &&
-			taskPRWaits(task, taskPR(task, items)?.stage)
+			taskPRWaits(task, taskPR(task, items))
 	);
 }
 

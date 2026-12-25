@@ -29,10 +29,16 @@ export const webSessionCommands: ReadonlySet<string> = new Set([
 	'setOption',
 ]);
 /**
- * The terminal for reading only (spec/remote-access-and-mobile#phone): its output and letting go of it. Not `list` (spec/remote-access-and-mobile#phone-task-tools): on a task without
+ * The terminal for reading (spec/remote-access-and-mobile#phone): its output, letting go of it, and stopping a project command (the host
+ * refuses `stop` for anything else). Not `list` (spec/remote-access-and-mobile#phone-task-tools): on a task without
  * a host it starts one, and a phone only looks; the command tabs come from `readCommandRuns`, which never starts a host.
  */
-export const webTerminalCommands: ReadonlySet<string> = new Set(['read', 'text', 'unwatch']);
+export const webTerminalCommands: ReadonlySet<string> = new Set([
+	'read',
+	'text',
+	'unwatch',
+	'stop',
+]);
 const sessionCommand = (a: readonly unknown[]) =>
 	isRecord(a[1]) && webSessionCommands.has(String(a[1].kind));
 const terminalRead = (a: readonly unknown[]) =>
@@ -187,6 +193,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	noteTaskProjectMenu: 'deny',
 	attachNote: 'deny',
 	linkNoteTask: 'deny',
+	splitNote: 'deny',
+	createNoteTasks: 'deny',
 	readKnowledge: 'deny',
 	prepareKnowledge: 'deny',
 	generateKnowledge: 'deny',
@@ -241,6 +249,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	readPullRequestReviewStates: 'allow',
 	notePullRequestViewed: 'deny',
 	pullRequestMenu: 'deny',
+	putOffPullRequest: 'deny',
 	addPullRequestDraft: 'allow',
 	editPullRequestDraft: 'allow',
 	removePullRequestDraft: 'allow',
@@ -589,10 +598,11 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	onProjectOpen: 'deny',
 	onNotificationOpen: 'deny',
 	// spec/notifications-slack-notes-and-schedules#notification-center: the center is the desktop window's; a phone has its own push (spec/remote-access-and-mobile#phone).
-	readNoticeCenter: 'deny',
+	// It only reads the requests, for the coordinator's `Now` (spec/coordinator#now-permission), and answers them as the chat does.
+	readNoticeCenter: 'allow',
 	noticeCenterAction: 'deny',
 	addToastNotice: 'deny',
-	onNoticeCenter: 'deny',
+	onNoticeCenter: 'allow',
 	readSlack: 'deny',
 	retrySlack: 'deny',
 	connectSlack: 'deny',
@@ -614,6 +624,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	slackInboxDismiss: 'deny',
 	slackInboxTodo: 'deny',
 	slackInboxUndoTodo: 'deny',
+	slackInboxTask: 'deny',
+	attachSlackConversation: 'deny',
 	slackInboxReply: 'deny',
 	slackInboxUnsend: 'deny',
 	slackInboxDraft: 'deny',

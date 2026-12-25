@@ -75,7 +75,8 @@ import { autonomyFallback } from './autonomy-ui';
 import { OptionIcon, optionChoices } from './ui/OptionIcon';
 import { MenuItem, MenuPopover, Popover } from './ui/Popover';
 import { ScheduleEditor, type ScheduleTiming } from './ui/ScheduleEditor';
-import { describeRule, type Schedule } from '@brigadir/core';
+import { describeRule, type Schedule, type ScheduleDraft } from '@brigadir/core';
+import { scheduleSaved } from './schedule-save';
 import { useWorkspace } from './store';
 import styles from './NewTask.module.css';
 import { SkeletonText, Spinner } from './ui/Loading';
@@ -101,6 +102,17 @@ function initialTiming(when: When, now = Date.now()): ScheduleTiming {
 /** spec/tasks#sheet-rail: a git ref in a list is mono 11.5, as in the field. */
 const refStyle = { fontFamily: 'var(--mono-family)', fontSize: 'var(--text-11-5)' };
 /** spec/tasks#new-task-draft: what the person left on the page, per project, while the window lives. */
+/** The blank's repos, and the ones the project got since, not chosen. */
+const withNewScopes = (launch: TaskLaunch, defaults: Pick<TaskLaunch, 'scopes'>): TaskLaunch => ({
+	...launch,
+	branch: '',
+	scopes: [
+		...launch.scopes,
+		...defaults.scopes
+			.filter((scope) => !launch.scopes.some((own) => own.id === scope.id))
+			.map((scope) => ({ ...scope, selected: false })),
+	],
+});
 type KeptDraft = { text: string; name: string; attachments: PromptAttachment[]; id: string };
 const keptDrafts = new Map<string, KeptDraft>();
 export function NewTask({
@@ -121,9 +133,16 @@ export function NewTask({
 	seed,
 	when: initialWhen = 'now',
 	scheduled,
+	rescheduling,
 }: {
 	/** spec/notifications-slack-notes-and-schedules#schedules: `New schedule…` and a task's `Repeat…` open the sheet on Repeat. */ when?: When;
-	/** The sheet made a schedule instead of a task. */ scheduled?(schedule: Schedule): void;
+	/** The sheet made a schedule instead of a task, or saved one. */ scheduled?(
+		schedule: Schedule
+	): void;
+	/** spec/notifications-slack-notes-and-schedules#schedule-launch: the page edits this schedule; `draft` — what its dialog held. */ rescheduling?: {
+		schedule: Schedule;
+		draft: ScheduleDraft;
+	};
 	projectId: string;
 	projectName: string;
 	/** The projects the page can switch to; the text goes along. */ projects?: Project[];
@@ -151,6 +170,7 @@ export function NewTask({
 	/** spec/todo-and-slack-inbox#todo-item: `Make a task` from a to-do — its title as the task's title, its description as the prompt. */ seed?: {
 		name: string;
 		prompt: string;
+		/** spec/todo-and-slack-inbox#slack-inbox-to-task: the conversation that goes along as context. */ slack?: string;
 	};
 	close(): void;
 	created(task: AgentTask): Promise<void>;
@@ -164,7 +184,9 @@ export function NewTask({
 		[summaryPending, setSummaryPending] = useState(false);
 	const relayId = useRef<string | null>(null),
 		loadRevision = useRef(0);
-	const plainNew = !editing && !relaySource && !duplicateSource && !proposal && !note && !seed;
+	const plainNew =
+			!editing && !relaySource && !duplicateSource && !proposal && !note && !seed && !rescheduling,
+		blank = rescheduling?.draft.task;
 	const [draft] = useState(() => (plainNew ? keptDrafts.get(projectId) : undefined));
 	const [transport, setTransport] = useState<'gui' | 'terminal'>('gui');
 	const [text, setText] = useState(
@@ -173,6 +195,7 @@ export function NewTask({
 			duplicateSource?.title ??
 			note?.prompt ??
 			seed?.prompt ??
+			blank?.prompt ??
 			draft?.text ??
 			''
 	);
@@ -180,6 +203,10 @@ export function NewTask({
 	const schedulesModule = useWorkspace((state) => state.appearance.modules.schedules);
 	const [when, setWhen] = useState<When>(initialWhen),
 		[timing, setTiming] = useState<ScheduleTiming>(() => {
+			if (rescheduling) {
+				const { rule, timeZone, missed, inTasks } = rescheduling.draft;
+				return { rule, timeZone, missed, inTasks };
+			}
 			const proposed = proposal?.proposal.schedule;
 			return proposed
 				? {
@@ -216,7 +243,7 @@ export function NewTask({
 	const brigadir = crewTemplateId !== autoCrewId;
 	// spec/autonomy#task-level: the task's own level; null — `As in Settings`. Not remembered per project; an edit or a duplicate opens with the task's.
 	const [autonomy, setAutonomyLevel] = useState<AutonomyLevel | null>(
-		editing?.autonomy ?? duplicateSource?.autonomy ?? null
+		editing?.autonomy ?? duplicateSource?.autonomy ?? blank?.autonomy ?? null
 	);
 	const globalAutonomy = useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback;
 	// spec/tasks#sheet-role: the template a solo agent works as; an edited or duplicated task opens with its own.
@@ -243,7 +270,7 @@ export function NewTask({
 			? manualTitle(editing)
 			: duplicateSource
 				? manualTitle(duplicateSource)
-				: (note?.name ?? seed?.name ?? draft?.name ?? '')
+				: (note?.name ?? seed?.name ?? rescheduling?.draft.name ?? draft?.name ?? '')
 	);
 	// spec/agents-and-providers#catalog: a pick is kept with the provider (and every other option with the model) it was made for, so a switch falls back to the catalog without an effect.
 	const [modelPick, setModelPick] = useState<{ provider: string; value: string } | null>(null),
@@ -410,17 +437,18 @@ export function NewTask({
 	const askingModels = !(provider in catalogs);
 	// spec/tasks#backlog-edit: the edit sheet is the new task page — name, model, effort and the rest until the task starts. A relay keeps its source's.
 	const canName = !relay;
-	const canAttach = !relaySource;
+	// A schedule's blank holds no files.
+	const canAttach = !relaySource && !rescheduling;
 	// spec/tasks#backlog-edit: the edited task's model and options come back once the provider's catalog is there.
 	// spec/tasks#agent-created-tasks: a proposed task brings its source's model and options the same way.
 	const [proposalSeed, setProposalSeed] = useState<{
 			provider: 'claude' | 'codex';
 			launchOptions: { id: string; value: string | boolean }[];
-		} | null>(null),
+		} | null>(blank ? { provider: blank.provider, launchOptions: blank.options ?? [] } : null),
 		// spec/tasks#sheet-role: a role with a provider brings its model and effort the same way, over the task's own.
 		[roleSeed, setRoleSeed] = useState<typeof proposalSeed>(null),
 		seedTask = roleSeed ?? editing ?? proposalSeed;
-	const seeded = useRef(!editing && !proposal);
+	const seeded = useRef(!editing && !proposal && !blank);
 	const roles = soloRoleTemplates(library?.agents ?? []),
 		role = roles.find((item) => item.id === roleId),
 		// A role whose template is gone stays chosen by the name the task keeps.
@@ -641,17 +669,21 @@ export function NewTask({
 				relayId.current = draft.id;
 				setRelay(draft);
 			}
-			if (note && !noteAttached.current) {
+			if ((note || seed?.slack) && !noteAttached.current) {
 				noteAttached.current = true;
 				draftUsed.current = true;
 				try {
-					const context = await window.brigadir.attachNote(owner, note.id);
+					const context = note
+						? await window.brigadir.attachNote(owner, note.id)
+						: await window.brigadir.attachSlackConversation(owner, seed!.slack!);
 					if (mounted.current && revision === loadRevision.current) {
 						attachmentsRef.current = [...attachmentsRef.current, context];
 						setAttachments(attachmentsRef.current);
 					}
 				} catch {
-					// The note's text is in the prompt anyway; the sheet works without the context.
+					// The note's text is in the prompt anyway; a Slack conversation is not, so its absence is said.
+					if (seed?.slack && mounted.current)
+						setAttachError(t(locale, 'Could not attach the Slack conversation.'));
 				}
 			}
 			if (proposed) {
@@ -665,16 +697,27 @@ export function NewTask({
 			// spec/tasks#sheet-rail: the crew is not remembered for the project; an edited or duplicated task opens on its own crew, and on `Auto`
 			// when that crew left the library (spec/crew-templates-and-editor#unshipped-crew-ids).
 			const ownCrew = editing?.crew ?? duplicateSource?.crew;
+			const blankCrew = blank?.crew;
 			const kept =
-				ownCrew?.templateId && ownCrew.templateId !== composeCrewId ? ownCrew.templateId : null;
+				ownCrew?.templateId && ownCrew.templateId !== composeCrewId
+					? ownCrew.templateId
+					: blankCrew && 'templateId' in blankCrew
+						? blankCrew.templateId
+						: null;
 			const chosenCrew = kept ? rememberedCrewId(kept, templates.crews) : autoCrewId;
 			setCrewTemplateId(chosenCrew);
-			if (kept && chosenCrew === autoCrewId && ownCrew) setGoneCrew(ownCrew.name);
+			if (kept && chosenCrew === autoCrewId && (ownCrew || blankCrew))
+				setGoneCrew(ownCrew?.name ?? kept);
+			if (blankCrew && 'template' in blankCrew && blankCrew.template) {
+				setOneOff(blankCrew.template);
+				setCrewTemplateId(blankCrew.template.id);
+			}
 			const startTransport =
 				proposed?.transport ??
 				draft?.source.transport ??
 				editing?.transport ??
 				duplicateSource?.transport ??
+				blank?.transport ??
 				settings.agents.transport;
 			setSettingsIsolation(defaults.isolation);
 			setProjectGit(defaults.scopes.some((scope) => scope.name === '.'));
@@ -691,12 +734,17 @@ export function NewTask({
 					proposed?.launch ??
 					draft?.launch ??
 					editing?.launch ??
-					(duplicateSource?.launch ? { ...duplicateSource.launch, branch: '' } : own),
+					(duplicateSource?.launch
+						? { ...duplicateSource.launch, branch: '' }
+						: blank?.launch
+							? withNewScopes(blank.launch, defaults)
+							: own),
 				startProvider =
 					proposed?.provider ??
 					draft?.source.provider ??
 					editing?.provider ??
 					duplicateSource?.provider ??
+					blank?.provider ??
 					settings.agents.provider;
 			setLaunch(startLaunch);
 			setBase({
@@ -780,6 +828,11 @@ export function NewTask({
 		setError('');
 		try {
 			if (scheduling && how !== 'backlog' && !editing && !relay) {
+				// The page has no name for a blank of one agent or of a composed crew: untouched, it stays as it is.
+				const ownCrew =
+					blank?.transport === 'gui' && (!blank.crew || 'compose' in blank.crew)
+						? { crew: blank.crew }
+						: null;
 				// spec/notifications-slack-notes-and-schedules#schedules: the blank — this sheet's arguments to `task:create`; every run takes an auto branch of its own.
 				const { branchAuto: _a, switches: _s, pull: _p, ...base } = launch;
 				const choices = [
@@ -790,7 +843,7 @@ export function NewTask({
 					}),
 				];
 				const crewProvider = brigadir ? (crewSpec?.root.provider ?? provider) : provider;
-				const schedule = await window.brigadir.createSchedule(projectId, {
+				const draft: ScheduleDraft = {
 					name: (
 						name.trim() ||
 						promptDisplayText(text).trim().split('\n')[0] ||
@@ -808,12 +861,20 @@ export function NewTask({
 						...(brigadir
 							? { crew: oneOff ? { template: oneOff } : { templateId: crewTemplateId } }
 							: transport === 'gui'
-								? { crew: { auto: true as const } }
+								? ownCrew
+									? ownCrew.crew
+										? { crew: ownCrew.crew }
+										: {}
+									: { crew: { auto: true as const } }
 								: {}),
 						...(choices.length ? { options: choices } : {}),
 						...(autonomyShown && autonomy ? { autonomy } : {}),
 					},
-				});
+				};
+				const schedule = rescheduling
+					? await window.brigadir.editSchedule(projectId, rescheduling.schedule.id, draft)
+					: await window.brigadir.createSchedule(projectId, draft);
+				if (rescheduling) scheduleSaved(locale, rescheduling.schedule);
 				done.current = true;
 				if (plainNew) keptDrafts.delete(projectId);
 				scheduled?.(schedule);
@@ -1049,7 +1110,7 @@ export function NewTask({
 		}
 		if (next !== 'now') setBacklog(false);
 	};
-	const canSchedule = schedulesModule && !editing && !relay,
+	const canSchedule = schedulesModule && !editing && !relay && !rescheduling,
 		blocked =
 			busy ||
 			!ready ||
@@ -1467,18 +1528,16 @@ export function NewTask({
 					? t(locale, 'Own copy from {ref}').replace('{ref}', launch.baseRef)
 					: t(locale, 'Own copy')
 				: t(locale, 'In the project folder');
+	const pageTitle = editing ? 'Edit task' : rescheduling ? 'Edit the schedule' : 'New task';
 	// spec/tasks#new-task-page: a page of the main area; the sidebar beside it stays in use.
 	return (
 		<PopupMarks.Provider value>
-			<section
-				className={styles.page}
-				data-new-task
-				aria-label={t(locale, editing ? 'Edit task' : 'New task')}>
+			<section className={styles.page} data-new-task aria-label={t(locale, pageTitle)}>
 				<ProjectTitlebar
 					title={
 						<span className={styles.pageTitle}>
 							<Glyph name="edit" size={14} />
-							{t(locale, editing ? 'Edit task' : 'New task')}
+							{t(locale, pageTitle)}
 							{plainNew && <small>{t(locale, 'The draft is kept')}</small>}
 						</span>
 					}>
@@ -1488,7 +1547,9 @@ export function NewTask({
 					<div className={styles.center}>
 						<div className={styles.column}>
 							<h1 className={styles.question} data-size="l">
-								<span>{t(locale, editing || relay ? 'The task in' : 'What do we do in')}</span>
+								<span>
+									{t(locale, editing || relay || rescheduling ? 'The task in' : 'What do we do in')}
+								</span>
 								{plainNew && projects && projects.length > 1 && onProject ? (
 									<Popup
 										filled
@@ -1580,8 +1641,8 @@ export function NewTask({
 										{canName && (
 											<input
 												className={styles.name}
-												aria-label={t(locale, 'Task name')}
-												placeholder={t(locale, 'Task name (optional)')}
+												aria-label={t(locale, rescheduling ? 'Name' : 'Task name')}
+												placeholder={t(locale, rescheduling ? 'Name' : 'Task name (optional)')}
 												value={name}
 												onChange={(event) => setName(event.target.value)}
 											/>
@@ -1646,9 +1707,11 @@ export function NewTask({
 												<span>{describeRule(locale, timing.rule, timing.timeZone)}</span>
 												<Glyph name="chevron-down" size={9} />
 											</Button>
-											<IconButton label={t(locale, 'Start now')} onClick={() => pickWhen('now')}>
-												<Glyph name="close" size={11} />
-											</IconButton>
+											{!rescheduling && (
+												<IconButton label={t(locale, 'Start now')} onClick={() => pickWhen('now')}>
+													<Glyph name="close" size={11} />
+												</IconButton>
+											)}
 											{when === 'repeat' && (
 												<small>{t(locale, 'Each run starts a new task.')}</small>
 											)}
@@ -1665,7 +1728,7 @@ export function NewTask({
 													<ScheduleEditor
 														locale={locale}
 														value={timing}
-														allowOnce
+														allowOnce={!rescheduling || rescheduling.schedule.rule.kind === 'once'}
 														onChange={(next, valid) => {
 															setTiming(next);
 															setTimingValid(valid);
@@ -1707,7 +1770,14 @@ export function NewTask({
 											<Glyph name="settings" size={14} />
 											<span className={styles.allSettings}>{t(locale, 'All settings')}</span>
 										</Button>
-										{editing ? (
+										{rescheduling ? (
+											<Button
+												appearance="primary"
+												type="submit"
+												disabled={blocked || !timingValid || !text.trim() || !name.trim()}>
+												{t(locale, 'Save')}
+											</Button>
+										) : editing ? (
 											<>
 												<Button
 													data-start-now
@@ -1840,7 +1910,8 @@ export function NewTask({
 								</div>
 							) : (
 								!settingsError &&
-								!editing && (
+								!editing &&
+								!rescheduling && (
 									<p className={styles.under}>
 										{scheduling || backlog
 											? t(locale, 'Files and images can be pasted or dragged in.')
@@ -1878,7 +1949,7 @@ export function NewTask({
 							<fieldset disabled={busy || !ready} className={styles.settings}>
 								<header className={styles.panelHead}>
 									<h2>{t(locale, 'All settings')}</h2>
-									{changedAny && !editing && !relay && (
+									{changedAny && !editing && !relay && !rescheduling && (
 										<Button variant="ghost" size="s" onClick={resetChanges}>
 											{t(locale, 'Reset changes')}
 										</Button>
@@ -1997,12 +2068,14 @@ export function NewTask({
 										/>
 									</LaunchSection>
 								)}
-								<p className={styles.caption}>
-									{t(
-										locale,
-										'Where it works and the repos are remembered for the project. The rest is for this task only.'
-									)}
-								</p>
+								{!rescheduling && (
+									<p className={styles.caption}>
+										{t(
+											locale,
+											'Where it works and the repos are remembered for the project. The rest is for this task only.'
+										)}
+									</p>
+								)}
 							</fieldset>
 						</aside>
 					)}

@@ -9,6 +9,25 @@ export type PRReviewState =
 export type PRChecksState = 'pass' | 'fail' | 'pending' | 'none';
 export type PRMergeState = 'clean' | 'conflict' | 'blocked' | 'behind' | 'unknown';
 export type PRReviewer = { login: string; state: PRReviewState | 'REQUESTED' };
+/** spec/pull-requests-and-ci#pr-later: until when a pull request is put off, and the head commit it had then. */
+export type PRLater = { until: string; head: string | null };
+export const isPRLater = (value: unknown): value is PRLater =>
+	isRecord(value) &&
+	typeof value.until === 'string' &&
+	!Number.isNaN(Date.parse(value.until)) &&
+	(value.head === null || typeof value.head === 'string');
+/** Tomorrow at 5:00 of this computer: before the working day, and after a late evening. */
+export function laterUntil(now: number): string {
+	const at = new Date(now);
+	at.setDate(at.getDate() + 1);
+	at.setHours(5, 0, 0, 0);
+	return at.toISOString();
+}
+/** Still put off: its time has not come and nobody pushed to it. */
+export const putOff = (pr: Pick<PullRequestSummary, 'later' | 'headSha'>, now = Date.now()) =>
+	!!pr.later &&
+	Date.parse(pr.later.until) > now &&
+	(pr.later.head === null || !pr.headSha || pr.later.head === pr.headSha);
 export type PullRequestSummary = {
 	number: number;
 	title: string;
@@ -20,6 +39,7 @@ export type PullRequestSummary = {
 	mine: boolean;
 	waiting: boolean;
 	head: string;
+	/** The head branch lives in a fork; absent in an older cache. */ fork?: true;
 	base: string;
 	updatedAt: string;
 	/** spec/sidebar#pr-line «Age»: when the PR was opened; absent in an older cache. */ createdAt?: string;
@@ -36,6 +56,7 @@ export type PullRequestSummary = {
 	/** spec/remote-access-and-mobile#phone-pr-list: `+N −M` of the list row, read by the same list query; absent in an older cache. */ additions?: number;
 	deletions?: number;
 	/** spec/pull-requests-and-ci#review-watch: the PR's head commit, read by the same list query; absent in an older cache. */ headSha?: string;
+	/** spec/pull-requests-and-ci#pr-later: the person put it off; main adds it to the lists it hands out. */ later?: PRLater;
 };
 /** One repo of a task or project; `error` — a read failure, not "no PRs" (spec/pull-requests-and-ci#reading-and-refresh). */
 export type RepoPullRequests = {
@@ -50,6 +71,16 @@ export type RepoPullRequests = {
 	limit?: number;
 	/** spec/pull-requests-and-ci#repo-picker: the task's other checkouts of the same GitHub repository; they have no entry of their own. */ checkouts?: string[];
 };
+/** spec/git#branch-picker: the pull request of a branch — the open one, else the newest. A fork's branch of the same name is not this one. */
+export function branchPR<T extends Pick<PullRequestSummary, 'head' | 'fork' | 'state' | 'number'>>(
+	prs: readonly T[],
+	branch: string
+): T | null {
+	const own = prs
+		.filter((pr) => pr.head === branch && !pr.fork)
+		.sort((a, b) => b.number - a.number);
+	return own.find(isOpenPR) ?? own[0] ?? null;
+}
 /** The list's entry of a task repo: its own, or the one its checkout of the same GitHub repository joined (spec/pull-requests-and-ci#repo-picker). */
 export const repoOfScope = (repos: readonly RepoPullRequests[] | undefined, scopeId: string) =>
 	repos?.find((repo) => repo.scopeId === scopeId) ??
@@ -351,15 +382,20 @@ export function isPRRefKey(value: unknown): value is PRRefKey {
 	);
 }
 /** spec/appearance#evolution-redesign: what a PR list row tells main for its right-click menu — the state, the head branch and the page. */
-export type PRMenuRow = Pick<PullRequestSummary, 'state' | 'head' | 'url'>;
+export type PRMenuRow = Pick<PullRequestSummary, 'state' | 'head' | 'url'> & {
+	/** spec/pull-requests-and-ci#pr-later: a row of the queue that can be put off (`offer`) or is (`on`). */ later?:
+		'offer' | 'on';
+};
 /** The menu's answer; the copies finish in main and answer null. */
 /** spec/pull-requests-and-ci#pr-row-menu: `agent-review` opens the launch dialog; `open-review` — the live agent of the PR. */
-export type PRMenuAction = 'review' | 'agent-review' | 'open-review' | 'conflicts' | 'github';
+export type PRMenuAction =
+	'review' | 'agent-review' | 'open-review' | 'conflicts' | 'later' | 'not-later' | 'github';
 const prStates: readonly unknown[] = ['OPEN', 'DRAFT', 'MERGED', 'CLOSED'] satisfies PRState[];
 export function isPRMenuRow(value: unknown): value is PRMenuRow {
 	return (
 		isRecord(value) &&
-		Object.keys(value).length === 3 &&
+		Object.keys(value).length === (value.later === undefined ? 3 : 4) &&
+		(value.later === undefined || value.later === 'offer' || value.later === 'on') &&
 		prStates.includes(value.state) &&
 		typeof value.head === 'string' &&
 		value.head.length > 0 &&

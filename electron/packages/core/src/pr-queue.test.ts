@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { closedToday, prQueue, prQueueEntry, queueNeeds, stuckEntries } from './pr-queue';
-import type { PullRequestSummary } from './pull-requests';
+import {
+	closedToday,
+	laterChoice,
+	prQueue,
+	prQueueEntry,
+	queueNeeds,
+	stuckEntries,
+} from './pr-queue';
+import { laterUntil, putOff, type PullRequestSummary } from './pull-requests';
 import type { ReviewerRow, ReviewState } from './pr-reviewer';
 import type { AgentTask } from './workspace';
 
@@ -70,6 +77,28 @@ describe('prQueueEntry (spec/pull-requests-and-ci#pr-queue)', () => {
 			{ merge: 'behind' },
 		] as const)
 			expect(where(pr({ mine: true, ...extra }))).toBe('needs:stage');
+	});
+	it('stands in «Not now» until its time or a push, but an agent’s question stays (spec/pull-requests-and-ci#pr-later)', () => {
+		const later = { until: laterUntil(now), head: 'abc1234' },
+			mine = { mine: true, headSha: 'abc1234', later };
+		expect(where(pr(mine))).toBe('later:stage');
+		expect(where(pr({ ...mine, headSha: 'def5678' }))).toBe('needs:stage');
+		expect(where(pr({ ...mine, later: { ...later, until: '2026-12-10T11:59:00Z' } }))).toBe(
+			'needs:stage'
+		);
+		// What does not need the person stands where it did.
+		expect(where(pr({ ...mine, checks: 'pending' }))).toBe('waiting:stage');
+		expect(where(pr(mine), { tasks: [owner('needs-you')] })).toBe('needs:question');
+		const facts = { tasks: [], reviews: [] },
+			choice = (value: PullRequestSummary) => laterChoice(prQueueEntry(item(value), facts, now)!);
+		expect(choice(pr({ mine: true }))).toBe('offer');
+		expect(choice(pr(mine))).toBe('on');
+		expect(choice(pr())).toBeUndefined();
+	});
+	it('puts off till 5:00 of the next day', () => {
+		const at = new Date(laterUntil(new Date(2026, 11, 10, 23, 50).getTime()));
+		expect([at.getDate(), at.getHours(), at.getMinutes()]).toEqual([11, 5, 0]);
+		expect(putOff({ later: { until: at.toISOString(), head: null } }, at.getTime())).toBe(false);
 	});
 	it('waits for others: a reviewer, CI, or the author of a PR that cannot merge', () => {
 		expect(where(pr({ mine: true, checks: 'pending' }))).toBe('waiting:stage');

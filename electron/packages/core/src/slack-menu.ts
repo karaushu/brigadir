@@ -10,7 +10,7 @@ import { isRecord } from './workspace';
 export type SlackRowMenu = {
 	/** The rows it acts on: 1, or a selection of 2 and more. */
 	count: number;
-	/** A row of an archive month: only `Add to Todo` and `Open in Slack`. */
+	/** A row of an archive month: only `Add to Todo`, `Make a task` and `Open in Slack`. */
 	archived: boolean;
 	/** Every row is in `Done`: `Undo Done`. */
 	done: boolean;
@@ -39,6 +39,7 @@ export const slackRowMenuChoices = [
 	'unread',
 	'todo',
 	'open-todo',
+	'task',
 	'open-slack',
 	'vip',
 	'unvip',
@@ -73,8 +74,8 @@ export function isSlackRowMenu(value: unknown): value is SlackRowMenu {
 
 /**
  * spec/todo-and-slack-inbox#slack-inbox-entry: a row's menu — `Done` / `Undo Done`; `Snooze` ▸ the times and `Pick a date…`, or `Wake up`;
- * `Mark as read` / `Mark as unread`; `Add to Todo` / `Open in Todo`; `Open in Slack`; the author's VIP item. A selection keeps the items
- * that make sense for many, its count in each label (`Done · 3`). An archive month's row: `Add to Todo` and `Open in Slack`. `keys` — the
+ * `Mark as read` / `Mark as unread`; `Add to Todo` / `Open in Todo`; `Make a task`; `Open in Slack`; the author's VIP item. A selection keeps the items
+ * that make sense for many, its count in each label (`Done · 3`). An archive month's row: `Add to Todo`, `Make a task` and `Open in Slack`. `keys` — the
  * accelerators shown beside `Done`, `Add to Todo` and `Mark as read` (the menu bar owns them).
  */
 export function slackRowMenuItems(
@@ -100,8 +101,9 @@ export function slackRowMenuItems(
 			: menu.todo === 'open' && !many
 				? [item('open-todo', t(locale, 'Open in Todo'))]
 				: [];
+	const task = many ? [] : [item('task', t(locale, 'Make a task'))];
 	const slack = menu.slack && !many ? [item('open-slack', t(locale, 'Open in Slack'))] : [];
-	if (menu.archived) return [...todo, ...slack];
+	if (menu.archived) return [...todo, ...task, ...slack];
 	const snooze: NativeMenuItem =
 		menu.snoozed && !many
 			? item('wake', t(locale, 'Wake up'))
@@ -129,6 +131,7 @@ export function slackRowMenuItems(
 			? item('read', t(locale, 'Mark as read') + count, keys.read)
 			: item('unread', t(locale, 'Mark as unread') + count, keys.read),
 		...todo,
+		...task,
 		...slack,
 		...(person
 			? [

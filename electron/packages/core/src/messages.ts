@@ -1106,6 +1106,15 @@ const uk = {
 	'The summary could not be generated. You can start without it.':
 		'Не вдалося підготувати підсумок. Можна запустити задачу без нього.',
 	'Try again': 'Спробувати ще раз',
+	// spec/notifications-slack-notes-and-schedules#note-split
+	'Split into tasks': 'Розбити на задачі',
+	'Split into tasks…': 'Розбити на задачі…',
+	'Reading the note…': 'Читаю нотатку…',
+	'No tasks found in the note': 'У нотатці немає задач',
+	'Could not split the note': 'Не вдалося розбити нотатку',
+	'Could not create the tasks': 'Не вдалося створити задачі',
+	'The Helper agent is off': 'Помічника вимкнено',
+	'The Helper agent is out of quota': 'Помічник вичерпав ліміт',
 	'Remove summary': 'Прибрати підсумок',
 	'Remove diff': 'Прибрати зміни',
 	'The patch was shortened to fit the attachment limit.': 'Патч скорочено до ліміту вкладення.',
@@ -3687,6 +3696,7 @@ const uk = {
 	'No summary yet': 'Підсумку ще немає',
 	'Could not add to Todo.': 'Не вдалося додати в Todo.',
 	'Could not read Slack.': 'Не вдалося прочитати Slack.',
+	'Could not attach the Slack conversation.': 'Не вдалося додати розмову зі Slack.',
 	'Your account': 'Твій акаунт',
 	'User token': 'Токен користувача',
 	'The Slack section: your mentions and day summaries. OAuth & Permissions ▸ User OAuth Token':
@@ -5033,6 +5043,7 @@ const uk = {
 	'No runs yet': 'Запусків ще не було',
 	'First run: {when}': 'Перший запуск: {when}',
 	'Could not save the schedule.': 'Не вдалося зберегти розклад.',
+	'Agent, repos and isolation…': 'Агент, репозиторії та ізоляція…',
 	'Schedule saved': 'Розклад збережено',
 	'Schedule created': 'Розклад створено',
 	'Schedule not created': 'Розклад не створено',
@@ -5144,6 +5155,9 @@ const uk = {
 	'No connection to {machine}': 'Немає звʼязку з {machine}',
 	'No pull request': 'Немає pull request',
 	'Not now': 'Не зараз',
+	'Bring back': 'Повернути',
+	'Put off until tomorrow or new commits': 'Відкладено до завтра або нових комітів',
+	'Could not put the pull request off.': 'Не вдалося відкласти pull request.',
 	'Notifications on this phone': 'Сповіщення на цьому телефоні',
 	'Only then can iPhone show notifications when an agent is waiting for you.':
 		'Лише так iPhone покаже сповіщення, коли агент чекає тебе.',

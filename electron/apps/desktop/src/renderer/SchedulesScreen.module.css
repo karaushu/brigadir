@@ -221,3 +221,6 @@
 	font-weight: 600;
 	color: var(--fg2);
 }
+.launch {
+	margin-top: 8px;
+}

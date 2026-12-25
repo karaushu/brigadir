@@ -1,6 +1,8 @@
 import type { TextSearchEvent, TextSearchRequest } from './search';
 import type { RendererErrorReport } from './renderer-error';
 import type { AppModules } from './modules';
+import type { TasksCard } from './coordinator-work';
+import type { NoteSplit } from './note-split';
 import type {
 	FoundMachine,
 	PairedMachine,
@@ -422,7 +424,7 @@ export type DesktopBridge = {
 	/** spec/voice#voice-strip-background: where the panel's page draws the circle and the popover. */
 	onVoicePanelLayout(listener: (layout: import('./voice').VoicePanelLayout) => void): () => void;
 	/** The «…» menu of a note: what the person chose; `reveal` and `copy` are done by the menu itself. */
-	noteMenu(id: string): Promise<'task' | 'chat' | 'delete' | null>;
+	noteMenu(id: string): Promise<'task' | 'split' | 'chat' | 'delete' | null>;
 	/** `Copy note` (spec/notifications-slack-notes-and-schedules#note-file): the menu under (x, y); main copies `text` as Markdown or as a `.md` file. */
 	noteCopyMenu(id: string, text: string, x: number, y: number): Promise<'markdown' | 'file' | null>;
 	/** The project picker of a note's header: a project id, `none` — no project, null — nothing chosen. */
@@ -440,6 +442,15 @@ export type DesktopBridge = {
 		task: { projectId: string; id: string; title: string },
 		after: number | null
 	): Promise<void>;
+	/** spec/notifications-slack-notes-and-schedules#note-split: the Helper agent splits the note's text into tasks of this project; creates nothing. */
+	splitNote(id: string, projectId: string, text: string): Promise<NoteSplit>;
+	/** Creates the chosen tasks of that card and links them in the note; the card with what became of each. */
+	createNoteTasks(
+		id: string,
+		projectId: string,
+		card: TasksCard,
+		chosen: number[]
+	): Promise<TasksCard>;
 	readKnowledge(projectId: string): Promise<KnowledgeSnapshot>;
 	prepareKnowledge(
 		projectId: string,
@@ -636,6 +647,12 @@ export type DesktopBridge = {
 		of: number
 	): Promise<void>;
 	/** spec/appearance#evolution-redesign: the native menu of a PR list row; the copies finish in main and answer null. */
+	/** spec/pull-requests-and-ci#pr-later: out of `Needs you` until tomorrow or new commits, or back. */
+	putOffPullRequest(
+		projectId: string,
+		ref: { scopeId: string; number: number },
+		on: boolean
+	): Promise<void>;
 	pullRequestMenu(
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey,
@@ -977,6 +994,9 @@ export type DesktopBridge = {
 	/** spec/todo-and-slack-inbox#slack-inbox-to-todo: the to-do made and where it went. */
 	slackInboxTodo(key: string): Promise<import('./slack-inbox').SlackTodoRef>;
 	slackInboxUndoTodo(key: string): Promise<void>;
+	/** spec/todo-and-slack-inbox#slack-inbox-to-task: what a task from the conversation starts with, and the conversation as its attachment. */
+	slackInboxTask(key: string): Promise<import('./slack-inbox').SlackTaskSeed>;
+	attachSlackConversation(owner: AttachmentOwner, key: string): Promise<PromptAttachment>;
 	/** spec/todo-and-slack-inbox#slack-inbox-reply: sends as the person; the message's `ts` (for `Undo`). */
 	slackInboxReply(key: string, text: string): Promise<{ ts: string }>;
 	/** `Undo` of a sent reply: deleted from Slack. */

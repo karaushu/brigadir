@@ -1,0 +1,12 @@
+{
+	"kind": "improved",
+	"glyph": "clock",
+	"en": {
+		"title": "Change how a schedule runs",
+		"text": "The agent, repos and isolation of a schedule can be changed after it is created."
+	},
+	"uk": {
+		"title": "Зміни, як працює розклад",
+		"text": "Агента, repo й ізоляцію розкладу можна змінити після створення."
+	}
+}

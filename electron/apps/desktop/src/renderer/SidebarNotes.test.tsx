@@ -38,6 +38,7 @@ const render = () =>
 			selected={null}
 			onOpen={() => {}}
 			onCreateTask={() => {}}
+			onSplit={() => {}}
 		/>
 	);
 /** Each group in order: its id, its notes and whether its header has the `+` for a new note in it. */

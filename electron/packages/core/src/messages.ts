@@ -1106,6 +1106,15 @@ const uk = {
 	'The summary could not be generated. You can start without it.':
 		'Не вдалося підготувати підсумок. Можна запустити задачу без нього.',
 	'Try again': 'Спробувати ще раз',
+	// spec/notifications-slack-notes-and-schedules#note-split
+	'Split into tasks': 'Розбити на задачі',
+	'Split into tasks…': 'Розбити на задачі…',
+	'Reading the note…': 'Читаю нотатку…',
+	'No tasks found in the note': 'У нотатці немає задач',
+	'Could not split the note': 'Не вдалося розбити нотатку',
+	'Could not create the tasks': 'Не вдалося створити задачі',
+	'The Helper agent is off': 'Помічника вимкнено',
+	'The Helper agent is out of quota': 'Помічник вичерпав ліміт',
 	'Remove summary': 'Прибрати підсумок',
 	'Remove diff': 'Прибрати зміни',
 	'The patch was shortened to fit the attachment limit.': 'Патч скорочено до ліміту вкладення.',

@@ -193,6 +193,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	noteTaskProjectMenu: 'deny',
 	attachNote: 'deny',
 	linkNoteTask: 'deny',
+	splitNote: 'deny',
+	createNoteTasks: 'deny',
 	readKnowledge: 'deny',
 	prepareKnowledge: 'deny',
 	generateKnowledge: 'deny',

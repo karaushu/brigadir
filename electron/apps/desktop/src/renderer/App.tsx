@@ -83,6 +83,7 @@ import { useBoardPRs } from './ProjectPRs';
 import { setTaskPRs, taskPRWaits, useTaskPRs } from './task-pr';
 import { SidebarFilterButton } from './SidebarFilter';
 import { announceMenuContext, useMenuContext } from './menu-context';
+import { NoteSplitDialog, type NoteSplitSource } from './NoteSplit';
 import { WhatsNew, useWhatsNew } from './WhatsNew';
 import { askRemoteChip, followRemote, remoteMachine, useRemote } from './remote-store';
 import { RemoteDialogs } from './RemoteDialogs';
@@ -702,6 +703,7 @@ export function App() {
 		[proposalSheet, setProposalSheet] = useState<
 			{ source: AgentTask; proposal: TaskProposal } | undefined
 		>(),
+		[noteSplit, setNoteSplit] = useState<NoteSplitSource | null>(null),
 		[noteSheet, setNoteSheet] = useState<
 			| {
 					id: string;
@@ -803,6 +805,17 @@ export function App() {
 		});
 		setNewBacklog(false);
 		setNewProject(projectId);
+	};
+	// spec/notifications-slack-notes-and-schedules#note-split: a note without a project asks where the tasks go, as one task does.
+	const splitNote = async (note: NoteDocument) => {
+		const projectId = note.project ?? (await window.brigadir.noteTaskProjectMenu());
+		if (!projectId) return;
+		setNoteSplit({
+			id: note.id,
+			title: note.title || t(locale, 'Untitled note'),
+			text: note.text,
+			projectId,
+		});
 	};
 	// spec/todo-and-slack-inbox#todo-item: a to-do of a list without a project asks where the task goes, as a note does.
 	const todoTask = async (seed: TodoTaskSeed) => {
@@ -1441,6 +1454,18 @@ export function App() {
 								}}
 							/>
 						)}
+						{noteSplit && (
+							<NoteSplitDialog
+								source={noteSplit}
+								locale={locale}
+								close={() => setNoteSplit(null)}
+								created={() => void load()}
+								onOpenTask={(task) => {
+									setNoteSplit(null);
+									openNoteTask(task.projectId, task.id);
+								}}
+							/>
+						)}
 						{whatsNew && <WhatsNew locale={locale} versions={whatsNew} close={closeWhatsNew} />}
 						{search && (
 							<Search
@@ -1660,6 +1685,7 @@ export function App() {
 											selected={notesRoute.note}
 											onOpen={(id) => openNotes(id)}
 											onCreateTask={(note) => void noteTask(note, null)}
+											onSplit={(note) => void splitNote(note)}
 										/>
 									) : section === 'prs' && workspace ? (
 										<SidebarPRs
@@ -2134,6 +2160,7 @@ export function App() {
 												onSearch={() => setSearch('search')}
 												tasks={workspace.tasks}
 												onCreateTask={(note, part) => void noteTask(note, part)}
+												onSplit={(note) => void splitNote(note)}
 												onOpenTask={openNoteTask}
 											/>
 										</SurfaceBoundary>

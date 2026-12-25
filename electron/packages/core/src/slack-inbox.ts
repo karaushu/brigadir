@@ -959,7 +959,8 @@ export function slackConversationPrompt(input: {
 		}`,
 	].join('\n\n');
 }
-function jsonOf(said: string | null): Record<string, unknown> | null {
+/** The JSON object in an agent's answer, also with words around it; null when there is none. */
+export function jsonOf(said: string | null): Record<string, unknown> | null {
 	if (!said) return null;
 	const start = said.indexOf('{'),
 		end = said.lastIndexOf('}');

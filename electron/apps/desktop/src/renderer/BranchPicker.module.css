@@ -194,3 +194,7 @@
 	align-items: center;
 	gap: 4px;
 }
+/* On the filled active row the state's own colour is hard to see: the glyph takes the row's text colour. */
+[role='menuitemradio']:not(:disabled):is(:hover, :focus) .pr > span {
+	color: inherit;
+}

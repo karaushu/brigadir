@@ -3,10 +3,10 @@
 	"glyph": "git",
 	"en": {
 		"title": "Simpler Git windows",
-		"text": "One commit opens in a short form, branches show how current they are, and a chosen side of a conflict can be changed."
+		"text": "One commit opens in a short form, branches show how current they are and their pull request, and a chosen side of a conflict can be changed."
 	},
 	"uk": {
 		"title": "Простіші вікна Git",
-		"text": "Один коміт відкривається в короткій формі, branch показують, наскільки вони свіжі, а вибраний бік конфлікту можна змінити."
+		"text": "Один коміт відкривається в короткій формі, біля branch видно свіжість і PR, а вибраний бік конфлікту можна змінити."
 	}
 }

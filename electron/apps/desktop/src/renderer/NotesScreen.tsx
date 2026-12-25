@@ -185,6 +185,7 @@ export function NotesBody({
 	onSelect,
 	tasks,
 	onCreateTask,
+	onSplit,
 	onOpenTask,
 	onSearch,
 }: {
@@ -195,6 +196,7 @@ export function NotesBody({
 	/** The workspace's tasks, for the links to them in a note. */ tasks: AgentTask[];
 	/** spec/notifications-slack-notes-and-schedules#notes: the sheet for the whole note (`part` null) or its selected lines. */
 	onCreateTask(note: NoteDocument, part: NoteSelection | null): void;
+	/** spec/notifications-slack-notes-and-schedules#note-split */ onSplit(note: NoteDocument): void;
 	onOpenTask(projectId: string, taskId: string): void;
 	onSearch(): void;
 }) {
@@ -282,14 +284,14 @@ export function NotesBody({
 	const menu = async (id: string) => {
 		const action = await window.brigadir.noteMenu(id);
 		if (action === 'delete') setDeleting(id);
-		else if (action === 'task')
-			onCreateTask(
+		else if (action === 'task' || action === 'split') {
+			const picked =
 				id === open && note.doc
 					? { ...note.doc, text: note.text }
-					: await window.brigadir.readNote(id),
-				null
-			);
-		else if (action) onSelect(id);
+					: await window.brigadir.readNote(id);
+			if (action === 'task') onCreateTask(picked, null);
+			else onSplit(picked);
+		} else if (action) onSelect(id);
 	};
 	const copyNote = async (id: string, target: HTMLElement) => {
 		const box = target.getBoundingClientRect();
@@ -383,6 +385,13 @@ export function NotesBody({
 							<Glyph name="task-new" size={14} />
 							<span data-head-label>{t(locale, 'Create task')}</span>
 						</Button>
+						<IconButton
+							variant="soft"
+							label={t(locale, 'Split into tasks')}
+							disabled={!note.text.trim()}
+							onClick={() => onSplit({ ...doc, text: note.text })}>
+							<Glyph name="tasks" size={15} />
+						</IconButton>
 						<IconButton
 							variant="soft"
 							label={t(locale, 'Copy note')}
@@ -576,6 +585,7 @@ export function NotesScreen({
 	onSearch,
 	tasks,
 	onCreateTask,
+	onSplit,
 	onOpenTask,
 }: {
 	locale: Locale;
@@ -585,6 +595,7 @@ export function NotesScreen({
 	onSearch(): void;
 	tasks: AgentTask[];
 	onCreateTask(note: NoteDocument, part: NoteSelection | null): void;
+	/** spec/notifications-slack-notes-and-schedules#note-split */ onSplit(note: NoteDocument): void;
 	onOpenTask(projectId: string, taskId: string): void;
 }) {
 	return (
@@ -596,6 +607,7 @@ export function NotesScreen({
 				onSelect={onSelect}
 				tasks={tasks}
 				onCreateTask={onCreateTask}
+				onSplit={onSplit}
 				onOpenTask={onOpenTask}
 				onSearch={onSearch}
 			/>

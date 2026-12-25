@@ -335,6 +335,8 @@ describe('notes on the phone (spec/remote-access-and-mobile#phone-notes)', () =>
 			'noteTaskProjectMenu',
 			'attachNote',
 			'linkNoteTask',
+			'splitNote',
+			'createNoteTasks',
 		] as const satisfies readonly IpcMethod[])
 			expect([method, webChannels[method]]).toEqual([method, 'deny']);
 		for (const channel of [
@@ -348,6 +350,8 @@ describe('notes on the phone (spec/remote-access-and-mobile#phone-notes)', () =>
 			'notes:task-project-menu',
 			'notes:attach',
 			'notes:link-task',
+			'notes:split',
+			'notes:create-tasks',
 			'notes:copy-menu',
 			'notes:project-menu',
 		])

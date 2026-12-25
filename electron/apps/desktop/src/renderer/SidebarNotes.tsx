@@ -29,12 +29,14 @@ export function SidebarNotes({
 	selected,
 	onOpen,
 	onCreateTask,
+	onSplit,
 }: {
 	locale: Locale;
 	projects: Project[];
 	selected: string | null;
 	onOpen(id: string): void;
 	onCreateTask(note: NoteDocument): void;
+	onSplit(note: NoteDocument): void;
 }) {
 	const notes = useNotes(),
 		[query, setQuery] = useState(''),
@@ -93,6 +95,7 @@ export function SidebarNotes({
 		const action = await window.brigadir.noteMenu(note.id);
 		if (action === 'delete') setDeleting(note);
 		else if (action === 'task') onCreateTask(await window.brigadir.readNote(note.id));
+		else if (action === 'split') onSplit(await window.brigadir.readNote(note.id));
 		else if (action) onOpen(note.id);
 	};
 	const fold = (id: string) =>

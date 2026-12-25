@@ -26,6 +26,7 @@ import type { Dispatcher, HandoffTools } from './bot-dispatch';
 import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
 import { statSync } from 'node:fs';
 import { createHash, randomUUID } from 'node:crypto';
+import { createProposed } from './proposed-tasks';
 import type { MemorySave, MemorySaved } from './brigadir-memory';
 import { appendFile, mkdir, readdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -66,7 +67,6 @@ import {
 	decisionCards,
 	chosenTasks,
 	isAllCoordinatorChat,
-	proposedAfter,
 	type OrderCard,
 	type ProposedTask,
 	type TaskAfter,
@@ -2543,40 +2543,23 @@ export class BrigadirChats {
 		await this.checkPause();
 		signal.throwIfAborted();
 		const origin = await this.meta(chat);
-		// One after another: a later task may wait for an earlier one.
-		for (const index of chosen) {
-			const item = items[index]!,
-				after = proposedAfter(items, index, chosen),
-				first =
-					typeof after === 'number'
-						? items[after]!.task
-						: after && { ...after, projectId: project.id };
-			try {
-				item.task = await this.deps.createTask({
-					...(origin ? { chat: origin } : {}),
-					projectId: project.id,
-					alsoProjects: [],
-					title: item.title,
-					prompt: item.prompt,
-					baseRef: null,
-					// A task whose first one could not be created waits in the backlog for the person.
-					start: item.start === 'now' && after === null,
-					after: first ? { projectId: first.projectId, id: first.id } : null,
-				});
-			} catch {
-				item.failed = true;
-			}
-		}
+		const made = await createProposed(items, chosen, project.id, (task) =>
+			this.deps.createTask({
+				...(origin ? { chat: origin } : {}),
+				projectId: project.id,
+				alsoProjects: [],
+				baseRef: null,
+				...task,
+			})
+		);
 		await this.card(chat, {
 			...card,
-			items: items.map((item, index) => ({ ...item, chosen: chosen.includes(index) })),
+			items: made,
 			state: 'created',
 		});
 		return {
-			created: items.flatMap((item) =>
-				item.task ? [{ id: item.task.id, title: item.title }] : []
-			),
-			failed: items.flatMap((item) => (item.failed ? [item.title] : [])),
+			created: made.flatMap((item) => (item.task ? [{ id: item.task.id, title: item.title }] : [])),
+			failed: made.flatMap((item) => (item.failed ? [item.title] : [])),
 			notChosen: items.flatMap((item, index) => (chosen.includes(index) ? [] : [item.title])),
 		};
 	}

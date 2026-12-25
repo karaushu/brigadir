@@ -57,6 +57,10 @@ import {
 	type AgentTask,
 	type CoordinatorFacts,
 	type NotesChange,
+	type NoteSplit,
+	type TasksCard,
+	noteSplitAnswer,
+	noteSplitPrompt,
 	type NoteChatChoice,
 	agentRelayLimits,
 	loopbackRedirect,
@@ -454,6 +458,7 @@ import type {
 	SlackSideThread,
 	SlackTaskInput,
 } from './slack-mentions';
+import { createProposed } from './proposed-tasks';
 import { SlackSessions } from './slack-sessions';
 import { copyNoteFile } from './note-copy';
 import type { SlackAnswerResult, SlackSendResult } from './slack-answers';
@@ -2458,7 +2463,7 @@ async function createSlackTask(
 		? [
 				await new Attachments(store).create(task, {
 					kind: 'text',
-					name: 'Slack thread',
+					name: input.contextName ?? 'Slack thread',
 					text: input.context,
 				}),
 			]
@@ -6339,6 +6344,7 @@ void app.whenReady().then(async () => {
 			path = join(await (await notesStore).dir(), `${id}.md`);
 		return (await ui.menu(client, [
 			{ id: 'task', label: t(locale, 'Create task from note'), icon: noteMenuIcons.task },
+			{ id: 'split', label: t(locale, 'Split into tasks…'), icon: noteMenuIcons.split },
 			{ id: 'chat', label: t(locale, 'Chat about the note'), icon: noteMenuIcons.chat },
 			null,
 			{
@@ -6350,7 +6356,7 @@ void app.whenReady().then(async () => {
 			{ id: 'copy', label: t(locale, 'Copy path'), icon: noteMenuIcons.copy, copy: path },
 			null,
 			{ id: 'delete', label: t(locale, 'Delete note…'), icon: noteMenuIcons.delete },
-		])) as 'task' | 'chat' | 'delete' | null;
+		])) as 'task' | 'split' | 'chat' | 'delete' | null;
 	});
 	handleClient(
 		'notes:copy-menu',
@@ -6398,6 +6404,71 @@ void app.whenReady().then(async () => {
 				await notesStore
 			).linkTask(id, { projectId: task.projectId, taskId: task.id }, task.title, after);
 			notesChanged({ id, kind: 'written' });
+		}
+	);
+	// spec/notifications-slack-notes-and-schedules#note-split: the Helper agent offers, the person chooses what to create.
+	handle('notes:split', async (id: string, projectId: string, text: string): Promise<NoteSplit> => {
+		const signal = AbortSignal.timeout(150_000),
+			project = await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).project(projectId),
+			target = await ghostTarget(signal);
+		if (!target) return { kind: 'off' };
+		if (quotaExhausted(quota.read(), target.provider)) return { kind: 'quota' };
+		const said = await writeHintOneShot(
+			noteSplitPrompt({ project: project.name, text }),
+			signal,
+			target,
+			60_000,
+			140_000
+		).catch(() => null);
+		return noteSplitAnswer(said, {
+			id: randomUUID(),
+			project: project.name,
+			title: (noteTitle(text) || id).slice(0, 120),
+		});
+	});
+	handle(
+		'notes:create-tasks',
+		async (
+			id: string,
+			projectId: string,
+			card: TasksCard,
+			chosen: number[]
+		): Promise<TasksCard> => {
+			const store = await notesStore,
+				note = await store.read(id),
+				order = [...new Set(chosen)].sort((a, b) => a - b);
+			const items = await createProposed(card.items, order, projectId, async (task) => {
+				const created = await createSlackTask({
+					projectId,
+					title: task.title,
+					prompt: task.prompt,
+					context: note.text,
+					contextName: `${note.title || id}.md`.slice(0, 200),
+					start: true,
+					thread: null,
+					alsoProjects: [],
+					...(task.start
+						? {}
+						: {
+								backlog: {
+									after: task.after
+										? await (
+												await SessionStore.at(process.env.BRIGADIR_DATA_DIR)
+											)
+												.task(task.after)
+												.then(({ id, title }) => ({ id, title }))
+										: null,
+								},
+							}),
+				});
+				// The task exists even when its link cannot be written.
+				await store
+					.linkTask(id, { projectId, taskId: created.id }, created.title, null)
+					.catch(() => {});
+				return { projectId, id: created.id };
+			});
+			notesChanged({ id, kind: 'written' });
+			return { ...card, items, state: 'created' };
 		}
 	);
 	handleClient('notes:project-menu', async (client, id: string, x: number, y: number) => {

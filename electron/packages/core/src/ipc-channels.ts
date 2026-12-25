@@ -39,6 +39,7 @@ import { isProjectView, isBoardColumn } from './board';
 import { isBranchDeleteRequest, isDeletedBranch, isWorktreeRemoveRequest } from './branch-cleanup';
 import { isProjectMode } from './pr-board';
 import { isNoteId, isNoteText } from './notes';
+import { isTasksCard } from './coordinator-work';
 import {
 	isTodoItem,
 	isTodoItemId,
@@ -1082,6 +1083,36 @@ export const ipcTable = {
 		class: 'remote',
 		arity: 2,
 		validate: (a) => a.length === 2 && isAttachmentOwner(a[0]) && isNoteId(a[1]),
+	},
+	splitNote: {
+		kind: 'invoke',
+		channel: 'notes:split',
+		class: 'remote',
+		arity: 3,
+		validate: (a) => a.length === 3 && isNoteId(a[0]) && isId(a[1]) && isNoteText(a[2]),
+	},
+	createNoteTasks: {
+		kind: 'invoke',
+		channel: 'notes:create-tasks',
+		class: 'remote',
+		arity: 4,
+		validate: (a) =>
+			a.length === 4 &&
+			isNoteId(a[0]) &&
+			isId(a[1]) &&
+			isRecord(a[2]) &&
+			isId(a[2].id) &&
+			isTasksCard(a[2]) &&
+			a[2].state === 'proposed' &&
+			Array.isArray(a[3]) &&
+			a[3].length > 0 &&
+			a[3].length <= (a[2].items as unknown[]).length &&
+			a[3].every(
+				(index) =>
+					Number.isSafeInteger(index) &&
+					index >= 0 &&
+					index < ((a[2] as Record<string, unknown>).items as unknown[]).length
+			),
 	},
 	linkNoteTask: {
 		kind: 'invoke',

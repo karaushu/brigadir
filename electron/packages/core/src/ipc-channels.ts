@@ -1568,6 +1568,13 @@ export const ipcTable = {
 			(a[2] as number) >= 0 &&
 			(a[2] as number) <= (a[3] as number),
 	},
+	putOffPullRequest: {
+		kind: 'invoke',
+		channel: 'prs:later',
+		class: 'remote',
+		arity: 3,
+		validate: (a) => a.length === 3 && isId(a[0]) && isPRRefKey(a[1]) && typeof a[2] === 'boolean',
+	},
 	pullRequestMenu: {
 		kind: 'invoke',
 		channel: 'prs:menu',

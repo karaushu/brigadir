@@ -69,6 +69,8 @@ export function prMenuTemplate(locale: Locale, state: PRMenuState): NativeMenuIt
 				]
 			: []),
 		...(state.conflicts ? [item('conflicts', 'Resolve conflicts…')] : []),
+		...(state.pr.later === 'offer' ? [item('later', 'Not now')] : []),
+		...(state.pr.later === 'on' ? [item('not-later', 'Bring back')] : []),
 		null,
 		...page,
 	];

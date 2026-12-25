@@ -274,6 +274,8 @@ export const prMenuIcons = {
 	'agent-review': 'generate',
 	'open-review': 'zoom',
 	conflicts: 'review-warning',
+	later: 'clock',
+	'not-later': 'undo',
 	github: 'external',
 	'copy-link': 'link',
 	'copy-branch': 'pr-branch',

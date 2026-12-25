@@ -6668,6 +6668,11 @@ void app.whenReady().then(async () => {
 	handleClient('prs:menu', (client, key, ref, pr) =>
 		prMenus.show(client, key, ref, pr, reviewer?.menu(key.projectId, pr.url))
 	);
+	handle('prs:later', async (projectId, ref, on) => {
+		await pullRequests.putOff(projectId, ref, on);
+		prAttention.read(projectId, await pullRequests.list(projectId, null));
+		clients.broadcast('prs:changed', projectId);
+	});
 	handle('prs:draft-add', (key, ref, input) =>
 		pullRequests.addDraft(key, ref.scopeId, ref.number, input)
 	);

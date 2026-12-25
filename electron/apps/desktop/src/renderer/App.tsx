@@ -14,7 +14,7 @@ import { PullRequestsProvider } from './PullRequests';
 import { CIWatchEvents } from './CIRuns';
 import { NotificationBell, NotificationCenterEvents } from './NotificationCenter';
 import { LockConflict } from './LockConflict';
-import type { LaunchConflict, TaskProposal } from '@brigadir/core';
+import type { LaunchConflict, Schedule, ScheduleDraft, TaskProposal } from '@brigadir/core';
 import { ProjectScreen } from './ProjectScreen';
 import { NotesScreen } from './NotesScreen';
 import type { NoteSelection } from './NoteEditor';
@@ -717,11 +717,16 @@ export function App() {
 	const [todoSheet, setTodoSheet] = useState<
 		{ name: string; prompt: string; from?: TodoTaskSeed['from']; slack?: string } | undefined
 	>();
+	/** spec/notifications-slack-notes-and-schedules#schedule-launch: the page edits this schedule. */
+	const [rescheduling, setRescheduling] = useState<
+		{ schedule: Schedule; draft: ScheduleDraft } | undefined
+	>();
 	const showNew = (id: string, backlog = false) => {
 		setNewWhen('now');
 		setTodoSheet(undefined);
 		setNoteSheet(undefined);
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setProposalSheet(undefined);
 		setRelaySource(undefined);
 		setEditing(undefined);
@@ -743,6 +748,7 @@ export function App() {
 	};
 	const editTask = (task: AgentTask) => {
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setProposalSheet(undefined);
 		setRelaySource(undefined);
 		setEditing(task);
@@ -752,6 +758,7 @@ export function App() {
 	// spec/tasks#agent-created-tasks: «Open in the sheet…» on the card of a task the agent proposed.
 	const proposalTask = (task: AgentTask, proposal: TaskProposal) => {
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setRelaySource(undefined);
 		setEditing(undefined);
 		setProposalSheet({ source: task, proposal });
@@ -778,6 +785,7 @@ export function App() {
 					.map((line) => line.replace(/^\s*(#{1,6}|[-*+]|\d+\.)\s+/, '').trim())
 					.find(Boolean) ?? '';
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setProposalSheet(undefined);
 		setRelaySource(undefined);
 		setEditing(undefined);
@@ -833,6 +841,7 @@ export function App() {
 	const relayTask = (task: AgentTask) => {
 		if (['backlog', 'preparing'].includes(task.status)) return;
 		setDuplicateSource(undefined);
+		setRescheduling(undefined);
 		setProposalSheet(undefined);
 		setEditing(undefined);
 		setRelaySource(task);
@@ -900,6 +909,7 @@ export function App() {
 		lastPlace.current = { place, newProject };
 		if (newProject && last.newProject === newProject && place.some((at, i) => at !== last.place[i]))
 			setNewProject(null);
+		if (!newProject) setRescheduling(undefined);
 	}, [...place, newProject]);
 	const activeProject =
 		workspace?.projects.find((project) => project.id === (task?.projectId ?? selectedProject)) ??
@@ -1312,7 +1322,7 @@ export function App() {
 	};
 	const taskPage = launchProject && (
 		<NewTask
-			key={`${launchProject.id}/${newWhen}/${newBacklog}/${editing?.id ?? duplicateSource?.id ?? relaySource?.id ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? todoSheet?.slack ?? todoSheet?.name ?? 'new'}`}
+			key={`${launchProject.id}/${newWhen}/${newBacklog}/${rescheduling?.schedule.id ?? editing?.id ?? duplicateSource?.id ?? relaySource?.id ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? todoSheet?.slack ?? todoSheet?.name ?? 'new'}`}
 			backlog={newBacklog}
 			{...(duplicateSource ? { duplicateSource } : {})}
 			{...(relaySource ? { relaySource } : {})}
@@ -1320,10 +1330,12 @@ export function App() {
 			{...(noteSheet ? { note: noteSheet } : {})}
 			{...(todoSheet ? { seed: todoSheet } : {})}
 			{...(editing ? { editing } : {})}
+			{...(rescheduling ? { rescheduling } : {})}
 			when={newWhen}
 			scheduled={(schedule) => {
 				setNewProject(null);
 				setDuplicateSource(undefined);
+				setRescheduling(undefined);
 				openSchedules({ projectId: schedule.projectId, id: schedule.id });
 			}}
 			projectId={launchProject.id}
@@ -2104,6 +2116,11 @@ export function App() {
 												onSelect={(schedule) => openSchedules(schedule)}
 												onOpenTask={(projectId, id) => openScheduleTask(projectId, id)}
 												onNew={() => newSchedule()}
+												onLaunch={(schedule, draft) => {
+													showNew(schedule.projectId);
+													setRescheduling({ schedule, draft });
+													setNewWhen(draft.rule.kind === 'once' ? 'later' : 'repeat');
+												}}
 												onSearch={() => setSearch('search')}
 											/>
 										</SurfaceBoundary>

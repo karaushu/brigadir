@@ -11,6 +11,7 @@ import {
 	type Locale,
 	type Project,
 	type ScheduleRun,
+	type ScheduleDraft,
 	type ScheduleSummary,
 } from '@brigadir/core';
 import { Button, IconButton, Segments, Switch } from './ui/Controls';
@@ -20,7 +21,8 @@ import { ProjectIcon } from './ui/ProjectIcon';
 import { ConfirmDialog } from './ui/ConfirmDialog';
 import { MenuItem, MenuPopover } from './ui/Popover';
 import { missedHints, ScheduleEditor, type ScheduleTiming } from './ui/ScheduleEditor';
-import { showToast, toastError } from './ui/Toast';
+import { toastError } from './ui/Toast';
+import { scheduleDraft, scheduleSaved } from './schedule-save';
 import s from './SchedulesScreen.module.css';
 import { SkeletonText } from './ui/Loading';
 import { EmptyState } from './ui/EmptyState';
@@ -81,6 +83,7 @@ export function SchedulesScreen({
 	onSelect,
 	onOpenTask,
 	onNew,
+	onLaunch,
 	onSearch,
 }: {
 	locale: Locale;
@@ -90,6 +93,10 @@ export function SchedulesScreen({
 	onSelect(schedule: { projectId: string; id: string } | 'all'): void;
 	onOpenTask(projectId: string, id: string): void;
 	onNew(): void;
+	/** spec/notifications-slack-notes-and-schedules#schedule-launch */ onLaunch(
+		schedule: ScheduleSummary,
+		draft: ScheduleDraft
+	): void;
 	onSearch(): void;
 }) {
 	const schedules = useSchedules();
@@ -117,6 +124,7 @@ export function SchedulesScreen({
 			tools={tools}
 			onOpenTask={onOpenTask}
 			onGone={() => onSelect('all')}
+			onLaunch={onLaunch}
 		/>
 	) : (
 		<ScheduleTable
@@ -275,6 +283,7 @@ function ScheduleView({
 	tools,
 	onOpenTask,
 	onGone,
+	onLaunch,
 }: {
 	locale: Locale;
 	schedule: ScheduleSummary;
@@ -283,6 +292,7 @@ function ScheduleView({
 	tools: ReactNode;
 	onOpenTask(projectId: string, id: string): void;
 	onGone(): void;
+	onLaunch(schedule: ScheduleSummary, draft: ScheduleDraft): void;
 }) {
 	const [runs, setRuns] = useState<ScheduleRun[] | null>(null),
 		[menu, setMenu] = useState(false),
@@ -309,7 +319,10 @@ function ScheduleView({
 	const act = (work: Promise<unknown>) =>
 		void work.catch(() => toastError(t(locale, 'Could not start the run.')));
 	const agent = schedule.task.provider === 'codex' ? 'Codex' : 'Claude',
-		worktree = schedule.task.launch?.isolation === 'worktree';
+		worktree = schedule.task.launch?.isolation === 'worktree',
+		repos = (schedule.task.launch?.scopes ?? [])
+			.filter((scope) => scope.selected)
+			.map((scope) => (scope.name === '.' ? (project?.name ?? '') : scope.name));
 	const running =
 		state === 'running' && schedule.lastRun?.taskId
 			? tasks.find((item) => item.projectId === projectId && item.id === schedule.lastRun!.taskId)
@@ -415,6 +428,24 @@ function ScheduleView({
 							<section>
 								<h2>{t(locale, 'Where and how')}</h2>
 								<SummaryFact
+									mark={
+										<Glyph
+											name={schedule.task.provider === 'codex' ? 'openai' : 'claude'}
+											size={14}
+										/>
+									}
+									title={agent}
+									note={t(locale, 'Agent')}
+								/>
+								{repos.length > 0 && (
+									<SummaryFact
+										wrap
+										mark={<Glyph name="folder" size={14} />}
+										title={repos.join(', ')}
+										note={t(locale, 'Repos and folders')}
+									/>
+								)}
+								<SummaryFact
 									mark={<Glyph name="sidebar-branch" size={14} />}
 									title={worktree ? 'Worktree' : t(locale, 'No isolation')}
 									note={t(locale, 'Isolation')}
@@ -424,6 +455,11 @@ function ScheduleView({
 									title={t(locale, 'In Tasks')}
 									note={t(locale, schedule.inTasks === 'always' ? 'Always' : 'When they need you')}
 								/>
+								<div className={s.launch} data-size="s">
+									<Button onClick={() => onLaunch(schedule, scheduleDraft(schedule))}>
+										{t(locale, 'Change…')}
+									</Button>
+								</div>
 							</section>
 							{finished.length > 0 && (
 								<section>
@@ -518,6 +554,10 @@ function ScheduleView({
 						closeEdit();
 						setDeleting(true);
 					}}
+					onLaunch={(draft) => {
+						closeEdit();
+						onLaunch(schedule, draft);
+					}}
 				/>
 			)}
 			{deleting && (
@@ -552,11 +592,15 @@ function ScheduleDialog({
 	schedule,
 	close,
 	onDelete,
+	onLaunch,
 }: {
 	locale: Locale;
 	schedule: ScheduleSummary;
 	close(): void;
 	onDelete(): void;
+	/** `Agent, repos and isolation…`: the page takes what the dialog holds. */ onLaunch(
+		draft: ScheduleDraft
+	): void;
 }) {
 	const { projectId, id } = schedule;
 	const [name, setName] = useState(schedule.name),
@@ -572,32 +616,21 @@ function ScheduleDialog({
 	const field = useRef<HTMLInputElement>(null),
 		label = useId();
 	const ready = valid && !saving && !!name.trim() && !!prompt.trim();
-	const before = {
-		name: schedule.name,
-		timeZone: schedule.timeZone,
-		rule: schedule.rule,
-		missed: schedule.missed,
-		inTasks: schedule.inTasks,
-		task: schedule.task,
+	const draft = {
+		...timing,
+		name: name.trim(),
+		task: { ...schedule.task, prompt: prompt.trim() },
 	};
-	const failed = () => toastError(t(locale, 'Could not save the schedule.'));
 	const save = async () => {
 		if (!ready) return;
 		setSaving(true);
 		try {
-			await window.brigadir.editSchedule(projectId, id, {
-				...timing,
-				name: name.trim(),
-				task: { ...schedule.task, prompt: prompt.trim() },
-			});
+			await window.brigadir.editSchedule(projectId, id, draft);
 			close();
-			showToast(t(locale, 'Schedule saved'), {
-				label: t(locale, 'Undo'),
-				run: () => void window.brigadir.editSchedule(projectId, id, before).catch(failed),
-			});
+			scheduleSaved(locale, schedule);
 		} catch {
 			setSaving(false);
-			failed();
+			toastError(t(locale, 'Could not save the schedule.'));
 		}
 	};
 	const next = valid ? upcomingRuns(timing.rule, timing.timeZone, Date.now(), 1)[0] : undefined;
@@ -655,6 +688,12 @@ function ScheduleDialog({
 						value={prompt}
 						onChange={(event) => setPrompt(event.currentTarget.value)}
 					/>
+					<div data-size="s">
+						<Button disabled={!valid || saving} onClick={() => onLaunch(draft)}>
+							<Glyph name="settings" size={13} />
+							{t(locale, 'Agent, repos and isolation…')}
+						</Button>
+					</div>
 				</div>
 				<div className={s.when}>
 					<span>{t(locale, 'When (schedule)')}</span>

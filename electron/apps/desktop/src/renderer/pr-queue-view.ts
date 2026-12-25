@@ -69,6 +69,7 @@ export const queueGroupLabels = {
 	needs: 'Needs you',
 	progress: 'In progress',
 	waiting: 'Waiting on others',
+	later: 'Not now',
 	drafts: 'Drafts',
 	done: 'Done (PRs)',
 } as const satisfies Record<PRQueueGroup, MessageKey>;

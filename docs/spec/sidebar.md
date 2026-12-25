@@ -335,10 +335,10 @@ stage, one per task.
 - **Glyph.** While the task is `done`, the leading glyph is the stage's glyph instead of the idle tick: the shape says
   «it has a pull request», the colour what it waits for. Every other state keeps its own glyph and the PR line stays
   under the activity line: a turn that fixes CI shows the spinner, `CI fix · 1 of 2`, and the PR line below it.
-- **Waits for the person:** `ready`, `conflict`, `failed`, `changes`, while no turn runs. These rank right after
+- **Waits for the person:** `ready`, `conflict`, `failed`, `changes`, while no turn runs and the PR is not [put off](pull-requests-and-ci.md#pr-later). These rank right after
   `needs-you` in the [order](#task-order) and count in the [Dock badge](notifications-slack-notes-and-schedules.md#dock-badge).
 - **Which PR.** A closed PR shows nothing. Of several repos' PRs the line shows the one that waits for the person
-  first (`conflict`, `failed`, `changes`, `ready`), then `checks`, `blocked`, `draft`, `merged`; the rest are in the
+  first (`conflict`, `failed`, `changes`, `ready`), then `checks`, `blocked`, `draft`, `merged`; one put off comes last; the rest are in the
   PR panel.
 - **No list, no line.** With the Pull requests module off, before the first read, or for a PR
   the list does not hold, the row has no PR line and the tree line keeps `#N` of an open PR.

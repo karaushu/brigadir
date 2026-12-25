@@ -5034,6 +5034,7 @@ const uk = {
 	'No runs yet': 'Запусків ще не було',
 	'First run: {when}': 'Перший запуск: {when}',
 	'Could not save the schedule.': 'Не вдалося зберегти розклад.',
+	'Agent, repos and isolation…': 'Агент, репозиторії та ізоляція…',
 	'Schedule saved': 'Розклад збережено',
 	'Schedule created': 'Розклад створено',
 	'Schedule not created': 'Розклад не створено',
@@ -5145,6 +5146,9 @@ const uk = {
 	'No connection to {machine}': 'Немає звʼязку з {machine}',
 	'No pull request': 'Немає pull request',
 	'Not now': 'Не зараз',
+	'Bring back': 'Повернути',
+	'Put off until tomorrow or new commits': 'Відкладено до завтра або нових комітів',
+	'Could not put the pull request off.': 'Не вдалося відкласти pull request.',
 	'Notifications on this phone': 'Сповіщення на цьому телефоні',
 	'Only then can iPhone show notifications when an agent is waiting for you.':
 		'Лише так iPhone покаже сповіщення, коли агент чекає тебе.',

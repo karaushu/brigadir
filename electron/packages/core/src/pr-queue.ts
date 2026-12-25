@@ -1,15 +1,16 @@
-import { isOpenPR, recentlyClosed, type PullRequestSummary } from './pull-requests';
+import { isOpenPR, putOff, recentlyClosed, type PullRequestSummary } from './pull-requests';
 import { liveReviewTask, prTask, type PRLocalReview } from './pr-board';
 import { prStage, stagePR, type TaskPR } from './pr-stage';
 import { reviewEnded, reviewGroups, type ReviewerRow } from './pr-reviewer';
 import type { AgentTask } from './workspace';
 
 /** spec/pull-requests-and-ci#pr-queue: whose turn a pull request is. */
-export type PRQueueGroup = 'needs' | 'progress' | 'waiting' | 'drafts' | 'done';
+export type PRQueueGroup = 'needs' | 'progress' | 'waiting' | 'later' | 'drafts' | 'done';
 export const prQueueOrder: readonly PRQueueGroup[] = [
 	'needs',
 	'progress',
 	'waiting',
+	'later',
 	'drafts',
 	'done',
 ];
@@ -68,7 +69,8 @@ export function prQueueEntry<T extends PRQueueItem>(
 	const row = queueReview(facts.reviews, pr);
 	const entry = (group: PRQueueGroup, reason: PRQueueReason): PRQueueEntry<T> => ({
 		item,
-		group,
+		// spec/pull-requests-and-ci#pr-later: an agent's question is never put off with its PR.
+		group: group === 'needs' && reason.kind !== 'question' && putOff(pr, now) ? 'later' : group,
 		reason,
 		row,
 	});
@@ -137,6 +139,9 @@ export function prQueue<T extends PRQueueItem>(
 		return entries.length ? [{ group, entries }] : [];
 	});
 }
+/** spec/pull-requests-and-ci#pr-later: what the row's menu offers. */
+export const laterChoice = ({ group, reason }: Pick<PRQueueEntry, 'group' | 'reason'>) =>
+	group === 'later' ? 'on' : group === 'needs' && reason.kind !== 'question' ? 'offer' : undefined;
 /** spec/sidebar#rail-sections: the rail counts only what needs the person. */
 export const queueNeeds = (
 	groups: readonly { group: PRQueueGroup; entries: readonly unknown[] }[]

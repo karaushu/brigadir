@@ -636,6 +636,12 @@ export type DesktopBridge = {
 		of: number
 	): Promise<void>;
 	/** spec/appearance#evolution-redesign: the native menu of a PR list row; the copies finish in main and answer null. */
+	/** spec/pull-requests-and-ci#pr-later: out of `Needs you` until tomorrow or new commits, or back. */
+	putOffPullRequest(
+		projectId: string,
+		ref: { scopeId: string; number: number },
+		on: boolean
+	): Promise<void>;
 	pullRequestMenu(
 		key: TaskKey,
 		ref: import('./pull-requests').PRRefKey,

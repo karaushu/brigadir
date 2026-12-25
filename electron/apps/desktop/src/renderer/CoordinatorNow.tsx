@@ -110,7 +110,7 @@ export function NowList({
 					),
 				}
 			);
-		if (pr && taskPRWaits(task, pr.stage))
+		if (pr && taskPRWaits(task, pr))
 			return row(task, `#${pr.number} · ${taskPRStageText(locale, pr)}`, {
 				action: (
 					<Button size={size} onClick={() => onOpenPR(task)}>

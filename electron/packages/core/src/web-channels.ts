@@ -247,6 +247,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	readPullRequestReviewStates: 'allow',
 	notePullRequestViewed: 'deny',
 	pullRequestMenu: 'deny',
+	putOffPullRequest: 'deny',
 	addPullRequestDraft: 'allow',
 	editPullRequestDraft: 'allow',
 	removePullRequestDraft: 'allow',

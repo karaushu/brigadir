@@ -4469,6 +4469,13 @@ void app.whenReady().then(async () => {
 	handle('slack-inbox:snooze', (key: string, until: string | null) => inbox().snooze(key, until));
 	handle('slack-inbox:dismiss', (key: string) => inbox().dismiss(key));
 	handle('slack-inbox:todo', (key: string) => inbox().addTodo(key));
+	handle('slack-inbox:task', (key: string) => inbox().taskSeed(key));
+	handle('slack-inbox:attach', async (owner: AttachmentOwner, key: string) =>
+		new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).create(owner, {
+			kind: 'text',
+			...(await inbox().taskContext(key)),
+		})
+	);
 	handle('slack-inbox:untodo', (key: string) => inbox().undoTodo(key));
 	handle('slack-inbox:reply', (key: string, text: string) => inbox().reply(key, text));
 	handle('slack-inbox:unsend', (key: string, ts: string) => inbox().unsend(key, ts));

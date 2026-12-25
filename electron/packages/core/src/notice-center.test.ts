@@ -11,8 +11,11 @@ import {
 	noticeMaxAgeMs,
 	pruneNotices,
 	readTaskNotices,
+	pendingRequestId,
 	unreadNotices,
+	waitingPermission,
 	type NoticeEntry,
+	type PendingNotice,
 	type ToastNotice,
 } from './notice-center';
 
@@ -91,6 +94,34 @@ describe('notice center (spec/notifications-slack-notes-and-schedules#notificati
 		]);
 		expect(applyNoticeAction(rows, { kind: 'clear' })).toEqual([]);
 		expect(readTaskNotices(rows, task).map((r) => r.read)).toEqual([true, false, true]);
+	});
+
+	it('finds the permission a task waits for: the first one asked, never a plan (spec/coordinator#now-permission)', () => {
+		const pending = (
+			id: string,
+			at: number,
+			extra: Partial<PendingNotice> = {}
+		): PendingNotice => ({
+			id: `business/phone/${encodeURIComponent(id)}`,
+			at,
+			kind: 'permission',
+			task,
+			title: 'Phone',
+			body: 'npm test',
+			allow: 'once',
+			deny: 'no',
+			...extra,
+		});
+		const rows = [
+			pending('late', 3),
+			pending('a/b', 2),
+			pending('plan', 1, { approvesPlan: true }),
+			pending('other', 0, { task: { ...task, id: 'other' } }),
+			pending('asked', 0, { kind: 'question' }),
+		];
+		const found = waitingPermission(rows, task)!;
+		expect(pendingRequestId(found)).toBe('a/b');
+		expect(waitingPermission(rows, { ...task, id: 'none' })).toBeUndefined();
 	});
 
 	it('validates what crosses IPC and what comes back from disk', () => {

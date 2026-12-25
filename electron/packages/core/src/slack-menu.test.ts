@@ -39,6 +39,7 @@ describe('a Slack row’s menu (spec/todo-and-slack-inbox#slack-inbox-entry)', (
 			'—',
 			'Mark as read [CmdOrCtrl+Shift+U] {read}',
 			'Add to Todo [T] {todo}',
+			'Make a task {task}',
 			'Open in Slack {open-slack}',
 			'—',
 			'Mark Olena as VIP {vip}',
@@ -60,6 +61,7 @@ describe('a Slack row’s menu (spec/todo-and-slack-inbox#slack-inbox-entry)', (
 			'—',
 			'Mark as unread {unread}',
 			'Open in Todo {open-todo}',
+			'Make a task {task}',
 			'Open in Slack {open-slack}',
 			'—',
 			'Remove Olena from VIP {unvip}',
@@ -86,9 +88,10 @@ describe('a Slack row’s menu (spec/todo-and-slack-inbox#slack-inbox-entry)', (
 			'Add to Todo · 3 {todo}',
 		]);
 	});
-	it('keeps Add to Todo and Open in Slack for an archive month, nothing Todo without the module', () => {
+	it('keeps Add to Todo, Make a task and Open in Slack for an archive month, nothing Todo without the module', () => {
 		expect(shape(slackRowMenuItems('en', { ...one, archived: true }))).toEqual([
 			'Add to Todo {todo}',
+			'Make a task {task}',
 			'Open in Slack {open-slack}',
 		]);
 		expect(

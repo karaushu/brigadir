@@ -4233,6 +4233,20 @@ export const ipcTable = {
 		arity: 1,
 		validate: (a) => a.length === 1 && isSlackConversationKey(a[0]),
 	},
+	slackInboxTask: {
+		kind: 'invoke',
+		channel: 'slack-inbox:task',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && isSlackConversationKey(a[0]),
+	},
+	attachSlackConversation: {
+		kind: 'invoke',
+		channel: 'slack-inbox:attach',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isAttachmentOwner(a[0]) && isSlackConversationKey(a[1]),
+	},
 	slackInboxUndoTodo: {
 		kind: 'invoke',
 		channel: 'slack-inbox:untodo',

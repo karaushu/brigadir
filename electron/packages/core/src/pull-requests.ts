@@ -20,6 +20,7 @@ export type PullRequestSummary = {
 	mine: boolean;
 	waiting: boolean;
 	head: string;
+	/** The head branch lives in a fork; absent in an older cache. */ fork?: true;
 	base: string;
 	updatedAt: string;
 	/** spec/sidebar#pr-line «Age»: when the PR was opened; absent in an older cache. */ createdAt?: string;
@@ -50,6 +51,16 @@ export type RepoPullRequests = {
 	limit?: number;
 	/** spec/pull-requests-and-ci#repo-picker: the task's other checkouts of the same GitHub repository; they have no entry of their own. */ checkouts?: string[];
 };
+/** spec/git#branch-picker: the pull request of a branch — the open one, else the newest. A fork's branch of the same name is not this one. */
+export function branchPR<T extends Pick<PullRequestSummary, 'head' | 'fork' | 'state' | 'number'>>(
+	prs: readonly T[],
+	branch: string
+): T | null {
+	const own = prs
+		.filter((pr) => pr.head === branch && !pr.fork)
+		.sort((a, b) => b.number - a.number);
+	return own.find(isOpenPR) ?? own[0] ?? null;
+}
 /** The list's entry of a task repo: its own, or the one its checkout of the same GitHub repository joined (spec/pull-requests-and-ci#repo-picker). */
 export const repoOfScope = (repos: readonly RepoPullRequests[] | undefined, scopeId: string) =>
 	repos?.find((repo) => repo.scopeId === scopeId) ??

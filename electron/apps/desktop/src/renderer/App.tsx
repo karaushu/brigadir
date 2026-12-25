@@ -715,7 +715,7 @@ export function App() {
 		>();
 	/** spec/todo-and-slack-inbox#todo-item: `Make a task` — the sheet with the to-do's title and description. */
 	const [todoSheet, setTodoSheet] = useState<
-		{ name: string; prompt: string; from?: TodoTaskSeed['from'] } | undefined
+		{ name: string; prompt: string; from?: TodoTaskSeed['from']; slack?: string } | undefined
 	>();
 	const showNew = (id: string, backlog = false) => {
 		setNewWhen('now');
@@ -802,6 +802,18 @@ export function App() {
 		if (!projectId) return;
 		showNew(projectId);
 		setTodoSheet({ name: seed.title.slice(0, 80), prompt: seed.prompt, from: seed.from });
+	};
+	// spec/todo-and-slack-inbox#slack-inbox-to-task: the conversation's task; without a project of its own it asks where it goes.
+	const slackTask = async (key: string) => {
+		try {
+			const seed = await window.brigadir.slackInboxTask(key),
+				projectId = seed.project ?? (await window.brigadir.noteTaskProjectMenu());
+			if (!projectId) return;
+			showNew(projectId);
+			setTodoSheet({ name: seed.title.slice(0, 80), prompt: seed.prompt, slack: key });
+		} catch {
+			toastError(t(locale, 'Could not read Slack.'));
+		}
 	};
 	const suggestionActions = {
 		todo: appearance.modules.todo,
@@ -1300,7 +1312,7 @@ export function App() {
 	};
 	const taskPage = launchProject && (
 		<NewTask
-			key={`${launchProject.id}/${newWhen}/${newBacklog}/${editing?.id ?? duplicateSource?.id ?? relaySource?.id ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? todoSheet?.name ?? 'new'}`}
+			key={`${launchProject.id}/${newWhen}/${newBacklog}/${editing?.id ?? duplicateSource?.id ?? relaySource?.id ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? todoSheet?.slack ?? todoSheet?.name ?? 'new'}`}
 			backlog={newBacklog}
 			{...(duplicateSource ? { duplicateSource } : {})}
 			{...(relaySource ? { relaySource } : {})}
@@ -1991,6 +2003,7 @@ export function App() {
 													setSettings('modules');
 												}}
 												onSearch={() => setSearch('search')}
+												onMakeTask={(key) => void slackTask(key)}
 											/>
 										</SurfaceBoundary>
 									) : brigadirOpen && brigadirRoute.all ? (

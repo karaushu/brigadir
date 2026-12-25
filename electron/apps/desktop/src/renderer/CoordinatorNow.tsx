@@ -1,4 +1,4 @@
-import type { HTMLAttributes, ReactNode } from 'react';
+import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import {
 	t,
 	taskPRStageText,
@@ -8,6 +8,7 @@ import {
 	type CoordinatorWork,
 	type DecisionCard,
 	type Locale,
+	type PendingNotice,
 	type TaskKey,
 	type TaskOverlap,
 	type TaskPR,
@@ -15,6 +16,7 @@ import {
 } from '@brigadir/core';
 import { DueTodoRow } from './DueTodos';
 import { DecidedList, SharedFiles } from './CoordinatorWork';
+import { answerPending } from './pending-permissions';
 import { RouteBars } from './ProjectRoute';
 import { statusLabels, taskActivityText } from './task-line';
 import { Button, StatusIcon } from './ui/Controls';
@@ -42,6 +44,8 @@ export function NowList({
 	waits,
 	decisionOf,
 	onDecision,
+	permissionOf = () => undefined,
+	onAnswerFailed = () => {},
 	onOpen,
 	onMenu,
 	onOpenPR,
@@ -59,6 +63,10 @@ export function NowList({
 		task: AgentTask
 	): DecisionCard | undefined;
 	onDecision(card: DecisionCard): void;
+	/** The permission the task's agent waits for (spec/coordinator#now-permission). */ permissionOf?(
+		task: AgentTask
+	): PendingNotice | undefined;
+	onAnswerFailed?(): void;
 	work?: CoordinatorWork | null;
 	onOpenTask?(task: TaskKey): void;
 	/** The project's to-dos whose reminder went off. */ todos?: readonly TodoEntry[];
@@ -67,7 +75,11 @@ export function NowList({
 	/** Asks the coordinator which of the two goes first. */ onAdvise?(overlap: TaskOverlap): void;
 }) {
 	const { needsYou, inProgress, next, completedToday } = parts;
-	const row = (task: AgentTask, line: ReactNode, extra: { action?: ReactNode; bars?: boolean }) => (
+	const row = (
+		task: AgentTask,
+		line: ReactNode,
+		extra: { action?: ReactNode; under?: boolean; bars?: boolean }
+	) => (
 		<NowRow
 			key={task.id}
 			size={size}
@@ -77,7 +89,8 @@ export function NowList({
 			locale={locale}
 			onOpen={() => onOpen(task)}
 			onMenu={() => onMenu(task)}
-			action={extra.action}>
+			action={extra.action}
+			under={extra.under}>
 			{extra.bars && <RouteBars task={task} pr={prOf(task)} waits={waits(task)} locale={locale} />}
 		</NowRow>
 	);
@@ -103,6 +116,20 @@ export function NowList({
 					<Button size={size} onClick={() => onOpenPR(task)}>
 						{t(locale, pr.stage === 'ready' ? 'Merge…' : 'Open PR')}
 					</Button>
+				),
+			});
+		const permission = task.status === 'needs-you' ? permissionOf(task) : undefined;
+		if (permission?.allow)
+			return row(task, permission.body, {
+				under: true,
+				action: (
+					<PermissionAnswers
+						key={permission.id}
+						item={permission}
+						size={size}
+						locale={locale}
+						onFailed={onAnswerFailed}
+					/>
 				),
 			});
 		return row(
@@ -199,6 +226,39 @@ export function NowList({
 		</div>
 	);
 }
+/** spec/coordinator#now-permission: the one-time answers of the task's own card; the row leaves when the request does. */
+function PermissionAnswers({
+	item,
+	size,
+	locale,
+	onFailed,
+}: {
+	item: PendingNotice;
+	size: 's' | 'l';
+	locale: Locale;
+	onFailed(): void;
+}) {
+	const [sent, setSent] = useState(false);
+	const answer = (optionId: string) => {
+		setSent(true);
+		void answerPending(item, optionId).catch(() => {
+			setSent(false);
+			onFailed();
+		});
+	};
+	return (
+		<>
+			<Button size={size} appearance="primary" disabled={sent} onClick={() => answer(item.allow!)}>
+				{t(locale, 'Allow')}
+			</Button>
+			{item.deny && (
+				<Button size={size} disabled={sent} onClick={() => answer(item.deny!)}>
+					{t(locale, 'Deny')}
+				</Button>
+			)}
+		</>
+	);
+}
 export function NowSection({
 	size,
 	label,
@@ -236,6 +296,7 @@ function NowRow({
 	line,
 	locale,
 	action,
+	under,
 	onOpen,
 	onMenu,
 	children,
@@ -246,6 +307,7 @@ function NowRow({
 	/** What it waits for, or what happens now. */ line: ReactNode;
 	locale: Locale;
 	action?: ReactNode;
+	under?: boolean | undefined;
 	onOpen(): void;
 	onMenu(): void;
 	children?: ReactNode;
@@ -267,6 +329,7 @@ function NowRow({
 			hint={`${task.title} · ${status}`}
 			line={line}
 			action={action}
+			under={!!under}
 			onOpen={onOpen}
 			onMenu={onMenu}
 			data-now-task={task.id}>

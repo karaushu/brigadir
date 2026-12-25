@@ -109,6 +109,7 @@ export function SlackInboxScreen({
 	onOpen,
 	onOpenSettings,
 	onSearch,
+	onMakeTask,
 }: {
 	locale: Locale;
 	view: SlackInboxView | null;
@@ -119,6 +120,9 @@ export function SlackInboxScreen({
 	onOpen(open: SlackInboxTarget | null): void;
 	onOpenSettings(): void;
 	onSearch(): void;
+	/** spec/todo-and-slack-inbox#slack-inbox-to-task: the New task page with the conversation. */ onMakeTask(
+		key: string
+	): void;
 }) {
 	const now = Date.now(),
 		query = useSlackUi((state) => state.query),
@@ -342,6 +346,8 @@ export function SlackInboxScreen({
 				return void addManyToTodo(locale, canTodo);
 			case 'open-todo':
 				return row.todo ? openTodo(row.todo) : undefined;
+			case 'task':
+				return onMakeTask(row.key);
 			case 'open-slack':
 				return void (row.permalink && window.brigadir.openWebLink(row.permalink).catch(() => {}));
 			case 'vip':
@@ -461,6 +467,7 @@ export function SlackInboxScreen({
 				archived={archived && !view.conversations.some((row) => row.key === openRow.key)}
 				actions={actions}
 				onLeave={() => leave(openRow.key)}
+				onMakeTask={() => onMakeTask(openRow.key)}
 				onOpenSettings={onOpenSettings}
 				onSearch={onSearch}
 			/>
@@ -953,6 +960,7 @@ function ConversationReader({
 	archived,
 	actions,
 	onLeave,
+	onMakeTask,
 	onOpenSettings,
 	onSearch,
 }: {
@@ -962,6 +970,7 @@ function ConversationReader({
 	archived: boolean;
 	actions: RefObject<ReaderActions | null>;
 	onLeave(): void;
+	onMakeTask(): void;
 	onOpenSettings(): void;
 	onSearch(): void;
 }) {
@@ -1131,32 +1140,34 @@ function ConversationReader({
 									)}
 								</section>
 							)}
-							{view.todo && (
-								<section data-slack-suggestion={suggestion ? true : undefined}>
-									<h2>{t(locale, suggestion ? 'Suggested to-do' : 'Todo')}</h2>
+							<section data-slack-suggestion={suggestion ? true : undefined}>
+								<h2>{t(locale, suggestion ? 'Suggested to-do' : view.todo ? 'Todo' : 'Task')}</h2>
+								{suggestion && (
+									<SummaryFact
+										wrap
+										mark={<Glyph name="todo" size={14} />}
+										title={suggestion.title}
+										note={
+											row.target && `→ ${targetText(locale, row.target.project, row.target.list)}`
+										}
+									/>
+								)}
+								<div className={s.todoActions} data-size="s">
+									<TodoAction locale={locale} row={row} todo={view.todo} />
+									<Button onClick={onMakeTask} data-slack-make-task>
+										<Glyph name="task-new" size={12} />
+										{t(locale, 'Make a task')}
+									</Button>
 									{suggestion && (
-										<SummaryFact
-											wrap
-											mark={<Glyph name="todo" size={14} />}
-											title={suggestion.title}
-											note={
-												row.target && `→ ${targetText(locale, row.target.project, row.target.list)}`
-											}
-										/>
+										<Button
+											variant="ghost"
+											onClick={() => void window.brigadir.slackInboxDismiss(row.key).catch(fail)}
+											data-slack-dismiss>
+											{t(locale, 'Dismiss')}
+										</Button>
 									)}
-									<div className={s.todoActions} data-size="s">
-										<TodoAction locale={locale} row={row} todo />
-										{suggestion && (
-											<Button
-												variant="ghost"
-												onClick={() => void window.brigadir.slackInboxDismiss(row.key).catch(fail)}
-												data-slack-dismiss>
-												{t(locale, 'Dismiss')}
-											</Button>
-										)}
-									</div>
-								</section>
-							)}
+								</div>
+							</section>
 						</>
 					}>
 					{waits && (

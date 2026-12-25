@@ -151,6 +151,7 @@ export function NewTask({
 	/** spec/todo-and-slack-inbox#todo-item: `Make a task` from a to-do — its title as the task's title, its description as the prompt. */ seed?: {
 		name: string;
 		prompt: string;
+		/** spec/todo-and-slack-inbox#slack-inbox-to-task: the conversation that goes along as context. */ slack?: string;
 	};
 	close(): void;
 	created(task: AgentTask): Promise<void>;
@@ -641,17 +642,21 @@ export function NewTask({
 				relayId.current = draft.id;
 				setRelay(draft);
 			}
-			if (note && !noteAttached.current) {
+			if ((note || seed?.slack) && !noteAttached.current) {
 				noteAttached.current = true;
 				draftUsed.current = true;
 				try {
-					const context = await window.brigadir.attachNote(owner, note.id);
+					const context = note
+						? await window.brigadir.attachNote(owner, note.id)
+						: await window.brigadir.attachSlackConversation(owner, seed!.slack!);
 					if (mounted.current && revision === loadRevision.current) {
 						attachmentsRef.current = [...attachmentsRef.current, context];
 						setAttachments(attachmentsRef.current);
 					}
 				} catch {
-					// The note's text is in the prompt anyway; the sheet works without the context.
+					// The note's text is in the prompt anyway; a Slack conversation is not, so its absence is said.
+					if (seed?.slack && mounted.current)
+						setAttachError(t(locale, 'Could not attach the Slack conversation.'));
 				}
 			}
 			if (proposed) {

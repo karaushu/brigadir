@@ -3687,6 +3687,7 @@ const uk = {
 	'No summary yet': 'Підсумку ще немає',
 	'Could not add to Todo.': 'Не вдалося додати в Todo.',
 	'Could not read Slack.': 'Не вдалося прочитати Slack.',
+	'Could not attach the Slack conversation.': 'Не вдалося додати розмову зі Slack.',
 	'Your account': 'Твій акаунт',
 	'User token': 'Токен користувача',
 	'The Slack section: your mentions and day summaries. OAuth & Permissions ▸ User OAuth Token':

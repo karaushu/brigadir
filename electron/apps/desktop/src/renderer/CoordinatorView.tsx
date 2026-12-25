@@ -18,6 +18,7 @@ import { NowList, type NowProps } from './CoordinatorNow';
 import { useCoordinatorWork } from './CoordinatorWork';
 import { useDueTodos } from './DueTodos';
 import { lookFacts, useAway } from './coordinator-facts';
+import { usePendingPermissions } from './pending-permissions';
 import { showDecision } from './DecisionCard';
 import { useBotDirectory } from './bots-data';
 import { useBrigadirChat } from './brigadir-data';
@@ -92,6 +93,7 @@ export function CoordinatorView({
 			useWorkspace((state) => state.appearance.modules.todo)
 		),
 		needs = parts.needsYou.length + todos.length;
+	const permissionOf = usePendingPermissions();
 	const list = (
 		<NowList
 			work={work}
@@ -108,6 +110,8 @@ export function CoordinatorView({
 			todos={todos}
 			onOpenTodo={({ list, item }) => useWorkspace.getState().openTodo(list.id, item.id)}
 			onTodoFailed={() => toastError(t(locale, 'Could not save the to-do.'))}
+			permissionOf={permissionOf}
+			onAnswerFailed={() => toastError(t(locale, 'Could not send the answer to the agent.'))}
 			decisionOf={(task) => waiting.find((card) => card.task.id === task.id)}
 			onDecision={(card) => {
 				setUnfolded(false);

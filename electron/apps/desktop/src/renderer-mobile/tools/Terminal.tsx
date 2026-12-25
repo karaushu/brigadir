@@ -1,7 +1,8 @@
 /**
  * spec/remote-access-and-mobile#phone-task-tools: the task's command tabs for reading — `readCommandRuns` (only a host that already runs;
  * nothing starts), the chosen tab's output from `terminalCommand read` and `terminal:event`, xterm.js without input as the
- * computer's `ToolTerminal`. There is no field: a command is typed at the machine or asked of the agent in the chat.
+ * computer's `ToolTerminal`. There is no field: a command is typed at the machine or asked of the agent in the chat. A running
+ * one stops here.
  */
 import { useEffect, useRef, useState } from 'react';
 import { Terminal as XTerm } from '@xterm/xterm';
@@ -24,7 +25,7 @@ import { BackButton, NavBar, NavState } from '../ui/Nav';
 import { Caption } from '../ui/Sheet';
 import { Icon } from '../ui/Icon';
 import { back } from '../router';
-import { useMobile } from '../store';
+import { useMobile, useOffline } from '../store';
 import { useConnection } from '../context';
 import { keyOf } from './data';
 import screen from '../screens/Screen.module.css';
@@ -208,6 +209,39 @@ const stateLook: Record<
 	failed: { word: 'Error', tone: 'red' },
 	stopped: { word: 'Stopped (command)', tone: 'neutral' },
 };
+/** The command ends as `Stop` at the machine ends it: Ctrl-C first. The button waits for the exit, which the runs bring. */
+function StopCommand({
+	task,
+	run,
+	locale,
+}: {
+	task: AgentTask;
+	run: TerminalInfo;
+	locale: Locale;
+}) {
+	const [state, setState] = useState<'idle' | 'stopping' | 'failed'>('idle'),
+		offline = useOffline();
+	return (
+		<div className={screen.bottomAction} data-size="xl">
+			{state === 'failed' && (
+				<p className={s.failed} role="alert">
+					{t(locale, 'Could not stop the command.')}
+				</p>
+			)}
+			<Button
+				disabled={offline || state === 'stopping'}
+				data-terminal-stop
+				onClick={() => {
+					setState('stopping');
+					void window.brigadir
+						.terminalCommand(keyOf(task), { kind: 'stop', id: run.id })
+						.catch(() => setState('failed'));
+				}}>
+				{t(locale, 'Stop {name}').replace('{name}', nameOf(run))}
+			</Button>
+		</div>
+	);
+}
 export function Terminal({ task, locale }: { task: AgentTask; locale: Locale }) {
 	const [runs, setRuns] = useState<TerminalInfo[] | null>(null),
 		[chosen, setChosen] = useState<string | null>(null);
@@ -285,7 +319,11 @@ export function Terminal({ task, locale }: { task: AgentTask; locale: Locale }) 
 				<Loading locale={locale} />
 			)}
 			<div className={screen.bottom}>
-				<Caption className={s.caption}>{t(locale, 'View only')}</Caption>
+				{shown && (state === 'running' || state === 'starting') ? (
+					<StopCommand key={shown.id} task={task} run={shown} locale={locale} />
+				) : (
+					<Caption className={s.caption}>{t(locale, 'View only')}</Caption>
+				)}
 			</div>
 		</div>
 	);

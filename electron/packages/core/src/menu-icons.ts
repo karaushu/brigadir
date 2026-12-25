@@ -335,6 +335,7 @@ export const slackRowMenuIcons = {
 	unread: 'bubble',
 	todo: 'todo',
 	'open-todo': 'todo',
+	task: 'task-new',
 	'open-slack': 'external',
 	vip: 'star',
 	unvip: 'star',

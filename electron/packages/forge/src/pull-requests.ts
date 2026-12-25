@@ -21,7 +21,7 @@ import {
 } from '@brigadir/core';
 
 /** spec/pull-requests-and-ci#reading-and-refresh: GitHub is read only through `gh api graphql`; one query for a repo's list, one for a PR. */
-const summaryFields = `number title url state isDraft author{login __typename} headRefName headRefOid baseRefName createdAt updatedAt closedAt mergedAt reviewDecision mergeable mergeStateStatus totalCommentsCount additions deletions
+const summaryFields = `number title url state isDraft author{login __typename} headRefName headRefOid isCrossRepository baseRefName createdAt updatedAt closedAt mergedAt reviewDecision mergeable mergeStateStatus totalCommentsCount additions deletions
  reviewRequests(first:20){nodes{requestedReviewer{... on User{login}}}}
  latestReviews(first:100){nodes{author{login} state submittedAt body commit{oid}}}
  commits(last:1){nodes{commit{statusCheckRollup{state}}}}`;
@@ -41,7 +41,7 @@ ${recentFields}}}
 export const detailQuery = `query($owner:String!,$name:String!,$number:Int!){viewer{login} ${rateFields}
  repository(owner:$owner,name:$name){viewerPermission mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed viewerDefaultMergeMethod
   pullRequest(number:$number){${summaryFields}
-${recentFields} id body createdAt headRefOid baseRefOid mergeCommit{oid} mergeStateStatus mergeable maintainerCanModify isCrossRepository
+${recentFields} id body createdAt headRefOid baseRefOid mergeCommit{oid} mergeStateStatus mergeable maintainerCanModify
    baseRef{branchProtectionRule{requiredApprovingReviewCount}}
    reviewThreads(first:100){nodes{id path line startLine diffSide isResolved isOutdated comments(first:50){nodes{id databaseId author{login} body createdAt url diffHunk}}}}
    comments(first:100){nodes{id author{login} body createdAt url}}
@@ -174,6 +174,7 @@ export function summary(value: unknown, viewer: string): PullRequestSummary {
 		mine: author === viewer,
 		waiting: author !== viewer && requested.includes(viewer),
 		head: str(value.headRefName, 512),
+		...(value.isCrossRepository === true ? { fork: true } : {}),
 		base: str(value.baseRefName, 512),
 		updatedAt: str(value.updatedAt, 64),
 		...(typeof value.createdAt === 'string' && value.createdAt.length <= 64

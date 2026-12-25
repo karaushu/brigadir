@@ -20,6 +20,7 @@ import { AwayCard } from '../../renderer/AwayCard';
 import { NowList, NowSection } from '../../renderer/CoordinatorNow';
 import { DueTodoRow, dueTodos } from '../../renderer/DueTodos';
 import { DecidedList, useCoordinatorWork } from '../../renderer/CoordinatorWork';
+import { usePendingPermissions } from '../../renderer/pending-permissions';
 import { useBrigadirChat } from '../../renderer/brigadir-data';
 import {
 	lookFacts,
@@ -159,6 +160,8 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 		links = useMobile((state) => state.links),
 		{ tasks, prOf, waits, ready, now } = useCoordinatorTasks(project.id),
 		talk = useBrigadirChat(chat.id, links);
+	const permissionOf = usePendingPermissions(links),
+		[unanswered, setUnanswered] = useState(false);
 	const [open, setOpen] = useState(false),
 		[show, setShow] = useState<{ card: string } | null>(null);
 	const parts = useMemo(() => coordinatorNow(tasks, prOf, waits, now), [tasks, prOf, waits, now]),
@@ -219,6 +222,11 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 				</button>
 				{open && (
 					<div className={s.nowList}>
+						{unanswered && (
+							<p className={s.failed} role="alert">
+								{t(locale, 'Could not send the answer to the agent.')}
+							</p>
+						)}
 						<NowList
 							size="l"
 							locale={locale}
@@ -228,6 +236,8 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 							work={work}
 							prOf={prOf}
 							waits={waits}
+							{...(offline ? {} : { permissionOf })}
+							onAnswerFailed={() => setUnanswered(true)}
 							decisionOf={(task) => waiting.find((card) => card.task.id === task.id)}
 							onDecision={(card) => {
 								setOpen(false);

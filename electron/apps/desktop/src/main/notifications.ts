@@ -782,7 +782,10 @@ export class Notifications {
 					requestId: string,
 					kind: PendingNoticeKind,
 					body: string,
-					choices = { allow: null as string | null, deny: null as string | null }
+					choices: Pick<PendingNotice, 'allow' | 'deny' | 'approvesPlan'> = {
+						allow: null,
+						deny: null,
+					}
 				) =>
 					out.push({
 						id: `${group}/${encodeURIComponent(requestId)}`,
@@ -804,7 +807,10 @@ export class Notifications {
 						]
 							.filter(Boolean)
 							.join(' · '),
-						notificationPermissionChoices(request)
+						{
+							...notificationPermissionChoices(request),
+							...(isPlanApproval(request) ? { approvesPlan: true } : {}),
+						}
 					);
 			for (const question of state.questions)
 				item(question, 'question', t(locale, 'The agent asked a question.'));

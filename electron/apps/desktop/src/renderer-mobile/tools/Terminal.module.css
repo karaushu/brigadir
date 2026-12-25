@@ -35,3 +35,8 @@
 .caption {
 	padding: 12px 20px 10px;
 }
+.failed {
+	padding-bottom: 8px;
+	font-size: 13px;
+	color: var(--red);
+}

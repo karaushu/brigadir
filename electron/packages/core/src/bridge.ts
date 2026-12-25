@@ -977,6 +977,9 @@ export type DesktopBridge = {
 	/** spec/todo-and-slack-inbox#slack-inbox-to-todo: the to-do made and where it went. */
 	slackInboxTodo(key: string): Promise<import('./slack-inbox').SlackTodoRef>;
 	slackInboxUndoTodo(key: string): Promise<void>;
+	/** spec/todo-and-slack-inbox#slack-inbox-to-task: what a task from the conversation starts with, and the conversation as its attachment. */
+	slackInboxTask(key: string): Promise<import('./slack-inbox').SlackTaskSeed>;
+	attachSlackConversation(owner: AttachmentOwner, key: string): Promise<PromptAttachment>;
 	/** spec/todo-and-slack-inbox#slack-inbox-reply: sends as the person; the message's `ts` (for `Undo`). */
 	slackInboxReply(key: string, text: string): Promise<{ ts: string }>;
 	/** `Undo` of a sent reply: deleted from Slack. */

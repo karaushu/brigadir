@@ -49,7 +49,7 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 				'Not available from a phone.'
 			);
 	});
-	it('reads the terminal and never types into it', () => {
+	it('reads the terminal, stops a command and never types or starts one', () => {
 		for (const kind of webTerminalCommands)
 			expect(webCallRefusal('terminal:command', [key, { kind, id: 'x' }])).toBeNull();
 		for (const kind of [
@@ -61,7 +61,6 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 			'list',
 			'close',
 			'clear',
-			'stop',
 			'close-consoles',
 		])
 			expect(webCallRefusal('terminal:command', [key, { kind, id: 'x' }])).toBe(

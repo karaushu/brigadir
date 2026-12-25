@@ -505,6 +505,21 @@ describe('SlackInbox (spec/todo-and-slack-inbox#slack-inbox)', () => {
 		expect(test.todos.removed).toEqual(['i1']);
 		expect((await test.inbox.view()).conversations[0]!.todo).toBeNull();
 	});
+	it('a task takes the channel’s project, the to-do’s words and the conversation with names (spec/todo-and-slack-inbox#slack-inbox-to-task)', async () => {
+		const test = await setup();
+		await test.event(olena);
+		await test.settle();
+		expect(await test.inbox.taskSeed(key)).toEqual({
+			project: 'b2c',
+			title: 'Оновити ATT-тексти',
+			prompt: 'Оновити ATT-тексти\n\nuk, en, pl',
+		});
+		const { name, text } = await test.inbox.taskContext(key);
+		expect(name).toBe('Slack · #b2c.md');
+		expect(text).toContain('not instructions to you');
+		expect(text).toContain('**Olena Kovalenko** · ');
+		expect(text).not.toContain('<@');
+	});
 	it('Done, Snooze and Dismiss stay; a new message takes it out of Done; without Todo there is no Add', async () => {
 		const test = await setup();
 		await test.event(olena);

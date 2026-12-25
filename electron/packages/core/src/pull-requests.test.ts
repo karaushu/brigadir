@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
 	agentCommentSignature,
 	agentReviewLists,
+	branchPR,
 	commitsSince,
 	isPRAgentReview,
 	isPRPostedComment,
@@ -30,6 +31,18 @@ import {
 } from './pull-requests';
 const file = (name: string, lines: number) =>
 	`diff --git a/${name} b/${name}\n--- a/${name}\n+++ b/${name}\n@@ -1 +1,${lines} @@\n${Array.from({ length: lines }, (_, index) => `+line ${index}`).join('\n')}\n`;
+it('finds the pull request of a branch: the open one, else the newest, never a fork’s (spec/git#branch-picker)', () => {
+	const pr = (number: number, state: 'OPEN' | 'DRAFT' | 'MERGED' | 'CLOSED', fork?: true) => ({
+		number,
+		state,
+		head: 'feat/cart',
+		...(fork ? { fork } : {}),
+	});
+	expect(branchPR([pr(3, 'MERGED'), pr(7, 'CLOSED'), pr(5, 'DRAFT')], 'feat/cart')?.number).toBe(5);
+	expect(branchPR([pr(3, 'CLOSED'), pr(7, 'MERGED')], 'feat/cart')?.number).toBe(7);
+	expect(branchPR([pr(9, 'OPEN', true)], 'feat/cart')).toBeNull();
+	expect(branchPR([pr(3, 'OPEN')], 'cart')).toBeNull();
+});
 it('fits a large patch by file instead of dropping it (spec/agents-and-providers#adapter-launch)', () => {
 	const small = file('a.ts', 3),
 		patch = small + file('b.ts', 2000) + file('c.ts', 2000);

@@ -2,7 +2,11 @@ import { Fragment, useEffect, useRef, useState, type RefObject } from 'react';
 import {
 	CARRY_CONFLICT_MESSAGE,
 	FETCH_FAILED,
+	branchPR,
 	localName,
+	repoOfScope,
+	type MessageKey,
+	type PullRequestSummary,
 	commitCount,
 	updatedAgo,
 	fileCount,
@@ -29,6 +33,7 @@ import { useWorkspace } from './store';
 import { showTaskDiff } from './task-state';
 import styles from './BranchPicker.module.css';
 import { SkeletonRows } from './ui/Loading';
+import { PRStateGlyph } from './ui/PRGlyphs';
 
 /** A main-tree repo the picker works on: the project and the repo's id and name as the row shows it. */
 export type BranchRepo = { projectId: string; scopeId: string; name: string };
@@ -63,6 +68,21 @@ export function worktreeReason(locale: Locale, branch: SwitchBranch) {
 	return branch.worktreeTask
 		? t(locale, 'Checked out in the worktree of {task}.').replace('{task}', branch.worktreeTask)
 		: t(locale, 'Checked out in another worktree.');
+}
+const prStates: Record<PullRequestSummary['state'], MessageKey> = {
+	OPEN: 'PR open',
+	DRAFT: 'PR draft',
+	MERGED: 'PR merged',
+	CLOSED: 'PR closed',
+};
+/** spec/git#branch-picker: the branch's pull request at the end of its row — its state as a glyph and its number. */
+function BranchPR({ pr, locale }: { pr: PullRequestSummary; locale: Locale }) {
+	const label = `PR #${pr.number} · ${t(locale, prStates[pr.state])}`;
+	return (
+		<span className={styles.pr} role="img" aria-label={label} title={`${label}\n${pr.title}`}>
+			<PRStateGlyph pr={pr} size={13} />#{pr.number}
+		</span>
+	);
 }
 const matches = (branch: SwitchBranch, query: string) =>
 	!query || branch.name.toLocaleLowerCase().includes(query.toLocaleLowerCase());
@@ -213,6 +233,7 @@ export function BranchPicker({
 	/** `new` — the menu's «New branch…» opens the picker on its step. */ start?: 'list' | 'new';
 }) {
 	const [data, setData] = useState<BranchSwitchState | null>(null),
+		[prs, setPRs] = useState<readonly PullRequestSummary[]>([]),
 		[step, setStep] = useState<Step>({ kind: 'list' }),
 		[query, setQuery] = useState(''),
 		[busy, setBusy] = useState(false),
@@ -249,6 +270,11 @@ export function BranchPicker({
 		void window.brigadir
 			.readBranchSwitch(repo.projectId, repo.scopeId, true)
 			.then(loaded, () => {});
+		// The list the app keeps (spec/pull-requests-and-ci#reading-and-refresh); without GitHub or the module the rows have no number.
+		void window.brigadir.readPullRequests(repo.projectId, null).then(
+			(snapshot) => active && setPRs(repoOfScope(snapshot.repos, repo.scopeId)?.prs ?? []),
+			() => active && setPRs([])
+		);
 		return () => {
 			active = false;
 		};
@@ -312,23 +338,29 @@ export function BranchPicker({
 			: step.kind === 'new'
 				? `${t(locale, 'New branch')} · ${repo.name}`
 				: `Branch · ${repo.name}`;
-	const row = (branch: SwitchBranch) => (
-		<Fragment key={branch.name}>
-			<MenuItem
-				kind="radio"
-				keepOpen
-				roomy
-				icon={<Glyph name="sidebar-branch" size={15} />}
-				checked={branch.current}
-				disabled={!!held || busy}
-				description={branch.worktree ? worktreeReason(locale, branch) : branchLine(locale, branch)}
-				warning={!!branch.worktree}
-				data-branch={branch.name}
-				onSelect={() => pick(branch)}>
-				<code className={styles.name}>{branch.name}</code>
-			</MenuItem>
-		</Fragment>
-	);
+	const row = (branch: SwitchBranch) => {
+		const pr = branch.isDefault ? null : branchPR(prs, localName(branch));
+		return (
+			<Fragment key={branch.name}>
+				<MenuItem
+					kind="radio"
+					keepOpen
+					roomy
+					icon={<Glyph name="sidebar-branch" size={15} />}
+					checked={branch.current}
+					disabled={!!held || busy}
+					description={
+						branch.worktree ? worktreeReason(locale, branch) : branchLine(locale, branch)
+					}
+					warning={!!branch.worktree}
+					tail={pr ? <BranchPR pr={pr} locale={locale} /> : undefined}
+					data-branch={branch.name}
+					onSelect={() => pick(branch)}>
+					<code className={styles.name}>{branch.name}</code>
+				</MenuItem>
+			</Fragment>
+		);
+	};
 	const bases = branchBases(data);
 	return (
 		<>

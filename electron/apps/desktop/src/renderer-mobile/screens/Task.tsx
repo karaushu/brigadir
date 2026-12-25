@@ -15,6 +15,7 @@ import {
 	promptQueue,
 	isOwnQueuedPrompt,
 	t,
+	todoToolOffer,
 	turnStatus,
 	type AgentTask,
 	type EventRecord,
@@ -40,7 +41,9 @@ import { CrewPlanCard } from '../chat/CrewPlanCard';
 import { CrewQuestionCard } from '../chat/CrewQuestionCard';
 import { leadsCrew } from '../../renderer/worker-row';
 import { ProposalCard } from '../chat/ProposalCard';
+import { TodoOfferCard } from '../chat/TodoOffer';
 import { useConnection } from '../context';
+import { useProjects } from '../ui/Groups';
 import { Loading } from '../ui/Loading';
 import { openChatLink } from '../chat/links';
 import { Composer, limitTime } from '../chat/Composer';
@@ -176,7 +179,8 @@ export function Task({
 		{ sheet, under } = useRouter();
 	const task = workspace?.tasks.find((item) => item.id === taskId && item.projectId === projectId),
 		project = workspace?.projects.find((item) => item.id === projectId);
-	const key = useMemo(() => ({ projectId, id: taskId }), [projectId, taskId]);
+	const key = useMemo(() => ({ projectId, id: taskId }), [projectId, taskId]),
+		{ projects } = useProjects();
 	const { snapshot, merge } = useSession(key);
 	const [answers, setAnswers] = useState<Record<string, QuestionAnswer>>({});
 	const [sentAt, setSentAt] = useState<number | null>(null),
@@ -419,8 +423,27 @@ export function Task({
 		retrying,
 	};
 	const render = useCallback(
-		(row: ChatRow) => <div className={c.row}>{renderChatRow(row, locale, actions)}</div>,
-		[locale, answers, offline, pending, retrySeq, retrying]
+		(row: ChatRow) => {
+			// spec/todo-and-slack-inbox#todo-offer
+			const offer =
+				row.kind === 'tool'
+					? todoToolOffer(row.tool, `task/${projectId}/${taskId}`, projects, projectId)
+					: null;
+			return (
+				<div className={c.row}>
+					{offer ? (
+						<TodoOfferCard
+							offer={offer}
+							project={projects.find((one) => one.id === offer.project)?.name ?? null}
+							locale={locale}
+						/>
+					) : (
+						renderChatRow(row, locale, actions)
+					)}
+				</div>
+			);
+		},
+		[projectId, taskId, projects, locale, answers, offline, pending, retrySeq, retrying]
 	);
 	const backTo = backLabel(locale, under, workspace?.tasks ?? []);
 	if (!task)

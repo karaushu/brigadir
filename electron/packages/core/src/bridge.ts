@@ -240,7 +240,21 @@ export type DesktopBridge = {
 	setTodoListProject(id: string, project: string | null): Promise<void>;
 	deleteTodoList(id: string): Promise<void>;
 	/** A new item at the top of the open items; its id. */
-	addTodoItem(listId: string, title: string, description: string): Promise<string>;
+	addTodoItem(
+		listId: string,
+		title: string,
+		description: string,
+		remind: import('./todo-reminder').TodoRemind | null
+	): Promise<string>;
+	/** spec/todo-and-slack-inbox#todo-today: a to-do with no list chosen: the last changed list without a project, else a new `Inbox`. */
+	addTodo(
+		title: string,
+		remind: import('./todo-reminder').TodoRemind | null
+	): Promise<import('./todo').TodoPlace>;
+	/** spec/todo-and-slack-inbox#todo-offer: the person takes an agent's offer; the same offer is added once. */
+	addTodoOffer(offer: import('./todo-offer').TodoOffer): Promise<import('./todo').TodoPlace>;
+	/** spec/todo-and-slack-inbox#todo-task: the task made from the to-do. */
+	linkTodoTask(listId: string, itemId: string, task: import('./todo').TodoTaskLink): Promise<void>;
 	updateTodoItem(
 		listId: string,
 		itemId: string,

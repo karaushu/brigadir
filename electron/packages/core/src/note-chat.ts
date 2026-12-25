@@ -1,5 +1,6 @@
 import type { AgentEvent, AgentProvider, ToolPatch } from './agent';
 import { isAttachmentList, type PromptAttachment } from './attachments';
+import { todoOfferRule } from './todo-offer';
 /**
  * spec/notifications-slack-notes-and-schedules#notes: the chat of a note — one per note, kept in `notes/<id>.chat.jsonl`. Rows are the person's messages,
  * the agent's normalized events of each answer (rule 2), the agent's edits of the note with their text before and after
@@ -94,6 +95,8 @@ export function noteChatPrompt(input: {
 	file: string;
 	project: string | null;
 	first: boolean;
+	/** Its agent has `todo_suggest` (spec/todo-and-slack-inbox#todo-offer). */
+	offers?: boolean;
 }) {
 	return [
 		input.first
@@ -103,7 +106,8 @@ export function noteChatPrompt(input: {
 					: `The note has no project: work only with this note. `) +
 				`When the person asks you to change the note, edit that file with your edit tool; change no other file. ` +
 				`Keep the note's language and Markdown. Answer in the language the person writes in. ` +
-				`When you name lines of the note, write them as L5 or L5-7 (1-based, as in the note above).`
+				`When you name lines of the note, write them as L5 or L5-7 (1-based, as in the note above).` +
+				(input.offers ? ` ${todoOfferRule}` : '')
 			: `The same note, ${input.file}.`,
 		'',
 		'The note as it is now:',

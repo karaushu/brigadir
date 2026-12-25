@@ -19,7 +19,7 @@ return when it is switched on.
 - **Rail tile** `Todo` under `Brigadir`, glyph `todo` (a checkbox with a tick beside two lines), `⌃⌘6` · `Alt+6`,
   `View ▸ Todo` (`section-todo`); see [Sidebar](sidebar.md#rail-sections). No count pill.
 - **Its list** (the shared list look): filter row `Filter to-dos` (list names and item text) with `New list` (`+`), then
-  lists grouped like notes in the [section list](sidebar.md#section-list) — `No project` first, then each project with
+  [`Today`](#todo-today), then lists grouped like notes in the [section list](sidebar.md#section-list) — `No project` first, then each project with
   lists, each group folding by its heading. Row: the `todo` tile, the list name (`Untitled list` when empty), an amber dot
   while a reminder in it is due, second line `3 of 8 done` (`Empty` with no items, `All done`
   when every item is done). Context menu: `Rename…`, `Move to project…`, `Delete…` (`Delete the list?`, «The list and
@@ -27,10 +27,26 @@ return when it is switched on.
 - **Its screen** (the main area): the open list under a [screen head](appearance.md#screen-head) — the list's name (click to
   rename), under it the project (click to choose another) and `3 of 8 done`, and `…` at the end. Then a 760 px column: the
   add field `Add a to-do` as a card of its own with its key at the end (`⌘N`, `↩` while it is typed; a new item goes to
-  the top of the open items); the open items in the person's order as the rows of one card; `Done` with its count under
-  them, the whole line folding a card of the done items, folded at first, the most recently done first. `Select a list` / `No lists yet` · `New list` when none is open.
+  the top of the open items; a [time in its words](#todo-when) becomes its reminder); the open items in the person's order as the rows of one card; `Done` with its count under
+  them, the whole line folding a card of the done items, folded at first, the most recently done first. With no list open the screen is [`Today`](#todo-today), or `No lists yet` · `New list` when there is none.
 
 - On the phone the lists are read, checked and changed without the keyboard's part: [Phone Todo](remote-access-and-mobile.md#phone-todo).
+
+<a id="todo-today"></a>
+
+### Today
+
+The to-dos of every list and project that have a time or wait for an event, in one place.
+
+- **Its row** stands over the lists while there is a list: the `clock` tile, `Today`, and how many are due or come today
+  (`2 to-dos`, `Nothing for today`), with an amber dot while one is due. The filter hides it.
+- **Its screen** has the add field and four parts, each a card of rows with its count; an empty part is not shown:
+  `Due now` (went off and not done), `Today`, `Next 7 days`, `Waiting for an event`. The first three are ordered by
+  time. With nothing in them: `Nothing for today` · `To-dos with a reminder are shown here.`
+- **A row** is the list's own row with its keys and menu, plus a chip with the list's name, which opens the list. The
+  order is not changed by hand here.
+- **Adding here** puts the to-do into the `Inbox` list of `No project`. One without a time is not on this screen, so the
+  toast says where it went, with `Open list`.
 
 <a id="todo-item"></a>
 
@@ -52,31 +68,51 @@ item and Undo removes only the item added by the suggestion.
 - **Done**: the checkbox strikes the title, the row moves to `Done` after 1 s (unchecking within that second keeps
   it in place). Done items keep their descriptions.
 - **Context menu** (and `…` on hover): `Edit`, `Make a task` (the launch sheet with the title as the task title, the
-  description as the prompt and the list's project; a list without a project asks which project, as a note does),
+  description as the prompt and the list's project; a list without a project asks which project, as a note does; the
+  to-do is then [linked with the task](#todo-task)),
   `Move to list…` (to the top of that list), `Delete`.
 - **Order and keys**: drag by the row (the handle appears on hover) or `⌥⌘↑` / `⌥⌘↓`; ↑↓ select, `Space` toggles done,
   `→` / `←` unfold and fold, `↩` edits, `R` sets a [reminder](#todo-reminder), `⌫` deletes (undo with `⌘Z` while the
   list is open), `⌘N` focuses `Add a to-do`.
   These are `Edit` and `View` menu items while Todo is open ([rule 11](../../AGENTS.md)).
 
+<a id="todo-when"></a>
+
+### A time in the text
+
+A time written in a new to-do becomes its reminder and leaves its title: «глянути PR завтра об 11» is `Глянути PR` with a
+reminder for tomorrow, 11:00 (`parseTodoWhen`, no agent).
+
+- **Read**, in Ukrainian and English whatever the interface language: `сьогодні`, `завтра`, `післязавтра`, `ввечері`,
+  `у пʼятницю`, `наступного тижня`, `25 грудня`, `через 20 хвилин`, `через 3 дні`, `о 17:00`, `об 11`, `щодня`, `по буднях`,
+  `щопонеділка`, `щомісяця`, and `today`, `tomorrow morning`, `on Friday`, `next week`, `May 5`, `in 2 hours`, `at 5 pm`,
+  `every Monday`, `every weekday`. A day without an hour is 9:00, an evening 19:00; `о 5` is 17:00. An hour that has
+  passed today is tomorrow's.
+- A deadline or a span keeps its words and sets nothing: `до пʼятниці`, `by Monday`, `since May 5`. So does a number that
+  is not a time (`look at 3 files`), and a text that is nothing but a time.
+- **While typing** the field shows the chip `Reminder · Tomorrow 11:00`. A click on it (`Leave the time in the text`)
+  drops the reminder and keeps the words in the title; other words with a time bring the chip back.
+- It is read in the add field only, never when a to-do is edited.
+
 <a id="todo-reminder"></a>
 
 ### Reminders
 
 A to-do can carry a reminder: at its time Brigadir shows a system notification, plays the reminder's sound and, when
-set up, sends a Slack message. A reminder is part of the to-do, not a separate object; there is no list of reminders
-apart from the to-do lists.
+set up, sends a Slack message. It can also wait [for an event](#todo-event) instead of a time. A reminder is part of the
+to-do, not a separate object; [`Today`](#todo-today) shows the to-dos that have one.
 
 - **Setting one**: the item's menu (and `…`) gets `Remind Me` ▸ `In 1 hour`, `Later today · 17:00` (before 16:00),
   `Tomorrow · 9:00`, `Monday · 9:00`, `Custom…`; an item with a reminder adds `Edit Reminder…` and `Remove Reminder`.
   `R` on a selected item opens `Custom…` (`Edit ▸ Remind Me…` while Todo is open, as the list's other keys are). The pick shows the toast
   `Reminder set · Tomorrow 9:00`.
-- **`Custom…`** (shared `ui/Popover` at the row, header `Reminder` with `PopupClose`): the date (the calendar of
+- **`Custom…`** (shared `ui/Popover` at the row, header `Reminder` with `PopupClose`): the segments `At a time` and
+  [`On an event`](#todo-event). At a time: the date (the calendar of
   Snooze) and the time (`HH:MM`, 5-minute steps, typing any minute allowed); `Repeat` — `Never`, `Every day`,
   `Weekdays`, `Every week`, `Every month`; `Sound` — the dropdown of the [installed sounds](notifications-slack-notes-and-schedules.md#sounds),
   `Default · Glass` first (the `Reminder` slot of Settings ▸ Notifications), then `None`, then the sounds by name;
   choosing a sound plays it, as in Settings. Footer: `Remove` (when it has one) and `Save`. A time in the past
-  refuses `Save` with `Pick a time in the future.` under the time.
+  refuses `Save` with `Pick a time in the future.` under the time. In a low window the rows scroll over the footer.
 - **Chip** at the row's end: the `clock` glyph (`schedule` for a repeating one) and the time — `17:00` today,
   `Tomorrow 9:00`, `Mon 9:00` within the week, `Dec 12, 9:00` later; a repeating one `Every day 9:00`, `Weekdays
 9:00`, `Every Mon 9:00`, `Every month, 12th 9:00`; a sound other than the default adds the `bell` glyph. A click
@@ -88,6 +124,7 @@ apart from the to-do lists.
     are); a click opens Todo with the item selected and focuses the window;
   - the sound of the reminder (or the `Reminder` slot; `None` plays nothing), played by the app as every sound is;
   - a [Slack message](notifications-slack-notes-and-schedules.md#slack-events) when the `Reminder` event is on;
+  - a [push to the paired phones](remote-access-and-mobile.md#phone-push), which opens the to-do;
   - an entry of kind `reminder` in the [notification center](notifications-slack-notes-and-schedules.md#center-history).
     A reminder is set by the person on purpose, so it ignores both `When` pickers of Settings ▸ Notifications and the
     mute rule, as the CI bell does. Focus / Do Not Disturb hides the banner; the sound still plays.
@@ -102,25 +139,81 @@ apart from the to-do lists.
   `at`, `repeat` and the IANA zone the reminder was set in; DST follows the rule. On time within 2 min. The window
   can be closed; a quit app reminds nothing and the Mac is never woken.
 - **Missed** (the app was quit or the Mac slept past the time): on the next pass every missed reminder becomes due at
-  once, with one banner and one sound — the to-do itself for one, `3 reminders missed` (body: the first titles) for
+  once, with one banner, one push and one sound — the to-do itself for one, `3 reminders missed` (body: the first titles) for
   more; Slack gets one message the same way. Reminders on time each get their own banner. A repeating reminder fires
   once for all its missed times; checking it moves it to its next time from now.
 - Module `todo` off: no timer, no banners, no Slack messages; reminders stay in the files and come back with the
   module, missed ones as above.
+
+<a id="todo-event"></a>
+
+### A reminder on an event
+
+A to-do can wait for something to happen in place of a time: `A PR is merged`, `A task is completed` or `CI fails`.
+
+- **Setting one**: `Custom…` ▸ `On an event`: `Event`, then `Task or PR` (`Task` for a completed task), then `Sound`. The
+  list has the open tasks and the open pull requests, those of the list's project alone when it has one. A task
+  stands for its pull requests, also ones it opens later. With the Pull requests module off only `A task is completed` is
+  offered. A time and an event replace each other.
+- **Chip**: the hourglass and what it waits for — `When #42 is merged`, `When the task is completed`, `When CI fails · #42`.
+- **When it happens** the to-do gets an ordinary reminder for that moment, which goes off as any other does; the banner's
+  body and the chip begin with the reason: `Due · #42 merged · 17:00`.
+- **What makes the event impossible ends the wait too**, with that reason: the pull request was closed, or merged while
+  its CI was waited for; the task was completed without a pull request, archived or deleted. Nothing waits for ever.
+- **When it looks** (`TodoLinks` in main): when a task ends, when the project's pull requests are
+  [read](pull-requests-and-ci.md#pr-watch) (each minute), when a list changes and at the app's start; it has no timer.
+  A pull request that is not on the list just read is not judged. What happened while the app was quit is noticed at the
+  next start or read.
+- Checking the to-do ends the wait. Module `todo` off: nothing is looked at, as with times.
+
+<a id="todo-task"></a>
+
+### A to-do and its task
+
+`Make a task` links the to-do with the task it made.
+
+- **Chip** after the title: the task's state (`Working`, `Needs you`, `Done`); a click opens the task. A deleted task has no
+  chip.
+- **When the task is completed** the to-do is checked, with the chip `Done by agent`. This happens once: a to-do the person
+  unchecked stays open. A repeating to-do moves to its next time instead.
+- The link is made on the computer; the phone shows it and opens the task.
+
+<a id="todo-offer"></a>
+
+### A to-do offered in a conversation
+
+An agent that notices something the person has to do themselves offers it as a card. Nothing is on a list until the
+person adds it.
+
+- **Where**: the [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat-tools) and the coordinators, a task (its root
+  agent) and a note's chat, on the computer and the phone, while the module is on. The tool is `todo_suggest {title,
+  description?, project?, remind?}`. When the person asks to write something down, the agent adds it with `todo_add`. A
+  bot's chat has its own [suggestions](bots.md) and no such tool.
+- **When** (`todoOfferRule`, one wording for all): a promise the person made, a check or an answer only they can give; never
+  what an agent can do or a list already has, and two at a time at most.
+- **Card**: the title, `Suggested to-do · <project>`, the description, the reminder's chip and `Add to Todo`. Added, it says
+  `In Todo · <list>` with `Open list`; deleted from the list, it can be added again. It goes to the project's most
+  recently changed list, else a new `Inbox`. A reminder whose time has passed is left out.
+- One offer is one to-do, however many times and on however many devices the button is pressed: the to-do keeps the
+  offer's key.
+- In a task and a note the card stands in place of the tool call and [ends a group of calls](chat.md#tool-groups).
 
 <a id="todo-file"></a>
 
 ### Files
 
 `~/.brigadir/todo/<id>.json`, one per list ([rule 10](../../AGENTS.md)): `{schemaVersion: 1, list: {id, name, project:
-<id>|null, createdAt, updatedAt, items: [{id, title, description, done, doneAt, open, createdAt, source, remind}]}}`, `source`
+<id>|null, createdAt, updatedAt, items: [{id, title, description, done, doneAt, open, createdAt, source, remind, on, task, doneBy, offer}]}}`, `source`
 being `null` or `{kind: "slack", permalink, channel, author, ts, mention}`, `channel` as shown (`#b2c`, or the person of a direct message).
 `remind` is optional (missing = none): `{at, timeZone, repeat, sound?, firedAt}` — `at` the next time (ISO with offset),
 `timeZone` IANA, `repeat` `null` · `daily` · `weekdays` · `weekly` · `monthly` (the weekday or day of month of `at`),
 `sound` a sound name or `null` for `None` (missing = the `Reminder` slot), `firedAt` set while it is due, `repeatFrom`
 (optional) the time the rule counts from while `at` is off it (missing = `at`): a snoozed repeating reminder, or a monthly
 one whose day the month lacks. That day falls on the month's last day, and the next month has its day again (the 31st →
-28 February → 31 March). Id `todo-<base36>`. Writes are serialized
+28 February → 31 March). The rest are optional too: `on` `{event, project, target, sound?, outcome?}` — `event`
+`pr-merged` · `task-completed` · `ci-failed`, `target` `{kind: "task", id, title}` or `{kind: "pr", url, number, title}`,
+`outcome` set when the wait ended; `task` `{projectId, id, title, settled?}`, `settled` once its completion was taken;
+`doneBy` `"agent"`; `offer` the key of the offer it was made from. Id `todo-<base36>`. Writes are serialized
 per list; a change from the Slack section or the chat while the list is open shows at once (`todo:changed`).
 
 <a id="todo-chat-tools"></a>
@@ -128,16 +221,17 @@ per list; a change from the Slack section or the chat while the list is open sho
 ### To-do tools for chats and agents
 
 The [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat-tools) gets `todo_add {title, description?, project?,
-list?, remind?}` (the list by name; a missing list in that project is made; `remind` is `{at, repeat?, sound?}` in the
-computer's zone, so «нагадай о 17:00 подзвонити» is one call), `todo_remind {item, at?, repeat?, sound?}` (sets,
-changes or, with no `at`, removes the reminder of an existing item) and `todo_lists {project?}` (names, counts, open
-items with their reminders). `todo_add` leaves a card with the item, its reminder chip and `Open list`.
+list?, remind?, when?}` (the list by name; a missing list in that project is made; `remind` is `{at, repeat?, sound?}` in the
+computer's zone, so «нагадай о 17:00 подзвонити» is one call; `when` is `{event, task?}`, the task by its id or name, for a reminder
+[on an event](#todo-event)), `todo_remind {item, at?, repeat?, sound?, when?}` (sets,
+changes or, with neither `at` nor `when`, removes the reminder of an existing item) and `todo_lists {project?}` (names, counts, open
+items with their reminders), and `todo_suggest` to [offer](#todo-offer) one. `todo_add` leaves a card with the item, its reminder chip and `Open list`.
 
 <a id="todo-agent-tools"></a>
 The root agent of a task (solo, Auto, foreman: the agents with the person's tools,
-[tools-awareness](agents-and-providers.md#tools-awareness)) gets the same three tools while the module is on, so «нагадай
+[tools-awareness](agents-and-providers.md#tools-awareness)) gets the same four tools while the module is on, so «нагадай
 мені завтра об 11:00 глянути PR» becomes a to-do with a reminder, not a task. Its `todo_add` without `project` goes to
-the task's project; `project: "none"` is `No project`. The tool row in the task's chat shows the to-do's title, and the
+the task's project; `project: "none"` is `No project`; `when` without `task` is about this task. The tool row in the task's chat shows the to-do's title, and the
 answer — the list, the project and the reminder — unfolds under it. Crew workers, reviewers and the arbiter do not get them.
 
 <a id="slack-inbox"></a>
@@ -397,5 +491,4 @@ summary.`). While one is made: `Making the summary…`. `Refresh` also calls aga
 ## Later
 
 - Due dates on to-dos (a deadline apart from a reminder); an archive of lists.
-- Reminders to paired phones by Web Push.
 - Mentions from other sources (GitHub reviews, Linear).

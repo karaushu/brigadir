@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import type { HTMLAttributes, ReactNode } from 'react';
 import {
 	t,
 	taskPRStageText,
@@ -11,7 +11,9 @@ import {
 	type TaskKey,
 	type TaskOverlap,
 	type TaskPR,
+	type TodoEntry,
 } from '@brigadir/core';
+import { DueTodoRow } from './DueTodos';
 import { DecidedList, SharedFiles } from './CoordinatorWork';
 import { RouteBars } from './ProjectRoute';
 import { statusLabels, taskActivityText } from './task-line';
@@ -47,6 +49,9 @@ export function NowList({
 	work,
 	onOpenTask = () => {},
 	onAdvise,
+	todos = [],
+	onOpenTodo = () => {},
+	onTodoFailed = () => {},
 }: Omit<NowProps, 'tasks' | 'now'> & {
 	/** `l` — the phone's buttons. */ size?: 's' | 'l';
 	parts: CoordinatorNow;
@@ -56,6 +61,9 @@ export function NowList({
 	onDecision(card: DecisionCard): void;
 	work?: CoordinatorWork | null;
 	onOpenTask?(task: TaskKey): void;
+	/** The project's to-dos whose reminder went off. */ todos?: readonly TodoEntry[];
+	onOpenTodo?(entry: TodoEntry): void;
+	onTodoFailed?(): void;
 	/** Asks the coordinator which of the two goes first. */ onAdvise?(overlap: TaskOverlap): void;
 }) {
 	const { needsYou, inProgress, next, completedToday } = parts;
@@ -118,7 +126,9 @@ export function NowList({
 			: taskActivityText(locale, task);
 	};
 	if (
-		![needsYou, inProgress, next, completedToday, work?.decided ?? []].some((items) => items.length)
+		![needsYou, todos, inProgress, next, completedToday, work?.decided ?? []].some(
+			(items) => items.length
+		)
 	)
 		return <p className={s.empty}>{t(locale, 'No tasks yet')}</p>;
 	return (
@@ -126,10 +136,20 @@ export function NowList({
 			<NowSection
 				size={size}
 				label={t(locale, 'Needs you')}
-				count={needsYou.length}
+				count={needsYou.length + todos.length}
 				locale={locale}
 				waits>
 				{needsYou.map(waitingRow)}
+				{todos.map((entry) => (
+					<DueTodoRow
+						key={entry.item.id}
+						entry={entry}
+						size={size}
+						locale={locale}
+						onOpen={() => onOpenTodo(entry)}
+						onFailed={onTodoFailed}
+					/>
+				))}
 			</NowSection>
 			<NowSection
 				size={size}
@@ -179,7 +199,7 @@ export function NowList({
 		</div>
 	);
 }
-function NowSection({
+export function NowSection({
 	size,
 	label,
 	count,
@@ -232,33 +252,77 @@ function NowRow({
 }) {
 	const status = t(locale, statusLabels[task.status]);
 	return (
-		<div
-			className={s.row}
-			data-now-task={task.id}
-			onContextMenu={(event) => {
-				event.preventDefault();
-				onMenu();
-			}}>
-			<StatusIcon
-				status={task.status}
-				question={task.activity?.kind === 'question'}
-				label={status}
-				size={16}
-				prStage={pr?.stage ?? null}
-			/>
+		<NowLine
+			size={size}
+			icon={
+				<StatusIcon
+					status={task.status}
+					question={task.activity?.kind === 'question'}
+					label={status}
+					size={16}
+					prStage={pr?.stage ?? null}
+				/>
+			}
+			title={task.title}
+			hint={`${task.title} · ${status}`}
+			line={line}
+			action={action}
+			onOpen={onOpen}
+			onMenu={onMenu}
+			data-now-task={task.id}>
+			{children}
+		</NowLine>
+	);
+}
+/** A row of `Now`: what it is, its title over the whole row, a line under it, its action. */
+export function NowLine({
+	size,
+	icon,
+	title,
+	hint,
+	line,
+	action,
+	under,
+	onOpen,
+	onMenu,
+	children,
+	...data
+}: {
+	size: 's' | 'l';
+	icon: ReactNode;
+	title: string;
+	/** The title's tooltip. */ hint: string;
+	line?: ReactNode;
+	action?: ReactNode;
+	/** The action stands under the words, not beside them: two buttons leave a narrow row no room. */
+	under?: boolean;
+	onOpen(): void;
+	onMenu?: () => void;
+	children?: ReactNode;
+} & { [key: `data-${string}`]: string | undefined }) {
+	const menu: HTMLAttributes<HTMLElement>['onContextMenu'] =
+		onMenu &&
+		((event) => {
+			event.preventDefault();
+			onMenu();
+		});
+	return (
+		<div className={s.row} data-under={under ? '' : undefined} {...data} onContextMenu={menu}>
+			{icon}
 			<div className={s.copy}>
 				<button
 					type="button"
 					className={s.open}
-					title={`${task.title} · ${status}`}
+					title={hint}
 					onClick={onOpen}
 					onKeyDown={(event) => {
+						if (!onMenu) return;
 						if (event.key === 'ContextMenu' || (event.shiftKey && event.key === 'F10')) {
 							event.preventDefault();
 							onMenu();
 						}
 					}}>
-					{task.title}
+					{title}
 				</button>
 				{line && <small>{line}</small>}
 				{children}

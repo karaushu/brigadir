@@ -1,0 +1,12 @@
+/* spec/todo-and-slack-inbox#todo-offer: the card is ui/ChatCard; here only its place in the log and the description's text. */
+.card {
+	margin: 4px 0;
+}
+.text {
+	font-size: var(--text-12-5);
+	line-height: 19px;
+	color: var(--fg2);
+}
+.text :global(p) {
+	margin: 0 0 4px;
+}

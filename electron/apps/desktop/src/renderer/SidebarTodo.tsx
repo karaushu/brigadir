@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import {
 	t,
+	todoCount,
 	todoCountsLine,
 	todoListMatches,
 	todoListName,
 	todoReminderDue,
+	todoToday,
 	type Locale,
 	type Project,
 	type TodoList,
@@ -73,6 +75,32 @@ export function TodoDeleteDialog({
 			</p>
 			<p>{t(locale, 'The list and its items are deleted.')}</p>
 		</ConfirmDialog>
+	);
+}
+/** spec/todo-and-slack-inbox#todo-today: `Today` over the lists — how many to-dos are due or come today, an amber dot while one is due. */
+function TodayRow({
+	locale,
+	lists,
+	selected,
+	onOpen,
+}: {
+	locale: Locale;
+	lists: TodoList[];
+	selected: boolean;
+	onOpen(): void;
+}) {
+	const { due, today } = todoToday(lists, Date.now()),
+		count = due.length + today.length;
+	return (
+		<ListRow
+			glyph="clock"
+			title={t(locale, 'Today')}
+			text={count ? todoCount(locale, count) : t(locale, 'Nothing for today')}
+			dot={due.length ? t(locale, 'Reminder') : undefined}
+			selected={selected}
+			data-sidebar-todo-today=""
+			onClick={onOpen}
+		/>
 	);
 }
 /**
@@ -146,6 +174,14 @@ export function SidebarTodo({
 				</IconButton>
 			</div>
 			<div data-sidebar-list data-sidebar-todo className={styles.projectList}>
+				{!!lists?.length && !needle && (
+					<TodayRow
+						locale={locale}
+						lists={lists}
+						selected={selected === null}
+						onOpen={() => onOpen(null)}
+					/>
+				)}
 				{!lists ? (
 					<SkeletonRows count={4} height={46} />
 				) : !groups.length ? (

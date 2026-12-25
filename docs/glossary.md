@@ -674,6 +674,10 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Make a task | Створити задачу | A to-do's menu item: the launch sheet with its title and description. | |
 | Inbox | Вхідні | The list made for a to-do with no list to go to. | |
 | reminder | нагадування | A time on a to-do when Brigadir shows a banner, plays a sound and may write in Slack: `Remind Me` · `Нагадати`, `Reminder set · Tomorrow 9:00` · `Нагадування на завтра, 9:00`. | «будильник», «алерт» |
+| At a time, On an event | За часом, За подією | What a reminder waits for: a time, or `A PR is merged` · `PR злито`, `A task is completed` · `Задачу завершено`, `CI fails` · `Впав CI`. | «тригер» (that is a bot's) |
+| Today | Сьогодні | The screen of the to-dos of all lists by when they come: `Due now` · `Настав час`, `Next 7 days` · `Наступні 7 днів`, `Waiting for an event` · `Чекають на подію`. | «Прострочені» |
+| Due to-dos | Справи, яким настав час | The to-dos whose reminder went off, in the coordinator of all projects. | |
+| Done by agent | Зроблено агентом | The chip of a to-do checked because its task was completed. | |
 | Due · 17:00 | Пора · 17:00 | The chip of a to-do whose reminder went off and is not done yet. | «Прострочено» (that is a deadline) |
 
 ### Brigadir memory
@@ -828,7 +832,7 @@ of the OS. In both languages they are *Notifications* / «Сповіщення»
 | Made at 18:40 | Зроблено о 18:40 | When a summary was made. | «згенеровано» |
 | Add to Todo | Додати в Todo | A to-do from a mention, an ask or a suggestion. | «у список справ» |
 | In Todo · b2c › Inbox | У Todo · b2c › Inbox | Where a mention's to-do went. | |
-| Suggested to-do | Пропонована справа | The agent's to-do for a mention with an ask. | «задача» (a task is another thing) |
+| Suggested to-do | Пропонована справа | The agent's to-do for a mention with an ask, or one it offers in a conversation. | «задача» (a task is another thing) |
 | Your account (Slack) | Твій акаунт | The person's own Slack token for the Slack section. | «користувач» |
 | Count @here and @channel | Рахувати @here і @channel | Whether `@here` and `@channel` are mentions of the person. | |
 

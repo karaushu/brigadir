@@ -16,7 +16,8 @@ import {
 import { fromBase64Url, toBase64Url } from './base64';
 
 /** What a push says (spec/remote-access-and-mobile#phone): a question, a permission, a plan, done, or that the agent waits otherwise. */
-export type PushKind = 'needs-you' | 'question' | 'permission' | 'approval' | 'plan' | 'done';
+export type PushKind =
+	'needs-you' | 'question' | 'permission' | 'approval' | 'plan' | 'done' | 'reminder';
 export const pushKinds: readonly PushKind[] = [
 	'needs-you',
 	'question',
@@ -24,9 +25,10 @@ export const pushKinds: readonly PushKind[] = [
 	'approval',
 	'plan',
 	'done',
+	'reminder',
 ];
 /**
- * `key` (spec/remote-access-and-mobile#phone-task-tools): `<project>/<task>`, or `bots/<bot>/<chat or nothing>`, the ids the phone opens on a tap. The OS shows only the title and the kind; the
+ * `key` (spec/remote-access-and-mobile#phone-task-tools): `<project>/<task>`, `bots/<bot>/<chat or nothing>` or `todo/<list>/<to-do>` (both empty — the to-dos), the ids the phone opens on a tap. The OS shows only the title and the kind; the
  * key is opaque and, like the rest, encrypted for the phone.
  */
 export type PushPayload = { task: string; type: PushKind; key: string };

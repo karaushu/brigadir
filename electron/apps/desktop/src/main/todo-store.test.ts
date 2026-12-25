@@ -165,43 +165,23 @@ describe('reminders (spec/todo-and-slack-inbox#todo-reminder)', () => {
 		const { root, store } = await setup();
 		const list = await store.createList('b2c', 'Release');
 		const other = await store.createList(null, 'Home');
-		const ready = await store.createItem(
-			list.id,
-			'ready',
-			'',
-			null,
-			remind('2026-11-21T08:00:00.000Z')
-		);
-		const future = await store.createItem(
-			list.id,
-			'future',
-			'',
-			null,
-			remind('2026-11-21T12:00:00.000Z')
-		);
-		const done = await store.createItem(
-			list.id,
-			'done',
-			'',
-			null,
-			remind('2026-11-21T07:00:00.000Z')
-		);
+		const ready = await store.createItem(list.id, 'ready', '', null, {
+			remind: remind('2026-11-21T08:00:00.000Z'),
+		});
+		const future = await store.createItem(list.id, 'future', '', null, {
+			remind: remind('2026-11-21T12:00:00.000Z'),
+		});
+		const done = await store.createItem(list.id, 'done', '', null, {
+			remind: remind('2026-11-21T07:00:00.000Z'),
+		});
 		await store.updateItem(list.id, done, { done: true });
-		const fired = await store.createItem(
-			list.id,
-			'fired',
-			'',
-			null,
-			remind('2026-11-21T07:00:00.000Z', null, '2026-11-21T07:00:00.000Z')
-		);
+		const fired = await store.createItem(list.id, 'fired', '', null, {
+			remind: remind('2026-11-21T07:00:00.000Z', null, '2026-11-21T07:00:00.000Z'),
+		});
 		await store.createItem(list.id, 'plain', '');
-		const home = await store.createItem(
-			other.id,
-			'home',
-			'',
-			null,
-			remind('2026-11-21T09:00:00.000Z', 'daily')
-		);
+		const home = await store.createItem(other.id, 'home', '', null, {
+			remind: remind('2026-11-21T09:00:00.000Z', 'daily'),
+		});
 
 		const now = new Date('2026-11-21T09:00:00.000Z');
 		const result = await store.fireReminders(now);
@@ -240,13 +220,9 @@ describe('reminders (spec/todo-and-slack-inbox#todo-reminder)', () => {
 	it('checking a repeating item keeps it open with its next time and records doneAt', async () => {
 		const { store } = await setup();
 		const list = await store.createList(null, 'L');
-		const id = await store.createItem(
-			list.id,
-			'standup',
-			'',
-			null,
-			remind('2026-11-21T07:00:00.000Z', 'daily', '2026-11-21T07:00:00.000Z')
-		);
+		const id = await store.createItem(list.id, 'standup', '', null, {
+			remind: remind('2026-11-21T07:00:00.000Z', 'daily', '2026-11-21T07:00:00.000Z'),
+		});
 		const item = await store.updateItem(list.id, id, { done: true });
 		expect(item?.done).toBe(false);
 		expect(item?.doneAt).toMatch(/^2026-11-21T09:00:/);
@@ -262,24 +238,16 @@ describe('reminders (spec/todo-and-slack-inbox#todo-reminder)', () => {
 	it('checking a one-off item clears its reminder; remind: null removes one', async () => {
 		const { store } = await setup();
 		const list = await store.createList(null, 'L');
-		const one = await store.createItem(
-			list.id,
-			'one',
-			'',
-			null,
-			remind('2026-11-21T07:00:00.000Z', null, '2026-11-21T07:00:00.000Z')
-		);
+		const one = await store.createItem(list.id, 'one', '', null, {
+			remind: remind('2026-11-21T07:00:00.000Z', null, '2026-11-21T07:00:00.000Z'),
+		});
 		const checked = await store.updateItem(list.id, one, { done: true });
 		expect(checked?.done).toBe(true);
 		expect(checked && 'remind' in checked).toBe(false);
 
-		const two = await store.createItem(
-			list.id,
-			'two',
-			'',
-			null,
-			remind('2026-11-22T07:00:00.000Z', 'weekly')
-		);
+		const two = await store.createItem(list.id, 'two', '', null, {
+			remind: remind('2026-11-22T07:00:00.000Z', 'weekly'),
+		});
 		const removed = await store.updateItem(list.id, two, { remind: null });
 		expect(removed && 'remind' in removed).toBe(false);
 		expect(removed?.done).toBe(false);

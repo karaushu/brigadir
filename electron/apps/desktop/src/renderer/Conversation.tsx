@@ -77,6 +77,7 @@ import {
 	toolGroupDuration,
 	toolMixText,
 	toolGroupName,
+	todoToolOffer,
 	chipDirectory,
 	type ToolGroupFile,
 	validAnswer,
@@ -99,6 +100,7 @@ import {
 	type MessageKey,
 } from '@brigadir/core';
 import { McpToolRow, crewWorkers } from './McpToolRow';
+import { TodoOfferCard } from './TodoOffer';
 import { SubagentBlock } from './SubagentBlock';
 import {
 	shownTabs,
@@ -434,7 +436,8 @@ export function Conversation({
 	journal.current = records;
 	const display = useRef(displayProjector(markdownCache.current)).current,
 		rows = useMemo(() => display(records), [records]);
-	const workspaceTasks = useWorkspace((state) => state.workspace?.tasks) ?? [];
+	const workspaceTasks = useWorkspace((state) => state.workspace?.tasks) ?? [],
+		workspaceProjects = useWorkspace((state) => state.workspace?.projects) ?? [];
 	const linkRevision =
 		(facts.findLast(
 			(record) => record.event.kind === 'checkpoint.created' || record.event.kind === 'file.saved'
@@ -1165,6 +1168,23 @@ export function Conversation({
 	function toolRow(row: ToolRow, key: string, fallback: boolean) {
 		// spec/chat#mcp-calls: an MCP call names its action by state and shows the outcome; a Codex call too, not as a terminal row.
 		if (mcpCall(row.tool)) {
+			// spec/todo-and-slack-inbox#todo-offer: an offered to-do is a card, not a call.
+			const offer =
+				modules.todo &&
+				todoToolOffer(
+					row.tool,
+					`task/${task.projectId}/${task.id}`,
+					workspaceProjects,
+					task.projectId
+				);
+			if (offer)
+				return (
+					<TodoOfferCard
+						offer={offer}
+						project={workspaceProjects.find((one) => one.id === offer.project)?.name ?? null}
+						locale={locale}
+					/>
+				);
 			const pinnedMcp = key !== row.id,
 				state =
 					row.tool.status === 'completed'

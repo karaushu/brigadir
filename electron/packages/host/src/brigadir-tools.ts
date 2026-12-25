@@ -29,6 +29,13 @@ const tool = (name: string, description: string, shape: z.ZodRawShape, when?: st
 });
 const task = z.string().trim().min(1).max(200);
 
+/** spec/todo-and-slack-inbox#todo-event: a reminder that waits for an event of a task. */
+const todoWhen = z
+	.object({
+		event: z.enum(['pr-merged', 'task-completed', 'ci-failed']),
+		task: z.string().trim().min(1).max(200).optional(),
+	})
+	.optional();
 export const brigadirChatTools: readonly Tool[] = [
 	tool(
 		'bots_list',
@@ -230,7 +237,7 @@ export const brigadirChatTools: readonly Tool[] = [
 	// spec/todo-and-slack-inbox#todo-chat-tools: the person's own to-do lists (the Todo module).
 	tool(
 		'todo_add',
-		"Add a to-do to the person's Todo: title, an optional Markdown description, the project by name (none — No project) and the list by name (a missing list in that project is made; none — the project's most recently changed list, else a new list Inbox). remind: a reminder at a time — at is ISO 8601 (with an offset, or a local time like 2026-12-08T17:00 in the computer's zone), repeat daily, weekdays, weekly or monthly, sound an installed sound's name or none (left out — the person's default). At its time Brigadir shows a notification and plays the sound. The person sees a card with Open list.",
+		"Add a to-do to the person's Todo: title, an optional Markdown description, the project by name (none — No project) and the list by name (a missing list in that project is made; none — the project's most recently changed list, else a new list Inbox). remind: a reminder at a time — at is ISO 8601 (with an offset, or a local time like 2026-12-08T17:00 in the computer's zone), repeat daily, weekdays, weekly or monthly, sound an installed sound's name or none (left out — the person's default). At its time Brigadir shows a notification and plays the sound. when, instead of remind: the reminder waits for an event of a task — event pr-merged (its pull request is merged), task-completed or ci-failed; task is the task's id or name. The person sees a card with Open list.",
 		{
 			title: z.string().trim().min(1).max(500),
 			description: z.string().max(20000).optional(),
@@ -243,17 +250,36 @@ export const brigadirChatTools: readonly Tool[] = [
 					sound: z.string().trim().min(1).max(64).optional(),
 				})
 				.optional(),
+			when: todoWhen,
 		},
 		'Use it when the person asks to remember to do something themselves, or to add it to a to-do list; «remind me at 17:00 to call» is one call with remind. Not for work an agent should do: that is create_task.'
 	),
+	// spec/todo-and-slack-inbox#todo-offer
+	tool(
+		'todo_suggest',
+		"Offer the person a to-do without adding it: they see a card with the title, the description and the reminder, and add it to their Todo with one click or leave it. title in the person's language; description: optional Markdown; project by name (none — No project); remind: at (ISO 8601) and repeat. Nothing is on a list until they add it, so do not say that it is.",
+		{
+			title: z.string().trim().min(1).max(500),
+			description: z.string().max(20000).optional(),
+			project: z.string().trim().min(1).max(200).optional(),
+			remind: z
+				.object({
+					at: z.string().trim().min(1).max(40),
+					repeat: z.enum(['daily', 'weekdays', 'weekly', 'monthly']).optional(),
+				})
+				.optional(),
+		},
+		'Use it when the talk leaves something the person has to do themselves later and they did not ask you to write it down. When they ask for it, call todo_add.'
+	),
 	tool(
 		'todo_remind',
-		"Set, change or remove the reminder of an existing to-do. item: the to-do's id from todo_lists (item-…) or its title. at: ISO 8601 (with an offset, or a local time in the computer's zone); left out — the reminder is removed. repeat: daily, weekdays, weekly or monthly. sound: an installed sound's name or none.",
+		"Set, change or remove the reminder of an existing to-do. item: the to-do's id from todo_lists (item-…) or its title. at: ISO 8601 (with an offset, or a local time in the computer's zone); left out — the reminder is removed. repeat: daily, weekdays, weekly or monthly. sound: an installed sound's name or none. when, instead of at: the reminder waits for an event of a task — event pr-merged, task-completed or ci-failed; task is its id or name.",
 		{
 			item: z.string().trim().min(1).max(500),
 			at: z.string().trim().min(1).max(40).optional(),
 			repeat: z.enum(['daily', 'weekdays', 'weekly', 'monthly']).optional(),
 			sound: z.string().trim().min(1).max(64).optional(),
+			when: todoWhen,
 		},
 		'Use it when the person asks to be reminded of a to-do that is already on a list, or to move or drop its reminder.'
 	),
@@ -358,6 +384,10 @@ export const botChatTools: readonly string[] = [
 	'memory_forget',
 	'memory_search',
 ];
+/** spec/notifications-slack-notes-and-schedules#notes: the only tool of a note's chat — the to-do it offers. */
+export const noteDroppedTools: readonly string[] = brigadirChatTools
+	.map((item) => item.name)
+	.filter((name) => name !== 'todo_suggest');
 /** The Brigadir chat's tools a bot's chat does not have. */
 export const botDroppedTools: readonly string[] = brigadirChatTools
 	.map((item) => item.name)
@@ -390,6 +420,8 @@ export const brigadirChatInstructions =
 	"These are Brigadir's own tools: its settings, guided setups, secret fields, tasks and memory. Use them instead of editing Brigadir's files or asking the person to do it in Settings. A token, key or password never goes through the chat: ask for it with secret_request. Only what a tool returned happened.";
 export const botChatInstructions =
 	"These are Brigadir's tools for a bot: tasks, notes and memory. You never edit code yourself: work on code is a task. Only what a tool returned happened.";
+export const noteChatInstructions =
+	"This is Brigadir's tool for the chat of a note: it offers the person a to-do, and they decide.";
 /** Serves the Brigadir chat's tools on a socket `mcp-relay` handed over. */
 export function serveBrigadirChat(
 	socket: Parameters<typeof serveToolSet>[0],
@@ -406,7 +438,11 @@ export function serveBrigadirChat(
 		{
 			tools: () => brigadirChatServed(modules.current(), drop, joint),
 			instructions: () =>
-				drop.includes('settings_set') ? botChatInstructions : brigadirChatInstructions,
+				drop.includes('note')
+					? noteChatInstructions
+					: drop.includes('settings_set')
+						? botChatInstructions
+						: brigadirChatInstructions,
 			subscribe: (listener) => modules.subscribe(listener),
 		},
 		call

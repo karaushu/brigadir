@@ -47,6 +47,10 @@ export function useTodoLists(): TodoList[] | null {
 	return useSyncExternalStore(subscribe, () => lists);
 }
 const none = () => () => {};
+/** The lists while the Todo module is on; null, and nothing is read, while it is off. */
+export function useTodoListsWhile(on: boolean): TodoList[] | null {
+	return useSyncExternalStore(on ? subscribe : none, () => (on ? lists : null));
+}
 /** spec/todo-and-slack-inbox#todo-reminder: whether any to-do has a due reminder — the rail's dot; read only while the module is on. */
 export function useTodoDue(on: boolean): boolean {
 	return useSyncExternalStore(on ? subscribe : none, () =>

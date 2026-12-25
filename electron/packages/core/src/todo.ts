@@ -1,5 +1,13 @@
 import { t, type Locale } from './messages';
-import { isTodoRemind, todoRemindText, type TodoRemind } from './todo-reminder';
+import { isTodoEvent, todoEventAgentText, todoEventText, type TodoEvent } from './todo-event';
+import {
+	isTodoRemind,
+	todoRemindText,
+	todoReminderDue,
+	todoReminderLabel,
+	todoReminderSnoozed,
+	type TodoRemind,
+} from './todo-reminder';
 import { isId, isRecord } from './workspace';
 
 /**
@@ -18,6 +26,8 @@ export type TodoSource = {
 	/** The Slack section's mention id it came from. */
 	mention: string;
 };
+/** spec/todo-and-slack-inbox#todo-task: the task made from a to-do. `settled` — its completion has checked the to-do once already. */
+export type TodoTaskLink = { projectId: string; id: string; title: string; settled?: true };
 export type TodoItem = {
 	id: string;
 	title: string;
@@ -31,6 +41,13 @@ export type TodoItem = {
 	source: TodoSource | null;
 	/** spec/todo-and-slack-inbox#todo-reminder: missing — no reminder. */
 	remind?: TodoRemind;
+	/** spec/todo-and-slack-inbox#todo-event: what it waits for in place of a time; missing — nothing. */
+	on?: TodoEvent;
+	task?: TodoTaskLink;
+	/** Who checked it, when it was not the person. */
+	doneBy?: 'agent';
+	/** spec/todo-and-slack-inbox#todo-offer: the agent's offer it was made from. */
+	offer?: string;
 };
 export type TodoList = {
 	id: string;
@@ -42,10 +59,18 @@ export type TodoList = {
 	items: TodoItem[];
 };
 export type TodoDocument = { schemaVersion: 1; list: TodoList };
+/** Where a to-do went. */
+export type TodoPlace = {
+	listId: string;
+	listName: string;
+	project: string | null;
+	itemId: string;
+};
 export type TodoChange = { id: string; kind: 'created' | 'written' | 'deleted' };
 /** `remind`: a reminder set, changed or snoozed; null removes it. */
 export type TodoItemPatch = Partial<Pick<TodoItem, 'title' | 'description' | 'done' | 'open'>> & {
 	remind?: TodoRemind | null;
+	on?: TodoEvent | null;
 };
 
 /** spec/todo-and-slack-inbox#todo-reminder: what an item's menu answers — its own items, `Remind Me` ▸, and `Snooze` ▸ while due. */
@@ -105,7 +130,20 @@ export function isTodoItem(value: unknown): value is TodoItem {
 		typeof value.open === 'boolean' &&
 		time(value.createdAt) &&
 		(value.source === null || isTodoSource(value.source)) &&
-		(value.remind === undefined || isTodoRemind(value.remind))
+		(value.remind === undefined || isTodoRemind(value.remind)) &&
+		(value.on === undefined || isTodoEvent(value.on)) &&
+		(value.task === undefined || isTodoTaskLink(value.task)) &&
+		(value.doneBy === undefined || value.doneBy === 'agent') &&
+		(value.offer === undefined || text(value.offer, 400))
+	);
+}
+export function isTodoTaskLink(value: unknown): value is TodoTaskLink {
+	return (
+		isRecord(value) &&
+		isId(value.projectId) &&
+		isId(value.id) &&
+		text(value.title, todoLimits.title) &&
+		(value.settled === undefined || value.settled === true)
 	);
 }
 export function isTodoList(value: unknown): value is TodoList {
@@ -127,12 +165,13 @@ export function isTodoItemPatch(value: unknown): value is TodoItemPatch {
 	const keys = Object.keys(value);
 	return (
 		keys.length > 0 &&
-		keys.every((key) => ['title', 'description', 'done', 'open', 'remind'].includes(key)) &&
+		keys.every((key) => ['title', 'description', 'done', 'open', 'remind', 'on'].includes(key)) &&
 		(value.title === undefined || text(value.title, todoLimits.title)) &&
 		(value.description === undefined || text(value.description, todoLimits.description)) &&
 		(value.done === undefined || typeof value.done === 'boolean') &&
 		(value.open === undefined || typeof value.open === 'boolean') &&
-		(value.remind === undefined || value.remind === null || isTodoRemind(value.remind))
+		(value.remind === undefined || value.remind === null || isTodoRemind(value.remind)) &&
+		(value.on === undefined || value.on === null || isTodoEvent(value.on))
 	);
 }
 /** The list's name as the list and the screen show it. */
@@ -221,6 +260,14 @@ export function pickTodoList<T extends Pick<TodoList, 'name' | 'project' | 'upda
 	if (wanted) return own.find((list) => list.name.trim().toLowerCase() === wanted) ?? null;
 	return own[0] ?? null;
 }
+const agentNote = (item: TodoItem) => {
+	const notes = [
+		...(item.on ? [todoEventAgentText(item.on)] : []),
+		...(item.remind ? [todoRemindText(item.remind, item.done)] : []),
+		...(item.task ? [`the task «${item.task.title.slice(0, 200)}» [${item.task.id}] does it`] : []),
+	];
+	return notes.length ? ` (${notes.join('; ')})` : '';
+};
 /** spec/todo-and-slack-inbox#todo-chat-tools: `todo_lists` for the agent — names, counts and open items (English, rule 12). */
 export function todoListsText(
 	lists: readonly TodoList[],
@@ -232,14 +279,75 @@ export function todoListsText(
 			const { done, total } = todoCounts(list);
 			const open = openTodoItems(list)
 				.slice(0, 50)
-				.map(
-					(item) =>
-						`  - [${item.id}] ${item.title.slice(0, 200)}${item.remind ? ` (${todoRemindText(item.remind, item.done)})` : ''}`
-				);
+				.map((item) => `  - [${item.id}] ${item.title.slice(0, 200)}${agentNote(item)}`);
 			return [
 				`${list.name.trim() || 'Untitled list'} (${projectName(list.project)}) — ${done} of ${total} done`,
 				...open,
 			].join('\n');
 		})
 		.join('\n');
+}
+
+/**
+ * spec/todo-and-slack-inbox#todo-reminder: the chip at a to-do's end — its time, its rule or what it waits for; amber once it went off.
+ * Null — no reminder, or the to-do is done.
+ */
+export function todoChip(
+	locale: Locale,
+	item: Pick<TodoItem, 'done' | 'remind' | 'on'>,
+	now: number
+): { text: string; due: boolean; glyph: 'clock' | 'schedule' | 'agent-hourglass' } | null {
+	if (item.done) return null;
+	const { remind, on } = item;
+	if (on && !on.outcome)
+		return { text: todoEventText(locale, on), due: false, glyph: 'agent-hourglass' };
+	if (!remind) return null;
+	const due = todoReminderDue(item);
+	if (due && on)
+		return {
+			text: t(locale, 'Due · {time}').replace('{time}', () => todoEventText(locale, on)),
+			due,
+			glyph: 'agent-hourglass',
+		};
+	return {
+		text: todoReminderLabel(locale, { done: false, remind }, now),
+		due,
+		glyph: remind.repeat && !todoReminderSnoozed(remind) ? 'schedule' : 'clock',
+	};
+}
+
+/** A to-do with the list it stands on, as the views across lists show it. */
+export type TodoEntry = { list: TodoList; item: TodoItem };
+export type TodoToday = {
+	/** Went off and not done. */ due: TodoEntry[];
+	/** Later today. */ today: TodoEntry[];
+	/** The next seven days. */ soon: TodoEntry[];
+	/** Wait for an event. */ waiting: TodoEntry[];
+};
+/** spec/todo-and-slack-inbox#todo-today: the open to-dos of all lists by when they come, each part by time. */
+export function todoToday(lists: readonly TodoList[], now: number): TodoToday {
+	const day = new Date(now),
+		midnight = (add: number) =>
+			new Date(day.getFullYear(), day.getMonth(), day.getDate() + add).getTime(),
+		parts: TodoToday = { due: [], today: [], soon: [], waiting: [] };
+	for (const list of lists)
+		for (const item of openTodoItems(list)) {
+			const entry = { list, item };
+			if (item.on && !item.on.outcome) parts.waiting.push(entry);
+			else if (!item.remind) continue;
+			else if (todoReminderDue(item)) parts.due.push(entry);
+			else {
+				const at = Date.parse(item.remind.at);
+				if (at < midnight(1)) parts.today.push(entry);
+				else if (at < midnight(8)) parts.soon.push(entry);
+			}
+		}
+	const byTime = (a: TodoEntry, b: TodoEntry) =>
+		Date.parse(a.item.remind!.at) - Date.parse(b.item.remind!.at) ||
+		a.item.id.localeCompare(b.item.id);
+	parts.due.sort(byTime);
+	parts.today.sort(byTime);
+	parts.soon.sort(byTime);
+	parts.waiting.sort((a, b) => a.item.createdAt.localeCompare(b.item.createdAt));
+	return parts;
 }

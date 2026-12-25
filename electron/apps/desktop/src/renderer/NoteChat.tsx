@@ -10,6 +10,9 @@ import {
 	type NoteChatChoice,
 	type NoteChatRow,
 	type NoteDocument,
+	type Project,
+	type ToolPatch,
+	todoToolOffer,
 } from '@brigadir/core';
 import { Button, IconButton } from './ui/Controls';
 import { ChatCard } from './ui/ChatCard';
@@ -21,6 +24,8 @@ import { ComposerOptions, type CapsuleModelGroup } from './ComposerOptions';
 import { MarkdownStill, markdown } from './MarkdownBlock';
 import { noteLineLinks } from './note-markdown';
 import { useModelCatalogs } from './QuickAsk';
+import { useWorkspace } from './store';
+import { TodoOfferCard } from './TodoOffer';
 import { toastError } from './ui/Toast';
 import { chatLogLinkClick, chatMenuMouseDown, openChatMenu } from './chat-menu';
 import s from './NoteChat.module.css';
@@ -63,11 +68,12 @@ function useNoteChat(id: string) {
 	}, [id]);
 	return { rows, busy, choice };
 }
+const noProjects: Project[] = [];
 type Turn = {
 	prompt: Extract<NoteChatRow, { kind: 'prompt' }> | null;
 	parts: (
 		| { kind: 'text'; text: string; key: string }
-		| { kind: 'tool'; title: string; status: string; key: string }
+		| { kind: 'tool'; tool: ToolPatch; title: string; status: string; key: string }
 		| { kind: 'row'; row: NoteChatRow; key: string }
 	)[];
 };
@@ -75,7 +81,7 @@ type Turn = {
 function turns(rows: readonly NoteChatRow[]): Turn[] {
 	const out: Turn[] = [];
 	let turn: Turn | null = null;
-	const tools = new Map<string, { title: string; status: string; key: string }>();
+	const tools = new Map<string, Extract<Turn['parts'][number], { kind: 'tool' }>>();
 	for (const row of rows) {
 		if (row.kind === 'person-edit') {
 			out.push({ prompt: null, parts: [{ kind: 'row', row, key: `r${row.seq}` }] });
@@ -105,11 +111,13 @@ function turns(rows: readonly NoteChatRow[]): Turn[] {
 			} else if (event.kind === 'tool.changed' && !event.patch.parentId) {
 				const known = tools.get(event.patch.id);
 				if (known) {
+					known.tool = { ...known.tool, ...event.patch };
 					if (event.patch.title) known.title = event.patch.title;
 					if (event.patch.status) known.status = event.patch.status;
 				} else {
 					const part = {
 						kind: 'tool' as const,
+						tool: event.patch,
 						title: event.patch.title ?? '',
 						status: event.patch.status ?? '',
 						key: `x${row.seq}`,
@@ -297,6 +305,10 @@ export function NoteChat({
 		}),
 		[note.id, note.project]
 	);
+	const projects = useWorkspace((state) => state.workspace?.projects ?? noProjects),
+		todo = useWorkspace((state) => state.appearance.modules.todo),
+		offerOf = (tool: ToolPatch) =>
+			todo ? todoToolOffer(tool, `note/${note.id}`, projects, note.project) : null;
 	const send = (attachments: string[]) => {
 		const message = draft.trim();
 		if (!message || busy) return;
@@ -364,6 +376,15 @@ export function NoteChat({
 									<div key={part.key} className={s.text}>
 										<MarkdownStill html={noteLineLinks(markdown.render(part.text))} />
 									</div>
+								) : part.kind === 'tool' && offerOf(part.tool) ? (
+									<TodoOfferCard
+										key={part.key}
+										offer={offerOf(part.tool)!}
+										project={
+											projects.find((one) => one.id === offerOf(part.tool)!.project)?.name ?? null
+										}
+										locale={locale}
+									/>
 								) : part.kind === 'tool' ? (
 									<div key={part.key} className={s.tool} data-status={part.status}>
 										<Glyph

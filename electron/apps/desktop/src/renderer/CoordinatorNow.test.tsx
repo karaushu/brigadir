@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
-import type { AgentTask, CoordinatorNow, DecisionCard, TaskPR } from '@brigadir/core';
+import type { AgentTask, CoordinatorNow, DecisionCard, TaskPR, TodoEntry } from '@brigadir/core';
 import { NowList } from './CoordinatorNow';
 
 const task = (id: string, extra: Partial<AgentTask> = {}): AgentTask => ({
@@ -21,7 +21,8 @@ const none: CoordinatorNow = { needsYou: [], inProgress: [], next: [], completed
 const show = (
 	parts: Partial<CoordinatorNow>,
 	prs: Record<string, TaskPR> = {},
-	decisions: Record<string, DecisionCard> = {}
+	decisions: Record<string, DecisionCard> = {},
+	todos: TodoEntry[] = []
 ) =>
 	renderToStaticMarkup(
 		<NowList
@@ -35,6 +36,8 @@ const show = (
 			onMenu={() => {}}
 			onOpenPR={() => {}}
 			onShowAll={() => {}}
+			todos={todos}
+			onOpenTodo={() => {}}
 		/>
 	);
 
@@ -69,4 +72,32 @@ it('shows only the sections that have tasks, and five of the backlog', () => {
 	expect(html.match(/data-now-task="n/g)).toHaveLength(5);
 	expect(html).toContain('Show all');
 	expect(html.match(/<i data-state/g)).toHaveLength(5);
+});
+it('a due to-do needs the person too, after the tasks', () => {
+	const at = '2026-03-01T00:00:00.000Z',
+		entry = {
+			list: {
+				id: 'todo-home',
+				name: 'Home',
+				project: 'p1',
+				createdAt: at,
+				updatedAt: at,
+				items: [],
+			},
+			item: {
+				id: 'item-call',
+				title: 'Call Olena',
+				description: '',
+				done: false,
+				doneAt: null,
+				open: false,
+				createdAt: at,
+				source: null,
+				remind: { at, timeZone: 'Europe/Kyiv', repeat: null, firedAt: at },
+			},
+		} satisfies TodoEntry;
+	const html = show({ needsYou: [task('a')] }, {}, {}, [entry]);
+	expect(html).toMatch(/Needs you.*2.*data-now-task="a".*data-now-todo="item-call"/s);
+	expect(html).toContain('Snooze · 10 min');
+	expect(show({}, {}, {}, [entry])).toContain('Call Olena');
 });

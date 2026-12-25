@@ -6,11 +6,14 @@ import {
 	todoProjectOf,
 	todoRemindOf,
 	todoRemindTool,
+	todoSuggestTool,
+	todoToolReminder,
+	type TodoToolReminder,
 	type TodoToolStore,
 } from './todo-tools';
 
 /**
- * spec/todo-and-slack-inbox#todo-chat-tools, spec/todo-and-slack-inbox#todo-agent-tools: the three to-do tools the Brigadir chat and a
+ * spec/todo-and-slack-inbox#todo-chat-tools, spec/todo-and-slack-inbox#todo-agent-tools: the to-do tools the Brigadir chat and a
  * task's root agent share, against a stand-in for main's to-do store.
  */
 const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -39,7 +42,7 @@ const list = (
 ): TodoList => ({ id, name, project, createdAt: '2026-12-01T10:00:00.000Z', updatedAt, items });
 function fakeStore(lists: TodoList[] = []) {
 	const added: Parameters<TodoToolStore['addItem']>[0][] = [],
-		reminded: [string, string, TodoRemind | null][] = [];
+		reminded: [string, string, TodoToolReminder | null][] = [];
 	let answer = { listId: 'l1', listName: 'Inbox', itemId: 'item-new' };
 	const store: TodoToolStore = {
 		enabled: () => true,
@@ -123,7 +126,7 @@ describe('todoAddTool (spec/todo-and-slack-inbox#todo-agent-tools)', () => {
 			title: 'Look at the PR',
 			description: 'The **review** PR',
 			list: 'Release',
-			remind: null,
+			reminder: null,
 		});
 		expect(fake.added).toEqual([
 			{
@@ -145,7 +148,7 @@ describe('todoAddTool (spec/todo-and-slack-inbox#todo-agent-tools)', () => {
 					title: 'Call Anna',
 					description: '',
 					list: null,
-					remind: null,
+					reminder: null,
 				})
 			).text
 		).toBe('Added to Inbox (No project).');
@@ -156,7 +159,7 @@ describe('todoAddTool (spec/todo-and-slack-inbox#todo-agent-tools)', () => {
 			title: 'Stand-up notes',
 			description: '',
 			list: null,
-			remind,
+			reminder: { remind },
 		});
 		expect(fake.added[1]).toMatchObject({ project: 'p2', remind });
 		expect(added.text).toBe(
@@ -166,7 +169,7 @@ describe('todoAddTool (spec/todo-and-slack-inbox#todo-agent-tools)', () => {
 	it('refuses an empty title and adds nothing', async () => {
 		const fake = fakeStore();
 		await expect(
-			todoAddTool(fake.store, null, { title: '   ', description: '', list: null, remind: null })
+			todoAddTool(fake.store, null, { title: '   ', description: '', list: null, reminder: null })
 		).rejects.toThrow('title is empty.');
 		expect(fake.added).toEqual([]);
 	});
@@ -184,19 +187,19 @@ describe('todoRemindTool (spec/todo-and-slack-inbox#todo-chat-tools)', () => {
 	it('finds the item by id, else by an exact title, else by a title that contains the text', async () => {
 		const remind = todoRemindOf(later(5), undefined, undefined);
 		const fake = fakeStore(lists());
-		expect(await todoRemindTool(fake.store, 'item-5', remind)).toBe(
+		expect(await todoRemindTool(fake.store, 'item-5', { remind })).toBe(
 			`Reminder on «Release notes»: reminder ${remind.at} (${zone}).`
 		);
 		// The exact title wins over the longer one that also contains it.
-		await todoRemindTool(fake.store, 'look at the PR', remind);
+		await todoRemindTool(fake.store, 'look at the PR', { remind });
 		// A done item with the same title is passed over.
-		await todoRemindTool(fake.store, 'Call Anna', remind);
-		await todoRemindTool(fake.store, 'notes', remind);
+		await todoRemindTool(fake.store, 'Call Anna', { remind });
+		await todoRemindTool(fake.store, 'notes', { remind });
 		expect(fake.reminded).toEqual([
-			['l2', 'item-5', remind],
-			['l1', 'item-1', remind],
-			['l2', 'item-4', remind],
-			['l2', 'item-5', remind],
+			['l2', 'item-5', { remind }],
+			['l1', 'item-1', { remind }],
+			['l2', 'item-4', { remind }],
+			['l2', 'item-5', { remind }],
 		]);
 	});
 	it('null removes the reminder', async () => {
@@ -250,5 +253,33 @@ describe('todoListsTool (spec/todo-and-slack-inbox#todo-chat-tools)', () => {
 		);
 		await expect(todoListsTool(store, projects, 'nope')).rejects.toThrow('No project nope.');
 		expect(await todoListsTool(fakeStore().store, projects, null)).toBe('No to-do lists.');
+	});
+});
+describe('a reminder on an event and an offer (spec/todo-and-slack-inbox#todo-event, spec/todo-and-slack-inbox#todo-offer)', () => {
+	it('`when` waits for an event of the named task, or of the agent’s own', async () => {
+		const asked: (string | null)[] = [],
+			read = (args: Record<string, unknown>) =>
+				todoToolReminder(args, async (ref) => {
+					asked.push(ref);
+					return { projectId: 'p1', id: 't1', title: 'Export' };
+				});
+		const target = { kind: 'task', id: 't1', title: 'Export' };
+		expect(await read({ when: { event: 'pr-merged', task: ' Export ' } })).toMatchObject({
+			on: { event: 'pr-merged', project: 'p1', target },
+		});
+		expect(await read({ when: { event: 'ci-failed' } })).toMatchObject({
+			on: { event: 'ci-failed', target },
+		});
+		expect(asked).toEqual(['Export', null]);
+		await expect(read({ when: { event: 'lunch' } })).rejects.toThrow('when.event takes');
+		expect(await read({ at: later(2) })).toHaveProperty('remind');
+		expect(await read({})).toBeNull();
+	});
+	it('an offer says that nothing is on a list; a title and a time are checked as for a to-do', () => {
+		const { offer, text } = todoSuggestTool({ title: ' Call Olena ' }, 'chat/1', projects[1]!);
+		expect(offer).toEqual({ key: 'chat/1', title: 'Call Olena', description: '', project: 'p2' });
+		expect(text).toContain('not on a list');
+		expect(() => todoSuggestTool({ title: '' }, 'k', null)).toThrow('title');
+		expect(() => todoSuggestTool({ title: 'x', remind: { at: later(-2) } }, 'k', null)).toThrow();
 	});
 });

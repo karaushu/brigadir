@@ -119,6 +119,7 @@ const verbs = {
 	unwatch: ['Stopping a watch', 'Stopped watching', 'Could not stop watching'],
 	// spec/todo-and-slack-inbox#todo-chat-tools
 	todo_add: ['Adding a to-do', 'Added a to-do', 'Could not add the to-do'],
+	todo_suggest: ['Suggesting a to-do', 'Suggested a to-do', 'Could not suggest the to-do'],
 	todo_lists: ['Reading to-do lists', 'Read to-do lists', 'Could not read the to-do lists'],
 	todo_remind: ['Setting a reminder', 'Set a reminder', 'Could not set the reminder'],
 	memory_save: ['Remembering', 'Remembered', 'Could not remember'],
@@ -300,6 +301,7 @@ const brigadirChatToolNames = new Set([
 	'watch',
 	'unwatch',
 	'todo_add',
+	'todo_suggest',
 	'todo_lists',
 	'todo_remind',
 	'memory_save',
@@ -307,6 +309,14 @@ const brigadirChatToolNames = new Set([
 	'memory_forget',
 	'memory_search',
 ]);
+/** spec/todo-and-slack-inbox#todo-agent-tools: the tools main answers with the person's lists. */
+export const todoTools: readonly string[] = [
+	'todo_add',
+	'todo_suggest',
+	'todo_remind',
+	'todo_lists',
+];
+export const isTodoTool = (tool: string) => todoTools.includes(tool);
 export function mcpModule(tool: string): McpModule {
 	if (
 		tool === 'ask_user' ||
@@ -1060,6 +1070,7 @@ export function mcpRow(
 		}
 		// spec/todo-and-slack-inbox#todo-agent-tools: the to-do by its title; the answer (list, project, reminder) unfolds under it.
 		case 'todo_add':
+		case 'todo_suggest':
 			detail = plain(str(a.title));
 			break;
 		case 'todo_remind':

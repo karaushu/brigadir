@@ -34,6 +34,7 @@ import { markdown } from '../../renderer/markdown';
 import { Question } from '../../renderer/ui/SessionInputs';
 import { reviewReason } from '../../renderer/review-reason';
 import { ReminderChip } from '../../renderer/TodoChips';
+import { TodoOfferCard } from './TodoOffer';
 import { navigate } from '../router';
 import { useMobile, useOffline } from '../store';
 import s from './Cards.module.css';
@@ -73,7 +74,7 @@ function useAnswer() {
 	};
 	return { blocked: busy || offline, failed, run };
 }
-function Card({
+export function Card({
 	icon,
 	title,
 	hint,
@@ -120,7 +121,7 @@ function Card({
 		</section>
 	);
 }
-const Mark = ({ name, tone }: { name: GlyphName; tone?: string }) => (
+export const Mark = ({ name, tone }: { name: GlyphName; tone?: string }) => (
 	<span className={b.mark} style={tone ? { color: tone } : undefined}>
 		<Glyph name={name} size={16} />
 	</span>
@@ -662,12 +663,19 @@ export function BotCard({
 					<span className={b.line}>
 						{card.project ? `${card.project} › ` : ''}
 						{card.listName || l('Untitled list')}
-						{card.remind && (
-							<ReminderChip locale={locale} item={{ done: false, remind: card.remind }} />
-						)}
+						<ReminderChip
+							locale={locale}
+							item={{
+								done: false,
+								...(card.remind ? { remind: card.remind } : {}),
+								...(card.on ? { on: card.on } : {}),
+							}}
+						/>
 					</span>
 				</Card>
 			);
+		case 'todo-offer':
+			return <TodoOfferCard offer={card.offer} project={card.project} locale={locale} />;
 		case 'event':
 			return (
 				<Card

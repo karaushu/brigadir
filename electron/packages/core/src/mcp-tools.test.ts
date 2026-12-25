@@ -561,7 +561,7 @@ describe('to-do tools in a task’s chat (spec/todo-and-slack-inbox#todo-agent-t
 		// Every list: no second line.
 		expect(mcpRow('en', claude('todo_lists', {}, 'No to-do lists.'), 'done')!.detail).toEqual([]);
 		// Our tools skip the agent's permission card (spec/agents-and-providers#tool-permissions).
-		for (const tool of ['todo_add', 'todo_remind', 'todo_lists'])
+		for (const tool of ['todo_add', 'todo_suggest', 'todo_remind', 'todo_lists'])
 			expect(skipsAgentPermission(claude(tool, {})), tool).toBe(true);
 	});
 });

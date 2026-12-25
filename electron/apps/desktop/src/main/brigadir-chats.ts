@@ -11,6 +11,9 @@ import {
 } from '@brigadir/core';
 import {
 	todoAddTool,
+	todoSuggestTool,
+	todoToolReminder,
+	type TodoToolReminder,
 	todoListsTool,
 	todoProjectOf,
 	todoRemindOf,
@@ -903,7 +906,7 @@ export class BrigadirChats {
 				description: prompt,
 				project: null,
 				list: null,
-				remind: null,
+				reminder: null,
 			});
 			return true;
 		}
@@ -2063,15 +2066,15 @@ export class BrigadirChats {
 					description: str('description'),
 					project: str('project') || null,
 					list: str('list') || null,
-					remind: isRecord(args.remind)
-						? todoRemindOf(args.remind.at, args.remind.repeat, args.remind.sound)
-						: null,
+					reminder: await this.todoReminder({
+						...(isRecord(args.remind) ? args.remind : {}),
+						when: args.when,
+					}),
 				});
+			case 'todo_suggest':
+				return this.todoSuggest(chat, args, str('project') || null);
 			case 'todo_remind':
-				return this.todoRemind(
-					str('item'),
-					str('at') ? todoRemindOf(args.at, args.repeat, args.sound) : null
-				);
+				return todoRemindTool(this.todoStore(), str('item'), await this.todoReminder(args));
 			case 'todo_lists':
 				return this.todoLists(str('project') || null);
 			case 'memory_save':
@@ -2203,7 +2206,7 @@ export class BrigadirChats {
 			description: string;
 			project: string | null;
 			list: string | null;
-			remind: TodoRemind | null;
+			reminder: TodoToolReminder | null;
 		}
 	) {
 		const todo = this.todoStore();
@@ -2218,12 +2221,26 @@ export class BrigadirChats {
 			title: input.title.trim(),
 			listName: added.listName,
 			project: project?.name ?? null,
-			...(input.remind ? { remind: input.remind } : {}),
+			...input.reminder,
 		});
 		return text;
 	}
-	private async todoRemind(item: string, remind: TodoRemind | null) {
-		return todoRemindTool(this.todoStore(), item, remind);
+	/** spec/todo-and-slack-inbox#todo-offer: a card and nothing on a list until the person adds it. */
+	private async todoSuggest(chat: string, args: Record<string, unknown>, project: string | null) {
+		this.todoStore();
+		const place = await this.projectOf(project),
+			id = randomUUID(),
+			{ offer, text } = todoSuggestTool(args, `chat/${chat}/${id}`, place);
+		await this.card(chat, { type: 'todo-offer', id, offer, project: place?.name ?? null });
+		return text;
+	}
+	private todoReminder(args: Record<string, unknown>) {
+		return todoToolReminder(args, async (ref) => {
+			if (!ref) throw new Error('when.task is empty: name the task by its id.');
+			const key = await this.taskOf(ref),
+				task = (await this.deps.facts()).tasks.find((item) => item.id === key.id);
+			return { ...key, title: task?.title ?? key.id };
+		});
 	}
 	private async todoLists(project: string | null) {
 		return todoListsTool(this.todoStore(), await this.deps.projects(), project);

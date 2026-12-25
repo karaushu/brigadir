@@ -60,6 +60,13 @@ const shotLine = (result: object): { type: 'text'; text: string }[] =>
 				},
 			]
 		: [];
+/** spec/todo-and-slack-inbox#todo-event: a reminder that waits for an event of a task. */
+const todoWhen = z
+	.object({
+		event: z.enum(['pr-merged', 'task-completed', 'ci-failed']),
+		task: z.string().trim().min(1).max(200).optional(),
+	})
+	.optional();
 /** spec/task-window-workspace#work-area: every browser tool takes the tab; without it the call goes to the tab you opened. */
 const browserTab = z
 	.string()
@@ -151,6 +158,8 @@ const whenToUse: Record<string, string> = {
 	add_folder: 'Use it when the work needs files outside the project, such as a sibling repository.',
 	todo_add:
 		'Use it when the person asks to be reminded of something they will do themselves, or to add it to their to-do list; «remind me tomorrow at 11:00 to look at the PR» is one call with remind. Not for work an agent should do later: that is create_task with start: schedule.',
+	todo_suggest:
+		'Use it when the work leaves something the person has to do themselves later and they did not ask you to write it down. When they ask for it, call todo_add.',
 	todo_remind:
 		'Use it when the person asks to be reminded of a to-do that is already on a list, or to move or drop its reminder.',
 	todo_lists: 'Call it before todo_add when you are not sure which list fits.',
@@ -501,7 +510,7 @@ const humanTools: Tool[] = [
 	{
 		name: 'todo_add',
 		description:
-			"Add a to-do to the person's Todo in Brigadir: something the person does themselves, not an agent. title; description: optional Markdown; project: a project's name, \"none\" for No project, left out — this task's project; list: a list's name (a missing list in that project is made; left out — the project's most recently changed list, else a new list Inbox). remind: a reminder at a time — at is ISO 8601 (with an offset, or a local time like 2026-12-17T11:00 in this computer's zone), repeat daily, weekdays, weekly or monthly, sound an installed sound's name or none (left out — the person's default). At its time Brigadir shows a notification and plays the sound, also when this session is closed. Returns where the to-do went.",
+			"Add a to-do to the person's Todo in Brigadir: something the person does themselves, not an agent. title; description: optional Markdown; project: a project's name, \"none\" for No project, left out — this task's project; list: a list's name (a missing list in that project is made; left out — the project's most recently changed list, else a new list Inbox). remind: a reminder at a time — at is ISO 8601 (with an offset, or a local time like 2026-12-17T11:00 in this computer's zone), repeat daily, weekdays, weekly or monthly, sound an installed sound's name or none (left out — the person's default). At its time Brigadir shows a notification and plays the sound, also when this session is closed. when, instead of remind: the reminder waits for an event — event pr-merged (the task's pull request is merged), task-completed or ci-failed; task: another task's id or name, left out — this task. Returns where the to-do went.",
 		shape: {
 			title: z.string().trim().min(1).max(500),
 			description: z.string().max(20_000).optional(),
@@ -514,18 +523,38 @@ const humanTools: Tool[] = [
 					sound: z.string().trim().min(1).max(64).optional(),
 				})
 				.optional(),
+			when: todoWhen,
 		},
 		run: async (args, call, signal) => text(await call('todo_add', args, signal)),
+	},
+	// spec/todo-and-slack-inbox#todo-offer
+	{
+		name: 'todo_suggest',
+		description:
+			"Offer the person a to-do without adding it: they see a card with the title, the description and the reminder, and add it to their Todo in Brigadir with one click or leave it. title in the person's language; description: optional Markdown; project: a project's name, \"none\" for No project, left out — this task's project; remind: at (ISO 8601) and repeat. Nothing is on a list until they add it, so do not say that it is.",
+		shape: {
+			title: z.string().trim().min(1).max(500),
+			description: z.string().max(20000).optional(),
+			project: z.string().trim().min(1).max(200).optional(),
+			remind: z
+				.object({
+					at: z.string().trim().min(1).max(40),
+					repeat: z.enum(['daily', 'weekdays', 'weekly', 'monthly']).optional(),
+				})
+				.optional(),
+		},
+		run: async (args, call, signal) => text(await call('todo_suggest', args, signal)),
 	},
 	{
 		name: 'todo_remind',
 		description:
-			"Set, change or remove the reminder of a to-do already in the person's Todo. item: the to-do's id from todo_lists (item-…) or its title. at: ISO 8601 (with an offset, or a local time in this computer's zone); left out — the reminder is removed. repeat: daily, weekdays, weekly or monthly. sound: an installed sound's name or none.",
+			"Set, change or remove the reminder of a to-do already in the person's Todo. item: the to-do's id from todo_lists (item-…) or its title. at: ISO 8601 (with an offset, or a local time in this computer's zone); left out — the reminder is removed. repeat: daily, weekdays, weekly or monthly. sound: an installed sound's name or none. when, instead of at: the reminder waits for an event — event pr-merged, task-completed or ci-failed; task: another task's id or name, left out — this task.",
 		shape: {
 			item: z.string().trim().min(1).max(500),
 			at: z.string().trim().min(1).max(40).optional(),
 			repeat: z.enum(['daily', 'weekdays', 'weekly', 'monthly']).optional(),
 			sound: z.string().trim().min(1).max(64).optional(),
+			when: todoWhen,
 		},
 		run: async (args, call, signal) => text(await call('todo_remind', args, signal)),
 	},

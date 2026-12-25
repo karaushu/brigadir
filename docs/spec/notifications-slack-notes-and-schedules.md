@@ -46,7 +46,7 @@ The Settings tab **Notifications** sits between Language and Agents. `settings.j
 - Never notified: progress, individual tool calls.
 - **Mute rule** (`muteVisibleTask`): no sound and no banner when the app window is focused and this task is the one visible (renderer reports it via `notifications:visible`; focus comes from the `BrowserWindow`).
 - The CI run bell notifies whatever `mode` is, including `Never` ([CI bell](pull-requests-and-ci.md#ci-bell)).
-- A [to-do reminder](todo-and-slack-inbox.md#todo-reminder) notifies and sounds whatever `mode` and `soundMode` are, and the mute rule does not apply to it; its banner has `Done` and `Snooze · 10 min`, its sound is the reminder's own or the `Reminder` slot.
+- A [to-do reminder](todo-and-slack-inbox.md#todo-reminder) notifies and sounds whatever `mode` and `soundMode` are, and the mute rule does not apply to it; its banner has `Done` and `Snooze · 10 min`, its sound is the reminder's own or the `Reminder` slot. A reminder that waited [for an event](todo-and-slack-inbox.md#todo-event) names what happened first in the body.
 - When `decision.show` is true, `needs-you` and `turn-ended` also go as Web Push to paired phones ([Remote access](remote-access-and-mobile.md)).
 
 <a id="delivery"></a>
@@ -422,6 +422,7 @@ Note-only helpers (`note-markdown.ts`); the file stays ordinary GitHub-style Mar
 
 ### Note chat
 
+- The note's agent may [offer a to-do](todo-and-slack-inbox.md#todo-offer) as a card in this chat; it has no other tool of Brigadir's.
 - One chat per note, kept across restarts and split by days; `Layout ▸ Chat` (⌘1) hides and shows it, as in a task. Panel header (44) `Chat about the note` (13 / 600) with `sees only this note` (12 `--fg3`), `Hide chat`; the person's message is the chat bubble on the right, answers 13 / 20, a turn ends with the turn glyph and `Done · 6s` (11.5 `--fg3`), the agent's edit is the log's card with its lines on `--hunk`; the composer is the [chat composer](composer.md#chat-composer), placeholder `Ask about this note`; the capsule chooses the model only (no effort), like the quick question. The input grows to 8 lines; the draft belongs to the note.
 - `main/note-chats.ts`: a separate ACP session per note; `cwd` = the project's main tree, or the notes folder without a project; the notes folder is an `additionalDirectories` entry. The session resumes after restart from `session.started` in the journal.
 - The current note text goes with every message (English wrapper prompt, rule: prompts to agents in English); the header `about this note` already says so, so the input has no context chip at rest. After the person edited the note since the last message, an amber chip above the input says `The note changed since the last message` (logged as `You edited the note +N −M`).

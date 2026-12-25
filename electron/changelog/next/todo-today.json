@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "todo",
+	"en": {
+		"title": "Today in Todo",
+		"text": "Due, today’s and coming to-dos of all lists on one screen. Due ones also show in the coordinator."
+	},
+	"uk": {
+		"title": "«Сьогодні» в Todo",
+		"text": "Справи з усіх списків на сьогодні й наступні 7 днів на одному екрані. Ті, яким настав час, видно і в координаторі."
+	}
+}

@@ -7,7 +7,7 @@ import { t, type Locale } from '@brigadir/core';
 import { ConnectionContext } from './context';
 import type { Connection } from './connection';
 import { useMachineSync } from './data';
-import { navigate, openSheet, useRouter, type Route } from './router';
+import { navigate, openSheet, parseRoute, useRouter, type Route } from './router';
 import { useMobile, type ThemeChoice } from './store';
 import { Home } from './screens/Home';
 import { MoreScreen } from './screens/More';
@@ -92,7 +92,9 @@ function Screens({ locale }: { locale: Locale }) {
 		) : route.screen === 'todo' ? (
 			<TodoScreen locale={locale} />
 		) : route.screen === 'todo-list' ? (
-			<TodoListScreen listId={route.listId} locale={locale} />
+			<TodoListScreen listId={route.listId} itemId={route.itemId} locale={locale} />
+		) : route.screen === 'todo-today' ? (
+			<TodoListScreen listId={null} locale={locale} />
 		) : route.screen === 'schedules' ? (
 			<SchedulesScreen locale={locale} />
 		) : route.screen === 'schedule' ? (
@@ -152,6 +154,14 @@ function useOpenFromPush() {
 				if (!parts[2]) navigate({ screen: 'bots' });
 				else if (id.test(parts[2]))
 					navigate({ screen: 'bot-chat', botId: parts[1]!, chatId: parts[2] });
+				return;
+			}
+			if (type === 'open-todo' && parts.length === 3 && parts[0] === 'todo') {
+				const route = parseRoute(parts[1] ? `#/${parts.join('/')}` : '#/todo/today');
+				if (route.screen !== 'todo-list' || !route.itemId) return navigate(route);
+				// The list may be on screen already: the sheet opens over it either way.
+				navigate({ screen: 'todo-list', listId: route.listId });
+				openSheet({ kind: 'todo-item', itemId: route.itemId });
 				return;
 			}
 			if (type !== 'open-task') return;

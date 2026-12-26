@@ -28,9 +28,11 @@ A [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat) bound to the
 The [Brigadir chat agent](settings-modules-and-onboarding.md#brigadir-chat-session) with its tools and its read-only rights, in the project's main tree, without the folders of other projects.
 
 - Its prompt says that it coordinates this project: it breaks work into tasks ([`propose_tasks`](#propose-tasks), `create_task` for a single one), sets their [order](#task-order) (`task_after`), writes to the agents of tasks (`send_to_task`), asks them (`ask_task`), and says what to do first and why. It never writes code and never merges; merging is the person's. It answers with the outcome first and names tasks by their titles.
-- It gets the project's tasks only, refreshed with each message, with the tasks that start after other ones and the [files that several tasks change](#shared-files).
+- It gets the project's tasks only, refreshed with each message: up to 40 open ones, the newest first, then the 10 latest completed ones, and how many are not listed. The tasks that start after other ones and the [files that several tasks change](#shared-files) go apart from the list, so a long list never cuts them.
+- Its tools find a task by id or title only in its own project; the coordinator of all projects finds the tasks of every project.
 - `propose_tasks` and `task_after` are served to coordinators only.
 - A session that starts anew (after a restart that could not resume, or another agent in Customize per action) gets the end of the conversation: the last 20 messages and answered decisions, 8 000 characters at most.
+- After the agent [compacts its context](agents-and-providers.md#compaction-signal), the next message brings its rules and the same end of the conversation once more. Tasks, their order and the decisions live in Brigadir, not in the agent's context, so a compaction never changes them.
 
 <a id="coordinator-decisions"></a>
 ## Decision cards

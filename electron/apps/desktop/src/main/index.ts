@@ -79,6 +79,9 @@ import {
 	type MemoryAction,
 	slackActive,
 	slackFactsText,
+	factsOrder,
+	factsWithRest,
+	boardColumn,
 	type SlackTaskFacts,
 	type SlackNotice,
 	agentOptionKind,
@@ -2977,7 +2980,7 @@ function postNotice(notice: SlackNotice, projectId: string | null) {
 	slack.post(notice, projectId);
 	brigadirNotice?.(notice);
 }
-/** spec/settings-modules-and-onboarding#brigadir-chat-session: Brigadir's tasks as the Slack agent gets them — the newest of every project (≤ 40), plan and CI for 15. */
+/** spec/settings-modules-and-onboarding#brigadir-chat-session: Brigadir's tasks as the Slack agent gets them — open ones first, plan and CI for 15. */
 /** spec/composer#agent-blocks: a task's summary as a `@task` pill sends it — built now, without a model. */
 async function taskSummaryOf(source: TaskKey): Promise<{ name: string; text: string }> {
 	const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
@@ -3002,7 +3005,10 @@ async function brigadirFacts(only?: readonly string[]) {
 			if (!task.archived) all.push({ task, project: project.name });
 	all.sort((a, b) => (b.task.updatedAt ?? '').localeCompare(a.task.updatedAt ?? ''));
 	const facts: SlackTaskFacts[] = [];
-	for (const [index, item] of all.slice(0, 40).entries())
+	for (const [index, item] of factsOrder(
+		all,
+		({ task }) => boardColumn(task.status) === 'completed'
+	).entries())
 		facts.push({
 			...item,
 			...(index < 15 && slackActive(item.task)
@@ -3010,7 +3016,10 @@ async function brigadirFacts(only?: readonly string[]) {
 				: { plan: null, ci: null }),
 		});
 	return {
-		text: slackFactsText(facts, Date.now()),
+		text: factsWithRest(
+			facts.map((fact) => slackFactsText([fact], Date.now())),
+			all.length
+		),
 		tasks: all.map(({ task }) => ({ projectId: task.projectId, id: task.id, title: task.title })),
 	};
 }

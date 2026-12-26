@@ -119,6 +119,27 @@ export function settleDecision(
 export const decisionCards = (rows: readonly BrigadirChatRow[]): DecisionCard[] =>
 	brigadirCards(rows).filter((card): card is DecisionCard => card.type === 'decision');
 
+/**
+ * spec/coordinator#coordinator-agent: the agent compacted its context and has answered no message since, so its rules and the last agreements
+ * may be gone. A message that failed before an answer does not count as one that brought them back.
+ */
+export function compactedSinceAnswer(rows: readonly BrigadirChatRow[]): boolean {
+	let compacted = false,
+		asked = false;
+	for (const row of rows)
+		if (row.kind === 'prompt') asked = true;
+		else if (row.kind === 'event' && row.event.kind === 'context.compacted') {
+			compacted = true;
+			asked = false;
+		} else if (
+			asked &&
+			row.kind === 'event' &&
+			row.event.kind === 'message.delta' &&
+			row.event.role === 'assistant'
+		)
+			compacted = false;
+	return compacted;
+}
 const historyLimit = { items: 20, characters: 8000 } as const;
 /** spec/coordinator#coordinator-agent: the end of the conversation for a session that starts anew (English, rule 12). */
 export function coordinatorHistory(rows: readonly BrigadirChatRow[]): string {

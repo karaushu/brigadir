@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { PermissionRequest } from './agent';
-import { brigadirChatPrompt, isBrigadirChatRow, type BrigadirChatRow } from './brigadir-chat';
 import {
+	brigadirChatPrompt,
+	factsOrder,
+	factsWithRest,
+	isBrigadirChatRow,
+	type BrigadirChatRow,
+} from './brigadir-chat';
+import {
+	compactedSinceAnswer,
 	coordinatorChatId,
 	coordinatorHistory,
 	coordinatorNow,
@@ -151,6 +158,38 @@ describe('the chat and its agent (spec/coordinator#coordinator-agent)', () => {
 		const history = coordinatorHistory(long);
 		expect(history.length).toBeLessThanOrEqual(8100);
 		expect(history).toContain('Person: 59 ');
+	});
+	it('knows a compaction that no answered message followed', () => {
+		let seq = 0;
+		const prompt = (): BrigadirChatRow => ({ seq: ++seq, at, kind: 'prompt', text: 'hi' }),
+			event = (event: object) => ({ seq: ++seq, at, kind: 'event', event }) as BrigadirChatRow,
+			answer = () =>
+				event({
+					kind: 'message.delta',
+					role: 'assistant',
+					messageId: null,
+					content: { kind: 'text', text: 'ok' },
+				}),
+			compacted = () => event({ kind: 'context.compacted', before: 1, after: null });
+		expect(compactedSinceAnswer([prompt(), answer()])).toBe(false);
+		expect(compactedSinceAnswer([prompt(), compacted(), answer()])).toBe(true);
+		// The message after it failed before the agent said anything.
+		expect(compactedSinceAnswer([prompt(), compacted(), prompt()])).toBe(true);
+		expect(compactedSinceAnswer([prompt(), compacted(), prompt(), answer()])).toBe(false);
+	});
+	it('lists open tasks first and says how many are left out', () => {
+		const tasks = [
+			...Array.from({ length: 50 }, (_, index) => ({ id: `c${index}`, done: true })),
+			...Array.from({ length: 12 }, (_, index) => ({ id: `b${index}`, done: false })),
+		];
+		const listed = factsOrder(tasks, (task) => task.done).map((task) => task.id);
+		expect(listed.slice(0, 12)).toEqual(tasks.slice(50).map((task) => task.id));
+		expect(listed).toHaveLength(22);
+		expect(factsWithRest(listed, tasks.length)).toContain('(40 more tasks are not listed.');
+		expect(factsWithRest(['one'], 1)).toBe('one');
+		const long = factsWithRest(Array(40).fill('x'.repeat(600)), 40);
+		expect(long.length).toBeLessThan(12_000);
+		expect(long).toContain('(21 more tasks are not listed.');
 	});
 	it('is told that it coordinates and never writes code', () => {
 		const prompt = brigadirChatPrompt({

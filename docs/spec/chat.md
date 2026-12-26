@@ -90,6 +90,7 @@ All disclosure state (tool, group, pinned copy `pin/<id>`, thought, subagent, co
 | `tool` | One tool call (or MCP call, drawn by `McpToolRow`). |
 | `toolGroup` | A run of tool calls with thoughts between them. |
 | `subagentBlock` | A subagent with its own rows and answer. |
+| `day` | The [day line](#day-lines) over the first row of another day. |
 | `turnStatus` | The live status line at the end of a running turn. |
 | activity events | Crew plates, plan cards, crew answers, quick-ask service rows, [context compaction](#context-compacted) rows, task links, `session.failed` plate (`--red-soft` with glyph). |
 
@@ -102,6 +103,25 @@ Live permission and question cards are not log rows: they stand above the compos
 - Rendered by `userMarkdown` (same renderer as answers, but a single line break is a line break). Mention tokens (`@[att:…]`, `@[task:…]`, `@[agent:…]`, `@[model:…]`) become pills or thumbnails; known `/` commands are marked as in the composer (see [Composer](composer.md)).
 - Attachments show as shelf tiles ([Images in messages](#images)); code-line pills open the editor ([Code pills](#code-pills)).
 - A message the host is still holding is drawn full width with its state and buttons on the right (see [Steering and queue](composer-steering-queue-and-ghost.md)).
+
+<a id="message-time"></a>
+### Message time
+
+- The time the person sent a message (`14:32`, `formatTime`) stands left of its bubble at the bottom line, always visible: 11 tabular `--fg3`, 8 px from the bubble. Its tooltip is the date and time (`formatDateTime`). A bubble leaves 44 px for it in a narrow chat.
+- It takes no height and is not part of the message: it is not selected, copied or found by [find in view](#find-in-view).
+- A message the host is still holding has no time. The agent's rows have none either: the turn says how long it took.
+- `ui/MessageTime` draws it in every chat with the person's bubbles: a task, the coordinator, Brigadir and the bots, a note; on the computer and the phone.
+
+<a id="day-lines"></a>
+### Day lines
+
+A line with the day in its middle parts the messages of different days: `Today`, `Yesterday`, then `Sat, Nov 28`, with the year when it is not the current one. 11 / 600 `--fg3` between two hairlines (`ui/DayLine`).
+
+- It stands over the first row of each local day. A log that opens today has no line over its first row; a log that opens on an earlier day has one.
+- A turn that runs past midnight gets the line over its first row of the new day; a group of calls or a subagent belongs to the day it started.
+- Days only go forward. A row whose time is unknown or changes in place (the agent's plan) starts no day.
+- At midnight an open chat updates its lines by itself: `Today` becomes `Yesterday`.
+- The same rule (`chatDayMarker`, core) and the same line serve the chats listed under [Message time](#message-time). The Slack reader uses the same line [when a thread spans days](todo-and-slack-inbox.md#slack-inbox-mention).
 
 <a id="answers"></a>
 ### Agent answers (Markdown)

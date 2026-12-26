@@ -1,0 +1,12 @@
+{
+	"kind": "improved",
+	"glyph": "clock",
+	"en": {
+		"title": "Date and time in chats",
+		"text": "A line parts the messages of different days: today, yesterday or the date. Your messages show the time they were sent."
+	},
+	"uk": {
+		"title": "Дата й час у чатах",
+		"text": "Лінія розділяє повідомлення різних днів: сьогодні, вчора чи дата. Біля твоїх повідомлень видно час надсилання."
+	}
+}

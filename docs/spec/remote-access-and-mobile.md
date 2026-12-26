@@ -841,6 +841,7 @@ The pull requests of every project in the computer's [queue](pull-requests-and-c
 ### Task chat and composer
 
 - **Rows** come from the desktop engines: `activityRows`, `toolRuns` (tool groups), `turnStatus`, `pendingInputs` and `promptQueue`, rendered by `ui/Rows` with mobile rows. See [Chat](chat.md) and [Turns, plans and questions](chat-turns-plans-and-questions.md).
+- [Day lines](chat.md#day-lines) and the [message time](chat.md#message-time) are the computer's, here and in the chats with bots and coordinators.
 - **Every "needs you" can be answered on the phone.**
   - Questions are answered with `answerQuestion`.
   - Permissions are answered with `answerPermission`.

@@ -15,7 +15,7 @@ Each project has a coordinator: an agent that knows the project's tasks, pull re
 <a id="coordinator-chat"></a>
 ## The chat
 
-A [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat) bound to the project ([project chat](settings-modules-and-onboarding.md#project-chat)), with the same log, cards and composer, and these differences:
+A [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat) bound to the project ([project chat](settings-modules-and-onboarding.md#project-chat)), with the same log ([day lines](chat.md#day-lines) and [message time](chat.md#message-time) included), cards and composer, and these differences:
 
 - **One per project, permanent.** Its id is `coordinator-<project id>` (a hash of the id when it does not fit a chat id), in `~/.brigadir/assistant/chats/` like any other. It is made the first time the view opens. It is not in the list of Brigadir's chats, and it is not renamed, archived or deleted.
 - **No message yet**: the helmet, `Coordinator of {project}`, what it does in two sentences, and four example tiles in a 2 × 2 grid: `What is happening now?`, `What should come first?`, `Split the work into tasks`, `What do you decide yourself?`. `Split the work into tasks` puts its text in the composer, to be finished with the goal; the others are sent at once. [Decision cards](#coordinator-decisions) that already wait stand under the tiles.

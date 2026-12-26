@@ -110,21 +110,8 @@
 	flex-direction: column;
 	margin-top: -4px;
 }
-.separator {
-	display: flex;
-	align-items: center;
-	gap: 10px;
+.messages > [data-day-line] {
 	margin-top: 16px;
-	font-size: var(--text-11);
-	font-weight: 600;
-	color: var(--fg3);
-}
-.separator::before,
-.separator::after {
-	content: '';
-	flex: 1;
-	height: 0.5px;
-	background: var(--line);
 }
 .message {
 	display: flex;

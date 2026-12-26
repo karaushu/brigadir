@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { create } from 'zustand';
 import {
 	addDays,
+	chatDayLabel,
 	dayKey,
 	dayStart,
 	slackConversationMatches,
@@ -118,12 +119,8 @@ export function slackDayShort(locale: Locale, day: string): string {
 	}).format(at(day));
 }
 /** A list's day sub-header: `Today`, `Yesterday`, then `Sat, Nov 28`. */
-export function slackDayHeader(locale: Locale, day: string, now = Date.now()): string {
-	const today = dayKey(now);
-	if (day === today) return t(locale, 'Today');
-	if (day === addDays(today, -1)) return t(locale, 'Yesterday');
-	return slackDayShort(locale, day);
-}
+export const slackDayHeader = (locale: Locale, day: string, now = Date.now()) =>
+	chatDayLabel(locale, day, dayKey(now));
 
 /* ——— the section's list: its place, folders and options ——— */
 /** spec/todo-and-slack-inbox#slack-inbox-folders: a folder's name and glyph. */

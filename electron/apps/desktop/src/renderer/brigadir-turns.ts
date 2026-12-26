@@ -8,16 +8,19 @@ import {
 } from '@brigadir/core';
 
 export type Part =
-	| { kind: 'text'; text: string; key: string }
-	| { kind: 'tool'; title: string; status: string; key: string; tool: ToolPatch }
-	| { kind: 'card'; id: string; key: string }
-	| { kind: 'row'; row: BrigadirChatRow; key: string };
+	| { kind: 'text'; text: string; key: string; at: string }
+	| { kind: 'tool'; title: string; status: string; key: string; at: string; tool: ToolPatch }
+	| { kind: 'card'; id: string; key: string; at: string }
+	| { kind: 'row'; row: BrigadirChatRow; key: string; at: string };
 export type Turn = { prompt: Extract<BrigadirChatRow, { kind: 'prompt' }> | null; parts: Part[] };
 /** Rows into turns: the person's message, the agent's text and tool rows, each card once (at its first state), the end. */
 export function turns(rows: readonly BrigadirChatRow[]): Turn[] {
 	const out: Turn[] = [];
 	let turn: Turn | null = null;
-	const tools = new Map<string, { title: string; status: string; key: string; tool: ToolPatch }>(),
+	const tools = new Map<
+			string,
+			{ title: string; status: string; key: string; at: string; tool: ToolPatch }
+		>(),
 		cards = new Set<string>();
 	for (const row of rows) {
 		if (row.kind === 'prompt') {
@@ -39,7 +42,13 @@ export function turns(rows: readonly BrigadirChatRow[]): Turn[] {
 			) {
 				const last = turn.parts.at(-1);
 				if (last?.kind === 'text') last.text += event.content.text;
-				else turn.parts.push({ kind: 'text', text: event.content.text, key: `t${row.seq}` });
+				else
+					turn.parts.push({
+						kind: 'text',
+						text: event.content.text,
+						key: `t${row.seq}`,
+						at: row.at,
+					});
 			} else if (event.kind === 'tool.changed' && !event.patch.parentId) {
 				const known = tools.get(event.patch.id);
 				if (known) {
@@ -54,6 +63,7 @@ export function turns(rows: readonly BrigadirChatRow[]): Turn[] {
 						title: event.patch.title ?? '',
 						status: event.patch.status ?? '',
 						key: `x${row.seq}`,
+						at: row.at,
 						tool: event.patch,
 					};
 					tools.set(event.patch.id, part);
@@ -63,9 +73,9 @@ export function turns(rows: readonly BrigadirChatRow[]): Turn[] {
 		} else if (row.kind === 'card') {
 			if (!cards.has(row.card.id)) {
 				cards.add(row.card.id);
-				turn.parts.push({ kind: 'card', id: row.card.id, key: `c${row.card.id}` });
+				turn.parts.push({ kind: 'card', id: row.card.id, key: `c${row.card.id}`, at: row.at });
 			}
-		} else turn.parts.push({ kind: 'row', row, key: `r${row.seq}` });
+		} else turn.parts.push({ kind: 'row', row, key: `r${row.seq}`, at: row.at });
 	}
 	return out;
 }

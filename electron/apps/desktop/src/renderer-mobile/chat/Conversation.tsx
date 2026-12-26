@@ -7,12 +7,16 @@ import {
 	brigadirCards,
 	promptDisplayText,
 	t,
+	withChatDays,
 	type BrigadirCard,
+	type ChatDayRow,
 	type JointChat,
 	type Locale,
 } from '@brigadir/core';
 import { Button, StatusIcon } from '../../renderer/ui/Controls';
 import { Glyph } from '../../renderer/ui/Glyph';
+import { DayLine, useToday } from '../../renderer/ui/DayLine';
+import { MessageTime } from '../../renderer/ui/MessageTime';
 import { Rows } from '../../renderer/ui/Rows';
 import { markdown } from '../../renderer/markdown';
 import { agentFailure, installLabel } from '../../renderer/agent-install';
@@ -28,9 +32,10 @@ import screen from '../screens/Screen.module.css';
 import c from './Chat.module.css';
 
 type Row =
-	| { id: string; kind: 'prompt'; text: string }
+	| { id: string; kind: 'prompt'; at: string; text: string }
 	| { id: string; kind: 'part'; part: Exclude<Part, { kind: 'card' }> }
-	| { id: string; kind: 'card'; card: BrigadirCard }
+	| { id: string; kind: 'card'; at: string; card: BrigadirCard }
+	| ChatDayRow
 	| { id: string; kind: 'busy'; text: string }
 	| { id: string; kind: 'node'; node: ReactNode };
 const seconds = (ms: number) => `${Math.max(1, Math.round(ms / 1000))}s`;
@@ -76,6 +81,7 @@ export function Conversation({
 		offline = useOffline(),
 		paused = state?.bots.find((item) => item.bot.id === owner)?.bot.paused ?? false;
 	const [error, setError] = useState<'send' | 'bot' | null>(null);
+	const today = useToday();
 	const rows = useMemo((): Row[] => {
 		if (!chat.rows) return [];
 		const cards = new Map(brigadirCards(chat.rows).map((card) => [card.id, card]));
@@ -87,6 +93,7 @@ export function Conversation({
 						{
 							id: `p${turn.prompt.seq}`,
 							kind: 'prompt' as const,
+							at: turn.prompt.at,
 							text: promptDisplayText(
 								turn.prompt.text,
 								turn.prompt.attachments ?? [],
@@ -101,7 +108,7 @@ export function Conversation({
 			...turn.parts.flatMap((part): Row[] => {
 				if (part.kind === 'card') {
 					const card = cards.get(part.id);
-					return card ? [{ id: `card-${card.id}`, kind: 'card', card }] : [];
+					return card ? [{ id: `card-${card.id}`, kind: 'card', at: part.at, card }] : [];
 				}
 				if (part.kind === 'tool' && !toolTitle(locale, part)) return [];
 				if (part.kind === 'row' && part.row.kind !== 'done' && part.row.kind !== 'failed')
@@ -114,7 +121,16 @@ export function Conversation({
 			...(intro && !chat.rows.some((row) => row.kind === 'prompt')
 				? [{ id: 'intro', kind: 'node' as const, node: intro }]
 				: []),
-			...answers,
+			...withChatDays(
+				answers,
+				(row) =>
+					row.kind === 'part'
+						? row.part.at
+						: row.kind === 'prompt' || row.kind === 'card'
+							? row.at
+							: undefined,
+				today
+			),
 		];
 		if (chat.busy)
 			out.push({
@@ -124,12 +140,15 @@ export function Conversation({
 			});
 		if (footer) out.push({ id: 'footer', kind: 'node', node: footer });
 		return out;
-	}, [chat.rows, chat.busy, workspace, state, locale, intro, footer]);
+	}, [chat.rows, chat.busy, today, workspace, state, locale, intro, footer]);
 	const render = useCallback(
 		(row: Row) => (
 			<div className={c.row}>
-				{row.kind === 'prompt' ? (
+				{row.kind === 'day' ? (
+					<DayLine day={row.day} locale={locale} className={c.day} />
+				) : row.kind === 'prompt' ? (
 					<div className={c.user} data-user-message>
+						<MessageTime at={row.at} />
 						{row.text}
 					</div>
 				) : row.kind === 'card' ? (

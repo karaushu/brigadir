@@ -117,6 +117,7 @@ export * from './slack-dm-waits';
 export * from './slack-answers';
 export * from './slack-watches';
 export * from './slack-inbox';
+export * from './chat-days';
 export * from './slack-menu';
 export * from './note-chat';
 export * from './sidebar';

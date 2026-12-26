@@ -94,6 +94,7 @@ import {
 	type SessionCommand,
 	type TimelineEntry,
 	type AgentTask,
+	type RelayPoint,
 	type ChangesSnapshot,
 	type FileDiff,
 	type Locale,
@@ -316,6 +317,7 @@ export function TaskView({
 	onSearch,
 	onRelay,
 	onNewTask,
+	onRelayFrom,
 	onProposal,
 	onOpenTask,
 	onEditorSettings,
@@ -328,6 +330,8 @@ export function TaskView({
 	onSearch(): void;
 	onRelay(): void;
 	onNewTask(seed: { name: string; prompt: string }): void;
+	/** spec/tasks#relay-message */
+	onRelayFrom?: (point: RelayPoint) => void;
 	/** spec/tasks#agent-created-tasks: `Open in the sheet` on a proposed task. */ onProposal(
 		proposal: TaskProposal
 	): void;
@@ -1908,6 +1912,7 @@ export function TaskView({
 				<Conversation
 					onRelay={onRelay}
 					onNewTask={onNewTask}
+					onRelayFrom={onRelayFrom}
 					onProposal={onProposal}
 					task={task}
 					locale={locale}

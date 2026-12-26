@@ -5,7 +5,19 @@ import { join } from 'node:path';
 import {
 	isRecord,
 	relayJournal,
+	attachmentToken,
+	canRewind,
+	conversationBefore,
+	earlierConversation,
+	planChatWords,
+	rewindTurn,
 	withoutRewound,
+	type AttachmentOwner,
+	type EventRecord,
+	type PromptAttachment,
+	type RelayMessage,
+	type RelayPoint,
+	type RelayStart,
 	withAutoBranch,
 	type RelayDraft,
 	type RelayCreate,
@@ -14,7 +26,8 @@ import {
 	type AgentTask,
 	type AgentProvider,
 } from '@brigadir/core';
-import { readRelayDiff } from '@brigadir/git';
+import { readRelayDiff, readSnapshots } from '@brigadir/git';
+import { reposAt } from '@brigadir/host/rewind-files';
 import {
 	Attachments,
 	SessionStore,
@@ -29,6 +42,7 @@ import type { LaunchSettingsStore } from './launch-settings';
 type Draft = {
 	view: RelayDraft;
 	journal: string;
+	start?: RelayStart;
 	abort: AbortController;
 	summaryAbort?: AbortController;
 	pending?: Promise<string>;
@@ -80,13 +94,16 @@ export class Relays {
 		private changes: Pick<Changes, 'range'>,
 		private generate: typeof oneShotText = oneShotText
 	) {}
-	async prepare(key: TaskKey): Promise<RelayDraft> {
+	/** `point` — from one of the person's messages: the conversation before it goes along (spec/tasks#relay-message). */
+	async prepare(key: TaskKey, point?: RelayPoint, owner?: AttachmentOwner): Promise<RelayDraft> {
 		if (this.drafts.size >= 10) throw new Error('Too many relay drafts');
 		const store = await SessionStore.at(this.dataDir),
 			source = await store.task(key),
 			journal = await store.journal(key);
 		if (source.status === 'backlog' || source.status === 'preparing' || journal.issue)
 			throw new Error('The task is unavailable for a handoff');
+		const began =
+			point && owner ? await this.begin(store, source, journal.records, point, owner) : null;
 		const defaults = await this.settings.read(key.projectId),
 			inherited = source.launch;
 		const launch = {
@@ -105,13 +122,56 @@ export class Relays {
 			launch,
 			diff: await readRelayDiff(store, key, this.changes.range(key)),
 			summary: null,
+			...(began ? { from: began.message } : {}),
 		};
+		// The files of that moment need a folder of their own.
+		if (began?.start.repos.length) view.launch.isolation = 'worktree';
 		this.drafts.set(view.id, {
 			view,
 			journal: relayJournal(withoutRewound(journal.records)),
 			abort: new AbortController(),
+			...(began ? { start: began.start } : {}),
 		});
 		return view;
+	}
+	private async begin(
+		store: SessionStore,
+		source: AgentTask,
+		records: readonly EventRecord[],
+		point: RelayPoint,
+		owner: AttachmentOwner
+	): Promise<{ message: RelayMessage; start: RelayStart }> {
+		const turn = canRewind(source) ? rewindTurn(records, point.seq) : null;
+		if (!turn || !source.provider || owner.draft !== true || owner.projectId !== source.projectId)
+			throw new Error('There is no such message to start from');
+		const snapshots = point.files ? await readSnapshots(store, source) : null,
+			repos = snapshots
+				? await reposAt(snapshots, records, point.seq, (await store.workspace(source)).path)
+				: null;
+		if (point.files && !repos)
+			throw new Error('The files from before this message are unavailable');
+		const assets = new Attachments(store),
+			attachments: PromptAttachment[] = [];
+		let text = planChatWords(turn.text) ?? turn.text;
+		for (const item of turn.attachments ?? []) {
+			const copy = await assets.create(owner, (await assets.read(source, item.id)).input);
+			attachments.push(copy);
+			text = text.replaceAll(attachmentToken(item.id), attachmentToken(copy.id));
+		}
+		return {
+			message: {
+				...point,
+				at: records.find((record) => record.seq === point.seq)!.at,
+				text,
+				attachments,
+			},
+			start: {
+				seq: point.seq,
+				provider: source.provider,
+				fork: conversationBefore(records, point.seq).cursor,
+				repos: repos ?? [],
+			},
+		};
 	}
 	private draft(id: string) {
 		const draft = this.drafts.get(id);
@@ -209,6 +269,14 @@ export class Relays {
 			options =
 				source.agentOptions?.map((option) => ({ id: option.id, value: option.value })) ??
 				source.launchOptions;
+		if (input.attachmentDraft && input.attachments?.length)
+			task = await store.updateTask(task, {
+				attachments: await new Attachments(store).adopt(
+					{ projectId: source.projectId, id: input.attachmentDraft },
+					task,
+					input.attachments
+				),
+			});
 		task = await store.updateTask(task, {
 			continuesTaskId: source.id,
 			relaySelection: input.selection,
@@ -224,7 +292,9 @@ export class Relays {
 		});
 		// spec/autonomy#task-level: the level the new task starts with is journaled, so its first row stays after a change.
 		await journalStartLevel(store, task);
-		if (!input.backlog) await this.saveHandoff(store, task, draft.view, input.selection);
+		// A backlog task from a message keeps its place: the files and the session are named, not copied.
+		if (!input.backlog || draft.start)
+			await this.saveHandoff(store, task, draft.view, input.selection, draft.start);
 		await this.settings.save(source.projectId, launch);
 		if (!input.backlog) await store.setStatus(task, 'queued');
 		this.discard(input.draftId);
@@ -234,7 +304,8 @@ export class Relays {
 		store: SessionStore,
 		task: AgentTask,
 		draft: RelayDraft,
-		selection: RelaySelection
+		selection: RelaySelection,
+		start?: RelayStart
 	) {
 		const assets = new Attachments(store),
 			attachmentIds: string[] = [];
@@ -261,9 +332,24 @@ export class Relays {
 					})
 				).id
 			);
+		// The CLI has no session to copy into: it reads the conversation.
+		if (start && task.transport === 'terminal') {
+			const before = conversationBefore((await store.journal(draft.source)).records, start.seq);
+			if (before.earlier)
+				attachmentIds.push(
+					(
+						await assets.create(task, {
+							kind: 'text',
+							name: `Conversation · ${draft.source.title}`.slice(0, 200),
+							text: earlierConversation(before.records),
+						})
+					).id
+				);
+		}
 		await atomicJson(await safePath(await store.taskDir(task), 'relay.json'), {
 			schemaVersion: 1,
 			handoff: {
+				...(start ? { from: start } : {}),
 				sourceId: draft.source.id,
 				attachmentIds,
 				files: selection.diff ? draft.diff.files : [],

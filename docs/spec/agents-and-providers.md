@@ -130,7 +130,7 @@ A file that does not exist or cannot be parsed sets nothing. The window is fixed
 
 - `initialize` declares `clientCapabilities.session.cursors: {}`. An agent that supports it sends `session/update` `cursor_update {cursorId, capabilities, anchor}`: a place in the session's history. The ACP SDK does not know this update, so the transport passes it on as an extension notification and journals it as `session.cursor {sessionId, cursorId}`; only one whose `capabilities.fork` is set counts.
 - One comes at the end of each turn, a cancelled one too, and after a session is loaded again.
-- `session/fork` with `cursorId` copies the session up to that place. This is how a conversation [goes back to a message](chat-turns-plans-and-questions.md#rewind); an agent that sends no cursors gets the conversation as text.
+- `session/fork` with `cursorId` copies the session up to that place. This is how a conversation [goes back to a message](chat-turns-plans-and-questions.md#rewind) and how [a new task starts from one](tasks.md#relay-message), in its own folder; an agent that sends no cursors gets the conversation as text.
 
 <a id="session-brief"></a>
 ### Session brief

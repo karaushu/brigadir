@@ -134,3 +134,6 @@ export function rewindTurn(records: readonly EventRecord[], seq: number) {
 	const event = withoutRewound(records).find((record) => record.seq === seq)?.event;
 	return event?.kind === 'turn.started' && isOwnTurn(event) ? event : null;
 }
+/** spec/tasks#relay-message: a copied conversation speaks of the folder it ran in; the first prompt says where the agent is now. */
+export const copiedConversation = (cwd: string, files: boolean) =>
+	`This conversation was copied from another task, up to this point; that task goes on by itself. You now work in ${cwd}: use only this folder, not the paths of the earlier one. ${files ? 'Its files are as they were at this point of the conversation.' : 'Its files may differ from what you saw: read them again before changing them.'}`;

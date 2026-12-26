@@ -7847,6 +7847,7 @@ void app.whenReady().then(async () => {
 	);
 	handle('git:conflict-reopen', (key, scopeId, path) => gitHistory.reopen(key, scopeId, path));
 	handle('relay:prepare', (key) => relays.prepare(key));
+	handle('relay:prepare-from', (key, point, owner) => relays.prepare(key, point, owner));
 	handle('relay:summary', (id) => relays.summarize(id));
 	handle('relay:summary-stop', (id) => relays.stopSummary(id));
 	handle('relay:discard', (id) => relays.discard(id));

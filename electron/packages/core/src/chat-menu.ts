@@ -19,6 +19,8 @@ export type ChatMenuState = {
 	quick: boolean;
 	/** spec/chat-turns-plans-and-questions#rewind: the message is one to go back to. */
 	back: boolean;
+	/** spec/tasks#relay-message: a new task can start from the message. */
+	fork: boolean;
 };
 /** `copy` is the system copy role and finishes in main; the rest go back to the log. */
 export type ChatMenuAction =
@@ -33,7 +35,8 @@ export type ChatMenuAction =
 	| 'copy-message'
 	| 'quote'
 	| 'quick'
-	| 'back';
+	| 'back'
+	| 'fork';
 export type ChatMenuItem = {
 	id: ChatMenuAction | 'copy';
 	label: MessageKey;
@@ -55,6 +58,7 @@ const chatMenuIcons = {
 	quote: 'quotes',
 	quick: 'comment',
 	back: 'undo',
+	fork: 'task-new',
 	copy: 'copy-text',
 } as const satisfies Record<ChatMenuItem['id'], MenuIcon>;
 
@@ -94,6 +98,7 @@ export function chatMenuItems(state: ChatMenuState): (ChatMenuItem | null)[] {
 		...(state.image ? [item('copy-image', 'Copy image')] : []),
 		...(state.message ? [item('copy-message', 'Copy message')] : []),
 		...(state.back ? [item('back', 'Go back to this message')] : []),
+		...(state.fork ? [item('fork', 'To a new task')] : []),
 	];
 	const copy = [
 		item('copy', 'Copy', state.selection, 'CmdOrCtrl+C'),
@@ -106,7 +111,7 @@ export function chatMenuItems(state: ChatMenuState): (ChatMenuItem | null)[] {
 }
 
 export function isChatMenuState(value: unknown): value is ChatMenuState {
-	if (!isRecord(value) || Object.keys(value).length !== 9) return false;
+	if (!isRecord(value) || Object.keys(value).length !== 10) return false;
 	if (!(
 		value.link === null ||
 		value.link === 'web' ||
@@ -116,6 +121,6 @@ export function isChatMenuState(value: unknown): value is ChatMenuState {
 	))
 		return false;
 	return (
-		['selection', 'line', 'code', 'image', 'message', 'quote', 'quick', 'back'] as const
+		['selection', 'line', 'code', 'image', 'message', 'quote', 'quick', 'back', 'fork'] as const
 	).every((key) => typeof value[key] === 'boolean');
 }

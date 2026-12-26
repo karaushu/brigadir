@@ -110,6 +110,7 @@ import {
 	pendingInputs,
 	resumableSession,
 	conversationBefore,
+	copiedConversation,
 	earlierConversation,
 	pendingRewind,
 	rewindTurn,
@@ -146,6 +147,7 @@ import {
 	readDocument,
 	applyMetroPort,
 	applyTaskPorts,
+	readRelayHandoff,
 } from '@brigadir/persistence';
 import {
 	AgentTransport,
@@ -299,8 +301,8 @@ export async function startHost(config: HostConfig) {
 		await release();
 		throw error;
 	});
-	/** spec/chat-turns-plans-and-questions#rewind: the session could not be cut, so the next prompt carries the conversation before this message as text. */
-	let conversationDue: number | null = null;
+	/** spec/chat-turns-plans-and-questions#rewind: the session could not be cut, so the next prompt carries the conversation as text. A copied one (spec/tasks#relay-message) says where the agent is now. */
+	let conversationDue: string | null = null;
 	let briefPending = false,
 		cliBriefSent = false;
 	/** spec/crew#assignment-after-compaction: the newest compaction of a crew member's session that no assignment block answered yet. */
@@ -1397,15 +1399,7 @@ export async function startHost(config: HostConfig) {
 			moveBlock = moved ? [{ kind: 'text' as const, name: 'Brigadir workspace', text: moved }] : [];
 		const told = conversationDue,
 			conversationBlock =
-				told === null
-					? []
-					: [
-							{
-								kind: 'text' as const,
-								name: 'Brigadir conversation',
-								text: earlierConversation(conversationBefore(records, told).records),
-							},
-						];
+				told === null ? [] : [{ kind: 'text' as const, name: 'Brigadir conversation', text: told }];
 		conversationDue = null;
 		briefPending = false;
 		// spec/crew#assignment-after-compaction: the prompt answers the newest compaction before it goes out; the answer is journaled once the agent took
@@ -4809,7 +4803,13 @@ export async function startHost(config: HostConfig) {
 				await emit({ kind: 'permission.resolved', id: p.id, optionId: null });
 		// spec/chat-turns-plans-and-questions#rewind: after a rewind nobody has answered yet the session is cut again, from the same place.
 		const back = previous ? null : pendingRewind(records),
-			fork = back?.fork ?? null;
+			// spec/tasks#relay-message: until its first turn the task's session is a copy of the source's, cut before the message.
+			begins =
+				previous || back || records.some((record) => record.event.kind === 'turn.started')
+					? null
+					: ((await readRelayHandoff(store, config.key).catch(() => null)) ?? null),
+			from = begins?.from,
+			fork = back?.fork ?? (from?.provider === task.provider ? from?.fork : null) ?? null;
 		let replaying = previous !== null || fork !== null;
 		sentScopeContext = '';
 		briefPending = !replaying;
@@ -4973,11 +4973,28 @@ export async function startHost(config: HostConfig) {
 				return true;
 			},
 		});
-		conversationDue =
-			back !== null && !transport.forked && conversationBefore(records, back.seq).earlier
-				? back.seq
+		const before = back
+			? conversationBefore(records, back.seq)
+			: from
+				? conversationBefore(
+						(
+							await store
+								.journal({ projectId: config.key.projectId, id: begins!.sourceId })
+								.catch(() => null)
+						)?.records ?? [],
+						from.seq
+					)
 				: null;
-		if (back && !transport.forked) briefPending = true;
+		conversationDue =
+			from && transport.forked
+				? copiedConversation(
+						project.path,
+						from.repos.length > 0 && task.launch?.isolation === 'worktree'
+					)
+				: before?.earlier && !transport.forked
+					? earlierConversation(before.records)
+					: null;
+		if (fork && !transport.forked) briefPending = true;
 		// spec/agents-and-providers#session-brief: a brief in the system prompt never goes into the first prompt as well; one the agent refused,
 		// on a load too, goes as `.context` of the next prompt.
 		if (transport.briefInSystemPrompt) briefPending = false;

@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "task-new",
+	"en": {
+		"title": "A new task from a message",
+		"text": "Take the conversation up to any of your messages to a new task, with the files as they were then. The first task stays as it is."
+	},
+	"uk": {
+		"title": "Нова задача з повідомлення",
+		"text": "Перенеси розмову до будь-якого свого повідомлення в нову задачу, з файлами, якими вони були тоді. Перша задача залишиться як є."
+	}
+}

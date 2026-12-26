@@ -1,6 +1,9 @@
 import { isId, isRecord, type AgentTask } from './workspace';
 import { isLaunchInput, type TaskLaunch } from './launch';
 import { isAttachmentIds } from './attachments';
+import type { AgentProvider } from './agent';
+import type { PromptAttachment } from './attachments';
+import type { SessionFork } from './rewind';
 import type { EventRecord } from './session';
 export type RelaySelection = { summary: boolean; diff: boolean; fullPatch: boolean };
 export const isRelaySelection = (value: unknown): value is RelaySelection =>
@@ -9,12 +12,29 @@ export const isRelaySelection = (value: unknown): value is RelaySelection =>
 	typeof value.diff === 'boolean' &&
 	typeof value.fullPatch === 'boolean';
 export type RelayDiff = { stat: string; patch: string; files: string[]; truncated: boolean };
+/** spec/tasks#relay-message: a new task from the person's message at `seq` of another; `files` — its worktree starts with the files as they were then. */
+export type RelayPoint = { seq: number; files: boolean };
+export const isRelayPoint = (value: unknown): value is RelayPoint =>
+	isRecord(value) &&
+	Number.isSafeInteger(value.seq) &&
+	Number(value.seq) > 0 &&
+	typeof value.files === 'boolean' &&
+	Object.keys(value).length === 2;
+/** The message itself, for the New task page; its attachments are copied to the page's draft. */
+export type RelayMessage = RelayPoint & {
+	at: string;
+	text: string;
+	attachments: PromptAttachment[];
+};
+/** Each repo as it was at the message: `path` relative to the working folder, the commit it stood on, its files. */
+export type RelayRepo = { path: string; head: string; tree: string };
 export type RelayDraft = {
 	id: string;
 	source: AgentTask;
 	launch: TaskLaunch;
 	diff: RelayDiff;
 	summary: string | null;
+	from?: RelayMessage;
 };
 export type RelayCreate = {
 	draftId: string;
@@ -24,6 +44,9 @@ export type RelayCreate = {
 	backlog: boolean;
 	launch: TaskLaunch;
 	selection: RelaySelection;
+	/** Attachments of the page's draft (spec/tasks#relay-message). */
+	attachments?: string[];
+	attachmentDraft?: string;
 };
 export function isRelayCreate(value: unknown): value is RelayCreate {
 	return (
@@ -35,10 +58,47 @@ export function isRelayCreate(value: unknown): value is RelayCreate {
 		(value.transport === 'gui' || value.transport === 'terminal') &&
 		typeof value.backlog === 'boolean' &&
 		isLaunchInput(value.launch) &&
-		isRelaySelection(value.selection)
+		isRelaySelection(value.selection) &&
+		(value.attachments === undefined || isAttachmentIds(value.attachments)) &&
+		(value.attachmentDraft === undefined || isId(value.attachmentDraft))
 	);
 }
-export type RelayHandoff = { sourceId: string; attachmentIds: string[]; files: string[] };
+/** spec/tasks#relay-message: the conversation the new task's session begins with. `fork` null — it goes as text. */
+export type RelayStart = {
+	seq: number;
+	provider: AgentProvider;
+	fork: SessionFork | null;
+	repos: RelayRepo[];
+};
+export type RelayHandoff = {
+	sourceId: string;
+	attachmentIds: string[];
+	files: string[];
+	from?: RelayStart;
+};
+const isRelayPath = (path: unknown) =>
+	typeof path === 'string' &&
+	path.length <= 4096 &&
+	!path.startsWith('/') &&
+	!path.includes('\0') &&
+	(path === '' ||
+		!path.split('/').some((part) => !part || part === '.' || part === '..' || part === '.git'));
+const isObjectId = (value: unknown) =>
+	typeof value === 'string' && /^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(value);
+const isRelayStart = (value: unknown): value is RelayStart =>
+	isRecord(value) &&
+	Number.isSafeInteger(value.seq) &&
+	(value.provider === 'claude' || value.provider === 'codex') &&
+	(value.fork === null ||
+		(isRecord(value.fork) &&
+			typeof value.fork.sessionId === 'string' &&
+			typeof value.fork.cursorId === 'string')) &&
+	Array.isArray(value.repos) &&
+	value.repos.length <= 1000 &&
+	value.repos.every(
+		(repo) =>
+			isRecord(repo) && isRelayPath(repo.path) && isObjectId(repo.head) && isObjectId(repo.tree)
+	);
 export function isRelayHandoff(value: unknown): value is RelayHandoff {
 	return (
 		isRecord(value) &&
@@ -46,15 +106,8 @@ export function isRelayHandoff(value: unknown): value is RelayHandoff {
 		isAttachmentIds(value.attachmentIds) &&
 		Array.isArray(value.files) &&
 		value.files.length <= 20 &&
-		value.files.every(
-			(path) =>
-				typeof path === 'string' &&
-				path.length > 0 &&
-				path.length <= 4096 &&
-				!path.startsWith('/') &&
-				!path.includes('\0') &&
-				!path.split('/').some((part) => !part || part === '.' || part === '..' || part === '.git')
-		)
+		value.files.every((path) => path !== '' && isRelayPath(path)) &&
+		(value.from === undefined || isRelayStart(value.from))
 	);
 }
 export type PromptResource = { name: string; uri: string };

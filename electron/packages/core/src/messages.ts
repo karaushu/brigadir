@@ -1115,6 +1115,8 @@ const uk = {
 
 	'Continue in a new task': 'Продовжити в новій задачі',
 	'Continuation of': 'Продовження ←',
+	'the conversation and the files as of {time}': 'розмова й файли станом на {time}',
+	'the conversation as of {time}': 'розмова станом на {time}',
 	'Continued in': 'Продовжено в →',
 	'Task summary': 'Підсумок задачі',
 	'Task diff': 'Зміни задачі',

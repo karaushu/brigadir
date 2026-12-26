@@ -12,6 +12,7 @@ const none: ChatMenuState = {
 	quote: false,
 	quick: false,
 	back: false,
+	fork: false,
 };
 const ids = (state: ChatMenuState) =>
 	chatMenuItems(state).map((item) => (item ? `${item.id}${item.enabled ? '' : ' (off)'}` : '-'));
@@ -57,6 +58,13 @@ describe('chat menu (spec/chat#context-menu)', () => {
 		]);
 		expect(isChatMenuState({ ...none, link: 'pr' })).toBe(true);
 	});
+	it('goes back to a message of the person’s or takes it to a new task (spec/tasks#relay-message)', () => {
+		expect(ids({ ...none, message: true, back: true, fork: true }).slice(2)).toEqual([
+			'copy-message',
+			'back',
+			'fork',
+		]);
+	});
 	it('offers path:line only for a path with a line', () => {
 		expect(ids({ ...none, link: 'file', message: true })).toEqual([
 			'open-file',
@@ -92,6 +100,7 @@ describe('chat menu (spec/chat#context-menu)', () => {
 			quote: true,
 			quick: true,
 			back: true,
+			fork: true,
 		});
 		for (const item of all) if (item) expect(t('uk', item.label)).toBeTruthy();
 		expect(all.flatMap((item) => (item ? [t('uk', item.label)] : []))).toEqual([
@@ -104,6 +113,7 @@ describe('chat menu (spec/chat#context-menu)', () => {
 			'Копіювати зображення',
 			'Копіювати повідомлення',
 			'Повернутися до цього повідомлення',
+			'У нову задачу',
 		]);
 		expect(
 			chatMenuItems({ ...none, link: 'file', line: true }).flatMap((item) =>

@@ -936,6 +936,12 @@ export type DesktopBridge = {
 	/** `Back to the conflict` (`git checkout -m`). */
 	reopenConflict(key: TaskKey, scopeId: string, path: string): Promise<MergeState | null>;
 	prepareRelay(key: TaskKey): Promise<import('./relay').RelayDraft>;
+	/** spec/tasks#relay-message: from one of the person's messages; its attachments are copied to `owner`, the page's draft. */
+	prepareRelayFrom(
+		key: TaskKey,
+		point: import('./relay').RelayPoint,
+		owner: import('./attachments').AttachmentOwner
+	): Promise<import('./relay').RelayDraft>;
 	summarizeRelay(id: string): Promise<string>;
 	stopRelaySummary(id: string): Promise<void>;
 	discardRelay(id: string): Promise<void>;

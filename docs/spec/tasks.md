@@ -402,6 +402,17 @@ A new task that starts with the knowledge of a previous one. Entry points: the s
 - Backlog keeps the link and the selection, not the attachments; current context is prepared at `Start task` (note `Backlog keeps the link…`).
 - Link: `continuesTaskId` only, one-way. `Continued in` is derived by searching the project's tasks. The new task shows `Continuation of X` in its header and on its board card (the one exception to the four-line card); the sidebar does not show it. A deleted source or failed summary keeps a visible warning (`relayIssue`; `Previous task unavailable`).
 
+<a id="relay-message"></a>
+### From a message
+
+A new task can also start from any message of the person's that a conversation can [go back to](chat-turns-plans-and-questions.md#rewind). The conversation before it goes along, and the source task, its files and its agent stay as they are, even while it works.
+
+- **Where.** `To a new task` in the popover of `Go back to this message`, at its left, and in the message's [context menu](chat.md#context-menu). The popover's choice says whether the files go along. From the menu, and when the files have not changed since the message, they do whenever their state was saved.
+- **The page** opens with the message's text and attachments in the prompt, ready to be changed, and with the source's launch options. Beside `Continuation of X` stands what goes along: `the conversation and the files as of 14:02`, or `the conversation as of 14:02`. There are no summary and diff chips: the conversation itself is there.
+- **The files** need a folder of their own, so the task opens as a new worktree. Each repo starts at the commit it was on at that moment, and its working files become those of the last [checkpoint](diff-and-review.md#snapshots) before the message (`reposAt`, `files` of the [preparation](#worktree-preparation)): what was not committed then shows as changes. When the person picks another isolation, only the conversation goes along and the line says so.
+- **The conversation** is a copy of the source's session cut before the message ([cursors](agents-and-providers.md#session-cursors)), opened in the new folder; the first prompt tells the agent that it is a copy and which folder is its own now (`copiedConversation`). Another provider, a place without a cursor or a failed copy gets it as text (`Brigadir conversation`, `relayJournal`); a CLI task gets that text as an attachment. The new task's log starts empty and its header leads to the source.
+- `relay.json` keeps the place (`from {seq, provider, fork, repos}`), so a backlog task starts from it too.
+
 <a id="hand-over"></a>
 ## Hand over to another agent
 
@@ -820,7 +831,6 @@ The log reads as usual; above the composer a strip `The task is in the archive. 
 ## Later
 
 - `contextExhausted` state with its card and sidebar icon.
-- `Fork from here` (new task seeded from a point in an existing one).
 - Active agents: worker rows nested under their foreman's chevron, auto-expanding when a worker needs you; foreman row reading "Leads N workers".
 - Central approval inbox: one batched permission queue across all agents, deny with a reason, remembered decisions per `(tool, pattern, scope)`.
 - `Other…` in the Base ref popup for starting from a tag or SHA.

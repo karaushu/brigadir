@@ -437,7 +437,7 @@ Right click (or `Ctrl`+click) in the log opens a native menu built in main (`cha
 | Always | `Copy` (`CmdOrCtrl+C`, system copy role with formatting; disabled without a selection); in a task's chat also `Reply with quote` and `Quick question` (disabled without a selection) |
 | Code block (incl. header) | `Copy code` |
 | Image tile | `Copy image` (the full image, `attachment:copy-image`) |
-| A message | `Copy message`; the person's own message in a task also `Go back to this message` ([going back](chat-turns-plans-and-questions.md#rewind)) |
+| A message | `Copy message`; the person's own message in a task also `Go back to this message` ([going back](chat-turns-plans-and-questions.md#rewind)) and `To a new task` ([from a message](tasks.md#relay-message)) |
 
 - `Reply with quote` puts the selected text at the end of the composer's draft as a Markdown quote (`> ` on every line with its indentation, an empty line inside as `>`, blank lines around it dropped), a blank line after the text already there, and leaves the caret on the line under it with the composer focused; nothing is sent.
 - `Quick question` opens the [quick question](composer-steering-queue-and-ghost.md#task-question) window with the selected text quoted. It is there once the task's conversation has begun.
@@ -483,7 +483,7 @@ Keys follow the keymap (see [Search, shortcuts, menus](search-menus-and-commands
 - Fuzzy (scheme-less) URL detection; linking non-existent files, `.git`/`.brigadir`, or paths outside the project; filesystem access from the renderer.
 - Kill or progress for a single ACP tool; running a shell to show stored output.
 - Loading remote images from answers.
-- Rerun/fork actions in the turn menu; `Copy as Markdown` for a partial selection; `Select All` in the chat menu.
+- A rerun action in the turn menu; `Copy as Markdown` for a partial selection; `Select All` in the chat menu.
 - Line numbers or 8-line folding in ```diff blocks.
 - Tool groups of one call; groups broken by failures or edits.
 - Computing subagent time or tokens ourselves.

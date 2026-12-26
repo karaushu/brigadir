@@ -22,6 +22,8 @@ export type WorktreeOptions = {
 	copyEnvFiles?: boolean;
 	/** spec/tasks#worktree-move: each repo's own start commit by relative path; `baseRef` is then only the name shown. */
 	starts?: Record<string, string>;
+	/** spec/tasks#relay-message: the files of each repo by relative path, put over the start commit as uncommitted changes. */
+	files?: Record<string, string>;
 	/** spec/tasks#worktree-preparation: scope ids of repos under the root that are outside the task; their copy starts at their own `HEAD`, without fetching `baseRef`. The root always takes `baseRef`. */
 	ownHead?: string[];
 };
@@ -41,6 +43,8 @@ export type WorktreeState = {
 	root: string;
 	repositories: Repository[];
 	setupCommand: string;
+	/** `files` of the options are in place; a later try leaves what the setup made of them. */
+	filed?: boolean;
 	setupOwner?: { pid: number; processStart: string };
 	state: 'preparing' | 'ready' | 'failed';
 	step: string;
@@ -403,6 +407,23 @@ export class Worktrees {
 						state.repositories = state.repositories.filter((repo) => repo !== repository);
 						await save();
 					}
+				}
+				if (options.files && !state.filed) {
+					for (const repository of state.repositories) {
+						const tree = options.files[repository.relativePath];
+						if (!tree) continue;
+						if (!/^[0-9a-f]{40,64}$/.test(tree)) throw new Error('Invalid start files');
+						await gitText(await safePath(state.root, repository.relativePath), [
+							'restore',
+							`--source=${tree}`,
+							'--worktree',
+							'--no-overlay',
+							'--',
+							'.',
+						]);
+					}
+					state.filed = true;
+					await save();
 				}
 				if (options.copyEnvFiles) {
 					state.step = 'env';

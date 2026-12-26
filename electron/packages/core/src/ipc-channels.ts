@@ -4092,6 +4092,19 @@ export const ipcTable = {
 		validate: (a) =>
 			a.length === 2 && isTaskKey(a[0]) && typeof a[1] === 'string' && /^[a-f0-9]{64}$/.test(a[1]),
 	},
+	readDiffImage: {
+		kind: 'invoke',
+		bulk: true,
+		channel: 'changes:image',
+		class: 'remote',
+		arity: 3,
+		validate: (a) =>
+			a.length === 3 &&
+			isTaskKey(a[0]) &&
+			typeof a[1] === 'string' &&
+			/^[a-f0-9]{64}$/.test(a[1]) &&
+			(a[2] === 'before' || a[2] === 'after'),
+	},
 	readFileSyntax: {
 		kind: 'invoke',
 		bulk: true,

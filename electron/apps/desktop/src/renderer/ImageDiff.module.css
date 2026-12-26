@@ -1,0 +1,138 @@
+/* spec/diff-and-review#image-diff: the pictures stand 20 px in on a checkerboard, their captions 8 px under it. */
+.view {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	padding: 20px;
+}
+.view[data-image-view='sides'] {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+	align-content: start;
+	gap: 20px;
+}
+.view[data-alone] {
+	grid-template-columns: minmax(0, 1fr);
+}
+@container (max-width: 519px) {
+	.view[data-image-view='sides'] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+.side {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+	margin: 0;
+	text-align: center;
+}
+.stage {
+	flex: 1 0 auto;
+	display: flex;
+	justify-content: center;
+	align-items: flex-start;
+	box-sizing: border-box;
+	min-width: 0;
+	min-height: 80px;
+	padding: 12px;
+	border-radius: 8px;
+	background: repeating-conic-gradient(var(--tint) 0 25%, transparent 0 50%) 0 0 / 16px 16px;
+}
+.view:not([data-image-view='sides']) > .stage {
+	flex: none;
+}
+.image {
+	display: block;
+	max-width: 100%;
+	height: auto;
+	user-select: none;
+}
+.image[data-side='before'] {
+	outline: 2px solid var(--red);
+}
+.image[data-side='after'] {
+	outline: 2px solid var(--green);
+}
+.waiting {
+	width: 100%;
+	height: 160px;
+}
+.message {
+	margin: auto;
+	color: var(--fg2);
+}
+.caption {
+	min-width: 0;
+	font-size: var(--text-12);
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+.side figcaption {
+	min-height: 18px;
+	margin-top: 8px;
+}
+.captions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	flex-wrap: wrap;
+	gap: 8px 16px;
+	min-height: 18px;
+	margin-top: 8px;
+}
+/* Both pictures from one top left corner, at one scale. */
+.stack {
+	position: relative;
+	max-width: 100%;
+}
+.stack:not([data-ready='true']) {
+	width: 100%;
+	visibility: hidden;
+}
+.stack[data-ready='true'] .layer {
+	position: absolute;
+	inset: 0;
+}
+.view[data-image-view='swipe'] .stack {
+	cursor: ew-resize;
+	touch-action: pan-y;
+}
+.line {
+	position: absolute;
+	top: -12px;
+	bottom: -12px;
+	width: 2px;
+	margin-left: -1px;
+	background: var(--accent);
+}
+.line::after {
+	content: '';
+	position: absolute;
+	top: 50%;
+	left: 50%;
+	width: 14px;
+	height: 14px;
+	border-radius: 50%;
+	background: var(--accent);
+	transform: translate(-50%, -50%);
+	transition: scale var(--motion-fast, 120ms);
+}
+.stack:hover .line::after {
+	scale: 1.25;
+}
+.line:focus-visible {
+	outline: none;
+}
+.line:focus-visible::after {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
+.opacity {
+	flex: 1 1 80px;
+	max-width: 220px;
+	min-width: 60px;
+	margin: 0;
+	accent-color: var(--accent);
+}

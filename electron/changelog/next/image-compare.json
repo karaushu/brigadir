@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "image",
+	"en": {
+		"title": "Compare images in changes",
+		"text": "A changed image shows its old and new look: side by side, with a swipe line or one over the other."
+	},
+	"uk": {
+		"title": "Порівняння зображень у змінах",
+		"text": "Для зміненого зображення видно старий і новий вигляд: поруч, зі шторкою або накладені."
+	}
+}

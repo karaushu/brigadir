@@ -113,7 +113,8 @@ IPC: `changes:timeline`, `changes:range`.
 - Runs in a worker thread pool (2 workers), so a large file never blocks the window. Renderer passes only `TaskKey` and an
   immutable 64-hex file id; main re-derives scope, path and SHAs (`changes:read`, `changes:file`, `changes:syntax`).
 - Limits: 2 MiB per blob side, 100 000 lines, 20 000 characters per line. Beyond them the file shows
-  `This file is too large to display.` with no truncated text. Binary files show `Binary file`.
+  `This file is too large to display.` with no truncated text. Binary files show `Binary file`, except
+  [images](#image-diff).
 - Generated files (`pnpm-lock.yaml`, `package-lock.json`, `yarn.lock`, `*.tsbuildinfo`) carry a `Generated file` label.
 - Mode changes show as `100644 → 100755` in the file header.
 
@@ -217,6 +218,30 @@ match, a comment opened from the list) keeps its tint inside a 1.5 px accent rin
   being read looks broken.
 - `Wrap lines` is an icon toggle in the file header (pressed = accent tone); disabled in Preview, where lines always wrap.
 - Layout, wrap and preview are per-task surface state.
+
+<a id="image-diff"></a>
+### Images
+
+A changed picture (`png`, `jpg`, `jpeg`, `gif`, `webp`, `avif`, `bmp`, `ico` that git does not read as text) shows its old
+and new look in place of `Binary file`, in every place that draws a file diff: the task's changes, a commit, History, the
+commit preview and PR files. An SVG stays a text diff.
+
+| View | What it shows |
+| --- | --- |
+| `Side by side` (default) | Both pictures next to each other; one under the other when the diff is narrower than 520 px. |
+| `Swipe` | Both in one place with a vertical line between the old picture on its left and the new one on its right. The line follows the pointer; `←` / `→` move it by 2 %, `Home` / `End` to an edge. |
+| `Overlay` | The new picture over the old one; a slider sets how much of the new one shows, from the middle. |
+
+- The view is a segment with text in the file header, in place of the layout segment and `Wrap lines`. It is per-task
+  surface state, like the layout. The line counts are not shown.
+- A picture is never larger than its own size and never wider than its place; a long one scrolls. In `Swipe` and
+  `Overlay` both keep one scale and start at the same top left corner.
+- Under each: `Before` / `After`, the size in pixels and in bytes. The old one has a `--red` outline, the new one a
+  `--green` one; a checkerboard of `--tint` shows through transparent places.
+- A new or deleted picture, and one that was only renamed, has one side: it is shown alone, without the segment.
+- Main reads the bytes on request (`changes:image`: the file id and the side) from the same git objects as the diff and
+  takes the format from the bytes, not from the name. A side over 10 MiB reads `This file is too large to display.`; bytes
+  that are not a picture, or cannot be read, read `The image could not be opened`.
 
 <a id="side-labels"></a>
 ### Side labels
@@ -563,6 +588,7 @@ who reviews, the strip and the data are in [Reviews](reviews.md).
 <a id="later"></a>
 ## Later
 
+- Old and new pictures of a changed image on the phone.
 - Task steps: a `Next step` button that makes a new snapshot the diff base while keeping the earlier bases reachable (`From task start`), persisted as `task.steps`.
 - Step divider in the conversation.
 - Empty diff that also states how many working-tree files changed outside the task, and an optional "Working tree" section diffed against HEAD.

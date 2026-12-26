@@ -174,7 +174,7 @@ function liveLink(locale: Locale, session: RemoteSession): string {
 		? fill(locale, '{network} · {latency} ms', { network, latency: session.latencyMs })
 		: network;
 }
-/** The second line of a machine in the chip's popover: «LAN · reachable», «Unavailable», «Checking…», «Window open · LAN · 4 ms». */
+/** The second line of a machine in the chip's popover: «LAN · reachable», «Unavailable», «Checking», «Window open · LAN · 4 ms». */
 export function reachShort(locale: Locale, reach: MachineReach): string {
 	if (reach.state === 'live')
 		return [t(locale, 'Window open (machine)'), liveLink(locale, reach.session)]
@@ -185,7 +185,7 @@ export function reachShort(locale: Locale, reach: MachineReach): string {
 			? fill(locale, '{network} · reachable', { network: remoteNetworkName(reach.address.network) })
 			: t(locale, 'Available (machine)');
 	if (reach.state === 'off') return t(locale, 'Unavailable (machine)');
-	return t(locale, 'Checking… (machine)');
+	return t(locale, 'Checking (machine)');
 }
 /** The second line of a machine in Settings ▸ Remote: «LAN · 192.168.1.31 · last today at 18:05» and its other states. */
 export function reachLine(
@@ -206,7 +206,7 @@ export function reachLine(
 			{ address: address.address, latency: latencyMs ?? 0, time: remoteClock(locale, since) }
 		)}`;
 	}
-	if (reach.state === 'check') return t(locale, 'Checking LAN and Tailscale…');
+	if (reach.state === 'check') return t(locale, 'Checking LAN and Tailscale');
 	if (reach.state === 'off')
 		return [
 			t(

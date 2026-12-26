@@ -4,7 +4,7 @@ import { providerName, t, type Locale, type SessionEvent } from '@brigadir/core'
 export function installLabel(locale: Locale, row?: { event: SessionEvent } | { kind: string }) {
 	const event = row && 'event' in row ? row.event : undefined;
 	return event?.kind === 'session.installing' && event.active
-		? t(locale, 'Installing {agent}…').replace('{agent}', providerName(event.provider))
+		? t(locale, 'Installing {agent}').replace('{agent}', providerName(event.provider))
 		: null;
 }
 

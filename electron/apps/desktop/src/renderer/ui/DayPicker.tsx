@@ -151,7 +151,7 @@ export function DayGrid({
 
 /**
  * spec/todo-and-slack-inbox#slack-inbox-entry: the day picker — the month grid in the popover shell (rule 17), the month's name with ‹ › and
- * `Esc` in the header, quick picks under the grid. The Slack list's calendar button and `Snooze` ▸ `Pick a date…` open it.
+ * `Esc` in the header, quick picks under the grid. The Slack list's calendar button and `Snooze` ▸ `Pick a date` open it.
  */
 export function DayPicker({
 	open,

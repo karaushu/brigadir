@@ -462,7 +462,7 @@ export function PRCode({
 							{summary.busy ? (
 								<small className={styles.inline} role="status">
 									<Spinner size={11} />
-									{t(locale, 'Splitting into parts…')}
+									{t(locale, 'Splitting into parts')}
 								</small>
 							) : (
 								<small>
@@ -610,7 +610,7 @@ export function PRCode({
 							</Button>
 						</div>
 					) : (
-						<LoadingStatus label={t(locale, 'Reading the file changes…')} />
+						<LoadingStatus label={t(locale, 'Reading the file changes')} />
 					)}
 				</div>
 				{commenting && (
@@ -1336,7 +1336,7 @@ function Comments({
 							/>
 						))
 					) : running ? (
-						<Banner size="s" tone="working" title={t(locale, 'The agent is working…')} />
+						<Banner size="s" tone="working" title={t(locale, 'The agent is working')} />
 					) : reviewTask && reviewed ? (
 						<Banner
 							size="s"

@@ -653,7 +653,7 @@ test('an empty work area is never shown: the last tab hides it, the task shows i
 		await expect(switchOf(page, 'work')).toHaveAttribute('aria-checked', 'true');
 		await hidePanel(page);
 		// The chat hidden and the last tab closed: the work area goes and nothing comes back — the task shows
-		// its empty state: the helmet with Show the chat, New file…, Open Quickly.
+		// its empty state: the helmet with Show the chat, New file, Open Quickly.
 		await viewMenu(app, ['Layout', 'Chat']);
 		await expect(chat).toHaveCount(0);
 		await page.getByRole('button', { name: 'Close file · a.ts' }).click();
@@ -665,8 +665,8 @@ test('an empty work area is never shown: the last tab hides it, the task shows i
 			await expect(switchOf(page, column)).toHaveAttribute('aria-checked', 'false');
 		await expect(actions).toHaveText([
 			/^Show the chat\s*⌘1$/,
-			/^New file…\s*⌥⌘N$/,
-			/^Open Quickly…\s*⌘P$/,
+			/^New file\s*⌥⌘N$/,
+			/^Open Quickly\s*⌘P$/,
 		]);
 		// Design fidelity: the helmet 44, rows 28 high in a 248 column, the whole hovered row lit (rule 15).
 		const fidelity = await empty.evaluate((node) => {
@@ -746,7 +746,7 @@ test('an empty work area is never shown: the last tab hides it, the task shows i
 	}
 });
 
-test('New file…: ⌥⌘N, a path with new folders, the file opens in the work area; the same path again offers Open @area:shell', async ({}, info) => {
+test('New file: ⌥⌘N, a path with new folders, the file opens in the work area; the same path again offers Open @area:shell', async ({}, info) => {
 	test.setTimeout(90000);
 	const { app, repo } = await fixture('brigadir-new-file-');
 	try {
@@ -759,8 +759,8 @@ test('New file…: ⌥⌘N, a path with new folders, the file opens in the work 
 			.getByRole('button', { name: /Work area fixture/ })
 			.click();
 		await expect(page.locator('[data-switch="work"]')).toHaveAttribute('aria-checked', 'false');
-		// File ▸ New file… is ⌥⌘N; Tools has it first.
-		expect((await appMenu(app, ['File', 'New file…'])).accelerator).toBe('CmdOrCtrl+Alt+N');
+		// File ▸ New file is ⌥⌘N; Tools has it first.
+		expect((await appMenu(app, ['File', 'New file'])).accelerator).toBe('CmdOrCtrl+Alt+N');
 		const popover = page.getByRole('dialog', { name: 'New file', exact: true }),
 			field = popover.getByRole('textbox', { name: 'File path' });
 		await expect(field).toBeFocused();
@@ -787,8 +787,8 @@ test('New file…: ⌥⌘N, a path with new folders, the file opens in the work 
 		await expect(page.locator('[data-work-area]')).toHaveCount(0);
 		await page.locator('[data-tools-button]').click();
 		const tools = page.getByRole('menu', { name: 'Task tools', exact: true });
-		await expect(tools.getByRole('menuitem').first()).toHaveText(/New file…/);
-		await tools.getByRole('menuitem', { name: /New file…/ }).click();
+		await expect(tools.getByRole('menuitem').first()).toHaveText(/New file/);
+		await tools.getByRole('menuitem', { name: /New file/ }).click();
 		await expect(field).toBeFocused();
 		await field.fill('src/new/Thing.ts');
 		await field.press('Enter');
@@ -801,7 +801,7 @@ test('New file…: ⌥⌘N, a path with new folders, the file opens in the work 
 		);
 		await expect(page.locator('[data-work-area]')).toBeVisible();
 		// The next one is prefilled with the active file's folder.
-		await appMenu(app, ['File', 'New file…']);
+		await appMenu(app, ['File', 'New file']);
 		await expect(field).toHaveValue('src/new/');
 		await page.keyboard.press('Escape');
 		await expect(popover).toHaveCount(0);

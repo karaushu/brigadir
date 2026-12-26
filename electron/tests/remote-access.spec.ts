@@ -67,8 +67,8 @@ test('pairs a device by code, connects it, covers the machine and revokes it @ar
 		const code = (await pairDialog.locator('[data-remote-code]').getAttribute('data-remote-code'))!;
 		expect(code).toMatch(/^[0-9A-Z]{8}$/);
 
-		// The device: its access is off, so no Remote button (spec/appearance#evolution-redesign); File ▸ Connect… (⌥⌘O) opens the list
-		// «Connect» (spec/remote-access-and-mobile#remote-button): «New machine…» ▸ Enter an address…, the code in 8 cells.
+		// The device: its access is off, so no Remote button (spec/appearance#evolution-redesign); File ▸ Connect (⌥⌘O) opens the list
+		// «Connect» (spec/remote-access-and-mobile#remote-button): «New machine» ▸ Enter an address, the code in 8 cells.
 		await expect(client.locator('[data-remote-chip]')).toHaveCount(0);
 		await menuAction(device, 'connect');
 		const connect = client.locator('dialog[data-remote-connect]');
@@ -176,7 +176,7 @@ test('pairs a device by code, connects it, covers the machine and revokes it @ar
 	}
 });
 
-// spec/remote-access-and-mobile#module-and-settings: with the module off there is no Remote tab, no File ▸ Connect…, no chip; turning it on brings them back.
+// spec/remote-access-and-mobile#module-and-settings: with the module off there is no Remote tab, no File ▸ Connect, no chip; turning it on brings them back.
 test('the remote access module switches off whole @area:settings', async () => {
 	const at = await machine('studio', false, 'Module fixture');
 	const app = await launch(at, await freePorts());
@@ -204,7 +204,7 @@ test('the remote access module switches off whole @area:settings', async () => {
 					({ Menu }) => Menu.getApplicationMenu()!.getMenuItemById('connect')?.label ?? null
 				)
 			)
-			.toBe('Connect…');
+			.toBe('Connect');
 		// The menu item is the third of File, after Open Recent.
 		expect(
 			await app.evaluate(({ Menu }) =>
@@ -317,9 +317,7 @@ test('the machine asks the device to show its menus, dialogs and folders, and ta
 		// The task menu of the machine shows on the device; «Pin task» pins it on the machine.
 		let labels = await nextMenu(device, 'Pin task');
 		await row.click({ button: 'right' });
-		await labels().toEqual(
-			expect.arrayContaining(['Open task', 'Copy task title', 'Delete task…'])
-		);
+		await labels().toEqual(expect.arrayContaining(['Open task', 'Copy task title', 'Delete task']));
 		// The machine's data changed: the window of it on the device reads it back.
 		await expect(remote.locator('[data-pinned="true"]').first()).toBeVisible();
 
@@ -343,8 +341,8 @@ test('the machine asks the device to show its menus, dialogs and folders, and ta
 			'Reveal in Finder'
 		);
 
-		// «Delete task…»: the machine's question is the device's modal dialog; Cancel keeps the task.
-		labels = await nextMenu(device, 'Delete task…');
+		// «Delete task»: the machine's question is the device's modal dialog; Cancel keeps the task.
+		labels = await nextMenu(device, 'Delete task');
 		await row.click({ button: 'right' });
 		const box = remote.locator('dialog[data-remote-box]');
 		await expect(box).toBeVisible();
@@ -355,7 +353,7 @@ test('the machine asks the device to show its menus, dialogs and folders, and ta
 			page.locator('aside').getByRole('button', { name: /Remote fixture task/ })
 		).toBeVisible();
 
-		// The chip's «Choose a folder on studio…»: the folder browser of the machine, «New folder…», then a project.
+		// The chip's «Choose a folder on studio…»: the folder browser of the machine, «New folder», then a project.
 		await remote.locator('[data-remote-chip] button').first().click();
 		await expect(remote.locator('[data-remote-choose-folder]')).toBeEnabled();
 		// spec/remote-access-and-mobile#remote-button: «Go to» — this computer's task window by its own name, studio as this window.
@@ -373,7 +371,7 @@ test('the machine asks the device to show its menus, dialogs and folders, and ta
 		await expect(browser.locator('[data-remote-folder-path]')).toHaveText(
 			join(home, 'devel/new-project')
 		);
-		await browser.getByRole('button', { name: 'New folder…', exact: true }).click();
+		await browser.getByRole('button', { name: 'New folder', exact: true }).click();
 		await browser.getByRole('textbox', { name: 'Folder name', exact: true }).fill('made-here');
 		await browser.getByRole('textbox', { name: 'Folder name', exact: true }).press('Enter');
 		await expect(browser.locator('[data-folder-row="made-here"]')).toHaveAttribute(
@@ -981,7 +979,7 @@ const hook = (app: ElectronApplication, name: 'freeze' | 'cut' | 'networkChanged
 const session = (client: Page) =>
 	client.evaluate(async () => (await window.brigadir.readRemoteSessions())[0] ?? null);
 
-// spec/remote-access-and-mobile#networking: a broken path and a sleeping machine — the window shows «Reconnecting…» and comes back by itself with
+// spec/remote-access-and-mobile#networking: a broken path and a sleeping machine — the window shows «Reconnecting» and comes back by itself with
 // the resume token, never asking the password; before an attempt the Connect list says whether the machine answers.
 test('a device rides out a broken path and a sleeping machine, and sees availability before connecting @area:settings', async () => {
 	test.setTimeout(240_000);
@@ -1001,7 +999,7 @@ test('a device rides out a broken path and a sleeping machine, and sees availabi
 		await expect(chip.locator('button').first()).toHaveAttribute('aria-label', /studio/);
 		expect(await session(client)).toMatchObject({ state: 'connected', generation: 1 });
 
-		// The path breaks for 1.5 s: «Reconnecting…» at once, then the same window again without a password.
+		// The path breaks for 1.5 s: «Reconnecting» at once, then the same window again without a password.
 		await hook(work, 'cut', 1500);
 		await expect(lost).toBeVisible({ timeout: 5000 });
 		await expect(lost).toBeHidden({ timeout: 15_000 });
@@ -1043,7 +1041,7 @@ test('a device rides out a broken path and a sleeping machine, and sees availabi
 		const machineId = (await session(client))!.machineId;
 		await client.evaluate((id) => window.brigadir.disconnectRemoteMachine(id), machineId);
 		const signedIn = await logins();
-		// spec/remote-access-and-mobile#remote-button: File ▸ Connect… opens the list (the device's access is off: no Remote button, spec/appearance#evolution-redesign).
+		// spec/remote-access-and-mobile#remote-button: File ▸ Connect opens the list (the device's access is off: no Remote button, spec/appearance#evolution-redesign).
 		await menuAction(device, 'connect');
 		const connect = client.locator('dialog[data-remote-connect]'),
 			row = connect.locator('[data-remote-machine="studio"]');

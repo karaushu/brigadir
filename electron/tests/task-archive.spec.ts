@@ -184,13 +184,13 @@ test('archive by menu, ⌃⌘A, the row actions and the delete sheet; the sectio
 			'aria-label',
 			'Archive · 4'
 		);
-		// Card menu: Archive ⌃⌘A before Delete task…, off for a task that waits to launch.
+		// Card menu: Archive ⌃⌘A before Delete task, off for a task that waits to launch.
 		await card('Waiting task').click({ button: 'right' });
 		const waiting = await menu(app);
 		const index = waiting.findIndex((item: { label: string }) => item.label === 'Archive');
 		// The key of Archive task in the keymap, the one the menu bar has (spec/architecture-and-platform#window-frame), not a fixed literal.
 		expect(waiting[index]).toMatchObject({ enabled: false, accelerator: 'Ctrl+CmdOrCtrl+A' });
-		expect(waiting[index + 1]?.label).toBe('Delete task…');
+		expect(waiting[index + 1]?.label).toBe('Delete task');
 		await closeMenu(app);
 		await card('Task one').click({ button: 'right' });
 		await choose(app, 'Archive');
@@ -224,7 +224,7 @@ test('archive by menu, ⌃⌘A, the row actions and the delete sheet; the sectio
 		await expect(page.locator('[data-archived-strip]')).toHaveCount(0);
 		// The delete sheet offers Archive first and by default.
 		await card('Task two').click({ button: 'right' });
-		await choose(app, 'Delete task…');
+		await choose(app, 'Delete task');
 		await expect.poll(() => app.evaluate(() => (globalThis as any).confirmations.length)).toBe(1);
 		const sheet = await app.evaluate(() => (globalThis as any).confirmations[0]);
 		expect(sheet.buttons).toEqual(['Archive', 'Delete task', 'Cancel']);
@@ -284,7 +284,7 @@ test('archive by menu, ⌃⌘A, the row actions and the delete sheet; the sectio
 			.first()
 			.click({ modifiers: ['Meta'] });
 		await expect(win.locator('[data-archive-preview]')).toContainText('Selected 2');
-		await win.getByRole('button', { name: 'Delete…' }).click();
+		await win.getByRole('button', { name: 'Delete' }).click();
 		const confirm = page.locator('[data-archive-delete]');
 		await expect(confirm).toContainText('Delete 2 tasks from the archive?');
 		await confirm.getByRole('button', { name: 'Delete', exact: true }).click();
@@ -309,11 +309,11 @@ test('archive by menu, ⌃⌘A, the row actions and the delete sheet; the sectio
 			'Restore from archive',
 			'Show task diff',
 			'Copy task title',
-			'Delete task…',
+			'Delete task',
 		]);
 		await closeMenu(app);
 		await win.locator('[data-archive-item]').first().click({ button: 'right' });
-		await choose(app, 'Delete task…');
+		await choose(app, 'Delete task');
 		await expect
 			.poll(() => app.evaluate(() => (globalThis as any).confirmations.length))
 			.toBeGreaterThan(0);

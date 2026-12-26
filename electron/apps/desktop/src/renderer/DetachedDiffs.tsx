@@ -351,7 +351,7 @@ export function DetachedDiffs({
 					className={tabStripStyles.opening}
 					data-opening
 					role="img"
-					aria-label={t(locale, 'Opening…')}>
+					aria-label={t(locale, 'Opening')}>
 					<Glyph name="check-run" size={12} />
 				</span>
 			) : tab.kind === 'change' ? (

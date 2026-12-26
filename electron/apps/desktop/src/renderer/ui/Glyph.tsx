@@ -3980,7 +3980,7 @@ export function Glyph({
 					<path d="M9 2.2v3.2h3" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
 				</svg>
 			);
-		// spec/editor#new-file: «New file…» — the file outline with a plus inside (own drawing: the set had no such glyph).
+		// spec/editor#new-file: «New file» — the file outline with a plus inside (own drawing: the set had no such glyph).
 		case 'file-new':
 			// spec/editor#new-file: the Tools menu glyph — a rounded file with the folded corner and a plus.
 			return (

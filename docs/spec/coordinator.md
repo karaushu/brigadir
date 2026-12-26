@@ -3,7 +3,6 @@
 Each project has a coordinator: an agent that knows the project's tasks, pull requests and agents, and one permanent chat with it. One more coordinator knows [all projects](#all-projects). It is the first view of the [project screen](projects-and-board.md#board), beside `Route` and `Team`. The person gives it work, asks how things stand and answers what the tasks wait for, without opening each task. The coordinator never writes code: agents in tasks do.
 
 <a id="coordinator-view"></a>
-
 ## The view
 
 `CoordinatorView.tsx`, in the body of the project screen when its switch stands on `Coordinator`. On `All projects` the same segment shows the [overview of all projects](#all-projects).
@@ -14,7 +13,6 @@ Each project has a coordinator: an agent that knows the project's tasks, pull re
 - **Ways in**: the switch; `Coordinator` in the project's context menu, right after `New task`; the first row of the Search Everywhere `Brigadir` group, `Ask the coordinator of {project}: «{query}»`, which sends the query. The coordinator's chat asked for from anywhere else (a request in the bots' list, a memory notice, a task it created) opens this view.
 
 <a id="coordinator-chat"></a>
-
 ## The chat
 
 A [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat) bound to the project ([project chat](settings-modules-and-onboarding.md#project-chat)), with the same log ([day lines](chat.md#day-lines) and [message time](chat.md#message-time) included), cards and composer, and these differences:
@@ -25,7 +23,6 @@ A [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat) bound to the
 - While Brigadir is paused, the composer is the `Bot paused` card, as in its other chats.
 
 <a id="coordinator-agent"></a>
-
 ## The agent
 
 The [Brigadir chat agent](settings-modules-and-onboarding.md#brigadir-chat-session) with its tools and its read-only rights, in the project's main tree, without the folders of other projects.
@@ -38,15 +35,14 @@ The [Brigadir chat agent](settings-modules-and-onboarding.md#brigadir-chat-sessi
 - After the agent [compacts its context](agents-and-providers.md#compaction-signal), the next message brings its rules and the same end of the conversation once more. Tasks, their order and the decisions live in Brigadir, not in the agent's context, so a compaction never changes them.
 
 <a id="coordinator-decisions"></a>
-
 ## Decision cards
 
 What a task of the project asks the person stands in the chat as a card (`decision`), and the answer goes straight to the task's agent, not through the coordinator.
 
-| Asks                                                                       | The card                                                                             | Answers                                                    |
-| -------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ | ---------------------------------------------------------- |
-| A [question](chat-turns-plans-and-questions.md#question-card) of the agent | the question card, titled with the task, with the agent's options and the own answer | `Submit answer`, `Skip`                                    |
-| A [plan for approval](chat-turns-plans-and-questions.md#plan-approval)     | the plan, folded to six lines, titled with the task                                  | `Approve plan`, with the mode the task had before the plan |
+| Asks | The card | Answers |
+| --- | --- | --- |
+| A [question](chat-turns-plans-and-questions.md#question-card) of the agent | the question card, titled with the task, with the agent's options and the own answer | `Submit answer`, `Skip` |
+| A [plan for approval](chat-turns-plans-and-questions.md#plan-approval) | the plan, folded to six lines, titled with the task | `Approve plan`, with the mode the task had before the plan |
 
 - Every card has `Open task`: changing a plan or answering anything else happens there.
 - Only what reaches the person is a card: a plan that Brigadir may still approve itself ([autonomy](autonomy.md#plan)) is not one. Permissions, proposed tasks, splits and workers' questions stand in [Now](#coordinator-now) only.
@@ -56,28 +52,26 @@ What a task of the project asks the person stands in the chat as a card (`decisi
 - A new card is not a message to the agent and starts no turn. The decisions made since are in the next prompt through the tasks' states.
 
 <a id="coordinator-now"></a>
-
 ## Now
 
 What the project is doing, from the task model and the pull request list the window already has; it reads nothing itself. Sections, in this order; an empty one is not shown:
 
-| Section               | Tasks                                                                                                                     | A row                                                                                                                                                                                                                          |
-| --------------------- | ------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Needs you`           | wait for the person: an open request, a worker of the crew that waits, or a [pull request that waits](sidebar.md#pr-line) | on `--card-wait`: state, title, what it waits for, and a button. After them the project's [due to-dos](todo-and-slack-inbox.md#todo-reminder): title, why it is due and the list, with `Done` and `Snooze · 10 min` under them |
-| `In progress`         | the rest of the sidebar's `In progress` and `In review`                                                                   | state, title, what happens now, and the five [stages](projects-and-board.md#route-stages) as bars                                                                                                                              |
-| `The same files`      | pairs of tasks that change the [same files](#shared-files)                                                                | both titles, the files, and `Which goes first?`                                                                                                                                                                                |
-| `Next`                | the backlog, five at most, then `Show all`, which opens the route                                                         | title, and `After «{title}»` when it [waits for another task](#task-order)                                                                                                                                                     |
-| `Completed today`     | completed since midnight                                                                                                  | title and the pull request's number                                                                                                                                                                                            |
-| `Decided without you` | today's [decisions](#decided-itself)                                                                                      | what was decided, the task, the time, and `Undo` for an order                                                                                                                                                                  |
+| Section | Tasks | A row |
+| --- | --- | --- |
+| `Needs you` | wait for the person: an open request, a worker of the crew that waits, or a [pull request that waits](sidebar.md#pr-line) | on `--card-wait`: state, title, what it waits for, and a button. After them the project's [due to-dos](todo-and-slack-inbox.md#todo-reminder): title, why it is due and the list, with `Done` and `Snooze · 10 min` under them |
+| `In progress` | the rest of the sidebar's `In progress` and `In review` | state, title, what happens now, and the five [stages](projects-and-board.md#route-stages) as bars |
+| `The same files` | pairs of tasks that change the [same files](#shared-files) | both titles, the files, and `Which goes first?` |
+| `Next` | the backlog, five at most, then `Show all`, which opens the route | title, and `After «{title}»` when it [waits for another task](#task-order) |
+| `Completed today` | completed since midnight | title and the pull request's number |
+| `Decided without you` | today's [decisions](#decided-itself) | what was decided, the task, the time, and `Undo` for an order |
 
 - <a id="now-permission"></a>A task that waits for a permission is answered on its row: the line says what the agent asks for, and `Allow` and `Deny` stand under it. They are the one-time answers of the task's own permission card, sent to its agent. A standing permission is given only in the task. With several requests the row shows the one asked first. A plan for approval and a request without a one-time answer keep the buttons below. The row leaves with the request; a failed answer says `Could not send the answer to the agent.`, and the buttons work again.
-- The button of any other waiting row is `Answer` or `View plan` while the task's decision card waits in the chat, and brings the card into view; `Merge…` for a pull request that is ready, and `Open PR` for one with conflicts, failed checks or requested changes, both on the pull request's page, where the [merge card](pull-requests-and-ci.md#merge-card) asks; `Open task` for the rest.
+- The button of any other waiting row is `Answer` or `View plan` while the task's decision card waits in the chat, and brings the card into view; `Merge` for a pull request that is ready, and `Open PR` for one with conflicts, failed checks or requested changes, both on the pull request's page, where the [merge card](pull-requests-and-ci.md#merge-card) asks; `Open task` for the rest.
 - A click on a row opens the task, the to-do on its list, or the sheet of a backlog task that has not started; the context menu is the task's.
 - Due to-dos count as waiting in the strip and on the phone. They come from the lists of this project while the Todo module is on.
 - With no tasks at all the list says `No tasks yet`.
 
 <a id="propose-tasks"></a>
-
 ## Several tasks on one card
 
 `propose_tasks {project?, title, tasks}` shows a split of the work on one card (`tasks`), up to 12 tasks, and waits for the person as `create_task` does. `project` is needed in the chat of all projects only.
@@ -88,7 +82,6 @@ What the project is doing, from the task model and the pull request list the win
 - Then the card is titled with the split, and a row opens its task or says `Not created` or `Could not create`. The agent hears which are which.
 
 <a id="task-order"></a>
-
 ## Order of tasks
 
 A backlog task can start by itself once another task of its project is completed, by the person or by [the merge of its pull request](tasks.md#merge-completes). `task.after` holds the first task's id and title.
@@ -99,7 +92,6 @@ A backlog task can start by itself once another task of its project is completed
 - `TaskOrder` (`main/task-order.ts`) looks when a task is completed, when an order changes and when the app starts. The start goes through the [launch queue](tasks.md#launch-queue). When the first task is gone or archived without being completed, only the wait ends.
 
 <a id="shared-files"></a>
-
 ## Tasks that change the same files
 
 - Two open tasks of a project that changed the same file, each in its own copy of the repo, stand in [Now](#coordinator-now) as a pair with the files' names (all paths in the tooltip). `Which goes first?` asks the coordinator about them.
@@ -107,7 +99,6 @@ A backlog task can start by itself once another task of its project is completed
 - It is read when the view opens, after the tasks change, and for each message to the coordinator.
 
 <a id="decided-itself"></a>
-
 ## Decided without you
 
 Today's decisions the person was not asked about, the newest first, five and then `Show all`, in `Now` and under the overview of all projects, where each names its project.
@@ -116,7 +107,6 @@ Today's decisions the person was not asked about, the newest first, five and the
 - Orders the coordinators set, with [`Undo`](#task-order).
 
 <a id="all-projects"></a>
-
 ## All projects
 
 `AllCoordinator.tsx`, the `Coordinator` segment of `All projects`: an overview, 860 px at most, and one more permanent chat, `coordinator-all-projects`.
@@ -124,13 +114,12 @@ Today's decisions the person was not asked about, the newest first, five and the
 - **The headline** says the main point and a sentence under it adds to it. `Updated {time}` stands over them while the words are the agent's.
 - **A row per project** on one card, waiting projects first, on `--card-wait`: the project's icon and name, how many tasks wait, are in progress and were completed today, and the main point. A project where nothing waits, runs or was completed today has no row. A click on the row opens the project's coordinator.
 - **`Due to-dos`** stand over the projects: those of every list, also without a project, with the project's name. While no project waits, the window's own headline counts them: `2 to-dos wait for you`.
-- **Buttons of a row**: for the first two tasks that wait, `Answer` or `View plan`, which open the project's coordinator at that card, `Merge #N…` or `Open PR #N` with the pull request's page, and `Open task` for the rest. A row where nothing waits has `Open project`.
+- **Buttons of a row**: for the first two tasks that wait, `Answer` or `View plan`, which open the project's coordinator at that card, `Merge #N` or `Open PR #N` with the pull request's page, and `Open task` for the rest. A row where nothing waits has `Open project`.
 - **The words** are written by the [Helper agent](agents-and-providers.md#helper-agent) in the interface language from facts the window already has: titles, states, what a task waits for, the pull request's stage. They are asked for only while the overview is open and the facts changed: three seconds after the last change and once a minute at most, never by a timer. The last text is kept, so equal facts never ask again.
 - Words that no longer fit the facts are not shown. Until new ones come, and when the agent is off, out of quota or gives nothing usable, the window says it itself: how many projects wait, and the titles of the tasks.
 - **The chat** is collapsed under the overview: the last exchange in one line with `Whole conversation`, and the composer, `Ask about any project or assign work`. A sent message or the button opens it on the right, 400 px, with `Conversation` and `Esc` in its header; in a window up to 1050 px wide it takes the overview's place. Its agent gets the tasks of every project, and `@` lists tasks and projects. It has no decision cards: they stand with their projects.
 
 <a id="while-away"></a>
-
 ## While you were away
 
 A card with what changed since the person last looked at this coordinator: tasks that began to wait first, then the completed ones, five at most and `And {n} more`. A click on a row opens the task.
@@ -140,13 +129,12 @@ A card with what changed since the person last looked at this coordinator: tasks
 - The card is made from the states of the tasks, without an agent. It stays for an hour, also after a visit to one of its tasks.
 
 <a id="coordinator-phone"></a>
-
 ## On the phone
 
 The same coordinators on the [phone](remote-access-and-mobile.md#phone): one chat, the same cards and the same lists, whichever device they are read on.
 
 - **A project** opens on three segments, `Coordinator | Tasks N | PR N`. The coordinator has the chat with its tiles until the first message, and the field; the header keeps `New task`. The address is `#/p/<project>/coordinator`.
-- **`Now`** is a card over the chat: how many tasks wait and are in progress. A tap unfolds [the list](#coordinator-now) in the chat's place, and the field stays. `Allow` and `Deny` answer a permission on the row, except while the machine is away. `Answer` and `View plan` fold it and bring the card into view, `Merge…` and `Open PR` open the task's pull request, `Show all` switches to `Tasks`.
+- **`Now`** is a card over the chat: how many tasks wait and are in progress. A tap unfolds [the list](#coordinator-now) in the chat's place, and the field stays. `Allow` and `Deny` answer a permission on the row, except while the machine is away. `Answer` and `View plan` fold it and bring the card into view, `Merge` and `Open PR` open the task's pull request, `Show all` switches to `Tasks`.
 - **Home** has two segments, `Coordinator | Tasks`. The coordinator is the [overview of all projects](#all-projects): the headline, [what changed](#while-away), the due to-dos, a card per project with the number that waits, and the decisions made without the person. A tap on a card opens the project's coordinator. A message from the field at the foot, or `Whole conversation`, opens the chat as a screen of its own, `#/coordinator`.
 - Home and each project open on the segment chosen last on this phone, `Tasks` at first.
 - **Cards.** A question and a plan are answered in place, and the answer goes to the task's agent. A split of the work is chosen and created, and an order has `Undo`. A tap on an answered decision opens its task.
@@ -154,7 +142,6 @@ The same coordinators on the [phone](remote-access-and-mobile.md#phone): one cha
 - The overview's words are written in the machine's language. A look on the phone counts as a look for [While you were away](#while-away); the app coming back to the screen is one.
 
 <a id="non-goals"></a>
-
 ## Non-goals
 
 - Writing code or merging by the coordinator.

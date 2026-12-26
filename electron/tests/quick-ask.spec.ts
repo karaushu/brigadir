@@ -544,7 +544,7 @@ test('quick question model capsule: the menu by provider, a limit, another sessi
 		await expect(panel.locator('[data-quick-session]').last()).toHaveText(
 			'New session · Claude · Fixture'
 		);
-		await expect(panel.getByRole('textbox')).toHaveAttribute('placeholder', 'Ask more…');
+		await expect(panel.getByRole('textbox')).toHaveAttribute('placeholder', 'Ask more');
 		await page.evaluate(async () => {
 			const { settings } = await window.brigadir.readSettings();
 			await window.brigadir.saveSettings({ ...settings, appearance: 'dark' });

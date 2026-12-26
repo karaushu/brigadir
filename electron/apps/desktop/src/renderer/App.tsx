@@ -491,7 +491,7 @@ export function App() {
 	/** The task left open in Tasks while Pull requests showed its board; Tasks brings it back. */
 	const taskBeforePRs = useRef<{ projectId: string; id: string | null } | null>(null);
 	const [route, setRoute] = useState(location.hash);
-	// spec/settings-modules-and-onboarding#intro: the intro opens on the first start (no onboarding recorded) and from Brigadir ▸ Show the intro again…
+	// spec/settings-modules-and-onboarding#intro: the intro opens on the first start (no onboarding recorded) and from Brigadir ▸ Show the intro again
 	const [intro, setIntro] = useState(false);
 	useEffect(() => {
 		void window.brigadir
@@ -510,7 +510,7 @@ export function App() {
 			remotePart?: RemotePart;
 			module?: 'slack';
 		}>({});
-	// spec/remote-access-and-mobile#module-and-settings: remote access — its settings (spec/settings-modules-and-onboarding#module-settings-popup: the Remote access popup of Settings ▸ Modules) with a dialog, File ▸ Connect…, the chip, the cover and the notices.
+	// spec/remote-access-and-mobile#module-and-settings: remote access — its settings (spec/settings-modules-and-onboarding#module-settings-popup: the Remote access popup of Settings ▸ Modules) with a dialog, File ▸ Connect, the chip, the cover and the notices.
 	const [connect, setConnect] = useState<{ machine?: string; pair?: boolean } | null>(null),
 		[remoteChipWidth, setRemoteChipWidth] = useState(0);
 	const openRemoteSettings: OpenRemoteSettings = (dialog, part) => {
@@ -735,14 +735,14 @@ export function App() {
 		setNewBacklog(backlog);
 		setNewProject(id);
 	};
-	/** spec/notifications-slack-notes-and-schedules#schedules: `New schedule…`, the section's «+» and its empty state — the sheet on When = Repeat. */
+	/** spec/notifications-slack-notes-and-schedules#schedules: `New schedule`, the section's «+» and its empty state — the sheet on When = Repeat. */
 	const newSchedule = (projectId?: string) => {
 		const id = projectId ?? activeProject?.id ?? workspace?.projects[0]?.id;
 		if (!id) return;
 		showNew(id);
 		setNewWhen('repeat');
 	};
-	/** spec/notifications-slack-notes-and-schedules#schedules: a task's `Repeat…` — a copy of it on When = Repeat. */
+	/** spec/notifications-slack-notes-and-schedules#schedules: a task's `Repeat` — a copy of it on When = Repeat. */
 	const repeatTask = (source: AgentTask) => {
 		showNew(source.projectId);
 		setDuplicateSource(source);
@@ -757,7 +757,7 @@ export function App() {
 		setNewBacklog(true);
 		setNewProject(task.projectId);
 	};
-	// spec/tasks#agent-created-tasks: «Open in the sheet…» on the card of a task the agent proposed.
+	// spec/tasks#agent-created-tasks: «Open in the sheet» on the card of a task the agent proposed.
 	const proposalTask = (task: AgentTask, proposal: TaskProposal) => {
 		setDuplicateSource(undefined);
 		setRescheduling(undefined);
@@ -1080,7 +1080,7 @@ export function App() {
 				if (action === 'knowledge') setKnowledgeProject(id);
 				// spec/pull-requests-and-ci#review-notes
 				if (action === 'review-notes') openReviewNotes(id);
-				// spec/sidebar#project-groups: «Project icon…» opens the same picker as the icon, anchored to the group's icon.
+				// spec/sidebar#project-groups: «Project icon» opens the same picker as the icon, anchored to the group's icon.
 				if (action === 'icon') {
 					const button = document.querySelector<HTMLElement>(
 						`[data-project-icon-button="${CSS.escape(id)}"]`
@@ -1128,7 +1128,7 @@ export function App() {
 			}),
 		[load]
 	);
-	// spec/browser-and-simulator#simulator: «Commands…» in the simulator column opens the Commands tab of Search Everywhere.
+	// spec/browser-and-simulator#simulator: «Commands» in the simulator column opens the Commands tab of Search Everywhere.
 	useEffect(() => {
 		const open = (event: Event) => {
 			if (
@@ -1213,7 +1213,7 @@ export function App() {
 				if (action === 'open-project') addProject();
 				if (action === 'close-task') useWorkspace.setState({ selectedTask: null });
 				if (action === 'archive') setArchiveWindow({ projectId: null });
-				// spec/tasks#branch-cleanup: View ▸ Clean up branches… opens the window on Branches.
+				// spec/tasks#branch-cleanup: View ▸ Clean up branches opens the window on Branches.
 				if (action === 'branch-cleanup') setArchiveWindow({ projectId: null, view: 'branches' });
 				// spec/sidebar#section-rail: ⌃⌘3 opens Notes; on the Notes screen it hides and shows the sidebar, like the other sections.
 				if (action === 'notes' && useWorkspace.getState().appearance.modules.notes) {
@@ -1239,7 +1239,7 @@ export function App() {
 					useWorkspace.getState().appearance.modules.commands
 				)
 					useCommandEditor.getState().open({ projectId: activeProject.id, command: null, task });
-				// spec/notifications-slack-notes-and-schedules#schedules: ⌃⌘4 opens Schedules (again — hides and shows the sidebar); File ▸ New schedule… the sheet.
+				// spec/notifications-slack-notes-and-schedules#schedules: ⌃⌘4 opens Schedules (again — hides and shows the sidebar); File ▸ New schedule the sheet.
 				if (action === 'schedules' && useWorkspace.getState().appearance.modules.schedules) {
 					if (useWorkspace.getState().schedules) setSidebarHidden((value) => !value);
 					else openSchedules();
@@ -1869,7 +1869,7 @@ export function App() {
 																	</h3>
 																	{project.iconPicking && (
 																		<span className={styles.projectPickingText} data-icon-picking>
-																			{t(locale, 'Picking an icon…')}
+																			{t(locale, 'Picking an icon')}
 																		</span>
 																	)}
 																	{!project.iconPicking && (
@@ -1939,7 +1939,7 @@ export function App() {
 												<div className={styles.leadRow} data-quiet>
 													<button className={styles.leadRowButton} onClick={addProject}>
 														<Glyph name="folder-plus" size={16} />
-														{t(locale, 'Add a project…')}
+														{t(locale, 'Add a project')}
 													</button>
 												</div>
 											</div>
@@ -2255,7 +2255,7 @@ export function App() {
 											<Button
 												appearance="primary"
 												onClick={() => (activeProject ? showNew(activeProject.id) : addProject())}>
-												{t(locale, activeProject ? 'New task' : 'Open a project…')}
+												{t(locale, activeProject ? 'New task' : 'Open a project')}
 											</Button>
 										</EmptyState>
 									)}

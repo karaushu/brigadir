@@ -80,7 +80,7 @@ export function RunFeedback({
 					)
 				)}
 				<Button variant="ghost" onClick={() => setStep('say')}>
-					{t(locale, 'Not right…')}
+					{t(locale, 'Not right')}
 				</Button>
 			</span>
 		);
@@ -115,7 +115,7 @@ export function RunFeedback({
 					{t(locale, 'Cancel')}
 				</Button>
 				<Button type="submit" appearance="primary" disabled={busy || !text.trim()}>
-					{t(locale, busy ? 'Thinking…' : step === 'say' ? 'Propose a rule' : 'Save rule')}
+					{t(locale, busy ? 'Thinking' : step === 'say' ? 'Propose a rule' : 'Save rule')}
 				</Button>
 			</span>
 		</form>

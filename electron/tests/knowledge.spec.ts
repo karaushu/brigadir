@@ -228,7 +228,7 @@ test('project knowledge mines real questions, reviews before writes, preserves e
 		expect(await readFile(join(repo, 'CLAUDE.md'), 'utf8')).toBe('Existing instruction\n');
 		await card.getByRole('button', { name: 'Reject', exact: true }).first().click();
 		await expect(card).toHaveCount(0);
-		await choose(app, 'Project knowledge…');
+		await choose(app, 'Project knowledge');
 		await project.click({ button: 'right' });
 		const sheet = page.getByRole('dialog', { name: 'Project knowledge', exact: true });
 		await expect(sheet).toContainText('How do we run the tests?');

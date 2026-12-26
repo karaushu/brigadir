@@ -19,9 +19,10 @@ review and a list of what was decided without them.
 | Custom | `custom` | `Your own choices in Settings.`                                  | `Власний` · `Твій вибір у налаштуваннях.`                                     |
 
 - **The default is Off:** the product as it is without autonomy.
-- **Two places hold a level.** The global level (`autonomy.level` in Settings) and the task's own (`task.autonomy`,
-  `null` = follow the global one). A task's level is its own level when set, else the global one. There is no
-  project level.
+- **Three places hold a level.** The global level (`autonomy.level` in Settings), a [project's](#project-level)
+  (`autonomy.projects`) and the task's own (`task.autonomy`, `null` = follow). A task's level is its own when set, else its
+  project's when set, else the global one. Below, «the global level» of a task is the one it follows: its project's or the
+  global.
 - **Custom** is the global [table](#settings) as the person edited it. A task set to Custom reads that table; there is
   no table per task.
 - **A change applies to running tasks.** A change of the global level reaches every task that follows it, running ones
@@ -73,7 +74,7 @@ ends `passed`, or `accepted` by the arbiter. It sends the option `Approve plan` 
 - A plan with no plan review — `Plan review` is `Off`, or no reviewer is available, or the review was stopped — waits
   for the person: a plan nobody else read is not approved by the host. The first such presentation after an approval
   journals `plan goes to you · no plan review` ([Rows](#rows)).
-- A plan the person answered meanwhile (`Plan further…`, edits, chat) is the person's: the host approves only a
+- A plan the person answered meanwhile (`Plan further`, edits, chat) is the person's: the host approves only a
   presentation the person has not answered.
 - The folded card reads `The plan is approved by Brigadir · <mode>`.
 - **Brigadir's plan does not call the person.** While the host may still approve a presentation — its plan review is
@@ -257,7 +258,7 @@ The [agent of a PR](pull-requests-and-ci.md#pr-agent) leaves each finding of a r
 the pull request at once ([Comments in the PR](pull-requests-and-ci.md#review-posting)); every other comment stays a
 draft of the person's review, as at Off. A [PR reviewer](bots.md#pr-reviewer-review) can further restrict direct posting.
 
-- **The level** is the global one: the agent of a PR has no level of its own. It is read
+- **The level** is its project's, else the global one: the agent of a PR has no level of its own. It is read
   at each `pr_comment`, so a change applies to the next comment. The agent reads no other point and gets no autonomy lines in its brief:
   the tool's answer tells the agent where each comment went.
 - **The stop list** does not hold these comments back: `Comment on or review pull requests and issues` is for tasks
@@ -514,7 +515,8 @@ A decision is a service row (`gauge` glyph) at the place of the point it answers
   a resumed session with nothing kept and no system prompt that carried the brief gets the brief's autonomy lines with
   its next prompt, above Off.
 - **One command changes a level** (`setAutonomy` of the bridge): with a task, that task's own level (`null` follows the
-  global one) — through its host, or into `task.json` and its journal while no host runs; without one, the global level.
+  level above it) — through its host, or into `task.json` and its journal while no host runs; with a project, that
+  project's (`null` follows the global one); without either, the global level.
   A crew member's task has no level to change.
 - **The journal** gets `autonomy.level` `{level | null, by: person, scope: task | global}` on the task when its own level
   changes, and on each following task when the global level changes while the task runs (its host is up). A task created
@@ -565,7 +567,7 @@ the person's checkout.
   (`ui/PopupClose`); one list of the levels — a 16 px `gauge` glyph at the level's needle, the name (13 / 500) and its
   line (12 / 17 `--fg2`), a tick on the chosen one; `Custom` is listed only when the table was edited. Rows hover whole;
   Up/Down move, Enter picks. A pick applies at once and closes the popover. Footer: `Applies to running tasks too.`
-  (11.5 `--fg3`) and `Customize…`, which opens Settings ▸ Autonomy.
+  (11.5 `--fg3`) and `Customize`, which opens Settings ▸ Autonomy.
 - **The glyph `gauge`** is a drawing of its own in `ui/Glyph.tsx`: an arc of 250° with a needle, drawn at any share.
 - The tile is in every section and layout; it has no count or dot.
 
@@ -584,6 +586,18 @@ the person's checkout.
   have none); it stays when the level changes. A change adds a row `autonomy <level> · from now on`. The sidebar card
   shows nothing.
 
+<a id="project-level"></a>
+
+## A project's level
+
+- **Where it is set.** The [project's context menu](sidebar.md#project-menu) has `Autonomy` with radio items: first `As for all projects · <global level>`,
+  then the levels, Custom when the table exists. Settings ▸ Autonomy has the same choice for every open project in the
+  card `Projects`.
+- **Who follows it.** Every task of the project without a level of its own, running ones included, and the
+  [comments of a PR's agent](#pr-comments). `As in Settings · <level>` of a task names the level it gets from its project.
+- Custom of a project reads the one global [table](#settings); the stop list is the same for all.
+- A project without a git repository has no Medium or Full ([Worktree](#worktree)): its menu shows them disabled.
+
 <a id="settings"></a>
 
 ## Settings ▸ Autonomy
@@ -593,6 +607,7 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 | Card             | Rows                                                                                                    |
 | ---------------- | ------------------------------------------------------------------------------------------------------- |
 | `Level`          | segments `Off · Light · Medium · Full` across the page without a card, `Custom` while the table is edited, and the level's line under them |
+| `Projects`       | one row per open project: its name and a popup with its [level](#project-level); no card without projects |
 | `Decision points` | one row per [point](#points): its name, and a popup of its choices (`You`, `Brigadir`, `Agent`, `Arbiter`) showing the chosen level's answer |
 | `Stop list`      | one row per entry: its text, editable in place, and its [`Ask`](#stop-ask) switch at the end; `Delete` on the row's hover. An entry the host does not [hold](#stop-guard), with `Ask` on, reads `Instruction only` before the switch. Under the card: `Brigadir holds common commands for these actions until you answer. Scripts and unusual commands can pass.` At the end of the title's line: `Restore defaults` (the defaults, every switch on), `Add entry` (switch on) |
 
@@ -609,9 +624,10 @@ A settings section of its own (`autonomy`, glyph `gauge`), after `Agents`.
 | `autonomy.level`   | `off` \| `light` \| `medium` \| `full` \| `custom`; `off`                                     |
 | `autonomy.custom`  | an object with every `point` and its answer (`you`, `host`, `agent`, `arbiter`), or `null` before the first edit; `null`. A point missing from the object reads as `you` |
 | `autonomy.stopList` | 0–32 entries `{text, ask}`: `text` 1–200 characters, `ask` a boolean; the eleven defaults, `ask: true` |
+| `autonomy.projects` | an object of project id → level; no key — the project follows `autonomy.level` |
 | `task.autonomy`    | a level or `null` (follows the global one); `null`                                            |
 
-- `settings.json` holds the three `autonomy.*` fields (sorted keys, schema version, rule 10); a missing field reads as
+- `settings.json` holds the four `autonomy.*` fields (sorted keys, schema version, rule 10); a missing field reads as
   its default. The stop list is plain JSON the person may edit by hand; the next read takes it, keeping its
   entries' text on one line each, trimmed, cut at 200 characters, the first 32; an entry written as a plain string,
   or without `ask`, reads as `ask: true`.

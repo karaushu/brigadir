@@ -8,7 +8,7 @@ A project is a folder on disk together with every git root found under it. A tas
 - A **project** (`Project` in `packages/core/src/workspace.ts`) has `id`, `name` and `path`, plus project-level data: `icon`, `iconPick`, `commands`, `simulator`, `pullRequestBases`, `formatter` and `reviewNotes` ([Project review notes](pull-requests-and-ci.md#review-notes)). Its data lives in `~/.brigadir/projects/<id>/` (`project.json`, `workspace.json`, `knowledge.json`, `icon.png`).
 - The unit of work is a set of **repos** (internally `Scope`, `scopeId`, `scopes`), not a single repository. The UI always says `Repo` / `Repos` (`1 repo`, `2 repos`). The internal names stay in IPC, JSON and JSONL for compatibility.
 - The project title shows the path with only the current user's home directory shortened to `~`, and the full path goes in a tooltip. Stored paths are never shortened. Desktop adds `homeDirectory` to the workspace snapshot only for display.
-- `Add a project…` is the last row of the sidebar's project list. The project context menu has `New task`, `Coordinator` ([its view](coordinator.md#coordinator-view)), `Open main tree`, `Project knowledge…`, `Project icon…`, `Review notes…`, `Reveal in Finder`, `Copy path` and `Remove project…`. `Remove project…` moves the project's data folder to the Trash.
+- `Add a project` is the last row of the sidebar's project list. The project context menu has `New task`, `Coordinator` ([its view](coordinator.md#coordinator-view)), `Open main tree`, `Project knowledge`, `Project icon`, `Review notes`, `Reveal in Finder`, `Copy path` and `Remove project`. `Remove project` moves the project's data folder to the Trash.
 
 <a id="repo-discovery"></a>
 ### Discovery
@@ -68,8 +68,8 @@ Rules:
 - "Writes but hidden" and "visible but read-only" do not exist. A verifier that must not write takes the same repos as its parent, and the host refuses its writes because of its role (`checks: true`), not because of its repo set. See [Crew](crew.md).
 - Locks equal the task's selected git repos (`launch-locks.ts`), so a conflict shows up when the chip is picked, not after start.
 - The unreviewed-changes dot counts only selected repos. Writes into an unselected repo surface as `scope.violation`, which is a different signal.
-- The selection UI is a row of chips in the launch sheet: an unselected repo shows as `+ name`, a selected one as `× name`, and `Add folder…` ends the row. See [Tasks](tasks.md).
-- The task's Repos panel keeps one menu item per row, `Add to the task` or `Remove from the task…`. While the agent runs, the item is disabled with the reason `Stop the task before changing its repos.` A repo outside the task shows a lock mark labelled `Outside the task` and no `+N −M`. See [Sidebar](sidebar.md).
+- The selection UI is a row of chips in the launch sheet: an unselected repo shows as `+ name`, a selected one as `× name`, and `Add folder` ends the row. See [Tasks](tasks.md).
+- The task's Repos panel keeps one menu item per row, `Add to the task` or `Remove from the task`. While the agent runs, the item is disabled with the reason `Stop the task before changing its repos.` A repo outside the task shows a lock mark labelled `Outside the task` and no `+N −M`. See [Sidebar](sidebar.md).
 - `Files` panel visibility follows `inTask`.
 
 <a id="selection-compat"></a>
@@ -96,7 +96,7 @@ A task can include a folder outside the project root:
 | No git | No tree, so no snapshot, checkpoint, `+N −M`, change list, lock, review or attribution. The chip carries the tail `no git`. The manifest gives it `writable: false` and the host write policy refuses writes to it. |
 | Folder missing | The entry stays with `available: false`, and the row reads `Folder unavailable`. It takes no lock, gives no diff and is not passed to the agent. The task does not fail. Only the person removes the entry. A repo under the root that is missing fails the launch instead (`A selected repo is unavailable`). |
 | Worktree isolation | An external repo is not copied into the worktree. An isolated task works on it in place and takes a normal lock on it. |
-| Deselecting | Deselecting removes the folder from the task: the row disappears and the folder is no longer snapshotted or watched. Adding it again uses `Add folder…`. A repo under the root stays listed as unselected. |
+| Deselecting | Deselecting removes the folder from the task: the row disappears and the folder is no longer snapshotted or watched. Adding it again uses `Add folder`. A repo under the root stays listed as unselected. |
 | Launch revalidation | `resolve()` rechecks every outside folder's path and id at launch. |
 | Content | The app never reads or injects the folder's contents. The manifest gets its path, name, kind and access, like any repo. |
 
@@ -105,7 +105,7 @@ The launch sheet lists only the repos under the project root and the folders add
 <a id="folders-mid-task"></a>
 ### Adding a folder to a running task
 
-- **Person**: `Add folder…` is the last row of the task's Repos panel (IPC `scopes:add-folder`) and is not shown for the main tree. It opens the system folder picker (`Add a folder from {machine}`) and works while the agent is running. A failure shows a toast with `Retry`.
+- **Person**: `Add folder` is the last row of the task's Repos panel (IPC `scopes:add-folder`) and is not shown for the main tree. It opens the system folder picker (`Add a folder from {machine}`) and works while the agent is running. A failure shows a toast with `Retry`.
 - **Agent**: the MCP tool `add_folder` takes an absolute path. The host refuses missing paths and paths inside the project, and answers `The folder is already in the task.` when the folder is already there. Otherwise main describes the folder and a permission card asks `Add <name> to the task` (with ` · read only` for a `folder`), with `Allow` and `Deny`. Both kinds ask. The tool returns `added`, `name`, `path` and `writable`.
 - The folder joins the task at once: diff, lock (for in-place tasks), write policy and the repo manifest that goes with the next prompt. ACP roots change at the next turn boundary: before the next prompt the host reconnects the adapter with `session/load` and the new `additionalDirectories`. In `Terminal` mode the folder goes into the next prompt's `additionalContext` and the CLI keeps running.
 - A git repo that another task holds locked is not added. A folder is removed through its row's menu, and only while the agent is stopped.
@@ -282,7 +282,7 @@ The team's cards drag. Main validates the task key and the move (`Boards.move`, 
 
 `BoardCard` (`renderer/ProjectBoard.tsx`), the card of the [team](#team).
 
-1. **State line**: the type glyph (helmet or `person`) with the live worker count, the status icon and label, the unread dot, and hover actions. Labels: `Not started`, `Backlog` (a backlog task that has started before), `Queued`, `Preparing…`, `Working`, `Needs you`, `Turn completed`, `Stopped`, `Error`, `Rate limited`, `Completed`. The label stays on one line.
+1. **State line**: the type glyph (helmet or `person`) with the live worker count, the status icon and label, the unread dot, and hover actions. Labels: `Not started`, `Backlog` (a backlog task that has started before), `Queued`, `Preparing`, `Working`, `Needs you`, `Turn completed`, `Stopped`, `Error`, `Rate limited`, `Completed`. The label stays on one line.
 2. **Title**: up to two lines, ending in an ellipsis.
 3. **Description**: the start of the prompt, at most two lines. It is hidden when it equals the title. Empty lines are not reserved.
 4. **Model and effort chips**: `Chip` S with the provider mark (Claude in `--providerClaude`, OpenAI for Codex) and the provider's names (`modelName`, `effortName`).
@@ -295,7 +295,7 @@ Hover lights the frame across the whole card and shows a grab cursor. Hover acti
 | --- | --- |
 | `Edit task` | `backlog` tasks that have not started. Opens the same launch sheet, filled in and titled `Edit task`. Saving rewrites the existing `task.json`; a prompt already sent can never be edited. Clicking such a card does the same. |
 
-Deleting a completed task is done from the context menu or the Archive window, not the board. The main channels `board:delete` and `board:clear` still exist, and the latter opens a dialog that names the count, crew workers (`Crew workers are deleted too: {n}.`) and uncommitted worktree files. The UI does not call them. `Archive the list` opens `Archive the list… N tasks` (`Archive hides the tasks and deletes nothing.`) and archives every task in the column that can be archived, workers only together with their foreman. See [Tasks](tasks.md).
+Deleting a completed task is done from the context menu or the Archive window, not the board. The main channels `board:delete` and `board:clear` still exist, and the latter opens a dialog that names the count, crew workers (`Crew workers are deleted too: {n}.`) and uncommitted worktree files. The UI does not call them. `Archive the list` opens `Archive the list N tasks` (`Archive hides the tasks and deletes nothing.`) and archives every task in the column that can be archived, workers only together with their foreman. See [Tasks](tasks.md).
 
 <a id="card-options"></a>
 ### Model and effort from the card
@@ -351,7 +351,7 @@ Brigadir notices when agents in **different tasks** ask the person the same ques
 <a id="knowledge-card"></a>
 ### Proposal card
 
-- The strip sits under the screen's toolbar in both views, for a single project's Tasks section, and not on `All projects`. With proposals present, the toolbar shows a knowledge button with their count. Clicking it expands the first card. Its context menu, and the project context menu's `Project knowledge…`, open `Rejected proposals` (a sheet with `Restore`, S buttons).
+- The strip sits under the screen's toolbar in both views, for a single project's Tasks section, and not on `All projects`. With proposals present, the toolbar shows a knowledge button with their count. Clicking it expands the first card. Its context menu, and the project context menu's `Project knowledge`, open `Rejected proposals` (a sheet with `Restore`, S buttons).
 - A card is `--card`, radius 14, `--card-shadow`; its head 12 / 12 / 12 / 14 px in with the `--fg2` glyph, the title 13.5 / 600, the question 12.5 `--fg2`, the note 12 `--fg3`. Expanded, `Show text` turns into an accent-soft `Collapse` and the body stands 42 px in, parts 10 px apart. The rejected proposals and the file dialog are the shared dialog (`ui/ModalDialog`), the rows 44 px between half-pixel hairs.
 - **Collapsed**: `Repeated question · N tasks`, the question, the line `Add the answer to the project instructions so future tasks can use it.`, then `Show text`, `Reject` and `Add`. `Add` on a collapsed card expands it and never writes blind.
 - **Expanded**:
@@ -379,12 +379,12 @@ The project icon (`Project.icon`, `packages/core/src/project-icon.ts`) appears i
 | `image` | `~/.brigadir/projects/<id>/icon.png` (square PNG, at most 512 px). `image` in `project.json` holds a 72 px PNG data URL, so snapshots and remote windows never read the file. `by: agent` means Codex drew it. |
 
 - **Automatic pick**: for a project without an icon, the hint model gets the name, the `package.json` `description` and the first README line as material, not as instructions, and returns a Lucide name, colour, reason and suggestions (`iconPick`, 30 s timeout). If it fails it falls back to a monogram in the project's slot colour. Asked projects are tracked in `project-icon-asks.json`. A background pick never replaces an existing icon.
-- **Picker** (`Project icon`, from `Project icon…` in the project menu or Enter on the sidebar tile): tabs `Icon` / `Monogram` / `Image`, a `Colour` choice (not on `Image`) and `Reset to monogram`. Every choice saves at once.
+- **Picker** (`Project icon`, from `Project icon` in the project menu or Enter on the sidebar tile): tabs `Icon` / `Monogram` / `Image`, a `Colour` choice (not on `Image`) and `Reset to monogram`. Every choice saves at once.
   - `Icon`: the agent's pick with its reason and `Pick again`, `Search icons` over names and tags, `Suggested`, `All icons`.
-  - `Image`: `Your image` (or `Drawn by Codex`) as a 36 px tile with `Or drag or paste it` and `Choose file…`. Drag onto the tab or `⌘V` also works. An existing `icon.png` stays offered after switching to another icon, and clicking the tile brings it back. Then `Generate with Codex` with an optional `What should it show?` field (`Enter` also generates) and `Generate`, which shows a spinner and `Generating…`; the result becomes the icon at once. Last comes `Found in the repo`. A read failure shows `Could not use this image.`.
+  - `Image`: `Your image` (or `Drawn by Codex`) as a 36 px tile with `Or drag or paste it` and `Choose file`. Drag onto the tab or `⌘V` also works. An existing `icon.png` stays offered after switching to another icon, and clicking the tile brings it back. Then `Generate with Codex` with an optional `What should it show?` field (`Enter` also generates) and `Generate`, which shows a spinner and `Generating`; the result becomes the icon at once. Last comes `Found in the repo`. A read failure shows `Could not use this image.`.
 - **Image pipeline**: the renderer decodes the image with `<img>` (PNG, JPEG, GIF, WebP, SVG, AVIF, BMP, ICO), crops it to a centered square of at most 512 px and encodes PNG. Main receives only PNG bytes (`setProjectImageIcon`, ≤ 8 MB), re-encodes them through `nativeImage` and writes `icon.png` plus the 72 px thumbnail. Bytes rather than a path, so a remote window works the same way. Copying makes the icon independent of the original file.
 - **Generation**: `codex exec --json --ephemeral --skip-git-repo-check -s read-only --enable image_generation` runs in the helper directory with stdin closed and a 3-minute limit. The English prompt asks for a square app icon with one simple centred symbol, a solid background and no text, built from the name, `description`, README line and the person's hint. Main takes `thread_id` from `thread.started`, and after `turn.completed` it reads the newest PNG in `$CODEX_HOME/generated_images/<thread_id>/`, stores it and removes that directory. If Codex is turned off, missing from PATH or out of its weekly window, the toast is `Codex is not available.`. Other failures show `Could not generate an icon.`.
-- `Reset to monogram` keeps `icon.png`. A new image or generation overwrites it. `Remove project…` sends it to the Trash with the project. A paired phone client cannot change icons.
+- `Reset to monogram` keeps `icon.png`. A new image or generation overwrites it. `Remove project` sends it to the Trash with the project. A paired phone client cannot change icons.
 
 <a id="later"></a>
 ## Later

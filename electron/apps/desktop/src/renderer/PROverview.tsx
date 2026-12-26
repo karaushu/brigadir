@@ -130,7 +130,7 @@ export function PROverview({
 		),
 		after = mergeSha ? mergedState(ci, locale) : null;
 	// Every hook stands above the early return: a hook after it threw React #310 when the PR was read after the first render.
-	// The header gives way when its words no longer fit beside a title of 120 px (measured): «Start review» and «Merge PR…» become
+	// The header gives way when its words no longer fit beside a title of 120 px (measured): «Start review» and «Merge PR» become
 	// glyphs, the title ends in «…».
 	const fit = useFitRow(
 			[locale, detail?.summary.state, tab, review.drafts.length > 0],
@@ -164,7 +164,7 @@ export function PROverview({
 							<Skeleton widths={[94, 86, 60]} />
 							<Skeleton widths={[40, 88, 70]} />
 							<Skeleton widths={[36, 76, 52]} />
-							<LoadingStatus label={t(locale, 'Reading the PR from GitHub…')} under delay={0} />
+							<LoadingStatus label={t(locale, 'Reading the PR from GitHub')} under delay={0} />
 						</div>
 					</Delayed>
 				)}
@@ -671,7 +671,7 @@ function afterLine(locale: Locale, after: NonNullable<ReturnType<typeof mergedSt
 }
 /** «Потрібне 1 схвалення», «Потрібні 2 схвалення», «Потрібно 5 схвалень». */
 /**
- * spec/pull-requests-and-ci#merge-card: the Merge card says in words what keeps «Merge PR…» off — the same `mergeBlock` — and a draft is taken out
+ * spec/pull-requests-and-ci#merge-card: the Merge card says in words what keeps «Merge PR» off — the same `mergeBlock` — and a draft is taken out
  * of draft here. Conflicts come first, then the reason; a PR GitHub lets merge has one line.
  */
 function MergeCard({
@@ -814,7 +814,7 @@ function MergeCard({
 							onClick={() => {
 								void ready();
 							}}>
-							{t(locale, busy ? 'Working…' : 'Ready for review')}
+							{t(locale, busy ? 'Working (action)' : 'Ready for review')}
 						</Button>
 					)}
 				</>
@@ -830,7 +830,7 @@ function MergeCard({
 							onClick={() => {
 								void approve();
 							}}>
-							{t(locale, approving ? 'Working…' : 'Approve workflows to run')}
+							{t(locale, approving ? 'Working (action)' : 'Approve workflows to run')}
 						</Button>
 					)}
 				</>
@@ -838,7 +838,7 @@ function MergeCard({
 		</section>
 	);
 }
-/** spec/pull-requests-and-ci#merge, spec/appearance#evolution-redesign: why «Merge PR…» is off, in words — or what it does; the same `mergeBlock` as the Merge card. */
+/** spec/pull-requests-and-ci#merge, spec/appearance#evolution-redesign: why «Merge PR» is off, in words — or what it does; the same `mergeBlock` as the Merge card. */
 export function mergeWhy(detail: PullRequestDetail, locale: Locale) {
 	const block = mergeBlock(detail),
 		base = detail.summary.base;
@@ -849,9 +849,9 @@ export function mergeWhy(detail: PullRequestDetail, locale: Locale) {
 const prConflicting = (detail: PullRequestDetail) =>
 	detail.mergeable === 'CONFLICTING' || detail.mergeState === 'DIRTY';
 /**
- * spec/pull-requests-and-ci#merge, spec/appearance#evolution-redesign: «Merge PR…» of the Overview header and the
+ * spec/pull-requests-and-ci#merge, spec/appearance#evolution-redesign: «Merge PR» of the Overview header and the
  * dock of the Code tab — one control (rule 17). Off with the reason in its tooltip while GitHub does not let merge; a merged or
- * closed PR shows its state instead (spec/pull-requests-and-ci#merge); narrow — the glyph with the name in the tooltip. With `resolve` a conflict puts the amber `Resolve conflicts… ▾` of the Merge card in its place (spec/pull-requests-and-ci#resolve-conflicts, spec/appearance#evolution-redesign).
+ * closed PR shows its state instead (spec/pull-requests-and-ci#merge); narrow — the glyph with the name in the tooltip. With `resolve` a conflict puts the amber `Resolve conflicts ▾` of the Merge card in its place (spec/pull-requests-and-ci#resolve-conflicts, spec/appearance#evolution-redesign).
  */
 export function MergeControl({
 	task,
@@ -873,7 +873,7 @@ export function MergeControl({
 	const pr = detail.summary,
 		block = mergeBlock(detail),
 		why = mergeWhy(detail, locale);
-	// spec/pull-requests-and-ci#merge: a merged or closed PR shows its state where «Merge PR…» stood, not a disabled button.
+	// spec/pull-requests-and-ci#merge: a merged or closed PR shows its state where «Merge PR» stood, not a disabled button.
 	if (pr.state === 'MERGED' || pr.state === 'CLOSED')
 		return (
 			<span className={styles.stateChip} data-state={pr.state} data-merge-state>
@@ -902,7 +902,7 @@ export function MergeControl({
 			{narrow ? (
 				<IconButton
 					data-merge
-					label={t(locale, 'Merge PR…')}
+					label={t(locale, 'Merge PR')}
 					hint={title}
 					disabled={Boolean(block)}
 					onClick={() => setMerging(true)}>
@@ -910,7 +910,7 @@ export function MergeControl({
 				</IconButton>
 			) : (
 				<Button data-merge disabled={Boolean(block)} title={title} onClick={() => setMerging(true)}>
-					{t(locale, 'Merge PR…')}
+					{t(locale, 'Merge PR')}
 				</Button>
 			)}
 			{merging && (
@@ -934,7 +934,7 @@ export function MergeControl({
 /** spec/pull-requests-and-ci#resolve-conflicts: the way the main part runs; a choice in the menu runs it and stays for this window. spec/appearance#evolution-redesign: the dialog first. */
 let resolveHow: 'agent' | 'manual' = 'manual';
 /**
- * spec/pull-requests-and-ci#resolve-conflicts, spec/appearance#evolution-redesign: `Resolve conflicts… ▾` under «Conflicts with <base>»: the base is merged into the PR branch in that
+ * spec/pull-requests-and-ci#resolve-conflicts, spec/appearance#evolution-redesign: `Resolve conflicts ▾` under «Conflicts with <base>»: the base is merged into the PR branch in that
  * branch's task, which opens on the Conflicts dialog; or the agent resolves. Without a push into the PR branch the card says why.
  */
 function ResolveConflictsButton({
@@ -1027,12 +1027,12 @@ function ResolveConflictsButton({
 			}>
 			{how === 'agent' && <Glyph name="generate" size={11} />}
 			{busy ? (
-				t(locale, 'Working…')
+				t(locale, 'Working (action)')
 			) : short ? (
 				t(locale, 'Resolve (conflict)')
 			) : (
 				<>
-					<span className={styles.wide}>{t(locale, 'Resolve conflicts…')}</span>
+					<span className={styles.wide}>{t(locale, 'Resolve conflicts (action)')}</span>
 					<span className={styles.narrow}>{t(locale, 'Resolve (conflict)')}</span>
 				</>
 			)}
@@ -1216,8 +1216,8 @@ function ThreadEntry({
 				{composing ? (
 					<div className={styles.inline}>
 						<TextArea
-							aria-label={t(locale, 'Reply…')}
-							placeholder={t(locale, 'Reply…')}
+							aria-label={t(locale, 'Reply (action)')}
+							placeholder={t(locale, 'Reply (action)')}
 							value={replying}
 							autoFocus
 							onChange={(event) => setReplying(event.target.value)}
@@ -1373,11 +1373,11 @@ function Composer({
 					className={styles.field}
 					aria-label={t(
 						locale,
-						to === 'agent' ? 'Ask the agent about this PR…' : 'Comment on this PR…'
+						to === 'agent' ? 'Ask the agent about this PR' : 'Comment on this PR'
 					)}
 					placeholder={t(
 						locale,
-						to === 'agent' ? 'Ask the agent about this PR…' : 'Comment on this PR…'
+						to === 'agent' ? 'Ask the agent about this PR' : 'Comment on this PR'
 					)}
 					value={text}
 					disabled={busy}
@@ -1495,7 +1495,7 @@ function MergeDialog({
 									setFailed(t(locale, 'GitHub did not merge the PR. The dialog stays open.'));
 							});
 						}}>
-						{t(locale, busy ? 'Working…' : 'Merge')}
+						{t(locale, busy ? 'Working (action)' : 'Merge')}
 					</Button>
 				</>
 			}>

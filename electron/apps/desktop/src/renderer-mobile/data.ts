@@ -1,6 +1,6 @@
 /**
  * spec/remote-access-and-mobile#phone-app: what the phone keeps in step with the machine — the workspace (re-read after the same session events
- * as the computer's sidebar), the quota, the link (a ping every 10 s; a drop is «підключення…», 5 s later «недоступна»).
+ * as the computer's sidebar), the quota, the link (a ping every 10 s; a drop is «підключення», 5 s later «недоступна»).
  */
 import { useEffect } from 'react';
 import { onSessionEvent } from '../renderer/session-events';

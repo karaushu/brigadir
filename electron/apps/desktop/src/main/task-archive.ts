@@ -19,7 +19,7 @@ export type TaskArchivesDeps = {
 	isQueued(key: TaskKey): boolean;
 	/** Uncommitted files in the task's worktree; null without one (spec/tasks#delete-task). */
 	uncommitted(key: TaskKey): Promise<number | null>;
-	/** The same removal as «Remove worktree…»: the branch stays, `worktree-released.json` is written (spec/tasks#delete-task). */
+	/** The same removal as «Remove worktree»: the branch stays, `worktree-released.json` is written (spec/tasks#delete-task). */
 	removeWorktree(key: TaskKey): Promise<void>;
 	changed(key: TaskKey): void;
 	days(): ArchiveAfterDays;
@@ -28,7 +28,7 @@ export type TaskArchivesDeps = {
 export const autoArchiveIntervalMs = 3_600_000;
 /**
  * spec/tasks#archive: archive and restore, by hand and by the auto-archive timer. Archiving never deletes: the journal, snapshots
- * and drafts stay, a clean worktree goes the «Remove worktree…» way, a dirty one stays with its count.
+ * and drafts stay, a clean worktree goes the «Remove worktree» way, a dirty one stays with its count.
  */
 export class TaskArchives {
 	private busy = new Set<string>();

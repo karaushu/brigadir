@@ -349,7 +349,7 @@ describe('a sample of the voice (spec/voice#voice-sample)', () => {
 		expect(update).toHaveBeenCalledTimes(1);
 	});
 
-	it('while it plays: the level bars of the voice on the pressed fill, `Stop the sample`, the caption `Playing a sample…`; a click stops it', async () => {
+	it('while it plays: the level bars of the voice on the pressed fill, `Stop the sample`, the caption `Playing a sample`; a click stops it', async () => {
 		await loaded();
 		sampleIs({ kind: 'playing', voice: 'alloy' });
 		const view = await render();
@@ -361,12 +361,12 @@ describe('a sample of the voice (spec/voice#voice-sample)', () => {
 		const [bars] = walk(button.props.children);
 		expect(bars!.type).toBe(VoiceBars);
 		expect(bars!.props).toMatchObject({ size: 'sample', source: 'output' });
-		expect(view.row('Voice').props.hint).toBe('Playing a sample…');
+		expect(view.row('Voice').props.hint).toBe('Playing a sample');
 		expect(view.row('Voice').props.warning).toBe(false);
 		play(view);
 		expect(bridge.voiceSample).toHaveBeenLastCalledWith('stop', null);
 		const uk = await render(settingsWith(), 'uk');
-		expect(uk.row(t('uk', 'Voice')).props.hint).toBe(t('uk', 'Playing a sample…'));
+		expect(uk.row(t('uk', 'Voice')).props.hint).toBe(t('uk', 'Playing a sample'));
 		expect(uk.sampleButton.props.label).toBe(t('uk', 'Stop the sample'));
 	});
 

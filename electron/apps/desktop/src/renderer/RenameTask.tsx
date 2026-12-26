@@ -108,7 +108,7 @@ export function RenameDialog({
 						type="submit"
 						form={form}
 						disabled={saving || !isTaskTitle(title) || title.trim() === initial}>
-						{t(locale, saving ? 'Saving…' : 'Save')}
+						{t(locale, saving ? 'Saving' : 'Save')}
 					</Button>
 				</>
 			}>

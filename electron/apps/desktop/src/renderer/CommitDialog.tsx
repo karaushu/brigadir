@@ -413,7 +413,7 @@ export function CommitDialog({
 		note = (
 			<span className={styles.note}>
 				<Glyph name="agent-spinner" size={12} />
-				{t(locale, 'Committing {n} of {total}…')
+				{t(locale, 'Committing {n} of {total}')
 					.replace('{n}', String(Math.max(1, runIndex + 1)))
 					.replace('{total}', String(run!.order.length))}
 			</span>
@@ -565,7 +565,7 @@ export function CommitDialog({
 			{generating.size > 0 ? (
 				<span className={styles.status} role="status">
 					<Glyph name="agent-spinner" size={12} />
-					{t(locale, 'Generating {n} messages…').replace('{n}', String(generating.size))}
+					{t(locale, 'Generating {n} messages').replace('{n}', String(generating.size))}
 				</span>
 			) : (
 				!running && generateHelper(false)
@@ -640,7 +640,7 @@ export function CommitDialog({
 			{split?.state === 'running' && (
 				<Banner
 					tone="working"
-					title={t(locale, '{agent} is splitting the changes into commits…').replace(
+					title={t(locale, '{agent} is splitting the changes into commits').replace(
 						'{agent}',
 						agent
 					)}
@@ -1042,7 +1042,7 @@ function commitStatus(
 	) : step?.state === 'running' ? (
 		<span className={styles.status} role="status">
 			<Glyph name="agent-spinner" size={11} />
-			{t(locale, 'Committing…')}
+			{t(locale, 'Committing')}
 		</span>
 	) : step?.state === 'waiting' && running ? (
 		<span className={styles.status}>
@@ -1056,7 +1056,7 @@ function commitStatus(
 		</span>
 	) : generating ? (
 		<span className={styles.status} role="status">
-			{t(locale, 'Generating…')}
+			{t(locale, 'Generating')}
 		</span>
 	) : null;
 }

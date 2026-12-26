@@ -26,7 +26,7 @@ import { readWorkspace, resolveDataRoot } from '@brigadir/persistence';
 const run = promisify(execFile);
 const inside = (root: string, path: string) => path === root || path.startsWith(`${root}${sep}`);
 
-/** What main gives this module: PRs of a project's repos by scope id, and the «Remove worktree…» path of a task. */
+/** What main gives this module: PRs of a project's repos by scope id, and the «Remove worktree» path of a task. */
 export type BranchCleanupDeps = {
 	dataDir?: string | undefined;
 	prs(projectId: string): Promise<{ scopeId: string; prs: PullRequestSummary[] }[]>;
@@ -435,7 +435,7 @@ export class BranchCleanup {
 			{ mode: 0o600 }
 		);
 	}
-	/** Removes one worktree row: an owner's goes the «Remove worktree…» way, any other with `git worktree remove`. */
+	/** Removes one worktree row: an owner's goes the «Remove worktree» way, any other with `git worktree remove`. */
 	private async removeWorktree(row: CleanupWorktree, acknowledged: number): Promise<number> {
 		if (row.inUse) throw new Error('in use');
 		if (row.uncommitted > acknowledged) throw new Error('uncommitted');

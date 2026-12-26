@@ -318,7 +318,7 @@ export function ReviewProposalRow({
 							{t(locale, 'Not now')}
 						</Button>
 						<Button disabled={busy} onClick={() => openTaskReviewLaunch(task, view)}>
-							{t(locale, 'Options…')}
+							{t(locale, 'Options')}
 						</Button>
 						<Button
 							appearance="primary"
@@ -1070,7 +1070,7 @@ export function ReviewStripView({
 							)}
 							{state === 'stopped' && !plan && (
 								<Button size="s" variant="ghost" onClick={onAgain}>
-									{t(locale, 'Start again…')}
+									{t(locale, 'Start again')}
 								</Button>
 							)}
 							{/* spec/reviews#plan-start: a new full read of the plan that waits, only when the person asks. */}
@@ -1365,7 +1365,7 @@ export function useReviewStripShown(task: TaskKey): boolean {
 
 // ── Changes and the PR sheet ──────────────────────────────────────────────────
 
-/** spec/reviews#surfaces: `Review…` beside `Commit`, telling the review's state. */
+/** spec/reviews#surfaces: `Review` beside `Commit`, telling the review's state. */
 export function ReviewButton({
 	task,
 	locale,
@@ -1392,7 +1392,7 @@ export function ReviewButton({
 						? [t(locale, 'Your call'), 'amber', 'agent-question']
 						: (review?.state === 'passed' || review?.state === 'accepted') && !view.changed
 							? [t(locale, 'Reviewed'), 'green', 'check-pass']
-							: [t(locale, 'Review…'), null, 'review'];
+							: [t(locale, 'Review'), null, 'review'];
 	const onClick = () => (live ? openReviewStrip(task) : openTaskReviewLaunch(task, view)),
 		changed = Boolean(review && view.changed && !live);
 	if (compact)

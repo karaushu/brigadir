@@ -274,8 +274,8 @@ export function PRFileOpening({ opening, locale }: { opening: PROpening; locale:
 						label={t(
 							locale,
 							opening.phase === 'branch'
-								? 'Downloading the PR branch from GitHub…'
-								: 'Reading the file changes…'
+								? 'Downloading the PR branch from GitHub'
+								: 'Reading the file changes'
 						)}
 						under
 						delay={0}

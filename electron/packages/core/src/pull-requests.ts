@@ -414,7 +414,7 @@ export function checksState(checks: readonly Pick<PRCheckRun, 'state'>[]): PRChe
 				? 'pending'
 				: 'pass';
 }
-/** Why «Merge PR…» is disabled — in words, not a GitHub code (spec/pull-requests-and-ci#merge). */
+/** Why «Merge PR» is disabled — in words, not a GitHub code (spec/pull-requests-and-ci#merge). */
 export type MergeBlock =
 	'approvals' | 'checks' | 'conflicts' | 'draft' | 'closed' | 'permission' | 'blocked' | null;
 /** spec/pull-requests-and-ci#merge-card: the words of a merge block — the Merge card says them, the merge button's tooltip too; `approvals` is counted. */

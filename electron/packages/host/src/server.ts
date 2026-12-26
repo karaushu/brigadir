@@ -3834,7 +3834,7 @@ export async function startHost(config: HostConfig) {
 				{
 					...(supervised && watch?.head ? { expectedHead: watch.head } : {}),
 					answer: async () => {
-						const global = prCommentsAnswer(await readAutonomySettings(store.root));
+						const global = prCommentsAnswer(await readAutonomySettings(store.root, task.projectId));
 						if (!supervised) return global;
 						if (!watch?.supervisor || !watch.head || watch.taskId !== task.id || !watch.teammate)
 							return 'you';

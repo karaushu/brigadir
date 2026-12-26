@@ -13,7 +13,7 @@ files link here.
 | ------------------------- | -------- | --------------------------------------------------------------------------------------------------------------------- | ------------------ |
 | The plan, before approval | `plan`   | the host, when the plan is presented ([The plan review](#plan-start)); the person again from the strip                | `Plan review`      |
 | Mid-task                  | `mid`    | the agent ([`request_review`](#request-tool)); the host: the [tripwire](#tripwire) and a Large task's [hired parts](#large-review) | `Mid-task review`  |
-| Before the pull request   | `pre-pr` | the person (the strip, `Review…`, the proposal); the agent before it opens a pull request itself ([`review_before_pr`](#before-pr-tool)); the host: the person presses `Create PR`, or a pull request the app did not open appears ([gate](#before-pr)) | `Review before PR` |
+| Before the pull request   | `pre-pr` | the person (the strip, `Review`, the proposal); the agent before it opens a pull request itself ([`review_before_pr`](#before-pr-tool)); the host: the person presses `Create PR`, or a pull request the app did not open appears ([gate](#before-pr)) | `Review before PR` |
 
 - **A review targets a task.** A solo task, an [Auto](crew.md#auto) task, a hired part and a crew worker's part are
   covered the same way: a part is a task, and its review runs in the worker's own host. A worker's review carries the part number and the part's prompt and acceptance
@@ -99,14 +99,14 @@ own provider is passed over, the reason is `every agent is out of usage or faile
 ## Starting
 
 - **The agent** asks with [`request_review`](#request-tool); the host decides and runs a `mid` review.
-- **The person** starts a `pre-pr` review from the proposal card, from `Review…` in the Changes commit strip, from
-  `Start again…` in the strip, or from `Review first` in the New PR sheet. `Start review` on the proposal starts at
+- **The person** starts a `pre-pr` review from the proposal card, from `Review` in the Changes commit strip, from
+  `Start again` in the strip, or from `Review first` in the New PR sheet. `Start review` on the proposal starts at
   once with the resolved reviewer; the others open the launch dialog of
   [Review with an agent](pull-requests-and-ci.md#review-launch) titled `Review before PR` with the note
   `<task title> · +N −M`: instructions, project review notes, `What` (`All changes · Since the last review`), `Who`
   (`Agent · Crew`; the agent capsule's inherited entry is `Auto` with the resolved reviewer as its detail — the
   list's tail, and `Auto · Codex · gpt-5.5` on the closed popup; `What`'s caption is `From the task start · N files`, or `Changed since the review · N files` for `Since the last review`) and
-  `Remember for code reviews` (action `taskReview`). `Starting…` on the button; a failure keeps the dialog with `Could
+  `Remember for code reviews` (action `taskReview`). `Starting` on the button; a failure keeps the dialog with `Could
 not start the review: …` and `Retry`.
 - **The agent** that opens the pull request itself first asks for the review before it with
   [`review_before_pr`](#before-pr-tool).
@@ -355,7 +355,7 @@ the state in muted text, the **step track**, actions, chevron.
 | Open findings with the arbiter         | spinner                  | `Review` · `<N findings> open · <arbiter> reading` ([Autonomy](autonomy.md#disputes)) | `Fix {n}`, `Accept` (either cancels the arbiter's round)              | —              |
 | Passed                                 | `check-pass`             | `Review passed` · `<N findings>` or `no findings`; the plan adds `· <N gaps>`    | before PR: `Create PR` or `Open PR` (primary), `×`; mid-task and plan: `×` | `--green-soft` |
 | Accepted                               | `check-pass` (`--fg2`)   | `Review closed` · `N accepted`                                                   | before PR: `Create PR` or `Open PR`, `×`; mid-task and plan: `×`           | —              |
-| Stopped                                | `stop`                   | `Review stopped` · `<N findings>` or `no findings`                               | `Start again…` (the plan: `Review again` while a plan waits), `×`          | —              |
+| Stopped                                | `stop`                   | `Review stopped` · `<N findings>` or `no findings`                               | `Start again` (the plan: `Review again` while a plan waits), `×`          | —              |
 | Could not start                        | `agent-failed` (`--red`) | `Review did not start` · `<reviewer>: <reason>` or `No reviewer is available: …` | `Cancel`, `Retry` (primary)                                                | —              |
 | No result                              | `agent-failed` (`--red`) | `Review has no result` · `<reviewer> ended two turns without a result`           | `Cancel`, `Retry` (primary)                                                | —              |
 
@@ -399,9 +399,9 @@ you`; `review · <point> · did not start`; `review · <point> · <reviewer> · 
 
 ## Changes, threads, the sidebar and notifications
 
-- **`Review…` in the Changes commit strip**, beside `Commit`, glyph `review`; absent only while the task has no changes
+- **`Review` in the Changes commit strip**, beside `Commit`, glyph `review`; absent only while the task has no changes
   and no review. It shows the live review's state: `Review` (spinner) while a round runs, `Fixing · N` while the agent
-  fixes, `Your call` (`--amber`) when the person decides, `Reviewed` (`--green`) after a pass, and `Review…` with an
+  fixes, `Your call` (`--amber`) when the person decides, `Reviewed` (`--green`) after a pass, and `Review` with an
   accent dot when the tree changed after a review. A click expands the strip while a review lives or waits for the
   person, else opens the launch dialog. In a strip too narrow for its label it folds to its glyph
   ([Git](git.md#commit-strip)).
@@ -488,7 +488,7 @@ workers`) stays available all the time.
 A reviewer on any provider reads everything through host tools; it needs no connector of its own.
 
 - **The task's prompt** (and, for a crew, nothing of the workers: they have not started).
-- **The person's answers to the plan** after that prompt, oldest first, in every round: each `Plan further…` text, each
+- **The person's answers to the plan** after that prompt, oldest first, in every round: each `Plan further` text, each
   `Send edits` version and each message in [chat while the plan waits](chat-turns-plans-and-questions.md#plan-chat),
   since the last approved plan, read back from the prompts that carried them. They are marked as the person's own words and as part of
   what was asked: where they differ from the task's prompt the later message decides, and a plan that follows them is
@@ -573,13 +573,13 @@ to fix N findings of the plan review that are still open…` with the reviewer's
    ([Open findings of a review](autonomy.md#disputes)); the person can still answer meanwhile.
    `Fix {n}` answers the waiting plan and sends the batch again (step 2), then one more closure check. `Accept` closes
    the review as `accepted`; the plan keeps waiting for approval. A revision presented while the person decides (from
-   chat, `Plan further…` or edits) gets a closure check of the open findings.
+   chat, `Plan further` or edits) gets a closure check of the open findings.
 
 - **Approval ends it, also mid-delivery.** A batch not yet sent is not sent, and one waiting in the author's queue is
   taken out. `Approve plan`, `Start workers` or any approving option ends a live plan review: an open round is
   cancelled; findings still open are recorded as `accepted` and the review ends `accepted`, or `stopped` when it had no
   findings yet. The chat row says `ended by the approval`.
-- A rejection by the person (`Plan further…`, `Send edits`, a message in chat, `Reject`) does not stop the review.
+- A rejection by the person (`Plan further`, `Send edits`, a message in chat, `Reject`) does not stop the review.
 - A plan review never becomes `outdated`; the next plan after an approval gets a review of its own.
 
 <a id="plan-split"></a>

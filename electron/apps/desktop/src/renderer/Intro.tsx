@@ -168,7 +168,7 @@ function sampleBots(tr: Tr): BotsState {
 	];
 	return { bots: bots.map((bot) => ({ bot, chats: [], archived: [], activity: [] })) };
 }
-/** Quick picks beside «Other font…»; a quick pick shows only when the font is on this Mac. */
+/** Quick picks beside «Other font»; a quick pick shows only when the font is on this Mac. */
 const quickFonts = ['JetBrains Mono', 'Fira Code'] as const;
 /** Windows and Linux: ☰ in the sidebar strip where macOS has its traffic lights, the OS buttons over the toolbar's end (spec/architecture-and-platform#window-frame). */
 const pcChrome = window.brigadir.chromePlatform !== 'darwin';
@@ -532,7 +532,7 @@ export function Intro({
 	const agentsSub = unchecked
 		? 'Could not check the agents.'
 		: !environment.check
-			? 'Looking for agents on this Mac…'
+			? 'Looking for agents on this Mac'
 			: noAgents
 				? 'There is no agent. You need at least one.'
 				: usable.length === 1
@@ -669,7 +669,7 @@ export function Intro({
 									) : (
 										<div className={s.addProject}>
 											<Glyph name="plus" size={12} />
-											{tr('Add a project…')}
+											{tr('Add a project')}
 										</div>
 									)}
 								</div>
@@ -1006,7 +1006,7 @@ export function Intro({
 												}
 												title={name}
 												detail={status.text}
-												// spec/settings-modules-and-onboarding#intro-steps, rule 15: the whole row hovers and toggles; Sign in… and the switch keep their own.
+												// spec/settings-modules-and-onboarding#intro-steps, rule 15: the whole row hovers and toggles; Sign in and the switch keep their own.
 												onActivate={locked ? undefined : () => turn(!checked)}
 												control={
 													<>
@@ -1021,7 +1021,7 @@ export function Intro({
 																</Button>
 															) : (
 																<Button onClick={() => startAgentSignIn(item, lang)}>
-																	{tr('Sign in…')}
+																	{tr('Sign in')}
 																</Button>
 															))}
 														{state === 'miss' && (
@@ -1196,7 +1196,7 @@ export function Intro({
 							title={tr('Git and GitHub')}
 							sub={tr(
 								!environment.check
-									? 'Checking git and GitHub CLI…'
+									? 'Checking git and GitHub CLI'
 									: gh === 'ready'
 										? 'Git and GitHub CLI are ready.'
 										: 'Git is ready. You can install GitHub CLI later.'
@@ -1217,7 +1217,7 @@ export function Intro({
 									title="Git"
 									detail={
 										!environment.check
-											? tr('Looking…')
+											? tr('Looking')
 											: environment.check.git.found
 												? `git ${environment.check.git.version ?? ''}`
 												: tr('Not found on this Mac')
@@ -1236,7 +1236,7 @@ export function Intro({
 									title="GitHub CLI"
 									detail={
 										!environment.check
-											? tr('Looking…')
+											? tr('Looking')
 											: gh === 'ready'
 												? tr('Signed in to github.com')
 												: gh === 'login'
@@ -1352,11 +1352,11 @@ export function Intro({
 									{/* Any monospace font of this Mac: the Settings popup, with search, each font in its own face. */}
 									<div className={s.fontPicker} data-other={other}>
 										<Popup
-											label={tr('Other font…')}
+											label={tr('Other font')}
 											value={family}
 											displayValue={
 												!other
-													? tr('Other font…')
+													? tr('Other font')
 													: family === systemMonoFamily
 														? tr('System mono')
 														: family
@@ -1643,7 +1643,7 @@ export function Intro({
 									/>
 								))}
 							</ListCard>
-							<p className={s.note}>{tr('Brigadir is ready. Add the others in Bots ▸ New bot…')}</p>
+							<p className={s.note}>{tr('Brigadir is ready. Add the others in Bots ▸ New bot')}</p>
 						</Section>
 					)}
 					{step === 'project' && (
@@ -1682,7 +1682,7 @@ export function Intro({
 										onClick={() => {
 											void pickFolder();
 										}}>
-										{tr('Choose a folder…')}
+										{tr('Choose a folder')}
 									</Button>
 								</div>
 							) : (
@@ -1697,7 +1697,7 @@ export function Intro({
 											onClick={() => {
 												void pickFolder();
 											}}>
-											{tr('Another folder…')}
+											{tr('Another folder')}
 										</Button>
 									</div>
 									<div className={s.repos}>

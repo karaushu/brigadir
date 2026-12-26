@@ -47,7 +47,7 @@ test('a panel tab in its own window opens files in the main window and returns @
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, repo);
-		await page.getByRole('button', { name: 'Add a project…' }).click();
+		await page.getByRole('button', { name: 'Add a project' }).click();
 		await page.getByRole('button', { name: 'New task · repository' }).click();
 		await page.getByRole('textbox', { name: 'Message', exact: true }).fill('hello');
 		await openLaunchOptions(taskPage(page));

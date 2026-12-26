@@ -82,7 +82,7 @@ export function notionChanges(v: Trigger, botName: string, rows: Page[]) {
 			point = String(assigned);
 			matches = allowed && assigned;
 		} else {
-			const status = v.event === 'Status changed to…';
+			const status = v.event === 'Status changed to';
 			point =
 				status && !allowed
 					? 'filtered'

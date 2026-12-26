@@ -73,7 +73,7 @@ export function isSlackRowMenu(value: unknown): value is SlackRowMenu {
 }
 
 /**
- * spec/todo-and-slack-inbox#slack-inbox-entry: a row's menu — `Done` / `Undo Done`; `Snooze` ▸ the times and `Pick a date…`, or `Wake up`;
+ * spec/todo-and-slack-inbox#slack-inbox-entry: a row's menu — `Done` / `Undo Done`; `Snooze` ▸ the times and `Pick a date`, or `Wake up`;
  * `Mark as read` / `Mark as unread`; `Add to Todo` / `Open in Todo`; `Make a task`; `Open in Slack`; the author's VIP item. A selection keeps the items
  * that make sense for many, its count in each label (`Done · 3`). An archive month's row: `Add to Todo`, `Make a task` and `Open in Slack`. `keys` — the
  * accelerators shown beside `Done`, `Add to Todo` and `Mark as read` (the menu bar owns them).
@@ -117,7 +117,7 @@ export function slackRowMenuItems(
 						item('snooze-tomorrow', `${t(locale, 'Tomorrow')} · 9:00`),
 						item('snooze-monday', `${t(locale, 'Monday (snooze)')} · 9:00`),
 						null,
-						item('snooze-pick', t(locale, 'Pick a date…')),
+						item('snooze-pick', t(locale, 'Pick a date')),
 					],
 				};
 	const person = !many && menu.person;

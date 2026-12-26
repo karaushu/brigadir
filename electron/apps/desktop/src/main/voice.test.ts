@@ -223,7 +223,7 @@ describe('ways in (spec/voice#voice-start, #voice-module)', () => {
 		expect(test.calls).not.toContain('window.open');
 		expect(test.chats.create).not.toHaveBeenCalled();
 	});
-	it('shows Connecting… with no line at once, opens the voice window, makes a voice chat and starts the chosen microphone', async () => {
+	it('shows Connecting with no line at once, opens the voice window, makes a voice chat and starts the chosen microphone', async () => {
 		const test = harness({ microphone: 'usb-mic' });
 		const starting = test.voice.start();
 		expect(test.live()).toMatchObject({ phase: 'connecting', line: '', muted: false, cards: [] });
@@ -600,7 +600,7 @@ describe('the strip’s states (spec/voice#voice-strip)', () => {
 		test.card(taskCard('proposed'), 'other-chat');
 		expect(test.live()).toMatchObject({ phase: 'listening', tool: null, cards: [] });
 	});
-	it('Connecting… shows no line, and the microphone button does nothing while connecting', async () => {
+	it('Connecting shows no line, and the microphone button does nothing while connecting', async () => {
 		const test = harness();
 		await test.voice.start();
 		test.voice.signal({ kind: 'heard', role: 'user', text: 'early' });

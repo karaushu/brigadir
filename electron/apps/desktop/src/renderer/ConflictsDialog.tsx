@@ -29,9 +29,9 @@ import styles from './ConflictsDialog.module.css';
 
 /**
  * spec/appearance#evolution-redesign, spec/git#conflicts: the Conflicts dialog of one repo — every conflicted file with its state and actions
- * (a switch `Yours` / `Theirs` / `Both`, `Merge…` / ✦, `Keep` / `Delete` for a file deleted on one side), bulk accept of the
- * selected, the agent on the click of ✦ only, `Abort merge…` and `Continue`, which commits the merge (or continues the
- * rebase) once every file is resolved and every agent result accepted. `Merge…` opens the three columns over it.
+ * (a switch `Yours` / `Theirs` / `Both`, `Merge` / ✦, `Keep` / `Delete` for a file deleted on one side), bulk accept of the
+ * selected, the agent on the click of ✦ only, `Abort merge` and `Continue`, which commits the merge (or continues the
+ * rebase) once every file is resolved and every agent result accepted. `Merge` opens the three columns over it.
  */
 export const shortName = (path: string) => path.split('/').at(-1) || path;
 export const folderOf = (path: string) => path.split('/').slice(0, -1).join('/');
@@ -362,7 +362,7 @@ export function ConflictsDialog({
 							variant="ghost"
 							disabled={!state || running || continuing}
 							onClick={() => setAbort(true)}>
-							{t(locale, rebase ? 'Abort rebase…' : 'Abort merge…')}
+							{t(locale, rebase ? 'Abort rebase' : 'Abort merge')}
 						</Button>
 						<span className={styles.progress} role="status" data-conflicts-progress>
 							{!progress ? null : running ? (
@@ -409,7 +409,7 @@ export function ConflictsDialog({
 				{running && (
 					<Banner
 						tone="working"
-						title={t(locale, '{agent} is resolving {files}…')
+						title={t(locale, '{agent} is resolving {files}')
 							.replace('{agent}', agent)
 							.replace('{files}', fileCount(locale, progress?.running || 1))}
 						note={t(
@@ -670,7 +670,7 @@ function ConflictRow({
 		) : row === 'running' ? (
 			<span className={styles.status} data-tone="agent">
 				<Glyph name="agent-spinner" size={12} />
-				{t(locale, 'Resolving…')}
+				{t(locale, 'Resolving')}
 			</span>
 		) : row === 'review' ? (
 			<span className={styles.status} data-tone="agent">
@@ -773,7 +773,7 @@ function ConflictRow({
 							disabled={off || Boolean(file.binary)}
 							title={file.binary ? t(locale, 'The file is not text: accept one side.') : undefined}
 							onClick={merge}>
-							{t(locale, 'Merge by hand…')}
+							{t(locale, 'Merge by hand')}
 						</Button>
 						<IconButton
 							label={t(locale, 'Resolve with the agent')}

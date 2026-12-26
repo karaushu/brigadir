@@ -141,7 +141,7 @@ it('labels every state in both languages', () => {
 	expect(cliUpdateLabel('uk', { checkedAt: null, running: false, results: [] }).text).toBe(
 		'Ще не перевірено'
 	);
-	expect(cliUpdateLabel('en', { ...base, running: true }).text).toBe('Checking…');
+	expect(cliUpdateLabel('en', { ...base, running: true }).text).toBe('Checking');
 	expect(cliUpdateLabel('uk', base, now).text).toBe(
 		'Перевірено сьогодні о 16:20 · нових версій немає'
 	);

@@ -186,7 +186,7 @@ it('takes a draft PR out of draft with one GraphQL mutation (spec/pull-requests-
 	}));
 	await expect(failing.markReady('/tmp', 'PR_7')).rejects.toThrow('Pull request is not a draft');
 });
-it('a draft keeps «Merge PR…» off even when GitHub says CLEAN, and every block has its words (spec/pull-requests-and-ci#merge-card)', async () => {
+it('a draft keeps «Merge PR» off even when GitHub says CLEAN, and every block has its words (spec/pull-requests-and-ci#merge-card)', async () => {
 	const { mergeBlockLabels, t } = await import('@brigadir/core');
 	const detail = {
 		mergeState: 'CLEAN' as const,

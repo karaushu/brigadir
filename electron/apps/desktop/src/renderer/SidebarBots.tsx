@@ -50,7 +50,7 @@ function setupStatus(locale: Locale, setup: BrigadirSetupState) {
 	return `${t(locale, setupNames[setup.kind])} · ${status}`;
 }
 /**
- * spec/bots#sidebar: the Bots section's list — the filter row with `+` (`New bot…`), the segments `Cases · Bots`, `All bots` (with more than one bot), then a 52 px row
+ * spec/bots#sidebar: the Bots section's list — the filter row with `+` (`New bot`), the segments `Cases · Bots`, `All bots` (with more than one bot), then a 52 px row
  * per bot (its icon, name and second line) with its chats under it when open: the five most recent, `Show more`, `In the archive`.
  * spec/bots#fold: the fold button lies over the bot's tile under the pointer or focus; ⌥-click folds or unfolds all bots.
  */
@@ -88,7 +88,7 @@ export function SidebarBots({
 	onAllBots(): void;
 	onRequests?(bot: string, chat: string | null): void;
 	onNewBot(): void;
-	/** `Bot icon…`: the picker over the row's tile. */
+	/** `Bot icon`: the picker over the row's tile. */
 	onIcon(bot: string, anchor: HTMLElement | null): void;
 	onSettings(bot: string): void;
 }) {
@@ -360,7 +360,7 @@ export function SidebarBots({
 						}
 					}}
 				/>
-				<IconButton label={t(locale, 'New bot…')} onClick={onNewBot}>
+				<IconButton label={t(locale, 'New bot')} onClick={onNewBot}>
 					<Glyph name="plus" size={14} />
 				</IconButton>
 			</div>

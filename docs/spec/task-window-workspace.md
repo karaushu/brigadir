@@ -52,14 +52,14 @@ the toolbar row, open in `--accent-soft` / `--accent` like Agents and `…`. The
 
 | Item | Key | Notes |
 |---|---|---|
-| `New file…` | `⌥⌘N` | Opens the New file popover at the button ([Editor](editor.md)) |
+| `New file` | `⌥⌘N` | Opens the New file popover at the button ([Editor](editor.md)) |
 | `New terminal` | `⌃⇧\`` | Works anywhere in a task, not only with the console focused |
 | `New browser` | `⇧⌘B` | Only when the browser module is on |
 | `Simulator` | `⇧⌘M` | Only when the simulator module is on |
 | `Open · N` | — | Every tool tab of the task across all groups. A click reveals the tab, even when the work area is hidden. Browser rows show the agent dot |
 | `Where to open`: `In the focused group` (default) · `In the bottom group` | — | Radio. Saved per task (`toolPlace`) |
 
-- `⇧⌘I` (`View ▸ Tools…`) opens the menu.
+- `⇧⌘I` (`View ▸ Tools`) opens the menu.
 - `⇧⌘B` (`View ▸ Browser`), `⇧⌘Y` (`View ▸ Terminal`) and `⇧⌘M` (`View ▸ Simulator`) jump to the last tab of their kind
   and open a new one when none exists. `⇧⌘Y` is disabled in the project's main tree, which has no task terminal.
 - The toolbar has no separate Console, Browser or Simulator buttons.
@@ -195,7 +195,7 @@ under `ssh`, `sudo -s`, nested shells or `exec`.
   - Two strips on the window under hairs, M controls: the picker and the Metro chip (24 px, `--tint`, 12
     `--fg2`, a green dot; missing — amber) in 46 px; Home, Rotate, Reload app, DevTools and `Screenshot to chat` in 42 px,
     as the browser's actions.
-  - The `Metro is not running` strip is a 36 px amber S row, with `Commands…` 8 px from the edge.
+  - The `Metro is not running` strip is a 36 px amber S row, with `Commands` 8 px from the edge.
 - **PR file tab.** The `From the summary…` / `Definition of…` breadcrumb is a 34 px accent-soft S row, 14 px in.
   `The file could not be read.` is a red 10 % card of radius 10, 12.5, with `Retry` 6 px from the edge.
 - **Surface crash screen.** Actions on a surface are S (24). Actions on the window are M (28).
@@ -261,7 +261,7 @@ shown (`fitWorkArea`, run after every change in `renderer/task-state.ts`).
 |---|---|
 | Last work-area tab closed | The work area hides and the columns left take the width. Nothing else comes back: with the chat and the panel off, the task shows its empty state |
 | Task restored with no work-area tabs, or a new task | Opens with the work area hidden |
-| Person opens something | The work area shows again. This covers a file from the tree, Search Everywhere / `⌘P`, a diff from the panel, a terminal, browser or simulator from Tools or its shortcut, go to definition (`⌘+click`), a link from the chat and `New file…` |
+| Person opens something | The work area shows again. This covers a file from the tree, Search Everywhere / `⌘P`, a diff from the panel, a terminal, browser or simulator from Tools or its shortcut, go to definition (`⌘+click`), a link from the chat and `New file` |
 | Agent adds a tab (its browser tab, or a command tab started in the background) | The tab joins a group. A hidden work area **stays hidden** and `N tabs` in the toolbar counts it |
 | Work area switched on with no tabs (switch, `⌘2`, `View ▸ Layout ▸ Work area`) | Opens the Tools menu under the toolbar's `Tools` button (`opensToolsInstead`). The chosen item shows the work area with that tab, and `Esc` keeps it hidden |
 | Last tab closed while a group stands under the chat | One empty group above the bottom group holds the place. The work area hides, and the next file opens in that group. A bottom group dragged back takes that place |
@@ -291,10 +291,10 @@ tabs (`main-tree`), and a task or a main tree with the chat, the work area and t
 
 | Variant | Rows |
 |---|---|
-| `task` | `Show the chat` `⌘1` (the chat column glyph) · `New file…` `⌥⌘N` · `Open Quickly…` `⌘P` |
-| `main-tree` | `New file…` `⌥⌘N` · `Open Quickly…` `⌘P` · `New browser` `⇧⌘B` (only with the browser module on) |
+| `task` | `Show the chat` `⌘1` (the chat column glyph) · `New file` `⌥⌘N` · `Open Quickly` `⌘P` |
+| `main-tree` | `New file` `⌥⌘N` · `Open Quickly` `⌘P` · `New browser` `⇧⌘B` (only with the browser module on) |
 
-Each row runs the same command as its menu item. `New file…` opens its popover next to the row. Turning off the last
+Each row runs the same command as its menu item. `New file` opens its popover next to the row. Turning off the last
 column loses nothing: groups, tabs and widths come back
 with the first column turned on, and `surface.json` keeps "all off" across a restart.
 

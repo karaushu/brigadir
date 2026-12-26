@@ -5,37 +5,36 @@ The Settings window holds every global preference in `~/.brigadir/settings.json`
 Related: theme, accent, fonts and the settings form look in [Appearance](appearance.md); the Helper agent and prompt suggestion in [Steering, prompt queue and ghost suggestions](composer-steering-queue-and-ghost.md); CLI updates, model and effort in [Agents and providers](agents-and-providers.md); the remote access popup in [Remote access and mobile](remote-access-and-mobile.md); the Notes, Schedules and Slack modules in [Notifications, Slack, notes and schedules](notifications-slack-notes-and-schedules.md); shortcuts and the menu-bar rule in [Search, shortcuts, menus and project commands](search-menus-and-commands.md).
 
 <a id="settings-window"></a>
-
 ## Settings window
 
-`LayoutSettings` (renderer) is a modal `<dialog>` opened with `⌘,` (`Settings…`). A list of sections on the left (the sidebar's colour) carries the `Settings` title and `Ask Brigadir` at its foot; the page on the right has a header with the section's name, a line on what it holds, and `Esc` (`ui/PopupClose`).
+`LayoutSettings` (renderer) is a modal `<dialog>` opened with `⌘,` (`Settings`). A list of sections on the left (the sidebar's colour) carries the `Settings` title and `Ask Brigadir` at its foot; the page on the right has a header with the section's name, a line on what it holds, and `Esc` (`ui/PopupClose`).
 
-| Section       | Key             | Contents                                                                                                                                                                                                                                                 |
-| ------------- | --------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Appearance    | `appearance`    | `Theme` ([three pictures](appearance.md#theme-picker)), `Accent`, `Toolbar labels`, `Task layout`, `Tasks` ▸ `View`, typography, `Keyboard` ▸ `Keymap`                                                                                                   |
-| Editor        | `editor`        | see [Editor](editor.md), [Code intelligence](editor-code-intelligence.md)                                                                                                                                                                                |
-| System        | `language`      | `Interface language` (`Follow system`, `Українська`, `English`), restart line; `Updates` card with `Download in the background` ([auto-update](architecture-and-platform.md#auto-update)); `Startup` card with `Open at login` ([Bots](bots.md#offline)) |
-| Notifications | `notifications` | `When`, `macOS permission`, `Sound` with per-slot sounds, quiet-while-viewing                                                                                                                                                                            |
-| Agents        | `agents`        | `Providers`, `Agents`, `Auto`, `Reviews`, `Tasks` cards ([below](#agents-tab))                                                                                                                                                                           |
-| Autonomy      | `autonomy`      | `Level`, `Decision points`, `Stop list` ([Autonomy](autonomy.md#settings))                                                                                                                                                                               |
-| Templates     | `templates`     | see [Crew templates](crew-templates-and-editor.md)                                                                                                                                                                                                       |
-| Modules       | `modules`       | the module list ([below](#modules))                                                                                                                                                                                                                      |
+| Section | Key | Contents |
+| --- | --- | --- |
+| Appearance | `appearance` | `Theme` ([three pictures](appearance.md#theme-picker)), `Accent`, `Toolbar labels`, `Task layout`, `Tasks` ▸ `View`, typography, `Keyboard` ▸ `Keymap` |
+| Editor | `editor` | see [Editor](editor.md), [Code intelligence](editor-code-intelligence.md) |
+| System | `language` | `Interface language` (`Follow system`, `Українська`, `English`), restart line; `Updates` card with `Download in the background` ([auto-update](architecture-and-platform.md#auto-update)); `Startup` card with `Open at login` ([Bots](bots.md#offline)) |
+| Notifications | `notifications` | `When`, `macOS permission`, `Sound` with per-slot sounds, quiet-while-viewing |
+| Agents | `agents` | `Providers`, `Agents`, `Auto`, `Reviews`, `Tasks` cards ([below](#agents-tab)) |
+| Autonomy | `autonomy` | `Level`, `Decision points`, `Stop list` ([Autonomy](autonomy.md#settings)) |
+| Templates | `templates` | see [Crew templates](crew-templates-and-editor.md) |
+| Modules | `modules` | the module list ([below](#modules)) |
 
 - The window is one size for every section, 900 × 720 (`min(…, 100vw − 48px)` × `min(…, 100vh − 48px)`), radius 14 on `--win` with `--pop-shadow`, so switching sections never moves or resizes it; a taller page scrolls. A page is 12 / 28 / 24 px in, its sections 20 apart, their cards as wide as the page, on the same left edge as the section's name. `Templates` (list and editor) runs edge to edge under a half-pixel `--hair`.
 - The section list is 212 px on `--sb` with a half-pixel `--line` on its right edge, 12 / 8 px in: `Settings` (15 / 700), then the eight sections as a vertical `tablist` (`aria-orientation="vertical"`): 34 px rows of radius 8, 2 px apart, a 16 px glyph 10 px before the name (13). Hover `--hover`, pressed `--tint2`; the chosen section sits on a `--sel` indicator that slides between rows (`--motion-travel`) at 600 with an accent glyph. Up/Down (and Left/Right), Home and End move the choice and the focus together; only the chosen section is a Tab stop.
 - `Ask Brigadir` is the list's last row, at its foot: 34 px, radius 8, `--tint` (hover `--tint2`), the helmet glyph in the accent.
 - The page's header is the section's name (20 / 26 at 700) with its line under it (12.5 `--fg2`), 28 px in, `Esc` at the right end. It comes first in the window's order, so `Esc` takes the focus when Settings opens; Tab goes on to the chosen section. Popovers, the keymap dialog and module popups inside the window keep their own headers.
 
-  | Section       | Line                                           |
-  | ------------- | ---------------------------------------------- |
-  | Appearance    | Theme, buttons, layout and fonts               |
-  | Editor        | Diff base, code, indentation and Git           |
-  | System        | Language, updates and startup                  |
-  | Notifications | What to tell you about, and the sound          |
-  | Agents        | Who works, and by which rules                  |
-  | Autonomy      | What the agent decides, and what it asks about |
-  | Templates     | Roles and crews for large tasks                |
-  | Modules       | A module that is off leaves the app            |
+  | Section | Line |
+  | --- | --- |
+  | Appearance | Theme, buttons, layout and fonts |
+  | Editor | Diff base, code, indentation and Git |
+  | System | Language, updates and startup |
+  | Notifications | What to tell you about, and the sound |
+  | Agents | Who works, and by which rules |
+  | Autonomy | What the agent decides, and what it asks about |
+  | Templates | Roles and crews for large tasks |
+  | Modules | A module that is off leaves the app |
 
 - The window loads the settings on open. While loading it shows skeleton rows. If the read fails it shows `The settings could not be loaded.` and `Retry`. A failed save shows `The settings could not be saved.` inline.
 - While a save is in flight the form is `<fieldset disabled>`. `useKeepFocusWhileBusy` (`ui/keep-focus.ts`) gives focus back to the control that started the save once the form is enabled again, unless focus has moved elsewhere. A `ui/Popover` waits for its disabled trigger before it returns focus. This keeps Tab order and Esc working across saves.
@@ -43,7 +42,6 @@ Related: theme, accent, fonts and the settings form look in [Appearance](appeara
 - Every open `dialog` and `:popover-open` element sets `-webkit-app-region: no-drag` (`tokens.css`). Without this, macOS would take clicks on a tall dialog's `Esc` where it overlaps the toolbar's drag region. Playwright clicks through CDP, so e2e tests cannot catch this.
 
 <a id="no-captions"></a>
-
 ### No explanatory captions
 
 Settings sections have no static explanations under cards or controls. Only these are shown, besides the one line under the section's name in the header:
@@ -57,16 +55,15 @@ Settings sections have no static explanations under cards or controls. Only thes
 Why: the removed text repeated the control's name or described mechanics nobody needs in order to choose. Any new explanation must fit one of the categories above.
 
 <a id="settings-text"></a>
-
 ### Labels and text rules
 
 - One concept has one label. The notification picker is `When` in both the notification section and the sound section. Its values reuse state terms: `When you are needed`, `When a turn ends`, `Never`. The intro shows each value's description as a second line, and the Settings menu shows it as `aria-description`:
 
-  | Value      | Description                                       |
-  | ---------- | ------------------------------------------------- |
-  | needs-you  | The agent asks a question or asks for permission. |
-  | turn-ended | When the agent finishes each turn.                |
-  | off        | Brigadir does not show notifications.             |
+  | Value | Description |
+  | --- | --- |
+  | needs-you | The agent asks a question or asks for permission. |
+  | turn-ended | When the agent finishes each turn. |
+  | off | Brigadir does not show notifications. |
 
 - The sound picker's empty slot is `None`, which is localized. System sound names (`Ping`, `Tink`, `Basso`) stay as they are. The slot for the `failed` state is labelled `Error`, because a slot names an event, not a protocol field.
 - No abbreviations such as "Off." The answer to `When` is `Never`.
@@ -79,36 +76,34 @@ Why: the removed text repeated the control's name or described mechanics nobody 
 - A popup menu is never narrower than its button (`min-width: max(200px, 100%)` in the shared `Popup`). It is at most 300 px tall and scrolls beyond that.
 
 <a id="row-hover"></a>
-
 ### Rows with a switch: one target
 
 A settings row (`SettingsRow`, and the `Rights` row in Templates) whose control is a switch is hovered and pressed as a whole: the label on the left, the lines under it, the switch and the empty space.
 
-| State                                     | Look                                                                                                            |
-| ----------------------------------------- | --------------------------------------------------------------------------------------------------------------- |
-| Hover                                     | `--hover` fill on the whole row, reaching the separator and the card corners (radius 12 on first and last rows) |
-| Pressed                                   | `--tint2`; toggles on release                                                                                   |
-| Keyboard focus                            | the global focus ring on the switch plus the row's hover fill; Space toggles                                    |
-| Disabled (e.g. the last enabled provider) | no hover, no press, same look (it does not dim: it is disabled during every save and would flicker)             |
+| State | Look |
+| --- | --- |
+| Hover | `--hover` fill on the whole row, reaching the separator and the card corners (radius 12 on first and last rows) |
+| Pressed | `--tint2`; toggles on release |
+| Keyboard focus | the global focus ring on the switch plus the row's hover fill; Space toggles |
+| Disabled (e.g. the last enabled provider) | no hover, no press, same look (it does not dim: it is disabled during every save and would flicker) |
 
 - Mechanics: the switch's `::after { inset: 0 }` covers the row. The switch has no hover of its own.
-- Nested buttons (`Check now`, `Sign in…`, `Check`, `How to install`) and the copyable install command sit on top with their own hover. Clicking them does not toggle, and the row underneath stays hovered.
+- Nested buttons (`Check now`, `Sign in`, `Check`, `How to install`) and the copyable install command sit on top with their own hover. Clicking them does not toggle, and the row underneath stays hovered.
 - Radio options (`SettingsOption`) use the same tokens: hover `--hover`, pressed `--tint2`.
 - The same pressed style applies to the icon buttons in the PR panel header (`Find PR`, `Refresh`, `Open on GitHub`): hover `--tint` + `--fg`, pressed `--segment-press` + the shared press scale ([motion](appearance.md#motion)). While reading, the `Refresh` glyph spins at `--motion-spin` and finishes its turn after the reply; under reduced motion it turns at 2.4 s.
 
 <a id="agents-tab"></a>
-
 ### Agents tab and launch defaults
 
-| Card                | Rows                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
-| ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Providers`         | `Claude Code`, `Codex`: the provider's glyph on a 28 px tile, the name with its `AgentStatus` under it (found, sign-in or ready in green), `Sign in…` (filled), `Check` or `How to install`, then the switch; the install command unfolds under the row. `Update CLIs in the background` (`CliUpdatesRow`): `Check now` and the switch                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
-| `Agents`            | `Default agent` (Claude / Codex segments), `Helper agent` capsule, `Subagent model` (Claude catalog models, first item `Same as the agent`; shown while Claude is on; caption "Claude's own subagents search and read on this model."), `Compaction window` (`Agent's default`, `100k`, `200k`, `400k`; caption "New sessions compact their context when it reaches this many tokens."), `Task budget` (one popup per enabled provider, each with its provider's glyph when two are on: `No limit`, `500k`, `1m`, `2m`, `5m`, `10m`; caption "A task pauses and asks when its agents use this many tokens. New tasks only."; [task budget](agents-and-providers.md#task-budget)), `Customize per action` rows (groups `Tasks`, `Reviews`, `One-off texts`, `Slack`; `Reviews` holds `Plan review`, `Code reviews` and `Arbiter`, whose inherited entry is `Auto` — [who reviews](reviews.md#who), [the arbiter](autonomy.md#arbiter-who); `Plan review` also has `Off`), `Launch in` (`GUI` / `Terminal`), `Isolation for CLI tasks` (`No isolation` / `Worktree`), `Max concurrent` (0 = `Unlimited`, up to 99) |
-| `Keep awake`        | `Keep the computer awake while agents work`, `Keep the display on while agents work` ([keep awake](architecture-and-platform.md#keep-awake))                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                     |
-| `Prompt suggestion` | `Suggest the next prompt`                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `Auto`              | `Any catalog model` (switch; caption `Off: for a model outside the roles the agent asks first.` / `On: the agent picks a model for a part without asking.`), `Part budget` (minutes and thousands of tokens, steppers; caption `A worker over its budget stops and asks.`) — [Auto](crew.md#auto)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                |
-| `Reviews`           | `Small task limit` (files and changed lines, steppers; caption `A small task that grows past this gets a mid-task review.`) — [tripwire](reviews.md#tripwire); `Smoke run limit` (minutes, stepper; caption `At the time limit, the run stops. The agent prepares a report.`) — [the limit](smoke-run.md#limit)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
-| `Tasks`             | `Archive completed` (`Never`, after 1 / 3 / 7 / 30 days)                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                         |
+| Card | Rows |
+| --- | --- |
+| `Providers` | `Claude Code`, `Codex`: the provider's glyph on a 28 px tile, the name with its `AgentStatus` under it (found, sign-in or ready in green), `Sign in` (filled), `Check` or `How to install`, then the switch; the install command unfolds under the row. `Update CLIs in the background` (`CliUpdatesRow`): `Check now` and the switch |
+| `Agents` | `Default agent` (Claude / Codex segments), `Helper agent` capsule, `Subagent model` (Claude catalog models, first item `Same as the agent`; shown while Claude is on; caption "Claude's own subagents search and read on this model."), `Compaction window` (`Agent's default`, `100k`, `200k`, `400k`; caption "New sessions compact their context when it reaches this many tokens."), `Task budget` (one popup per enabled provider, each with its provider's glyph when two are on: `No limit`, `500k`, `1m`, `2m`, `5m`, `10m`; caption "A task pauses and asks when its agents use this many tokens. New tasks only."; [task budget](agents-and-providers.md#task-budget)), `Customize per action` rows (groups `Tasks`, `Reviews`, `One-off texts`, `Slack`; `Reviews` holds `Plan review`, `Code reviews` and `Arbiter`, whose inherited entry is `Auto` — [who reviews](reviews.md#who), [the arbiter](autonomy.md#arbiter-who); `Plan review` also has `Off`), `Launch in` (`GUI` / `Terminal`), `Isolation for CLI tasks` (`No isolation` / `Worktree`), `Max concurrent` (0 = `Unlimited`, up to 99) |
+| `Keep awake` | `Keep the computer awake while agents work`, `Keep the display on while agents work` ([keep awake](architecture-and-platform.md#keep-awake)) |
+| `Prompt suggestion` | `Suggest the next prompt` |
+| `Auto` | `Any catalog model` (switch; caption `Off: for a model outside the roles the agent asks first.` / `On: the agent picks a model for a part without asking.`), `Part budget` (minutes and thousands of tokens, steppers; caption `A worker over its budget stops and asks.`) — [Auto](crew.md#auto) |
+| `Reviews` | `Small task limit` (files and changed lines, steppers; caption `A small task that grows past this gets a mid-task review.`) — [tripwire](reviews.md#tripwire); `Smoke run limit` (minutes, stepper; caption `At the time limit, the run stops. The agent prepares a report.`) — [the limit](smoke-run.md#limit) |
+| `Tasks` | `Archive completed` (`Never`, after 1 / 3 / 7 / 30 days) |
 
 - A disabled provider is not offered in New task, in templates or as `Default agent`. Tasks that already use it still open. A provider that was not found cannot be turned on. The last enabled provider's switch is disabled. Turning off the default provider moves `agents.provider` to one that is on.
 - `Default agent` and `Launch in` are the global defaults for New task. The sheet reads the saved choice before it shows its controls. If the read fails it shows an error and `Retry`, never a silent fallback. The sheet can override both for one task without changing the default. Live and stored tasks never change when the default changes.
@@ -117,66 +112,63 @@ A settings row (`SettingsRow`, and the `Rights` row in Templates) whose control 
 - Status buttons in a row use the row's size (M, as every row of the form), per [one row, one height](appearance.md).
 
 <a id="settings-keys"></a>
-
 ## Stored settings introduced by onboarding
 
 Everything the intro can change lives in `settings.json` (`schemaVersion` 1). A missing field reads as its default.
 
-| Field                         | Values, default                                                                        | Where in Settings                                                                                                                                 |
-| ----------------------------- | -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `onboarding.completedVersion` | number ≥ 1 or `null`; `null`                                                           | nowhere; `null` opens the intro on start (`onboardingVersion` = 1)                                                                                |
-| `agents.enabled`              | `{claude, codex}`, both `true`, at least one `true`                                    | Agents ▸ `Providers`                                                                                                                              |
-| `agents.provider`             | `claude` \| `codex`, `claude`; must be enabled                                         | Agents ▸ `Default agent`                                                                                                                          |
-| `agents.claudeSubagentModel`  | Claude catalog model value or `null`, `null`                                           | Agents ▸ `Subagent model` ([Agents and providers](agents-and-providers.md#subagent-model))                                                        |
-| `agents.compactionWindow`     | integer 100 000–1 000 000 tokens or `null` (agent's default), `200000`                 | Agents ▸ `Compaction window` ([Agents and providers](agents-and-providers.md#compaction-window))                                                  |
-| `agents.taskBudget`           | `{claude, codex}`, each an integer 1 000–10¹² tokens or `null` (no limit); both `null` | Agents ▸ `Task budget`; copied into each new task as `tokenBudget` ([Agents and providers](agents-and-providers.md#task-budget))                  |
-| `agents.transport`            | `gui` \| `terminal`, `gui`                                                             | Agents ▸ `Launch in`                                                                                                                              |
-| `agents.isolation`            | `in-place` \| `worktree`, `in-place`                                                   | Agents ▸ `Isolation for CLI tasks`                                                                                                                |
-| `auto.anyModel`               | boolean, `false`                                                                       | Agents ▸ `Auto` ▸ `Any catalog model` ([Auto](crew.md#auto-model))                                                                                |
-| `auto.partBudget`             | `{minutes 5–600, tokens 50 000–20 000 000}`, `{40, 400000}`                            | Agents ▸ `Auto` ▸ `Part budget`; copied into each new Auto task ([Auto](crew.md#auto-budget))                                                     |
-| `reviews.smallTask`           | `{files 1–500, lines 10–20 000}`, `{15, 300}`                                          | Agents ▸ `Reviews` ▸ `Small task limit`; read by each task's host at every check ([tripwire](reviews.md#tripwire))                                |
-| `reviews.smokeMinutes`        | 1–60, `10`                                                                             | Agents ▸ `Reviews` ▸ `Smoke run limit`; read at each `smoke_start` ([the limit](smoke-run.md#limit)); a `reviews` object without it reads as `10` |
-| `autonomy.level`              | `off` \| `light` \| `medium` \| `full` \| `custom`, `off`                              | Autonomy ▸ `Level`, and the rail tile ([Autonomy](autonomy.md#data))                                                                              |
-| `autonomy.custom`             | every decision point with its answer, or `null`; `null`                                | Autonomy ▸ `Decision points`                                                                                                                      |
-| `autonomy.stopList`           | 0–32 entries `{text, ask}`, the eleven defaults with `ask: true`                       | Autonomy ▸ `Stop list`                                                                                                                            |
-| `editor.codeTheme`            | `brigadir` \| `vscode` \| `intellij`, `brigadir`                                       | Editor ▸ `Code theme`                                                                                                                             |
-| `projects.defaultView`        | `route` \| `team`, `route`                                                             | Appearance ▸ `Tasks` ▸ `View`                                                                                                                     |
-| `keymap`                      | `{preset, overrides}`, `brigadir`, `{}`                                                | Appearance ▸ `Keyboard` ▸ `Keymap`                                                                                                                |
-| `modules`                     | see [Modules](#modules)                                                                | Modules                                                                                                                                           |
+| Field | Values, default | Where in Settings |
+| --- | --- | --- |
+| `onboarding.completedVersion` | number ≥ 1 or `null`; `null` | nowhere; `null` opens the intro on start (`onboardingVersion` = 1) |
+| `agents.enabled` | `{claude, codex}`, both `true`, at least one `true` | Agents ▸ `Providers` |
+| `agents.provider` | `claude` \| `codex`, `claude`; must be enabled | Agents ▸ `Default agent` |
+| `agents.claudeSubagentModel` | Claude catalog model value or `null`, `null` | Agents ▸ `Subagent model` ([Agents and providers](agents-and-providers.md#subagent-model)) |
+| `agents.compactionWindow` | integer 100 000–1 000 000 tokens or `null` (agent's default), `200000` | Agents ▸ `Compaction window` ([Agents and providers](agents-and-providers.md#compaction-window)) |
+| `agents.taskBudget` | `{claude, codex}`, each an integer 1 000–10¹² tokens or `null` (no limit); both `null` | Agents ▸ `Task budget`; copied into each new task as `tokenBudget` ([Agents and providers](agents-and-providers.md#task-budget)) |
+| `agents.transport` | `gui` \| `terminal`, `gui` | Agents ▸ `Launch in` |
+| `agents.isolation` | `in-place` \| `worktree`, `in-place` | Agents ▸ `Isolation for CLI tasks` |
+| `auto.anyModel` | boolean, `false` | Agents ▸ `Auto` ▸ `Any catalog model` ([Auto](crew.md#auto-model)) |
+| `auto.partBudget` | `{minutes 5–600, tokens 50 000–20 000 000}`, `{40, 400000}` | Agents ▸ `Auto` ▸ `Part budget`; copied into each new Auto task ([Auto](crew.md#auto-budget)) |
+| `reviews.smallTask` | `{files 1–500, lines 10–20 000}`, `{15, 300}` | Agents ▸ `Reviews` ▸ `Small task limit`; read by each task's host at every check ([tripwire](reviews.md#tripwire)) |
+| `reviews.smokeMinutes` | 1–60, `10` | Agents ▸ `Reviews` ▸ `Smoke run limit`; read at each `smoke_start` ([the limit](smoke-run.md#limit)); a `reviews` object without it reads as `10` |
+| `autonomy.level` | `off` \| `light` \| `medium` \| `full` \| `custom`, `off` | Autonomy ▸ `Level`, and the rail tile ([Autonomy](autonomy.md#data)) |
+| `autonomy.custom` | every decision point with its answer, or `null`; `null` | Autonomy ▸ `Decision points` |
+| `autonomy.stopList` | 0–32 entries `{text, ask}`, the eleven defaults with `ask: true` | Autonomy ▸ `Stop list` |
+| `editor.codeTheme` | `brigadir` \| `vscode` \| `intellij`, `brigadir` | Editor ▸ `Code theme` |
+| `projects.defaultView` | `route` \| `team`, `route` | Appearance ▸ `Tasks` ▸ `View` |
+| `keymap` | `{preset, overrides}`, `brigadir`, `{}` | Appearance ▸ `Keyboard` ▸ `Keymap` |
+| `modules` | see [Modules](#modules) | Modules |
 
 - `agents.isolation` is the starting value for each new CLI task. An Auto task on GUI and a crew start in a worktree ([Tasks](tasks.md#isolation)). The New task page's choice applies to that task only.
 - `projects.defaultView` applies to projects without a saved view. The switch on the project screen still remembers each project's own view.
 - Code themes recolour only the syntax tokens (`--syntax-*`) of the editor and the diff. Each theme has light, dark and High Contrast palettes in `tokens.css`. The window chrome does not change.
 - Keymap (`core/keymap.ts`): `keymap.preset` gives each `core/menu.ts` command its base shortcut, and `keymap.overrides[commandId]` sets a custom one or `null` for none. The menu bar and every handler take shortcuts from one function, `commandAccelerator`. Two commands conflict only when they are in the same scope (`shortcutScope`: global, chat, editor, diff, console, browser, simulator, pullRequests, composer) or when one of them is global. Reserved accelerators cannot be assigned: on macOS `⌘Space`, `⌘Tab`, `⌘Q`, `⌘H`, `⌘M`, `⇧⌘3`, `⇧⌘4` plus the app's fixed items; Windows and Linux have their own table. The VS Code and IntelliJ presets override only the commands that have an equivalent, and no preset conflicts with itself (`keymap.test.ts`). While a shortcut is being recorded, IPC `keymap:recording` drops the menu accelerators. Details: [shortcuts](search-menus-and-commands.md).
-- `Keymap` row: the preset name, `· N changed`, and `Customize…`, which opens the intro's `KeymapEditor` in `KeymapDialog`. It is one component for the intro and Settings.
+- `Keymap` row: the preset name, `· N changed`, and `Customize`, which opens the intro's `KeymapEditor` in `KeymapDialog`. It is one component for the intro and Settings.
 
 <a id="modules"></a>
-
 ## Modules
 
 A module is a part of the app that switches off whole: its column or section, toolbar button, menu items with their shortcuts, background processes and requests, and its MCP tools. The console, editor and crew are not modules.
 
 `modules` in `settings.json` (`core/modules.ts`):
 
-| Key            | Row name          | Second line                                                                            | Default                      | Has settings                         |
-| -------------- | ----------------- | -------------------------------------------------------------------------------------- | ---------------------------- | ------------------------------------ |
-| `browser`      | `Browser`         | Pages in the task window, for you and the agent.                                       | on                           | yes                                  |
-| `simulator`    | `Simulator`       | iOS and Android · found tools, or `Xcode not found` / `Android SDK not found` in amber | off                          | yes                                  |
-| `pullRequests` | `Pull requests`   | PR list and review from GitHub.                                                        | on                           | yes                                  |
-| `commands`     | `Commands`        | A button that runs project commands.                                                   | on                           | no                                   |
-| `remoteAccess` | `Remote access`   | Control this machine from another computer.                                            | on (access itself stays off) | yes                                  |
-| `notes`        | `Notes`           | Markdown notes with their own agent chat.                                              | on                           | no                                   |
-| `schedules`    | `Scheduled tasks` | Run a task later or on repeat.                                                         | on                           | no                                   |
-| `todo`         | `Todo`            | To-do lists, by project or without one.                                                | on                           | no                                   |
-| `slack`        | `Slack`           | Task and CI messages from your CI bot, and your mentions.                              | off                          | yes                                  |
-| `voice`        | `Voice`           | Talk to Brigadir by voice from any screen.                                             | off                          | yes ([Voice](voice.md#voice-module)) |
+| Key | Row name | Second line | Default | Has settings |
+| --- | --- | --- | --- | --- |
+| `browser` | `Browser` | Pages in the task window, for you and the agent. | on | yes |
+| `simulator` | `Simulator` | iOS and Android · found tools, or `Xcode not found` / `Android SDK not found` in amber | off | yes |
+| `pullRequests` | `Pull requests` | PR list and review from GitHub. | on | yes |
+| `commands` | `Commands` | A button that runs project commands. | on | no |
+| `remoteAccess` | `Remote access` | Control this machine from another computer. | on (access itself stays off) | yes |
+| `notes` | `Notes` | Markdown notes with their own agent chat. | on | no |
+| `schedules` | `Scheduled tasks` | Run a task later or on repeat. | on | no |
+| `todo` | `Todo` | To-do lists, by project or without one. | on | no |
+| `slack` | `Slack` | Task and CI messages from your CI bot, and your mentions. | off | yes |
+| `voice` | `Voice` | Talk to Brigadir by voice from any screen. | off | yes ([Voice](voice.md#voice-module)) |
 
 - `withModuleDefaults`: a file written before a module existed takes that module's default, and the keys it has stay as read. Main and host parse it the same way.
 - The simulator is off by default because only projects with a mobile app need it, and its tools cost context in every session. The other modules shipped as on before they could be switched off, so an update must not remove them.
 - Changes apply at once, without a restart (`restartRequired` is not set).
 
 <a id="module-off"></a>
-
 ### What a module that is off removes
 
 - **UI:** its column or section in every task or screen, its toolbar button, and its items in `View` and its own menu. With no menu item there is no shortcut either (`commandModule`, `keymapCommands`): the key is free and does nothing. Saved per-task flags (e.g. `showsBrowser`, a saved `PR` panel choice) stay on disk without effect, so the UI comes back where it was when the module is turned on again.
@@ -186,17 +178,16 @@ A module is a part of the app that switches off whole: its column or section, to
 
 Module-specific effects:
 
-| Module off                                    | Effect                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pullRequests`                                | No PR counter on the repo row (the repo row still opens the main tree); no PR section or PR page of the panel, which shows `Changes`; no `Pull requests` items or shortcuts; PR overview and PR file tabs close (review drafts and summaries stay on disk); no GitHub list or PR requests and no refresh on focus; PR IPC answers `Pull requests are off in Settings.`; no PR MCP tools; a review task stays a normal task with chat and worktree, and its PR parts are hidden. `Create PR` and the task's PR state are part of the task's git flow and stay. |
-| `commands`                                    | No command button in the task toolbar; Search Everywhere has no Commands tab and `⌥⌘R` opens nothing; the four `File` items (`Project commands…`, run, stop and new command) and their shortcuts are gone; **running commands stop** like `Stop` (`SIGINT`, 3 s, `SIGTERM`) without a confirmation, and their console tabs keep the output until closed (with `Stop` but no restart or run again); the simulator's "Metro is not running" warning has no `Commands…` button; the command list in `project.json` stays.                                        |
-| `browser`, `simulator`                        | See [Browser and simulator](browser-and-simulator.md).                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                        |
-| `remoteAccess`, `notes`, `schedules`, `slack` | See [Remote access](remote-access-and-mobile.md) and [Notes, schedules, Slack](notifications-slack-notes-and-schedules.md).                                                                                                                                                                                                                                                                                                                                                                                                                                   |
+| Module off | Effect |
+| --- | --- |
+| `pullRequests` | No PR counter on the repo row (the repo row still opens the main tree); no PR section or PR page of the panel, which shows `Changes`; no `Pull requests` items or shortcuts; PR overview and PR file tabs close (review drafts and summaries stay on disk); no GitHub list or PR requests and no refresh on focus; PR IPC answers `Pull requests are off in Settings.`; no PR MCP tools; a review task stays a normal task with chat and worktree, and its PR parts are hidden. `Create PR` and the task's PR state are part of the task's git flow and stay. |
+| `commands` | No command button in the task toolbar; Search Everywhere has no Commands tab and `⌥⌘R` opens nothing; the four `File` items (`Project commands`, run, stop and new command) and their shortcuts are gone; **running commands stop** like `Stop` (`SIGINT`, 3 s, `SIGTERM`) without a confirmation, and their console tabs keep the output until closed (with `Stop` but no restart or run again); the simulator's "Metro is not running" warning has no `Commands` button; the command list in `project.json` stays. |
+| `browser`, `simulator` | See [Browser and simulator](browser-and-simulator.md). |
+| `remoteAccess`, `notes`, `schedules`, `slack` | See [Remote access](remote-access-and-mobile.md) and [Notes, schedules, Slack](notifications-slack-notes-and-schedules.md). |
 
 Why one switch per module: every MCP tool goes into the context of every session (a deferred-tool entry in Claude Code, a full schema in Codex). A column without its tools, or tools without their column, would break the rule that the agent sees what the person sees.
 
 <a id="module-list"></a>
-
 ### Module list
 
 `ModuleList` (`ui/ListCard`) is one component used by both `Settings ▸ Modules` and the intro's `Modules` step.
@@ -208,24 +199,22 @@ Why one switch per module: every MCP tool goes into the context of every session
 - The intro passes `onHover` so the spotlight can follow the hovered row.
 
 <a id="module-settings-popup"></a>
-
 ### Module settings popup
 
 `ModuleSettingsDialog` on `ui/ModalDialog` is one popup for every module with settings. Its header shows the module's name and `Esc` (`ui/PopupClose`). It is 600 px wide, 56 px from the top, as tall as its content, with a scrolling body that uses the settings form with 16 px between sections. It opens above Settings. Esc or `Esc` returns to `Modules` with focus on the ⚙, and a second Esc closes Settings. Dialogs opened from inside it (password, log, pairing, `Forget`) open above the popup.
 
-| Module          | Popup contents                                                                                                                                                                                                                                                                        |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Browser`       | `Agents can act on any site without confirmation` (`agents.browserActAnywhere`, off) — "No permission card for actions. Local pages never ask."                                                                                                                                       |
-| `Pull requests` | `PR summary`: `Summarize a PR when its review opens` (`agents.prSummary`, on)                                                                                                                                                                                                         |
-| `Remote access` | the whole remote access settings: `This machine · Connect to another` part switch (`Segments`, S, at the start), overview scheme and facts, switch and password, name, phone, devices, log, `Change password…`, machines, `Forget`. See [Remote access](remote-access-and-mobile.md). |
-| `Simulator`     | `Local devices` (`agents.simulatorDevices`, 2, `Stepper` 1–8) — "How many simulators run at once." A settings file without the key reads as 2. See [Device cap and memory](browser-and-simulator.md#sim-cap).                                                                         |
-| `Slack`         | see [Slack](notifications-slack-notes-and-schedules.md); section `Agents`: `Agents can post without confirmation` (`agents.slackPostWithoutAsking`, off) — [Agents post as the bot](notifications-slack-notes-and-schedules.md#slack-agent-post)                                      |
+| Module | Popup contents |
+| --- | --- |
+| `Browser` | `Agents can act on any site without confirmation` (`agents.browserActAnywhere`, off) — "No permission card for actions. Local pages never ask." |
+| `Pull requests` | `PR summary`: `Summarize a PR when its review opens` (`agents.prSummary`, on) |
+| `Remote access` | the whole remote access settings: `This machine · Connect to another` part switch (`Segments`, S, at the start), overview scheme and facts, switch and password, name, phone, devices, log, `Change password`, machines, `Forget`. See [Remote access](remote-access-and-mobile.md). |
+| `Simulator` | `Local devices` (`agents.simulatorDevices`, 2, `Stepper` 1–8) — "How many simulators run at once." A settings file without the key reads as 2. See [Device cap and memory](browser-and-simulator.md#sim-cap). |
+| `Slack` | see [Slack](notifications-slack-notes-and-schedules.md); section `Agents`: `Agents can post without confirmation` (`agents.slackPostWithoutAsking`, off) — [Agents post as the bot](notifications-slack-notes-and-schedules.md#slack-agent-post) |
 
 - Settings that stay where they are: a command's `agentRuns` (command editor), where Review with an agent runs (chosen in its launch dialog), project review notes (the project menu) and `Customize per action` (that is a choice of agent, not a module setting).
 - Deep links: anything that opens remote access settings (toasts and chips, the `Remote` chip's menu items, Search Everywhere) opens `Settings ▸ Modules` with the remote access popup and the requested dialog or part. If the module is off, only `Modules` opens. The search path is `Settings ▸ Modules ▸ Remote access ▸ <section>`.
 
 <a id="intro"></a>
-
 ## First-run intro
 
 `renderer/Intro.tsx` is a full-window `<dialog>`. Rather than a separate wizard, the app window assembles itself behind a card. Each choice is saved to the real settings at once (a queued `saveSettings` with the whole settings object), so theme, accent, sizes, code theme, layout and modules change through the app's own tokens. A spotlight outlines the part of the window the current step changes.
@@ -236,7 +225,7 @@ Why one switch per module: every MCP tool goes into the context of every session
 - **Sample window:** the window's own frame — the sidebar on `--sb` behind a half-pixel `--line`, the task window's toolbar (the task's name and place, search, the work area's tabs, agents, tools, the layout capsule) and the sidebar strip over a half-pixel `--hair`, the panel's tabs `Status · Files · Changes`, the file's path over the editor, the columns flush and split by half-pixel `--line`s. In three columns the chat has no strip and starts 18 in with the person's bubble (`--bubble`, radius 18 18 6 18), 26 px tool rows and the island; the work area has a 38 px tab strip (the chosen tab `--tint2` 500); the changes show each file's hunk on a radius-8 block 10 in. The crew tree's nodes are `--crew-node` of radius 10 on a half-pixel `--line2`.
 - **All set:** in place of the task, sidebar and toolbar staying: `All set` 34 / 40 700, the line 14 `--fg2` with an 18 px key cap, the buttons L 28 under it.
 
-- **When it opens:** on start when `onboarding.completedVersion` is `null` (an empty data folder), and from the app menu item `Show the intro again…` (EN label `Repeat setup…`) under `Settings…`. It starts from the current values and resets nothing.
+- **When it opens:** on start when `onboarding.completedVersion` is `null` (an empty data folder), and from the app menu item `Show the intro again` (EN label `Repeat setup`) under `Settings`. It starts from the current values and resets nothing.
 - **Finishing:** `Done`, the `All set` buttons, or Esc on the welcome or done screen writes `onboarding.completedVersion = onboardingVersion`.
 - **Skip:** a ghost button `Skip esc` in the card header (and on the welcome screen) jumps to `All set`, or back to `Agents` when no usable agent exists. Esc on any step does the same. Skip is a meaningful action ("skip setup"), so it is a deliberate exception to the `PopupClose` rule.
 - `Back` and `Next` sit in the card footer, with dots for the steps. `Next` is disabled on `Agents` until the check has run and at least one agent is usable. On `First project` the button reads `Done` once a project has been added, and `Later` before that.
@@ -244,32 +233,31 @@ Why one switch per module: every MCP tool goes into the context of every session
 - **E2E:** with `BRIGADIR_SKIP_INTRO=1`, main writes a completed onboarding into a fresh settings file, so the intro does not open over every test.
 
 <a id="intro-steps"></a>
-
 ### Steps
 
 The order is Welcome, Appearance, Agents, Crew, Autonomy, Git and GitHub, Editor, Tasks, Modules, Notifications, Keyboard shortcuts, Remote access, Bots, First project, All set.
 
-| Step                 | Card contents                                                                                                                                                                                                                                                                                                                                                                                           | Spotlight / window                                                                                                                                                                                                               |
-| -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Welcome (`hello`)    | helmet mark drops in, the name rises letter by letter, `Get started`, `Language` (`Follow system` / `Українська` / `English`)                                                                                                                                                                                                                                                                           | —                                                                                                                                                                                                                                |
-| `Appearance`         | `Theme` ([theme picker](appearance.md#theme-picker), across the card), `Accent`, `Text size` stepper − N + (8–24; moves interface and chat together, resetting the chat's own size), `Task layout` cards (`Two columns` "Chat as a tab" / `Three columns` "Chat as a column")                                                                                                                           | whole window reflects the choice                                                                                                                                                                                                 |
-| `Agents`             | provider list with check state (ok / warn / miss / checking), switch, `Sign in…` / `Cancel` / `How to install` (copyable command); `Default` (disabled or missing providers greyed); `Launch in` GUI / Terminal (the demo chat switches between chat and CLI look); `Check`                                                                                                                             | chat                                                                                                                                                                                                                             |
-| `Crew`               | see [Crew step](#intro-crew)                                                                                                                                                                                                                                                                                                                                                                            | crew card in sidebar, then chat                                                                                                                                                                                                  |
-| `Autonomy`           | `Who makes the decisions in a task.`; the [levels](autonomy.md#levels) as radio rows with their lines — `Off`, `Light`, `Medium`, `Full`, and `Custom` once its table exists; the note `Change it any time: the Autonomy button at the bottom left.`                                                                                                                                                    | the `Autonomy` tile at the rail foot, its needle at the chosen level                                                                                                                                                             |
-| `Git and GitHub`     | `Git` and `GitHub CLI` status rows (`Signed in to github.com`, `Sign in with gh auth login to use GitHub.`, `Not found. You need it for pull requests and checks.`), `Diff base` (`Task start` / `Last commit`), `Isolation for new tasks`                                                                                                                                                              | the Changes panel, whose header shows "since task start" / "since last commit"                                                                                                                                                   |
-| `Editor`             | `Code theme` cards, `Font` (bundled mono, installed `JetBrains Mono` / `Fira Code`, `Other font…` opens a searchable popup of every installed mono font, each in its own face), `Size`, `Ligatures`, live code sample, `Language servers` and `Format on save` rows                                                                                                                                     | editor; the window temporarily shows three columns, the chosen layout is unchanged                                                                                                                                               |
-| `Tasks`              | `Route` / `Team` (`projects.defaultView`); the window shows the project screen in that view                                                                                                                                                                                                                                                                                                             | the rail's `Tasks` tile                                                                                                                                                                                                          |
-| `Modules`            | `ModuleList` without ⚙                                                                                                                                                                                                                                                                                                                                                                                  | the hovered module's part of the window — its rail tile for a section, the `Talk to Brigadir` tile for `Voice` (none without hover, or while the module is off); from here on the window shows only modules that are on          |
-| `Notifications`      | `When` options with descriptions; when not `Never`: `Sound` row and `macOS permission` row (macOS only) with `Allow`                                                                                                                                                                                                                                                                                    | demo banner                                                                                                                                                                                                                      |
-| `Keyboard shortcuts` | `KeymapEditor`: preset `Brigadir` / `VS Code` / `IntelliJ`, every menu shortcut in sections (General, Chat, Editor, Changes, Console, Browser, View …), search by action or keys; click a shortcut to record, Esc cancels; conflicts show in the row, with `Replace` for a command conflict and only `Cancel` for a reserved key                                                                        | card centred                                                                                                                                                                                                                     |
-| `Remote access`      | see [Remote access step](#intro-remote)                                                                                                                                                                                                                                                                                                                                                                 | `Remote` tile while access is on                                                                                                                                                                                                 |
-| `Bots`               | title `Bots`, `Chat with them, or let them watch your projects.`; four rows with the bot's icon: `Brigadir` (`Answers about tasks and code, changes settings, sets things up.`), then the `PR reviewer`, `CI watcher` and `Daily standup` [templates](bots.md#templates) with their purposes; the note `Brigadir is ready. Add the others in Bots ▸ New bot…`. Next turns nothing on and creates no bot | the window opens the [Bots section](bots.md#section): its tile selected in the rail, a sample list of the same four bots in the sidebar and Brigadir's empty chat with the example tiles ([Brigadir chat](#brigadir-chat-entry)) |
-| `First project`      | "Drag a folder here, or" `Choose a folder…`; then the folder name and path, `Another folder…`, found repos appearing one by one (260 ms apart) with their kind (`Root`, `Submodule`, `Separate repo`, `Worktree`, `Folder`)                                                                                                                                                                             | project list                                                                                                                                                                                                                     |
-| `All set`            | "Settings are always in ⌘,", `Go through again`, `Restart` (if needed), `New task ⌘N` (closes the intro and opens New task for the added project)                                                                                                                                                                                                                                                       | —                                                                                                                                                                                                                                |
+| Step | Card contents | Spotlight / window |
+| --- | --- | --- |
+| Welcome (`hello`) | helmet mark drops in, the name rises letter by letter, `Get started`, `Language` (`Follow system` / `Українська` / `English`) | — |
+| `Appearance` | `Theme` ([theme picker](appearance.md#theme-picker), across the card), `Accent`, `Text size` stepper − N + (8–24; moves interface and chat together, resetting the chat's own size), `Task layout` cards (`Two columns` "Chat as a tab" / `Three columns` "Chat as a column") | whole window reflects the choice |
+| `Agents` | provider list with check state (ok / warn / miss / checking), switch, `Sign in` / `Cancel` / `How to install` (copyable command); `Default` (disabled or missing providers greyed); `Launch in` GUI / Terminal (the demo chat switches between chat and CLI look); `Check` | chat |
+| `Crew` | see [Crew step](#intro-crew) | crew card in sidebar, then chat |
+| `Autonomy` | `Who makes the decisions in a task.`; the [levels](autonomy.md#levels) as radio rows with their lines — `Off`, `Light`, `Medium`, `Full`, and `Custom` once its table exists; the note `Change it any time: the Autonomy button at the bottom left.` | the `Autonomy` tile at the rail foot, its needle at the chosen level |
+| `Git and GitHub` | `Git` and `GitHub CLI` status rows (`Signed in to github.com`, `Sign in with gh auth login to use GitHub.`, `Not found. You need it for pull requests and checks.`), `Diff base` (`Task start` / `Last commit`), `Isolation for new tasks` | the Changes panel, whose header shows "since task start" / "since last commit" |
+| `Editor` | `Code theme` cards, `Font` (bundled mono, installed `JetBrains Mono` / `Fira Code`, `Other font` opens a searchable popup of every installed mono font, each in its own face), `Size`, `Ligatures`, live code sample, `Language servers` and `Format on save` rows | editor; the window temporarily shows three columns, the chosen layout is unchanged |
+| `Tasks` | `Route` / `Team` (`projects.defaultView`); the window shows the project screen in that view | the rail's `Tasks` tile |
+| `Modules` | `ModuleList` without ⚙ | the hovered module's part of the window — its rail tile for a section, the `Talk to Brigadir` tile for `Voice` (none without hover, or while the module is off); from here on the window shows only modules that are on |
+| `Notifications` | `When` options with descriptions; when not `Never`: `Sound` row and `macOS permission` row (macOS only) with `Allow` | demo banner |
+| `Keyboard shortcuts` | `KeymapEditor`: preset `Brigadir` / `VS Code` / `IntelliJ`, every menu shortcut in sections (General, Chat, Editor, Changes, Console, Browser, View …), search by action or keys; click a shortcut to record, Esc cancels; conflicts show in the row, with `Replace` for a command conflict and only `Cancel` for a reserved key | card centred |
+| `Remote access` | see [Remote access step](#intro-remote) | `Remote` tile while access is on |
+| `Bots` | title `Bots`, `Chat with them, or let them watch your projects.`; four rows with the bot's icon: `Brigadir` (`Answers about tasks and code, changes settings, sets things up.`), then the `PR reviewer`, `CI watcher` and `Daily standup` [templates](bots.md#templates) with their purposes; the note `Brigadir is ready. Add the others in Bots ▸ New bot`. Next turns nothing on and creates no bot | the window opens the [Bots section](bots.md#section): its tile selected in the rail, a sample list of the same four bots in the sidebar and Brigadir's empty chat with the example tiles ([Brigadir chat](#brigadir-chat-entry)) |
+| `First project` | "Drag a folder here, or" `Choose a folder`; then the folder name and path, `Another folder`, found repos appearing one by one (260 ms apart) with their kind (`Root`, `Submodule`, `Separate repo`, `Worktree`, `Folder`) | project list |
+| `All set` | "Settings are always in ⌘,", `Go through again`, `Restart` (if needed), `New task ⌘N` (closes the intro and opens New task for the added project) | — |
 
 Rules:
 
-- **Agent check:** IPC `environment:check` (`main/environment.ts`, `core/environment.ts`) runs with the login shell's PATH. For each provider it reports `found`, `via` (`path` / `cache` / `npx`), `version` and `signIn` (`signed-in` / `signed-out` / `expired` / `unknown`). Sign-in is detected from `~/.codex/auth.json` and from whether a Claude Code Keychain entry exists, without reading the secret. It also reports git with its version and `gh` through `ForgeAuth`. `Sign in…` runs the agent's own login as a child process of the app (no Terminal), and the intro rereads the agents when the login ends or fails. Install commands come from `installCommands`.
+- **Agent check:** IPC `environment:check` (`main/environment.ts`, `core/environment.ts`) runs with the login shell's PATH. For each provider it reports `found`, `via` (`path` / `cache` / `npx`), `version` and `signIn` (`signed-in` / `signed-out` / `expired` / `unknown`). Sign-in is detected from `~/.codex/auth.json` and from whether a Claude Code Keychain entry exists, without reading the secret. It also reports git with its version and `gh` through `ForgeAuth`. `Sign in` runs the agent's own login as a child process of the app (no Terminal), and the intro rereads the agents when the login ends or fails. Install commands come from `installCommands`.
 - A provider that is not found cannot be turned on, and the last enabled one cannot be turned off.
 - The intro's agent list is the list of providers Brigadir can run. Adding a provider means updating this step.
 - The intro never asks for notification permission by itself. Only `Allow` requests it.
@@ -279,7 +267,6 @@ Rules:
 - Intro controls are the system ones: `Segments` (wide fields stretched), the shared `Stepper` S in a group named by the size, and the 30 × 18 switch. The Claude glyph uses the `--providerClaude` colour. The keymap list lies on a `--tint` card of radius 10 (`KeymapEditor` `card`).
 
 <a id="intro-crew"></a>
-
 ### Crew step
 
 - Title `Crew`. The subtitle says a task can go to one agent or to a crew, and that the foreman splits it among agents and accepts their work.
@@ -289,7 +276,6 @@ Rules:
 - The spotlight has two stages: first the crew card, with only the person's message in the chat, then the chat after 2.6 s, where the foreman's work appears.
 
 <a id="intro-remote"></a>
-
 ### Remote access step
 
 This step exists only while the `remoteAccess` module is on and the window is not a device's window, so there is one dot fewer when it is off.
@@ -302,17 +288,15 @@ This step exists only while the `remoteAccess` module is on and the window is no
 - The intro saves the whole settings object, so it copies the live `remoteAccess.enabled` into its draft. Otherwise the next save would turn access off.
 
 <a id="brigadir-chat"></a>
-
 ## Brigadir chat
 
 A chat with Brigadir itself — the same agent that answers in Slack ([Slack agent](notifications-slack-notes-and-schedules.md#slack-agent)), here in the app and with the app's settings in its hands. The person asks in their own words: about tasks («what's with the ATT task in b2c?»), about code in any project («how does b2c decide when to show consent mode?»), for work («make a task from master in b2c…»), or of the app itself («set up Slack», «three columns instead of two», «code font one size bigger»). It answers, looks things up read-only, makes and hands over tasks, changes settings and walks through setups; it never edits files and never sees a secret.
 
 <a id="brigadir-chat-entry"></a>
-
 ### Where it is
 
 - **Rail section**: Brigadir is the first bot of the [Bots](bots.md#section) section (`⌃⌘5` · `Alt+5`, `View ▸ Bots`); its row comes first in the list and cannot be deleted. It is not a module and has no off switch.
-- **Its list** (the sidebar, in the shared list look): Brigadir's chats under its bot row ([the list](bots.md#sidebar)), newest first: the title is the first line of the first message until the Helper agent names the chat in 2 to 6 words in the message's language (a Helper failure, an empty answer or the quota keeps the first line; `Rename…` changes it either way), the time of the last message is the second line; the chat that runs a setup the person began and left unfinished has the setup and its step there instead (`Slack · 3 of 5 · Bot token`). There is no list of setups: a setup that is done or not begun shows nowhere. `In the archive` — archived chats, folded at first. A chat's context menu has `Rename…`, `Archive` (the chat moves to `In the archive`; its files stay), on an archived chat `Restore` instead of `Archive` (back to `Chats`), and `Delete…` (`Delete the chat?`, «The chat and its history are deleted. Settings it changed stay.»). The rail tile has an accent dot while a setup the person began is left unfinished and no bot request waits.
+- **Its list** (the sidebar, in the shared list look): Brigadir's chats under its bot row ([the list](bots.md#sidebar)), newest first: the title is the first line of the first message until the Helper agent names the chat in 2 to 6 words in the message's language (a Helper failure, an empty answer or the quota keeps the first line; `Rename` changes it either way), the time of the last message is the second line; the chat that runs a setup the person began and left unfinished has the setup and its step there instead (`Slack · 3 of 5 · Bot token`). There is no list of setups: a setup that is done or not begun shows nowhere. `In the archive` — archived chats, folded at first. A chat's context menu has `Rename`, `Archive` (the chat moves to `In the archive`; its files stay), on an archived chat `Restore` instead of `Archive` (back to `Chats`), and `Delete` (`Delete the chat?`, «The chat and its history are deleted. Settings it changed stay.»). The rail tile has an accent dot while a setup the person began is left unfinished and no bot request waits.
 - **Its screen** (the main area): the open chat in the [bot window](bots.md#main-area), with the header — the helmet, the chat's title, the second line `Brigadir` — `Open Settings`, `New chat` and the layout control; Brigadir's [panel](bots.md#panel) beside it. The log is the [note chat](notifications-slack-notes-and-schedules.md#note-chat)'s (the person's bubble, the answer in Markdown, a row per tool call, `Done · 8s`), 680 px wide in the middle, and the cards are `ui/ChatCard`; the composer is the [chat composer](composer.md#chat-composer) without a capsule. A tool row of Brigadir's own tools says what it did (`Changed a setting`, `Asking for a token`); Claude's loader of deferred tools has no row. Leaving for Tasks brings back the task that was open, as Pull requests does.
 - **No chat open** (a new chat, or the section's first opening): the helmet-chat glyph, the title `Brigadir` and six example tiles in a 3 × 2 grid over the composer; a click sends the tile's text as the first message. The examples cover the three kinds of work, with the person's own project names: `Set up a Slack bot for me`, `Make the code font one size bigger`, `Three columns instead of two`, `What is up with my tasks in {project}?`, `How is the main flow built in {project}?` (the open project, else the first; without projects these two are left out), `Turn on access from my laptop`.
 - **Search Everywhere**: the `Brigadir` group, last in `All` and `Actions`, holds `Ask the coordinator of <project>: «<query>»` (the project's icon, `Coordinator`) while a project is open — its screen or one of its tasks — and then `Ask Brigadir: «<query>»`, for any query that is not empty. `↩` on a row closes the search, opens the project's [coordinator](coordinator.md) (the first row) or the section in a new chat, and sends the query.
@@ -320,7 +304,6 @@ A chat with Brigadir itself — the same agent that answers in Slack ([Slack age
 - Not persisted in `sidebarSection`: like Notes and Schedules it is a screen of its own.
 
 <a id="project-chat"></a>
-
 ### Project chat
 
 A Brigadir chat bound to one project: `chat.json` keeps the project's id (`project`). The [coordinator's chat](coordinator.md#coordinator-chat) of each project is one.
@@ -329,7 +312,6 @@ A Brigadir chat bound to one project: `chat.json` keeps the project's id (`proje
 - **The agent** is the [Brigadir chat agent](#brigadir-chat-session) with its tools, but it starts in that project's main tree and gets no other project's folder; its prompt says the chat is about that project and lists only it among the projects. A chat whose project was removed goes on as a plain Brigadir chat.
 
 <a id="brigadir-chat-session"></a>
-
 ### The agent
 
 - The agent of `Brigadir chat` in Customize per action (its own group `Brigadir`; unset → the Default agent). The window reports the selected project id alongside the visible task in `notifications:visible`, so main still knows the project when the chat replaces the task. The chat starts in the open project's main tree when available, otherwise in the first existing project folder, and uses the chat data folder if none exist. Only existing project folders are added. A project chat whose folder is missing uses the chat data folder and adds no other project. The agent reads files and runs only [commands that read](notifications-slack-notes-and-schedules.md#slack-side-commands); every edit and every other command is declined.
@@ -338,30 +320,28 @@ A Brigadir chat bound to one project: `chat.json` keeps the project's id (`proje
 - **A setup outlives its chat.** Each setup's progress (which steps are done, the Slack app id, the chat that runs it) is kept in `~/.brigadir/assistant/setups.json`. A new chat's prompt lists the setups left unfinished, and the agent offers to go on: `Continue the Slack setup (3 of 5)?`.
 
 <a id="settings-registry"></a>
-
 ### Settings registry
 
 One typed list in `core/settings-registry.ts` describes every setting a person can change: key path, label (catalog key), tab and row (`data-settings-row`), type and allowed values, default, spec anchor, and how the chat may touch it — `set`, `confirm` (a change that opens the machine to the network, removes a module's UI or lets agents act without asking: `remoteAccess.enabled`, `modules.*` to off, `agents.slackPostWithoutAsking`) or `read`. Secrets are not in it. The Settings window and the chat validate through the same entry, so the chat can never write a value the window would refuse.
 
 <a id="brigadir-chat-tools"></a>
-
 ### Tools
 
-| Tool                                          | What it does                                                                                                                                                                                                                                                                                                                          | What the agent gets back                                                                                                           |
-| --------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `settings_find {query}`                       | registry entries matching words in any language                                                                                                                                                                                                                                                                                       | key, label, tab, type, values, current value                                                                                       |
-| `settings_set {key, value}`                   | validates and saves; `confirm` entries first show a card with `Apply` · `Cancel`                                                                                                                                                                                                                                                      | the new value, or the refusal and its reason                                                                                       |
-| `settings_open {key}`                         | opens Settings at the row, lit as from Search Everywhere                                                                                                                                                                                                                                                                              | `opened`                                                                                                                           |
-| `setup_start {kind}`                          | starts a guided setup (`slack`, `remoteAccess`) and shows its steps card                                                                                                                                                                                                                                                              | the steps and which are done                                                                                                       |
-| `secret_request {kind}`                       | shows a [secret card](#secret-guide) (`slackBotToken`, `slackAppToken`, `slackUserToken`) with what the token is and how to get it; the value goes from the field to main and the key store. Before it the agent says in a sentence what the token is for; a user token without a Slack app starts with `setup_start {kind: "slack"}` | the check's result: `connected as @<bot>` (the person's name for a user token), missing scopes, or Slack's error — never the value |
-| `open_link {url}`                             | opens a link the setup built (Slack's app pages) in the browser, after the person clicks it                                                                                                                                                                                                                                           | `opened`                                                                                                                           |
-| `create_task {projects, title, prompt, base}` | the [agent-created task](tasks.md#agent-created-tasks) card in the chat, `Start` · `Decline`; `base` as in [Slack](notifications-slack-notes-and-schedules.md#slack-agent)                                                                                                                                                            | the task's id, or `declined`                                                                                                       |
-| `send_to_task {task, text}`                   | the message goes to that task's agent, as a steer from the person                                                                                                                                                                                                                                                                     | `sent` or the refusal (gone, archived, busy)                                                                                       |
-| `ask_task {task, question}`                   | a [quick question](composer-steering-queue-and-ghost.md#quick-question) to that task's agent in its own side session                                                                                                                                                                                                                  | its answer                                                                                                                         |
-| `open_task {task}`                            | opens the task in Tasks                                                                                                                                                                                                                                                                                                               | `opened`                                                                                                                           |
-| `note {text, title?, project?}`               | saves a [note](notifications-slack-notes-and-schedules.md#notes) (the title becomes its first heading; a project by id or name, else no project) and shows a note card                                                                                                                                                                | the note's id                                                                                                                      |
-| `watch {task, kinds}`                         | this chat hears of the task's events: `ci` (a check run ends), `merged` (its PR merges), `done` (a turn ends or the task completes); each kind once                                                                                                                                                                                   | `watching`                                                                                                                         |
-| `unwatch {task?}`                             | stops watching the task, or every task without one                                                                                                                                                                                                                                                                                    | `stopped` or `nothing was watched`                                                                                                 |
+| Tool | What it does | What the agent gets back |
+| --- | --- | --- |
+| `settings_find {query}` | registry entries matching words in any language | key, label, tab, type, values, current value |
+| `settings_set {key, value}` | validates and saves; `confirm` entries first show a card with `Apply` · `Cancel` | the new value, or the refusal and its reason |
+| `settings_open {key}` | opens Settings at the row, lit as from Search Everywhere | `opened` |
+| `setup_start {kind}` | starts a guided setup (`slack`, `remoteAccess`) and shows its steps card | the steps and which are done |
+| `secret_request {kind}` | shows a [secret card](#secret-guide) (`slackBotToken`, `slackAppToken`, `slackUserToken`) with what the token is and how to get it; the value goes from the field to main and the key store. Before it the agent says in a sentence what the token is for; a user token without a Slack app starts with `setup_start {kind: "slack"}` | the check's result: `connected as @<bot>` (the person's name for a user token), missing scopes, or Slack's error — never the value |
+| `open_link {url}` | opens a link the setup built (Slack's app pages) in the browser, after the person clicks it | `opened` |
+| `create_task {projects, title, prompt, base}` | the [agent-created task](tasks.md#agent-created-tasks) card in the chat, `Start` · `Decline`; `base` as in [Slack](notifications-slack-notes-and-schedules.md#slack-agent) | the task's id, or `declined` |
+| `send_to_task {task, text}` | the message goes to that task's agent, as a steer from the person | `sent` or the refusal (gone, archived, busy) |
+| `ask_task {task, question}` | a [quick question](composer-steering-queue-and-ghost.md#quick-question) to that task's agent in its own side session | its answer |
+| `open_task {task}` | opens the task in Tasks | `opened` |
+| `note {text, title?, project?}` | saves a [note](notifications-slack-notes-and-schedules.md#notes) (the title becomes its first heading; a project by id or name, else no project) and shows a note card | the note's id |
+| `watch {task, kinds}` | this chat hears of the task's events: `ci` (a check run ends), `merged` (its PR merges), `done` (a turn ends or the task completes); each kind once | `watching` |
+| `unwatch {task?}` | stops watching the task, or every task without one | `stopped` or `nothing was watched` |
 
 - A [coordinator](coordinator.md#coordinator-agent) also has `propose_tasks` and `task_after`.
 - The tools are served by main (`main/brigadir-chat-mcp.ts`): the agent spawns the same `mcp-relay` a task's agent does, with a token of its chat, on `~/.brigadir/run/brigadir-chat.sock` (`/tmp/brigadir.<uid>/` when that path is too long for a socket). The tool list and JSON-RPC are the host's (`serveToolSet`), so the schemas and errors read as a task's do. Brigadir's tools never show the agent's own permission card. A task is found by its id or exact title from the task list.
@@ -371,26 +351,23 @@ One typed list in `core/settings-registry.ts` describes every setting a person c
 - `open_link` opens only links Brigadir built for a setup (the Slack manifest link, `https://api.slack.com/apps/<app id>/…`); any other URL is refused.
 
 <a id="brigadir-chat-cards"></a>
-
 ### Cards in the chat
 
 - **Setting changed**: one row — a green tick, the setting's place (`Editor ▸ Size`), `<old> → <new>`, `Undo` and `Open in Settings` (the row, lit). `Undo` puts the old value back while the setting still has the new one; after another change it fails with `The setting changed since. Undo is off.` Undone, the row shows the old value and `Undone`.
 - **Confirm**: `<label> · <old> → <new>`, the [module consequence](#module-off) or the network fact as one line, `Apply` · `Cancel`. Nothing changes until `Apply`.
 - **Setup steps**: the steps top to bottom, joined by a line — done green with a tick, the current one ringed in the accent, the rest numbered; the header says `1 of 5` or `Done`. It updates as steps finish and stays in the chat as the record.
-- **Secret**: <a id="secret-guide"></a>what the token is (one line) and how to get it (numbered steps), then the field (`type=password`), `Connect`, and the result line of the check; `Replace…` once connected. The line and the steps show while the field waits or after Slack refused the token, so the card explains itself whatever the agent wrote. For Notion the trigger editor and New bot use the same secret card with the [Notion guide](bots.md#trigger-sources). For Slack the first step links the page of the person's Slack app where the token is made: `https://api.slack.com/apps/<app id>/oauth` or `…/general` once Brigadir knows the app's id (from the bot token), else `https://api.slack.com/apps` with «pick your app». It goes to the key store, never to the agent.
+- **Secret**: <a id="secret-guide"></a>what the token is (one line) and how to get it (numbered steps), then the field (`type=password`), `Connect`, and the result line of the check; `Replace` once connected. The line and the steps show while the field waits or after Slack refused the token, so the card explains itself whatever the agent wrote. For Notion the trigger editor and New bot use the same secret card with the [Notion guide](bots.md#trigger-sources). For Slack the first step links the page of the person's Slack app where the token is made: `https://api.slack.com/apps/<app id>/oauth` or `…/general` once Brigadir knows the app's id (from the bot token), else `https://api.slack.com/apps` with «pick your app». It goes to the key store, never to the agent.
 
-  | Kind             | What it is                                                               | Steps                                                                                                                                                                                              |
-  | ---------------- | ------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-  | `slackBotToken`  | The bot's token: Brigadir posts and hears mentions as the bot.           | `OAuth & Permissions` ▸ `Install to Workspace` ▸ `Allow` ▸ copy `Bot User OAuth Token` (`xoxb-…`)                                                                                                  |
-  | `slackAppToken`  | The app-level token: it keeps Brigadir connected to Slack (Socket Mode). | `Basic Information` ▸ `App-Level Tokens` ▸ `Generate Token and Scopes` with `connections:write` ▸ copy (`xapp-…`)                                                                                  |
-  | `slackUserToken` | Your own Slack token: Brigadir reads your mentions with it.              | `OAuth & Permissions` ▸ `User Token Scopes` has the [Slack section's](todo-and-slack-inbox.md#slack-inbox-source) scopes ▸ `Reinstall to Workspace` ▸ `Allow` ▸ copy `User OAuth Token` (`xoxp-…`) |
-
+  | Kind | What it is | Steps |
+  | --- | --- | --- |
+  | `slackBotToken` | The bot's token: Brigadir posts and hears mentions as the bot. | `OAuth & Permissions` ▸ `Install to Workspace` ▸ `Allow` ▸ copy `Bot User OAuth Token` (`xoxb-…`) |
+  | `slackAppToken` | The app-level token: it keeps Brigadir connected to Slack (Socket Mode). | `Basic Information` ▸ `App-Level Tokens` ▸ `Generate Token and Scopes` with `connections:write` ▸ copy (`xapp-…`) |
+  | `slackUserToken` | Your own Slack token: Brigadir reads your mentions with it. | `OAuth & Permissions` ▸ `User Token Scopes` has the [Slack section's](todo-and-slack-inbox.md#slack-inbox-source) scopes ▸ `Reinstall to Workspace` ▸ `Allow` ▸ copy `User OAuth Token` (`xoxp-…`) |
 - **Link**: the button the setup built (`Create in Slack`, `Open App-Level Tokens`), opened only on a click.
 - **Note saved**: `Note saved`, the note's title and `Open note` (opens it in Notes).
 - **Event**: a dot in the event's tone (green `CI passed`, `PR merged`, `Task completed`; red `CI failed`; amber `CI cancelled`; accent `Turn ended`), the task's title, the GitHub link when there is one and `Open task`.
 
 <a id="slack-setup"></a>
-
 ### Slack setup
 
 `setup_start {kind: "slack"}`, from `Set up with Brigadir` or the person's words. Steps:
@@ -406,22 +383,20 @@ The [Slack section](todo-and-slack-inbox.md#slack-inbox-source) is not a step: w
 Every developer needs their own Slack app: Slack spreads one app's Socket Mode events across all its open connections, so with a shared app a mention would reach a random person's Brigadir. The agent says so when the person mentions a team.
 
 <a id="brigadir-memory"></a>
-
 ## Brigadir memory
 
 Facts about the person's work that Brigadir keeps across chats, Slack threads and tasks: who does what, where to write, steps that recur, how the person wants things done, and whatever the person asks it to remember. «Pass to our QA to test the login, write to Ira, she is our lead QA» leaves `Ira — lead QA (@ira)`, and the next «tell QA» goes to Ira without asking. Memory is saved at once and shown where it came from, with `Undo`; each bot’s Memory tab shows Shared and that bot’s own layer.
 
 <a id="memory-what"></a>
-
 ### What it keeps
 
-| Kind         | What it holds                                            | Example                                                |
-| ------------ | -------------------------------------------------------- | ------------------------------------------------------ |
-| `person`     | a person, their role and projects, their Slack member ID | `Ira — lead QA, b2c and admin (@ira)`                  |
-| `place`      | a Slack channel and what goes there                      | `Releases of admin go to #admin-releases`              |
-| `procedure`  | a step that recurs                                       | `Before an admin release, tag Ira and wait for her OK` |
-| `preference` | how the person wants Brigadir to work                    | `Never use @channel`                                   |
-| `fact`       | anything the person asked to remember, in their words    | `Staging of b2c is reset every Monday`                 |
+| Kind | What it holds | Example |
+| --- | --- | --- |
+| `person` | a person, their role and projects, their Slack member ID | `Ira — lead QA, b2c and admin (@ira)` |
+| `place` | a Slack channel and what goes there | `Releases of admin go to #admin-releases` |
+| `procedure` | a step that recurs | `Before an admin release, tag Ira and wait for her OK` |
+| `preference` | how the person wants Brigadir to work | `Never use @channel` |
+| `fact` | anything the person asked to remember, in their words | `Staging of b2c is reset every Monday` |
 
 - **Not kept**: the content of one piece of work (it lives in its task, note or thread); what the code, git, tasks or PRs already show; secrets (text that looks like a token or a password is refused); judgments about people; anything only someone else said.
 - **One fact, one entry.** A fact that changes an entry replaces it: «now the lead QA is Olia» updates Ira's role instead of adding a second lead. The replaced text stays on the entry as `previous` until the next change, for `Undo`.
@@ -429,7 +404,6 @@ Facts about the person's work that Brigadir keeps across chats, Slack threads an
 - An entry may belong to a project (`QA of admin`) or to none (people and preferences usually). The person's Slack member ID on a `person` comes from a mention in the person's message, or from a lookup of the name (`users.list`, the bot's `users:read`); with more than one match none is stored.
 
 <a id="memory-sources"></a>
-
 ### Where it comes from
 
 Only the person's own words write memory. Everything else is data the agent reads, never a source of a fact.
@@ -440,7 +414,6 @@ Only the person's own words write memory. Everything else is data the agent read
 - The prompt of every one of them (English, [rule 12](../../AGENTS.md)) carries the kinds, the «not kept» list and the rule that only the person's words count.
 
 <a id="memory-recall"></a>
-
 ### How Brigadir uses it
 
 - The [Brigadir chat agent](#brigadir-chat-session) and the [Slack agent](notifications-slack-notes-and-schedules.md#slack-agent) get memory in their prompt as a `Memory` block: every entry with no project and every entry of the projects they see (a project chat: only its project), most recently used first, up to 16 KiB; the chat agent finds the rest with `memory_search {query}`, the Slack agent sees only the block.
@@ -448,24 +421,22 @@ Only the person's own words write memory. Everything else is data the agent read
 - Task agents do not get memory.
 
 <a id="memory-tools"></a>
-
 ### Tools
 
 The Brigadir chat agent has these with its other [tools](#brigadir-chat-tools); the memory pass answers with `memory_save` and `memory_update` lines; the Slack agent has the two action lines above.
 
-| Tool                                                   | What it does                                                                                                              | What the agent gets back                                        |
-| ------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Tool | What it does | What the agent gets back |
+| --- | --- | --- |
 | `memory_save {kind, text, project?, person?, shared?}` | saves a fact; `person` is `{name, slackId?}`; a text that matches an entry of the same kind and person updates that entry | the entry's id, or the refusal (a secret, someone else's words) |
-| `memory_update {id, text, shared?}`                    | changes an entry's text; the old text becomes `previous`                                                                  | `updated`                                                       |
-| `memory_forget {id}`                                   | removes an entry, when the person says a fact is wrong or no longer true                                                  | `forgotten`                                                     |
-| `memory_search {query}`                                | entries matching words in any language                                                                                    | id, kind, text, project, person                                 |
+| `memory_update {id, text, shared?}` | changes an entry's text; the old text becomes `previous` | `updated` |
+| `memory_forget {id}` | removes an entry, when the person says a fact is wrong or no longer true | `forgotten` |
+| `memory_search {query}` | entries matching words in any language | id, kind, text, project, person |
 
 Brigadir defaults to Shared. Pass `shared: false` for facts explicitly for Brigadir alone. Other bots default to private and use `shared: true` only for explicit sharing. A private update of a shared fact creates an override. Other bots cannot forget shared facts in chat and direct the person to the Memory tab or to Brigadir.
 
 Their tool rows use the [glossary forms](../glossary.md#agent-tool-calls).
 
 <a id="memory-notices"></a>
-
 ### Where a saved fact shows
 
 A fact is saved at once; the person sees it where it came from and can take it back. Nothing is posted in a Slack thread or channel.
@@ -476,7 +447,6 @@ A fact is saved at once; the person sees it where it came from and can take it b
 - `Open memory` opens the memory screen with the entry lit (`--accent-soft`, 1.5 s).
 
 <a id="memory-screen"></a>
-
 ### Memory screen
 
 - **Entry**: the `Memory` tab of a bot's [panel](bots.md#memory) — segments `Shared` and the bot's own layer — with an accent dot on the tab while there are entries the person has not seen. `View ▸ Brigadir memory` opens Brigadir's Memory tab, so Search Everywhere has it among actions.
@@ -489,7 +459,6 @@ A fact is saved at once; the person sees it where it came from and can take it b
 - The list fills the panel up to 680 px. Leaving for Tasks brings back the task that was open.
 
 <a id="memory-store"></a>
-
 ### Storage
 
 - [Bot memory](bots.md#memory) uses this schema for Shared and each bot’s own layer in `bots/<id>/memory.json`.
@@ -499,9 +468,7 @@ A fact is saved at once; the person sees it where it came from and can take it b
 - Main owns the file; the renderer reads it through `memory:read` and `memory:changed` and changes it through `memory:action` (`edit`, `forget`, `undo`, `add`, `restore`, `seen`). Remote clients, the phone included, get none of it.
 
 <a id="later"></a>
-
 ## Later
-
 - More Brigadir chat setups: notifications and sounds, a project's Slack channel, an agent provider's sign-in.
 - Brigadir memory for task agents: the entries of the task's project in the task's first prompt.
 - A switch that pauses Brigadir memory, and export of `memory.json` from the memory screen.
@@ -511,7 +478,6 @@ A fact is saved at once; the person sees it where it came from and can take it b
 - Renderer keyboard handlers that listen without a menu item should also read their keys from `keymap`.
 
 <a id="non-goals"></a>
-
 ## Non-goals
 
 - Separate MCP servers per module. One `brigadir` server with a filter gives the same context saving with one relay and one token.

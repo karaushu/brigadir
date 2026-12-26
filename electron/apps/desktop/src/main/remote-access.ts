@@ -762,7 +762,7 @@ export class RemoteAccess {
 		this.deps.clients.broadcast('remote:sessions', this.sessions());
 	}
 	/**
-	 * Connects to a paired machine and opens its window (spec/remote-access-and-mobile#architecture). R1b calls this from `File ▸ Connect…`; the
+	 * Connects to a paired machine and opens its window (spec/remote-access-and-mobile#architecture). R1b calls this from `File ▸ Connect`; the
 	 * password stays in this call, the reconnects use the machine's resume token.
 	 */
 	async connect(id: string, password: string, takeOver: boolean): Promise<RemoteConnectResult> {

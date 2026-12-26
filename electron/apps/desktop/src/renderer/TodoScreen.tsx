@@ -644,7 +644,7 @@ function TodoListView({
 							name={list.name}
 							untitled={t(locale, 'Untitled list')}
 							label={t(locale, 'Name')}
-							hint={t(locale, 'Rename…')}
+							hint={t(locale, 'Rename')}
 							renaming={renaming}
 							onRenaming={setRenaming}
 							onName={(value) =>
@@ -1040,7 +1040,7 @@ function TodoRow({
 							<Glyph name="edit" size={14} />
 						</IconButton>
 						{!item.done && (
-							<IconButton label={t(locale, 'Remind Me…')} tabIndex={-1} onClick={onReminder}>
+							<IconButton label={t(locale, 'Remind Me')} tabIndex={-1} onClick={onReminder}>
 								<Glyph name="clock" size={14} />
 							</IconButton>
 						)}

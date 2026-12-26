@@ -62,7 +62,7 @@ type Deps = {
 	allowed(): Promise<boolean>;
 	taskTitle(key: TaskKey): Promise<string | null>;
 	/** spec/autonomy#plan: the autonomy settings, to tell a plan Brigadir approves from the person's. */
-	autonomy?(): AutonomySettings;
+	autonomy?(projectId: string): AutonomySettings;
 	answerPermission(key: TaskKey, id: string, optionId: string): Promise<unknown>;
 	openTask(key: TaskKey): void;
 	/** spec/smoke-run#ready-surfaces: show the screen of a `Ready to look` in its task — the simulator tab or the browser tab. */
@@ -549,9 +549,9 @@ export class Notifications {
 		this.updateBadge();
 		if (pendingSignature(state) !== before) this.deps.pendingChanged?.();
 	}
-	/** spec/autonomy#plan: the plan point is Brigadir's at the task's level (its own, else Settings'). */
+	/** spec/autonomy#plan: the plan point is Brigadir's at the task's level (its own, else its project's or the global one). */
 	private planByHost(key: TaskKey, state: TaskState): boolean {
-		const settings = this.deps.autonomy?.();
+		const settings = this.deps.autonomy?.(key.projectId);
 		return (
 			!!settings &&
 			autonomyAnswer('plan', { id: key.id, autonomy: state.ownLevel }, settings) === 'host'

@@ -31,7 +31,7 @@ export function signInAgent(provider: Provider): Promise<AgentLoginState> {
 	});
 }
 /**
- * spec/appearance#component-details: «Sign in…» in the chat's card, Settings ▸ Agents and the intro — a sign-in that could not start is
+ * spec/appearance#component-details: «Sign in» in the chat's card, Settings ▸ Agents and the intro — a sign-in that could not start is
  * the same toast with Retry everywhere (spec/notifications-slack-notes-and-schedules#message-classes).
  */
 export function startAgentSignIn(provider: Provider, locale: Locale): void {

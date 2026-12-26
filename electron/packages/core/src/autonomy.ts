@@ -194,6 +194,8 @@ export type AutonomySettings = {
 	level: AutonomyLevel;
 	custom: AutonomyTable | null;
 	stopList: StopEntry[];
+	/** spec/autonomy#project-level: the levels of projects by id; a project without one follows `level`. */
+	projects?: Record<string, AutonomyLevel>;
 };
 export const defaultAutonomySettings: AutonomySettings = {
 	level: 'off',
@@ -203,7 +205,9 @@ export const defaultAutonomySettings: AutonomySettings = {
 export function isAutonomySettings(value: unknown): value is AutonomySettings {
 	return (
 		isRecord(value) &&
-		Object.keys(value).length === 3 &&
+		Object.keys(value).length === (value.projects === undefined ? 3 : 4) &&
+		(value.projects === undefined ||
+			(isRecord(value.projects) && Object.values(value.projects).every(isAutonomyLevel))) &&
 		isAutonomyLevel(value.level) &&
 		(value.custom === null || isAutonomyTable(value.custom)) &&
 		isStopList(value.stopList)
@@ -230,11 +234,31 @@ export function withAutonomyDefaults(value: unknown): AutonomySettings {
 				})
 			) as AutonomyTable)
 		: null;
+	const projects = isRecord(value.projects)
+		? Object.entries(value.projects).filter((entry): entry is [string, AutonomyLevel] =>
+				isAutonomyLevel(entry[1])
+			)
+		: [];
 	return {
 		level: isAutonomyLevel(value.level) ? value.level : defaultAutonomySettings.level,
 		custom,
 		stopList,
+		...(projects.length ? { projects: Object.fromEntries(projects) } : {}),
 	};
+}
+/**
+ * spec/autonomy#project-level: the settings as the tasks of one project read them — `level` is the project's own when it has one. Whatever
+ * asks for the global level of a task asks through this.
+ */
+export function autonomyInProject<T extends Pick<AutonomySettings, 'level' | 'projects'>>(
+	settings: T,
+	projectId: string
+): T {
+	const own =
+		settings.projects && Object.hasOwn(settings.projects, projectId)
+			? settings.projects[projectId]
+			: undefined;
+	return own ? { ...settings, level: own } : settings;
 }
 /** The host's read of `settings.json`'s `settings` object; a missing or broken one reads as the defaults. */
 export function autonomyOf(settings: unknown): AutonomySettings {
@@ -250,7 +274,7 @@ export type AutonomyTask = {
 	transport?: 'gui' | 'terminal';
 	autonomy?: AutonomyLevel | null;
 };
-/** spec/autonomy#levels: the task's own level when set, else the global one; a CLI task and a main-tree task run at Off, and so does
+/** spec/autonomy#levels: the task's own level when set, else its project's or the global one (`autonomyInProject`); a CLI task and a main-tree task run at Off, and so does
  *  Custom before its table exists (spec/autonomy#data). */
 export function taskAutonomyLevel(task: AutonomyTask, settings: AutonomySettings): AutonomyLevel {
 	if (task.transport === 'terminal' || isMainTree(task)) return 'off';
@@ -266,7 +290,7 @@ export function autonomyAnswer(
 	return autonomyTable(taskAutonomyLevel(task, settings), settings.custom)[point];
 }
 /**
- * spec/autonomy#pr-comments: who decides the comments of a PR's agent — the global level's `prComments`; that agent has no level of its own
+ * spec/autonomy#pr-comments: who decides the comments of a PR's agent — `prComments` of its project's level (`autonomyInProject`); that agent has no level of its own
  * and runs at Off for every other point, in the main tree too.
  */
 export function prCommentsAnswer(settings: AutonomySettings): AutonomyAnswerer {

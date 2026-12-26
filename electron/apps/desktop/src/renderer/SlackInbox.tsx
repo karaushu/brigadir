@@ -277,7 +277,7 @@ export function SlackInboxScreen({
 		if ((await markDone(locale, [row.key], !done)) && !done && openRow?.key === row.key && !picked)
 			leave(row.key);
 	};
-	// spec/todo-and-slack-inbox#slack-inbox-entry: the row menu's `Pick a date…` opens the calendar at the row.
+	// spec/todo-and-slack-inbox#slack-inbox-entry: the row menu's `Pick a date` opens the calendar at the row.
 	const [pickFor, setPickFor] = useState<string[] | null>(null),
 		pickAnchor = useRef<HTMLElement | null>(null);
 	/** spec/todo-and-slack-inbox#slack-inbox-entry: a row's native menu — on a row of a selection it acts on all of them. */
@@ -703,7 +703,7 @@ async function addManyToTodo(locale: Locale, rows: readonly Row[]) {
 type SnoozeOpen = 'menu' | 'day' | null;
 /**
  * spec/todo-and-slack-inbox#slack-inbox-mention: the `Snooze` menu (`Later today · 17:00` before 16:00, `Tomorrow · 9:00`, `Monday · 9:00`,
- * `Pick a date…`) and its calendar, at an anchor: the reader's or the selection's `Snooze`, or a row (its menu's `Pick a date…`).
+ * `Pick a date`) and its calendar, at an anchor: the reader's or the selection's `Snooze`, or a row (its menu's `Pick a date`).
  */
 function SnoozeMenu({
 	locale,
@@ -755,7 +755,7 @@ function SnoozeMenu({
 					icon={<Glyph name="calendar" size={14} />}
 					hands
 					onSelect={() => requestAnimationFrame(() => onOpen('day'))}>
-					{t(locale, 'Pick a date…')}
+					{t(locale, 'Pick a date')}
 				</MenuItem>
 			</MenuPopover>
 			<DayPicker
@@ -763,7 +763,7 @@ function SnoozeMenu({
 				onClose={() => onOpen(null)}
 				anchor={anchor}
 				locale={locale}
-				label={t(locale, 'Pick a date…')}
+				label={t(locale, 'Pick a date')}
 				value={null}
 				today={today}
 				disabled={(value) => value <= today}
@@ -1399,7 +1399,7 @@ function useReply(
 	return { text, sending, submit };
 }
 /**
- * spec/todo-and-slack-inbox#slack-inbox-reply: the reply field in the composer island (rule 17) — `Reply to Olena…` / `Reply in thread…`, `Send ⌘↩`.
+ * spec/todo-and-slack-inbox#slack-inbox-reply: the reply field in the composer island (rule 17) — `Reply to Olena…` / `Reply in thread`, `Send ⌘↩`.
  * Sending: the field and Send disabled with a spinner; sent: the toast names the folder the conversation moved to, `Undo` deletes the
  * message; a failure keeps the text.
  */
@@ -1434,8 +1434,8 @@ function ReplyBox({
 					aria-label={t(locale, 'Reply (field)')}
 					placeholder={
 						thread
-							? t(locale, 'Reply in thread…')
-							: t(locale, 'Reply to {name}…').replace('{name}', firstName(name(row.author)))
+							? t(locale, 'Reply in thread')
+							: t(locale, 'Reply to {name}').replace('{name}', firstName(name(row.author)))
 					}
 					data-slack-reply-field
 					onChange={(event) => setSlackReply(row.key, event.target.value)}
@@ -1460,7 +1460,7 @@ function ReplyBox({
 					{reply.sending ? (
 						<>
 							<Spinner size={12} />
-							{t(locale, 'Sending…')}
+							{t(locale, 'Sending')}
 						</>
 					) : (
 						<>
@@ -1601,7 +1601,7 @@ function SummaryState({
 		return (
 			<p className={s.note} data-slack-summary="making">
 				<Spinner size={12} />
-				{t(locale, 'Making the summary…')}
+				{t(locale, 'Making the summary')}
 			</p>
 		);
 	if (state === 'quota' || state === 'failed')

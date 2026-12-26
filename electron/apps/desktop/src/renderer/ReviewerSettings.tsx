@@ -166,7 +166,7 @@ export function ReviewerSettings({
 								variant="ghost"
 								appearance="primary"
 								onClick={() => openReviewNotes(project.id)}>
-								{l('Edit…')}
+								{l('Edit (action)')}
 							</Button>
 						</SettingsRow>
 					))}

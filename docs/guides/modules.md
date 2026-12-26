@@ -289,7 +289,7 @@ handle('settings:save', async (value) => {
 
 Anything else in main that does work for the module checks the switch as well. Notices and Slack posts check
 `appliedSettings.modules.slack`. Main-built context menus take a function (`sidebarMenus.schedules = () =>
-appliedSettings.modules.schedules` hides `Repeat…`).
+appliedSettings.modules.schedules` hides `Repeat`).
 
 ### Step 5. IPC and the preload bridge
 
@@ -376,7 +376,7 @@ Every shortcut has a menu item. A module's commands live in `packages/core/src/m
 
 ```ts
 workspace('File', 'New note', 'note-new', undefined, 'always'),
-workspace('File', 'New schedule…', 'schedule-new', undefined, 'project'),
+workspace('File', 'New schedule', 'schedule-new', undefined, 'project'),
 workspace('View', 'Notes', 'notes', 'Ctrl+Command+3', 'always'),
 workspace('View', 'Schedules', 'schedules', 'Ctrl+Command+4', 'always'),
 ```

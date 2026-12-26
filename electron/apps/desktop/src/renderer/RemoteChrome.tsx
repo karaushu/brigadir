@@ -38,7 +38,7 @@ import styles from './RemoteChrome.module.css';
 
 /** Remote access settings (spec/settings-modules-and-onboarding#module-settings-popup: Settings ▸ Modules ▸ Remote access ⚙), with a dialog or one of its two parts (spec/remote-access-and-mobile#remote-button). */
 export type OpenRemoteSettings = (dialog?: RemoteDialog, part?: RemotePart) => void;
-/** The list «Connect» on a machine (its password open) or on `New machine…` (spec/remote-access-and-mobile#remote-button). */
+/** The list «Connect» on a machine (its password open) or on `New machine` (spec/remote-access-and-mobile#remote-button). */
 export type OpenRemoteConnect = (target: { machine?: string; pair?: boolean }) => void;
 
 /** The paired machines with what is known of each, while the chip's menu is open (spec/remote-access-and-mobile#remote-button). */
@@ -67,10 +67,10 @@ function useConnectKey(): string {
 
 /**
  * spec/remote-access-and-mobile#module-and-settings, spec/remote-access-and-mobile#remote-button, spec/appearance#evolution-redesign: the `remote` icon button in the window bar, its state a
- * dot. This machine's window shows it while access is on — its popover is this machine (access, `Add device…`) and the
+ * dot. This machine's window shows it while access is on — its popover is this machine (access, `Add device`) and the
  * paired machines to connect to; a window of another machine shows the same button with the link's dot (an amber spinner
  * while reconnecting), its menu where it is connected, `Disconnect` and «Go to». The machine and the link are in the
- * system hint. The bar's row decides the size: S over the sidebar, M in a toolbar (rule 16). File ▸ Connect… (⌥⌘O)
+ * system hint. The bar's row decides the size: S over the sidebar, M in a toolbar (rule 16). File ▸ Connect (⌥⌘O)
  * opens the menu through `askRemoteChip`.
  */
 export function RemoteWindowChip({
@@ -96,7 +96,7 @@ export function RemoteWindowChip({
 	const [open, setOpen] = useState(false),
 		anchor = useRef<HTMLButtonElement>(null),
 		box = useRef<HTMLSpanElement>(null);
-	// spec/appearance#evolution-redesign: this machine's button only while access is on; File ▸ Connect… opens the list «Connect» otherwise.
+	// spec/appearance#evolution-redesign: this machine's button only while access is on; File ▸ Connect opens the list «Connect» otherwise.
 	const shown = remoteMachine
 		? !!session
 		: !!status?.module && !!status.enabled && control?.active !== 'remote';
@@ -154,7 +154,7 @@ export function RemoteWindowChip({
 		const network = session.address ? remoteNetworkName(session.address.network) : null;
 		// spec/remote-access-and-mobile#remote-button: the system hint — the machine, then how it is reached: «Connected via LAN · 4 ms».
 		const state = lost
-			? t(locale, 'Reconnecting…')
+			? t(locale, 'Reconnecting')
 			: session.state === 'closed'
 				? t(locale, 'The connection closed.')
 				: network
@@ -182,7 +182,7 @@ export function RemoteWindowChip({
 				{/* The same `remote` icon button as this machine's, the link a dot; reconnecting, an amber spinner. */}
 				<IconButton
 					ref={anchor}
-					label={lost ? `${title} · ${t(locale, 'Reconnecting…')}` : title}
+					label={lost ? `${title} · ${t(locale, 'Reconnecting')}` : title}
 					hint={hint}
 					dot={lost ? null : linkDot[link]}
 					lost={lost}
@@ -226,7 +226,7 @@ export function RemoteWindowChip({
 						hands
 						onSelect={() => window.brigadir.dispatchWorkspaceAction('open-project')}
 						data-remote-choose-folder>
-						{fill(locale, 'Choose a folder on {machine}…', { machine: name })}
+						{fill(locale, 'Choose a folder on {machine}', { machine: name })}
 					</MenuItem>
 					<MenuItem
 						icon={<Glyph name="unlink" size={14} />}
@@ -257,7 +257,7 @@ export function RemoteWindowChip({
 						icon={<Glyph name="plus" size={14} />}
 						hands
 						onSelect={() => void window.brigadir.showRemoteWindow(null, true).catch(() => {})}>
-						{t(locale, 'New machine…')}
+						{t(locale, 'New machine')}
 					</MenuItem>
 				</MenuPopover>
 			</span>
@@ -282,7 +282,7 @@ export function RemoteWindowChip({
 	const state = connected.length
 		? fill(locale, 'connected: {devices}', { devices: connected.join(', ') })
 		: here;
-	// spec/appearance#evolution-redesign: with access off there is no button; File ▸ Connect… opens the list «Connect».
+	// spec/appearance#evolution-redesign: with access off there is no button; File ▸ Connect opens the list «Connect».
 	if (!on) return null;
 	return (
 		<span
@@ -327,7 +327,7 @@ export function RemoteWindowChip({
 						icon={<Glyph name="plus" size={14} />}
 						hands
 						onSelect={() => openSettings('pair', 'this')}>
-						{t(locale, 'Add device…')}
+						{t(locale, 'Add device')}
 					</MenuItem>
 				)}
 				<MenuSection>{t(locale, 'Connect to another')}</MenuSection>
@@ -337,7 +337,7 @@ export function RemoteWindowChip({
 					hands
 					data-remote-chip-new
 					onSelect={() => openConnect({ pair: true })}>
-					{t(locale, 'New machine…')}
+					{t(locale, 'New machine')}
 				</MenuItem>
 				<MenuSeparator />
 				<MenuItem
@@ -345,7 +345,7 @@ export function RemoteWindowChip({
 					hands
 					data-remote-chip-settings
 					onSelect={() => openSettings()}>
-					{t(locale, 'Settings…')}
+					{t(locale, 'Settings')}
 				</MenuItem>
 				{on && (
 					<MenuItem
@@ -560,7 +560,7 @@ export function remoteNoticeToast(
 	if (notice.kind === 'blocked')
 		notify('error', fill(locale, '{device} is blocked after 10 wrong passwords.', { device }), {
 			bold: device,
-			action: { label: t(locale, 'Unblock…'), run: () => openSettings() },
+			action: { label: t(locale, 'Unblock'), run: () => openSettings() },
 		});
 	if (notice.kind === 'paired')
 		notify('success', fill(locale, '{device} paired. Connect with the password.', { device }), {

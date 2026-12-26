@@ -370,7 +370,7 @@ function ReviewLaunchDialog({
 						title="⌘↩"
 						onClick={() => void start()}>
 						{busy && <Spinner />}
-						{t(locale, busy ? 'Starting…' : failed ? 'Retry' : 'Start review')}
+						{t(locale, busy ? 'Starting (action)' : failed ? 'Retry' : 'Start review')}
 					</Button>
 				</>
 			}>
@@ -419,7 +419,7 @@ function ReviewLaunchDialog({
 						<Button
 							variant="ghost"
 							onClick={() => useReviewLaunch.getState().openNotes(request.projectId)}>
-							{t(locale, 'Edit…')}
+							{t(locale, 'Edit (action)')}
 						</Button>
 					</div>
 				)}

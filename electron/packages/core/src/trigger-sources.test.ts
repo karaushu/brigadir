@@ -82,7 +82,7 @@ it('matches normalized Slack messages and reactions, ignores app messages and de
 	expect(slackSignal({ event: { ...event, type: 'app_mention' } }, 'UB')?.key).toBe(s.key);
 	expect(slackMatches('Direct message', {}, s)).toBe(true);
 	expect(slackMatches('Bot mentioned', { channel: 'CA', people: 'UA,UC' }, s)).toBe(true);
-	expect(slackMatches('Message contains…', { phrase: 'check' }, s)).toBe(true);
+	expect(slackMatches('Message contains', { phrase: 'check' }, s)).toBe(true);
 	expect(slackMatches('Direct message', { people: 'UC' }, s)).toBe(false);
 	expect(slackMatches('Bot mentioned', { channel: 'CB' }, s)).toBe(false);
 	expect(slackSignal({ event: { ...event, bot_id: 'bot' } }, 'UB')).toBeNull();

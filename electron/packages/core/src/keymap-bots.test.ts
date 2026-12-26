@@ -33,16 +33,16 @@ describe('the Bots section’s keys (spec/bots#section)', () => {
 		setShortcutPlatform('linux');
 		expect(commandAccelerator(command('section-bots')!, defaultKeymap)).toBe('Alt+5');
 	});
-	it('has File ▸ New bot… without a key, always there', () => {
+	it('has File ▸ New bot without a key, always there', () => {
 		expect(command('bot-new')).toMatchObject({
 			group: 'File',
-			label: 'New bot…',
+			label: 'New bot',
 			accelerator: undefined,
 			when: 'always',
 			channel: 'workspace',
 		});
 		expect(menuCommandIcons['bot-new']).toBe('plus');
-		expect(t('uk', 'New bot…')).not.toBe('New bot…');
+		expect(t('uk', 'New bot')).not.toBe('New bot');
 		const file = menuCommands.filter((item) => item.group === 'File').map((item) => item.id);
 		expect(file.indexOf('bot-new')).toBe(file.indexOf('schedule-new') + 1);
 	});

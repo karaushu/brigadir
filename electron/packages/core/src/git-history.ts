@@ -123,7 +123,7 @@ export type MergeState = {
 	/** `rebase` — `Rebasing <into> onto <from> · commit N of M`; `Continue` is `git rebase --continue`. */ kind:
 		'merge' | 'rebase';
 	step?: { current: number; total: number };
-	/** Short SHA the tree goes back to on `Abort merge…`. */ head: string;
+	/** Short SHA the tree goes back to on `Abort merge`. */ head: string;
 	/** The agent's resolving turn is running. */ agentRunning: boolean;
 };
 /** spec/appearance#evolution-redesign: the texts of a conflicted file for the merge in three columns, sides from the person's view. */

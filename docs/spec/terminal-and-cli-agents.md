@@ -172,8 +172,8 @@ Two read-only MCP tools (`readOnlyHint`), available to every role (solo, foreman
 
 | State | Heading / text | Control |
 | --- | --- | --- |
-| first read | `Opening terminal…` / `Checking the saved session.` | spinner; no button |
-| `queued`, no session, no terminal | `Starting {agent}…` / `The agent is starting in this task’s terminal.` | spinner; no button |
+| first read | `Opening terminal` / `Checking the saved session.` | spinner; no button |
+| `queued`, no session, no terminal | `Starting {agent}` / `The agent is starting in this task’s terminal.` | spinner; no button |
 | never started | `{agent}` / `Start the agent to work on this task in the terminal.` | Start {agent} |
 | has `session.started` | `{agent}` / `Continue the saved session in the terminal.` | Resume {agent} · Continue in a new task |
 | read failed | `The terminal could not be opened.` | Retry |

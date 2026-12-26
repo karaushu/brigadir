@@ -105,7 +105,7 @@ test('opt-in next-prompt hints consume one disposable call, cancel the process o
 		await app.evaluate(({ Menu }) => {
 			Menu.getApplicationMenu()!
 				.items.flatMap((item) => item.submenu?.items ?? [])
-				.find((item) => item.label === 'Settings…')!
+				.find((item) => item.label === 'Settings')!
 				.click();
 		});
 		const settings = page.getByRole('dialog', { name: 'Settings', exact: true });

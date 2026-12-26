@@ -246,6 +246,7 @@ export const projectMenuIcons = {
 	knowledge: 'knowledge',
 	icon: 'image',
 	'review-notes': 'review-info',
+	autonomy: 'gauge',
 	finder: 'folder',
 	copy: 'copy',
 	remove: 'trash',
@@ -265,7 +266,7 @@ export const fileMenuIcons = {
 } as const satisfies Record<string, MenuIcon>;
 /**
  * spec/appearance#evolution-redesign: a row of the PR list. Review opens a window (`zoom`, as its buttons show it); the agent's ways are the
- * submenu's values, with no glyph of their own; conflicts take the glyph of the Repos menu's «Resolve conflicts…».
+ * submenu's values, with no glyph of their own; conflicts take the glyph of the Repos menu's «Resolve conflicts».
  */
 export const prMenuIcons = {
 	'pause-reviews': 'pause',
@@ -378,7 +379,7 @@ export const pickerMenuIcons = { model: 'generate', effort: 'effort' } as const 
 /** The menu bar's own items (not commands): the app menu, Open Recent, the routes, the submenus' titles. */
 export const appMenuIcons = {
 	about: 'review-info',
-	// spec/architecture-and-platform#auto-update: Brigadir ▸ Check for Updates… (Help on Windows and Linux).
+	// spec/architecture-and-platform#auto-update: Brigadir ▸ Check for Updates (Help on Windows and Linux).
 	'check-updates': 'refresh',
 	'whats-new': 'star',
 	settings: 'search-setting',

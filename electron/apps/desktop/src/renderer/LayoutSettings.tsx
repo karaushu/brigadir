@@ -498,7 +498,7 @@ export function LayoutSettings({
 														` · ${Object.keys(snapshot.settings.keymap.overrides).length} ${t(locale, 'changed')}`}
 												</span>
 												<Button disabled={busy} onClick={() => setKeymapOpen(true)}>
-													{t(locale, 'Customize…')}
+													{t(locale, 'Customize')}
 												</Button>
 											</span>
 										</SettingsRow>
@@ -524,6 +524,9 @@ export function LayoutSettings({
 									update={update}
 									setLevel={async (level) => {
 										await apply({}, () => window.brigadir.setAutonomy(level));
+									}}
+									setProjectLevel={async (projectId, level) => {
+										await apply({}, () => window.brigadir.setAutonomy(level, { projectId }));
 									}}
 								/>
 							) : tab === 'templates' ? (

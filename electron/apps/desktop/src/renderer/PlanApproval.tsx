@@ -227,7 +227,7 @@ function RevisionBody({
 /**
  * spec/chat-turns-plans-and-questions#plan-approval: the plan for approval as a card in the chat. `Approve plan` answers with the agent's option for the mode
  * the session had before the plan, else `allow_once` asking the host for that mode back; the chevron lists its
- * `allow_*` options as they are, `Plan further…` rejects and queues what to change, and a copy edited
+ * `allow_*` options as they are, `Plan further` rejects and queues what to change, and a copy edited
  * in the editor, a comment or another answer turns `Approve plan` into `Send edits` (#plan-notes).
  */
 export function PlanApproval({
@@ -431,7 +431,7 @@ export function PlanApproval({
 							disabled={disabled}
 							title={t(locale, 'Reject the plan and tell the agent what to change')}
 							onClick={() => setFeedback('')}>
-							{t(locale, 'Plan further…')}
+							{t(locale, 'Plan further')}
 						</Button>
 					)}
 					{edited || written.length > 0
@@ -618,7 +618,7 @@ export function PlanDocument({
 				</StatusTile>
 			}
 			title={t(locale, 'Plan')}
-			hint={agent && t(locale, '{agent} is writing…').replace('{agent}', agent)}
+			hint={agent && t(locale, '{agent} is writing').replace('{agent}', agent)}
 			aria-label={t(locale, 'Plan')}
 			data-plan-document={planId}>
 			<PlanBody

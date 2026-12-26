@@ -115,8 +115,8 @@ test('GitHub dialogs review real pushes, keep PR drafts on failure and refresh c
 				.first(),
 			more = scope.getByRole('button', { name: 'Repo actions · repo', exact: true }),
 			menu = page.getByRole('menu', { name: 'Repo actions · repo', exact: true }),
-			create = menu.getByRole('menuitem', { name: 'Create PR…', exact: true }),
-			checks = menu.getByRole('menuitem', { name: /^Checks…/ });
+			create = menu.getByRole('menuitem', { name: 'Create PR', exact: true }),
+			checks = menu.getByRole('menuitem', { name: /^Checks/ });
 		const openMenu = async () => {
 			await more.click();
 			await expect(menu).toHaveAttribute('data-open', 'true');
@@ -326,9 +326,7 @@ test('GitHub dialogs review real pushes, keep PR drafts on failure and refresh c
 		// The reason stands under the row (spec/editor-code-intelligence#definition-and-usages); it does not disable it (spec/pull-requests-and-ci#from-into): the dialog picks another pair.
 		await expect(menu).toContainText('No commits ahead of base');
 		await expect(create).toBeEnabled();
-		await expect(menu.getByRole('menuitem', { name: 'Create branch…', exact: true })).toHaveCount(
-			0
-		);
+		await expect(menu.getByRole('menuitem', { name: 'Create branch', exact: true })).toHaveCount(0);
 		await page.keyboard.press('Escape');
 		await expect(menu).toHaveCount(0);
 		await git('commit', '-am', 'Commit from main');
@@ -397,7 +395,7 @@ test('GitHub dialogs review real pushes, keep PR drafts on failure and refresh c
 			.click();
 		const createUk = ukrainian
 			.getByRole('menu', { name: 'Дії repo · repo', exact: true })
-			.getByRole('menuitem', { name: 'Створити PR…', exact: true });
+			.getByRole('menuitem', { name: 'Створити PR', exact: true });
 		await expect(createUk).toBeEnabled();
 		await createUk.click();
 		const sheet = ukrainian.getByRole('dialog', { name: 'Новий PR', exact: true });

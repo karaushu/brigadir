@@ -13,7 +13,7 @@ vi.mock('electron', () => ({
 	clipboard: { writeText: () => {} },
 	Menu: {
 		buildFromTemplate: (items: { label?: string; click?: () => void }[]) => ({
-			popup: () => items.find((item) => item.label === 'Delete task…')?.click?.(),
+			popup: () => items.find((item) => item.label === 'Delete task')?.click?.(),
 		}),
 	},
 	dialog: {

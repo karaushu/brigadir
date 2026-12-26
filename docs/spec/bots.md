@@ -53,7 +53,7 @@ main area as it is.
 
 `Bots`, from the top, in the shared list look:
 
-1. **Filter row**: `Filter bots and chats` and `+` (`New bot…`). The filter matches bot names and chat titles; a match
+1. **Filter row**: `Filter bots and chats` and `+` (`New bot`). The filter matches bot names and chat titles; a match
    in a folded bot unfolds it while the filter holds. No match → `No matches`.
 2. **`All bots`** (only with more than one bot): the `bots` glyph, `All bots`, the amber count of all requests. Opens
    [All bots](#all-bots).
@@ -123,8 +123,8 @@ trigger`, `Open chat`, `Open task`. Below 760 px of the page's width the side go
   row carries the selection.
 - **Click** on a bot row opens its last chat; a click on its pill opens the [panel](#panel) on the first waiting
   request.
-- **Context menu** of a bot row: `New chat`, `Bot icon…`, `Bot settings`, `Pause bot` / `Resume bot`, `Delete bot…`.
-  Brigadir's has no `Delete bot…`. A chat's menu keeps `Rename…`, `Archive` / `Restore` and `Delete…` of the
+- **Context menu** of a bot row: `New chat`, `Bot icon`, `Bot settings`, `Pause bot` / `Resume bot`, `Delete bot`.
+  Brigadir's has no `Delete bot`. A chat's menu keeps `Rename`, `Archive` / `Restore` and `Delete` of the
   [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat-entry).
 
 <a id="main-area"></a>
@@ -162,7 +162,7 @@ pipeline, stored in `bot.json` as `icon`.
   [New bot sheet](#new-bot) from what the sheet holds so far, and the image is saved with the bot on `Create bot`.
 - Brigadir's icon is the helmet on blue and cannot be changed.
 - Picker `Bot icon` (sub-title the bot's name): opened from the icon in [Settings ▸ Bot](#bot-settings), from
-  `Bot icon…` in the row menu and from `Change…` in the [New bot sheet](#new-bot). Tabs `Icon · Monogram · Image` as
+  `Bot icon` in the row menu and from `Change` in the [New bot sheet](#new-bot). Tabs `Icon · Monogram · Image` as
   the project picker's, without `Found in the repo`; the agent's pick shows `Picked by the agent` and its reason.
 - Sizes: 22 in the sidebar, 20 in the title strip, 14–16 in rows and cards, 36 in the sheet and Slack mocks, 48 on the
   first chat; the radius scales with the size (22 → 6, 36 → 9).
@@ -214,7 +214,7 @@ Posted a message · 3`) and its event rows, open until folded. A row of a trigge
   - <a id="undo"></a>`Delete message` — a message a trigger posted is deleted from Slack; the row then says `Deleted
 from Slack`. The trigger's history counts it as declined. A task a trigger started has `Archive task`, the ordinary
     [archive](tasks.md#archive) with `Restore`.
-  - <a id="not-right"></a>`Not right…` — a field `What should be different?`; the bot's agent turns the answer into one
+  - <a id="not-right"></a>`Not right` — a field `What should be different?`; the bot's agent turns the answer into one
     rule, shown in the same field to edit, and `Save rule` keeps it. Without an agent the person's own words are the
     rule. Rules belong to the trigger (at most 20, 400 characters each), go into every later run after its
     instructions, and stand in its [detail](#trigger-detail) as `Your rules · N` with `Remove`. Nothing is saved
@@ -255,8 +255,8 @@ Brigadir memory` opens Brigadir's Memory tab.
 
 Groups in this order, in the Settings window's group and row look:
 
-1. **Bot** — icon (`Change…`), name (required, trimmed, unique), instructions.
-2. **Projects** — the projects it may use, `Add project…`.
+1. **Bot** — icon (`Change`), name (required, trimmed, unique), instructions.
+2. **Projects** — the projects it may use, `Add project`.
 3. **Agent** — provider · model · effort.
 4. **Slack** — `Through Brigadir` / `Own Slack app` ([Slack](#slack)); for an own app its handle, workspace,
    connection state and `Disconnect Slack`.
@@ -264,7 +264,7 @@ Groups in this order, in the Settings window's group and row look:
    it reads `Brigadir’s Slack access` and links there. Only people other than the owner have a Remove button.
 6. Template groups — the PR reviewer puts its [settings](#pr-reviewer-settings) immediately after Projects.
 7. **Suggestions** — `Scheduled checks`, off by default.
-8. **Bot management** — `Duplicate bot…`, `Pause bot`, `Delete bot…` ([lifecycle](#lifecycle)). Brigadir has only
+8. **Bot management** — `Duplicate bot`, `Pause bot`, `Delete bot` ([lifecycle](#lifecycle)). Brigadir has only
    `Pause bot` and the line `Brigadir is the main bot: it cannot be deleted.`
 
 Every field saves at once, as Settings does; a change that widens what the bot may do (a new project, direct
@@ -312,7 +312,7 @@ The bot panel's `Trust` tab says what the bot may do and how much of it without 
 tasks` has no `Asks first`. A task a bot proposes in a chat always waits for `Start` on its card; a review by the PR
   reviewer starts at once unless starting tasks is not allowed.
 - <a id="earned-trust"></a>**Earned trust** — a trigger that asks before posting and whose last 10 messages the person
-  sent without changes: `Stop asking…`. After a confirmation this trigger posts without asking; the bot's other
+  sent without changes: `Stop asking`. After a confirmation this trigger posts without asking; the bot's other
   triggers keep their own approval. The [case page](#case-page) offers the same under `Earlier messages`. Nothing
   widens by itself.
 - <a id="daily-limits"></a>**Daily limits** — `Tasks a day` (20) and `Messages a day` (50), each from 0 to 200 or `No
@@ -329,15 +329,15 @@ bot` does. `Resume bots` then resumes only the bots it paused.
 
 ## New bot
 
-`New bot…` (the filter row's `+`, `File ▸ New bot…`) opens a sheet: 780 wide, 640 high when space allows, header 52,
+`New bot` (the filter row's `+`, `File ▸ New bot`) opens a sheet: 780 wide, 640 high when space allows, header 52,
 footer 56, a 248 px parameter rail, the body scrolling between header and footer; it reflows under 600 px.
 
 - **Header** (`data-size="l"`): the name field (`Bot name`) and `Esc` ([rule 14](../../AGENTS.md)).
 - **Left**: `Template` — a popup field (the popup lists each template with its purpose and the number of triggers it
   brings, `Esc` in its header); `Instructions` — the largest field; `Triggers · N` — the template's triggers, each
   with its switch, **off**. A reviewer needs a project and permission to start tasks.
-- **Rail**: `Icon` (the 36 px tile the agent picked for the template, `Picked by the agent`, `Change…`), `Projects`
-  (chips, `Choose projects…`), `Agent` (`Same as Default agent`), `Permissions`, `Slack` (`Through Brigadir` /
+- **Rail**: `Icon` (the 36 px tile the agent picked for the template, `Picked by the agent`, `Change`), `Projects`
+  (chips, `Choose projects`), `Agent` (`Same as Default agent`), `Permissions`, `Slack` (`Through Brigadir` /
   `Own Slack app`).
 - **Footer**: `Cancel` · `Create bot`, enabled when the name is valid.
 - Switching templates keeps edited instructions, or asks `Replace your instructions?` before replacing them.
@@ -405,15 +405,15 @@ Triggers tab, and acts with the bot's permissions.
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `Schedule`   | the [Scheduler](notifications-slack-notes-and-schedules.md#schedule-timer)                                                                    | `Once` · `Repeat` (the [ScheduleEditor](notifications-slack-notes-and-schedules.md#schedule-ui) rules)                                                                                                                               | time zone, `If missed`                                                                                                              |
 | `GitHub`     | main's minute read of every project's PR list ([PR watch](pull-requests-and-ci.md#pr-watch)), with or without a window; no polling of its own | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
-| `Notion`     | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor)                                       | `New page`, `Status changed to…`, `Assigned to me`, `Assigned to {bot}`, `Property changed`                                                                                                                                          | database, property values; statuses are read from the database                                                                      |
-| `Slack`      | the bot's Socket Mode connection (its own app, else Brigadir's)                                                                               | `Bot mentioned`, `Direct message`, `Message contains…`, `Reaction added`                                                                                                                                                             | channel, people, phrase, emoji                                                                                                      |
+| `Notion`     | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor)                                       | `New page`, `Status changed to`, `Assigned to me`, `Assigned to {bot}`, `Property changed`                                                                                                                                          | database, property values; statuses are read from the database                                                                      |
+| `Slack`      | the bot's Socket Mode connection (its own app, else Brigadir's)                                                                               | `Bot mentioned`, `Direct message`, `Message contains`, `Reaction added`                                                                                                                                                             | channel, people, phrase, emoji                                                                                                      |
 | `Brigadir`   | the app's own task and review events                                                                                                          | `Task finished`, `Task needs you`, `Task failed or hit a limit`, `Review passed`, `Review returned fixes`, `New to-do`, `New note with tag`                                                                                          | project, started by, list, tag                                                                                                      |
 
 - GitHub events are transitions between two successful reads of the PR list, compared per PR (head, checks, merge
   state, review requests). The first successful read per repo after creation, app restart, bot or trigger resume,
   or more than ten minutes since the last successful read establishes a fresh baseline. Never replay
   transitions during a pause or downtime. On each fresh baseline, existing matches are offered as
-  `Review existing PRs…` (with a count and a choice), never fired. A failed read keeps the last state; a missing PR is
+  `Review existing PRs` (with a count and a choice), never fired. A failed read keeps the last state; a missing PR is
   never taken as closed. Resolve a missing open PR by reading its own state. Only a truncated open list
   shows a small warning marker beside the row and `Some pull requests are missing` in detail.
   Drop closed and merged points after seven days. Only write changed baselines and keep them in main.
@@ -442,7 +442,7 @@ Triggers tab, and acts with the bot's permissions.
   A property filter matches its displayed value. The first complete read after creation or resuming a bot or
   trigger seeds the page baseline and cursor without firing. A restart alone retains the cursor.
   `New page` fires once, the first time a page matches the filters. Pages matching at baseline already count
-  as seen. A page outside the filter can later enter it and fire `New page` or `Status changed to…` if it
+  as seen. A page outside the filter can later enter it and fire `New page` or `Status changed to` if it
   has the selected status. Leaving and re-entering the filter does not repeat `New page`.
   Subsequent reads include edits at the cursor time. Delivery keys include the source, page, edit time, event,
   observed value fingerprint and a transition counter for that timestamp. Each observed transition fires once,
@@ -522,7 +522,7 @@ untrusted data. Brigadir events include only the kind, identifiers and time.
 - **Triggers tab**: toolbar (M) `Filter triggers` + `New trigger`; the listener state line ([Offline](#offline));
   groups `Active · N`, `Paused · N`, then drafts and completed one-offs. A row (48–52 px): the glyph of what it listens to, the trigger's **name**, second line
   `condition · action`, trailing the next run or last event (tooltip: the full time); hover or focus puts `Pause` /
-  `Resume` and `⋯` (`Edit`, `Run now` where it applies, `Duplicate…`, `Pause`, `Delete…`) in its place. A failing
+  `Resume` and `⋯` (`Edit`, `Run now` where it applies, `Duplicate`, `Pause`, `Delete`) in its place. A failing
   trigger is red with `Retry` in place of the time. An unreadable trigger shows `Can't read this trigger.` and `Delete`.
   A paused row keeps readable text with a `Paused`
   chip.
@@ -576,7 +576,7 @@ destination?, chat?, error?, post?, approved?, edited?, held?, undone?, ended?, 
 - **One task per source event across bots** applies only to shared GitHub, Notion, Slack and Brigadir
   task, review, to-do and note events. Schedule keys are `schedule/<bot>/<trigger>/<due>`. Even at the same
   minute each schedule runs independently. For a shared event, Brigadir looks for a live task with the same key. Found → no second task; the bot's chat gets `A task already covers this.`
-  with the task, `Open task` · `Send to task…` · `Start another task…`.
+  with the task, `Open task` · `Send to task` · `Start another task`.
 - A running entry claims the event before dispatch. Later entries for that key update its outcome.
   Completed one-offs remain available in history. Timed replies keep their cursor and missed request
   with the trigger. Task schedules own their timing and point back to their bot and trigger. Changing a repeating
@@ -687,7 +687,7 @@ The person can ask Brigadir — in the app or in Slack — for something another
   `<bot> stopped before answering.` with `Open <bot>’s chat`. Claim delivery before posting to prevent duplicates.
   Redact only secret spans in handoff text. Brigadir’s own Slack agent gets its original message and context.
 - Several bots fit → a choice card `Who takes it?` with one button per bot; none fits → `No bot handles this.` with
-  `Create a bot…` · `Do it myself`.
+  `Create a bot` · `Do it myself`.
 - The bot works with its own projects and permissions; Brigadir never widens them. Who may ask is Brigadir's Slack
   access list.
 - A paused bot stays visible but cannot take a request. Both activity histories show
@@ -809,11 +809,11 @@ and app. The Socket Mode greeting must identify the same app. The owner is match
 with Slack. An interrupted token step leaves no unverified token in use. A bot accepts a saved token only
 when it matches the saved setup and identity. Listening starts only after verification. The test message goes to the owner.
 
-States: `Waiting for workspace approval` · `Check again`; `Checking the token…`; `Slack refused the token.` ·
-`Replace token…`; `The app needs additional permissions.` · `Open in Slack`; `This token belongs to another
+States: `Waiting for workspace approval` · `Check again`; `Checking the token`; `Slack refused the token.` ·
+`Replace token`; `The app needs additional permissions.` · `Open in Slack`; `This token belongs to another
 workspace.`; `This token belongs to another Slack app.`; `Slack is unreachable.` · `Retry now`; deferred → `Slack setup unfinished` · `Continue setup` (the bot's
 second line and the rail dot). Connected → the card folds into `✓ Slack connected · @scout · acme-team · Listening for
-mentions` with `Open in Slack` · `Send test message…`; the finished secret cards fold into quiet rows. The verified
+mentions` with `Open in Slack` · `Send test message`; the finished secret cards fold into quiet rows. The verified
 handle and workspace always show in Settings; renaming the bot in Brigadir does not rename its Slack app.
 
 <a id="suggestions"></a>
@@ -823,9 +823,9 @@ handle and workspace always show in Settings; renaming the bot in Brigadir does 
 - A bot can look around read-only and suggest work: `Find suggestions` in its chat or Overview, or on a schedule
   (`Scheduled checks` in its settings, off by default).
 - A suggestion is a specific recommendation with its project, evidence and date (`Quarantine 3 flaky tests · choice ·
-4 failures without a code change · Dec 14`), a 72–84 px row with `Add to Todo` and `Start task…` of the same weight and `⋯`
+4 failures without a code change · Dec 14`), a 72–84 px row with `Add to Todo` and `Start task` of the same weight and `⋯`
   (`Dismiss`, `Don’t suggest this again`, `View evidence`). `Add to Todo` → `In Todo · choice › Inbox` with `Open` ·
-  `Undo` ([Todo](todo-and-slack-inbox.md)); `Start task…` opens the New task page filled in. With the Todo module off,
+  `Undo` ([Todo](todo-and-slack-inbox.md)); `Start task` opens the New task page filled in. With the Todo module off,
   `Add to Todo` is not shown. The second line shows project · short evidence · localized date. Truncate
   evidence to keep the date visible. `View evidence` keeps the full text.
 - A suggestion is not repeated while a matching task or to-do exists; a dismissed one comes back only with new evidence.
@@ -931,10 +931,10 @@ have been missed.` — with `Review missed runs`. Schedules follow their `If mis
 - `Disconnect Slack` removes only this bot’s sealed tokens and resets its workspace, access and setup.
   Deleting the bot closes the connection before removing its folder. Its app remains reserved until deletion
   succeeds. A failed deletion restores the connection in its previous mode.
-- `Delete bot…` asks: **`Delete Scout?`** `Scout’s chats, private memory and triggers will be deleted. Existing tasks
+- `Delete bot` asks: **`Delete Scout?`** `Scout’s chats, private memory and triggers will be deleted. Existing tasks
 and shared memory will stay. The Slack app will remain in your workspace.` · `Cancel` · `Delete bot`. The bot leaves the list as deletion starts. Its chats close and pending writes settle before the
   folder is removed. Tasks keep `Started by Scout` readable. Brigadir cannot be deleted.
-- `Duplicate bot…` copies identity, instructions, projects, agent, permissions and triggers (paused), not chats,
+- `Duplicate bot` copies identity, instructions, projects, agent, permissions and triggers (paused), not chats,
   memory or Slack.
 
 <a id="pr-reviewer"></a>
@@ -1055,7 +1055,7 @@ its PRs to the ordinary review watch with their current `Watch new commits` sett
 
 Groups added after Projects: **Pull requests** (`Waiting for you` on, `From Brigadir tasks` on, `Other pull
 requests` off, `Authors` `Everyone`, `Include bots` off) · **Review** (`Agent / Crew`,
-`Review notes · Edit…`, `Watch new commits` on) · **Comments** (`Save drafts / Post confident comments` as a vertical
+`Review notes · Edit`, `Watch new commits` on) · **Comments** (`Save drafts / Post confident comments` as a vertical
 list, `GitHub account @andy`, with `Your autonomy settings keep comments as drafts.` · `Open Autonomy` as a
 footnote below the card when restricted) ·
 **Rework** (`Hand findings to the PR task` on, `Request changes` `Never / Ask before sending / Automatically`, `Message

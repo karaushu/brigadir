@@ -1153,7 +1153,7 @@ export function openConflictsDialog(
 	task: AgentTask,
 	scopeId: string,
 	file: string | null = null,
-	/** `Abort merge…` of the repo «…» menu: the dialog opens with its abort confirmation. */ abort = false
+	/** `Abort merge` of the repo «…» menu: the dialog opens with its abort confirmation. */ abort = false
 ) {
 	if (detachedRelay)
 		return detachedRelay.action(task, { kind: 'openConflicts', scopeId, file, abort });

@@ -285,7 +285,7 @@ test('the intro runs on the first start, saves its choices, adds the first proje
 				filePaths: [repo],
 			})) as typeof dialog.showOpenDialog;
 		}, repo);
-		await intro.getByRole('button', { name: 'Choose a folder…', exact: true }).click();
+		await intro.getByRole('button', { name: 'Choose a folder', exact: true }).click();
 		await expect(intro.getByText('choice', { exact: true }).first()).toBeVisible();
 		await settle(page);
 		await page.screenshot({ path: info.outputPath('project.png') });
@@ -393,7 +393,7 @@ test('Settings carry the intro choices: keymap with conflicts drives the menu, a
 		await expect
 			.poll(() => page.evaluate(() => document.documentElement.dataset.codeTheme))
 			.toBe('vscode');
-		await dialog.getByRole('button', { name: 'Customize…', exact: true }).click();
+		await dialog.getByRole('button', { name: 'Customize', exact: true }).click();
 		const keys = page.getByRole('dialog', { name: 'Keyboard', exact: true });
 		await expect(keys).toBeVisible();
 		// A free shortcut goes straight to the command and to its menu item.
@@ -402,7 +402,7 @@ test('Settings carry the intro choices: keymap with conflicts drives the menu, a
 		await page.keyboard.press('Meta+Shift+H');
 		await expect.poll(() => accelerator(app, 'new-task')).toBe('Shift+CmdOrCtrl+H');
 		// ⌘J belongs to a global command: a conflict, shown until Replace moves it.
-		await keys.getByRole('button', { name: /^Search Everywhere… · / }).click();
+		await keys.getByRole('button', { name: /^Search Everywhere · / }).click();
 		await page.keyboard.press('Meta+J');
 		await expect(keys.getByRole('alert')).toBeVisible();
 		await keys.getByRole('button', { name: 'Replace', exact: true }).click();
@@ -423,14 +423,14 @@ test('Settings carry the intro choices: keymap with conflicts drives the menu, a
 		await page.keyboard.press('Escape');
 		await expect(keys).toHaveCount(0);
 		await expect(dialog).toBeVisible();
-		await expect(dialog.getByRole('button', { name: 'Customize…', exact: true })).toBeFocused();
+		await expect(dialog.getByRole('button', { name: 'Customize', exact: true })).toBeFocused();
 		// Agents: the environment check beside each switch (spec/settings-modules-and-onboarding#settings-keys p. 7); the last provider on cannot be turned off.
 		await dialog.getByRole('tab', { name: 'Agents' }).click();
 		await expect(dialog.locator('[data-agent-status=ready]')).toBeVisible();
 		await expect(
 			dialog
 				.locator('[data-agent-status=login]')
-				.getByRole('button', { name: 'Sign in…', exact: true })
+				.getByRole('button', { name: 'Sign in', exact: true })
 		).toBeVisible();
 		await dialog.getByRole('switch', { name: 'Claude Code', exact: true }).click();
 		await expect
@@ -514,7 +514,7 @@ test('the intro shows the sign-in in the browser as waiting with Cancel @area:se
 		await intro.getByRole('button', { name: 'Get started', exact: true }).click();
 		await intro.getByRole('button', { name: 'Next', exact: true }).click();
 		const claude = intro.locator('[data-agent-status="login"]'),
-			signIn = intro.getByRole('button', { name: 'Sign in…', exact: true }),
+			signIn = intro.getByRole('button', { name: 'Sign in', exact: true }),
 			cancel = intro.getByRole('button', { name: 'Cancel', exact: true });
 		await expect(claude).toBeVisible();
 		await signIn.click();

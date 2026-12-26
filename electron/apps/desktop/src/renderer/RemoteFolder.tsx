@@ -163,7 +163,7 @@ export function RemoteFolder({
 								setSelected(null);
 								setNaming('');
 							}}>
-							{t(locale, 'New folder…')}
+							{t(locale, 'New folder')}
 						</Button>
 					)}
 					<span className={s.grow} />

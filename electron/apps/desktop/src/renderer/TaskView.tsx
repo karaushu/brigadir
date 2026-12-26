@@ -324,7 +324,7 @@ export function TaskView({
 	projectName: string;
 	onSearch(): void;
 	onRelay(): void;
-	/** spec/tasks#agent-created-tasks: `Open in the sheet…` on a proposed task. */ onProposal(
+	/** spec/tasks#agent-created-tasks: `Open in the sheet` on a proposed task. */ onProposal(
 		proposal: TaskProposal
 	): void;
 	onOpenTask(task: AgentTask): void;
@@ -716,7 +716,7 @@ export function TaskView({
 					setToolsOpen((open) => !open);
 				}
 				if (action === 'new-file') newFileNow.current(toolbarTools());
-				// spec/git#commit-dialog: Diff ▸ Commit… (⌥⌘K) — the commit dialog of this task.
+				// spec/git#commit-dialog: Diff ▸ Commit (⌥⌘K) — the commit dialog of this task.
 				if (action === 'commit') setTask({ commitDialog: { scopeId: null } });
 				if (action === 'language-servers-restart') void restartLanguageServers(task, locale);
 			}),
@@ -2482,7 +2482,7 @@ export function TaskView({
 	const browserInfo = useTaskBrowserTabs(task);
 	const toolsAgent = useAgentOnTools(task, tools);
 	/**
-	 * spec/editor#new-file: New file… at `anchor` — prefilled with the folder selected in Files, else the active file's, else the folder of
+	 * spec/editor#new-file: New file at `anchor` — prefilled with the folder selected in Files, else the active file's, else the folder of
 	 * the file selected in Files; the root otherwise.
 	 */
 	const [newFile, setNewFile] = useState<{
@@ -2514,7 +2514,7 @@ export function TaskView({
 	}
 	const newFileNow = useRef(openNewFile);
 	newFileNow.current = openNewFile;
-	// spec/editor#new-file: the Files tree's «New file…» on a folder or a file.
+	// spec/editor#new-file: the Files tree's «New file» on a folder or a file.
 	useEffect(() => {
 		const listen = (event: Event) => {
 			const detail = (
@@ -2551,14 +2551,14 @@ export function TaskView({
 		{
 			id: 'new-file',
 			icon: <Glyph name="file-new" size={14} />,
-			label: t(locale, 'New file…'),
+			label: t(locale, 'New file'),
 			kbd: accelerator('new-file'),
 			run: (row) => openNewFile({ current: row }),
 		},
 		{
 			id: 'quick-open',
 			icon: <Glyph name="search" size={14} />,
-			label: t(locale, 'Open Quickly…'),
+			label: t(locale, 'Open Quickly'),
 			kbd: accelerator('quick-open-alias'),
 			run: () => window.brigadir.dispatchWorkspaceAction('quick-open'),
 		},
@@ -2915,7 +2915,7 @@ export function TaskView({
 					className={tabStripStyles.opening}
 					data-opening
 					role="img"
-					aria-label={t(locale, 'Opening…')}>
+					aria-label={t(locale, 'Opening')}>
 					<Glyph name="check-run" size={12} />
 				</span>
 			) : overview ? (
@@ -3482,7 +3482,7 @@ export function TaskView({
 																task.status === 'rate-limited'
 																	? 'Rate limited'
 																	: task.status === 'preparing'
-																		? 'Preparing…'
+																		? 'Preparing'
 																		: task.status === 'working'
 																			? 'Working'
 																			: task.status === 'needs-you'

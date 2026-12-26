@@ -55,11 +55,11 @@ describe('spec/composer#mentions: вкладки меню @', () => {
 	});
 	it('порожня вкладка показує статус групи, що вантажиться', () => {
 		const loading = [
-			{ id: 'files', label: 'Files', items: [], status: 'Searching…' },
+			{ id: 'files', label: 'Files', items: [], status: 'Searching' },
 			{ id: 'tasks', label: 'Tasks', items: [] },
 		];
-		expect(mentionView(loading, 'files', 'All').status).toBe('Searching…');
-		expect(mentionView(loading, allTab, 'All').status).toBe('Searching…');
+		expect(mentionView(loading, 'files', 'All').status).toBe('Searching');
+		expect(mentionView(loading, allTab, 'All').status).toBe('Searching');
 		expect(mentionView(loading, 'tasks', 'All').status).toBeNull();
 	});
 	it('Tab і ⇧Tab ідуть по колу', () => {

@@ -43,7 +43,7 @@ function setRun(key: string, update: (run: CommitRun | undefined) => CommitRun |
 		return { runs };
 	});
 }
-/** `Push commits…` for these repos one after another, each the forge dialog with its own SHA confirmation; the dialog's
+/** `Push commits` for these repos one after another, each the forge dialog with its own SHA confirmation; the dialog's
  *  `Push` / `Commit and push` and the strip's SHA line share it (spec/git#commit-dialog). */
 export function pushRepos(
 	forge: {
@@ -115,7 +115,7 @@ export async function runCommitBaskets({
 	locale: Locale;
 	revision: string;
 	plan: CommitBasketPlan[];
-	/** Opens `Push commits…` for these repos, one after another (the forge dialog with its own SHA confirmation). */
+	/** Opens `Push commits` for these repos, one after another (the forge dialog with its own SHA confirmation). */
 	push: ((scopeIds: string[]) => void) | null;
 	/** «Commit and push»: the push dialog opens right after the commits. */
 	pushNow: boolean;

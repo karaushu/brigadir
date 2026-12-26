@@ -131,7 +131,7 @@ import { QuickAsks } from './quick-ask';
 import { ForgeActions } from './forge';
 import { PullRequests } from './pull-requests';
 import { ContextState } from './context-state';
-import { autonomyAnswer, isContextTool } from '@brigadir/core';
+import { autonomyAnswer, autonomyInProject, isContextTool } from '@brigadir/core';
 import { MainTrees } from './main-tree';
 import { RemoteWatch } from './remote-watch';
 import { watchNotes } from './notes-watch';
@@ -415,6 +415,7 @@ import { Browsers, type ScreenOwner } from './browser';
 import { Simulators } from './simulator';
 import { SimulatorFrames } from './simulator-frames';
 import { Files, outsideTaskRepos } from './files';
+import { ChatSearches } from './chat-search';
 import { TextSearches } from './text-search';
 import { CodeIntelBridge } from './code-intel';
 import { readFormatters, setProjectFormatter } from './format';
@@ -892,7 +893,7 @@ const dispatch = (client: Client | null, channel: string, args: unknown[]): Prom
 		args
 	);
 };
-/** spec/remote-access-and-mobile#architecture: the gateway and the device's connections; Settings ▸ Remote and `File ▸ Connect…` drive it. */
+/** spec/remote-access-and-mobile#architecture: the gateway and the device's connections; Settings ▸ Remote and `File ▸ Connect` drive it. */
 const remoteAccess: RemoteAccess = new RemoteAccess({
 	dataDir: process.env.BRIGADIR_DATA_DIR,
 	clients,
@@ -1223,7 +1224,7 @@ const sessions = new Sessions(
 					)
 						.task(key)
 						.catch(() => ({ id: key.id })),
-					appliedSettings.autonomy
+					autonomyInProject(appliedSettings.autonomy, key.projectId)
 				) === 'host';
 			if ((!appliedSettings.auto.anyModel && !byLevel) || !params.model || !params.provider)
 				return { ask: true };
@@ -1776,7 +1777,7 @@ type WindowAction = {
 let pendingWindowAction: WindowAction | null = null;
 function dispatchWindowAction(channel: WindowAction['channel'], value: unknown) {
 	if (quitRequested) return;
-	// spec/remote-access-and-mobile#architecture: a window of another machine in front takes the menu's actions; `Connect…` stays in this machine's window.
+	// spec/remote-access-and-mobile#architecture: a window of another machine in front takes the menu's actions; `Connect` stays in this machine's window.
 	const remoteWindow = remoteAccess.focusedClient();
 	if (
 		remoteWindow &&
@@ -1880,7 +1881,7 @@ const notifications = new Notifications({
 	},
 	answerPermission: (key, id, optionId) =>
 		sessions.command(key, { kind: 'answerPermission', id, optionId }),
-	autonomy: () => appliedSettings.autonomy,
+	autonomy: (projectId) => autonomyInProject(appliedSettings.autonomy, projectId),
 	openTask,
 	// spec/smoke-run#ready-surfaces: a click on `Ready to look` opens the screen as the chat row's `Show` does.
 	// The same deferred window action as openTask, so a closed window opens on the screen too.
@@ -2904,6 +2905,20 @@ const textSearches = new TextSearches(
 		clients.broadcast('search:text-event', event);
 	}
 );
+// spec/search-menus-and-commands#search-chats: Agents of Search Everywhere also looks in the chats, archived ones included.
+const chatSearches = new ChatSearches(
+	async () =>
+		(
+			await readWorkspace(
+				process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
+			)
+		).tasks,
+	async (key) =>
+		safePath(
+			await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).taskDir(key),
+			'events.jsonl'
+		)
+);
 const quickListeners = new Map<string, (event: QuickAskEvent) => void>();
 /**
  * spec/notifications-slack-notes-and-schedules#slack: the facts do not answer a Slack question about a task — its agent does, in a
@@ -3391,7 +3406,7 @@ boards.onCompleted = (key) => {
 sidebarMenus.labels = taskLabels;
 sidebarMenus.boards = boards;
 sidebarMenus.preparations = preparations;
-// spec/tasks#branch-cleanup: old branches and worktrees in the Archive window; an owner's worktree goes the «Remove worktree…» way.
+// spec/tasks#branch-cleanup: old branches and worktrees in the Archive window; an owner's worktree goes the «Remove worktree» way.
 const branchCleanup = new BranchCleanup({
 	dataDir: process.env.BRIGADIR_DATA_DIR,
 	prs: async (projectId) =>
@@ -3405,7 +3420,7 @@ const branchCleanup = new BranchCleanup({
 		await preparations.discard(key);
 	},
 });
-// spec/tasks#archive: archive stops the task like a removal does, but keeps its data; a clean worktree goes the «Remove worktree…» way.
+// spec/tasks#archive: archive stops the task like a removal does, but keeps its data; a clean worktree goes the «Remove worktree» way.
 const taskArchives = new TaskArchives({
 	dataDir: process.env.BRIGADIR_DATA_DIR,
 	tasks: async () => (await sessions.workspace()).tasks,
@@ -3572,7 +3587,7 @@ async function recentFailure(path?: string) {
 		message: t(currentLocale(), 'The project could not be opened.'),
 		detail: path ?? t(currentLocale(), 'Recent projects could not be read.'),
 		buttons: path
-			? [t(currentLocale(), 'Cancel'), t(currentLocale(), 'Open a project…')]
+			? [t(currentLocale(), 'Cancel'), t(currentLocale(), 'Open a project')]
 			: [t(currentLocale(), 'Close')],
 		defaultId: 0,
 		cancelId: 0,
@@ -3582,7 +3597,7 @@ async function recentFailure(path?: string) {
 }
 /** spec/appearance#evolution-redesign: e2e opts out of the icon picks (a hint model call per project) unless a spec asks. */
 const iconPicks = process.env.BRIGADIR_ICON_PICK !== '0';
-/** The agent picks the icon of a project just added; until it answers, the sidebar says «Picking an icon…». */
+/** The agent picks the icon of a project just added; until it answers, the sidebar says «Picking an icon». */
 function pickNewProjectIcon(project: Project) {
 	if (!iconPicks || project.icon) return;
 	void sessions
@@ -3705,6 +3720,9 @@ function machineAppearance(): MachineAppearance {
 		autonomy: {
 			level: appliedSettings.autonomy.level,
 			custom: appliedSettings.autonomy.custom && { ...appliedSettings.autonomy.custom },
+			...(appliedSettings.autonomy.projects
+				? { projects: { ...appliedSettings.autonomy.projects } }
+				: {}),
 		},
 	};
 }
@@ -4616,7 +4634,11 @@ void app.whenReady().then(async () => {
 	// setting every task host watches. Custom needs its table; a worker, a reviewer and an arbiter have no level of their own.
 	// One change at a time; each reads the file first, so a stop list the person edited by hand stays.
 	let autonomyChange: Promise<unknown> = Promise.resolve();
-	const changeAutonomy = (level: AutonomyLevel | null, key?: TaskKey) => {
+	const changeAutonomy = (
+		level: AutonomyLevel | null,
+		target?: TaskKey | { projectId: string }
+	) => {
+		const key = target && 'id' in target ? target : undefined;
 		const run = autonomyChange.then(async () => {
 			const fresh = (await settings.read()).autonomy;
 			if (level === 'custom' && !fresh.custom)
@@ -4626,6 +4648,18 @@ void app.whenReady().then(async () => {
 					task = await store.task(key);
 				if (task.crewTaskId) throw new Error('A crew member runs at the level of its crew.');
 				await sessions.command(key, { kind: 'setAutonomy', level });
+				return settingsSnapshot(appliedSettings);
+			}
+			// spec/autonomy#project-level: a project's level is a setting too; every task host of it reads it with the rest.
+			if (target) {
+				const { [target.projectId]: _, ...others } = fresh.projects ?? {},
+					projects = level ? { ...others, [target.projectId]: level } : others,
+					{ projects: __, ...rest } = fresh;
+				appliedSettings = await settings.save({
+					...appliedSettings,
+					autonomy: Object.keys(projects).length ? { ...rest, projects } : rest,
+				});
+				publishAppearance();
 				return settingsSnapshot(appliedSettings);
 			}
 			if (!level) throw new Error('The global level cannot follow another.');
@@ -4646,7 +4680,7 @@ void app.whenReady().then(async () => {
 	// spec/autonomy#task-level: the task menu's `Autonomy` ▸ goes through the same command.
 	sidebarMenus.autonomy = {
 		settings: () => appliedSettings.autonomy,
-		set: (key, level) => changeAutonomy(level, key),
+		set: (target, level) => changeAutonomy(level, target),
 	};
 	// spec/remote-access-and-mobile#architecture, spec/remote-access-and-mobile#pairing: remote access. The working machine's rows; managing access is refused to a device in `dispatch`.
 	handleClient('remote:status', (client) => remoteAccess.status(client));
@@ -4997,10 +5031,10 @@ void app.whenReady().then(async () => {
 		return (await ui.menu(
 			client,
 			[
-				{ id: 'files', label: t(locale, 'Attach files…'), icon: attachMenuIcons.files },
+				{ id: 'files', label: t(locale, 'Attach files'), icon: attachMenuIcons.files },
 				{
 					id: 'markdown',
-					label: t(locale, 'Description from a .md file…'),
+					label: t(locale, 'Description from a .md file'),
 					icon: attachMenuIcons.markdown,
 				},
 			],
@@ -5098,7 +5132,7 @@ void app.whenReady().then(async () => {
 		return listRefs((await store.project(projectId)).path);
 	});
 	// spec/projects-and-board#external-folders: an outside folder is one task's choice; neither the sheet nor the panel writes it to the project.
-	// spec/projects-and-board#folders-mid-task: «Add folder…» in the Repos panel joins the task, also while it runs.
+	// spec/projects-and-board#folders-mid-task: «Add folder» in the Repos panel joins the task, also while it runs.
 	handleClient('scopes:add-folder', async (client, projectId, taskId) => {
 		const path = await ui.pick(client, {
 			target: 'folder',
@@ -6265,12 +6299,12 @@ void app.whenReady().then(async () => {
 		const locale = currentLocale(),
 			archived = await (await chatsFor(id)).archivedChat(id);
 		return (await ui.menu(client, [
-			{ id: 'rename', label: t(locale, 'Rename…'), icon: brigadirChatMenuIcons.rename },
+			{ id: 'rename', label: t(locale, 'Rename'), icon: brigadirChatMenuIcons.rename },
 			archived
 				? { id: 'restore', label: t(locale, 'Restore'), icon: brigadirChatMenuIcons.restore }
 				: { id: 'archive', label: t(locale, 'Archive'), icon: brigadirChatMenuIcons.archive },
 			null,
-			{ id: 'delete', label: t(locale, 'Delete…'), icon: brigadirChatMenuIcons.delete },
+			{ id: 'delete', label: t(locale, 'Delete'), icon: brigadirChatMenuIcons.delete },
 		])) as 'rename' | 'archive' | 'restore' | 'delete' | null;
 	});
 	// spec/bots#storage: the bots, their chats and activity; one action call for every change.
@@ -6293,7 +6327,7 @@ void app.whenReady().then(async () => {
 			// spec/bots#icon: Brigadir's helmet cannot be changed.
 			...(bot.id === brigadirBotId
 				? []
-				: [{ id: 'icon', label: t(locale, 'Bot icon…'), icon: botMenuIcons.icon }]),
+				: [{ id: 'icon', label: t(locale, 'Bot icon'), icon: botMenuIcons.icon }]),
 			{ id: 'settings', label: t(locale, 'Bot settings'), icon: botMenuIcons.settings },
 			null,
 			bot.paused
@@ -6301,7 +6335,7 @@ void app.whenReady().then(async () => {
 				: { id: 'pause', label: t(locale, 'Pause bot'), icon: botMenuIcons.pause },
 			...(bot.id === brigadirBotId
 				? []
-				: [null, { id: 'delete', label: t(locale, 'Delete bot…'), icon: botMenuIcons.delete }]),
+				: [null, { id: 'delete', label: t(locale, 'Delete bot'), icon: botMenuIcons.delete }]),
 		])) as 'chat' | 'icon' | 'settings' | 'pause' | 'resume' | 'delete' | null;
 	});
 	handle('notes:chat-read', (id: string) => noteChats.read(id));
@@ -6353,7 +6387,7 @@ void app.whenReady().then(async () => {
 			path = join(await (await notesStore).dir(), `${id}.md`);
 		return (await ui.menu(client, [
 			{ id: 'task', label: t(locale, 'Create task from note'), icon: noteMenuIcons.task },
-			{ id: 'split', label: t(locale, 'Split into tasks…'), icon: noteMenuIcons.split },
+			{ id: 'split', label: t(locale, 'Split into tasks'), icon: noteMenuIcons.split },
 			{ id: 'chat', label: t(locale, 'Chat about the note'), icon: noteMenuIcons.chat },
 			null,
 			{
@@ -6364,7 +6398,7 @@ void app.whenReady().then(async () => {
 			},
 			{ id: 'copy', label: t(locale, 'Copy path'), icon: noteMenuIcons.copy, copy: path },
 			null,
-			{ id: 'delete', label: t(locale, 'Delete note…'), icon: noteMenuIcons.delete },
+			{ id: 'delete', label: t(locale, 'Delete note'), icon: noteMenuIcons.delete },
 		])) as 'task' | 'split' | 'chat' | 'delete' | null;
 	});
 	handleClient(
@@ -6573,10 +6607,10 @@ void app.whenReady().then(async () => {
 	handleClient('todo:list-menu', async (client) => {
 		const locale = currentLocale();
 		return (await ui.menu(client, [
-			{ id: 'rename', label: t(locale, 'Rename…'), icon: todoListMenuIcons.rename },
-			{ id: 'project', label: t(locale, 'Move to project…'), icon: todoListMenuIcons.project },
+			{ id: 'rename', label: t(locale, 'Rename'), icon: todoListMenuIcons.rename },
+			{ id: 'project', label: t(locale, 'Move to project'), icon: todoListMenuIcons.project },
 			null,
-			{ id: 'delete', label: t(locale, 'Delete…'), icon: todoListMenuIcons.delete },
+			{ id: 'delete', label: t(locale, 'Delete'), icon: todoListMenuIcons.delete },
 		])) as 'rename' | 'project' | 'delete' | null;
 	});
 	handleClient(
@@ -6590,7 +6624,7 @@ void app.whenReady().then(async () => {
 				},
 				custom = {
 					id: 'remind-custom',
-					label: t(locale, reminder === 'none' ? 'Custom… (reminder)' : 'Edit Reminder…'),
+					label: t(locale, reminder === 'none' ? 'Custom (reminder)' : 'Edit Reminder'),
 					icon: todoItemMenuIcons.custom,
 				};
 			// spec/todo-and-slack-inbox#todo-reminder: `Remind Me` ▸ for an item without one; `Snooze` ▸ first while it is due.
@@ -6626,7 +6660,7 @@ void app.whenReady().then(async () => {
 					{ id: 'snooze-hour', label: t(locale, '1 hour (snooze)') },
 					{ id: 'snooze-tomorrow', label: `${t(locale, 'Tomorrow')} · ${clock(presets.tomorrow)}` },
 					null,
-					{ ...custom, label: t(locale, 'Custom… (reminder)') },
+					{ ...custom, label: t(locale, 'Custom (reminder)') },
 				],
 			};
 			const remove = {
@@ -6642,7 +6676,7 @@ void app.whenReady().then(async () => {
 					...(reminder === 'none' ? [remindMe] : []),
 					...(reminder === 'set' ? [custom, remove] : []),
 					{ id: 'task', label: t(locale, 'Make a task'), icon: todoItemMenuIcons.task },
-					{ id: 'move', label: t(locale, 'Move to list…'), icon: todoItemMenuIcons.move },
+					{ id: 'move', label: t(locale, 'Move to list'), icon: todoItemMenuIcons.move },
 					null,
 					{ id: 'delete', label: t(locale, 'Delete'), icon: todoItemMenuIcons.delete },
 				],
@@ -7603,7 +7637,7 @@ void app.whenReady().then(async () => {
 				async (text) => (await sendToTask(owner, text)) === 'sent',
 				head
 			),
-		global: () => prCommentsAnswer(appliedSettings.autonomy),
+		global: (projectId) => prCommentsAnswer(autonomyInProject(appliedSettings.autonomy, projectId)),
 		verdict: async (task, head, auto) => {
 			const watch = (await watchDeps.review(task)).agentReview;
 			if (
@@ -7628,7 +7662,12 @@ void app.whenReady().then(async () => {
 				head,
 				auto &&
 					mode === 'auto' &&
-					directComments(bot, task.projectId, prCommentsAnswer(appliedSettings.autonomy), 'github'),
+					directComments(
+						bot,
+						task.projectId,
+						prCommentsAnswer(autonomyInProject(appliedSettings.autonomy, task.projectId)),
+						'github'
+					),
 				watch.repository,
 				t(currentLocale(), 'Please fix the blocking defects in the review comments.') +
 					'\n\n' +
@@ -8355,6 +8394,7 @@ void app.whenReady().then(async () => {
 	handle('search:text', (key, request, id) => {
 		void textSearches.start(key, request, id);
 	});
+	handleClient('search:chats', (client, query) => chatSearches.search(query, client.id));
 	handle('search:peek', (key, id) => files.peek(key, id));
 	handle('search:text-cancel', (id) => {
 		textSearches.cancel(id);
@@ -8478,7 +8518,7 @@ void app.whenReady().then(async () => {
 		const locale = currentLocale();
 		const result = await ui.ask(client, {
 			type: 'warning',
-			message: `${t(locale, 'Revert file changes…')} ${file.path}`,
+			message: `${t(locale, 'Revert file changes')} ${file.path}`,
 			detail: t(
 				locale,
 				changes.view(key) === 'head'
@@ -8559,7 +8599,7 @@ void app.whenReady().then(async () => {
 			...(entry
 				? [
 						// spec/editor#new-file: a new file in this folder, or in the folder of this file.
-						{ id: 'new-file', label: t(locale, 'New file…'), icon: fileMenuIcons['new-file'] },
+						{ id: 'new-file', label: t(locale, 'New file'), icon: fileMenuIcons['new-file'] },
 						null,
 						{ id: 'attach', label: t(locale, 'To composer'), icon: fileMenuIcons['attach'] },
 						{
@@ -8580,7 +8620,7 @@ void app.whenReady().then(async () => {
 						{ id: 'why', label: t(locale, 'Why did this change?'), icon: fileMenuIcons['why'] },
 						{
 							id: 'revert',
-							label: t(locale, 'Revert file changes…'),
+							label: t(locale, 'Revert file changes'),
 							icon: fileMenuIcons['revert'],
 						},
 					]
@@ -8600,7 +8640,7 @@ void app.whenReady().then(async () => {
 			},
 			// spec/task-window#files-delete: last, apart from the rest; the renderer asks main through `files:delete`.
 			...(entry && entry.path
-				? [null, { id: 'delete', label: t(locale, 'Delete…'), icon: fileMenuIcons['delete'] }]
+				? [null, { id: 'delete', label: t(locale, 'Delete'), icon: fileMenuIcons['delete'] }]
 				: []),
 		]);
 	});
@@ -8804,7 +8844,7 @@ void app.whenReady().then(async () => {
 				.map((command) => ({
 					id: command.id,
 					label:
-						command.label === 'Search Everywhere…'
+						command.label === 'Search Everywhere'
 							? command.label
 							: command.id === 'slack-read' && menuFocus().context.slackRead
 								? t(locale, 'Mark as unread')
@@ -8935,7 +8975,7 @@ void app.whenReady().then(async () => {
 		const settingsItems: Electron.MenuItemConstructorOptions[] = [
 			{
 				id: 'settings',
-				label: t(locale, 'Settings…'),
+				label: t(locale, 'Settings'),
 				...menuIcon(appMenuIcons.settings),
 				accelerator: 'CmdOrCtrl+,',
 				click: () => {
@@ -8944,7 +8984,7 @@ void app.whenReady().then(async () => {
 			},
 			{
 				id: 'settings-templates',
-				label: t(locale, 'Templates…'),
+				label: t(locale, 'Templates'),
 				...menuIcon(appMenuIcons['settings-templates']),
 				click: () => {
 					if (!menuFocus().context.modal)
@@ -8955,7 +8995,7 @@ void app.whenReady().then(async () => {
 		// spec/architecture-and-platform#auto-update: the app menu on macOS, Help on Windows and Linux; a build that never checks shows it disabled.
 		const updatesItem: Electron.MenuItemConstructorOptions = {
 			id: 'check-updates',
-			label: t(locale, 'Check for Updates…'),
+			label: t(locale, 'Check for Updates'),
 			...menuIcon(appMenuIcons['check-updates']),
 			enabled: appUpdates.status().support !== 'off',
 			click: () => {
@@ -8972,7 +9012,7 @@ void app.whenReady().then(async () => {
 		};
 		const introItem: Electron.MenuItemConstructorOptions = {
 			id: 'intro',
-			label: t(locale, 'Show the intro again…'),
+			label: t(locale, 'Show the intro again'),
 			...menuIcon(appMenuIcons.intro),
 			click: () => {
 				if (!menuFocus().context.modal) dispatchWindowAction('workspace:action', 'intro');

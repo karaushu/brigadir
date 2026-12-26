@@ -76,7 +76,7 @@ test('editor parks undo, saves explicitly, resolves disk conflicts, keeps a dirt
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!
 				.items.find((i) => i.label === 'File')!
-				.submenu!.items.find((i) => i.label === 'Open Quickly…')!
+				.submenu!.items.find((i) => i.label === 'Open Quickly')!
 				.click()
 		);
 		const search = page.getByRole('dialog', { name: 'Search files' });
@@ -450,7 +450,7 @@ test('a disk reload, undo, Keep mine and a reverting disk keep the dirty marker 
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, repo);
-		await page.getByRole('button', { name: 'Add a project…' }).click();
+		await page.getByRole('button', { name: 'Add a project' }).click();
 		await page.getByRole('button', { name: 'New task · repository' }).click();
 		await page.getByRole('textbox', { name: 'Message', exact: true }).fill('hello');
 		await page.getByRole('button', { name: 'Start', exact: true }).click();

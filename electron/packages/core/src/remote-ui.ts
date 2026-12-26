@@ -331,7 +331,7 @@ export function isRemoteFsPath(value: unknown): value is string {
 		!value.split('/').some((part) => part === '..' || part === '.')
 	);
 }
-/** `New folder…`: one name, not a path. */
+/** `New folder`: one name, not a path. */
 export function isRemoteFolderName(value: unknown): value is string {
 	return (
 		typeof value === 'string' &&

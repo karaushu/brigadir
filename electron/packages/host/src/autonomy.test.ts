@@ -162,6 +162,15 @@ describe('a change reaches the next prompt (spec/autonomy#change)', () => {
 			{ kind: 'autonomy.level', level: 'medium', by: 'person', scope: 'global' },
 		]);
 	});
+	it('the level of its project comes before the global one, and a change of it reaches the task (spec/autonomy#project-level)', async () => {
+		const s = await setup();
+		await writeAutonomy(s.store, { level: 'full', projects: { [s.task.projectId]: 'light' } });
+		const { value, events } = await life(s);
+		expect(value.level()).toBe('light');
+		await writeAutonomy(s.store, { level: 'full', projects: { other: 'light' } });
+		await until(() => (levels(events).length ? true : undefined));
+		expect(value.level()).toBe('full');
+	});
 	it('a task with its own level keeps it: no notice and no journal entry when the global level changes', async () => {
 		const s = await setup();
 		await s.store.updateTask(s.task, { autonomy: 'light' });

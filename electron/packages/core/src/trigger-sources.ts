@@ -4,7 +4,7 @@ import { isRecord } from './workspace';
 
 export const notionEvents = [
 	'New page',
-	'Status changed to…',
+	'Status changed to',
 	'Assigned to me',
 	'Assigned to {bot}',
 	'Property changed',
@@ -43,7 +43,7 @@ export type GithubEvent = (typeof githubEvents)[number];
 export const slackTriggerEvents = [
 	'Bot mentioned',
 	'Direct message',
-	'Message contains…',
+	'Message contains',
 	'Reaction added',
 ] as const;
 export type SlackTriggerEvent = (typeof slackTriggerEvents)[number];
@@ -264,7 +264,7 @@ export function slackMatches(event: string, f: TriggerFilters, s: SlackSignal) {
 		? s.mention
 		: event === 'Direct message'
 			? s.dm
-			: event === 'Message contains…' &&
+			: event === 'Message contains' &&
 				!!f.phrase &&
 				s.text.toLowerCase().includes(f.phrase.toLowerCase());
 }

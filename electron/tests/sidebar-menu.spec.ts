@@ -94,7 +94,7 @@ test('sidebar native menus target the clicked row and safely remove task/project
 		await expect.poll(() => app.evaluate(() => Boolean((globalThis as any).menu))).toBe(true);
 		expect(
 			await app.evaluate(() => (globalThis as any).menu.items.map((item: any) => item.label))
-		).toContain('Delete task…');
+		).toContain('Delete task');
 		// spec/search-menus-and-commands#menu-glyphs: the menu built after the glyphs arrived carries one on every item.
 		await expect
 			.poll(() =>
@@ -122,7 +122,7 @@ test('sidebar native menus target the clicked row and safely remove task/project
 		await choose('Open task');
 		await expect(two).toHaveAttribute('aria-pressed', 'true');
 		await two.click({ button: 'right' });
-		await choose('Delete task…');
+		await choose('Delete task');
 		await expect.poll(() => app.evaluate(() => (globalThis as any).confirmations.length)).toBe(1);
 		await expect(two).toBeVisible();
 		expect(await app.evaluate(() => (globalThis as any).trashed)).toEqual([]);
@@ -152,7 +152,7 @@ test('sidebar native menus target the clicked row and safely remove task/project
 			(globalThis as any).failTrash = true;
 		});
 		await two.click({ button: 'right' });
-		await choose('Delete task…');
+		await choose('Delete task');
 		const failed = page
 			.locator('[data-toast-region]')
 			.getByRole('alert')
@@ -168,7 +168,7 @@ test('sidebar native menus target the clicked row and safely remove task/project
 		await app.evaluate(() => ((globalThis as any).failTrash = false));
 		await app.evaluate(() => ((globalThis as any).response = 1));
 		await two.click({ button: 'right' });
-		await choose('Delete task…');
+		await choose('Delete task');
 		await expect(two).toHaveCount(0);
 		await expect(one).toBeVisible();
 		await expect(page.locator('.xterm')).toHaveCount(0);
@@ -185,7 +185,7 @@ test('sidebar native menus target the clicked row and safely remove task/project
 		expect(await app.evaluate(() => (globalThis as any).revealed)).toBe(repo);
 		await app.evaluate(() => ((globalThis as any).response = 0));
 		await project.click({ button: 'right' });
-		await choose('Remove project…');
+		await choose('Remove project');
 		await expect(project).toBeVisible();
 		await one.click();
 		await expect
@@ -199,7 +199,7 @@ test('sidebar native menus target the clicked row and safely remove task/project
 		await expect(page.locator('.xterm')).toBeVisible();
 		await app.evaluate(() => ((globalThis as any).response = 1));
 		await project.click({ button: 'right' });
-		await choose('Remove project…');
+		await choose('Remove project');
 		await expect(project).toHaveCount(0);
 		await expect(one).toHaveCount(0);
 		await expect(page.locator('.xterm')).toHaveCount(0);

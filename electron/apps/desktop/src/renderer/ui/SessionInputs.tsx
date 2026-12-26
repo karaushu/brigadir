@@ -189,7 +189,7 @@ export function Question({
 							embedded
 							rows={1}
 							aria-label={t(locale, 'Answer')}
-							placeholder={t(locale, 'Your answer…')}
+							placeholder={t(locale, 'Your answer')}
 							value={answer.text}
 							disabled={disabled}
 							onChange={(e) => onChange({ ...answer, text: e.target.value })}
@@ -213,7 +213,7 @@ export function Question({
 						className={styles.ownField}
 						rows={1}
 						aria-label={t(locale, 'Answer')}
-						placeholder={t(locale, 'Your answer…')}
+						placeholder={t(locale, 'Your answer')}
 						value={answer.text}
 						disabled={disabled}
 						onChange={(e) => onChange({ ...answer, text: e.target.value })}
@@ -302,7 +302,7 @@ export function ModelQuestion({
 		loading = groups === null || groups.some((group) => group.rows === null),
 		empty = !loading && groups.every((group) => !group.rows?.length),
 		ready = !disabled && !loading && !!selected,
-		loadingText = <p className={styles.description}>{t(locale, 'Loading models…')}</p>;
+		loadingText = <p className={styles.description}>{t(locale, 'Loading models')}</p>;
 	return (
 		<InputCard
 			glyph="agent-question"
@@ -322,7 +322,7 @@ export function ModelQuestion({
 				empty ? (
 					<>
 						<Button className={styles.footStart} disabled={disabled} onClick={onSettings}>
-							{t(locale, 'Settings…')}
+							{t(locale, 'Settings')}
 						</Button>
 						<Button appearance="primary" disabled={disabled} onClick={onKeep}>
 							{keepLabel}

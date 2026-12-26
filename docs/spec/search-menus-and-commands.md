@@ -10,7 +10,7 @@ Every keyboard shortcut in Brigadir belongs to a native menu-bar item, and one t
 
 - **Every shortcut has a menu-bar item.** This makes shortcuts easy to discover, and menu labels get translated with the rest of the UI ([UI text](appearance.md)).
 - There are two exceptions. Keys that work only inside a modal and are labeled in that modal (Archive, Search Everywhere, Commit, the remote folder picker, `⌘↩` in dialogs) stay out of the menu bar. So does double Shift.
-- System shortcuts are never overridden. `reservedAccelerators` lists them (Spotlight, App Switcher, Quit, Hide, Minimize, screenshots) along with the app's fixed items (`⌘,` Settings…, `⇧⌘1` Workspace, `⇧⌘2` Kit, `⌥⇧⌘I` Developer tools). On Windows and Linux, `pcReservedAccelerators` also covers keys the desktops own (Alt+F4, Alt+Tab, Ctrl+Alt+T, Ctrl+Alt+L, Ctrl+Shift+U, workspace arrows and others) and the app's F10, F11, Ctrl+Q and Ctrl+Z/Y/X/C/V/A.
+- System shortcuts are never overridden. `reservedAccelerators` lists them (Spotlight, App Switcher, Quit, Hide, Minimize, screenshots) along with the app's fixed items (`⌘,` Settings, `⇧⌘1` Workspace, `⇧⌘2` Kit, `⌥⇧⌘I` Developer tools). On Windows and Linux, `pcReservedAccelerators` also covers keys the desktops own (Alt+F4, Alt+Tab, Ctrl+Alt+T, Ctrl+Alt+L, Ctrl+Shift+U, workspace arrows and others) and the app's F10, F11, Ctrl+Q and Ctrl+Z/Y/X/C/V/A.
 - One key can mean different things depending on focus (macOS convention). For example, `⌘F` searches the transcript in chat and the diff in the diff view. `⌥↑/⌥↓` step between tool calls or hunks.
 - `⇧⌘P` is **Pull requests**. There is no separate command palette, because the Actions tab of Search Everywhere does that job.
 - <a id="system-wide-shortcut"></a>**One shortcut is system-wide.** `View ▸ Talk to Brigadir` (command `voice`, `⌃⌥⌘Space`) is also registered with the operating system while the [Voice](voice.md#voice-start) module is on, so it works when another app is in front. It has its menu item like any other and follows the keymap: an override or `null` changes or removes the registration. A key another app holds is not taken: the command then works only inside Brigadir, and the module's popup says so. No other command is registered system-wide.
@@ -35,7 +35,7 @@ Every keyboard shortcut in Brigadir belongs to a native menu-bar item, and one t
   | Next/Previous change (editor) | Alt+F5 / Alt+Shift+F5 |
   | Previous/Next location | Alt+Left / Alt+Right |
   | Filter tasks | Ctrl+Alt+Shift+T |
-  | Archive task / Archive… | Ctrl+Alt+Shift+A / Alt+Shift+A |
+  | Archive task / Archive | Ctrl+Alt+Shift+A / Alt+Shift+A |
   | Sidebar sections Tasks, Pull requests, Notes, Schedules | Alt+1 … Alt+4 |
   | Next/Previous group | Ctrl+F6 / Ctrl+Shift+F6 |
   | DevTools (browser) | F12 |
@@ -49,15 +49,15 @@ Every keyboard shortcut in Brigadir belongs to a native menu-bar item, and one t
 
 | Menu | Item · key |
 | --- | --- |
-| File | Open a project… `⌘O` · Connect… `⌥⌘O` · Close task `⇧⌘W` · Close tab `⌘W` · Reopen closed tab `⇧⌘T` · New task `⌘N` · New file… `⌥⌘N` · Delete… `⌘⌫` · Open Quickly… `⇧⌘O` · Open Quickly (alias) `⌘P` · Search Everywhere… `⇧⌘K` · Find in Files… `⇧⌘F` · Find Action… `⇧⌘A` · Archive task `⌃⌘A` · Move to a worktree · Project commands… `⌥⌘R` · Run current command `⌃⌘R` · Stop current command `⌃⌘.` · New command… · New note · New schedule… · Save `⌘S` |
+| File | Open a project `⌘O` · Connect `⌥⌘O` · Close task `⇧⌘W` · Close tab `⌘W` · Reopen closed tab `⇧⌘T` · New task `⌘N` · New file `⌥⌘N` · Delete `⌘⌫` · Open Quickly `⇧⌘O` · Open Quickly (alias) `⌘P` · Search Everywhere `⇧⌘K` · Find in Files `⇧⌘F` · Find Action `⇧⌘A` · Archive task `⌃⌘A` · Move to a worktree · Project commands `⌥⌘R` · Run current command `⌃⌘R` · Stop current command `⌃⌘.` · New command · New note · New schedule · Save `⌘S` |
 | Edit | Undo `⌘Z` · Redo `⇧⌘Z` (plus the system roles) · Formatting ▸ Bold `⌘B`, Italic `⌘I`, Code `⌘E`, Link `⌘K` (composer text only) |
 | Editor | Find `⌘F` · Find and replace `⌥⌘F` · Find next `⌘G` · Find previous `⇧⌘G` · Replace all `⌥⌘↩` · Indent `⌘]` · Outdent `⌘[` · Toggle comment `⌘/` · Format document `⇧⌥F` · Go to definition `⌘B` · Find references `⌥F7` · Show completions `⌃Space` · Show parameters `⇧⌘Space` · Next/Previous problem `F2`/`⇧F2` · Next/Previous change `⌃⌥⇧↓`/`⌃⌥⇧↑` · Revert change `⌥⌘Z` · File history (no key) · Restart language servers · Ask the agent `⌘I` |
 | Navigate | Notifications `⇧⌘N` · Next/Previous agent needing you `⌘J`/`⇧⌘J` · Next/Previous document `⌥⌘→`/`⌥⌘←` · Next/Previous tool or hunk `⌥↓`/`⌥↑` · Next/Previous turn `⌥⌘↓`/`⌥⌘↑` · Expand/Collapse conversation `⌥⌘]`/`⌥⌘[` · Previous/Next location `⌃-`/`⌃⇧-` |
-| Diff | Toggle diff layout `⌥⌘U` · Expand/Collapse all context `⌥⌘]`/`⌥⌘[` · Comment on selection `⌥⌘C` · Next/Previous hunk · Jump to source `F4` · Commit… `⌥⌘K` |
+| Diff | Toggle diff layout `⌥⌘U` · Expand/Collapse all context `⌥⌘]`/`⌥⌘[` · Comment on selection `⌥⌘C` · Next/Previous hunk · Jump to source `F4` · Commit `⌥⌘K` |
 | Browser | Focus address `⇧⌘L` · Select node `⇧⌘C` · Screenshot to chat `⌥⌘B` · DevTools `⌥⌘I` · Reload `⌘R` · Back `⌘[` · Forward `⌘]` |
 | Simulator | Home `⇧⌘H` · Rotate `⌘→` · Reload app `⌘R` · Screenshot to chat `⌥⌘M` · React Native DevTools · Shut down simulator |
 | Console | Clear terminal `⌘K` · Next/Previous terminal `⌃⇥`/`⌃⇧⇥` · Show the agent `⌥⌘Y` · New terminal ``⌃⇧` `` |
-| View | Toggle sidebar `⌃⌘S` · Layout ▸ Chat `⌘1`, Work area `⌘2`, Panel `⌘3`, Show all, Reset column widths · Editor groups ▸ (Split right/down, Split and move right/down, Move to the other group, Next/Previous group `⌥⇥`/`⌥⇧⇥`, Unsplit, Unsplit all) · Tasks (section) `⌃⌘1` · Pull requests (section) `⌃⌘2` · Notes `⌃⌘3` · Schedules `⌃⌘4` · Talk to Brigadir `⌃⌥⌘Space` · Brigadir memory · Tools… `⇧⌘I` · Filter tasks `⌥⇧⌘F` · Increase/Decrease/Reset font size `⌘+`/`⌘−`/`⌘0` · Archive… `⌥⌘A` · Clean up branches… · Stop `⌘.` · Add to queue `⌘↩` · Turns `⇧⌘U` · Pull requests `⇧⌘P` · Browser `⇧⌘B` · Simulator `⇧⌘M` · Terminal `⇧⌘Y` · Show changes `⇧⌘D` · Show files `⇧⌘E` · Focus composer `⌘L` · Refresh pull requests `⌘R` · Markdown preview `⇧⌘V` · Next agent mode `⇧⇥` · Submit `⌘↩` · Submit and go or allow always `⇧⌘↩` · Deny permission `⌘⌫` · Workspace `⇧⌘1` · Kit `⇧⌘2` |
+| View | Toggle sidebar `⌃⌘S` · Layout ▸ Chat `⌘1`, Work area `⌘2`, Panel `⌘3`, Show all, Reset column widths · Editor groups ▸ (Split right/down, Split and move right/down, Move to the other group, Next/Previous group `⌥⇥`/`⌥⇧⇥`, Unsplit, Unsplit all) · Tasks (section) `⌃⌘1` · Pull requests (section) `⌃⌘2` · Notes `⌃⌘3` · Schedules `⌃⌘4` · Talk to Brigadir `⌃⌥⌘Space` · Brigadir memory · Tools `⇧⌘I` · Filter tasks `⌥⇧⌘F` · Increase/Decrease/Reset font size `⌘+`/`⌘−`/`⌘0` · Archive `⌥⌘A` · Clean up branches · Stop `⌘.` · Add to queue `⌘↩` · Turns `⇧⌘U` · Pull requests `⇧⌘P` · Browser `⇧⌘B` · Simulator `⇧⌘M` · Terminal `⇧⌘Y` · Show changes `⇧⌘D` · Show files `⇧⌘E` · Focus composer `⌘L` · Refresh pull requests `⌘R` · Markdown preview `⇧⌘V` · Next agent mode `⇧⇥` · Submit `⌘↩` · Submit and go or allow always `⇧⌘↩` · Deny permission `⌘⌫` · Workspace `⇧⌘1` · Kit `⇧⌘2` |
 
 Keys that live outside the menu bar:
 
@@ -102,28 +102,28 @@ Keys that live outside the menu bar:
 - Native Edit ▸ Undo/Redo go to the active CodeMirror history when an editor has focus. Plain text fields and the browser keep their native history.
 - The Filter tasks item shows a field above the task list. Esc clears and hides it.
 - New task uses the current project.
-- Open a project… opens the system folder picker.
+- Open a project opens the system folder picker.
 - Close task keeps the editor buffers parked.
 - Move to a worktree acts on the open task and is enabled only where the task can move ([Tasks](tasks.md#move-to-worktree), context key `movable`); it has no default shortcut.
 - Next agent mode cycles only through the modes the provider declares.
 - Menu items appear together with the feature they belong to. There are no placeholder actions.
-- The label `Search Everywhere…` stays in English in every locale. All other items are translated.
+- The label `Search Everywhere` stays in English in every locale. All other items are translated.
 
 <a id="menu-structure"></a>
 ### Menu structure
 
 - **macOS:** Brigadir · File · Edit · Editor · Navigate · Diff · Browser · Simulator · Console · View · Window.
-  - The app menu contains About Brigadir, Check for Updates… ([auto-update](architecture-and-platform.md#auto-update)), What’s new ([after an update](architecture-and-platform.md#whats-new)), Settings… `⌘,`, Templates…, Show the intro again…, Services, Hide/Hide Others/Show All and Quit.
-  - File starts with Open a project… and then Open Recent (recent projects).
+  - The app menu contains About Brigadir, Check for Updates ([auto-update](architecture-and-platform.md#auto-update)), What’s new ([after an update](architecture-and-platform.md#whats-new)), Settings `⌘,`, Templates, Show the intro again, Services, Hide/Hide Others/Show All and Quit.
+  - File starts with Open a project and then Open Recent (recent projects).
 - **Windows/Linux:** there is no app menu.
-  - File ends with Settings…, Templates… and Exit Brigadir (Ctrl+Q).
-  - Help holds the intro, Check for Updates…, What’s new and About.
+  - File ends with Settings, Templates and Exit Brigadir (Ctrl+Q).
+  - Help holds the intro, Check for Updates, What’s new and About.
   - Window has Minimize and an unkeyed Close. Ctrl+W belongs to Close tab, and the window closes the system way (Alt+F4).
   - The menu opens from a ☰ button in the window frame ([window frame](architecture-and-platform.md)).
 - The Browser and Simulator menus disappear when their modules are off ([Modules](settings-modules-and-onboarding.md)).
 - **Separators.** Long menus are split into groups by meaning (`menuGroupStarts`, `withGroupSeparators`) without changing item order. A module that is switched off never leaves two separators in a row.
   - Editor: search · text editing · language server · changes and Git · services, then Show line author.
-  - View: window layout · font · Archive… · Clean up branches… · turn · task sections · focus actions · answer card, then Workspace and Kit, then the developer tools.
+  - View: window layout · font · Archive · Clean up branches · turn · task sections · focus actions · answer card, then Workspace and Kit, then the developer tools.
 - **View ▸ Layout** starts with the column choice. In three columns it then shows Chat/Work area/Panel, a separator, Show all and Reset column widths. In two columns it shows only Panel `⌘3` and Reset column widths. The Panel item's glyph follows its state (`layout-two-panel` / `layout-two`). Chat, Work area and Show all are hidden there but keep their keys (`acceleratorWorksWhenHidden`) ([Layouts](task-window-workspace.md)).
 - `⌘W` closes the document tab that has focus and does nothing when there are no tabs.
 - Clear terminal and the chat navigation keys (`⌥⌘↑/↓/[/]`, `⌥↑/↓`) come only from the keymap. They are never hard-coded.
@@ -165,11 +165,11 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
 | Trigger | Opens on |
 | --- | --- |
 | Double Shift (two Shift presses ≤ 300 ms apart, nothing between them, no modifiers, from any focus including the composer) | All |
-| File ▸ Search Everywhere… `⇧⌘K`, the toolbar's Search button | All |
-| File ▸ Find in Files… `⇧⌘F` | Text. A one-line selection in the editor becomes the query. |
-| File ▸ Find Action… `⇧⌘A` | Actions |
-| File ▸ Project commands… `⌥⌘R` | Commands (only when the Commands module is on) |
-| File ▸ Open Quickly… `⇧⌘O` / alias `⌘P` | Quick Open: the same component limited to Files, with no tab strip |
+| File ▸ Search Everywhere `⇧⌘K`, the toolbar's Search button | All |
+| File ▸ Find in Files `⇧⌘F` | Text. A one-line selection in the editor becomes the query. |
+| File ▸ Find Action `⇧⌘A` | Actions |
+| File ▸ Project commands `⌥⌘R` | Commands (only when the Commands module is on) |
+| File ▸ Open Quickly `⇧⌘O` / alias `⌘P` | Quick Open: the same component limited to Files, with no tab strip |
 
 <a id="search-modal"></a>
 ### Modal layout and keyboard
@@ -191,7 +191,7 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
   - `⌘→` on a row in All opens that row's group tab.
   - On Text: `⌥↓`/`⌥↑` jump to the next/previous file, and `⌥C` `⌥W` `⌥X` toggle the text options.
   - `Esc` closes the modal.
-- **Footer.** Key hints for the selected row's type, spelled for the platform. Status on the right (searching the text…, counts, no matches).
+- **Footer.** Key hints for the selected row's type, spelled for the platform. Status on the right (searching the text, counts, no matches).
 - **Empty state.** `Nothing found for «query»` plus a line saying where the search looked (tasks of every project, files, text, PR when the module is on, actions and settings). While the text search is still running, the state is not empty.
 
 <a id="search-tabs"></a>
@@ -199,25 +199,35 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
 
 | Tab | Source and matching | `↩` | `⌘↩` |
 | --- | --- | --- | --- |
-| Agents | Tasks of every open project. Case-insensitive substring of title, project name **and prompt**. Order: needs you → working → the rest by recency. Archived tasks form their own group, In the archive, but only for a typed query ([archive](tasks.md)). | Show the task | Show changes. For an archived task: Restore from archive (`↩` opens it read-only). |
+| Agents | Tasks of every open project. Case-insensitive substring of title, project name **and prompt**. Order: needs you → working → the rest by recency. Archived tasks form their own group, In the archive, but only for a typed query ([archive](tasks.md)). Under both, In chats: tasks found by a message, [below](#search-chats). | Show the task | Show changes. For an archived task: Restore from archive (`↩` opens it read-only). |
 | Files | The same fuzzy file index as Quick Open and `@` mentions ([Composer](composer.md)). It belongs to the shown task. With no task shown, it searches the selected project's main tree. | Open in the editor (in the main tree when there is no task) | To composer (needs a task) |
 | Text | Find in Files, [below](#search-text) | Open at the line and column | Line to chat: a `file:line` code chip (needs a task) |
 | PR | The project's PR list that is already loaded (PR cache), with no new request per keystroke. Matches number (`#42` or `42`), title, author and branch. Groups as in the PR panel: Waiting for you · Yours · Others · Recently closed. Rows use `ui/PRGlyphs` (`PRStateGlyph`, `PRMarkGlyph`). | Open in the PR panel (task, else main tree) | Open on GitHub |
 | Commands | [Project commands](#commands-search) | Run and show | Run in the background |
 | Actions | Enabled menu-bar commands. Uses `menuCommandEnabled` with the focus context captured before the modal opened, and follows modules. Then settings rows. | Run the action as if picked from the menu | Change shortcut: opens the keymap editor in Settings ▸ Appearance |
 
-- **Actions rows** show a glyph, the label, the menu name and the current keymap shortcut. They match on the UI-language label and on the English label; an English match shows the English label dimmed. Items that open this modal (Search Everywhere…, Find in Files…, Find Action…, Open Quickly…, its alias, Project commands…) are left out. Font size items appear only where the menu enables them (`font` context).
+- **Actions rows** show a glyph, the label, the menu name and the current keymap shortcut. They match on the UI-language label and on the English label; an English match shows the English label dimmed. Items that open this modal (Search Everywhere, Find in Files, Find Action, Open Quickly, its alias, Project commands) are left out. Font size items appear only where the menu enables them (`font` context).
 - **Settings rows** come from the settings form and show the path `Settings ▸ Tab ▸ Section` plus the current value.
   - A switch row uses `SwitchMark` (the look of `Switch` S without the button). `↩` toggles it in place and the modal stays open.
   - Every other setting, including a switch that cannot be turned off right now (the last enabled agent), opens its Settings tab and highlights the row (1.5 s `--accent-soft`, scrolled into view).
   - Settings match on row name, section and value in both languages.
 - **All**:
-  - With a query: groups in the fixed order `Agents · Files · Actions · PR · Commands · Text` (`allGroups`), with up to 3 rows each (`allGroupLimit`). The group header shows the name, the count and `More N →`, which opens the group's tab with the same query. Empty groups disappear. Settings sit inside Actions. Text comes last because it arrives last: its rows are added below and nothing above moves. Code lines in All have their leading indent removed.
+  - With a query: groups in the fixed order `Agents · Files · Actions · PR · Commands · In chats · Text` (`allGroups`), with up to 3 rows each (`allGroupLimit`). The group header shows the name, the count and `More N →`, which opens the group's tab with the same query. Empty groups disappear. Settings sit inside Actions. In chats and Text come last because they arrive last: their rows are added below the rest, which does not move. Code lines in All have their leading indent removed.
   - Empty query: **Recently opened** shows up to 6 tasks, files, PRs and actions opened from search during this run of the app, newest first. It lives in renderer memory and is never written to disk. Tasks that need you or are working fill the remaining slots. With no recents and no live tasks, the list has no padding.
 - **Rows:**
   - Every row but a line of code and a project command starts with a 28 px [status tile](appearance.md#status-tile): a task's status, a PR's state, a file's or an action's glyph. The name 13 / 500 is on the first line, the place it belongs to 12 `--fg2` on the second.
   - An archived task's name stays `--fg2`, even when the row is selected.
   - The root repo `.` is shown under the project's name.
+
+<a id="search-chats"></a>
+### In chats
+
+- **What it finds.** Tasks whose chat has the query in a message of the person or in an answer of the agent. Thoughts, tool calls and their output, subagents and service rows are not searched: they would bury what was said.
+- **A group of its own.** It stands under the results that match by name and never mixes with them. A task whose title has the query is not listed again for its chat.
+- **Matching.** The query as typed, case-insensitive, from the start of a word: `port` finds `ports`, not `report`. From 3 characters, after a 250 ms pause.
+- **One row per task**, the task with the newest matching message first, 50 at most. The first line is the message around the match, with the match highlighted. The second is the task's title, project, the message's age, and `+N in this chat` when more messages have it.
+- **Opening.** `↩` opens the task with [Find in view](chat.md#find-in-view) on the query, at its last match. `⌘↩` shows the changes; for an archived task it restores the task.
+- **Engine, in main** (`main/chat-search.ts`, channel `search:chats`). It reads the task journals, those of archived tasks included. The text of a read chat stays in memory (64 million characters in all, the longest unused leaves first) and is read again only after its journal changed. A newer query of the same window stops the one before it. The phone does not search chats.
 
 <a id="search-text"></a>
 ### Text (Find in Files)
@@ -229,7 +239,7 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
   - `Mask`: comma-separated globs, where `!` excludes. A glob without `/` matches the file name.
   - Repo picker: `All repos` or one repo, a `Popup` S with a `ui/Popover` menu and a ✓ on the selected entry.
   - The options persist for the rest of the run.
-- **Progress.** A bar under the options, `Searching further… N of M files` in the list, and `N matches in M files · searching…` in the footer.
+- **Progress.** A bar under the options, `Searching further N of M files` in the list, and `N matches in M files · searching` in the footer.
 - **Engine, in main** (`main/text-search.ts`, channels `search:text`, `search:text-cancel`, `search:text-event`, `search:peek`, `search:text-repos`):
   - It searches the files of the same index as the Files tab. That index already respects each repo's `.gitignore` and covers every git root of a monorepo (root, submodules, a gitignored nested repo, worktrees) plus repos outside the task.
   - The engine is `rg`, taken from the login-shell `PATH`, `/opt/homebrew/bin` or `/usr/local/bin`. Without it the engine is `git grep --no-index`. ripgrep is not bundled.
@@ -303,14 +313,14 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
 - A `ui/Popover`, 420 wide, with the header `Commands` and the note `· <project>`, and Esc ([Esc rule](appearance.md)).
 - **Rows.** 48 high, radius 10, 10 px gaps: the state glyph in a 16 px box (a finished command's in `--green`), the name 13 / 500 with its repo 12 `--fg2` (a command of the root repo names none), the line in mono 11.5 `--fg2`, the `:N` port as a soft primary button or `exit N` (mono 11.5 `--red`), and a soft ▶/■ button (▶ `--green`, ■ `--fg2`). Clicking a row shows its console tab, or runs a command that has not been run yet.
 - Rows take `--hover` on hover and under `:has(:focus-visible)`, never `:focus-within`. A menu opened by a click therefore highlights only the hovered row, and a menu opened from the keyboard highlights the first row with its focus ring.
-- **Right-click** opens a native menu (`commands:menu`). Its set of items is fixed; items that do not apply are disabled: Run/Stop · Restart · Show in console · Open in browser · Edit… · Duplicate · Delete. Glyphs come from `commandMenuIcons`.
-- **Footer.** Over a half-pixel `--line`: `New command…` as a menu row with its shortcut 12 `--fg3`. When the project has no commands: `No commands`, a `pnpm run dev` example and a primary `Add command…` button.
+- **Right-click** opens a native menu (`commands:menu`). Its set of items is fixed; items that do not apply are disabled: Run/Stop · Restart · Show in console · Open in browser · Edit · Duplicate · Delete. Glyphs come from `commandMenuIcons`.
+- **Footer.** Over a half-pixel `--line`: `New command` as a menu row with its shortcut 12 `--fg3`. When the project has no commands: `No commands`, a `pnpm run dev` example and a primary `Add command` button.
 
 <a id="commands-search"></a>
 ### Commands in Search Everywhere
 
 - Rows show a glyph, name, line, repo and state, grouped into `Running now` and `Commands`. The query filters on name and line.
-- A non-empty query adds a group `New` with two rows. `Run once` (`⌥↩`) opens an unsaved tab. `Save as command…` opens the editor with the typed line filled in.
+- A non-empty query adds a group `New` with two rows. `Run once` (`⌥↩`) opens an unsaved tab. `Save as command` opens the editor with the typed line filled in.
 - **Keys:**
   - `↩` runs and shows the tab. For a live command it only shows the tab.
   - `⌘↩` runs in the background.
@@ -364,11 +374,11 @@ These MCP tools belong to the `commands` module, so switching the module off rem
 - **Command line**: `<manager> run <name>`. The name is single-quoted when it contains anything besides letters, digits and `_ - : . / @`.
   - The manager comes from `packageManager` (`pnpm@9…` → `pnpm`). Otherwise it comes from the first lock file found walking up from the `package.json` folder to the repo root (`pnpm-lock.yaml` → pnpm, `yarn.lock` → yarn, `bun.lock`/`bun.lockb` → bun, `package-lock.json` → npm). Otherwise it is `npm`.
   - The script body is never copied, so edits to `package.json` take effect without touching the command.
-- **Editor context menu** (files named `package.json` only, [Editor](editor.md)). A first group with `Run script` and `Add to commands…`.
+- **Editor context menu** (files named `package.json` only, [Editor](editor.md)). A first group with `Run script` and `Add to commands`.
   - Both items are enabled when the caret (or the right-click point) is on a key/value line inside the top-level `scripts`. Otherwise they are disabled, and the group's set of items never changes.
   - The script comes from the buffer, so unsaved edits count.
   - `Run script` is a one-off run in a task console tab. `cwd` is that `package.json`'s folder in the task tree. Nothing is saved.
-  - `Add to commands…` opens the command editor filled from the script: Name = script name, Command = the line, Repo = the file's repo, Folder = the `package.json` folder. If an identical command (same repo, folder and line) already exists, that command opens for editing instead.
+  - `Add to commands` opens the command editor filled from the script: Name = script name, Command = the line, Repo = the file's repo, Folder = the `package.json` folder. If an identical command (same repo, folder and line) already exists, that command opens for editing instead.
 - **`Scripts ▾` in the command editor.** Shown when the selected repo has scripts.
   - It opens a `ui/Popover` with the header `Scripts · package.json` and Esc. Rows show the script name and its body in monospace. When the repo has several `package.json` files, the rows are grouped under each file's path.
   - Picking a script fills Command and Folder. It fills Name too when Name is empty or still holds the previously picked script's name.
@@ -378,7 +388,6 @@ These MCP tools belong to the `commands` module, so switching the module off rem
 <a id="later"></a>
 ## Later
 
-- Search inside chat transcripts.
 - Persisting Search Everywhere's Recently opened to disk.
 - Autostart of commands when a task opens.
 - Environment variables in the command editor. For now, put them in the line itself (`PORT=5174 pnpm dev`).

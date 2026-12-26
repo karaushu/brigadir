@@ -76,18 +76,18 @@ export function Preparation({ task, locale }: { task: AgentTask; locale: Locale 
 			<p role="status">
 				{preparing
 					? step === 'setup'
-						? t(locale, 'Running setup…')
+						? t(locale, 'Running setup')
 						: step === 'env'
-							? t(locale, 'Copying .env…')
+							? t(locale, 'Copying .env')
 							: step === 'branch'
-								? t(locale, 'Naming the branch…')
+								? t(locale, 'Naming the branch')
 								: step?.startsWith('switch')
 									? `${t(locale, 'Switching the branch')}${step.includes(':') ? ` · ${step.slice(step.indexOf(':') + 1)}` : ''}`
 									: step?.startsWith('pull:')
 										? `${t(locale, 'Pulling from origin')} · ${step.slice(5)}`
 										: step && step !== '.' && step !== 'repositories'
 											? step
-											: t(locale, 'Creating working copies…')
+											: t(locale, 'Creating working copies')
 					: task.status === 'queued'
 						? t(locale, 'Waiting for a free agent slot.')
 						: task.preparation?.error}

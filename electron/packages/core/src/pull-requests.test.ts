@@ -267,7 +267,7 @@ it('tells the review modal what its merge control stands for (spec/appearance#ev
 	expect(mergeControlState(pr({}, 'DRAFT'), true)).toBe('blocked');
 	const conflict = { mergeState: 'DIRTY', mergeable: 'CONFLICTING' };
 	expect(mergeControlState(pr(conflict), true)).toBe('conflicts');
-	// Nobody here can resolve it — no way in, no push or a fork: «Merge PR…» stays off with its reason.
+	// Nobody here can resolve it — no way in, no push or a fork: «Merge PR» stays off with its reason.
 	expect(mergeControlState(pr(conflict), false)).toBe('blocked');
 	expect(mergeControlState(pr({ ...conflict, canPush: false }), true)).toBe('blocked');
 	expect(mergeControlState(pr({ ...conflict, crossRepository: true }), true)).toBe('blocked');
@@ -292,7 +292,7 @@ it('merges at every state GitHub merges at, and blocks for failed checks only wh
 				checks: [],
 				...patch,
 			}) as never;
-	// UNSTABLE: checks that are not required failed or still run — GitHub merges it, so «Merge PR…» is on.
+	// UNSTABLE: checks that are not required failed or still run — GitHub merges it, so «Merge PR» is on.
 	expect(mergeBlock(pr({ checks: failed }))).toBeNull();
 	expect(mergeBlock(pr({ checks: [{ state: 'pending' }] }))).toBeNull();
 	expect(mergeBlock(pr({ mergeState: 'HAS_HOOKS' }))).toBeNull();

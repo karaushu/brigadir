@@ -340,7 +340,7 @@ export function NotesBody({
 							<span role="status">
 								{[
 									note.save === 'saving'
-										? t(locale, 'Saving…')
+										? t(locale, 'Saving')
 										: editedAgo(locale, listed?.updatedAt ?? doc.updatedAt),
 									checks &&
 										t(locale, '{done} of {total} done')

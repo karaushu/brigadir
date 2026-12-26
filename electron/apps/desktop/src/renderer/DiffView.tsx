@@ -1125,7 +1125,7 @@ export function DiffView({
 						<Glyph name="why" />
 					</IconButton>
 					<IconButton
-						label={t(locale, 'Revert file changes…')}
+						label={t(locale, 'Revert file changes')}
 						disabled={readOnly || diff.binary || diff.tooLarge || diff.file.gitlink}
 						onClick={onRevert}>
 						<Glyph name="undo" size={14} />

@@ -1,0 +1,12 @@
+{
+	"kind": "improved",
+	"glyph": "editor-toggle",
+	"en": {
+		"title": "Names without dots",
+		"text": "Menus, buttons and hints no longer end with three dots."
+	},
+	"uk": {
+		"title": "Написи без трьох крапок",
+		"text": "Пункти меню, кнопки й підказки більше не закінчуються трьома крапками."
+	}
+}

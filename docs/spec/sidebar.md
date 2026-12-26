@@ -50,9 +50,9 @@ Everything in the list stands on one grid, so nothing looks shifted (measured fr
 
 | Line | Value |
 | --- | --- |
-| Content edge | 12 px from both edges; rounded controls (filter field, `Add a project…`, the crew card) start 8 px in |
-| Glyph column | centre at 23 px: `Add a project…`, the project tile, task, completed and crew glyphs |
-| Text column | 41 px: project names, task titles, `Add a project…`, completed titles; `Completed · N` starts on the glyph column (15 px) |
+| Content edge | 12 px from both edges; rounded controls (filter field, `Add a project`, the crew card) start 8 px in |
+| Glyph column | centre at 23 px: `Add a project`, the project tile, task, completed and crew glyphs |
+| Text column | 41 px: project names, task titles, `Add a project`, completed titles; `Completed · N` starts on the glyph column (15 px) |
 | Right edge | every trailing glyph ends 12 px from the right edge: provider, `+`, archive, age, `Filter by status`; inside the crew card everything trailing (count, chevron glyph, worker providers) ends 11 px from the card's edge |
 | Project header | 40 px, the 22 px tile centred: 9 px above and below |
 
@@ -172,9 +172,9 @@ Popovers from the foot open with `Popover side="right"`: 12 px right of the tile
   `Ctrl+Alt+Shift+T` on Windows/Linux) shows the sidebar and focuses and selects the field. In the field, Esc clears the
   text; Esc on an empty field moves focus to the main area. `⌘F` stays the find of the focused surface.
 - [Task grouping](#task-grouping) and the `Filter by status` button beside it — see [Status filter](#status-filter).
-- <a id="add-project"></a>`Add a project…` (folder-plus) is the last row under the list, in both groupings: 36 px, radius 8, 13.5 / 400 `--fg2`, hover over the
+- <a id="add-project"></a>`Add a project` (folder-plus) is the last row under the list, in both groupings: 36 px, radius 8, 13.5 / 400 `--fg2`, hover over the
   whole row.
-- `Add a project…` adds the folder to the persisted project list and selects it; adding an already listed project just
+- `Add a project` adds the folder to the persisted project list and selects it; adding an already listed project just
   selects it. Several open projects are the normal case, not a mode.
 
 <a id="task-grouping"></a>
@@ -206,7 +206,7 @@ ordinary task. Repos are not parents of tasks (a task spans several repos), so t
 | Selected header | `--sel` when that project's board is open and no task is ; hover does not remove it. Opening a task removes it: there is one selection in the sidebar |
 | Project tile | 22 px, radius 6 (`ProjectIcon` size 22) |
 | Chevron | no chevron at rest. Under the pointer anywhere on the header, or with keyboard focus on it, the tile shows the chevron in its place: the `Expand project` / `Collapse project` button lies over the tile, drawn as the tile's own tone (`--project-tone` 16 %) with the chevron in the tone, and fades in with `--motion-fast`; the glyph rotates −90° when collapsed (`--motion-travel`). A click on the tile folds the project |
-| Project icon | the picker opens from `Project icon…` in the project menu, or with Enter on the tile's own button (`Project icon · {project}`), which keyboard focus still reaches; while the agent picks, a spinner stands in the tile and `Picking an icon…` replaces the archive counter and `+`. See [Project icon](projects-and-board.md) |
+| Project icon | the picker opens from `Project icon` in the project menu, or with Enter on the tile's own button (`Project icon · {project}`), which keyboard focus still reaches; while the agent picks, a spinner stands in the tile and `Picking an icon` replaces the archive counter and `+`. See [Project icon](projects-and-board.md) |
 | Tail | open or collapsed, the same: amber `Needs you` pill when anyone waits (20 px, radius 10, padding `0 7px 0 5px`, `--amber-soft`, 11.5 / 600, the bare `!` mark 11 px; pops when it grows, never on first render), the archive counter (opens the Archive window for this project) and `+` `New task` |
 | Empty project | muted `No tasks` row on the text column |
 | Disclosure | animated `grid-template-rows` 0fr → 1fr with opacity; hidden content is `inert` |
@@ -217,8 +217,8 @@ Collapse state is persisted per project (`collapsed` in `sidebar.json`) and outl
 ### Project context menu
 
 Right click, the context-menu key or Shift+F10 on a header opens a native menu (with glyphs):
-`New task`, `Coordinator`, `Open main tree`, `Project knowledge…`, `Project icon…`, `Review notes…`, `Show in file manager`, `Copy path`, —,
-`Remove project…`. `Open main tree` opens the project's main working tree, as the button in the project screen's title
+`New task`, `Coordinator`, `Open main tree`, `Project knowledge`, `Project icon`, `Review notes`, `Autonomy ▸` ([a project's level](autonomy.md#project-level)), `Show in file manager`, `Copy path`, —,
+`Remove project`. `Open main tree` opens the project's main working tree, as the button in the project screen's title
 strip does (see [Projects](projects-and-board.md#screen-layout)).
 
 <a id="task-rows"></a>
@@ -393,7 +393,7 @@ One leading glyph per row. **Shape distinguishes, colour reinforces** — colour
 
 | Status (`AgentTask['status']`) | EN label | Glyph | Colour |
 | --- | --- | --- | --- |
-| `working`, `preparing` | `Working`, `Preparing…` | `agent-run` (spinner) | `--accent` |
+| `working`, `preparing` | `Working`, `Preparing` | `agent-run` (spinner) | `--accent` |
 | `needs-you` (permission / plan) | `Needs you` | `agent-permission` | `--amber` |
 | `needs-you` (question) | `Needs you` | `agent-question` | `--amber` |
 | `done` (turn finished, waits for the person) | `Done` | `agent-idle` (tick in a circle) | `--green` |
@@ -551,11 +551,11 @@ Native menu with glyphs; right click, the context-menu key or Shift+F10; it acts
 | --- | --- |
 | Open | `Open task` |
 | Continue | `Continue with a new agent` (stopped task whose session started; `Start task` if it never started), `Continue in a new task` (not backlog/preparing) |
-| Copy | `Duplicate task…`, `Repeat…` (Schedules module), `Show task diff` |
-| Board | `Edit task…` (unstarted backlog), `Hand to a bot` ▸ the bots, a bot that cannot take it disabled with the reason ([Bots](bots.md#hand-task); backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task…`, `Pin task` / `Unpin task`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Autonomy` ▸ `As in Settings · <level>` and the levels (a GUI task that is not in the main tree, [Autonomy](autonomy.md#task-level)), `Stop` (connected, running or queued) |
-| End | `Archive` (`⌃⌘A`, disabled while an agent works in it or its crew), `Delete task…` |
+| Copy | `Duplicate task`, `Repeat` (Schedules module), `Show task diff` |
+| Board | `Edit task` (unstarted backlog), `Hand to a bot` ▸ the bots, a bot that cannot take it disabled with the reason ([Bots](bots.md#hand-task); backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task`, `Pin task` / `Unpin task`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Autonomy` ▸ `As in Settings · <level>` and the levels (a GUI task that is not in the main tree, [Autonomy](autonomy.md#task-level)), `Stop` (connected, running or queued) |
+| End | `Archive` (`⌃⌘A`, disabled while an agent works in it or its crew), `Delete task` |
 
-- `Duplicate task…` opens an editable launch draft with the same initial prompt, provider/transport and repo/isolation
+- `Duplicate task` opens an editable launch draft with the same initial prompt, provider/transport and repo/isolation
   settings; a new worktree gets a new branch; a backlog task duplicates into backlog. Nothing is created until submit;
   journal, session and diff are not copied; a live host is never cloned.
 - `Show task diff` opens that task's change list without starting an agent.
@@ -563,12 +563,12 @@ Native menu with glyphs; right click, the context-menu key or Shift+F10; it acts
   diff baseline; a supported transport resume is kept (a CLI task is not switched to ACP).
 - A stopped task offers the same continue actions over its composer: state text on the left, `Resume`/`Start` and
   `Continue in a new task` grouped on the right, 8 px apart (wrapping keeps the right alignment).
-- An archived task's menu: `Open task`, `Restore from archive`, `Show task diff`, `Copy task title`, `Delete task…`.
+- An archived task's menu: `Open task`, `Restore from archive`, `Show task diff`, `Copy task title`, `Delete task`.
 
 <a id="delete"></a>
 ### Delete and remove
 
-- `Delete task…` / `Remove project…` confirm with the name and warnings: running agents and terminals stop, task
+- `Delete task` / `Remove project` confirm with the name and warnings: running agents and terminals stop, task
   worktrees are removed (branches stay), crew workers are deleted too, uncommitted worktree changes are lost (file count),
   unsaved editor buffers are listed. Where possible the dialog offers `Archive` instead (archive deletes nothing).
 - Hosts are closed before the task's or project's local data moves to the system Trash. Repository files are never
@@ -614,19 +614,19 @@ The display rules that the old sidebar block defined still hold there:
   `Add to the task` button.
 - Lock: the owner task's name, and when several tasks write the same repo, amber with `+N`; the full list in the tooltip
   (`Busy · …`). See [Locks](tasks.md).
-- All control lives in the `Repo actions` menu (`⋯`), every item with a glyph, e.g. `Commit…`, `Resolve conflicts…`,
-  `Remove from the task…` / `Add to the task`, `Push commits…`, `Create PR…` or (PR exists) `Checks…` and
-  `Open on GitHub`, `Open first change`, and on the main tree a Git group (`Switch branch…`, `New branch…`, `Pull`,
-  `Stash changes`, `Restore from stash…`, `Undo last commit…`, `Discard changes…`). A blocked item stays visible and
+- All control lives in the `Repo actions` menu (`⋯`), every item with a glyph, e.g. `Commit`, `Resolve conflicts`,
+  `Remove from the task` / `Add to the task`, `Push commits`, `Create PR` or (PR exists) `Checks` and
+  `Open on GitHub`, `Open first change`, and on the main tree a Git group (`Switch branch`, `New branch`, `Pull`,
+  `Stash changes`, `Restore from stash`, `Undo last commit`, `Discard changes`). A blocked item stays visible and
   shows its reason as a line under it (e.g. `Stop the task before changing its repos.`), so the reason is keyboard
-  reachable. `Remove worktree…` sits in the worktree actions.
+  reachable. `Remove worktree` sits in the worktree actions.
 - Repos discovered after setup arrive read-only (outside the task) — a security boundary no default overrides.
 - The PR badge (`#N` with checks state) shows only while the branch's PR is open or draft; after merge or close there is
-  no badge and `Create PR…` is available again — the repo's open/closed counter and the PR panel carry the history.
+  no badge and `Create PR` is available again — the repo's open/closed counter and the PR panel carry the history.
   The PR state is still read with `--state all` and stored on the task.
 - Push, Create PR and the PR badge share one height (24 px), vertically centred content and a 4 px radius in every state,
   in the header and in Changes; PR buttons use the shared outline pull-request glyph (`currentColor`, 11 px in compact
-  actions). `Create PR…` creates the topic branch itself when the current branch equals the base; see
+  actions). `Create PR` creates the topic branch itself when the current branch equals the base; see
   [Pull requests](pull-requests-and-ci.md).
 - Repo choices are per task; project defaults never change other tasks' rights. Write-access changes apply on the next
   start (ACP `additionalDirectories` are negotiated at new/load), through the normal lock conflict flow.

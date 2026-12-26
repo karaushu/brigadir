@@ -293,7 +293,7 @@ function BotSettings({
 							<BotIcon bot={bot} size={28} />
 						</IconButton>
 						<Button ref={change} onClick={() => onIcon(change.current)}>
-							{t(locale, 'Change…')}
+							{t(locale, 'Change')}
 						</Button>
 					</span>
 				</SettingsRow>
@@ -344,7 +344,7 @@ function BotSettings({
 					{free.length > 0 && (
 						<Button ref={add} onClick={() => setAdding(true)}>
 							<Glyph name="plus" size={12} />
-							{t(locale, 'Add project…')}
+							{t(locale, 'Add project')}
 						</Button>
 					)}
 				</div>
@@ -352,7 +352,7 @@ function BotSettings({
 					open={adding}
 					onClose={() => setAdding(false)}
 					anchor={add}
-					label={t(locale, 'Add project…')}
+					label={t(locale, 'Add project')}
 					locale={locale}>
 					{free.map((project) => (
 						<MenuItem
@@ -493,7 +493,7 @@ function BotSettings({
 		</>
 	);
 }
-/** spec/bots#lifecycle: `Duplicate bot…`, `Pause bot` / `Resume bot`, `Delete bot…`; Brigadir has only the pause. */
+/** spec/bots#lifecycle: `Duplicate bot`, `Pause bot` / `Resume bot`, `Delete bot`; Brigadir has only the pause. */
 function Management({ locale, view }: { locale: Locale; view: BotView }) {
 	const { bot } = view,
 		brigadir = bot.id === brigadirBotId,
@@ -509,9 +509,9 @@ function Management({ locale, view }: { locale: Locale; view: BotView }) {
 				brigadir ? t(locale, 'Brigadir is the main bot: it cannot be deleted.') : undefined
 			}>
 			{!brigadir && (
-				<SettingsRow label={t(locale, 'Duplicate bot…')}>
+				<SettingsRow label={t(locale, 'Duplicate bot')}>
 					<Button onClick={() => act({ kind: 'duplicate', id: bot.id })}>
-						{t(locale, 'Duplicate…')}
+						{t(locale, 'Duplicate')}
 					</Button>
 				</SettingsRow>
 			)}
@@ -521,9 +521,9 @@ function Management({ locale, view }: { locale: Locale; view: BotView }) {
 				</Button>
 			</SettingsRow>
 			{!brigadir && (
-				<SettingsRow label={t(locale, 'Delete bot…')}>
+				<SettingsRow label={t(locale, 'Delete bot')}>
 					<Button appearance="danger" variant="outline" onClick={() => setDeleting(true)}>
-						{t(locale, 'Delete…')}
+						{t(locale, 'Delete')}
 					</Button>
 				</SettingsRow>
 			)}

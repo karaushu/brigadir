@@ -24,7 +24,7 @@ not help to make a choice.
 | Button | Verb + the object it needs, usually 1–4 words | Open in editor | Відкрити в редакторі |
 | Switch | The function or the action; the same text in both states | Keep awake | Без сну |
 | Description | One function, usually up to 12 words | Code font and colors in the editor and diff. | Шрифт і кольори коду в редакторі та змінах. |
-| State | The current state, usually 1–4 words | Finding agents… | Пошук агентів… |
+| State | The current state, usually 1–4 words | Finding agents | Пошук агентів |
 | Empty list | What is missing; an action only when needed | No tasks | Немає задач |
 | Error | What failed; the needed action separately | Could not rename the task. | Не вдалося перейменувати задачу. |
 | Consequence | Short facts, without dropping important conditions | Uncommitted changes in worktrees will be lost: {files}. | Незакомічені зміни у worktree буде втрачено: {files}. |
@@ -43,9 +43,9 @@ two similar actions. Do not add a description when the name is enough.
 4. Ukrainian buttons are infinitives («Надіслати» for `Send`); headings and sections are nouns («Налаштування»).
    Where an instruction is necessary, it uses the informal imperative («Вибери», «Відкрий»). Never mix «ти» and «ви».
    Drop pronouns when the meaning is clear.
-5. App states have no «я» or «ми»: «Пошук…», «Збереження…» (`Searching…`, `Saving…`). In the transcript the agent is
+5. App states have no «я» or «ми»: «Пошук», «Збереження» (`Searching`, `Saving`). In the transcript the agent is
    a real actor and can «читати», «писати», «працювати».
-6. English uses sentence case. Buttons can be short phrases without articles (`Open in editor`, `Save as command…`);
+6. English uses sentence case. Buttons can be short phrases without articles (`Open in editor`, `Save as command`);
    full sentences keep their articles. English follows applicable ASD-STE100: one word per meaning, active voice,
    present tense, imperative for actions, one action per sentence, no idioms, noun chains of 3 words or fewer,
    warnings before instructions.
@@ -78,14 +78,13 @@ two similar actions. Do not add a description when the name is enough.
 | --- | --- | --- |
 | Quotes around a name | “ ” — `“{title}” completed` | « » — `Відкрити вікно «Архів»` |
 | Apostrophe | ’ or ' — `task’s`, `task's` | ʼ (U+02BC) — «ревʼю», «компʼютер», «звʼязок» |
-| Ellipsis | one character `…` | one character `…` |
+| Ellipsis | none in names, buttons, states and hints | the same |
 | Decimal separator | point — `0.45 GB` | comma — `0,45 ГБ` |
 
 - A full stop ends a sentence. Names, buttons, menu items and switch labels have no full stop.
-- `…` marks a wait (`Searching…`) or a next step that needs input or a choice (`Save as command…`,
-  `Вибрати теку…`). It is never decoration. Three dots `...` are not used.
-- One exception: the Review strip's `Create PR` / `Створити PR` has no `…` although it opens the New PR dialog — the
-  strip names the step that follows a review ([Reviews](spec/reviews.md#strip)).
+- No ellipsis: a wait (`Searching`), a step that opens a window or a choice (`Save as command`, `Вибрати теку`) and a
+  field's hint are written without `…`. It stays only where text is cut or a part is left out: a shortened title, a
+  token's prefix (`xoxb-…`).
 - No exclamation marks.
 - A colon stands only before a list, an example or a value (`Незакомічені зміни у worktree буде втрачено: {files}.`),
   not as a link in the middle of a sentence.

@@ -252,7 +252,7 @@ The setting is `settings.editor.lineAuthor` (default on). The toggle is Settings
 - **Click** on a commit opens the file's diff in that commit directly. The row of the open tab is lit with `--accent-soft`.
 - **Short ages** (also without a filter): `now`, `5 min`, `3 h`, `4 d`, `2 wk`, `4 mo`, `1 y 7 mo`.
 - **Paging:** 100 commits per page with `Show 100 more`, up to 1000. The same applies to branch history.
-- **States:** an untracked file shows `Git does not track this file yet. No commits.`, and loading shows `Loading…`.
+- **States:** an untracked file shows `Git does not track this file yet. No commits.`, and loading shows `Loading`.
 
 <a id="editor-context-menu"></a>
 ## Context menu
@@ -261,7 +261,7 @@ Right-click on code, or `⇧F10` from the keyboard, opens a native menu built in
 
 | Group | Items | Disabled when |
 |---|---|---|
-| Scripts (only in `package.json`) | `Run script`, `Add to commands…` | the caret line is not a top-level `scripts` entry |
+| Scripts (only in `package.json`) | `Run script`, `Add to commands` | the caret line is not a top-level `scripts` entry |
 | Agent and review | `Ask the agent` ⌘I, `Add a comment`, `To composer` | `Add a comment` follows the selection panel's rules: unsaved buffer, more than 100 lines, conflict |
 | Code | `Go to definition` ⌘B, `Find references` ⌥F7 | no word under the caret |
 | Change | `Open diff`, `Revert change` ⌥⌘Z | no gutter hunk under the caret; revert also follows the editing rules |
@@ -381,7 +381,7 @@ Files, diffs, History commits, PR files and a PR's Overview share one tab strip 
   - A PR Overview shows `pr-branch` and the name `Overview`.
   - A PR number or commit follows the name (`#503`, `@629a71b`, 11 `--fg3` at 400).
   - A selected tab does not recolor its icon.
-- **`+ ▾`** is an `IconButton` at the row's size S, 2 px after the tabs. It opens the Tools menu, which starts with `New file…`.
+- **`+ ▾`** is an `IconButton` at the row's size S, 2 px after the tabs. It opens the Tools menu, which starts with `New file`.
 - **Tooltip.** Every tab's `title` is its full path.
 
 <a id="tab-namesakes"></a>
@@ -478,8 +478,8 @@ Right-clicking a tab, or `⇧F10` / the menu key on a focused tab, opens a nativ
 ## New file
 
 - **Entry points:**
-  - `New file…` is the first item of the Tools menu, both in the toolbar button and in a group's `+ ▾`;
-  - `File ▸ New file…` ⌥⌘N (⌘N is `New task`);
+  - `New file` is the first item of the Tools menu, both in the toolbar button and in a group's `+ ▾`;
+  - `File ▸ New file` ⌥⌘N (⌘N is `New task`);
   - in the Files tree context menu: on a folder it creates the file in that folder, on a file in that file's folder.
 - **Popover** `New file`. It is a shared `ui/Popover` with a header and `Esc`, anchored to the button that opened it. From ⌥⌘N, the app menu or the tree it anchors to the toolbar's Tools button. It has one mono path field, prefilled with the folder of the active file or the folder selected in the tree, relative to the task root (the worktree), with a trailing `/` and the caret at the end. In a project with several repos, the root repo's name and `/` appear as a fixed lead inside the field, on a 20 px `--tint2` plate of radius 5 (11 `--fg2`). A reason or `File already exists · Open` stands under the field at 11.5.
 - **`Enter`** creates the file and any missing folders. It then opens the file in a tab in the group chosen by the `Open in` setting, focuses the editor and shows the work area if it was hidden. The new file is an ordinary untracked Git file, and the Changes panel shows it as usual.

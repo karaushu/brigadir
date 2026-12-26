@@ -14,7 +14,7 @@ import s from './ShortcutField.module.css';
 export function commandName(locale: Locale, id: string): string {
 	const command = menuCommands.find((item) => item.id === id);
 	if (!command) return id;
-	return command.label === 'Search Everywhere…' ? command.label : t(locale, command.label);
+	return command.label === 'Search Everywhere' ? command.label : t(locale, command.label);
 }
 /** Why a key cannot go to a command: another command has it, or the system or the app reserves it. */
 export function shortcutConflictText(
@@ -39,7 +39,7 @@ export function shortcutConflictText(
 				.replace('{name}', t(locale, conflict.name as MessageKey));
 }
 /**
- * spec/settings-modules-and-onboarding#settings-keys (rule 17): a command's key as a chip — a click records a new one (`Press keys…`,
+ * spec/settings-modules-and-onboarding#settings-keys (rule 17): a command's key as a chip — a click records a new one (`Press keys`,
  * `Esc` cancels), the keymap list and the Voice popup's system-wide shortcut alike. `conflict` turns it amber; `card` lays it on a
  * --tint card (--tint2 chip).
  */
@@ -94,7 +94,7 @@ export function ShortcutField({
 				if (recording) onRecording(false);
 			}}>
 			{recording ? (
-				<span className={s.press}>{t(locale, 'Press keys…')}</span>
+				<span className={s.press}>{t(locale, 'Press keys')}</span>
 			) : value ? (
 				formatAccelerator(value)
 			) : (

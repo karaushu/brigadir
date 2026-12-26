@@ -143,7 +143,7 @@ test('completes a function with parentheses, pairs brackets, closes tags and fol
 		await app.evaluate(({ Menu }) => {
 			Menu.getApplicationMenu()!
 				.items.flatMap((item) => item.submenu?.items ?? [])
-				.find((item) => item.label === 'Settings…')!
+				.find((item) => item.label === 'Settings')!
 				.click();
 		});
 		const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });
@@ -188,7 +188,7 @@ test('completes a function with parentheses, pairs brackets, closes tags and fol
 		await app.evaluate(({ Menu }) => {
 			Menu.getApplicationMenu()!
 				.items.flatMap((item) => item.submenu?.items ?? [])
-				.find((item) => item.label === 'Settings…')!
+				.find((item) => item.label === 'Settings')!
 				.click();
 		});
 		await dialog.getByRole('tab', { name: 'Editor', exact: true }).click();

@@ -347,8 +347,12 @@ test('the popover asks a stopped task: stream, Esc and âŒ˜I again, Apply with âŒ
 				{ timeout: 30000 }
 			)
 			.toBe(true);
-		const blocks = (await records()).filter((record) => record.event === 'prompt-blocks').at(-1)!
-			.params as unknown as { type: string; text?: string }[];
+		// Found by its text: a background prompt of the app may follow it.
+		const blocks = (await records()).findLast(
+			(record) =>
+				record.event === 'prompt-blocks' &&
+				JSON.stringify(record.params).includes('Question: Explain it')
+		)!.params as unknown as { type: string; text?: string }[];
 		const own = blocks.filter(
 			(block) =>
 				block.type !== 'text' || !block.text!.startsWith('<attached_context name="Brigadir brief"')
@@ -366,7 +370,7 @@ test('the popover asks a stopped task: stream, Esc and âŒ˜I again, Apply with âŒ
 		expect(errors).toEqual([]);
 	} finally {
 		await app.close();
-		await rm(root, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
 });
 
@@ -468,7 +472,7 @@ test('a running turn does not hold the quick question: a fork of the task sessio
 		expect(errors).toEqual([]);
 	} finally {
 		await app.close();
-		await rm(root, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
 });
 
@@ -557,6 +561,6 @@ test('quick question model capsule: the menu by provider, a limit, another sessi
 		await expect(panel).toBeVisible();
 	} finally {
 		await app.close();
-		await rm(root, { recursive: true, force: true });
+		await rm(root, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 });
 	}
 });

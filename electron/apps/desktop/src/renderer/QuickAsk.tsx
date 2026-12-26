@@ -128,6 +128,12 @@ export function useModelCatalogs() {
 	}, []);
 	return catalogs;
 }
+/** What scrolls the code the popover lies in: the editor's scroller or the diff's rows. */
+function scroller(node: HTMLElement): HTMLElement | null {
+	for (let item = node.parentElement; item; item = item.parentElement)
+		if (/auto|scroll/.test(getComputedStyle(item).overflowY)) return item;
+	return null;
+}
 export function QuickAskPopover({
 	thread,
 	task,
@@ -260,21 +266,24 @@ export function QuickAskPopover({
 	useEffect(() => {
 		field.current?.focus({ preventScroll: true });
 		const node = root.current,
-			view = node?.parentElement?.closest('.cm-scroller') ?? null;
+			view = node && scroller(node);
 		node?.scrollIntoView({ block: 'nearest' });
 		if (!node || !view) return;
 		// The popover grows with the answer: its foot (a permission's buttons, the next question) stays in view, unless the person scrolled
 		// it away to read the code.
-		let height = node.offsetHeight;
+		let follow = true;
+		const scrolled = () => {
+			follow = node.getBoundingClientRect().bottom <= view.getBoundingClientRect().bottom + 24;
+		};
 		const observer = new ResizeObserver(() => {
-			const grown = node.offsetHeight - height,
-				foot = node.getBoundingClientRect().bottom - grown;
-			height = node.offsetHeight;
-			if (grown > 0 && foot <= view.getBoundingClientRect().bottom + 1)
-				node.scrollIntoView({ block: 'nearest' });
+			if (follow) node.scrollIntoView({ block: 'nearest' });
 		});
+		view.addEventListener('scroll', scrolled, { passive: true });
 		observer.observe(node);
-		return () => observer.disconnect();
+		return () => {
+			view.removeEventListener('scroll', scrolled);
+			observer.disconnect();
+		};
 	}, []);
 	useEffect(() => {
 		if (current?.status === 'done' || current?.status === 'failed')

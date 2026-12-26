@@ -16,7 +16,7 @@
 	top: 2px;
 	left: var(--review-inset, 44px);
 	z-index: auto;
-	width: min(536px, calc(var(--review-available, 100cqi) - var(--review-inset, 44px) - 10px));
+	width: min(536px, calc(var(--review-available, 100cqi) - var(--review-inset, 44px) - 14px));
 	min-width: 0;
 	max-height: min(520px, 70vh);
 	padding: 0;

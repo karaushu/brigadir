@@ -38,6 +38,8 @@ export type SchedulerDeps = {
 		SchedulesStore,
 		'list' | 'read' | 'save' | 'update' | 'delete' | 'appendRuns' | 'runs'
 	>;
+	/** spec/notifications-slack-notes-and-schedules#schedule-found: one line on what the run's last turn found; null — nothing to say. */
+	found?(task: AgentTask): Promise<string | null>;
 	/** The tasks as the sidebar reads them, with their change counts. */
 	tasks(): Promise<AgentTask[]>;
 	/** Creates the run's task from the blank (the same path as `task:create`) and marks it `scheduleRun`. */
@@ -330,6 +332,33 @@ export class Scheduler {
 	}
 	runs(projectId: string, id: string, limit?: number) {
 		return this.deps.store.runs(projectId, id, limit);
+	}
+
+	/** spec/notifications-slack-notes-and-schedules#schedule-found: a turn of a run ended; the line goes to its history. */
+	async turnEnded(key: TaskKey) {
+		const task = (await this.deps.tasks().catch(() => [])).find(
+				(item) => item.projectId === key.projectId && item.id === key.id
+			),
+			run = task?.scheduleRun;
+		if (!task || !run || !this.deps.found) return;
+		const found = await this.deps.found(task).catch(() => null),
+			// The schedule may be gone by now: its history went with it.
+			schedule = found
+				? await this.deps.store.read(task.projectId, run.scheduleId).catch(() => null)
+				: null;
+		if (!found || !schedule) return;
+		const line: ScheduleRun = {
+			due: run.due,
+			at: new Date(this.now()).toISOString(),
+			status: 'started',
+			taskId: task.id,
+			found,
+		};
+		await this.deps.store.appendRuns(schedule.projectId, schedule.id, [line]).catch(() => {});
+		await this.update(schedule, (s) =>
+			s.lastRun?.taskId === task.id ? { ...s, lastRun: { ...s.lastRun, found } } : s
+		);
+		this.deps.changed();
 	}
 
 	// ── quiet runs ──────────────────────────────────────────────────────────────────────────────────────────────

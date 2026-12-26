@@ -5,6 +5,7 @@ import {
 	isSchedule,
 	isScheduleId,
 	isScheduleRun,
+	runsWithFound,
 	upgradeCrewLaunch,
 	type Schedule,
 	type ScheduleRun,
@@ -150,8 +151,7 @@ export class SchedulesStore {
 			} catch {
 				/* a torn last line */
 			}
-			if (out.length >= limit) break;
 		}
-		return out;
+		return runsWithFound(out).slice(0, limit);
 	}
 }

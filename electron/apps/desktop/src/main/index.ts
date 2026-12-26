@@ -108,7 +108,12 @@ import {
 	type HelperAction,
 	type SlackAgentAction,
 	type SlackInboxTarget,
+	type EventRecord,
 	type NudgeAsk,
+	ghostTail,
+	runFoundLimit,
+	runFoundLine,
+	runFoundPrompt,
 	type TaskAction,
 	type HelperRun,
 	quotaExhausted,
@@ -1114,7 +1119,7 @@ function noteSaved(id: string) {
 		.then((note) => dispatchTrigger(noteTriggerEvent(id, note.project, note.text, note.createdAt)))
 		.catch(() => {});
 }
-let scheduleEvents: ((key: TaskKey) => void) | undefined;
+let scheduleEvents: ((key: TaskKey, kind: EventRecord['event']['kind']) => void) | undefined;
 let scheduleSettings: (() => void) | undefined;
 const sessions = new Sessions(
 	process.env.BRIGADIR_DATA_DIR,
@@ -1123,7 +1128,7 @@ const sessions = new Sessions(
 		if (record && visibleTask?.id === key.id && visibleTask.projectId === key.projectId)
 			void taskReads.mark(key, record.seq).catch(() => {});
 		if (record?.event.kind === 'checkpoint.created') void codeIntel.checkpoint(key);
-		if (record) scheduleEvents?.(key);
+		if (record) scheduleEvents?.(key, record.event.kind);
 		if (
 			!record ||
 			[
@@ -7918,6 +7923,23 @@ void app.whenReady().then(async () => {
 				scheduleRun: { scheduleId: schedule.id, due: new Date(due).toISOString(), quiet },
 			});
 		},
+		found: async (task) => {
+			const { user, assistant } = ghostTail((await sessions.read(task)).records);
+			if (!assistant) return null;
+			const own = runFoundLine(assistant);
+			if (own && assistant.length <= runFoundLimit && !assistant.includes('\n')) return own;
+			const signal = AbortSignal.timeout(60_000),
+				target = await ghostTarget(signal, null).catch(() => null);
+			if (!target || quotaExhausted(quota.read(), target.provider)) return own;
+			const said = await writeHintOneShot(
+				runFoundPrompt({ prompt: user, answer: assistant }),
+				signal,
+				target,
+				600,
+				50_000
+			).catch(() => null);
+			return runFoundLine(said) ?? own;
+		},
 		start: (key) => launches.request(key),
 		markLoud: async (task) =>
 			task.scheduleRun &&
@@ -8106,7 +8128,10 @@ void app.whenReady().then(async () => {
 	app.on('will-quit', () => todoReminders.stop());
 	powerMonitor.on('resume', () => void todoReminders.kick());
 	powerMonitor.on('unlock-screen', () => void todoReminders.kick());
-	scheduleEvents = (key) => scheduler.taskEvent(key);
+	scheduleEvents = (key, kind) => {
+		scheduler.taskEvent(key);
+		if (kind === 'turn.completed') void scheduler.turnEnded(key);
+	};
 	scheduleSettings = () => {
 		void scheduler.kick();
 	};

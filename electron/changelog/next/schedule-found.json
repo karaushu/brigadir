@@ -1,0 +1,12 @@
+{
+	"kind": "improved",
+	"glyph": "schedule",
+	"en": {
+		"title": "What each scheduled run found",
+		"text": "The history of a schedule shows the result of every run in one line."
+	},
+	"uk": {
+		"title": "Що знайшов кожен запуск",
+		"text": "Історія розкладу показує результат кожного запуску одним рядком."
+	}
+}

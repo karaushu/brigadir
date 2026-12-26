@@ -218,3 +218,23 @@ it('arms and checks timed replies and bot schedules with the module off, leaving
 		h.scheduler.stop();
 	}
 });
+
+it('keeps what a run found in its history and on the last run (spec/notifications-slack-notes-and-schedules#schedule-found)', async () => {
+	const h = harness(base(), at('2026-10-30T07:00:20Z'));
+	h.deps.found = async (task) => (task.id === 'run-1' ? '3 orders without a payment' : null);
+	h.scheduler.start();
+	await h.scheduler.kick();
+	await h.scheduler.turnEnded({ projectId: 'business', id: 'run-1' });
+	await h.scheduler.turnEnded({ projectId: 'business', id: 'somebody-else' });
+	h.scheduler.stop();
+	expect(h.runs.at(-1)).toMatchObject({
+		due: '2026-10-30T07:00:00.000Z',
+		taskId: 'run-1',
+		found: '3 orders without a payment',
+	});
+	expect(h.runs).toHaveLength(2);
+	expect(h.schedule.lastRun).toMatchObject({
+		taskId: 'run-1',
+		found: '3 orders without a payment',
+	});
+});

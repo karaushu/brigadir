@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "pr-merged",
+	"en": {
+		"title": "All pull requests of a task",
+		"text": "When a task changes several repos, each PR page lists them all, in the order to merge them."
+	},
+	"uk": {
+		"title": "Усі PR однієї задачі",
+		"text": "Якщо задача змінила кілька репо, сторінка кожного PR показує їх усі в тому порядку, в якому їх мерджити."
+	}
+}

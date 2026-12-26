@@ -43,20 +43,16 @@ function setRun(key: string, update: (run: CommitRun | undefined) => CommitRun |
 		return { runs };
 	});
 }
-/** `Push commits` for these repos one after another, each the forge dialog with its own SHA confirmation; the dialog's
+/** `Push commits` of these repos in one forge dialog with the SHAs of each (spec/git#push); the commit dialog's
  *  `Push` / `Commit and push` and the strip's SHA line share it (spec/git#commit-dialog). */
 export function pushRepos(
 	forge: {
 		refresh(remote: boolean, fresh?: boolean): Promise<unknown>;
-		open(action: 'push', id: string, returnFocus?: HTMLElement | null, done?: () => void): void;
+		open(action: 'push', ids: string[]): void;
 	},
 	ids: string[]
 ) {
-	const next = (rest: string[]) => {
-		const [id, ...more] = rest;
-		if (id) forge.open('push', id, null, () => next(more));
-	};
-	void forge.refresh(false, true).then(() => next(ids));
+	if (ids.length) void forge.refresh(false, true).then(() => forge.open('push', ids));
 }
 export function clearCommitRun(task: AgentTask) {
 	setRun(runKey(task), (run) => (run?.running ? run : undefined));
@@ -115,7 +111,7 @@ export async function runCommitBaskets({
 	locale: Locale;
 	revision: string;
 	plan: CommitBasketPlan[];
-	/** Opens `Push commits` for these repos, one after another (the forge dialog with its own SHA confirmation). */
+	/** Opens `Push commits` for these repos in one forge dialog with the SHAs of each. */
 	push: ((scopeIds: string[]) => void) | null;
 	/** «Commit and push»: the push dialog opens right after the commits. */
 	pushNow: boolean;

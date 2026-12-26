@@ -1,5 +1,13 @@
 import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import {
+	nudgeAnswer,
+	nudgeMatch,
+	nudgePrompt,
+	nudgeTextLimit,
+	slackMemberOf,
+	type NudgeAsk,
+	type NudgePeople,
+	type SlackMember,
 	addDays,
 	dayKey,
 	dayStart,
@@ -119,6 +127,8 @@ type InboxState = {
 	groups: { ids: string[]; at: string } | null;
 	/** spec/todo-and-slack-inbox#slack-inbox-entry: the VIPs' member IDs. */
 	vip: string[];
+	/** spec/pull-requests-and-ci#pr-nudge: GitHub login → the member ID the person wrote to about it. */
+	logins: Record<string, string>;
 };
 /** `bot` — `users.info` says it is a bot or an app: its messages never count. */
 type Person = { name: string; at: number; bot?: boolean };
@@ -135,6 +145,7 @@ const emptyState = (): InboxState => ({
 	threads: [],
 	groups: null,
 	vip: [],
+	logins: {},
 });
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
 /** `thread_ts` of a search result's permalink (`…/p1700000000123456?thread_ts=1700000000.000100`). */
@@ -191,7 +202,7 @@ export class SlackInbox {
 		return result;
 	}
 	load(): Promise<void> {
-		return (this.loaded ??= this.read());
+		return (this.loaded ??= this.read().then(() => this.watchSilence()));
 	}
 	private async read() {
 		try {
@@ -298,6 +309,13 @@ export class SlackInbox {
 				vip: Array.isArray(value.vip)
 					? value.vip.filter((item): item is string => typeof item === 'string')
 					: [],
+				logins: isRecord(value.logins)
+					? Object.fromEntries(
+							Object.entries(value.logins).filter(
+								(item): item is [string, string] => typeof item[1] === 'string'
+							)
+						)
+					: {},
 			};
 		} catch {
 			/* No file yet. */
@@ -1345,6 +1363,13 @@ export class SlackInbox {
 							where: this.where(item),
 							messages: this.lines(list),
 							before: item.draft,
+							...(item.silent
+								? {
+										silentDays: Math.floor(
+											(this.now() - slackTsMs(item.silent)) / (24 * 3_600_000)
+										),
+									}
+								: {}),
 						}),
 						2000
 					)
@@ -1354,13 +1379,124 @@ export class SlackInbox {
 					throw new Error(
 						result.kind === 'quota' ? 'The agent is out of quota.' : 'Could not write a draft.'
 					);
-				await this.putConv({ ...this.conv(key), draft: made });
+				await this.putConv(
+					item.silent
+						? { ...this.conv(key), reminder: { since: item.silent, text: made } }
+						: { ...this.conv(key), draft: made }
+				);
 				return made;
 			});
 		} finally {
 			this.building.delete(key);
 			this.changed();
 		}
+	}
+	/**
+	 * spec/todo-and-slack-inbox#slack-inbox-silent: conversations the others went silent in come back; each gets a draft of a reminder once.
+	 * Runs every hour, so the list changes also while nothing arrives.
+	 */
+	async remindSilent(): Promise<void> {
+		await this.load();
+		const silent = this.all().filter((item) => item.silent),
+			known = silent.map((item) => `${item.key} ${item.silent}`).join('\n');
+		if (known !== this.silentKnown) {
+			this.silentKnown = known;
+			this.changed();
+		}
+		if (!this.deps.account()?.reply) return;
+		for (const item of silent.filter((item) => !item.draft).slice(0, 10))
+			await this.draft(item.key).catch(() => {});
+	}
+	private silentKnown = '';
+	private silentTimers: ReturnType<typeof setTimeout>[] = [];
+	private watchSilence() {
+		const run = () => void this.remindSilent().catch(() => {});
+		this.silentTimers = [setTimeout(run, 30_000), setInterval(run, 3_600_000)];
+		for (const timer of this.silentTimers) timer.unref?.();
+	}
+	/* ——— spec/pull-requests-and-ci#pr-nudge ——— */
+	private directory: { at: number; members: SlackMember[] } | null = null;
+	/** Everyone in the workspace but the person, bots and deleted accounts; kept 10 minutes. */
+	private async members(): Promise<SlackMember[]> {
+		if (this.directory && this.now() - this.directory.at < 600_000) return this.directory.members;
+		const members: SlackMember[] = [],
+			me = this.deps.account()?.user;
+		let cursor = '';
+		for (let page = 0; page < 10; page++) {
+			const value = await this.deps.api('users.list', {
+				limit: 1000,
+				...(cursor ? { cursor } : {}),
+			});
+			for (const item of Array.isArray(value.members) ? value.members : []) {
+				const member = slackMemberOf(item);
+				if (member && member.id !== me) members.push(member);
+			}
+			cursor = isRecord(value.response_metadata) ? text(value.response_metadata.next_cursor) : '';
+			if (!cursor) break;
+		}
+		this.directory = { at: this.now(), members };
+		return members;
+	}
+	async nudgePeople(logins: readonly string[]): Promise<NudgePeople> {
+		await this.load();
+		const members = await this.members();
+		let picked: string | null = null;
+		for (const login of logins) {
+			const known = this.state.logins[login.toLowerCase()];
+			picked =
+				(members.some((member) => member.id === known) ? known : null) ??
+				nudgeMatch(login, members)?.id ??
+				null;
+			if (picked) break;
+		}
+		return {
+			people: members
+				.map(({ id, name, handle }) => ({ id, name, handle }))
+				.sort((a, b) => a.name.localeCompare(b.name)),
+			picked,
+		};
+	}
+	async nudgeDraft(ask: NudgeAsk): Promise<string> {
+		return this.call(async () => {
+			const result = await this.deps
+				.agent(nudgePrompt(ask, this.deps.locale()), nudgeTextLimit)
+				.catch(() => ({ kind: 'failed' }) as const);
+			const made = result.kind === 'text' ? nudgeAnswer(result.text, ask.url) : null;
+			if (!made)
+				throw new Error(
+					result.kind === 'quota' ? 'The agent is out of quota.' : 'Could not write a draft.'
+				);
+			return made;
+		});
+	}
+	/** Into the DM Slack already showed here, else to the member ID, which Slack opens the DM for. */
+	async sendNudge(
+		user: string,
+		body: string,
+		login: string | null
+	): Promise<{ channel: string; ts: string }> {
+		await this.load();
+		const account = this.deps.account();
+		if (!account) throw new Error('Connect your Slack account first.');
+		if (!account.reply) throw new Error('Replying needs the chat:write permission.');
+		const known = [...this.mentions.values()].find(
+				(item) => item.dm && item.author === user && item.channel.startsWith('D')
+			),
+			value = await this.deps.api('chat.postMessage', {
+				channel: known?.channel ?? user,
+				text: body,
+			}),
+			ts = text(value.ts),
+			channel = text(value.channel) || known?.channel;
+		if (!ts || !channel) throw new Error('Slack did not take the message.');
+		if (login) {
+			this.state.logins = { ...this.state.logins, [login.toLowerCase()]: user };
+			await this.saveState();
+		}
+		return { channel, ts };
+	}
+	async unsendNudge(channel: string, ts: string): Promise<void> {
+		await this.deps.api('chat.delete', { channel, ts });
 	}
 	/** `Mark as VIP` / `Remove from VIP`. */
 	async vip(user: string, on: boolean): Promise<void> {
@@ -1385,6 +1521,7 @@ export class SlackInbox {
 		this.quiet.clear();
 		if (this.todayTimer) clearTimeout(this.todayTimer);
 		if (this.broadcastTimer) clearTimeout(this.broadcastTimer);
+		for (const timer of this.silentTimers) clearTimeout(timer);
 		this.todayTimer = this.broadcastTimer = null;
 	}
 	/** Tests: everything written so far is on disk. */

@@ -106,6 +106,7 @@ export function runView(
 	glyph: { name: GlyphName; tone: string };
 	label: string;
 	reason: string;
+	/** spec/notifications-slack-notes-and-schedules#schedule-found: once the run is over. */ found: string;
 	failed: boolean;
 } {
 	const task = run.taskId
@@ -158,5 +159,6 @@ export function runView(
 				)[task.status] ?? 'Working'
 			)
 		: t(locale, runLabel[run.status]);
-	return { task, time, glyph, label, reason, failed };
+	const going = !!status && ['queued', 'preparing', 'working'].includes(status);
+	return { task, time, glyph, label, reason, found: going ? '' : (run.found ?? ''), failed };
 }

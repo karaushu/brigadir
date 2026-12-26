@@ -497,7 +497,7 @@ export type DesktopBridge = {
 		remote: boolean,
 		fresh?: boolean
 	): Promise<import('./forge').ForgeSnapshot>;
-	preparePush(key: TaskKey, scopeId: string): Promise<import('./forge').PushDraft>;
+	preparePush(key: TaskKey, scopeIds: string[]): Promise<import('./forge').PushDraft>;
 	pushChanges(key: TaskKey, id: string): Promise<import('./forge').ForgeSnapshot>;
 	preparePullRequest(key: TaskKey, scopeId: string): Promise<import('./forge').PullRequestDraft>;
 	/** spec/pull-requests-and-ci#from-into: checks the dialog's `From → Into` pair; `createPullRequest` takes only a pair checked this way. */
@@ -1004,6 +1004,17 @@ export type DesktopBridge = {
 	slackInboxUnsend(key: string, ts: string): Promise<void>;
 	/** `Rewrite`: a new draft. */
 	slackInboxDraft(key: string): Promise<string | null>;
+	/** spec/pull-requests-and-ci#pr-nudge: the people of the person's Slack, and whom these GitHub logins mean. */
+	nudgePeople(logins: string[]): Promise<import('./pr-nudge').NudgePeople>;
+	/** The reminder's text, written by the agent; sends nothing. */
+	nudgeDraft(ask: import('./pr-nudge').NudgeAsk): Promise<string>;
+	/** Sends as the person in a direct message; `login` — the GitHub login it answers for, kept for the next time. */
+	sendNudge(
+		user: string,
+		text: string,
+		login: string | null
+	): Promise<{ channel: string; ts: string }>;
+	unsendNudge(channel: string, ts: string): Promise<void>;
 	/** `Mark as VIP` / `Remove from VIP`. */
 	slackInboxVip(user: string, on: boolean): Promise<void>;
 	/** spec/todo-and-slack-inbox#slack-inbox-entry: a person's row menu — `Mark as VIP` or `Remove from VIP` (`vip`: the person is one). */

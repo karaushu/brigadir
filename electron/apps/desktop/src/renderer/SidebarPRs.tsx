@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
 	closedToday,
-	laterChoice,
 	reviewGroups,
 	t,
 	type Locale,
@@ -25,6 +24,7 @@ import {
 	type SectionPR,
 } from './pr-section';
 import { useWorkspace } from './store';
+import { useCanNudge } from './NudgeDialog';
 import { IconButton } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { QueueGroup } from './ui/QueueGroup';
@@ -98,7 +98,8 @@ function Queue({
 	useEffect(() => {
 		list.current?.scrollTo({ top: kept.scroll });
 	}, []);
-	const needle = query.trim().toLowerCase();
+	const nudge = useCanNudge(useWorkspace((state) => state.appearance.modules.slack)),
+		needle = query.trim().toLowerCase();
 	const shown = useMemo(
 		() =>
 			needle
@@ -139,7 +140,7 @@ function Queue({
 					repo={place(entry)}
 					selected={!!selected && sectionKey(selected) === sectionKey(pr)}
 					open={() => selectSectionPR(pr)}
-					menu={() => void queueRowMenu(entry.item, locale, laterChoice(entry))}
+					menu={() => void queueRowMenu(entry, locale, nudge)}
 				/>
 			);
 		});

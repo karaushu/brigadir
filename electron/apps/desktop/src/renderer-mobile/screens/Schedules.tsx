@@ -159,7 +159,14 @@ export function ScheduleScreen({
 		return () => {
 			active = false;
 		};
-	}, [projectId, scheduleId, offline, schedule?.lastRun?.at, schedule?.checkedUntil]);
+	}, [
+		projectId,
+		scheduleId,
+		offline,
+		schedule?.lastRun?.at,
+		schedule?.lastRun?.found,
+		schedule?.checkedUntil,
+	]);
 	const days = useMemo(
 		() => (schedule ? runsByDay(locale, runs ?? [], schedule.timeZone) : []),
 		[runs, locale, schedule?.timeZone]
@@ -328,8 +335,10 @@ export function ScheduleScreen({
 															<Glyph name={view.glyph.name} size={18} />
 														</span>
 													}
-													title={view.label}
-													{...(view.reason ? { sub: view.reason } : {})}
+													title={view.found || view.label}
+													{...(view.found || view.reason
+														? { sub: view.found ? view.label : view.reason }
+														: {})}
 													tail={<time>{view.time}</time>}
 													chevron={!!task}
 													data={{ 'schedule-run-row': run.status }}

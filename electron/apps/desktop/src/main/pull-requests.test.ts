@@ -552,6 +552,15 @@ it('lists checkouts of one GitHub repository once, named by their Brigadir proje
 		{ scopeId: 'root', label: undefined, checkouts: undefined },
 		{ scopeId: 'wt', label: 'client', checkouts: ['main'] },
 	]);
+	// spec/pull-requests-and-ci#linked-prs: a submodule names the nearest repo around it.
+	vi.spyOn(prs, 'scopes').mockResolvedValue([
+		scopes[0]!,
+		{ ...scopes[1]!, path: join(b2c, 'client'), kind: 'submodule' as const },
+	]);
+	expect((await prs.list(project.id, 'task')).repos.map(({ parent }) => parent)).toEqual([
+		undefined,
+		'root',
+	]);
 });
 
 it('names a repo from outside the project by its Brigadir project, else by its GitHub name, never repeating a name (spec/pull-requests-and-ci#repo-picker)', async () => {

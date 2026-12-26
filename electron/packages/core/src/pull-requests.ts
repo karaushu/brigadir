@@ -70,6 +70,7 @@ export type RepoPullRequests = {
 	/** spec/pull-requests-and-ci#github-limit: GitHub's limit stopped the read; `prs` are the last ones read. The reset in unix seconds. */
 	limit?: number;
 	/** spec/pull-requests-and-ci#repo-picker: the task's other checkouts of the same GitHub repository; they have no entry of their own. */ checkouts?: string[];
+	/** spec/pull-requests-and-ci#linked-prs: the repo this one is a submodule of. */ parent?: string;
 };
 /** spec/git#branch-picker: the pull request of a branch — the open one, else the newest. A fork's branch of the same name is not this one. */
 export function branchPR<T extends Pick<PullRequestSummary, 'head' | 'fork' | 'state' | 'number'>>(
@@ -385,16 +386,26 @@ export function isPRRefKey(value: unknown): value is PRRefKey {
 export type PRMenuRow = Pick<PullRequestSummary, 'state' | 'head' | 'url'> & {
 	/** spec/pull-requests-and-ci#pr-later: a row of the queue that can be put off (`offer`) or is (`on`). */ later?:
 		'offer' | 'on';
+	/** spec/pull-requests-and-ci#pr-nudge: `Remind in Slack` is offered. */ nudge?: true;
 };
 /** The menu's answer; the copies finish in main and answer null. */
 /** spec/pull-requests-and-ci#pr-row-menu: `agent-review` opens the launch dialog; `open-review` — the live agent of the PR. */
 export type PRMenuAction =
-	'review' | 'agent-review' | 'open-review' | 'conflicts' | 'later' | 'not-later' | 'github';
+	| 'review'
+	| 'agent-review'
+	| 'open-review'
+	| 'conflicts'
+	| 'later'
+	| 'not-later'
+	| 'nudge'
+	| 'github';
 const prStates: readonly unknown[] = ['OPEN', 'DRAFT', 'MERGED', 'CLOSED'] satisfies PRState[];
 export function isPRMenuRow(value: unknown): value is PRMenuRow {
 	return (
 		isRecord(value) &&
-		Object.keys(value).length === (value.later === undefined ? 3 : 4) &&
+		Object.keys(value).length ===
+			3 + Number(value.later !== undefined) + Number(value.nudge !== undefined) &&
+		(value.nudge === undefined || value.nudge === true) &&
 		(value.later === undefined || value.later === 'offer' || value.later === 'on') &&
 		prStates.includes(value.state) &&
 		typeof value.head === 'string' &&

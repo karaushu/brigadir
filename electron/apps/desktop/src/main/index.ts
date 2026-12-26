@@ -111,6 +111,12 @@ import {
 	type HelperAction,
 	type SlackAgentAction,
 	type SlackInboxTarget,
+	type EventRecord,
+	type NudgeAsk,
+	ghostTail,
+	runFoundLimit,
+	runFoundLine,
+	runFoundPrompt,
 	type TaskAction,
 	type HelperRun,
 	quotaExhausted,
@@ -1116,7 +1122,7 @@ function noteSaved(id: string) {
 		.then((note) => dispatchTrigger(noteTriggerEvent(id, note.project, note.text, note.createdAt)))
 		.catch(() => {});
 }
-let scheduleEvents: ((key: TaskKey) => void) | undefined;
+let scheduleEvents: ((key: TaskKey, kind: EventRecord['event']['kind']) => void) | undefined;
 let scheduleSettings: (() => void) | undefined;
 const sessions = new Sessions(
 	process.env.BRIGADIR_DATA_DIR,
@@ -1125,7 +1131,7 @@ const sessions = new Sessions(
 		if (record && visibleTask?.id === key.id && visibleTask.projectId === key.projectId)
 			void taskReads.mark(key, record.seq).catch(() => {});
 		if (record?.event.kind === 'checkpoint.created') void codeIntel.checkpoint(key);
-		if (record) scheduleEvents?.(key);
+		if (record) scheduleEvents?.(key, record.event.kind);
 		if (
 			!record ||
 			[
@@ -4512,6 +4518,14 @@ void app.whenReady().then(async () => {
 	handle('slack-inbox:reply', (key: string, text: string) => inbox().reply(key, text));
 	handle('slack-inbox:unsend', (key: string, ts: string) => inbox().unsend(key, ts));
 	handle('slack-inbox:draft', (key: string) => inbox().draft(key));
+	handle('slack-inbox:nudge-people', (logins: string[]) => inbox().nudgePeople(logins));
+	handle('slack-inbox:nudge-draft', (ask: NudgeAsk) => inbox().nudgeDraft(ask));
+	handle('slack-inbox:nudge-send', (user: string, text: string, login: string | null) =>
+		inbox().sendNudge(user, text, login)
+	);
+	handle('slack-inbox:nudge-unsend', (channel: string, ts: string) =>
+		inbox().unsendNudge(channel, ts)
+	);
 	handle('slack-inbox:vip', (user: string, on: boolean) => inbox().vip(user, on));
 	// spec/todo-and-slack-inbox#slack-inbox-entry: a person's row menu in the Slack section.
 	handleClient('slack-inbox:person-menu', async (client, vip: boolean) => {
@@ -6741,7 +6755,7 @@ void app.whenReady().then(async () => {
 	handle('knowledge:undo', (id, receipt) => knowledge.undo(id, receipt));
 	handle('knowledge:file', (id, target) => knowledge.file(id, target));
 	handle('forge:read', (key, remote, fresh) => forge.read(key, remote, fresh));
-	handle('forge:prepare-push', (key, id) => forge.preparePush(key, id));
+	handle('forge:prepare-push', (key, ids) => forge.preparePush(key, ids));
 	handle('forge:push', (key, id) => forge.push(key, id));
 	handle('forge:prepare-pr', (key, id) => forge.preparePR(key, id));
 	handle('forge:check-pr', (key, id, pair) => forge.checkPR(key, id, pair));
@@ -7918,6 +7932,23 @@ void app.whenReady().then(async () => {
 				scheduleRun: { scheduleId: schedule.id, due: new Date(due).toISOString(), quiet },
 			});
 		},
+		found: async (task) => {
+			const { user, assistant } = ghostTail((await sessions.read(task)).records);
+			if (!assistant) return null;
+			const own = runFoundLine(assistant);
+			if (own && assistant.length <= runFoundLimit && !assistant.includes('\n')) return own;
+			const signal = AbortSignal.timeout(60_000),
+				target = await ghostTarget(signal, null).catch(() => null);
+			if (!target || quotaExhausted(quota.read(), target.provider)) return own;
+			const said = await writeHintOneShot(
+				runFoundPrompt({ prompt: user, answer: assistant }),
+				signal,
+				target,
+				600,
+				50_000
+			).catch(() => null);
+			return runFoundLine(said) ?? own;
+		},
 		start: (key) => launches.request(key),
 		markLoud: async (task) =>
 			task.scheduleRun &&
@@ -8106,7 +8137,10 @@ void app.whenReady().then(async () => {
 	app.on('will-quit', () => todoReminders.stop());
 	powerMonitor.on('resume', () => void todoReminders.kick());
 	powerMonitor.on('unlock-screen', () => void todoReminders.kick());
-	scheduleEvents = (key) => scheduler.taskEvent(key);
+	scheduleEvents = (key, kind) => {
+		scheduler.taskEvent(key);
+		if (kind === 'turn.completed') void scheduler.turnEnded(key);
+	};
 	scheduleSettings = () => {
 		void scheduler.kick();
 	};

@@ -4,6 +4,8 @@
  */
 import { useEffect, useRef, useState } from 'react';
 import {
+	laterChoice,
+	type PRQueueEntry,
 	handedCount,
 	isOpenPR,
 	liveReviewTask,
@@ -39,6 +41,7 @@ import { startConflicts } from './pr-conflicts';
 import { handThreads } from './pr-hand';
 import { showPRTab } from './pr-review';
 import { selectSectionPR, sectionPR, sectionTask } from './pr-section';
+import { canNudge, useNudge } from './NudgeDialog';
 import { useWorkspace } from './store';
 import p from './ProjectPRs.module.css';
 
@@ -249,6 +252,7 @@ export function sectionHost({
 				}),
 			handThreads: (detail, threads) => handThreads(task, target, detail, threads, locale),
 			tellAgent: (text) => askPRAgent(task, target, locale, text),
+			openPR: (ref) => selectSectionPR({ projectId: task.projectId, ...ref }),
 		},
 		code: {
 			mainTree: true,
@@ -280,8 +284,10 @@ async function putOffPR(item: BoardPR, on: boolean, locale: Locale) {
 		});
 }
 /** spec/pull-requests-and-ci#pr-row-menu on a row of the queue: main builds the menu, the answer runs what the page's own buttons run. */
-export async function queueRowMenu(item: BoardPR, locale: Locale, later?: 'offer' | 'on') {
-	const { pr, projectId, scopeId } = item,
+export async function queueRowMenu(entry: PRQueueEntry<BoardPR>, locale: Locale, nudge: boolean) {
+	const { item } = entry,
+		later = laterChoice(entry),
+		{ pr, projectId, scopeId } = item,
 		ref = { scopeId, number: pr.number };
 	let task: AgentTask, action: PRMenuAction | null;
 	try {
@@ -291,6 +297,7 @@ export async function queueRowMenu(item: BoardPR, locale: Locale, later?: 'offer
 			head: pr.head,
 			url: pr.url,
 			...(later ? { later } : {}),
+			...(nudge && canNudge(entry) ? { nudge } : {}),
 		});
 	} catch {
 		toastError(t(locale, 'Could not open the menu.'));
@@ -320,6 +327,7 @@ export async function queueRowMenu(item: BoardPR, locale: Locale, later?: 'offer
 		});
 		if (reason) toastError(reason);
 	}
+	if (action === 'nudge') useNudge.setState({ entry });
 	if (action === 'later') void putOffPR(item, true, locale);
 	if (action === 'not-later') void putOffPR(item, false, locale);
 	if (action === 'github')

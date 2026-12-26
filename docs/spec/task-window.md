@@ -131,6 +131,7 @@ Blocks, in this order, each but the way, `Plan` and `Details` left out when it h
 - `Changes`: changed files and the task's `+N −M`; a click opens the Changes tab.
 - `Branch`, until there is a pull request: the branch the task works on, then `Worktree · from {base}` or `No isolation, in the project folder`. Not in a folder without Git.
 - `Pull request`: number and base, its state (`--accent` when it waits for the person) and checks passed of all; a click opens [its page](#panel-pr).
+- `Other PRs of the task`: the pull requests of its other repos in the order to merge them ([PRs of one task](pull-requests-and-ci.md#linked-prs)).
 - `Who is reviewing`: the bots that watch the pull request with their state, then the people asked or heard from.
 - `Open comments`: the threads not resolved, with the file and line and `Agent fixing` for one handed over; a click opens the comments of the pull request.
 - `Details`: `Started by` (the bot, Slack or you; not on a crew's worker), `Autonomy` (the [task's own level](autonomy.md#task-level), changed here; not on a worker, a read-only agent or a CLI task) and `Spent` (the text of the [token counter](composer.md#task-usage), once there are tokens).

@@ -115,8 +115,8 @@ it('keeps local refresh off the network, creates PRs through reviewed pushes, re
 		actions.discard(task, again.id);
 		await writeFile(join(repo, 'file'), 'follow-up');
 		await gitText(repo, ['commit', '-am', 'Follow up']);
-		const push = await actions.preparePush(task, scope.scope.id);
-		expect(push.pr?.number).toBe(12);
+		const push = await actions.preparePush(task, [scope.scope.id]);
+		expect(push.prs.map((pr) => pr.number)).toEqual([12]);
 		expect(push.steps[0]?.commits[0]?.subject).toBe('Follow up');
 		await actions.push(task, push.id);
 		expect(await gitText(remote, ['rev-parse', 'refs/heads/feature'])).toBe(
@@ -182,8 +182,9 @@ it('reviews and pushes submodules before their parent, stopping on a changed chi
 			),
 			read = await actions.read(task, false),
 			parent = read.scopes.find((item) => item.scope.name === '.')!;
+		const childId = read.scopes.find((item) => item.scope.name === 'kit')!.scope.id;
 		expect(parent.git.warnings).toEqual(['kit']);
-		const draft = await actions.preparePush(task, parent.scope.id);
+		const draft = await actions.preparePush(task, [parent.scope.id, childId, childId]);
 		expect(draft.steps.map((step) => step.name)).toEqual(['kit', 'repo']);
 		await gitText(child, ['remote', 'set-url', 'origin', join(dir, 'changed.git')]);
 		await expect(actions.push(task, draft.id)).rejects.toThrow('remote changed');
@@ -191,6 +192,13 @@ it('reviews and pushes submodules before their parent, stopping on a changed chi
 			gitText(remote, ['rev-parse', '--verify', 'refs/heads/feature'])
 		).rejects.toThrow();
 		await gitText(child, ['remote', 'set-url', 'origin', childRemote]);
+		// The parent fails after its submodule went out: the rest is the parent alone, and a second try goes on from it.
+		await gitText(repo, ['remote', 'set-url', 'origin', join(dir, 'changed.git')]);
+		await expect(actions.push(task, draft.id)).rejects.toThrow('remote changed');
+		expect(await gitText(childRemote, ['rev-parse', 'refs/heads/feature'])).toBeTruthy();
+		await gitText(repo, ['remote', 'set-url', 'origin', remote]);
+		const rest = await actions.preparePush(task, [parent.scope.id, childId]);
+		expect(rest.steps.map((step) => step.name)).toEqual(['repo']);
 		const result = await actions.push(task, draft.id);
 		expect(await gitText(childRemote, ['rev-parse', 'refs/heads/feature'])).toBe(
 			await gitText(repo, ['rev-parse', 'HEAD:kit'])

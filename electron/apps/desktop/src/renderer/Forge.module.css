@@ -96,7 +96,7 @@
 	line-height: 16px;
 }
 .commits {
-	max-height: 220px;
+	max-height: min(420px, 50vh);
 	overflow: auto;
 	min-width: 0;
 }

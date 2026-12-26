@@ -590,6 +590,13 @@ export function useRepoActions(
 				tail: forge.push,
 				run: () => forge.open('push', trigger.current),
 			});
+		if (forge && forge.pushAll.length > 1)
+			actions.push({
+				icon: 'push-commits',
+				label: t(locale, 'Push all repos'),
+				tail: forge.pushAll.length,
+				run: () => forge.openPushAll(forge.pushAll, trigger.current),
+			});
 		if (forge?.pr?.state === 'OPEN')
 			actions.push({
 				icon:

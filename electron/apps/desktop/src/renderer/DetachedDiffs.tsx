@@ -449,6 +449,7 @@ export function DetachedDiffs({
 											return true;
 										},
 										tellAgent: (text) => request({ kind: 'prTell', ref: active.ref, text }),
+										openPR: openers.openPROverview,
 									}}
 								/>
 							) : activeDiff && !activeDiff.diff ? (

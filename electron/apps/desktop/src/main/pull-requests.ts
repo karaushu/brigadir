@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, sep } from 'node:path';
 import { oneShotText } from '@brigadir/transport';
 import { SessionStore, atomicJson, readWorkspace } from '@brigadir/persistence';
 import {
@@ -83,6 +83,13 @@ function joined(repos: readonly RepoPullRequests[]): RepoPullRequests[] {
 	}
 	return result;
 }
+/** spec/pull-requests-and-ci#linked-prs: the nearest repo around a submodule. */
+const parentRepo = (scope: Scope, scopes: readonly Scope[]) =>
+	scope.kind === 'submodule'
+		? scopes
+				.filter((other) => other.id !== scope.id && scope.path.startsWith(other.path + sep))
+				.sort((a, b) => b.path.length - a.path.length)[0]?.id
+		: undefined;
 /** spec/pull-requests-and-ci#github-limit: background list reads spend at most this many GraphQL points an hour, and none below `floor`. */
 const backgroundShare = 2000,
 	floor = 1000,
@@ -272,7 +279,8 @@ export class PullRequests {
 		}
 		const repos = await Promise.all(
 			scopes.map(async (scope): Promise<RepoPullRequests> => {
-				const base = { scopeId: scope.id, name: scope.name };
+				const parent = parentRepo(scope, scopes),
+					base = { scopeId: scope.id, name: scope.name, ...(parent ? { parent } : {}) };
 				if (auth !== 'ready')
 					return {
 						...base,

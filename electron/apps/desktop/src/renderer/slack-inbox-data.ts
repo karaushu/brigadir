@@ -5,6 +5,7 @@ import {
 	chatDayLabel,
 	dayKey,
 	dayStart,
+	relativeAge,
 	slackConversationMatches,
 	slackInPeriod,
 	slackSorted,
@@ -49,6 +50,9 @@ export function useSlackInbox(on: boolean) {
 	return { view, error };
 }
 
+/** spec/todo-and-slack-inbox#slack-inbox-silent: `No answer · 2 d`. */
+export const slackSilentText = (locale: Locale, since: string, now: number) =>
+	`${t(locale, 'No answer')} · ${relativeAge(locale, new Date(slackTsMs(since)).toISOString(), now)}`;
 const at = (day: string) => new Date(dayStart(day) + 12 * 3_600_000);
 /** `Thursday, Nov 20` — a day in full. */
 export function slackDayName(locale: Locale, day: string): string {

@@ -71,6 +71,7 @@ export function prMenuTemplate(locale: Locale, state: PRMenuState): NativeMenuIt
 		...(state.conflicts ? [item('conflicts', 'Resolve conflicts (action)')] : []),
 		...(state.pr.later === 'offer' ? [item('later', 'Not now')] : []),
 		...(state.pr.later === 'on' ? [item('not-later', 'Bring back')] : []),
+		...(state.pr.nudge ? [item('nudge', 'Remind in Slack')] : []),
 		null,
 		...page,
 	];

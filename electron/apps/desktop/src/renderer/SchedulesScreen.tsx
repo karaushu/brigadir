@@ -310,7 +310,7 @@ function ScheduleView({
 		return () => {
 			active = false;
 		};
-	}, [projectId, id, schedule.lastRun?.at, schedule.checkedUntil]);
+	}, [projectId, id, schedule.lastRun?.at, schedule.lastRun?.found, schedule.checkedUntil]);
 	// Another schedule opens without the editor of this one.
 	useEffect(() => closeEdit, []);
 	const state = scheduleState(schedule, tasks),
@@ -726,7 +726,7 @@ function RunRow({
 	tasks: AgentTask[];
 	onOpenTask(projectId: string, id: string): void;
 }) {
-	const { task, glyph, label, reason, failed } = runView(locale, run, schedule, tasks);
+	const { task, glyph, label, reason, found, failed } = runView(locale, run, schedule, tasks);
 	const quiet = task?.scheduleRun?.quiet;
 	// The task's own name says something only when it is not the schedule's with its time.
 	const detail = [label, task?.title.startsWith(schedule.name) ? '' : reason].filter(Boolean);
@@ -738,8 +738,10 @@ function RunRow({
 					<Glyph name={glyph.name} size={16} />
 				</span>
 			}
-			title={formatSlot(locale, run.due, schedule.timeZone)}
-			detail={detail.join(' · ')}
+			title={found || formatSlot(locale, run.due, schedule.timeZone)}
+			detail={[found && formatSlot(locale, run.due, schedule.timeZone), ...detail]
+				.filter(Boolean)
+				.join(' · ')}
 			line={{ 'data-run': run.status, 'data-run-task': task?.id }}
 			open={
 				task && {

@@ -126,6 +126,15 @@ Validation: title 1–1000 chars, body ≤100 000; the URL returned by `gh` must
 - After push the parent's gitlink equals the submodule's HEAD (push order submodule → parent).
 - No cross-repo auto-merge.
 
+<a id="linked-prs"></a>
+### PRs of one task
+
+A task with PRs in at least two repos shows them together, in the order to merge them: a submodule's PR before its parent's, the rest in the order of the repos (`linkedPRs` in `packages/core`). The list is the task's own (`task.pullRequests`), whichever PR is open.
+
+- **On the PR page's Overview**: the card `PRs of the task` between Checks and Merging. A row is the state glyph, the repo with `#N`, then the state and the title; the open one is bold and says `This pull request`; a click opens the PR in the same place. `Merge from top to bottom` stands over the rows while a submodule's PR is still open under an open parent.
+- **Merging** of a parent whose submodule's PR is still open says `Merge <repo> #N first`, in the [card](#merge-card) and in the merge dialog. It does not block the merge.
+- **In the task's [Status](task-window.md#panel-status)**: the block `Other PRs of the task` under `Pull request`.
+
 <a id="ready-card"></a>
 ### Ready-for-PR card
 
@@ -227,7 +236,7 @@ The page of a PR: `PROverview`. It stands beside the [queue](#pr-queue) in the P
 
 - Header: state glyph, title (20 / 26, 700; ≥120 px, ellipsis, full in tooltip; `#N` in `--fg3`), in the section the queue arrows (`{n} of {total}`, previous, next) and `Agent` ([its column](#pr-agent-column)), then `Start review` / `Continue review` (neutral, not on `Code`), GitHub, `Merge PR` (or the state chip; outside `Overview`, where the Merging card has it, a conflict puts `Resolve conflicts` here). `Ready for review` stands in the Merging card. Under it the author and branches (`wants to merge N from … into … · <repo>`, 12.5 `--fg2`, branches mono 11.5 on `--tint`, the repo named as in the [list](#repo-picker)); in the section it ends with the task that made the PR — its status glyph and title, a click opens the task ([A task with an open PR](sidebar.md#pr-line)).
 - Narrow header: `ui/fit-row` (`useFitRow`) measures overflow of the title row and switches before paint: `Start review` → its glyph, `Merge PR` → `pr-merged` icon with the reason in its tooltip. All hooks sit above early returns (a page opened before the PR is read must not crash).
-- **Overview**: on the person's own PR the threads that [wait for them](#pr-waiting), the [agent summary](#pr-summary), then the PR description (in a half-pixel `--line` of radius 12, 13 / 20). At the right a 280 px column of cards — `--card`, radius 12, `--card-shadow`, 12 / 14 px, 11 / 600 `--fg3` captions, 12.5 rows: reviewers with each decision (`Nobody yet`), checks (failed and running ones by name, the passed ones in one line), **Merging**. On a narrow page the cards stand over the summary, side by side while each has 170 px.
+- **Overview**: on the person's own PR the threads that [wait for them](#pr-waiting), the [agent summary](#pr-summary), then the PR description (in a half-pixel `--line` of radius 12, 13 / 20). At the right a 280 px column of cards — `--card`, radius 12, `--card-shadow`, 12 / 14 px, 11 / 600 `--fg3` captions, 12.5 rows: reviewers with each decision (`Nobody yet`), checks (failed and running ones by name, the passed ones in one line), [the PRs of the task](#linked-prs), **Merging**. On a narrow page the cards stand over the summary, side by side while each has 170 px.
 - **Code**: files, diff, comments and `Finish review` ([Code tab](#review-form)). The count is `viewed/files`.
 - **Conversation**: the timeline, at most 900 px wide, with the filter `All · Comments · Commits` and `Unresolved: N`. In `All` commits are one row `N commits · <sha> <subject>`; clicking it switches to `Commits` (newest first, rows expand into files, file → commit diff tab). The count is the open threads.
 - **Checks**: jobs with their state in words and `Log on GitHub` on a failed one. The count is `passed/all`.
@@ -498,7 +507,7 @@ Right click, ContextMenu key or `⇧F10` on a list row → native menu built by 
 
 | PR | Items |
 | --- | --- |
-| Open | `Start review` / `Continue review`; `Review with an agent` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts` (only with a conflict and push access); on a row of the queue [`Not now` or `Bring back`](#pr-later); separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
+| Open | `Start review` / `Continue review`; `Review with an agent` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts` (only with a conflict and push access); on a row of the queue [`Not now` or `Bring back`](#pr-later) and [`Remind in Slack`](#pr-nudge); separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
 | Merged / closed | `Open on GitHub`, `Copy link`, `Copy branch name` |
 
 Conflict state comes from PR details: known → immediate; otherwise the menu waits ≤0.5 s, then omits `Resolve conflicts`. Copy goes to the clipboard of the machine showing the menu ([Remote access](remote-access-and-mobile.md)).
@@ -551,10 +560,20 @@ The rail's `Pull requests` (`⌃⌘2`): the queue in the sidebar, the [page](#pr
 With no PR chosen the page shows what is worth a look. A block without content is left out.
 
 - Heading: `Nothing needs you` while PRs are open, `No open pull requests` when none is, `Choose a pull request` when some need the person but none is chosen. With nothing else to show, `New PR` stands under it.
-- `Stuck`: rows of `Waiting on others` without a move for a day or more, the oldest first, at most 5, with the reason and `Open`.
+- `Stuck`: rows of `Waiting on others` without a move for a day or more, the oldest first, at most 5, with the reason, [`Remind`](#pr-nudge) and `Open`.
 - `Ready for a PR`: branches on GitHub ahead of their base without a PR, from the main trees and the freshest tasks (at most 16 places are read, from the local cache), with `Create PR`, which opens the [dialog](#new-pr-dialog) in that task or main tree. The same branch is shown once.
 - `In progress` and `Done today` at the right, at most 5 each.
 - `Let Scout review pull requests`: a card that creates the [reviewer bot](bots.md) from its template in one step, with `Waiting for you` and `From Brigadir tasks` on and `Other pull requests` off. It is gone once any reviewer bot exists, and with the `Yours` filter.
+
+<a id="pr-nudge"></a>
+### Remind in Slack
+
+`Remind` on a row of `Stuck`, and `Remind in Slack` in the menu of any row of `Waiting on others`, open a dialog with a message to whoever holds the PR. Offered while the person's [Slack account](todo-and-slack-inbox.md#slack-inbox-source) is connected and may write, and not for a PR an app opened.
+
+- **To**: on the person's own PR a reviewer who was asked and has not answered, else one who has not approved; on another's PR its author. The GitHub login is matched to a Slack member by an earlier reminder, else by handle or name when exactly one fits. Otherwise the person chooses; the list holds everyone in the workspace but apps.
+- **Message**: a draft of the `Slack: summaries` agent, one or two sentences with the PR's link, in the interface language, from the title, the reason in the queue and the days without a move. It can be edited; `Rewrite` asks for another, and so does choosing another person while the text is not edited. The link is added when the agent left it out.
+- `Send in Slack` (`⌘↩`) sends it as the person in a direct message. Nothing is sent without it. The toast `Sent to <name>` has `Undo`, which deletes the message from Slack. A refusal keeps the text and says `Could not send to Slack.`
+- The chosen member is kept by GitHub login in the Slack section's `state.json`. GitHub is not told.
 
 <a id="ci"></a>
 ## CI: runs, steps, deploys

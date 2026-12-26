@@ -40,7 +40,7 @@ type Context = {
 	 *  `done`: after the dialog's push or PR went through, with the new snapshot (spec/pull-requests-and-ci#ready-card: the new PR becomes the selected row). */
 	open(
 		action: Action,
-		id: string,
+		/** Several repos — one push of all of them (spec/git#push). */ id: string | string[],
 		returnFocus?: HTMLElement | null,
 		done?: (value: ForgeSnapshot) => void
 	): void;
@@ -49,7 +49,11 @@ type Context = {
 };
 const ForgeContext = createContext<Context | null>(null);
 export const useForge = () => useContext(ForgeContext);
-const failure = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const failure = (error: unknown) =>
+	(error instanceof Error ? error.message : String(error)).replace(
+		/^Error invoking remote method '[^']+': (Error: )?/,
+		''
+	);
 /** spec/git#pull: ↑N in a repo row without the main tree open opens the main tree first; its provider opens the dialog. */
 let pendingAction: { projectId: string; id: string; action: Action; scopeId: string } | null = null;
 export function requestForgeAction(
@@ -85,7 +89,7 @@ export function ForgeProvider({
 		[error, setError] = useState(''),
 		[modal, setModal] = useState<{
 			action: Action;
-			id: string;
+			ids: string[];
 			returnFocus?: HTMLElement | null;
 			done?: ((value: ForgeSnapshot) => void) | undefined;
 		} | null>(null),
@@ -112,7 +116,7 @@ export function ForgeProvider({
 					pendingAction.id === task.id &&
 					value.scopes.some((item) => item.scope.id === pendingAction!.scopeId)
 				) {
-					setModal({ action: pendingAction.action, id: pendingAction.scopeId });
+					setModal({ action: pendingAction.action, ids: [pendingAction.scopeId] });
 					pendingAction = null;
 				}
 			}
@@ -169,13 +173,18 @@ export function ForgeProvider({
 				locale,
 				refresh,
 				open: (action, id, returnFocus, done) => {
+					const next = {
+						action,
+						ids: typeof id === 'string' ? [id] : id,
+						returnFocus: returnFocus ?? null,
+						done,
+					};
 					// spec/reviews#before-pr: `Create PR` on changes no review before the PR covered starts that review instead of the dialog.
 					if (action === 'pr' && task)
 						void reviewBeforePR(task, locale).then((opens) => {
-							if (opens && mounted.current)
-								setModal({ action, id, returnFocus: returnFocus ?? null, done });
+							if (opens && mounted.current) setModal(next);
 						});
-					else setModal({ action, id, returnFocus: returnFocus ?? null, done });
+					else setModal(next);
 				},
 				hide: async (id) => {
 					if (!task) return;
@@ -189,10 +198,10 @@ export function ForgeProvider({
 			{children}
 			{task && modal && (
 				<ForgeDialog
-					key={`${modal.action}/${modal.id}`}
+					key={`${modal.action}/${modal.ids.join()}`}
 					task={task}
 					action={modal.action}
-					scopeId={modal.id}
+					scopeIds={modal.ids}
 					returnFocus={modal.returnFocus ?? null}
 					locale={locale}
 					refresh={refresh}
@@ -349,6 +358,10 @@ export function useScopeForge(scopeId: string) {
 			: '';
 	return {
 		push: item.git.pushAhead,
+		/** spec/git#push: every repo of the task with commits to push. */
+		pushAll: (data?.scopes ?? [])
+			.filter((entry) => entry.git.pushAhead > 0)
+			.map((entry) => entry.scope.id),
 		pr: item.pr,
 		state: checkState(item),
 		// spec/pull-requests-and-ci#from-into: a branch's own reason does not shut the dialog — its pickers choose another pair.
@@ -356,6 +369,8 @@ export function useScopeForge(scopeId: string) {
 		reason,
 		open: (action: Action, returnFocus?: HTMLElement | null) =>
 			open(action, item.scope.id, returnFocus),
+		openPushAll: (ids: string[], returnFocus?: HTMLElement | null) =>
+			open('push', ids, returnFocus),
 	};
 }
 function PushList({ steps, locale }: { steps: PushStep[]; locale: Locale }) {
@@ -390,7 +405,7 @@ function PushList({ steps, locale }: { steps: PushStep[]; locale: Locale }) {
 function ForgeDialog({
 	task,
 	action,
-	scopeId,
+	scopeIds,
 	locale,
 	refresh,
 	accept,
@@ -399,13 +414,14 @@ function ForgeDialog({
 }: {
 	task: AgentTask;
 	action: Action;
-	scopeId: string;
+	/** One repo for a PR and its checks; a push may take several. */ scopeIds: string[];
 	locale: Locale;
 	refresh: Context['refresh'];
 	accept(value: ForgeSnapshot): void;
 	close(): void;
 	returnFocus: HTMLElement | null;
 }) {
+	const scopeId = scopeIds[0]!;
 	// spec/pull-requests-and-ci#new-pr-dialog: the control that opened it — Checks stands by it, and focus goes back there.
 	const anchor = useRef<HTMLElement | null>(
 			returnFocus?.isConnected ? returnFocus : (document.activeElement as HTMLElement | null)
@@ -413,6 +429,8 @@ function ForgeDialog({
 		active = useRef(true),
 		draftRef = useRef<string | null>(null),
 		[push, setPush] = useState<PushDraft | null>(null),
+		/** Repos of this push that went out before one failed. */
+		[pushed, setPushed] = useState<string[]>([]),
 		[pr, setPR] = useState<PullRequestDraft | null>(null),
 		[scope, setScope] = useState<ForgeScope | null>(null),
 		[loading, setLoading] = useState(true),
@@ -453,7 +471,7 @@ function ForgeDialog({
 				if (action === 'push' || action === 'pr') {
 					const draft =
 						action === 'push'
-							? await window.brigadir.preparePush(task, scopeId)
+							? await window.brigadir.preparePush(task, scopeIds)
 							: await window.brigadir.preparePullRequest(task, scopeId);
 					if (!active.current) {
 						await window.brigadir.discardForgeDraft(task, draft.id).catch(() => {});
@@ -537,9 +555,28 @@ function ForgeDialog({
 			}
 		} catch (error) {
 			if (active.current) setError(failure(error));
+			if (push && push.steps.length > 1) await pushRest(push);
 		} finally {
 			if (active.current) setBusy(false);
 		}
+	}
+	/** spec/git#push: after a failure the list keeps what has not gone out; the repos that did are named above it. */
+	async function pushRest(before: PushDraft) {
+		const rest = await window.brigadir.preparePush(task, scopeIds).catch(() => null);
+		if (!rest) return;
+		if (!active.current) {
+			await window.brigadir.discardForgeDraft(task, rest.id).catch(() => {});
+			return;
+		}
+		void window.brigadir.discardForgeDraft(task, before.id).catch(() => {});
+		draftRef.current = rest.id;
+		setPush(rest);
+		setPushed((value) => [
+			...value,
+			...before.steps
+				.filter((step) => !rest.steps.some((item) => item.scopeId === step.scopeId))
+				.map((step) => step.name),
+		]);
 	}
 	const helper = useHelperRun('prText');
 	async function generate() {
@@ -593,10 +630,19 @@ function ForgeDialog({
 				)}
 				{action === 'push' && push && (
 					<>
+						{pushed.length > 0 && (
+							<p>{t(locale, 'Already pushed: {repos}.').replace('{repos}', pushed.join(', '))}</p>
+						)}
 						<PushList steps={push.steps} locale={locale} />
-						{push.pr?.state === 'OPEN' && (
+						{push.prs.length > 0 && (
 							<p>
-								{t(locale, 'This push updates PR')} #{push.pr.number}.
+								{t(locale, 'This push updates PR')}{' '}
+								{push.prs
+									.map((item) =>
+										push.steps.length > 1 ? `#${item.number} (${item.name})` : `#${item.number}`
+									)
+									.join(', ')}
+								.
 							</p>
 						)}
 					</>
@@ -931,7 +977,16 @@ function ForgeDialog({
 								void submit();
 							}}>
 							{action === 'pr' && <Glyph name="pr-branch" size={11} />}{' '}
-							{t(locale, busy ? 'Working (action)' : action === 'push' ? 'Push' : 'Create PR')}
+							{t(
+								locale,
+								busy
+									? 'Working (action)'
+									: action === 'push'
+										? push && push.steps.length > 1
+											? 'Push all'
+											: 'Push'
+										: 'Create PR'
+							)}
 						</Button>
 					</>
 				)}

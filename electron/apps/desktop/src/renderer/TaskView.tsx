@@ -2733,6 +2733,7 @@ export function TaskView({
 						handThreads: (detail, threads) =>
 							handThreads(task, selectedOverview, detail, threads, locale),
 						tellAgent: (text) => askPRAgent(task, selectedOverview, locale, text),
+						openPR: (ref) => setTask({ selected: overviewKey(ref), surface: 'diff' }),
 					}}
 				/>
 			) : selectedPR && !commitDiff && prFileOpening?.key === selected ? (

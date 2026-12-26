@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { ProcessCoordinator, SessionStore } from '@brigadir/persistence';
 import { Worktrees, releaseForeignBranches, type WorktreeState } from './worktrees';
-import { Snapshots } from './snapshots';
+import { Snapshots, readSnapshots } from './snapshots';
 import { gitText } from './command';
 import { discoverScopes, worktreePaths } from './scopes';
 const roots: string[] = [];
@@ -770,4 +770,55 @@ it('starts a repo without the PR ref from its HEAD and the PR repo from the ref 
 	expect(await head(state.root)).toBe(await head(repo));
 	expect(await head(join(state.root, 'apps/couriers'))).toBe(pr);
 	await trees.remove(task);
+}, 20000);
+it('puts the files of a saved snapshot over the start commits, once, and leaves submodules and nested repos in place (spec/tasks#relay-message)', async () => {
+	const { root, repo, store, task, trees } = await setup(),
+		module = join(root, 'module');
+	await repository(module);
+	await writeFile(join(repo, '.gitignore'), 'apps/\n');
+	await writeFile(join(repo, 'gone.txt'), 'here\n');
+	await gitText(repo, ['-c', 'protocol.file.allow=always', 'submodule', 'add', module, 'kit']);
+	await gitText(repo, ['add', '.']);
+	await gitText(repo, ['commit', '-m', 'Submodule']);
+	const nested = join(repo, 'apps/admin');
+	await repository(nested);
+	const paths = { '': repo, kit: join(repo, 'kit'), 'apps/admin': nested };
+	for (const path of Object.values(paths)) {
+		await writeFile(join(path, 'package.json'), '{"then":true}\n');
+		await writeFile(join(path, 'made.txt'), 'made\n');
+	}
+	await rm(join(repo, 'gone.txt'));
+	const starts: Record<string, string> = {},
+		files: Record<string, string> = {},
+		snapshots = await Snapshots.open(store, task),
+		saved = (await snapshots.capture('baseline'))!,
+		{ scopes } = (await readSnapshots(store, task))!;
+	for (const [path, folder] of Object.entries(paths)) {
+		const at = await realpath(folder),
+			scope = scopes.find((item) => item.path === at)!;
+		starts[path] = await gitText(folder, ['rev-parse', 'HEAD']);
+		files[path] = saved.trees.find((item) => item.scopeId === scope.id)!.tree;
+	}
+	await writeFile(join(repo, 'later.txt'), 'later\n');
+	await gitText(repo, ['add', 'later.txt']);
+	await gitText(repo, ['commit', '-m', 'Later']);
+	const options = { branch: 'brigadir/then', baseRef: 'main', starts, files };
+	const state = await trees.prepare(task, options);
+	expect(state.repositories.map((item) => item.relativePath)).toEqual(['', 'kit', 'apps/admin']);
+	for (const [path] of Object.entries(paths)) {
+		const copy = join(state.root, path);
+		expect(await gitText(copy, ['rev-parse', 'HEAD'])).toBe(starts[path]);
+		expect(await readFile(join(copy, 'package.json'), 'utf8')).toBe('{"then":true}\n');
+		expect(await readFile(join(copy, 'made.txt'), 'utf8')).toBe('made\n');
+	}
+	const status = await gitText(state.root, ['status', '--porcelain', '--ignore-submodules=all']);
+	expect(status.split('\n').map((line) => line.trim())).toEqual([
+		'D gone.txt',
+		'M package.json',
+		'?? made.txt',
+	]);
+	// What was done in the folder since stays on another try.
+	await writeFile(join(state.root, 'made.txt'), 'changed\n');
+	await trees.prepare(task, options);
+	expect(await readFile(join(state.root, 'made.txt'), 'utf8')).toBe('changed\n');
 }, 20000);

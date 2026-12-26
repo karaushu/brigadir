@@ -135,6 +135,7 @@ import {
 	t,
 	taskCount,
 	type AgentTask,
+	type RelayPoint,
 	type NoteDocument,
 	type ReadIssue,
 } from '@brigadir/core';
@@ -711,6 +712,8 @@ export function App() {
 	const [newBacklog, setNewBacklog] = useState(false),
 		[editing, setEditing] = useState<AgentTask | undefined>(),
 		[relaySource, setRelaySource] = useState<AgentTask | undefined>(),
+		/** spec/tasks#relay-message: the message the continuation starts from. */
+		[relayPoint, setRelayPoint] = useState<RelayPoint | undefined>(),
 		[duplicateSource, setDuplicateSource] = useState<AgentTask | undefined>(),
 		[proposalSheet, setProposalSheet] = useState<
 			{ source: AgentTask; proposal: TaskProposal } | undefined
@@ -879,13 +882,14 @@ export function App() {
 		);
 		if (found) openTask(found);
 	};
-	const relayTask = (task: AgentTask) => {
+	const relayTask = (task: AgentTask, point?: RelayPoint) => {
 		if (['backlog', 'preparing'].includes(task.status)) return;
 		setDuplicateSource(undefined);
 		setRescheduling(undefined);
 		setProposalSheet(undefined);
 		setEditing(undefined);
 		setRelaySource(task);
+		setRelayPoint(point);
 		setNewBacklog(false);
 		setNewProject(task.projectId);
 	};
@@ -1451,10 +1455,10 @@ export function App() {
 	};
 	const taskPage = launchProject && (
 		<NewTask
-			key={`${launchProject.id}/${newWhen}/${newBacklog}/${rescheduling?.schedule.id ?? editing?.id ?? duplicateSource?.id ?? relaySource?.id ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? todoSheet?.slack ?? todoSheet?.name ?? 'new'}`}
+			key={`${launchProject.id}/${newWhen}/${newBacklog}/${rescheduling?.schedule.id ?? editing?.id ?? duplicateSource?.id ?? (relaySource && `${relaySource.id}/${relayPoint?.seq ?? ''}`) ?? proposalSheet?.proposal.id ?? noteSheet?.id ?? todoSheet?.slack ?? todoSheet?.name ?? 'new'}`}
 			backlog={newBacklog}
 			{...(duplicateSource ? { duplicateSource } : {})}
-			{...(relaySource ? { relaySource } : {})}
+			{...(relaySource ? { relaySource, ...(relayPoint ? { relayPoint } : {}) } : {})}
 			{...(proposalSheet ? { proposal: proposalSheet } : {})}
 			{...(noteSheet ? { note: noteSheet } : {})}
 			{...(todoSheet ? { seed: todoSheet } : {})}
@@ -2341,6 +2345,7 @@ export function App() {
 												locale={locale}
 												projectName={activeProject?.name ?? ''}
 												onRelay={() => relayTask(task)}
+												onRelayFrom={(point) => relayTask(task, point)}
 												onNewTask={(seed) => questionTask(task.projectId, seed)}
 												onProposal={(proposal) => proposalTask(task, proposal)}
 												onOpenTask={openTask}

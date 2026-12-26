@@ -4,11 +4,12 @@ import { dirname, join, relative } from 'node:path';
 import {
 	isRecord,
 	type EventRecord,
+	type RelayRepo,
 	type RewindPreview,
 	type Scope,
 	type SnapshotDocument,
 } from '@brigadir/core';
-import { git } from '@brigadir/git';
+import { git, gitText } from '@brigadir/git';
 import { projectFile } from '@brigadir/persistence';
 import { personPaths } from './workspace-move';
 
@@ -111,4 +112,40 @@ export async function applyRewind(plan: RewindPlan) {
 			await rm(folder, { recursive: true, force: true });
 		}
 	}
+}
+/**
+ * spec/tasks#relay-message: each repo as it was when the message at `seq` was sent, for a worktree that starts there: its files, and the
+ * commit its HEAD stood on by its reflog. Null — nobody knows (as `planRewind`).
+ */
+export async function reposAt(
+	snapshots: SnapshotDocument,
+	records: readonly EventRecord[],
+	seq: number,
+	projectPath: string
+): Promise<RelayRepo[] | null> {
+	const base = records.findLast(
+			(record) => record.seq < seq && record.event.kind === 'checkpoint.created'
+		)?.event,
+		at = records.find((record) => record.seq === seq)?.at,
+		point =
+			base?.kind === 'checkpoint.created' ? snapshots.checkpoints[base.checkpoint] : undefined;
+	if (!point || !at) return null;
+	const repos: RelayRepo[] = [];
+	for (const scope of snapshots.scopes) {
+		const tree = point.trees.find((item) => item.scopeId === scope.id)?.tree,
+			path = relative(projectPath, scope.path);
+		// A folder outside the project is the same one in every task.
+		if (!tree || scope.available === false || scope.kind === 'folder' || path.startsWith('..'))
+			continue;
+		const head = (
+			await gitText(scope.path, [
+				'rev-parse',
+				'--verify',
+				'--quiet',
+				`HEAD@{${at}}^{commit}`,
+			]).catch(() => gitText(scope.path, ['rev-parse', '--verify', 'HEAD^{commit}']))
+		).trim();
+		repos.push({ path, head, tree });
+	}
+	return repos;
 }

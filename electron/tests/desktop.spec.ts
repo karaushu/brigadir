@@ -433,6 +433,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'preparePullRequestTrees',
 				'preparePush',
 				'prepareRelay',
+				'prepareRelayFrom',
 				'prepareReview',
 				'previewMerge',
 				'previewSound',

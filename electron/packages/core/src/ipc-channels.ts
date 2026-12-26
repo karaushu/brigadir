@@ -113,7 +113,7 @@ import {
 } from './git-history';
 /** A conflicted file of a repo: the same relative path, without `..`, as History takes. */
 const isConflictPath = isHistoryPath;
-import { isRelayCreate } from './relay';
+import { isRelayCreate, isRelayPoint } from './relay';
 import { isScopeUpdate } from './scope-controls';
 import { isCrewLaunch, isAgentTemplate, isCrewTemplate } from './crew';
 import { isEditorCommentInput, isCommentText, isCommentInput, isReviewSelection } from './review';
@@ -2336,6 +2336,14 @@ export const ipcTable = {
 		class: 'remote',
 		arity: 1,
 		validate: (a) => a.length === 1 && isTaskKey(a[0]),
+	},
+	prepareRelayFrom: {
+		kind: 'invoke',
+		channel: 'relay:prepare-from',
+		class: 'remote',
+		arity: 3,
+		validate: (a) =>
+			a.length === 3 && isTaskKey(a[0]) && isRelayPoint(a[1]) && isAttachmentOwner(a[2]),
 	},
 	summarizeRelay: {
 		kind: 'invoke',

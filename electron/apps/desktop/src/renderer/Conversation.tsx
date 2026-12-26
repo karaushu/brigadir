@@ -102,6 +102,7 @@ import {
 	type AgentTask,
 	type PromptAttachment,
 	type EventRecord,
+	type RelayPoint,
 	type Locale,
 	type QuestionAnswer,
 	type SessionCommand,
@@ -311,6 +312,7 @@ export function Conversation({
 	onSendReview = null,
 	onRelay,
 	onNewTask,
+	onRelayFrom,
 	onProposal,
 	contended = noContention,
 	notices,
@@ -322,6 +324,8 @@ export function Conversation({
 	onRelay?: () => void;
 	/** spec/composer-steering-queue-and-ghost#task-question: the New task page with a quick question and its answer. */
 	onNewTask?: (seed: { name: string; prompt: string }) => void;
+	/** spec/tasks#relay-message: the New task page with a message of the person's and the conversation before it. */
+	onRelayFrom?: ((point: RelayPoint) => void) | undefined;
 	onProposal?: (proposal: TaskProposal) => void;
 	/** spec/notifications-slack-notes-and-schedules#repo-contention: contended repos of this task, for the chip in the environment footer. */ contended?: readonly ScopeLockView[];
 	/** spec/notifications-slack-notes-and-schedules#notice-chips: the task view's other class S chips (read-only change, unavailable repos). */ notices?: React.ReactNode;
@@ -1195,6 +1199,13 @@ export function Conversation({
 		if (!found || !bubble) return;
 		backAnchor.current = bubble.querySelector<HTMLElement>('[data-message-back]') ?? bubble;
 		setBackTo({ id, seq: found.seq, at: Number(new Date(found.row.startedAt ?? 0)) });
+	};
+	// spec/tasks#relay-message: from the menu the files go along whenever a state of them was saved.
+	const relayFrom = async (id: string) => {
+		const seq = messageToGoBack(id)?.seq;
+		if (!seq) return;
+		const files = await window.brigadir.rewindPreview(task, seq).catch(() => null);
+		onRelayFrom?.({ seq, files: files !== null });
 	};
 	const askToGoBackRef = useRef(askToGoBack);
 	askToGoBackRef.current = askToGoBack;
@@ -2440,7 +2451,8 @@ export function Conversation({
 					() => fail('Could not run the menu action.'),
 					quoteInComposer,
 					canQuestion ? (text) => openTaskQuestion(task, text) : undefined,
-					{ can: (id) => messageToGoBack(id) !== null, go: askToGoBack }
+					{ can: (id) => messageToGoBack(id) !== null, go: askToGoBack },
+					onRelayFrom && relayFrom
 				);
 			}}
 			onPointerDown={(event) => {
@@ -2533,6 +2545,13 @@ export function Conversation({
 				locale={locale}
 				onClose={() => setBackTo(null)}
 				onBack={goBack}
+				onNewTask={
+					onRelayFrom &&
+					((seq, files) => {
+						setBackTo(null);
+						onRelayFrom({ seq, files });
+					})
+				}
 			/>
 			{canQuestion && (
 				<TaskQuestion

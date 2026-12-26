@@ -2,9 +2,11 @@ import { shortcutHint } from './ui/shortcut-hint';
 import { snapshotPage, windowSnapshot } from './window-snapshot';
 import { launchLocked, promptDisplayText } from '@brigadir/core';
 import { RelayChips } from './RelayChips';
+import { momentText } from './RewindPopover';
 import { QuotaButton } from './Quota';
 import type {
 	RelayDraft,
+	RelayPoint,
 	RelaySelection,
 	CrewLibrary,
 	CrewTemplate,
@@ -129,6 +131,7 @@ export function NewTask({
 	backlog: initialBacklog = false,
 	editing,
 	relaySource,
+	relayPoint,
 	duplicateSource,
 	proposal,
 	note,
@@ -158,6 +161,7 @@ export function NewTask({
 	backlog?: boolean;
 	editing?: AgentTask;
 	relaySource?: AgentTask;
+	/** spec/tasks#relay-message: from this message of the source; the page opens on its text. */ relayPoint?: RelayPoint;
 	duplicateSource?: AgentTask;
 	/** spec/tasks#agent-created-tasks: `Відкрити в аркуші…` on a proposed task's card. */ proposal?: {
 		source: AgentTask;
@@ -181,8 +185,8 @@ export function NewTask({
 }) {
 	const [relay, setRelay] = useState<RelayDraft | null>(null),
 		[selection, setSelection] = useState<RelaySelection>({
-			summary: true,
-			diff: true,
+			summary: !relayPoint,
+			diff: !relayPoint,
 			fullPatch: false,
 		}),
 		[summaryPending, setSummaryPending] = useState(false);
@@ -446,7 +450,7 @@ export function NewTask({
 	// spec/tasks#backlog-edit: the edit sheet is the new task page — name, model, effort and the rest until the task starts. A relay keeps its source's.
 	const canName = !relay;
 	// A schedule's blank holds no files.
-	const canAttach = !relaySource && !rescheduling;
+	const canAttach = (!relaySource || !!relayPoint) && !rescheduling;
 	// spec/tasks#backlog-edit: the edited task's model and options come back once the provider's catalog is there.
 	// spec/tasks#agent-created-tasks: a proposed task brings its source's model and options the same way.
 	const [proposalSeed, setProposalSeed] = useState<{
@@ -681,7 +685,12 @@ export function NewTask({
 				window.brigadir.readLaunchSettings(projectId),
 				window.brigadir.readTemplates(),
 			]);
-			const draft = relaySource ? await window.brigadir.prepareRelay(relaySource) : null;
+			if (relayPoint) draftUsed.current = true;
+			const draft = !relaySource
+				? null
+				: relayPoint
+					? await window.brigadir.prepareRelayFrom(relaySource, relayPoint, owner)
+					: await window.brigadir.prepareRelay(relaySource);
 			if (proposal) draftUsed.current = true;
 			const proposed = proposal
 				? await window.brigadir.draftProposedTask(proposal.source, proposal.proposal.id, owner)
@@ -693,6 +702,11 @@ export function NewTask({
 			if (draft) {
 				relayId.current = draft.id;
 				setRelay(draft);
+				if (draft.from) {
+					setText(draft.from.text);
+					attachmentsRef.current = draft.from.attachments;
+					setAttachments(draft.from.attachments);
+				}
 			}
 			if ((note || seed?.slack) && !noteAttached.current) {
 				noteAttached.current = true;
@@ -971,6 +985,7 @@ export function NewTask({
 						backlog: toBacklog,
 						launch: options,
 						selection,
+						...(ids.length ? { attachments: ids, attachmentDraft: draftId.current } : {}),
 					})
 				: editing
 					? await window.brigadir.editBacklogTask(
@@ -1657,6 +1672,13 @@ export function NewTask({
 												<Glyph name="relay" size={12} />
 												<span>
 													{t(locale, 'Continuation of')} <strong>{relay.source.title}</strong>
+													{relay.from &&
+														` · ${t(
+															locale,
+															relay.from.files && launch?.isolation === 'worktree'
+																? 'the conversation and the files as of {time}'
+																: 'the conversation as of {time}'
+														).replace('{time}', momentText(Date.parse(relay.from.at)))}`}
 												</span>
 											</div>
 										)}
@@ -1734,7 +1756,7 @@ export function NewTask({
 												{attachError}
 											</p>
 										)}
-										{relay && (
+										{relay && !relay.from && (
 											<RelayChips
 												draft={relay}
 												selection={selection}

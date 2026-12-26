@@ -62,7 +62,9 @@ export async function openChatMenu(
 	quote?: (text: string) => void,
 	quick?: (text: string) => void,
 	/** spec/chat-turns-plans-and-questions#rewind: the messages the person can go back to. */
-	back?: { can(id: string): boolean; go(id: string): void }
+	back?: { can(id: string): boolean; go(id: string): void },
+	/** spec/tasks#relay-message: a new task from one of them. */
+	fork?: (id: string) => Promise<void>
 ) {
 	if (event.defaultPrevented || event.nativeEvent.defaultPrevented) return;
 	const node = target(event);
@@ -101,6 +103,7 @@ export async function openChatMenu(
 		quote: Boolean(quote),
 		quick: Boolean(quick),
 		back: Boolean(owner && back?.can(owner)),
+		fork: Boolean(owner && fork && back?.can(owner)),
 	};
 	try {
 		const action = await window.brigadir.chatMenu(state);
@@ -123,6 +126,7 @@ export async function openChatMenu(
 		else if (action === 'quote' && selected) quote?.(chosen);
 		else if (action === 'quick' && selected) quick?.(chosen);
 		else if (action === 'back' && owner) back?.go(owner);
+		else if (action === 'fork' && owner) await fork?.(owner);
 	} catch (error) {
 		onError(error);
 	}

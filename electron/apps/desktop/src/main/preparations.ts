@@ -10,7 +10,13 @@ import {
 	switchBranch,
 } from '@brigadir/git';
 import { repoHolder } from './main-tree';
-import { ProcessCoordinator, SessionStore, readWorkspace, safePath } from '@brigadir/persistence';
+import {
+	ProcessCoordinator,
+	SessionStore,
+	readRelayHandoff,
+	readWorkspace,
+	safePath,
+} from '@brigadir/persistence';
 import {
 	FETCH_FAILED,
 	branchFromAnswer,
@@ -85,6 +91,10 @@ export class Preparations {
 		try {
 			if (launch.branchAuto && !(await trees.read(key)))
 				launch = await this.named(store, key, launch, signal);
+			// spec/tasks#relay-message: a task from a message starts on the commit and with the files of that moment.
+			const repos = (await readRelayHandoff(store, key))?.from?.repos ?? [],
+				by = (field: 'head' | 'tree') =>
+					Object.fromEntries(repos.map((repo) => [repo.path, repo[field]]));
 			const result = await trees.prepare(
 				key,
 				{
@@ -94,6 +104,7 @@ export class Preparations {
 					ownHead: outsideTaskScopeIds(launch.scopes),
 					setupCommand: launch.setupCommand,
 					copyEnvFiles: launch.copyEnvFiles === true,
+					...(repos.length ? { starts: by('head'), files: by('tree') } : {}),
 				},
 				async (state) => {
 					await store.updateTask(key, {

@@ -341,6 +341,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	applyConflict: 'deny',
 	reopenConflict: 'deny',
 	prepareRelay: 'deny',
+	prepareRelayFrom: 'deny',
 	summarizeRelay: 'deny',
 	stopRelaySummary: 'deny',
 	discardRelay: 'deny',

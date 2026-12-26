@@ -46,6 +46,7 @@ const chats: ChatMenuState[] = (['web', 'pr', 'file', 'folder', null] as const).
 	quote: true,
 	quick: true,
 	back: true,
+	fork: true,
 }));
 const terminals: TerminalMenuState[] = (['web', 'pr', 'mail', 'file', 'folder', null] as const).map(
 	(link) => ({ selection: true, link, browser: true, canPaste: true })

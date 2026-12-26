@@ -57,6 +57,7 @@ export function RewindPopover({
 	locale,
 	onClose,
 	onBack,
+	onNewTask,
 }: {
 	task: TaskKey;
 	/** The message; null — closed. */ message: { seq: number; at: number } | null;
@@ -68,6 +69,8 @@ export function RewindPopover({
 		seq: number,
 		files: boolean
 	): Promise<boolean>;
+	/** spec/tasks#relay-message: the same place, in a new task; this one stays as it is. */
+	onNewTask?: ((seq: number, files: boolean) => void) | undefined;
 }) {
 	const [held, setHeld] = useState(message),
 		[preview, setPreview] = useState<RewindPreview | 'loading' | 'failed' | null>('loading'),
@@ -171,6 +174,19 @@ export function RewindPopover({
 					/>
 				)}
 				<div className={styles.actions} data-size="m">
+					{onNewTask && (
+						<Button
+							data-rewind-new-task
+							disabled={going || preview === 'loading'}
+							onClick={() => {
+								// Unchanged files are still not the project's: a saved state goes along then too.
+								if (seq !== null)
+									onNewTask(seq, known !== null && (value === 'files' || !canFiles));
+							}}>
+							<Glyph name="task-new" size={14} />
+							{t(locale, 'To a new task')}
+						</Button>
+					)}
 					<Button
 						appearance="primary"
 						data-rewind-go

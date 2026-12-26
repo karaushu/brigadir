@@ -33,6 +33,8 @@ import {
 	isGitScope,
 	blockedRateLimit,
 	reduceRateLimits,
+	limitResumePrompt,
+	limitResumeWindow,
 	skipsAgentPermission,
 	browserShowCard,
 	runningHires,
@@ -1213,6 +1215,40 @@ export async function startHost(config: HostConfig) {
 			});
 		promptTail = result;
 		return result;
+	}
+	/** spec/agents-and-providers#limit-resume: the limit is over — the turn it cut goes on, unless something else is already queued to run. */
+	function resumeAfterLimit(event: SessionEvent) {
+		if (!queue.limitCut || queue.limitResume === false || task.transport === 'terminal') return;
+		// A reviewer's run ended with its failed turn (spec/reviews#loop): there is nothing left to go on with.
+		if (crew?.role === 'reviewer') return;
+		if (
+			event.kind === 'rate-limit.expired' &&
+			Date.now() / 1000 - event.resetsAt > limitResumeWindow
+		)
+			return;
+		void serialPrompt(async () => {
+			if (
+				busy ||
+				!queue.limitCut ||
+				queue.limitResume === false ||
+				quotaBlocked() ||
+				queue.paused ||
+				queue.prompts.length ||
+				queue.held?.length ||
+				['backlog', 'completed'].includes((await store.task(config.key)).status)
+			)
+				return;
+			await emit({
+				kind: 'prompt.queued',
+				prompt: {
+					id: randomUUID(),
+					command: { kind: 'prompt', text: limitResumePrompt, crew: { kind: 'limit-reset' } },
+					attachments: [],
+				},
+			});
+		})
+			.then(() => kickPrompts())
+			.catch(() => {});
 	}
 	function kickPrompts() {
 		void serialPrompt(async () => {
@@ -2415,7 +2451,10 @@ export async function startHost(config: HostConfig) {
 			touchIdle();
 			if (quotaEvent) {
 				scheduleRateReset();
-				if (!quotaBlocked()) kickPrompts();
+				if (!quotaBlocked()) {
+					resumeAfterLimit(event);
+					kickPrompts();
+				}
 			}
 			try {
 				ui?.notify('event', record);
@@ -3505,6 +3544,11 @@ export async function startHost(config: HostConfig) {
 		if (c.kind === 'pausePromptQueue')
 			return serialPrompt(async () => {
 				if (queue.prompts.length) await emit({ kind: 'queue.paused' });
+			});
+		// spec/agents-and-providers#limit-resume: only the journal changes, so a host whose agent is away takes it too.
+		if (c.kind === 'setLimitResume')
+			return serialPrompt(async () => {
+				if ((queue.limitResume !== false) !== c.on) await emit({ kind: 'limit.resume', on: c.on });
 			});
 		// The snapshot is `connected` while the adapter still starts: a message sent then waits for it, a failed start answers with its own error.
 		if (!transport && startingAgent) {

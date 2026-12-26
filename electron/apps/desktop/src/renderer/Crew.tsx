@@ -742,6 +742,14 @@ export function CrewEventRow({
 			marker.kind === 'ci-fix'
 		)
 			return null;
+		// spec/agents-and-providers#limit-resume: the host's prompt after the reset is not the person's message.
+		if (marker.kind === 'limit-reset')
+			return (
+				<div className={styles.service} data-crew-row="limit-reset">
+					<Glyph name="agent-hourglass" size={12} />
+					<span className={styles.label}>{t(locale, 'Limit reset · the agent continues')}</span>
+				</div>
+			);
 		// spec/pull-requests-and-ci#review-watch: main's prompt with a watched PR's new commits is not the person's message.
 		if (marker.kind === 'pr-commits')
 			return (

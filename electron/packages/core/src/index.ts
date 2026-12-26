@@ -198,3 +198,4 @@ export * from './coordinator-work';
 export * from './goals';
 export * from './team';
 export * from './note-split';
+export * from './terminal-chats';

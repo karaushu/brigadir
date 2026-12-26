@@ -663,6 +663,25 @@ export class SessionStore {
 		}
 		return { records, issue: lines.at(-1) !== '' ? 'incomplete_record' : null };
 	}
+	/** spec/tasks#terminal-chats-add: the whole journal of a task that has none yet, with moments of its own; an existing journal is never replaced. */
+	async writeJournal(key: TaskKey, entries: readonly { at: string; event: SessionEvent }[]) {
+		const lines = entries.map(({ at, event }, index) => {
+			if (!isSessionEvent(event)) throw new Error('Invalid session event');
+			const record: EventRecord = { schemaVersion: 1, seq: index + 1, at, event };
+			return `${JSON.stringify(record)}\n`;
+		});
+		const file = await open(
+			await safePath(await this.taskDir(key), 'events.jsonl'),
+			constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL | constants.O_NOFOLLOW,
+			0o600
+		);
+		try {
+			await file.writeFile(lines.join(''));
+			await file.sync();
+		} finally {
+			await file.close();
+		}
+	}
 	async writer(key: TaskKey) {
 		const journal = await this.journal(key);
 		if (journal.issue) throw new Error(journal.issue);

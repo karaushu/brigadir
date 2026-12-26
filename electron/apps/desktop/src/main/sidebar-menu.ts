@@ -555,6 +555,7 @@ export class SidebarMenus {
 		client: Client
 	): Promise<
 		| 'new-task'
+		| 'terminal-chats'
 		| 'coordinator'
 		| 'main-tree'
 		| 'knowledge'
@@ -568,6 +569,8 @@ export class SidebarMenus {
 			client,
 			[
 				{ id: 'new-task', label: 'New task' },
+				// spec/tasks#terminal-chats
+				{ id: 'terminal-chats', label: 'Conversations from the terminal' },
 				// spec/coordinator#coordinator-view
 				{ id: 'coordinator', label: 'Coordinator' },
 				// spec/task-window#repo-line: the main tree's way in; the sidebar has no Repos block.
@@ -603,6 +606,7 @@ export class SidebarMenus {
 		);
 		if (
 			action === 'new-task' ||
+			action === 'terminal-chats' ||
 			action === 'coordinator' ||
 			action === 'main-tree' ||
 			action === 'knowledge' ||

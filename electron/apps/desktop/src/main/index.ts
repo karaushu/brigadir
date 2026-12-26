@@ -381,6 +381,7 @@ import desktopManifest from '../../package.json';
 import { KeepAwake, keepAwakeKinds, keepAwakeTimes, workingAgents } from './keep-awake';
 import { TaskArchives } from './task-archive';
 import { BranchCleanup } from './branch-cleanup';
+import { TerminalChats } from './terminal-chats';
 import { AgentLogin } from './agent-login';
 import {
 	probeAgentCatalog,
@@ -5046,6 +5047,26 @@ void app.whenReady().then(async () => {
 	handleClient('archive:delete', (client, keys: TaskKey[]) =>
 		sidebarMenus.deleteArchived(keys, client)
 	);
+	// spec/tasks#terminal-chats: conversations with an agent that began in a terminal.
+	const terminalChats = new TerminalChats({
+		dataDir: process.env.BRIGADIR_DATA_DIR,
+		openProject: async (path) => {
+			const project = await projects.open(path);
+			await refreshRecent();
+			pickNewProjectIcon(project);
+			return project;
+		},
+		launch: async (projectId) =>
+			launchSettings.resolve(projectId, {
+				...(await launchSettings.read(projectId)),
+				isolation: 'in-place',
+				branch: '',
+			}),
+		created: (key) => clients.broadcast('session:event', { key, record: null }),
+		emptyTitle: () => t(currentLocale(), 'New task'),
+	});
+	handle('terminal-chats:read', (projectId) => terminalChats.list(projectId));
+	handle('terminal-chats:add', (chats, projectId) => terminalChats.add(chats, projectId));
 	// spec/tasks#branch-cleanup-model: the window reads local refs at once, then again after `fetch --prune origin`.
 	handle('branch-cleanup:read', async (fetch: boolean) => {
 		if (fetch) await branchCleanup.fetch().catch(() => {});

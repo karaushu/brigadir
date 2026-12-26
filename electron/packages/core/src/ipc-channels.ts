@@ -75,6 +75,7 @@ import { isSlackConversationKey, isSlackInboxTarget, isSlackUserId } from './sla
 import { isSlackRowMenu } from './slack-menu';
 import { isNudgeAsk, isNudgeLogins, nudgeTextLimit } from './pr-nudge';
 import type { TaskSheet } from './bridge';
+import { isTerminalChatsAdd } from './terminal-chats';
 import { isTeamCommand, isTeamPick, teamLimits } from './team';
 import { isLaunchInput } from './launch';
 import { isTaskSurface, isSurfaceDraft } from './surface';
@@ -2876,6 +2877,20 @@ export const ipcTable = {
 		class: 'remote',
 		arity: 2,
 		validate: (a) => a.length === 2 && isId(a[0]) && typeof a[1] === 'boolean',
+	},
+	readTerminalChats: {
+		kind: 'invoke',
+		channel: 'terminal-chats:read',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && (a[0] === null || isId(a[0])),
+	},
+	addTerminalChats: {
+		kind: 'invoke',
+		channel: 'terminal-chats:add',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isTerminalChatsAdd(a[0], a[1]),
 	},
 	projectMenu: {
 		kind: 'invoke',

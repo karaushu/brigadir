@@ -423,6 +423,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	readArchiveSections: 'allow',
 	openArchiveSection: 'deny',
 	projectMenu: 'deny',
+	readTerminalChats: 'deny',
+	addTerminalChats: 'deny',
 	copyText: 'deny',
 	readClipboardText: 'deny',
 	reportRendererError: 'deny',

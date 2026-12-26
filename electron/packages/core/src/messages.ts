@@ -4133,6 +4133,19 @@ const uk = {
 	'The archive is empty.': 'Архів порожній.',
 	'Chat logs and change snapshots go to the Trash': 'Журнали чату й знімки змін ідуть у Смітник',
 	'Branches stay: {branches}': 'Branch лишаються: {branches}',
+	// spec/tasks#terminal-chats: conversations with an agent that began in a terminal.
+	'Conversations from the terminal': 'Розмови з термінала',
+	'Claude Code and Codex keep conversations on this computer. Choose the ones to continue in Brigadir.':
+		'Claude Code і Codex зберігають розмови на цьому компʼютері. Вибери ті, які продовжиш у Бригадирі.',
+	'Search conversations': 'Пошук розмов',
+	'Which conversations': 'Які розмови',
+	'This project': 'Цей проєкт',
+	'All (conversations)': 'Усі',
+	'No conversations': 'Немає розмов',
+	'The conversation files in the terminal do not change': 'Файли розмов у терміналі не зміняться',
+	'Could not read the conversations.': 'Не вдалося прочитати розмови.',
+	'Could not add “{title}”: {reason}': 'Не вдалося додати «{title}»: {reason}',
+	'Tasks added: {n}': 'Додано задач: {n}',
 	// spec/tasks#branch-cleanup: the Branches and Worktrees views of the Archive window.
 	'Clean up branches': 'Прибрати branch',
 	'Archive view': 'Вигляд архіву',
@@ -6379,6 +6392,7 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Completed task': 'Completed',
 	'Archive (noun)': 'Archive',
 	'All (archive)': 'All',
+	'All (conversations)': 'All',
 	'Auto (archive)': 'Auto',
 	'auto (archive)': 'auto',
 	'Select (archive)': 'select',
@@ -7191,6 +7205,18 @@ export function taskCount(locale: Locale, count: number): string {
 			? { one: 'задача', few: 'задачі', many: 'задач', other: 'задачі' }
 			: { one: 'task', few: 'tasks', many: 'tasks', other: 'tasks' };
 	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
+}
+/** spec/tasks#terminal-chats-dialog: «Додати 2 задачі»; nothing checked — «Додати задачі». */
+export function addTasksLabel(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other',
+		forms =
+			locale === 'uk'
+				? { one: 'задачу', few: 'задачі', many: 'задач', other: 'задачі' }
+				: { one: 'task', few: 'tasks', many: 'tasks', other: 'tasks' },
+		verb = locale === 'uk' ? 'Додати' : 'Add';
+	return count
+		? `${verb} ${new Intl.NumberFormat(locale).format(count)} ${forms[form]}`
+		: `${verb} ${forms.few}`;
 }
 /** spec/search-menus-and-commands#search-tabs: counts in Search Everywhere — matches, files («у N файлах» as `file-in`), actions and settings; four forms for uk. */
 export function searchCount(

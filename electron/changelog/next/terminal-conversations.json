@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "console",
+	"en": {
+		"title": "Conversations from the terminal",
+		"text": "Continue conversations begun with Claude Code or Codex in a terminal: File ▸ Conversations from the terminal adds them as tasks with their history."
+	},
+	"uk": {
+		"title": "Розмови з термінала",
+		"text": "Продовжуй розмови, початі з Claude Code або Codex у терміналі: Файл ▸ Розмови з термінала додає їх як задачі разом з історією."
+	}
+}

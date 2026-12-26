@@ -55,6 +55,10 @@
 	font-weight: 600;
 	line-height: 28px;
 }
+/* spec/tasks#app-links: the heading takes the focus of a page opened from a link; it is no control. */
+.question:focus {
+	outline: none;
+}
 .question > div {
 	max-width: 100%;
 	font-weight: 500;

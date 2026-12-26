@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "link",
+	"en": {
+		"title": "Links that prepare a task",
+		"text": "A brigadir:// link opens the new task page with its text filled in. The agent starts only when you press Start."
+	},
+	"uk": {
+		"title": "Посилання, що готують задачу",
+		"text": "Посилання brigadir:// відкриває сторінку нової задачі з готовим текстом. Агент стартує, лише коли ти натиснеш «Запустити»."
+	}
+}

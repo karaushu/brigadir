@@ -43,6 +43,7 @@ export * from './agent-options';
 
 export * from './file-path-links';
 export * from './external-links';
+export * from './app-link';
 
 export * from './tool-output';
 export * from './duration';

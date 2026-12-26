@@ -3217,6 +3217,7 @@ const prWatch = new PRWatch({
 		void todoLinks
 			.check({ project: projectId, prs: snapshot.repos.flatMap((repo) => repo.prs) })
 			.catch(() => {});
+		void triggerEngine?.issues(projectId, snapshot).catch(() => {});
 		return triggerEngine?.github(projectId, snapshot);
 	},
 	changed: (projectId) => clients.broadcast('prs:changed', projectId),
@@ -7752,6 +7753,7 @@ void app.whenReady().then(async () => {
 		},
 		proposeRule: async (bot, prompt) =>
 			(await writeHintOneShot(prompt, AbortSignal.timeout(30_000), botHelper(bot), 200)) ?? '',
+		issues: (project, scope) => pullRequests.issues(project, scope),
 		resolvePR: async (project, scope, number) =>
 			(await pullRequests.detail(project, null, scope, number, true)).summary,
 		compose: async (bot, prompt, sharedOnly) => {

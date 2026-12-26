@@ -4,6 +4,7 @@ import {
 	agentCommentSignature,
 	checksState,
 	type PullRequestSummary,
+	type IssueSummary,
 	type PullRequestDetail,
 	type PRState,
 	type PRReviewDecision,
@@ -231,6 +232,36 @@ export function parseList(value: unknown): {
 			summary(node, viewer)
 		),
 	};
+}
+/** spec/bots#issue-events: the open issues changed last, with the labels they have and when each was added. */
+export const issuesQuery = `query($owner:String!,$name:String!){${rateFields}
+ repository(owner:$owner,name:$name){issues(states:OPEN,first:50,orderBy:{field:UPDATED_AT,direction:DESC}){nodes{
+  number title url createdAt body author{login __typename} labels(first:20){nodes{name}}
+  timelineItems(last:20,itemTypes:LABELED_EVENT){nodes{... on LabeledEvent{createdAt label{name}}}}}}}}`;
+/** The agent gets the start of a long issue; the whole of it is on GitHub. */
+const issueText = 8000;
+export function parseIssues(value: unknown): IssueSummary[] {
+	const { repository } = data(value);
+	if (!isRecord(repository)) throw new Invalid('repository');
+	return nodes(repository.issues).map((node) => {
+		if (!isRecord(node)) throw new Invalid('issue');
+		const labels = nodes(node.labels).map((label) => str(isRecord(label) ? label.name : null, 400));
+		const added = new Map<string, string>();
+		for (const event of nodes(node.timelineItems))
+			if (isRecord(event) && isRecord(event.label) && labels.includes(String(event.label.name)))
+				added.set(str(event.label.name, 400), str(event.createdAt, 40));
+		return {
+			number: int(node.number),
+			title: str(node.title, 2000),
+			url: url(node.url),
+			author: login(node.author),
+			...(isRecord(node.author) && node.author.__typename === 'Bot' ? { botAuthor: true } : {}),
+			createdAt: str(node.createdAt, 40),
+			text: (optStr(node.body, 1_000_000) ?? '').slice(0, issueText),
+			labels,
+			labeled: [...added].map(([name, at]) => ({ name, at })),
+		};
+	});
 }
 const changes: PRFileChange[] = ['ADDED', 'DELETED', 'MODIFIED', 'RENAMED', 'COPIED', 'CHANGED'];
 function check(node: unknown): PRCheckRun | null {

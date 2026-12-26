@@ -404,7 +404,7 @@ Triggers tab, and acts with the bot's permissions.
 | `Listens to` | How Brigadir learns                                                                                                                           | Events                                                                                                                                                                                                                               | Filters                                                                                                                             |
 | ------------ | --------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------- |
 | `Schedule`   | the [Scheduler](notifications-slack-notes-and-schedules.md#schedule-timer)                                                                    | `Once` · `Repeat` (the [ScheduleEditor](notifications-slack-notes-and-schedules.md#schedule-ui) rules)                                                                                                                               | time zone, `If missed`                                                                                                              |
-| `GitHub`     | main's minute read of every project's PR list ([PR watch](pull-requests-and-ci.md#pr-watch)), with or without a window; no polling of its own | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded |
+| `GitHub`     | main's minute read of every project's PR list ([PR watch](pull-requests-and-ci.md#pr-watch)), with or without a window; no polling of its own | PR: `PR opened`, `Ready for review`, `Review requested from you`, `New commits`, `PR merged`, `PR closed`; CI: `CI failed`, `CI passed`, `CI failed twice in a row`; Review: `Changes requested`, `New PR comment`, `Merge conflict`; [Issues](#issue-events): `Issue opened`, `Issue labeled` | repo, branch (globs), authors (`Everyone` · `Only these people` · `Everyone except`), `Only PRs from Brigadir tasks`, bots excluded; for issues repo, labels, authors |
 | `Notion`     | a poll of the chosen database every 2 min while a trigger needs it (Notion's `last_edited_time` cursor)                                       | `New page`, `Status changed to`, `Assigned to me`, `Assigned to {bot}`, `Property changed`                                                                                                                                          | database, property values; statuses are read from the database                                                                      |
 | `Slack`      | the bot's Socket Mode connection (its own app, else Brigadir's)                                                                               | `Bot mentioned`, `Direct message`, `Message contains`, `Reaction added`                                                                                                                                                             | channel, people, phrase, emoji                                                                                                      |
 | `Brigadir`   | the app's own task and review events                                                                                                          | `Task finished`, `Task needs you`, `Task failed or hit a limit`, `Review passed`, `Review returned fixes`, `New to-do`, `New note with tag`                                                                                          | project, started by, list, tag                                                                                                      |
@@ -418,6 +418,19 @@ Triggers tab, and acts with the bot's permissions.
   shows a small warning marker beside the row and `Some pull requests are missing` in detail.
   Drop closed and merged points after seven days. Only write changed baselines and keep them in main.
   Views get the warning and review links.
+- <a id="issue-events"></a>**Issues.** `Issue opened` and `Issue labeled` (a label was added and is still there) come from the 50 open
+  issues of the repo that changed last. Main reads them in the PR watch's round, only for repos an active trigger
+  listens to: first the [unchanged check](pull-requests-and-ci.md#unchanged-check) on the repo's last changed open issue or PR
+  (`/repos/{repo}/issues?state=open&sort=updated&direction=desc&per_page=1`), then the list, within the
+  [background share](pull-requests-and-ci.md#github-limit). A failed or held first read waits for the next minute.
+  Order and freshness follow GitHub's own times: the first read after creation, a restart, a resume or ten minutes without a read
+  only marks where the next one starts, so an issue or a label from before never fires. There is no `Review existing PRs` for issues.
+  Filters: `Repos`; `Labels` — for `Issue opened` any label of the issue, for `Issue labeled` the label just added; `Authors`. A bot's
+  issue is passed over (`A bot’s issue`) unless `Only these people` names that bot.
+  The agent gets the repo, number, link, author, title, labels and the first 8000 characters of the text as untrusted data. The delivery
+  key is the repo, number, event, label and time. A live task of this trigger for the issue covers its later events (`Covered`).
+  Anyone can open an issue in a public repo, while a label takes the rights of a repo member.
+  A trigger on a label is the safer start for work without asking.
 - `Reaction added` needs the bot scope `reactions:read` and the bot event `reaction_added`; the Slack app manifest
   carries both. When the bot token lacks the scope, show `Slack app needs reaction access`
   and `Open setup` on the trigger.
@@ -454,9 +467,9 @@ Triggers tab, and acts with the bot's permissions.
 <a id="passed-over"></a>
 
 **Passed over.** A GitHub or Brigadir event of the trigger's own kind that a filter turned away is kept with the filter
-that did it: `A bot’s pull request`, `Not from a Brigadir task`, `Another branch`, `Another author`, `Another project`,
+that did it: `A bot’s pull request`, `A bot’s issue`, `Another label`, `Not from a Brigadir task`, `Another branch`, `Another author`, `Another project`,
 `Started by another bot`, `Another list`, `Another tag`. The trigger's details list them as `Passed over · N`, newest
-first, 20 rows. The record holds facts only: the time, the repo, number, title, author and branch of a PR, or the
+first, 20 rows. The record holds facts only: the time, the repo, number, title, author and branch of a PR or labels of an issue, or the
 project, who started the task, the list and the tags; a title that looks like a secret is left out. `heard.jsonl` beside
 `runs.jsonl` keeps the newest 200, together with the events that passed the filters (no `miss`), which
 [past events](#past-events) needs. A repo
@@ -526,7 +539,7 @@ untrusted data. Brigadir events include only the kind, identifiers and time.
   trigger is red with `Retry` in place of the time. An unreadable trigger shows `Can't read this trigger.` and `Delete`.
   A paused row keeps readable text with a `Paused`
   chip.
-- **Editor** (in the panel; a 44 px header `‹ Triggers` + the title, a 48 px footer): name; `Listens to` — a popup field with its glyph (the list: `Schedule · At set times`, `GitHub · PRs and CI`, `Notion · A database`,
+- **Editor** (in the panel; a 44 px header `‹ Triggers` + the title, a 48 px footer): name; `Listens to` — a popup field with its glyph (the list: `Schedule · At set times`, `GitHub · PRs, CI and issues`, `Notion · A database`,
   `Slack · Messages, reactions`, `Brigadir · Tasks, reviews, notes`); `Event` — the shared schedule editor for times or a popup for GitHub, Notion, Slack or Brigadir events, then filters. `Action` — a popup with the action's fields; `Run once`. Footer:
   `Cancel` · `Create trigger` (new) or `Save changes` (existing). A draft saves locally 600 ms after the last change
   (`Draft saved`, quiet); nothing about an active trigger changes before `Save changes` (`Trigger saved` · `Undo`;
@@ -566,7 +579,7 @@ States: `Active`, `Paused`, `Waiting`, `Running`, `Approval required`, `Access l
 - `~/.brigadir/bots/<id>/triggers/<trigger id>.json` ([rule 10](../../AGENTS.md)): `{schemaVersion, id, name, listensTo,
 event, filters, action, rules?, runOnce, paused, draft, createdAt, baseline?, watch?}`; a scheduled task trigger points to its schedule
   (`scheduleId`) instead of holding a rule. Timed replies hold `timing` with the rule, time zone and missed policy. Runs are appended to `<trigger id>/runs.jsonl` (one journal per trigger). Each line is `{at, eventKey, outcome,
-destination?, chat?, error?, post?, approved?, edited?, held?, undone?, ended?, again?, summary?, retry?, link?, sourceProject?, event?}`; `event` is the PR it heard about (`{repo, number, title?, url}`). Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
+destination?, chat?, error?, post?, approved?, edited?, held?, undone?, ended?, again?, summary?, retry?, link?, sourceProject?, event?}`; `event` is the PR or issue it heard about (`{repo, number, title?, url}`). Keep the latest 500 runs per trigger. When the journal exceeds 600 lines, compact
   it to one line per retained run. A task whose finish has aged out keeps a small marker in the trigger folder
   so a later turn cannot fire the same trigger again. Deleting the trigger removes its folder and history.
 - Keep an invalid file as `<id>.json.invalid` until deletion. A schedule whose trigger is missing or invalid
@@ -1100,7 +1113,7 @@ panel: {width, open, tab, list?}, folded?, visited?, scheduledChecks, settings?}
 
 ## Later
 
-- GitHub webhooks for triggers instead of the minute PR list.
+- GitHub webhooks for triggers instead of the minute reads.
 - Making, setting up and deleting bots on the phone; a phone push for a bot's request.
 - Triggers from Linear-like trackers other than Notion.
 - A dedicated `notion` glyph (the trigger UI uses `note` until then).

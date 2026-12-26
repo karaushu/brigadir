@@ -9,6 +9,7 @@ import {
 	type PRDetails,
 	type PRCheck,
 	type PullRequestSummary,
+	type IssueSummary,
 	type PullRequestDetail,
 	type CIRun,
 	type CIRunDetail,
@@ -17,7 +18,14 @@ import {
 	type CIAnnotation,
 	githubLimitMessage,
 } from '@brigadir/core';
-import { listQuery, detailQuery, parseList, parseDetail } from './pull-requests';
+import {
+	listQuery,
+	detailQuery,
+	issuesQuery,
+	parseList,
+	parseDetail,
+	parseIssues,
+} from './pull-requests';
 export * from './pull-requests';
 import { parseRuns, parseJobs, parseDeploy, parseAnnotation } from './ci-runs';
 export * from './ci-runs';
@@ -422,6 +430,23 @@ export class Forge {
 			if (error instanceof ForgeError) throw error;
 			throw new ForgeError('Invalid pull request list');
 		}
+	}
+	/** spec/bots#issue-events */
+	async issues(
+		cwd: string,
+		repository: ForgeRepository
+	): Promise<{ issues: IssueSummary[]; cost: number | null }> {
+		try {
+			const { value, cost } = await this.graphql(cwd, repository, issuesQuery);
+			return { issues: parseIssues(value), cost };
+		} catch (error) {
+			if (error instanceof ForgeError) throw error;
+			throw new ForgeError('Invalid issue list');
+		}
+	}
+	/** spec/bots#issue-events: the REST path of a repository's issue or PR changed last. */
+	latestIssuePath(repository: ForgeRepository) {
+		return `${this.slug(repository)}/issues?state=open&sort=updated&direction=desc&per_page=1`;
 	}
 	async pullRequestDetail(
 		cwd: string,

@@ -97,7 +97,7 @@ export const brigadirChatTools: readonly Tool[] = [
 	),
 	tool(
 		'trigger_propose',
-		'Show one editable draft for confirmation. Never claim it is active. For Once use {kind:"once",at:ISO timestamp}. Repeat takes a rule such as {kind:"weekly",days:[1,2,3,4,5],times:["09:00"]} (Mon=1), hourly, interval or cron. Time zone is IANA. Use a project name for tasks. No secrets.',
+		'Show one editable draft for confirmation. Never claim it is active. For Once use {kind:"once",at:ISO timestamp}. Repeat takes a rule such as {kind:"weekly",days:[1,2,3,4,5],times:["09:00"]} (Mon=1), hourly, interval or cron. Time zone is IANA. Use a project name for tasks. For Issue opened and Issue labeled, filters.label lists labels, comma-separated. No secrets.',
 		{
 			name: z.string().trim().min(1).max(120),
 			event: z.enum([
@@ -134,6 +134,7 @@ export const brigadirChatTools: readonly Tool[] = [
 					authorMode: z.enum(['only', 'except']).optional(),
 					authors: z.string().optional(),
 					fromTasks: z.literal('yes').optional(),
+					label: z.string().optional(),
 					channel: z.string().optional(),
 					people: z.string().optional(),
 					phrase: z.string().optional(),

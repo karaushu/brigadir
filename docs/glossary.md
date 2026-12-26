@@ -67,6 +67,8 @@ Names" category of STE.
 | repo / repos | repo | One git root in a project. It does not decline and has no plural form: `1 repo`, `2 repo`, `5 repo`. | «scope», «репо» |
 | repository | репозиторій | Only in full sentences about git in general. | |
 | pull request | PR / Pull requests | `PR` in labels; `Pull requests` as the name of the section, tab, and module. Plural in running text: «PR'и». | «пул-реквест» |
+| issue / Issues | issue / Issues | A GitHub issue. Latin in Ukrainian and masculine: «Issue отримав мітку». | «тікет», «проблема» |
+| label (GitHub) | мітка | A label on an issue or a PR. | «лейбл», «тег» (that is a note's tag) |
 | Checks | Checks | GitHub status checks on a PR: `Checks пройшли`, `Checks не пройшли`. | «перевірки» (that word is a crew check edge) |
 | run | run | One GitHub Actions workflow run in the CI list: `Run завершено`, `До переліку run'ів`. | |
 | CI | CI | | |

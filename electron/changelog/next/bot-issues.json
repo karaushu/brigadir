@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "github",
+	"en": {
+		"title": "Bots work on GitHub issues",
+		"text": "A new issue or a label on it starts a bot's trigger. Put the label on an issue, and the bot starts a task from its text."
+	},
+	"uk": {
+		"title": "Боти працюють з GitHub issues",
+		"text": "Новий issue або мітка на ньому запускає тригер бота. Став мітку, і бот почне задачу з тексту issue."
+	}
+}

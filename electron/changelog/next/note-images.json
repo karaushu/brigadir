@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "camera",
+	"en": {
+		"title": "Images in notes",
+		"text": "Paste a screenshot into a note, or drop an image file on it. The picture shows in the text, and a task made from the note gets it too."
+	},
+	"uk": {
+		"title": "Картинки в нотатках",
+		"text": "Встав знімок екрана в нотатку або перетягни файл. Картинку видно просто в тексті, і задача з нотатки теж її отримує."
+	}
+}

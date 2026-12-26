@@ -153,7 +153,7 @@ import { readChatSlashCatalog, readSlashCatalog } from './slash-catalog';
 import { botChatTools, brigadirChatTools, noteDroppedTools } from '@brigadir/host/brigadir-tools';
 import { LaunchSettingsStore, unattendedBaseRef } from './launch-settings';
 import { Preparations } from './preparations';
-import { withAutoBranch, branchNamePrompt } from '@brigadir/core';
+import { withAutoBranch, branchNamePrompt, withoutNoteImages } from '@brigadir/core';
 import { TaskReads } from './task-reads';
 import { NoticeLog } from './notice-log';
 import { QuitGuard, type PendingWrite } from './quit-guard';
@@ -2469,15 +2469,18 @@ async function createSlackTask(
 		'backlog',
 		launch
 	);
-	const attachments = input.context
-		? [
-				await new Attachments(store).create(task, {
-					kind: 'text',
-					name: input.contextName ?? 'Slack thread',
-					text: input.context,
-				}),
-			]
-		: [];
+	const files = new Attachments(store),
+		attachments = input.context
+			? [
+					await files.create(task, {
+						kind: 'text',
+						name: input.contextName ?? 'Slack thread',
+						text: withoutNoteImages(input.context),
+					}),
+				]
+			: [];
+	if (input.fromNote)
+		attachments.push(...(await files.copyNoteImages(task, input.context ?? '', attachments)));
 	task = await store.updateTask(task, {
 		...(launchOptions.length ? { launchOptions } : {}),
 		title: input.title,
@@ -6444,11 +6447,13 @@ void app.whenReady().then(async () => {
 	});
 	handle('notes:attach', async (owner: AttachmentOwner, id: string) => {
 		const note = await (await notesStore).read(id);
-		return new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).create(owner, {
+		const attachments = new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR));
+		const text = await attachments.create(owner, {
 			kind: 'text',
 			name: `${note.title || id}.md`,
-			text: note.text,
+			text: withoutNoteImages(note.text),
 		});
+		return [text, ...(await attachments.copyNoteImages(owner, note.text, [text]))];
 	});
 	handle(
 		'notes:link-task',
@@ -6501,6 +6506,7 @@ void app.whenReady().then(async () => {
 					prompt: task.prompt,
 					context: note.text,
 					contextName: `${note.title || id}.md`.slice(0, 200),
+					fromNote: true,
 					start: true,
 					thread: null,
 					alsoProjects: [],

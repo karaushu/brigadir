@@ -9,6 +9,7 @@ import {
 	type ViewUpdate,
 } from '@codemirror/view';
 import { indentLess, indentMore } from '@codemirror/commands';
+import { noteImageAt } from '@brigadir/core';
 import { createMarkdown } from './markdown';
 /**
  * spec/notifications-slack-notes-and-schedules#note-markdown: writing Markdown in a note. A list item, a checkbox `[ ]` and a radio `( )` are lines of the text — the editor
@@ -291,6 +292,14 @@ export function noteMarkdown() {
 // ── the preview ──────────────────────────────────────────────────────────────────────────────────────────────
 /** The note's preview: a line break is a break, as typed; a mark at an item's start is a checkbox or a radio. */
 const previewMarkdown = createMarkdown(true);
+// spec/notifications-slack-notes-and-schedules#note-images: only the note's own images are drawn, filled by `useNoteImages`; any other stays its name.
+const otherImage = previewMarkdown.renderer.rules.image!;
+previewMarkdown.renderer.rules.image = (tokens, index, options, env, self) => {
+	const src = tokens[index]!.attrGet('src') ?? '';
+	if (!noteImageAt(src)) return otherImage(tokens, index, options, env, self);
+	const name = previewMarkdown.utils.escapeHtml(tokens[index]!.content);
+	return `<button type="button" data-note-image="${previewMarkdown.utils.escapeHtml(src)}" aria-label="${name}"><img alt="${name}" draggable="false"></button>`;
+};
 previewMarkdown.core.ruler.push('note_marks', (state) => {
 	for (const token of state.tokens) {
 		if (token.type !== 'inline' || !token.children?.length || !token.map) continue;

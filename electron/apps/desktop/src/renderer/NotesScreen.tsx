@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
 	editedAgo,
 	noteBrief,
+	noteImages,
 	noteTitle,
 	projectColors,
 	t,
@@ -11,6 +12,7 @@ import {
 	type AgentTask,
 	type Locale,
 	type NoteDocument,
+	type NoteImage,
 	type NoteSummary,
 	type Project,
 } from '@brigadir/core';
@@ -38,6 +40,8 @@ import editorStyles from './CodeEditor.module.css';
 import { renderNote, toggleInText } from './note-markdown';
 import { markdownDocumentClass } from './MarkdownPreview';
 import { MarkdownStill } from './MarkdownBlock';
+import { drawnNoteImage, useNoteImages } from './note-images';
+import { ImageViewer } from './ui/ImageViewer';
 import s from './NotesScreen.module.css';
 /** All notes, newest edit first, re-read on every change any window or the agent makes (spec/notifications-slack-notes-and-schedules#notes). */
 export function useNotes(enabled = true) {
@@ -209,6 +213,8 @@ export function NotesBody({
 		chatShortcut = useCommandShortcut()('layout-chat'),
 		[provider, setProvider] = useState<AgentProvider>('claude'),
 		noteRef = useRef<HTMLElement>(null),
+		previewRef = useRef<HTMLDivElement>(null),
+		[viewed, setViewed] = useState<NoteImage | null>(null),
 		bodyRef = useRef<HTMLDivElement>(null),
 		[bodyWidth, setBodyWidth] = useState(0),
 		chatWish = useSurfaceLayout((state) => state.layout.noteChatWidth);
@@ -308,6 +314,24 @@ export function NotesBody({
 		if (choice) await window.brigadir.setNoteProject(id, choice === 'none' ? null : choice);
 	};
 	const doc = note.doc;
+	const html = useMemo(
+		() => (doc && view !== 'code' ? renderNote(note.text) : ''),
+		[doc !== null, view, note.text]
+	);
+	useNoteImages(previewRef, html);
+	// The viewer turns the pages of the note's own pictures; one copied from another note has that note's folder.
+	const viewable = useMemo(
+		() =>
+			noteImages(viewed ? note.text : '')
+				.filter((image) => image.note === viewed?.note)
+				.map(({ id, name }) => ({
+					id,
+					name: name || 'Pasted image',
+					kind: 'image' as const,
+					bytes: 1,
+				})),
+		[viewed, note.text]
+	);
 	const title = doc ? noteTitle(note.text) || t(locale, 'Untitled note') : '';
 	const owner = doc ? project(doc.project) : undefined;
 	const listed = shown.find((item) => item.id === open);
@@ -444,12 +468,16 @@ export function NotesBody({
 										onChange={note.change}
 										onSelection={setSelection}
 										onOpenTask={onOpenTask}
+										onOpenImage={setViewed}
 									/>
 								)}
 								{view !== 'code' && (
 									<div
+										ref={previewRef}
 										className={s.preview}
 										onClickCapture={(event) => {
+											const image = drawnNoteImage(event.target as HTMLElement);
+											if (image) return setViewed(image);
 											const mark = (event.target as HTMLElement).closest<HTMLInputElement>(
 												'input[data-note-line]'
 											);
@@ -470,13 +498,19 @@ export function NotesBody({
 											event.preventDefault();
 											if (match) onOpenTask(match[1]!, match[2]!);
 										}}>
-										<MarkdownStill
-											html={renderNote(note.text)}
-											className={`${markdownDocumentClass} ${s.doc}`}
-										/>
+										<MarkdownStill html={html} className={`${markdownDocumentClass} ${s.doc}`} />
 									</div>
 								)}
 							</div>
+							{viewed && (
+								<ImageViewer
+									task={{ chat: 'note', id: viewed.note }}
+									locale={locale}
+									images={viewable}
+									index={viewable.findIndex((image) => image.id === viewed.id)}
+									close={() => setViewed(null)}
+								/>
+							)}
 							{selection &&
 								createPortal(
 									<div className={editorStyles.annotation}>

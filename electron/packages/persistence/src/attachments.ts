@@ -6,6 +6,7 @@ import {
 	isAttachmentId,
 	isAttachmentIds,
 	isAttachmentInput,
+	noteImages,
 	isPromptAttachment,
 	isChatOwner,
 	type AttachmentHolder,
@@ -130,6 +131,26 @@ export class Attachments {
 			sha256: createHash('sha256').update(bytes).digest('hex'),
 		});
 		return attachment;
+	}
+	/**
+	 * spec/notifications-slack-notes-and-schedules#note-images: the images of a note's `text` copied to `key` beside what it already has (`own`), as
+	 * far as the limits of a prompt allow. One that is gone from the note is left out.
+	 */
+	async copyNoteImages(
+		key: AttachmentHolder,
+		text: string,
+		own: readonly PromptAttachment[]
+	): Promise<PromptAttachment[]> {
+		const copies: PromptAttachment[] = [];
+		let total = own.reduce((sum, item) => sum + item.bytes, 0);
+		for (const image of noteImages(text)) {
+			if (own.length + copies.length >= 10) break;
+			const source = await this.read({ chat: 'note', id: image.note }, image.id).catch(() => null);
+			if (!source || total + source.attachment.bytes > attachmentTotalLimit) continue;
+			copies.push(await this.create(key, source.input));
+			total += source.attachment.bytes;
+		}
+		return copies;
 	}
 	async read(
 		key: AttachmentHolder,

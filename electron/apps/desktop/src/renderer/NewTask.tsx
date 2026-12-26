@@ -678,9 +678,9 @@ export function NewTask({
 				try {
 					const context = note
 						? await window.brigadir.attachNote(owner, note.id)
-						: await window.brigadir.attachSlackConversation(owner, seed!.slack!);
+						: [await window.brigadir.attachSlackConversation(owner, seed!.slack!)];
 					if (mounted.current && revision === loadRevision.current) {
-						attachmentsRef.current = [...attachmentsRef.current, context];
+						attachmentsRef.current = [...attachmentsRef.current, ...context];
 						setAttachments(attachmentsRef.current);
 					}
 				} catch {

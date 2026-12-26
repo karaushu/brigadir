@@ -432,8 +432,8 @@ export type DesktopBridge = {
 	noteProjectMenu(id: string, x: number, y: number): Promise<string | null>;
 	/** A note without a project: the project of the task made from it; null — nothing chosen. */
 	noteTaskProjectMenu(): Promise<string | null>;
-	/** The whole note as a text attachment of the sheet's draft (spec/notifications-slack-notes-and-schedules#notes). */
-	attachNote(owner: AttachmentOwner, id: string): Promise<PromptAttachment>;
+	/** The whole note as a text attachment of the sheet's draft, then its images (spec/notifications-slack-notes-and-schedules#note-images). */
+	attachNote(owner: AttachmentOwner, id: string): Promise<PromptAttachment[]>;
 	/**
 	 * The link back (spec/notifications-slack-notes-and-schedules#notes): the task joins the note's tasks and a Markdown link to it goes under line `after`
 	 * (1-based), or at the end of the note when null.

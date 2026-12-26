@@ -51,6 +51,25 @@
 	list-style: none;
 	margin-left: -22px;
 }
+/* spec/notifications-slack-notes-and-schedules#note-images: the note's picture across the screen at most. */
+.preview [data-note-image] {
+	all: unset;
+	display: block;
+	margin: 4px 0;
+}
+.preview [data-note-image] > img {
+	outline: 1px solid var(--line);
+	outline-offset: -1px;
+	display: block;
+	max-width: 100%;
+	border-radius: 10px;
+}
+.preview [data-note-image][data-failed] {
+	border-radius: 10px;
+	padding: 4px 8px;
+	background: var(--tint);
+	color: var(--fg3);
+}
 /* The text, as typed: the whole screen under the bar, above the keyboard. */
 .field {
 	flex: 1 1 auto;

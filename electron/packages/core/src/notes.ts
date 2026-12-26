@@ -1,4 +1,5 @@
 import { isId, isRecord } from './workspace';
+import type { PromptAttachment } from './attachments';
 /**
  * spec/notifications-slack-notes-and-schedules#notes: a note is a plain Markdown file in `~/.brigadir/notes/<id>.md`; beside it `<id>.json` keeps what the file does
  * not — its project (or none), the tasks made from it and the agent session of its chat. The id never changes: the title
@@ -40,9 +41,37 @@ export function newNoteId(now = Date.now(), random = Math.random) {
 		.toString(36)
 		.padStart(4, '0')}`;
 }
+/**
+ * spec/notifications-slack-notes-and-schedules#note-images: an image pasted into a note is an attachment of that note, and the text holds a plain
+ * Markdown image with its path from the note's file: `![Pasted image](<note>/attachments/<id>/image.png)`.
+ */
+export type NoteImage = { note: string; id: string; name: string };
+export const noteImagePattern =
+	/!\[([^\]\n]*)\]\((note-[\w-]{1,123})\/attachments\/([0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12})\/image\.png\)/g;
+export function noteImageText(note: string, image: Pick<PromptAttachment, 'id' | 'name'>) {
+	const name = image.name.replace(/[[\]\n\r]/g, ' ').trim();
+	return `![${name}](${note}/attachments/${image.id}/image.png)`;
+}
+/** The note's image behind a Markdown image's address; null for any other address, which is never loaded. */
+export function noteImageAt(src: string, name = ''): NoteImage | null {
+	const [match] = `![](${src})`.matchAll(noteImagePattern);
+	return match?.[0].length === src.length + 5 ? { note: match[2]!, id: match[3]!, name } : null;
+}
+/** The images of a text, each once, in its order. */
+export function noteImages(text: string): NoteImage[] {
+	const images = new Map<string, NoteImage>();
+	for (const [, name = '', note = '', id = ''] of text.matchAll(noteImagePattern))
+		if (!images.has(id)) images.set(id, { note, id, name });
+	return [...images.values()];
+}
+/** The text for a task, where the images go along as attachments: each one's name in place of its address. */
+export const withoutNoteImages = (text: string) => text.replace(noteImagePattern, '[$1]');
 /** The first Markdown heading, else the first line with text; without Markdown marks, at most 120 characters. */
 export function noteTitle(text: string): string {
-	const lines = text.split('\n').map((line) => line.trim());
+	const lines = text
+		.replace(noteImagePattern, '')
+		.split('\n')
+		.map((line) => line.trim());
 	const line = lines.find((l) => /^#{1,6}\s+\S/.test(l)) ?? lines.find((l) => l.length > 0) ?? '';
 	const plain = line
 		.replace(/^#{1,6}\s+/, '')
@@ -69,7 +98,7 @@ export function noteBrief(text: string): { checks?: NoteChecks; excerpt?: string
 		fenced = false,
 		open = '',
 		first = '';
-	for (const line of text.split('\n')) {
+	for (const line of text.replace(noteImagePattern, '').split('\n')) {
 		if (/^\s*(```|~~~)/.test(line)) {
 			fenced = !fenced;
 			continue;

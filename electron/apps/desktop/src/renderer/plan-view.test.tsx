@@ -66,6 +66,8 @@ it('draws every block without style attributes, which the phone refuses, and esc
 		decision: 'Q\n* <u>A</u>: a\n- B: b',
 		risks: '[2, 3] <x>: y',
 		rollout: '<x>: a | 10%\nAll | 100%',
+		chart: 'line\n<x>: <b>1</b> | 1\nB: 2 | 2\nC: 0 | 0',
+		tree: '<x>/\n  + <img>: a\n! b',
 	};
 	for (const [kind, text] of Object.entries(blocks)) {
 		const block = parsePlanBlock(`plan-${kind}`, text);

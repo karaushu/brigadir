@@ -221,8 +221,7 @@ import {
 } from './TaskReview';
 import { ReadyRow, SmokeEventRow, SmokeStrip, useSmokeRun } from './SmokeRun';
 import { DesignReviewRow } from './DesignReview';
-import { AnswerDrawing } from './AnswerDrawing';
-import { answerDrawing } from './answer-drawing';
+import { AnswerBlock } from './AnswerDrawing';
 import tableStyles from './answer-table.module.css';
 import styles from './Conversation.module.css';
 const ToolTerminal = lazy(() => import('./ToolTerminal'));
@@ -1636,31 +1635,26 @@ export function Conversation({
 					/>
 				);
 			if (row.kind === 'markdown') {
-				const message = row.id.slice(0, row.id.lastIndexOf('/')),
-					drawing = answerDrawing(row.tokens, locale);
-				return drawing ? (
-					<AnswerDrawing
-						drawing={drawing}
-						message={message}
-						locale={locale}
-						task={task}
-						revision={linkRevision}
-					/>
-				) : (
-					<MarkdownBlock
-						rowId={row.id}
-						message={message}
-						html={row.html}
-						tokens={row.tokens}
-						locale={locale}
-						task={task}
-						revision={linkRevision}
-						className={
-							row.tokens[0]?.type === 'table_open'
-								? `${styles.reply} ${tableStyles.card}`
-								: styles.reply
-						}
-					/>
+				const place = {
+					message: row.id.slice(0, row.id.lastIndexOf('/')),
+					locale,
+					task,
+					revision: linkRevision,
+				};
+				return (
+					<AnswerBlock tokens={row.tokens} {...place}>
+						<MarkdownBlock
+							{...place}
+							rowId={row.id}
+							html={row.html}
+							tokens={row.tokens}
+							className={
+								row.tokens[0]?.type === 'table_open'
+									? `${styles.reply} ${tableStyles.card}`
+									: styles.reply
+							}
+						/>
+					</AnswerBlock>
 				);
 			}
 			if (row.kind === 'message')

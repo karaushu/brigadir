@@ -28,7 +28,7 @@ import type {
 	ToolRow,
 	ThoughtRow,
 } from '../../renderer/conversation-rows';
-import { answerDrawing } from '../../renderer/answer-drawing';
+import { useAnswerDrawing } from '../../renderer/answer-drawing';
 import tableStyles from '../../renderer/answer-table.module.css';
 import { DrawingCard } from '../../renderer/ui/DrawingCard';
 import { StatusIcon } from '../../renderer/ui/Controls';
@@ -350,7 +350,7 @@ function EventLine({
 /** A block of the answer: a drawing (spec/chat#answer-drawings) and a table (spec/chat#answer-tables) as cards, the rest as text. */
 function AnswerBlock({ row, locale }: { row: MarkdownRow; locale: Locale }) {
 	const id = useId(),
-		drawing = answerDrawing(row.tokens, locale);
+		drawing = useAnswerDrawing(row.tokens, locale);
 	if (drawing)
 		return (
 			<DrawingCard data-answer-drawing title={drawing.title}>

@@ -33,7 +33,16 @@ export type PlanVisual =
 			options: { label: string; note: string; recommended: boolean }[];
 	  }
 	| { kind: 'risks'; risks: { title: string; note: string; chance: Level; harm: Level }[] }
-	| { kind: 'rollout'; stages: { label: string; note: string; percent: number }[] };
+	| { kind: 'rollout'; stages: { label: string; note: string; percent: number }[] }
+	| { kind: 'chart'; line: boolean; points: { label: string; value: string; amount: number }[] }
+	| { kind: 'tree'; nodes: PlanTreeNode[] };
+export type PlanTreeNode = {
+	name: string;
+	note: string;
+	mark: PlanMark;
+	folder: boolean;
+	children: PlanTreeNode[];
+};
 type Level = 1 | 2 | 3;
 export const planBlockKinds = [
 	'compare',
@@ -44,6 +53,8 @@ export const planBlockKinds = [
 	'decision',
 	'risks',
 	'rollout',
+	'chart',
+	'tree',
 ] as const satisfies readonly PlanVisual['kind'][];
 
 const limit = 400,
@@ -66,11 +77,12 @@ function marked(line: string): { mark: PlanMark; text: string } {
 }
 
 /** `Now, by hand: 2 h | 120`: the number after `|` sets the bar's length. */
+function measured(line: string) {
+	const match = /^(.*?):\s+(.+?)\s*\|\s*(\d+(?:\.\d+)?)$/.exec(line);
+	return match && { label: match[1]!.trim(), value: match[2]!.trim(), amount: Number(match[3]) };
+}
 function compare(lines: string[]): PlanVisual | null {
-	const rows = lines.map((line) => {
-		const match = /^(.*?):\s+(.+?)\s*\|\s*(\d+(?:\.\d+)?)$/.exec(line);
-		return match && { label: match[1]!.trim(), value: match[2]!.trim(), amount: Number(match[3]) };
-	});
+	const rows = lines.map(measured);
 	return rows.length >= 2 && rows.length <= 6 && rows.every((row) => row !== null && row.label)
 		? rows.some((row) => row!.amount > 0)
 			? { kind: 'compare', rows: rows.map((row) => row!) }
@@ -221,6 +233,38 @@ function rollout(lines: string[]): PlanVisual | null {
 		? { kind: 'rollout', stages: stages.map((stage) => stage!) }
 		: null;
 }
+/** The rows of `compare`, more of them; a first line `line` joins the points of a trend, otherwise they are bars. */
+function chart(lines: string[]): PlanVisual | null {
+	const line = lines[0] === 'line',
+		points = (line ? lines.slice(1) : lines).map(measured);
+	return points.length >= (line ? 3 : 2) &&
+		points.length <= (line ? 40 : 15) &&
+		points.every((point) => point?.label) &&
+		points.some((point) => point!.amount > 0)
+		? { kind: 'chart', line, points: points.map((point) => point!) }
+		: null;
+}
+/** Folders and files by indentation: `src/`, under it `+ cart.ts: totals`. The bars of `tree` output are read as indentation. */
+function tree(source: string[]): PlanVisual | null {
+	const nodes: PlanTreeNode[] = [],
+		open: { indent: number; node: PlanTreeNode }[] = [];
+	for (const raw of source) {
+		const [, lead, rest] = /^([\s│├└─|`]*)(.*)$/.exec(raw.replace(/\t/g, '  '))!,
+			{ mark, text } = marked(rest!),
+			{ name, note } = named(text),
+			indent = lead!.length;
+		if (!name) return null;
+		while (open.length && open.at(-1)!.indent >= indent) open.pop();
+		const node: PlanTreeNode = { name, note, mark, folder: name.endsWith('/'), children: [] },
+			parent = open.at(-1)?.node;
+		if (parent) parent.folder = true;
+		(parent?.children ?? nodes).push(node);
+		open.push({ indent, node });
+	}
+	return source.length >= 2 && source.length <= 60 && open.length <= 8
+		? { kind: 'tree', nodes }
+		: null;
+}
 const parsers: Record<PlanVisual['kind'], (lines: string[], raw: string[]) => PlanVisual | null> = {
 	compare,
 	flow,
@@ -230,6 +274,8 @@ const parsers: Record<PlanVisual['kind'], (lines: string[], raw: string[]) => Pl
 	decision,
 	risks,
 	rollout,
+	chart,
+	tree: (_lines, raw) => tree(raw),
 };
 const fenceName = /^plan-([a-z]+)(?:\s+(.*))?$/;
 /** The title after the block's name (` ```plan-map Payment path `); empty when there is none. */

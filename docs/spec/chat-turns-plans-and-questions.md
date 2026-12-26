@@ -68,7 +68,7 @@ While a turn runs, the last row of the log is a status line, for example `⟳ Wo
 <a id="turn-footer"></a>
 ### Turn footer
 
-Each completed turn ends with a footer: the state glyph and `Done · 1 min 4 s` (or `Plan sent back` / `Interrupted` / `Error`) in 11.5 tabular `--fg3`, an optional background chip, and **changed-file chips** with `+N −M` (20 px `--tint` capsules, mono 11). `Copy response` and `Turn actions` (`…`) stand at the right end of the first line.
+Each completed turn ends with a footer: the state glyph and `Done · 1 min 4 s` (or `Plan sent back` / `Interrupted` / `Error`) in 11.5 tabular `--fg3`, the count of [hidden calls](chat.md#calls-in-chat) when there are any, an optional background chip, and **changed-file chips** with `+N −M` (20 px `--tint` capsules, mono 11). `Copy response` and `Turn actions` (`…`) stand at the right end of the first line.
 
 - **`Plan sent back`** ends a turn whose plan for approval went back for revision — plan chat, `Plan further`, `Send edits`, a plan review's findings or `Fix N` reject the request with its reject option and the agent ends the turn (`turn.completed` `cancelled`). It is the normal end of a planning turn: the `Turns` panel shows it with the done glyph, and the task's status after it is not `interrupted`. `Interrupted` stays for a turn the person stopped or that a host restart cut off.
 - Chips come from the turn's **snapshot checkpoints**, not from parsing tool calls (see [Diff and review](diff-and-review.md)). They are the real delta of the turn, including changes made through the terminal (`sed`, code generators). `activity:turn-changes` (`readTurnChanges`) returns at most 200 files plus `total`.

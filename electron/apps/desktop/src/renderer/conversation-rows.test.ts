@@ -4,7 +4,7 @@ import type { DisplayRow } from './conversation-rows';
 vi.mock('./ToolTerminal', () => ({ default: () => null }));
 const { displayRows, conversationSearchText, arbiterRuling, arbiterRoundEnded } =
 	await import('./Conversation');
-const { displayProjector, rowMoment } = await import('./conversation-rows');
+const { displayProjector, rowMoment, withoutCalls } = await import('./conversation-rows');
 const record = (seq: number, event: SessionEvent): EventRecord => ({
 	schemaVersion: 1,
 	seq,
@@ -485,4 +485,44 @@ it('gives every row its moment; a plan that changes in place starts no day (spec
 			row.kind === 'day' ? row.day : row.kind
 		)
 	).toEqual(['2026-12-25', 'message', 'event', 'markdown', '2026-12-26', 'markdown']);
+});
+it('leaves out calls and thoughts by the choice, keeps text and what the person was led to (spec/chat#calls-in-chat)', () => {
+	const call = (id: string, status: string) => ({
+		kind: 'tool.changed',
+		patch: { id, title: id, status },
+	});
+	const say = (role: string, messageId: string) => ({
+		kind: 'message.delta',
+		role,
+		messageId,
+		content: { kind: 'text', text: messageId },
+	});
+	const rows = displayRows(
+		(
+			[
+				{ kind: 'turn.started', text: 'Go' },
+				say('thought', 'hm'),
+				call('read', 'completed'),
+				call('test', 'failed'),
+				say('assistant', 'text'),
+				call('edit', 'completed'),
+				{ kind: 'turn.completed', reason: 'end_turn' },
+			] as unknown as SessionEvent[]
+		).map((event, index) => record(index + 1, event))
+	);
+	const kinds = (list: DisplayRow[]) =>
+		list.map((row) => (row.kind === 'tool' ? row.tool.id : row.kind));
+	expect(withoutCalls(rows, 'all')).toBe(rows);
+	const errors = withoutCalls(rows, 'errors');
+	expect(kinds(errors)).toEqual(['message', 'test', 'markdown', 'event']);
+	expect(errors[1]).toMatchObject({ plate: true });
+	expect(withoutCalls(rows, 'errors')[1]).toBe(errors[1]);
+	expect(kinds(withoutCalls(rows, 'none'))).toEqual(['message', 'markdown', 'event']);
+	const edit = rows.find((row) => row.kind === 'tool' && row.tool.id === 'edit')!;
+	expect(kinds(withoutCalls(rows, 'none', new Set([edit.id])))).toEqual([
+		'message',
+		'markdown',
+		'edit',
+		'event',
+	]);
 });

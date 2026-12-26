@@ -70,6 +70,8 @@ import {
 } from '@brigadir/core';
 import { relayToLoopback } from '@brigadir/remote';
 import {
+	chatCallChoices,
+	chatCallNames,
 	pullRequestLink,
 	settingEdit,
 	settingLocation,
@@ -3792,6 +3794,29 @@ function taskColumnsItems(
 	}));
 }
 
+/** spec/chat#calls-in-chat: View ▸ Calls in chat — the Settings choice itself, as radios. */
+function chatCallsItems(
+	locale: ReturnType<typeof currentLocale>
+): Electron.MenuItemConstructorOptions[] {
+	return chatCallChoices.map((value) => ({
+		id: `chat-calls-${value}`,
+		type: 'radio' as const,
+		label: t(locale, chatCallNames[value]),
+		checked: appliedSettings.chatCalls === value,
+		click: () => {
+			if (appliedSettings.chatCalls === value) return;
+			void settings.save({ ...appliedSettings, chatCalls: value }).then(
+				(saved) => {
+					appliedSettings = saved;
+					publishAppearance();
+					rebuildMenu?.();
+				},
+				() => rebuildMenu?.()
+			);
+		},
+	}));
+}
+
 async function recentFailure(path?: string) {
 	if (quitRequested) return;
 	const options: Electron.MessageBoxOptions = {
@@ -3910,6 +3935,7 @@ function machineAppearance(): MachineAppearance {
 		locale: currentLocale(),
 		toolbarLabels: appliedSettings.toolbarLabels,
 		taskColumns: appliedSettings.taskColumns,
+		chatCalls: appliedSettings.chatCalls,
 		interfaceFont: structuredClone(appliedSettings.interfaceFont),
 		chatFont: structuredClone(appliedSettings.chatFont),
 		typography: structuredClone(appliedSettings.typography),
@@ -4777,6 +4803,7 @@ void app.whenReady().then(async () => {
 			modulesChanged = !sameModules(value.modules, appliedSettings.modules),
 			authorChanged = value.editor.lineAuthor !== appliedSettings.editor.lineAuthor,
 			columnsChanged = value.taskColumns !== appliedSettings.taskColumns,
+			callsChanged = value.chatCalls !== appliedSettings.chatCalls,
 			slackChanged = value.modules.slack !== appliedSettings.modules.slack,
 			todoChanged = value.modules.todo !== appliedSettings.modules.todo,
 			remoteChanged =
@@ -4810,7 +4837,8 @@ void app.whenReady().then(async () => {
 			void todoLinks.check().catch(() => {});
 		}
 		if (modulesChanged) for (const listener of chatModuleListeners) listener();
-		if (keymapChanged || modulesChanged || authorChanged || columnsChanged) rebuildMenu?.();
+		if (keymapChanged || modulesChanged || authorChanged || columnsChanged || callsChanged)
+			rebuildMenu?.();
 		if (keymapChanged || modulesChanged) syncVoiceShortcut();
 		if (!saved.modules.browser) browsers.close();
 		// spec/voice#voice-module: off ends the session and closes the voice window and its transport, without a restart.
@@ -9417,6 +9445,11 @@ void app.whenReady().then(async () => {
 													{ type: 'separator' as const },
 													...layoutItems(commands('Layout')),
 												],
+											},
+											{
+												label: t(locale, 'Calls in chat'),
+												...menuIcon(appMenuIcons['chat-calls']),
+												submenu: chatCallsItems(locale),
 											},
 											{
 												label: t(locale, 'Editor groups'),

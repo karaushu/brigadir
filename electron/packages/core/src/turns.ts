@@ -1,5 +1,5 @@
 import { promptDisplayText } from './prompt-tokens';
-import { activityRows } from './activity';
+import { activityRows, type ActivityRow } from './activity';
 import type { EventRecord } from './session';
 import type { ChangeRange } from './changes';
 import { isPlanApproval, planRejectOption } from './plan-approval';
@@ -149,11 +149,12 @@ export function turnSummarizer() {
 }
 
 /** Copy the same assistant blocks the transcript displays, within one turn only. */
-export function turnResponse(records: readonly EventRecord[], seq: number): string {
+/** The log rows of one turn, from its start to whatever ended it. */
+export function turnRows(records: readonly EventRecord[], seq: number): ActivityRow[] {
 	const start = records.findIndex(
 		(record) => record.seq === seq && record.event.kind === 'turn.started'
 	);
-	if (start < 0) return '';
+	if (start < 0) return [];
 	let end = start + 1;
 	while (
 		end < records.length &&
@@ -162,7 +163,10 @@ export function turnResponse(records: readonly EventRecord[], seq: number): stri
 		)
 	)
 		end++;
-	return activityRows(records.slice(start, end))
+	return activityRows(records.slice(start, end));
+}
+export function turnResponse(records: readonly EventRecord[], seq: number): string {
+	return turnRows(records, seq)
 		.flatMap((row) => (row.kind === 'message' && row.role === 'assistant' ? [row.text] : []))
 		.join('\n\n');
 }

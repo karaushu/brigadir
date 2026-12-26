@@ -1747,6 +1747,14 @@ const uk = {
 	'How to install': 'Як встановити',
 	Check: 'Перевірити',
 	'Task layout': 'Макет задачі',
+	// spec/chat#calls-in-chat: which tool calls the chat shows — Settings ▸ Appearance, View, and the turn footer's list.
+	'Calls in chat': 'Виклики в чаті',
+	'Show all (calls)': 'Показувати всі',
+	'Errors only': 'Лише помилки',
+	'Hide all (calls)': 'Сховати всі',
+	'All tool calls and thoughts.': 'Усі виклики інструментів і думки.',
+	'The agent’s text and failed calls.': 'Текст агента й невдалі виклики.',
+	'Only the agent’s text.': 'Лише текст агента.',
 	'Two columns': 'Два стовпці',
 	'Three columns': 'Три стовпці',
 	// spec/task-window-workspace#two-columns: the layout choice — Layout ▾, Settings ▸ Appearance, the intro — and the pinned Chat tab of two columns.
@@ -6671,6 +6679,8 @@ const english: Partial<Record<MessageKey, string>> = {
 	'No worktrees to remove': 'No worktrees to remove',
 	'Development server': 'Development server',
 	'Show all (layout)': 'Show all',
+	'Show all (calls)': 'Show all',
+	'Hide all (calls)': 'Hide all',
 	'System (settings)': 'System',
 	'agent (tab)': 'agent',
 	'will click {target}': 'click {target}',
@@ -7260,6 +7270,11 @@ export function toolCallCount(locale: Locale, count: number): string {
 			? { one: 'виклик', few: 'виклики', many: 'викликів', other: 'виклику' }
 			: { one: 'tool call', few: 'tool calls', many: 'tool calls', other: 'tool calls' };
 	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
+}
+/** spec/chat#calls-in-chat: the turn footer's count — «сховано 31 виклик», `31 tool calls hidden`. */
+export function hiddenCallCount(locale: Locale, count: number): string {
+	const calls = toolCallCount(locale, count);
+	return locale === 'uk' ? `сховано ${calls}` : `${calls} hidden`;
 }
 /** spec/chat#tool-groups: failed calls in a tool group — «1 помилка», «2 помилки», «5 помилок». */
 export function toolErrorCount(locale: Locale, count: number): string {

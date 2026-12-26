@@ -116,6 +116,7 @@ it('never enables Add to queue and Submit together: both are ⌘↩ (spec/compos
 		.filter((command) => command.group === 'View')
 		.map((command) => command.id);
 	expect(view.indexOf('composer-queue')).toBe(view.indexOf('cancel') + 1);
+	expect(view.indexOf('composer-quick')).toBe(view.indexOf('cancel') + 2);
 	const keys = ['composerQueue', 'review', 'permission', 'question', 'comment'] as const;
 	for (let mask = 0; mask < 1 << keys.length; mask++) {
 		const context: MenuContext = {

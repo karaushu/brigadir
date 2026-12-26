@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
+	answerFiles,
 	isQuickAskRequest,
+	isTaskQuestionRequest,
+	taskQuestionPrompt,
 	quickAskChangedLabel,
 	quickAskDiffText,
 	quickAskPrompt,
@@ -555,5 +558,51 @@ describe('what a Slack side agent may run (spec/notifications-slack-notes-and-sc
 		});
 		expect(any).toContain('work out which one is meant');
 		expect(any).toContain('- b2c — /w/b2c');
+	});
+});
+
+describe('spec/composer-steering-queue-and-ghost#task-question', () => {
+	const request = {
+		id: '0b9f6f0e-3c1c-4d5e-9a57-0d6f5a3c2b11',
+		question: 'Why?',
+		quote: null,
+		language: 'uk',
+	};
+	it('accepts a question with or without a quote, within the limits', () => {
+		expect(isTaskQuestionRequest(request)).toBe(true);
+		expect(isTaskQuestionRequest({ ...request, quote: 'text' })).toBe(true);
+		expect(isTaskQuestionRequest({ ...request, quote: 'x'.repeat(8001) })).toBe(false);
+		expect(isTaskQuestionRequest({ ...request, question: ' ' })).toBe(false);
+		expect(isTaskQuestionRequest({ ...request, language: 'de' })).toBe(false);
+	});
+	it('passes the conversation only without a fork and keeps the agent to answering', () => {
+		const forked = taskQuestionPrompt({ question: 'Why?', quote: 'the old way', language: 'uk' });
+		expect(forked).toContain('in Ukrainian');
+		expect(forked).toContain('Do not change any files');
+		expect(forked).toContain('the old way');
+		expect(forked).not.toContain('conversation so far');
+		const fresh = taskQuestionPrompt({
+			question: 'Why?',
+			quote: null,
+			language: 'en',
+			context: { title: 'Refunds', journal: 'User: add refunds' },
+		});
+		expect(fresh).toContain('Task: Refunds');
+		expect(fresh).toContain('User: add refunds');
+		const more = taskQuestionPrompt({
+			question: 'And then?',
+			quote: null,
+			language: 'en',
+			followUp: true,
+		});
+		expect(more).toContain('change nothing');
+		expect(more).toContain('Question: And then?');
+	});
+	it('takes the places an answer names, each once, not those in code blocks', () => {
+		expect(
+			answerFiles(
+				'See `src/refund.ts:48` and `client-v2.ts:12-20`, again `src/refund.ts:48`.\n```ts\n`a.ts:1`\n```\n`refund()` `../x.ts:3` `plain.ts`'
+			)
+		).toEqual(['src/refund.ts:48', 'client-v2.ts:12']);
 	});
 });

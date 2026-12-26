@@ -52,7 +52,7 @@ Why the overlay: a fixed strip under the log cut the conversation with a hard li
 
 - All controls are size M (28) with its radius, 8: attach, the capsule's chips, context ring, Send/Stop. Padding `6px 10px 10px`, 4 px apart; Stop and Send 6 px apart. The row has `flex-wrap: nowrap` and never wraps; the capsule [squeezes](#capsule-squeeze) instead.
 - Attach is an `IconButton` with the 15 px `paperclip` glyph, labelled **Attach files**, title **Up to 10 files, 8 MB total. Images up to 4 MB.**
-- Send and Stop are M 28 squares (Send glyph 13, Stop 11). Idle: Send only. While the agent works: Stop is primary while the field is empty; with text, Stop turns neutral (`--tint2`) and Send stands beside it (with steering, Send offers **Send now** / **To the queue**; see [steering](composer-steering-queue-and-ghost.md)).
+- Send and Stop are M 28 squares (Send glyph 13, Stop 11). Idle: Send only. While the agent works: Stop is primary while the field is empty; with text, Stop turns neutral (`--tint2`) and Send stands beside it (a chevron beside it opens the ways to send; see [the Send menu](composer-steering-queue-and-ghost.md#composer-during-turn)).
 - Send is disabled while a rate limit is active, the draft is not loaded yet, the agent is not connected and not idle, the text and attachments are empty, a command is being sent, or the session is resuming.
 
 <a id="environment-footer"></a>
@@ -176,6 +176,7 @@ unless it has a budget: then it reads `0 tokens`, so the budget popup is within 
 | `↩` | send (into the running turn when steering applies); picks a menu item instead while the `@` / `/` menu has items |
 | `⇧↩` | new line, or [continues a list/quote](#formatting) |
 | `⌘↩` (View ▸ Add to queue) | queue while the agent works |
+| `⌥↩` (View ▸ Quick question) | [ask beside the chat](composer-steering-queue-and-ghost.md#task-question) |
 | ⇧⇥ | [next agent mode](#mode-cycle) |
 | `⌘L` (View ▸ Focus composer) | focus the composer |
 | `⌥⌘↑` / `⌥⌘↓` | previous/next turn, also from the composer |

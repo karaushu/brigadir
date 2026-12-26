@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { withPlatformKeys, formatAccelerator, t, type Locale } from '@brigadir/core';
-import { Button } from './ui/Controls';
+import { SplitButton, Button } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { MenuItem, MenuPopover } from './ui/Popover';
 import styles from './ComposerSend.module.css';
@@ -19,9 +19,14 @@ type Props = {
 	onStop(): void;
 	onSendNow(): void;
 	onQueue(): void;
+	/** spec/composer-steering-queue-and-ghost#task-question: asks the text beside the chat; without it Send has no menu while the agent is idle. */
+	onQuick?: (() => void) | undefined;
+	quickDisabled?: boolean;
+	quickShortcut?: string | undefined;
 };
 /** The island's right end (spec/composer#island, spec/composer-steering-queue-and-ghost#steering-hold): Stop while the agent works, Send once there is something to send; while a turn runs
- *  with steering Stop steps back to secondary and Send's right click or long press offers «Send now» and «To the queue». */
+ *  with steering Stop steps back to secondary. The chevron beside Send — its right click and long press too — opens the ways to send:
+ *  into the turn, to the queue, or as a quick question beside the chat. */
 export function ComposerSend({
 	locale,
 	busy,
@@ -35,31 +40,66 @@ export function ComposerSend({
 	onStop,
 	onSendNow,
 	onQueue,
+	onQuick,
+	quickDisabled = false,
+	quickShortcut,
 }: Props) {
 	const [open, setOpen] = useState<false | 'keyboard' | 'pointer'>(false),
 		id = useId();
-	const sendButton = useRef<HTMLButtonElement>(null);
+	const sendButton = useRef<HTMLButtonElement>(null),
+		chevron = useRef<HTMLButtonElement>(null);
 	const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; opened: boolean }>({
 		timer: null,
 		opened: false,
 	});
-	const offered = busy && steers && filled && !sendDisabled;
+	const steered = busy && steers,
+		quick = Boolean(onQuick) && filled;
+	const offered = quick || (steered && filled && !sendDisabled);
 	const queueKey = queueShortcut ? formatAccelerator(queueShortcut) : '';
+	const aria = (shortcut: string | undefined) => shortcut?.replace('CmdOrCtrl', 'Meta');
 	const items = [
-		{
-			label: t(locale, 'Send now'),
-			detail: t(locale, 'The agent sees it at its next step'),
-			key: formatAccelerator('Enter'),
-			icon: 'send-now' as const,
-			run: onSendNow,
-		},
-		{
-			label: t(locale, 'To the queue'),
-			detail: t(locale, 'Waits until the agent finishes'),
-			key: queueKey,
-			icon: 'clock' as const,
-			run: onQueue,
-		},
+		...(busy && !steers && !interruptible
+			? []
+			: [
+					{
+						label: t(locale, busy ? 'Send now' : 'Send'),
+						detail: steered ? t(locale, 'The agent sees it at its next step') : undefined,
+						key: formatAccelerator('Enter'),
+						shortcut: 'Enter',
+						icon: 'send-now' as const,
+						disabled: sendDisabled,
+						run: onSendNow,
+					},
+				]),
+		...(busy && !interruptible
+			? [
+					{
+						label: t(locale, 'Add to queue'),
+						detail: t(locale, 'Waits until the agent finishes'),
+						key: steers ? queueKey : formatAccelerator('Enter'),
+						shortcut: steers ? aria(queueShortcut) : 'Enter',
+						icon: 'clock' as const,
+						disabled: sendDisabled,
+						run: steers ? onQueue : onSendNow,
+					},
+				]
+			: []),
+		...(quick
+			? [
+					{
+						label: t(locale, 'Quick question'),
+						detail: t(
+							locale,
+							busy ? 'The agent keeps working' : 'The answer stays out of the chat'
+						),
+						key: quickShortcut ? formatAccelerator(quickShortcut) : '',
+						shortcut: aria(quickShortcut),
+						icon: 'comment' as const,
+						disabled: quickDisabled,
+						run: onQuick!,
+					},
+				]
+			: []),
 	];
 	function show(keyboard: boolean) {
 		if (offered) setOpen(keyboard ? 'keyboard' : 'pointer');
@@ -99,18 +139,27 @@ export function ComposerSend({
 				</Button>
 			)}
 			{(!busy || filled) && (
-				<Button
+				<SplitButton
 					ref={sendButton}
 					size="m"
-					className={styles.button}
+					className={styles.main ?? ''}
 					aria-label={t(locale, busy && !steers && !interruptible ? 'Add to queue' : 'Send')}
 					title={sendTitle}
 					appearance="primary"
 					type="submit"
 					disabled={sendDisabled}
-					aria-haspopup={offered ? 'menu' : undefined}
-					aria-expanded={offered ? !!open : undefined}
-					aria-controls={open ? id : undefined}
+					second={
+						quick
+							? {
+									label: t(locale, 'Ways to send'),
+									ref: chevron,
+									disabled: false,
+									expanded: !!open,
+									// A click with the keyboard has no pointer: the menu then starts on its first item.
+									onClick: () => setOpen(open ? false : 'keyboard'),
+								}
+							: undefined
+					}
 					onContextMenu={(event) => {
 						if (!offered) return;
 						event.preventDefault();
@@ -145,33 +194,28 @@ export function ComposerSend({
 						}
 					}}>
 					<Glyph name="send" size={13} />
-				</Button>
+				</SplitButton>
 			)}
 			{offered && (
 				<MenuPopover
 					id={id}
 					open={!!open}
 					onClose={() => setOpen(false)}
-					anchor={sendButton}
+					anchor={quick ? chevron : sendButton}
 					side="top"
 					align="end"
 					width={318}
 					label={t(locale, 'Send')}
 					locale={locale}
 					initialFocus={open === 'pointer' ? (popover) => popover : undefined}>
-					{items.map((item, index) => (
+					{items.map((item) => (
 						<MenuItem
 							key={item.icon}
 							icon={<Glyph name={item.icon} size={14} />}
 							description={item.detail}
 							kbd={item.key || undefined}
-							keyshortcuts={
-								index === 0
-									? 'Enter'
-									: queueShortcut
-										? queueShortcut.replace('CmdOrCtrl', 'Meta')
-										: undefined
-							}
+							keyshortcuts={item.shortcut}
+							disabled={item.disabled}
 							onSelect={item.run}>
 							{item.label}
 						</MenuItem>

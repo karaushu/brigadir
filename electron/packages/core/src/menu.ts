@@ -37,6 +37,7 @@ export const menuContextKeys = [
 	'markdown',
 	'markdownPreview',
 	'composerQueue',
+	'composerQuick',
 	'pullRequests',
 	'askAgent',
 	'archivable',
@@ -347,6 +348,8 @@ export const menuCommands: readonly Command[] = [
 	// spec/composer-steering-queue-and-ghost#steering-hold: ⌘↩ in the task composer while the agent works queues the message; ↩ sends it into the running turn.
 	// Only with the composer focused, so it never shares ⌘↩ with Submit (review, permission, question, comment).
 	workspace('View', 'Add to queue', 'composer-queue', 'CmdOrCtrl+Enter', 'composerQueue'),
+	// spec/composer-steering-queue-and-ghost#task-question: a question beside the task's chat, from its composer.
+	workspace('View', 'Quick question', 'composer-quick', 'Alt+Enter', 'composerQuick'),
 	...(
 		[
 			['Turns', 'turns', 'CmdOrCtrl+Shift+U'],
@@ -557,6 +560,7 @@ export const menuCommandIcons: Readonly<Record<string, MenuIcon>> = {
 	'branch-cleanup': 'pr-branch',
 	cancel: 'stop',
 	'composer-queue': 'clock',
+	'composer-quick': 'comment',
 	turns: 'list',
 	'pull-requests': 'pr-branch',
 	browser: 'browser',
@@ -599,6 +603,7 @@ export function menuCommandEnabled(command: Command, context: MenuContext, brows
 			'save',
 			'composerMode',
 			'composerQueue',
+			'composerQuick',
 			'composerFormat',
 			'pullRequests',
 		].includes(command.when)

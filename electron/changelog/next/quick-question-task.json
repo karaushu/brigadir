@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "comment",
+	"en": {
+		"title": "Quick question beside the chat",
+		"text": "Ask about the task from the menu beside Send or from a selection. The answer opens over the chat while the agent keeps working."
+	},
+	"uk": {
+		"title": "Швидке питання поруч із чатом",
+		"text": "Спитай про задачу з меню біля «Надіслати» або з виділеного тексту. Відповідь відкриється над чатом, а агент працюватиме далі."
+	}
+}

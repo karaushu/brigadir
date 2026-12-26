@@ -141,6 +141,23 @@ describe('spec/chat#context-menu Reply with quote', () => {
 		expect(shown).toMatchObject({ selection: false, quote: true });
 		expect(quoted).toEqual([]);
 	});
+	it('hands the selection to a quick question, not to the quote', async () => {
+		select('refund limit');
+		action = 'quick';
+		const asked: string[] = [],
+			quoted: string[] = [];
+		await openChatMenu(
+			event(node(null)) as unknown as MouseEvent,
+			null,
+			() => null,
+			() => {},
+			(text) => void quoted.push(text),
+			(text) => void asked.push(text)
+		);
+		expect(shown).toMatchObject({ selection: true, quick: true });
+		expect(asked).toEqual(['refund limit']);
+		expect(quoted).toEqual([]);
+	});
 	it('runs only the chosen action: Copy message does not quote', async () => {
 		select('picked');
 		const quoted: string[] = [];

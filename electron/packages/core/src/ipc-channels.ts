@@ -89,7 +89,7 @@ import {
 import { isQuotaWatch } from './quota';
 import { isLiveAgentRef } from './live-agents';
 import { isLaunchConflictChoice } from './scope-locks';
-import { isQuickAskRequest, isQuickAskId } from './quick-ask';
+import { isQuickAskRequest, isQuickAskId, isTaskQuestionRequest } from './quick-ask';
 import { isFileId, isRepoFolderId, editorByteLimit } from './files';
 import {
 	isPRDraftInput,
@@ -1290,6 +1290,13 @@ export const ipcTable = {
 		class: 'remote',
 		arity: 2,
 		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isQuickAskRequest(a[1]),
+	},
+	askTaskQuestion: {
+		kind: 'invoke',
+		channel: 'quick:ask-task',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isTaskQuestionRequest(a[1]),
 	},
 	askQuickFollowUp: {
 		kind: 'invoke',

@@ -5,6 +5,7 @@ import {
 	useRef,
 	useState,
 	type KeyboardEvent as ReactKeyboardEvent,
+	type ReactNode,
 } from 'react';
 import {
 	modelDisplayName,
@@ -74,7 +75,7 @@ function segments(answer: string): Segment[] {
 	if (at < answer.length) out.push({ kind: 'markdown', text: answer.slice(at) });
 	return out;
 }
-function Markdown({
+export function QuickMarkdown({
 	text,
 	id,
 	task,
@@ -485,7 +486,6 @@ function Turn({
 	onViewDiff(file: QuickAskFile, range: ChangeRange): void;
 	onRetry(): void;
 }) {
-	const now = useSecondTick(turn.status === 'writing' || turn.status === 'starting');
 	const parts = useMemo(() => segments(turn.answer), [turn.answer]);
 	// The lines each suggestion replaces, as they were when the answer ended: «Apply» needs them unchanged.
 	const baseline = useRef<Record<number, string | null>>({});
@@ -520,7 +520,7 @@ function Turn({
 					<strong>{t(locale, 'Agent')}</strong>
 					{parts.map((part, at) =>
 						part.kind === 'markdown' ? (
-							<Markdown
+							<QuickMarkdown
 								key={at}
 								text={part.text}
 								id={`quick:${thread.id}:${index}:${at}`}
@@ -561,15 +561,7 @@ function Turn({
 						/>
 					))}
 					{turn.error ? (
-						<div className={styles.error} data-quick-error={turn.error.quota ? 'limit' : 'error'}>
-							<p>
-								{t(locale, 'The agent did not answer: {reason}.').replace(
-									'{reason}',
-									turn.error.quota
-										? t(locale, 'the subscription limit is used up')
-										: agentFailure(locale, turn.error.message).replace(/\.$/, '')
-								)}
-							</p>
+						<QuickError turn={turn} locale={locale}>
 							{retry && (
 								<div className={styles.retry} data-size="s">
 									{retry.agent && retry.limit !== undefined && (
@@ -599,34 +591,79 @@ function Turn({
 							{retry?.agent && !retry.other && (
 								<small className={styles.pick}>{t(locale, 'Pick another model below.')}</small>
 							)}
-						</div>
-					) : turn.status === 'done' ? (
-						<p className={styles.status}>
-							{provider} · {formatDuration(locale, turn.milliseconds ?? 0)}
-							{turn.stopped ? ` · ${t(locale, 'The answer was stopped')}` : ''}
-						</p>
+						</QuickError>
 					) : (
-						<p className={styles.status} data-size="s">
-							<span className={styles.dot} />
-							{installLabel(locale, turn.installing) ??
-								t(locale, turn.status === 'starting' ? 'Starting' : 'Writing')}{' '}
-							· {formatDuration(locale, Math.max(0, now - turn.startedAt))}
-							{turn.tool ? ` · ${turn.tool}` : ''}
-							<span className={styles.grow} />
-							<Button
-								size="s"
-								variant="ghost"
-								onClick={() => {
-									void window.brigadir.stopQuickQuestion(thread.id).catch(() => {});
-								}}>
-								<Glyph name="stop" size={12} />
-								{t(locale, 'Stop')}
-							</Button>
-						</p>
+						<QuickStatus id={thread.id} turn={turn} provider={provider} locale={locale} />
 					)}
 				</div>
 			</article>
 		</>
+	);
+}
+/** Why a turn has no answer; `children` — its way on. */
+export function QuickError({
+	turn,
+	locale,
+	children,
+}: {
+	turn: QuickTurn;
+	locale: Locale;
+	children?: ReactNode;
+}) {
+	if (!turn.error) return null;
+	return (
+		<div className={styles.error} data-quick-error={turn.error.quota ? 'limit' : 'error'}>
+			<p>
+				{t(locale, 'The agent did not answer: {reason}.').replace(
+					'{reason}',
+					turn.error.quota
+						? t(locale, 'the subscription limit is used up')
+						: agentFailure(locale, turn.error.message).replace(/\.$/, '')
+				)}
+			</p>
+			{children}
+		</div>
+	);
+}
+/** The line under an answer: who answered and how long it took, or what the agent does now with Stop. */
+export function QuickStatus({
+	id,
+	turn,
+	provider,
+	locale,
+}: {
+	id: string;
+	turn: QuickTurn;
+	provider: string;
+	locale: Locale;
+}) {
+	const running = turn.status === 'writing' || turn.status === 'starting',
+		now = useSecondTick(running);
+	if (!running)
+		return (
+			<p className={styles.status}>
+				{provider} · {formatDuration(locale, turn.milliseconds ?? 0)}
+				{turn.stopped ? ` · ${t(locale, 'The answer was stopped')}` : ''}
+			</p>
+		);
+	return (
+		<p className={styles.status} data-size="s">
+			<span className={styles.dot} />
+			{installLabel(locale, turn.installing) ??
+				t(locale, turn.status === 'starting' ? 'Starting' : 'Writing')}{' '}
+			· {formatDuration(locale, Math.max(0, now - turn.startedAt))}
+			{turn.tool ? ` · ${turn.tool}` : ''}
+			<span className={styles.grow} />
+			<Button
+				size="s"
+				variant="ghost"
+				onClick={() => {
+					void window.brigadir.stopQuickQuestion(id).catch(() => {});
+				}}>
+				<Glyph name="stop" size={12} />
+				{t(locale, 'Stop')}
+			</Button>
+		</p>
 	);
 }
 function Suggestion({

@@ -48,7 +48,8 @@ export type QuickThread = {
 	live: boolean;
 };
 export type QuickAnchor = {
-	surface: 'editor' | 'diff';
+	/** `chat` — the task's own chat: a question about the whole task (spec/composer-steering-queue-and-ghost#task-question). */
+	surface: 'editor' | 'diff' | 'chat';
 	path: string;
 	side: 'old' | 'new';
 	start: number;
@@ -175,7 +176,9 @@ export async function askQuick(
 	selection: QuickAskSelection,
 	question: string,
 	language: 'uk' | 'en',
-	choice: QuickAskChoice = {}
+	choice: QuickAskChoice = {},
+	/** The task's chat asks main its own way and keeps the turns the new session is told about. */
+	own?: { ask(id: string): Promise<void>; keep: QuickTurn[] }
 ) {
 	listen();
 	const id = crypto.randomUUID(),
@@ -183,7 +186,8 @@ export async function askQuick(
 		previous = useQuickAsk.getState().threads[at];
 	if (previous?.live) void window.brigadir.closeQuickQuestion(previous.id).catch(() => {});
 	const kept =
-		previous?.turns.length && !sameQuickChoice(previous.choice, choice) ? previous.turns : [];
+		own?.keep ??
+		(previous?.turns.length && !sameQuickChoice(previous.choice, choice) ? previous.turns : []);
 	useQuickAsk.setState((state) => ({
 		threads: {
 			...state.threads,
@@ -197,7 +201,7 @@ export async function askQuick(
 				forked: false,
 				readOnly: false,
 				lockedBy: null,
-				turns: [...kept, turn(question, kept.length ? choice : null)],
+				turns: [...kept, turn(question, kept.length && !own ? choice : null)],
 				permission: null,
 				live: true,
 			},
@@ -205,7 +209,9 @@ export async function askQuick(
 		ids: { ...state.ids, [id]: at },
 	}));
 	try {
-		await window.brigadir.askQuickQuestion(key, { id, selection, question, language, ...choice });
+		if (own) await own.ask(id);
+		else
+			await window.brigadir.askQuickQuestion(key, { id, selection, question, language, ...choice });
 	} catch (error) {
 		change(id, (thread) =>
 			last({ ...thread, live: false }, (value) => ({

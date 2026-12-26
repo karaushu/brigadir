@@ -5413,8 +5413,19 @@ void app.whenReady().then(async () => {
 	handle('quick:ask', (key, request) => {
 		void quickAsks.ask(key, request);
 	});
+	handle('quick:ask-task', (key, request) => {
+		void quickAsks.askTask(key, request);
+	});
 	handle('quick:follow-up', (key, id, question) => {
-		void quickAsks.followUp(key, id, question);
+		// A session closed after ten quiet minutes: the window offers to ask again instead of waiting.
+		void quickAsks.followUp(key, id, question).catch((error: unknown) =>
+			clients.broadcast('quick:event', {
+				id,
+				kind: 'failed',
+				message: error instanceof Error ? error.message : String(error),
+				quota: false,
+			})
+		);
 	});
 	handle('quick:stop', (id) => quickAsks.stop(id));
 	handle('quick:close', (id) => {

@@ -5,6 +5,7 @@ export * from './agent';
 export * from './session';
 export * from './activity';
 export * from './tool-groups';
+export * from './chat-calls';
 export * from './subagents';
 export * from './background';
 export * from './plan-approval';

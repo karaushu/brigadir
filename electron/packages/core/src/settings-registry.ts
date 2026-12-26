@@ -8,6 +8,7 @@ import {
 	type AppSettings,
 } from './settings';
 import { taskViews, type TaskView } from './board';
+import { chatCallChoices } from './chat-calls';
 import { taskColumnChoices } from './task-layout';
 import { chatFontSize, codeFontSize, interfaceFontSize } from './typography';
 import type { Locale } from './messages';
@@ -84,6 +85,13 @@ export const settingEdits: readonly SettingEdit[] = [
 		kind: oneOf(taskColumnChoices),
 		get: (s) => s.taskColumns,
 		set: (s, v) => ({ ...s, taskColumns: v as AppSettings['taskColumns'] }),
+	},
+	{
+		key: 'chatCalls',
+		id: 'chat-calls',
+		kind: oneOf(chatCallChoices),
+		get: (s) => s.chatCalls,
+		set: (s, v) => ({ ...s, chatCalls: v as AppSettings['chatCalls'] }),
 	},
 	{
 		key: 'projects.defaultView',

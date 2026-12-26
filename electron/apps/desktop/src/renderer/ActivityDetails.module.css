@@ -115,6 +115,28 @@
 	color: var(--green);
 	font-weight: 500;
 }
+/* spec/chat#calls-in-chat: quiet text in the footer's line, a button by its hover. */
+.hiddenCalls {
+	height: 20px;
+	margin: 0 -6px;
+	padding: 0 6px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	color: inherit;
+	font: inherit;
+}
+.hiddenCalls:is(:hover, [aria-expanded='true']) {
+	background: var(--hover);
+	color: var(--fg);
+}
+.hiddenCalls:active {
+	background: var(--tint2);
+}
+.hiddenCalls:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 0;
+}
 /* The copy and more buttons stand apart, so the spacer never takes room: the chips follow the status. */
 .footSpacer {
 	display: none;

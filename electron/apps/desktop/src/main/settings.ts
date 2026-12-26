@@ -136,6 +136,7 @@ export class Settings {
 						...(!('toolbarLabels' in value) ? { toolbarLabels: 'icons' } : {}),
 						// spec/task-window-workspace#two-columns: a file from before the choice keeps three columns.
 						...(!('taskColumns' in value) ? { taskColumns: 'three' } : {}),
+						...(!('chatCalls' in value) ? { chatCalls: 'all' } : {}),
 						...(!('accent' in value) ? { accent: 'system' } : {}),
 						...(!('interfaceFont' in value)
 							? { interfaceFont: structuredClone(defaultAppSettings.interfaceFont) }

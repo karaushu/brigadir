@@ -310,6 +310,21 @@
 .toolGroup > details[open] > summary > svg:first-child {
 	transform: none;
 }
+/* spec/chat#calls-in-chat: a failed call alone among the agent's text. */
+.failedPlate.failedPlate > summary {
+	height: auto;
+	min-height: 34px;
+	margin: 0;
+	padding: 4px 11px;
+	border-radius: 9px;
+	background: var(--red-soft);
+}
+.failedPlate.failedPlate > summary:hover {
+	background: linear-gradient(var(--hover), var(--hover)), var(--red-soft);
+}
+.failedPlate.failedPlate > summary:active {
+	background: linear-gradient(var(--tint2), var(--tint2)), var(--red-soft);
+}
 /* The glyph slot: 16 px wide, the drawing 14. */
 .tool > summary > [role='img'],
 .toolGroup > details > summary > [role='img'],

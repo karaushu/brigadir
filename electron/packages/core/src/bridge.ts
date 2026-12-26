@@ -153,6 +153,8 @@ export type Appearance = {
 	toolbarLabels: AppSettings['toolbarLabels'];
 	/** spec/task-window-workspace#two-columns: two or three columns in a task window; absent reads as three. */
 	taskColumns?: AppSettings['taskColumns'];
+	/** spec/chat#calls-in-chat: absent reads as all of them. */
+	chatCalls?: AppSettings['chatCalls'];
 	interfaceFont: InterfaceFont;
 	/** spec/appearance#chat-text-size: the chat's text size; absent (a machine from before it) or null follows the interface. */
 	chatFont?: ChatFont;

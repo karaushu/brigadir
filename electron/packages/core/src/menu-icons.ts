@@ -408,6 +408,10 @@ export const appMenuIcons = {
 	'editor-groups': 'split',
 	layout: 'layout-work',
 	'chat-calls': 'tool-group',
+	// spec/chat#calls-in-chat: its choices.
+	'chat-calls-all': 'expand-all',
+	'chat-calls-errors': 'review-warning',
+	'chat-calls-none': 'collapse-all',
 	// spec/task-window-workspace#two-columns: View ▸ Layout ▸ Two columns / Three columns.
 	'layout-two': 'layout-two',
 	'layout-three': 'layout-three',

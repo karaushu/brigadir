@@ -58,7 +58,7 @@ export function smokeBrief(role: CrewProcessRole | null, tools: BriefTools): str
 	if (role === 'developer')
 		return 'Run a smoke run (smoke_start, then smoke_report) only when your part prompt asks for one. As soon as a screen of your part is assembled, call ready_to_look once for it.';
 	if (role !== null && role !== 'auto') return '';
-	return `When a change a person can see is done, check it once with a smoke run before the review before the pull request: smoke_start with the flows it touches, go through them once, then smoke_report with what passed, what failed, and what you could not check and why. The person sets its time limit; at the limit the ${both} tools stop answering until you file the report.${role === 'auto' ? ' With hired workers, run it once after their parts are back, not per part.' : ''} As soon as a screen you build is assembled, call ready_to_look once for it.`;
+	return `When a change a person can see is done, check it once with a smoke run before the review before the pull request: smoke_start with the flows it touches, go through them once with smoke_step as you begin each, then smoke_report with what passed, what failed, and what you could not check and why. The person sets its time limit; at the limit the ${both} tools stop answering until you file the report.${role === 'auto' ? ' With hired workers, run it once after their parts are back, not per part.' : ''} As soon as a screen you build is assembled, call ready_to_look once for it.`;
 }
 /** spec/agents-and-providers#tools-awareness: the `instructions` of `initialize`; the console line stays when every module is off (spec/terminal-and-cli-agents#agent-console-tools). */
 export function toolsInstructions(role: CrewProcessRole | null, tools: BriefTools): string {

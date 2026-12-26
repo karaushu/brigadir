@@ -140,6 +140,7 @@ describe('spec/composer#slash-menu: список `/` з диска', () => {
 			'save_source',
 			'submit_design_review',
 			'smoke_start',
+			'smoke_step',
 			'smoke_report',
 			'ready_to_look',
 			'review_reply',

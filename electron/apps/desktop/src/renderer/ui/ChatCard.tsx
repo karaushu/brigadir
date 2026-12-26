@@ -18,6 +18,7 @@ export function ChatCard({
 	flush = false,
 	noteWraps = false,
 	plainGlyph = false,
+	inline = false,
 	className = '',
 	children,
 	...rest
@@ -33,6 +34,7 @@ export function ChatCard({
 	/** The body draws its own sections edge to edge, each under a hairline (the crew plan and the hire card). */ flush?: boolean;
 	/** The foot's note wraps instead of ending in «…»: a reason the person must read whole. */ noteWraps?: boolean;
 	/** The head's glyph in `--fg`, not the accent: the foreman's helmet. */ plainGlyph?: boolean;
+	/** One quiet line of a head: the hint beside a 13-px title, not under it (the smoke run's video). */ inline?: boolean;
 	className?: string | undefined;
 	children: ReactNode;
 } & Omit<HTMLAttributes<HTMLElement>, 'title'> & {
@@ -40,7 +42,7 @@ export function ChatCard({
 	}) {
 	return (
 		<section {...rest} className={`${s.card} ${className}`} data-waiting={waiting || undefined}>
-			<header className={s.head}>
+			<header className={s.head} data-inline={inline || undefined}>
 				{waiting && <span className={s.wait} aria-hidden="true" />}
 				{icon ?? (
 					<StatusTile glyph={glyph} tone={waiting ? 'amber' : plainGlyph ? 'neutral' : 'accent'} />

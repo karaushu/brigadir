@@ -544,6 +544,8 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'readSlack',
 				'readSlackInbox',
 				'readSlashCatalog',
+				'readSmokeFrame',
+				'readSmokeVideo',
 				'readSounds',
 				'readStashes',
 				'readSurface',

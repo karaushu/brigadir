@@ -486,6 +486,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	attachTaskSummary: 'deny',
 	attachAgentTemplate: 'deny',
 	readAttachmentThumbnail: 'allow',
+	readSmokeVideo: 'deny',
+	readSmokeFrame: 'deny',
 	copyAttachmentImage: 'deny',
 	browserCommand: 'deny',
 	onBrowserEvent: 'deny',

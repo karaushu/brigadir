@@ -423,6 +423,7 @@ import {
 import { Browsers, type ScreenOwner } from './browser';
 import { Simulators } from './simulator';
 import { SimulatorFrames } from './simulator-frames';
+import { SmokeVideos } from './smoke-videos';
 import { Files, outsideTaskRepos } from './files';
 import { ChatSearches } from './chat-search';
 import { TextSearches } from './text-search';
@@ -980,6 +981,7 @@ const simulators: Simulators = new Simulators(
 	simulatorFixture?.helper ?? join(servicesDir, 'sim-helper'),
 	(event) => {
 		clients.broadcast('simulator:event', event);
+		if ('tap' in event) smokeVideos.tap(event.device, event.tap);
 	},
 	(device, frame) => {
 		simulatorFrames.frame(device, frame);
@@ -1028,6 +1030,13 @@ const simulators: Simulators = new Simulators(
 			: {}),
 	}
 );
+// spec/smoke-run#video: what the agent sees during a smoke run, from the page or the device it used last.
+const smokeVideos: SmokeVideos = new SmokeVideos({
+	dataDir: process.env.BRIGADIR_DATA_DIR,
+	mode: () => appliedSettings.reviews.smokeVideo,
+	picture: (key, source) =>
+		source === 'browser' ? browsers.picture(key) : simulators.picture(key),
+});
 // spec/remote-access-and-mobile#browser-from-device: frames each window may miss on its own; a device that missed one waits for a key frame.
 const simulatorFrames = new SimulatorFrames(clients, (device) => {
 	simulators.keyframe(device);
@@ -1168,6 +1177,7 @@ const sessions = new Sessions(
 		)
 			prAttention.refresh();
 		if (record) {
+			smokeVideos.observe(key, record);
 			if (['turn.completed', 'session.failed', 'host.stopped'].includes(record.event.kind))
 				simulators.release(key);
 			// spec/browser-and-simulator#sim-own-device: a task whose host stopped may have ended; its copy goes with it.
@@ -1381,9 +1391,13 @@ const sessions = new Sessions(
 			if (!appliedSettings.modules.simulator) throw new Error(moduleOffMessages.simulator);
 			if (!isSimulatorAgentCommand(params)) throw new Error('Invalid simulator operation');
 			const { queued, ...command } = params as typeof params & { queued?: unknown };
+			smokeVideos.used(key, 'simulator');
 			return simulators.agent(key, command, queued === true);
 		}
-		if (method === 'browser' && isBrowserCommand(params)) return browsers.agent(key, params);
+		if (method === 'browser' && isBrowserCommand(params)) {
+			smokeVideos.used(key, 'browser');
+			return browsers.agent(key, params);
+		}
 		// spec/browser-and-simulator#background: «Show» on the agent's request opens its task with the browser column.
 		if (method === 'browser_show') {
 			openTask(key);
@@ -8341,6 +8355,8 @@ void app.whenReady().then(async () => {
 			await scheduler.resolveMissed(projectId, id, answer);
 		}
 	);
+	smokeVideos.begin();
+	app.on('will-quit', () => smokeVideos.close());
 	scheduler.start();
 	const pollNotion = () => void triggers.pollNotion(notion).catch(() => {});
 	pollNotion();
@@ -8653,6 +8669,8 @@ void app.whenReady().then(async () => {
 	handle('commands:save', (projectId, commands) =>
 		saveProjectCommands(process.env.BRIGADIR_DATA_DIR, projectId, commands)
 	);
+	handle('smoke:video', (key, run) => smokeVideos.read(key, run));
+	handle('smoke:frame', (key, run, frame) => smokeVideos.frame(key, run, frame));
 	handle('commands:ports', (projectId) =>
 		readProjectTaskPorts(process.env.BRIGADIR_DATA_DIR, projectId)
 	);

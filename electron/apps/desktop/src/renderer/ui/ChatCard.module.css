@@ -37,6 +37,24 @@
 	flex-direction: column;
 	gap: 1px;
 }
+/* One line: the hint beside the title. */
+.head[data-inline] {
+	gap: 9px;
+	padding: 10px 14px;
+}
+.head[data-inline] > .heading {
+	flex-direction: row;
+	align-items: baseline;
+	gap: 8px;
+}
+.head[data-inline] .heading > strong {
+	flex: none;
+	font-size: var(--text-13);
+}
+.head[data-inline] > .aside {
+	gap: 9px;
+	max-width: 70%;
+}
 /* The head's right end: glyphs and a count in 11.5 --fg3 (the crew plan's crew, the hire's total). */
 .aside {
 	flex: none;

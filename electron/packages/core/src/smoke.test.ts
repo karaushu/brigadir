@@ -29,6 +29,32 @@ const started: SessionEvent = {
 	limitMs: 10 * 60_000,
 };
 describe('spec/smoke-run#data', () => {
+	it('keeps when each step began and puts it into the report (spec/smoke-run#step)', () => {
+		const run = smokeRunOf(
+			journal(
+				[0, started],
+				[1, { kind: 'smoke.step', id: 's1', step: 'Clients list' }],
+				[2, { kind: 'smoke.step', id: 'other', step: 'Client card' }],
+				[3, { kind: 'smoke.step', id: 's1', step: ' client CARD ' }],
+				[4, { kind: 'smoke.step', id: 's1', step: 'Clients list' }]
+			)
+		)!;
+		expect(
+			smokeReportSteps(
+				run.steps,
+				[
+					{ step: 'Clients list', result: 'passed' },
+					{ step: 'Client card', result: 'failed', note: 'Empty' },
+					{ step: 'Extra', result: 'passed' },
+				],
+				run.begun
+			)
+		).toEqual([
+			{ step: 'Clients list', result: 'passed', atMs: 60_000 },
+			{ step: 'Client card', result: 'failed', note: 'Empty', atMs: 180_000 },
+			{ step: 'Extra', result: 'passed' },
+		]);
+	});
 	it('follows a run from its start through the limit to the report', () => {
 		const running = journal([0, started]);
 		const run = smokeRunOf(running)!;

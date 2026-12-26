@@ -1442,6 +1442,16 @@ export class Simulators {
 		]);
 	}
 	/** spec/browser-and-simulator#simulator: a lossless PNG from either helper, for the chat and for the agent; a design review compares its pixel colours. */
+	/** spec/smoke-run#video: the screen of the task's running device; it starts none. */
+	async picture(key: TaskKey): Promise<{ device: string; png: Buffer } | null> {
+		const device = (await this.lease(key))?.lease.device,
+			runtime = device === undefined ? undefined : this.runtimes.get(device);
+		if (!runtime || runtime.status !== 'on' || !runtime.helper) return null;
+		return {
+			device: runtime.device.id,
+			png: Buffer.from((await this.screenshot(runtime)).image, 'base64'),
+		};
+	}
 	private async screenshot(runtime: Runtime) {
 		const shot = await this.request(runtime, {
 			cmd: 'screenshot',

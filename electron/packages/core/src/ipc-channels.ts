@@ -3275,6 +3275,25 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && isAttachmentHolder(a[0]) && isAttachmentId(a[1]),
 	},
+	readSmokeVideo: {
+		kind: 'invoke',
+		channel: 'smoke:video',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isId(a[1]),
+	},
+	readSmokeFrame: {
+		kind: 'invoke',
+		channel: 'smoke:frame',
+		class: 'remote',
+		arity: 3,
+		validate: (a) =>
+			a.length === 3 &&
+			isTaskKey(a[0]) &&
+			isId(a[1]) &&
+			Number.isSafeInteger(a[2]) &&
+			Number(a[2]) >= 0,
+	},
 	copyAttachmentImage: {
 		kind: 'invoke',
 		channel: 'attachment:copy-image',

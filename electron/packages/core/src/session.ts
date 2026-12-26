@@ -251,6 +251,8 @@ export type SessionEvent =
 	  }
 	/** spec/smoke-run#data: the agent started a smoke run; `limitMs` is the setting's limit then. */
 	| { kind: 'smoke.started'; id: string; steps: string[]; limitMs: number }
+	/** spec/smoke-run#step: the agent begins a step of the run. */
+	| { kind: 'smoke.step'; id: string; step: string }
 	/** spec/smoke-run#limit: the person's `+5 min`; `limitMs` is the new total. */
 	| { kind: 'smoke.extended'; id: string; limitMs: number; by: 'person' }
 	/** spec/smoke-run#limit: the host stopped the run at its limit, or the person's `Stop`. */

@@ -440,6 +440,10 @@ const checks: Record<string, Check> = {
 		}
 	),
 	'smoke.started': object({ id: isId, steps: isSmokeStepList, limitMs: tokens }),
+	'smoke.step': object({
+		id: isId,
+		step: (v) => typeof v === 'string' && v.length > 0 && v.length <= smokeLimits.step,
+	}),
 	'smoke.extended': object({ id: isId, limitMs: tokens, by: (v) => v === 'person' }),
 	'smoke.stopped': object({ id: isId, cause: (v) => v === 'limit' || v === 'person' }),
 	'smoke.reported': object(

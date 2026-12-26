@@ -1,3 +1,4 @@
+import type { MessageKey } from './messages';
 import type { EventRecord, SessionEvent } from './session';
 import { isRecord } from './workspace';
 
@@ -5,7 +6,34 @@ import { isRecord } from './workspace';
 export type SmokeResult = 'passed' | 'failed' | 'unchecked';
 export const smokeResults: readonly SmokeResult[] = ['passed', 'failed', 'unchecked'];
 /** `missing`: a started step the report left out (spec/smoke-run#report). */
-export type SmokeStep = { step: string; result: SmokeResult; note?: string; missing?: true };
+export type SmokeStep = {
+	step: string;
+	result: SmokeResult;
+	note?: string;
+	missing?: true;
+	/** spec/smoke-run#step: when the agent began the step, ms from the start of the run; absent when it did not say. */
+	atMs?: number;
+};
+/** spec/smoke-run#video: which runs keep their video — Settings ▸ Agents ▸ Reviews ▸ `Smoke run video`. */
+export type SmokeVideoMode = 'failed' | 'always' | 'never';
+export const smokeVideoModes: readonly SmokeVideoMode[] = ['failed', 'always', 'never'];
+export const smokeVideoLabels: Record<SmokeVideoMode, MessageKey> = {
+	failed: 'Only failed runs (video)',
+	always: 'Always (video)',
+	never: 'Never (video)',
+};
+/**
+ * spec/smoke-run#video: a kept video — JPEG frames in time order and the touches on the device. `at` is ms from the start of the run, `x` and `y`
+ * are shares of the picture.
+ */
+export type SmokeVideo = {
+	durationMs: number;
+	width: number;
+	height: number;
+	/** When each frame was taken. */
+	frames: number[];
+	taps: { at: number; x: number; y: number }[];
+};
 /** spec/smoke-run#limit: why a run stopped before its report. */
 export type SmokeStopCause = 'limit' | 'person';
 /** spec/smoke-run#limit: why a run ended without a report. */
@@ -45,6 +73,7 @@ export function isSmokeStep(value: unknown): value is SmokeStep {
 		line(value.step, smokeLimits.step) &&
 		isSmokeResult(value.result) &&
 		(value.note === undefined || line(value.note, smokeLimits.note)) &&
+		(value.atMs === undefined || (Number.isSafeInteger(value.atMs) && Number(value.atMs) >= 0)) &&
 		(value.missing === undefined || (value.missing === true && value.result === 'unchecked'))
 	);
 }
@@ -68,6 +97,8 @@ export type SmokeRun = {
 	cause?: SmokeStopCause;
 	/** `at` of `smoke.stopped`. */
 	stoppedAt?: number;
+	/** spec/smoke-run#step: when each step began, ms from the start, by its text (`smokeStepKey`). */
+	begun: Record<string, number>;
 	/** The seq of the event that ended the run's last state. */
 	seq: number;
 	report?: Extract<SessionEvent, { kind: 'smoke.reported' }>;
@@ -77,6 +108,8 @@ const time = (record: EventRecord) => {
 	const at = Date.parse(record.at);
 	return Number.isFinite(at) ? at : 0;
 };
+/** spec/smoke-run#report: steps are matched by text; case and outer spaces do not count. */
+export const smokeStepKey = (step: string) => step.trim().toLowerCase();
 /** spec/smoke-run#data: the newest smoke run of the task, open or ended; null when none started. */
 export function smokeRunOf(records: readonly EventRecord[]): SmokeRun | null {
 	let run: SmokeRun | null = null;
@@ -89,6 +122,7 @@ export function smokeRunOf(records: readonly EventRecord[]): SmokeRun | null {
 				startedAt: time(record),
 				limitMs: event.limitMs,
 				state: 'running',
+				begun: {},
 				seq: record.seq,
 			};
 			continue;
@@ -96,6 +130,14 @@ export function smokeRunOf(records: readonly EventRecord[]): SmokeRun | null {
 		if (!run || !('id' in event) || event.id !== run.id) continue;
 		if (event.kind === 'smoke.extended' && run.state === 'running') {
 			run = { ...run, limitMs: event.limitMs, seq: record.seq };
+		} else if (event.kind === 'smoke.step' && run.state === 'running') {
+			// The first call counts: a step the agent comes back to began when it began.
+			const key = smokeStepKey(event.step);
+			if (!(key in run.begun))
+				run = {
+					...run,
+					begun: { ...run.begun, [key]: Math.max(0, time(record) - run.startedAt) },
+				};
 		} else if (event.kind === 'smoke.stopped' && run.state === 'running') {
 			run = {
 				...run,
@@ -125,20 +167,20 @@ export const smokeLeftMs = (run: SmokeRun, now: number) =>
 /** spec/smoke-run#report: started steps matched to reported ones by text; a started step the report leaves out is unchecked. */
 export function smokeReportSteps(
 	started: readonly string[],
-	reported: readonly SmokeStep[]
+	reported: readonly SmokeStep[],
+	begun: Readonly<Record<string, number>> = {}
 ): SmokeStep[] {
-	const key = (text: string) => text.trim().toLowerCase();
-	const byKey = new Map(reported.map((item) => [key(item.step), item]));
+	const byKey = new Map(reported.map((item) => [smokeStepKey(item.step), item]));
 	const used = new Set<SmokeStep>();
 	// The started order first, then the report's own extra steps.
-	const ordered = [...new Set(started.map(key))].map((name): SmokeStep => {
+	const ordered = [...new Set(started.map(smokeStepKey))].map((name): SmokeStep => {
 		const found = byKey.get(name);
 		if (found) {
 			used.add(found);
 			return found;
 		}
 		return {
-			step: started.find((step) => key(step) === name)!,
+			step: started.find((step) => smokeStepKey(step) === name)!,
 			result: 'unchecked',
 			missing: true,
 		};
@@ -149,6 +191,9 @@ export function smokeReportSteps(
 		result: item.result,
 		...(item.note?.trim() ? { note: item.note.trim() } : {}),
 		...(item.missing ? { missing: true as const } : {}),
+		...(begun[smokeStepKey(item.step)] === undefined
+			? {}
+			: { atMs: begun[smokeStepKey(item.step)]! }),
 	}));
 }
 export function smokeCounts(steps: readonly SmokeStep[]) {

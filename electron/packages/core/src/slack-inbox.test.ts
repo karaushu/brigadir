@@ -273,6 +273,49 @@ describe('conversations and folders (spec/todo-and-slack-inbox#slack-inbox-folde
 		expect(folder({}, { snoozed: new Date(now + 3_600_000).toISOString() })).toBe('snoozed');
 		expect(folder({}, { snoozed: new Date(now - 1).toISOString() })).toBe('reply');
 	});
+	it('comes back after two days of silence, for a week (spec/todo-and-slack-inbox#slack-inbox-silent)', () => {
+		const day = 24 * 3_600_000,
+			heard = ts(now - 5 * day),
+			wrote = ts(now - 2 * day - 1000),
+			key = 'C1/' + heard,
+			root = mention({ ts: heard, answered: 'reply' }),
+			read = (own: string, open: 'you' | 'them' | 'none', extra = {}, when = now) =>
+				slackConversations(
+					[root],
+					new Map([
+						[
+							key,
+							conversationState(key, {
+								agent: agent({ open, promised: open === 'none' }),
+								agentSaw: own,
+								...extra,
+							}),
+						],
+					]),
+					new Map([[key, own]]),
+					when
+				)[0]!;
+		expect(read(wrote, 'them')).toMatchObject({ folder: 'reply', silent: wrote, draft: null });
+		expect(read(wrote, 'them', { reminder: { since: wrote, text: 'Any news?' } }).draft).toBe(
+			'Any news?'
+		);
+		expect(read(wrote, 'them', { reminder: { since: heard, text: 'old' } }).draft).toBeNull();
+		expect(read(ts(now - day), 'them')).toMatchObject({ folder: 'waiting', silent: null });
+		expect(read(wrote, 'none')).toMatchObject({ folder: 'waiting', silent: null });
+		expect(read(wrote, 'them', {}, now + 5 * day)).toMatchObject({ folder: 'waiting' });
+		expect(read(wrote, 'them', { done: heard }).folder).toBe('done');
+	});
+	it('a message in the DM on a later day ends its silence', () => {
+		const day = 24 * 3_600_000,
+			first = dm(9, { ts: ts(now - 3 * day), answered: null }),
+			key = slackConversationKey(first),
+			states = new Map([[key, conversationState(key, { agent: agent({ open: 'them' }) })]]),
+			of = (list: SlackMention[], own = new Map<string, string>()) =>
+				slackConversations(list, states, own, now).find((item) => item.key === key)!;
+		expect(of([first]).silent).toBe(first.ts);
+		expect(of([first, dm(9)]).silent).toBeNull();
+		expect(of([first], new Map([['D1/2026-11-30', ts(now - 1000)]])).silent).toBeNull();
+	});
 	it('reads the latest state of each conversation; drops what is not one', () => {
 		const first = conversationState('D1/2026-11-30'),
 			later = { ...first, done: '1700000100.000100' };

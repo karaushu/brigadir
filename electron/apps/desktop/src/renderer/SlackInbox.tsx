@@ -74,6 +74,7 @@ import {
 	slackGroups,
 	slackRange,
 	slackSnoozeTimes,
+	slackSilentText,
 	slackSnoozedText,
 	slackTime,
 	slackWeekLabel,
@@ -1063,7 +1064,11 @@ function ConversationReader({
 						{archived ? (
 							<Tag tone="quiet">{t(locale, 'Archived · read-only')}</Tag>
 						) : (
-							<Tag tone={folderTone(row.folder)}>{slackFolderName(locale, row.folder)}</Tag>
+							<Tag tone={folderTone(row.folder)}>
+								{row.silent
+									? slackSilentText(locale, row.silent, Date.now())
+									: slackFolderName(locale, row.folder)}
+							</Tag>
 						)}
 						<span>
 							{[
@@ -1176,11 +1181,15 @@ function ConversationReader({
 							glyph="slack"
 							waiting
 							wrap
-							title={t(locale, '{name} is waiting for your answer').replace(
-								'{name}',
-								firstName(name(row.author))
-							)}
-							note={want ?? <SkeletonText lines={1} />}
+							title={t(
+								locale,
+								row.silent ? 'No answer from {name}' : '{name} is waiting for your answer'
+							).replace('{name}', firstName(name(row.author)))}
+							note={
+								row.silent
+									? t(locale, draft ? 'A reminder is ready below' : 'Nobody has written since then')
+									: (want ?? <SkeletonText lines={1} />)
+							}
 							data-slack-want>
 							{view.canReply && (
 								<Button
@@ -1237,7 +1246,8 @@ function ConversationReader({
 					{draft && (
 						<section data-slack-draft>
 							<h2>
-								{t(locale, 'Draft reply')} <small>{t(locale, 'by Brigadir, not sent yet')}</small>
+								{t(locale, row.silent ? 'Draft reminder' : 'Draft reply')}{' '}
+								<small>{t(locale, 'by Brigadir, not sent yet')}</small>
 							</h2>
 							<div className={s.draft}>
 								<p>{draft}</p>

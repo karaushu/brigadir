@@ -771,3 +771,35 @@ describe('a reminder about a PR (spec/pull-requests-and-ci#pr-nudge)', () => {
 		expect(calls.some((call) => call.method === 'chat.postMessage')).toBe(false);
 	});
 });
+
+it('writes one reminder for a conversation they are silent in, and starts again once it is sent (spec/todo-and-slack-inbox#slack-inbox-silent)', async () => {
+	const test = await setup({
+		agent: (prompt) => ({
+			kind: 'text',
+			text: prompt.includes('nobody has answered')
+				? 'Є новини?'
+				: '{"ask": null, "due": null, "fyi": false, "summary": "Тексти", "open": "them", "promised": false, "draft": null, "todo": null, "list": null}',
+		}),
+	});
+	await test.event({
+		channel: 'C1',
+		user: 'UOLENA',
+		ts: olenaTs,
+		thread_ts: rootTs,
+		text: '<@UME> зроблю тексти',
+		channel_type: 'channel',
+	});
+	await test.settle();
+	const key = `C1/${rootTs}`,
+		first = async () => (await test.inbox.view()).conversations[0]!;
+	expect(await first()).toMatchObject({ folder: 'waiting', silent: null });
+	test.setNow(at(18) + 3 * 24 * 3_600_000);
+	await test.inbox.remindSilent();
+	await test.inbox.remindSilent();
+	expect(await first()).toMatchObject({ folder: 'reply', silent: olenaTs, draft: 'Є новини?' });
+	expect(test.prompts.filter((prompt) => prompt.includes('for 3 days'))).toHaveLength(1);
+	expect(test.calls.some((call) => call.method === 'chat.postMessage')).toBe(false);
+	test.setNow(at(16, 1));
+	await test.inbox.reply(key, 'Є новини?');
+	expect((await first()).silent).toBeNull();
+});

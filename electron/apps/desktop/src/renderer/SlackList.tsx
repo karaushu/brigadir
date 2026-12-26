@@ -26,6 +26,7 @@ import {
 	slackDayLabel,
 	slackDueShort,
 	slackRowTime,
+	slackSilentText,
 	slackSnoozedText,
 	slackWeekLabel,
 	type SlackGroup,
@@ -298,6 +299,12 @@ function ConversationRow({
 			</b>
 		);
 	if (snoozed) notes.push(slackSnoozedText(locale, row.snoozed!, now));
+	if (row.silent)
+		notes.push(
+			<b key="silent" data-tone="amber">
+				{slackSilentText(locale, row.silent, now)}
+			</b>
+		);
 	if (row.agent?.promised && row.folder === 'waiting') notes.push(t(locale, 'You promised'));
 	if (view.todo && row.todo)
 		notes.push(

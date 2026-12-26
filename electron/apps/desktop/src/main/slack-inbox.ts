@@ -202,7 +202,7 @@ export class SlackInbox {
 		return result;
 	}
 	load(): Promise<void> {
-		return (this.loaded ??= this.read());
+		return (this.loaded ??= this.read().then(() => this.watchSilence()));
 	}
 	private async read() {
 		try {
@@ -1363,6 +1363,13 @@ export class SlackInbox {
 							where: this.where(item),
 							messages: this.lines(list),
 							before: item.draft,
+							...(item.silent
+								? {
+										silentDays: Math.floor(
+											(this.now() - slackTsMs(item.silent)) / (24 * 3_600_000)
+										),
+									}
+								: {}),
 						}),
 						2000
 					)
@@ -1372,13 +1379,40 @@ export class SlackInbox {
 					throw new Error(
 						result.kind === 'quota' ? 'The agent is out of quota.' : 'Could not write a draft.'
 					);
-				await this.putConv({ ...this.conv(key), draft: made });
+				await this.putConv(
+					item.silent
+						? { ...this.conv(key), reminder: { since: item.silent, text: made } }
+						: { ...this.conv(key), draft: made }
+				);
 				return made;
 			});
 		} finally {
 			this.building.delete(key);
 			this.changed();
 		}
+	}
+	/**
+	 * spec/todo-and-slack-inbox#slack-inbox-silent: conversations the others went silent in come back; each gets a draft of a reminder once.
+	 * Runs every hour, so the list changes also while nothing arrives.
+	 */
+	async remindSilent(): Promise<void> {
+		await this.load();
+		const silent = this.all().filter((item) => item.silent),
+			known = silent.map((item) => `${item.key} ${item.silent}`).join('\n');
+		if (known !== this.silentKnown) {
+			this.silentKnown = known;
+			this.changed();
+		}
+		if (!this.deps.account()?.reply) return;
+		for (const item of silent.filter((item) => !item.draft).slice(0, 10))
+			await this.draft(item.key).catch(() => {});
+	}
+	private silentKnown = '';
+	private silentTimers: ReturnType<typeof setTimeout>[] = [];
+	private watchSilence() {
+		const run = () => void this.remindSilent().catch(() => {});
+		this.silentTimers = [setTimeout(run, 30_000), setInterval(run, 3_600_000)];
+		for (const timer of this.silentTimers) timer.unref?.();
 	}
 	/* ——— spec/pull-requests-and-ci#pr-nudge ——— */
 	private directory: { at: number; members: SlackMember[] } | null = null;
@@ -1487,6 +1521,7 @@ export class SlackInbox {
 		this.quiet.clear();
 		if (this.todayTimer) clearTimeout(this.todayTimer);
 		if (this.broadcastTimer) clearTimeout(this.broadcastTimer);
+		for (const timer of this.silentTimers) clearTimeout(timer);
 		this.todayTimer = this.broadcastTimer = null;
 	}
 	/** Tests: everything written so far is on disk. */

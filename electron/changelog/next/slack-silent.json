@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "clock",
+	"en": {
+		"title": "Slack: when nobody answers",
+		"text": "A conversation that waits on them comes back after two days with a reminder ready to send."
+	},
+	"uk": {
+		"title": "Slack: коли мовчать",
+		"text": "Розмова, де ти чекаєш на інших, повертається через два дні з готовим нагадуванням."
+	}
+}

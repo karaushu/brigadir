@@ -295,11 +295,20 @@ Every conversation is in exactly one folder:
 
 | Folder            | When                                                                                                                                                                                       |
 | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `Needs reply`     | The last word is someone else's and the agent says the next move is the person's. Before the agent's verdict, every new conversation but `@here` is here.                                  |
+| `Needs reply`     | The last word is someone else's and the agent says the next move is the person's. Before the agent's verdict, every new conversation but `@here` is here. Also one with [no answer](#slack-inbox-silent). |
 | `Waiting on them` | The person wrote after the last message of others, and the agent says the next move is theirs (the person asked something) or the person promised something not yet done (`You promised`). |
 | `FYI`             | The last word is someone else's and nothing is asked of the person (thanks, an acknowledgement, news).                                                                                     |
 | `Snoozed`         | `Snooze` until a time that has not come; then it goes back to its folder.                                                                                                                  |
 | `Done`            | The person answered and nothing is open, or marked it `Done`. A new message from someone else takes it out of `Done`.                                                                      |
+
+<a id="slack-inbox-silent"></a>
+
+**No answer.** A conversation of `Waiting on them` whose next move is theirs comes back to `Needs reply` when nobody has
+written in it for two days, with `No answer · 2 d` in its row and head, `No answer from <name>` over its messages and a **draft reminder** in place of the draft
+reply. After a week of silence it goes back to `Waiting on them`. Something the person promised does not come back this
+way. A DM is silent as a whole: a message on a later day ends it. The draft is written once per silence (checked every
+hour, at most 10 at a time) and is never sent without the person; `Done` and `Snooze` work as for any conversation, and
+once the reminder is sent the two days start again.
 
 `All` shows every folder but `Snoozed`. The rail pill (amber) is the count of `Needs reply`. A conversation is
 **unread** while it has messages from others newer than its last opening: its name is bold and its row says `N new`.
@@ -446,6 +455,8 @@ todo: {title, description} | null, list}` out, `open` being `you`, `them` or `no
     messages the agent has not seen. On opening the section, the conversations of the last 7 days the agent has not
     seen get it, the newest first.
   - **a new draft** (`Rewrite`) — the messages in, one draft out.
+  - **a reminder** for a conversation with [no answer](#slack-inbox-silent) — the messages and the days of silence in,
+    one draft out.
   - **per day** — the day's conversations, asks and the person's own messages in, the four parts out; **per week** —
     the seven day summaries in.
 - `summary`, `ask` and `todo` are written in the interface language, the draft in the conversation's language.

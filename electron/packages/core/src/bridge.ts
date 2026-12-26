@@ -968,6 +968,8 @@ export type DesktopBridge = {
 	onNotificationPermission(listener: (value: NotificationPermission) => void): () => void;
 	setVisibleTask(key: TaskKey | null, project?: string | null): Promise<void>;
 	onProjectOpen(listener: (id: string) => void): () => void;
+	/** spec/tasks#app-links: a `brigadir://` link was opened. */
+	onAppLink(listener: (link: import('./app-link').AppLink) => void): () => void;
 	/** `show`: spec/smoke-run#ready-surfaces — a click on Ready to look also shows the screen in the task. */
 	onNotificationOpen(
 		listener: (key: TaskKey & { show?: { where: 'simulator' | 'browser'; tab?: string } }) => void

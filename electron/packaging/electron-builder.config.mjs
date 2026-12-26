@@ -8,6 +8,8 @@ const packaging = dirname(fileURLToPath(import.meta.url));
 export const workspace = dirname(packaging);
 export const appId = 'com.karaushu.brigadir';
 export const productName = 'Brigadir';
+/** spec/tasks#app-links: the scheme the installed app opens: Info.plist on macOS, the .desktop file on Linux (the rpm's own is in scripts/rpm.mjs). */
+export const protocols = [{ name: 'Brigadir', schemes: ['brigadir'] }];
 /** spec/remote-access-and-mobile#identity-and-keys, spec/architecture-and-platform#linux-package: the Linux icon (and Windows one day), drawn from apps/desktop/resources/brigadir.icon by scripts/render-icon.mjs. */
 export const pngIcon = join(packaging, 'icons/icon.png');
 /**
@@ -126,6 +128,7 @@ export function linuxBuilderConfig({ stage, output, electronVersion, buildVersio
 	return {
 		appId,
 		productName,
+		protocols,
 		executableName: 'brigadir',
 		buildVersion,
 		electronVersion,
@@ -175,6 +178,7 @@ export function builderConfig({ stage, output, electronVersion, buildVersion, si
 	return {
 		appId,
 		productName,
+		protocols,
 		buildVersion,
 		electronVersion,
 		copyright: '© 2026 Andrew Karaushu',

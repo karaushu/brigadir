@@ -5237,6 +5237,13 @@ const uk = {
 	'Create task from note': 'Створити задачу з нотатки',
 	'Create task': 'Створити задачу',
 	'From the note': 'З нотатки',
+	'From a link. Read the text before you start.': 'З посилання. Прочитай текст перед запуском.',
+	'Close this page to open the link': 'Закрий цю сторінку, щоб відкрити посилання',
+	'Brigadir cannot open this link': 'Brigadir не може відкрити це посилання',
+	'Add a project to open the link': 'Додай проєкт, щоб відкрити посилання',
+	'The task from the link was not found': 'Задачу з посилання не знайдено',
+	'No project “{name}”. Choose one on the page.':
+		'Немає проєкту «{name}». Вибери його на сторінці.',
 	'Open the task': 'Відкрити задачу',
 	'Task deleted': 'Задачу видалено',
 	'Chat about the note': 'Чат про нотатку',

@@ -128,6 +128,24 @@ One page (`NewTask.tsx`) serves New task, Edit task (backlog), Duplicate task, C
 - A line under the card says which key starts the task and that files can be pasted or dropped. Errors stand there too.
 - A task can be created with only a name (backlog) or only a prompt. Focus opens in the prompt.
 
+<a id="app-links"></a>
+### Links to Brigadir
+
+A `brigadir://` link opens the app from a page, a README or another program. Anyone can write one, so a link only shows something: it starts, creates and sends nothing.
+
+| Link | What it opens |
+| --- | --- |
+| `brigadir://new?prompt=…&name=…&project=…` | The New task page with this text, name and project. Every part is optional; the values are URL-encoded. |
+| `brigadir://task/<projectId>/<taskId>` | The task. |
+
+- The task starts only with the page's own button or key. The focus goes to the page's heading, not to the prompt, so a key meant for something else does not start it. Its band says `From a link. Read the text before you start.`
+- The link sets the text, the name and the project, nothing else: the agent, the autonomy, the isolation and the repos stay the project's own, and other parameters are ignored.
+- The text shows everything the agent gets. Characters that draw nothing or change the direction of the line are removed, and long gaps close up. A text over 8000 characters is refused, not cut.
+- `project` is a project's name in any case. Without it the page opens in the current project. An unknown name does the same and says `No project “<name>”. Choose one on the page.` The project can be changed on the page; the text goes along.
+- While a New task page is open, the link waits until it closes: `Close this page to open the link`. A newer link replaces the waiting one.
+- Anything else says `Brigadir cannot open this link`; a missing task, `The task from the link was not found`; no projects, `Add a project to open the link`.
+- The link opens in this computer's window, which comes to the front. The app does not have to run: the link starts it. After the start the person lands in the new task, as after a plain one.
+
 <a id="new-task-summary"></a>
 ### The summary
 

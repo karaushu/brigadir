@@ -45,6 +45,11 @@ export function blockedRateLimit(
 			}
 		: null;
 }
+/** spec/agents-and-providers#limit-resume: a reset older than this (seconds) continues nothing by itself — the app was away too long. */
+export const limitResumeWindow = 24 * 3600;
+/** spec/agents-and-providers#limit-resume: the host's prompt to the agent after the reset. */
+export const limitResumePrompt =
+	'The subscription limit that interrupted your previous turn has reset. Continue the work from where it stopped. Check the current state of the files first: some of your last changes may be incomplete.';
 /**
  * spec/pull-requests-and-ci#github-limit: a `gh` call stopped at GitHub's limit throws this text; the renderer reads the reset back from it
  * (an IPC error carries only its message). `resetsAt` is in unix seconds.

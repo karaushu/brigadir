@@ -882,6 +882,12 @@ const uk = {
 	'Resets in {minutes} min': 'Скидання за {minutes} хв',
 	'Queued messages will resume after the reset.':
 		'Надсилання з черги відновиться після скидання ліміту.',
+	// spec/agents-and-providers#limit-resume
+	'{agent} limit reached': 'Ліміт {agent} вичерпано',
+	'Continue after the reset': 'Продовжити після скидання',
+	'The agent continues the turn that the limit interrupted.':
+		'Агент сам продовжить турн, який перервав ліміт.',
+	'Limit reset · the agent continues': 'Ліміт скинуто · агент продовжує',
 	'Agents in work': 'Активні агенти',
 	'Waiting for a prompt': 'Чекає промпт',
 	'No live agents': 'Немає активних агентів',

@@ -11,6 +11,10 @@ export type PromptQueueState = {
 	paused: boolean;
 	rateLimits?: RateLimitWindow[];
 	held?: QueuedPrompt[];
+	/** spec/agents-and-providers#limit-resume: the last turn failed at the subscription limit and no turn began after it. */
+	limitCut?: boolean;
+	/** spec/agents-and-providers#limit-resume: false — the person switched `Continue after the reset` off for this task. */
+	limitResume?: boolean;
 };
 export function isQueuedPrompt(value: unknown): value is QueuedPrompt {
 	if (
@@ -32,6 +36,10 @@ export function isQueuedPrompt(value: unknown): value is QueuedPrompt {
 export function reducePromptQueue(state: PromptQueueState, event: SessionEvent): PromptQueueState {
 	if (event.kind === 'rate-limit.changed' || event.kind === 'rate-limit.expired')
 		return { ...state, rateLimits: reduceRateLimits(state.rateLimits ?? [], event) };
+	if (event.kind === 'limit.resume') return { ...state, limitResume: event.on };
+	if (event.kind === 'turn.started' && state.limitCut) state = { ...state, limitCut: false };
+	if (event.kind === 'session.failed' && event.reason !== 'auth' && state.rateLimits?.length)
+		state = { ...state, limitCut: true };
 	// A queued message sent now (spec/composer-steering-queue-and-ghost#steering-hold) leaves the FIFO for the hold.
 	if (event.kind === 'prompt.held')
 		return state.held?.some((item) => item.id === event.prompt.id)

@@ -33,6 +33,7 @@ import { PlanBody } from './PlanApproval';
 import { Avatar, ChecksGlyph } from './PullRequestPanel';
 import { cardTree, taskActivityText } from './task-line';
 import { taskPRWaits, useTaskPR, useTaskPRs } from './task-pr';
+import { LinkedPRRows, useLinkedPRs } from './LinkedPRs';
 import { openTaskPR, useTaskState } from './task-state';
 import { Chevron, IconButton } from './ui/Controls';
 import { BotIcon } from './ui/ProjectIcon';
@@ -269,10 +270,11 @@ function PullBlocks({
 	failed = false,
 }: Pick<Props, 'task' | 'locale'> & Pull) {
 	const [{ prHanded }] = useTaskState(task),
-		{ byTask, reviews } = useTaskPRs();
+		{ byTask, reviews } = useTaskPRs(),
+		url = refKey ? task.pullRequests?.[refKey.scopeId]?.url : undefined,
+		others = useLinkedPRs(task, url)?.prs.filter((item) => item.url !== url);
 	if (!refKey) return null;
-	const url = task.pullRequests?.[refKey.scopeId]?.url,
-		bots = reviews.filter((row) => row.pr.url === url),
+	const bots = reviews.filter((row) => row.pr.url === url),
 		people = detail?.summary.reviewers ?? [],
 		threads = (detail?.threads ?? []).filter((thread) => !thread.resolved),
 		checks = detail?.checks ?? [];
@@ -312,6 +314,11 @@ function PullBlocks({
 						control={<Go label={t(locale, 'Open pull request')} onClick={() => open()} />}
 						onActivate={() => open()}
 					/>
+				</SummaryBlock>
+			)}
+			{!!others?.length && (
+				<SummaryBlock title={t(locale, 'Other PRs of the task')} data-status="linked-prs">
+					<LinkedPRRows prs={others} locale={locale} open={(item) => openTaskPR(task, item)} />
 				</SummaryBlock>
 			)}
 			{!detail && !failed && <SkeletonText lines={4} />}

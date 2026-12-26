@@ -70,6 +70,7 @@ export type RepoPullRequests = {
 	/** spec/pull-requests-and-ci#github-limit: GitHub's limit stopped the read; `prs` are the last ones read. The reset in unix seconds. */
 	limit?: number;
 	/** spec/pull-requests-and-ci#repo-picker: the task's other checkouts of the same GitHub repository; they have no entry of their own. */ checkouts?: string[];
+	/** spec/pull-requests-and-ci#linked-prs: the repo this one is a submodule of. */ parent?: string;
 };
 /** spec/git#branch-picker: the pull request of a branch — the open one, else the newest. A fork's branch of the same name is not this one. */
 export function branchPR<T extends Pick<PullRequestSummary, 'head' | 'fork' | 'state' | 'number'>>(

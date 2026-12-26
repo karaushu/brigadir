@@ -1,0 +1,6 @@
+/* spec/pull-requests-and-ci#linked-prs: the rows reach the edges of the page's card (12 / 14 px inside). */
+.rows {
+	margin: 0 -14px -12px;
+	border-radius: 0 0 12px 12px;
+	overflow: hidden;
+}

@@ -249,6 +249,7 @@ export function sectionHost({
 				}),
 			handThreads: (detail, threads) => handThreads(task, target, detail, threads, locale),
 			tellAgent: (text) => askPRAgent(task, target, locale, text),
+			openPR: (ref) => selectSectionPR({ projectId: task.projectId, ...ref }),
 		},
 		code: {
 			mainTree: true,

@@ -45,6 +45,7 @@ import { Delayed, LoadingStatus, Skeleton } from './ui/Loading';
 import styles from './PROverview.module.css';
 import { primaryKey } from './ui/primary-key';
 import { repoName } from './ui/RepoPicker';
+import { LinkedPRsCard, mergeFirst, mergeFirstText, useLinkedPRs } from './LinkedPRs';
 
 type Filter = 'all' | 'comments' | 'commits';
 type Glyphs = Parameters<typeof Glyph>[0]['name'];
@@ -74,6 +75,8 @@ export type OverviewLinks = {
 		((detail: PullRequestDetail, threads: readonly PRThread[]) => Promise<boolean>) | undefined;
 	/** spec/pull-requests-and-ci#resolve-conflicts: the reason in words when it did not start; null — started. */ resolveConflicts?:
 		((how: 'agent' | 'manual') => Promise<string | null>) | undefined;
+	/** spec/pull-requests-and-ci#linked-prs: another PR of the same task, in the same place as this one. */ openPR?:
+		((ref: PRRefKey) => void) | undefined;
 };
 const checkWords = {
 	pass: 'passed',
@@ -137,7 +140,8 @@ export function PROverview({
 			cardsNarrow
 		),
 		narrow = fit.narrow,
-		scopeRepo = repoOfScope(usePullRequests()?.data?.repos, target.scopeId);
+		scopeRepo = repoOfScope(usePullRequests()?.data?.repos, target.scopeId),
+		linked = useLinkedPRs(task, detail?.summary.url);
 	/** A place in the PR's code: its Code tab, or the host's own file tab where the page has none. */
 	const openCode: OverviewLinks['openFile'] = (path, line, crumb) => {
 		if (code) showPRTab(task, target, 'code', { path, start: line, end: crumb?.end ?? line });
@@ -394,7 +398,19 @@ export function PROverview({
 													<p className={styles.cap}>{t(locale, 'No checks')}</p>
 												))}
 										</section>
+										{linked && links.openPR && (
+											<LinkedPRsCard
+												linked={linked}
+												task={task}
+												url={pr.url}
+												locale={locale}
+												openPR={links.openPR}
+												className={styles.card}
+												capClass={styles.cap}
+											/>
+										)}
 										<MergeCard
+											first={linked ? mergeFirst(linked, pr.url) : []}
 											task={task}
 											target={target}
 											detail={detail}
@@ -681,7 +697,11 @@ function MergeCard({
 	locale,
 	resolve,
 	after,
+	first,
 }: {
+	/** spec/pull-requests-and-ci#linked-prs: PRs of submodules that go before this one. */ first: ReturnType<
+		typeof mergeFirst
+	>;
 	task: AgentTask;
 	target: PRRefKey;
 	detail: PullRequestDetail;
@@ -819,6 +839,9 @@ function MergeCard({
 					)}
 				</>
 			)}
+			{isOpenPR(pr) &&
+				first.length > 0 &&
+				fact('wait', 'history', mergeFirstText(locale, first), 'linked')}
 			{awaiting.length > 0 && (
 				<>
 					{fact('wait', 'history', workflowsAwaiting(locale, awaiting.length), 'awaiting-runs')}
@@ -869,7 +892,8 @@ export function MergeControl({
 	resolve?: OverviewLinks['resolveConflicts'];
 }) {
 	const { actions } = usePRReview(task, target),
-		[merging, setMerging] = useState(false);
+		[merging, setMerging] = useState(false),
+		linked = useLinkedPRs(task, detail.summary.url);
 	const pr = detail.summary,
 		block = mergeBlock(detail),
 		why = mergeWhy(detail, locale);
@@ -915,6 +939,7 @@ export function MergeControl({
 			)}
 			{merging && (
 				<MergeDialog
+					first={mergeFirst(linked, pr.url)}
 					detail={detail}
 					locale={locale}
 					close={() => setMerging(false)}
@@ -1432,10 +1457,14 @@ function Composer({
 /** spec/pull-requests-and-ci#merge: the merge confirmation — the allowed methods, the commits, «Видалити гілку», the outcome in words; an error keeps the dialog. */
 function MergeDialog({
 	detail,
+	first,
 	locale,
 	close,
 	merge,
 }: {
+	/** spec/pull-requests-and-ci#linked-prs: PRs of submodules that go before this one. */ first: ReturnType<
+		typeof mergeFirst
+	>;
 	detail: PullRequestDetail;
 	locale: Locale;
 	close(): void;
@@ -1499,6 +1528,12 @@ function MergeDialog({
 					</Button>
 				</>
 			}>
+			{first.length > 0 && (
+				<div className={styles.fact} data-state="pending" data-merge-first>
+					<Glyph name="history" size={12} />
+					{mergeFirstText(locale, first)}
+				</div>
+			)}
 			<div className={styles.methods} role="radiogroup" aria-label={t(locale, 'Merge method')}>
 				{detail.mergeMethods.map((value) => (
 					<label key={value} className={styles.method}>

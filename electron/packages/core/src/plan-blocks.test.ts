@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
 	parsePlanBlock,
+	planBlockTitle,
 	planNoteLines,
 	planSize,
 	planStepColumns,
@@ -123,4 +124,47 @@ describe('plan blocks (spec/chat-turns-plans-and-questions#plan-blocks)', () => 
 it('lets a step start at once beside the first (spec/chat-turns-plans-and-questions#plan-blocks)', () => {
 	const block = parsePlanBlock('plan-steps', 'Server\nApp (after start)\nCheck (after 1, 2)\nShip');
 	expect(block?.kind === 'steps' && planStepColumns(block.steps)).toEqual([[0, 1], [2], [3]]);
+});
+
+it('reads a chart as bars or, after `line`, as a trend (spec/chat-turns-plans-and-questions#plan-blocks)', () => {
+	expect(parsePlanBlock('plan-chart Load', 'Mon: 1 s | 1\nTue: 0 | 0')).toEqual({
+		kind: 'chart',
+		line: false,
+		points: [
+			{ label: 'Mon', value: '1 s', amount: 1 },
+			{ label: 'Tue', value: '0', amount: 0 },
+		],
+	});
+	expect(parsePlanBlock('plan-chart', 'line\nA: 1 | 1\nB: 2 | 2\nC: 3 | 3')).toMatchObject({
+		line: true,
+	});
+	expect(parsePlanBlock('plan-chart', 'line\nA: 1 | 1\nB: 2 | 2')).toBeNull();
+	expect(parsePlanBlock('plan-chart', 'A: 0 | 0\nB: 0 | 0')).toBeNull();
+});
+it('reads a file tree by indentation, also with the bars of `tree` output', () => {
+	const node = (name: string, mark: string | null, children: unknown[] = [], note = '') => ({
+		name,
+		note,
+		mark,
+		folder: children.length > 0,
+		children,
+	});
+	const nodes = [
+		node('src/', null, [
+			node('cart.ts', 'new', [], 'totals'),
+			node('ui', null, [node('a.ts', null)]),
+		]),
+		node('README.md', 'changed'),
+	];
+	expect(
+		parsePlanBlock('plan-tree', 'src/\n  + cart.ts: totals\n  ui\n    a.ts\n~ README.md')
+	).toEqual({ kind: 'tree', nodes });
+	expect(
+		parsePlanBlock('plan-tree', 'src/\n├── + cart.ts: totals\n└── ui\n    └── a.ts\n~ README.md')
+	).toEqual({ kind: 'tree', nodes });
+	expect(parsePlanBlock('plan-tree', 'one.ts')).toBeNull();
+});
+it('reads the title after the name', () => {
+	expect(planBlockTitle('plan-map Payment path')).toBe('Payment path');
+	expect(planBlockTitle('plan-map')).toBe('');
 });

@@ -1,9 +1,9 @@
 /**
- * spec/chat-turns-plans-and-questions#plan-blocks: the visual blocks of a plan. A block is a fenced code block of the plan's Markdown whose language is
- * `plan-<kind>`; its lines follow the small syntax below. A block that does not parse is `null` and stays an ordinary code block, so the
+ * spec/chat-turns-plans-and-questions#plan-blocks: the visual blocks of a plan and of an answer (spec/chat#answer-drawings). A block is a fenced code
+ * block whose language is `plan-<kind>`, with an optional title after it; its lines follow the small syntax below. A block that does not parse is `null` and stays an ordinary code block, so the
  * plan always reads as Markdown.
  */
-export type PlanMark = 'new' | 'changed' | null;
+export type PlanMark = 'new' | 'changed' | 'weak' | null;
 export type PlanStep = {
 	title: string;
 	note: string;
@@ -56,9 +56,12 @@ function named(text: string): { name: string; note: string } {
 		: { name: text.slice(0, at).trim(), note: text.slice(at + 1).trim() };
 }
 function marked(line: string): { mark: PlanMark; text: string } {
-	const match = /^([+~])\s+(.*)$/.exec(line);
+	const match = /^([+~!])\s+(.*)$/.exec(line);
 	return match
-		? { mark: match[1] === '+' ? 'new' : 'changed', text: match[2]! }
+		? {
+				mark: match[1] === '+' ? 'new' : match[1] === '~' ? 'changed' : 'weak',
+				text: match[2]!,
+			}
 		: { mark: null, text: line };
 }
 
@@ -228,9 +231,13 @@ const parsers: Record<PlanVisual['kind'], (lines: string[], raw: string[]) => Pl
 	risks,
 	rollout,
 };
+const fenceName = /^plan-([a-z]+)(?:\s+(.*))?$/;
+/** The title after the block's name (` ```plan-map Payment path `); empty when there is none. */
+export const planBlockTitle = (info: string) =>
+	fenceName.exec(info.trim())?.[2]?.trim().slice(0, 120) ?? '';
 /** A fence's language and text as a visual block; `null` for another language or a block that does not parse. */
 export function parsePlanBlock(info: string, text: string): PlanVisual | null {
-	const kind = /^plan-([a-z]+)\s*$/.exec(info.trim())?.[1] as PlanVisual['kind'] | undefined;
+	const kind = fenceName.exec(info.trim())?.[1] as PlanVisual['kind'] | undefined;
 	if (!kind || !(planBlockKinds as readonly string[]).includes(kind)) return null;
 	const raw = text
 		.replace(/\r\n?/g, '\n')

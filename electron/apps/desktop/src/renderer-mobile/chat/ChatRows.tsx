@@ -3,7 +3,7 @@
  * a group of calls (spec/chat#tool-groups), a subagent (spec/chat#subagents), the agent's plan (spec/chat-turns-plans-and-questions#plan-row), the turn's state line (spec/chat-turns-plans-and-questions#turn-status-row). The rows come
  * from `conversation-rows` (the computer's model); each row taps open its details.
  */
-import { useState, type ReactNode } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import {
 	formatDuration,
 	lineChangeCount,
@@ -22,7 +22,15 @@ import {
 	type TurnStatus,
 	providerName,
 } from '@brigadir/core';
-import type { DisplayRow, ToolRow, ThoughtRow } from '../../renderer/conversation-rows';
+import type {
+	DisplayRow,
+	MarkdownRow,
+	ToolRow,
+	ThoughtRow,
+} from '../../renderer/conversation-rows';
+import { answerDrawing } from '../../renderer/answer-drawing';
+import tableStyles from '../../renderer/answer-table.module.css';
+import { DrawingCard } from '../../renderer/ui/DrawingCard';
 import { StatusIcon } from '../../renderer/ui/Controls';
 import { useSecondTick } from '../../renderer/ui/second-tick';
 import { Button } from '../../renderer/ui/Controls';
@@ -336,6 +344,24 @@ function EventLine({
 		);
 	return null;
 }
+/** A block of the answer: a drawing (spec/chat#answer-drawings) and a table (spec/chat#answer-tables) as cards, the rest as text. */
+function AnswerBlock({ row, locale }: { row: MarkdownRow; locale: Locale }) {
+	const id = useId(),
+		drawing = answerDrawing(row.tokens, locale);
+	if (drawing)
+		return (
+			<DrawingCard data-answer-drawing title={drawing.title}>
+				<div dangerouslySetInnerHTML={{ __html: drawing.html(id) }} />
+			</DrawingCard>
+		);
+	const table = row.tokens[0]?.type === 'table_open';
+	return (
+		<div
+			className={table ? `${s.answer} ${tableStyles.card}` : s.answer}
+			dangerouslySetInnerHTML={{ __html: row.html }}
+		/>
+	);
+}
 export function renderChatRow(row: ChatRow, locale: Locale, actions: ChatActions = {}): ReactNode {
 	switch (row.kind) {
 		case 'card':
@@ -352,7 +378,7 @@ export function renderChatRow(row: ChatRow, locale: Locale, actions: ChatActions
 		case 'day':
 			return <DayLine day={row.day} locale={locale} className={s.day} />;
 		case 'markdown':
-			return <div className={s.answer} dangerouslySetInnerHTML={{ __html: row.html }} />;
+			return <AnswerBlock row={row} locale={locale} />;
 		case 'tool':
 			return <ToolLine row={row} locale={locale} />;
 		case 'toolGroup':

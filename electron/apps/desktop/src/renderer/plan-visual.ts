@@ -28,12 +28,12 @@ const esc = markdown.utils.escapeHtml,
 		`<span class="${s.number}"${risk ? ' data-risk' : ''}>${value}</span>`;
 
 function legend(locale: Locale, marks: readonly PlanMark[]) {
-	const shown = (['new', 'changed', null] as const).filter((mark) => marks.includes(mark));
+	const shown = (['new', 'changed', 'weak', null] as const).filter((mark) => marks.includes(mark));
 	if (!shown.some(Boolean)) return '';
 	return `<div class="${s.legend}">${shown
 		.map(
 			(mark) =>
-				`<span${markAttr(mark)}>${esc(t(locale, mark === 'new' ? 'New (plan)' : mark === 'changed' ? 'Changes (plan)' : 'Stays (plan)'))}</span>`
+				`<span${markAttr(mark)}>${esc(t(locale, mark === 'new' ? 'New (plan)' : mark === 'changed' ? 'Changes (plan)' : mark === 'weak' ? 'Weak spot (plan)' : 'Stays (plan)'))}</span>`
 		)
 		.join('')}</div>`;
 }

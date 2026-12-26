@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "plan-document",
+	"en": {
+		"title": "Diagrams and tables in answers",
+		"text": "When a picture is clearer than text, the agent draws it in the chat: a diagram, steps, risks or a comparison. Open it large or copy it as text."
+	},
+	"uk": {
+		"title": "Схеми й таблиці у відповідях",
+		"text": "Коли картинка зрозуміліша за текст, агент малює її в чаті: схему, кроки, ризики чи порівняння. Її можна відкрити на весь екран або скопіювати як текст."
+	}
+}

@@ -1,0 +1,27 @@
+/* spec/chat#answer-drawings: the large view — the drawing in the middle of the dialog, scrolling when it is taller. */
+.large {
+	--plan-ground: var(--win);
+	display: flex;
+	flex: 1;
+	min-height: 0;
+	padding: 24px 32px;
+	overflow: auto;
+}
+.large > * {
+	flex: 1;
+	min-width: 0;
+	max-width: 1100px;
+	margin: auto;
+}
+/* A diagram takes the room the dialog has. */
+.large > :global([data-plan-block='map']) {
+	max-width: 1400px;
+}
+.large :global([data-plan-block='map'] svg) {
+	width: 100%;
+	max-width: none;
+}
+/* `Esc` stands at the right end of the header. */
+.spacer {
+	flex: 1;
+}

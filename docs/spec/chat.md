@@ -129,8 +129,23 @@ A line with the day in its middle parts the messages of different days: `Today`,
 - One renderer for the chat and the document preview: `renderer/markdown.ts` (markdown-it, `html: false`). HTML comments are hidden. Remote images in an answer never load: an image renders as its escaped alt text.
 - An answer is split into rows per top-level block. Parsed blocks are cached by message id (`MarkdownCache`); a streamed delta re-parses only its message, and unchanged leading blocks keep their objects, so only the growing tail re-renders.
 - Headings without rules, each level a step apart: H1 18, H2 16, H3 14.5, H4 the chat's text size, H5–H6 13 in `--fg2`; weight 600, line 1.35, 6 px below.
-- GFM tables draw as a grid: 12 px, cells 5 × 10, header `--tint` and 600, rows on `--hair` hairlines, alignment from Markdown, unequal content-sized columns.
 - Blockquote: 2 px `--sep` line, 12 px indent, `--fg2` text. Lists are blocks like paragraphs, without browser margins.
+
+<a id="answer-tables"></a>
+#### Tables in an answer
+
+A GFM table is a card of the log (`--card`, 14 px radius, `--card-shadow`, 16 px in) without a title or buttons: the header in 12 `--fg2`, the first column in 600, rows on `--hair` hairlines, columns sized by their content over the card's whole width. A wide table scrolls sideways inside its card. In a column named for risk (`Risk`, `Severity`, `Harm`, `Ризик` and the like, `answer-table.ts`) a cell that is only the word for low, medium or high is green, amber or red; the word itself carries the meaning. Other columns are never coloured.
+
+<a id="answer-drawings"></a>
+#### Drawings in an answer
+
+A fenced block of an answer with the name of a [plan block](chat-turns-plans-and-questions.md#plan-blocks) is drawn as a card (`answer-drawing.ts`, `ui/DrawingCard.tsx`), in the chat, inside a subagent's block and on the phone.
+
+- **Title.** The words after the block's name (` ```plan-map Payment path `); without them the kind's own name (`Diagram`, `Steps`).
+- **Buttons.** `Copy as text` copies the block's text, `Open large` shows the drawing in a dialog almost as large as the window, closed with `Esc`. The phone has no buttons.
+- **While it is written** the block stays code: it is drawn once its closing line has come. A block that does not parse, or never closes, stays code.
+- A decision in an answer is only shown. A question the person must answer is a [question card](chat-turns-plans-and-questions.md#question-card).
+- **What the agent is told** (`answerDrawingsBrief`, the [session brief](agents-and-providers.md#session-brief)): most answers need no drawing; draw only when it is clearer than text, one or two in an answer, and do not repeat it as text. Claude and Codex sessions that talk to the person get it, a foreman too; a crew worker and a session in the terminal do not.
 
 <a id="thoughts"></a>
 ### Thoughts

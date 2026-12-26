@@ -333,14 +333,8 @@ export const commandsBrief =
 /** spec/chat-turns-plans-and-questions#plan-approval: English by rule 12; `ExitPlanMode` reaches the chat as the plan for approval (spec/chat-turns-plans-and-questions#plan-approval), `EnterPlanMode` gets there from any mode. */
 export const planApprovalBrief =
 	'When the person asks for a plan before the work starts (for example "make a plan first" or "I want a full plan before you do anything"), enter plan mode with EnterPlanMode, research without changing anything, and present the plan with ExitPlanMode so the person can read, edit and approve it; do not give such a plan only as a message.';
-/** spec/chat-turns-plans-and-questions#plan-blocks: how to write a plan the person reads as a page; the syntax is `parsePlanBlock` (core/plan-blocks.ts), the examples are parsed by its test (English, rule 12). */
-export const planBlocksBrief = `A plan you present for approval is read by a person, and Brigadir draws it as a page. Write it as Markdown:
-- Start with a \`#\` title and one or two plain sentences on what changes for the person who asked. Then use \`##\` sections. Write it in the person's language.
-- Where a picture explains better than text, add a fenced block with one of the names below. Brigadir draws it in its own style; do not use HTML, Mermaid or ASCII art. Do not repeat a block's content as text.
-- Which blocks to use, how many and in what order is your choice; what each is for below is a suggestion, not a limit. A small plan can be just a title, a sentence and plan-steps.
-- Keep names short (up to about 18 characters in a map or a flow) and put the detail after the colon.
-
-Blocks, one item per line. In plan-flow, plan-map and file lines, \`+\` marks new, \`~\` changed, and no mark means it stays as it is.
+/** spec/chat-turns-plans-and-questions#plan-blocks: the blocks of a plan and of an answer; the syntax is `parsePlanBlock` (core/plan-blocks.ts), the examples are parsed by its test (English, rule 12). */
+const blockSyntax = `Blocks, one item per line. In plan-flow, plan-map and file lines, \`+\` marks new, \`~\` changed, and no mark means it stays as it is. In plan-flow and plan-map \`!\` marks a weak spot: what fails or needs attention. A title may follow the block's name: \`\`\`plan-map Payment path.
 
 One measure before and after, 2 to 6 lines, as \`label: value | number\`; the number in one unit sets the length of the bar:
 \`\`\`plan-compare
@@ -393,8 +387,19 @@ How it reaches people, stage by stage, when it does not go to everyone at once:
 \`\`\`plan-rollout
 Our own venue: two days | 1%
 Everyone | 100%
-\`\`\`
+\`\`\``;
+/** spec/chat-turns-plans-and-questions#plan-blocks: how to write a plan the person reads as a page. */
+export const planBlocksBrief = `A plan you present for approval is read by a person, and Brigadir draws it as a page. Write it as Markdown:
+- Start with a \`#\` title and one or two plain sentences on what changes for the person who asked. Then use \`##\` sections. Write it in the person's language.
+- Where a picture explains better than text, add a fenced block with one of the names below. Brigadir draws it in its own style; do not use HTML, Mermaid or ASCII art. Do not repeat a block's content as text.
+- Which blocks to use, how many and in what order is your choice; what each is for below is a suggestion, not a limit. A small plan can be just a title, a sentence and plan-steps.
+- Keep names short (up to about 18 characters in a map or a flow) and put the detail after the colon.
+
+${blockSyntax}
 Use a Markdown table for an example of data and a list for how you will check the result.`;
+/** spec/chat#answer-drawings: the same blocks in an answer; `plans` — the session's plan brief already gives their syntax. */
+export const answerDrawingsBrief = (plans: boolean) =>
+	`${plans ? 'The blocks above work in your ordinary answers too' : 'Brigadir can draw a picture in your answer'}: a fenced block with a title after its name, for example \`\`\`plan-map Payment path, becomes a card in the chat. Most answers need none. Draw one only when it is clearer than text, such as a path through several parts, options side by side or a value before and after, and keep to one or two in an answer. Do not repeat it as text. For a question the person must answer, use your question tool and not a block. A Markdown table is drawn as a card as well; use it to compare several things by the same columns.${plans ? '' : `\n\n${blockSyntax}`}`;
 /** spec/reviews#save-source: the plan's author saves the ticket it plans from, so the plan's reviewer reads the same version (English, rule 12). */
 export const sourcesBrief =
 	'When the task comes from a ticket, a spec or an API contract you were given or fetched (for example from Notion, Jira or Linear), save its text with save_source before you present a plan, so the reviewer of your plan reads the same version.';
@@ -418,7 +423,7 @@ export type BriefOptions = {
 	/** spec/autonomy#change: the level the session starts with, and above Off the stop list. */ autonomy?: string;
 };
 /** Every session gets a brief: the role brief of a crew node (or the role of a solo task, spec/tasks#agent-context) first, then the checklist sentence (spec/chat-turns-plans-and-questions#checklist-tools), then for a Claude session that
- *  has no crew the plan sentence (spec/chat-turns-plans-and-questions#plan-approval: a foreman plans through `propose_plan`, spec/crew#plan) and, with Codex too, how to write a plan (spec/chat-turns-plans-and-questions#plan-blocks), then for sessions with the person's tools the context sentence (spec/agents-and-providers#context-tools) and, with the schedules module on, the schedule sentence (spec/agents-and-providers#session-brief),
+ *  has no crew the plan sentence (spec/chat-turns-plans-and-questions#plan-approval: a foreman plans through `propose_plan`, spec/crew#plan) and, with Codex too, how to write a plan (spec/chat-turns-plans-and-questions#plan-blocks), then, outside the terminal, how to draw in an answer (spec/chat#answer-drawings), then for sessions with the person's tools the context sentence (spec/agents-and-providers#context-tools) and, with the schedules module on, the schedule sentence (spec/agents-and-providers#session-brief),
  *  then for Codex and the CLI the tools line (spec/agents-and-providers#tools-awareness: they may not show our MCP instructions to the model), and the commands sentence.
  *  Codex cannot enter its Plan mode itself; a worker answers to its foreman. */
 export function sessionBrief(
@@ -437,6 +442,10 @@ export function sessionBrief(
 		provider === 'claude' && (!context || context.role === 'auto') ? planApprovalBrief : '',
 		(provider === 'claude' || provider === 'codex') && (!context || context.role === 'auto')
 			? planBlocksBrief
+			: '',
+		// A terminal does not draw.
+		(provider === 'claude' || provider === 'codex') && human && !options.cli
+			? answerDrawingsBrief(!context || context.role === 'auto')
 			: '',
 		human ? contextBrief : '',
 		human ? sourcesBrief : '',

@@ -91,7 +91,9 @@ import {
 	type QueuedPrompt,
 	type TurnStatus,
 	type ActivityRow,
+	attachmentToken,
 	type AgentTask,
+	type PromptAttachment,
 	type EventRecord,
 	type Locale,
 	type QuestionAnswer,
@@ -172,6 +174,7 @@ import { useWorkspace } from './store';
 import { Rows } from './ui/Rows';
 import { ScrollThumb, TurnRail, type RailTurn, type TurnRailControl } from './TurnRail';
 import { AuthCard, AuthRow } from './AuthCard';
+import { LimitCard } from './LimitCard';
 import { chatMenuMouseDown, openChatMenu } from './chat-menu';
 import { quoteDraft } from './chat-quote';
 import { notify } from './ui/Toast';
@@ -252,6 +255,7 @@ function moveUnderWay(records: readonly { event: SessionEvent }[]) {
 	return last?.kind === 'workspace.move' && (last.state === 'waiting' || last.state === 'moving');
 }
 const sendFailures: Partial<Record<SessionCommand['kind'], MessageKey>> = {
+	setLimitResume: 'Could not change the setting.',
 	cancelMove: 'Could not cancel the move.',
 	prompt: 'Could not send the message.',
 	steerQueuedPrompt: 'Could not send the message.',
@@ -369,6 +373,19 @@ export function Conversation({
 			return { text: next, composerRevision: state.composerRevision + Number(changed) };
 		});
 		if (changed) saveDraft(next);
+	};
+	/** spec/chat#image-marks: the token and the attachment change in one step, so neither is left without the other. */
+	const replaceDrawn = (item: PromptAttachment, next: PromptAttachment) => {
+		let draft = '';
+		setTask((state) => {
+			draft = state.text.replaceAll(attachmentToken(item.id), attachmentToken(next.id));
+			return {
+				text: draft,
+				composerRevision: state.composerRevision + 1,
+				attachments: state.attachments.map((entry) => (entry.id === item.id ? next : entry)),
+			};
+		});
+		saveDraft(draft);
 	};
 	const setAnswers = (
 		value: (previous: Record<string, QuestionAnswer>) => Record<string, QuestionAnswer>
@@ -747,6 +764,18 @@ export function Conversation({
 		},
 		[task.id, task.projectId, locale]
 	);
+	// spec/agents-and-providers#limit-resume: the turn the limit cut, until another begins.
+	const limitCut = Boolean(rateLimit) && queue.limitCut === true,
+		limitOn = queue.limitResume !== false,
+		limitResume = useMemo(
+			() => ({
+				on: limitOn,
+				disabled: sending,
+				onChange: (on: boolean) => void send({ kind: 'setLimitResume', on }),
+			}),
+			[limitOn, sending, send]
+		),
+		limitReset = rateLimit?.resetsAt ?? null;
 	const nextMode = nextAgentMode(
 		options,
 		session?.kind === 'session.started' ? session.modes : [],
@@ -960,6 +989,7 @@ export function Conversation({
 		records: facts,
 		text,
 		setText,
+		onDrawn: replaceDrawn,
 		actions: composerActions,
 		placeholder: talking
 			? t(locale, 'Write to everyone · {names} to one only').replace(
@@ -2069,6 +2099,15 @@ export function Conversation({
 				);
 			}
 			if (e.kind === 'session.failed') {
+				if (limitCut && task.provider && lastTurn?.seq === row.record.seq)
+					return (
+						<LimitCard
+							provider={task.provider}
+							locale={locale}
+							resetsAt={limitReset}
+							{...limitResume}
+						/>
+					);
 				if (e.reason !== 'auth' || !task.provider)
 					return (
 						<div role="alert" className={styles.error}>
@@ -2145,6 +2184,10 @@ export function Conversation({
 			task,
 			linkRevision,
 			slashCommands,
+			limitCut,
+			limitReset,
+			limitResume,
+			lastTurn?.seq,
 			activityExpanded,
 			activityTarget,
 			pending,
@@ -2591,6 +2634,8 @@ export function Conversation({
 											locale={locale}
 											limit={rateLimit}
 											queued={queue.prompts.length > 0 && !queue.paused}
+											resume={limitCut ? limitResume : null}
+											running={busy}
 										/>
 									)}
 									{notices}

@@ -62,6 +62,8 @@ export type QuestionAnswer = { labels: string[]; text: string };
 export type SessionEvent =
 	| AgentEvent
 	| { kind: 'rate-limit.expired'; window: string | null; resetsAt: number }
+	/** spec/agents-and-providers#limit-resume: the person's switch `Continue after the reset` of this task. */
+	| { kind: 'limit.resume'; on: boolean }
 	| { kind: 'pull-request.changed'; scopeId: string; pr: PRRef }
 	/** `before`: a held message (spec/composer-steering-queue-and-ghost#steering-hold) goes in front of what was queued after it was held, so the order of sending stays. */
 	| { kind: 'prompt.queued'; prompt: QueuedPrompt; before?: string }
@@ -488,6 +490,8 @@ export type SessionCommand =
 	| { kind: 'retryTurn'; reason?: 'auth' }
 	| { kind: 'resumePromptQueue' }
 	| { kind: 'pausePromptQueue' }
+	/** spec/agents-and-providers#limit-resume: whether the turn cut by the limit goes on after the reset. */
+	| { kind: 'setLimitResume'; on: boolean }
 	/** spec/agents-and-providers#task-budget: the budget of this task for one provider, from `Task usage`; null — no limit. */
 	| { kind: 'setTokenBudget'; provider: import('./agent').AgentProvider; budget: number | null }
 	/** spec/autonomy#task-level: the task's own level; null — it follows the global one. Main sends it (`setAutonomy` of the bridge). */
@@ -735,6 +739,8 @@ export function isSessionCommand(v: unknown): v is SessionCommand {
 		case 'resumePromptQueue':
 		case 'pausePromptQueue':
 			return true;
+		case 'setLimitResume':
+			return typeof v.on === 'boolean';
 		case 'submitReview':
 			return (
 				text(v.text) &&

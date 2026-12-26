@@ -10,22 +10,29 @@ import {
 import { PopupClose } from './PopupClose';
 import { Glyph } from './Glyph';
 import { Thumbnail, useThumbnail } from './Thumbnail';
+import { DrawingBar, DrawingLayer, keptMarks, savedPicture, useDrawing } from './ImageDrawing';
 import styles from './ImageViewer.module.css';
 
 /** spec/chat#images: a message's images over the whole window (focus on the surface itself, so ←/→ work at once and no ring shows on Esc) — the picture fitted without upscaling, `Esc` in the header (rule 14),
- * ←/→ and a strip of 44 px tiles when there are several. The full PNG is read only here. */
+ * ←/→ and a strip of 44 px tiles when there are several. The full PNG is read only here.
+ * spec/chat#image-marks: with `onDrawn` (a picture that is not sent yet) the person draws on it; the drawing replaces the picture. */
 export function ImageViewer({
 	task,
 	locale,
 	images,
 	index: initial,
 	close,
+	onDrawn,
+	room = () => Infinity,
 }: {
 	task: AttachmentHolder;
 	locale: Locale;
 	images: PromptAttachment[];
 	index: number;
 	close(): void;
+	/** The picture `item` with its marks, saved as the attachment `next`, takes its place. */
+	onDrawn?: ((item: PromptAttachment, next: PromptAttachment) => void) | undefined;
+	/** Bytes the message has left for `item`. */ room?(item: PromptAttachment): number;
 }) {
 	const ref = useRef<HTMLDialogElement>(null),
 		titleId = useId();
@@ -77,7 +84,40 @@ export function ImageViewer({
 			active = false;
 		};
 	}, [holderKey(task), item.id]);
+	const picture = useRef<HTMLImageElement>(null);
+	const drawing = useDrawing(item.id),
+		[saving, setSaving] = useState(false),
+		[saveFailed, setSaveFailed] = useState(false);
+	// Every picture of the message the person drew on, not only the one on the screen.
+	const drawn = images.filter((image) => keptMarks(image.id).length > 0);
+	async function save() {
+		if (saving) return;
+		setSaving(true);
+		setSaveFailed(false);
+		// The drawings of this save count against the message's limit too.
+		let grown = 0;
+		try {
+			for (const image of images) {
+				if (!keptMarks(image.id).length) continue;
+				const data = await savedPicture(task, image, ref.current!, room(image) - grown);
+				const next = await window.brigadir.createAttachment(task, {
+					kind: 'image',
+					mimeType: 'image/png',
+					name: image.name,
+					data,
+				});
+				grown += next.bytes - image.bytes;
+				keptMarks(image.id, []);
+				onDrawn?.(image, next);
+			}
+			close();
+		} catch {
+			setSaving(false);
+			setSaveFailed(true);
+		}
+	}
 	const go = (next: number) => {
+		if (saving) return;
 		if (next >= 0 && next < images.length) setIndex(next);
 	};
 	const current = image.id === item.id ? image : { src: null, failed: false, width: 0, height: 0 };
@@ -89,10 +129,14 @@ export function ImageViewer({
 			aria-labelledby={titleId}
 			onCancel={(event) => {
 				event.preventDefault();
-				close();
+				if (event.target === event.currentTarget && !saving) close();
 			}}
 			onKeyDown={(event) => {
-				if (event.key === 'ArrowLeft') {
+				if (event.defaultPrevented || event.target instanceof HTMLTextAreaElement) return;
+				if (onDrawn && isUndo(event)) {
+					event.preventDefault();
+					drawing.undo();
+				} else if (event.key === 'ArrowLeft') {
 					event.preventDefault();
 					go(index - 1);
 				} else if (event.key === 'ArrowRight') {
@@ -132,7 +176,9 @@ export function ImageViewer({
 					current.src && (
 						<img
 							key={item.id}
+							ref={picture}
 							className={styles.image}
+							draggable={false}
 							alt={label}
 							src={current.src}
 							onLoad={(event) => {
@@ -141,6 +187,15 @@ export function ImageViewer({
 							}}
 						/>
 					)
+				)}
+				{onDrawn && current.src && current.width > 0 && (
+					<DrawingLayer
+						key={`draw:${item.id}`}
+						locale={locale}
+						picture={picture}
+						drawing={drawing}
+						disabled={saving}
+					/>
 				)}
 				{many && (
 					<>
@@ -167,6 +222,18 @@ export function ImageViewer({
 					</>
 				)}
 			</div>
+			{onDrawn && !current.failed && (
+				<DrawingBar
+					locale={locale}
+					drawing={drawing}
+					ready={drawn.length > 0 || drawing.typing}
+					saving={saving}
+					failed={saveFailed}
+					save={() => {
+						void save();
+					}}
+				/>
+			)}
 			{many && (
 				<div className={styles.strip} role="tablist" aria-label={t(locale, 'Message images')}>
 					{images.map((image, i) => (
@@ -176,7 +243,7 @@ export function ImageViewer({
 							locale={locale}
 							item={image}
 							selected={i === index}
-							select={() => setIndex(i)}
+							select={() => go(i)}
 						/>
 					))}
 				</div>
@@ -184,6 +251,17 @@ export function ImageViewer({
 		</dialog>
 	);
 }
+/** ⌘Z, by the key's place too: a Ukrainian layout has «я» on it. */
+const isUndo = (event: {
+	key: string;
+	code: string;
+	metaKey: boolean;
+	ctrlKey: boolean;
+	shiftKey: boolean;
+}) =>
+	(event.metaKey || event.ctrlKey) &&
+	!event.shiftKey &&
+	(event.key.toLowerCase() === 'z' || event.code === 'KeyZ');
 function StripTile({
 	task,
 	locale,

@@ -5216,7 +5216,7 @@ void app.whenReady().then(async () => {
 		uploadAttachment(owner(key), name, bytes, image, process.env.BRIGADIR_DATA_DIR)
 	);
 	handle('attachment:create', async (key, input) =>
-		new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).create(key, input)
+		new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).create(owner(key), input)
 	);
 	// spec/remote-access-and-mobile#client-ui-seam: the image is the machine's, the clipboard is the one the person sits at.
 	handleClient('attachment:copy-image', async (client, key, id) => {
@@ -8973,6 +8973,7 @@ void app.whenReady().then(async () => {
 	handle('changes:range', (key, range) => changes.selectRange(key, range));
 	handle('changes:read', (key) => changes.read(key));
 	handle('changes:file', (key, fileId) => changes.file(key, fileId));
+	handle('changes:image', (_key, fileId, side) => changes.image(fileId, side));
 	handle('changes:syntax', (key, fileId) => changes.fileSyntax(key, fileId));
 	handle('session:read', async (key, afterSeq?: number) => ({
 		...(await sessions.read(key, afterSeq)),

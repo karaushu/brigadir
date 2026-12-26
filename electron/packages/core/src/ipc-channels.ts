@@ -3195,7 +3195,7 @@ export const ipcTable = {
 		channel: 'attachment:create',
 		class: 'remote',
 		arity: 2,
-		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isAttachmentInput(a[1]),
+		validate: (a) => a.length === 2 && isAttachmentHolder(a[0]) && isAttachmentInput(a[1]),
 	},
 	pasteAttachment: {
 		kind: 'invoke',
@@ -4106,6 +4106,19 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) =>
 			a.length === 2 && isTaskKey(a[0]) && typeof a[1] === 'string' && /^[a-f0-9]{64}$/.test(a[1]),
+	},
+	readDiffImage: {
+		kind: 'invoke',
+		bulk: true,
+		channel: 'changes:image',
+		class: 'remote',
+		arity: 3,
+		validate: (a) =>
+			a.length === 3 &&
+			isTaskKey(a[0]) &&
+			typeof a[1] === 'string' &&
+			/^[a-f0-9]{64}$/.test(a[1]) &&
+			(a[2] === 'before' || a[2] === 'after'),
 	},
 	readFileSyntax: {
 		kind: 'invoke',

@@ -417,10 +417,21 @@ of the rail. While it is open the rail's quota button is lit as the open section
 
 - Only `rejected` (`rate-limit.changed`) blocks the task, its prompt queue and composer; `allowed_warning` lets work continue. An unknown status word is ignored.
 - Independent windows are kept in the journal. A known deadline closes with a durable `rate-limit.expired` record, not an invented `allowed`; an expiry with an old deadline never clears a newer rejection of the same window. An unknown reset keeps the block until a structured update.
-- The task shows the hourglass with time to reset in the sidebar; the composer shows the chip `{agent} limit · {time}` whose popover opens by itself once per new reset time; the draft is kept.
-- Queued messages stay queued and go automatically after the reset. An interrupted turn is never re-run without an explicitly queued message. Manual pause is separate and never cleared by a timer.
+- The task shows the hourglass with time to reset in the sidebar; the composer shows the chip `{agent} limit · {time}` whose popover opens by itself once per new reset time when no turn was cut; the draft is kept.
+- Queued messages stay queued and go automatically after the reset. A turn the limit cut goes on after the reset too ([below](#limit-resume)). Manual pause is separate and never cleared by a timer.
 - A new rejection gives one urgent notification with the time; repeats and the following `session.failed` do not duplicate it.
 - CLI (Terminal) tasks get no artificial limit from text or context usage.
+
+<a id="limit-resume"></a>
+### Continue after the reset
+
+- A turn is **cut by the limit** when it ends with `session.failed` (not `reason: 'auth'`) while a window is rejected, until the next turn starts.
+- In place of the failure plate the log shows a card (`ui/ChatCard`, amber, hourglass tile): `{agent} limit reached`, the time to the reset, and the switch `Continue after the reset` with `The agent continues the turn that the limit interrupted.` The composer chip's popover holds the same switch and does not open by itself while the turn still runs or the card is there. After the reset a turn that did not go on shows the plain failure plate.
+- The switch is **on** by default and belongs to the task: `setLimitResume {on}` is journaled as `limit.resume {on}` and stays for later limits.
+- After the reset the host queues one prompt in English with the turn marker `limit-reset`: go on from where the turn stopped, and check the files first. The turn's own prompt is not sent again. The log shows the service row `Limit reset · the agent continues`.
+- The host queues it only when nothing else is queued or held (a queued message goes instead), the queue is not paused, the task is not in the backlog or completed, and the agent is not a crew reviewer. The task's token budget holds it like any prompt.
+- When the app was away, the turn goes on once the task's host starts, unless the reset is more than 24 hours old.
+- Only a structured limit counts, so Codex, whose adapter reports none, has no card and no continuation.
 
 <a id="catalog"></a>
 ## Model, effort and launch options

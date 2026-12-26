@@ -40,6 +40,12 @@
 	margin-left: auto;
 	margin-right: 6px;
 }
+/* spec/diff-and-review#image-diff: the picture's views stand where the layout segments do. */
+.header > [data-image-views] {
+	flex: none;
+	margin-left: auto;
+	margin-right: 6px;
+}
 /* spec/diff-and-review#diff-look: the sides line — 26 px, 14 px in, mono 10.5 --fg3 under a hair; the old side on the left,
    the new one on the right edge. */
 .sides {

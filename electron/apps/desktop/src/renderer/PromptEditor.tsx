@@ -43,6 +43,10 @@ export type PromptAttachments = {
 	items: readonly PromptAttachment[];
 	onRemove(id: string): void;
 	onPaste(data: { files: File[]; text: string }): void;
+	/** spec/chat#image-marks: a drawing in place of its picture. */ onReplace(
+		item: PromptAttachment,
+		next: PromptAttachment
+	): void;
 };
 type FileHit = { path: string; scope: string; scopePath: string; directory?: true };
 
@@ -96,8 +100,8 @@ export const PromptEditor = forwardRef<
 ) {
 	const [trigger, setTrigger] = useState<MentionTrigger | null>(null),
 		[files, setFiles] = useState<{ query: string; hits: FileHit[] } | null>(null);
-	const latest = useRef({ searchFiles, onSubmit, attachments, slash });
-	latest.current = { searchFiles, onSubmit, attachments, slash };
+	const latest = useRef({ searchFiles, onSubmit, attachments, slash, value });
+	latest.current = { searchFiles, onSubmit, attachments, slash, value };
 	// Known mentions: crew nodes, agents and files the person has already seen in the menu.
 	const seenFiles = useRef(new Map<string, MentionOption>());
 	// spec/composer#mention-menu: a folder is its path with a trailing `/`, so the agent reads it as a folder.
@@ -368,7 +372,12 @@ export const PromptEditor = forwardRef<
 	const preview = useAttachmentPreview(
 		attachments?.owner ?? { projectId: 'none', id: 'none' },
 		locale,
-		attachments?.items ?? []
+		attachments?.items ?? [],
+		(item, next) => {
+			placed.current.add(next.id);
+			latest.current.attachments?.onReplace(item, next);
+			onChange(latest.current.value.replaceAll(attachmentToken(item.id), attachmentToken(next.id)));
+		}
 	);
 	return (
 		<div className={styles.wrapper}>

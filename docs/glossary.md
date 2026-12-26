@@ -586,6 +586,8 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Unsplit / Unsplit all | Зняти поділ / Зняти всі поділи | | |
 | Preview | Перегляд | The rendered Markdown view. | «превʼю», «рендер» |
 | Side by side | Поруч | Code and preview side by side. | |
+| Image comparison · Swipe · Overlay | Порівняння зображень · Шторка · Накласти | The views of a changed image, after `Side by side`. | |
+| Before · After | Було · Стало | The two sides of a changed image. | |
 | Find in file | Пошук у файлі | The floating find bar of the editor. | |
 | Unsaved | Не збережено | The dot on a tab with unsaved changes. | |
 | Discard changes | Відкинути правки | Drop unsaved buffer edits. | |

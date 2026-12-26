@@ -603,6 +603,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	prepareReview: 'allow',
 	readChanges: 'allow',
 	readFileDiff: 'allow',
+	readDiffImage: 'deny',
 	readFileSyntax: 'allow',
 	readSettings: 'allow',
 	readSounds: 'deny',

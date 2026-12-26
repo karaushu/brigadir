@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "edit",
+	"en": {
+		"title": "Draw on a screenshot",
+		"text": "Open an image before you send it: circle a place, point an arrow, add a note or hide private data."
+	},
+	"uk": {
+		"title": "Малювання на скриншоті",
+		"text": "Відкрий зображення перед надсиланням: обведи місце, постав стрілку, підпиши або закрий приватне."
+	}
+}

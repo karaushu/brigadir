@@ -66,6 +66,11 @@ export type DiffLine = {
 	/** Word changes of a paired line, one number per token: its end offset in `text` × 2, plus 1 when it changed. No text copies. */
 	spans?: number[];
 };
+/** spec/diff-and-review#image-diff: one side of a changed picture, as a data URL. */
+export type DiffImage =
+	{ state: 'image'; url: string; bytes: number } | { state: 'too-large' | 'unreadable' };
+/** spec/diff-and-review#image-diff: the pictures a diff draws; an SVG is text. */
+export const isDiffImagePath = (path: string) => /\.(png|jpe?g|gif|webp|avif|bmp|ico)$/i.test(path);
 export type DiffPair = { old: DiffLine | null; new: DiffLine | null };
 export type FileDiff = {
 	baseLabel?: string;
@@ -81,6 +86,8 @@ export type FileDiff = {
 	pairs: DiffPair[];
 	binary: boolean;
 	tooLarge: boolean;
+	/** spec/diff-and-review#image-diff: a picture, its sides are read with `readDiffImage`. */
+	image?: true;
 	/** spec/pull-requests-and-ci#pr-definition: a PR head file the PR did not change, opened by a definition jump — every line is context, read only. */
 	unchanged?: boolean;
 };

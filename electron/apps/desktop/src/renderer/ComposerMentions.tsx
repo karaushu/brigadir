@@ -115,6 +115,7 @@ export function useComposerEditor({
 	records,
 	text,
 	setText,
+	onDrawn,
 	actions = [],
 	placeholder,
 	placeholderKey,
@@ -130,6 +131,10 @@ export function useComposerEditor({
 	records: readonly EventRecord[];
 	text: string;
 	setText(value: string): void;
+	/** spec/chat#image-marks: a picture of the draft gives its place to its drawing. */ onDrawn(
+		item: PromptAttachment,
+		next: PromptAttachment
+	): void;
 	actions?: readonly ComposerAction[];
 	placeholder: string;
 	/** spec/composer#agent-capsule: a key drawn after the placeholder (the ghost's `Tab`). */ placeholderKey?:
@@ -651,7 +656,7 @@ export function useComposerEditor({
 		return { text: out, attachmentIds: ids };
 	}
 	// spec/composer#island stays: a click on a pill or a thumbnail opens the attachment, as the tile did.
-	const preview = useAttachmentPreview(task, locale, [...known.values()]);
+	const preview = useAttachmentPreview(task, locale, [...known.values()], onDrawn);
 	const onClick = (event: { target: EventTarget }) => {
 		const id = (event.target as Element).closest?.<HTMLElement>('[data-attachment-id]')?.dataset
 				.attachmentId,

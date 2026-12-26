@@ -91,13 +91,14 @@ test('structured quota blocks composer, preserves draft and FIFO, resets once an
 		).toHaveCount(1);
 		await message.fill('Keep my unsent draft');
 		await page.evaluate((key) => window.brigadir.sendCommand(key, { kind: 'cancel' }), key);
-		// spec/notifications-slack-notes-and-schedules#notice-chips: no banner — the chip in the composer footer, its popover opens by itself once on the new limit.
+		// spec/agents-and-providers#limit-resume: the cut turn has its card in the log, so the chip's popover does not open by itself.
 		let banner = page.locator('[data-rate-chip]');
-		const popover = page.locator('[data-notice-popover="auto"]');
+		const popover = page.locator('[data-notice-popover="auto"]'),
+			card = page.locator('[data-limit-card]');
 		await expect(banner).toHaveText('Limit · 1 min');
-		await expect(popover).toContainText('Resets in 1 min');
-		await expect(popover).toContainText('Queued messages resume after the limit resets.');
-		await expect(popover.getByRole('button', { name: 'Got it', exact: true })).toBeVisible();
+		await expect(card).toContainText('Resets in 1 min');
+		await expect(card.getByRole('switch')).toBeChecked();
+		await expect(popover).toHaveCount(0);
 		await expect(page.locator('[data-rate-banner]')).toHaveCount(0);
 		await expect(message).toBeDisabled();
 		await expect(page.getByRole('button', { name: 'Send', exact: true })).toBeDisabled();
@@ -139,7 +140,7 @@ test('structured quota blocks composer, preserves draft and FIFO, resets once an
 		await begin('limit-unknown');
 		await page.evaluate((key) => window.brigadir.sendCommand(key, { kind: 'cancel' }), key);
 		await expect(banner).toHaveText('Limit · —');
-		await expect(popover).toContainText('Reset time is unavailable. Waiting for the provider.');
+		await expect(card).toContainText('Reset time is unavailable. Waiting for the provider.');
 		await page.screenshot({
 			path: info.outputPath('quota-unknown-dark.png'),
 			animations: 'disabled',
@@ -176,6 +177,8 @@ test('structured quota blocks composer, preserves draft and FIFO, resets once an
 		);
 		await expect(message).toBeEnabled();
 		await expect(banner).toHaveCount(0);
+		// The limit is over: the host continues the cut turn itself.
+		await expect(page.locator('[data-crew-row="limit-reset"]')).toHaveCount(1);
 		expect(errors).toEqual([]);
 	} finally {
 		try {

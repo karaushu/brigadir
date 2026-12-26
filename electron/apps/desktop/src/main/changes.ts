@@ -6,10 +6,12 @@ import {
 	readSnapshots,
 	readChanges,
 	readBlobs,
+	readImageBlob,
 	changedFiles,
 	attributionHunks,
 } from '@brigadir/git';
 import {
+	isDiffImagePath,
 	isMainTree,
 	traceAttributionRange,
 	type ToolPatch,
@@ -20,6 +22,9 @@ import {
 	type DiffBase,
 	type TaskKey,
 	type FileDiff,
+	type ChangedFile,
+	type DiffImage,
+	type Scope,
 } from '@brigadir/core';
 export class Changes {
 	private ranges = new Map<string, ChangeRange>();
@@ -274,6 +279,23 @@ export class Changes {
 			truncated,
 		};
 	}
+	/** spec/diff-and-review#image-diff: where the sides of the pictures shown lately are, by file id. */
+	private pictures = new Map<string, { scope: Scope; file: ChangedFile }>();
+	/** Marks a diff without text as a picture; every reader of file diffs passes its result here. */
+	picture(scope: Scope, diff: FileDiff): FileDiff {
+		const { file } = diff;
+		if (file.gitlink || !(diff.binary || diff.tooLarge) || !isDiffImagePath(file.path)) return diff;
+		this.pictures.delete(file.id);
+		this.pictures.set(file.id, { scope, file });
+		if (this.pictures.size > 1000) this.pictures.delete(this.pictures.keys().next().value!);
+		return { ...diff, image: true };
+	}
+	async image(fileId: string, side: 'before' | 'after'): Promise<DiffImage> {
+		const known = this.pictures.get(fileId),
+			sha = known?.file[side];
+		if (!known || !sha) throw new Error('The file changed. Refresh the changes.');
+		return readImageBlob(known.scope, sha);
+	}
 	async file(key: TaskKey, fileId: string): Promise<FileDiff> {
 		const snapshot = await this.read(key);
 		const file = snapshot.files.find((f) => f.id === fileId);
@@ -301,14 +323,14 @@ export class Changes {
 				binary: file.binary,
 				tooLarge: false,
 			};
-			if (file.gitlink || file.binary) return empty;
+			if (file.gitlink || file.binary) return this.picture(scope, empty);
 			const [before, after] = await readBlobs(scope, [file.before, file.after]);
 			if (before!.binary || after!.binary || before!.tooLarge || after!.tooLarge)
-				return {
+				return this.picture(scope, {
 					...empty,
 					binary: before!.binary || after!.binary,
 					tooLarge: before!.tooLarge || after!.tooLarge,
-				};
+				});
 			const result = await this.compute<Pick<FileDiff, 'lines' | 'pairs' | 'tooLarge'>>({
 				before: before!.text,
 				after: after!.text,

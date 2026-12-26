@@ -8,6 +8,7 @@ import {
 	attachmentLabel,
 	attachmentLines,
 	attachmentSize,
+	attachmentTotalLimit,
 	type AgentTask,
 	type AttachmentHolder,
 	type TaskKey,
@@ -53,7 +54,9 @@ async function openLines(holder: AttachmentHolder, item: PromptAttachment) {
 export function useAttachmentPreview(
 	task: AttachmentHolder,
 	locale: Locale,
-	attachments: readonly PromptAttachment[]
+	attachments: readonly PromptAttachment[],
+	/** spec/chat#image-marks: a picture not sent yet can be drawn on; the drawing takes the place of `item`. */
+	onDrawn?: (item: PromptAttachment, next: PromptAttachment) => void
 ) {
 	const [preview, setPreview] = useState<AttachmentInput | null>(null);
 	const [viewer, setViewer] = useState<number | null>(null);
@@ -103,13 +106,18 @@ export function useAttachmentPreview(
 					<pre>{preview.kind === 'text' ? preview.text : ''}</pre>
 				</DocumentDialog>
 			)}
-			{viewer !== null && viewer >= 0 && (
+			{viewer !== null && images[viewer] && (
 				<ImageViewer
 					task={task}
 					locale={locale}
 					images={images}
 					index={viewer}
 					close={() => setViewer(null)}
+					onDrawn={onDrawn}
+					room={(item) =>
+						attachmentTotalLimit -
+						attachments.reduce((sum, other) => sum + (other.id === item.id ? 0 : other.bytes), 0)
+					}
 				/>
 			)}
 		</>
@@ -121,6 +129,7 @@ export function AttachmentChips({
 	locale,
 	attachments,
 	onRemove,
+	onDrawn,
 	shelf = false,
 	log = false,
 	spaced = false,
@@ -130,12 +139,13 @@ export function AttachmentChips({
 	locale: Locale;
 	attachments: PromptAttachment[];
 	onRemove?: (id: string) => void;
+	onDrawn?: (item: PromptAttachment, next: PromptAttachment) => void;
 	shelf?: boolean;
 	/** spec/chat#images: tiles in a sent message. */ log?: boolean;
 	/** spec/chat#images: the message has text above the tiles. */ spaced?: boolean;
 	/** spec/terminal-and-cli-agents#cli-context: what the shelf is for, read by VoiceOver instead of a visible caption. */ description?: string;
 }) {
-	const { open, dialogs } = useAttachmentPreview(task, locale, attachments);
+	const { open, dialogs } = useAttachmentPreview(task, locale, attachments, onDrawn);
 	if (shelf || log)
 		return (
 			<>
@@ -347,6 +357,18 @@ export function CliAttachments({
 			});
 		}
 	}
+	/** spec/chat#image-marks: the drawing joins the CLI's context first, so a failure never leaves it without the picture. */
+	async function replace(item: PromptAttachment, next: PromptAttachment) {
+		try {
+			await window.brigadir.sendCommand(task, { kind: 'attachContext', id: next.id });
+			setTask((state) => ({
+				attachments: [...state.attachments.filter((entry) => entry.id !== next.id), next],
+			}));
+			await remove(item.id);
+		} catch {
+			toastError(t(locale, 'The image could not be attached. Check the attachment limits.'));
+		}
+	}
 	// spec/terminal-and-cli-agents#cli-context: the same shelf as the composer's, without a caption; the tiles already say what goes into the next prompt.
 	return (
 		<div className={styles.cli}>
@@ -358,6 +380,9 @@ export function CliAttachments({
 				description={t(locale, 'Context attached to your next CLI prompt.')}
 				onRemove={(id) => {
 					void remove(id);
+				}}
+				onDrawn={(item, next) => {
+					void replace(item, next);
 				}}
 			/>
 			{notices && (

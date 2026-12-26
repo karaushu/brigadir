@@ -1239,7 +1239,7 @@ export type DesktopBridge = {
 	surfaceFlushed(id: number): Promise<void>;
 	saveSurfaceLayout(layout: SurfaceLayout): Promise<void>;
 	pickAttachments(key: AttachmentHolder): Promise<PromptAttachment[]>;
-	createAttachment(key: TaskKey, input: AttachmentInput): Promise<PromptAttachment>;
+	createAttachment(key: AttachmentHolder, input: AttachmentInput): Promise<PromptAttachment>;
 	/** spec/composer#paste: the image on the system clipboard as a prompt attachment, or null when the clipboard holds none. */
 	pasteAttachment(key: AttachmentHolder, name: string): Promise<PromptAttachment | null>;
 	/** spec/composer#paste: files dropped from Finder or copied there and pasted; `[]` when none of them is a file on disk. */
@@ -1568,6 +1568,12 @@ export type DesktopBridge = {
 	prepareReview(key: TaskKey): Promise<SessionCommand>;
 	readChanges(key: TaskKey): Promise<ChangesSnapshot>;
 	readFileDiff(key: TaskKey, fileId: string): Promise<FileDiff>;
+	/** spec/diff-and-review#image-diff: one side of a picture whose diff was read before (`image`). */
+	readDiffImage(
+		key: TaskKey,
+		fileId: string,
+		side: 'before' | 'after'
+	): Promise<import('./changes').DiffImage>;
 	/** Highlighting of a `readFileDiff` result, asked after the diff is shown. */
 	readFileSyntax(
 		key: TaskKey,

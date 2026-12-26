@@ -747,7 +747,7 @@ export function ProjectScreen({
 							label={t(locale, phaseLabels[phase])}
 							count={items.length}
 							locale={locale}
-							folded={phase === 'completed'}
+							folded={phase === 'completed' || phase === 'later'}
 							extra={
 								phase === 'progress'
 									? limitMark

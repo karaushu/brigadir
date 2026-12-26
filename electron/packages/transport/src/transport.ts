@@ -103,6 +103,8 @@ export type TransportOptions = {
 	resumeSessionId?: string;
 	/** spec/composer-steering-queue-and-ghost#quick-question: start as a fork of this session when the adapter advertises `session/fork`; otherwise a new session. */
 	forkSessionId?: string;
+	/** spec/agents-and-providers#read-and-fork: read this stored session (its history comes as events before `session.started`) and open a fork of it. The session itself is never opened. */
+	copySessionId?: string;
 	mcpServers?: McpCommand[];
 	/** spec/agents-and-providers#subagent-model: the model of a Claude session's own subagents; a value in the environment stays. */
 	subagentModel?: string;
@@ -845,9 +847,23 @@ export class AgentTransport {
 		// spec/composer-steering-queue-and-ghost#quick-question: claude-agent-acp answers a fork with the new id only (the session opens with `session/resume`, or `session/load`
 		// that replays history); codex-acp returns the opened session. A failed fork falls back to a new session.
 		const capabilities = result.agentCapabilities?.sessionCapabilities;
-		if (this.config.forkSessionId && capabilities?.fork != null && !this.config.resumeSessionId) {
+		const copyId = this.config.copySessionId;
+		if (copyId) {
+			const read = isRecord(result._meta) ? result._meta.sessionRead : undefined;
+			if (!isRecord(read) || read.supported !== true || capabilities?.fork == null)
+				throw new Error('This agent cannot copy a conversation');
+			this.sessionId = copyId;
+			await this.connection.agent.request<unknown, unknown>('_session/read', {
+				sessionId: copyId,
+				cwd: this.config.cwd,
+			});
+			await this.eventTail;
+			this.subagents.clear();
+			this.subagentTools.clear();
+		}
+		const forkId = copyId ?? this.config.forkSessionId;
+		if (forkId && capabilities?.fork != null && !this.config.resumeSessionId) {
 			try {
-				const forkId = this.config.forkSessionId;
 				const forked = await open((params) =>
 					this.connection.agent.request<ForkSessionResponse, ForkSessionRequest>(
 						methods.agent.session.fork,
@@ -891,6 +907,7 @@ export class AgentTransport {
 				);
 				return;
 			} catch (error) {
+				if (copyId) throw error;
 				this.config.onDiagnostic?.(
 					`Fork failed: ${error instanceof Error ? error.message : String(error)}`
 				);

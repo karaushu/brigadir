@@ -220,6 +220,8 @@ export const taskMenuIcons = {
 	hand: 'bots',
 	rename: 'edit',
 	pin: 'pin',
+	later: 'clock',
+	wake: 'clock',
 	copy: 'copy-text',
 	'move-worktree': 'sidebar-worktree',
 	autonomy: 'gauge',
@@ -243,6 +245,7 @@ export const commandMenuIcons = {
 /** A project row of the sidebar. */
 export const projectMenuIcons = {
 	'new-task': 'task-new',
+	'terminal-chats': 'console',
 	coordinator: 'helmet-chat',
 	'main-tree': 'editor',
 	knowledge: 'knowledge',

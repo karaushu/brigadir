@@ -244,6 +244,7 @@ Names" category of STE.
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
 | Chat | Чат | The transcript and the composer together. «Розмова» is only an accessible name (`Conversation`, `Conversation turns`). | «розмова» in visible text |
+| Conversation from the terminal | Розмова з термінала | A conversation with Claude Code or Codex that began in a terminal, before it is a task. | «сесія», «імпорт» |
 | Composer | Композер | The input field. `To composer` / `У композер` adds a selection to it. | |
 | Message | Повідомлення | | |
 | Send | Надіслати | | «Відправити» (that is push) |
@@ -837,7 +838,7 @@ of the OS. In both languages they are *Notifications* / «Сповіщення»
 | Needs reply | Чекають відповіді | The Slack folder of conversations where the next move is the person's; the amber dot and pill. | «потребує відповіді» |
 | Waiting on them | Чекаєш на них | The Slack folder where the person wrote last and waits for others, or promised something. | «очікування» |
 | FYI | До відома | The Slack folder of conversations that ask nothing. | «інфо» |
-| Snoozed | Відкладені | The Slack folder of conversations put off until a time; `Snooze` / «Відкласти» is the action. | «приспані» |
+| Snoozed | Відкладені | Slack conversations or tasks put off until a time (a task also until its PR merge); `Snooze` / «Відкласти» is the action. | «приспані» |
 | Done (Slack folder) | Готові | The Slack folder of answered or closed conversations; `Mark done` / «Позначити як готове» is the action. | «оброблені» |
 | Waiting | Чекає | A conversation in Needs reply, as a count (`4 waiting`). | «очікує» |
 | Asked of you | Просять тебе | The day summary's asks. | «запити» |

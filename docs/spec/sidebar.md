@@ -217,7 +217,7 @@ Collapse state is persisted per project (`collapsed` in `sidebar.json`) and outl
 ### Project context menu
 
 Right click, the context-menu key or Shift+F10 on a header opens a native menu (with glyphs):
-`New task`, `Coordinator`, `Open main tree`, `Project knowledge`, `Project icon`, `Review notes`, `Autonomy ▸` ([a project's level](autonomy.md#project-level)), `Show in file manager`, `Copy path`, —,
+`New task`, `Conversations from the terminal`, `Coordinator`, `Open main tree`, `Project knowledge`, `Project icon`, `Review notes`, `Autonomy ▸` ([a project's level](autonomy.md#project-level)), `Show in file manager`, `Copy path`, —,
 `Remove project`. `Open main tree` opens the project's main working tree, as the button in the project screen's title
 strip does (see [Projects](projects-and-board.md#screen-layout)).
 
@@ -256,16 +256,19 @@ by the leading glyph and, for needs-you, the amber second line.
 
 ### Sections by phase
 
-Tasks stand in sections by their [phase](tasks.md#task-phases), in this order: `In progress`, `In review`, `Completed`, `Backlog`. A
+Tasks stand in sections by their [phase](tasks.md#task-phases), in this order: `In progress`, `In review`, `Completed`, `Backlog`, `Snoozed`. A
 section with no task is not drawn.
 
 - Heading: 28 px, `{phase} · N` (12 / 600, `--fg2`) on the glyph column; the whole row is one button (`ui/FoldButton`,
   tone `section`) with whole-row hover, `aria-expanded` and the hint `Collapse section` / `Expand section`. The chevron stays while the
   section is folded and shows under the pointer or focus while it is open.
 - A fold is kept per project and phase, and separately for the sections of `Together` (`sectionsCollapsed` in `sidebar.json`:
-  `<project id>/<phase>` or `*/<phase>`). Sections are open by default. A filter opens every section while it is on.
+  `<project id>/<phase>` or `*/<phase>`). Sections are open by default,
+  except `Snoozed`: it is folded, and the file keeps its key while it is open. A filter opens every section while it is on.
 - In `Together`, `In review` splits into the two [review states](tasks.md#review-states), `Awaiting review` (`clock`) and `In review` (`eye`),
   each on a 24 px line with its count. In a project group the split is left to the row's [PR line](#pr-line).
+- A row in `Snoozed` ends its title line with when it comes back (`Tomorrow 9:00`, `After the PR merge`; 11 px, `--fg3`), before the
+  provider glyph.
 - The order inside a section is the [list's order](#task-order).
 
 <a id="task-order"></a>
@@ -273,7 +276,7 @@ section with no task is not drawn.
 
 `sidebarTasks` (core), one predicate shared with the board:
 
-1. Tasks not `completed`: pinned first, then `needs-you` → a [PR that waits for the person](#pr-line) → `working`/`preparing`
+1. Tasks not `completed`: those the person [put off](tasks.md#task-later) last; pinned first, then `needs-you` → a [PR that waits for the person](#pr-line) → `working`/`preparing`
    → unreviewed changes → the rest, newest `updatedAt` first.
 2. Then `completed` tasks: pinned first, then newest `completedAt` (falls back to `updatedAt`).
 
@@ -552,7 +555,7 @@ Native menu with glyphs; right click, the context-menu key or Shift+F10; it acts
 | Open | `Open task` |
 | Continue | `Continue with a new agent` (stopped task whose session started; `Start task` if it never started), `Continue in a new task` (not backlog/preparing) |
 | Copy | `Duplicate task`, `Repeat` (Schedules module), `Show task diff` |
-| Board | `Edit task` (unstarted backlog), `Hand to a bot` ▸ the bots, a bot that cannot take it disabled with the reason ([Bots](bots.md#hand-task); backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task`, `Pin task` / `Unpin task`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Autonomy` ▸ `As in Settings · <level>` and the levels (a GUI task that is not in the main tree, [Autonomy](autonomy.md#task-level)), `Stop` (connected, running or queued) |
+| Board | `Edit task` (unstarted backlog), `Hand to a bot` ▸ the bots, a bot that cannot take it disabled with the reason ([Bots](bots.md#hand-task); backlog), `Add to backlog` / `Start task` / `Move to in progress` / `Mark completed` (allowed board moves), `Rename task`, `Pin task` / `Unpin task`, `Snooze` ▸ the times ([Tasks](tasks.md#task-later)) or `Bring back`, `Copy task title`, `Move to a worktree` (a solo or Auto task without a worktree; disabled with the reason where it cannot move, [Tasks](tasks.md#move-to-worktree)), `Autonomy` ▸ `As in Settings · <level>` and the levels (a GUI task that is not in the main tree, [Autonomy](autonomy.md#task-level)), `Stop` (connected, running or queued) |
 | End | `Archive` (`⌃⌘A`, disabled while an agent works in it or its crew), `Delete task` |
 
 - `Duplicate task` opens an editable launch draft with the same initial prompt, provider/transport and repo/isolation

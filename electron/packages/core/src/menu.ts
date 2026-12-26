@@ -172,6 +172,8 @@ export const menuCommands: readonly Command[] = [
 	workspace('File', 'New schedule', 'schedule-new', undefined, 'project'),
 	// spec/bots#new-bot: the New bot sheet, also from the Bots list's `+`.
 	workspace('File', 'New bot', 'bot-new', undefined, 'always'),
+	// spec/tasks#terminal-chats: no shortcut; the dialog also opens from the project menu.
+	workspace('File', 'Conversations from the terminal', 'terminal-chats', undefined, 'always'),
 	editor('Save', 'save', 'CmdOrCtrl+S'),
 	editor('Find', 'find', 'CmdOrCtrl+F'),
 	editor('Find and replace', 'replace', 'CmdOrCtrl+Alt+F'),
@@ -537,6 +539,7 @@ export const menuCommandIcons: Readonly<Record<string, MenuIcon>> = {
 	'note-new': 'note',
 	schedules: 'schedule',
 	'schedule-new': 'schedule',
+	'terminal-chats': 'console',
 	'layout-chat': 'layout-chat',
 	'layout-work': 'layout-work',
 	'layout-panel': 'layout-panel',

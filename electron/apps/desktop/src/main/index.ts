@@ -7,6 +7,7 @@ import './data-dir-move';
 import { homedir, tmpdir } from 'node:os';
 import { TaskActivities } from './task-activity';
 import { TaskLabels } from './task-labels';
+import { TaskLaterStore } from './task-later';
 import { NoteChats } from './note-chats';
 import { dispatcher, type Dispatcher } from './bot-dispatch';
 import { recoverBotJoints } from './joint-chat';
@@ -381,6 +382,7 @@ import desktopManifest from '../../package.json';
 import { KeepAwake, keepAwakeKinds, keepAwakeTimes, workingAgents } from './keep-awake';
 import { TaskArchives } from './task-archive';
 import { BranchCleanup } from './branch-cleanup';
+import { TerminalChats } from './terminal-chats';
 import { AgentLogin } from './agent-login';
 import {
 	probeAgentCatalog,
@@ -669,6 +671,10 @@ const knowledge = new Knowledge(process.env.BRIGADIR_DATA_DIR, async (prompt, si
 const projects = new Projects(process.env.BRIGADIR_DATA_DIR);
 const taskActivities = new TaskActivities(process.env.BRIGADIR_DATA_DIR);
 const taskLabels = new TaskLabels(process.env.BRIGADIR_DATA_DIR);
+// spec/tasks#task-later: a task whose time came has no event of its own; the windows read the tasks again.
+const taskLater = new TaskLaterStore(process.env.BRIGADIR_DATA_DIR, (projectId) =>
+	mainTreeChanged(projectId)
+);
 const taskDiffs = new TaskDiffs(process.env.BRIGADIR_DATA_DIR);
 const sidebarState = new SidebarState(process.env.BRIGADIR_DATA_DIR);
 const taskReads = new TaskReads(process.env.BRIGADIR_DATA_DIR);
@@ -1962,7 +1968,7 @@ const notifications = new Notifications({
 // spec/notifications-slack-notes-and-schedules#dock-badge: the tasks whose PR waits for the person count in the Dock badge.
 const prAttention = new PRAttention({
 	enabled: () => appliedSettings.modules.pullRequests,
-	tasks: async () => (await sessions.workspace()).tasks,
+	tasks: async () => (await taskLater.decorate(await sessions.workspace())).tasks,
 	waiting: (tasks) => notifications.setWaitingPRs(tasks),
 });
 /** spec/notifications-slack-notes-and-schedules#notification-center: the notification center's history and its «Needs you» rows. */
@@ -3261,6 +3267,8 @@ async function completeMerged(projectId: string, { repos }: PullRequestsSnapshot
 		).updateTask(task, { mergedPR: url });
 		await boards.move(task, 'completed');
 	}
+	// spec/tasks#task-later: a task the merge did not complete comes back to the list.
+	await taskLater.merged(projectId, tasks, repos);
 }
 // spec/pull-requests-and-ci#pr-watch: main's minute read of every project's PR list, window or not; the triggers and the windows take it.
 const prWatch = new PRWatch({
@@ -3366,9 +3374,12 @@ const sidebarMenus = new SidebarMenus(
 			projects.waitForWrites(),
 			liveAgents.waitForWrites(),
 			taskLabels.waitForWrites(),
+			taskLater.waitForWrites(),
 		]),
 	currentLocale
 );
+sidebarMenus.later = taskLater;
+sidebarMenus.merges = () => appliedSettings.modules.pullRequests;
 const prMenus = new PRMenus(process.env.BRIGADIR_DATA_DIR, ui, pullRequests, currentLocale);
 projects.isRemoving = (id) => sidebarMenus.busy(id);
 relays.isRemoving = (id) => sidebarMenus.busy(id);
@@ -3421,6 +3432,7 @@ const saves: PendingWrite[] = [
 	{ name: 'projects', busy: () => projects.isSaving, wait: () => projects.waitForWrites() },
 	{ name: 'liveAgents', busy: () => liveAgents.isSaving, wait: () => liveAgents.waitForWrites() },
 	{ name: 'quotaView', busy: () => quota.isSaving, wait: () => quota.waitForWrites() },
+	{ name: 'taskLater', busy: () => taskLater.isSaving, wait: () => taskLater.waitForWrites() },
 	{ name: 'taskLabels', busy: () => taskLabels.isSaving, wait: () => taskLabels.waitForWrites() },
 ];
 const quitWaits: PendingWrite[] = [
@@ -4637,7 +4649,9 @@ void app.whenReady().then(async () => {
 		const workspace = forge.decorate(
 			projectIcons.decorate(
 				await taskLabels.decorate(
-					await taskActivities.decorate(await taskDiffs.decorate(await sessions.workspace()))
+					await taskLater.decorate(
+						await taskActivities.decorate(await taskDiffs.decorate(await sessions.workspace()))
+					)
 				)
 			)
 		);
@@ -5043,6 +5057,26 @@ void app.whenReady().then(async () => {
 	handleClient('archive:delete', (client, keys: TaskKey[]) =>
 		sidebarMenus.deleteArchived(keys, client)
 	);
+	// spec/tasks#terminal-chats: conversations with an agent that began in a terminal.
+	const terminalChats = new TerminalChats({
+		dataDir: process.env.BRIGADIR_DATA_DIR,
+		openProject: async (path) => {
+			const project = await projects.open(path);
+			await refreshRecent();
+			pickNewProjectIcon(project);
+			return project;
+		},
+		launch: async (projectId) =>
+			launchSettings.resolve(projectId, {
+				...(await launchSettings.read(projectId)),
+				isolation: 'in-place',
+				branch: '',
+			}),
+		created: (key) => clients.broadcast('session:event', { key, record: null }),
+		emptyTitle: () => t(currentLocale(), 'New task'),
+	});
+	handle('terminal-chats:read', (projectId) => terminalChats.list(projectId));
+	handle('terminal-chats:add', (chats, projectId) => terminalChats.add(chats, projectId));
 	// spec/tasks#branch-cleanup-model: the window reads local refs at once, then again after `fetch --prune origin`.
 	handle('branch-cleanup:read', async (fetch: boolean) => {
 		if (fetch) await branchCleanup.fetch().catch(() => {});
@@ -9035,6 +9069,8 @@ void app.whenReady().then(async () => {
 		// spec/team#words: while the agents talk, `Stop` ends the talk.
 		if (command.kind === 'cancel' && teams.talking(key))
 			return teams.command(key, { kind: 'stop' });
+		// spec/tasks#task-later: the person who writes to a put-off task is back at it.
+		if (command.kind === 'prompt') await taskLater.wake(key).catch(() => {});
 		return sessions.command(key, command);
 	});
 	handle('environment:check', () => environment.check());

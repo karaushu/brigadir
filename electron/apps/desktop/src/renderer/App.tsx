@@ -25,6 +25,7 @@ import {
 	relativeAge,
 	projectColors,
 	sidebarTasks,
+	taskSnoozedText,
 	type TaskGrouping,
 	startedByMatches,
 	sidebarMatches,
@@ -58,6 +59,7 @@ import { ProjectIcon, projectToneStyle } from './ui/ProjectIcon';
 import { IconPicker, ProjectIconPicker, botIconOwner } from './ProjectIconPicker';
 import { usePresence } from './ui/use-presence';
 import { QuotaButton } from './Quota';
+import { TerminalChats } from './TerminalChats';
 import { TokenSpendScreen } from './TokenSpendScreen';
 import { SectionsRail, SettingsTile } from './SectionsRail';
 import { SidebarPRs } from './SidebarPRs';
@@ -659,6 +661,8 @@ export function App() {
 		window.addEventListener('brigadir:open-settings', open);
 		return () => window.removeEventListener('brigadir:open-settings', open);
 	}, []);
+	// spec/tasks#terminal-chats: the dialog, and the project it was opened from.
+	const [terminalChats, setTerminalChats] = useState<{ projectId: string | null } | null>(null);
 	// spec/tasks#archive: the Archive window, all projects or one; the open archive sections of the sidebar.
 	const [archiveWindow, setArchiveWindow] = useState<{
 		projectId: string | null;
@@ -1040,6 +1044,24 @@ export function App() {
 				isMessageKey(message) ? t(locale, message) : t(locale, 'Could not move to a worktree')
 			);
 		});
+	/** spec/tasks#task-later: says until when, with Undo. */
+	const showSnoozedToast = (task: AgentTask) => {
+		const later = useWorkspace
+			.getState()
+			.workspace?.tasks.find(
+				(item) => item.projectId === task.projectId && item.id === task.id
+			)?.later;
+		if (!later) return;
+		showToast(taskSnoozedText(locale, later), {
+			label: t(locale, 'Undo (toast)'),
+			run: () => {
+				void window.brigadir
+					.taskRowAction(task, 'wake')
+					.then(load)
+					.catch(() => toastError(t(locale, 'Could not bring the task back.')));
+			},
+		});
+	};
 	const taskMenu = (task: AgentTask): Promise<string | null> => {
 		const focused = document.activeElement,
 			fromBoard = !!focused?.closest('[data-board-task]');
@@ -1067,6 +1089,7 @@ export function App() {
 				if (action === 'archived') showArchiveToast(task);
 				if (action === 'move') void moveToWorktree(task);
 				await load();
+				if (action === 'later') showSnoozedToast(task);
 				if (fromBoard) followBoardFocus(focused, task.id, '[data-project-screen] button');
 				return action;
 			})
@@ -1105,6 +1128,8 @@ export function App() {
 					}
 				}
 				if (action === 'new-task') showNew(id);
+				// spec/tasks#terminal-chats
+				if (action === 'terminal-chats') setTerminalChats({ projectId: id });
 				// spec/coordinator#coordinator-view
 				if (action === 'coordinator') useWorkspace.getState().openCoordinator(id);
 				if (action === 'main-tree') await useWorkspace.getState().openMainTree(id, null);
@@ -1260,6 +1285,8 @@ export function App() {
 				}
 				if (action === 'schedule-new' && useWorkspace.getState().appearance.modules.schedules)
 					newSchedule();
+				// spec/tasks#terminal-chats: File ▸ Conversations from the terminal.
+				if (action === 'terminal-chats') setTerminalChats({ projectId: activeProject?.id ?? null });
 				// spec/agents-and-providers#token-history: View ▸ Token usage; the page itself has no key.
 				if (action === 'token-usage') useWorkspace.getState().openSpend();
 				if (action === 'section-tasks') openSection('tasks');
@@ -1496,6 +1523,17 @@ export function App() {
 								openSettings={(tab, target) => {
 									setSettingsTarget(target);
 									setSettings(tab);
+								}}
+							/>
+						)}
+						{terminalChats && (
+							<TerminalChats
+								locale={locale}
+								projectId={terminalChats.projectId}
+								close={() => setTerminalChats(null)}
+								added={async (open) => {
+									await load();
+									if (open) useWorkspace.getState().selectTask(open.projectId, open.id);
 								}}
 							/>
 						)}

@@ -22,7 +22,8 @@ Behaviour lives in the [spec](spec/README.md); this file is about structure. All
 
 The host is a plain detached child, not a `utilityProcess`: it must run without Electron (tests) and must outlive the
 app. Main also runs short ACP sessions itself (`oneShotText`, quick questions, note chats, agent catalog reads) through
-`packages/transport`; those never touch a task journal.
+`packages/transport`; those never touch a task journal. The one exception is adding a
+[conversation from the terminal](spec/tasks.md#terminal-chats-add): main writes the journal of a task that has no host yet.
 
 Details: [processes](spec/architecture-and-platform.md#processes),
 [session host](spec/architecture-and-platform.md#session-host),

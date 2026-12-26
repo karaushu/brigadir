@@ -59,6 +59,8 @@ export const workspaceEventKinds: ReadonlySet<string> = new Set([
 	'usage.changed',
 	'turn.usage',
 	'budget.reached',
+	// spec/tasks#hand-over: the card shows the new agent's sign.
+	'agent.changed',
 	'budget.decided',
 	// spec/smoke-run#ready-surfaces: `Ready to look` on the activity line and the unread dot.
 	'task.ready',

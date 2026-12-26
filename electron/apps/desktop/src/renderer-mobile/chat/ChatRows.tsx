@@ -20,6 +20,7 @@ import {
 	type EventRecord,
 	type Locale,
 	type TurnStatus,
+	providerName,
 } from '@brigadir/core';
 import type { DisplayRow, ToolRow, ThoughtRow } from '../../renderer/conversation-rows';
 import { StatusIcon } from '../../renderer/ui/Controls';
@@ -313,6 +314,14 @@ function EventLine({
 			</div>
 		);
 	// spec/agents-and-providers#limit-resume: the host's prompt after the reset is not the person's message.
+	// spec/tasks#hand-over
+	if (e.kind === 'agent.changed')
+		return (
+			<div className={s.status}>
+				{t(locale, '{agent} goes on from here').replace('{agent}', providerName(e.provider))}
+			</div>
+		);
+	if (e.kind === 'turn.started' && e.crew?.kind === 'hand-over') return null;
 	if (e.kind === 'turn.started' && e.crew?.kind === 'limit-reset')
 		return <div className={s.status}>{t(locale, 'Limit reset · the agent continues')}</div>;
 	// spec/chat-turns-plans-and-questions#rewind

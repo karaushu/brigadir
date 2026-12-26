@@ -742,6 +742,8 @@ export function CrewEventRow({
 			marker.kind === 'ci-fix'
 		)
 			return null;
+		// spec/tasks#hand-over: the line of the new agent stands right above it.
+		if (marker.kind === 'hand-over') return null;
 		// spec/agents-and-providers#limit-resume: the host's prompt after the reset is not the person's message.
 		if (marker.kind === 'limit-reset')
 			return (

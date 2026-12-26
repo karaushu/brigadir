@@ -148,7 +148,8 @@ import { RemoteWatch } from './remote-watch';
 import { watchNotes } from './notes-watch';
 import { externalLink } from '@brigadir/core';
 import { Commits } from './commits';
-import { Relays } from './relays';
+import { HandOvers } from './hand-overs';
+import { Relays, handoffSummary } from './relays';
 import { TaskProposals } from './task-proposals';
 import { defaultDataDir, readRelayHandoff } from '@brigadir/persistence';
 import { ScopeControls } from './scope-controls';
@@ -499,11 +500,20 @@ import {
 	type SlackAsk,
 	type SlackTaskInfo,
 } from '@brigadir/core';
+import { isAppLink, parseAppLink } from '@brigadir/core';
 import { dispatchCall, type Handler } from './dispatch';
 import { servicesDir } from './services-dir';
 import { keyStoreState } from './key-store';
 
 app.setName('Brigadir');
+// spec/architecture-and-platform#linux-package: one installed copy per data folder. A copy with a data folder of its own is started on purpose.
+if (
+	app.isPackaged &&
+	process.platform !== 'darwin' &&
+	!process.env.BRIGADIR_DATA_DIR &&
+	!app.requestSingleInstanceLock()
+)
+	app.exit(0);
 // spec/architecture-and-platform#data-root: the dev copy is Electron's bundle, whose Info.plist names Electron's version; the panel shows ours.
 app.setAboutPanelOptions({
 	applicationVersion: app.getVersion(),
@@ -1828,6 +1838,7 @@ type WindowAction = {
 		| 'navigation:route'
 		| 'project:open'
 		| 'notification:open'
+		| 'link:open'
 		| 'ci:open'
 		| 'voice:open-note'
 		| 'todo:open';
@@ -1866,6 +1877,35 @@ function flushWindowAction() {
 	pendingWindowAction = null;
 	dispatchWindowAction(action.channel, action.value);
 }
+/** The link the app was started with; it waits for the first window. */
+let startLink = process.argv.find(isAppLink),
+	started = false;
+/** spec/tasks#app-links: the window shows what the link asks for; main does nothing with it itself. */
+function openAppLink(value: string) {
+	if (!started) {
+		startLink = value;
+		return;
+	}
+	if (window && !window.isDestroyed() && window.isMinimized()) window.restore();
+	dispatchWindowAction('link:open', parseAppLink(value));
+}
+// macOS hands a link over as an event, also the one the app was started with.
+app.on('open-url', (event, url) => {
+	event.preventDefault();
+	openAppLink(url);
+});
+// Linux starts the app once more with the link as an argument; the copy that already runs takes it.
+app.on('second-instance', (_event, argv) => {
+	const link = argv.find(isAppLink);
+	if (link) openAppLink(link);
+	else if (!started) return;
+	else if (!window || window.isDestroyed()) createWindow();
+	else {
+		if (window.isMinimized()) window.restore();
+		window.show();
+		window.focus();
+	}
+});
 function openTask(key: { projectId: string; id: string }) {
 	dispatchWindowAction('notification:open', key);
 }
@@ -2870,7 +2910,16 @@ sessions.onDetached = (key) => {
 };
 // spec/tasks#launch-sheet: starts beyond the concurrency limit wait as queued; promotion sends the stored first prompt itself.
 const relays = new Relays(process.env.BRIGADIR_DATA_DIR, launchSettings, changes);
-const launches = new LaunchQueue(process.env.BRIGADIR_DATA_DIR, {
+// spec/tasks#hand-over
+const handOvers = new HandOvers({
+	dataDir: process.env.BRIGADIR_DATA_DIR,
+	sessions,
+	enabled: (provider) => appliedSettings.agents.enabled[provider],
+	diff: (store, key) => readRelayDiff(store, key, changes.range(key)),
+	summary: handoffSummary,
+	launch: (key) => launches.request(key),
+});
+const launches: LaunchQueue = new LaunchQueue(process.env.BRIGADIR_DATA_DIR, {
 	dequeued: async (key) => {
 		launchLocks.forget(key);
 		await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).updateTask(key, { blockedBy: [] });
@@ -7757,6 +7806,7 @@ void app.whenReady().then(async () => {
 	handle('relay:summary-stop', (id) => relays.stopSummary(id));
 	handle('relay:discard', (id) => relays.discard(id));
 	handle('relay:create', (input) => relays.create(input, t(currentLocale(), 'New task')));
+	handle('task:hand-over', (key, provider) => handOvers.handOver(key, provider));
 	handle('proposal:create', (key, id) => taskProposals.create(key, id));
 	handle('proposal:draft', (key, id, owner) => taskProposals.draft(key, id, owner));
 	handle('proposal:adopt', (key, id, created) => taskProposals.adopt(key, id, created));
@@ -9674,7 +9724,9 @@ void app.whenReady().then(async () => {
 					? { execPath: (updateRelaunchPath?.() ?? process.env.APPIMAGE)! }
 					: {}),
 				args: [
-					...process.argv.slice(1).filter((arg) => arg !== '--brigadir-interactive'),
+					...process.argv
+						.slice(1)
+						.filter((arg) => arg !== '--brigadir-interactive' && !isAppLink(arg)),
 					'--brigadir-interactive',
 				],
 			});
@@ -9686,6 +9738,8 @@ void app.whenReady().then(async () => {
 	});
 	savedWindow = await layout.readWindow();
 	createWindow();
+	started = true;
+	if (startLink) openAppLink(startLink);
 	app.on('activate', () => {
 		if (!window) createWindow();
 	});

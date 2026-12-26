@@ -44,6 +44,7 @@ export * from './agent-options';
 
 export * from './file-path-links';
 export * from './external-links';
+export * from './app-link';
 
 export * from './tool-output';
 export * from './duration';
@@ -91,6 +92,7 @@ export * from './scope-controls';
 export * from './scope-select';
 export * from './relay';
 export * from './rewind';
+export * from './hand-over';
 export * from './prompt-tokens';
 
 export * from './commits';

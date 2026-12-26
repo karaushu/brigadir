@@ -345,6 +345,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	stopRelaySummary: 'deny',
 	discardRelay: 'deny',
 	createRelayTask: 'deny',
+	handOverTask: 'deny',
 	// spec/remote-access-and-mobile#phone-chat: «Створити» on the phone's card (spec/tasks#agent-created-tasks) — the same task in the backlog (or started) as on the computer,
 	// with the proposal's context; a new task is already the phone's (`createTask`). Only the key and the proposal's id.
 	createProposedTask: (a) => a.length === 2 && typeof a[1] === 'string' && a[1].length > 0,
@@ -618,6 +619,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	onNotificationPermission: 'deny',
 	setVisibleTask: 'deny',
 	onProjectOpen: 'deny',
+	onAppLink: 'deny',
 	onNotificationOpen: 'deny',
 	// spec/notifications-slack-notes-and-schedules#notification-center: the center is the desktop window's; a phone has its own push (spec/remote-access-and-mobile#phone).
 	// It only reads the requests, for the coordinator's `Now` (spec/coordinator#now-permission), and answers them as the chat does.

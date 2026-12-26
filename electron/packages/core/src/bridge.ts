@@ -940,6 +940,8 @@ export type DesktopBridge = {
 	stopRelaySummary(id: string): Promise<void>;
 	discardRelay(id: string): Promise<void>;
 	createRelayTask(input: import('./relay').RelayCreate): Promise<AgentTask>;
+	/** spec/tasks#hand-over: `provider` goes on in the same task; resolves when its agent has started or waits in the launch queue. */
+	handOverTask(key: TaskKey, provider: import('./agent').AgentProvider): Promise<void>;
 	/** spec/tasks#agent-created-tasks: the card of a task the agent proposed — create it, open it in the sheet, link the sheet's task, or decline. */
 	createProposedTask(key: TaskKey, id: string): Promise<AgentTask>;
 	draftProposedTask(
@@ -970,6 +972,8 @@ export type DesktopBridge = {
 	onNotificationPermission(listener: (value: NotificationPermission) => void): () => void;
 	setVisibleTask(key: TaskKey | null, project?: string | null): Promise<void>;
 	onProjectOpen(listener: (id: string) => void): () => void;
+	/** spec/tasks#app-links: a `brigadir://` link was opened. */
+	onAppLink(listener: (link: import('./app-link').AppLink) => void): () => void;
 	/** `show`: spec/smoke-run#ready-surfaces — a click on Ready to look also shows the screen in the task. */
 	onNotificationOpen(
 		listener: (key: TaskKey & { show?: { where: 'simulator' | 'browser'; tab?: string } }) => void

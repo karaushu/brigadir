@@ -14,6 +14,7 @@ import { PullRequestsProvider } from './PullRequests';
 import { CIWatchEvents } from './CIRuns';
 import { NotificationBell, NotificationCenterEvents } from './NotificationCenter';
 import { LockConflict } from './LockConflict';
+import { appLinkProject, type AppLink } from '@brigadir/core';
 import type { LaunchConflict, Schedule, ScheduleDraft, TaskProposal } from '@brigadir/core';
 import { ProjectScreen } from './ProjectScreen';
 import { NotesScreen } from './NotesScreen';
@@ -727,9 +728,18 @@ export function App() {
 		>();
 	/** spec/todo-and-slack-inbox#todo-item: `Make a task` — the sheet with the to-do's title and description. */
 	const [todoSheet, setTodoSheet] = useState<
-		| { name: string; prompt: string; from?: TodoTaskSeed['from']; slack?: string; open?: true }
+		| {
+				name: string;
+				prompt: string;
+				from?: TodoTaskSeed['from'];
+				slack?: string;
+				open?: true;
+				link?: true;
+		  }
 		| undefined
 	>();
+	/** spec/tasks#app-links: a link waits here for the workspace and for an open page to close. */
+	const [appLink, setAppLink] = useState<AppLink | null>(null);
 	/** spec/notifications-slack-notes-and-schedules#schedule-launch: the page edits this schedule. */
 	const [rescheduling, setRescheduling] = useState<
 		{ schedule: Schedule; draft: ScheduleDraft } | undefined
@@ -1033,6 +1043,51 @@ export function App() {
 		if (task.status === 'backlog' && !task.hasStarted) editTask(task);
 		else useWorkspace.getState().selectTask(task.projectId, task.id);
 	};
+	// spec/tasks#app-links: nothing starts here. The page opens on the link's text, and only its own button starts the task.
+	const pageOpen = useRef(false);
+	pageOpen.current = !!newProject;
+	useEffect(
+		() =>
+			window.brigadir.onAppLink((link) => {
+				if (link.kind === 'unknown') {
+					toastWarning(t(locale, 'Brigadir cannot open this link'));
+					return;
+				}
+				setSettings(false);
+				if (location.hash === '#kit') location.hash = 'workspace';
+				if (pageOpen.current) toastWarning(t(locale, 'Close this page to open the link'));
+				setAppLink(link);
+			}),
+		[locale]
+	);
+	useEffect(() => {
+		if (!appLink || !workspace || newProject) return;
+		setAppLink(null);
+		if (appLink.kind === 'task') {
+			const found = workspace.tasks.find(
+				(item) => item.projectId === appLink.projectId && item.id === appLink.id
+			);
+			if (found) openTask(found);
+			else toastWarning(t(locale, 'The task from the link was not found'));
+			return;
+		}
+		if (appLink.kind !== 'new') return;
+		const named = appLinkProject(workspace.projects, appLink.project),
+			project = named ?? activeProject ?? workspace.projects[0];
+		if (!project) {
+			toastWarning(t(locale, 'Add a project to open the link'));
+			return;
+		}
+		if (appLink.project && !named)
+			toastWarning(
+				t(locale, 'No project “{name}”. Choose one on the page.').replace(
+					'{name}',
+					() => appLink.project
+				)
+			);
+		showNew(project.id);
+		setTodoSheet({ name: appLink.name, prompt: appLink.prompt, open: true, link: true });
+	}, [appLink, workspace, newProject]);
 	/** spec/tasks#move-to-worktree: the host starts the move (or says why not); the chat row follows it. */
 	const moveToWorktree = (target: AgentTask) =>
 		window.brigadir.sendCommand(target, { kind: 'moveToWorktree' }).catch((error: unknown) => {
@@ -1398,7 +1453,10 @@ export function App() {
 			projectName={launchProject.name}
 			projects={workspace?.projects ?? []}
 			projectSlots={colors}
-			onProject={setNewProject}
+			onProject={(id, typed) => {
+				if (typed) setTodoSheet((seed) => seed && { ...seed, ...typed });
+				setNewProject(id);
+			}}
 			locale={locale}
 			close={() => setNewProject(null)}
 			created={async (task) => {

@@ -95,7 +95,7 @@ The person can go back to any message of theirs that began a turn: the conversat
 - **After it** the message's text and attachments are back in the composer, before the draft that was there, and the log ends with the row `Went back to an earlier message · 4 files restored` (`the files stayed as they were` without them); with restored files the row opens their diff.
 - **The journal keeps everything.** `currentRecords` drops from what is shown and searched the turns that were gone over: messages, tools, plans, questions. What the task itself has stays: checkpoints, options, usage, pull requests, messages still in the queue. A journal without a rewind is read as it is.
 - **Until the next turn** a session opened again (after a restart of the host) is cut from the same place. A later rewind to the first message after it goes to that place too.
-- **Without a cut** (an adapter without cursors, a turn older than them, a failed fork) the session is new, and its first prompt carries the conversation before the message as text (`Brigadir conversation`, `relayJournal`).
+- **Without a cut** (an adapter without cursors, a turn older than them, a place before the task was [handed over](tasks.md#hand-over) to another agent, a failed fork) the session is new, and its first prompt carries the conversation before the message as text (`Brigadir conversation`, `relayJournal`).
 - A failure is a toast, and the popover stays. The phone shows the row and the conversation as it is now; going back is done on the computer.
 
 <a id="rewind-files"></a>

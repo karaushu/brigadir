@@ -36,6 +36,7 @@ export function isQueuedPrompt(value: unknown): value is QueuedPrompt {
 export function reducePromptQueue(state: PromptQueueState, event: SessionEvent): PromptQueueState {
 	if (event.kind === 'rate-limit.changed' || event.kind === 'rate-limit.expired')
 		return { ...state, rateLimits: reduceRateLimits(state.rateLimits ?? [], event) };
+	if (event.kind === 'agent.changed') return { ...state, rateLimits: [], limitCut: false };
 	if (event.kind === 'limit.resume') return { ...state, limitResume: event.on };
 	if (event.kind === 'turn.started' && state.limitCut) state = { ...state, limitCut: false };
 	if (event.kind === 'session.failed' && event.reason !== 'auth' && state.rateLimits?.length)

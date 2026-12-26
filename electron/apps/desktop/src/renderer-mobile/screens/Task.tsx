@@ -28,6 +28,7 @@ import {
 	type QuestionAnswer,
 	type SessionCommand,
 	type SessionSnapshot,
+	currentAgentRecords,
 } from '@brigadir/core';
 import { Rows } from '../../renderer/ui/Rows';
 import { PermissionCard, Question } from '../../renderer/ui/SessionInputs';
@@ -228,7 +229,9 @@ export function Task({
 	const busy = lastTurn?.event.kind === 'turn.started';
 	// The failed turn's «Повторити» (retryTurn): on the last failure only, while nothing came after it.
 	const retrySeq = lastTurn?.event.kind === 'session.failed' ? lastTurn.seq : null;
-	const session = records.findLast((r) => r.event.kind === 'session.started')?.event;
+	// spec/tasks#hand-over: options and context are the current agent's.
+	const agentRecords = useMemo(() => currentAgentRecords(records), [records]);
+	const session = agentRecords.findLast((r) => r.event.kind === 'session.started')?.event;
 	const steering =
 		busy &&
 		session?.kind === 'session.started' &&
@@ -236,11 +239,11 @@ export function Task({
 		!queue.paused &&
 		!limit;
 	const steers = steering && !queue.prompts.length;
-	const optionsEvent = records.findLast(
+	const optionsEvent = agentRecords.findLast(
 		(r) => r.event.kind === 'options.changed' || r.event.kind === 'session.started'
 	)?.event;
 	const options = optionsEvent && 'options' in optionsEvent ? optionsEvent.options : [];
-	const usage = records.findLast((r) => r.event.kind === 'usage.changed')?.event;
+	const usage = agentRecords.findLast((r) => r.event.kind === 'usage.changed')?.event;
 	const context =
 		usage?.kind === 'usage.changed' && usage.capacity > 0
 			? Math.round((usage.used / usage.capacity) * 100)

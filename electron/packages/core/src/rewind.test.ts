@@ -101,6 +101,21 @@ describe('spec/chat-turns-plans-and-questions#rewind', () => {
 		const again = journal([...base, rewound(5, { sessionId: 'S', cursorId: 'a' }), turn('new')]);
 		expect(conversationBefore(again, 9).cursor).toEqual({ sessionId: 'S', cursorId: 'a' });
 	});
+	it('never cuts the session of the agent that handed the task over (spec/tasks#hand-over)', () => {
+		const handed: SessionEvent = { kind: 'agent.changed', from: 'claude', provider: 'codex' },
+			records = journal([
+				...base,
+				handed,
+				started('C'),
+				turn('three'),
+				cursor('c', 'C'),
+				done,
+				turn('four'),
+			]);
+		expect(conversationBefore(records, 5)).toMatchObject({ earlier: true, cursor: null });
+		expect(conversationBefore(records, 13).cursor).toEqual({ sessionId: 'C', cursorId: 'c' });
+		expect(pendingRewind(journal([...base, rewound(5, null), handed]))).toBeNull();
+	});
 	it('starts the next session from the rewind until something is said after it', () => {
 		const back = journal([...base, rewound(5, { sessionId: 'S', cursorId: 'a' }), started('F')]);
 		expect(resumableSession(back)).toBeNull();

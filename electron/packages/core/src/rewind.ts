@@ -90,24 +90,32 @@ export const withoutRewound = (records: readonly EventRecord[]) => currentRecord
 export function conversationBefore(records: readonly EventRecord[], seq: number) {
 	const before = withoutRewound(records.filter((record) => record.seq < seq));
 	let cursor: SessionFork | null = null,
+		placed = 0,
 		earlier = false;
-	for (const { event } of before) {
+	for (const { seq: at, event } of before) {
 		// The place after a turn is announced as the turn ends, or when the session is loaded again.
 		if (event.kind === 'turn.started') {
 			cursor = null;
 			earlier = true;
-		} else if (event.kind === 'session.cursor')
+		} else if (event.kind === 'session.cursor') {
 			cursor = { sessionId: event.sessionId, cursorId: event.cursorId };
+			placed = at;
+		}
 		// The first place after a rewind is the one it was cut at.
-		else if (event.kind === 'conversation.rewound') cursor = event.fork;
+		else if (event.kind === 'conversation.rewound') {
+			cursor = event.fork;
+			placed = at;
+		}
 	}
-	return { records: before, cursor: earlier ? cursor : null, earlier };
+	// spec/tasks#hand-over: the session of the agent before cannot be cut for this one.
+	const handed = records.findLast((record) => record.event.kind === 'agent.changed')?.seq ?? 0;
+	return { records: before, cursor: earlier && placed > handed ? cursor : null, earlier };
 }
 /** The rewind the next session starts from: nothing was said after it. */
 export function pendingRewind(records: readonly EventRecord[]) {
 	for (let index = records.length - 1; index >= 0; index--) {
 		const event = records[index]!.event;
-		if (event.kind === 'turn.started') return null;
+		if (event.kind === 'turn.started' || event.kind === 'agent.changed') return null;
 		if (event.kind === 'conversation.rewound') return event;
 	}
 	return null;

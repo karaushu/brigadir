@@ -19,6 +19,7 @@ Icon=brigadir
 StartupWMClass=brigadir
 Comment=${description}
 Categories=Development;
+MimeType=x-scheme-handler/brigadir;
 `;
 
 // The same steps as the .deb's scripts that matter on Fedora: the command on PATH, the Chromium sandbox helper only where

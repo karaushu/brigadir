@@ -36,7 +36,8 @@ export type NamedPick = {
 const providerNames: Record<AgentProviderId, string> = { claude: 'Claude', codex: 'Codex' };
 const crewSize = (root: CrewTemplate['root']): number =>
 	1 + (root.agents ?? []).reduce((sum, agent) => sum + crewSize(agent), 0);
-function useModelName() {
+/** The catalog's words for a model and its effort. */
+export function useModelName() {
 	const enabled = useHelperSettings()?.enabled ?? null,
 		catalogs = useProviderCatalogs(enabled);
 	return {
@@ -166,8 +167,10 @@ export function TeamButton({
 	locale,
 	started,
 	failed,
+	onHandOver,
 }: {
 	task: AgentTask;
+	/** spec/tasks#hand-over */ onHandOver?: (() => void) | undefined;
 	locale: Locale;
 	/** The agent has worked in the task, so it stays the one who writes. */ started: boolean;
 	failed(): void;
@@ -207,6 +210,18 @@ export function TeamButton({
 				title={title}
 				locale={locale}>
 				<TeamPanel task={task} locale={locale} started={started} failed={failed} />
+				{onHandOver && (
+					<MenuList label={t(locale, 'Hand over to another agent')}>
+						<MenuItem
+							icon={<Glyph name="relay" size={14} />}
+							onSelect={() => {
+								setOpen(false);
+								onHandOver();
+							}}>
+							{t(locale, 'Hand over to another agent')}
+						</MenuItem>
+					</MenuList>
+				)}
 			</Popover>
 		</>
 	);

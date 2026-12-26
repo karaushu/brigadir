@@ -125,6 +125,7 @@ import {
 	type ToolTabKind,
 	type HelperRun,
 	ciFixPrompt,
+	canHandOver,
 } from '@brigadir/core';
 import {
 	useTaskState,
@@ -3555,6 +3556,12 @@ export function TaskView({
 								started={records.some((record) => record.event.kind === 'turn.started')}
 								failed={() =>
 									notify('error', t(locale, 'Could not change the agents of the task.'))
+								}
+								onHandOver={
+									canHandOver(task) &&
+									records.some((record) => record.event.kind === 'turn.started')
+										? () => setTask({ handOver: true, surface: 'chat' })
+										: undefined
 								}
 							/>
 						)}

@@ -2365,6 +2365,13 @@ export const ipcTable = {
 		arity: 1,
 		validate: (a) => a.length === 1 && isRelayCreate(a[0]),
 	},
+	handOverTask: {
+		kind: 'invoke',
+		channel: 'task:hand-over',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isTaskKey(a[0]) && (a[1] === 'claude' || a[1] === 'codex'),
+	},
 	createProposedTask: {
 		kind: 'invoke',
 		channel: 'proposal:create',
@@ -4215,6 +4222,7 @@ export const ipcTable = {
 			(a[0] === null || isTaskKey(a[0])),
 	},
 	onProjectOpen: { kind: 'subscribe', channel: 'project:open', class: 'client' },
+	onAppLink: { kind: 'subscribe', channel: 'link:open', class: 'client' },
 	onNotificationOpen: { kind: 'subscribe', channel: 'notification:open', class: 'client' },
 	// spec/notifications-slack-notes-and-schedules#notification-center: the center's journal lives with the tasks (remote); opening a row brings this window to it.
 	readNoticeCenter: {

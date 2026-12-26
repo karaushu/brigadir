@@ -149,6 +149,10 @@ const checks: Record<string, Check> = {
 		kept: (v) =>
 			Array.isArray(v) && v.length <= 1000 && v.every((path) => typeof path === 'string'),
 	}),
+	'agent.changed': object({
+		from: (v) => v === 'claude' || v === 'codex',
+		provider: (v) => v === 'claude' || v === 'codex',
+	}),
 	'limit.resume': object({ on: (v) => typeof v === 'boolean' }),
 	'file.saved': object({ path: text, before: nil(number), after: nil(number), version: text }),
 	'quick-ask.changed': object({

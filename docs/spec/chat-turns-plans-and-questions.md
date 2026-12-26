@@ -79,6 +79,33 @@ Each completed turn ends with a footer: the state glyph and `Done · 1 min 4 s` 
 - The `…` menu (native) has `Copy response` and `Show changes`; `Show changes` is disabled when the turn has no range.
 - Copy failures and read failures are toasts; the footer only shows `Copied` for 2 s.
 
+<a id="rewind"></a>
+### Going back to a message
+
+The person can go back to any message of theirs that began a turn: the conversation continues from before it, and the files can go back with it. The action is `Go back to this message` under the [message](chat.md#message-actions) and in its menu.
+
+- **Where.** A task with a session: not an archived one, not a CLI task (`transport: "terminal"`), not a crew's foreman or worker (their work is shared through the crew's journal and branches), not while a team talks. An `Auto` task has it until its first hire (`canRewind`). A steered message, a crew event, a review and a turn the agent began itself are not places to go back to (`isOwnTurn`).
+- **The popover** (`RewindPopover`, 440 px, at the button, `Esc`) has two choices: `The files too` (`4 files will be as they were at 14:02`, the date with the time on another day), chosen when there is something to restore, and `The conversation only` (`Changes in the files stay`). The first is off with its reason when the files have not changed since, when no state of them from before the message was saved, or when they could not be checked. An amber notice names up to three files the person changed after the message: they stay. A quiet line says that a working agent will stop. While the files are being counted, `Go back` waits.
+- **In the log** the message is outlined in the accent and everything after it is dimmed while the popover is open.
+- **What happens** (`rewind {seq, files}`, in the host):
+  1. a running turn is cancelled and awaited for up to 15 s; a queue with messages is paused, since they were written for the conversation that goes away;
+  2. with files, they are [restored](#rewind-files);
+  3. the journal gets `conversation.rewound {seq, fork, restored, kept, checkpoint}`;
+  4. the agent's process is replaced by one that opens a copy of the session cut before the message ([cursors](agents-and-providers.md#session-cursors)).
+- **After it** the message's text and attachments are back in the composer, before the draft that was there, and the log ends with the row `Went back to an earlier message · 4 files restored` (`the files stayed as they were` without them); with restored files the row opens their diff.
+- **The journal keeps everything.** `currentRecords` drops from what is shown and searched the turns that were gone over: messages, tools, plans, questions. What the task itself has stays: checkpoints, options, usage, pull requests, messages still in the queue. A journal without a rewind is read as it is.
+- **Until the next turn** a session opened again (after a restart of the host) is cut from the same place. A later rewind to the first message after it goes to that place too.
+- **Without a cut** (an adapter without cursors, a turn older than them, a failed fork) the session is new, and its first prompt carries the conversation before the message as text (`Brigadir conversation`, `relayJournal`).
+- A failure is a toast, and the popover stays.
+
+<a id="rewind-files"></a>
+#### Files
+
+- The state to return to is the last [checkpoint](diff-and-review.md#snapshots) before the message; the state now is a checkpoint made for the count, and again (`user-before`) before the change. A path whose content differs is restored, a file made since is deleted with the folders it leaves empty (`planRewind`, `applyRewind`).
+- **The person's changes stay.** A path that changed in a checkpoint outside the agent's turns or by the person's Save after the message is left as it is, whole ([why a file changed](diff-and-review.md#why-changed)). A quick question's edit and an earlier rewind are the task's.
+- Only working files change. The branch, commits and the index stay: work the agent committed since shows as changes that undo it. Submodule pointers are left.
+- There is no state to return to when the message has no checkpoint before it, or when the task [moved to a worktree](tasks.md#move-to-worktree) since.
+
 <a id="agent-started-turns"></a>
 ### Turns the agent starts
 

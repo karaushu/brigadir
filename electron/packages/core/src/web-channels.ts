@@ -222,6 +222,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	cancelGhost: 'deny',
 	askQuickQuestion: 'deny',
 	askTaskQuestion: 'deny',
+	rewindPreview: 'deny',
 	askQuickFollowUp: 'deny',
 	stopQuickQuestion: 'deny',
 	closeQuickQuestion: 'deny',

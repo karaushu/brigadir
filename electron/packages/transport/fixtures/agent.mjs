@@ -10,6 +10,8 @@ import { dirname } from 'node:path';
 import { execFileSync } from 'node:child_process';
 const scenario = process.argv[2] ?? process.env.BRIGADIR_FIXTURE_SCENARIO;
 const log = process.argv[3] ?? process.env.BRIGADIR_FIXTURE_LOG;
+// spec/chat-turns-plans-and-questions#rewind: `cursors` — the place after each turn, as both adapters announce it.
+let cursorCount=0;const announceCursor=()=>{if(scenario==='cursors')process.stdout.write(JSON.stringify({jsonrpc:'2.0',method:'session/update',params:{sessionId:'fixture-session',update:{sessionUpdate:'cursor_update',cursorId:`after-${++cursorCount}`,capabilities:{fork:{}},anchor:null}}})+'\n');};
 const record = (event, params) => { if (log) appendFileSync(log, JSON.stringify({ event, params }) + '\n'); };
 let connection;
 let release;
@@ -66,6 +68,8 @@ const collaboration=()=>options.find(option=>option.id==='collaboration_mode')?.
 const session = () => ({ sessionId:'fixture-session', configOptions:options, modes:planModes?{currentModeId:currentMode,availableModes:claudeModes.map(([id,name])=>({id,name}))}:{currentModeId:'manual',availableModes:[{id:'manual',name:'Manual'}]} });
 const update = (client, payload) => client.notify(methods.client.session.update, {sessionId:'fixture-session',update:payload});
 // spec/chat#subagents: the SDK schema here drops capabilities it does not know; the raw `initialize` line shows what the client sent.
+// The SDK strips the fields it doesn't know: `cursors` records the fork as it came.
+if(scenario==='cursors'){let tail='';process.stdin.on('data',chunk=>{tail+=chunk.toString();let index;while((index=tail.indexOf('\n'))>=0){const line=tail.slice(0,index);tail=tail.slice(index+1);if(line.includes('"session/fork"')||line.includes('"initialize"')){const message=JSON.parse(line);record(message.method==='session/fork'?'raw-fork':'raw-init',message.params);}}});}
 let rawIn='';if(scenario==='subagents')process.stdin.on('data',chunk=>{rawIn+=chunk.toString();let index;while((index=rawIn.indexOf('\n'))>=0){const line=rawIn.slice(0,index);rawIn=rawIn.slice(index+1);if(line.includes('"initialize"'))try{record('raw-initialize',JSON.parse(line).params);}catch{}}});
 // spec/agents-and-providers#session-brief: `system-prompt` advertises `sessionCapabilities.systemPrompt`; `system-prompt-refused` also answers invalid params to a request that carries one.
 // The raw request lines show what the client sent (`raw-session/new`, `raw-session/load`, …). `compaction` advertises it too and plays compactions (spec/agents-and-providers#compaction-signal).
@@ -465,7 +469,7 @@ connection = agent({name:'fixture'})
   }
   await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'world'}});
   return {stopReason:'end_turn'};
- }finally{if(!--turns)cancelled=false;}})
+ }finally{if(!--turns)cancelled=false;announceCursor();}})
  .connect(ndJsonStream(Writable.toWeb(process.stdout),Readable.toWeb(process.stdin)));
 await connection.closed;
 

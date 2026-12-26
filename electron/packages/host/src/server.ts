@@ -109,6 +109,12 @@ import {
 	isUserQuestion,
 	pendingInputs,
 	resumableSession,
+	conversationBefore,
+	earlierConversation,
+	pendingRewind,
+	rewindTurn,
+	canRewind,
+	withoutRewound,
 	validAnswer,
 	type EventRecord,
 	type PermissionRequest,
@@ -288,6 +294,8 @@ export async function startHost(config: HostConfig) {
 		await release();
 		throw error;
 	});
+	/** spec/chat-turns-plans-and-questions#rewind: the session could not be cut, so the next prompt carries the conversation before this message as text. */
+	let conversationDue: number | null = null;
 	let briefPending = false,
 		cliBriefSent = false;
 	/** spec/crew#assignment-after-compaction: the newest compaction of a crew member's session that no assignment block answered yet. */
@@ -1326,7 +1334,7 @@ export async function startHost(config: HostConfig) {
 		// spec/crew#auto-budget: read before this turn's `turn.started` — the turn that continues a worker stopped at its budget says so.
 		const budgetStop = budgetStopOf(records, config.key.id);
 		try {
-			if (!records.some((record) => record.event.kind === 'turn.started'))
+			if (!withoutRewound(records).some((record) => record.event.kind === 'turn.started'))
 				relay = await relayContext(store, config.key);
 			attachments = await assets.resolve(config.key, [
 				...new Set([
@@ -1382,6 +1390,18 @@ export async function startHost(config: HostConfig) {
 		// spec/tasks#move-to-worktree: after the person's move the agent's next prompt says where the task now runs.
 		const moved = await mover.note().catch(() => null),
 			moveBlock = moved ? [{ kind: 'text' as const, name: 'Brigadir workspace', text: moved }] : [];
+		const told = conversationDue,
+			conversationBlock =
+				told === null
+					? []
+					: [
+							{
+								kind: 'text' as const,
+								name: 'Brigadir conversation',
+								text: earlierConversation(conversationBefore(records, told).records),
+							},
+						];
+		conversationDue = null;
 		briefPending = false;
 		// spec/crew#assignment-after-compaction: the prompt answers the newest compaction before it goes out; the answer is journaled once the agent took
 		// the turn, so a request that fails — also before a restart — leaves the compaction due for the next prompt.
@@ -1400,6 +1420,7 @@ export async function startHost(config: HostConfig) {
 				[
 					...attachments.map((value) => ({ ...value.input, id: value.attachment.id })),
 					...briefBlock,
+					...conversationBlock,
 					...budgetBlock,
 					...autonomyBlock,
 					...moveBlock,
@@ -1423,6 +1444,7 @@ export async function startHost(config: HostConfig) {
 			.catch(() => {
 				sentScopeContext = '';
 				if (briefBlock.length) briefPending = true;
+				if (told !== null) conversationDue = told;
 				if (answered !== null && assignmentDue === null) assignmentDue = answered;
 			})
 			.finally(() => {
@@ -3539,6 +3561,7 @@ export async function startHost(config: HostConfig) {
 			await interrupted;
 			return;
 		}
+		if (c.kind === 'rewind') return rewind(c.seq, c.files);
 		if (c.kind === 'retryTurn') return serialPrompt(() => retryTurn(c.reason));
 		// Pausing touches only the journaled queue: a console-only host with no agent takes it too, so Complete and Backlog pass (spec/tasks#archive-actions).
 		if (c.kind === 'pausePromptQueue')
@@ -3748,6 +3771,72 @@ export async function startHost(config: HostConfig) {
 			});
 		}
 		await transport.send(c);
+	}
+	/**
+	 * spec/chat-turns-plans-and-questions#rewind: back to the person's message at `seq`. A running turn is stopped first; then the files go
+	 * back, the journal says so, and a fresh adapter process opens a copy of the session that ends before the message.
+	 */
+	async function rewind(seq: number, files: boolean) {
+		if (!canRewind(task)) throw new Error('This task cannot go back');
+		if (!rewindTurn(records, seq)) throw new Error('There is no such message to go back to');
+		if (startingAgent) await startingAgent;
+		if (busy && transport) {
+			stopGuard.cancel();
+			await Promise.all([...questions.values()].map((q) => q.finish(null)));
+			await Promise.all([...proposals.values()].map((p) => p.finish(null)));
+			await transport.send({ kind: 'cancel' });
+			let timer: ReturnType<typeof setTimeout> | undefined;
+			await Promise.race([
+				turnFinished,
+				new Promise((resolve) => (timer = setTimeout(resolve, 15_000))),
+			]);
+			clearTimeout(timer);
+		}
+		return serialPrompt(async () => {
+			await saveFinished.catch(() => {});
+			if (busy || saving || stopping || workspaceHeld || !rewindTurn(records, seq))
+				throw new Error('The agent is not available');
+			const { cursor } = conversationBefore(records, seq);
+			// What waits in the queue was written for the conversation that goes away: the person decides about it.
+			if (queue.prompts.length && !queue.paused) await emit({ kind: 'queue.paused' });
+			saving = true;
+			const work = (async () => {
+				let restored: number | null = null,
+					kept: string[] = [],
+					point: number | null = null;
+				if (files) {
+					if (!snapshots) throw new Error('Snapshots are unavailable');
+					await checkpoint('user-before');
+					const plan = await planRewind(snapshots.current, records, seq, project.path);
+					if (!plan) throw new Error('The files from before this message are unavailable');
+					const before = lastCheckpoint;
+					await applyRewind(plan);
+					await checkpoint('user-after');
+					if (lastCheckpoint !== before) point = lastCheckpoint ?? null;
+					({ files: restored, kept } = rewindPreview(plan));
+				}
+				await emit({
+					kind: 'conversation.rewound',
+					seq,
+					fork: cursor,
+					restored,
+					kept,
+					checkpoint: point,
+				});
+			})();
+			saveFinished = work.catch(() => {});
+			try {
+				await work;
+			} finally {
+				saving = false;
+			}
+			if (transport) {
+				const old = transport;
+				transport = null;
+				old.close();
+			}
+			await ensureAgent();
+		});
 	}
 	/** spec/agents-and-providers#sign-in-recovery: the failed turn again, on a fresh adapter process (a process whose token refresh failed need not reread the
 	 *  Keychain). `auth`: sent to every host after a sign-in; a host whose last failure was something else ignores it. */
@@ -4712,7 +4801,10 @@ export async function startHost(config: HostConfig) {
 			// spec/tasks#agent-worktrees: the host's own worktree card outlives the agent's session; it waits for the person.
 			if (!worktreeCards.has(p.id))
 				await emit({ kind: 'permission.resolved', id: p.id, optionId: null });
-		let replaying = previous !== null;
+		// spec/chat-turns-plans-and-questions#rewind: after a rewind nobody has answered yet the session is cut again, from the same place.
+		const back = previous ? null : pendingRewind(records),
+			fork = back?.fork ?? null;
+		let replaying = previous !== null || fork !== null;
 		sentScopeContext = '';
 		briefPending = !replaying;
 		const subagentModel = task.provider === 'claude' ? await claudeSubagentModel(store.root) : null;
@@ -4765,6 +4857,8 @@ export async function startHost(config: HostConfig) {
 				return operation;
 			},
 			...(previous ? { resumeSessionId: previous.sessionId } : {}),
+			...(fork ? { forkSessionId: fork.sessionId, forkCursorId: fork.cursorId } : {}),
+			cursors: true,
 			mcpServers: [
 				{
 					name: 'brigadir',
@@ -4873,6 +4967,11 @@ export async function startHost(config: HostConfig) {
 				return true;
 			},
 		});
+		conversationDue =
+			back !== null && !transport.forked && conversationBefore(records, back.seq).earlier
+				? back.seq
+				: null;
+		if (back && !transport.forked) briefPending = true;
 		// spec/agents-and-providers#session-brief: a brief in the system prompt never goes into the first prompt as well; one the agent refused,
 		// on a load too, goes as `.context` of the next prompt.
 		if (transport.briefInSystemPrompt) briefPending = false;
@@ -5087,6 +5186,7 @@ export async function startHost(config: HostConfig) {
 	};
 }
 import { relayContext } from './relay-context';
+import { applyRewind, planRewind, rewindPreview } from './rewind-files';
 import { WorkspaceMover } from './workspace-mover';
 import { AutonomyPoints } from './autonomy-points';
 import { budgetPullRequest } from './budget-pull-request';

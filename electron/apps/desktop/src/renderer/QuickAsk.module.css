@@ -401,38 +401,3 @@
 		animation: none;
 	}
 }
-/* spec/composer-steering-queue-and-ghost#quick-question: the log's service row (Crew.module.css .service) as one button — the accent glyph,
-   `View diff` in the accent; --tint2 on hover. */
-button.logRow {
-	width: calc(100% - 32px);
-	margin-bottom: 12px;
-	border: 0;
-	font-family: var(--ui-family);
-	text-align: left;
-	cursor: pointer;
-	transition: background-color var(--motion-fast) ease;
-}
-button.logRow:hover {
-	background: var(--tint2);
-}
-button.logRow:focus-visible {
-	outline: none;
-	box-shadow: inset 0 0 0 1.5px var(--accent);
-}
-button.logRow > svg {
-	color: var(--accent);
-}
-button.logRow > small {
-	font-weight: 500;
-	color: var(--accent);
-}
-.logLabel {
-	flex: 1;
-	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
-	white-space: nowrap;
-}
-.logLabel > span {
-	color: var(--fg2);
-}

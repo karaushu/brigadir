@@ -395,6 +395,7 @@ import {
 	discoverScopes,
 	readRelayDiff,
 } from '@brigadir/git';
+import { planRewind, rewindPreview } from '@brigadir/host/rewind-files';
 import {
 	fitWindowBounds,
 	panelWindowMinimum,
@@ -5415,6 +5416,19 @@ void app.whenReady().then(async () => {
 	});
 	handle('quick:ask-task', (key, request) => {
 		void quickAsks.askTask(key, request);
+	});
+	// spec/chat-turns-plans-and-questions#rewind-files: a fresh capture first, so the person's edits of this moment are named too.
+	handle('conversation:rewind-preview', async (key, seq) => {
+		await files.refresh(key);
+		const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
+			[snapshots, journal, project] = await Promise.all([
+				readSnapshots(store, key),
+				store.journal(key),
+				store.workspace(key),
+			]);
+		if (journal.issue) throw new Error(journal.issue);
+		const plan = snapshots && (await planRewind(snapshots, journal.records, seq, project.path));
+		return plan ? rewindPreview(plan) : null;
 	});
 	handle('quick:follow-up', (key, id, question) => {
 		// A session closed after ten quiet minutes: the window offers to ask again instead of waiting.

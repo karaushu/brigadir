@@ -112,6 +112,11 @@ Live permission and question cards are not log rows: they stand above the compos
 - A message the host is still holding has no time. The agent's rows have none either: the turn says how long it took.
 - `ui/MessageTime` draws it in every chat with the person's bubbles: a task, the coordinator, Brigadir and the bots, a note; on the computer and the phone.
 
+<a id="message-actions"></a>
+### Message actions
+
+Under the bubble of the person's message in a task's chat, at its right edge, stand three 24 px buttons: `Copy message`, [`Go back to this message`](chat-turns-plans-and-questions.md#rewind) and `More`, which opens the message's [context menu](#context-menu). They show while the pointer or the focus is on the message, and while its popover is open; without a hover device they always show. The bubble keeps 28 px under it for them, so nothing moves when they appear (`ui/MessageActions`). A message the host is still holding has its own buttons.
+
 <a id="day-lines"></a>
 ### Day lines
 
@@ -389,7 +394,7 @@ A code-lines pill (`Progress.tsx:61-68 · new` from a diff, `src/a.ts:12-20` fro
 <a id="context-menu"></a>
 ## Context menu
 
-Right click (or `Ctrl`+click) in the log opens a native menu built in main (`chat:menu`, `isChatMenuState` validates an 8-key state). Items come from `chatMenuItems` (core) and appear only for the target under the click, in groups separated by separators; an all-disabled menu is not shown.
+Right click (or `Ctrl`+click) in the log opens a native menu built in main (`chat:menu`, `isChatMenuState` validates a 9-key state). Items come from `chatMenuItems` (core) and appear only for the target under the click, in groups separated by separators; an all-disabled menu is not shown.
 
 | Target | Items |
 | --- | --- |
@@ -400,7 +405,7 @@ Right click (or `Ctrl`+click) in the log opens a native menu built in main (`cha
 | Always | `Copy` (`CmdOrCtrl+C`, system copy role with formatting; disabled without a selection); in a task's chat also `Reply with quote` and `Quick question` (disabled without a selection) |
 | Code block (incl. header) | `Copy code` |
 | Image tile | `Copy image` (the full image, `attachment:copy-image`) |
-| A message | `Copy message` |
+| A message | `Copy message`; the person's own message in a task also `Go back to this message` ([going back](chat-turns-plans-and-questions.md#rewind)) |
 
 - `Reply with quote` puts the selected text at the end of the composer's draft as a Markdown quote (`> ` on every line with its indentation, an empty line inside as `>`, blank lines around it dropped), a blank line after the text already there, and leaves the caret on the line under it with the composer focused; nothing is sent.
 - `Quick question` opens the [quick question](composer-steering-queue-and-ghost.md#task-question) window with the selected text quoted. It is there once the task's conversation has begun.

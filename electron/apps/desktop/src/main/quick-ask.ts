@@ -12,6 +12,7 @@ import {
 	taskQuestionPrompt,
 	noQuickSelection,
 	relayJournal,
+	withoutRewound,
 	quickCodePrompt,
 	quickSlackFollowUpPrompt,
 	quickSlackAgentFollowUpPrompt,
@@ -318,7 +319,12 @@ export class QuickAsks {
 								quote: thread.quote,
 								language: request.language,
 								...(task && !transport.forked
-									? { context: { title: task.title, journal: relayJournal(records) } }
+									? {
+											context: {
+												title: task.title,
+												journal: relayJournal(withoutRewound(records)),
+											},
+										}
 									: {}),
 							})
 						: mode === 'aboutTask'

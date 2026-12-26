@@ -1298,6 +1298,14 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isTaskQuestionRequest(a[1]),
 	},
+	rewindPreview: {
+		kind: 'invoke',
+		channel: 'conversation:rewind-preview',
+		class: 'remote',
+		arity: 2,
+		validate: (a) =>
+			a.length === 2 && isTaskKey(a[0]) && Number.isSafeInteger(a[1]) && Number(a[1]) > 0,
+	},
 	askQuickFollowUp: {
 		kind: 'invoke',
 		channel: 'quick:follow-up',

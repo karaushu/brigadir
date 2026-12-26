@@ -140,6 +140,15 @@ const checks: Record<string, Check> = {
 	'prompt.removed': object({ id: isAttachmentId }),
 	'queue.resumed': object({}),
 	'queue.paused': object({}),
+	'session.cursor': object({ sessionId: text, cursorId: text }),
+	'conversation.rewound': object({
+		seq: number,
+		fork: nil(object({ sessionId: text, cursorId: text })),
+		restored: nil(number),
+		checkpoint: nil(number),
+		kept: (v) =>
+			Array.isArray(v) && v.length <= 1000 && v.every((path) => typeof path === 'string'),
+	}),
 	'limit.resume': object({ on: (v) => typeof v === 'boolean' }),
 	'file.saved': object({ path: text, before: nil(number), after: nil(number), version: text }),
 	'quick-ask.changed': object({

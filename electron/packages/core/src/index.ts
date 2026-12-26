@@ -88,6 +88,7 @@ export * from './scope-locks';
 export * from './scope-controls';
 export * from './scope-select';
 export * from './relay';
+export * from './rewind';
 export * from './prompt-tokens';
 
 export * from './commits';

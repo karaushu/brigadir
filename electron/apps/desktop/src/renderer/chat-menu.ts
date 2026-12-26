@@ -60,7 +60,9 @@ export async function openChatMenu(
 	message: (id: string) => string | null,
 	onError: (error: unknown) => void,
 	quote?: (text: string) => void,
-	quick?: (text: string) => void
+	quick?: (text: string) => void,
+	/** spec/chat-turns-plans-and-questions#rewind: the messages the person can go back to. */
+	back?: { can(id: string): boolean; go(id: string): void }
 ) {
 	if (event.defaultPrevented || event.nativeEvent.defaultPrevented) return;
 	const node = target(event);
@@ -98,6 +100,7 @@ export async function openChatMenu(
 		message: Boolean(text),
 		quote: Boolean(quote),
 		quick: Boolean(quick),
+		back: Boolean(owner && back?.can(owner)),
 	};
 	try {
 		const action = await window.brigadir.chatMenu(state);
@@ -119,6 +122,7 @@ export async function openChatMenu(
 		else if (action === 'copy-message' && text) await window.brigadir.copyText(text);
 		else if (action === 'quote' && selected) quote?.(chosen);
 		else if (action === 'quick' && selected) quick?.(chosen);
+		else if (action === 'back' && owner) back?.go(owner);
 	} catch (error) {
 		onError(error);
 	}

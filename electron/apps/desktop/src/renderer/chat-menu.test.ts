@@ -158,6 +158,33 @@ describe('spec/chat#context-menu Reply with quote', () => {
 		expect(asked).toEqual(['refund limit']);
 		expect(quoted).toEqual([]);
 	});
+	// spec/chat-turns-plans-and-questions#rewind
+	it('offers going back only over a message that can be gone back to', async () => {
+		const gone: string[] = [],
+			open = (id: string) => {
+				const over = {
+					dataset: { chatMessage: id },
+					closest: (selector: string) =>
+						selector === '[data-chat-message]' ? over : selector === '[role="log"]' ? {} : null,
+				};
+				return openChatMenu(
+					event(over) as unknown as MouseEvent,
+					null,
+					() => 'text',
+					() => {},
+					undefined,
+					undefined,
+					{ can: (item) => item === 'user-4', go: (item) => void gone.push(item) }
+				);
+			};
+		action = 'back';
+		await open('user-4');
+		expect(shown).toMatchObject({ message: true, back: true });
+		expect(gone).toEqual(['user-4']);
+		action = null;
+		await open('user-9');
+		expect(shown).toMatchObject({ message: true, back: false });
+	});
 	it('runs only the chosen action: Copy message does not quote', async () => {
 		select('picked');
 		const quoted: string[] = [];

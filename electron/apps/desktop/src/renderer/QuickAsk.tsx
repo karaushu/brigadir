@@ -32,6 +32,7 @@ import { TextArea } from './ui/Input';
 import { Button } from './ui/Controls';
 import { ChatCard } from './ui/ChatCard';
 import { Glyph } from './ui/Glyph';
+import { LogRow } from './ui/LogRow';
 import { NoticeLabel } from './ui/NoticeChip';
 import { ComposerOptions, type CapsuleModelGroup } from './ComposerOptions';
 import { useQuota } from './Quota';
@@ -49,7 +50,6 @@ import {
 	type QuickTurn,
 } from './quick-ask-store';
 import styles from './QuickAsk.module.css';
-import service from './Crew.module.css';
 /** What the surface under the popover can do with a suggestion; absent in the diff (spec/composer-steering-queue-and-ghost#quick-question). */
 export type QuickApply = {
 	lines(start: number, end: number): string | null;
@@ -873,19 +873,15 @@ export function QuickAskLogRow({
 	onOpen(): void;
 }) {
 	return (
-		<button
-			type="button"
-			className={`${service.service} ${styles.logRow}`}
+		<LogRow
 			data-quick-ask-row
+			icon={<Glyph name="generate" size={12} />}
+			label={quickAskChangedLabel(locale, event.files.length)}
+			detail={event.files.map(fileName).join(', ')}
 			title={event.question}
-			onClick={onOpen}>
-			<Glyph name="generate" size={12} />
-			<span className={styles.logLabel}>
-				{quickAskChangedLabel(locale, event.files.length)}
-				<span> · {event.files.map(fileName).join(', ')}</span>
-			</span>
-			<small>{t(locale, 'View diff')}</small>
-		</button>
+			action={t(locale, 'View diff')}
+			onOpen={onOpen}
+		/>
 	);
 }
 /** spec/composer-steering-queue-and-ghost#quick-question: the composer text after the pill of the lines (rule 12: English for the agent). */

@@ -185,6 +185,8 @@ export async function personPaths(
 			inTurn = false;
 		else if (event.kind === 'checkpoint.created' && inTurn) agent.add(event.checkpoint);
 		else if (event.kind === 'quick-ask.changed') agent.add(event.after);
+		else if (event.kind === 'conversation.rewound' && event.checkpoint !== null)
+			agent.add(event.checkpoint);
 		else if (event.kind === 'file.saved' && event.after !== null) {
 			const set = saves.get(event.after) ?? new Set<string>();
 			set.add(event.path);

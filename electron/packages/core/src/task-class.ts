@@ -1,7 +1,7 @@
 import type { ChangedFile } from './changes';
 import type { EventRecord, SessionEvent } from './session';
 import { isRecord } from './workspace';
-import { defaultSmokeMinutes, isSmokeMinutes } from './smoke';
+import { defaultSmokeMinutes, isSmokeMinutes, smokeVideoModes, type SmokeVideoMode } from './smoke';
 /**
  * spec/reviews#classes: the task's class — what the agent states before its first edit, what the host raises, and the tripwire's size of a
  * small task. Pure: the host decides with these, the chat draws them.
@@ -47,24 +47,34 @@ export function isSmallTaskLimit(value: unknown): value is SmallTaskLimit {
 		within(value.lines, smallTaskLimits.lines)
 	);
 }
-/** spec/settings-modules-and-onboarding#settings-keys: Settings ▸ Agents ▸ Reviews; `smokeMinutes` — spec/smoke-run#limit. */
-export type ReviewSettings = { smallTask: SmallTaskLimit; smokeMinutes: number };
+/** spec/settings-modules-and-onboarding#settings-keys: Settings ▸ Agents ▸ Reviews; `smokeMinutes` — spec/smoke-run#limit, `smokeVideo` — spec/smoke-run#video. */
+export type ReviewSettings = {
+	smallTask: SmallTaskLimit;
+	smokeMinutes: number;
+	smokeVideo: SmokeVideoMode;
+};
 export const defaultReviewSettings: ReviewSettings = {
 	smallTask: { ...defaultSmallTaskLimit },
 	smokeMinutes: defaultSmokeMinutes,
+	smokeVideo: 'failed',
 };
 export function isReviewSettings(value: unknown): value is ReviewSettings {
 	return (
 		isRecord(value) &&
-		Object.keys(value).length === 2 &&
+		Object.keys(value).length === 3 &&
 		isSmallTaskLimit(value.smallTask) &&
-		isSmokeMinutes(value.smokeMinutes)
+		isSmokeMinutes(value.smokeMinutes) &&
+		smokeVideoModes.includes(value.smokeVideo as SmokeVideoMode)
 	);
 }
-/** spec/settings-modules-and-onboarding#settings-keys: a `reviews` object written before `smokeMinutes` reads it as the default. */
+/** spec/settings-modules-and-onboarding#settings-keys: a `reviews` object written before `smokeMinutes` or `smokeVideo` reads them as the defaults. */
 export function withReviewDefaults(value: unknown): unknown {
-	return isRecord(value) && !('smokeMinutes' in value)
-		? { ...value, smokeMinutes: defaultSmokeMinutes }
+	return isRecord(value)
+		? {
+				smokeMinutes: defaultReviewSettings.smokeMinutes,
+				smokeVideo: defaultReviewSettings.smokeVideo,
+				...value,
+			}
 		: value;
 }
 /** spec/smoke-run#limit: the limit a task's host reads from `settings.json`'s `settings` object at `smoke_start`. */

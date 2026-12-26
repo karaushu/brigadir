@@ -102,7 +102,7 @@ A settings row (`SettingsRow`, and the `Rights` row in Templates) whose control 
 | `Keep awake` | `Keep the computer awake while agents work`, `Keep the display on while agents work` ([keep awake](architecture-and-platform.md#keep-awake)) |
 | `Prompt suggestion` | `Suggest the next prompt` |
 | `Auto` | `Any catalog model` (switch; caption `Off: for a model outside the roles the agent asks first.` / `On: the agent picks a model for a part without asking.`), `Part budget` (minutes and thousands of tokens, steppers; caption `A worker over its budget stops and asks.`) — [Auto](crew.md#auto) |
-| `Reviews` | `Small task limit` (files and changed lines, steppers; caption `A small task that grows past this gets a mid-task review.`) — [tripwire](reviews.md#tripwire); `Smoke run limit` (minutes, stepper; caption `At the time limit, the run stops. The agent prepares a report.`) — [the limit](smoke-run.md#limit) |
+| `Reviews` | `Small task limit` (files and changed lines, steppers; caption `A small task that grows past this gets a mid-task review.`) — [tripwire](reviews.md#tripwire); `Smoke run limit` (minutes, stepper; caption `At the time limit, the run stops. The agent prepares a report.`) — [the limit](smoke-run.md#limit); `Smoke run video` (`Only when a run fails` / `Always` / `Never`; caption `Records the page or the device during the run. Videos stay for 14 days.`) — [the video](smoke-run.md#video) |
 | `Tasks` | `Archive completed` (`Never`, after 1 / 3 / 7 / 30 days) |
 
 - A disabled provider is not offered in New task, in templates or as `Default agent`. Tasks that already use it still open. A provider that was not found cannot be turned on. The last enabled provider's switch is disabled. Turning off the default provider moves `agents.provider` to one that is on.
@@ -130,6 +130,7 @@ Everything the intro can change lives in `settings.json` (`schemaVersion` 1). A 
 | `auto.partBudget` | `{minutes 5–600, tokens 50 000–20 000 000}`, `{40, 400000}` | Agents ▸ `Auto` ▸ `Part budget`; copied into each new Auto task ([Auto](crew.md#auto-budget)) |
 | `reviews.smallTask` | `{files 1–500, lines 10–20 000}`, `{15, 300}` | Agents ▸ `Reviews` ▸ `Small task limit`; read by each task's host at every check ([tripwire](reviews.md#tripwire)) |
 | `reviews.smokeMinutes` | 1–60, `10` | Agents ▸ `Reviews` ▸ `Smoke run limit`; read at each `smoke_start` ([the limit](smoke-run.md#limit)); a `reviews` object without it reads as `10` |
+| `reviews.smokeVideo` | `failed` \| `always` \| `never`, `failed` | Agents ▸ `Reviews` ▸ `Smoke run video` ([the video](smoke-run.md#video)); a `reviews` object without it reads as `failed` |
 | `autonomy.level` | `off` \| `light` \| `medium` \| `full` \| `custom`, `off` | Autonomy ▸ `Level`, and the rail tile ([Autonomy](autonomy.md#data)) |
 | `autonomy.custom` | every decision point with its answer, or `null`; `null` | Autonomy ▸ `Decision points` |
 | `autonomy.stopList` | 0–32 entries `{text, ask}`, the eleven defaults with `ask: true` | Autonomy ▸ `Stop list` |

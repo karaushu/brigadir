@@ -1,16 +1,20 @@
 import {
 	smallTaskLimits,
 	smokeMinutesLimits,
+	smokeVideoLabels,
+	smokeVideoModes,
 	t,
 	type AppSettings,
 	type Locale,
+	type SmokeVideoMode,
 } from '@brigadir/core';
-import { Stepper } from './ui/Controls';
+import { Popup, Stepper } from './ui/Controls';
 import { SettingsRow, SettingsSection } from './SettingsForm';
 import styles from './LayoutSettings.module.css';
 /**
  * spec/settings-modules-and-onboarding#settings-keys: the `Reviews` card of Settings ▸ Agents — the files and changed lines past which a small
- * task gets a mid-task review from the host (spec/reviews#tripwire), and the minutes of a smoke run's limit (spec/smoke-run#limit).
+ * task gets a mid-task review from the host (spec/reviews#tripwire), the minutes of a smoke run's limit (spec/smoke-run#limit), and which runs keep their
+ * video (spec/smoke-run#video).
  */
 export function ReviewSettings({
 	settings,
@@ -27,7 +31,8 @@ export function ReviewSettings({
 		set = (patch: Partial<typeof limit>) =>
 			update({ reviews: { ...settings.reviews, smallTask: { ...limit, ...patch } } }),
 		label = t(locale, 'Small task limit');
-	const smokeLabel = t(locale, 'Smoke run limit');
+	const smokeLabel = t(locale, 'Smoke run limit'),
+		videoLabel = t(locale, 'Smoke run video');
 	return (
 		<SettingsSection title={t(locale, 'Reviews')} disabled={busy}>
 			<SettingsRow
@@ -77,6 +82,22 @@ export function ReviewSettings({
 					/>
 					<span className={styles.unit}>{t(locale, 'min (limit)')}</span>
 				</span>
+			</SettingsRow>
+			<SettingsRow
+				label={videoLabel}
+				hint={t(locale, 'Records the page or the device during the run. Videos stay for 14 days.')}>
+				<Popup
+					label={videoLabel}
+					disabled={busy}
+					value={settings.reviews.smokeVideo}
+					options={smokeVideoModes.map((mode) => ({
+						value: mode,
+						label: t(locale, smokeVideoLabels[mode]),
+					}))}
+					onChange={(value) =>
+						update({ reviews: { ...settings.reviews, smokeVideo: value as SmokeVideoMode } })
+					}
+				/>
 			</SettingsRow>
 		</SettingsSection>
 	);

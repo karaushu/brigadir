@@ -1265,6 +1265,9 @@ export type DesktopBridge = {
 	attachAgentTemplate(key: TaskKey, templateId: string): Promise<PromptAttachment>;
 	/** spec/chat#images: a small PNG of an image attachment for its tile, as a `data:` URL; rejects when the image is gone or changed. */
 	readAttachmentThumbnail(key: AttachmentHolder, id: string): Promise<string>;
+	/** spec/smoke-run#video: the kept video of a smoke run, or null; a frame is a JPEG. */
+	readSmokeVideo(key: TaskKey, run: string): Promise<import('./smoke').SmokeVideo | null>;
+	readSmokeFrame(key: TaskKey, run: string, frame: number): Promise<Uint8Array>;
 	/** spec/chat#context-menu: the whole image attachment onto the system clipboard. */
 	copyAttachmentImage(key: AttachmentHolder, id: string): Promise<void>;
 	readAttribution(key: TaskKey, fileId: string, range?: AttributionRange): Promise<Attribution>;

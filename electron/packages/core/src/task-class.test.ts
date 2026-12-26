@@ -7,6 +7,7 @@ import {
 	newestHire,
 	owedRaise,
 	smokeMinutesOf,
+	withReviewDefaults,
 	overSmallTask,
 	runningHires,
 	smallTaskLimitOf,
@@ -123,18 +124,49 @@ describe('spec/reviews#tripwire', () => {
 			files: 15,
 			lines: 300,
 		});
-		expect(isReviewSettings({ smallTask: { files: 500, lines: 20_000 }, smokeMinutes: 60 })).toBe(
-			true
-		);
-		expect(isReviewSettings({ smallTask: { files: 501, lines: 300 }, smokeMinutes: 10 })).toBe(
-			false
-		);
-		expect(isReviewSettings({ smallTask: { files: 15, lines: 9 }, smokeMinutes: 10 })).toBe(false);
+		expect(
+			isReviewSettings({
+				smallTask: { files: 500, lines: 20_000 },
+				smokeMinutes: 60,
+				smokeVideo: 'failed',
+			})
+		).toBe(true);
+		expect(
+			isReviewSettings({
+				smallTask: { files: 501, lines: 300 },
+				smokeMinutes: 10,
+				smokeVideo: 'failed',
+			})
+		).toBe(false);
+		expect(
+			isReviewSettings({
+				smallTask: { files: 15, lines: 9 },
+				smokeMinutes: 10,
+				smokeVideo: 'failed',
+			})
+		).toBe(false);
 		// spec/smoke-run#limit: `Smoke run limit` is 1–60 minutes; a document from before it reads as 10.
-		expect(isReviewSettings({ smallTask: { files: 15, lines: 300 }, smokeMinutes: 61 })).toBe(
-			false
-		);
+		expect(
+			isReviewSettings({
+				smallTask: { files: 15, lines: 300 },
+				smokeMinutes: 61,
+				smokeVideo: 'failed',
+			})
+		).toBe(false);
 		expect(isReviewSettings({ smallTask: { files: 15, lines: 300 } })).toBe(false);
+		// spec/smoke-run#video: a document from before `Smoke run video` keeps the video of a failed run only.
+		expect(
+			isReviewSettings({
+				smallTask: { files: 15, lines: 300 },
+				smokeMinutes: 10,
+				smokeVideo: 'sometimes',
+			})
+		).toBe(false);
+		expect(withReviewDefaults({ smallTask: { files: 15, lines: 300 }, smokeMinutes: 25 })).toEqual({
+			smallTask: { files: 15, lines: 300 },
+			smokeMinutes: 25,
+			smokeVideo: 'failed',
+		});
 		expect(smokeMinutesOf({ reviews: { smallTask: { files: 4, lines: 50 } } })).toBe(10);
 		expect(
 			smokeMinutesOf({ reviews: { smallTask: { files: 4, lines: 50 }, smokeMinutes: 25 } })

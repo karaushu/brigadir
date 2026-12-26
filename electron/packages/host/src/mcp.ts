@@ -128,6 +128,7 @@ const whenToUse: Record<string, string> = {
 		'Call it when the task has a design source (a Figma node or frame): after the screen is built and again after a fix, before you propose a review or the person creates a PR; in a review, before you approve. Every call is the whole screen: all its nodes, each with a screenshot taken after the last change.',
 	smoke_start:
 		'Call it once the work is done and before the review before the pull request, when your change shows in the running app: list the flows the change touches, then go through them once. Not per part, not per device, and not again to be sure.',
+	smoke_step: 'Call it right before the first action of each step of your smoke run.',
 	smoke_report:
 		'Call it when the steps of your smoke run are done, or at once when a browser or simulator tool says the report is due.',
 	ready_to_look:
@@ -444,6 +445,13 @@ const humanTools: Tool[] = [
 			steps: z.array(z.string().trim().min(1).max(120)).min(1).max(12),
 		},
 		run: async (args, call, signal) => text(await call('smoke_start', args, signal)),
+	},
+	{
+		name: 'smoke_step',
+		description:
+			"Say which step of the open smoke run you begin now, with its text from smoke_start. The person's video of the run and its report show the step at this moment. Returns noted: true.",
+		shape: { step: z.string().trim().min(1).max(120) },
+		run: async (args, call, signal) => text(await call('smoke_step', args, signal)),
 	},
 	{
 		name: 'smoke_report',
@@ -1194,7 +1202,12 @@ export const hiddenToolMessages: Record<string, string> = {
 };
 const noHidden: ReadonlySet<string> = new Set();
 const ownReviewTools: ReadonlySet<string> = new Set(['request_review', 'review_reply']);
-const smokeTools: ReadonlySet<string> = new Set(['smoke_start', 'smoke_report', 'ready_to_look']);
+const smokeTools: ReadonlySet<string> = new Set([
+	'smoke_start',
+	'smoke_step',
+	'smoke_report',
+	'ready_to_look',
+]);
 const served = new Map<string, Served>();
 /**
  * Registration order of the SDK server: the human's tools, then the crew tools of the role. Built once per role and set

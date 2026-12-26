@@ -311,6 +311,7 @@ identity.
 | `--chartCodex` | `#2a78d6`, dark `#3987e5` | Codex in a chart |
 | `--chartPlain` | `#8a8a8f`, dark `#98989d` | a chart with one series |
 | `--column-ink` / `--column-rest` / `--column-hover` | `#000000` / `0.63` / `0.85` light; `#ffffff` / `0.64` / `0.87` dark | Layout glyphs: one opaque colour with the glyph's opacity |
+| `--video-stage` / `--on-video` | `#0c0c0d` / `#ffffff`, both themes | The stage a smoke run's video plays on, and the text over it |
 | `--column-on` / `--column-off` | `0.86` / `0.58` light; `0.9` / `0.55` dark | Layout switches in the toolbar capsule: a column that is on (as `--fg`) and off (as `--fg3`) |
 | `--os-controls-right`, `--os-strip` | from the Window Controls Overlay; `--strip-h` | Windows and Linux only: room for the OS caption buttons |
 

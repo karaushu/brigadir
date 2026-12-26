@@ -13,13 +13,13 @@ import {
 	type Locale,
 	type SessionCommand,
 	type SessionEvent,
-	type SmokeStep,
 } from '@brigadir/core';
 import { Button, IconButton } from './ui/Controls';
 import { DeckFill, DeckList, DeckRow, DeckRowButton, DeckRowGlyph, DeckRowText } from './ui/Deck';
 import { Glyph, type GlyphName } from './ui/Glyph';
 import { useSecondTick } from './ui/second-tick';
 import { TextLink } from './ui/TextLink';
+import { SmokeVideoCard, stepGlyph, stepTone, useSmokeVideo } from './SmokeVideo';
 import { setTaskBrowser, setTaskSimulator } from './task-state';
 import service from './Crew.module.css';
 import styles from './SmokeRun.module.css';
@@ -140,25 +140,24 @@ export function SmokeStrip({
 		</>
 	);
 }
-const resultGlyph: Record<SmokeStep['result'], GlyphName> = {
-	passed: 'check-pass',
-	failed: 'agent-failed',
-	unchecked: 'stop',
-};
 const resultLabel = {
 	passed: 'passed',
 	failed: 'failed (step)',
 	unchecked: 'unchecked (step)',
 } as const;
-/** spec/smoke-run#chat: the report's service row with its summary, the run's steps behind `N of M steps`; a run dropped without a report. */
+/** spec/smoke-run#chat: the report's service row with its summary, the run's steps behind `N of M steps`, or the card with the run's video when it was
+ *  kept (spec/smoke-run#video); a run dropped without a report. */
 export function SmokeEventRow({
+	task,
 	event,
 	locale,
 }: {
+	task?: AgentTask;
 	event: Extract<SessionEvent, { kind: 'smoke.reported' } | { kind: 'smoke.dropped' }>;
 	locale: Locale;
 }) {
-	const [open, setOpen] = useState(false);
+	const [open, setOpen] = useState(false),
+		video = useSmokeVideo(event.kind === 'smoke.reported' ? task : undefined, event.id);
 	if (event.kind === 'smoke.dropped')
 		return (
 			<div className={service.service} data-smoke-row="dropped">
@@ -176,7 +175,28 @@ export function SmokeEventRow({
 		);
 	const counts = smokeCounts(event.steps),
 		glyph: GlyphName = event.stopped ? 'stop' : counts.failed ? 'agent-failed' : 'check-pass',
-		tone = event.stopped ? undefined : counts.failed ? 'red' : 'green';
+		tone = event.stopped ? undefined : counts.failed ? 'red' : 'green',
+		duration =
+			event.stopped === 'limit'
+				? t(locale, '{n} min').replace('{n}', String(Math.round(event.elapsedMs / minute)))
+				: formatDuration(locale, event.elapsedMs),
+		stopped =
+			event.stopped &&
+			t(locale, event.stopped === 'limit' ? 'stopped at the limit' : 'stopped by you');
+	if (task && video)
+		return (
+			<div className={styles.report} data-smoke-row="reported">
+				<p className={styles.summary}>{event.summary}</p>
+				<SmokeVideoCard
+					task={task}
+					event={event}
+					video={video}
+					duration={duration}
+					stopped={stopped}
+					locale={locale}
+				/>
+			</div>
+		);
 	return (
 		<div className={styles.report} data-smoke-row="reported">
 			<div className={service.service}>
@@ -184,15 +204,9 @@ export function SmokeEventRow({
 					<Glyph name={glyph} size={12} />
 				</span>
 				<small>{t(locale, 'smoke')}</small>
-				<span className={service.label}>
-					{event.stopped === 'limit'
-						? t(locale, '{n} min').replace('{n}', String(Math.round(event.elapsedMs / minute)))
-						: formatDuration(locale, event.elapsedMs)}
-				</span>
+				<span className={service.label}>{duration}</span>
 				{event.stopped && (
-					<small className={event.stopped === 'limit' ? service.warn : undefined}>
-						{t(locale, event.stopped === 'limit' ? 'stopped at the limit' : 'stopped by you')}
-					</small>
+					<small className={event.stopped === 'limit' ? service.warn : undefined}>{stopped}</small>
 				)}
 				<small>
 					<TextLink aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -214,12 +228,8 @@ export function SmokeEventRow({
 				<ul className={styles.results}>
 					{event.steps.map((step, index) => (
 						<li key={index} data-result={step.result}>
-							<span
-								className={styles.glyph}
-								data-tone={
-									step.result === 'passed' ? 'green' : step.result === 'failed' ? 'red' : undefined
-								}>
-								<Glyph name={resultGlyph[step.result]} size={12} />
+							<span className={styles.glyph} data-tone={stepTone[step.result]}>
+								<Glyph name={stepGlyph[step.result]} size={12} />
 							</span>
 							<span className={styles.step}>{step.step}</span>
 							<small>

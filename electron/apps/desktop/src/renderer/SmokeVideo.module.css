@@ -1,0 +1,205 @@
+/* spec/smoke-run#video: the picture, the timeline and the steps inside ui/ChatCard. */
+.glyph {
+	display: inline-flex;
+	flex: none;
+	color: var(--fg2);
+}
+.glyph[data-tone='green'],
+.green {
+	color: var(--green);
+}
+.glyph[data-tone='red'] {
+	color: var(--red);
+}
+.amber {
+	color: var(--amber);
+}
+.stage {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	height: min(400px, 50vh);
+	padding: 16px;
+	box-sizing: border-box;
+	background: var(--video-stage);
+	color: var(--on-video);
+}
+.stage > canvas {
+	display: block;
+	max-width: 100%;
+	max-height: 100%;
+	border-radius: 6px;
+}
+.stage > canvas[hidden] {
+	display: none;
+}
+.stage > p {
+	margin: 0;
+	font-size: var(--text-12);
+}
+.chip {
+	position: absolute;
+	top: 12px;
+	left: 12px;
+	max-width: calc(100% - 24px);
+	box-sizing: border-box;
+	padding: 4px 9px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	border-radius: 7px;
+	background: color-mix(in srgb, var(--video-stage) 82%, transparent);
+	font-size: var(--text-12);
+	line-height: 17px;
+}
+.controls {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	padding: 8px 10px 4px;
+}
+.time {
+	flex: none;
+	font: var(--text-11-5) var(--mono-family);
+	font-variant-numeric: tabular-nums;
+	color: var(--fg2);
+	white-space: nowrap;
+}
+/* The line, the steps' dots on it and, over both, the native slider: it takes the pointer and the keys. */
+.timeline {
+	position: relative;
+	flex: 1;
+	min-width: 60px;
+	height: 20px;
+	margin: 0 8px;
+}
+.track {
+	position: absolute;
+	inset: 8px 0;
+	border-radius: 2px;
+	background: linear-gradient(var(--accent), var(--accent)) 0 0 / var(--at) 100% no-repeat
+		var(--tint2);
+	transition: inset var(--motion-fast) var(--motion-ease);
+}
+.timeline:hover > .track {
+	inset: 7px 0;
+}
+.timeline::after {
+	content: '';
+	position: absolute;
+	top: 4px;
+	left: var(--at);
+	width: 3px;
+	height: 12px;
+	margin-left: -1.5px;
+	border-radius: 2px;
+	background: var(--fg);
+	pointer-events: none;
+}
+.dot {
+	position: absolute;
+	top: 5px;
+	width: 10px;
+	height: 10px;
+	margin-left: -5px;
+	border-radius: 50%;
+	background: var(--fg3);
+	box-shadow: 0 0 0 2px var(--card);
+}
+.dot[data-tone='green'] {
+	background: var(--green);
+}
+.dot[data-tone='red'] {
+	background: var(--red);
+}
+.timeline > input {
+	position: absolute;
+	inset: 0 -6px;
+	width: calc(100% + 12px);
+	height: 100%;
+	margin: 0;
+	opacity: 0;
+}
+.timeline:has(> input:focus-visible) {
+	border-radius: 6px;
+	box-shadow: var(--ring-soft);
+}
+.steps {
+	margin: 0;
+	padding: 0 6px 8px;
+	list-style: none;
+	font-size: var(--text-12-5);
+	line-height: 17px;
+}
+.steps button {
+	display: flex;
+	align-items: baseline;
+	gap: 9px;
+	width: 100%;
+	min-width: 0;
+	box-sizing: border-box;
+	padding: 5px 10px 6px;
+	border: 0;
+	border-radius: 7px;
+	background: transparent;
+	font: inherit;
+	color: var(--fg);
+	text-align: left;
+	cursor: default;
+	transition: background-color var(--motion-fast) var(--motion-ease);
+}
+/* A step without a time does not seek; it reads as the others do. */
+.steps button:disabled {
+	opacity: 1;
+	color: var(--fg);
+}
+.steps button:not(:disabled):hover {
+	background: var(--hover);
+}
+.steps button[aria-current],
+.steps button[aria-current]:not(:disabled):hover {
+	background: var(--sel);
+}
+.steps button:focus-visible {
+	outline: none;
+	box-shadow: var(--ring-soft);
+}
+.steps .time {
+	min-width: 4ch;
+}
+.steps .glyph {
+	align-self: flex-start;
+	margin-top: 3px;
+}
+.step {
+	flex: 0 1 auto;
+	min-width: 40%;
+	overflow-wrap: anywhere;
+}
+.steps small {
+	flex: 0 1 auto;
+	min-width: 0;
+	margin-left: auto;
+	font-size: var(--text-11-5);
+	color: var(--fg2);
+	text-align: right;
+	overflow-wrap: anywhere;
+}
+.steps button[data-result='failed'] small {
+	color: var(--red);
+}
+.full {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+}
+.full > .stage {
+	flex: 1;
+	min-height: 0;
+	height: auto;
+}
+.full > .controls {
+	padding: 10px 14px;
+}

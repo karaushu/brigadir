@@ -10,6 +10,7 @@ import {
 	screen,
 	session,
 	shell,
+	type NativeImage,
 	type Rectangle,
 	type WebContents,
 } from 'electron';
@@ -1378,6 +1379,13 @@ export class Browsers {
 		// The host asks `state` before every browser call (the permission is about that page): the page's news wait for the
 		// call itself, or that look would take them and the agent would never read them (spec/browser-and-simulator#notifications).
 		return command.kind === 'state' ? result : this.withNotes(entry, result);
+	}
+	/** spec/smoke-run#video: the agent's page as it looks now, or null while it is not drawn; it wakes and moves nothing. */
+	async picture(key: TaskKey): Promise<NativeImage | null> {
+		const tab = this.agentTabs.get(taskName(key)),
+			entry = tab === undefined ? undefined : this.entries.get(name(key, tab));
+		if (!entry || entry.frozen || entry.web.isDestroyed()) return null;
+		return within(entry.web.capturePage(), 1000);
 	}
 	/** spec/browser-and-simulator#background: `browser_show` — the person chose «Show»: the task opens with the agent's browser tab. */
 	async reveal(key: TaskKey) {

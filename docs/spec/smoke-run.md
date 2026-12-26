@@ -38,13 +38,27 @@ the host cannot ask it for the report, so it lists neither smoke tool (`ready_to
   `Client card · tabs`, `Add a note`). A flow, not a matrix: no repeat per device or theme unless the task is about it.
 - The host journals `smoke.started` with the steps and the limit, and answers
   `{started: true, limitMinutes, endsAt, next}` — `next` (English, rule 12): go through the steps once with the
-  browser or simulator tools, then call `smoke_report`; at the limit those tools stop answering and the report is due.
+  browser or simulator tools, calling [`smoke_step`](#step) as each begins, then call `smoke_report`; at the limit those tools stop answering and the report is due.
 - **The limit** is Settings ▸ Agents ▸ `Reviews` ▸ `Smoke run limit`: minutes, default 10, 1–60. It is read at
   `smoke_start`; a change of the setting reaches the next run, not the running one.
 - Refused: while a smoke of the task is open (`A smoke run is already open: file its report with smoke_report.`), by an
   Auto task's hired worker (`The smoke runs once on the integrated work: the agent that hired you runs it.`), by an Auto
   agent while its workers run (`Workers of this task still run: start the smoke when their parts are back.`), and when
   both modules are off (`The simulator and the browser are off in Settings.`).
+
+<a id="step"></a>
+
+## `smoke_step`
+
+MCP `smoke_step(step)` — the same agents as `smoke_start`, only while a run of the task is running: the agent calls it
+as it begins a step, with the step's text from `smoke_start`.
+
+- The host journals `smoke.step` and answers `{noted: true}`. A step begins once: a second call for the same text (case
+  and outer spaces ignored) does not move it. A text that is not in the list is accepted: the report may add steps.
+- Without an open run it is refused (`No smoke run is open: start one with smoke_start.`); after the limit with the
+  text of [the limit](#limit).
+- The report's steps carry the time each began (`atMs`), which places them in the [video](#video). A step without the
+  call has no time; nothing else depends on it.
 
 <a id="limit"></a>
 
@@ -92,6 +106,49 @@ MCP `smoke_report(steps, summary)` — the same agents as `smoke_start`, only wh
   review before the pull request reads this report.`; else `Go on with the task.` The browser and simulator answer
   again.
 
+<a id="video"></a>
+
+## The run's video
+
+The app records what the agent sees during a smoke run, so the person can watch a failed step without repeating it.
+
+- **What is recorded:** the page of the task's agent tab or the screen of the task's device, whichever the agent's tools
+  used last; the browser before the first call. A picture is taken about three times a second (twice on a device) and kept only when it
+  differs from the one before; its longer side is at most 1280 px. The agent's clicks show as the page draws them;
+  its touches on a device are kept as points and drawn as a ring. No sound. Recording opens no page, starts no device,
+  and wakes neither. A picture that cannot be taken is left out.
+- **When:** from `smoke.started` to `smoke.stopped` or the report. Past 60 MB a run goes on with a picture every two
+  seconds. A run dropped without a report keeps no video, nor does one during which the app was closed.
+- **Which are kept:** Settings ▸ Agents ▸ `Reviews` ▸ `Smoke run video`: `Only when a run fails` (default: at least one
+  step has the result `failed`), `Always`, `Never` (nothing is recorded). The setting is read at the start and again at
+  the report. A kept video stays for 14 days.
+- **Where:** `smoke/<run id>/` in the task's directory: `frames.bin`, the JPEG pictures one after another, and
+  `video.json` with their times and places in it, written when the video is kept. The app deletes a directory without
+  `video.json` and one past 14 days at start and once a day. A video never leaves the computer by itself: not into
+  the journal, the agent's context or the remote client.
+
+<a id="video-card"></a>
+
+### The card
+
+A report whose video was kept is a card (`ui/ChatCard`) in place of the service row, with the summary above it.
+
+- **Head:** the same facts as the row: the result's glyph, `smoke`, the time; at the right how it was stopped,
+  `<checked> of <all> steps`, and `done` or `<n> failed`.
+- **Picture** on a dark stage (`--video-stage`, both themes), with `Step 3 · Pay by card` over its corner. It opens
+  paused at the first failed step that has a time, else at the start, and keeps its place while the app runs.
+- **Controls:** play and pause, the time of the whole (`0:52 / 1:24`), the timeline, `Save the video`, `Show in full
+  size`. The timeline carries a dot where each step begins: `--green`, `--red`, `--fg3` for an unchecked one. It is a
+  slider: a click or a drag seeks, the arrows go by a second.
+- **Steps:** under the controls, always open: the time, the result's glyph, the step and, at the right, its note (`--red`
+  of a failed one). The step at the shown moment is selected; a click seeks to its beginning. The first step begins
+  with the run; another step without a time is listed and does not seek.
+- **`Save the video`** makes an MP4 (H.264) with the touches drawn in and asks where to put it. `Could not save the
+  video.` is a toast.
+- **`Show in full size`** opens the picture and the controls in a dialog over the window, at the same moment.
+- No video (not kept, past 14 days, the remote client): the service row. A picture that cannot be read: `The video could
+  not be read.` on the stage.
+
 <a id="review"></a>
 
 ## Into the review loop
@@ -130,7 +187,7 @@ One row in the composer deck (`ui/Deck`, above the Review strip, with the queue 
 
 ## Chat rows
 
-Service rows ([Chat](chat.md)), not cards:
+Service rows ([Chat](chat.md)); a report whose video was kept is a [card](#video-card):
 
 - **The report:** glyph `check-pass` (`--green`) when nothing failed and the run ended in time, `agent-failed`
   (`--red`) when a step failed, `stop` (`--fg2`) when it was stopped; `smoke`, the time (`7m 40s`; a run stopped at the
@@ -139,7 +196,7 @@ Service rows ([Chat](chat.md)), not cards:
   (`--amber`). Under it the summary as text. Opened, each step: its result glyph, the step and its note.
 - **Dropped:** glyph `stop`, `smoke`, the time, `no report` (`--amber`), and `stopped with the turn` or
   `the agent did not report`.
-- The tool calls `smoke_start` and `smoke_report` stay as their tool rows; the start has no service row.
+- The tool calls `smoke_start`, `smoke_step` and `smoke_report` stay as their tool rows; the start has no service row.
 
 <a id="ready"></a>
 
@@ -184,7 +241,8 @@ English (rule 12), built from the modules that are on and the role, in the MCP `
 Codex and the CLI ([Tools awareness](agents-and-providers.md#tools-awareness)):
 
 - **Solo and Auto agents:** when a change a person can see is done, check it once with a smoke run before the review
-  before the pull request — `smoke_start` with the flows it touches, through them once, then `smoke_report` with what
+  before the pull request — `smoke_start` with the flows it touches, through them once with `smoke_step` as each
+  begins, then `smoke_report` with what
   passed, what failed and what could not be checked and why; the person sets a time limit, and at the limit the browser
   and simulator tools stop answering until the report is filed. An Auto agent adds: after the hired parts are back,
   not per part. As soon as a screen is assembled, call `ready_to_look` once for it.
@@ -201,19 +259,21 @@ Codex and the CLI ([Tools awareness](agents-and-providers.md#tools-awareness)):
 Journal events (rule 2); the run's state is derived from them, so it needs no document of its own:
 
 - `smoke.started` — `id`, `steps`, `limitMs`.
+- `smoke.step` — `id`, `step`; its time is the record's.
 - `smoke.extended` — `id`, `limitMs` (the new total), `by: person`.
 - `smoke.stopped` — `id`, `cause` ∈ `limit | person`.
-- `smoke.reported` — `id`, `steps` (`step`, `result`, `note?`), `summary`, `elapsedMs`, `stopped?` (the cause).
+- `smoke.reported` — `id`, `steps` (`step`, `result`, `note?`, `atMs?`), `summary`, `elapsedMs`, `stopped?` (the cause).
 - `smoke.dropped` — `id`, `reason` ∈ `cancelled | no-report`, `elapsedMs`.
 - `task.ready` — `id`, `screen`, `where`, `device?`, `tab?`, `url?`.
 
-Host commands: `extendSmoke` (`id`), `stopSmoke` (`id`). Settings: `reviews.smokeMinutes` (1–60, default 10).
+Host commands: `extendSmoke` (`id`), `stopSmoke` (`id`). Settings: `reviews.smokeMinutes` (1–60, default 10),
+`reviews.smokeVideo` (`failed | always | never`, default `failed`).
 
 <a id="later"></a>
 
 ## Later
 
-- A smoke run on the phone (the deck row and its actions).
+- A smoke run on the phone (the deck row and its actions, the video).
 - The person asking for a smoke from the deck when none ran.
 
 <a id="non-goals"></a>

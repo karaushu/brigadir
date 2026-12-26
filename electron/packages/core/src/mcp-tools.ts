@@ -140,6 +140,7 @@ const verbs = {
 	// spec/autonomy#decisions
 	record_decision: ['Recording a decision', 'Recorded a decision', 'Could not record the decision'],
 	smoke_start: ['Starting the smoke run', 'Started the smoke run', 'Could not start the smoke run'],
+	smoke_step: ['Starting a smoke step', 'Started a smoke step', 'Could not start the smoke step'],
 	smoke_report: [
 		'Filing the smoke report',
 		'Filed the smoke report',
@@ -334,6 +335,7 @@ export function mcpModule(tool: string): McpModule {
 		tool === 'set_task_class' ||
 		tool === 'record_decision' ||
 		tool === 'smoke_start' ||
+		tool === 'smoke_step' ||
 		tool === 'smoke_report' ||
 		tool === 'ready_to_look' ||
 		brigadirChatToolNames.has(tool)
@@ -856,6 +858,10 @@ export function mcpRow(
 		// spec/smoke-run#start: the flows of the run; the report's summary; the screen that can be looked at.
 		case 'smoke_start': {
 			text = Array.isArray(a.steps) ? a.steps.map(String).join('\n') : null;
+			break;
+		}
+		case 'smoke_step': {
+			detail = plain(str(a.step));
 			break;
 		}
 		case 'smoke_report': {

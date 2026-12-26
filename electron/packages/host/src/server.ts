@@ -187,7 +187,12 @@ import { TaskClassLife, readSmallTaskLimit } from './task-class';
 import { PlanModeLife } from './plan-mode';
 import { SmokeLife, readSmokeMinutes } from './smoke';
 /** spec/smoke-run#start: the smoke run's tools and `ready_to_look`, also of a crew developer. */
-const smokeTools: ReadonlySet<string> = new Set(['smoke_start', 'smoke_report', 'ready_to_look']);
+const smokeTools: ReadonlySet<string> = new Set([
+	'smoke_start',
+	'smoke_step',
+	'smoke_report',
+	'ready_to_look',
+]);
 import { readTaskSources, saveTaskSource, sourcePath } from './task-sources';
 import { saveShot, submitDesignReview } from './design-review';
 import {
@@ -813,7 +818,7 @@ export async function startHost(config: HostConfig) {
 		// spec/smoke-run#start: a terminal session lists no smoke run tools (the host cannot ask it for the report).
 		current: () =>
 			task.transport === 'terminal'
-				? new Set([...crewHiddenTools(crew, records), 'smoke_start', 'smoke_report'])
+				? new Set([...crewHiddenTools(crew, records), 'smoke_start', 'smoke_step', 'smoke_report'])
 				: crewHiddenTools(crew, records),
 		subscribe(listener) {
 			hiddenListeners.add(listener);
@@ -3843,6 +3848,7 @@ export async function startHost(config: HostConfig) {
 		// spec/smoke-run#limit: from the limit to the report the browser and the simulator answer only that the report is due.
 		smoke.gate(method);
 		if (method === 'smoke_start') return smoke.start(params);
+		if (method === 'smoke_step') return smoke.step(params);
 		if (method === 'smoke_report') return smoke.report(params);
 		if (method === 'ready_to_look') return smoke.ready(params);
 		// spec/pull-requests-and-ci#review-with-agent, spec/pull-requests-and-ci#review-drafts: the PR's drafts file in the project — the one every task shows in its PR panel and «Review ▾» form.

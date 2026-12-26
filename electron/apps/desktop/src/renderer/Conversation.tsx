@@ -1833,7 +1833,7 @@ export function Conversation({
 			}
 			// spec/smoke-run#chat, spec/smoke-run#ready-surfaces
 			if (e.kind === 'smoke.reported' || e.kind === 'smoke.dropped')
-				return <SmokeEventRow event={e} locale={locale} />;
+				return <SmokeEventRow task={task} event={e} locale={locale} />;
 			if (e.kind === 'task.ready') return <ReadyRow task={task} event={e} locale={locale} />;
 			// spec/tasks#hand-over
 			if (e.kind === 'agent.changed')

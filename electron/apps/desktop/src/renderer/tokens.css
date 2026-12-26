@@ -68,6 +68,9 @@
 	--sel-opacity: 13%;
 	/* spec/task-window-workspace#layout-switch: the Layout glyphs — one opaque colour and the opacity on the whole glyph, as --fg2 / --fg. */
 	--column-ink: #000000;
+	/* spec/smoke-run#video: a recording plays on a dark stage in both themes. */
+	--video-stage: #0c0c0d;
+	--on-video: #ffffff;
 	--column-rest: 0.63;
 	--column-hover: 0.85;
 	/* spec/task-window-workspace#layout-switch: in the toolbar capsule a column that is on is --fg strong, one that is off --fg3. */

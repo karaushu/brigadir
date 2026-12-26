@@ -1,3 +1,4 @@
+import { smokeVideoLabels } from './smoke';
 import { isRecord } from './workspace';
 import { t, type Locale, type MessageKey } from './messages';
 import { menuCommands, menuCommandEnabled, type MenuContext } from './menu';
@@ -557,6 +558,13 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 		section: 'Reviews',
 		label: key('Smoke run limit'),
 		value: (s) => raw(`${s.reviews.smokeMinutes} min`),
+	},
+	{
+		id: 'reviews-smoke-video',
+		tab: 'agents',
+		section: 'Reviews',
+		label: key('Smoke run video'),
+		value: (s) => key(smokeVideoLabels[s.reviews.smokeVideo]),
 	},
 	{
 		id: 'helper-agent',

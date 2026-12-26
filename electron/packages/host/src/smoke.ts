@@ -181,8 +181,26 @@ export class SmokeLife {
 				started: true,
 				limitMinutes: limit,
 				endsAt: new Date((this.run()?.startedAt ?? this.now()) + limitMs).toISOString(),
-				next: `Go through the steps once with the browser or simulator tools, then call smoke_report. At ${limit} minutes the browser and simulator tools stop answering and the report is due.`,
+				next: `Go through the steps once with the browser or simulator tools, calling smoke_step as you begin each one, then call smoke_report. At ${limit} minutes the browser and simulator tools stop answering and the report is due.`,
 			};
+		});
+	}
+	/** spec/smoke-run#step: `smoke_step(step)` — the moment a step begins, for the report and the video. */
+	step(params: unknown) {
+		return this.serial(async () => {
+			if (!this.deps.eligible) throw new Error('Method is not available to this role');
+			const run = this.run();
+			if (run?.state !== 'running')
+				throw new Error(
+					run?.state === 'stopped'
+						? smokeReportDue(run)
+						: 'No smoke run is open: start one with smoke_start.'
+				);
+			const step = isRecord(params) && typeof params.step === 'string' ? params.step.trim() : '';
+			if (!step || step.length > smokeLimits.step)
+				throw new Error(`step is 1–${smokeLimits.step} characters`);
+			await this.deps.emit({ kind: 'smoke.step', id: run.id, step });
+			return { noted: true };
 		});
 	}
 	/** spec/smoke-run#report: `smoke_report(steps, summary)`. */
@@ -215,7 +233,7 @@ export class SmokeLife {
 					);
 				reported.push({ step, result, ...(note ? { note } : {}) });
 			}
-			const steps = smokeReportSteps(run.steps, reported),
+			const steps = smokeReportSteps(run.steps, reported, run.begun),
 				counts = smokeCounts(steps);
 			this.disarm();
 			await this.deps.emit({

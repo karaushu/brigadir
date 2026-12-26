@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "command-play",
+	"en": {
+		"title": "Video of the agent's smoke run",
+		"text": "When a step fails, the chat keeps a recording and opens it at that step. Settings can keep a video of every run or none."
+	},
+	"uk": {
+		"title": "Відео smoke-прогону агента",
+		"text": "Якщо крок не пройшов, у чаті лишається запис, відкритий саме на ньому. У налаштуваннях можна зберігати всі відео або жодного."
+	}
+}

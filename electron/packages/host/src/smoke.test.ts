@@ -91,6 +91,28 @@ describe('SmokeLife (spec/smoke-run)', () => {
 		};
 	}
 	const start = { steps: ['Clients list', 'Client card'] };
+	it('notes when a step begins, only while the run is running (spec/smoke-run#step)', async () => {
+		const { value, records, tick } = life();
+		await expect(value.step({ step: 'Clients list' })).rejects.toThrow('No smoke run is open');
+		await value.start(start);
+		tick(20_000);
+		await expect(value.step({ step: '' })).rejects.toThrow('step is 1–120 characters');
+		expect(await value.step({ step: 'Client card' })).toEqual({ noted: true });
+		await value.report({
+			steps: [
+				{ step: 'Clients list', result: 'passed' },
+				{ step: 'Client card', result: 'passed' },
+			],
+			summary: 'ok',
+		});
+		expect(ofKind(records, 'smoke.reported')[0]!.steps).toEqual([
+			{ step: 'Clients list', result: 'passed' },
+			{ step: 'Client card', result: 'passed', atMs: 20_000 },
+		]);
+		await value.start(start);
+		await value.stop(ofKind(records, 'smoke.started')[1]!.id);
+		await expect(value.step({ step: 'Clients list' })).rejects.toThrow('The person stopped');
+	});
 	it('starts once, refuses a second run, a hired worker and an Auto agent whose workers run', async () => {
 		const { value, records } = life();
 		const started = await value.start(start);

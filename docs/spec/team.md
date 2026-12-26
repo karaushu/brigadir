@@ -25,7 +25,7 @@ between workers with tasks of their own; here everyone works on the same task an
 
 The first agent of the list writes the code: the task's own. Until the agent has worked in the task, `Let it write` in the toolbar's popover
 gives the code to another one; its provider, model and effort become the task's. Anyone but the writer can be removed. When one agent is left,
-the task has no team. A change while the agents talk starts new sessions, and they hear everything that was said.
+the task has no team, and once its agent has worked the popover offers [`Hand over to another agent`](tasks.md#hand-over). A change while the agents talk starts new sessions, and they hear everything that was said.
 
 <a id="talk"></a>
 

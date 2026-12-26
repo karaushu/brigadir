@@ -383,6 +383,19 @@ A new task that starts with the knowledge of a previous one. Entry points: the s
 - Backlog keeps the link and the selection, not the attachments; current context is prepared at `Start task` (note `Backlog keeps the link…`).
 - Link: `continuesTaskId` only, one-way. `Continued in` is derived by searching the project's tasks. The new task shows `Continuation of X` in its header and on its board card (the one exception to the four-line card); the sidebar does not show it. A deleted source or failed summary keeps a visible warning (`relayIssue`; `Previous task unavailable`).
 
+<a id="hand-over"></a>
+## Hand over to another agent
+
+Another agent goes on in the **same** task and chat: the folder, branch, changes and history stay, only the agent changes.
+
+- Entry points: `Hand over to another agent` on the card of a turn [cut by the limit](agents-and-providers.md#limit-resume), after `Or do not wait:`, and in the toolbar's popover `Agents of the task`. Offered (`canHandOver`) for a task of one agent in its own chat that has worked: not for CLI tasks, crews and their members, teams, pull request reviews, archived, completed, waiting or queued tasks, nor while the token budget holds the task.
+- Both open one card over the composer (`renderer/HandOverCard.tsx`, `ui/ChatCard`): the other agent with its default model and effort and what is left of its limit (`No limit data` without a reading), then `{agent} gets` with chips: `Conversation summary`, `Changes +N −N`, `Plan · {done} of {total}`; the last two only when there are any. `Hand over` is off while a turn runs and while the other agent is turned off in Settings; the foot says why. `Esc` closes the card and returns the focus to the button that opened it, else to the composer; a hand-over that has begun goes on.
+- What the next agent reads is written before the old one stops, so a failure on the way changes nothing. The **new** agent writes the summary, by the same disposable call as [Continue in a new task](#relay), because the old one may be out of its limit. Without a summary the end of the conversation goes itself (`relayJournal`). Changes are the snapshot stat; the plan is the checklist with its states and the plan document behind it.
+- Then the old host stops and the journal takes `agent.changed {from, provider}` and one queued prompt in English with these texts attached and the turn marker `hand-over`, placed before the person's queued messages; a paused queue goes on. The task's `provider` changes, its model choice is cleared, and the task starts through the [launch queue](#launch-queue).
+- After `agent.changed` the old session is never resumed, the old agent's limit no longer blocks the task, and options, modes and context come only from the new session. The chat shows the line `{agent} goes on from here` between hairlines (`ui/DayLine.tsx` `ChatLine`); the prompt under it has no row.
+- Used tokens stay with the agent that used them ([Tokens of a task](agents-and-providers.md#task-tokens)).
+- The phone shows the line and the new agent; the hand-over itself is on the computer.
+
 <a id="agent-created-tasks"></a>
 ## Tasks proposed by the agent (`create_task`)
 

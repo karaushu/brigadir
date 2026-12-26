@@ -1,6 +1,7 @@
 import { t, type Locale } from '@brigadir/core';
 import { ChatCard } from './ui/ChatCard';
-import { Switch } from './ui/Controls';
+import { Button, Switch } from './ui/Controls';
+import { Glyph } from './ui/Glyph';
 import { rateResetLabel } from './RateLimit';
 import s from './LimitCard.module.css';
 
@@ -35,10 +36,13 @@ export function LimitResume({
 export function LimitCard({
 	provider,
 	resetsAt,
+	onHandOver,
 	...resume
 }: {
 	provider: 'claude' | 'codex';
 	resetsAt: number | null;
+	/** spec/tasks#hand-over: do not wait, let another agent go on. */ onHandOver?:
+		(() => void) | undefined;
 } & Parameters<typeof LimitResume>[0]) {
 	const { locale } = resume;
 	return (
@@ -51,7 +55,16 @@ export function LimitCard({
 				'{agent}',
 				provider === 'codex' ? 'Codex' : 'Claude'
 			)}
-			hint={rateResetLabel(resetsAt, locale)}>
+			hint={rateResetLabel(resetsAt, locale)}
+			note={onHandOver && t(locale, 'Or do not wait:')}
+			actions={
+				onHandOver && (
+					<Button data-hand-over onClick={onHandOver}>
+						<Glyph name="relay" size={12} />
+						{t(locale, 'Hand over to another agent')}
+					</Button>
+				)
+			}>
 			<LimitResume {...resume} />
 		</ChatCard>
 	);

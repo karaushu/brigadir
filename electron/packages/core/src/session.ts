@@ -64,6 +64,12 @@ export type SessionEvent =
 	| { kind: 'rate-limit.expired'; window: string | null; resetsAt: number }
 	/** spec/agents-and-providers#limit-resume: the person's switch `Continue after the reset` of this task. */
 	| { kind: 'limit.resume'; on: boolean }
+	/** spec/tasks#hand-over: from here on `provider` works in the task; the session of `from` is never resumed. */
+	| {
+			kind: 'agent.changed';
+			from: import('./agent').AgentProvider;
+			provider: import('./agent').AgentProvider;
+	  }
 	| { kind: 'pull-request.changed'; scopeId: string; pr: PRRef }
 	/** `before`: a held message (spec/composer-steering-queue-and-ghost#steering-hold) goes in front of what was queued after it was held, so the order of sending stays. */
 	| { kind: 'prompt.queued'; prompt: QueuedPrompt; before?: string }
@@ -552,10 +558,16 @@ export function resumableStop(reason: string) {
 export function resumableSession(records: readonly EventRecord[]) {
 	for (let index = records.length - 1, turned = false; index >= 0; index--) {
 		const event = records[index]!.event;
+		if (event.kind === 'agent.changed') return null;
 		if (event.kind === 'turn.started') turned = true;
 		else if (event.kind === 'session.started') return turned ? event : null;
 	}
 	return null;
+}
+/** spec/tasks#hand-over: the records of the agent that works in the task now — its options, modes and context, not those of the one before it. */
+export function currentAgentRecords(records: readonly EventRecord[]): readonly EventRecord[] {
+	const at = records.findLastIndex((record) => record.event.kind === 'agent.changed');
+	return at < 0 ? records : records.slice(at);
 }
 /** The last agent boundary is an idle or update stop of a session that has started. A console-only host (`console_closed`) never ran the agent and does not count. */
 export function idleStopped(records: readonly EventRecord[]) {

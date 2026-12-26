@@ -323,10 +323,10 @@ export class TaskBudget {
 	async sum(): Promise<TaskTokenSum> {
 		const own = ownTokens(this.tally);
 		return sumTokens([
-			this.provider
+			...(this.provider
 				? memberTokens({ id: this.deps.key.id, provider: this.provider, tokens: own })
-				: null,
-			...(await this.memberTasks()).map(memberTokens),
+				: []),
+			...(await this.memberTasks()).flatMap(memberTokens),
 		]);
 	}
 	/** spec/agents-and-providers#budget-reached: ask once when a provider's count reaches its budget. */

@@ -228,6 +228,7 @@ Names" category of STE.
 | Shared plan | Спільний план | What the agents of one task agreed on before one of them writes the code. | «Консенсус-план» |
 | Proposal (agent) | Пропозиція | How one agent of a task would do it, before the argument. | «Пропозал» |
 | Round | Раунд | One exchange of the argument about the shared plan. | «Ітерація» |
+| Hand over to another agent | Передати іншому агенту | Another agent goes on in the same task and chat instead of the current one. | «Делегувати», «Замінити модель» |
 | Add agent | Додати агента | One more agent, or a whole saved crew, on the same task. | |
 | Now | Зараз | The coordinator's list: what waits for the person, runs, is next and was completed today. | «Статус» |
 | Route | Маршрут | The project's tasks by stage: plan, work, review, PR and CI, merge. | «Пайплайн», «Етапи» |

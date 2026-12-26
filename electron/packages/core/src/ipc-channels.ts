@@ -2349,6 +2349,13 @@ export const ipcTable = {
 		arity: 1,
 		validate: (a) => a.length === 1 && isRelayCreate(a[0]),
 	},
+	handOverTask: {
+		kind: 'invoke',
+		channel: 'task:hand-over',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isTaskKey(a[0]) && (a[1] === 'claude' || a[1] === 'codex'),
+	},
 	createProposedTask: {
 		kind: 'invoke',
 		channel: 'proposal:create',

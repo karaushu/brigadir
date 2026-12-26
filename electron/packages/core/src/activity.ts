@@ -365,6 +365,7 @@ function foldActivity(records: readonly EventRecord[]): {
 				'context.compacted',
 				'simulator.device',
 				'budget.reached',
+				'agent.changed',
 			].includes(e.kind) ||
 			// spec/autonomy#rows: every autonomy fact is a service row of its own, at its place in the chat.
 			e.kind.startsWith('autonomy.')

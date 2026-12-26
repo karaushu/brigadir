@@ -138,6 +138,7 @@ export type TaskState = DocumentTabs & {
 	showIgnored: boolean;
 	reviewOpen: boolean;
 	whyFile: string | null;
+	/** spec/tasks#hand-over: the card over the composer is open. */ handOver: boolean;
 	focusTurn: number | null;
 	focusTurnNumber: number | null;
 	returnToDiff: boolean;
@@ -371,6 +372,7 @@ function makeState(task: AgentTask) {
 		editorGroups: singleGroup(),
 		reviewOpen: false,
 		whyFile: null,
+		handOver: false,
 		focusTurn: null,
 		focusTurnNumber: null,
 		returnToDiff: false,

@@ -18,7 +18,7 @@ import { useSecondTick } from './ui/second-tick';
 import { ChangeCounts } from './ui/ChangeCounts';
 import { AttachmentChips } from './ui/AttachmentChips';
 import { PromptText } from './ui/PromptText';
-import { DayLine, useToday } from './ui/DayLine';
+import { ChatLine, DayLine, useToday } from './ui/DayLine';
 import { MessageTime } from './ui/MessageTime';
 import { inListLine } from './composer-format';
 import {
@@ -131,7 +131,9 @@ import { Button, Chevron, IconButton, Segments, StatusIcon } from './ui/Controls
 import { Question, PermissionCard } from './ui/SessionInputs';
 import {
 	type TaskProposal,
+	canHandOver,
 	checklistPlan,
+	currentAgentRecords,
 	planLineCount,
 	planLinesLabel,
 	isPlanApproval,
@@ -172,6 +174,7 @@ import { useWorkspace } from './store';
 import { Rows } from './ui/Rows';
 import { ScrollThumb, TurnRail, type RailTurn, type TurnRailControl } from './TurnRail';
 import { AuthCard, AuthRow } from './AuthCard';
+import { HandOverCard } from './HandOverCard';
 import { LimitCard } from './LimitCard';
 import { chatMenuMouseDown, openChatMenu } from './chat-menu';
 import { quoteDraft } from './chat-quote';
@@ -329,6 +332,7 @@ export function Conversation({
 			composerRevision,
 			attachments,
 			focusTurn,
+			handOver,
 			returnToDiff,
 			positions,
 			text,
@@ -591,7 +595,9 @@ export function Conversation({
 			() => (askedQuery ? { query: askedQuery, taken: chatFindTaken } : undefined),
 			[askedQuery]
 		);
-	const session = facts.findLast((r) => r.event.kind === 'session.started')?.event;
+	// spec/tasks#hand-over: options, modes and context are the current agent's, never those of the one before it.
+	const agentFacts = useMemo(() => currentAgentRecords(facts), [facts]);
+	const session = agentFacts.findLast((r) => r.event.kind === 'session.started')?.event;
 	// spec/composer-steering-queue-and-ghost#steering: with steering the person's message goes into the running turn, not behind it.
 	// An adopted turn (a steer the agent ran as its own turn, never queued) takes no second steer: the host queues it.
 	const adopted =
@@ -621,14 +627,16 @@ export function Conversation({
 		planWaiting: pending.permissions.some((request) => isPlanApproval(request)),
 	});
 	const steers = steering && !queue.prompts.length;
-	const optionsEvent = facts.findLast(
+	const optionsEvent = agentFacts.findLast(
 		(r) => r.event.kind === 'options.changed' || r.event.kind === 'session.started'
 	)?.event;
 	const options = optionsEvent && 'options' in optionsEvent ? optionsEvent.options : [];
-	const modeEvent = facts.findLast(
+	const modeEvent = agentFacts.findLast(
 		(r) => r.event.kind === 'mode.changed' || r.event.kind === 'session.started'
 	)?.event;
-	const usage = records.findLast((r) => r.event.kind === 'usage.changed')?.event;
+	const usage = currentAgentRecords(records).findLast(
+		(r) => r.event.kind === 'usage.changed'
+	)?.event;
 	const hostConnected = Boolean(snapshot?.connected);
 	const installing = hostConnected && installLabel(locale, adapterInstallation(facts) ?? undefined);
 	const reviewStrip = useReviewStripShown(task);
@@ -761,6 +769,7 @@ export function Conversation({
 			[limitOn, sending, send]
 		),
 		limitReset = rateLimit?.resetsAt ?? null;
+	const openHandOver = useCallback(() => setTask({ handOver: true }), [setTask]);
 	const nextMode = nextAgentMode(
 		options,
 		session?.kind === 'session.started' ? session.modes : [],
@@ -1765,6 +1774,14 @@ export function Conversation({
 			if (e.kind === 'smoke.reported' || e.kind === 'smoke.dropped')
 				return <SmokeEventRow event={e} locale={locale} />;
 			if (e.kind === 'task.ready') return <ReadyRow task={task} event={e} locale={locale} />;
+			// spec/tasks#hand-over
+			if (e.kind === 'agent.changed')
+				return (
+					<ChatLine className={styles.day} data-agent-line={e.provider}>
+						<Glyph name="relay" size={12} />
+						{t(locale, '{agent} goes on from here').replace('{agent}', providerName(e.provider))}
+					</ChatLine>
+				);
 			// spec/chat#context-compacted
 			if (e.kind === 'context.compacted') return <ContextCompactedRow event={e} locale={locale} />;
 			// spec/autonomy#rows: every autonomy fact, the kinds of later slices included, is one service row.
@@ -2090,6 +2107,7 @@ export function Conversation({
 							locale={locale}
 							resetsAt={limitReset}
 							{...limitResume}
+							onHandOver={canHandOver(task) ? openHandOver : undefined}
 						/>
 					);
 				if (e.reason !== 'auth' || !task.provider)
@@ -2171,6 +2189,7 @@ export function Conversation({
 			limitCut,
 			limitReset,
 			limitResume,
+			openHandOver,
 			lastTurn?.seq,
 			activityExpanded,
 			activityTarget,
@@ -2342,6 +2361,19 @@ export function Conversation({
 			)}
 			<div ref={dock} className={styles.dock}>
 				<div className={styles.notices}>
+					{handOver && canHandOver(task) && (
+						<HandOverCard
+							task={task}
+							records={facts}
+							busy={busy}
+							locale={locale}
+							onClose={(opener) => {
+								setTask({ handOver: false });
+								if (opener && opener !== document.body) opener.focus();
+								else requestAnimationFrame(() => editor.handle.focus('end'));
+							}}
+						/>
+					)}
 					{task.archived ? (
 						<ArchivedStrip task={task} locale={locale} onRelay={onRelay} />
 					) : installing ? (

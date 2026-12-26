@@ -145,7 +145,8 @@ import { RemoteWatch } from './remote-watch';
 import { watchNotes } from './notes-watch';
 import { externalLink } from '@brigadir/core';
 import { Commits } from './commits';
-import { Relays } from './relays';
+import { HandOvers } from './hand-overs';
+import { Relays, handoffSummary } from './relays';
 import { TaskProposals } from './task-proposals';
 import { defaultDataDir, readRelayHandoff } from '@brigadir/persistence';
 import { ScopeControls } from './scope-controls';
@@ -2861,7 +2862,16 @@ sessions.onDetached = (key) => {
 };
 // spec/tasks#launch-sheet: starts beyond the concurrency limit wait as queued; promotion sends the stored first prompt itself.
 const relays = new Relays(process.env.BRIGADIR_DATA_DIR, launchSettings, changes);
-const launches = new LaunchQueue(process.env.BRIGADIR_DATA_DIR, {
+// spec/tasks#hand-over
+const handOvers = new HandOvers({
+	dataDir: process.env.BRIGADIR_DATA_DIR,
+	sessions,
+	enabled: (provider) => appliedSettings.agents.enabled[provider],
+	diff: (store, key) => readRelayDiff(store, key, changes.range(key)),
+	summary: handoffSummary,
+	launch: (key) => launches.request(key),
+});
+const launches: LaunchQueue = new LaunchQueue(process.env.BRIGADIR_DATA_DIR, {
 	dequeued: async (key) => {
 		launchLocks.forget(key);
 		await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).updateTask(key, { blockedBy: [] });
@@ -7670,6 +7680,7 @@ void app.whenReady().then(async () => {
 	handle('relay:summary-stop', (id) => relays.stopSummary(id));
 	handle('relay:discard', (id) => relays.discard(id));
 	handle('relay:create', (input) => relays.create(input, t(currentLocale(), 'New task')));
+	handle('task:hand-over', (key, provider) => handOvers.handOver(key, provider));
 	handle('proposal:create', (key, id) => taskProposals.create(key, id));
 	handle('proposal:draft', (key, id, owner) => taskProposals.draft(key, id, owner));
 	handle('proposal:adopt', (key, id, created) => taskProposals.adopt(key, id, created));

@@ -3216,6 +3216,27 @@ export const ipcTable = {
 			a[1].trim().length > 0 &&
 			a[1].length <= 200,
 	},
+	attachWindowSnapshot: {
+		kind: 'invoke',
+		channel: 'window-snapshot:attach',
+		class: 'client',
+		arity: 1,
+		validate: (a) => a.length === 1 && isAttachmentHolder(a[0]),
+	},
+	readWindowSnapshotState: {
+		kind: 'invoke',
+		channel: 'window-snapshot:state',
+		class: 'client',
+		arity: 0,
+		validate: noArgs,
+	},
+	openWindowSnapshotAccess: {
+		kind: 'invoke',
+		channel: 'window-snapshot:access',
+		class: 'client',
+		arity: 0,
+		validate: noArgs,
+	},
 	attachDroppedFiles: {
 		kind: 'invoke',
 		channel: 'attachment:paths',

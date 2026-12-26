@@ -288,6 +288,19 @@ Why text and not `_meta`: an adapter may ignore `_meta` and, in practice, non-te
 - The pasted image is named **Pasted image** (localised by kind). Text and caret stay put; focus does not jump.
 - CodeMirror's own paste is bypassed for these cases (`ownPaste`); in a CLI terminal `⌘V` pastes text and the CLI's own `⌃V` pastes images.
 
+<a id="window-snapshot"></a>
+### Window snapshot
+
+One key adds the front window of another app to the composer as an image. It is the [module](settings-modules-and-onboarding.md#modules) `windowSnapshot`, **off** by default: Brigadir asks for no permission and holds no key until the person turns it on.
+
+- **Turning it on** asks macOS for Screen Recording (the system's own dialog, once) and registers the key with the system ([system-wide shortcuts](search-menus-and-commands.md#system-wide-shortcut)). Windows and Linux have no such permission; on Wayland the desktop may show its own window picker.
+- **Command:** `View ▸ Window snapshot to task` (`window-snapshot`), `⌃⌥⌘S`, `Ctrl+Shift+F12` on Windows and Linux.
+- **What is taken:** the front ordinary window that is not Brigadir's, whole, without its shadow and without a sound. With Brigadir in front (the menu item) it is the window behind it. On macOS `screencapture` takes it by its id; elsewhere it is the first window of `desktopCapturer`, at the size of the screen it fits in. An image over 4 MiB is scaled down as a [pasted](#paste) one.
+- **Order:** the key takes the picture first, then Brigadir comes to the front with the focus in the composer. The picture waits in main for 30 seconds at most and is written nowhere but in the attachment.
+- **Where it goes:** the open New task page; otherwise the open task's composer, or its CLI context shelf; with neither, the New task page opens with the picture. In a window of [another machine](remote-access-and-mobile.md#client-ui-seam) the picture is of this machine's screen and the attachment goes to that machine. An ordinary image attachment, so it can be [drawn on](chat.md#image-marks). Its name is the app's (macOS) or the window's title.
+- **When it fails** a toast says why: `No permission to record the screen.` with `Open System Settings`, `No window of another app on screen.`, `Could not take the window snapshot.`, or `Open a project to add a window snapshot.`
+- **Settings popup:** `System-wide shortcut`, the same row as in [Voice](voice.md#voice-module); on macOS also `Screen recording`: `Allowed`, or in amber `Allow screen recording for Brigadir, then restart it.` with the button `Open System Settings`. The state is read again when the window gets the focus.
+
 <a id="drop"></a>
 ### Drag and drop
 

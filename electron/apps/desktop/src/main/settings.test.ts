@@ -285,6 +285,7 @@ it('reads settings saved before modules existed with the browser on and the simu
 			slack: false,
 			todo: true,
 			voice: false,
+			windowSnapshot: false,
 		});
 		expect(await readFile(path, 'utf8')).toBe(legacy);
 		await settings.save({
@@ -302,6 +303,7 @@ it('reads settings saved before modules existed with the browser on and the simu
 			slack: false,
 			todo: true,
 			voice: false,
+			windowSnapshot: false,
 		});
 		// spec/settings-modules-and-onboarding#module-off: a file from before pull requests and commands were modules keeps its two switches, the new ones take defaults.
 		await writeFile(
@@ -322,6 +324,7 @@ it('reads settings saved before modules existed with the browser on and the simu
 			slack: false,
 			todo: true,
 			voice: false,
+			windowSnapshot: false,
 		});
 		expect(() => settings.save({ ...value, modules: { browser: false } } as any)).toThrow();
 	} finally {

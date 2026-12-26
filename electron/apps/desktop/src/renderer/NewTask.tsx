@@ -1,4 +1,5 @@
 import { shortcutHint } from './ui/shortcut-hint';
+import { snapshotPage, windowSnapshot } from './window-snapshot';
 import { launchLocked, promptDisplayText } from '@brigadir/core';
 import { RelayChips } from './RelayChips';
 import { QuotaButton } from './Quota';
@@ -553,6 +554,13 @@ export function NewTask({
 			setAttachError(t(locale, failure));
 		}
 	}
+	const takeSnapshot = useRef(() => {});
+	takeSnapshot.current = () =>
+		void attach(async () => {
+			const added = await windowSnapshot(locale, owner);
+			return added ? [added] : [];
+		}, 'The image could not be attached. Check the attachment limits.');
+	useEffect(() => snapshotPage(() => takeSnapshot.current()), []);
 	const pasteFiles = ({ files, text }: { files: File[]; text: string }) => {
 		void attach(async () => {
 			// spec/composer#paste: a Finder copy shows its files and no text; a picture on the clipboard is a file without a path and goes on to main.

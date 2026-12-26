@@ -1246,6 +1246,13 @@ export type DesktopBridge = {
 	createAttachment(key: AttachmentHolder, input: AttachmentInput): Promise<PromptAttachment>;
 	/** spec/composer#paste: the image on the system clipboard as a prompt attachment, or null when the clipboard holds none. */
 	pasteAttachment(key: AttachmentHolder, name: string): Promise<PromptAttachment | null>;
+	/** spec/composer#window-snapshot: the front window of another app as an image attachment of `key`. */
+	attachWindowSnapshot(
+		key: AttachmentHolder
+	): Promise<import('./attachments').WindowSnapshotResult>;
+	readWindowSnapshotState(): Promise<import('./attachments').WindowSnapshotState>;
+	/** Opens System Settings at Screen Recording. */
+	openWindowSnapshotAccess(): Promise<void>;
 	/** spec/composer#paste: files dropped from Finder or copied there and pasted; `[]` when none of them is a file on disk. */
 	attachDroppedFiles(key: AttachmentHolder, files: object[]): Promise<PromptAttachment[]>;
 	readAttachment(key: AttachmentHolder, id: string): Promise<AttachmentInput>;

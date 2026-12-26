@@ -642,6 +642,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Page console | Консоль сторінки | The console messages of a page. | «Консоль» (that is the task terminals) |
 | Network | Мережа | The requests of a page. | |
 | Screenshot to chat | Знімок у чат | | |
+| Window snapshot to task | Знімок вікна в задачу | | |
 | Desktop / Mobile | Компʼютер / Мобільний | The browser mode. | |
 | Site notifications | Сповіщення сайту | `Ask` · `Allow` · `Block` for the page domain. | |
 | Mute tab / Unmute tab | Вимкнути звук вкладки / Увімкнути звук вкладки | | |

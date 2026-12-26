@@ -872,6 +872,9 @@ export function setTaskDraft(task: AgentTask, added: PromptAttachment[], text: s
 		focusComposer: true,
 	}));
 }
+/** An attachment main has already made for the task, at the composer's caret. */
+export const placeTaskAttachment = (task: AgentTask, attachment: PromptAttachment) =>
+	attachTaskAsset(task, attachment);
 export async function pickTaskFiles(task: AgentTask) {
 	addTaskFiles(task, await window.brigadir.pickAttachments(task), true);
 }

@@ -163,6 +163,7 @@ A module is a part of the app that switches off whole: its column or section, to
 | `todo` | `Todo` | To-do lists, by project or without one. | on | no |
 | `slack` | `Slack` | Task and CI messages from your CI bot, and your mentions. | off | yes |
 | `voice` | `Voice` | Talk to Brigadir by voice from any screen. | off | yes ([Voice](voice.md#voice-module)) |
+| `windowSnapshot` | `Window snapshots` | Add a window of any app to a task as an image. | off | yes ([Window snapshot](composer.md#window-snapshot)) |
 
 - `withModuleDefaults`: a file written before a module existed takes that module's default, and the keys it has stay as read. Main and host parse it the same way.
 - The simulator is off by default because only projects with a mobile app need it, and its tools cost context in every session. The other modules shipped as on before they could be switched off, so an update must not remove them.
@@ -247,7 +248,7 @@ The order is Welcome, Appearance, Agents, Crew, Autonomy, Git and GitHub, Editor
 | `Git and GitHub` | `Git` and `GitHub CLI` status rows (`Signed in to github.com`, `Sign in with gh auth login to use GitHub.`, `Not found. You need it for pull requests and checks.`), `Diff base` (`Task start` / `Last commit`), `Isolation for new tasks` | the Changes panel, whose header shows "since task start" / "since last commit" |
 | `Editor` | `Code theme` cards, `Font` (bundled mono, installed `JetBrains Mono` / `Fira Code`, `Other font` opens a searchable popup of every installed mono font, each in its own face), `Size`, `Ligatures`, live code sample, `Language servers` and `Format on save` rows | editor; the window temporarily shows three columns, the chosen layout is unchanged |
 | `Tasks` | `Route` / `Team` (`projects.defaultView`); the window shows the project screen in that view | the rail's `Tasks` tile |
-| `Modules` | `ModuleList` without ⚙ | the hovered module's part of the window — its rail tile for a section, the `Talk to Brigadir` tile for `Voice` (none without hover, or while the module is off); from here on the window shows only modules that are on |
+| `Modules` | `ModuleList` without ⚙ | the hovered module's part of the window — its rail tile for a section, the `Talk to Brigadir` tile for `Voice` (none for `Window snapshots`, without hover, or while the module is off); from here on the window shows only modules that are on |
 | `Notifications` | `When` options with descriptions; when not `Never`: `Sound` row and `macOS permission` row (macOS only) with `Allow` | demo banner |
 | `Keyboard shortcuts` | `KeymapEditor`: preset `Brigadir` / `VS Code` / `IntelliJ`, every menu shortcut in sections (General, Chat, Editor, Changes, Console, Browser, View …), search by action or keys; click a shortcut to record, Esc cancels; conflicts show in the row, with `Replace` for a command conflict and only `Cancel` for a reserved key | card centred |
 | `Remote access` | see [Remote access step](#intro-remote) | `Remote` tile while access is on |

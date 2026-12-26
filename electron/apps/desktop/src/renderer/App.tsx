@@ -1,5 +1,5 @@
 import { TriggerPRs } from './BotTriggers';
-import { setTaskBrowser, setTaskSimulator, showTaskDiff } from './task-state';
+import { placeTaskAttachment, setTaskBrowser, setTaskSimulator, showTaskDiff } from './task-state';
 import { followBoardFocus } from './board-focus';
 import { onSessionEvent } from './session-events';
 import { workspaceEventKinds } from './workspace-events';
@@ -145,6 +145,7 @@ import { NewTask } from './NewTask';
 import { QuickTask, type QuickTaskRequest } from './QuickTask';
 import { resolveToast, showToast, toastError, toastWarning, ToastHost } from './ui/Toast';
 import { AppUpdateToasts } from './AppUpdates';
+import { snapshotToNextPage, snapshotToPage, windowSnapshot } from './window-snapshot';
 import { LayoutSettings } from './LayoutSettings';
 import { Intro } from './Intro';
 import { AppMenuButton } from './ui/AppMenuButton';
@@ -1247,6 +1248,23 @@ export function App() {
 	useEffect(
 		() =>
 			window.brigadir.onWorkspaceAction((action) => {
+				// spec/composer#window-snapshot: the picture is already taken, so an open dialog does not lose it; the attachment waits in the composer.
+				if (action === 'window-snapshot') {
+					if (snapshotToPage()) return;
+					if (task)
+						void windowSnapshot(locale, { projectId: task.projectId, id: task.id })
+							.then((added) => added && placeTaskAttachment(task, added))
+							.catch(() =>
+								toastError(
+									t(locale, 'The image could not be attached. Check the attachment limits.')
+								)
+							);
+					else if (activeProject) {
+						snapshotToNextPage();
+						showNew(activeProject.id);
+					} else toastError(t(locale, 'Open a project to add a window snapshot.'));
+					return;
+				}
 				if (document.querySelector('dialog[open]')) return;
 				if (action === 'relay' && task) relayTask(task);
 				if (action === 'open-project') addProject();

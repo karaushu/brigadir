@@ -173,6 +173,21 @@ describe('shortcuts on Windows and Linux (spec/architecture-and-platform#window-
 		).toBe('CmdOrCtrl+K');
 	});
 });
+it('gives the window snapshot a key that is free in every preset (spec/composer#window-snapshot)', () => {
+	const on = { ...defaultModules, windowSnapshot: true, voice: true, simulator: true, slack: true };
+	for (const platform of ['darwin', 'win32', 'linux'] as ShortcutPlatform[]) {
+		setShortcutPlatform(platform);
+		for (const preset of keymapPresets) {
+			const keymap = { preset, overrides: {} },
+				key = pc('window-snapshot', keymap);
+			expect(key).toBe(platform === 'darwin' ? 'Ctrl+Alt+CmdOrCtrl+S' : 'Ctrl+Shift+F12');
+			expect(
+				keymapConflicts(keymap, on).filter((pair) => pair.includes('window-snapshot')),
+				`${platform} ${preset}`
+			).toEqual([]);
+		}
+	}
+});
 describe('Talk to Brigadir (spec/voice#voice-start)', () => {
 	const on = { ...defaultModules, voice: true };
 	it('is ⌃⌥⌘Space on macOS and Ctrl+Alt+Shift+Space on Windows and Linux', () => {

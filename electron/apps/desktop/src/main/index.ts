@@ -330,9 +330,17 @@ import {
 	safeStorage,
 	nativeImage,
 } from 'electron';
+import { SystemShortcut, syncSystemShortcuts } from './system-shortcut';
+import {
+	openSnapshotAccess,
+	requestSnapshotAccess,
+	snapshotAccess,
+	snapshotName,
+	WindowSnapshots,
+} from './window-snapshot';
 import { RendererLog, RendererRestarts } from './renderer-recovery';
 import { chromePlatform, windowFrame } from './window-chrome';
-import { setShortcutPlatform } from '@brigadir/core';
+import { setShortcutPlatform, type WindowSnapshotResult } from '@brigadir/core';
 import { basename, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import {
@@ -713,34 +721,29 @@ let window: BrowserWindow | null = null;
 let voiceService: VoiceService | null = null;
 /** Closes the voice window and the panel; set with them. */
 let voiceClose: (() => void) | null = null;
-/**
- * spec/voice#voice-start: the `voice` command's key as the system holds it for Brigadir while the module is on — `taken` when another app
- * holds it; the menu item then keeps the key for the app's own window.
- */
-const voiceShortcut: { key: string | null; taken: boolean } = { key: null, taken: false };
-function syncVoiceShortcut() {
-	const command = menuCommands.find((item) => item.id === 'voice');
-	const key =
-		command && appliedSettings.modules.voice && !shortcutRecording
+/** spec/composer#window-snapshot: the picture the system-wide key took, until the composer asks for it. */
+const windowSnapshots = new WindowSnapshots();
+/** spec/search-menus-and-commands#system-wide-shortcut: the commands whose key the system also holds while their module is on. */
+const voiceShortcut = new SystemShortcut('voice', () => {
+		// From another app the key neither raises the window nor takes the focus: the strip shows on the screen.
+		void voiceService?.command('toggle');
+	}),
+	snapshotShortcut = new SystemShortcut('window-snapshot', () => {
+		// The picture first: raising Brigadir can move the screen to another space.
+		void windowSnapshots
+			.hold()
+			.then(() => dispatchWindowAction('workspace:action', 'window-snapshot'));
+	}),
+	systemShortcuts = [voiceShortcut, snapshotShortcut];
+function syncShortcuts() {
+	const changed = syncSystemShortcuts(globalShortcut, systemShortcuts, (id) => {
+		const command = menuCommands.find((item) => item.id === id),
+			module = commandModule(id);
+		return command && module && appliedSettings.modules[module] && !shortcutRecording
 			? (commandAccelerator(command, appliedSettings.keymap) ?? null)
 			: null;
-	if (key === voiceShortcut.key && (key !== null || !voiceShortcut.taken)) return;
-	const before = JSON.stringify(voiceShortcut);
-	if (voiceShortcut.key) globalShortcut.unregister(voiceShortcut.key);
-	voiceShortcut.key = null;
-	voiceShortcut.taken = false;
-	if (key) {
-		let registered = false;
-		try {
-			// From another app the key neither raises the window nor takes the focus: the strip shows on the screen.
-			registered = globalShortcut.register(key, () => voiceService?.command('toggle'));
-		} catch {
-			registered = false;
-		}
-		if (registered) voiceShortcut.key = key;
-		else voiceShortcut.taken = !shortcutRecording;
-	}
-	if (JSON.stringify(voiceShortcut) !== before) rebuildMenu?.();
+	});
+	if (changed) rebuildMenu?.();
 }
 let consolesClosed = false;
 let discarding = false;
@@ -4796,6 +4799,7 @@ void app.whenReady().then(async () => {
 			remoteChanged =
 				value.modules.remoteAccess !== appliedSettings.modules.remoteAccess ||
 				JSON.stringify(value.remoteAccess) !== JSON.stringify(appliedSettings.remoteAccess);
+		const snapshotsOn = value.modules.windowSnapshot && !appliedSettings.modules.windowSnapshot;
 		const saved = await settings.save(value);
 		appliedSettings = saved;
 		if (remoteChanged) await remoteAccess.configure(saved);
@@ -4825,7 +4829,9 @@ void app.whenReady().then(async () => {
 		}
 		if (modulesChanged) for (const listener of chatModuleListeners) listener();
 		if (keymapChanged || modulesChanged || authorChanged || columnsChanged) rebuildMenu?.();
-		if (keymapChanged || modulesChanged) syncVoiceShortcut();
+		if (keymapChanged || modulesChanged) syncShortcuts();
+		// spec/composer#window-snapshot: the permission is asked when the module is turned on, never before.
+		if (snapshotsOn) void requestSnapshotAccess();
 		if (!saved.modules.browser) browsers.close();
 		// spec/voice#voice-module: off ends the session and closes the voice window and its transport, without a restart.
 		if (!saved.modules.voice) {
@@ -5225,6 +5231,31 @@ void app.whenReady().then(async () => {
 		const png = await clipboardPng();
 		return png ? upload(client, key)(name, new Uint8Array(png), true) : null;
 	});
+	// spec/composer#window-snapshot: the window is on the screen the person sits at, the attachment goes to the machine the window shows.
+	handleClient('window-snapshot:attach', async (client, key): Promise<WindowSnapshotResult> => {
+		if (!appliedSettings.modules.windowSnapshot) {
+			windowSnapshots.drop();
+			return { kind: 'off' };
+		}
+		const holder = owner(key),
+			picture = await windowSnapshots.take();
+		if (typeof picture === 'string') return { kind: picture };
+		const name = snapshotName(picture.name, t(currentLocale(), 'Window snapshot'));
+		const attachment = client.forward
+			? await upload(client, key)(name, new Uint8Array(picture.png), true)
+			: await new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).create(holder, {
+					kind: 'image',
+					name,
+					mimeType: 'image/png',
+					data: picture.png.toString('base64'),
+				});
+		return { kind: 'attached', attachment };
+	});
+	handle('window-snapshot:state', () => ({
+		access: snapshotAccess(),
+		shortcutTaken: snapshotShortcut.taken,
+	}));
+	handle('window-snapshot:access', () => openSnapshotAccess());
 	handle('attachment:upload', (key, name, bytes, image) =>
 		uploadAttachment(owner(key), name, bytes, image, process.env.BRIGADIR_DATA_DIR)
 	);
@@ -6465,7 +6496,7 @@ void app.whenReady().then(async () => {
 		voicePanel.close();
 	};
 	void voiceService.setBotPaused(brigadirPaused);
-	syncVoiceShortcut();
+	syncShortcuts();
 	// spec/voice#voice-strip-background: the strip follows Brigadir's window to the front and away from it.
 	app.on('browser-window-focus', () => voiceService?.foregroundChanged());
 	app.on('browser-window-blur', () => voiceService?.foregroundChanged());
@@ -6474,7 +6505,7 @@ void app.whenReady().then(async () => {
 		voiceService?.shutdown();
 		voiceWindow.close();
 		voicePanel.close();
-		if (voiceShortcut.key) globalShortcut.unregister(voiceShortcut.key);
+		for (const { key } of systemShortcuts) if (key) globalShortcut.unregister(key);
 	});
 	// Only the panel's own page lays it out and drags it.
 	handleClient('voice:panel-popover', (client, size: { width: number; height: number } | null) => {
@@ -9119,7 +9150,7 @@ void app.whenReady().then(async () => {
 		shortcutRecording = recording;
 		rebuildMenu?.();
 		// The key being recorded must reach the window, not the system-wide registration.
-		syncVoiceShortcut();
+		syncShortcuts();
 	});
 	// spec/remote-access-and-mobile#client-ui-seam: each window says its own context; the menu bar reads the one in front.
 	handleClient('menu:context', (client, context) => {
@@ -9184,7 +9215,8 @@ void app.whenReady().then(async () => {
 						menuAccelerator(command)
 					),
 					// spec/todo-and-slack-inbox#todo-item: a list's own plain key (↑↓, Space, ↩, ⌫) is shown; the focused list acts on it.
-					...(command.fixed || (command.id === 'voice' && voiceShortcut.key)
+					...(command.fixed ||
+					systemShortcuts.some((item) => item.command === command.id && item.key)
 						? { registerAccelerator: false }
 						: {}),
 					enabled: false,

@@ -88,7 +88,7 @@ export const phoneRowActions = (task: AgentTask, tasks: readonly AgentTask[]): P
 		(action): action is PhoneRowAction => action === 'complete' || action === 'archive'
 	);
 /** What main does for a row itself (`taskRowAction`); the rest are board moves and the archive. */
-export const taskRowActions = ['pin', 'unpin', 'stop', 'delete'] as const;
+export const taskRowActions = ['pin', 'unpin', 'wake', 'stop', 'delete'] as const;
 export type TaskRowAction = (typeof taskRowActions)[number];
 export const isTaskRowAction = (value: unknown): value is TaskRowAction =>
 	taskRowActions.includes(value as TaskRowAction);

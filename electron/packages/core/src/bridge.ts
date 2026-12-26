@@ -1149,6 +1149,8 @@ export type DesktopBridge = {
 		| 'restored'
 		/** spec/tasks#move-to-worktree: the window sends the move and shows the host's refusal. */
 		| 'move'
+		/** spec/tasks#task-later: put off; the window says until when. */
+		| 'later'
 		| null
 	>;
 	/** spec/tasks#row-actions: one action of the task menu run from the row; Delete asks first and may archive instead. */

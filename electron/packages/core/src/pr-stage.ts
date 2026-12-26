@@ -52,11 +52,12 @@ export function prStage(pr: PullRequestSummary): TaskPRStage | null {
 export const prWaitsForPerson = (stage: TaskPRStage | null | undefined) =>
 	stage === 'ready' || stage === 'conflict' || stage === 'failed' || stage === 'changes';
 
-/** spec/sidebar#pr-line «Waits for the person»: not while a turn runs — the agent is on it — nor while the person put the PR off. */
+/** spec/sidebar#pr-line «Waits for the person»: not while a turn runs — the agent is on it — nor while the person put the PR or the task off. */
 export const taskPRWaits = (
-	task: Pick<AgentTask, 'status'>,
+	task: Pick<AgentTask, 'status' | 'later'>,
 	pr: Pick<TaskPR, 'stage' | 'later'> | null | undefined
 ) =>
+	!task.later &&
 	task.status !== 'working' &&
 	task.status !== 'preparing' &&
 	!pr?.later &&

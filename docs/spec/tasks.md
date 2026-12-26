@@ -70,6 +70,7 @@ A phase says where a task is on its way; the state says what its agent does. It 
 | ------------- | ---------------------------------------------------------------------------------------------- |
 | `Backlog`     | the state is `backlog`                                                                         |
 | `Completed`   | the state is `completed`                                                                       |
+| `Snoozed`     | the person [put the task off](#task-later)                                                     |
 | `In review`   | the task's pull request ([which one](sidebar.md#pr-line)) has a [review state](#review-states) |
 | `In progress` | everything else                                                                                |
 
@@ -460,6 +461,27 @@ A worker stopped from outside is recorded by the person's action (`interrupted` 
 Native menu on a sidebar card (`sidebar-menu.ts`): `Open task` | `Continue with a new agent` / `Start task` (when not connected) · `Continue in a new task` | `Duplicate task` · `Repeat` · `Show task diff` | `Edit task` (backlog) · board moves (`Add to backlog`, `Mark completed`, `Start task`, `Move to in progress`) · `Rename task` · `Pin task` / `Unpin task` · `Copy task title` · `Stop` | `Archive ⌃⌘A` (disabled while not archivable) · `Delete task`.
 
 `Stop` cancels a preparation, dequeues a queued start, or pauses the prompt queue, stops the host and sets `interrupted`.
+
+<a id="task-later"></a>
+### Snooze
+
+`Snooze` in the [task's menu](sidebar.md#task-menu) takes a task out of the way until it matters again; its agent goes on working.
+
+- `For 1 hour`, `Until this evening` (18:00, offered before 17:00), `Until tomorrow` and `Until Monday` (9:00; on a Sunday only
+  tomorrow), each with its time; `After the PR merge` for a task with an open pull request while the Pull requests module is on.
+- Not offered for a task in the backlog or completed, a crew's worker, and a task that waits for the person now.
+- The toast says until when (`Snoozed · Tomorrow 9:00`) and has `Undo`. `Bring back` in the menu ends it at once.
+- Meanwhile the task is in the [phase](#task-phases) `Snoozed`, its row says when it comes back, and its pull request does not wait
+  for the person: not in the order of the list, the coordinator's [`Now`](coordinator.md#coordinator-now) or the
+  [Dock badge](notifications-slack-notes-and-schedules.md#dock-badge). A pull request in Pull requests keeps its own
+  [`Not now`](pull-requests-and-ci.md#pr-later). Notifications about the task still come.
+- It comes back at its time, or once every pull request of the task is merged or closed. It comes back at once when its agent or a
+  worker of its crew needs the person, when it fails, when it is completed, and when the person writes to its agent. The end of a
+  turn does not bring it back.
+- A return is final: a question that brought the task back does not put it off again once answered.
+- Kept in `task-later.json` of the data folder, `<project id>/<task id>` → `{until, from}`: `until` is `null` for a merge, `from`
+  the state the task had. Main marks the task in the workspace it hands out and wakes for the nearest time.
+- The phone shows put-off tasks after the others that go on, and does not put off.
 
 <a id="foreign-branch-release"></a>
 ### A completed task lets go of other branches

@@ -25,6 +25,7 @@ export const phaseLabels: Record<TaskPhase, MessageKey> = {
 	review: 'In review (section)',
 	completed: 'Completed',
 	backlog: 'Backlog',
+	later: 'Snoozed',
 };
 /**
  * spec/sidebar#task-sections: the tasks of one project, or of every project together (`projectId` null), in sections by phase. A
@@ -84,7 +85,8 @@ export function TaskSections({
 	};
 	return sections.map(({ phase, tasks: items }) => {
 		const key = taskSectionKey(projectId, phase),
-			open = filtered || !collapsed.has(key),
+			// spec/sidebar#task-sections: `Snoozed` is folded until the person opens it, so its key says «open».
+			open = filtered || collapsed.has(key) === (phase === 'later'),
 			name = t(locale, phaseLabels[phase]);
 		// spec/tasks#review-states: with every project together the two states of a review stand apart under their own names.
 		const states =
@@ -107,7 +109,7 @@ export function TaskSections({
 					open={open}
 					disabled={filtered}
 					title={t(locale, open ? 'Collapse section' : 'Expand section')}
-					onClick={() => collapseSection(key, open, locale)}>
+					onClick={() => collapseSection(key, phase === 'later' ? !open : open, locale)}>
 					{name} · {new Intl.NumberFormat(locale).format(items.length)}
 				</FoldButton>
 				{open &&

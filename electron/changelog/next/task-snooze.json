@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "clock",
+	"en": {
+		"title": "Snooze a task",
+		"text": "A task leaves the list until this evening, tomorrow, Monday or the PR merge. It returns at once when its agent needs you."
+	},
+	"uk": {
+		"title": "Відкласти задачу",
+		"text": "Задача зникає зі списку до вечора, до завтра, до понеділка або до мерджу PR. Якщо агенту потрібен ти, вона повертається одразу."
+	}
+}

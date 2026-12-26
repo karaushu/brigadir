@@ -285,10 +285,10 @@ export function Kit({ locale }: { locale: Locale }) {
 			<MenuList label={msg('Repo actions')}>
 				<MenuSection>{msg('Git')}</MenuSection>
 				<MenuItem icon={<Glyph name="board-branch" size={14} />} onSelect={() => {}}>
-					{msg('Switch branch…')}
+					{msg('Switch branch')}
 				</MenuItem>
 				<MenuItem icon={<Glyph name="plus" size={14} />} onSelect={() => {}}>
-					{msg('New branch…')}
+					{msg('New branch')}
 				</MenuItem>
 				<MenuSeparator />
 				<MenuItem icon={<Glyph name="git-pull" size={14} />} tail="↓2" onSelect={() => {}}>
@@ -302,10 +302,10 @@ export function Kit({ locale }: { locale: Locale }) {
 					disabled
 					reason={msg('No stash entries.')}
 					onSelect={() => {}}>
-					{msg('Restore from stash…')}
+					{msg('Restore from stash')}
 				</MenuItem>
 				<MenuItem icon={<Glyph name="undo" size={14} />} onSelect={() => {}}>
-					{msg('Undo last commit…')}
+					{msg('Undo last commit')}
 				</MenuItem>
 				<MenuSeparator />
 				<MenuItem
@@ -313,7 +313,7 @@ export function Kit({ locale }: { locale: Locale }) {
 					danger
 					onSelect={() => {}}
 					{...(hover ? { 'data-kit-state': 'hover' } : {})}>
-					{msg('Discard changes…')}
+					{msg('Discard changes (action)')}
 				</MenuItem>
 			</MenuList>
 		</PopoverFrame>
@@ -899,7 +899,7 @@ export function Kit({ locale }: { locale: Locale }) {
 						const popup = (props: { disabled?: boolean } = {}) => (
 							<Popup
 								label={msg('Crew')}
-								options={options(['Crew', 'Developers + Reviewer', 'Create crew…'])}
+								options={options(['Crew', 'Developers + Reviewer', 'Create crew'])}
 								value={crew}
 								onChange={setCrew}
 								disabled={props.disabled ?? false}
@@ -968,7 +968,7 @@ export function Kit({ locale }: { locale: Locale }) {
 								{/* spec/appearance#component-details: the Popup's list is the ui/Popover menu — one look. */}
 								<PopoverFrame label={msg('Popup and menu')} locale={locale} width={200}>
 									<MenuList label={msg('Popup and menu')}>
-										{options(['Crew', 'Developers + Reviewer', 'Create crew…']).map((option) => (
+										{options(['Crew', 'Developers + Reviewer', 'Create crew']).map((option) => (
 											<MenuItem
 												key={option.value}
 												kind="radio"

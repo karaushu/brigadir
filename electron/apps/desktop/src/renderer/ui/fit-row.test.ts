@@ -5,7 +5,7 @@ it('takes the narrow look exactly when the wide header overflows and comes back 
 	// 700 px: the wide header fits.
 	let state = fitStep(fitStart, 700, 0);
 	expect(state).toBe(fitStart);
-	// 650 px: «Merge PR…» runs 21 px into the padding — narrow, and the header needs 671.
+	// 650 px: «Merge PR» runs 21 px into the padding — narrow, and the header needs 671.
 	state = fitStep(state, 650, 21);
 	expect(state).toEqual({ narrow: true, need: 671, below: false });
 	// Narrow, the wide row cannot be measured: it stays narrow until the box reaches the need.

@@ -212,7 +212,7 @@ describe('the folder browser reads (spec/remote-access-and-mobile#client-ui-seam
 
 const box = {
 	type: 'warning' as const,
-	message: 'Delete task… Fix',
+	message: 'Delete task Fix',
 	detail: 'Local history will move to Trash.',
 	buttons: ['Cancel', 'Delete task'],
 	defaultId: 0,

@@ -31,9 +31,9 @@ export function AgentLaunchState({
 				: t(locale, 'Agent');
 	const busy = (loading && !error) || starting;
 	const heading = starting
-		? t(locale, 'Starting {agent}…').replace('{agent}', provider)
+		? t(locale, 'Starting {agent}').replace('{agent}', provider)
 		: loading && !error
-			? t(locale, 'Opening terminal…')
+			? t(locale, 'Opening terminal')
 			: provider;
 	return (
 		<div className={styles.stage} data-agent-launch data-busy={busy}>

@@ -20,6 +20,8 @@ import {
 	prAge,
 	allGroupLimit,
 	allGroups,
+	chatSearchReady,
+	textSearchDelay,
 	commandCount,
 	defaultKeymap,
 	defaultTextSearchOptions,
@@ -49,6 +51,7 @@ import {
 	type SettingsSnapshot,
 	type SettingsTab,
 	type TextMatch,
+	type ChatHit,
 	type TextSearchOptions,
 	type TextSearchRequest,
 	type WorkspaceSnapshot,
@@ -61,6 +64,7 @@ import {
 	openTaskPR,
 	showTaskCommand,
 	showTaskDiff,
+	updateTaskState,
 } from './task-state';
 import {
 	commandRows,
@@ -79,6 +83,7 @@ import { StatusTile, type StatusTone } from './ui/StatusTile';
 import { Tag, type TagTone } from './ui/Tag';
 import { PRMarkGlyph, PRStateGlyph } from './ui/PRGlyphs';
 import { Glyph } from './ui/Glyph';
+import { findInChat } from './chat-find';
 import { ProjectIcon } from './ui/ProjectIcon';
 import { ClearField } from './ui/ClearField';
 import { PopupClose } from './ui/PopupClose';
@@ -90,7 +95,7 @@ import { SkeletonRows } from './ui/Loading';
 const statusLabels: Record<AgentTask['status'], MessageKey> = {
 	'rate-limited': 'Rate limited',
 	queued: 'Queued',
-	preparing: 'Preparing…',
+	preparing: 'Preparing',
 	working: 'Working',
 	'needs-you': 'Needs you',
 	done: 'Done',
@@ -129,6 +134,8 @@ type Row =
 	| { kind: 'task'; key: string; task: AgentTask }
 	/** spec/tasks#archive: a task in the archive, its own group «In the archive»; ↩ opens it read-only, ⌘↩ restores. */
 	| { kind: 'archived'; key: string; task: AgentTask }
+	/** spec/search-menus-and-commands#search-chats: a task found by a message, not by its name. */
+	| { kind: 'chat'; key: string; task: AgentTask; hit: ChatHit }
 	| { kind: 'file'; key: string; entry: FileHit }
 	| { kind: 'action'; key: string; action: ActionEntry }
 	| { kind: 'setting'; key: string; setting: SettingEntry }
@@ -155,11 +162,13 @@ const groupTab: Record<AllGroup, SearchTab> = {
 	actions: 'actions',
 	prs: 'prs',
 	commands: 'commands',
+	chats: 'agents',
 	text: 'text',
 };
 const rowGroup: Record<Row['kind'], AllGroup> = {
 	task: 'agents',
 	archived: 'agents',
+	chat: 'chats',
 	file: 'files',
 	action: 'actions',
 	setting: 'actions',
@@ -355,6 +364,28 @@ export function Search({
 				.slice(0, 100),
 		[workspace, query]
 	);
+	// Chats: slow the first time, so they wait for a pause like Text (spec/search-menus-and-commands#search-chats).
+	const chatsWanted = !quick && chatSearchReady(query, tab);
+	const [chats, setChats] = useState<{ query: string; hits: ChatHit[] }>({ query: '', hits: [] });
+	useEffect(() => {
+		if (!chatsWanted) return;
+		let active = true;
+		const timer = setTimeout(() => {
+			void window.brigadir.searchChats(query).then(
+				(hits) => {
+					if (active) setChats({ query, hits });
+				},
+				() => {
+					if (active) setChats({ query, hits: [] });
+				}
+			);
+		}, textSearchDelay);
+		return () => {
+			active = false;
+			clearTimeout(timer);
+		};
+	}, [query, chatsWanted]);
+	const chatsBusy = chatsWanted && chats.query !== query;
 	// PR from the list already read (spec/search-menus-and-commands#search-tabs).
 	const prData = usePullRequests()?.data ?? null;
 	const prs = useMemo(
@@ -442,6 +473,28 @@ export function Search({
 				: [],
 		[workspace, query, locale]
 	);
+	// A task already listed by its own title is not listed again for its chat.
+	const chatRows: Row[] = useMemo(
+		() =>
+			chatsWanted && chats.query === query
+				? chats.hits.flatMap((hit) => {
+						const found = workspace?.tasks.find(
+							(item) => item.projectId === hit.projectId && item.id === hit.taskId
+						);
+						return found && matchAt(found.title, query) < 0
+							? [
+									{
+										kind: 'chat' as const,
+										key: `h/${hit.projectId}/${hit.taskId}`,
+										task: found,
+										hit,
+									},
+								]
+							: [];
+					})
+				: [],
+		[chats, chatsWanted, query, workspace]
+	);
 	const prRows: Row[] = prs.map((hit) => ({
 		kind: 'pr',
 		key: `p/${hit.scopeId}/${hit.pr.number}`,
@@ -505,7 +558,7 @@ export function Search({
 
 	const textCount = `${text.matches.length}${text.running ? '…' : ''}`;
 	const counts: Partial<Record<SearchTab, string>> = {
-		agents: String(agents.length + archivedRows.length),
+		agents: `${agents.length + archivedRows.length + chatRows.length}${chatsBusy ? '…' : ''}`,
 		files: filesLoading && files.query !== query ? '…' : String(files.entries.length),
 		text: textRequest ? textCount : '',
 		prs: String(prs.length),
@@ -539,6 +592,19 @@ export function Search({
 		);
 		(tab === 'all' ? archivedRows.slice(0, allGroupLimit) : archivedRows).forEach(push);
 	};
+	const chatGroup = () => {
+		if (!chatRows.length && !chatsBusy) return;
+		group(
+			'chats',
+			t(locale, 'In chats'),
+			chatsBusy ? undefined : String(chatRows.length),
+			tab === 'all' && chatRows.length > allGroupLimit
+				? { n: chatRows.length - allGroupLimit, tab: 'agents' }
+				: undefined,
+			chatsBusy
+		);
+		(tab === 'all' ? chatRows.slice(0, allGroupLimit) : chatRows).forEach(push);
+	};
 	// spec/settings-modules-and-onboarding#brigadir-chat-entry: whatever the query, the last group asks Brigadir.
 	const askBrigadir = () => {
 		if (quick || !query.trim()) return;
@@ -557,6 +623,10 @@ export function Search({
 			}
 		} else
 			for (const name of allGroups) {
+				if (name === 'chats') {
+					chatGroup();
+					continue;
+				}
 				const list =
 					name === 'agents'
 						? taskRows
@@ -596,6 +666,7 @@ export function Search({
 	} else if (tab === 'agents') {
 		taskRows.forEach(push);
 		archiveGroup();
+		chatGroup();
 	} else if (tab === 'files') fileRows.forEach(push);
 	else if (tab === 'text') {
 		let last = '';
@@ -722,7 +793,11 @@ export function Search({
 	async function primary(row: Row | undefined) {
 		if (!row) return;
 		try {
-			if (row.kind === 'task' || row.kind === 'archived') {
+			if (row.kind === 'task' || row.kind === 'archived' || row.kind === 'chat') {
+				if (row.kind === 'chat') {
+					findInChat(row.task, query.trim());
+					updateTaskState(row.task, { surface: 'chat' });
+				}
 				remember({ kind: 'task', projectId: row.task.projectId, id: row.task.id });
 				useWorkspace.getState().selectTask(row.task.projectId, row.task.id);
 				show();
@@ -784,12 +859,12 @@ export function Search({
 	async function secondary(row: Row | undefined) {
 		if (!row) return;
 		try {
-			if (row.kind === 'task') {
+			if (row.kind === 'task' || (row.kind === 'chat' && !row.task.archived)) {
 				useWorkspace.getState().selectTask(row.task.projectId, row.task.id);
 				showTaskDiff(row.task);
 				show();
 				close();
-			} else if (row.kind === 'archived') await restoreTasks([row.task]);
+			} else if (row.kind === 'archived' || row.kind === 'chat') await restoreTasks([row.task]);
 			else if (row.kind === 'file') {
 				if (!task) return;
 				await attachTaskFile(task, row.entry.id);
@@ -915,6 +990,19 @@ export function Search({
 				<StatusTile glyph="archive-box" tone="neutral" size="m" />,
 				strong(row.task.title),
 				`${projectName(row.task.projectId)} · ${t(locale, 'in the archive {when}').replace('{when}', archiveWhen(locale, row.task.archived!.at, Date.now()))}`
+			);
+		if (row.kind === 'chat')
+			return two(
+				<StatusTile glyph="chat" tone="neutral" size="m" />,
+				marks(row.hit.snippet, [row.hit.range]),
+				[
+					row.task.title,
+					projectName(row.task.projectId),
+					prAge(locale, row.hit.at),
+					...(row.hit.count > 1
+						? [t(locale, '+{n} in this chat').replace('{n}', String(row.hit.count - 1))]
+						: []),
+				].join(' · ')
 			);
 		if (row.kind === 'task')
 			return two(
@@ -1055,7 +1143,7 @@ export function Search({
 				) : (
 					<Glyph name="plus" size={12} />
 				)}
-				<b>{t(locale, option.kind === 'once' ? 'Run once' : 'Save as command…')}</b>
+				<b>{t(locale, option.kind === 'once' ? 'Run once' : 'Save as command')}</b>
 				{option.kind === 'once' ? <code>{query.trim()}</code> : <span />}
 				<small>{formatAccelerator(option.kind === 'once' ? 'Alt+Enter' : 'CmdOrCtrl+E')}</small>
 			</>
@@ -1077,7 +1165,7 @@ export function Search({
 				data-file={row.kind === 'file' || undefined}
 				data-archived={row.kind === 'archived' || undefined}
 				title={
-					row.kind === 'task' || row.kind === 'archived'
+					row.kind === 'task' || row.kind === 'archived' || row.kind === 'chat'
 						? row.task.title
 						: row.kind === 'file'
 							? row.entry.path
@@ -1131,9 +1219,9 @@ export function Search({
 		primaryEnter = formatAccelerator('CmdOrCtrl+Enter') + ' ';
 	const hints: string[] = ['↑↓ ' + t(locale, 'Select result')];
 	if (tab === 'text') hints.push(formatAccelerator('Alt+Down') + ' ' + t(locale, 'Next file'));
-	if (kind === 'task')
+	if (kind === 'task' || (current?.kind === 'chat' && !current.task.archived))
 		hints.push(enter + t(locale, 'Show task'), primaryEnter + t(locale, 'Show changes'));
-	else if (kind === 'archived')
+	else if (kind === 'archived' || kind === 'chat')
 		hints.push(enter + t(locale, 'Show task'), primaryEnter + t(locale, 'Restore from archive'));
 	else if (kind === 'file')
 		hints.push(
@@ -1180,15 +1268,17 @@ export function Search({
 	const textStatus = invalidPattern
 		? t(locale, 'Invalid regular expression')
 		: textRequest
-			? `${searchCount(locale, 'match', text.matches.length)} ${t(locale, 'in')} ${searchCount(locale, 'file-in', fileCount)}${text.running ? ` · ${t(locale, 'searching…')}` : ''}`
+			? `${searchCount(locale, 'match', text.matches.length)} ${t(locale, 'in')} ${searchCount(locale, 'file-in', fileCount)}${text.running ? ` · ${t(locale, 'searching')}` : ''}`
 			: '';
 	const status =
 		tab === 'all'
 			? text.running
-				? t(locale, 'searching the text…')
-				: query.trim() && !rows.length
-					? t(locale, 'no matches')
-					: ''
+				? t(locale, 'searching the text')
+				: chatsBusy
+					? t(locale, 'searching the chats')
+					: query.trim() && !rows.length
+						? t(locale, 'no matches')
+						: ''
 			: tab === 'agents'
 				? taskCount(locale, rows.length)
 				: tab === 'files'
@@ -1209,7 +1299,8 @@ export function Search({
 							: tab === 'actions'
 								? `${searchCount(locale, 'action', actionRows.length)} · ${searchCount(locale, 'setting', settingRowsList.length)}`
 								: `${commandCount(locale, commandProject?.commands?.length ?? 0)}${commandProject ? ` · ${commandProject.name}` : ''}`;
-	const searched = tab === 'all' && query.trim() && !rows.length && !text.running && !filesLoading;
+	const searched =
+		tab === 'all' && query.trim() && !rows.length && !text.running && !chatsBusy && !filesLoading;
 
 	const onKeyDown = (event: React.KeyboardEvent) => {
 		if (event.defaultPrevented || event.nativeEvent.isComposing) return;
@@ -1279,9 +1370,9 @@ export function Search({
 
 	const placeholder =
 		tab === 'all'
-			? t(locale, 'Tasks, files, text, PR, actions…')
+			? t(locale, 'Tasks, files, text, PR, actions')
 			: tab === 'commands'
-				? t(locale, 'Command or a new line…')
+				? t(locale, 'Command or a new line')
 				: t(locale, 'Search');
 	const listLabel = t(locale, quick ? 'Search files' : searchTabLabels[tab]);
 	const noFileTarget = (tab === 'files' || tab === 'text') && !fileTask;
@@ -1311,7 +1402,7 @@ export function Search({
 			{tab === 'text' && text.running && (
 				<p className={styles.progressRow} role="status">
 					<span className={styles.spinner} aria-hidden="true" />
-					{`${t(locale, 'Searching further…')} ${text.scanned} ${t(locale, 'of')} ${searchCount(locale, 'file', text.total)}`}
+					{`${t(locale, 'Searching further')} ${text.scanned} ${t(locale, 'of')} ${searchCount(locale, 'file', text.total)}`}
 				</p>
 			)}
 			{tab === 'text' && text.truncated && (

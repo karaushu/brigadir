@@ -160,7 +160,7 @@ function Row({
 			: []),
 		{
 			value: NEW,
-			label: t(locale, 'New branch…'),
+			label: t(locale, 'New branch'),
 			icon: <Glyph name="plus" size={11} />,
 			always: true,
 		},
@@ -320,7 +320,7 @@ function Row({
 								'The task goes to the backlog with this branch, and the main tree opens on Changes.'
 							)}
 							onClick={commitFirst}>
-							{t(locale, 'Commit first…')}
+							{t(locale, 'Commit first')}
 						</Button>
 					</div>
 				</>

@@ -267,7 +267,7 @@ export function PRFinish({
 					{writing ? (
 						<Button disabled>
 							<Spinner size={11} />
-							{t(locale, 'Writing…')}
+							{t(locale, 'Writing')}
 						</Button>
 					) : (
 						<GenerateButton
@@ -313,7 +313,7 @@ export function PRFinish({
 					onClick={submit}>
 					{sending && <Spinner size={11} />}
 					{sending
-						? t(locale, 'Sending…')
+						? t(locale, 'Sending')
 						: t(locale, failure ? 'Send again' : own ? 'Send as a comment' : 'Send the review')}
 					{!sending && <span className={styles.kbd}>{formatAccelerator('CmdOrCtrl+Enter')}</span>}
 				</Button>

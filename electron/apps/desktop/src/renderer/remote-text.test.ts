@@ -32,8 +32,8 @@ describe('a paired machine in the chip and in Settings ▸ Remote (spec/remote-a
 		const checking = machineReach(studio, [], []);
 		expect(checking.state).toBe('check');
 		expect(reachDot(checking)).toBeUndefined();
-		expect(reachShort('uk', checking)).toBe('Перевіряю…');
-		expect(reachLine('uk', studio, checking, now)).toBe('Перевіряю LAN і Tailscale…');
+		expect(reachShort('uk', checking)).toBe('Перевіряю');
+		expect(reachLine('uk', studio, checking, now)).toBe('Перевіряю LAN і Tailscale');
 		const answered = machineReach(
 			studio,
 			[

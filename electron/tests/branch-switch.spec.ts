@@ -117,7 +117,7 @@ test('the repo root switches the main tree: dirty step, stash and restore, the G
 		await expect(button).toHaveText('staging');
 		expect(await readFile(join(repo, 's2.txt'), 'utf8')).toBe('2\n');
 		expect(await git(repo, 'status', '--porcelain')).toBe('');
-		// The Git menu: stash count, Restore from stash… lists our entry; Restore brings the changes back.
+		// The Git menu: stash count, Restore from stash lists our entry; Restore brings the changes back.
 		await page.locator('[data-repo-root] [aria-haspopup=menu]').first().click();
 		const menu = page.getByRole('menu');
 		await expect(menu.getByRole('menuitem', { name: /Stash changes/ })).toBeDisabled();

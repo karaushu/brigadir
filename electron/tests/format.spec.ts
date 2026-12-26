@@ -123,7 +123,7 @@ test('formats on save with the project Prettier, reports a syntax error, follows
 		await app.evaluate(({ Menu }) => {
 			Menu.getApplicationMenu()!
 				.items.flatMap((item) => item.submenu?.items ?? [])
-				.find((item) => item.label === 'Settings…')!
+				.find((item) => item.label === 'Settings')!
 				.click();
 		});
 		const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });

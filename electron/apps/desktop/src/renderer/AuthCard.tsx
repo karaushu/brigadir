@@ -207,7 +207,7 @@ export function AuthCard({
 				{t(locale, 'Try again')}
 			</Button>
 			<Button appearance="primary" onClick={signIn}>
-				{t(locale, 'Sign in to {agent}…').replace('{agent}', name)}
+				{t(locale, 'Sign in to {agent}').replace('{agent}', name)}
 			</Button>
 		</>
 	);
@@ -233,7 +233,7 @@ export function AuthCard({
 			waiting={!waiting}
 			title={
 				waiting
-					? t(locale, 'Waiting for the sign-in in the browser…')
+					? t(locale, 'Waiting for the sign-in in the browser')
 					: t(locale, '{agent} asks you to sign in again').replace('{agent}', name)
 			}
 			hint={provider === 'claude' ? t(locale, 'Claude Code · subscription') : 'Codex'}

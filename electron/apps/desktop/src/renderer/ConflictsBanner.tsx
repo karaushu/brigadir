@@ -15,7 +15,7 @@ import styles from './ConflictsBanner.module.css';
 
 /**
  * spec/appearance#evolution-redesign: the entry over the Changes list — a merge or rebase that stopped with conflicts (`Merge stopped · N
- * conflicts` → `Resolve…`), or one whose conflicts are all resolved (`Conflicts resolved` → `Continue…`). The state is read
+ * conflicts` → `Resolve`), or one whose conflicts are all resolved (`Conflicts resolved` → `Continue`). The state is read
  * from git, so a merge started in the terminal shows here too. Replaces the History merge strip as the way in.
  */
 export function ConflictsBanner({
@@ -62,7 +62,7 @@ export function ConflictsBanner({
 						note={rebase ? undefined : t(locale, 'Continue commits the merge')}
 						action={
 							<Button onClick={() => openConflictsDialog(task, state.scopeId)}>
-								{t(locale, 'Continue…')}
+								{t(locale, 'Continue')}
 							</Button>
 						}
 					/>
@@ -97,7 +97,7 @@ export function ConflictsBanner({
 						}
 						action={
 							<Button onClick={() => openConflictsDialog(task, state.scopeId)}>
-								{t(locale, 'Resolve…')}
+								{t(locale, 'Resolve (action)')}
 							</Button>
 						}
 					/>

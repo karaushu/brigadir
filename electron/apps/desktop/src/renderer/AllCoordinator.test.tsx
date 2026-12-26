@@ -45,7 +45,7 @@ it('gives a project the buttons of its first two waiting tasks (spec/coordinator
 	});
 	const html = row({ needsYou: [plan, task('b'), task('c')] }, { b: pr('ready'), c: pr('failed') });
 	expect(html).toContain('View plan');
-	expect(html).toContain('Merge #7…');
+	expect(html).toContain('Merge #7');
 	expect(html).not.toContain('Open PR');
 	expect(html).toContain('Waits for you:');
 	expect(html).toContain('«Task a» and «Task b»');

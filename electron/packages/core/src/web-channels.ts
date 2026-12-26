@@ -535,6 +535,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	setProjectReviewNotes: 'deny',
 	onNavigate: 'deny',
 	searchFiles: (a) => a[2] === false,
+	searchChats: 'deny',
 	searchText: 'deny',
 	cancelTextSearch: 'deny',
 	// spec/remote-access-and-mobile#phone-task-tools: the phone reads a file without the editor's lease — the same id and `O_NOFOLLOW` checks.

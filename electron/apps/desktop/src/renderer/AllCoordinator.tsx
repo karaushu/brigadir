@@ -251,7 +251,7 @@ export function ProjectRow({
 					: pr && why !== 'request'
 						? ([
 								why === 'pr-ready'
-									? t(locale, 'Merge #{n}…').replace('{n}', String(pr.number))
+									? t(locale, 'Merge #{n}').replace('{n}', String(pr.number))
 									: `${t(locale, 'Open PR')} #${pr.number}`,
 								() => onOpenPR(task),
 							] as const)

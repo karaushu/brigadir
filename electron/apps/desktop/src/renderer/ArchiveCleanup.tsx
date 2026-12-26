@@ -844,7 +844,7 @@ export function CleanupPane(props: PaneProps) {
 					</div>
 					{originBox(rows.some((row) => offersOrigin(row, defaultOf(row.projectId))))}
 					<div className={s.previewActions} data-packed>
-						{deleteButton('Delete…', false)}
+						{deleteButton('Delete', false)}
 					</div>
 				</div>
 			);
@@ -864,7 +864,7 @@ export function CleanupPane(props: PaneProps) {
 					</Fact>
 				</div>
 				<div className={s.previewActions} data-packed>
-					{deleteButton('Remove…', false)}
+					{deleteButton('Remove', false)}
 				</div>
 			</div>
 		);
@@ -1121,13 +1121,13 @@ export function CleanupPane(props: PaneProps) {
 						disabled={!branches.length}
 						onClick={() => setConfirming(branches.filter((row) => !row.inUse).map(branchId))}>
 						<Glyph name="trash" size={12} />
-						{t(locale, 'Delete all merged…')}
+						{t(locale, 'Delete all merged')}
 					</Button>
 				)}
 				<span>↑↓ {t(locale, 'Select (archive)')}</span>
 				<span>
 					{formatAccelerator('CmdOrCtrl+Backspace')}{' '}
-					{t(locale, view === 'branches' ? 'delete…' : 'remove… (key hint)')}
+					{t(locale, view === 'branches' ? 'delete' : 'remove (key hint)')}
 				</span>
 				<span>
 					{formatAccelerator('CmdOrCtrl+O')} {t(locale, 'open task (key hint)')}

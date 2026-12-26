@@ -34,7 +34,7 @@ Brigadir can run on one computer (the working machine) and be controlled from Br
   2. A machine window forwards `remote`-class rows to its connection. The preload is the same as in a local window.
   3. Calls from a device never reach `client` or `forbidden` rows.
   4. The handler runs. A remote call uses the same validators and handlers as a local one.
-- **Client mode is part of the app, not a separate app.** `File ▸ Connect…` opens a window of a remote machine. That window runs the device's own local renderer bundle. Shortcuts and the menu bar come from the device's platform.
+- **Client mode is part of the app, not a separate app.** `File ▸ Connect` opens a window of a remote machine. That window runs the device's own local renderer bundle. Shortcuts and the menu bar come from the device's platform.
 - **Versions must match exactly.** The login sends `ipcTableHash()`. The hash covers the validators' source text, so both sides must be the same build. If the hashes differ, the login is refused with `Brigadir on {machine} is another version. **Update Brigadir on {machine}**, then connect.` Nothing partly works.
 - **Packages.**
   - `packages/remote` is Node code with no Electron. It depends on `core`, `persistence`, `ws`, `@noble/curves`, `@noble/hashes` and `bonjour-service`. It holds the certificates, CPace, passwords, the `remote/` files, the gateway, the device connection, mDNS, the reachability probe, the web gateway, WebAuthn and Web Push.
@@ -67,17 +67,17 @@ The phase names appear in code comments and test names.
 ## Module and settings
 
 - **The `remoteAccess` module.** It appears as the row `Remote access` in `Settings ▸ Modules` and is on by default. Remote access itself is off by default. See [Modules](settings-modules-and-onboarding.md).
-  - With the module off, there is no settings ⚙, no `File ▸ Connect…`, no Remote button and no cover. The gateway does not listen, and mDNS neither announces nor browses.
+  - With the module off, there is no settings ⚙, no `File ▸ Connect`, no Remote button and no cover. The gateway does not listen, and mDNS neither announces nor browses.
   - Remote-access IPC then answers `Remote access is off in Settings.`
   - Turning the module off drops every connection. The device registry and the log stay on disk and come back with the module.
   - A device cannot turn the module off.
-- **Where the settings live.** The ⚙ of the `Remote access` row in `Settings ▸ Modules` opens the shared module settings popup (`Remote access settings`). There is no separate settings tab. Deep links open `Settings ▸ Modules` with this popup at the right part or dialog. These links come from toasts, notice chips, the Remote menu (`Add device…`, `Settings…`, `Unblock…`, the log) and Search Everywhere. The search path is `Settings ▸ Modules ▸ Remote access ▸ <section>`.
+- **Where the settings live.** The ⚙ of the `Remote access` row in `Settings ▸ Modules` opens the shared module settings popup (`Remote access settings`). There is no separate settings tab. Deep links open `Settings ▸ Modules` with this popup at the right part or dialog. These links come from toasts, notice chips, the Remote menu (`Add device`, `Settings`, `Unblock`, the log) and Search Everywhere. The search path is `Settings ▸ Modules ▸ Remote access ▸ <section>`.
 - **The popup has two parts**, switched by `ui/Segments` S at the top left. The chosen part is remembered until the app quits.
 
 | Part                     | Contents                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `To this machine`        | The schema and facts (see [Onboarding](settings-modules-and-onboarding.md)). The switch `Allow control from other devices`. A status row: `Listening · {networks}` or `Not listening: …`, then `Port 7420. No port forwarding on the router.` `Machine name`. `Change password…`. The sleep note `While remote access is on, the machine stays awake. A closed laptop lid still puts it to sleep.` The `Phone` section ([Phone setup](#tailscale-guidance)). The `Devices` card: name, last sign-in, address and network, `controls now`, `Revoke`, `Unblock` after 10 wrong passwords. Then `Add device`, `Revoke all` and `Log`. |
-| `Connect to another · N` | N is the number of paired machines. The text `Control Brigadir on another computer from this window. A machine is paired once with a code, and you sign in with the password set on it.` The `Machines` card: each row shows reachability, `Connect` (or `Show window` when its window is open) and `Forget` (or `Disconnect`). Both buttons sit over the row with their own hover. `New machine…`. The Tailscale hint with `Download Tailscale`. With no machines: `No paired machines yet`, what to do on the other machine, and `New machine…`. `Forget` asks through `ui/ConfirmDialog` (`Forget {machine}?`).                 |
+| `To this machine`        | The schema and facts (see [Onboarding](settings-modules-and-onboarding.md)). The switch `Allow control from other devices`. A status row: `Listening · {networks}` or `Not listening: …`, then `Port 7420. No port forwarding on the router.` `Machine name`. `Change password`. The sleep note `While remote access is on, the machine stays awake. A closed laptop lid still puts it to sleep.` The `Phone` section ([Phone setup](#tailscale-guidance)). The `Devices` card: name, last sign-in, address and network, `controls now`, `Revoke`, `Unblock` after 10 wrong passwords. Then `Add device`, `Revoke all` and `Log`. |
+| `Connect to another · N` | N is the number of paired machines. The text `Control Brigadir on another computer from this window. A machine is paired once with a code, and you sign in with the password set on it.` The `Machines` card: each row shows reachability, `Connect` (or `Show window` when its window is open) and `Forget` (or `Disconnect`). Both buttons sit over the row with their own hover. `New machine`. The Tailscale hint with `Download Tailscale`. With no machines: `No paired machines yet`, what to do on the other machine, and `New machine`. `Forget` asks through `ui/ConfirmDialog` (`Forget {machine}?`).                 |
 
 - **Turning access on.**
   - The first time, the switch asks for a password and a repeat (at least 10 characters).
@@ -98,12 +98,12 @@ The phase names appear in code comments and test names.
 
 Each device pairs once. After that it connects with one click and the password.
 
-- **On the working machine**, `Add device` opens the `Add a device` dialog. It shows a one-time code of 8 Crockford base32 characters, displayed 4 + 4, with a countdown (`Valid for {time}`, `Waiting for a device…`, `New code`).
+- **On the working machine**, `Add device` opens the `Add a device` dialog. It shows a one-time code of 8 Crockford base32 characters, displayed 4 + 4, with a countdown (`Valid for {time}`, `Waiting for a device`, `New code`).
   - States: code expired (`The code no longer works`) and attempts used up (`Pairing stopped: 5 wrong codes`).
   - After the right code, the machine asks the person to confirm the device's name and address (`The device entered the right code and wants to control this machine.`), with `Pair` or decline.
   - Five wrong codes close the pairing window.
   - While the phone listener runs, an open code also shows the [pairing QR](#phone-pairing-qr) for a phone.
-- **On the device**, `New machine…` lists machines found by mDNS (`On this network`, with `already paired` marks) and offers `Enter an address…`, which takes an IP or name and a port (default 7420).
+- **On the device**, `New machine` lists machines found by mDNS (`On this network`, with `already paired` marks) and offers `Enter an address`, which takes an IP or name and a port (default 7420).
   - The code goes into 8 cells (4 + 4). A paste is split across the cells.
   - A wrong code shows "the code did not match · N tries left".
   - After the code is accepted, the device shows `Waiting for confirmation on {machine}` via the event `remote:pair-progress`. `Cancel` and `Back` send `remote:pair-cancel`.
@@ -129,9 +129,9 @@ Each device pairs once. After that it connects with one click and the password.
 ## Password and sign-in
 
 - The password is set on the working machine, at least 10 characters. It is stored only as a scrypt hash in `remote/password.json`. It is never stored on the device and not kept in memory after login. It is checked inside the already mutually authenticated TLS.
-- **Connect list.** `File ▸ Connect…` opens a modal list of paired machines, or the Remote popover when the button is shown. Clicking a machine opens the `Password for {machine}` field inside the row.
+- **Connect list.** `File ▸ Connect` opens a modal list of paired machines, or the Remote popover when the button is shown. Clicking a machine opens the `Password for {machine}` field inside the row.
   - The row shows the name, the network (LAN, Tailscale or unavailable) and the last connection.
-  - States: `Connecting…`; a wrong password with its pause (`Wrong password. Next try in {seconds} s.`); unavailable; another version; blocked (`{device} is blocked on {machine} after 10 wrong passwords…`); `Take control?`.
+  - States: `Connecting`; a wrong password with its pause (`Wrong password. Next try in {seconds} s.`); unavailable; another version; blocked (`{device} is blocked on {machine} after 10 wrong passwords…`); `Take control?`.
 - **Wrong passwords.** The pause doubles from 1, 2, 4 … s up to 5 min. During the pause the password is not checked and the try does not count. After 10 failures in a row the device is blocked until someone presses `Unblock` on the working machine. One device's password is checked one at a time, and a login that arrives during a check gets `wait`.
 - **Resume token.** At login the machine issues a random 32-byte token and keeps only its SHA-256.
   - It is valid while the connection lives and for 15 min after the connection drops, only with the same device certificate.
@@ -266,12 +266,12 @@ The tooltip is the system `title`.
 
 - **Hint**: `<machine> · <state>` (for example `connected: ThinkPad`, without the port), then `Remote access and other machines · ⌥⌘O`.
 - **Popover `Machines`** (`ui/Popover`, Esc).
-  - Section `This machine`: the machine name with a check mark and its state (`Listening · …`, `Port {port} · connected: …`, `Not listening`). Clicking it opens the settings popup at `To this machine`. `Add device…` follows.
-  - Section `Connect to another`: the paired machines. Each has reachability on its glyph and a second line (`{network} · reachable`, `Unavailable`, `Checking…`, or `Window open · {network} · {latency} ms` when its window is open). `New machine…` follows.
-  - Then `Settings…` and `Turn off remote access`.
-  - Clicking a machine opens its window if it is open. Otherwise it opens the Connect list with that machine's password field. `New machine…` opens the new-machine step of the same list.
+  - Section `This machine`: the machine name with a check mark and its state (`Listening · …`, `Port {port} · connected: …`, `Not listening`). Clicking it opens the settings popup at `To this machine`. `Add device` follows.
+  - Section `Connect to another`: the paired machines. Each has reachability on its glyph and a second line (`{network} · reachable`, `Unavailable`, `Checking`, or `Window open · {network} · {latency} ms` when its window is open). `New machine` follows.
+  - Then `Settings` and `Turn off remote access`.
+  - Clicking a machine opens its window if it is open. Otherwise it opens the Connect list with that machine's password field. `New machine` opens the new-machine step of the same list.
   - Reachability is probed while the popover is open.
-- **Shortcut.** `File ▸ Connect…` is the third item in File, after the recent projects. It is `⌥⌘O` on macOS and `Ctrl+Alt+O` on Linux, the pair of `⌘O` `Open a project…`. It opens the popover when the button is shown, and the modal Connect list otherwise.
+- **Shortcut.** `File ▸ Connect` is the third item in File, after the recent projects. It is `⌥⌘O` on macOS and `Ctrl+Alt+O` on Linux, the pair of `⌘O` `Open a project`. It opens the popover when the button is shown, and the modal Connect list otherwise.
 
 **In a machine window** the button is the same, showing the link's state.
 
@@ -282,12 +282,12 @@ The tooltip is the system `title`.
 | No link                                    | Grey dot                                                                  |
 | Reconnecting                               | Amber spinner (`agent-spinner` on `--amber-soft`); the button is disabled |
 
-- **Hint**: `Remote machine {machine}`, then `Connected via {network} · {latency} ms` or `Reconnecting…`.
+- **Hint**: `Remote machine {machine}`, then `Connected via {network} · {latency} ms` or `Reconnecting`.
 - **Menu.**
   - A `Connected via {network}` info row shows the address, latency and `since {time}`.
-  - `Choose a folder on {machine}…` opens the folder browser for `Add a project from {machine}`.
+  - `Choose a folder on {machine}` opens the folder browser for `Add a project from {machine}`.
   - `Disconnect`.
-  - Section `Go to`: this computer (`This machine · task window`), the current machine checked (`This window`), the other paired machines with their reachability, and `New machine…`. Clicking another machine shows its window if it is open. Otherwise it switches to this computer's task window and opens the Connect list with that machine's password field.
+  - Section `Go to`: this computer (`This machine · task window`), the current machine checked (`This window`), the other paired machines with their reachability, and `New machine`. Clicking another machine shows its window if it is open. Otherwise it switches to this computer's task window and opens the Connect list with that machine's password field.
 - When the sidebar is hidden and the button sits in the window strip, the dot's ring uses `--win`.
 
 <a id="machine-window"></a>
@@ -306,7 +306,7 @@ The tooltip is the system `title`.
 - **Cards.** The cover and the "taken back" card start at `--strip-h` + 1 from the top.
 - **Menu bar and actions.**
   - Menu-bar actions (`workspace:action`, `editor:action`) go to the focused window, local or remote.
-  - `Connect…` always opens in a window of this computer.
+  - `Connect` always opens in a window of this computer.
   - The menu bar uses the focused machine window's own `menu:context`. `Recent projects` and page/simulator DevTools are disabled there, and `Workspace` and `Layout` actions go to that window.
   - `menu:run`, `window:reload`, ☰, the frame colours and the field's system menu act on the window that invoked them.
 - **Closing with unsaved buffers.** The device sends `remote:closing`, and the machine has that window flush its surfaces and drafts (`surface:flush`, hot exit). Buffers hot exit could not keep show the normal "There are unsaved edits." dialog on the device (`Keep editing` · `Discard edits`).
@@ -340,7 +340,7 @@ Goal: no call from a device opens anything on the working machine's screen.
   - Scope matches the machine's system dialog: the whole filesystem of the process user, starting at home.
   - Hidden names toggle with ⌘⇧. and show dimmed.
   - Navigation: `Folder up`, breadcrumbs, double-click or → opens a folder, ← goes up, ↩ is `Choose`. With no row selected, `Choose` takes the shown folder.
-  - `New folder…` adds a field row and calls `remote:fs-mkdir` in the shown folder. The name must be a single segment without `/` or NUL, and not `.` or `..`.
+  - `New folder` adds a field row and calls `remote:fs-mkdir` in the shown folder. The name must be a single segment without `/` or NUL, and not `.` or `..`.
 - **Template export** uses `remote:save {name, extensions, text}`. The device shows its own save dialog and writes the file locally, and the answer is `true` or `false`.
 - **Files from the device.**
   - Picking attachments (`attachment:pick`) uses the device's native dialog.
@@ -504,7 +504,7 @@ These apply while the tab is screencast and no agent is acting on it. An agent a
   | Answered over Tailscale            | `Tailscale · <address> · …` and `Available`                         |
   | No answer and no Tailscale address | `Unavailable`, with `Unavailable outside the LAN without Tailscale` |
   | No answer anywhere                 | `Unavailable`, with `No answer on the LAN or through Tailscale`     |
-  | Probing                            | `Checking…` / `Checking LAN and Tailscale…`                         |
+  | Probing                            | `Checking` / `Checking LAN and Tailscale`                         |
 
   A connected machine takes its network from the live connection.
 
@@ -527,7 +527,7 @@ These apply while the tab is screencast and no agent is acting on it. An agent a
     - a link in `reconnecting` retries at once;
     - reachability is re-probed.
   - If the link uses a worse rank and a better-ranked address answers the probe, the device moves to it. It logs in with the resume token on the new link and closes the old one silently (the machine closes it as `replaced`). The move waits up to 5 s for calls in flight to finish, or else it waits for the next change. No password is asked.
-- **Sleep of the working machine.** A closed lid still sleeps the machine. The device shows `Reconnecting…` within 25–27 s and comes back by itself after wake.
+- **Sleep of the working machine.** A closed lid still sleeps the machine. The device shows `Reconnecting` within 25–27 s and comes back by itself after wake.
 
 <a id="outbox"></a>
 
@@ -881,7 +881,7 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
 - **Pull request** ([Pull requests](pull-requests-and-ci.md)).
   - **Which PR.** The task's PR comes from `task.pullRequests` (the first scope). If there is none, `readForge` finds it by branch.
   - **Data.** `readPullRequestDetail` is fresh on open and after every write, together with `readPullRequestReview`.
-  - **Overview.** Title, `#N`, state and `head → base · repo`. A card shows `Checks N/M` with the running or failed check (`CIGlyph`), the author and reviewers, the `mergeBlock` reason and `Merge PR…`. Merge is disabled with the reason. Workflows awaiting approval add their line and `Approve workflows to run` ([Merging card](pull-requests-and-ci.md#approve-workflows)).
+  - **Overview.** Title, `#N`, state and `head → base · repo`. A card shows `Checks N/M` with the running or failed check (`CIGlyph`), the author and reviewers, the `mergeBlock` reason and `Merge PR`. Merge is disabled with the reason. Workflows awaiting approval add their line and `Approve workflows to run` ([Merging card](pull-requests-and-ci.md#approve-workflows)).
   - **A failed check** offers `Log on GitHub` (the phone's browser, `readPullRequestLinkUrl`) and `Ask the agent`. The latter sends an English prompt to the task chat to read `gh run view --log-failed` and fix it, and returns to the chat.
   - **Comments.** Unresolved threads show `file:line` and the code line, followed by general comments.
     - `Reply` turns the bottom field into a reply (`commentPullRequestNow` with `replyTo`).
@@ -932,7 +932,7 @@ The task menu is a bottom sheet with Changes (`N files · +N −M` from `readCha
   - The repo sheet lists repos in Repos-section order: the root is named after the project, and repos without PRs are dimmed.
   - The chosen repo tints the button, and rows then omit the repo name.
 - **Filter chips** `All · Waiting for you · Yours` with counts. The default is Waiting for you when such PRs exist, and All otherwise.
-- **Refresh.** Pull to refresh (`Release to refresh` → `Refreshing from GitHub…`). There is no polling.
+- **Refresh.** Pull to refresh (`Release to refresh` → `Refreshing from GitHub`). There is no polling.
   - The first load shows a skeleton.
   - An error keeps the list and shows a banner with Retry.
   - An empty list shows no open PRs, `Show closed · N` and a GitHub link.
@@ -964,9 +964,9 @@ The machine's notes ([Notes](notifications-slack-notes-and-schedules.md#notes-en
   - A note opens in Preview, an empty one in Text. The choice is not remembered.
   - **Preview** is the note's own renderer (`renderNote`: line breaks as typed, no raw HTML, no remote images). Checkboxes and radios toggle their line in the text, as on the computer. A link `brigadir://task/<project>/<task>` opens the task's chat; `http(s)` and `mailto` open the phone's browser; anything else does nothing. An empty note shows `Empty note` with `Write`, which switches to Text.
   - **Text** is a plain `<textarea>` at 15 / 22 over the whole screen, above the keyboard (`--vv-height`), with the system's spelling and autocapitalisation. Markdown helpers, the `/` menu and the list helpers are the computer's only.
-  - **Saving** follows the computer ([concurrent changes](notifications-slack-notes-and-schedules.md#note-concurrent)): 500 ms after the last edit, one save at a time, each with the file text its edit started from, so main merges a file changed elsewhere and the field takes the merged text. A save also runs when the screen closes or the app goes to the background (`visibilitychange`). While a save waits or runs, the nav bar's second line says `Saving…` in place of the time; nothing in the text moves. A failed save says `Not saved` there and puts `Could not save the note. Changes are kept.` with `Retry` under the bar, and the text stays.
+  - **Saving** follows the computer ([concurrent changes](notifications-slack-notes-and-schedules.md#note-concurrent)): 500 ms after the last edit, one save at a time, each with the file text its edit started from, so main merges a file changed elsewhere and the field takes the merged text. A save also runs when the screen closes or the app goes to the background (`visibilitychange`). While a save waits or runs, the nav bar's second line says `Saving` in place of the time; nothing in the text moves. A failed save says `Not saved` there and puts `Could not save the note. Changes are kept.` with `Retry` under the bar, and the text stays.
   - **Changes from elsewhere** (the computer, its note chat, a Slack append) re-read the note when none of the phone's edits waits or saves.
-  - **⋯ sheet**: `Project` (its sub-line is the current project) opens the project sheet, `Copy Markdown` puts the text on the clipboard, and `Delete note…` (danger) asks in a sheet `Delete the note?` with `The note and its chat will be deleted. Tasks from it stay.` and `Cancel` / `Delete`. After deleting, the screen goes back to the list.
+  - **⋯ sheet**: `Project` (its sub-line is the current project) opens the project sheet, `Copy Markdown` puts the text on the clipboard, and `Delete note` (danger) asks in a sheet `Delete the note?` with `The note and its chat will be deleted. Tasks from it stay.` and `Cancel` / `Delete`. After deleting, the screen goes back to the list.
   - **Project sheet**: `No project`, then the workspace's projects with their dots; the current one is checked. Picking calls `setNoteProject` and closes the sheet.
   - **States.** Loading rows; `The note is too large to open` (the note glyph and the title) for a note over 512 KiB, with ⋯ still offering Project and Delete; a note deleted elsewhere shows `The note was deleted`, and one that cannot be read `Could not open the note.` While the machine is away, a note this page has read opens from page memory in Preview, read-only: no Text, no ⋯, and checkboxes do not toggle.
   - Deleting from the phone leaves the note's screen with its sheet, back to where the note was opened from.
@@ -989,9 +989,9 @@ The machine's to-do lists ([Todo](todo-and-slack-inbox.md#todo)) to check, add t
   - Checking follows the computer: the title is struck, the row moves under `Done · N` after 1 s, and unchecking within that second keeps it in place. `Done · N` is folded and stays so until tapped. A repeating to-do is struck for the second and stays open with its next time; a bar `Next · Tomorrow 9:00` with `Undo` says so.
   - A change shows at once and is confirmed by `todo:changed`; a failed one goes back, and `Could not save the to-do.` stands under the field.
   - A list deleted elsewhere shows `The list was deleted`.
-- **To-do sheet.** Fields `Title` and `Description` (Markdown as text), saved when the sheet closes; an empty title keeps the old one. A due to-do has `Done` and `Snooze · 10 min` under them. Rows: `Open in Slack` for a to-do with a source, `Remind Me` (its sub-line is the reminder), `Move to list…` when there is another list, and `Delete` (danger), which deletes at once and leaves a bar `To-do deleted` with `Undo` at the bottom of the list for 6 s.
+- **To-do sheet.** Fields `Title` and `Description` (Markdown as text), saved when the sheet closes; an empty title keeps the old one. A due to-do has `Done` and `Snooze · 10 min` under them. Rows: `Open in Slack` for a to-do with a source, `Remind Me` (its sub-line is the reminder), `Move to list` when there is another list, and `Delete` (danger), which deletes at once and leaves a bar `To-do deleted` with `Undo` at the bottom of the list for 6 s.
 - **Reminder sheet.** For a to-do without a reminder the computer's presets (`In 1 hour`, `Later today · 17:00`, `Tomorrow · 9:00`, `Monday · 9:00`), for a due one the `Snooze` ones, then for any a date and time (the system's picker), `Repeat` (the system's picker) and `Save`, or [an event](todo-and-slack-inbox.md#todo-event) of a task or a pull request; `Remove Reminder` when it has one. A past time refuses `Save` with `Pick a time in the future.` The zone is the phone's. The sound stays as it was, and the reminder goes off on the machine.
-- **⋯ sheet**: `Rename…`, `Project` (the current one under it) and `Delete…`, which asks `Delete the list?` with `The list and its items are deleted.`
+- **⋯ sheet**: `Rename`, `Project` (the current one under it) and `Delete`, which asks `Delete the list?` with `The list and its items are deleted.`
 - While the machine is away the cached list reads dimmed and nothing on it acts.
 
 <a id="phone-schedules"></a>
@@ -1030,7 +1030,7 @@ The machine's [scheduled tasks](notifications-slack-notes-and-schedules.md#sched
   - The person's messages, the bot's text, a line per tool (`Changed a setting`), the cards and the turn's end, as in the computer's chat. The log follows the answer while it stands at its end.
   - The bottom field sends the message; while the bot answers, its button is `Stop`. In a [joint chat](bots.md#joint-chats) a typed message can be sent meanwhile. A new chat is made by its first message. A failed one says `Could not send the message.` and stays in the field. No attachments, `/` or `@`.
   - A paused bot has `Resume bot` in place of the field.
-  - Cards act where the action is a person's answer: a question, a proposed task, who takes a request, a joint chat's `Stop` / `Continue`, `Start task…` and `Add to Todo` (also of a [to-do the agent offers](todo-and-slack-inbox.md#todo-offer), in a task too). `Open task`, `Open note`, `Open list` and `Open {bot}’s chat` open the phone's screens.
+  - Cards act where the action is a person's answer: a question, a proposed task, who takes a request, a joint chat's `Stop` / `Continue`, `Start task` and `Add to Todo` (also of a [to-do the agent offers](todo-and-slack-inbox.md#todo-offer), in a task too). `Open task`, `Open note`, `Open list` and `Open {bot}’s chat` open the phone's screens.
   - A setting that waits for confirmation shows its value before and after with `Cancel`; confirming it, a token, setup steps, a setup link and a trigger's draft say `Continue on the computer.`
   - A chat deleted elsewhere shows `The chat was deleted`.
 - Links open the phone's browser, a `brigadir://task` link the task's chat.
@@ -1041,7 +1041,7 @@ The machine's [scheduled tasks](notifications-slack-notes-and-schedules.md#sched
 
 - **The machine chip** pings every 10 s.
   - Over 300 ms it shows `slow`.
-  - On a drop it shows `connecting…`, and after 5 s without a link it shows unavailable.
+  - On a drop it shows `connecting`, and after 5 s without a link it shows unavailable.
   - When unavailable, cached data is dimmed, actions are disabled and a banner `{machine} is asleep or unreachable` offers Retry. Without a link, a cached task opens read-only (page memory only), with no swipe and no "+".
 - **Coming back.** `visibilitychange`, `pageshow` and `online` reconnect at once. A socket that does not answer a ping within 2.5 s is replaced. After the link returns, the chat reads the tail it missed.
 - **Sign-in failures.**

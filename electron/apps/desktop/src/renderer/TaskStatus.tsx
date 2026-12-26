@@ -11,6 +11,7 @@ import {
 	taskPRStageText,
 	taskTimeline,
 	type AgentTask,
+	autonomyInProject,
 	type AutonomyLevel,
 	type EventRecord,
 	type Locale,
@@ -377,7 +378,10 @@ function PullBlocks({
 
 /** Who started the task, who answers for the person, and what it took. */
 function Facts({ task, locale }: Pick<Props, 'task' | 'locale'>) {
-	const settings = useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback,
+	const settings = autonomyInProject(
+			useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback,
+			task.projectId
+		),
 		tokens = useTaskTokens(task, locale);
 	const from = task.startedBy
 		? (task.startedBy.name ?? task.startedBy.bot)

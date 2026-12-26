@@ -180,7 +180,7 @@ it('a turn that ends because its plan went back is returned, not interrupted (sp
 			{ kind: 'permission.resolved', id: 'p1', optionId },
 			{ kind: 'turn.completed', reason: 'cancelled' },
 		]);
-	// Plan chat, `Plan further…`, findings or `Fix N` reject the plan: the planning turn ends normally.
+	// Plan chat, `Plan further`, findings or `Fix N` reject the plan: the planning turn ends normally.
 	expect(turnSummaries(answered('reject'))[0]!.status).toBe('returned');
 	expect(lastTurnPlanReturned(answered('reject'))).toBe(true);
 	expect(statusAfterTurn('cancelled', pendingInputs([]), false, true)).toBe('done');

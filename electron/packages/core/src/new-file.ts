@@ -1,5 +1,5 @@
 /**
- * spec/editor#new-file: the path typed in «New file…», relative to the task's root. `./` and doubled slashes are dropped; a path that
+ * spec/editor#new-file: the path typed in «New file», relative to the task's root. `./` and doubled slashes are dropped; a path that
  * leaves the root, names a folder only or goes through `.git` / `.brigadir` creates nothing.
  */
 export type NewFilePath =

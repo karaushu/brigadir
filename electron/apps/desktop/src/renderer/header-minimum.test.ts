@@ -3,7 +3,7 @@ import { headerNeed } from './header-minimum';
 
 describe('headerNeed (spec/diff-and-review#changes-header)', () => {
 	it('adds paddings, gaps and controls; a flexible slot counts what stands in it', () => {
-		// History: the view switch, Merge… in its slot, the search toggle.
+		// History: the view switch, Merge in its slot, the search toggle.
 		expect(
 			headerNeed({
 				padding: 16,

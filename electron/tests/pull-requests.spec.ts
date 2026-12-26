@@ -299,7 +299,7 @@ test('Overview is the PR page: summary links open the file, a comment goes to th
 		await expect(merge).toBeDisabled();
 		await expect(merge).toHaveAttribute('title', 'Checks did not pass');
 		// A narrow tab (≈ 400 px): the title keeps ≥ 120 px and ends in «…» (the full title in its tooltip),
-		// «Start review» and «Merge PR…» are glyphs with their names, the header row does not push the title out.
+		// «Start review» and «Merge PR» are glyphs with their names, the header row does not push the title out.
 		await overview.evaluate((node) => {
 			(node as HTMLElement).style.maxWidth = '400px';
 		});
@@ -314,7 +314,7 @@ test('Overview is the PR page: summary links open the file, a comment goes to th
 		await expect(opener).toHaveAccessibleName('Start review');
 		await expect(opener).toHaveAttribute('title', 'Start review');
 		await expect(opener).not.toContainText('Start review');
-		await expect(merge).toHaveAccessibleName('Merge PR…');
+		await expect(merge).toHaveAccessibleName('Merge PR');
 		await expect(merge).toHaveAttribute('title', 'Checks did not pass');
 		await overview.evaluate((node) => {
 			(node as HTMLElement).style.maxWidth = '';
@@ -346,7 +346,7 @@ test('Overview is the PR page: summary links open the file, a comment goes to th
 		});
 		await overview.getByRole('radio', { name: 'To the PR', exact: true }).click();
 		await overview
-			.getByRole('textbox', { name: 'Comment on this PR…', exact: true })
+			.getByRole('textbox', { name: 'Comment on this PR', exact: true })
 			.fill('Thanks, looks good.');
 		await page.keyboard.press('Enter');
 		await expect
@@ -371,7 +371,7 @@ test('Overview is the PR page: summary links open the file, a comment goes to th
 		await expect(dialog).toContainText('To merge: 1 commit');
 		await dialog.getByRole('button', { name: 'Merge', exact: true }).click();
 		await expect(page.getByRole('status').filter({ hasText: 'PR #421 merged' })).toBeVisible();
-		// spec/pull-requests-and-ci#merge: a merged PR shows its state where «Merge PR…» stood, the height of the row.
+		// spec/pull-requests-and-ci#merge: a merged PR shows its state where «Merge PR» stood, the height of the row.
 		const merged = overview.locator('[class*=stateChip]');
 		await expect(merged).toHaveText('Merged');
 		await expect(merged).toHaveAttribute('data-state', 'MERGED');
@@ -500,7 +500,7 @@ test('Review with an agent keeps the instructions, starts the PR’s agent in a 
 		const before = await branch();
 		await repoPRs(page, 'apps/admin');
 		await page.locator('[data-pr-row="421"]').click();
-		const button = page.getByRole('button', { name: 'Review with an agent…', exact: true });
+		const button = page.getByRole('button', { name: 'Review with an agent', exact: true });
 		await button.click();
 		const launch = page.locator('[data-review-launch]'),
 			field = launch.getByRole('textbox', { name: 'Notes for the reviewer' });
@@ -603,7 +603,7 @@ test('on my own PR the chosen reviewer threads go to the PR’s agent, not to th
 			{ task, scopeId: admin.id }
 		);
 		await expect(
-			page.getByRole('button', { name: 'Review with an agent…', exact: true })
+			page.getByRole('button', { name: 'Review with an agent', exact: true })
 		).toBeVisible();
 		const footer = page.locator('[data-pr-own-footer]');
 		await expect(footer).toContainText('2 of 2 chosen');
@@ -904,7 +904,7 @@ test('Resolve conflicts merges the base into the PR branch in a new worktree tas
 		const main = card.locator('[data-resolve-conflicts]');
 		// spec/appearance#evolution-redesign: the dialog is the main way; the agent stays in the menu.
 		await expect(main).toHaveAttribute('data-resolve-conflicts', 'manual');
-		await expect(main).toContainText('Resolve conflicts…');
+		await expect(main).toContainText('Resolve conflicts');
 		await card.getByRole('button', { name: 'How to resolve', exact: true }).click();
 		await page.getByRole('menuitemradio', { name: /Resolve in the dialog/ }).click();
 		// A new task on the PR branch under its own name, the base merged in, the Conflicts dialog open in it.

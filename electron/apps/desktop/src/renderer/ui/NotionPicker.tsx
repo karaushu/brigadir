@@ -45,7 +45,7 @@ export function NotionPicker({
 	}, []);
 	const selected = databases.find((d) => d.id === value);
 	const label = t(locale, 'Database');
-	if (state === 'loading') return <FormRow label={label}>{t(locale, 'Loading…')}</FormRow>;
+	if (state === 'loading') return <FormRow label={label}>{t(locale, 'Loading')}</FormRow>;
 	if (state === 'closed' || state === 'retry')
 		return (
 			<FormRow
@@ -95,7 +95,7 @@ export function NotionPicker({
 					{t(locale, 'Retry')}
 				</Button>
 				<Button variant="ghost" onClick={() => show('waiting')}>
-					{t(locale, 'Replace token…')}
+					{t(locale, 'Replace token')}
 				</Button>
 			</FormRow>
 			{selected && children?.(selected)}

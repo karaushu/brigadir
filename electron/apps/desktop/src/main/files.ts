@@ -67,7 +67,7 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, work: (item: T
 }
 const tildePath = (path: string) =>
 	path.startsWith(homedir() + '/') ? `~${path.slice(homedir().length)}` : path;
-/** spec/tasks#released-worktree: the task's worktree was removed (archive or «Remove worktree…»). Not a failure: panels show a calm empty state. */
+/** spec/tasks#released-worktree: the task's worktree was removed (archive or «Remove worktree»). Not a failure: panels show a calm empty state. */
 /** The walk of a task's tree: its files and, for the `@` menu, its folders (spec/composer#mention-menu). */
 type FileIndex = {
 	root: string;
@@ -867,7 +867,7 @@ export class Files {
 		return this.read(key, this.register({ key, root, path, kind: 'file' }));
 	}
 	/**
-	 * spec/editor#new-file: «New file…» — an empty file at `path` in the task's root, with the folders it lacks, then read like a tree
+	 * spec/editor#new-file: «New file» — an empty file at `path` in the task's root, with the folders it lacks, then read like a tree
 	 * file. A file already there is not touched: `created` is false and the caller offers to open it. No symlink on the
 	 * way (`safePath`), never `.git` / `.brigadir`, never outside the root.
 	 */
@@ -1029,7 +1029,7 @@ export class Files {
 		return { ...resource, absolute: path };
 	}
 	/**
-	 * spec/task-window#files-delete: what `Delete…` may move to the Trash — a file or folder of the task's tree. Never the root, a repo
+	 * spec/task-window#files-delete: what `Delete` may move to the Trash — a file or folder of the task's tree. Never the root, a repo
 	 * root (a folder with its own `.git`), anything in `.git` or `.brigadir`, or a read-only file outside the project.
 	 */
 	async deletable(key: TaskKey, id: string) {

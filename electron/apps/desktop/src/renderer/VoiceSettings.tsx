@@ -86,7 +86,7 @@ export function VoiceSettings({
 				label={voiceLabel}
 				hint={
 					playing
-						? t(locale, 'Playing a sample…')
+						? t(locale, 'Playing a sample')
 						: sample.kind === 'problem'
 							? voiceProblemText(locale, sample)
 							: undefined

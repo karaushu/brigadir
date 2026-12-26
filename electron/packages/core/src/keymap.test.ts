@@ -82,7 +82,7 @@ describe('keymap (spec/settings-modules-and-onboarding#settings-keys)', () => {
 		expect(shortcutConflict(defaultKeymap, 'new-task', 'CmdOrCtrl+,')).toEqual({
 			kind: 'reserved',
 			owner: 'app',
-			name: 'Settings…',
+			name: 'Settings',
 		});
 		expect(() => assignShortcut(defaultKeymap, 'new-task', 'CmdOrCtrl+Q', true)).toThrow();
 	});

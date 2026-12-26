@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "search",
+	"en": {
+		"title": "Search in chats",
+		"text": "Search Everywhere also finds a task by what you or the agent wrote in it. These results stand apart, below matches by name."
+	},
+	"uk": {
+		"title": "Пошук у чатах",
+		"text": "«Шукати всюди» знаходить задачу й за тим, що в ній писали ти чи агент. Такі збіги стоять окремо, під збігами в назвах."
+	}
+}

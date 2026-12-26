@@ -31,7 +31,7 @@ Rule: a wrapper that lays content out at a width other than the one it occupies 
 <a id="find-in-view"></a>
 ### Find in view
 
-- `⌘F` (`Find`) opens the search field of the focused surface (label `Find in current panel`); `Enter` / `Shift+Enter` move between matches, `Esc` closes.
+- `⌘F` (`Find`) opens the search field of the focused surface (label `Find in current panel`); `Enter` / `Shift+Enter` move between matches, `Esc` closes. A task opened from [In chats](search-menus-and-commands.md#search-chats) opens with the field already filled, at the last match.
 - The search runs over the rows' data (`searchText`), not the mounted DOM, so it finds rows that are not mounted. Plain case-insensitive substring; at most 5000 matches (the counter shows `i/5000+`).
 - Hits on screen are painted with the CSS Custom Highlight API: all hits `--find-hit`, hits in the current row `--find-current` under `--on-find`. One highlight registry serves the chat and any open diff. At most 2000 DOM ranges are painted.
 - Conversation search text strips markup (a link's address, not its HTML) and includes headers, output and thoughts inside groups, and subagent name, type, prompt, rows and answer.

@@ -20,9 +20,9 @@ describe('agentStatus', () => {
 		});
 		expect(agentStatus('en', undefined, { failed: true, checking: true })).toEqual({
 			state: 'checking',
-			text: 'Searching…',
+			text: 'Searching',
 		});
-		expect(agentStatus('uk', undefined).text).toBe('Пошук…');
+		expect(agentStatus('uk', undefined).text).toBe('Пошук');
 	});
 	it('names a missing agent and a needed sign-in', () => {
 		expect(agentStatus('en', agent({ found: false }))).toEqual({
@@ -35,7 +35,7 @@ describe('agentStatus', () => {
 		expect(agentStatus('en', agent({ signIn: 'expired' })).text).toBe('Sign-in expired');
 		expect(agentStatus('en', agent({ signIn: 'expired' }), { waiting: true })).toEqual({
 			state: 'login',
-			text: 'Waiting for browser sign-in…',
+			text: 'Waiting for browser sign-in',
 		});
 	});
 	it('shows the version when ready, «signed in with…» only on request', () => {

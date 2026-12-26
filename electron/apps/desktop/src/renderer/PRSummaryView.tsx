@@ -158,7 +158,7 @@ export function PRSummaryView({
 					'writing'
 				)}
 				<p className={styles.expl} role="status">
-					{t(locale, 'Reading {n}… The code is ready to read meanwhile.').replace(
+					{t(locale, 'Reading {n}. The code is ready to read meanwhile.').replace(
 						'{n}',
 						fileCount(locale, detail.files.length)
 					)}
@@ -191,7 +191,7 @@ export function PRSummaryView({
 							onClick={() => {
 								void signInAgent(provider).catch(() => {});
 							}}>
-							{t(locale, 'Sign in to {agent}…').replace('{agent}', agentName)}
+							{t(locale, 'Sign in to {agent}').replace('{agent}', agentName)}
 						</Button>
 					),
 				}
@@ -233,7 +233,7 @@ export function PRSummaryView({
 					action: generateButton,
 				}
 			);
-		return quiet(t(locale, 'Reading the summary…'));
+		return quiet(t(locale, 'Reading the summary'));
 	}
 	const shown = shownFiles(detail.files, viewing),
 		risky = summary.watch.map((item) => locateSummaryItem(item, files)),

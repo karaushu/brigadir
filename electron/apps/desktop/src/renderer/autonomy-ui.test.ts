@@ -148,7 +148,7 @@ describe('the catalog has Ukrainian for the slice (rule 8, spec/appearance#i18n)
 		'two CI fixes failed',
 		'Stop list · {entry}',
 		'Autonomy',
-		'Customize…',
+		'Customize',
 		'Stop list',
 		...Object.values(autonomyPointLabel),
 	] as MessageKey[])('%s has its own Ukrainian text', (key) => {

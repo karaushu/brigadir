@@ -30,7 +30,7 @@ const presetLabels: Record<KeymapSettings['preset'], MessageKey> = {
 	intellij: 'IntelliJ',
 };
 const label = (locale: Locale, key: MessageKey) =>
-	key === 'Search Everywhere…' ? key : t(locale, key);
+	key === 'Search Everywhere' ? key : t(locale, key);
 /** spec/settings-modules-and-onboarding#intro: one component for the intro and Settings ▸ Appearance ▸ Keyboard. It edits a keymap and reports it;
  *  the owner saves it, so the intro and Settings share one way to change a shortcut. */
 export function KeymapEditor({
@@ -212,7 +212,7 @@ export function KeymapEditor({
 		</div>
 	);
 }
-/** Settings ▸ Appearance ▸ Keyboard ▸ Customize…: the same editor in a popup (rule 14: Esc close without a frame). */
+/** Settings ▸ Appearance ▸ Keyboard ▸ Customize: the same editor in a popup (rule 14: Esc close without a frame). */
 export function KeymapDialog({
 	keymap,
 	locale,

@@ -310,7 +310,7 @@ function IconTab({
 							{t(
 								locale,
 								picking
-									? 'Picking an icon…'
+									? 'Picking an icon'
 									: pick
 										? 'Picked by the agent'
 										: 'Not picked by the agent'
@@ -623,7 +623,7 @@ function ImageTab({
 							{t(
 								locale,
 								generating
-									? 'Generating…'
+									? 'Generating'
 									: own
 										? current?.by === 'agent'
 											? 'Drawn by Codex'
@@ -636,7 +636,7 @@ function ImageTab({
 					{current && !generating && <Glyph name="check-pass" size={14} />}
 				</button>
 				<Button data-icon-choose onClick={() => input.current?.click()}>
-					{t(locale, 'Choose file…')}
+					{t(locale, 'Choose file')}
 				</Button>
 				<input
 					ref={input}
@@ -706,7 +706,7 @@ function RepoTab({
 		<>
 			<div className={s.label}>{t(locale, 'Found in the repo')}</div>
 			{found === null ? (
-				<p className={s.empty}>{t(locale, 'Looking in the repo…')}</p>
+				<p className={s.empty}>{t(locale, 'Looking in the repo')}</p>
 			) : found.length ? (
 				<div className={s.candidates} role="group" aria-label={t(locale, 'Found in the repo')}>
 					{found.map((item) => (

@@ -221,7 +221,7 @@ export class TaskProposals {
 		if (proposal.start === 'now') void this.deps.start(task).catch(() => {});
 		return store.task(task);
 	}
-	/** `Відкрити в аркуші…`: the sheet's draft gets the context; the folders join the project now, like `Додати теку…`. */
+	/** `Відкрити в аркуші…`: the sheet's draft gets the context; the folders join the project now, like `Додати теку`. */
 	async draft(key: TaskKey, id: string, owner: AttachmentOwner): Promise<TaskProposalDraft> {
 		if (owner.draft !== true || owner.projectId !== key.projectId) throw new Error('Invalid draft');
 		const { store, source, proposal } = await this.pending(key, id);

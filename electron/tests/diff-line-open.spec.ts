@@ -52,7 +52,7 @@ test('⌘+click or F4 on a diff line opens the editor at that line @area:diff', 
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, repo);
-		await page.getByRole('button', { name: 'Add a project…' }).click();
+		await page.getByRole('button', { name: 'Add a project' }).click();
 		await page.getByRole('button', { name: 'New task · repository' }).click();
 		await page.getByRole('textbox', { name: 'Message', exact: true }).fill('hello');
 		await page.getByRole('button', { name: 'Start', exact: true }).click();

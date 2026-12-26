@@ -47,7 +47,7 @@ describe('app updates (spec/architecture-and-platform#auto-update)', () => {
 		);
 		expect(
 			appUpdateLabel('en', state({ phase: 'downloading', version: '1.1.0', progress: 42 })).text
-		).toBe('Downloading 1.1.0… 42%');
+		).toBe('Downloading 1.1.0 · 42%');
 		expect(appUpdateLabel('en', state({ phase: 'ready', version: '1.1.0' })).text).toBe(
 			'Brigadir 1.1.0 is ready'
 		);

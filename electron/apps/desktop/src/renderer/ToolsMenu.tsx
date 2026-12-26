@@ -33,7 +33,7 @@ export type ToolsMenuProps = {
 	place: 'focused' | 'bottom';
 	onPlace(place: 'focused' | 'bottom'): void;
 	onNew(kind: ToolTabKind): void;
-	/** spec/editor#new-file: «New file…», its popover placed at the button this menu opened from. */
+	/** spec/editor#new-file: «New file», its popover placed at the button this menu opened from. */
 	onNewFile(anchor: RefObject<HTMLElement | null>): void;
 	onReveal(tab: DocumentTab): void;
 	modules: { browser: boolean; simulator: boolean };
@@ -59,7 +59,7 @@ export function ToolsMenu(props: ToolsMenuProps) {
 				hands
 				data-tools-new-file
 				onSelect={() => props.onNewFile(props.anchor)}>
-				{t(locale, 'New file…')}
+				{t(locale, 'New file')}
 			</MenuItem>
 			<MenuItem
 				icon={<Glyph name="console" size={14} />}

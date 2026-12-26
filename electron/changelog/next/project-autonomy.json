@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "gauge",
+	"en": {
+		"title": "Autonomy for a project",
+		"text": "Give each project its own autonomy level, from its menu or in Settings. Its tasks follow it unless they have their own."
+	},
+	"uk": {
+		"title": "Автономність для проєкту",
+		"text": "Дай кожному проєкту свій рівень автономності в його меню або в налаштуваннях. Його задачі йдуть за ним, якщо не мають свого."
+	}
+}

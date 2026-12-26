@@ -16,7 +16,7 @@ export function AgentStatus({
 	agent: AgentCheck | undefined;
 	locale: Locale;
 	checking: boolean;
-	/** The check itself failed: «Not checked» and Check instead of an endless «Searching…». */
+	/** The check itself failed: «Not checked» and Check instead of an endless «Searching». */
 	failed?: boolean;
 	refresh(): void;
 	/** In a settings row: the status stands under the name, the buttons before the switch, the install command under the row. */
@@ -92,7 +92,7 @@ function AgentStatusLine({
 							</Button>
 						) : (
 							<Button appearance="primary" onClick={() => startAgentSignIn(agent.provider, locale)}>
-								{t(locale, 'Sign in…')}
+								{t(locale, 'Sign in')}
 							</Button>
 						))}
 					<Button disabled={checking} onClick={refresh}>

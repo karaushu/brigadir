@@ -46,7 +46,7 @@ async function fixture(prefix: string, title: string) {
 		});
 	return { root, data, settingsFile, launch };
 }
-async function openSettings(app: ElectronApplication, label = 'Settings…') {
+async function openSettings(app: ElectronApplication, label = 'Settings') {
 	return app.evaluate(({ Menu }, label) => {
 		const item = Menu.getApplicationMenu()!
 			.items.flatMap((item) => item.submenu?.items ?? [])
@@ -273,7 +273,7 @@ test('settings persist theme and restart language, retain dirty edits and match 
 			expect(
 				await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]!.isFocused())
 			).toBe(false);
-		await openSettings(app, 'Налаштування…');
+		await openSettings(app, 'Налаштування');
 		const ukrainian = page.getByRole('dialog', { name: 'Налаштування', exact: true });
 		await ukrainian.getByRole('tab', { name: 'Системне', exact: true }).click();
 		await expect(
@@ -290,7 +290,7 @@ test('settings persist theme and restart language, retain dirty edits and match 
 		await restored.click();
 		await restored.press('ControlOrMeta+s');
 		await expect.poll(() => readFile(join(root, 'example.ts'), 'utf8')).toBe('keep this edit\n');
-		await openSettings(app, 'Налаштування…');
+		await openSettings(app, 'Налаштування');
 		await ukrainian.getByRole('tab', { name: 'Системне', exact: true }).click();
 		expect(
 			await app.evaluate(({ Menu }) => Menu.getApplicationMenu()!.items.map((item) => item.label))
@@ -312,7 +312,7 @@ test('settings persist theme and restart language, retain dirty edits and match 
 			.click({ button: 'right' });
 		await expect
 			.poll(() => app.evaluate(() => (globalThis as any).localizedMenu))
-			.toContain('Видалити задачу…');
+			.toContain('Видалити задачу');
 		const menu = await app.evaluate(({ Menu }) => {
 			function read(menu: any): any {
 				return menu.items.map((item: any) => ({
@@ -330,7 +330,7 @@ test('settings persist theme and restart language, retain dirty edits and match 
 			settings: { appearance: 'dark', language: 'uk' },
 		});
 		await writeFile(settingsFile, future);
-		await openSettings(app, 'Налаштування…');
+		await openSettings(app, 'Налаштування');
 		await expect(ukrainian.getByRole('alert')).toBeVisible();
 		await expect(
 			ukrainian.getByRole('button', { name: 'Спробувати ще', exact: true })

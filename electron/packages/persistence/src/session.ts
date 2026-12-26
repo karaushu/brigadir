@@ -255,7 +255,7 @@ export class SessionStore {
 		if (!isProject(doc.project) || doc.project.id !== id) throw new ReadFailure('invalid_document');
 		return doc.project;
 	}
-	/** spec/tasks#released-worktree: the path a worktree had once «Remove worktree…» (or the archive) took it away: `worktree-released.json` is
+	/** spec/tasks#released-worktree: the path a worktree had once «Remove worktree» (or the archive) took it away: `worktree-released.json` is
 	 *  there and `worktree.json` is not. Null for every other task, including one whose worktree is still being prepared. */
 	async releasedWorktree(key: TaskKey): Promise<string | null> {
 		const task = await this.task(key);

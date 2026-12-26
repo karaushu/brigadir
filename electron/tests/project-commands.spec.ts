@@ -175,7 +175,7 @@ test('project commands run from the toolbar and Search Everywhere as console tab
 		await page.screenshot({ animations: 'disabled', path: info.outputPath('console-failed.png') });
 		// New command through the editor, saved to project.json with sorted keys.
 		await toolbar.getByRole('button', { name: /^Project commands/ }).click();
-		await menu.getByRole('button', { name: 'New command…' }).click();
+		await menu.getByRole('button', { name: 'New command' }).click();
 		const editor = page.getByRole('dialog', { name: 'New command' });
 		await expect(editor).toBeVisible();
 		await editor.getByLabel('Name').fill('Seed DB');

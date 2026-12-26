@@ -83,7 +83,7 @@ type Deps = {
 	send(task: AgentTask, text: string, from: string, to: string): Promise<boolean>;
 	hand(task: AgentTask, owner: AgentTask, head: string, ids: string[]): Promise<void>;
 	verdict(task: AgentTask, head: string, auto: boolean): Promise<void>;
-	global(): string;
+	global(projectId: string): string;
 	dm(bot: Bot, author: string | null, text: string): Promise<void>;
 	notice(title: string, body: string): void;
 };
@@ -858,7 +858,7 @@ export class PRReviewer {
 		if (route !== 'github') return;
 		const blocking = verdict.blocking.some((id) => r.openFindings.includes(id));
 		const auto =
-			directComments(bot, r.repo.projectId, this.d.global(), route) &&
+			directComments(bot, r.repo.projectId, this.d.global(r.repo.projectId), route) &&
 			verdict.blocking.some((id) => posted.some((x) => x.id === id));
 		const request = requestChanges(s, auto, blocking);
 		if (request !== 'never' && r.githubVerdict.request !== round.head) {

@@ -343,7 +343,7 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 										{projectName}
 										{' · '}
 										<NavState tone={note.save === 'failed' ? 'red' : 'neutral'}>
-											{t(locale, note.save === 'failed' ? 'Not saved' : 'Saving…')}
+											{t(locale, note.save === 'failed' ? 'Not saved' : 'Saving')}
 										</NavState>
 									</>
 								),
@@ -469,7 +469,7 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 									<Glyph name="trash" size={18} />
 								</RowIcon>
 							}
-							title={t(locale, 'Delete note…')}
+							title={t(locale, 'Delete note')}
 							danger
 							data={{ noteDelete: '' }}
 							onClick={() => openSheet({ kind: 'note-delete' })}

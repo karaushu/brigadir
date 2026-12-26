@@ -10,7 +10,7 @@ export type MentionGroup = {
 	label: string;
 	items: readonly MentionGroupItem[];
 	/** In `All` the group's rows stand above the other groups (spec/composer#mention-menu: agent templates once a query is typed). */ lead?: boolean;
-	/** The name of the wait while the group loads, e.g. `Searching…`: skeleton rows show it (spec/appearance#loading). */ status?:
+	/** The name of the wait while the group loads, e.g. `Searching`: skeleton rows show it (spec/appearance#loading). */ status?:
 		string | null;
 };
 export type MentionTab = { id: string; label: string; count: number };

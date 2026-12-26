@@ -45,7 +45,7 @@ export function CommitStrip({
 	task: AgentTask;
 	locale: Locale;
 	/** The picker's text: `Current snapshot · 14` / `Saved snapshots · 14`. */ snapshot: string;
-	/** The picker's text when even a folded `Review…` leaves it no room: `#14`. */ snapshotShort: string;
+	/** The picker's text when even a folded `Review` leaves it no room: `#14`. */ snapshotShort: string;
 	range: { base: number; current: number } | null;
 	timeline: TimelineEntry[];
 	onRange(value: { base: number; current: number } | null): void;
@@ -62,7 +62,7 @@ export function CommitStrip({
 		mounted = useRef(true),
 		readFailed = useRef(false);
 	// spec/git#conflicts: while a merge or rebase stopped in a repo of the task, the row steps aside: the Changes banner
-	// («N conflicts · Resolve…», then «Conflicts resolved · Continue…») leads, and Continue in the dialog commits the merge.
+	// («N conflicts · Resolve», then «Conflicts resolved · Continue») leads, and Continue in the dialog commits the merge.
 	const [merging, setMerging] = useState(false);
 
 	const refresh = useCallback(async () => {
@@ -194,7 +194,7 @@ export function CommitStrip({
 					</>
 				)
 			) : null;
-	// spec/git#commit-strip: the row fits in steps, each taken only when the one before overflows — `Review…` folds to its glyph,
+	// spec/git#commit-strip: the row fits in steps, each taken only when the one before overflows — `Review` folds to its glyph,
 	// then the snapshot picker shows its short text; until the last step the picker does not shrink (`data-fit`).
 	const fold = useFitRow([locale, snapshot, additions, deletions, total, active, running]),
 		short = useFitRow([
@@ -273,7 +273,7 @@ export function CommitStrip({
 							className={styles.counts}
 							split
 						/>
-						{/* spec/reviews#surfaces: `Review…` beside Commit, with the review's state. */}
+						{/* spec/reviews#surfaces: `Review` beside Commit, with the review's state. */}
 						<ReviewButton task={task} locale={locale} compact={folded} />
 						{/* While the dialog's commits run (it may be hidden), the button keeps its width, a spinner in place of the name. */}
 						<Button
@@ -281,9 +281,11 @@ export function CommitStrip({
 							className={styles.open}
 							data-busy={running || undefined}
 							aria-disabled={running || undefined}
-							aria-label={running ? t(locale, 'Committing…') : undefined}
+							aria-label={running ? t(locale, 'Committing') : undefined}
 							title={
-								!running && key ? `${t(locale, 'Commit…')} · ${formatAccelerator(key)}` : undefined
+								!running && key
+									? `${t(locale, 'Commit (action)')} · ${formatAccelerator(key)}`
+									: undefined
 							}
 							onClick={() => {
 								if (!running) openCommitDialog(task);
@@ -306,7 +308,7 @@ export function CommitStrip({
 						{push}
 					</>
 				)}
-				{/* spec/reviews#surfaces: with everything committed `Review…` stays — the review reads the task's changes, not the uncommitted ones. */}
+				{/* spec/reviews#surfaces: with everything committed `Review` stays — the review reads the task's changes, not the uncommitted ones. */}
 				{active && !files.length && <ReviewButton task={task} locale={locale} compact={folded} />}
 			</div>
 		</section>

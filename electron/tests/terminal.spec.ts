@@ -368,7 +368,7 @@ test('a project without a task opens the console of its main tree (spec/tasks#qu
 		await page.locator('[data-switch="panel"]').click();
 		await expect(page.locator('[data-task-right]')).toBeVisible();
 		await expect(empty).toBeVisible();
-		// «New file…» runs the menu's command: the New file popover.
+		// «New file» runs the menu's command: the New file popover.
 		await actions.first().click();
 		await expect(page.locator('[data-new-file]')).toBeVisible();
 		await page.keyboard.press('Escape');

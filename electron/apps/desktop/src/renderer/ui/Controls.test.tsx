@@ -77,7 +77,7 @@ it('IconButton is a ghost square unless a shape is asked for, and keeps its acce
 
 it('IconButton «lost» turns its glyph into a spinner, hides the dot and keeps the hint (spec/remote-access-and-mobile#remote-button)', () => {
 	const lost = renderToStaticMarkup(
-		<IconButton label="Remote machine studio" hint="Reconnecting…" dot="var(--green)" lost>
+		<IconButton label="Remote machine studio" hint="Reconnecting" dot="var(--green)" lost>
 			<b>glyph</b>
 		</IconButton>
 	);
@@ -86,7 +86,7 @@ it('IconButton «lost» turns its glyph into a spinner, hides the dot and keeps 
 	expect(attrs(lost)).toMatchObject({ lost: 'true', dot: 'false' });
 	expect(lost).toContain('aria-disabled="true"');
 	expect(lost).not.toContain('disabled=""');
-	expect(lost).toContain('title="Reconnecting…"');
+	expect(lost).toContain('title="Reconnecting"');
 	const live = renderToStaticMarkup(
 		<IconButton label="Remote" dot="var(--green)">
 			<b>glyph</b>

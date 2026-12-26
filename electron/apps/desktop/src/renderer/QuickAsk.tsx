@@ -421,8 +421,8 @@ export function QuickAskPopover({
 									aria-label={t(locale, 'Question to the agent')}
 									placeholder={
 										sameChoice
-											? t(locale, 'Ask more…')
-											: t(locale, 'Ask {agent}…').replace('{agent}', providerName(pick.provider))
+											? t(locale, 'Ask more')
+											: t(locale, 'Ask {agent}').replace('{agent}', providerName(pick.provider))
 									}
 									maxLength={4000}
 									value={draft}

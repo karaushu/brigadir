@@ -36,7 +36,7 @@ export function AutonomyFace({
 /**
  * spec/autonomy#tile, spec/sidebar#rail-foot: the rail-foot tile `Autonomy`, above `Talk to Brigadir` — the `gauge` at the global level
  * (Off: `--fg2`, no filled arc; a level above Off: the text colour with the accent arc). A click opens the level popover from the foot:
- * one list of the levels (Custom once the table exists), a pick applies at once — to running tasks too — and closes it; `Customize…`
+ * one list of the levels (Custom once the table exists), a pick applies at once — to running tasks too — and closes it; `Customize`
  * opens Settings ▸ Autonomy.
  */
 export function AutonomyTile({ locale, onCustomize }: { locale: Locale; onCustomize(): void }) {
@@ -111,7 +111,7 @@ export function AutonomyTile({ locale, onCustomize }: { locale: Locale; onCustom
 							close();
 							onCustomize();
 						}}>
-						{t(locale, 'Customize…')}
+						{t(locale, 'Customize')}
 					</Button>
 				</div>
 			</Popover>

@@ -75,7 +75,7 @@ export function RelayChips({
 							{t(locale, 'Task summary')}
 							<small>
 								{pending
-									? t(locale, 'Generating summary…')
+									? t(locale, 'Generating summary')
 									: `≈ ${formatTokenCount(estimatedTokens(summary ?? ''))}`}
 							</small>
 						</Button>
@@ -162,7 +162,7 @@ export function RelayChips({
 								t(
 									locale,
 									pending
-										? 'Generating summary…'
+										? 'Generating summary'
 										: 'The summary could not be generated. You can start without it.'
 								))
 							: diff}

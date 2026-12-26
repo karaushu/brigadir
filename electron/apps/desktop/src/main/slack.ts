@@ -956,7 +956,7 @@ export class Slack {
 		this.threads.set(key, thread);
 		this.threadWrite = this.threadWrite.then(() => this.saveThreads()).catch(() => {});
 	}
-	/** `Connect` and `Replace token…`: the token is sealed only after Slack accepted it. */
+	/** `Connect` and `Replace token`: the token is sealed only after Slack accepted it. */
 	async setToken(value: string): Promise<SlackState> {
 		const token = value.trim();
 		if (!isBotToken(token))

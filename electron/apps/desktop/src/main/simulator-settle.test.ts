@@ -80,7 +80,7 @@ const ui = (...labels: string[]): SimulatorUi => ({
 });
 it('simulator_wait reads again when the screen changes and answers with what it found (spec/browser-and-simulator#sim-wait)', async () => {
 	const watch = new ScreenWatch('ios');
-	let screen = ui('Order #4821', 'Saving…');
+	let screen = ui('Order #4821', 'Saving');
 	const read = vi.fn(async () => screen);
 	setTimeout(() => {
 		screen = ui('Order #4821', 'Saved');

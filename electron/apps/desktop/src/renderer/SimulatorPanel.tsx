@@ -463,9 +463,7 @@ export function SimulatorPanel({ task, locale }: { task: AgentTask; locale: Loca
 				) : state.status === 'booting' ? (
 					<div className={styles.empty} role="status">
 						<span className={styles.spinner} />
-						<span>
-							{t(locale, '{device} is starting…').replace('{device}', device?.name ?? '')}
-						</span>
+						<span>{t(locale, '{device} is starting').replace('{device}', device?.name ?? '')}</span>
 						{/* spec/browser-and-simulator#sim-cap: a boot that waits at the gate says why. */}
 						{picker?.waitReason && (
 							<span data-tone={picker.waitReason.tone} className={styles.gate}>
@@ -612,7 +610,7 @@ export function SimulatorPanel({ task, locale }: { task: AgentTask; locale: Loca
 								dispatchEvent(new CustomEvent('brigadir:search', { detail: 'commands' }))
 							}>
 							<Glyph name="command-play" size={12} />
-							{t(locale, 'Commands…')}
+							{t(locale, 'Commands')}
 						</Button>
 					)}
 				</div>

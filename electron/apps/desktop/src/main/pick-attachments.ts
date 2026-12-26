@@ -187,7 +187,7 @@ export function thumbnailPng(png: Buffer): Buffer {
 		.toPNG();
 }
 
-/** spec/tasks#backlog-edit: «Description from a .md file…» — the text of one Markdown file the person picked, pasted into the description once. */
+/** spec/tasks#backlog-edit: «Description from a .md file» — the text of one Markdown file the person picked, pasted into the description once. */
 export async function readMarkdown(path: string): Promise<{ name: string; text: string }> {
 	const file = await open(path, 'r');
 	try {

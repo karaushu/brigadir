@@ -82,7 +82,7 @@ export function PRAgentColumn({
 				<span className={s.space} />
 				{agent && agent.status !== 'backlog' && open && !busyStatuses.includes(agent.status) && (
 					<Button data-pr-review-again onClick={review}>
-						{t(locale, draft.agentReview?.head ? 'Review again' : 'Review with an agent…')}
+						{t(locale, draft.agentReview?.head ? 'Review again' : 'Review with an agent')}
 					</Button>
 				)}
 				{agent && (
@@ -105,7 +105,7 @@ export function PRAgentColumn({
 							<MenuItem
 								disabled={busyStatuses.includes(agent.status)}
 								onSelect={() => setRestart(true)}>
-								{t(locale, 'Start with a new agent…')}
+								{t(locale, 'Start with a new agent')}
 							</MenuItem>
 						</MenuPopover>
 					</>
@@ -237,7 +237,7 @@ function Start({
 	};
 	// Prompts are English whatever the language (rule 12).
 	const actions: { id: string; glyph: GlyphName; label: MessageKey; run(): void }[] = [
-		{ id: 'review', glyph: 'review', label: 'Review this pull request…', run: review },
+		{ id: 'review', glyph: 'review', label: 'Review this pull request', run: review },
 		{
 			id: 'tests',
 			glyph: 'check-pass',
@@ -291,8 +291,8 @@ function Start({
 						ref={field}
 						className={s.field}
 						rows={text.includes('\n') ? 5 : 2}
-						aria-label={t(locale, 'Write to the agent…')}
-						placeholder={t(locale, 'Write to the agent…')}
+						aria-label={t(locale, 'Write to the agent (action)')}
+						placeholder={t(locale, 'Write to the agent (action)')}
 						value={text}
 						disabled={busy}
 						onChange={(event) => setText(event.target.value)}

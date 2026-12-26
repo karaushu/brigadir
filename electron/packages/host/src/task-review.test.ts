@@ -545,7 +545,7 @@ it('a plan reviewer reads the person’s answers to the plan after the task’s 
 	const { client } = await launchHost(store, task, ['normal', log]);
 	await client.command({ kind: 'prompt', text: 'plan' });
 	await presented(client, 1);
-	// Chat while the plan waits, then `Plan further…` on the next plan.
+	// Chat while the plan waits, then `Plan further` on the next plan.
 	await client.command({ kind: 'prompt', text: 'Is Safari 16 in scope?', steer: true });
 	await find(
 		client,

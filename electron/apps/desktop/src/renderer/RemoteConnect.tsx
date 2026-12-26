@@ -37,8 +37,8 @@ type Step =
 type Failure = Extract<RemoteConnectResult, { ok: false }> & { at: number };
 
 /**
- * spec/remote-access-and-mobile#architecture, spec/remote-access-and-mobile#module-and-settings: `File ▸ Connect…` — the paired machines, a password in the
- * chosen row, and `New machine…` to pair one: machines heard on the LAN or an address typed in, then the code in 8 cells.
+ * spec/remote-access-and-mobile#architecture, spec/remote-access-and-mobile#module-and-settings: `File ▸ Connect` — the paired machines, a password in the
+ * chosen row, and `New machine` to pair one: machines heard on the LAN or an address typed in, then the code in 8 cells.
  */
 export function RemoteConnect({
 	locale,
@@ -50,7 +50,7 @@ export function RemoteConnect({
 	close(): void;
 	/** spec/remote-access-and-mobile#remote-button: opened on this machine — its row selected, the password open. */ machine?:
 		string | undefined;
-	/** spec/remote-access-and-mobile#remote-button: opened on `New machine…`. */ pair?:
+	/** spec/remote-access-and-mobile#remote-button: opened on `New machine`. */ pair?:
 		boolean | undefined;
 }) {
 	const [step, setStep] = useState<Step>({ kind: initialPair ? 'new' : 'list' }),
@@ -451,7 +451,7 @@ function MachineList({
 			})}
 			<MachineRow
 				add
-				name={t(locale, 'New machine…')}
+				name={t(locale, 'New machine')}
 				line={t(locale, 'Pair with a code the working machine shows')}
 				onClick={pair}
 				data-remote-new
@@ -642,7 +642,7 @@ function PasswordBlock({
 						</span>
 					)}
 					{busy
-						? t(locale, 'Connecting…')
+						? t(locale, 'Connecting')
 						: wait > 0
 							? fill(locale, '{seconds} s', { seconds: wait })
 							: t(locale, 'Connect')}
@@ -655,7 +655,7 @@ function PasswordBlock({
 								network: remoteNetworkName(machine.addresses[0].network),
 								address: machine.addresses[0].address,
 							})
-						: t(locale, 'Connecting…')
+						: t(locale, 'Connecting')
 					: wrong && failure?.reason === 'password'
 						? fill(locale, 'Wrong password. Next try in {seconds} s.', {
 								seconds: Math.ceil((failure.retryAfterMs ?? 0) / 1000),
@@ -727,7 +727,7 @@ function NewMachine({
 				<MachineRow
 					add
 					glyph="search"
-					name={t(locale, 'Enter an address…')}
+					name={t(locale, 'Enter an address')}
 					line={t(locale, 'Tailscale or IP, if the machine is not on the list')}
 					onClick={address}
 					data-remote-address
@@ -1095,7 +1095,7 @@ function PairedStep({
 					data-remote-password
 				/>
 				<Button appearance="primary" disabled={busy || !password} onClick={go}>
-					{busy ? t(locale, 'Connecting…') : t(locale, 'Connect')}
+					{busy ? t(locale, 'Connecting') : t(locale, 'Connect')}
 				</Button>
 			</div>
 			{failure && (

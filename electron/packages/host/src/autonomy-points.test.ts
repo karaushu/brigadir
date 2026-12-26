@@ -367,7 +367,7 @@ describe('plan approval at Full (spec/autonomy#plan)', () => {
 		expect(h.calls.approved).toEqual([]);
 		expect(h.decided()).toEqual([]);
 	});
-	it('a plan presented after the person’s Plan further… is a new presentation: approved once its review passes', async () => {
+	it('a plan presented after the person’s Plan further is a new presentation: approved once its review passes', async () => {
 		const h = await harness({ level: 'full' });
 		await h.present('plan-1');
 		await h.emit({ kind: 'permission.resolved', id: 'plan-1', optionId: 'reject' });

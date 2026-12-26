@@ -22,7 +22,7 @@ return when it is switched on.
   [`Today`](#todo-today), then lists grouped like notes in the [section list](sidebar.md#section-list) — `No project` first, then each project with
   lists, each group folding by its heading. Row: the `todo` tile, the list name (`Untitled list` when empty), an amber dot
   while a reminder in it is due, second line `3 of 8 done` (`Empty` with no items, `All done`
-  when every item is done). Context menu: `Rename…`, `Move to project…`, `Delete…` (`Delete the list?`, «The list and
+  when every item is done). Context menu: `Rename`, `Move to project`, `Delete` (`Delete the list?`, «The list and
   its items are deleted.»). ↑↓/↩.
 - **Its screen** (the main area): the open list under a [screen head](appearance.md#screen-head) — the list's name (click to
   rename), under it the project (click to choose another) and `3 of 8 done`, and `…` at the end. Then a 760 px column: the
@@ -56,7 +56,7 @@ A bot suggestion adds the title and evidence to the project’s Inbox, creating 
 item and Undo removes only the item added by the suggestion.
 
 - **Row**: a checkbox, the title 13.5 / 500, the source chip, and at the row's end the reminder's chip. On hover `Edit
-  to-do`, `Remind Me…` (not on a done item) and `…` stand before that chip. When the item has a description, a chevron stands right after the title. The title
+  to-do`, `Remind Me` (not on a done item) and `…` stand before that chip. When the item has a description, a chevron stands right after the title. The title
   (with its chevron) folds and unfolds the description; the chevron turns 90° with the disclosure motion. A new item
   with a description starts unfolded; the fold state is kept per item. A web address in the title is a link, by the
   same rule as in the chat ([chat#web-links](chat.md#web-links)): a click on it opens the address in the system browser
@@ -70,7 +70,7 @@ item and Undo removes only the item added by the suggestion.
 - **Context menu** (and `…` on hover): `Edit`, `Make a task` (the launch sheet with the title as the task title, the
   description as the prompt and the list's project; a list without a project asks which project, as a note does; the
   to-do is then [linked with the task](#todo-task)),
-  `Move to list…` (to the top of that list), `Delete`.
+  `Move to list` (to the top of that list), `Delete`.
 - **Order and keys**: drag by the row (the handle appears on hover) or `⌥⌘↑` / `⌥⌘↓`; ↑↓ select, `Space` toggles done,
   `→` / `←` unfold and fold, `↩` edits, `R` sets a [reminder](#todo-reminder), `⌫` deletes (undo with `⌘Z` while the
   list is open), `⌘N` focuses `Add a to-do`.
@@ -103,10 +103,10 @@ set up, sends a Slack message. It can also wait [for an event](#todo-event) inst
 to-do, not a separate object; [`Today`](#todo-today) shows the to-dos that have one.
 
 - **Setting one**: the item's menu (and `…`) gets `Remind Me` ▸ `In 1 hour`, `Later today · 17:00` (before 16:00),
-  `Tomorrow · 9:00`, `Monday · 9:00`, `Custom…`; an item with a reminder adds `Edit Reminder…` and `Remove Reminder`.
-  `R` on a selected item opens `Custom…` (`Edit ▸ Remind Me…` while Todo is open, as the list's other keys are). The pick shows the toast
+  `Tomorrow · 9:00`, `Monday · 9:00`, `Custom`; an item with a reminder adds `Edit Reminder` and `Remove Reminder`.
+  `R` on a selected item opens `Custom` (`Edit ▸ Remind Me` while Todo is open, as the list's other keys are). The pick shows the toast
   `Reminder set · Tomorrow 9:00`.
-- **`Custom…`** (shared `ui/Popover` at the row, header `Reminder` with `PopupClose`): the segments `At a time` and
+- **`Custom`** (shared `ui/Popover` at the row, header `Reminder` with `PopupClose`): the segments `At a time` and
   [`On an event`](#todo-event). At a time: the date (the calendar of
   Snooze) and the time (`HH:MM`, 5-minute steps, typing any minute allowed); `Repeat` — `Never`, `Every day`,
   `Weekdays`, `Every week`, `Every month`; `Sound` — the dropdown of the [installed sounds](notifications-slack-notes-and-schedules.md#sounds),
@@ -116,7 +116,7 @@ to-do, not a separate object; [`Today`](#todo-today) shows the to-dos that have 
 - **Chip** at the row's end: the `clock` glyph (`schedule` for a repeating one) and the time — `17:00` today,
   `Tomorrow 9:00`, `Mon 9:00` within the week, `Dec 12, 9:00` later; a repeating one `Every day 9:00`, `Weekdays
 9:00`, `Every Mon 9:00`, `Every month, 12th 9:00`; a sound other than the default adds the `bell` glyph. A click
-  opens `Custom…`. A reminder that has gone off and is not done is **due**: the chip turns amber and reads `Due ·
+  opens `Custom`. A reminder that has gone off and is not done is **due**: the chip turns amber and reads `Due ·
 17:00`; the list's row in the sidebar gets an amber dot, and the `Todo` rail tile gets one while any item is due.
 - **When it goes off**:
   - a system banner — title the to-do's title, body `<list> · <project>` (`<list>` without a project), actions
@@ -131,7 +131,7 @@ to-do, not a separate object; [`Today`](#todo-today) shows the to-dos that have 
 - **Done and snooze**: checking a due or waiting item clears its reminder; unchecking does not bring it back. A
   repeating item does not go to `Done`: the check strikes it for 1 s, records `doneAt`, unchecks it and moves the
   reminder to its next time, with the toast `Next · Tomorrow 9:00` and `Undo`. `Snooze` (banner, Slack, or the item's
-  menu while due: `Snooze` ▸ `10 minutes`, `1 hour`, `Tomorrow · 9:00`, `Custom…`) moves this one time only; a
+  menu while due: `Snooze` ▸ `10 minutes`, `1 hour`, `Tomorrow · 9:00`, `Custom`) moves this one time only; a
   repeating reminder then keeps its rule.
 - **Timer**: main keeps one `setTimeout` to the nearest reminder of all lists (capped at 1 h, ≥ 1 s), passing on
   start, on `powerMonitor` `resume` and `unlock-screen`, on any list change and when the module is switched on, as
@@ -151,7 +151,7 @@ to-do, not a separate object; [`Today`](#todo-today) shows the to-dos that have 
 
 A to-do can wait for something to happen in place of a time: `A PR is merged`, `A task is completed` or `CI fails`.
 
-- **Setting one**: `Custom…` ▸ `On an event`: `Event`, then `Task or PR` (`Task` for a completed task), then `Sound`. The
+- **Setting one**: `Custom` ▸ `On an event`: `Event`, then `Task or PR` (`Task` for a completed task), then `Sound`. The
   list has the open tasks and the open pull requests, those of the list's project alone when it has one. A task
   stands for its pull requests, also ones it opens later. With the Pull requests module off only `A task is completed` is
   offered. A time and an event replace each other.
@@ -258,7 +258,7 @@ a reply goes back from here. It reads Slack as the person, so it needs the perso
   [waits an answer for](notifications-slack-notes-and-schedules.md#slack-dm-wait) is taken by that wait and is never
   kept here, whatever it mentions.
 - **Your account**: section of the [Slack settings popup](notifications-slack-notes-and-schedules.md#slack-bot) —
-  `User token` (field, `Connect`); connected: the person's name · team, `Disconnect`, `Replace token…`, the missing
+  `User token` (field, `Connect`); connected: the person's name · team, `Disconnect`, `Replace token`, the missing
   scopes or `Slack refused the token · <code>`; and the switch `Count @here and @channel` (`settings.json`
   `slack.countHere`, off). The Brigadir chat asks for the token with `secret_request {kind: "slackUserToken"}`.
   IPC: `slack:user-connect`, `slack:user-disconnect`; `SlackState.account` carries the state, never the token.
@@ -341,7 +341,7 @@ all.
   first line; in `Done` it is `Undo Done` (glyph `undo`); an archive month's rows have none. A click is `E` on that row:
   the toast `Marked done` with `Undo`, and the next row of the same group opens when this one was open.
 - **A row's menu** (native): `Done` (`Undo Done` in `Done`); `Snooze` ▸ `Later today · 17:00` (before 16:00),
-  `Tomorrow · 9:00`, `Monday · 9:00`, `Pick a date…` (the calendar at the row), or `Wake up` for a snoozed row;
+  `Tomorrow · 9:00`, `Monday · 9:00`, `Pick a date` (the calendar at the row), or `Wake up` for a snoozed row;
   `Mark as read` / `Mark as unread`; `Add to Todo` (`Open in Todo` once added; neither with the Todo module off); [`Make a task`](#slack-inbox-to-task); `Open in
 Slack`; `Mark Olena as VIP` / `Remove Olena from VIP` for its newest author. An archive month's row: `Add to Todo`,
   `Make a task` and `Open in Slack`. The menu shows the keys `E`, `T` and `⇧⌘U` beside their items.
@@ -395,7 +395,7 @@ date…` (the calendar, 9:00 of that day). The toast `Snoozed till tomorrow 9:00
 
 ### Reply
 
-- The reader of a conversation ends with the reply field `Reply to Olena…` (`Reply in thread…` for a thread) and
+- The reader of a conversation ends with the reply field `Reply to Olena` (`Reply in thread` for a thread) and
   `Send` with `⌘↩`. It sends as the person (`chat.postMessage` with the user token) into the DM or the thread; the
   message shows at once in the accent bubble, and the conversation moves on as the folders say (the toast
   `Sent · moved to Waiting on them` names the folder; `Undo` deletes the message from Slack with `chat.delete` while
@@ -452,7 +452,7 @@ todo: {title, description} | null, list}` out, `open` being `you`, `them` or `no
 - The message text goes to the agent's provider; it is kept only in `~/.brigadir/slack-inbox/`.
 - The quota check of Helper calls applies; with no quota the list keeps working and the summary shows
   `Summary not made: the agent is out of quota.` with `Retry` (a call that gave nothing usable: `Could not make the
-summary.`). While one is made: `Making the summary…`. `Refresh` also calls again for conversations the agent missed.
+summary.`). While one is made: `Making the summary`. `Refresh` also calls again for conversations the agent missed.
 
 <a id="slack-inbox-to-task"></a>
 

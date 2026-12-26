@@ -15,7 +15,7 @@ export function agentStatus(
 	if (!agent)
 		return options.failed && !options.checking
 			? { state: 'failed', text: t(locale, 'Not checked') }
-			: { state: 'checking', text: t(locale, 'Looking…') };
+			: { state: 'checking', text: t(locale, 'Looking') };
 	if (!agent.found) return { state: 'missing', text: t(locale, 'Not found on this Mac') };
 	if (agent.signIn === 'signed-out' || agent.signIn === 'expired')
 		return {
@@ -23,7 +23,7 @@ export function agentStatus(
 			text: t(
 				locale,
 				options.waiting
-					? 'Waiting for the sign-in in the browser…'
+					? 'Waiting for the sign-in in the browser'
 					: agent.signIn === 'expired'
 						? 'Sign-in expired'
 						: 'Found. You need to sign in.'

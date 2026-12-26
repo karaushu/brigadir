@@ -334,7 +334,7 @@ test('Files preserves pointer selection and parked scroll; keyboard reveals only
 				return row.top >= view.top && row.bottom <= view.bottom;
 			});
 		expect(await visible()).toBe(true);
-		// spec/task-window#repo-line: the repo root is the list's first row, so Home lands on it; End above skips «Add folder…».
+		// spec/task-window#repo-line: the repo root is the list's first row, so Home lands on it; End above skips «Add folder».
 		await item('zzz149.txt').press('Home');
 		await expect(item('Scroll fixture')).toBeFocused();
 		expect(await scroll()).toBe(0);
@@ -422,7 +422,7 @@ test('The project screen opens the main tree, and Files deletes a file or folder
 		await expect(item('a.ts')).toHaveCount(0);
 		await expect(item('b.ts')).toBeFocused();
 		await expect(item('b.ts')).toHaveAttribute('aria-selected', 'true');
-		// File ▸ Delete… acts on the focused row of the tree, a folder with everything in it.
+		// File ▸ Delete acts on the focused row of the tree, a folder with everything in it.
 		await item('old').focus();
 		await expect
 			.poll(() =>

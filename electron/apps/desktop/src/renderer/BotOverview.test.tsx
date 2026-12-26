@@ -339,7 +339,7 @@ it('shows suggestions on both surfaces, hides Todo actions when off and excludes
 	expect(both.split(`<time dateTime="${at}">${date}</time>`)).toHaveLength(3);
 	expect(both).toContain(`Choice · ${row.evidence} · ${date}`);
 	expect(html(false, 'Test')).not.toContain('Add to Todo');
-	expect(html(false, 'fix rounding').match(/Start task…/g)).toHaveLength(1);
+	expect(html(false, 'fix rounding').match(/Start task/g)).toHaveLength(1);
 });
 it('aggregates only the affected bots in the offline banner', () => {
 	const gap = {

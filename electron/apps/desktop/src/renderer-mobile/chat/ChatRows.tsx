@@ -334,9 +334,7 @@ export function renderChatRow(row: ChatRow, locale: Locale, actions: ChatActions
 				<div className={s.user} data-user-message data-held={row.waiting || undefined}>
 					{!row.waiting && <MessageTime at={row.startedAt} />}
 					{promptDisplayText(row.text, row.attachments ?? [])}
-					{row.waiting && (
-						<small className={s.held}>{t(locale, 'Sending at the next step…')}</small>
-					)}
+					{row.waiting && <small className={s.held}>{t(locale, 'Sending at the next step')}</small>}
 				</div>
 			);
 		case 'day':

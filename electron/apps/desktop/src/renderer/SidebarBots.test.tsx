@@ -123,7 +123,7 @@ describe('the Bots list (spec/bots#sidebar)', () => {
 	it('has the filter and the New bot button', () => {
 		const html = render([brigadir()]);
 		expect(html).toContain('Filter bots and chats');
-		expect(html).toContain('aria-label="New bot…"');
+		expect(html).toContain('aria-label="New bot"');
 	});
 	it('names each bot, Brigadir first, with the latest chat title or `No chats yet`', () => {
 		const html = render([

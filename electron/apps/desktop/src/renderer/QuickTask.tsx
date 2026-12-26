@@ -161,7 +161,7 @@ export function QuickTask({
 						variant="ghost"
 						disabled={busy}
 						onClick={() => more({ ...request, title, prompt: text, context })}>
-						{t(locale, 'More options…')}
+						{t(locale, 'More options')}
 					</Button>
 					<span className={styles.space} />
 					<span className={styles.enter} aria-hidden="true">
@@ -173,7 +173,7 @@ export function QuickTask({
 						onClick={() => {
 							void start();
 						}}>
-						{t(locale, busy ? 'Working…' : 'Start')}
+						{t(locale, busy ? 'Working (action)' : 'Start')}
 					</Button>
 				</>
 			}>
@@ -286,7 +286,7 @@ export function QuickTaskBar({
 		<button type="button" className={styles.bar} data-quick-task-bar onClick={open}>
 			<Glyph name="generate" size={13} />
 			<span className={styles.placeholder}>
-				{t(locale, 'New quick task in {branch}…').replace('{branch}', branch ?? 'main')}
+				{t(locale, 'New quick task in {branch}').replace('{branch}', branch ?? 'main')}
 			</span>
 			{branch && (
 				<span className={styles.barChip}>

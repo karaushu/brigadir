@@ -133,6 +133,7 @@ export function Rows<T extends { id: string }>({
 	maxHeight,
 	onInteract,
 	searchText,
+	find,
 	onSearchOpen,
 	locale = 'en',
 	aside,
@@ -155,6 +156,8 @@ export function Rows<T extends { id: string }>({
 	maxHeight?: number;
 	onInteract?: () => void;
 	searchText?: (row: T) => string;
+	/** spec/chat#find-in-view: opens the search with this query, on its last match; `taken` is called once it did. */
+	find?: { query: string; taken(): void } | undefined;
 	onSearchOpen?: () => void;
 	locale?: Locale;
 	aside?: ((nav: RowsNav) => ReactNode) | undefined;
@@ -190,6 +193,10 @@ export function Rows<T extends { id: string }>({
 	}, [rows, query, searchText, searching]);
 	const index = Math.min(match, Math.max(0, matches.length - 1)),
 		targetId = searching && query ? matches[index] : externalTarget;
+	// «The last match» is a place in the list as it was found: rows that stream in later do not move it.
+	useEffect(() => {
+		if (match === Infinity && matches.length) setMatch(matches.length - 1);
+	}, [match, matches]);
 	const move = (delta: number) =>
 		setMatch((index + delta + matches.length) % Math.max(1, matches.length));
 	// Canvas v3 2.1: the found words are marked in the rows on screen, after every render (scrolling mounts new rows).
@@ -235,6 +242,13 @@ export function Rows<T extends { id: string }>({
 			searchInput.current?.select();
 		});
 	}, [searchText, onSearchOpen]);
+	useEffect(() => {
+		if (!find) return;
+		setQuery(find.query);
+		setMatch(Infinity);
+		setSearching(true);
+		find.taken();
+	}, [find]);
 	const viewport = useRef<HTMLDivElement>(null);
 	const sizes = useRef(position?.sizes ?? new Map<string, number>());
 	const follow = useRef(position?.follow ?? followOutput);

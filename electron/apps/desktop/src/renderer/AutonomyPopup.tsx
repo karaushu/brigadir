@@ -19,6 +19,7 @@ export function AutonomyPopup({
 	global,
 	noGit,
 	disabled = false,
+	project = false,
 	onChange,
 }: {
 	locale: Locale;
@@ -26,6 +27,7 @@ export function AutonomyPopup({
 	global: Pick<AutonomySettings, 'level' | 'custom'>;
 	/** spec/autonomy#worktree: no git repository, so a level that needs a worktree cannot be chosen. */ noGit: boolean;
 	disabled?: boolean;
+	/** spec/autonomy#project-level: the level of a project, not of a task: its first item is `As for all projects`. */ project?: boolean;
 	onChange(level: AutonomyLevel | null): void;
 }) {
 	// spec/autonomy#worktree: the level the task gets — Custom before its table runs as Off, and without a git repository a level that
@@ -50,10 +52,10 @@ export function AutonomyPopup({
 				options={[
 					{
 						value: asInSettings,
-						label: t(locale, 'As in Settings · {level}').replace(
-							'{level}',
-							autonomyLevelName(locale, settingsLevel)
-						),
+						label: t(
+							locale,
+							project ? 'As for all projects · {level}' : 'As in Settings · {level}'
+						).replace('{level}', autonomyLevelName(locale, settingsLevel)),
 						icon: gauge(settingsLevel),
 					},
 					...autonomyChoices(global.custom).map((value) => ({

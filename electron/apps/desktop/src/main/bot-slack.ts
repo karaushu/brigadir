@@ -257,7 +257,7 @@ export class BotSlackConnection {
 						: listen?.state === 'on'
 							? 'Listening'
 							: listen?.state === 'connecting' || state?.state === 'checking'
-								? 'Connecting…'
+								? 'Connecting'
 								: 'Offline',
 			...(replace ? { replace } : {}),
 			...this.failure,

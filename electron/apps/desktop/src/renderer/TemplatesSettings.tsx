@@ -445,7 +445,7 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 										'Could not import the template.'
 									);
 								}}>
-								{t(locale, 'Import…')}
+								{t(locale, 'Import')}
 							</MenuItem>
 							{library?.hiddenCrews.length ? (
 								<>
@@ -500,7 +500,7 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 								{t(locale, 'Duplicate')}
 							</Button>
 							<Button disabled={disabled} onClick={exportSelected}>
-								{t(locale, 'Export…')}
+								{t(locale, 'Export')}
 							</Button>
 						</div>
 						<label className={styles.field} data-size="l">
@@ -745,10 +745,10 @@ export function TemplatesSettings({ locale, busy: outerBusy }: { locale: Locale;
 							<Button
 								disabled={disabled || crewIssues(crew, templateLookup(library.agents)).length > 0}
 								onClick={() => setEditing(crew)}>
-								{t(locale, 'Edit…')}
+								{t(locale, 'Edit (action)')}
 							</Button>
 							<Button disabled={disabled} onClick={exportSelected}>
-								{t(locale, 'Export…')}
+								{t(locale, 'Export')}
 							</Button>
 						</div>
 						<SettingsSection label={t(locale, 'Agents')}>

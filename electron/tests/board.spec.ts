@@ -457,7 +457,7 @@ test('edits a backlog task with a model and a pasted image, imports a .md descri
 		// «+» ▸ the .md description item puts the file's text in at the caret, once; the file is not attached.
 		await message.press('End');
 		await message.press('Enter');
-		await choose(app, 'Description from a .md file…');
+		await choose(app, 'Description from a .md file');
 		await sheet.getByRole('button', { name: 'Attach files', exact: true }).click();
 		await expect(message).toContainText('Routes and owners are in the notes.');
 		await expect(inline).toHaveCount(1);

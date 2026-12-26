@@ -15,7 +15,7 @@ export function MachineGlyph({
 	reach?: 'on' | 'off' | 'check' | undefined;
 	glyph?: 'machine' | 'laptop' | 'plus' | 'search';
 	tile?: boolean;
-	/** The plate of «no machines yet» and «New machine…». */ dashed?: boolean;
+	/** The plate of «no machines yet» and «New machine». */ dashed?: boolean;
 }) {
 	return (
 		<span

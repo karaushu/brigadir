@@ -150,7 +150,7 @@ export const PromptEditor = forwardRef<
 				id: 'files',
 				label: t(locale, 'Files'),
 				items: fileOptions.map(item),
-				status: files ? null : t(locale, 'Searching…'),
+				status: files ? null : t(locale, 'Searching'),
 			},
 			...(crew.length
 				? [{ id: 'crew', label: t(locale, 'Crew'), items: matchOptions(crew, query).map(item) }]

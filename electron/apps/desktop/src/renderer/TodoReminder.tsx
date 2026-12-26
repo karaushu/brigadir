@@ -238,7 +238,7 @@ export function ReminderPopover({
 									prs: { label: t(locale, 'Open pull requests') },
 								}}
 								disabled={!targets.length}
-								displayValue={target ? undefined : t(locale, 'Choose… (reminder)')}
+								displayValue={target ? undefined : t(locale, 'Choose (reminder)')}
 								menuWidth={320}
 								value={draft.target}
 								onChange={(value) => change({ target: value })}

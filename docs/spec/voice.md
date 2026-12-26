@@ -27,7 +27,7 @@ Related: the agent, its tools and its chats in [Settings, modules and onboarding
   | `Microphone` | `System default` and the input devices | `voice.microphone` (a device id, or null) |
 
 <a id="voice-sample"></a>
-- **A sample of the voice.** Choosing a voice in the list plays a sample at once: that voice says one short fixed sentence of Brigadir's in the interface language (`Hi, I'm Brigadir. This is how I sound.`). While it plays, the speaker button shows the level bars of the voice on its pressed fill (`Stop the sample`) and the row's caption is `Playing a sample…`; a click on the button stops it, and choosing another voice stops it and plays the new one. The button plays the chosen voice's sample again. A sample is a short session of that voice on the person's Codex account, so it counts toward the voice limit; it is not started while a voice session is live (the button is inactive then). When the sample cannot play, the caption says why in amber with the texts of [Problems](#voice-problems).
+- **A sample of the voice.** Choosing a voice in the list plays a sample at once: that voice says one short fixed sentence of Brigadir's in the interface language (`Hi, I'm Brigadir. This is how I sound.`). While it plays, the speaker button shows the level bars of the voice on its pressed fill (`Stop the sample`) and the row's caption is `Playing a sample`; a click on the button stops it, and choosing another voice stops it and plays the new one. The button plays the chosen voice's sample again. A sample is a short session of that voice on the person's Codex account, so it counts toward the voice limit; it is not started while a voice session is live (the button is inactive then). When the sample cannot play, the caption says why in amber with the texts of [Problems](#voice-problems).
 
 <a id="voice-start"></a>
 ## Ways in
@@ -88,7 +88,7 @@ From the top:
 
 | State | State row |
 | --- | --- |
-| `Connecting…` | flat grey bars, a spinner by the word; no line; the microphone button inactive; `End` works |
+| `Connecting` | flat grey bars, a spinner by the word; no line; the microphone button inactive; `End` works |
 | `Listening` | the bars follow the microphone (`--accent`); the line is empty, or what the person says as it is heard |
 | `Working` | a spinner by the word; the line names the running tool |
 | `Speaking` | the bars follow the voice (`--fg`); the line is what Brigadir says |
@@ -204,7 +204,7 @@ A problem ends the session and opens the popover (the tile's, or the circle's wh
 | Problem | Text | Action |
 | --- | --- | --- |
 | The system denies the microphone | `Microphone access is off` | `Open System Settings` |
-| Codex is not signed in, or the sign-in expired | `Codex sign-in needed` | `Sign in to Codex…` ([the same flow](agents-and-providers.md#sign-in-recovery)) |
+| Codex is not signed in, or the sign-in expired | `Codex sign-in needed` | `Sign in to Codex` ([the same flow](agents-and-providers.md#sign-in-recovery)) |
 | Codex has no voice for this account or version | `Voice is not available for this Codex account` | none |
 | The provider's voice limit | `Voice limit reached · resets in {time}` | none |
 | The connection drops | `Connection lost. Voice ended.` | `Retry` |

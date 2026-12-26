@@ -54,7 +54,7 @@ const dataUrl = (png: Uint8Array) =>
 		reader.readAsDataURL(new Blob([png as BlobPart], { type: 'image/png' }));
 	});
 /**
- * spec/bots#new-bot: `New bot…` — a sheet (780 wide, header 52, footer 56, a 248 px rail): the name and `Esc`
+ * spec/bots#new-bot: `New bot` — a sheet (780 wide, header 52, footer 56, a 248 px rail): the name and `Esc`
  * in the header; `Template`, `Instructions` and the template's triggers (off) on the left; `Icon`, `Projects`, `Agent`, `Permissions` and
  * `Slack` in the rail; `Cancel` · `Create bot`. Switching templates asks before it replaces edited instructions.
  */
@@ -326,7 +326,7 @@ export function NewBot({
 												</small>
 											)}
 											<Button ref={iconButton} onClick={() => setPicker(true)}>
-												{t(locale, 'Change…')}
+												{t(locale, 'Change')}
 											</Button>
 										</span>
 									</div>
@@ -368,14 +368,14 @@ export function NewBot({
 											size="s"
 											className={s.choose}
 											onClick={() => setChoosing(true)}>
-											{t(locale, 'Choose projects…')}
+											{t(locale, 'Choose projects')}
 										</Button>
 									)}
 									<MenuPopover
 										open={choosing}
 										onClose={() => setChoosing(false)}
 										anchor={projectButton}
-										label={t(locale, 'Choose projects…')}
+										label={t(locale, 'Choose projects')}
 										locale={locale}>
 										{projects.map((project, index) => (
 											<MenuItem

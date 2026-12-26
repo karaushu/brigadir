@@ -48,7 +48,7 @@ export type RemoteDialog = 'pair' | 'journal' | 'password';
 
 /**
  * spec/remote-access-and-mobile#module-and-settings: Settings ▸ Remote on the working machine — the switch (a password the first time), where the gateway
- * listens, the machine's name, `Change password…`, the devices with `Revoke` / `Unblock`, `Add device`, `Revoke all` and
+ * listens, the machine's name, `Change password`, the devices with `Revoke` / `Unblock`, `Add device`, `Revoke all` and
  * the log. Opened from a device it is read-only (`editable: false`, spec/remote-access-and-mobile#architecture).
  */
 export type RemotePart = 'this' | 'other';
@@ -359,7 +359,7 @@ function ThisMachine({
 				/>
 				<SettingsRow label={t(locale, 'Password')}>
 					<Button size="s" disabled={busy} onClick={() => setDialog('password')}>
-						{t(locale, 'Change password…')}
+						{t(locale, 'Change password')}
 					</Button>
 				</SettingsRow>
 			</SettingsSection>
@@ -528,7 +528,7 @@ function PeerRow({
 
 /**
  * spec/remote-access-and-mobile#remote-button (canvas WSetMachines…WSetForget): Settings ▸ Remote ▸ Connect to another — the paired machines with their
- * reach (checked while the part is open), `Connect` / `Show window`, `Forget` / `Disconnect`, `New machine…`.
+ * reach (checked while the part is open), `Connect` / `Show window`, `Forget` / `Disconnect`, `New machine`.
  */
 function OtherMachines({ locale }: { locale: Locale }) {
 	useEffect(() => watchRemoteMachines(), []);
@@ -550,7 +550,7 @@ function OtherMachines({ locale }: { locale: Locale }) {
 	const newMachine = (size: 's' | 'm') => (
 		<Button size={size} onClick={() => setConnect({ pair: true })} data-remote-new-machine>
 			<Glyph name="plus" size={14} />
-			{t(locale, 'New machine…')}
+			{t(locale, 'New machine')}
 		</Button>
 	);
 	return (

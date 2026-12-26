@@ -160,7 +160,7 @@ export async function connectDevice(
 	await remoteSettings.locator('[data-remote-add]').click();
 	const pairDialog = page.locator('[data-remote-pair]');
 	const code = (await pairDialog.locator('[data-remote-code]').getAttribute('data-remote-code'))!;
-	// spec/appearance#evolution-redesign: the device's access is off, so it has no Remote button; File ▸ Connect… opens the list «Connect».
+	// spec/appearance#evolution-redesign: the device's access is off, so it has no Remote button; File ▸ Connect opens the list «Connect».
 	await menuAction(device, 'connect');
 	const connect = client.locator('dialog[data-remote-connect]');
 	await connect.locator('[data-remote-new]').click();

@@ -50,7 +50,7 @@ test('host snapshots drive immutable diffs, explicit modes, draft parking and re
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, repo);
-		await page.getByRole('button', { name: 'Add a project…' }).click();
+		await page.getByRole('button', { name: 'Add a project' }).click();
 		await page.getByRole('button', { name: 'New task · repository' }).click();
 		await page.getByRole('textbox', { name: 'Message', exact: true }).fill('hello');
 		// spec/tasks#isolation: an Auto task in the GUI starts in a worktree; this test edits the project's own tree.

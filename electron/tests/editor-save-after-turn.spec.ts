@@ -50,7 +50,7 @@ test('Save during a turn waits for the turn to end and writes the text at ⌘S @
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, repo);
-		await page.getByRole('button', { name: 'Add a project…' }).click();
+		await page.getByRole('button', { name: 'Add a project' }).click();
 		await page.getByRole('button', { name: 'New task · repository' }).click();
 		const message = page.getByRole('textbox', { name: 'Message', exact: true });
 		await message.fill('hello');

@@ -123,7 +123,7 @@ export function MachineSheet({ locale, openTheme }: { locale: Locale; openTheme(
 		link === 'off'
 			? t(locale, 'Unavailable (machine)')
 			: link === 'connecting'
-				? t(locale, 'Connecting…')
+				? t(locale, 'Connecting')
 				: t(locale, 'Connected');
 	return (
 		<Sheet

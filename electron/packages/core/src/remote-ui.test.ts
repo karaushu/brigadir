@@ -84,7 +84,7 @@ describe('what a device shows for the working machine (spec/remote-access-and-mo
 			kind: 'box',
 			id: 1,
 			type: 'warning',
-			message: 'Delete task… Fix',
+			message: 'Delete task Fix',
 			detail: 'Local history will move to Trash.',
 			buttons: ['Cancel', 'Delete task'],
 			defaultId: 0,

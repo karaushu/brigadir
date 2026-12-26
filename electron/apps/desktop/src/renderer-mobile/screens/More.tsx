@@ -49,7 +49,7 @@ export function MoreScreen({ locale }: { locale: Locale }) {
 		link === 'off'
 			? t(locale, 'Unavailable (machine)')
 			: link === 'connecting'
-				? t(locale, 'Connecting…')
+				? t(locale, 'Connecting')
 				: [sectionCount(locale, 'agent', agents), ...limits].join(' · ');
 	/** The project's own files are its main tree: main makes the hidden record the reads go by. */
 	const files = async (project: Project) => {

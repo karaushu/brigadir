@@ -22,7 +22,7 @@ type State = {
 	control: RemoteControl | null;
 	session: RemoteSession | null;
 	epoch: number;
-	/** spec/remote-access-and-mobile#remote-button: the window chip is in the bar, and how many times File ▸ Connect… (⌥⌘O) asked it to open its menu. */
+	/** spec/remote-access-and-mobile#remote-button: the window chip is in the bar, and how many times File ▸ Connect (⌥⌘O) asked it to open its menu. */
 	chipShown: boolean;
 	chipAsked: number;
 };
@@ -34,7 +34,7 @@ export const useRemote = create<State>(() => ({
 	chipShown: false,
 	chipAsked: 0,
 }));
-/** File ▸ Connect…: the chip's menu when the chip is shown; false — the caller opens the list «Connect» itself. */
+/** File ▸ Connect: the chip's menu when the chip is shown; false — the caller opens the list «Connect» itself. */
 export function askRemoteChip(): boolean {
 	if (!useRemote.getState().chipShown) return false;
 	useRemote.setState((state) => ({ chipAsked: state.chipAsked + 1 }));

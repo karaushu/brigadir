@@ -146,7 +146,7 @@ export function TaskPanelBody({
 			<Glyph name="refresh" size={14} />
 		</IconButton>
 	);
-	// spec/appearance#evolution-redesign: each repo of the task is a root of Changes with its files under it; «Add folder…» ends the list.
+	// spec/appearance#evolution-redesign: each repo of the task is a root of Changes with its files under it; «Add folder» ends the list.
 	const repoScopes = repos?.data?.scopes;
 	const fileRows = useMemo(() => {
 		const rows: (

@@ -1,6 +1,7 @@
 import { watch, type FSWatcher } from 'node:fs';
 import {
 	autonomyAnswer,
+	autonomyInProject,
 	autonomyNeedsWorktree,
 	autonomyTable,
 	autonomyBrief,
@@ -33,11 +34,15 @@ import {
 } from '@brigadir/core';
 import { atomicJson, readDocument, safePath, type SessionStore } from '@brigadir/persistence';
 
-/** The host reads Settings ▸ Autonomy from `settings.json`'s `settings` object; a missing or broken file reads as the defaults. */
-export async function readAutonomySettings(root: string): Promise<AutonomySettings> {
+/** The host reads Settings ▸ Autonomy from `settings.json`'s `settings` object, with the level of its project (spec/autonomy#project-level); a missing or broken file reads as the defaults. */
+export async function readAutonomySettings(
+	root: string,
+	projectId?: string
+): Promise<AutonomySettings> {
 	try {
 		const doc = await readDocument(await safePath(root, 'settings.json'));
-		return autonomyOf(doc.settings);
+		const settings = autonomyOf(doc.settings);
+		return projectId ? autonomyInProject(settings, projectId) : settings;
 	} catch {
 		return autonomyOf(null);
 	}
@@ -180,7 +185,7 @@ export class AutonomyLife {
 		return run;
 	}
 	async start() {
-		this.settings = await readAutonomySettings(this.deps.root);
+		this.settings = await readAutonomySettings(this.deps.root, this.deps.key.projectId);
 		try {
 			const doc = await readDocument(
 				await safePath(await this.deps.store.taskDir(this.deps.key), 'autonomy.json')
@@ -296,11 +301,11 @@ export class AutonomyLife {
 			{ schemaVersion: 1, told: view }
 		);
 	}
-	/** spec/autonomy#change: a change of the global level reaches the task at once; one it follows gets the entry in its journal. */
+	/** spec/autonomy#change: a change of the global or the project's level reaches the task at once; one it follows gets the entry in its journal. */
 	private async reload() {
 		const before = this.settings,
 			table = this.table();
-		this.settings = await readAutonomySettings(this.deps.root);
+		this.settings = await readAutonomySettings(this.deps.root, this.deps.key.projectId);
 		if (
 			this.deps.eligible &&
 			!this.deps.stopping() &&

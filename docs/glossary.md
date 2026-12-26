@@ -59,11 +59,11 @@ Names" category of STE.
 | submodule | submodule | A git submodule. | «підмодуль» |
 | worktree | worktree | A git worktree that isolates a task. | «робоче дерево» (that is the git working tree) |
 | working tree | робоче дерево | The checked-out files of a repo, as in `git status`. | |
-| Push | Відправити | The push button and menu item: `Відправити`, `Відправити коміти…`, `Відправити все`. As a noun, `push` stays: «Перший push», «push 2 год тому». | «залити» |
+| Push | Відправити | The push button and menu item: `Відправити`, `Відправити коміти`, `Відправити все`. As a noun, `push` stays: «Перший push», «push 2 год тому». | «залити» |
 | Pull | Pull | Fetch and fast-forward a branch, or rebase its local commits when it has diverged. | «підтягнути» as a button (it is used only in sentences: «підтягне 3 коміти з origin») |
 | Rebase | Rebase | | |
 | merge / Merge | мердж / Змерджити | The noun is «мердж», the verb is «змерджити», the past participle is «змерджено». | «злиття», «злити» |
-| stash / Stash | stash / Stash | `Stash і перемкнути`, `Повернути зі stash…`. | |
+| stash / Stash | stash / Stash | `Stash і перемкнути`, `Повернути зі stash`. | |
 | repo / repos | repo | One git root in a project. It does not decline and has no plural form: `1 repo`, `2 repo`, `5 repo`. | «scope», «репо» |
 | repository | репозиторій | Only in full sentences about git in general. | |
 | pull request | PR / Pull requests | `PR` in labels; `Pull requests` as the name of the section, tab, and module. Plural in running text: «PR'и». | «пул-реквест» |
@@ -134,11 +134,11 @@ Names" category of STE.
 | Clear the list | Очистити список | Delete the shown tasks of the Completed column. | |
 | Archive (noun) | Архів | Hidden tasks: the `Архів · N` section and the Archive window. Nothing is deleted. | |
 | Archive | Архівувати | Hide a task in the archive. Menu bar: `Archive task` / `Архівувати задачу`. | |
-| Archive… | Архів… | Opens the Archive window. | |
+| Archive | Архів | Opens the Archive window. | |
 | Restore from archive | Повернути з архіву | Short form in toasts and the archive window: `Restore` / `Повернути`. | «Розархівувати», «Відновити» |
 | Archive completed | Архівувати завершені | The setting that archives completed tasks after a number of days. | |
 | Tasks · Branches · Worktrees | Задачі · Branch · Worktree | The three views of the Archive window. | |
-| Clean up branches… | Прибрати branch… | Opens the Archive window on its branches. | «Почистити гілки» |
+| Clean up branches | Прибрати branch | Opens the Archive window on its branches. | «Почистити гілки» |
 | Merged · Not merged | Змерджені · Незмерджені | Branch filters in the archive. | |
 | Delete branch | Видалити branch | Deletes a local branch and its worktree. | «Видалити гілку» |
 | Remove worktree | Прибрати worktree | Removes a worktree folder and keeps its branch. | |
@@ -154,17 +154,17 @@ Names" category of STE.
 | New quick task | Нова швидка задача | A task without isolation in the main tree. | |
 | Options | Параметри | The expand strip of the sheet. | |
 | Repos and folders | Repo і теки | The row with the repos and folders of the task. | |
-| Add folder… | Додати теку… | Add a folder outside git; it can be added to a running task too. | |
+| Add folder | Додати теку | Add a folder outside git; it can be added to a running task too. | |
 | no git | без git | The tail of a folder chip with no git repo: the agent reads it, it gives no diff. | |
 | Folder unavailable | тека недоступна | An external folder that is not on disk. | |
 | Copy .env | Копіювати .env | Copy ignored `.env*` files into a new worktree before setup. | |
-| Attach files… | Прикріпити файли… | | |
-| Description from a .md file… | Опис з файла .md… | Insert the text of a `.md` file into the description once. | «Імпорт» |
+| Attach files | Прикріпити файли | | |
+| Description from a .md file | Опис з файла .md | Insert the text of a `.md` file into the description once. | «Імпорт» |
 | brigadir/auto | brigadir/auto | The placeholder of an empty branch field: the agent names the branch. | |
-| Naming the branch… | Добір назви branch… | The preparation step that names the branch. | |
+| Naming the branch | Добір назви branch | The preparation step that names the branch. | |
 | Switching the branch | Перемикаю branch | The preparation step of a task without isolation. | |
-| Set up… | Налаштувати… | Open the crew editor for one-off changes. | |
-| Task options… | Параметри задачі… | Open the sheet filled from a proposed task. | |
+| Set up | Налаштувати | Open the crew editor for one-off changes. | |
+| Task options… | Параметри задачі | Open the sheet filled from a proposed task. | |
 | Continue in a new task | Продовжити в новій задачі | A new task that starts with the summary of this one. | |
 | Task summary | Підсумок задачі | The attachment chip with the summary of the previous task. | |
 | Task diff | Зміни задачі | The attachment chip with the changes of the previous task. | |
@@ -194,7 +194,7 @@ Names" category of STE.
 | Pause / Resume | Призупинити / Відновити | The schedule does not run; the rule stays. | |
 | When | Коли | The sheet group: `Now` · `Later` · `Repeat`. | |
 | Now · Later | Зараз · Пізніше | | |
-| Repeat… | Повторювати… | The task menu item: a copy of the task with a repeat rule. | |
+| Repeat | Повторювати | The task menu item: a copy of the task with a repeat rule. | |
 | If missed | Якщо пропущено | What to do with a run the computer missed: `Catch up` · `Skip` · `Ask`. | |
 | Catch up | Наздогнати | | |
 
@@ -279,7 +279,7 @@ Names" category of STE.
 |---|---|---|---|
 | Question | Питання | The agent asks you; a card with options. | |
 | Answer | Відповісти | The button of the question card. | |
-| Your answer… | Своя відповідь… | The free-text field of the question card. | |
+| Your answer | Своя відповідь | The free-text field of the question card. | |
 | Skip | Пропустити | Do not answer; the agent continues alone. | |
 | waiting for the foreman | чекає бригадира | A worker's question in the chat of a named crew's foreman. | |
 | answered by the foreman | відповів бригадир | | |
@@ -290,13 +290,13 @@ Names" category of STE.
 | Plan | План | The step plan of the agent, one row in the chat. | |
 | Plan for approval | План на погодження | The plan an agent in Plan mode sends before work. | |
 | Approve plan | Погодити | The main action of the plan for approval. | «Схвалити» (that is the PR review verdict) |
-| Plan further… | Планувати далі… | Reject the plan with text about what to change. | |
+| Plan further | Планувати далі | Reject the plan with text about what to change. | |
 | Send edits | Надіслати правки | Replaces `Approve plan` when the user edited the plan, commented on it or chose another answer; `· N` counts the notes. | |
 | Open plan | Відкрити план | Opens the plan as a page in its own tab. | |
 | the agent advises | радить агент | Marks the option of a plan's decision that the plan follows. | |
 | Plan approved / Plan rejected | План погоджено / План відхилено | | |
 | Plan sent back | План повернуто | The end of a turn whose plan went back for revision; not an interruption. | «Перервано» |
-| Revision | Ревізія | One version of a plan for approval; the agent makes a new one after `Plan further…`. | «версія» |
+| Revision | Ревізія | One version of a plan for approval; the agent makes a new one after `Plan further`. | «версія» |
 | Changes · Plan | Зміни · План | The plan card's switch: what changed since the revision before, or the plan itself. | |
 | Rewritten | Переписано | Most lines of the plan changed since the revision before. | |
 
@@ -336,7 +336,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Crew with tests | Бригада з тестами | Crew name the app translates: a person's crew of a developer, a tester and a reviewer may carry it. | |
 | Crew members | Склад | The plan card section with the members the foreman proposes. | «ростер», «слот» |
 | crew from the foreman | склад від бригадира | | |
-| Edit crew… | Редагувати склад… | | |
+| Edit crew | Редагувати склад | | |
 | Templates | Шаблони | The settings tab with agent and crew templates. | |
 | Agent templates / Crew templates | Шаблони агентів / Шаблони бригад | | |
 | Own template | Свій шаблон | A template a user made. | «мій», «кастомний» |
@@ -375,27 +375,27 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | History | Історія | The history of one branch of one repo. | |
 | Open diff | Відкрити зміни | Open the diff tab of a file. | |
 | Open in editor | Відкрити в редакторі | | |
-| Revert file changes… | Відкотити зміни у файлі… | The confirmation names the file. | |
+| Revert file changes | Відкотити зміни у файлі | The confirmation names the file. | |
 | Revert change | Відкотити зміну | Return one hunk in the buffer to the base. | |
 | Next hunk / Previous hunk | Наступний хунк / Попередній хунк | | |
 | Base snapshot | Базовий знімок | The snapshot the changes are counted from. | |
 | Repo actions | Дії repo | The `⋯` menu of a repo row. | |
 | Create PR | Створити PR | | |
-| Push commits… | Відправити коміти… | | |
-| Checks… | Checks… | The checks state of the open PR. | |
+| Push commits | Відправити коміти | | |
+| Checks | Checks | The checks state of the open PR. | |
 
 ### Commit
 
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
-| Commit… | Закомітити… | Opens the commit dialog. | |
+| Commit | Закомітити | Opens the commit dialog. | |
 | Commit message | Повідомлення коміту | | |
 | New commit | Новий коміт | A future commit in the commit dialog. | «кошик» |
 | Not in a commit | Поза комітами | A file removed from every planned commit. | |
 | Split with the agent | Поділити з агентом | The helper agent proposes commits. | |
 | Hook failed | Хук не пройшов | A git hook stopped the commit sequence. | |
 | Generate | Згенерувати | A one-off agent call writes text into the field. | «Написати» |
-| Generating… | Генерація… | | |
+| Generating | Генерація | | |
 | Generate again | Згенерувати ще раз | | |
 | Try again | Спробувати ще раз | Retry where no agent writes (network, `gh`). | |
 
@@ -403,13 +403,13 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
-| Switch branch… / New branch… | Перемкнути branch… / Нова branch… | | |
+| Switch branch / New branch | Перемкнути branch / Нова branch | | |
 | Stash and switch | Stash і перемкнути | | |
 | Bring the changes | Взяти зміни з собою | | |
-| Discard and switch… | Відкинути й перемкнути… | | |
+| Discard and switch | Відкинути й перемкнути | | |
 | Stash changes | Stash змін | | |
-| Restore from stash… | Повернути зі stash… | | |
-| Discard changes… | Відкинути зміни… | | |
+| Restore from stash | Повернути зі stash | | |
+| Discard changes | Відкинути зміни | | |
 | Local branches | Локальні | A group in the branch list. | |
 | Pull · {commits} | Pull · {commits} | The `↓N` chip: commits on origin that are not local. | |
 | Push commits · {commits} | Push commits · {commits} | The `↑N` chip: commits that are not on origin. | |
@@ -418,12 +418,12 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
-| Merge… | Змерджити… | Opens the merge dialog of the changes panel. | |
+| Merge | Змерджити | Opens the merge dialog of the changes panel. | |
 | Merge | Змерджити | The main action of the merge dialog. | |
 | Into / From | Куди / Звідки | | |
 | No conflicts expected | Конфліктів не очікується | | |
 | Conflict / Conflicts | Конфлікт / Конфлікти | | |
-| Resolve conflicts… | Розвести конфлікти… | Open the conflicts. To resolve a merge conflict is «розвести». | «вирішити» for merge conflicts |
+| Resolve conflicts | Розвести конфлікти | Open the conflicts. To resolve a merge conflict is «розвести». | «вирішити» for merge conflicts |
 | Resolve with the agent | Розвести з агентом | | |
 | Resolve manually | Вирішити вручну | Open the conflict places in the editor. | |
 | Conflicts resolved | Конфлікти розведено | | |
@@ -536,9 +536,9 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Review with an agent | Ревʼю з агентом | A button that opens the launch dialog of a review: instructions, agent or crew. | |
 | Open the review | Відкрити ревʼю | Where a bot's request leads: the PR with its agent's chat. | |
 | The PR’s agent · Agent | Агент PR · Агент | The one agent of a PR: reviews, answers and fixes in one chat. | «ревʼюер» |
-| Agent’s chat · Open the agent’s chat | Чат агента · Відкрити чат агента | `Review with an agent…` once the PR has an agent. | |
+| Agent’s chat · Open the agent’s chat | Чат агента · Відкрити чат агента | `Review with an agent` once the PR has an agent. | |
 | Review again | Повторити ревʼю | A new review in the same chat. | |
-| Start with a new agent… | Почати з новим агентом… | Archives the chat; the next agent does not remember it. | |
+| Start with a new agent | Почати з новим агентом | Archives the chat; the next agent does not remember it. | |
 | {n} in the PR · {n} for you | {n} у PR · {n} для тебе | The PR row in the chat of the PR's agent: the agent's comments posted to the PR, and its drafts that wait for the person. | «опубліковано», «очікують» |
 | In the PR · For you | У PR · Для тебе | The two lists of the open PR row. | |
 | No comments yet | Коментарів ще немає | The PR row before the agent leaves any comment. | |
@@ -597,7 +597,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Work area | Робоча область | The middle column with tab groups of files, diffs, terminals, browsers, and the simulator. | «Workspace» |
 | Show all | Показати все | | |
 | Reset column widths | Скинути ширини стовпців | | |
-| Tools… | Інструменти… | The toolbar menu: new terminal, browser, simulator, open tools. | |
+| Tools | Інструменти | The toolbar menu: new terminal, browser, simulator, open tools. | |
 | Task tools | Інструменти задачі | | |
 | Where to open | Куди відкривати | | |
 | Icons only / Icons and names | Лише іконки / Іконки з назвами | The title bar mode. | |
@@ -712,7 +712,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | All bots | Усі боти | The row and screen with every bot's requests, activity and work. | |
 | case · Cases | справа · Справи | One thing a bot is busy with; the segment beside `Bots` in the section's list. | «Інцидент», «Кейс» |
 | Passed over | Пропущені події | Events a trigger's filter turned away. | «Ігноровані» |
-| New bot… | Новий бот… | | «Створити бота» |
+| New bot | Новий бот | | «Створити бота» |
 | Bot icon | Іконка бота | The picker; same as the project icon's. | «Аватар» |
 | Instructions | Інструкції | What the bot is for and how it works, in the person's words. | «Хто він», «Промпт» |
 | Overview · Triggers · Memory · Settings | Огляд · Тригери · Памʼять · Налаштування | The bot panel's tabs. | «Головна» |
@@ -734,7 +734,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Find suggestions · Scheduled checks | Знайти пропозиції · Перевірки за розкладом | A bot's read-only look-around. | «Озирнутися» |
 | Ready for you | Готовий для тебе | A PR the PR reviewer considers ready for the person's review. | «Можна глянути» |
 | Watched by {bot} | Стежить {bot} | A PR whose review a bot follows. | |
-| Pause bot · Resume bot · Delete bot… | Призупинити бота · Відновити бота · Видалити бота… | | |
+| Pause bot · Resume bot · Delete bot | Призупинити бота · Відновити бота · Видалити бота | | |
 | Matches {n} open PRs now | Зараз підходить {n} відкритий PR · підходять {n} відкриті PR · підходить {n} відкритих PR · підходить {n} відкритого PR | The trigger editor's live line; four forms (rule 9). | |
 | Open at login | Відкривати під час входу | Settings ▸ System ▸ Startup. | «Автозапуск» |
 
@@ -742,11 +742,11 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
-| Search Everywhere… | Шукати всюди… | The global search dialog. | |
+| Search Everywhere | Шукати всюди | The global search dialog. | |
 | All | Усе | The first search tab. | «Усі» |
 | Text | Текст | Search in file contents. | «Вміст», «Пошук у файлах» |
-| Find in Files… | Знайти в файлах… | Opens the Text tab. | |
-| Find Action… | Знайти дію… | Opens the Actions tab. | |
+| Find in Files | Знайти в файлах | Opens the Text tab. | |
+| Find Action | Знайти дію | Opens the Actions tab. | |
 | Recently opened | Нещодавні | | |
 | Match case / Whole word / Regular expression | Враховувати регістр / Ціле слово / Регулярний вираз | | |
 | Mask | Маска | File name globs, comma-separated; `!` excludes. | |
@@ -790,7 +790,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Application menu | Меню застосунку | The ☰ button on Windows and Linux. | |
 | Help | Довідка | | |
 | Updates | Оновлення | Brigadir's own updates, not the agents' CLIs. | |
-| Check for Updates… | Перевірити оновлення… | Menu item that checks the releases now. | |
+| Check for Updates | Перевірити оновлення | Menu item that checks the releases now. | |
 | What’s new | Що нового | The window with the changes of a version, after an update and from the menu. | «Чейнжлог», «Список змін» |
 | Next version | Наступна версія | Changes that are not released yet, in a development build. | |
 | Download in the background | Завантажувати у фоні | Setting: a new version downloads itself; checking always happens. | |

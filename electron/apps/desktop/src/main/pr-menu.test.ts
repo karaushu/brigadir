@@ -38,8 +38,8 @@ const labels = (items: readonly NativeMenuItem[]): string[] =>
 describe('the menu of a PR list row (spec/appearance#evolution-redesign)', () => {
 	it('gives an open PR its review, the agent’s launch dialog, then GitHub and the copies', () => {
 		expect(labels(prMenuTemplate('en', base))).toEqual([
-			'Start review…',
-			'Review with an agent…',
+			'Start review',
+			'Review with an agent',
 			'-',
 			'Open on GitHub',
 			'Copy link',
@@ -53,7 +53,7 @@ describe('the menu of a PR list row (spec/appearance#evolution-redesign)', () =>
 	});
 	it('leads to the PR’s agent instead of starting another (spec/pull-requests-and-ci#pr-row-menu)', () => {
 		const items = prMenuTemplate('en', { ...base, liveReview: true });
-		expect(labels(items).slice(0, 2)).toEqual(['Start review…', 'Open the agent’s chat']);
+		expect(labels(items).slice(0, 2)).toEqual(['Start review', 'Open the agent’s chat']);
 		expect(items.find((item) => item?.id === 'open-review')?.icon).toBe('zoom');
 		expect(items.some((item) => item?.id === 'agent-review')).toBe(false);
 	});
@@ -61,15 +61,15 @@ describe('the menu of a PR list row (spec/appearance#evolution-redesign)', () =>
 		expect(
 			labels(prMenuTemplate('en', { ...base, drafts: 2, conflicts: true, reviewsThis: true }))
 		).toEqual([
-			'Continue review…',
-			'Resolve conflicts…',
+			'Continue review',
+			'Resolve conflicts',
 			'-',
 			'Open on GitHub',
 			'Copy link',
 			'Copy branch name',
 		]);
 		expect(labels(prMenuTemplate('en', { ...base, pr: { ...open, state: 'DRAFT' } }))[0]).toBe(
-			'Start review…'
+			'Start review'
 		);
 	});
 	it('gives a merged or closed PR only GitHub and the copies', () => {
@@ -82,8 +82,8 @@ describe('the menu of a PR list row (spec/appearance#evolution-redesign)', () =>
 	});
 	it('speaks Ukrainian', () => {
 		expect(labels(prMenuTemplate('uk', { ...base, drafts: 1 }))).toEqual([
-			'Продовжити ревʼю…',
-			'Ревʼю з агентом…',
+			'Продовжити ревʼю',
+			'Ревʼю з агентом',
 			'-',
 			'Відкрити на GitHub',
 			'Копіювати посилання',
@@ -141,23 +141,23 @@ describe('PRMenus.show', () => {
 		});
 		expect(await menus.show(client, key, ref, open)).toBe('agent-review');
 		expect(labels(shown[0]!).slice(0, 3)).toEqual([
-			'Continue review…',
-			'Review with an agent…',
-			'Resolve conflicts…',
+			'Continue review',
+			'Review with an agent',
+			'Resolve conflicts',
 		]);
 	});
 	it('does not wait for a PR nobody opened past its limit, and offers no conflict it cannot push', async () => {
 		const slow = await setup({ detail: () => new Promise<PullRequestDetail>(() => {}) }, 20);
 		await slow.menus.show(client, key, ref, open);
-		expect(labels(slow.shown[0]!)).not.toContain('Resolve conflicts…');
+		expect(labels(slow.shown[0]!)).not.toContain('Resolve conflicts');
 		const fork = await setup({
 			lastDetail: async () => ({ ...conflicting, crossRepository: true }),
 		});
 		await fork.menus.show(client, key, ref, open);
-		expect(labels(fork.shown[0]!)).not.toContain('Resolve conflicts…');
+		expect(labels(fork.shown[0]!)).not.toContain('Resolve conflicts');
 		const fresh = await setup({ detail: async () => conflicting });
 		await fresh.menus.show(client, key, ref, open);
-		expect(labels(fresh.shown[0]!)).toContain('Resolve conflicts…');
+		expect(labels(fresh.shown[0]!)).toContain('Resolve conflicts');
 	});
 	it('reads nothing for a closed PR', async () => {
 		const read = vi.fn(async () => conflicting);

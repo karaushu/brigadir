@@ -3676,6 +3676,13 @@ export const ipcTable = {
 			typeof a[1] === 'string' &&
 			a[1].length <= 200,
 	},
+	searchChats: {
+		kind: 'invoke',
+		channel: 'search:chats',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && typeof a[0] === 'string' && a[0].length <= 10_000,
+	},
 	searchText: {
 		kind: 'invoke',
 		channel: 'search:text',
@@ -4369,7 +4376,7 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && isCrewAction(a[0]) && (a[1] === null || isActionCrew(a[1])),
 	},
-	// spec/autonomy#change: a task's own level (null follows the global one), or the global level without a task.
+	// spec/autonomy#change: a task's or a project's own level (null follows the one above it), or the global level without either.
 	setAutonomy: {
 		kind: 'invoke',
 		channel: 'autonomy:set',
@@ -4380,8 +4387,9 @@ export const ipcTable = {
 				? isAutonomyLevel(a[0])
 				: a.length === 2 &&
 					(a[0] === null || isAutonomyLevel(a[0])) &&
-					isTaskKey(a[1]) &&
-					!isMainTree(a[1]),
+					(isTaskKey(a[1])
+						? !isMainTree(a[1])
+						: isRecord(a[1]) && Object.keys(a[1]).length === 1 && isId(a[1].projectId)),
 	},
 	// spec/remote-access-and-mobile#browser-from-device: never from a device — the connection and its resume token would not survive it.
 	restartApp: {

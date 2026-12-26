@@ -301,7 +301,7 @@ function ScheduleRow({
 						onOpen();
 						useScheduleEdit.setState({ id });
 					}}>
-					{t(locale, 'Edit schedule…')}
+					{t(locale, 'Edit schedule')}
 				</MenuItem>
 			</MenuPopover>
 		</>

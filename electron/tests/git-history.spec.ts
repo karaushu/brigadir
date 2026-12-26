@@ -149,7 +149,7 @@ test('history reads one branch, opens a commit file as a diff tab, merges throug
 		);
 		await expect(page.locator('[class*=sides]')).toContainText(sha);
 		await expect(
-			page.getByRole('button', { name: 'Revert file changes…', exact: true })
+			page.getByRole('button', { name: 'Revert file changes', exact: true })
 		).toBeDisabled();
 		await expect(page.getByRole('button', { name: 'Open in editor', exact: true })).toBeDisabled();
 		for (const theme of ['light', 'dark'] as const) {
@@ -206,7 +206,7 @@ test('history reads one branch, opens a commit file as a diff tab, merges throug
 		await expect(ukViews).toBeVisible();
 		await expect.poll(fits).toBe(true);
 		await ukViews.getByRole('tab', { name: 'Історія', exact: true }).click();
-		await expect(header.getByRole('button', { name: 'Змерджити…', exact: true })).toBeVisible();
+		await expect(header.getByRole('button', { name: 'Змерджити', exact: true })).toBeVisible();
 		await expect.poll(fits).toBe(true);
 		await language('en');
 		await expect(views).toBeVisible();
@@ -235,7 +235,7 @@ test('history reads one branch, opens a commit file as a diff tab, merges throug
 		await views.getByRole('tab', { name: 'History', exact: true }).click();
 
 		// The modal: «Into» is the current branch, the search is focused at once; Esc closes it.
-		await panel.getByRole('button', { name: 'Merge…', exact: true }).click();
+		await panel.getByRole('button', { name: 'Merge', exact: true }).click();
 		const dialog = page.getByRole('dialog', { name: 'Merge a branch', exact: true });
 		await expect(dialog).toBeVisible();
 		await expect(dialog.getByRole('combobox')).toBeFocused();
@@ -243,7 +243,7 @@ test('history reads one branch, opens a commit file as a diff tab, merges throug
 		await expect(dialog).toContainText('current');
 		await page.keyboard.press('Escape');
 		await expect(dialog).toHaveCount(0);
-		await panel.getByRole('button', { name: 'Merge…', exact: true }).click();
+		await panel.getByRole('button', { name: 'Merge', exact: true }).click();
 		await expect(dialog.getByRole('combobox')).toBeFocused();
 		await page.keyboard.type('feat');
 		await expect(dialog.getByRole('option', { name: /feature\/cart/ })).toHaveAttribute(
@@ -304,7 +304,7 @@ test('history reads one branch, opens a commit file as a diff tab, merges throug
 		await expect(notesRow).toContainText('Agent failed');
 		await expect(merge.getByRole('alert')).toContainText('The agent could not resolve notes.md.');
 		// The second file — in three columns: « takes theirs, Apply writes it and resolves it.
-		await notesRow.getByRole('button', { name: 'Merge…', exact: true }).click();
+		await notesRow.getByRole('button', { name: 'Merge', exact: true }).click();
 		const view = page.locator('[data-merge-view="notes.md"]');
 		await expect(view.locator('[data-merge-counter]')).toHaveText('1 of 1 conflict');
 		await view
@@ -325,7 +325,7 @@ test('history reads one branch, opens a commit file as a diff tab, merges throug
 		expect(await git('rev-list', '--count', '--merges', 'HEAD')).toBe('1');
 
 		// Nothing new after the merge: the Merge button stays disabled.
-		await panel.getByRole('button', { name: 'Merge…', exact: true }).click();
+		await panel.getByRole('button', { name: 'Merge', exact: true }).click();
 		await page.keyboard.type('feature');
 		await page.keyboard.press('Enter');
 		await expect(dialog.getByRole('status')).toContainText('Already up to date');
@@ -464,7 +464,7 @@ test('a crew squash conflict shows as a merge in progress and finishes as one co
 		const banner = panel.locator('[data-conflicts-banner="stopped"]');
 		await expect(banner).toContainText('Merge stopped · 2 conflicts');
 		await expect(banner).toContainText(`${branch} →main`);
-		await banner.getByRole('button', { name: 'Resolve…', exact: true }).click();
+		await banner.getByRole('button', { name: 'Resolve', exact: true }).click();
 		const merge = page.locator('[data-conflicts-dialog]');
 		const finish = merge.getByRole('button', { name: 'Continue', exact: true });
 		await expect(finish).toBeDisabled();

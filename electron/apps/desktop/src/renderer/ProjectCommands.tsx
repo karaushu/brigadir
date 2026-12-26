@@ -173,7 +173,7 @@ export async function runScript(task: AgentTask, path: string, name: string, loc
 		toastError(t(locale, 'Could not run the script.'));
 	}
 }
-/** `Add to commands…`: the editor filled with the script, or the saved command that already runs it. */
+/** `Add to commands`: the editor filled with the script, or the saved command that already runs it. */
 export async function addScriptCommand(
 	task: AgentTask,
 	path: string,
@@ -544,11 +544,11 @@ function CommandsMenu({
 				{rows.length ? (
 					<button type="button" className={s.item} onClick={() => edit(null)}>
 						<Glyph name="plus" size={12} />
-						<span>{t(locale, 'New command…')}</span>
+						<span>{t(locale, 'New command')}</span>
 					</button>
 				) : (
 					<Button appearance="primary" onClick={() => edit(null)}>
-						{t(locale, 'Add command…')}
+						{t(locale, 'Add command')}
 					</Button>
 				)}
 				{opener && <span className={s.hint}>{opener}</span>}

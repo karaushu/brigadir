@@ -230,7 +230,7 @@ export function BranchPicker({
 	open: boolean;
 	onClose(): void;
 	locale: Locale;
-	/** `new` — the menu's «New branch…» opens the picker on its step. */ start?: 'list' | 'new';
+	/** `new` — the menu's «New branch» opens the picker on its step. */ start?: 'list' | 'new';
 }) {
 	const [data, setData] = useState<BranchSwitchState | null>(null),
 		[prs, setPRs] = useState<readonly PullRequestSummary[]>([]),
@@ -446,7 +446,7 @@ export function BranchPicker({
 								<div className={styles.footer} data-size="s">
 									<Button className={styles.create} disabled={busy} onClick={newBranch}>
 										<Glyph name="plus" size={12} />
-										{t(locale, 'New branch…')}
+										{t(locale, 'New branch')}
 										{query.trim() && <code className={styles.name}>{query.trim()}</code>}
 									</Button>
 								</div>
@@ -519,7 +519,7 @@ export function BranchPicker({
 								<ChoiceButton
 									appearance="danger"
 									disabled={busy}
-									title={t(locale, 'Discard and switch…')}
+									title={t(locale, 'Discard and switch')}
 									description={t(locale, 'The changes are lost. You confirm first.')}
 									onClick={() => setDiscarding(step.target)}
 								/>
@@ -593,7 +593,7 @@ export function BranchPicker({
 	}
 }
 
-/** spec/git#main-tree-branches: the name and the base of a new branch — a step of the picker, and the sheet's «New branch…» (rule 17). */
+/** spec/git#main-tree-branches: the name and the base of a new branch — a step of the picker, and the sheet's «New branch» (rule 17). */
 export function NewBranchForm({
 	locale,
 	bases,
@@ -674,7 +674,7 @@ export function branchBases(state: BranchSwitchState | null) {
 	];
 }
 
-/** spec/git#main-tree-branches «Restore from stash…»: the entries with where they came from; Restore and the bin on hover. */
+/** spec/git#main-tree-branches «Restore from stash»: the entries with where they came from; Restore and the bin on hover. */
 export function StashPopover({
 	repo,
 	anchor,
@@ -746,8 +746,8 @@ export function StashPopover({
 								<Button
 									size="s"
 									variant="ghost"
-									aria-label={t(locale, 'Delete…')}
-									title={t(locale, 'Delete…')}
+									aria-label={t(locale, 'Delete')}
+									title={t(locale, 'Delete')}
 									onClick={() => setDropping(entry)}>
 									<Glyph name="trash" size={12} />
 								</Button>

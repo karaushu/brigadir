@@ -65,7 +65,7 @@ const looks: Record<RowAction, Look> = {
 		failed: 'Could not archive the task.',
 	},
 	delete: {
-		label: 'Delete task…',
+		label: 'Delete task',
 		icon: taskMenuIcons.delete,
 		appearance: 'danger',
 		failed: 'Could not delete the task.',

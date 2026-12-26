@@ -64,7 +64,7 @@ test('Open Recent reuses canonical projects, reports missing paths and survives 
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, alias);
-		const addProject = page.getByRole('button', { name: 'Add a project…', exact: true });
+		const addProject = page.getByRole('button', { name: 'Add a project', exact: true });
 		await addProject.focus();
 		await expect(addProject).toBeFocused();
 		await page.keyboard.press('Enter');

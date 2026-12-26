@@ -18,7 +18,7 @@ const task = (patch: Partial<AgentTask>): AgentTask => ({
 	...patch,
 });
 
-it('a «Preparing…» or «Queued» card shows the planned branch before the tree exists (spec/tasks#worktree-preparation)', () => {
+it('a «Preparing» or «Queued» card shows the planned branch before the tree exists (spec/tasks#worktree-preparation)', () => {
 	expect(cardTree('en', task({}))).toEqual({ branch: 'brigadir/phone-validation', worktree: true });
 	expect(cardTree('en', task({ status: 'queued' }))?.branch).toBe('brigadir/phone-validation');
 	expect(cardTree('en', task({ worktreeBranch: 'brigadir/phone-check' }))?.branch).toBe(

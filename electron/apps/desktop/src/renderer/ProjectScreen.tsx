@@ -6,6 +6,7 @@ import {
 	personTasks,
 	sidebarMatches,
 	type SidebarFilter,
+	autonomyInProject,
 } from '@brigadir/core';
 import { KnowledgePanel } from './Knowledge';
 import { SidebarFilterButton } from './SidebarFilter';
@@ -142,7 +143,10 @@ export function ProjectScreen({
 		[tasks, scoped]
 	);
 	const prByTask = useTaskPRs((state) => state.byTask),
-		autonomy = useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback,
+		autonomy = autonomyInProject(
+			useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback,
+			projectId
+		),
 		{ bots, create: createBot } = useBotDirectory(),
 		phases = useMemo(
 			() =>

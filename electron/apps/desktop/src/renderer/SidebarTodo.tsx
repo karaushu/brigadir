@@ -33,7 +33,7 @@ export async function newTodoList(locale: Locale, open: (id: string) => void) {
 		toastError(t(locale, 'Could not create the list.'));
 	}
 }
-/** `Move to project…` of a list: the projects as a native menu, from the row or the screen's chip. */
+/** `Move to project` of a list: the projects as a native menu, from the row or the screen's chip. */
 export async function moveTodoList(locale: Locale, id: string, at?: HTMLElement) {
 	const box = at?.getBoundingClientRect();
 	const choice = await window.brigadir.todoProjectMenu(

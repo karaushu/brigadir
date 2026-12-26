@@ -72,6 +72,9 @@ The writer gets the plan as an attached text, `Shared plan`, with the task's tex
 plan.` [Plan review](reviews.md#points) does not start for the work by it: the agents have read it. While they argue, `The plan so far` shows it
 as it is.
 
+Over the plan the file repeats what the person added while the agents talked and what the person decided, and says that it is part of the
+task: where it differs from the task's first text, it decides.
+
 <a id="words"></a>
 
 ## The person's words
@@ -85,7 +88,8 @@ more round. Files are not taken then. `Stop` ends the conversation.
 ## The check
 
 When the writer's turn ends with changes, the others review them as the reviewers of a [review before the PR](reviews.md#points). The findings, the
-fixes and the closure check are the review's own. A review the person starts by hand uses them too, unless the person picks who reviews.
+fixes and the closure check are the review's own. Whoever reviews the task reads what the person added in the conversation beside the task's
+text, so work that follows it is not a finding. A review the person starts by hand uses them too, unless the person picks who reviews.
 
 <a id="failures"></a>
 

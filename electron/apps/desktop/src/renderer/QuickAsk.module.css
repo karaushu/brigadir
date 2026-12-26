@@ -8,6 +8,9 @@
    12.5 / 600, the place mono 11 --fg2, the «outside the task chat» tag and Esc; the quote 10 / 12 px in; the field 8 / 12 px in. */
 .popover {
 	composes: popover from './ui/Popover.module.css';
+}
+/* Twice the class: the glass's own `position: fixed`, padding and width must not win by the order of the files. */
+.popover.popover {
 	position: absolute;
 	inset: auto;
 	top: 2px;
@@ -72,6 +75,7 @@
 	cursor: default;
 }
 .popover > blockquote {
+	flex: none;
 	margin: 10px 12px 2px;
 }
 /* The question: the shared field (focus ring and all), 8 / 12 px in, at least 48. */
@@ -358,6 +362,7 @@
 }
 .retry {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
 	gap: 8px;
 	margin-top: 8px;
@@ -387,6 +392,7 @@
 }
 /* A permission inside the popover: the log's waiting card (ui/ChatCard), 12 px in. */
 .permission {
+	flex: none;
 	margin: 6px 12px 8px;
 }
 .permissionActions {
@@ -397,7 +403,7 @@
 	gap: 6px;
 }
 @media (prefers-reduced-motion: reduce) {
-	.popover {
+	.popover.popover {
 		animation: none;
 	}
 }

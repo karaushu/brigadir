@@ -71,6 +71,8 @@ import {
 } from '@brigadir/core';
 import { relayToLoopback } from '@brigadir/remote';
 import {
+	chatCallChoices,
+	chatCallNames,
 	pullRequestLink,
 	settingEdit,
 	settingLocation,
@@ -504,11 +506,20 @@ import {
 	type SlackAsk,
 	type SlackTaskInfo,
 } from '@brigadir/core';
+import { isAppLink, parseAppLink } from '@brigadir/core';
 import { dispatchCall, type Handler } from './dispatch';
 import { servicesDir } from './services-dir';
 import { keyStoreState } from './key-store';
 
 app.setName('Brigadir');
+// spec/architecture-and-platform#linux-package: one installed copy per data folder. A copy with a data folder of its own is started on purpose.
+if (
+	app.isPackaged &&
+	process.platform !== 'darwin' &&
+	!process.env.BRIGADIR_DATA_DIR &&
+	!app.requestSingleInstanceLock()
+)
+	app.exit(0);
 // spec/architecture-and-platform#data-root: the dev copy is Electron's bundle, whose Info.plist names Electron's version; the panel shows ours.
 app.setAboutPanelOptions({
 	applicationVersion: app.getVersion(),
@@ -1828,6 +1839,7 @@ type WindowAction = {
 		| 'navigation:route'
 		| 'project:open'
 		| 'notification:open'
+		| 'link:open'
 		| 'ci:open'
 		| 'voice:open-note'
 		| 'todo:open';
@@ -1866,6 +1878,35 @@ function flushWindowAction() {
 	pendingWindowAction = null;
 	dispatchWindowAction(action.channel, action.value);
 }
+/** The link the app was started with; it waits for the first window. */
+let startLink = process.argv.find(isAppLink),
+	started = false;
+/** spec/tasks#app-links: the window shows what the link asks for; main does nothing with it itself. */
+function openAppLink(value: string) {
+	if (!started) {
+		startLink = value;
+		return;
+	}
+	if (window && !window.isDestroyed() && window.isMinimized()) window.restore();
+	dispatchWindowAction('link:open', parseAppLink(value));
+}
+// macOS hands a link over as an event, also the one the app was started with.
+app.on('open-url', (event, url) => {
+	event.preventDefault();
+	openAppLink(url);
+});
+// Linux starts the app once more with the link as an argument; the copy that already runs takes it.
+app.on('second-instance', (_event, argv) => {
+	const link = argv.find(isAppLink);
+	if (link) openAppLink(link);
+	else if (!started) return;
+	else if (!window || window.isDestroyed()) createWindow();
+	else {
+		if (window.isMinimized()) window.restore();
+		window.show();
+		window.focus();
+	}
+});
 function openTask(key: { projectId: string; id: string }) {
 	dispatchWindowAction('notification:open', key);
 }
@@ -3807,6 +3848,29 @@ function taskColumnsItems(
 	}));
 }
 
+/** spec/chat#calls-in-chat: View ▸ Calls in chat — the Settings choice itself, as radios. */
+function chatCallsItems(
+	locale: ReturnType<typeof currentLocale>
+): Electron.MenuItemConstructorOptions[] {
+	return chatCallChoices.map((value) => ({
+		id: `chat-calls-${value}`,
+		type: 'radio' as const,
+		label: t(locale, chatCallNames[value]),
+		checked: appliedSettings.chatCalls === value,
+		click: () => {
+			if (appliedSettings.chatCalls === value) return;
+			void settings.save({ ...appliedSettings, chatCalls: value }).then(
+				(saved) => {
+					appliedSettings = saved;
+					publishAppearance();
+					rebuildMenu?.();
+				},
+				() => rebuildMenu?.()
+			);
+		},
+	}));
+}
+
 async function recentFailure(path?: string) {
 	if (quitRequested) return;
 	const options: Electron.MessageBoxOptions = {
@@ -3925,6 +3989,7 @@ function machineAppearance(): MachineAppearance {
 		locale: currentLocale(),
 		toolbarLabels: appliedSettings.toolbarLabels,
 		taskColumns: appliedSettings.taskColumns,
+		chatCalls: appliedSettings.chatCalls,
 		interfaceFont: structuredClone(appliedSettings.interfaceFont),
 		chatFont: structuredClone(appliedSettings.chatFont),
 		typography: structuredClone(appliedSettings.typography),
@@ -4794,6 +4859,7 @@ void app.whenReady().then(async () => {
 			modulesChanged = !sameModules(value.modules, appliedSettings.modules),
 			authorChanged = value.editor.lineAuthor !== appliedSettings.editor.lineAuthor,
 			columnsChanged = value.taskColumns !== appliedSettings.taskColumns,
+			callsChanged = value.chatCalls !== appliedSettings.chatCalls,
 			slackChanged = value.modules.slack !== appliedSettings.modules.slack,
 			todoChanged = value.modules.todo !== appliedSettings.modules.todo,
 			remoteChanged =
@@ -4828,7 +4894,8 @@ void app.whenReady().then(async () => {
 			void todoLinks.check().catch(() => {});
 		}
 		if (modulesChanged) for (const listener of chatModuleListeners) listener();
-		if (keymapChanged || modulesChanged || authorChanged || columnsChanged) rebuildMenu?.();
+		if (keymapChanged || modulesChanged || authorChanged || columnsChanged || callsChanged)
+			rebuildMenu?.();
 		if (keymapChanged || modulesChanged) syncShortcuts();
 		// spec/composer#window-snapshot: the permission is asked when the module is turned on, never before.
 		if (snapshotsOn) void requestSnapshotAccess();
@@ -9505,6 +9572,11 @@ void app.whenReady().then(async () => {
 												],
 											},
 											{
+												label: t(locale, 'Calls in chat'),
+												...menuIcon(appMenuIcons['chat-calls']),
+												submenu: chatCallsItems(locale),
+											},
+											{
 												label: t(locale, 'Editor groups'),
 												...menuIcon(appMenuIcons['editor-groups']),
 												submenu: commands('Editor groups'),
@@ -9659,7 +9731,9 @@ void app.whenReady().then(async () => {
 					? { execPath: (updateRelaunchPath?.() ?? process.env.APPIMAGE)! }
 					: {}),
 				args: [
-					...process.argv.slice(1).filter((arg) => arg !== '--brigadir-interactive'),
+					...process.argv
+						.slice(1)
+						.filter((arg) => arg !== '--brigadir-interactive' && !isAppLink(arg)),
 					'--brigadir-interactive',
 				],
 			});
@@ -9671,6 +9745,8 @@ void app.whenReady().then(async () => {
 	});
 	savedWindow = await layout.readWindow();
 	createWindow();
+	started = true;
+	if (startLink) openAppLink(startLink);
 	app.on('activate', () => {
 		if (!window) createWindow();
 	});

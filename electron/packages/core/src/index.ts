@@ -5,6 +5,7 @@ export * from './agent';
 export * from './session';
 export * from './activity';
 export * from './tool-groups';
+export * from './chat-calls';
 export * from './subagents';
 export * from './background';
 export * from './plan-approval';
@@ -43,6 +44,7 @@ export * from './agent-options';
 
 export * from './file-path-links';
 export * from './external-links';
+export * from './app-link';
 
 export * from './tool-output';
 export * from './duration';

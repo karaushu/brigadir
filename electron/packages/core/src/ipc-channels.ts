@@ -4228,6 +4228,7 @@ export const ipcTable = {
 			(a[0] === null || isTaskKey(a[0])),
 	},
 	onProjectOpen: { kind: 'subscribe', channel: 'project:open', class: 'client' },
+	onAppLink: { kind: 'subscribe', channel: 'link:open', class: 'client' },
 	onNotificationOpen: { kind: 'subscribe', channel: 'notification:open', class: 'client' },
 	// spec/notifications-slack-notes-and-schedules#notification-center: the center's journal lives with the tasks (remote); opening a row brings this window to it.
 	readNoticeCenter: {

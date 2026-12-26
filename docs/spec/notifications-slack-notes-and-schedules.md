@@ -256,7 +256,7 @@ Posts Brigadir's events to Slack through the person's own CI bot (the same bot a
 - **Where**: per project a channel (empty → DM to the member ID) and a mention group (`S…` or `<!subteam^S…>`), the mention only in the first message of a thread.
 - **One task — one thread**: the first event posts a message, the rest reply in its thread (`slack/threads.json`, last 500); a changed channel starts a new thread. `PR merged` in a project channel is also broadcast to the channel (`reply_broadcast`).
 - **Format** (mrkdwn text, no code or diff; blocks only to carry buttons): `<emoji> *<event>* — <repo> (<branch>)` (a task without its own branch: just `<repo>`); `🌐 Environment` (staging → Staging, main/master → Production, else the branch); `📋 Task` — the Brigadir task title; `⏱️ Duration`; `🔗 View run` and 1–3 error lines in a code block only when the run did not pass. PR merged adds `#N on GitHub`; Needs you adds `💬 <reason> · answer in Brigadir` when Slack cannot answer it (see [Thread replies and answers](#slack-replies)).
-- Web API via `fetch` (`chat.postMessage`, 15 s timeout, links not unfurled). Messages carry only GitHub links: the app registers no `brigadir://` scheme.
+- Web API via `fetch` (`chat.postMessage`, 15 s timeout, links not unfurled). Messages carry only GitHub links.
 - **Offline**: messages wait in memory, at most 50, are not resent after a restart; a message refused for a non-token reason (e.g. the bot is not in the channel) is dropped and recorded in the center.
 - Works only while the app runs (here or on a remote-access host); mentions and replies sent while it is closed are lost. OS notifications are unaffected.
 
@@ -560,7 +560,7 @@ A run task that fails notifies like any task (`session.failed`).
 - Slack buttons that go away as soon as a request is answered in the app; now they stay until someone clicks them.
 - Answering plans, proposals and workers from Slack; they are answered only in Brigadir.
 - Files attached to a thread reply reaching the agent; now only the reply's text is sent.
-- `brigadir://` URL scheme registration, so Slack messages can carry `Open in Brigadir` and note links.
+- `Open in Brigadir` in Slack messages, a [link to the task](tasks.md#app-links).
 - Notion task reference in `📋 Task` once the task model has one.
 - `schedule_*` MCP tools for agents.
 - `Open at login` so schedules run without the app opened by hand.

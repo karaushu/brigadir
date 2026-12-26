@@ -4,6 +4,7 @@ import { menuCommands, menuCommandEnabled, type MenuContext } from './menu';
 import { commandAccelerator, formatAccelerator, type KeymapSettings } from './keymap';
 import { commandModule, type AppModules } from './modules';
 import { agentProviders, maxConcurrentLimit, type AppSettings } from './settings';
+import { chatCallNames } from './chat-calls';
 import { fontFamilyChoice, shownChatSize } from './typography';
 import { autonomyLevelLabel } from './autonomy';
 import { prGroups, type PRGroup, type PullRequestSummary } from './pull-requests';
@@ -202,6 +203,13 @@ export const settingDefinitions: readonly SettingDefinition[] = [
 		section: null,
 		label: key('Task layout'),
 		value: (s) => key(s.taskColumns === 'two' ? 'Two columns' : 'Three columns'),
+	},
+	{
+		id: 'chat-calls',
+		tab: 'appearance',
+		section: null,
+		label: key('Calls in chat'),
+		value: (s) => key(chatCallNames[s.chatCalls]),
 	},
 	{
 		id: 'tasks-view',

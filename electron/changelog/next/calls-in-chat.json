@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "tool-group",
+	"en": {
+		"title": "Fewer details in the chat",
+		"text": "Hide the agent’s tool calls or keep only the failed ones: View ▸ Calls in chat. The end of a turn says how many are hidden."
+	},
+	"uk": {
+		"title": "Менше деталей у чаті",
+		"text": "Сховай виклики інструментів або залиш лише невдалі: Вигляд ▸ Виклики в чаті. Кінець турну показує, скільки сховано."
+	}
+}

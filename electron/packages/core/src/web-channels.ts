@@ -620,6 +620,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	onNotificationPermission: 'deny',
 	setVisibleTask: 'deny',
 	onProjectOpen: 'deny',
+	onAppLink: 'deny',
 	onNotificationOpen: 'deny',
 	// spec/notifications-slack-notes-and-schedules#notification-center: the center is the desktop window's; a phone has its own push (spec/remote-access-and-mobile#phone).
 	// It only reads the requests, for the coordinator's `Now` (spec/coordinator#now-permission), and answers them as the chat does.

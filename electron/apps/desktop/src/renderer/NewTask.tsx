@@ -152,7 +152,8 @@ export function NewTask({
 		string,
 		number
 	>;
-	onProject?(id: string): void;
+	/** `typed`: a page opened from a link takes its text along; it has no draft to carry it. */
+	onProject?(id: string, typed?: { name: string; prompt: string }): void;
 	locale: Locale;
 	backlog?: boolean;
 	editing?: AgentTask;
@@ -173,6 +174,7 @@ export function NewTask({
 		name: string;
 		prompt: string;
 		/** spec/todo-and-slack-inbox#slack-inbox-to-task: the conversation that goes along as context. */ slack?: string;
+		/** spec/tasks#app-links: the text came from a `brigadir://` link; the page says so and keeps the focus out of the prompt. */ link?: true;
 	};
 	close(): void;
 	created(task: AgentTask): Promise<void>;
@@ -290,6 +292,7 @@ export function NewTask({
 	const mounted = useRef(false),
 		prompt = useRef<PromptEditorHandle>(null),
 		form = useRef<HTMLFormElement>(null),
+		question = useRef<HTMLHeadingElement>(null),
 		startRoot = useRef<HTMLSpanElement>(null);
 	const [panel, setPanel] = useState(false),
 		[startMenu, setStartMenu] = useState(false),
@@ -811,6 +814,11 @@ export function NewTask({
 	// focused in that frame: otherwise the frame after `ready` pulls the caret out of «Task name» mid-typing.
 	useEffect(() => {
 		if (!ready) return;
+		// spec/tasks#app-links: a page nobody asked for by hand must not catch a key meant for something else.
+		if (seed?.link) {
+			question.current?.focus();
+			return;
+		}
 		const before = document.activeElement;
 		const frame = requestAnimationFrame(() => {
 			if (document.activeElement === before) prompt.current?.focus();
@@ -1570,11 +1578,15 @@ export function NewTask({
 				<div className={styles.columns}>
 					<div className={styles.center}>
 						<div className={styles.column}>
-							<h1 className={styles.question} data-size="l">
+							<h1
+								ref={question}
+								className={styles.question}
+								data-size="l"
+								{...(seed?.link ? { tabIndex: -1 } : {})}>
 								<span>
 									{t(locale, editing || relay || rescheduling ? 'The task in' : 'What do we do in')}
 								</span>
-								{plainNew && projects && projects.length > 1 && onProject ? (
+								{(plainNew || seed?.link) && projects && projects.length > 1 && onProject ? (
 									<Popup
 										filled
 										label={t(locale, 'Project')}
@@ -1595,6 +1607,10 @@ export function NewTask({
 										disabled={busy || attachments.length > 0}
 										onChange={(id) => {
 											if (id === projectId) return;
+											if (seed?.link) {
+												onProject(id, { name, prompt: text });
+												return;
+											}
 											// A project with a draft of its own opens it; this one then stays here.
 											if ((text.trim() || name.trim()) && !keptDrafts.has(id)) {
 												keptDrafts.set(id, {
@@ -1651,6 +1667,12 @@ export function NewTask({
 													{t(locale, 'From the note')} <strong>{note.title}</strong>
 													{note.range ? ` · ${note.range}` : ''}
 												</span>
+											</div>
+										)}
+										{seed?.link && (
+											<div className={styles.relay} data-link-source>
+												<Glyph name="link" size={12} />
+												<span>{t(locale, 'From a link. Read the text before you start.')}</span>
 											</div>
 										)}
 										{proposal && (

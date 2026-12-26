@@ -153,6 +153,8 @@ export type Appearance = {
 	toolbarLabels: AppSettings['toolbarLabels'];
 	/** spec/task-window-workspace#two-columns: two or three columns in a task window; absent reads as three. */
 	taskColumns?: AppSettings['taskColumns'];
+	/** spec/chat#calls-in-chat: absent reads as all of them. */
+	chatCalls?: AppSettings['chatCalls'];
 	interfaceFont: InterfaceFont;
 	/** spec/appearance#chat-text-size: the chat's text size; absent (a machine from before it) or null follows the interface. */
 	chatFont?: ChatFont;
@@ -966,6 +968,8 @@ export type DesktopBridge = {
 	onNotificationPermission(listener: (value: NotificationPermission) => void): () => void;
 	setVisibleTask(key: TaskKey | null, project?: string | null): Promise<void>;
 	onProjectOpen(listener: (id: string) => void): () => void;
+	/** spec/tasks#app-links: a `brigadir://` link was opened. */
+	onAppLink(listener: (link: import('./app-link').AppLink) => void): () => void;
 	/** `show`: spec/smoke-run#ready-surfaces — a click on Ready to look also shows the screen in the task. */
 	onNotificationOpen(
 		listener: (key: TaskKey & { show?: { where: 'simulator' | 'browser'; tab?: string } }) => void

@@ -11,7 +11,7 @@ Related: theme, accent, fonts and the settings form look in [Appearance](appeara
 
 | Section | Key | Contents |
 | --- | --- | --- |
-| Appearance | `appearance` | `Theme` ([three pictures](appearance.md#theme-picker)), `Accent`, `Toolbar labels`, `Task layout`, `Tasks` ▸ `View`, typography, `Keyboard` ▸ `Keymap` |
+| Appearance | `appearance` | `Theme` ([three pictures](appearance.md#theme-picker)), `Accent`, `Toolbar labels`, `Task layout`, `Calls in chat`, `Tasks` ▸ `View`, typography, `Keyboard` ▸ `Keymap` |
 | Editor | `editor` | see [Editor](editor.md), [Code intelligence](editor-code-intelligence.md) |
 | System | `language` | `Interface language` (`Follow system`, `Українська`, `English`), restart line; `Updates` card with `Download in the background` ([auto-update](architecture-and-platform.md#auto-update)); `Startup` card with `Open at login` ([Bots](bots.md#offline)) |
 | Notifications | `notifications` | `When`, `macOS permission`, `Sound` with per-slot sounds, quiet-while-viewing |
@@ -134,6 +134,7 @@ Everything the intro can change lives in `settings.json` (`schemaVersion` 1). A 
 | `autonomy.custom` | every decision point with its answer, or `null`; `null` | Autonomy ▸ `Decision points` |
 | `autonomy.stopList` | 0–32 entries `{text, ask}`, the eleven defaults with `ask: true` | Autonomy ▸ `Stop list` |
 | `editor.codeTheme` | `brigadir` \| `vscode` \| `intellij`, `brigadir` | Editor ▸ `Code theme` |
+| `chatCalls` | `all` \| `errors` \| `none`, `all` | Appearance ▸ `Calls in chat` ([Calls in chat](chat.md#calls-in-chat)) |
 | `projects.defaultView` | `route` \| `team`, `route` | Appearance ▸ `Tasks` ▸ `View` |
 | `keymap` | `{preset, overrides}`, `brigadir`, `{}` | Appearance ▸ `Keyboard` ▸ `Keymap` |
 | `modules` | see [Modules](#modules) | Modules |

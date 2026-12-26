@@ -67,6 +67,7 @@ export function openSectionPR(pr: SectionPR) {
 	usePRSection.setState({ selected: pr, asked: true });
 	const store = useWorkspace.getState();
 	store.closeNotes();
+	store.closeSpend();
 	store.closeSchedules();
 	store.closeBrigadir();
 	store.closeTodo();

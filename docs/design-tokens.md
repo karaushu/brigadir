@@ -305,6 +305,9 @@ identity.
 | `--find-current` / `--on-find` | `#ffc83d` / `#1b1b1f` | the current find match and its text |
 | `--introGlint` | `rgba(255,255,255,.7)` | the light over the helmet in the intro |
 | `--providerClaude` | `#d97757` | the Claude provider mark |
+| `--chartClaude` | `#eb6834`, dark `#d95926` | Claude in a chart |
+| `--chartCodex` | `#2a78d6`, dark `#3987e5` | Codex in a chart |
+| `--chartPlain` | `#8a8a8f`, dark `#98989d` | a chart with one series |
 | `--column-ink` / `--column-rest` / `--column-hover` | `#000000` / `0.63` / `0.85` light; `#ffffff` / `0.64` / `0.87` dark | Layout glyphs: one opaque colour with the glyph's opacity |
 | `--column-on` / `--column-off` | `0.86` / `0.58` light; `0.9` / `0.55` dark | Layout switches in the toolbar capsule: a column that is on (as `--fg`) and off (as `--fg3`) |
 | `--os-controls-right`, `--os-strip` | from the Window Controls Overlay; `--strip-h` | Windows and Linux only: room for the OS caption buttons |

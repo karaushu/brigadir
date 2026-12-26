@@ -774,6 +774,19 @@ button:disabled {
 	--introGlint: rgba(255, 255, 255, 0.7);
 	--providerClaude: #d97757;
 }
+/* spec/agents-and-providers#token-history: the two series of a chart, told apart with any colour vision on both themes' cards; a bar's track of one series. */
+:root,
+[data-palette='light'] {
+	--chartClaude: #eb6834;
+	--chartCodex: #2a78d6;
+	--chartPlain: #8a8a8f;
+}
+:root[data-theme='dark'],
+[data-palette='dark'] {
+	--chartClaude: #d95926;
+	--chartCodex: #3987e5;
+	--chartPlain: #98989d;
+}
 /* spec/settings-modules-and-onboarding#intro: swatches of each code theme for its picker (keyword, string, function, type, comment). */
 :root {
 	--codeSwatch-brigadir-1: #9b2393;

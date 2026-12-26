@@ -554,6 +554,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'readTemplates',
 				'readTextSearchRepos',
 				'readTimeline',
+				'readTokenSpend',
 				'readToolChange',
 				'readToolDiff',
 				'readTurnChanges',

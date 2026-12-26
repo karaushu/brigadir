@@ -17,7 +17,9 @@ import {
 	type QuotaSnapshot,
 	type QuotaWindow,
 } from '@brigadir/core';
+import { ActionRow } from './ui/ActionRow';
 import { Glyph } from './ui/Glyph';
+import { useWorkspace } from './store';
 import { Button, IconButton } from './ui/Controls';
 import { Popover, useHoverPopover } from './ui/Popover';
 import s from './Quota.module.css';
@@ -90,6 +92,7 @@ function QuotaIndicator({
 	providers: ProviderQuota[];
 }) {
 	const hover = useHoverPopover(),
+		spendOpen = useWorkspace((state) => state.spend),
 		button = useRef<HTMLButtonElement>(null),
 		id = useId(),
 		open = hover.open;
@@ -123,6 +126,7 @@ function QuotaIndicator({
 				title={t(locale, 'Subscription limits')}
 				aria-haspopup="dialog"
 				aria-expanded={open}
+				data-here={(placement === 'rail' && spendOpen) || undefined}
 				aria-controls={open ? id : undefined}
 				{...hover.trigger}>
 				{gauges.map(({ entry, window }) => {
@@ -221,6 +225,22 @@ function QuotaIndicator({
 							<ProviderLimits entry={entry} locale={locale} now={now} />
 						</section>
 					))}
+					{/* spec/agents-and-providers#token-history: from what is left to what was used. */}
+					{placement === 'rail' && (
+						<>
+							<hr className={s.separator} />
+							<div className={s.more} data-size="m">
+								<ActionRow
+									icon={<Glyph name="gauge" size={14} />}
+									onClick={() => {
+										hover.close();
+										useWorkspace.getState().openSpend();
+									}}>
+									{t(locale, 'Token usage')}
+								</ActionRow>
+							</div>
+						</>
+					)}
 				</div>
 			</Popover>
 		</>

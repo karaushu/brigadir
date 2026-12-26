@@ -297,6 +297,13 @@ export const ipcTable = {
 		arity: 0,
 		validate: noArgs,
 	},
+	readTokenSpend: {
+		kind: 'invoke',
+		channel: 'tokens:spend',
+		class: 'remote',
+		arity: 0,
+		validate: noArgs,
+	},
 	readQuota: {
 		kind: 'invoke',
 		channel: 'quota:read',

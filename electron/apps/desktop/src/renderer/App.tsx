@@ -58,6 +58,7 @@ import { ProjectIcon, projectToneStyle } from './ui/ProjectIcon';
 import { IconPicker, ProjectIconPicker, botIconOwner } from './ProjectIconPicker';
 import { usePresence } from './ui/use-presence';
 import { QuotaButton } from './Quota';
+import { TokenSpendScreen } from './TokenSpendScreen';
 import { SectionsRail, SettingsTile } from './SectionsRail';
 import { SidebarPRs } from './SidebarPRs';
 import { SidebarNotes } from './SidebarNotes';
@@ -431,7 +432,7 @@ export function App() {
 				}
 			});
 	}
-	const [sidebarHidden, setSidebarHidden] = useState(false),
+	const [sidebarShut, setSidebarHidden] = useState(false),
 		[iconPicker, setIconPicker] = useState<string | null>(null),
 		[taskFilter, setTaskFilter] = useState('');
 	const filterInput = useRef<HTMLInputElement>(null),
@@ -445,6 +446,9 @@ export function App() {
 		}
 	}, [filterFocus]);
 	// spec/appearance#motion-frequency: hiding the sidebar is a shortcut, so the room comes back at once.
+	// spec/agents-and-providers#token-history: the page has no list of its own, so the sidebar leaves while it is open.
+	const spendOpen = useWorkspace((state) => state.spend),
+		sidebarHidden = sidebarShut || spendOpen;
 	const sidebarPresent = !sidebarHidden;
 	const sidebarWidth = useSurfaceLayout((state) => state.layout.sidebarWidth);
 	// spec/sidebar#section-rail: the rail's section — what the sidebar lists and which board the main area shows.
@@ -950,7 +954,8 @@ export function App() {
 	/** spec/sidebar#section-rail: a section's tile or key opens it with the sidebar; the open section's own hides and shows the sidebar. */
 	const openSection = (next: typeof section) => {
 		// spec/notifications-slack-notes-and-schedules#notes + spec/sidebar#section-rail: from the Notes screen a section's tile goes back to that section's board, the sidebar shown.
-		if (notesOpen || schedulesOpen || brigadirOpen || todoOpen || slackOpen) {
+		if (notesOpen || schedulesOpen || brigadirOpen || todoOpen || slackOpen || spendOpen) {
+			useWorkspace.getState().closeSpend();
 			useWorkspace.getState().closeNotes();
 			useWorkspace.getState().closeSchedules();
 			closeBrigadir();
@@ -1249,6 +1254,8 @@ export function App() {
 				}
 				if (action === 'schedule-new' && useWorkspace.getState().appearance.modules.schedules)
 					newSchedule();
+				// spec/agents-and-providers#token-history: View ▸ Token usage; the page itself has no key.
+				if (action === 'token-usage') useWorkspace.getState().openSpend();
 				if (action === 'section-tasks') openSection('tasks');
 				if (action === 'section-prs' && prsModule) openSection('prs');
 				// spec/settings-modules-and-onboarding#brigadir-chat-entry: ⌃⌘5 opens Brigadir; there it hides and shows the sidebar.
@@ -1524,6 +1531,7 @@ export function App() {
 								}
 								data-sidebar-hidden={sidebarHidden}
 								data-sidebar-present={sidebarPresent}
+								data-no-list={spendOpen || undefined}
 								data-chip-shown={remoteChipWidth > 0 || undefined}>
 								{/* spec/sidebar#section-rail: the sections rail left of the sidebar; it stays when the sidebar hides. The bell (spec/notifications-slack-notes-and-schedules#notification-center),
 								    Remote (spec/sidebar#project-groups), the limits (spec/agents-and-providers#quota-sources) and Settings live here, not in the sidebar. */}
@@ -1547,7 +1555,9 @@ export function App() {
 														? 'notes'
 														: schedulesOpen
 															? 'schedules'
-															: section
+															: spendOpen
+																? null
+																: section
 									}
 									counts={{
 										tasks: here.filter((item) => item.status === 'needs-you').length,
@@ -1993,7 +2003,8 @@ export function App() {
 										!schedulesOpen &&
 										!brigadirOpen &&
 										!todoOpen &&
-										!slackOpen && (
+										!slackOpen &&
+										!spendOpen && (
 											<header className={styles.titlebar} data-toast-avoid>
 												<span>{activeProject?.name ?? t(locale, 'Brigadir')}</span>
 												<AgentsButton />
@@ -2134,6 +2145,16 @@ export function App() {
 													/>
 												</TriggerPRs.Provider>
 											</SuggestionActions.Provider>
+										</SurfaceBoundary>
+									) : spendOpen && workspace ? (
+										<SurfaceBoundary surface="project" locale={locale} resetKey="spend">
+											<TokenSpendScreen
+												locale={locale}
+												projects={workspace.projects}
+												tasks={workspace.tasks}
+												onOpenTask={openTask}
+												onSearch={() => setSearch('search')}
+											/>
 										</SurfaceBoundary>
 									) : schedulesOpen && !task && workspace ? (
 										<SurfaceBoundary surface="project" locale={locale} resetKey="schedules">
@@ -2298,22 +2319,27 @@ export function App() {
 									)}
 								</main>
 								{/* Last in the layout: Electron resolves app-region in document order, so a no-drag button before the sidebar chrome or the title strip would be swallowed by their drag regions. */}
-								<button
-									type="button"
-									className={styles.sidebarToggle}
-									aria-label={t(locale, sidebarHidden ? 'Show sidebar' : 'Hide sidebar')}
-									title={((key) =>
-										key
-											? `${t(locale, sidebarHidden ? 'Show sidebar' : 'Hide sidebar')} · ${formatAccelerator(key)}`
-											: t(locale, sidebarHidden ? 'Show sidebar' : 'Hide sidebar'))(
-										commandAccelerator(
-											menuCommands.find((item) => item.id === 'sidebar-toggle')!,
-											appearance.keymap ?? defaultKeymap
-										)
-									)}
-									onClick={() => setSidebarHidden((value) => !value)}>
-									<Glyph name={sidebarHidden ? 'sidebar-toggle-off' : 'sidebar-toggle'} size={16} />
-								</button>
+								{!spendOpen && (
+									<button
+										type="button"
+										className={styles.sidebarToggle}
+										aria-label={t(locale, sidebarHidden ? 'Show sidebar' : 'Hide sidebar')}
+										title={((key) =>
+											key
+												? `${t(locale, sidebarHidden ? 'Show sidebar' : 'Hide sidebar')} · ${formatAccelerator(key)}`
+												: t(locale, sidebarHidden ? 'Show sidebar' : 'Hide sidebar'))(
+											commandAccelerator(
+												menuCommands.find((item) => item.id === 'sidebar-toggle')!,
+												appearance.keymap ?? defaultKeymap
+											)
+										)}
+										onClick={() => setSidebarHidden((value) => !value)}>
+										<Glyph
+											name={sidebarHidden ? 'sidebar-toggle-off' : 'sidebar-toggle'}
+											size={16}
+										/>
+									</button>
+								)}
 								<RemoteWindowState locale={locale} part="dim" />
 								{/* spec/sidebar#width: the sidebar's edge, after the drag regions for the same reason as the toggle. */}
 								{!sidebarHidden && sidebarPresent && (

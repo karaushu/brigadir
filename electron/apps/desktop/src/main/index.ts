@@ -342,6 +342,7 @@ import {
 	SchedulesStore,
 	lastSessionStart,
 	safePath,
+	TokenSpendReader,
 } from '@brigadir/persistence';
 import { Scheduler } from './schedules';
 import {
@@ -2941,6 +2942,8 @@ const quota = new Quota(
 	},
 	{ viewFile: join(quotaRoot, 'quota-view.json') }
 );
+// spec/agents-and-providers#token-history: read when its page asks.
+const tokenSpend = new TokenSpendReader();
 const files = new Files(changes, sessions);
 // spec/task-window-workspace#restore-window: each task's surface.json and the unsaved buffers of a hot exit.
 const surfaces = new TaskSurfaces(
@@ -5290,6 +5293,12 @@ void app.whenReady().then(async () => {
 		});
 	});
 	registerRead('quota:read', () => quota.read());
+	registerRead('tokens:spend', async () =>
+		tokenSpend.read(
+			await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
+			(await sessions.workspace()).tasks
+		)
+	);
 	handle('quota:refresh', () => quota.refreshAll());
 	handle('quota:watch', (provider, window) => quota.watch(provider, window));
 	registerRead('agents:read', async () => {

@@ -295,6 +295,7 @@ Rules that follow and are implemented:
 | Remaining share of each subscription window + reset time | Quota button (sections rail foot and New task page) |
 | Context of the session, % | Composer context ring: amber > 70%, red > 90%; click shows figures and `Continue in a new task` ([composer](composer.md)) |
 | Tokens a task used, per provider, against its budget | composer environment line, sidebar card, `Task usage` popover ([task tokens](#task-tokens)) |
+| Tokens by day, model, project and the costliest tasks | the `Token usage` page ([token history](#token-history)) |
 | What the account's remaining share did while a task ran | foot of the `Task usage` popover ([quota while a task ran](#task-quota-span)) |
 
 - **No dollars on a subscription.** The adapter's `cost` is synthetic; it is carried in `usage.changed` but never displayed.
@@ -378,11 +379,34 @@ Rules:
 
 A failed read (the endpoint often answers 429) keeps the last values with their age. A window whose `resetsAt` is past is not shown. Tests pin a snapshot with `BRIGADIR_TEST_QUOTA`.
 
+<a id="token-history"></a>
+### Token usage
+
+A page in the main area with what the tasks used. It opens from the foot of the `Subscription limits` popover of the rail and from `View ▸ Token usage`
+(`token-usage`, no key), so Search Everywhere finds it too. It has no list of its own: the sidebar and its toggle leave while it is open and return with any section
+of the rail. While it is open the rail's quota button is lit as the open section.
+
+- **What counts.** Finished turns only: the [counted tokens](#task-tokens) of each `turn.usage` in the task journals, on the local day of the record. The model is the
+  last one the journal named before that turn (`session.started`, `options.changed`), by the provider's own name; without one, `Unknown model`. No dollars. A deleted task takes
+  its tokens with it. A crew member's and a reviewer's tokens belong to the root task.
+- **Head.** Period `7 days` · `14 days` · `30 days` (14 by default) ending today, and a project popup, `All projects` by default. Both are kept while the app runs and
+  change the page at once.
+- **Totals.** The total with the change against the same number of days before (no line when those days have nothing); the average per day over the whole period with the
+  largest day; the number of tasks with the average per task.
+- **By day.** One bar per day, Claude below, Codex above, 2 px apart, one axis in up to five round steps, a legend of the providers that have tokens. The pointer, or `←` `→` `Home` `End`
+  with the chart in focus, picks a day and shows its figures. A hidden table carries the same figures for a screen reader. Series are `--chartClaude` and `--chartCodex`.
+- **Cards.** `Models` — the provider's mark, the name, a bar in the provider's colour. `Projects` — grey bars, only for all projects. Both show six rows; more fold into `Other`.
+  `Costliest tasks` — five tasks with the project and the last day they used tokens; a row opens the task.
+- **Figures** are short: `33.3m`, `810k`; Ukrainian `33,3 млн`, `810 тис.`.
+- **Reading.** `readTokenSpend` returns rows for 60 days (project, root task, day, provider, model, tokens); the page folds them. A journal with no write in 60 days is not opened; a read
+  one is read again only from where it grew. An unreadable journal is skipped. The page reads on opening and every minute.
+- **States.** Nothing in the period — `No tokens used in this period`; a failed first read — the reason with `Try again`; a later failed read keeps the last figures.
+
 <a id="quota-display"></a>
 ### Quota display
 
 - **Quota button** (`QuotaButton`): at the foot of the sections rail (30 px rings with the provider glyph inside, percent under) and on the New task page next to the agent choice. One gauge per provider that has a live window; a provider signed in with an API key is listed but has no gauge. Hover opens, click pins the `Subscription limits` popover (shared Popover with Esc).
-- **Popover:** a block per provider with plan and data age (`updated just now` / `updated {time} ago`); a row per window — `5-hour limit`, `Weekly · all models`, `Weekly · {model}` (Codex: as many rows as its plan has windows) — with percent `left`, bar and reset phrase (`resets in {time}` for short windows, `resets {day}, {time}` for weekly, `reset time unknown`). API key: `Signed in with an API key. There is no subscription limit here.`
+- **Popover:** a block per provider with plan and data age (`updated just now` / `updated {time} ago`); a row per window — `5-hour limit`, `Weekly · all models`, `Weekly · {model}` (Codex: as many rows as its plan has windows) — with percent `left`, bar and reset phrase (`resets in {time}` for short windows, `resets {day}, {time}` for weekly, `reset time unknown`). API key: `Signed in with an API key. There is no subscription limit here.` In the rail the popover ends with `Token usage`, which opens [its page](#token-history).
 - **Tone** (`quotaTone`): normal from 25% left; amber below 25%; red below 10% or when exhausted (`Limit reached`). `allowed_warning` does not change colour by itself.
 - **Stale** after 1 hour without new data (`QUOTA_STALE_MS`): rows dimmed, age amber.
 - **Eye per window** (`Show in the indicator`): picks which window the gauge shows for that provider; selected eye in accent; clicking it again clears. Without a choice the gauge shows the tightest window; a chosen window that is currently absent is replaced by the tightest one while the choice stays. Stored globally in `<data>/quota-view.json` (`{schemaVersion: 1, watch: {claude, codex}}`).
@@ -535,7 +559,7 @@ Two read-only tools of the `brigadir` server, input schema `{}`. The agent pulls
 - Claude GUI on a subscription defaulting to Terminal (GUI only with an API key or as an explicit choice with the risk named).
 - Distributing builds to other people only after written confirmation from Anthropic; until then Claude over ACP for them would need an API key, and the intro wording about API keys is revisited with it.
 - Remote access limited to machines of the subscription owner (another person's access is account sharing).
-- Usage history by day, model and task.
+- Token usage: tokens of the agents' talk before a team starts and of Brigadir's own helpers (titles, summaries, suggestions), and of deleted tasks.
 - A budget in time or money next to the token budget; a forecast of when a task reaches its budget.
 - `_session/goal` and `agentFileChangeReport` (advertised, unused).
 - Codex `session_info_update.title` as the task title.

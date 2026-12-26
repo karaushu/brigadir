@@ -37,6 +37,9 @@ type State = {
 	notes: { note: string | null } | null;
 	openNotes(note?: string | null): void;
 	closeNotes(): void;
+	/** spec/agents-and-providers#token-history: the Token usage page in the main area. */ spend: boolean;
+	openSpend(): void;
+	closeSpend(): void;
 	/** spec/notifications-slack-notes-and-schedules#schedules: the Schedules section — the schedule its screen shows, or `all` for the table; null — closed. A run's
 	 *  task opened from the history shows in the main area while the section stays (`openScheduleTask`). */
 	schedules: { schedule: { projectId: string; id: string } | 'all' } | null;
@@ -143,6 +146,7 @@ export const useWorkspace = create<State>((set, get) => ({
 	projectVisits: 0,
 	mainTree: null,
 	notes: null,
+	spend: false,
 	schedules: null,
 	brigadir: null,
 	todo: null,
@@ -154,6 +158,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
+			spend: false,
 			schedules: null,
 			brigadir: null,
 			todo: null,
@@ -180,6 +185,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
+			spend: false,
 			schedules: null,
 			slack: null,
 		})),
@@ -195,6 +201,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
+			spend: false,
 			schedules: null,
 			slack: null,
 		})),
@@ -205,6 +212,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
+			spend: false,
 			schedules: null,
 			slack: null,
 		})),
@@ -215,6 +223,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
+			spend: false,
 			schedules: null,
 			slack: null,
 		})),
@@ -229,6 +238,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
+			spend: false,
 			schedules: null,
 			slack: null,
 		})),
@@ -242,6 +252,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
+			spend: false,
 			schedules: null,
 			brigadir: null,
 			slack: null,
@@ -256,6 +267,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
+			spend: false,
 			schedules: null,
 			brigadir: null,
 			todo: null,
@@ -264,6 +276,7 @@ export const useWorkspace = create<State>((set, get) => ({
 	openNotes: (note) =>
 		set((state) => ({
 			notes: { note: note === undefined ? (state.notes?.note ?? null) : note },
+			spend: false,
 			selectedTask: null,
 			mainTree: null,
 			schedules: null,
@@ -272,12 +285,25 @@ export const useWorkspace = create<State>((set, get) => ({
 			slack: null,
 		})),
 	closeNotes: () => set({ notes: null }),
+	openSpend: () =>
+		set({
+			spend: true,
+			selectedTask: null,
+			mainTree: null,
+			notes: null,
+			schedules: null,
+			brigadir: null,
+			todo: null,
+			slack: null,
+		}),
+	closeSpend: () => set({ spend: false }),
 	openSchedules: (schedule) =>
 		set((state) => ({
 			schedules: { schedule: schedule ?? state.schedules?.schedule ?? 'all' },
 			selectedTask: null,
 			mainTree: null,
 			notes: null,
+			spend: false,
 			brigadir: null,
 			todo: null,
 			slack: null,
@@ -289,6 +315,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: { projectId, id },
 			mainTree: null,
 			notes: null,
+			spend: false,
 			brigadir: null,
 			todo: null,
 			slack: null,
@@ -301,6 +328,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: null,
 			mainTree: { task, scopeId },
 			notes: null,
+			spend: false,
 			schedules: null,
 			brigadir: null,
 			todo: null,
@@ -359,6 +387,7 @@ export const useWorkspace = create<State>((set, get) => ({
 			selectedTask: { projectId, id },
 			mainTree: null,
 			notes: null,
+			spend: false,
 			schedules: null,
 			brigadir: null,
 			todo: null,

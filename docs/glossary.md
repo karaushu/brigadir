@@ -789,6 +789,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Subscription limits | Ліміти підписки | | |
 | Task budget | Бюджет задачі | Tokens a task may use per provider before it pauses and asks. | |
 | Task usage | Токени задачі | The popover of a task's token counter: per provider, its budget and its agents. | «Використання» |
+| Token usage | Витрати токенів | The page of what all tasks used, by day, model and project. | «Використання», «Статистика» |
 | Budget reached | Бюджет вичерпано | A provider's count reached the task's budget; the task is paused. | «Ліміт вичерпано» (that is the subscription) |
 | Paused at the budget | Пауза через бюджет | The task stays held after `Finish turns, then stop` or `Stop now` until its budget changes. | |
 | No limit | Без ліміту | A provider without a task budget. | |

@@ -1,3 +1,5 @@
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
 import type { TaskLabels } from './task-labels';
 import type { Preparations } from './preparations';
 import type { Boards } from './boards';
@@ -29,6 +31,7 @@ import {
 	type NativeMenuItem,
 	type AutonomyLevel,
 	type AutonomySettings,
+	autonomyInProject,
 	autonomyLevelLabel,
 	autonomyPresets,
 	autonomyTable,
@@ -53,10 +56,10 @@ export class SidebarMenus {
 	order?: Pick<TaskOrder, 'set'>;
 	/** spec/notifications-slack-notes-and-schedules#schedules: whether the schedules module is on — the task menu then offers `Repeat…`. */
 	schedules: () => boolean = () => false;
-	/** spec/autonomy#task-level: the global level the task menu's `As in Settings` names, and the one command that changes a task's level. */
+	/** spec/autonomy#task-level: the global level the task menu's `As in Settings` names, and the one command that changes a task's or a project's level. */
 	autonomy?: {
-		settings(): Pick<AutonomySettings, 'level' | 'custom'>;
-		set(key: TaskKey, level: AutonomyLevel | null): Promise<unknown>;
+		settings(): Pick<AutonomySettings, 'level' | 'custom' | 'projects'>;
+		set(target: TaskKey | { projectId: string }, level: AutonomyLevel | null): Promise<unknown>;
 	};
 	/** The applied keymap: an item shows the key the menu bar has for its command on this platform. */
 	keymap: () => KeymapSettings = () => defaultKeymap;
@@ -197,7 +200,12 @@ export class SidebarMenus {
 			!isMainTree(key) &&
 			!stored.crewTaskId &&
 			!stored.readOnlyAgent
-				? this.autonomyMenu(stored)
+				? this.autonomyMenu(
+						autonomyInProject(this.autonomy.settings(), key.projectId),
+						stored.autonomy ?? null,
+						'As in Settings · {level}',
+						stored.launch ? stored.launch.scopes.some((scope) => scope.name === '.') : true
+					)
 				: null;
 		const canContinue =
 			Boolean(task.provider) &&
@@ -353,22 +361,25 @@ export class SidebarMenus {
 		return null;
 	}
 	/**
+	 * spec/autonomy#project-level: the project's menu has the same list under `As for all projects · <level>`.
 	 * spec/autonomy#task-level: `As in Settings · <level>`, then the levels (Custom once the table exists), as radio items: the task's own is chosen.
 	 * spec/autonomy#worktree: without a git repository a level whose pull request is the agent's is disabled with the reason.
 	 * One radio group, no separator: Electron makes each run of radio items between separators a group and checks one in each.
 	 */
-	private autonomyMenu(task: AgentTask): NativeMenuItem[] {
+	private autonomyMenu(
+		global: Pick<AutonomySettings, 'level' | 'custom'>,
+		own: AutonomyLevel | null,
+		follow: 'As in Settings · {level}' | 'As for all projects · {level}',
+		git: boolean
+	): NativeMenuItem[] {
 		const locale = this.locale(),
-			global = this.autonomy!.settings(),
-			own = task.autonomy ?? null,
-			git = task.launch ? task.launch.scopes.some((scope) => scope.name === '.') : true,
 			levels: AutonomyLevel[] = global.custom
 				? [...autonomyPresets, 'custom']
 				: [...autonomyPresets];
 		return [
 			{
 				id: 'autonomy:settings',
-				label: t(locale, 'As in Settings · {level}').replace(
+				label: t(locale, follow).replace(
 					'{level}',
 					t(
 						locale,
@@ -495,6 +506,23 @@ export class SidebarMenus {
 				{ id: 'icon', label: 'Project icon…' },
 				// spec/pull-requests-and-ci#review-notes
 				{ id: 'review-notes', label: 'Review notes…' },
+				...(this.autonomy
+					? [
+							{
+								id: 'autonomy',
+								label: 'Autonomy' as const,
+								submenu: this.autonomyMenu(
+									this.autonomy.settings(),
+									this.autonomy.settings().projects?.[id] ?? null,
+									'As for all projects · {level}',
+									await stat(join(project.path, '.git')).then(
+										() => true,
+										() => false
+									)
+								),
+							},
+						]
+					: []),
 				{ id: 'finder', label: 'Reveal in Finder', reveal: project.path },
 				{ id: 'copy', label: 'Copy path', copy: project.path },
 				null,
@@ -511,6 +539,14 @@ export class SidebarMenus {
 			action === 'review-notes'
 		)
 			return action;
+		if (action?.startsWith('autonomy:') && this.autonomy) {
+			const level = action.slice(9);
+			await this.autonomy.set(
+				{ projectId: id },
+				level === 'settings' ? null : (level as AutonomyLevel)
+			);
+			return null;
+		}
 		if (action === 'remove' && (await this.remove(client, id))) return 'removed';
 		return null;
 	}

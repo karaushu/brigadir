@@ -525,6 +525,9 @@ export function LayoutSettings({
 									setLevel={async (level) => {
 										await apply({}, () => window.brigadir.setAutonomy(level));
 									}}
+									setProjectLevel={async (projectId, level) => {
+										await apply({}, () => window.brigadir.setAutonomy(level, { projectId }));
+									}}
 								/>
 							) : tab === 'templates' ? (
 								<TemplatesSettings locale={locale} busy={busy} />

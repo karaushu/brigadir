@@ -25,7 +25,7 @@ export function autonomyLevelName(locale: Locale, level: AutonomyLevel): string 
 	return t(locale, autonomyLevelLabel[level]);
 }
 /** The global settings as a window knows them before the first appearance arrives: Off, no table. */
-export const autonomyFallback: Pick<AutonomySettings, 'level' | 'custom'> = {
+export const autonomyFallback: Pick<AutonomySettings, 'level' | 'custom' | 'projects'> = {
 	level: 'off',
 	custom: null,
 };

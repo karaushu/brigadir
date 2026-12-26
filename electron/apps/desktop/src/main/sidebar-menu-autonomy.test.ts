@@ -47,7 +47,10 @@ const launch = (scopes: TaskLaunch['scopes']): TaskLaunch => ({
 
 /** A task menu over a real store; the native menu is a fake that records its items and answers `answer`. */
 async function setup({
-	global = { level: 'off', custom: null } as Pick<AutonomySettings, 'level' | 'custom'>,
+	global = { level: 'off', custom: null } as Pick<
+		AutonomySettings,
+		'level' | 'custom' | 'projects'
+	>,
 	locale = 'en' as Locale,
 } = {}) {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-autonomy-menu-'));
@@ -74,7 +77,9 @@ async function setup({
 		async () => {},
 		() => locale
 	);
-	const set = vi.fn(async (_key: TaskKey, _level: AutonomyLevel | null) => {});
+	const set = vi.fn(
+		async (_key: TaskKey | { projectId: string }, _level: AutonomyLevel | null) => {}
+	);
 	menus.autonomy = { settings: () => global, set };
 	const task = async (
 		patch: Record<string, unknown> = {},
@@ -99,7 +104,12 @@ async function setup({
 		const result = await menus.task(key, local);
 		return { items: shown.at(-1)!, result };
 	};
-	return { store, project, menus, set, task, open };
+	const openProject = async (pick: string | null = null) => {
+		answer = pick;
+		await menus.project(project.id, local);
+		return shown.at(-1)!;
+	};
+	return { store, project, folder, menus, set, task, open, openProject };
 }
 const autonomyItem = (items: NativeMenuItem[]) => items.find((item) => item?.id === 'autonomy');
 const submenu = (items: NativeMenuItem[]) => autonomyItem(items)!.submenu!;
@@ -249,5 +259,33 @@ describe('the task menu’s Autonomy (spec/autonomy#task-level, spec/sidebar#tas
 				).items
 			)
 		).toBeUndefined();
+	});
+});
+
+describe('the project menu’s Autonomy (spec/autonomy#project-level)', () => {
+	it('names the global level first and checks the project’s own; without git Medium and Full are disabled', async () => {
+		const { project, menus, openProject, set, task, open } = await setup();
+		menus.autonomy = {
+			settings: () => ({ level: 'off', custom: null, projects: { [project.id]: 'light' } }),
+			set,
+		};
+		const items = submenu(await openProject('autonomy:settings'));
+		expect(items[0]!.label).toBe('As for all projects · Off');
+		expect(items.filter((item) => item?.checked).map((item) => item!.id)).toEqual([
+			'autonomy:light',
+		]);
+		expect(items.filter((item) => item?.enabled === false).map((item) => item!.id)).toEqual([
+			'autonomy:medium',
+			'autonomy:full',
+		]);
+		expect(set).toHaveBeenCalledWith({ projectId: project.id }, null);
+		// A task of the project names the level it gets from it.
+		expect(submenu((await open(await task())).items)[0]!.label).toBe('As in Settings · Light');
+	});
+	it('a project with git takes any level', async () => {
+		const { project, folder, openProject, set } = await setup();
+		await mkdir(join(folder, '.git'));
+		await openProject('autonomy:full');
+		expect(set).toHaveBeenCalledWith({ projectId: project.id }, 'full');
 	});
 });

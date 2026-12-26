@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+	autonomyInProject,
 	autonomyAnswer,
 	autonomyAnswererLabel,
 	autonomyBrief,
@@ -450,7 +451,7 @@ describe('the task field and the commands (spec/autonomy#data, spec/autonomy#cha
 		expect(isSessionCommand({ kind: 'setAutonomy' })).toBe(false);
 		expect(isSessionCommand({ kind: 'setAutonomy', level: 'max' })).toBe(false);
 	});
-	it('setAutonomy of the bridge: a task with its own level or null, or the global level without a task', () => {
+	it('setAutonomy of the bridge: a task with its own level or null, a project, or the global level without either', () => {
 		const validate = ipcTable.setAutonomy.validate;
 		const key = { projectId: 'p', id: 't' };
 		expect(validate(['full'])).toBe(true);
@@ -462,7 +463,10 @@ describe('the task field and the commands (spec/autonomy#data, spec/autonomy#cha
 		expect(validate(['light', key])).toBe(true);
 		expect(validate([null, key])).toBe(true);
 		expect(validate(['max', key])).toBe(false);
-		expect(validate(['light', { projectId: 'p' }])).toBe(false);
+		// spec/autonomy#project-level: a project's level, or null to follow the global one.
+		expect(validate(['light', { projectId: 'p' }])).toBe(true);
+		expect(validate([null, { projectId: 'p' }])).toBe(true);
+		expect(validate(['light', { projectId: 'p', extra: 1 }])).toBe(false);
 		// A main-tree task runs at Off: it has no level to change.
 		expect(validate(['full', { projectId: 'p', id: MAIN_TREE_ID }])).toBe(false);
 	});
@@ -1138,5 +1142,25 @@ describe('notices (spec/autonomy#worktree, spec/autonomy#budget)', () => {
 				ref: { kind: 'hire', id: 'h1' },
 			})
 		).toBeNull();
+	});
+});
+
+describe('spec/autonomy#project-level', () => {
+	const settings = withAutonomyDefaults({
+		level: 'light',
+		projects: { shop: 'full', broken: 'max' },
+	});
+	it('keeps the levels it knows and drops the rest', () => {
+		expect(settings.projects).toEqual({ shop: 'full' });
+		expect(isAutonomySettings(settings)).toBe(true);
+		expect(withAutonomyDefaults({ level: 'light', projects: {} })).not.toHaveProperty('projects');
+	});
+	it('the task’s own level wins, then its project’s, then the global one', () => {
+		const level = (projectId: string, autonomy: 'off' | null) =>
+			taskAutonomyLevel({ id: 't', autonomy }, autonomyInProject(settings, projectId));
+		expect(level('shop', null)).toBe('full');
+		expect(level('shop', 'off')).toBe('off');
+		expect(level('other', null)).toBe('light');
+		expect(level('toString', null)).toBe('light');
 	});
 });

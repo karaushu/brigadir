@@ -171,7 +171,7 @@ export type Appearance = {
 	/** spec/tasks#archive: the card clock and the Archive window footer; absent reads as 7 days. */
 	archiveAfterDays?: import('./archive').ArchiveAfterDays;
 	/** spec/autonomy#tile: the global level and the Custom table — the rail tile's needle and the lists of levels; absent reads as Off. */
-	autonomy?: Pick<import('./autonomy').AutonomySettings, 'level' | 'custom'>;
+	autonomy?: Pick<import('./autonomy').AutonomySettings, 'level' | 'custom' | 'projects'>;
 };
 export type DesktopBridge = {
 	readLiveAgents(): Promise<LiveAgentsSnapshot>;
@@ -1027,10 +1027,11 @@ export type DesktopBridge = {
 		crew: import('./action-agents').ActionCrew | null
 	): Promise<SettingsSnapshot>;
 	/** spec/autonomy#change: the one way a level changes — with a task, that task's own level (null: follows the global one), from its
-	 *  context menu; without one, the global level, from the rail popover. It applies to running tasks at once. */
+	 *  context menu; with a project, that project's (null: the global one); without either, the global level, from the rail popover. It
+	 *  applies to running tasks at once. */
 	setAutonomy(
 		level: import('./autonomy').AutonomyLevel | null,
-		key?: TaskKey
+		target?: TaskKey | { projectId: string }
 	): Promise<SettingsSnapshot>;
 	restartApp(): Promise<void>;
 	readProjectViews(): Promise<Record<string, ProjectView>>;

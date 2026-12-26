@@ -246,6 +246,7 @@ export const projectMenuIcons = {
 	knowledge: 'knowledge',
 	icon: 'image',
 	'review-notes': 'review-info',
+	autonomy: 'gauge',
 	finder: 'folder',
 	copy: 'copy',
 	remove: 'trash',

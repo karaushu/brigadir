@@ -70,7 +70,7 @@ import { SheetBranches, type SheetSwitches } from './SheetBranches';
 import { commitFirst } from './BranchPicker';
 import { AutonomyPopup } from './AutonomyPopup';
 import { Glyph } from './ui/Glyph';
-import { autonomyNeedsWorktree, type AutonomyLevel } from '@brigadir/core';
+import { autonomyInProject, autonomyNeedsWorktree, type AutonomyLevel } from '@brigadir/core';
 import { autonomyFallback } from './autonomy-ui';
 import { OptionIcon, optionChoices } from './ui/OptionIcon';
 import { MenuItem, MenuPopover, Popover } from './ui/Popover';
@@ -245,7 +245,10 @@ export function NewTask({
 	const [autonomy, setAutonomyLevel] = useState<AutonomyLevel | null>(
 		editing?.autonomy ?? duplicateSource?.autonomy ?? blank?.autonomy ?? null
 	);
-	const globalAutonomy = useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback;
+	const globalAutonomy = autonomyInProject(
+		useWorkspace((state) => state.appearance.autonomy) ?? autonomyFallback,
+		projectId
+	);
 	// spec/tasks#sheet-role: the template a solo agent works as; an edited or duplicated task opens with its own.
 	const [roleId, setRoleId] = useState<string | null>(
 		editing?.agentRole?.templateId ?? duplicateSource?.agentRole?.templateId ?? null

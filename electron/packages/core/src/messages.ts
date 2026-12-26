@@ -647,6 +647,7 @@ const uk = {
 	'Add entry': 'Додати пункт',
 	'Restore defaults': 'Повернути типові',
 	'A new action': 'Нова дія',
+	'As for all projects · {level}': 'Як для всіх проєктів · {level}',
 	'As in Settings · {level}': 'Як у налаштуваннях · {level}',
 	'Needs a Git repository.': 'Потрібен Git-репозиторій.',
 	// spec/autonomy#rows: the chat's service rows of autonomy.

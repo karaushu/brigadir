@@ -23,6 +23,7 @@ import { Button, IconButton, Popup, Segments, Switch } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
 import { TextInput } from './ui/Input';
 import { SettingsRow, SettingsSection } from './SettingsForm';
+import { AutonomyPopup } from './AutonomyPopup';
 import { autonomyChoices, autonomyLevelName, autonomyPointLabel } from './autonomy-ui';
 import styles from './AutonomySettings.module.css';
 
@@ -37,6 +38,7 @@ export function AutonomySettings({
 	busy,
 	update,
 	setLevel,
+	setProjectLevel,
 }: {
 	settings: AppSettings;
 	locale: Locale;
@@ -44,6 +46,8 @@ export function AutonomySettings({
 	update(patch: Partial<AppSettings>): Promise<void>;
 	/** spec/autonomy#change: the global level goes through the one command that changes a level. */
 	setLevel(level: AutonomyLevel): Promise<void>;
+	/** spec/autonomy#project-level: null — the project follows the global level. */
+	setProjectLevel(projectId: string, level: AutonomyLevel | null): Promise<void>;
 }) {
 	const autonomy = settings.autonomy,
 		level = autonomy.level === 'custom' && !autonomy.custom ? 'off' : autonomy.level,
@@ -51,11 +55,18 @@ export function AutonomySettings({
 	// The level may have changed since this window read its settings (the rail tile, another window): a save of the table or the stop
 	// list carries the live level, so it never brings an old one back.
 	const live = useWorkspace((state) => state.appearance.autonomy);
+	const projects = useWorkspace((state) => state.workspace?.projects) ?? [];
 	const save = (patch: Partial<Autonomy>) =>
 		update({
 			autonomy: {
 				...autonomy,
-				...(live ? { level: live.level, custom: live.custom } : {}),
+				...(live
+					? {
+							level: live.level,
+							custom: live.custom,
+							...(live.projects ? { projects: live.projects } : {}),
+						}
+					: {}),
 				...patch,
 			},
 		});
@@ -83,6 +94,24 @@ export function AutonomySettings({
 					<small className={styles.line}>{t(locale, autonomyLevelLine[level])}</small>
 				</div>
 			</SettingsSection>
+			{projects.length > 0 && (
+				<SettingsSection title={t(locale, 'Projects')} disabled={busy}>
+					{projects.map((project) => (
+						<SettingsRow key={project.id} label={project.name}>
+							<span data-autonomy-project={project.id}>
+								<AutonomyPopup
+									project
+									locale={locale}
+									level={(live?.projects ?? autonomy.projects)?.[project.id] ?? null}
+									global={{ level, custom: autonomy.custom }}
+									noGit={false}
+									onChange={(value) => void setProjectLevel(project.id, value)}
+								/>
+							</span>
+						</SettingsRow>
+					))}
+				</SettingsSection>
+			)}
 			<SettingsSection title={t(locale, 'Decision points')} disabled={busy}>
 				{autonomyPoints.map((point) => (
 					<SettingsRow key={point} label={t(locale, autonomyPointLabel[point])}>

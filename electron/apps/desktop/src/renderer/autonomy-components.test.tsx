@@ -345,6 +345,7 @@ describe('Settings ▸ Autonomy (spec/autonomy#settings)', () => {
 			busy: false,
 			update,
 			setLevel,
+			setProjectLevel: vi.fn(async () => {}),
 		});
 		const segments = elements.find((el) => el.type === Segments)!,
 			popup = (label: string) =>

@@ -128,7 +128,7 @@ import { QuickAsks } from './quick-ask';
 import { ForgeActions } from './forge';
 import { PullRequests } from './pull-requests';
 import { ContextState } from './context-state';
-import { autonomyAnswer, isContextTool } from '@brigadir/core';
+import { autonomyAnswer, autonomyInProject, isContextTool } from '@brigadir/core';
 import { MainTrees } from './main-tree';
 import { RemoteWatch } from './remote-watch';
 import { watchNotes } from './notes-watch';
@@ -1221,7 +1221,7 @@ const sessions = new Sessions(
 					)
 						.task(key)
 						.catch(() => ({ id: key.id })),
-					appliedSettings.autonomy
+					autonomyInProject(appliedSettings.autonomy, key.projectId)
 				) === 'host';
 			if ((!appliedSettings.auto.anyModel && !byLevel) || !params.model || !params.provider)
 				return { ask: true };
@@ -1878,7 +1878,7 @@ const notifications = new Notifications({
 	},
 	answerPermission: (key, id, optionId) =>
 		sessions.command(key, { kind: 'answerPermission', id, optionId }),
-	autonomy: () => appliedSettings.autonomy,
+	autonomy: (projectId) => autonomyInProject(appliedSettings.autonomy, projectId),
 	openTask,
 	// spec/smoke-run#ready-surfaces: a click on `Ready to look` opens the screen as the chat row's `Show` does.
 	// The same deferred window action as openTask, so a closed window opens on the screen too.
@@ -3711,6 +3711,9 @@ function machineAppearance(): MachineAppearance {
 		autonomy: {
 			level: appliedSettings.autonomy.level,
 			custom: appliedSettings.autonomy.custom && { ...appliedSettings.autonomy.custom },
+			...(appliedSettings.autonomy.projects
+				? { projects: { ...appliedSettings.autonomy.projects } }
+				: {}),
 		},
 	};
 }
@@ -4622,7 +4625,11 @@ void app.whenReady().then(async () => {
 	// setting every task host watches. Custom needs its table; a worker, a reviewer and an arbiter have no level of their own.
 	// One change at a time; each reads the file first, so a stop list the person edited by hand stays.
 	let autonomyChange: Promise<unknown> = Promise.resolve();
-	const changeAutonomy = (level: AutonomyLevel | null, key?: TaskKey) => {
+	const changeAutonomy = (
+		level: AutonomyLevel | null,
+		target?: TaskKey | { projectId: string }
+	) => {
+		const key = target && 'id' in target ? target : undefined;
 		const run = autonomyChange.then(async () => {
 			const fresh = (await settings.read()).autonomy;
 			if (level === 'custom' && !fresh.custom)
@@ -4632,6 +4639,18 @@ void app.whenReady().then(async () => {
 					task = await store.task(key);
 				if (task.crewTaskId) throw new Error('A crew member runs at the level of its crew.');
 				await sessions.command(key, { kind: 'setAutonomy', level });
+				return settingsSnapshot(appliedSettings);
+			}
+			// spec/autonomy#project-level: a project's level is a setting too; every task host of it reads it with the rest.
+			if (target) {
+				const { [target.projectId]: _, ...others } = fresh.projects ?? {},
+					projects = level ? { ...others, [target.projectId]: level } : others,
+					{ projects: __, ...rest } = fresh;
+				appliedSettings = await settings.save({
+					...appliedSettings,
+					autonomy: Object.keys(projects).length ? { ...rest, projects } : rest,
+				});
+				publishAppearance();
 				return settingsSnapshot(appliedSettings);
 			}
 			if (!level) throw new Error('The global level cannot follow another.');
@@ -4652,7 +4671,7 @@ void app.whenReady().then(async () => {
 	// spec/autonomy#task-level: the task menu's `Autonomy` ▸ goes through the same command.
 	sidebarMenus.autonomy = {
 		settings: () => appliedSettings.autonomy,
-		set: (key, level) => changeAutonomy(level, key),
+		set: (target, level) => changeAutonomy(level, target),
 	};
 	// spec/remote-access-and-mobile#architecture, spec/remote-access-and-mobile#pairing: remote access. The working machine's rows; managing access is refused to a device in `dispatch`.
 	handleClient('remote:status', (client) => remoteAccess.status(client));
@@ -7609,7 +7628,7 @@ void app.whenReady().then(async () => {
 				async (text) => (await sendToTask(owner, text)) === 'sent',
 				head
 			),
-		global: () => prCommentsAnswer(appliedSettings.autonomy),
+		global: (projectId) => prCommentsAnswer(autonomyInProject(appliedSettings.autonomy, projectId)),
 		verdict: async (task, head, auto) => {
 			const watch = (await watchDeps.review(task)).agentReview;
 			if (
@@ -7634,7 +7653,12 @@ void app.whenReady().then(async () => {
 				head,
 				auto &&
 					mode === 'auto' &&
-					directComments(bot, task.projectId, prCommentsAnswer(appliedSettings.autonomy), 'github'),
+					directComments(
+						bot,
+						task.projectId,
+						prCommentsAnswer(autonomyInProject(appliedSettings.autonomy, task.projectId)),
+						'github'
+					),
 				watch.repository,
 				t(currentLocale(), 'Please fix the blocking defects in the review comments.') +
 					'\n\n' +

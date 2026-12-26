@@ -173,6 +173,7 @@ import { useWorkspace } from './store';
 import { Rows } from './ui/Rows';
 import { ScrollThumb, TurnRail, type RailTurn, type TurnRailControl } from './TurnRail';
 import { AuthCard, AuthRow } from './AuthCard';
+import { LimitCard } from './LimitCard';
 import { chatMenuMouseDown, openChatMenu } from './chat-menu';
 import { quoteDraft } from './chat-quote';
 import {
@@ -259,6 +260,7 @@ function moveUnderWay(records: readonly { event: SessionEvent }[]) {
 	return last?.kind === 'workspace.move' && (last.state === 'waiting' || last.state === 'moving');
 }
 const sendFailures: Partial<Record<SessionCommand['kind'], MessageKey>> = {
+	setLimitResume: 'Could not change the setting.',
 	cancelMove: 'Could not cancel the move.',
 	prompt: 'Could not send the message.',
 	steerQueuedPrompt: 'Could not send the message.',
@@ -757,6 +759,18 @@ export function Conversation({
 		},
 		[task.id, task.projectId, locale]
 	);
+	// spec/agents-and-providers#limit-resume: the turn the limit cut, until another begins.
+	const limitCut = Boolean(rateLimit) && queue.limitCut === true,
+		limitOn = queue.limitResume !== false,
+		limitResume = useMemo(
+			() => ({
+				on: limitOn,
+				disabled: sending,
+				onChange: (on: boolean) => void send({ kind: 'setLimitResume', on }),
+			}),
+			[limitOn, sending, send]
+		),
+		limitReset = rateLimit?.resetsAt ?? null;
 	const nextMode = nextAgentMode(
 		options,
 		session?.kind === 'session.started' ? session.modes : [],
@@ -2099,6 +2113,15 @@ export function Conversation({
 				);
 			}
 			if (e.kind === 'session.failed') {
+				if (limitCut && task.provider && lastTurn?.seq === row.record.seq)
+					return (
+						<LimitCard
+							provider={task.provider}
+							locale={locale}
+							resetsAt={limitReset}
+							{...limitResume}
+						/>
+					);
 				if (e.reason !== 'auth' || !task.provider)
 					return (
 						<div role="alert" className={styles.error}>
@@ -2175,6 +2198,10 @@ export function Conversation({
 			task,
 			linkRevision,
 			slashCommands,
+			limitCut,
+			limitReset,
+			limitResume,
+			lastTurn?.seq,
 			activityExpanded,
 			activityTarget,
 			pending,
@@ -2637,6 +2664,8 @@ export function Conversation({
 											locale={locale}
 											limit={rateLimit}
 											queued={queue.prompts.length > 0 && !queue.paused}
+											resume={limitCut ? limitResume : null}
+											running={busy}
 										/>
 									)}
 									{notices}

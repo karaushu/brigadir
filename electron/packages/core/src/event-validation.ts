@@ -140,6 +140,7 @@ const checks: Record<string, Check> = {
 	'prompt.removed': object({ id: isAttachmentId }),
 	'queue.resumed': object({}),
 	'queue.paused': object({}),
+	'limit.resume': object({ on: (v) => typeof v === 'boolean' }),
 	'file.saved': object({ path: text, before: nil(number), after: nil(number), version: text }),
 	'quick-ask.changed': object({
 		question: (v) => typeof v === 'string' && v.length <= 200,

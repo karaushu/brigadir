@@ -31,7 +31,7 @@ The GUI session host keeps its own FIFO of prompts. The adapter never receives c
 
 - `session.failed` pauses the queue only when it is not empty and no subscription rate limit is active. An empty queue has nothing to protect: a prompt sent after a failure into an empty queue starts at once.
 - If the host died during an active turn, the next host writes `host.stopped`, moves held messages into the FIFO, and pauses a non-empty queue. The task becomes `interrupted`, `needs-you` if a card still waits for the person ([host lifecycle](architecture-and-platform.md#host-lifecycle)), or `rate-limited` if a limit is active.
-- While a rate limit blocks (`quotaBlocked`: a structured rate-limit window is live), nothing is dispatched. The queue continues after the reset, which comes from `rate-limit.expired` on a timer. Limits are never guessed from error text, and failed turns are never retried automatically.
+- While a rate limit blocks (`quotaBlocked`: a structured rate-limit window is live), nothing is dispatched. The queue continues after the reset, which comes from `rate-limit.expired` on a timer. Limits are never guessed from error text. Failed turns are never retried automatically; a turn cut by the limit goes on with a new prompt ([Continue after the reset](agents-and-providers.md#limit-resume)).
 - CLI tasks keep their own TUI input and hook queues. Nothing is duplicated there.
 
 <a id="queue-deck"></a>

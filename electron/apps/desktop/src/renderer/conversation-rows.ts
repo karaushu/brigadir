@@ -5,10 +5,12 @@
 import {
 	activityProjector,
 	activityRows,
+	callShown,
 	isTodoOfferCall,
 	subagentView,
 	toolRuns,
 	type ActivityRow,
+	type ChatCalls,
 	type ChatDayRow,
 	type EventRecord,
 	type MemoryEntry,
@@ -42,6 +44,8 @@ export type SubagentDisplayRow = {
 };
 export type DisplayRow =
 	| Exclude<ActivityRow, { kind: 'subagent' }>
+	/** spec/chat#calls-in-chat: a failed call that stands alone among the agent's text. */
+	| (ToolRow & { plate: true })
 	| ToolGroupRow
 	| SubagentDisplayRow
 	| { id: string; kind: 'markdown'; html: string; tokens: MarkdownTokens; startedAt: number }
@@ -116,6 +120,37 @@ export function withTeamTalks(
 			...(task.attachments?.length ? { attachments: task.attachments } : {}),
 		});
 	return out;
+}
+const plates = new WeakMap<ToolRow, ToolRow & { plate: true }>();
+/** One object per call, so a mounted row is not drawn again while the answer streams (spec/chat#streaming-cost). */
+function plate(row: ToolRow) {
+	let shown = plates.get(row);
+	if (!shown) plates.set(row, (shown = { ...row, plate: true }));
+	return shown;
+}
+/**
+ * spec/chat#calls-in-chat: the log without the calls the person left out, and without thoughts. `kept` are calls the person was led to
+ * («In chat» of the browser), which stay whatever the choice. A subagent's block keeps its own calls.
+ */
+export function withoutCalls(
+	rows: DisplayRow[],
+	calls: ChatCalls,
+	kept: ReadonlySet<string> = new Set()
+): DisplayRow[] {
+	if (calls === 'all') return rows;
+	const call = (row: ToolRow): DisplayRow[] =>
+		!kept.has(row.id) && !callShown(row.tool, calls)
+			? []
+			: [row.tool.status === 'failed' ? plate(row) : row];
+	return rows.flatMap((row): DisplayRow[] =>
+		row.kind === 'toolGroup'
+			? row.tools.flatMap(call)
+			: row.kind === 'tool'
+				? call(row)
+				: row.kind === 'message' && row.role === 'thought'
+					? []
+					: [row]
+	);
 }
 export type MarkdownRow = Extract<DisplayRow, { kind: 'markdown' }>;
 /** Parsed answers by message id: a streamed delta re-parses only the message it grew (perf review CHAT-01). */

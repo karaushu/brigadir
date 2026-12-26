@@ -16,12 +16,12 @@ pnpm install
 pnpm dev
 ```
 
-| Script | What it does |
-| --- | --- |
-| `pnpm dev` | Builds the Node services (`build:services`), builds the phone bundle once, then starts the Vite dev server with the app in the foreground. |
-| `pnpm dev:secondary` | The same, launched in the background on a secondary display without taking focus. |
-| `pnpm start` | Full production build, then runs it from a frozen copy of `apps/desktop/out/` (see [Frozen build per app session](../spec/architecture-and-platform.md#launch-snapshot)). |
-| `pnpm start:secondary` | The same, in the background on a secondary display. |
+| Script                 | What it does                                                                                                                                                              |
+| ---------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `pnpm dev`             | Builds the Node services (`build:services`), builds the phone bundle once, then starts the Vite dev server with the app in the foreground.                                |
+| `pnpm dev:secondary`   | The same, launched in the background on a secondary display without taking focus.                                                                                         |
+| `pnpm start`           | Full production build, then runs it from a frozen copy of `apps/desktop/out/` (see [Frozen build per app session](../spec/architecture-and-platform.md#launch-snapshot)). |
+| `pnpm start:secondary` | The same, in the background on a secondary display.                                                                                                                       |
 
 All four go through `scripts/start-desktop.mjs`. In dev, a code change that needs a full reload saves open surfaces and
 unsaved buffers first and reloads the window ([Reload after code changes in development](../spec/architecture-and-platform.md#dev-reload)).
@@ -74,15 +74,15 @@ BRIGADIR_TEST_AGENT="$PWD/packages/transport/fixtures/agent.mjs" pnpm dev
 
 ## 2. Test levels
 
-| Level | Command | Who runs it, and when |
-| --- | --- | --- |
-| Types | `pnpm typecheck` | Every change. |
-| Unit (vitest), touched code | `pnpm exec vitest run <paths> --reporter=dot --silent` | An agent working on a branch: only the tests of the code it touched. |
-| Unit (vitest), everything | `pnpm test` | GitHub, on every pull request and on `main`. Builds the services first. |
-| Smoke e2e | `pnpm test:smoke` | Once per merge that changes `apps/desktop/src/main` or `packages/host`, `packages/transport` or `packages/git`. A pure UI or CSS merge runs no e2e. |
-| Area e2e | `pnpm test:area <name>` | Only when asked for. |
-| Full e2e | `pnpm test:full` | Only when asked for. |
-| Everything except e2e | `pnpm check` | `typecheck`, `test` and `build` in one go. |
+| Level                       | Command                                                | Who runs it, and when                                                                                                                               |
+| --------------------------- | ------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Types                       | `pnpm typecheck`                                       | Every change.                                                                                                                                       |
+| Unit (vitest), touched code | `pnpm exec vitest run <paths> --reporter=dot --silent` | An agent working on a branch: only the tests of the code it touched.                                                                                |
+| Unit (vitest), everything   | `pnpm test`                                            | GitHub, on every pull request and on `main`. Builds the services first.                                                                             |
+| Smoke e2e                   | `pnpm test:smoke`                                      | Once per merge that changes `apps/desktop/src/main` or `packages/host`, `packages/transport` or `packages/git`. A pure UI or CSS merge runs no e2e. |
+| Area e2e                    | `pnpm test:area <name>`                                | Only when asked for.                                                                                                                                |
+| Full e2e                    | `pnpm test:full`                                       | Only when asked for.                                                                                                                                |
+| Everything except e2e       | `pnpm check`                                           | `typecheck`, `test` and `build` in one go.                                                                                                          |
 
 Run each level once. Do not rerun a suite to make it green; investigate the red test instead.
 
@@ -130,11 +130,11 @@ Linux differs in three more ways, and a spec has to hold on both systems:
 1. tests without `@serial` in parallel (`BRIGADIR_E2E_WORKERS`, default 3);
 2. tests tagged `@serial` (they use the system clipboard) one at a time.
 
-| Mode | Selects |
-| --- | --- |
-| `smoke` | Tests tagged `@smoke`. |
+| Mode          | Selects                                                                                                                  |
+| ------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `smoke`       | Tests tagged `@smoke`.                                                                                                   |
 | `area <name>` | Tests tagged `@area:<name>`; `<name>` is one of `chat`, `tasks`, `diff`, `editor`, `pr`, `settings`, `browser`, `shell`. |
-| `full` | Every spec. |
+| `full`        | Every spec.                                                                                                              |
 
 Extra arguments go to `playwright test`, for example `pnpm test:smoke --reporter=line`. One spec on its own:
 `pnpm exec playwright test tests/editor.spec.ts`. The reporter is quiet (`dot`), so only failures print in full; a
@@ -171,16 +171,16 @@ Some specs also enforce performance budgets:
 Normal tests never call a paid provider and never touch real project data. They use temporary repositories and data
 folders, and these stand-ins:
 
-| Fixture | Stands in for | Selected by |
-| --- | --- | --- |
-| `packages/transport/fixtures/agent.mjs` | An ACP agent over real stdio (Claude or Codex adapter). | `BRIGADIR_TEST_AGENT=<path>`; scenario from `BRIGADIR_FIXTURE_SCENARIO`, event log to `BRIGADIR_FIXTURE_LOG`. |
-| `packages/transport/fixtures/cli.mjs` | A terminal (CLI) agent that fires the Claude/Codex hooks through the relay. | CLI-transport tests. |
-| `packages/transport/fixtures/codex-app-server.mjs` | `codex app-server` for account and limits reads. | `BRIGADIR_CODEX_FIXTURE` (`chatgpt`, `api-key`, `two`). |
-| `packages/transport/fixtures/claude-usage.mjs` | `claude -p /usage` and `claude auth status --json`. | Quota tests. |
-| `packages/transport/fixtures/ghost.mjs` | The one-shot model behind composer hints. | `BRIGADIR_TEST_GHOST`, state file in `BRIGADIR_TEST_GHOST_STATE`. |
-| `packages/transport/fixtures/claude.json`, `codex.json` | Reduced protocol samples of real sessions, one of each update kind. | Mapper and transport unit tests. |
-| `packages/transport/fixtures/claude-agent-turn.jsonl`, `claude-background.jsonl` | Recorded wire of a turn the agent starts on its own, and of background tasks. | `agent.mjs` scenarios and unit tests. |
-| `packages/forge/fixtures/gh.mjs` | The GitHub CLI (`gh`). | `BRIGADIR_TEST_GH=<path>`. |
+| Fixture                                                                          | Stands in for                                                                 | Selected by                                                                                                   |
+| -------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `packages/transport/fixtures/agent.mjs`                                          | An ACP agent over real stdio (Claude or Codex adapter).                       | `BRIGADIR_TEST_AGENT=<path>`; scenario from `BRIGADIR_FIXTURE_SCENARIO`, event log to `BRIGADIR_FIXTURE_LOG`. |
+| `packages/transport/fixtures/cli.mjs`                                            | A terminal (CLI) agent that fires the Claude/Codex hooks through the relay.   | CLI-transport tests.                                                                                          |
+| `packages/transport/fixtures/codex-app-server.mjs`                               | `codex app-server` for account and limits reads.                              | `BRIGADIR_CODEX_FIXTURE` (`chatgpt`, `api-key`, `two`).                                                       |
+| `packages/transport/fixtures/claude-usage.mjs`                                   | `claude -p /usage` and `claude auth status --json`.                           | Quota tests.                                                                                                  |
+| `packages/transport/fixtures/ghost.mjs`                                          | The one-shot model behind composer hints.                                     | `BRIGADIR_TEST_GHOST`, state file in `BRIGADIR_TEST_GHOST_STATE`.                                             |
+| `packages/transport/fixtures/claude.json`, `codex.json`                          | Reduced protocol samples of real sessions, one of each update kind.           | Mapper and transport unit tests.                                                                              |
+| `packages/transport/fixtures/claude-agent-turn.jsonl`, `claude-background.jsonl` | Recorded wire of a turn the agent starts on its own, and of background tasks. | `agent.mjs` scenarios and unit tests.                                                                         |
+| `packages/forge/fixtures/gh.mjs`                                                 | The GitHub CLI (`gh`).                                                        | `BRIGADIR_TEST_GH=<path>`.                                                                                    |
 
 `agent.mjs` scenarios include `catalog`, `model-effort`, `plan-modes`, `steering`, `steering-late`, `steering-codex`,
 `agent-turn`, `agent-turn-codex`, `agent-turn-quick`, `background-live`, `subagents`, `crew`, `fs-policy`,
@@ -207,15 +207,15 @@ that the turn ends cleanly and the folder stays empty. It records a JSON summary
 
 Other live tests, run the same way with `pnpm build:services` first:
 
-| Variable | Test | Checks |
-| --- | --- | --- |
-| `BRIGADIR_LIVE_CLI=claude\|codex` | `packages/host/src/live-cli.test.ts` | CLI hooks and session context survive a host restart. |
-| `BRIGADIR_LIVE_RESUME=claude\|codex` | `packages/host/src/live-resume.test.ts` | A GUI host restart keeps the provider's context. |
-| `BRIGADIR_LIVE_GATES=claude\|codex` | `packages/host/src/gates.test.ts` | Permission and question gates with a real agent. |
-| `BRIGADIR_LIVE_PLAN=claude\|codex\|claude-approval\|claude-approve-mode` | `packages/host/src/live-plan.test.ts` | Plans and plan approval. |
-| `BRIGADIR_LIVE_CREW=g3\|g4\|g5\|all` | `packages/host/src/live-crew.test.ts` | Crew runs end to end; the most expensive set. |
-| `BRIGADIR_LIVE_SIMULATOR=<UDID>` | `apps/desktop/src/main/simulator.live.test.ts` | iOS Simulator streaming and input. |
-| `BRIGADIR_LIVE_ANDROID=<AVD name>` | `apps/desktop/src/main/simulator.live.test.ts` | The same through the Android emulator. |
+| Variable                                                                 | Test                                           | Checks                                                |
+| ------------------------------------------------------------------------ | ---------------------------------------------- | ----------------------------------------------------- |
+| `BRIGADIR_LIVE_CLI=claude\|codex`                                        | `packages/host/src/live-cli.test.ts`           | CLI hooks and session context survive a host restart. |
+| `BRIGADIR_LIVE_RESUME=claude\|codex`                                     | `packages/host/src/live-resume.test.ts`        | A GUI host restart keeps the provider's context.      |
+| `BRIGADIR_LIVE_GATES=claude\|codex`                                      | `packages/host/src/gates.test.ts`              | Permission and question gates with a real agent.      |
+| `BRIGADIR_LIVE_PLAN=claude\|codex\|claude-approval\|claude-approve-mode` | `packages/host/src/live-plan.test.ts`          | Plans and plan approval.                              |
+| `BRIGADIR_LIVE_CREW=g3\|g4\|g5\|all`                                     | `packages/host/src/live-crew.test.ts`          | Crew runs end to end; the most expensive set.         |
+| `BRIGADIR_LIVE_SIMULATOR=<UDID>`                                         | `apps/desktop/src/main/simulator.live.test.ts` | iOS Simulator streaming and input.                    |
+| `BRIGADIR_LIVE_ANDROID=<AVD name>`                                       | `apps/desktop/src/main/simulator.live.test.ts` | The same through the Android emulator.                |
 
 Run a live check after changing the transport, the provider adapters, the CLI hooks or the host lifecycle, or after a
 provider CLI update changes behavior.
@@ -264,9 +264,9 @@ repository, two submodules, a gitignored nested repository and a linked worktree
 
 - [ ] Move keyboard focus between the editor, the console, the browser page and the browser address field with a
       physical keyboard, including Cmd+[ and Cmd+], a non-Latin keyboard layout and IME composition.
-- [ ] Pick a page element with the browser's node picker using a physical mouse click; check the chip preview, that
-      removing the chip clears the highlight, and that navigating clears it too
-      ([Node picking](../spec/browser-and-simulator.md#node-picking)).
+- [ ] Pick two page elements with the browser's **Select element** using a physical mouse click; check that the caret
+      is in the new note at once, the frames on the page carry the numbers of the list, and `Esc` hides both
+      ([Notes on a page](../spec/browser-and-simulator.md#page-notes)).
 - [ ] Click `Esc` on a tall dialog where it overlaps the toolbar. Native drag regions are invisible to Playwright,
       which clicks through the DevTools protocol.
 

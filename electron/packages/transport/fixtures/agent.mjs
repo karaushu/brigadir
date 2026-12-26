@@ -86,10 +86,12 @@ connection = agent({name:'fixture'})
   if(scenario === 'hang-init') await new Promise(() => {});
   if(scenario === 'slow-init') await new Promise(resolve => setTimeout(resolve, 800));
   // spec/composer-steering-queue-and-ghost#quick-question: fork and resume as claude-agent-acp advertises them; `no-fork` leaves them out.
-  return {protocolVersion:PROTOCOL_VERSION,agentCapabilities:{loadSession:scenario !== 'no-load',promptCapabilities:{image:scenario!=='no-image'},sessionCapabilities:{...(['directories','fs-policy'].includes(scenario)?{additionalDirectories:{}}:{}),...(scenario==='no-fork'?{}:{fork:{},resume:{}}),...(scenario==='no-delete'?{}:{delete:{}}),...(systemPromptScenario?{systemPrompt:{}}:{})}},authMethods:[],...(steering||agentTurns?{_meta:{steering:{supported:true}}}:{})};
+  return {protocolVersion:PROTOCOL_VERSION,agentCapabilities:{loadSession:scenario !== 'no-load',promptCapabilities:{image:scenario!=='no-image'},sessionCapabilities:{...(['directories','fs-policy'].includes(scenario)?{additionalDirectories:{}}:{}),...(scenario==='no-fork'?{}:{fork:{},resume:{}}),...(scenario==='no-delete'?{}:{delete:{}}),...(systemPromptScenario?{systemPrompt:{}}:{})}},authMethods:[],...(steering||agentTurns?{_meta:{steering:{supported:true}}}:{}),...(scenario==='session-read'?{_meta:{sessionRead:{supported:true}}}:{})};
  })
  .onRequest(methods.agent.session.new, ({params,client}) => {if(scenario==='auth-startup'&&signedOut())throw RequestError.authRequired();refuseSystemPrompt('session/new');record('new',params); mcpServers = params.mcpServers; if(scenario==='steering-codex')setTimeout(()=>{void threadStatus(client,'idle');},20); return session();})
  // spec/composer-steering-queue-and-ghost#quick-question: like claude-agent-acp, the fork answers with the id only; the client opens it with `session/resume`.
+ // spec/agents-and-providers#read-and-fork: the source's history comes as updates of the source; `session-read` advertises it.
+ .onRequest('_session/read',params=>params,async({params,client})=>{record('read',params);for(const [role,messageId,text] of [['user','u1','Old question'],['agent','a1','Old answer']])await client.notify(methods.client.session.update,{sessionId:params.sessionId,update:{sessionUpdate:`${role}_message_chunk`,messageId,content:{type:'text',text}}});return {};})
  .onRequest(methods.agent.session.fork, async ({params}) => {refuseSystemPrompt('session/fork');record('fork',params); mcpServers = params.mcpServers; return {sessionId:'fixture-session'};})
  // spec/agents-and-providers#one-shot: one-shot calls delete their session; claude-agent-acp and codex-acp advertise `delete`.
  .onRequest(methods.agent.session.delete, async ({params}) => {record('delete',params); return {};})

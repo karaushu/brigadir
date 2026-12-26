@@ -153,6 +153,8 @@ export type Appearance = {
 	toolbarLabels: AppSettings['toolbarLabels'];
 	/** spec/task-window-workspace#two-columns: two or three columns in a task window; absent reads as three. */
 	taskColumns?: AppSettings['taskColumns'];
+	/** spec/chat#calls-in-chat: absent reads as all of them. */
+	chatCalls?: AppSettings['chatCalls'];
 	interfaceFont: InterfaceFont;
 	/** spec/appearance#chat-text-size: the chat's text size; absent (a machine from before it) or null follows the interface. */
 	chatFont?: ChatFont;
@@ -1153,6 +1155,8 @@ export type DesktopBridge = {
 		| 'restored'
 		/** spec/tasks#move-to-worktree: the window sends the move and shows the host's refusal. */
 		| 'move'
+		/** spec/tasks#task-later: put off; the window says until when. */
+		| 'later'
 		| null
 	>;
 	/** spec/tasks#row-actions: one action of the task menu run from the row; Delete asks first and may archive instead. */
@@ -1178,10 +1182,17 @@ export type DesktopBridge = {
 	/** spec/tasks#archive: projects whose «Archive · N» section is open; closed by default. */
 	readArchiveSections(): Promise<string[]>;
 	openArchiveSection(id: string, open: boolean): Promise<string[]>;
+	/** spec/tasks#terminal-chats: the conversations with an agent that began in a terminal; `projectId` — the project the dialog was opened from. */
+	readTerminalChats(projectId: string | null): Promise<import('./terminal-chats').TerminalChat[]>;
+	addTerminalChats(
+		chats: import('./terminal-chats').TerminalChatRef[],
+		projectId: string | null
+	): Promise<import('./terminal-chats').TerminalChatsAdded>;
 	projectMenu(
 		id: string
 	): Promise<
 		| 'new-task'
+		| 'terminal-chats'
 		| 'coordinator'
 		| 'main-tree'
 		| 'knowledge'

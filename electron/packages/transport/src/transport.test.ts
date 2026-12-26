@@ -946,3 +946,26 @@ it('sends Codex no Claude Code options (spec/agents-and-providers#session-timers
 	expect(params._meta?.claudeCode).toBeUndefined();
 	expect(JSON.stringify(params)).not.toContain('disallowedTools');
 });
+it('reads a stored session before it opens a copy of it (spec/agents-and-providers#read-and-fork)', async () => {
+	const copied = await start('session-read', { copySessionId: 'terminal-session' });
+	expect(copied.forked).toBe(true);
+	expect(events.map((event) => event.kind)).toEqual([
+		'message.delta',
+		'message.delta',
+		'session.started',
+	]);
+	expect(events[0]).toMatchObject({ role: 'user', messageId: 'u1' });
+	expect(events[2]).toMatchObject({ sessionId: 'fixture-session' });
+	const requests = (await wire()).filter(({ event }) =>
+		['read', 'fork', 'resume', 'load', 'new'].includes(event)
+	);
+	// The stored session is read and forked, never opened itself.
+	expect(requests.map(({ event }) => event)).toEqual(['read', 'fork', 'resume']);
+	expect(requests[2]!.params).toMatchObject({ sessionId: 'fixture-session' });
+});
+it('never replaces a copy with a new session when the agent cannot copy', async () => {
+	await expect(start('normal', { copySessionId: 'terminal-session' })).rejects.toThrow(
+		'cannot copy a conversation'
+	);
+	expect((await wire()).some(({ event }) => event === 'new')).toBe(false);
+});

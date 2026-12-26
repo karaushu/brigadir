@@ -3,7 +3,7 @@ import type { TaskPR } from './pr-stage';
 import { isId, type AgentTask } from './workspace';
 
 /** spec/tasks#task-phases: where a task is on its way — the sections of the sidebar's Tasks list. */
-export const taskPhases = ['progress', 'review', 'completed', 'backlog'] as const;
+export const taskPhases = ['progress', 'review', 'completed', 'backlog', 'later'] as const;
 export type TaskPhase = (typeof taskPhases)[number];
 export const isTaskPhase = (value: unknown): value is TaskPhase =>
 	taskPhases.includes(value as TaskPhase);
@@ -27,11 +27,13 @@ export function isTaskSectionKey(value: unknown): value is string {
  * progress until it is completed.
  */
 export function taskPhase(
-	task: Pick<AgentTask, 'status'>,
+	task: Pick<AgentTask, 'status' | 'later'>,
 	pr: Pick<TaskPR, 'review'> | null | undefined
 ): TaskPhase {
 	if (task.status === 'backlog') return 'backlog';
 	if (task.status === 'completed') return 'completed';
+	// spec/tasks#task-later: put off by the person until a time or a merge.
+	if (task.later) return 'later';
 	return pr?.review ? 'review' : 'progress';
 }
 

@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "pick",
+	"en": {
+		"title": "Notes on a page",
+		"text": "Pick several elements in the task browser, write a note to each and send them all in one message."
+	},
+	"uk": {
+		"title": "Нотатки на сторінці",
+		"text": "Вибери кілька елементів у браузері задачі, напиши до кожного нотатку й надішли все одним повідомленням."
+	}
+}

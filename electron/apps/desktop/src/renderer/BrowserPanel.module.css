@@ -29,8 +29,20 @@
 	flex: 1;
 	min-width: 0;
 }
+/* spec/browser-and-simulator#page-notes: the page and its notes side by side; a narrow tab stacks them. */
+.body {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+}
+@container (max-width: 640px) {
+	.body {
+		flex-direction: column;
+	}
+}
 .viewport {
 	flex: 1;
+	min-width: 0;
 	min-height: 100px;
 	background: var(--card);
 	position: relative;

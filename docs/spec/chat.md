@@ -226,6 +226,23 @@ Behavior:
 - Narrow column: the mix yields first (ellipsis, then hidden), then chips shorten; count, errors and time stay.
 - Navigation to a call inside a collapsed group expands the group and focuses the call (not its pinned copy). `Expand conversation` / `Collapse conversation` open and close groups together with the rows in them.
 
+<a id="calls-in-chat"></a>
+## Calls in chat
+
+`Calls in chat` (`chatCalls`, one choice for the app) sets which tool calls a task's chat shows on the computer.
+
+| Choice | The log shows |
+| --- | --- |
+| `Show all` (`all`, default) | Everything, by the [collapse rules](#collapse-rules). |
+| `Errors only` (`errors`) | The agent's text and its failed calls. Each failed call is a row of its own, not a group: the [tool row](#tool-headline) on a `--red-soft` plate, 34 px, radius 9, collapsed. |
+| `Hide all` (`none`) | The agent's text without any call. |
+
+- With calls hidden, thoughts are hidden too. The [turn status row](chat-turns-plans-and-questions.md#turn-status-row) still names the running call.
+- Never hidden: cards that wait for the person, plans, questions, a [to-do the agent offers](todo-and-slack-inbox.md#todo-offer), the agent's own failure, crew plates and [subagent blocks](#subagents). An opened subagent block shows all its calls. A crew plate that folds into a call of the same turn shows while calls are hidden.
+- The [turn footer](chat-turns-plans-and-questions.md#turn-footer) counts what is left out: `Done · 2 min 36 s · 31 tool calls hidden`. The count opens the choice as a list with its title and `Esc`.
+- The same choice is in `Settings ▸ Appearance ▸ Calls in chat` and `View ▸ Calls in chat`. It applies at once to every open chat; the journal does not change.
+- `In chat` on the agent's browser bar shows its call even when calls are hidden. [Find in view](#find-in-view) and `Next block` go through the rows the log shows.
+
 <a id="mcp-calls"></a>
 ## MCP call rows
 

@@ -2,6 +2,10 @@ import { FileLinkText } from './FileLinks';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
 	backgroundWorkCount,
+	chatCallChoices,
+	chatCallNames,
+	hiddenCallCount,
+	type ChatCalls,
 	formatDuration,
 	t,
 	type BackgroundCommand,
@@ -16,6 +20,7 @@ import { lineTokens } from './syntax';
 import { DiffCode } from './ui/DiffCode';
 import { Rows } from './ui/Rows';
 import { Glyph } from './ui/Glyph';
+import { MenuItem, MenuPopover } from './ui/Popover';
 import { FilePath } from './ui/FilePath';
 import { Button, IconButton, StatusIcon } from './ui/Controls';
 import styles from './ActivityDetails.module.css';
@@ -169,8 +174,13 @@ export function TurnFooter({
 	locale,
 	response,
 	background = [],
+	calls = 'all',
+	hiddenCalls = 0,
 }: {
 	response: string;
+	/** spec/chat#calls-in-chat: the choice and how many calls of this turn it leaves out. */
+	calls?: ChatCalls;
+	hiddenCalls?: number;
 	task: AgentTask;
 	turn: TurnSummary;
 	locale: Locale;
@@ -301,6 +311,7 @@ export function TurnFooter({
 								: 'Done'
 				)}
 				{turn.duration !== null ? ` · ${formatDuration(locale, turn.duration)}` : ''}
+				{hiddenCalls > 0 && <HiddenCalls count={hiddenCalls} calls={calls} locale={locale} />}
 			</span>
 			<IconButton size="s" label={t(locale, 'Copy response')} disabled={!response} onClick={copy}>
 				<Glyph name="copy" size={14} />
@@ -381,6 +392,61 @@ export function TurnFooter({
 				</>
 			)}
 		</footer>
+	);
+}
+
+/** spec/chat#calls-in-chat: «31 tool calls hidden» opens the choice itself. */
+function HiddenCalls({
+	count,
+	calls,
+	locale,
+}: {
+	count: number;
+	calls: ChatCalls;
+	locale: Locale;
+}) {
+	const [open, setOpen] = useState(false),
+		anchor = useRef<HTMLButtonElement>(null);
+	const choose = (chatCalls: ChatCalls) => {
+		if (chatCalls === calls) return;
+		void window.brigadir
+			.readSettings()
+			.then((snapshot) => window.brigadir.saveSettings({ ...snapshot.settings, chatCalls }))
+			.catch(() => toastError(t(locale, 'The settings could not be saved.')));
+	};
+	return (
+		<>
+			<span aria-hidden="true">·</span>
+			<button
+				ref={anchor}
+				type="button"
+				className={styles.hiddenCalls}
+				aria-haspopup="menu"
+				aria-expanded={open}
+				data-hidden-calls={count}
+				onClick={() => setOpen(!open)}>
+				{hiddenCallCount(locale, count)}
+			</button>
+			<MenuPopover
+				open={open}
+				onClose={() => setOpen(false)}
+				anchor={anchor}
+				width={248}
+				focus="checked"
+				label={t(locale, 'Calls in chat')}
+				locale={locale}>
+				{chatCallChoices.map((value) => (
+					<MenuItem
+						key={value}
+						kind="radio"
+						checked={calls === value}
+						data-chat-calls={value}
+						onSelect={() => choose(value)}>
+						{t(locale, chatCallNames[value])}
+					</MenuItem>
+				))}
+			</MenuPopover>
+		</>
 	);
 }
 

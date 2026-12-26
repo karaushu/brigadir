@@ -9,6 +9,9 @@ import { useEnvironment } from './use-environment';
 import { useEffect, useId, useRef, useState } from 'react';
 import {
 	settingLocation,
+	chatCallChoices,
+	chatCallDetails,
+	chatCallNames,
 	agentProviders,
 	archiveAfterDayOptions,
 	maxConcurrentLimit,
@@ -439,6 +442,26 @@ export function LayoutSettings({
 													checked={snapshot.settings.taskColumns === value}
 													onChange={() => {
 														void update({ taskColumns: value });
+													}}
+												/>
+											</SettingsOption>
+										))}
+									</SettingsSection>
+									{/* spec/chat#calls-in-chat */}
+									<SettingsSection title={t(locale, 'Calls in chat')} role="radiogroup">
+										{chatCallChoices.map((value) => (
+											<SettingsOption
+												key={value}
+												title={t(locale, chatCallNames[value])}
+												detail={t(locale, chatCallDetails[value])}>
+												<Choice
+													type="radio"
+													name="chat-calls"
+													label={t(locale, chatCallNames[value])}
+													disabled={busy}
+													checked={snapshot.settings.chatCalls === value}
+													onChange={() => {
+														void update({ chatCalls: value });
 													}}
 												/>
 											</SettingsOption>

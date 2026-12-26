@@ -47,6 +47,8 @@ import {
 	mcpCall,
 	mcpRow,
 	foldedCrewEvents,
+	defaultChatCalls,
+	hiddenTurnCalls,
 	crewWorkersFromLog,
 	type McpWorker,
 	commandAccelerator,
@@ -220,6 +222,7 @@ const ToolTerminal = lazy(() => import('./ToolTerminal'));
 import {
 	displayProjector,
 	displayRows,
+	withoutCalls,
 	rowMoment,
 	withTeamTalks,
 	type DisplayRow,
@@ -484,7 +487,11 @@ export function Conversation({
 		journal = useRef(records);
 	journal.current = records;
 	const display = useRef(displayProjector(markdownCache.current)).current,
-		rows = useMemo(() => display(records), [records]);
+		allRows = useMemo(() => display(records), [records]);
+	// spec/chat#calls-in-chat
+	const calls = useWorkspace((state) => state.appearance.chatCalls) ?? defaultChatCalls,
+		[keptCalls, setKeptCalls] = useState<ReadonlySet<string>>(new Set<string>()),
+		rows = useMemo(() => withoutCalls(allRows, calls, keptCalls), [allRows, calls, keptCalls]);
 	const workspaceTasks = useWorkspace((state) => state.workspace?.tasks) ?? [],
 		workspaceProjects = useWorkspace((state) => state.workspace?.projects) ?? [];
 	const linkRevision =
@@ -496,7 +503,11 @@ export function Conversation({
 	const ownQueue = useMemo(() => queue.prompts.filter(isOwnQueuedPrompt), [queue]);
 	const rateLimit = useRateLimit(queue.rateLimits ?? []);
 	// Folds only appended records; a new snapshot starts over.
-	const foldedCrew = useMemo(() => foldedCrewEvents(facts), [facts]),
+	// A crew plate folds into the call that tells the same; with the calls hidden the plate tells it (spec/chat#calls-in-chat).
+	const foldedCrew = useMemo(
+			() => (calls === 'all' ? foldedCrewEvents(facts) : new Set<number>()),
+			[facts, calls]
+		),
 		loggedWorkers = useMemo(() => crewWorkersFromLog(facts), [facts]);
 	const summarize = useRef(turnSummarizer()).current;
 	const turns = useMemo(() => summarize(facts), [facts]);
@@ -1217,7 +1228,7 @@ export function Conversation({
 	useEffect(() => {
 		if (activityTarget !== 'browser-tools') return;
 		const browserTool = (tool: ToolRow) => mcpCall(tool.tool)?.tool.startsWith('browser_') ?? false;
-		const found = [...rows].reverse().flatMap((row) =>
+		const found = [...allRows].reverse().flatMap((row) =>
 			row.kind === 'tool' && browserTool(row as ToolRow)
 				? [{ id: row.id, owner: row.id }]
 				: row.kind === 'toolGroup'
@@ -1227,6 +1238,7 @@ export function Conversation({
 							.map((tool) => ({ id: tool.id, owner: row.id }))
 					: []
 		)[0];
+		if (found && calls !== 'all') setKeptCalls((kept) => new Set(kept).add(found.id));
 		setTask((state) => ({
 			activityTarget: found?.id ?? null,
 			focusTurn: null,
@@ -1234,7 +1246,7 @@ export function Conversation({
 				? { activityExpanded: new Map(state.activityExpanded).set(found.owner, true) }
 				: {}),
 		}));
-	}, [activityTarget, rows]);
+	}, [activityTarget, allRows]);
 	function navigate(action: string) {
 		// ⌥⌘↑ / ⌥⌘↓ work from the conversation's own composer too: there they mean nothing to the text (spec/chat-turns-plans-and-questions#turn-rail).
 		if (action === 'turn-next' || action === 'turn-previous') {
@@ -1345,7 +1357,8 @@ export function Conversation({
 		};
 	}
 	/** One tool call; a pinned copy under a collapsed group keeps its own disclosure and target `pin/<id>`, so it is not the call ⌥⌘↓ moves to. */
-	function toolRow(row: ToolRow, key: string, fallback: boolean) {
+	function toolRow(row: ToolRow, key: string, fallback: boolean, plate = false) {
+		const look = plate ? `${styles.tool} ${styles.failedPlate}` : styles.tool;
 		// spec/chat#mcp-calls: an MCP call names its action by state and shows the outcome; a Codex call too, not as a terminal row.
 		if (mcpCall(row.tool)) {
 			// spec/todo-and-slack-inbox#todo-offer: an offered to-do is a card, not a call.
@@ -1374,7 +1387,7 @@ export function Conversation({
 							: row.finishedAt !== null
 								? 'interrupted'
 								: 'running',
-				mcp = disclosure(key, pinnedMcp ? false : state === 'failed');
+				mcp = disclosure(key, pinnedMcp || plate ? false : state === 'failed');
 			return (
 				<McpToolRow
 					tool={row.tool}
@@ -1384,7 +1397,7 @@ export function Conversation({
 					locale={locale}
 					open={mcp.open}
 					onToggle={mcp.onToggle}
-					className={styles.tool}
+					className={look}
 					summaryRef={(node) => {
 						if (!pinnedMcp) focusTool(node, row.id);
 					}}
@@ -1403,7 +1416,7 @@ export function Conversation({
 			row.tool.category === 'think' && row.tool.input ? toolInputPrompt(row.tool.input) : null;
 		// spec/chat#tool-headline: chevron · status · name · one-line target · +N lines … exit · time.
 		return (
-			<details className={styles.tool} {...toolDisclosure}>
+			<details className={look} {...toolDisclosure}>
 				<summary
 					{...(pinned
 						? { 'data-tool-target': key }
@@ -1687,7 +1700,9 @@ export function Conversation({
 					</div>
 				);
 			if (row.kind === 'tool')
-				return toolRow(row, row.id, row.tool.status === 'failed' || row.tool.category === 'edit');
+				return 'plate' in row
+					? toolRow(row, row.id, false, true)
+					: toolRow(row, row.id, row.tool.status === 'failed' || row.tool.category === 'edit');
 			const e = row.record.event;
 			if (foldedCrew.has(row.record.seq)) return null;
 			if (e.kind === 'crew.plan.requested') {
@@ -2284,6 +2299,8 @@ export function Conversation({
 						turn={turn}
 						locale={locale}
 						background={turnBackground(facts, turn.seq)}
+						calls={calls}
+						hiddenCalls={hiddenTurnCalls(journal.current, turn.seq, calls)}
 					/>
 				) : (
 					<div className={styles.resolved}>
@@ -2319,6 +2336,7 @@ export function Conversation({
 			queue.held,
 			teamAct,
 			foldedCrew,
+			calls,
 			loggedWorkers,
 			submitShortcut,
 			backTo?.id,

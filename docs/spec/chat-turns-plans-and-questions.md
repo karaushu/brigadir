@@ -68,7 +68,7 @@ While a turn runs, the last row of the log is a status line, for example `⟳ Wo
 <a id="turn-footer"></a>
 ### Turn footer
 
-Each completed turn ends with a footer: the state glyph and `Done · 1 min 4 s` (or `Plan sent back` / `Interrupted` / `Error`) in 11.5 tabular `--fg3`, an optional background chip, and **changed-file chips** with `+N −M` (20 px `--tint` capsules, mono 11). `Copy response` and `Turn actions` (`…`) stand at the right end of the first line.
+Each completed turn ends with a footer: the state glyph and `Done · 1 min 4 s` (or `Plan sent back` / `Interrupted` / `Error`) in 11.5 tabular `--fg3`, the count of [hidden calls](chat.md#calls-in-chat) when there are any, an optional background chip, and **changed-file chips** with `+N −M` (20 px `--tint` capsules, mono 11). `Copy response` and `Turn actions` (`…`) stand at the right end of the first line.
 
 - **`Plan sent back`** ends a turn whose plan for approval went back for revision — plan chat, `Plan further`, `Send edits`, a plan review's findings or `Fix N` reject the request with its reject option and the agent ends the turn (`turn.completed` `cancelled`). It is the normal end of a planning turn: the `Turns` panel shows it with the done glyph, and the task's status after it is not `interrupted`. `Interrupted` stays for a turn the person stopped or that a host restart cut off.
 - Chips come from the turn's **snapshot checkpoints**, not from parsing tool calls (see [Diff and review](diff-and-review.md)). They are the real delta of the turn, including changes made through the terminal (`sed`, code generators). `activity:turn-changes` (`readTurnChanges`) returns at most 200 files plus `total`.
@@ -96,7 +96,7 @@ The person can go back to any message of theirs that began a turn: the conversat
 - **The journal keeps everything.** `currentRecords` drops from what is shown and searched the turns that were gone over: messages, tools, plans, questions. What the task itself has stays: checkpoints, options, usage, pull requests, messages still in the queue. A journal without a rewind is read as it is.
 - **Until the next turn** a session opened again (after a restart of the host) is cut from the same place. A later rewind to the first message after it goes to that place too.
 - **Without a cut** (an adapter without cursors, a turn older than them, a failed fork) the session is new, and its first prompt carries the conversation before the message as text (`Brigadir conversation`, `relayJournal`).
-- A failure is a toast, and the popover stays.
+- A failure is a toast, and the popover stays. The phone shows the row and the conversation as it is now; going back is done on the computer.
 
 <a id="rewind-files"></a>
 #### Files

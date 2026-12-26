@@ -6,6 +6,7 @@ import { isRecord } from './workspace';
  * must be a `ui/Glyph`; the renderer's type check keeps the two together.
  */
 export const menuIconNames = [
+	'tool-group',
 	'gauge',
 	'archive-box',
 	'archive-restore',
@@ -220,6 +221,8 @@ export const taskMenuIcons = {
 	hand: 'bots',
 	rename: 'edit',
 	pin: 'pin',
+	later: 'clock',
+	wake: 'clock',
 	copy: 'copy-text',
 	'move-worktree': 'sidebar-worktree',
 	autonomy: 'gauge',
@@ -243,6 +246,7 @@ export const commandMenuIcons = {
 /** A project row of the sidebar. */
 export const projectMenuIcons = {
 	'new-task': 'task-new',
+	'terminal-chats': 'console',
 	coordinator: 'helmet-chat',
 	'main-tree': 'editor',
 	knowledge: 'knowledge',
@@ -403,6 +407,7 @@ export const appMenuIcons = {
 	'line-author': 'person',
 	'editor-groups': 'split',
 	layout: 'layout-work',
+	'chat-calls': 'tool-group',
 	// spec/task-window-workspace#two-columns: View ▸ Layout ▸ Two columns / Three columns.
 	'layout-two': 'layout-two',
 	'layout-three': 'layout-three',

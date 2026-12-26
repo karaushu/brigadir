@@ -12,6 +12,8 @@ import {
 	menuCommands,
 	mobileViewport,
 	type AgentTask,
+	pageNoteLimit,
+	type AttachmentInput,
 	type Locale,
 	type BrowserEvent,
 	type BrowserNetworkDetails,
@@ -36,6 +38,8 @@ import { remoteMachine, useRemote } from './remote-store';
 import { BrowserScreen } from './BrowserScreen';
 import { MachineTag } from './ui/MachineTag';
 import { fill } from './remote-text';
+import { PageNotes } from './PageNotes';
+import { notePins, pageNotes, pickedNote, setPageNotes, usePageNotes } from './page-notes';
 import styles from './BrowserPanel.module.css';
 /** spec/notifications-slack-notes-and-schedules#message-classes: what a failed browser command was, for its own toast; `null` — a step the person did not take (focus after mount). */
 const commandFailures: Partial<Record<BrowserCommand['kind'], MessageKey | null>> = {
@@ -89,7 +93,7 @@ export function BrowserPanel({
 		if (document.activeElement?.closest('[data-browser]')) return false;
 		return !!node.closest('[data-editor-group][data-focused=true]');
 	};
-	const [{ positions, attachments }, setTask] = useTaskState(task);
+	const [{ positions }, setTask] = useTaskState(task);
 	const [event, setEvent] = useState<BrowserEvent | null>(null);
 	const [url, setUrl] = useState('');
 	const [drawer, setDrawer] = useState<'console' | 'network' | null>(null);
@@ -117,16 +121,21 @@ export function BrowserPanel({
 		notify(options.warning ? 'warning' : 'error', t(locale, key), {
 			action: options.retry ? { label: t(locale, 'Retry'), run: options.retry } : undefined,
 		});
+	const pagePicture = async (): Promise<AttachmentInput | null> => {
+		const result = await command({ kind: 'screenshot' });
+		return result && typeof result === 'object' && 'image' in result
+			? {
+					kind: 'image',
+					mimeType: 'image/png',
+					name: t(locale, 'Screenshot'),
+					data: String(result.image),
+				}
+			: null;
+	};
 	const screenshot = () => {
-		void command({ kind: 'screenshot' })
-			.then(async (result) => {
-				if (result && typeof result === 'object' && 'image' in result)
-					await attachTaskContext(task, {
-						kind: 'image',
-						mimeType: 'image/png',
-						name: t(locale, 'Screenshot'),
-						data: String(result.image),
-					});
+		void pagePicture()
+			.then(async (picture) => {
+				if (picture) await attachTaskContext(task, picture);
 			})
 			.catch(() => fail('Could not attach the screenshot.'));
 	};
@@ -254,35 +263,38 @@ export function BrowserPanel({
 				// A new tab without a page has an empty address, not `about:blank`.
 				if (!event.state.loading && !editingAddress.current)
 					setUrl(blankPage(event.state.url) ? '' : event.state.url);
-				if (event.node)
-					void attachTaskContext(task, {
-						kind: 'text',
-						name: t(locale, 'Select node'),
-						text: `Selected browser node: ${event.node}`,
-					})
-						.then((attachment) =>
-							event.nodeToken
-								? window.brigadir.browserCommand(task, {
-										kind: 'bind-node',
-										token: event.nodeToken,
-										attachmentId: attachment.id,
-										tab,
-									})
-								: null
-						)
-						.catch(() => fail('Could not attach the node.'));
+				if (event.node && event.nodeToken) {
+					const note = pickedNote(event.node, event.nodeToken);
+					if (note)
+						setPageNotes(task, tab, (state) =>
+							// The same element again: its note, not a second one.
+							{
+								const same = state.notes.find(
+									(item) => item.url === note.url && item.selector === note.selector
+								);
+								return same
+									? { active: same.token, open: true }
+									: {
+											notes: [...state.notes, note].slice(-pageNoteLimit),
+											active: note.token,
+											open: true,
+										};
+							}
+						);
+				}
 			}),
 		[task.id, task.projectId, locale, tab]
 	);
+	// spec/browser-and-simulator#page-notes: the frames on the page follow the list; the first state says the page is there to take them.
+	const noted = usePageNotes(task, tab),
+		pins = JSON.stringify(notePins(noted)),
+		ready = !!event;
 	useEffect(() => {
+		if (!ready) return;
 		void window.brigadir
-			.browserCommand(task, {
-				kind: 'retain-nodes',
-				attachmentIds: attachments.map((item) => item.id),
-				tab,
-			})
+			.browserCommand(task, { kind: 'notes', notes: notePins(pageNotes(task, tab)), tab })
 			.catch(() => {});
-	}, [task.id, task.projectId, attachments, tab]);
+	}, [task.id, task.projectId, tab, ready, pins]);
 	useLayoutEffect(() => {
 		// spec/remote-access-and-mobile#browser-from-device: a window of another machine streams the page into a canvas (BrowserScreen) instead.
 		if (remoteMachine) return;
@@ -538,6 +550,15 @@ export function BrowserPanel({
 					<Glyph name="pick" size={13} />
 					{t(locale, 'Select node')}
 				</Button>
+				{noted.notes.length > 0 && !noted.open && (
+					<IconButton
+						shape="auto"
+						label={`${t(locale, 'Page notes')} · ${new Intl.NumberFormat(locale).format(noted.notes.length)}`}
+						onClick={() => setPageNotes(task, tab, () => ({ open: true }))}>
+						<Glyph name="comment-list" size={13} />
+						<span>{noted.notes.length}</span>
+					</IconButton>
+				)}
 				<Segments
 					iconOnly
 					label={t(locale, 'View')}
@@ -663,21 +684,36 @@ export function BrowserPanel({
 					</IconButton>
 				</div>
 			)}
-			<div
-				className={styles.viewport}
-				data-agent-frame={mark ? true : undefined}
-				data-mobile={mobile || undefined}
-				ref={viewport}>
-				{snapshot && (
-					<img className={styles.snapshot} src={snapshot} alt={t(locale, 'Page snapshot')} />
-				)}
-				{remoteMachine && (
-					<BrowserScreen
+			<div className={styles.body}>
+				<div
+					className={styles.viewport}
+					data-agent-frame={mark ? true : undefined}
+					data-mobile={mobile || undefined}
+					ref={viewport}>
+					{snapshot && (
+						<img className={styles.snapshot} src={snapshot} alt={t(locale, 'Page snapshot')} />
+					)}
+					{remoteMachine && (
+						<BrowserScreen
+							task={task}
+							tab={tab}
+							locale={locale}
+							machine={machineName}
+							onState={streamed}
+						/>
+					)}
+				</div>
+				{noted.open && noted.notes.length > 0 && (
+					<PageNotes
 						task={task}
 						tab={tab}
 						locale={locale}
-						machine={machineName}
-						onState={streamed}
+						picking={event?.state.picking ?? false}
+						pick={() => {
+							void command({ kind: 'pick' });
+						}}
+						screenshot={pagePicture}
+						onSent={() => setTask({ surface: 'chat', focusComposer: true })}
 					/>
 				)}
 			</div>

@@ -187,6 +187,7 @@ export type AgentTask = {
 	/** spec/projects-and-board#route-record: who passed its stages, kept by the host. */ route?: import('./task-route').TaskRoute;
 	/** spec/tasks#merge-completes: the pull request whose merge completed the task; it does so once. */ mergedPR?: string;
 	pinned?: boolean;
+	/** spec/tasks#task-later: the person put it off; main adds it to the workspace it hands out. */ later?: import('./task-later').TaskLater;
 	rateLimit?: { resetsAt: number | null } | null;
 	/** spec/agents-and-providers#sign-in-recovery: the last failure was the agent's sign-in; a new turn or session clears it. */ failure?:
 		'auth' | null;

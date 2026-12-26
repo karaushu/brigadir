@@ -26,6 +26,7 @@ import {
 import { defaultKeymap, isKeymapSettings, type KeymapSettings } from './keymap';
 import { isTaskView, type TaskView } from './board';
 import { defaultTaskColumns, isTaskColumns, type TaskColumns } from './task-layout';
+import { defaultChatCalls, isChatCalls, type ChatCalls } from './chat-calls';
 import { defaultModules, isAppModules, type AppModules } from './modules';
 import { defaultSlackSettings, isSlackSettings, type SlackSettings } from './slack';
 import { defaultVoiceSettings, isVoiceSettings, type VoiceSettings } from './voice';
@@ -235,6 +236,8 @@ export type AppSettings = {
 	toolbarLabels: 'icons' | 'labels';
 	/** spec/task-window-workspace#two-columns: two columns (the chat a pinned tab of the work area) or three (the chat a column); three by default. */
 	taskColumns: TaskColumns;
+	/** spec/chat#calls-in-chat: which tool calls the chat of a task shows. */
+	chatCalls: ChatCalls;
 	interfaceFont: InterfaceFont;
 	/** spec/appearance#chat-text-size: the chat's text size; null follows the interface. */
 	chatFont: ChatFont;
@@ -279,6 +282,7 @@ export const defaultAppSettings: AppSettings = {
 	language: 'system',
 	toolbarLabels: 'icons',
 	taskColumns: defaultTaskColumns,
+	chatCalls: defaultChatCalls,
 	interfaceFont: defaultInterfaceFont,
 	chatFont: defaultChatFont,
 	typography: defaultTypography,
@@ -371,7 +375,7 @@ export function isAgentDefaults(value: unknown): value is AgentDefaults {
 export function isAppSettings(value: unknown): value is AppSettings {
 	return (
 		isRecord(value) &&
-		Object.keys(value).length === 28 &&
+		Object.keys(value).length === 29 &&
 		isAutonomySettings(value.autonomy) &&
 		isVoiceSettings(value.voice) &&
 		typeof value.planReviewOff === 'boolean' &&
@@ -380,6 +384,7 @@ export function isAppSettings(value: unknown): value is AppSettings {
 		isUpdateSettings(value.updates) &&
 		isAutoSettings(value.auto) &&
 		isTaskColumns(value.taskColumns) &&
+		isChatCalls(value.chatCalls) &&
 		isRemoteAccessSettings(value.remoteAccess) &&
 		(value.helperAgent === null || isHelperAgent(value.helperAgent)) &&
 		isActionAgents(value.actionAgents) &&

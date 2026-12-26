@@ -240,6 +240,7 @@ test('settings persist theme and restart language, retain dirty edits and match 
 			language: 'uk',
 			toolbarLabels: 'icons',
 			taskColumns: 'three',
+			chatCalls: 'all',
 			interfaceFont: { family: null, size: 13 },
 			chatFont: { size: null },
 			typography: defaultTypography,

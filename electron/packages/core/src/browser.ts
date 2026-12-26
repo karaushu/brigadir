@@ -98,51 +98,55 @@ export type BrowserTabInfo = {
 	audible: boolean;
 	muted: boolean;
 };
+/** spec/browser-and-simulator#page-notes: one noted element: `token` names the pick, `url` and `selector` find it again after a reload; its number is its place in the list. */
+export type BrowserNotePin = { token: string; url: string; selector: string; active: boolean };
+export const pageNoteLimit = 20;
 /** spec/task-window-workspace#work-area: `tab` names the browser tab; the agent may leave it out (its own tab) and `open` with `new` makes one. */
-export type BrowserCommand = (
-	| { kind: 'bind-node'; token: string; attachmentId: string }
-	| { kind: 'retain-nodes'; attachmentIds: string[] }
-	/** `snapshot` (spec/task-window-workspace#work-area): hiding under an overlay answers with the page's picture to stand in its place. */
-	| {
-			kind: 'mount';
-			visible: boolean;
-			x: number;
-			y: number;
-			width: number;
-			height: number;
-			snapshot?: boolean;
-	  }
-	| { kind: 'open'; url: string }
-	| { kind: 'mode'; mobile: boolean }
-	| { kind: 'ui'; offset?: number }
-	| ({ kind: 'act' } & BrowserActRequest)
-	/** The task's browser tabs as main knows them. */
-	| { kind: 'tabs' }
-	/** spec/browser-and-simulator#notifications: the person's answer for the page's domain; `dismiss` — `×` on the strip. */
-	| { kind: 'notifications'; decision: BrowserNotificationPermission | 'dismiss' }
-	/** spec/browser-and-simulator#tab-sound: the person mutes or unmutes the tab. */
-	| { kind: 'mute'; muted: boolean }
-	/** spec/browser-and-simulator#notifications: the person clicked the toast of the page's notification. */
-	| { kind: 'notification-click'; id: number }
-	| {
-			kind:
-				| 'external'
-				| 'state'
-				| 'back'
-				| 'forward'
-				| 'reload'
-				| 'read'
-				| 'console'
-				| 'network'
-				| 'screenshot'
-				| 'pick'
-				| 'inspect'
-				| 'discard'
-				| 'focus';
-			selector?: string;
-			requestId?: string;
-	  }
-) & { tab?: string };
+export type BrowserCommand =
+	/** spec/browser-and-simulator#page-notes: the whole list of the tab's notes in order; main draws their numbered frames. */
+	(
+		| { kind: 'notes'; notes: BrowserNotePin[] }
+		/** `snapshot` (spec/task-window-workspace#work-area): hiding under an overlay answers with the page's picture to stand in its place. */
+		| {
+				kind: 'mount';
+				visible: boolean;
+				x: number;
+				y: number;
+				width: number;
+				height: number;
+				snapshot?: boolean;
+		  }
+		| { kind: 'open'; url: string }
+		| { kind: 'mode'; mobile: boolean }
+		| { kind: 'ui'; offset?: number }
+		| ({ kind: 'act' } & BrowserActRequest)
+		/** The task's browser tabs as main knows them. */
+		| { kind: 'tabs' }
+		/** spec/browser-and-simulator#notifications: the person's answer for the page's domain; `dismiss` — `×` on the strip. */
+		| { kind: 'notifications'; decision: BrowserNotificationPermission | 'dismiss' }
+		/** spec/browser-and-simulator#tab-sound: the person mutes or unmutes the tab. */
+		| { kind: 'mute'; muted: boolean }
+		/** spec/browser-and-simulator#notifications: the person clicked the toast of the page's notification. */
+		| { kind: 'notification-click'; id: number }
+		| {
+				kind:
+					| 'external'
+					| 'state'
+					| 'back'
+					| 'forward'
+					| 'reload'
+					| 'read'
+					| 'console'
+					| 'network'
+					| 'screenshot'
+					| 'pick'
+					| 'inspect'
+					| 'discard'
+					| 'focus';
+				selector?: string;
+				requestId?: string;
+		  }
+	) & { tab?: string };
 export function isBrowserCommand(value: unknown): value is BrowserCommand {
 	if (!isRecord(value)) return false;
 	if (
@@ -158,12 +162,22 @@ export function isBrowserCommand(value: unknown): value is BrowserCommand {
 	}
 	if (value.kind === 'tabs') return Object.keys(value).length === 1;
 	const uuid = (id: unknown) => typeof id === 'string' && /^[a-f0-9-]{36}$/.test(id);
-	if (value.kind === 'bind-node') return uuid(value.token) && uuid(value.attachmentId);
-	if (value.kind === 'retain-nodes')
+	if (value.kind === 'notes')
 		return (
-			Array.isArray(value.attachmentIds) &&
-			value.attachmentIds.length <= 10 &&
-			value.attachmentIds.every(uuid)
+			Object.keys(value).length === 2 &&
+			Array.isArray(value.notes) &&
+			value.notes.length <= pageNoteLimit &&
+			value.notes.every(
+				(note) =>
+					isRecord(note) &&
+					Object.keys(note).length === 4 &&
+					uuid(note.token) &&
+					typeof note.url === 'string' &&
+					note.url.length <= 8192 &&
+					typeof note.selector === 'string' &&
+					note.selector.length <= 2000 &&
+					typeof note.active === 'boolean'
+			)
 		);
 	if (value.kind === 'open')
 		return typeof value.url === 'string' && value.url.length > 0 && value.url.length <= 8192;

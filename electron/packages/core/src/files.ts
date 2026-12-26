@@ -262,6 +262,7 @@ export type WorkspaceAction =
 	| 'note-new'
 	| 'schedules'
 	| 'schedule-new'
+	| 'terminal-chats'
 	| 'format-bold'
 	| 'format-italic'
 	| 'format-code'

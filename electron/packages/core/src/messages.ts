@@ -1759,6 +1759,14 @@ const uk = {
 	'How to install': 'Як встановити',
 	Check: 'Перевірити',
 	'Task layout': 'Макет задачі',
+	// spec/chat#calls-in-chat: which tool calls the chat shows — Settings ▸ Appearance, View, and the turn footer's list.
+	'Calls in chat': 'Виклики в чаті',
+	'Show all (calls)': 'Показувати всі',
+	'Errors only': 'Лише помилки',
+	'Hide all (calls)': 'Сховати всі',
+	'All tool calls and thoughts.': 'Усі виклики інструментів і думки.',
+	'The agent’s text and failed calls.': 'Текст агента й невдалі виклики.',
+	'Only the agent’s text.': 'Лише текст агента.',
 	'Two columns': 'Два стовпці',
 	'Three columns': 'Три стовпці',
 	// spec/task-window-workspace#two-columns: the layout choice — Layout ▾, Settings ▸ Appearance, the intro — and the pinned Chat tab of two columns.
@@ -1951,6 +1959,12 @@ const uk = {
 	'Page console': 'Консоль сторінки',
 	Network: 'Мережа',
 	'Select node': 'Вибрати елемент',
+	// spec/browser-and-simulator#page-notes
+	'Page notes': 'Нотатки на сторінці',
+	'What to change': 'Що змінити',
+	'Select another element': 'Вибрати ще один елемент',
+	'Add page screenshot': 'Додати знімок сторінки',
+	'Could not send the page notes.': 'Не вдалося надіслати нотатки.',
 	Screenshot: 'Знімок',
 	'Web Inspector': 'Web Inspector',
 	'Agent is not running.': 'Агент не запущений.',
@@ -3819,6 +3833,14 @@ const uk = {
 	'Needs reply': 'Чекають відповіді',
 	'Waiting on them': 'Чекаєш на них',
 	Snoozed: 'Відкладені',
+	// spec/tasks#task-later: a task put off.
+	'For 1 hour': 'На 1 годину',
+	'Until this evening': 'До вечора',
+	'Until tomorrow': 'До завтра',
+	'Until Monday': 'До понеділка',
+	'After the PR merge': 'Після мерджу PR',
+	'Snoozed till the PR merge': 'Відкладено до мерджу PR',
+	'Could not bring the task back.': 'Не вдалося повернути задачу.',
 	'Done (folder)': 'Готові',
 	'Mark as VIP': 'Позначити як VIP',
 	'Remove from VIP': 'Прибрати з VIP',
@@ -4144,6 +4166,19 @@ const uk = {
 	'The archive is empty.': 'Архів порожній.',
 	'Chat logs and change snapshots go to the Trash': 'Журнали чату й знімки змін ідуть у Смітник',
 	'Branches stay: {branches}': 'Branch лишаються: {branches}',
+	// spec/tasks#terminal-chats: conversations with an agent that began in a terminal.
+	'Conversations from the terminal': 'Розмови з термінала',
+	'Claude Code and Codex keep conversations on this computer. Choose the ones to continue in Brigadir.':
+		'Claude Code і Codex зберігають розмови на цьому компʼютері. Вибери ті, які продовжиш у Бригадирі.',
+	'Search conversations': 'Пошук розмов',
+	'Which conversations': 'Які розмови',
+	'This project': 'Цей проєкт',
+	'All (conversations)': 'Усі',
+	'No conversations': 'Немає розмов',
+	'The conversation files in the terminal do not change': 'Файли розмов у терміналі не зміняться',
+	'Could not read the conversations.': 'Не вдалося прочитати розмови.',
+	'Could not add “{title}”: {reason}': 'Не вдалося додати «{title}»: {reason}',
+	'Tasks added: {n}': 'Додано задач: {n}',
 	// spec/tasks#branch-cleanup: the Branches and Worktrees views of the Archive window.
 	'Clean up branches': 'Прибрати branch',
 	'Archive view': 'Вигляд архіву',
@@ -4398,7 +4433,6 @@ const uk = {
 	'Could not read the request details.': 'Не вдалося прочитати деталі запиту.',
 	'Could not take a page screenshot.': 'Не вдалося зробити знімок сторінки.',
 	'Could not attach the screenshot.': 'Не вдалося прикріпити знімок.',
-	'Could not attach the node.': 'Не вдалося прикріпити елемент.',
 	'Could not show the browser.': 'Не вдалося показати браузер.',
 	'Could not show the page console to the agent.': 'Не вдалося показати агенту консоль сторінки.',
 	'Could not show the network requests to the agent.': 'Не вдалося показати агенту запити мережі.',
@@ -6390,6 +6424,7 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Completed task': 'Completed',
 	'Archive (noun)': 'Archive',
 	'All (archive)': 'All',
+	'All (conversations)': 'All',
 	'Auto (archive)': 'Auto',
 	'auto (archive)': 'auto',
 	'Select (archive)': 'select',
@@ -6704,7 +6739,6 @@ const english: Partial<Record<MessageKey, string>> = {
 		'Files or staging changed. Review the changes to commit.',
 	'Could not mark {file} resolved.': 'Could not mark conflicts in {file} as resolved.',
 	'Could not switch node selection.': 'Could not toggle element selection.',
-	'Could not attach the node.': 'Could not attach the element.',
 	'Could not add the text. It is kept.': 'Could not add the text. Text saved.',
 	'Could not kill the process.': 'Could not force quit the process.',
 	'Could not filter the tree.': 'Could not filter the files.',
@@ -6724,6 +6758,8 @@ const english: Partial<Record<MessageKey, string>> = {
 	'No worktrees to remove': 'No worktrees to remove',
 	'Development server': 'Development server',
 	'Show all (layout)': 'Show all',
+	'Show all (calls)': 'Show all',
+	'Hide all (calls)': 'Hide all',
 	'System (settings)': 'System',
 	'agent (tab)': 'agent',
 	'will click {target}': 'click {target}',
@@ -7203,6 +7239,18 @@ export function taskCount(locale: Locale, count: number): string {
 			: { one: 'task', few: 'tasks', many: 'tasks', other: 'tasks' };
 	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
 }
+/** spec/tasks#terminal-chats-dialog: «Додати 2 задачі»; nothing checked — «Додати задачі». */
+export function addTasksLabel(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other',
+		forms =
+			locale === 'uk'
+				? { one: 'задачу', few: 'задачі', many: 'задач', other: 'задачі' }
+				: { one: 'task', few: 'tasks', many: 'tasks', other: 'tasks' },
+		verb = locale === 'uk' ? 'Додати' : 'Add';
+	return count
+		? `${verb} ${new Intl.NumberFormat(locale).format(count)} ${forms[form]}`
+		: `${verb} ${forms.few}`;
+}
 /** spec/search-menus-and-commands#search-tabs: counts in Search Everywhere — matches, files («у N файлах» as `file-in`), actions and settings; four forms for uk. */
 export function searchCount(
 	locale: Locale,
@@ -7340,6 +7388,11 @@ export function toolCallCount(locale: Locale, count: number): string {
 			? { one: 'виклик', few: 'виклики', many: 'викликів', other: 'виклику' }
 			: { one: 'tool call', few: 'tool calls', many: 'tool calls', other: 'tool calls' };
 	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
+}
+/** spec/chat#calls-in-chat: the turn footer's count — «сховано 31 виклик», `31 tool calls hidden`. */
+export function hiddenCallCount(locale: Locale, count: number): string {
+	const calls = toolCallCount(locale, count);
+	return locale === 'uk' ? `сховано ${calls}` : `${calls} hidden`;
 }
 /** spec/chat#tool-groups: failed calls in a tool group — «1 помилка», «2 помилки», «5 помилок». */
 export function toolErrorCount(locale: Locale, count: number): string {
@@ -7514,6 +7567,19 @@ export function handedCount(locale: Locale, comments: number, threads: number): 
 	if (!threads) return commentCount(locale, comments);
 	if (!comments) return reviewThreadCount(locale, threads);
 	return `${commentCount(locale, comments)} ${locale === 'en' ? 'and' : 'й'} ${reviewThreadCount(locale, threads)}`;
+}
+/** spec/browser-and-simulator#page-notes: «Надіслати 1 нотатку», «Надіслати 3 нотатки», «Надіслати 5 нотаток» (rule 9). */
+export function sendNoteCount(locale: Locale, count: number): string {
+	const number = new Intl.NumberFormat(locale).format(count);
+	if (locale === 'en') return `Send ${number} note${count === 1 ? '' : 's'}`;
+	const word =
+		(
+			{ one: 'нотатку', few: 'нотатки', many: 'нотаток', other: 'нотатки' } as Record<
+				string,
+				string
+			>
+		)[new Intl.PluralRules('uk').select(count)] ?? 'нотаток';
+	return `Надіслати ${number} ${word}`;
 }
 /** «1 чернетка», «2 чернетки», «5 чернеток» (rule 9: four uk forms). */
 export function draftCount(locale: Locale, count: number): string {

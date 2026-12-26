@@ -201,7 +201,7 @@ The agent launches the native `mcp-relay` as its MCP server. It sends a `mcp` ha
 ```
 ~/.brigadir/
   settings.json            app settings (all sections)
-  sidebar.json  task-reads.json  task-labels.json  project-views.json  pr-later.json
+  sidebar.json  task-reads.json  task-labels.json  task-later.json  project-views.json  pr-later.json
   recent-projects.json  surface-layout.json  launch-queue.json  scope-locks.json
   pr-suggestions.json  quota-view.json  cli-updates.json  whats-new.json  project-icon-asks.json
   notifications.jsonl      notification center log

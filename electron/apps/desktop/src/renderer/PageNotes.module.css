@@ -1,0 +1,116 @@
+/* spec/browser-and-simulator#page-notes: a column of 332 beside the page; in a narrow tab it stands under the page. */
+.panel {
+	flex: 0 0 332px;
+	min-width: 0;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	background: var(--content);
+	box-shadow: inset 0.5px 0 0 var(--hair);
+}
+.head {
+	flex: none;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	height: 44px;
+	padding: 0 8px 0 14px;
+	box-shadow: inset 0 -0.5px 0 var(--hair);
+}
+.head h3 {
+	flex: 1;
+	min-width: 0;
+	margin: 0;
+	font-size: var(--text-13);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.list {
+	flex: 1;
+	min-height: 0;
+	overflow-y: auto;
+	display: flex;
+	flex-direction: column;
+	align-items: stretch;
+	gap: 10px;
+	padding: 14px;
+}
+.note {
+	flex: none;
+	display: flex;
+	align-items: flex-start;
+	gap: 10px;
+	padding: 10px 8px 10px 12px;
+	border-radius: 12px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+	cursor: text;
+	animation: var(--motion-fade);
+	transition: box-shadow var(--motion-fast) ease;
+}
+.note:hover {
+	box-shadow: var(--card-hover-shadow);
+}
+.note[data-active] {
+	box-shadow: 0 0 0 2px var(--accent);
+}
+/* The same mark as on the page. */
+.number {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 12px 12px 12px 3px;
+	background: var(--accent-fill);
+	color: var(--selfg);
+	font-size: var(--text-12);
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+.words {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.words .text {
+	field-sizing: content;
+	max-height: 160px;
+	padding: 0;
+	font-size: var(--text-13);
+}
+.list > .more {
+	align-self: flex-start;
+}
+.foot {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 10px 14px 14px;
+	box-shadow: inset 0 0.5px 0 var(--hair);
+}
+.toggle {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	font-size: var(--text-13);
+}
+@container (max-width: 640px) {
+	.panel {
+		flex: 0 1 auto;
+		max-height: 60%;
+		box-shadow: inset 0 0.5px 0 var(--hair);
+	}
+}

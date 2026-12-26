@@ -313,6 +313,8 @@ Names" category of STE.
 |---|---|---|---|
 | Ask the agent | Спитати агента | The selection action: a separate agent session answers under the lines. | |
 | Quick question | Швидке питання | A question outside the task chat. | «побічне питання», «запит» |
+| Add to the task | Додати в задачу | Put a quick question's answer into the task's composer. | |
+| To a new task | У нову задачу | Start a new task from here: from a quick question's answer. | «Форк» |
 | Revert | Відкотити | Restore the files that the quick question changed. | |
 
 ## Crew
@@ -585,6 +587,8 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Unsplit / Unsplit all | Зняти поділ / Зняти всі поділи | | |
 | Preview | Перегляд | The rendered Markdown view. | «превʼю», «рендер» |
 | Side by side | Поруч | Code and preview side by side. | |
+| Image comparison · Swipe · Overlay | Порівняння зображень · Шторка · Накласти | The views of a changed image, after `Side by side`. | |
+| Before · After | Було · Стало | The two sides of a changed image. | |
 | Find in file | Пошук у файлі | The floating find bar of the editor. | |
 | Unsaved | Не збережено | The dot on a tab with unsaved changes. | |
 | Discard changes | Відкинути правки | Drop unsaved buffer edits. | |
@@ -622,6 +626,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Session ended | Сеанс завершено | One shell in the console is a «сеанс». | «сесія» (that is the agent) |
 | Clear | Очистити | Clear the terminal buffer. | |
 | Commands | Команди | The toolbar button and search tab with project commands. | |
+| Task ports | Порти задач | The ten local ports each task with a worktree gets for its servers. | |
 | Command | Команда | A saved shell command with a name, repo, and folder. | «скрипт», «пресет» |
 | Run / Stop / Restart | Запустити / Зупинити / Перезапустити | Stop sends `SIGINT`. | |
 | Transport | Транспорт | How the task agent is driven: `GUI` or `Terminal`. | |

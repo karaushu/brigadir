@@ -52,7 +52,7 @@ Why the overlay: a fixed strip under the log cut the conversation with a hard li
 
 - All controls are size M (28) with its radius, 8: attach, the capsule's chips, context ring, Send/Stop. Padding `6px 10px 10px`, 4 px apart; Stop and Send 6 px apart. The row has `flex-wrap: nowrap` and never wraps; the capsule [squeezes](#capsule-squeeze) instead.
 - Attach is an `IconButton` with the 15 px `paperclip` glyph, labelled **Attach files**, title **Up to 10 files, 8 MB total. Images up to 4 MB.**
-- Send and Stop are M 28 squares (Send glyph 13, Stop 11). Idle: Send only. While the agent works: Stop is primary while the field is empty; with text, Stop turns neutral (`--tint2`) and Send stands beside it (with steering, Send offers **Send now** / **To the queue**; see [steering](composer-steering-queue-and-ghost.md)).
+- Send and Stop are M 28 squares (Send glyph 13, Stop 11). Idle: Send only. While the agent works: Stop is primary while the field is empty; with text, Stop turns neutral (`--tint2`) and Send stands beside it (a chevron beside it opens the ways to send; see [the Send menu](composer-steering-queue-and-ghost.md#composer-during-turn)).
 - Send is disabled while a rate limit is active, the draft is not loaded yet, the agent is not connected and not idle, the text and attachments are empty, a command is being sent, or the session is resuming.
 
 <a id="environment-footer"></a>
@@ -176,6 +176,7 @@ unless it has a budget: then it reads `0 tokens`, so the budget popup is within 
 | `↩` | send (into the running turn when steering applies); picks a menu item instead while the `@` / `/` menu has items |
 | `⇧↩` | new line, or [continues a list/quote](#formatting) |
 | `⌘↩` (View ▸ Add to queue) | queue while the agent works |
+| `⌥↩` (View ▸ Quick question) | [ask beside the chat](composer-steering-queue-and-ghost.md#task-question) |
 | ⇧⇥ | [next agent mode](#mode-cycle) |
 | `⌘L` (View ▸ Focus composer) | focus the composer |
 | `⌥⌘↑` / `⌥⌘↓` | previous/next turn, also from the composer |
@@ -241,7 +242,7 @@ The draft and the journal keep each mention as a self-delimited token without sp
 
 - Pills: `--accent-soft` background, `--accent` text, 10 px glyph; file, folder and model in mono, task and agent template in the normal font. In the composer a pill is 20 px, radius 6, 12.5 px (mono 11.5). Images: inline thumbnail at line height, 38 × 24 in the composer (radius 5), 30 × 20 in the sheet (radius 4), centre crop.
 - A pill is atomic: the caret walks around it; the first `⌫` right after it selects it, the second removes it. Removing a pill removes its attachment; `⌘Z` restores both. A pill's `title` says what it is and how it goes to the agent: its full name on the first line, then the way — the text of these lines (an editor or diff selection), a path the agent reads itself (file, folder), text, a task summary, a role for a subagent, the model id. An image thumbnail's title is its name.
-- Click on a pill or thumbnail opens the attachment preview (file pills open the document).
+- Click on a pill or thumbnail opens the attachment preview (file pills open the document). An image can be [drawn on](chat.md#image-marks) there before it is sent.
 - Display text (`promptDisplayText`) replaces tokens with names (`@Button.tsx`) for the turn rail, queue deck, chat search and Copy message. The sent message in the log shows the same pills and thumbnails.
 - Where attachments land: a pick in the `@` menu replaces the `@query` word; `⌘V` and Finder drops insert at the caret; the paperclip, Attach from the file tree, editor selections and browser/simulator screenshots insert at the caret, or at the end of the text when the editor has no focus (`composerInserts`). An attachment that has no place (an older draft or queued prompt) gets a token at the end.
 

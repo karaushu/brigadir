@@ -393,7 +393,7 @@ export class GitHistory {
 			baseLabel: `${sha.slice(0, 7)}^`,
 			afterLabel: sha.slice(0, 7),
 		};
-		if (file.gitlink || base.binary || base.tooLarge) return base;
+		if (file.gitlink || base.binary || base.tooLarge) return this.changes.picture(scope, base);
 		const diff = await this.changes.compute<Pick<FileDiff, 'lines' | 'pairs' | 'tooLarge'>>({
 			before: before!.text,
 			after: after!.text,

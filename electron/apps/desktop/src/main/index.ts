@@ -430,7 +430,7 @@ import { ChatSearches } from './chat-search';
 import { TextSearches } from './text-search';
 import { CodeIntelBridge } from './code-intel';
 import { readFormatters, setProjectFormatter } from './format';
-import { runProjectCommand, saveProjectCommands } from './project-commands';
+import { readProjectTaskPorts, runProjectCommand, saveProjectCommands } from './project-commands';
 import { readProjectScripts } from './package-scripts';
 import { Reviews } from './review';
 import { Changes } from './changes';
@@ -5223,7 +5223,7 @@ void app.whenReady().then(async () => {
 		uploadAttachment(owner(key), name, bytes, image, process.env.BRIGADIR_DATA_DIR)
 	);
 	handle('attachment:create', async (key, input) =>
-		new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).create(key, input)
+		new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).create(owner(key), input)
 	);
 	// spec/remote-access-and-mobile#client-ui-seam: the image is the machine's, the clipboard is the one the person sits at.
 	handleClient('attachment:copy-image', async (client, key, id) => {
@@ -5441,8 +5441,19 @@ void app.whenReady().then(async () => {
 	handle('quick:ask', (key, request) => {
 		void quickAsks.ask(key, request);
 	});
+	handle('quick:ask-task', (key, request) => {
+		void quickAsks.askTask(key, request);
+	});
 	handle('quick:follow-up', (key, id, question) => {
-		void quickAsks.followUp(key, id, question);
+		// A session closed after ten quiet minutes: the window offers to ask again instead of waiting.
+		void quickAsks.followUp(key, id, question).catch((error: unknown) =>
+			clients.broadcast('quick:event', {
+				id,
+				kind: 'failed',
+				message: error instanceof Error ? error.message : String(error),
+				quota: false,
+			})
+		);
 	});
 	handle('quick:stop', (id) => quickAsks.stop(id));
 	handle('quick:close', (id) => {
@@ -8681,6 +8692,12 @@ void app.whenReady().then(async () => {
 	handle('commands:save', (projectId, commands) =>
 		saveProjectCommands(process.env.BRIGADIR_DATA_DIR, projectId, commands)
 	);
+	handle('commands:ports', (projectId) =>
+		readProjectTaskPorts(process.env.BRIGADIR_DATA_DIR, projectId)
+	);
+	handle('commands:save-ports', async (projectId, on) =>
+		(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).setProjectTaskPorts(projectId, on)
+	);
 	handleClient('commands:menu', (client, state) => sidebarMenus.command(state, client));
 	handle('files:gutter', (key, id, text) => files.gutter(key, id, text));
 	handle('files:compare', (key, id, text) => files.compare(key, id, text));
@@ -8980,6 +8997,7 @@ void app.whenReady().then(async () => {
 	handle('changes:range', (key, range) => changes.selectRange(key, range));
 	handle('changes:read', (key) => changes.read(key));
 	handle('changes:file', (key, fileId) => changes.file(key, fileId));
+	handle('changes:image', (_key, fileId, side) => changes.image(fileId, side));
 	handle('changes:syntax', (key, fileId) => changes.fileSyntax(key, fileId));
 	handle('session:read', async (key, afterSeq?: number) => ({
 		...(await sessions.read(key, afterSeq)),

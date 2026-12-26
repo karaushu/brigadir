@@ -107,6 +107,10 @@
 	/* spec/chat#images: the picture in the image viewer and its round arrows; the same drop in both themes over the theme's line. */
 	--viewer-image-shadow: 0 10px 40px -6px rgba(0, 0, 0, 0.35), 0 0 0 0.5px var(--line);
 	--viewer-arrow-shadow: 0 0 0 0.5px var(--line2), 0 4px 12px -4px rgba(0, 0, 0, 0.2);
+	/* spec/chat#image-marks: the pens of the image viewer; one value in both themes, because the drawing goes to the agent. */
+	--mark-red: #ff3b30;
+	--mark-yellow: #ffcc00;
+	--mark-blue: #0a84ff;
 	--win-a: rgba(255, 255, 255, 0.84);
 	/* The person's message bubble and a diff block's ground. */
 	--bubble: rgba(0, 0, 0, 0.09);

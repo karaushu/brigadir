@@ -57,7 +57,7 @@ Every keyboard shortcut in Brigadir belongs to a native menu-bar item, and one t
 | Browser | Focus address `⇧⌘L` · Select node `⇧⌘C` · Screenshot to chat `⌥⌘B` · DevTools `⌥⌘I` · Reload `⌘R` · Back `⌘[` · Forward `⌘]` |
 | Simulator | Home `⇧⌘H` · Rotate `⌘→` · Reload app `⌘R` · Screenshot to chat `⌥⌘M` · React Native DevTools · Shut down simulator |
 | Console | Clear terminal `⌘K` · Next/Previous terminal `⌃⇥`/`⌃⇧⇥` · Show the agent `⌥⌘Y` · New terminal ``⌃⇧` `` |
-| View | Toggle sidebar `⌃⌘S` · Layout ▸ Chat `⌘1`, Work area `⌘2`, Panel `⌘3`, Show all, Reset column widths · [Calls in chat](chat.md#calls-in-chat) ▸ · Editor groups ▸ (Split right/down, Split and move right/down, Move to the other group, Next/Previous group `⌥⇥`/`⌥⇧⇥`, Unsplit, Unsplit all) · Tasks (section) `⌃⌘1` · Pull requests (section) `⌃⌘2` · Notes `⌃⌘3` · Schedules `⌃⌘4` · Talk to Brigadir `⌃⌥⌘Space` · Brigadir memory · Token usage · Tools `⇧⌘I` · Filter tasks `⌥⇧⌘F` · Increase/Decrease/Reset font size `⌘+`/`⌘−`/`⌘0` · Archive `⌥⌘A` · Clean up branches · Stop `⌘.` · Add to queue `⌘↩` · Turns `⇧⌘U` · Pull requests `⇧⌘P` · Browser `⇧⌘B` · Simulator `⇧⌘M` · Terminal `⇧⌘Y` · Show changes `⇧⌘D` · Show files `⇧⌘E` · Focus composer `⌘L` · Refresh pull requests `⌘R` · Markdown preview `⇧⌘V` · Next agent mode `⇧⇥` · Submit `⌘↩` · Submit and go or allow always `⇧⌘↩` · Deny permission `⌘⌫` · Workspace `⇧⌘1` · Kit `⇧⌘2` |
+| View | Toggle sidebar `⌃⌘S` · Layout ▸ Chat `⌘1`, Work area `⌘2`, Panel `⌘3`, Show all, Reset column widths · [Calls in chat](chat.md#calls-in-chat) ▸ · Editor groups ▸ (Split right/down, Split and move right/down, Move to the other group, Next/Previous group `⌥⇥`/`⌥⇧⇥`, Unsplit, Unsplit all) · Tasks (section) `⌃⌘1` · Pull requests (section) `⌃⌘2` · Notes `⌃⌘3` · Schedules `⌃⌘4` · Talk to Brigadir `⌃⌥⌘Space` · Brigadir memory · Token usage · Tools `⇧⌘I` · Filter tasks `⌥⇧⌘F` · Increase/Decrease/Reset font size `⌘+`/`⌘−`/`⌘0` · Archive `⌥⌘A` · Clean up branches · Stop `⌘.` · Add to queue `⌘↩` · Quick question `⌥↩` · Turns `⇧⌘U` · Pull requests `⇧⌘P` · Browser `⇧⌘B` · Simulator `⇧⌘M` · Terminal `⇧⌘Y` · Show changes `⇧⌘D` · Show files `⇧⌘E` · Focus composer `⌘L` · Refresh pull requests `⌘R` · Markdown preview `⇧⌘V` · Next agent mode `⇧⇥` · Submit `⌘↩` · Submit and go or allow always `⇧⌘↩` · Deny permission `⌘⌫` · Workspace `⇧⌘1` · Kit `⇧⌘2` |
 
 Keys that live outside the menu bar:
 
@@ -314,7 +314,7 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
 - **Rows.** 48 high, radius 10, 10 px gaps: the state glyph in a 16 px box (a finished command's in `--green`), the name 13 / 500 with its repo 12 `--fg2` (a command of the root repo names none), the line in mono 11.5 `--fg2`, the `:N` port as a soft primary button or `exit N` (mono 11.5 `--red`), and a soft ▶/■ button (▶ `--green`, ■ `--fg2`). Clicking a row shows its console tab, or runs a command that has not been run yet.
 - Rows take `--hover` on hover and under `:has(:focus-visible)`, never `:focus-within`. A menu opened by a click therefore highlights only the hovered row, and a menu opened from the keyboard highlights the first row with its focus ring.
 - **Right-click** opens a native menu (`commands:menu`). Its set of items is fixed; items that do not apply are disabled: Run/Stop · Restart · Show in console · Open in browser · Edit · Duplicate · Delete. Glyphs come from `commandMenuIcons`.
-- **Footer.** Over a half-pixel `--line`: `New command` as a menu row with its shortcut 12 `--fg3`. When the project has no commands: `No commands`, a `pnpm run dev` example and a primary `Add command` button.
+- **Footer.** Over a half-pixel `--line`: `New command` as a menu row with its shortcut 12 `--fg3`, then the menu row `Task ports` ([Task ports](#task-ports)). When the project has no commands: `No commands`, a `pnpm run dev` example and a primary `Add command` button.
 
 <a id="commands-search"></a>
 ### Commands in Search Everywhere
@@ -343,6 +343,22 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
 - Errors appear as a line above the footer and name the action (`Could not save the command.`, `Could not run «name».`).
 - While saving, the whole switch row dims.
 - The shared `Choice` checkbox and radio show a `--fg2` ring when their `label` row is hovered.
+
+<a id="task-ports"></a>
+### Task ports
+
+Several tasks can run the same server at once: each task with its own worktree has ten ports in a row, and `BRIGADIR_PORT` holds the first.
+
+- **Range.** The task's host takes the range when it starts, before its agent and terminals, so a crew worker's host gets its own and never keeps its foreman's. Ranges start at a multiple of ten from 5210 to 7990; one with a port Chromium refuses to open or a common local service uses (Postgres, Redis, VNC, AirPlay, Brigadir's own) is skipped. A new task gets the lowest range that no task has and where nothing listens on any of the ten ports. Then it keeps the range, busy or not: the task's own server is what usually listens there, and its addresses stay the same.
+- **Who has none.** A task in the project folder has no `BRIGADIR_PORT`: its server is the project's, on its usual port. The same when the project's switch or the Commands module is off.
+- **Where it is set.** The agent's session, saved commands, `Run once` and console tabs. The host reads the switch again before each terminal starts, so a change reaches the next run; a running process and a running agent session keep what they started with. The worktree's setup command runs before the host and has no range.
+- **Storage.** `task-ports.json` of the data root, `{ schemaVersion: 1, ports: { "<projectId>/<taskId>": first } }`, written under the lock file `task-ports.lock` with the rules of the [Metro ports](browser-and-simulator.md#metro-port). The range of an archived or deleted task is freed at the next allocation. The switch is `taskPorts: false` in `project.json`; absent means on.
+- **The agent** hears of the variable in the tools text ([Tools awareness](agents-and-providers.md#tools-awareness)), while the Commands module is on.
+- **Dialog.** `Task ports` in the Commands menu opens the shared modal, 760 px wide: the project beside the title, the switch before `Esc`, and a line on what the switch does. With the switch on:
+  - A `ListCard` with a row per task of the project that has a range and is not archived: the state glyph, the title, the range (mono 12), then `<command> · <port>` of each running command that named its address, or `nothing is running`, and `Open in browser`, which shows the task and opens the first address in its browser.
+  - `No tasks with ports` in place of the card when there are none.
+  - `Command`: a read-only example line, `vite --port $BRIGADIR_PORT`, selected on focus.
+- **IPC.** `commands:ports` reads the ranges of one project, `commands:save-ports` saves the switch.
 
 <a id="agent-command-tools"></a>
 ### Agent tools for commands

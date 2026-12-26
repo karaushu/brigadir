@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "plug",
+	"en": {
+		"title": "Ports for each task",
+		"text": "Each task in a worktree gets 10 ports of its own, so several tasks can run a server at once. See them in Commands ▸ Task ports."
+	},
+	"uk": {
+		"title": "Свої порти для кожної задачі",
+		"text": "Кожна задача у worktree має свої 10 портів, тож кілька серверів працюють одночасно. Список: Команди ▸ Порти задач."
+	}
+}

@@ -177,6 +177,15 @@ export function formatSize(locale: Locale, bytes: number): string {
 	return `${new Intl.NumberFormat(locale).format(mb)} ${uk ? 'МБ' : 'MB'}`;
 }
 
+/** A picture's weight: `41 KB` / `41 КБ`, from a megabyte `1.4 MB` / `1,4 МБ`. */
+export function formatFileSize(locale: Locale, bytes: number): string {
+	const uk = locale === 'uk',
+		kb = Math.max(1, Math.round(bytes / 1024));
+	return kb < 1024
+		? `${kb} ${uk ? 'КБ' : 'KB'}`
+		: `${new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(bytes / 1024 ** 2)} ${uk ? 'МБ' : 'MB'}`;
+}
+
 const pick = (
 	locale: Locale,
 	count: number,

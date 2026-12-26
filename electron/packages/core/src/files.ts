@@ -144,6 +144,7 @@ export type WorkspaceAction =
 	| 'close-tab'
 	| 'composer-mode'
 	| 'composer-queue'
+	| 'composer-quick'
 	| 'new-task'
 	| 'new-file'
 	| 'file-delete'

@@ -314,6 +314,7 @@ export function TaskView({
 	projectName,
 	onSearch,
 	onRelay,
+	onNewTask,
 	onProposal,
 	onOpenTask,
 	onEditorSettings,
@@ -325,6 +326,7 @@ export function TaskView({
 	projectName: string;
 	onSearch(): void;
 	onRelay(): void;
+	onNewTask(seed: { name: string; prompt: string }): void;
 	/** spec/tasks#agent-created-tasks: `Open in the sheet` on a proposed task. */ onProposal(
 		proposal: TaskProposal
 	): void;
@@ -1904,6 +1906,7 @@ export function TaskView({
 			) : (
 				<Conversation
 					onRelay={onRelay}
+					onNewTask={onNewTask}
 					onProposal={onProposal}
 					task={task}
 					locale={locale}

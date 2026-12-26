@@ -493,6 +493,8 @@ export type DesktopBridge = {
 	cancelGhost(key: TaskKey, id: string): Promise<void>;
 	/** spec/composer-steering-queue-and-ghost#quick-question: a quick question from a selection: a separate session of the task's provider, streamed by `onQuickAskEvent`. */
 	askQuickQuestion(key: TaskKey, request: import('./quick-ask').QuickAskRequest): Promise<void>;
+	/** spec/composer-steering-queue-and-ghost#task-question: a quick question about the whole task from its chat; the same events, follow-ups and close. */
+	askTaskQuestion(key: TaskKey, request: import('./quick-ask').TaskQuestionRequest): Promise<void>;
 	/** A follow-up in the same quick session (`Ask more`). */
 	askQuickFollowUp(key: TaskKey, id: string, question: string): Promise<void>;
 	stopQuickQuestion(id: string): Promise<void>;
@@ -1234,7 +1236,7 @@ export type DesktopBridge = {
 	surfaceFlushed(id: number): Promise<void>;
 	saveSurfaceLayout(layout: SurfaceLayout): Promise<void>;
 	pickAttachments(key: AttachmentHolder): Promise<PromptAttachment[]>;
-	createAttachment(key: TaskKey, input: AttachmentInput): Promise<PromptAttachment>;
+	createAttachment(key: AttachmentHolder, input: AttachmentInput): Promise<PromptAttachment>;
 	/** spec/composer#paste: the image on the system clipboard as a prompt attachment, or null when the clipboard holds none. */
 	pasteAttachment(key: AttachmentHolder, name: string): Promise<PromptAttachment | null>;
 	/** spec/composer#paste: files dropped from Finder or copied there and pasted; `[]` when none of them is a file on disk. */
@@ -1325,6 +1327,9 @@ export type DesktopBridge = {
 		projectId: string,
 		commands: import('./project-commands').ProjectCommand[]
 	): Promise<Project>;
+	/** spec/search-menus-and-commands#task-ports: the first port of each task of the project that has a range, by task id. */
+	readTaskPorts(projectId: string): Promise<Record<string, number>>;
+	saveTaskPorts(projectId: string, on: boolean): Promise<Project>;
 	projectCommandMenu(state: {
 		running: boolean;
 		shown: boolean;
@@ -1563,6 +1568,12 @@ export type DesktopBridge = {
 	prepareReview(key: TaskKey): Promise<SessionCommand>;
 	readChanges(key: TaskKey): Promise<ChangesSnapshot>;
 	readFileDiff(key: TaskKey, fileId: string): Promise<FileDiff>;
+	/** spec/diff-and-review#image-diff: one side of a picture whose diff was read before (`image`). */
+	readDiffImage(
+		key: TaskKey,
+		fileId: string,
+		side: 'before' | 'after'
+	): Promise<import('./changes').DiffImage>;
 	/** Highlighting of a `readFileDiff` result, asked after the diff is shown. */
 	readFileSyntax(
 		key: TaskKey,

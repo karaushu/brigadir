@@ -255,3 +255,39 @@ it('lists the console sessions and gives their last lines as plain text, after t
 		await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 });
 	}
 }, 30000);
+it('a command and a console read BRIGADIR_PORT, brought up to date before each start (spec/search-menus-and-commands#task-ports)', async () => {
+	const { root } = await setup();
+	vi.stubEnv('BRIGADIR_PORT', '5210');
+	vi.stubEnv('BRIGADIR_TASK_ID', 'hidden');
+	const terminals = new Terminals(
+		root,
+		{ id: 'task', projectId: 'project', title: 'Run', status: 'done', provider: 'claude' },
+		() => {},
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		undefined,
+		async () => {
+			process.env.BRIGADIR_PORT = '5220';
+		}
+	);
+	try {
+		const run = (await terminals.command({
+			kind: 'run',
+			run: {
+				commandId: null,
+				name: 'env',
+				line: 'echo "port=$BRIGADIR_PORT task=$BRIGADIR_TASK_ID."',
+				directory: '',
+			},
+		})) as TerminalInfo;
+		await expect
+			.poll(() => terminals.command({ kind: 'text', id: run.id }))
+			.toContain('port=5220 task=.');
+	} finally {
+		await terminals.command({ kind: 'close-consoles' });
+		vi.unstubAllEnvs();
+		await rm(root, { recursive: true, force: true });
+	}
+});

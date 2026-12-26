@@ -209,14 +209,17 @@
 .body {
 	overflow-wrap: anywhere;
 }
-.popover .markdown {
+.markdown.markdown {
 	margin-top: 4px;
 	padding: 0;
 	font-size: var(--text-13);
 	line-height: 18px;
 }
-.popover .markdown code {
+.markdown.markdown code {
 	font-size: var(--text-11-5);
+}
+.markdown.markdown :where(p, ul, ol, pre, table) + :where(p, ul, ol, pre, table) {
+	margin-top: 8px;
 }
 .markdown > :first-child {
 	margin-top: 0;

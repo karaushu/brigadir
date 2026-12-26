@@ -40,6 +40,7 @@ import { TextArea, TextInput } from './ui/Input';
 import { ModalDialog } from './ui/ModalDialog';
 import { Popover } from './ui/Popover';
 import { toastError } from './ui/Toast';
+import { TaskPortsDialog } from './TaskPorts';
 import s from './ProjectCommands.module.css';
 /** spec/search-menus-and-commands#project-commands: a saved command and the console tab that runs it in this task, if any. */
 export type CommandRow = {
@@ -313,6 +314,7 @@ export function CommandsButton({
 	const { runs } = useCommandRuns(task),
 		rows = commandRows(project, runs),
 		[open, setOpen] = useState(false),
+		[ports, setPorts] = useState(false),
 		anchor = useRef<HTMLButtonElement>(null);
 	const current =
 		rows.find((row) => row.command.id === commandCurrent) ??
@@ -410,7 +412,14 @@ export function CommandsButton({
 				locale={locale}
 				pick={(id) => setTask({ commandCurrent: id })}
 				edit={edit}
+				ports={() => {
+					setOpen(false);
+					setPorts(true);
+				}}
 			/>
+			{ports && (
+				<TaskPortsDialog projectId={task.projectId} locale={locale} close={() => setPorts(false)} />
+			)}
 		</>
 	);
 }
@@ -424,6 +433,7 @@ function CommandsMenu({
 	locale,
 	pick,
 	edit,
+	ports,
 }: {
 	open: boolean;
 	close(): void;
@@ -434,6 +444,7 @@ function CommandsMenu({
 	locale: Locale;
 	pick(id: string): void;
 	edit(command: ProjectCommand | null): void;
+	ports(): void;
 }) {
 	const opener = useCommandShortcut()('commands');
 	const act = (
@@ -553,6 +564,10 @@ function CommandsMenu({
 				)}
 				{opener && <span className={s.hint}>{opener}</span>}
 			</footer>
+			<button type="button" className={s.item} data-task-ports-open onClick={ports}>
+				<Glyph name="plug" size={12} />
+				<span>{t(locale, 'Task ports')}</span>
+			</button>
 		</Popover>
 	);
 }

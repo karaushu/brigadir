@@ -139,6 +139,7 @@ import {
 	safePath,
 	readDocument,
 	applyMetroPort,
+	applyTaskPorts,
 } from '@brigadir/persistence';
 import {
 	AgentTransport,
@@ -800,6 +801,12 @@ export async function startHost(config: HostConfig) {
 	// worker's host too, which its foreman's host starts with the foreman's environment.
 	if (modules.current().simulator)
 		await applyMetroPort(store, config.key, process.env).catch(() => null);
+	// spec/search-menus-and-commands#task-ports: read again before each terminal, so the project's switch reaches a running host.
+	const taskPorts = async () => {
+		await applyTaskPorts(store, config.key, process.env, {
+			enabled: modules.current().commands,
+		}).catch(() => null);
+	};
 	// spec/crew#roles: the root foreman's `create_task` is hidden while its crew plan exists; open MCP sessions hear the change.
 	const hiddenListeners = new Set<() => void>();
 	const hiddenTools: HiddenToolSource = {
@@ -814,6 +821,7 @@ export async function startHost(config: HostConfig) {
 		},
 	};
 	await modules.load();
+	await taskPorts();
 	modules.start();
 	// spec/autonomy#change: the person's agent of a GUI task outside the main tree has a level; the brief states the one it starts with.
 	const autonomyEligible =
@@ -1911,7 +1919,8 @@ export async function startHost(config: HostConfig) {
 					? project.name
 					: undefined;
 		},
-		(role) => terminalColors(store.root, role)
+		(role) => terminalColors(store.root, role),
+		taskPorts
 	);
 	// spec/settings-modules-and-onboarding#module-off: switching the commands module off stops the task's live commands even while no window is attached.
 	modules.subscribe((value) => {

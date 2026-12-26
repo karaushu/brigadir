@@ -355,6 +355,16 @@ export class SessionStore {
 		});
 		return project;
 	}
+	/** spec/search-menus-and-commands#task-ports: on is the default, so only `false` is written. */
+	async setProjectTaskPorts(id: string, on: boolean): Promise<Project> {
+		const { taskPorts: _previous, ...rest } = await this.project(id);
+		const project: Project = on ? rest : { ...rest, taskPorts: false };
+		await atomicJson(await safePath(this.root, 'projects', id, 'project.json'), {
+			schemaVersion: 1,
+			project,
+		});
+		return project;
+	}
 	/** spec/search-menus-and-commands#agent-command-tools: `Always allow agents` on a permission card marks one command; the rest of project.json is kept as read. */
 	async setProjectCommandAgentRuns(
 		id: string,

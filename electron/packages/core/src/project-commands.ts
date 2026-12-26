@@ -17,6 +17,8 @@ export type CommandRunSpec = {
 	directory: string;
 };
 export const projectCommandLimit = 64;
+/** spec/search-menus-and-commands#task-ports: how many ports in a row a task with its own worktree gets; the first is `BRIGADIR_PORT`. */
+export const taskPortCount = 10;
 const isObject = (value: unknown): value is Record<string, unknown> =>
 	typeof value === 'object' && value !== null && !Array.isArray(value);
 const isCommandId = (value: unknown): value is string =>

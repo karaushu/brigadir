@@ -5,6 +5,7 @@ import type {
 	ChangeView,
 	ChangedFile,
 	ChangesSnapshot,
+	DiffImage,
 	Scope,
 	SnapshotDocument,
 	TaskKey,
@@ -305,4 +306,32 @@ export async function readBlobs(
 	return shas.map((sha) =>
 		sha ? results.get(sha)! : { text: '', binary: false, tooLarge: false }
 	);
+}
+
+/** spec/diff-and-review#image-diff: 10 MiB in base64 still fit one gateway frame. */
+export const imageByteLimit = 10 * 1024 * 1024;
+/** The format by the first bytes: a name can lie, and only these reach an `<img>`. */
+export function imageType(bytes: Buffer): string | null {
+	const ascii = (from: number, to: number) => bytes.toString('latin1', from, to);
+	if (ascii(0, 8) === '\x89PNG\r\n\x1a\n') return 'image/png';
+	if (ascii(0, 3) === '\xff\xd8\xff') return 'image/jpeg';
+	if (/^GIF8[79]a$/.test(ascii(0, 6))) return 'image/gif';
+	if (ascii(0, 4) === 'RIFF' && ascii(8, 12) === 'WEBP') return 'image/webp';
+	if (/^ftypavi[fs]$/.test(ascii(4, 12))) return 'image/avif';
+	if (ascii(0, 2) === 'BM') return 'image/bmp';
+	if (ascii(0, 4) === '\0\0\x01\0') return 'image/x-icon';
+	return null;
+}
+/** One side of a changed picture from its git blob. */
+export async function readImageBlob(scope: Scope, sha: string): Promise<DiffImage> {
+	if (!isSha(sha)) throw new Error('Invalid blob');
+	const size = Number(await gitText(repoPath(scope), ['cat-file', '-s', sha]));
+	if (!(size <= imageByteLimit)) return { state: 'too-large' };
+	const bytes = await git(repoPath(scope), ['cat-file', 'blob', sha], {
+			maxBytes: imageByteLimit + 1024,
+		}),
+		type = imageType(bytes);
+	return type
+		? { state: 'image', url: `data:${type};base64,${bytes.toString('base64')}`, bytes: size }
+		: { state: 'unreadable' };
 }

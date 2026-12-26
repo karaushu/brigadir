@@ -33,6 +33,7 @@ import type { QueueGroups } from './SidebarPRs';
 import { useBotDirectory } from './bots-data';
 import { sectionKey, sectionPR, selectSectionPR, usePRSection, walkable } from './pr-section';
 import { useWorkspace } from './store';
+import { canNudge, NudgeDialog, useCanNudge, useNudge } from './NudgeDialog';
 import { Button, Choice, IconButton, StatusIcon } from './ui/Controls';
 import { EmptyState } from './ui/EmptyState';
 import { Glyph } from './ui/Glyph';
@@ -109,6 +110,7 @@ export function PRSection(props: Props) {
 			) : (
 				<Idle {...props} />
 			)}
+			<NudgeDialog locale={locale} />
 		</section>
 	);
 }
@@ -317,7 +319,9 @@ function Idle({ prs, groups, workspace, locale }: Props) {
 		mine = usePRSection((state) => state.mine),
 		ready = useReadyBranches(workspace, project),
 		{ bots } = useBotDirectory(),
-		now = Date.now();
+		slack = useWorkspace((state) => state.appearance.modules.slack),
+		now = Date.now(),
+		nudge = useCanNudge(slack);
 	const of = (name: string) => groups.find(({ group }) => group === name)?.entries ?? [];
 	const needs = of('needs'),
 		stuck = stuckEntries(of('waiting'), now).slice(0, 5),
@@ -412,7 +416,20 @@ function Idle({ prs, groups, workspace, locale }: Props) {
 											{[why.text, why.detail].filter(Boolean).join(' · ')}
 										</>
 									}
-									control={<Button onClick={() => open(entry)}>{t(locale, 'Open')}</Button>}
+									control={
+										<>
+											{nudge && canNudge(entry) && (
+												<Button
+													title={t(locale, 'Remind in Slack')}
+													data-nudge-pr={pr.number}
+													onClick={() => useNudge.setState({ entry })}>
+													<Glyph name="slack" size={12} />
+													{t(locale, 'Remind')}
+												</Button>
+											)}
+											<Button onClick={() => open(entry)}>{t(locale, 'Open')}</Button>
+										</>
+									}
 									onActivate={() => open(entry)}
 								/>
 							);

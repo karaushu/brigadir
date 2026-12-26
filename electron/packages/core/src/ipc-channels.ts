@@ -73,6 +73,7 @@ import {
 } from './panel-window';
 import { isSlackConversationKey, isSlackInboxTarget, isSlackUserId } from './slack-inbox';
 import { isSlackRowMenu } from './slack-menu';
+import { isNudgeAsk, isNudgeLogins, nudgeTextLimit } from './pr-nudge';
 import type { TaskSheet } from './bridge';
 import { isLaunchInput } from './launch';
 import { isTaskSurface, isSurfaceDraft } from './surface';
@@ -4334,6 +4335,46 @@ export const ipcTable = {
 		class: 'remote',
 		arity: 1,
 		validate: (a) => a.length === 1 && isSlackConversationKey(a[0]),
+	},
+	// spec/pull-requests-and-ci#pr-nudge: a reminder about a PR, sent as the person.
+	nudgePeople: {
+		kind: 'invoke',
+		channel: 'slack-inbox:nudge-people',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && isNudgeLogins(a[0]),
+	},
+	nudgeDraft: {
+		kind: 'invoke',
+		channel: 'slack-inbox:nudge-draft',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && isNudgeAsk(a[0]),
+	},
+	sendNudge: {
+		kind: 'invoke',
+		channel: 'slack-inbox:nudge-send',
+		class: 'remote',
+		arity: 3,
+		validate: (a) =>
+			a.length === 3 &&
+			isSlackUserId(a[0]) &&
+			typeof a[1] === 'string' &&
+			a[1].trim().length > 0 &&
+			a[1].length <= nudgeTextLimit &&
+			(a[2] === null || (typeof a[2] === 'string' && a[2].length <= 100)),
+	},
+	unsendNudge: {
+		kind: 'invoke',
+		channel: 'slack-inbox:nudge-unsend',
+		class: 'remote',
+		arity: 2,
+		validate: (a) =>
+			a.length === 2 &&
+			typeof a[0] === 'string' &&
+			/^[A-Z0-9]{2,30}$/.test(a[0]) &&
+			typeof a[1] === 'string' &&
+			/^\d+\.\d+$/.test(a[1]),
 	},
 	slackInboxVip: {
 		kind: 'invoke',

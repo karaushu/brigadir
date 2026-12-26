@@ -108,6 +108,7 @@ import {
 	type HelperAction,
 	type SlackAgentAction,
 	type SlackInboxTarget,
+	type NudgeAsk,
 	type TaskAction,
 	type HelperRun,
 	quotaExhausted,
@@ -4503,6 +4504,14 @@ void app.whenReady().then(async () => {
 	handle('slack-inbox:reply', (key: string, text: string) => inbox().reply(key, text));
 	handle('slack-inbox:unsend', (key: string, ts: string) => inbox().unsend(key, ts));
 	handle('slack-inbox:draft', (key: string) => inbox().draft(key));
+	handle('slack-inbox:nudge-people', (logins: string[]) => inbox().nudgePeople(logins));
+	handle('slack-inbox:nudge-draft', (ask: NudgeAsk) => inbox().nudgeDraft(ask));
+	handle('slack-inbox:nudge-send', (user: string, text: string, login: string | null) =>
+		inbox().sendNudge(user, text, login)
+	);
+	handle('slack-inbox:nudge-unsend', (channel: string, ts: string) =>
+		inbox().unsendNudge(channel, ts)
+	);
 	handle('slack-inbox:vip', (user: string, on: boolean) => inbox().vip(user, on));
 	// spec/todo-and-slack-inbox#slack-inbox-entry: a person's row menu in the Slack section.
 	handleClient('slack-inbox:person-menu', async (client, vip: boolean) => {

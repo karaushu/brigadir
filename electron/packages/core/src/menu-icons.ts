@@ -278,6 +278,7 @@ export const prMenuIcons = {
 	conflicts: 'review-warning',
 	later: 'clock',
 	'not-later': 'undo',
+	nudge: 'slack',
 	github: 'external',
 	'copy-link': 'link',
 	'copy-branch': 'pr-branch',

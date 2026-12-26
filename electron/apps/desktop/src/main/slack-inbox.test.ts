@@ -44,7 +44,21 @@ function fakeApi() {
 			case 'conversations.history':
 				return { ok: true, messages: history.filter((item) => item.channel === body.channel) };
 			case 'chat.postMessage':
-				return { ok: true, ts: ts(at(16)) };
+				return {
+					ok: true,
+					ts: ts(at(16)),
+					channel: String(body.channel).startsWith('U') ? 'DNEW' : body.channel,
+				};
+			case 'users.list':
+				return {
+					ok: true,
+					members: [
+						{ id: 'UOLENA', name: 'olena.k', real_name: 'Olena Kovalenko' },
+						{ id: 'UIHOR', name: 'ihor', real_name: 'Ihor Romaniuk' },
+						{ id: 'UME', name: 'me' },
+						{ id: 'UAPP', name: 'brigadir', is_bot: true },
+					],
+				};
 			case 'chat.delete':
 				return { ok: true };
 			case 'users.info':
@@ -729,5 +743,31 @@ describe('Slack with the person’s token (spec/todo-and-slack-inbox#slack-inbox
 		await slack.disconnectUser();
 		expect(slack.state().account).toEqual({ state: 'off' });
 		expect(sockets[0]!.closed).toBe(true);
+	});
+});
+
+describe('a reminder about a PR (spec/pull-requests-and-ci#pr-nudge)', () => {
+	it('finds the person by GitHub login, remembers whom was written to, sends and takes back', async () => {
+		const { inbox, calls, make } = await setup();
+		const first = await inbox.nudgePeople(['ghost-login']);
+		expect(first.people.map(({ id }) => id)).toEqual(['UIHOR', 'UOLENA']);
+		expect(first.picked).toBeNull();
+		expect((await inbox.nudgePeople(['Olena-Kovalenko'])).picked).toBe('UOLENA');
+		const sent = await inbox.sendNudge('UIHOR', 'Глянь PR', 'ghost-login');
+		expect(sent.channel).toBe('DNEW');
+		expect(calls.find((call) => call.method === 'chat.postMessage')?.body).toEqual({
+			channel: 'UIHOR',
+			text: 'Глянь PR',
+		});
+		await inbox.unsendNudge(sent.channel, sent.ts);
+		expect(calls.at(-1)).toEqual({ method: 'chat.delete', body: { channel: 'DNEW', ts: sent.ts } });
+		const again = make();
+		disposers.push(() => again.dispose());
+		expect((await again.nudgePeople(['Ghost-Login'])).picked).toBe('UIHOR');
+	});
+	it('sends nothing without the permission to write', async () => {
+		const { inbox, calls } = await setup({ reply: false });
+		await expect(inbox.sendNudge('UIHOR', 'x', null)).rejects.toThrow('chat:write');
+		expect(calls.some((call) => call.method === 'chat.postMessage')).toBe(false);
 	});
 });

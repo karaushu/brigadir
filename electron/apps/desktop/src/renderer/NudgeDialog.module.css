@@ -1,0 +1,21 @@
+/* spec/pull-requests-and-ci#pr-nudge: whom, the message, where it goes. */
+.form {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.loading {
+	min-height: 96px;
+	padding-top: 6px;
+	box-sizing: border-box;
+}
+.note,
+.error {
+	margin: 0;
+	font-size: var(--text-12);
+	line-height: 17px;
+	color: var(--fg2);
+}
+.error {
+	color: var(--red);
+}

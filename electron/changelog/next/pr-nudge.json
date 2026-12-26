@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "slack",
+	"en": {
+		"title": "Remind a reviewer in Slack",
+		"text": "A pull request stands still? The agent writes a short message to its reviewer or author. You read it and send it."
+	},
+	"uk": {
+		"title": "Нагадати ревʼюверу в Slack",
+		"text": "PR не рухається? Агент напише коротке повідомлення ревʼюверу або автору. Ти читаєш і надсилаєш."
+	}
+}

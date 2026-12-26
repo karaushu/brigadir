@@ -507,7 +507,7 @@ Right click, ContextMenu key or `⇧F10` on a list row → native menu built by 
 
 | PR | Items |
 | --- | --- |
-| Open | `Start review` / `Continue review`; `Review with an agent` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts` (only with a conflict and push access); on a row of the queue [`Not now` or `Bring back`](#pr-later); separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
+| Open | `Start review` / `Continue review`; `Review with an agent` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts` (only with a conflict and push access); on a row of the queue [`Not now` or `Bring back`](#pr-later) and [`Remind in Slack`](#pr-nudge); separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
 | Merged / closed | `Open on GitHub`, `Copy link`, `Copy branch name` |
 
 Conflict state comes from PR details: known → immediate; otherwise the menu waits ≤0.5 s, then omits `Resolve conflicts`. Copy goes to the clipboard of the machine showing the menu ([Remote access](remote-access-and-mobile.md)).
@@ -560,10 +560,20 @@ The rail's `Pull requests` (`⌃⌘2`): the queue in the sidebar, the [page](#pr
 With no PR chosen the page shows what is worth a look. A block without content is left out.
 
 - Heading: `Nothing needs you` while PRs are open, `No open pull requests` when none is, `Choose a pull request` when some need the person but none is chosen. With nothing else to show, `New PR` stands under it.
-- `Stuck`: rows of `Waiting on others` without a move for a day or more, the oldest first, at most 5, with the reason and `Open`.
+- `Stuck`: rows of `Waiting on others` without a move for a day or more, the oldest first, at most 5, with the reason, [`Remind`](#pr-nudge) and `Open`.
 - `Ready for a PR`: branches on GitHub ahead of their base without a PR, from the main trees and the freshest tasks (at most 16 places are read, from the local cache), with `Create PR`, which opens the [dialog](#new-pr-dialog) in that task or main tree. The same branch is shown once.
 - `In progress` and `Done today` at the right, at most 5 each.
 - `Let Scout review pull requests`: a card that creates the [reviewer bot](bots.md) from its template in one step, with `Waiting for you` and `From Brigadir tasks` on and `Other pull requests` off. It is gone once any reviewer bot exists, and with the `Yours` filter.
+
+<a id="pr-nudge"></a>
+### Remind in Slack
+
+`Remind` on a row of `Stuck`, and `Remind in Slack` in the menu of any row of `Waiting on others`, open a dialog with a message to whoever holds the PR. Offered while the person's [Slack account](todo-and-slack-inbox.md#slack-inbox-source) is connected and may write, and not for a PR an app opened.
+
+- **To**: on the person's own PR a reviewer who was asked and has not answered, else one who has not approved; on another's PR its author. The GitHub login is matched to a Slack member by an earlier reminder, else by handle or name when exactly one fits. Otherwise the person chooses; the list holds everyone in the workspace but apps.
+- **Message**: a draft of the `Slack: summaries` agent, one or two sentences with the PR's link, in the interface language, from the title, the reason in the queue and the days without a move. It can be edited; `Rewrite` asks for another, and so does choosing another person while the text is not edited. The link is added when the agent left it out.
+- `Send in Slack` (`⌘↩`) sends it as the person in a direct message. Nothing is sent without it. The toast `Sent to <name>` has `Undo`, which deletes the message from Slack. A refusal keeps the text and says `Could not send to Slack.`
+- The chosen member is kept by GitHub login in the Slack section's `state.json`. GitHub is not told.
 
 <a id="ci"></a>
 ## CI: runs, steps, deploys

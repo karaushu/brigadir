@@ -1,6 +1,7 @@
 import { useId, useMemo, useState, type ReactNode } from 'react';
 import {
 	parsePlanBlock,
+	planBlockTitle,
 	planTotalLabel,
 	planTotals,
 	t,
@@ -42,6 +43,14 @@ function markupToken(source: Token, html: string): Token {
 	token.map = source.map;
 	return token;
 }
+/** A plan block's token: its title, when the agent gave one, stands over the drawing. */
+function drawnToken(token: Token, block: PlanVisual, locale: Locale, id: string): Token {
+	const title = planBlockTitle(token.info);
+	return markupToken(
+		token,
+		`${title ? `<h4>${markdown.utils.escapeHtml(title)}</h4>` : ''}${planVisualHtml(block, locale, id)}`
+	);
+}
 /** The tokens with every readable plan block drawn; other fences stay code. */
 export function planVisualTokens(
 	tokens: MarkdownTokens,
@@ -50,7 +59,7 @@ export function planVisualTokens(
 ): MarkdownTokens {
 	return tokens.map((token, index) => {
 		const block = token.type === 'fence' ? parsePlanBlock(token.info, token.content) : null;
-		return block ? markupToken(token, planVisualHtml(block, locale, `${id}-${index}`)) : token;
+		return block ? drawnToken(token, block, locale, `${id}-${index}`) : token;
 	});
 }
 export function planVisuals(tokens: MarkdownTokens): PlanVisual[] {
@@ -102,7 +111,7 @@ export function planSections(
 			continue;
 		}
 		const last = current.parts.at(-1),
-			shown = block ? markupToken(token, planVisualHtml(block, locale, `${id}-${i}`)) : token;
+			shown = block ? drawnToken(token, block, locale, `${id}-${i}`) : token;
 		if (last?.kind === 'markdown') last.tokens.push(shown);
 		else current.parts.push({ kind: 'markdown', tokens: [shown] });
 	}

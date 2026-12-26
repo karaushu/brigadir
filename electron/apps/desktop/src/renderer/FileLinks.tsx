@@ -136,7 +136,7 @@ export function FileLinkedMarkup({
 					exact = literal || parent?.tagName === 'CODE';
 				if (
 					!parent ||
-					parent.closest('pre,a,button,script,style') ||
+					parent.closest('pre,a,button,script,style,svg') ||
 					!filePathCandidates(text, exact).length ||
 					bytes + text.length > 32768
 				)

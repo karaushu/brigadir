@@ -248,7 +248,8 @@ A plan is Markdown. Where a picture explains better than text, the agent adds a 
 | `plan-risks`    | Risks on a grid of chance and harm                            | `[chance, harm] Risk: what the plan does`, each 1–3                                                                |
 | `plan-rollout`  | Who gets it, stage by stage                                   | `Stage: note \| 10%`, 2–6 lines                                                                                    |
 
-- **Marks.** In `plan-flow`, `plan-map` and file lines `+` is new (green), `~` is changed (amber), no mark is unchanged. A legend names the marks a drawing uses, so colour is never alone.
+- **Marks.** In `plan-flow`, `plan-map` and file lines `+` is new (green), `~` is changed (amber), no mark is unchanged. In `plan-flow` and `plan-map` `!` is a weak spot (red): what fails or needs attention. A legend names the marks a drawing uses, so colour is never alone.
+- **Title.** Words after the block's name are its title, shown over the drawing. The same blocks are drawn in the agent's answers ([drawings in an answer](chat.md#answer-drawings)).
 - **Steps.** A step waits for the one above it; `(after 1, 2)` names others and `(after start)` none. When some steps can run at the same time, `Order` draws them in groups. When the files have line counts and lie in more than one folder, `New lines by folder` shows where the work is. Both come from this block; the agent does not write them.
 - **The map is a still drawing.** Nothing in it is clicked or hovered. A narrow box draws a map of up to three lanes from top to bottom; a wider one scrolls sideways. A screen reader hears the links as text.
 - **No `style` attributes** in the markup: the phone's page refuses them ([Phone network](remote-access-and-mobile.md#phone-network)).

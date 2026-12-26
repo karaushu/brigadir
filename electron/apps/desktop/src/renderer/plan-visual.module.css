@@ -68,6 +68,9 @@
 .legend > [data-mark='changed']::before {
 	background: var(--amber);
 }
+.legend > [data-mark='weak']::before {
+	background: var(--red);
+}
 /* Was and will be. */
 .compare {
 	display: grid;
@@ -130,6 +133,9 @@
 .flowNode[data-mark='changed'] {
 	background: var(--amber-soft);
 }
+.flowNode[data-mark='weak'] {
+	background: var(--red-soft);
+}
 .next {
 	display: flex;
 	flex: none;
@@ -141,6 +147,18 @@
 /* The map: a still drawing, by lanes. */
 .map {
 	overflow-x: auto;
+}
+/* The thin track of the chat's code blocks. */
+.map::-webkit-scrollbar {
+	height: 3px;
+}
+.map::-webkit-scrollbar-track {
+	border-radius: 2px;
+	background: var(--tint);
+}
+.map::-webkit-scrollbar-thumb {
+	border-radius: 2px;
+	background: var(--line2);
 }
 .map svg {
 	display: block;
@@ -205,10 +223,16 @@
 	font-weight: 600;
 }
 .node[data-mark='new'] > rect {
+	fill: color-mix(in srgb, var(--green) 10%, var(--card));
 	stroke: var(--green);
 }
 .node[data-mark='changed'] > rect {
+	fill: color-mix(in srgb, var(--amber) 12%, var(--card));
 	stroke: var(--amber);
+}
+.node[data-mark='weak'] > rect {
+	fill: color-mix(in srgb, var(--red) 12%, var(--card));
+	stroke: var(--red);
 }
 /* A sketch of a screen; nothing in it is a control. */
 .screen {

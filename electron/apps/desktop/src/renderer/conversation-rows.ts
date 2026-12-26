@@ -21,6 +21,7 @@ import {
 	type TeamTalk,
 	type TurnStatus,
 } from '@brigadir/core';
+import { markTableLevels } from './answer-table';
 import { markdown, type MarkdownTokens } from './markdown';
 /** spec/todo-and-slack-inbox#todo-offer: an offered to-do is a card of its own, so it ends a run of calls as a message does. */
 const inRun = (row: ActivityRow) => row.kind === 'tool' && !isTodoOfferCall(row.tool);
@@ -208,6 +209,7 @@ function displayOf(cache: MarkdownCache) {
 		let from = 0;
 		for (let i = 0; i < tokens.length; i++)
 			if (tokens[i]!.level === 0 && tokens[i]!.nesting !== 1) {
+				if (tokens[from]!.type === 'table_open') markTableLevels(tokens.slice(from, i + 1));
 				const id = `${row.id}/${from}`,
 					html = markdown.renderer.render(tokens.slice(from, i + 1), markdown.options, {}),
 					old = previous.get(id);

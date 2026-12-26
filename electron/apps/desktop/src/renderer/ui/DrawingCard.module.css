@@ -1,0 +1,30 @@
+/* spec/chat#answer-drawings: the log's card (14-px radius, --card-shadow) with a 600 title and the drawing 16 px in. */
+.card {
+	margin: 0;
+	padding: 12px 16px 8px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+.head {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 24px;
+	margin-bottom: 8px;
+	font-size: var(--text-13);
+}
+.head > strong {
+	flex: 1;
+	min-width: 0;
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.actions {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	margin-right: -5px;
+	color: var(--fg2);
+}

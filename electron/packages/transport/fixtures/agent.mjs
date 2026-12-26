@@ -176,15 +176,17 @@ connection = agent({name:'fixture'})
    const row=(input,read,write,output)=>({totalTokens:input+read+write+output,inputTokens:input,cachedInputTokens:read,cachedWriteTokens:write,outputTokens:output,reasoningOutputTokens:0});
    return {stopReason:'end_turn',usage:zero,_meta:{quota:{token_count:row(0,0,0,0),model_usage:[{model:'claude-opus',token_count:row(9600,145000,200,3100)},{model:'claude-haiku',token_count:row(1200,0,0,20)}]}}};
   }
-  if(scenario==='compaction'&&text.startsWith('compact')){
-   const id=text,size=1000000;
-   await update(client,{sessionUpdate:'usage_update',used:text==='compact'?940000:300000,size});
+  // A Brigadir chat sends the person's words after its own context, under `Message:`.
+  const said=text.split('Message:\n').at(-1);
+  if(scenario==='compaction'&&said.startsWith('compact')){
+   const id=said,size=1000000;
+   await update(client,{sessionUpdate:'usage_update',used:said==='compact'?940000:300000,size});
    await update(client,{sessionUpdate:'compaction_update',compactionId:id,status:'in_progress'});
    await update(client,{sessionUpdate:'compaction_summary_chunk',compactionId:id,content:{type:'text',text:'Summary of the work'}});
-   await update(client,{sessionUpdate:'compaction_update',compactionId:id,status:text==='compact-failed'?'failed':'completed',...(text==='compact-failed'?{error:'Too long'}:{})});
-   if(text==='compact'){await update(client,{sessionUpdate:'compaction_update',compactionId:id,status:'completed'});await update(client,{sessionUpdate:'usage_update',used:62000,size});}
-   if(text==='compact-end')return {stopReason:'end_turn'};
-   if(text==='compact-error')throw new Error('Request failed after the compaction');
+   await update(client,{sessionUpdate:'compaction_update',compactionId:id,status:said==='compact-failed'?'failed':'completed',...(said==='compact-failed'?{error:'Too long'}:{})});
+   if(said==='compact'){await update(client,{sessionUpdate:'compaction_update',compactionId:id,status:'completed'});await update(client,{sessionUpdate:'usage_update',used:62000,size});}
+   if(said==='compact-end')return {stopReason:'end_turn'};
+   if(said==='compact-error')throw new Error('Request failed after the compaction');
    await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'after'}});
    return {stopReason:'end_turn'};
   }

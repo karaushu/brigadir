@@ -447,6 +447,62 @@ it('goes on in a new session with the end of the chat when the old one is gone (
 	);
 });
 
+it('brings the rules and the end of the chat back once after a compaction (spec/coordinator#coordinator-agent)', async () => {
+	const fixture = fileURLToPath(
+		new URL('../../../../packages/transport/fixtures/agent.mjs', import.meta.url)
+	);
+	const root = await mkdtemp(join(tmpdir(), 'brigadir-coordinator-'));
+	roots.push(root);
+	const wire = join(root, 'wire');
+	const { chats } = await setup({
+		root,
+		facts: async () => ({ text: '- task t1', tasks: [] }),
+		work: async () => '- «A» starts by itself after «B» is completed.',
+		projects: async () => [{ id: 'p1', name: 'b2c', path: root }],
+		adapter: { command: process.execPath, args: [fixture, 'compaction', wire] },
+	});
+	const { id } = await chats.coordinator('p1');
+	await chats.send(id, 'compact-end');
+	await chats.send(id, 'we keep files');
+	await chats.send(id, 'and now');
+	chats.closeAll();
+	const prompts = (await readFile(wire, 'utf8'))
+		.split('\n')
+		.filter((line) => line.startsWith('{"event":"prompt",'));
+	expect(prompts).toHaveLength(3);
+	const rules = 'You are the coordinator of the project b2c';
+	expect(prompts.map((line) => line.includes(rules))).toEqual([true, true, false]);
+	expect(prompts[1]).toContain('Earlier in this chat:\\nPerson: compact-end');
+	for (const line of prompts) expect(line).toContain('«A» starts by itself after «B»');
+});
+
+it('finds a task by its title only in the coordinator’s own project (spec/coordinator#coordinator-agent)', async () => {
+	const sendToTask = vi.fn(async () => 'sent');
+	const { chats } = await setup({
+		sendToTask,
+		facts: async () => ({
+			text: '',
+			tasks: [
+				{ projectId: 'p2', id: 't2', title: 'Fix login' },
+				{ projectId: 'p1', id: 't1', title: 'Fix login' },
+				{ projectId: 'p2', id: 't3', title: 'Only there' },
+			],
+		}),
+	});
+	const { id } = await chats.coordinator('p1');
+	const send = (task: string) =>
+		(
+			chats as unknown as {
+				tool(chat: string, method: string, params: unknown, signal: AbortSignal): Promise<unknown>;
+			}
+		).tool(id, 'send_to_task', { task, text: 'go' }, new AbortController().signal);
+	await send('fix login');
+	expect(sendToTask).toHaveBeenCalledWith({ projectId: 'p1', id: 't1' }, 'go');
+	await expect(send('Only there')).rejects.toThrow('No task Only there');
+	await expect(send('t2')).rejects.toThrow('No task t2');
+	expect(sendToTask).toHaveBeenCalledTimes(1);
+});
+
 it('sends attachments in their places and names task and project pills for the tools (spec/composer#chat-composer)', async () => {
 	const fixture = fileURLToPath(
 		new URL('../../../../packages/transport/fixtures/agent.mjs', import.meta.url)

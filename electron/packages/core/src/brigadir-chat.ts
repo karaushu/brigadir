@@ -478,6 +478,36 @@ export function brigadirChatTitle(text: string): string {
 }
 const cut = (text: string, limit: number) =>
 	text.length > limit ? `${text.slice(0, limit)}…` : text;
+const workLines = (work: string | undefined) =>
+	work?.trim() ? [`The order and shared files:\n${work.trim()}`] : [];
+/** What a chat's agent is told of the tasks at most: this many open ones, then the latest completed. */
+export const taskFactsLimits = { open: 40, completed: 10, characters: 11_500 } as const;
+/** Open tasks first, so finished work never pushes the backlog out; `tasks` come newest first. */
+export function factsOrder<T>(tasks: readonly T[], completed: (task: T) => boolean): T[] {
+	return [
+		...tasks.filter((task) => !completed(task)).slice(0, taskFactsLimits.open),
+		...tasks.filter(completed).slice(0, taskFactsLimits.completed),
+	];
+}
+/** Whole lines that fit, and how many tasks are left out: the agent must not take the list for all there is. */
+export function factsWithRest(lines: readonly string[], total: number): string {
+	const kept: string[] = [];
+	let size = 0;
+	for (const line of lines) {
+		size += line.length + 1;
+		if (size > taskFactsLimits.characters) break;
+		kept.push(line);
+	}
+	const rest = total - kept.length;
+	return [
+		...kept,
+		...(rest > 0
+			? [
+					`(${rest} more ${rest === 1 ? 'task is' : 'tasks are'} not listed. Say so when the answer depends on them.)`,
+				]
+			: []),
+	].join('\n');
+}
 /**
  * spec/settings-modules-and-onboarding#brigadir-chat-session: the first message of a chat's session (English, rule 12). Later messages go as
  * the person wrote them; the task list is refreshed with each one (`brigadirChatFollowUp`).
@@ -492,6 +522,8 @@ export function brigadirChatPrompt(input: {
 	scoped?: boolean;
 	projects: { name: string; path: string }[];
 	facts: string;
+	/** spec/coordinator#coordinator-agent: the order of tasks and the files they share, apart from the list so a long list never cuts them. */
+	work?: string;
 	settings: string;
 	setups: string;
 	/** spec/todo-and-slack-inbox#todo-chat-tools: the Todo module is on, so todo_add and todo_lists are there. */
@@ -525,6 +557,7 @@ export function brigadirChatPrompt(input: {
 				: 'No projects yet.',
 		`Now: ${input.today}.`,
 		`Brigadir's tasks (id, title, project, state, branch, PR, CI):\n${input.facts.trim() ? cut(input.facts, 12_000) : '(none)'}`,
+		...workLines(input.work),
 		...(bot
 			? []
 			: [
@@ -594,9 +627,11 @@ export function brigadirChatFollowUp(input: {
 	roster?: string;
 	text: string;
 	facts: string;
+	work?: string;
 }): string {
 	return [
 		`Brigadir's tasks now:\n${input.facts.trim() ? cut(input.facts, 12_000) : '(none)'}`,
+		...workLines(input.work),
 		...(input.roster ? [input.roster] : []),
 		`Message:\n${cut(input.text, 20_000)}`,
 	].join('\n\n');

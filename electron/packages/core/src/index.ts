@@ -91,6 +91,7 @@ export * from './scope-locks';
 export * from './scope-controls';
 export * from './scope-select';
 export * from './relay';
+export * from './hand-over';
 export * from './prompt-tokens';
 
 export * from './commits';

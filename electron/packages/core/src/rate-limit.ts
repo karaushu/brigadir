@@ -23,6 +23,8 @@ export function reduceRateLimits(
 		return windows.filter(
 			(item) => item.window !== event.window || item.resetsAt !== event.resetsAt
 		);
+	// spec/tasks#hand-over: the limit was the agent's that left.
+	if (event.kind === 'agent.changed') return [];
 	return windows as RateLimitWindow[];
 }
 export function rateLimits(records: readonly EventRecord[]) {

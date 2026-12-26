@@ -23,12 +23,12 @@ type Entry = {
 	mtimeMs: number;
 	/** Where the last complete line ended. */ offset: number;
 	model: string | null;
-	/** Counted tokens per day and model. */ days: Map<
+	/** Counted tokens per day and model; `provider` — of an agent before a hand-over (spec/tasks#hand-over), null — the task's own. */ days: Map<
 		string,
-		{ day: string; model: string | null; tokens: number }
+		{ day: string; model: string | null; tokens: number; provider: AgentTask['provider'] | null }
 	>;
 };
-const markers = ['turn.usage', 'session.started', 'options.changed'].map((kind) =>
+const markers = ['turn.usage', 'session.started', 'options.changed', 'agent.changed'].map((kind) =>
 		Buffer.from(`"kind":"${kind}"`)
 	),
 	CHUNK = 1024 * 1024;
@@ -46,6 +46,17 @@ function takeLine(entry: Entry, line: Buffer) {
 	const event = record.event;
 	if (event.kind === 'session.started' || event.kind === 'options.changed')
 		entry.model = chosenOptionNames(event.options).modelName ?? entry.model;
+	if (event.kind === 'agent.changed') {
+		entry.model = null;
+		for (const [key, used] of [...entry.days])
+			if (used.provider === null) {
+				entry.days.delete(key);
+				const past = `${event.from}/${key}`,
+					known = entry.days.get(past);
+				if (known) known.tokens += used.tokens;
+				else entry.days.set(past, { ...used, provider: event.from });
+			}
+	}
 	if (event.kind !== 'turn.usage') return;
 	const at = Date.parse(record.at),
 		tokens = countedTokens(event);
@@ -54,7 +65,7 @@ function takeLine(entry: Entry, line: Buffer) {
 		key = `${day}/${entry.model ?? ''}`,
 		known = entry.days.get(key);
 	if (known) known.tokens += tokens;
-	else entry.days.set(key, { day, model: entry.model, tokens });
+	else entry.days.set(key, { day, model: entry.model, tokens, provider: null });
 }
 
 /**
@@ -89,9 +100,16 @@ export class TokenSpendReader {
 			}
 			if (!entry) continue;
 			const { projectId, id: taskId } = budgetRoot(task, tasks);
-			for (const { day, model, tokens } of entry.days.values())
+			for (const { day, model, tokens, provider } of entry.days.values())
 				if (day >= first && day <= today)
-					rows.push({ projectId, taskId, day, provider: task.provider ?? 'claude', model, tokens });
+					rows.push({
+						projectId,
+						taskId,
+						day,
+						provider: provider ?? task.provider ?? 'claude',
+						model,
+						tokens,
+					});
 		}
 		for (const path of this.entries.keys()) if (!seen.has(path)) this.entries.delete(path);
 		return { today, rows };

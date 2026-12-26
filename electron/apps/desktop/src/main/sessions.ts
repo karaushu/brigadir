@@ -6,7 +6,10 @@ import {
 	isBusy,
 	isMainTree,
 	isRecord,
+	promptQueue,
 	samePullRequest,
+	type AgentProvider,
+	type QueuedPrompt,
 	type ChangeView,
 	type TerminalCommand,
 	type TerminalEvent,
@@ -682,6 +685,47 @@ export class Sessions {
 		} finally {
 			clearTimeout(timer);
 		}
+	}
+	/**
+	 * spec/tasks#hand-over: the old agent's host stops, then the journal names the new agent and holds its first prompt, so the next host — started
+	 * now or from the launch queue — sends it before anything the person queued.
+	 */
+	async changeAgent(
+		key: TaskKey,
+		change: { from: AgentProvider; provider: AgentProvider },
+		prompt: QueuedPrompt
+	) {
+		await this.stopForRemoval(key);
+		const store = await SessionStore.at(this.dataDir),
+			release = await this.own(store, key);
+		try {
+			const writer = await store.writer(key);
+			try {
+				const queue = promptQueue(writer.records),
+					first = queue.prompts[0];
+				await writer.append({ kind: 'agent.changed', ...change });
+				await writer.append({
+					kind: 'prompt.queued',
+					prompt,
+					...(first ? { before: first.id } : {}),
+				});
+				if (queue.paused) await writer.append({ kind: 'queue.resumed' });
+				await store.updateTask(key, {
+					provider: change.provider,
+					agentOptions: [],
+					launchOptions: [],
+					modelName: '',
+					effortName: '',
+					rateLimit: null,
+					failure: null,
+				});
+			} finally {
+				await writer.close();
+			}
+		} finally {
+			await release();
+		}
+		this.publish(key, null);
 	}
 	async stopForRemoval(key: TaskKey) {
 		await this.starts.get(name(key));

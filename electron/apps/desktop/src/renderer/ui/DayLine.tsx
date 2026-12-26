@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { chatDayLabel, dayKey, type Locale } from '@brigadir/core';
 import s from './DayLine.module.css';
 
@@ -26,8 +26,24 @@ export function DayLine({
 	className?: string | undefined;
 }) {
 	return (
-		<div className={`${s.line} ${className}`} data-day-line={day}>
+		<ChatLine className={className} data-day-line={day}>
 			<time dateTime={day}>{chatDayLabel(locale, day, useToday())}</time>
+		</ChatLine>
+	);
+}
+/** A line across the chat that names what begins under it: a day, or another agent (spec/tasks#hand-over). */
+export function ChatLine({
+	className = '',
+	children,
+	...rest
+}: {
+	className?: string | undefined;
+	children: ReactNode;
+	[key: `data-${string}`]: string | undefined;
+}) {
+	return (
+		<div {...rest} className={`${s.line} ${className}`}>
+			{children}
 		</div>
 	);
 }

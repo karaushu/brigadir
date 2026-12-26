@@ -25,6 +25,9 @@ export type TaskOwnTokens = TokenParts & {
 	/** The running turn's estimate: the growth of its context; 0 between turns. */ estimate: number;
 	running: boolean;
 	quota?: TaskQuotaMarks;
+	/** spec/tasks#hand-over: what the agents before the current one used, per provider. */ earlier?: Partial<
+		Record<AgentProvider, TokenParts>
+	>;
 };
 /**
  * The reducer's state: the stored figure plus the last context size it saw and the session opening (spec/agents-and-providers#opening-share):
@@ -38,6 +41,12 @@ export type TokenTally = TaskOwnTokens & {
 	learnedShare: number | null;
 };
 
+const addParts = (a: TokenParts, b: TokenParts): TokenParts => ({
+	input: a.input + b.input,
+	cacheWrite: a.cacheWrite + b.cacheWrite,
+	output: a.output + b.output,
+	cacheRead: a.cacheRead + b.cacheRead,
+});
 export const emptyTokenTally = (openingShare = 1): TokenTally => ({
 	input: 0,
 	cacheWrite: 0,
@@ -140,6 +149,25 @@ export function reduceTokenTally(tally: TokenTally, event: SessionEvent, at = ''
 			return tally.running || tally.estimate || tally.opening
 				? { ...tally, running: false, estimate: 0, opening: 0 }
 				: tally;
+		// spec/tasks#hand-over: what was used stays with the agent that used it; the new one learns its own opening share.
+		case 'agent.changed': {
+			const { input, cacheWrite, output, cacheRead } = tally,
+				own = { input, cacheWrite, output, cacheRead },
+				before = tally.earlier?.[event.from] ?? {
+					input: 0,
+					cacheWrite: 0,
+					output: 0,
+					cacheRead: 0,
+				},
+				back = tally.earlier?.[event.provider];
+			const { [event.provider]: _back, ...others } = tally.earlier ?? {};
+			return {
+				...emptyTokenTally(),
+				...(back ?? {}),
+				...(tally.quota ? { quota: tally.quota } : {}),
+				earlier: { ...others, [event.from]: addParts(before, own) },
+			};
+		}
 		case 'quota.observed': {
 			const quota = markQuota(tally.quota, event, at);
 			return quota ? { ...tally, quota } : tally;
@@ -168,6 +196,11 @@ export function ownTokens(tally: TokenTally): TaskOwnTokens {
 /** Nothing reported yet: no counter (spec/agents-and-providers#usage-principles). */
 export const hasTokens = (own: TaskOwnTokens) =>
 	countedTokens(own) + own.estimate + own.cacheRead > 0;
+const hasTokenParts = (value: Record<string, unknown>) =>
+	isCount(value.input) &&
+	isCount(value.cacheWrite) &&
+	isCount(value.output) &&
+	isCount(value.cacheRead);
 
 const isCount = (value: unknown): value is number =>
 	typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
@@ -206,13 +239,18 @@ function isQuotaMarks(value: unknown): value is TaskQuotaMarks {
 export function isTaskOwnTokens(value: unknown): value is TaskOwnTokens {
 	return (
 		isRecordLike(value) &&
-		isCount(value.input) &&
-		isCount(value.cacheWrite) &&
-		isCount(value.output) &&
-		isCount(value.cacheRead) &&
+		hasTokenParts(value) &&
 		isCount(value.estimate) &&
 		typeof value.running === 'boolean' &&
-		(value.quota === undefined || isQuotaMarks(value.quota))
+		(value.quota === undefined || isQuotaMarks(value.quota)) &&
+		(value.earlier === undefined ||
+			(isRecordLike(value.earlier) &&
+				Object.entries(value.earlier).every(
+					([provider, parts]) =>
+						(provider === 'claude' || provider === 'codex') &&
+						isRecordLike(parts) &&
+						hasTokenParts(parts)
+				)))
 	);
 }
 
@@ -272,23 +310,39 @@ export type TokenMember = {
 	estimated: boolean;
 	parts: TokenParts;
 };
-export function memberTokens(
-	task: Pick<AgentTask, 'id' | 'provider' | 'tokens'>
-): TokenMember | null {
+/** One entry per provider that worked in the task: the current one, and those before a hand-over (spec/tasks#hand-over). */
+export function memberTokens(task: Pick<AgentTask, 'id' | 'provider' | 'tokens'>): TokenMember[] {
 	const own = task.tokens;
-	if (!own || !task.provider || !hasTokens(own)) return null;
-	return {
-		taskId: task.id,
-		provider: task.provider,
-		tokens: countedTokens(own) + own.estimate,
-		estimated: own.estimate > 0,
-		parts: {
-			input: own.input,
-			cacheWrite: own.cacheWrite,
-			output: own.output,
-			cacheRead: own.cacheRead,
-		},
-	};
+	if (!own || !task.provider) return [];
+	const members: TokenMember[] = hasTokens(own)
+		? [
+				{
+					taskId: task.id,
+					provider: task.provider,
+					tokens: countedTokens(own) + own.estimate,
+					estimated: own.estimate > 0,
+					parts: {
+						input: own.input,
+						cacheWrite: own.cacheWrite,
+						output: own.output,
+						cacheRead: own.cacheRead,
+					},
+				},
+			]
+		: [];
+	for (const provider of tokenProviders) {
+		const parts = own.earlier?.[provider];
+		if (!parts || provider === task.provider || countedTokens(parts) + parts.cacheRead <= 0)
+			continue;
+		members.push({
+			taskId: task.id,
+			provider,
+			tokens: countedTokens(parts),
+			estimated: false,
+			parts,
+		});
+	}
+	return members;
 }
 export type ProviderTokens = {
 	provider: AgentProvider;
@@ -299,10 +353,10 @@ export type ProviderTokens = {
 };
 export type TaskTokenSum = { tokens: number; estimated: boolean; providers: ProviderTokens[] };
 export const tokenProviders: readonly AgentProvider[] = ['claude', 'codex'];
-export function sumTokens(members: readonly (TokenMember | null)[]): TaskTokenSum {
+export function sumTokens(members: readonly TokenMember[]): TaskTokenSum {
 	const providers: ProviderTokens[] = [];
 	for (const provider of tokenProviders) {
-		const own = members.filter((member): member is TokenMember => member?.provider === provider);
+		const own = members.filter((member) => member.provider === provider);
 		if (!own.length) continue;
 		providers.push({
 			provider,
@@ -328,7 +382,7 @@ export function sumTokens(members: readonly (TokenMember | null)[]): TaskTokenSu
 }
 /** spec/agents-and-providers#task-tokens: a task's count over itself and its members, from their `task.json` figures. */
 export function taskTokenSum(root: AgentTask, tasks: readonly AgentTask[]): TaskTokenSum {
-	return sumTokens(tokenMembers(root, tasks).map(memberTokens));
+	return sumTokens(tokenMembers(root, tasks).flatMap(memberTokens));
 }
 export const providerTokens = (sum: TaskTokenSum, provider: AgentProvider) =>
 	sum.providers.find((item) => item.provider === provider)?.tokens ?? 0;

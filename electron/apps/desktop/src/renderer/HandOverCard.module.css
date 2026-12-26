@@ -1,0 +1,35 @@
+.wrap {
+	align-self: stretch;
+	outline: none;
+}
+.agent {
+	align-self: stretch;
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	font-size: var(--text-13);
+}
+.agent b {
+	font-weight: 500;
+	color: var(--fg);
+}
+.detail {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--fg2);
+}
+.left {
+	flex: none;
+	font-size: var(--text-12);
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+.gets {
+	margin: 0;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}

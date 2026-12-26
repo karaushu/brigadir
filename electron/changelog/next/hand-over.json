@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "relay",
+	"en": {
+		"title": "Hand a task to another agent",
+		"text": "Codex can go on after Claude, or Claude after Codex, in the same task and chat. The new agent reads the summary, changes and plan."
+	},
+	"uk": {
+		"title": "Передача задачі іншому агенту",
+		"text": "Codex може продовжити після Claude або навпаки в тій самій задачі й чаті. Новий агент прочитає підсумок, зміни й план."
+	}
+}

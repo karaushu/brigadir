@@ -220,6 +220,8 @@ export const taskMenuIcons = {
 	hand: 'bots',
 	rename: 'edit',
 	pin: 'pin',
+	later: 'clock',
+	wake: 'clock',
 	copy: 'copy-text',
 	'move-worktree': 'sidebar-worktree',
 	autonomy: 'gauge',

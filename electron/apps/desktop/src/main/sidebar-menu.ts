@@ -36,6 +36,10 @@ import {
 	autonomyPresets,
 	autonomyTable,
 	isMainTree,
+	hasOpenPR,
+	taskLaterLabel,
+	taskLaterOffer,
+	taskLaterTimes,
 } from '@brigadir/core';
 import type { ClientUi } from './client-ui';
 import type { Client } from './clients';
@@ -46,6 +50,7 @@ import type { LaunchQueue } from './launch-queue';
 import type { Goals } from './goals';
 import type { TaskOrder } from './task-order';
 import type { TaskArchives } from './task-archive';
+import type { TaskLaterStore } from './task-later';
 import { personMoveRefusal } from './move-worktree';
 const name = (key: TaskKey) => `${key.projectId}/${key.id}`;
 export class SidebarMenus {
@@ -64,6 +69,9 @@ export class SidebarMenus {
 		settings(): Pick<AutonomySettings, 'level' | 'custom' | 'projects'>;
 		set(target: TaskKey | { projectId: string }, level: AutonomyLevel | null): Promise<unknown>;
 	};
+	/** spec/tasks#task-later: put a task off and bring it back; `merges` — the Pull requests module is on, so a merge is noticed. */
+	later?: Pick<TaskLaterStore, 'decorate' | 'set' | 'wake'>;
+	merges: () => boolean = () => false;
 	/** The applied keymap: an item shows the key the menu bar has for its command on this platform. */
 	keymap: () => KeymapSettings = () => defaultKeymap;
 	private removing = new Set<string>();
@@ -106,7 +114,7 @@ export class SidebarMenus {
 			copy?: string;
 			reveal?: string;
 			/** Already in the interface language: a submenu's items name things, like `As in Settings · Medium`. */
-			submenu?: NativeMenuItem[];
+			submenu?: (NativeMenuItem | null)[];
 		} | null)[],
 		icons: Readonly<Record<string, MenuIcon>>
 	) {
@@ -145,6 +153,7 @@ export class SidebarMenus {
 		| 'archived'
 		| 'restored'
 		| 'move'
+		| 'later'
 		| null
 	> {
 		const store = await SessionStore.at(this.dataDir),
@@ -218,6 +227,19 @@ export class SidebarMenus {
 						checked: goal.tasks.some((item) => item.id === key.id),
 					}))
 				: [];
+		// spec/tasks#task-later: read with the whole workspace, a crew's worker may be the one who waits.
+		const laterOffer =
+				this.later && !isMainTree(key)
+					? await this.sessions
+							.workspace()
+							.then((workspace) => this.later!.decorate(workspace))
+							.then(({ tasks }) => {
+								const found = tasks.find((item) => name(item) === name(key));
+								return found ? taskLaterOffer(found, tasks) : null;
+							})
+							.catch(() => null)
+					: null,
+			laterTimes = laterOffer === 'offer' ? taskLaterTimes() : [];
 		const canContinue =
 			Boolean(task.provider) &&
 			!connected &&
@@ -261,6 +283,24 @@ export class SidebarMenus {
 							{ id: 'pin', label: task.pinned ? ('Unpin task' as const) : ('Pin task' as const) },
 						]
 					: []),
+				...(laterOffer === 'offer'
+					? [
+							{
+								id: 'later',
+								label: 'Snooze' as const,
+								submenu: [
+									...laterTimes.map(({ choice, at }) => ({
+										id: `later:${choice}`,
+										label: taskLaterLabel(this.locale(), choice, at),
+									})),
+									...(this.merges() && hasOpenPR(stored)
+										? [null, { id: 'later:merge', label: taskLaterLabel(this.locale(), 'merge') }]
+										: []),
+								],
+							},
+						]
+					: []),
+				...(laterOffer === 'on' ? [{ id: 'wake', label: 'Bring back' as const }] : []),
 				{ id: 'copy', label: 'Copy task title', copy: task.title },
 				...(moveRefused === 'worktree'
 					? []
@@ -299,6 +339,17 @@ export class SidebarMenus {
 		if (action === 'duplicate' || action === 'diff' || action === 'repeat') return action;
 		if (action === 'rename') return 'rename';
 		if (action === 'pin') return this.act(key, task.pinned ? 'unpin' : 'pin', client);
+		if (action === 'wake') return this.act(key, 'wake', client);
+		if (action?.startsWith('later:')) {
+			const choice = action.slice(6),
+				at = laterTimes.find((item) => item.choice === choice)?.at;
+			if (at === undefined && choice !== 'merge') return null;
+			await this.later!.set(key, {
+				until: at === undefined ? null : new Date(at).toISOString(),
+				from: (await store.task(key)).status,
+			});
+			return 'later';
+		}
 		if (action === 'relay') return 'relay';
 		if (action === 'edit') return 'edit';
 		if (action === 'unwait') {
@@ -350,6 +401,10 @@ export class SidebarMenus {
 	): Promise<'deleted' | 'archived' | null> {
 		if (action === 'pin' || action === 'unpin') {
 			await this.labels?.pin(key, action === 'pin');
+			return null;
+		}
+		if (action === 'wake') {
+			await this.later?.wake(key);
 			return null;
 		}
 		if (action === 'delete') {

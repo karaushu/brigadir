@@ -107,6 +107,8 @@ export function sidebarTasks(
 	return personTasks(tasks, quietRuns).sort(
 		(a, b) =>
 			Number(finished(a)) - Number(finished(b)) ||
+			// spec/tasks#task-later: a put-off task stands after those that go on.
+			(finished(a) ? 0 : Number(!!a.later) - Number(!!b.later)) ||
 			Number(!!b.pinned) - Number(!!a.pinned) ||
 			(finished(a)
 				? closed(b).localeCompare(closed(a))

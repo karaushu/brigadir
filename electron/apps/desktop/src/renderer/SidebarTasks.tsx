@@ -15,6 +15,8 @@ import {
 	type AgentTask,
 	type Locale,
 	type TaskPR,
+	taskLaterWhen,
+	taskSnoozedText,
 } from '@brigadir/core';
 import { cardTree, statusLabels, taskActivityText } from './task-line';
 import { RateLimitTime } from './RateLimit';
@@ -543,6 +545,14 @@ export const TaskRow = memo(function TaskRow({
 							data-browser-live
 							title={t(locale, 'Agent in the browser')}
 						/>
+					)}
+					{task.later && (
+						<span
+							className={styles.taskProject}
+							data-task-later
+							title={taskSnoozedText(locale, task.later)}>
+							{taskLaterWhen(locale, task.later)}
+						</span>
 					)}
 					{project && (
 						<span className={styles.taskProject} data-task-project>

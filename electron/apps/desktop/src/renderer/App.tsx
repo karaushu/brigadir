@@ -25,6 +25,7 @@ import {
 	relativeAge,
 	projectColors,
 	sidebarTasks,
+	taskSnoozedText,
 	type TaskGrouping,
 	startedByMatches,
 	sidebarMatches,
@@ -1040,6 +1041,24 @@ export function App() {
 				isMessageKey(message) ? t(locale, message) : t(locale, 'Could not move to a worktree')
 			);
 		});
+	/** spec/tasks#task-later: says until when, with Undo. */
+	const showSnoozedToast = (task: AgentTask) => {
+		const later = useWorkspace
+			.getState()
+			.workspace?.tasks.find(
+				(item) => item.projectId === task.projectId && item.id === task.id
+			)?.later;
+		if (!later) return;
+		showToast(taskSnoozedText(locale, later), {
+			label: t(locale, 'Undo (toast)'),
+			run: () => {
+				void window.brigadir
+					.taskRowAction(task, 'wake')
+					.then(load)
+					.catch(() => toastError(t(locale, 'Could not bring the task back.')));
+			},
+		});
+	};
 	const taskMenu = (task: AgentTask): Promise<string | null> => {
 		const focused = document.activeElement,
 			fromBoard = !!focused?.closest('[data-board-task]');
@@ -1067,6 +1086,7 @@ export function App() {
 				if (action === 'archived') showArchiveToast(task);
 				if (action === 'move') void moveToWorktree(task);
 				await load();
+				if (action === 'later') showSnoozedToast(task);
 				if (fromBoard) followBoardFocus(focused, task.id, '[data-project-screen] button');
 				return action;
 			})

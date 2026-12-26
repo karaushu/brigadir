@@ -1,3 +1,4 @@
+import type { ChatHit } from './chat-search';
 import type { TextSearchEvent, TextSearchRequest } from './search';
 import type { RendererErrorReport } from './renderer-error';
 import type { AppModules } from './modules';
@@ -1315,6 +1316,8 @@ export type DesktopBridge = {
 	/** spec/search-menus-and-commands#search-tabs: Text of Search Everywhere; results arrive through `onTextSearch` under `id`. */
 	searchText(key: TaskKey, request: TextSearchRequest, id: string): Promise<void>;
 	cancelTextSearch(id: string): Promise<void>;
+	/** spec/search-menus-and-commands#search-chats: tasks whose chat has the query, the newest message first; a newer query empties the one before it. */
+	searchChats(query: string): Promise<ChatHit[]>;
 	/** spec/search-menus-and-commands#search-tabs: a file for the Text preview, read without the editor's lease. */
 	peekFile(key: TaskKey, id: string): Promise<FileContent>;
 	readTextSearchRepos(key: TaskKey): Promise<string[]>;

@@ -27,8 +27,16 @@ export function visibleSearchTabs(
 		tab === 'prs' ? modules.pullRequests : tab === 'commands' ? modules.commands : true
 	);
 }
-/** spec/search-menus-and-commands#search-tabs: groups of «All» in a fixed order, the slow text last; at most three rows in each. */
-export const allGroups = ['agents', 'files', 'actions', 'prs', 'commands', 'text'] as const;
+/** spec/search-menus-and-commands#search-tabs: groups of «All» in a fixed order, chats and the slow text last; at most three rows in each. */
+export const allGroups = [
+	'agents',
+	'files',
+	'actions',
+	'prs',
+	'commands',
+	'chats',
+	'text',
+] as const;
 export type AllGroup = (typeof allGroups)[number];
 export const allGroupLimit = 3;
 /** spec/search-menus-and-commands#search-tabs: text in «All» waits for three characters, on its own tab for one. */

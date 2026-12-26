@@ -99,6 +99,7 @@ import {
 	changeCountsLabel,
 	type MessageKey,
 } from '@brigadir/core';
+import { askedFind, chatFindTaken, useChatFind } from './chat-find';
 import { McpToolRow, crewWorkers } from './McpToolRow';
 import { TodoOfferCard } from './TodoOffer';
 import { SubagentBlock } from './SubagentBlock';
@@ -545,6 +546,11 @@ export function Conversation({
 			}),
 		[locale, task.provider, facts, findingTexts, task.id]
 	);
+	const askedQuery = useChatFind((state) => askedFind(state.asked, task)),
+		find = useMemo(
+			() => (askedQuery ? { query: askedQuery, taken: chatFindTaken } : undefined),
+			[askedQuery]
+		);
 	const session = facts.findLast((r) => r.event.kind === 'session.started')?.event;
 	// spec/composer-steering-queue-and-ghost#steering: with steering the person's message goes into the running turn, not behind it.
 	// An adopted turn (a steer the agent ran as its own turn, never queued) takes no second steer: the host queues it.
@@ -2191,6 +2197,7 @@ export function Conversation({
 					bottomInset={dockHeight}
 					locale={locale}
 					searchText={searchText}
+					find={find}
 					targetId={
 						focusTurn
 							? `user-${focusTurn}`

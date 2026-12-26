@@ -3676,6 +3676,13 @@ export const ipcTable = {
 			typeof a[1] === 'string' &&
 			a[1].length <= 200,
 	},
+	searchChats: {
+		kind: 'invoke',
+		channel: 'search:chats',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && typeof a[0] === 'string' && a[0].length <= 10_000,
+	},
 	searchText: {
 		kind: 'invoke',
 		channel: 'search:text',

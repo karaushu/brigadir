@@ -199,7 +199,7 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
 
 | Tab | Source and matching | `↩` | `⌘↩` |
 | --- | --- | --- | --- |
-| Agents | Tasks of every open project. Case-insensitive substring of title, project name **and prompt**. Order: needs you → working → the rest by recency. Archived tasks form their own group, In the archive, but only for a typed query ([archive](tasks.md)). | Show the task | Show changes. For an archived task: Restore from archive (`↩` opens it read-only). |
+| Agents | Tasks of every open project. Case-insensitive substring of title, project name **and prompt**. Order: needs you → working → the rest by recency. Archived tasks form their own group, In the archive, but only for a typed query ([archive](tasks.md)). Under both, In chats: tasks found by a message, [below](#search-chats). | Show the task | Show changes. For an archived task: Restore from archive (`↩` opens it read-only). |
 | Files | The same fuzzy file index as Quick Open and `@` mentions ([Composer](composer.md)). It belongs to the shown task. With no task shown, it searches the selected project's main tree. | Open in the editor (in the main tree when there is no task) | To composer (needs a task) |
 | Text | Find in Files, [below](#search-text) | Open at the line and column | Line to chat: a `file:line` code chip (needs a task) |
 | PR | The project's PR list that is already loaded (PR cache), with no new request per keystroke. Matches number (`#42` or `42`), title, author and branch. Groups as in the PR panel: Waiting for you · Yours · Others · Recently closed. Rows use `ui/PRGlyphs` (`PRStateGlyph`, `PRMarkGlyph`). | Open in the PR panel (task, else main tree) | Open on GitHub |
@@ -212,12 +212,22 @@ A modal for finding things and running actions, modeled on JetBrains' Search Eve
   - Every other setting, including a switch that cannot be turned off right now (the last enabled agent), opens its Settings tab and highlights the row (1.5 s `--accent-soft`, scrolled into view).
   - Settings match on row name, section and value in both languages.
 - **All**:
-  - With a query: groups in the fixed order `Agents · Files · Actions · PR · Commands · Text` (`allGroups`), with up to 3 rows each (`allGroupLimit`). The group header shows the name, the count and `More N →`, which opens the group's tab with the same query. Empty groups disappear. Settings sit inside Actions. Text comes last because it arrives last: its rows are added below and nothing above moves. Code lines in All have their leading indent removed.
+  - With a query: groups in the fixed order `Agents · Files · Actions · PR · Commands · In chats · Text` (`allGroups`), with up to 3 rows each (`allGroupLimit`). The group header shows the name, the count and `More N →`, which opens the group's tab with the same query. Empty groups disappear. Settings sit inside Actions. In chats and Text come last because they arrive last: their rows are added below the rest, which does not move. Code lines in All have their leading indent removed.
   - Empty query: **Recently opened** shows up to 6 tasks, files, PRs and actions opened from search during this run of the app, newest first. It lives in renderer memory and is never written to disk. Tasks that need you or are working fill the remaining slots. With no recents and no live tasks, the list has no padding.
 - **Rows:**
   - Every row but a line of code and a project command starts with a 28 px [status tile](appearance.md#status-tile): a task's status, a PR's state, a file's or an action's glyph. The name 13 / 500 is on the first line, the place it belongs to 12 `--fg2` on the second.
   - An archived task's name stays `--fg2`, even when the row is selected.
   - The root repo `.` is shown under the project's name.
+
+<a id="search-chats"></a>
+### In chats
+
+- **What it finds.** Tasks whose chat has the query in a message of the person or in an answer of the agent. Thoughts, tool calls and their output, subagents and service rows are not searched: they would bury what was said.
+- **A group of its own.** It stands under the results that match by name and never mixes with them. A task whose title has the query is not listed again for its chat.
+- **Matching.** The query as typed, case-insensitive, from the start of a word: `port` finds `ports`, not `report`. From 3 characters, after a 250 ms pause.
+- **One row per task**, the task with the newest matching message first, 50 at most. The first line is the message around the match, with the match highlighted. The second is the task's title, project, the message's age, and `+N in this chat` when more messages have it.
+- **Opening.** `↩` opens the task with [Find in view](chat.md#find-in-view) on the query, at its last match. `⌘↩` shows the changes; for an archived task it restores the task.
+- **Engine, in main** (`main/chat-search.ts`, channel `search:chats`). It reads the task journals, those of archived tasks included. The text of a read chat stays in memory (64 million characters in all, the longest unused leaves first) and is read again only after its journal changed. A newer query of the same window stops the one before it. The phone does not search chats.
 
 <a id="search-text"></a>
 ### Text (Find in Files)
@@ -378,7 +388,6 @@ These MCP tools belong to the `commands` module, so switching the module off rem
 <a id="later"></a>
 ## Later
 
-- Search inside chat transcripts.
 - Persisting Search Everywhere's Recently opened to disk.
 - Autostart of commands when a task opens.
 - Environment variables in the command editor. For now, put them in the line itself (`PORT=5174 pnpm dev`).

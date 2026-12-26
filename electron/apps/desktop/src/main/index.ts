@@ -412,6 +412,7 @@ import { Browsers, type ScreenOwner } from './browser';
 import { Simulators } from './simulator';
 import { SimulatorFrames } from './simulator-frames';
 import { Files, outsideTaskRepos } from './files';
+import { ChatSearches } from './chat-search';
 import { TextSearches } from './text-search';
 import { CodeIntelBridge } from './code-intel';
 import { readFormatters, setProjectFormatter } from './format';
@@ -2900,6 +2901,20 @@ const textSearches = new TextSearches(
 	(event) => {
 		clients.broadcast('search:text-event', event);
 	}
+);
+// spec/search-menus-and-commands#search-chats: Agents of Search Everywhere also looks in the chats, archived ones included.
+const chatSearches = new ChatSearches(
+	async () =>
+		(
+			await readWorkspace(
+				process.env.BRIGADIR_DATA_DIR ? { dataDir: process.env.BRIGADIR_DATA_DIR } : {}
+			)
+		).tasks,
+	async (key) =>
+		safePath(
+			await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).taskDir(key),
+			'events.jsonl'
+		)
 );
 const quickListeners = new Map<string, (event: QuickAskEvent) => void>();
 /**
@@ -8346,6 +8361,7 @@ void app.whenReady().then(async () => {
 	handle('search:text', (key, request, id) => {
 		void textSearches.start(key, request, id);
 	});
+	handleClient('search:chats', (client, query) => chatSearches.search(query, client.id));
 	handle('search:peek', (key, id) => files.peek(key, id));
 	handle('search:text-cancel', (id) => {
 		textSearches.cancel(id);

@@ -10,8 +10,8 @@ export function ProgressBar({
 }: {
 	value: number;
 	total: number;
-	/** spec/composer#task-usage: a budget, not a progress — amber near it, red at it; never the green of «done». */ tone?:
-		'amber' | 'red' | 'accent';
+	/** spec/composer#task-usage: a budget, not a progress — amber near it, red at it; never the green of «done». `green` counts completed tasks (spec/coordinator#goals). */ tone?:
+		'amber' | 'red' | 'accent' | 'green';
 }) {
 	const share = total > 0 ? Math.min(1, value / total) : 0;
 	return (

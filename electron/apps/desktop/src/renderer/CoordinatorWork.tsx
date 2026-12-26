@@ -19,12 +19,20 @@ import s from './CoordinatorWork.module.css';
 
 const settleMs = 1000,
 	shownLimit = 5;
-/** Shared files and decisions of a project (`*` — of all), read when the view opens and once its tasks settle after a change. */
+/** Goals, shared files and decisions of a project (`*` — of all), read when the view opens and once its tasks settle after a change. */
 export function useCoordinatorWork(scope: string, tasks: readonly AgentTask[]) {
 	const [work, setWork] = useState<CoordinatorWork | null>(null),
+		[again, setAgain] = useState(0),
 		key = tasks
 			.map((task) => `${task.id}:${task.status}:${task.updatedAt ?? ''}:${task.after?.id ?? ''}`)
 			.join('|');
+	useEffect(
+		() =>
+			window.brigadir.onGoalsChanged((project) => {
+				if (scope === '*' || project === scope) setAgain((value) => value + 1);
+			}),
+		[scope]
+	);
 	useEffect(() => {
 		let active = true;
 		const timer = setTimeout(
@@ -39,7 +47,7 @@ export function useCoordinatorWork(scope: string, tasks: readonly AgentTask[]) {
 			active = false;
 			clearTimeout(timer);
 		};
-	}, [scope, key]);
+	}, [scope, key, again]);
 	return work;
 }
 /** spec/coordinator#shared-files: pairs of tasks that change the same files, with a question to the coordinator. */

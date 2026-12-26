@@ -23,7 +23,7 @@ import { showDecision } from './DecisionCard';
 import { useBotDirectory } from './bots-data';
 import { useBrigadirChat } from './brigadir-data';
 import { FoldButton } from './ui/FoldButton';
-import { toastError } from './ui/Toast';
+import { notify, toastError } from './ui/Toast';
 import s from './CoordinatorView.module.css';
 
 /**
@@ -103,6 +103,27 @@ export function CoordinatorView({
 					ask: t(locale, 'Which should go first: «{one}» or «{two}»? They change the same files.')
 						.replace('{one}', () => overlap.tasks[0].title)
 						.replace('{two}', () => overlap.tasks[1].title),
+				})
+			}
+			onCloseGoal={(goal) => {
+				const failed = () => toastError(t(locale, 'Could not change the goal.'));
+				void window.brigadir.closeGoal(goal.id, true).then(
+					() =>
+						notify('success', t(locale, 'Goal «{title}» closed').replace('{title}', goal.title), {
+							action: {
+								label: t(locale, 'Undo (toast)'),
+								run: () => void window.brigadir.closeGoal(goal.id, false).catch(failed),
+							},
+						}),
+					failed
+				);
+			}}
+			onSetGoal={() =>
+				useWorkspace.getState().openCoordinator(project.id, {
+					ask: t(
+						locale,
+						'Set a goal for the open tasks. Ask me what to call it and when it is due.'
+					),
 				})
 			}
 			{...rest}

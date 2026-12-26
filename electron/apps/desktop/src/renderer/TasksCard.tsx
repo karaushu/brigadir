@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
 	createTasksLabel,
 	t,
+	type GoalCard,
 	type Locale,
 	type OrderCard,
 	type TaskKey,
@@ -10,7 +11,7 @@ import {
 import { orderText, proposedLine } from './coordinator-words';
 import { ChatCard } from './ui/ChatCard';
 import { Button, Choice } from './ui/Controls';
-import { Glyph } from './ui/Glyph';
+import { Glyph, type GlyphName } from './ui/Glyph';
 import chat from './BrigadirChat.module.css';
 import s from './TasksCard.module.css';
 
@@ -147,20 +148,50 @@ export function OrderCardRow({
 	onOpenTask(task: TaskKey): void;
 }) {
 	return (
-		<div
-			className={`${chat.setting} ${s.order}`}
-			data-brigadir-card="order"
-			data-state={card.state}
-			data-size="m">
-			<Glyph name={card.state === 'undone' ? 'undo' : 'check-pass'} size={14} />
-			<span>
-				<b>{orderText(card, locale)}</b>
-				<span>{card.state === 'undone' ? t(locale, 'Undone') : card.reason}</span>
-			</span>
-			{card.state === 'done' && <Button onClick={onUndo}>{t(locale, 'Undo (toast)')}</Button>}
+		<UndoRow
+			card={card}
+			icon="check-pass"
+			title={orderText(card, locale)}
+			note={card.reason}
+			locale={locale}
+			onUndo={onUndo}>
 			<Button appearance="primary" variant="ghost" onClick={() => onOpenTask(card.task)}>
 				{t(locale, 'Open task')}
 			</Button>
+		</UndoRow>
+	);
+}
+/** What the coordinator set by itself, in one row: the words, a note under them, `Undo` and the row's own buttons. */
+export function UndoRow({
+	card,
+	icon,
+	title,
+	note,
+	locale,
+	onUndo,
+	children,
+}: {
+	card: Pick<OrderCard | GoalCard, 'type' | 'state'>;
+	icon: GlyphName;
+	title: string;
+	note: string;
+	locale: Locale;
+	onUndo(): void;
+	children?: ReactNode;
+}) {
+	return (
+		<div
+			className={`${chat.setting} ${s.order}`}
+			data-brigadir-card={card.type}
+			data-state={card.state}
+			data-size="m">
+			<Glyph name={card.state === 'undone' ? 'undo' : icon} size={14} />
+			<span>
+				<b>{title}</b>
+				<span>{card.state === 'undone' ? t(locale, 'Undone') : note}</span>
+			</span>
+			{card.state === 'done' && <Button onClick={onUndo}>{t(locale, 'Undo (toast)')}</Button>}
+			{children}
 		</div>
 	);
 }

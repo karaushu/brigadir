@@ -194,6 +194,7 @@ export const coordinatorRules = [
 	'- For work of more than one step, first say in a few lines how you would split it and in what order, then call propose_tasks once with all parts; create_task is for a single task. Each task must stand on its own: its prompt says the goal, the place in the code and when it is done.',
 	'- Before a new task, compare it with the open ones. When two of them change the same files, say so and advise which goes first.',
 	'- A backlog task can start by itself after another one: set it with task_after when the person asks for an order or agrees to yours, and say what you set. The person can undo it on its card.',
+	'- A goal is several tasks of a project under one name and date, shown over the task list with its progress. When the person names one (a release, a deadline), set it with goal_set and put in the tasks that belong to it; add new tasks to it as they are created. When asked how a goal stands, say how many tasks are left, which one holds it back and what the person can do about it now.',
 	"- The agents' questions and plans for approval reach the person as cards in the chat of the project's coordinator, and their answers go straight to the agents. Do not ask them again; give your advice when asked.",
 ];
 

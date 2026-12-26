@@ -14,6 +14,7 @@ import { Coordinators } from './coordinator';
 import { CoordinatorSummaries } from './coordinator-summary';
 import { CoordinatorWorks } from './coordinator-work';
 import { TaskOrder } from './task-order';
+import { Goals } from './goals';
 import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
 import {
 	todoAddTool,
@@ -3399,6 +3400,13 @@ const taskOrder = new TaskOrder({
 	start: (task) => launches.request(task),
 });
 sidebarMenus.order = taskOrder;
+// spec/coordinator#goals
+const goals = new Goals({
+	dataDir: process.env.BRIGADIR_DATA_DIR,
+	tasks: async () => (await sessions.workspace()).tasks,
+	changed: (project) => clients.broadcast('goals:changed', project),
+});
+sidebarMenus.goals = goals;
 // spec/notifications-slack-notes-and-schedules#slack: «Task completed» in Slack; a quiet scheduled run that closed itself is not news.
 boards.onCompleted = (key) => {
 	void todoLinks.check().catch(() => {});
@@ -5447,6 +5455,7 @@ void app.whenReady().then(async () => {
 			const set = await taskOrder.set(task, after, expected);
 			return { title: set.task.title, before: set.before, after: set.after };
 		},
+		goals,
 		work: (project) => coordinatorWorks!.text(project ?? '*'),
 		// spec/composer#chat-composer: the chat's files and images live in `assistant/chats/<id>/`.
 		attachments: async (chat, ids) =>
@@ -5601,6 +5610,7 @@ void app.whenReady().then(async () => {
 		},
 		records: async (task, afterSeq) => (await sessions.read(task, afterSeq)).records,
 		orders: () => brigadirChats.orders(),
+		goals: (scope) => goals.list(scope),
 	});
 	void taskOrder.check().catch(() => {});
 	coordinators = new Coordinators({
@@ -6269,6 +6279,7 @@ void app.whenReady().then(async () => {
 		coordinatorSummaries.look(scope, facts)
 	);
 	handle('coordinator:work', (scope: string) => coordinatorWorks!.read(scope));
+	handle('goals:close', (id: string, closed: boolean) => goals.close(id, closed));
 	handle('coordinator:last', () => coordinatorSummaries.last());
 	handle('coordinator:summary', (facts: CoordinatorFacts) => coordinatorSummaries.summary(facts));
 	handle('brigadir:send', async (id: string, text: string, attachments: string[]) => {

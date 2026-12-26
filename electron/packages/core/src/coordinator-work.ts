@@ -1,3 +1,4 @@
+import type { Goal } from './goals';
 import { isTaskKey, type SessionEvent, type TaskKey } from './session';
 import { isRecord, type AgentTask } from './workspace';
 
@@ -153,6 +154,7 @@ export type CoordinatorDecision =
 	  }
 	| { kind: 'order'; at: string; chat: string; card: OrderCard };
 export type CoordinatorWork = {
+	/** spec/coordinator#goals: the open goals, the oldest first. */ goals: Goal[];
 	overlaps: TaskOverlap[];
 	/** Since midnight, the newest first. */ decided: CoordinatorDecision[];
 };

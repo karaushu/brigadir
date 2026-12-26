@@ -193,4 +193,5 @@ export * from './slack-link';
 export * from './coordinator';
 export * from './coordinator-summary';
 export * from './coordinator-work';
+export * from './goals';
 export * from './note-split';

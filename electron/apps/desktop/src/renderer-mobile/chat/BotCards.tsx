@@ -24,7 +24,13 @@ import {
 	type TaskKey,
 	type TasksCard,
 } from '@brigadir/core';
-import { decisionOutcome, orderText, proposedLine } from '../../renderer/coordinator-words';
+import {
+	decisionOutcome,
+	goalNote,
+	goalTitle,
+	orderText,
+	proposedLine,
+} from '../../renderer/coordinator-words';
 import { Button, Choice } from '../../renderer/ui/Controls';
 import { Glyph, type GlyphName } from '../../renderer/ui/Glyph';
 import { BotIcon, JointIcon } from '../../renderer/ui/ProjectIcon';
@@ -397,6 +403,24 @@ export function BotCard({
 						</>
 					}>
 					{card.reason || null}
+				</Card>
+			);
+		// spec/coordinator#goals
+		case 'goal':
+			return (
+				<Card
+					{...common}
+					icon={<Mark name={card.state === 'undone' ? 'undo' : 'base-task'} />}
+					title={goalTitle(card, locale)}
+					note={card.state === 'undone' ? l('Undone') : undefined}
+					actions={
+						card.state === 'done' && (
+							<Button disabled={blocked} onClick={() => answer('cancel')}>
+								{l('Undo (toast)')}
+							</Button>
+						)
+					}>
+					{goalNote(card, locale)}
 				</Card>
 			);
 		case 'question':

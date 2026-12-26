@@ -3,7 +3,9 @@ import {
 	t,
 	type AgentTask,
 	type CoordinatorNow,
+	taskCount,
 	type DecisionCard,
+	type GoalCard,
 	type Locale,
 	type MessageKey,
 	type OrderCard,
@@ -61,6 +63,33 @@ export function orderText(card: OrderCard, locale: Locale): string {
 				.replace('{first}', () => after.title)
 		: t(locale, 'Task «{title}» no longer waits').replace('{title}', () => card.title);
 }
+/** `by Mon, 28 Dec`: the day a goal is due, a year only when it is not this one. */
+export function goalDue(due: string, locale: Locale): string {
+	const [year, month, day] = due.split('-').map(Number),
+		date = new Date(year!, month! - 1, day);
+	return t(locale, 'by {date}').replace(
+		'{date}',
+		new Intl.DateTimeFormat(locale === 'uk' ? 'uk' : 'en-GB', {
+			weekday: 'short',
+			day: 'numeric',
+			month: 'short',
+			...(year === new Date().getFullYear() ? {} : { year: 'numeric' }),
+		}).format(date)
+	);
+}
+export const goalTitle = (card: GoalCard, locale: Locale): string =>
+	t(
+		locale,
+		card.action === 'set'
+			? 'Goal «{title}»'
+			: card.action === 'changed'
+				? 'Goal «{title}» changed'
+				: 'Goal «{title}» closed'
+	).replace('{title}', () => card.goal.title);
+export const goalNote = ({ goal }: GoalCard, locale: Locale): string =>
+	[taskCount(locale, goal.tasks.length), goal.due && goalDue(goal.due, locale)]
+		.filter(Boolean)
+		.join(' · ');
 /** An answered or withdrawn decision in a few words. */
 export function decisionOutcome(card: DecisionCard, locale: Locale): string {
 	if (card.state === 'withdrawn')

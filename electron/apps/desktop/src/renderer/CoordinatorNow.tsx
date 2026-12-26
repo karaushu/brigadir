@@ -7,6 +7,7 @@ import {
 	type CoordinatorNow,
 	type CoordinatorWork,
 	type DecisionCard,
+	type Goal,
 	type Locale,
 	type PendingNotice,
 	type TaskKey,
@@ -16,10 +17,12 @@ import {
 } from '@brigadir/core';
 import { DueTodoRow } from './DueTodos';
 import { DecidedList, SharedFiles } from './CoordinatorWork';
+import { GoalView } from './GoalCard';
 import { answerPending } from './pending-permissions';
 import { RouteBars } from './ProjectRoute';
 import { statusLabels, taskActivityText } from './task-line';
 import { Button, StatusIcon } from './ui/Controls';
+import { Glyph } from './ui/Glyph';
 import s from './CoordinatorNow.module.css';
 
 /** How many backlog tasks `Next` lists before `Show all`. */
@@ -56,6 +59,8 @@ export function NowList({
 	todos = [],
 	onOpenTodo = () => {},
 	onTodoFailed = () => {},
+	onCloseGoal,
+	onSetGoal,
 }: Omit<NowProps, 'tasks' | 'now'> & {
 	/** `l` — the phone's buttons. */ size?: 's' | 'l';
 	parts: CoordinatorNow;
@@ -72,9 +77,12 @@ export function NowList({
 	/** The project's to-dos whose reminder went off. */ todos?: readonly TodoEntry[];
 	onOpenTodo?(entry: TodoEntry): void;
 	onTodoFailed?(): void;
+	/** `Remove goal`, and `Close` of a reached one. */ onCloseGoal?(goal: Goal): void;
+	/** Asks the coordinator to set a goal; offered while the project has none. */ onSetGoal?(): void;
 	/** Asks the coordinator which of the two goes first. */ onAdvise?(overlap: TaskOverlap): void;
 }) {
-	const { needsYou, inProgress, next, completedToday } = parts;
+	const { needsYou, inProgress, next, completedToday } = parts,
+		goals = work?.goals ?? [];
 	const row = (
 		task: AgentTask,
 		line: ReactNode,
@@ -95,32 +103,31 @@ export function NowList({
 		</NowRow>
 	);
 	/** A task's own request first; then its pull request. */
-	const waitingRow = (task: AgentTask) => {
+	const waitingFor = (task: AgentTask): { line: ReactNode; action: ReactNode; under?: boolean } => {
 		const card = decisionOf(task),
 			pr = task.status === 'needs-you' ? null : prOf(task);
 		if (card)
-			return row(
-				task,
-				card.ask === 'question' ? card.question.question : t(locale, 'Plan for approval'),
-				{
-					action: (
-						<Button size={size} onClick={() => onDecision(card)}>
-							{t(locale, card.ask === 'question' ? 'Answer (notice)' : 'View plan')}
-						</Button>
-					),
-				}
-			);
+			return {
+				line: card.ask === 'question' ? card.question.question : t(locale, 'Plan for approval'),
+				action: (
+					<Button size={size} onClick={() => onDecision(card)}>
+						{t(locale, card.ask === 'question' ? 'Answer (notice)' : 'View plan')}
+					</Button>
+				),
+			};
 		if (pr && taskPRWaits(task, pr))
-			return row(task, `#${pr.number} · ${taskPRStageText(locale, pr)}`, {
+			return {
+				line: `#${pr.number} · ${taskPRStageText(locale, pr)}`,
 				action: (
 					<Button size={size} onClick={() => onOpenPR(task)}>
 						{t(locale, pr.stage === 'ready' ? 'Merge' : 'Open PR')}
 					</Button>
 				),
-			});
+			};
 		const permission = task.status === 'needs-you' ? permissionOf(task) : undefined;
 		if (permission?.allow)
-			return row(task, permission.body, {
+			return {
+				line: permission.body,
 				under: true,
 				action: (
 					<PermissionAnswers
@@ -131,20 +138,22 @@ export function NowList({
 						onFailed={onAnswerFailed}
 					/>
 				),
-			});
-		return row(
-			task,
-			task.status === 'needs-you'
-				? taskActivityText(locale, task)
-				: t(locale, 'A worker waits for you'),
-			{
-				action: (
-					<Button size={size} onClick={() => onOpen(task)}>
-						{t(locale, 'Open task')}
-					</Button>
-				),
-			}
-		);
+			};
+		return {
+			line:
+				task.status === 'needs-you'
+					? taskActivityText(locale, task)
+					: t(locale, 'A worker waits for you'),
+			action: (
+				<Button size={size} onClick={() => onOpen(task)}>
+					{t(locale, 'Open task')}
+				</Button>
+			),
+		};
+	};
+	const waitingRow = (task: AgentTask) => {
+		const { line, ...extra } = waitingFor(task);
+		return row(task, line, extra);
 	};
 	const nowText = (task: AgentTask) => {
 		const pr = prOf(task);
@@ -153,13 +162,36 @@ export function NowList({
 			: taskActivityText(locale, task);
 	};
 	if (
-		![needsYou, todos, inProgress, next, completedToday, work?.decided ?? []].some(
+		![needsYou, todos, inProgress, next, completedToday, goals, work?.decided ?? []].some(
 			(items) => items.length
 		)
 	)
 		return <p className={s.empty}>{t(locale, 'No tasks yet')}</p>;
 	return (
 		<div className={s.list}>
+			{goals.map((goal) => (
+				<GoalView
+					key={goal.id}
+					goal={goal}
+					parts={parts}
+					now={Date.now()}
+					size={size}
+					locale={locale}
+					iconOf={(task) => (
+						<StatusIcon
+							status={task.status}
+							question={task.activity?.kind === 'question'}
+							label={t(locale, statusLabels[task.status])}
+							size={15}
+							prStage={prOf(task)?.stage ?? null}
+						/>
+					)}
+					lineOf={(task) => (needsYou.includes(task) ? waitingFor(task).line : nowText(task))}
+					holding={waitingFor}
+					onOpen={onOpen}
+					onClose={onCloseGoal}
+				/>
+			))}
 			<NowSection
 				size={size}
 				label={t(locale, 'Needs you')}
@@ -223,6 +255,15 @@ export function NowList({
 				locale={locale}
 				onOpenTask={onOpenTask}
 			/>
+			{work &&
+				!goals.length &&
+				onSetGoal &&
+				inProgress.length + needsYou.length + next.length > 1 && (
+					<Button size={size} variant="ghost" className={s.setGoal} onClick={onSetGoal}>
+						<Glyph name="base-task" size={14} />
+						{t(locale, 'Set a goal')}
+					</Button>
+				)}
 		</div>
 	);
 }

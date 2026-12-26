@@ -128,3 +128,56 @@ it('a due to-do needs the person too, after the tasks', () => {
 	expect(html).toContain('Snooze · 10 min');
 	expect(show({}, {}, {}, [entry])).toContain('Call Olena');
 });
+
+it('shows a goal with what holds it back over the sections (spec/coordinator#goals)', () => {
+	const view = (tasks: { id: string; title: string; done: boolean }[], due = '2099-12-28') =>
+		renderToStaticMarkup(
+			<NowList
+				locale="en"
+				parts={{
+					...none,
+					needsYou: [task('a', { status: 'needs-you' })],
+					next: [task('b', { status: 'backlog', after: { id: 'a', title: 'Task a' } })],
+				}}
+				work={{
+					goals: [
+						{
+							id: 'g',
+							project: 'p1',
+							title: 'Release',
+							due,
+							tasks,
+							createdAt: '2026-12-01T00:00:00.000Z',
+							closedAt: null,
+						},
+					],
+					overlaps: [],
+					decided: [],
+				}}
+				prOf={() => null}
+				waits={() => false}
+				decisionOf={() => undefined}
+				onDecision={() => {}}
+				onOpen={() => {}}
+				onMenu={() => {}}
+				onOpenPR={() => {}}
+				onShowAll={() => {}}
+				onCloseGoal={() => {}}
+				onSetGoal={() => {}}
+			/>
+		);
+	const open = ['a', 'b'].map((id) => ({ id, title: `Task ${id}`, done: false })),
+		done = [1, 2, 3, 4].map((n) => ({ id: `d${n}`, title: `Done ${n}`, done: true }));
+	const html = view([...done, ...open]);
+	expect(html.indexOf('data-goal="g"')).toBeLessThan(html.indexOf('Needs you'));
+	expect(html).toContain('4 of 6');
+	expect(html).toContain('data-goal-hold="a"');
+	expect(html).toContain('And 1 more');
+	expect(html).not.toContain('Done 4');
+	expect(html).not.toContain('data-late');
+	expect(html).not.toContain('Set a goal');
+	expect(view(open, '2020-01-01')).toContain('data-late');
+	const reached = view(done);
+	expect(reached).toContain('Goal reached');
+	expect(reached).not.toContain('Remove goal');
+});

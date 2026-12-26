@@ -193,6 +193,19 @@ export const brigadirChatTools: readonly Tool[] = [
 		'Use it when the person asks for an order of tasks or agrees to the one you advised.'
 	),
 	tool(
+		'goal_set',
+		'Set a goal: several tasks of one project under one name and due date, with their progress over the task list. Without goal it makes a new one; with goal (its id from the list of goals) it changes that one. add, remove: titles or ids of tasks. due: YYYY-MM-DD, or none to remove the date. close: true when the person no longer needs it. The person can undo it on its card.',
+		{
+			goal: z.string().trim().min(1).max(100).optional(),
+			title: z.string().trim().min(1).max(80).optional(),
+			due: z.union([z.string().regex(/^\d{4}-\d{2}-\d{2}$/), z.literal('none')]).optional(),
+			add: z.array(z.string().trim().min(1).max(200)).max(40).optional(),
+			remove: z.array(z.string().trim().min(1).max(200)).max(40).optional(),
+			close: z.boolean().optional(),
+		},
+		'Use it when the person names a goal, a release or a deadline for several tasks, or changes one.'
+	),
+	tool(
 		'send_to_task',
 		"Send a message to another task's agent, as the person would from that task's composer.",
 		{ task, text: z.string().trim().min(1).max(12000) },
@@ -368,7 +381,7 @@ export const brigadirOnlyTools: readonly string[] = [
 	'open_link',
 ];
 /** spec/coordinator#coordinator-agent: only a coordinator has these. */
-export const coordinatorTools: readonly string[] = ['propose_tasks', 'task_after'];
+export const coordinatorTools: readonly string[] = ['propose_tasks', 'task_after', 'goal_set'];
 /** spec/bots#agent: a bot's chat acts on work only — tasks, notes and memory. Everything else the Brigadir chat has is not served to it. */
 export const botChatTools: readonly string[] = [
 	'watch',

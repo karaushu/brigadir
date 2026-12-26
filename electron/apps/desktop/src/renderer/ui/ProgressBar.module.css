@@ -16,7 +16,7 @@
 	/* spec/appearance#motion: the fill grows by its clip, not its width. */
 	transition: clip-path var(--motion-fast) var(--motion-ease);
 }
-.bar[data-done] > i {
+.bar:is([data-done], [data-tone='green']) > i {
 	background: var(--green);
 }
 .bar[data-tone='amber'] > i {

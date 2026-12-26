@@ -1,0 +1,165 @@
+/* spec/coordinator#goals: a goal over the sections of `Now`. */
+.goal {
+	display: flex;
+	flex-direction: column;
+	padding: 10px 12px 8px;
+	border-radius: 12px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+.goal > header {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	min-height: 28px;
+	margin-bottom: 6px;
+}
+.goal > header > svg {
+	flex: none;
+	color: var(--accent);
+}
+.goal h3 {
+	min-width: 0;
+	margin: 0;
+	overflow: hidden;
+	font-size: var(--text-13);
+	font-weight: 600;
+	line-height: 18px;
+	color: var(--fg);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.goal > header > small {
+	flex: none;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.goal > header > small[data-late] {
+	color: var(--red);
+}
+.goal > header > b {
+	flex: none;
+	margin-left: auto;
+	font-size: var(--text-12-5);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+}
+.goal > header > button {
+	margin-right: -6px;
+	color: var(--fg3);
+}
+.goal > span[aria-hidden] {
+	flex: none;
+}
+.hold {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin-top: 10px;
+	padding: 8px 10px;
+	border-radius: 9px;
+	background: var(--tint);
+	font-size: var(--text-12-5);
+	line-height: 17px;
+}
+.hold > svg {
+	flex: none;
+	color: var(--fg2);
+}
+.hold[data-waits] {
+	background: var(--amber-soft);
+}
+.hold[data-waits] > svg {
+	color: var(--amber);
+}
+.hold > span {
+	flex: 1 1 140px;
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.hold b {
+	font-weight: 600;
+}
+.hold small {
+	display: -webkit-box;
+	overflow: hidden;
+	font-size: var(--text-12);
+	line-height: 16px;
+	color: var(--fg2);
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+}
+.action {
+	display: flex;
+	flex: none;
+	gap: 6px;
+}
+.reached {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	min-height: 28px;
+	margin-top: 8px;
+	font-size: var(--text-12-5);
+	color: var(--green);
+}
+.goal ul {
+	margin: 6px -6px 0;
+	padding: 0;
+	list-style: none;
+}
+.goal li > :is(button, div) {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	height: auto;
+	min-height: 28px;
+	padding: 4px 6px;
+	border: 0;
+	border-radius: 7px;
+	background: none;
+	color: var(--fg);
+	font-size: var(--text-12-5);
+	font-weight: 400;
+	line-height: 18px;
+	text-align: left;
+}
+.goal li > button:hover {
+	background: var(--hover);
+}
+.goal li > button:active {
+	background: var(--tint2);
+}
+.goal li .name {
+	flex: 1 1 auto;
+	min-width: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.goal li small {
+	flex: 0 1 auto;
+	min-width: 0;
+	max-width: 50%;
+	overflow: hidden;
+	font-size: var(--text-12);
+	color: var(--fg3);
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+.more {
+	align-self: flex-start;
+	margin-left: -6px;
+}
+:root[data-touch] .goal h3 {
+	font-size: 15px;
+}
+:root[data-touch] .goal li > :is(button, div) {
+	min-height: 44px;
+	font-size: 15px;
+}
+:root[data-touch] .goal :is(small, .hold) {
+	font-size: 13px;
+}

@@ -329,6 +329,10 @@ export type DesktopBridge = {
 	): Promise<import('./coordinator-summary').CoordinatorLook | null>;
 	/** spec/coordinator#shared-files, spec/coordinator#decided-itself: of one project, or `*`. */
 	readCoordinatorWork(scope: string): Promise<import('./coordinator-work').CoordinatorWork>;
+	/** spec/coordinator#goals: closes a goal, or opens a closed one again (`Undo`). */
+	closeGoal(id: string, closed: boolean): Promise<void>;
+	/** A project whose goals changed. */
+	onGoalsChanged(listener: (project: string) => void): () => void;
 	/** spec/coordinator#all-projects: the last written overview. */
 	readCoordinatorSummary(): Promise<import('./coordinator-summary').CoordinatorSummaryState | null>;
 	/** The overview for these facts; null — the agent is off, out of quota or gave nothing. */

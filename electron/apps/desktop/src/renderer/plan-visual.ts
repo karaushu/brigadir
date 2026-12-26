@@ -6,6 +6,7 @@ import {
 	type Locale,
 	type PlanMark,
 	type PlanMapEdge,
+	type PlanTreeNode,
 	type PlanVisual,
 } from '@brigadir/core';
 import { markdown } from './markdown';
@@ -222,6 +223,72 @@ function mapSvg(map: Extract<PlanVisual, { kind: 'map' }>, narrow: boolean, id: 
 	return `<div class="${s.map}" data-width="${narrow ? 'narrow' : 'wide'}"><svg viewBox="0 0 ${W} ${H}" width="${narrow ? '100%' : W}"${narrow ? '' : ` data-columns="${Math.min(6, columns)}"`} role="img" aria-label="${esc(label)}"><defs><marker id="${id}" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="${s.arrow}" d="M0 0L8 4L0 8z"/></marker></defs>${laneShapes}${paths.join('')}${labels.join('')}${nodes}</svg></div>`;
 }
 
+type ChartPoint = Extract<PlanVisual, { kind: 'chart' }>['points'][number];
+/** A round step so that three or four lines cover the top value. */
+function tick(top: number) {
+	const base = 10 ** Math.floor(Math.log10(top / 3));
+	return [1, 2, 2.5, 5, 10].map((by) => by * base).find((step) => step * 4 >= top) ?? top;
+}
+/** A trend as a still line from zero: hairline grid, the highest and the last value named, every point's value in its tooltip. */
+function lineSvg(points: readonly ChartPoint[], locale: Locale, narrow: boolean) {
+	const W = narrow ? 358 : 760,
+		H = narrow ? 180 : 200,
+		left = 44,
+		right = 20,
+		top = 26,
+		bottom = 26,
+		highest = Math.max(...points.map((point) => point.amount)),
+		step = tick(highest),
+		ceiling = Math.ceil(highest / step - 1e-9) * step,
+		gap = (W - left - right) / (points.length - 1),
+		x = (index: number) => Math.round((left + index * gap) * 10) / 10,
+		y = (amount: number) =>
+			Math.round((H - bottom - (amount / ceiling) * (H - top - bottom)) * 10) / 10,
+		number = new Intl.NumberFormat(locale, { notation: 'compact', maximumFractionDigits: 2 });
+	const grid = Array.from({ length: Math.round(ceiling / step) + 1 }, (_, index) => index * step)
+		.map(
+			(amount) =>
+				`<line class="${s.grid}" x1="${left}" x2="${W - right}" y1="${y(amount)}" y2="${y(amount)}"/><text class="${s.tick}" x="${left - 8}" y="${y(amount) + 4}" text-anchor="end">${esc(number.format(amount))}</text>`
+		)
+		.join('');
+	// As many labels as fit side by side, the first and the last among them.
+	const longest = Math.min(12, Math.max(...points.map((point) => point.label.length))),
+		each = Math.ceil((longest * 7 + 14) / gap),
+		last = points.length - 1,
+		labels = points
+			.map((point, index) =>
+				index === last || (index % each === 0 && last - index >= each)
+					? `<text class="${s.tick}" x="${index === last ? W - 4 : x(index)}" y="${H - 6}" text-anchor="${index === last ? 'end' : index ? 'middle' : 'start'}">${esc(cut(point.label, 12))}</text>`
+					: ''
+			)
+			.join('');
+	const peak = points.findIndex((point) => point.amount === highest),
+		near = (last - peak) * gap < 90,
+		named = near && peak !== last ? [last] : [...new Set([peak, last])],
+		value = (index: number) => {
+			const point = points[index]!,
+				room = point.value.length * 4,
+				anchor = x(index) + room > W - 4 ? 'end' : x(index) - room < left ? 'start' : 'middle';
+			return `<circle class="${s.dot}" cx="${x(index)}" cy="${y(point.amount)}" r="4"/><text class="${s.pointValue}" x="${anchor === 'end' ? W - 4 : x(index)}" y="${y(point.amount) - 10}" text-anchor="${anchor}">${esc(cut(point.value, 18))}</text>`;
+		};
+	const hits = points
+		.map(
+			(point, index) =>
+				`<g class="${s.hit}"><title>${esc(`${point.label}: ${point.value}`)}</title><rect x="${x(index) - gap / 2}" y="0" width="${gap}" height="${H - bottom}"/><circle cx="${x(index)}" cy="${y(point.amount)}" r="4"/></g>`
+		)
+		.join('');
+	return `<svg data-width="${narrow ? 'narrow' : 'wide'}" viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="${esc(points.map((point) => `${point.label}: ${point.value}`).join('; '))}">${grid}${labels}<polyline class="${s.trend}" points="${points.map((point, index) => `${x(index)},${y(point.amount)}`).join(' ')}"/>${named.map(value).join('')}${hits}</svg>`;
+}
+const treeHtml = (nodes: readonly PlanTreeNode[]): string =>
+	`<ul>${nodes
+		.map(
+			(node) =>
+				`<li><div${markAttr(node.mark)}>${glyph(node.folder ? 'folder' : node.mark === 'new' ? 'file-new' : 'file', 14)}<code>${esc(node.name)}</code>${node.note ? `<span>${inline(node.note)}</span>` : ''}</div>${node.children.length ? treeHtml(node.children) : ''}</li>`
+		)
+		.join('')}</ul>`;
+const treeMarks = (nodes: readonly PlanTreeNode[]): PlanMark[] =>
+	nodes.flatMap((node) => [node.mark, ...treeMarks(node.children)]);
+
 function stepsHtml(block: Extract<PlanVisual, { kind: 'steps' }>, locale: Locale) {
 	const { steps } = block,
 		columns = planStepColumns(steps),
@@ -352,6 +419,25 @@ export function planVisualHtml(block: PlanVisual, locale: Locale, id: string): s
 							`<div><b>${stage.percent}%</b><i><svg width="22" height="${stage.percent}%" aria-hidden="true"></svg></i><strong>${inline(stage.label)}</strong>${stage.note ? `<span>${inline(stage.note)}</span>` : ''}</div>`
 					)
 					.join('')}</div>`
+			);
+		case 'chart': {
+			if (block.line)
+				return wrap(
+					`<div class="${s.trendBox}">${lineSvg(block.points, locale, false)}${lineSvg(block.points, locale, true)}</div>`
+				);
+			const top = Math.max(...block.points.map((point) => point.amount));
+			return wrap(
+				`<div class="${s.size}" data-chart>${block.points
+					.map(
+						(point) =>
+							`<div><span>${inline(point.label)}</span><i><svg width="${point.amount ? width(point.amount, top) : '0'}" height="100%" aria-hidden="true"></svg></i><b>${inline(point.value)}</b></div>`
+					)
+					.join('')}</div>`
+			);
+		}
+		case 'tree':
+			return wrap(
+				`<div class="${s.tree}">${treeHtml(block.nodes)}</div>${legend(locale, treeMarks(block.nodes))}`
 			);
 		case 'decision':
 			return wrap(

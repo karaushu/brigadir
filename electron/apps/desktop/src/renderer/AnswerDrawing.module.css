@@ -25,3 +25,21 @@
 .spacer {
 	flex: 1;
 }
+/* The room of a drawing whose library is still loading. */
+.waiting {
+	height: 120px;
+}
+.large :global([data-mermaid]) {
+	max-width: none;
+}
+.large :global([data-mermaid] svg) {
+	width: 100%;
+	max-width: 100%;
+}
+/* A small diagram grows a little, not to the whole dialog. */
+.large :global([data-mermaid] svg[data-fit='always']) {
+	max-width: 640px;
+}
+.large :global([data-mermaid] svg[data-fit='wide']) {
+	max-width: 1300px;
+}

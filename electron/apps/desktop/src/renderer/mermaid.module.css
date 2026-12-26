@@ -1,0 +1,51 @@
+/* spec/chat#answer-mermaid: the library's names for its colours, given by our tokens; the drawing follows the theme. */
+/* A drawing shrinks to its box while its text stays readable; past that it scrolls. */
+.scroll {
+	container-type: inline-size;
+	overflow-x: auto;
+	padding-bottom: 6px;
+}
+.scroll::-webkit-scrollbar {
+	height: 3px;
+}
+.scroll::-webkit-scrollbar-track {
+	border-radius: 2px;
+	background: var(--tint);
+}
+.scroll::-webkit-scrollbar-thumb {
+	border-radius: 2px;
+	background: var(--line2);
+}
+.diagram {
+	--bg: var(--plan-ground, var(--card));
+	--_text: var(--fg);
+	--_text-sec: var(--fg2);
+	--_text-muted: var(--fg2);
+	--_text-faint: var(--fg3);
+	--_line: var(--fg3);
+	--_arrow: var(--fg3);
+	--_node-fill: var(--tint);
+	--_node-stroke: var(--line2);
+	--_group-fill: transparent;
+	--_group-hdr: var(--tint);
+	--_inner-stroke: transparent;
+	--_key-badge: var(--tint2);
+	display: block;
+	height: auto;
+	margin: 0 auto;
+}
+.diagram[data-fit='always'] {
+	max-width: 100%;
+}
+@container (min-width: 700px) {
+	.diagram[data-fit='wide'] {
+		max-width: 100%;
+	}
+}
+.diagram text {
+	font-family: inherit;
+}
+.diagram text.mono,
+.diagram .mono text {
+	font-family: var(--mono-family);
+}

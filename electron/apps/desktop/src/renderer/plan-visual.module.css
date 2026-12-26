@@ -412,6 +412,122 @@
 	text-align: right;
 	font-weight: 500;
 }
+/* A chart's bars name anything, so their labels are text, not paths. */
+.size[data-chart] > div {
+	font: inherit;
+}
+.size[data-chart] {
+	grid-template-columns: fit-content(40%) minmax(0, 1fr) auto;
+	gap: 8px 12px;
+}
+.size[data-chart] span {
+	color: var(--fg2);
+	overflow-wrap: anywhere;
+}
+.size[data-chart] b {
+	font-variant-numeric: tabular-nums;
+}
+.size[data-chart] i > svg[width='0'] {
+	min-width: 0;
+}
+/* A trend: a 2-px line on a hairline grid. */
+.trendBox svg {
+	display: block;
+	height: auto;
+	overflow: visible;
+}
+.trendBox > [data-width='narrow'] {
+	display: none;
+}
+.trendBox text {
+	fill: var(--fg);
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 600;
+}
+.trendBox .tick {
+	fill: var(--fg2);
+	font-size: 11px;
+	font-weight: 400;
+	font-variant-numeric: tabular-nums;
+}
+.grid {
+	stroke: var(--hair);
+}
+.trend {
+	fill: none;
+	stroke: var(--accent);
+	stroke-width: 2;
+	stroke-linejoin: round;
+	stroke-linecap: round;
+}
+.trendBox circle {
+	fill: var(--accent);
+	stroke: var(--plan-ground, var(--card));
+	stroke-width: 2;
+}
+.trendBox .pointValue {
+	paint-order: stroke;
+	stroke: var(--plan-ground, var(--card));
+	stroke-width: 4px;
+}
+.hit > rect {
+	fill: transparent;
+}
+.hit > circle {
+	opacity: 0;
+}
+.hit:hover > circle {
+	opacity: 1;
+}
+/* Folders and files. */
+.block .tree ul {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.block .tree ul ul {
+	margin-left: 6px;
+	padding-left: 14px;
+	border-left: 1px solid var(--hair);
+}
+.block .tree li {
+	margin: 0;
+}
+.tree div {
+	display: flex;
+	align-items: baseline;
+	gap: 7px;
+	min-width: 0;
+	padding: 2px 0;
+}
+.tree svg {
+	flex: none;
+	align-self: center;
+	color: var(--fg3);
+}
+.tree [data-mark='new'] > svg {
+	color: var(--green);
+}
+.tree [data-mark='changed'] > svg {
+	color: var(--amber);
+}
+.tree [data-mark='weak'] > svg {
+	color: var(--red);
+}
+.block .tree code {
+	min-width: 0;
+	padding: 0;
+	background: none;
+	font: var(--text-12) var(--mono-family);
+	overflow-wrap: anywhere;
+}
+.tree div > span {
+	flex: 1;
+	min-width: 0;
+	color: var(--fg2);
+	font-size: var(--text-12);
+}
 /* Risks by chance and harm. */
 .risks {
 	display: grid;
@@ -549,6 +665,12 @@
 		display: block;
 	}
 	.maps[data-both] > .map[data-width='wide'] {
+		display: none;
+	}
+	.trendBox > [data-width='narrow'] {
+		display: block;
+	}
+	.trendBox > [data-width='wide'] {
 		display: none;
 	}
 	.order {

@@ -334,7 +334,7 @@ export const commandsBrief =
 export const planApprovalBrief =
 	'When the person asks for a plan before the work starts (for example "make a plan first" or "I want a full plan before you do anything"), enter plan mode with EnterPlanMode, research without changing anything, and present the plan with ExitPlanMode so the person can read, edit and approve it; do not give such a plan only as a message.';
 /** spec/chat-turns-plans-and-questions#plan-blocks: the blocks of a plan and of an answer; the syntax is `parsePlanBlock` (core/plan-blocks.ts), the examples are parsed by its test (English, rule 12). */
-const blockSyntax = `Blocks, one item per line. In plan-flow, plan-map and file lines, \`+\` marks new, \`~\` changed, and no mark means it stays as it is. In plan-flow and plan-map \`!\` marks a weak spot: what fails or needs attention. A title may follow the block's name: \`\`\`plan-map Payment path.
+const blockSyntax = `Blocks, one item per line. In plan-flow, plan-map, plan-tree and file lines, \`+\` marks new, \`~\` changed, and no mark means it stays as it is. In plan-flow, plan-map and plan-tree \`!\` marks a weak spot: what fails or needs attention. A title may follow the block's name: \`\`\`plan-map Payment path.
 
 One measure before and after, 2 to 6 lines, as \`label: value | number\`; the number in one unit sets the length of the bar:
 \`\`\`plan-compare
@@ -387,6 +387,20 @@ How it reaches people, stage by stage, when it does not go to everyone at once:
 \`\`\`plan-rollout
 Our own venue: two days | 1%
 Everyone | 100%
+\`\`\`
+One measure over time or by category, as \`label: value | number\` like plan-compare. A first line \`line\` draws a trend of 3 to 40 points; without it 2 to 15 bars:
+\`\`\`plan-chart
+line
+Mon: 120 ms | 120
+Tue: 180 ms | 180
+Wed: 90 ms | 90
+\`\`\`
+Where files are, 2 to 60 lines, indented by folder:
+\`\`\`plan-tree
+src/
+  + cache.ts: the new cache
+  menu/
+    ~ page.ts: reads the cache
 \`\`\``;
 /** spec/chat-turns-plans-and-questions#plan-blocks: how to write a plan the person reads as a page. */
 export const planBlocksBrief = `A plan you present for approval is read by a person, and Brigadir draws it as a page. Write it as Markdown:
@@ -399,7 +413,7 @@ ${blockSyntax}
 Use a Markdown table for an example of data and a list for how you will check the result.`;
 /** spec/chat#answer-drawings: the same blocks in an answer; `plans` — the session's plan brief already gives their syntax. */
 export const answerDrawingsBrief = (plans: boolean) =>
-	`${plans ? 'The blocks above work in your ordinary answers too' : 'Brigadir can draw a picture in your answer'}: a fenced block with a title after its name, for example \`\`\`plan-map Payment path, becomes a card in the chat. Most answers need none. Draw one only when it is clearer than text, such as a path through several parts, options side by side or a value before and after, and keep to one or two in an answer. Do not repeat it as text. For a question the person must answer, use your question tool and not a block. A Markdown table is drawn as a card as well; use it to compare several things by the same columns.${plans ? '' : `\n\n${blockSyntax}`}`;
+	`${plans ? 'The blocks above work in your ordinary answers too' : 'Brigadir can draw a picture in your answer'}: a fenced block with a title after its name, for example \`\`\`plan-map Payment path, becomes a card in the chat. Most answers need none. Draw one only when it is clearer than text, such as a path through several parts, options side by side or a value before and after, and keep to one or two in an answer. A \`mermaid\` block (flowchart, sequence, state, class or ER diagram) is drawn too, in the app's own colours; use it for messages over time, states or a schema, and plan-map or plan-flow for parts and steps. Do not repeat a drawing as text. For a question the person must answer, use your question tool and not a block. A Markdown table is drawn as a card as well; use it to compare several things by the same columns.${plans ? '' : `\n\n${blockSyntax}`}`;
 /** spec/reviews#save-source: the plan's author saves the ticket it plans from, so the plan's reviewer reads the same version (English, rule 12). */
 export const sourcesBrief =
 	'When the task comes from a ticket, a spec or an API contract you were given or fetched (for example from Notion, Jira or Linear), save its text with save_source before you present a plan, so the reviewer of your plan reads the same version.';

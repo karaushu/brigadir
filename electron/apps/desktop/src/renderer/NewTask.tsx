@@ -857,12 +857,7 @@ export function NewTask({
 		// In an edit `start` saves and starts; a new task's menu names the way, the button follows where the page was opened from.
 		const startNow = !!editing && how === 'start',
 			toBacklog = editing || !how ? backlog : how === 'backlog';
-		if (
-			busy ||
-			!ready ||
-			!launch ||
-			(summaryPending && selection.summary && !toBacklog && !startNow)
-		)
+		if (busy || !ready || !launch || ((summaryBlocks || teamBlocks) && !toBacklog && !startNow))
 			return;
 		if (launch.isolation === 'worktree' && branchEdited && !validBranch(branch)) {
 			setError(t(locale, 'Enter a valid ASCII branch name.'));
@@ -1164,7 +1159,9 @@ export function NewTask({
 			(launch?.isolation === 'worktree' &&
 				((branchEdited && !validBranch(branch)) ||
 					!launch.scopes.some((scope) => scope.name === '.'))),
-		summaryBlocks = summaryPending && selection.summary;
+		summaryBlocks = summaryPending && selection.summary,
+		/** spec/team#adding: several agents have nothing to agree on without a text or a file. */
+		teamBlocks = teamShown && team.length > 0 && !text.trim() && !attachments.length;
 	const crewPopup = (
 		<Popup
 			filled
@@ -1882,7 +1879,7 @@ export function NewTask({
 												type="submit"
 												disabled={
 													blocked ||
-													(summaryBlocks && !backlog && !scheduling) ||
+													((summaryBlocks || teamBlocks) && !backlog && !scheduling) ||
 													(scheduling && (!timingValid || !text.trim()))
 												}
 												second={{
@@ -1903,7 +1900,7 @@ export function NewTask({
 														<MenuItem
 															icon={<Glyph name="resume" size={14} />}
 															description={t(locale, 'The agent gets to work at once.')}
-															disabled={summaryBlocks}
+															disabled={summaryBlocks || teamBlocks}
 															onSelect={() => {
 																if (scheduling) {
 																	pickWhen('now');

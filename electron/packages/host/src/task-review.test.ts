@@ -1121,7 +1121,7 @@ const gone = async (repo: string, tree: { path: string; branch: string }) =>
 
 // Decision of the walkthrough (I, question 7): every review left a worktree and a branch in the person's repo until the archive.
 it('an ended review’s reviewer gives up its worktree and branch, keeping its task and log; leftovers go at the next start (spec/reviews#reviewer-sessions)', async () => {
-	const { repo, store, task } = await setup('Clean output');
+	const { repo, store, task } = await setup('Clean output, slow goodbye');
 	const client = await launch(store, task);
 	await client.command({ kind: 'prompt', text: '@write out/result.txt done' });
 	await find(client, (r) => r.event.kind === 'turn.completed');
@@ -1141,6 +1141,10 @@ it('an ended review’s reviewer gives up its worktree and branch, keeping its t
 	// The record and the log stay: the reviewer's task, its journal, and the review on disk.
 	expect((await store.task(key)).readOnlyAgent).toBe(true);
 	expect((await journalOf(store, key)).some((r) => r.event.kind === 'turn.started')).toBe(true);
+	// The verdict came inside a turn: the turn ended by itself before the host stopped, so its tokens are in the journal.
+	expect(
+		(await journalOf(store, key)).findLast((r) => r.event.kind.startsWith('turn.'))?.event
+	).toMatchObject({ kind: 'turn.completed', reason: 'end_turn' });
 	expect((await git(repo, 'branch', '--list')).stdout).toContain('main');
 
 	// A review that ended while no host ran (here: marked ended on disk) leaves its reviewer's tree; the next host removes it.

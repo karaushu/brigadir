@@ -717,7 +717,7 @@ export class TaskReviewLife {
 			...(failed ?? {}),
 		});
 		// spec/reviews#reviewer-sessions: the ended review's reviewers give up their worktrees and branches.
-		void this.host?.dropReviewers?.().catch(() => {});
+		void this.host?.dropReviewers?.(state === 'passed' || state === 'accepted').catch(() => {});
 		// spec/reviews#before-pr-queue: the review before the PR the agent asked for while this one ran starts after it; a stop drops it.
 		const queued = review.point === 'pre-pr' ? null : this.doc.beforePr;
 		if (queued) {

@@ -67,8 +67,9 @@ own provider is passed over, the reason is `every agent is out of usage or faile
   [worker naming rule](crew.md#workers)), the task's repos, no setup command and no `.env` copying. Writes are refused
   ("You check the work and do not write code.").
 - **When the review ends** (`passed`, `accepted`, `stopped`, `failed`, a plan's approval included) the host stops its
-  reviewers' hosts and removes their worktrees and branches; their tasks stay as the review's log, with their journals and
-  the review's record. A branch goes only when another branch of the repo holds its commits (the reviewer writes none),
+  reviewers' hosts and removes their worktrees and branches. A reviewer whose turn still runs after its verdict first gets
+  up to 20 seconds to end it, so the turn's tokens are counted. Their tasks stay as the review's log, with their journals
+  and the review's record. A branch goes only when another branch of the repo holds its commits (the reviewer writes none),
   and a branch checked out elsewhere stays. A worktree whose files differ from the last round's snapshot (someone edited
   or added a file there) stays with its branch, and so does one whose reviewer host still runs. The reviewers of a review
   still open keep theirs. A host that starts removes what reviews that ended earlier left behind, branches of a removal

@@ -3042,7 +3042,7 @@ export class CrewHost {
 	private async dropArbiter(worker: CrewWorkerRecord) {
 		if (this.dropping.has(worker.taskId) || this.stopping) return;
 		this.dropping.add(worker.taskId);
-		await this.dropReviewer(worker)
+		await this.dropReviewer(worker, true)
 			.catch(() => {})
 			.finally(() => this.dropping.delete(worker.taskId));
 	}
@@ -4817,8 +4817,9 @@ export class CrewHost {
 	/**
 	 * spec/reviews#reviewer-sessions: the reviewers of the task's own reviews that ended give up their worktrees and branches; their tasks and
 	 * logs stay. The reviewers of the review still open keep theirs. A reviewer's host stops first: its agent runs in that worktree.
+	 * `verdict` — the review ended with one just now, so the reviewer's turn may still be going.
 	 */
-	async dropReviewers() {
+	async dropReviewers(verdict = false) {
 		const root = this.deps.context.spec.root;
 		for (const worker of this.workers) {
 			const agent = findSpecAgent(root, worker.nodeId);
@@ -4833,13 +4834,23 @@ export class CrewHost {
 			)
 				continue;
 			this.dropping.add(worker.taskId);
-			await this.dropReviewer(worker)
+			await this.dropReviewer(worker, verdict)
 				.catch(() => {})
 				.finally(() => this.dropping.delete(worker.taskId));
 		}
 	}
 	private dropping = new Set<string>();
-	private async dropReviewer(worker: CrewWorkerRecord) {
+	/** A verdict comes in the middle of the reviewer's turn: the turn ends by itself first, so its tokens and status are written. */
+	private async turnOver(link: Link) {
+		let closed = false;
+		void link.closed.then(() => (closed = true));
+		for (const end = Date.now() + 20_000; !closed && !this.stopping && Date.now() < end;) {
+			const status = await readStatus(link.peer).catch(() => null);
+			if (status?.busy !== true) return;
+			await delay(250);
+		}
+	}
+	private async dropReviewer(worker: CrewWorkerRecord, verdict: boolean) {
 		const key = this.workerKey(worker),
 			store = this.deps.store,
 			trees = new Worktrees(
@@ -4865,6 +4876,7 @@ export class CrewHost {
 			const link = await this.link(key);
 			if (link) {
 				this.retired.add(worker.taskId);
+				if (verdict) await this.turnOver(link);
 				await link.peer.request('command', { kind: 'shutdown' }).catch(() => {});
 				await Promise.race([link.closed, delay(15_000)]);
 				if (this.links.get(name(key)) === link) return;

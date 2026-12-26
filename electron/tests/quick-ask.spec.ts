@@ -514,7 +514,7 @@ test('quick question model capsule: the menu by provider, a limit, another sessi
 			.getByRole('radio', { name: 'Other' })
 			.click();
 		await expect(model).toHaveText('Other');
-		await expect(panel.getByRole('textbox')).toHaveAttribute('placeholder', 'Ask Codex…');
+		await expect(panel.getByRole('textbox')).toHaveAttribute('placeholder', 'Ask Codex');
 		await expect(panel.locator('[data-quick-new-session]')).toBeVisible();
 		await panel.getByRole('button', { name: 'Ask again with Codex', exact: true }).click();
 		await expect(panel.locator('[data-quick-answer="done"]')).toBeVisible();
@@ -533,7 +533,7 @@ test('quick question model capsule: the menu by provider, a limit, another sessi
 			.getByRole('radiogroup', { name: 'Model · Claude' })
 			.getByRole('radio', { name: 'Fixture' })
 			.click();
-		await expect(panel.getByRole('textbox')).toHaveAttribute('placeholder', 'Ask Claude…');
+		await expect(panel.getByRole('textbox')).toHaveAttribute('placeholder', 'Ask Claude');
 		await panel.getByRole('textbox').fill('What is this again?');
 		await panel.getByRole('textbox').press('Meta+Enter');
 		await expect(panel.locator('[data-quick-answer]')).toHaveCount(3);

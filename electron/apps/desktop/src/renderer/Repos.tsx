@@ -919,15 +919,23 @@ export function TaskRepoLine({
 }) {
 	const repos = useRepos();
 	const scope = mainRepo(repos?.data ?? null);
+	// Known to have none; while the repos load, their place is kept.
+	const noRepo = !!repos?.data && !scope;
 	return (
 		<div className={styles.line} data-task-repo-line>
-			{repos && scope ? <RepoChip scope={scope} /> : <span className={styles.placeholder} />}
+			{repos && scope ? (
+				<RepoChip scope={scope} />
+			) : (
+				!noRepo && <span className={styles.placeholder} />
+			)}
 			{repos && (repos.data?.scopes.length ?? 0) > 1 && <ReposButton />}
 			{status !== null && (
 				<>
-					<span className={styles.dot} aria-hidden="true">
-						·
-					</span>
+					{!noRepo && (
+						<span className={styles.dot} aria-hidden="true">
+							·
+						</span>
+					)}
 					<span className={styles.status}>{status}</span>
 				</>
 			)}

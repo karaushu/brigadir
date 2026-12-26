@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "base-task",
+	"en": {
+		"title": "Goals for several tasks",
+		"text": "Name a goal and a date, and the coordinator gathers its tasks: how many are completed, what holds it back and the button to answer it."
+	},
+	"uk": {
+		"title": "Ціль для кількох задач",
+		"text": "Назви ціль і дату, а координатор збере її задачі: скільки завершено, що її тримає і кнопка, щоб одразу відповісти."
+	}
+}

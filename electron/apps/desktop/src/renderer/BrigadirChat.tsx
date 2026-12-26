@@ -24,6 +24,7 @@ import {
 	type SettingsTab,
 } from '@brigadir/core';
 import { brigadirCardValueText, brigadirPlaceLabel, settingLocation } from '@brigadir/core';
+import { GoalCardRow } from './GoalCard';
 import { OrderCardRow, TasksCardView } from './TasksCard';
 import { Button, IconButton } from './ui/Controls';
 import { Glyph, type GlyphName } from './ui/Glyph';
@@ -977,6 +978,8 @@ function BrigadirCardView({
 		return (
 			<TasksCardView card={card} locale={locale} onAnswer={onAnswer} onOpenTask={onOpenTask} />
 		);
+	if (card.type === 'goal')
+		return <GoalCardRow card={card} locale={locale} onUndo={() => onUndo(card.id)} />;
 	if (card.type === 'order')
 		return (
 			<OrderCardRow

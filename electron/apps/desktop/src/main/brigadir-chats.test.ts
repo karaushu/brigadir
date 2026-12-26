@@ -419,6 +419,61 @@ it('sets an order with a card that takes it back (spec/coordinator#task-order)',
 	await expect(chats.undo(id, card.id)).rejects.toThrow('Nothing to undo');
 });
 
+it('sets a goal with a card that takes it back (spec/coordinator#goals)', async () => {
+	const goal = {
+			id: 'g1',
+			project: 'p1',
+			title: 'Release',
+			due: '2026-12-28',
+			tasks: [{ id: 't1', title: 'ATT', done: false }],
+			createdAt: '2026-12-26T00:00:00.000Z',
+			closedAt: null,
+		},
+		change = vi.fn(async () => ({ before: null, goal })),
+		restore = vi.fn(async () => {});
+	const { chats } = await setup({
+		goals: { change, restore },
+		facts: async () => ({
+			text: '',
+			tasks: [
+				{ projectId: 'p1', id: 't1', title: 'ATT' },
+				{ projectId: 'p2', id: 't9', title: 'Other' },
+			],
+		}),
+	});
+	const call = (id: string, args: unknown) =>
+		(
+			chats as unknown as {
+				tool(chat: string, method: string, params: unknown, signal: AbortSignal): Promise<unknown>;
+			}
+		).tool(id, 'goal_set', args, new AbortController().signal);
+	const { id } = await chats.coordinator('p1');
+	expect(await call(id, { title: 'Release', due: '2026-12-28', add: ['ATT'] })).toContain(
+		'0 of 1 tasks completed. Left: «ATT»'
+	);
+	expect(change).toHaveBeenCalledWith({
+		project: 'p1',
+		title: 'Release',
+		due: '2026-12-28',
+		add: [{ id: 't1', title: '' }],
+		remove: [],
+	});
+	const [card] = brigadirCards((await chats.read(id)).rows);
+	expect(card).toMatchObject({ type: 'goal', action: 'set', state: 'done' });
+	expect(await chats.undoOrder(id, card!.id)).toBe(true);
+	expect(restore).toHaveBeenCalledWith('g1', null);
+	expect(await chats.undoOrder(id, card!.id)).toBe(false);
+	await expect(call(id, { title: 'Empty' })).rejects.toThrow('needs tasks');
+	// The coordinator of all projects takes the project from the tasks, and one goal holds one project.
+	const all = await chats.coordinator('*');
+	await expect(call(all.id, { title: 'Both', add: ['ATT', 'Other'] })).rejects.toThrow(
+		'one project'
+	);
+	await call(all.id, { title: 'There', add: ['Other'] });
+	expect(change).toHaveBeenLastCalledWith(expect.objectContaining({ project: 'p2' }));
+	await expect(call((await chats.create()).id, { title: 'x', add: ['ATT'] })).rejects.toThrow();
+});
+
 it('goes on in a new session with the end of the chat when the old one is gone (spec/coordinator#coordinator-agent)', async () => {
 	const fixture = fileURLToPath(
 		new URL('../../../../packages/transport/fixtures/agent.mjs', import.meta.url)

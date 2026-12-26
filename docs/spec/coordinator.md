@@ -27,10 +27,10 @@ A [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat) bound to the
 
 The [Brigadir chat agent](settings-modules-and-onboarding.md#brigadir-chat-session) with its tools and its read-only rights, in the project's main tree, without the folders of other projects.
 
-- Its prompt says that it coordinates this project: it breaks work into tasks ([`propose_tasks`](#propose-tasks), `create_task` for a single one), sets their [order](#task-order) (`task_after`), writes to the agents of tasks (`send_to_task`), asks them (`ask_task`), and says what to do first and why. It never writes code and never merges; merging is the person's. It answers with the outcome first and names tasks by their titles.
-- It gets the project's tasks only, refreshed with each message: up to 40 open ones, the newest first, then the 10 latest completed ones, and how many are not listed. The tasks that start after other ones and the [files that several tasks change](#shared-files) go apart from the list, so a long list never cuts them.
+- Its prompt says that it coordinates this project: it breaks work into tasks ([`propose_tasks`](#propose-tasks), `create_task` for a single one), sets their [order](#task-order) (`task_after`), keeps the [goals](#goals) (`goal_set`), writes to the agents of tasks (`send_to_task`), asks them (`ask_task`), and says what to do first and why. It never writes code and never merges; merging is the person's. It answers with the outcome first and names tasks by their titles.
+- It gets the project's tasks only, refreshed with each message: up to 40 open ones, the newest first, then the 10 latest completed ones, and how many are not listed. The goals, the tasks that start after other ones and the [files that several tasks change](#shared-files) go apart from the list, so a long list never cuts them.
 - Its tools find a task by id or title only in its own project; the coordinator of all projects finds the tasks of every project.
-- `propose_tasks` and `task_after` are served to coordinators only.
+- `propose_tasks`, `task_after` and `goal_set` are served to coordinators only.
 - A session that starts anew (after a restart that could not resume, or another agent in Customize per action) gets the end of the conversation: the last 20 messages and answered decisions, 8 000 characters at most.
 - After the agent [compacts its context](agents-and-providers.md#compaction-signal), the next message brings its rules and the same end of the conversation once more. Tasks, their order and the decisions live in Brigadir, not in the agent's context, so a compaction never changes them.
 
@@ -54,7 +54,7 @@ What a task of the project asks the person stands in the chat as a card (`decisi
 <a id="coordinator-now"></a>
 ## Now
 
-What the project is doing, from the task model and the pull request list the window already has; it reads nothing itself. Sections, in this order; an empty one is not shown:
+What the project is doing, from the task model and the pull request list the window already has; it reads nothing itself. The project's [goals](#goals) stand first, then the sections, in this order; an empty one is not shown:
 
 | Section | Tasks | A row |
 | --- | --- | --- |
@@ -90,6 +90,20 @@ A backlog task can start by itself once another task of its project is completed
 - The chat gets a row (`order`): `«B» starts after «A»`, the reason, `Undo` and `Open task`. `Undo` puts back what the task waited for before, while the order is still the one on the card.
 - The task's line in the lists is `After «{title}»`. The person starts it at any time as any backlog task, or chooses `Do not wait for another task` in its menu.
 - `TaskOrder` (`main/task-order.ts`) looks when a task is completed, when an order changes and when the app starts. The start goes through the [launch queue](tasks.md#launch-queue). When the first task is gone or archived without being completed, only the wait ends.
+
+<a id="goals"></a>
+## Goals
+
+A goal is several tasks of one project under one name and, if the person wants, a due date: «Release 2.0», by Monday. It belongs to the project, so every chat, the window and the phone show the same one.
+
+- **Setting it.** The coordinator sets and changes it with `goal_set {goal?, title?, due?, add?, remove?, close?}` when the person names a goal, a release or a deadline for several tasks, and adds the tasks created for it later. The coordinator of all projects takes the project from the tasks; a goal never holds tasks of two projects. While a project with two open tasks or more has no goal, `Set a goal` under the list of `Now` asks the coordinator for one. A project has 5 open goals at most, a goal 40 tasks.
+- **In the chat** each change is a row (`goal`): `Goal «{title}»`, how many tasks and the date, with `Undo`, which puts the goal back as it was.
+- **The card** stands over the sections of [Now](#coordinator-now): the title, `by {date}` (red after that day), how many of its tasks are completed and the bar. Then its tasks, the open ones first, each with its state and what happens now; five, then `And {n} more`. A click opens the task.
+- **`Held back by`** names one open task: one that waits for the person, with the words and the buttons of its row in `Needs you`; otherwise the one that other tasks of the goal [start after](#task-order). With several, the one that more tasks start after. When nothing waits, there is no such line.
+- **Progress** comes from the tasks: a completed one counts, also after it is archived or deleted. An open task that is deleted leaves the goal.
+- **The end.** When every task is completed the card says `Goal reached`, with `Close`. `Remove goal` in the window takes any goal away, with `Undo`; the tasks stay as they are.
+- **The task's menu** has `Goal` with the goals of its project: a tick puts the task in or takes it out.
+- `Goals` (`main/goals.ts`) keeps them in `~/.brigadir/goals.json`, with the last 20 closed ones for `Undo`.
 
 <a id="shared-files"></a>
 ## Tasks that change the same files
@@ -134,10 +148,10 @@ A card with what changed since the person last looked at this coordinator: tasks
 The same coordinators on the [phone](remote-access-and-mobile.md#phone): one chat, the same cards and the same lists, whichever device they are read on.
 
 - **A project** opens on three segments, `Coordinator | Tasks N | PR N`. The coordinator has the chat with its tiles until the first message, and the field; the header keeps `New task`. The address is `#/p/<project>/coordinator`.
-- **`Now`** is a card over the chat: how many tasks wait and are in progress. A tap unfolds [the list](#coordinator-now) in the chat's place, and the field stays. `Allow` and `Deny` answer a permission on the row, except while the machine is away. `Answer` and `View plan` fold it and bring the card into view, `Merge` and `Open PR` open the task's pull request, `Show all` switches to `Tasks`.
+- **`Now`** is a card over the chat: how many tasks wait and are in progress. A tap unfolds [the list](#coordinator-now) in the chat's place, and the field stays. `Allow` and `Deny` answer a permission on the row, except while the machine is away. `Answer` and `View plan` fold it and bring the card into view, `Merge` and `Open PR` open the task's pull request, `Show all` switches to `Tasks`. A reached goal has `Close`; removing one is for the window.
 - **Home** has two segments, `Coordinator | Tasks`. The coordinator is the [overview of all projects](#all-projects): the headline, [what changed](#while-away), the due to-dos, a card per project with the number that waits, and the decisions made without the person. A tap on a card opens the project's coordinator. A message from the field at the foot, or `Whole conversation`, opens the chat as a screen of its own, `#/coordinator`.
 - Home and each project open on the segment chosen last on this phone, `Tasks` at first.
-- **Cards.** A question and a plan are answered in place, and the answer goes to the task's agent. A split of the work is chosen and created, and an order has `Undo`. A tap on an answered decision opens its task.
+- **Cards.** A question and a plan are answered in place, and the answer goes to the task's agent. A split of the work is chosen and created, and an order and a goal have `Undo`. A tap on an answered decision opens its task.
 - A coordinator's chat opened from the bots' requests or a notification leads to these screens.
 - The overview's words are written in the machine's language. A look on the phone counts as a look for [While you were away](#while-away); the app coming back to the screen is one.
 

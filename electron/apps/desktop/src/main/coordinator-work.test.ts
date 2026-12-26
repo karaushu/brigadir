@@ -46,6 +46,7 @@ it('lists today’s decisions of a project, the newest first, and reads a journa
 		tasks: async () => [task('a'), task('old', { updatedAt: at(20, 1) })],
 		files: async () => null,
 		records,
+		goals: async () => [],
 		orders: async () => [
 			{ chat: 'c', card: order('o1', 'p1', at(11)) },
 			{ chat: 'c', card: order('o2', 'p2', at(12)) },
@@ -71,6 +72,7 @@ it('compares only open tasks of the project (spec/coordinator#shared-files)', as
 		],
 		files: async ({ id }) => ({ files: ['root\0x.ts'], folders: { root: `/${id}` } }),
 		records: async () => [],
+		goals: async () => [],
 		orders: async () => [],
 	});
 	expect((await works.read('p1', now)).overlaps).toEqual([

@@ -68,10 +68,13 @@ import {
 	decisionCards,
 	chosenTasks,
 	isAllCoordinatorChat,
+	type Goal,
+	type GoalChange,
 	type OrderCard,
 	type ProposedTask,
 	type TaskAfter,
 	type TasksCard,
+	goalsText,
 	isCoordinatorChat,
 	type DecisionCard,
 	setupInProgress,
@@ -177,6 +180,11 @@ export type BrigadirChatDeps = {
 		after: TaskKey | null,
 		expected?: TaskAfter | null
 	): Promise<{ title: string; before: TaskAfter | null; after: TaskAfter | null }>;
+	/** spec/coordinator#goals: sets, changes or closes a goal, and puts one back as it was. */
+	goals?: {
+		change(change: GoalChange): Promise<{ before: Goal | null; goal: Goal }>;
+		restore(id: string, before: Goal | null): Promise<void>;
+	};
 	/** spec/coordinator#shared-files: what a coordinator is told besides the tasks. */
 	work?(project: string | null): Promise<string>;
 	sendToTask(task: TaskKey, text: string): Promise<string>;
@@ -1751,9 +1759,14 @@ export class BrigadirChats {
 			}
 		});
 	}
-	/** spec/coordinator#task-order: the task waits for what it waited for before; false — this is no order to undo. */
+	/** spec/coordinator#task-order, spec/coordinator#goals: what the coordinator set goes back to what was before; false — nothing of it to undo. */
 	async undoOrder(chat: string, card: string): Promise<boolean> {
 		const found = brigadirCards(await this.rows(chat)).find((item) => item.id === card);
+		if (found?.type === 'goal' && found.state === 'done' && this.deps.goals) {
+			await this.deps.goals.restore(found.goal.id, found.before);
+			await this.card(chat, { ...found, state: 'undone' });
+			return true;
+		}
 		if (found?.type !== 'order' || found.state !== 'done' || !this.deps.order) return false;
 		await this.deps.order(
 			found.task,
@@ -2043,6 +2056,8 @@ export class BrigadirChats {
 				return this.proposeTasks(chat, args, signal);
 			case 'task_after':
 				return this.orderTask(chat, str('task'), str('after') || null, str('reason'));
+			case 'goal_set':
+				return this.setGoal(chat, args);
 			case 'send_to_task':
 				return this.deps.sendToTask(await this.taskOf(str('task'), chat), str('text'));
 			case 'ask_task':
@@ -2603,6 +2618,47 @@ export class BrigadirChats {
 		return set.after
 			? `«${set.title}» starts by itself after «${set.after.title}» is completed.`
 			: `«${set.title}» no longer waits; it stays in the backlog.`;
+	}
+	/** spec/coordinator#goals: the goal is of the coordinator's project; the one of all projects tells it by the goal or its first task. */
+	private async setGoal(chat: string, args: Record<string, unknown>) {
+		if (!isCoordinatorChat(chat) || !this.deps.goals)
+			throw new Error('Only a coordinator sets goals.');
+		const names = (value: unknown) =>
+				(Array.isArray(value) ? value : []).filter((item) => typeof item === 'string'),
+			tasks = async (value: unknown) => {
+				const found: TaskKey[] = [];
+				for (const ref of names(value)) found.push(await this.taskOf(ref, chat));
+				return found;
+			};
+		const add = await tasks(args.add),
+			remove = await tasks(args.remove),
+			id = typeof args.goal === 'string' ? args.goal : undefined,
+			project =
+				(isAllCoordinatorChat(chat) ? null : (await this.meta(chat))?.project) ??
+				(add[0] ?? remove[0])?.projectId;
+		if (!project) throw new Error('Name a task of the project in add.');
+		if ([...add, ...remove].some((task) => task.projectId !== project))
+			throw new Error('A goal holds tasks of one project.');
+		if (!id && !add.length) throw new Error('A new goal needs tasks in add.');
+		const { before, goal } = await this.deps.goals.change({
+			...(id ? { id } : {}),
+			project,
+			...(typeof args.title === 'string' ? { title: args.title } : {}),
+			...(typeof args.due === 'string' ? { due: args.due === 'none' ? null : args.due } : {}),
+			add: add.map((task) => ({ id: task.id, title: '' })),
+			remove: remove.map((task) => task.id),
+			...(args.close === true ? { close: true } : {}),
+		});
+		await this.card(chat, {
+			type: 'goal',
+			id: randomUUID(),
+			at: new Date().toISOString(),
+			action: goal.closedAt ? 'closed' : before ? 'changed' : 'set',
+			goal,
+			before,
+			state: 'done',
+		});
+		return goal.closedAt ? `The goal «${goal.title}» is closed.` : goalsText([goal]);
 	}
 	/** The orders set in the coordinators' chats, in their latest state. */
 	async orders(): Promise<{ chat: string; card: OrderCard }[]> {

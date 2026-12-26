@@ -254,6 +254,21 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 							{...(offline || !chat.id
 								? {}
 								: {
+										onCloseGoal: (goal) =>
+											void window.brigadir.closeGoal(goal.id, true).catch(() => {}),
+										onSetGoal: () => {
+											setOpen(false);
+											void window.brigadir
+												.sendBrigadirChat(
+													chat.id!,
+													t(
+														locale,
+														'Set a goal for the open tasks. Ask me what to call it and when it is due.'
+													),
+													[]
+												)
+												.catch(() => {});
+										},
 										onAdvise: (overlap) => {
 											setOpen(false);
 											void window.brigadir

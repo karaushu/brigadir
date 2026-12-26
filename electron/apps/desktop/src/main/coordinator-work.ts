@@ -1,10 +1,12 @@
 import {
 	coordinatorWorkText,
 	fileOverlaps,
+	goalsText,
 	type AgentTask,
 	type CoordinatorDecision,
 	type CoordinatorWork,
 	type EventRecord,
+	type Goal,
 	type OrderCard,
 	type TaskFiles,
 	type TaskKey,
@@ -21,6 +23,7 @@ type Deps = {
 	): Promise<readonly EventRecord[]>;
 	/** The orders set in the coordinators' chats. */
 	orders(): Promise<{ chat: string; card: OrderCard }[]>;
+	/** The open goals of a project, `*` — of all. */ goals(scope: string): Promise<Goal[]>;
 };
 const compared = 20;
 /** spec/coordinator#shared-files, spec/coordinator#decided-itself: read when a coordinator is on the screen or answers. */
@@ -92,6 +95,7 @@ export class CoordinatorWorks {
 			.map(({ chat, card }) => ({ kind: 'order', at: card.at, chat, card }));
 		for (const task of recent) decided.push(...(await this.decisions(task)));
 		return {
+			goals: await this.deps.goals(scope).catch(() => []),
 			overlaps: scope === '*' ? [] : await this.overlaps(tasks, scope),
 			decided: decided
 				.filter((item) => Date.parse(item.at) >= midnight)
@@ -105,9 +109,14 @@ export class CoordinatorWorks {
 			projects = scope === '*' ? [...new Set(tasks.map((task) => task.projectId))] : [scope],
 			overlaps: TaskOverlap[] = [];
 		for (const project of projects) overlaps.push(...(await this.overlaps(tasks, project)));
-		return coordinatorWorkText(
-			overlaps,
-			tasks.filter((task) => projects.includes(task.projectId))
-		);
+		return [
+			goalsText(await this.deps.goals(scope).catch(() => [])),
+			coordinatorWorkText(
+				overlaps,
+				tasks.filter((task) => projects.includes(task.projectId))
+			),
+		]
+			.filter(Boolean)
+			.join('\n');
 	}
 }

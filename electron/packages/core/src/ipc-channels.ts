@@ -764,6 +764,15 @@ export const ipcTable = {
 		arity: 1,
 		validate: (a) => a.length === 1 && (a[0] === '*' || isId(a[0])),
 	},
+	// spec/coordinator#goals
+	closeGoal: {
+		kind: 'invoke',
+		channel: 'goals:close',
+		class: 'client',
+		arity: 2,
+		validate: (a) => a.length === 2 && isId(a[0]) && typeof a[1] === 'boolean',
+	},
+	onGoalsChanged: { kind: 'subscribe', channel: 'goals:changed', class: 'client' },
 	// spec/coordinator#all-projects: the last text at once; the text for these facts once the agent wrote it.
 	readCoordinatorSummary: {
 		kind: 'invoke',

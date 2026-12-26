@@ -224,6 +224,7 @@ Names" category of STE.
 | In the background · {count} | У фоні · {count} | Background commands of a task. | |
 | Project view | Вигляд проєкту | `Coordinator`, `Route` or `Team`. | |
 | Coordinator | Координатор | The agent that knows a project's tasks and its permanent chat; it assigns work and never writes code. | «Бригадир» (Brigadir itself or a crew's foreman), «Менеджер» |
+| Goal | Ціль | Several tasks of a project under one name and due date, with their progress. | «Мета», «Епік», «Віха» |
 | Now | Зараз | The coordinator's list: what waits for the person, runs, is next and was completed today. | «Статус» |
 | Route | Маршрут | The project's tasks by stage: plan, work, review, PR and CI, merge. | «Пайплайн», «Етапи» |
 | Team | Команда | The project's tasks by who works on them: the person and the bots. | «Дошка», «Канбан» |
@@ -864,6 +865,7 @@ not decline. Tools of other servers are not translated: `server · tool`, as the
 | `ask_user` | Asking you · Питає тебе | Asked you · Спитав тебе | Could not ask you · Питання тобі не надіслано |
 | `create_task` | Proposing a task · Пропонує задачу | Proposed a task · Запропонував задачу | Could not propose a task · Задачу не запропоновано |
 | `propose_tasks` | Proposing tasks · Пропонує задачі | Proposed tasks · Запропонував задачі | Could not propose tasks · Задачі не запропоновано |
+| `goal_set` | Setting a goal · Ставить ціль | Set a goal · Поставив ціль | Could not set the goal · Ціль не поставлено |
 | `task_after` | Setting the order of tasks · Задає порядок задач | Set the order of tasks · Задав порядок задач | Could not set the order of tasks · Порядок задач не задано |
 | `add_folder` | Adding a folder · Додає теку | Added a folder · Додав теку | Could not add the folder · Теку не додано |
 | `browser_open` | Opening the page · Відкриває сторінку | Opened the page · Відкрив сторінку | Could not open the page · Сторінку не відкрито |

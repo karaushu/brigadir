@@ -6,6 +6,7 @@ import { slackUserEvents, slackUserScopes } from './slack-inbox';
 import { memoryRules } from './brigadir-memory';
 import { isUserQuestion } from './session';
 import { coordinatorIntro, coordinatorRules } from './coordinator';
+import { isGoalCard } from './goals';
 import { isOrderCard, isTasksCard } from './coordinator-work';
 import { isTodoOffer, todoOfferRule } from './todo-offer';
 
@@ -37,6 +38,7 @@ export type BrigadirCard =
 	| import('./coordinator').DecisionCard
 	| import('./coordinator-work').TasksCard
 	| import('./coordinator-work').OrderCard
+	| import('./goals').GoalCard
 	| {
 			type: 'dispatch';
 			id: string;
@@ -350,6 +352,7 @@ const cardTypes = new Set([
 	'decision',
 	'tasks',
 	'order',
+	'goal',
 ]);
 export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 	if (!record(value) || !Number.isSafeInteger(value.seq) || typeof value.at !== 'string')
@@ -393,6 +396,7 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 				(value.card.type !== 'decision' || validDecision(value.card)) &&
 				(value.card.type !== 'tasks' || isTasksCard(value.card)) &&
 				(value.card.type !== 'order' || isOrderCard(value.card)) &&
+				(value.card.type !== 'goal' || isGoalCard(value.card)) &&
 				(value.card.type !== 'todo-offer' || isTodoOffer(value.card.offer)) &&
 				(value.card.type !== 'handoff' ||
 					((value.card.answer === undefined || typeof value.card.answer === 'boolean') &&
@@ -479,7 +483,7 @@ export function brigadirChatTitle(text: string): string {
 const cut = (text: string, limit: number) =>
 	text.length > limit ? `${text.slice(0, limit)}…` : text;
 const workLines = (work: string | undefined) =>
-	work?.trim() ? [`The order and shared files:\n${work.trim()}`] : [];
+	work?.trim() ? [`Goals, the order and shared files:\n${work.trim()}`] : [];
 /** What a chat's agent is told of the tasks at most: this many open ones, then the latest completed. */
 export const taskFactsLimits = { open: 40, completed: 10, characters: 11_500 } as const;
 /** Open tasks first, so finished work never pushes the backlog out; `tasks` come newest first. */

@@ -43,6 +43,7 @@ import type { Sessions } from './sessions';
 import type { Files } from './files';
 import type { Browsers } from './browser';
 import type { LaunchQueue } from './launch-queue';
+import type { Goals } from './goals';
 import type { TaskOrder } from './task-order';
 import type { TaskArchives } from './task-archive';
 import { personMoveRefusal } from './move-worktree';
@@ -54,6 +55,8 @@ export class SidebarMenus {
 	archives?: TaskArchives;
 	/** spec/coordinator#task-order: a backlog task that starts after another one. */
 	order?: Pick<TaskOrder, 'set'>;
+	/** spec/coordinator#goals: the task's menu puts it in a goal of its project or takes it out. */
+	goals?: Pick<Goals, 'list' | 'toggle'>;
 	/** spec/notifications-slack-notes-and-schedules#schedules: whether the schedules module is on — the task menu then offers `Repeat`. */
 	schedules: () => boolean = () => false;
 	/** spec/autonomy#task-level: the global level the task menu's `As in Settings` names, and the one command that changes a task's or a project's level. */
@@ -207,6 +210,14 @@ export class SidebarMenus {
 						stored.launch ? stored.launch.scopes.some((scope) => scope.name === '.') : true
 					)
 				: null;
+		const goals: NativeMenuItem[] =
+			this.goals && !stored.crewTaskId && !isMainTree(key)
+				? (await this.goals.list(key.projectId).catch(() => [])).map((goal) => ({
+						id: `goal:${goal.id}`,
+						label: goal.title,
+						checked: goal.tasks.some((item) => item.id === key.id),
+					}))
+				: [];
 		const canContinue =
 			Boolean(task.provider) &&
 			!connected &&
@@ -242,6 +253,7 @@ export class SidebarMenus {
 				...(this.order && task.status === 'backlog' && task.after
 					? [{ id: 'unwait', label: 'Do not wait for another task' as const }]
 					: []),
+				...(goals.length ? [{ id: 'goal', label: 'Goal' as const, submenu: goals }] : []),
 				...(hands.length ? [{ id: 'hand', label: 'Hand to a bot' as const, submenu: hands }] : []),
 				...(this.labels
 					? [
@@ -295,6 +307,10 @@ export class SidebarMenus {
 		}
 		if (action?.startsWith('move:')) {
 			await this.boards!.move(key, action.slice(5) as BoardColumn);
+			return null;
+		}
+		if (action?.startsWith('goal:')) {
+			await this.goals!.toggle(key, stored.title, action.slice(5));
 			return null;
 		}
 		if (action?.startsWith('hand:')) {

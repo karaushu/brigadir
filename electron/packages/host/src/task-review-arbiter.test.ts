@@ -611,6 +611,8 @@ describe('when the arbiter cannot answer, the dispute is the person’s (spec/au
 		s.arb.resolution = { failure: 'No arbiter is available: no agent is signed in.' };
 		await disputed(s);
 		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		// The record of the return follows the document.
+		await vi.waitFor(() => expect(s.events('autonomy.returned')).not.toHaveLength(0));
 		const review = s.doc().review!;
 		expect(review.state).toBe('yours');
 		expect(review.arbiter!.failure).toBe('No arbiter is available: no agent is signed in.');
@@ -634,6 +636,8 @@ describe('when the arbiter cannot answer, the dispute is the person’s (spec/au
 		s.arb.resolveThrows = 'the app window is gone';
 		await disputed(s);
 		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		// The record of the return follows the document.
+		await vi.waitFor(() => expect(s.events('autonomy.returned')).not.toHaveLength(0));
 		const review = s.doc().review!;
 		expect(review.state).toBe('yours');
 		expect(review.arbiter!.failure!.startsWith('No arbiter is available:')).toBe(true);
@@ -670,6 +674,8 @@ describe('when the arbiter cannot answer, the dispute is the person’s (spec/au
 		s.arb.openFails = 'spawn failed';
 		await disputed(s);
 		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		// The record of the return follows the document.
+		await vi.waitFor(() => expect(s.events('autonomy.returned')).not.toHaveLength(0));
 		expect(s.doc().review!.state).toBe('yours');
 		expect(s.events('autonomy.returned')).toEqual([
 			expect.objectContaining({ point: 'codeDisputes', reason: 'arbiter-failed' }),
@@ -859,6 +865,8 @@ describe('open findings of the plan review (spec/reviews#plan-loop, spec/autonom
 		s.arb.resolution = { failure: 'No arbiter is available: no agent is signed in.' };
 		await planDisputed(s);
 		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		// The record of the return follows the document.
+		await vi.waitFor(() => expect(s.events('autonomy.returned')).not.toHaveLength(0));
 		expect(s.events('autonomy.returned')).toEqual([
 			expect.objectContaining({ point: 'planDisputes', reason: 'no-arbiter' }),
 		]);
@@ -947,6 +955,8 @@ describe('findings the arbiter could not take go to it again only after a later 
 		s.arb.resolution = { failure: 'No arbiter is available: no agent is signed in.' };
 		await disputed(s);
 		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		// The record of the return follows the document.
+		await vi.waitFor(() => expect(s.events('autonomy.returned')).not.toHaveLength(0));
 		expect(s.events('autonomy.returned')).toHaveLength(1);
 		s.arb.resolution = { agent: arbiterAgent, provider: 'codex' };
 		const resolved = s.arb.resolved;
@@ -989,6 +999,8 @@ describe('findings the arbiter could not take go to it again only after a later 
 		s.arb.resolution = { failure: 'No arbiter is available: no agent is signed in.' };
 		await disputed(s);
 		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		// The record of the return follows the document.
+		await vi.waitFor(() => expect(s.events('autonomy.returned')).not.toHaveLength(0));
 		s.arb.resolution = { agent: arbiterAgent, provider: 'codex' };
 		s.arb.answerer = 'you';
 		await s.levelChanged();
@@ -1276,6 +1288,8 @@ describe('the closure check says whether the arbiter takes the open findings (sp
 		s.arb.resolveThrows = 'the app window is gone';
 		await disputed(s);
 		await vi.waitFor(() => expect(s.doc().review!.arbiter?.state).toBe('failed'));
+		// The record of the return follows the document.
+		await vi.waitFor(() => expect(s.events('autonomy.returned')).not.toHaveLength(0));
 		await s.drain();
 		expect(s.arb.answers).toEqual(['codeDisputes']);
 		const verified = s.events('task-review.verified');

@@ -5195,7 +5195,7 @@ void app.whenReady().then(async () => {
 		uploadAttachment(owner(key), name, bytes, image, process.env.BRIGADIR_DATA_DIR)
 	);
 	handle('attachment:create', async (key, input) =>
-		new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).create(key, input)
+		new Attachments(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).create(owner(key), input)
 	);
 	// spec/remote-access-and-mobile#client-ui-seam: the image is the machine's, the clipboard is the one the person sits at.
 	handleClient('attachment:copy-image', async (client, key, id) => {

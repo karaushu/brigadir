@@ -1688,6 +1688,12 @@ export function NewTask({
 																	current.filter((item) => item.id !== id)
 																),
 															onPaste: pasteFiles,
+															onReplace: (item, next) => {
+																attachmentsRef.current = attachmentsRef.current.map((entry) =>
+																	entry.id === item.id ? next : entry
+																);
+																setAttachments(attachmentsRef.current);
+															},
 														},
 													}
 												: {})}

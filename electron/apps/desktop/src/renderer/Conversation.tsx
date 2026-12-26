@@ -91,7 +91,9 @@ import {
 	type QueuedPrompt,
 	type TurnStatus,
 	type ActivityRow,
+	attachmentToken,
 	type AgentTask,
+	type PromptAttachment,
 	type EventRecord,
 	type Locale,
 	type QuestionAnswer,
@@ -369,6 +371,19 @@ export function Conversation({
 			return { text: next, composerRevision: state.composerRevision + Number(changed) };
 		});
 		if (changed) saveDraft(next);
+	};
+	/** spec/chat#image-marks: the token and the attachment change in one step, so neither is left without the other. */
+	const replaceDrawn = (item: PromptAttachment, next: PromptAttachment) => {
+		let draft = '';
+		setTask((state) => {
+			draft = state.text.replaceAll(attachmentToken(item.id), attachmentToken(next.id));
+			return {
+				text: draft,
+				composerRevision: state.composerRevision + 1,
+				attachments: state.attachments.map((entry) => (entry.id === item.id ? next : entry)),
+			};
+		});
+		saveDraft(draft);
 	};
 	const setAnswers = (
 		value: (previous: Record<string, QuestionAnswer>) => Record<string, QuestionAnswer>
@@ -960,6 +975,7 @@ export function Conversation({
 		records: facts,
 		text,
 		setText,
+		onDrawn: replaceDrawn,
 		actions: composerActions,
 		placeholder: talking
 			? t(locale, 'Write to everyone · {names} to one only').replace(

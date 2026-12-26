@@ -220,8 +220,8 @@ export const ChatComposer = forwardRef<
 		[dropOver, setDropOver] = useState(false);
 	const workspaceTasks = useWorkspace((state) => state.workspace?.tasks),
 		workspaceProjects = useWorkspace((state) => state.workspace?.projects);
-	const latest = useRef({ holder, attachments, onNeedHolder });
-	latest.current = { holder, attachments, onNeedHolder };
+	const latest = useRef({ holder, attachments, onNeedHolder, value });
+	latest.current = { holder, attachments, onNeedHolder, value };
 	/** The holder, or the one the chat makes for its first attachment (a new Brigadir chat); null — none. */
 	const ownerNow = async () =>
 		latest.current.holder ?? (await latest.current.onNeedHolder?.().catch(() => null)) ?? null;
@@ -727,9 +727,18 @@ export const ChatComposer = forwardRef<
 	}, [value, attachments, holderId]);
 
 	// spec/composer#island: a click on a pill or a thumbnail opens the attachment.
-	const preview = useAttachmentPreview(holder ?? { chat: 'note', id: 'note-none' }, locale, [
-		...known.values(),
-	]);
+	const preview = useAttachmentPreview(
+		holder ?? { chat: 'note', id: 'note-none' },
+		locale,
+		[...known.values()],
+		(item, next) => {
+			arriving([next.id]);
+			const kept = latest.current.attachments.filter((entry) => entry.id !== item.id);
+			latest.current.attachments = [...kept, next];
+			setAttachments(latest.current.attachments);
+			onChange(latest.current.value.replaceAll(attachmentToken(item.id), attachmentToken(next.id)));
+		}
+	);
 	const sent = promptAttachmentIds(value).filter((id) => known.has(id));
 	const filled = Boolean(value.trim());
 	return (

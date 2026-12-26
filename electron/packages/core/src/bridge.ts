@@ -1323,6 +1323,9 @@ export type DesktopBridge = {
 		projectId: string,
 		commands: import('./project-commands').ProjectCommand[]
 	): Promise<Project>;
+	/** spec/search-menus-and-commands#task-ports: the first port of each task of the project that has a range, by task id. */
+	readTaskPorts(projectId: string): Promise<Record<string, number>>;
+	saveTaskPorts(projectId: string, on: boolean): Promise<Project>;
 	projectCommandMenu(state: {
 		running: boolean;
 		shown: boolean;

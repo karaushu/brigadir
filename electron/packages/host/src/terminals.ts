@@ -106,7 +106,9 @@ export class Terminals {
 		readonly fixture?: { command: string; args: string[] },
 		readonly shellAssets?: string,
 		readonly scopeName: (cwd: string) => string | undefined = () => undefined,
-		readonly colors?: (role: 'console' | 'agent') => Promise<TerminalColors>
+		readonly colors?: (role: 'console' | 'agent') => Promise<TerminalColors>,
+		/** spec/search-menus-and-commands#task-ports: brings `BRIGADIR_PORT` of the host's environment up to date. */
+		readonly ports?: () => Promise<void>
 	) {}
 	/** spec/search-menus-and-commands#project-commands: `run` starts a project command as `$SHELL -l -c`; `replace` is the tab it restarts, kept at its place in the list. */
 	private create(role: 'console' | 'agent', cwd = this.cwd, run?: CommandRunSpec, replace?: Entry) {
@@ -130,6 +132,8 @@ export class Terminals {
 					e[0] !== 'ELECTRON_RUN_AS_NODE'
 			)
 		);
+		// spec/search-menus-and-commands#task-ports: the one variable of ours that the person's commands read.
+		if (process.env.BRIGADIR_PORT) env.BRIGADIR_PORT = process.env.BRIGADIR_PORT;
 		// A new PTY has its own capabilities; launcher/log color flags do not apply.
 		delete env.NO_COLOR;
 		delete env.FORCE_COLOR;
@@ -309,6 +313,7 @@ export class Terminals {
 				...entry.info,
 				...(entry.info.role === 'console' && !entry.info.run ? { busy: this.busy(entry) } : {}),
 			}));
+		if (command.kind === 'run' || command.kind === 'create') await this.ports?.();
 		if (command.kind === 'run') {
 			const cwd = command.run.directory
 				? await safePath(this.cwd, command.run.directory)

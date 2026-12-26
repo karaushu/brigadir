@@ -3395,6 +3395,20 @@ export const ipcTable = {
 		arity: 2,
 		validate: (a) => a.length === 2 && isId(a[0]) && isProjectCommands(a[1]),
 	},
+	readTaskPorts: {
+		kind: 'invoke',
+		channel: 'commands:ports',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && isId(a[0]),
+	},
+	saveTaskPorts: {
+		kind: 'invoke',
+		channel: 'commands:save-ports',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isId(a[0]) && typeof a[1] === 'boolean',
+	},
 	projectCommandMenu: {
 		kind: 'invoke',
 		channel: 'commands:menu',

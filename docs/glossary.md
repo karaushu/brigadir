@@ -622,6 +622,7 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Session ended | Сеанс завершено | One shell in the console is a «сеанс». | «сесія» (that is the agent) |
 | Clear | Очистити | Clear the terminal buffer. | |
 | Commands | Команди | The toolbar button and search tab with project commands. | |
+| Task ports | Порти задач | The ten local ports each task with a worktree gets for its servers. | |
 | Command | Команда | A saved shell command with a name, repo, and folder. | «скрипт», «пресет» |
 | Run / Stop / Restart | Запустити / Зупинити / Перезапустити | Stop sends `SIGINT`. | |
 | Transport | Транспорт | How the task agent is driven: `GUI` or `Terminal`. | |

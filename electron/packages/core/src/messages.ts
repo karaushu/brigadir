@@ -2702,6 +2702,14 @@ const uk = {
 	'Run script': 'Запустити скрипт',
 	'Add to commands': 'Додати в команди',
 	Scripts: 'Скрипти',
+	// spec/search-menus-and-commands#task-ports
+	'Task ports': 'Порти задач',
+	'Each task in a worktree gets {count} ports of its own. Commands read the first one from {name}.':
+		'Кожна задача у worktree отримує свої {count} портів. Команди бачать перший у змінній {name}.',
+	'nothing is running': 'нічого не запущено',
+	'No tasks with ports': 'Немає задач із портами',
+	'Could not read the task ports.': 'Не вдалося прочитати порти задач.',
+	'Could not save the task ports.': 'Не вдалося зберегти порти задач.',
 	'Could not read the scripts of package.json.': 'Не вдалося прочитати скрипти package.json.',
 	'Could not run the script.': 'Не вдалося запустити скрипт.',
 	starting: 'запускається',

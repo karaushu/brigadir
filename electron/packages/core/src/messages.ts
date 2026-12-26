@@ -1951,6 +1951,12 @@ const uk = {
 	'Page console': 'Консоль сторінки',
 	Network: 'Мережа',
 	'Select node': 'Вибрати елемент',
+	// spec/browser-and-simulator#page-notes
+	'Page notes': 'Нотатки на сторінці',
+	'What to change': 'Що змінити',
+	'Select another element': 'Вибрати ще один елемент',
+	'Add page screenshot': 'Додати знімок сторінки',
+	'Could not send the page notes.': 'Не вдалося надіслати нотатки.',
 	Screenshot: 'Знімок',
 	'Web Inspector': 'Web Inspector',
 	'Agent is not running.': 'Агент не запущений.',
@@ -4365,7 +4371,6 @@ const uk = {
 	'Could not read the request details.': 'Не вдалося прочитати деталі запиту.',
 	'Could not take a page screenshot.': 'Не вдалося зробити знімок сторінки.',
 	'Could not attach the screenshot.': 'Не вдалося прикріпити знімок.',
-	'Could not attach the node.': 'Не вдалося прикріпити елемент.',
 	'Could not show the browser.': 'Не вдалося показати браузер.',
 	'Could not show the page console to the agent.': 'Не вдалося показати агенту консоль сторінки.',
 	'Could not show the network requests to the agent.': 'Не вдалося показати агенту запити мережі.',
@@ -6671,7 +6676,6 @@ const english: Partial<Record<MessageKey, string>> = {
 		'Files or staging changed. Review the changes to commit.',
 	'Could not mark {file} resolved.': 'Could not mark conflicts in {file} as resolved.',
 	'Could not switch node selection.': 'Could not toggle element selection.',
-	'Could not attach the node.': 'Could not attach the element.',
 	'Could not add the text. It is kept.': 'Could not add the text. Text saved.',
 	'Could not kill the process.': 'Could not force quit the process.',
 	'Could not filter the tree.': 'Could not filter the files.',
@@ -7457,6 +7461,19 @@ export function handedCount(locale: Locale, comments: number, threads: number): 
 	if (!threads) return commentCount(locale, comments);
 	if (!comments) return reviewThreadCount(locale, threads);
 	return `${commentCount(locale, comments)} ${locale === 'en' ? 'and' : 'й'} ${reviewThreadCount(locale, threads)}`;
+}
+/** spec/browser-and-simulator#page-notes: «Надіслати 1 нотатку», «Надіслати 3 нотатки», «Надіслати 5 нотаток» (rule 9). */
+export function sendNoteCount(locale: Locale, count: number): string {
+	const number = new Intl.NumberFormat(locale).format(count);
+	if (locale === 'en') return `Send ${number} note${count === 1 ? '' : 's'}`;
+	const word =
+		(
+			{ one: 'нотатку', few: 'нотатки', many: 'нотаток', other: 'нотатки' } as Record<
+				string,
+				string
+			>
+		)[new Intl.PluralRules('uk').select(count)] ?? 'нотаток';
+	return `Надіслати ${number} ${word}`;
 }
 /** «1 чернетка», «2 чернетки», «5 чернеток» (rule 9: four uk forms). */
 export function draftCount(locale: Locale, count: number): string {

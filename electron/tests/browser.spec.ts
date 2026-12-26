@@ -73,7 +73,12 @@ for (const transport of ['gui', 'terminal'] as const)
 					'--host-resolver-rules=MAP preview.test 127.0.0.1',
 					'--no-proxy-server',
 				],
-				env: { ...env, BRIGADIR_DATA_DIR: join(root, 'data') },
+				// Its accelerators are checked below; docs/guides/testing.md: the macOS ones on every system.
+				env: {
+					...env,
+					BRIGADIR_DATA_DIR: join(root, 'data'),
+					BRIGADIR_CHROME_PLATFORM: 'darwin',
+				},
 			});
 		let app = await launch();
 		const key = { projectId: 'project', id: 'task' };
@@ -277,21 +282,6 @@ for (const transport of ['gui', 'terminal'] as const)
 						return color;
 					})
 				);
-			await app.evaluate(({ BrowserWindow }) => {
-				const web = (
-					BrowserWindow.getAllWindows()[0]!.contentView.children[0] as Electron.WebContentsView
-				).webContents;
-				const send = web.debugger.sendCommand.bind(web.debugger);
-				(globalThis as any).highlights = [];
-				(globalThis as any).outlines = [];
-				web.debugger.sendCommand = (method, ...args) => {
-					if (['Overlay.highlightNode', 'Overlay.hideHighlight'].includes(method))
-						(globalThis as any).highlights.push(method);
-					const border = (args[0] as any)?.highlightConfig?.borderColor;
-					if (border) (globalThis as any).outlines.push(border);
-					return send(method, ...args);
-				};
-			});
 			// Drive Chromium's actual inspect-mode input path; do not synthesize its result event.
 			await app.evaluate(async ({ BrowserWindow }) => {
 				const web = (
@@ -326,34 +316,44 @@ for (const transport of ['gui', 'terminal'] as const)
 					return state.picking;
 				})
 				.toBe(false);
+			// spec/browser-and-simulator#page-notes: the pick is a note beside the page, with the same number on the element.
+			const frames = () =>
+				app.evaluate(({ BrowserWindow }) =>
+					(
+						BrowserWindow.getAllWindows()[0]!.contentView.children[0] as Electron.WebContentsView
+					).webContents.executeJavaScript('document.querySelectorAll("brigadir-page-note").length')
+				);
+			const note = page.locator('[data-page-note]');
+			await expect(note).toHaveCount(1);
+			await expect.poll(frames).toBe(1);
+			await note.getByRole('textbox').fill('Make it green');
+			// A reload keeps the note and frames its element again.
+			await panel.getByRole('button', { name: 'Reload', exact: true }).click();
+			await expect
+				.poll(() =>
+					page.evaluate((key) => window.brigadir.browserCommand(key, { kind: 'state' }), key)
+				)
+				.toMatchObject({ loading: false });
+			await expect.poll(frames).toBe(1);
+			await page.getByRole('button', { name: 'Add to message', exact: true }).click();
+			await expect(note).toHaveCount(0);
+			await expect.poll(frames).toBe(0);
 			const nodeChips = page.getByLabel('Attachments', { exact: true });
 			const nodeItem =
 				transport === 'gui'
-					? message.locator('[data-mention-pill]').filter({ hasText: 'Select element' })
-					: nodeChips.getByRole('button', { name: 'Select element', exact: true });
+					? message.locator('[data-mention-pill]').filter({ hasText: 'Page notes' })
+					: nodeChips.getByRole('button', { name: 'Page notes', exact: true });
 			await nodeItem.click({ timeout: 5000 });
-			const nodePreview = page.getByRole('dialog', { name: 'Select element', exact: true });
+			const nodePreview = page.getByRole('dialog', { name: 'Page notes', exact: true });
 			await expect(nodePreview).toContainText('#test');
+			if (transport === 'terminal') await expect(nodePreview).toContainText('Make it green');
+			else await expect(message).toContainText('Make it green');
 			await nodePreview.getByRole('button', { name: 'Close', exact: true }).click();
-			await expect
-				.poll(() => app.evaluate(() => (globalThis as any).highlights.at(-1)))
-				.toBe('Overlay.highlightNode');
-			// The inspector outline is the app's --accent (rule 4), not a colour of its own.
-			const accent = await page.locator('html').evaluate((element) => {
-				const probe = document.createElement('span');
-				probe.style.color = 'var(--accent)';
-				element.append(probe);
-				const [r, g, b] = getComputedStyle(probe)
-					.color.match(/[\d.]+/g)!
-					.map(Number);
-				probe.remove();
-				return { r, g, b, a: 1 };
-			});
-			expect(await app.evaluate(() => (globalThis as any).outlines.at(-1))).toEqual(accent);
-			await removeShown('Select element');
-			await expect
-				.poll(() => app.evaluate(() => (globalThis as any).highlights.at(-1)))
-				.toBe('Overlay.hideHighlight');
+			if (transport === 'gui') await message.fill('');
+			else {
+				await removeShown('Page notes');
+				await removeShown('Screenshot');
+			}
 			await panel.getByRole('button', { name: 'Select element', exact: true }).click();
 			await app.evaluate(async ({ BrowserWindow }) => {
 				const web = (

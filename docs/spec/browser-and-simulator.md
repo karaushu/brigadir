@@ -64,20 +64,34 @@ If the page fails to load, an error line (`role=alert`) appears under the toolba
 ### Select element: the person shows the agent
 
 - Uses Chromium's inspector overlay (`Overlay.setInspectMode searchForNode`). The node under the cursor gets a 1 px outline in the app accent (theme-aware) plus a label.
-- One click picks **one** node, attaches it to the composer and turns the mode off. Esc cancels. A mode that has to be left separately would be a trap, because the next click on the page would be a real click.
-- The chip is embedded text, `Selected browser node: {json}`, with:
+- One click picks **one** node, starts a [note](#page-notes) about it and turns the mode off. Esc cancels. A mode that has to be left separately would be a trap, because the next click on the page would be a real click.
+- What the agent gets about a node is embedded text, `Selected browser node: {json}`, with:
 
 | Field | Value |
 | --- | --- |
 | `url` | Page address |
+| `name` | What the person calls it: the accessible label, else the first line of its text, else its `alt`, placeholder or title, else `<tag>`; up to 80 characters |
 | `selector` | The first stable one of: `[data-testid=…]` → `#id` → a short CSS path (up to 5 levels) |
 | `html` | The node's `outerHTML`, cut to 400 characters. The agent can read the full subtree with a tool. |
 | `width`, `height` | Rounded box size |
 | `mode` | `Desktop` or `Mobile` |
 
 - Click coordinates are never sent, because a re-render would break them.
-- While the chip stays in the composer, the node stays outlined on the page. Removing the chip removes the outline. Up to 10 picked nodes are tracked per tab.
-- Focus moves to the composer, since the next step is to say what to do with the node.
+
+<a id="page-notes"></a>
+### Notes on the page
+
+The person marks several elements, writes a note to each and sends them all as one message.
+
+- **Place.** The first pick opens **Page notes · N** beside the page: a column of 332, under a 44 header with `Esc`. In a tab narrower than 640 it stands under the page, up to 60 % of the height. The page gives the room, nothing covers it.
+- **Card.** The number, the element's name (12 `--fg2`), the note's text and a trash button. The field grows with the text. The card in work has a 2 px accent ring, and its element a soft fill. A new card takes the caret at once.
+- **Keys.** `↩` in a note starts the next pick, `⇧↩` a new line, `⌘↩` sends. **Select another element** under the cards starts a pick too, and is pressed while one runs.
+- **Frames on the page.** Each noted element has a 2 px accent frame with the note's number. They are drawn inside the page (`brigadir-page-note`, a closed shadow root, `pointer-events: none`), follow the element as it moves, and find it again by its selector when the page renders it anew or reloads. On another address they are absent until the person comes back. A note without a frame keeps its text.
+- **Limits.** Up to 20 notes per tab; the oldest gives way. Picking the same element again goes to its note. Deleting a note renumbers the rest.
+- **Closing.** `Esc` hides the column and the frames and keeps the notes; a button with their count beside **Select element** brings them back. Notes live in memory until the app closes or they are sent.
+- **Add page screenshot** (on by default, kept until the app closes): the viewport with the numbered frames on it.
+- **Send N notes** sends one message at once: the attachment **Page notes** with the nodes, the screenshot, and a numbered list `1. <name>: <note>` in the person's words. An agent that is not running starts first; one that cannot take a message yet (it waits in the queue) leaves the notes in the composer instead. A failure keeps the notes and says **Could not send the page notes.**
+- **Add to message** puts the same into the composer's draft, to write more. In a terminal task it is the only button: the notes join the next CLI prompt.
 
 <a id="console-network"></a>
 ### Page console and Network drawer

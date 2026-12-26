@@ -723,7 +723,8 @@ export function App() {
 		>();
 	/** spec/todo-and-slack-inbox#todo-item: `Make a task` — the sheet with the to-do's title and description. */
 	const [todoSheet, setTodoSheet] = useState<
-		{ name: string; prompt: string; from?: TodoTaskSeed['from']; slack?: string } | undefined
+		| { name: string; prompt: string; from?: TodoTaskSeed['from']; slack?: string; open?: true }
+		| undefined
 	>();
 	/** spec/notifications-slack-notes-and-schedules#schedule-launch: the page edits this schedule. */
 	const [rescheduling, setRescheduling] = useState<
@@ -842,6 +843,11 @@ export function App() {
 		} catch {
 			toastError(t(locale, 'Could not read Slack.'));
 		}
+	};
+	/** spec/composer-steering-queue-and-ghost#task-question: the answer's own task; it opens once created. */
+	const questionTask = (projectId: string, seed: { name: string; prompt: string }) => {
+		showNew(projectId);
+		setTodoSheet({ ...seed, open: true });
 	};
 	const suggestionActions = {
 		todo: appearance.modules.todo,
@@ -1391,7 +1397,7 @@ export function App() {
 				/* spec/tasks#agent-created-tasks: a task from a proposal leaves you in the chat it came from; its row there opens it. */ if (
 					proposalSheet
 				) {
-				} else if (noteSheet || todoSheet) {
+				} else if (noteSheet || (todoSheet && !todoSheet.open)) {
 					// The person stays in the note or the list.
 				} else if (task.status === 'backlog') selectProject(task.projectId);
 				else useWorkspace.getState().selectTask(task.projectId, task.id);
@@ -2200,6 +2206,7 @@ export function App() {
 												locale={locale}
 												projectName={activeProject.name}
 												onRelay={() => {}}
+												onNewTask={(seed) => questionTask(activeProject.id, seed)}
 												onProposal={(proposal) => proposalTask(mainTree.task, proposal)}
 												onOpenTask={openTask}
 												onSearch={() => setSearch('search')}
@@ -2220,6 +2227,7 @@ export function App() {
 												locale={locale}
 												projectName={activeProject?.name ?? ''}
 												onRelay={() => relayTask(task)}
+												onNewTask={(seed) => questionTask(task.projectId, seed)}
 												onProposal={(proposal) => proposalTask(task, proposal)}
 												onOpenTask={openTask}
 												onSearch={() => setSearch('search')}

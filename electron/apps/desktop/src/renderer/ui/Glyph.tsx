@@ -212,6 +212,10 @@ export type GlyphName =
 	| 'send-chat-go'
 	| 'filter'
 	| 'undo'
+	| 'mark-arrow'
+	| 'mark-box'
+	| 'mark-text'
+	| 'mark-mask'
 	| 'copy'
 	| 'more'
 	| 'helmet'
@@ -3839,6 +3843,34 @@ export function Glyph({
 				</svg>
 			);
 
+		// spec/chat#image-marks: the drawing tools of the image viewer (drawn here, no source icon); the pen is `edit`.
+		case 'mark-arrow':
+			return (
+				<Line name={name} size={size}>
+					<path d="M3.5 12.5 12.5 3.5M6.3 3.5h6.2v6.2" />
+				</Line>
+			);
+		case 'mark-box':
+			return (
+				<Line name={name} size={size}>
+					<rect x="2.5" y="3.5" width="11" height="9" rx="1.8" />
+				</Line>
+			);
+		case 'mark-text':
+			return (
+				<Line name={name} size={size}>
+					<path d="M3.5 4.6v-1h9v1M8 3.6v8.8M6.3 12.4h3.4" />
+				</Line>
+			);
+		case 'mark-mask':
+			return (
+				<svg data-glyph={name} aria-hidden="true" width={size} height={size} viewBox="0 0 16 16">
+					<path
+						d="M2.5 2.5h3.67v3.67H2.5zM9.83 2.5h3.67v3.67H9.83zM6.17 6.17h3.66v3.66H6.17zM2.5 9.83h3.67v3.67H2.5zM9.83 9.83h3.67v3.67H9.83z"
+						fill="currentColor"
+					/>
+				</svg>
+			);
 		// Custom filter/undo: drawn here, no source icon.
 		case 'filter':
 			return (

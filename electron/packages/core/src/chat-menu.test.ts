@@ -10,6 +10,7 @@ const none: ChatMenuState = {
 	image: false,
 	message: false,
 	quote: false,
+	quick: false,
 };
 const ids = (state: ChatMenuState) =>
 	chatMenuItems(state).map((item) => (item ? `${item.id}${item.enabled ? '' : ' (off)'}` : '-'));
@@ -88,6 +89,7 @@ describe('chat menu (spec/chat#context-menu)', () => {
 			image: true,
 			message: true,
 			quote: true,
+			quick: true,
 		});
 		for (const item of all) if (item) expect(t('uk', item.label)).toBeTruthy();
 		expect(all.flatMap((item) => (item ? [t('uk', item.label)] : []))).toEqual([
@@ -95,6 +97,7 @@ describe('chat menu (spec/chat#context-menu)', () => {
 			'Копіювати посилання',
 			'Копіювати',
 			'Відповісти з цитатою',
+			'Швидке питання',
 			'Копіювати код',
 			'Копіювати зображення',
 			'Копіювати повідомлення',
@@ -109,6 +112,14 @@ describe('chat menu (spec/chat#context-menu)', () => {
 			'Копіювати шлях:рядок',
 			'Копіювати',
 		]);
+	});
+	it('offers a quick question about a selection after Reply with quote', () => {
+		expect(ids({ ...none, selection: true, quote: true, quick: true })).toEqual([
+			'copy',
+			'quote',
+			'quick',
+		]);
+		expect(isChatMenuState({ ...none, quick: undefined })).toBe(false);
 	});
 	it('offers Reply with quote right after Copy only in a log with a composer, on a selection', () => {
 		expect(ids({ ...none, selection: true, quote: true })).toEqual(['copy', 'quote']);

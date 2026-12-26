@@ -368,6 +368,7 @@ export function shortcutScope(command: MenuCommand): ShortcutScope {
 			'find',
 			'composerMode',
 			'composerQueue',
+			'composerQuick',
 			'review',
 			'permission',
 		].includes(command.when)
@@ -608,6 +609,7 @@ const sectionOf: Record<string, KeymapSection> = {
 	composer: 'Chat',
 	'composer-mode': 'Chat',
 	'composer-queue': 'Chat',
+	'composer-quick': 'Chat',
 	'format-bold': 'Chat',
 	'format-italic': 'Chat',
 	'format-code': 'Chat',

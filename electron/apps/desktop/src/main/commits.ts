@@ -102,7 +102,8 @@ export class Commits {
 			tooLarge: before!.tooLarge || after!.tooLarge,
 			baseLabel: item.head ? `HEAD · ${item.head.slice(0, 7)}` : 'HEAD · ∅',
 		};
-		if (file.gitlink || empty.binary || empty.tooLarge) return empty;
+		if (file.gitlink || empty.binary || empty.tooLarge)
+			return this.changes.picture(item.scope, empty);
 		const [diff, beforeSyntax, afterSyntax] = await Promise.all([
 			this.changes.compute<Pick<FileDiff, 'lines' | 'pairs' | 'tooLarge'>>({
 				before: before!.text,

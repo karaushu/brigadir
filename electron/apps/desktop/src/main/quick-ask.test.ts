@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { AgentTransport } from '@brigadir/transport';
 import { expect, it, vi } from 'vitest';
 import type { AgentEvent, QuickAskEvent } from '@brigadir/core';
+import { SessionStore } from '@brigadir/persistence';
 import { QuickAsks } from './quick-ask';
 
 /** spec/notifications-slack-notes-and-schedules#slack-agent: the answer's messages stay apart in the stream, so `ACK: …` ends its own line. */
@@ -153,6 +154,83 @@ it('forwards installation progress and the adapter cause to Slack side sessions'
 		]);
 	} finally {
 		start.mockRestore();
+		asks.closeAll();
+		await rm(root, { recursive: true, force: true });
+	}
+});
+
+/** spec/composer-steering-queue-and-ghost#task-question */
+it('asks about the whole task in a fork that may read but not write, and hands over the conversation without one', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'quick-task-')),
+		key = { projectId: 'p', id: 't' },
+		records = [
+			{ kind: 'session.started', sessionId: 'S', options: [], modes: [] },
+			{ kind: 'turn.started', text: 'Add refunds' },
+		].map((event, index) => ({
+			schemaVersion: 1,
+			seq: index + 1,
+			at: new Date(0).toISOString(),
+			event,
+		}));
+	const store = {
+		root,
+		task: async () => ({ ...key, title: 'Refunds', provider: 'claude' }),
+		releasedWorktree: async () => null,
+		projectForTask: async () => ({ path: root, name: 'p' }),
+	};
+	vi.spyOn(SessionStore, 'at').mockResolvedValue(store as unknown as SessionStore);
+	const prompts: string[] = [];
+	let forked = true;
+	const start = vi.spyOn(AgentTransport, 'start').mockImplementation(
+		async () =>
+			({
+				send: async (command: { kind: string; text?: string }) => {
+					if (command.kind === 'prompt') prompts.push(command.text!);
+				},
+				close: () => {},
+				forked,
+			}) as unknown as AgentTransport
+	);
+	const commands = vi.fn(),
+		sent: QuickAskEvent[] = [];
+	const asks = new QuickAsks({
+		dataDir: root,
+		send: (event: QuickAskEvent) => void sent.push(event),
+		provider: () => 'claude',
+		read: async () => ({ records }),
+		command: commands,
+		scopes: async () => [],
+	} as unknown as ConstructorParameters<typeof QuickAsks>[0]);
+	try {
+		await asks.askTask(key, { id: 'a', question: 'Why?', quote: 'the limit', language: 'en' });
+		const [options] = start.mock.calls.at(-1)!;
+		expect(options.forkSessionId).toBe('S');
+		expect(prompts[0]).toContain('the limit');
+		expect(prompts[0]).not.toContain('Add refunds');
+		const ask = (tool: object) =>
+			options.requestPermission!(
+				{
+					id: 'r',
+					tool: { id: 'x', ...tool } as never,
+					options: [
+						{ id: 'yes', kind: 'allow_once', name: 'Allow' },
+						{ id: 'no', kind: 'reject_once', name: 'Deny' },
+					],
+				},
+				new AbortController().signal
+			);
+		expect(await ask({ category: 'read', name: 'Read' })).toBe('yes');
+		expect(await ask({ category: 'edit', name: 'Edit' })).toBe('no');
+		await asks.followUp(key, 'a', 'And then?');
+		expect(prompts[1]).toContain('Question: And then?');
+		forked = false;
+		await asks.askTask(key, { id: 'b', question: 'Why?', quote: null, language: 'en' });
+		expect(prompts[2]).toContain('Add refunds');
+		// It only answers: no checkpoints, no journal row.
+		expect(commands).not.toHaveBeenCalled();
+		expect(sent.filter((event) => event.kind === 'done')).toHaveLength(3);
+	} finally {
+		vi.restoreAllMocks();
 		asks.closeAll();
 		await rm(root, { recursive: true, force: true });
 	}

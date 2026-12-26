@@ -139,17 +139,18 @@ Adapter behaviour as measured:
 | State | Island buttons | Send tooltip | Empty-field placeholder |
 | --- | --- | --- | --- |
 | Turn runs, steering available, field empty | `Stop` (primary) | — | `↩ send now · ⌘↩ to the queue` |
-| Turn runs, steering available, field has text | `Stop` (secondary) + `Send` (primary) | `Send now · ↩ · To the queue · ⌘↩` | — |
+| Turn runs, steering available, field has text | `Stop` (secondary) + `Send` (primary, with the chevron) | `Send now · ↩ · To the queue · ⌘↩` | — |
 | Turn runs, no steering, or the queue is not empty, paused, limited or held at the budget, or the turn was adopted | `Stop` + `Send` (aria `Add to queue`) | `Add to queue` | `↩ to the queue` |
 | Idle | `Send` | `Send` | `{send} send · {newline} new line · @ files · / commands` |
 
 - `Stop` tooltip: `Stop · ⌘.`. All shortcuts in tooltips and placeholders come from the keymap and are spelled for the platform.
 - **⌘↩** queues the message without `steer`. The menu item is **View ▸ Add to queue ⌘↩** (`composer-queue`, keymap group Chat), placed right after Stop. It is enabled only when the composer field has focus, the agent works, steering is available and there is text. ⌘↩ is also the accelerator of Submit (`review-send`), but that needs focus outside a text field or in a permission, question or comment card. `menuCommandEnabled` disables `composer-queue` whenever any Submit context is active, so the two items are never enabled together.
-- **Send menu**: right-click, a 500 ms long press, Shift+F10 or the context-menu key. It opens only when the message would steer. It is a `MenuPopover` (318 px) with a `Send` header and Esc (`ui/PopupClose`), and two items:
-  - `Send now`: "Sent at the agent's next step", `↩`.
-  - `To the queue`: "Sent after the turn ends", `⌘↩`.
+- **Send menu**: in a task's chat Send has a chevron while the field has text ([quick question](#task-question)). The chevron, a right-click on Send, a 500 ms long press, Shift+F10 or the context-menu key open the ways to send. It is a `MenuPopover` (318 px) with a `Send` header and Esc (`ui/PopupClose`). Its items:
+  - `Send now` (idle: `Send`): "Sent at the agent's next step", `↩`. Not shown while the message can only wait in the queue.
+  - `Add to queue`: "Sent after the turn ends", `⌘↩`, or `↩` without steering. Not shown while the agent is idle.
+  - `Quick question`: "The agent keeps working" (idle: "The answer stays out of the chat"), `⌥↩`.
 
-  Arrow keys move between items, Escape closes, and focus returns to Send.
+  Arrow keys move between items, Escape closes, and focus returns to the button. A composer without a task's chat has no chevron, and its menu opens only when the message would steer.
 - **Held-message row in the activity**: the person's row shows where it was sent — a 440-px bubble at the right with the text, a clock and `Waiting for the agent` (11.5, `--fg3`) and the 24-px edit and remove buttons on its line. Under a pending permission request or question, the clock and its words are amber and the text reads "Sent after you answer the request". A message sent with Enter while a plan waits for approval is not held: it answers the plan (see [Chat while the plan waits](chat-turns-plans-and-questions.md#plan-chat)). The row has 22×22 `Edit message` and `Remove message` buttons, which use the same `edit` / `close` glyphs as the deck. Edit removes the message and puts its text back in the field. Once the agent takes the message, the row becomes a normal message row.
 
 <a id="ghost"></a>
@@ -273,11 +274,33 @@ A question about selected code is answered in a popover by a separate, lightweig
 - The question and answer live in renderer memory until the window closes, keyed by task, file and lines. Pressing ⌘I again on the same lines shows the last answer with `New question`, and the popover notes `The answer stays until the window closes.` Nothing is written to disk.
 - IPC: `quick:ask`, `quick:follow-up`, `quick:stop`, `quick:close`, `quick:permission`, `quick:revert`. Events stream on `quick:event` (`started`, `text`, `tool`, `permission`, `changes`, `done`, `failed`). Request limits are in `quickAskLimits`: question 4,000; selection 60,000; surrounding text 120,000; diff 24,000; prompt 4,000; journal question 200; answer 60,000 characters.
 
+<a id="task-question"></a>
+## Quick question about the whole task
+
+A question about the task is answered in a window over its chat by a separate session, while the task's agent keeps working. Neither the question nor the answer enters the task's conversation or its journal.
+
+- **Entry.** It is offered once the task's conversation has begun, in any state of the agent, except in an archived task and while the agents of a team talk:
+  - `Quick question` in the [Send menu](#composer-during-turn) asks the composer's text;
+  - **View ▸ Quick question ⌥↩** (`composer-quick`, keymap group Chat, after Add to queue) does the same from the composer's field. With an empty field it opens the window on its own field;
+  - `Quick question` in the chat's [context menu](chat.md#context-menu) on a selection opens the window with the selected text quoted.
+- The composer's text leaves the draft when it is asked. A draft with attachments, or longer than 4,000 characters, cannot be asked. While an answer is on its way, the menu items are disabled.
+- **Window** (`TaskQuestion`, popover glass, `min(528px, chat width − 32 px)`): 12 px under the chat's top edge and 16 px from its right edge. It grows with the answer until 132 px of the chat are left over the composer, then scrolls inside. It is not modal: the chat scrolls and takes messages under it. It is kept per task while another task is on screen.
+  - Header (40 px): the accent `comment` glyph, `Quick question`, `the agent keeps working` while the task's agent works, Esc.
+  - The question is a bubble on the right, the answer Markdown on the left. Under it stand up to 6 files that the answer names as `path:line` and that exist in the task: a click opens the line in the editor. The status line, its `Stop` and the error card with `Try again` are those of the [popover](#quick-popover).
+  - The field has focus: `↩` sends, `⇧↩` makes a new line. It reads `Ask about the task`, then `Ask more`. After an error, or once the session has closed, the next question starts a new session that is told the answers above. A question asked with ⌥↩ while the window is open is a follow-up too.
+  - A 44 px footer: `The answer stays out of the chat`, `Add to the task` (puts the questions and answers into the composer, nothing is sent) and `To a new task` (opens the New task page with them as the prompt). Both close the window and are disabled until there is an answer.
+  - Esc closes the window and its session, and focus returns to the composer. The last answer is shown when the window opens again without a new quote; a question asked with ⌥↩ from the composer then starts a fresh window.
+- **Who answers.** The same session as [under a selection](#quick-session): the task's provider and model, forked from the task's session when the adapter can. Without a fork, the prompt carries the task's title and its conversation as text (`relayJournal`).
+- **It only answers.** The session is read-only: the agent runs in its manual mode, and main allows reads and commands that read and declines the rest, as for [questions from Slack](notifications-slack-notes-and-schedules.md#slack-side-commands). Nobody is asked, and no checkpoints are taken.
+- The prompt (`taskQuestionPrompt`) is in English. It asks for a short Markdown answer in the UI language, places in the code as `path:line`, no changes, and not to continue the task.
+- IPC: `quick:ask-task {id, question, quote, language}`; follow-ups, stop, close and events are those of the popover. The quote is at most 8,000 characters.
+
 <a id="later"></a>
 ## Later
 
 - Cycling through several ghost candidates when heuristics produce more than one.
 - More ghost heuristics: the most likely option of an agent's multiple-choice question; "fix the failing test" after failing tests.
+- A quick question with attachments, and from the phone.
 - A separate "quick question model" setting, if the task's model proves too slow or costly for quick questions.
 - Re-binding the steering wire counters on every steer, to close the known counter gaps.
 

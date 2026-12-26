@@ -375,10 +375,21 @@ A code-lines pill (`Progress.tsx:61-68 · new` from a diff, `src/a.ts:12-20` fro
 - An image that fails shows the card `The image could not be opened` with `The attachment file is gone from the task data or has changed.`
 - `Esc` closes and returns focus to the tile. Text attachments open in `DocumentDialog`, closed by `Esc` (`ui/PopupClose`).
 
+<a id="image-marks"></a>
+### Drawing on an image
+
+- An image that is not sent yet — in a composer, on the New task page, on the CLI shelf — opens in the viewer with a drawing bar under it: **Pencil**, **Arrow**, **Frame**, **Text**, **Hide an area**; the pens red, yellow and blue (`--mark-*`, one value in both themes); **Undo** (`⌘Z`); **Add to message**. A sent image is only looked at.
+- Marks can lie beside the image: the whole stage is the surface. Lines are 4 px and text is 18 px on the screen at any reduction of the image. The bar is a card, radius 14, controls L; the tool and the pen stay as last used until the app closes.
+- An arrow follows the hand: straight, or one curve when the drag clearly went round. A press without a drag draws nothing, except a dot of the pencil.
+- Text: a click opens the field in place; `↩` or a click elsewhere puts the text on the image, `⇧↩` starts a new line, `Esc` drops it and leaves the viewer open.
+- **Hide an area** covers a part of the image with coarse squares, about half of the area high and at least 16 image pixels, so text under them cannot be read back. It is made from the image itself when the drawing is saved: the hidden pixels are not in the file the agent gets.
+- **Add to message** draws the marks into a new PNG, which takes the place of the image in the text; the agent gets only the drawing. Marks beside the image widen the PNG on the window's color. All images of the message with marks are saved at once. A PNG over the [limits](composer.md#attachments) is scaled down until it fits.
+- Closing the viewer keeps the marks: the image opens with them again until the app closes. If the save fails, **Could not save the drawing.** stands over the bar and the marks stay.
+
 <a id="context-menu"></a>
 ## Context menu
 
-Right click (or `Ctrl`+click) in the log opens a native menu built in main (`chat:menu`, `isChatMenuState` validates a 7-key state). Items come from `chatMenuItems` (core) and appear only for the target under the click, in groups separated by separators; an all-disabled menu is not shown.
+Right click (or `Ctrl`+click) in the log opens a native menu built in main (`chat:menu`, `isChatMenuState` validates an 8-key state). Items come from `chatMenuItems` (core) and appear only for the target under the click, in groups separated by separators; an all-disabled menu is not shown.
 
 | Target | Items |
 | --- | --- |
@@ -386,12 +397,13 @@ Right click (or `Ctrl`+click) in the log opens a native menu built in main (`cha
 | PR link of the project | `Open in the PR panel`, `Open in system browser`, `Copy link` |
 | File link | `Open in editor`, `Copy relative path`, `Copy path:line` (only when the link has a line) |
 | Folder link | `Show in Files`, `Copy relative path` |
-| Always | `Copy` (`CmdOrCtrl+C`, system copy role with formatting; disabled without a selection); in a task's chat also `Reply with quote` (disabled without a selection) |
+| Always | `Copy` (`CmdOrCtrl+C`, system copy role with formatting; disabled without a selection); in a task's chat also `Reply with quote` and `Quick question` (disabled without a selection) |
 | Code block (incl. header) | `Copy code` |
 | Image tile | `Copy image` (the full image, `attachment:copy-image`) |
 | A message | `Copy message` |
 
 - `Reply with quote` puts the selected text at the end of the composer's draft as a Markdown quote (`> ` on every line with its indentation, an empty line inside as `>`, blank lines around it dropped), a blank line after the text already there, and leaves the caret on the line under it with the composer focused; nothing is sent.
+- `Quick question` opens the [quick question](composer-steering-queue-and-ghost.md#task-question) window with the selected text quoted. It is there once the task's conversation has begun.
 - `Copy message` copies one message whole: an agent answer's Markdown source (all its blocks), the person's message (also a held one) with attachments as display text, a thought's text, a subagent's answer.
 - A right press inside the selection keeps it; outside clears it. The macOS select-word-on-right-click is undone, so `Copy` copies what the person selected.
 - Inputs in the log, tool terminals, CodeMirror and surfaces with their own menu (tool diff) keep their own right click.

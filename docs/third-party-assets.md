@@ -134,6 +134,9 @@ Not third-party, listed so it is not mistaken for vendored files:
 - The `bots` glyph (a robot in a hard hat) in `apps/desktop/src/renderer/ui/Glyph.tsx` is drawn for
   [Bots](spec/bots.md#section) in the same style.
 
+- The `mark-arrow`, `mark-box`, `mark-text` and `mark-mask` glyphs are drawn for
+  [drawing on an image](spec/chat.md#image-marks) in the same style.
+
 ## Adding an asset
 
 - Copy files unchanged where possible, record the package, version and source in the folder's README, and put the

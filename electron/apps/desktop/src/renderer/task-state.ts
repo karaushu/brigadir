@@ -37,6 +37,7 @@ import { keepCommitDiff, type CommitDiffEntry } from './commit-diffs';
 import { readSessionState } from './session-read';
 import { opensEditor, type PanelTab } from './panel-visibility';
 import { draftsOf, trackSurface, untrackSurface } from './task-surface';
+import type { ImageView } from './ImageDiff';
 import type { RowsPosition } from './ui/Rows';
 import { useLayoutEffect, useMemo, useReducer, useRef, useSyncExternalStore } from 'react';
 import { createStore } from 'zustand';
@@ -219,6 +220,7 @@ export type TaskState = DocumentTabs & {
 	/** spec/editor#markdown-views: the view of each Markdown editor tab (none: a new tab, Preview) and the diff's rendered view, one per task like `wrap`. */
 	markdownViews: Map<string, MarkdownView>;
 	diffPreview: boolean;
+	/** spec/diff-and-review#image-diff: how a changed picture is compared, one per task like the diff layout. */ imageView: ImageView;
 	composerLoaded: boolean;
 	composerRevision: number;
 	focusComposer: boolean;
@@ -423,6 +425,7 @@ function makeState(task: AgentTask) {
 		wrap: true,
 		markdownViews: new Map(),
 		diffPreview: false,
+		imageView: 'sides',
 		text: task.prompt ?? '',
 		answers: {},
 		historyLoaded: false,

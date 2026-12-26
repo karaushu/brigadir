@@ -59,6 +59,8 @@ export function isProjectReviewNotes(value: unknown): value is ProjectReviewNote
 }
 export type Project = {
 	commands?: ProjectCommand[];
+	/** spec/search-menus-and-commands#task-ports: absent means on. */
+	taskPorts?: false;
 	/** spec/pull-requests-and-ci#review-notes: absent — none. */
 	reviewNotes?: ProjectReviewNotes;
 	simulator?: ProjectSimulator;
@@ -287,6 +289,7 @@ export function isProject(value: unknown): value is Project {
 		(value.formatter === undefined ||
 			projectFormatters.includes(value.formatter as ProjectFormatter)) &&
 		(value.commands === undefined || isProjectCommands(value.commands)) &&
+		(value.taskPorts === undefined || value.taskPorts === false) &&
 		(value.reviewNotes === undefined || isProjectReviewNotes(value.reviewNotes)) &&
 		(value.simulator === undefined || isProjectSimulator(value.simulator)) &&
 		(value.icon === undefined || isProjectIcon(value.icon)) &&

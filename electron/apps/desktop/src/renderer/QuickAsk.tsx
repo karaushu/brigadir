@@ -273,7 +273,10 @@ export function QuickAskPopover({
 		// it away to read the code.
 		let follow = true;
 		const scrolled = () => {
-			follow = node.getBoundingClientRect().bottom <= view.getBoundingClientRect().bottom + 24;
+			const foot = node.getBoundingClientRect().bottom,
+				seen = view.getBoundingClientRect();
+			// Below the view or above it: the person reads other code.
+			follow = foot > seen.top && foot <= seen.bottom + 24;
 		};
 		const observer = new ResizeObserver(() => {
 			if (follow) node.scrollIntoView({ block: 'nearest' });

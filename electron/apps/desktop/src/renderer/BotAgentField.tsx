@@ -21,12 +21,14 @@ export function BotAgentField({
 	value,
 	disabled = false,
 	filled = false,
+	inherits = true,
 	onChange,
 }: {
 	locale: Locale;
 	value: HelperRun | null;
 	disabled?: boolean;
 	filled?: boolean;
+	/** Offers `Same as Default agent`; without it the agent is always named. */ inherits?: boolean;
 	onChange(next: HelperRun | null): void;
 }) {
 	const helper = useHelperSettings(),
@@ -38,10 +40,11 @@ export function BotAgentField({
 		modelOption = catalog ? selectOption(catalog.options, 'model') : undefined,
 		modelName =
 			value &&
-			modelDisplayName(
+			(modelDisplayName(
 				modelOption?.choices.find((choice) => choice.value === value.model)?.name ?? value.model,
 				value.provider
-			);
+			) ||
+				providerName[value.provider]);
 	const efforts = value ? helperEfforts(catalog, value.model) : [],
 		ownLevel = value
 			? selectOption(catalog?.byModel?.[value.model] ?? catalog?.options ?? [], 'effort')?.value
@@ -80,12 +83,14 @@ export function BotAgentField({
 		title: t(locale, 'Agent'),
 		side: 'bottom',
 		narrow: false,
-		inherit: {
-			label: sameAs,
-			detail: providerName[defaultProvider],
-			active: !value,
-			onChoose: () => onChange(null),
-		},
+		inherit: inherits
+			? {
+					label: sameAs,
+					detail: providerName[defaultProvider],
+					active: !value,
+					onChoose: () => onChange(null),
+				}
+			: undefined,
 		onChoose: (provider: AgentProviderId, model: string) => {
 			const levels = helperEfforts(catalogs[provider], model);
 			onChange({

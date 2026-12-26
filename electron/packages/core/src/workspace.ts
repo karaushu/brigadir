@@ -1,4 +1,5 @@
 import { isTaskAfter } from './coordinator-work';
+import { isTaskTeam } from './team';
 import { isTaskOwnTokens, isTokenBudget, isTokenHold } from './task-tokens';
 import { isRateReset } from './rate-limit';
 import { isTaskArchive, type TaskArchive } from './archive';
@@ -222,6 +223,8 @@ export type AgentTask = {
 	agentOptions?: AgentOption[];
 	launchOptions?: { id: string; value: string | boolean }[];
 	hasStarted?: boolean;
+	/** spec/team: the agents who work on the task together; absent or null — one agent. */ team?:
+		import('./team').TaskTeam | null;
 	/** spec/tasks#backlog-edit: a backlog task's attachments, sent with its first prompt. */ attachments?: PromptAttachment[];
 	activitySeq?: number;
 	hasUnread?: boolean;
@@ -362,6 +365,7 @@ export function isAgentTask(value: unknown): value is AgentTask {
 			(Array.isArray(value.blockedBy) &&
 				value.blockedBy.length <= 512 &&
 				value.blockedBy.every(isTaskKey))) &&
+		(value.team === undefined || value.team === null || isTaskTeam(value.team)) &&
 		(value.after === undefined || value.after === null || isTaskAfter(value.after)) &&
 		(value.scopeNames === undefined ||
 			(Array.isArray(value.scopeNames) &&

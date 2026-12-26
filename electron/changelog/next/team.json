@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "agents",
+	"en": {
+		"title": "Several agents on one task",
+		"text": "Add agents or a whole crew to a task: they argue, agree on one plan, one writes and the rest check. You decide what they leave open."
+	},
+	"uk": {
+		"title": "Кілька агентів над однією задачею",
+		"text": "Додай до задачі агентів або цілу бригаду: вони сперечаються, узгоджують план, один пише, решта перевіряє. Спірне вирішуєш ти."
+	}
+}

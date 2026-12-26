@@ -61,6 +61,7 @@ import {
 	SplitButton,
 	Switch,
 } from './ui/Controls';
+import { SheetTeam, type NamedPick } from './TeamMenu';
 import { ComposerBar, ComposerDropZone, ComposerIsland } from './ui/ComposerIsland';
 import { PopupClose } from './ui/PopupClose';
 import { ProjectIcon } from './ui/ProjectIcon';
@@ -472,6 +473,16 @@ export function NewTask({
 			projectGit !== null ? !projectGit : !!launch && !hasGit,
 		/** spec/tasks#backlog-edit: a prepared task's launch settings are locked; the host's move into a worktree covers its level at
 		 *  run time (spec/autonomy#worktree). */ launchFixed = !!editing && launchLocked(editing);
+	const [team, setTeam] = useState<NamedPick[]>([]),
+		/** spec/team#adding: one agent in its own chat takes others; a crew, a checker, a schedule and an edited task do not. */
+		teamShown =
+			!brigadir &&
+			!relay &&
+			!scheduling &&
+			!rescheduling &&
+			!editing &&
+			!checking &&
+			sheetTransport === 'gui';
 	// spec/autonomy#worktree: a level whose pull request is the agent's runs in a worktree (one rule with the host, `autonomyNeedsWorktree`).
 	const levelNeedsWorktree = (level: AutonomyLevel | null) =>
 		autonomyNeedsWorktree(level ?? globalAutonomy.level, globalAutonomy.custom);
@@ -925,6 +936,8 @@ export function NewTask({
 				...(choices.length ? { options: choices } : {}),
 				...(!editing && ids.length ? { attachments: ids, draftId: draftId.current } : {}),
 				// spec/tasks#sheet-role: a new task names its role; the edit says what it is now, unless its template is gone.
+				// spec/team#adding
+				...(teamShown && team.length ? { team: team.map((item) => item.pick) } : {}),
 				...(canRole && (editing ? !goneRole : chosenRole) ? { role: chosenRole } : {}),
 				// spec/autonomy#task-level: a new task names its own level; an edit sends it only when it changed.
 				...(autonomyShown && (editing ? autonomy !== (editing.autonomy ?? null) : autonomy !== null)
@@ -1741,6 +1754,15 @@ export function NewTask({
 												</div>
 											</Popover>
 										</div>
+									)}
+									{teamShown && (
+										<SheetTeam
+											picks={team}
+											locale={locale}
+											beside={provider}
+											disabled={busy || !ready}
+											onChange={setTeam}
+										/>
 									)}
 									<ComposerBar
 										attach={

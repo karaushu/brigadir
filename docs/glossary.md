@@ -225,6 +225,10 @@ Names" category of STE.
 | Project view | Вигляд проєкту | `Coordinator`, `Route` or `Team`. | |
 | Coordinator | Координатор | The agent that knows a project's tasks and its permanent chat; it assigns work and never writes code. | «Бригадир» (Brigadir itself or a crew's foreman), «Менеджер» |
 | Goal | Ціль | Several tasks of a project under one name and due date, with their progress. | «Мета», «Епік», «Віха» |
+| Shared plan | Спільний план | What the agents of one task agreed on before one of them writes the code. | «Консенсус-план» |
+| Proposal (agent) | Пропозиція | How one agent of a task would do it, before the argument. | «Пропозал» |
+| Round | Раунд | One exchange of the argument about the shared plan. | «Ітерація» |
+| Add agent | Додати агента | One more agent, or a whole saved crew, on the same task. | |
 | Now | Зараз | The coordinator's list: what waits for the person, runs, is next and was completed today. | «Статус» |
 | Route | Маршрут | The project's tasks by stage: plan, work, review, PR and CI, merge. | «Пайплайн», «Етапи» |
 | Team | Команда | The project's tasks by who works on them: the person and the bots. | «Дошка», «Канбан» |

@@ -867,6 +867,10 @@ The pull requests of every project in the computer's [queue](pull-requests-and-c
 - **The header** has the title, the task's state and the project, and at the right `Changes` (when the task has any) and the task menu.
 - **New task** is a page over the screen: the project in its header, the text over the whole width, then `Model` (the provider's catalogue) and `Effort` as rows with what is chosen, each opening the phone's own picker, and `Start` at the foot. `Start` calls `createTask` with the project's last launch parameters (`readLaunchSettings`).
 
+<a id="phone-team"></a>
+
+A task with several agents shows their conversation and takes the person's decision: [Several agents on one task](team.md#phone).
+
 <a id="phone-task-tools"></a>
 
 ### Changes, PR, files and terminal

@@ -29,7 +29,8 @@ files link here.
 
 One reviewer per review by default, resolved when the review starts. No knowledge about agents is coded in
 ([Agents and providers](agents-and-providers.md#providers)): the rule reads only the settings, the sign-in state and each
-provider's own option catalog.
+provider's own option catalog. The code of a task with [several agents](team.md#review) is read by those of them that do not write; the
+rules below are for every other review.
 
 1. **The setting**, when set: Settings ▸ Agents ▸ Customize per action ▸ `Reviews` — `Plan review` (action
    `planReview`) for the plan, `Code reviews` (action `taskReview`) for mid-task and before-PR reviews. The menu

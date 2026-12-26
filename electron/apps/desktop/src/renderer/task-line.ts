@@ -8,6 +8,7 @@ import {
 	mcpActivityTitle,
 	stopCard,
 	stopCardText,
+	teamNamesText,
 	t,
 	type AgentTask,
 	type Locale,
@@ -31,6 +32,12 @@ export function taskActivityText(locale: Locale, task: AgentTask): string {
 	// spec/coordinator#task-order
 	if (task.status === 'backlog' && task.after)
 		return t(locale, 'After «{title}»').replace('{title}', () => task.after!.title);
+	// spec/team#talk
+	if (task.team?.stage === 'yours') return t(locale, 'The agents wait for your decision');
+	if (task.team?.stage === 'talk')
+		return t(locale, '{names} agree on a plan').replace('{names}', () =>
+			teamNamesText(locale, task.team!.members)
+		);
 	return activity?.kind === 'permission' && activity.title === browserShowCard.title
 		? `${t(locale, 'Permission')} · ${t(locale, browserShowCard.title)}`
 		: activity?.kind === 'review'

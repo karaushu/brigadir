@@ -526,6 +526,7 @@ export class SessionStore {
 				| 'preparation'
 				| 'blockedBy'
 				| 'after'
+				| 'team'
 				| 'attachments'
 				| 'background'
 				| 'startedBy'

@@ -18,6 +18,7 @@ import {
 	type SessionSnapshot,
 	type TaskKey,
 	type AgentTask,
+	teamTalking,
 } from '@brigadir/core';
 import {
 	atomicJson,
@@ -198,6 +199,8 @@ export class Sessions {
 		const workspace = await readWorkspace(this.dataDir ? { dataDir: this.dataDir } : {});
 		await Promise.all(
 			workspace.tasks.map(async (task) => {
+				// spec/team#talk: the talk goes on without the task's own host.
+				if (teamTalking(task.team)) return;
 				if (!task.provider || !['working', 'needs-you', 'rate-limited'].includes(task.status))
 					return;
 				try {

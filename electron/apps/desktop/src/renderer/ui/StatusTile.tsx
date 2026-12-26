@@ -2,7 +2,8 @@ import type { ReactNode } from 'react';
 import { Glyph, type GlyphName } from './Glyph';
 import s from './StatusTile.module.css';
 /** spec/appearance#status-tile: what a card or a row is about, at its left end — the glyph on the soft colour of its state or kind. */
-export type StatusTone = 'accent' | 'amber' | 'neutral' | 'green' | 'red' | 'purple' | 'teal';
+export type StatusTone =
+	'accent' | 'amber' | 'neutral' | 'green' | 'red' | 'purple' | 'teal' | 'claude';
 const glyphSizes = { l: 18, m: 15, s: 14, xs: 12 } as const;
 export function StatusTile({
 	glyph,

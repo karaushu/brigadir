@@ -75,6 +75,7 @@ import { isSlackConversationKey, isSlackInboxTarget, isSlackUserId } from './sla
 import { isSlackRowMenu } from './slack-menu';
 import { isNudgeAsk, isNudgeLogins, nudgeTextLimit } from './pr-nudge';
 import type { TaskSheet } from './bridge';
+import { isTeamCommand, isTeamPick, teamLimits } from './team';
 import { isLaunchInput } from './launch';
 import { isTaskSurface, isSurfaceDraft } from './surface';
 import { isSurfaceLayout } from './layout';
@@ -254,8 +255,13 @@ const isSheet = (value: unknown) =>
 				key === 'attachments' ||
 				key === 'draftId' ||
 				key === 'role' ||
-				key === 'autonomy'
+				key === 'autonomy' ||
+				key === 'team'
 		) &&
+		(value.team === undefined ||
+			(Array.isArray(value.team) &&
+				value.team.length < teamLimits.members &&
+				value.team.every(isTeamPick))) &&
 		(value.autonomy === undefined || value.autonomy === null || isAutonomyLevel(value.autonomy)) &&
 		(value.role === undefined || value.role === null || isId(value.role)) &&
 		(value.name === undefined || isTaskTitle(value.name)) &&
@@ -764,6 +770,22 @@ export const ipcTable = {
 		arity: 1,
 		validate: (a) => a.length === 1 && (a[0] === '*' || isId(a[0])),
 	},
+	// spec/team
+	readTeam: {
+		kind: 'invoke',
+		channel: 'team:read',
+		class: 'remote',
+		arity: 1,
+		validate: (a) => a.length === 1 && isTaskKey(a[0]),
+	},
+	teamCommand: {
+		kind: 'invoke',
+		channel: 'team:command',
+		class: 'remote',
+		arity: 2,
+		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isTeamCommand(a[1]),
+	},
+	onTeamChanged: { kind: 'subscribe', channel: 'team:changed', class: 'remote' },
 	// spec/coordinator#goals
 	closeGoal: {
 		kind: 'invoke',

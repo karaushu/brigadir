@@ -73,6 +73,8 @@ export type TaskSheet = {
 	options?: { id: string; value: string }[];
 	attachments?: string[];
 	draftId?: string;
+	/** spec/team#adding: the agents beside the one of the sheet. */
+	team?: import('./team').TeamPick[];
 	/** spec/tasks#sheet-role: the id of the agent template the solo agent works as; null — no role. */
 	role?: string | null;
 	/** spec/autonomy#task-level: the sheet's `Autonomy`; null or absent — `As in Settings`. */
@@ -329,6 +331,11 @@ export type DesktopBridge = {
 	): Promise<import('./coordinator-summary').CoordinatorLook | null>;
 	/** spec/coordinator#shared-files, spec/coordinator#decided-itself: of one project, or `*`. */
 	readCoordinatorWork(scope: string): Promise<import('./coordinator-work').CoordinatorWork>;
+	/** spec/team: the talks of a task's agents, the latest last. */
+	readTeam(key: TaskKey): Promise<import('./team').TeamTalk[]>;
+	/** spec/team: who takes part, the person's words and decisions. */
+	teamCommand(key: TaskKey, command: import('./team').TeamCommand): Promise<void>;
+	onTeamChanged(listener: (key: TaskKey) => void): () => void;
 	/** spec/coordinator#goals: closes a goal, or opens a closed one again (`Undo`). */
 	closeGoal(id: string, closed: boolean): Promise<void>;
 	/** A project whose goals changed. */

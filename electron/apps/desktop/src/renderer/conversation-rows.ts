@@ -15,6 +15,8 @@ import {
 	type AutonomyLevel,
 	type SubagentRow,
 	type SubagentView,
+	type AgentTask,
+	type TeamTalk,
 	type TurnStatus,
 } from '@brigadir/core';
 import { markdown, type MarkdownTokens } from './markdown';
@@ -46,6 +48,8 @@ export type DisplayRow =
 	| { id: string; kind: 'turnStatus'; status: TurnStatus }
 	/** spec/settings-modules-and-onboarding#memory-notices: a fact the memory pass kept from this turn; the computer's log only. */
 	| { id: string; kind: 'memory'; entry: MemoryEntry }
+	/** spec/team#talk: what the task's agents said to each other; `last` — nothing in the log came after it. */
+	| { id: string; kind: 'team'; talk: TeamTalk; last: boolean }
 	/** spec/autonomy#task-level: the first row of a task with its own level. */
 	| { id: string; kind: 'autonomyStart'; level: AutonomyLevel }
 	/** spec/chat#day-lines: the line over the first row of another day. */
@@ -61,6 +65,8 @@ export function rowMoment(row: DisplayRow): string | number | undefined {
 			return row.items[0]?.startedAt;
 		case 'subagentBlock':
 			return row.row.startedAt;
+		case 'team':
+			return row.talk.startedAt;
 		case 'event':
 			// Its row stays where the plan first came and takes the record of the latest change.
 			return ['plan.changed', 'plan.document'].includes(row.record.event.kind)
@@ -69,6 +75,47 @@ export function rowMoment(row: DisplayRow): string | number | undefined {
 		default:
 			return undefined;
 	}
+}
+/**
+ * spec/team#talk: each talk stands by the turn it led to: under the task's text for a new task, over the message for a task that had worked;
+ * without a turn yet, at the end. Until the writer starts, the task's text stands over the talk.
+ */
+export function withTeamTalks(
+	rows: readonly DisplayRow[],
+	talks: readonly TeamTalk[],
+	task: Pick<AgentTask, 'prompt' | 'attachments'>
+): DisplayRow[] {
+	const out = [...rows];
+	const prompt = (row: DisplayRow) => row.kind === 'message' && row.role === 'user';
+	talks.forEach((talk, index) => {
+		const began = Date.parse(talk.startedAt),
+			turn = out.findIndex(
+				(row) =>
+					row.kind === 'message' &&
+					row.role === 'user' &&
+					(talk.attachment
+						? !!row.attachments?.some((item) => item.id === talk.attachment)
+						: row.startedAt >= began)
+			);
+		const row: DisplayRow = {
+			id: `team-${talk.id}`,
+			kind: 'team',
+			talk,
+			last: turn < 0 && index === talks.length - 1,
+		};
+		if (turn < 0) out.push(row);
+		else out.splice(talk.joined ? turn : turn + 1, 0, row);
+	});
+	if (talks.length && task.prompt && !out.some(prompt))
+		out.unshift({
+			id: 'team-prompt',
+			kind: 'message',
+			role: 'user',
+			text: task.prompt,
+			startedAt: Date.parse(talks[0]!.startedAt),
+			...(task.attachments?.length ? { attachments: task.attachments } : {}),
+		});
+	return out;
 }
 export type MarkdownRow = Extract<DisplayRow, { kind: 'markdown' }>;
 /** Parsed answers by message id: a streamed delta re-parses only the message it grew (perf review CHAT-01). */

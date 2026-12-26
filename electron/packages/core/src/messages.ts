@@ -3184,6 +3184,56 @@ const uk = {
 	'Proposing tasks': 'Пропонує задачі',
 	'Proposed tasks': 'Запропонував задачі',
 	'Could not propose tasks': 'Задачі не запропоновано',
+	// spec/team
+	'Shared plan': 'Спільний план',
+	'Go on by the shared plan.': 'Продовжуй за спільним планом.',
+	'Agreed on {n} of {total}': 'Погодили {n} з {total}',
+	'The agents did not agree': 'Агенти не домовились',
+	'Conversation of the agents': 'Розмова агентів',
+	'proposal (team)': 'пропозиція',
+	'Reading the project and writing': 'Читає проєкт і пише',
+	'No proposal': 'Без пропозиції',
+	'Whole proposal': 'Уся пропозиція',
+	'In short': 'Коротко',
+	'to {name}': 'для {name}',
+	'Let them decide': 'Хай домовляться самі',
+	'{names} agreed on a plan': '{names} узгодили план',
+	'The conversation of {names} was stopped': 'Розмову {names} зупинено',
+	'The agents begin when {name} finishes its turn.': 'Агенти почнуть, коли {name} закінчить хід.',
+	'{name} dropped out': '{name} далі не бере участі',
+	'Answering now: {names}': 'Зараз відповідають: {names}',
+	'The plan so far': 'План на зараз',
+	'The agents could not agree on a plan': 'Агенти не змогли узгодити план',
+	'The conversation is stopped': 'Розмову агентів зупинено',
+	'Start without a shared plan': 'Почати без спільного плану',
+	Proposals: 'Пропозиції',
+	'up to {n} rounds': 'до {n} раундів',
+	'your decision': 'вирішуєш ти',
+	'round {n} of {total}': 'раунд {n} із {total}',
+	'{name} writes': 'пише {name}',
+	'Check (step)': 'Перевірка',
+	'by {names}': 'перевіряє {names}',
+	'by {names} (several)': 'перевіряють {names}',
+	'Steps of the work': 'Кроки роботи',
+	'{names} agree on a plan': '{names} узгоджують план',
+	'{names} and {n} more': '{names} і ще {n}',
+	'{a} and {b}': '{a} і {b}',
+	'The agents wait for your decision': 'Агенти чекають на твоє рішення',
+	'Write to everyone · {names} to one only': 'Напиши всім · {names} лише одному',
+	'{a} or {b}': '{a} або {b}',
+	'Agents of the task': 'Агенти задачі',
+	'Writes the code': 'Пише код',
+	'Let it write': 'Хай пише',
+	'Remove {name}': 'Прибрати {name}',
+	'One writes the code, the others agree on the plan with it and check the work. Each of them spends tokens.':
+		'Один пише код, решта узгоджує з ним план і перевіряє роботу. Кожен витрачає токени.',
+	'Whole crew': 'Уся бригада',
+	'The new agent reads the chat and the changes first.':
+		'Новий агент спершу прочитає розмову і зміни.',
+	'Could not change the agents of the task.': 'Не вдалося змінити агентів задачі.',
+	'Could not send your word to the agents.': 'Не вдалося передати це агентам.',
+	'The agents did not agree. Decide what they left open.':
+		'Агенти не домовились. Виріши те, що вони лишили відкритим.',
 	// spec/coordinator#goals
 	Goal: 'Ціль',
 	'Goal «{title}»': 'Ціль «{title}»',
@@ -6699,6 +6749,9 @@ const english: Partial<Record<MessageKey, string>> = {
 	'Undo (Slack)': 'Undo',
 	'To (message)': 'To',
 	'Undo (toast)': 'Undo',
+	'proposal (team)': 'proposal',
+	'Check (step)': 'Check',
+	'by {names} (several)': 'by {names}',
 	'Undo (memory)': 'Undo',
 	'Edit (memory)': 'Edit',
 	'Edited (message)': 'Edited',
@@ -6893,6 +6946,42 @@ export function slackInboxCount(
 	const number = new Intl.NumberFormat(locale).format(count),
 		word = forms[form] ?? forms.other;
 	return { number, word, text: `${number} ${word}` };
+}
+/** spec/team#decision: «Agreed on 3 of 4», or that nothing is agreed yet. */
+export function agreedPoints(locale: Locale, settled: number, total: number): string {
+	return settled
+		? t(locale, 'Agreed on {n} of {total}')
+				.replace('{n}', String(settled))
+				.replace('{total}', String(total))
+		: t(locale, 'The agents did not agree');
+}
+/** spec/team#decision: how many questions the person decides; four forms for uk (rule 9). */
+export function pointsLeft(locale: Locale, count: number): string {
+	const form = new Intl.PluralRules(locale).select(count),
+		number = new Intl.NumberFormat(locale).format(count);
+	if (locale === 'uk') {
+		const forms = { one: 'питання', few: 'питання', many: 'питань', other: 'питання' };
+		return `${number} ${forms[form as keyof typeof forms] ?? forms.other} вирішуєш ти`;
+	}
+	return `${number} ${count === 1 ? 'question' : 'questions'} for you to decide`;
+}
+/** spec/team#talk: «Claude and Codex», «Claude, Codex and 2 more»; `or` joins two with «or». */
+export function teamNamesText(
+	locale: Locale,
+	members: readonly { name: string }[],
+	or = false
+): string {
+	const names = members.slice(0, 2).map((member) => member.name),
+		more = members.length - names.length;
+	if (more > 0)
+		return t(locale, '{names} and {n} more')
+			.replace('{names}', () => names.join(', '))
+			.replace('{n}', String(more));
+	return names.length < 2
+		? (names[0] ?? '')
+		: t(locale, or ? '{a} or {b}' : '{a} and {b}')
+				.replace('{a}', () => names[0]!)
+				.replace('{b}', () => names[1]!);
 }
 /** spec/pull-requests-and-ci#review-launch: «3 lines» of the project review notes; four forms for uk (rule 9). */
 export function noteLineCount(locale: Locale, count: number): string {

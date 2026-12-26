@@ -200,6 +200,8 @@ Every surface over the window — menus and popovers (`--shadow-menu`), modals a
 floating panels (`--shadow-float`) — lifts with `--pop-shadow`; `--card-shadow` (`--lift`) is a card in the log or a
 floating card, `--comp-shadow` the composer island, `--glass-shadow` a glass strip, `--cap-shadow` the toolbar capsule (none: it is flat);
 `--viewer-image-shadow` and `--viewer-arrow-shadow` lift the picture and the round arrows of the image viewer.
+`--mark-red` (`#ff3b30`), `--mark-yellow` (`#ffcc00`) and `--mark-blue` (`#0a84ff`) are the pens of the viewer's
+[drawing](spec/chat.md#image-marks); they have one value in both themes, because the drawing goes to the agent.
 
 ## Typography
 

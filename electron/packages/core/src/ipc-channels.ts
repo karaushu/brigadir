@@ -3180,7 +3180,7 @@ export const ipcTable = {
 		channel: 'attachment:create',
 		class: 'remote',
 		arity: 2,
-		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isAttachmentInput(a[1]),
+		validate: (a) => a.length === 2 && isAttachmentHolder(a[0]) && isAttachmentInput(a[1]),
 	},
 	pasteAttachment: {
 		kind: 'invoke',

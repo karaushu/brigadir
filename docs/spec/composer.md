@@ -241,7 +241,7 @@ The draft and the journal keep each mention as a self-delimited token without sp
 
 - Pills: `--accent-soft` background, `--accent` text, 10 px glyph; file, folder and model in mono, task and agent template in the normal font. In the composer a pill is 20 px, radius 6, 12.5 px (mono 11.5). Images: inline thumbnail at line height, 38 × 24 in the composer (radius 5), 30 × 20 in the sheet (radius 4), centre crop.
 - A pill is atomic: the caret walks around it; the first `⌫` right after it selects it, the second removes it. Removing a pill removes its attachment; `⌘Z` restores both. A pill's `title` says what it is and how it goes to the agent: its full name on the first line, then the way — the text of these lines (an editor or diff selection), a path the agent reads itself (file, folder), text, a task summary, a role for a subagent, the model id. An image thumbnail's title is its name.
-- Click on a pill or thumbnail opens the attachment preview (file pills open the document).
+- Click on a pill or thumbnail opens the attachment preview (file pills open the document). An image can be [drawn on](chat.md#image-marks) there before it is sent.
 - Display text (`promptDisplayText`) replaces tokens with names (`@Button.tsx`) for the turn rail, queue deck, chat search and Copy message. The sent message in the log shows the same pills and thumbnails.
 - Where attachments land: a pick in the `@` menu replaces the `@query` word; `⌘V` and Finder drops insert at the caret; the paperclip, Attach from the file tree, editor selections and browser/simulator screenshots insert at the caret, or at the end of the text when the editor has no focus (`composerInserts`). An attachment that has no place (an older draft or queued prompt) gets a token at the end.
 

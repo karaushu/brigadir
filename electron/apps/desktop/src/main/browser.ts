@@ -39,6 +39,8 @@ import {
 	acceptExtensions,
 	browserCursor,
 	browserScreenMetrics,
+	pageNoteLimit,
+	type BrowserNotePin,
 	isBrowserPicker,
 	isPersonGesture,
 	macEditCommands,
@@ -49,7 +51,7 @@ import {
 	type BrowserScreenFormat,
 } from '@brigadir/core';
 import { browserUrl, localBrowserUrl } from '@brigadir/host/client';
-import { readPage, describeNode } from './browser-scripts';
+import { readPage, describeNode, pinNode } from './browser-scripts';
 import { browserAct, browserUi, type RingColors } from './browser-agent';
 import { cdpColor, type CdpColor } from './cdp-color';
 import {
@@ -109,7 +111,10 @@ function recentLogs(logs: BrowserLog[]) {
 }
 type Entry = {
 	nodes: Map<string, number>;
-	highlights: Map<string, number>;
+	/** spec/browser-and-simulator#page-notes: the person's notes on this tab, and the frame of each on the page now: main's handle of it. */
+	pageNotes: BrowserNotePin[];
+	pins: Map<string, { handle: string; drawn: string }>;
+	pinning: Promise<void>;
 	network: BrowserNetwork;
 	key: TaskKey;
 	tab: string;
@@ -446,7 +451,9 @@ export class Browsers {
 		});
 		entry = {
 			nodes: new Map(),
-			highlights: new Map(),
+			pageNotes: [],
+			pins: new Map(),
+			pinning: Promise.resolve(),
 			network: new BrowserNetwork(
 				(log) => {
 					current.logs.push(log);
@@ -534,9 +541,7 @@ export class Browsers {
 		web.on('did-start-navigation', (_event, _url, _inPlace, main) => {
 			if (main) {
 				current.nodes.clear();
-				current.highlights.clear();
-				if (web.debugger.isAttached())
-					void web.debugger.sendCommand('Overlay.hideHighlight').catch(() => {});
+				current.pins.clear();
 				current.network.clear();
 				current.logs = [];
 				current.error = null;
@@ -557,7 +562,13 @@ export class Browsers {
 			current.notificationsMuted = false;
 			this.update(current);
 		});
-		web.on('did-navigate-in-page', () => this.update(current));
+		web.on('did-navigate-in-page', () => {
+			void this.pinNotes(current);
+			this.update(current);
+		});
+		// spec/browser-and-simulator#page-notes: a reloaded page gets the frames of its notes back.
+		web.on('dom-ready', () => void this.pinNotes(current));
+		web.on('did-stop-loading', () => void this.pinNotes(current));
 		web.on('did-stop-loading', () => this.update(current));
 		web.on('page-title-updated', () => this.update(current));
 		// spec/browser-and-simulator#tab-sound: the tab's sound icon follows the page.
@@ -686,7 +697,12 @@ export class Browsers {
 					});
 					const token = randomUUID();
 					current.nodes.set(token, params.backendNodeId);
-					while (current.nodes.size > 10) current.nodes.delete(current.nodes.keys().next().value!);
+					while (current.nodes.size > pageNoteLimit)
+						current.nodes.delete(current.nodes.keys().next().value!);
+					// The next step is the note's text: the keys go to the app's window, if the person is in it.
+					const window = this.window();
+					if (window && !window.isDestroyed() && window.isFocused() && web.isFocused())
+						window.webContents.focus();
 					this.update(
 						current,
 						JSON.stringify({ ...result.result.value, mode: current.mobile ? 'Mobile' : 'Desktop' }),
@@ -1435,7 +1451,7 @@ export class Browsers {
 			}
 			return null;
 		}
-		if (command.kind === 'retain-nodes' && !this.entries.has(id)) return null;
+		if (command.kind === 'notes' && !this.entries.has(id)) return null;
 		const entry = await this.get(key, tab);
 		const web = entry.web;
 		// spec/remote-access-and-mobile#browser-from-device: «Leave» after a page's `beforeunload` repeats this navigation of the person.
@@ -1626,20 +1642,11 @@ export class Browsers {
 				mimeType: 'image/png',
 			};
 		}
-		if (command.kind === 'bind-node') {
-			const node = entry.nodes.get(command.token);
-			if (node !== undefined) {
-				entry.nodes.delete(command.token);
-				entry.highlights.set(command.attachmentId, node);
-				while (entry.highlights.size > 10)
-					entry.highlights.delete(entry.highlights.keys().next().value!);
-				await this.highlight(entry);
-			}
-		}
-		if (command.kind === 'retain-nodes') {
-			for (const id of entry.highlights.keys())
-				if (!command.attachmentIds.includes(id)) entry.highlights.delete(id);
-			await this.highlight(entry);
+		if (command.kind === 'notes') {
+			if (agent) throw new Error('Only the person writes notes on a page');
+			entry.pageNotes = command.notes;
+			await this.pinNotes(entry);
+			return null;
 		}
 		if (command.kind === 'pick') {
 			await web.debugger.sendCommand('Overlay.enable');
@@ -1652,7 +1659,7 @@ export class Browsers {
 		this.update(entry);
 		return this.state(entry);
 	}
-	/** The Chromium inspector outline of «Select element» and of a node in the composer's context: 1 px of the app's
+	/** The Chromium inspector outline of «Select element»: 1 px of the app's
 	 *  `--accent` (rule 4), resolved by the window so a chosen accent (spec/appearance#accent) and the theme apply. */
 	private async inspectHighlight(): Promise<{ showInfo: boolean; borderColor: CdpColor }> {
 		const window = this.window();
@@ -1688,24 +1695,70 @@ export class Browsers {
 			return fallback;
 		}
 	}
-	private async highlight(entry: Entry) {
-		const node = [...entry.highlights.values()].at(-1);
-		try {
-			await entry.web.debugger.sendCommand('Overlay.enable');
-			await entry.web.debugger.sendCommand(
-				node === undefined ? 'Overlay.hideHighlight' : 'Overlay.highlightNode',
-				node === undefined
-					? {}
-					: {
-							backendNodeId: node,
-							highlightConfig: await this.inspectHighlight(),
-						}
-			);
-		} catch {
-			entry.highlights.clear();
-			if (!entry.web.isDestroyed())
-				await entry.web.debugger.sendCommand('Overlay.hideHighlight').catch(() => {});
+	/** Brings the frames on the page in line with the tab's notes; one run at a time. */
+	private pinNotes(entry: Entry): Promise<void> {
+		if (!entry.pageNotes.length && !entry.pins.size) return Promise.resolve();
+		return (entry.pinning = entry.pinning.then(() => this.drawPins(entry)).catch(() => {}));
+	}
+	private async drawPins(entry: Entry) {
+		const web = entry.web,
+			notes = entry.pageNotes,
+			// A pick on one page and a hash on it are the same page.
+			page = (url: string) => url.split('#', 1)[0]!,
+			here = notes.filter((note) => page(note.url) === page(web.getURL()));
+		if (web.isDestroyed()) return;
+		const call = (objectId: string, functionDeclaration: string, values: unknown[]) =>
+			web.debugger.sendCommand('Runtime.callFunctionOn', {
+				objectId,
+				functionDeclaration,
+				arguments: values.map((value) => ({ value })),
+			});
+		for (const [token, pin] of entry.pins)
+			if (!here.some((note) => note.token === token)) {
+				entry.pins.delete(token);
+				await call(pin.handle, 'function(){this.remove()}', []).catch(() => {});
+				await web.debugger
+					.sendCommand('Runtime.releaseObject', { objectId: pin.handle })
+					.catch(() => {});
+			}
+		if (!here.length) return;
+		const colors = await this.ringColors();
+		for (const note of here) {
+			const number = notes.indexOf(note) + 1,
+				drawn = `${number}:${note.active}`,
+				pin = entry.pins.get(note.token);
+			if (pin) {
+				if (pin.drawn === drawn) continue;
+				pin.drawn = drawn;
+				await call(pin.handle, 'function(n,a){this.set(n,a)}', [number, note.active]).catch(
+					() => {}
+				);
+				continue;
+			}
+			const objectId = await this.notedNode(entry, note).catch(() => null);
+			if (!objectId) continue;
+			const made = await call(objectId, pinNode, [
+				number,
+				note.active,
+				note.selector,
+				colors,
+			]).catch(() => null);
+			if (made?.result?.objectId && !made.exceptionDetails)
+				entry.pins.set(note.token, { handle: made.result.objectId, drawn });
+			await web.debugger.sendCommand('Runtime.releaseObject', { objectId }).catch(() => {});
 		}
+	}
+	/** The noted element: the node just picked, or after a reload the first one its selector finds. */
+	private async notedNode(entry: Entry, note: BrowserNotePin): Promise<string | null> {
+		const cdp = entry.web.debugger,
+			node = entry.nodes.get(note.token);
+		if (node !== undefined)
+			return (await cdp.sendCommand('DOM.resolveNode', { backendNodeId: node })).object.objectId;
+		const found = await cdp.sendCommand('Runtime.evaluate', {
+			expression: `document.querySelector(${JSON.stringify(note.selector)})`,
+			timeout: 3000,
+		});
+		return found.result?.objectId ?? null;
 	}
 	private async applyMode(entry: Entry, mobile: boolean, reload = true) {
 		const web = entry.web;

@@ -853,6 +853,25 @@ export async function attachTaskContext(task: AgentTask, input: AttachmentInput,
 		after
 	);
 }
+/** Attachments with the text that places them, at the end of the task's draft in one step (spec/browser-and-simulator#page-notes). */
+export function setTaskDraft(task: AgentTask, added: PromptAttachment[], text: string) {
+	const key = `${task.projectId}/${task.id}`,
+		store = parked.get(key) ?? makeState(task);
+	parked.set(key, store);
+	const attachments = [...store.getState().attachments, ...added];
+	if (
+		attachments.length > 10 ||
+		attachments.reduce((sum, item) => sum + item.bytes, 0) > attachmentTotalLimit
+	)
+		throw new Error('Attachments are too large');
+	store.setState((state) => ({
+		attachments,
+		text: `${state.text.replace(/\s+$/, '')}${state.text.trim() ? '\n\n' : ''}${text}`,
+		composerRevision: state.composerRevision + 1,
+		surface: 'chat',
+		focusComposer: true,
+	}));
+}
 export async function pickTaskFiles(task: AgentTask) {
 	addTaskFiles(task, await window.brigadir.pickAttachments(task), true);
 }

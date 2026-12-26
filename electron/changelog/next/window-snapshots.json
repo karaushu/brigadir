@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "camera",
+	"en": {
+		"title": "Window snapshots",
+		"text": "One shortcut adds a window of any app to a task as an image. Turn it on in Settings, under Modules."
+	},
+	"uk": {
+		"title": "Знімки вікон",
+		"text": "Одне поєднання клавіш додає вікно будь-якого застосунку до задачі як зображення. Увімкни в Налаштуваннях, розділ «Модулі»."
+	}
+}

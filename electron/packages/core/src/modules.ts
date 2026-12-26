@@ -10,6 +10,7 @@ import { isRecord } from './workspace';
  * switched off, nothing reaches Slack and the token stays in the Keychain. spec/todo-and-slack-inbox#todo: Todo is a module on by default; switched off,
  * its files stay in `~/.brigadir/todo/`. spec/voice#voice-module: Voice is a module off by default — it opens the microphone and sends sound to
  * the voice provider; switched off, the strip, the voice window, its app-server and the system-wide key go, the voice-made chats stay.
+ * spec/composer#window-snapshot: window snapshots are a module off by default — they need the Screen Recording permission and a system-wide key.
  */
 export const appModules = [
 	'browser',
@@ -22,6 +23,7 @@ export const appModules = [
 	'slack',
 	'todo',
 	'voice',
+	'windowSnapshot',
 ] as const;
 export type AppModule = (typeof appModules)[number];
 export type AppModules = Record<AppModule, boolean>;
@@ -36,6 +38,7 @@ export const defaultModules: AppModules = {
 	slack: false,
 	todo: true,
 	voice: false,
+	windowSnapshot: false,
 };
 export function isAppModules(value: unknown): value is AppModules {
 	return (
@@ -73,6 +76,7 @@ export const moduleOffMessages: Record<AppModule, string> = {
 	slack: 'Slack is off in Settings.',
 	todo: 'Todo is off in Settings.',
 	voice: 'Voice is off in Settings.',
+	windowSnapshot: 'Window snapshots are off in Settings.',
 };
 /** Menu commands of a module that are not named by it (spec/settings-modules-and-onboarding#module-off): the PR toggle in View and the project command block of File. */
 const moduleCommands: Record<string, AppModule> = {
@@ -86,6 +90,7 @@ const moduleCommands: Record<string, AppModule> = {
 	'note-new': 'notes',
 	'schedule-new': 'schedules',
 	'section-todo': 'todo',
+	'window-snapshot': 'windowSnapshot',
 };
 /** The module a menu command belongs to: its toggle in View and every item of its own menu. */
 export function commandModule(id: string): AppModule | null {

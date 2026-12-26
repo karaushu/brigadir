@@ -392,7 +392,8 @@ export function Intro({
 	const remoteOn = Boolean(remote?.enabled) && draft?.modules.remoteAccess !== false;
 	// spec/settings-modules-and-onboarding#intro-remote: a hovered module row lights its part of the window; access turned on lights the Remote tile.
 	// spec/sidebar#section-rail: Pull requests, Notes and Schedules are sections of the rail, Remote is at its foot — their tiles light up.
-	const moduleTarget: Record<AppModule, RefObject<HTMLElement | null>> = {
+	// Window snapshots have no part of the window of their own.
+	const moduleTarget: Partial<Record<AppModule, RefObject<HTMLElement | null>>> = {
 		browser: refs.browser,
 		simulator: refs.simulator,
 		pullRequests: refs.railPRs,
@@ -407,7 +408,7 @@ export function Intro({
 	const target: RefObject<HTMLElement | null> | null =
 		step === 'modules'
 			? hovered
-				? moduleTarget[hovered]
+				? (moduleTarget[hovered] ?? null)
 				: null
 			: step === 'remote'
 				? remoteOn

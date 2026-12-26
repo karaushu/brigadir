@@ -287,6 +287,8 @@ export const menuCommands: readonly Command[] = [
 	workspace('View', 'Brigadir memory', 'brigadir-memory', undefined, 'always'),
 	// spec/agents-and-providers#token-history: what the tasks used, also among Search Everywhere's actions.
 	workspace('View', 'Token usage', 'token-usage', undefined, 'always'),
+	// spec/composer#window-snapshot: the front window of another app into the composer; its key is also system-wide while the module is on.
+	workspace('View', 'Window snapshot to task', 'window-snapshot', 'Ctrl+Alt+Command+S', 'always'),
 	// spec/todo-and-slack-inbox#todo-entry: Todo is the sixth section, the module's.
 	workspace('View', 'Todo', 'section-todo', 'Ctrl+Command+6', 'always'),
 	// spec/todo-and-slack-inbox#slack-inbox-entry: Slack is the seventh section, while the Slack module is on.
@@ -510,6 +512,7 @@ export const menuCommandIcons: Readonly<Record<string, MenuIcon>> = {
 	'brigadir-memory': 'brain',
 	'token-usage': 'gauge',
 	voice: 'mic',
+	'window-snapshot': 'camera',
 	'section-todo': 'todo',
 	'todo-add': 'plus',
 	'todo-previous': 'turn-previous',

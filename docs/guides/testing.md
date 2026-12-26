@@ -267,6 +267,9 @@ repository, two submodules, a gitignored nested repository and a linked worktree
 - [ ] Pick two page elements with the browser's **Select element** using a physical mouse click; check that the caret
       is in the new note at once, the frames on the page carry the numbers of the list, and `Esc` hides both
       ([Notes on a page](../spec/browser-and-simulator.md#page-notes)).
+- [ ] Turn on **Window snapshots**: macOS asks for Screen Recording. With another app in front press `⌃⌥⌘S`; its window,
+      without a shadow, is in the task's composer. Repeat with the other app in full screen
+      ([Window snapshot](../spec/composer.md#window-snapshot)).
 - [ ] Click `Esc` on a tall dialog where it overlaps the toolbar. Native drag regions are invisible to Playwright,
       which clicks through the DevTools protocol.
 

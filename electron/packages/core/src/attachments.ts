@@ -71,6 +71,13 @@ export function isAttachmentOwner(v: unknown): v is AttachmentOwner {
 export type ChatOwner = { chat: 'brigadir' | 'note'; id: string };
 /** Who keeps an attachment: a task, a sheet's draft or a chat. */
 export type AttachmentHolder = AttachmentOwner | ChatOwner;
+/** spec/composer#window-snapshot: the Screen Recording permission; only macOS has one. */
+export type WindowSnapshotAccess = 'granted' | 'denied' | 'notNeeded';
+/** `shortcutTaken` — another app holds the system-wide key. */
+export type WindowSnapshotState = { access: WindowSnapshotAccess; shortcutTaken: boolean };
+/** `denied` — no permission, `empty` — no window of another app on screen, `off` — the module is off. */
+export type WindowSnapshotResult =
+	{ kind: 'attached'; attachment: PromptAttachment } | { kind: 'denied' | 'empty' | 'off' };
 export function isChatOwner(v: unknown): v is ChatOwner {
 	return (
 		isRecord(v) &&

@@ -162,6 +162,7 @@ export type WorkspaceAction =
 	| 'brigadir-memory'
 	| 'token-usage'
 	| 'voice'
+	| 'window-snapshot'
 	| 'section-todo'
 	| 'todo-add'
 	| 'todo-next'

@@ -1,20 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import {
-	assignShortcut,
-	commandAccelerator,
-	keymapConflicts,
-	menuCommands,
-	shortcutConflict,
-	t,
-	type AppSettings,
-	type Locale,
-	type VoiceOptions,
-} from '@brigadir/core';
+import { t, type AppSettings, type Locale, type VoiceOptions } from '@brigadir/core';
 import { IconButton, Popup } from './ui/Controls';
 import { Glyph } from './ui/Glyph';
-import { ShortcutField, shortcutConflictText } from './ui/ShortcutField';
 import { VoiceBars, voiceProblemText } from './ui/VoiceStrip';
 import { SettingsRow, SettingsSection } from './SettingsForm';
+import { useSystemShortcutRow } from './SystemShortcutRow';
 import { subscribeVoiceLevel, useVoiceSample, useVoiceState } from './voice-data';
 import s from './VoiceSettings.module.css';
 
@@ -33,9 +23,7 @@ export function VoiceSettings({
 	busy: boolean;
 	update(patch: Partial<AppSettings>): void;
 }) {
-	const [options, setOptions] = useState<VoiceOptions | null>(null),
-		[recording, setRecording] = useState(false),
-		[clash, setClash] = useState<string | null>(null);
+	const [options, setOptions] = useState<VoiceOptions | null>(null);
 	useEffect(() => {
 		let live = true;
 		void window.brigadir
@@ -46,21 +34,17 @@ export function VoiceSettings({
 			live = false;
 		};
 	}, [settings.keymap]);
-	// The menu and the system-wide registration would take the key before the field sees it.
-	useEffect(() => {
-		void window.brigadir.setShortcutRecording(recording).catch(() => {});
-	}, [recording]);
-	useEffect(() => () => void window.brigadir.setShortcutRecording(false).catch(() => {}), []);
+	const shortcut = useSystemShortcutRow({
+		command: 'voice',
+		taken: options?.shortcutTaken === true,
+		locale,
+		settings,
+		busy,
+		update,
+	});
 	const voice = settings.voice,
-		keymap = settings.keymap,
-		modules = settings.modules,
-		command = menuCommands.find((item) => item.id === 'voice'),
-		key = command ? (commandAccelerator(command, keymap) ?? null) : null,
-		conflict = keymapConflicts(keymap, modules).some((pair) => pair.includes('voice')),
-		taken = options?.shortcutTaken === true,
 		voiceLabel = t(locale, 'Voice'),
-		microphoneLabel = t(locale, 'Microphone'),
-		shortcutLabel = t(locale, 'System-wide shortcut');
+		microphoneLabel = t(locale, 'Microphone');
 	const voices = options?.voices ?? [];
 	const microphones = options?.microphones ?? [];
 	// spec/voice#voice-sample: a sample plays while no voice session is live; it stops when the popup closes.
@@ -125,38 +109,7 @@ export function VoiceSettings({
 					/>
 				</span>
 			</SettingsRow>
-			<SettingsRow
-				label={shortcutLabel}
-				hint={
-					clash ??
-					(taken
-						? t(locale, 'Taken by another app')
-						: t(locale, 'Works when Brigadir is in the background.'))
-				}
-				warning={clash !== null || taken}>
-				<ShortcutField
-					locale={locale}
-					label={t(locale, 'Talk to Brigadir')}
-					value={key}
-					recording={recording}
-					conflict={conflict || taken}
-					disabled={busy}
-					onRecording={(on) => {
-						if (on) setClash(null);
-						setRecording(on);
-					}}
-					onKey={(accelerator) => {
-						// A key another command or the system holds is not taken from it here: the line says who has it.
-						const found = shortcutConflict(keymap, 'voice', accelerator, modules);
-						if (found) {
-							setClash(shortcutConflictText(locale, accelerator, found));
-							return;
-						}
-						setClash(null);
-						update({ keymap: assignShortcut(keymap, 'voice', accelerator, false, modules) });
-					}}
-				/>
-			</SettingsRow>
+			{shortcut}
 			<SettingsRow label={microphoneLabel}>
 				<Popup
 					label={microphoneLabel}

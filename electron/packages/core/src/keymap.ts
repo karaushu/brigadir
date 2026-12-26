@@ -250,6 +250,8 @@ const pcKeys: Record<string, string> = {
 	'section-bots': 'Alt+5',
 	// spec/voice#voice-start: ⌃⌥⌘Space reads Ctrl+Alt+Shift+Space; Ctrl+Alt+Space alone is taken by input-method switches.
 	voice: 'Ctrl+Alt+Shift+Space',
+	// spec/composer#window-snapshot: ⌃⌥⌘S reads Ctrl+Alt+S, AltGr on a PC; a function key types nothing in any app.
+	'window-snapshot': 'Ctrl+Shift+F12',
 	'section-todo': 'Alt+6',
 	// spec/todo-and-slack-inbox#slack-inbox-entry: the Slack section, ⌃⌘7.
 	'section-slack': 'Alt+7',

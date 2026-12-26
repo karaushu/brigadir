@@ -40,6 +40,7 @@ it('keeps the browser, pull requests, commands and remote access on and the simu
 		slack: false,
 		todo: true,
 		voice: false,
+		windowSnapshot: false,
 	});
 	expect(withModuleDefaults({ browser: false, simulator: true })).toEqual({
 		browser: false,
@@ -52,6 +53,7 @@ it('keeps the browser, pull requests, commands and remote access on and the simu
 		slack: false,
 		todo: true,
 		voice: false,
+		windowSnapshot: false,
 	});
 	expect(isAppModules({ browser: true })).toBe(false);
 	expect(isAppModules({ browser: true, simulator: 1 })).toBe(false);
@@ -74,6 +76,7 @@ it('keeps the shortcuts of a module switched off free in the keymap', () => {
 			slack: false,
 			todo: true,
 			voice: false,
+			windowSnapshot: false,
 		})
 	).toEqual({ kind: 'command', commandId: 'simulator-home' });
 	expect(
@@ -88,6 +91,7 @@ it('keeps the shortcuts of a module switched off free in the keymap', () => {
 			slack: false,
 			todo: true,
 			voice: false,
+			windowSnapshot: false,
 		}).some((command) => command.id === 'pull-requests' || command.id.startsWith('command'))
 	).toBe(false);
 });

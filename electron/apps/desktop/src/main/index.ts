@@ -15,6 +15,7 @@ import { CoordinatorSummaries } from './coordinator-summary';
 import { CoordinatorWorks } from './coordinator-work';
 import { TaskOrder } from './task-order';
 import { Goals } from './goals';
+import { crewTeam, joinTeam, openTeamSession, teamBrief, Teams } from './team';
 import { BrigadirChats, type BrigadirChatDeps } from './brigadir-chats';
 import {
 	todoAddTool,
@@ -476,6 +477,9 @@ import type { SlackAnswerResult, SlackSendResult } from './slack-answers';
 import { randomUUID } from 'node:crypto';
 import {
 	idleStopped,
+	teamPartners,
+	teamTalking,
+	visibleToAgent,
 	noteFileName,
 	noteTitle,
 	slackNoteAppended,
@@ -1169,6 +1173,9 @@ const sessions = new Sessions(
 			if (record.event.kind === 'host.stopped') void simulators.reconcile(key).catch(() => {});
 			quota.observe(key, record);
 			ghosts.observe(key, record);
+			// spec/team#review: a checkpoint may come after the turn's end, with the files it changed.
+			if (record.event.kind === 'turn.completed' || record.event.kind === 'checkpoint.created')
+				void teams.turnEnded(key).catch(() => {});
 			if (record.event.kind === 'turn.completed')
 				void knowledge.observe(key.projectId).catch(() => {});
 			// spec/browser-and-simulator#background: the task clipboard lives as long as the task's host.
@@ -1342,6 +1349,14 @@ const sessions = new Sessions(
 		if (method === 'review_reviewer' && isRecord(params) && isReviewPoint(params.point)) {
 			// spec/reviews#who: `Plan review` set to `Off` — no plan review starts by itself.
 			if (params.point === 'plan' && params.auto === true && appliedSettings.planReviewOff)
+				return { off: true };
+			// spec/team#plan: the agents agreed on the plan together, so nobody reads it once more.
+			if (
+				params.point === 'plan' &&
+				params.auto === true &&
+				(await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).task(key)).team?.stage ===
+					'code'
+			)
 				return { off: true };
 			return reviewStart(key, {
 				agent: null,
@@ -1635,6 +1650,33 @@ async function reviewStart(
 			reviewers = crew.root.agents.filter((agent) => !skip.includes(agent.provider));
 		if (reviewers.length)
 			return { ...base, reviewers, who: { kind: 'crew', id: crewId, name: crew.name } };
+	}
+	// spec/team#review: the partners review what the writer wrote, unless the person chose someone else for this review.
+	const partners = choice.agent || choice.crew ? [] : teamPartners(task.team);
+	if (partners.length && point !== 'plan') {
+		const skip = cannotRead(choice.skip),
+			ready = partners.filter((member) => !skip.includes(member.provider));
+		if (ready.length)
+			return {
+				...base,
+				reviewers: await Promise.all(
+					ready.map(async (member) => ({
+						...reviewerAgent(
+							member.provider,
+							member.model
+								? taskLaunchOptions(
+										{ provider: member.provider, model: member.model, effort: member.effort },
+										await providerCatalogs(member.provider).catch(() => null)
+									)
+								: [],
+							library.agents
+						),
+						id: member.id,
+						name: member.name,
+					}))
+				),
+				who: { kind: 'crew', id: 'team', name: ready.map((member) => member.name).join(', ') },
+			};
 	}
 	const reviewer: ReviewerChoice | { failure: string } = choice.agent
 		? { ...choice.agent, source: 'person' }
@@ -2520,6 +2562,11 @@ async function sendToTask(key: TaskKey, text: string): Promise<SlackSendResult> 
 	if (task.archived) return 'archived';
 	if (task.transport === 'terminal') return 'terminal';
 	if (task.status === 'backlog') return 'waiting';
+	// spec/team#words: while the agents talk, a message goes to all of them.
+	if (teamTalking(task.team)) {
+		await teams.command(key, { kind: 'say', text, to: null });
+		return 'sent';
+	}
 	let snapshot = await sessions.read(key);
 	if (!snapshot.connected || idleStopped(snapshot.records)) {
 		snapshot = await launches.request(key);
@@ -2839,6 +2886,7 @@ const launches = new LaunchQueue(process.env.BRIGADIR_DATA_DIR, {
 			await SessionStore.at(process.env.BRIGADIR_DATA_DIR)
 		).updateTask(key, { launchOptions: [] });
 	},
+	hold: (key) => teams.hold(key),
 	start: async (key) => {
 		const override = launchLocks.takeOverride(key);
 		await preparations.prepare(key);
@@ -3407,6 +3455,149 @@ const goals = new Goals({
 	changed: (project) => clients.broadcast('goals:changed', project),
 });
 sidebarMenus.goals = goals;
+/** spec/team: the talks of several agents on one task. */
+const teams = new Teams({
+	store: () => SessionStore.at(process.env.BRIGADIR_DATA_DIR),
+	open: async (task, member, signal) => {
+		const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
+			project = await store.projectForTask(task),
+			snapshots = await readSnapshots(store, task).catch(() => null);
+		if (!appliedSettings.agents.enabled[member.provider])
+			throw new Error(`${providerName(member.provider)} is turned off in the Brigadir settings.`);
+		return openTeamSession({
+			member,
+			cwd: project.path,
+			directories: (snapshots?.scopes ?? [])
+				.filter(
+					(scope) => scope.kind !== 'root' && visibleToAgent(scope) && scope.available !== false
+				)
+				.map((scope) => scope.path)
+				.filter((path) => path !== project.path),
+			signal,
+			...(process.env.BRIGADIR_TEST_TEAM || process.env.BRIGADIR_TEST_AGENT
+				? {
+						adapter: {
+							command: '/usr/bin/env',
+							args: [
+								'ELECTRON_RUN_AS_NODE=1',
+								process.execPath,
+								(process.env.BRIGADIR_TEST_TEAM ?? process.env.BRIGADIR_TEST_AGENT)!,
+							],
+						},
+					}
+				: {}),
+		});
+	},
+	members: async (pick) => {
+		if (!('crew' in pick)) return [{ name: providerName(pick.provider), ...pick }];
+		const library = await (await TemplateStore.at(process.env.BRIGADIR_DATA_DIR)).read(),
+			template = library.crews.find((crew) => crew.id === pick.crew);
+		if (!template) throw new Error('The crew template is unavailable');
+		const crew = resolveCrew(template, {
+			lookup: templateLookup(library.agents),
+			defaultProvider: appliedSettings.agents.provider,
+		});
+		return crewTeam(crew, knownCatalogs());
+	},
+	brief: async (task, joined) => {
+		const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR);
+		return teamBrief(
+			task,
+			joined ? (await store.journal(task)).records : [],
+			await Promise.all(
+				(task.attachments ?? []).map((item) =>
+					new Attachments(store).read(task, item.id).catch(() => null)
+				)
+			)
+		);
+	},
+	language: () => (currentLocale() === 'uk' ? 'Ukrainian' : 'English'),
+	turns: async (key) => {
+		const { records } = await (await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).journal(key),
+			last = records.findLast((record) =>
+				['turn.started', 'turn.completed', 'session.failed', 'host.stopped'].includes(
+					record.event.kind
+				)
+			);
+		return {
+			any: records.some((record) => record.event.kind === 'turn.started'),
+			busy: last?.event.kind === 'turn.started',
+		};
+	},
+	prepare: async (key) => {
+		await preparations.prepare(key);
+	},
+	writer: async (key, member) => {
+		const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR);
+		await store.updateTask(key, {
+			provider: member.provider,
+			agentOptions: [],
+			launchOptions: member.model
+				? taskLaunchOptions(
+						{ provider: member.provider, model: member.model, effort: member.effort },
+						await providerCatalogs(member.provider).catch(() => null)
+					)
+				: [],
+		});
+	},
+	deliver: async (task, plan, joined) => {
+		const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
+			key = { projectId: task.projectId, id: task.id },
+			attachment = plan
+				? await new Attachments(store).create(key, {
+						kind: 'text',
+						name: t(currentLocale(), 'Shared plan'),
+						text: plan,
+					})
+				: null;
+		if (!joined) {
+			if (attachment)
+				await store.updateTask(key, { attachments: [...(task.attachments ?? []), attachment] });
+			// The queue answers this start; the talk that asked for it has ended.
+			void launches.request(key).catch(() => {});
+		} else if (attachment) {
+			const snapshot = await sessions.read(key);
+			if (!snapshot.connected || idleStopped(snapshot.records)) await launches.request(key);
+			await sessions.command(key, {
+				kind: 'prompt',
+				text: t(currentLocale(), 'Go on by the shared plan.'),
+				attachmentIds: [attachment.id],
+			});
+		}
+		return attachment?.id;
+	},
+	review: async (task) => {
+		const store = await SessionStore.at(process.env.BRIGADIR_DATA_DIR),
+			view = await readTaskReview(store, task, (key) => reviews.read(key, null));
+		if (view.beforePR !== 'needed') return false;
+		const command = await reviewStart(task, {
+			agent: null,
+			crew: null,
+			notes: '',
+			since: 'start',
+			point: 'pre-pr',
+			startedBy: 'host',
+		});
+		if ('failure' in command) return false;
+		await sessions.command(task, command);
+		return true;
+	},
+	waits: (task) => {
+		void noticeLog
+			.addTask({
+				kind: 'question',
+				task: { projectId: task.projectId, id: task.id },
+				title: task.title,
+				body: t(currentLocale(), 'The agents did not agree. Decide what they left open.'),
+				read: false,
+			})
+			.catch(() => {});
+	},
+	changed: (key) => {
+		clients.broadcast('team:changed', key);
+		clients.broadcast('session:event', { key, record: null });
+	},
+});
 // spec/notifications-slack-notes-and-schedules#slack: «Task completed» in Slack; a quiet scheduled run that closed itself is not news.
 boards.onCompleted = (key) => {
 	void todoLinks.check().catch(() => {});
@@ -4406,6 +4597,10 @@ void app.whenReady().then(async () => {
 			.catch(() => {}),
 	]);
 	await launches.restore();
+	void sessions
+		.workspace()
+		.then(({ tasks }) => teams.restore(tasks))
+		.catch(() => {});
 	// spec/appearance#evolution-redesign: a project that never had an icon gets the agent's pick once, in the background.
 	if (iconPicks)
 		void sessions
@@ -6279,6 +6474,8 @@ void app.whenReady().then(async () => {
 		coordinatorSummaries.look(scope, facts)
 	);
 	handle('coordinator:work', (scope: string) => coordinatorWorks!.read(scope));
+	handle('team:read', (key) => teams.talks(key));
+	handle('team:command', (key, command) => teams.command(key, command));
 	handle('goals:close', (id: string, closed: boolean) => goals.close(id, closed));
 	handle('coordinator:last', () => coordinatorSummaries.last());
 	handle('coordinator:summary', (facts: CoordinatorFacts) => coordinatorSummaries.summary(facts));
@@ -7609,6 +7806,12 @@ void app.whenReady().then(async () => {
 		// starts with is journaled, so its first row stays after a change.
 		if (sheet?.autonomy) chosen = await store.updateTask(chosen, { autonomy: sheet.autonomy });
 		if (crew) chosen = await store.updateTask(chosen, { crew });
+		// spec/team#adding: a saved crew the sheet runs, a checker and an agent in the terminal work without a team.
+		else if (sheet?.team?.length && transport === 'gui') {
+			let team = null;
+			for (const pick of sheet.team) team = joinTeam({ ...chosen, team }, await teams.pick(pick));
+			chosen = await store.updateTask(chosen, { team });
+		}
 		await journalStartLevel(store, chosen);
 		return chosen;
 	}
@@ -8747,7 +8950,10 @@ void app.whenReady().then(async () => {
 	}));
 	handle('session:activity', (key) => sessions.activity(key));
 	// spec/tasks#quick-tasks: no agent starts in the main tree — «To agent» there creates a quick task.
-	handle('session:start', (key) => launches.request(key));
+	handle('session:start', async (key) =>
+		// spec/team#talk: the agents talk before the writer starts.
+		teams.talking(key) ? sessions.read(key) : launches.request(key)
+	);
 	handle('main-tree:branch', (projectId, scopeId, branch) =>
 		mainTrees.branch(projectId, scopeId, branch)
 	);
@@ -8788,6 +8994,9 @@ void app.whenReady().then(async () => {
 	handle('session:command', async (key, command) => {
 		if (command.kind === 'cancel' && (await preparations.cancel(key))) return;
 		if (command.kind === 'checkpoint') return files.refresh(key);
+		// spec/team#words: while the agents talk, `Stop` ends the talk.
+		if (command.kind === 'cancel' && teams.talking(key))
+			return teams.command(key, { kind: 'stop' });
 		return sessions.command(key, command);
 	});
 	handle('environment:check', () => environment.check());
@@ -9385,6 +9594,7 @@ app.on('before-quit', (event) => {
 	ghosts.cancelAll();
 	slackSessions.closeAll();
 	quickAsks.closeAll();
+	teams.closeAll();
 	launchLocks.cancel();
 	relays.cancelAll();
 	commits.cancelAll();

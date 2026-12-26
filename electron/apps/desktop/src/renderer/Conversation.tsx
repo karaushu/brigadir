@@ -74,6 +74,9 @@ import {
 	formatDuration,
 	pendingInputs,
 	t,
+	teamAddress,
+	teamNamesText,
+	teamTalking,
 	toolCallCount,
 	toolErrorCount,
 	moreFileCount,
@@ -203,11 +206,14 @@ import {
 	displayProjector,
 	displayRows,
 	rowMoment,
+	withTeamTalks,
 	type DisplayRow,
 	type MarkdownCache,
 	type ToolGroupRow,
 	type ToolRow,
 } from './conversation-rows';
+import { TeamSteps, TeamTalkView, teamSteps } from './TeamTalk';
+import { useTeamAct, useTeamTalks } from './team-data';
 import { takesComposerText } from './composer-seed';
 import { SkeletonText } from './ui/Loading';
 export { displayRows, type MarkdownCache };
@@ -499,12 +505,32 @@ export function Conversation({
 	const shownStatus = useMemo(() => shownTurnStatus(records, submittedAt), [records, submittedAt]);
 	// spec/settings-modules-and-onboarding#memory-notices: the facts the memory pass kept stand after the turn they came from.
 	const memory = useBrigadirMemory();
+	const talks = useTeamTalks(task),
+		withTeam = useMemo(
+			() => (talks.length ? withTeamTalks(rows, talks, task) : rows),
+			[rows, talks, task.prompt, task.attachments]
+		);
+	// spec/team#words: the task's text went to the agents, so the field starts empty for the person's words.
+	useEffect(() => {
+		if (teamTalking(task.team))
+			setTask((state) =>
+				state.composerRevision === 0 && state.text.trim() === task.prompt?.trim()
+					? { text: '' }
+					: {}
+			);
+	}, [task.id, task.team?.stage]);
+	const teamFailed = useCallback(
+			() => notify('error', t(locale, 'Could not send your word to the agents.')),
+			[locale]
+		),
+		teamAct = useTeamAct(task, teamFailed),
+		talking = teamTalking(task.team);
 	const withMemory = useMemo((): DisplayRow[] => {
 		const entries = memory
 			? memoryNotices(memory.entries, { task: { projectId: task.projectId, id: task.id } })
 			: [];
-		if (!entries.length) return rows;
-		const out = [...rows];
+		if (!entries.length) return withTeam;
+		const out = [...withTeam];
 		for (const entry of entries) {
 			const turn = entry.source.turn ?? 0,
 				at = out.findIndex((row) => {
@@ -516,7 +542,7 @@ export function Conversation({
 			else out.splice(at, 0, row);
 		}
 		return out;
-	}, [rows, memory, task.projectId, task.id]);
+	}, [withTeam, memory, task.projectId, task.id]);
 	// spec/autonomy#task-level: a task with its own level opens with `autonomy <level>`, unless a change row tells it.
 	const ownAutonomy =
 		task.transport !== 'terminal' &&
@@ -545,7 +571,8 @@ export function Conversation({
 	// spec/chat#find-in-view: rows drawn from the catalog (autonomy's) are found by what they read in the interface language; the
 	// arbiter's row also by the findings it unfolds to.
 	const review = useTaskReview(task),
-		findingTexts = useMemo(() => reviewFindingTexts(review), [review]);
+		findingTexts = useMemo(() => reviewFindingTexts(review), [review]),
+		steps = teamSteps(locale, task.team, talks.at(-1), review.review, task.status === 'working');
 	const searchText = useCallback(
 		(row: DisplayRow) =>
 			conversationSearchText(row, {
@@ -869,6 +896,17 @@ export function Conversation({
 	}, [task.id, task.projectId, composerLoaded, text]);
 	// spec/composer-steering-queue-and-ghost#steering, spec/composer-steering-queue-and-ghost#steering-hold: the composer's own message may go into the running turn (`steer`); ⌘↩ and «To the queue» queue it instead.
 	const submitPrompt = async (steer: boolean) => {
+		// spec/team#words: while the agents talk, a message goes to them.
+		if (talking) {
+			const said = teamAddress(text, task.team!.members);
+			if (sending || !composerLoaded || !said.text) return;
+			if (await teamAct({ kind: 'say', ...said }))
+				setTask((state) => ({
+					text: state.text === text ? '' : state.text,
+					composerRevision: state.composerRevision + 1,
+				}));
+			return;
+		}
 		if (
 			rateLimit ||
 			sending ||
@@ -906,7 +944,7 @@ export function Conversation({
 		void submitPrompt(true);
 	};
 	const queuePrompt = () => {
-		if (busy) void submitPrompt(false);
+		if (busy && !talking) void submitPrompt(false);
 	};
 	const queuePromptRef = useRef(queuePrompt);
 	queuePromptRef.current = queuePrompt;
@@ -923,26 +961,35 @@ export function Conversation({
 		text,
 		setText,
 		actions: composerActions,
-		placeholder: ghost
-			? ghost.text
-			: // spec/chat-turns-plans-and-questions#plan-chat: Enter answers a waiting plan.
-				pending.permissions.some((request) => isPlanApproval(request))
-				? t(locale, 'Ask about the plan or say what to change')
-				: busy
-					? withPlatformKeys(
-							steers
-								? queueShortcut
-									? t(locale, '↩ send now · {queue} to the queue').replace(
-											'{queue}',
-											formatAccelerator(queueShortcut)
-										)
-									: t(locale, '↩ send now')
-								: t(locale, '↩ to the queue')
-						)
-					: // spec/composer#agent-capsule: the empty field teaches the keys, named as this platform spells them (spec/architecture-and-platform#window-frame).
-						t(locale, '{send} send · {newline} new line · @ files · / commands')
-							.replace('{send}', formatAccelerator('Enter'))
-							.replace('{newline}', formatAccelerator('Shift+Enter')),
+		placeholder: talking
+			? t(locale, 'Write to everyone · {names} to one only').replace(
+					'{names}',
+					teamNamesText(
+						locale,
+						task.team!.members.slice(0, 2).map((member) => ({ name: `@${member.name}` })),
+						true
+					)
+				)
+			: ghost
+				? ghost.text
+				: // spec/chat-turns-plans-and-questions#plan-chat: Enter answers a waiting plan.
+					pending.permissions.some((request) => isPlanApproval(request))
+					? t(locale, 'Ask about the plan or say what to change')
+					: busy
+						? withPlatformKeys(
+								steers
+									? queueShortcut
+										? t(locale, '↩ send now · {queue} to the queue').replace(
+												'{queue}',
+												formatAccelerator(queueShortcut)
+											)
+										: t(locale, '↩ send now')
+									: t(locale, '↩ to the queue')
+							)
+						: // spec/composer#agent-capsule: the empty field teaches the keys, named as this platform spells them (spec/architecture-and-platform#window-frame).
+							t(locale, '{send} send · {newline} new line · @ files · / commands')
+								.replace('{send}', formatAccelerator('Enter'))
+								.replace('{newline}', formatAccelerator('Shift+Enter')),
 		placeholderKey: ghost ? 'Tab' : undefined,
 		attributes: {
 			'aria-busy': String(!composerLoaded),
@@ -1364,6 +1411,25 @@ export function Conversation({
 						onOpen={(id) => useWorkspace.getState().openMemory(id)}
 					/>
 				);
+			// spec/team#talk
+			if (row.kind === 'team') {
+				const talk = disclosure(row.id, false);
+				return (
+					<TeamTalkView
+						talk={row.talk}
+						last={row.last}
+						locale={locale}
+						disabled={!!task.archived}
+						open={talk.open}
+						onToggle={() =>
+							setTask((state) => ({
+								activityExpanded: new Map(state.activityExpanded).set(row.id, !talk.open),
+							}))
+						}
+						act={teamAct}
+					/>
+				);
+			}
 			if (row.kind === 'turnStatus')
 				return (
 					<TurnStatusRow
@@ -2093,6 +2159,7 @@ export function Conversation({
 			busy,
 			send,
 			queue.held,
+			teamAct,
 			foldedCrew,
 			loggedWorkers,
 			submitShortcut,
@@ -2205,6 +2272,7 @@ export function Conversation({
 					</Button>
 				</div>
 			)}
+			{steps && <TeamSteps steps={steps} locale={locale} />}
 			{logRows.length ? (
 				<Rows
 					alignBottom
@@ -2272,7 +2340,7 @@ export function Conversation({
 									text={t(locale, 'Starting (action)')}
 								/>
 							)
-						) : (
+						) : talking ? null : (
 							<StateStrip
 								live={false}
 								data-agent-strip
@@ -2544,7 +2612,11 @@ export function Conversation({
 						ref={editor.host}
 						onClick={editor.onClick}
 						onKeyDownCapture={(event) => {
-							if (event.nativeEvent.isComposing) return;
+							if (event.nativeEvent.isComposing) {
+								// Enter ends the composition: it never sends the message.
+								if (event.key === 'Enter') event.stopPropagation();
+								return;
+							}
 							if (
 								matchesAccelerator(event, modeShortcut) &&
 								canCycleMode &&
@@ -2606,17 +2678,19 @@ export function Conversation({
 						)}
 						<ComposerSend
 							locale={locale}
-							busy={busy}
-							steers={steers}
+							busy={busy || talking}
+							steers={steers || talking}
 							filled={Boolean(text.trim() || attachments.length)}
-							stopDisabled={!connected || sending}
+							stopDisabled={(!connected && !talking) || sending}
 							sendDisabled={
-								!!rateLimit ||
-								!composerLoaded ||
-								!(connected || idle) ||
-								(!text.trim() && !attachments.length) ||
-								sending ||
-								resuming
+								talking
+									? !composerLoaded || !text.trim() || sending
+									: !!rateLimit ||
+										!composerLoaded ||
+										!(connected || idle) ||
+										(!text.trim() && !attachments.length) ||
+										sending ||
+										resuming
 							}
 							stopShortcut={stopShortcut}
 							queueShortcut={queueShortcut}
@@ -2708,6 +2782,12 @@ export function conversationSearchText(
 			.join(' ');
 	if (row.kind === 'turnStatus') return '';
 	if (row.kind === 'memory') return row.entry.text;
+	if (row.kind === 'team')
+		return [
+			...row.talk.entries.map((entry) => entry.plan ?? entry.text),
+			...row.talk.points.map((point) => point.question),
+			row.talk.plan ?? '',
+		].join(' ');
 	if (row.kind === 'day') return context ? chatDayLabel(context.locale, row.day) : '';
 	if (row.kind === 'autonomyStart')
 		return context

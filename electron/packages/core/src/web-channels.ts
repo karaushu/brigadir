@@ -158,6 +158,11 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	openCoordinator: 'allow',
 	lookAtCoordinator: 'allow',
 	readCoordinatorWork: 'allow',
+	readTeam: 'allow',
+	// spec/remote-access-and-mobile#phone-chat: the phone talks to the agents and decides; who takes part changes on the computer.
+	teamCommand: (a) =>
+		isRecord(a[1]) && ['say', 'answer', 'stop', 'retry', 'skip'].includes(String(a[1].kind)),
+	onTeamChanged: 'allow',
 	closeGoal: 'allow',
 	onGoalsChanged: 'allow',
 	readCoordinatorSummary: 'allow',

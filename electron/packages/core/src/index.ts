@@ -194,4 +194,5 @@ export * from './coordinator';
 export * from './coordinator-summary';
 export * from './coordinator-work';
 export * from './goals';
+export * from './team';
 export * from './note-split';

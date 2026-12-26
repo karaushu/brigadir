@@ -174,6 +174,11 @@ An `Auto` task can give its agent a **role**: an agent template from the library
 - Schedules and Continue in a new task have no role control.
 - The role text goes to the agent in the session brief ([What the agent is told](#agent-context)).
 
+<a id="sheet-team"></a>
+### More agents
+
+`Add agent` under the text gives an `Auto` task more agents or a whole saved crew: [Several agents on one task](team.md#adding).
+
 <a id="sheet-model"></a>
 ### Model and effort
 

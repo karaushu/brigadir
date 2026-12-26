@@ -8,12 +8,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
 	formatDuration,
 	t,
+	teamAddress,
+	teamNamesText,
 	type AgentOption,
 	type AgentTask,
 	type Locale,
 	type PromptAttachment,
 	type QueuedPrompt,
 	type SessionCommand,
+	type TeamCommand,
 } from '@brigadir/core';
 import { Glyph } from '../../renderer/ui/Glyph';
 import { Counts } from '../ui/Cards';
@@ -67,6 +70,7 @@ export function Composer({
 	busy,
 	steers,
 	steering,
+	talk,
 	disabled,
 	limitMinutes,
 	planWaiting,
@@ -85,6 +89,8 @@ export function Composer({
 	busy: boolean;
 	/** The message goes into the running turn (spec/composer-steering-queue-and-ghost#steering); otherwise behind it. */ steers: boolean;
 	/** A queued message can still go into the turn (the queue's «Надіслати зараз», spec/composer-steering-queue-and-ghost#steering-hold). */ steering: boolean;
+	/** spec/team#words: the agents talk now, so a message and Stop are theirs. */ talk:
+		((command: TeamCommand) => Promise<boolean>) | null;
 	disabled: boolean;
 	/** spec/remote-access-and-mobile#phone-app: the subscription limit with minutes to its reset; null — no limit. */ limitMinutes:
 		number | null;
@@ -140,6 +146,11 @@ export function Composer({
 		if (!filled || sending || disabled) return;
 		setSending(true);
 		try {
+			if (talk) {
+				const said = teamAddress(text, task.team!.members);
+				if (said.text && (await talk({ kind: 'say', ...said }))) setText('');
+				return;
+			}
 			if (!(await prepare())) return;
 			const ids = picked.map((item) => item.attachment.id);
 			if (
@@ -267,11 +278,20 @@ export function Composer({
 					placeholder={
 						disabled
 							? t(locale, 'No connection to {machine}').replace('{machine}', machine)
-							: limitMinutes !== null
-								? t(locale, 'What you send goes after the limit resets')
-								: planWaiting
-									? t(locale, 'Ask about the plan or say what to change')
-									: t(locale, 'Write a message')
+							: talk
+								? t(locale, 'Write to everyone · {names} to one only').replace(
+										'{names}',
+										teamNamesText(
+											locale,
+											task.team!.members.slice(0, 2).map((member) => ({ name: `@${member.name}` })),
+											true
+										)
+									)
+								: limitMinutes !== null
+									? t(locale, 'What you send goes after the limit resets')
+									: planWaiting
+										? t(locale, 'Ask about the plan or say what to change')
+										: t(locale, 'Write a message')
 					}
 					onChange={(event) => setText(event.target.value)}
 				/>
@@ -281,7 +301,7 @@ export function Composer({
 						className={s.attach}
 						aria-label={t(locale, 'Add a photo or file')}
 						aria-expanded={menu === 'attach'}
-						disabled={disabled}
+						disabled={disabled || !!talk}
 						onClick={() => setMenu('attach')}>
 						<Glyph name="paperclip" size={19} />
 					</button>
@@ -312,7 +332,7 @@ export function Composer({
 							aria-label={t(locale, 'Stop')}
 							data-stop
 							disabled={disabled}
-							onClick={() => void send({ kind: 'cancel' })}>
+							onClick={() => void (talk ? talk({ kind: 'stop' }) : send({ kind: 'cancel' }))}>
 							<Icon name="stop" size={18} />
 						</button>
 					) : (
@@ -325,7 +345,7 @@ export function Composer({
 							disabled={disabled || sending}
 							data-send
 							onPointerDown={() => {
-								if (!busy || !filled) return;
+								if (!busy || !filled || talk) return;
 								const timer = setTimeout(() => {
 									if (press.current) press.current.long = true;
 									setMenu('send');

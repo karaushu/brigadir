@@ -1,0 +1,231 @@
+/* spec/team#talk: the agents' conversation is part of the log: its own rows keep the log's 16-px sides. */
+.talk {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+	margin: 0 16px 16px;
+	font-size: var(--text-chat);
+	line-height: calc(20px * var(--ui-scale));
+	color: var(--fg);
+}
+.talk p {
+	margin: 0;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.fold {
+	align-self: flex-start;
+	max-width: 100%;
+	margin-left: -8px;
+	padding-inline: 8px;
+	border-radius: 7px;
+}
+.fold > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* The proposals side by side while there is room; an opened one takes the whole width. */
+.proposals {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr));
+	gap: 10px;
+}
+.proposal {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	min-width: 0;
+	padding: 14px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+.proposal[data-open] {
+	grid-column: 1 / -1;
+}
+.proposal > header {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+}
+.proposal strong,
+.said strong {
+	font-size: var(--text-13);
+	font-weight: 600;
+	overflow-wrap: anywhere;
+}
+.proposal small,
+.said small {
+	font-size: var(--text-12);
+	font-weight: 400;
+	color: var(--fg3);
+}
+.quiet {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	color: var(--fg2);
+}
+.whole {
+	align-self: flex-start;
+	margin: auto 0 0 -8px;
+}
+.said {
+	display: grid;
+	grid-template-columns: 24px minmax(0, 1fr);
+	gap: 10px;
+}
+.said small {
+	margin-left: 7px;
+}
+.person {
+	display: grid;
+	place-items: center;
+	width: 24px;
+	height: 24px;
+	border-radius: 6px;
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.line {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	font-size: var(--text-12-5);
+	color: var(--fg2);
+}
+.line > svg,
+.line > span:first-child {
+	flex: none;
+	margin-top: 3px;
+}
+.line small {
+	display: block;
+	font-size: var(--text-12);
+	color: var(--fg3);
+}
+.card {
+	margin: 0;
+}
+.point {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	width: 100%;
+	padding-block: 2px 8px;
+}
+.point > strong {
+	font-size: var(--text-13);
+	font-weight: 500;
+}
+.options {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+/* A side's words may be long: the button grows and wraps them. */
+.option {
+	height: auto;
+	min-height: var(--control-h, 28px);
+	max-width: 100%;
+	padding-block: 5px;
+	text-align: left;
+	white-space: normal;
+}
+.shared {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.plan {
+	overflow-wrap: anywhere;
+}
+.shared > .plan {
+	padding: 12px 14px;
+	border-radius: 14px;
+	background: var(--card);
+	box-shadow: var(--card-shadow);
+}
+/* spec/team#steps: four equal parts over the log; a narrow chat keeps the names, a very narrow one the marks and the current step. */
+.steps {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 8px;
+	margin: 0;
+	padding: 8px 16px;
+	list-style: none;
+	font-size: var(--text-12-5);
+}
+.strip {
+	container: team-steps / inline-size;
+	flex: none;
+	border-bottom: 0.5px solid var(--hair);
+}
+.steps li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-width: 0;
+	color: var(--fg);
+}
+.step {
+	min-width: 0;
+}
+.steps b,
+.steps small {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.steps b {
+	font-weight: 600;
+}
+.steps small {
+	font-size: var(--text-11-5);
+	color: var(--fg3);
+}
+.steps li[data-state='next'] b {
+	font-weight: 500;
+	color: var(--fg2);
+}
+.steps li[data-state='idle'] .number {
+	background: var(--accent-soft);
+	color: var(--accent);
+}
+.steps li[data-state='yours'] small {
+	color: var(--amber);
+}
+.number {
+	flex: none;
+	display: grid;
+	place-items: center;
+	width: 18px;
+	height: 18px;
+	border-radius: 50%;
+	background: var(--tint);
+	font-size: var(--text-11);
+	font-variant-numeric: tabular-nums;
+	color: var(--fg2);
+}
+@container team-steps (max-width: 520px) {
+	.steps {
+		display: flex;
+		gap: 14px;
+	}
+	.steps li {
+		flex: none;
+	}
+	.steps li[aria-current] {
+		flex: 1;
+	}
+	.steps li:not([aria-current]) > .step {
+		display: none;
+	}
+}
+/* spec/team#phone: a finger's button starts its text where the card's text starts. */
+.talk[data-size='l'] .whole {
+	margin-left: -16px;
+}

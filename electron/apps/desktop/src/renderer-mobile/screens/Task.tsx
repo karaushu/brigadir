@@ -16,6 +16,8 @@ import {
 	promptQueue,
 	isOwnQueuedPrompt,
 	t,
+	teamTalking,
+	type TeamCommand,
 	todoToolOffer,
 	turnStatus,
 	type AgentTask,
@@ -31,7 +33,7 @@ import { PermissionCard, Question } from '../../renderer/ui/SessionInputs';
 import { onSessionEvent } from '../../renderer/session-events';
 import { mergeRecords, sessionReads } from '../../renderer/session-read';
 import { useToday } from '../../renderer/ui/DayLine';
-import { displayProjector, rowMoment } from '../../renderer/conversation-rows';
+import { displayProjector, rowMoment, withTeamTalks } from '../../renderer/conversation-rows';
 import { markdown } from '../../renderer/markdown';
 import { statusLabels } from '../../renderer/task-line';
 import { BackButton, NavBar, NavIcon, NavState } from '../ui/Nav';
@@ -48,6 +50,8 @@ import { useConnection } from '../context';
 import { useProjects } from '../ui/Groups';
 import { Loading } from '../ui/Loading';
 import { openChatLink } from '../chat/links';
+import { TeamSteps, TeamTalkView, teamSteps } from '../../renderer/TeamTalk';
+import { useTeamAct, useTeamTalks } from '../../renderer/team-data';
 import { Composer, limitTime } from '../chat/Composer';
 import { TaskSheets } from './TaskSheets';
 import { useRouter } from '../router';
@@ -128,6 +132,8 @@ export function stateLine(
 	if (limited || task.status === 'rate-limited') return t(locale, 'subscription limit');
 	if (task.status === 'needs-you') {
 		const kind = task.activity?.kind;
+		// spec/team#phone
+		if (task.team?.stage === 'yours') return t(locale, 'your decision');
 		if (task.crew && kind === 'plan') return t(locale, 'the foreman is waiting for you');
 		return `${t(locale, 'needs you')} · ${t(
 			locale,
@@ -387,14 +393,48 @@ export function Task({
 			});
 	}
 	const today = useToday();
+	// spec/team#phone: the agents' conversation, the person's decision and words.
+	const talks = useTeamTalks(key),
+		[teamError, setTeamError] = useState(false),
+		teamFailed = useCallback(() => setTeamError(true), []),
+		teamRefused = useTeamAct(key, teamFailed),
+		teamAct = useCallback(
+			(command: TeamCommand) => {
+				setTeamError(false);
+				return teamRefused(command);
+			},
+			[teamRefused]
+		),
+		[openTalks, setOpenTalks] = useState<ReadonlySet<string>>(new Set()),
+		talking = teamTalking(task?.team),
+		steps = teamSteps(
+			locale,
+			task?.team,
+			talks.at(-1),
+			{
+				// The phone does not read the review: the last step stands while the agents work or wait.
+				state: ['working', 'needs-you', 'preparing', 'queued'].includes(task?.status ?? '')
+					? 'reading'
+					: 'passed',
+			},
+			task?.status === 'working'
+		);
 	const chatRows: ChatRow[] = useMemo(
 		() => [
-			...withChatDays(rows, rowMoment, today),
+			...withChatDays(withTeamTalks(rows, talks, task ?? {}), rowMoment, today),
 			...(shownStatus
 				? [{ id: 'turn-status', kind: 'turnStatus' as const, status: shownStatus }]
 				: []),
 		],
-		[rows, today, shownStatus?.state, shownStatus?.startedAt, shownStatus?.target]
+		[
+			rows,
+			talks,
+			task?.prompt,
+			today,
+			shownStatus?.state,
+			shownStatus?.startedAt,
+			shownStatus?.target,
+		]
 	);
 	if (limit && !shownStatus)
 		cards_.unshift({
@@ -440,13 +480,42 @@ export function Task({
 							project={projects.find((one) => one.id === offer.project)?.name ?? null}
 							locale={locale}
 						/>
+					) : row.kind === 'team' ? (
+						<TeamTalkView
+							talk={row.talk}
+							last={row.last}
+							locale={locale}
+							size="l"
+							disabled={offline || !!task?.archived}
+							open={openTalks.has(row.id)}
+							onToggle={() =>
+								setOpenTalks((current) => {
+									const next = new Set(current);
+									if (!next.delete(row.id)) next.add(row.id);
+									return next;
+								})
+							}
+							act={teamAct}
+						/>
 					) : (
 						renderChatRow(row, locale, actions)
 					)}
 				</div>
 			);
 		},
-		[projectId, taskId, projects, locale, answers, offline, pending, retrySeq, retrying]
+		[
+			projectId,
+			taskId,
+			projects,
+			locale,
+			answers,
+			offline,
+			pending,
+			retrySeq,
+			retrying,
+			openTalks,
+			teamAct,
+		]
 	);
 	const backTo = backLabel(locale, under, workspace?.tasks ?? []);
 	if (!task)
@@ -498,6 +567,7 @@ export function Task({
 					</>
 				}
 			/>
+			{steps && <TeamSteps steps={steps} locale={locale} />}
 			<div
 				className={c.log}
 				data-chat
@@ -527,13 +597,19 @@ export function Task({
 					<Loading locale={locale} />
 				)}
 			</div>
+			{teamError && (
+				<p className={s.empty} role="alert">
+					{t(locale, 'Could not send your word to the agents.')}
+				</p>
+			)}
 			<div className={s.bottom} data-clear>
 				<Composer
 					task={task}
 					locale={locale}
 					machine={machine}
-					busy={busy}
-					steers={steers}
+					busy={busy || talking}
+					steers={steers || talking}
+					talk={talking ? teamAct : null}
 					steering={steering}
 					disabled={offline}
 					limitMinutes={limitMinutes}

@@ -18,6 +18,8 @@ type Deps = {
 	limit(): number | null;
 	/** Tasks that currently burn an agent: `working` or `needs-you`, plus starts not yet visible in status. */
 	active(): Promise<TaskKey[]>;
+	/** spec/team: the task's agents talk first; true — they do, and the launch comes again after them. */
+	hold?(key: TaskKey): Promise<boolean>;
 	configure?(key: TaskKey, options: NonNullable<AgentTask['launchOptions']>): Promise<void>;
 	start(key: TaskKey): Promise<SessionSnapshot>;
 	sendPrompt(key: TaskKey, text: string): Promise<unknown>;
@@ -208,6 +210,10 @@ export class LaunchQueue {
 		this.starting.set(name(key), { key, until: Date.now() + 15000 });
 		try {
 			const before = await this.deps.task(key);
+			if (await this.deps.hold?.(key)) {
+				this.starting.delete(name(key));
+				return await this.deps.snapshot(key);
+			}
 			if (before.status === 'backlog') await this.deps.setStatus(key, 'queued');
 			const snapshot = await this.deps.start(key);
 			// One launch path (spec/projects-and-board#project-screen rule 6): the stored prompt is the first turn of a GUI task that has none yet.

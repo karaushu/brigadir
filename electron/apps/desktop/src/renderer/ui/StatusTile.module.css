@@ -49,3 +49,7 @@
 	background: var(--teal-soft);
 	color: var(--teal);
 }
+.tile[data-status-tile='claude'] {
+	background: color-mix(in srgb, var(--providerClaude) 16%, transparent);
+	color: var(--providerClaude);
+}

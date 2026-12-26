@@ -1,0 +1,7 @@
+.sign {
+	display: inline-flex;
+	flex: none;
+}
+.sign[data-provider='claude'] {
+	color: var(--providerClaude);
+}

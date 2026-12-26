@@ -1,4 +1,5 @@
 import { AgentsButton, useAgentsEntry } from './LiveAgents';
+import { takesTeam, TeamButton } from './TeamMenu';
 import { registerTaskView } from './context-sources';
 import { ToolbarMore, type MoreEntry } from './ToolbarMore';
 import {
@@ -3542,6 +3543,16 @@ export function TaskView({
 								count={toolbarFit.step.out.filter((key) => toolbarPresent.includes(key)).length}
 								entries={moreEntries}
 								attention={!!agentsEntry?.attention && toolbarFit.step.out.includes('agents')}
+							/>
+						)}
+						{!mainTree && takesTeam(task) && (
+							<TeamButton
+								task={task}
+								locale={locale}
+								started={records.some((record) => record.event.kind === 'turn.started')}
+								failed={() =>
+									notify('error', t(locale, 'Could not change the agents of the task.'))
+								}
 							/>
 						)}
 						<ToolsButton

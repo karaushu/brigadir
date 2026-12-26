@@ -1,0 +1,119 @@
+/* spec/team#roles: the toolbar's button: up to three signs, then how many agents. */
+.trigger {
+	gap: 6px;
+	padding-inline: 5px;
+}
+.signs {
+	display: inline-flex;
+	gap: 2px;
+}
+.count {
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+.panel {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 6px 8px;
+}
+.panel ul {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	max-height: 260px;
+	overflow: auto;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+.panel li {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-height: 36px;
+}
+.who {
+	flex: 1;
+	min-width: 0;
+}
+.who b,
+.who small {
+	display: block;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.who b {
+	font-size: var(--text-13);
+	font-weight: 500;
+}
+.who small {
+	font-size: var(--text-11-5);
+	color: var(--fg3);
+}
+.panel h4 {
+	margin: 4px 0 0;
+	font-size: var(--text-12);
+	font-weight: 600;
+	color: var(--fg2);
+}
+.panel p {
+	margin: 0;
+	font-size: var(--text-11-5);
+	line-height: 1.4;
+	color: var(--fg3);
+}
+.add {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+.one {
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 8px;
+}
+.one > :first-child {
+	min-width: 0;
+}
+/* spec/team#adding: the agents beside the task's own, over the sheet's controls. */
+.sheet {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+	padding: 0 12px 6px;
+}
+.chip {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-width: 0;
+	max-width: 260px;
+	height: 24px;
+	box-sizing: border-box;
+	padding-left: 8px;
+	border-radius: 12px;
+	background: var(--tint);
+	font-size: var(--text-12);
+	color: var(--fg);
+}
+.chip button {
+	border-radius: 12px;
+}
+.name {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.name small {
+	margin-left: 5px;
+	font-size: inherit;
+	color: var(--fg3);
+}
+.total {
+	font-size: var(--text-12);
+	color: var(--fg3);
+}

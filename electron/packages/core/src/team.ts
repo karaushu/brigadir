@@ -338,16 +338,47 @@ export const teamDirectPrompt = (talk: TeamTalk, said: string, message: string) 
 	`${said ? `Said since your last answer:\n${said}\n\n` : ''}The person writes to you only: ${message}\n\nAnswer them. Answer with {"say": "your answer"}`;
 export const teamJsonPrompt =
 	'That was not one JSON object with the fields asked for. Send the same answer again as exactly one JSON object and nothing else.';
+/**
+ * What the person told the agents while they agreed on the plan, and what the person decided: it makes the task's text more exact, so the
+ * writer and the reviewers read it beside that text. Empty — the person said nothing.
+ */
+export function teamPersonWords(talk: TeamTalk): string {
+	const name = (id: string) => talk.members.find((item) => item.id === id)?.name ?? id;
+	return [
+		...talk.entries
+			.filter((entry) => entry.by === 'person')
+			.map((entry) => `- ${entry.to ? `To ${name(entry.to)}: ` : ''}${entry.text}`),
+		...talk.points
+			.filter((point) => point.answer)
+			.map((point) => `- ${point.question}: ${point.answer}`),
+	].join('\n');
+}
+const personWordsRule =
+	'While the agents agreed on the plan, the person added this. It is part of the task: where it differs from the task’s first text, it decides.';
+/** The same words of every talk that ended in a plan, for a reviewer of the task, after the task's text. */
+export function teamReviewBrief(talks: readonly TeamTalk[]): string {
+	const words = talks
+		.filter((talk) => talk.state === 'agreed')
+		.map(teamPersonWords)
+		.filter(Boolean)
+		.join('\n')
+		.slice(0, 20_000);
+	return words ? `\n${personWordsRule}\n<person_words>\n${words}\n</person_words>` : '';
+}
 /** The plan as the writer gets it: a file with its first message. */
-export const teamPlanText = (talk: TeamTalk): string =>
-	`# The plan you agreed on\n\n${talk.members.map((item) => item.name).join(', ')} agreed on this plan for the task. Do the work by it. ${
+export function teamPlanText(talk: TeamTalk): string {
+	const words = teamPersonWords(talk);
+	return `# The plan you agreed on\n\n${talk.members.map((item) => item.name).join(', ')} agreed on this plan for the task. Do the work by it. ${
 		talk.members.length > 1
 			? `When the code is done, ${talk.members
 					.filter((item) => item.id !== talk.writer)
 					.map((item) => item.name)
 					.join(', ')} will review it.`
 			: ''
-	} If something in the plan turns out to be wrong, say so and why before you do it another way.\n\n${talk.plan ?? ''}\n`;
+	} If something in the plan turns out to be wrong, say so and why before you do it another way.\n\n${
+		words ? `## What the person added\n\n${personWordsRule}\n\n${words}\n\n## The plan\n\n` : ''
+	}${talk.plan ?? ''}\n`;
+}
 
 /** The JSON object an answer holds, also when words or a code fence stand around it. */
 export function teamAnswer(value: string): Record<string, unknown> | null {

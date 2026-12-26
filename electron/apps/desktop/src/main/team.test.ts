@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, expect, it, vi } from 'vitest';
 import { SessionStore } from '@brigadir/persistence';
 import type { AgentTask, TeamMember, TeamTalk } from '@brigadir/core';
+import { teamWords } from '../../../../packages/host/src/team-words';
 import { joinTeam, teamBrief, Teams } from './team';
 
 const roots: string[] = [];
@@ -219,6 +220,12 @@ it('takes up what the person wrote during the proposals or the writer’s answer
 	expect(prompts('Claude')[1]).toContain('The person: And the docs');
 	expect(prompts('Codex')[0]).toContain('The person: Add tests');
 	expect((await talk.last()).plan).toBe('Plan 2');
+	// The writer and the reviewers get the words themselves too: the plan alone would look like it argues with the task's text.
+	await vi.waitFor(() => expect(talk.deliver).toHaveBeenCalled());
+	expect(talk.deliver.mock.calls[0]![1]).toMatch(/it decides\.\n\n- Add tests\n- And the docs\n/);
+	expect(await teamWords(talk.store, talk.key)).toContain(
+		'<person_words>\n- Add tests\n- And the docs\n</person_words>'
+	);
 });
 it('takes in an agent on the way and waits for the running turn (spec/team#joining)', async () => {
 	const { teams, key, store, turns, until, last, deliver } = await setup(

@@ -237,6 +237,7 @@ import {
 } from '@brigadir/core';
 import { claudeSubagentModel, compactionWindow } from './agent-settings';
 import { TaskBudget } from './task-budget';
+import { teamWords } from './team-words';
 import { terminalColors } from './terminal-colors';
 import { idleBlocker, idleTimeout } from './idle';
 export type HostConfig = {
@@ -452,6 +453,8 @@ export async function startHost(config: HostConfig) {
 					? `\nThe task as the person gave it:\n<task_prompt>\n${prompt.slice(0, 20_000)}\n</task_prompt>`
 					: '',
 				part ? partBrief(crew?.node.name ?? 'the developer', part) : '',
+				// spec/team#review: what the person added while the agents agreed on the plan.
+				await teamWords(store, config.key),
 			].join('');
 		},
 		part: async () => (crewWorker ? ((await readPartBrief())?.part ?? null) : null),

@@ -85,7 +85,8 @@ own provider is passed over, the reason is `every agent is out of usage or faile
   marks the prompt as standby. Work that arrives while the standby turn still runs (an agent may take "wait" literally
   and sleep up to an hour) makes the session's host stop that turn and run the work next; a standby prompt still in the
   queue is dropped. Only the standby turn is stopped: a turn of real work runs to its end.
-- **What it reads:** the task's prompt (the first prompt of the task), for a worker the part's prompt and acceptance
+- **What it reads:** the task's prompt (the first prompt of the task), what the person added while
+  [several agents](team.md#review) agreed on a plan, for a worker the part's prompt and acceptance
   criteria, the project's [review notes](pull-requests-and-ci.md#review-notes), the person's instructions when they gave
   any, and the round's diff through `read_report` / `read_diff`.
 - The spec of the reviewers is kept in the task (`task.reviewCrew`: a crew spec whose root `Task agent` is the task's

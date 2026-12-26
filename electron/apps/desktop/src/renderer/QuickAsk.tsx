@@ -259,7 +259,22 @@ export function QuickAskPopover({
 			: providerName(pick.provider);
 	useEffect(() => {
 		field.current?.focus({ preventScroll: true });
-		root.current?.scrollIntoView({ block: 'nearest' });
+		const node = root.current,
+			view = node?.parentElement?.closest('.cm-scroller') ?? null;
+		node?.scrollIntoView({ block: 'nearest' });
+		if (!node || !view) return;
+		// The popover grows with the answer: its foot (a permission's buttons, the next question) stays in view, unless the person scrolled
+		// it away to read the code.
+		let height = node.offsetHeight;
+		const observer = new ResizeObserver(() => {
+			const grown = node.offsetHeight - height,
+				foot = node.getBoundingClientRect().bottom - grown;
+			height = node.offsetHeight;
+			if (grown > 0 && foot <= view.getBoundingClientRect().bottom + 1)
+				node.scrollIntoView({ block: 'nearest' });
+		});
+		observer.observe(node);
+		return () => observer.disconnect();
 	}, []);
 	useEffect(() => {
 		if (current?.status === 'done' || current?.status === 'failed')

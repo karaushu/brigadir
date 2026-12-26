@@ -471,6 +471,7 @@ test('reads v2, isolates the renderer, updates theme, and opens Kit @area:shell 
 				'readCoordinatorSummary',
 				'readCoordinatorWork',
 				'readDesignImage',
+				'readDiffImage',
 				'readEditorBlame',
 				'readEditorFile',
 				'readEditorGutter',

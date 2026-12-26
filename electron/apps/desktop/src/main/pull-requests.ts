@@ -684,7 +684,7 @@ export class PullRequests {
 			baseLabel: `${detail.summary.base} · ${trees.base.slice(0, 7)}`,
 			afterLabel: `#${number} · ${trees.head.slice(0, 7)}`,
 		};
-		if (file.gitlink || base.binary || base.tooLarge) return base;
+		if (file.gitlink || base.binary || base.tooLarge) return this.changes.picture(scope, base);
 		const diff = await this.changes.compute<Pick<FileDiff, 'lines' | 'pairs' | 'tooLarge'>>({
 			before: before!.text,
 			after: after!.text,
@@ -739,7 +739,7 @@ export class PullRequests {
 			baseLabel: `#${number} · ${trees.head.slice(0, 7)}`,
 			afterLabel: `#${number} · ${trees.head.slice(0, 7)}`,
 		};
-		if (base.binary || base.tooLarge) return base;
+		if (base.binary || base.tooLarge) return this.changes.picture(scope, base);
 		const rows = text.split('\n');
 		if (rows.at(-1) === '') rows.pop();
 		const lines: DiffLine[] = rows.map((row, index) => ({

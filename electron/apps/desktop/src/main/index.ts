@@ -8952,6 +8952,7 @@ void app.whenReady().then(async () => {
 	handle('changes:range', (key, range) => changes.selectRange(key, range));
 	handle('changes:read', (key) => changes.read(key));
 	handle('changes:file', (key, fileId) => changes.file(key, fileId));
+	handle('changes:image', (_key, fileId, side) => changes.image(fileId, side));
 	handle('changes:syntax', (key, fileId) => changes.fileSyntax(key, fileId));
 	handle('session:read', async (key, afterSeq?: number) => ({
 		...(await sessions.read(key, afterSeq)),

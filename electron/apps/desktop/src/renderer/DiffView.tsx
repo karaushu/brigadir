@@ -13,6 +13,7 @@ import { selectionCaption, lineSpan, type CodeMark } from './code-selection';
 import { markRanges, paintMarks } from './code-highlight';
 import { FilePath } from './ui/FilePath';
 import { Glyph } from './ui/Glyph';
+import { ImageDiff, ImageViews, comparesImages } from './ImageDiff';
 import { DiffCode, DiffFold } from './ui/DiffCode';
 import codeStyles from './ui/DiffCode.module.css';
 import { createPortal } from 'react-dom';
@@ -168,6 +169,7 @@ export function DiffView({
 			wrap,
 			commentDraft,
 			diffPreview,
+			imageView,
 			quickAsk,
 		},
 		setTask,
@@ -1020,7 +1022,15 @@ export function DiffView({
 		return null;
 	}
 	// spec/appearance#evolution-redesign: the layout controls (unified / side by side / preview, wrap) — one block for the own header and a host header.
-	const layout = (
+	const layout = diff.image ? (
+		comparesImages(diff.file) && (
+			<ImageViews
+				locale={locale}
+				value={imageView}
+				onChange={(imageView) => setTask({ imageView })}
+			/>
+		)
+	) : (
 		<>
 			{/* The diff mode is a setting of the document, not of the change list. */}
 			<Segments
@@ -1094,7 +1104,7 @@ export function DiffView({
 					<FilePath path={diff.file.path} />
 					{diff.unchanged ? (
 						<Tag size="m">{t(locale, 'Unchanged in the PR')}</Tag>
-					) : (
+					) : diff.image ? null : (
 						<ChangeCounts
 							additions={diff.file.additions}
 							deletions={diff.file.deletions}
@@ -1217,6 +1227,14 @@ export function DiffView({
 						onMatches={setFindCount}
 					/>
 				</>
+			) : diff.image ? (
+				<ImageDiff
+					key={diff.file.id}
+					task={task}
+					file={diff.file}
+					view={imageView}
+					locale={locale}
+				/>
 			) : diff.binary || diff.tooLarge || diff.file.gitlink ? (
 				<p className={styles.empty}>
 					{t(

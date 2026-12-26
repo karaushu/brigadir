@@ -243,8 +243,12 @@ Names" category of STE.
 
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
+<<<<<<< HEAD
+| Chat | Чат | The transcript and the composer together. «Розмова» is what was said, as opposed to the files ([going back](#chat)), and an accessible name (`Conversation`, `Conversation turns`). | «розмова» in visible text |
+=======
 | Chat | Чат | The transcript and the composer together. «Розмова» is only an accessible name (`Conversation`, `Conversation turns`). | «розмова» in visible text |
 | Conversation from the terminal | Розмова з термінала | A conversation with Claude Code or Codex that began in a terminal, before it is a task. | «сесія», «імпорт» |
+>>>>>>> origin/main
 | Composer | Композер | The input field. `To composer` / `У композер` adds a selection to it. | |
 | Message | Повідомлення | | |
 | Send | Надіслати | | «Відправити» (that is push) |
@@ -261,6 +265,9 @@ Names" category of STE.
 | Turns | Турни | The turn marks on the right edge of the chat. Accessible name: `Conversation turns` / `Турни розмови`. | |
 | Next turn / Previous turn | Наступний турн / Попередній турн | | |
 | Turn completed | Турн завершено | | |
+| Go back to this message | Повернутися до цього повідомлення | Continue the conversation from before a message of yours; the later turns leave the chat. | «Відкотити», «перемотати» |
+| The files too / The conversation only | Повернути й файли / Лише розмову | What goes back with the message. | |
+| Went back to an earlier message | Розмову повернуто до попереднього повідомлення | The chat row that marks the place. | |
 | Copy message | Копіювати повідомлення | Copy one reply. | «Копіювати відповідь» (that copies the whole turn) |
 | Copy link / Open link | Копіювати посилання / Відкрити посилання | | |
 | Why did this change? | Чому це змінилось? | A hunk action that finds the turn that made the change. | |

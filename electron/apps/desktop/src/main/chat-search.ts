@@ -15,18 +15,27 @@ import {
 type Chat = { identity: string; messages: ChatMessage[]; size: number };
 /** Text of read chats kept between keystrokes, in characters. */
 const kept = 64 * 1024 * 1024;
-const markers = ['"kind":"turn.started"', '"kind":"message.delta"', '"kind":"prompt.steered"'];
+const markers = [
+	'"kind":"turn.started"',
+	'"kind":"message.delta"',
+	'"kind":"prompt.steered"',
+	'"kind":"conversation.rewound"',
+];
 
 /** What the person and the agent wrote in one journal: no thoughts, tools or subagents. Unreadable lines are skipped. */
 export async function readChat(lines: AsyncIterable<string>): Promise<ChatMessage[]> {
-	const messages: ChatMessage[] = [];
-	let answer: { at: string; id: string | null; parts: string[] } | null = null;
-	const add = (at: string, text: string) => {
+	const messages: ChatMessage[] = [],
+		/** The record each message began with (spec/chat-turns-plans-and-questions#rewind). */ seqs: number[] =
+			[];
+	let answer: { at: string; seq: number; id: string | null; parts: string[] } | null = null;
+	const add = (at: string, seq: number, text: string) => {
 		const line = text.replace(/\s+/g, ' ').trim();
-		if (line) messages.push({ at, text: line });
+		if (!line) return;
+		messages.push({ at, text: line });
+		seqs.push(seq);
 	};
 	const flush = () => {
-		if (answer) add(answer.at, answer.parts.join(''));
+		if (answer) add(answer.at, answer.seq, answer.parts.join(''));
 		answer = null;
 	};
 	for await (const line of lines) {
@@ -42,14 +51,20 @@ export async function readChat(lines: AsyncIterable<string>): Promise<ChatMessag
 			continue;
 		}
 		if (!isRecord(record) || typeof record.at !== 'string' || !isRecord(record.event)) continue;
-		const { at, event } = record;
+		const { at, event } = record,
+			seq = Number(record.seq);
 		if (event.kind === 'turn.started') {
 			flush();
-			if (typeof event.text === 'string') add(at, event.text);
+			if (typeof event.text === 'string') add(at, seq, event.text);
+		} else if (event.kind === 'conversation.rewound') {
+			flush();
+			// What the person went back over is not in the chat.
+			const from = seqs.findIndex((item) => item >= Number(event.seq));
+			if (from >= 0) messages.length = seqs.length = from;
 		} else if (event.kind === 'prompt.steered') {
 			flush();
 			const command = isRecord(event.prompt) ? event.prompt.command : null;
-			if (isRecord(command) && typeof command.text === 'string') add(at, command.text);
+			if (isRecord(command) && typeof command.text === 'string') add(at, seq, command.text);
 		} else if (
 			event.kind === 'message.delta' &&
 			event.role === 'assistant' &&
@@ -60,7 +75,7 @@ export async function readChat(lines: AsyncIterable<string>): Promise<ChatMessag
 		) {
 			const id = typeof event.messageId === 'string' ? event.messageId : null;
 			if (answer && answer.id !== id) flush();
-			answer ??= { at, id, parts: [] };
+			answer ??= { at, seq, id, parts: [] };
 			answer.at = at;
 			answer.parts.push(event.content.text);
 		}

@@ -19,6 +19,7 @@ import { ChangeCounts } from './ui/ChangeCounts';
 import { AttachmentChips } from './ui/AttachmentChips';
 import { PromptText } from './ui/PromptText';
 import { ChatLine, DayLine, useToday } from './ui/DayLine';
+import { MessageActions } from './ui/MessageActions';
 import { MessageTime } from './ui/MessageTime';
 import { inListLine } from './composer-format';
 import {
@@ -55,6 +56,9 @@ import {
 	formatAccelerator,
 	matchesAccelerator,
 	menuCommands,
+	canRewind,
+	currentRecords,
+	isOwnTurn,
 	factRecords,
 	idleStopped,
 	agentRunning,
@@ -160,6 +164,7 @@ import {
 import { HireCard, HireSummary } from './HireCard';
 import { ModelCard } from './ModelCard';
 import { QuickAskLogRow } from './QuickAsk';
+import { RewindLogRow, RewindPopover } from './RewindPopover';
 import { ContextCompactedRow } from './ContextCompactedRow';
 import {
 	AutonomyRow,
@@ -285,6 +290,7 @@ const sendFailures: Partial<Record<SessionCommand['kind'], MessageKey>> = {
 	removeQueuedPrompt: 'Could not remove the message from the queue.',
 	resumePromptQueue: 'Could not resume the queue.',
 	retryTurn: 'Could not retry the turn.',
+	rewind: 'Could not go back to this message.',
 	stopBackground: 'Could not stop the background command.',
 	stopSubagent: 'Could not stop the subagent.',
 	setTokenBudget: 'Could not change the budget.',
@@ -298,6 +304,7 @@ const editorFailures: readonly MessageKey[] = [
 	'The files could not be attached. Check the attachment limits.',
 	'The task summary could not be attached.',
 ];
+const noRecords: EventRecord[] = [];
 export function Conversation({
 	task,
 	locale,
@@ -476,7 +483,10 @@ export function Conversation({
 		};
 	}, [task.id, task.projectId, merge]);
 	const markdownCache = useRef<MarkdownCache>(new Map());
-	const records = snapshot?.records ?? [];
+	// spec/chat-turns-plans-and-questions#rewind: the turns the person went back over are out of everything the chat shows.
+	const current = useRef(currentRecords()).current,
+		written = snapshot?.records ?? noRecords,
+		records = useMemo(() => current(written), [written]);
 	// spec/chat#streaming-cost: `facts` stays the same array while only text streams, so what reads facts is not computed again and the
 	// rows' `render` keeps its identity. `journal` is for a render that needs the text of a finished turn.
 	const factsOf = useRef(factRecords()).current,
@@ -1166,6 +1176,52 @@ export function Conversation({
 			focusComposer: true,
 		}));
 	}
+	/** spec/chat-turns-plans-and-questions#rewind: the message to go back to; its popover is anchored to the button of its row. */
+	const [backTo, setBackTo] = useState<{ id: string; seq: number; at: number } | null>(null),
+		backAnchor = useRef<HTMLElement | null>(null);
+	const canGoBack =
+		canRewind(task) && session?.kind === 'session.started' && !talking && !task.archived;
+	const ownTurns = useMemo(
+		() => new Set(facts.flatMap(({ seq, event }) => (isOwnTurn(event) ? [`user-${seq}`] : []))),
+		[facts]
+	);
+	const messageToGoBack = (id: string) => {
+		const seq = canGoBack && ownTurns.has(id) ? Number(id.slice('user-'.length)) : 0,
+			row = seq ? rows.find((item) => item.id === id) : undefined;
+		return row?.kind === 'message' && row.role === 'user' && !row.waiting ? { row, seq } : null;
+	};
+	const askToGoBack = (id: string) => {
+		const found = messageToGoBack(id),
+			bubble = root.current?.querySelector<HTMLElement>(`[data-chat-message="${id}"]`);
+		if (!found || !bubble) return;
+		backAnchor.current = bubble.querySelector<HTMLElement>('[data-message-back]') ?? bubble;
+		setBackTo({ id, seq: found.seq, at: Number(new Date(found.row.startedAt ?? 0)) });
+	};
+	const askToGoBackRef = useRef(askToGoBack);
+	askToGoBackRef.current = askToGoBack;
+	const goBack = async (seq: number, files: boolean) => {
+		const found = messageToGoBack(`user-${seq}`);
+		if (!found) return false;
+		const message = found.row.text,
+			attached = found.row.attachments ?? [];
+		if (
+			text.length + message.length + 2 > 1_000_000 ||
+			new Set([...attachments, ...attached].map((item) => item.id)).size > 10
+		) {
+			fail('The draft cannot hold this message.', { warning: true });
+			return false;
+		}
+		if (!hostConnected && !(await resume())) return false;
+		if (!(await send({ kind: 'rewind', seq, files }))) return false;
+		setText((previous) => [message, previous].filter((part) => part.trim()).join('\n\n'));
+		setTask((state) => ({
+			attachments: [
+				...new Map([...attached, ...state.attachments].map((item) => [item.id, item])).values(),
+			],
+			focusComposer: true,
+		}));
+		return true;
+	};
 	const editQueuedRef = useRef(editQueued);
 	editQueuedRef.current = editQueued;
 	const toolTargets = useMemo(
@@ -1644,7 +1700,8 @@ export function Conversation({
 					<div
 						className={styles.user}
 						data-chat-message={row.id}
-						data-first={firstRow === row.id || undefined}>
+						data-first={firstRow === row.id || undefined}
+						data-rewinding={backTo?.id === row.id || undefined}>
 						<MessageTime at={row.startedAt} />
 						<PromptText
 							task={task}
@@ -1654,6 +1711,18 @@ export function Conversation({
 							revision={linkRevision}
 							attachments={row.attachments ?? []}
 							commands={slashCommands}
+						/>
+						<MessageActions
+							locale={locale}
+							chosen={backTo?.id === row.id}
+							onCopy={() => {
+								void window.brigadir
+									.copyText(promptDisplayText(row.text, row.attachments ?? []))
+									.catch(() => fail('Could not run the menu action.'));
+							}}
+							onBack={
+								canGoBack && ownTurns.has(row.id) ? () => askToGoBackRef.current(row.id) : undefined
+							}
 						/>
 					</div>
 				);
@@ -1805,6 +1874,22 @@ export function Conversation({
 						onOpen={() =>
 							setTask({
 								changeRange: { base: e.before, current: e.after },
+								panel: 'changes',
+								panelShown: true,
+								filter: '',
+								surface: 'diff',
+							})
+						}
+					/>
+				);
+			if (e.kind === 'conversation.rewound')
+				return (
+					<RewindLogRow
+						event={e}
+						locale={locale}
+						onOpen={(checkpoint) =>
+							setTask({
+								changeRange: { base: checkpoint - 1, current: checkpoint },
 								panel: 'changes',
 								panelShown: true,
 								filter: '',
@@ -2291,6 +2376,9 @@ export function Conversation({
 			calls,
 			loggedWorkers,
 			submitShortcut,
+			backTo?.id,
+			canGoBack,
+			ownTurns,
 		]
 	);
 	// spec/composer#paste: ⌘V with an image or Finder files on the clipboard attaches them to the shelf; any text pastes as before.
@@ -2357,7 +2445,8 @@ export function Conversation({
 					messageSource,
 					() => fail('Could not run the menu action.'),
 					quoteInComposer,
-					canQuestion ? (text) => openTaskQuestion(task, text) : undefined
+					canQuestion ? (text) => openTaskQuestion(task, text) : undefined,
+					{ can: (id) => messageToGoBack(id) !== null, go: askToGoBack }
 				);
 			}}
 			onPointerDown={(event) => {
@@ -2442,6 +2531,15 @@ export function Conversation({
 					{snapshot ? t(locale, 'No messages') : <SkeletonText lines={9} />}
 				</div>
 			)}
+			<RewindPopover
+				task={task}
+				message={backTo}
+				anchor={backAnchor}
+				busy={busy}
+				locale={locale}
+				onClose={() => setBackTo(null)}
+				onBack={goBack}
+			/>
 			{canQuestion && (
 				<TaskQuestion
 					task={task}

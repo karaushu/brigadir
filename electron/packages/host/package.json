@@ -8,6 +8,7 @@
 		"./client": "./src/ui.ts",
 		"./peer": "./src/peer.ts",
 		"./mcp-list": "./src/mcp-list.ts",
+		"./rewind-files": "./src/rewind-files.ts",
 		"./login-shell": "./src/login-shell.ts",
 		"./brigadir-tools": "./src/brigadir-tools.ts"
 	},

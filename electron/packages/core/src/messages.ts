@@ -4104,6 +4104,25 @@ const uk = {
 	'The sign-in could not start.': 'Вхід не вдалося запустити.',
 	'The code was not accepted.': 'Код не прийнято.',
 	// spec/composer-steering-queue-and-ghost#quick-question: a quick question to the agent from a selection.
+	'Go back': 'Повернутися',
+	'Go back to this message': 'Повернутися до цього повідомлення',
+	'What goes back': 'Що повернути',
+	'The files too': 'Повернути й файли',
+	'The conversation only': 'Лише розмову',
+	'Changes in the files stay': 'Зміни у файлах залишаться',
+	'Checking the files': 'Перевіряю файли',
+	'The files could not be checked': 'Не вдалося перевірити файли',
+	'Their state from before this message was not saved':
+		'Стан файлів до цього повідомлення не збережено',
+	'The agent has not changed files since': 'Відтоді агент не змінював файлів',
+	'You changed {files} after this message. They stay.':
+		'Є твої правки після цього повідомлення: {files}. Вони залишаться.',
+	'The agent is working. It will stop.': 'Агент працює. Він зупиниться.',
+	'Went back to an earlier message': 'Розмову повернуто до попереднього повідомлення',
+	'the files stayed as they were': 'файли не змінилися',
+	'Your changes stayed:': 'Твої правки залишилися:',
+	'Could not go back to this message.': 'Не вдалося повернутися до цього повідомлення.',
+	'The draft cannot hold this message.': 'Повідомлення не вміщується в чернетку.',
 	'Quick question': 'Швидке питання',
 	'outside the task chat': 'поза чатом задачі',
 	'“{task}” holds the repo. The agent only answers.':
@@ -7367,6 +7386,30 @@ export function commandCount(locale: Locale, count: number): string {
 			? { one: 'команда', few: 'команди', many: 'команд', other: 'команди' }
 			: { one: 'command', few: 'commands', many: 'commands', other: 'commands' };
 	return `${new Intl.NumberFormat(locale).format(count)} ${forms[form as keyof typeof forms] ?? forms.other}`;
+}
+/**
+ * spec/chat-turns-plans-and-questions#rewind: what became of the files: «4 файли стануть такими, як були о 14:02» before going back,
+ * «повернуто 4 файли» in the log's row after it.
+ */
+export function rewindFilesText(locale: Locale, count: number, at?: string): string {
+	const form = new Intl.PluralRules(locale).select(count),
+		number = new Intl.NumberFormat(locale).format(count);
+	if (locale !== 'uk') {
+		const files = `${number} ${form === 'one' ? 'file' : 'files'}`;
+		return at === undefined
+			? `${files} restored`
+			: `${files} will be as ${form === 'one' ? 'it was' : 'they were'} at ${at}`;
+	}
+	const [word, become, were] =
+		{
+			one: ['файл', 'стане таким', 'був'],
+			few: ['файли', 'стануть такими', 'були'],
+			many: ['файлів', 'стануть такими', 'були'],
+			other: ['файлу', 'стануть такими', 'були'],
+		}[form as 'one' | 'few' | 'many' | 'other'] ?? [];
+	return at === undefined
+		? `повернуто ${number} ${word}`
+		: `${number} ${word} ${become}, як ${were} ${/^\d{1,2}:/.test(at) ? 'о ' : ''}${at}`;
 }
 /** A foreman's subordinates in the crew tree — «1 підлеглий», «3 підлеглі», «5 підлеглих» (rule 9: four forms for uk). */
 export function subordinateCount(locale: Locale, count: number): string {

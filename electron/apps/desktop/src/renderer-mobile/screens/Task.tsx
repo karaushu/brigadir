@@ -21,6 +21,7 @@ import {
 	todoToolOffer,
 	turnStatus,
 	type AgentTask,
+	currentRecords,
 	type EventRecord,
 	type Locale,
 	type PermissionRequest,
@@ -62,6 +63,7 @@ import s from './Screen.module.css';
 import c from '../chat/Chat.module.css';
 import cards from '../chat/Cards.module.css';
 
+const noRecords: EventRecord[] = [];
 function appendRecord(records: EventRecord[], record: EventRecord) {
 	const last = records.at(-1);
 	if (!last || record.seq > last.seq) return [...records, record];
@@ -195,7 +197,9 @@ export function Task({
 	const [sentAt, setSentAt] = useState<number | null>(null),
 		[retrying, setRetrying] = useState(false);
 	const display = useRef(displayProjector()).current;
-	const records = snapshot?.records ?? [];
+	const current = useRef(currentRecords()).current,
+		written = snapshot?.records ?? noRecords,
+		records = useMemo(() => current(written), [written]);
 	// spec/chat-turns-plans-and-questions#plan-approval: a plan document that a plan request (or its removal) follows is shown by that request, not twice.
 	const rows = useMemo(
 		() =>

@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import {
 	isRecord,
 	relayJournal,
+	withoutRewound,
 	withAutoBranch,
 	type RelayDraft,
 	type RelayCreate,
@@ -107,7 +108,7 @@ export class Relays {
 		};
 		this.drafts.set(view.id, {
 			view,
-			journal: relayJournal(journal.records),
+			journal: relayJournal(withoutRewound(journal.records)),
 			abort: new AbortController(),
 		});
 		return view;

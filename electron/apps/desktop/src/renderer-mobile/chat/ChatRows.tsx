@@ -332,6 +332,9 @@ function EventLine({
 	if (e.kind === 'turn.started' && e.crew?.kind === 'hand-over') return null;
 	if (e.kind === 'turn.started' && e.crew?.kind === 'limit-reset')
 		return <div className={s.status}>{t(locale, 'Limit reset · the agent continues')}</div>;
+	// spec/chat-turns-plans-and-questions#rewind
+	if (e.kind === 'conversation.rewound')
+		return <div className={s.status}>{t(locale, 'Went back to an earlier message')}</div>;
 	if (e.kind === 'turn.started' && e.crew) return <div className={s.user}>{e.text}</div>;
 	// spec/chat-turns-plans-and-questions#plan-approval: the plan the agent writes, read on the phone as on the computer (the request that follows shows it itself).
 	if (e.kind === 'plan.document')

@@ -64,6 +64,20 @@ export type SessionEvent =
 	| { kind: 'rate-limit.expired'; window: string | null; resetsAt: number }
 	/** spec/agents-and-providers#limit-resume: the person's switch `Continue after the reset` of this task. */
 	| { kind: 'limit.resume'; on: boolean }
+	/**
+	 * spec/chat-turns-plans-and-questions#rewind: the person went back to their message at `seq`; it and what followed left the conversation.
+	 * `fork` — where the next session is cut, null — it is told the conversation as text. `restored` — how many files went back, null — none were asked to.
+	 */
+	| {
+			kind: 'conversation.rewound';
+			seq: number;
+			fork: import('./rewind').SessionFork | null;
+			restored: number | null;
+			/** Paths the person had changed since; they stayed. */
+			kept: string[];
+			/** The checkpoint with the files put back: the task's own change, not the person's. */
+			checkpoint: number | null;
+	  }
 	/** spec/tasks#hand-over: from here on `provider` works in the task; the session of `from` is never resumed. */
 	| {
 			kind: 'agent.changed';
@@ -500,6 +514,8 @@ export type SessionCommand =
 	| { kind: 'pausePromptQueue' }
 	/** spec/agents-and-providers#limit-resume: whether the turn cut by the limit goes on after the reset. */
 	| { kind: 'setLimitResume'; on: boolean }
+	/** spec/chat-turns-plans-and-questions#rewind: back to the person's message at `seq`, with the files when `files`. */
+	| { kind: 'rewind'; seq: number; files: boolean }
 	/** spec/agents-and-providers#task-budget: the budget of this task for one provider, from `Task usage`; null — no limit. */
 	| { kind: 'setTokenBudget'; provider: import('./agent').AgentProvider; budget: number | null }
 	/** spec/autonomy#task-level: the task's own level; null — it follows the global one. Main sends it (`setAutonomy` of the bridge). */
@@ -562,6 +578,8 @@ export function resumableSession(records: readonly EventRecord[]) {
 		const event = records[index]!.event;
 		if (event.kind === 'agent.changed') return null;
 		if (event.kind === 'turn.started') turned = true;
+		// spec/chat-turns-plans-and-questions#rewind: the session before a rewind still holds the turns the person dropped.
+		else if (event.kind === 'conversation.rewound') return null;
 		else if (event.kind === 'session.started') return turned ? event : null;
 	}
 	return null;
@@ -672,6 +690,7 @@ const scopeEventKinds: ReadonlySet<string> = new Set([
 	'scopes.changed',
 	'file.saved',
 	'quick-ask.changed',
+	'conversation.rewound',
 	'crew.accepted',
 ]);
 export function affectsScopes(record: EventRecord | null) {
@@ -753,6 +772,8 @@ export function isSessionCommand(v: unknown): v is SessionCommand {
 		case 'resumePromptQueue':
 		case 'pausePromptQueue':
 			return true;
+		case 'rewind':
+			return Number.isSafeInteger(v.seq) && Number(v.seq) > 0 && typeof v.files === 'boolean';
 		case 'setLimitResume':
 			return typeof v.on === 'boolean';
 		case 'submitReview':

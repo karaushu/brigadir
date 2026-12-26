@@ -11,6 +11,7 @@ const none: ChatMenuState = {
 	message: false,
 	quote: false,
 	quick: false,
+	back: false,
 };
 const ids = (state: ChatMenuState) =>
 	chatMenuItems(state).map((item) => (item ? `${item.id}${item.enabled ? '' : ' (off)'}` : '-'));
@@ -90,6 +91,7 @@ describe('chat menu (spec/chat#context-menu)', () => {
 			message: true,
 			quote: true,
 			quick: true,
+			back: true,
 		});
 		for (const item of all) if (item) expect(t('uk', item.label)).toBeTruthy();
 		expect(all.flatMap((item) => (item ? [t('uk', item.label)] : []))).toEqual([
@@ -101,6 +103,7 @@ describe('chat menu (spec/chat#context-menu)', () => {
 			'Копіювати код',
 			'Копіювати зображення',
 			'Копіювати повідомлення',
+			'Повернутися до цього повідомлення',
 		]);
 		expect(
 			chatMenuItems({ ...none, link: 'file', line: true }).flatMap((item) =>

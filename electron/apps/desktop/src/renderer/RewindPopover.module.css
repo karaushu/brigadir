@@ -1,0 +1,20 @@
+/* spec/chat-turns-plans-and-questions#rewind: the popover of going back — the choices, what stays, the action. */
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 0 2px 4px;
+}
+.kept code {
+	padding: 1px 4px;
+	border-radius: 5px;
+	background: var(--tint);
+	font: var(--text-11) var(--mono-family);
+}
+.actions {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+	padding: 0 6px 4px;
+}

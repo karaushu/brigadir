@@ -49,6 +49,23 @@ describe('spec/search-menus-and-commands#search-chats', () => {
 		);
 		expect(await searches('a').search('secret')).toEqual([]);
 	});
+	it('leaves out what the person went back over (spec/chat-turns-plans-and-questions#rewind)', async () => {
+		const first = line({ kind: 'turn.started', text: 'keep invoice' }),
+			second = line({ kind: 'turn.started', text: 'drop invoice' }),
+			from = seq;
+		await writeFile(
+			join(root, 'a'),
+			first +
+				second +
+				line(said('the invoice is gone')) +
+				line({ kind: 'conversation.rewound', seq: from }) +
+				line({ kind: 'turn.started', text: 'new words' })
+		);
+		const search = searches('a');
+		expect(await search.search('invoice')).toMatchObject([{ taskId: 'a', count: 1 }]);
+		expect(await search.search('gone')).toEqual([]);
+		expect(await search.search('new words')).toMatchObject([{ count: 1 }]);
+	});
 	it('puts the newest message first and reads a chat again once it grew', async () => {
 		await writeFile(join(root, 'a'), line(said('invoice'), '2026-01-01T10:00:00.000Z'));
 		await writeFile(join(root, 'b'), line(said('invoice'), '2026-01-02T10:00:00.000Z'));

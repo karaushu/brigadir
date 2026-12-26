@@ -4,6 +4,7 @@ import {
 	handOverPrompt,
 	isBusy,
 	relayJournal,
+	withoutRewound,
 	type AgentProvider,
 	type PromptAttachment,
 	type RelayDiff,
@@ -55,9 +56,9 @@ export class HandOvers {
 		if (!this.deps.enabled(provider)) throw new Error('The agent is turned off');
 		const store = await SessionStore.at(this.deps.dataDir),
 			{ task, from, records } = await this.free(store, key, provider),
-			journal = relayJournal(records),
+			journal = relayJournal(withoutRewound(records)),
 			diff = await this.deps.diff(store, key),
-			plan = handOverPlanText(records);
+			plan = handOverPlanText(withoutRewound(records));
 		// The next agent writes the summary: the one that leaves may be out of its limit. Without a summary the end of the chat goes itself.
 		const summary = await this.deps
 			.summary({ title: task.title, journal, diff: diff.stat }, { provider })

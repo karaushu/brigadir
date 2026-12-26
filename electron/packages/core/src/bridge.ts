@@ -495,6 +495,8 @@ export type DesktopBridge = {
 	askQuickQuestion(key: TaskKey, request: import('./quick-ask').QuickAskRequest): Promise<void>;
 	/** spec/composer-steering-queue-and-ghost#task-question: a quick question about the whole task from its chat; the same events, follow-ups and close. */
 	askTaskQuestion(key: TaskKey, request: import('./quick-ask').TaskQuestionRequest): Promise<void>;
+	/** spec/chat-turns-plans-and-questions#rewind-files: what going back to the message at `seq` would do to the files; null — their state from then is unknown. */
+	rewindPreview(key: TaskKey, seq: number): Promise<import('./rewind').RewindPreview | null>;
 	/** A follow-up in the same quick session (`Ask more`). */
 	askQuickFollowUp(key: TaskKey, id: string, question: string): Promise<void>;
 	stopQuickQuestion(id: string): Promise<void>;

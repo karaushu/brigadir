@@ -50,6 +50,8 @@ export type BackgroundState = 'completed' | 'failed' | 'stopped';
 /** spec/chat-turns-plans-and-questions#background-commands: why it stopped; kept in the journal, never shown — the UI says «Stopped» for all three. */
 export type BackgroundStopReason = 'person' | 'closed' | 'restarted';
 export type AgentEvent =
+	/** spec/chat-turns-plans-and-questions#rewind: the agent can start a copy of the session that ends here. */
+	| { kind: 'session.cursor'; sessionId: string; cursorId: string }
 	| { kind: 'session.installing'; provider: AgentProvider; active: boolean }
 	| {
 			kind: 'rate-limit.changed';

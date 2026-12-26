@@ -26,7 +26,8 @@
 	max-width: min(calc(430px * var(--ui-scale)), calc(100% - 32px - 44px * var(--ui-scale)));
 	box-sizing: border-box;
 	background: var(--bubble);
-	margin: var(--turn-gap) 16px 16px auto;
+	/* The room of the message's actions under it (spec/chat#message-actions). */
+	margin: var(--turn-gap) 16px 28px auto;
 	padding: 9px 14px;
 	border-radius: 18px 18px 6px 18px;
 	white-space: pre-wrap;
@@ -34,6 +35,16 @@
 	/* spec/appearance#chat-text-size: the line grows with the chat's text, 20 at the design size. */
 	line-height: calc(20px * var(--ui-scale));
 	overflow-wrap: anywhere;
+}
+/* spec/chat-turns-plans-and-questions#rewind: the message to go back to is outlined; what goes away with it is dimmed. */
+.user[data-rewinding] {
+	box-shadow: 0 0 0 2px var(--accent);
+}
+.conversation [data-row-id] {
+	transition: opacity var(--motion-fast) var(--motion-ease);
+}
+.conversation [data-row-id]:has(.user[data-rewinding]) ~ [data-row-id] {
+	opacity: 0.45;
 }
 .user[data-first] {
 	margin-top: 20px;
@@ -917,7 +928,7 @@
 .user[data-held] {
 	width: min(calc(440px * var(--ui-scale)), calc(100% - 32px));
 	max-width: none;
-	margin-top: 0;
+	margin-block: 0 16px;
 	padding-block: 7px;
 	align-items: center;
 }

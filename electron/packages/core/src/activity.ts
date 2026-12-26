@@ -362,6 +362,7 @@ function foldActivity(records: readonly EventRecord[]): {
 				'crew.accepted',
 				'crew.worker.stopped',
 				'quick-ask.changed',
+				'conversation.rewound',
 				'context.compacted',
 				'simulator.device',
 				'budget.reached',

@@ -2040,3 +2040,98 @@ it('drops a standby prompt still queued when work arrives, without stopping the 
 		'started work',
 	]);
 }, 20000);
+
+// spec/chat-turns-plans-and-questions#rewind
+async function rewindSetup(scenario: string) {
+	const { root, store, task } = await setup();
+	const repo = join(root, 'repo'),
+		log = join(root, 'fixture.jsonl'),
+		saved = process.env.BRIGADIR_FIXTURE_LOG,
+		git = (...args: string[]) =>
+			promisify(execFile)(
+				'git',
+				['-c', 'user.name=T', '-c', 'user.email=t@example.invalid', ...args],
+				{ cwd: repo }
+			);
+	await git('init', '-q');
+	await writeFile(join(repo, 'a.txt'), 'one\n');
+	await writeFile(join(repo, 'mine.css'), 'before\n');
+	await git('add', '-A');
+	await git('commit', '-qm', 'start');
+	process.env.BRIGADIR_FIXTURE_LOG = log;
+	cleanup.push(async () => {
+		if (saved === undefined) delete process.env.BRIGADIR_FIXTURE_LOG;
+		else process.env.BRIGADIR_FIXTURE_LOG = saved;
+	});
+	const { client } = await launch(store, task, scenario);
+	const say = async (text: string) => {
+		const seq = (await client.snapshot()).records.at(-1)!.seq;
+		await client.command({ kind: 'prompt', text });
+		const began = await event(client, 'turn.started', seq);
+		await event(client, 'turn.completed', began.seq);
+		// The turn's end frees the host a moment after its record.
+		await until(async () => ((await client.status()).busy ? undefined : true));
+		return began.seq;
+	};
+	const calls = async (name: string) =>
+		(await readFile(log, 'utf8'))
+			.trim()
+			.split('\n')
+			.map((line) => JSON.parse(line))
+			.filter((line) => line.event === name)
+			.map((line) => line.params);
+	return { repo, client, say, calls, store, task };
+}
+it('goes back to a message: the files return, the person’s own edit stays, and the session is cut there', async () => {
+	const { repo, client, say, calls } = await rewindSetup('cursors');
+	await say('sh echo two > a.txt');
+	const seq = await say(
+		'sh echo three > a.txt; mkdir -p new/deep; echo x > new/deep/b.txt; echo agent > mine.css'
+	);
+	await writeFile(join(repo, 'mine.css'), 'the person\n');
+	await client.command({ kind: 'rewind', seq, files: true });
+	expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('two\n');
+	expect(await readFile(join(repo, 'mine.css'), 'utf8')).toBe('the person\n');
+	await expect(stat(join(repo, 'new'))).rejects.toThrow('ENOENT');
+	const records = (await client.snapshot()).records,
+		back = records.findLast((record) => record.event.kind === 'conversation.rewound')!.event;
+	expect(back).toMatchObject({
+		seq,
+		fork: { sessionId: 'fixture-session', cursorId: 'after-1' },
+		restored: 2,
+		kept: ['mine.css'],
+	});
+	expect((await calls('raw-fork')).at(-1)).toMatchObject({
+		sessionId: 'fixture-session',
+		cursorId: 'after-1',
+	});
+	expect((await calls('raw-init'))[0]).toMatchObject({
+		clientCapabilities: { session: { cursors: {} } },
+	});
+	// Further back: what the first rewind wrote is the task's change, so it goes back too.
+	const first = records.find((record) => record.event.kind === 'turn.started')!.seq;
+	await client.command({ kind: 'rewind', seq: first, files: true });
+	expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('one\n');
+	await expect(client.command({ kind: 'rewind', seq, files: false })).rejects.toThrow(
+		'no such message'
+	);
+}, 30000);
+it('stops a running turn to go back, keeps the files when asked, and tells the conversation as text without a cut', async () => {
+	const { repo, client, say, calls } = await rewindSetup('normal');
+	await say('sh echo two > a.txt');
+	const before = (await client.snapshot()).records.at(-1)!.seq;
+	await client.command({ kind: 'prompt', text: 'hold' });
+	const { seq } = await event(client, 'turn.started', before);
+	await client.command({ kind: 'rewind', seq, files: false });
+	expect(await readFile(join(repo, 'a.txt'), 'utf8')).toBe('two\n');
+	await say('after');
+	const blocks = JSON.stringify((await calls('prompt-blocks')).at(-1));
+	expect(blocks).toContain('Brigadir conversation');
+	expect(blocks).toContain('sh echo two');
+	expect(blocks).not.toContain('User: hold');
+	// Told once.
+	await say('again');
+	expect(JSON.stringify((await calls('prompt-blocks')).at(-1))).not.toContain(
+		'Brigadir conversation'
+	);
+}, 30000);

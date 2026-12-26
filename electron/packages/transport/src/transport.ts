@@ -103,6 +103,10 @@ export type TransportOptions = {
 	resumeSessionId?: string;
 	/** spec/composer-steering-queue-and-ghost#quick-question: start as a fork of this session when the adapter advertises `session/fork`; otherwise a new session. */
 	forkSessionId?: string;
+	/** spec/chat-turns-plans-and-questions#rewind: the fork ends at this cursor of the session. */
+	forkCursorId?: string;
+	/** Journal the places the session can be cut at (`session.cursor`). */
+	cursors?: boolean;
 	/** spec/agents-and-providers#read-and-fork: read this stored session (its history comes as events before `session.started`) and open a fork of it. The session itself is never opened. */
 	copySessionId?: string;
 	mcpServers?: McpCommand[];
@@ -281,6 +285,7 @@ export class AgentTransport {
 		return this.agentInfo ? { ...this.agentInfo } : null;
 	}
 	private forkedFrom = false;
+	private replayedCursor: Extract<AgentEvent, { kind: 'session.cursor' }> | null = null;
 	/** spec/composer-steering-queue-and-ghost#quick-question: the session is a fork of `forkSessionId`. */
 	get forked(): boolean {
 		return this.forkedFrom;
@@ -431,7 +436,7 @@ export class AgentTransport {
 				let index: number,
 					text = '';
 				while ((index = outTail.indexOf('\n')) >= 0) {
-					text += AgentTransport.adapterLine(outTail.slice(0, index)) + '\n';
+					text += this.adapterLine(outTail.slice(0, index)) + '\n';
 					outTail = outTail.slice(index + 1);
 				}
 				if (!text) {
@@ -544,6 +549,29 @@ export class AgentTransport {
 				if (mapped.kind === 'tool.changed')
 					await this.backgroundOutput(mapped.patch.id, JSON.stringify(mapped.patch));
 			})
+			.onNotification<Record<string, unknown>>(
+				'_brigadir/cursor',
+				(params) =>
+					params && typeof params === 'object' ? (params as Record<string, unknown>) : {},
+				async ({ params }) => {
+					const { sessionId, update } = params;
+					if (
+						!this.config.cursors ||
+						typeof sessionId !== 'string' ||
+						!this.sessionId ||
+						sessionId !== this.sessionId ||
+						!isRecord(update) ||
+						typeof update.cursorId !== 'string' ||
+						!isRecord(update.capabilities) ||
+						update.capabilities.fork == null
+					)
+						return;
+					const event = { kind: 'session.cursor' as const, sessionId, cursorId: update.cursorId };
+					// A replay announces one place per message; only its last one, the end, is after what the journal holds.
+					if (this.opened) await this.emit(event);
+					else this.replayedCursor = event;
+				}
+			)
 			.onNotification<Record<string, unknown>>(
 				'_brigadir/subagent',
 				(params) =>
@@ -710,6 +738,7 @@ export class AgentTransport {
 					);
 				}),
 			]);
+			if (transport.replayedCursor) await transport.emit(transport.replayedCursor);
 			return transport;
 		} catch (error) {
 			transport.close();
@@ -867,7 +896,11 @@ export class AgentTransport {
 				const forked = await open((params) =>
 					this.connection.agent.request<ForkSessionResponse, ForkSessionRequest>(
 						methods.agent.session.fork,
-						{ ...params, sessionId: forkId }
+						{
+							...params,
+							sessionId: forkId,
+							...(this.config.forkCursorId ? { cursorId: this.config.forkCursorId } : {}),
+						} as ForkSessionRequest
 					)
 				);
 				let opened: {
@@ -1421,7 +1454,7 @@ export class AgentTransport {
 	}
 	/** spec/chat#subagent-transport: the subagent updates the SDK schema does not know (`subagent_spawned`, `subagent_state_update`, `subagent_update`,
 	 *  `session_message`) go to the SDK as our ext notification; every other line as is. */
-	private static adapterLine(line: string): string {
+	private adapterLine(line: string): string {
 		if (!line.includes('"initialize"')) return line;
 		let message: unknown;
 		try {
@@ -1440,12 +1473,30 @@ export class AgentTransport {
 			...message,
 			params: {
 				...message.params,
-				clientCapabilities: { ...message.params.clientCapabilities, subagents: {} },
+				clientCapabilities: {
+					...message.params.clientCapabilities,
+					subagents: {},
+					...(this.config.cursors
+						? {
+								session: {
+									...(isRecord(message.params.clientCapabilities.session)
+										? message.params.clientCapabilities.session
+										: {}),
+									cursors: {},
+								},
+							}
+						: {}),
+				},
 			},
 		});
 	}
 	private static sdkLine(line: string): string {
-		if (!line.includes('"subagent_') && !line.includes('"session_message"')) return line;
+		if (
+			!line.includes('"subagent_') &&
+			!line.includes('"session_message"') &&
+			!line.includes('"cursor_update"')
+		)
+			return line;
 		let message: unknown;
 		try {
 			message = JSON.parse(line);
@@ -1460,6 +1511,7 @@ export class AgentTransport {
 		)
 			return line;
 		const type = message.params.update.sessionUpdate;
+		if (type === 'cursor_update') return JSON.stringify({ ...message, method: '_brigadir/cursor' });
 		return type === 'subagent_spawned' ||
 			type === 'subagent_state_update' ||
 			type === 'subagent_update' ||

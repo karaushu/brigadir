@@ -17,6 +17,8 @@ export type ChatMenuState = {
 	quote: boolean;
 	/** spec/composer-steering-queue-and-ghost#task-question: a selection of this log can go into a quick question. */
 	quick: boolean;
+	/** spec/chat-turns-plans-and-questions#rewind: the message is one to go back to. */
+	back: boolean;
 };
 /** `copy` is the system copy role and finishes in main; the rest go back to the log. */
 export type ChatMenuAction =
@@ -30,7 +32,8 @@ export type ChatMenuAction =
 	| 'copy-image'
 	| 'copy-message'
 	| 'quote'
-	| 'quick';
+	| 'quick'
+	| 'back';
 export type ChatMenuItem = {
 	id: ChatMenuAction | 'copy';
 	label: MessageKey;
@@ -51,6 +54,7 @@ const chatMenuIcons = {
 	'copy-message': 'bubble',
 	quote: 'quotes',
 	quick: 'comment',
+	back: 'undo',
 	copy: 'copy-text',
 } as const satisfies Record<ChatMenuItem['id'], MenuIcon>;
 
@@ -89,6 +93,7 @@ export function chatMenuItems(state: ChatMenuState): (ChatMenuItem | null)[] {
 		...(state.code ? [item('copy-code', 'Copy code')] : []),
 		...(state.image ? [item('copy-image', 'Copy image')] : []),
 		...(state.message ? [item('copy-message', 'Copy message')] : []),
+		...(state.back ? [item('back', 'Go back to this message')] : []),
 	];
 	const copy = [
 		item('copy', 'Copy', state.selection, 'CmdOrCtrl+C'),
@@ -101,7 +106,7 @@ export function chatMenuItems(state: ChatMenuState): (ChatMenuItem | null)[] {
 }
 
 export function isChatMenuState(value: unknown): value is ChatMenuState {
-	if (!isRecord(value) || Object.keys(value).length !== 8) return false;
+	if (!isRecord(value) || Object.keys(value).length !== 9) return false;
 	if (!(
 		value.link === null ||
 		value.link === 'web' ||
@@ -110,7 +115,7 @@ export function isChatMenuState(value: unknown): value is ChatMenuState {
 		value.link === 'folder'
 	))
 		return false;
-	return (['selection', 'line', 'code', 'image', 'message', 'quote', 'quick'] as const).every(
-		(key) => typeof value[key] === 'boolean'
-	);
+	return (
+		['selection', 'line', 'code', 'image', 'message', 'quote', 'quick', 'back'] as const
+	).every((key) => typeof value[key] === 'boolean');
 }

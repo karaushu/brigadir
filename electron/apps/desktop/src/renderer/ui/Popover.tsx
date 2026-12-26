@@ -254,6 +254,7 @@ export function Popover({
 }: PopoverProps) {
 	const present = usePresence(open),
 		root = useRef<HTMLDivElement>(null),
+		body = useRef<HTMLDivElement>(null),
 		[at, setAt] = useState<Place | null>(null),
 		handed = useRef(false);
 	const close = (reason: DismissReason) => {
@@ -288,12 +289,14 @@ export function Popover({
 		if (!present || !element) return;
 		if (!element.matches(':popover-open')) element.showPopover();
 		const measure = () => {
-			const box = anchor.current?.getBoundingClientRect();
+			const box = anchor.current?.getBoundingClientRect(),
+				// What the body scrolls counts too: content that grew after the opening may need the other side.
+				hidden = body.current ? body.current.scrollHeight - body.current.clientHeight : 0;
 			if (box)
 				setAt(
 					place(
 						box,
-						{ width: element.offsetWidth, height: element.scrollHeight },
+						{ width: element.offsetWidth, height: element.scrollHeight + Math.max(0, hidden) },
 						side,
 						align,
 						arrow || side === 'right' ? 12 : 6
@@ -380,7 +383,9 @@ export function Popover({
 					close={() => close('close')}>
 					{headerExtra}
 				</PopupHeader>
-				<div className={s.body}>{children}</div>
+				<div ref={body} className={s.body}>
+					{children}
+				</div>
 			</div>
 		</PopoverContext.Provider>
 	) : null;

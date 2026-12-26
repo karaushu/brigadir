@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "undo",
+	"en": {
+		"title": "Go back to a message",
+		"text": "Return the conversation to any of your messages, with or without the files. Your own edits stay."
+	},
+	"uk": {
+		"title": "Повернутися до повідомлення",
+		"text": "Поверни розмову до будь-якого свого повідомлення, разом із файлами або без них. Твої правки залишаться."
+	}
+}

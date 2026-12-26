@@ -1,0 +1,32 @@
+/* spec/chat#message-actions: a row of 24 px buttons under the bubble, at its right edge; it does not move the log when it shows. */
+.actions {
+	position: absolute;
+	top: calc(100% + 2px);
+	right: 0;
+	display: flex;
+	opacity: 0;
+	color: var(--fg2);
+	user-select: none;
+	white-space: nowrap;
+	transition: opacity var(--motion-fast) var(--motion-ease);
+}
+/* The gap between the bubble and the row keeps the hover. */
+.actions::before {
+	content: '';
+	position: absolute;
+	inset: -4px 0 auto;
+	height: 4px;
+}
+[data-chat-message]:hover > .actions,
+.actions:focus-within,
+.actions[data-shown] {
+	opacity: 1;
+}
+.actions [aria-expanded='true'] {
+	color: var(--accent);
+}
+@media (hover: none) {
+	.actions {
+		opacity: 1;
+	}
+}

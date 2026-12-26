@@ -1,0 +1,36 @@
+/* spec/chat#layout: a service row that may lead somewhere (ui/LogRow). */
+.row.row {
+	width: calc(100% - 32px);
+	margin-block: 8px 12px;
+}
+button.row {
+	border: 0;
+	font-family: var(--ui-family);
+	text-align: left;
+	cursor: pointer;
+	transition: background-color var(--motion-fast) ease;
+}
+button.row:hover {
+	background: var(--tint2);
+}
+button.row:focus-visible {
+	outline: none;
+	box-shadow: inset 0 0 0 1.5px var(--accent);
+}
+.row.row > svg {
+	color: var(--accent);
+}
+button.row > small {
+	font-weight: 500;
+	color: var(--accent);
+}
+.label {
+	flex: 1;
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.label > span {
+	color: var(--fg2);
+}

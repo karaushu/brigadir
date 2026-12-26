@@ -157,6 +157,8 @@ export type CrewTurnMarker =
 	| { kind: 'review-continue' }
 	/** spec/smoke-run#limit: the host asks for the report of a smoke run that is still open. */
 	| { kind: 'smoke-report' }
+	/** spec/agents-and-providers#limit-resume: the subscription limit reset; the agent goes on with the turn it cut. */
+	| { kind: 'limit-reset' }
 	/** spec/reviews#plan-mode: the host asks for the plan a class owes. */
 	| { kind: 'plan-ask' }
 	/** spec/crew#auto-hire: the person decided a hire after the agent's call was gone (its turn ended, or the host restarted). */
@@ -363,6 +365,7 @@ export function isCrewTurnMarker(value: unknown): value is CrewTurnMarker {
 			);
 		case 'review-continue':
 		case 'smoke-report':
+		case 'limit-reset':
 		case 'plan-ask':
 			return Object.keys(value).length === 1;
 		case 'hire-decision':

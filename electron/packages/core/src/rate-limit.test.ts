@@ -93,3 +93,16 @@ test('reads the reset of a GitHub limit back from its error text, and nothing fr
 	])
 		expect(githubLimitReset(other), other).toBeNull();
 });
+test('a turn is cut by the limit only when it fails while a window is rejected, until the next turn (spec/agents-and-providers#limit-resume)', () => {
+	const failed: SessionEvent = { kind: 'session.failed', message: 'limit' },
+		started: SessionEvent = { kind: 'turn.started', text: 'go' };
+	const cut = (events: SessionEvent[]) => promptQueue(records(events)).limitCut ?? false;
+	expect(cut([started, rejected, failed])).toBe(true);
+	expect(cut([started, failed])).toBe(false);
+	expect(cut([started, rejected, { ...failed, reason: 'auth' }])).toBe(false);
+	expect(cut([started, rejected, { kind: 'turn.completed', reason: 'cancelled' }])).toBe(false);
+	expect(cut([started, rejected, failed, started])).toBe(false);
+	expect(promptQueue(records([{ kind: 'limit.resume', on: false }, started])).limitResume).toBe(
+		false
+	);
+});

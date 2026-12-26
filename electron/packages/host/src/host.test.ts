@@ -563,14 +563,37 @@ it('keeps unknown quota until provider clearance, preserves explicit pause and t
 		false
 	);
 }, 20000);
-it('does not restart a rejected turn without an explicitly queued message', async () => {
+it('continues a turn cut by the limit after the reset with one marked prompt (spec/agents-and-providers#limit-resume)', async () => {
+	const { store, task } = await setup(),
+		{ client } = await launch(store, task);
+	const { limitResumePrompt } = await import('@brigadir/core');
+	await client.command({ kind: 'prompt', text: 'limit-known' });
+	await event(client, 'message.delta');
+	await client.command({ kind: 'cancel' });
+	await event(client, 'session.failed');
+	await event(client, 'rate-limit.expired');
+	await event(client, 'turn.completed');
+	await delay(100);
+	expect(
+		(await client.snapshot()).records.flatMap((r) =>
+			r.event.kind === 'turn.started' ? [[r.event.text, r.event.crew]] : []
+		)
+	).toEqual([
+		['limit-known', undefined],
+		[limitResumePrompt, { kind: 'limit-reset' }],
+	]);
+	expect((await store.task(task)).status).toBe('done');
+}, 20000);
+it('leaves the turn cut by the limit alone when the person switched the continuation off (spec/agents-and-providers#limit-resume)', async () => {
 	const { store, task } = await setup(),
 		{ client } = await launch(store, task);
 	await client.command({ kind: 'prompt', text: 'limit-known' });
 	await event(client, 'message.delta');
 	await client.command({ kind: 'cancel' });
 	await event(client, 'session.failed');
+	await client.command({ kind: 'setLimitResume', on: false });
 	await event(client, 'rate-limit.expired');
+	await delay(300);
 	expect(
 		(await client.snapshot()).records.filter((r) => r.event.kind === 'turn.started')
 	).toHaveLength(1);

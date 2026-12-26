@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "agent-hourglass",
+	"en": {
+		"title": "Continue after the limit",
+		"text": "When the Claude limit resets, the agent continues the interrupted turn. You can switch this off in the chat."
+	},
+	"uk": {
+		"title": "Продовження після ліміту",
+		"text": "Коли ліміт Claude скидається, агент сам продовжує перерваний турн. Це можна вимкнути в чаті."
+	}
+}

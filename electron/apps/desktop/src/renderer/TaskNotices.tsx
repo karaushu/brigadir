@@ -15,6 +15,7 @@ import {
 	type NoticePlacement,
 } from './ui/NoticeChip';
 import { AuthCard } from './AuthCard';
+import { LimitResume } from './LimitCard';
 import { Tag } from './ui/Tag';
 import { limitMinutes, rateResetLabel } from './RateLimit';
 import styles from './TaskNotices.module.css';
@@ -210,11 +211,17 @@ export function RateLimitChip({
 	locale,
 	limit,
 	queued,
+	resume,
+	running,
 }: {
 	task: Key;
 	locale: Locale;
 	limit: { resetsAt: number | null };
 	queued: boolean;
+	/** spec/agents-and-providers#limit-resume: the limit cut a turn; its card in the log is the first showing, so the popover opens only by a click. */
+	resume: Omit<Parameters<typeof LimitResume>[0], 'locale'> | null;
+	/** The limit arrives before the turn it cuts ends: the popover waits for that end. */
+	running: boolean;
 }) {
 	return (
 		<NoticeChip
@@ -224,18 +231,25 @@ export function RateLimitChip({
 			label={t(locale, 'Limit · {time}').replace('{time}', limitMinutes(locale, limit.resetsAt))}
 			data-rate-chip
 			accessibleLabel={`${t(locale, 'Subscription limit reached.')} ${rateResetLabel(limit.resetsAt, locale)}`}
-			facts={[rateLimitKey(task, limit.resetsAt)]}
+			facts={resume || running ? [] : [rateLimitKey(task, limit.resetsAt)]}
 			title={t(locale, 'Subscription limit')}
 			autoNote={t(locale, 'Opened because the agent reached the subscription limit.')}
-			clickNote={t(locale, 'Opens by itself at the next limit.')}>
+			{...(resume ? {} : { clickNote: t(locale, 'Opens by itself at the next limit.') })}>
 			{() => (
-				<NoticeLede>
-					<p>
-						<strong>{t(locale, 'Subscription limit reached.')}</strong>{' '}
-						{rateResetLabel(limit.resetsAt, locale)}
-					</p>
-					{queued && <p>{t(locale, 'Queued messages will resume after the reset.')}</p>}
-				</NoticeLede>
+				<>
+					<NoticeLede>
+						<p>
+							<strong>{t(locale, 'Subscription limit reached.')}</strong>{' '}
+							{rateResetLabel(limit.resetsAt, locale)}
+						</p>
+						{queued && <p>{t(locale, 'Queued messages will resume after the reset.')}</p>}
+					</NoticeLede>
+					{resume && !queued && (
+						<div className={styles.cardBody}>
+							<LimitResume locale={locale} {...resume} />
+						</div>
+					)}
+				</>
 			)}
 		</NoticeChip>
 	);

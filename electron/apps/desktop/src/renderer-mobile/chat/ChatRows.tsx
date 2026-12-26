@@ -312,6 +312,9 @@ function EventLine({
 				)}
 			</div>
 		);
+	// spec/agents-and-providers#limit-resume: the host's prompt after the reset is not the person's message.
+	if (e.kind === 'turn.started' && e.crew?.kind === 'limit-reset')
+		return <div className={s.status}>{t(locale, 'Limit reset · the agent continues')}</div>;
 	if (e.kind === 'turn.started' && e.crew) return <div className={s.user}>{e.text}</div>;
 	// spec/chat-turns-plans-and-questions#plan-approval: the plan the agent writes, read on the phone as on the computer (the request that follows shows it itself).
 	if (e.kind === 'plan.document')

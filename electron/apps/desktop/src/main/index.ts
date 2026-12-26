@@ -3881,6 +3881,7 @@ function chatCallsItems(
 		id: `chat-calls-${value}`,
 		type: 'radio' as const,
 		label: t(locale, chatCallNames[value]),
+		...menuIcon(appMenuIcons[`chat-calls-${value}`]),
 		checked: appliedSettings.chatCalls === value,
 		click: () => {
 			if (appliedSettings.chatCalls === value) return;

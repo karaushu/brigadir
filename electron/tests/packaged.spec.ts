@@ -53,6 +53,11 @@ test('the packaged app starts its host and helpers from Contents/Resources/servi
 		join(data, 'settings.json'),
 		JSON.stringify({ schemaVersion: 1, settings: { appearance: 'light', language: 'en' } })
 	);
+	// spec/architecture-and-platform#whats-new: data without this file counts as an update, and the window would cover the task.
+	await writeFile(
+		join(data, 'whats-new.json'),
+		JSON.stringify({ schemaVersion: 1, shown: '999.0.0' })
+	);
 	const env = Object.fromEntries(
 		Object.entries(process.env).filter(
 			(entry): entry is [string, string] =>

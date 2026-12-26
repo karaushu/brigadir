@@ -149,6 +149,7 @@ A background launch (`--secondary`) never activates the app. It starts with acti
 - **The glyph shows the target, not only the action.**
   - Open in the PR panel shows a PR branch. Show in Files shows a folder.
   - Next/Previous pairs show their object with an arrow: problem, change, needs-you agent, block, turn, tab, group.
+  - Calls in chat: Show all expands, Errors only warns, Hide all collapses.
   - Copy relative path uses `copy`, absolute path uses `copy-absolute`, and `path:line` uses pages with `#`.
 - Glyphs are 16 × 16 with a 1.2 stroke and round caps (shared `Line` frame). Sources are listed in [third-party assets](../third-party-assets.md).
 - **macOS only.** Glyphs are template images, so the system tints them for the theme and the highlighted row. On Windows and Linux the menus are text only: the renderer does not rasterize glyphs and main does not set them.

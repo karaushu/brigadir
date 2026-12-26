@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "push-commits",
+	"en": {
+		"title": "Commit and push from the phone",
+		"text": "Changes on the phone now commit and push. Tap a line of the diff to leave a comment and send it to the agent."
+	},
+	"uk": {
+		"title": "Коміт і push з телефона",
+		"text": "Зміни на телефоні можна закомітити й відправити. Торкнись рядка дифу, щоб лишити коментар і надіслати його агенту."
+	}
+}

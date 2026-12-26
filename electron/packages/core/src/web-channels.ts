@@ -40,7 +40,10 @@ export const webTerminalCommands: ReadonlySet<string> = new Set([
 	'stop',
 ]);
 const sessionCommand = (a: readonly unknown[]) =>
-	isRecord(a[1]) && webSessionCommands.has(String(a[1].kind));
+	isRecord(a[1]) &&
+	(webSessionCommands.has(String(a[1].kind)) ||
+		// spec/remote-access-and-mobile#phone-comments: the person's own review; a crew's batch comes from main only.
+		(a[1].kind === 'submitReview' && a[1].crew === undefined));
 const terminalRead = (a: readonly unknown[]) =>
 	isRecord(a[1]) && webTerminalCommands.has(String(a[1].kind));
 /** spec/remote-access-and-mobile#phone-bots: a person's answers to a chat's card. `apply` saves a setting and `secret` takes a token: the computer's. */
@@ -215,8 +218,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	revertQuickChange: 'deny',
 	onQuickAskEvent: 'deny',
 	readForge: 'allow',
-	preparePush: 'deny',
-	pushChanges: 'deny',
+	preparePush: 'allow',
+	pushChanges: 'allow',
 	preparePullRequest: 'deny',
 	checkPullRequest: 'deny',
 	createPullRequest: 'deny',
@@ -297,10 +300,10 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	readCommits: 'allow',
 	commitChanges: 'deny',
 	generateCommitMessage: 'deny',
-	// spec/git#commit-dialog: the commit dialog is the computer's; a phone reads the commit list only.
-	commitBaskets: 'deny',
+	// spec/remote-access-and-mobile#phone-commit: one commit per repo, its message by the machine's own helper; splitting stays on the computer.
+	commitBaskets: 'allow',
 	onCommitProgress: 'deny',
-	generateBasketMessage: 'deny',
+	generateBasketMessage: (a) => a.length === 4 || a[4] == null,
 	splitCommits: 'deny',
 	stopCommitSplit: 'deny',
 	readCommitFile: 'allow',
@@ -571,7 +574,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	readFileLinks: 'deny',
 	readCodeSyntax: 'allow',
 	readReviewPositions: 'deny',
-	readReview: 'deny',
+	// spec/remote-access-and-mobile#phone-comments: comments on the lines of the diff, sent to the agent in one review.
+	readReview: 'allow',
 	readTaskReview: 'deny',
 	startTaskReview: 'deny',
 	stopTaskReview: 'deny',
@@ -579,12 +583,12 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	decideTaskReview: 'deny',
 	readTaskReviewer: 'deny',
 	addReviewNote: 'deny',
-	addComment: 'deny',
-	editComment: 'deny',
+	addComment: 'allow',
+	editComment: 'allow',
 	readCommentFile: 'deny',
-	resolveComment: 'deny',
-	removeComment: 'deny',
-	prepareReview: 'deny',
+	resolveComment: 'allow',
+	removeComment: 'allow',
+	prepareReview: 'allow',
 	readChanges: 'allow',
 	readFileDiff: 'allow',
 	readFileSyntax: 'allow',

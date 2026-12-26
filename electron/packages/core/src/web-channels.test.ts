@@ -44,7 +44,7 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 		for (const kind of webSessionCommands)
 			expect(webCallRefusal('session:command', [key, { kind }])).toBeNull();
 		expect(webSessionCommands.has('setOption')).toBe(true);
-		for (const kind of ['shutdown', 'setScope', 'addScope', 'submitReview', 'quickAsk', 'setMode'])
+		for (const kind of ['shutdown', 'setScope', 'addScope', 'quickAsk', 'setMode'])
 			expect(webCallRefusal('session:command', [key, { kind }])).toBe(
 				'Not available from a phone.'
 			);
@@ -66,6 +66,36 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 			expect(webCallRefusal('terminal:command', [key, { kind, id: 'x' }])).toBe(
 				'Not available from a phone.'
 			);
+	});
+	it('lets a phone comment on lines, commit and push, not split commits', () => {
+		for (const channel of [
+			'review:read',
+			'review:add',
+			'review:edit',
+			'review:resolve',
+			'review:remove',
+			'review:prepare',
+			'commits:baskets',
+			'forge:prepare-push',
+			'forge:push',
+		])
+			expect([channel, webCallRefusal(channel, [])]).toEqual([channel, null]);
+		for (const channel of ['commits:split', 'review:editor-add', 'review:remove-selection'])
+			expect([channel, webCallRefusal(channel, [])]).toEqual([
+				channel,
+				'Not available from a phone.',
+			]);
+		const review = { kind: 'submitReview', text: 'x', review: { id: 'x', comments: [] } };
+		expect(webCallRefusal('session:command', [key, review])).toBeNull();
+		// A crew's batch is main's; a phone cannot pass for a reviewer.
+		expect(webCallRefusal('session:command', [key, { ...review, crew: {} }])).toBe(
+			'Not available from a phone.'
+		);
+		// The helper that writes the message is the machine's own choice.
+		expect(webCallRefusal('commits:generate-basket', [key, 'r', 's', ['a']])).toBeNull();
+		expect(webCallRefusal('commits:generate-basket', [key, 'r', 's', ['a'], {}])).toBe(
+			'Not available from a phone.'
+		);
 	});
 	it('allows what spec/remote-access-and-mobile#phone lists and refuses what it leaves out', () => {
 		for (const channel of [

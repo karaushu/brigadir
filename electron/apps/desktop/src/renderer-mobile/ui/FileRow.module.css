@@ -15,6 +15,10 @@
 .row:active {
 	background: var(--segment-press);
 }
+.row > input {
+	--c-box: 22px;
+	border-radius: 7px;
+}
 .row > svg {
 	flex: none;
 }

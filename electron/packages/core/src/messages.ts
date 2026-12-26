@@ -1088,6 +1088,16 @@ const uk = {
 	Commit: 'Коміт',
 	'Commit message': 'Повідомлення коміту',
 	Committing: 'Створення коміту',
+	// spec/remote-access-and-mobile#phone-commit, spec/remote-access-and-mobile#phone-comments: commit, push and line comments from the phone.
+	Pushing: 'Відправлення',
+	Pushed: 'Відправлено',
+	'Could not push the commits.': 'Не вдалося відправити коміти.',
+	'No changes to commit.': 'Немає змін для коміту.',
+	'Open a file and tap a line to leave a comment for the agent.':
+		'Відкрий файл і торкнись рядка, щоб лишити коментар агенту.',
+	'Comment on this line': 'Коментар до цього рядка',
+	'not sent': 'не надіслано',
+	'Sent to the agent': 'Надіслано агенту',
 	Committed: 'Закомічено',
 	'Generate message': 'Згенерувати',
 	Generating: 'Генерація',

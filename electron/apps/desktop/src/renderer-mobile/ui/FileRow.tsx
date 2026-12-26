@@ -4,6 +4,7 @@
  * row is the button (rule 15): pressed covers it all.
  */
 import type { ReactNode } from 'react';
+import { Choice } from '../../renderer/ui/Controls';
 import { Icon } from './Icon';
 import s from './FileRow.module.css';
 
@@ -13,6 +14,7 @@ export function FileRow({
 	sub,
 	tail,
 	chevron = false,
+	check,
 	onClick,
 	data,
 }: {
@@ -21,14 +23,18 @@ export function FileRow({
 	sub?: ReactNode;
 	tail?: ReactNode;
 	chevron?: boolean;
+	/** The row is a checkbox: the whole of it toggles. */ check?: {
+		checked: boolean;
+		disabled?: boolean;
+	};
 	onClick(): void;
 	data?: Record<string, string>;
 }) {
 	const attributes = Object.fromEntries(
 		Object.entries(data ?? {}).map(([key, value]) => [`data-${key}`, value])
 	);
-	return (
-		<button type="button" className={s.row} onClick={onClick} {...attributes}>
+	const body = (
+		<>
 			{lead}
 			<span className={s.two}>
 				<b className="ell">{title}</b>
@@ -36,6 +42,22 @@ export function FileRow({
 			</span>
 			{tail}
 			{chevron && <Icon name="chevr" className={s.chevron} />}
+		</>
+	);
+	return check ? (
+		<label className={s.row} {...attributes}>
+			<Choice
+				type="checkbox"
+				label={title}
+				checked={check.checked}
+				disabled={check.disabled}
+				onChange={onClick}
+			/>
+			{body}
+		</label>
+	) : (
+		<button type="button" className={s.row} onClick={onClick} {...attributes}>
+			{body}
 		</button>
 	);
 }

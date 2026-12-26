@@ -1,0 +1,12 @@
+{
+	"kind": "improved",
+	"glyph": "push-commits",
+	"en": {
+		"title": "Push several repos at once",
+		"text": "One window shows the commits of every repo and pushes them all in the right order. If one fails, the rest stay in the list."
+	},
+	"uk": {
+		"title": "Push кількох репо разом",
+		"text": "Одне вікно показує коміти всіх репо й відправляє їх у правильному порядку. Якщо одне не пройде, решта лишиться в списку."
+	}
+}

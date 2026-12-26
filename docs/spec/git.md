@@ -131,7 +131,7 @@ Revert rules:
 - **One sign, one number.** A branch that does not exist on origin yet shows the same `↑N`, counted from `origin/<base>`; the dialog text says whether the push creates (`First push`) or updates (`Update branch`) the branch.
 - **Dialog `Push commits`.** Lists short SHAs and subjects under `Commits to push`, states the consequence (`This push updates PR #N` — checks run again) and shows the order for submodules (submodule before parent, the same order as PR creation). It is a decision, not an "are you sure".
 - **Errors stay in the dialog**; it does not close until the push succeeds.
-- **Several repos.** `Push all` opens the push dialog of each repo in turn (commit order). IPC `forge:prepare-push`, `forge:push`.
+- **Several repos** go out from one dialog: a section per repo with its branch and commits, deepest repo first, the PRs the push updates by number and repo, and one button `Push all`. It opens from `Push all` after a commit and from `Push all repos` in the repo `…` menu, which is there while two or more repos of the task have commits to push. A repo that cannot be pushed stops the push: the dialog names what is `Already pushed`, keeps the error and lists only the rest, so a second `Push all` goes on from there. IPC `forge:prepare-push` (the repos), `forge:push`.
 - Push is never one click away from commit as a split button: commit is local and undoable, push is not.
 
 <a id="history"></a>
@@ -358,7 +358,6 @@ On the New task page with isolation off, the worktree fields are replaced by a `
 
 - Hunks of one file in different commit baskets (needs partial staging on top of snapshots).
 - Mark files changed before the task started (`before task`) in the commit dialog list.
-- Push of several repos in one dialog with the cross-repo order shown (today `Push all` opens one dialog per repo).
 - Per-chunk explanations from the agent in the three-column merge (needs a structured answer format).
 
 <a id="non-goals"></a>

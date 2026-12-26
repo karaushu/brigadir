@@ -60,6 +60,8 @@ type CheckedPair = {
 	/** Another local branch that origin lacks or is behind: it goes to origin at `sha`. */ push: boolean;
 	upstream: boolean;
 };
+const scopeTitle = (scope: Scope) =>
+	scope.name === '.' ? scope.path.split('/').at(-1)! : scope.name;
 type Draft = {
 	createBranch?: boolean;
 	key: TaskKey;
@@ -540,23 +542,44 @@ export class ForgeActions {
 		}
 		return states;
 	}
-	async preparePush(key: TaskKey, id: string): Promise<PushDraft> {
-		const { item } = await this.target(key, id),
-			states = await this.steps(key, item);
-		if (!item.git.pushAhead) throw new Error('No commits to push');
-		const view: PushDraft = {
-			id: randomUUID(),
-			scopeId: id,
-			pr: item.pr,
-			steps: this.pushSteps(states),
-		};
-		this.remember({ key, scopeId: id, states, repository: item.repository, view });
+	/** spec/git#push: one draft for all the repos; a submodule two of them bring is pushed once, before both. */
+	async preparePush(key: TaskKey, ids: string[]): Promise<PushDraft> {
+		const items: ForgeScope[] = [],
+			states = new Map<string, Draft['states'][number]>();
+		for (const id of new Set(ids)) {
+			const { item } = await this.target(key, id);
+			if (!item.git.pushAhead) continue;
+			items.push(item);
+			for (const step of await this.steps(key, item)) states.set(step.scope.id, step);
+		}
+		const first = items[0];
+		if (!first) throw new Error('No commits to push');
+		const ordered = [...states.values()].sort(
+				(a, b) => b.scope.path.split('/').length - a.scope.path.split('/').length
+			),
+			view: PushDraft = {
+				id: randomUUID(),
+				scopeIds: items.map((item) => item.scope.id),
+				prs: items.flatMap((item) =>
+					item.pr?.state === 'OPEN'
+						? [{ number: item.pr.number, name: scopeTitle(item.scope) }]
+						: []
+				),
+				steps: this.pushSteps(ordered),
+			};
+		this.remember({
+			key,
+			scopeId: first.scope.id,
+			states: ordered,
+			repository: first.repository,
+			view,
+		});
 		return view;
 	}
 	private pushSteps(states: Draft['states']): PushStep[] {
 		return states.map(({ scope, state }) => ({
 			scopeId: scope.id,
-			name: scope.name === '.' ? scope.path.split('/').at(-1)! : scope.name,
+			name: scopeTitle(scope),
 			branch: state.branch!,
 			remote: safeRemote(state.pushRemote)!,
 			published: state.published,
@@ -576,7 +599,11 @@ export class ForgeActions {
 		return this.mutate(key, async () => {
 			const draft = this.draft(key, id);
 			if ('title' in draft.view) throw new Error('Not a push draft');
-			for (const { scope, state } of draft.states) await pushReviewed(scope, state);
+			// A repo that was pushed leaves the draft, so a second try after a failure goes on from the one that failed.
+			while (draft.states[0]) {
+				await pushReviewed(draft.states[0].scope, draft.states[0].state);
+				draft.states.shift();
+			}
 			this.drafts.delete(id);
 			return this.afterOperation(key, true);
 		});

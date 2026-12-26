@@ -1320,7 +1320,13 @@ export const ipcTable = {
 		channel: 'forge:prepare-push',
 		class: 'remote',
 		arity: 2,
-		validate: (a) => a.length === 2 && isTaskKey(a[0]) && isId(a[1]),
+		validate: (a) =>
+			a.length === 2 &&
+			isTaskKey(a[0]) &&
+			Array.isArray(a[1]) &&
+			a[1].length > 0 &&
+			a[1].length <= 100 &&
+			a[1].every(isId),
 	},
 	pushChanges: {
 		kind: 'invoke',

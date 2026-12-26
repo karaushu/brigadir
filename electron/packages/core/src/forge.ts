@@ -105,7 +105,13 @@ export type PushStep = {
 	count: number;
 	commits: PushCommit[];
 };
-export type PushDraft = { id: string; scopeId: string; steps: PushStep[]; pr: PRRef | null };
+/** spec/git#push: one push of one or several repos, a submodule before its parent; `prs` — the open PRs it updates. */
+export type PushDraft = {
+	id: string;
+	scopeIds: string[];
+	steps: PushStep[];
+	prs: { number: number; name: string }[];
+};
 export type PullRequestDraft = {
 	id: string;
 	scopeId: string;

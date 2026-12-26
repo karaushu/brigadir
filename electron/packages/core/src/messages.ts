@@ -5401,6 +5401,8 @@ const uk = {
 	'Committed {commits} to {repo}.': 'Закомічено {commits} у {repo}.',
 	'Committed {commits} in {repos}.': 'Закомічено {commits} у {repos}.',
 	'Push all': 'Відправити все',
+	'Push all repos': 'Відправити всі репо',
+	'Already pushed: {repos}.': 'Вже відправлено: {repos}.',
 	'Commit stopped: a hook or Git refused it.': 'Коміти зупинено: відмовив хук або Git.',
 	// spec/appearance#evolution-redesign: the Conflicts dialog, the merge in three columns, the banner in Changes.
 	'Merging {from} into {into}': 'Мердж {from} у {into}',

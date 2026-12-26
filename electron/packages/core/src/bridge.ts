@@ -497,7 +497,7 @@ export type DesktopBridge = {
 		remote: boolean,
 		fresh?: boolean
 	): Promise<import('./forge').ForgeSnapshot>;
-	preparePush(key: TaskKey, scopeId: string): Promise<import('./forge').PushDraft>;
+	preparePush(key: TaskKey, scopeIds: string[]): Promise<import('./forge').PushDraft>;
 	pushChanges(key: TaskKey, id: string): Promise<import('./forge').ForgeSnapshot>;
 	preparePullRequest(key: TaskKey, scopeId: string): Promise<import('./forge').PullRequestDraft>;
 	/** spec/pull-requests-and-ci#from-into: checks the dialog's `From → Into` pair; `createPullRequest` takes only a pair checked this way. */

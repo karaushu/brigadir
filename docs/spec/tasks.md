@@ -428,6 +428,61 @@ Look: the sheet is the shared dialog (`ui/ModalDialog`), 460 wide; the name a 32
 
 PR branch ≠ current branch: if the main tree is clean, the quick task fetches the PR branch and `git switch`es to it, and the sheet says so; if dirty, the sheet offers a worktree from `origin/<head>`. The person can also switch the main tree's branch from the repo row picker ([Git](git.md)).
 
+<a id="terminal-chats"></a>
+## Conversations from the terminal
+
+`File ▸ Conversations from the terminal` and the same item of the [project menu](sidebar.md#project-menu) open a dialog
+with the conversations the person had with Claude Code or Codex in a terminal. The checked ones become tasks that go on
+from where the conversation stopped.
+
+<a id="terminal-chats-dialog"></a>
+### The dialog
+
+The shared dialog, 680 wide: one line of text, a search field with `This project | All` beside it, the list, and a
+footer with `The conversation files in the terminal do not change` and the primary `Add {n} tasks`.
+
+- A row is one target with a checkbox: the provider's glyph, the title, then when it was last active and its message
+  count; at the end the folder's name and the branch in mono. A checked row rests on `--sel`. Newest first.
+- The title is the name the person or the agent gave the conversation, else its first prompt.
+- `This project` shows the conversations whose folder is inside the project; `All` shows every one. With no project open
+  only `All` exists and the switch is not drawn. The search looks in the title, the folder and the branch. A checked row
+  stays checked while a search or the switch hides it, and the button counts it.
+- Loading shows skeleton rows. An empty list is `No conversations`, a search with no match `Nothing found`.
+- While the tasks are being added the button is busy and the list is locked. Added conversations leave the list. When
+  all are added the dialog closes; a single one opens its task, several show a toast. The ones that failed stay checked
+  under an error line with the agent's reason.
+
+<a id="terminal-chats-list"></a>
+### What is listed
+
+- Main reads the agents' own files (`packages/transport/src/stored-chats.ts`), only ever for reading: Claude Code's
+  `projects/*/*.jsonl` in its config folder (`CLAUDE_CONFIG_DIR`, else `~/.claude`), Codex's rollouts under `sessions/`
+  (`.jsonl`, or `.jsonl.zst` once Codex packed an old one) and the names in `session_index.jsonl` in `CODEX_HOME`, else
+  `~/.codex`. A file it cannot understand is left out; the others are still listed.
+- Only conversations typed in a terminal: Claude Code's `entrypoint` `cli`; Codex's `originator` `codex-tui` or
+  `codex_cli_rs`, or `source` `cli`. Editor extensions, `claude -p`, `codex exec`, subagents and Brigadir's own sessions
+  are not. A task's [CLI](terminal-and-cli-agents.md) session and the copy an added task works in are left out by id.
+- A conversation already added is not listed while its task exists (`terminal-chats.json` in the data folder).
+- The 300 most recently changed files of each agent are read. A read file is kept in memory until it changes.
+- A conversation whose folder is gone is listed only when that folder was inside a project.
+
+<a id="terminal-chats-add"></a>
+### Adding
+
+- **The project** is the one whose folder contains the conversation's folder, the nearest when several do. Without one,
+  the conversation's git root (else its folder) is opened as a project. A conversation from the home folder or `/` goes
+  to the project the dialog was opened from, and is not listed when there is none.
+- **The agent reads and copies.** Main starts the provider's adapter once: it [reads the conversation and
+  forks it](agents-and-providers.md#read-and-fork). The task works in the copy, so the conversation in the terminal
+  stays as it was and can go on there separately. No prompt is sent and no tokens are spent.
+- **The journal** gets the copy's `session.started`, then the conversation as ordinary turns with the times the agent
+  recorded, then an idle stop. The task is `done` with a working composer; the first message starts the host, which
+  loads the copy like any stopped session. Images of the person's messages are not carried into the chat; the agent
+  still has them.
+- **The task** has the conversation's title and provider, no isolation and the project's default repos. It works on the
+  branch the project is on now, which may differ from the branch in the row.
+- A task is created only after the agent answered, so a failure leaves nothing behind.
+
 <a id="live-agents"></a>
 ## Active agents popup
 

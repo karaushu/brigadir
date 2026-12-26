@@ -243,6 +243,7 @@ Names" category of STE.
 | English | Ukrainian | Meaning | Avoid |
 |---|---|---|---|
 | Chat | Чат | The transcript and the composer together. «Розмова» is only an accessible name (`Conversation`, `Conversation turns`). | «розмова» in visible text |
+| Conversation from the terminal | Розмова з термінала | A conversation with Claude Code or Codex that began in a terminal, before it is a task. | «сесія», «імпорт» |
 | Composer | Композер | The input field. `To composer` / `У композер` adds a selection to it. | |
 | Message | Повідомлення | | |
 | Send | Надіслати | | «Відправити» (that is push) |

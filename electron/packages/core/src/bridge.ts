@@ -1174,10 +1174,17 @@ export type DesktopBridge = {
 	/** spec/tasks#archive: projects whose «Archive · N» section is open; closed by default. */
 	readArchiveSections(): Promise<string[]>;
 	openArchiveSection(id: string, open: boolean): Promise<string[]>;
+	/** spec/tasks#terminal-chats: the conversations with an agent that began in a terminal; `projectId` — the project the dialog was opened from. */
+	readTerminalChats(projectId: string | null): Promise<import('./terminal-chats').TerminalChat[]>;
+	addTerminalChats(
+		chats: import('./terminal-chats').TerminalChatRef[],
+		projectId: string | null
+	): Promise<import('./terminal-chats').TerminalChatsAdded>;
 	projectMenu(
 		id: string
 	): Promise<
 		| 'new-task'
+		| 'terminal-chats'
 		| 'coordinator'
 		| 'main-tree'
 		| 'knowledge'

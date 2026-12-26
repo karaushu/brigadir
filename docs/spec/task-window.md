@@ -66,7 +66,7 @@ Order, left to right:
 <a id="repo-line"></a>
 ### Repo line (second line of the title)
 
-`TaskRepoLine`: one repo chip, `+N ▾` when the task has more than one repo, `· <task state>`, then the task links chip (which shrinks before the repo chip). 18 px high, 5 px gaps, 11 px `--fg2`; the state is `--fg2`, its dot `--fg3`.
+`TaskRepoLine`: one repo chip, `+N ▾` when the task has more than one repo, `· <task state>`, then the task links chip (which shrinks before the repo chip). 18 px high, 5 px gaps, 11 px `--fg2`; the state is `--fg2`, its dot `--fg3`. A folder without a repo has only the state, with no dot before it.
 
 - **Chips** (`ui/HeaderChip`): an 18 px pill (radius 9) drawn inside a 24 px target, `--hover` under the pointer over the whole chip, keyboard focus `--ring-soft`; a chip that gives way clips inside its pill. A counter `+N` is 10.5 / 600 on `--tint` (`--tint2` on hover); a counter whose menu stays open (`+N ▾`'s repos, the links' pinned menu) is `--accent-soft` / `--accent`.
 - **Repo chip:** 2 px out to the left of the title, sides 2 / 6. Project mark (`ui/ProjectMark` monogram in the project color on a 16 % tint, or the project image), main repo name (project root, else the task's first repo) 500 `--fg`, branch (`ui/BranchName`, middle-truncated) `--fg2` after a `--fg3` glyph, `↑N` / `↓N` in mono 10.5, lock of a repo held by another task, the task's open PR with its checks state. Hover covers the whole chip.

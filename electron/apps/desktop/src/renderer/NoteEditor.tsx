@@ -24,10 +24,23 @@ import {
 } from '@codemirror/view';
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands';
 import { search } from '@codemirror/search';
-import { noteTaskLinkPattern, t, type AgentTask, type Locale } from '@brigadir/core';
+import {
+	noteImageAt,
+	noteImagePattern,
+	noteImageText,
+	noteTaskLinkPattern,
+	t,
+	type AgentTask,
+	type Locale,
+	type NoteImage,
+	type PromptAttachment,
+} from '@brigadir/core';
+import { clipboardHasImage, pasteKind } from './composer-paste';
+import { fillNoteImage } from './note-images';
+import { toastError } from './ui/Toast';
 import { editorTheme } from './editor-model';
 import { inlineSelection } from './editor-selection';
-import { noteMarkdown } from './note-markdown';
+import { listLine, noteMarkdown } from './note-markdown';
 import {
 	applyNoteBlock,
 	insideFence,
@@ -114,32 +127,47 @@ class TaskChip extends WidgetType {
 		return true;
 	}
 }
-/** spec/notifications-slack-notes-and-schedules#notes: each `→ [title](brigadir://task/…)` is drawn as a chip; the Markdown under it stays as it is. */
-function taskChips(
-	lookup: (projectId: string, taskId: string) => NoteTaskInfo,
-	gone: string,
-	open: TaskChip['open']
-) {
+/** spec/notifications-slack-notes-and-schedules#note-images: a note's image drawn in place of its Markdown. */
+class ImageWidget extends WidgetType {
+	constructor(
+		readonly src: string,
+		readonly image: NoteImage,
+		readonly open: (image: NoteImage) => void
+	) {
+		super();
+	}
+	override eq(other: ImageWidget) {
+		return other.src === this.src && other.image.name === this.image.name;
+	}
+	override toDOM(view: EditorView) {
+		const box = document.createElement('button'),
+			img = document.createElement('img');
+		box.type = 'button';
+		box.className = styles.image!;
+		box.dataset.noteImage = this.src;
+		box.setAttribute('aria-label', this.image.name);
+		img.alt = this.image.name;
+		img.draggable = false;
+		img.addEventListener('load', () => view.requestMeasure());
+		box.append(img);
+		box.addEventListener('mousedown', (event) => event.preventDefault());
+		box.addEventListener('click', () => this.open(this.image));
+		fillNoteImage(img, this.image);
+		return box;
+	}
+	override ignoreEvent() {
+		return true;
+	}
+}
+/** Each match of `pattern` on screen is drawn as one widget and is one step for the caret; the Markdown under it stays as it is. */
+function drawn(pattern: RegExp, widget: (match: RegExpMatchArray) => WidgetType) {
 	const build = (view: EditorView) => {
 		const builder = new RangeSetBuilder<Decoration>();
 		for (const { from, to } of view.visibleRanges) {
 			const text = view.state.doc.sliceString(from, to);
-			for (const match of text.matchAll(noteTaskLinkPattern)) {
+			for (const match of text.matchAll(pattern)) {
 				const start = from + match.index!;
-				builder.add(
-					start,
-					start + match[0].length,
-					Decoration.replace({
-						widget: new TaskChip(
-							match[2]!,
-							match[3]!,
-							match[1]!,
-							lookup(match[2]!, match[3]!),
-							gone,
-							open
-						),
-					})
-				);
+				builder.add(start, start + match[0].length, Decoration.replace({ widget: widget(match) }));
 			}
 		}
 		return builder.finish();
@@ -160,6 +188,38 @@ function taskChips(
 		plugin,
 		EditorView.atomicRanges.of((view) => view.plugin(plugin)?.decorations ?? Decoration.none),
 	];
+}
+/** spec/notifications-slack-notes-and-schedules#notes: each `→ [title](brigadir://task/…)` is drawn as a chip. */
+const taskChips = (
+	lookup: (projectId: string, taskId: string) => NoteTaskInfo,
+	gone: string,
+	open: TaskChip['open']
+) =>
+	drawn(
+		noteTaskLinkPattern,
+		(match) =>
+			new TaskChip(match[2]!, match[3]!, match[1]!, lookup(match[2]!, match[3]!), gone, open)
+	);
+const imageWidgets = (open: ImageWidget['open']) =>
+	drawn(noteImagePattern, (match) => {
+		const src = match[0].slice(match[0].lastIndexOf('(') + 1, -1);
+		return new ImageWidget(src, noteImageAt(src, match[1])!, open);
+	});
+const imageFailure = 'The image could not be attached. Check the attachment limits.' as const;
+/** The images go on lines of their own at the caret; in an empty list item they stay in the item. */
+function insertImages(view: EditorView, note: string, images: readonly PromptAttachment[]) {
+	const range = view.state.selection.main,
+		line = view.state.doc.lineAt(range.from),
+		before = line.text.slice(0, range.from - line.from);
+	const item = listLine(line.text),
+		alone = !before.trim() || (item !== null && before.length <= item.textAt);
+	view.dispatch({
+		...view.state.replaceSelection(
+			`${alone ? '' : '\n'}${images.map((image) => noteImageText(note, image)).join('\n')}\n`
+		),
+		scrollIntoView: true,
+		userEvent: 'input.paste',
+	});
 }
 /** The open `/` menu: the typed `/…` (document offsets), its rows and where it shows in the window. */
 type SlashMenu = {
@@ -191,6 +251,7 @@ export function NoteEditor({
 	onChange,
 	onSelection,
 	onOpenTask,
+	onOpenImage,
 }: {
 	noteId: string;
 	locale: Locale;
@@ -205,6 +266,7 @@ export function NoteEditor({
 	onChange(text: string): void;
 	onSelection?(selection: NoteSelection | null): void;
 	onOpenTask(projectId: string, taskId: string): void;
+	onOpenImage(image: NoteImage): void;
 }) {
 	const parent = useRef<HTMLDivElement>(null),
 		view = useRef<EditorView | null>(null),
@@ -212,8 +274,8 @@ export function NoteEditor({
 		chips = useRef(new Compartment()),
 		selection = useRef(new Compartment()),
 		aria = useRef(new Compartment()),
-		handlers = useRef({ onChange, onSelection, onOpenTask, tasks, locale });
-	handlers.current = { onChange, onSelection, onOpenTask, tasks, locale };
+		handlers = useRef({ onChange, onSelection, onOpenTask, onOpenImage, tasks, locale });
+	handlers.current = { onChange, onSelection, onOpenTask, onOpenImage, tasks, locale };
 	// spec/notifications-slack-notes-and-schedules#note-slash-menu: the `/` menu, its active row, and the `/` closed by Esc.
 	const [slash, setSlash] = useState<SlashMenu | null>(null),
 		[active, setActive] = useState(0),
@@ -286,6 +348,20 @@ export function NoteEditor({
 		run(open, Math.min(index, open.rows.length - 1));
 		return true;
 	};
+	/** Saves the images in the note's folder and puts them into the text; the caret may have moved meanwhile. */
+	const addImages = (save: Promise<PromptAttachment[]>) =>
+		void save.then(
+			(saved) => {
+				const current = view.current;
+				const images = saved.filter((item) => item.kind === 'image');
+				if (current && images.length) insertImages(current, noteId, images);
+				else if (saved.length) toastError(t(handlers.current.locale, imageFailure));
+			},
+			() => toastError(t(handlers.current.locale, imageFailure))
+		);
+	const imageFiles = (data: DataTransfer | null) =>
+		[...(data?.files ?? [])].filter((file) => file.type.startsWith('image/'));
+	const holder = { chat: 'note', id: noteId } as const;
 	useEffect(() => {
 		const state = EditorState.create({
 			doc: text,
@@ -321,6 +397,36 @@ export function NoteEditor({
 					])
 				),
 				noteMarkdown(),
+				imageWidgets((image) => handlers.current.onOpenImage(image)),
+				// spec/notifications-slack-notes-and-schedules#note-images: ⌘V of a picture, or image files pasted or dropped.
+				EditorView.domEventHandlers({
+					paste(event) {
+						const data = event.clipboardData;
+						if (!data || !clipboardHasImage(data)) return false;
+						if (pasteKind(data.getData('text/plain'), true) !== 'image') return false;
+						event.preventDefault();
+						const files = imageFiles(data);
+						addImages(
+							window.brigadir.attachDroppedFiles(holder, files).then(async (added) => {
+								if (added.length) return added;
+								// A picture on the clipboard is a file without a path; main reads the clipboard itself.
+								const image = await window.brigadir.pasteAttachment(holder, 'Pasted image');
+								return image ? [image] : [];
+							})
+						);
+						return true;
+					},
+					drop(event, current) {
+						const files = imageFiles(event.dataTransfer);
+						if (!files.length) return false;
+						event.preventDefault();
+						const at = current.posAtCoords({ x: event.clientX, y: event.clientY });
+						if (at !== null) current.dispatch({ selection: { anchor: at } });
+						current.focus();
+						addImages(window.brigadir.attachDroppedFiles(holder, files));
+						return true;
+					},
+				}),
 				keymap.of([...defaultKeymap, ...historyKeymap]),
 				lineNumbers({ domEventHandlers: { mousedown: () => true } }),
 				drawSelection(),

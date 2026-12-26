@@ -25,6 +25,9 @@ export type NotionBaseline = {
 	/** Transitions per page at the inclusive cursor time. */
 	revisions?: Record<string, number>;
 };
+/** spec/bots#issue-events */
+export const issueEvents = ['Issue opened', 'Issue labeled'] as const;
+export const isIssueEvent = (event: string) => issueEvents.some((x) => x === event);
 export const githubEvents = [
 	'PR opened',
 	'Ready for review',
@@ -38,6 +41,7 @@ export const githubEvents = [
 	'Changes requested',
 	'New PR comment',
 	'Merge conflict',
+	...issueEvents,
 ] as const;
 export type GithubEvent = (typeof githubEvents)[number];
 export const slackTriggerEvents = [
@@ -65,10 +69,13 @@ export type EventData = {
 		repo: string;
 		number: number;
 		url: string;
-		head: string;
 		author: string;
 		title: string;
-		checks: string;
+		/** A PR's. */ head?: string;
+		checks?: string;
+		/** An issue's: its text, cut, its labels and the one just added. */ text?: string;
+		labels?: string[];
+		label?: string;
 	};
 };
 export type PRPoint = Pick<
@@ -123,6 +130,7 @@ export const triggerMisses = [
 	'startedBy',
 	'list',
 	'tag',
+	'label',
 ] as const;
 export type TriggerMiss = (typeof triggerMisses)[number];
 /** The first filter this PR fails; null — it fits. */
@@ -137,12 +145,96 @@ export function githubMiss(
 	if (!includeBots && (p.botAuthor || /\[bot\]$/i.test(p.author))) return 'bot';
 	if (f.fromTasks && !fromTask) return 'fromTasks';
 	if (f.branch && !items(f.branch).some((x) => branchMatches(x, p.head))) return 'branch';
-	const listed = items(f.authors).some(
-		(x) => x.replace(/^@/, '').toLowerCase() === p.author.toLowerCase()
-	);
-	return (f.authorMode === 'only' && !listed) || (f.authorMode === 'except' && listed)
-		? 'author'
-		: null;
+	return authorFits(f, p.author) ? null : 'author';
+}
+const listsAuthor = (f: TriggerFilters, author: string) =>
+	items(f.authors).some((x) => x.replace(/^@/, '').toLowerCase() === author.toLowerCase());
+const authorFits = (f: TriggerFilters, author: string) =>
+	!f.authorMode || listsAuthor(f, author) === (f.authorMode === 'only');
+/** An open issue as the trigger's minute read sees it; `labeled` — the labels it still has, each with the time it was added. */
+export type IssueSummary = {
+	number: number;
+	title: string;
+	url: string;
+	author: string;
+	botAuthor?: boolean;
+	createdAt: string;
+	text: string;
+	labels: string[];
+	labeled: { name: string; at: string }[];
+};
+/** spec/bots#issue-events: how far the repo's issues were read — the newest event's time and the events of that same second. */
+export type IssueBaseline = { repo: string; cursor: string; at: string[] };
+export type IssueChange = {
+	issue: IssueSummary;
+	event: (typeof issueEvents)[number];
+	at: string;
+	/** Stable across reads: the same event never fires twice. */ key: string;
+	label?: string;
+};
+/** The first filter this event of an issue fails; null — it fits. A bot's issue passes only when the person listed that bot. */
+export function issueMiss(
+	f: TriggerFilters,
+	repo: string,
+	issue: Pick<IssueSummary, 'author' | 'botAuthor'>,
+	labels: readonly string[]
+): TriggerMiss | null {
+	if (!matchesRepo(f, repo)) return 'repo';
+	if (issue.botAuthor && !(f.authorMode === 'only' && listsAuthor(f, issue.author))) return 'bot';
+	if (
+		f.label &&
+		!items(f.label).some((x) => labels.some((label) => label.toLowerCase() === x.toLowerCase()))
+	)
+		return 'label';
+	return authorFits(f, issue.author) ? null : 'author';
+}
+/**
+ * What happened to a repo's issues since `old`, the oldest first, by GitHub's own times. Without `old` nothing happened yet: the read
+ * only sets where the next one starts.
+ */
+export function issueChanges(
+	repo: string,
+	old: IssueBaseline | undefined,
+	issues: readonly IssueSummary[]
+): { changes: IssueChange[]; baseline: IssueBaseline } {
+	const all = issues
+		.flatMap((issue): IssueChange[] => [
+			{ issue, event: 'Issue opened', at: issue.createdAt, key: '' },
+			...issue.labeled.map(({ name, at }) => ({
+				issue,
+				event: 'Issue labeled' as const,
+				at,
+				key: '',
+				label: name,
+			})),
+		])
+		.map((change) => ({
+			...change,
+			key: [
+				'github',
+				repo,
+				change.issue.number,
+				change.event,
+				[change.label, change.at].filter(Boolean).join('-'),
+			].join('/'),
+		}))
+		.sort((a, b) => a.at.localeCompare(b.at));
+	const last = all.at(-1)?.at ?? '',
+		cursor = old && old.cursor > last ? old.cursor : last;
+	const at = all.filter((change) => change.at === cursor).map((change) => change.key);
+	return {
+		changes: old
+			? all.filter(
+					(change) =>
+						change.at > old.cursor || (change.at === old.cursor && !old.at.includes(change.key))
+				)
+			: [],
+		baseline: {
+			repo,
+			cursor,
+			at: old?.cursor === cursor ? [...new Set([...old.at, ...at])] : at,
+		},
+	};
 }
 export const githubMatches = (...args: Parameters<typeof githubMiss>) =>
 	githubMiss(...args) === null;

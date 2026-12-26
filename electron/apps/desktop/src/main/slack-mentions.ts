@@ -94,6 +94,8 @@ export type SlackTaskInput = {
 	context: string | null;
 	/** The attachment's name; a Slack thread's by default. */
 	contextName?: string;
+	/** The context is a note: its images go along (spec/notifications-slack-notes-and-schedules#note-images). */
+	fromNote?: true;
 	/** `New task: Start` — starts now; `Ask in Brigadir` — waits in the backlog with a notice. */
 	start: boolean;
 	/** `null` — a task from the Brigadir chat, with no Slack thread. */

@@ -65,6 +65,14 @@ describe('Markdown in a note (spec/notifications-slack-notes-and-schedules#note-
 		expect(html).toContain('<input type="checkbox" data-note-line="5"');
 		expect(html).toContain('<br>');
 	});
+	it('draws only the images of a note; any other address stays its name', () => {
+		const src = 'note-m1abcd/attachments/0b5a3c1e-1111-4222-8333-abcdefabcdef/image.png';
+		expect(renderNote(`![Каса "1"](${src})`)).toContain(
+			`<button type="button" data-note-image="${src}" aria-label="Каса &quot;1&quot;"><img alt=`
+		);
+		expect(renderNote('![Каса](https://example.com/a.png)')).toBe('<p>Каса</p>\n');
+		expect(renderNote(`![Каса](https://example.com/${src})`)).toBe('<p>Каса</p>\n');
+	});
 	it('turns L5 and L5-7 of an answer into buttons, not inside code', () => {
 		expect(noteLineLinks('<p>L5 і L6-7, але <code>L9</code></p>')).toBe(
 			'<p><button type="button" data-note-lines="5-5">L5</button> і <button type="button" data-note-lines="6-7">L6-7</button>, але <code>L9</code></p>'

@@ -41,6 +41,7 @@ import {
 	type ForgeRepository,
 	type PullRequestsSnapshot,
 	type PullRequestDetail,
+	type IssueSummary,
 	type RepoPullRequests,
 	type Scope,
 	type TaskKey,
@@ -157,6 +158,33 @@ export class PullRequests {
 			})
 		);
 		return { etags, changed };
+	}
+	/** spec/bots#issue-events: per GitHub repo, the last read of its issues and the tag of the answer that says whether it still holds. */
+	private issueLists = new Map<
+		string,
+		{ issues: IssueSummary[]; cost: number | null; etag: string | null }
+	>();
+	/** The repo's open issues for the bots' triggers, read like a held list: free while nothing changed, within the background share otherwise. */
+	async issues(projectId: string, scopeId: string): Promise<IssueSummary[]> {
+		const scope = await this.scopeFor(projectId, null, scopeId),
+			repository = scope && (await this.repository(scope, false));
+		if (!scope || !repository) throw new Error('Repo is unavailable');
+		return this.cached(`issues\0${repository.url}`, 20_000, false, async () => {
+			const last = this.issueLists.get(repository.url);
+			const answer = await this.forge
+				.changed(scope.path, this.forge.latestIssuePath(repository), last?.etag ?? null)
+				.catch(() => null);
+			if (last && answer && !answer.changed) return last.issues;
+			if (!this.fits(last?.cost ?? 1)) {
+				if (last) return last.issues;
+				throw new Error('GitHub reads are on hold');
+			}
+			const { issues, cost } = await this.forge.issues(scope.path, repository);
+			this.issueLists.set(repository.url, { issues, cost, etag: answer?.etag ?? null });
+			while (this.issueLists.size > 64)
+				this.issueLists.delete(this.issueLists.keys().next().value!);
+			return issues;
+		});
 	}
 	private listOf(scope: Scope, repository: ForgeRepository, fresh: boolean): Promise<RepoList> {
 		return this.cached(`list\0${repository.url}`, 20_000, fresh, async () => {

@@ -18,6 +18,7 @@ import { Button } from '../../renderer/ui/Controls';
 import { StatusTile } from '../../renderer/ui/StatusTile';
 import { Glyph } from '../../renderer/ui/Glyph';
 import { renderNote, toggleInText } from '../../renderer/note-markdown';
+import { useNoteImages } from '../../renderer/note-images';
 import { BackButton, NavBar, NavIcon, NavState, TitleBar } from '../ui/Nav';
 import { Group, RowIcon, Sheet, SheetRow } from '../ui/Sheet';
 import { Icon } from '../ui/Icon';
@@ -327,6 +328,8 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 	const projectName = project?.name ?? t(locale, 'No project');
 	const title = untitled(locale, doc ? noteTitleOf(note.text, doc) : '');
 	const html = useMemo(() => (doc && !doc.tooLarge ? renderNote(note.text) : ''), [note.text, doc]);
+	const preview = useRef<HTMLDivElement>(null);
+	useNoteImages(preview, shown === 'preview' ? html : '');
 	const editable = !offline && doc !== null && !doc.tooLarge;
 	return (
 		<div className={screen.screen} data-screen="note" data-note={noteId}>
@@ -405,6 +408,7 @@ export function NoteScreen({ noteId, locale }: { noteId: string; locale: Locale 
 			) : note.text.trim() ? (
 				<div className={screen.scroll}>
 					<div
+						ref={preview}
 						className={`${files.markdown} ${s.preview}`}
 						data-markdown
 						data-note-preview

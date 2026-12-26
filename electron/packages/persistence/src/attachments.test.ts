@@ -2,7 +2,8 @@ import { it, expect } from 'vitest';
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { Attachments, SessionStore } from './index';
+import { noteImageText } from '@brigadir/core';
+import { Attachments, NotesStore, SessionStore } from './index';
 it('keeps task attachments bounded, checks integrity and refuses cross-task IDs and links', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-attachments-'));
 	try {
@@ -115,6 +116,35 @@ it('keeps a chat’s attachments in its own folder, only while the chat exists (
 				text: 'b',
 			})
 		).rejects.toThrow();
+	} finally {
+		await rm(root, { recursive: true, force: true });
+	}
+});
+it('copies the images of a note to a task within the limits, leaving out one that is gone (spec/notifications-slack-notes-and-schedules#note-images)', async () => {
+	const root = await mkdtemp(join(tmpdir(), 'brigadir-note-images-'));
+	try {
+		const repo = join(root, 'repo');
+		await mkdir(repo);
+		const store = await SessionStore.at(join(root, 'data')),
+			project = await store.addProject(repo),
+			task = await store.createTask(project.id, 'fixture', 'claude'),
+			note = await new NotesStore(store.root).create(null, 'Каса'),
+			assets = new Attachments(store);
+		const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), Buffer.alloc(8)]);
+		const add = (name: string) =>
+			assets.create(
+				{ chat: 'note', id: note },
+				{ kind: 'image', name, mimeType: 'image/png', data: png.toString('base64') }
+			);
+		const [first, second] = [await add('first'), await add('second')];
+		const text = [first, { ...first, id: '0b5a3c1e-1111-4222-8333-abcdefabcdef' }, second, first]
+			.map((image) => noteImageText(note, image))
+			.join('\n');
+		const own = await assets.create(task, { kind: 'text', name: 'note.md', text: 'x' });
+		const copies = await assets.copyNoteImages(task, text, [own]);
+		expect(copies.map((item) => item.name)).toEqual(['first', 'second']);
+		expect((await assets.read(task, copies[0]!.id)).input).toMatchObject({ kind: 'image' });
+		expect(await assets.copyNoteImages(task, text, Array(9).fill(own))).toHaveLength(1);
 	} finally {
 		await rm(root, { recursive: true, force: true });
 	}

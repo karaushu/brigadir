@@ -4,16 +4,22 @@
  */
 import {
 	canArchive,
+	fileKey,
+	newBasketId,
 	checksState,
 	isOpenPR,
 	mergeBlock,
 	type ChangedFile,
+	type CommitBasketPlan,
+	type CommitScope,
 	type DiffLine,
 	type FileContent,
 	type PRCheckRun,
 	type PullRequestDetail,
 	type CIState,
 	type AgentTask,
+	type AnchorPosition,
+	type ReviewComment,
 } from '@brigadir/core';
 import type { Row } from '../../renderer/diff-rows';
 
@@ -59,6 +65,67 @@ export function diffHunks(rows: readonly Row[]): Hunk[] {
 	}
 	close();
 	return hunks;
+}
+
+/** spec/remote-access-and-mobile#phone-commit: one commit per repo with the files left in it; `missing` — repos whose commit has no message yet. */
+export function phoneCommitPlan(
+	repos: readonly Pick<CommitScope, 'scope' | 'files'>[],
+	messages: Readonly<Record<string, string>>,
+	aside: ReadonlySet<string>
+): { plan: CommitBasketPlan[]; missing: string[]; files: number } {
+	const plan = repos
+		.map(({ scope, files }) => ({
+			id: newBasketId(),
+			scopeId: scope.id,
+			message: (messages[scope.id] ?? '').trim(),
+			files: files.map((file) => file.path).filter((path) => !aside.has(fileKey(scope.id, path))),
+		}))
+		.filter((basket) => basket.files.length);
+	return {
+		plan,
+		missing: plan.filter((basket) => !basket.message).map((basket) => basket.scopeId),
+		files: plan.reduce((sum, basket) => sum + basket.files.length, 0),
+	};
+}
+
+/** The line of the diff a comment is about to be left on. */
+export type CommentTarget = {
+	fileId: string;
+	path: string;
+	side: 'old' | 'new';
+	line: number;
+	text: string;
+};
+type Placed = Pick<ReviewComment, 'anchor'> & { position?: AnchorPosition };
+/** Where a comment stands now: `start–end`, null when its lines are gone. */
+function placeOf({ anchor, position }: Placed): { start: number; end: number } | null {
+	if (!position || position.state === 'exact') return { start: anchor.start, end: anchor.end };
+	return position.start !== null && position.end !== null
+		? { start: position.start, end: position.end }
+		: null;
+}
+export function lineLabel(comment: Placed) {
+	const { start, end } = placeOf(comment) ?? comment.anchor;
+	return `${start === end ? start : `${start}–${end}`}${comment.anchor.side === 'old' ? ' · old' : ''}`;
+}
+/**
+ * spec/remote-access-and-mobile#phone-comments: the comments by the shown line they stand under (the last line of their range);
+ * `loose` — those whose line is folded or gone, which stand over the diff.
+ */
+export function commentsByLine<T extends Placed>(
+	lines: readonly DiffLine[],
+	comments: readonly T[]
+) {
+	const at = new Map<number, T[]>(),
+		loose: T[] = [];
+	for (const comment of comments) {
+		const place = placeOf(comment),
+			side = comment.anchor.side === 'old' ? 'oldLine' : 'newLine';
+		const index = place ? lines.findIndex((line) => line[side] === place.end) : -1;
+		if (index < 0) loose.push(comment);
+		else at.set(index, [...(at.get(index) ?? []), comment]);
+	}
+	return { at, loose };
 }
 
 export type ChangeBar = 'added' | 'modified';

@@ -6,6 +6,10 @@ import {
 	isNoteMeta,
 	newNoteId,
 	noteGroups,
+	noteImageAt,
+	noteImages,
+	noteImageText,
+	withoutNoteImages,
 	noteFileName,
 	noteTaskLine,
 	noteTaskLinkPattern,
@@ -20,6 +24,25 @@ describe('notes (spec/notifications-slack-notes-and-schedules#notes)', () => {
 		expect(noteTitle('\n- [ ] Спитати бекенд\n')).toBe('Спитати бекенд');
 		expect(noteTitle('')).toBe('');
 		expect(noteTitle(`# ${'x'.repeat(200)}`)).toHaveLength(120);
+	});
+	it('keeps an image as a Markdown image with its path from the note, and draws no other address', () => {
+		const id = '0b5a3c1e-1111-4222-8333-abcdefabcdef',
+			text = noteImageText('note-m1abcd', { id, name: 'Pasted [1]' });
+		expect(text).toBe(`![Pasted  1](note-m1abcd/attachments/${id}/image.png)`);
+		expect(noteImages(`one ${text} two\n${text}\n![x](https://example.com/a.png)`)).toEqual([
+			{ note: 'note-m1abcd', id, name: 'Pasted  1' },
+		]);
+		expect(noteImageAt(`note-m1abcd/attachments/${id}/image.png`)?.id).toBe(id);
+		for (const other of [
+			'https://example.com/a.png',
+			`note-../attachments/${id}/image.png`,
+			`note-m1abcd/attachments/${id}/image.png?x`,
+			`note-m1abcd/attachments/${id}/image.png) ![](note-m1abcd/attachments/${id}/image.png`,
+		])
+			expect(noteImageAt(other)).toBeNull();
+		expect(withoutNoteImages(`See ${text}`)).toBe('See [Pasted  1]');
+		expect(noteTitle(`${text}\nКаса`)).toBe('Каса');
+		expect(noteBrief(`# Каса\n${text}\nНе та сума`)).toEqual({ excerpt: 'Не та сума' });
 	});
 	it('makes ids the store and the IPC accept', () => {
 		const id = newNoteId(Date.UTC(2026, 9, 30), () => 0.5);

@@ -21,6 +21,10 @@ import {
 	memorySecret,
 	githubChanges,
 	githubMiss,
+	issueChanges,
+	issueMiss,
+	isIssueEvent,
+	type IssueSummary,
 	isHeardEvent,
 	type HeardEvent,
 	reviewerSettings,
@@ -157,6 +161,7 @@ type Deps = {
 	root: string;
 	defaultProvider?(): 'codex' | 'claude';
 	slackAccount?(bot: Bot): string | undefined;
+	issues?(project: string, scope: string): Promise<IssueSummary[]>;
 	resolvePR?(project: string, scope: string, number: number): Promise<PullRequestSummary>;
 	compose?(bot: Bot, prompt: string, sharedOnly: boolean): Promise<string>;
 	post?(bot: Bot, post: SlackPost): Promise<string>;
@@ -412,7 +417,7 @@ export class TriggerEngine {
 		await mkdir(await this.path(bot), { recursive: true, mode: 0o700 });
 		await atomicJson(await this.path(bot, rule.id + '.json'), rule);
 		const entry = entries.get(rule.id) ?? new Entry(rule);
-		if (rule.paused || !rule.baseline?.github) entry.reads.clear();
+		if (rule.paused || !(rule.baseline?.github || rule.baseline?.issues)) entry.reads.clear();
 		entry.rule = rule;
 		entries.set(rule.id, entry);
 		this.deps.changed();
@@ -1515,6 +1520,7 @@ export class TriggerEngine {
 					const v = entry.rule;
 					if (
 						v.listensTo !== 'github' ||
+						isIssueEvent(v.event) ||
 						v.paused ||
 						v.draft ||
 						(v.watch && 'channel' in v.watch) ||
@@ -1708,6 +1714,96 @@ export class TriggerEngine {
 			}
 		});
 	}
+	/** spec/bots#issue-events: the issues of the repos some trigger listens to, after the project's PR read. */
+	issues(project: string, snapshot: PullRequestsSnapshot) {
+		return this.serial(async () => {
+			if (snapshot.auth !== 'ready' || !this.deps.issues) return;
+			const at = iso(),
+				now = Date.parse(at),
+				reads = new Map<string, Promise<IssueSummary[] | null>>();
+			for (const bot of await this.deps.bots()) {
+				if (bot.paused || !permits(bot, project)) continue;
+				for (const entry of (await this.entries(bot.id)).values()) {
+					const v = entry.rule;
+					if (
+						v.listensTo !== 'github' ||
+						!isIssueEvent(v.event) ||
+						v.paused ||
+						v.draft ||
+						done(entry) ||
+						(v.filters.project && v.filters.project !== project)
+					)
+						continue;
+					const baselines = [...(v.baseline?.issues ?? [])];
+					let dirty = false;
+					for (const { repository, scopeId } of snapshot.repos) {
+						const repo = repository?.name.toLowerCase();
+						if (!repo || !matchesRepo(v.filters, repo)) continue;
+						if (!reads.has(repo))
+							reads.set(
+								repo,
+								this.deps.issues(project, scopeId).catch(() => null)
+							);
+						const issues = await reads.get(repo);
+						if (!issues) continue;
+						const index = baselines.findIndex((x) => x.repo === repo),
+							previous = baselines[index],
+							last = entry.reads.get('issues/' + repo);
+						const { changes, baseline } = issueChanges(
+							repo,
+							last !== undefined && now - last <= 600000 ? previous : undefined,
+							issues
+						);
+						for (const { issue, event, key, label } of changes) {
+							if (event !== v.event) continue;
+							const { number, url, author, title, text, labels, botAuthor } = issue,
+								heard = label ? [label] : labels,
+								miss = issueMiss(v.filters, repo, issue, heard);
+							await this.hear(bot.id, entry, {
+								key,
+								at,
+								...(miss ? { miss } : {}),
+								project,
+								issue: {
+									repo,
+									number,
+									url,
+									author,
+									labels: heard,
+									...(title.trim() && !memorySecret(title) ? { title: title.slice(0, 240) } : {}),
+									...(botAuthor ? { bot: true } : {}),
+								},
+							});
+							if (miss) continue;
+							await this.deliver(bot, entry, key, at, false, undefined, undefined, {
+								sourceProject: project,
+								github: {
+									repo,
+									number,
+									url,
+									author,
+									title: title.slice(0, 240),
+									text,
+									labels,
+									...(label ? { label } : {}),
+								},
+							});
+						}
+						entry.reads.set('issues/' + repo, now);
+						if (!previous || jsonText(previous) !== jsonText(baseline)) {
+							baselines[index < 0 ? baselines.length : index] = baseline;
+							dirty = true;
+						}
+					}
+					if (dirty)
+						await this.write(bot.id, {
+							...v,
+							baseline: { ...v.baseline, issues: baselines },
+						});
+				}
+			}
+		});
+	}
 	receive(e: TriggerEvent) {
 		return this.serial(async () => {
 			for (const bot of await this.deps.bots()) {
@@ -1854,7 +1950,7 @@ export class TriggerEngine {
 			retry?.data ??
 			JSON.stringify({ event: v.event, eventKey, at, ...payload }, (key, value) =>
 				typeof value === 'string' &&
-				['text', 'title', 'head', 'author'].includes(key) &&
+				['text', 'title', 'head', 'author', 'label'].includes(key) &&
 				memorySecret(value)
 					? '[redacted]'
 					: value

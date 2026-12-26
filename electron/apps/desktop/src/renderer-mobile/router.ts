@@ -56,6 +56,10 @@ export type Sheet =
 	| { kind: 'menu-remote'; id: number }
 	| { kind: 'review' }
 	| { kind: 'merge' }
+	/** spec/remote-access-and-mobile#phone-commit, spec/remote-access-and-mobile#phone-comments: over the task's changes. */
+	| { kind: 'commit' }
+	| { kind: 'push' }
+	| { kind: 'comment'; id: string | null }
 	| { kind: 'file-actions' }
 	/** spec/remote-access-and-mobile#phone-pr-list: the PR list's repo picker, a PR's «Ревʼю з агентом» and «Розвести конфлікт», a board move to confirm. */
 	| { kind: 'repo' }

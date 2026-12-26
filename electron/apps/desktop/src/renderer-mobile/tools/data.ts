@@ -5,6 +5,7 @@
 import { useEffect } from 'react';
 import { create } from 'zustand';
 import type { ChangesSnapshot, ForgeSnapshot, TaskKey } from '@brigadir/core';
+import { useMobile } from '../store';
 import { onSessionEvent } from '../../renderer/session-events';
 
 type Entry<T> = { value: T | null; error: string | null; at: number };
@@ -47,12 +48,12 @@ export function loadChanges(key: TaskKey) {
 		}
 	});
 }
-/** `remote`: ask GitHub (the PR screen, as the computer's PR button); without it the machine's cached state (the menu). */
-export function loadForge(key: TaskKey, remote: boolean) {
+/** `remote`: ask GitHub (the PR screen, as the computer's PR button); without it the machine's cached state (the menu); `fresh` — git is read again, after a commit or a push. */
+export function loadForge(key: TaskKey, remote: boolean, fresh = false) {
 	const name = taskName(key);
-	return once(`forge:${name}:${remote}`, async () => {
+	return once(`forge:${name}:${remote}:${fresh}`, async () => {
 		try {
-			const value = await window.brigadir.readForge(keyOf(key), remote, false);
+			const value = await window.brigadir.readForge(keyOf(key), remote, fresh);
 			useTools.setState((state) => ({
 				forge: { ...state.forge, [name]: { value, error: null, at: Date.now() } },
 			}));
@@ -90,4 +91,11 @@ export function useChanges(key: TaskKey): Entry<ChangesSnapshot> | undefined {
 		};
 	}, [name]);
 	return entry;
+}
+/** The project's own root («.») is the project's name, as on the computer. */
+export function useRepoName(key: TaskKey) {
+	const project = useMobile(
+		(state) => state.workspace?.projects.find((item) => item.id === key.projectId)?.name
+	);
+	return (name: string) => (name === '.' ? (project ?? name) : name);
 }

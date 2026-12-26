@@ -1,5 +1,8 @@
 import {
 	githubMiss,
+	issueMiss,
+	isIssueEvent,
+	type IssueBaseline,
 	notionEvents,
 	isNotionId,
 	type NotionBaseline,
@@ -55,6 +58,7 @@ export type TriggerFilters = {
 	authorMode?: string;
 	authors?: string;
 	fromTasks?: string;
+	label?: string;
 	channel?: string;
 	people?: string;
 	phrase?: string;
@@ -100,6 +104,7 @@ export type Trigger = {
 	scheduleId?: string;
 	baseline?: {
 		github?: RepoBaseline[];
+		issues?: IssueBaseline[];
 		notion?: NotionBaseline;
 		lostAt?: string;
 		checkedUntil?: string;
@@ -141,6 +146,8 @@ export type HeardEvent = {
 	fromTask?: boolean;
 	project?: string;
 	pr?: TriggerSubject & { author: string; branch: string; bot?: boolean };
+	/** `labels` — what the label filter looked at: the issue's, or the one just added. */
+	issue?: TriggerSubject & { author: string; labels: string[]; bot?: boolean };
 };
 /** spec/bots#past-events: what the filters being edited would have done with a recorded event. */
 export type PastEvent = HeardEvent & { bot: string };
@@ -279,6 +286,16 @@ export function isTrigger(v: unknown): v is Trigger {
 									o.url.startsWith('https://')
 							)
 					))) ||
+			(b.issues !== undefined &&
+				(!Array.isArray(b.issues) ||
+					!b.issues.every(
+						(x) =>
+							isRecord(x) &&
+							label(x.repo, 512) &&
+							(x.cursor === '' || date(x.cursor)) &&
+							Array.isArray(x.at) &&
+							x.at.every((key) => label(key, 600))
+					))) ||
 			(b.onceFrom !== undefined && !date(b.onceFrom)) ||
 			(b.stoppedAt !== undefined && !date(b.stoppedAt)) ||
 			(b.failuresFrom !== undefined && !date(b.failuresFrom)) ||
@@ -297,7 +314,9 @@ export function isTrigger(v: unknown): v is Trigger {
 					...(v.listensTo === 'notion'
 						? ['database', 'property', 'status', 'assignee', 'filterProperty', 'value']
 						: v.listensTo === 'github'
-							? ['repo', 'branch', 'authors', 'authorMode', 'fromTasks']
+							? isIssueEvent(String(v.event))
+								? ['repo', 'label', 'authors', 'authorMode']
+								: ['repo', 'branch', 'authors', 'authorMode', 'fromTasks']
 							: v.listensTo === 'slack'
 								? ['channel', 'people', 'phrase', 'emoji']
 								: ['startedBy', 'tag', 'list']),
@@ -355,7 +374,10 @@ export function isTrigger(v: unknown): v is Trigger {
 	} else if (
 		a.kind !== 'task' ||
 		(a.review !== undefined &&
-			(a.review !== true || v.listensTo !== 'github' || a.approval !== 'start')) ||
+			(a.review !== true ||
+				v.listensTo !== 'github' ||
+				isIssueEvent(String(v.event)) ||
+				a.approval !== 'start')) ||
 		!isScheduleBlank(a.task) ||
 		a.task.prompt.length > scheduleLimits.prompt - 1000 ||
 		!isId(a.project) ||
@@ -434,7 +456,14 @@ export function isHeardEvent(v: unknown): v is HeardEvent {
 				label(v.pr.author, 512) &&
 				label(v.pr.branch, 512) &&
 				(v.pr.bot === undefined || typeof v.pr.bot === 'boolean') &&
-				isSubject(v.pr)))
+				isSubject(v.pr))) &&
+		(v.issue === undefined ||
+			(isRecord(v.issue) &&
+				label(v.issue.author, 512) &&
+				Array.isArray(v.issue.labels) &&
+				v.issue.labels.every((name) => label(name, 400)) &&
+				(v.issue.bot === undefined || typeof v.issue.bot === 'boolean') &&
+				isSubject(v.issue)))
 	);
 }
 export function isTriggerRun(v: unknown): v is TriggerRun {
@@ -552,6 +581,13 @@ export function heardMiss(
 	filters: TriggerFilters,
 	e: HeardEvent
 ): TriggerMiss | null {
+	if (listensTo === 'github' && e.issue)
+		return issueMiss(
+			filters,
+			e.issue.repo.toLowerCase(),
+			{ author: e.issue.author, botAuthor: e.issue.bot === true },
+			e.issue.labels
+		);
 	if (listensTo === 'github')
 		return e.pr
 			? githubMiss(
@@ -580,17 +616,17 @@ export function triggerOverlap(a: Trigger, b: Trigger) {
 	)
 		return false;
 	if (a.listensTo === 'schedule') return false;
-	return (['project', 'startedBy', 'list', 'tag', 'database', 'status', 'property'] as const).every(
-		(k) => {
-			const left = a.filters[k],
-				right = b.filters[k];
-			if (!left || !right) return true;
-			if (k === 'project') return left.split(',').some((id) => right.split(',').includes(id));
-			return k === 'tag'
-				? left.replace(/^#/, '').toLowerCase() === right.replace(/^#/, '').toLowerCase()
-				: left === right;
-		}
-	);
+	return (
+		['project', 'startedBy', 'list', 'tag', 'label', 'database', 'status', 'property'] as const
+	).every((k) => {
+		const left = a.filters[k],
+			right = b.filters[k];
+		if (!left || !right) return true;
+		if (k === 'project') return left.split(',').some((id) => right.split(',').includes(id));
+		return k === 'tag'
+			? left.replace(/^#/, '').toLowerCase() === right.replace(/^#/, '').toLowerCase()
+			: left === right;
+	});
 }
 export function triggerWhen(locale: Locale, v: Trigger, bot?: string) {
 	if (v.event === 'Assigned to {bot}')

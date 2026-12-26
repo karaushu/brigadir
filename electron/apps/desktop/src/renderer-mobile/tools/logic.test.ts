@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { AgentTask, DiffLine, PRCheckRun, PullRequestDetail } from '@brigadir/core';
+import { fileKey } from '@brigadir/core';
 import { diffRows, noExpansion } from '../../renderer/diff-rows';
 import {
 	changeBars,
+	commentsByLine,
+	lineLabel,
+	phoneCommitPlan,
 	checkState,
 	checksGlyph,
 	checksLine,
@@ -186,5 +190,59 @@ describe('the task menu and the PR card follow the rest of the app', () => {
 		expect(checksGlyph('pass')).toBe('pass');
 		expect(checksGlyph('pending')).toBe('running');
 		expect(checksGlyph('none')).toBe('skipped');
+	});
+});
+
+describe('commit from the phone (spec/remote-access-and-mobile#phone-commit)', () => {
+	const repo = (id: string, paths: string[]) =>
+		({
+			scope: { id },
+			files: paths.map((path) => ({ path })),
+		}) as unknown as Parameters<typeof phoneCommitPlan>[0][number];
+	it('makes one commit per repo of the files left in, and names the repos without a message', () => {
+		const repos = [repo('a', ['x.ts', 'y.ts']), repo('b', ['z.ts']), repo('c', ['q.ts'])];
+		const { plan, missing, files } = phoneCommitPlan(
+			repos,
+			{ a: ' Fix ', b: '  ' },
+			new Set([fileKey('a', 'y.ts'), fileKey('c', 'q.ts')])
+		);
+		expect(plan.map(({ scopeId, message, files }) => ({ scopeId, message, files }))).toEqual([
+			{ scopeId: 'a', message: 'Fix', files: ['x.ts'] },
+			{ scopeId: 'b', message: '', files: ['z.ts'] },
+		]);
+		expect(new Set(plan.map((basket) => basket.id)).size).toBe(2);
+		expect([missing, files]).toEqual([['b'], 2]);
+	});
+});
+
+describe('comments on lines (spec/remote-access-and-mobile#phone-comments)', () => {
+	const comment = (
+		side: 'old' | 'new',
+		start: number,
+		end: number,
+		position?: {
+			state: 'exact' | 'relocated' | 'outdated';
+			start: number | null;
+			end: number | null;
+		}
+	) => ({ anchor: { side, start, end }, position }) as unknown as Parameters<typeof lineLabel>[0];
+	const lines = [context(1, 1), removed(2), added(2), context(3, 3)];
+	it('stand under the last line of their range on their side, moved ones where they are now', () => {
+		const old = comment('old', 2, 2),
+			range = comment('new', 1, 2),
+			moved = comment('new', 9, 9, { state: 'relocated', start: 3, end: 3 });
+		const { at, loose } = commentsByLine(lines, [old, range, moved]);
+		expect([...at]).toEqual([
+			[1, [old]],
+			[2, [range]],
+			[3, [moved]],
+		]);
+		expect(loose).toEqual([]);
+		expect([old, range, moved].map(lineLabel)).toEqual(['2 · old', '1–2', '3']);
+	});
+	it('keeps an outdated one and one on a folded line above the diff', () => {
+		const gone = comment('new', 2, 2, { state: 'outdated', start: null, end: null }),
+			folded = comment('new', 40, 40);
+		expect(commentsByLine(lines, [gone, folded]).loose).toEqual([gone, folded]);
 	});
 });

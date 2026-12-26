@@ -1,5 +1,12 @@
-import { it, expect } from 'vitest';
-import { githubChanges, githubMatches, slackMatches, slackSignal } from './trigger-sources';
+import { describe, it, expect } from 'vitest';
+import {
+	githubChanges,
+	githubMatches,
+	issueChanges,
+	issueMiss,
+	slackMatches,
+	slackSignal,
+} from './trigger-sources';
 import type { PullRequestSummary } from './pull-requests';
 const pr: PullRequestSummary = {
 	number: 1,
@@ -125,4 +132,55 @@ it('ignores automated comments and retains a human comment in a mixed batch', ()
 	expect(
 		githubChanges(point, { ...pr, comments: 3, recentComments: [human, ...automated] }).events
 	).toEqual(['New PR comment']);
+});
+
+describe('issue events (spec/bots#issue-events)', () => {
+	const issue = (number: number, createdAt: string, labeled: [string, string][] = []) => ({
+		number,
+		title: 'Checkout',
+		url: `https://github.com/x/y/issues/${number}`,
+		author: 'ann',
+		createdAt,
+		text: '',
+		labels: labeled.map(([name]) => name),
+		labeled: labeled.map(([name, at]) => ({ name, at })),
+	});
+	it('takes the first read as the start and then fires each event once, by GitHub time', () => {
+		const old = [issue(1, '2026-12-01T10:00:00Z', [['bug', '2026-12-01T10:00:05Z']])];
+		const first = issueChanges('x/y', undefined, old);
+		expect(first.changes).toEqual([]);
+		// A label of the same second as the last event known, and a new issue.
+		const now = [
+			issue(2, '2026-12-01T11:00:00Z'),
+			issue(1, '2026-12-01T10:00:00Z', [
+				['bug', '2026-12-01T10:00:05Z'],
+				['agent', '2026-12-01T10:00:05Z'],
+			]),
+		];
+		const second = issueChanges('x/y', first.baseline, now);
+		expect(second.changes.map((x) => [x.issue.number, x.event, x.label])).toEqual([
+			[1, 'Issue labeled', 'agent'],
+			[2, 'Issue opened', undefined],
+		]);
+		expect(issueChanges('x/y', second.baseline, now).changes).toEqual([]);
+		expect(
+			issueChanges('x/y', issueChanges('x/y', undefined, []).baseline, now).changes
+		).toHaveLength(4);
+		// The newest issue was closed: what is left is not new again.
+		expect(issueChanges('x/y', second.baseline, old).changes).toEqual([]);
+		expect(issueChanges('x/y', second.baseline, old).baseline.cursor).toBe('2026-12-01T11:00:00Z');
+	});
+	it('names the filter that turns an issue away', () => {
+		const by = (author: string, botAuthor = false) => ({ author, botAuthor });
+		expect(issueMiss({ label: 'agent, bug' }, 'x/y', by('ann'), ['Bug'])).toBeNull();
+		expect(issueMiss({ label: 'agent' }, 'x/y', by('ann'), ['bug'])).toBe('label');
+		expect(issueMiss({ repo: 'z' }, 'x/y', by('ann'), [])).toBe('repo');
+		expect(issueMiss({ authorMode: 'except', authors: '@ann' }, 'x/y', by('ann'), [])).toBe(
+			'author'
+		);
+		expect(issueMiss({}, 'x/y', by('sentry', true), [])).toBe('bot');
+		expect(
+			issueMiss({ authorMode: 'only', authors: 'sentry' }, 'x/y', by('sentry', true), [])
+		).toBeNull();
+	});
 });

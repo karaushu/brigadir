@@ -3,7 +3,7 @@ import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { prCounts, prGroups, mergeBlock } from '@brigadir/core';
-import { Forge, ghCommand } from './index';
+import { Forge, ghCommand, parseIssues } from './index';
 const repository = {
 	name: 'fixture/repo',
 	url: 'https://github.com/fixture/repo',
@@ -396,4 +396,33 @@ it('marks only truncated open lists and normalizes comment provenance without se
 	expect(JSON.stringify(result)).not.toContain('hello');
 	value.data.repository.open.pageInfo.hasNextPage = true;
 	expect(parseList(value).partial).toBe(true);
+});
+
+it('reads open issues with the labels they still have and when each was last added (spec/bots#issue-events)', () => {
+	const label = (name: string, createdAt: string) => ({ createdAt, label: { name } });
+	const node = {
+		number: 7,
+		title: 'Checkout',
+		url: 'https://github.com/x/y/issues/7',
+		createdAt: '2026-12-01T10:00:00Z',
+		body: 'x'.repeat(9000),
+		author: { login: 'sentry', __typename: 'Bot' },
+		labels: { nodes: [{ name: 'bug' }] },
+		timelineItems: {
+			nodes: [
+				label('bug', '2026-12-01T10:00:00Z'),
+				label('gone', '2026-12-01T10:01:00Z'),
+				label('bug', '2026-12-01T10:02:00Z'),
+			],
+		},
+	};
+	const [issue] = parseIssues({ data: { repository: { issues: { nodes: [node] } } } });
+	expect(issue).toMatchObject({
+		author: 'sentry',
+		botAuthor: true,
+		labels: ['bug'],
+		labeled: [{ name: 'bug', at: '2026-12-01T10:02:00Z' }],
+	});
+	expect(issue!.text).toHaveLength(8000);
+	expect(() => parseIssues({ data: { repository: null } })).toThrow();
 });

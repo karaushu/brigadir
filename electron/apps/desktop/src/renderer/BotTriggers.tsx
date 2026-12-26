@@ -18,6 +18,7 @@ import {
 	brigadirBotId,
 	brigadirEvents,
 	githubEvents,
+	isIssueEvent,
 	notionEvents,
 	slackTriggerEvents,
 	githubMatches,
@@ -114,7 +115,7 @@ const glyphs: Record<Trigger['listensTo'], GlyphName> = {
 };
 const sources: [Trigger['listensTo'], MessageKey, MessageKey][] = [
 	['schedule', 'Schedule', 'At set times'],
-	['github', 'GitHub', 'PRs and CI'],
+	['github', 'GitHub', 'PRs, CI and issues'],
 	['notion', 'Notion', 'A database'],
 	['slack', 'Slack', 'Messages, reactions'],
 	['brigadir', 'Brigadir (section)', 'Tasks, reviews, notes'],
@@ -142,6 +143,7 @@ const missNames: Record<TriggerMiss, MessageKey> = {
 	startedBy: 'Started by another bot',
 	list: 'Another list',
 	tag: 'Another tag',
+	label: 'Another label',
 };
 const date = (l: Locale, at?: string) =>
 	at
@@ -611,7 +613,8 @@ function Header({ title, back, saved }: { title: string; back(): void; saved?: b
 }
 /** An event a trigger heard: a filter with its reason, or the check of one that fits. */
 function HeardLine({ event, value: v }: { event: HeardEvent; value: Trigger }) {
-	const { locale: l, projects, view } = useTriggers();
+	const { locale: l, projects, view } = useTriggers(),
+		subject = event.pr ?? event.issue;
 	return (
 		<RunLine
 			time={new Date(event.at).toLocaleTimeString(l, {
@@ -625,21 +628,24 @@ function HeardLine({ event, value: v }: { event: HeardEvent; value: Trigger }) {
 					: { name: 'check-pass', tone: 'var(--green)' }
 			}
 			label={
-				event.pr
-					? ['#' + event.pr.number, event.pr.title].filter(Boolean).join(' · ')
+				subject
+					? ['#' + subject.number, subject.title].filter(Boolean).join(' · ')
 					: (projects.find((project) => project.id === event.project)?.name ??
 						triggerWhen(l, v, botName(view.bot, l)))
 			}
 			reason={[
-				event.miss ? t(l, missNames[event.miss]) : t(l, 'Would run'),
+				event.miss
+					? t(l, event.miss === 'bot' && event.issue ? 'A bot’s issue' : missNames[event.miss])
+					: t(l, 'Would run'),
 				event.miss === 'branch' && event.pr?.branch,
-				event.miss === 'author' && event.pr && '@' + event.pr.author,
+				event.miss === 'label' && event.issue?.labels.join(', '),
+				event.miss === 'author' && subject && '@' + subject.author,
 				date(l, event.at),
 			]
 				.filter(Boolean)
 				.join(' · ')}
-			title={event.pr && t(l, 'Open PR')}
-			open={event.pr ? () => void window.brigadir.openWebLink(event.pr!.url) : undefined}
+			title={subject && t(l, event.pr ? 'Open PR' : 'Open on GitHub')}
+			open={subject ? () => void window.brigadir.openWebLink(subject.url) : undefined}
 		/>
 	);
 }
@@ -653,6 +659,7 @@ function LiveRule({ value: v, past }: { value: Trigger; past: PastEvents | null 
 		triggerWhen(l, v, name),
 		f.repo,
 		f.branch,
+		f.label && `${t(l, 'Labels')}: ${f.label}`,
 		f.authors &&
 			`${t(l, f.authorMode === 'only' ? 'Only these people' : 'Everyone except')}: ${f.authors}`,
 		f.fromTasks && t(l, 'Only PRs from Brigadir tasks'),
@@ -779,6 +786,7 @@ function Conditions({ value: v }: { value: Trigger }) {
 					['Notion user ID or name', f.assignee],
 					['Repos', f.repo],
 					['Branch', f.branch],
+					['Labels', f.label],
 					[
 						'Authors',
 						f.authors &&
@@ -1341,6 +1349,7 @@ function Field({
 								PR: { label: t(locale, 'PR') },
 								CI: { label: t(locale, 'CI') },
 								Review: { label: t(locale, 'Review') },
+								Issues: { label: t(locale, 'Issues') },
 							},
 						}
 					: {})}
@@ -1357,7 +1366,8 @@ function Editor({ value: v }: { value: Trigger }) {
 		{ locale: l, view } = p,
 		id = view.bot.id,
 		a = v.action;
-	const past = usePast(v);
+	const past = usePast(v),
+		issue = isIssueEvent(v.event);
 	const [left, setLeft] = useState<string[]>([]);
 	const touch = (key: string) => setLeft((old) => (old.includes(key) ? old : [...old, key]));
 	const showError = (key: string) => left.includes(key) || left.includes('*');
@@ -1641,9 +1651,25 @@ function Editor({ value: v }: { value: Trigger }) {
 							options={githubEvents.map((value, i) => ({
 								value,
 								label: t(l, value),
-								group: i < 6 ? 'PR' : i < 9 ? 'CI' : 'Review',
+								group: isIssueEvent(value) ? 'Issues' : i < 6 ? 'PR' : i < 9 ? 'CI' : 'Review',
 							}))}
-							change={(event) => patch({ event: event as Trigger['event'] })}
+							change={(event) => {
+								const filters = { ...v.filters };
+								if (isIssueEvent(event)) {
+									delete filters.branch;
+									delete filters.fromTasks;
+								} else delete filters.label;
+								patch({
+									event: event as Trigger['event'],
+									filters,
+									// A review needs a PR: an issue starts a task.
+									...(a.kind === 'task' && a.review && isIssueEvent(event)
+										? {
+												action: { kind: 'task', project: a.project, task: a.task, approval: 'ask' },
+											}
+										: {}),
+								});
+							}}
 						/>
 						<Choices
 							label="Repos"
@@ -1652,18 +1678,29 @@ function Editor({ value: v }: { value: Trigger }) {
 							value={v.filters.repo}
 							change={(x) => filter('repo', x)}
 						/>
-						<FormRow
-							label={t(l, 'Branch')}
-							under={
-								<span className={s.caption}>{t(l, 'Comma-separated; * matches any part.')}</span>
-							}>
-							<TextInput
-								aria-label={t(l, 'Branch')}
-								value={v.filters.branch ?? ''}
-								maxLength={512}
-								onChange={(e) => filter('branch', e.target.value)}
+						{issue ? (
+							<Choices
+								label="Labels"
+								add="Add label"
+								custom
+								options={[]}
+								value={v.filters.label}
+								change={(x) => filter('label', x)}
 							/>
-						</FormRow>
+						) : (
+							<FormRow
+								label={t(l, 'Branch')}
+								under={
+									<span className={s.caption}>{t(l, 'Comma-separated; * matches any part.')}</span>
+								}>
+								<TextInput
+									aria-label={t(l, 'Branch')}
+									value={v.filters.branch ?? ''}
+									maxLength={512}
+									onChange={(e) => filter('branch', e.target.value)}
+								/>
+							</FormRow>
+						)}
 						<Field
 							label="Authors"
 							value={v.filters.authorMode ?? ''}
@@ -1692,17 +1729,21 @@ function Editor({ value: v }: { value: Trigger }) {
 								change={(x) => filter('authors', x)}
 							/>
 						)}
-						<FormRow label={t(l, 'From tasks')}>
-							<span>
-								<Switch
-									label={t(l, 'Only PRs from Brigadir tasks')}
-									checked={!!v.filters.fromTasks}
-									onChange={(on) => filter('fromTasks', on ? 'yes' : '')}
-								/>{' '}
-								{t(l, 'Only PRs from Brigadir tasks')}
-							</span>
-						</FormRow>
-						<Preview value={v} />
+						{!issue && (
+							<>
+								<FormRow label={t(l, 'From tasks')}>
+									<span>
+										<Switch
+											label={t(l, 'Only PRs from Brigadir tasks')}
+											checked={!!v.filters.fromTasks}
+											onChange={(on) => filter('fromTasks', on ? 'yes' : '')}
+										/>{' '}
+										{t(l, 'Only PRs from Brigadir tasks')}
+									</span>
+								</FormRow>
+								<Preview value={v} />
+							</>
+						)}
 					</>
 				) : v.listensTo === 'slack' ? (
 					<>

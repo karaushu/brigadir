@@ -106,7 +106,8 @@ export function noteChatPrompt(input: {
 					: `The note has no project: work only with this note. `) +
 				`When the person asks you to change the note, edit that file with your edit tool; change no other file. ` +
 				`Keep the note's language and Markdown. Answer in the language the person writes in. ` +
-				`When you name lines of the note, write them as L5 or L5-7 (1-based, as in the note above).` +
+				`When you name lines of the note, write them as L5 or L5-7 (1-based, as in the note above). ` +
+				`An image in the note is a file; its address is relative to the folder of the note's file.` +
 				(input.offers ? ` ${todoOfferRule}` : '')
 			: `The same note, ${input.file}.`,
 		'',

@@ -1519,3 +1519,50 @@ it('runs edited filters over the events every trigger heard, within the bot’s 
 		})
 	).toMatchObject({ count: 2, matched: 2 });
 });
+
+it('starts one task for an issue that gets the label, never for what was there before (spec/bots#issue-events)', async () => {
+	const h = await harness();
+	const issue = {
+		number: 7,
+		title: 'Checkout',
+		url: 'https://github.com/x/y/issues/7',
+		author: 'ann',
+		createdAt: '2026-12-01T10:00:00Z',
+		text: 'The total is wrong',
+		labels: ['agent'],
+		labeled: [{ name: 'agent', at: '2026-12-01T10:00:01Z' }],
+	};
+	const list = [issue];
+	h.deps.issues = vi.fn(async () => list);
+	await h.create({
+		...base,
+		filters: { label: 'agent' },
+		listensTo: 'github',
+		event: 'Issue labeled',
+	});
+	const read = () => h.engine.issues('p', snapshot('pending'));
+	await read();
+	await h.engine.github('p', snapshot('fail'));
+	expect(h.tasks).toHaveLength(0);
+	list.push(
+		{
+			...issue,
+			number: 8,
+			labels: ['bug'],
+			labeled: [{ name: 'bug', at: '2026-12-01T11:00:00Z' }],
+		},
+		{ ...issue, number: 9, labeled: [{ name: 'agent', at: '2026-12-01T11:00:00Z' }] }
+	);
+	await read();
+	await read();
+	expect(h.tasks.map((task) => task.triggerEvent)).toEqual([
+		'github/x/y/9/Issue labeled/agent-2026-12-01T11:00:00Z',
+	]);
+	const [view] = await h.views();
+	expect(view?.heard?.map((x) => [x.issue?.number, x.miss])).toEqual([[8, 'label']]);
+	expect(view?.runs[0]?.event).toMatchObject({ repo: 'x/y', number: 9 });
+	await h.engine.command({ kind: 'trigger', id: 'scout', trigger: base.id, op: 'pause' });
+	vi.mocked(h.deps.issues).mockClear();
+	await read();
+	expect(h.deps.issues).not.toHaveBeenCalled();
+});

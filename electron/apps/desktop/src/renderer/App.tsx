@@ -36,6 +36,8 @@ import {
 	botPanelWidth,
 	botCases,
 	casesNeeding,
+	noteImagePattern,
+	withoutNoteImages,
 } from '@brigadir/core';
 import {
 	ArchiveHeaderButton,
@@ -780,9 +782,10 @@ export function App() {
 		const projectId = note.project ?? (await window.brigadir.noteTaskProjectMenu());
 		if (!projectId) return;
 		const title = note.title || t(locale, 'Untitled note'),
-			text = part ? part.text : note.text,
+			text = withoutNoteImages(part ? part.text : note.text),
 			first =
-				text
+				(part ? part.text : note.text)
+					.replace(noteImagePattern, '')
 					.split('\n')
 					.map((line) => line.replace(/^\s*(#{1,6}|[-*+]|\d+\.)\s+/, '').trim())
 					.find(Boolean) ?? '';

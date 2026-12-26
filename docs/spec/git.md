@@ -103,7 +103,7 @@ Not available: committing during an agent turn (`Wait for the agent to finish be
   - While running: banner `{agent} is splitting the changes into commits` with `Stop` (cancels the call); baskets stay editable.
   - Validation: unknown or already named files are ignored; files of a repo the agent did not name go into its last basket for that repo.
   - The proposal replaces the baskets; the banner's `Undo` (and `⌘Z`) restores the previous ones. Failure: `Could not split the changes.` with `Split again`.
-- The phone web client has no commit dialog (its channels are denied).
+- The phone commits with [its own sheet](remote-access-and-mobile.md#phone-commit): one commit per repo, no split.
 
 <a id="file-actions"></a>
 ## File actions in the Changes list

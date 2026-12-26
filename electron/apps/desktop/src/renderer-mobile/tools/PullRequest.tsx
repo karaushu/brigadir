@@ -390,7 +390,7 @@ function PRScreen({
 							<Button onClick={() => void read(true)}>{t(locale, 'Retry')}</Button>
 						</div>
 					) : (
-						<Loading locale={locale} label={t(locale, 'Reading the PR from GitHub…')} />
+						<Loading locale={locale} label={t(locale, 'Reading the PR from GitHub')} />
 					)
 				) : (
 					<div className={s.stack} data-pr={detail.summary.number}>
@@ -543,7 +543,7 @@ function PRScreen({
 														.then((key) => window.brigadir.approvePullRequestRuns(key, ref!))
 												).finally(() => setApproving(false));
 											}}>
-											{t(locale, approving ? 'Working…' : 'Approve workflows to run')}
+											{t(locale, approving ? 'Working (action)' : 'Approve workflows to run')}
 										</Button>
 									)}
 								</div>
@@ -575,7 +575,7 @@ function PRScreen({
 										disabled={line?.kind !== 'ready' || offline}
 										title={line?.kind === 'ready' ? undefined : mergeText(locale, line!, detail)}
 										onClick={() => openSheet({ kind: 'merge' })}>
-										{t(locale, 'Merge PR…')}
+										{t(locale, 'Merge PR')}
 									</Button>
 								</div>
 							)}
@@ -676,11 +676,11 @@ function PRScreen({
 						disabled={offline}
 						placeholder={
 							replyTo
-								? t(locale, 'Reply to {author}…').replace(
+								? t(locale, 'Reply to {author}').replace(
 										'{author}',
 										replyTo.comments[0]?.author ?? ''
 									)
-								: t(locale, 'Comment on this PR…')
+								: t(locale, 'Comment on this PR')
 						}
 						replyTo={replyTo?.comments[0]?.author ?? null}
 						cancelReply={() => setReplyTo(null)}
@@ -1063,7 +1063,7 @@ function MergeSheet({
 	};
 	return (
 		<Sheet
-			label={t(locale, 'Merge PR…')}
+			label={t(locale, 'Merge PR')}
 			title={t(locale, 'Merge PR #{n} into {base}?')
 				.replace('{n}', String(detail.summary.number))
 				.replace('{base}', base)}

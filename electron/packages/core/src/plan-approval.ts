@@ -156,7 +156,7 @@ export function planApprovedMode(
 export function planAllowOptions(request: PermissionRequest): Option[] {
 	return request.options.filter((option) => option.kind.startsWith('allow'));
 }
-/** `Планувати далі…` and `Надіслати правки` answer with the agent's first `reject_*`. */
+/** `Планувати далі` and `Надіслати правки` answer with the agent's first `reject_*`. */
 export function planRejectOption(request: PermissionRequest): Option | null {
 	return (
 		request.options.find((option) => option.kind === 'reject_once') ??
@@ -192,7 +192,7 @@ export function planEditsPrompt(text: string): string {
 	return `${editsLead}${text.trim()}`;
 }
 
-/** spec/reviews#plan-inputs: one of the person's answers to a waiting plan — `Plan further…`, `Send edits` or a chat message. */
+/** spec/reviews#plan-inputs: one of the person's answers to a waiting plan — `Plan further`, `Send edits` or a chat message. */
 export type PlanAsk = { kind: 'plan further' | 'edits' | 'chat'; text: string };
 /**
  * spec/reviews#plan-inputs: what the person said about the plan after the task's prompt, in order — the answers to every plan presented since

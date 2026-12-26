@@ -33,7 +33,7 @@ export function FindSuggestions({
 					.catch(() => toastError(t(locale, 'Could not find suggestions.')));
 			}}>
 			<Glyph name={view.checking ? 'agent-spinner' : 'generate'} size={14} />
-			{t(locale, view.checking ? 'Checking…' : 'Find suggestions')}
+			{t(locale, view.checking ? 'Checking' : 'Find suggestions')}
 		</Button>
 	);
 }
@@ -112,7 +112,7 @@ export function SuggestionRow({
 						{todo && <Button onClick={() => act('todo')}>{t(locale, 'Add to Todo')}</Button>}
 						<Button onClick={() => start(row)}>
 							<Glyph name="task-new" size={13} />
-							{t(locale, 'Start task…')}
+							{t(locale, 'Start task (action)')}
 						</Button>
 						<IconButton
 							ref={more}

@@ -746,7 +746,7 @@ function BrigadirCardView({
 									pick('create');
 									directory.create();
 								}}>
-								{t(locale, 'Create a bot…')}
+								{t(locale, 'Create a bot')}
 							</Button>
 							<Button onClick={() => pick('myself')}>{t(locale, 'Do it myself')}</Button>
 						</>
@@ -1089,7 +1089,7 @@ function JointView({
 				)}
 				actions={
 					<>
-						<Button onClick={() => act('task')}>{t(locale, 'Start task…')}</Button>
+						<Button onClick={() => act('task')}>{t(locale, 'Start task (action)')}</Button>
 						<Button onClick={() => act('todo')}>{t(locale, 'Add to Todo')}</Button>
 					</>
 				}>

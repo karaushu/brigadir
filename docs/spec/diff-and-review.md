@@ -71,7 +71,7 @@ The current side is always the latest snapshot; untracked files are in the snaps
 added, as in `git status`. The engine, file ids, blob anchors and worker pool are identical in both modes.
 
 - **Switches:** the Changes panel, diff tabs, `+N −M` on sidebar cards, the editor gutter, the task's "not reviewed" state
-  and the base of `Revert file changes…`. One base in the whole app.
+  and the base of `Revert file changes`. One base in the whole app.
 - **Does not switch:** turn footer chips and turn ranges (always snapshot-based), relay "task diff" (always task start),
   the commit strip (always `git status`).
 - A commit is a HEAD change, so the watcher refreshes and the panel rereads with the new base; changing the setting
@@ -120,7 +120,7 @@ IPC: `changes:timeline`, `changes:range`.
 <a id="revert-file"></a>
 ### Revert file
 
-`Revert file changes…` (file header, undo-arrow glyph) restores the file to the base of the displayed diff after a
+`Revert file changes` (file header, undo-arrow glyph) restores the file to the base of the displayed diff after a
 confirmation naming the file (in `head` mode: "Restore the file to the last commit. Changes made before the task are lost
 too."). The host lock owner writes it between `user-before` and `user-after` checkpoints; the git index is untouched.
 
@@ -186,7 +186,7 @@ centred in the empty height. With no changes the `+N −M` indicator disappears;
 
 A changed file opens as a document tab in the task's document column (the same view serves History commits and PR
 files). The file header: path, `+N −M`, mode change, `Generated file`, layout segment, `Wrap lines`, `Open in editor`,
-`Why did this change?`, `Revert file changes…`.
+`Why did this change?`, `Revert file changes`.
 
 <a id="diff-look"></a>
 The header is the editor's (a row S, 36 px, `0 8 0 14`, 12.5 px, a half-pixel `--hair` under it): the path, 8 px to the

@@ -81,7 +81,7 @@ function Prompt({ proposal, folded }: { proposal: TaskProposal; folded: boolean 
 
 /**
  * spec/tasks#agent-created-tasks: the task the agent proposes with `create_task`, a card in the chat of the plan card's family (spec/chat-turns-plans-and-questions#plan-row).
- * `Create` makes it in this project; `Open in the sheet…` opens the launch sheet filled with it; `Decline` answers no.
+ * `Create` makes it in this project; `Open in the sheet` opens the launch sheet filled with it; `Decline` answers no.
  */
 export function TaskProposalCard({
 	proposal,
@@ -157,7 +157,7 @@ export function TaskProposalCard({
 					{/* spec/notifications-slack-notes-and-schedules#schedules: a proposed schedule is made from the card and edited in the Schedules section. */}
 					{proposal.start !== 'schedule' && (
 						<Button disabled={disabled || busy !== null} onClick={() => onSheet(proposal)}>
-							{t(locale, 'Open in the sheet…')}
+							{t(locale, 'Open in the sheet')}
 						</Button>
 					)}
 					<Button

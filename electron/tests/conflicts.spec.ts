@@ -137,7 +137,7 @@ test('a merge stopped with conflicts walks the Conflicts dialog and the three co
 		const commitRow = page.getByRole('region', { name: 'Commit', exact: true });
 		await expect(commitRow.getByRole('button', { name: /Commit changes/ })).toHaveCount(0);
 		const toasts = page.locator('[data-toast-region]');
-		await banner.getByRole('button', { name: 'Resolve…', exact: true }).click();
+		await banner.getByRole('button', { name: 'Resolve', exact: true }).click();
 
 		const dialog = page.locator('[data-conflicts-dialog]');
 		await expect(dialog).toBeVisible();
@@ -171,8 +171,8 @@ test('a merge stopped with conflicts walks the Conflicts dialog and the three co
 		await expect(row('gone.ts')).toContainText('Kept');
 		await expect(progress).toHaveText('2 of 3 resolved');
 
-		// Merge…: three columns, the base with the conflicts in the Result, non-conflicting changes already in.
-		await row('src/api/Printers.ts').getByRole('button', { name: 'Merge…', exact: true }).click();
+		// Merge: three columns, the base with the conflicts in the Result, non-conflicting changes already in.
+		await row('src/api/Printers.ts').getByRole('button', { name: 'Merge', exact: true }).click();
 		const view = page.locator('[data-merge-view="src/api/Printers.ts"]');
 		await expect(view).toBeVisible();
 		const counter = view.locator('[data-merge-counter]');

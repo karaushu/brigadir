@@ -833,7 +833,7 @@ it('matches Slack synchronously even when a task creation blocks dispatch', asyn
 		id: 'channel',
 		listensTo: 'slack',
 		filters: { phrase: 'foo' },
-		event: 'Message contains…',
+		event: 'Message contains',
 	});
 	let release!: () => void;
 	const wait = new Promise<void>((resolve) => {
@@ -1134,7 +1134,7 @@ it('claims each same-minute Notion transition once, even on a return to the same
 	expect(fingerprints[0]).not.toBe(fingerprints[1]);
 });
 
-it.each(['New page', 'Status changed to…'] as const)(
+it.each(['New page', 'Status changed to'] as const)(
 	'Notion %s recognizes a later filter match',
 	async (event) => {
 		const h = await harness();

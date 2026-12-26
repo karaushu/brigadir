@@ -59,7 +59,7 @@ const glyphs = {
 const statusLabels: Record<AgentTask['status'], MessageKey> = {
 	'rate-limited': 'Rate limited',
 	queued: 'Queued',
-	preparing: 'Preparing…',
+	preparing: 'Preparing',
 	working: 'Working',
 	'needs-you': 'Needs you',
 	done: 'Done',
@@ -265,7 +265,7 @@ export function useComposerEditor({
 				matched,
 				locale,
 				bare && !catalog
-					? t(locale, 'Searching…')
+					? t(locale, 'Searching')
 					: bare
 						? t(locale, 'Commands appear once the agent starts')
 						: null
@@ -347,13 +347,13 @@ export function useComposerEditor({
 				id: 'files',
 				label: t(locale, 'Files'),
 				items: files,
-				status: found ? null : t(locale, 'Searching…'),
+				status: found ? null : t(locale, 'Searching'),
 			},
 			{
 				id: 'agents',
 				label: t(locale, 'Agents'),
 				items: agents,
-				status: templates ? null : t(locale, 'Loading…'),
+				status: templates ? null : t(locale, 'Loading'),
 				...(needle ? { lead: true } : {}),
 			},
 			{ id: 'tasks', label: t(locale, 'Tasks'), items: tasks },
@@ -361,7 +361,7 @@ export function useComposerEditor({
 				id: 'models',
 				label: t(locale, 'Models'),
 				items: modelItems,
-				status: models ? null : t(locale, 'Loading…'),
+				status: models ? null : t(locale, 'Loading'),
 			},
 		];
 	}, [

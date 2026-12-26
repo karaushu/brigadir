@@ -95,7 +95,7 @@ import { SkeletonRows } from './ui/Loading';
 const statusLabels: Record<AgentTask['status'], MessageKey> = {
 	'rate-limited': 'Rate limited',
 	queued: 'Queued',
-	preparing: 'Preparing…',
+	preparing: 'Preparing',
 	working: 'Working',
 	'needs-you': 'Needs you',
 	done: 'Done',
@@ -1143,7 +1143,7 @@ export function Search({
 				) : (
 					<Glyph name="plus" size={12} />
 				)}
-				<b>{t(locale, option.kind === 'once' ? 'Run once' : 'Save as command…')}</b>
+				<b>{t(locale, option.kind === 'once' ? 'Run once' : 'Save as command')}</b>
 				{option.kind === 'once' ? <code>{query.trim()}</code> : <span />}
 				<small>{formatAccelerator(option.kind === 'once' ? 'Alt+Enter' : 'CmdOrCtrl+E')}</small>
 			</>
@@ -1268,14 +1268,14 @@ export function Search({
 	const textStatus = invalidPattern
 		? t(locale, 'Invalid regular expression')
 		: textRequest
-			? `${searchCount(locale, 'match', text.matches.length)} ${t(locale, 'in')} ${searchCount(locale, 'file-in', fileCount)}${text.running ? ` · ${t(locale, 'searching…')}` : ''}`
+			? `${searchCount(locale, 'match', text.matches.length)} ${t(locale, 'in')} ${searchCount(locale, 'file-in', fileCount)}${text.running ? ` · ${t(locale, 'searching')}` : ''}`
 			: '';
 	const status =
 		tab === 'all'
 			? text.running
-				? t(locale, 'searching the text…')
+				? t(locale, 'searching the text')
 				: chatsBusy
-					? t(locale, 'searching the chats…')
+					? t(locale, 'searching the chats')
 					: query.trim() && !rows.length
 						? t(locale, 'no matches')
 						: ''
@@ -1370,9 +1370,9 @@ export function Search({
 
 	const placeholder =
 		tab === 'all'
-			? t(locale, 'Tasks, files, text, PR, actions…')
+			? t(locale, 'Tasks, files, text, PR, actions')
 			: tab === 'commands'
-				? t(locale, 'Command or a new line…')
+				? t(locale, 'Command or a new line')
 				: t(locale, 'Search');
 	const listLabel = t(locale, quick ? 'Search files' : searchTabLabels[tab]);
 	const noFileTarget = (tab === 'files' || tab === 'text') && !fileTask;
@@ -1402,7 +1402,7 @@ export function Search({
 			{tab === 'text' && text.running && (
 				<p className={styles.progressRow} role="status">
 					<span className={styles.spinner} aria-hidden="true" />
-					{`${t(locale, 'Searching further…')} ${text.scanned} ${t(locale, 'of')} ${searchCount(locale, 'file', text.total)}`}
+					{`${t(locale, 'Searching further')} ${text.scanned} ${t(locale, 'of')} ${searchCount(locale, 'file', text.total)}`}
 				</p>
 			)}
 			{tab === 'text' && text.truncated && (

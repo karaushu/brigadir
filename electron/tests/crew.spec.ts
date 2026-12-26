@@ -179,7 +179,7 @@ test('launches a crew from the sheet, confirms the plan card and shows workers a
 		await expect(roster).toContainText('Foreman');
 		await expect(roster).toContainText('Developer 1');
 		await expect(roster).toContainText('Reviewer');
-		await expect(launchOptions(sheet).getByRole('button', { name: 'Set up…' })).toBeEnabled();
+		await expect(launchOptions(sheet).getByRole('button', { name: 'Set up' })).toBeEnabled();
 		// The fixture repo has no remote: base the foreman worktree on the local branch.
 		await launchOptions(sheet).getByRole('button', { name: 'Base ref' }).click();
 		await page.getByRole('option', { name: 'main', exact: true }).click();

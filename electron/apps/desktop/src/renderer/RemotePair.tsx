@@ -125,7 +125,7 @@ export function RemotePair({
 			{rich(
 				fill(
 					locale,
-					'On the other computer: **File ▸ Connect… ▸ New machine…**, choose **{machine}** and enter the code.',
+					'On the other computer: **File ▸ Connect ▸ New machine**, choose **{machine}** and enter the code.',
 					{ machine }
 				),
 				undefined,
@@ -177,7 +177,7 @@ export function RemotePair({
 					<span className={styles.spin}>
 						<Glyph name="agent-spinner" size={14} />
 					</span>
-					{t(locale, 'Waiting for a device…')}
+					{t(locale, 'Waiting for a device')}
 				</div>
 				{/* A wrong code spent a try (five in all, spec/remote-access-and-mobile#architecture). */}
 				{pairing.attemptsLeft < 5 && (

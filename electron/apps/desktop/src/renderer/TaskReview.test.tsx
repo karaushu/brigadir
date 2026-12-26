@@ -209,10 +209,10 @@ describe('the Review strip (spec/reviews#strip)', () => {
 		expect(text(html)).toContain('Review closed');
 		expect(text(html)).toContain('1 accepted');
 	});
-	it('stopped offers Start again…; could not start offers Retry with the reason', () => {
+	it('stopped offers Start again; could not start offers Retry with the reason', () => {
 		const stopped = strip(view({ state: 'stopped' }));
 		expect(text(stopped)).toContain('Review stopped');
-		expect(buttons(stopped)).toContain('Start again…');
+		expect(buttons(stopped)).toContain('Start again');
 		const failed = strip(
 			view({ state: 'failed', failure: 'No reviewer is available: no agent is signed in.' })
 		);

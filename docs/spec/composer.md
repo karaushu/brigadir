@@ -311,7 +311,7 @@ Queued prompts, attachments without a place under a reply, and the CLI context s
 | Tasks | project tasks except the current one; crew agents indented under their task, the current task's own crew at the top level; state glyph; tail = current tool activity while working or needing you, else the state |
 | Models | both providers' model catalogs, the task's provider first, grouped by provider; mono model id; ✓ and tail **task model** on the task's model |
 
-- Files: the first search runs at once, later letters after a 120 ms pause; previous results stay until new ones arrive. Until the first answer the Files tab (and All, if nothing else matches) shows **Searching…**; models show **Loading…**.
+- Files: the first search runs at once, later letters after a 120 ms pause; previous results stay until new ones arrive. Until the first answer the Files tab (and All, if nothing else matches) shows **Searching**; models show **Loading**.
 - Ranking (shared `fuzzy` index for `@`, ⌘⇧O and Search Everywhere): exact in name < exact in path < scattered in name < scattered in path; within a tier by position, gaps and path length. Folders rank with files, so a folder stands above its own files.
 - Folders: from the same walk as files (no `node_modules` and similar, no gitignored entries, no repos outside the task). A folder pick attaches a Directory reference named `<name>/` with a folder pill; its contents are never read or attached. ⌘⇧O and Search Everywhere stay file-only.
 - No match: the menu stays open with **No matches**; Esc closes it.
@@ -352,7 +352,7 @@ Sources:
   - Description from the front matter `description` (else the first non-empty line); argument hint from `argument-hint`.
 - MCP tools: our `brigadir` server lists exactly the tools the host gives this task (by crew role, enabled modules and PR review mode), with descriptions. User servers from agent settings (Claude: `~/.claude.json` `mcpServers` and `projects[<path>].mcpServers`, `<project>/.mcp.json`; Codex: `[mcp_servers.<name>]` in `$CODEX_HOME/config.toml`) appear as one `mcp__server` row each; tools of other servers the agent already called in this task appear by exact name.
 - Actions (task composer only): **Attach files**; **Browser screenshot** while a browser tab is on screen; **Simulator screenshot** while a simulator tab is on screen (the same actions as the menu bar's `browser-screenshot` / `simulator-screenshot`; only when their module is enabled).
-- A bare `/` with nothing to list shows a grey unselectable row: **Searching…** while the disk catalog loads, **Commands appear after the agent starts** when the agent has not announced commands and the disk gave nothing; it is replaced as soon as `commands.changed` arrives.
+- A bare `/` with nothing to list shows a grey unselectable row: **Searching** while the disk catalog loads, **Commands appear after the agent starts** when the agent has not announced commands and the disk gave nothing; it is replaced as soon as `commands.changed` arrives.
 
 <a id="slash-highlight"></a>
 ### Highlighting known commands

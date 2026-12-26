@@ -489,7 +489,7 @@ export async function listFolder(
 		truncated,
 	};
 }
-/** `remote:fs-mkdir`: `New folder…` in the folder the browser shows; the new folder's path. */
+/** `remote:fs-mkdir`: `New folder` in the folder the browser shows; the new folder's path. */
 export async function createFolder(parent: string, name: string): Promise<string> {
 	const path = join(parent, name.trim());
 	if (dirname(path) !== parent) throw new Error('Invalid folder name');

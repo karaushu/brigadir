@@ -55,12 +55,12 @@ describe('the key field (spec/settings-modules-and-onboarding#settings-keys)', (
 		expect(field({ value: null }).button.props['aria-label']).toBe('Talk to Brigadir · —');
 	});
 
-	it('a click starts recording; recording reads `Press keys…`', () => {
+	it('a click starts recording; recording reads `Press keys`', () => {
 		const view = field();
 		view.button.props.onClick();
 		expect(view.onRecording).toHaveBeenCalledWith(true);
-		expect(field({ recording: true }).html).toContain('Press keys…');
-		expect(field({ recording: true, locale: 'uk' }).html).toContain(t('uk', 'Press keys…'));
+		expect(field({ recording: true }).html).toContain('Press keys');
+		expect(field({ recording: true, locale: 'uk' }).html).toContain(t('uk', 'Press keys'));
 	});
 
 	it('a key ends recording and reports its accelerator', () => {
@@ -143,9 +143,9 @@ describe('who holds a key (spec/settings-modules-and-onboarding#settings-keys)',
 			shortcutConflictText('en', 'CmdOrCtrl+,', {
 				kind: 'reserved',
 				owner: 'app',
-				name: 'Settings…',
+				name: 'Settings',
 			})
-		).toBe('⌘, is reserved by the app: Settings….');
+		).toBe('⌘, is reserved by the app: Settings.');
 	});
 
 	it('reads in Ukrainian', () => {

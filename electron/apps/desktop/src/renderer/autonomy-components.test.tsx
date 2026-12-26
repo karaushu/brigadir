@@ -236,7 +236,7 @@ describe('the rail tile (spec/autonomy#tile)', () => {
 			alert: () => elements.find((el) => el.props.role === 'alert'),
 			customize: () =>
 				elements.find(
-					(el) => el.type === Button && textOf(el.props.children) === t(locale, 'Customize…')
+					(el) => el.type === Button && textOf(el.props.children) === t(locale, 'Customize')
 				)!,
 			onCustomize,
 		};
@@ -318,7 +318,7 @@ describe('the rail tile (spec/autonomy#tile)', () => {
 		expect(view.popover.props.open).toBe(true);
 		expect(textOf(view.alert()?.props.children)).toBe('The level could not be changed.');
 	});
-	it('the footer says it applies to running tasks; `Customize…` opens Settings ▸ Autonomy', () => {
+	it('the footer says it applies to running tasks; `Customize` opens Settings ▸ Autonomy', () => {
 		const onCustomize = vi.fn();
 		tile('en', onCustomize).open();
 		const view = tile('en', onCustomize);

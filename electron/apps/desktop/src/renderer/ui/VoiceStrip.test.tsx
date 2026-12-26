@@ -97,9 +97,9 @@ const end = (view: ReturnType<typeof strip>) =>
 const click = (element: El) => (element.props.onClick as () => void)();
 
 describe('the voice popover (spec/voice#voice-strip)', () => {
-	it('connecting: `Connecting…` with a spinner by the word, flat grey bars, no line; the microphone inactive, `End` works', () => {
+	it('connecting: `Connecting` with a spinner by the word, flat grey bars, no line; the microphone inactive, `End` works', () => {
 		const view = strip(live({ phase: 'connecting' }));
-		expect(wordOf(view)).toBe('Connecting…');
+		expect(wordOf(view)).toBe('Connecting');
 		expect(lineOf(view)).toBeUndefined();
 		expect(walk(view.byClass(s.word)!.props.children).map((element) => element.type)).toContain(
 			Spinner
@@ -256,7 +256,7 @@ describe('the voice popover (spec/voice#voice-strip)', () => {
 describe('problems (spec/voice#voice-problems)', () => {
 	const table: { problem: VoiceProblem; text: string | RegExp; action: string | null }[] = [
 		{ problem: 'microphone', text: 'Microphone access is off', action: 'Open System Settings' },
-		{ problem: 'signIn', text: 'Codex sign-in needed', action: 'Sign in to Codex…' },
+		{ problem: 'signIn', text: 'Codex sign-in needed', action: 'Sign in to Codex' },
 		{ problem: 'unavailable', text: 'Voice is not available for this Codex account', action: null },
 		{ problem: 'limit', text: /^Voice limit reached · resets in \S.*/, action: null },
 		{ problem: 'connection', text: 'Connection lost. Voice ended.', action: 'Retry' },
@@ -323,7 +323,7 @@ describe('problems (spec/voice#voice-problems)', () => {
 			t('uk', '{agent} sign-in needed').replace('{agent}', 'Codex')
 		);
 		expect(view.of(Button)[0]!.props.children).toBe(
-			t('uk', 'Sign in to {agent}…').replace('{agent}', 'Codex')
+			t('uk', 'Sign in to {agent}').replace('{agent}', 'Codex')
 		);
 	});
 });
@@ -544,7 +544,7 @@ describe('the tile (spec/voice#voice-tile)', () => {
 			name: 'connecting',
 			state: live({ phase: 'connecting' }),
 			face: 'spinner',
-			look: { dot: null, held: false, word: 'Connecting…' },
+			look: { dot: null, held: false, word: 'Connecting' },
 		},
 		{
 			name: 'working',

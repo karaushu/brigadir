@@ -280,7 +280,7 @@ export function FileTree({
 	}
 	const removeLatest = useRef(remove);
 	removeLatest.current = remove;
-	// spec/task-window#files-delete: File ▸ Delete… (⌘⌫, Delete on a PC) acts on the selected row while the focus is in this tree.
+	// spec/task-window#files-delete: File ▸ Delete (⌘⌫, Delete on a PC) acts on the selected row while the focus is in this tree.
 	useEffect(
 		() =>
 			window.brigadir.onWorkspaceAction((action) => {
@@ -294,7 +294,7 @@ export function FileTree({
 	);
 	/**
 	 * The tree's keys for a file row and a repo root alike: ↑↓ Home End, → opens or steps in, ← closes or steps out, letters
-	 * seek. «Add folder…» ends the list but is a button, not a tree item: the keys walk the tree items, Tab reaches it.
+	 * seek. «Add folder» ends the list but is a button, not a tree item: the keys walk the tree items, Tab reaches it.
 	 */
 	function keyDown(event: KeyboardEvent<HTMLDivElement>, row: TreeRow) {
 		if (event.target !== event.currentTarget) return;
@@ -417,7 +417,7 @@ export function FileTree({
 				</p>
 			)}
 			{fileFilter.trim() && !rows.length && !truncated && !searchFailed && searching && (
-				<div role="status" aria-label={t(locale, 'Searching…')}>
+				<div role="status" aria-label={t(locale, 'Searching')}>
 					<SkeletonRows count={6} height={24} single />
 				</div>
 			)}
@@ -530,7 +530,7 @@ export function FileTree({
 										const named = (key: MessageKey) => () =>
 											toastError(t(locale, key).replace('{file}', row.name), { bold: row.name });
 										if (action === 'open') open(row.id);
-										// spec/editor#new-file: New file… in this folder, or in this file's folder; the task view holds the popover.
+										// spec/editor#new-file: New file in this folder, or in this file's folder; the task view holds the popover.
 										if (action === 'new-file')
 											dispatchEvent(
 												new CustomEvent('brigadir:new-file', {

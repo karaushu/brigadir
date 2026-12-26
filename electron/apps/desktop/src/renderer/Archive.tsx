@@ -221,7 +221,7 @@ export function ArchiveWindow({
 	workspace: WorkspaceSnapshot;
 	locale: Locale;
 	projectId: string | null;
-	/** spec/tasks#branch-cleanup: View ▸ Clean up branches… opens on Branches; otherwise the last view until the app quits. */
+	/** spec/tasks#branch-cleanup: View ▸ Clean up branches opens on Branches; otherwise the last view until the app quits. */
 	view?: CleanupView | undefined;
 	close(): void;
 	openTask(task: AgentTask): void;
@@ -598,7 +598,7 @@ export function ArchiveWindow({
 											appearance="danger"
 											variant="outline"
 											onClick={() => setDeleting(chosen)}>
-											{t(locale, 'Delete…')}
+											{t(locale, 'Delete')}
 										</Button>
 									</div>
 								</div>
@@ -635,7 +635,7 @@ export function ArchiveWindow({
 							{formatAccelerator('CmdOrCtrl+O')} {t(locale, 'open (archive)')}
 						</span>
 						<span>
-							{formatAccelerator('CmdOrCtrl+Backspace')} {t(locale, 'delete…')}
+							{formatAccelerator('CmdOrCtrl+Backspace')} {t(locale, 'delete')}
 						</span>
 						<span>
 							{days === null
@@ -790,7 +790,7 @@ function Preview({
 					appearance="danger"
 					variant="outline"
 					data-archive-preview-delete
-					title={t(locale, 'Delete task…')}
+					title={t(locale, 'Delete task')}
 					onClick={remove}>
 					<Glyph name="trash" size={13} />
 					{t(locale, 'Delete')}

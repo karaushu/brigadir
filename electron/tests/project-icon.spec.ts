@@ -84,8 +84,8 @@ test('the agent picks a project icon and «Project icon» changes it: search, co
 			errors: string[] = [];
 		page.on('pageerror', (error) => errors.push(error.message));
 		const button = page.locator('[data-project-icon-button=couriers]');
-		// While the agent thinks: the spinner and «Picking an icon…» in the group header, no archive or «+».
-		await expect(page.locator('[data-icon-picking]')).toHaveText('Picking an icon…');
+		// While the agent thinks: the spinner and «Picking an icon» in the group header, no archive or «+».
+		await expect(page.locator('[data-icon-picking]')).toHaveText('Picking an icon');
 		await expect(button).toHaveAttribute('data-picking', 'true');
 		await expect(button.locator('[data-icon-name=truck]')).toBeVisible({ timeout: 20000 });
 		await expect(page.locator('[data-icon-picking]')).toHaveCount(0);
@@ -210,7 +210,7 @@ test('the agent picks a project icon and «Project icon» changes it: search, co
 		await page.keyboard.press('Escape');
 		await expect(picker).toHaveCount(0);
 		await expect(button).toBeFocused();
-		// spec/sidebar#project-groups: «Project icon…» in the project's context menu opens the same picker.
+		// spec/sidebar#project-groups: «Project icon» in the project's context menu opens the same picker.
 		await app.evaluate(({ Menu }) => {
 			const state = globalThis as any;
 			Menu.prototype.popup = function (options) {
@@ -225,16 +225,16 @@ test('the agent picks a project icon and «Project icon» changes it: search, co
 		).toEqual([
 			'New task',
 			'Open main tree',
-			'Project knowledge…',
-			'Project icon…',
+			'Project knowledge',
+			'Project icon',
 			'Show in file manager',
 			'Copy path',
 			'',
-			'Remove project…',
+			'Remove project',
 		]);
 		await app.evaluate(() => {
 			const state = globalThis as any;
-			state.menu.items.find((item: any) => item.label === 'Project icon…').click();
+			state.menu.items.find((item: any) => item.label === 'Project icon').click();
 			state.menuClosed?.();
 			state.menu = null;
 		});
@@ -330,7 +330,7 @@ test('«Project icon» ▸ Image: your own image is copied into the project data
 		await picker.getByRole('radio', { name: 'Image', exact: true }).click();
 		await expect(picker.locator('[data-icon-own]')).toContainText('No image yet');
 		await expect(picker.locator('[data-icon-own]')).toBeDisabled();
-		// «Choose file…»: the picture becomes the icon and a square PNG in the project's folder.
+		// «Choose file»: the picture becomes the icon and a square PNG in the project's folder.
 		await picker.locator('[data-icon-file]').setInputFiles(picture);
 		await expect(button.locator('[data-project-icon=image] img')).toBeVisible();
 		expect(await stored()).toMatchObject({
@@ -348,10 +348,10 @@ test('«Project icon» ▸ Image: your own image is copied into the project data
 		await expect(picker.locator('[data-icon-own]')).toHaveAttribute('aria-pressed', 'false');
 		await picker.locator('[data-icon-own]').click();
 		await expect(button.locator('[data-project-icon=image] img')).toBeVisible();
-		// «Generate with Codex»: the hint goes into the prompt, «Generating…» meanwhile, the image is the icon after.
+		// «Generate with Codex»: the hint goes into the prompt, «Generating» meanwhile, the image is the icon after.
 		await picker.locator('[data-icon-hint]').fill('a scooter');
 		await picker.locator('[data-icon-generate]').click();
-		await expect(picker.locator('[data-icon-own]')).toContainText('Generating…');
+		await expect(picker.locator('[data-icon-own]')).toContainText('Generating');
 		await expect(picker.locator('[data-icon-generate]')).toBeDisabled();
 		await expect(picker.locator('[data-icon-own]')).toContainText('Drawn by Codex', {
 			timeout: 20000,
@@ -395,7 +395,7 @@ test('«Project icon» ▸ Image: your own image is copied into the project data
 		await expect(picker).toHaveCount(0);
 		expect(errors).toEqual([]);
 		await app.close();
-		// Ukrainian is longer: the row keeps the image, its note and «Вибрати файл…» inside the picker.
+		// Ukrainian is longer: the row keeps the image, its note and «Вибрати файл» inside the picker.
 		await writeFile(
 			join(data, 'settings.json'),
 			JSON.stringify({ schemaVersion: 1, settings: { language: 'uk', appearance: 'light' } })
@@ -414,7 +414,7 @@ test('«Project icon» ▸ Image: your own image is copied into the project data
 			const box = (await picker.boundingBox())!,
 				row = (await picker.locator('[data-icon-own]').boundingBox())!,
 				choose = (await picker.locator('[data-icon-choose]').boundingBox())!;
-			await expect(picker.locator('[data-icon-choose]')).toHaveText('Вибрати файл…');
+			await expect(picker.locator('[data-icon-choose]')).toHaveText('Вибрати файл');
 			expect(choose.x).toBeGreaterThanOrEqual(row.x + row.width);
 			expect(choose.x + choose.width).toBeLessThanOrEqual(box.x + box.width);
 			await picker.screenshot({ path: info.outputPath('project-icon-image-uk.png') });

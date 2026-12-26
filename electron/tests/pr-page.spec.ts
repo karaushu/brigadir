@@ -78,7 +78,7 @@ test('the Pull requests section walks a review from the queue to GitHub (spec/pu
 			const original = Menu.prototype.popup;
 			Menu.prototype.popup = function () {
 				Menu.prototype.popup = original;
-				this.items.find((item) => item.label === 'Continue review…')!.click();
+				this.items.find((item) => item.label === 'Continue review')!.click();
 			};
 		});
 		await row.click({ button: 'right' });

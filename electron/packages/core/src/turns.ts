@@ -12,7 +12,7 @@ export type TurnSummary = {
 	duration: number | null;
 	tools: number;
 	/**
-	 * spec/chat-turns-plans-and-questions#turn-footer: `returned` — the turn ended because its plan went back (plan chat, `Plan further…`, a plan
+	 * spec/chat-turns-plans-and-questions#turn-footer: `returned` — the turn ended because its plan went back (plan chat, `Plan further`, a plan
 	 * review's findings, `Fix N`): the normal end of a planning turn, not an interruption.
 	 */
 	status: 'running' | 'done' | 'returned' | 'interrupted' | 'failed';

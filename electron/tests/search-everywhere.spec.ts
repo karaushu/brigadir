@@ -376,18 +376,18 @@ test('chat search and Remove worktree close with Esc; a file outside the task re
 			.toBe(false);
 		await page.reload();
 		await page.locator(`[data-sidebar-task="${task.id}"]`).click();
-		// spec/appearance#evolution-redesign: one repo — «Remove worktree…» is the last item of its actions, here from the header's repo chip.
+		// spec/appearance#evolution-redesign: one repo — «Remove worktree» is the last item of its actions, here from the header's repo chip.
 		const actions = page.locator('[data-repo-chip]');
 		await expect
 			.poll(async () => {
 				await actions.click();
-				const item = page.getByRole('menuitem', { name: 'Remove worktree…' });
+				const item = page.getByRole('menuitem', { name: 'Remove worktree' });
 				const enabled = await item.isEnabled().catch(() => false);
 				if (!enabled) await page.keyboard.press('Escape');
 				return enabled;
 			})
 			.toBe(true);
-		await page.getByRole('menuitem', { name: 'Remove worktree…' }).click();
+		await page.getByRole('menuitem', { name: 'Remove worktree' }).click();
 		const confirm = page.getByRole('dialog', { name: 'Remove the worktree?', exact: true });
 		await expect(confirm).toBeVisible();
 		await expect(confirm.getByRole('button', { name: 'Cancel', exact: true })).toBeFocused();

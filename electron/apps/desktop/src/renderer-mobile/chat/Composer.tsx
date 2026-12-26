@@ -246,7 +246,7 @@ export function Composer({
 								className={s.thumb}
 								data-uploading
 								role="status"
-								aria-label={t(locale, 'Attaching…')}>
+								aria-label={t(locale, 'Attaching')}>
 								<Spinner />
 							</div>
 						))}
@@ -271,7 +271,7 @@ export function Composer({
 								? t(locale, 'What you send goes after the limit resets')
 								: planWaiting
 									? t(locale, 'Ask about the plan or say what to change')
-									: t(locale, 'Write a message…')
+									: t(locale, 'Write a message')
 					}
 					onChange={(event) => setText(event.target.value)}
 				/>

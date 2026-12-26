@@ -135,10 +135,10 @@ const editor = (label: MessageKey, action: EditorAction, accelerator?: string): 
 	channel: 'editor',
 });
 export const menuCommands: readonly Command[] = [
-	workspace('File', 'Open a project…', 'open-project', 'CmdOrCtrl+O', 'always'),
+	workspace('File', 'Open a project', 'open-project', 'CmdOrCtrl+O', 'always'),
 	// spec/remote-access-and-mobile#client-ui-seam: third in File, after Open Recent (main places it); the remote access module's (spec/remote-access-and-mobile#module-and-settings).
 	// spec/remote-access-and-mobile#remote-button: ⌥⌘O, the pair of ⌘O; it opens the «Remote» chip's popover when the chip is shown.
-	workspace('File', 'Connect…', 'connect', 'CmdOrCtrl+Alt+O', 'always'),
+	workspace('File', 'Connect', 'connect', 'CmdOrCtrl+Alt+O', 'always'),
 	workspace('File', 'Close task', 'close-task', 'CmdOrCtrl+Shift+W', 'task'),
 	// spec/search-menus-and-commands#menu-structure: the focused group's tab, as its × closes it; the window closes the system's way. Like the other
 	// document commands, not while typing, in a terminal or in the browser.
@@ -148,29 +148,29 @@ export const menuCommands: readonly Command[] = [
 	workspace('File', 'Continue in a new task', 'relay', undefined, 'relay'),
 	workspace('File', 'New task', 'new-task', 'CmdOrCtrl+N', 'project'),
 	// spec/editor#new-file: a file at a path in the task (⌘N is New task), the first item of Tools too.
-	workspace('File', 'New file…', 'new-file', 'CmdOrCtrl+Alt+N', 'task'),
+	workspace('File', 'New file', 'new-file', 'CmdOrCtrl+Alt+N', 'task'),
 	// spec/task-window#files-delete: the selected file or folder of the Files tree goes to the Trash; ⌘⌫ as in Finder, Delete on a PC.
-	workspace('File', 'Delete…', 'file-delete', 'CmdOrCtrl+Backspace', 'fileTree'),
-	workspace('File', 'Open Quickly…', 'quick-open', 'CmdOrCtrl+Shift+O', 'task'),
+	workspace('File', 'Delete', 'file-delete', 'CmdOrCtrl+Backspace', 'fileTree'),
+	workspace('File', 'Open Quickly', 'quick-open', 'CmdOrCtrl+Shift+O', 'task'),
 	workspace('File', 'Open Quickly (alias)', 'quick-open-alias', 'CmdOrCtrl+P', 'task'),
-	workspace('File', 'Search Everywhere…', 'search', 'CmdOrCtrl+Shift+K', 'always'),
+	workspace('File', 'Search Everywhere', 'search', 'CmdOrCtrl+Shift+K', 'always'),
 	// spec/search-menus-and-commands#search-tabs: Search Everywhere opened on Text (Find in Files, as in WebStorm and VS Code) and on Actions (Find Action).
-	workspace('File', 'Find in Files…', 'find-in-files', 'CmdOrCtrl+Shift+F', 'always'),
-	workspace('File', 'Find Action…', 'find-action', 'CmdOrCtrl+Shift+A', 'always'),
+	workspace('File', 'Find in Files', 'find-in-files', 'CmdOrCtrl+Shift+F', 'always'),
+	workspace('File', 'Find Action', 'find-action', 'CmdOrCtrl+Shift+A', 'always'),
 	// spec/tasks#archive: ⌃⌘A archives the open task, like Mail; inactive while its agent works. The Archive window is ⌥⌘A (⇧⌘A is Find Action, spec/search-menus-and-commands#search-tabs).
 	workspace('File', 'Archive task', 'archive-task', 'Ctrl+CmdOrCtrl+A', 'archivable'),
 	// spec/tasks#move-to-worktree: the open task leaves the project folder for a worktree of its own; no default shortcut.
 	workspace('File', 'Move to a worktree', 'move-worktree', undefined, 'movable'),
 	// spec/search-menus-and-commands#project-commands: project commands, right under Search Everywhere; ⌘. stays the turn's Stop.
-	workspace('File', 'Project commands…', 'commands', 'CmdOrCtrl+Alt+R', 'always'),
+	workspace('File', 'Project commands', 'commands', 'CmdOrCtrl+Alt+R', 'always'),
 	workspace('File', 'Run current command', 'command-run', 'Ctrl+Command+R', 'task'),
 	workspace('File', 'Stop current command', 'command-stop', 'Ctrl+Command+.', 'task'),
-	workspace('File', 'New command…', 'command-new', undefined, 'project'),
+	workspace('File', 'New command', 'command-new', undefined, 'project'),
 	// spec/notifications-slack-notes-and-schedules#notes: a note without a project; the Notes screen opens on it.
 	workspace('File', 'New note', 'note-new', undefined, 'always'),
-	workspace('File', 'New schedule…', 'schedule-new', undefined, 'project'),
+	workspace('File', 'New schedule', 'schedule-new', undefined, 'project'),
 	// spec/bots#new-bot: the New bot sheet, also from the Bots list's `+`.
-	workspace('File', 'New bot…', 'bot-new', undefined, 'always'),
+	workspace('File', 'New bot', 'bot-new', undefined, 'always'),
 	editor('Save', 'save', 'CmdOrCtrl+S'),
 	editor('Find', 'find', 'CmdOrCtrl+F'),
 	editor('Find and replace', 'replace', 'CmdOrCtrl+Alt+F'),
@@ -234,8 +234,8 @@ export const menuCommands: readonly Command[] = [
 	workspace('Diff', 'Previous hunk', 'diff-previous', undefined, 'diff'),
 	// spec/editor#reopen-closed-tab: JetBrains' Jump to Source — the file of the diff in the editor at the line of the selection or caret.
 	workspace('Diff', 'Jump to source', 'diff-jump-to-source', 'F4', 'diffSource'),
-	// spec/appearance#evolution-redesign, spec/git#commit-dialog: the commit dialog of the open task; the strip's «Commit…» opens it too (no ⌘↩).
-	workspace('Diff', 'Commit…', 'commit', 'CmdOrCtrl+Alt+K', 'commit'),
+	// spec/appearance#evolution-redesign, spec/git#commit-dialog: the commit dialog of the open task; the strip's «Commit» opens it too (no ⌘↩).
+	workspace('Diff', 'Commit (action)', 'commit', 'CmdOrCtrl+Alt+K', 'commit'),
 	...(
 		[
 			['Focus address', 'browser-address', 'CmdOrCtrl+Shift+L'],
@@ -274,7 +274,7 @@ export const menuCommands: readonly Command[] = [
 	workspace('View', 'Pull requests (section)', 'section-prs', 'Ctrl+Command+2', 'prSection'),
 	// spec/sidebar#section-rail: the sections are ⌃⌘1…4, Notes the third (spec/notifications-slack-notes-and-schedules#notes).
 	workspace('View', 'Notes', 'notes', 'Ctrl+Command+3', 'always'),
-	// spec/notifications-slack-notes-and-schedules#schedules: Schedules is the fourth section; File ▸ New schedule… opens the sheet with When = Repeat.
+	// spec/notifications-slack-notes-and-schedules#schedules: Schedules is the fourth section; File ▸ New schedule opens the sheet with When = Repeat.
 	workspace('View', 'Schedules', 'schedules', 'Ctrl+Command+4', 'always'),
 	// spec/bots#section: Bots is the fifth section, Brigadir its first bot; not a module, so always there.
 	workspace('View', 'Bots', 'section-bots', 'Ctrl+Command+5', 'always'),
@@ -294,7 +294,7 @@ export const menuCommands: readonly Command[] = [
 	workspace('Layout', 'Show all', 'layout-all', undefined, 'task'),
 	workspace('Layout', 'Reset column widths', 'layout-reset', undefined, 'task'),
 	// spec/task-window-workspace#work-area: the toolbar's Tools menu.
-	workspace('View', 'Tools…', 'tools', 'CmdOrCtrl+Shift+I', 'task'),
+	workspace('View', 'Tools', 'tools', 'CmdOrCtrl+Shift+I', 'task'),
 	// spec/editor#editor-groups: editor groups, JetBrains' split items on the focused group's active tab, a View submenu right under Layout.
 	// Split has no key there; ⌥⇥ / ⌥⇧⇥ walk the groups.
 	workspace('Editor groups', 'Split right', 'editor-split-right', undefined, 'document'),
@@ -338,9 +338,9 @@ export const menuCommands: readonly Command[] = [
 			['Reset font size', 'font-reset', 'CmdOrCtrl+0'],
 		] as const
 	).map(([label, action, key]) => workspace('View', label, action, key, 'font')),
-	workspace('View', 'Archive…', 'archive', 'Alt+CmdOrCtrl+A', 'always'),
+	workspace('View', 'Archive (action)', 'archive', 'Alt+CmdOrCtrl+A', 'always'),
 	// spec/tasks#branch-cleanup: no shortcut; opens the Archive window on Branches.
-	workspace('View', 'Clean up branches…', 'branch-cleanup', undefined, 'always'),
+	workspace('View', 'Clean up branches', 'branch-cleanup', undefined, 'always'),
 	workspace('View', 'Stop', 'cancel', 'CmdOrCtrl+.', 'running'),
 	// spec/composer-steering-queue-and-ghost#steering-hold: ⌘↩ in the task composer while the agent works queues the message; ↩ sends it into the running turn.
 	// Only with the composer focused, so it never shares ⌘↩ with Submit (review, permission, question, comment).
@@ -394,7 +394,7 @@ export const menuCommands: readonly Command[] = [
 	todo('Edit', 'Toggle done', 'todo-toggle', 'Space', 'todoItem', true),
 	todo('Edit', 'Delete to-do', 'todo-delete', 'Backspace', 'todoItem', true),
 	// spec/todo-and-slack-inbox#todo-reminder: `R` opens the selected item's `Custom…`.
-	todo('Edit', 'Remind Me…', 'todo-remind', 'R', 'todoItem', true),
+	todo('Edit', 'Remind Me', 'todo-remind', 'R', 'todoItem', true),
 	todo('Edit', 'Move up', 'todo-move-up', 'CmdOrCtrl+Alt+Up', 'todoItem'),
 	todo('Edit', 'Move down', 'todo-move-down', 'CmdOrCtrl+Alt+Down', 'todoItem'),
 	// spec/todo-and-slack-inbox#slack-inbox-keys: the Slack section's keys (rule 11); a letter does nothing while a field has the focus.
@@ -402,7 +402,7 @@ export const menuCommands: readonly Command[] = [
 	slack('Next conversation', 'slack-next', 'Down', 'slackList', true),
 	slack('Mark done', 'slack-done', 'E', 'slackItem', true),
 	slack('Add to Todo', 'slack-todo', 'T', 'slackItem', true),
-	slack('Snooze…', 'slack-snooze', 'S', 'slackItem', true),
+	slack('Snooze', 'slack-snooze', 'S', 'slackItem', true),
 	// The label follows `slackRead`: `Mark as unread` when what it acts on is read.
 	slack('Mark as read', 'slack-read', 'CmdOrCtrl+Shift+U', 'slackItem'),
 	slack('Extend selection up', 'slack-extend-up', 'Shift+Up', 'slackList', true),
@@ -633,7 +633,7 @@ export function menuCommandEnabled(command: Command, context: MenuContext, brows
 /**
  * spec/search-menus-and-commands#menu-structure: the long Editor and View menus are split into groups by meaning — a separator before the first item of
  * each group; the order of the items does not change. Editor: search · text editing · language server · changes and Git ·
- * services (then Show line author). View: window layout · font · Archive… · Clean up branches… · the turn · the task's sections · focus actions ·
+ * services (then Show line author). View: window layout · font · Archive · Clean up branches · the turn · the task's sections · focus actions ·
  * the answer card (then Workspace and Kit, then the developer tools).
  */
 export const menuGroupStarts: ReadonlySet<string> = new Set([

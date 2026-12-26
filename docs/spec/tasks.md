@@ -28,7 +28,7 @@ A task is stored as `projects/<projectId>/tasks/<taskId>/task.json` (`{schemaVer
 | `crew`, `crewTaskId`, `crewNodeId`, `parentTaskId` | Foreman snapshot and worker links ([Crew](crew.md)). |
 | `scheduleRun` | A run of a schedule ([Schedules](notifications-slack-notes-and-schedules.md)). |
 
-Manual title and pin are **not** in `task.json`: main owns them in `~/.brigadir/task-labels.json` keyed by project/task, because a live host may rewrite `task.json` at any moment. The workspace snapshot, search, header, menus, Active agents and notifications show the manual title over `task.json`. `Rename task…` rejects empty or multi-line names and keeps the input on a failed write; an unknown schema in the file is never overwritten. A title typed on the sheet is the manual title and always beats the auto title derived from the prompt.
+Manual title and pin are **not** in `task.json`: main owns them in `~/.brigadir/task-labels.json` keyed by project/task, because a live host may rewrite `task.json` at any moment. The workspace snapshot, search, header, menus, Active agents and notifications show the manual title over `task.json`. `Rename task` rejects empty or multi-line names and keeps the input on a failed write; an unknown schema in the file is never overwritten. A title typed on the sheet is the manual title and always beats the auto title derived from the prompt.
 
 Task-directory files: `task.json`, `events.jsonl` (normalized journal), `host.json` / `host.lock` (live host), `worktree.json` (worktree manifest), `worktree-released.json`, `worktree-setup.log`, `relay.json`, `attachments/<id>/`. Data-wide: `scope-locks.json`, `launch-queue.json`, `task-labels.json`, `drafts/`. Per-project launch defaults live in `projects/<projectId>/workspace.json`.
 
@@ -101,7 +101,7 @@ When GitHub reports the merge of a task's pull request, main moves the task to `
 <a id="launch-sheet"></a>
 ## New task page
 
-One page (`NewTask.tsx`) serves New task, Edit task… (backlog), Duplicate task…, Continue in a new task, schedule creation, a bot suggestion (project, title and evidence), a task from a note, a to-do or a [Slack conversation](todo-and-slack-inbox.md#slack-inbox-to-task), and "Task options…" from an agent proposal.
+One page (`NewTask.tsx`) serves New task, Edit task (backlog), Duplicate task, Continue in a new task, schedule creation, a bot suggestion (project, title and evidence), a task from a note, a to-do or a [Slack conversation](todo-and-slack-inbox.md#slack-inbox-to-task), and "Task options…" from an agent proposal.
 
 <a id="new-task-page"></a>
 ### The page
@@ -155,7 +155,7 @@ Three equal cells at the foot of the card say what happens after the start. Each
 | `Repos and folders` | Chip row (see [Repos](#sheet-repos)). |
 | `When` | `Now` \| `Later` \| `Repeat` ([Start](#new-task-start)); not for an edit and a continuation. |
 
-A named crew replaces `Role`, `Agent`, its options and `Transport` with the crew under the popup (`Set up…`, the crew tree with provider marks and models); a crew always runs in the GUI. Choosing a crew switches isolation to `Worktree`. The choice is not remembered ([Choosing the crew](crew.md#launch)). Details: [Crew templates](crew-templates-and-editor.md).
+A named crew replaces `Role`, `Agent`, its options and `Transport` with the crew under the popup (`Set up`, the crew tree with provider marks and models); a crew always runs in the GUI. Choosing a crew switches isolation to `Worktree`. The choice is not remembered ([Choosing the crew](crew.md#launch)). Details: [Crew templates](crew-templates-and-editor.md).
 
 - Starting isolation: `Worktree` for `Auto` on GUI, for a named crew (hiring and crews need a worktree, [Isolation](#isolation)) and for a task whose autonomy lets the agent open the pull request ([Autonomy](autonomy.md#worktree)); for `CLI` it comes from `agents.isolation` (Settings ▸ Agents). It is never the last choice in the project.
 - Repos, isolation, base ref, setup command and `.env` copying are remembered per project (`workspace.json`); a caption at the column's end says so. The branch is generated per task and never becomes a default. The crew is not remembered; a `crewTemplateId` that older data keeps in `launchDefaults` is ignored and dropped on the next save.
@@ -170,7 +170,7 @@ An `Auto` task can give its agent a **role**: an agent template from the library
 - The popup lists `No role` (the default: an agent with no role text), then every template of the library that is not a foreman, built-in ones first, in the library's order. Each item carries the template's glyph: code for one that writes, review for a checker.
 - Picking a template that has a provider sets the page's provider, model and effort to the template's; the person can change them after. A template without a provider, or with a provider turned off in Settings ▸ Agents, leaves the page's agent as it is. `No role` changes nothing.
 - A checker (a template with reviewer rights) writes no code: the task gets `readOnlyAgent`, takes no repo lock and runs in the GUI, so `Transport` is not offered. It hires nobody (it gets no `auto`, and an Auto task edited to a checker's role runs as a solo checker) and reports what it found to the person.
-- The role is a snapshot (`agentRole`): the task never reads the library again. It is not remembered for the project: the next page opens with `No role`. Edit task… and Duplicate task… open with the task's role. In the edit page a role whose template is gone stays chosen by its name; a duplicate of such a task opens with `No role`.
+- The role is a snapshot (`agentRole`): the task never reads the library again. It is not remembered for the project: the next page opens with `No role`. Edit task and Duplicate task open with the task's role. In the edit page a role whose template is gone stays chosen by its name; a duplicate of such a task opens with `No role`.
 - Schedules and Continue in a new task have no role control.
 - The role text goes to the agent in the session brief ([What the agent is told](#agent-context)).
 
@@ -178,7 +178,7 @@ An `Auto` task can give its agent a **role**: an agent template from the library
 ### Model and effort
 
 - The model popup lists exactly the provider's catalog (first item selected); there is no synthetic `Default` item. The catalog is the same as for crews and the backlog card (`templates:catalog`).
-- If no task taught the catalog yet, the app probes the agent (`probeAgentCatalog`): starts the transport in a temporary folder, reads `session.started`, closes it — no prompt, task or journal. The result is cached for the app run; a failed probe is forgotten after five minutes. While loading, the same popup is shown disabled with `Loading…`; if the agent never answers, the control disappears.
+- If no task taught the catalog yet, the app probes the agent (`probeAgentCatalog`): starts the transport in a temporary folder, reads `session.started`, closes it — no prompt, task or journal. The result is cached for the app run; a failed probe is forgotten after five minutes. While loading, the same popup is shown disabled with `Loading`; if the agent never answers, the control disappears.
 - Changing the provider resets the model pick. Choices go to `launchOptions` and are applied at session start. Effort levels per model: [Agents and providers](agents-and-providers.md).
 
 <a id="sheet-base-ref"></a>
@@ -191,14 +191,14 @@ A searchable popup, not a text field. List: `for-each-ref refs/heads refs/remote
 
 - One chip row: a selected repo is `× name`, an unselected one `+ name`. Order is the project's discovery order, root first, and never jumps on selection.
 - Folders from outside the project stand in the same row with a folder glyph; an external git repo carries `↗`, a folder without git carries `no git` (read-only).
-- Repo chips are mono 11. `Add folder…` (a chip with no fill and a 1 px `--line2` ring, 11.5, last in the row) opens the system folder picker. The folder joins **this task only**; project launch defaults include only repos under the project root. A just-added chip shows an accent ring that fades in about 2 s.
+- Repo chips are mono 11. `Add folder` (a chip with no fill and a 1 px `--line2` ring, 11.5, last in the row) opens the system folder picker. The folder joins **this task only**; project launch defaults include only repos under the project root. A just-added chip shows an accent ring that fades in about 2 s.
 - A selected repo always takes a lock (see [Locks](#locks)), so the lock conflict check runs whenever a repo is chosen.
 - Repo selection model, discovery and read-only rules: [Projects](projects-and-board.md).
 
 <a id="sheet-attachments"></a>
 ### Attachments
 
-`+` ▸ `Attach files…`, `⌘V` and drag from Finder onto the card (the settings column does not accept drops). Same paste kind detection, main-side path (`attachment:paste`, `attachment:paths`) and limits as the composer: **10 attachments, 8 MB total, images up to 4 MB**. Attachments render as pills/thumbnails inside the text. `+` ▸ `Description from a .md file…` inserts the text of a `.md`/`.markdown` file (≤ 1 MB) at the caret, once — the file is not linked or attached.
+`+` ▸ `Attach files`, `⌘V` and drag from Finder onto the card (the settings column does not accept drops). Same paste kind detection, main-side path (`attachment:paste`, `attachment:paths`) and limits as the composer: **10 attachments, 8 MB total, images up to 4 MB**. Attachments render as pills/thumbnails inside the text. `+` ▸ `Description from a .md file` inserts the text of a `.md`/`.markdown` file (≤ 1 MB) at the caret, once — the file is not linked or attached.
 
 Storage: for a task that does not exist yet, files go to `drafts/<projectId>/<draftId>/attachments/`; creating the task moves them into the task (`rename`). Closing the page keeps the files of a [kept draft](#new-task-draft) and deletes any other; leftovers are removed at app start. Task attachments live in `attachments/<id>/` with metadata in `task.json` `attachments[]`. An attachment removed in the edit page leaves the list; its file stays until the task is deleted.
 
@@ -206,7 +206,7 @@ Storage: for a task that does not exist yet, files go to `drafts/<projectId>/<dr
 <a id="new-task-start"></a>
 ### Start
 
-A split button. Its main part starts the task (`Start`, `Starting…` while busy); it reads `Add to backlog` when the page was opened to add one, and `Schedule` when a time is set. Its menu `How to start`:
+A split button. Its main part starts the task (`Start`, `Starting` while busy); it reads `Add to backlog` when the page was opened to add one, and `Schedule` when a time is set. Its menu `How to start`:
 
 | Item | What it does |
 | --- | --- |
@@ -248,8 +248,8 @@ Order is fixed: **root → submodules → nested repos → `.env` copy → setup
 
 - A branch is created in **every** repository (root, each submodule, each nested repo), selected in the task or not, so a repo outside the task stays visible in the worktree and can be added later ([repo selection](projects-and-board.md#repo-selection)).
 - The root and the repos in the task start at the base (`baseRef`, fetched from `origin` when it names `origin/…`); a repo in the task other than the project's root that lacks that branch starts from its own default ([Base ref](#sheet-base-ref)). A repo outside the task fetches nothing and never takes the base, whose branch may not exist there: a submodule starts at the commit its prepared parent records for it (its own `HEAD` when that commit is not in the submodule), an independent nested repo at its own `HEAD`. A repo outside the task never fails the preparation: when it is unavailable, already holds the branch or cannot be copied, it stays out of the worktree, and a failed `.env` copy into it is skipped. A fetch of the base does not recurse into submodules; each repo fetches for itself.
-- A durable manifest (`worktree.json`) records the copies. On a first run an existing branch is rejected (`Branch already exists in <repo>`); a retry after partial failure reuses the copies of its own manifest; after `Remove worktree…` the branch named in `worktree-released.json` is accepted in the repos whose copies held it (listed there), any other existing branch is still refused. When that branch was deleted in the archive's [Branches](#branch-cleanup) view, it is recreated at the SHA logged in `branch-cleanup.jsonl` if the commit still exists, else from the task's base.
-- Preparation is a task state (`preparing` with `preparation.step`), not a modal spinner. The task window shows `Preparing workspace` with the current step: `Naming the branch…`, `Switching the branch`, `Pulling from origin`, `Creating working copies…`, `Copying .env…`, `Running setup…`; plus `Cancel` and, after failure, `Retry`. A start waiting for a slot shows `Waiting for a free slot.`
+- A durable manifest (`worktree.json`) records the copies. On a first run an existing branch is rejected (`Branch already exists in <repo>`); a retry after partial failure reuses the copies of its own manifest; after `Remove worktree` the branch named in `worktree-released.json` is accepted in the repos whose copies held it (listed there), any other existing branch is still refused. When that branch was deleted in the archive's [Branches](#branch-cleanup) view, it is recreated at the SHA logged in `branch-cleanup.jsonl` if the commit still exists, else from the task's base.
+- Preparation is a task state (`preparing` with `preparation.step`), not a modal spinner. The task window shows `Preparing workspace` with the current step: `Naming the branch`, `Switching the branch`, `Pulling from origin`, `Creating working copies`, `Copying .env`, `Running setup`; plus `Cancel` and, after failure, `Retry`. A start waiting for a slot shows `Waiting for a free slot.`
 - `Setup log` (soft disclosure button) shows `worktree-setup.log`, polled every second while preparing: raw host output with `--- time ---` markers, no wrapping (horizontal scroll), mono 11 / 18 on a `--tint` plate of radius 10, bounded size. The preparation view is 24 / 28 / 26 px in: the title 15 / 20 / 600, the step 12.5 `--fg2`.
 - Setup failure → preparation `failed` with `Setup command failed (<code>). See worktree-setup.log.`; the copies are already usable and stay.
 - The setup supervisor kills its process group if the controlling process dies; its kernel identity is recorded before the shell starts, so a retry never overlaps a still-exiting previous command.
@@ -259,7 +259,7 @@ Order is fixed: **root → submodules → nested repos → `.env` copy → setup
 <a id="worktree-move"></a>
 ### Moving a running task into a worktree
 
-An `Auto` task without isolation that hires is moved into a worktree in the middle of the task ([Crew](crew.md#auto-move)): the same preparation as above, each repo from its own `HEAD`, then only the task's own changes (by snapshots) move from the project folder into the copies; what was dirty there before the task stays, and the project folder returns to its state at the task's start. After the switch the task is a worktree task in every respect: `launch.isolation` is `worktree`, the composer and the sidebar card show `Worktree · <branch>`, its diff counts from the worktree's start (`changeBase` = the `move` checkpoint), it holds no repo locks, and `Remove worktree…`, the PR and archiving work as for any worktree task. The person starts the same move with [Move to a worktree](#move-to-worktree); nothing else moves a task between isolation modes.
+An `Auto` task without isolation that hires is moved into a worktree in the middle of the task ([Crew](crew.md#auto-move)): the same preparation as above, each repo from its own `HEAD`, then only the task's own changes (by snapshots) move from the project folder into the copies; what was dirty there before the task stays, and the project folder returns to its state at the task's start. After the switch the task is a worktree task in every respect: `launch.isolation` is `worktree`, the composer and the sidebar card show `Worktree · <branch>`, its diff counts from the worktree's start (`changeBase` = the `move` checkpoint), it holds no repo locks, and `Remove worktree`, the PR and archiving work as for any worktree task. The person starts the same move with [Move to a worktree](#move-to-worktree); nothing else moves a task between isolation modes.
 
 <a id="move-to-worktree"></a>
 ### Move to a worktree
@@ -294,7 +294,7 @@ A git worktree the agent makes itself joins the task, so the diff, the snapshots
   - asks: a worktree made during a turn without such a tool, one whose time may lie on either side of a turn's edge (the reflog's rounding), or one whose time git does not tell. A card `Add worktree <name> · <branch> to the task` with `Allow` and `Deny`, title and buttons in the person's language; `Deny` leaves it out for good. A card left unanswered when the host stops is asked again at its next look.
 - **Joining** is `add_folder` without the card; a window that attaches later makes the host look again, and a join cut by a stop is finished at the next look ([Projects](projects-and-board.md#folders-mid-task)): the folder joins `launch.scopes` (with a lock for a task without isolation), the write policy and the repo manifest at once, and the ACP roots from the next turn. Its diff counts from the commit the worktree was made at (its first `HEAD` reflog entry, else its branch's first entry, else where it forks from the repo's `HEAD`), not from the moment it joined: a `join` checkpoint holds that commit's tree, then the folder is captured, so commits and edits the agent made there before the join are the task's ([Diff and review](diff-and-review.md#snapshots)).
 - **The row.** `worktree · <name> · <branch> · joined the task` (`· you allowed it` after a card); for a checkout of the root's repo the row adds `holds the task’s work`.
-- **The task's branch.** A joined checkout of the task root's repo (same `git-common-dir`) gets `worktreeOf` = root id, whether it joined by itself or by the person's `Add folder…` or `add_folder`. From then on its branch is the task's branch: the composer footer and the sidebar card show `Worktree · <its branch>`, the Diff and Repos show both repos (the root keeps its own changes, if any), a review reads the joined worktree's tree in place of the root's ([Reviews](reviews.md#reviewer-sessions)), and `Create PR` offers the joined branch; the root's own PR card stays only while the root has changes of its own in the task ([Pull requests](pull-requests-and-ci.md)). The newest such checkout wins; when it disappears the root's branch returns.
+- **The task's branch.** A joined checkout of the task root's repo (same `git-common-dir`) gets `worktreeOf` = root id, whether it joined by itself or by the person's `Add folder` or `add_folder`. From then on its branch is the task's branch: the composer footer and the sidebar card show `Worktree · <its branch>`, the Diff and Repos show both repos (the root keeps its own changes, if any), a review reads the joined worktree's tree in place of the root's ([Reviews](reviews.md#reviewer-sessions)), and `Create PR` offers the joined branch; the root's own PR card stays only while the root has changes of its own in the task ([Pull requests](pull-requests-and-ci.md)). The newest such checkout wins; when it disappears the root's branch returns.
 - **Gone again.** A joined worktree the agent removes (`git worktree remove`), or one git still lists whose folder is gone (after a restart too), leaves the task (the host joined it, so the host lets it go; an unavailable folder the person added stays theirs to remove, [Projects](projects-and-board.md#external-folders)), with a row `worktree · <name> · removed` and either `branch <branch> kept` (its commits are still there) or `branch deleted`. Its snapshots stay in the task's history; the roots follow at the next turn.
 - **The brief** tells the agent that a worktree it makes joins the task when its turn ends, so it need not tell the person where the work is (`worktreeBrief`).
 
@@ -359,11 +359,11 @@ Shown at launch (and when a busy repo is chosen), before anything starts. Title 
 <a id="backlog-edit"></a>
 ### Editing a backlog task
 
-- `Edit task…` exists only for a backlog task the agent has not seen (`!hasStarted`). It opens the same page with the stored manual title, model, options (`launchOptions`) and attachments; saving writes the same `task.json` and validates options against the chosen model's catalog. An empty name returns to the auto title.
+- `Edit task` exists only for a backlog task the agent has not seen (`!hasStarted`). It opens the same page with the stored manual title, model, options (`launchOptions`) and attachments; saving writes the same `task.json` and validates options against the chosen model's catalog. An empty name returns to the auto title.
 - After a workspace preparation the launch settings (isolation, branches, repos) stay as they were prepared and dim. A failed preparation without isolation changed nothing, so it locks nothing: the settings stay editable, and saving changed ones forgets that preparation, so the next start prepares anew.
 - First prompt: the host adds the task's `attachments[]` to the first prompt together with relay attachments — GUI as ACP blocks (`image`, `attached_context` with a file link), CLI as `<attached_image>` / `<attached_context>`. A task with no text but with attachments still sends a first prompt. Total with relay ≤ 10.
 - A backlog card with attachments shows a paperclip with a count (board, list, sidebar second line); it disappears after start.
-- `Duplicate task…` opens the page seeded from the source (name, prompt, repos, crew) but does not copy attachments.
+- `Duplicate task` opens the page seeded from the source (name, prompt, repos, crew) but does not copy attachments.
 
 <a id="relay"></a>
 ## Continue in a new task
@@ -388,7 +388,7 @@ An agent can propose a new task in the **same** project with context and extra f
 - Inheritance: repos, isolation, transport and folders from the current task; the branch is always new. Without `agent`, provider/model/effort are inherited; with it, the named provider and the provider defaults for whatever is left out.
 - Validation before the card: the host refuses without an active turn, for a folder inside the project root, and for missing folders or files. The host asks main (`ui.request('task_agent')`) to resolve `agent` against the provider's catalog (model by value or case-insensitive name; effort among the model's levels). Unknown model/effort, a disabled provider or an empty catalog fail the call with the available values; no card appears.
 - Proposal is a journal event, not a task field: `task.proposal.requested` / `task.proposal.resolved` (`core/task-proposal.ts`). The source task is `needs-you` while the card waits; sidebar line `New task · <title>`; notification `The agent proposes a new task.`
-- Card `{agent} proposes a task` (plan-card family): title, first prompt lines, context and folder chips; when `agent` was given, the first chip is the agent (`Codex · <model> · <effort>`). Actions: `Create`, `Task options…` (opens the sheet pre-filled via `proposal:draft`; a task created there is linked via `proposal:adopt`; closing the sheet keeps the card), `Decline`. Stop, restart or host death answer `null` (declined).
+- Card `{agent} proposes a task` (plan-card family): title, first prompt lines, context and folder chips; when `agent` was given, the first chip is the agent (`Codex · <model> · <effort>`). Actions: `Create`, `Task options` (opens the sheet pre-filled via `proposal:draft`; a task created there is linked via `proposal:adopt`; closing the sheet keeps the card), `Decline`. Stop, restart or host death answer `null` (declined).
 - Main creates the task (`main/task-proposals.ts`): first into the backlog, then attachments (summary without a model call, diff as in relay, files by link, notes as text), `originTaskId`, the resolved agent; then it answers the host and, for `start: now`, queues the launch. Folders are added as `external` (git) or `folder` (no git) to the new task only.
 - The new task shows `Created from X` in its header and board card. The agent gets the new id and title but cannot drive it (no `prompt_task` / `accept_task`); it can write to it with `task_send` ([Messages between tasks](#task-messages)).
 
@@ -417,7 +417,7 @@ Clicking a repo row in the sidebar opens the project's main working tree for tha
 <a id="quick-task"></a>
 ### Quick task
 
-Every "send to agent" without a task (editor selection, PR comments, the field `New quick task in {branch}…` at the bottom of the main tree, `⌘N` there) opens the `New quick task` sheet: name and prompt (`What should the agent do?`) prefilled with context chips, the agent from Settings, `No isolation`. `More options…` opens the full New task sheet. After start the person stays in the main tree; the task appears as a sidebar card with an `Open` toast. Locks apply as for any in-place task.
+Every "send to agent" without a task (editor selection, PR comments, the field `New quick task in {branch}` at the bottom of the main tree, `⌘N` there) opens the `New quick task` sheet: name and prompt (`What should the agent do?`) prefilled with context chips, the agent from Settings, `No isolation`. `More options` opens the full New task sheet. After start the person stays in the main tree; the task appears as a sidebar card with an `Open` toast. Locks apply as for any in-place task.
 
 Look: the sheet is the shared dialog (`ui/ModalDialog`), 460 wide; the name a 32 px field, the prompt a `--tint` box of radius 10 (at least 76 px) with context chips as 26 px pills on the window's colour, the facts 22 px `--tint` tags of radius 6. The field under the main tree is a 40 px band under a hairline, 12.5 `--fg2`, `--hover` under the pointer, the branch 11.5 `--fg3` after an amber branch glyph.
 
@@ -432,7 +432,7 @@ The popup (`Active sessions across all projects`) lists **live host processes** 
 
 - Source: every task's `host.json` / `host.lock`, kernel start identity check, and the last 64 KiB of `events.jsonl` for the current activity. Observation never attaches to a task socket. PID and token never reach the renderer.
 - Refresh: on open, every 1 s while open, every 5 s otherwise (only while the document is visible), and 200 ms after session events (`session.started`, `turn.*`, `question.requested`, `permission.requested`, `task.proposal.requested`, `crew.plan.requested`, `host.stopped`).
-- Rows grouped by project (section heading = project name): state icon, title, provider glyph, second line (current activity or the state label: `Working`, `Needs you`, `Preparing…`, `Queued`, `Rate limited`, `Error`, `Interrupted`, `Waiting for a prompt`), age. Clicking a row opens the task (and its project).
+- Rows grouped by project (section heading = project name): state icon, title, provider glyph, second line (current activity or the state label: `Working`, `Needs you`, `Preparing`, `Queued`, `Rate limited`, `Error`, `Interrupted`, `Waiting for a prompt`), age. Clicking a row opens the task (and its project).
 - Loading: skeleton rows; read errors: `Some agents could not be read.` + `Retry`; empty: `No active agents`.
 - Look (canvas v4): the popover glass (`--pop` with blur, radius 12, `--pop-shadow`), 420 wide; controls S. Header 42 (sides 14 / 6) over a half-pixel `--hair`: the name 12 / 600, the count `--fg3` right after it, `Esc`. Project headings 28 high, 11 / 600 `--fg2`. Rows 42 high, radius 9, `--hover` under the pointer; a row that needs the person rests on `--amber-soft` (16 % `--amber` on hover). The state icon in a 16 px box at the title's line, the title 13 / 18 with the provider glyph at .85, the second line 11.5 / 15 `--fg3`, the age mono 11 `--fg3` at the row's end; under the pointer or focus `Stop` and `…` take its place. The confirmation and a failed action stand 34 px in under the title. Footer 44 over a half-pixel `--hair`: the note 11.5 `--fg3` and `Stop all`.
 
@@ -452,7 +452,7 @@ A worker stopped from outside is recorded by the person's action (`interrupted` 
 <a id="task-menu"></a>
 ### Task context menu
 
-Native menu on a sidebar card (`sidebar-menu.ts`): `Open task` | `Continue with a new agent` / `Start task` (when not connected) · `Continue in a new task` | `Duplicate task…` · `Repeat…` · `Show task diff` | `Edit task…` (backlog) · board moves (`Add to backlog`, `Mark completed`, `Start task`, `Move to in progress`) · `Rename task…` · `Pin task` / `Unpin task` · `Copy task title` · `Stop` | `Archive ⌃⌘A` (disabled while not archivable) · `Delete task…`.
+Native menu on a sidebar card (`sidebar-menu.ts`): `Open task` | `Continue with a new agent` / `Start task` (when not connected) · `Continue in a new task` | `Duplicate task` · `Repeat` · `Show task diff` | `Edit task` (backlog) · board moves (`Add to backlog`, `Mark completed`, `Start task`, `Move to in progress`) · `Rename task` · `Pin task` / `Unpin task` · `Copy task title` · `Stop` | `Archive ⌃⌘A` (disabled while not archivable) · `Delete task`.
 
 `Stop` cancels a preparation, dequeues a queued start, or pauses the prompt queue, stops the host and sets `interrupted`.
 
@@ -467,7 +467,7 @@ A worktree copy that the agent switched to a branch other than the task's own (`
 <a id="remove-worktree"></a>
 ### Remove worktree
 
-`Remove worktree…` removes a worktree task's copies without deleting the task. It lives in the `Worktree actions` (`…`) menu in the header of the Repos popover, and in the repo menu of a single-repo task — never as a per-repo action, because the worktree is one tree for all roots and a partial removal breaks the task.
+`Remove worktree` removes a worktree task's copies without deleting the task. It lives in the `Worktree actions` (`…`) menu in the header of the Repos popover, and in the repo menu of a single-repo task — never as a per-repo action, because the worktree is one tree for all roots and a partial removal breaks the task.
 
 - Present only when the task has a prepared worktree; disabled while the task is live with `Stop the task before removing its worktree.`
 - In-app confirmation (`ConfirmDialog`, danger): `Remove the worktree?` — "Removes the task's repo copies. Branches and commits stay. The next start creates worktrees." — `Cancel` / red `Remove`.
@@ -515,7 +515,7 @@ Hide finished tasks without losing anything.
 
 - Archivable (`canArchive`): status in `done`, `completed`, `interrupted`, `failed`, `backlog`; not in the launch queue; no descendant `working`, `needs-you`, `preparing`, `queued`, `rate-limited`; not the main tree. Otherwise the menu item and shortcut are disabled (`Cannot archive while the agent is working.`) and the [row actions](#row-actions) have neither Archive nor Mark completed.
 - Archiving takes the task with its descendants, stops the host (`stopForRemoval`) and the task browser; journal, snapshots and drafts stay; nothing goes to the Trash; no confirmation.
-- Worktree: clean → removed like `Remove worktree…` (`worktree: 'removed'`); with uncommitted changes → **kept** (`worktree: 'kept'`, `uncommitted: N`, amber mark in the row); no worktree → `'none'`.
+- Worktree: clean → removed like `Remove worktree` (`worktree: 'removed'`); with uncommitted changes → **kept** (`worktree: 'kept'`, `uncommitted: N`, amber mark in the row); no worktree → `'none'`.
 - Restore (`Restore`, `Restore from archive`) clears `archived` on the task and descendants and restores each status. The worktree is not recreated immediately; normal preparation recreates it when the task continues (branch from `worktree-released.json`).
 - Main refuses to launch or continue an archived task.
 
@@ -524,7 +524,7 @@ Entry points:
 | Where | What |
 | --- | --- |
 | File ▸ `Archive task` | `⌃⌘A` (Windows/Linux `Ctrl+Alt+Shift+A`); always in the menu bar, disabled without an archivable open task |
-| Card menu | `Archive ⌃⌘A` before `Delete task…` |
+| Card menu | `Archive ⌃⌘A` before `Delete task` |
 | Sidebar row | A swipe or a drag to the left shows the task's [row actions](#row-actions), with Archive among them when the task can go |
 | Board Completed column | Header `Archive the list` (native dialog with the count: "Keeps tasks and history. Removes clean worktrees; preserves uncommitted changes."), per-card archive button (no question) |
 | Toast | Bottom of the sidebar, 10 px from its edges and 14 px from the bottom, 6 s, in the shared toast's look (`ui/ToastCard`: the popover glass, radius 14, one line): `«<title>» is in the archive` or `“<title>” completed`, with `Restore` (undo; for complete it moves the task back to in progress → `done`) |
@@ -537,11 +537,11 @@ the [task menu](sidebar.md#task-menu)'s own actions under the same names; nothin
 
 | Task | Buttons, left to right |
 | --- | --- |
-| Backlog | `Start task`, `Pin task`, `Archive`, `Delete task…` |
-| In progress, no agent at work (`done`, `interrupted`, `failed`) | `Pin task`, `Mark completed`, `Archive`, `Delete task…` |
+| Backlog | `Start task`, `Pin task`, `Archive`, `Delete task` |
+| In progress, no agent at work (`done`, `interrupted`, `failed`) | `Pin task`, `Mark completed`, `Archive`, `Delete task` |
 | Agent at work or waiting (`working`, `needs-you`, `preparing`, `queued`) | `Pin task`, `Stop` |
 | `rate-limited`, or an agent works in a task under it | `Pin task` |
-| Completed | `Move to in progress`, `Archive`, `Delete task…` |
+| Completed | `Move to in progress`, `Archive`, `Delete task` |
 
 - **Ways in.** Two fingers left on a trackpad, or a press and drag to the left with the mouse. A drag starts after 6 px and
   only when it is more sideways than vertical, so a click still opens the task. The keyboard's way to the same actions is the task
@@ -552,7 +552,7 @@ the [task menu](sidebar.md#task-menu)'s own actions under the same names; nothin
 - **Closing.** One row is open at a time. A click on the moved row, a press anywhere else, `Esc`, a move to the right and any of the
   buttons close it. The click that closes it does not open the task.
 - **Look.** `IconButton` M, `shape="round"`, 6 px apart, 12 px from the edge: `Start task`, `Mark completed` and
-  `Move to in progress` primary, `Delete task…` danger, the rest neutral; glyphs from the menu, except `command-play` for `Start task` and `resume` for `Move to in progress`; a pinned task's button is pressed and says `Unpin task`. The
+  `Move to in progress` primary, `Delete task` danger, the rest neutral; glyphs from the menu, except `command-play` for `Start task` and `resume` for `Move to in progress`; a pinned task's button is pressed and says `Unpin task`. The
   buttons slide in with the row over the sidebar's own background.
 - **Undo.** Mark completed and Archive show the toast with `Restore`. Delete asks first, in the same dialog as the
   menu, which offers Archive. A failure is an error toast.
@@ -569,14 +569,14 @@ Settings ▸ Agents ▸ Tasks ▸ `Archive completed`: `Never`, `After 1 day`, `
 <a id="archive-window"></a>
 ### Archive window
 
-Opened by: View ▸ `Archive…` `⌥⌘A` (Windows/Linux `Alt+Shift+A`); the mini button in a project row (that project's count, hidden at 0); the `Archive N` button in the project screen toolbar left of Board / List (the project, or all on All projects); a Search Everywhere group `In the archive` (only for a typed query, under live tasks; `↩` opens read-only, `⌘↩` restores; data from `archiveSearch` in `core`).
+Opened by: View ▸ `Archive` `⌥⌘A` (Windows/Linux `Alt+Shift+A`); the mini button in a project row (that project's count, hidden at 0); the `Archive N` button in the project screen toolbar left of Board / List (the project, or all on All projects); a Search Everywhere group `In the archive` (only for a typed query, under live tasks; `↩` opens read-only, `⌘↩` restores; data from `archiveSearch` in `core`).
 
 - Modal over the window, `min(880, 100vw − 48) × min(600, 100vh − 80)`, `PopupClose`; the window colour, radius 14, `--pop-shadow`. The header is 52 px under a half-pixel hair, the footer 40 px over one (11.5 `--fg3`, `Delete all` a red ghost pill); an action's error is a 30 px red band under the header.
 - Header: the `Tasks · Branches · Worktrees` segment (the window's accessible name stays `Archive`; [Branches and worktrees](#branch-cleanup)), search `Search the archive: title, prompt, branch` (focused), a filled project popup 170 wide (`All projects` or one, with ✓, opens below), segments `All` / `Manually` / `Auto`.
-- List grouped by archive time: `Today`, `This week`, then months. Row: status mark in the archived status's color (Done green, failed red, completed `--fg3`, interrupted/backlog `--fg2`), project icon, title, project · branch, way mark (box = manual, clock = auto) with `manual · yesterday`, provider glyph; `Restore from archive` on hover/selection (hidden by opacity, so Tab reaches it). Rows are 44 px of radius 9 under 30 px group captions (11 / 600 `--fg3`): the title 13 / 500, the second line 11.5 `--fg3`, the way 11.5 `--fg3` in 156 px. Hovered row `--hover`, selected row `--sel`. Right-click opens the native row menu (`Open task`, `Restore from archive`, `Show diff`, `Copy task title`, `Delete task…`).
+- List grouped by archive time: `Today`, `This week`, then months. Row: status mark in the archived status's color (Done green, failed red, completed `--fg3`, interrupted/backlog `--fg2`), project icon, title, project · branch, way mark (box = manual, clock = auto) with `manual · yesterday`, provider glyph; `Restore from archive` on hover/selection (hidden by opacity, so Tab reaches it). Rows are 44 px of radius 9 under 30 px group captions (11 / 600 `--fg3`): the title 13 / 500, the second line 11.5 `--fg3`, the way 11.5 `--fg3` in 156 px. Hovered row `--hover`, selected row `--sel`. Right-click opens the native row menu (`Open task`, `Restore from archive`, `Show diff`, `Copy task title`, `Delete task`).
 - Preview (372 px behind a half-pixel hair, 16 / 18 px in): title 15 / 600, `project · agent · in the archive <when>` 12 `--fg2`, prompt 13 / 19, then on a radius-10 tint the facts (12.5 / 18, `--fg3` glyphs) — branch, worktree state (removed / kept with N uncommitted files / main tree), colored `+N −M`; `Restore` (primary), `Open`, `Delete` (danger outline button).
-- Multi-select with `⌘`-click / `⇧`-click: full-height panel `Selected {n}` with `Restore {n}` and `Delete…`.
-- Keys: `↑↓` select, `↩` restore (only from the search field or a row; a focused button keeps its own Enter), `⌘O` open, `⌘⌫` delete…, `Esc` close. The footer repeats them and says `Completed tasks archive after {days}` with a `Settings` link (Agents tab); `Delete all` deletes every shown row after one count confirmation.
+- Multi-select with `⌘`-click / `⇧`-click: full-height panel `Selected {n}` with `Restore {n}` and `Delete`.
+- Keys: `↑↓` select, `↩` restore (only from the search field or a row; a focused button keeps its own Enter), `⌘O` open, `⌘⌫` delete, `Esc` close. The footer repeats them and says `Completed tasks archive after {days}` with a `Settings` link (Agents tab); `Delete all` deletes every shown row after one count confirmation.
 - No matches: `The archive has no «{query}».` + `Search all tasks` (Search Everywhere with the same query).
 - Delete from the window: in-app dialog on the popover glass (radius 14, a 44 px head, the footer under a half-pixel hair) opened with `Delete` focused over `--modal-scrim` — "Delete N tasks from the archive?", "Chat logs and change snapshots go to the Trash", `Branches stay: …`, worktree state; `Cancel` / red `Delete`; then the normal deletion path without a second question. A task that cannot be deleted (its worktree or folder will not go, it is changing) stays in the archive and the rest are still deleted; the red band then says `Could not delete N tasks: they stay in the archive.`
 
@@ -587,7 +587,7 @@ Find old local branches and worktrees, and delete them. Deletion is always the p
 pass and no deletion offered anywhere else.
 
 Opened by: the `Tasks · Branches · Worktrees` segment that stands in place of the `Archive` title in the window's
-header; View ▸ `Clean up branches…` (no shortcut), which opens the window on `Branches`. The window remembers the last
+header; View ▸ `Clean up branches` (no shortcut), which opens the window on `Branches`. The window remembers the last
 segment until the app quits. Both views read one list (`core/branch-cleanup.ts`); the project popup is shared with
 `Tasks`.
 
@@ -613,7 +613,7 @@ segment until the app quits. Both views read one list (`core/branch-cleanup.ts`)
 - **Worktree size** is the size on disk of the folder, counted in main in the background after a view opens (`…`
   meanwhile) and kept while the window is open.
 - **In use**, never deleted or removed here: the default branch; the branch checked out in the project folder of any
-  repo; a branch or worktree of a task that is not archived (`Remove worktree…` is in the task); a worktree a process
+  repo; a branch or worktree of a task that is not archived (`Remove worktree` is in the task); a worktree a process
   works in (a process's working folder is inside it; main reads the working folders of the person's processes when
   the view opens); a locked worktree (`git worktree lock`). A branch checked out in a worktree is in use while that
   worktree is. Worktrees whose folder is gone are pruned (`git worktree prune`) before the list is read.
@@ -647,9 +647,9 @@ segment until the app quits. Both views read one list (`core/branch-cleanup.ts`)
   branch that exists on origin and is not the default branch there. Buttons: `Delete branch` (danger outline), which
   removes its worktree too, and `Open task` when there is an owner. A branch in use has no buttons.
 - Multi-select with `⌘`-click / `⇧`-click: `Selected {n}` with the names, the summed worktree size, `Also delete on
-  origin` (applies to the rows where it is offered) and `Delete…`. Rows in use cannot be selected.
-- Footer: `Delete all merged…` (a red ghost pill, only on `Merged`, disabled when empty) and the keys `↑↓` select,
-  `⌘⌫` delete…, `⌘O` open task; on the right `Worktrees {size}`, the sum over the shown rows.
+  origin` (applies to the rows where it is offered) and `Delete`. Rows in use cannot be selected.
+- Footer: `Delete all merged` (a red ghost pill, only on `Merged`, disabled when empty) and the keys `↑↓` select,
+  `⌘⌫` delete, `⌘O` open task; on the right `Worktrees {size}`, the sum over the shown rows.
 - Empty: `No merged branches` / `No branches`; a query without matches: `No branches match «{query}».`
 - Keyboard and errors as in the [Archive window](#archive-window); `↩` does nothing on this view.
 
@@ -667,7 +667,7 @@ segment until the app quits. Both views read one list (`core/branch-cleanup.ts`)
   merge state, owner, `{files} uncommitted` (amber) or `No uncommitted changes`, `Made by Brigadir` or `Made by another
   tool`, the in-use reason. Buttons: `Remove worktree` (danger outline; the branch stays) and `Open task` when there
   is an owner. A worktree in use has no buttons.
-- Multi-select: `Selected {n}` with the paths, `Frees {size}` and `Remove…`.
+- Multi-select: `Selected {n}` with the paths, `Frees {size}` and `Remove`.
 - Footer: the keys `↑↓` select, `⌘⌫` remove…, `⌘O` open task; on the right `{n} worktrees · {size}`, all shown rows,
   in use included, and `· {size} can be removed` for the rest.
 - Empty: `No worktrees`; a query without matches: `No worktrees match «{query}».`
@@ -682,7 +682,7 @@ segment until the app quits. Both views read one list (`core/branch-cleanup.ts`)
     red `Delete`.
   - worktrees: `Remove the worktree?` / `Remove {n} worktrees?`; facts: the paths, `Frees {size}`, `Branches stay:
     {names}`, red `Uncommitted worktree changes are lost: {files}` when one is dirty. `Cancel` / red `Remove`.
-- A worktree goes first. An owner's worktree takes the path of `Remove worktree…` and leaves the task
+- A worktree goes first. An owner's worktree takes the path of `Remove worktree` and leaves the task
   `worktree-released.json`; any other worktree goes with `git worktree remove` (`--force` only for a dirty one the
   dialog named), and main checks again just before that no process works in it and it is not locked.
 - A branch, in every repo that has it: `git branch -d`, or `git branch -D` when it is merged only by its PR or not
@@ -712,7 +712,7 @@ The log reads as usual; above the composer a strip `The task is in the archive. 
 - Central approval inbox: one batched permission queue across all agents, deny with a reason, remembered decisions per `(tool, pattern, scope)`.
 - `Other…` in the Base ref popup for starting from a tag or SHA.
 - `create_task` into another project or across several projects.
-- Copying attachments with `Duplicate task…`.
+- Copying attachments with `Duplicate task`.
 - A role for scheduled tasks and for Continue in a new task; the role shown in the task header.
 - Bounded snapshot history for the main tree (it currently grows with every save, up to two checkpoints each).
 

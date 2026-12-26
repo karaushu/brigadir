@@ -73,10 +73,10 @@ export function appUpdateLabel(
 	const when = state.checkedAt ? checkedTime(locale, state.checkedAt, now) : null;
 	switch (state.phase) {
 		case 'checking':
-			return { text: t(locale, 'Checking…'), warning: false };
+			return { text: t(locale, 'Checking'), warning: false };
 		case 'downloading':
 			return {
-				text: t(locale, 'Downloading {version}… {percent}%')
+				text: t(locale, 'Downloading {version} · {percent}%')
 					.replace('{version}', state.version ?? '')
 					.replace('{percent}', String(Math.round(state.progress ?? 0))),
 				warning: false,

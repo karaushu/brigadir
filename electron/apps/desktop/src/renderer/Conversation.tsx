@@ -2255,7 +2255,7 @@ export function Conversation({
 							resuming && (
 								<StateStrip
 									icon={<Glyph name="agent-spinner" size={14} />}
-									text={t(locale, 'Starting…')}
+									text={t(locale, 'Starting (action)')}
 								/>
 							)
 						) : (
@@ -2271,7 +2271,7 @@ export function Conversation({
 								text={t(
 									locale,
 									starting
-										? 'Starting…'
+										? 'Starting (action)'
 										: hostConnected
 											? 'Agent is not running.'
 											: 'The host is disconnected.'

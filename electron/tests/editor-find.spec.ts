@@ -82,7 +82,7 @@ test('the find panel floats over the code with its counter, keys, errors and rep
 		await app.evaluate(({ Menu }) =>
 			Menu.getApplicationMenu()!
 				.items.find((i) => i.label === 'File')!
-				.submenu!.items.find((i) => i.label === 'Open Quickly…')!
+				.submenu!.items.find((i) => i.label === 'Open Quickly')!
 				.click()
 		);
 		const quick = page.getByRole('dialog', { name: 'Search files' });

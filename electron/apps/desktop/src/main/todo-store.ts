@@ -392,7 +392,7 @@ export class TodoStore {
 			return { list: items ? { ...list, items } : null, result: undefined };
 		});
 	}
-	/** `Move to list…`: the item leaves its list and goes to the top of the other one's open items. */
+	/** `Move to list`: the item leaves its list and goes to the top of the other one's open items. */
 	async moveItem(listId: string, itemId: string, toListId: string) {
 		if (listId === toListId) return;
 		const removed = await this.removeItem(listId, itemId);

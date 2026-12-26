@@ -114,7 +114,7 @@ export function NowList({
 			return row(task, `#${pr.number} · ${taskPRStageText(locale, pr)}`, {
 				action: (
 					<Button size={size} onClick={() => onOpenPR(task)}>
-						{t(locale, pr.stage === 'ready' ? 'Merge…' : 'Open PR')}
+						{t(locale, pr.stage === 'ready' ? 'Merge' : 'Open PR')}
 					</Button>
 				),
 			});

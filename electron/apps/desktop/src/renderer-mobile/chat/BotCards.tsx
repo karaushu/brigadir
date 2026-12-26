@@ -736,7 +736,7 @@ export function BotCard({
 					actions={
 						<>
 							<Button disabled={blocked} onClick={() => answer('joint', 'task')}>
-								{l('Start task…')}
+								{l('Start task (action)')}
 							</Button>
 							{modules.todo && (
 								<Button disabled={blocked} onClick={() => answer('joint', 'todo')}>

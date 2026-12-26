@@ -118,8 +118,8 @@ test('task repos live in the header and as panel roots, with honest live rights 
 		const entry = (label: string) =>
 			page.getByRole('menuitemcheckbox', { name: label, exact: true });
 		await popover.getByRole('button', { name: 'Repo actions · repository', exact: true }).click();
-		await expect(entry('Remove from the task…')).toBeDisabled();
-		await expect(entry('Remove from the task…')).toHaveAttribute('aria-checked', 'true');
+		await expect(entry('Remove from the task')).toBeDisabled();
+		await expect(entry('Remove from the task')).toHaveAttribute('aria-checked', 'true');
 		await page.keyboard.press('Escape');
 		await expect(page.getByRole('menu')).toHaveCount(0);
 		await expect(popover).toBeVisible();
@@ -373,7 +373,7 @@ test('read-only changes remain visible with hidden diffs, coalesce by scope and 
 	}
 });
 
-/** spec/projects-and-board#folders-mid-task, spec/appearance#evolution-redesign: a folder joins a task that already runs — «Add folder…» under the panel's roots and add_folder. */
+/** spec/projects-and-board#folders-mid-task, spec/appearance#evolution-redesign: a folder joins a task that already runs — «Add folder» under the panel's roots and add_folder. */
 test('a folder joins a running task from the panel roots and through add_folder @area:tasks', async () => {
 	test.setTimeout(90000);
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-add-folder-')),
@@ -431,7 +431,7 @@ test('a folder joins a running task from the panel roots and through add_folder 
 		const docsRow = panel.locator('[data-scope="docs"]');
 		await expect(docsRow).toBeVisible();
 		await expect(docsRow).not.toHaveAttribute('data-outside', 'true');
-		// Two repos now: the header's «+1 ▾» lists both, «Add folder…» ends that list too.
+		// Two repos now: the header's «+1 ▾» lists both, «Add folder» ends that list too.
 		const popover = await openRepos(page);
 		await expect(popover.locator('[data-scope]')).toHaveCount(2);
 		await expect(popover.locator('[data-add-folder]')).toBeVisible();
@@ -482,7 +482,7 @@ test('a folder joins a running task from the panel roots and through add_folder 
 	}
 });
 
-/** spec/notifications-slack-notes-and-schedules#message-classes (class T): in the New task page a failed «Add folder…» is a line under the chips, not swallowed. */
+/** spec/notifications-slack-notes-and-schedules#message-classes (class T): in the New task page a failed «Add folder» is a line under the chips, not swallowed. */
 test('a failed Add folder in the New task page says so under the chips @area:tasks', async () => {
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-sheet-folder-')),
 		repo = join(root, 'repository'),
@@ -507,7 +507,7 @@ test('a failed Add folder in the New task page says so under the chips @area:tas
 		);
 		const sheet = taskPage(page);
 		await openLaunchOptions(sheet);
-		const add = launchOptions(sheet).getByRole('button', { name: 'Add folder…', exact: true });
+		const add = launchOptions(sheet).getByRole('button', { name: 'Add folder', exact: true });
 		await expect(add).toBeVisible();
 		await app.evaluate(({ dialog }) => {
 			dialog.showOpenDialog = async () => {

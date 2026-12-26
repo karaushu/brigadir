@@ -62,7 +62,7 @@ test('a plan for approval reads as a card, opens as .md, sends edits and feedbac
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, repo);
-		await page.getByRole('button', { name: 'Add a project…' }).click();
+		await page.getByRole('button', { name: 'Add a project' }).click();
 		await start(page, 'plan');
 		const card = page.getByRole('region', { name: 'Plan for approval' });
 		await expect(card).toBeVisible({ timeout: 20000 });
@@ -206,7 +206,7 @@ test('a Codex plan comes from plan_update, and Plan further rejects with the per
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, repo);
-		await page.getByRole('button', { name: 'Add a project…' }).click();
+		await page.getByRole('button', { name: 'Add a project' }).click();
 		await start(page, 'plan-codex');
 		const card = page.getByRole('region', { name: 'Plan for approval' });
 		await expect(card.getByRole('heading', { name: 'Keep the focus ring in Safari' })).toBeVisible({
@@ -214,7 +214,7 @@ test('a Codex plan comes from plan_update, and Plan further rejects with the per
 		});
 		await expect(page.locator('[data-plan-document]')).toHaveCount(0);
 		await expect(card.getByRole('button', { name: 'How to approve' })).toHaveCount(0);
-		await card.getByRole('button', { name: 'Plan further…' }).click();
+		await card.getByRole('button', { name: 'Plan further' }).click();
 		const field = card.getByRole('textbox', { name: 'What should change in the plan?' });
 		await expect(field).toBeFocused();
 		await field.fill('Keep the old outline for Firefox.');
@@ -275,7 +275,7 @@ test('Approve plan returns the session to its mode from before the plan @area:ch
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, repo);
-		await page.getByRole('button', { name: 'Add a project…' }).click();
+		await page.getByRole('button', { name: 'Add a project' }).click();
 		await start(page, 'plan');
 		const card = page.getByRole('region', { name: 'Plan for approval' });
 		await expect(card).toBeVisible({ timeout: 20000 });

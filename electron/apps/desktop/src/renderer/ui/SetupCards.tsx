@@ -164,7 +164,7 @@ export function SecretCard({
 			<span className={s.result}>
 				{t(
 					locale,
-					paste || card.kind === 'notionToken' ? 'Checking the token…' : 'Checking with Slack…'
+					paste || card.kind === 'notionToken' ? 'Checking the token' : 'Checking with Slack'
 				)}
 			</span>
 		) : card.state === 'connected' ? (

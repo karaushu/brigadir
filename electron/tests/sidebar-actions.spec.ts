@@ -139,11 +139,11 @@ test('sidebar actions duplicate an editable draft, open the clicked diff and con
 			'Open task',
 			'Continue with a new agent',
 			'Continue in a new task',
-			'Duplicate task…',
-			'Repeat…',
+			'Duplicate task',
+			'Repeat',
 			'Show task diff',
 		]);
-		expect(menu.at(-1)).toBe('Delete task…');
+		expect(menu.at(-1)).toBe('Delete task');
 		await writeFile(info.outputPath('menu-en.json'), JSON.stringify(menu, null, 2));
 		await choose('Show task diff');
 		await expect(row()).toHaveAttribute('aria-pressed', 'true');
@@ -153,7 +153,7 @@ test('sidebar actions duplicate an editable draft, open the clicked diff and con
 		).toBe(false);
 		await row().focus();
 		await row().press('Shift+F10');
-		await choose('Duplicate task…');
+		await choose('Duplicate task');
 		let sheet = taskPage(page);
 		await openLaunchOptions(sheet);
 		await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toHaveText(
@@ -182,7 +182,7 @@ test('sidebar actions duplicate an editable draft, open the clicked diff and con
 		await expect(row()).toBeFocused();
 		expect((await page.evaluate(() => window.brigadir.readWorkspace())).tasks).toHaveLength(2);
 		await row().click({ button: 'right' });
-		await choose('Duplicate task…');
+		await choose('Duplicate task');
 		await expect(sheet.getByRole('textbox', { name: 'Message', exact: true })).toBeFocused();
 		await sheet.getByRole('textbox', { name: 'Message', exact: true }).fill('Edited duplicate');
 		await addToBacklog(sheet);
@@ -198,7 +198,7 @@ test('sidebar actions duplicate an editable draft, open the clicked diff and con
 			(await page.evaluate((task) => window.brigadir.readSession(task), copy)).records
 		).toEqual([]);
 		await page.locator(`[data-sidebar-task="${copy.id}"]`).click({ button: 'right' });
-		await choose('Duplicate task…');
+		await choose('Duplicate task');
 		await expect(sheet.getByRole('button', { name: 'Add to backlog', exact: true })).toBeVisible();
 		await sheet.press('Escape');
 		await row().click({ button: 'right' });
@@ -240,10 +240,10 @@ test('sidebar actions duplicate an editable draft, open the clicked diff and con
 		const uk = await labels();
 		expect(uk).toContain('Продовжити з новим агентом');
 		expect(uk).toContain('Продовжити в новій задачі');
-		expect(uk).toContain('Дублювати…');
+		expect(uk).toContain('Дублювати');
 		expect(uk).toContain('Показати зміни');
 		await writeFile(info.outputPath('menu-uk.json'), JSON.stringify(uk, null, 2));
-		await choose('Дублювати…');
+		await choose('Дублювати');
 		sheet = taskPage(page, 'Нова задача');
 		await expect(sheet.getByRole('textbox', { name: 'Повідомлення', exact: true })).toHaveText(
 			'Original task prompt'
@@ -318,7 +318,7 @@ test('manual names and pins persist without changing prompts; native actions, fo
 		await two.click();
 		const before = await readFile(join(project, 'tasks/two/task.json'));
 		await two.press('Shift+F10');
-		await choose('Rename task…');
+		await choose('Rename task');
 		const dialog = page.getByRole('dialog', { name: 'Rename task', exact: true }),
 			input = dialog.getByRole('textbox', { name: 'Task title', exact: true });
 		// The title opens selected, ready to type over.
@@ -337,12 +337,12 @@ test('manual names and pins persist without changing prompts; native actions, fo
 		await expect(two).toBeFocused();
 		await expect(two).toContainText('Task two');
 		await two.press('Shift+F10');
-		await choose('Rename task…');
+		await choose('Rename task');
 		await expect(dialog).toBeVisible();
 		await page.waitForTimeout(30);
 		await page.keyboard.press('Escape');
 		await two.press('Shift+F10');
-		await choose('Rename task…');
+		await choose('Rename task');
 		await expect(dialog).toBeVisible();
 		await expect(input).toBeFocused();
 		await input.fill('My manual name');
@@ -366,7 +366,7 @@ test('manual names and pins persist without changing prompts; native actions, fo
 		expect(await app.evaluate(({ clipboard }) => clipboard.readText())).toBe('My manual name');
 		// A failed save keeps the dialog and the typed name; Save again succeeds.
 		await two.press('Shift+F10');
-		await choose('Rename task…');
+		await choose('Rename task');
 		await input.fill('Saved after retry');
 		const labels = await readFile(join(data, 'task-labels.json'));
 		await writeFile(join(data, 'task-labels.json'), '{"schemaVersion":99,"labels":{}}');
@@ -381,12 +381,12 @@ test('manual names and pins persist without changing prompts; native actions, fo
 		const three = page.locator('[data-sidebar-task="three"]');
 		await three.focus();
 		await three.press('Shift+F10');
-		await choose('Rename task…');
+		await choose('Rename task');
 		await input.fill('Manual backlog');
 		await input.press('Enter');
 		await expect(dialog).not.toBeVisible();
 		await three.press('Shift+F10');
-		await choose('Edit task…');
+		await choose('Edit task');
 		const edit = taskPage(page, 'Edit task');
 		await expect(edit).toBeVisible();
 		await edit.getByRole('textbox', { name: 'Message', exact: true }).fill('Edited backlog prompt');
@@ -405,7 +405,7 @@ test('manual names and pins persist without changing prompts; native actions, fo
 		await expect(page.locator('[data-sidebar-task="three"]')).toContainText('Manual backlog');
 		await restored.focus();
 		await restored.press('Shift+F10');
-		await choose('Rename task…');
+		await choose('Rename task');
 		await expect(page.getByRole('dialog', { name: 'Rename task', exact: true })).toBeVisible();
 		await page.keyboard.press('Escape');
 		await expect(restored).toBeFocused();

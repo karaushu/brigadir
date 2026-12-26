@@ -144,7 +144,7 @@ const glyphs = {
 const statusLabels: Record<AgentTask['status'], MessageKey> = {
 	'rate-limited': 'Rate limited',
 	queued: 'Queued',
-	preparing: 'Preparing…',
+	preparing: 'Preparing',
 	working: 'Working',
 	'needs-you': 'Needs you',
 	done: 'Done',
@@ -294,7 +294,7 @@ export const ChatComposer = forwardRef<
 				slashMatched,
 				locale,
 				bare && slash?.loading
-					? t(locale, 'Searching…')
+					? t(locale, 'Searching')
 					: bare && !slash?.entries.some((entry) => entry.kind !== 'action')
 						? t(locale, 'Commands appear once the agent starts')
 						: null
@@ -319,7 +319,7 @@ export const ChatComposer = forwardRef<
 						icon: <Glyph name={hit.directory ? 'folder' : 'file'} size={12} />,
 					};
 				}),
-				status: files ? null : t(locale, 'Searching…'),
+				status: files ? null : t(locale, 'Searching'),
 			});
 		out.push({
 			id: 'tasks',

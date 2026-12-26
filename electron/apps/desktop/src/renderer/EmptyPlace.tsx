@@ -11,8 +11,8 @@ export type EmptyPlaceAction = {
 };
 /**
  * spec/task-window-workspace#empty-work-area: one empty state for a place with nothing to show — the brigadier's helmet over a
- * column of action rows, each the command of its menu item. The main tree's work area without a tab (New file…, Open
- * Quickly, New browser) and a task with the chat and the work area off (Show the chat, New file…, Open Quickly).
+ * column of action rows, each the command of its menu item. The main tree's work area without a tab (New file, Open
+ * Quickly, New browser) and a task with the chat and the work area off (Show the chat, New file, Open Quickly).
  */
 export function EmptyPlace({
 	variant,

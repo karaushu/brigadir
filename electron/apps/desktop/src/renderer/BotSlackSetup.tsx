@@ -122,7 +122,7 @@ export function BotSlackSetup({
 											setSending(true);
 											setSent(false);
 										}}>
-										{t(locale, 'Send test message…')}
+										{t(locale, 'Send test message')}
 									</Button>
 								</>
 							))}
@@ -218,7 +218,7 @@ export function BotSlackSetup({
 								view.issue === 'unreachable'
 									? 'Retry now'
 									: error
-										? 'Replace token…'
+										? 'Replace token'
 										: 'Paste and connect',
 								step,
 								true

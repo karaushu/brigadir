@@ -90,7 +90,7 @@ type Repos = {
 	saving: boolean;
 	update(change: ScopeUpdate): Promise<void>;
 	addFolder(): void;
-	/** The task runs in its own worktree: «Remove worktree…» is one of its actions. */ worktree: boolean;
+	/** The task runs in its own worktree: «Remove worktree» is one of its actions. */ worktree: boolean;
 	/** spec/tasks#quick-tasks: the main tree's current repo — the subtitle's, the quick task's; `null` is the first. */ current:
 		string | null;
 	removeWorktree(returnFocus: RefObject<HTMLElement | null>): void;
@@ -451,7 +451,7 @@ export function RepoLock({
 }
 /**
  * A repo's actions: its «…» menu (spec/sidebar#layout, spec/projects-and-board#repo-selection, spec/pull-requests-and-ci#pr-panel, spec/git#main-tree-branches), the branch picker (spec/git#main-tree-branches) and the dialogs they open.
- * `extra` goes last: «Remove worktree…» when the task has one repo (spec/appearance#evolution-redesign).
+ * `extra` goes last: «Remove worktree» when the task has one repo (spec/appearance#evolution-redesign).
  */
 export function useRepoActions(
 	scope: RepoScope,
@@ -477,7 +477,7 @@ export function useRepoActions(
 		[picker, setPicker] = useState<'list' | 'new' | null>(null),
 		[stashOpen, setStashOpen] = useState(false),
 		[confirm, setConfirm] = useState<'discard' | 'undo' | null>(null);
-	// spec/git#commit-dialog: «Commit…» carries the count of this repo's files to commit, read when the menu opens.
+	// spec/git#commit-dialog: «Commit» carries the count of this repo's files to commit, read when the menu opens.
 	const [commitFiles, setCommitFiles] = useState<number | null>(null);
 	useEffect(() => {
 		if (!open || !git) return;
@@ -498,7 +498,7 @@ export function useRepoActions(
 	}, [open]);
 	const commitItem: MenuItem = {
 		icon: 'commit-dot',
-		label: t(locale, 'Commit…'),
+		label: t(locale, 'Commit (action)'),
 		tail: commitFiles || undefined,
 		disabled: commitFiles === 0,
 		reason: commitFiles === 0 ? t(locale, 'There are no changes.') : undefined,
@@ -529,13 +529,13 @@ export function useRepoActions(
 				},
 				{
 					icon: 'review-warning',
-					label: t(locale, 'Resolve conflicts…'),
+					label: t(locale, 'Resolve conflicts (action)'),
 					tail: merging.conflicts.filter((file) => !file.resolved).length || undefined,
 					run: () => openConflictsDialog(task, scope.id),
 				},
 				{
 					icon: 'undo',
-					label: t(locale, merging.kind === 'rebase' ? 'Abort rebase…' : 'Abort merge…'),
+					label: t(locale, merging.kind === 'rebase' ? 'Abort rebase' : 'Abort merge'),
 					run: () => openConflictsDialog(task, scope.id, null, true),
 				},
 			]
@@ -561,7 +561,7 @@ export function useRepoActions(
 				...(mergeItems.length ? [{ separator: true } as const] : []),
 				{
 					icon: scope.selected ? 'scope-lock' : 'sidebar-eye',
-					label: scope.selected ? t(locale, 'Remove from the task…') : t(locale, 'Add to the task'),
+					label: scope.selected ? t(locale, 'Remove from the task') : t(locale, 'Add to the task'),
 					checked: scope.selected,
 					disabled: saving || !canChangeRepos || unavailable,
 					...(canChangeRepos
@@ -576,7 +576,7 @@ export function useRepoActions(
 	if (mainTree && forge && git && forge.pr?.state !== 'OPEN')
 		items.push({
 			icon: 'pr-branch',
-			label: t(locale, 'Create PR…'),
+			label: t(locale, 'Create PR'),
 			disabled: forge.blocked,
 			...(forge.reason ? { reason: forge.reason } : {}),
 			run: () => forge.open('pr', trigger.current),
@@ -586,7 +586,7 @@ export function useRepoActions(
 		if (forge && forge.push > 0)
 			actions.push({
 				icon: 'push-commits',
-				label: t(locale, 'Push commits…'),
+				label: t(locale, 'Push commits'),
 				tail: forge.push,
 				run: () => forge.open('push', trigger.current),
 			});
@@ -598,7 +598,7 @@ export function useRepoActions(
 						: forge.state === 'pending'
 							? 'check-pending'
 							: 'check-pass',
-				label: t(locale, 'Checks…'),
+				label: t(locale, 'Checks'),
 				tail: `#${forge.pr.number}`,
 				run: () => forge.open('checks', trigger.current),
 			});
@@ -613,7 +613,7 @@ export function useRepoActions(
 		if (forge && forge.pr?.state !== 'OPEN')
 			actions.push({
 				icon: 'pr-branch',
-				label: t(locale, 'Create PR…'),
+				label: t(locale, 'Create PR'),
 				disabled: forge.blocked,
 				...(forge.reason ? { reason: forge.reason } : {}),
 				run: () => forge.open('pr', trigger.current),
@@ -667,12 +667,12 @@ export function useRepoActions(
 			commitItem,
 			{
 				icon: 'sidebar-branch',
-				label: t(locale, 'Switch branch…'),
+				label: t(locale, 'Switch branch'),
 				disabled: off,
 				reason: held,
 				run: () => setPicker('list'),
 			},
-			{ icon: 'plus', label: t(locale, 'New branch…'), disabled: off, run: () => setPicker('new') },
+			{ icon: 'plus', label: t(locale, 'New branch'), disabled: off, run: () => setPicker('new') },
 			{ separator: true },
 			{
 				icon: 'git-pull',
@@ -699,7 +699,7 @@ export function useRepoActions(
 			},
 			{
 				icon: 'git-unstash',
-				label: t(locale, 'Restore from stash…'),
+				label: t(locale, 'Restore from stash'),
 				tail: state?.stashes || undefined,
 				disabled: off || !state?.stashes,
 				reason: held ?? (state && !state.stashes ? t(locale, 'No stash entries.') : undefined),
@@ -707,7 +707,7 @@ export function useRepoActions(
 			},
 			{
 				icon: 'undo',
-				label: t(locale, 'Undo last commit…'),
+				label: t(locale, 'Undo last commit'),
 				disabled: off || !state?.last || !!undoReason,
 				reason: undoReason === held ? undefined : undoReason,
 				run: () => setConfirm('undo'),
@@ -715,7 +715,7 @@ export function useRepoActions(
 			{ separator: true },
 			{
 				icon: 'trash',
-				label: t(locale, 'Discard changes…'),
+				label: t(locale, 'Discard changes (action)'),
 				danger: true,
 				disabled: off || !state?.dirty.length,
 				run: () => setConfirm('discard'),
@@ -881,12 +881,12 @@ function RepoMenu({
 		</MenuPopover>
 	);
 }
-/** «Remove worktree…» as a menu row: disabled with its reason while the task runs (spec/tasks#released-worktree). */
+/** «Remove worktree» as a menu row: disabled with its reason while the task runs (spec/tasks#released-worktree). */
 function removeWorktreeItem(repos: Repos, returnFocus: RefObject<HTMLElement | null>): MenuItem {
 	const can = repos.data?.canChangeRepos ?? false;
 	return {
 		icon: 'trash',
-		label: t(repos.locale, 'Remove worktree…'),
+		label: t(repos.locale, 'Remove worktree'),
 		disabled: !can,
 		...(can ? {} : { reason: t(repos.locale, 'Stop the task before removing its worktree.') }),
 		run: () => repos.removeWorktree(returnFocus),
@@ -1078,7 +1078,7 @@ export function ReposPopover({
 						disabled={saving}
 						onClick={repos.addFolder}>
 						<Glyph name="folder-plus" size={12} />
-						<span>{t(locale, 'Add folder…')}</span>
+						<span>{t(locale, 'Add folder')}</span>
 					</button>
 				</>
 			)}
@@ -1437,7 +1437,7 @@ async function pullRepo(repos: Repos, scope: RepoScope, taskId: string | null) {
 			: undefined
 	);
 }
-/** «Add folder…» — the last row of the panel's list (spec/projects-and-board#folders-mid-task; a task only, not the main tree). */
+/** «Add folder» — the last row of the panel's list (spec/projects-and-board#folders-mid-task; a task only, not the main tree). */
 export function AddFolderRow() {
 	const repos = useRepos();
 	if (!repos || repos.mainTree) return null;
@@ -1449,7 +1449,7 @@ export function AddFolderRow() {
 			disabled={repos.saving}
 			onClick={repos.addFolder}>
 			<Glyph name="folder-plus" size={12} />
-			<span>{t(repos.locale, 'Add folder…')}</span>
+			<span>{t(repos.locale, 'Add folder')}</span>
 		</button>
 	);
 }

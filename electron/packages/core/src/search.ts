@@ -94,8 +94,8 @@ export function searchActions(
 		const module = commandModule(command.id);
 		if (module && !modules[module]) continue;
 		if (!menuCommandEnabled(command, free)) continue;
-		// spec/search-menus-and-commands#project-commands keeps «Search Everywhere…» English in the menu; every other item reads in the interface language.
-		const label = command.label === 'Search Everywhere…' ? command.label : t(locale, command.label),
+		// spec/search-menus-and-commands#project-commands keeps «Search Everywhere» English in the menu; every other item reads in the interface language.
+		const label = command.label === 'Search Everywhere' ? command.label : t(locale, command.label),
 			english = command.label;
 		const own = matchScore(label, query),
 			eng = locale === 'en' ? null : matchScore(english, query);

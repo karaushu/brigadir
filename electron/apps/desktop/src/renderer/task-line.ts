@@ -17,7 +17,7 @@ import {
 export const statusLabels: Record<AgentTask['status'], MessageKey> = {
 	'rate-limited': 'Rate limited',
 	queued: 'Queued',
-	preparing: 'Preparing…',
+	preparing: 'Preparing',
 	working: 'Working',
 	'needs-you': 'Needs you',
 	done: 'Done',
@@ -75,7 +75,7 @@ export function taskActivityText(locale: Locale, task: AgentTask): string {
 									);
 }
 /**
- * spec/tasks#worktree-preparation: in the sidebar, a «Preparing…» or «Queued» card shows the
+ * spec/tasks#worktree-preparation: in the sidebar, a «Preparing» or «Queued» card shows the
  * task's branch row before its worktree exists — the planned name, or `brigadir/…` while the agent is yet to name it
  * (spec/git#agent-branch-names). Once the tree exists, `taskTree` takes over.
  */

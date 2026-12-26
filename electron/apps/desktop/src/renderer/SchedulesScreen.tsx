@@ -271,7 +271,7 @@ function ScheduleTable({
 	);
 }
 
-/** The schedule whose editor is open: the screen's `Edit` and the row's `Edit schedule…`. */
+/** The schedule whose editor is open: the screen's `Edit` and the row's `Edit schedule`. */
 export const useScheduleEdit = create<{ id: string | null }>(() => ({ id: null }));
 const monthMs = 30 * 24 * 3_600_000;
 
@@ -398,7 +398,7 @@ function ScheduleView({
 					</MenuItem>
 				)}
 				<MenuItem icon={<Glyph name="trash" size={14} />} danger onSelect={() => setDeleting(true)}>
-					{t(locale, 'Delete schedule…')}
+					{t(locale, 'Delete schedule')}
 				</MenuItem>
 			</MenuPopover>
 			<SummaryPage className={s.page}>
@@ -457,7 +457,7 @@ function ScheduleView({
 								/>
 								<div className={s.launch} data-size="s">
 									<Button onClick={() => onLaunch(schedule, scheduleDraft(schedule))}>
-										{t(locale, 'Change…')}
+										{t(locale, 'Change')}
 									</Button>
 								</div>
 							</section>
@@ -598,7 +598,7 @@ function ScheduleDialog({
 	schedule: ScheduleSummary;
 	close(): void;
 	onDelete(): void;
-	/** `Agent, repos and isolation…`: the page takes what the dialog holds. */ onLaunch(
+	/** `Agent, repos and isolation`: the page takes what the dialog holds. */ onLaunch(
 		draft: ScheduleDraft
 	): void;
 }) {
@@ -691,7 +691,7 @@ function ScheduleDialog({
 					<div data-size="s">
 						<Button disabled={!valid || saving} onClick={() => onLaunch(draft)}>
 							<Glyph name="settings" size={13} />
-							{t(locale, 'Agent, repos and isolation…')}
+							{t(locale, 'Agent, repos and isolation')}
 						</Button>
 					</div>
 				</div>

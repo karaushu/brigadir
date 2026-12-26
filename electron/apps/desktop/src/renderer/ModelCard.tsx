@@ -119,7 +119,7 @@ export function ModelCard({
 					: enabled.map((provider) => ({
 							label: provider === 'claude' ? 'Claude' : 'Codex',
 							glyph: provider === 'claude' ? ('claude' as const) : ('openai' as const),
-							// spec/chat-turns-plans-and-questions#model-card: a provider whose catalog loads shows `Loading models…` in its place.
+							// spec/chat-turns-plans-and-questions#model-card: a provider whose catalog loads shows `Loading models` in its place.
 							rows:
 								catalogs[provider] === undefined
 									? null

@@ -231,12 +231,8 @@ export function PRList({
 							</div>
 						))}
 						<div className={s.status} role="status">
-							<StatusIcon
-								status="working"
-								label={t(locale, 'Reading PRs from GitHub…')}
-								size={16}
-							/>
-							<span>{t(locale, 'Reading PRs from GitHub…')}</span>
+							<StatusIcon status="working" label={t(locale, 'Reading PRs from GitHub')} size={16} />
+							<span>{t(locale, 'Reading PRs from GitHub')}</span>
 						</div>
 					</>
 				) : !snapshot && entry?.error ? (
@@ -483,7 +479,7 @@ export function RepoSheet({
 }
 /**
  * Pull to refresh: at the top of the list a drag down shows «Release to refresh»; a release past 58 reads
- * past main's cache and shows «Refreshing from GitHub…» until it answers. Touch events, so the list's own scroll stays native.
+ * past main's cache and shows «Refreshing from GitHub» until it answers. Touch events, so the list's own scroll stays native.
  */
 export function usePull(refresh: () => Promise<void>) {
 	const scroller = useRef<HTMLDivElement>(null),
@@ -547,12 +543,12 @@ export function PullHint({ pull, locale }: { pull: ReturnType<typeof usePull>; l
 	return (
 		<div className={s.pull} data-pull={pull.state} style={{ height: pull.height }}>
 			{pull.state === 'refresh' ? (
-				<StatusIcon status="working" label={t(locale, 'Refreshing from GitHub…')} size={24} />
+				<StatusIcon status="working" label={t(locale, 'Refreshing from GitHub')} size={24} />
 			) : (
 				<Icon name="arrowdn" size={20} />
 			)}
 			<span>
-				{t(locale, pull.state === 'refresh' ? 'Refreshing from GitHub…' : 'Release to refresh')}
+				{t(locale, pull.state === 'refresh' ? 'Refreshing from GitHub' : 'Release to refresh')}
 			</span>
 		</div>
 	);

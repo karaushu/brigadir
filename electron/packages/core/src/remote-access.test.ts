@@ -200,10 +200,10 @@ describe('R1b texts (spec/remote-access-and-mobile#module-and-settings)', () => 
 		expect(remoteNetworkName('lan')).toBe('LAN');
 		expect(remoteNetworkName('tailscale')).toBe('Tailscale');
 	});
-	it('puts Connect… in File and hides the Remote tab with its module off', () => {
+	it('puts Connect in File and hides the Remote tab with its module off', () => {
 		expect(menuCommands.find((command) => command.id === 'connect')).toMatchObject({
 			group: 'File',
-			label: 'Connect…',
+			label: 'Connect',
 			// spec/remote-access-and-mobile#remote-button: ⌥⌘O on macOS, Ctrl+Alt+O on Linux and Windows.
 			accelerator: 'CmdOrCtrl+Alt+O',
 		});

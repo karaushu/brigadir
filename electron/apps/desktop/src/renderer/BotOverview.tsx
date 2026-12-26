@@ -302,7 +302,7 @@ function History({
 			{!end && entries.length < count && last && (
 				<div className={s.footer} data-size="s">
 					<Button variant="ghost" disabled={loading} onClick={() => void load()}>
-						{t(locale, loading ? 'Loading…' : 'Show more')}
+						{t(locale, loading ? 'Loading' : 'Show more')}
 					</Button>
 				</div>
 			)}

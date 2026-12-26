@@ -250,7 +250,7 @@ it('finds owners: a live task keeps its branch, an archived task owns its worktr
 	expect(tree(own)).toMatchObject({ own: true, taskId: archived.id, leftover: false, inUse: null });
 	expect(tree(leftover)).toMatchObject({ own: true, taskId: null, leftover: true, inUse: null });
 
-	// The owner's worktree goes the «Remove worktree…» way; the leftover with git, its folder and branch handled here.
+	// The owner's worktree goes the «Remove worktree» way; the leftover with git, its folder and branch handled here.
 	const result = await cleanup.removeWorktrees([
 		{ projectId, path: own, uncommitted: 0 },
 		{ projectId, path: leftover, uncommitted: 0 },

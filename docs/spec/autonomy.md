@@ -74,7 +74,7 @@ ends `passed`, or `accepted` by the arbiter. It sends the option `Approve plan` 
 - A plan with no plan review — `Plan review` is `Off`, or no reviewer is available, or the review was stopped — waits
   for the person: a plan nobody else read is not approved by the host. The first such presentation after an approval
   journals `plan goes to you · no plan review` ([Rows](#rows)).
-- A plan the person answered meanwhile (`Plan further…`, edits, chat) is the person's: the host approves only a
+- A plan the person answered meanwhile (`Plan further`, edits, chat) is the person's: the host approves only a
   presentation the person has not answered.
 - The folded card reads `The plan is approved by Brigadir · <mode>`.
 - **Brigadir's plan does not call the person.** While the host may still approve a presentation — its plan review is
@@ -567,7 +567,7 @@ the person's checkout.
   (`ui/PopupClose`); one list of the levels — a 16 px `gauge` glyph at the level's needle, the name (13 / 500) and its
   line (12 / 17 `--fg2`), a tick on the chosen one; `Custom` is listed only when the table was edited. Rows hover whole;
   Up/Down move, Enter picks. A pick applies at once and closes the popover. Footer: `Applies to running tasks too.`
-  (11.5 `--fg3`) and `Customize…`, which opens Settings ▸ Autonomy.
+  (11.5 `--fg3`) and `Customize`, which opens Settings ▸ Autonomy.
 - **The glyph `gauge`** is a drawing of its own in `ui/Glyph.tsx`: an arc of 250° with a needle, drawn at any share.
 - The tile is in every section and layout; it has no count or dot.
 

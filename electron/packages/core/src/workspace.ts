@@ -67,9 +67,9 @@ export type Project = {
 	icon?: ProjectIcon;
 	/** The agent's last pick with its reason and suggestions (the picker's «Picked by the agent»). */
 	iconPick?: ProjectIconPick;
-	/** Not stored: main sets it while the agent picks the icon (spec/appearance#evolution-redesign, «Picking an icon…»). */
+	/** Not stored: main sets it while the agent picks the icon (spec/appearance#evolution-redesign, «Picking an icon»). */
 	iconPicking?: boolean;
-	/** Not stored: main sets it while Codex draws the icon (spec/projects-and-board#project-icon, «Generating…»). */
+	/** Not stored: main sets it while Codex draws the icon (spec/projects-and-board#project-icon, «Generating»). */
 	iconGenerating?: boolean;
 	id: string;
 	name: string;

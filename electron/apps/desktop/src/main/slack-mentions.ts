@@ -890,7 +890,7 @@ export class SlackMentions {
 						label: b.name + (b.state === 'paused' ? ' · ' + t(l, 'Paused') : ''),
 					}))
 				: [
-						{ id: 'create', label: t(l, 'Create a bot…') },
+						{ id: 'create', label: t(l, 'Create a bot') },
 						{ id: 'myself', label: t(l, 'Do it myself') },
 					];
 			await this.buttons(

@@ -96,7 +96,7 @@ export function ThreadSuggestion({ thread, locale }: { thread: PRThread; locale:
 		return (
 			<div className={styles.thinking} role="status" data-pr-proposal="busy">
 				<Glyph name="check-run" size={11} />
-				<small>{t(locale, 'The agent is thinking…')}</small>
+				<small>{t(locale, 'The agent is thinking')}</small>
 			</div>
 		);
 	if (state === 'failed')
@@ -232,7 +232,7 @@ export function PRThreadCard({
 					value={text}
 					onChange={setText}
 					busy={actions.busy}
-					placeholder={t(locale, 'Reply…')}
+					placeholder={t(locale, 'Reply (action)')}
 					left={
 						<Button
 							variant="ghost"
@@ -414,7 +414,7 @@ export function PRDraftCard({
 					{waiting && (
 						<div className={styles.thinking} role="status">
 							<Glyph name="check-run" size={11} />
-							<small>{t(locale, 'The agent is thinking…')}</small>
+							<small>{t(locale, 'The agent is thinking')}</small>
 						</div>
 					)}
 					{replying ? (
@@ -423,7 +423,7 @@ export function PRDraftCard({
 							value={reply}
 							onChange={setReply}
 							busy={actions.busy}
-							placeholder={t(locale, 'Write to the agent…')}
+							placeholder={t(locale, 'Write to the agent (action)')}
 							cancel={() => {
 								setReplying(false);
 								setReply('');

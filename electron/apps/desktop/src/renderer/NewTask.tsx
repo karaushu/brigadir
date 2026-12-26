@@ -135,7 +135,7 @@ export function NewTask({
 	scheduled,
 	rescheduling,
 }: {
-	/** spec/notifications-slack-notes-and-schedules#schedules: `New schedule…` and a task's `Repeat…` open the sheet on Repeat. */ when?: When;
+	/** spec/notifications-slack-notes-and-schedules#schedules: `New schedule` and a task's `Repeat` open the sheet on Repeat. */ when?: When;
 	/** The sheet made a schedule instead of a task, or saved one. */ scheduled?(
 		schedule: Schedule
 	): void;
@@ -253,7 +253,7 @@ export function NewTask({
 	const [roleId, setRoleId] = useState<string | null>(
 		editing?.agentRole?.templateId ?? duplicateSource?.agentRole?.templateId ?? null
 	);
-	// spec/tasks#sheet-rail «Налаштувати…»: edits go to the task, not the library, until «Зберегти як шаблон».
+	// spec/tasks#sheet-rail «Налаштувати»: edits go to the task, not the library, until «Зберегти як шаблон».
 	const [oneOff, setOneOff] = useState<CrewTemplate | null>(null),
 		[editorOpen, setEditorOpen] = useState(false),
 		[catalogs, setCatalogs] = useState<Record<string, ProviderCatalog | null>>({});
@@ -1303,7 +1303,7 @@ export function NewTask({
 			{brigadir && (
 				<>
 					<Button disabled={!library || !crewTemplate} onClick={() => setEditorOpen(true)}>
-						{t(locale, 'Set up…')}
+						{t(locale, 'Set up')}
 					</Button>
 					{crewSpec && (
 						<div className={styles.crewRoster}>
@@ -1473,7 +1473,7 @@ export function NewTask({
 						tone={scope.selected ? 'selected' : 'normal'}
 						fresh={scope.id === freshScope}
 						aria-pressed={scope.selected}
-						aria-label={`${scope.selected ? t(locale, 'Remove from the task…') : t(locale, 'Add to the task')} · ${scope.name === '.' ? projectName : scope.name}`}
+						aria-label={`${scope.selected ? t(locale, 'Remove from the task') : t(locale, 'Add to the task')} · ${scope.name === '.' ? projectName : scope.name}`}
 						onClick={() => toggleScope(scope.id)}>
 						<Glyph
 							name={
@@ -1496,7 +1496,7 @@ export function NewTask({
 						void addFolder();
 					}}>
 					<Glyph name="folder-plus" size={10} />
-					{t(locale, 'Add folder…')}
+					{t(locale, 'Add folder')}
 				</Chip>
 			</div>
 			{folderError && (
@@ -1867,7 +1867,7 @@ export function NewTask({
 														: backlog
 															? 'Add to backlog'
 															: busy
-																? 'Starting…'
+																? 'Starting (action)'
 																: 'Start'
 												)}
 											</SplitButton>

@@ -476,13 +476,13 @@ function TriggerRow({ v }: { v: TriggerView }) {
 						<MenuItem onSelect={() => void command(p, v, 'run')}>{t(l, 'Run now')}</MenuItem>
 					)}
 				{!v.watch && v.event !== 'Template' && (
-					<MenuItem onSelect={() => p.edit(fresh(p, v))}>{t(l, 'Duplicate…')}</MenuItem>
+					<MenuItem onSelect={() => p.edit(fresh(p, v))}>{t(l, 'Duplicate')}</MenuItem>
 				)}
 				{!v.draft && !v.completed && v.event !== 'Template' && (
 					<MenuItem onSelect={pause}>{t(l, paused ? 'Resume (schedule)' : 'Pause')}</MenuItem>
 				)}
 				<MenuItem danger onSelect={() => confirm(true)}>
-					{t(l, 'Delete…')}
+					{t(l, 'Delete')}
 				</MenuItem>
 			</MenuPopover>
 			{remove && (
@@ -1134,7 +1134,7 @@ function Detail({ v }: { v: TriggerView }) {
 				{visible.length < count && (
 					<div className={s.buttons} data-size="s">
 						<Button variant="ghost" disabled={loading} onClick={() => void loadMore()}>
-							{t(l, loading ? 'Loading…' : 'Show more')}
+							{t(l, loading ? 'Loading' : 'Show more')}
 						</Button>
 					</div>
 				)}
@@ -1585,7 +1585,7 @@ function Editor({ value: v }: { value: Trigger }) {
 												patch({ event: event as Trigger['event'], filters: { database: db.id } })
 											}
 										/>
-										{v.event === 'Status changed to…' && (
+										{v.event === 'Status changed to' && (
 											<Field
 												label="Status"
 												value={JSON.stringify([f.property, f.status])}
@@ -1647,7 +1647,7 @@ function Editor({ value: v }: { value: Trigger }) {
 						/>
 						<Choices
 							label="Repos"
-							add="Add repo…"
+							add="Add repo"
 							options={repoNames.map((value) => ({ value, label: value }))}
 							value={v.filters.repo}
 							change={(x) => filter('repo', x)}
@@ -1685,7 +1685,7 @@ function Editor({ value: v }: { value: Trigger }) {
 						{v.filters.authorMode && (
 							<Choices
 								label="People"
-								add="Add person…"
+								add="Add person"
 								custom
 								options={authors.map((value) => ({ value, label: '@' + value }))}
 								value={v.filters.authors}
@@ -1724,13 +1724,13 @@ function Editor({ value: v }: { value: Trigger }) {
 								change={(x) => filter('emoji', x)}
 							/>
 						)}
-						{v.event === 'Message contains…' &&
+						{v.event === 'Message contains' &&
 							input(
 								'Phrase',
 								v.filters.phrase ?? '',
 								(x) => filter('phrase', x),
 								undefined,
-								v.filters.phrase?.trim() ? undefined : t(l, 'Message contains…')
+								v.filters.phrase?.trim() ? undefined : t(l, 'Message contains')
 							)}
 						<Field
 							searchable
@@ -1741,7 +1741,7 @@ function Editor({ value: v }: { value: Trigger }) {
 						/>
 						<Choices
 							label="People"
-							add="Add person…"
+							add="Add person"
 							options={directory?.people ?? []}
 							value={v.filters.people}
 							change={(x) => filter('people', x)}
@@ -1762,7 +1762,7 @@ function Editor({ value: v }: { value: Trigger }) {
 						/>
 						<Choices
 							label="Projects"
-							add="Add project…"
+							add="Add project"
 							options={projects}
 							value={v.filters.project}
 							change={(x) => filter('project', x)}
@@ -1851,7 +1851,7 @@ function Editor({ value: v }: { value: Trigger }) {
 							<Button onClick={() => retry((x) => x + 1)}>{t(l, 'Retry')}</Button>
 						</div>
 					) : (
-						<small>{t(l, 'Loading…')}</small>
+						<small>{t(l, 'Loading')}</small>
 					))}
 				{missingSlack(view, v) && <small role="alert">{t(l, 'Connect Slack first')}</small>}
 				{a.kind === 'post' ? (
@@ -1928,7 +1928,7 @@ function Editor({ value: v }: { value: Trigger }) {
 							}}
 							under={
 								showError('Project') && !projects.some((item) => item.value === a.project)
-									? t(l, 'Choose project…')
+									? t(l, 'Choose project')
 									: null
 							}
 						/>
@@ -2162,8 +2162,8 @@ export function TriggerCard({
 							</>
 						) : (
 							<>
-								<Button onClick={() => setMode('send')}>{t(l, 'Send to task…')}</Button>
-								<Button onClick={() => setMode('another')}>{t(l, 'Start another task…')}</Button>
+								<Button onClick={() => setMode('send')}>{t(l, 'Send to task')}</Button>
+								<Button onClick={() => setMode('another')}>{t(l, 'Start another task')}</Button>
 							</>
 						)}
 					</div>
@@ -2172,7 +2172,7 @@ export function TriggerCard({
 				{mode === 'send' && (
 					<TextArea
 						autoFocus
-						aria-label={t(l, 'Send to task…')}
+						aria-label={t(l, 'Send to task')}
 						value={text}
 						onChange={(e) => setText(e.target.value)}
 					/>
@@ -2344,7 +2344,7 @@ function Existing({ value: v }: { value: TriggerView }) {
 			{!!rows.length && (
 				<div className={s.notice} data-size="s">
 					<Button aria-expanded={open} onClick={() => setOpen(!open)}>
-						{t(l, 'Review existing PRs…')} · {new Intl.NumberFormat(l).format(rows.length)}
+						{t(l, 'Review existing PRs')} · {new Intl.NumberFormat(l).format(rows.length)}
 					</Button>
 					<Button variant="ghost" onClick={() => void command(p, v, 'dismissExisting')}>
 						{t(l, 'Dismiss')}

@@ -23,7 +23,7 @@ export type PRMenuState = {
 	watch?: 'active' | 'paused' | undefined;
 	/** What the row shows: the PR's state, its head branch and its page. */
 	pr: PRMenuRow;
-	/** Drafts of this PR's review on disk (spec/pull-requests-and-ci#review-drafts): «Continue review…» instead of «Start review…». */
+	/** Drafts of this PR's review on disk (spec/pull-requests-and-ci#review-drafts): «Continue review» instead of «Start review». */
 	drafts: number;
 	/** GitHub says the PR conflicts with its base and the PR branch takes a push (the «Merging» card's split, spec/pull-requests-and-ci#resolve-conflicts). */
 	conflicts: boolean;
@@ -52,13 +52,13 @@ export function prMenuTemplate(locale: Locale, state: PRMenuState): NativeMenuIt
 	];
 	if (!isOpenPR(state.pr)) return page;
 	return [
-		item('review', state.drafts > 0 ? 'Continue review…' : 'Start review…'),
+		item('review', state.drafts > 0 ? 'Continue review' : 'Start review'),
 		...(state.reviewsThis
 			? []
 			: [
 					state.liveReview
 						? item('open-review', 'Open the agent’s chat')
-						: item('agent-review', 'Review with an agent…'),
+						: item('agent-review', 'Review with an agent'),
 				]),
 		...(state.watch
 			? [
@@ -68,7 +68,7 @@ export function prMenuTemplate(locale: Locale, state: PRMenuState): NativeMenuIt
 					item('stop-watching', 'Stop watching'),
 				]
 			: []),
-		...(state.conflicts ? [item('conflicts', 'Resolve conflicts…')] : []),
+		...(state.conflicts ? [item('conflicts', 'Resolve conflicts (action)')] : []),
 		...(state.pr.later === 'offer' ? [item('later', 'Not now')] : []),
 		...(state.pr.later === 'on' ? [item('not-later', 'Bring back')] : []),
 		null,
@@ -99,7 +99,7 @@ export type PRMenuSource = {
 	/** spec/pull-requests-and-ci#review-with-agent: whether the PR's agent of this PR is live in the project. */
 	agentOf(key: TaskKey, ref: PRRefKey): Promise<AgentTask | null>;
 };
-/** How long a menu waits for a PR nobody has opened yet; past it the menu shows without «Resolve conflicts…». */
+/** How long a menu waits for a PR nobody has opened yet; past it the menu shows without «Resolve conflicts». */
 export const prMenuDetailWait = 500;
 
 export class PRMenus {

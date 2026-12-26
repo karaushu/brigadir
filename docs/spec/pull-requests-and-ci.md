@@ -24,7 +24,7 @@ A task spans several git roots, so **one task → up to N PRs**, one per GitHub 
 | Recorded by | The task's host (owner of the task file), including merged/closed refs |
 | Branch's PR | `gh pr list --head <branch> --state all`; an open PR wins, otherwise the newest |
 | Open PR | Blocks a second PR for that branch; shows the task badge |
-| Merged/closed PR | No task badge; a merged one keeps the sidebar's [PR line](sidebar.md#pr-line) until the task is completed; `Create PR…` is available again; the trace stays in the repo's PR counter and the PR panel |
+| Merged/closed PR | No task badge; a merged one keeps the sidebar's [PR line](sidebar.md#pr-line) until the task is completed; `Create PR` is available again; the trace stays in the repo's PR counter and the PR panel |
 | "Commits ahead" | Counted from `origin/<base>`, never from the local base branch (the merge moves origin) |
 | Base branch | Task fix/conflict base (`prReview.base`) → `project.json` `pullRequestBases[<repo name>]` → repo `defaultBranch` from `gh` → `origin/HEAD`. Never a guessed `main`/`master` |
 
@@ -76,7 +76,7 @@ GitHub gives an account 5,000 GraphQL points an hour and 5,000 REST requests an 
 
 | Entry | Behavior |
 | --- | --- |
-| Repo `…` menu (task Changes, main tree) | `Create PR…` when the repo has no open PR; disabled only by repo reasons |
+| Repo `…` menu (task Changes, main tree) | `Create PR` when the repo has no open PR; disabled only by repo reasons |
 | PR panel header `New PR` (`+` and `pr-branch`, M row) | In both segments (`Pull requests`, `CI`); narrowed by the repo picker. One repo → opens the dialog; several → menu `New PR` (shared `ui/Popover`, Esc): repo name, branch in monospace, tail `N → base`; ready repos first, blocked ones grey with the reason. Tooltip of a ready repo: `New PR` and `repo · branch → base` |
 | Ready card above the PR groups | See [Ready card](#ready-card) |
 | Pull requests section `New pull request` | See [Pull requests section](#pr-queue) |
@@ -134,13 +134,13 @@ Validation: title 1–1000 chars, body ≤100 000; the URL returned by `gh` must
 - Content: `pr-branch` · repo (when several repos and the picker is on all) · branch; second line `N commits ahead of <base> · pushed <time>` and primary `Create PR`; `×` (`Hide until the next push`). Several ready repos → one card `Ready for a PR · N` with a row and `Create PR` per repo; `×` hides all.
 - "Pushed" time = last move of `origin/<branch>` from its reflog (our push, terminal push or fetch), else the commit date.
 - `×` hides until origin has another SHA: `~/.brigadir/pr-suggestions.json` `{schemaVersion, hidden}`, key = GitHub repo URL + branch, value = SHA of `origin/<branch>`, newest 200 kept.
-- In the main tree the head is the repo's current branch; the same button, card and `Create PR…` apply. On the base branch with nothing ahead nothing is offered.
+- In the main tree the head is the repo's current branch; the same button, card and `Create PR` apply. On the base branch with nothing ahead nothing is offered.
 
 <a id="task-pr-badge"></a>
 ## Task PR badge and the Checks popover
 
 - An open PR of a task repo shows `#N` plus one checks glyph (running arc, check, cross) — state, not a count. Shared 16 px outline PR glyph (`pr-branch`: a line with two nodes on the left, a node and a curved arrow on the right), `currentColor`, 11 px in compact actions.
-- Repo `…` menu: `Push commits…` (with count), `Checks…` (`#N`, glyph by state), `Open on GitHub`, `Create PR…`.
+- Repo `…` menu: `Push commits` (with count), `Checks` (`#N`, glyph by state), `Open on GitHub`, `Create PR`.
 - Task-level checks use `gh pr view --json …,mergeable` and `gh pr checks --json name,bucket,link` (buckets `pass`, `fail`, `pending`, `skipping`, `cancel`).
 - **Checks popover**: the check name stands right after its glyph; `This pull request has merge conflicts.` when relevant; `No checks` without empty counters or separators. Footer: `Refresh` · `Open on GitHub` · primary `Open PR` (opens this PR in the task's PR panel on `Comments` and closes the popover; restores a hidden right part). Without the PR module only the first two remain.
 
@@ -163,7 +163,7 @@ Each GitHub repo row in Repos shows, without words: PR glyph + open count, merge
 - Group captions: 30 px, 11 / 600 `--fg3` 6 px over the first row, the count 400. Rows run edge to edge across the panel (7 / 12 / 8 / 14 px): state glyph, title 13 / 17, `#N · author · time` (10.5 / 14 `--fg3`), review glyphs, comment count (11 `--fg3`), checks — the marks on the title's line. Hover `--hover` on the whole row; last opened PR `--sel`; keyboard ring `--ring-soft-in`. Closed PRs at 62 %.
 - Bands (gh missing or signed out, network error) sit 10 px in from the panel's edges: radius 10, 12.5 / 17, `--amber-soft` or a 9 % red. `No open PRs` is a `--fg3` glyph over 13 / 600 `--fg2`, no frame.
 - State badges everywhere are glyph + color, never words: open, draft, merged, closed; waiting for you, changes requested, approved.
-- States: `Loading PRs from GitHub…`, `PRs could not be read: the network is unavailable.`, `No open PRs` / `No open PRs in {repo}` (only on an empty successful read).
+- States: `Loading PRs from GitHub`, `PRs could not be read: the network is unavailable.`, `No open PRs` / `No open PRs in {repo}` (only on an empty successful read).
 - Search matches title, number, author and repo name.
 
 <a id="repo-picker"></a>
@@ -177,7 +177,7 @@ Each GitHub repo row in Repos shows, without words: PR glyph + open count, merge
 <a id="pr-detail"></a>
 ### A PR
 
-- Title row (36 px of S buttons, 4 px in, 6 on the right; back, `Refresh`, GitHub 24 px): back to the list, glyph, title 12.5 / 600, `#N` in `--fg3`. Below, 14 px in at 11.5 `--fg2`: author, `head → base` (mono 11 `--fg`), checks, review state; 10 px under it the S buttons `Overview` (soft accent), `Review with an agent…` or `Open the review` ([Review with an agent](#review-with-agent)), `PR task` when the PR came from a task.
+- Title row (36 px of S buttons, 4 px in, 6 on the right; back, `Refresh`, GitHub 24 px): back to the list, glyph, title 12.5 / 600, `#N` in `--fg3`. Below, 14 px in at 11.5 `--fg2`: author, `head → base` (mono 11 `--fg`), checks, review state; 10 px under it the S buttons `Overview` (soft accent), `Review with an agent` or `Open the review` ([Review with an agent](#review-with-agent)), `PR task` when the PR came from a task.
 - Tabs `Comments · Files · Commits · Checks` with counts (11 `--fg3`), an S capsule 8 px in from the panel's edges, 12 px under the buttons, sharing it equally; ≤300 px they become glyphs with counts. The tab rows run edge to edge like the list: threads 7 / 12 / 7 / 14 px (place mono 11 / 15 `--accent` over the first line 12.5 / 17, a 7 px amber dot when open), `Unresolved only` a 30 px line, files 6 / 12 / 6 / 14 px with the `Viewed` box over the left end and the name 13 over its folder 11 `--fg3` under a 34 px `{n} of {total} viewed` strip, commits 7 / 12 / 7 / 14 px, checks 5 / 12 / 5 / 14 px (a failed one a red wash with `Log on GitHub`).
   - `Comments` — line threads and review drafts (yours and the agent's with ✦); filter `Unresolved only`; thread marks: open, draft, from the agent, handed to the agent, resolved. Empty: `No comments on the lines` / `Every thread is resolved`. General comments and reviews with text are in the Overview timeline.
   - `Files` — PR files with `Viewed` and comment counts; `{n} of {total} viewed` strip ([Files](#pr-files)).
@@ -192,8 +192,8 @@ Each GitHub repo row in Repos shows, without words: PR glyph + open count, merge
 
 - A PR file opens as a diff tab `rules.ts · #421`. **Base is a snapshot of trees** (same engine and renderer as the task diff, [Diff](diff-and-review.md)): merge-base of `baseRefOid` (from GitHub) and the head vs the head tree. The head is `refs/pull/N/head` fetched into `refs/brigadir-v2/pr/N` (forks too), no checkout.
 - **One fetch, only when needed**: if `refs/brigadir-v2/pr/N` already points at the PR head and the base commit is local, no network. Otherwise one `git fetch origin <pull> <base>`; without `refs/pull` fall back to head and base separately. Tree preparation starts as soon as the PR is read, on any tab.
-- **The tab answers the click**: it appears at once with a spinning glyph; the diff area shows the file header (no counters) and a status line — `Fetching the PR branch…` when the tree is not ready within 150 ms, then `Reading the file changes…`; an error stays in the tab: `The file could not be read.` + `Retry`. Clicking another file closes a tab that never got its diff, so fast stepping leaves one placeholder and opens only the last file. A diff arriving after the user switched tabs does not steal focus. A second click on the same file does not re-read.
-- **`Viewed` is optimistic**: the box and `{n} of {total} viewed` change on click; after 0.4 s without GitHub's answer the box pulses (100↔35 %, 900 ms; reduced motion: 50 %) and the caption gets ` · saving…`. One mutation (`markFileAsViewed` / `unmarkFileAsViewed`), no re-read of the PR; main updates the mark in its cache and keeps list caches. Error → the mark reverts to GitHub's value, a red 1.5 px ring and `GitHub did not save the «Viewed» mark for {file}.` with `Retry` (gh text in the tooltip). A newer click on the same file supersedes the request in flight. The review does not wait for it.
+- **The tab answers the click**: it appears at once with a spinning glyph; the diff area shows the file header (no counters) and a status line — `Fetching the PR branch` when the tree is not ready within 150 ms, then `Reading the file changes`; an error stays in the tab: `The file could not be read.` + `Retry`. Clicking another file closes a tab that never got its diff, so fast stepping leaves one placeholder and opens only the last file. A diff arriving after the user switched tabs does not steal focus. A second click on the same file does not re-read.
+- **`Viewed` is optimistic**: the box and `{n} of {total} viewed` change on click; after 0.4 s without GitHub's answer the box pulses (100↔35 %, 900 ms; reduced motion: 50 %) and the caption gets ` · saving`. One mutation (`markFileAsViewed` / `unmarkFileAsViewed`), no re-read of the PR; main updates the mark in its cache and keeps list caches. Error → the mark reverts to GitHub's value, a red 1.5 px ring and `GitHub did not save the «Viewed» mark for {file}.` with `Retry` (gh text in the tooltip). A newer click on the same file supersedes the request in flight. The review does not wait for it.
 
 <a id="pr-keyboard"></a>
 ### Keyboard in the PR tabs
@@ -218,21 +218,21 @@ Each GitHub repo row in Repos shows, without words: PR glyph + open count, merge
 - One place opens directly; several → `CodeLocations` modal with `Found by name in the PR branch.`, unchanged files marked `Unchanged in the PR`; none → toast `No definition found.`.
 - A changed file opens its PR diff tab scrolled and highlighted; an unchanged file opens a read-only `pr:` tab with the whole file as context lines, `Unchanged in the PR` instead of `+N −M`, always one column, no comments. ⌘+click works from it too.
 - A crumb under the file header: `Definition of {name}` and `Back to {file}` (returns and scrolls to the click line). `Viewed` marks are unchanged.
-- The [Code tab](#review-form) does the same in its diff: the found file replaces the shown one (no file row is selected for an unchanged file, and its head has no `Viewed`), with the same crumb; `Back to {file}` returns to the clicked line. Both land on the line itself: its folded context opens and the diff scrolls to it, not to the next change. Picking a file in the list or a summary link drops the crumb and any lookup still under way; the latest action wins. A PR refresh keeps an unchanged definition file open; a shown file that left the list falls back to the first file without the crumb. A new head or base of the PR reads the shown file again, with `Reading the file changes…` until it is ready, and drops a lookup made against the older one; other files are read when opened.
+- The [Code tab](#review-form) does the same in its diff: the found file replaces the shown one (no file row is selected for an unchanged file, and its head has no `Viewed`), with the same crumb; `Back to {file}` returns to the clicked line. Both land on the line itself: its folded context opens and the diff scrolls to it, not to the next change. Picking a file in the list or a summary link drops the crumb and any lookup still under way; the latest action wins. A PR refresh keeps an unchanged definition file open; a shown file that left the list falls back to the first file without the crumb. A new head or base of the PR reads the shown file again, with `Reading the file changes` until it is ready, and drops a lookup made against the older one; other files are read when opened.
 
 <a id="pr-overview"></a>
 ## PR page
 
 The page of a PR: `PROverview`. It stands beside the [queue](#pr-queue) in the Pull requests section and as the editor tab `Overview · #421` in a task's work area; both are the same component with the same data. Tabs under the header: `Overview · Code · Conversation · Checks` (`ui/Segments`, `tablist`, underlined). The tab, the file shown and the last jump are kept per PR while the window lives. A PR opened from the queue starts on `Overview`; `Start review` opens `Code`.
 
-- Header: state glyph, title (20 / 26, 700; ≥120 px, ellipsis, full in tooltip; `#N` in `--fg3`), in the section the queue arrows (`{n} of {total}`, previous, next) and `Agent` ([its column](#pr-agent-column)), then `Start review` / `Continue review` (neutral, not on `Code`), GitHub, `Merge PR…` (or the state chip; outside `Overview`, where the Merging card has it, a conflict puts `Resolve conflicts…` here). `Ready for review` stands in the Merging card. Under it the author and branches (`wants to merge N from … into … · <repo>`, 12.5 `--fg2`, branches mono 11.5 on `--tint`, the repo named as in the [list](#repo-picker)); in the section it ends with the task that made the PR — its status glyph and title, a click opens the task ([A task with an open PR](sidebar.md#pr-line)).
-- Narrow header: `ui/fit-row` (`useFitRow`) measures overflow of the title row and switches before paint: `Start review` → its glyph, `Merge PR…` → `pr-merged` icon with the reason in its tooltip. All hooks sit above early returns (a page opened before the PR is read must not crash).
+- Header: state glyph, title (20 / 26, 700; ≥120 px, ellipsis, full in tooltip; `#N` in `--fg3`), in the section the queue arrows (`{n} of {total}`, previous, next) and `Agent` ([its column](#pr-agent-column)), then `Start review` / `Continue review` (neutral, not on `Code`), GitHub, `Merge PR` (or the state chip; outside `Overview`, where the Merging card has it, a conflict puts `Resolve conflicts` here). `Ready for review` stands in the Merging card. Under it the author and branches (`wants to merge N from … into … · <repo>`, 12.5 `--fg2`, branches mono 11.5 on `--tint`, the repo named as in the [list](#repo-picker)); in the section it ends with the task that made the PR — its status glyph and title, a click opens the task ([A task with an open PR](sidebar.md#pr-line)).
+- Narrow header: `ui/fit-row` (`useFitRow`) measures overflow of the title row and switches before paint: `Start review` → its glyph, `Merge PR` → `pr-merged` icon with the reason in its tooltip. All hooks sit above early returns (a page opened before the PR is read must not crash).
 - **Overview**: on the person's own PR the threads that [wait for them](#pr-waiting), the [agent summary](#pr-summary), then the PR description (in a half-pixel `--line` of radius 12, 13 / 20). At the right a 280 px column of cards — `--card`, radius 12, `--card-shadow`, 12 / 14 px, 11 / 600 `--fg3` captions, 12.5 rows: reviewers with each decision (`Nobody yet`), checks (failed and running ones by name, the passed ones in one line), **Merging**. On a narrow page the cards stand over the summary, side by side while each has 170 px.
 - **Code**: files, diff, comments and `Finish review` ([Code tab](#review-form)). The count is `viewed/files`.
 - **Conversation**: the timeline, at most 900 px wide, with the filter `All · Comments · Commits` and `Unresolved: N`. In `All` commits are one row `N commits · <sha> <subject>`; clicking it switches to `Commits` (newest first, rows expand into files, file → commit diff tab). The count is the open threads.
 - **Checks**: jobs with their state in words and `Log on GitHub` on a failed one. The count is `passed/all`.
 - Entries of the timeline: a 22 px avatar, name 600 and time 12.5 `--fg3`, text 13 / 20; a line thread in a half-pixel `--line` of radius 10, its place opens the `Code` tab on the line. Under each comment the ghost buttons `Reply`, `Ask the agent`, `Resolve`. `Ask the agent` sends the comment with its place to the [PR's agent](#pr-agent), which answers in its chat. An open thread of your own PR gets a [suggestion](#pr-proposals) instead.
-- `Overview` and `Conversation` carry the bottom field with `Addressee` `To the PR | To the agent`: `Comment on this PR…` or `Ask the agent about this PR…`, which goes to the [PR's agent](#pr-agent). While the agent's column is shown, the chat has its own field and this one writes only to the PR. It is the composer's glass island (`ui/ComposerIsland`), at most 836 px, on the content's left edge, 16 px over the page's foot, the page fading into `--content` under it.
+- `Overview` and `Conversation` carry the bottom field with `Addressee` `To the PR | To the agent`: `Comment on this PR` or `Ask the agent about this PR`, which goes to the [PR's agent](#pr-agent). While the agent's column is shown, the chat has its own field and this one writes only to the PR. It is the composer's glass island (`ui/ComposerIsland`), at most 836 px, on the content's left edge, 16 px over the page's foot, the page fading into `--content` under it.
 
 <a id="pr-summary"></a>
 ### Agent summary
@@ -264,7 +264,7 @@ The page of a PR: `PROverview`. It stands beside the [queue](#pr-queue) in the P
 
 - On an open thread of the person's own open PR the agent says what it would do: `change` (what to change and where) or `reply` (why no change is needed), one or two sentences, with the words for a reply to the reviewer. Only the person sees it; nothing goes to GitHub or into the code by itself.
 - **Only by a click**: `Ask the agent` on a thread, or on the block for all of them in one call of the [Helper agent](agents-and-providers.md#helper-agent) (action `reviewThreads`), at most 12 threads. Opening a PR asks nothing.
-- It stands over the card's actions: the agent's mark, `Agent` and the text, `Ask again`. While it works — `The agent is thinking…`; without an answer — `The agent could not answer.` and `Retry`. A stopped call leaves the thread as it was.
+- It stands over the card's actions: the agent's mark, `Agent` and the text, `Ask again`. While it works — `The agent is thinking`; without an answer — `The agent could not answer.` and `Retry`. A stopped call leaves the thread as it was.
 - Actions with a suggestion: `Fix` on a `change` hands that thread over ([own PR](#hand-to-agent)) and turns into `Handed to the agent`; `Reply` opens the field with the agent's words, to edit and send.
 - Kept per PR in `proposals-<repo>-<N>.json` with the head SHA, the thread and its last comment: a new head, or a new comment in the thread, makes a suggestion old and it is not shown.
 - The threads and the patch are untrusted text for the agent, and its answer is read as data (`parsePRProposals`) — a thread it was not asked about is dropped.
@@ -272,7 +272,7 @@ The page of a PR: `PROverview`. It stands beside the [queue](#pr-queue) in the P
 <a id="merge-card"></a>
 ### Merging card
 
-Shows, in words, the same reason that disables `Merge PR…` (`mergeBlock` order):
+Shows, in words, the same reason that disables `Merge PR` (`mergeBlock` order):
 
 | State | Card |
 | --- | --- |
@@ -286,14 +286,14 @@ Shows, in words, the same reason that disables `Merge PR…` (`mergeBlock` order
 | Closed / merged | `The PR is closed` / `The PR is merged` (+ deploy row, [CI](#ci-after-merge)) |
 
 <a id="approve-workflows"></a>
-Workflows awaiting approval — check suites of the head commit that GitHub Actions finished as `ACTION_REQUIRED` (a PR from a fork, or a PR opened by `github-actions[bot]`, such as a release PR) — add `◷ {n} workflows awaiting approval` and `Approve workflows to run` (`btn s`) to the card, whatever else it says; the Checks card shows the same line in place of `No checks`. For someone with write access (`canMerge`); no confirmation; `Working…` while running. Main re-reads the PR and calls REST `POST …/actions/runs/{id}/approve` for each such run; success re-reads the PR (the checks start running); an error is a toast with GitHub's reason and `Retry`. The phone's PR card has the same line and button.
+Workflows awaiting approval — check suites of the head commit that GitHub Actions finished as `ACTION_REQUIRED` (a PR from a fork, or a PR opened by `github-actions[bot]`, such as a release PR) — add `◷ {n} workflows awaiting approval` and `Approve workflows to run` (`btn s`) to the card, whatever else it says; the Checks card shows the same line in place of `No checks`. For someone with write access (`canMerge`); no confirmation; `Working` while running. Main re-reads the PR and calls REST `POST …/actions/runs/{id}/approve` for each such run; success re-reads the PR (the checks start running); an error is a toast with GitHub's reason and `Retry`. The phone's PR card has the same line and button.
 
-`Ready for review` (`btn s`): GraphQL `markPullRequestReadyForReview`; for the PR author or anyone with write access (`canMerge`); no confirmation; `Working…` while running; success re-reads the PR (draft badge gone everywhere); error → red line with GitHub's reason, button stays.
+`Ready for review` (`btn s`): GraphQL `markPullRequestReadyForReview`; for the PR author or anyone with write access (`canMerge`); no confirmation; `Working` while running; success re-reads the PR (draft badge gone everywhere); error → red line with GitHub's reason, button stays.
 
 <a id="merge"></a>
 ### Merging a PR
 
-- `Merge PR…` lives only in the PR page header — never in the panel or list. Enabled when GitHub lets the PR merge: `mergeStateStatus` is `CLEAN`, `HAS_HOOKS` or `UNSTABLE` (checks that are not required have not passed — GitHub merges it too); otherwise disabled with the reason in its tooltip. Main checks the same on fresh data before merging.
+- `Merge PR` lives only in the PR page header — never in the panel or list. Enabled when GitHub lets the PR merge: `mergeStateStatus` is `CLEAN`, `HAS_HOOKS` or `UNSTABLE` (checks that are not required have not passed — GitHub merges it too); otherwise disabled with the reason in its tooltip. Main checks the same on fresh data before merging.
 - Merged PR → a non-interactive chip `Merged` (`pr-merged`, `--purple-soft`/`--purple`); closed → `Closed` (`--red-soft`/`--red`). Takes the header row's `data-size`.
 - Dialog `Merge PR #{n} into {base}?` (the shared `ui/ModalDialog` card, 440 wide, its glyph in `--purple`): 30 px method rows, the commits that go, a half-pixel `--hair` between them; method among those the repo allows (`Squash` / `Merge commit` / `Rebase`), default `viewerDefaultMergeMethod` (`the repo default`), consequence text per method, commits that will go (`To merge: {n}`), `Delete the branch`, `A merge on GitHub cannot be undone.`. Error stays in the dialog (`GitHub did not merge the PR.`).
 - Mechanism: REST `PUT …/pulls/N/merge` with the head `sha`, then `DELETE …/git/refs/heads/<head>` when asked — not `gh pr merge` (it deletes the local branch and may switch the user's tree).
@@ -303,7 +303,7 @@ Workflows awaiting approval — check suites of the head commit that GitHub Acti
 <a id="resolve-conflicts"></a>
 ### Resolve conflicts
 
-- Under `✕ Conflicts with <base>`: `ui/SplitButton` `Resolve conflicts… ▾` (narrow card `Resolve`). Main part runs the chosen way; menu: `Resolve in the dialog` (`Merge {base} into the PR branch, then pick per file`, default) and `Ask the agent to resolve`, which hands the conflict to the [PR's agent](#pr-agent): it merges the base in its own worktree, resolves, runs the checks and commits, and pushes once the person agrees. The choice stays the main action until the window reloads. Tooltip `Merge {base} into the PR branch and resolve the conflict`. Also in the PR row menu and the review modal (amber).
+- Under `✕ Conflicts with <base>`: `ui/SplitButton` `Resolve conflicts ▾` (narrow card `Resolve`). Main part runs the chosen way; menu: `Resolve in the dialog` (`Merge {base} into the PR branch, then pick per file`, default) and `Ask the agent to resolve`, which hands the conflict to the [PR's agent](#pr-agent): it merges the base in its own worktree, resolves, runs the checks and commits, and pushes once the person agrees. The choice stays the main action until the window reloads. Tooltip `Merge {base} into the PR branch and resolve the conflict`. Also in the PR row menu and the review modal (amber).
 - Mechanism (`prs:resolve-conflicts`): fresh fetch of base and head; **merge the base into the PR branch** (`git merge --no-ff origin/<base>`) — no history rewrite, no force push.
 - Where: an existing task in a worktree on the PR branch with that repo (the PR's task, a fix task, a previous conflict task); otherwise a new task `Conflict #N · <title>` in a worktree on the PR branch under the **same name** (`prReview.mode = conflicts`) so a normal push updates the PR. A same-named local branch not checked out anywhere and without commits beyond the PR is recreated at the PR head; otherwise refused (`The PR branch is checked out in another tree.`, `The local PR branch has commits that are not in the PR.`).
 - The task opens on the `Conflicts` dialog ([Merge and conflicts](git.md)). The merge commit is only the user's; push only through the normal confirmation, whose dialog says `This push updates PR #N`. A repeat click while the merge is open re-opens it.
@@ -320,11 +320,11 @@ The only review form: the `Code` tab of the [PR page](#pr-overview); the PR pane
 
 - **Files** with `Viewed`, comment counts and the summary's ⚠ / ✓ marks, grouped by [parts](#pr-chapters). In the Pull requests section they take the queue's place in the sidebar under `Queue` (back to the queue and to `Overview`) with `viewed/files`. In a task they stand left of the diff (232 px, dragged wider); a page under 1000 px turns them into a dropdown `index.tsx 4/6 ▾`. The file shown is the selected row (`--sel`), and the list scrolls it into view however it was opened: a click, ⌘+click, a link of the summary or of a comment. The first file opened is the first one not viewed.
 - **Diff** with the same `Unified` / `Side by side` / `Preview` / `Wrap lines` controls as diff tabs (task state `mode`/`wrap`). Review threads, your drafts, the agent's suggestions and the reviewer bot's findings stand on their lines ([Threads](#pr-threads)).
-- **Dock** (a row under the diff over a half-pixel `--hair`): progress `{n} of {total} viewed · {drafts}`, `{n} to go through` while the agent's suggestions wait, `Next: {part}`, `Comments · N`, `Review with an agent…` / `Agent’s chat`, `Finish review` (primary). It never scrolls away. Under 720 px it keeps the progress, glyphs with counts and `Finish review`, and the comments stand in the diff's place; a place in them leads back to the code.
+- **Dock** (a row under the diff over a half-pixel `--hair`): progress `{n} of {total} viewed · {drafts}`, `{n} to go through` while the agent's suggestions wait, `Next: {part}`, `Comments · N`, `Review with an agent` / `Agent’s chat`, `Finish review` (primary). It never scrolls away. Under 720 px it keeps the progress, glyphs with counts and `Finish review`, and the comments stand in the diff's place; a place in them leads back to the code.
 - **Comments** (the dock's button) open a column at the right: agent suggestions ✦ `Accept` / `Edit` / `Drop`, your drafts with `Go to the code`, `Edit`, `Remove`, open threads. Without suggestions it says whether the agent was asked. `Accept all` / `Drop all` in the `✦ From the agent · N to go through` heading, from two suggestions up (`.headingToggle` look). Accept all: immediate, accepted = ordinary drafts (`accepted`). Drop all: `ConfirmDialog` `Drop all suggestions?` (danger); your drafts stay. Writes go one by one through `acceptPullRequestDraft` / `removePullRequestDraft`, serialized per PR in main; the column is inactive meanwhile; failure → `Could not save the draft.`.
 - **Comment text is Markdown**, drawn as GitHub will show it: the agent's suggestion cards and `What GitHub gets` use the PR threads' `CommentText` (GFM without raw HTML, no network images). The one-line rows of your drafts show the first line as plain text, without the marks. Editing shows the raw text.
 - Empty states: no files (`No files`, `No changes`), no summary (files as one list), agent found nothing / not asked.
-- Entries: the PR panel's footer, the page's `Start review`, the PR row menu `Start review…`/`Continue review…`. A merged or closed PR shows its code without `Review with an agent…` and `Finish review`.
+- Entries: the PR panel's footer, the page's `Start review`, the PR row menu `Start review`/`Continue review`. A merged or closed PR shows its code without `Review with an agent` and `Finish review`.
 
 <a id="finish-review"></a>
 ### Finish review
@@ -369,25 +369,25 @@ A PR has one agent with one conversation. Reviews, repeated reviews, questions, 
 
 - Beside the page in the Pull requests section, 420 px at the right of all four tabs, on `--content` behind a half-pixel `--hair`. The header's `Agent` button shows and hides it (`aria-pressed`); while it is shown, the button keeps only its glyph. A page under 940 px gives the column the whole width instead.
 - Until the person shows or hides it, the column is there when the PR has an agent and the page has room. The choice holds for the window. Sending something to the agent shows it.
-- **Head**: the agent's status glyph, `Agent`, the status in words, `Review with an agent…` or, after its first review, `Review again` (both open the [launch dialog](#review-launch); hidden while it works and on a closed PR), `More` — `Files and changes of the agent` and `Start with a new agent…` — and the button that hides the column.
-- **No agent yet**: `One agent for this pull request`, one line on what it does, three starts — `Review this pull request…`, `Run the tests with two testers`, `Explain the changes` — and a field `Write to the agent…` (`↩` sends, `⇧↩` a new line).
+- **Head**: the agent's status glyph, `Agent`, the status in words, `Review with an agent` or, after its first review, `Review again` (both open the [launch dialog](#review-launch); hidden while it works and on a closed PR), `More` — `Files and changes of the agent` and `Start with a new agent` — and the button that hides the column.
+- **No agent yet**: `One agent for this pull request`, one line on what it does, three starts — `Review this pull request`, `Run the tests with two testers`, `Explain the changes` — and a field `Write to the agent` (`↩` sends, `⇧↩` a new line).
 - **The chat** is the ordinary [conversation](chat.md) with its composer. A file or a diff opened from it, and `Files and changes of the agent`, lead to the agent's full view: the task window with its files, changes and terminal. The queue stays beside it, and `PR #N` under the title leads back to the page.
-- `Start with a new agent…` asks (`Start with a new agent?`) and archives the chat with its history; comments and drafts stay in the PR.
+- `Start with a new agent` asks (`Start with a new agent?`) and archives the chat with its history; comments and drafts stay in the PR.
 - A review asked in Slack that waits for the person shows `The review waits to start` with `Start review`.
 
 <a id="review-with-agent"></a>
 ### Review with an agent
 
-- Button `Review with an agent…` (glyph `generate`) in the PR header of a task's panel, in the dock of the Code tab, in the agent's column and in the row menu. Below 300 px it reads `With an agent…`. Each opens the [launch dialog](#review-launch).
+- Button `Review with an agent` (glyph `generate`) in the PR header of a task's panel, in the dock of the Code tab, in the agent's column and in the row menu. Below 300 px it reads `With an agent`. Each opens the [launch dialog](#review-launch).
 - While the PR has an agent, the panel, the dock and the row menu show `Agent’s chat` instead, led by its status glyph (`ui/StatusIcon` 12; tooltip and accessible name = the status in words). A click opens the PR with the column; there `Review again` repeats the review.
 - **Again, in the same chat.** A repeated review names the head it reviewed last, lists the comments it left and asks to go through them first (fixed, still open, for the person to decide), then to read only what changed since ([the prompt](#review-watch)).
 
 <a id="review-launch"></a>
 - **Launch dialog** (`ui/ModalDialog`, width 560, title `Review with an agent`, note `#N · <title>`, `Esc`):
   - The instructions field on top: `PromptEditor` of the New task page on a `--tint` plate (radius 10, padding 10 12, at least 84 px, `@` for files and folders; no `/`, no attachments), placeholder `What should the reviewer look at? (optional)` (`reviewers` for a crew). Focus starts in it. Its text is a draft of this PR (`projectId · repo id · N`) kept in the renderer until the review starts or the window reloads; `Esc`, `Cancel` and a click outside keep it.
-  - Under it `@ file or folder` (11.5, `--fg3`), then the [project review notes](#review-notes) row (34 px, `--tint`, radius 9, 12.5) when the project has notes: `Project review notes · N lines` or `· REVIEW.md`, with `Edit…`.
+  - Under it `@ file or folder` (11.5, `--fg3`), then the [project review notes](#review-notes) row (34 px, `--tint`, radius 9, 12.5) when the project has notes: `Project review notes · N lines` or `· REVIEW.md`, with `Edit`.
   - A hairline, then the row `Who` (label 12 in `--fg2` in a 44-px column, captions 11.5 in `--fg3`): segments `Agent · Crew` and one `ui/Controls` `Popup`: the models (the Default agent with its tail `Default agent`) or the library crews (`Review crew · Astra · Opus`; none → the popup is disabled with `No crews`). With a crew, the caption `The PR’s agent hires them and gathers what they found`. A PR that has an agent keeps it: instead of the models stands `It is there already and remembers this pull request`. Then `Remember for reviews with an agent` (`ui/RememberCheck`) where there is something to remember.
-  - Footer: `Cancel`, `Start review` (primary; `⌘↩` from anywhere in the dialog, also with an empty field). Starting: the button shows a spinner and `Starting…`, the controls are inactive. Success closes the dialog; on the PR's page the column shows the chat, elsewhere the toast `The agent reviews PR #N` has `Open`. Failure keeps the dialog and its text, with `Could not start the review.` above the footer and `Retry` as the primary button.
+  - Footer: `Cancel`, `Start review` (primary; `⌘↩` from anywhere in the dialog, also with an empty field). Starting: the button shows a spinner and `Starting`, the controls are inactive. Success closes the dialog; on the PR's page the column shows the chat, elsewhere the toast `The agent reviews PR #N` has `Open`. Failure keeps the dialog and its text, with `Could not start the review.` above the footer and `Retry` as the primary button.
   - The choice of agent or crew starts from the last remembered one and is for this review only unless `Remember for reviews with an agent` is checked.
 - **Instructions in the prompt** (English frame, rule 12; the person's text as typed): the review prompt ends with the project notes (`Review notes of this project:` and the text, or for `REVIEW.md`: read it at the merge base with `git -C <repo> show <base>:REVIEW.md` and follow it; a missing file is no error), then `Instructions from the person for this review:` and the text. With a crew the agent passes both word for word into each reviewer's brief. Nothing is added without notes.
 - Agent comments use MCP `pr_comment` (the PR's agent only, never the reviewers it hires): drafts with ✦ in your review. At an [autonomy](autonomy.md#pr-comments) level that gives `prComments` to the agent (Full), a comment the agent is sure of goes to the PR at once ([Comments in the PR](#review-posting)); otherwise nothing reaches GitHub without you.
@@ -395,7 +395,7 @@ A PR has one agent with one conversation. Reviews, repeated reviews, questions, 
 <a id="agent-draft-thread"></a>
 ### Thread under an agent draft
 
-- On an agent draft card in the PR diff: `Reply to the agent` → field `Write to the agent…`, `Send to the agent` `⌘↩`, Esc. Under the draft body: thread of your replies and the agent's (✦) in time order; `The agent is thinking…` until it answers the last one. Comments tab shows the reply count.
+- On an agent draft card in the PR diff: `Reply to the agent` → field `Write to the agent`, `Send to the agent` `⌘↩`, Esc. Under the draft body: thread of your replies and the agent's (✦) in time order; `The agent is thinking` until it answers the last one. Comments tab shows the reply count.
 - A reply goes as an ordinary message (visible in chat) to the PR's agent (`taskId`; a draft without one → the agent the PR has now), with draft id, file, lines and text (English).
 - The agent answers with MCP `pr_comment_reply` (`id`, `body`, optional `text`): `body` becomes its reply; `text` rewrites the draft (header `updated by the agent`). Only own (`fromAgent`) drafts, only from the agent that wrote them. Only the user removes a draft. The thread never goes to GitHub.
 - The agent's chat is in the archive → `Reply to the agent` disabled: `The agent’s chat is in the archive`.
@@ -475,7 +475,7 @@ what waits for the person.
 ### Project review notes
 
 - What every review with an agent in a project gets, written once. Dialog `Review notes` (`ui/ModalDialog` 520, note = project name, `Esc`): caption `Every review with an agent in this project gets these notes.`, segments `In the project · REVIEW.md in the repo`, then either a `TextArea` (at least 96 px) or the row `REVIEW.md` with the caption `The agent reads it at the PR base.`; footer `Cancel`, `Save` (`⌘↩`). An emptied text with `In the project` removes the notes; a failed save keeps the dialog with `Could not save the review notes.`
-- Opened by `Edit…` in the launch dialog and by `Review notes…` in the project menu ([Sidebar](sidebar.md#project-menu)). Opened from the launch dialog, it stays over it and returns to it with the row updated.
+- Opened by `Edit` in the launch dialog and by `Review notes` in the project menu ([Sidebar](sidebar.md#project-menu)). Opened from the launch dialog, it stays over it and returns to it with the row updated.
 - Stored as the project's `reviewNotes` in `project.json`: `{source: 'text', text}` (≤ 16 000 characters) or `{source: 'file'}`; absent = none. Nothing is committed to the repo.
 
 <a id="review-crew"></a>
@@ -484,7 +484,7 @@ what waits for the person.
 - `Agent · Crew` segments in the [launch dialog](#review-launch). `Crew` lists the library's reviewer crews, whose agents under the foreman are all reviewers (defaults first): name + composition (`Astra · Opus`); none → `No crews`. Crews of developers are not offered here: a review writes no code. One-off choice; `Remember for …` stores it in `actionCrews` (next to `actionAgents`); `Customize per action` shows `Crew · <name>` and `Reset`. Agent and crew exclude each other.
 - Default crew `Review crew` (id `review`): Foreman + `Astra` (Codex, the newest Astra of the catalog, effort High) + `Opus` (Claude, `opus`, effort High). A model missing from the catalog shows amber.
 - The [PR's agent](#pr-agent) stays the one the person talks to: it hires the crew's reviewers in one `hire_workers` call ([Reviewers of a PR](crew.md#auto-reviewers)), each on the whole PR independently, in a worktree of its own. They report `path:line` findings, write no code and have no `pr_comment`. The agent reads the reports (`read_report`), drops duplicates and what does not hold, and leaves each finding once with `pr_comment`, ending with who found it (`— Astra, Opus`). A crew chosen for a later review joins the roles it can hire. Their briefs are [those of a PR review](crew.md#pr-review-brief).
-- Default crews can be edited in place (`Edit…` in `Settings ▸ Templates`; `Reset` returns the app's crew), so the Review crew's reviewers and models are the person's to change. They can also be deleted (`−`): hidden in `templates/builtin/hidden-crews.json`; tasks keep their snapshots; `+ ▾` ends with `Restore built-in crews`. Default agents (Foreman, Developer, Reviewer) can only be duplicated. A review action remembering a hidden crew runs with one agent ([Templates](crew-templates-and-editor.md#unshipped-crew-ids)).
+- Default crews can be edited in place (`Edit` in `Settings ▸ Templates`; `Reset` returns the app's crew), so the Review crew's reviewers and models are the person's to change. They can also be deleted (`−`): hidden in `templates/builtin/hidden-crews.json`; tasks keep their snapshots; `+ ▾` ends with `Restore built-in crews`. Default agents (Foreman, Developer, Reviewer) can only be duplicated. A review action remembering a hidden crew runs with one agent ([Templates](crew-templates-and-editor.md#unshipped-crew-ids)).
 
 <a id="hand-to-agent"></a>
 ### Reviewer feedback to the agent (own PR)
@@ -498,10 +498,10 @@ Right click, ContextMenu key or `⇧F10` on a list row → native menu built by 
 
 | PR | Items |
 | --- | --- |
-| Open | `Start review…` / `Continue review…`; `Review with an agent…` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts…` (only with a conflict and push access); on a row of the queue [`Not now` or `Bring back`](#pr-later); separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
+| Open | `Start review` / `Continue review`; `Review with an agent` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts` (only with a conflict and push access); on a row of the queue [`Not now` or `Bring back`](#pr-later); separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
 | Merged / closed | `Open on GitHub`, `Copy link`, `Copy branch name` |
 
-Conflict state comes from PR details: known → immediate; otherwise the menu waits ≤0.5 s, then omits `Resolve conflicts…`. Copy goes to the clipboard of the machine showing the menu ([Remote access](remote-access-and-mobile.md)).
+Conflict state comes from PR details: known → immediate; otherwise the menu waits ≤0.5 s, then omits `Resolve conflicts`. Copy goes to the clipboard of the machine showing the menu ([Remote access](remote-access-and-mobile.md)).
 
 <a id="pr-links"></a>
 ## PR links open in the PR panel
@@ -573,7 +573,7 @@ Read over REST via `gh api` (`@brigadir/forge` `ci-runs.ts`, defensive parsing):
 
 - `CI` in the panel header segment: runs of the picked repo (`/actions/runs`, last 30), groups `Yours` (started by the viewer) and `Others`; row across the panel (7 / 12 / 8 / 14 px): glyph, commit/PR title 13 / 17, time 11 `--fg3`; under the title `workflow #number · author` 11 `--fg3`, the branch (a 16 px mono 10.5 chip on `--accent-soft`, radius 5), duration; a running run has a step strip (3 px bars 3 px apart); a watched run shows a small filled bell.
 - Filters `Branch` and `Workflow` (default `all`): `ui/Popup` with `fit` (trigger S on `tint`, width of the text), ✓ on the chosen value.
-- `Older runs are on GitHub` only after runs were read. States: `Loading runs from GitHub…`, `Runs could not be read: the network is unavailable.`, `No runs`.
+- `Older runs are on GitHub` only after runs were read. States: `Loading runs from GitHub`, `Runs could not be read: the network is unavailable.`, `No runs`.
 - Run click → run page (same content as after-merge; title row S: back `Back to the runs` and GitHub 24 px); `The run could not be read.` + `Retry`.
 
 <a id="ci-deploys"></a>

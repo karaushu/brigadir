@@ -284,9 +284,9 @@ export type DesktopBridge = {
 		y: number | null,
 		reminder: 'none' | 'set' | 'due'
 	): Promise<import('./todo').TodoItemMenuChoice | null>;
-	/** `Move to project…`: a project id, `none`, or null when dismissed. */
+	/** `Move to project`: a project id, `none`, or null when dismissed. */
 	todoProjectMenu(id: string, x: number | null, y: number | null): Promise<string | null>;
-	/** `Move to list…`: the other lists; the chosen list's id. */
+	/** `Move to list`: the other lists; the chosen list's id. */
 	todoListPickMenu(id: string, x: number | null, y: number | null): Promise<string | null>;
 	/** spec/notifications-slack-notes-and-schedules#notes: the note's one chat — its rows, and whether the agent answers now. */
 	readNoteChat(id: string): Promise<import('./note-chat').NoteChatState>;
@@ -478,7 +478,7 @@ export type DesktopBridge = {
 	cancelGhost(key: TaskKey, id: string): Promise<void>;
 	/** spec/composer-steering-queue-and-ghost#quick-question: a quick question from a selection: a separate session of the task's provider, streamed by `onQuickAskEvent`. */
 	askQuickQuestion(key: TaskKey, request: import('./quick-ask').QuickAskRequest): Promise<void>;
-	/** A follow-up in the same quick session (`Ask more…`). */
+	/** A follow-up in the same quick session (`Ask more`). */
 	askQuickFollowUp(key: TaskKey, id: string, question: string): Promise<void>;
 	stopQuickQuestion(id: string): Promise<void>;
 	/** Closes the quick session; the answer stays in the renderer. */
@@ -964,7 +964,7 @@ export type DesktopBridge = {
 	readSlack(): Promise<import('./slack').SlackState>;
 	/** `Retry now`: reads the token again and asks Slack. */
 	retrySlack(): Promise<import('./slack').SlackState>;
-	/** `Connect` / `Replace token…`: sealed in the Keychain only after Slack accepts it. */
+	/** `Connect` / `Replace token`: sealed in the Keychain only after Slack accepts it. */
 	connectSlack(token: string): Promise<import('./slack').SlackState>;
 	moveSlackToKeychain(): Promise<import('./slack').SlackState>;
 	disconnectSlack(): Promise<import('./slack').SlackState>;
@@ -1046,7 +1046,7 @@ export type DesktopBridge = {
 	readBaseRefs(projectId: string): Promise<string[]>;
 	/** spec/projects-and-board#external-folders: the person brings a folder from outside the root for a task from the sheet; it does not join the project. `names` are the sheet's repo names, so a clash takes the parent's name. */
 	addProjectFolder(projectId: string, names: string[]): Promise<ScopeChoice | null>;
-	/** spec/projects-and-board#folders-mid-task, spec/projects-and-board#external-folders: «Add folder…» in the Repos panel of a task; the folder joins it, also while it runs. */
+	/** spec/projects-and-board#folders-mid-task, spec/projects-and-board#external-folders: «Add folder» in the Repos panel of a task; the folder joins it, also while it runs. */
 	addScopeFolder(projectId: string, taskId: string): Promise<ScopeChoice | null>;
 	/** spec/tasks#sheet-layout, spec/composer#mention-menu: file and folder search for the `@` menu while there is no task yet. */
 	searchProjectFiles(
@@ -1588,7 +1588,7 @@ export type DesktopBridge = {
 	onRemoteStatus(listener: (status: RemoteAccessStatus) => void): () => void;
 	onRemoteControl(listener: (control: RemoteControl) => void): () => void;
 	onRemoteNotice(listener: (notice: RemoteNotice) => void): () => void;
-	// The device's side (`File ▸ Connect…`), run by the main of the machine showing the window:
+	// The device's side (`File ▸ Connect`), run by the main of the machine showing the window:
 	readRemoteMachines(): Promise<PairedMachine[]>;
 	/** mDNS search while the Connect list is open; results come as `onRemoteFound`. */
 	browseRemoteMachines(on: boolean): Promise<void>;
@@ -1611,7 +1611,7 @@ export type DesktopBridge = {
 	): Promise<RemoteConnectResult>;
 	disconnectRemoteMachine(machineId: string): Promise<void>;
 	/** spec/remote-access-and-mobile#remote-button: shows the window of `machineId` when it is open; otherwise this machine's task window, with the list
-	 *  «Connect» open when `connect` (it hears `onRemoteOpen`): on that machine, or on `New machine…` for null. */
+	 *  «Connect» open when `connect` (it hears `onRemoteOpen`): on that machine, or on `New machine` for null. */
 	showRemoteWindow(machineId: string | null, connect: boolean): Promise<void>;
 	onRemoteOpen(listener: (machineId: string | null) => void): () => void;
 	readRemoteSessions(): Promise<RemoteSession[]>;
@@ -1624,7 +1624,7 @@ export type DesktopBridge = {
 	answerRemoteUi(id: number, answer: RemoteUiAnswer): Promise<void>;
 	/** The folder browser of an open choice `id`: a folder of the working machine (its home for null). */
 	listRemoteFolder(id: number, path: string | null, hidden: boolean): Promise<RemoteFsListing>;
-	/** `New folder…` in the folder browser; the new folder's path. */
+	/** `New folder` in the folder browser; the new folder's path. */
 	createRemoteFolder(id: number, parent: string, name: string): Promise<string>;
 	/** A notice's button on the device in control. */
 	actOnRemoteNotice(id: number, action: 'allow' | 'deny'): Promise<void>;

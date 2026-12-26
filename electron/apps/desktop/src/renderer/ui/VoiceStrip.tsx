@@ -77,7 +77,7 @@ export function VoiceBars({
 }
 /** spec/voice#voice-strip: the state word — Needs you (amber) wins over Muted, Muted over the other phases. */
 function stateWord(locale: Locale, live: Live): string {
-	if (live.phase === 'connecting') return t(locale, 'Connecting…');
+	if (live.phase === 'connecting') return t(locale, 'Connecting');
 	if (live.phase === 'needs') return t(locale, 'Needs you');
 	if (live.muted) return t(locale, 'Muted (microphone)');
 	if (live.phase === 'working') return t(locale, 'Working');
@@ -228,7 +228,7 @@ export function voiceProblemText(
 }
 function problemAction(locale: Locale, problem: VoiceProblem): string | null {
 	if (problem === 'microphone') return t(locale, 'Open System Settings');
-	if (problem === 'signIn') return t(locale, 'Sign in to {agent}…').replace('{agent}', 'Codex');
+	if (problem === 'signIn') return t(locale, 'Sign in to {agent}').replace('{agent}', 'Codex');
 	if (problem === 'connection') return t(locale, 'Retry');
 	return null;
 }

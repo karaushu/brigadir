@@ -82,7 +82,7 @@ const label = (agent: LiveAgent): MessageKey =>
 					: agent.status === 'interrupted'
 						? 'Interrupted'
 						: agent.status === 'preparing'
-							? 'Preparing…'
+							? 'Preparing'
 							: agent.status === 'queued'
 								? 'Queued'
 								: 'Waiting for a prompt';
@@ -505,7 +505,7 @@ function AgentsPopup({
 						setConfirm(menu);
 						setConfirmFocus((value) => value + 1);
 					}}>
-					{t(locale, 'Kill process…')}
+					{t(locale, 'Kill process')}
 				</MenuItem>
 			</MenuPopover>
 		</dialog>

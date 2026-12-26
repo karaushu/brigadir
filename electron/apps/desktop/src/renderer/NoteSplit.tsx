@@ -105,7 +105,7 @@ export function NoteSplitDialog({
 				)
 			}>
 			{!split ? (
-				<div role="status" aria-label={t(locale, 'Reading the note…')}>
+				<div role="status" aria-label={t(locale, 'Reading the note')}>
 					<SkeletonRows count={4} height={53} />
 				</div>
 			) : split.kind === 'tasks' ? (

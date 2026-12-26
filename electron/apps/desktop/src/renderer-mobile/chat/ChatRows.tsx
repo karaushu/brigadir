@@ -331,9 +331,7 @@ export function renderChatRow(row: ChatRow, locale: Locale, actions: ChatActions
 			return (
 				<div className={s.user} data-user-message data-held={row.waiting || undefined}>
 					{promptDisplayText(row.text, row.attachments ?? [])}
-					{row.waiting && (
-						<small className={s.held}>{t(locale, 'Sending at the next step…')}</small>
-					)}
+					{row.waiting && <small className={s.held}>{t(locale, 'Sending at the next step')}</small>}
 				</div>
 			);
 		case 'markdown':

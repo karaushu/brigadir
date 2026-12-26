@@ -197,7 +197,7 @@ export function SlackSettings({
 					? t(locale, 'The bot token is no longer valid')
 					: state.state === 'down'
 						? t(locale, 'Slack is unreachable')
-						: t(locale, 'Checking…');
+						: t(locale, 'Checking');
 		const detail =
 			state.state === 'token'
 				? `${state.error} · ${t(locale, 'messages are not sent')}`
@@ -210,7 +210,7 @@ export function SlackSettings({
 		const action =
 			state.state === 'token' ? (
 				<Button size="m" appearance="primary" onClick={() => setReplacing(true)}>
-					{t(locale, 'Replace token…')}
+					{t(locale, 'Replace token')}
 				</Button>
 			) : state.state === 'down' ? (
 				<Button size="m" onClick={() => void run(() => window.brigadir.retrySlack())}>
@@ -229,7 +229,7 @@ export function SlackSettings({
 						</Button>
 					)}
 					<Button size="m" onClick={() => setReplacing(true)}>
-						{t(locale, 'Replace token…')}
+						{t(locale, 'Replace token')}
 					</Button>
 				</>
 			);
@@ -469,7 +469,7 @@ function MentionsSection({
 			: listen.state === 'on'
 				? t(locale, 'Listening for mentions')
 				: listen.state === 'connecting'
-					? t(locale, 'Connecting…')
+					? t(locale, 'Connecting')
 					: listen.state === 'down'
 						? t(locale, 'Slack is unreachable')
 						: listen.state === 'token'
@@ -707,7 +707,7 @@ function AgentRow({
 
 /**
  * spec/todo-and-slack-inbox#slack-inbox-source: `Your account` — the person's own token (`xoxp-…`) of the Slack section: `Connect`, then who it is with
- * `Replace token…` and `Disconnect`, like the bot's; and `Count @here and @channel`.
+ * `Replace token` and `Disconnect`, like the bot's; and `Count @here and @channel`.
  */
 function AccountSection({
 	locale,
@@ -809,7 +809,7 @@ function AccountSection({
 									? `${account.user}${account.team ? ` · ${account.team}` : ''}`
 									: account.state === 'token'
 										? t(locale, 'Slack refused the token · {code}').replace('{code}', account.error)
-										: t(locale, 'Checking…')}
+										: t(locale, 'Checking')}
 							</span>
 						</span>
 						{account.state !== 'checking' && (
@@ -821,7 +821,7 @@ function AccountSection({
 									{t(locale, 'Disconnect')}
 								</Button>
 								<Button size="m" onClick={() => setReplacing(true)}>
-									{t(locale, 'Replace token…')}
+									{t(locale, 'Replace token')}
 								</Button>
 							</>
 						)}

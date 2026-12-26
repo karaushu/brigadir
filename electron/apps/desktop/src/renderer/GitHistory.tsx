@@ -347,7 +347,7 @@ export function GitHistory({
 						disabled={Boolean(mergeReason)}
 						title={mergeReason ?? undefined}
 						onClick={() => setDialog(true)}>
-						{t(locale, 'Merge…')}
+						{t(locale, 'Merge')}
 					</Button>,
 					actions
 				)}
@@ -425,7 +425,7 @@ export function GitHistory({
 					<>
 						<p className={styles.meta} role={answered ? undefined : 'status'}>
 							{!answered ? (
-								t(locale, 'Searching…')
+								t(locale, 'Searching')
 							) : historyPath ? (
 								fileCommitCount(locale, page.commits.length, page.truncated)
 							) : (

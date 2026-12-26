@@ -427,7 +427,7 @@ export function MergedChecks({
 			</div>
 			{!ci.runs && !ci.error && (
 				<LoadingPlaceholder
-					label={t(locale, 'Reading runs from GitHub…')}
+					label={t(locale, 'Reading runs from GitHub')}
 					rows={2}
 					height={RUN_ROW}
 				/>
@@ -619,7 +619,7 @@ export function CIListView({
 			<div className={styles.list} role="list" aria-label={t(locale, 'Workflow runs')}>
 				{!ci.runs && !ci.error && (
 					<LoadingPlaceholder
-						label={t(locale, 'Reading runs from GitHub…')}
+						label={t(locale, 'Reading runs from GitHub')}
 						rows={5}
 						height={RUN_ROW}
 					/>
@@ -705,7 +705,7 @@ function CIRunView({
 				</div>
 			)}
 			{!detail && !error && (
-				<LoadingPlaceholder label={t(locale, 'Reading runs from GitHub…')} rows={4} height={28} />
+				<LoadingPlaceholder label={t(locale, 'Reading runs from GitHub')} rows={4} height={28} />
 			)}
 			{detail && (
 				<RunBlock task={task} locale={locale} scopeId={scopeId} detail={detail} onCIFix={onCIFix} />

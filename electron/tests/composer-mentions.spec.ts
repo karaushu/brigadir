@@ -212,7 +212,7 @@ test('composer @ menu has tabs, picks become pills in the text and reach the age
 			'true'
 		);
 		// spec/appearance#loading: rows of a skeleton stand for the results; the status keeps its name for screen readers.
-		await expect(mention.getByRole('status')).toHaveAccessibleName('Searching…');
+		await expect(mention.getByRole('status')).toHaveAccessibleName('Searching');
 		expect(await editorText(message)).toBe('do a @');
 		await expect(message).toBeFocused();
 		await expect

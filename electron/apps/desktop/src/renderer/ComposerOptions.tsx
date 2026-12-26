@@ -55,7 +55,7 @@ const ModelGlyph = ({ provider, size }: { provider: AgentProvider | undefined; s
 export type CapsuleModelGroup = {
 	provider: AgentProvider;
 	name: string;
-	/** Null while the provider's catalog loads: the group says «Loading…». */ choices:
+	/** Null while the provider's catalog loads: the group says «Loading». */ choices:
 		{ value: string; name: string; description: string | null }[] | null;
 	/** The model the task runs, marked `task`. */ task: string | null;
 	/** A used-up subscription limit, «Limit · 48 min»: the group reads dimmed. */ limit:
@@ -592,7 +592,7 @@ function Choices({
 	);
 }
 /** spec/composer-steering-queue-and-ghost#quick-question: one `Model` section, the models grouped by provider with its glyph,
- *  `task` beside the task's model, a used-up limit as the amber chip on a dimmed group, «Loading…» while a catalog loads. */
+ *  `task` beside the task's model, a used-up limit as the amber chip on a dimmed group, «Loading» while a catalog loads. */
 export function ModelGroups({
 	models,
 	section,

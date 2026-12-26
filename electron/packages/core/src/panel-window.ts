@@ -132,7 +132,7 @@ const panelActionPayloads = {
 	compose: { text: long, focus: bool, immediate: bool, name: orNull(long), after: orNull(long) },
 	/** `Start review` of a pull request: the review modal of the main window. */
 	openReview: { ref: isPRRefKey },
-	/** `Review with an agent…` of a pull request: the launch dialog of the main window. */
+	/** `Review with an agent` of a pull request: the launch dialog of the main window. */
 	reviewLaunch: {
 		ref: isPRRefKey,
 		title: long,

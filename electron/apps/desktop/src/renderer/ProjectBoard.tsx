@@ -24,7 +24,7 @@ const statuses: Record<AgentTask['status'], MessageKey> = {
 	backlog: 'Not started',
 	'rate-limited': 'Rate limited',
 	queued: 'Queued',
-	preparing: 'Preparing…',
+	preparing: 'Preparing',
 	working: 'Working',
 	'needs-you': 'Needs you',
 	done: 'Turn completed',

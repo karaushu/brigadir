@@ -24,7 +24,7 @@ import { Glyph } from './ui/Glyph';
 export function ReminderChip({
 	locale,
 	item,
-	hint = 'Edit Reminder…',
+	hint = 'Edit Reminder',
 	onOpen,
 }: {
 	locale: Locale;

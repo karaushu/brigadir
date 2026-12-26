@@ -275,7 +275,7 @@ Each child is described as `` `Name` (when to use: …; Provider · model · eff
 <a id="crew-editor"></a>
 ## Crew editor
 
-`CrewEditor` (`apps/desktop/src/renderer/CrewEditor.tsx`) is a modal dialog. The agents are a column of cards with connectors on the left. The inspector for the selected node is on the right. It opens from **Set up…** on the launch sheet (as a one-off crew, mounted over the sheet so the sheet's draft is kept), from **Edit…** in Settings ▸ Templates, and for the crew of a running foreman (see [Crew](crew.md)).
+`CrewEditor` (`apps/desktop/src/renderer/CrewEditor.tsx`) is a modal dialog. The agents are a column of cards with connectors on the left. The inspector for the selected node is on the right. It opens from **Set up** on the launch sheet (as a one-off crew, mounted over the sheet so the sheet's draft is kept), from **Edit** in Settings ▸ Templates, and for the crew of a running foreman (see [Crew](crew.md)).
 
 <a id="editor-header-footer"></a>
 ### Header and footer
@@ -303,7 +303,7 @@ Each child is described as `` `Name` (when to use: …; Provider · model · eff
 | Hint | "Drag an agent onto an agent to add a check." |
 | Selection | The first agent is selected when the editor opens. Clicking empty canvas clears the selection, and the inspector then shows "Select an agent in the tree". |
 
-**Add agent popup** (opened from `+ Add agent`, the node `+` or the Subordinates `+`; titled "Agent templates"): first the built-ins in the library's order (Developer, Senior developer, Tester, Technical writer, Reviewer, Designer, Security reviewer), then Foreman with the tail "For a branch", each with its provider glyph. Then the person's own templates, with the pencil glyph and the model as the tail. Then **Empty agent…**. The popup does not use the words "built-in" or "own"; the pencil glyph marks the difference. Picking an item adds the node at once under a unique name (`Developer`, `Developer 2`, …), selects it and focuses the inspector's name field with the text selected, so the node can be renamed straight away. Pressing Esc while the name is empty removes that new node.
+**Add agent popup** (opened from `+ Add agent`, the node `+` or the Subordinates `+`; titled "Agent templates"): first the built-ins in the library's order (Developer, Senior developer, Tester, Technical writer, Reviewer, Designer, Security reviewer), then Foreman with the tail "For a branch", each with its provider glyph. Then the person's own templates, with the pencil glyph and the model as the tail. Then **Empty agent**. The popup does not use the words "built-in" or "own"; the pencil glyph marks the difference. Picking an item adds the node at once under a unique name (`Developer`, `Developer 2`, …), selects it and focuses the inspector's name field with the text selected, so the node can be renamed straight away. Pressing Esc while the name is empty removes that new node.
 
 **Checks by drag.** Drag a reviewer onto a developer, or a developer onto a reviewer, among the children of one parent. While dragging over a valid target, a preview edge is drawn in the resulting direction: the same amber dashed line at 45 % opacity. An impossible pair gets no preview, and dropping it shows an error. A pair under different leads shows "Could not add the check: the agents are under different leads." To remove an edge, use the × on the middle of its line (visible on hover) or the × on the checker's chip in **Checked by**.
 
@@ -315,7 +315,7 @@ The inspector is 400 px wide, its parts 16 px apart: the node's [tile](appearanc
 | Row | Behaviour |
 | --- | --- |
 | Name | Editable title (weight 600, ≤ 80 chars). |
-| Role | The agent template popup (non-foreman templates only): built-ins first with an empty glyph slot so the names align, then own templates with the pencil glyph, then **Empty agent…**. The current value has a ✓ (`PopupMarks`); a closed popup on a built-in shows the name only. Changing the template changes only what the node has not overridden. For a lead or the root the popup is locked to **Foreman**; a lead also shows the hint `has subordinates`. |
+| Role | The agent template popup (non-foreman templates only): built-ins first with an empty glyph slot so the names align, then own templates with the pencil glyph, then **Empty agent**. The current value has a ✓ (`PopupMarks`); a closed popup on a built-in shows the name only. Changing the template changes only what the node has not overridden. For a lead or the root the popup is locked to **Foreman**; a lead also shows the hint `has subordinates`. |
 | Provider | `Claude` \| `Codex` segments. If the node picks a provider other than the template's, that is its own override (hint `own`), and the node's choices are cleared. |
 | Model, Effort, Mode | The same catalog-driven popups as the composer and the launch sheet. The effort list belongs to the node's chosen model, and changing the model drops an effort that model lacks. Values inherited from the template are shown as they are; a node override has the hint `own`. If the provider catalog is not known yet, the template's `choiceNames` are shown dimmed with "the catalog appears after the first launch". |
 | Zone | Mono field, comma-separated paths. The placeholder is `parent zone` under a lead or when the parent has a zone, else `whole project · name folders`. |
@@ -354,15 +354,15 @@ All of these are pure functions in `crew-edit.ts`. Each returns a new template.
 <a id="template-library"></a>
 ## Role library
 
-Roles and crews are **global, not per project**. Repository-specific knowledge ("always require tests here") belongs in `CLAUDE.md`, which every worker inherits, and a role does not depend on the repository. The library is the **Templates** tab of Settings (`TemplatesSettings.tsx`). The app menu item **Templates…** opens that tab. The tab's layout is in [Settings, modules and onboarding](settings-modules-and-onboarding.md).
+Roles and crews are **global, not per project**. Repository-specific knowledge ("always require tests here") belongs in `CLAUDE.md`, which every worker inherits, and a role does not depend on the repository. The library is the **Templates** tab of Settings (`TemplatesSettings.tsx`). The app menu item **Templates** opens that tab. The tab's layout is in [Settings, modules and onboarding](settings-modules-and-onboarding.md).
 
 <a id="library-list"></a>
 ### List and actions
 
 - The list is master-detail in two groups, **Roles** and **Crews**, in a 320 px column behind a half-pixel `--hair`; group captions 12 / 600 `--fg3` with the count. The form beside it is 16 px in, its parts 14 apart: the head (the 34 px [tile](appearance.md#status-tile), the name 15 / 600, `built-in` under it), the buttons on their own line, `Name` and `When to use` as fields under their names, then the parts of the [settings form](appearance.md#settings-form). Built-ins come first, Foreman among them, then own roles sorted by name, each with the pencil glyph. Roles and crews are cards ([Role cards](#agent-cards)); a crew's has the names of its agents as the second line and the agent count, with the levels when there is more than one, as the third.
-- The list footer has only `+ ▾` and `−`. The `+ ▾` menu offers **New role** (developer rights, no When to use, no instructions), **New crew** (the [starter tree](#builtin-templates)), a separator, **Import…**, and **Restore built-in crews** while any built-in crew is hidden.
+- The list footer has only `+ ▾` and `−`. The `+ ▾` menu offers **New role** (developer rights, no When to use, no instructions), **New crew** (the [starter tree](#builtin-templates)), a separator, **Import**, and **Restore built-in crews** while any built-in crew is hidden.
 - `−` deletes an own role or crew, or hides a built-in crew. It is disabled for built-in roles.
-- Detail header: **Reset** (only on a customized built-in role or an edited built-in crew), **Duplicate** (adds ` 2` to the name), **Edit…** (crews, built-in ones included; disabled while the crew has issues) and **Export…**. A built-in template reads `built-in` under its name.
+- Detail header: **Reset** (only on a customized built-in role or an edited built-in crew), **Duplicate** (adds ` 2` to the name), **Edit** (crews, built-in ones included; disabled while the crew has issues) and **Export**. A built-in template reads `built-in` under its name.
 - **Role detail**, the editor of one role: Name, **When to use** (one line, ≤ 240 chars, line breaks become spaces, placeholder "One line, in English."; a built-in's is the app's line in the interface language, read-only like its name), Provider (a provider turned off in Settings ▸ Agents is disabled unless the role already uses it; changing the provider clears the choices), Model, Effort, Mode, **Rights ▸ Checker** (switch between `developer` and `reviewer`; caption "Reads reports and changes, submits reviews, and approves work. Writes no code."; not shown for a foreman), and **Instructions** (caption "Agent role, in English", placeholder `Optional`). Above the field, a collapsed read-only block shows the [rules of the rights](#rights) the agent gets before the role's instructions: `Rules of every developer` or `Rules of every checker` (`· read-only`), in English as the agent reads them; it follows the Checker switch at once. A foreman has no such block, since its rules are the foreman brief. A built-in with no instructions of its own (Developer, Reviewer) shows the block alone; Foreman has no Instructions block.
 - <a id="provider-off"></a>**A role whose provider is off** in Settings ▸ Agents: its card ends with `{provider} is off` in the warning colour, and its detail shows the same line under Provider. Auto does not hire it ([Roles to hire from](crew.md#auto-roles)).
 
@@ -401,8 +401,8 @@ Every role in the list is a `ui/OptionCard` card without the radio mark in its l
 - Read rules: a file name must equal its `template.id`; symlinks, non-files and reserved built-in ids in `templates/agents` and `templates/crews` are reported as `issues` and skipped. Edits of built-ins live only in `templates/builtin/`. A crew that fails `crewIssues` against the current agent library is reported as an issue too.
 - Deleting a role leaves crews that reference it invalid (listed as issues) until they are edited. Tasks keep their snapshots.
 - `saveCrew` re-validates the crew against the library before writing. A crew with `builtin: true` and a built-in crew id is written as that crew's edit; any other use of a reserved id is refused.
-- **Export…** uses the system save dialog and writes `<name>.json` (`/`, `:` and `\` replaced with `-`) with the document, indented by 2 spaces.
-- **Import…** uses the system open dialog. The file must be at most 2,000,000 chars and a valid role or crew document of either version ([Documents and older files](#schema)); it is validated before anything is written, and `builtin` is forced to `false`. Under remote access, both dialogs run on the device (see [Remote access and mobile](remote-access-and-mobile.md)).
+- **Export** uses the system save dialog and writes `<name>.json` (`/`, `:` and `\` replaced with `-`) with the document, indented by 2 spaces.
+- **Import** uses the system open dialog. The file must be at most 2,000,000 chars and a valid role or crew document of either version ([Documents and older files](#schema)); it is validated before anything is written, and `builtin` is forced to `false`. Under remote access, both dialogs run on the device (see [Remote access and mobile](remote-access-and-mobile.md)).
 - IPC: `templates:read`, `templates:save-agent`, `templates:save-crew`, `templates:delete` (`kind`, `id`), `templates:restore-crews`, `templates:export`, `templates:import`, `templates:catalog`. Every write returns the fresh `CrewLibrary` (`agents`, `crews`, `issues`, `hiddenCrews`).
 
 <a id="launch"></a>
@@ -411,7 +411,7 @@ Every role in the list is a `ui/OptionCard` card without the radio mark in its l
 The launch sheet's crew row and roster are described in [Tasks](tasks.md). The parts that belong to this contract:
 
 - `CrewLaunch` sent with `task:create` is one of `{ auto: true }`, `{ templateId }` or `{ template }` (a one-off crew). For `{ auto: true }` on GUI, main stores `task.auto` (the roles snapshot and the part budget, [Auto](crew.md#auto-roles)) and no crew. For a crew it reads the library, checks `crewIssues` and resolves the crew. The choice is not remembered.
-- The crew popup lists `Auto`, then under `Crews` the built-in crews and the own crews in one column of names; the selected item has a ✓. Under a crew, **Set up…** opens the editor as a one-off crew.
+- The crew popup lists `Auto`, then under `Crews` the built-in crews and the own crews in one column of names; the selected item has a ✓. Under a crew, **Set up** opens the editor as a one-off crew.
 - The roster on the sheet shows the foreman, then each child by name with its provider glyph and `(+N)` on a lead; the model is in the tooltip. Unavailable models are shown in amber (see [Choices at launch](#launch-check)).
 
 <a id="after-launch"></a>

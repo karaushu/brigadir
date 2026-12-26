@@ -97,7 +97,7 @@ export function editorMenuItems(
 			? []
 			: [
 					item('script-run', 'Run script', state.script),
-					item('script-command', 'Add to commands…', state.script),
+					item('script-command', 'Add to commands', state.script),
 					null,
 				]),
 		// spec/composer-steering-queue-and-ghost#quick-question: the quick question about these lines, above the comment.

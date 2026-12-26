@@ -301,7 +301,7 @@ export function CrewEditor({
 			<MenuItem
 				icon={<span className={styles.menuSpace} />}
 				onSelect={() => addAgent(parentId, null)}>
-				{t(locale, 'Empty agent…')}
+				{t(locale, 'Empty agent')}
 			</MenuItem>
 		</>
 	);
@@ -871,7 +871,7 @@ export function CrewEditor({
 													})),
 												{
 													value: '',
-													label: t(locale, 'Empty agent…'),
+													label: t(locale, 'Empty agent'),
 													icon: <span className={styles.glyphSlot} />,
 												},
 											]}

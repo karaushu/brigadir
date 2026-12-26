@@ -57,7 +57,7 @@ export function cliUpdateLabel(
 	status: CliUpdateStatus,
 	now = new Date()
 ): { text: string; warning: boolean } {
-	if (status.running) return { text: t(locale, 'Checking…'), warning: false };
+	if (status.running) return { text: t(locale, 'Checking'), warning: false };
 	if (!status.checkedAt) return { text: t(locale, 'Not checked yet'), warning: false };
 	const when = checkedTime(locale, status.checkedAt, now),
 		failed = status.results.filter((result) => result.outcome === 'failed');

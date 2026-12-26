@@ -66,7 +66,7 @@ it('gives each waiting task the button that answers it (spec/coordinator#coordin
 	expect(button(show({ needsYou: [task('b', { status: 'needs-you' })] }, {}, { b: plan }))).toBe(
 		'View plan'
 	);
-	expect(button(show({ needsYou: [task('a')] }, { a: pr(4, 'ready') }))).toBe('Merge…');
+	expect(button(show({ needsYou: [task('a')] }, { a: pr(4, 'ready') }))).toBe('Merge');
 	expect(button(show({ needsYou: [task('a')] }, { a: pr(4, 'failed') }))).toBe('Open PR');
 	expect(button(show({ needsYou: [task('a', { status: 'needs-you' })] }))).toBe('Open task');
 });

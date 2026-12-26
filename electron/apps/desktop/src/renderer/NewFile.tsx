@@ -17,7 +17,7 @@ const reasons: Record<'outside' | 'reserved', MessageKey> = {
 	reserved: 'Not inside .git or .brigadir',
 };
 /**
- * spec/editor#new-file: «New file…» — one path field relative to the task's root, prefilled with the folder the person is in. Enter
+ * spec/editor#new-file: «New file» — one path field relative to the task's root, prefilled with the folder the person is in. Enter
  * creates the file and its missing folders and opens it; a file already there offers «Open» instead.
  */
 export function NewFilePopover({

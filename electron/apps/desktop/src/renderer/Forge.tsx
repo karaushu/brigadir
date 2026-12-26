@@ -722,7 +722,7 @@ function ForgeDialog({
 									title={t(locale, 'Generate the title and description')}
 									label={t(
 										locale,
-										generating ? 'Generating…' : generationError ? 'Generate again' : 'Generate'
+										generating ? 'Generating' : generationError ? 'Generate again' : 'Generate'
 									)}
 									onClick={() => {
 										void generate();
@@ -931,7 +931,7 @@ function ForgeDialog({
 								void submit();
 							}}>
 							{action === 'pr' && <Glyph name="pr-branch" size={11} />}{' '}
-							{t(locale, busy ? 'Working…' : action === 'push' ? 'Push' : 'Create PR')}
+							{t(locale, busy ? 'Working (action)' : action === 'push' ? 'Push' : 'Create PR')}
 						</Button>
 					</>
 				)}

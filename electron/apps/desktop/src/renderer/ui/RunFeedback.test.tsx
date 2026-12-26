@@ -28,7 +28,7 @@ it('offers to delete only a message that is still in Slack', () => {
 });
 // spec/bots#not-right
 it('takes a correction for a finished run only', () => {
-	expect(show()).toContain('Not right…');
-	expect(show(task)).toContain('Not right…');
+	expect(show()).toContain('Not right');
+	expect(show(task)).toContain('Not right');
 	expect(show({ ...sent, outcome: 'Approval required' })).toBe('');
 });

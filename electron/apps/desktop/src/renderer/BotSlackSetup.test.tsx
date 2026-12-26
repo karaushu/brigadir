@@ -35,9 +35,9 @@ it('keeps secrets out of the window and shows only the state of a check', () => 
 	expect(bot).toContain('data-brigadir-card="secret"');
 	expect(bot).toContain('Paste and connect');
 	expect(bot).not.toContain('<input');
-	expect(render({ step: 'bot' }, { checking: true })).toContain('Checking the token…');
+	expect(render({ step: 'bot' }, { checking: true })).toContain('Checking the token');
 	expect(render({ step: 'app' }, { issue: 'unreachable' })).toContain('Retry now');
-	expect(render({ step: 'app' }, { issue: 'refused' })).toContain('Replace token…');
+	expect(render({ step: 'app' }, { issue: 'refused' })).toContain('Replace token');
 	expect(render({ step: 'bot' }, { issue: 'duplicate', conflict: 'Docs' })).toContain(
 		'This Slack app is connected to Docs.'
 	);

@@ -381,7 +381,7 @@ export function isTrigger(v: unknown): v is Trigger {
 			!f.project &&
 			(isNotionId(f.database) || (!f.database && v.paused)) &&
 			!!f.filterProperty === !!f.value &&
-			(v.event !== 'Status changed to…' || (!!f.status && !!f.property)) &&
+			(v.event !== 'Status changed to' || (!!f.status && !!f.property)) &&
 			(v.event !== 'Property changed' || !!f.property) &&
 			(v.event !== 'Assigned to me' || !!f.assignee)
 		);
@@ -394,7 +394,7 @@ export function isTrigger(v: unknown): v is Trigger {
 	if (v.listensTo === 'slack')
 		return (
 			slackTriggerEvents.some((x) => x === v.event) &&
-			(v.event === 'Message contains…') === !!f.phrase &&
+			(v.event === 'Message contains') === !!f.phrase &&
 			(!f.emoji || v.event === 'Reaction added')
 		);
 	if (v.listensTo === 'brigadir')
@@ -595,7 +595,7 @@ export function triggerOverlap(a: Trigger, b: Trigger) {
 export function triggerWhen(locale: Locale, v: Trigger, bot?: string) {
 	if (v.event === 'Assigned to {bot}')
 		return t(locale, v.event).replace('{bot}', v.filters.assignee ?? bot ?? v.name);
-	if (v.event === 'Status changed to…' && v.filters.status)
+	if (v.event === 'Status changed to' && v.filters.status)
 		return t(locale, v.event).replace('…', ' ' + v.filters.status);
 	if (v.watch?.kind === 'ci') return t(locale, 'CI passed or failed');
 	return v.timing

@@ -104,7 +104,7 @@ export type Actions = {
 				choice: ReviewChoice
 		  ) => Promise<boolean>)
 		| undefined;
-	/** spec/appearance#evolution-redesign: «Resolve conflicts…» of a list row — the «Merging» card's way, in the dialog. */
+	/** spec/appearance#evolution-redesign: «Resolve conflicts» of a list row — the «Merging» card's way, in the dialog. */
 	onResolveConflicts?: ((ref: Ref) => void) | undefined;
 	onOpenFile?: ((ref: Ref, path: string, line: number | null) => void) | undefined;
 	onOpenCommit?: ((ref: Ref, sha: string) => void) | undefined;
@@ -728,7 +728,7 @@ function PRListView({
 			) : (
 				<div className={styles.list} role="list" aria-label={t(locale, 'Pull requests')}>
 					{!data && context?.loading && (
-						<LoadingPlaceholder label={t(locale, 'Reading PRs from GitHub…')} />
+						<LoadingPlaceholder label={t(locale, 'Reading PRs from GitHub')} />
 					)}
 					{(context?.error || errors.length > 0) && (
 						<div className={styles.error} role="alert">
@@ -1090,7 +1090,7 @@ function PRDetailView({
 					</div>
 				)}
 				{!detail && !error && (
-					<LoadingPlaceholder label={t(locale, 'Reading the PR from GitHub…')} />
+					<LoadingPlaceholder label={t(locale, 'Reading the PR from GitHub')} />
 				)}
 				{detail && prTab === 'comments' && (
 					<>
@@ -1196,7 +1196,7 @@ function PRDetailView({
 										{saving && (
 											<span className={styles.saving} role="status">
 												{' '}
-												· {t(locale, 'saving…')}
+												· {t(locale, 'saving')}
 											</span>
 										)}
 									</span>
@@ -1374,7 +1374,7 @@ export function PRFileRow({
 				data-opening={opening || undefined}
 				data-pr-file={file.path}
 				data-pr-step
-				title={opening ? `${t(locale, 'Opening…')} · ${file.path}` : file.path}
+				title={opening ? `${t(locale, 'Opening')} · ${file.path}` : file.path}
 				onKeyDown={onKeyDown}
 				onClick={open}>
 				<span className={styles.path}>
@@ -1382,7 +1382,7 @@ export function PRFileRow({
 					<small>{slash > 0 ? file.path.slice(0, slash) : projectName}</small>
 				</span>
 				{opening && (
-					<span className={styles.opening} role="status" aria-label={t(locale, 'Opening…')}>
+					<span className={styles.opening} role="status" aria-label={t(locale, 'Opening')}>
 						<Spinner />
 					</span>
 				)}
@@ -1410,7 +1410,7 @@ export function PRFileRow({
 					data-saving={saving || undefined}
 					data-failed={failed || undefined}
 					aria-busy={pending || undefined}
-					title={saving ? t(locale, 'Saving…') : t(locale, file.viewed ? 'Viewed' : 'Not viewed')}
+					title={saving ? t(locale, 'Saving') : t(locale, file.viewed ? 'Viewed' : 'Not viewed')}
 					onChange={view}
 				/>
 			</label>
@@ -1629,9 +1629,9 @@ function OwnFooter({
 	);
 }
 /**
- * spec/pull-requests-and-ci#review-with-agent: `Review with an agent…` opens the launch dialog (spec/pull-requests-and-ci#review-launch). A PR that has its
+ * spec/pull-requests-and-ci#review-with-agent: `Review with an agent` opens the launch dialog (spec/pull-requests-and-ci#review-launch). A PR that has its
  * agent gets the way to its chat instead, led by the agent's status; beside the chat itself (no `onOpenReview`) there is nothing to
- * show. Below 300 px it reads `With an agent…`; the name stays whole for VoiceOver.
+ * show. Below 300 px it reads `With an agent`; the name stays whole for VoiceOver.
  */
 export function AgentReviewButton({
 	locale,
@@ -1684,15 +1684,15 @@ export function AgentReviewButton({
 	const launch = () => openReviewLaunch({ projectId, scopeId, number, title, action, start: run });
 	if (iconOnly)
 		return (
-			<IconButton data-agent-review label={t(locale, 'Review with an agent…')} onClick={launch}>
+			<IconButton data-agent-review label={t(locale, 'Review with an agent')} onClick={launch}>
 				<Glyph name="generate" size={12} />
 			</IconButton>
 		);
 	return (
-		<Button data-agent-review aria-label={t(locale, 'Review with an agent…')} onClick={launch}>
+		<Button data-agent-review aria-label={t(locale, 'Review with an agent')} onClick={launch}>
 			<Glyph name="generate" size={11} />
-			<span className={styles.wide}>{t(locale, 'Review with an agent…')}</span>
-			<span className={styles.narrow}>{t(locale, 'With an agent…')}</span>
+			<span className={styles.wide}>{t(locale, 'Review with an agent')}</span>
+			<span className={styles.narrow}>{t(locale, 'With an agent')}</span>
 		</Button>
 	);
 }

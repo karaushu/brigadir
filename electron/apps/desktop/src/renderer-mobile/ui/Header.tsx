@@ -1,6 +1,6 @@
 /**
  * spec/remote-access-and-mobile#phone-app: the home header's two chips — the machine (its name and the link's dot, «slow»,
- * «connecting…», «unavailable») and the subscription quota (one window per provider, % left; < 25 % amber, 0 % red).
+ * «connecting», «unavailable») and the subscription quota (one window per provider, % left; < 25 % amber, 0 % red).
  * Each is a 44 target; the pill drawn inside it is 30 high.
  */
 import {
@@ -33,7 +33,7 @@ export function MachineChip({
 		link === 'slow'
 			? t(locale, 'slow')
 			: link === 'connecting'
-				? t(locale, 'connecting…')
+				? t(locale, 'connecting')
 				: link === 'off'
 					? t(locale, 'unavailable (machine)')
 					: null;

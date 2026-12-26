@@ -887,7 +887,7 @@ export function MergeView({
 						<Banner
 							className={styles.banner}
 							tone="working"
-							title={t(locale, '{agent} is resolving {file}…')
+							title={t(locale, '{agent} is resolving {file}')
 								.replace('{agent}', agent)
 								.replace('{file}', name)}
 							note={t(locale, 'The result is read-only until the agent is done.')}

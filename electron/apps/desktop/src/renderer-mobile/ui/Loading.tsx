@@ -36,7 +36,7 @@ export function Loading({
 		<div
 			className={s.loading}
 			role="status"
-			aria-label={label ?? t(locale, 'Loading…')}
+			aria-label={label ?? t(locale, 'Loading')}
 			data-loading>
 			{shown && (
 				<>

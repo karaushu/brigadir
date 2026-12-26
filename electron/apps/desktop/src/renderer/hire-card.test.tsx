@@ -324,8 +324,8 @@ describe('the model question card (spec/chat-turns-plans-and-questions#model-car
 				/>
 			)
 		);
-	it('shows loading, the models, and with none only `Keep` and `Settings…`', () => {
-		expect(card(null)).toContain('Loading models…');
+	it('shows loading, the models, and with none only `Keep` and `Settings`', () => {
+		expect(card(null)).toContain('Loading models');
 		const listed = card([
 			{
 				label: 'Codex',
@@ -362,7 +362,7 @@ describe('the model question card (spec/chat-turns-plans-and-questions#model-car
 		expect(html).toMatch(/data-glyph="openai"[^]*Codex/);
 		const none = card([{ label: 'Codex', rows: [] }]);
 		expect(none).toContain('No other models.');
-		expect(none).toContain('Settings…');
+		expect(none).toContain('Settings');
 		expect(none).not.toContain('Use this model');
 		// With nothing else to choose, `Keep {role}` is the primary answer.
 		expect(html.match(/<button[^>]*>Keep Developer/)?.[0]).not.toContain(
@@ -415,7 +415,7 @@ describe('the model question card (spec/chat-turns-plans-and-questions#model-car
 				locale="en"
 			/>
 		);
-		expect(text(partial)).toMatch(/Opus 5\.5[^]*Codex[^]*Loading models…[^]*Save as role/);
+		expect(text(partial)).toMatch(/Opus 5\.5[^]*Codex[^]*Loading models[^]*Save as role/);
 		expect(partial.match(/<button[^>]*>Use this model/)?.[0]).toContain('disabled');
 		// It is the question family's card (rule 17).
 		expect(partial).toContain('data-model-question');

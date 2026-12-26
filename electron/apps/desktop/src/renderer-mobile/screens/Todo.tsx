@@ -556,7 +556,7 @@ export function TodoListScreen({
 									<Glyph name="edit" size={18} />
 								</RowIcon>
 							}
-							title={t(locale, 'Rename…')}
+							title={t(locale, 'Rename')}
 							data={{ 'todo-rename': '' }}
 							onClick={() => openSheet({ kind: 'todo-rename' })}
 						/>
@@ -580,7 +580,7 @@ export function TodoListScreen({
 									<Glyph name="trash" size={18} />
 								</RowIcon>
 							}
-							title={t(locale, 'Delete…')}
+							title={t(locale, 'Delete')}
 							danger
 							data={{ 'todo-delete': '' }}
 							onClick={() => openSheet({ kind: 'todo-delete' })}
@@ -676,8 +676,8 @@ export function TodoListScreen({
 			)}
 			{current && sheet?.kind === 'todo-move' && (
 				<Sheet
-					label={t(locale, 'Move to list…')}
-					title={t(locale, 'Move to list…')}
+					label={t(locale, 'Move to list')}
+					title={t(locale, 'Move to list')}
 					locale={locale}
 					close={back}>
 					<Group>
@@ -938,7 +938,7 @@ function ItemSheet({
 					{movable && (
 						<SheetRow
 							icon={<StatusTile glyph="todo" tone="neutral" />}
-							title={t(locale, 'Move to list…')}
+							title={t(locale, 'Move to list')}
 							chevron
 							data={{ 'todo-move': '' }}
 							onClick={() => openSheet({ kind: 'todo-move', itemId: item.id })}
@@ -1111,7 +1111,7 @@ function ReminderSheet({
 							placeholder={t(
 								locale,
 								targets.length
-									? 'Choose… (reminder)'
+									? 'Choose (reminder)'
 									: event === 'task-completed'
 										? 'No open tasks'
 										: 'No open tasks or PRs'

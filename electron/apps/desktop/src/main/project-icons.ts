@@ -85,7 +85,7 @@ export class ProjectIcons {
 	private picking = new Map<string, Promise<'picked' | 'failed' | 'off'>>();
 	private drawing = new Map<string, Promise<'generated' | 'failed' | 'off'>>();
 	private stopDrawing = new AbortController();
-	/** Background picks for a project that keeps its icon: the sidebar does not say «Picking an icon…» for them. */
+	/** Background picks for a project that keeps its icon: the sidebar does not say «Picking an icon» for them. */
 	private quiet = new Set<string>();
 	constructor(readonly dependencies: Dependencies) {}
 	decorate(workspace: WorkspaceSnapshot) {

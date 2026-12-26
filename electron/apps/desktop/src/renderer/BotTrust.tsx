@@ -77,7 +77,7 @@ export function StopAsking({
 	const act = action.target === 'dm' ? 'dms' : 'posts';
 	return (
 		<>
-			<Button onClick={() => setConfirming(true)}>{t(locale, 'Stop asking…')}</Button>
+			<Button onClick={() => setConfirming(true)}>{t(locale, 'Stop asking')}</Button>
 			{confirming && (
 				<ConfirmDialog
 					title={t(locale, 'Post without asking?')}

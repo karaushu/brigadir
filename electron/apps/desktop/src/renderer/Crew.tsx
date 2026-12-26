@@ -303,7 +303,7 @@ export function PlanCard({
 						{crewEdited && <small>{t(locale, 'edited')}</small>}
 						<Button disabled={disabled} onClick={editCrew}>
 							<Glyph name="edit" size={11} />
-							{t(locale, 'Edit crew…')}
+							{t(locale, 'Edit crew')}
 						</Button>
 					</div>
 					<div role="list" aria-label={t(locale, 'Crew members')}>
@@ -1302,7 +1302,7 @@ export function CrewQuestionRow({
 					<TextArea
 						rows={1}
 						aria-label={t(locale, 'Answer')}
-						placeholder={t(locale, 'Your answer…')}
+						placeholder={t(locale, 'Your answer')}
 						value={answer}
 						disabled={disabled}
 						onChange={(event) => setAnswer(event.target.value)}

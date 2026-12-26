@@ -216,7 +216,7 @@ The rules live in [the UI copy guide](../ui-copy.md) (style) and [the glossary](
 ### Generate actions
 
 - Every button that runs a one-shot agent call and puts the text into a field for editing is `ui/GenerateButton`: the `generate` glyph (a four-point spark, 12 px, `currentColor`) and the verb `Generate`. While busy, a `Spinner` replaces the glyph. A pencil means "I edit it myself" and is not used for these buttons.
-- Labels: `Generate message`, `Generate the title and description` (visible EN `Generate title and description`), `Generating…`, `Generate again`, `Generate a summary`, `Generate from the drafts`, `Generate missing`. Every new agent-written text uses the same glyph and verb. A plain `Try again` / `Retry` stays for retries where the agent writes nothing (network, `gh`).
+- Labels: `Generate message`, `Generate the title and description` (visible EN `Generate title and description`), `Generating`, `Generate again`, `Generate a summary`, `Generate from the drafts`, `Generate missing`. Every new agent-written text uses the same glyph and verb. A plain `Try again` / `Retry` stays for retries where the agent writes nothing (network, `gh`).
 - The glyph is not accented. The helmet glyph means foreman and crew, not any agent call.
 
 <a id="evolution-redesign"></a>
@@ -478,7 +478,7 @@ Motion explains a change: where something came from, that a press was heard, tha
 
 - `ui/ModalDialog` is the one modal shell: `--card`, radius 14, `--shadow-modal`, no border. A 48 header (10 10 6 18; optional Back, title 14/600, a 12 `--fg3` note after it on the same line, `headerExtra`, `Esc`) without a line, a 13/18 body (4 18 18), and a 56 footer of actions (0 16 0 18) under a `--hair` line, without a fill. It defaults to 460 wide, 96 from the top, and puts focus on `initialFocus` and back on close. Options: `large` (24 from the window's edges on `--win`, a 48 header of M controls), `note`, `icon`, and `divided` (the title wraps in full with `Esc` on its first line, the body scrolls alone); these two keep a `--hair` line under the header. `RenameTask` and `ui/DocumentDialog` use the divided form. No feature ships its own `<dialog>` with copied styles.
 - Footer buttons are `Button` M soft. The scrim is `--modal-scrim`, and the shadow is `--shadow-modal`.
-- `ui/ConfirmDialog` is for confirmations: the popover glass `--pop`, radius 14, `--pop-shadow`, 320 wide; a 44 header (title 13/600, wraps), a 12.5/18 body (0 16 10), a 12/16 `--red` error line, and an M footer (12 14 14) under a `--hair` line. While a save or action runs, Esc does not close and Cancel is disabled (Rename behaves the same while `Saving…`). A commit hash in its text is a chip (`.body code`: mono 11.5 on `--tint`, padding 1/4, radius 4). `ConflictsDialog`'s `.sha` uses the same look. File names in confirmation text are `<strong>`.
+- `ui/ConfirmDialog` is for confirmations: the popover glass `--pop`, radius 14, `--pop-shadow`, 320 wide; a 44 header (title 13/600, wraps), a 12.5/18 body (0 16 10), a 12/16 `--red` error line, and an M footer (12 14 14) under a `--hair` line. While a save or action runs, Esc does not close and Cancel is disabled (Rename behaves the same while `Saving`). A commit hash in its text is a chip (`.body code`: mono 11.5 on `--tint`, padding 1/4, radius 4). `ConflictsDialog`'s `.sha` uses the same look. File names in confirmation text are `<strong>`.
 - Native message boxes all go through `main/client-ui.ts` with `noLink: true`, so on Windows custom buttons (`Delete task`, `Discard changes`, Ukrainian labels) stay buttons and do not become command links.
 - Surfaces without their own design (attachment preview, network request detail) use the shared sheet geometry: header, scrolling body, footer, scrim. Dialogs never show options that do not work yet.
 - A stale answer to an earlier request (for example a range pick) never overwrites a newer choice. Renderer and main both drop completions of superseded requests.
@@ -487,7 +487,7 @@ Motion explains a change: where something came from, that a press was heard, tha
 <a id="loading"></a>
 ## Loading states
 
-- Content that is loading never shows bare text such as "Loading…" in its place. A skeleton of the same shape stands there instead (`ui/Loading`):
+- Content that is loading never shows bare text such as "Loading" in its place. A skeleton of the same shape stands there instead (`ui/Loading`):
   - lists, sidebar sections and data menus: `SkeletonRows` at the real row height;
   - boards (Tasks, Pull requests): `SkeletonBoard`, columns with headers and 2–3 `SkeletonCard`s at real card height;
   - cards, panels, PR Overview, diffs: `Skeleton` / `SkeletonText` bars in the layout of the real block.
@@ -515,7 +515,7 @@ Tooltips are the OS tooltip (`title`). There is no custom tooltip component. `Ic
 
 - Quota tile in the rail: ghost, hover `--tint`, open `--tint2` (`opensPopover`), like the bell and Remote beside it. Its popover has an `arrow` (see [Sidebar](sidebar.md)).
 - The countdown in a limit card is 11 px `--fg2` with tabular figures and does not shrink.
-- `Details` in the sign-in card is a disclosure: only the chevron changes. `Sign in…` in Settings, in the intro and in the chat card share one handler and one error toast, `The sign-in could not start.`
+- `Details` in the sign-in card is a disclosure: only the chevron changes. `Sign in` in Settings, in the intro and in the chat card share one handler and one error toast, `The sign-in could not start.`
 - Agent state text is built by one function in core. An install command shows on `--code` with a `--hair` inset edge, mono 11.
 
 <a id="later"></a>

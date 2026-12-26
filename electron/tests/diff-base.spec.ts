@@ -63,7 +63,7 @@ test('change marks follow the diff base, the peek reverts a hunk and Settings sw
 		await app.evaluate(({ dialog }, path) => {
 			dialog.showOpenDialog = async () => ({ canceled: false, filePaths: [path] });
 		}, repo);
-		await page.getByRole('button', { name: 'Add a project…' }).click();
+		await page.getByRole('button', { name: 'Add a project' }).click();
 		await page.getByRole('button', { name: 'New task · repository' }).click();
 		await page.getByRole('textbox', { name: 'Message', exact: true }).fill('hello');
 		await page.getByRole('button', { name: 'Start', exact: true }).click();
@@ -179,7 +179,7 @@ test('change marks follow the diff base, the peek reverts a hunk and Settings sw
 		await app.evaluate(({ Menu }) => {
 			Menu.getApplicationMenu()!
 				.items.flatMap((item) => item.submenu?.items ?? [])
-				.find((item) => item.label === 'Settings…')!
+				.find((item) => item.label === 'Settings')!
 				.click();
 		});
 		const dialog = page.getByRole('dialog', { name: 'Settings', exact: true });

@@ -255,14 +255,14 @@ test('the editor context menu follows the click and runs the editor actions (spe
 		await json('"name"').click({ button: 'right', position: { x: 12, y: 5 } });
 		expect((await items()).slice(0, 4)).toEqual([
 			'Run script (off)',
-			'Add to commands… (off)',
+			'Add to commands (off)',
 			'-',
 			'Ask the agent',
 		]);
 		await close();
 		await json('"web"').click({ button: 'right', position: { x: 30, y: 5 } });
-		expect((await items()).slice(0, 2)).toEqual(['Run script', 'Add to commands…']);
-		await choose('Add to commands…');
+		expect((await items()).slice(0, 2)).toEqual(['Run script', 'Add to commands']);
+		await choose('Add to commands');
 		const sheet = page.getByRole('dialog', { name: 'New command' });
 		await expect(sheet).toBeVisible();
 		await expect(sheet.getByLabel('Name')).toHaveValue('web');

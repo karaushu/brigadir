@@ -216,7 +216,7 @@ gh release upload vX.Y.Z <missing files from dist/> --repo karaushu/brigadir --c
 
 The full behavior is in [Auto-update](../spec/architecture-and-platform.md#auto-update). In short:
 
-- Packaged apps check a minute after start, every 6 hours, and on **Check for Updates…** (Brigadir menu on macOS, Help
+- Packaged apps check a minute after start, every 6 hours, and on **Check for Updates** (Brigadir menu on macOS, Help
   on Windows and Linux). Development builds never check.
 - A Developer ID macOS app and an AppImage download a newer version in the background (Settings ▸ System ▸ Updates
   ▸ `Download in the background`) and show `Brigadir X.Y.Z is ready` with `Restart to update`; the update also installs
@@ -239,7 +239,7 @@ The full behavior is in [Auto-update](../spec/architecture-and-platform.md#auto-
      /Applications/Brigadir.app/Contents/MacOS/Brigadir
    ```
 
-   `BRIGADIR_DATA_DIR` skips the scheduled checks; use **Check for Updates…**.
+   `BRIGADIR_DATA_DIR` skips the scheduled checks; use **Check for Updates**.
 5. Expect `Brigadir B is ready` (an ad-hoc macOS build or a `.deb`/`.rpm`: `Brigadir B is available`), then
    `Restart to update`. Start a turn first to see the restart wait and `Cancel restart`.
 

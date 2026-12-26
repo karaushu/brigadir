@@ -7,7 +7,7 @@ import { ownCrew, seedOwnCrew } from './fixtures/own-crew';
 import { launchOptions, openLaunchOptions, taskPage } from './new-task';
 const desktop = resolve('apps/desktop'),
 	executablePath = createRequire(join(desktop, 'package.json'))('electron') as string;
-/** The crew editor from «Set up…» (CrewTree, CrewAddAgent) and the Templates library tab (SettingsTemplates). */
+/** The crew editor from «Set up» (CrewTree, CrewAddAgent) and the Templates library tab (SettingsTemplates). */
 test('builds a crew in the editor, saves it as a template and manages the library @area:tasks', async ({}, info) => {
 	test.setTimeout(180_000);
 	const root = await mkdtemp(join(tmpdir(), 'brigadir-crew-editor-')),
@@ -44,7 +44,7 @@ test('builds a crew in the editor, saves it as a template and manages the librar
 			.getByRole('listbox', { name: 'Crew' })
 			.getByRole('option', { name: /^Crew \d/ })
 			.click();
-		await launchOptions(sheet).getByRole('button', { name: 'Set up…' }).click();
+		await launchOptions(sheet).getByRole('button', { name: 'Set up' }).click();
 		const editor = page.getByRole('dialog', { name: 'Crew' });
 		await expect(editor).toBeVisible();
 		// CrewTree: root + one developer selected, inspector shows its fields.
@@ -234,7 +234,7 @@ test('builds a crew in the editor, saves it as a template and manages the librar
 			});
 		}
 		// Export acts on the selected template from its header; Import creates one from the «+» menu; the list footer fits.
-		await expect(settings.getByRole('button', { name: 'Export…' })).toBeEnabled();
+		await expect(settings.getByRole('button', { name: 'Export' })).toBeEnabled();
 		await settings.getByRole('button', { name: 'Delete' }).click();
 		await expect(agents.getByRole('radio')).toHaveCount(8);
 		expect(
@@ -243,7 +243,7 @@ test('builds a crew in the editor, saves it as a template and manages the librar
 				.evaluate((node) => node.scrollWidth <= node.clientWidth)
 		).toBe(true);
 		await settings.getByRole('button', { name: 'Create' }).click();
-		await expect(settings.getByRole('menuitem', { name: 'Import…' })).toBeVisible();
+		await expect(settings.getByRole('menuitem', { name: 'Import' })).toBeVisible();
 		await page.keyboard.press('Escape');
 		// spec/appearance#popover-shell: Esc closes the Create menu only, focus back on Create; Settings stays open.
 		await expect(settings.getByRole('menu', { name: 'Create' })).toHaveCount(0);

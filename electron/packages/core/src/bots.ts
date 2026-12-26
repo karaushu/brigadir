@@ -69,7 +69,7 @@ export const botSlackSteps = [
 	'member',
 	'done',
 ] as const;
-export type BotSlackState = 'Listening' | 'Connecting…' | 'Offline' | 'Paused' | 'Access lost';
+export type BotSlackState = 'Listening' | 'Connecting' | 'Offline' | 'Paused' | 'Access lost';
 export type BotSlackIssue =
 	| 'refused'
 	| 'permissions'

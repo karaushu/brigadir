@@ -1,6 +1,7 @@
 import { agentFailure, installLabel } from './agent-install';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import {
+	chatDayMarker,
 	providerName,
 	quotaProviders,
 	t,
@@ -20,6 +21,8 @@ import { Glyph } from './ui/Glyph';
 import { TextArea } from './ui/Input';
 import { ChatComposer, useChatSlash, type ChatComposerHandle } from './ChatComposer';
 import { PromptText } from './ui/PromptText';
+import { DayLine, useToday } from './ui/DayLine';
+import { MessageTime } from './ui/MessageTime';
 import { ComposerOptions, type CapsuleModelGroup } from './ComposerOptions';
 import { MarkdownStill, markdown } from './MarkdownBlock';
 import { noteLineLinks } from './note-markdown';
@@ -72,9 +75,9 @@ const noProjects: Project[] = [];
 type Turn = {
 	prompt: Extract<NoteChatRow, { kind: 'prompt' }> | null;
 	parts: (
-		| { kind: 'text'; text: string; key: string }
-		| { kind: 'tool'; tool: ToolPatch; title: string; status: string; key: string }
-		| { kind: 'row'; row: NoteChatRow; key: string }
+		| { kind: 'text'; text: string; key: string; at: string }
+		| { kind: 'tool'; tool: ToolPatch; title: string; status: string; key: string; at: string }
+		| { kind: 'row'; row: NoteChatRow; key: string; at: string }
 	)[];
 };
 /** Rows into turns: the person's message, then the agent's text and tool calls of the answer, its edit and its end. */
@@ -84,7 +87,7 @@ function turns(rows: readonly NoteChatRow[]): Turn[] {
 	const tools = new Map<string, Extract<Turn['parts'][number], { kind: 'tool' }>>();
 	for (const row of rows) {
 		if (row.kind === 'person-edit') {
-			out.push({ prompt: null, parts: [{ kind: 'row', row, key: `r${row.seq}` }] });
+			out.push({ prompt: null, parts: [{ kind: 'row', row, key: `r${row.seq}`, at: row.at }] });
 			turn = null;
 			continue;
 		}
@@ -107,7 +110,13 @@ function turns(rows: readonly NoteChatRow[]): Turn[] {
 			) {
 				const last = turn.parts.at(-1);
 				if (last?.kind === 'text') last.text += event.content.text;
-				else turn.parts.push({ kind: 'text', text: event.content.text, key: `t${row.seq}` });
+				else
+					turn.parts.push({
+						kind: 'text',
+						text: event.content.text,
+						key: `t${row.seq}`,
+						at: row.at,
+					});
 			} else if (event.kind === 'tool.changed' && !event.patch.parentId) {
 				const known = tools.get(event.patch.id);
 				if (known) {
@@ -121,12 +130,13 @@ function turns(rows: readonly NoteChatRow[]): Turn[] {
 						title: event.patch.title ?? '',
 						status: event.patch.status ?? '',
 						key: `x${row.seq}`,
+						at: row.at,
 					};
 					tools.set(event.patch.id, part);
 					turn.parts.push(part);
 				}
 			}
-		} else turn.parts.push({ kind: 'row', row, key: `r${row.seq}` });
+		} else turn.parts.push({ kind: 'row', row, key: `r${row.seq}`, at: row.at });
 	}
 	return out;
 }
@@ -267,6 +277,12 @@ export function NoteChat({
 		current.model ??
 		'';
 	const all = useMemo(() => turns(rows ?? []), [rows]);
+	// spec/chat#day-lines: read from the top of the log as it is drawn, so only what is shown starts a day.
+	const startsDay = chatDayMarker(useToday()),
+		dayLine = (at: string) => {
+			const day = startsDay(at);
+			return day && <DayLine key={`day-${day}`} day={day} locale={locale} />;
+		};
 	const lastNote = useMemo(() => {
 		for (const row of [...(rows ?? [])].reverse())
 			if (row.kind === 'prompt') return row.note;
@@ -359,8 +375,10 @@ export function NoteChat({
 					}>
 					{all.map((turn, index) => (
 						<div key={turn.prompt?.seq ?? `p${index}`} className={s.turn}>
+							{turn.prompt && dayLine(turn.prompt.at)}
 							{turn.prompt && (
 								<div className={s.user}>
+									<MessageTime at={turn.prompt.at} />
 									<PromptText
 										owner={holder}
 										locale={locale}
@@ -371,72 +389,81 @@ export function NoteChat({
 									/>
 								</div>
 							)}
-							{turn.parts.map((part) =>
-								part.kind === 'text' ? (
-									<div key={part.key} className={s.text}>
-										<MarkdownStill html={noteLineLinks(markdown.render(part.text))} />
-									</div>
-								) : part.kind === 'tool' && offerOf(part.tool) ? (
-									<TodoOfferCard
-										key={part.key}
-										offer={offerOf(part.tool)!}
-										project={
-											projects.find((one) => one.id === offerOf(part.tool)!.project)?.name ?? null
-										}
-										locale={locale}
-									/>
-								) : part.kind === 'tool' ? (
-									<div key={part.key} className={s.tool} data-status={part.status}>
-										<Glyph
-											name={
-												part.status === 'completed'
-													? 'tick'
-													: part.status === 'failed'
-														? 'agent-failed'
-														: 'agent-run'
+							{turn.parts.map((part) => {
+								const shown =
+									part.kind === 'text' ? (
+										<div key={part.key} className={s.text}>
+											<MarkdownStill html={noteLineLinks(markdown.render(part.text))} />
+										</div>
+									) : part.kind === 'tool' && offerOf(part.tool) ? (
+										<TodoOfferCard
+											key={part.key}
+											offer={offerOf(part.tool)!}
+											project={
+												projects.find((one) => one.id === offerOf(part.tool)!.project)?.name ?? null
 											}
-											size={12}
+											locale={locale}
 										/>
-										<span>{part.title}</span>
-									</div>
-								) : part.row.kind === 'edit' ? (
-									<EditCard
-										key={part.key}
-										row={part.row}
-										undoable={undoable === part.row.seq}
-										undone={undone.has(part.row.seq)}
-										locale={locale}
-										onUndo={() =>
-											void window.brigadir
-												.undoNoteEdit(note.id, part.row.seq)
-												.catch(() => toastError(t(locale, 'Could not undo the edit.')))
-										}
-									/>
-								) : part.row.kind === 'person-edit' ? (
-									<div key={part.key} className={s.event}>
-										<Glyph name="edit" size={12} />
-										<span>{t(locale, 'You edited the note')}</span>
-										<span className={s.delta}>
-											<span data-sign="add">+{part.row.added}</span>{' '}
-											<span data-sign="del">−{part.row.removed}</span>
-										</span>
-										<span className={s.rule} />
-									</div>
-								) : part.row.kind === 'done' ? (
-									<div key={part.key} className={s.foot}>
-										<Glyph name={part.row.stopped ? 'agent-stopped' : 'turn-done'} size={14} />
-										<span>
-											{t(locale, part.row.stopped ? 'Stopped' : 'Done')} ·{' '}
-											{seconds(part.row.milliseconds)}
-										</span>
-									</div>
-								) : part.row.kind === 'failed' ? (
-									<div key={part.key} className={s.failed} role="alert">
-										<Glyph name="agent-failed" size={13} />
-										<span>{agentFailure(locale, part.row.message)}</span>
-									</div>
-								) : null
-							)}
+									) : part.kind === 'tool' ? (
+										<div key={part.key} className={s.tool} data-status={part.status}>
+											<Glyph
+												name={
+													part.status === 'completed'
+														? 'tick'
+														: part.status === 'failed'
+															? 'agent-failed'
+															: 'agent-run'
+												}
+												size={12}
+											/>
+											<span>{part.title}</span>
+										</div>
+									) : part.row.kind === 'edit' ? (
+										<EditCard
+											key={part.key}
+											row={part.row}
+											undoable={undoable === part.row.seq}
+											undone={undone.has(part.row.seq)}
+											locale={locale}
+											onUndo={() =>
+												void window.brigadir
+													.undoNoteEdit(note.id, part.row.seq)
+													.catch(() => toastError(t(locale, 'Could not undo the edit.')))
+											}
+										/>
+									) : part.row.kind === 'person-edit' ? (
+										<div key={part.key} className={s.event}>
+											<Glyph name="edit" size={12} />
+											<span>{t(locale, 'You edited the note')}</span>
+											<span className={s.delta}>
+												<span data-sign="add">+{part.row.added}</span>{' '}
+												<span data-sign="del">−{part.row.removed}</span>
+											</span>
+											<span className={s.rule} />
+										</div>
+									) : part.row.kind === 'done' ? (
+										<div key={part.key} className={s.foot}>
+											<Glyph name={part.row.stopped ? 'agent-stopped' : 'turn-done'} size={14} />
+											<span>
+												{t(locale, part.row.stopped ? 'Stopped' : 'Done')} ·{' '}
+												{seconds(part.row.milliseconds)}
+											</span>
+										</div>
+									) : part.row.kind === 'failed' ? (
+										<div key={part.key} className={s.failed} role="alert">
+											<Glyph name="agent-failed" size={13} />
+											<span>{agentFailure(locale, part.row.message)}</span>
+										</div>
+									) : null;
+								return (
+									shown && (
+										<Fragment key={part.key}>
+											{dayLine(part.at)}
+											{shown}
+										</Fragment>
+									)
+								);
+							})}
 						</div>
 					))}
 					{busy && (

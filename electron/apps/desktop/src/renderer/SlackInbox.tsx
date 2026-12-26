@@ -37,6 +37,7 @@ import {
 import { Button, IconButton } from './ui/Controls';
 import { Avatar } from './ui/Avatar';
 import { ChatCardChip } from './ui/ChatCard';
+import { DayLine } from './ui/DayLine';
 import { ComposerBar, ComposerIsland, ComposerText } from './ui/ComposerIsland';
 import { DayPicker } from './ui/DayPicker';
 import { Glyph } from './ui/Glyph';
@@ -1200,9 +1201,7 @@ function ConversationReader({
 							) : (
 								threadPieces(messages).map((piece) =>
 									piece.kind === 'day' ? (
-										<div key={`day:${piece.day}`} className={s.separator}>
-											<span>{slackDayHeader(locale, piece.day)}</span>
-										</div>
+										<DayLine key={`day:${piece.day}`} day={piece.day} locale={locale} />
 									) : piece.kind === 'acks' && !unfolded.includes(piece.id) ? (
 										<button
 											key={`acks:${piece.id}`}

@@ -9,6 +9,7 @@ import {
 	subagentView,
 	toolRuns,
 	type ActivityRow,
+	type ChatDayRow,
 	type EventRecord,
 	type MemoryEntry,
 	type AutonomyLevel,
@@ -41,12 +42,34 @@ export type DisplayRow =
 	| Exclude<ActivityRow, { kind: 'subagent' }>
 	| ToolGroupRow
 	| SubagentDisplayRow
-	| { id: string; kind: 'markdown'; html: string; tokens: MarkdownTokens }
+	| { id: string; kind: 'markdown'; html: string; tokens: MarkdownTokens; startedAt: number }
 	| { id: string; kind: 'turnStatus'; status: TurnStatus }
 	/** spec/settings-modules-and-onboarding#memory-notices: a fact the memory pass kept from this turn; the computer's log only. */
 	| { id: string; kind: 'memory'; entry: MemoryEntry }
 	/** spec/autonomy#task-level: the first row of a task with its own level. */
-	| { id: string; kind: 'autonomyStart'; level: AutonomyLevel };
+	| { id: string; kind: 'autonomyStart'; level: AutonomyLevel }
+	/** spec/chat#day-lines: the line over the first row of another day. */
+	| ChatDayRow;
+/** spec/chat#day-lines: when the row came into the log; a row without a moment of its own (or one that moves, as a plan's) starts no day. */
+export function rowMoment(row: DisplayRow): string | number | undefined {
+	switch (row.kind) {
+		case 'message':
+		case 'markdown':
+		case 'tool':
+			return row.startedAt;
+		case 'toolGroup':
+			return row.items[0]?.startedAt;
+		case 'subagentBlock':
+			return row.row.startedAt;
+		case 'event':
+			// Its row stays where the plan first came and takes the record of the latest change.
+			return ['plan.changed', 'plan.document'].includes(row.record.event.kind)
+				? undefined
+				: row.record.at;
+		default:
+			return undefined;
+	}
+}
 export type MarkdownRow = Extract<DisplayRow, { kind: 'markdown' }>;
 /** Parsed answers by message id: a streamed delta re-parses only the message it grew (perf review CHAT-01). */
 export type MarkdownCache = Map<string, { text: string; blocks: MarkdownRow[] }>;
@@ -91,7 +114,7 @@ export function displayProjector(cache: MarkdownCache = new Map()) {
 }
 function displayOf(cache: MarkdownCache) {
 	const seen = new Set<string>();
-	const blocks = (id: string, text: string): MarkdownRow[] => {
+	const blocks = (id: string, text: string, startedAt: number): MarkdownRow[] => {
 		seen.add(id);
 		const cached = cache.get(id);
 		if (cached?.text === text) return cached.blocks;
@@ -109,7 +132,7 @@ function displayOf(cache: MarkdownCache) {
 				blocks.push(
 					old?.html === html
 						? old
-						: { id, kind: 'markdown', tokens: tokens.slice(from, i + 1), html }
+						: { id, kind: 'markdown', tokens: tokens.slice(from, i + 1), html, startedAt }
 				);
 				from = i + 1;
 			}
@@ -131,12 +154,12 @@ function displayOf(cache: MarkdownCache) {
 							row,
 							view,
 							items: display(view.rows),
-							answer: view.answer ? blocks(`${row.id}/answer`, view.answer) : [],
+							answer: view.answer ? blocks(`${row.id}/answer`, view.answer, row.startedAt) : [],
 						},
 					];
 				}
 				return row.kind === 'message' && row.role === 'assistant'
-					? blocks(row.id, row.text)
+					? blocks(row.id, row.text, row.startedAt)
 					: [row];
 			}),
 			(row) =>
@@ -160,7 +183,8 @@ function displayOf(cache: MarkdownCache) {
 		/** The row ends a run of calls whatever follows it; an answer without a visible block does not. */
 		closes: (row: ActivityRow) =>
 			row.kind === 'message'
-				? row.role === 'user' || (row.role === 'assistant' && blocks(row.id, row.text).length > 0)
+				? row.role === 'user' ||
+					(row.role === 'assistant' && blocks(row.id, row.text, row.startedAt).length > 0)
 				: !inRun(row),
 		/** Drops the answers the log no longer has. */
 		prune() {

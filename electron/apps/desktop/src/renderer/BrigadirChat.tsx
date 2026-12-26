@@ -2,6 +2,7 @@ import { useBotDirectory } from './bots-data';
 import { agentFailure, installLabel } from './agent-install';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+	chatDayMarker,
 	jointLabel,
 	formatTime,
 	jointMessageTokens,
@@ -31,6 +32,8 @@ import { TriggerCard } from './BotTriggers';
 import { BotSlackSetup } from './BotSlackSetup';
 import { ChatComposer, useChatSlash, type ChatMentions } from './ChatComposer';
 import { PromptText } from './ui/PromptText';
+import { DayLine, useToday } from './ui/DayLine';
+import { MessageTime } from './ui/MessageTime';
 import { QuestionReply } from './ui/QuestionReply';
 import { ChatCard } from './ui/ChatCard';
 import { JointIcon, BotIcon, ProjectIcon } from './ui/ProjectIcon';
@@ -151,6 +154,12 @@ export function BrigadirChat({
 	);
 	const joint = meta?.joint;
 	const all = useMemo(() => turns(rows ?? []), [rows]);
+	// spec/chat#day-lines: read from the top of the log as it is drawn, so only what is shown starts a day.
+	const startsDay = chatDayMarker(useToday()),
+		dayLine = (at: string) => {
+			const day = startsDay(at);
+			return day && <DayLine key={`day-${day}`} day={day} locale={locale} />;
+		};
 	// spec/settings-modules-and-onboarding#memory-notices: the facts each turn left, from memory itself (not the chat's journal).
 	const owner = joint?.members[0]?.id ?? bot?.id ?? brigadirBotId,
 		memory = useBrigadirMemory(),
@@ -488,8 +497,10 @@ export function BrigadirChat({
 						)}
 						{all.map((turn, index) => (
 							<div key={turn.prompt?.seq ?? `p${index}`} className={n.turn}>
+								{turn.prompt && dayLine(turn.prompt.at)}
 								{turn.prompt && (
 									<div className={n.user}>
+										<MessageTime at={turn.prompt.at} />
 										<PromptText
 											owner={{ chat: 'brigadir', id: chat }}
 											locale={locale}
@@ -500,42 +511,47 @@ export function BrigadirChat({
 										/>
 									</div>
 								)}
-								{turn.parts.flatMap((part, index) => [
-									// The notices stand after the answer, above its `Done` line.
-									...(part.kind === 'row' && part.row.kind === 'done' ? noticesOf(turn) : []),
-									part.kind === 'text' ? (
-										<div key={part.key} className={n.text}>
-											<MarkdownStill html={markdown.render(part.text)} />
-										</div>
-									) : part.kind === 'tool' && !toolTitle(locale, part) ? null : part.kind ===
-									  'tool' ? (
-										<div key={part.key} className={n.tool} data-status={part.status}>
-											<Glyph
-												name={
-													part.status === 'completed'
-														? 'tick'
-														: part.status === 'failed'
-															? 'agent-failed'
-															: 'agent-run'
-												}
-												size={12}
-											/>
-											<span>{toolTitle(locale, part)}</span>
-										</div>
-									) : part.kind === 'card' ? (
-										cards.get(part.id) && card(cards.get(part.id)!)
-									) : part.row.kind === 'done' ? (
-										<div key={part.key} className={n.foot}>
-											{t(locale, part.row.stopped ? 'Stopped' : 'Done')} ·{' '}
-											{seconds(part.row.milliseconds)}
-										</div>
-									) : part.row.kind === 'failed' ? (
-										<div key={part.key} className={n.failed} role="alert">
-											<Glyph name="agent-failed" size={13} />
-											<span>{agentFailure(locale, part.row.message)}</span>
-										</div>
-									) : null,
-								])}
+								{turn.parts.flatMap((part) => {
+									const shown =
+										part.kind === 'text' ? (
+											<div key={part.key} className={n.text}>
+												<MarkdownStill html={markdown.render(part.text)} />
+											</div>
+										) : part.kind === 'tool' && !toolTitle(locale, part) ? null : part.kind ===
+										  'tool' ? (
+											<div key={part.key} className={n.tool} data-status={part.status}>
+												<Glyph
+													name={
+														part.status === 'completed'
+															? 'tick'
+															: part.status === 'failed'
+																? 'agent-failed'
+																: 'agent-run'
+													}
+													size={12}
+												/>
+												<span>{toolTitle(locale, part)}</span>
+											</div>
+										) : part.kind === 'card' ? (
+											cards.get(part.id) && card(cards.get(part.id)!)
+										) : part.row.kind === 'done' ? (
+											<div key={part.key} className={n.foot}>
+												{t(locale, part.row.stopped ? 'Stopped' : 'Done')} ·{' '}
+												{seconds(part.row.milliseconds)}
+											</div>
+										) : part.row.kind === 'failed' ? (
+											<div key={part.key} className={n.failed} role="alert">
+												<Glyph name="agent-failed" size={13} />
+												<span>{agentFailure(locale, part.row.message)}</span>
+											</div>
+										) : null;
+									return [
+										shown && dayLine(part.at),
+										// The notices stand after the answer, above its `Done` line.
+										...(part.kind === 'row' && part.row.kind === 'done' ? noticesOf(turn) : []),
+										shown,
+									];
+								})}
 								{!turn.parts.some((part) => part.kind === 'row' && part.row.kind === 'done') &&
 									noticesOf(turn)}
 							</div>

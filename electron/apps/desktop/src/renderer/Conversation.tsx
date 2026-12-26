@@ -18,6 +18,8 @@ import { useSecondTick } from './ui/second-tick';
 import { ChangeCounts } from './ui/ChangeCounts';
 import { AttachmentChips } from './ui/AttachmentChips';
 import { PromptText } from './ui/PromptText';
+import { DayLine, useToday } from './ui/DayLine';
+import { MessageTime } from './ui/MessageTime';
 import { inListLine } from './composer-format';
 import {
 	Fragment,
@@ -35,6 +37,8 @@ import {
 import { markdown, MarkdownBlock } from './MarkdownBlock';
 import { QuestionText } from './QuestionText';
 import {
+	chatDayLabel,
+	withChatDays,
 	providerName,
 	memoryNotices,
 	agentSlashCommands,
@@ -197,6 +201,7 @@ const ToolTerminal = lazy(() => import('./ToolTerminal'));
 import {
 	displayProjector,
 	displayRows,
+	rowMoment,
 	type DisplayRow,
 	type MarkdownCache,
 	type ToolGroupRow,
@@ -519,17 +524,23 @@ export function Conversation({
 		!facts.some((r) => r.event.kind === 'autonomy.level' && r.event.scope === 'task')
 			? task.autonomy
 			: null;
+	// spec/chat#day-lines: the days part what the log shows, the memory notices included.
+	const today = useToday(),
+		withDays = useMemo(
+			(): DisplayRow[] => withChatDays(withMemory, rowMoment, today),
+			[withMemory, today]
+		);
 	const logRows = useMemo((): DisplayRow[] => {
 		const start: DisplayRow[] =
-			ownAutonomy && withMemory.length
+			ownAutonomy && withDays.length
 				? [{ id: 'autonomy-start', kind: 'autonomyStart', level: ownAutonomy }]
 				: [];
 		return shownStatus
-			? [...start, ...withMemory, { id: 'turn-status', kind: 'turnStatus', status: shownStatus }]
+			? [...start, ...withDays, { id: 'turn-status', kind: 'turnStatus', status: shownStatus }]
 			: start.length
-				? [...start, ...withMemory]
-				: withMemory;
-	}, [withMemory, shownStatus, ownAutonomy]);
+				? [...start, ...withDays]
+				: withDays;
+	}, [withDays, shownStatus, ownAutonomy]);
 	// spec/chat#find-in-view: rows drawn from the catalog (autonomy's) are found by what they read in the interface language; the
 	// arbiter's row also by the findings it unfolds to.
 	const review = useTaskReview(task),
@@ -1337,6 +1348,8 @@ export function Conversation({
 		function render(row: DisplayRow): React.ReactNode {
 			if (row.kind === 'autonomyStart')
 				return <AutonomyStartRow level={row.level} locale={locale} />;
+			if (row.kind === 'day')
+				return <DayLine day={row.day} locale={locale} className={styles.day} />;
 			if (row.kind === 'memory')
 				return (
 					<MemoryNotice
@@ -1460,6 +1473,7 @@ export function Conversation({
 						className={styles.user}
 						data-chat-message={row.id}
 						data-first={firstRow === row.id || undefined}>
+						<MessageTime at={row.startedAt} />
 						<PromptText
 							task={task}
 							locale={locale}
@@ -2687,6 +2701,7 @@ export function conversationSearchText(
 			.join(' ');
 	if (row.kind === 'turnStatus') return '';
 	if (row.kind === 'memory') return row.entry.text;
+	if (row.kind === 'day') return context ? chatDayLabel(context.locale, row.day) : '';
 	if (row.kind === 'autonomyStart')
 		return context
 			? `${t(context.locale, 'autonomy')} ${autonomyLevelName(context.locale, row.level)}`

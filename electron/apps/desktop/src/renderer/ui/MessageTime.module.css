@@ -1,0 +1,12 @@
+.time {
+	position: absolute;
+	right: calc(100% + 8px);
+	bottom: 4px;
+	font-size: var(--text-11);
+	line-height: 16px;
+	font-variant-numeric: tabular-nums;
+	letter-spacing: 0;
+	white-space: nowrap;
+	color: var(--fg3);
+	user-select: none;
+}

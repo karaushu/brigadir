@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+	withChatDays,
 	agentRunning,
 	blockedRateLimit,
 	crewNeedsYou,
@@ -29,7 +30,8 @@ import { Rows } from '../../renderer/ui/Rows';
 import { PermissionCard, Question } from '../../renderer/ui/SessionInputs';
 import { onSessionEvent } from '../../renderer/session-events';
 import { mergeRecords, sessionReads } from '../../renderer/session-read';
-import { displayProjector } from '../../renderer/conversation-rows';
+import { useToday } from '../../renderer/ui/DayLine';
+import { displayProjector, rowMoment } from '../../renderer/conversation-rows';
 import { markdown } from '../../renderer/markdown';
 import { statusLabels } from '../../renderer/task-line';
 import { BackButton, NavBar, NavIcon, NavState } from '../ui/Nav';
@@ -384,14 +386,15 @@ export function Task({
 				),
 			});
 	}
+	const today = useToday();
 	const chatRows: ChatRow[] = useMemo(
 		() => [
-			...rows,
+			...withChatDays(rows, rowMoment, today),
 			...(shownStatus
 				? [{ id: 'turn-status', kind: 'turnStatus' as const, status: shownStatus }]
 				: []),
 		],
-		[rows, shownStatus?.state, shownStatus?.startedAt, shownStatus?.target]
+		[rows, today, shownStatus?.state, shownStatus?.startedAt, shownStatus?.target]
 	);
 	if (limit && !shownStatus)
 		cards_.unshift({

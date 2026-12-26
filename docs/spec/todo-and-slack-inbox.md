@@ -381,8 +381,8 @@ Settings.`
 - **Beside the messages**: `What they want` — `Due Friday, Dec 4` when the messages name a date and, outside `Needs reply`,
   the ask or `Nothing — for your information`; then the to-do — the agent's suggestion or `Add to Todo` alone (`In Todo ·
   b2c › Inbox` once added).
-- **The messages**: the person's own in the accent bubble; the message that asks lit; a day separator when a thread
-  spans days. Two or more short acknowledgements in a row (`ок`, `дякую`, a reaction-like emoji, at most 12 characters
+- **The messages**: the person's own in the accent bubble; the message that asks lit; a [day line](chat.md#day-lines) when a
+  thread spans days. Two or more short acknowledgements in a row (`ок`, `дякую`, a reaction-like emoji, at most 12 characters
   each) fold into one quiet line `3 short replies · ок, дякую, 👍` that unfolds on a click.
 - **Suggestion**: when something is asked, the agent proposes a to-do — `Suggested to-do`, its title, the target
   `b2c › Release 1.15` — with `Add to Todo` and `Dismiss`. A dismissed suggestion does not come back.

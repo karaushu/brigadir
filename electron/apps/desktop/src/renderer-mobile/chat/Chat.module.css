@@ -16,7 +16,12 @@
 	outline: none;
 }
 /* The person's message: a --bubble at the right, as on the computer (ui/ChatCard). */
+.day {
+	margin: 8px 0 4px;
+	font-size: 12px;
+}
 .user {
+	position: relative;
 	width: fit-content;
 	max-width: min(290px, 84%);
 	margin-left: auto;

@@ -1,10 +1,10 @@
 import { expect, it, vi } from 'vitest';
-import { t, type EventRecord, type SessionEvent } from '@brigadir/core';
+import { t, withChatDays, type EventRecord, type SessionEvent } from '@brigadir/core';
 import type { DisplayRow } from './conversation-rows';
 vi.mock('./ToolTerminal', () => ({ default: () => null }));
 const { displayRows, conversationSearchText, arbiterRuling, arbiterRoundEnded } =
 	await import('./Conversation');
-const { displayProjector } = await import('./conversation-rows');
+const { displayProjector, rowMoment } = await import('./conversation-rows');
 const record = (seq: number, event: SessionEvent): EventRecord => ({
 	schemaVersion: 1,
 	seq,
@@ -457,4 +457,32 @@ it('an offered to-do is a card of its own and ends the group of calls (spec/todo
 		).filter((row) => row.kind.startsWith('tool'));
 	expect(rows('Bash')).toHaveLength(1);
 	expect(rows('mcp__brigadir__todo_suggest')).toHaveLength(3);
+});
+it('gives every row its moment; a plan that changes in place starts no day (spec/chat#day-lines)', () => {
+	const at = (row: SessionEvent, seq: number, time: string) => ({ ...record(seq, row), at: time }),
+		yesterday = '2026-12-25T12:00:00.000Z',
+		today = '2026-12-26T12:00:00.000Z',
+		plan = (status: string): SessionEvent =>
+			({
+				kind: 'plan.changed',
+				entries: [{ text: 'One', priority: 'high', status }],
+			}) as unknown as SessionEvent,
+		text = (value: string): SessionEvent => ({
+			kind: 'message.delta',
+			role: 'assistant',
+			messageId: value,
+			content: { kind: 'text', text: value },
+		});
+	const rows = displayRows([
+		at({ kind: 'turn.started', text: 'Go' }, 1, yesterday),
+		at(plan('pending'), 2, yesterday),
+		at(text('First'), 3, yesterday),
+		at(text('Second'), 4, today),
+		at(plan('completed'), 5, today),
+	]);
+	expect(
+		withChatDays(rows, rowMoment, '2026-12-26').map((row) =>
+			row.kind === 'day' ? row.day : row.kind
+		)
+	).toEqual(['2026-12-25', 'message', 'event', 'markdown', '2026-12-26', 'markdown']);
 });

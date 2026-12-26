@@ -15,9 +15,15 @@
 }
 /* spec/appearance#evolution-redesign: the person's message is a --bubble bubble on the right, 18 · 18 · 6 · 18, as wide as its text
    and at most 430 px. */
+/* spec/chat#day-lines: the message under it brings its own turn gap. */
+.day {
+	margin: 16px 16px 8px;
+}
 .user {
+	position: relative;
 	width: fit-content;
-	max-width: min(calc(430px * var(--ui-scale)), calc(100% - 32px));
+	/* The 16 px margins and the room of the message's time. */
+	max-width: min(calc(430px * var(--ui-scale)), calc(100% - 32px - 44px * var(--ui-scale)));
 	box-sizing: border-box;
 	background: var(--bubble);
 	margin: var(--turn-gap) 16px 16px auto;

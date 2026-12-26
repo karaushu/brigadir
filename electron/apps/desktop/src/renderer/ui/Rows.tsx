@@ -97,7 +97,12 @@ function findRanges(root: HTMLElement, query: string, target: string | undefined
 		node = walker.nextNode()
 	) {
 		const parent = node.parentElement;
-		if (!parent || parent.closest('input,textarea,[contenteditable="true"],[aria-hidden="true"]'))
+		if (
+			!parent ||
+			parent.closest(
+				'input,textarea,[contenteditable="true"],[aria-hidden="true"],[data-message-time]'
+			)
+		)
 			continue;
 		const text = (node.textContent ?? '').toLocaleLowerCase(),
 			row = parent.closest<HTMLElement>('[data-row-id]')?.dataset.rowId;

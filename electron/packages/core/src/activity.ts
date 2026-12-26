@@ -14,7 +14,8 @@ export type ActivityRow = { id: string } & (
 			role: 'user' | 'assistant' | 'thought';
 			text: string;
 			attachments?: PromptAttachment[];
-			/** spec/chat#collapse-rules: a thought's first and last chunk; one chunk has no duration yet («thinking», never «thought · 0 s»). */ startedAt?: number;
+			/** When the person sent it, or its first chunk came. */ startedAt: number;
+			/** spec/chat#collapse-rules: a thought's last chunk; one chunk has no duration yet («thinking», never «thought · 0 s»). */
 			endedAt?: number;
 			/** spec/composer-steering-queue-and-ghost#steering-hold: held by the host, the agent has not got it yet; `promptId` edits or removes it. */ waiting?: boolean;
 			promptId?: string;
@@ -161,7 +162,7 @@ function foldActivity(records: readonly EventRecord[]): {
 					kind: 'message',
 					role: e.role,
 					text: '',
-					...(e.role === 'thought' ? { startedAt: Date.parse(record.at) } : {}),
+					startedAt: Date.parse(record.at),
 				};
 		messages.set(id, row);
 		if (!held) {
@@ -219,6 +220,7 @@ function foldActivity(records: readonly EventRecord[]): {
 				kind: 'message',
 				role: 'user',
 				text: e.prompt.command.text,
+				startedAt: Date.parse(record.at),
 				...(e.prompt.attachments.length ? { attachments: e.prompt.attachments } : {}),
 				...(e.kind === 'prompt.held' && !sent.has(e.prompt.id)
 					? { waiting: true, promptId: e.prompt.id }
@@ -236,6 +238,7 @@ function foldActivity(records: readonly EventRecord[]): {
 					role: 'user',
 					// spec/chat-turns-plans-and-questions#plan-chat: the person's row shows their own words, not the app's wrapper.
 					text: planChatWords(e.text) ?? e.text,
+					startedAt: Date.parse(record.at),
 					...(e.attachments ? { attachments: e.attachments } : {}),
 				});
 		}

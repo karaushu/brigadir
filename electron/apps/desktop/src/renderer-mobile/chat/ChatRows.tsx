@@ -25,6 +25,8 @@ import type { DisplayRow, ToolRow, ThoughtRow } from '../../renderer/conversatio
 import { StatusIcon } from '../../renderer/ui/Controls';
 import { useSecondTick } from '../../renderer/ui/second-tick';
 import { Button } from '../../renderer/ui/Controls';
+import { DayLine } from '../../renderer/ui/DayLine';
+import { MessageTime } from '../../renderer/ui/MessageTime';
 import { markdown } from '../../renderer/markdown';
 import { Icon } from '../ui/Icon';
 import { Counts } from '../ui/Cards';
@@ -330,12 +332,15 @@ export function renderChatRow(row: ChatRow, locale: Locale, actions: ChatActions
 			if (row.role === 'thought') return <ThoughtLine row={row} locale={locale} />;
 			return (
 				<div className={s.user} data-user-message data-held={row.waiting || undefined}>
+					{!row.waiting && <MessageTime at={row.startedAt} />}
 					{promptDisplayText(row.text, row.attachments ?? [])}
 					{row.waiting && (
 						<small className={s.held}>{t(locale, 'Sending at the next step…')}</small>
 					)}
 				</div>
 			);
+		case 'day':
+			return <DayLine day={row.day} locale={locale} className={s.day} />;
 		case 'markdown':
 			return <div className={s.answer} dangerouslySetInnerHTML={{ __html: row.html }} />;
 		case 'tool':

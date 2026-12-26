@@ -1,0 +1,17 @@
+/* spec/chat#day-lines: the day in 11 / 600 --fg3 between two hairlines. */
+.line {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	font-size: var(--text-11);
+	line-height: 16px;
+	font-weight: 600;
+	color: var(--fg3);
+}
+.line::before,
+.line::after {
+	content: '';
+	flex: 1;
+	height: var(--hairline);
+	background: var(--line);
+}

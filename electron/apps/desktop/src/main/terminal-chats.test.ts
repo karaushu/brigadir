@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { Project, TaskKey } from '@brigadir/core';
 import { readWorkspace, SessionStore } from '@brigadir/persistence';
+import { Projects } from './projects';
 import { TerminalChats } from './terminal-chats';
 
 const fixture = fileURLToPath(
@@ -27,7 +28,7 @@ const chats = (scenario = 'session-read') =>
 		home: join(root, 'home'),
 		folders: () => ({ claude: join(root, 'claude'), codex: join(root, 'codex') }),
 		adapter: { command: process.execPath, args: [fixture, scenario, join(root, 'wire.jsonl')] },
-		openProject: (path) => store.addProject(path),
+		openProject: (path) => new Projects(join(root, 'data')).open(path),
 		launch: async () => ({
 			isolation: 'in-place',
 			branch: '',
@@ -94,7 +95,7 @@ it('adds a conversation as a done task with its history and leaves the file alon
 	expect(records[1]).toMatchObject({ at: '2026-12-26T07:00:01.000Z' });
 	expect(await readFile(path)).toEqual(before);
 	expect(await service.list(project.id)).toEqual([]);
-	// Another writer continues after the imported history.
+	// A journal that exists is never replaced.
 	await expect(store.writeJournal(key, [])).rejects.toThrow();
 });
 it('opens the folder of a conversation without a project once', async () => {

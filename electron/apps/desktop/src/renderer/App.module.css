@@ -1146,6 +1146,20 @@
 	/* spec/sidebar#section-rail: ☰ stays at the top of the rail; the toggle stands 10 after the rail, the title 8 after the toggle. */
 	padding-left: calc(10px + var(--control-h-m) + 8px);
 }
+/* spec/agents-and-providers#token-history: a page without a list has no toggle; its title clears only the traffic lights. */
+.layout[data-sidebar-present='false'][data-no-list]:not([data-chip-shown])
+	.content
+	> section
+	> header:first-child {
+	padding-left: calc(84px - var(--rail-w));
+}
+:root:is([data-platform='win32'], [data-platform='linux'])
+	.layout[data-sidebar-present='false'][data-no-list]:not([data-chip-shown])
+	.content
+	> section
+	> header:first-child {
+	padding-left: 24px;
+}
 /* spec/remote-access-and-mobile#remote-button: ☰ · toggle · Remote, the title 8 after Remote as it is 8 after the toggle without it. */
 :root:is([data-platform='win32'], [data-platform='linux'])
 	.layout[data-sidebar-present='false'][data-chip-shown]

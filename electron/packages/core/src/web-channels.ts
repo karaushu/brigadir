@@ -86,6 +86,7 @@ export const webClientRows: ReadonlySet<IpcMethod> = new Set<IpcMethod>([
 
 export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	readLiveAgents: 'allow',
+	readTokenSpend: 'allow',
 	readQuota: 'allow',
 	refreshQuota: 'allow',
 	watchQuota: 'allow',

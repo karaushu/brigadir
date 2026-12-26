@@ -182,6 +182,7 @@ export * from './web-channels';
 export * from './remote-ui';
 export * from './image-size';
 export * from './task-tokens';
+export * from './token-spend';
 export * from './workspace-move';
 export * from './agent-worktree';
 export * from './voice';

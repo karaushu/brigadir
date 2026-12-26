@@ -159,6 +159,7 @@ export type WorkspaceAction =
 	| 'section-bots'
 	| 'bot-new'
 	| 'brigadir-memory'
+	| 'token-usage'
 	| 'voice'
 	| 'section-todo'
 	| 'todo-add'

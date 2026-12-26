@@ -30,6 +30,7 @@ import type {
 } from './remote-ui';
 import type { LiveAgentRef, LiveAgentsSnapshot } from './live-agents';
 import type { QuotaSnapshot } from './quota';
+import type { TokenSpend } from './token-spend';
 import type {
 	BranchList,
 	CommitFiles,
@@ -178,6 +179,7 @@ export type Appearance = {
 export type DesktopBridge = {
 	readLiveAgents(): Promise<LiveAgentsSnapshot>;
 	/** Global subscription limits per provider account (spec/agents-and-providers#usage, spec/agents-and-providers#quota-sources). `refreshQuota` is throttled in main. */
+	/** spec/agents-and-providers#token-history */ readTokenSpend(): Promise<TokenSpend>;
 	readQuota(): Promise<QuotaSnapshot>;
 	refreshQuota(): Promise<void>;
 	/** The eye in the popover: which window of a provider the indicator shows; null returns to the tightest. */

@@ -282,6 +282,8 @@ export const menuCommands: readonly Command[] = [
 	workspace('View', 'Talk to Brigadir', 'voice', 'Ctrl+Alt+Command+Space', 'always'),
 	// spec/settings-modules-and-onboarding#memory-screen: the memory screen of the Brigadir section, also among Search Everywhere's actions.
 	workspace('View', 'Brigadir memory', 'brigadir-memory', undefined, 'always'),
+	// spec/agents-and-providers#token-history: what the tasks used, also among Search Everywhere's actions.
+	workspace('View', 'Token usage', 'token-usage', undefined, 'always'),
 	// spec/todo-and-slack-inbox#todo-entry: Todo is the sixth section, the module's.
 	workspace('View', 'Todo', 'section-todo', 'Ctrl+Command+6', 'always'),
 	// spec/todo-and-slack-inbox#slack-inbox-entry: Slack is the seventh section, while the Slack module is on.
@@ -501,6 +503,7 @@ export const menuCommandIcons: Readonly<Record<string, MenuIcon>> = {
 	'section-bots': 'bots',
 	'bot-new': 'plus',
 	'brigadir-memory': 'brain',
+	'token-usage': 'gauge',
 	voice: 'mic',
 	'section-todo': 'todo',
 	'todo-add': 'plus',

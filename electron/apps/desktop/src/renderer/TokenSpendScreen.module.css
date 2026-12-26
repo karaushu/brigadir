@@ -1,0 +1,269 @@
+/* spec/agents-and-providers#token-history: the Token usage page — the totals, the days' chart and three cards. */
+.screen {
+	flex: 1;
+	min-height: 0;
+	display: flex;
+	flex-direction: column;
+	color: var(--fg);
+}
+.page {
+	flex: 1;
+	min-height: 0;
+	overflow: auto;
+	padding: 22px 24px 32px;
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+	container-type: inline-size;
+	animation: var(--motion-fade);
+}
+.page > * {
+	flex: none;
+}
+.title {
+	margin: 0;
+	padding: 14px 14px 8px;
+	font-size: var(--text-13);
+	line-height: 18px;
+	font-weight: 600;
+}
+.value {
+	font-size: var(--text-12-5);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	text-align: right;
+}
+
+.totals {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 16px 48px;
+	margin: 0;
+}
+.totals dt {
+	font-size: var(--text-12);
+	line-height: 16px;
+	color: var(--fg2);
+}
+.totals dd {
+	margin: 0;
+	font-size: 28px;
+	line-height: 36px;
+	font-weight: 700;
+	letter-spacing: -0.3px;
+}
+.totals dd.note {
+	font-size: var(--text-12);
+	line-height: 16px;
+	font-weight: 400;
+	letter-spacing: 0;
+	color: var(--fg2);
+}
+
+/* A series' colour: a key, a bar, a part of a day. */
+[data-series='claude'] {
+	background: var(--chartClaude);
+}
+[data-series='codex'] {
+	background: var(--chartCodex);
+}
+[data-series='plain'] {
+	background: var(--chartPlain);
+}
+
+.chartHead {
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	padding-right: 14px;
+}
+.chartHead > .title {
+	flex: 1;
+}
+.key {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: var(--text-12);
+	color: var(--fg2);
+}
+.key > i,
+.tip i {
+	flex: none;
+	width: 8px;
+	height: 8px;
+	border-radius: 2px;
+}
+.table {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+.chart {
+	--axis: 56px;
+	--labels: 24px;
+	position: relative;
+	height: 236px;
+	margin: 8px 14px 12px;
+	border-radius: 6px;
+	outline: none;
+}
+.chart:focus-visible {
+	box-shadow: var(--ring-soft);
+}
+.tick {
+	position: absolute;
+	left: var(--axis);
+	right: 0;
+	bottom: calc(var(--labels) + (100% - var(--labels) - 8px) * var(--at));
+	height: 1px;
+	background: var(--hair);
+}
+.tick[data-base] {
+	background: var(--line2);
+}
+.tick > span {
+	position: absolute;
+	right: calc(100% + 10px);
+	bottom: 0;
+	translate: 0 50%;
+	font-size: var(--text-11);
+	line-height: 14px;
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+.columns {
+	position: absolute;
+	inset: 8px 0 0 var(--axis);
+	display: flex;
+}
+.column {
+	flex: 1;
+	min-width: 0;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	border-radius: 6px 6px 0 0;
+}
+.column[data-active] {
+	background: var(--hover);
+}
+.column > span {
+	flex: none;
+	height: var(--labels);
+	line-height: 26px;
+	font-size: var(--text-11);
+	color: var(--fg2);
+	font-variant-numeric: tabular-nums;
+}
+.stack {
+	flex: 1;
+	min-height: 0;
+	width: min(60%, 22px);
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+}
+/* The gap between two parts is the card itself; it takes nothing from the height of the day. */
+.stack > i {
+	min-height: 2px;
+	box-sizing: border-box;
+}
+.stack > i:first-child {
+	border-radius: 4px 4px 0 0;
+}
+.stack > i + i {
+	border-top: 2px solid var(--card);
+	background-clip: padding-box;
+}
+.tip {
+	position: absolute;
+	z-index: 1;
+	top: 14px;
+	left: calc(var(--axis) + (100% - var(--axis)) * var(--at));
+	translate: 18px 0;
+	min-width: 132px;
+	box-sizing: border-box;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	padding: 9px 12px;
+	border-radius: 10px;
+	background: var(--pop);
+	box-shadow: var(--pop-shadow);
+	font-size: var(--text-12);
+	line-height: 17px;
+	pointer-events: none;
+	animation: var(--motion-fade);
+}
+.tip[data-side='before'] {
+	translate: calc(-100% - 18px) 0;
+}
+.tip strong {
+	font-weight: 600;
+}
+.tip span {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	white-space: nowrap;
+}
+.tip b {
+	margin-left: auto;
+	padding-left: 14px;
+	font-weight: 500;
+	font-variant-numeric: tabular-nums;
+}
+
+.cards {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+	gap: 16px;
+}
+/* Two in a row: the third takes the whole next one. */
+@container (min-width: 576px) and (max-width: 871.98px) {
+	.cards > :nth-child(3) {
+		grid-column: 1 / -1;
+	}
+}
+.bars {
+	margin: 0;
+	padding: 2px 14px 14px;
+	list-style: none;
+	display: grid;
+	grid-template-columns: minmax(0, 2fr) minmax(48px, 3fr) auto;
+	column-gap: 12px;
+}
+.bars > li {
+	display: grid;
+	grid-column: 1 / -1;
+	grid-template-columns: subgrid;
+	align-items: center;
+	min-height: 28px;
+}
+.name {
+	min-width: 0;
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	font-size: var(--text-12-5);
+}
+.name > svg {
+	flex: none;
+	color: var(--fg2);
+}
+.name > span {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.track > i {
+	display: block;
+	min-width: 2px;
+	height: 7px;
+	border-radius: 0 4px 4px 0;
+}

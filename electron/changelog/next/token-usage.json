@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "gauge",
+	"en": {
+		"title": "Token usage",
+		"text": "See the tokens your tasks used by day, model and project, and the costliest tasks. It opens from Subscription limits."
+	},
+	"uk": {
+		"title": "Витрати токенів",
+		"text": "Скільки токенів пішло на задачі: за днями, моделями й проєктами, та найдорожчі задачі. Відкривається з лімітів підписки."
+	}
+}

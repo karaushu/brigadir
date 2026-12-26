@@ -252,6 +252,7 @@ export class ActiveTasks {
 export * from './data-dir';
 export * from './session';
 export * from './journal-cache';
+export * from './token-spend';
 export * from './files';
 
 export * from './attachments';

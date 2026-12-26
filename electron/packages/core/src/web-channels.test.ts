@@ -111,6 +111,7 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 			'commands:runs',
 			'archive:task',
 			'quota:read',
+			'tokens:spend',
 			'settings:read',
 			'attachment:upload',
 		])

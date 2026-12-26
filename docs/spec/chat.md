@@ -389,7 +389,7 @@ A code-lines pill (`Progress.tsx:61-68 · new` from a diff, `src/a.ts:12-20` fro
 <a id="context-menu"></a>
 ## Context menu
 
-Right click (or `Ctrl`+click) in the log opens a native menu built in main (`chat:menu`, `isChatMenuState` validates a 7-key state). Items come from `chatMenuItems` (core) and appear only for the target under the click, in groups separated by separators; an all-disabled menu is not shown.
+Right click (or `Ctrl`+click) in the log opens a native menu built in main (`chat:menu`, `isChatMenuState` validates an 8-key state). Items come from `chatMenuItems` (core) and appear only for the target under the click, in groups separated by separators; an all-disabled menu is not shown.
 
 | Target | Items |
 | --- | --- |
@@ -397,12 +397,13 @@ Right click (or `Ctrl`+click) in the log opens a native menu built in main (`cha
 | PR link of the project | `Open in the PR panel`, `Open in system browser`, `Copy link` |
 | File link | `Open in editor`, `Copy relative path`, `Copy path:line` (only when the link has a line) |
 | Folder link | `Show in Files`, `Copy relative path` |
-| Always | `Copy` (`CmdOrCtrl+C`, system copy role with formatting; disabled without a selection); in a task's chat also `Reply with quote` (disabled without a selection) |
+| Always | `Copy` (`CmdOrCtrl+C`, system copy role with formatting; disabled without a selection); in a task's chat also `Reply with quote` and `Quick question` (disabled without a selection) |
 | Code block (incl. header) | `Copy code` |
 | Image tile | `Copy image` (the full image, `attachment:copy-image`) |
 | A message | `Copy message` |
 
 - `Reply with quote` puts the selected text at the end of the composer's draft as a Markdown quote (`> ` on every line with its indentation, an empty line inside as `>`, blank lines around it dropped), a blank line after the text already there, and leaves the caret on the line under it with the composer focused; nothing is sent.
+- `Quick question` opens the [quick question](composer-steering-queue-and-ghost.md#task-question) window with the selected text quoted. It is there once the task's conversation has begun.
 - `Copy message` copies one message whole: an agent answer's Markdown source (all its blocks), the person's message (also a held one) with attachments as display text, a thought's text, a subagent's answer.
 - A right press inside the selection keeps it; outside clears it. The macOS select-word-on-right-click is undone, so `Copy` copies what the person selected.
 - Inputs in the log, tool terminals, CodeMirror and surfaces with their own menu (tool diff) keep their own right click.

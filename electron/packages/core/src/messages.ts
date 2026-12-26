@@ -4044,6 +4044,12 @@ const uk = {
 		'Repo зайняв «{task}». Агент лише відповість.',
 	Ask: 'Спитати',
 	'Ask more': 'Спитати ще',
+	'Ask about the task': 'Спитай про задачу',
+	'The agent keeps working': 'Агент працює далі',
+	'the agent keeps working': 'агент працює далі',
+	'The answer stays out of the chat': 'Відповідь не потрапляє в розмову',
+	'Ways to send': 'Способи надіслати',
+	'To a new task': 'У нову задачу',
 	'Ask {agent}': 'Спитати {agent}',
 	task: 'задача',
 	'A new {agent} session. It gets the selection, not the answers above.':

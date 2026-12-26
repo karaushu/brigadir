@@ -144,6 +144,8 @@ export function useMenuContext(
 				composerFormat: prompt && !console,
 				// spec/composer-steering-queue-and-ghost#steering-hold: ⌘↩ queues only from the task composer's own field while the agent works and steering is on.
 				composerQueue: prompt && !!closest('[data-menu-queue=true]'),
+				// spec/composer-steering-queue-and-ghost#task-question: ⌥↩ asks beside the chat from the task composer's own field.
+				composerQuick: prompt && !!closest('[data-menu-quick=true]'),
 				review:
 					taskNode?.dataset.menuReview === 'true' &&
 					!activity &&

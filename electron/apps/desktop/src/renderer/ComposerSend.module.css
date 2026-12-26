@@ -7,9 +7,13 @@
 	gap: 6px;
 	flex: none;
 }
+/* Send with its chevron: the arrow's part stays the same square. */
+.main > button:first-child,
 .button.button {
 	width: var(--c-h);
 	padding: 0;
+}
+.button.button {
 	border-radius: var(--c-r);
 }
 .button.button[data-appearance='neutral'] {

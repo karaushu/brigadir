@@ -66,6 +66,7 @@ import {
 	nextAgentMode,
 	selectOption,
 	promptDisplayText,
+	quickAskLimits,
 	promptQueue,
 	isOwnQueuedPrompt,
 	turnResponse,
@@ -177,6 +178,12 @@ import { AuthCard, AuthRow } from './AuthCard';
 import { LimitCard } from './LimitCard';
 import { chatMenuMouseDown, openChatMenu } from './chat-menu';
 import { quoteDraft } from './chat-quote';
+import {
+	TaskQuestion,
+	askTaskQuestion,
+	openTaskQuestion,
+	useTaskQuestionBusy,
+} from './TaskQuestion';
 import { notify } from './ui/Toast';
 import { DeckList, DeckRow } from './ui/Deck';
 import { BackgroundDeck } from './BackgroundDeck';
@@ -288,6 +295,7 @@ export function Conversation({
 	reviewPending = 0,
 	onSendReview = null,
 	onRelay,
+	onNewTask,
 	onProposal,
 	contended = noContention,
 	notices,
@@ -297,6 +305,8 @@ export function Conversation({
 	reviewPending?: number;
 	onSendReview?: (() => void) | null;
 	onRelay?: () => void;
+	/** spec/composer-steering-queue-and-ghost#task-question: the New task page with a quick question and its answer. */
+	onNewTask?: (seed: { name: string; prompt: string }) => void;
 	onProposal?: (proposal: TaskProposal) => void;
 	/** spec/notifications-slack-notes-and-schedules#repo-contention: contended repos of this task, for the chip in the environment footer. */ contended?: readonly ScopeLockView[];
 	/** spec/notifications-slack-notes-and-schedules#notice-chips: the task view's other class S chips (read-only change, unavailable repos). */ notices?: React.ReactNode;
@@ -786,7 +796,9 @@ export function Conversation({
 		modeCommand = menuCommands.find((item) => item.id === 'composer-mode'),
 		modeShortcut = modeCommand && commandAccelerator(modeCommand, modeKeymap);
 	const queueCommand = menuCommands.find((item) => item.id === 'composer-queue'),
-		queueShortcut = queueCommand && commandAccelerator(queueCommand, modeKeymap);
+		queueShortcut = queueCommand && commandAccelerator(queueCommand, modeKeymap),
+		quickCommand = menuCommands.find((item) => item.id === 'composer-quick'),
+		quickShortcut = quickCommand && commandAccelerator(quickCommand, modeKeymap);
 	/** A Navigate command's key in the keymap (spec/search-menus-and-commands#menu-structure). */
 	const navigationShortcut = (id: (typeof chatNavigation)[number]) => {
 		const command = menuCommands.find((item) => item.id === id);
@@ -977,6 +989,27 @@ export function Conversation({
 	};
 	const queuePromptRef = useRef(queuePrompt);
 	queuePromptRef.current = queuePrompt;
+	// spec/composer-steering-queue-and-ghost#task-question: any task whose conversation began can be asked about, whatever its agent does now.
+	const canQuestion = session?.kind === 'session.started' && !talking && !task.archived,
+		questionBusy = useTaskQuestionBusy(task),
+		questionReady =
+			canQuestion &&
+			composerLoaded &&
+			!questionBusy &&
+			!attachments.length &&
+			text.trim().length <= quickAskLimits.question;
+	/** The composer's text as a quick question; without text the window opens on its own field. */
+	const askQuickly = () => {
+		if (!questionReady) return;
+		if (!text.trim()) openTaskQuestion(task);
+		else if (askTaskQuestion(task, text, locale))
+			setTask((state) => ({
+				text: state.text === text ? '' : state.text,
+				composerRevision: state.composerRevision + 1,
+			}));
+	};
+	const askQuicklyRef = useRef(askQuickly);
+	askQuicklyRef.current = askQuickly;
 	/** spec/composer#mentions: the composer text — the sheet's editor with pills; its own keys run under the open `@` / `/` menu. */
 	const composerFocused = () =>
 		Boolean(
@@ -1080,12 +1113,9 @@ export function Conversation({
 	useEffect(
 		() =>
 			window.brigadir.onWorkspaceAction((action) => {
-				if (
-					action === 'composer-queue' &&
-					!document.querySelector('dialog[open]') &&
-					composerFocused()
-				)
-					queuePromptRef.current();
+				if (document.querySelector('dialog[open]') || !composerFocused()) return;
+				if (action === 'composer-queue') queuePromptRef.current();
+				else if (action === 'composer-quick') askQuicklyRef.current();
 			}),
 		[]
 	);
@@ -2271,7 +2301,8 @@ export function Conversation({
 					task,
 					messageSource,
 					() => fail('Could not run the menu action.'),
-					quoteInComposer
+					quoteInComposer,
+					canQuestion ? (text) => openTaskQuestion(task, text) : undefined
 				);
 			}}
 			onPointerDown={(event) => {
@@ -2355,6 +2386,20 @@ export function Conversation({
 				<div className={styles.empty}>
 					{snapshot ? t(locale, 'No messages') : <SkeletonText lines={9} />}
 				</div>
+			)}
+			{canQuestion && (
+				<TaskQuestion
+					task={task}
+					locale={locale}
+					busy={busy}
+					bottom={dockHeight}
+					onAdd={(text) => {
+						setText((previous) => [previous, text].filter(Boolean).join('\n\n'));
+						setTask({ focusComposer: true });
+					}}
+					onNewTask={onNewTask}
+					onClosed={() => editor.handle.focus()}
+				/>
 			)}
 			<div ref={dock} className={styles.dock}>
 				<div className={styles.notices}>
@@ -2586,6 +2631,7 @@ export function Conversation({
 					inert={!!task.archived}
 					data-archived={task.archived ? true : undefined}
 					data-menu-cycle-mode={canCycleMode}
+					data-menu-quick={questionReady}
 					data-menu-queue={
 						steers &&
 						connected &&
@@ -2676,6 +2722,10 @@ export function Conversation({
 								event.preventDefault();
 								event.stopPropagation();
 								queuePrompt();
+							} else if (questionReady && matchesAccelerator(event, quickShortcut)) {
+								event.preventDefault();
+								event.stopPropagation();
+								askQuickly();
 							}
 						}}
 					/>
@@ -2746,6 +2796,9 @@ export function Conversation({
 								void submitPrompt(true);
 							}}
 							onQueue={queuePrompt}
+							onQuick={canQuestion && !attachments.length ? askQuickly : undefined}
+							quickDisabled={!questionReady}
+							quickShortcut={quickShortcut}
 						/>
 					</ComposerBar>
 				</ComposerIsland>

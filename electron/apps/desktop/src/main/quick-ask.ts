@@ -9,6 +9,9 @@ import {
 	quickAskLimits,
 	quickAskPrompt,
 	quickTaskPrompt,
+	taskQuestionPrompt,
+	noQuickSelection,
+	relayJournal,
 	quickCodePrompt,
 	quickSlackFollowUpPrompt,
 	quickSlackAgentFollowUpPrompt,
@@ -30,6 +33,7 @@ import {
 	type SessionCommand,
 	type SessionSnapshot,
 	type TaskKey,
+	type TaskQuestionRequest,
 	type FileDiff,
 	type ScopeLockView,
 } from '@brigadir/core';
@@ -67,6 +71,8 @@ type Thread = {
 	 *  its own prompt; `selection` is the popover's. */
 	mode: QuickAskMode;
 	context: { title: string; prompt: string; diff: string } | null;
+	/** spec/composer-steering-queue-and-ghost#task-question: the chat text the question is about. */
+	quote: string | null;
 	/** The session's own catalog, from `session.started` / `options.changed`. */
 	options: AgentOption[];
 	answering: boolean;
@@ -89,6 +95,10 @@ const writeKinds = new Set(['allow_once', 'allow_always']);
 export class QuickAsks {
 	private threads = new Map<string, Thread>();
 	constructor(private deps: QuickAskDeps) {}
+	/** spec/composer-steering-queue-and-ghost#task-question: a question about the whole task from its own chat. */
+	askTask(key: TaskKey, { quote, ...request }: TaskQuestionRequest) {
+		return this.ask(key, { ...request, selection: noQuickSelection }, 'chat', null, { quote });
+	}
 	/**
 	 * `aboutCode` (spec/notifications-slack-notes-and-schedules#slack): `key` is the project's main tree; a new session (never a fork of its chat) of the
 	 * request's provider reads the code. `slackThread` — the Slack thread above the question, context of its prompt.
@@ -111,10 +121,12 @@ export class QuickAsks {
 			memory?: { block: string; owner: boolean };
 			/** spec/notifications-slack-notes-and-schedules#slack-dm: the message's author is the person, memory or not. */
 			owner?: boolean;
+			quote?: string | null;
 		} = {}
 	): Promise<void> {
 		const projects = context.projects ?? [];
-		const slack = mode !== 'selection';
+		// Every mode but the popover's only answers: main settles its permissions itself.
+		const answersOnly = mode !== 'selection';
 		if (this.threads.has(request.id)) throw new Error('This question already runs');
 		const store = await SessionStore.at(this.deps.dataDir),
 			task = context.empty ? null : await store.task(key);
@@ -154,7 +166,12 @@ export class QuickAsks {
 		const started = records.findLast((record) => record.event.kind === 'session.started')?.event;
 		// spec/composer-steering-queue-and-ghost#quick-question: a task without isolation whose repo another task holds may not be changed from here.
 		let lockedBy: string | null = null;
-		if (!slack && task && task.launch?.isolation !== 'worktree' && task.readOnlyAgent !== true) {
+		if (
+			!answersOnly &&
+			task &&
+			task.launch?.isolation !== 'worktree' &&
+			task.readOnlyAgent !== true
+		) {
 			try {
 				for (const scope of await this.deps.scopes(key)) {
 					const other = scope.owners.find((owner) => name(owner.key) !== name(key));
@@ -167,7 +184,7 @@ export class QuickAsks {
 				/* no lock registry yet */
 			}
 		}
-		const readOnly = slack || lockedBy !== null || task?.readOnlyAgent === true;
+		const readOnly = answersOnly || lockedBy !== null || task?.readOnlyAgent === true;
 		const thread: Thread = {
 			id: request.id,
 			key,
@@ -184,6 +201,7 @@ export class QuickAsks {
 			forked: false,
 			mode,
 			context: null,
+			quote: context.quote ?? null,
 			options: [],
 			answering: false,
 			said: null,
@@ -265,7 +283,7 @@ export class QuickAsks {
 				thread.context = {
 					title: task.title,
 					prompt: (task.prompt ?? firstPrompt(records)).slice(0, quickAskLimits.prompt),
-					diff: slack
+					diff: answersOnly
 						? ''
 						: await this.fileDiff(key, roots, request.selection.path).catch(() => ''),
 				};
@@ -294,19 +312,28 @@ export class QuickAsks {
 							...(context.memory ? { memory: context.memory } : {}),
 							...(context.owner !== undefined ? { owner: context.owner } : {}),
 						})
-					: mode === 'aboutTask'
-						? quickTaskPrompt({
+					: mode === 'chat'
+						? taskQuestionPrompt({
 								question: request.question,
+								quote: thread.quote,
 								language: request.language,
-								context: thread.context ?? undefined,
+								...(task && !transport.forked
+									? { context: { title: task.title, journal: relayJournal(records) } }
+									: {}),
 							})
-						: quickAskPrompt({
-								selection: request.selection,
-								question: request.question,
-								language: request.language,
-								readOnly,
-								...(thread.context ? { context: thread.context } : {}),
-							}),
+						: mode === 'aboutTask'
+							? quickTaskPrompt({
+									question: request.question,
+									language: request.language,
+									context: thread.context ?? undefined,
+								})
+							: quickAskPrompt({
+									selection: request.selection,
+									question: request.question,
+									language: request.language,
+									readOnly,
+									...(thread.context ? { context: thread.context } : {}),
+								}),
 				request.question
 			);
 		} catch (error) {
@@ -340,15 +367,25 @@ export class QuickAsks {
 							readOnly: thread.readOnly,
 							followUp: true,
 						})
-					: thread.mode === 'aboutCode'
-						? quickSlackAgentFollowUpPrompt({
+					: thread.mode === 'chat'
+						? taskQuestionPrompt({
 								question,
-								language: language ?? thread.request.language,
-								...(roster ? { roster } : {}),
-								...(results?.length ? { results } : {}),
-								...(owner !== undefined ? { owner } : {}),
+								quote: null,
+								language: thread.request.language,
+								followUp: true,
 							})
-						: quickSlackFollowUpPrompt({ question, language: language ?? thread.request.language }),
+						: thread.mode === 'aboutCode'
+							? quickSlackAgentFollowUpPrompt({
+									question,
+									language: language ?? thread.request.language,
+									...(roster ? { roster } : {}),
+									...(results?.length ? { results } : {}),
+									...(owner !== undefined ? { owner } : {}),
+								})
+							: quickSlackFollowUpPrompt({
+									question,
+									language: language ?? thread.request.language,
+								}),
 				question
 			);
 		} catch (error) {
@@ -532,7 +569,7 @@ export class QuickAsks {
 		signal: AbortSignal
 	): Promise<string | null> {
 		// spec/notifications-slack-notes-and-schedules#slack-side-commands: from Slack nobody is at the window to answer — main allows
-		// reads and commands that read, and declines the rest.
+		// reads and commands that read, and declines the rest. A question about the whole task only answers, by the same rule.
 		if (thread.mode !== 'selection')
 			return Promise.resolve(
 				(quickSlackAllows(request.tool)

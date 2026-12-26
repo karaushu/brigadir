@@ -491,6 +491,8 @@ export type DesktopBridge = {
 	cancelGhost(key: TaskKey, id: string): Promise<void>;
 	/** spec/composer-steering-queue-and-ghost#quick-question: a quick question from a selection: a separate session of the task's provider, streamed by `onQuickAskEvent`. */
 	askQuickQuestion(key: TaskKey, request: import('./quick-ask').QuickAskRequest): Promise<void>;
+	/** spec/composer-steering-queue-and-ghost#task-question: a quick question about the whole task from its chat; the same events, follow-ups and close. */
+	askTaskQuestion(key: TaskKey, request: import('./quick-ask').TaskQuestionRequest): Promise<void>;
 	/** A follow-up in the same quick session (`Ask more`). */
 	askQuickFollowUp(key: TaskKey, id: string, question: string): Promise<void>;
 	stopQuickQuestion(id: string): Promise<void>;

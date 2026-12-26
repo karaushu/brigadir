@@ -313,6 +313,8 @@ Names" category of STE.
 |---|---|---|---|
 | Ask the agent | Спитати агента | The selection action: a separate agent session answers under the lines. | |
 | Quick question | Швидке питання | A question outside the task chat. | «побічне питання», «запит» |
+| Add to the task | Додати в задачу | Put a quick question's answer into the task's composer. | |
+| To a new task | У нову задачу | Start a new task from here: from a quick question's answer. | «Форк» |
 | Revert | Відкотити | Restore the files that the quick question changed. | |
 
 ## Crew

@@ -257,6 +257,8 @@ export class Teams {
 		if (talk.state === 'proposing') {
 			await this.each(missing, async (item) => {
 				const proposal = await this.ask(key, run, item, () => teamProposalPrompt, readProposal);
+				// A proposal is made without the others' words: the member hears them all in the first round.
+				run.heard.delete(item.id);
 				if (proposal) await this.say(key, item.id, 'proposal', proposal.text, proposal.plan);
 			});
 			run.controller.signal.throwIfAborted();
@@ -285,9 +287,10 @@ export class Teams {
 			});
 			run.controller.signal.throwIfAborted();
 			const heard = (await this.talks(key)).at(-1)!,
-				asked = heard.entries.some(
-					(entry) => entry.by === 'person' && !entry.to && entry.round >= heard.round
-				);
+				// Whenever it was said: during the proposals, in this round or while the writer was answering the last one.
+				asked = heard.entries
+					.slice(run.heard.get(writer.id) ?? 0)
+					.some((entry) => entry.by === 'person' && !entry.to);
 			// Nobody objects and the person added nothing: the plan stands as it is.
 			if (!objections && !asked) {
 				await this.agree(

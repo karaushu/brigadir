@@ -13,6 +13,7 @@ between workers with tasks of their own; here everyone works on the same task an
   agents the task will have, because each spends tokens. The first agent offered is the provider the task does not use yet, when it is on.
 - **A task that exists.** The toolbar has the button of the task's agents: their signs, up to three, and their number when there is more than
   one. Its popover lists the agents, who writes, and the same `Add agent`.
+- With several agents `Start` needs a task's text or a file: there is nothing to agree on without one.
 - Any number up to 24 and any mix: two of Claude, two of Codex, or a whole crew, its foreman included, each with the model and the
   instructions it has in the crew. Agents with the same name are numbered: `Claude 1`, `Claude 2`.
 - Not offered for a task in the terminal, a task with a crew and its workers, a checker, a pull request's agent, an archived task, the main
@@ -35,6 +36,7 @@ the task has no team, and once its agent has worked the popover offers [`Hand ov
    in short, and `Whole proposal`, which opens in place.
 2. **Argument.** Up to three rounds. The others say what they agree with and what they would change; the writer answers and keeps the shared
    plan. Rounds end early when nobody objects and the person added nothing.
+   What the person wrote at any moment, the proposals included, counts.
 3. **Agreement** or [the person's decision](#decision).
 
 - The agents only read: what they ask to change or run with an effect is refused. Each has a session of its own, which is deleted after the

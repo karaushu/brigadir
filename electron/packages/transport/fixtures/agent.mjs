@@ -225,6 +225,7 @@ connection = agent({name:'fixture'})
    const incoming=/^Report from `[^`]*` · [^\n]* \(task ([^,\s)]+)[^)]*\)/.exec(script);if(autoAccept&&incoming)script=`@call accept_task {"taskId":"${incoming[1]}"}`;
    // spec/reviews#loop: a task's own review says `first read` or `closure check`; a crew member's check says `round n of 2`.
    const own=/^Check task (\S+) of `[^`]*` \(reviewId (\S+), (first read|closure check)\)/.exec(script);
+   const slowGoodbye=/slow goodbye/i.test(script.split('\n')[1]??'');
    if(own){const file=/^- (\S+) [A-Z]/m.exec(script)?.[1];const title=script.split('\n')[1]??'';const finding=/^- id (\S+) \(/m.exec(script)?.[1];
     // spec/crew#reviewer: a task titled «hold the verdict» — the first reviewer to read a check holds it until its turn is cancelled; the check sent again is answered.
     if(/hold the verdict/i.test(title)){let first=true;try{mkdirSync(join(tmpdir(),`brigadir-fixture-hold-${own[2]}`));}catch{first=false;}if(first){record('held',{reviewId:own[2]});await untilCancel();return {stopReason:'cancelled'};}}
@@ -234,6 +235,8 @@ connection = agent({name:'fixture'})
     if(/no verdict/i.test(title)){await update(client,{sessionUpdate:'agent_message_chunk',content:{type:'text',text:'I have notes on this change.'}});return {stopReason:'end_turn'};}
     script=ask+(own[3]==='first read'?(file&&!/clean/i.test(title)?`@call submit_review {"taskId":"${own[1]}","reviewId":"${own[2]}","comments":[{"path":"${file}","start":1,"end":1,"text":"Round 1: say hello instead"}]}`:`@call approve {"taskId":"${own[1]}","reviewId":"${own[2]}"${/remark/i.test(title)?',"note":"Ran the output check: it prints done."':''}}`)
      :/dispute/i.test(title)&&finding?`@call submit_review {"taskId":"${own[1]}","reviewId":"${own[2]}","comments":[{"replyTo":"${finding}","text":"Still says done."}]}`:`@call approve {"taskId":"${own[1]}","reviewId":"${own[2]}"}`);}
+   // spec/reviews#reviewer-sessions: a task titled «slow goodbye» — the reviewer's turn goes on for a while after its verdict.
+   if(own&&slowGoodbye)script+='\n@sleep 1500';
    // spec/reviews#reviewer-questions: the task's agent answers its reviewer's question with prompt_task, unless the question says nobody answers.
    const asked=/^(?:Worker|Reviewer) `[^`]*` asks \(questionId (\S+)\):\n(?!Nobody answers this)Is out\/result\.txt meant to stay\?[\s\S]*?prompt_task\(taskId "([^"]+)"/.exec(script);
    // The first call names another task with the real questionId: the host refuses it, and the answer goes to the reviewer.

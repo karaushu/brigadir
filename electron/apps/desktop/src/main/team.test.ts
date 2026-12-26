@@ -191,6 +191,35 @@ it('hears the person, all or one, and stops at once (spec/team#words)', async ()
 	expect(await other.teams.hold(other.key)).toBe(false);
 	void store;
 });
+it('takes up what the person wrote during the proposals or the writer’s answer, though nobody objects (spec/team#talk)', async () => {
+	let release = () => {};
+	const gate = new Promise<void>((resolve) => (release = resolve));
+	let writes = 0;
+	const talk = await setup(async (prompt, member) => {
+		if (proposal(prompt)) {
+			await gate;
+			return { summary: 's', plan: 'p' };
+		}
+		if (member.name === 'Codex') return { say: 'ok', objections: [] };
+		if (!writes++)
+			await talk.teams.command(talk.key, { kind: 'say', text: 'And the docs', to: null });
+		return { say: 'Added', plan: `Plan ${writes}`, points: [] };
+	});
+	await talk.teams.hold(talk.key);
+	await talk.until('proposing');
+	await talk.teams.command(talk.key, { kind: 'say', text: 'Add tests', to: null });
+	release();
+	await talk.until('agreed');
+	const prompts = (name: string) =>
+		talk.heard
+			.filter((item) => item.name === name && !proposal(item.prompt))
+			.map((item) => item.prompt);
+	expect(prompts('Claude')).toHaveLength(2);
+	expect(prompts('Claude')[0]).toContain('The person: Add tests');
+	expect(prompts('Claude')[1]).toContain('The person: And the docs');
+	expect(prompts('Codex')[0]).toContain('The person: Add tests');
+	expect((await talk.last()).plan).toBe('Plan 2');
+});
 it('takes in an agent on the way and waits for the running turn (spec/team#joining)', async () => {
 	const { teams, key, store, turns, until, last, deliver } = await setup(
 		(prompt) => (proposal(prompt) ? { summary: 's', plan: 'p' } : { say: 'ok', objections: [] }),
@@ -232,6 +261,8 @@ it('goes on after a restart with what was said (spec/team#talk)', async () => {
 	});
 	await teams.hold(key);
 	await until('arguing');
+	// Two proposals and the partner's question of the first round: nothing of the first run is still on its way.
+	await vi.waitFor(() => expect(heard).toHaveLength(3));
 	teams.closeAll();
 	hang = false;
 	heard.length = 0;

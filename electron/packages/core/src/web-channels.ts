@@ -507,6 +507,8 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	runProjectCommand: 'deny',
 	saveProjectCommands: 'deny',
 	readProjectScripts: 'deny',
+	readTaskPorts: 'deny',
+	saveTaskPorts: 'deny',
 	projectCommandMenu: 'deny',
 	onTerminalEvent: 'allow',
 	compareEditorFile: 'deny',

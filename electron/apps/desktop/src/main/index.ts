@@ -428,7 +428,7 @@ import { ChatSearches } from './chat-search';
 import { TextSearches } from './text-search';
 import { CodeIntelBridge } from './code-intel';
 import { readFormatters, setProjectFormatter } from './format';
-import { runProjectCommand, saveProjectCommands } from './project-commands';
+import { readProjectTaskPorts, runProjectCommand, saveProjectCommands } from './project-commands';
 import { readProjectScripts } from './package-scripts';
 import { Reviews } from './review';
 import { Changes } from './changes';
@@ -8652,6 +8652,12 @@ void app.whenReady().then(async () => {
 	});
 	handle('commands:save', (projectId, commands) =>
 		saveProjectCommands(process.env.BRIGADIR_DATA_DIR, projectId, commands)
+	);
+	handle('commands:ports', (projectId) =>
+		readProjectTaskPorts(process.env.BRIGADIR_DATA_DIR, projectId)
+	);
+	handle('commands:save-ports', async (projectId, on) =>
+		(await SessionStore.at(process.env.BRIGADIR_DATA_DIR)).setProjectTaskPorts(projectId, on)
 	);
 	handleClient('commands:menu', (client, state) => sidebarMenus.command(state, client));
 	handle('files:gutter', (key, id, text) => files.gutter(key, id, text));

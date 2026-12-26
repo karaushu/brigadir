@@ -48,6 +48,9 @@ const sharedSimulator =
 	'You get a device of your own when one can start, and your own Metro port (RCT_METRO_PORT, in your session and terminals): start Metro in your worktree on it. When no device can start (the device cap, low memory), you share one with your crew: while another agent uses it, your call waits up to 60 seconds; if it is still busy, do other work and retry later.';
 const deviceKinds =
 	'Pass device to any simulator tool to use another kind (iPhone, iPad, Android, a model such as iPhone 17 Pro); simulator_state lists the devices and who holds each.';
+/** spec/search-menus-and-commands#task-ports: a task without a range has no variable, so the sentence says how to tell. */
+const taskPorts =
+	'When BRIGADIR_PORT is set in your environment, ten ports from it on belong to this task alone: start your servers on them, so they do not take a port of another task.';
 /** spec/smoke-run#brief: the smoke run and Ready to look, for the agents that have them; empty without the browser and the simulator. */
 export function smokeBrief(role: CrewProcessRole | null, tools: BriefTools): string {
 	if (!tools.browser && !tools.simulator) return '';
@@ -72,7 +75,7 @@ export function toolsInstructions(role: CrewProcessRole | null, tools: BriefTool
 	if (smoke) lines.push(`- ${smoke}`);
 	if (tools.commands)
 		lines.push(
-			"- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits."
+			`- The project's saved commands (commands_*): dev servers, builds, tests and scripts the person runs from the toolbar. Call commands_list before you start one yourself and run it with commands_run, not with your shell: it runs in the console of this task, where the person sees it, and gives you its local address. Use your shell only when no saved command fits. ${taskPorts}`
 		);
 	// spec/terminal-and-cli-agents#agent-console-tools: the console is in every task, so this line is always there.
 	lines.push(
@@ -132,7 +135,7 @@ export function toolsBrief(role: CrewProcessRole | null, tools: BriefTools): str
 			: '';
 	const slack = tools.slack && humanToolsAllowed(role) ? ` ${slackRule(tools.slackBot)}` : '';
 	const smoke = smokeBrief(role, tools);
-	return `This app gives you ${list}.${check}${smoke ? ` ${smoke}` : ''}${queue}${slack}`;
+	return `This app gives you ${list}.${check}${tools.commands ? ` ${taskPorts}` : ''}${smoke ? ` ${smoke}` : ''}${queue}${slack}`;
 }
 /** spec/agents-and-providers#tools-awareness, spec/crew#smoke: how the foreman's plan uses its crew's tools; empty when no module is on. */
 export function crewToolsBrief(tools: WorkspaceTools): string {

@@ -47,7 +47,9 @@ export function ComposerSend({
 	const [open, setOpen] = useState<false | 'keyboard' | 'pointer'>(false),
 		id = useId();
 	const sendButton = useRef<HTMLButtonElement>(null),
-		chevron = useRef<HTMLButtonElement>(null);
+		chevron = useRef<HTMLButtonElement>(null),
+		// The button that opened the menu: it stands over it and gets the focus back.
+		opener = useRef<HTMLButtonElement>(null);
 	const press = useRef<{ timer: ReturnType<typeof setTimeout> | null; opened: boolean }>({
 		timer: null,
 		opened: false,
@@ -102,7 +104,9 @@ export function ComposerSend({
 			: []),
 	];
 	function show(keyboard: boolean) {
-		if (offered) setOpen(keyboard ? 'keyboard' : 'pointer');
+		if (!offered) return;
+		opener.current = sendButton.current;
+		setOpen(keyboard ? 'keyboard' : 'pointer');
 	}
 	useEffect(() => {
 		if (!offered) setOpen(false);
@@ -156,7 +160,10 @@ export function ComposerSend({
 									disabled: false,
 									expanded: !!open,
 									// A click with the keyboard has no pointer: the menu then starts on its first item.
-									onClick: () => setOpen(open ? false : 'keyboard'),
+									onClick: () => {
+										opener.current = chevron.current;
+										setOpen(open ? false : 'keyboard');
+									},
 								}
 							: undefined
 					}
@@ -201,7 +208,7 @@ export function ComposerSend({
 					id={id}
 					open={!!open}
 					onClose={() => setOpen(false)}
-					anchor={quick ? chevron : sendButton}
+					anchor={opener}
 					side="top"
 					align="end"
 					width={318}

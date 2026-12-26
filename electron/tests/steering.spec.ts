@@ -165,12 +165,13 @@ test('a held message waits for the agent and can be edited or removed; ⌘↩ an
 				return [item.label, item.accelerator];
 			})
 		).toEqual(['Add to queue', 'CmdOrCtrl+Enter']);
-		// The send menu: right click, Escape returns focus to Send; «To the queue» queues.
+		// The send menu: right click, Escape returns focus to Send; «Add to queue» queues.
 		await send.click({ button: 'right' });
 		const menu = page.getByRole('menu', { name: 'Send', exact: true });
 		await expect(menu.getByRole('menuitem')).toHaveText([
 			/Send now.*Sent at the agent’s next step.*↩/,
-			/To the queue.*Sent after the turn ends.*⌘↩/,
+			/Add to queue.*Sent after the turn ends.*⌘↩/,
+			/Quick question.*⌥↩/,
 		]);
 		await page.keyboard.press('Escape');
 		await expect(menu).toHaveCount(0);
@@ -178,7 +179,7 @@ test('a held message waits for the agent and can be edited or removed; ⌘↩ an
 		await send.press('Shift+F10');
 		await expect(menu.getByRole('menuitem', { name: /Send now/ })).toBeFocused();
 		await page.keyboard.press('ArrowDown');
-		await expect(menu.getByRole('menuitem', { name: /To the queue/ })).toBeFocused();
+		await expect(menu.getByRole('menuitem', { name: /Add to queue/ })).toBeFocused();
 		await page.keyboard.press('Enter');
 		const deck = page.getByRole('region', { name: 'Queued messages' });
 		await expect(deck).toContainText('Queued · 1');

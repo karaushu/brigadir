@@ -1,4 +1,5 @@
 import {
+	matterOutcomeText,
 	reviewGroups,
 	t,
 	type BotCase,
@@ -53,6 +54,14 @@ export function caseReason(locale: Locale, item: BotCase): { text: string; tone:
 			return { text: t(locale, 'Bots are talking'), tone };
 		case 'post':
 			return { text: t(locale, 'Posted a message'), tone };
+		case 'matter':
+			return {
+				text:
+					item.group === 'done'
+						? matterOutcomeText(locale, item.matter.card)
+						: t(locale, 'With the coordinator'),
+				tone,
+			};
 	}
 }
 /** A task's case knows its project by id, a request and a PR by name. */

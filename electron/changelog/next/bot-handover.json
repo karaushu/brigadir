@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "bots",
+	"en": {
+		"title": "Bots hand work to the coordinator",
+		"text": "A bot passes on what is outside its role. The coordinator adds it to a task, gives it to another bot or offers a new task. New tasks wait for you."
+	},
+	"uk": {
+		"title": "Боти передають справи координатору",
+		"text": "Бот передає те, що поза його роллю. Координатор дописує в задачу, доручає іншому боту або пропонує нову задачу. Нова задача чекає на тебе."
+	}
+}

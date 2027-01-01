@@ -10,16 +10,21 @@ import {
 	coordinatorNow,
 	decisionCards,
 	formatTime,
+	matterProject,
+	mattersAsking,
 	t,
+	type BotsState,
 	type Locale,
+	type Matter,
 	type Project,
 	type TaskKey,
 	type TodoEntry,
 } from '@brigadir/core';
 import { AwayCard } from '../../renderer/AwayCard';
-import { NowList, NowSection } from '../../renderer/CoordinatorNow';
+import { MatterLine, NowList, NowSection } from '../../renderer/CoordinatorNow';
 import { DueTodoRow, dueTodos } from '../../renderer/DueTodos';
 import { DecidedList, useCoordinatorWork } from '../../renderer/CoordinatorWork';
+import { useMatters, withMatters } from '../../renderer/matters-data';
 import { usePendingPermissions } from '../../renderer/pending-permissions';
 import { useBrigadirChat } from '../../renderer/brigadir-data';
 import {
@@ -48,6 +53,7 @@ import { Icon } from '../ui/Icon';
 import screen from './Screen.module.css';
 import s from './Coordinator.module.css';
 
+const noBots: BotsState['bots'] = [];
 const openTask = (task: TaskKey) =>
 	navigate({ screen: 'task', projectId: task.projectId, taskId: task.id });
 /** The permanent chat of a coordinator (`*` — of all projects), asked for again when the link comes back. */
@@ -176,11 +182,13 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 		away = useAway(project.id, facts, ready),
 		work = useCoordinatorWork(project.id, tasks),
 		lists = useMobile((state) => state.todo),
-		todos = useMemo(() => dueTodos(lists, project.id), [lists, project.id]);
+		todos = useMemo(() => dueTodos(lists, project.id), [lists, project.id]),
+		matters = useMatters(useMobile((state) => state.bots?.bots ?? noBots)),
+		asking = useMemo(() => mattersAsking(matters, project.id), [matters, project.id]);
 	const counts = [
 		{
 			kind: 'waiting' as const,
-			count: parts.needsYou.length + todos.length,
+			count: parts.needsYou.length + todos.length + asking.length,
 			status: 'needs-you' as const,
 		},
 		{ kind: 'working' as const, count: parts.inProgress.length, status: 'working' as const },
@@ -234,6 +242,13 @@ export function ProjectCoordinator({ project, locale }: { project: Project; loca
 							todos={todos}
 							onOpenTodo={openTodo}
 							work={work}
+							matters={asking}
+							decided={withMatters(work, matters, project.id, now)}
+							onOpenMatter={({ card }) => {
+								if (card.scope === '*') return navigate({ screen: 'coordinator' });
+								setOpen(false);
+								setShow({ card: card.id });
+							}}
 							prOf={prOf}
 							waits={waits}
 							{...(offline ? {} : { permissionOf })}
@@ -329,7 +344,15 @@ export function AllProjects({ locale }: { locale: Locale }) {
 		away = useAway('*', seen, ready),
 		work = useCoordinatorWork('*', tasks),
 		lists = useMobile((state) => state.todo),
-		todos = useMemo(() => dueTodos(lists, '*'), [lists]);
+		todos = useMemo(() => dueTodos(lists, '*'), [lists]),
+		matters = useMatters(useMobile((state) => state.bots?.bots ?? noBots)),
+		asking = useMemo(() => mattersAsking(matters, '*'), [matters]);
+	const openMatter = ({ card }: Matter) =>
+		navigate(
+			card.scope === '*'
+				? { screen: 'coordinator' }
+				: { screen: 'project', projectId: card.scope, tab: 'coordinator' }
+		);
 	const nameOf = (id: string) => projects.find((project) => project.id === id)?.name ?? '',
 		waiting = rows.filter((row) => row.parts.needsYou.length).length;
 	return (
@@ -342,8 +365,8 @@ export function AllProjects({ locale }: { locale: Locale }) {
 						)}
 						<h2>
 							{written?.summary.title ??
-								(rows.length
-									? coordinatorHeadline(locale, waiting, todos.length)
+								(rows.length || asking.length
+									? coordinatorHeadline(locale, waiting, todos.length, asking.length)
 									: t(locale, 'Nothing in progress'))}
 						</h2>
 						{(written?.summary.text || !rows.length) && (
@@ -355,6 +378,25 @@ export function AllProjects({ locale }: { locale: Locale }) {
 					</header>
 					{away && (
 						<AwayCard {...away} locale={locale} now={now} projectName={nameOf} onOpen={openTask} />
+					)}
+					{asking.length > 0 && (
+						<NowSection
+							size="l"
+							label={t(locale, 'From bots')}
+							count={asking.length}
+							locale={locale}
+							waits>
+							{asking.map((matter) => (
+								<MatterLine
+									key={matter.card.id}
+									matter={matter}
+									size="l"
+									locale={locale}
+									where={nameOf(matterProject(matter.card) ?? '')}
+									onOpen={() => openMatter(matter)}
+								/>
+							))}
+						</NowSection>
 					)}
 					{todos.length > 0 && (
 						<NowSection
@@ -386,10 +428,11 @@ export function AllProjects({ locale }: { locale: Locale }) {
 					))}
 					<DecidedList
 						size="l"
-						decided={work?.decided ?? []}
+						decided={withMatters(work, matters, '*', now)}
 						locale={locale}
 						projectName={nameOf}
 						onOpenTask={openTask}
+						onOpenMatter={openMatter}
 					/>
 				</div>
 			</div>

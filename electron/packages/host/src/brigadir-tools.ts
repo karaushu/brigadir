@@ -28,6 +28,13 @@ const tool = (name: string, description: string, shape: z.ZodRawShape, when?: st
 	run: relay(name),
 });
 const task = z.string().trim().min(1).max(200);
+/** spec/coordinator#bot-matters: why, for the person; asked for only while a case is sorted out. */
+const caseReason = z
+	.string()
+	.trim()
+	.max(600)
+	.optional()
+	.describe('Only while you sort out a case from a bot: why, for the person.');
 
 /** spec/todo-and-slack-inbox#todo-event: a reminder that waits for an event of a task. */
 const todoWhen = z
@@ -49,7 +56,32 @@ export const brigadirChatTools: readonly Tool[] = [
 			bot: z.union([task, z.array(task)]),
 			text: z.string().trim().min(1).max(20000),
 			origin: z.literal('chat'),
+			reason: caseReason,
 		}
+	),
+	// spec/bots#to-coordinator
+	tool(
+		'coordinator_handoff',
+		"Hand work that is outside your role to the project's coordinator, who decides what to do with it. title: what it is, short. text: what you found, complete on its own: facts, numbers, names, where. why: why you do not do it yourself, one sentence. project: the name of one of your projects, only when you know it. link: the https address of the pull request, thread, error or page it is about. Write title, text and why in the language of the person. Returns what happens next.",
+		{
+			title: z.string().trim().min(1).max(120),
+			text: z.string().trim().min(1).max(6000),
+			why: z.string().trim().min(1).max(600),
+			project: z.string().trim().min(1).max(200).optional(),
+			link: z
+				.string()
+				.trim()
+				.max(1000)
+				.regex(/^https:\/\/\S+$/)
+				.optional(),
+		},
+		'Use it once per case. Never for your own work, and not when the person only asked a question.'
+	),
+	// spec/coordinator#bot-matters: only the session that sorts a case out has it.
+	tool(
+		'matter_close',
+		'Close the case: a task already handles it in full, or there is nothing to do.',
+		{ reason: z.string().trim().min(1).max(600) }
 	),
 	tool(
 		'settings_find',
@@ -157,6 +189,7 @@ export const brigadirChatTools: readonly Tool[] = [
 			title: z.string().trim().min(1).max(80),
 			prompt: z.string().trim().min(1).max(20000),
 			base: z.string().trim().min(1).max(200).optional(),
+			reason: caseReason,
 		},
 		'Use it for new work no task covers. The prompt must be complete on its own.'
 	),
@@ -208,7 +241,7 @@ export const brigadirChatTools: readonly Tool[] = [
 	tool(
 		'send_to_task',
 		"Send a message to another task's agent, as the person would from that task's composer.",
-		{ task, text: z.string().trim().min(1).max(12000) },
+		{ task, text: z.string().trim().min(1).max(12000), reason: caseReason },
 		'Use it when the person asks to change or tell something to work a task already covers.'
 	),
 	tool(
@@ -382,12 +415,28 @@ export const brigadirOnlyTools: readonly string[] = [
 ];
 /** spec/coordinator#coordinator-agent: only a coordinator has these. */
 export const coordinatorTools: readonly string[] = ['propose_tasks', 'task_after', 'goal_set'];
+/** spec/coordinator#bot-matters: what the session that sorts out a case has; the first four settle it. */
+export const matterActs: readonly string[] = [
+	'send_to_task',
+	'bot_handoff',
+	'create_task',
+	'matter_close',
+];
+export const matterTools: readonly string[] = [
+	...matterActs,
+	'ask_task',
+	'bots_list',
+	'memory_search',
+];
+/** Brigadir's and the coordinators' chats have neither: they are for a bot and for a case. */
+export const matterOnlyTools: readonly string[] = ['coordinator_handoff', 'matter_close'];
 /** spec/bots#agent: a bot's chat acts on work only — tasks, notes and memory. Everything else the Brigadir chat has is not served to it. */
 export const botChatTools: readonly string[] = [
 	'watch',
 	'unwatch',
 	'trigger_propose',
 	'ask_user',
+	'coordinator_handoff',
 	'create_task',
 	'send_to_task',
 	'ask_task',

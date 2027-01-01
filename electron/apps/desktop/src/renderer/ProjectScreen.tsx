@@ -269,7 +269,8 @@ export function ProjectScreen({
 		if (!asked || !ready) return;
 		if (savedView.current !== 'coordinator') void changeView('coordinator');
 		else setView('coordinator');
-		if (!asked.ask && !asked.task) useWorkspace.setState({ coordinator: null });
+		if (!asked.ask && !asked.task && !asked.matter && !asked.draft)
+			useWorkspace.setState({ coordinator: null });
 	}, [asked, ready]);
 	const review = (item: BoardPR) => openSectionPR(sectionPR(item));
 	/**
@@ -701,6 +702,8 @@ export function ProjectScreen({
 					now={now}
 					narrow={narrow}
 					locale={locale}
+					asked={asked}
+					onAsked={() => useWorkspace.setState({ coordinator: null })}
 					onOpenPR={openPR}
 					onOpenSettings={onOpenSettings}
 				/>
@@ -717,6 +720,8 @@ export function ProjectScreen({
 					narrow={narrow}
 					ask={asked?.ask ?? null}
 					onAsked={() => useWorkspace.setState({ coordinator: null })}
+					draft={asked?.draft ?? null}
+					matter={asked?.matter ?? null}
 					show={asked?.task ?? null}
 					onShown={() => useWorkspace.setState({ coordinator: null })}
 					ready={prs.loaded}

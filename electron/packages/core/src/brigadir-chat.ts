@@ -6,6 +6,7 @@ import { slackUserEvents, slackUserScopes } from './slack-inbox';
 import { memoryRules } from './brigadir-memory';
 import { isUserQuestion } from './session';
 import { coordinatorIntro, coordinatorRules } from './coordinator';
+import { isMatterCard } from './matters';
 import { isGoalCard } from './goals';
 import { isOrderCard, isTasksCard } from './coordinator-work';
 import { isTodoOffer, todoOfferRule } from './todo-offer';
@@ -58,6 +59,7 @@ export type BrigadirCard =
 			result?: 'chat' | 'slack';
 	  }
 	| { type: 'trigger'; id: string }
+	| import('./matters').MatterCard
 	| {
 			type: 'covered';
 			id: string;
@@ -353,6 +355,7 @@ const cardTypes = new Set([
 	'tasks',
 	'order',
 	'goal',
+	'matter',
 ]);
 export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 	if (!record(value) || !Number.isSafeInteger(value.seq) || typeof value.at !== 'string')
@@ -397,6 +400,7 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 				(value.card.type !== 'tasks' || isTasksCard(value.card)) &&
 				(value.card.type !== 'order' || isOrderCard(value.card)) &&
 				(value.card.type !== 'goal' || isGoalCard(value.card)) &&
+				(value.card.type !== 'matter' || isMatterCard(value.card)) &&
 				(value.card.type !== 'todo-offer' || isTodoOffer(value.card.offer)) &&
 				(value.card.type !== 'handoff' ||
 					((value.card.answer === undefined || typeof value.card.answer === 'boolean') &&
@@ -540,6 +544,7 @@ export function brigadirChatPrompt(input: {
 	coordinator?: { history: string };
 	/** spec/bots#agent: a bot's chat — its name, instructions and permissions; no settings and no setups. */
 	bot?: Pick<import('./bots').Bot, 'name' | 'instructions' | 'permissions'>;
+	/** spec/bots#to-coordinator: the bot may hand work over. */ handOver?: boolean;
 }): string {
 	const fallback = input.language === 'uk' ? 'Ukrainian' : 'English',
 		bot = input.bot;
@@ -586,6 +591,11 @@ export function brigadirChatPrompt(input: {
 					'- To change Brigadir, use settings_set; to see the keys, settings_find. Change only what was asked. To set up Slack or remote access, use setup_start and follow the steps it returns; ask for every token with secret_request, never in the chat.',
 				]),
 		'- If you need an answer or a choice before acting, you must call ask_user and wait for the answer. Put the question and all options (including numbered choices) in the question field (500 characters total) so the request appears in Needs you. Never ask for a decision in chat prose. If declined, do not act.',
+		...(input.handOver
+			? [
+					'- Work outside your role (your instructions do not cover it, or it needs code you do not take care of): hand it to the coordinator with coordinator_handoff, once per case, and say in one line that you did. About your own next step ask the person with ask_user instead.',
+				]
+			: []),
 		'For an automatic action at a time or on a Brigadir, GitHub, Notion or Slack event, use trigger_propose. Answer with one line. Do not repeat the card or promise a run before confirmation.',
 		`- New work: create_task. A change to work a task covers: send_to_task. Why something was done in a task: ask_task. To save their words or a summary as a note: note. To tell them here later when a task's CI ends, its PR is merged or it is done: watch.`,
 		...(input.memory !== undefined

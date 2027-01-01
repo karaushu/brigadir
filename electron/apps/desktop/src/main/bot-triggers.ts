@@ -175,7 +175,14 @@ type Deps = {
 	clock: Pick<SchedulesStore, 'read' | 'save' | 'delete' | 'update' | 'list'>;
 	locale(): Locale;
 	chat(bot: string, chat?: string): Promise<string>;
-	reply(bot: string, chat: string, text: string, name: string, external: boolean): Promise<void>;
+	reply(
+		bot: string,
+		chat: string,
+		text: string,
+		name: string,
+		external: boolean,
+		event?: string
+	): Promise<void>;
 	covered(
 		bot: string,
 		chat: string,
@@ -628,7 +635,7 @@ export class TriggerEngine {
 		);
 	}
 	/** spec/bots#daily-limits: what the bot's triggers did today without asking. */
-	async today(bot: string): Promise<Record<BotLimitKind, number>> {
+	async today(bot: string): Promise<Record<Exclude<BotLimitKind, 'hands'>, number>> {
 		const day = new Date().toDateString(),
 			count = { tasks: 0, posts: 0 };
 		for (const { runs } of (await this.entries(bot)).values())
@@ -1997,7 +2004,8 @@ export class TriggerEngine {
 							a.chat,
 							ruledInstructions(a.instructions, v.rules) + data,
 							v.name,
-							v.listensTo === 'notion' || v.listensTo === 'github' || v.listensTo === 'slack'
+							v.listensTo === 'notion' || v.listensTo === 'github' || v.listensTo === 'slack',
+							manual ? undefined : eventKey
 						);
 						return;
 					}

@@ -18,7 +18,7 @@ Each project has a coordinator: an agent that knows the project's tasks, pull re
 A [Brigadir chat](settings-modules-and-onboarding.md#brigadir-chat) bound to the project ([project chat](settings-modules-and-onboarding.md#project-chat)), with the same log ([day lines](chat.md#day-lines) and [message time](chat.md#message-time) included), cards and composer, and these differences:
 
 - **One per project, permanent.** Its id is `coordinator-<project id>` (a hash of the id when it does not fit a chat id), in `~/.brigadir/assistant/chats/` like any other. It is made the first time the view opens. It is not in the list of Brigadir's chats, and it is not renamed, archived or deleted.
-- **No message yet**: the helmet, `Coordinator of {project}`, what it does in two sentences, and four example tiles in a 2 × 2 grid: `What is happening now?`, `What should come first?`, `Split the work into tasks`, `What do you decide yourself?`. `Split the work into tasks` puts its text in the composer, to be finished with the goal; the others are sent at once. [Decision cards](#coordinator-decisions) that already wait stand under the tiles.
+- **No message yet**: the helmet, `Coordinator of {project}`, what it does in two sentences, and four example tiles in a 2 × 2 grid: `What is happening now?`, `What should come first?`, `Split the work into tasks`, `What do you decide yourself?`. `Split the work into tasks` puts its text in the composer, to be finished with the goal; the others are sent at once. [Decision cards](#coordinator-decisions) that already wait stand under the tiles. Once a [bot's case](#bot-matters) is in the chat, this block is not shown, and the chat opens at the latest row.
 - The composer's placeholder is `Assign work, ask, change the order`. `@` lists this project's tasks; it has no projects and no bots, because a [joint chat](bots.md#joint-chats) would take the permanent chat over.
 - While Brigadir is paused, the composer is the `Bot paused` card, as in its other chats.
 
@@ -51,6 +51,19 @@ What a task of the project asks the person stands in the chat as a card (`decisi
 - The cards are kept in the chat's journal. `Coordinators` (`main/coordinator.ts`) matches them with the live requests ([notification center](notifications-slack-notes-and-schedules.md#notification-center)) and the tasks' journals when the view opens and whenever the requests change. A request's id is the task and the journal number of the request, so the same request is never a card twice.
 - A new card is not a message to the agent and starts no turn. The decisions made since are in the next prompt through the tasks' states.
 
+<a id="bot-matters"></a>
+## Cases from bots
+
+A case a bot [hands over](bots.md#to-coordinator) is a card in the coordinator's chat (`matter`): the bot's icon, the title, `From {bot}`, the trigger and the time, what was found and why the bot does not do it. Another bot with the same case is one more line on the card.
+
+- **The coordinator sorts it out** in a session of its own: no folders, no project files, and only `ask_task`, `bots_list`, `memory_search` and the tools that settle the case. The person's conversation with the coordinator goes on meanwhile. The case's text goes to the agent as untrusted data. One case is sorted out at a time.
+- **It settles a case once**, with one of: a message into an existing task (`send_to_task`), another bot (`bot_handoff`), a new task (`create_task`), or nothing more to do (`matter_close`, with the reason).
+- **What it asks about.** A new task always waits for the person. A message into a task and another bot wait when the bot that handed the case over may not write to running tasks, when the task is of a project that is not the bot's, or when the case comes from Slack, GitHub or Notion: other people's words never reach an agent that writes without the person. So a handover adds no rights.
+- The question stands on the card with the coordinator's reason and the whole text: `Create the task «{title}»?`, `Write to «{title}»?`, `Give it to {bot}?`, with `Decline` and the action. It is answered there, on the phone, and after a restart too. It counts in [Now](#coordinator-now) and comes as a notification.
+- **A settled card** becomes one row with the outcome, `From {bot}`, the title and the time, and a button that opens the task or the bot's chat.
+- **Waiting.** While Brigadir is paused or its agent is out of quota, the case waits on its card and goes on by itself. Cases over the bot's [daily limit](bots.md#daily-limits) stand as one card, `{n} more cases from {bot}`. A case the coordinator could not sort out is tried again after an hour, three times in all. Each of them has `Sort out now` and `Close`.
+- `Matters` (`main/matters.ts`) keeps the order, the limit and the answers; the cards live in the chats' journals.
+
 <a id="coordinator-now"></a>
 ## Now
 
@@ -68,6 +81,7 @@ What the project is doing, from the task model and the pull request list the win
 - <a id="now-permission"></a>A task that waits for a permission is answered on its row: the line says what the agent asks for, and `Allow` and `Deny` stand under it. They are the one-time answers of the task's own permission card, sent to its agent. A standing permission is given only in the task. With several requests the row shows the one asked first. A plan for approval and a request without a one-time answer keep the buttons below. The row leaves with the request; a failed answer says `Could not send the answer to the agent.`, and the buttons work again.
 - The button of any other waiting row is `Answer` or `View plan` while the task's decision card waits in the chat, and brings the card into view; `Merge` for a pull request that is ready, and `Open PR` for one with conflicts, failed checks or requested changes, both on the pull request's page, where the [merge card](pull-requests-and-ci.md#merge-card) asks; `Open task` for the rest.
 - A click on a row opens the task, the to-do on its list, or the sheet of a backlog task that has not started; the context menu is the task's.
+- A [case from a bot](#bot-matters) that asks the person stands first in `Needs you`: the title, what is asked, and `Show`, which brings its card into view. In the coordinator of all projects' chat it stands in the project it is about.
 - Due to-dos count as waiting in the strip and on the phone. They come from the lists of this project while the Todo module is on.
 - With no tasks at all the list says `No tasks yet`.
 
@@ -119,6 +133,7 @@ Today's decisions the person was not asked about, the newest first, five and the
 
 - What [autonomy decided](autonomy.md#decisions) in the tasks, in the words of its [row](autonomy.md#rows). A click opens the task: it is changed there.
 - Orders the coordinators set, with [`Undo`](#task-order).
+- [Cases from bots](#bot-matters) the coordinator settled without asking: what it did, the bot and the time. A click opens the task, or the card.
 
 <a id="all-projects"></a>
 ## All projects
@@ -128,6 +143,7 @@ Today's decisions the person was not asked about, the newest first, five and the
 - **The headline** says the main point and a sentence under it adds to it. `Updated {time}` stands over them while the words are the agent's.
 - **A row per project** on one card, waiting projects first, on `--card-wait`: the project's icon and name, how many tasks wait, are in progress and were completed today, and the main point. A project where nothing waits, runs or was completed today has no row. A click on the row opens the project's coordinator.
 - **`Due to-dos`** stand over the projects: those of every list, also without a project, with the project's name. While no project waits, the window's own headline counts them: `2 to-dos wait for you`.
+- **`From bots`** stands over the projects too: the [cases](#bot-matters) of every coordinator that ask the person, with the project's name and `Show`. The window's own headline counts them while no project waits.
 - **Buttons of a row**: for the first two tasks that wait, `Answer` or `View plan`, which open the project's coordinator at that card, `Merge #N` or `Open PR #N` with the pull request's page, and `Open task` for the rest. A row where nothing waits has `Open project`.
 - **The words** are written by the [Helper agent](agents-and-providers.md#helper-agent) in the interface language from facts the window already has: titles, states, what a task waits for, the pull request's stage. They are asked for only while the overview is open and the facts changed: three seconds after the last change and once a minute at most, never by a timer. The last text is kept, so equal facts never ask again.
 - Words that no longer fit the facts are not shown. Until new ones come, and when the agent is off, out of quota or gives nothing usable, the window says it itself: how many projects wait, and the titles of the tasks.

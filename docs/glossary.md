@@ -749,6 +749,10 @@ The crew is a foreman and its workers, or an Auto agent and the workers it hired
 | Through Brigadir · Own Slack app | Через Бригадира · Власний застосунок Slack | How a bot is reached in Slack. | |
 | Handed to {bot} | Передав {bot} | Brigadir's card after a handoff. | |
 | {bot} · via Brigadir | {bot} · через Бригадира | A bot's message posted by Brigadir's Slack app. | |
+| Hand to the coordinator | Передавати координатору | A bot gives work outside its role to a coordinator. | «Ескалація», «Делегувати» |
+| Handovers a day | Передач на день | The daily limit of cases a bot hands to coordinators. | |
+| From {bot} | Від {bot} | Whose case stands on the coordinator's card. | |
+| Sort out now | Розібрати зараз | The coordinator takes a waiting case at once. | «Обробити» |
 | Who takes it? | Хто візьме? | Brigadir's choice when several bots fit. | |
 | No bot handles this. | Жоден бот за це не відповідає. | | |
 | joint chat | спільний чат | One chat of several bots on one request. | «група» |

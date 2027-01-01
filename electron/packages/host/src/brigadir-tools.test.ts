@@ -10,6 +10,8 @@ import {
 	brigadirChatTools,
 	brigadirOnlyTools,
 	coordinatorTools,
+	matterOnlyTools,
+	matterTools,
 	serveBrigadirChat,
 	type McpCall,
 } from './brigadir-tools';
@@ -155,4 +157,23 @@ it('offers only the joint card the current lead turn can publish', () => {
 	);
 	expect(names(brigadirChatServed(defaultModules, [], 'joint_summary'))).toContain('joint_summary');
 	expect(names(brigadirChatServed())).not.toContain('joint_summary');
+});
+
+describe('cases for the coordinator (spec/bots#to-coordinator, spec/coordinator#bot-matters)', () => {
+	it('gives a bot the hand-over and a case the tools that settle it, and nothing more', () => {
+		expect(botChatTools).toContain('coordinator_handoff');
+		expect(botChatTools).not.toContain('matter_close');
+		expect(coordinatorTools).not.toContain('matter_close');
+		expect([...matterTools].sort()).toEqual([
+			'ask_task',
+			'bot_handoff',
+			'bots_list',
+			'create_task',
+			'matter_close',
+			'memory_search',
+			'send_to_task',
+		]);
+		const rest = names(brigadirChatServed(defaultModules, matterOnlyTools));
+		for (const name of matterOnlyTools) expect(rest).not.toContain(name);
+	});
 });

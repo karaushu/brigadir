@@ -38,6 +38,7 @@ import {
 	botPanelWidth,
 	botCases,
 	casesNeeding,
+	mattersAsking,
 	noteImagePattern,
 	withoutNoteImages,
 } from '@brigadir/core';
@@ -1684,7 +1685,12 @@ export function App() {
 																: section
 									}
 									counts={{
-										tasks: here.filter((item) => item.status === 'needs-you').length,
+										tasks:
+											here.filter((item) => item.status === 'needs-you').length +
+											mattersAsking(
+												(bots?.bots ?? []).flatMap((view) => view.matters ?? []),
+												'*'
+											).length,
 										bots: casesNeeding(cases).length,
 										prs: railPRs.loaded ? queueNeeds(prAll) : 0,
 										slack: slackInbox.view?.waiting ?? 0,

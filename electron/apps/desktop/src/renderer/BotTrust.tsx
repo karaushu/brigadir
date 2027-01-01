@@ -42,6 +42,7 @@ export const permissionNames: Record<BotPermissions, { name: MessageKey; line: M
 	},
 };
 export const actNames: Record<BotAct, MessageKey> = {
+	hand: 'Hand to the coordinator',
 	tasks: 'Start tasks',
 	steer: 'Write to running tasks',
 	posts: 'Post to Slack channels',
@@ -55,6 +56,7 @@ export const leaveNames: Record<BotLeave, MessageKey> = {
 const limitNames: Record<BotLimitKind, MessageKey> = {
 	tasks: 'Tasks a day',
 	posts: 'Messages a day',
+	hands: 'Handovers a day',
 };
 const limitChoices = [0, 5, 10, 20, 50, 100, 200];
 
@@ -165,9 +167,12 @@ export function BotTrust({ locale, view }: { locale: Locale; view: BotView }) {
 						: 'A trigger that asks keeps asking.'
 				)}>
 				{botActs
-					.filter((act) => !brigadir || act !== 'steer')
+					.filter((act) => !brigadir || (act !== 'steer' && act !== 'hand'))
 					.map((act) => (
-						<SettingsRow key={act} label={t(locale, actNames[act])}>
+						<SettingsRow
+							key={act}
+							label={t(locale, actNames[act])}
+							hint={act === 'hand' ? t(locale, 'Cases outside the bot’s role') : undefined}>
 							<Popup
 								header={{ title: t(locale, actNames[act]), locale }}
 								label={t(locale, actNames[act])}
@@ -203,38 +208,40 @@ export function BotTrust({ locale, view }: { locale: Locale; view: BotView }) {
 					locale,
 					'After the limit triggers ask first. Three failures in a row pause a trigger.'
 				)}>
-				{botLimitKinds.map((kind) => {
-					const limit = dailyLimit(bot, kind),
-						choices =
-							limit === null || limitChoices.includes(limit)
-								? limitChoices
-								: [limit, ...limitChoices];
-					return (
-						<SettingsRow
-							key={kind}
-							size="m"
-							label={t(locale, limitNames[kind])}
-							hint={t(locale, 'Without asking today: {n}').replace(
-								'{n}',
-								(view.today?.[kind] ?? 0).toLocaleString(locale)
-							)}>
-							<Popup
-								header={{ title: t(locale, limitNames[kind]), locale }}
+				{botLimitKinds
+					.filter((kind) => !brigadir || kind !== 'hands')
+					.map((kind) => {
+						const limit = dailyLimit(bot, kind),
+							choices =
+								limit === null || limitChoices.includes(limit)
+									? limitChoices
+									: [limit, ...limitChoices];
+						return (
+							<SettingsRow
+								key={kind}
+								size="m"
 								label={t(locale, limitNames[kind])}
-								value={String(limit)}
-								options={[
-									...choices.map((n) => ({ value: String(n), label: n.toLocaleString(locale) })),
-									{ value: 'null', label: t(locale, 'No limit') },
-								]}
-								onChange={(value) =>
-									save({
-										limits: { ...bot.limits, [kind]: value === 'null' ? null : Number(value) },
-									})
-								}
-							/>
-						</SettingsRow>
-					);
-				})}
+								hint={t(
+									locale,
+									kind === 'hands' ? 'Handed over today: {n}' : 'Without asking today: {n}'
+								).replace('{n}', (view.today?.[kind] ?? 0).toLocaleString(locale))}>
+								<Popup
+									header={{ title: t(locale, limitNames[kind]), locale }}
+									label={t(locale, limitNames[kind])}
+									value={String(limit)}
+									options={[
+										...choices.map((n) => ({ value: String(n), label: n.toLocaleString(locale) })),
+										{ value: 'null', label: t(locale, 'No limit') },
+									]}
+									onChange={(value) =>
+										save({
+											limits: { ...bot.limits, [kind]: value === 'null' ? null : Number(value) },
+										})
+									}
+								/>
+							</SettingsRow>
+						);
+					})}
 			</SettingsSection>
 			{widen && (
 				<ConfirmDialog

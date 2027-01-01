@@ -1,0 +1,49 @@
+/* spec/coordinator#bot-matters: a case from a bot — what was found, why the bot does not do it, and the same from others. */
+.case {
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+.text,
+.why {
+	margin: 0;
+	font-size: var(--text-13);
+	line-height: 19px;
+	white-space: pre-wrap;
+	overflow-wrap: anywhere;
+}
+.why {
+	margin-top: 6px;
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	color: var(--fg2);
+}
+.text:has(+ :not(.why)) {
+	margin-bottom: 8px;
+}
+.also {
+	display: flex;
+	align-items: flex-start;
+	gap: 8px;
+	margin-top: 10px;
+	padding-top: 10px;
+	box-shadow: inset 0 0.5px 0 var(--hair);
+	font-size: var(--text-12-5);
+	line-height: 18px;
+	color: var(--fg2);
+}
+.also > :first-child {
+	flex: none;
+	margin-top: 1px;
+}
+.also > span {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+.titles {
+	margin: 0;
+	padding-left: 18px;
+	font-size: var(--text-13);
+	line-height: 19px;
+	overflow-wrap: anywhere;
+}

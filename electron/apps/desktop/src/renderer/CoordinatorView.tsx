@@ -4,6 +4,7 @@ import {
 	coordinatorCount,
 	coordinatorNow,
 	decisionCards,
+	mattersAsking,
 	t,
 	type AgentTask,
 	type Locale,
@@ -20,6 +21,8 @@ import { useDueTodos } from './DueTodos';
 import { lookFacts, useAway } from './coordinator-facts';
 import { usePendingPermissions } from './pending-permissions';
 import { showDecision } from './DecisionCard';
+import { openMatter, showMatter } from './MatterCard';
+import { useMatters, useShownMatter, withMatters } from './matters-data';
 import { useBotDirectory } from './bots-data';
 import { useBrigadirChat } from './brigadir-data';
 import { FoldButton } from './ui/FoldButton';
@@ -35,7 +38,9 @@ export function CoordinatorView({
 	projects,
 	ask,
 	onAsked,
+	draft,
 	show,
+	matter,
 	onShown,
 	ready,
 	narrow,
@@ -48,6 +53,8 @@ export function CoordinatorView({
 	/** A message to send once the chat is there. */
 	ask: string | null;
 	onAsked(): void;
+	/** Text to leave in the composer. */ draft?: string | null;
+	/** The case from a bot whose card to bring into view. */ matter?: string | null;
 	/** The task whose waiting card to bring into view. */ show: string | null;
 	onShown(): void;
 	/** The pull requests are read, so what waits is known. */ ready: boolean;
@@ -92,11 +99,20 @@ export function CoordinatorView({
 			project.id,
 			useWorkspace((state) => state.appearance.modules.todo)
 		),
-		needs = parts.needsYou.length + todos.length;
+		matters = useMatters(bots),
+		asking = useMemo(() => mattersAsking(matters, project.id), [matters, project.id]),
+		needs = parts.needsYou.length + todos.length + asking.length;
+	useShownMatter(matter, !!rows, showMatter, onShown);
 	const permissionOf = usePendingPermissions();
 	const list = (
 		<NowList
 			work={work}
+			matters={asking}
+			decided={withMatters(work, matters, project.id, now)}
+			onOpenMatter={(item) => {
+				setUnfolded(false);
+				openMatter(item);
+			}}
 			onOpenTask={onOpenTask}
 			onAdvise={(overlap) =>
 				useWorkspace.getState().openCoordinator(project.id, {
@@ -169,6 +185,7 @@ export function CoordinatorView({
 						locale={locale}
 						chat={chat}
 						ask={ask}
+						startDraft={draft ?? null}
 						onAsked={onAsked}
 						footer={
 							away && (

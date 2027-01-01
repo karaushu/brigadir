@@ -1,6 +1,7 @@
 import { botRequests, type BotRequest, type BotView } from './bots';
 import type { TriggerRun, TriggerView } from './bot-triggers';
 import { reviewGroups, type ReviewerRow } from './pr-reviewer';
+import { matterProject, sameDay, type Matter } from './matters';
 import { runningJoints } from './joint-chat';
 import type { AgentTask } from './workspace';
 
@@ -22,6 +23,7 @@ export type BotCase = {
 	| { kind: 'task'; task: AgentTask }
 	| { kind: 'joint'; chat: ReturnType<typeof runningJoints>[number] }
 	| { kind: 'post'; trigger: TriggerView; run: TriggerRun }
+	| { kind: 'matter'; matter: Matter }
 );
 const ended: readonly string[] = ['done', 'completed', 'failed', 'interrupted'];
 const taskGroup = ({ status }: AgentTask): BotCaseGroup | null =>
@@ -34,8 +36,6 @@ const taskGroup = ({ status }: AgentTask): BotCaseGroup | null =>
 				: ended.includes(status)
 					? 'done'
 					: null;
-const sameDay = (at: string | undefined, now: number) =>
-	!!at && new Date(at).toDateString() === new Date(now).toDateString();
 
 /** spec/bots#cases: every case of the bots, once, by group and the newest first. Empty groups stay out. */
 export function botCases(
@@ -100,6 +100,23 @@ export function botCases(
 				project: task.projectId,
 				view,
 				task,
+			});
+		}
+		// spec/bots#to-coordinator: its question to the person stands with the coordinator, so here it waits on others.
+		for (const matter of view.matters ?? []) {
+			const { card } = matter,
+				done = card.state === 'done';
+			if (card.bot !== view.bot.id || (done && !sameDay(card.decided, now))) continue;
+			const project = matterProject(card);
+			add({
+				kind: 'matter',
+				id: `matter:${card.id}`,
+				group: done ? 'done' : 'waiting',
+				at: (done && card.decided) || card.at,
+				title: card.title,
+				...(project ? { project } : {}),
+				view,
+				matter,
 			});
 		}
 		for (const trigger of view.triggers ?? [])

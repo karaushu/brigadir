@@ -63,8 +63,8 @@ type State = {
 	} | null;
 	openBrigadir(chat?: string | null, ask?: string): void;
 	/** spec/coordinator#coordinator-view: the project's screen on its coordinator; `ask` — a message to send there, `task` — whose card to show. */
-	coordinator: { project: string; ask?: string; task?: string; at: number } | null;
-	openCoordinator(project: string, wants?: { ask?: string; task?: string }): void;
+	coordinator: ({ project: string; at: number } & CoordinatorWants) | null;
+	openCoordinator(project: string, wants?: CoordinatorWants): void;
 	/** spec/bots#sidebar: a bot's chat (null — its first-chat screen), optionally with its panel on a tab. */
 	openBot(bot: string, chat?: string | null, tab?: BotPanelTab, lit?: string | null): void;
 	openAllBots(): void;
@@ -86,6 +86,8 @@ type State = {
 	openSlack(place?: SlackPlace, open?: SlackInboxTarget | null): void;
 	closeSlack(): void;
 };
+/** `matter` — the card of a bot's case to show, `draft` — the start of a message left in the composer. */
+type CoordinatorWants = { ask?: string; task?: string; matter?: string; draft?: string };
 let loadGeneration = 0;
 /** Counts the appearances main published: a load that began before one must not put its older reading back. */
 let appearancePublished = 0;

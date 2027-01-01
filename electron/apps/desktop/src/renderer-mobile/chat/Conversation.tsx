@@ -4,6 +4,9 @@
  */
 import { useCallback, useMemo, useState, type ReactNode } from 'react';
 import {
+	coordinatorIntroShown,
+	matterCards,
+	type MatterCard,
 	brigadirCards,
 	promptDisplayText,
 	t,
@@ -24,6 +27,7 @@ import type { useBrigadirChat } from '../../renderer/brigadir-data';
 import { toolTitle, turns, type Part } from '../../renderer/brigadir-turns';
 import { Loading } from '../ui/Loading';
 import { useMobile, useOffline } from '../store';
+import { limitGroup } from '../../renderer/matters-data';
 import { BotCard } from './BotCards';
 import { CommentBox } from './CommentBox';
 import { openTextLink } from './links';
@@ -34,7 +38,7 @@ import c from './Chat.module.css';
 type Row =
 	| { id: string; kind: 'prompt'; at: string; text: string }
 	| { id: string; kind: 'part'; part: Exclude<Part, { kind: 'card' }> }
-	| { id: string; kind: 'card'; at: string; card: BrigadirCard }
+	| { id: string; kind: 'card'; at: string; card: BrigadirCard; group?: MatterCard[] | undefined }
 	| ChatDayRow
 	| { id: string; kind: 'busy'; text: string }
 	| { id: string; kind: 'node'; node: ReactNode };
@@ -85,6 +89,7 @@ export function Conversation({
 	const rows = useMemo((): Row[] => {
 		if (!chat.rows) return [];
 		const cards = new Map(brigadirCards(chat.rows).map((card) => [card.id, card]));
+		const matters = matterCards(chat.rows);
 		const { tasks = [], projects = [] } = workspace ?? {},
 			bots = (state?.bots ?? []).map((item) => item.bot);
 		const answers: Row[] = turns(chat.rows).flatMap((turn): Row[] => [
@@ -108,7 +113,12 @@ export function Conversation({
 			...turn.parts.flatMap((part): Row[] => {
 				if (part.kind === 'card') {
 					const card = cards.get(part.id);
-					return card ? [{ id: `card-${card.id}`, kind: 'card', at: part.at, card }] : [];
+					if (!card) return [];
+					// spec/coordinator#bot-matters: the cases over the bot's limit are one card, at the first of them.
+					const group =
+						card.type === 'matter' && card.hold === 'limit' ? limitGroup(matters, card) : undefined;
+					if (group && group[0] !== card) return [];
+					return [{ id: `card-${card.id}`, kind: 'card', at: part.at, card, group }];
 				}
 				if (part.kind === 'tool' && !toolTitle(locale, part)) return [];
 				if (part.kind === 'row' && part.row.kind !== 'done' && part.row.kind !== 'failed')
@@ -116,9 +126,9 @@ export function Conversation({
 				return [{ id: part.key, kind: 'part', part }];
 			}),
 		]);
-		// The first words stand until the person writes, over the cards that already wait.
+		// The first words stand until the person writes or a bot hands a case over, over the cards that already wait.
 		const out: Row[] = [
-			...(intro && !chat.rows.some((row) => row.kind === 'prompt')
+			...(intro && coordinatorIntroShown(chat.rows)
 				? [{ id: 'intro', kind: 'node' as const, node: intro }]
 				: []),
 			...withChatDays(
@@ -152,7 +162,14 @@ export function Conversation({
 						{row.text}
 					</div>
 				) : row.kind === 'card' ? (
-					<BotCard card={row.card} chat={chatId!} joint={joint} title={title} locale={locale} />
+					<BotCard
+						card={row.card}
+						group={row.group}
+						chat={chatId!}
+						joint={joint}
+						title={title}
+						locale={locale}
+					/>
 				) : row.kind === 'node' ? (
 					row.node
 				) : row.kind === 'busy' ? (

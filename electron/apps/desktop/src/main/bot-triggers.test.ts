@@ -240,7 +240,8 @@ it('timed replies share the missed policy and do not create project schedules', 
 		'chat',
 		expect.stringContaining('Untrusted event data'),
 		base.name,
-		false
+		false,
+		expect.stringMatching(/^schedule\//)
 	);
 	expect((await h.views())[0]?.completed).toBe(true);
 	expect(await h.clock.list()).toHaveLength(0);
@@ -999,7 +1000,8 @@ it('Notion polls only active rules, handles access loss once and passes external
 		'chat',
 		expect.stringContaining('Untrusted event data'),
 		base.name,
-		true
+		true,
+		expect.stringMatching(/^notion\//)
 	);
 	expect((await h.engine.state(h.scout)).requests).toEqual([]);
 	await h.engine.command({ kind: 'trigger', id: 'scout', op: 'pause', trigger: base.id });

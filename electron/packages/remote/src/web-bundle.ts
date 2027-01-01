@@ -55,17 +55,23 @@ export async function loadWebBundle(dir: string): Promise<WebBundle> {
 	const signIn = entries.find(([key, chunk]) => chunk.isEntry && key.endsWith('index.html'));
 	const app = entries.find(([key, chunk]) => chunk.isEntry && /(?:^|\/)app\.tsx?$/.test(key));
 	if (!signIn || !app) throw new Error('The phone bundle has no sign-in page or app entry.');
-	// The sign-in page's closure: its chunk, what it imports statically, their styles and assets (not dynamic imports).
-	const open = new Set<string>();
-	const visit = (key: string) => {
+	/** An entry's closure: its chunk and what it imports statically, not dynamic imports. */
+	const closure = (key: string, seen = new Map<string, ManifestChunk>()) => {
 		const chunk = manifest[key];
-		if (!chunk || open.has(`/${chunk.file}`)) return;
-		open.add(`/${chunk.file}`);
-		for (const css of chunk.css ?? []) open.add(`/${css}`);
-		for (const asset of chunk.assets ?? []) open.add(`/${asset}`);
-		for (const item of chunk.imports ?? []) visit(item);
+		if (!chunk || seen.has(key)) return seen;
+		seen.set(key, chunk);
+		for (const item of chunk.imports ?? []) closure(item, seen);
+		return seen;
 	};
-	visit(signIn[0]);
+	const styles = (chunk: ManifestChunk) => (chunk.css ?? []).map((css) => `/${css}`);
+	const signInChunks = [...closure(signIn[0]).values()];
+	const open = new Set(
+		signInChunks.flatMap((chunk) => [
+			`/${chunk.file}`,
+			...styles(chunk),
+			...(chunk.assets ?? []).map((asset) => `/${asset}`),
+		])
+	);
 	const files = new Map<string, BundleFile>();
 	for (const file of await walk(dir)) {
 		const path = `/${relative(dir, file).split(sep).join('/')}`;
@@ -75,6 +81,10 @@ export async function loadWebBundle(dir: string): Promise<WebBundle> {
 	}
 	return {
 		files,
-		app: { script: `/${app[1].file}`, styles: (app[1].css ?? []).map((css) => `/${css}`) },
+		// Vite puts the app's own styles on a chunk of its closure when a lazy chunk shares the app's code.
+		app: {
+			script: `/${app[1].file}`,
+			styles: [...new Set([...closure(app[0]).values()].reverse().flatMap(styles))],
+		},
 	};
 }

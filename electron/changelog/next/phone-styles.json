@@ -1,0 +1,12 @@
+{
+	"kind": "fixed",
+	"glyph": "mobile",
+	"en": {
+		"title": "Phone screens look right again",
+		"text": "The app on the phone opened as plain text without its design. Cards, buttons and lists are back."
+	},
+	"uk": {
+		"title": "Екрани на телефоні знову в порядку",
+		"text": "Застосунок на телефоні відкривався простим текстом без оформлення. Картки, кнопки й списки повернулися."
+	}
+}

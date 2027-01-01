@@ -158,6 +158,18 @@
 .card p {
 	margin: 0;
 }
+.who {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+}
+.who + .who {
+	margin-top: 6px;
+}
+.who > svg {
+	flex: none;
+	color: var(--accent);
+}
 .card button {
 	margin-top: 8px;
 }

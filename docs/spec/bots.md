@@ -79,11 +79,13 @@ joint chat, or a message it sent today. `Cases` lists the cases of every bot by 
 | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
 | `Needs you`         | every live [request](#attention); a task a bot started that waits for the person                                                   |
 | `In progress`       | tasks a bot started that run, reviews in progress, running joint chats                                                             |
-| `Waiting on others` | queued and rate-limited tasks, reviews that wait for an author or CI; a ready PR while the bot's `Needs you` notifications are off |
-| `Done` (folded)     | today's: tasks that ended, reviews that ended, messages that were sent                                                             |
+| `Waiting on others` | queued and rate-limited tasks, reviews that wait for an author or CI; a ready PR while the bot's `Needs you` notifications are off; what it [handed to a coordinator](#to-coordinator) |
+| `Done` (folded)     | today's: tasks that ended, reviews that ended, messages that were sent, handed cases the coordinator settled                       |
 
 - A case shows once, in its highest group. A task held for approval is its request; a task that is a supervised review
   is its PR.
+- A case handed to a coordinator stays with its bot under `Waiting on others`, also while the coordinator asks the person
+  about it: that question stands in the coordinator's [Now](coordinator.md#coordinator-now) and is not counted here too.
 - **A row**: the bot's 20 px icon, the title, the reason (`Asks to post a message`, `Asks to start a task`, `Has a
 question`, `Missed run`, `Access lost`, the PR's [state](#pr-reviewer-home), the task's status), then the bot's name,
   the project and the age.
@@ -110,6 +112,10 @@ A case opens in the main area; a joint chat opens as its chat.
   answered posts as marks (sent as written, edited, declined) with `Sent without changes: 11 of 12`; links `Open
 trigger`, `Open chat`, `Open task`. Below 760 px of the page's width the side goes under the text.
 - A message that was sent has the feed's [actions](#feed) under its text.
+- **A case handed to a coordinator**: `What the bot handed over`; `What happened next` — numbered steps: handed over, with
+  the bot's reason; each bot that handed over the same; what the coordinator did or asks. At the side `Where to` (whose
+  coordinator) and `Also handed over by`. The head has `Open in the coordinator` and `Not right`, which opens the
+  coordinator with the start of a message about this case in the composer.
 - An answered case leads to the next one that needs the person; after the last one, to where entering the
   section leads.
 
@@ -302,6 +308,7 @@ The bot panel's `Trust` tab says what the bot may do and how much of it without 
 
 | Action                   | What it covers                                                | `Read-only`   | `Can start tasks` | `Can post…`      |
 | ------------------------ | ------------------------------------------------------------- | ------------- | ----------------- | ---------------- |
+| `Hand to the coordinator` | cases outside the bot's role ([to a coordinator](#to-coordinator)) | `Without asking` | `Without asking` | `Without asking` |
 | `Start tasks`            | tasks from triggers, chats and Slack; reviews of the reviewer | `Not allowed` | `Without asking`  | `Without asking` |
 | `Write to running tasks` | messages to tasks from a chat or Slack                        | `Not allowed` | `Without asking`  | `Without asking` |
 | `Post to Slack channels` | a trigger's post to a channel or thread                       | `Asks first`  | `Asks first`      | `Without asking` |
@@ -309,14 +316,14 @@ The bot panel's `Trust` tab says what the bot may do and how much of it without 
 
 - `Asks first` holds the action in [Needs you](#attention), whatever the trigger's own `Approval` says. `Without asking`
   leaves the choice to the trigger. `Not allowed` refuses it: the trigger's run is `Access lost`. `Write to running
-tasks` has no `Asks first`. A task a bot proposes in a chat always waits for `Start` on its card; a review by the PR
+tasks` and `Hand to the coordinator` have no `Asks first`. A task a bot proposes in a chat always waits for `Start` on its card; a review by the PR
   reviewer starts at once unless starting tasks is not allowed.
 - <a id="earned-trust"></a>**Earned trust** — a trigger that asks before posting and whose last 10 messages the person
   sent without changes: `Stop asking`. After a confirmation this trigger posts without asking; the bot's other
   triggers keep their own approval. The [case page](#case-page) offers the same under `Earlier messages`. Nothing
   widens by itself.
-- <a id="daily-limits"></a>**Daily limits** — `Tasks a day` (20) and `Messages a day` (50), each from 0 to 200 or `No
-limit`, with the number done today. They count what the bot's triggers did without asking since local midnight; what
+- <a id="daily-limits"></a>**Daily limits** — `Tasks a day` (20), `Messages a day` (50) and `Handovers a day` (10), each from 0 to 200 or `No
+limit`, with the number done today. Handovers over the limit [wait for the next day](#to-coordinator). The other two work as follows. They count what the bot's triggers did without asking since local midnight; what
   the person approved or ran by hand does not count. After the limit the trigger asks first until the next day.
 - A held run keeps the reason (`held`), and its case says which rule held it.
 - <a id="safety-stop"></a>**Safety stop** — three failed runs in a row pause the trigger and put `Stopped after
@@ -384,7 +391,7 @@ prompts, suggested icons, and for `PR reviewer` its settings block.
   its projects and their tasks, the bot's [triggers](#triggers), its memory (shared and own) and the [roster](#roster)
   of other bots. Untrusted inputs (Slack threads, Notion text, PR text, trigger payloads) are marked as data.
 - **Tools**: those of the Brigadir chat that act on work — `create_task`, `send_to_task`, `ask_task`, `open_task`,
-  `note`, memory tools — plus `trigger_propose`, `bot_handoff` and `bots_list`. The settings and setup tools
+  `note`, memory tools — plus `trigger_propose` and [`coordinator_handoff`](#to-coordinator). `bots_list`, `bot_handoff`, the settings and setup tools
   (`settings_*`, `setup_start`, `secret_request`, `open_link`) are Brigadir's only. `create_task` needs `Can start
 tasks`; without it the card says `Scout can’t start tasks.` with `Open settings`.
 - Chats live in `~/.brigadir/bots/<id>/chats/<chat id>/` with the Brigadir chat's files; Brigadir's stay in
@@ -713,6 +720,27 @@ The person can ask Brigadir — in the app or in Slack — for something another
   corresponding to the icon, with a robot for unmatched icons. Local images stay on the computer. Without that scope the signature remains
   in the message and Brigadir’s Overview shows a setup banner whenever the connection could post a
   handoff, even with no other bots.
+
+<a id="to-coordinator"></a>
+
+### To a coordinator
+
+A bot that meets work outside its role hands it to a [coordinator](coordinator.md#bot-matters) with
+`coordinator_handoff {title, text, why, project?, link?}`: what was found and why the bot does not do it. About its own
+next step it still asks the person with `ask_user`.
+
+- **Which coordinator.** The one of the project the bot names, or of its only project; without one, the coordinator of all
+  projects. A bot names only its own projects.
+- It works in the bot's chats and in its trigger turns, also in those that read Slack, GitHub or Notion and may do nothing
+  else. It is not served to Brigadir, in joint chats, or for a request that came through Brigadir from Slack.
+- **Once.** A bot that got the work from Brigadir or a coordinator cannot hand it on; it asks the person.
+- **The same case.** A case with the same link, the same trigger event, or the same title for the same coordinator joins
+  the card that is there as one more line, while that card is open and for a day after it is settled. It counts no handover
+  and starts no agent.
+- **Limit.** After `Handovers a day` the rest wait in the coordinator's chat for the next day and use no agent.
+- The bot's [activity](#activity) says `Handed a request to the coordinator`, and when the case is settled the bot's chat
+  gets a row with the outcome.
+- `Hand to the coordinator` set to `Not allowed` takes the tool away.
 
 <a id="joint-chats"></a>
 

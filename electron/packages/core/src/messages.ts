@@ -290,6 +290,44 @@ const uk = {
 	'From Brigadir · Slack': 'Від Бригадира · Slack',
 	'From Brigadir · Chat': 'Від Бригадира · Чат',
 	'Handed to {bot}': 'Передав {bot}',
+	'Given to the bot {bot}': 'Доручив боту {bot}',
+	'Create the task «{title}»?': 'Створити задачу «{title}»?',
+	'Write to «{title}»?': 'Дописати в «{title}»?',
+	'Give it to {bot}?': 'Доручити боту {bot}?',
+	'Message to a task': 'Повідомлення в задачу',
+	'Another bot': 'Інший бот',
+	'Write to task': 'Дописати',
+	'The coordinator sorts it out': 'Координатор розбирає',
+	'Created the task «{title}»': 'Створено задачу «{title}»',
+	'Wrote to the task «{title}»': 'Дописав у задачу «{title}»',
+	'Nothing to do': 'Нічого робити не треба',
+	'Waits for tomorrow: the bot’s daily limit': 'Чекає до завтра: денний ліміт бота',
+	'Waits: Brigadir is paused': 'Чекає: Бригадира призупинено',
+	'Waits: the agent is out of quota': 'Чекає: у агента вичерпано квоту',
+	'The coordinator could not sort it out': 'Координатор не зміг розібрати',
+	'Handing a case to the coordinator': 'Передає справу координатору',
+	'Handed a case to the coordinator': 'Передав справу координатору',
+	'Could not hand the case over': 'Не вдалося передати справу',
+	'Sort out now': 'Розібрати зараз',
+	'From {bot}': 'Від {bot}',
+	'The same from {bot}, {time}': 'Те саме від {bot}, {time}',
+	'From bots': 'Від ботів',
+	'Hand to the coordinator': 'Передавати координатору',
+	'Cases outside the bot’s role': 'Справи поза роллю бота',
+	'Handovers a day': 'Передач на день',
+	'Handed over today: {n}': 'Сьогодні: {n}',
+	'With the coordinator': 'Передав координатору',
+	'With the coordinator of {project}': 'Передав координатору {project}',
+	'What the bot handed over': 'Що бот передав',
+	'What happened next': 'Що було далі',
+	'Handed over to the coordinator': 'Передав координатору',
+	'Where to': 'Куди',
+	'Also handed over by': 'Схоже передав',
+	'Open in the coordinator': 'Відкрити в координатора',
+	'Not right (case)': 'Не так',
+	'About the case «{title}» from {bot}:': 'Про справу «{title}» від {bot}:',
+	'The coordinator asks you': 'Координатор питає тебе',
+	'You answered': 'Твоя відповідь',
 	'Open {bot}’s chat': 'Відкрити чат {bot}',
 	'Who takes it?': 'Хто візьме?',
 	'No bot handles this.': 'Жоден бот за це не відповідає.',
@@ -7242,6 +7280,16 @@ export function sectionCount(
 	const word = locale === 'uk' ? forms[kind][form] : count === 1 ? kind : `${kind}s`;
 	return `${new Intl.NumberFormat(locale).format(count)} ${word}`;
 }
+/** spec/coordinator#bot-matters: the cases of one bot that wait for the next day; four forms for uk (rule 9). */
+export function moreCases(locale: Locale, count: number, bot: string): string {
+	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other',
+		number = new Intl.NumberFormat(locale).format(count);
+	if (locale === 'uk') {
+		const forms = { one: 'справа', few: 'справи', many: 'справ', other: 'справи' };
+		return `Ще ${number} ${forms[form]} від ${bot}`;
+	}
+	return `${number} more ${count === 1 ? 'case' : 'cases'} from ${bot}`;
+}
 /** spec/coordinator#propose-tasks: `Create 2 tasks`, four forms for uk. */
 export function createTasksLabel(locale: Locale, count: number): string {
 	const form = new Intl.PluralRules(locale).select(count) as 'one' | 'few' | 'many' | 'other',
@@ -7252,7 +7300,18 @@ export function createTasksLabel(locale: Locale, count: number): string {
 	return `${locale === 'uk' ? 'Створити' : 'Create'} ${new Intl.NumberFormat(locale).format(count)} ${forms[form]}`;
 }
 /** spec/coordinator#all-projects: how many projects wait for the person, in the app's own words; four forms for uk. */
-export function coordinatorHeadline(locale: Locale, waiting: number, todos = 0): string {
+export function coordinatorHeadline(
+	locale: Locale,
+	waiting: number,
+	todos = 0,
+	matters = 0
+): string {
+	if (!waiting && matters) {
+		const count = sectionCount(locale, 'item', matters);
+		return locale === 'uk'
+			? `${count} від ботів ${ukForm(matters, { one: 'чекає', few: 'чекають', many: 'чекають', other: 'чекають' })} на тебе`
+			: `${matters} ${matters === 1 ? 'case' : 'cases'} from bots ${matters === 1 ? 'waits' : 'wait'} for you`;
+	}
 	if (!waiting && todos) {
 		const count = todoCount(locale, todos);
 		return locale === 'uk'

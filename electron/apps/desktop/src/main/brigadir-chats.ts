@@ -22,6 +22,7 @@ import {
 } from './todo-tools';
 export { todoRemindOf };
 
+import type { Handover } from './matters';
 import type { Dispatcher, HandoffTools } from './bot-dispatch';
 import { botMode, guardedTools, type BotProjects, type BotGuard } from './bot-tools';
 import { statSync } from 'node:fs';
@@ -36,6 +37,9 @@ import {
 	botChatTools,
 	botDroppedTools,
 	coordinatorTools,
+	matterActs,
+	matterOnlyTools,
+	matterTools,
 } from '@brigadir/host/brigadir-tools';
 import {
 	AgentTransport,
@@ -126,6 +130,12 @@ import {
 	type Bot,
 	type BotActivity,
 	type BotRequest,
+	matterCards,
+	matterPrompt,
+	mattersText,
+	type Matter,
+	type MatterCard,
+	type RosterEntry,
 } from '@brigadir/core';
 /** spec/settings-modules-and-onboarding#brigadir-chat: what the chat needs from the rest of main; injected so a test runs without Electron. */
 export type BrigadirChatDeps = {
@@ -239,7 +249,9 @@ export type BrigadirChatDeps = {
 	 * spec/bots#agent: the bot these chats belong to — another bot than Brigadir: its name, instructions and permissions in the prompt, no
 	 * settings or setup tools. Absent — Brigadir's own chats.
 	 */
-	bot?(): Promise<Pick<Bot, 'id' | 'name' | 'instructions' | 'permissions'>>;
+	bot?(): Promise<Pick<Bot, 'id' | 'name' | 'instructions' | 'permissions' | 'trust'>>;
+	/** spec/bots#to-coordinator: takes the bot's case to a coordinator; what the bot is told. */
+	handOver?(input: Handover): Promise<string>;
 	paused?(): Promise<boolean>;
 	attention?(added?: BotRequest): void;
 	/** spec/bots#activity: an action the chat took, for the bot's Recent activity. */
@@ -249,7 +261,13 @@ export type BrigadirChatDeps = {
 	idleMs?: number;
 };
 const replyTools = new Set(['memory_search', 'ask_task']);
-const replyDrop = brigadirChatTools.map((t) => t.name).filter((name) => !replyTools.has(name));
+const without = (kept: (name: string) => boolean) =>
+	brigadirChatTools.map((t) => t.name).filter((name) => !kept(name));
+const replyDrop = without((name) => replyTools.has(name));
+/** spec/bots#to-coordinator: a bot's trigger turn that reads other people's words may still hand a case over. */
+const handOverTool = 'coordinator_handoff';
+const botReplyDrop = without((name) => replyTools.has(name) || name === handOverTool);
+const matterDrop = without((name) => matterTools.includes(name));
 function collectAnswer(events: AgentEvent[], handoff: boolean) {
 	let answer = '';
 	let message: string | null = null;
@@ -273,6 +291,13 @@ type Live = {
 	joint?: JointTurn;
 	output?: AgentEvent[];
 	restricted?: boolean;
+	/** spec/coordinator#bot-matters: the session sorts out a case of this coordinator's chat. */
+	matter?: {
+		chat: string;
+		act(method: string, args: Record<string, unknown>): Promise<string>;
+	};
+	/** The trigger's name, its event and whether it brought other people's words. */
+	origin?: { source: string; event?: string; external: boolean } | undefined;
 	slackRequest?: boolean;
 	handoff?: HandoffTools | undefined;
 	roster?: string;
@@ -1047,7 +1072,9 @@ export class BrigadirChats {
 	async covered(chat: string, trigger: string, key: string, task: TaskKey, title: string) {
 		await this.card(chat, { type: 'covered', id: randomUUID(), trigger, key, task, title });
 	}
-	async triggerReply(id: string, text: string, name: string, external = false) {
+	async triggerReply(id: string, text: string, name: string, external = false, event?: string) {
+		const bot = await this.deps.bot?.(),
+			hands = !!bot && !!this.deps.handOver && botLeave(bot, 'hand') !== 'never';
 		const deadline = Date.now() + 600_000;
 		while (true) {
 			await this.checkPause();
@@ -1063,11 +1090,19 @@ export class BrigadirChats {
 				if (this.exchanges.has(id)) continue;
 				await this.turn(
 					id,
-					'Write a message to the person here. Do not take actions.\n' + text,
+					'Write a message to the person here. Do not take actions.' +
+						(hands
+							? ` One exception: work outside your role that someone must act on goes to the coordinator with ${handOverTool}, once; then say in one line that you handed it over.`
+							: '') +
+						'\n' +
+						text,
 					[],
 					voice && !external,
 					name,
-					external
+					external,
+					undefined,
+					undefined,
+					event
 				);
 				return;
 			}
@@ -1150,7 +1185,8 @@ export class BrigadirChats {
 		trigger?: string,
 		restricted = false,
 		handoff?: 'chat' | 'slack',
-		handoffTools?: HandoffTools
+		handoffTools?: HandoffTools,
+		event?: string
 	) {
 		const chat = this.liveChat(id, voice);
 		while (trigger && chat.busy) {
@@ -1162,6 +1198,9 @@ export class BrigadirChats {
 		delete chat.turn;
 		chat.stopped = false;
 		chat.trigger = !!trigger;
+		chat.origin = trigger
+			? { source: trigger, external: restricted, ...(event ? { event } : {}) }
+			: undefined;
 		chat.slackRequest = handoff === 'slack';
 		chat.handoff = handoffTools;
 		chat.request = text;
@@ -1209,7 +1248,12 @@ export class BrigadirChats {
 				.facts(coordinates ? scope?.id : undefined)
 				.catch(() => ({ text: '', tasks: [] }));
 			const work = coordinates
-				? ((await this.deps.work?.(scope?.id ?? null).catch(() => '')) ?? '')
+				? [
+						await this.deps.work?.(scope?.id ?? null).catch(() => ''),
+						mattersText(matterCards(rows), Date.now()),
+					]
+						.filter(Boolean)
+						.join('\n')
 				: '';
 			// spec/coordinator#coordinator-agent: the agent compacted its context, so the rules and the end of the chat go again.
 			const reminded = coordinates && compactedSinceAnswer(rows);
@@ -1270,7 +1314,12 @@ export class BrigadirChats {
 								scope ? [scope.id] : bot ? projects.map((item) => item.id) : null,
 								projects
 							),
-							...(bot ? { bot } : {}),
+							...(bot
+								? {
+										bot,
+										handOver: !!this.deps.handOver && !handoff && botLeave(bot, 'hand') !== 'never',
+									}
+								: {}),
 						})
 					: brigadirChatFollowUp({ text: request, roster, facts: facts.text, work });
 			tools.signal.throwIfAborted();
@@ -1375,13 +1424,17 @@ export class BrigadirChats {
 				this.live.get(chat.id) === chat
 					? this.tool(chat.id, method, params, signal)
 					: Promise.reject(new Error('Chat closed')),
-			chat.joint || chat.restricted
-				? replyDrop
-				: this.deps.bot
-					? botDroppedTools
-					: isCoordinatorChat(chat.id)
-						? []
-						: coordinatorTools,
+			chat.matter
+				? matterDrop
+				: chat.joint || chat.restricted
+					? this.deps.bot && !chat.joint
+						? botReplyDrop
+						: replyDrop
+					: this.deps.bot
+						? botDroppedTools
+						: isCoordinatorChat(chat.id)
+							? matterOnlyTools
+							: [...coordinatorTools, ...matterOnlyTools],
 			chat.joint?.tool
 		);
 		const access =
@@ -1542,10 +1595,13 @@ export class BrigadirChats {
 			started?.kind === 'event' && started.event.kind === 'session.started'
 				? started.event.sessionId
 				: undefined;
-		const mcp = await this.deps.mcp.register(chat.id, (method, params, signal) =>
-			this.live.get(chat.id) === chat
-				? this.tool(chat.id, method, params, signal)
-				: Promise.reject(new Error('Chat closed'))
+		const mcp = await this.deps.mcp.register(
+			chat.id,
+			(method, params, signal) =>
+				this.live.get(chat.id) === chat
+					? this.tool(chat.id, method, params, signal)
+					: Promise.reject(new Error('Chat closed')),
+			matterOnlyTools
 		);
 		chat.transport = await CodexAppServer.start({
 			command,
@@ -1821,7 +1877,12 @@ export class BrigadirChats {
 			}
 			if (!replyTools.has(method)) throw Error('Unavailable in a joint chat');
 		}
-		if (live?.trigger && !replyTools.has(method)) throw Error('Read-only trigger turn');
+		if (live?.matter) {
+			if (matterActs.includes(method)) return live.matter.act(method, args);
+			if (!matterTools.includes(method)) throw Error('Unavailable while a case is sorted out');
+		}
+		if (live?.trigger && !replyTools.has(method) && !(bot && method === handOverTool))
+			throw Error('Read-only trigger turn');
 		if (live?.slackRequest && !['ask_task', 'create_task', 'ask_user'].includes(method))
 			throw Error('Unavailable for a Slack request');
 		if (bot && !botChatTools.includes(method)) throw new Error(`Unknown tool ${method}`);
@@ -1838,6 +1899,8 @@ export class BrigadirChats {
 			return `${bot.name} may not start tasks. The person sees a card that opens its Trust tab; describe the task instead.`;
 		}
 		switch (method) {
+			case 'coordinator_handoff':
+				return this.handOver(chat, str);
 			case 'bots_list':
 				if (!this.deps.dispatcher) throw Error('Dispatcher unavailable');
 				return await this.deps.dispatcher.list();
@@ -1875,12 +1938,7 @@ export class BrigadirChats {
 				}
 				if (!target) throw Error('Unknown bot');
 				signal.throwIfAborted();
-				const cardId = randomUUID();
-				const job =
-					target.state === 'paused'
-						? null
-						: await dispatcher.prepare(target.id, text, { chat, card: cardId });
-				if (!job) {
+				if (!(await this.giveTo(chat, target, text))) {
 					const msg = t(this.deps.locale(), '{bot} is paused.').replace('{bot}', target.name);
 					await this.card(chat, {
 						type: 'dispatch',
@@ -1891,49 +1949,6 @@ export class BrigadirChats {
 					});
 					return 'This bot is paused. Do not hand off to another bot.';
 				}
-				const card: BrigadirCard = {
-					type: 'handoff',
-					id: cardId,
-					responsibility: responsibility(target),
-					text,
-					bot: target.id,
-					name: job.bot.name,
-					chat: job.chat,
-				};
-				await this.card(chat, card);
-				void job
-					.run({
-						ask: (question, signal) =>
-							this.askPerson(chat, question, signal, { id: job.bot.id, name: job.bot.name }),
-						proposed: async () => {
-							if (await this.meta(chat))
-								await this.card(chat, {
-									...card,
-									id: randomUUID(),
-									result: 'chat',
-									text: t(
-										this.deps.locale(),
-										'{bot} proposed a task; it waits for approval in Brigadir.'
-									).replace('{bot}', job.bot.name),
-								});
-						},
-					})
-					.catch(() => null)
-					.then(async (answer) => {
-						if (answer !== undefined && (await this.meta(chat)))
-							await this.card(chat, {
-								...card,
-								id: randomUUID(),
-								answer: true,
-								text:
-									answer ??
-									t(this.deps.locale(), 'Could not get a reply from {bot}.').replace(
-										'{bot}',
-										job.bot.name
-									),
-							});
-					})
-					.catch(() => {});
 				return 'Handed over. The reply will appear here. Do not act on this request yourself.';
 			}
 			case 'settings_find':
@@ -2063,7 +2078,7 @@ export class BrigadirChats {
 			case 'ask_task':
 				return (
 					(await this.deps.askTask(
-						await this.taskOf(str('task'), chat),
+						await this.taskOf(str('task'), live?.matter?.chat ?? chat),
 						str('question'),
 						chat,
 						bot ? () => this.deps.projects() : undefined
@@ -2135,6 +2150,151 @@ export class BrigadirChats {
 			}
 			default:
 				throw new Error(`Unknown tool ${method}`);
+		}
+	}
+	/** spec/bots#handoff: the request goes to the bot, and its answer comes back to this chat; null — the bot is paused. */
+	async giveTo(
+		chat: string,
+		target: Pick<RosterEntry, 'id' | 'name' | 'state' | 'summary' | 'projects'>,
+		text: string
+	): Promise<{ chat: string } | null> {
+		const cardId = randomUUID();
+		const job =
+			target.state === 'paused' || !this.deps.dispatcher
+				? null
+				: await this.deps.dispatcher.prepare(target.id, text, { chat, card: cardId });
+		if (!job) return null;
+		const card: BrigadirCard = {
+			type: 'handoff',
+			id: cardId,
+			responsibility: responsibility(target),
+			text,
+			bot: target.id,
+			name: job.bot.name,
+			chat: job.chat,
+		};
+		await this.card(chat, card);
+		void job
+			.run({
+				ask: (question, signal) =>
+					this.askPerson(chat, question, signal, { id: job.bot.id, name: job.bot.name }),
+				proposed: async () => {
+					if (await this.meta(chat))
+						await this.card(chat, {
+							...card,
+							id: randomUUID(),
+							result: 'chat',
+							text: t(
+								this.deps.locale(),
+								'{bot} proposed a task; it waits for approval in Brigadir.'
+							).replace('{bot}', job.bot.name),
+						});
+				},
+			})
+			.catch(() => null)
+			.then(async (answer) => {
+				if (answer !== undefined && (await this.meta(chat)))
+					await this.card(chat, {
+						...card,
+						id: randomUUID(),
+						answer: true,
+						text:
+							answer ??
+							t(this.deps.locale(), 'Could not get a reply from {bot}.').replace(
+								'{bot}',
+								job.bot.name
+							),
+					});
+			})
+			.catch(() => {});
+		return { chat: job.chat };
+	}
+	// ---------- cases from bots ----------
+	/** spec/bots#to-coordinator */
+	private async handOver(chat: string, str: (name: string) => string) {
+		const meta = await this.meta(chat),
+			live = this.live.get(chat);
+		if (!this.deps.handOver) throw new Error('There is no coordinator to hand this to.');
+		if (live?.handoff || meta?.fromBrigadir)
+			throw new Error(
+				'This work came to you from Brigadir or a coordinator, so it cannot go back. Ask the person with ask_user.'
+			);
+		return this.deps.handOver({
+			chat,
+			title: str('title'),
+			text: redactSecrets(str('text')),
+			why: redactSecrets(str('why')),
+			...(str('project') ? { project: str('project') } : {}),
+			...(str('link') ? { link: str('link') } : {}),
+			...live?.origin,
+		});
+	}
+	/** The cases in the coordinators' chats, in their latest state. */
+	async matters(): Promise<Matter[]> {
+		const found: Matter[] = [];
+		for (const { id } of await this.coordinators())
+			for (const card of matterCards(await this.rows(id))) found.push({ chat: id, card });
+		return found;
+	}
+	async postMatter(chat: string, card: MatterCard) {
+		await this.card(chat, card);
+	}
+	async taskFor(chat: string, ref: string): Promise<{ task: TaskKey; title: string }> {
+		const task = await this.taskOf(ref, chat),
+			found = (await this.deps.facts()).tasks.find((item) => item.id === task.id);
+		return { task, title: found?.title ?? ref };
+	}
+	/**
+	 * spec/coordinator#bot-matters: a session of its own for one case. It has no folders and keeps no journal, so the person's conversation with
+	 * the coordinator neither waits for it nor reads what other people wrote.
+	 */
+	async sortOut(
+		chat: string,
+		card: MatterCard,
+		act: (method: string, args: Record<string, unknown>) => Promise<string>,
+		signal: AbortSignal
+	) {
+		await this.checkPause();
+		const live = this.liveChat(randomUUID(), false);
+		live.output = [];
+		live.matter = { chat, act };
+		live.restricted = true;
+		live.busy = true;
+		live.tools = new AbortController();
+		const cancel = () => this.close(live.id);
+		signal.addEventListener('abort', cancel, { once: true });
+		try {
+			signal.throwIfAborted();
+			const projects = await this.deps.projects(),
+				own = card.scope === '*' ? undefined : projects.find((item) => item.id === card.scope),
+				facts = await this.deps.facts(own?.id),
+				work = (await this.deps.work?.(own?.id ?? null).catch(() => '')) ?? '',
+				roster = (await this.deps.dispatcher?.list()) ?? [],
+				memory = await this.memoryText(own ? [own.id] : null, projects);
+			await this.start(live, this.deps.choice(), [], []);
+			signal.throwIfAborted();
+			await this.checkPause();
+			live.answering = true;
+			await live.transport!.send({
+				kind: 'prompt',
+				text: redactSecrets(
+					matterPrompt({
+						card,
+						project: own?.name ?? null,
+						projects: (own ? [own] : projects).map((item) => item.name),
+						facts: facts.text,
+						work,
+						roster: roster.filter((bot) => bot.id !== card.bot),
+						memory,
+						today: this.deps.today(),
+						language: this.deps.locale(),
+					})
+				),
+			});
+		} finally {
+			signal.removeEventListener('abort', cancel);
+			this.close(live.id);
+			if (signal.aborted) this.deps.mcp.unregister(live.id);
 		}
 	}
 	// ---------- memory ----------
@@ -2295,7 +2455,10 @@ export class BrigadirChats {
 		const kind = event.kind === 'ci' ? 'ci' : event.kind === 'prMerged' ? 'merged' : 'done';
 		await engine.chatNotice(bot, event.task, kind, (chat) => this.watchCard(chat, event));
 	}
-	async watchCard(chat: string, event: BrigadirNotice) {
+	async watchCard(
+		chat: string,
+		event: Pick<BrigadirNotice, 'text' | 'tone' | 'link'> & { task: TaskKey | null }
+	) {
 		const meta = await this.meta(chat).catch(() => null);
 		if (!meta) return;
 		await this.card(chat, {

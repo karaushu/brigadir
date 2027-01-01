@@ -116,6 +116,7 @@ describe('the phone bundle’s public files (spec/remote-access-and-mobile#phone
 			'assets/shared-1.js',
 			'assets/app-1.js',
 			'assets/app-1.css',
+			'assets/app-2.js',
 			'assets/lazy-1.js',
 		])
 			await writeFile(join(dir, name), name);
@@ -134,10 +135,10 @@ describe('the phone bundle’s public files (spec/remote-access-and-mobile#phone
 				'app.ts': {
 					file: 'assets/app-1.js',
 					isEntry: true,
-					imports: ['_shared'],
-					css: ['assets/app-1.css'],
+					imports: ['_app', '_shared'],
 					dynamicImports: ['lazy.ts'],
 				},
+				_app: { file: 'assets/app-2.js', css: ['assets/app-1.css'] },
 				'lazy.ts': { file: 'assets/lazy-1.js', isDynamicEntry: true },
 			})
 		);
@@ -156,6 +157,7 @@ describe('the phone bundle’s public files (spec/remote-access-and-mobile#phone
 			'/sw.js',
 		]);
 		expect(bundle.files.get('/assets/app-1.js')?.public).toBe(false);
+		expect(bundle.files.get('/assets/app-1.css')?.public).toBe(false);
 		expect(bundle.files.get('/assets/lazy-1.js')?.public).toBe(false);
 		// Neither a file of an unknown type nor a dot folder nor the manifest itself is there at all.
 		expect(bundle.files.has('/secret.txt')).toBe(false);

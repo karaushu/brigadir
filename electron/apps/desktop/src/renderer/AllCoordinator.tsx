@@ -4,6 +4,8 @@ import {
 	coordinatorCount,
 	coordinatorHeadline,
 	formatTime,
+	matterProject,
+	mattersAsking,
 	t,
 	type AgentTask,
 	type Locale,
@@ -21,7 +23,10 @@ import {
 	waitReason,
 } from './coordinator-facts';
 import { overviewRows, projectWords, type OverviewRow } from './coordinator-words';
-import { NowSection } from './CoordinatorNow';
+import { MatterLine, NowSection } from './CoordinatorNow';
+import { openMatter, showMatter } from './MatterCard';
+import { useMatters, useShownMatter, withMatters } from './matters-data';
+import { useBrigadirChat } from './brigadir-data';
 import { DecidedList, useCoordinatorWork } from './CoordinatorWork';
 import { DueTodoRow, useDueTodos } from './DueTodos';
 import { useBotDirectory } from './bots-data';
@@ -47,6 +52,8 @@ export function AllCoordinator({
 	now,
 	narrow,
 	locale,
+	asked = null,
+	onAsked = () => {},
 	onOpenPR,
 	onOpenSettings,
 }: {
@@ -59,6 +66,9 @@ export function AllCoordinator({
 	now: number;
 	narrow: boolean;
 	locale: Locale;
+	/** The card of a bot's case to show, or the start of a message for the composer. */
+	asked?: { matter?: string; draft?: string } | null;
+	onAsked?(): void;
 	onOpenPR(task: AgentTask): void;
 	onOpenSettings(target: { tab: SettingsTab; setting?: string; module?: 'slack' }): void;
 }) {
@@ -94,6 +104,14 @@ export function AllCoordinator({
 			'*',
 			useWorkspace((state) => state.appearance.modules.todo)
 		);
+	const matters = useMatters(bots),
+		asking = useMemo(() => mattersAsking(matters, '*'), [matters]),
+		{ rows: said } = useBrigadirChat(talking ? chat : null),
+		nameOf = (id: string) => projects.find((project) => project.id === id)?.name ?? '';
+	useEffect(() => {
+		if (asked?.matter || asked?.draft) setTalking(true);
+	}, [asked]);
+	useShownMatter(asked?.matter, talking && !!said, showMatter, onAsked);
 	const open = (task: { projectId: string; id: string }) =>
 		useWorkspace.getState().selectTask(task.projectId, task.id);
 	const waiting = rows.filter((row) => row.parts.needsYou.length).length;
@@ -103,6 +121,8 @@ export function AllCoordinator({
 		locale,
 		chat,
 		ask: null,
+		startDraft: talking ? (asked?.draft ?? null) : null,
+		onAsked,
 		project: null,
 		projects,
 		paused: !!bots.find(({ bot }) => bot.id === brigadirBotId)?.bot.paused,
@@ -125,8 +145,8 @@ export function AllCoordinator({
 								)}
 								<h2>
 									{written?.summary.title ??
-										(rows.length
-											? coordinatorHeadline(locale, waiting, todos.length)
+										(rows.length || asking.length
+											? coordinatorHeadline(locale, waiting, todos.length, asking.length)
 											: t(locale, 'Nothing in progress'))}
 								</h2>
 								{written?.summary.text ? (
@@ -147,6 +167,27 @@ export function AllCoordinator({
 									projectName={(id) => projects.find((project) => project.id === id)?.name ?? ''}
 									onOpen={open}
 								/>
+							)}
+							{asking.length > 0 && (
+								<div>
+									<NowSection
+										size="s"
+										label={t(locale, 'From bots')}
+										count={asking.length}
+										locale={locale}
+										waits>
+										{asking.map((matter) => (
+											<MatterLine
+												key={matter.card.id}
+												matter={matter}
+												size="s"
+												locale={locale}
+												where={nameOf(matterProject(matter.card) ?? '')}
+												onOpen={() => openMatter(matter)}
+											/>
+										))}
+									</NowSection>
+								</div>
 							)}
 							{todos.length > 0 && (
 								<div>
@@ -187,10 +228,11 @@ export function AllCoordinator({
 								</div>
 							)}
 							<DecidedList
-								decided={work?.decided ?? []}
+								decided={withMatters(work, matters, '*', now)}
 								locale={locale}
-								projectName={(id) => projects.find((project) => project.id === id)?.name ?? ''}
+								projectName={nameOf}
 								onOpenTask={open}
+								onOpenMatter={openMatter}
 							/>
 						</div>
 					</div>

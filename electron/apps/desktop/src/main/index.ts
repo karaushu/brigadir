@@ -14,6 +14,7 @@ import { recoverBotJoints } from './joint-chat';
 import { Coordinators } from './coordinator';
 import { CoordinatorSummaries } from './coordinator-summary';
 import { CoordinatorWorks } from './coordinator-work';
+import { Matters } from './matters';
 import { TaskOrder } from './task-order';
 import { Goals } from './goals';
 import { crewTeam, joinTeam, openTeamSession, teamBrief, Teams } from './team';
@@ -125,6 +126,10 @@ import {
 	type TaskAction,
 	type HelperRun,
 	quotaExhausted,
+	isCoordinatorChat,
+	matterAskTitle,
+	matterOutcomeText,
+	sameDay,
 	agentProviders,
 	taskSummaryPrefix,
 	taskSummaryText,
@@ -156,7 +161,12 @@ import { ScopeControls } from './scope-controls';
 import { LaunchLocks } from './launch-locks';
 import { searchProjectFiles } from './project-files';
 import { readChatSlashCatalog, readSlashCatalog } from './slash-catalog';
-import { botChatTools, brigadirChatTools, noteDroppedTools } from '@brigadir/host/brigadir-tools';
+import {
+	botChatTools,
+	brigadirChatTools,
+	matterOnlyTools,
+	noteDroppedTools,
+} from '@brigadir/host/brigadir-tools';
 import { LaunchSettingsStore, unattendedBaseRef } from './launch-settings';
 import { Preparations } from './preparations';
 import { withAutoBranch, branchNamePrompt, withoutNoteImages } from '@brigadir/core';
@@ -3204,6 +3214,7 @@ let brigadirMcp: BrigadirChatMcp;
 /** spec/coordinator#coordinator-decisions: set once the Brigadir chats exist. */
 let coordinators: Coordinators | undefined;
 let coordinatorWorks: CoordinatorWorks | undefined;
+let matters: Matters | undefined;
 const quickAsks = new QuickAsks({
 	guard: (check, signal) => brigadirMcp.guard(check, signal),
 	dataDir: process.env.BRIGADIR_DATA_DIR,
@@ -5998,6 +6009,56 @@ void app.whenReady().then(async () => {
 		orders: () => brigadirChats.orders(),
 		goals: (scope) => goals.list(scope),
 	});
+	const ownMatters = new Matters({
+		chats: brigadirChats,
+		bot: (id) =>
+			botStore.available(id) ? botStore.get(id).catch(() => null) : Promise.resolve(null),
+		roster: () => botDispatcher!.list(),
+		projects: chatDeps.projects,
+		createTask: (_chat, { projects: [projectId, ...alsoProjects], title, prompt }) =>
+			chatDeps.createTask({ projectId: projectId!, alsoProjects, title, prompt, baseRef: null }),
+		sendToTask: chatDeps.sendToTask,
+		hold: async () =>
+			brigadirPaused
+				? 'paused'
+				: quotaExhausted(quota.read(), chatDeps.choice().provider)
+					? 'quota'
+					: null,
+		changed: () => botsChanged(),
+		asks: ({ chat, card }) => {
+			pushBot(brigadirBotId, 'approval', chat);
+			if (appliedSettings.notifications.mode === 'off') return;
+			void noticeLog
+				.addPlain({
+					kind: 'proposal',
+					title: t(currentLocale(), 'Coordinator'),
+					body: matterAskTitle(currentLocale(), card.ask!),
+				})
+				.catch(() => {});
+		},
+		handed: async (bot, _chat, card) => {
+			await botStore.record(bot.id, {
+				kind: 'handed-over',
+				source: 'chat',
+				outcome: card.title,
+				destination: t(currentLocale(), 'Coordinator'),
+				chat: card.chat,
+			});
+		},
+		settled: async (card) => {
+			if (!botStore.available(card.bot)) return;
+			await chatsOf(card.bot).watchCard(card.chat, {
+				text: `${card.title} · ${matterOutcomeText(currentLocale(), card)}`,
+				tone: 'accent',
+				link: null,
+				task: card.outcome && 'task' in card.outcome ? card.outcome.task : null,
+			});
+		},
+	});
+	matters = ownMatters;
+	const mattersTimer = setInterval(() => void ownMatters.kick(), 600_000);
+	mattersTimer.unref();
+	app.once('will-quit', () => clearInterval(mattersTimer));
 	void taskOrder.check().catch(() => {});
 	coordinators = new Coordinators({
 		chats: brigadirChats,
@@ -6049,6 +6110,7 @@ void app.whenReady().then(async () => {
 						: { provider: appliedSettings.agents.provider, model: null };
 				},
 				bot: () => botStore.get(id),
+				handOver: async (input) => ownMatters.take(await botStore.get(id), input),
 				memory: memoryOf(id),
 				paused: async () => (await botStore.get(id)).paused,
 				attention: (request) => attention(id, request),
@@ -6120,6 +6182,10 @@ void app.whenReady().then(async () => {
 		const readLists = () => (lists ??= sharedTodoStore().then((store) => store.lists()));
 		const bots = (await botStore.list()).filter((bot) => botStore.available(bot.id));
 		knownBots = bots;
+		const now = Date.now(),
+			cases = (await ownMatters.list().catch(() => [])).filter(
+				({ card }) => card.state !== 'done' || sameDay(card.decided, now)
+			);
 		const views = await Promise.all(
 			bots.map(async (bot) => {
 				const chats = chatsOf(bot.id);
@@ -6130,6 +6196,12 @@ void app.whenReady().then(async () => {
 				const answering = list.chats.find((chat) => chats.isBusy(chat.id))?.title;
 				const rules = await triggerEngine?.state(bot);
 				const today = await triggerEngine?.today(bot.id);
+				// A deleted bot's cases still wait for the person: Brigadir's view carries them.
+				const handed = cases.filter(
+					({ card }) =>
+						card.bot === bot.id ||
+						(bot.id === brigadirBotId && !bots.some((item) => item.id === card.bot))
+				);
 				const supervision = reviewer?.rows(bot);
 				const account = triggerSlack(bot)?.triggerAccount();
 				const busy = botStore.iconBusy(bot.id);
@@ -6150,7 +6222,8 @@ void app.whenReady().then(async () => {
 						bot.id === brigadirBotId && slack.canPostHandoff() && slack.missingCustomize(),
 					slackListening: !!triggerSlack(bot)?.triggerListening(),
 					triggers: rules?.triggers ?? [],
-					...(today ? { today } : {}),
+					...(today ? { today: { ...today, hands: await ownMatters.today(bot.id) } } : {}),
+					...(handed.length ? { matters: handed } : {}),
 					invalidTriggers: rules?.invalidTriggers ?? [],
 					requests: [
 						...chats.requests(),
@@ -6253,6 +6326,7 @@ void app.whenReady().then(async () => {
 				bot.paused && brigadirChats.stopAll(),
 				voiceService?.setBotPaused(bot.paused),
 			]);
+			if (!bot.paused) void matters?.kick();
 		} else {
 			syncSlack(bot);
 			if (bot.paused) await botChats.get(bot.id)?.stopAll();
@@ -6686,7 +6760,7 @@ void app.whenReady().then(async () => {
 			place.folder,
 			bot && bot !== brigadirBotId
 				? brigadirChatTools.filter((item) => botChatTools.includes(item.name))
-				: brigadirChatTools
+				: brigadirChatTools.filter((item) => !matterOnlyTools.includes(item.name))
 		);
 	});
 	handle('brigadir:stop', async (id: string) => (await chatsFor(id)).stop(id));
@@ -6702,6 +6776,8 @@ void app.whenReady().then(async () => {
 			if (action === 'joint' && value) return chats.jointAction(chat, card, value);
 			// spec/coordinator#task-order: `Undo` of an order, also from a phone.
 			if (action === 'cancel' && (await chats.undoOrder(chat, card))) return true;
+			// spec/coordinator#bot-matters
+			if (isCoordinatorChat(chat) && (await matters!.answer(chat, card, action))) return true;
 			return chats.answer(chat, card, action, value ?? undefined);
 		}
 	);
@@ -8200,7 +8276,8 @@ void app.whenReady().then(async () => {
 			}
 			return list.at(-1)?.id ?? (await chats.create()).id;
 		},
-		reply: (id, chat, text, name, external) => chatsOf(id).triggerReply(chat, text, name, external),
+		reply: (id, chat, text, name, external, event) =>
+			chatsOf(id).triggerReply(chat, text, name, external, event),
 		covered: async (id, chat, trigger, key, task, title) => {
 			await chatsOf(id).covered(chat, trigger, key, task, title);
 		},
@@ -8292,6 +8369,7 @@ void app.whenReady().then(async () => {
 		},
 	};
 	knownBots = await botStore.list();
+	void matters?.kick();
 	for (const bot of knownBots)
 		void chatsOf(bot.id)
 			.recoverQuestions()

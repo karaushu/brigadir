@@ -4,6 +4,12 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import {
+	matterAskAction,
+	matterAskTitle,
+	matterOutcomeText,
+	matterWaits,
+	moreCases,
+	type MatterCard as MatterCardData,
 	botRequests,
 	brigadirCardValueText,
 	brigadirPlaceLabel,
@@ -351,15 +357,123 @@ function Tasks({
 	);
 }
 
+/** spec/coordinator#bot-matters: a case from a bot, with what the coordinator asks or its outcome. */
+function MatterCard({
+	card,
+	group = [card],
+	chat,
+	locale,
+}: {
+	card: MatterCardData;
+	/** The cases over the bot's daily limit, `card` first. */ group?: MatterCardData[] | undefined;
+	chat: string;
+	locale: Locale;
+}) {
+	const l = (key: MessageKey) => t(locale, key),
+		{ blocked, failed, run } = useAnswer(),
+		{ outcome, ask } = card,
+		waits = matterWaits(locale, card),
+		from = l('From {bot}').replace('{bot}', () => card.name),
+		time = formatTime(card.decided ?? card.at);
+	const answer = (action: 'start' | 'decline') =>
+		run(async () => {
+			for (const { id } of group)
+				if (!(await window.brigadir.answerBrigadirCard(chat, id, action, null))) return false;
+			return true;
+		});
+	const common = {
+		kind: 'matter',
+		locale,
+		failed,
+		icon: <BotTile id={card.bot} name={card.name} />,
+	};
+	if (card.state === 'done')
+		return (
+			<Card
+				{...common}
+				title={matterOutcomeText(locale, card)}
+				actions={
+					outcome && 'task' in outcome ? (
+						<Button onClick={() => openTask(outcome.task)}>{l('Open task')}</Button>
+					) : (
+						outcome?.kind === 'bot' && (
+							<Button
+								onClick={() =>
+									navigate({ screen: 'bot-chat', botId: outcome.bot, chatId: outcome.chat })
+								}>
+								{l('Open chat')}
+							</Button>
+						)
+					)
+				}>
+				<p className={s.prompt}>{`${from}: ${card.title} · ${time}`}</p>
+			</Card>
+		);
+	return (
+		<Card
+			{...common}
+			title={group.length > 1 ? moreCases(locale, group.length, card.name) : card.title}
+			note={waits}
+			actions={
+				(ask || card.hold) && (
+					<>
+						<Button disabled={blocked} onClick={() => answer('decline')}>
+							{l(ask ? 'Decline' : 'Close')}
+						</Button>
+						<Button
+							appearance={ask ? 'primary' : 'neutral'}
+							disabled={blocked}
+							onClick={() => answer('start')}>
+							{ask ? matterAskAction(locale, ask) : l('Sort out now')}
+						</Button>
+					</>
+				)
+			}>
+			{group.length > 1 ? (
+				group.map((item) => <p key={item.id}>{item.title}</p>)
+			) : (
+				<>
+					<p className={s.prompt}>
+						{[from, card.source, formatTime(card.at)].filter(Boolean).join(' · ')}
+					</p>
+					<Prompt text={card.text} locale={locale} />
+					<p className={s.prompt}>{card.why}</p>
+					{card.link && (
+						<a href={card.link} target="_blank" rel="noreferrer">
+							{card.link.replace(/^https:\/\//, '')}
+						</a>
+					)}
+					{card.also?.map((item) => (
+						<p key={item.bot} className={s.prompt}>
+							{l('The same from {bot}, {time}')
+								.replace('{bot}', () => item.name)
+								.replace('{time}', formatTime(item.at))}
+							: {item.text}
+						</p>
+					))}
+				</>
+			)}
+			{ask && (
+				<>
+					<b className={s.proposalTitle}>{matterAskTitle(locale, ask)}</b>
+					{card.note && <p className={s.prompt}>{card.note}</p>}
+					<Prompt text={ask.kind === 'task' ? ask.prompt : ask.text} locale={locale} />
+				</>
+			)}
+		</Card>
+	);
+}
 /** spec/remote-access-and-mobile#phone-bots: one card of a chat in its latest state. */
 export function BotCard({
 	card,
+	group,
 	chat,
 	joint,
 	title,
 	locale,
 }: {
 	card: BrigadirCard;
+	group?: MatterCardData[] | undefined;
 	chat: string;
 	joint: JointChat | undefined;
 	/** The chat's title, for a joint chat's summary. */ title: string;
@@ -405,6 +519,8 @@ export function BotCard({
 					{card.reason || null}
 				</Card>
 			);
+		case 'matter':
+			return <MatterCard card={card} group={group} chat={chat} locale={locale} />;
 		// spec/coordinator#goals
 		case 'goal':
 			return (

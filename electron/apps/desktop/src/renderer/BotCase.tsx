@@ -20,6 +20,7 @@ import {
 } from '@brigadir/core';
 import { caseProject, caseReason, type CaseGroups } from './bot-cases';
 import { botName } from './bots-data';
+import { MatterCase, MatterCaseSide, MatterCaseTools } from './MatterCase';
 import { StopAsking } from './BotTrust';
 import { requestAnswers } from './ui/BotRequestRow';
 import { Button, IconButton } from './ui/Controls';
@@ -167,6 +168,7 @@ function Page({
 						</IconButton>
 					</span>
 				)}
+				{item.kind === 'matter' && <MatterCaseTools matter={item.matter} locale={locale} />}
 				{choice && request?.kind === 'trigger' && (
 					<>
 						<Button disabled={busy} onClick={() => void send(answers?.resolve(choice.no))}>
@@ -201,6 +203,7 @@ function Page({
 			<div className={s.body}>
 				<div className={s.columns}>
 					<div className={s.main}>
+						{item.kind === 'matter' && <MatterCase matter={item.matter} locale={locale} />}
 						{item.kind === 'review' && <ReviewerRow row={item.row} locale={locale} />}
 						{request?.kind === 'trigger' && request.reason === 'stopped' && (
 							<p className={s.text}>
@@ -329,6 +332,14 @@ function Page({
 						)}
 					</div>
 					<aside className={s.side}>
+						{item.kind === 'matter' && (
+							<MatterCaseSide
+								matter={item.matter}
+								projects={projects}
+								locale={locale}
+								onOpenTask={onOpenTask}
+							/>
+						)}
 						{run?.run.post && (
 							<div className={s.card}>
 								<h3>{l('Destination')}</h3>

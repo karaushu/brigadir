@@ -1,14 +1,17 @@
 import { useState, type HTMLAttributes, type ReactNode } from 'react';
 import {
+	matterAskReason,
 	t,
 	taskPRStageText,
 	taskPRWaits,
 	type AgentTask,
+	type CoordinatorDecision,
 	type CoordinatorNow,
 	type CoordinatorWork,
 	type DecisionCard,
 	type Goal,
 	type Locale,
+	type Matter,
 	type PendingNotice,
 	type TaskKey,
 	type TaskOverlap,
@@ -61,6 +64,9 @@ export function NowList({
 	onTodoFailed = () => {},
 	onCloseGoal,
 	onSetGoal,
+	matters = [],
+	decided = work?.decided ?? [],
+	onOpenMatter = () => {},
 }: Omit<NowProps, 'tasks' | 'now'> & {
 	/** `l` — the phone's buttons. */ size?: 's' | 'l';
 	parts: CoordinatorNow;
@@ -80,6 +86,9 @@ export function NowList({
 	/** `Remove goal`, and `Close` of a reached one. */ onCloseGoal?(goal: Goal): void;
 	/** Asks the coordinator to set a goal; offered while the project has none. */ onSetGoal?(): void;
 	/** Asks the coordinator which of the two goes first. */ onAdvise?(overlap: TaskOverlap): void;
+	/** spec/coordinator#bot-matters: the cases from bots that ask the person. */ matters?: readonly Matter[];
+	/** Today's decisions, those on the cases too. */ decided?: readonly CoordinatorDecision[];
+	onOpenMatter?(matter: Matter): void;
 }) {
 	const { needsYou, inProgress, next, completedToday } = parts,
 		goals = work?.goals ?? [];
@@ -162,7 +171,7 @@ export function NowList({
 			: taskActivityText(locale, task);
 	};
 	if (
-		![needsYou, todos, inProgress, next, completedToday, goals, work?.decided ?? []].some(
+		![needsYou, todos, inProgress, next, completedToday, goals, matters, decided].some(
 			(items) => items.length
 		)
 	)
@@ -195,9 +204,18 @@ export function NowList({
 			<NowSection
 				size={size}
 				label={t(locale, 'Needs you')}
-				count={needsYou.length + todos.length}
+				count={needsYou.length + todos.length + matters.length}
 				locale={locale}
 				waits>
+				{matters.map((matter) => (
+					<MatterLine
+						key={matter.card.id}
+						matter={matter}
+						size={size}
+						locale={locale}
+						onOpen={() => onOpenMatter(matter)}
+					/>
+				))}
 				{needsYou.map(waitingRow)}
 				{todos.map((entry) => (
 					<DueTodoRow
@@ -251,9 +269,10 @@ export function NowList({
 			</NowSection>
 			<DecidedList
 				size={size}
-				decided={work?.decided ?? []}
+				decided={decided}
 				locale={locale}
 				onOpenTask={onOpenTask}
+				onOpenMatter={onOpenMatter}
 			/>
 			{work &&
 				!goals.length &&
@@ -376,6 +395,37 @@ function NowRow({
 			data-now-task={task.id}>
 			{children}
 		</NowLine>
+	);
+}
+/** A case from a bot that asks the person: what it is, what is asked, and the way to its card. */
+export function MatterLine({
+	matter: { card },
+	size,
+	locale,
+	where,
+	onOpen,
+}: {
+	matter: Matter;
+	size: 's' | 'l';
+	locale: Locale;
+	/** The project, in the overview of all. */ where?: string | undefined;
+	onOpen(): void;
+}) {
+	return (
+		<NowLine
+			size={size}
+			icon={<Glyph name="bots" size={16} />}
+			title={card.title}
+			hint={card.title}
+			line={[card.ask && matterAskReason(locale, card.ask), where].filter(Boolean).join(' · ')}
+			action={
+				<Button size={size} onClick={onOpen}>
+					{t(locale, 'Show')}
+				</Button>
+			}
+			onOpen={onOpen}
+			data-now-matter={card.id}
+		/>
 	);
 }
 /** A row of `Now`: what it is, its title over the whole row, a line under it, its action. */

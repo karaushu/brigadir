@@ -16,6 +16,7 @@ import {
 	type ProjectIconPick,
 } from './project-icon';
 import { isBrigadirChatMeta, type BrigadirChatMeta } from './brigadir-chat';
+import type { Matter } from './matters';
 import { isId, isRecord } from './workspace';
 import type { TaskKey } from './session';
 
@@ -28,27 +29,31 @@ export const brigadirBotId = 'brigadir';
 export const botPermissionLevels = ['read', 'tasks', 'post'] as const;
 export type BotPermissions = (typeof botPermissionLevels)[number];
 /** spec/bots#trust: the actions a bot may take, each with its own leave. */
-export const botActs = ['tasks', 'steer', 'posts', 'dms'] as const;
+export const botActs = ['hand', 'tasks', 'steer', 'posts', 'dms'] as const;
 export type BotAct = (typeof botActs)[number];
 export const botLeaves = ['never', 'ask', 'auto'] as const;
 export type BotLeave = (typeof botLeaves)[number];
 export type BotTrust = Partial<Record<BotAct, BotLeave>>;
 const levelTrust: Record<BotPermissions, Record<BotAct, BotLeave>> = {
-	read: { tasks: 'never', steer: 'never', posts: 'ask', dms: 'never' },
-	tasks: { tasks: 'auto', steer: 'auto', posts: 'ask', dms: 'ask' },
-	post: { tasks: 'auto', steer: 'auto', posts: 'auto', dms: 'auto' },
+	read: { hand: 'auto', tasks: 'never', steer: 'never', posts: 'ask', dms: 'never' },
+	tasks: { hand: 'auto', tasks: 'auto', steer: 'auto', posts: 'ask', dms: 'ask' },
+	post: { hand: 'auto', tasks: 'auto', steer: 'auto', posts: 'auto', dms: 'auto' },
 };
 /** What the bot may do: its own leave for the action, else what its level gives. */
 export const botLeave = (bot: Pick<Bot, 'permissions' | 'trust'>, act: BotAct): BotLeave =>
 	bot.trust?.[act] ?? levelTrust[bot.permissions][act];
-/** A message to a running task has nothing to hold it for an answer, so it has no `ask`. */
+/** A message to a running task and a case for the coordinator have nothing to hold them for an answer, so they have no `ask`. */
 export const actLeaves = (act: BotAct): readonly BotLeave[] =>
-	act === 'steer' ? ['never', 'auto'] : botLeaves;
+	act === 'steer' || act === 'hand' ? ['never', 'auto'] : botLeaves;
 /** spec/bots#daily-limits: what a bot may do in a day without asking; null — no limit. */
-export const botLimitKinds = ['tasks', 'posts'] as const;
+export const botLimitKinds = ['tasks', 'posts', 'hands'] as const;
 export type BotLimitKind = (typeof botLimitKinds)[number];
 export type BotDailyLimits = Partial<Record<BotLimitKind, number | null>>;
-export const defaultDailyLimits: Record<BotLimitKind, number> = { tasks: 20, posts: 50 };
+export const defaultDailyLimits: Record<BotLimitKind, number> = {
+	tasks: 20,
+	posts: 50,
+	hands: 10,
+};
 export const dailyLimit = (bot: Pick<Bot, 'limits'>, kind: BotLimitKind): number | null =>
 	bot.limits?.[kind] === undefined ? defaultDailyLimits[kind] : bot.limits[kind];
 export const botPanelTabs = ['overview', 'trust', 'triggers', 'memory', 'settings'] as const;
@@ -261,6 +266,7 @@ export type BotView = {
 	answering?: string;
 	slackListening?: boolean;
 	requests?: BotRequest[];
+	/** spec/bots#to-coordinator: what it handed to coordinators, open or settled today. */ matters?: Matter[];
 	triggers?: TriggerView[];
 	invalidTriggers?: string[];
 	bot: Bot;

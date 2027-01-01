@@ -99,6 +99,11 @@ const verbs = {
 		'Checked who can take the request',
 		'Could not route the request',
 	],
+	coordinator_handoff: [
+		'Handing a case to the coordinator',
+		'Handed a case to the coordinator',
+		'Could not hand the case over',
+	],
 	settings_find: ['Looking up settings', 'Looked up settings', 'Could not look up settings'],
 	settings_set: ['Changing a setting', 'Changed a setting', 'Could not change the setting'],
 	settings_open: ['Opening Settings', 'Opened Settings', 'Could not open Settings'],
@@ -287,6 +292,7 @@ const actVerbs: Record<string, readonly [MessageKey, MessageKey]> = {
 const brigadirChatToolNames = new Set([
 	'bots_list',
 	'bot_handoff',
+	'coordinator_handoff',
 	'trigger_propose',
 	'settings_find',
 	'settings_set',

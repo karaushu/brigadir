@@ -2,6 +2,7 @@ import { useBotDirectory } from './bots-data';
 import { agentFailure, installLabel } from './agent-install';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
+	coordinatorIntroShown,
 	chatDayMarker,
 	jointLabel,
 	formatTime,
@@ -18,6 +19,7 @@ import {
 	botTemplate,
 	type Bot,
 	type BrigadirCard,
+	type MatterCard,
 	type Locale,
 	type MessageKey,
 	type Project,
@@ -47,6 +49,7 @@ import { toolTitle, turns, type Turn } from './brigadir-turns';
 import { coordinatorExamples } from './coordinator-words';
 import { DecisionCardView } from './DecisionCard';
 import { FoldedMarkdown } from './FoldedMarkdown';
+import { MatterCardView } from './MatterCard';
 import { MemoryNotice } from './MemoryNotice';
 import { useWorkspace } from './store';
 import { ReminderChip } from './TodoChips';
@@ -96,6 +99,7 @@ export function BrigadirChat({
 	chat,
 	ask,
 	onAsked,
+	startDraft,
 	project,
 	coordinator: coordinates = null,
 	collapsed,
@@ -122,6 +126,7 @@ export function BrigadirChat({
 	chat: string | null;
 	/** A message to send in a new chat once the screen is up (Search Everywhere's `Ask Brigadir`). */
 	ask: string | null;
+	/** Text to leave in the composer; dropped by `onAsked` too. */ startDraft?: string | null;
 	/** `ask` was taken; the owner drops it, so the same words can be asked again. */
 	onAsked?(): void;
 	/** A project's name for the example tiles. */
@@ -190,7 +195,7 @@ export function BrigadirChat({
 			/>
 		));
 	// spec/coordinator#coordinator-chat: until the first message the tiles stand over the cards.
-	const intro = !!coordinates && !!rows && !rows.some((row) => row.kind === 'prompt'),
+	const intro = !!coordinates && !!rows && coordinatorIntroShown(rows),
 		// An answered decision changes its card in place; the log stays where the person reads.
 		grown = (rows ?? []).filter(
 			(row) => row.kind !== 'card' || row.card.type !== 'decision' || row.card.state === 'waiting'
@@ -272,6 +277,14 @@ export function BrigadirChat({
 		void start(ask);
 		onAsked?.();
 	}, [ask]);
+	useEffect(() => {
+		if (!startDraft) return;
+		setDraft(startDraft);
+		requestAnimationFrame(() =>
+			document.querySelector<HTMLElement>('[data-brigadir-chat] [data-prompt]')?.focus()
+		);
+		onAsked?.();
+	}, [startDraft]);
 	const send = (attachments: string[]) => {
 		if (busy && !joint) return;
 		const message = draft;
@@ -310,33 +323,48 @@ export function BrigadirChat({
 				onSettings={() => onOpenSettings({ tab: 'modules', module: 'slack' })}
 			/>
 		) : null;
-	const card = (item: BrigadirCard) => (
-		<BrigadirCardView
-			joint={joint}
-			chatId={chat}
-			title={meta?.title ?? title}
-			key={item.id}
-			card={item}
-			locale={locale}
-			onAnswer={answer}
-			onUndo={(id) =>
-				chat &&
-				void window.brigadir
-					.undoBrigadirCard(chat, id)
-					.catch(() => toastError(t(locale, 'Could not undo the change.')))
-			}
-			onOpenLink={(id) => chat && void window.brigadir.openBrigadirLink(chat, id)}
-			onOpenSettings={(key) => {
-				const edit = settingEdit(key),
-					place = edit && settingLocation(edit.id, locale);
-				onOpenSettings(place && edit ? { tab: place.tab, setting: edit.id } : { tab: 'modules' });
-			}}
-			onOpenTask={onOpenTask}
-			onBotSettings={
-				joint ? () => useWorkspace.getState().openBot(owner, chat, 'trust') : onBotSettings
-			}
-		/>
+	const matters = useMemo(
+		() => [...cards.values()].filter((item) => item.type === 'matter'),
+		[cards]
 	);
+	const card = (item: BrigadirCard) =>
+		item.type === 'matter' ? (
+			<MatterCardView
+				key={item.id}
+				card={item}
+				cards={matters}
+				chatId={chat!}
+				projectName={(id) => projects.find((value) => value.id === id)?.name ?? id}
+				locale={locale}
+				onOpenTask={onOpenTask}
+			/>
+		) : (
+			<BrigadirCardView
+				joint={joint}
+				chatId={chat}
+				title={meta?.title ?? title}
+				key={item.id}
+				card={item}
+				locale={locale}
+				onAnswer={answer}
+				onUndo={(id) =>
+					chat &&
+					void window.brigadir
+						.undoBrigadirCard(chat, id)
+						.catch(() => toastError(t(locale, 'Could not undo the change.')))
+				}
+				onOpenLink={(id) => chat && void window.brigadir.openBrigadirLink(chat, id)}
+				onOpenSettings={(key) => {
+					const edit = settingEdit(key),
+						place = edit && settingLocation(edit.id, locale);
+					onOpenSettings(place && edit ? { tab: place.tab, setting: edit.id } : { tab: 'modules' });
+				}}
+				onOpenTask={onOpenTask}
+				onBotSettings={
+					joint ? () => useWorkspace.getState().openBot(owner, chat, 'trust') : onBotSettings
+				}
+			/>
+		);
 	return (
 		<section
 			className={s.screen}
@@ -651,7 +679,7 @@ function BrigadirCardView({
 	onOpenTask,
 	onBotSettings,
 }: {
-	card: BrigadirCard;
+	card: Exclude<BrigadirCard, MatterCard>;
 	joint: JointChat | undefined;
 	chatId: string | null;
 	title: string;

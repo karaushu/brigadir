@@ -1,4 +1,5 @@
 import type { Goal } from './goals';
+import type { Matter } from './matters';
 import { isTaskKey, type SessionEvent, type TaskKey } from './session';
 import { isRecord, type AgentTask } from './workspace';
 
@@ -152,7 +153,8 @@ export type CoordinatorDecision =
 			provider: 'claude' | 'codex' | null;
 			event: Extract<SessionEvent, { kind: 'autonomy.decided' }>;
 	  }
-	| { kind: 'order'; at: string; chat: string; card: OrderCard };
+	| { kind: 'order'; at: string; chat: string; card: OrderCard }
+	| { kind: 'matter'; at: string; matter: Matter };
 export type CoordinatorWork = {
 	/** spec/coordinator#goals: the open goals, the oldest first. */ goals: Goal[];
 	overlaps: TaskOverlap[];

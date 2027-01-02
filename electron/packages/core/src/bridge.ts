@@ -1168,6 +1168,8 @@ export type DesktopBridge = {
 		| 'move'
 		/** spec/tasks#task-later: put off; the window says until when. */
 		| 'later'
+		/** spec/bots#ask-bot: the window opens a new chat with this bot. */
+		| `ask:${string}`
 		| null
 	>;
 	/** spec/tasks#row-actions: one action of the task menu run from the row; Delete asks first and may archive instead. */

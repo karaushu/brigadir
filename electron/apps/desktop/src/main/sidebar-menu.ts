@@ -41,6 +41,7 @@ import {
 	taskLaterOffer,
 	taskLaterTimes,
 } from '@brigadir/core';
+import { askBotItems } from './ask-bot-menu';
 import type { ClientUi } from './client-ui';
 import type { Client } from './clients';
 import type { Sessions } from './sessions';
@@ -152,6 +153,7 @@ export class SidebarMenus {
 		| 'deleted'
 		| 'archived'
 		| 'restored'
+		| `ask:${string}`
 		| 'move'
 		| 'later'
 		| null
@@ -179,10 +181,12 @@ export class SidebarMenus {
 										: 'Move to in progress',
 					}))
 			: [];
+		const bots = stored.crewTaskId ? [] : ((await this.boards?.bots?.list().catch(() => [])) ?? []),
+			asks = askBotItems(this.locale(), bots, key.projectId);
 		// spec/bots#hand-task: a backlog task goes to a bot from the menu as by a drop; a bot that cannot take it says why.
 		const hands =
-			task.status === 'backlog' && !stored.crewTaskId && this.boards?.bots
-				? (await this.boards.bots.list().catch(() => []))
+			task.status === 'backlog'
+				? bots
 						.filter((bot) => bot.id !== brigadirBotId)
 						.map((bot): NativeMenuItem => {
 							const refusal = handRefusal(stored, bot);
@@ -277,6 +281,7 @@ export class SidebarMenus {
 					: []),
 				...(goals.length ? [{ id: 'goal', label: 'Goal' as const, submenu: goals }] : []),
 				...(hands.length ? [{ id: 'hand', label: 'Hand to a bot' as const, submenu: hands }] : []),
+				...(asks.length ? [{ id: 'ask', label: 'Ask a bot' as const, submenu: asks }] : []),
 				...(this.labels
 					? [
 							{ id: 'rename', label: 'Rename task' as const },
@@ -337,6 +342,7 @@ export class SidebarMenus {
 			return 'archived';
 		}
 		if (action === 'duplicate' || action === 'diff' || action === 'repeat') return action;
+		if (action?.startsWith('ask:')) return action as `ask:${string}`;
 		if (action === 'rename') return 'rename';
 		if (action === 'pin') return this.act(key, task.pinned ? 'unpin' : 'pin', client);
 		if (action === 'wake') return this.act(key, 'wake', client);

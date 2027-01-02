@@ -25,7 +25,12 @@ import {
 	type Project,
 	type SettingsTab,
 } from '@brigadir/core';
-import { brigadirCardValueText, brigadirPlaceLabel, settingLocation } from '@brigadir/core';
+import {
+	chatSendError,
+	brigadirCardValueText,
+	brigadirPlaceLabel,
+	settingLocation,
+} from '@brigadir/core';
 import { GoalCardRow } from './GoalCard';
 import { OrderCardRow, TasksCardView } from './TasksCard';
 import { Button, IconButton } from './ui/Controls';
@@ -34,7 +39,9 @@ import { SetupSteps, SecretCard } from './ui/SetupCards';
 import { TriggerCard } from './BotTriggers';
 import { BotSlackSetup } from './BotSlackSetup';
 import { ChatComposer, useChatSlash, type ChatMentions } from './ChatComposer';
-import { PromptText } from './ui/PromptText';
+import { openSectionPR } from './pr-section';
+import { ContextRead } from './ui/ContextRead';
+import { PromptText, type PromptOpen } from './ui/PromptText';
 import { DayLine, useToday } from './ui/DayLine';
 import { MessageTime } from './ui/MessageTime';
 import { QuestionReply } from './ui/QuestionReply';
@@ -88,8 +95,13 @@ const brigadirMentions: ChatMentions = {
 	tasksOf: null,
 	projects: true,
 	filesOf: null,
-	taskWay: 'Goes to Brigadir as the task: its title, id and project.',
+	pulls: true,
+	taskWay: 'Goes to the agent as a task summary: state, branch, requests and changes.',
 };
+const openPill = (pulls: boolean): PromptOpen => ({
+	task: (task) => useWorkspace.getState().selectTask(task.projectId, task.id),
+	pullRequest: pulls ? openSectionPR : null,
+});
 /**
  * spec/settings-modules-and-onboarding#brigadir-chat-entry: the Brigadir section's screen — the open chat with its cards, or the example tiles when
  * none is open; the composer under either. The log is the note chat's look (rule 17); the cards are `ui/ChatCard`.
@@ -159,6 +171,8 @@ export function BrigadirChat({
 		[directory.bots, chat, bot]
 	);
 	const joint = meta?.joint;
+	const pullsOn = useWorkspace((state) => state.appearance.modules.pullRequests),
+		onOpen = useMemo(() => openPill(pullsOn), [pullsOn]);
 	const all = useMemo(() => turns(rows ?? []), [rows]);
 	// spec/chat#day-lines: read from the top of the log as it is drawn, so only what is shown starts a day.
 	const startsDay = chatDayMarker(useToday()),
@@ -263,9 +277,9 @@ export function BrigadirChat({
 			const id = await ensureChat();
 			await window.brigadir.sendBrigadirChat(id, message, attachments);
 			collapsed?.onOpen();
-		} catch {
+		} catch (error) {
 			setDraft(message);
-			toastError(t(locale, 'Could not send the message.'));
+			toastError(t(locale, chatSendError(error)));
 		}
 	};
 	// `Ask Brigadir: «…»` opens the section with the query: a new chat takes it as its first message.
@@ -279,7 +293,12 @@ export function BrigadirChat({
 	}, [ask]);
 	useEffect(() => {
 		if (!startDraft) return;
-		setDraft(startDraft);
+		// A task or a PR from its menu joins what is already typed.
+		setDraft((current) =>
+			startDraft.startsWith('@[') && current.trim()
+				? `${current.trimEnd()} ${startDraft}`
+				: startDraft
+		);
 		requestAnimationFrame(() =>
 			document.querySelector<HTMLElement>('[data-brigadir-chat] [data-prompt]')?.focus()
 		);
@@ -537,7 +556,14 @@ export function BrigadirChat({
 											rowId={`brigadir/${chat}/${turn.prompt.seq}`}
 											attachments={turn.prompt.attachments ?? []}
 											commands={slash.commands}
+											context={turn.prompt.context ?? []}
+											onOpen={onOpen}
 										/>
+									</div>
+								)}
+								{turn.prompt?.context && (
+									<div className={n.tool} data-status="completed" data-chat-context>
+										<ContextRead context={turn.prompt.context} locale={locale} size={12} />
 									</div>
 								)}
 								{turn.parts.flatMap((part) => {
@@ -654,8 +680,18 @@ export function BrigadirChat({
 						onNeedHolder={async () => ({ chat: 'brigadir' as const, id: await ensureChat() })}
 						mentions={
 							coordinates
-								? { ...brigadirMentions, tasksOf: coordinator?.id ?? null, projects: !coordinator }
-								: { ...brigadirMentions, bot: owner }
+								? {
+										...brigadirMentions,
+										tasksOf: coordinator?.id ?? null,
+										projects: !coordinator,
+									}
+								: {
+										...brigadirMentions,
+										bot: owner,
+										only:
+											directory.bots.find((v) => v.bot.id === owner && owner !== brigadirBotId)?.bot
+												.projects ?? null,
+									}
 						}
 						slash={slash}
 					/>

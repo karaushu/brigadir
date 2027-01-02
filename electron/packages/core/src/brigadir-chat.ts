@@ -4,6 +4,7 @@ import { t, type Locale, type MessageKey } from './messages';
 import { isAttachmentList, type PromptAttachment } from './attachments';
 import { slackUserEvents, slackUserScopes } from './slack-inbox';
 import { memoryRules } from './brigadir-memory';
+import { isPromptContextList, type PromptContext } from './prompt-context';
 import { isUserQuestion } from './session';
 import { coordinatorIntro, coordinatorRules } from './coordinator';
 import { isMatterCard } from './matters';
@@ -228,6 +229,8 @@ export type BrigadirChatEntry =
 			text: string;
 			choice?: BrigadirChatChoice;
 			attachments?: PromptAttachment[];
+			/** spec/composer#chat-context: the tasks and pull requests the message names, whose summaries the bot read. */
+			context?: PromptContext[];
 	  }
 	| { kind: 'event'; event: AgentEvent }
 	| { kind: 'card'; card: BrigadirCard }
@@ -364,7 +367,8 @@ export function isBrigadirChatRow(value: unknown): value is BrigadirChatRow {
 		case 'prompt':
 			return (
 				typeof value.text === 'string' &&
-				(value.attachments === undefined || isAttachmentList(value.attachments))
+				(value.attachments === undefined || isAttachmentList(value.attachments)) &&
+				(value.context === undefined || isPromptContextList(value.context))
 			);
 		case 'event':
 			return record(value.event) && typeof value.event.kind === 'string';

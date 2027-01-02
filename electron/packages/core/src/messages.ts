@@ -312,6 +312,20 @@ const uk = {
 	'From {bot}': 'Від {bot}',
 	'The same from {bot}, {time}': 'Те саме від {bot}, {time}',
 	'From bots': 'Від ботів',
+	// spec/composer#chat-context, spec/bots#ask-bot: tasks and pull requests in a chat with a bot.
+	'Ask a bot': 'Спитати бота',
+	'Opens a chat with this task': 'Відкриє чат із цією задачею',
+	'Read: {items}': 'Прочитано: {items}',
+	'the task «{title}»': 'задача «{title}»',
+	'Goes to the bot as a PR summary: description, checks, comments and files.':
+		'Піде боту як підсумок PR: опис, checks, коментарі й файли.',
+	'merged (PR row)': 'змерджено',
+	'closed (PR row)': 'закрито',
+	'Title, number or link': 'Назва, номер або посилання',
+	'Task, PR, photo or file': 'Задача, PR, фото або файл',
+	'Could not read the PR. The message was not sent.':
+		'Не вдалося прочитати PR. Повідомлення не надіслано.',
+	'A message takes up to 10 tasks and PRs.': 'У повідомленні може бути до 10 задач і PR.',
 	'Hand to the coordinator': 'Передавати координатору',
 	'Cases outside the bot’s role': 'Справи поза роллю бота',
 	'Handovers a day': 'Передач на день',
@@ -4407,8 +4421,6 @@ const uk = {
 	'Goes to the agent as a task summary: state, branch, requests and changes.':
 		'Підсумок задачі для агента: стан, branch, запити й зміни.',
 	// spec/composer#chat-composer: the Brigadir chat's task and project pills.
-	'Goes to Brigadir as the task: its title, id and project.':
-		'Надсилає Бригадиру назву, id і проєкт задачі.',
 	'Goes to Brigadir as the project: its name and folder.':
 		'Надсилає Бригадиру назву й теку проєкту.',
 	'Goes to the agent as the text of these lines.': 'Надсилає агенту текст цих рядків.',
@@ -6416,6 +6428,9 @@ export function attachmentLabel(
 }
 /** Keys whose English text is shared with another key of a different Ukrainian word. */
 const english: Partial<Record<MessageKey, string>> = {
+	'the task «{title}»': 'the task “{title}”',
+	'merged (PR row)': 'merged',
+	'closed (PR row)': 'closed',
 	'Edit (action)': 'Edit',
 	'Start task (action)': 'Start task',
 	'Working (action)': 'Working',
@@ -6481,8 +6496,6 @@ const english: Partial<Record<MessageKey, string>> = {
 		'A subagent role. The agent starts the subagent when you ask.',
 	'Goes to the agent as a task summary: state, branch, requests and changes.':
 		'Task summary for the agent: state, branch, requests and changes.',
-	'Goes to Brigadir as the task: its title, id and project.':
-		'Sends Brigadir the task’s title, id and project.',
 	'Goes to Brigadir as the project: its name and folder.':
 		'Sends Brigadir the project’s name and folder.',
 	'Goes to the agent as the text of these lines.': 'Sends the text of these lines to the agent.',

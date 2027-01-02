@@ -63,6 +63,9 @@ export type Sheet =
 	| { kind: 'file-actions' }
 	/** spec/remote-access-and-mobile#phone-pr-list: the PR list's repo picker, a PR's «Ревʼю з агентом» and «Розвести конфлікт», a board move to confirm. */
 	| { kind: 'repo' }
+	/** spec/remote-access-and-mobile#phone-bot-context: what to add to a message to a bot; the bot to ask about a task. */
+	| { kind: 'context'; tab: 'task' | 'pr' | 'project' }
+	| { kind: 'ask-bot' }
 	| { kind: 'pr-agent'; mode: 'review' | 'conflict' }
 	| { kind: 'move'; taskId: string; column: 'backlog' | 'progress' | 'completed' }
 	/** spec/remote-access-and-mobile#phone-notes: a note's ⋯, its project, deleting it. */

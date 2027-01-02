@@ -1,5 +1,5 @@
 import { useBotDirectory } from './bots-data';
-import { supervisesReview } from '@brigadir/core';
+import { supervisesReview, prToken } from '@brigadir/core';
 import { reviewReason } from './review-reason';
 import { PRRow, author, ChecksGlyph } from './ui/PRRow';
 export { ChecksGlyph };
@@ -590,6 +590,10 @@ function PRListView({
 		if (action === 'open-review')
 			openPRAgent({ projectId: task.projectId, scopeId: repo.scopeId, number: pr.number });
 		if (action === 'conflicts') onResolveConflicts?.(ref);
+		if (action?.startsWith('ask:'))
+			useWorkspace
+				.getState()
+				.askBot(action.slice(4), prToken({ projectId: task.projectId, ...ref }));
 		if (action === 'github')
 			void window.brigadir
 				.openPullRequestPage(task.projectId, task.id, repo.scopeId, pr.number)

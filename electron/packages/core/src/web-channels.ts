@@ -168,7 +168,7 @@ export const webChannels: Readonly<Record<IpcMethod, WebAccess>> = {
 	onGoalsChanged: 'allow',
 	readCoordinatorSummary: 'allow',
 	writeCoordinatorSummary: 'allow',
-	sendBrigadirChat: (a) => Array.isArray(a[2]) && a[2].length === 0,
+	sendBrigadirChat: 'allow',
 	readBrigadirSlashCatalog: 'deny',
 	stopBrigadirChat: 'allow',
 	renameBrigadirChat: 'deny',

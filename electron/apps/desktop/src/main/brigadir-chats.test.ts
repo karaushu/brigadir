@@ -18,6 +18,7 @@ import {
 	type BrigadirChatEvent,
 	attachmentToken,
 	projectToken,
+	prToken,
 	taskToken,
 } from '@brigadir/core';
 import { BrigadirChats, chatFolder, type BrigadirChatDeps } from './brigadir-chats';
@@ -614,6 +615,79 @@ it('sends attachments in their places and names task and project pills for the t
 	await expect(
 		chats.checkAttachments(chat.id, ['0b1c2d3e-0000-4000-8000-000000000009'])
 	).rejects.toThrow();
+});
+
+describe('spec/composer#chat-context: tasks and pull requests a message names', () => {
+	const pull = { projectId: 'p1', scopeId: '0123456789abcdef', number: 421 };
+	async function contextSetup(over: Partial<BrigadirChatDeps> = {}) {
+		const fixture = fileURLToPath(
+			new URL('../../../../packages/transport/fixtures/agent.mjs', import.meta.url)
+		);
+		const data = await mkdtemp(join(tmpdir(), 'brigadir-chat-data-'));
+		roots.push(data);
+		const wire = join(data, 'wire.jsonl');
+		const summaries = {
+			task: vi.fn(async () => ({ name: 'Task summary · ATT', text: 'TASK SUMMARY' })),
+			pullRequest: vi.fn(async () => ({
+				name: 'Pull request summary · #421 Pay later',
+				text: 'PR SUMMARY',
+				title: 'Pay later',
+				url: 'https://github.com/o/r/pull/421',
+			})),
+		};
+		const test = await setup({
+			summaries,
+			projects: async () => [{ id: 'p1', name: 'b2c', path: data }],
+			adapter: { command: process.execPath, args: [fixture, 'normal', wire] },
+			...over,
+		});
+		const sent = async () =>
+			(
+				(await readFile(wire, 'utf8'))
+					.split('\n')
+					.filter(Boolean)
+					.map((line) => JSON.parse(line) as { event: string; params: unknown })
+					.find((line) => line.event === 'prompt-blocks')!.params as { text?: string }[]
+			).map((block) => block.text);
+		return { ...test, summaries, sent };
+	}
+	it('gives the agent their names in place and their summaries, and keeps the names in the row', async () => {
+		const { chats, chat, summaries, sent } = await contextSetup();
+		const text = `look at ${prToken(pull)} and ${taskToken('t1')}, ${prToken(pull)}`;
+		await chats.send(chat.id, text);
+		chats.closeAll();
+		const { rows, meta } = await chats.read(chat.id);
+		expect(rows.find((row) => row.kind === 'prompt')).toMatchObject({
+			text,
+			context: [
+				{ kind: 'pr', ...pull, title: 'Pay later', project: 'b2c' },
+				{ kind: 'task', id: 't1', projectId: 'p1', title: 'ATT', project: 'b2c' },
+			],
+		});
+		expect(meta.title).toBe('look at @#421 Pay later and @ATT, @#421 Pay later');
+		expect(summaries.pullRequest).toHaveBeenCalledTimes(1);
+		const blocks = await sent();
+		expect(blocks[0]).toContain(
+			'the pull request #421 "Pay later" (project "b2c", https://github.com/o/r/pull/421)'
+		);
+		expect(blocks[1]).toContain('PR SUMMARY');
+		expect(blocks[2]).toContain('TASK SUMMARY');
+	});
+	it('reads nothing of a project the bot does not see', async () => {
+		const { chats, chat, summaries, sent } = await contextSetup();
+		await chats.send(chat.id, `look at ${prToken({ ...pull, projectId: 'other' })}`);
+		chats.closeAll();
+		expect(summaries.pullRequest).not.toHaveBeenCalled();
+		expect((await sent())[0]).toContain('the pull request #421 (not available to this chat)');
+	});
+	it('refuses the message when GitHub does not give the pull request', async () => {
+		const { chats, chat, summaries } = await contextSetup();
+		summaries.pullRequest.mockRejectedValue(new Error('GitHub is unavailable'));
+		await expect(chats.send(chat.id, `look at ${prToken(pull)}`, [], true)).rejects.toThrow(
+			'Could not read the PR'
+		);
+		expect((await chats.read(chat.id)).rows).toEqual([]);
+	});
 });
 
 it('adds a to-do with a card and lists the lists; nothing while Todo is off (spec/todo-and-slack-inbox#todo-chat-tools)', async () => {

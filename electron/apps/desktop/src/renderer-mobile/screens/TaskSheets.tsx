@@ -6,6 +6,7 @@ import { useEffect } from 'react';
 import {
 	crewLabel,
 	fileCount,
+	brigadirBotId,
 	t,
 	type AgentOption,
 	type AgentTask,
@@ -20,8 +21,11 @@ import { Counts } from '../ui/Cards';
 import { loadForge, taskName, useChanges, useTools } from '../tools/data';
 import { completeInMenu } from '../tools/logic';
 import { useMobile } from '../store';
+import { useAskedContext } from '../chat/message-context';
+import { botDuty, botName } from '../../renderer/bots-data';
+import { BotIcon } from '../../renderer/ui/ProjectIcon';
 import { Icon } from '../ui/Icon';
-import { back, navigate, type Sheet as SheetRoute, type Tool } from '../router';
+import { back, navigate, openSheet, type Sheet as SheetRoute, type Tool } from '../router';
 import { limitTime } from '../chat/Composer';
 import { planAgents, usePlanEdits } from '../chat/CrewPlanCard';
 import { QuotaRows } from './HomeSheets';
@@ -55,6 +59,7 @@ export function TaskSheets({
 		return (
 			<TaskMenu task={task} locale={locale} busy={busy} send={send} headSub={headSub} open={open} />
 		);
+	if (sheet.kind === 'ask-bot') return <AskBotSheet task={task} locale={locale} />;
 	if (sheet.kind === 'model') {
 		const selects = options.filter(
 			(option): option is Extract<AgentOption, { kind: 'select' }> =>
@@ -163,6 +168,55 @@ export function TaskSheets({
 	}
 	return null;
 }
+/** spec/bots#ask-bot: the bots that see the task's project; a tap opens a new chat with the task already in the message. */
+function AskBotSheet({ task, locale }: { task: AgentTask; locale: Locale }) {
+	const projects = useMobile((state) => state.workspace?.projects) ?? [],
+		bots = useMobile((state) => state.bots)?.bots ?? [];
+	return (
+		<Sheet
+			label={t(locale, 'Ask a bot')}
+			title={t(locale, 'Ask a bot')}
+			sub={task.title}
+			locale={locale}
+			close={back}>
+			<Group>
+				{bots.map(({ bot }, slot) =>
+					bot.id === brigadirBotId || bot.projects.includes(task.projectId) ? (
+						<SheetRow
+							key={bot.id}
+							icon={<BotIcon bot={bot} slot={slot} size={28} />}
+							title={botName(bot, locale)}
+							sub={
+								bot.paused
+									? t(locale, 'Bot paused')
+									: bot.id === brigadirBotId
+										? t(locale, 'All projects')
+										: botDuty(bot, projects)
+							}
+							chevron
+							disabled={bot.paused}
+							data={{ 'ask-bot': bot.id }}
+							onClick={() => {
+								useAskedContext.setState({
+									items: [
+										{
+											kind: 'task',
+											id: task.id,
+											projectId: task.projectId,
+											title: task.title,
+											project: projects.find((item) => item.id === task.projectId)?.name ?? '',
+										},
+									],
+								});
+								navigate({ screen: 'bot-chat', botId: bot.id, chatId: null });
+							}}
+						/>
+					) : null
+				)}
+			</Group>
+		</Sheet>
+	);
+}
 /** The task's menu — the tools with what each holds now (the change set, the PR and its checks), then the turn's stop
  * and «Завершити задачу». */
 function TaskMenu({
@@ -199,7 +253,8 @@ function TaskMenu({
 		).length,
 		repos = new Set(files.map((file) => file.scopeId)),
 		repo = repos.size === 1 ? changes?.scopes.find((scope) => repos.has(scope.id))?.name : null;
-	const tasks = useMobile((state) => state.workspace?.tasks) ?? [];
+	const tasks = useMobile((state) => state.workspace?.tasks) ?? [],
+		bots = useMobile((state) => state.bots);
 	useEffect(() => {
 		if (pr) void loadForge(task, false);
 	}, [pr?.[0]]);
@@ -277,6 +332,22 @@ function TaskMenu({
 					onClick={() => open('terminal')}
 				/>
 			</Group>
+			{bots && !task.crewTaskId && !task.archived && (
+				<Group className={s.gap12}>
+					<SheetRow
+						icon={
+							<RowIcon>
+								<Glyph name="bots" size={18} />
+							</RowIcon>
+						}
+						title={t(locale, 'Ask a bot')}
+						sub={t(locale, 'Opens a chat with this task')}
+						chevron
+						data={{ menu: 'ask-bot' }}
+						onClick={() => openSheet({ kind: 'ask-bot' })}
+					/>
+				</Group>
+			)}
 			<Group className={s.gap12}>
 				{busy && (
 					<SheetRow

@@ -167,6 +167,7 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 			['brigadir:read', ['chat']],
 			['brigadir:create', [null]],
 			['brigadir:send', ['chat', 'Hello', []]],
+			['brigadir:send', ['chat', 'Hello', ['0b1c2d3e-0000-4000-8000-000000000009']]],
 			['brigadir:stop', ['chat']],
 			['brigadir:coordinator', ['*']],
 			['coordinator:look', ['*', []]],
@@ -191,7 +192,6 @@ describe('the web class (spec/remote-access-and-mobile#phone-network)', () => {
 				{ kind: 'trigger', id: 'scout', trigger: 't', op: 'run' },
 			].map((action): [string, unknown[]] => ['bots:action', [action]]),
 			['brigadir:create', ['project']],
-			['brigadir:send', ['chat', 'Hello', ['file']]],
 			['brigadir:answer', ['chat', 'card', 'apply', null]],
 			['brigadir:answer', ['chat', 'card', 'secret', 'xoxb']],
 		];

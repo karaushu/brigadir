@@ -21,6 +21,7 @@ import {
 	type PRRefKey,
 	type PullRequestSummary,
 	type RepoPullRequests,
+	prToken,
 } from '@brigadir/core';
 import { Glyph } from './ui/Glyph';
 import { PRStateGlyph } from './ui/PRGlyphs';
@@ -327,6 +328,10 @@ export async function queueRowMenu(entry: PRQueueEntry<BoardPR>, locale: Locale,
 		});
 		if (reason) toastError(reason);
 	}
+	if (action?.startsWith('ask:'))
+		useWorkspace
+			.getState()
+			.askBot(action.slice(4), prToken({ projectId, scopeId, number: pr.number }));
 	if (action === 'nudge') useNudge.setState({ entry });
 	if (action === 'later') void putOffPR(item, true, locale);
 	if (action === 'not-later') void putOffPR(item, false, locale);

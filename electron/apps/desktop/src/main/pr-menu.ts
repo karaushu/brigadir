@@ -6,6 +6,7 @@ import {
 	selectLocale,
 	t,
 	type AgentTask,
+	type Bot,
 	type Locale,
 	type MessageKey,
 	type NativeMenuItem,
@@ -16,6 +17,7 @@ import {
 	type PullRequestDetail,
 	type TaskKey,
 } from '@brigadir/core';
+import { askBotItems } from './ask-bot-menu';
 import type { ClientUi } from './client-ui';
 import type { Client } from './clients';
 
@@ -29,13 +31,14 @@ export type PRMenuState = {
 	conflicts: boolean;
 	/** This task reviews this PR (spec/pull-requests-and-ci#review-with-agent): no agent review, as with the button. */
 	reviewsThis: boolean;
+	/** spec/bots#ask-bot: the bots of the PR's project. */ bots?: NativeMenuItem[];
 	/** The PR has an agent (spec/pull-requests-and-ci#pr-agent): its chat instead of a first review. */
 	liveReview: boolean;
 };
 
 /**
  * spec/appearance#evolution-redesign: the right-click menu of a PR list row. An open PR: review, the agent's review in a submenu, the
- * conflict when there is one; then GitHub and the two copies. A merged or closed PR: GitHub and the copies only.
+ * conflict when there is one, a bot to ask; then GitHub and the two copies. A merged or closed PR: a bot, GitHub and the copies only.
  * The copies finish where the menu shows (spec/remote-access-and-mobile#client-ui-seam), like every other copy item of a menu.
  */
 export function prMenuTemplate(locale: Locale, state: PRMenuState): NativeMenuItem[] {
@@ -50,7 +53,8 @@ export function prMenuTemplate(locale: Locale, state: PRMenuState): NativeMenuIt
 		item('copy-link', 'Copy link', { copy: state.pr.url }),
 		item('copy-branch', 'Copy branch name', { copy: state.pr.head }),
 	];
-	if (!isOpenPR(state.pr)) return page;
+	const ask = state.bots?.length ? [item('ask', 'Ask a bot', { submenu: state.bots })] : [];
+	if (!isOpenPR(state.pr)) return [...ask, ...(ask.length ? [null] : []), ...page];
 	return [
 		item('review', state.drafts > 0 ? 'Continue review' : 'Start review'),
 		...(state.reviewsThis
@@ -60,6 +64,7 @@ export function prMenuTemplate(locale: Locale, state: PRMenuState): NativeMenuIt
 						? item('open-review', 'Open the agent’s chat')
 						: item('agent-review', 'Review with an agent'),
 				]),
+		...ask,
 		...(state.watch
 			? [
 					state.watch === 'paused'
@@ -111,6 +116,7 @@ export class PRMenus {
 		readonly locale: () => Locale = () => selectLocale(app.getLocale()),
 		readonly wait = prMenuDetailWait
 	) {}
+	/** The bots, once they are read. */ bots?: () => Promise<Bot[]>;
 	private async conflicts(key: TaskKey, ref: PRRefKey) {
 		const known = await this.source
 			.lastDetail(key.projectId, key.id, ref.scopeId, ref.number)
@@ -160,6 +166,11 @@ export class PRMenus {
 				conflicts,
 				reviewsThis,
 				liveReview,
+				bots: askBotItems(
+					this.locale(),
+					(await this.bots?.().catch(() => [])) ?? [],
+					key.projectId
+				),
 				watch: watch ? (watch.paused ? 'paused' : 'active') : undefined,
 			})
 		);

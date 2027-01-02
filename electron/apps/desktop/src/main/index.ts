@@ -132,6 +132,9 @@ import {
 	matterOutcomeText,
 	sameDay,
 	agentProviders,
+	prSummaryPrefix,
+	pullRequestSummaryText,
+	type PRMention,
 	taskSummaryPrefix,
 	taskSummaryText,
 } from '@brigadir/core';
@@ -3170,6 +3173,17 @@ async function taskSummaryOf(source: TaskKey): Promise<{ name: string; text: str
 		text: taskSummaryText(task, journal.records, diff.stat).slice(0, 256 * 1024),
 	};
 }
+/** spec/composer#chat-context: a pull request's summary for a bot, read now; GitHub's refusal is the message's. */
+async function prSummaryOf({ projectId, scopeId, number }: PRMention) {
+	const detail = await pullRequests.detail(projectId, null, scopeId, number),
+		{ title, url } = detail.summary;
+	return {
+		name: `${prSummaryPrefix}#${number} ${title}`.slice(0, 200),
+		text: pullRequestSummaryText(detail),
+		title,
+		url,
+	};
+}
 /** `only` — spec/bots#agent: a bot sees only its projects' tasks. */
 async function brigadirFacts(only?: readonly string[]) {
 	const projects = (
@@ -5892,6 +5906,7 @@ void app.whenReady().then(async () => {
 				{ chat: 'brigadir', id: chat },
 				ids
 			),
+		summaries: { task: taskSummaryOf, pullRequest: prSummaryOf },
 		choice: () => {
 			const run = actionChoice(
 				'brigadirChat',
@@ -8389,6 +8404,7 @@ void app.whenReady().then(async () => {
 	});
 	triggerEngine = triggers;
 	// spec/bots#hand-task
+	prMenus.bots = () => botStore.list();
 	boards.bots = {
 		list: () => botStore.list(),
 		awaits: async (key) => triggers.awaitsApproval(await botStore.list(), key),

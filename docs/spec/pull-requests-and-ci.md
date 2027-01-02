@@ -507,8 +507,8 @@ Right click, ContextMenu key or `⇧F10` on a list row → native menu built by 
 
 | PR | Items |
 | --- | --- |
-| Open | `Start review` / `Continue review`; `Review with an agent` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts` (only with a conflict and push access); on a row of the queue [`Not now` or `Bring back`](#pr-later) and [`Remind in Slack`](#pr-nudge); separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
-| Merged / closed | `Open on GitHub`, `Copy link`, `Copy branch name` |
+| Open | `Start review` / `Continue review`; `Review with an agent` (opens the [launch dialog](#review-launch)) or `Open the agent’s chat` while the PR has an agent; `Resolve conflicts` (only with a conflict and push access); on a row of the queue [`Not now` or `Bring back`](#pr-later) and [`Remind in Slack`](#pr-nudge); [`Ask a bot`](bots.md#ask-bot) ▸ the bots; separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
+| Merged / closed | [`Ask a bot`](bots.md#ask-bot) ▸ the bots; separator; `Open on GitHub`, `Copy link`, `Copy branch name` |
 
 Conflict state comes from PR details: known → immediate; otherwise the menu waits ≤0.5 s, then omits `Resolve conflicts`. Copy goes to the clipboard of the machine showing the menu ([Remote access](remote-access-and-mobile.md)).
 

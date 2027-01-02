@@ -637,6 +637,15 @@ destination?, chat?, error?, post?, approved?, edited?, held?, undone?, ended?, 
 - Bot tasks follow the schedule's quiet-run policy when they come from a schedule trigger (`In Tasks: When they need
 you · Always`).
 
+<a id="ask-bot"></a>
+## Asking a bot about a task or a PR
+
+`Ask a bot` ▸ stands in the [task menu](sidebar.md#task-menu) and the [PR row menu](pull-requests-and-ci.md#pr-row-menu), and in the [phone's task menu](remote-access-and-mobile.md#phone-task-tools).
+
+- It lists Brigadir and the bots that work in the project; a paused one is disabled with `Bot paused`. A crew worker's menu does not have it: its crew's task is the one to ask about.
+- A bot opens a new chat with the task or the pull request already in the composer as a pill. Nothing is sent until the person sends it, and a draft already there keeps its text.
+- The bot reads the [summary](composer.md#chat-context). Asking gives the bot no task and no permissions.
+
 <a id="hand-task"></a>
 
 ## Handing a task to a bot

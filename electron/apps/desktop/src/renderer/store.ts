@@ -54,6 +54,7 @@ type State = {
 		bot: string;
 		chat: string | null;
 		ask?: string;
+		/** spec/bots#ask-bot: what the composer of a new chat starts with. */ draft?: string;
 		/** spec/bots#panel: the panel opens on this tab once (`Bot settings`, `Brigadir memory`); `lit` — the memory entry `Open memory` came for. */
 		tab?: { tab: BotPanelTab; lit?: string | null; at: number };
 		/** spec/bots#all-bots: the All bots column is open. */
@@ -67,6 +68,9 @@ type State = {
 	openCoordinator(project: string, wants?: CoordinatorWants): void;
 	/** spec/bots#sidebar: a bot's chat (null — its first-chat screen), optionally with its panel on a tab. */
 	openBot(bot: string, chat?: string | null, tab?: BotPanelTab, lit?: string | null): void;
+	/** spec/bots#ask-bot: a new chat with the bot, with a task's or a PR's pill in the composer. */
+	askBot(bot: string, pill: string): void;
+	draftTaken(): void;
 	openAllBots(): void;
 	/** spec/bots#case-page: a case by its id. */
 	openCase(id: string): void;
@@ -207,6 +211,16 @@ export const useWorkspace = create<State>((set, get) => ({
 			schedules: null,
 			slack: null,
 		})),
+	askBot: (bot, pill) => {
+		get().openBot(bot, null);
+		set((state) => ({ brigadir: state.brigadir && { ...state.brigadir, draft: `${pill} ` } }));
+	},
+	draftTaken: () =>
+		set((state) => {
+			if (!state.brigadir?.draft) return {};
+			const { draft: _taken, ...brigadir } = state.brigadir;
+			return { brigadir };
+		}),
 	openAllBots: () =>
 		set((state) => ({
 			brigadir: { bot: state.brigadir?.bot ?? brigadirBotId, chat: null, all: true },

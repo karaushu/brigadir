@@ -1,0 +1,12 @@
+{
+	"kind": "new",
+	"glyph": "bots",
+	"en": {
+		"title": "Tasks and PRs in a chat with a bot",
+		"text": "Add a task or a PR to a message, and the bot gets its summary. “Ask a bot” in their menus opens a chat about it, on the phone too."
+	},
+	"uk": {
+		"title": "Задачі та PR у чаті з ботом",
+		"text": "Додай у повідомлення задачу чи PR, і бот отримає підсумок. «Спитати бота» в їхніх меню відкриє чат про це, і на телефоні теж."
+	}
+}

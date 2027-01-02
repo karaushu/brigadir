@@ -46,6 +46,8 @@ export function BotWindow({
 	slot,
 	chat: chatId,
 	ask,
+	draft,
+	onDraft,
 	request,
 	project,
 	projects,
@@ -64,6 +66,9 @@ export function BotWindow({
 	slot: number;
 	chat: string | null;
 	ask: string | null;
+	/** spec/bots#ask-bot: a task or a PR from its menu, for the composer of a new chat; `onDraft` — it is there. */ draft:
+		string | null;
+	onDraft(): void;
 	/** A tab the panel opens on once (`Bot settings`, `Brigadir memory`). */
 	request: { tab: BotPanelTab; lit?: string | null; at: number } | null;
 	project: string | null;
@@ -110,10 +115,10 @@ export function BotWindow({
 	}, [request?.at]);
 	// spec/bots#main-area: a question sent here (Ask Brigadir from search) needs the chat that sends it.
 	useEffect(() => {
-		if ((!ask && !chatId) || !chatOff) return;
+		if ((!ask && !chatId && !draft) || !chatOff) return;
 		chatHidden.delete(bot.id);
 		setChatOff(false);
-	}, [ask, chatId]);
+	}, [ask, chatId, draft]);
 	// The keyboard changes and commits in one event: the commit reads the width just set, not the last render's.
 	const width = useRef(panel.width);
 	width.current = panel.width;
@@ -240,6 +245,8 @@ export function BotWindow({
 							locale={locale}
 							chat={chatId}
 							ask={ask}
+							startDraft={draft}
+							onAsked={onDraft}
 							project={exampleProject}
 							projects={projects}
 							onOpenChat={onOpenChat}

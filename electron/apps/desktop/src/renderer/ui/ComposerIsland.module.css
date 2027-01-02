@@ -229,3 +229,8 @@
 	width: 12px;
 	height: 12px;
 }
+/* spec/composer#chat-composer: the `@` of the mention button, as heavy as the paperclip beside it. */
+.mentionSign {
+	font-size: 15px;
+	line-height: 1;
+}

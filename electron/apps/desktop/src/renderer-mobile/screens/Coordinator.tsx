@@ -12,7 +12,9 @@ import {
 	formatTime,
 	matterProject,
 	mattersAsking,
+	chatSendError,
 	t,
+	type MessageKey,
 	type BotsState,
 	type Locale,
 	type Matter,
@@ -94,7 +96,8 @@ function CoordinatorTalk({
 	const offline = useOffline(),
 		[draft, setDraft] = useState<{ text: string } | null>(null);
 	const send = useCallback(
-		(text: string) => window.brigadir.sendBrigadirChat(chatId, text, []),
+		(text: string, attachments: string[] = []) =>
+			window.brigadir.sendBrigadirChat(chatId, text, attachments),
 		[chatId]
 	);
 	const intro = useMemo(
@@ -135,6 +138,11 @@ function CoordinatorTalk({
 			chatId={chatId}
 			chat={chat}
 			owner={brigadirBotId}
+			context={{
+				holder: async () => ({ chat: 'brigadir', id: chatId }),
+				only: project && [project.id],
+				projects: !project,
+			}}
 			title={t(locale, 'Coordinator')}
 			placeholder={t(
 				locale,
@@ -330,7 +338,7 @@ export function AllProjects({ locale }: { locale: Locale }) {
 		offline = useOffline(),
 		{ tasks, prOf, waits, ready, now } = useCoordinatorTasks(null),
 		chat = useCoordinatorChat('*');
-	const [failed, setFailed] = useState(false);
+	const [failed, setFailed] = useState<MessageKey | null>(null);
 	const rows = useMemo(
 			() => overviewRows(projects, tasks, (id) => colors.get(id) ?? 0, prOf, waits, now),
 			[projects, colors, tasks, prOf, waits, now]
@@ -442,7 +450,7 @@ export function AllProjects({ locale }: { locale: Locale }) {
 			<div className={`${screen.bottom} ${s.ask}`} data-clear>
 				{failed && (
 					<p className={s.failed} role="alert">
-						{t(locale, 'Could not send the message.')}
+						{t(locale, failed)}
 					</p>
 				)}
 				<div className={s.whole} data-size="l">
@@ -461,14 +469,19 @@ export function AllProjects({ locale }: { locale: Locale }) {
 					placeholder={t(locale, 'Ask about any project or assign work')}
 					replyTo={null}
 					cancelReply={() => {}}
-					send={async (text) => {
-						setFailed(false);
+					context={{
+						holder: async () => ({ chat: 'brigadir', id: chat.id! }),
+						only: null,
+						projects: true,
+					}}
+					send={async (text, attachments) => {
+						setFailed(null);
 						try {
-							await window.brigadir.sendBrigadirChat(chat.id!, text, []);
+							await window.brigadir.sendBrigadirChat(chat.id!, text, attachments);
 							navigate({ screen: 'coordinator' });
 							return true;
-						} catch {
-							setFailed(true);
+						} catch (error) {
+							setFailed(chatSendError(error));
 							return false;
 						}
 					}}

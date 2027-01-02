@@ -94,6 +94,7 @@ export * from './relay';
 export * from './rewind';
 export * from './hand-over';
 export * from './prompt-tokens';
+export * from './prompt-context';
 
 export * from './commits';
 export * from './commit-baskets';

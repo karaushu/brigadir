@@ -437,6 +437,14 @@ export function useComposerEditor({
 						title: t(locale, 'The task summary could not be attached.'),
 					};
 		}
+		if (token.kind === 'pr')
+			return {
+				kind: 'pill',
+				type: 'pr',
+				label: `#${token.number}`,
+				glyph: glyphs.person,
+				missing: true,
+			};
 		const item = known.get(token.id);
 		if (!item) {
 			const gone = restored.get(token.id) === null;

@@ -10,8 +10,6 @@ import {
 } from 'react';
 import {
 	botToken,
-	responsibility,
-	redactSecrets,
 	agentSlashCommands,
 	attachmentLabel,
 	attachmentMention,
@@ -21,6 +19,7 @@ import {
 	loggedMcpTools,
 	matchSlash,
 	projectToken,
+	prToken,
 	promptAttachmentIds,
 	promptTokenRanges,
 	slashEntries,
@@ -41,9 +40,10 @@ import {
 	ComposerIsland,
 	ComposerText,
 	composerMenuClass,
+	composerMentionSign,
 	composerMenuTaskIcon,
 } from './ui/ComposerIsland';
-import { useBotDirectory } from './bots-data';
+import { botDuty, useBotDirectory } from './bots-data';
 import { BotIcon, ProjectIcon } from './ui/ProjectIcon';
 import { ComposerSend } from './ComposerSend';
 import { attachmentPillTitle } from './composer-mentions';
@@ -56,12 +56,14 @@ import {
 	type MentionTrigger,
 } from './mention-editor';
 import { slashMenuGroups, useSlashWords } from './slash-menu-items';
+import { findChatPull, matchPulls, useChatPulls, useReadChatPulls } from './chat-pulls';
 import { useSlashCatalogFrom } from './use-slash-catalog';
 import { useWorkspace } from './store';
 import { useAttachmentPreview } from './ui/AttachmentChips';
 import { IconButton, StatusIcon } from './ui/Controls';
 import { fileDropHandlers } from './ui/file-drop';
 import { Glyph } from './ui/Glyph';
+import { PRStateGlyph } from './ui/PRGlyphs';
 import { glyphMarkup } from './ui/glyph-markup';
 import type { MentionGroup, MentionGroupItem } from './ui/mention-tabs';
 import { toastError } from './ui/Toast';
@@ -75,6 +77,9 @@ export type ChatMentions = {
 	/** Tasks of this project; null — of every project. */ tasksOf: string | null;
 	/** The Projects group (the Brigadir chat). */ projects: boolean;
 	bot?: string;
+	/** The only projects the bot sees: their tasks, pull requests and the projects themselves; null — all. */ only?:
+		readonly string[] | null;
+	/** The PR group, while the Pull requests module is on. */ pulls?: boolean;
 	/** Files and folders of this project's main tree (the note chat with a project); null — no Files group. */ filesOf:
 		string | null;
 	/** A file or folder picked in Files, as the chat's attachment. */ attachFile?(
@@ -140,6 +145,7 @@ const glyphs = {
 	code: glyphMarkup(<Glyph name="code" size={10} />),
 	helmet: glyphMarkup(<Glyph name="helmet" size={10} />),
 	person: glyphMarkup(<Glyph name="person" size={10} />),
+	pr: glyphMarkup(<Glyph name="pr-branch" size={10} />),
 };
 const statusLabels: Record<AgentTask['status'], MessageKey> = {
 	'rate-limited': 'Rate limited',
@@ -255,6 +261,21 @@ export const ChatComposer = forwardRef<
 		for (const item of attachments) map.set(item.id, item);
 		return map;
 	}, [attachments, restored]);
+	// spec/composer#chat-composer: the menu offers only the projects the bot sees.
+	const only = mentions?.only ?? null,
+		onlyKey = only?.join('\0') ?? null,
+		seen = useMemo(
+			() => (workspaceProjects ?? []).filter((item) => !only || only.includes(item.id)),
+			[workspaceProjects, onlyKey]
+		);
+	const withPulls =
+			useWorkspace((state) => state.appearance.modules.pullRequests) && !!mentions?.pulls,
+		pullLists = useChatPulls((state) => state.lists),
+		pullsReading = useChatPulls((state) => state.reading > 0);
+	useReadChatPulls(
+		mentions?.tasksOf ? [mentions.tasksOf] : seen.map((item) => item.id),
+		withPulls && (trigger?.kind === '@' || value.includes('@[pr:'))
+	);
 	const projectName = (id: string) => workspaceProjects?.find((item) => item.id === id)?.name ?? id;
 	// spec/composer#chat-composer: tasks of one project or of all, newest first; crew members stay under their crew's task in the task.
 	const tasks = useMemo(
@@ -265,11 +286,12 @@ export const ChatComposer = forwardRef<
 							(item) =>
 								!item.archived &&
 								!item.parentTaskId &&
-								(mentions.tasksOf === null || item.projectId === mentions.tasksOf)
+								(mentions.tasksOf === null || item.projectId === mentions.tasksOf) &&
+								(!only || only.includes(item.projectId))
 						)
 						.sort((a, b) => (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''))
 				: [],
-		[workspaceTasks, mentions?.tasksOf, Boolean(mentions)]
+		[workspaceTasks, mentions?.tasksOf, Boolean(mentions), onlyKey]
 	);
 	const allTasks = workspaceTasks ?? [];
 
@@ -350,11 +372,39 @@ export const ChatComposer = forwardRef<
 					};
 				}),
 		});
+		if (withPulls) {
+			const pulls = matchPulls(
+				(mentions.tasksOf ? [{ id: mentions.tasksOf }] : seen).flatMap(
+					({ id }) => pullLists[id] ?? []
+				),
+				query
+			);
+			out.unshift({
+				id: 'pulls',
+				label: t(locale, 'PR'),
+				items: pulls.map(({ pr, ...ref }) => {
+					const state =
+						pr.state === 'MERGED'
+							? t(locale, 'merged (PR row)')
+							: pr.state === 'CLOSED'
+								? t(locale, 'closed (PR row)')
+								: null;
+					return {
+						key: prToken(ref),
+						label: `#${pr.number} ${pr.title}`,
+						tail: [projectName(ref.projectId), state].filter(Boolean).join(' · '),
+						title: pr.title,
+						icon: <PRStateGlyph pr={pr} size={12} />,
+					};
+				}),
+				status: pullsReading && !pulls.length ? t(locale, 'Searching') : null,
+			});
+		}
 		if (mentions.projects)
 			out.unshift({
 				id: 'projects',
 				label: t(locale, 'Projects'),
-				items: (workspaceProjects ?? [])
+				items: seen
 					.filter((item) => matches(item.name))
 					.map((item) => ({
 						key: `project:${item.id}`,
@@ -372,12 +422,7 @@ export const ChatComposer = forwardRef<
 				label: t(locale, 'Bots'),
 				items: bots.flatMap(({ bot }, slot) => {
 					if (bot.id === mentions.bot || !matches(bot.name)) return [];
-					const tail = responsibility({
-						summary: redactSecrets(bot.instructions.trim().split('\n')[0] ?? ''),
-						projects: (workspaceProjects ?? [])
-							.filter((p) => bot.projects.includes(p.id))
-							.map((p) => p.name),
-					});
+					const tail = botDuty(bot, workspaceProjects ?? []);
 					return [
 						{
 							key: 'bot:' + bot.id,
@@ -397,6 +442,10 @@ export const ChatComposer = forwardRef<
 		files,
 		tasks,
 		workspaceProjects,
+		seen,
+		withPulls,
+		pullLists,
+		pullsReading,
 		mentions,
 		slash?.entries,
 		slash?.loading,
@@ -448,6 +497,21 @@ export const ChatComposer = forwardRef<
 							title: `${item.name}\n${t(locale, 'Goes to Brigadir as the project: its name and folder.')}`,
 						}
 					: { missing: true }),
+			};
+		}
+		if (token.kind === 'pr') {
+			const pull = findChatPull(pullLists, token);
+			return {
+				kind: 'pill',
+				type: 'pr',
+				label: pull ? `#${token.number} ${pull.pr.title}` : `#${token.number}`,
+				glyph: glyphs.pr,
+				title: [
+					pull?.pr.title,
+					t(locale, 'Goes to the bot as a PR summary: description, checks, comments and files.'),
+				]
+					.filter(Boolean)
+					.join('\n'),
 			};
 		}
 		if (token.kind !== 'attachment')
@@ -520,6 +584,13 @@ export const ChatComposer = forwardRef<
 		allTasks.map((item) => `${item.id}:${item.title}:${item.crew ? 1 : 0}`).join(',') +
 		'|' +
 		(workspaceProjects ?? []).map((item) => `${item.id}:${item.name}`).join(',') +
+		'|' +
+		(value.includes('@[pr:')
+			? Object.values(pullLists)
+					.flat()
+					.map((item) => `${item.scopeId}:${item.number}:${item.pr.title}`)
+					.join(',')
+			: '') +
 		'|' +
 		locale;
 
@@ -618,6 +689,7 @@ export const ChatComposer = forwardRef<
 				if (entry.action === 'attach') queueMicrotask(pickFiles);
 				return entry.insert;
 			}
+			if (item.key.startsWith('@[pr:')) return item.key;
 			const [kind, ...rest] = item.key.split(':'),
 				target = rest.join(':');
 			if (kind === 'task') return taskToken(target);
@@ -739,6 +811,21 @@ export const ChatComposer = forwardRef<
 			onChange(latest.current.value.replaceAll(attachmentToken(item.id), attachmentToken(next.id)));
 		}
 	);
+	/** spec/composer#chat-composer: the `@` button types `@` at the caret, which opens the menu. */
+	const mention = () => {
+		const view = editor.handle.view;
+		if (!view) return;
+		if (trigger?.kind === '@') return;
+		if (!view.hasFocus) editor.handle.focus('end');
+		const { from, to } = view.state.selection.main,
+			before = view.state.doc.sliceString(Math.max(0, from - 1), from),
+			insert = before && !/\s/.test(before) ? ' @' : '@';
+		view.dispatch({
+			changes: { from, to, insert },
+			selection: { anchor: from + insert.length },
+			userEvent: 'input.type',
+		});
+	};
 	const sent = promptAttachmentIds(value).filter((id) => known.has(id));
 	const filled = Boolean(value.trim());
 	return (
@@ -781,15 +868,26 @@ export const ChatComposer = forwardRef<
 			{preview.dialogs}
 			<ComposerBar
 				attach={
-					canAttach ? (
-						<IconButton
-							label={t(locale, 'Attach files')}
-							title={t(locale, 'Up to 10 files, 8 MB total; images up to 4 MB.')}
-							disabled={picking}
-							onClick={pickFiles}>
-							<Glyph name="paperclip" size={15} />
-						</IconButton>
-					) : null
+					<>
+						{canAttach && (
+							<IconButton
+								label={t(locale, 'Attach files')}
+								title={t(locale, 'Up to 10 files, 8 MB total; images up to 4 MB.')}
+								disabled={picking}
+								onClick={pickFiles}>
+								<Glyph name="paperclip" size={15} />
+							</IconButton>
+						)}
+						{mentions && (
+							<IconButton
+								label={t(locale, 'Mention')}
+								data-mention-button
+								onMouseDown={(event) => event.preventDefault()}
+								onClick={mention}>
+								<span className={composerMentionSign}>@</span>
+							</IconButton>
+						)}
+					</>
 				}
 				options={controls}>
 				<ComposerSend

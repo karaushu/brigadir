@@ -74,4 +74,6 @@ export function ComposerDropZone({ title, note }: { title: string; note: string 
 export function composerMenuClass(slash: boolean): string {
 	return slash ? `${styles.menu ?? ''} ${styles.slashMenu ?? ''}` : (styles.menu ?? '');
 }
+/** The `@` of the button that opens the mention menu. */
+export const composerMentionSign = styles.mentionSign ?? '';
 export const composerMenuTaskIcon = styles.menuTaskIcon ?? '';

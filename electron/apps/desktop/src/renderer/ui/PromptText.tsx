@@ -6,10 +6,13 @@ import {
 	attachmentLabel,
 	attachmentMention,
 	promptParts,
+	samePR,
 	type AgentTask,
 	type AttachmentHolder,
 	type Locale,
+	type PRMention,
 	type PromptAttachment,
+	type PromptContext,
 	type PromptToken,
 } from '@brigadir/core';
 import { useWorkspace } from '../store';
@@ -17,10 +20,15 @@ import { MarkdownBlock, MarkdownStill } from '../MarkdownBlock';
 import { userMarkdown, type UserMarkdownEnv } from '../markdown';
 import type { FindCommands } from '../mention-editor';
 import { AttachmentChips, useAttachmentPreview } from './AttachmentChips';
-import { Glyph } from './Glyph';
+import { Glyph, type GlyphName } from './Glyph';
 import { Thumbnail, useThumbnail } from './Thumbnail';
 import styles from './PromptText.module.css';
 
+/** Opens what a pill of a message names; a pill without its way is not a button. */
+export type PromptOpen = {
+	task(task: Pick<AgentTask, 'projectId' | 'id'>): void;
+	pullRequest: ((pr: PRMention) => void) | null;
+};
 /**
  * spec/composer#mentions: the person's message in the log with the same pills and thumbnails the composer showed. A pill of a file opens
  * the document, a thumbnail the viewer; attachments the text does not place stay tiles under it (spec/chat#images).
@@ -37,6 +45,8 @@ export function PromptText({
 	revision = 0,
 	attachments = [],
 	commands,
+	context = [],
+	onOpen,
 }: {
 	task?: AgentTask | undefined;
 	/** Whose attachments these are; the task by default. */ owner?: AttachmentHolder | undefined;
@@ -47,6 +57,9 @@ export function PromptText({
 	attachments?: readonly PromptAttachment[];
 	/** spec/composer#slash-highlight: the known `/` names, marked as in the composer. */ commands?:
 		FindCommands | undefined;
+	/** spec/composer#chat-context: what the message's tasks and pull requests were called when it was sent. */ context?: readonly PromptContext[];
+	/** A click on a pill of a task or a pull request that the app can open. */ onOpen?:
+		PromptOpen | undefined;
 }) {
 	const { bots } = useBotDirectory();
 	const parts = useMemo(() => promptParts(text), [text]);
@@ -85,6 +98,29 @@ export function PromptText({
 		observer.observe(root, { childList: true, subtree: true });
 		return () => observer.disconnect();
 	}, []);
+	const pill = (
+		key: string,
+		kind: string,
+		glyph: GlyphName,
+		label: string,
+		run: (() => void) | null | undefined
+	) => {
+		const inside = (
+			<>
+				<Glyph name={glyph} size={10} />
+				<span>{label}</span>
+			</>
+		);
+		return run ? (
+			<button key={key} type="button" className={styles.pill} data-kind={kind} onClick={run}>
+				{inside}
+			</button>
+		) : (
+			<span key={key} className={styles.pill} data-kind={kind}>
+				{inside}
+			</span>
+		);
+	};
 	const piece = (token: PromptToken, key: string): ReactNode => {
 		if (token.kind === 'model')
 			return (
@@ -99,11 +135,24 @@ export function PromptText({
 			);
 		if (token.kind === 'task') {
 			const item = (tasks ?? []).find((entry: AgentTask) => entry.id === token.id);
-			return (
-				<span key={key} className={styles.pill} data-kind="task">
-					<Glyph name={item?.crew ? 'helmet' : 'person'} size={10} />
-					<span>{item?.title ?? token.id}</span>
-				</span>
+			const sent = context.find((entry) => entry.kind === 'task' && entry.id === token.id);
+			return pill(
+				key,
+				'task',
+				item?.crew ? 'helmet' : 'person',
+				item?.title ?? sent?.title ?? token.id,
+				item && onOpen && (() => onOpen.task(item))
+			);
+		}
+		if (token.kind === 'pr') {
+			const sent = context.find((entry) => entry.kind === 'pr' && samePR(entry, token)),
+				openPR = onOpen?.pullRequest;
+			return pill(
+				key,
+				'pr',
+				'pr-branch',
+				sent ? `#${token.number} ${sent.title}` : `#${token.number}`,
+				openPR && (() => openPR(token))
 			);
 		}
 		if (token.kind === 'bot') {

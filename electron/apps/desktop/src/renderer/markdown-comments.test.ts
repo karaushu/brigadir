@@ -49,3 +49,10 @@ it('leaves an unclosed comment as text and treats the short forms as comments', 
 it('hides comments in the person’s message too', () => {
 	expect(userMarkdown.render('hi <!-- x -->\nthere')).toBe('<p>hi<br>\nthere</p>\n');
 });
+
+it('leaves a slot for every kind of pill a message may hold', () => {
+	for (const token of ['task:t1', 'bot:b1', 'project:p1', 'pr:p1:s1:421'])
+		expect(userMarkdown.render(`see @[${token}] now`)).toContain(
+			`<span data-prompt-token="@[${token}]"></span>`
+		);
+});

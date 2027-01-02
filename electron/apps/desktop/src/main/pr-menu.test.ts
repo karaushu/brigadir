@@ -9,6 +9,7 @@ import {
 	type PRMenuRow,
 	type PullRequestDetail,
 } from '@brigadir/core';
+import { askBotItems } from './ask-bot-menu';
 import { PRMenus, prMenuTemplate, type PRMenuSource, type PRMenuState } from './pr-menu';
 import type { ClientUi } from './client-ui';
 import type { Client } from './clients';
@@ -50,6 +51,30 @@ describe('the menu of a PR list row (spec/appearance#evolution-redesign)', () =>
 		expect(items.find((item) => item?.id === 'copy-branch')?.copy).toBe(open.head);
 		// Every item has its glyph (spec/search-menus-and-commands#menu-glyphs).
 		expect(items.filter((item) => item && !item.icon)).toEqual([]);
+	});
+	it('offers the bots of the project, for a merged PR too (spec/bots#ask-bot)', () => {
+		const bot = { icon: null, paused: false, projects: ['p1'] },
+			bots = askBotItems(
+				'en',
+				[
+					{ ...bot, id: 'brigadir', name: 'brigadir', projects: [] },
+					{ ...bot, id: 'scout', name: 'Scout' },
+					{ ...bot, id: 'other', name: 'Other', projects: ['p2'] },
+					{ ...bot, id: 'idle', name: 'Idle', paused: true },
+				],
+				'p1'
+			);
+		expect(bots).toMatchObject([
+			{ id: 'ask:brigadir', label: 'Brigadir', enabled: true },
+			{ id: 'ask:scout', label: 'Scout', enabled: true },
+			{ id: 'ask:idle', enabled: false, sublabel: 'Bot paused' },
+		]);
+		expect(labels(prMenuTemplate('en', { ...base, bots }))).toContain(
+			'Ask a bot ▸ Brigadir / Scout / Idle'
+		);
+		expect(
+			labels(prMenuTemplate('en', { ...base, bots, pr: { ...open, state: 'MERGED' } })).slice(0, 2)
+		).toEqual(['Ask a bot ▸ Brigadir / Scout / Idle', '-']);
 	});
 	it('leads to the PR’s agent instead of starting another (spec/pull-requests-and-ci#pr-row-menu)', () => {
 		const items = prMenuTemplate('en', { ...base, liveReview: true });

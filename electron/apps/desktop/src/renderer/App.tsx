@@ -139,6 +139,7 @@ import {
 	type RelayPoint,
 	type NoteDocument,
 	type ReadIssue,
+	taskToken,
 } from '@brigadir/core';
 import { readIssueLine, readIssuesReport } from './read-issues';
 import { setAgentPROpener, slackHome, useWorkspace } from './store';
@@ -1151,6 +1152,8 @@ export function App() {
 				if (action === 'move') void moveToWorktree(task);
 				await load();
 				if (action === 'later') showSnoozedToast(task);
+				if (action?.startsWith('ask:'))
+					useWorkspace.getState().askBot(action.slice(4), taskToken(task.id));
 				if (fromBoard) followBoardFocus(focused, task.id, '[data-project-screen] button');
 				return action;
 			})
@@ -2245,6 +2248,8 @@ export function App() {
 														slot={botIndex}
 														chat={brigadirRoute.bot === botView.bot.id ? brigadirRoute.chat : null}
 														ask={brigadirRoute.ask ?? null}
+														draft={brigadirRoute.draft ?? null}
+														onDraft={() => useWorkspace.getState().draftTaken()}
 														request={brigadirRoute.tab ?? null}
 														project={activeProject?.name ?? workspace?.projects[0]?.name ?? null}
 														projects={workspace?.projects ?? []}

@@ -8,13 +8,15 @@ import {
 	matterCards,
 	type MatterCard,
 	brigadirCards,
-	promptDisplayText,
+	chatSendError,
 	t,
 	withChatDays,
 	type BrigadirCard,
 	type ChatDayRow,
 	type JointChat,
 	type Locale,
+	type MessageKey,
+	type PromptContext,
 } from '@brigadir/core';
 import { Button, StatusIcon } from '../../renderer/ui/Controls';
 import { Glyph } from '../../renderer/ui/Glyph';
@@ -24,19 +26,22 @@ import { Rows } from '../../renderer/ui/Rows';
 import { markdown } from '../../renderer/markdown';
 import { agentFailure, installLabel } from '../../renderer/agent-install';
 import type { useBrigadirChat } from '../../renderer/brigadir-data';
-import { toolTitle, turns, type Part } from '../../renderer/brigadir-turns';
+import { toolTitle, turns, type Part, type Turn } from '../../renderer/brigadir-turns';
 import { Loading } from '../ui/Loading';
 import { useMobile, useOffline } from '../store';
 import { limitGroup } from '../../renderer/matters-data';
 import { BotCard } from './BotCards';
-import { CommentBox } from './CommentBox';
+import { ContextRead } from '../../renderer/ui/ContextRead';
+import { CommentBox, type BoxContext } from './CommentBox';
+import { PromptPills } from './PromptPills';
 import { openTextLink } from './links';
 import s from '../screens/Bots.module.css';
 import screen from '../screens/Screen.module.css';
 import c from './Chat.module.css';
 
 type Row =
-	| { id: string; kind: 'prompt'; at: string; text: string }
+	| { id: string; kind: 'prompt'; at: string; prompt: NonNullable<Turn['prompt']> }
+	| { id: string; kind: 'read'; context: PromptContext[] }
 	| { id: string; kind: 'part'; part: Exclude<Part, { kind: 'card' }> }
 	| { id: string; kind: 'card'; at: string; card: BrigadirCard; group?: MatterCard[] | undefined }
 	| ChatDayRow
@@ -61,6 +66,7 @@ export function Conversation({
 	show = null,
 	draft,
 	tabbed = false,
+	context,
 	locale,
 	send: post,
 }: {
@@ -77,21 +83,22 @@ export function Conversation({
 	/** The card to bring into view; a new object each time. */ show?: { card: string } | null;
 	draft?: { text: string } | null;
 	/** The tab bar stands under it. */ tabbed?: boolean;
+	/** What a message here can carry. */ context: BoxContext;
 	locale: Locale;
-	/** Sends the message; a refused one stays in the field. */ send(text: string): Promise<void>;
+	/** Sends the message; a refused one stays in the field. */ send(
+		text: string,
+		attachments: string[]
+	): Promise<void>;
 }) {
 	const state = useMobile((value) => value.bots),
-		workspace = useMobile((value) => value.workspace),
 		offline = useOffline(),
 		paused = state?.bots.find((item) => item.bot.id === owner)?.bot.paused ?? false;
-	const [error, setError] = useState<'send' | 'bot' | null>(null);
+	const [error, setError] = useState<MessageKey | null>(null);
 	const today = useToday();
 	const rows = useMemo((): Row[] => {
 		if (!chat.rows) return [];
 		const cards = new Map(brigadirCards(chat.rows).map((card) => [card.id, card]));
 		const matters = matterCards(chat.rows);
-		const { tasks = [], projects = [] } = workspace ?? {},
-			bots = (state?.bots ?? []).map((item) => item.bot);
 		const answers: Row[] = turns(chat.rows).flatMap((turn): Row[] => [
 			...(turn.prompt
 				? [
@@ -99,15 +106,17 @@ export function Conversation({
 							id: `p${turn.prompt.seq}`,
 							kind: 'prompt' as const,
 							at: turn.prompt.at,
-							text: promptDisplayText(
-								turn.prompt.text,
-								turn.prompt.attachments ?? [],
-								tasks,
-								[],
-								projects,
-								bots
-							),
+							prompt: turn.prompt,
 						},
+						...(turn.prompt.context
+							? [
+									{
+										id: `c${turn.prompt.seq}`,
+										kind: 'read' as const,
+										context: turn.prompt.context,
+									},
+								]
+							: []),
 					]
 				: []),
 			...turn.parts.flatMap((part): Row[] => {
@@ -150,7 +159,7 @@ export function Conversation({
 			});
 		if (footer) out.push({ id: 'footer', kind: 'node', node: footer });
 		return out;
-	}, [chat.rows, chat.busy, today, workspace, state, locale, intro, footer]);
+	}, [chat.rows, chat.busy, today, locale, intro, footer]);
 	const render = useCallback(
 		(row: Row) => (
 			<div className={c.row}>
@@ -159,7 +168,17 @@ export function Conversation({
 				) : row.kind === 'prompt' ? (
 					<div className={c.user} data-user-message>
 						<MessageTime at={row.at} />
-						{row.text}
+						<PromptPills
+							text={row.prompt.text}
+							attachments={row.prompt.attachments}
+							context={row.prompt.context}
+							holder={{ chat: 'brigadir', id: chatId! }}
+							locale={locale}
+						/>
+					</div>
+				) : row.kind === 'read' ? (
+					<div className={s.foot} data-chat-context>
+						<ContextRead context={row.context} locale={locale} size={14} />
 					</div>
 				) : row.kind === 'card' ? (
 					<BotCard
@@ -208,13 +227,13 @@ export function Conversation({
 		),
 		[locale, chatId, joint, title]
 	);
-	const send = async (text: string) => {
+	const send = async (text: string, attachments: string[]) => {
 		setError(null);
 		try {
-			await post(text);
+			await post(text, attachments);
 			return true;
-		} catch {
-			setError('send');
+		} catch (reason) {
+			setError(chatSendError(reason));
 			return false;
 		}
 	};
@@ -248,10 +267,7 @@ export function Conversation({
 			</div>
 			{error && (
 				<p className={s.composeError} role="alert">
-					{t(
-						locale,
-						error === 'send' ? 'Could not send the message.' : 'Could not change the bot.'
-					)}
+					{t(locale, error)}
 				</p>
 			)}
 			<div className={screen.bottom} data-clear data-tabbed={tabbed || undefined}>
@@ -263,7 +279,7 @@ export function Conversation({
 								setError(null);
 								void window.brigadir
 									.botAction({ kind: 'pause', id: owner, paused: false })
-									.catch(() => setError('bot'));
+									.catch(() => setError('Could not change the bot.'));
 							}}>
 							{t(locale, 'Resume bot')}
 						</Button>
@@ -283,6 +299,7 @@ export function Conversation({
 								: undefined
 						}
 						draft={draft ?? null}
+						context={context}
 						replyTo={null}
 						cancelReply={() => {}}
 						send={send}

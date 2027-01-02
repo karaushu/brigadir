@@ -398,7 +398,9 @@ export type PRMenuAction =
 	| 'later'
 	| 'not-later'
 	| 'nudge'
-	| 'github';
+	| 'github'
+	/** spec/bots#ask-bot: a new chat with this bot. */
+	| `ask:${string}`;
 const prStates: readonly unknown[] = ['OPEN', 'DRAFT', 'MERGED', 'CLOSED'] satisfies PRState[];
 export function isPRMenuRow(value: unknown): value is PRMenuRow {
 	return (

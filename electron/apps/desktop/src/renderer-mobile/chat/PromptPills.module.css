@@ -1,0 +1,43 @@
+/* spec/remote-access-and-mobile#phone-bot-context: a pill in the message's text; a tap has the whole line's height. */
+.pill {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	max-width: 100%;
+	box-sizing: border-box;
+	padding: 1px 7px;
+	border-radius: 7px;
+	background: var(--accent-soft);
+	color: var(--accent-text);
+	font: inherit;
+	font-size: 14px;
+	line-height: 22px;
+	vertical-align: bottom;
+}
+.pill > svg {
+	flex: none;
+}
+button.pill::after {
+	content: '';
+	position: absolute;
+	inset: -3px 0;
+}
+button.pill:active {
+	background: color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.picture {
+	display: inline-block;
+	width: 72px;
+	height: 72px;
+	margin: 2px 2px 2px 0;
+	overflow: hidden;
+	border-radius: 10px;
+	background: var(--tint);
+	vertical-align: bottom;
+}
+.picture > img {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}

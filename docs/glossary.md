@@ -235,6 +235,7 @@ Names" category of STE.
 | Team | Команда | The project's tasks by who works on them: the person and the bots. | «Дошка», «Канбан» |
 | Your tasks | Твої задачі | The person's place in the team. | |
 | Hand to a bot | Доручити боту | Starting a backlog task for a bot. | «Призначити» |
+| Ask a bot | Спитати бота | A new chat with a bot about a task or a PR, which is already in the message. | «Обговорити» |
 | Board | Дошка | The phone's project screen with its three tabs. | «дошка» for crew records |
 
 ## Chat and composer

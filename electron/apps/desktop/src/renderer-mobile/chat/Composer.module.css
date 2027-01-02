@@ -279,6 +279,11 @@
 	letter-spacing: 0;
 	color: var(--fg2);
 }
+/* What the message is about stands apart from the camera and the files. */
+.gap {
+	height: 6px;
+	background: var(--tint);
+}
 @keyframes menu-in {
 	from {
 		opacity: 0;

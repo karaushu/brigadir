@@ -13,7 +13,6 @@ import {
 	type AgentOption,
 	type AgentTask,
 	type Locale,
-	type PromptAttachment,
 	type QueuedPrompt,
 	type SessionCommand,
 	type TeamCommand,
@@ -21,11 +20,10 @@ import {
 import { Glyph } from '../../renderer/ui/Glyph';
 import { Counts } from '../ui/Cards';
 import { Icon } from '../ui/Icon';
-import { Spinner } from '../ui/Loading';
+import { AttachMenu, ComposerMenu, MenuRow, Thumbs, useAttach } from './Attach';
 import island from '../ui/Island.module.css';
 import s from './Composer.module.css';
 
-type Picked = { attachment: PromptAttachment; url: string };
 /** Older Safari has no `field-sizing: content` (spec/remote-access-and-mobile#phone-chat): the field then grows by its scroll height, up to 160. */
 const sizesItself =
 	typeof CSS !== 'undefined' &&
@@ -33,32 +31,6 @@ const sizesItself =
 	CSS.supports('field-sizing', 'content');
 const maxFieldHeight = 160;
 const longPressMs = 500;
-/** Large photos shrink to 2048 px on the long side: a phone's camera writes 12 MP and the upload limit is 10 MB. */
-async function shrink(file: File): Promise<{ name: string; bytes: Uint8Array; image: boolean }> {
-	const image = file.type.startsWith('image/');
-	if (image && file.size > 1_500_000 && typeof createImageBitmap === 'function') {
-		try {
-			const bitmap = await createImageBitmap(file),
-				scale = Math.min(1, 2048 / Math.max(bitmap.width, bitmap.height)),
-				canvas = document.createElement('canvas');
-			canvas.width = Math.round(bitmap.width * scale);
-			canvas.height = Math.round(bitmap.height * scale);
-			canvas.getContext('2d')?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-			const blob = await new Promise<Blob | null>((done) =>
-				canvas.toBlob(done, 'image/jpeg', 0.85)
-			);
-			if (blob)
-				return {
-					name: file.name.replace(/\.[^.]+$/, '') + '.jpg',
-					bytes: new Uint8Array(await blob.arrayBuffer()),
-					image: true,
-				};
-		} catch {
-			// The original goes as it is.
-		}
-	}
-	return { name: file.name || 'photo.jpg', bytes: new Uint8Array(await file.arrayBuffer()), image };
-}
 /** How long the limit lasts in whole minutes, by the shared formatter: «42 хв», «2 год», «1 год 5 хв»; unknown — «?». */
 export function limitTime(locale: Locale, minutes: number | null) {
 	return minutes ? formatDuration(locale, minutes * 60_000) : '?';
@@ -105,18 +77,14 @@ export function Composer({
 	openLimit(): void;
 }) {
 	const [text, setText] = useState(''),
-		[picked, setPicked] = useState<Picked[]>([]),
 		[menu, setMenu] = useState<'send' | 'attach' | null>(null),
-		[sending, setSending] = useState(false),
-		[uploading, setUploading] = useState(0),
-		[attachError, setAttachError] = useState(false);
+		[sending, setSending] = useState(false);
 	const field = useRef<HTMLTextAreaElement>(null),
-		camera = useRef<HTMLInputElement>(null),
-		photo = useRef<HTMLInputElement>(null),
-		file = useRef<HTMLInputElement>(null),
 		press = useRef<{ timer: ReturnType<typeof setTimeout>; long: boolean } | null>(null),
 		loaded = useRef(false);
-	const key = { projectId: task.projectId, id: task.id };
+	const key = { projectId: task.projectId, id: task.id },
+		attach = useAttach(async () => key),
+		{ picked } = attach;
 	useEffect(() => {
 		loaded.current = false;
 		void window.brigadir.readComposer(key).then(
@@ -162,34 +130,10 @@ export function Composer({
 				})
 			) {
 				setText('');
-				for (const item of picked) URL.revokeObjectURL(item.url);
-				setPicked([]);
+				attach.clear();
 			}
 		} finally {
 			setSending(false);
-		}
-	};
-	/**
-	 * Shrinking and sending a photo takes seconds: a pending thumbnail shows each file on its way, and a file the machine
-	 * refused (too large, too many, the link dropped) says so under the thumbnails instead of vanishing.
-	 */
-	const attach = async (input: HTMLInputElement) => {
-		const files = [...(input.files ?? [])].slice(0, 10 - picked.length);
-		// The same file chosen again is a change too.
-		input.value = '';
-		setMenu(null);
-		setAttachError(false);
-		setUploading((count) => count + files.length);
-		for (const item of files) {
-			try {
-				const { name, bytes, image } = await shrink(item);
-				const attachment = await window.brigadir.uploadAttachment(key, name, bytes, image);
-				setPicked((list) => [...list, { attachment, url: URL.createObjectURL(item) }]);
-			} catch {
-				setAttachError(true);
-			} finally {
-				setUploading((count) => count - 1);
-			}
 		}
 	};
 	const model = options.find((option) => /model/i.test(option.id) && option.kind === 'select'),
@@ -230,44 +174,7 @@ export function Composer({
 				</div>
 			)}
 			<div className={`${island.island} ${s.pad}`}>
-				{(picked.length > 0 || uploading > 0) && (
-					<div className={s.thumbs} data-thumbs>
-						{picked.map((item) => (
-							<div key={item.attachment.id} className={s.thumb}>
-								{item.attachment.kind === 'image' ? (
-									<img src={item.url} alt={item.attachment.name} />
-								) : (
-									<span className={`ell ${s.fileName}`}>{item.attachment.name}</span>
-								)}
-								<button
-									type="button"
-									className={s.remove}
-									aria-label={`${t(locale, 'Remove')} ${item.attachment.name}`}
-									onClick={() => {
-										URL.revokeObjectURL(item.url);
-										setPicked((list) => list.filter((other) => other !== item));
-									}}>
-									<Icon name="close" size={12} />
-								</button>
-							</div>
-						))}
-						{Array.from({ length: uploading }, (_, index) => (
-							<div
-								key={`uploading-${index}`}
-								className={s.thumb}
-								data-uploading
-								role="status"
-								aria-label={t(locale, 'Attaching')}>
-								<Spinner />
-							</div>
-						))}
-					</div>
-				)}
-				{attachError && (
-					<p className={s.attachError} role="alert" data-attach-error>
-						{t(locale, 'The files could not be attached. Check the attachment limits.')}
-					</p>
-				)}
+				<Thumbs attach={attach} locale={locale} />
 				<textarea
 					ref={field}
 					className={s.field}
@@ -395,100 +302,32 @@ export function Composer({
 					)}
 				</button>
 			)}
-			{menu && (
-				<>
-					<div className={s.menuScrim} onClick={() => setMenu(null)} aria-hidden="true" />
-					<div
-						className={s.menu}
-						data-menu={menu}
-						role="menu"
-						aria-label={menu === 'send' ? t(locale, 'Send') : t(locale, 'Add a photo or file')}>
-						{menu === 'send' ? (
-							<>
-								<button
-									type="button"
-									role="menuitem"
-									className={s.item}
-									onClick={() => {
-										setMenu(null);
-										void submit(true);
-									}}>
-									<Icon name="up" size={20} />
-									<span className={s.two}>
-										<span>{t(locale, 'Send now')}</span>
-										<small>{t(locale, 'Into this turn, at the agent’s next step')}</small>
-									</span>
-								</button>
-								<button
-									type="button"
-									role="menuitem"
-									className={s.item}
-									onClick={() => {
-										setMenu(null);
-										void submit(false);
-									}}>
-									<Icon name="list" size={20} />
-									<span className={s.two}>
-										<span>{t(locale, 'To the queue')}</span>
-										<small>{t(locale, 'After the turn ends')}</small>
-									</span>
-								</button>
-							</>
-						) : (
-							<>
-								<button
-									type="button"
-									role="menuitem"
-									className={s.item}
-									onClick={() => camera.current?.click()}>
-									<Icon name="camera" size={20} />
-									<span className={s.two}>{t(locale, 'Take photo')}</span>
-								</button>
-								<button
-									type="button"
-									role="menuitem"
-									className={s.item}
-									onClick={() => photo.current?.click()}>
-									<Icon name="photo" size={20} />
-									<span className={s.two}>{t(locale, 'Choose photo')}</span>
-								</button>
-								<button
-									type="button"
-									role="menuitem"
-									className={s.item}
-									onClick={() => file.current?.click()}>
-									<Icon name="file" size={20} />
-									<span className={s.two}>{t(locale, 'Choose file')}</span>
-								</button>
-							</>
-						)}
-					</div>
-				</>
+			{menu === 'send' && (
+				<ComposerMenu kind="send" label={t(locale, 'Send')} close={() => setMenu(null)}>
+					<MenuRow
+						icon={<Icon name="up" size={20} />}
+						title={t(locale, 'Send now')}
+						sub={t(locale, 'Into this turn, at the agent’s next step')}
+						run={() => {
+							setMenu(null);
+							void submit(true);
+						}}
+					/>
+					<MenuRow
+						icon={<Icon name="list" size={20} />}
+						title={t(locale, 'To the queue')}
+						sub={t(locale, 'After the turn ends')}
+						run={() => {
+							setMenu(null);
+							void submit(false);
+						}}
+					/>
+				</ComposerMenu>
 			)}
-			<input
-				ref={camera}
-				hidden
-				type="file"
-				accept="image/*"
-				capture="environment"
-				onChange={(e) => void attach(e.currentTarget)}
-			/>
-			<input
-				ref={photo}
-				hidden
-				type="file"
-				accept="image/*"
-				multiple
-				onChange={(e) => void attach(e.currentTarget)}
-			/>
-			<input
-				ref={file}
-				hidden
-				type="file"
-				multiple
-				data-file-input
-				onChange={(e) => void attach(e.currentTarget)}
-			/>
+			{menu === 'attach' && (
+				<AttachMenu attach={attach} locale={locale} close={() => setMenu(null)} />
+			)}
+			{attach.inputs}
 		</div>
 	);
 }
